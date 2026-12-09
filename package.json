@@ -66,7 +66,7 @@
     "@endo/module-source@1.5.0": "patches/@endo%2Fmodule-source@1.5.0.patch"
   },
   "policy": {
-    "eval": {
+    "loadsCode": {
       "import( pathToFileURL(redirectsAt).href )": {
         "files": {
           ".github/scripts/scriptlet-resources.ts": 1

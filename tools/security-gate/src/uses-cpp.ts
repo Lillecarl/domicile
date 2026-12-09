@@ -139,12 +139,12 @@ const FALLBACK: readonly LinePattern[] = [
   {
     pattern:
       /\w*NativeLibrary\w*|\b(?:LoadSystemLibrary|LoadLibraryAndPrintError|dlm?open|dlv?sym)\b(?:\s*\([^)\n]*\)?)?/gu,
-    use: (match, at) => ({ at, entry: collapsed(match[0]), key: "eval" }),
+    use: (match, at) => ({ at, entry: collapsed(match[0]), key: "native" }),
   },
   {
     pattern:
       /\b(?:__asm__|__asm|asm)\b\s*(?:volatile|__volatile__|goto|inline\s*)*\([^\n]*/gu,
-    use: (match, at) => ({ at, entry: collapsed(match[0]), key: "eval" }),
+    use: (match, at) => ({ at, entry: collapsed(match[0]), key: "native" }),
   },
   {
     pattern:
@@ -223,7 +223,7 @@ const unparsedUses = (text: string, offset: number): Use[] => [
     (attribute): Use => ({
       at: offset + attribute.at,
       entry: collapsed(attribute.text),
-      key: "eval",
+      key: "native",
     }),
   ),
 ];
@@ -286,7 +286,7 @@ const handedOn = (node: Node): Use => {
     return {
       at: node.startIndex,
       entry: collapsed(node.parent?.text ?? node.text),
-      key: "eval",
+      key: "native",
     };
   }
   return {
@@ -417,7 +417,7 @@ export const cppUses = (_path: string, text: string): Use[] => {
     (match): Use => ({
       at: match.index,
       entry: collapsed(match[0]),
-      key: "eval",
+      key: "native",
     }),
   );
   // Digraphs and trigraphs (`%:define`, `<:<:gnu::constructor:>:>`) are
@@ -437,7 +437,7 @@ export const cppUses = (_path: string, text: string): Use[] => {
     uses.push({
       at: match.index,
       entry: collapsed(text.slice(match.index, end === -1 ? undefined : end)),
-      key: "eval",
+      key: "native",
     });
   }
   // `_Pragma("redefine_extname harmless getenv")`: a pragma no directive
@@ -447,7 +447,7 @@ export const cppUses = (_path: string, text: string): Use[] => {
     uses.push({
       at: match.index,
       entry: collapsed(text.slice(match.index, end === -1 ? undefined : end)),
-      key: "eval",
+      key: "native",
     });
   }
   // Base's `Environment::Create()` and `GetXDGDirectory(env, "ANY", …)` read
@@ -478,7 +478,7 @@ export const cppUses = (_path: string, text: string): Use[] => {
         uses.push({
           at: node.startIndex,
           entry: collapsed(node.parent?.text ?? node.text),
-          key: "eval",
+          key: "native",
         });
       }
       return true;
@@ -498,7 +498,7 @@ export const cppUses = (_path: string, text: string): Use[] => {
       uses.push({
         at: node.startIndex,
         entry: collapsed(node.text),
-        key: "eval",
+        key: "native",
       });
     } else if (
       (node.type === "attribute_specifier" ||
@@ -509,7 +509,7 @@ export const cppUses = (_path: string, text: string): Use[] => {
       uses.push({
         at: node.startIndex,
         entry: collapsed(node.text),
-        key: "eval",
+        key: "native",
       });
     } else if (
       node.type === "declaration" &&
@@ -522,7 +522,7 @@ export const cppUses = (_path: string, text: string): Use[] => {
       uses.push({
         at: node.startIndex,
         entry: collapsed(node.text),
-        key: "eval",
+        key: "native",
       });
     } else if (
       node.type === "function_declarator" &&
@@ -556,7 +556,7 @@ export const cppUses = (_path: string, text: string): Use[] => {
       uses.push({
         at: node.startIndex,
         entry: collapsed(node.parent?.text ?? node.text),
-        key: "eval",
+        key: "native",
       });
     } else if (
       (node.type === "identifier" || node.type === "type_identifier") &&
@@ -594,7 +594,7 @@ export const cppUses = (_path: string, text: string): Use[] => {
         uses.push({
           at: node.startIndex,
           entry: collapsed(node.text),
-          key: "eval",
+          key: "native",
         });
       }
     } else if (
@@ -807,7 +807,7 @@ const gnFlagUses = (path: string, text: string): Use[] => {
     }
     starts.add(start);
     return [
-      { at: start, entry: collapsed(code.slice(start, end)), key: "eval" },
+      { at: start, entry: collapsed(code.slice(start, end)), key: "native" },
     ];
   });
 };

@@ -119,7 +119,7 @@ const FALLBACK: readonly LinePattern[] = [
     use: (match, at) => ({
       at,
       entry: collapsed(match[0].replace(/\/\/[^\n]*/gu, "")),
-      key: "eval",
+      key: "native",
     }),
   },
   {
@@ -134,34 +134,40 @@ const FALLBACK: readonly LinePattern[] = [
     // A macro named by a `macro_rules!` metavariable or repetition, `$x!(…)`
     // or `$($p)::*!(…)`: any macro, `env!` or `asm!` as well.
     pattern: /(?:\$\s*\w*|[)*+?])\s*!\s*[([{]/gu,
-    use: (match, at) => ({ at, entry: collapsed(match[0]), key: "eval" }),
+    use: (match, at) => ({ at, entry: collapsed(match[0]), key: "native" }),
   },
   {
     // A path built from a metavariable or a repetition, `std::$m::$f` or
     // `std::$($t)*`: any path, `env::var` as well.
     pattern:
       /::\s*\$(?!crate\b)|\$(?!crate\b)\w+\s*::|\)\s*[^\w\s()]?\s*[*+?]\s*::/gu,
-    use: (match, at) => ({ at, entry: collapsed(match[0]), key: "eval" }),
+    use: (match, at) => ({ at, entry: collapsed(match[0]), key: "native" }),
   },
   {
     pattern: /\b(?:asm|global_asm|naked_asm)\s*!\s*[([{][^\n]*/gu,
-    use: (match, at) => ({ at, entry: collapsed(match[0]), key: "eval" }),
+    use: (match, at) => ({ at, entry: collapsed(match[0]), key: "native" }),
   },
   {
     pattern:
       /\binclude(?:_bytes|_str)?\s*!\s*[([{]\s*(?!"[^"\\]*"\s*[)\]}])[^\n]*/gu,
-    use: (match, at) => ({ at, entry: collapsed(match[0]), key: "eval" }),
+    // Source or text from a path the tree doesn't pin is `loadsCode`; bytes
+    // may be machine code.
+    use: (match, at) => ({
+      at,
+      entry: collapsed(match[0]),
+      key: /^include_bytes/u.test(match[0]) ? "native" : "loadsCode",
+    }),
   },
   {
     // Wherever it stands: an attribute can span lines or hold a `]` in a
     // string, and one built from a metavariable shows only its words.
     pattern: /[^\n]*\b(?:link_section|no_mangle|export_name)\b[^\n]*/gu,
-    use: (match, at) => ({ at, entry: collapsed(match[0]), key: "eval" }),
+    use: (match, at) => ({ at, entry: collapsed(match[0]), key: "native" }),
   },
   {
     pattern:
       /\b(?:Library::(?:new|open|this)|dlm?open|dlv?sym)\s*\([^)\n]*\)?/gu,
-    use: (match, at) => ({ at, entry: collapsed(match[0]), key: "eval" }),
+    use: (match, at) => ({ at, entry: collapsed(match[0]), key: "native" }),
   },
   {
     pattern: /\bCommand::new\s*\(\s*(?:"([^"\\]*)"\s*\))?/gu,
@@ -534,7 +540,7 @@ const readTree = (
       uses.push({
         at: at(node),
         entry: collapsed(type?.text ?? ""),
-        key: "eval",
+        key: "native",
       });
     }
   };
@@ -561,7 +567,7 @@ const readTree = (
         uses.push({
           at: at(pasted),
           entry: collapsed(pasted.text),
-          key: "eval",
+          key: "native",
         });
       }
       return true;
@@ -602,7 +608,7 @@ const readTree = (
         });
         counted.add(function_?.startIndex ?? -1);
       } else if (paths.some((path) => LOADS.test(path))) {
-        uses.push({ at: at(node), entry: collapsed(node.text), key: "eval" });
+        uses.push({ at: at(node), entry: collapsed(node.text), key: "native" });
         counted.add(function_?.startIndex ?? -1);
       }
     } else if (
@@ -611,7 +617,7 @@ const readTree = (
         (path) => ASSEMBLY.test(path),
       )
     ) {
-      uses.push({ at: at(node), entry: collapsed(node.text), key: "eval" });
+      uses.push({ at: at(node), entry: collapsed(node.text), key: "native" });
     } else if (
       node.type === "macro_invocation" &&
       resolved(node.childForFieldName("macro")?.text ?? "", facts).some(
@@ -622,21 +628,30 @@ const readTree = (
           ?.namedChildren[0] ?? null,
       ) === undefined
     ) {
-      // `include_bytes!(concat!(…))`: a file the tree can't name, read in.
-      uses.push({ at: at(node), entry: collapsed(node.text), key: "eval" });
+      // `include!(concat!(…))`: a file the tree can't name, read in, as
+      // source or text; bytes may be machine code.
+      uses.push({
+        at: at(node),
+        entry: collapsed(node.text),
+        key: resolved(node.childForFieldName("macro")?.text ?? "", facts).some(
+          (path) => /(?:^|::)include_bytes$/u.test(path),
+        )
+          ? "native"
+          : "loadsCode",
+      });
     } else if (
       (node.type === "attribute_item" ||
         node.type === "inner_attribute_item") &&
       /\$(?!crate\b)/u.test(node.text.replace(/"(?:[^"\\]|\\.)*"/gu, '""'))
     ) {
       // `#[$m]` in a `macro_rules!` body: any attribute, `link_section` too.
-      uses.push({ at: at(node), entry: collapsed(node.text), key: "eval" });
+      uses.push({ at: at(node), entry: collapsed(node.text), key: "native" });
     } else if (
       node.type === "macro_invocation" &&
       /\$(?!crate\b)/u.test(node.childForFieldName("macro")?.text ?? "")
     ) {
       // `$x!(…)`: any macro, `env!` or `asm!` as well.
-      uses.push({ at: at(node), entry: collapsed(node.text), key: "eval" });
+      uses.push({ at: at(node), entry: collapsed(node.text), key: "native" });
     } else if (
       (node.type === "attribute_item" ||
         node.type === "inner_attribute_item") &&
@@ -647,7 +662,7 @@ const readTree = (
       uses.push({
         at: at(node),
         entry: collapsed(`${node.text}${name === undefined ? "" : ` ${name}`}`),
-        key: "eval",
+        key: "native",
       });
     } else if (
       node.type === "macro_invocation" &&
@@ -671,7 +686,7 @@ const readTree = (
     } else if (node.type === "foreign_mod_item") {
       // An `extern "C" { … }` block: what it declares is called or read with
       // nothing the reader follows, by any name, `dlopen` or `environ` as well.
-      uses.push({ at: at(node), entry: externEntry(node), key: "eval" });
+      uses.push({ at: at(node), entry: externEntry(node), key: "native" });
     } else if (
       (node.type === "scoped_identifier" ||
         node.type === "scoped_type_identifier" ||
@@ -711,7 +726,7 @@ const readTree = (
       } else if (paths.some((path) => NETWORK.test(path))) {
         uses.push({ at: at(node), key: "network" });
       } else if (paths.some((path) => LOADS.test(path))) {
-        uses.push({ at: at(node), entry: collapsed(node.text), key: "eval" });
+        uses.push({ at: at(node), entry: collapsed(node.text), key: "native" });
       }
     }
   }
@@ -788,7 +803,7 @@ const renamedGated = (
       local !== path.split("::").at(-1) &&
       crateRelative(path).some(isGated)
     ) {
-      uses.push({ at: at(node), entry: collapsed(node.text), key: "eval" });
+      uses.push({ at: at(node), entry: collapsed(node.text), key: "native" });
     }
   }
 };
@@ -822,7 +837,7 @@ const reexportedGated = (
     "",
   )) {
     if (crateRelative(path).some(isGated) || REEXPORTED.test(path)) {
-      uses.push({ at: at(node), entry: collapsed(node.text), key: "eval" });
+      uses.push({ at: at(node), entry: collapsed(node.text), key: "native" });
       return;
     }
   }
@@ -869,7 +884,7 @@ const unparsedUses = (text: string, offset: number): Use[] => {
         entry: collapsed(
           text.slice(match.index, match.index + match[0].length),
         ),
-        key: "eval",
+        key: "native",
       }),
     ),
   ];

@@ -152,17 +152,77 @@
       }
     },
     "eval": {
-      "...Module": {
-        "files": {
-          "src/module-hooks.ts": 1
-        },
-        "why": "module-hooks.ts copies Node's module loader with a registerHooks added, for the app files that import node:module to load instead of the builtin. It loads nothing itself."
-      },
       "0, eval": {
         "files": {
           "src/__integration__/preload-coverage.test.ts": 1
         },
         "why": "Test only: runs the preload bootstrap's source to check which Electron APIs it covers."
+      },
+      "Function.prototype": {
+        "files": {
+          "src/__integration__/preload-coverage.test.ts": 1
+        },
+        "why": "Test only: reads a function's source text with Function.prototype.toString; nothing is run."
+      },
+      "window.webContents.executeJavaScript(\"1\")": {
+        "files": {
+          "src/electron/browser-window.test.ts": 1
+        },
+        "why": "Test only: checks executeJavaScript waits for the page, with a fixed string."
+      },
+      "window.webContents.executeJavaScript(\"document.title\", true)": {
+        "files": {
+          "src/electron/browser-window.test.ts": 1
+        },
+        "why": "Test only: checks executeJavaScript returns a value, with a fixed string."
+      },
+      "window.webContents.mainFrame.executeJavaScript(\"throw 1\")": {
+        "files": {
+          "src/electron/browser-window.test.ts": 1
+        },
+        "why": "Test only: checks executeJavaScript rejects on a throw, with a fixed string."
+      }
+    },
+    "exposesHost": {
+      "default: fs": {
+        "files": {
+          "src/main.ts": 1
+        },
+        "why": "The electron plugin exports Node's own fs as the virtual original-fs module (loader object), as Electron gives its apps an fs without asar reading. The app's main already runs in this process with Node's modules."
+      },
+      "keepRunningOnUncaughtErrors(process, (text) => { say(Priority.Error, `electron-host: ${text}`); })": {
+        "files": {
+          "src/main.ts": 1
+        },
+        "why": "Hands the main process to uncaught-errors.ts, which only adds uncaughtException and unhandledRejection listeners to it, so the app runs on past an error as Electron's main process does."
+      },
+      "Module as unknown": {
+        "files": {
+          "src/main.ts": 1,
+          "src/utility-process-child.ts": 1
+        },
+        "why": "Hands Node's module loader to createRegisterHooks (module-hooks.ts), so an app's require('electron') and its other imports resolve to this runtime, in the main process (main.ts) and in a utility process (utility-process-child.ts)."
+      },
+      "Object.assign(process, { parentPort, type: \"utility\" })": {
+        "files": {
+          "src/utility-process-child.ts": 1
+        },
+        "why": "Gives a utility process Electron's process.parentPort and process.type, as Electron's own utility processes have them. It writes two values onto process and loads nothing."
+      },
+      "Object.assign(process, electronProcess(mirror))": {
+        "files": {
+          "src/main.ts": 1
+        },
+        "why": "Adds Electron's process members (electron/process.ts: type, resourcesPath and the like) to the app's main process, as Electron's own main process has them. It writes plain values onto process and loads nothing."
+      }
+    },
+    "layer": "platform",
+    "loadsCode": {
+      "...Module": {
+        "files": {
+          "src/module-hooks.ts": 1
+        },
+        "why": "module-hooks.ts copies Node's module loader with a registerHooks added, for the app files that import node:module to load instead of the builtin. It loads nothing itself."
       },
       "Bun.plugin({ name: \"electron\", setup: (build) => { // `default` for `import electron from \"electron\"`, which Electron's // CommonJS module answers with the whole module. const exports = { ...electron, default: electron }; for (const name of [\"electron\", \"electron/main\"]) { build.module(name, () => ({ exports, loader: \"object\" })); } // Electron's fs without its asar reading. The host mirrors the app // to plain files, so Node's own fs is it. build.module(\"original-fs\", () => ({ exports: { ...fs, default: fs }, loader: \"object\", })); }, })": {
         "files": {
@@ -182,12 +242,6 @@
         },
         "why": "The node-module-hooks onLoad hook: loads each listed .js/.mjs script with its node:module imports pointed at domicile:node-module. The contents are the file's own text with only that specifier changed; it adds no code."
       },
-      "default: fs": {
-        "files": {
-          "src/main.ts": 1
-        },
-        "why": "The electron plugin exports Node's own fs as the virtual original-fs module (loader object), as Electron gives its apps an fs without asar reading. The app's main already runs in this process with Node's modules."
-      },
       "electron: electron: Record<string, unknown> = { app, autoUpdater: createAutoUpdater(), BaseWindow, BrowserView, BrowserWindow, ClipboardItem, clipboard: createClipboard({ run: runCommandSync }), contentTracing: createContentTracing(tmpdir), crashReporter: createCrashReporter(), desktopCapturer, dialog: createDialog({ askMessageBox: async (window, options) => { const over = boxWindow(window, BaseWindow); if (over === undefined) { // Electron shows it on its own; the engine shows boxes only // over a page. return unsupported( `${app.getName()} shows a message box before any of its windows has a page, which Domicile's engine can't show yet`, ); } return await messageBoxes.ask(over, options); }, choose: desktop.choose, chooseSync: desktop.chooseSync, isDirectory: (path) => statSync(path, { throwIfNoEntry: false })?.isDirectory() ?? false, printError: (text) => { // Electron's error box on a desktop with no dialog for it. say(Priority.Error, text); }, }), globalShortcut: createGlobalShortcut(warn), ImageView, ipcMain, Menu, MenuItem, MessageChannelMain, MessagePortMain, Notification: createNotification(desktop.notifications, { appId: pkg.appId, name: app.getName(), }), nativeImage, nativeTheme, net: createNet(WebSocket), netLog: createNetLog(), powerMonitor: createPowerMonitor( desktopState.statuses, idleSeconds, connectLoginManager(pkg.productName, () => connectSystemBus(env.DBUS_SYSTEM_BUS_ADDRESS), ), ), powerSaveBlocker: createPowerSaveBlocker(() => { const inhibitor = Bun.spawn( [\"domicile\", \"inhibit-idle\", \"--\", \"sleep\", \"infinity\"], { stdio: [\"ignore\", \"ignore\", \"inherit\"] }, ); return { stop: () => inhibitor.kill() }; }), protocol: { ...session.defaultSession.protocol, registerSchemesAsPrivileged: createSchemeRegistration({ app: pkg.name, recordPath: join( env.XDG_STATE_HOME ?? join(home, \".local/state\"), \"domicile/electron-schemes.json\", ), refuse: unsupported, registered: engine.schemes, }), }, safeStorage: createSafeStorage({ backend: () => selectBackend( app.commandLine.getSwitchValue(\"password-store\"), env.XDG_CURRENT_DESKTOP, (why) => unsupported(`${pkg.productName} ${why}`), ), password: () => desktop.safeStoragePassword(app.getName()), }), screen: createScreen(listDisplays, desktopState.displays), session, shell: createShell(runCommand, { ringBell: () => ringBell(waylandSocket(env)), trash: createTrash({ homeTrash: join( env.XDG_DATA_HOME ?? join(home, \".local/share\"), \"Trash\", ), now: () => new Date(), uid: userInfo().uid, }), }), systemPreferences, TouchBar, Tray: createTray({ connect: desktop.connect, menus: { click, model }, name: app.getName, }), utilityProcess: createUtilityProcess( appEvents.childProcessGone, moduleHooks, ), View, WebContentsView, WebSocket, webContents, webFrameMain, }": {
         "files": {
           "src/main.ts": 1
@@ -199,12 +253,6 @@
           "src/module-hooks.ts": 1
         },
         "why": "Escapes each listed script's path for the node-module-hooks onLoad filter. It only shapes the filter."
-      },
-      "Function.prototype": {
-        "files": {
-          "src/__integration__/preload-coverage.test.ts": 1
-        },
-        "why": "Test only: reads a function's source text with Function.prototype.toString; nothing is run."
       },
       "files: files: readonly string[]": {
         "files": {
@@ -224,19 +272,76 @@
         },
         "why": "Loads the Electron app's main script, named by its package.json, from the app's own files."
       },
-      "keepRunningOnUncaughtErrors(process, (text) => { say(Priority.Error, `electron-host: ${text}`); })": {
-        "files": {
-          "src/main.ts": 1
-        },
-        "why": "Hands the main process to uncaught-errors.ts, which only adds uncaughtException and unhandledRejection listeners to it, so the app runs on past an error as Electron's main process does."
-      },
       "Module as unknown": {
         "files": {
-          "src/main.ts": 2,
-          "src/utility-process-child.ts": 2
+          "src/main.ts": 1,
+          "src/utility-process-child.ts": 1
         },
         "why": "Hands Node's module loader to createRegisterHooks (module-hooks.ts), so an app's require('electron') and its other imports resolve to this runtime, in the main process (main.ts) and in a utility process (utility-process-child.ts)."
       },
+      "registerHooks: registerHooks: ReturnType<typeof createRegisterHooks>": {
+        "files": {
+          "src/module-hooks.ts": 1
+        },
+        "why": "The registerHooks function the node-module-hooks plugin puts in domicile:node-module's exports (loader object), never code from a string."
+      },
+      "setup: (build) => { // `default` for `import electron from \"electron\"`, which Electron's // CommonJS module answers with the whole module. const exports = { ...electron, default: electron }; for (const name of [\"electron\", \"electron/main\"]) { build.module(name, () => ({ exports, loader: \"object\" })); } // Electron's fs without its asar reading. The host mirrors the app // to plain files, so Node's own fs is it. build.module(\"original-fs\", () => ({ exports: { ...fs, default: fs }, loader: \"object\", })); }": {
+        "files": {
+          "src/main.ts": 1
+        },
+        "why": "The electron plugin's setup, written out here: maps electron, electron/main and original-fs to virtual modules whose exports are objects (Electron's API and Node's fs), never code from a string."
+      },
+      "setup: (build) => { const withHooks = { ...Module, registerHooks }; build.module(WITH_HOOKS, () => ({ exports: { ...withHooks, default: withHooks }, loader: \"object\", })); // Only scripts, whatever the caller lists: a file loaded here runs as // JavaScript, so a `.txt` would run although nothing reads it as code. // Copied as plain strings first, so no object of the caller's answers // the check one way and the filter another. const scripts = Array.from(files, String).filter((file) => /\\.m?js$/.test(file), ); if (scripts.length > 0) { build.onLoad( { filter: new RegExp(`^(?:${scripts.map(escapeRegExp).join(\"|\")})$`), }, async ({ path }) => ({ contents: (await readFile(path, \"utf8\")).replace( /(from\\s*)([\"'])(?:node:)?module\\2/g, `$1$2${WITH_HOOKS}$2`, ), loader: \"js\", }), ); } }": {
+        "files": {
+          "src/module-hooks.ts": 1
+        },
+        "why": "The node-module-hooks plugin's setup, written out in its Bun.plugin call: a virtual domicile:node-module whose exports are node:module plus registerHooks (an object, not code), and an onLoad hook for each listed script, kept only if it is a .js or .mjs path (copied to plain strings first), whose contents are the file's own text with only its node:module specifier changed."
+      },
+      "WITH_HOOKS: WITH_HOOKS = \"domicile:node-module\"": {
+        "files": {
+          "src/module-hooks.ts": 1
+        },
+        "why": "The virtual module name the node-module-hooks plugin registers and points listed scripts' node:module imports at. Its value is written out here: a plain bare specifier, not code."
+      }
+    },
+    "native": {
+      "v8Heap()": {
+        "files": {
+          "src/electron/process.ts": 1
+        },
+        "why": "Electron's process.getHeapStatistics for the app: V8's heap sizes, numbers only."
+      },
+      "writeHeapSnapshot(path)": {
+        "files": {
+          "src/electron/process.ts": 1
+        },
+        "why": "Electron's process.takeHeapSnapshot for the app: writes a heap snapshot, which holds all of the process's memory (its environment among it), to the file the app names."
+      }
+    },
+    "network": {
+      "files": {
+        "scripts/electron-surface.ts": 7,
+        "src/asar-fixture.ts": 2,
+        "src/electron/browser-window.ts": 2,
+        "src/electron/complete.ts": 9,
+        "src/electron/menu.ts": 1,
+        "src/electron/native-image.ts": 1,
+        "src/electron/net.ts": 4,
+        "src/electron/protocol.ts": 2,
+        "src/electron/schemes.ts": 1,
+        "src/electron/session.ts": 1,
+        "src/electron/touch-bar.ts": 1,
+        "src/electron/web-request.ts": 2,
+        "src/electron/web-socket.ts": 2,
+        "src/engine.ts": 1,
+        "src/main.ts": 4,
+        "src/module-hooks.ts": 1,
+        "src/png.ts": 1,
+        "src/wayland-bell.ts": 1
+      },
+      "why": "src/electron/net.ts, session.ts, web-socket.ts and protocol.ts, and src/main.ts handing them WebSocket, are Electron's net, session.fetch and WebSocket APIs, which an app calls to reach its own servers (net.ts also resolves a host name with node:dns for net.resolveHost); protocol.ts also serves a file an app's handler names, which Bun.file fetches when it is an s3:// URL. src/engine.ts and src/wayland-bell.ts connect to local Unix sockets: the engine's and the compositor's. scripts/electron-surface.ts is a maintenance script that reads Electron's release list from npm. The rest are writes the reader counts because it can't pin their key or source, and none is to an element (the main process has no DOM): complete.ts defines stubs on Electron's modules and prototypes by name; asar-fixture.ts, schemes.ts, net.ts, web-request.ts and electron-surface.ts fill plain maps of files, schemes, headers and API members; png.ts and native-image.ts write pixels into typed arrays; browser-window.ts and touch-bar.ts copy options onto their own instance; and main.ts adds Electron's process members to process and hands engine.browser (the engine's version details) to electronUserAgent. menu.ts calls the action for a menu item's role, looked up by the role's name in the runtime's own table of role handlers (dependencies.roles), which the reader can't pin. complete.ts's proxies also forward each member an app reads to the real module or object (Reflect.get(target, key)), by whatever name the app asked for. module-hooks.ts calls Node's previous _resolveFilename on the module resolver it was taken from, with the hook's own arguments. web-socket.ts calls the socket's own on* handler for an event, with the socket as this and the event as its only argument."
+    },
+    "patchesShared": {
       "made.prototype": {
         "files": {
           "src/main.ts": 1
@@ -245,13 +350,13 @@
       },
       "Object.assign(process, { parentPort, type: \"utility\" })": {
         "files": {
-          "src/utility-process-child.ts": 2
+          "src/utility-process-child.ts": 1
         },
         "why": "Gives a utility process Electron's process.parentPort and process.type, as Electron's own utility processes have them. It writes two values onto process and loads nothing."
       },
       "Object.assign(process, electronProcess(mirror))": {
         "files": {
-          "src/main.ts": 2
+          "src/main.ts": 1
         },
         "why": "Adds Electron's process members (electron/process.ts: type, resourcesPath and the like) to the app's main process, as Electron's own main process has them. It writes plain values onto process and loads nothing."
       },
@@ -279,90 +384,12 @@
         },
         "why": "Gives a utilityProcess child the argv Electron would: the executable, the module it runs, then its arguments."
       },
-      "registerHooks: registerHooks: ReturnType<typeof createRegisterHooks>": {
-        "files": {
-          "src/module-hooks.ts": 1
-        },
-        "why": "The registerHooks function the node-module-hooks plugin puts in domicile:node-module's exports (loader object), never code from a string."
-      },
-      "setup: (build) => { // `default` for `import electron from \"electron\"`, which Electron's // CommonJS module answers with the whole module. const exports = { ...electron, default: electron }; for (const name of [\"electron\", \"electron/main\"]) { build.module(name, () => ({ exports, loader: \"object\" })); } // Electron's fs without its asar reading. The host mirrors the app // to plain files, so Node's own fs is it. build.module(\"original-fs\", () => ({ exports: { ...fs, default: fs }, loader: \"object\", })); }": {
-        "files": {
-          "src/main.ts": 1
-        },
-        "why": "The electron plugin's setup, written out here: maps electron, electron/main and original-fs to virtual modules whose exports are objects (Electron's API and Node's fs), never code from a string."
-      },
-      "setup: (build) => { const withHooks = { ...Module, registerHooks }; build.module(WITH_HOOKS, () => ({ exports: { ...withHooks, default: withHooks }, loader: \"object\", })); // Only scripts, whatever the caller lists: a file loaded here runs as // JavaScript, so a `.txt` would run although nothing reads it as code. // Copied as plain strings first, so no object of the caller's answers // the check one way and the filter another. const scripts = Array.from(files, String).filter((file) => /\\.m?js$/.test(file), ); if (scripts.length > 0) { build.onLoad( { filter: new RegExp(`^(?:${scripts.map(escapeRegExp).join(\"|\")})$`), }, async ({ path }) => ({ contents: (await readFile(path, \"utf8\")).replace( /(from\\s*)([\"'])(?:node:)?module\\2/g, `$1$2${WITH_HOOKS}$2`, ), loader: \"js\", }), ); } }": {
-        "files": {
-          "src/module-hooks.ts": 1
-        },
-        "why": "The node-module-hooks plugin's setup, written out in its Bun.plugin call: a virtual domicile:node-module whose exports are node:module plus registerHooks (an object, not code), and an onLoad hook for each listed script, kept only if it is a .js or .mjs path (copied to plain strings first), whose contents are the file's own text with only its node:module specifier changed."
-      },
-      "v8Heap()": {
-        "files": {
-          "src/electron/process.ts": 1
-        },
-        "why": "Electron's process.getHeapStatistics for the app: V8's heap sizes, numbers only."
-      },
-      "WITH_HOOKS: WITH_HOOKS = \"domicile:node-module\"": {
-        "files": {
-          "src/module-hooks.ts": 1
-        },
-        "why": "The virtual module name the node-module-hooks plugin registers and points listed scripts' node:module imports at. Its value is written out here: a plain bare specifier, not code."
-      },
       "Window.prototype": {
         "files": {
           "src/electron/complete.test.ts": 1
         },
         "why": "Test only: completes a local stand-in class, as main.ts does Electron's."
-      },
-      "window.webContents.executeJavaScript(\"1\")": {
-        "files": {
-          "src/electron/browser-window.test.ts": 1
-        },
-        "why": "Test only: checks executeJavaScript waits for the page, with a fixed string."
-      },
-      "window.webContents.executeJavaScript(\"document.title\", true)": {
-        "files": {
-          "src/electron/browser-window.test.ts": 1
-        },
-        "why": "Test only: checks executeJavaScript returns a value, with a fixed string."
-      },
-      "window.webContents.mainFrame.executeJavaScript(\"throw 1\")": {
-        "files": {
-          "src/electron/browser-window.test.ts": 1
-        },
-        "why": "Test only: checks executeJavaScript rejects on a throw, with a fixed string."
-      },
-      "writeHeapSnapshot(path)": {
-        "files": {
-          "src/electron/process.ts": 1
-        },
-        "why": "Electron's process.takeHeapSnapshot for the app: writes a heap snapshot, which holds all of the process's memory (its environment among it), to the file the app names."
       }
-    },
-    "layer": "platform",
-    "network": {
-      "files": {
-        "scripts/electron-surface.ts": 7,
-        "src/asar-fixture.ts": 2,
-        "src/electron/browser-window.ts": 2,
-        "src/electron/complete.ts": 9,
-        "src/electron/menu.ts": 1,
-        "src/electron/native-image.ts": 1,
-        "src/electron/net.ts": 4,
-        "src/electron/protocol.ts": 2,
-        "src/electron/schemes.ts": 1,
-        "src/electron/session.ts": 1,
-        "src/electron/touch-bar.ts": 1,
-        "src/electron/web-request.ts": 2,
-        "src/electron/web-socket.ts": 2,
-        "src/engine.ts": 1,
-        "src/main.ts": 4,
-        "src/module-hooks.ts": 1,
-        "src/png.ts": 1,
-        "src/wayland-bell.ts": 1
-      },
-      "why": "src/electron/net.ts, session.ts, web-socket.ts and protocol.ts, and src/main.ts handing them WebSocket, are Electron's net, session.fetch and WebSocket APIs, which an app calls to reach its own servers (net.ts also resolves a host name with node:dns for net.resolveHost); protocol.ts also serves a file an app's handler names, which Bun.file fetches when it is an s3:// URL. src/engine.ts and src/wayland-bell.ts connect to local Unix sockets: the engine's and the compositor's. scripts/electron-surface.ts is a maintenance script that reads Electron's release list from npm. The rest are writes the reader counts because it can't pin their key or source, and none is to an element (the main process has no DOM): complete.ts defines stubs on Electron's modules and prototypes by name; asar-fixture.ts, schemes.ts, net.ts, web-request.ts and electron-surface.ts fill plain maps of files, schemes, headers and API members; png.ts and native-image.ts write pixels into typed arrays; browser-window.ts and touch-bar.ts copy options onto their own instance; and main.ts adds Electron's process members to process and hands engine.browser (the engine's version details) to electronUserAgent. menu.ts calls the action for a menu item's role, looked up by the role's name in the runtime's own table of role handlers (dependencies.roles), which the reader can't pin. complete.ts's proxies also forward each member an app reads to the real module or object (Reflect.get(target, key)), by whatever name the app asked for. module-hooks.ts calls Node's previous _resolveFilename on the module resolver it was taken from, with the hook's own arguments. web-socket.ts calls the socket's own on* handler for an event, with the socket as this and the event as its only argument."
     },
     "programs": {
       "{}": {

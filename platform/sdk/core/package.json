@@ -322,14 +322,30 @@
   "license": "MIT",
   "name": "@domicile-desktop/sdk",
   "policy": {
+    "endpoints": {
+      "https://json-schema.org/draft/2020-12/schema": {
+        "kind": "not-fetched",
+        "why": "The $schema id of the JSON Schemas the control protocol and config publish. Never fetched."
+      }
+    },
     "layer": "sdk",
-    "eval": {
+    "loadsCode": {
       "Bun.build({ entrypoints: [ENTRY], format: \"esm\", minify: true, target: \"browser\", })": {
         "files": {
           "codegen/generate-engine-layer.ts": 1
         },
         "why": "Codegen only: bundles the SDK's layer.ts, minified, into the engine's domicile_layer.js; it runs no plugin and no macro, and nothing it bundles."
       }
+    },
+    "network": {
+      "files": {
+        "codegen/json-schema-writer.ts": 1,
+        "src/desktop/browser.ts": 3,
+        "src/desktop/effects.ts": 1,
+        "src/desktop/subscribe.ts": 1,
+        "src/fake-host.ts": 3
+      },
+      "why": "Fetches the images a shader effect samples, from any URL the shell gives it, and browser.open, openPrivate and openApp hand the shell's address to the engine to open in a browser or app window (browser.ts: openBrowserWindow, openAppWindow, openPrivateBrowserWindow), where the page loads under the engine's own network rules. fake-host.ts, the tests' stand-in host, copies changed state onto its own state object, a write the reader can't pin; sets its own host field (this.host), which the reader reads as an address's host; and binds the event-target method its proxy is asked for, by the name asked. subscribe.ts calls the subscriber its caller gave for an event type, by the type's name. json-schema-writer.ts (codegen only) calls its writer's own map method, whose second argument the reader takes for a this."
     },
     "programs": {
       "cargo": {
@@ -345,22 +361,6 @@
           "src/desktop/desktop.ts": 1
         },
         "why": "The SDK's processes API and key bindings start the programs a shell names (desktop.ts, bind-keys.ts). Codegen only: codegen/biome.ts runs the workspace's own biome at node_modules/.bin/biome to format generated files."
-      }
-    },
-    "network": {
-      "files": {
-        "codegen/json-schema-writer.ts": 1,
-        "src/desktop/browser.ts": 3,
-        "src/desktop/effects.ts": 1,
-        "src/desktop/subscribe.ts": 1,
-        "src/fake-host.ts": 3
-      },
-      "why": "Fetches the images a shader effect samples, from any URL the shell gives it, and browser.open, openPrivate and openApp hand the shell's address to the engine to open in a browser or app window (browser.ts: openBrowserWindow, openAppWindow, openPrivateBrowserWindow), where the page loads under the engine's own network rules. fake-host.ts, the tests' stand-in host, copies changed state onto its own state object, a write the reader can't pin; sets its own host field (this.host), which the reader reads as an address's host; and binds the event-target method its proxy is asked for, by the name asked. subscribe.ts calls the subscriber its caller gave for an event type, by the type's name. json-schema-writer.ts (codegen only) calls its writer's own map method, whose second argument the reader takes for a this."
-    },
-    "endpoints": {
-      "https://json-schema.org/draft/2020-12/schema": {
-        "kind": "not-fetched",
-        "why": "The $schema id of the JSON Schemas the control protocol and config publish. Never fetched."
       }
     }
   },

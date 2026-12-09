@@ -14,7 +14,7 @@ describe(usesInFileOf, () => {
         'import "./tests/n.ts";',
         new Set(),
       ).map(({ key }) => key),
-    ).toContain("eval");
+    ).toContain("loadsCode");
   });
 
   it("places each use on its line, with the line's text", () => {

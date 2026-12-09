@@ -40,7 +40,8 @@
         "why": "The builder's dev server parses each request's path against this placeholder base. Never fetched."
       }
     },
-    "eval": {
+    "layer": "sdk",
+    "loadsCode": {
       "Bun.build({ entrypoints: [entry], format: \"esm\", outdir: scratch, plugins: [ { // Domicile's packages and React from Domicile's install: the user's // imports from manganese, and imports inside Domicile's packages from // the package that makes them, which depends on them. name: \"domicile:from-domicile\", setup: (build) => { build.onResolve( { filter: FROM_DOMICILE }, ({ importer, path: specifier }) => ({ path: specifier === \"@domicile-desktop/manganese\" ? path.join(manganese, \"src\", \"index.tsx\") : Bun.resolveSync( specifier, isOurs(domicile, importer) ? path.dirname(importer) : manganese, ), }), ); }, }, { // Stylesheets as empty modules; only a page can use them. name: \"domicile:no-styles\", setup: (build) => { build.onLoad({ filter: /\\.css$/ }, () => ({ contents: \"\", loader: \"js\", })); }, }, ], target: \"bun\", })": {
         "files": {
           "src/evaluate.ts": 1
@@ -120,7 +121,6 @@
         "why": "The builder's fromDomicile plugin setup, written out here: its one onResolve hook maps a Domicile package import to a path under manganese. Paths only, never contents."
       }
     },
-    "layer": "sdk",
     "network": {
       "files": {
         "src/serve.ts": 1

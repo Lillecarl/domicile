@@ -46,48 +46,6 @@
       }
     },
     "eval": {
-      "(real as { prototype?: unknown }).prototype": {
-        "files": {
-          "src/endowments.ts": 1
-        },
-        "why": "A view of a function keeps that function's prototype, so instanceof and extends work through it. Reads it; changes nothing."
-      },
-      "[ \"__defineGetter__\", \"__defineSetter__\", \"__lookupGetter__\", \"__lookupSetter__\", \"hasOwnProperty\", \"isPrototypeOf\", \"propertyIsEnumerable\", ]": {
-        "files": {
-          "src/endowments.ts": 4
-        },
-        "why": "Names those Object.prototype methods, so a view leaves them bound to itself: called on the view, they reach its checks instead of the real object. Names only."
-      },
-      "[ \"prototype\", Symbol.hasInstance, ]": {
-        "files": {
-          "src/endowments.ts": 1
-        },
-        "why": "Names what instanceof reads of a class (its prototype and Symbol.hasInstance), which a checked class lets through unchecked. Names only."
-      },
-      "Bun.plugin({ name: \"domicile-sandbox\", setup: (build) => { build.onLoad({ filter }, () => ({ contents: \"\", loader: \"js\" })); }, })": {
-        "files": {
-          "src/run-graph.ts": 1
-        },
-        "why": "The loader's one Bun plugin, written out here: an onLoad hook that gives Bun's own load of the sandboxed entry file (matched exactly, from the graph) empty contents, so the entry runs only once, in its compartment."
-      },
-      "build.onLoad({ filter }, () => ({ contents: \"\", loader: \"js\" }))": {
-        "files": {
-          "src/run-graph.ts": 1
-        },
-        "why": "The same plugin's hook: empty contents for the entry file alone."
-      },
-      "createRequire(import.meta.url)": {
-        "files": {
-          "src/run-graph.ts": 1
-        },
-        "why": "Node's require for what a compartment loads natively: built-in modules, native addons and modules the build graph doesn't list (missing ones throw first). Before any package runs it also loads each built-in module a policy names, to seal its classes (endowments.ts)."
-      },
-      "Date: globalThis.Date": {
-        "files": {
-          "src/run-graph.ts": 1
-        },
-        "why": "Gives each compartment the real Date, since a new compartment's throws. A clock only."
-      },
       "Function.prototype": {
         "files": {
           "src/endowments.ts": 3,
@@ -95,53 +53,11 @@
         },
         "why": "run-graph.ts reads Function.prototype.toString, then replaces it (below), before lockdown freezes it. endowments.ts reads Function.prototype's call, apply and bind, before any package runs, so a view leaves them bound to itself and a call through them still goes through its checks. Reads them; changes nothing."
       },
-      "filter: filter = new RegExp(`^${RegExp.escape(entryFile)}$`)": {
-        "files": {
-          "src/run-graph.ts": 1
-        },
-        "why": "The same plugin's filter: the entry file's own path, escaped, matched whole."
-      },
-      "getPrototypeOf: () => Reflect.getPrototypeOf(real)": {
-        "files": {
-          "src/endowments.ts": 1
-        },
-        "why": "A view's prototype is its object's, so instanceof (process instanceof EventEmitter) answers as for the object itself. Reads it; changes nothing."
-      },
       "import \"ses\";": {
         "files": {
           "src/run-graph.ts": 1
         },
         "why": "Loads SES, whose lockdown and compartments are this package's whole job: running each package's code in a compartment of its own."
-      },
-      "import(specifier)": {
-        "files": {
-          "src/run-graph.ts": 1
-        },
-        "why": "Bun's own import, for a module the build graph doesn't list: a built-in, or one named at run time, such as an Electron app's main."
-      },
-      "isObjectLike(prototype)": {
-        "files": {
-          "src/endowments.ts": 1
-        },
-        "why": "Seals each checked host class (Worker, ShadowRealm, WebSocket, Bun.SQL and the like) before any package runs: its prototype's constructor becomes a function that throws, so an instance can't lead back to the class unchecked. Reads each class's prototype and sets that one member."
-      },
-      "Math: globalThis.Math": {
-        "files": {
-          "src/run-graph.ts": 1
-        },
-        "why": "Gives each compartment the real Math, since a new compartment's Math.random throws."
-      },
-      "new Bun.Transpiler({ define: DEFINE, loader, target: \"bun\", trimUnusedImports: false, })": {
-        "files": {
-          "src/compile-module.ts": 1
-        },
-        "why": "Build time only: turns each module (js or ts, the loader written out in this file) into JavaScript for the build graph, as Bun does at load. Nothing it reads runs here, and the define keeps process.env.NODE_ENV as code."
-      },
-      "new Bun.Transpiler({ loader: \"js\" })": {
-        "files": {
-          "src/compile-module.ts": 1
-        },
-        "why": "Build time only: scans a .js module's imports and exports to tell CommonJS from ES module syntax. Nothing runs."
       },
       "new Compartment()": {
         "files": {
@@ -161,77 +77,37 @@
         },
         "why": "Test only: runs a fixed test script, before and after defuse, to check its value is the same."
       },
-      "Object.defineProperty(Buffer, \"poolSize\", { configurable: true, enumerable: true, get: () => +poolSize, set: (value: unknown) => { poolSize = Number(value); }, })": {
-        "files": {
-          "src/run-graph.ts": 1
-        },
-        "why": "Before lockdown, makes Buffer.poolSize an accessor that keeps the number set, since SES freezes Buffer and VSCodium's main sets it. Bun allocates without a pool; its one reader, a streams helper, uses it only as a copy threshold. It runs no code and loads nothing."
-      },
-      "Object.defineProperty(Function.prototype, \"toString\", { configurable: true, // A method, so it has the name and no prototype, as the original. value: { toString(this: unknown) { return Reflect.apply(original, this, []) .replaceAll(`${HIDDEN}___meta`, \"import.meta\") .replaceAll(`${HIDDEN}import(`, \"import(\"); }, }.toString, writable: true, })": {
-        "files": {
-          "src/run-graph.ts": 1
-        },
-        "why": "Makes a function's source text read as Bun gives it: the original toString, with SES's stand-ins for import.meta and import( written back, since Vite copies functions' text into the bundles and workers it makes. The replacement only rewrites the returned text; it runs no code and loads nothing."
-      },
       "Object.defineProperty(prototype, \"constructor\", { configurable: false, value: sealedAs(value.name), writable: false, })": {
-        "files": {
-          "src/endowments.ts": 2
-        },
-        "why": "Seals each checked host class (Worker, ShadowRealm, WebSocket, Bun.SQL and the like) before any package runs: its prototype's constructor becomes a function that throws, so an instance can't lead back to the class unchecked. Reads each class's prototype and sets that one member."
-      },
-      "Object.defineProperty(prototype, \"spawn\", { configurable: false, // A method, as the original. value: { spawn(this: object, ...args: unknown[]) { if (started.has(this)) { throw new Error(\"sandbox: a child process starts once\"); } started.add(this); return Reflect.apply(start, this, args); }, }.spawn, writable: false, })": {
         "files": {
           "src/endowments.ts": 1
         },
-        "why": "Makes each child process start once, before any package runs: an instance's spawn starts any program it is given, and the checked calls that make one (child_process.spawn, exec, execFile, fork) have already started it, so a second call throws. The wrapper calls the original spawn and changes nothing else."
+        "why": "Seals each checked host class (Worker, ShadowRealm, WebSocket, Bun.SQL and the like) before any package runs: its prototype's constructor becomes a function that throws, so an instance can't lead back to the class unchecked. Reads each class's prototype and sets that one member."
       },
       "Object.getOwnPropertyDescriptor(prototype, \"constructor\")": {
         "files": {
           "src/endowments.ts": 1
         },
         "why": "Seals each checked host class (Worker, ShadowRealm, WebSocket, Bun.SQL and the like) before any package runs: its prototype's constructor becomes a function that throws, so an instance can't lead back to the class unchecked. Reads each class's prototype and sets that one member."
-      },
-      "Object.prototype": {
+      }
+    },
+    "exposesHost": {
+      "Date: globalThis.Date": {
         "files": {
-          "src/endowments.ts": 1
+          "src/run-graph.ts": 1
         },
-        "why": "Reads Object.prototype's own methods that act on whatever they're called on (__defineGetter__, __lookupGetter__ and the like), before any package runs, so a view never calls them on the real object it stands for. Reads them; changes nothing."
+        "why": "Gives each compartment the real Date, since a new compartment's throws. A clock only."
       },
-      "prototype = (value as { prototype?: unknown } | undefined)?.prototype": {
+      "Math: globalThis.Math": {
         "files": {
-          "src/endowments.ts": 1
+          "src/run-graph.ts": 1
         },
-        "why": "Seals each checked host class (Worker, ShadowRealm, WebSocket, Bun.SQL and the like) before any package runs: its prototype's constructor becomes a function that throws, so an instance can't lead back to the class unchecked. Reads each class's prototype and sets that one member."
-      },
-      "prototype = ChildProcess.prototype as { spawn: AnyFunction }": {
-        "files": {
-          "src/endowments.ts": 1
-        },
-        "why": "Reads ChildProcess.prototype before any package runs, to make each child process start once (below)."
-      },
-      "prototype: (real as { prototype?: unknown }).prototype": {
-        "files": {
-          "src/endowments.ts": 1
-        },
-        "why": "A view of a function keeps that function's prototype, so instanceof and extends work through it. Reads it; changes nothing."
-      },
-      "Reflect.getPrototypeOf(real)": {
-        "files": {
-          "src/endowments.ts": 1
-        },
-        "why": "A view's prototype is its object's, so instanceof (process instanceof EventEmitter) answers as for the object itself. Reads it; changes nothing."
+        "why": "Gives each compartment the real Math, since a new compartment's Math.random throws."
       },
       "resolveSync = Bun.resolveSync": {
         "files": {
           "src/run-graph.ts": 1
         },
         "why": "Takes Bun.resolveSync before any package runs, so one can't replace what resolves an import named at run time."
-      },
-      "setup: (build) => { build.onLoad({ filter }, () => ({ contents: \"\", loader: \"js\" })); }": {
-        "files": {
-          "src/run-graph.ts": 1
-        },
-        "why": "The same plugin's setup: one onLoad hook for the entry file alone."
       },
       "which = Bun.which": {
         "files": {
@@ -261,6 +137,56 @@
       }
     },
     "layer": "platform",
+    "loadsCode": {
+      "Bun.plugin({ name: \"domicile-sandbox\", setup: (build) => { build.onLoad({ filter }, () => ({ contents: \"\", loader: \"js\" })); }, })": {
+        "files": {
+          "src/run-graph.ts": 1
+        },
+        "why": "The loader's one Bun plugin, written out here: an onLoad hook that gives Bun's own load of the sandboxed entry file (matched exactly, from the graph) empty contents, so the entry runs only once, in its compartment."
+      },
+      "build.onLoad({ filter }, () => ({ contents: \"\", loader: \"js\" }))": {
+        "files": {
+          "src/run-graph.ts": 1
+        },
+        "why": "The same plugin's hook: empty contents for the entry file alone."
+      },
+      "createRequire(import.meta.url)": {
+        "files": {
+          "src/run-graph.ts": 1
+        },
+        "why": "Node's require for what a compartment loads natively: built-in modules, native addons and modules the build graph doesn't list (missing ones throw first). Before any package runs it also loads each built-in module a policy names, to seal its classes (endowments.ts)."
+      },
+      "filter: filter = new RegExp(`^${RegExp.escape(entryFile)}$`)": {
+        "files": {
+          "src/run-graph.ts": 1
+        },
+        "why": "The same plugin's filter: the entry file's own path, escaped, matched whole."
+      },
+      "import(specifier)": {
+        "files": {
+          "src/run-graph.ts": 1
+        },
+        "why": "Bun's own import, for a module the build graph doesn't list: a built-in, or one named at run time, such as an Electron app's main."
+      },
+      "new Bun.Transpiler({ define: DEFINE, loader, target: \"bun\", trimUnusedImports: false, })": {
+        "files": {
+          "src/compile-module.ts": 1
+        },
+        "why": "Build time only: turns each module (js or ts, the loader written out in this file) into JavaScript for the build graph, as Bun does at load. Nothing it reads runs here, and the define keeps process.env.NODE_ENV as code."
+      },
+      "new Bun.Transpiler({ loader: \"js\" })": {
+        "files": {
+          "src/compile-module.ts": 1
+        },
+        "why": "Build time only: scans a .js module's imports and exports to tell CommonJS from ES module syntax. Nothing runs."
+      },
+      "setup: (build) => { build.onLoad({ filter }, () => ({ contents: \"\", loader: \"js\" })); }": {
+        "files": {
+          "src/run-graph.ts": 1
+        },
+        "why": "The same plugin's setup: one onLoad hook for the entry file alone."
+      }
+    },
     "network": {
       "files": {
         "src/endowments.ts": 54,
@@ -268,6 +194,100 @@
         "src/run-graph.ts": 13
       },
       "why": "Writes the reader can't pin, none to an element: run-graph.ts copies a module's exports by name into its compartment namespace (exports[name]), and a required ES module's members onto a fresh object, calls a CommonJS module's wrapper with its exports as this, reads the host's globals by name (Reflect.get), and puts each compartment's checked eval, Function and Compartment on its global object (Object.defineProperty). endowments.ts seals each checked class's constructor (above), copies the options of each spawn, request and shell command and sets their members it checked (env, argv0, cmd, proxy, unix, socketPath), and its views and environment write through to the real object by name (Reflect.set, Reflect.defineProperty, env[name]). grants.ts reads a URL's parts by URL's own getters, taken before any package runs."
+    },
+    "patchesShared": {
+      "(real as { prototype?: unknown }).prototype": {
+        "files": {
+          "src/endowments.ts": 1
+        },
+        "why": "A view of a function keeps that function's prototype, so instanceof and extends work through it. Reads it; changes nothing."
+      },
+      "[ \"__defineGetter__\", \"__defineSetter__\", \"__lookupGetter__\", \"__lookupSetter__\", \"hasOwnProperty\", \"isPrototypeOf\", \"propertyIsEnumerable\", ]": {
+        "files": {
+          "src/endowments.ts": 3
+        },
+        "why": "Names those Object.prototype methods, so a view leaves them bound to itself: called on the view, they reach its checks instead of the real object. Names only."
+      },
+      "isObjectLike(prototype)": {
+        "files": {
+          "src/endowments.ts": 1
+        },
+        "why": "Seals each checked host class (Worker, ShadowRealm, WebSocket, Bun.SQL and the like) before any package runs: its prototype's constructor becomes a function that throws, so an instance can't lead back to the class unchecked. Reads each class's prototype and sets that one member."
+      },
+      "Object.defineProperty(Buffer, \"poolSize\", { configurable: true, enumerable: true, get: () => +poolSize, set: (value: unknown) => { poolSize = Number(value); }, })": {
+        "files": {
+          "src/run-graph.ts": 1
+        },
+        "why": "Before lockdown, makes Buffer.poolSize an accessor that keeps the number set, since SES freezes Buffer and VSCodium's main sets it. Bun allocates without a pool; its one reader, a streams helper, uses it only as a copy threshold. It runs no code and loads nothing."
+      },
+      "Object.defineProperty(Function.prototype, \"toString\", { configurable: true, // A method, so it has the name and no prototype, as the original. value: { toString(this: unknown) { return Reflect.apply(original, this, []) .replaceAll(`${HIDDEN}___meta`, \"import.meta\") .replaceAll(`${HIDDEN}import(`, \"import(\"); }, }.toString, writable: true, })": {
+        "files": {
+          "src/run-graph.ts": 1
+        },
+        "why": "Makes a function's source text read as Bun gives it: the original toString, with SES's stand-ins for import.meta and import( written back, since Vite copies functions' text into the bundles and workers it makes. The replacement only rewrites the returned text; it runs no code and loads nothing."
+      },
+      "Object.defineProperty(prototype, \"constructor\", { configurable: false, value: sealedAs(value.name), writable: false, })": {
+        "files": {
+          "src/endowments.ts": 1
+        },
+        "why": "Seals each checked host class (Worker, ShadowRealm, WebSocket, Bun.SQL and the like) before any package runs: its prototype's constructor becomes a function that throws, so an instance can't lead back to the class unchecked. Reads each class's prototype and sets that one member."
+      },
+      "Object.defineProperty(prototype, \"spawn\", { configurable: false, // A method, as the original. value: { spawn(this: object, ...args: unknown[]) { if (started.has(this)) { throw new Error(\"sandbox: a child process starts once\"); } started.add(this); return Reflect.apply(start, this, args); }, }.spawn, writable: false, })": {
+        "files": {
+          "src/endowments.ts": 1
+        },
+        "why": "Makes each child process start once, before any package runs: an instance's spawn starts any program it is given, and the checked calls that make one (child_process.spawn, exec, execFile, fork) have already started it, so a second call throws. The wrapper calls the original spawn and changes nothing else."
+      },
+      "Object.prototype": {
+        "files": {
+          "src/endowments.ts": 1
+        },
+        "why": "Reads Object.prototype's own methods that act on whatever they're called on (__defineGetter__, __lookupGetter__ and the like), before any package runs, so a view never calls them on the real object it stands for. Reads them; changes nothing."
+      },
+      "Reflect.getPrototypeOf(real)": {
+        "files": {
+          "src/endowments.ts": 1
+        },
+        "why": "A view's prototype is its object's, so instanceof (process instanceof EventEmitter) answers as for the object itself. Reads it; changes nothing."
+      }
+    },
+    "reflection": {
+      "[ \"__defineGetter__\", \"__defineSetter__\", \"__lookupGetter__\", \"__lookupSetter__\", \"hasOwnProperty\", \"isPrototypeOf\", \"propertyIsEnumerable\", ]": {
+        "files": {
+          "src/endowments.ts": 1
+        },
+        "why": "Names those Object.prototype methods, so a view leaves them bound to itself: called on the view, they reach its checks instead of the real object. Names only."
+      },
+      "[ \"prototype\", Symbol.hasInstance, ]": {
+        "files": {
+          "src/endowments.ts": 1
+        },
+        "why": "Names what instanceof reads of a class (its prototype and Symbol.hasInstance), which a checked class lets through unchecked. Names only."
+      },
+      "getPrototypeOf: () => Reflect.getPrototypeOf(real)": {
+        "files": {
+          "src/endowments.ts": 1
+        },
+        "why": "A view's prototype is its object's, so instanceof (process instanceof EventEmitter) answers as for the object itself. Reads it; changes nothing."
+      },
+      "prototype = (value as { prototype?: unknown } | undefined)?.prototype": {
+        "files": {
+          "src/endowments.ts": 1
+        },
+        "why": "Seals each checked host class (Worker, ShadowRealm, WebSocket, Bun.SQL and the like) before any package runs: its prototype's constructor becomes a function that throws, so an instance can't lead back to the class unchecked. Reads each class's prototype and sets that one member."
+      },
+      "prototype = ChildProcess.prototype as { spawn: AnyFunction }": {
+        "files": {
+          "src/endowments.ts": 1
+        },
+        "why": "Reads ChildProcess.prototype before any package runs, to make each child process start once (below)."
+      },
+      "prototype: (real as { prototype?: unknown }).prototype": {
+        "files": {
+          "src/endowments.ts": 1
+        },
+        "why": "A view of a function keeps that function's prototype, so instanceof and extends work through it. Reads it; changes nothing."
+      }
     }
   },
   "private": true,

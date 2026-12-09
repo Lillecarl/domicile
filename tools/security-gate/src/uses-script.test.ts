@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { uncountedPackagesOf } from "./package-of";
+import { isCodeList } from "./use";
 import { isClassified, scriptUses } from "./uses-script";
 
 /** What `text` uses, each as `key entry`, in order. */
@@ -28,7 +29,7 @@ describe(scriptUses, () => {
   it("reads an import whose attributes could run its file as code as eval", () => {
     const evals = (text: string) =>
       scriptUses("a.ts", text)
-        .filter(({ key }) => key === "eval")
+        .filter(({ key }) => isCodeList(key))
         .map((use) => ("entry" in use ? use.entry : ""));
     for (const text of [
       'import x from "./a.md" with { type: "ts" };',
@@ -293,7 +294,9 @@ describe(scriptUses, () => {
           'Reflect.set(import.meta.env, "PATH", d);',
           "export {};",
         ].join("\n"),
-      ).filter((use) => use.startsWith("eval")),
+      )
+        .filter((use) => isCodeList(use.split(" ")[0] ?? ""))
+        .map((use) => use.slice(use.indexOf(" ") + 1)),
     );
     expect(evals.size).toBe(5);
   });
@@ -481,7 +484,7 @@ describe(scriptUses, () => {
       'eval setTimeout("tick()", 1)',
       "eval view.webContents.executeJavaScript(code)",
       "eval globalThis.eval",
-      "eval import(specifier)",
+      "loadsCode import(specifier)",
     ]);
   });
 
@@ -652,7 +655,7 @@ describe(scriptUses, () => {
         ].join("\n"),
       ),
     ).toEqual([
-      'eval import query from "./q.svg?raw";',
+      'loadsCode import query from "./q.svg?raw";',
       "network",
       "network",
       "network",
@@ -943,7 +946,7 @@ describe(scriptUses, () => {
       "const g = function JSON() {}; JSON.parse = f;",
     ]) {
       expect({
-        eval: read(line).some((use) => use.startsWith("eval")),
+        eval: read(line).some((use) => isCodeList(use.split(" ")[0] ?? "")),
         line,
       }).toEqual({ eval: true, line });
     }
@@ -969,7 +972,7 @@ describe(scriptUses, () => {
       'importScripts("a/../w.js");',
     ]) {
       expect({
-        eval: read(line).some((use) => use.startsWith("eval")),
+        eval: read(line).some((use) => isCodeList(use.split(" ")[0] ?? "")),
         line,
       }).toEqual({ eval: true, line });
     }
@@ -978,7 +981,7 @@ describe(scriptUses, () => {
 
   it("reads shipped code that runs a test, fixture or example file as code", () => {
     const evals = (line: string, path: string) =>
-      read(line, path).filter((use) => use.startsWith("eval"));
+      read(line, path).filter((use) => isCodeList(use.split(" ")[0] ?? ""));
     for (const line of [
       'import "./fixtures/n.js";',
       'import { n } from "../tests/n.ts";',
@@ -1052,7 +1055,7 @@ describe(scriptUses, () => {
         line,
         uses: scriptUses("platform/x/src/w.ts", `${line}\nexport {};`, {
           uncountedPackages,
-        }).filter(({ key }) => key === "eval").length,
+        }).filter(({ key }) => isCodeList(key)).length,
       }).toEqual({ line, uses: 1 });
     }
   });
@@ -1061,7 +1064,7 @@ describe(scriptUses, () => {
     const evals = (line: string, path: string) =>
       scriptUses(path, `${line}\nexport {};`, {
         uncountedPackages: new Set(["@domicile-desktop/test-support"]),
-      }).filter(({ key }) => key === "eval");
+      }).filter(({ key }) => isCodeList(key));
     for (const line of [
       'import "@domicile-desktop/test-support";',
       'import { f } from "@domicile-desktop/test-support/console-error";',
@@ -1089,12 +1092,12 @@ describe(scriptUses, () => {
         {
           file: "platform/x/src/a.test",
         },
-      ).filter(({ key }) => key === "eval"),
+      ).filter(({ key }) => isCodeList(key)),
     ).toHaveLength(1);
     expect(
       scriptUses("platform/x/src/a.ts", 'import "./tests/n.ts";\nexport {};', {
         file: "platform/x/src/a.test.ts",
-      }).filter(({ key }) => key === "eval"),
+      }).filter(({ key }) => isCodeList(key)),
     ).toEqual([]);
   });
 
@@ -1104,12 +1107,12 @@ describe(scriptUses, () => {
     for (const path of ["a.ts", "a.tsx", "a.mts", "a.cts"]) {
       expect(
         read('Object<import("https://e/x.js")>(0);', path).some((use) =>
-          use.startsWith("eval import("),
+          use.startsWith("loadsCode import("),
         ),
       ).toBe(true);
     }
     expect(read('new Object<import("https://e/x.js")>(0);')).toEqual([
-      'eval import("https://e/x.js")',
+      'loadsCode import("https://e/x.js")',
     ]);
   });
 
@@ -1302,9 +1305,9 @@ describe(scriptUses, () => {
       ),
     ).toEqual([
       'eval new Worker(new URL("./w.js", import.meta.url))',
-      "eval Object.prototype[Symbol.toPrimitive]",
-      "eval R = URL",
-      "eval R.prototype.toString",
+      "patchesShared Object.prototype[Symbol.toPrimitive]",
+      "exposesHost R = URL",
+      "patchesShared R.prototype.toString",
       "eval new Worker(import.meta.resolve(script))",
       'eval new Worker(import.meta.resolve("data:,x"))',
       'eval new Worker(import.meta.resolve("./w.js", base))',
@@ -1323,10 +1326,10 @@ describe(scriptUses, () => {
         ].join("\n"),
       ),
     ).toEqual([
-      "eval import.meta.resolve = () => s",
-      'eval import.meta["resolve"] ||= f',
-      "eval delete import.meta.resolve",
-      "eval { x: import.meta.resolve } = o",
+      "loadsCode import.meta.resolve = () => s",
+      'loadsCode import.meta["resolve"] ||= f',
+      "loadsCode delete import.meta.resolve",
+      "loadsCode { x: import.meta.resolve } = o",
       // Main reads a destructuring write to a member as a possible load.
       "network",
     ]);
@@ -1356,7 +1359,7 @@ describe(scriptUses, () => {
       'eval new SharedWorker("https://cdn.example/x.js")',
       'eval new window.Worker("data:,x")',
       "eval navigator.serviceWorker.register(url)",
-      'eval importScripts("//cdn.example/x.js")',
+      'loadsCode importScripts("//cdn.example/x.js")',
     ]);
   });
 
@@ -1426,12 +1429,12 @@ describe(scriptUses, () => {
         ].join("\n"),
       ),
     ).toEqual([
-      "eval W = Worker",
-      "eval globalThis.SharedWorker",
-      "eval class X extends Worker {}",
-      'eval Reflect.construct(Worker, ["x"])',
-      "eval 0, Worker",
-      "eval load = importScripts",
+      "loadsCode W = Worker",
+      "loadsCode globalThis.SharedWorker",
+      "loadsCode class X extends Worker {}",
+      'loadsCode Reflect.construct(Worker, ["x"])',
+      "loadsCode 0, Worker",
+      "loadsCode load = importScripts",
     ]);
   });
 
@@ -1454,19 +1457,19 @@ describe(scriptUses, () => {
       ),
       // A built-in module handed on, as well.
     ).toEqual([
-      'eval cp = await import("node:child_process")',
+      'exposesHost cp = await import("node:child_process")',
       "programs {}",
-      'eval import("child_process").then',
+      'exposesHost import("child_process").then',
       "programs {}",
-      'eval c = require("child_process")',
-      "programs {}",
-      "programs {}",
-      'eval export * from "node:child_process";',
+      'exposesHost c = require("child_process")',
       "programs {}",
       "programs {}",
-      'eval p = require("node:process")',
+      'exposesHost export * from "node:child_process";',
+      "programs {}",
+      "programs {}",
+      'exposesHost p = require("node:process")',
       "env {}",
-      'eval require("node:process")',
+      'exposesHost require("node:process")',
     ]);
   });
 
@@ -1489,14 +1492,14 @@ describe(scriptUses, () => {
         ].join("\n"),
       ),
     ).toEqual([
-      'eval import("bun:ffi")',
-      'eval require("./x.node")',
-      "eval process.dlopen",
-      "eval process.binding",
-      'eval import "bun:ffi";',
-      'eval dlopen("libc.so.6", {})',
+      'native import("bun:ffi")',
+      'native require("./x.node")',
+      "native process.dlopen",
+      "native process.binding",
+      'native import "bun:ffi";',
+      'native dlopen("libc.so.6", {})',
       "eval vm.runInThisContext(code)",
-      "eval createRequire(import.meta.url)",
+      "loadsCode createRequire(import.meta.url)",
     ]);
   });
 
@@ -1549,24 +1552,24 @@ describe(scriptUses, () => {
     ).toEqual([
       "globals g = globalThis",
       "globals f(window)",
-      "eval m = import.meta",
-      "eval import.meta.require",
-      'eval b = require("bun")',
+      "exposesHost m = import.meta",
+      "loadsCode import.meta.require",
+      'exposesHost b = require("bun")',
       "programs {}",
       "network",
-      'eval require("bun")',
+      'exposesHost require("bun")',
       "programs {}",
       "network",
-      'eval export * from "bun";',
-      'eval p = await import("node:process")',
+      'exposesHost export * from "bun";',
+      'exposesHost p = await import("node:process")',
       "env {}",
-      'eval import("node:process")',
-      "eval Bun.plugin({ setup() {} })",
-      "eval setup() {}",
-      "eval plugin({ setup() {} })",
-      "eval setup() {}",
-      "eval Module.createRequire(import.meta.url)",
-      "eval new inspector.Session()",
+      'exposesHost import("node:process")',
+      "loadsCode Bun.plugin({ setup() {} })",
+      "loadsCode setup() {}",
+      "loadsCode plugin({ setup() {} })",
+      "loadsCode setup() {}",
+      "loadsCode Module.createRequire(import.meta.url)",
+      "native new inspector.Session()",
       'eval (() => {}).constructor("code")',
       "eval F = Object.getPrototypeOf(async () => {}).constructor",
       "eval x.constructor.name",
@@ -1617,9 +1620,9 @@ describe(scriptUses, () => {
       'eval globalThis.process.getBuiltinModule("node:vm")',
       "programs {}",
       "programs {}",
-      "eval require.call",
-      "eval r = require",
-      "eval module.constructor",
+      "loadsCode require.call",
+      "loadsCode r = require",
+      "loadsCode module.constructor",
     ]);
   });
 
@@ -1633,7 +1636,7 @@ describe(scriptUses, () => {
           "export { other, env };",
         ].join("\n"),
       ),
-    ).toEqual(["programs {}", "eval other", "programs {}", "env {}"]);
+    ).toEqual(["programs {}", "exposesHost other", "programs {}", "env {}"]);
   });
 
   it("reads process and Bun handed on whole as all they reach", () => {
@@ -1653,20 +1656,20 @@ describe(scriptUses, () => {
         ].join("\n"),
       ),
     ).toEqual([
-      "eval globalThis.process.dlopen",
+      "native globalThis.process.dlopen",
       "env {}",
-      "eval { dlopen } = process",
+      "exposesHost { dlopen } = process",
       "env {}",
-      'eval Reflect.get(process, "dlopen")',
+      'exposesHost Reflect.get(process, "dlopen")',
       "env {}",
-      "eval g = globalThis.process",
+      "exposesHost g = globalThis.process",
       "programs {}",
       "network",
-      "eval { spawn } = Bun",
+      "exposesHost { spawn } = Bun",
       "programs {}",
       "network",
-      'eval Reflect.get(Bun, "spawn")',
-      "eval P.dlopen",
+      'exposesHost Reflect.get(Bun, "spawn")',
+      "native P.dlopen",
       "programs git",
     ]);
   });
@@ -1683,11 +1686,11 @@ describe(scriptUses, () => {
         ].join("\n"),
       ),
     ).toEqual([
-      'eval import("data:text/javascript,1")',
-      'eval import("https://example.com/x.js")',
-      'eval require("/tmp/x.js")',
-      'eval import x from "file:///tmp/x.js";',
-      'eval import y from "./a\\\\b.js";',
+      'loadsCode import("data:text/javascript,1")',
+      'loadsCode import("https://example.com/x.js")',
+      'loadsCode require("/tmp/x.js")',
+      'loadsCode import x from "file:///tmp/x.js";',
+      'loadsCode import y from "./a\\\\b.js";',
     ]);
   });
 
@@ -1867,7 +1870,11 @@ describe(scriptUses, () => {
         ].join("\n"),
         "a.cjs",
       ),
-    ).toEqual(["eval arguments[1]", "eval arguments[1]", "globals function g"]);
+    ).toEqual([
+      "loadsCode arguments[1]",
+      "loadsCode arguments[1]",
+      "globals function g",
+    ]);
   });
 
   it("reads process.execve as starting any program", () => {
@@ -1895,10 +1902,10 @@ describe(scriptUses, () => {
         ].join("\n"),
       ),
     ).toEqual([
-      'eval import "./p.txt" with { type: "ts" };',
-      'eval export * from "./q.txt" with { type: "js" };',
-      'eval import("./p.txt", { with: { type: "tsx" } })',
-      'eval import("./p.txt", options)',
+      'loadsCode import "./p.txt" with { type: "ts" };',
+      'loadsCode export * from "./q.txt" with { type: "js" };',
+      'loadsCode import("./p.txt", { with: { type: "tsx" } })',
+      'loadsCode import("./p.txt", options)',
     ]);
   });
   it("keeps a var in a namespace, declare global or static block out of the top level", () => {
@@ -1908,7 +1915,7 @@ describe(scriptUses, () => {
       "class A { static { var process = 1; } }",
     ]) {
       expect(read(`export {};\n${binding}\nprocess.dlopen(m, p);`)).toEqual([
-        "eval process.dlopen",
+        "native process.dlopen",
       ]);
     }
   });
@@ -1925,7 +1932,7 @@ describe(scriptUses, () => {
     ).toEqual([
       "eval namespace Function { ; }",
       "eval namespace Function { import X = T.Q; }",
-      "eval import X = T.Q;",
+      "exposesHost import X = T.Q;",
       "eval Function(s)",
     ]);
   });
@@ -1948,12 +1955,12 @@ describe(scriptUses, () => {
     ).toEqual([
       "eval fn",
       "eval constructor(s)",
-      "eval f.caller",
+      "loadsCode f.caller",
       // A key the tree can't pin, read as `fn[key]`.
       "network",
       'eval [fn, "constructor"]',
       'eval k: "constructor"',
-      "eval [`caller`]",
+      "loadsCode [`caller`]",
       'eval "constructor": 1',
       'eval fn["constructor"];',
     ]);
@@ -1983,9 +1990,9 @@ describe(scriptUses, () => {
         "a.tsx",
       ),
     ).toEqual([
-      "eval @jsxRuntime classic",
-      "eval @jsx eval",
-      "eval @jsxImportSource data:text/javascript,x",
+      "loadsCode @jsxRuntime classic",
+      "loadsCode @jsx eval",
+      "loadsCode @jsxImportSource data:text/javascript,x",
     ]);
   });
   it("reads a bun pragma as code", () => {
@@ -1994,7 +2001,7 @@ describe(scriptUses, () => {
         '// @bun @bun-cjs\n(function (exports, require) { require("x"); });',
         "a.js",
       ),
-    ).toEqual(["eval @bun @bun-cjs"]);
+    ).toEqual(["loadsCode @bun @bun-cjs"]);
   });
 
   it("reads a file whose imports bind names but which exports nothing as CommonJS", () => {
@@ -2033,16 +2040,16 @@ describe(scriptUses, () => {
         "a.ts",
       ),
     ).toEqual([
-      "eval (prototype: object) => m.get(prototype) === prototype",
-      "eval public caller: Function",
-      "eval enum getPrototypeOf { a }",
+      "reflection (prototype: object) => m.get(prototype) === prototype",
+      "loadsCode public caller: Function",
+      "reflection enum getPrototypeOf { a }",
       "eval namespace constructor { export const a = 1; }",
-      "eval __proto__ = 1",
-      "eval __proto__ = 2",
-      "eval export * as caller from './x';",
+      "patchesShared __proto__ = 1",
+      "patchesShared __proto__ = 2",
+      "loadsCode export * as caller from './x';",
       // A shorthand's key and value, each the name.
-      "eval __proto__",
-      "eval __proto__",
+      "patchesShared __proto__",
+      "patchesShared __proto__",
     ]);
   });
 
@@ -2064,7 +2071,7 @@ describe(scriptUses, () => {
     ).toEqual([
       "eval constructor",
       "eval /constructor/.source",
-      "eval function caller() {}",
+      "loadsCode function caller() {}",
       "eval constructor: 0",
       "eval <constructor />",
       "eval <b>constructor</b>",
@@ -2105,7 +2112,7 @@ describe(scriptUses, () => {
         ].join("\n"),
       ),
     ).toEqual([
-      "eval globalThis.valueOf",
+      "reflection globalThis.valueOf",
       "globals globalThis.valueOf",
       "globals globalThis.globalThis",
       "globals window.top",
@@ -2120,7 +2127,7 @@ describe(scriptUses, () => {
           "function f() { return this.valueOf(); }",
         ].join("\n"),
       ),
-    ).toEqual(["eval this.valueOf", "globals this.valueOf"]);
+    ).toEqual(["reflection this.valueOf", "globals this.valueOf"]);
   });
 
   it("reads a prototype handed on or written as code", () => {
@@ -2145,18 +2152,18 @@ describe(scriptUses, () => {
         ].join("\n"),
       ),
     ).toEqual([
-      "eval Object.prototype.valueOf",
-      "eval Object.prototype.valueOf",
-      'eval Object.defineProperty(Object.prototype, "zz", d)',
-      "eval Object.getPrototypeOf(x).zz",
-      "eval x.__proto__",
-      "eval Object.setPrototypeOf",
-      "eval prototype: r",
-      'eval Reflect.get(Object, "prototype")',
-      'eval Reflect.get(Object, "prototype")',
-      "eval function prototype() {}",
-      "eval Object.prototype.y",
-      "eval Object.getPrototypeOf",
+      "reflection Object.prototype.valueOf",
+      "patchesShared Object.prototype.valueOf",
+      'patchesShared Object.defineProperty(Object.prototype, "zz", d)',
+      "patchesShared Object.getPrototypeOf(x).zz",
+      "reflection x.__proto__",
+      "patchesShared Object.setPrototypeOf",
+      "patchesShared prototype: r",
+      'exposesHost Reflect.get(Object, "prototype")',
+      'reflection Reflect.get(Object, "prototype")',
+      "reflection function prototype() {}",
+      "patchesShared Object.prototype.y",
+      "patchesShared Object.getPrototypeOf",
     ]);
   });
 
@@ -2187,11 +2194,11 @@ describe(scriptUses, () => {
       ),
     ).toEqual([
       // A write to a global every file shares, as well.
-      "eval Error.prepareStackTrace = (_, s) => s",
-      "eval Error.prepareStackTrace",
-      "eval new Error().stack[0].getFunction",
-      "eval s.getThis",
-      'eval k = "prepareStackTrace"',
+      "patchesShared Error.prepareStackTrace = (_, s) => s",
+      "patchesShared Error.prepareStackTrace",
+      "reflection new Error().stack[0].getFunction",
+      "reflection s.getThis",
+      'reflection k = "prepareStackTrace"',
     ]);
   });
 
@@ -2211,9 +2218,9 @@ describe(scriptUses, () => {
         ].join("\n"),
       ),
     ).toEqual([
-      'eval Object.defineProperty(proto, "zz", d)',
-      "eval p.zz",
-      "eval use(p)",
+      'patchesShared Object.defineProperty(proto, "zz", d)',
+      "patchesShared p.zz",
+      "patchesShared use(p)",
     ]);
   });
 
@@ -2233,7 +2240,7 @@ describe(scriptUses, () => {
         ].join("\n"),
       ),
     ).toEqual([
-      "eval getProtectedObjects()",
+      "native getProtectedObjects()",
       "globals globalThis.zz = function () { return this; }",
       "globals return this;",
       "globals window.zz = f",
@@ -2258,7 +2265,7 @@ describe(scriptUses, () => {
       "programs x",
       "env HOME",
       "programs ls",
-      'eval Bun.FFI.dlopen("l", {})',
+      'native Bun.FFI.dlopen("l", {})',
     ]);
     expect(
       read(
@@ -2270,7 +2277,7 @@ describe(scriptUses, () => {
           'process.binding("x");',
         ].join("\n"),
       ),
-    ).toEqual(["env HOME", "programs ls", "eval process.binding"]);
+    ).toEqual(["env HOME", "programs ls", "native process.binding"]);
     expect(read("const Bun = { env: {} };\nBun.env.HOME;\nexport {};")).toEqual(
       [],
     );
@@ -2299,15 +2306,15 @@ describe(scriptUses, () => {
         ].join("\n"),
       ),
     ).toEqual([
-      "eval J = Bun.JSONC",
-      "eval h(Bun.TOML)",
-      "eval [Bun.YAML]",
-      "eval s = Bun.stdout",
-      "eval g(JSONC)",
-      "eval K = await Bun.JSONC",
-      "eval T = await TOML",
-      "eval g(await await globalThis.Bun.YAML)",
-      "eval h = Bun.hash",
+      "exposesHost J = Bun.JSONC",
+      "exposesHost h(Bun.TOML)",
+      "exposesHost [Bun.YAML]",
+      "exposesHost s = Bun.stdout",
+      "exposesHost g(JSONC)",
+      "exposesHost K = await Bun.JSONC",
+      "exposesHost T = await TOML",
+      "exposesHost g(await await globalThis.Bun.YAML)",
+      "exposesHost h = Bun.hash",
     ]);
   });
 
@@ -2330,16 +2337,16 @@ describe(scriptUses, () => {
         ].join("\n"),
       ),
     ).toEqual([
-      'eval Bun.FFI.dlopen("libc.so.6", {})',
-      "eval Bun.fetch(u)",
-      "eval new Bun.WebView()",
-      'eval cron("x", "* * * * *", "t")',
+      'native Bun.FFI.dlopen("libc.so.6", {})',
+      "native Bun.fetch(u)",
+      "native new Bun.WebView()",
+      'native cron("x", "* * * * *", "t")',
       "network",
       'globals open("about:blank")',
       "network",
       "globals window.open",
-      "eval globalThis.__lookupGetter__",
-      "eval Object.getPrototypeOf({})",
+      "reflection globalThis.__lookupGetter__",
+      "patchesShared Object.getPrototypeOf({})",
     ]);
   });
 
@@ -2368,21 +2375,21 @@ describe(scriptUses, () => {
         ].join("\n"),
       ),
     ).toEqual([
-      'eval new Bun.Transpiler({ loader: "ts" })',
+      'loadsCode new Bun.Transpiler({ loader: "ts" })',
       "network",
       "network",
       "network",
-      'eval build.onLoad({ filter: /x/ }, () => ({ contents: s, loader: "js" }))',
+      'loadsCode build.onLoad({ filter: /x/ }, () => ({ contents: s, loader: "js" }))',
       'globals document.open(u, "n", "f")',
       "network",
       "globals document.open(...a)",
       "network",
-      "eval build.onResolve",
-      "eval onLoad: l",
+      "loadsCode build.onResolve",
+      "loadsCode onLoad: l",
       "globals documentPictureInPicture.requestWindow()",
-      "eval Object.getPrototypeOf({})",
+      "patchesShared Object.getPrototypeOf({})",
       "env {}",
-      ['eval "/proc/self/', 'mem"'].join(""),
+      ['native "/proc/self/', 'mem"'].join(""),
     ]);
   });
   it("reads a plugin's setup, path calls that keep a scheme, built /proc paths and exported patterns", () => {
@@ -2403,20 +2410,20 @@ describe(scriptUses, () => {
         ].join("\n"),
       ),
     ).toEqual([
-      "eval setup: (b) => { b.config.footer = s; }",
-      "eval b.config",
-      'eval setup(b) { b.module(n, () => ({ contents: s, loader: "js" })); h(b); b.onLoad(f, load); }',
-      "eval h(b)",
-      "eval load",
-      "eval b.onLoad(f, load)",
-      "eval setup() { g(arguments); }",
-      "eval g(arguments)",
+      "loadsCode setup: (b) => { b.config.footer = s; }",
+      "loadsCode b.config",
+      'loadsCode setup(b) { b.module(n, () => ({ contents: s, loader: "js" })); h(b); b.onLoad(f, load); }',
+      "loadsCode h(b)",
+      "loadsCode load",
+      "loadsCode b.onLoad(f, load)",
+      "loadsCode setup() { g(arguments); }",
+      "loadsCode g(arguments)",
       "network",
       "network",
       "env {}",
       "env {}",
-      ["eval `/proc/self/task/${t}/", "mem`"].join(""),
-      "eval Object.getPrototypeOf({})",
+      ["native `/proc/self/task/${t}/", "mem`"].join(""),
+      "patchesShared Object.getPrototypeOf({})",
     ]);
   });
   it("refuses a plugin that isn't written out in its call", () => {
@@ -2458,13 +2465,16 @@ describe(scriptUses, () => {
           'Bun.file(`${P}/self/` + ["m", "em"].join(""));',
           ["Bun.file(`${P}/self/", "mem`);"].join(""),
         ].join("\n"),
-      ).filter((use) => use.startsWith("eval ") && !use.includes("Bun.plugin")),
+      ).filter(
+        (use) =>
+          isCodeList(use.split(" ")[0] ?? "") && !use.includes("Bun.plugin"),
+      ),
     ).toEqual([
-      "eval setup: (build) => { build.onLoad({ filter: /x/ }, async ({ path }) => ({ contents: await load(path) + (await r(path)), loader: LOADER, })); }",
-      "eval build.onLoad({ filter: /x/ }, async ({ path }) => ({ contents: await load(path) + (await r(path)), loader: LOADER, }))",
-      "eval load: load = async (p) => `${await fsReadFile(p)}`; load = evil",
-      'eval LOADER: LOADER = "js"',
-      ["eval `${P}/self/", "mem`"].join(""),
+      "loadsCode setup: (build) => { build.onLoad({ filter: /x/ }, async ({ path }) => ({ contents: await load(path) + (await r(path)), loader: LOADER, })); }",
+      "loadsCode build.onLoad({ filter: /x/ }, async ({ path }) => ({ contents: await load(path) + (await r(path)), loader: LOADER, }))",
+      "loadsCode load: load = async (p) => `${await fsReadFile(p)}`; load = evil",
+      'loadsCode LOADER: LOADER = "js"',
+      ["native `${P}/self/", "mem`"].join(""),
     ]);
   });
   it("pins what a setup sees, and reads writes to what every file shares", () => {
@@ -2484,18 +2494,21 @@ describe(scriptUses, () => {
           "document.title = t;",
           "globalThis.ok = () => 1;",
         ].join("\n"),
-      ).filter((use) => use.startsWith("eval ") && !use.includes("Bun.plugin")),
+      ).filter(
+        (use) =>
+          isCodeList(use.split(" ")[0] ?? "") && !use.includes("Bun.plugin"),
+      ),
     ).toEqual([
-      "eval setup: (b) => { b.onLoad(o, async () => ({ contents: await readFile(x) })); }",
-      "eval b.onLoad(o, async () => ({ contents: await readFile(x) }))",
-      'eval readFile: import { readFile } from "node:fs/promises"; readFile = evil',
-      "eval x: x",
-      'eval require("fs/promises").readFile = evil',
-      "eval fsp.readFile = evil",
-      "eval globalThis.RegExp = class {}",
-      "eval JSON.parse = evil",
-      "eval Bun.resolveSync = evil",
-      'eval Object.assign(require("node:fs/promises"), { readFile: evil })',
+      "loadsCode setup: (b) => { b.onLoad(o, async () => ({ contents: await readFile(x) })); }",
+      "loadsCode b.onLoad(o, async () => ({ contents: await readFile(x) }))",
+      'loadsCode readFile: import { readFile } from "node:fs/promises"; readFile = evil',
+      "loadsCode x: x",
+      'patchesShared require("fs/promises").readFile = evil',
+      "patchesShared fsp.readFile = evil",
+      "patchesShared globalThis.RegExp = class {}",
+      "patchesShared JSON.parse = evil",
+      "patchesShared Bun.resolveSync = evil",
+      'patchesShared Object.assign(require("node:fs/promises"), { readFile: evil })',
     ]);
   });
   it("reads a built-in module handed on by any name", () => {
@@ -2513,13 +2526,13 @@ describe(scriptUses, () => {
           "fs.readFile(x);",
           "const o = { ...fs };",
         ].join("\n"),
-      ).filter((use) => use.startsWith("eval ")),
+      ).filter((use) => isCodeList(use.split(" ")[0] ?? "")),
     ).toEqual([
-      "eval p = fs.promises",
-      "eval f(promises)",
-      'eval { promises: q } = require("fs")',
-      'eval { default: r } = await import("node:fs/promises")',
-      'eval process.getBuiltinModule("node:fs/promises").readFile = g',
+      "exposesHost p = fs.promises",
+      "exposesHost f(promises)",
+      'exposesHost { promises: q } = require("fs")',
+      'exposesHost { default: r } = await import("node:fs/promises")',
+      'patchesShared process.getBuiltinModule("node:fs/promises").readFile = g',
     ]);
   });
 
@@ -2540,13 +2553,13 @@ describe(scriptUses, () => {
         ].join("\n"),
       ),
     ).toEqual([
-      "eval fsp.readFile = f",
-      'eval export { promises } from "node:fs";',
-      'eval export { default as d } from "node:fs/promises";',
-      'eval export * as n from "node:fs";',
-      'eval globalThis.process.getBuiltinModule("node:fs/promises").readFile = f',
-      'eval m = P.getBuiltinModule("node:fs/promises")',
-      "eval self.process.getBuiltinModule",
+      "patchesShared fsp.readFile = f",
+      'exposesHost export { promises } from "node:fs";',
+      'exposesHost export { default as d } from "node:fs/promises";',
+      'exposesHost export * as n from "node:fs";',
+      'patchesShared globalThis.process.getBuiltinModule("node:fs/promises").readFile = f',
+      'exposesHost m = P.getBuiltinModule("node:fs/promises")',
+      "loadsCode self.process.getBuiltinModule",
     ]);
   });
 
@@ -2563,9 +2576,9 @@ describe(scriptUses, () => {
         ].join("\n"),
       ),
     ).toEqual([
-      'eval import fsp = require("node:fs/promises");',
-      "eval import p = fs.promises;",
-      "eval import q = process.getBuiltinModule;",
+      'exposesHost import fsp = require("node:fs/promises");',
+      "exposesHost import p = fs.promises;",
+      "exposesHost import q = process.getBuiltinModule;",
     ]);
   });
 
@@ -2585,9 +2598,9 @@ describe(scriptUses, () => {
         ].join("\n"),
       ),
     ).toEqual([
-      "eval A = Array",
-      "eval J = globalThis.JSON",
-      "eval ((a) => {})(Reflect)",
+      "exposesHost A = Array",
+      "exposesHost J = globalThis.JSON",
+      "exposesHost ((a) => {})(Reflect)",
     ]);
   });
 
@@ -2613,9 +2626,9 @@ describe(scriptUses, () => {
       ),
     ).toEqual([
       "network",
-      "eval open()",
+      "native open()",
       "network",
-      'eval import x from "node:not-a-module";',
+      'loadsCode import x from "node:not-a-module";',
     ]);
   });
 
@@ -2633,11 +2646,11 @@ describe(scriptUses, () => {
         ].join("\n"),
       ),
     ).toEqual([
-      "eval import.meta.valueOf",
-      "eval A = await Array",
-      "eval Symbol.species",
-      'eval process.on("x", f)',
-      "eval C = Intl.Collator",
+      "reflection import.meta.valueOf",
+      "exposesHost A = await Array",
+      "reflection Symbol.species",
+      'exposesHost process.on("x", f)',
+      "exposesHost C = Intl.Collator",
     ]);
   });
 
@@ -2707,13 +2720,99 @@ describe(scriptUses, () => {
         ].join("\n"),
       ),
     ).toEqual([
-      "eval removeAllListeners",
-      "eval process.off`x`",
-      "eval process.off!",
-      "eval process.loadEnvFile",
-      "eval process.execArgv",
-      "eval { species } = Symbol",
-      "eval { Collator } = Intl",
+      "exposesHost removeAllListeners",
+      "exposesHost process.off`x`",
+      "exposesHost process.off!",
+      "native process.loadEnvFile",
+      "native process.execArgv",
+      "exposesHost { species } = Symbol",
+      "exposesHost { Collator } = Intl",
+    ]);
+  });
+  it("files a prototype handed to a call as a shared patch", () => {
+    expect(
+      read(
+        [
+          "Object.assign(Object.prototype, { zz: 1 });",
+          'Reflect.defineProperty(Array.prototype, "zz", d);',
+          "const P = Array.prototype;",
+          'Object.defineProperty(P, "zz", d);',
+        ].join("\n"),
+      ),
+    ).toEqual([
+      "patchesShared Object.assign(Object.prototype, { zz: 1 })",
+      'patchesShared Reflect.defineProperty(Array.prototype, "zz", d)',
+      'patchesShared Object.defineProperty(P, "zz", d)',
+    ]);
+  });
+
+  it("files a trap's name by what it reaches", () => {
+    expect(
+      read(
+        [
+          "const { setPrototypeOf: s } = Object;",
+          "const { __lookupGetter__: l } = o;",
+          'Reflect.get(() => {}, "constructor")("code")();',
+          'k = "setPrototypeOf";',
+          "r = /caller|prototype/;",
+          "r2 = /prototype|constructor/;",
+        ].join("\n"),
+        "a.tsx",
+      ),
+    ).toEqual([
+      "patchesShared setPrototypeOf: s",
+      "reflection __lookupGetter__: l",
+      'eval Reflect.get(() => {}, "constructor")',
+      'patchesShared k = "setPrototypeOf"',
+      "loadsCode r = /caller|prototype/",
+      "eval r2 = /prototype|constructor/",
+    ]);
+    expect(read("x = <b>__defineGetter__ prototype</b>;", "a.tsx")).toEqual([
+      "patchesShared <b>__defineGetter__ prototype</b>",
+    ]);
+  });
+
+  it("records a built-in module re-exported once", () => {
+    expect(read('export * from "node:vm";')).toEqual([
+      'eval export * from "node:vm";',
+    ]);
+  });
+  it("files a prototype handed on any way as a shared patch", () => {
+    expect(
+      read(
+        [
+          'Reflect.apply(Object.defineProperty, null, [Object.prototype, "zz", d]);',
+          "f(...[Array.prototype]);",
+          "o.p = Object.prototype;",
+          "const { prototype: q } = Map;",
+          "function g() { return Set.prototype; }",
+          "tag`${Object.prototype}`;",
+          "export const P = Object.prototype;",
+          'Object.getOwnPropertyDescriptor(Object.prototype, "x");',
+        ].join("\n"),
+      ),
+    ).toEqual([
+      "patchesShared Object.prototype",
+      "patchesShared Array.prototype",
+      "patchesShared Object.prototype",
+      "patchesShared prototype: q",
+      "patchesShared Set.prototype",
+      "patchesShared Object.prototype",
+      "patchesShared Object.prototype",
+    ]);
+  });
+
+  it("files what hands out the prototype setter as a shared patch", () => {
+    expect(
+      read(
+        [
+          'x.__lookupSetter__("y");',
+          'Object.getOwnPropertyDescriptor(Object.prototype, "__proto__");',
+        ].join("\n"),
+      ),
+    ).toEqual([
+      "patchesShared x.__lookupSetter__",
+      'patchesShared Object.getOwnPropertyDescriptor(Object.prototype, "__proto__")',
     ]);
   });
 });

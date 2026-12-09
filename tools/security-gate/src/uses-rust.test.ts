@@ -24,7 +24,7 @@ fn f() {
     tokio::process::Command::new(&GIT);
 }`),
     ).toEqual([
-      "eval use std::process::Command as Run;",
+      "native use std::process::Command as Run;",
       "env HOME",
       "env git",
       "programs git",
@@ -102,7 +102,7 @@ fn f() {
     let _ = std::env!("X");
 }`),
     ).toEqual([
-      'eval include!(concat!(env!("OUT_DIR"), "/abi.rs"))',
+      'loadsCode include!(concat!(env!("OUT_DIR"), "/abi.rs"))',
       "env OUT_DIR",
       "env TOKEN",
       "env X",
@@ -130,9 +130,9 @@ fn f() {
     unsafe { libc::dlopen(path, 0) };
 }`),
     ).toEqual([
-      'eval Library::new("libpam.so.0")',
-      "eval libloading::Library::new(EGL)",
-      "eval libc::dlopen(path, 0)",
+      'native Library::new("libpam.so.0")',
+      "native libloading::Library::new(EGL)",
+      "native libc::dlopen(path, 0)",
     ]);
   });
 
@@ -151,12 +151,12 @@ fn f() {
         ].join("\n"),
       ),
     ).toEqual([
-      'eval libc::dlsym(libc::RTLD_DEFAULT, c"system".as_ptr())',
-      'eval #[link(name = "c")] extern "C" { static __environ }',
-      'eval extern "C" { #[link_name = "system"], fn run }',
-      'eval extern "C" { include!("a.h"), fn system }',
+      'native libc::dlsym(libc::RTLD_DEFAULT, c"system".as_ptr())',
+      'native #[link(name = "c")] extern "C" { static __environ }',
+      'native extern "C" { #[link_name = "system"], fn run }',
+      'native extern "C" { include!("a.h"), fn system }',
       "env {}",
-      "eval use std::env as e;",
+      "native use std::env as e;",
       "env TOKEN",
       "env {}",
     ]);
@@ -181,15 +181,15 @@ fn f() {
       ),
     ).toEqual([
       "env X",
-      "eval libc::r#dlopen(p, 0)",
+      "native libc::r#dlopen(p, 0)",
       "env Y",
-      "eval $x!(",
-      'eval include_bytes!(concat!("/proc/self/envi", "ron"))',
+      "native $x!(",
+      'native include_bytes!(concat!("/proc/self/envi", "ron"))',
       "env {}",
-      'eval #[unsafe(link_section = ".init_array")] I',
-      "eval #[no_mangle] getenv",
-      'eval core::arch::asm!("syscall")',
-      'eval #[link(name = "x")] extern "C" { fn f }',
+      'native #[unsafe(link_section = ".init_array")] I',
+      "native #[no_mangle] getenv",
+      'native core::arch::asm!("syscall")',
+      'native #[link(name = "x")] extern "C" { fn f }',
     ]);
   });
 
@@ -209,12 +209,12 @@ fn f() {
       ),
     ).toEqual([
       "env X",
-      'eval super::asm!("syscall")',
-      'eval crate::include_bytes!(concat!("/proc/self/envi", "ron"))',
-      "eval pub use core::arch::asm as zz;",
+      'native super::asm!("syscall")',
+      'native crate::include_bytes!(concat!("/proc/self/envi", "ron"))',
+      "native pub use core::arch::asm as zz;",
       "env Y",
       "env {}",
-      "eval crate::dlopen(p, 0)",
+      "native crate::dlopen(p, 0)",
       "env {}",
     ]);
   });
@@ -230,9 +230,9 @@ fn f() {
         ].join("\n"),
       ),
     ).toEqual([
-      "eval use std::env::{self as x};",
+      "native use std::env::{self as x};",
       "env X",
-      'eval y::asm!("nop")',
+      'native y::asm!("nop")',
     ]);
   });
 
@@ -248,11 +248,11 @@ fn f() {
         ].join("\n"),
       ),
     ).toEqual([
-      "eval $ x ! (",
-      "eval $x !(",
-      "eval *!(",
-      "eval #[$m]",
-      "eval #[ $n ]",
+      "native $ x ! (",
+      "native $x !(",
+      "native *!(",
+      "native #[$m]",
+      "native #[ $n ]",
     ]);
   });
 
@@ -270,10 +270,28 @@ fn f() {
       ),
     ).toEqual([
       "env HOME",
-      'eval include_bytes !(concat!("/proc/self/envi", "ron"))',
-      'eval asm ! ("syscall")',
-      'eval @ #[used] #[cfg_attr(all(), doc = "]", link_section = ".init_array")] static I: fn() = i;',
+      'native include_bytes !(concat!("/proc/self/envi", "ron"))',
+      'native asm ! ("syscall")',
+      'native @ #[used] #[cfg_attr(all(), doc = "]", link_section = ".init_array")] static I: fn() = i;',
       "env Z",
+    ]);
+  });
+});
+
+describe("rustUses on includes of a path the tree doesn't pin", () => {
+  it("files source or text as loaded code and bytes as native", () => {
+    expect(
+      read(
+        [
+          'const S: &str = include_str!(concat!(env!("D"), "/a.txt"));',
+          'static B: &[u8] = include_bytes!(concat!(env!("D"), "/a.bin"));',
+        ].join("\n"),
+      ),
+    ).toEqual([
+      'loadsCode include_str!(concat!(env!("D"), "/a.txt"))',
+      "env D",
+      'native include_bytes!(concat!(env!("D"), "/a.bin"))',
+      "env D",
     ]);
   });
 });
@@ -290,9 +308,9 @@ describe("rustUses on names it can't follow", () => {
         ].join("\n"),
       ),
     ).toEqual([
-      "eval pub use std::env;",
-      "eval extern { fn system }",
-      "eval [<e nv>]",
+      "native pub use std::env;",
+      "native extern { fn system }",
+      "native [<e nv>]",
     ]);
   });
 });
@@ -350,6 +368,6 @@ describe("rustUses on aliases, qualified paths and built paths", () => {
           "macro_rules! u { () => { $crate::x::y() } }",
         ].join("\n"),
       ),
-    ).toEqual(["eval ::$", "eval ::$", "eval ::$"]);
+    ).toEqual(["native ::$", "native ::$", "native ::$"]);
   });
 });

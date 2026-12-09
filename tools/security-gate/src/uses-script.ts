@@ -19,8 +19,8 @@ import {
 } from "../../../platform/core/sandbox/src/builtin-modules.ts";
 
 import { isUncounted } from "./package-of";
-import type { Use } from "./use";
-import { COMPUTED, collapsed, namesEnviron } from "./use";
+import type { CodeList, Use } from "./use";
+import { COMPUTED, collapsed, isCodeList, namesEnviron } from "./use";
 
 /** A syntax tree node, as oxc gives it. */
 type Node = {
@@ -698,6 +698,87 @@ const CONTENT_SCHEMES = new Set(["about:", "blob:", "data:"]);
 const INERT_DATA =
   /^(?:text\/plain|application\/(?:json|octet-stream)|image\/(?:avif|bmp|gif|jpeg|png|webp|x-icon|vnd\.microsoft\.icon)|(?:audio|video|font)\/[\w.-]+)?$/u;
 
+/**
+ * The code list a native module's use is filed under: what runs a string
+ * (`ses`'s `Compartment`, `vm`, `repl`) is `eval`, `module`'s loaders are
+ * `loadsCode`, and the rest (`bun:ffi`, sqlite, the inspector, `v8`, WASI, an
+ * addon, any other `bun:` module) is `native`.
+ */
+const nativeKey = (module: string): CodeList => {
+  const name = module.replace(/^node:/u, "");
+  if (
+    name === "ses" ||
+    name.startsWith("ses/") ||
+    name === "vm" ||
+    name === "repl"
+  ) {
+    return "eval";
+  }
+  return name === "module" ? "loadsCode" : "native";
+};
+
+/**
+ * The code list a member of Bun no rule reads is filed under: what bundles
+ * or transpiles code is `loadsCode`; anything else (`FFI`, `WebView`,
+ * `cron`) is the raw runtime, `native`.
+ */
+const bunMemberKey = (name: string | undefined): CodeList =>
+  name === "build" || name === "plugin" || name === "Transpiler"
+    ? "loadsCode"
+    : "native";
+
+/**
+ * Whether `name` is a member that changes an object's prototype or accessors,
+ * or hands out a setter that does (`__lookupSetter__("__proto__")`).
+ */
+const writesPrototype = (name: string): boolean =>
+  name === "__defineGetter__" ||
+  name === "__defineSetter__" ||
+  name === "__lookupSetter__" ||
+  name === "setPrototypeOf";
+
+/**
+ * The code list a trap's name is filed under, taken off an object or spelled:
+ * `constructor` is `Function` (`eval`), `caller` the CommonJS wrapper with
+ * its `require` (`loadsCode`), a member that changes a prototype or its
+ * accessors, or `__proto__`, `patchesShared`, and the rest a prototype or
+ * call site (`reflection`).
+ */
+const trapKey = (name: string): CodeList => {
+  if (name === "constructor") {
+    return "eval";
+  }
+  if (name === "caller") {
+    return "loadsCode";
+  }
+  // `"__proto__"` spelled reaches its setter, as a descriptor or a key.
+  return writesPrototype(name) || name === "__proto__"
+    ? "patchesShared"
+    : "reflection";
+};
+
+/**
+ * The code list a trap's name destructured off an object is filed under:
+ * `prototype` hands the prototype on, which can be written wherever it goes
+ * (`patchesShared`); the rest as `trapKey`.
+ */
+const destructuredKey = (name: string): CodeList =>
+  name === "prototype" ? "patchesShared" : trapKey(name);
+
+/**
+ * The code list text holding trap names (a regex, JSX text) is filed under:
+ * the most severe of its words' `trapKey`s.
+ */
+const spellingKey = (text: string): CodeList => {
+  const keys = new Set(text.split(/\b/u).filter(spellsTrap).map(trapKey));
+  for (const key of ["eval", "loadsCode", "patchesShared"] as const) {
+    if (keys.has(key)) {
+      return key;
+    }
+  }
+  return "reflection";
+};
+
 /** Whether the `data:` address `address` carries only an inert media type. */
 const inertData = (address: string): boolean => {
   let header: string;
@@ -1162,7 +1243,7 @@ export const scriptUses = (
       (match): Use => ({
         at: comment.start + 2 + match.index,
         entry: collapsed(match[0]),
-        key: "eval",
+        key: "loadsCode",
       }),
     ),
   );
@@ -1252,15 +1333,20 @@ export const scriptUses = (
         { at, entry: COMPUTED, key: "programs" },
         { at, key: "network" },
         // `FFI`, `build` and the rest no rule reads.
-        { at, entry, key: "eval" },
+        { at, entry, key: "exposesHost" },
       );
     } else if (name === "process") {
       uses.push(
         { at, entry: COMPUTED, key: "env" },
-        { at, entry, key: "eval" },
+        { at, entry, key: "exposesHost" },
       );
     } else {
-      uses.push({ at, entry, key: "eval" });
+      uses.push({
+        at,
+        entry,
+        key:
+          name === "module" || name === "require" ? "loadsCode" : "exposesHost",
+      });
     }
   };
 
@@ -1748,11 +1834,11 @@ export const scriptUses = (
     ) {
       // `Object.assign(require("node:fs/promises"), { readFile })`: a
       // write to what every file shares, by another name.
-      uses.push({ at: node.start, entry: source(node), key: "eval" });
+      uses.push({ at: node.start, entry: source(node), key: "patchesShared" });
     }
     if (isPluginHook(hook)) {
       // A bundler plugin's hook: what it answers is loaded as code.
-      uses.push({ at: node.start, entry: source(node), key: "eval" });
+      uses.push({ at: node.start, entry: source(node), key: "loadsCode" });
     }
     if (named === "importScripts") {
       // A worker fetches each script and runs it. A literal path beside
@@ -1769,7 +1855,7 @@ export const scriptUses = (
           imported(node, path?.startsWith(".") ? path : `./${path}`, false);
         }
       } else {
-        uses.push({ at: node.start, entry: source(node), key: "eval" });
+        uses.push({ at: node.start, entry: source(node), key: "loadsCode" });
       }
     }
     if (hook === "open" && opensWindow(node)) {
@@ -1869,7 +1955,7 @@ export const scriptUses = (
       uses.push({ at: node.start, entry: source(node), key: "globals" });
     } else if (/^import\.meta\.glob/u.test(named)) {
       // Vite's glob import: each file it matches is bundled and run.
-      uses.push({ at: node.start, entry: source(node), key: "eval" });
+      uses.push({ at: node.start, entry: source(node), key: "loadsCode" });
     } else if (
       LOADERS.has(named) &&
       isGlobal(callee, path, named.split(".")[0] ?? "")
@@ -1878,7 +1964,7 @@ export const scriptUses = (
       file.counted.add(unwrap(child(callee, "object")));
       const module = stringOf(first);
       if (module === undefined) {
-        uses.push({ at: node.start, entry: source(node), key: "eval" });
+        uses.push({ at: node.start, entry: source(node), key: "loadsCode" });
       } else {
         imported(node, module, false);
       }
@@ -1916,11 +2002,11 @@ export const scriptUses = (
     if (reachesUncounted(own, module, uncountedPackages)) {
       // Shipped code running a test, fixture or the website's file, whose
       // uses but eval no policy counts.
-      uses.push({ at: node.start, entry: source(node), key: "eval" });
+      uses.push({ at: node.start, entry: source(node), key: "loadsCode" });
     }
     if (!PLAIN_SPECIFIER.test(module) || LEAVES.test(module)) {
       // Code from a place no reader follows: a URL, data, or a file anywhere.
-      uses.push({ at: node.start, entry: source(node), key: "eval" });
+      uses.push({ at: node.start, entry: source(node), key: "loadsCode" });
     } else if (isNetworkModule(module)) {
       uses.push({ at: node.start, key: "network" });
     } else if (WORKER_THREADS.has(module)) {
@@ -1931,7 +2017,11 @@ export const scriptUses = (
     ) {
       // A static import that binds names is counted by each use of them, in
       // `reference`; one that binds none runs the module for what it does.
-      uses.push({ at: node.start, entry: source(node), key: "eval" });
+      uses.push({
+        at: node.start,
+        entry: source(node),
+        key: nativeKey(module),
+      });
     } else if (!bound && CHILD_PROCESS.has(module)) {
       uses.push({ at: node.start, entry: COMPUTED, key: "programs" });
     } else if (!bound && PROCESS.has(module)) {
@@ -1940,7 +2030,7 @@ export const scriptUses = (
       handedOn("Bun", node, { key: "", parent: undefined });
     } else if (isBuiltinModule(module) && !isClassified(module)) {
       // A built-in module no one has reviewed: refused until it is listed.
-      uses.push({ at: node.start, entry: source(node), key: "eval" });
+      uses.push({ at: node.start, entry: source(node), key: "loadsCode" });
     }
   };
 
@@ -2019,10 +2109,11 @@ export const scriptUses = (
       const call =
         place.parent?.type === "CallExpression" ||
         place.parent?.type === "NewExpression";
+      // Handed on past a plain read, it can be written wherever it goes.
       uses.push({
         at: node.start,
         entry: source(call && place.parent !== undefined ? place.parent : node),
-        key: "eval",
+        key: "patchesShared",
       });
     }
   };
@@ -2056,7 +2147,7 @@ export const scriptUses = (
       uses.push({
         at: node.start,
         entry: source(place.parent ?? node),
-        key: "eval",
+        key: "loadsCode",
       });
     } else if (NETWORK_GLOBALS.has(name) && global(name)) {
       uses.push({ at: node.start, key: "network" });
@@ -2067,7 +2158,7 @@ export const scriptUses = (
       uses.push({
         at: node.start,
         entry: source(place.parent ?? node),
-        key: "eval",
+        key: name === "importScripts" ? "loadsCode" : "eval",
       });
     } else if (name === "processes" && !file.started.has(node)) {
       uses.push({ at: node.start, entry: COMPUTED, key: "programs" });
@@ -2080,7 +2171,7 @@ export const scriptUses = (
       uses.push({
         at: node.start,
         entry: source(place.parent ?? node),
-        key: "eval",
+        key: "loadsCode",
       });
     } else if (
       ALIASED.has(name) &&
@@ -2139,7 +2230,7 @@ export const scriptUses = (
         uses.push({
           at: node.start,
           entry: listedAs(node, place),
-          key: "eval",
+          key: nativeKey(from.source),
         });
       } else if (
         from?.source === "bun" &&
@@ -2149,7 +2240,7 @@ export const scriptUses = (
         uses.push({
           at: node.start,
           entry: listedAs(node, place),
-          key: "eval",
+          key: "loadsCode",
         });
       } else if (from?.source === "bun" && whole && !memberOf) {
         handedOn("Bun", node, place);
@@ -2173,7 +2264,7 @@ export const scriptUses = (
         uses.push({
           at: node.start,
           entry: listedAs(node, place),
-          key: "eval",
+          key: bunMemberKey(from.name),
         });
       } else if (
         from !== undefined &&
@@ -2196,7 +2287,11 @@ export const scriptUses = (
       ) {
         // `import { off } from "node:process"`, which returns `process`
         // unbound too; or a member no review cleared.
-        uses.push({ at: node.start, entry: source(node), key: "eval" });
+        uses.push({
+          at: node.start,
+          entry: source(node),
+          key: RETURNS_EMITTER.has(from.name) ? "exposesHost" : "native",
+        });
       }
     }
   };
@@ -3682,7 +3777,7 @@ export const scriptUses = (
         uses.push({
           at: node.start,
           entry: source(place.parent ?? node),
-          key: "eval",
+          key: "exposesHost",
         });
       }
     } else if (
@@ -3690,7 +3785,7 @@ export const scriptUses = (
       !PROCESS_NATIVE.has(name) &&
       name !== "execve"
     ) {
-      uses.push({ at: node.start, entry: source(node), key: "eval" });
+      uses.push({ at: node.start, entry: source(node), key: "native" });
     }
   };
 
@@ -3711,7 +3806,7 @@ export const scriptUses = (
     if (!called && isPluginHook(property)) {
       // `build.onLoad.call(build, …)`, `const h = build.onLoad`: a plugin
       // hook reached other than by calling it, so its call isn't read.
-      uses.push({ at: node.start, entry: source(node), key: "eval" });
+      uses.push({ at: node.start, entry: source(node), key: "loadsCode" });
     }
     if (
       property === "valueOf" ||
@@ -3719,7 +3814,7 @@ export const scriptUses = (
     ) {
       // `import.meta.valueOf()`, `Array[Symbol.species]`: the object itself,
       // under a name no rule follows.
-      uses.push({ at: node.start, entry: source(node), key: "eval" });
+      uses.push({ at: node.start, entry: source(node), key: "reflection" });
     }
     const processFrom = importOf(object);
     if (
@@ -3736,7 +3831,7 @@ export const scriptUses = (
     ) {
       // `globalThis.process.getBuiltinModule`, `P.getBuiltinModule` off a
       // `node:process` import: a loader reached by a name no rule follows.
-      uses.push({ at: node.start, entry: source(node), key: "eval" });
+      uses.push({ at: node.start, entry: source(node), key: "loadsCode" });
     }
     if (
       isChanged(place) &&
@@ -3751,12 +3846,12 @@ export const scriptUses = (
       uses.push({
         at: node.start,
         entry: source(place.parent ?? node),
-        key: "eval",
+        key: "patchesShared",
       });
     }
     if (isPrototype(object) && isChanged(place)) {
       // `Object.prototype.zz = …`: see `prototypeValue`.
-      uses.push({ at: node.start, entry: source(node), key: "eval" });
+      uses.push({ at: node.start, entry: source(node), key: "patchesShared" });
     }
     if (
       isGlobalObject(object) &&
@@ -3797,7 +3892,14 @@ export const scriptUses = (
         // the global object's `self`, which then answers it; `prepareStackTrace`, `getFunction`, `getThis`: V8's call
         // sites, whose functions include CommonJS's wrapper (with its
         // `require`) and whose `this` can be the global object.
-        uses.push({ at: node.start, entry: source(node), key: "eval" });
+        uses.push({
+          at: node.start,
+          entry: source(node),
+          key:
+            writesPrototype(property) || isChanged(place)
+              ? "patchesShared"
+              : "reflection",
+        });
       }
     } else if (
       GLOBAL_OBJECTS.has(root) &&
@@ -3805,7 +3907,7 @@ export const scriptUses = (
       SCRIPT_LOADERS.has(property ?? "") &&
       !onlyTypeOf(place)
     ) {
-      uses.push({ at: node.start, entry: source(node), key: "eval" });
+      uses.push({ at: node.start, entry: source(node), key: "loadsCode" });
     } else if (
       GLOBAL_OBJECTS.has(root) &&
       global(root) &&
@@ -3821,17 +3923,17 @@ export const scriptUses = (
       !LOADS_NOTHING.has(property ?? "")
     ) {
       // `module.constructor`, `require.call`: a loader reached another way.
-      uses.push({ at: node.start, entry: source(node), key: "eval" });
+      uses.push({ at: node.start, entry: source(node), key: "loadsCode" });
     } else if (
       root === "import.meta" &&
       (property === "require" || property === undefined)
     ) {
       // `import.meta.require` other than called: a loader handed on.
-      uses.push({ at: node.start, entry: source(node), key: "eval" });
+      uses.push({ at: node.start, entry: source(node), key: "loadsCode" });
     } else if (property === "caller") {
       // `f.caller`: in CommonJS, the module wrapper, whose `arguments[1]` is
       // `require`.
-      uses.push({ at: node.start, entry: source(node), key: "eval" });
+      uses.push({ at: node.start, entry: source(node), key: "loadsCode" });
     } else if (
       property === "constructor" &&
       !(
@@ -3905,7 +4007,14 @@ export const scriptUses = (
       isGlobal(object, objectPath, "process") &&
       PROCESS_NATIVE.has(property ?? "")
     ) {
-      uses.push({ at: node.start, entry: source(node), key: "eval" });
+      uses.push({
+        at: node.start,
+        entry: source(node),
+        key:
+          property === "getBuiltinModule" || property === "mainModule"
+            ? "loadsCode"
+            : "native",
+      });
     } else if (property === "sendBeacon") {
       uses.push({ at: node.start, key: "network" });
     } else if (named === "Bun" && isGlobal(object, objectPath, "Bun")) {
@@ -3917,7 +4026,7 @@ export const scriptUses = (
         uses.push({
           at: node.start,
           entry: listedAs(node, place),
-          key: "eval",
+          key: "loadsCode",
         });
       } else if (BUN_NETWORK.has(property ?? "")) {
         uses.push({ at: node.start, key: "network" });
@@ -3946,7 +4055,7 @@ export const scriptUses = (
         uses.push({
           at: node.start,
           entry: listedAs(node, place),
-          key: "eval",
+          key: bunMemberKey(property),
         });
       }
     } else if (
@@ -3955,7 +4064,11 @@ export const scriptUses = (
       global(root) &&
       !(place.parent?.type === "CallExpression" && place.key === "callee")
     ) {
-      uses.push({ at: node.start, entry: source(node), key: "eval" });
+      uses.push({
+        at: node.start,
+        entry: source(node),
+        key: property === "importScripts" ? "loadsCode" : "eval",
+      });
     }
   };
 
@@ -4111,7 +4224,7 @@ export const scriptUses = (
   /** Reads an assignment or loop that writes to `import.meta` as code. */
   const metaWrite = (node: Node) => {
     if (targetsOf(child(node, "left")).some(isMetaWrite)) {
-      uses.push({ at: node.start, entry: source(node), key: "eval" });
+      uses.push({ at: node.start, entry: source(node), key: "loadsCode" });
     }
   };
 
@@ -4149,7 +4262,7 @@ export const scriptUses = (
       uses.push({ at: node.start, entry: COMPUTED, key: "env" });
     }
     if (namesMemory(text)) {
-      uses.push({ at: node.start, entry: source(node), key: "eval" });
+      uses.push({ at: node.start, entry: source(node), key: "native" });
     }
   };
 
@@ -4160,7 +4273,7 @@ export const scriptUses = (
    * with its callback written out; anything else hands it on.
    */
   const setup = (node: Node, value: Node | undefined) => {
-    uses.push({ at: node.start, entry: source(node), key: "eval" });
+    uses.push({ at: node.start, entry: source(node), key: "loadsCode" });
     const fn = unwrap(value);
     if (
       fn?.type !== "ArrowFunctionExpression" &&
@@ -4170,7 +4283,7 @@ export const scriptUses = (
     }
     const [param] = children(fn, "params");
     if (param !== undefined && param.type !== "Identifier") {
-      uses.push({ at: param.start, entry: source(param), key: "eval" });
+      uses.push({ at: param.start, entry: source(param), key: "loadsCode" });
     }
     const name = param?.type === "Identifier" ? nameOf(param) : undefined;
     const plain = fn.type === "FunctionExpression";
@@ -4380,7 +4493,7 @@ export const scriptUses = (
       uses.push({
         at: node.start,
         entry: source(place.parent ?? node),
-        key: "eval",
+        key: "exposesHost",
       });
     } else if (
       (shared || isModuleObject(node)) &&
@@ -4389,7 +4502,7 @@ export const scriptUses = (
       uses.push({
         at: node.start,
         entry: source(place.parent ?? node),
-        key: "eval",
+        key: "exposesHost",
       });
     }
   };
@@ -4510,7 +4623,7 @@ export const scriptUses = (
       uses.push({
         at: at.start,
         entry: `${outside}: ${declared.join("; ")}`,
-        key: "eval",
+        key: "loadsCode",
       });
     }
   };
@@ -4612,10 +4725,14 @@ export const scriptUses = (
       callback?.type === "ArrowFunctionExpression" ||
       callback?.type === "FunctionExpression";
     if (!called) {
-      uses.push({ at: node.start, entry: source(parent ?? node), key: "eval" });
+      uses.push({
+        at: node.start,
+        entry: source(parent ?? node),
+        key: "loadsCode",
+      });
     } else if (callback !== undefined && !written) {
       // `build.onLoad(filter, load)`: `load` is defined elsewhere.
-      uses.push({ at: node.start, entry: source(callback), key: "eval" });
+      uses.push({ at: node.start, entry: source(callback), key: "loadsCode" });
     }
   };
 
@@ -4643,8 +4760,8 @@ export const scriptUses = (
           if (
             node.type !== "ImportDeclaration" &&
             isBuiltinModule(module) &&
-            // `bun` handed on whole is `eval` already.
-            !uses.some((use) => use.at === node.start && use.key === "eval") &&
+            // Counted already: `bun` handed on whole, `node:vm` as `eval`.
+            !uses.some((use) => use.at === node.start && isCodeList(use.key)) &&
             (node.type === "ExportAllDeclaration" ||
               children(node, "specifiers").some((specifier) =>
                 MODULE_HANDLES.has(
@@ -4656,11 +4773,15 @@ export const scriptUses = (
           ) {
             // `export { promises } from "node:fs"`, `export * from …`: the
             // module handed on to whichever file imports this one.
-            uses.push({ at: node.start, entry: source(node), key: "eval" });
+            uses.push({
+              at: node.start,
+              entry: source(node),
+              key: "exposesHost",
+            });
           }
         }
         if (!attributesReadData(children(node, "attributes"))) {
-          uses.push({ at: node.start, entry: source(node), key: "eval" });
+          uses.push({ at: node.start, entry: source(node), key: "loadsCode" });
         }
         break;
       }
@@ -4675,7 +4796,11 @@ export const scriptUses = (
           module === undefined
         ) {
           // `import p = fs.promises`: an alias by a name no rule follows.
-          uses.push({ at: node.start, entry: source(node), key: "eval" });
+          uses.push({
+            at: node.start,
+            entry: source(node),
+            key: "exposesHost",
+          });
         } else {
           imported(node, module, false);
           if (
@@ -4684,7 +4809,11 @@ export const scriptUses = (
           ) {
             // `export import fsp = require("node:fs/promises")`: the module
             // handed on to whichever file imports this one.
-            uses.push({ at: node.start, entry: source(node), key: "eval" });
+            uses.push({
+              at: node.start,
+              entry: source(node),
+              key: "exposesHost",
+            });
           }
         }
         break;
@@ -4692,7 +4821,7 @@ export const scriptUses = (
       case "ImportExpression": {
         const module = stringOf(child(node, "source"));
         if (module === undefined || !optionsReadData(child(node, "options"))) {
-          uses.push({ at: node.start, entry: source(node), key: "eval" });
+          uses.push({ at: node.start, entry: source(node), key: "loadsCode" });
         }
         if (module !== undefined) {
           imported(node, module, false);
@@ -4748,7 +4877,7 @@ export const scriptUses = (
         }
         if (namesMemory(written ?? "")) {
           // `/proc/self/mem`: written, it patches the process's own code.
-          uses.push({ at: node.start, entry: source(node), key: "eval" });
+          uses.push({ at: node.start, entry: source(node), key: "native" });
         }
         const text =
           place.parent?.type === "JSXAttribute" && written !== undefined
@@ -4781,7 +4910,9 @@ export const scriptUses = (
           uses.push({
             at: node.start,
             entry: source(place.parent ?? node),
-            key: "eval",
+            key: spellsTrap(text ?? "")
+              ? trapKey(text ?? "")
+              : spellingKey(pattern),
           });
         }
         break;
@@ -4813,7 +4944,7 @@ export const scriptUses = (
             stringField(node, "operator") === "delete") &&
           isMetaWrite(child(node, "argument"))
         ) {
-          uses.push({ at: node.start, entry: source(node), key: "eval" });
+          uses.push({ at: node.start, entry: source(node), key: "loadsCode" });
         }
         break;
       case "TaggedTemplateExpression":
@@ -4882,7 +5013,7 @@ export const scriptUses = (
           uses.push({
             at: node.start,
             entry: source(place.parent ?? node),
-            key: "eval",
+            key: "exposesHost",
           });
         }
         break;
@@ -4920,7 +5051,7 @@ export const scriptUses = (
           uses.push({
             at: node.start,
             entry: source(place.parent ?? node),
-            key: "eval",
+            key: "patchesShared",
           });
         }
         if (
@@ -4946,7 +5077,10 @@ export const scriptUses = (
           uses.push({
             at: node.start,
             entry: source(place.parent ?? node),
-            key: "eval",
+            key:
+              node.type === "JSXText"
+                ? spellingKey(decodeEntities(stringField(node, "value") ?? ""))
+                : trapKey(nameOf(node)),
           });
         }
         break;
@@ -5004,7 +5138,7 @@ export const scriptUses = (
         ) {
           // `const { onLoad } = build`: a hook taken off its object, so no
           // call of it is read.
-          uses.push({ at: node.start, entry: source(node), key: "eval" });
+          uses.push({ at: node.start, entry: source(node), key: "loadsCode" });
         } else if (
           place.parent?.type === "ObjectPattern" &&
           (spellsTrap(keyName(node) ?? "") ||
@@ -5013,7 +5147,13 @@ export const scriptUses = (
         ) {
           // `const { constructor: F } = fn`: `Function`, which runs a string.
           // `const { prototype: p } = Object` likewise hands on a prototype.
-          uses.push({ at: node.start, entry: source(node), key: "eval" });
+          uses.push({
+            at: node.start,
+            entry: source(node),
+            key: destructuredKey(
+              keyName(node) ?? stringOf(child(node, "key")) ?? "",
+            ),
+          });
         }
         break;
       default:

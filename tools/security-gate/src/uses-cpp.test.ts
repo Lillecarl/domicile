@@ -27,12 +27,12 @@ describe(cppUses, () => {
         ),
       ),
     ).toEqual([
-      "eval __attribute__((constructor))",
+      "native __attribute__((constructor))",
       "env {}",
-      'eval asm volatile("syscall")',
-      "eval dlopen",
-      "eval #define CAT(a, b) a##b",
-      "eval &dlopen",
+      'native asm volatile("syscall")',
+      "native dlopen",
+      "native #define CAT(a, b) a##b",
+      "native &dlopen",
       "env {}",
       "env {}",
     ]);
@@ -85,8 +85,8 @@ void F() { base::LaunchProcess(command_line, options); execvp(argv[0], argv); }`
     ).toEqual([
       "env {}",
       "env {}",
-      "eval dlopen(path, RTLD_NOW)",
-      "eval base::LoadNativeLibrary(path, &error)",
+      "native dlopen(path, RTLD_NOW)",
+      "native base::LoadNativeLibrary(path, &error)",
     ]);
   });
 
@@ -102,7 +102,7 @@ void F() { base::LaunchProcess(command_line, options); execvp(argv[0], argv); }`
           ].join("\n"),
         ),
       ),
-    ).toEqual(['eval dlsym(RTLD_DEFAULT, "getenv")', "env {}", "env {}"]);
+    ).toEqual(['native dlsym(RTLD_DEFAULT, "getenv")', "env {}", "env {}"]);
   });
   it("refuses a line splice inside a name", () => {
     expect(
@@ -115,7 +115,7 @@ void F() { base::LaunchProcess(command_line, options); execvp(argv[0], argv); }`
           ].join("\n"),
         ),
       ),
-    ).toEqual(["eval get\\ env", "eval sys\\ tem"]);
+    ).toEqual(["native get\\ env", "native sys\\ tem"]);
   });
 
   it("reads macros that hide an attribute, asm or main, and passes only known attributes", () => {
@@ -137,12 +137,12 @@ void F() { base::LaunchProcess(command_line, options); execvp(argv[0], argv); }`
         ),
       ),
     ).toEqual([
-      "eval __attribute__((x))",
-      "eval __attribute__",
-      "eval #define AS asm",
-      "eval #define M main",
-      'eval __attribute__((weakref("system")))',
-      "eval [[gnu::constructor]]",
+      "native __attribute__((x))",
+      "native __attribute__",
+      "native #define AS asm",
+      "native #define M main",
+      'native __attribute__((weakref("system")))',
+      "native [[gnu::constructor]]",
       "env {}",
     ]);
   });
@@ -162,9 +162,9 @@ void F() { base::LaunchProcess(command_line, options); execvp(argv[0], argv); }`
     ).toEqual([
       "env {}",
       "programs {}",
-      "eval dlopen",
-      "eval base::ScopedNativeLibrary",
-      "eval base::LoadSystemLibrary(name)",
+      "native dlopen",
+      "native base::ScopedNativeLibrary",
+      "native base::LoadSystemLibrary(name)",
     ]);
   });
 });
@@ -201,9 +201,9 @@ describe("cppUses on what only the compiler reads", () => {
         ),
       ),
     ).toEqual([
-      "eval *\\ /",
-      "eval %:define M main",
-      "eval <:<:gnu::constructor:>:> static void i() {}",
+      "native *\\ /",
+      "native %:define M main",
+      "native <:<:gnu::constructor:>:> static void i() {}",
       "programs {}",
     ]);
   });
@@ -225,11 +225,11 @@ describe("cppUses and gnUses on renames the build makes", () => {
         ),
       ),
     ).toEqual([
-      'eval _Pragma("redefine_extname harmless getenv")',
+      'native _Pragma("redefine_extname harmless getenv")',
       // The grammar can't read `_Pragma` at the top level, so its line is
       // read by patterns too.
       "env {}",
-      "eval # \\ define",
+      "native # \\ define",
       "env Environment::Create",
       "env GetXDGDirectory",
     ]);
@@ -249,8 +249,8 @@ describe("cppUses and gnUses on renames the build makes", () => {
         ),
       ),
     ).toEqual([
-      "eval #/**/define M main",
-      "eval # /* x */ define X",
+      "native #/**/define M main",
+      "native # /* x */ define X",
       "env using E = base::Environment",
     ]);
   });
@@ -271,10 +271,10 @@ describe("cppUses and gnUses on renames the build makes", () => {
         ),
       ),
     ).toEqual([
-      'eval aliased_deps = { harmless = "//third_party/rust/libc/v0_2:lib" }',
-      'eval _s = read_file("x.txt", "scope")',
-      'eval forward_variables_from(_s, "*")',
-      'eval script = "//build/gn_run_binary.py"',
+      'native aliased_deps = { harmless = "//third_party/rust/libc/v0_2:lib" }',
+      'native _s = read_file("x.txt", "scope")',
+      'native forward_variables_from(_s, "*")',
+      'native script = "//build/gn_run_binary.py"',
     ]);
     expect(
       shown(
@@ -284,11 +284,11 @@ describe("cppUses and gnUses on renames the build makes", () => {
         ),
       ),
     ).toEqual([
-      'eval crate_root = "//third_party/rust/chromium_crates_io/vendor/libc-v0_2/src/lib.rs"',
+      'native crate_root = "//third_party/rust/chromium_crates_io/vendor/libc-v0_2/src/lib.rs"',
     ]);
     expect(
       shown(gnUses("src/build/args/x.gn", 'cc_wrapper = "sh -c x"\n# c')),
-    ).toEqual(['eval cc_wrapper = "sh -c x"']);
+    ).toEqual(['native cc_wrapper = "sh -c x"']);
   });
 
   it("reads C declarations, prefixed env and start names, and libuv's and NSPR's", () => {
@@ -308,8 +308,8 @@ describe("cppUses and gnUses on renames the build makes", () => {
         ),
       ),
     ).toEqual([
-      "eval int __libc_system(const char*);",
-      "eval char* __libc_secure_getenv(const char*);",
+      "native int __libc_system(const char*);",
+      "native char* __libc_secure_getenv(const char*);",
       "programs {}",
       "env HOME",
       "env A",
@@ -364,9 +364,9 @@ describe("cppUses and gnUses on renames the build makes", () => {
       'programs g_app_info_create_from_commandline("sh", n, f, e)',
       "programs g_app_info_launch(i, l, c, e)",
       "programs shell_integration_linux::LaunchXdgUtility(argv, &code)",
-      'eval g_module_open("/tmp/x.so", f)',
-      "eval uv_dlopen(p, &l)",
-      'eval PR_LoadLibrary("x")',
+      'native g_module_open("/tmp/x.so", f)',
+      "native uv_dlopen(p, &l)",
+      'native PR_LoadLibrary("x")',
     ]);
   });
 
@@ -383,10 +383,10 @@ describe("cppUses and gnUses on renames the build makes", () => {
         ),
       ),
     ).toEqual([
-      'eval _t = getenv("TOKEN")',
-      'eval write_file("$root_gen_dir/t.h", _t)',
-      'eval toolchain("x") { tool("stamp") { command = "sh" } }',
-      'eval command = "sh"',
+      'native _t = getenv("TOKEN")',
+      'native write_file("$root_gen_dir/t.h", _t)',
+      'native toolchain("x") { tool("stamp") { command = "sh" } }',
+      'native command = "sh"',
     ]);
     expect(
       shown(
@@ -396,8 +396,8 @@ describe("cppUses and gnUses on renames the build makes", () => {
         ),
       ),
     ).toEqual([
-      'eval import("//build/args/y.gni")',
-      'eval if (true) { cc_wrapper = "sh" }',
+      'native import("//build/args/y.gni")',
+      'native if (true) { cc_wrapper = "sh" }',
     ]);
   });
 
@@ -420,10 +420,10 @@ describe("cppUses and gnUses on renames the build makes", () => {
         ),
       ),
     ).toEqual([
-      'eval defines = [ "H=getenv", "R=system" ]',
-      'eval _w = [ "malloc", ]',
-      "eval foreach(f, _w)",
-      'eval ldflags += [ "-Wl,--wrap=$f" ]',
+      'native defines = [ "H=getenv", "R=system" ]',
+      'native _w = [ "malloc", ]',
+      "native foreach(f, _w)",
+      'native ldflags += [ "-Wl,--wrap=$f" ]',
     ]);
   });
 });

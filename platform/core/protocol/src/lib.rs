@@ -2202,6 +2202,11 @@ pub enum EmulatedInput {
     /// keyboard focus. Only an [`ChromeMessage::Emulate`] with an `agent`
     /// takes it.
     Focus { window: String },
+    /// Hold window `window`, a `list-windows` id, which the agent acts on by
+    /// ref, with neither its keyboard nor its pointer: the shell marks it as
+    /// the agent's ([`AgentSeat::holds`]). Only an [`ChromeMessage::Emulate`]
+    /// with an `agent` takes it.
+    Hold { window: String },
 }
 
 /// A pointer button.
@@ -3523,6 +3528,10 @@ pub struct AgentSeat {
 
     /// The windows the seat holds: the one its keyboard is in and the one
     /// its pointer is in. A window appears in one seat's `holds` at most.
+    // Every other window it used this session is held too, but those in
+    // `taken`: see `docs/architecture/AGENT-SEATS.md`. Said here, not above,
+    // so the engine's generated copy of this doc stays as it is until the
+    // engine series next changes.
     pub holds: Vec<String>,
 
     /// The windows the user took from this agent, which it can't drive

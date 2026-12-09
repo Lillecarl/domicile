@@ -784,6 +784,7 @@ fn guarded(
         tool,
         arguments,
         grant.session,
+        reach == AgentReach::Desk,
         domicile,
         &mut session.view,
         &mut session.read,
@@ -1212,16 +1213,25 @@ fn called(
     tool: Tool,
     arguments: &Map<String, Value>,
     seat: u32,
+    on_the_desk: bool,
     domicile: &mut impl FnMut(&[String]) -> io::Result<Ran>,
     view: &mut Option<View>,
     read: &mut HashMap<String, String>,
     titles: &mut HashMap<String, String>,
     quiet: bool,
 ) -> io::Result<Value> {
+    // Held before it acts, once its arguments are read, so the shell marks
+    // the window as the agent's for as long as the act takes and after,
+    // until the agent leaves. An agent the user shared only some windows
+    // with has no seat to hold them: the user chose those windows.
+    let held = on_the_desk.then(|| held_first(tool, arguments)).flatten();
     match tool {
         Tool::Screenshot => return screenshot(arguments, domicile, view),
         Tool::Browser(browser) => {
-            let answer = browser::called(browser, arguments, seat, domicile, read, titles, quiet)?;
+            let hold = held.is_some().then_some(seat);
+            let answer = browser::called(
+                browser, arguments, seat, hold, domicile, read, titles, quiet,
+            )?;
             return holding(tool, arguments, seat, domicile, answer);
         }
         _ => {}
@@ -1230,6 +1240,17 @@ fn called(
         Ok(runs) => runs,
         Err(why) => return Ok(said(false, why)),
     };
+    if let Some(window) = held {
+        let ran = domicile(&[
+            "hold-window".to_string(),
+            "--agent".to_string(),
+            seat.to_string(),
+            window,
+        ])?;
+        if !ran.success {
+            return Ok(said(false, ran.stderr));
+        }
+    }
     if on_its_own_seat(tool) {
         for run in &mut runs {
             run.splice(1..1, ["--agent".to_string(), seat.to_string()]);
@@ -1287,6 +1308,24 @@ fn called(
         _ => {}
     }
     holding(tool, arguments, seat, domicile, said(true, printed))
+}
+
+/// The window `tool` with `arguments` acts on by ref, which the agent's seat
+/// holds before it acts: every browser and app act, in a view of the window
+/// too, but none on the shell's own bars. `None` for a read, and for a tool
+/// whose seat holds what it acts on itself: the pointer and keyboard tools,
+/// and those that take the window with the seat's keyboard first or start
+/// what it opens.
+fn held_first(tool: Tool, arguments: &Map<String, Value>) -> Option<String> {
+    let acts = match tool {
+        Tool::Browser(browser) => browser::acts(browser),
+        Tool::AppAct(_) => true,
+        _ => false,
+    };
+    match string(arguments, "window") {
+        Ok(Some(window)) if acts && window != browser::SHELL => Some(window),
+        _ => None,
+    }
 }
 
 /// The `domicile` run that tells the shell where the windows `tool` opens for

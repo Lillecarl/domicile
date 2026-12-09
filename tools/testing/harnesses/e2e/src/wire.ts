@@ -541,6 +541,10 @@ export const emulatedInputSchema = z.union([
     kind: z.literal("focus"),
     window: z.string(),
   }),
+  z.object({
+    kind: z.literal("hold"),
+    window: z.string(),
+  }),
 ]);
 
 /**

@@ -158,11 +158,14 @@ pub(super) fn described(tool: Browser) -> (&'static str, Value, Vec<&'static str
 /// unless `quiet`, for a batch that reads the window once at its end. Each
 /// read notes the title of the page the window shows in `titles`. Its methods
 /// are sent for agent session `seat`, so a page it drives copies to and pastes
-/// from that agent's own clipboard.
+/// from that agent's own clipboard. With `hold`, the agent session's seat
+/// holds the window before the page is sent anything.
+#[allow(clippy::too_many_arguments)] // Each is a separate part of the session.
 pub(super) fn called(
     tool: Browser,
     arguments: &Map<String, Value>,
     seat: u32,
+    hold: Option<u32>,
     domicile: &mut impl FnMut(&[String]) -> io::Result<Ran>,
     read: &mut HashMap<String, String>,
     titles: &mut HashMap<String, String>,
@@ -183,6 +186,7 @@ pub(super) fn called(
         view,
         domicile,
         title: None,
+        hold,
     };
     let answer = carried_out(tool, arguments, element, &mut page);
     if let Some(title) = page.title.take() {
@@ -262,6 +266,7 @@ pub(super) fn chooser_note(
         view,
         domicile,
         title: None,
+        hold: None,
     };
     Ok(match waiting_chooser(&mut page)? {
         Ok(chooser) => chooser,
@@ -285,6 +290,7 @@ pub(super) fn read_again(
         view: None,
         domicile,
         title: None,
+        hold: None,
     };
     let after = match outline_of(&mut page)? {
         Ok(after) => after,
@@ -313,11 +319,26 @@ struct Page<'a, D> {
     domicile: &'a mut D,
     /// The title of the window's page as last read, if it was.
     title: Option<String>,
+    /// The agent session whose seat holds the window before the first
+    /// method is sent, once all the act's arguments are read: see
+    /// `held_first`.
+    hold: Option<u32>,
 }
 
 impl<D: FnMut(&[String]) -> io::Result<Ran>> Page<'_, D> {
     /// `method`'s result, or why there is none.
     fn send(&mut self, method: &str, params: Value) -> io::Result<Result<Value, String>> {
+        if let Some(seat) = self.hold.take() {
+            let ran = (self.domicile)(&[
+                "hold-window".to_string(),
+                "--agent".to_string(),
+                seat.to_string(),
+                self.window.clone(),
+            ])?;
+            if !ran.success {
+                return Ok(Err(ran.stderr));
+            }
+        }
         // Only input says who drove the page, which is what the engine keys
         // the page's clipboard on.
         let agent = self
@@ -931,6 +952,7 @@ pub(super) fn opened(
         view: None,
         domicile,
         title: None,
+        hold: None,
     };
     let note = match loaded(&mut page)? {
         Ok(None) => "It loaded.".to_string(),

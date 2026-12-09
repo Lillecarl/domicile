@@ -442,6 +442,11 @@ fn takes(verb: &str) -> Option<Takes> {
             args: &[Value::Window, Value::Free],
             rest: None,
         },
+        "hold-window" => Takes {
+            flags: AGENT,
+            args: &[Value::Window],
+            rest: None,
+        },
         "accessibility-act" => Takes {
             flags: AGENT_WINDOW,
             args: &[

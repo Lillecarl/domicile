@@ -1381,6 +1381,9 @@ fn the_users_pointer_passes_over_a_window_they_handed_an_agent() {
         "the user's focus alone took the window back"
     );
     the_user_presses_in(&mut desk.chrome, &other);
+    // The chrome and the agent talk on separate sockets: until the user's
+    // click has taken the window back, the agent may still be the one in it.
+    compositor.wait_for_log("the user took back a window they handed an agent");
     assert!(
         as_the_agent(&compositor, session, click_at(1100.0, 100.0)).is_some(),
         "the user's click left the window with the agent"
@@ -1802,7 +1805,8 @@ fn an_agents_pointer_leaves_the_pages_for_a_native_window() {
     let seat = told_seat(&mut desk.chrome, session, |seat| {
         seat.focused.as_deref() == Some(other.as_str())
     });
-    assert_eq!(seat.holds, vec![other]);
+    // The browser window it clicked in first stays held: it used it.
+    assert_eq!(seat.holds, vec![other, "7".to_string()]);
 }
 
 /// The person wins in a browser window too: the browser says their keyboard
@@ -1984,4 +1988,406 @@ fn the_shell_takes_a_browser_window_from_an_agent() {
     let seat = told_seat(&mut desk.chrome, session, |seat| !seat.taken.is_empty());
     assert_eq!(seat.taken, vec!["7".to_string()]);
     assert!(seat.holds.is_empty(), "the agent still holds it: {seat:?}");
+}
+
+/// Holds `window` as agent `session`, as `domicile hold-window --agent` does
+/// before the agent acts on it by ref, and returns why it was refused.
+fn hold(compositor: &Compositor, session: u32, window: &str) -> Option<String> {
+    as_the_agent(
+        compositor,
+        session,
+        vec![EmulatedInput::Hold {
+            window: window.to_string(),
+        }],
+    )
+}
+
+/// A window an agent acts on by ref is held by its seat, so the shell marks
+/// it, though neither its keyboard nor its pointer is there: even one the
+/// user is in, where they can't go.
+#[test]
+fn a_window_an_agent_acts_on_by_ref_is_held_by_its_seat() {
+    let compositor = Compositor::started_with(ONE_DISPLAY);
+    let mut desk = two_windows(&compositor);
+    let (_held, session) = an_agent_let_in(&compositor, &mut desk.chrome);
+    let users = desk.users.1.clone();
+
+    assert_eq!(hold(&compositor, session, &users), None);
+
+    let seat = told_seat(&mut desk.chrome, session, |seat| {
+        seat.holds.contains(&users)
+    });
+    assert_eq!(seat.focused, None);
+    assert_eq!(seat.pointer, None);
+}
+
+/// A window an agent acts on by ref may be named by the id `list-windows`
+/// gives it, as its MCP tools name windows.
+#[test]
+fn an_agent_holds_a_window_by_its_listed_id() {
+    let compositor = Compositor::started_with(ONE_DISPLAY);
+    let mut desk = two_windows(&compositor);
+    let (_held, session) = an_agent_let_in(&compositor, &mut desk.chrome);
+    let other = desk.other.1.clone();
+
+    assert_eq!(hold(&compositor, session, &desk.other_listed.clone()), None);
+
+    told_seat(&mut desk.chrome, session, |seat| {
+        seat.holds == [other.clone()]
+    });
+}
+
+/// An agent holds every window it used, not only the one its keyboard is in
+/// now, until it leaves: moving on from one leaves it marked.
+#[test]
+fn an_agent_holds_every_window_it_used_until_it_leaves() {
+    let compositor = Compositor::started_with(ONE_DISPLAY);
+    let mut desk = two_windows(&compositor);
+    let (held, session) = an_agent_let_in(&compositor, &mut desk.chrome);
+    let (users, other) = (desk.users.1.clone(), desk.other.1.clone());
+
+    assert_eq!(hold(&compositor, session, &users), None);
+    assert_eq!(
+        as_the_agent(&compositor, session, click_at(1100.0, 100.0)),
+        None
+    );
+
+    let seat = told_seat(&mut desk.chrome, session, |seat| {
+        seat.holds.contains(&other)
+    });
+    assert_eq!(seat.focused.as_deref(), Some(other.as_str()));
+    assert!(
+        seat.holds.contains(&users),
+        "the window the agent used first was let go when it moved on: {seat:?}"
+    );
+
+    drop(held);
+    told_seats(&mut desk.chrome, <[_]>::is_empty);
+}
+
+/// A window an agent scrolled in stays held after its pointer leaves it.
+#[test]
+fn an_agent_holds_a_window_it_scrolled_in() {
+    let compositor = Compositor::started_with(ONE_DISPLAY);
+    let mut desk = two_windows(&compositor);
+    let (_held, session) = an_agent_let_in(&compositor, &mut desk.chrome);
+    let other = desk.other.1.clone();
+
+    assert_eq!(
+        as_the_agent(
+            &compositor,
+            session,
+            vec![
+                EmulatedInput::PointTo {
+                    x: 1100.0,
+                    y: 100.0
+                },
+                EmulatedInput::Scroll { dx: 0.0, dy: 40.0 },
+            ]
+        ),
+        None
+    );
+    let refused = as_the_agent_over_pages(
+        &compositor,
+        &mut desk.chrome,
+        session,
+        vec![EmulatedInput::PointTo { x: 900.0, y: 900.0 }],
+        1,
+        |_, _| Err(THE_SHELL.to_string()),
+    );
+    assert_eq!(refused.as_deref(), Some(THE_SHELL));
+
+    told_seat(&mut desk.chrome, session, |seat| {
+        seat.pointer == Some([900.0, 900.0]) && seat.holds == [other.clone()]
+    });
+}
+
+/// Holding a window that isn't there is refused, saying so.
+#[test]
+fn an_agent_is_refused_a_window_that_is_not_there() {
+    let compositor = Compositor::started_with(ONE_DISPLAY);
+    let mut desk = two_windows(&compositor);
+    let (_held, session) = an_agent_let_in(&compositor, &mut desk.chrome);
+
+    let refused = hold(&compositor, session, "nine");
+    assert!(
+        refused
+            .as_deref()
+            .is_some_and(|why| why.contains("there is no window nine")),
+        "the agent held a window that isn't there: {refused:?}"
+    );
+}
+
+/// Only an agent's own seat holds a window: input with no agent is refused.
+#[test]
+fn input_with_no_agent_holds_nothing() {
+    let compositor = Compositor::started_with(ONE_DISPLAY);
+    let desk = two_windows(&compositor);
+    let mut asking = UnixStream::connect(compositor.socket()).expect("the chrome socket is up");
+    let said = serde_json::to_string(&ChromeMessage::Emulate {
+        input: vec![EmulatedInput::Hold {
+            window: desk.other.1.clone(),
+        }],
+        agent: None,
+    })
+    .unwrap();
+    writeln!(asking, "{said}").expect("the compositor reads the input");
+    let mut answer = String::new();
+    BufReader::new(asking)
+        .read_line(&mut answer)
+        .expect("the compositor answers");
+    let refused = match serde_json::from_str(&answer) {
+        Ok(HostMessage::Emulated { refused }) => refused,
+        _ => panic!("not an answer to emulated input: {answer}"),
+    };
+    assert!(
+        refused
+            .as_deref()
+            .is_some_and(|why| why.contains("only an agent's own seat")),
+        "input with no agent held a window: {refused:?}"
+    );
+}
+
+/// The shell takes a window an agent used only by ref: it is shown taken,
+/// not held, until the shell gives it back, when it is the agent's again.
+#[test]
+fn the_shell_takes_a_window_an_agent_used_by_ref_and_gives_it_back() {
+    let compositor = Compositor::started_with(ONE_DISPLAY);
+    let mut desk = two_windows(&compositor);
+    let (_held, session) = an_agent_let_in(&compositor, &mut desk.chrome);
+    let other = desk.other.1.clone();
+    assert_eq!(hold(&compositor, session, &other), None);
+    told_seat(&mut desk.chrome, session, |seat| {
+        seat.holds == [other.clone()]
+    });
+
+    desk.chrome
+        .say(&ChromeMessage::TakeOver {
+            app_id: other.clone(),
+        })
+        .expect("the chrome takes the window");
+    let seat = told_seat(&mut desk.chrome, session, |seat| !seat.taken.is_empty());
+    assert_eq!(seat.taken, std::slice::from_ref(&other));
+    assert!(
+        seat.holds.is_empty(),
+        "a taken window is still held: {seat:?}"
+    );
+
+    desk.chrome
+        .say(&ChromeMessage::GiveBack {
+            app_id: other.clone(),
+        })
+        .expect("the chrome gives the window back");
+    told_seat(&mut desk.chrome, session, |seat| {
+        seat.taken.is_empty() && seat.holds == [other.clone()]
+    });
+}
+
+/// A window one agent used by ref is the next agent's once that one acts on
+/// it: a window is in one seat's `holds` at most.
+#[test]
+fn a_window_is_held_by_the_last_agent_to_act_on_it() {
+    let compositor = Compositor::started_with(ONE_DISPLAY);
+    let mut desk = two_windows(&compositor);
+    let (_first_held, first) = an_agent_let_in(&compositor, &mut desk.chrome);
+    let (_second_held, second) = an_agent_let_in(&compositor, &mut desk.chrome);
+    let users = desk.users.1.clone();
+
+    assert_eq!(hold(&compositor, first, &users), None);
+    told_seat(&mut desk.chrome, first, |seat| {
+        seat.holds == [users.clone()]
+    });
+    assert_eq!(hold(&compositor, second, &users), None);
+
+    let seats = told_seats(&mut desk.chrome, |seats| {
+        seats
+            .iter()
+            .any(|seat| seat.id == format!("agent-{second}") && seat.holds == [users.clone()])
+    });
+    let holding: Vec<&str> = seats
+        .iter()
+        .filter(|seat| seat.holds.contains(&users))
+        .map(|seat| seat.id.as_str())
+        .collect();
+    assert_eq!(holding, [format!("agent-{second}")]);
+}
+
+/// A window an agent only used by ref is marked, but its seat doesn't drive
+/// it: a shell command on it is refused, as on any it doesn't hold.
+#[test]
+fn a_window_an_agent_used_by_ref_takes_no_shell_command() {
+    let compositor = Compositor::started_with(ONE_DISPLAY);
+    let mut desk = two_windows(&compositor);
+    let (_held, session) = an_agent_let_in(&compositor, &mut desk.chrome);
+    let users = desk.users.1.clone();
+    assert_eq!(hold(&compositor, session, &users), None);
+    told_seat(&mut desk.chrome, session, |seat| {
+        seat.holds == [users.clone()]
+    });
+
+    let sent = shell_command_as_the_agent(&compositor, session, Some(&users), &["kill"]);
+
+    let SystemReply::Failed { error } = sent.join().expect("the agent's call ends") else {
+        panic!("the agent's command on a window it only used by ref was sent");
+    };
+    assert!(
+        error.message.contains("your seat doesn't hold window"),
+        "{}",
+        error.message
+    );
+}
+
+/// The user keying in a window an agent only used by ref makes it theirs
+/// again: no longer marked, and not taken, as the agent wasn't driving it.
+#[test]
+fn the_user_keying_in_a_window_an_agent_used_by_ref_unmarks_it() {
+    let compositor = Compositor::started_with(ONE_DISPLAY);
+    let mut desk = two_windows(&compositor);
+    let (_held, session) = an_agent_let_in(&compositor, &mut desk.chrome);
+    let other = desk.other.1.clone();
+    assert_eq!(hold(&compositor, session, &other), None);
+    told_seat(&mut desk.chrome, session, |seat| {
+        seat.holds == [other.clone()]
+    });
+    the_user_focuses(&compositor, &mut desk.chrome, &other, 2);
+    // Focus passing over it, as Alt-Tab's does, leaves it marked: the shell
+    // is told so with the next change.
+    let users = desk.users.1.clone();
+    assert_eq!(hold(&compositor, session, &users), None);
+    let seat = told_seat(&mut desk.chrome, session, |seat| {
+        seat.holds.contains(&users)
+    });
+    assert!(seat.holds.contains(&other), "{seat:?}");
+
+    the_user_keys(&mut desk.chrome, &other, EVDEV_KEY_B, true);
+
+    let seat = told_seat(&mut desk.chrome, session, |seat| {
+        seat.holds == [users.clone()]
+    });
+    assert!(seat.taken.is_empty(), "{seat:?}");
+}
+
+/// The user typing in the window their keyboard is already in, which an
+/// agent acted on by ref meanwhile, makes it theirs again.
+#[test]
+fn the_user_typing_where_an_agent_acted_by_ref_unmarks_it() {
+    let compositor = Compositor::started_with(ONE_DISPLAY);
+    let mut desk = two_windows(&compositor);
+    let (_held, session) = an_agent_let_in(&compositor, &mut desk.chrome);
+    let users = desk.users.1.clone();
+    assert_eq!(hold(&compositor, session, &users), None);
+    told_seat(&mut desk.chrome, session, |seat| {
+        seat.holds == [users.clone()]
+    });
+
+    the_user_keys(&mut desk.chrome, &users, EVDEV_KEY_B, true);
+
+    let seat = told_seat(&mut desk.chrome, session, |seat| seat.holds.is_empty());
+    assert!(seat.taken.is_empty(), "{seat:?}");
+}
+
+/// The user's pointer taking a window from an agent's takes its drive
+/// rights there, though the windows the seat holds stay as they were: the
+/// agent's shell command on it is refused.
+#[test]
+fn the_users_pointer_takes_drive_rights_though_the_holds_stay() {
+    let compositor = Compositor::started_with(ONE_DISPLAY);
+    let mut desk = two_windows(&compositor);
+    let third = compositor.client_with("third", &[]);
+    let appeared = desk
+        .chrome
+        .wait_for(|message| {
+            matches!(message, HostMessage::AppAppeared { title: Some(t), .. } if t == "third")
+        })
+        .expect("the third window is announced");
+    let HostMessage::AppAppeared {
+        app_id: third_id, ..
+    } = appeared
+    else {
+        unreachable!("the wait matched on this variant")
+    };
+    desk.chrome
+        .say(&ChromeMessage::SetAppBounds {
+            app_id: third_id.clone(),
+            position: [1000.0, 700.0],
+            size: [800.0, 300.0],
+        })
+        .expect("the chrome places the window");
+    let (_held, session) = an_agent_let_in(&compositor, &mut desk.chrome);
+    let other = desk.other.1.clone();
+    assert_eq!(
+        as_the_agent(&compositor, session, click_at(1100.0, 100.0)),
+        None
+    );
+    assert_eq!(
+        as_the_agent(&compositor, session, click_at(1100.0, 800.0)),
+        None
+    );
+    assert_eq!(
+        as_the_agent(
+            &compositor,
+            session,
+            vec![EmulatedInput::PointTo {
+                x: 1100.0,
+                y: 100.0
+            }]
+        ),
+        None
+    );
+    told_seat(&mut desk.chrome, session, |seat| {
+        seat.focused.as_deref() == Some(third_id.as_str()) && seat.pointer == Some([1100.0, 100.0])
+    });
+
+    desk.chrome
+        .say(&ChromeMessage::PointerMotion {
+            app_id: other.clone(),
+            x: 100.0,
+            y: 100.0,
+            moved: true,
+        })
+        .expect("the chrome forwards the user's pointer");
+    compositor.wait_for_log("the user's pointer took an app from an agent's");
+
+    let sent = shell_command_as_the_agent(&compositor, session, Some(&other), &["kill"]);
+    let SystemReply::Failed { error } = sent.join().expect("the agent's call ends") else {
+        panic!("the agent's command on the window the user's pointer took was sent");
+    };
+    assert!(
+        error.message.contains("your seat doesn't hold window"),
+        "{}",
+        error.message
+    );
+    drop(third);
+}
+
+/// A window one agent used by ref and another's keyboard went into is the
+/// second's alone.
+#[test]
+fn a_window_an_agent_types_in_is_held_by_no_other_seat() {
+    let compositor = Compositor::started_with(ONE_DISPLAY);
+    let mut desk = two_windows(&compositor);
+    let (_first_held, first) = an_agent_let_in(&compositor, &mut desk.chrome);
+    let (_second_held, second) = an_agent_let_in(&compositor, &mut desk.chrome);
+    let other = desk.other.1.clone();
+    assert_eq!(hold(&compositor, first, &other), None);
+    told_seat(&mut desk.chrome, first, |seat| {
+        seat.holds == [other.clone()]
+    });
+
+    assert_eq!(
+        as_the_agent(&compositor, second, click_at(1100.0, 100.0)),
+        None
+    );
+
+    let seats = told_seats(&mut desk.chrome, |seats| {
+        seats
+            .iter()
+            .any(|seat| seat.focused.as_deref() == Some(other.as_str()))
+    });
+    let holding: Vec<&str> = seats
+        .iter()
+        .filter(|seat| seat.holds.contains(&other))
+        .map(|seat| seat.id.as_str())
+        .collect();
+    assert_eq!(holding, [format!("agent-{second}")]);
 }

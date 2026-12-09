@@ -781,7 +781,7 @@ Each tool runs a verb and answers what it printed, or its error:
 | `stop_using_desktop` | nothing: ends the agent's session, as **Stop** does, so its next call asks again |
 | `batch` | each of up to 20 `steps`, `{tool, arguments}`, in order, up to the first that fails; then reads each window they acted on once |
 
-Every tool that acts on a window takes `window`, by its `list_windows` id. Left out, it acts on the window the agent's own keyboard is in, never the user's; an agent shared only some windows names one. The browser and app tools work on a window the desk hides and need no screenshot, so prefer them for browser windows and for native apps that support accessibility. The browser tools reach the shell's own bars, panels and dialogs as window `shell`, with the entire desktop. `initialize`'s instructions tell the agent so. Each browser and app act answers what it changed in the window since the agent last read it, or all of it, read a quarter second after. A `batch` waits that quarter second once, after its last step, and answers what changed in each window its steps acted on. An Electron app such as Claude or Slack draws its page in views: `browser_click` acts in the view its ref names, and `browser_type`, `browser_key`, `browser_screenshot`, `browser_drag`, `browser_scroll` and a `browser_click` at a point take a `view`. Points are for what has no ref, such as a canvas. Tools the lock refuses are refused while the desktop is locked.
+Every `browser_` and `app_` act of an agent let reach the whole desk runs `hold-window --agent` on its window first, so the shell marks the window as the agent's while it acts, until it leaves. Every tool that acts on a window takes `window`, by its `list_windows` id. Left out, it acts on the window the agent's own keyboard is in, never the user's; an agent shared only some windows names one. The browser and app tools work on a window the desk hides and need no screenshot, so prefer them for browser windows and for native apps that support accessibility. The browser tools reach the shell's own bars, panels and dialogs as window `shell`, with the entire desktop. `initialize`'s instructions tell the agent so. Each browser and app act answers what it changed in the window since the agent last read it, or all of it, read a quarter second after. A `batch` waits that quarter second once, after its last step, and answers what changed in each window its steps acted on. An Electron app such as Claude or Slack draws its page in views: `browser_click` acts in the view its ref names, and `browser_type`, `browser_key`, `browser_screenshot`, `browser_drag`, `browser_scroll` and a `browser_click` at a point take a `view`. Points are for what has no ref, such as a canvas. Tools the lock refuses are refused while the desktop is locked.
 
 ### Over HTTP
 
@@ -858,6 +858,13 @@ at most.
   pointer and keyboard use it. Clicking or typing in it takes it back.
 - **Not now**, or no answer, fails the command. After Not now, the agent can't
   ask for that window again for a minute.
+
+## `domicile hold-window --agent <session> <id>`
+
+Mark window `<id>`, as `list-windows` prints it, as one agent `<session>`
+uses, before it acts there by ref. The shell shows it as the agent's until the
+agent leaves, the window closes, or you key or press in it. Neither the agent's keyboard nor its pointer
+goes there, and yours stay where they are.
 
 ## `domicile forget-agent <name>`
 

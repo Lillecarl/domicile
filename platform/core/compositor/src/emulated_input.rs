@@ -22,6 +22,10 @@ pub enum Step {
     Focus {
         window: String,
     },
+    /// Hold a window the agent acts on by ref, for `hold-window --agent`.
+    Hold {
+        window: String,
+    },
 }
 
 /// The events that send `input` on `keyboard`, or why one cannot be sent.
@@ -52,6 +56,9 @@ fn steps_of(event: &EmulatedInput, keyboard: &Keyboard) -> Result<Vec<Step>, Str
         }),
         EmulatedInput::Wait { ms } => Ok(vec![Step::Wait(Duration::from_millis(u64::from(*ms)))]),
         EmulatedInput::Focus { window } => Ok(vec![Step::Focus {
+            window: window.clone(),
+        }]),
+        EmulatedInput::Hold { window } => Ok(vec![Step::Hold {
             window: window.clone(),
         }]),
     }

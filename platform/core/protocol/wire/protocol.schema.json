@@ -3803,6 +3803,23 @@
             "kind",
             "window"
           ]
+        },
+        {
+          "description": "Hold window `window`, a `list-windows` id, which the agent acts on by\nref, with neither its keyboard nor its pointer: the shell marks it as\nthe agent's ([`AgentSeat::holds`]). Only an [`ChromeMessage::Emulate`]\nwith an `agent` takes it.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "hold"
+            },
+            "window": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "window"
+          ]
         }
       ]
     },

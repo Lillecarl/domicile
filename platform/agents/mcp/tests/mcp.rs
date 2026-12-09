@@ -858,7 +858,7 @@ fn page<'a>(
         if args == ["list-windows", "--json"] {
             return printed("[{\"id\": \"w1\", \"kind\": \"browser\", \"title\": \"\", \"app\": null, \"pid\": null, \"size\": null, \"focused\": false, \"urgent\": false, \"url\": null, \"private\": false, \"engine_id\": \"1\", \"views\": []}]\n");
         }
-        if args[0] == "focus-window" {
+        if args[0] == "focus-window" || args[0] == "hold-window" {
             return printed("");
         }
         let args = for_the_agent(args);
@@ -1680,6 +1680,9 @@ fn electron_window<'a>(
                 "[{\"id\": \"w1\", \"kind\": \"browser\", \"title\": \"\", \"app\": null, \"pid\": null, \"size\": null, \"focused\": false, \"urgent\": false, \"url\": null, \"private\": false, \"engine_id\": \"1\", \"views\": [{\"id\": \"9\", \"position\": [200, 40], \"size\": [600, 560]}]}]\n",
             );
         }
+        if args[0] == "hold-window" {
+            return printed("");
+        }
         let args = for_the_agent(args);
         let (view, args) = match args.as_slice() {
             [devtools, aim, window, flag, view, rest @ ..]
@@ -1811,6 +1814,19 @@ fn a_browser_tool_passes_on_why_devtools_refused() {
         .contains("private"));
 }
 
+/// The run of `domicile` a call to tool `name` acts with: the first after
+/// its seat holds the window.
+fn acted_for(name: &str, arguments: Value) -> Vec<String> {
+    let mut ran = Vec::new();
+    served(&[call(name, arguments)], |args| {
+        if ran.is_empty() && args[0] != "hold-window" {
+            ran = args.to_vec();
+        }
+        printed("")
+    });
+    ran
+}
+
 #[test]
 fn app_tools_read_and_act_on_a_native_windows_accessibility_tree() {
     assert_eq!(
@@ -1818,15 +1834,15 @@ fn app_tools_read_and_act_on_a_native_windows_accessibility_tree() {
         ["accessibility", "--window", "kD3m"]
     );
     assert_eq!(
-        ran_for("app_click", json!({"window": "kD3m", "ref": ":1.7/w/1"})),
+        acted_for("app_click", json!({"window": "kD3m", "ref": ":1.7/w/1"})),
         ["accessibility-act", "--window", "kD3m", ":1.7/w/1", "click"]
     );
     assert_eq!(
-        ran_for("app_focus", json!({"window": "kD3m", "ref": ":1.7/w/1"})),
+        acted_for("app_focus", json!({"window": "kD3m", "ref": ":1.7/w/1"})),
         ["accessibility-act", "--window", "kD3m", ":1.7/w/1", "focus"]
     );
     assert_eq!(
-        ran_for(
+        acted_for(
             "app_set_text",
             json!({"window": "kD3m", "ref": ":1.7/w/1", "text": "hi"})
         ),
@@ -1869,6 +1885,7 @@ fn an_app_act_gives_the_window_the_agents_keyboard() {
         ran,
         [
             "accessibility --window kD3m",
+            "hold-window --agent 7 kD3m",
             "accessibility-act --window kD3m :1.7/w/1 set-text hi",
             // Read again, to answer what it changed.
             "accessibility --window kD3m",
@@ -3942,5 +3959,231 @@ fn a_browser_snapshot_says_which_fields_are_invalid() {
         "- RootWebArea \"Order\" [ref=1]\n  \
          - textbox \"Email\" [ref=2] invalid required\n  \
          - textbox \"Name\" [ref=3]\n"
+    );
+}
+
+/// Every browser and app tool that acts on a window, and arguments it acts on
+/// window `w1` with. A browser or app tool `tools/list` lists that is in
+/// neither this nor [`READS`] fails
+/// [`every_act_on_a_window_holds_it_before_it_acts`]: say which it is.
+const ACTS: [(&str, &str); 10] = [
+    ("browser_click", r#"{"ref": 12}"#),
+    ("browser_drag", r#"{"from": [0, 0], "to": [160, 80]}"#),
+    ("browser_scroll", r#"{"at": [100, 100], "by": [0, 240]}"#),
+    ("browser_type", r#"{"ref": 21, "text": "hi"}"#),
+    ("browser_key", r#"{"key": "Enter"}"#),
+    ("browser_navigate", r#"{"url": "https://example.com/"}"#),
+    ("browser_choose_files", r#"{"cancel": true}"#),
+    ("app_click", r#"{"ref": ":1.7/w/1"}"#),
+    ("app_focus", r#"{"ref": ":1.7/w/1"}"#),
+    ("app_set_text", r#"{"ref": ":1.7/w/1", "text": "hi"}"#),
+];
+
+/// Every browser and app tool that only reads a window.
+const READS: [&str; 5] = [
+    "browser_snapshot",
+    "browser_text",
+    "browser_find",
+    "browser_screenshot",
+    "app_snapshot",
+];
+
+/// Each run of `domicile` a call to `name` with `arguments` on window `w1`
+/// makes, as a page or an app that answers every method.
+fn every_run_for(name: &str, arguments: &str) -> Vec<String> {
+    let mut arguments: Value = serde_json::from_str(arguments).unwrap();
+    arguments["window"] = json!("w1");
+    let mut every = Vec::new();
+    let mut methods = Vec::new();
+    let answers = [quads(), at_two_x()];
+    let mut acted = page(&answers, &mut methods);
+    served(&[call(name, arguments)], |args: &[String]| {
+        every.push(args.join(" "));
+        match args[0].as_str() {
+            "accessibility" | "accessibility-act" => printed(""),
+            _ => acted(args),
+        }
+    });
+    every
+}
+
+/// The shell marks a window an agent acts on as the agent's from the moment
+/// it starts: every act by ref holds the window with the agent's seat before
+/// it sends the window anything, and no read does. So no act, by any tool,
+/// leaves a window the agent drives unmarked.
+#[test]
+fn every_act_on_a_window_holds_it_before_it_acts() {
+    let replies = served(
+        &[json!({"jsonrpc": "2.0", "id": 0, "method": "tools/list"})],
+        never_run,
+    );
+    let listed: Vec<String> = replies[0]["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|tool| tool["name"].as_str().unwrap().to_string())
+        .filter(|name| name.starts_with("browser_") || name.starts_with("app_"))
+        .collect();
+    for name in &listed {
+        if READS.contains(&name.as_str()) {
+            let runs = every_run_for(name, "{}");
+            assert!(
+                !runs.iter().any(|run| run.starts_with("hold-window")),
+                "{name} only reads, and held the window: {runs:?}"
+            );
+            continue;
+        }
+        let (_, arguments) = ACTS
+            .iter()
+            .find(|(act, _)| act == name)
+            .unwrap_or_else(|| panic!("{name} is in neither ACTS nor READS"));
+        let runs = every_run_for(name, arguments);
+        let acts_on_it = runs
+            .iter()
+            .position(|run| run.starts_with("devtools") || run.starts_with("accessibility-act"))
+            .unwrap_or_else(|| panic!("{name} never acted: {runs:?}"));
+        assert_eq!(
+            runs.iter()
+                .position(|run| run == "hold-window --agent 7 w1"),
+            Some(acts_on_it - 1),
+            "{name} acted on a window its seat did not hold first: {runs:?}"
+        );
+    }
+    assert_eq!(listed.len(), ACTS.len() + READS.len());
+}
+
+/// An act in one of a window's views holds the window, which is what the
+/// shell marks.
+#[test]
+fn an_act_in_a_view_holds_its_window() {
+    let mut ran = Vec::new();
+    let mut held = Vec::new();
+    let mut acted = electron_window(&[], &mut ran);
+    served(
+        &[call(
+            "browser_key",
+            json!({"window": "w1", "view": "9", "key": "Tab"}),
+        )],
+        |args: &[String]| {
+            if args[0] == "hold-window" {
+                held.push(args.join(" "));
+            }
+            acted(args)
+        },
+    );
+    drop(acted);
+    assert_eq!(held, ["hold-window --agent 7 w1"]);
+}
+
+/// Each step of a batch that acts holds its window first, as on its own.
+#[test]
+fn a_batch_holds_each_window_its_steps_act_on() {
+    let mut runs = Vec::new();
+    let mut methods = Vec::new();
+    let answers = [quads()];
+    let mut acted = page(&answers, &mut methods);
+    let replies = served(
+        &[call(
+            "batch",
+            json!({"steps": [
+                {"tool": "browser_click", "arguments": {"window": "w1", "ref": 12}},
+                {"tool": "app_click", "arguments": {"window": "n2", "ref": ":1.7/w/1"}},
+            ]}),
+        )],
+        |args: &[String]| {
+            runs.push(args.join(" "));
+            match args[0].as_str() {
+                "accessibility" | "accessibility-act" => printed(""),
+                _ => acted(args),
+            }
+        },
+    );
+    drop(acted);
+    assert_eq!(replies[0]["result"]["isError"], false, "{replies:?}");
+    let held: Vec<&String> = runs
+        .iter()
+        .filter(|run| run.starts_with("hold-window"))
+        .collect();
+    assert_eq!(
+        held,
+        ["hold-window --agent 7 w1", "hold-window --agent 7 n2"]
+    );
+}
+
+/// The shell's own bars are no window an agent holds.
+#[test]
+fn an_act_on_the_shell_holds_nothing() {
+    let runs = {
+        let mut every = Vec::new();
+        let mut methods = Vec::new();
+        let answers = [quads()];
+        let mut acted = page(&answers, &mut methods);
+        served(
+            &[call("browser_click", json!({"window": "shell", "ref": 12}))],
+            |args: &[String]| {
+                every.push(args.join(" "));
+                let args: Vec<String> = args
+                    .iter()
+                    .map(|arg| match arg.as_str() {
+                        "shell" => "w1".to_string(),
+                        _ => arg.clone(),
+                    })
+                    .collect();
+                acted(&args)
+            },
+        );
+        every
+    };
+    assert!(
+        !runs.iter().any(|run| run.starts_with("hold-window")),
+        "{runs:?}"
+    );
+}
+
+/// When the seat can't hold the window, the act doesn't run, and the agent
+/// hears why: an act the shell can't mark never happens.
+#[test]
+fn an_act_whose_window_its_seat_cant_hold_does_not_run() {
+    for (name, arguments) in [
+        ("browser_click", json!({"window": "w1", "ref": 12})),
+        ("app_click", json!({"window": "w1", "ref": ":1.7/w/1"})),
+    ] {
+        let replies = served(&[call(name, arguments)], |args: &[String]| {
+            match args[0].as_str() {
+                "hold-window" => refused("there is no window w1; list-windows lists them"),
+                "list-windows" => printed("[]\n"),
+                _ => panic!("{name} acted on a window its seat did not hold: {args:?}"),
+            }
+        });
+        assert_eq!(replies[0]["result"]["isError"], true);
+        assert!(
+            texts(&replies[0]).contains("there is no window w1"),
+            "{replies:?}"
+        );
+    }
+}
+
+/// An agent the user shared only some windows with has no seat to hold
+/// them: its acts by ref there run without holding, as the user chose those
+/// windows.
+#[test]
+fn with_only_some_windows_an_act_by_ref_runs_without_holding() {
+    let mut ran = Vec::new();
+    let replies = served_letting(
+        &[call(
+            "app_click",
+            json!({"window": "n1", "ref": ":1.7/w/1"}),
+        )],
+        |args: &[String]| {
+            assert_ne!(args[0], "hold-window", "held with only some windows");
+            ran.push(args.to_vec());
+            printed("")
+        },
+        |_| Ok(reaching(two_windows()).0),
+    );
+    assert_eq!(replies[0]["result"]["isError"], false, "{replies:?}");
+    assert!(
+        ran.iter().any(|run| run[0] == "accessibility-act"),
+        "{ran:?}"
     );
 }

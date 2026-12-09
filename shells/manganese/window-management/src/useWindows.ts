@@ -87,7 +87,8 @@ export const useWindows = (
   //
   // A window asking for the keyboard is asked as held when an agent's seat
   // holds it, whoever passed the request on: a client's, or a browser
-  // window's page.
+  // window's page. That is every window the agent used, not only the one it
+  // drives now, as its acts there may ask late.
   const dispatch = useCallback(
     (action: WindowAction) => {
       const asked =

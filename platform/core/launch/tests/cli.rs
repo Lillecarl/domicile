@@ -940,6 +940,7 @@ fn every_command_in_the_help_parses_as_a_verb() {
         "stop-agent",
         "forget-agent",
         "ask-for-window",
+        "hold-window",
         "mcp",
         "agent",
         "pointer",
@@ -1983,6 +1984,29 @@ fn an_agent_asks_for_a_window_by_its_id_saying_why() {
         &["ask-for-window", "--agent", "7", "n3"],
         &["ask-for-window", "--agent", "7", "n3", " "],
         &["ask-for-window", "--agent", "7", "n3", "why", "more"],
+    ] {
+        assert!(run(refused).is_err(), "{refused:?}");
+    }
+}
+
+#[test]
+fn an_agent_holds_a_window_by_its_id() {
+    assert_eq!(
+        run(&["hold-window", "--agent", "7", "n3"]),
+        Ok(Invocation::Ask {
+            request: Request::Emulate {
+                input: vec![EmulatedInput::Hold {
+                    window: "n3".to_string()
+                }],
+                agent: Some(7),
+                window: None,
+            }
+        })
+    );
+    for refused in [
+        &["hold-window", "n3"][..],
+        &["hold-window", "--agent", "7"],
+        &["hold-window", "--agent", "7", "n3", "more"],
     ] {
         assert!(run(refused).is_err(), "{refused:?}");
     }

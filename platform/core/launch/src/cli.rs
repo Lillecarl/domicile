@@ -1004,6 +1004,19 @@ pub fn invocation(args: impl IntoIterator<Item = String>) -> Result<Invocation, 
                 (None, _) => Err(one(&first, "agent session", None)),
                 (said, Some(_)) => Err(one(&first, "agent session", said)),
             },
+            Verb::Holding => match (agent_flag(&mut args)?, args.next(), args.next()) {
+                (None, _, _) => Err(CliError::NotAnAgentSession {
+                    said: "nothing".to_string(),
+                }),
+                (Some(_), None, _) => Err(CliError::NoWindow { verb: first }),
+                (Some(agent), Some(window), None) => {
+                    emulated(vec![EmulatedInput::Hold { window }], Some(agent), None)
+                }
+                (Some(_), Some(window), Some(extra)) => Err(CliError::Extra {
+                    verb: format!("{first} {window}"),
+                    extra,
+                }),
+            },
             Verb::AskingForAWindow => match (agent_flag(&mut args)?, args.next(), args.next()) {
                 (None, _, _) => Err(CliError::NotAnAgentSession {
                     said: "nothing".to_string(),
@@ -1343,6 +1356,8 @@ enum Verb {
     StoppingAgent,
     /// `ask-for-window`, which takes `--agent`, a window and why.
     AskingForAWindow,
+    /// `hold-window`, which takes `--agent` and a window.
+    Holding,
     /// `forget-agent`, which takes a name.
     Forgetting,
     /// `accessibility`, which takes a window.
@@ -1566,6 +1581,7 @@ fn verb(word: &str) -> Option<Verb> {
         "list-agents" => Some(Verb::Listing(Listing::Agents)),
         "stop-agent" => Some(Verb::StoppingAgent),
         "ask-for-window" => Some(Verb::AskingForAWindow),
+        "hold-window" => Some(Verb::Holding),
         "forget-agent" => Some(Verb::Forgetting),
         "mcp" => Some(Verb::Serving),
         "agent" => Some(Verb::Admitting),

@@ -24,7 +24,15 @@ windows listed in the bar pill.
   The compositor decides its pointer target and focus. It has no devices: the
   MCP server drives it.
 - **A seat holds windows.** An agent seat holds the windows it focused,
-  clicked, typed in, acted on by ref or opened. The user's seat holds every other window.
+  clicked, scrolled or typed in, acted on by ref or opened, until the agent
+  leaves or the window closes, but those the user took. Its `holds` is the one
+  place that says a window is an agent's: the shell marks what it lists. The
+  user's seat holds every other window. One seat holds a window at most: the
+  last to act there. The user keying or pressing in a native window it only
+  used takes it back unmarked; a browser window waits for the agent to leave,
+  since the engine reports the user's input only where a seat's pointer or
+  keyboard is. Driving rights stay narrow: `list-windows`' `held_by`, shell
+  commands and `--window` count only the window its pointer or keyboard is in.
 
 ### One `wl_seat` per client
 
@@ -231,7 +239,13 @@ domicile.seats.answer(seatId, windowId, handOver); // an agent's `asking`
 ### MCP
 
 - `click`, `move_pointer`, `drag`, `scroll`, `key`, `type_text` and
-  `focus_window` use the agent's seat. The 30-second wait remains only for X11
+  `focus_window` use the agent's seat.
+- Every `browser_` and `app_` act runs `domicile hold-window --agent
+  <session> <id>` on its window, in a view too, before it sends the window
+  anything, and doesn't act when the seat can't hold it. An agent shared only
+  some windows has no seat, so holds nothing. The seat holds the
+  window with neither its keyboard nor its pointer, so the shell marks it from
+  the start of the act, even in an app the user is in. The 30-second wait remains only for X11
   windows.
 - Every tool that acts on a window takes an optional `window`; left out, it
   is the window the agent's seat keyboard is in (`focused_by` in

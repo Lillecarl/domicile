@@ -97,7 +97,7 @@ fn read(frames: u32, colors: Vec<u32>) -> Result<(), pw::Error> {
                 let Some(bytes) = datas[0].data() else {
                     return;
                 };
-                // Copied before the slow search below. PipeWire can hand a
+                // Copied before the search below. PipeWire can hand a
                 // buffer this stream still holds back to the cast, which then
                 // fills it while the search reads it: a frame cut partway.
                 let bytes = bytes.to_vec();
@@ -219,46 +219,65 @@ const ROUNDING: u8 = 2;
 
 /// Where each of `colors` is in a `BGRx` frame of `size`, rows `stride` bytes
 /// apart, as ` #RRGGBB at X,Y WxH` or ` #RRGGBB nowhere` each.
+///
+/// Written for the debug build the checks run: plain indexed loops, one color
+/// at a time, and only a pixel whose blue is close reads its other channels.
+/// The iterator chain this replaced took 200-400 ms a monitor-sized frame
+/// there, and over a second on a loaded machine, and the cast drops every
+/// frame that comes while the reader searches: `guard-resized-bubble.sh` was
+/// left too few frames in a hold to see it settle. This takes under 10 ms.
 fn where_each_is(bytes: &[u8], stride: usize, size: (usize, usize), colors: &[u32]) -> String {
-    let wanted: Vec<[u8; 3]> = colors
+    let (width, height) = size;
+    colors
         .iter()
-        .map(|rgb| {
+        .map(|&rgb| {
             let [_, red, green, blue] = rgb.to_be_bytes();
-            [blue, green, red]
-        })
-        .collect();
-    // Each color's box as `(left, top, right, bottom)`, inclusive.
-    let mut boxes: Vec<Option<(usize, usize, usize, usize)>> = vec![None; colors.len()];
-    for y in 0..size.1 {
-        for x in 0..size.0 {
-            let at = y * stride + x * 4;
-            let pixel = &bytes[at..at + 3];
-            for (color, found) in wanted.iter().zip(boxes.iter_mut()) {
-                let close = pixel
-                    .iter()
-                    .zip(color)
-                    .all(|(drawn, want)| drawn.abs_diff(*want) <= ROUNDING);
-                if close {
-                    *found = Some(match *found {
-                        None => (x, y, x, y),
-                        Some((left, top, right, bottom)) => {
-                            (left.min(x), top.min(y), right.max(x), bottom.max(y))
+            let near = |channel: u8| {
+                (
+                    channel.saturating_sub(ROUNDING),
+                    channel.saturating_add(ROUNDING),
+                )
+            };
+            let ((blue_low, blue_high), (green_low, green_high), (red_low, red_high)) =
+                (near(blue), near(green), near(red));
+            // `(left, top, right, bottom)`, inclusive. Rows are searched top
+            // down, so the first row found is the top and the last the bottom.
+            let mut found: Option<(usize, usize, usize, usize)> = None;
+            for y in 0..height {
+                let row = &bytes[y * stride..y * stride + width * 4];
+                let mut first = None;
+                let mut last = 0;
+                let mut at = 0;
+                while at < row.len() {
+                    let pixel_blue = row[at];
+                    if pixel_blue >= blue_low && pixel_blue <= blue_high {
+                        let (pixel_green, pixel_red) = (row[at + 1], row[at + 2]);
+                        if pixel_green >= green_low
+                            && pixel_green <= green_high
+                            && pixel_red >= red_low
+                            && pixel_red <= red_high
+                        {
+                            first = first.or(Some(at / 4));
+                            last = at / 4;
                         }
+                    }
+                    at += 4;
+                }
+                if let Some(first) = first {
+                    found = Some(match found {
+                        None => (first, y, last, y),
+                        Some((left, top, right, _)) => (left.min(first), top, right.max(last), y),
                     });
                 }
             }
-        }
-    }
-    colors
-        .iter()
-        .zip(boxes)
-        .map(|(rgb, found)| match found {
-            None => format!(" #{rgb:06X} nowhere"),
-            Some((left, top, right, bottom)) => format!(
-                " #{rgb:06X} at {left},{top} {}x{}",
-                right - left + 1,
-                bottom - top + 1
-            ),
+            match found {
+                None => format!(" #{rgb:06X} nowhere"),
+                Some((left, top, right, bottom)) => format!(
+                    " #{rgb:06X} at {left},{top} {}x{}",
+                    right - left + 1,
+                    bottom - top + 1
+                ),
+            }
         })
         .collect()
 }
@@ -307,6 +326,27 @@ mod tests {
         assert_eq!(
             where_each_is(&bytes, 16, (3, 3), &[a, b, 0xFFFFFF]),
             " #C04020 at 1,0 2x2 #339966 at 0,2 2x1 #FFFFFF nowhere"
+        );
+    }
+
+    /// Each row's own extent widens the box, whichever row it is on.
+    #[test]
+    fn a_box_takes_each_rows_leftmost_and_rightmost_pixel() {
+        let (a, z) = (0xC04020, 0x000000);
+        let bytes = frame([[z, z, a], [a, z, z], [z, z, z]]);
+        assert_eq!(
+            where_each_is(&bytes, 16, (3, 3), &[a]),
+            " #C04020 at 0,0 3x2"
+        );
+    }
+
+    /// Rounding stops at a channel's ends rather than wrapping past them.
+    #[test]
+    fn rounding_at_a_channels_ends_does_not_wrap() {
+        let bytes = frame([[0xFFFF00, 0x000000, 0xFDFD02]; 3]);
+        assert_eq!(
+            where_each_is(&bytes, 16, (3, 3), &[0xFFFF00, 0x000000]),
+            " #FFFF00 at 0,0 3x3 #000000 at 1,0 1x3"
         );
     }
 

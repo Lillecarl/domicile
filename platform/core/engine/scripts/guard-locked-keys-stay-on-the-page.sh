@@ -13,8 +13,10 @@
 #
 # WHAT IT ASSERTS. With the desk locked and `term` holding the keyboard, a
 # typed `a` lands in the page's focused field, no `key` for `term` is written
-# down the socket, `domicile-key-delivered` does not fire, and the engine logs
-# an error naming `term`: a window should never have the keyboard there.
+# down the socket, and `domicile-key-delivered` does not fire. The engine takes
+# the keyboard back to the shell (`focus_chrome`) as the desk locks, and again
+# when the stand-in then says `term` has it: a window never keeps the keyboard
+# there.
 #
 # HOW IT CAN FAIL. NEGATIVE=1 is the control: the same desk, unlocked. The key
 # must go to `term` and not into the field, or the field typing proves nothing.
@@ -147,6 +149,9 @@ with open(os.environ["SOCKET_LOG"], encoding="utf-8") as log:
 print(count)
 PY
 )
+# The lock takes the keyboard back once, and the stand-in's insisting on
+# `term` after it once more.
+TAKEN_BACK=$(grep -c '^said: {"type":"focus_chrome"}' "$SOCKET_LOG")
 
 FAILURE=""
 if [ "$NEGATIVE" = "1" ]; then
@@ -166,8 +171,8 @@ else
     FAILURE="the key typed at the locked desk never reached the page's focused field ($PAGE)"
   elif grep -qF '"GUARD key-delivered"' "$ENGINE_LOG"; then
     FAILURE="the locked desk fired domicile-key-delivered for term ($PAGE)"
-  elif ! grep -qF 'the desk is locked but window "term" has the keyboard' "$ENGINE_LOG"; then
-    FAILURE="the engine kept the key on the page without saying a window had the keyboard on a locked desk ($PAGE)"
+  elif [ "$TAKEN_BACK" -lt 2 ]; then
+    FAILURE="the engine took the keyboard back to the shell $TAKEN_BACK times where the lock and the compositor's insisting on term owed two, so a window kept the keyboard on a locked desk ($PAGE)"
   fi
 fi
 

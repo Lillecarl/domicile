@@ -4,7 +4,9 @@ an `<app>` routes its own input.
 
 It answers `hello` with a `welcome`, then describes two windows: `term`, whose
 surface is 400x200, and `menu`, a popup over it that grabbed the pointer. It
-answers every `focus_app` with the `focus_changed` a real compositor sends, and
+answers every `focus_app` and `focus_chrome` with the `focus_changed` a real
+compositor sends,
+`lock` and `unlock` with the `locked` it sends, and
 prints every line the browser writes -- `said: {...}` -- which is what the
 guard reads: the pointer, wheel and key messages the engine sent, in the order
 it sent them, in the client's surface coordinates.
@@ -46,10 +48,10 @@ def send(connection, message):
     print("sent: %s" % json.dumps(message), flush=True)
 
 
-def greet(connection):
+def greet(connection, extra):
     send(connection, {"type": "welcome", "protocol_version": 1})
     send(connection, guard_browser_profiles.message())
-    for message in SEQUENCE:
+    for message in SEQUENCE + extra:
         time.sleep(0.05)
         send(connection, message)
     send(connection, {"type": "focus_changed", "app_id": ""})
@@ -70,9 +72,13 @@ def answer(connection, line):
     message = json.loads(line)
     if message.get("type") == "focus_app":
         send(connection, {"type": "focus_changed", "app_id": message.get("app_id")})
+    elif message.get("type") == "focus_chrome":
+        send(connection, {"type": "focus_changed", "app_id": ""})
+    elif message.get("type") in ("lock", "unlock"):
+        send(connection, {"type": "locked", "locked": message["type"] == "lock"})
 
 
-def serve(path):
+def serve(path, extra):
     if os.path.exists(path):
         os.unlink(path)
     listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
@@ -94,7 +100,7 @@ def serve(path):
                     text = line.decode("utf-8", "replace")
                     print("said: %s" % text, flush=True)
                     if is_hello(line):
-                        greet(connection)
+                        greet(connection, extra)
                     answer(connection, text)
         print("the channel went away", flush=True)
 
@@ -102,8 +108,26 @@ def serve(path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--socket", required=True, help="path to bind")
+    parser.add_argument(
+        "--keys",
+        action="store_true",
+        help="describe a keyboard with `a` on evdev 30, so the shell can grab chords",
+    )
+    parser.add_argument(
+        "--inhibit",
+        action="store_true",
+        help="`term` holds a shortcuts inhibitor, as a VM viewer does",
+    )
+    arguments = parser.parse_args()
+    extra = []
+    if arguments.keys:
+        extra.append({"type": "shell_config", "keys": {"a": [30]}})
+    if arguments.inhibit:
+        extra.append(
+            {"type": "app_inhibits_shortcuts", "app_id": "term", "inhibits": True}
+        )
     try:
-        serve(parser.parse_args().socket)
+        serve(arguments.socket, extra)
     except KeyboardInterrupt:
         return 0
     return 0

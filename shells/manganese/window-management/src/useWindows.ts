@@ -15,6 +15,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { flushSync } from "react-dom";
 import type { FloatingRules } from "./floating/floating-rules";
 import type { HandedDrag } from "./handed-drag";
 import { followPresses } from "./handed-drag";
@@ -234,7 +235,11 @@ export const useWindows = (
     // `AppWindow` and `AppPopup` render each window's `frame`.
     windows.syncFrames();
     const stops = [
-      windows.on("change", windowsChanged),
+      // Rendered before the event returns, so the focus a window that opened
+      // or closed moves is asked for before the engine lets the keys go.
+      windows.on("change", () => {
+        flushSync(windowsChanged);
+      }),
       windows.on("focuschange", focusChanged),
       windows.on("focusrequest", focusRequested),
       browser.on("change", browserWindowsChanged),
@@ -272,6 +277,18 @@ export const useWindows = (
       presses.stop();
     };
   }, [domicile, dispatch]);
+
+  // A screen with no window to focus, such as an empty workspace, takes the
+  // keyboard back for the page. No window asks for it there, and the window
+  // the switch left would hear the keys typed after it. A layout effect, as
+  // `AppWindow`'s ask is.
+  const active = activeIdOf(state);
+  const windowHasKeyboard = state.focusedId !== undefined;
+  useLayoutEffect(() => {
+    if (active === undefined && windowHasKeyboard) {
+      domicile.windows.focusShell();
+    }
+  }, [active, domicile, windowHasKeyboard]);
 
   // The desk the host described, which bounds where windows can go.
   useEffect(() => {

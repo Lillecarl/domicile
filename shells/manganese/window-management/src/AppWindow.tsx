@@ -1,15 +1,17 @@
 /// <reference types="@domicile-desktop/sdk-react/elements" />
 
-import type { AppFocusReleaseRequest } from "@domicile-desktop/sdk/app-element";
-import {
-  APP_FOCUS_RELEASE_REQUESTED_EVENT,
-  APP_FOCUS_REQUESTED_EVENT,
-} from "@domicile-desktop/sdk/app-element";
+import { APP_FOCUS_REQUESTED_EVENT } from "@domicile-desktop/sdk/app-element";
 import type { Domicile } from "@domicile-desktop/sdk/desktop/desktop";
 import { SystemErrorKind } from "@domicile-desktop/sdk/system";
 import { WindowState } from "@domicile-desktop/sdk/window-state";
 import { usePointerConfinement } from "@domicile-desktop/sdk-react/pointer-confinement";
-import { useContext, useEffect, useRef, useState } from "react";
+import {
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { css, cx } from "../styled-system/css";
 import { AppPopup } from "./AppPopup";
 import { endsOwnAnimation } from "./own-animation";
@@ -21,7 +23,6 @@ import { SlidingScreen } from "./sliding-screen";
 import { useLowered } from "./useLowered";
 import type { Settler } from "./useSettling";
 import { UPRIGHT, useSettling } from "./useSettling";
-import { appWindowId } from "./window";
 import type { WindowMotion } from "./window-motion";
 import { isLeaving, isMoving, isSlidingIn } from "./window-motion";
 import {
@@ -223,15 +224,27 @@ export const AppWindow = ({
   //   the client under the launcher would receive its keystrokes. When the
   //   panel closes, the second branch returns focus without waiting for the
   //   pointer to move.
-  useEffect(() => {
+  // - A layout effect, so the ask leaves inside the commit of the event that
+  //   moved the focus. React defers a passive effect when the commit also holds
+  //   a lower-priority update, such as a focus report, and the engine lets the
+  //   keys after a chord go before a deferred ask.
+  // - Asks as it comes to want the keys, whatever the last report says. The
+  //   report of an earlier ask can still be on its way: after Meta+2 then
+  //   Meta+1 it says this window has the keys the shell took for the empty
+  //   workspace.
+  const wantsKeys = focused && !behindPanel && !leaving;
+  const wanted = useRef(wantsKeys);
+  useLayoutEffect(() => {
+    const newly = wantsKeys && !wanted.current;
+    wanted.current = wantsKeys;
     if (behindPanel) {
       if (hasKeyboard) {
         domicile.windows.focusShell();
       }
-    } else if (focused && !hasKeyboard && !leaving) {
+    } else if (wantsKeys && (newly || !hasKeyboard)) {
       domicile.windows.focus(appId);
     }
-  }, [appId, behindPanel, domicile, focused, hasKeyboard, leaving]);
+  }, [appId, behindPanel, domicile, hasKeyboard, wantsKeys]);
 
   // Tells the compositor where the window is, so the client draws at the
   // scale of the monitor under it. Keyed on the numbers, since `rect` is a new
@@ -289,35 +302,6 @@ export const AppWindow = ({
       };
     }
   }, [element]);
-
-  // The engine gives the keyboard to the page for a press off every `<app>`.
-  // Cancels that for presses on this window's own chrome (title bar, grab
-  // sheet), found by its `data-window` attribute, so dragging a window keeps
-  // its keyboard.
-  //
-  // Compares the attribute rather than building a selector from the id,
-  // since a client-chosen id with a quote would make the selector throw.
-  useEffect(() => {
-    if (element === null) {
-      return undefined;
-    } else {
-      const releasing = (event: Event) => {
-        const { pressed } = (event as CustomEvent<AppFocusReleaseRequest>)
-          .detail;
-        const chrome = pressed?.closest("[data-window]");
-        if (chrome?.getAttribute("data-window") === appWindowId(appId)) {
-          event.preventDefault();
-        }
-      };
-      element.addEventListener(APP_FOCUS_RELEASE_REQUESTED_EVENT, releasing);
-      return () => {
-        element.removeEventListener(
-          APP_FOCUS_RELEASE_REQUESTED_EVENT,
-          releasing,
-        );
-      };
-    }
-  }, [appId, element]);
 
   // The box's motion and shuffle, which its popups play too.
   const moved =

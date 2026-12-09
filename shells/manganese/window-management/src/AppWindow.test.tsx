@@ -701,6 +701,30 @@ describe("AppWindow", () => {
       expect(focused()).toStrictEqual([]);
     });
 
+    // Meta+2 then Meta+1: the shell took the keys for the empty workspace,
+    // and the report of that has not come back yet. A key typed after Meta+1
+    // reaches the window only if it asks as it arrives.
+    it("asks for the keyboard as it arrives back, though the last report says it has it", () => {
+      const { rerender } = render(
+        <AppWindow
+          {...windowProps}
+          focused
+          hasKeyboard
+          motion="leaving-to-start"
+        />,
+      );
+      rerender(
+        <AppWindow
+          {...windowProps}
+          focused
+          hasKeyboard
+          motion="arriving-from-start"
+        />,
+      );
+
+      expect(focused()).toStrictEqual(["term"]);
+    });
+
     it("takes no pointer, and is nothing a keyboard can reach", () => {
       const { container } = render(
         <AppWindow

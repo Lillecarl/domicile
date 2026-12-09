@@ -89,6 +89,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -721,7 +722,10 @@ export const BrowserWindow = ({
   //   the address bar would have its focus pulled into the page.
   // - Focuses the file picker or the page's dialog instead while one is open,
   //   since the page is waiting on it.
-  useEffect(() => {
+  // - A layout effect, as AppWindow's ask: a passive one can run after the
+  //   shell said it handled the chord that brought the window back, and the
+  //   key after the chord then reaches the shell's document.
+  useLayoutEffect(() => {
     if (holdsKeyboard && pageFocus !== undefined) {
       domicile.windows.focusShell();
       if (waiting !== null) {
@@ -752,7 +756,7 @@ export const BrowserWindow = ({
   // Releases focus when the window loses it. The engine forwards keys from this
   // document to clients, but keys sent to a focused guest never reach the
   // document. A guest left focused would block typing into every client.
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!holdsKeyboard) {
       releaseFocus(element.current);
     }

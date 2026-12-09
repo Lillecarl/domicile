@@ -149,6 +149,7 @@ import {
   useMemo,
   useState,
 } from "react";
+import { flushSync } from "react-dom";
 import { useCastHolds } from "./cast-holds";
 import { LOCK_BAR } from "./default-bars";
 import {
@@ -1346,10 +1347,13 @@ const stageActionsOf = (
   },
   // Only when the pointer actually moved. A window sliding under a still
   // pointer also fires `pointerover`, and following it would steal focus. See
-  // `usePointerWarp`.
+  // `usePointerWarp`. Rendered inside the event, so the ask for the keys
+  // leaves before the engine lets a key typed right after the hover go.
   onHover: (id: string, at: Spot) => {
     if (pointing(at)) {
-      act(WindowAction.WindowHovered(id));
+      flushSync(() => {
+        act(WindowAction.WindowHovered(id));
+      });
     }
   },
   onIcon: (window: string, icon: string) => {

@@ -30,9 +30,12 @@
 TOOLS="$(nix build --no-link --print-out-paths \
   nixpkgs#foot nixpkgs#neovim nixpkgs#wtype nixpkgs#wl-clipboard nixpkgs#grim \
   nixpkgs#libnotify nixpkgs#wf-recorder nixpkgs#ffmpeg nixpkgs#jq nixpkgs#jetbrains-mono \
-  nixpkgs#supertuxkart nixpkgs#mpv nixpkgs#blender nixpkgs#gimp3 nixpkgs#libreoffice-fresh |
+  nixpkgs#supertuxkart nixpkgs#blender nixpkgs#gimp3 nixpkgs#libreoffice-fresh |
   sed 's#$#/bin#' | paste -sd:)"
-export PATH="$TOOLS:$PATH"
+# mpv with a fix for a 0.42 crash on Domicile. See `fixtures/mpv`.
+MPV="$(nix build --impure --no-link --print-out-paths --expr \
+  "((import $(nix eval --raw --inputs-from "$ROOT" nixpkgs#path) { }).callPackage $ROOT/site/scripts/docs-media/fixtures/mpv { }).out")"
+export PATH="$TOOLS:$MPV/bin:$PATH"
 
 # The same fonts on every machine, so captures do not depend on crux's
 # fontconfig: Inter for the desktop's text (`sans-serif` and `system-ui`),

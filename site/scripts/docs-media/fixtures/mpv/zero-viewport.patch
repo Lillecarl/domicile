@@ -1,0 +1,19 @@
+mpv 0.42 resizes its window before its first reconfig when the compositor says
+which output the surface is on before the surface maps. Its size is still 0x0
+then, and `wp_viewport.set_destination(0, 0)` is a protocol error that kills
+it. Leave the destination unset until there is a size.
+
+diff --git a/video/out/wayland_common.c b/video/out/wayland_common.c
+--- a/video/out/wayland_common.c
++++ b/video/out/wayland_common.c
+@@ -4498,6 +4498,10 @@ void vo_wayland_handle_scale(struct vo_wayland_state *wl)
+         width = lround(mp_rect_w(wl->geometry) / wl->scaling_factor);
+         height = lround(mp_rect_h(wl->geometry) / wl->scaling_factor);
+     }
++    // Before the first reconfig there is no window size yet, and a zero
++    // destination is a protocol error.
++    if (width <= 0 || height <= 0)
++        return;
+     wp_viewport_set_destination(wl->viewport, width, height);
+ }
+ 

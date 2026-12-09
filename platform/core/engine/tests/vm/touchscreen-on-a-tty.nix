@@ -191,14 +191,52 @@ pkgs.testers.runNixOSTest {
         machine.succeed(f"echo '{command}' >/run/input")
 
 
+    def touch(command):
+        """Says `command`, and waits until the screen has sent all of it:
+        a step that went on while its finger still moved would race it."""
+        sent = drags()
+        say(command)
+        retry(lambda _: drags() > sent, timeout=dt.timedelta(seconds=10))
+
+
+    def drags():
+        """How many drags the screen has sent, each a line of its log."""
+        return int(machine.succeed(
+            "if [ -e /tmp/input.log ]; then wc -l </tmp/input.log; else echo 0; fi").strip())
+
+
     def traced(pattern):
         """Whether the client's trace has a line matching `pattern`."""
         return machine.execute(f"grep -qE '{pattern}' /tmp/client.log")[0] == 0
 
 
     def downs():
-        return int(machine.succeed(
-            "grep -cE 'wl_touch@[0-9]+\\.down\\(' /tmp/client.log || true").strip())
+        """How many fingers the client has had down."""
+        return len(touched("down"))
+
+
+    def a_finger_is_down():
+        """Whether the client's last finger went down and is still there:
+        neither lifted (`up`) nor taken back (`cancel`, which ends every
+        point at once, with no up)."""
+        last = machine.succeed(
+            "grep -E 'wl_touch@[0-9]+\\.(down|up|cancel)\\(' /tmp/client.log | tail -1 || true")
+        return ".down(" in last
+
+
+    def touched(event):
+        """The arguments of each `wl_touch` `event` the client heard."""
+        lines = machine.succeed(
+            f"grep -E 'wl_touch@[0-9]+\\.{event}\\(' /tmp/client.log || true")
+        return [line.split("(", 1)[1].rstrip(")").split(", ")
+                for line in lines.splitlines()]
+
+
+    def downs_at_the_left():
+        """Downs within the client's first 20 pixels. It draws 320 wide,
+        stretched over the 1240-pixel window: a finger 10 pixels into the
+        window lands about 2 in, one at the middle about 150."""
+        return sum(1 for down in touched("down") if float(down[3]) < 20)
 
 
     def a_window_is_up():
@@ -214,7 +252,7 @@ pkgs.testers.runNixOSTest {
         # Tried until one lands: the engine binds the screen to its
         # display once the compositor has sent the displays.
         def landed(_):
-            say("drag 600 400 60 40")
+            touch("drag 600 400 60 40")
             return traced(r"wl_touch@[0-9]+\.up\(")
 
         retry(landed, timeout=dt.timedelta(seconds=60))
@@ -227,9 +265,16 @@ pkgs.testers.runNixOSTest {
     def a_finger_along_the_edge_is_the_windows():
         # Lands in the left edge's band, over the window past the
         # gap, and goes down along the edge: withheld, then replayed.
-        before = downs()
-        say("drag 30 300 0 200")
-        retry(lambda _: downs() > before, timeout=dt.timedelta(seconds=10))
+        # Its own down, at the window's left: a drag before it can
+        # still be on its way when it is sent, and counting every down
+        # would take that one's for it.
+        before = downs_at_the_left()
+        touch("drag 30 300 0 200")
+        retry(lambda _: downs_at_the_left() > before, timeout=dt.timedelta(seconds=10))
+        # Its finger up before the next step presses Meta: one that
+        # lands while Meta is held is the shell's, to drag the window.
+        # The edge drag came last, so nothing is left on its way.
+        retry(lambda _: not a_finger_is_down(), timeout=dt.timedelta(seconds=10))
 
 
     def resumed():
@@ -247,7 +292,7 @@ pkgs.testers.runNixOSTest {
         machine.send_key("meta_l-2")
         retry(lambda _: traced(r"\.suspended\(true\)"), timeout=dt.timedelta(seconds=30))
         before, shown = downs(), resumed()
-        say("drag 4 400 300 0 3")
+        touch("drag 4 400 300 0 3")
         try:
             retry(lambda _: resumed() > shown, timeout=dt.timedelta(seconds=10))
         except Exception:

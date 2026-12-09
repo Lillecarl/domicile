@@ -136,6 +136,27 @@ expect "noise runs its command and hands back its status" 3 "$(status_of "$r")"
 contains "and the command runs registered under its owner" "build-1" "$(output_of "$r")"
 expect "and the registration goes when the command does" 0 "$(noise_count)"
 
+# The heartbeat's `touch` outlives the heartbeat it was killed with. This one
+# holds until the wrapper has cleared the registration, then touches it.
+slow="$WORK/slow-touch"
+mkdir -p "$slow"
+cat >"$slow/touch" <<EOF
+#!/bin/sh
+echo \$\$ >'$WORK/touch-started'
+until [ -e '$WORK/touch-go' ]; do sleep 0.05; done
+exec '$(command -v touch)' "\$@"
+EOF
+chmod +x "$slow/touch"
+PATH="$slow:$PATH" "$LOCK_SH" noisy build-7 -- \
+  sh -c "until [ -e '$WORK/touch-started' ]; do sleep 0.05; done" >/dev/null 2>&1
+touch "$WORK/touch-go"
+n=0
+while kill -0 "$(cat "$WORK/touch-started")" 2>/dev/null && [ "$n" -lt 50 ]; do
+  sleep 0.1; n=$((n + 1))
+done
+expect "and a heartbeat that ends late does not bring it back" 0 "$(noise_count)"
+rm -f "$ME_DIR"/lock.noise.*
+
 r="$(run quiet latency-1)"
 expect "a quiet machine's card is taken" 0 "$(status_of "$r")"
 expect "and held by the measurement" "latency-1" \

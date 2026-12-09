@@ -196,8 +196,10 @@ case "$action" in
       waited=$((waited + POLL))
     done
     me=$$
+    # `touch -c`: killing the heartbeat leaves a running touch behind, and one
+    # that ran after the cleanup would register noise nothing is making.
     ( while kill -0 "$me" 2>/dev/null && [ -f "$reg" ]; do
-        touch "$reg"
+        touch -c "$reg"
         sleep "$NOISE_BEAT"
       done
       rm -f "$reg"

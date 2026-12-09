@@ -38,8 +38,15 @@ A nix check or NixOS VM test lives in the package it tests: the derivation in
 The package's `test:nix` task runs the scripts; `nix-build.yml` runs
 `test:nix`.
 
-- The `.nix` file is a function of `{ pkgs, nixpkgs, self, system }`. `self`
-  is this checkout's flake.
+- The `.nix` file is a function of `{ pkgs, nixpkgs, self, system,
+  ttyDesktopTest }`. `self` is this checkout's flake.
+- A VM test of a desktop on a tty calls `ttyDesktopTest`
+  (`lib/tty-desktop-test.nix`), and its `.nix` only describes the VM: which
+  desktop, its config, environment and display. The test is plain files
+  beside it: the driver's script in `<name>.py`, uinput devices in
+  `<name>.input.py`, configs in `<name>.domicile.json` or `.tsx`. Store paths
+  the script needs reach it as `NIX`. See
+  [NIX.md](/docs/guidelines/NIX.md).
 - The script sources `lib/nix-test.sh` and calls `run_nix_test` (a check) or
   `run_vm_test` (a VM test) with the `.nix` file's absolute path.
 - It skips without nix, and a VM test without `/dev/kvm`.

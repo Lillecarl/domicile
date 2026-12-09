@@ -188,6 +188,7 @@ every TS file you write or modify.
 
 | Doc | Load when |
 |---|---|
+| [/docs/guidelines/NIX.md](/docs/guidelines/NIX.md) | You add or change a `.nix` file. Nix only for the flake, `distro/`'s modules and package derivations; elsewhere sparingly. Test logic and embedded code go in plain files. |
 | [/docs/PACKAGE-POLICY.md](/docs/PACKAGE-POLICY.md) | You add or change an entry in a package's `package.json` `policy`, or code that needs one. Keep it as narrow as the code truly needs, and rewrite code rather than widen a policy. |
 | [/docs/guidelines/LOGGING.md](/docs/guidelines/LOGGING.md) | You add, change or remove a log line, or write to stderr or the console. Quiet by default, a level and subsystem on every line, which logger each part uses, and what may print bare. |
 | [/docs/guidelines/RUST.md](/docs/guidelines/RUST.md) | You modify any crate in the cargo workspace (the `domicile-*` crates under `platform/`, `tools/testing/chrome` and `tools/testing/client`). Workspace layout and the `default-members` split, required checks (`fmt`, `clippy -D warnings`, `test`), and the protocol crate's contract with the chrome SDK. |

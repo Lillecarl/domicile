@@ -95,7 +95,7 @@ kind takes, and runs from that package's turbo task:
 | Shell check against a running compositor | `tests/e2e-*.sh` | `test:e2e` |
 | Check that builds with nix | `tests/nix-*.sh`, its derivation in `tests/nix/<name>.nix` | `test:nix` |
 | Check that needs the npm registry | `tests/npm-*.sh` | `test:npm` |
-| NixOS VM test | `tests/vm/<name>.nix` and `<name>.sh` | `test:nix` |
+| NixOS VM test | `tests/vm/<name>.py`, its VM in `<name>.nix` and `<name>.sh` | `test:nix` |
 | Engine guard, needing a Chromium build | `platform/core/engine/scripts/guard-*.sh` | `test:engine` |
 
 - A test that spans packages lives with the one whose behavior fails when it

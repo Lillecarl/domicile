@@ -1,0 +1,153 @@
+import datetime as dt
+import json
+import os
+import tempfile
+import time
+from PIL import Image, ImageChops
+
+BLUE = (0x33, 0x66, 0xCC)
+WAIT = dt.timedelta(seconds=300)
+
+
+def in_the_desk(command):
+    """`command`, as alice, in the environment the desk's apps get."""
+    return (
+        "su alice -c 'env $(tr \"\\0\" \"\\n\" "
+        "</proc/$(pgrep -u alice -o -f bin/domicile-compositor)/environ "
+        "| grep -E \"^(DOMICILE_|XDG_|DBUS_|PATH=|WAYLAND_)\") "
+        f"{command}'"
+    )
+
+
+def say(command):
+    machine.succeed(f"echo '{command}' >/run/input")
+
+
+def the_page():
+    """The browser window showing the test page, from `list-windows`."""
+    windows = json.loads(machine.succeed(in_the_desk("domicile list-windows --json")))
+    pages = [w for w in windows if (w.get("url") or "").startswith("http://127.0.0.1:8000")]
+    assert len(pages) == 1, f"not one test page: {windows}"
+    return pages[0]
+
+
+def size():
+    width, height = the_page()["size"]
+    return int(width), int(height)
+
+
+def blue_box(name):
+    """The page's blue on screen: left, top, right, bottom."""
+    with tempfile.TemporaryDirectory() as directory:
+        dump = os.path.join(directory, "screen.ppm")
+        machine.send_monitor_command(f"screendump {dump} video0 0")
+        image = Image.open(dump).convert("RGB")
+    image.save(os.path.join(machine.out_dir, f"{name}.png"))
+    off = ImageChops.difference(image, Image.new("RGB", image.size, BLUE))
+    return off.convert("L").point(lambda v: 255 if v == 0 else 0).getbbox()
+
+
+def settled_box(name):
+    """The blue box once two looks a second apart agree."""
+    last = None
+    for _ in range(30):
+        box = blue_box(name)
+        if box is not None and box == last:
+            return box
+        last = box
+        time.sleep(1)
+    raise AssertionError(f"the page never settled on screen: {last}")
+
+
+def point_at(x, y):
+    """The pointer to `x`, `y`: into the corner, then out, 1:1 (flat)."""
+    for _ in range(10):
+        say("move -500 -500")
+    say(f"move {x} {y}")
+
+
+def titled(title):
+    try:
+        return the_page()["title"] == title
+    except AssertionError:
+        return False
+
+
+def a_floating_browser_window():
+    machine.wait_until_succeeds("ls /run/user/1000/wayland-[0-9]", timeout=WAIT)
+    machine.wait_until_succeeds("pgrep -u alice -f bin/domicile-compositor", timeout=WAIT)
+    machine.wait_until_succeeds(
+        "grep -q 'composites on the CPU' /tmp/domicile.log", timeout=WAIT)
+    machine.wait_for_open_port(8000)
+    # The engine answers once it has started, a while after the desk.
+    machine.wait_until_succeeds(
+        in_the_desk("domicile open http://127.0.0.1:8000/") + " >/tmp/open.log 2>&1",
+        timeout=WAIT)
+    retry(lambda _: titled("ready"), timeout=WAIT)
+    settled_box("tiled")
+    machine.succeed(in_the_desk("domicile send-shell floating toggle"))
+    time.sleep(1)
+    return settled_box("floating")
+
+
+def a_click_reaches_the_page(box):
+    left, top, right, bottom = box
+    # In the top left quarter, so a resize takes that corner: the float
+    # opens nearly as big as the screen, so it shrinks.
+    point_at((3 * left + right) // 4, (3 * top + bottom) // 4)
+    say("click")
+    try:
+        retry(lambda _: titled("pressed 1"), timeout=dt.timedelta(seconds=30))
+    except Exception:
+        raise AssertionError(f"a plain click missed the page: {the_page()['title']}")
+
+
+def meta_right_drag_resizes(box):
+    before = size()
+    say("meta drag right 120 80")
+
+    def shrank(_):
+        width, height = size()
+        return width <= before[0] - 60 and height <= before[1] - 40
+
+    try:
+        retry(shrank, timeout=dt.timedelta(seconds=30))
+    except Exception:
+        raise AssertionError(f"Meta+right-drag did not resize: {before} -> {size()}")
+    assert titled("pressed 1"), f"the page got the Meta press: {the_page()['title']}"
+    return settled_box("resized")
+
+
+def meta_drag_moves(box):
+    left, top, right, bottom = box
+    point_at((left + right) // 2, (top + bottom) // 2)
+    say("meta drag left -100 -60")
+
+    def moved(_):
+        now = blue_box("moved")
+        return now is not None and now[0] <= box[0] - 50 and now[1] <= box[1] - 30
+
+    try:
+        retry(moved, timeout=dt.timedelta(seconds=30))
+    except Exception:
+        raise AssertionError(f"Meta+drag did not move: {box} -> {blue_box('moved')}")
+    assert titled("pressed 1"), f"the page got the Meta press: {the_page()['title']}"
+
+
+machine.wait_for_unit("multi-user.target")
+try:
+    box = a_floating_browser_window()
+    a_click_reaches_the_page(box)
+    box = meta_right_drag_resizes(box)
+    meta_drag_moves(box)
+except Exception:
+    machine.execute("systemctl stop getty@tty1.service; pkill -u alice; sleep 3")
+    for command in [
+        "cat /tmp/open.log",
+        "grep -E 'FATAL|Check failed|ERROR:.*domicile' /tmp/domicile.log | tail -6 | cut -c1-200 || true",
+        "grep -E ' (WARN|ERROR) ' /tmp/domicile.log | tail -8 | cut -c1-200 || true",
+        "grep -iE 'input device|evdev|test mouse|test keyboard' /tmp/domicile.log | tail -8 | cut -c1-200 || true",
+    ]:
+        print(f"$ {command}")
+        print(machine.execute(f"{command} 2>&1")[1])
+    raise

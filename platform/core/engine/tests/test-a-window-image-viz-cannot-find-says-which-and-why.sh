@@ -60,7 +60,7 @@ expect "the stub says why it refuses a format or usage" "$stub" 'has a format or
 
 # The checks that miss must turn the stub's VLOG on, or its lines never show.
 for check in tty-on-a-card-with-no-3d tty-with-an-engine-that-fell-back-to-the-cpu; do
-  args="$(grep -m1 'DOMICILE_ENGINE_ARGS=' "$ROOT/platform/core/engine/tests/vm/$check.nix")"
+  args="$(grep -m1 'DOMICILE_ENGINE_ARGS' "$ROOT/platform/core/engine/tests/vm/$check.nix")"
   case "$args" in
     (*'*shared_image_stub*=1'*) echo "  ok    $check logs the stub's images" ;;
     (*)

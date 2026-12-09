@@ -82,7 +82,7 @@ An agent that needs a window you're using asks for it on the window, saying why:
 - Agents can no longer see your private windows in their screenshots: each one is blacked out, with its title, tab icon, address, history and menus. Reading the desktop's bars, they see "hidden" in place of a private window's title.
 - Choosing a spelling suggestion from the right-click menu in Slack, Claude and other Electron apps replaces the misspelled word, and Cut, Copy and Paste in those menus and in an app's Edit menu work too.
 - Coming back to Claude, or another Electron app whose page is in a view, puts the keyboard back where you were typing, so you no longer click its prompt again.
-- Picking another tab in Claude's tab group keeps it in front. Before, Claude often took its tab back a moment later.
+- Picking another tab in Claude's tab group, or another window, keeps it in front. Before, Claude often took its tab back a moment later, because Electron apps never heard when their window had the keyboard.
 - Slack and Claude hear the computer sleep, wake and shut down again, so they reconnect after a suspend.
 - An Electron app's keyboard shortcuts, such as Claude's Ctrl+F, follow your keyboard layout. Before, on Dvorak and other layouts they went by where the key sits on a US keyboard, so Ctrl+, in Claude closed its window.
 - Claude's find bar searches, closes with its X, and shows without a black box around it, and zooming Claude from its menu or with Ctrl+Plus and Ctrl+Minus works.

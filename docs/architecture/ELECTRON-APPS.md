@@ -195,7 +195,11 @@ names it to apps in `DOMICILE_ELECTRON_SOCK`.
     the app asked before it heard the user moved on, as Claude Desktop does
     just after the user picks another tab in its group. xdg-activation drops
     a native window's request from before the keyboard last moved the same
-    way.
+    way. A page has the keyboard when its `window` has focus: an Electron
+    page is a `<webview>`'s, whose view tells nothing of focus, so the
+    engine tells it from `SetPageFocus` (patch
+    `0315-domicile-a-webview-s-page-hears-its-own-focus`,
+    `guard-electron-focus.sh`).
   - **Title:** a window has its own title, which the desktop shows (the
     shell's tab, capture tools) over its page's: `title` with `open_window`,
     then `set_title {window, title}` on `setTitle` and on each page title the
@@ -953,6 +957,7 @@ Inspected 2026-11-13: every `.node` file's imports and every window's
 - [x] engine: a window's own title (`set_title`), hidden windows (`set_hidden`), and the user's close asking the app (`close_asked`); `ipcRenderer` is an EventEmitter (`emit` reaches the preload's own listeners, which Element's preload relies on)
 - [x] `electron-host`: `setTitle`, `hide`, `show`, `showInactive`, `show: false`, and the `close` event for the user's close
 - [x] engine, Manganese and `electron-host`: window state (`set_window_state`, `window_state`): `maximize`, `minimize`, `restore`, `setFullScreen` and the `is*` calls and events, from what the shell makes the window (`guard-electron-window-state.sh`)
+- [x] engine: a page taking and losing the keyboard, to another page or the shell, reaches the app (`page_state`'s `focused`), for `isFocused`, `focus` and `blur` (`guard-electron-focus.sh`)
 - [x] Manganese: hidden Electron windows off every workspace; app windows drawn with their app's icon
 - [x] engine: `webContents.executeJavaScript` and `mainFrame` (a `WebFrameMain` for the page's one frame), which Claude calls at start: the code runs in the page's main world after any load under way, a promise it gives is awaited, and what it gives comes back as JSON carries it (`execute_javascript` and `javascript_result` in `electron_protocol.h`). A throw rejects with a generic reason; the page's console has the exception
 - [x] engine: the rest of a sandboxed preload's `electron` module (`webFrame`, `webUtils`, `crashReporter`, `nativeImage`), `process.isMainFrame`, and `additionalArguments` in its `process.argv`, without which Claude's preloads expose nothing and claude.ai shows its web layout (`guard-electron-preload.sh`)

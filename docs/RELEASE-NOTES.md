@@ -24,6 +24,8 @@ Each agent gets its own pointer, keyboard and clipboard, in native and browser w
 
 ### Also new
 
+- The engine reads `--use-mobile-user-agent` on Linux, as Chromium does on Android: sites see "Mobile" in the User-Agent and `Sec-CH-UA-Mobile: ?1`, so a Linux phone gets their mobile pages. The platform they see stays Linux.
+- The engine is built with Widevine, so Spotify, Netflix and other DRM-protected media play: the component updater fetches Google's CDM into the profile, as Chrome's does. The CDM is not part of the engine.
 - The Electron app host runs each file of Domicile's packages, and each dependency, in its own [SES](https://github.com/endojs/endo/tree/master/packages/ses) compartment, with JavaScript's built-ins frozen, Electron apps' code included: an app that adds to or replaces a built-in's members (`Array.prototype.x = …`) fails. Each use a compartment's policy doesn't grant is reported (`domicile-sandbox: report:`), and next refused. A package's policy grants the dependencies its processes load what they may use, in `dependencies`. [Runtime sandbox](architecture/RUNTIME-SANDBOX.md) · [Package policy](PACKAGE-POLICY.md#dependencies)
 - `@domicile-desktop/sdk-vite`'s `shellBuild` writes `policies.json` beside the module: each bundled module's package and what that package may use, for the coming runtime loader. A module no package owns fails the build. `@domicile-desktop/sdk/policy-schema` builds the schema of a package's `policy` from the caller's zod. [Package policy](PACKAGE-POLICY.md#at-run-time)
 - A seat's `holds` lists every window its agent used, by its seat or by ref, until it leaves or the window closes, not only the one its pointer or keyboard is in, so a shell that marks `holds` marks every window an agent drives. The MCP server's `browser_` and `app_` acts hold their window first with `domicile hold-window --agent`. [Agent seats](architecture/AGENT-SEATS.md)
@@ -81,6 +83,7 @@ Each agent gets its own pointer, keyboard and clipboard, in native and browser w
 
 ### Fixes
 
+- A touchscreen that reports only multitouch position axes, such as the Fairphone 4's, is read as a touchscreen. The engine took it for some other device, and its touches reached nothing.
 - A desktop on a second tty gives the session back to another compositor still running on the first, such as niri, when it exits. It stopped that compositor's `graphical-session.target` instead. [Portals](PORTALS.md)
 - A `zwlr_screencopy_frame_v1` offers each buffer type once, as the protocol says, so `wf-recorder` records. It copied on every `buffer` event, and the compositor sent one per shm format, so its second copy was a protocol error.
 - Every process the compositor starts, apps, agents' commands and a shell's `domicile.processes.spawn` alike, leads its own session with no controlling terminal, and apps read stdin from `/dev/null`. A program that prompted on the tty the desktop ran on stopped the compositor with it. [Shells reaching the system](SHELL-SYSTEM-ACCESS.md#page-api)

@@ -123,6 +123,12 @@
         },
         "why": "A build argument every engine build imports (src/build/args), pinned by its text: arguments can swap the compiler, wrapper or toolchain, so each one is held. This one sets what its file's comment says (codecs, Electron's Node build, or what a desk never runs); none names a program or a path outside Chromium's tree."
       },
+      "enable_widevine = true": {
+        "files": {
+          "src/build/args/domicile_codecs.gn": 1
+        },
+        "why": "A build argument every engine build imports (src/build/args), pinned by its text. It registers the Widevine CDM component, so the component updater fetches Google's signed CDM into the profile, as Chrome's does, for DRM media (Spotify, Netflix). Nothing is built from or run at build time; it names no program or path outside Chromium's tree."
+      },
       "extern \"C++\" { include!(\"components/domicile/ad_blocking/domains.h\"), fn domain_length, fn is_public_suffix }": {
         "files": {
           "src/components/domicile/ad_blocking/filter_engine.rs": 1

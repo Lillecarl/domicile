@@ -65,12 +65,20 @@ ZYPPER_REFRESH='for try in $(seq 20); do
     echo "zypper refresh failed (try $try of 20); retrying in 60s"
     sleep 60
   done'
+# Points every Ubuntu pocket at azure.archive.ubuntu.com, the mirror GitHub's
+# runners use. archive.ubuntu.com's and security.ubuntu.com's servers disagree
+# for hours after a publish: an index from one names a package another lacks,
+# so installs 404 at random.
+ONE_UBUNTU_MIRROR='sed -i -E "s#//(archive|security)\.ubuntu\.com/#//azure.archive.ubuntu.com/#g" $(ls /etc/apt/sources.list /etc/apt/sources.list.d/*.sources 2>/dev/null)'
+APT_INSTALL='apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "$1"'
 # How each installs `domicile` from the signed repositories at `/repo`. These
 # are the steps a user takes, with `/repo` as the address.
 install_from_repo_of() {
   case "$1" in
-    (debian | ubuntu) apt_from_repo current ;;
-    (debian-12 | ubuntu-22.04) apt_from_repo legacy ;;
+    (debian) apt_from_repo current ;;
+    (ubuntu) echo "$ONE_UBUNTU_MIRROR && $(apt_from_repo current)" ;;
+    (debian-12) apt_from_repo legacy ;;
+    (ubuntu-22.04) echo "$ONE_UBUNTU_MIRROR && $(apt_from_repo legacy)" ;;
     (fedora)
       echo 'rpm --import /repo/domicile.asc &&
         printf "[domicile]\nname=Domicile\nbaseurl=file:///repo/rpm/fedora\ngpgcheck=1\nrepo_gpgcheck=1\ngpgkey=file:///repo/domicile.asc\n" >/etc/yum.repos.d/domicile.repo &&
@@ -93,8 +101,10 @@ apt_from_repo() { # suite
 }
 install_of() {
   case "$1" in
-    (debian | debian-12 | ubuntu | ubuntu-22.04)
-      echo 'apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "$1"' ;;
+    (debian | debian-12)
+      echo "$APT_INSTALL" ;;
+    (ubuntu | ubuntu-22.04)
+      echo "$ONE_UBUNTU_MIRROR && $APT_INSTALL" ;;
     (fedora) echo 'dnf install -y --nogpgcheck --setopt=install_weak_deps=False "$1"' ;;
     (opensuse) echo "$ZYPPER_REFRESH"' && zypper --non-interactive --no-refresh install --no-recommends --allow-unsigned-rpm "$1"' ;;
     (arch) echo 'pacman -Syu --noconfirm && pacman -U --noconfirm "$1"' ;;

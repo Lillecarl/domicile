@@ -410,15 +410,16 @@ impl Streams {
                 Ok(Snapshot::Texture(renderer.import_dmabuf(dmabuf, None)?))
             })
             .map_err(|why| why.to_string())?;
-        let surfaces: Vec<_> = self
-            .surfaces_shown(app_id, shown, |surface| snapshots.contains_key(surface))
+        let (size, stacked) =
+            self.surfaces_shown(app_id, shown, |surface| snapshots.contains_key(surface));
+        let surfaces: Vec<_> = stacked
             .into_iter()
             .map(|(surface, to)| {
                 let sampled = shots::sampled(&self.shown[&surface]);
                 (&snapshots[&surface], sampled, to)
             })
             .collect();
-        shots::window(shots::sampled(shown).upright_size(), &surfaces, renderer)
+        shots::window(size, &surfaces, renderer)
     }
 
     /// The frame each surface of window `app_id` last showed, without the
@@ -451,13 +452,24 @@ impl Streams {
         app_id: &str,
         shown: &Shown,
         drawn: impl Fn(&str) -> bool,
-    ) -> Vec<(String, Rect)> {
-        shots::stack(
-            app_id,
+    ) -> ((u32, u32), Vec<(String, Rect)>) {
+        let (size, pixels_a_point) = self.shot_size_of(app_id, shown);
+        (
+            size,
+            shots::stack(app_id, size, pixels_a_point, &self.children, drawn),
+        )
+    }
+
+    /// The size and pixels a point of a shot of window `app_id` alone, at the
+    /// density of its densest surface shown.
+    fn shot_size_of(&self, app_id: &str, shown: &Shown) -> ((u32, u32), (f64, f64)) {
+        shots::shot_size(
             shots::sampled(shown).upright_size(),
             shown.pixels_a_point,
-            &self.children,
-            drawn,
+            shots::surfaces(app_id, &self.children)
+                .iter()
+                .filter_map(|surface| self.shown.get(surface))
+                .map(|each| each.pixels_a_point),
         )
     }
 
@@ -2878,6 +2890,7 @@ mod tests {
                 .surfaces_shown("app-1", &streams.shown["app-1"], |surface| {
                     streams.shown.contains_key(surface)
                 })
+                .1
                 .iter()
                 .map(|(surface, to)| (streams.shown[surface].dmabuf.width(), *to))
                 .collect::<Vec<_>>()
@@ -2903,9 +2916,11 @@ mod tests {
             Instant::now(),
         );
 
+        // The subsurface still shows two pixels a point, so the shot keeps
+        // that density and draws the window over twice its own pixels.
         assert_eq!(
             places(&streams),
-            [(20, (30, 5, 10, 10)), (200, (0, 0, 200, 100))]
+            [(20, (60, 10, 20, 20)), (200, (0, 0, 400, 200))]
         );
     }
 

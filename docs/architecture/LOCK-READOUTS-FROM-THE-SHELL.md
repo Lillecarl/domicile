@@ -1,6 +1,6 @@
 # Lock screen readouts from the shell
 
-Status: design. Decisions settled (see the end); under review before code.
+Status: design. Decisions settled and security review folded in (see the end). No code yet.
 
 A locked desktop refuses every system call except the lock screen readouts
 ([LOCK.md](../LOCK.md#lock-screen-readouts)). Today the compositor compiles the
@@ -21,21 +21,38 @@ from acting as the user.
 |---|---|---|
 | A person at the locked desktop | Type and click on the lock screen page only. Every key stays on the page ([LOCK.md](../LOCK.md#ordering)). | Yes: this is the attacker |
 | A process of the user (`domicile devtools`, `load-shell`, an agent seat) | Anything the user can do | No: it already is the user |
-| A web page in a window | Nothing on the chrome socket | No: it never reaches the list |
-| An app connection | Files, processes and D-Bus as the user; the window manager's requests are refused (`refused_to_an_app`) | No, but it must not set the list (rule 2) |
+| A web page in a window | Nothing on the chrome socket, but its media title and artwork reach the lock page through MPRIS | Yes, as content: see below |
+| A nearby Bluetooth device | Its name reaches the lock page through BlueZ | Yes, as content |
+| An app connection | Files, processes and D-Bus as the user. While locked, it is held to the same list as the shell (`chrome_connection.rs`, `call_the_system`) | No, but it must not set the list (rule 2) |
 
 The lock screen page is the user's own code. It is the only path from the
-person at the desktop to the compositor. So the question for every readout
-is: what can a person do with this call, with any argument the list lets
-through?
+person at the desktop to the compositor. But it renders text that others
+control: track titles, artwork addresses, device names, notifications. One
+rendering bug makes the page run an attacker's script, and then the list is
+the only bound. So the question for every readout is: what can a person do
+with this call, with any argument the list lets through?
+
+The lock page must not load remote content while locked: no `mpris:artUrl`
+over the network, no `{@html}` of any readout's text.
 
 ## Why the shell may set the list
 
 An unlocked shell can already spawn any program and call any D-Bus method.
 A list that the shell sets while unlocked gives the shell no new power. It
 gives new power only to the person at the locked desktop, and the list
-bounds that power. The rules below keep that bound tight, so that a careless
-list cannot open the desktop.
+bounds that power.
+
+Setting the list once at shell start, instead of whenever unlocked, adds no
+safety: the risk is not a hostile shell but an honest list with a loose word
+in it. And a page reloaded while locked is also a start.
+
+**The list's author owns the bound.** The rules and the grammar below stop
+the mistakes a checker can see. They cannot stop a list that allows a call
+which runs code, such as Konsole's `runCommand(s)` or KWallet's
+`readPassword`, or a spawn of `curl -- NAME`. A list with such an entry opens
+the desktop to anyone at it. The SDK's entries are reviewed; a hand-written
+list is as safe as its review. This is a deliberate choice: the shell, not
+the engine, decides what its lock screen controls.
 
 ## Rules
 
@@ -44,17 +61,24 @@ list cannot open the desktop.
    compositor judges it against the same lock state that `Lock` changes
    first, so a list sent after `locked: true` is refused
    ([LOCK.md](../LOCK.md#ordering)). A refused list keeps the list before it.
+   The check and the swap happen together, under the `lock::State` mutex:
+   today `call_the_system` reads `Seen` and then acts, so a list that arrives
+   as the desktop locks could otherwise land after `locked: true`.
 2. **Only from a chrome.** `refused_to_an_app` refuses it with
    `PermissionDenied`. An app connection never sets the list.
-3. **One list per desktop, in the compositor.** The list lives beside the
-   lock, not in a connection's `System`. A page reloaded while locked, or
+3. **One list per desktop, in the compositor.** The list lives in
+   `lock::State`, not in a connection's `System`. A page reloaded while locked, or
    one more page on another monitor, keeps the list. The page cannot replace
    it until the desktop is unlocked again. Each accepted list replaces the
    one before it whole.
 4. **Checked whole, or not at all.** The compositor parses and checks the
    whole list before it takes any of it. One bad entry refuses the list, and
    the answer names the entry and the rule it breaks. A list holds at most
-   256 entries, and each `oneOf` at most 64 words.
+   256 entries, and each `oneOf` at most 64 words. Every exact string is
+   checked against D-Bus syntax for its field (bus name, object path,
+   interface, member, signature), so no string can change a match rule. The
+   compositor builds match rules with zbus's `MatchRule` builder, not by
+   formatting text.
 5. **Fails closed.** Before the first list, a locked desktop runs no readout:
    only the reads under `/sys` and the other requests
    [LOCK.md](../LOCK.md#where-the-lock-is-enforced) allows. A shell that sends
@@ -81,8 +105,10 @@ An entry is JSON, in the shapes `lock_screen_readouts.rs` has today. The
 ```
 
 A word is `{"is": s}`, `{"oneOf": [s, ...]}`, `"name"` (any non-empty
-string), `"whole"` (a whole number) or `{"under": prefix}` (a well-known bus
-name below `prefix`).
+string), `{"whole": max}` (a whole number from 0 to `max`) or
+`{"under": prefix}` (a well-known bus name below `prefix`). `max` is
+required: `pactl -- set-sink-volume NAME 4000000000` would drive a speaker far
+past 100 %.
 
 What the grammar cannot say is the point of it:
 
@@ -96,31 +122,51 @@ What the grammar cannot say is the point of it:
 | `spawn.argv[0]` | `is`, a bare name with no `/` | Any other word; a path |
 | `spawn.argv[1..]` | Any word; `name` only after an `is` word `--` | `name` before `--` |
 | `spawn` `cwd`, `stdin` | Never | Any |
-| `spawn.env` | Exact pairs | `PATH`, `LD_*`, any `*_PRELOAD` |
+| `spawn.env` | Exact pairs of `LANG`, `LC_*` and `TZ` only | Every other variable |
 
 `argv[0]` is looked up on the compositor's `PATH`, as now. The page names no
 program of its own.
+
+While locked, every readout call is sent with D-Bus's `NO_AUTO_START` flag. A
+locked desktop reaches only services that already run, never one that bus
+activation would start for it.
 
 ## Calls no list can hold
 
 Defence in depth: the compositor refuses these even when a list names them,
 because each one ends the lock or reaches the user's secrets.
 
-- `org.freedesktop.login1`: any `Session` or `Manager` method except
-  `SetBrightness`. Among them: `Unlock`, `UnlockSession`, `Activate`,
-  `Terminate*`, `Kill*`.
-- `org.freedesktop.secrets` and `org.freedesktop.portal.*`, on either bus.
+The compositor judges a call by the service that answers it, not by the name
+the list uses. An object belongs to a connection, and one connection can own
+several names: gnome-keyring serves the Secret Service as
+`org.gnome.keyring` too. So before each call the compositor resolves the
+destination's unique owner (`GetNameOwner`), and refuses the call when that
+owner also owns a denied name. It then sends the call to that unique name,
+not to the well-known one, so the owner cannot change between the check and
+the call. It judges the interface too, whatever the destination.
+
+- `org.freedesktop.login1`: everything except `Session.SetBrightness`.
+  Among them: `Session.Unlock`, `Manager.UnlockSession`, `Seat.SwitchTo`,
+  `Seat.ActivateSession`, `User.Kill`, `Terminate*`.
+- `org.freedesktop.secrets` and the `org.freedesktop.Secret.*` interfaces,
+  `org.freedesktop.portal.*`, `org.freedesktop.impl.portal.*` (Domicile's
+  own portal backend among them) and `org.freedesktop.Flatpak`, on either
+  bus.
 - `org.freedesktop.systemd1`, on either bus. `StartUnit` runs anything.
 - On the session bus, `org.freedesktop.DBus` except `ListNames`,
   `GetNameOwner`, `NameHasOwner` and a match on `NameOwnerChanged`.
 - Spawn of a program that runs another program, or makes a D-Bus call, from
   its arguments. Such a program goes around every rule above:
-  - shells and interpreters: `sh`, `bash`, `zsh`, `fish`, `python*`, `perl`,
-    `node`, `bun`, `awk`;
-  - runners: `env`, `xargs`, `nohup`, `setsid`, `timeout`, `nice`,
-    `systemd-run`, `flatpak`, `sudo`, `pkexec`, `doas`;
+  - shells and interpreters: `sh`, `dash`, `bash`, `zsh`, `ksh`, `fish`,
+    `busybox`, `python*`, `perl`, `ruby`, `lua`, `php`, `node`, `bun`,
+    `awk`, `gawk`, `sed`;
+  - runners: `env`, `xargs`, `find`, `nohup`, `setsid`, `timeout`, `nice`,
+    `stdbuf`, `chrt`, `unshare`, `bwrap`, `gdb`, `systemd-run`, `run0`,
+    `machinectl`, `dbus-run-session`, `flatpak`, `sudo`, `pkexec`, `doas`,
+    `ssh`, `git`, `tar`;
   - D-Bus and session tools: `busctl`, `dbus-send`, `gdbus`, `qdbus`,
-    `systemctl`, `loginctl`, `xdg-open`, `gio`.
+    `systemctl`, `loginctl`, `xdg-open`, `gio`, `domicile`;
+  - terminals, which take a command with `-e`.
 
 This list is not the boundary. Rules 1 to 6 and the grammar are. It catches
 the obvious mistakes, and it can never be complete: any program can run
@@ -136,8 +182,13 @@ library's entries, and review must check it:
   `name` opens any address; `pactl set-source-mute NAME 0` unmutes a
   microphone. Prefer `is` and `oneOf`. Use `name` only where the service
   bounds the value, such as logind with a backlight device.
-- **A spawn's `name` word can be an option.** Put `--` before it, as the
-  `pactl` entries do.
+- **A spawn's `name` word can be an option.** The grammar requires `--`
+  before it, but some programs parse options again after a subcommand, or
+  ignore `--`. Check the program.
+- **A `name` word or an `under` prefix reaches more than it seems.**
+  `under` `org.kde.` reaches every KDE program's methods. Use `under` only for
+  a family whose every member has the same, harmless interface, such as
+  `org.mpris.MediaPlayer2.`.
 - **The session bus belongs to the user.** Any process of the user can own a
   name under `org.mpris.MediaPlayer2.`. That process already is the user, so
   it gains nothing. But the lock screen must not show what such a name sends
@@ -172,6 +223,13 @@ the grammar and the rules.
 - Rule 3: a page reloaded while locked keeps the readouts, and its own list
   is refused until unlock.
 - Rule 5: with no list, a locked desktop refuses the battery `GetAll`.
+- Rule 1 race: a list sent while `Lock` runs on the Wayland thread is either
+  in force before `locked: true` or refused.
+- Deny list: a call to `org.gnome.keyring` is refused when its owner also
+  owns `org.freedesktop.secrets`.
+- `NO_AUTO_START`: a readout to a service that is not running fails, and
+  does not start it.
+- Syntax: a string holding `'` or `,` in a match field is refused.
 - A VM guard, like `guard-locked-keys-stay-on-the-page.sh`: lock, then show
   that a readout runs and a call outside the list is refused.
 
@@ -184,3 +242,11 @@ the grammar and the rules.
 3. **Keep spawns, tightened.** In a spawn, a `name` word may appear only after
    a `--` word, so free text never reaches an option.
 4. **No read-back for the page.** `domicile lock-readouts` covers the user.
+5. **The shell decides the whole list.** No engine-held set of vetted entries
+   for `name` and `under` words. The engine hardens what it can check;
+   the list's author owns the rest (see above). Chosen over a hybrid in which
+   only the engine could hold free-text entries, so a new lock screen control
+   never needs an engine change.
+
+A security review of this design found nothing that breaks the boundary with
+the SDK's entries. Its findings on a careless list are in the sections above.

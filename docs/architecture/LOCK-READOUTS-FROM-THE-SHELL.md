@@ -1,0 +1,186 @@
+# Lock screen readouts from the shell
+
+Status: design. Decisions settled (see the end); under review before code.
+
+A locked desktop refuses every system call except the lock screen readouts
+([LOCK.md](../LOCK.md#lock-screen-readouts)). Today the compositor compiles the
+readouts in: `platform/core/host/src/lock_screen_readouts.rs`. A shell that
+wants one more control on its lock screen, such as play and pause, needs an
+engine change.
+
+This design lets the shell give the compositor its list of readouts. The
+compositor keeps the lock, the grammar the list is written in, and the rules
+that every list must pass. The shell chooses only which calls the list holds.
+
+## What the lock protects
+
+The lock keeps a person at the machine, who does not know the passphrase,
+from acting as the user.
+
+| Who | What they can do while locked | In scope |
+|---|---|---|
+| A person at the locked desktop | Type and click on the lock screen page only. Every key stays on the page ([LOCK.md](../LOCK.md#ordering)). | Yes: this is the attacker |
+| A process of the user (`domicile devtools`, `load-shell`, an agent seat) | Anything the user can do | No: it already is the user |
+| A web page in a window | Nothing on the chrome socket | No: it never reaches the list |
+| An app connection | Files, processes and D-Bus as the user; the window manager's requests are refused (`refused_to_an_app`) | No, but it must not set the list (rule 2) |
+
+The lock screen page is the user's own code. It is the only path from the
+person at the desktop to the compositor. So the question for every readout
+is: what can a person do with this call, with any argument the list lets
+through?
+
+## Why the shell may set the list
+
+An unlocked shell can already spawn any program and call any D-Bus method.
+A list that the shell sets while unlocked gives the shell no new power. It
+gives new power only to the person at the locked desktop, and the list
+bounds that power. The rules below keep that bound tight, so that a careless
+list cannot open the desktop.
+
+## Rules
+
+1. **Only while unlocked.** `SetLockReadouts` is `Reach::Acts`.
+   `crate::lock::refused` refuses it while locked, as it refuses `Spawn`. The
+   compositor judges it against the same lock state that `Lock` changes
+   first, so a list sent after `locked: true` is refused
+   ([LOCK.md](../LOCK.md#ordering)). A refused list keeps the list before it.
+2. **Only from a chrome.** `refused_to_an_app` refuses it with
+   `PermissionDenied`. An app connection never sets the list.
+3. **One list per desktop, in the compositor.** The list lives beside the
+   lock, not in a connection's `System`. A page reloaded while locked, or
+   one more page on another monitor, keeps the list. The page cannot replace
+   it until the desktop is unlocked again. Each accepted list replaces the
+   one before it whole.
+4. **Checked whole, or not at all.** The compositor parses and checks the
+   whole list before it takes any of it. One bad entry refuses the list, and
+   the answer names the entry and the rule it breaks. A list holds at most
+   256 entries, and each `oneOf` at most 64 words.
+5. **Fails closed.** Before the first list, a locked desktop runs no readout:
+   only the reads under `/sys` and the other requests
+   [LOCK.md](../LOCK.md#where-the-lock-is-enforced) allows. A shell that sends
+   no list shows no battery while locked. It cannot accidentally get more.
+6. **Visible.** Each accepted list is logged at `info`, entry by entry.
+   `domicile lock-readouts` prints the list in force, so the user can audit
+   what a locked desktop runs.
+
+## The grammar
+
+An entry is JSON, in the shapes `lock_screen_readouts.rs` has today. The
+`lock-screen-media` lane adds `bus` and `Under`.
+
+```json
+{ "call":  { "bus": "system", "destination": {"is": "org.freedesktop.UPower"},
+             "path": "/org/freedesktop/UPower/devices/DisplayDevice",
+             "interface": "org.freedesktop.DBus.Properties", "member": "GetAll",
+             "signature": "s", "body": [{"is": "org.freedesktop.UPower.Device"}] } }
+{ "match": { "bus": "system", "sender": "org.freedesktop.UPower",
+             "path": "...", "interface": "...", "member": "PropertiesChanged" } }
+{ "spawn": { "argv": [{"is": "pactl"}, {"is": "-f"}, {"is": "json"},
+                       {"oneOf": ["info", "list", "subscribe"]}],
+             "env": {"LC_ALL": "C"} } }
+```
+
+A word is `{"is": s}`, `{"oneOf": [s, ...]}`, `"name"` (any non-empty
+string), `"whole"` (a whole number) or `{"under": prefix}` (a well-known bus
+name below `prefix`).
+
+What the grammar cannot say is the point of it:
+
+| Field | Allowed | Refused, so no list can say it |
+|---|---|---|
+| `call.destination` | `is`, or `under` a prefix of 2 or more elements that ends in `.` | `name`; a unique name (`:1.42`); `under` a short prefix such as `org.` |
+| `call.path`, `interface`, `member`, `signature` | Exact strings | Any wildcard |
+| `call.body` | One word per argument, by the signature | Container types (`a`, `(`, `{`, `v`) in the signature: a word cannot bound them |
+| `match.sender` | Exact, and required on the system bus | No sender on the system bus |
+| `match.path` | Exact, or left out only when `sender` is exact | No sender and no path |
+| `spawn.argv[0]` | `is`, a bare name with no `/` | Any other word; a path |
+| `spawn.argv[1..]` | Any word; `name` only after an `is` word `--` | `name` before `--` |
+| `spawn` `cwd`, `stdin` | Never | Any |
+| `spawn.env` | Exact pairs | `PATH`, `LD_*`, any `*_PRELOAD` |
+
+`argv[0]` is looked up on the compositor's `PATH`, as now. The page names no
+program of its own.
+
+## Calls no list can hold
+
+Defence in depth: the compositor refuses these even when a list names them,
+because each one ends the lock or reaches the user's secrets.
+
+- `org.freedesktop.login1`: any `Session` or `Manager` method except
+  `SetBrightness`. Among them: `Unlock`, `UnlockSession`, `Activate`,
+  `Terminate*`, `Kill*`.
+- `org.freedesktop.secrets` and `org.freedesktop.portal.*`, on either bus.
+- `org.freedesktop.systemd1`, on either bus. `StartUnit` runs anything.
+- On the session bus, `org.freedesktop.DBus` except `ListNames`,
+  `GetNameOwner`, `NameHasOwner` and a match on `NameOwnerChanged`.
+- Spawn of a program that runs another program, or makes a D-Bus call, from
+  its arguments. Such a program goes around every rule above:
+  - shells and interpreters: `sh`, `bash`, `zsh`, `fish`, `python*`, `perl`,
+    `node`, `bun`, `awk`;
+  - runners: `env`, `xargs`, `nohup`, `setsid`, `timeout`, `nice`,
+    `systemd-run`, `flatpak`, `sudo`, `pkexec`, `doas`;
+  - D-Bus and session tools: `busctl`, `dbus-send`, `gdbus`, `qdbus`,
+    `systemctl`, `loginctl`, `xdg-open`, `gio`.
+
+This list is not the boundary. Rules 1 to 6 and the grammar are. It catches
+the obvious mistakes, and it can never be complete: any program can run
+another. That is why the [SDK's entries](#where-the-lists-come-from) are the
+supported way to write a list.
+
+## What still needs care from whoever writes a list
+
+The grammar cannot know what a call does. The SDK documents this next to each
+library's entries, and review must check it:
+
+- **A `name` word is free text from the lock screen.** `OpenUri` with a
+  `name` opens any address; `pactl set-source-mute NAME 0` unmutes a
+  microphone. Prefer `is` and `oneOf`. Use `name` only where the service
+  bounds the value, such as logind with a backlight device.
+- **A spawn's `name` word can be an option.** Put `--` before it, as the
+  `pactl` entries do.
+- **The session bus belongs to the user.** Any process of the user can own a
+  name under `org.mpris.MediaPlayer2.`. That process already is the user, so
+  it gains nothing. But the lock screen must not show what such a name sends
+  as if it came from the system.
+- **Reads leak.** A readout that lists notifications, files or messages shows
+  them to the person at the desktop. That is a choice for the user, not a
+  rule for the compositor.
+
+## Where the lists come from
+
+Each `@domicile-desktop/system-*` library exports the entries its own calls
+need, next to the calls: `lockScreenReadouts` from `system-battery`,
+`system-backlight`, `system-audio`, `system-bluetooth` and `system-media`. A
+shell sends the ones for the readouts it shows:
+
+```ts
+await domicile.lock.setReadouts([...battery.lockScreenReadouts, ...media.lockScreenReadouts]);
+```
+
+The wire record `platform/core/protocol/wire/lock-screen-readouts.jsonl` and
+the libraries' tests stay. They now check each library's calls against its own
+exported entries, and the compositor's tests check that today's entries pass
+the grammar and the rules.
+
+## Tests
+
+- Grammar: each refused shape in the tables above is refused, with the entry
+  and the rule named.
+- Rule 1: a list sent after `Lock` is refused, and the previous list stays.
+  This includes a list sent after `unlock` but before the verdict.
+- Rule 2: a list from an app connection is refused.
+- Rule 3: a page reloaded while locked keeps the readouts, and its own list
+  is refused until unlock.
+- Rule 5: with no list, a locked desktop refuses the battery `GetAll`.
+- A VM guard, like `guard-locked-keys-stay-on-the-page.sh`: lock, then show
+  that a readout runs and a call outside the list is refused.
+
+## Decisions
+
+1. **No built-in list.** Rule 5 holds: before a shell sends a list, a locked
+   desktop runs no readout. Manganese and the other shells in this repository
+   send theirs in the same change.
+2. **Keep the deny list, short.** It is defence in depth, as above.
+3. **Keep spawns, tightened.** In a spawn, a `name` word may appear only after
+   a `--` word, so free text never reaches an option.
+4. **No read-back for the page.** `domicile lock-readouts` covers the user.

@@ -82,6 +82,30 @@ pub fn window(
     compose(size, &layers, Some(renderer)).map_err(|why| why.to_string())
 }
 
+/// The size and pixels a point of a shot of a window whose own frame is
+/// `own` pixels at `own_density` pixels a point, with surfaces drawn at
+/// `densities`: the densest one's. Waydroid stretches a one-pixel buffer under
+/// an Android window's content, so its own frame alone gives a one-pixel shot.
+pub fn shot_size(
+    own: (u32, u32),
+    own_density: (f64, f64),
+    densities: impl IntoIterator<Item = (f64, f64)>,
+) -> ((u32, u32), (f64, f64)) {
+    let density = densities.into_iter().fold(own_density, |most, each| {
+        (most.0.max(each.0), most.1.max(each.1))
+    });
+    let across = |pixels: u32, own: f64, most: f64| {
+        ((f64::from(pixels) / own) * most).round().max(1.0) as u32
+    };
+    (
+        (
+            across(own.0, own_density.0, density.0),
+            across(own.1, own_density.1, density.1),
+        ),
+        density,
+    )
+}
+
 /// The part of `shown`'s buffer that is the surface, with the whole buffer
 /// spelled out.
 pub fn sampled(shown: &Shown) -> Sampled {
@@ -269,6 +293,22 @@ mod tests {
 
     use super::*;
     use crate::casting::gpu::Snapshot;
+
+    #[test]
+    fn a_window_over_a_stretched_pixel_is_shot_at_its_contents_density() {
+        // Waydroid: a 1x1 buffer stretched over 393x774 points, under
+        // content drawn at 2.75 pixels a point.
+        let own = (1.0 / 393.0, 1.0 / 774.0);
+        assert_eq!(
+            shot_size((1, 1), own, [(2.75, 2.75)]),
+            ((1081, 2129), (2.75, 2.75))
+        );
+        // A window that draws itself keeps its own size.
+        assert_eq!(
+            shot_size((800, 600), (2.0, 2.0), [(1.0, 1.0)]),
+            ((800, 600), (2.0, 2.0))
+        );
+    }
 
     /// A 2x1 monitor at 1x, and a 1x1 one at 2x to its right.
     fn screens() -> [Screen; 2] {

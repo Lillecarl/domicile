@@ -710,6 +710,8 @@ impl DomicileCompositor {
                         // would take focus back.
                         debug!(app_id = %id, "keyboard focus -> a window with no surface; the chrome keeps it");
                     }
+                } else {
+                    debug!("keyboard focus -> the chrome");
                 }
                 // Fall back to the chrome, so the keyboard always has a holder.
                 let surface = requested.or_else(|| {

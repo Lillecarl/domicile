@@ -120,6 +120,7 @@ Every pull request passes a security gate that refuses code using more than its 
 - Presses and drags with Meta held always reach your shell's page, never a `<webview>`. [Elements](/platform/sdk/core/docs/ELEMENTS.md)
 - Processes the compositor starts run in their own session, so one prompting on the tty can no longer stop the desktop. [Shells reaching the system](SHELL-SYSTEM-ACCESS.md#page-api)
 - OBS and `wf-recorder` can record the screen, and window screenshots include subsurfaces, such as Firefox's content.
+- A window screenshot of an Android app under Waydroid shows the app at the pixels it draws.
 - Windows using `wp_single_pixel_buffer_v1` now render correctly. [Window compositing](architecture/WINDOW-COMPOSITING.md#single-pixel-buffers)
 - Touchscreens that report only multitouch axes, such as the Fairphone 4's, now work.
 - A desktop on a second tty hands the session back to the compositor on the first when it exits.

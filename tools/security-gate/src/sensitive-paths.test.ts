@@ -293,6 +293,99 @@ describe("policyFindings", () => {
     expect(held(history, {}, { version: "1" })).toBe(0);
   });
 
+  it("passes exports and entry points that only name plain files of the package's own", () => {
+    const held = (before: object, after: object) =>
+      policyFindings([
+        {
+          after: JSON.stringify({ name: "x", policy: {}, ...after }),
+          before: JSON.stringify({ name: "x", policy: {}, ...before }),
+          path: "shells/manganese/window-management/package.json",
+        },
+      ]).length;
+    const was = { exports: { "./a": "./src/a.ts" } };
+    const plus = (key: string, value: unknown) => ({
+      exports: { ...was.exports, [key]: value },
+    });
+    expect(held(was, plus("./b", "./src/b.tsx"))).toBe(0);
+    expect(held(was, plus("./b", { bun: "./src/b.ts", default: null }))).toBe(
+      0,
+    );
+    expect(held(was, plus("./b", ["./src/b.ts", "./b.json"]))).toBe(0);
+    expect(held(was, { exports: {} })).toBe(0);
+    expect(held({}, { exports: "./src/index.ts" })).toBe(0);
+    expect(held({}, { main: "./src/index.ts", module: "./x.mjs" })).toBe(0);
+    expect(held(was, { ...was, main: "./src/index.ts" })).toBe(0);
+    // Named as a hand-off, in any case or with another extension.
+    for (const target of [
+      "./src/host-hand-offs.ts",
+      "./src/Host-Globals.js",
+      "./src/host-hand-offs.d.ts",
+    ]) {
+      expect(held(was, plus("./b", target))).toBe(1);
+      expect(held(was, { exports: { "./a": target } })).toBe(1);
+      expect(held({}, { main: target })).toBe(1);
+    }
+    // Anything else that isn't a plain file of the package's own.
+    for (const target of [
+      "../sandbox/src/a.ts",
+      "./src/../../a.ts",
+      "./src/./a.ts",
+      "./src/*.ts",
+      "./src/a",
+      "./src/",
+      "src/a.ts",
+      "./src/a%2Ets",
+      "./src/a.ts?x",
+      "./src\\a.ts",
+      "@domicile-desktop/sandbox/a",
+      "./src/a.node",
+      "./node_modules/x/src/a.ts",
+      "./src/Node_Modules/a.ts",
+      "./tests/a.ts",
+      "./src/a.test.ts",
+      "./src/a.stories.tsx",
+      "./fixtures/a.ts",
+      "./examples/a.ts",
+      "./src/a.ts\u0000",
+      1,
+      true,
+    ]) {
+      expect(held(was, plus("./b", target))).toBe(1);
+      expect(held(was, plus("./b", { bun: target }))).toBe(1);
+    }
+    expect(held({}, { exports: "../a.ts" })).toBe(1);
+    expect(held({}, { main: "./src/a.test.ts" })).toBe(1);
+    // Every target after the change counts, not only the changed ones: a
+    // removal can make an old one the one used.
+    const dead = { exports: "./src/a.ts", main: "../a.ts" };
+    expect(held(dead, { main: "../a.ts" })).toBe(1);
+    expect(held(dead, { ...dead, module: "./src/b.ts" })).toBe(1);
+    expect(
+      held(
+        { exports: { "./*": "./src/*.ts", "./a": "./src/a.ts" } },
+        { exports: { "./*": "./src/*.ts" } },
+      ),
+    ).toBe(1);
+    // From the root, the repository's checks and the website count for
+    // nothing either.
+    const root = (after: object) =>
+      policyFindings([
+        {
+          after: JSON.stringify({ name: "x", policy: {}, ...after }),
+          before: JSON.stringify({ name: "x", policy: {} }),
+          path: "package.json",
+        },
+      ]).length;
+    expect(root({ exports: { "./a": "./tools/testing/runner/a.ts" } })).toBe(1);
+    expect(root({ exports: { "./a": "./site/a.ts" } })).toBe(1);
+    expect(root({ exports: { "./a": "./tools/a.ts" } })).toBe(0);
+    expect(held({}, { module: "../a.ts" })).toBe(1);
+    // Never plain: `imports` and `browser` may name other packages.
+    expect(held({}, { imports: { "#a": "./src/a.ts" } })).toBe(1);
+    expect(held({}, { browser: { "./a.ts": "./b.ts" } })).toBe(1);
+    expect(held({}, { ...plus("./b", "./b.ts"), browser: "./b.ts" })).toBe(1);
+  });
+
   it("holds a change to what a package may use or name", () => {
     expect(flagged({}, { network: { files: { "a.ts": 1 }, why: "w" } })).toBe(
       1,

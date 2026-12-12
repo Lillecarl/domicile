@@ -1,7 +1,10 @@
+import { posix } from "node:path";
 import type { ChangedContent } from "./changed-content";
 import type { ChangedFile } from "./changed-file";
 import type { Finding } from "./finding";
+import { HOST_EXPOSERS } from "./host-exposers";
 import { hasDuplicateKey } from "./json-keys";
+import { isUncounted } from "./package-of";
 import { readPolicyChange, rootOfManifest } from "./policy-changes";
 import { GENERATED } from "./unreadable-code";
 
@@ -249,9 +252,85 @@ const heldOf = (text: string | undefined, keys: readonly string[]): string => {
  */
 const ALIAS_KEYS = ["browser", "exports", "imports", "main", "module"] as const;
 
+/** The hand-offs' file names, without extensions, in lower case. */
+const HAND_OFF_NAMES: ReadonlySet<string> = new Set(
+  [...HOST_EXPOSERS].map(
+    (path) => (path.split("/").at(-1) ?? "").split(".")[0]?.toLowerCase() ?? "",
+  ),
+);
+
 /**
- * Flags a change to how a package.json aliases an import: its `ALIAS_KEYS`.
- * One that doesn't read is held already, for what it runs.
+ * A plain file in the package.json's own folder or below: `./`, then
+ * segments of letters, digits, `_`, `-` and `.` that don't start with `.`
+ * (so no `..`), and a code, JSON or CSS extension. No `*`, `%`, `?`, `#`,
+ * `\\` or folder.
+ */
+const PLAIN_TARGET =
+  /^\.\/(?:[A-Za-z0-9_-][A-Za-z0-9._-]*\/)*[A-Za-z0-9_-][A-Za-z0-9._-]*\.(?:[cm]?[jt]sx?|json|css)$/u;
+
+/**
+ * A target, of the package.json in `folder`, that can't name a hand-off or
+ * hide host power: a plain file not named as one, in any case, not under a
+ * `node_modules` (another package, by bun's links), and not a file whose
+ * uses the gate doesn't count (`isUncounted`: tests, fixtures, examples, the
+ * website), which shipped code would then reach by the export's name.
+ */
+const isPlainTarget = (folder: string, target: unknown): boolean =>
+  typeof target === "string" &&
+  PLAIN_TARGET.test(target) &&
+  !target
+    .split("/")
+    .some((segment) => segment.toLowerCase() === "node_modules") &&
+  !isUncounted(posix.join(folder, target)) &&
+  !HAND_OFF_NAMES.has(
+    (target.split("/").at(-1) ?? "").split(".")[0]?.toLowerCase() ?? "",
+  );
+
+/**
+ * Whether every target in an `exports` value is plain: a string, or arrays
+ * and condition objects of them, or `null` (which only blocks a path).
+ */
+const plainTargets = (folder: string, value: unknown): boolean =>
+  value === null ||
+  isPlainTarget(folder, value) ||
+  (Array.isArray(value) && value.every((item) => plainTargets(folder, item))) ||
+  (typeof value === "object" &&
+    !Array.isArray(value) &&
+    Object.values(value as object).every((item) => plainTargets(folder, item)));
+
+/**
+ * Whether a change to the alias keys leaves `exports`, `main` and `module`
+ * pointing only at plain files of the package.json at `path` (see
+ * `isPlainTarget`): every target after the change, not only the changed
+ * ones, since a removal can make an old target the one used (`main` once
+ * `exports` goes). None of those can name a hand-off by another path. Any
+ * change to `browser` or `imports`, which may name another package, is not
+ * plain.
+ */
+const plainAliasChange = (
+  path: string,
+  before: string,
+  after: string,
+): boolean => {
+  const folder = posix.dirname(path);
+  const was = JSON.parse(before) ?? {};
+  const now = JSON.parse(after) ?? {};
+  const same = (key: string) =>
+    JSON.stringify(was[key] ?? null) === JSON.stringify(now[key] ?? null);
+  return (
+    same("browser") &&
+    same("imports") &&
+    ["exports", "main", "module"].every(
+      (key) => now[key] === undefined || plainTargets(folder, now[key]),
+    )
+  );
+};
+
+/**
+ * Flags a change to how a package.json aliases an import: its `ALIAS_KEYS`,
+ * unless it only points exports or entry points at plain files of its own
+ * (`plainAliasChange`). One that doesn't read is held already, for what it
+ * runs.
  */
 const aliasFindings = (contents: readonly ChangedContent[]): Finding[] =>
   contents
@@ -260,7 +339,8 @@ const aliasFindings = (contents: readonly ChangedContent[]): Finding[] =>
       const reads = (text: string | undefined) => heldOf(text, []) === "[]";
       return !reads(before) ||
         !reads(after) ||
-        heldOf(before, ALIAS_KEYS) === heldOf(after, ALIAS_KEYS)
+        heldOf(before, ALIAS_KEYS) === heldOf(after, ALIAS_KEYS) ||
+        plainAliasChange(path, before ?? "{}", after ?? "{}")
         ? []
         : [
             {

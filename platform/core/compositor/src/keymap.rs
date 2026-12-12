@@ -16,6 +16,10 @@ use domicile_config::Keymap;
 use domicile_protocol::ListedKeymap;
 use smithay::input::keyboard::xkb;
 
+/// evdev codes of the keys a hand holds for Shift and AltGr.
+const KEY_LEFTSHIFT: u32 = 42;
+const KEY_RIGHTALT: u32 = 100;
+
 /// xkb could not compile a keymap from the config.
 ///
 /// Fatal at startup, so the desktop never runs on a fallback layout. On a
@@ -95,35 +99,41 @@ impl Keyboard {
 }
 
 impl Keyboard {
-    /// The modifier keysyms held while the lowest key [`Keyboard::keys`] maps
-    /// the keysym named `name` to types it, fewest first: none, Shift, AltGr,
-    /// then both. `None` when that key types it with none of them, or no key
-    /// has it.
+    /// The evdev keys held while the lowest key [`Keyboard::keys`] maps the
+    /// keysym named `name` to types it, fewest first: none, Shift, AltGr, then
+    /// both. `None` when that key types it with none of them, or no key has it.
     ///
     /// Found by pressing the modifiers in a fresh xkb state, not by level
     /// number: a key's type decides which modifiers reach which level.
-    pub fn modifiers(&self, name: &str) -> Option<&'static [&'static str]> {
-        const CHORDS: [&[&str]; 4] = [
-            &[],
-            &["Shift_L"],
-            &["ISO_Level3_Shift"],
-            &["Shift_L", "ISO_Level3_Shift"],
-        ];
+    pub fn modifiers(&self, name: &str) -> Option<Vec<u32>> {
         let keys = self.keys();
-        let lowest = |name: &str| keys.get(name).map(|on| xkb::Keycode::new(on[0] + 8));
-        let key = lowest(name)?;
+        let key = xkb::Keycode::new(keys.get(name)?[0] + 8);
         let keysym = xkb::keysym_from_name(name, xkb::KEYSYM_NO_FLAGS);
-        CHORDS.into_iter().find(|chord| {
+        let shift = modifier_key(&keys, "Shift_L", KEY_LEFTSHIFT);
+        let altgr = modifier_key(&keys, "ISO_Level3_Shift", KEY_RIGHTALT);
+        let chords: [Option<Vec<u32>>; 4] = [
+            Some(vec![]),
+            shift.map(|shift| vec![shift]),
+            altgr.map(|altgr| vec![altgr]),
+            shift.zip(altgr).map(|(shift, altgr)| vec![shift, altgr]),
+        ];
+        chords.into_iter().flatten().find(|chord| {
             let mut state = xkb::State::new(&self.keymap);
-            for modifier in chord.iter() {
-                let Some(modifier) = lowest(modifier) else {
-                    return false;
-                };
-                state.update_key(modifier, xkb::KeyDirection::Down);
+            for &modifier in chord {
+                state.update_key(xkb::Keycode::new(modifier + 8), xkb::KeyDirection::Down);
             }
             state.key_get_syms(key).contains(&keysym)
         })
     }
+}
+
+/// The key that holds modifier `name`: `hand` when it carries it, else the
+/// lowest that does. Not the lowest first: `se` has AltGr on `<LVL3>` (evdev
+/// 84) below Right Alt, a key no phone or laptop has and Android under
+/// Waydroid does not read.
+fn modifier_key(keys: &BTreeMap<String, Vec<u32>>, name: &str, hand: u32) -> Option<u32> {
+    let on = keys.get(name)?;
+    Some(if on.contains(&hand) { hand } else { on[0] })
 }
 
 /// `keymaps` as `SystemEvent::Keymaps` lists them, each with xkb's name for
@@ -311,23 +321,26 @@ mod tests {
 
     #[test]
     fn a_keysym_types_with_the_shift_or_altgr_its_key_needs() {
-        let none: &[&str] = &[];
+        let none = Some(vec![]);
+        let shift = Some(vec![KEY_LEFTSHIFT]);
+        let altgr = Some(vec![KEY_RIGHTALT]);
         let us = Keyboard::from_text(&compiled_keymap(&Keymap::default()).unwrap()).unwrap();
-        assert_eq!(us.modifiers("a"), Some(none));
-        assert_eq!(us.modifiers("A"), Some(&["Shift_L"][..]));
-        assert_eq!(us.modifiers("exclam"), Some(&["Shift_L"][..]));
+        assert_eq!(us.modifiers("a"), none);
+        assert_eq!(us.modifiers("A"), shift);
+        assert_eq!(us.modifiers("exclam"), shift);
         assert_eq!(us.modifiers("aring"), None);
         let dvp = Keyboard::compiled(&dvorak()).unwrap();
-        assert_eq!(dvp.modifiers("parenleft"), Some(none));
+        assert_eq!(dvp.modifiers("parenleft"), none);
         let se = Keyboard::compiled(&Keymap {
             xkb_layout: "se".into(),
             ..Keymap::default()
         })
         .unwrap();
-        assert_eq!(se.modifiers("aring"), Some(none));
-        assert_eq!(se.modifiers("Odiaeresis"), Some(&["Shift_L"][..]));
-        assert_eq!(se.modifiers("at"), Some(&["ISO_Level3_Shift"][..]));
-        assert_eq!(se.modifiers("EuroSign"), Some(&["ISO_Level3_Shift"][..]));
+        assert_eq!(se.modifiers("aring"), none);
+        assert_eq!(se.modifiers("Odiaeresis"), shift);
+        // Right Alt, though `<LVL3>` below it carries AltGr too.
+        assert_eq!(se.modifiers("at"), altgr);
+        assert_eq!(se.modifiers("EuroSign"), altgr);
     }
 
     #[test]

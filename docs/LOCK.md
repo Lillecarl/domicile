@@ -45,8 +45,9 @@ Why some requests are allowed:
 - System reads under `/sys`: the user can change nothing there. Only an
   absolute path with no `..` counts.
 - Lock screen readouts: the calls the shell listed while unlocked, so a lock
-  screen shows the battery and Bluetooth and sets the brightness and volume.
-  See [Lock screen readouts](#lock-screen-readouts).
+  screen shows the battery, Bluetooth and what plays, sets the brightness and
+  volume, and plays, pauses and skips. See
+  [Lock screen readouts](#lock-screen-readouts).
 - `unwatch`, `close_stdin`, `kill`: they stop what the shell started.
 - `shell_commands`, `window_requests`: they only listen. A page reloaded
   while locked still hears them after unlock. `send_shell` itself is refused.
@@ -65,8 +66,8 @@ are in
 `reach` judges a request `Reach::Readout` only on a full match with an entry.
 
 Each library exports `lockScreenReadouts`. Each call reads state or changes
-what a laptop's brightness and volume keys change, so someone at a locked
-desktop learns or does nothing more.
+what a laptop's brightness, volume and media keys change, so someone at a
+locked desktop learns or does nothing more.
 
 | Library | Call |
 |---|---|
@@ -74,8 +75,14 @@ desktop learns or does nothing more.
 | `system-backlight` | `udevadm monitor --kernel --subsystem-match=backlight`; logind `Session.SetBrightness("backlight", device, level)` on `session/auto`; iio-sensor-proxy's `GetAll`, `ClaimLight` and a match on its `PropertiesChanged`, for automatic brightness |
 | `system-audio` | `pactl -f json info`, `list` and `subscribe`; `pactl -- set-sink-volume NAME N` and `set-sink-mute NAME 0\|1` |
 | `system-bluetooth` | BlueZ `GetManagedObjects` on `/`: adapters' power, connected devices and their batteries; a match on every BlueZ signal |
+| `system-media` | On the session bus: `ListNames` and a match on `NameOwnerChanged`, to find MPRIS players; a player's `GetAll` of `org.mpris.MediaPlayer2` and `.Player`; its `PlayPause`, `Next` and `Previous`; a match on `/org/mpris/MediaPlayer2` from any sender |
 
-- These libraries' D-Bus calls are on the system bus only.
+- System bus calls go to one named service each. Session bus calls go to the
+  bus itself or to a name under `org.mpris.MediaPlayer2.`.
+- Any session client can own a player's name, so the player match names no
+  sender. A player's track and status are what the lock screen shows anyway.
+- Left out of MPRIS: seeking, `OpenUri`, `Raise`, `Quit` and setting the
+  volume or a property.
 - A spawn has no `cwd` or `stdin`, and exactly the entry's `env`: none for
   `udevadm`, `LC_ALL=C` for `pactl`.
 - `argv[0]` is looked up on the compositor's `PATH`, like every spawn. The lock

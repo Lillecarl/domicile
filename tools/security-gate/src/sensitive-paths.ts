@@ -29,43 +29,43 @@ export const KINDS: Readonly<
 > = {
   "build-config": {
     check:
-      "Each removed or changed line, listed in the risks at the top. Then every new registry, script, wrapper, path alias, environment variable or file filter: what it points at, and whether it runs or fetches anything. Judge each yourself, not by the change's description.",
-    risk: "It configures what CI builds, installs or runs, or where an import resolves.",
+      "new registries, scripts, wrappers, file filters, import aliases or environment variables, and what each runs or fetches.",
+    risk: "It changes what CI builds, installs or runs, or where an import resolves.",
     title: "Build configuration",
   },
   ci: {
     check:
-      "Each removed or changed line, listed in the risks at the top: a check, step or condition taken out. Then new secrets or tokens, new or wider `permissions`, new triggers, Actions not pinned by SHA, new `runs-on`, network calls, writes to GITHUB_ENV or GITHUB_PATH, anything that skips or loosens a check. The lines found below are a start, not all of it.",
-    risk: "It runs in CI, which holds secrets, can push and publish, and runs on crux.",
+      "a check or step taken out; new secrets, triggers, or new or wider permissions; Actions not pinned by SHA; new runners; network calls; writes to GITHUB_ENV or GITHUB_PATH.",
+    risk: "It runs in CI, which holds secrets and can push and publish.",
     title: "CI",
   },
   crux: {
     check:
-      "Each removed or changed line, listed in the risks at the top: these include the engine's guards and release checks, so does one drop or loosen a check? Then the added lines: new network calls, programs started, files written outside its own temporary directory, or anything left running after it ends.",
-    risk: "It runs on crux, whose tree, build cache and later jobs persist, and it includes the engine's guards and release checks, which a weaker version would let a broken or malicious engine pass.",
+      "an engine guard or release check taken out or loosened; network calls; programs started; files written outside its own temporary directory; anything left running.",
+    risk: "It runs on crux, whose tree, build cache and later jobs persist, and it holds the engine's guards and release checks: a weaker one lets a bad engine through.",
     title: "Runs on crux",
   },
   enforcement: {
     check:
-      "Each removed or changed line, listed in the risks at the top (tests included): does it drop or loosen a check? Then the added code: an early return, a caught and ignored error, or a wider match passes more. The gate's own code is also what `approve` runs on your machine, beside your GPG key and gh login: look for network calls, programs started, and anything that touches your key, your login or what gets signed. Its tests run in CI too: read what they add.",
-    risk: "It enforces security: a weaker version lets later malicious code through with no signature. The gate's own code also runs on your machine when you approve, beside your GPG key.",
-    title: "Security enforcement",
+      "a check taken out or loosened (an early return, an ignored error, a wider match), tests included; network calls or programs started; anything touching your key, your gh login or what gets signed.",
+    risk: "A weaker gate lets later malicious code in unsigned, and `approve` runs this code beside your GPG key.",
+    title: "Security gate code",
   },
   "host-power": {
     check:
-      "Where each host object (process, fs, Module, the host's globals) goes: any new place it reaches, or any check around it removed.",
-    risk: "It holds the host's raw power, which the gate can't trace through it: anything it does or hands on goes unread.",
+      "where process, fs, Module or the host's globals go: any new place they reach, or a check around them taken out.",
+    risk: "It holds the host's raw power, which the gate can't trace through it.",
     title: "Host power",
   },
   package: {
     check:
-      "What its policy now lets the package use (its own section, as sentences), and any script, program or import alias it changes. A policy that doesn't read is held whole: read the whole diff.",
-    risk: "It changes what a package may use (its policy), what CI runs, or where an import resolves.",
+      "the policy's sentences in its own section below (or, for a policy that doesn't read, the whole diff), and any changed script, program or import alias.",
+    risk: "It changes what a package may use, what CI runs, or where an import resolves.",
     title: "Package manifest",
   },
   "signing-tools": {
     check:
-      "Read all of it: new network calls, new binary caches or keys, and anything that touches your login, token or key.",
+      "anything at all, since every line of it counts: network calls, new binary caches or keys, and anything touching your login or key.",
     risk: "It runs beside your GPG key or npm login, or decides what `nix run` trusts.",
     title: "Your signing tools",
   },

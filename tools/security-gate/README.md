@@ -128,14 +128,19 @@ tools/security-gate/scripts/approve.sh <pull request>...
   which it signed. It fails unless it signed them all.
 
 - Shows, in order (`src/approve-view.ts`): the pull request's title and
-  author; first, what fails whatever is signed, if anything, by rule and file;
-  the risks the held files carry (`src/risk-summary.ts`), by kind: what a
-  malicious change there could do, what to look for, and facts read from the
-  diff, never from the pull request's words: line counts; each file changed
-  in a way its lines don't count (moved, deleted, its mode, binary, a link),
-  flagged to read in its diff; every removed or changed line, tests included;
-  and the added lines naming a secret, permission, trigger, Action, the
-  network and the like. It never says a file is safe. Held findings of other
+  author, and its description, marked as the author's unverified words, each
+  line folded to 72 columns behind a gutter it can't draw, blank runs as one
+  and at most 60 rows,
+  then a rule the gate draws where its own text starts; what
+  fails whatever is signed, if anything, by rule and file; what you're
+  signing (`src/risk-summary.ts`), by kind of held file: a line on what a
+  malicious change there could do, a line on what to look for, and facts read
+  from the diff, never from the pull request's words: each file's line counts,
+  or that it changed in a way its lines don't count (moved, deleted, its mode,
+  binary, a link), to read in its diff; the removed or changed lines, tests
+  included, code before comments; and the added lines (not Markdown) naming a
+  secret, permission, trigger, Action, the network and the like, each cut to
+  one row around what it was flagged for. It never says a file is safe. Held findings of other
   rules are listed there too, pointing at their sections. Then a list of what
   needs approval; each package's policy
   changes, read as sentences (`src/policy-changes.ts`): what it may now do,
@@ -144,11 +149,11 @@ tools/security-gate/scripts/approve.sh <pull request>...
   or `network`, every place the package's code uses it at the head, read from
   its syntax tree by `src/uses.ts`); the new dependencies, with their versions; each
   other file with a finding, refused ones first in red with how to fix them,
-  held ones with what to check (`src/rules.ts`), and its diff;
-  then everything else, including the policy files' raw diffs, so nothing
-  the sentences leave out goes unseen; and last the pull request's
-  description, labeled as the author's claim, since it is where a prompt
-  injection or a false "this is safe" would be. Every policy key has a describer or is
+  held ones of other rules with what to check (`src/rules.ts`), and its
+  diff; then everything else, including the policy files' raw diffs, so
+  nothing the sentences leave out goes unseen. The description is labeled as
+  unverified since it is where a prompt injection or a false "this is safe"
+  would be. Every policy key has a describer or is
   marked as no security matter, which the types require, and a key the schema
   doesn't know stops the report rather than go unshown. Text from the pull
   request is shown with its control, bidi and zero-width characters as text.

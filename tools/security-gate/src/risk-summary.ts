@@ -1,10 +1,12 @@
 /**
- * The top of what `approve` shows: for each held file, in plain words, what a
- * malicious change there could do and what to look for, then facts read from
- * the diff itself, never from the pull request's own words: a file changed in
- * a way its lines don't count (moved, deleted, its mode, binary); every
- * removed or changed line; and the added lines that name a secret, a permission, a trigger, the network
- * and the like. It never says a file is safe. Display only: what is held, and what an approval
+ * What `approve` shows first after the description: for each kind of held
+ * file, in a line each, what a malicious change there could do and what to
+ * look for, then facts read from the diff itself, never from the pull
+ * request's own words: each file's counts, or that it changed in a way its
+ * lines don't count (moved, deleted, its mode, binary); the removed or
+ * changed lines; and the added code lines that name a secret, a permission, a
+ * trigger, the network and the like, each cut to a row. It never says a file
+ * is safe. Display only: what is held, and what an approval
  * signs, are decided elsewhere.
  */
 import type { Finding } from "./finding";
@@ -95,94 +97,131 @@ export const PATTERNS: readonly {
 ];
 
 /** How many removed lines `approve` lists before it points at the diffs. */
-const SHOWN_REMOVALS = 200;
+const SHOWN_REMOVALS = 60;
+
+/** How many characters of a listed line `approve` shows: the diff has all of it. */
+const SHOWN_WIDTH = 80;
+
+/** Markdown, where the patterns name words, not code: never flagged. */
+const PROSE = /\.md$/iu;
+
+/**
+ * `text` with its runs of spaces and tabs as one space, cut to `SHOWN_WIDTH`
+ * characters around `match` (its start, by default), marked `…` where cut.
+ */
+const cut = (text: string, match?: RegExp): string => {
+  const characters = [...text.trim().replace(/[ \t]+/gu, " ")];
+  if (characters.length <= SHOWN_WIDTH) {
+    return characters.join("");
+  }
+  const at = match?.exec(characters.join(""))?.index ?? 0;
+  // `at` counts UTF-16 units: back to characters.
+  const from = Math.max(
+    0,
+    Math.min(
+      [...characters.join("").slice(0, at)].length - 20,
+      characters.length - (SHOWN_WIDTH - 2),
+    ),
+  );
+  const shown = characters.slice(from, from + SHOWN_WIDTH - 2).join("");
+  return `${from > 0 ? "…" : ""}${shown}${from + SHOWN_WIDTH - 2 < characters.length ? "…" : ""}`;
+};
 
 /** Lines through `show`, as `path:line  text`, at most `limit` of them. */
 const listed = (
   lines: readonly { path: string; line: DiffLine }[],
   show: (text: string) => string,
   limit: number,
+  match?: RegExp,
 ): string[] => [
   ...lines
     .slice(0, limit)
     .map(
       ({ line, path }) =>
-        `${show(`${path}:${line.line}`)}  ${show(line.text.trim())}`,
+        `${show(`${path}:${line.line}`)}  ${show(cut(line.text, match))}`,
     ),
   ...(lines.length > limit
     ? [`… and ${lines.length - limit} more, in the diffs below`]
     : []),
 ];
 
-/** The added lines of `paths` that `PATTERNS` find, by label. */
+/** The added lines of `paths`, prose aside, that `PATTERNS` find, by label. */
 const added = (
   paths: readonly string[],
   linesOf: (path: string) => DiffLine[],
   show: (text: string) => string,
 ): string[] =>
   PATTERNS.flatMap(({ label, test }) => {
-    const hits = paths.flatMap((path) =>
-      linesOf(path)
-        .filter((line) => line.sign === "+" && test.test(line.text))
-        .map((line) => ({ line, path })),
-    );
+    const hits = paths
+      .filter((path) => !PROSE.test(path))
+      .flatMap((path) =>
+        linesOf(path)
+          .filter((line) => line.sign === "+" && test.test(line.text))
+          .map((line) => ({ line, path })),
+      );
     return hits.length === 0
       ? []
       : [
           `Added lines naming a ${label} (${hits.length}):`,
-          ...listed(hits, show, 20).map((line) => `  + ${line}`),
+          ...listed(hits, show, 20, test).map((line) => `  + ${line}`),
         ];
   });
 
+/** A blank or comment-only line, listed after the code. */
+const NOT_CODE = /^\s*(?:\(a blank line\)|\/\/|\/\*|\*|#(?!!)|<!--)/u;
+
+/** `+added −removed` of `lines`. */
+const counted = (lines: readonly DiffLine[]): string =>
+  `+${lines.filter(({ sign }) => sign === "+").length} −${lines.filter(({ sign }) => sign === "-").length}`;
+
 /** One kind's facts, as lines without color but what `paint` adds. */
 const kindFacts = (
-  kind: SensitiveKind,
   paths: readonly string[],
   linesOf: (path: string) => DiffLine[],
   diffOf: (path: string) => string,
   show: (text: string) => string,
 ): string[] => {
   const odd = paths.filter((path) => uncountable(diffOf(path)));
-  const oddFacts =
-    odd.length === 0
-      ? []
-      : [
-          `Changed in a way these counts miss (renamed, deleted, mode or binary): read ${odd.length === 1 ? "its" : "their"} diff${odd.length === 1 ? "" : "s"}:`,
-          ...odd.map((path) => `  ! ${show(path)}`),
-        ];
-  const count = (sign: "+" | "-") =>
-    paths.reduce(
-      (sum, path) =>
-        sum + linesOf(path).filter((line) => line.sign === sign).length,
-      0,
+  const width = Math.max(...paths.map((path) => path.length));
+  const removed = paths
+    .flatMap((path) =>
+      linesOf(path)
+        .filter((line) => line.sign === "-")
+        // A blank line too: in a shell script, one after a `\` changes what
+        // runs.
+        .map((line) => ({
+          line:
+            line.text.trim() === ""
+              ? { ...line, text: "(a blank line)" }
+              : line,
+          path,
+        })),
+    )
+    // Code first, then comments and blank lines, so the cap leaves out the
+    // least telling.
+    .sort(
+      (a, b) =>
+        Number(NOT_CODE.test(a.line.text)) - Number(NOT_CODE.test(b.line.text)),
     );
-  const removed = paths.flatMap((path) =>
-    linesOf(path)
-      .filter((line) => line.sign === "-")
-      // A blank line too: in a shell script, one after a `\` changes what runs.
-      .map((line) => ({
-        line:
-          line.text.trim() === "" ? { ...line, text: "(a blank line)" } : line,
-        path,
-      })),
-  );
   const found = added(paths, linesOf, show);
   return [
-    `+${count("+")} −${count("-")} lines in ${paths.length} file${paths.length === 1 ? "" : "s"}.`,
-    ...oddFacts,
+    ...paths.map((path) =>
+      odd.includes(path)
+        ? `  ! ${show(path.padEnd(width))}  renamed, deleted, mode or binary: read its diff`
+        : `    ${show(path.padEnd(width))}  ${counted(linesOf(path))}`,
+    ),
     // Removals first, for every kind: a check, guard or step taken out.
-    ...(removed.length === 0 && odd.length === 0
-      ? ["No line is removed or changed."]
-      : []),
     ...(removed.length === 0
-      ? []
+      ? [odd.length === 0 ? "Removed or changed: none" : ""].filter(
+          (line) => line !== "",
+        )
       : [
           `Removed or changed (${removed.length}):`,
           ...listed(removed, show, SHOWN_REMOVALS).map((line) => `  − ${line}`),
         ]),
-    ...(found.length === 0 && kind !== "enforcement" && kind !== "host-power"
+    ...(found.length === 0
       ? [
-          "No added line matched what this summary looks for: read the added lines in the diffs below.",
+          "Flagged added lines: none matched; read the added lines in the diffs.",
         ]
       : found),
   ];
@@ -259,10 +298,10 @@ export const riskSummary = ({
     .map(([kind, paths]) => {
       const { check, risk, title } = KINDS[kind];
       return [
-        `  ${paint("1;33", title)}  ${paths.length} file${paths.length === 1 ? "" : "s"}`,
-        `    ${paint("1;31", "Risk:")}  ${wrap(risk, 11)}`,
-        `    ${paint("36", "Check:")} ${wrap(check, 11)}`,
-        ...kindFacts(kind, paths, linesOf, diffOf, show).map(
+        `  ${paint("1;33", title)}  ${paths.length} file${paths.length === 1 ? "" : "s"}, ${counted(paths.flatMap(linesOf))}`,
+        `    ${paint("1;31", "If malicious:")} ${wrap(risk, 18)}`,
+        `    ${paint("36", "Look for:")}     ${wrap(check, 18)}`,
+        ...kindFacts(paths, linesOf, diffOf, show).map(
           (line) => `    ${colored(line, paint)}`,
         ),
         "",

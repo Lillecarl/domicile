@@ -17,7 +17,7 @@ import type {
 } from "./policy-changes";
 import { riskSummary } from "./risk-summary";
 import type { runCommand } from "./run-command";
-import { KINDS, sensitiveKindOf } from "./sensitive-paths";
+import { sensitiveKindOf } from "./sensitive-paths";
 
 /** A finding as `approve` shows it, with what to check. */
 export type ShownFinding = Finding & { readonly verify: string };
@@ -35,25 +35,57 @@ const rule = (text: string) => paint("1;33", text);
 const refusal = (text: string) => paint("1;31", text);
 
 /**
+ * Unicode's format characters (category Cf): bidi controls, zero-width
+ * characters, the soft hyphen, tags and the like, which a terminal hides or,
+ * with less -U, draws as a wide `<U+00AD>` of its own. Keep in step with
+ * `shown_jq` in scripts/approve.sh.
+ */
+const FORMAT: readonly (readonly [number, number])[] = [
+  [0xad, 0xad],
+  [0x6_00, 0x6_05],
+  [0x6_1c, 0x6_1c],
+  [0x6_dd, 0x6_dd],
+  [0x7_0f, 0x7_0f],
+  [0x8_90, 0x8_91],
+  [0x8_e2, 0x8_e2],
+  [0x18_0e, 0x18_0e],
+  [0x20_0b, 0x20_0f],
+  [0x20_2a, 0x20_2e],
+  [0x20_60, 0x20_64],
+  [0x20_66, 0x20_6f],
+  [0xfe_ff, 0xfe_ff],
+  [0xff_f9, 0xff_fb],
+  [0x1_10_bd, 0x1_10_bd],
+  [0x1_10_cd, 0x1_10_cd],
+  [0x1_34_30, 0x1_34_3f],
+  [0x1_bc_a0, 0x1_bc_a3],
+  [0x1_d1_73, 0x1_d1_7a],
+  [0xe_00_01, 0xe_00_01],
+  [0xe_00_20, 0xe_00_7f],
+];
+
+/**
  * Text from the pull request with its control characters shown as `^[`, `^M`
  * and so on, so it can't color, move or hide what is around it; C1 controls
- * and the bidi and zero-width characters, which reorder or hide text in a
- * terminal, as `<U+202E>`.
+ * and the format characters (`FORMAT`), which reorder or hide text in a
+ * terminal, and line and paragraph separators and private-use characters,
+ * which less draws as a wide `<U+E000>` of its own, as `<U+202E>`.
  */
 export const shown = (text: string): string =>
   [...text]
     .map((character) => {
-      const code = character.charCodeAt(0);
+      const code = character.codePointAt(0) ?? 0;
       if (code === 0x7f) {
         return "^?";
       } else if (code < 0x20 && character !== "\t" && character !== "\n") {
         return `^${String.fromCharCode(code + 64)}`;
       } else if (
         (code >= 0x80 && code <= 0x9f) ||
-        (code >= 0x20_0b && code <= 0x20_0f) ||
-        (code >= 0x20_2a && code <= 0x20_2e) ||
-        (code >= 0x20_66 && code <= 0x20_69) ||
-        code === 0xfe_ff
+        FORMAT.some(([low, high]) => code >= low && code <= high) ||
+        code === 0x20_28 ||
+        code === 0x20_29 ||
+        (code >= 0xe0_00 && code <= 0xf8_ff) ||
+        code >= 0xf_00_00
       ) {
         return `<U+${code.toString(16).toUpperCase().padStart(4, "0")}>`;
       } else {
@@ -462,7 +494,7 @@ export const approveView = async ({
     wrap: (text, hang) => wrapped(text, hang),
   });
   if (summary !== "") {
-    view += section("The risks you are signing for");
+    view += section("What you're signing");
     view += summary;
   }
   view += section(`Why it needs your approval (${counts.join(", ")})`);
@@ -474,7 +506,7 @@ export const approveView = async ({
     .join("");
   view += `\n${paint(
     "33",
-    "  Approving says you checked each of these risks yourself. The author's\n  description comes last, and is only their claim. It lasts while what these\n  findings judged stays as it is: a merge or a change elsewhere keeps it.",
+    "  Approving says you checked these yourself, in the diffs below, not by the\n  author's description. It lasts while what these findings judged stays as\n  it is: a merge or a change elsewhere keeps it.",
   )}\n`;
 
   for (const { changes: entries, root } of changes) {
@@ -516,13 +548,13 @@ export const approveView = async ({
     )) {
       view += `  ${paint("31", "Fix:")} ${wrapped(fix, 7)}\n`;
     }
+    // What to look for in a kind of sensitive file is in the summary at the
+    // top, once; another rule's own check is here.
     for (const verify of new Set(
       found.flatMap((finding) => {
         if (!("verify" in finding)) {
           return [];
         }
-        // What to look for in this kind of file, rather than the rule's
-        // catch-all.
         const other = files.find(
           ({ oldPath, path }) =>
             path === finding.path || oldPath === finding.path,
@@ -535,7 +567,7 @@ export const approveView = async ({
                 ),
               )
             : undefined;
-        return [kind === undefined ? finding.verify : KINDS[kind].check];
+        return kind === undefined ? [finding.verify] : [];
       }),
     )) {
       view += `  ${cyan("Check:")} ${wrapped(verify, 9)}\n`;

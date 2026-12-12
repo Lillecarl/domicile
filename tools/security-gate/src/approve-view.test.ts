@@ -1,9 +1,21 @@
 import { describe, expect, it } from "bun:test";
 
-import { describeChange, wordDiff } from "./approve-view";
+import { describeChange, shown, wordDiff } from "./approve-view";
 
 // biome-ignore lint/suspicious/noControlCharactersInRegex: strips the view's colors
 const plain = (text: string): string => text.replace(/\u001b\[[0-9;]*m/gu, "");
+
+describe("shown", () => {
+  it("shows what less would draw wide or hide as text, astral ones whole", () => {
+    expect(shown("a\u2028b\u2029c\ue000d\u{f0000}e\u{10fffd}f\u061cg")).toBe(
+      "a<U+2028>b<U+2029>c<U+E000>d<U+F0000>e<U+10FFFD>f<U+061C>g",
+    );
+    expect(shown("\u{1f600}\u4e00\t\n")).toBe("\u{1f600}\u4e00\t\n");
+    expect(shown("\u00ad\u{e0001}\u{e0041}\u2061\u206a\u0890")).toBe(
+      "<U+00AD><U+E0001><U+E0041><U+2061><U+206A><U+0890>",
+    );
+  });
+});
 
 describe("describeChange", () => {
   it("shows a changed entry's files as only what changed", () => {

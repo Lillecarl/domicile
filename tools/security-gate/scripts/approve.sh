@@ -9,11 +9,12 @@
 # its own as if approved alone (its own report, diff, prompt and signature),
 # then says which it signed. It fails if it signed fewer than all of them.
 #
-# Before asking, shows the risks the held files carry with facts from their
-# diffs, what the gate found and what to check for each finding, the diff being
-# signed and, last, the pull request's own description, with a link to
-# it on GitHub. A push after this voids the approval. DOMICILE_GATE_REPOSITORY overrides the
-# repository, DOMICILE_GATE_KEY the key gpg signs with.
+# Before asking, shows the pull request's own description, marked as the
+# author's unverified words, then the risks the held files carry with facts
+# from their diffs, what the gate found and what to check for each finding,
+# and the diff being signed, with a link to it on GitHub. A push after this
+# voids the approval. DOMICILE_GATE_REPOSITORY overrides the repository,
+# DOMICILE_GATE_KEY the key gpg signs with.
 set -euo pipefail
 
 [ "$#" -ge 1 ] || {
@@ -127,6 +128,62 @@ approve_one() {
   # Text from the pull request, with its own escape characters and carriage
   # returns shown as ^[ and ^M, so it can't color, move or hide what is around it.
   plain() { sed -e "s/$esc/^[/g" -e 's/\r/^M/g'; }
+  # The pull request's own text as src/approve-view.ts's `shown` shows it:
+  # control characters as ^[, ^M and the like; C1 controls, Unicode's format
+  # characters (bidi, zero-width, soft hyphen, tags and the like), line and
+  # paragraph separators and private-use characters as <U+202E>, so it can't color, move or hide what is around it
+  # (less draws the last ones as a wide <U+E000> of its own, which a count of
+  # columns would miss).
+  shown_jq='
+    def hex: [recurse(if . >= 16 then (. / 16 | floor) else empty end) | . % 16]
+      | reverse | map("0123456789ABCDEF"[.:. + 1]) | join("");
+    def shown: [explode[]
+      | if . == 127 then "^?"
+        elif . < 32 and . != 9 and . != 10 then "^" + ([. + 64] | implode)
+        elif (. >= 128 and . <= 159) or . == 173 or (. >= 1536 and . <= 1541) or
+          . == 1564 or . == 1757 or . == 1807 or (. >= 2192 and . <= 2193) or
+          . == 2274 or . == 6158 or (. >= 8203 and . <= 8207) or
+          (. >= 8234 and . <= 8238) or (. >= 8288 and . <= 8292) or
+          (. >= 8294 and . <= 8303) or . == 65279 or (. >= 65529 and . <= 65531) or
+          . == 69821 or . == 69837 or (. >= 78896 and . <= 78911) or
+          (. >= 113824 and . <= 113827) or (. >= 119155 and . <= 119162) or
+          . == 917505 or (. >= 917536 and . <= 917631) or . == 8232 or . == 8233 or
+          (. >= 57344 and . <= 63743) or . >= 983040
+        then "<U+" + (hex | if length < 4 then ("0000"[length:]) + . else . end) + ">"
+        else [.] | implode end] | join("");
+    def shown_line: shown | gsub("\n"; "^J") | gsub("\t"; "^I");'
+  # The description, fenced: every row behind a gutter the author can't
+  # draw, so a heading, a summary or a pager'"'"'s (END) in it reads as theirs.
+  # Each line is folded to 72 columns (a wide character counted as 2, a tab
+  # shown as ^I), so the pager never wraps one out of the gutter; rows of only
+  # spaces count as blank, runs of blank rows as one, and at most 60 rows.
+  description() {
+    jq -r --arg bar "${esc}[2m│${esc}[0m" "$shown_jq"'
+      def columns: if . >= 4352 then 2 else 1 end;
+      def fold($width):
+        def fits: reduce .[] as $c ({n: 0, i: 0, full: false};
+          if .full then .
+          elif .n + ($c | columns) > $width then .full = true
+          else .n += ($c | columns) | .i += 1 end) | .i;
+        def rows:
+          if length == 0 then empty
+          else (.[:$width] | fits) as $i
+            | if $i >= length then .
+              else ([.[:$i] | indices(32)[]] | last) as $space
+                | (if $space != null and $space >= ($i / 2) then $space + 1 else $i end) as $cut
+                | .[:$cut], (.[$cut:] | rows)
+              end
+          end;
+        explode | if length == 0 then "" else limit(61; rows) | implode end;
+      (.body // "" | split("\r\n") | join("\n") | shown | split("\t") | join("^I")
+        | split("\n")
+        | [.[] | fold(72) | if test("^ *$") then "" else . end]
+        | reduce .[] as $row ([];
+            if $row == "" and length > 0 and .[-1] == "" then . else . + [$row] end))
+      | if . == [] or . == [""] then ["(no description)"] else . end
+      | if length > 60 then .[:60] + ["… cut here: read the rest on GitHub"] else . end
+      | .[] | "  \($bar) \(.)"' <<< "$pr_json"
+  }
 
   # Found before the pager, which runs in a subshell: the report's fingerprint
   # is what gets signed, and whether anything is refused decides whether there
@@ -151,8 +208,13 @@ approve_one() {
   # with SIGPIPE: that is reading, not a failure, and still leads to the prompt.
   set +e
   {
-    printf '%s[1;7m #%s %s %s[0m\n' "$esc" "$pr" "$(jq -r .title <<< "$pr_json" | plain)" "$esc"
-    printf '%s[2mby %s, at %s%s[0m\n' "$esc" "$(jq -r .author.login <<< "$pr_json" | plain)" "$head" "$esc"
+    printf '%s[1;7m #%s %s %s[0m\n' "$esc" "$pr" "$(jq -r "$shown_jq"' .title | shown_line' <<< "$pr_json")" "$esc"
+    printf '%s[2mby %s, at %s%s[0m\n' "$esc" "$(jq -r "$shown_jq"' .author.login | shown_line' <<< "$pr_json")" "$head" "$esc"
+    # The author's own words, which can say anything, an attacker's included:
+    # context for the facts after it, never a check of them.
+    section "What the author says (unverified)"
+    description
+    section "End of the author's words: from here on, the gate's own"
     if [ "$reported" = yes ]; then
       # What fails whatever is signed, then the risks held files carry, then
       # policy changes as sentences, then
@@ -165,8 +227,8 @@ approve_one() {
       printf '  %s\n' "$found" | plain
       echo "  See the security-gate check on the pull request for its findings."
       echo
-      printf '%s[33m  Approving says you checked the diff below yourself. The description at\n' "$esc"
-      printf '  the end is only the author'"'"'s claim.%s[0m\n' "$esc"
+      printf '%s[33m  Approving says you checked the diff below yourself, not by the\n' "$esc"
+      printf '  author'"'"'s description.%s[0m\n' "$esc"
       section "Files changed ($(grep -c . <<< "$files" || true))"
       plain <<< "$files" | sed 's/^/  /'
       section "The diff"
@@ -178,10 +240,6 @@ approve_one() {
           -e "s/^+.*/${esc}[32m&${esc}[0m/" \
           -e "s/^-.*/${esc}[31m&${esc}[0m/"
     fi
-    # Last, after the facts: the author's own words, which can say anything,
-    # an attacker's included.
-    section "What the author says it does (their claim, not checked)"
-    jq -r '.body // ""' <<< "$pr_json" | plain | sed 's/^/  /'
   # Through the shell, as git runs it, so PAGER may carry arguments.
   } | LESS="-R ${LESS:-}" sh -c "${PAGER:-less}"
   shown=("${PIPESTATUS[@]}")

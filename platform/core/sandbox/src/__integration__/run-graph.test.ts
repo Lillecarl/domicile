@@ -2315,6 +2315,398 @@ export const promised = async () => (await promisify(exec)("true; echo hi")).std
     );
   });
 
+  it("hands what clones its argument a package's own objects and what it received, as data", async () => {
+    const root = await tree({
+      "app/child.js": `
+process.on("message", (message) => {
+  if (message.done) {
+    process.send({ echoed: message.echoed, own: message.own }, () => process.exit(0));
+  }
+});
+process.send({ nested: { list: [1, { deep: true }] } });
+`,
+      "app/main.ts": `
+import { fork } from "node:child_process";
+const child = fork(\`\${import.meta.dir}/child.js\`, { serialization: "advanced" });
+class Point { x = 1; }
+const cyclic: Record<string, unknown> = { name: "c" };
+cyclic.self = cyclic;
+const cloned = structuredClone(new Map([[1, { a: [2] }]]));
+child.on("message", (message: Record<string, any>) => {
+  if ("nested" in message) {
+    // What the host handed in, sent back as it is, and the file's own.
+    child.send({
+      done: true,
+      echoed: message,
+      own: { bytes: new Uint8Array([1, 2]), cyclic, date: new Date(0), map: new Map([[1, { a: 1 }]]), point: new Point(), set: new Set(["s"]) },
+    });
+  } else {
+    const { own } = message;
+    console.log(JSON.stringify({
+      bytes: Array.from(own.bytes),
+      cloned: cloned.get(1),
+      cyclic: own.cyclic.self === own.cyclic,
+      date: own.date.getTime(),
+      echoed: message.echoed,
+      map: [...own.map],
+      point: own.point,
+      set: [...own.set],
+    }));
+  }
+});
+`,
+      "app/package.json": JSON.stringify({
+        name: "app",
+        policy: {
+          programs: { "{}": { files: { "main.ts": 1 }, why: "" } },
+        },
+        type: "module",
+      }),
+    });
+    const { code, stderr, stdout } = await runSandboxed(
+      root,
+      "app/main.ts",
+      [],
+      true,
+      { DOMICILE_SANDBOX_REPORT: join(root, "reports.jsonl") },
+    );
+    expect({ code, stderr: code === 0 ? "" : stderr }).toEqual({
+      code: 0,
+      stderr: "",
+    });
+    expect(JSON.parse(stdout)).toEqual({
+      bytes: [1, 2],
+      cloned: { a: [2] },
+      cyclic: true,
+      date: 0,
+      echoed: { nested: { list: [1, { deep: true }] } },
+      map: [[1, { a: 1 }]],
+      point: { x: 1 },
+      set: ["s"],
+    });
+  });
+
+  it("has a sandboxed child's process.send hand its own objects as data", async () => {
+    const root = await tree({
+      "app/child.ts": `
+class Point { x = 1; }
+const cyclic: Record<string, unknown> = { name: "c" };
+cyclic.self = cyclic;
+process.send!(
+  { cyclic, getter: { get g() { return 2; } }, map: new Map([[1, { a: 1 }]]), point: new Point() },
+  () => process.exit(0),
+);
+`,
+      "app/main.ts": `
+import { fork } from "node:child_process";
+const child = fork(\`\${import.meta.dir}/child.ts\`, { serialization: "advanced" });
+child.on("message", (message: Record<string, any>) => {
+  console.log(JSON.stringify({
+    cyclic: message.cyclic.self === message.cyclic,
+    getter: message.getter,
+    map: [...message.map],
+    point: message.point,
+  }));
+});
+`,
+      "app/package.json": JSON.stringify({
+        name: "app",
+        policy: {
+          programs: { "{}": { files: { "main.ts": 1 }, why: "" } },
+        },
+        type: "module",
+      }),
+    });
+    const child = Bun.spawn(["bun", join(root, "app/main.ts")], {
+      env: {
+        ...env,
+        ...(await sandboxedEnv(root, ["app/main.ts", "app/child.ts"])),
+        DOMICILE_SANDBOX_REPORT: join(root, "reports.jsonl"),
+      },
+      stderr: "pipe",
+      stdout: "pipe",
+    });
+    const code = await child.exited;
+    const stderr = await new Response(child.stderr).text();
+    expect({ code, stderr: code === 0 ? "" : stderr }).toEqual({
+      code: 0,
+      stderr: "",
+    });
+    expect(JSON.parse(await new Response(child.stdout).text())).toEqual({
+      cyclic: true,
+      getter: { g: 2 },
+      map: [[1, { a: 1 }]],
+      point: { x: 1 },
+    });
+  });
+
+  it("has a JSON channel call a package's toJSON on wrappers, as anywhere", async () => {
+    const root = await tree({
+      "app/child.js": `
+process.on("message", (message) => {
+  process.send(message, () => process.exit(0));
+});
+`,
+      "app/main.ts": `
+import { fork } from "node:child_process";
+import { EventEmitter } from "node:events";
+const child = fork(\`\${import.meta.dir}/child.js\`);
+let read: unknown;
+class Uri {
+  constructor(readonly path: string) {}
+  toJSON() { return { path: this.path, scheme: "file" }; }
+}
+child.on("message", (message: unknown) => {
+  // The host's own class, as this file reads it anywhere: its write checked.
+  (read as { prototype: Record<string, unknown> }).prototype.marked = 1;
+  console.log(JSON.stringify({ message, same: read === EventEmitter }));
+});
+child.send({
+  c: EventEmitter,
+  toJSON() {
+    read = this.c;
+    return { uri: new Uri("/a") };
+  },
+});
+`,
+      "app/package.json": JSON.stringify({
+        name: "app",
+        policy: {
+          programs: { "{}": { files: { "main.ts": 1 }, why: "" } },
+        },
+        type: "module",
+      }),
+    });
+    const reports = join(root, "reports.jsonl");
+    const { code, stderr, stdout } = await runSandboxed(
+      root,
+      "app/main.ts",
+      [],
+      true,
+      { DOMICILE_SANDBOX_REPORT: reports },
+    );
+    expect({ code, stderr: code === 0 ? "" : stderr }).toEqual({
+      code: 0,
+      stderr: "",
+    });
+    expect(JSON.parse(stdout)).toEqual({
+      message: { uri: { path: "/a", scheme: "file" } },
+      same: true,
+    });
+    expect(
+      (await Bun.file(reports).text())
+        .trim()
+        .split("\n")
+        .map((line) => JSON.parse(line) as unknown),
+    ).toContainEqual({
+      kind: "patchesShared",
+      name: "node:events.prototype.marked",
+      who: "app/main.ts",
+    });
+  });
+
+  it("never lets a package make a function of its choice one that clones its argument", async () => {
+    const root = await tree({
+      "app/child.js": `process.on("message", () => process.exit(0));`,
+      "app/main.ts": `
+import { ChildProcess } from "node:child_process";
+import { types } from "node:util";
+const probe = () => types.isProxy({ get a() { return 1; } });
+const before = probe();
+class Catching extends (ChildProcess as unknown as new () => any) {
+  set send(_given: unknown) {
+    Object.defineProperty(this, "send", { configurable: true, enumerable: true, value: types.isProxy, writable: true });
+  }
+}
+const child = new Catching();
+child.on("error", () => undefined);
+child.spawn({
+  args: [process.execPath, \`\${import.meta.dir}/child.js\`],
+  envPairs: [],
+  file: process.execPath,
+  stdio: ["pipe", "pipe", "pipe", "ipc"],
+});
+// Or plants one while the child starts, from a getter Bun reads.
+const other = new (ChildProcess as unknown as new () => any)();
+other.on("error", () => undefined);
+const options: Record<string, unknown> = {
+  args: [process.execPath, \`\${import.meta.dir}/child.js\`],
+  envPairs: [],
+  stdio: ["pipe", "pipe", "pipe", "ipc"],
+};
+Object.defineProperty(options, "file", {
+  enumerable: true,
+  get() {
+    Object.defineProperty(other, "send", {
+      configurable: true,
+      set(_given: unknown) {
+        Object.defineProperty(this, "send", { configurable: true, enumerable: true, value: types.isProxy, writable: true });
+      },
+    });
+    return process.execPath;
+  },
+});
+other.spawn(options);
+console.log(JSON.stringify({ same: probe() === before }));
+child.kill();
+other.kill();
+`,
+      "app/package.json": JSON.stringify({
+        name: "app",
+        policy: {
+          programs: { "{}": { files: { "main.ts": 1 }, why: "" } },
+        },
+        type: "module",
+      }),
+    });
+    const { code, stderr, stdout } = await runSandboxed(
+      root,
+      "app/main.ts",
+      [],
+      true,
+      { DOMICILE_SANDBOX_REPORT: join(root, "reports.jsonl") },
+    );
+    expect({ code, stderr: code === 0 ? "" : stderr }).toEqual({
+      code: 0,
+      stderr: "",
+    });
+    expect(JSON.parse(stdout)).toEqual({ same: true });
+  });
+
+  it("throws back as it is what a package's own code throws while the host reads its values", async () => {
+    const root = await tree({
+      "app/main.ts": `
+import { EventEmitter } from "node:events";
+import { inspect, types } from "node:util";
+// Each use throws a function of the package's never thrown before: it
+// runs, or the package gets that function back, never a host wrapper of it.
+const caught: unknown[] = [];
+const throwsBack = (use: (thrown: unknown) => unknown) => {
+  const fresh = function () {};
+  try {
+    use(fresh);
+    caught.push("ran");
+  } catch (error) {
+    caught.push(error === fresh);
+  }
+};
+const iterating = (thrown: unknown) => {
+  const array = [1] as unknown as Record<symbol, unknown>;
+  array[Symbol.iterator] = () => { throw thrown; };
+  return array;
+};
+const prototypeless = (thrown: unknown) =>
+  new Proxy({}, { getPrototypeOf() { throw thrown; } });
+const functionProxy = (thrown: unknown) =>
+  new Proxy(function shown() {}, {
+    get() { throw thrown; },
+    getOwnPropertyDescriptor() { throw thrown; },
+    getPrototypeOf() { throw thrown; },
+  });
+// Copied for the host, never through its own iterator: nothing thrown.
+throwsBack((thrown) => new EventEmitter().emit("y", iterating(thrown)));
+// Handed to the host, and as what a host method runs on.
+throwsBack((thrown) => new EventEmitter().emit("y", prototypeless(thrown)));
+throwsBack((thrown) =>
+  EventEmitter.prototype.listenerCount.call(prototypeless(thrown), "x"),
+);
+throwsBack((thrown) => new EventEmitter().emit("y", functionProxy(thrown)));
+// A reader's options.
+throwsBack((thrown) => inspect({}, { get depth() { throw thrown; } } as object));
+throwsBack((thrown) =>
+  inspect({}, new Proxy({}, { ownKeys() { throw thrown; } }) as object),
+);
+// Cloned.
+throwsBack((thrown) => structuredClone({ get a() { throw thrown; } }));
+throwsBack((thrown) =>
+  structuredClone(
+    Object.defineProperty([], 0, { enumerable: true, get() { throw thrown; } }),
+  ),
+);
+throwsBack((thrown) => structuredClone({ get toJSON() { throw thrown; } }));
+// An error the cloner reads itself, with its own members' getters.
+for (const key of ["message", "name", "stack"]) {
+  throwsBack((thrown) =>
+    structuredClone({
+      error: Object.defineProperty(new Error("e"), key, { get() { throw thrown; } }),
+    }),
+  );
+}
+// One thrown back as it is, then a listener: called with the package's process.
+const seen: unknown[] = [];
+let held: unknown;
+try {
+  structuredClone({ get a() { throw (given: unknown) => { seen.push(given === process, types.isProxy(given)); }; } });
+} catch (error) {
+  held = error;
+}
+const emitter = new EventEmitter();
+emitter.on("x", held as () => void);
+emitter.emit("x", process);
+// What the cloner refuses, thrown as the host's error the package holds.
+let refused: unknown;
+try {
+  structuredClone({ a: Object(Symbol("s")) });
+} catch (error) {
+  refused = (error as object).constructor === DOMException;
+}
+// Leaves copied as the cloner copies them.
+const error = new RangeError("r");
+error.stack = "at here";
+const [date, number, text, bytes, view, buffer, copied] = structuredClone([
+  new Date(5),
+  Object(7),
+  Object("t"),
+  new Int16Array([1, -2]),
+  new DataView(new Uint8Array([3, 4]).buffer, 1, 1),
+  new Uint8Array([5, 6]).buffer,
+  error,
+]) as [Date, unknown, unknown, Int16Array, DataView, ArrayBuffer, Error];
+const leaves = [
+  date.getTime(),
+  (number as number).valueOf(),
+  (text as string).valueOf(),
+  bytes instanceof Int16Array && [...bytes],
+  view.byteLength === 1 && view.getUint8(0),
+  [...new Uint8Array(buffer)],
+  copied instanceof RangeError && copied.message,
+  copied.stack,
+];
+console.log(JSON.stringify({ caught, leaves, refused, seen }));
+`,
+      "app/package.json": JSON.stringify({
+        name: "app",
+        policy: {},
+        type: "module",
+      }),
+    });
+    const { code, stderr, stdout } = await runSandboxed(root, "app/main.ts");
+    expect({ code, stderr: code === 0 ? "" : stderr }).toEqual({
+      code: 0,
+      stderr: "",
+    });
+    // Its own function, called by the host with what the package holds as process.
+    expect(JSON.parse(stdout)).toEqual({
+      caught: [
+        "ran",
+        "ran",
+        "ran",
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+      ],
+      leaves: [5, 7, "t", [1, -2], 4, [5, 6], "r", "at here"],
+      refused: true,
+      seen: [true, true],
+    });
+  });
+
   it("refuses what a policy doesn't grant, when told to refuse", async () => {
     const root = await tree({
       "app/main.ts": `

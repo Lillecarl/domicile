@@ -77,6 +77,10 @@ all compartments share, so identity and `instanceof` hold across files.
 - Arrays, and for native code plain objects too, reach the host as copies
   (functions and the like in them wrapped): native code reads them without a
   proxy's traps. A getter or setter keeps an object from being copied.
+- What structured-clones its first argument (`structuredClone`, `postMessage`,
+  `v8.serialize`, a child's `send`) gets it as the data a clone reads, made
+  again, with wrappers and stand-ins in it as what they stand for: a clone
+  refuses a proxy.
 - What only formats what it's given (the console, `util.inspect`,
   `util.format`, `Bun.inspect`) gets a compartment's objects as they are, so
   it shows them; `util.inspect` and what it and Bun's formatter hand an object's

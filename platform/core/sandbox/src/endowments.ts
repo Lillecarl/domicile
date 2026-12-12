@@ -16,7 +16,12 @@ import {
 } from "./builtin-modules";
 import type { Allows, Use } from "./grants";
 import { COMPUTED, parseUrl } from "./grants";
-import { removesListeners, sealedPrototype } from "./membrane";
+import {
+  clonesAs,
+  removesListeners,
+  sealedPrototype,
+  sourceOf,
+} from "./membrane";
 
 /**
  * Checks `use`: one not granted is reported and, in refuse mode, refused,
@@ -614,7 +619,10 @@ const isRequestHead = (
  * Makes each child process start once: an instance's `spawn` starts any
  * program it is given, and the checked calls that make one have started it.
  */
-export const startOnce = (ChildProcess: { prototype: object }) => {
+export const startOnce = (
+  ChildProcess: { prototype: object },
+  onSend: (send: unknown) => void,
+) => {
   const prototype = ChildProcess.prototype as { spawn: AnyFunction };
   const start = prototype.spawn;
   const started = new WeakSet<object>();
@@ -627,7 +635,23 @@ export const startOnce = (ChildProcess: { prototype: object }) => {
           throw new Error("sandbox: a child process starts once");
         }
         started.add(this);
-        return Reflect.apply(start, this, args);
+        const made: unknown = Reflect.apply(start, this, args);
+        // A child with a channel gets its own `send` here: Bun's builtin
+        // `#send` method, whose source no package can write (it calls
+        // `@`-named intrinsics). A package's own function of that name is
+        // never one the host calls through the membrane, so it changes
+        // nothing; a setter or a getter run while the child starts can
+        // leave no other host function here.
+        const send = Object.getOwnPropertyDescriptor(this, "send");
+        if (
+          send !== undefined &&
+          "value" in send &&
+          typeof send.value === "function" &&
+          sourceOf(send.value).startsWith("#send(")
+        ) {
+          onSend(send.value);
+        }
+        return made;
       },
     }.spawn,
     writable: false,
@@ -2098,6 +2122,9 @@ export const view = (
             }),
           )
         : raw;
+    // A forked child's `process.send` clones what it's given, as the real
+    // one: a package's objects reach it as data, never stand-ins.
+    clonesAs(given, raw);
     const value = member(key, given, raw);
     made.set(key, { checked: value !== given, made: value, raw });
     return value;

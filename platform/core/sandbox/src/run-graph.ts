@@ -41,7 +41,13 @@ import { allowsOf } from "./grants";
 import type { CompiledModule, Graph, GraphModule } from "./graph";
 import { graphFileOf, graphSchema } from "./graph";
 import { captureHostGlobals, clockGlobals } from "./host-globals";
-import { addFrozen, isNative, Membrane, sourceOf } from "./membrane";
+import {
+  addFrozen,
+  clonesArguments,
+  isNative,
+  Membrane,
+  sourceOf,
+} from "./membrane";
 import type { Report, Reporter } from "./report";
 import { makeReporter } from "./report";
 
@@ -78,7 +84,9 @@ export const runSandboxed = (
           ChildProcess: { prototype: object };
         }
       ).ChildProcess,
+      clonesArguments,
     );
+    cloneArguments();
     sealBuiltinClasses();
     // Checked, once the sandbox is made, for the compartment subscribing.
     let onSubscribe: ((name: string) => void) | undefined;
@@ -174,6 +182,32 @@ const entryGraph = (
     return undefined;
   }
   return graphSchema.parse(JSON.parse(readFileSync(file, "utf8")));
+};
+
+/**
+ * The host's functions that structured-clone their first argument, before
+ * any package could replace them (a child's `send`: `startOnce`): a
+ * compartment's object reaches them as a stand-in, a proxy, which a clone
+ * refuses (see `clonesArguments`).
+ */
+const cloneArguments = () => {
+  const { Worker } = nativeRequire("worker_threads") as {
+    Worker: { prototype: { postMessage: unknown } };
+  };
+  const { serialize } = nativeRequire("v8") as { serialize: unknown };
+  for (const fn of [
+    structuredClone,
+    Worker.prototype.postMessage,
+    MessagePort.prototype.postMessage,
+    BroadcastChannel.prototype.postMessage,
+    serialize,
+    // A forked child's own, to its parent.
+    process.send,
+  ]) {
+    if (fn !== undefined) {
+      clonesArguments(fn);
+    }
+  }
 };
 
 /**

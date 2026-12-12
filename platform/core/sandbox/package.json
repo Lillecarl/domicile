@@ -204,7 +204,7 @@
         "src/endowments.ts": 63,
         "src/grants.ts": 1,
         "src/host-globals.ts": 2,
-        "src/membrane.ts": 44,
+        "src/membrane.ts": 48,
         "src/run-graph.ts": 18
       },
       "why": "Writes the reader can't pin, none to an element: run-graph.ts copies a module's exports by name into its compartment namespace (exports[name]), and a required ES module's members onto a fresh object, calls a CommonJS module's wrapper with its exports as this, reads the host's globals by name (Reflect.get), and puts each compartment's checked eval, Function and Compartment on its global object (Object.defineProperty), the checked Function and Compartment with the real one's prototype (checked.prototype), and the same on the global object of each compartment one makes, from options copied from its own (namingOptions). endowments.ts seals each checked class's constructor (above), copies the options of each spawn, request and shell command and sets their members it checked (env, argv0, cmd, proxy, unix, socketPath), and its views and environment write through to the real object by name (Reflect.set, Reflect.defineProperty, env[name]). bound.ts reads each member of what lockdown hardened by name (Reflect.getOwnPropertyDescriptor), to find lockdown's own functions, a bound function's own members for its proxy (Reflect.get), and instanceof on a bound function as the language answers it (Reflect.apply). grants.ts reads a URL's parts by URL's own getters, taken before any package runs."
@@ -451,11 +451,11 @@
         },
         "why": "Seals each checked host class (Worker, ShadowRealm, WebSocket, Bun.SQL and the like) before any package runs: its prototype's constructor becomes a function that throws, so an instance can't lead back to the class unchecked. Reads each class's prototype and sets that one member."
       },
-      "Object.defineProperty(prototype, \"spawn\", { configurable: false, // A method, as the original. value: { spawn(this: object, ...args: unknown[]) { if (started.has(this)) { throw new Error(\"sandbox: a child process starts once\"); } started.add(this); return Reflect.apply(start, this, args); }, }.spawn, writable: false, })": {
+      "Object.defineProperty(prototype, \"spawn\", { configurable: false, // A method, as the original. value: { spawn(this: object, ...args: unknown[]) { if (started.has(this)) { throw new Error(\"sandbox: a child process starts once\"); } started.add(this); const made: unknown = Reflect.apply(start, this, args); // A child with a channel gets its own `send` here: Bun's builtin // `#send` method, whose source no package can write (it calls // `@`-named intrinsics). A package's own function of that name is // never one the host calls through the membrane, so it changes // nothing; a setter or a getter run while the child starts can // leave no other host function here. const send = Object.getOwnPropertyDescriptor(this, \"send\"); if ( send !== undefined && \"value\" in send && typeof send.value === \"function\" && sourceOf(send.value).startsWith(\"#send(\") ) { onSend(send.value); } return made; }, }.spawn, writable: false, })": {
         "files": {
           "src/endowments.ts": 1
         },
-        "why": "Makes each child process start once, before any package runs: an instance's spawn starts any program it is given, and the checked calls that make one (child_process.spawn, exec, execFile, fork) have already started it, so a second call throws. The wrapper calls the original spawn and changes nothing else."
+        "why": "Makes each child process start once, before any package runs: an instance's spawn starts any program it is given, and the checked calls that make one (child_process.spawn, exec, execFile, fork) have already started it, so a second call throws. The wrapper calls the original spawn. After a start, a child with a channel's own `send` (the one function Bun gives each) is registered as cloning its argument, only when it is Bun's builtin `#send`, by its source, which no package can write, so a package's objects reach it as data."
       },
       "Object.defineProperty(prototype, key, { configurable: false, // Methods, as the originals. value: { bindStore(this: { name?: unknown }, ...args: unknown[]) { onSubscribe( `diagnostics_channel.channel(${String(this.name)}).bindStore`, ); return Reflect.apply(original, this, args); }, subscribe(this: { name?: unknown }, ...args: unknown[]) { onSubscribe( `diagnostics_channel.channel(${String(this.name)}).subscribe`, ); return Reflect.apply(original, this, args); }, }[key], writable: false, })": {
         "files": {
@@ -845,6 +845,18 @@
         },
         "why": "Test only: the membrane's unit tests build host classes, promises with their own constructor and prototypes, and check what the membrane gives for them."
       },
+      "BigInt.prototype.valueOf": {
+        "files": {
+          "src/membrane.ts": 1
+        },
+        "why": "The language's own valueOf for each boxed primitive, taken before any package runs: the membrane copies a compartment's boxed number, string, boolean or bigint for the host by its internal value, never its own members. Reads it; changes nothing."
+      },
+      "Boolean.prototype.valueOf": {
+        "files": {
+          "src/membrane.ts": 1
+        },
+        "why": "The language's own valueOf for each boxed primitive, taken before any package runs: the membrane copies a compartment's boxed number, string, boolean or bigint for the host by its internal value, never its own members. Reads it; changes nothing."
+      },
       "fresh().__proto__": {
         "files": {
           "src/membrane.test.ts": 1
@@ -868,6 +880,12 @@
           "src/membrane.ts": 1
         },
         "why": "A wrapper's and a stand-in's prototype is the wrapped or unwrapped prototype of what it stands for; a compartment setting a host object's prototype is first checked as a write (eval), and one set onto a shared object's chain is shared too, so what it inherits from it is checked."
+      },
+      "Number.prototype.valueOf": {
+        "files": {
+          "src/membrane.ts": 1
+        },
+        "why": "The language's own valueOf for each boxed primitive, taken before any package runs: the membrane copies a compartment's boxed number, string, boolean or bigint for the host by its internal value, never its own members. Reads it; changes nothing."
       },
       "Object.getOwnPropertyDescriptor(Kind, \"prototype\")": {
         "files": {
@@ -977,6 +995,12 @@
           "src/membrane.ts": 1
         },
         "why": "Names and shares host classes and their prototypes (URL, URL.prototype), however a compartment reaches them (a constructor, __proto__, a member a prototype holds), so a write to one is checked; and answers instanceof across both sides. Reads prototypes and constructors; changes nothing."
+      },
+      "String.prototype.valueOf": {
+        "files": {
+          "src/membrane.ts": 1
+        },
+        "why": "The language's own valueOf for each boxed primitive, taken before any package runs: the membrane copies a compartment's boxed number, string, boolean or bigint for the host by its internal value, never its own members. Reads it; changes nothing."
       },
       "Symbol.species": {
         "files": {

@@ -69,8 +69,9 @@ const PROMISE_THEN = Promise.prototype.then;
 // biome-ignore lint/correctness/noUndeclaredVariables: a global of ses, imported above
 const LANGUAGE: Record<string, unknown> = new Compartment().globalThis;
 
+/** Never a proxy, whose `getPrototypeOf` trap would run its owner's code. */
 const isPromise = (value: object) =>
-  Reflect.getPrototypeOf(value) === Promise.prototype;
+  !isProxy(value) && Reflect.getPrototypeOf(value) === Promise.prototype;
 
 /**
  * The language's methods that work on any object, through its members
@@ -234,6 +235,51 @@ export const removesListeners = (fn: object): void => {
   REMOVERS.add(fn);
 };
 
+/**
+ * The host's functions that structured-clone their first argument
+ * (`structuredClone`, `postMessage`, a child's `send`): see `clonesArguments`.
+ */
+const CLONERS = new Set<unknown>();
+
+/**
+ * Has the host function `fn` get its first argument as the data a structured
+ * clone reads of it, made of the host's and compartments' own objects: never
+ * a wrapper or a stand-in, which are proxies, which a clone refuses.
+ */
+export const clonesArguments = (fn: unknown) => {
+  CLONERS.add(fn);
+};
+
+/**
+ * Has `made` clone its first argument as `raw` does, when `raw` does: a
+ * view's own form of a host function (`process.send`), which calls it with
+ * what it's given.
+ */
+export const clonesAs = (made: unknown, raw: unknown) => {
+  if (CLONERS.has(raw)) {
+    CLONERS.add(made);
+  }
+};
+
+/** Defines `key` on `copy`, an object the membrane just made. */
+const defineOnCopy = (
+  copy: object,
+  key: PropertyKey,
+  descriptor: PropertyDescriptor,
+) => Reflect.defineProperty(copy, key, descriptor);
+
+/** What a structured clone takes as it is: it copies them itself. */
+const isCloneLeaf = (value: object) =>
+  types.isDate(value) ||
+  types.isRegExp(value) ||
+  types.isAnyArrayBuffer(value) ||
+  ArrayBuffer.isView(value) ||
+  types.isNativeError(value) ||
+  types.isBoxedPrimitive(value);
+
+const mapEntries = Map.prototype.entries;
+const setValues = Set.prototype.values;
+
 /** `util.types.isProxy`, as it was before any package ran. */
 const isProxy = types.isProxy;
 
@@ -299,11 +345,11 @@ const isPlain = (value: object) => {
  * of: native code reads its value (a `Bun.build` plugin's filter).
  */
 const isPattern = (value: object) => {
+  if (isProxy(value)) {
+    return false;
+  }
   const prototype = Reflect.getPrototypeOf(value);
-  return (
-    (prototype === RegExp.prototype || prototype === Date.prototype) &&
-    !isProxy(value)
-  );
+  return prototype === RegExp.prototype || prototype === Date.prototype;
 };
 
 /** `Date.prototype.getTime`, as it was before any package ran. */
@@ -318,6 +364,20 @@ const copyOfPattern = (value: object): object => {
   const copy = new RegExp(value as RegExp);
   copy.lastIndex = (value as RegExp).lastIndex;
   return copy;
+};
+
+/** Each boxed primitive's `valueOf`, as it was before any package ran. */
+const BOXED_VALUES = [
+  [types.isNumberObject, Number.prototype.valueOf],
+  [types.isStringObject, String.prototype.valueOf],
+  [types.isBooleanObject, Boolean.prototype.valueOf],
+  [types.isBigIntObject, BigInt.prototype.valueOf],
+] as const;
+
+/** The primitive a boxed primitive but a symbol holds, read past its members. */
+const boxedValue = (value: object): unknown => {
+  const [, unboxed] = BOXED_VALUES.find(([is]) => is(value)) ?? [];
+  return unboxed === undefined ? undefined : Reflect.apply(unboxed, value, []);
 };
 
 /** An array buffer, whose members are bytes. */
@@ -498,6 +558,8 @@ export class Membrane {
   /** Each host object's wrapper, and each wrapper's host object. */
   readonly #wrappers = new WeakMap<object, object>();
   readonly #hostOf = new WeakMap<object, object>();
+  /** What a compartment's own code threw while the membrane read its values. */
+  readonly #ownThrown = new WeakSet<object>();
   /** Each compartment object's stand-in to the host, and each stand-in's object. */
   readonly #standIns = new WeakMap<object, object>();
   readonly #ownOf = new WeakMap<object, object>();
@@ -719,7 +781,167 @@ export class Membrane {
       );
     }
     const native = isNative(fn);
-    return args.map((arg) => this.pass(arg, native));
+    return args.map((arg, index) =>
+      index === 0 && CLONERS.has(fn)
+        ? this.#cloned(arg)
+        : this.pass(arg, native),
+    );
+  }
+
+  /**
+   * A host copy of the compartment's clone leaf `value` (`isCloneLeaf`) but
+   * a `SharedArrayBuffer`, made by hand with the language's own: only what
+   * reads the package's (an error's members, a pattern's `Symbol.match`)
+   * runs as the package's own, so what the host throws stays the host's. A
+   * boxed symbol, which no clone takes, as its stand-in, for the cloner to
+   * refuse. A `Buffer` stays a `Buffer`.
+   */
+  #leafCopy(value: object): unknown {
+    if (types.isDate(value)) {
+      return new Date(Reflect.apply(timeOf, value, []) as number);
+    } else if (types.isRegExp(value)) {
+      return this.#ownRead(() => copyOfPattern(value));
+    } else if (types.isNativeError(value)) {
+      const copy = this.#ownRead(() => copyOfError(value));
+      const stack = this.#ownRead(() => Reflect.get(value, "stack"));
+      if (typeof stack === "string") {
+        Reflect.defineProperty(copy, "stack", {
+          configurable: true,
+          value: stack,
+          writable: true,
+        });
+      }
+      return copy;
+    } else if (types.isSymbolObject(value)) {
+      return this.unwrap(value);
+    } else if (types.isBoxedPrimitive(value)) {
+      return Object(boxedValue(value));
+    } else if (isDataView(value)) {
+      const [buffer, offset, length] = VIEW_GETTERS.dataView.map((getter) =>
+        Reflect.apply(getter, value, []),
+      ) as [ArrayBuffer, number, number];
+      return new DataView(
+        new Uint8Array(new Uint8Array(buffer, offset, length)).buffer,
+      );
+    } else if (isView(value)) {
+      const bytes = new Uint8Array(value as Uint8Array);
+      if (Buffer.isBuffer(value)) {
+        return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+      }
+      const kind = TYPED_ARRAYS.get(
+        Reflect.apply(VIEW_GETTERS.kind, value, []) as string,
+      );
+      return kind === undefined
+        ? this.unwrap(value)
+        : Reflect.construct(kind, [value]);
+    }
+    return new Uint8Array(new Uint8Array(value as ArrayBuffer)).buffer;
+  }
+
+  /**
+   * `value` as a structured clone reads it, for a host function that clones
+   * it (`clonesArguments`): its arrays, maps, sets and other objects made
+   * again of what each holds, their own enumerable members as a clone reads
+   * them, and a wrapper or stand-in in it as what it stands for. Dates,
+   * patterns, buffers, errors and boxed primitives are passed as they are.
+   * A compartment's function or proxy, and its object with a `toJSON`, reach
+   * it as anywhere (stand-ins): a clone refuses them, as in plain Bun, and a
+   * JSON channel calls them on wrappers, never on the copy's host values.
+   */
+  #cloned(
+    value: unknown,
+    seen = new Map<object, unknown>(),
+    inHost = false,
+  ): unknown {
+    if (!isObjectLike(value)) {
+      return value;
+    }
+    const own = this.#ownOf.get(value) as object | undefined;
+    const host = this.#hostOf.get(value) as object | undefined;
+    const raw: object = own ?? host ?? value;
+    // Inside a host object, what isn't a stand-in is the host's own.
+    const ofHost = own === undefined && (host !== undefined || inHost);
+    if (seen.has(raw)) {
+      return seen.get(raw);
+    } else if (typeof raw === "function" || isProxy(raw)) {
+      // What the host can call (a serializer calls `toJSON`, a proxy's
+      // traps): a compartment's as its stand-in, as the host gets it
+      // anywhere, so it runs on wrappers, never on the copy's host values.
+      return ofHost ? raw : this.unwrap(raw);
+    } else if (isCloneLeaf(raw)) {
+      // A compartment's as a host copy: the cloner reads it (an error's
+      // getters, an own `toJSON`) with no stand-in between.
+      if (ofHost) {
+        return raw;
+      } else if (types.isSharedArrayBuffer(raw)) {
+        // Shared as it is with nothing of its own to read, or a stand-in.
+        return Reflect.ownKeys(raw).length === 0 ? raw : this.unwrap(raw);
+      }
+      return this.#leafCopy(raw);
+    } else if (
+      !ofHost &&
+      !Array.isArray(raw) &&
+      !types.isMap(raw) &&
+      !types.isSet(raw) &&
+      typeof this.#ownRead(() => Reflect.get(raw, "toJSON")) === "function"
+    ) {
+      // A JSON channel serializes it by its own `toJSON` (a structured
+      // clone, which ignores that, refuses it): as the host gets it anywhere.
+      return this.unwrap(raw);
+    } else if (Array.isArray(raw)) {
+      const copy: unknown[] = [];
+      seen.set(raw, copy);
+      const read = <T>(run: () => T) => (ofHost ? run() : this.#ownRead(run));
+      // An index loop: a package's array can replace its own iterator.
+      for (let index = 0; index < read(() => raw.length); index += 1) {
+        copy.push(
+          this.#cloned(
+            read(() => raw[index]),
+            seen,
+            ofHost,
+          ),
+        );
+      }
+      return copy;
+    } else if (types.isMap(raw)) {
+      const copy = new Map<unknown, unknown>();
+      seen.set(raw, copy);
+      for (const [key, item] of Reflect.apply(mapEntries, raw, []) as Iterable<
+        [unknown, unknown]
+      >) {
+        copy.set(
+          this.#cloned(key, seen, ofHost),
+          this.#cloned(item, seen, ofHost),
+        );
+      }
+      return copy;
+    } else if (types.isSet(raw)) {
+      const copy = new Set<unknown>();
+      seen.set(raw, copy);
+      for (const item of Reflect.apply(
+        setValues,
+        raw,
+        [],
+      ) as Iterable<unknown>) {
+        copy.add(this.#cloned(item, seen, ofHost));
+      }
+      return copy;
+    }
+    const copy: Record<string, unknown> = {};
+    seen.set(raw, copy);
+    // Made before its members, which can hold it.
+    const entries = ofHost
+      ? Object.entries(raw)
+      : this.#ownRead(() => Object.entries(raw));
+    for (const [key, item] of entries) {
+      defineOnCopy(copy, key, {
+        configurable: true,
+        enumerable: true,
+        value: this.#cloned(item, seen, ofHost),
+        writable: true,
+      });
+    }
+    return copy;
   }
 
   /**
@@ -730,8 +952,9 @@ export class Membrane {
    */
   #options(given: object): object {
     const options: Record<string, unknown> = {};
-    for (const key of Reflect.ownKeys(given)) {
-      const value: unknown = Reflect.get(given, key);
+    // The compartment's own object: its getters and traps are its code.
+    for (const key of this.#ownRead(() => Reflect.ownKeys(given))) {
+      const value: unknown = this.#ownRead(() => Reflect.get(given, key));
       if (
         typeof key === "string" &&
         (!isObjectLike(value) ||
@@ -771,14 +994,20 @@ export class Membrane {
     ) {
       return this.unwrap(value);
     } else if (Array.isArray(value)) {
-      return Array.from(value as unknown[], (item) =>
-        this.#copy(item, objects),
-      );
+      // By index, of what `isCopyable` read as data: never through the
+      // array's own iterator, which is the package's code.
+      const items = value as unknown[];
+      const copy: unknown[] = [];
+      // biome-ignore lint/style/useForOf: for...of would run the array's own iterator.
+      for (let index = 0; index < items.length; index += 1) {
+        copy.push(this.#copy(items[index], objects));
+      }
+      return copy;
     }
     const copy = Object.create(Reflect.getPrototypeOf(value)) as object;
     for (const key of Reflect.ownKeys(value)) {
       const descriptor = Reflect.getOwnPropertyDescriptor(value, key);
-      Reflect.defineProperty(copy, key, {
+      defineOnCopy(copy, key, {
         ...descriptor,
         value: this.#copy(descriptor?.value, objects),
       });
@@ -1007,11 +1236,33 @@ export class Membrane {
     return host;
   }
 
-  /** Runs `run`, with what it throws wrapped for the compartment. */
+  /**
+   * Runs `run`, which reads a compartment's own object (its getters run):
+   * what that code throws is kept as it is (see `#fromHost`).
+   */
+  #ownRead<T>(run: () => T): T {
+    try {
+      return run();
+    } catch (error) {
+      if (isObjectLike(error)) {
+        this.#ownThrown.add(error);
+      }
+      throw error;
+    }
+  }
+
+  /**
+   * Runs `run`, with what it throws wrapped for the compartment, but what
+   * the compartment's own code threw (`#ownRead`) as it is: a wrapper made
+   * of its own value would hand that value to the host as the host's.
+   */
   #fromHost<T>(run: () => T): T {
     try {
       return run();
     } catch (error) {
+      if (isObjectLike(error) && this.#ownThrown.has(error)) {
+        throw error;
+      }
       throw this.wrap(error);
     }
   }
@@ -1520,8 +1771,9 @@ export class Membrane {
   }
 
   #standIn(own: object): object {
-    const shell = shellOf(own, () =>
-      this.unwrap(Reflect.get(own, "prototype")),
+    // Its traps, if a proxy, are the compartment's own code.
+    const shell = this.#ownRead(() =>
+      shellOf(own, () => this.unwrap(Reflect.get(own, "prototype"))),
     );
     if (typeof own !== "function" && !isError(own) && !types.isDate(own)) {
       // What formats it past the proxy (the console, through a host object

@@ -2,8 +2,52 @@ name: Cargo test
 
 # The cargo workspace's required checks (`fmt`, `clippy -D warnings`, `test`;
 # see /docs/guidelines/RUST.md): `test-cargo`' `test:rust`.
+#
+# Only on a change the checks can read, which
+# tools/testing/cargo/tests/test-cargo-test-runs-on-what-rust-reads.sh asserts: the
+# Rust sources and manifests, every workspace member's whole directory (its
+# tests read their own fixtures, schemas and `package.json` policy), the docs
+# the CLI and config tests compare against, the engine headers the ABI is
+# generated from, and the runner that starts them.
 on:
   pull_request:
+    paths:
+      - "**/*.rs"
+      - "**/Cargo.toml"
+      - Cargo.lock
+      - clippy.toml
+      - platform/portals/**
+      - platform/media/**
+      - platform/agents/**
+      - platform/app-runtimes/host/**
+      - platform/core/compositor/**
+      - platform/core/config/**
+      - platform/core/control/**
+      - platform/core/eis/**
+      - platform/core/engine-abi/**
+      - platform/core/host/**
+      - platform/core/launch/**
+      - platform/core/log/**
+      - platform/core/protocol/**
+      - platform/core/scene/**
+      - platform/system/atspi/**
+      - platform/system/xdg/**
+      - tools/testing/architecture-types/**
+      - tools/testing/chrome/**
+      - tools/testing/client/**
+      - docs/**
+      - platform/core/engine/src/components/domicile/engine/**
+      - tools/testing/cargo/**
+      - tools/testing/runner/**
+      - package.json
+      - bun.lock
+      - turbo.json
+      - .github/workflows/cargo-test.yml
+      - .github/scripts/apt-install.sh
+      - .github/scripts/apt-sources.sh
+  # Every push to main, unfiltered: the backstop for what a filter cannot see,
+  # such as a new stable clippy, or a pull request over GitHub's 300-file
+  # limit, whose later files the filter never reads.
   push:
     branches: [main]
 

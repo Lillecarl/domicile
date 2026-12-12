@@ -6,7 +6,15 @@
       "passThroughEnv": ["*"]
     },
     "test:shell": {
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/tools/testing/runner/**"]
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/tools/testing/runner/**",
+        "$TURBO_ROOT$/.github/workflows/cargo-test.yml",
+        "$TURBO_ROOT$/tools/testing/ci-workflows/lib/path-filter.sh",
+        "$TURBO_ROOT$/Cargo.toml",
+        "$TURBO_ROOT$/**/*.rs",
+        "$TURBO_ROOT$/platform/core/engine-abi/**"
+      ]
     }
   }
 }

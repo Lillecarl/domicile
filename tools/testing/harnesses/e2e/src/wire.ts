@@ -1606,6 +1606,9 @@ export const chromeMessageSchema = z.union([
     type: z.literal("which_idle_time"),
   }),
   z.object({
+    type: z.literal("which_lock_readouts"),
+  }),
+  z.object({
     topics: z.array(watchTopicSchema),
     type: z.literal("watch"),
   }),
@@ -3138,6 +3141,10 @@ export const hostMessageSchema = z.union([
     local_seconds: z.number().int().min(0),
     seconds: z.number().int().min(0),
     type: z.literal("idle_time"),
+  }),
+  z.object({
+    readouts: z.array(lockReadoutSchema),
+    type: z.literal("lock_readouts"),
   }),
   z.object({
     refused: z

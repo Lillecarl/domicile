@@ -6,9 +6,9 @@ use std::path::PathBuf;
 
 use domicile_protocol::{
     AgentReach, ConfigKey, ConfigOverride, DeskRect, DeskShot, DesktopStatus, DisplayChange,
-    EmulatedInput, HostMessage, KnownAgents, ListedDisplay, ListedInput, ListedWindow, LogLevel,
-    LogLevels, MonitorInfo, Scale, ScriptedRecording, ShellBinding, ShellCommandHelp, Subsystem,
-    Theme, WatchTopic, WindowAct,
+    EmulatedInput, HostMessage, KnownAgents, ListedDisplay, ListedInput, ListedWindow, LockReadout,
+    LogLevel, LogLevels, MonitorInfo, Scale, ScriptedRecording, ShellBinding, ShellCommandHelp,
+    Subsystem, Theme, WatchTopic, WindowAct,
 };
 use serde::{Deserialize, Serialize};
 
@@ -219,6 +219,9 @@ pub enum Request {
     /// Report how long nobody has used the desktop, in whole seconds. Asked
     /// by Electron apps' `powerMonitor.getSystemIdleTime`.
     IdleTime,
+    /// Report the calls a locked desktop still runs for its lock screen, so
+    /// the user can audit them.
+    LockReadouts,
     /// Report the agents let in now and those remembered. Asked by
     /// `domicile-app-host` for Settings › Agents.
     Agents,
@@ -572,6 +575,9 @@ pub enum Response {
 
     /// Answers `idle_time`. See [`HostMessage::IdleTime`](domicile_protocol::HostMessage::IdleTime).
     IdleTime { seconds: u64, local_seconds: u64 },
+
+    /// Answers `lock_readouts`. See [`HostMessage::LockReadouts`](domicile_protocol::HostMessage::LockReadouts).
+    LockReadouts { readouts: Vec<LockReadout> },
 
     /// Answers `agents`.
     Agents { agents: KnownAgents },

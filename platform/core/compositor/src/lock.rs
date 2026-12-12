@@ -17,9 +17,13 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use domicile_host::system::Reach;
+use domicile_host::lock_screen_readouts::{described, Readouts};
+use domicile_host::system::{reach, Reach};
 use domicile_host::unlock_refusals::Refused;
-use domicile_protocol::{HostMessage, Passphrase, UnlockRefusal};
+use domicile_protocol::{
+    HostMessage, Passphrase, SystemError, SystemErrorKind, SystemRequest, UnlockRefusal,
+};
+use tracing::info;
 
 use crate::chrome_connection::ConnectionRequest;
 use crate::client_requests::ClientRequest;
@@ -115,13 +119,23 @@ impl State {
     }
 }
 
+/// The lock's state and the readouts a locked desktop runs, under one mutex,
+/// so a list cannot land after the desktop locks.
+#[derive(Debug)]
+struct Held {
+    state: State,
+    /// One list per desktop: a page reloaded while locked keeps it.
+    readouts: Arc<Readouts>,
+}
+
 /// The screen lock and the verifier that opens it.
 ///
-/// `state` is shared with every [`Seen`]; only `Lock` changes it.
+/// `state` is shared with every [`Seen`]; only `Lock` changes whether it is
+/// locked, and only [`Seen::set_readouts`] changes the readouts.
 pub struct Lock {
     verifier: Arc<dyn Verifier>,
     answer: Arc<dyn Fn(Verdict) + Send + Sync>,
-    state: Arc<Mutex<State>>,
+    state: Arc<Mutex<Held>>,
     backoff: Backoff,
 }
 
@@ -137,7 +151,10 @@ impl Lock {
         Lock {
             verifier: Arc::from(verifier),
             answer: Arc::new(answer),
-            state: Arc::new(Mutex::new(State::Open)),
+            state: Arc::new(Mutex::new(Held {
+                state: State::Open,
+                readouts: Arc::new(Readouts::none()),
+            })),
             backoff: Backoff::default(),
         }
     }
@@ -148,7 +165,8 @@ impl Lock {
     /// passphrase was checked against a verifier the config no longer names.
     /// The wait after refused passphrases stays.
     pub fn rekeyed(&mut self, verifier: Box<dyn Verifier>) {
-        let mut state = self.state.lock().unwrap();
+        let mut held = self.state.lock().unwrap();
+        let state = &mut held.state;
         if let State::Checking { overtaken } = &mut *state {
             *overtaken = true;
         }
@@ -157,10 +175,10 @@ impl Lock {
 
     /// Whether the desktop is locked. See [`State::locked`].
     pub fn locked(&self) -> bool {
-        self.state.lock().unwrap().locked()
+        self.state.lock().unwrap().state.locked()
     }
 
-    /// A read-only view of the state for another thread.
+    /// A view of the state for another thread.
     pub fn seen(&self) -> Seen {
         Seen(Arc::clone(&self.state))
     }
@@ -175,7 +193,8 @@ impl Lock {
     /// make the shell redraw its lock screen and could discard a half-typed
     /// passphrase.
     pub fn shut(&mut self) -> bool {
-        let mut state = self.state.lock().unwrap();
+        let mut held = self.state.lock().unwrap();
+        let state = &mut held.state;
         match *state {
             State::Open if !self.verifier.checks_passphrases() => false,
             State::Open => {
@@ -198,7 +217,8 @@ impl Lock {
     /// An offer at `now` during the wait after refused passphrases is refused
     /// unchecked.
     pub fn offered(&mut self, passphrase: &Passphrase, now: Instant) -> Offer {
-        let mut state = self.state.lock().unwrap();
+        let mut held = self.state.lock().unwrap();
+        let state = &mut held.state;
         let wait = self.backoff.wait(now);
         match *state {
             State::Open => Offer::NothingToOpen,
@@ -229,7 +249,8 @@ impl Lock {
     /// Only one check runs at a time, so a verdict in any other state is a bug.
     /// A refused passphrase starts its wait at `now`.
     pub fn answered(&mut self, verdict: Verdict, now: Instant) -> Unlocking {
-        let mut state = self.state.lock().unwrap();
+        let mut held = self.state.lock().unwrap();
+        let state = &mut held.state;
         match *state {
             State::Open | State::Shut => {
                 unreachable!("a verdict arrives only for the one passphrase being checked")
@@ -275,7 +296,7 @@ impl Lock {
     }
 }
 
-/// A read-only view of the lock state for chrome connection threads.
+/// A view of the lock state for chrome connection threads.
 ///
 /// Some requests are answered on the connection instead of the Wayland thread
 /// (see [`Asked`]). Sharing the lock's state, not a copy, keeps the two in
@@ -286,11 +307,45 @@ impl Lock {
 /// refused, and one sent after `locked: false` is allowed. A request sent
 /// during a check is refused.
 #[derive(Debug, Clone)]
-pub struct Seen(Arc<Mutex<State>>);
+pub struct Seen(Arc<Mutex<Held>>);
 
 impl Seen {
     pub fn locked(&self) -> bool {
-        self.0.lock().unwrap().locked()
+        self.0.lock().unwrap().state.locked()
+    }
+
+    /// What `request` reaches, judged against the readouts in force, or
+    /// `None` while unlocked.
+    pub fn judged(&self, request: &SystemRequest) -> Option<Reach> {
+        let held = self.0.lock().unwrap();
+        held.state.locked().then(|| reach(request, &held.readouts))
+    }
+
+    /// Replaces the readouts, unless the desktop is locked. Judged and
+    /// swapped under one lock, so a list sent as the desktop locks is either
+    /// in force before `locked: true` or refused.
+    pub fn set_readouts(&self, readouts: Readouts) -> Result<(), SystemError> {
+        let mut held = self.0.lock().unwrap();
+        if held.state.locked() {
+            return Err(SystemError {
+                kind: SystemErrorKind::Locked,
+                message: "the desktop is locked".into(),
+            });
+        }
+        info!(
+            entries = readouts.entries().len(),
+            "the shell set the lock readouts"
+        );
+        for entry in described(&readouts) {
+            info!("lock readout: {entry}");
+        }
+        held.readouts = Arc::new(readouts);
+        Ok(())
+    }
+
+    /// The readouts in force, for `domicile lock-readouts`.
+    pub fn readouts(&self) -> Arc<Readouts> {
+        Arc::clone(&self.0.lock().unwrap().readouts)
     }
 }
 
@@ -818,6 +873,112 @@ mod tests {
             .expect("the verifier answers");
         assert_eq!(lock.answered(verdict, Instant::now()), Unlocking::Opened);
         assert!(!seen.locked(), "and the verdict opens it there too");
+    }
+
+    mod readouts {
+        use domicile_host::lock_screen_readouts::Readouts;
+        use domicile_host::system::Reach;
+        use domicile_protocol::{Bus, Passphrase, SystemErrorKind, SystemRequest};
+        use serde_json::json;
+        use std::time::{Duration, Instant};
+
+        use super::{desk, Offer, Unlocking};
+
+        fn battery_read() -> SystemRequest {
+            SystemRequest::DbusCall {
+                bus: Bus::System,
+                destination: "org.freedesktop.UPower".into(),
+                path: "/org/freedesktop/UPower/devices/DisplayDevice".into(),
+                interface: "org.freedesktop.DBus.Properties".into(),
+                member: "GetAll".into(),
+                signature: "s".into(),
+                body: r#"["org.freedesktop.UPower.Device"]"#.into(),
+            }
+        }
+
+        fn battery() -> Readouts {
+            let entry = json!({"call": {"bus": "system",
+                "destination": {"is": "org.freedesktop.UPower"},
+                "path": "/org/freedesktop/UPower/devices/DisplayDevice",
+                "interface": "org.freedesktop.DBus.Properties", "member": "GetAll",
+                "signature": "s", "body": [{"is": "org.freedesktop.UPower.Device"}]}});
+            Readouts::checked(vec![serde_json::from_value(entry).unwrap()]).unwrap()
+        }
+
+        #[test]
+        fn an_open_desk_judges_nothing() {
+            let (lock, _) = desk();
+            assert_eq!(lock.seen().judged(&battery_read()), None);
+        }
+
+        #[test]
+        fn with_no_list_a_locked_desk_runs_no_readout() {
+            let (mut lock, _) = desk();
+            lock.shut();
+            assert_eq!(lock.seen().judged(&battery_read()), Some(Reach::Acts));
+        }
+
+        #[test]
+        fn a_list_set_while_open_is_in_force_once_locked() {
+            let (mut lock, _) = desk();
+            lock.seen().set_readouts(battery()).expect("set while open");
+            lock.shut();
+            assert_eq!(lock.seen().judged(&battery_read()), Some(Reach::Readout));
+        }
+
+        #[test]
+        fn a_locked_desk_refuses_a_list_and_keeps_the_one_before() {
+            let (mut lock, heard) = desk();
+            let seen = lock.seen();
+            seen.set_readouts(battery()).unwrap();
+            lock.shut();
+            let refused = seen.set_readouts(Readouts::none()).unwrap_err();
+            assert_eq!(refused.kind, SystemErrorKind::Locked);
+            assert_eq!(seen.judged(&battery_read()), Some(Reach::Readout));
+
+            assert_eq!(
+                lock.offered(&Passphrase::from("friend"), Instant::now()),
+                Offer::Checking
+            );
+            assert!(
+                seen.set_readouts(Readouts::none()).is_err(),
+                "a desk with a passphrase being checked is still locked"
+            );
+            let verdict = heard.recv_timeout(Duration::from_secs(10)).unwrap();
+            assert_eq!(lock.answered(verdict, Instant::now()), Unlocking::Opened);
+            seen.set_readouts(Readouts::none()).expect("open again");
+        }
+
+        /// One list per desktop: a page that reloads gets another `Seen`, and
+        /// still finds the list and cannot replace it while locked.
+        #[test]
+        fn a_reloaded_page_keeps_the_list() {
+            let (mut lock, _) = desk();
+            lock.seen().set_readouts(battery()).unwrap();
+            lock.shut();
+            let reloaded = lock.seen();
+            assert_eq!(reloaded.judged(&battery_read()), Some(Reach::Readout));
+            assert!(reloaded.set_readouts(Readouts::none()).is_err());
+            assert_eq!(*reloaded.readouts(), battery());
+        }
+
+        /// A list sent as the desk locks is in force before it is locked, or
+        /// refused: never set after.
+        #[test]
+        fn a_list_racing_the_lock_lands_before_it_or_not_at_all() {
+            for _ in 0..200 {
+                let (mut lock, _) = desk();
+                let seen = lock.seen();
+                let setter = std::thread::spawn(move || seen.set_readouts(battery()).is_ok());
+                lock.shut();
+                let set = setter.join().unwrap();
+                let judged = lock.seen().judged(&battery_read());
+                match set {
+                    true => assert_eq!(judged, Some(Reach::Readout)),
+                    false => assert_eq!(judged, Some(Reach::Acts)),
+                }
+            }
+        }
     }
 
     #[test]

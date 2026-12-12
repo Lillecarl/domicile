@@ -42,12 +42,14 @@ export const FIX: Readonly<Record<string, string>> = {
     "Write the data as plain text, or keep it in a file pinned in its package's policy `files` with its sha256 and why.",
   "encoded-text":
     "Write the text plainly. If it has to be escaped, pin the file in its package's policy `files` with its sha256 and why.",
+  "generated-mismatch":
+    "Run `bun run generate` in platform/sdk/core and commit the result. If the gate could not bundle it, the message says why: the layer may bundle only the packages BUNDLED in platform/sdk/core/codegen/generate-engine-layer.ts names, at a registry version bun.lock pins, and may import nothing outside the SDK's src/.",
   "hidden-text":
     "Remove the bidi control, invisible character, carriage return or other line end (end lines with a plain newline). Nothing may allow one.",
   "lookalike-url":
     "Write the host in ASCII (its punycode form if it really is an international domain). Nothing may allow one.",
   minified:
-    "Break the line up, or generate the file from source with a check that proves it (GENERATED), or pin it in its package's policy `files` with its sha256 and why.",
+    "Break the line up, or pin the file in its package's policy `files` with its sha256 and why. A generated file is made from its source by the gate itself (src/generated.ts).",
   "new-code-load":
     "Remove it, or list it in its package's policy `loadsCode`, by its exact text and file, with why and where the code comes from. That policy change is what gets signed.",
   "new-endpoint":

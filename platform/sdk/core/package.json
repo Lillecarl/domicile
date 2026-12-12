@@ -323,18 +323,62 @@
   "name": "@domicile-desktop/sdk",
   "policy": {
     "endpoints": {
+      "https://easylist.to/easylist/easylist.txt": {
+        "kind": "not-fetched",
+        "why": "A default in the config types config-schema.ts holds, generated from platform/core/config's schema. The SDK never fetches it; the engine does (platform/core/config's policy)."
+      },
+      "https://easylist.to/easylist/easyprivacy.txt": {
+        "kind": "not-fetched",
+        "why": "A default in the config types config-schema.ts holds, generated from platform/core/config's schema. The SDK never fetches it; the engine does (platform/core/config's policy)."
+      },
+      "https://github.com/cprussin/domicile-builds/releases/download/ublock-origin-resources-1.77.2/resources.json": {
+        "kind": "not-fetched",
+        "why": "A default in the config types config-schema.ts holds, generated from platform/core/config's schema. The SDK never fetches it; the engine does (platform/core/config's policy)."
+      },
       "https://json-schema.org/draft/2020-12/schema": {
         "kind": "not-fetched",
         "why": "The $schema id of the JSON Schemas the control protocol and config publish. Never fetched."
+      },
+      "https://pgl.yoyo.org/adservers/serverlist.php": {
+        "kind": "not-fetched",
+        "why": "A default in the config types config-schema.ts holds, generated from platform/core/config's schema. The SDK never fetches it; the engine does (platform/core/config's policy)."
+      },
+      "https://secure.fanboy.co.nz/fanboy-cookiemonster.txt": {
+        "kind": "not-fetched",
+        "why": "A default in the config types config-schema.ts holds, generated from platform/core/config's schema. The SDK never fetches it; the engine does (platform/core/config's policy)."
+      },
+      "https://ublockorigin.github.io/uAssets/filters/annoyances-cookies.txt": {
+        "kind": "not-fetched",
+        "why": "A default in the config types config-schema.ts holds, generated from platform/core/config's schema. The SDK never fetches it; the engine does (platform/core/config's policy)."
+      },
+      "https://ublockorigin.github.io/uAssets/filters/badware.txt": {
+        "kind": "not-fetched",
+        "why": "A default in the config types config-schema.ts holds, generated from platform/core/config's schema. The SDK never fetches it; the engine does (platform/core/config's policy)."
+      },
+      "https://ublockorigin.github.io/uAssets/filters/filters.txt": {
+        "kind": "not-fetched",
+        "why": "A default in the config types config-schema.ts holds, generated from platform/core/config's schema. The SDK never fetches it; the engine does (platform/core/config's policy)."
+      },
+      "https://ublockorigin.github.io/uAssets/filters/privacy.txt": {
+        "kind": "not-fetched",
+        "why": "A default in the config types config-schema.ts holds, generated from platform/core/config's schema. The SDK never fetches it; the engine does (platform/core/config's policy)."
+      },
+      "https://ublockorigin.github.io/uAssets/filters/quick-fixes.txt": {
+        "kind": "not-fetched",
+        "why": "A default in the config types config-schema.ts holds, generated from platform/core/config's schema. The SDK never fetches it; the engine does (platform/core/config's policy)."
+      },
+      "https://ublockorigin.github.io/uAssets/filters/unbreak.txt": {
+        "kind": "not-fetched",
+        "why": "A default in the config types config-schema.ts holds, generated from platform/core/config's schema. The SDK never fetches it; the engine does (platform/core/config's policy)."
       }
     },
     "layer": "sdk",
     "loadsCode": {
-      "Bun.build({ entrypoints: [ENTRY], format: \"esm\", minify: true, target: \"browser\", })": {
+      "Bun.build({ entrypoints: [resolve(root, LAYER_ENTRY)], format: \"esm\", macros: false, metafile: true, minify: true, target: \"browser\", } as Parameters<typeof Bun.build>[0])": {
         "files": {
           "codegen/generate-engine-layer.ts": 1
         },
-        "why": "Codegen only: bundles the SDK's layer.ts, minified, into the engine's domicile_layer.js; it runs no plugin and no macro, and nothing it bundles."
+        "why": "Codegen only: bundles the SDK's layer.ts, minified, into the engine's domicile_layer.js; it runs no plugin and no macro (macros: false), and nothing it bundles. The gate runs main's copy on a pull request's sources, confined to them and the bundled packages."
       }
     },
     "network": {

@@ -146,9 +146,8 @@ describe("riskSummary", () => {
     expect(
       summary(
         [
-          {
-            path: "platform/core/engine/tests/test-engine-layer-is-the-sdks.sh",
-          },
+          // Gate code (enforcement) and a tsconfig (build configuration).
+          { path: "tools/security-gate/tsconfig.json" },
         ],
         [],
       ),

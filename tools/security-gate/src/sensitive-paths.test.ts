@@ -3,14 +3,18 @@ import { describe, expect, it } from "bun:test";
 import { policyFindings, sensitivePathFindings } from "./sensitive-paths";
 
 describe("sensitivePathFindings", () => {
-  it("flags a change to CI, to the gate, and to a generated file's check", () => {
+  it("flags a change to CI and to the gate", () => {
     expect(
       sensitivePathFindings([
         { path: ".github/workflows/e2e.yml" },
         { path: "test/security/src/gate.ts" },
         { path: "tools/security-gate/src/gate.ts" },
         { path: "platform/sdk/core/src/policy-schema.ts" },
-        { path: "platform/core/engine/tests/test-engine-layer-is-the-sdks.sh" },
+        { path: "platform/sdk/core/codegen/generate-engine-layer.ts" },
+        { path: "platform/sdk/core/codegen/generate-config.ts" },
+        {
+          path: "platform/sdk/core/tests/test-config-types-match-the-schema.sh",
+        },
         { path: "shells/manganese/shell/src/bar.tsx" },
       ]).map((finding) => finding.path),
     ).toEqual([
@@ -18,7 +22,7 @@ describe("sensitivePathFindings", () => {
       "test/security/src/gate.ts",
       "tools/security-gate/src/gate.ts",
       "platform/sdk/core/src/policy-schema.ts",
-      "platform/core/engine/tests/test-engine-layer-is-the-sdks.sh",
+      "platform/sdk/core/codegen/generate-engine-layer.ts",
     ]);
   });
 

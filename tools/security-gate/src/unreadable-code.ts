@@ -1,41 +1,12 @@
 import type { AddedLine } from "./added-line";
 import type { Finding } from "./finding";
+import { isGenerated } from "./generated";
 import { parsed } from "./use";
 
 /** Images, videos and fonts: binary, but read only by their decoders. */
 const MEDIA = new Bun.Glob(
   "**/*.{png,jpg,jpeg,webp,gif,ico,mp4,webm,woff,woff2,ttf,otf}",
 );
-
-/**
- * Generated files, unreadable by design. Each one's check, which proves it is
- * what its source generates, is a sensitive path (`sensitive-paths.ts`). The
- * capability and endpoint checks read the source instead, in the package it
- * belongs to.
- */
-export const GENERATED: readonly {
-  readonly check: string;
-  readonly file: string;
-}[] = [
-  {
-    check: "platform/core/engine/tests/test-engine-layer-is-the-sdks.sh",
-    file: "platform/core/engine/src/third_party/blink/renderer/modules/domicile/domicile_layer.js",
-  },
-  // The SDK's config types, from platform/core/config's schema: their
-  // defaults name the config's addresses, such as the block lists.
-  {
-    check: "platform/sdk/core/tests/test-config-types-match-the-schema.sh",
-    file: "platform/sdk/core/src/config.ts",
-  },
-  {
-    check: "platform/sdk/core/tests/test-config-types-match-the-schema.sh",
-    file: "platform/sdk/core/src/config-schema.ts",
-  },
-];
-
-/** Whether `path` is one of the {@link GENERATED} files. */
-export const isGenerated = (path: string): boolean =>
-  GENERATED.some(({ file }) => file === path);
 
 const DOCS = new Bun.Glob("**/*.md");
 
@@ -102,10 +73,10 @@ export const unreadableCodeFindings = ({
       rule: "unusual-name",
       why: "Its name holds a control character.",
     }));
-  const generated = new Set(GENERATED.map(({ file }) => file));
-  // Docs are read, not run; a command in them is shown to a person.
+  // Docs are read, not run; a command in them is shown to a person. A
+  // generated file is made from its source instead (generated.ts).
   const source = added.filter(
-    (a) => !generated.has(a.path) && !DOCS.match(a.path),
+    (a) => !isGenerated(a.path) && !DOCS.match(a.path),
   );
   const lineFindings = LINE_RULES.flatMap(({ applies, pattern, rule, why }) =>
     [

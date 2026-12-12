@@ -9,8 +9,9 @@
  * constant holding it, an alias it is imported under, a formatter's line
  * break. A use the reader can't pin to a literal is `{}`, never left out.
  */
+
+import { isGenerated } from "./generated";
 import { isUncounted } from "./package-of";
-import { isGenerated } from "./unreadable-code";
 import type { Use } from "./use";
 import { CPP, GN, isCodeList, RUST, SCRIPT, STANDARD_HEADER } from "./use";
 import { cppUses, gnUses } from "./uses-cpp";

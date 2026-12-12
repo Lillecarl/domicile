@@ -17,6 +17,7 @@ import { endpointFindings } from "./endpoints";
 import { engineFootprintFindings } from "./engine-footprint";
 import { fileModes } from "./file-modes";
 import type { Finding, Findings } from "./finding";
+import { generatedFindings } from "./generated";
 import { hiddenTextFindings } from "./hidden-text";
 import { inPackage, packageOf } from "./package-of";
 import { packageRoots, uncountedPackagesAt } from "./package-uses";
@@ -189,6 +190,13 @@ export const findingsBetween = async (
         policy,
       ),
       ...endpointFindings(added, roots, endpointsIn(policy)),
+      ...(await generatedFindings(
+        to,
+        files.flatMap(({ oldPath, path }) =>
+          oldPath === undefined ? [path] : [path, oldPath],
+        ),
+        trusted,
+      )),
     ],
   };
 };

@@ -65,7 +65,7 @@ describe("unreadableCodeFindings", () => {
     ).toEqual([]);
   });
 
-  it("passes a generated file, whose check is a sensitive path", () => {
+  it("passes a generated file, which the gate makes from its source instead", () => {
     expect(
       flagged([
         {

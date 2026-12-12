@@ -6,7 +6,6 @@ import { HOST_EXPOSERS } from "./host-exposers";
 import { hasDuplicateKey } from "./json-keys";
 import { isUncounted } from "./package-of";
 import { readPolicyChange, rootOfManifest } from "./policy-changes";
-import { GENERATED } from "./unreadable-code";
 
 /**
  * What kind of risk a held path carries, for `approve`'s summary: what a
@@ -129,6 +128,11 @@ const SENSITIVE: readonly {
     why: "A Python file in the engine's tree, which an action runs (or imports beside the script it runs: Python looks in the script's own directory first) on crux at build time, and whose output is compiled into the engine.",
   },
   {
+    glob: new Bun.Glob("platform/sdk/core/codegen/generate-engine-layer.ts"),
+    kind: "enforcement",
+    why: "The gate runs main's copy of it to make the engine's domicile_layer.js and refuses a pull request whose copy differs: a change here decides what the engine runs on every page.",
+  },
+  {
     glob: new Bun.Glob("platform/sdk/core/src/policy-schema.ts"),
     kind: "enforcement",
     why: "It is the policy schema the security gate parses every package's policy with.",
@@ -183,11 +187,6 @@ const SENSITIVE: readonly {
     kind: "build-config",
     why: "Cargo reads it when CI builds on crux: a rustc-wrapper, linker, runner or [env] there runs or steers any program.",
   },
-  ...GENERATED.map(({ check }) => ({
-    glob: new Bun.Glob(check),
-    kind: "enforcement" as const,
-    why: "It proves a generated file, which the gate does not read, is what its source generates.",
-  })),
 ];
 
 // A package's policy is the `policy` key of its package.json.

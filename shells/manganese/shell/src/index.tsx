@@ -10,6 +10,10 @@ import type { WallpapersOptions } from "@domicile-desktop/manganese-wallpaper/wa
 import { wallpapersSchema } from "@domicile-desktop/manganese-wallpaper/wallpapers";
 import type { FloatingOptions } from "@domicile-desktop/manganese-window-management/floating/floating-rules";
 import { floatingRulesSchema } from "@domicile-desktop/manganese-window-management/floating/floating-rules";
+import type {
+  TabControls,
+  TabRailControls,
+} from "@domicile-desktop/manganese-window-management/title-controls";
 import type { ShellKeybindings } from "@domicile-desktop/sdk/own-keybindings";
 import type { Shell as ShellModule } from "@domicile-desktop/sdk/shell";
 import {
@@ -70,6 +74,19 @@ export type ManganeseOptions = {
    */
   readonly keybindings?: ShellKeybindings;
   /**
+   * The controls at the end of every tab: `onHover`, shown under the pointer
+   * (defaults to float and maximize), and `always` (defaults to close). See
+   * `@domicile-desktop/manganese-window-management`'s
+   * `docs/WINDOW-MANAGEMENT.md#tab-controls`.
+   */
+  readonly tab?: Partial<TabControls>;
+  /**
+   * The controls on a tab rail: `afterTabs`, just past the last tab (defaults
+   * to the new-tab button), and `end`, at its far end (defaults to the group's
+   * float and maximize). See `docs/WINDOW-MANAGEMENT.md#tab-controls`.
+   */
+  readonly tabRail?: Partial<TabRailControls>;
+  /**
    * Overrides of manganese's design tokens, such as
    * `{ colors: { background: "#000000" } }`: a value for every condition, or
    * one per condition. The config's `shell_options.theme` goes over it. See
@@ -99,6 +116,8 @@ export const runManganese = (options: ManganeseOptions = {}): ShellModule => {
       floating={floating}
       inboxes={options.inboxes}
       keybindings={options.keybindings}
+      tab={options.tab}
+      tabRail={options.tabRail}
       themeOverrides={themeOverrides}
       wallpapers={wallpapers}
     />

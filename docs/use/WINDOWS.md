@@ -42,6 +42,55 @@ fullscreen and close it. In a tabbed group the title bars are the tabs.
   joins the group.
 - Drag a tab along its strip to reorder it, or off the strip to pull it out.
 
+### Change a tab's buttons
+
+A [config module](CONFIGURE.md#a-config-module) sets the buttons on tabs and
+on a group's strip of tabs, the tab rail:
+
+| Option | Where | Default |
+|---|---|---|
+| `tab.onHover` | A tab's end, under the pointer; always on a window's own bar | Float, maximize |
+| `tab.always` | A tab's end | Close |
+| `tabRail.afterTabs` | Just past the last tab | **+** |
+| `tabRail.end` | The rail's far end | Float group, maximize group |
+
+A list left out keeps its default. A hidden tab shows only `tab.always`, under
+the pointer. This makes **+** open a start page, adds a button for a new
+terminal, and drops the float buttons:
+
+```tsx
+import { runManganese } from "@domicile-desktop/manganese";
+import { MaximizeTabButton } from "@domicile-desktop/manganese-window-management/TabButtons";
+import {
+  MaximizeGroupButton,
+  NewTabButton,
+} from "@domicile-desktop/manganese-window-management/TabRailButtons";
+
+export const Shell = runManganese({
+  tab: { onHover: [<MaximizeTabButton key="max" />] },
+  tabRail: {
+    afterTabs: [
+      <NewTabButton key="new" run={["open", "file:///home/me/start.html"]} />,
+      <NewTabButton key="term" label="New terminal" run={["exec", "foot"]} />,
+    ],
+    end: [<MaximizeGroupButton key="max" />],
+  },
+});
+```
+
+- `NewTabButton`'s `run` runs that [`domicile` command](../CLI.md) after
+  focusing the group's open tab, so a window it opens joins the group. Without
+  it, the button opens the launcher. `label` names it; it defaults to "New
+  tab".
+- Manganese's buttons: `FloatTabButton`, `MaximizeTabButton` and
+  `CloseTabButton` for a tab; `NewTabButton`, `FloatGroupButton` and
+  `MaximizeGroupButton` for the rail.
+- A button of your own acts on its tab with `useTab()`
+  (`@domicile-desktop/manganese-window-management/tab-context`), or on its
+  group with `useTabRail()` (`.../tab-rail-context`).
+- The rail keeps 72px past its last tab. Wider controls overlap the last tab
+  once the tabs fill the rail.
+
 ## Floating
 
 - Meta+Shift+Tab floats a window above the others, or tiles it again.

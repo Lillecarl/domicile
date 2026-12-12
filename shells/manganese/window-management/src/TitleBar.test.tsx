@@ -14,6 +14,8 @@ import { recordedSettles } from "./recorded-settles.fixture";
 import { SettleHandoffs } from "./SettleHandoffs";
 import { SlidingScreen } from "./sliding-screen";
 import { TitleBar } from "./TitleBar";
+import { useTab } from "./tab-context";
+import { TitleControlsContext, titleControlsOf } from "./title-controls";
 import type { StripPlace } from "./tree/frames";
 import { Layout } from "./tree/node";
 
@@ -859,6 +861,42 @@ describe("TitleBar", () => {
       expect(open.queryByRole("button", { name: "Float" })).not.toBeNull();
     });
 
+    it("shows the config's controls in place of manganese's", () => {
+      const { queryByRole } = render(
+        <TitleControlsContext
+          value={titleControlsOf({ always: [<Pin key="pin" />], onHover: [] })}
+        >
+          <TitleBar
+            {...barProps}
+            strip={{ ...MIDDLE_TAB, open: true }}
+            tabbed={Layout.Tabbed}
+          />
+        </TitleControlsContext>,
+      );
+
+      expect(queryByRole("button", { name: "Pin" })).not.toBeNull();
+      expect(queryByRole("button", { name: "Close" })).toBeNull();
+      expect(queryByRole("button", { name: "Float" })).toBeNull();
+    });
+
+    it("hands its controls the window they act on", async () => {
+      await new Promise<void>((resolve) => {
+        const { getByRole } = render(
+          <TitleControlsContext
+            value={titleControlsOf({ onHover: [<Pin key="pin" />] })}
+          >
+            <TitleBar
+              {...barProps}
+              onFloat={resolve}
+              strip={{ ...MIDDLE_TAB, open: true }}
+              tabbed={Layout.Tabbed}
+            />
+          </TitleControlsContext>,
+        );
+        fireEvent.click(getByRole("button", { name: "Pin" }));
+      });
+    });
+
     it("shows its whole title and its page's description while the pointer rests on it", async () => {
       const { getByText } = tab({
         description: "The Rust standard library",
@@ -1130,3 +1168,13 @@ describe("TitleBar", () => {
     });
   });
 });
+
+/** A control of the config's own, which floats the window. */
+const Pin = () => {
+  const { toggleFloating } = useTab();
+  return (
+    <button onClick={toggleFloating} type="button">
+      Pin
+    </button>
+  );
+};

@@ -394,6 +394,22 @@ describe("the desk's browser windows", () => {
     y: 0,
   };
 
+  it("runs the domicile command a tab strip's control names", () => {
+    const { host, result } = desktop([LEFT]);
+    host.lists([EXAMPLE]);
+
+    act(() => {
+      result.current.act(
+        WindowAction.NewTabRun(browserWindowId("1"), [
+          "open",
+          "file:///start.html",
+        ]),
+      );
+    });
+
+    expect(host.spawned).toEqual([["domicile", "open", "file:///start.html"]]);
+  });
+
   it("leave the user's keyboard where it is when one an agent holds asks for it", () => {
     // A page an agent drives asks to be in front when the agent focuses a
     // field in it.

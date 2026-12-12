@@ -354,6 +354,28 @@ such as a Slack huddle.
   whole group (`StripButtons.tsx`). Float selects the group as Meta+A does.
   Fullscreen focuses the strip's open tab and leaves the selection on it.
 - A hidden tab shows only its close button. Dividers separate hidden tabs.
+
+### Tab controls
+
+The buttons above are each bar's and strip's defaults (`title-controls.tsx`).
+`runManganese`'s `tab` and `tabRail` options, or `Shell`'s props of the same
+names, replace any list:
+
+- `tab.onHover`: on the open tab under the pointer or keyboard, and always on
+  a window's own bar unless it is under 10rem wide. A hidden tab leaves them
+  out. Defaults to `FloatTabButton` and `MaximizeTabButton`.
+- `tab.always`: on every tab, a hidden one's under the pointer. Defaults to
+  `CloseTabButton`.
+- `tabRail.afterTabs`: past the last tab, easing along with it. Defaults to
+  `NewTabButton`.
+- `tabRail.end`: at the strip's far end. Defaults to `FloatGroupButton` and
+  `MaximizeGroupButton`.
+- A tab's controls read it with `useTab()` (`tab-context.ts`); a strip's with
+  `useTabRail()` (`tab-rail-context.ts`). `run(args)` focuses the strip's
+  open tab, as "+" does, and starts `domicile <args>` (`NewTabRun`), so a
+  window the command opens joins the strip. `NewTabButton`'s `run` calls it.
+- The strip keeps 72px past its last tab (`STRIP_END` in `tree/frames.ts`)
+  whatever its controls are.
 - A tab for a nested container shows the name of its last-focused window, an
   icon for its layout and its window count.
 - A shown nested container sits in a well under its tab, in the open tab's

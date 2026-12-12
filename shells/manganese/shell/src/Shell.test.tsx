@@ -18,6 +18,8 @@ import {
   SURFACE_TUCK,
   TITLE_BAR,
 } from "@domicile-desktop/manganese-window-management/rect";
+import { NewTabButton } from "@domicile-desktop/manganese-window-management/TabRailButtons";
+import type { TabRailControls } from "@domicile-desktop/manganese-window-management/title-controls";
 import { GrabCursor } from "@domicile-desktop/manganese-window-management/useGrabCursor";
 import { movingStyles } from "@domicile-desktop/manganese-window-management/window-styles";
 import { APP_TAG_NAME } from "@domicile-desktop/sdk/app-element";
@@ -292,6 +294,7 @@ const renderingShell = async (
   keybindings: ShellKeybindings = MANGANESE_KEYS,
   inboxes?: readonly Inbox[],
   strict = true,
+  tabRail?: Partial<TabRailControls>,
 ) => {
   domicile = new Desk();
   if (desktop !== undefined) {
@@ -308,6 +311,7 @@ const renderingShell = async (
           bar={bar}
           inboxes={inboxes}
           keybindings={keybindings}
+          tabRail={tabRail}
           theme={standaloneThemeSource()}
         />
       </DomicileProvider>,
@@ -2369,6 +2373,29 @@ describe("Shell", () => {
           name: "Open an app, a file, a URL, or search",
         }),
       ).toBeVisible();
+    });
+
+    it("runs the domicile command the config's new-tab button names", async () => {
+      const user = userEvent.setup();
+      await renderingShell([LEFT], undefined, MANGANESE_KEYS, undefined, true, {
+        afterTabs: [
+          <NewTabButton key="new" run={["open", "file:///start.html"]} />,
+        ],
+      });
+      clientAppears("term");
+
+      await user.click(screen.getByRole("button", { name: "New tab" }));
+
+      expect(
+        domicile.calls.flatMap(([kind, argv]) =>
+          kind === "spawn" ? [argv] : [],
+        ),
+      ).toEqual([["domicile", "open", "file:///start.html"]]);
+      expect(
+        screen.queryByRole("combobox", {
+          name: "Open an app, a file, a URL, or search",
+        }),
+      ).toBeNull();
     });
 
     it("takes the window away when the client goes", async () => {

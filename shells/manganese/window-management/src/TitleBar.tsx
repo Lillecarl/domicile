@@ -1,14 +1,10 @@
-import { AnimatedCloseIcon } from "@domicile-desktop/sdk-component-library/AnimatedCloseIcon";
-import { AnimatedFloatIcon } from "@domicile-desktop/sdk-component-library/AnimatedFloatIcon";
 import type { GroupLayout } from "@domicile-desktop/sdk-component-library/AnimatedLayoutIcon";
 import { AnimatedLayoutIcon } from "@domicile-desktop/sdk-component-library/AnimatedLayoutIcon";
-import { AnimatedMaximizeIcon } from "@domicile-desktop/sdk-component-library/AnimatedMaximizeIcon";
-import { Button } from "@domicile-desktop/sdk-component-library/Button";
 import { PopupBoundary } from "@domicile-desktop/sdk-component-library/PopupBoundary";
 import { Tooltip } from "@domicile-desktop/sdk-component-library/Tooltip";
 import { AppWindowIcon } from "@phosphor-icons/react/dist/ssr/AppWindow";
 import type { ReactElement, PointerEvent as ReactPointerEvent } from "react";
-import { useContext, useRef, useState } from "react";
+import { Children, useContext, useMemo, useRef, useState } from "react";
 
 import { css, cva, cx } from "../styled-system/css";
 import { hstack, vstack } from "../styled-system/patterns";
@@ -18,6 +14,8 @@ import { CROSSING, raised } from "./placement";
 import type { Rect } from "./rect";
 import type { Restack } from "./restacking";
 import { SlidingScreen } from "./sliding-screen";
+import { TabContext } from "./tab-context";
+import { TitleControlsContext } from "./title-controls";
 import type { TitleFocus } from "./title-focus";
 import type { StripPlace, TabLayout } from "./tree/frames";
 import { Layout } from "./tree/node";
@@ -224,6 +222,18 @@ export const TitleBar = ({
   const shownDepth = shownAt(depth);
   const lowered = useLowered(shownDepth);
   const sliding = useContext(SlidingScreen);
+  const { tab: controls } = useContext(TitleControlsContext);
+  const tab = useMemo(
+    () => ({
+      close: onClose,
+      floating,
+      fullscreen,
+      toggleFloating: onFloat,
+      toggleFullscreen: onFullscreen,
+      window,
+    }),
+    [floating, fullscreen, onClose, onFloat, onFullscreen, window],
+  );
   useSettling({
     dragged: dragging,
     element,
@@ -351,40 +361,26 @@ export const TitleBar = ({
           >
             <Fill {...fill} edge="none" inner />
             {/*
-            A hidden tab only offers to close, as in a browser. A narrow bar
-            drops these too. A tab shows its buttons only under the pointer or
-            keyboard, so its title has the room the rest of the time.
+            A hidden tab only offers its `always` controls, as a browser's
+            offers only to close. A narrow bar drops the `onHover` ones too. A
+            tab shows its controls only under the pointer or keyboard, so its
+            title has the room the rest of the time.
           */}
-            {!hidden && (
-              <span
-                className={cx(
-                  extraControlStyles,
-                  strip !== undefined && onHoverStyles,
-                )}
-              >
-                <Button
-                  label={floating ? "Tile" : "Float"}
-                  onClick={onFloat}
-                  size="sm"
-                  variant="ghost"
+            <TabContext value={tab}>
+              {!hidden && (
+                <span
+                  className={cx(
+                    extraControlStyles,
+                    strip !== undefined && onHoverStyles,
+                  )}
                 >
-                  <AnimatedFloatIcon floating={floating} size={14} />
-                </Button>
-                <Button
-                  label={fullscreen ? "Restore" : "Maximize"}
-                  onClick={onFullscreen}
-                  size="sm"
-                  variant="ghost"
-                >
-                  <AnimatedMaximizeIcon maximized={fullscreen} size={14} />
-                </Button>
+                  {Children.toArray(controls.onHover)}
+                </span>
+              )}
+              <span className={cx(alwaysStyles, hidden && onHoverStyles)}>
+                {Children.toArray(controls.always)}
               </span>
-            )}
-            <span className={cx(closeStyles, hidden && onHoverStyles)}>
-              <Button label="Close" onClick={onClose} size="sm" variant="ghost">
-                <AnimatedCloseIcon size={14} />
-              </Button>
-            </span>
+            </TabContext>
           </span>
         </div>
       </TabTooltip>
@@ -889,7 +885,7 @@ const onHoverStyles = css({
 
 // A flex box rather than a line box, whose strut sat the close button above
 // the bar's middle.
-const closeStyles = css({ display: "flex" });
+const alwaysStyles = css({ display: "flex" });
 
 // Hidden in a bar too narrow to keep its title beside them. The bar is the
 // query container (see `barStyles` and `tabStyles`).

@@ -1,6 +1,5 @@
-import { AnimatedPlusIcon } from "@domicile-desktop/sdk-component-library/AnimatedPlusIcon";
-import { Button } from "@domicile-desktop/sdk-component-library/Button";
-import { useContext, useRef } from "react";
+import type { ReactNode } from "react";
+import { Children, useContext, useMemo, useRef } from "react";
 
 import { cva, cx } from "../styled-system/css";
 import { flex } from "../styled-system/patterns";
@@ -12,7 +11,9 @@ import type { Restack } from "./restacking";
 import { StripButtons } from "./StripButtons";
 import { StripEnd } from "./StripEnd";
 import { SlidingScreen } from "./sliding-screen";
+import { TabRailContext } from "./tab-rail-context";
 import type { Aim, DropTargets } from "./tiled/aim";
+import { TitleControlsContext } from "./title-controls";
 import type { StripGroup } from "./tree/frames";
 import { useLowered } from "./useLowered";
 import type { Settler } from "./useSettling";
@@ -78,8 +79,10 @@ type Props = {
   onMove: (x: number, y: number) => void;
   /** A move of the group was pulled. See `StripEnd`. */
   onPull: () => void;
-  /** Opens a tab past the last one. */
+  /** Opens a tab past the last one, from the launcher. */
   onNewTab: () => void;
+  /** Runs `domicile <args>` for a tab past the last one. See `TabRail.run`. */
+  onRun: (args: readonly string[]) => void;
   /** The open window's restack animation, which the strip plays too. */
   restack?: Restack | undefined;
   /** Eases the strip into a new box; see `useSettling`. */
@@ -90,8 +93,8 @@ type Props = {
 
 /**
  * The tab strip of a tabbed or stacking group: one box behind every tab in
- * it, with the strip's edges, and its end's new-tab button, group buttons and
- * drag handle.
+ * it, with the strip's edges, and its end's controls (`TitleControls`'
+ * `tabRail`) and drag handle.
  *
  * Its tabs are drawn over it, each by its own window (see `TitleBar`), so a
  * tab keeps its element when it moves to another strip. The strip is drawn by
@@ -137,11 +140,25 @@ const PlacedStrip = ({
   onMove,
   onNewTab,
   onPull,
+  onRun,
   restack,
   settler,
   targets,
 }: Props) => {
   const element = useRef<HTMLDivElement>(null);
+  const { tabRail } = useContext(TitleControlsContext);
+  const floating = float !== undefined;
+  const rail = useMemo(
+    () => ({
+      floating,
+      fullscreen,
+      newTab: onNewTab,
+      run: onRun,
+      toggleFloating: onFloat,
+      toggleFullscreen: onFullscreen,
+    }),
+    [floating, fullscreen, onFloat, onFullscreen, onNewTab, onRun],
+  );
   const origin = originOf(frame, box);
   const leaving = isLeaving(motion);
   const playing = stripMotion(motion);
@@ -182,7 +199,7 @@ const PlacedStrip = ({
       }}
     >
       {end !== undefined && (
-        <>
+        <TabRailContext value={rail}>
           <StripEnd
             float={float}
             fullscreen={fullscreen}
@@ -196,20 +213,14 @@ const PlacedStrip = ({
             rect={within(end, box)}
             targets={targets}
           />
-          <NewTab
+          <AfterTabs
             at={within(end, box)}
+            controls={tabRail.afterTabs}
             divided={endDivided}
-            onNewTab={onNewTab}
             settler={settler}
           />
-          <StripButtons
-            floating={float !== undefined}
-            fullscreen={fullscreen}
-            onFloat={onFloat}
-            onFullscreen={onFullscreen}
-            rect={within(end, box)}
-          />
-        </>
+          <StripButtons controls={tabRail.end} rect={within(end, box)} />
+        </TabRailContext>
       )}
     </div>
   );
@@ -242,40 +253,39 @@ const stripKeyOf = ({ wells }: StripGroup, window: string): string =>
   `strip:${wells.toString()}:${window}`;
 
 /**
- * The new-tab button at the start of the strip's end, `at`. It eases along the
- * strip as tabs open and close before it, as the tabs do. A divided button
- * draws a divider before it, as a hidden tab does (see `TitleBar`).
+ * The controls at the start of the strip's end, `at`: by default, the new-tab
+ * button. They ease along the strip as tabs open and close before them, as the
+ * tabs do. Divided, they draw a divider before them, as a hidden tab does (see
+ * `TitleBar`).
  */
-const NewTab = ({
+const AfterTabs = ({
   at,
+  controls,
   divided,
-  onNewTab,
   settler,
 }: {
   at: Rect;
+  controls: readonly ReactNode[];
   divided: boolean;
-  onNewTab: () => void;
   settler: Settler | undefined;
 }) => {
   const element = useRef<HTMLSpanElement>(null);
-  // A point: the button keeps its size.
+  // A point: the controls keep their size.
   const point = { height: 1, width: 1, x: at.x, y: at.y };
   useSettling({ element, origin: CORNER, rect: point, settler, still: false });
   return (
     // A press here must not drag the group.
     <span
-      className={newTabStyles}
+      className={afterTabsStyles}
+      data-after-tabs
       data-divided={divided || undefined}
-      data-new-tab
       onPointerDown={(event) => {
         event.stopPropagation();
       }}
       ref={element}
       style={{ insetInlineStart: `${at.x.toString()}px` }}
     >
-      <Button label="New tab" onClick={onNewTab} size="xs" variant="ghost">
-        <AnimatedPlusIcon size={12} />
-      </Button>
+      {Children.toArray(controls)}
     </span>
   );
 };
@@ -313,10 +323,10 @@ const stripStyles = cva({
 /**
  * Level with the tabs, which sit below the strip's top inset and the tab
  * face's `tabInset` above its bottom row, and centered as `StripButtons`
- * centers the group buttons. `tabGap` before it, as before a tab. A divided
- * button's divider matches a hidden tab's, at the same height on the strip.
+ * centers its controls. `tabGap` before it, as before a tab. A divided end's
+ * divider matches a hidden tab's, at the same height on the strip.
  */
-const newTabStyles = flex({
+const afterTabsStyles = flex({
   "&[data-divided]::before": {
     backgroundColor: "borderStrong",
     content: '""',

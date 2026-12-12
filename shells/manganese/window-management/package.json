@@ -64,7 +64,12 @@
     "./screens/useScreenFollowsPointer": "./src/screens/useScreenFollowsPointer.ts",
     "./screens/useShared": "./src/screens/useShared.ts",
     "./screens/useStageScreens": "./src/screens/useStageScreens.ts",
+    "./TabButtons": "./src/TabButtons.tsx",
+    "./TabRailButtons": "./src/TabRailButtons.tsx",
+    "./tab-context": "./src/tab-context.ts",
+    "./tab-rail-context": "./src/tab-rail-context.ts",
     "./tiled/aim": "./src/tiled/aim.ts",
+    "./title-controls": "./src/title-controls.tsx",
     "./travel": "./src/travel.ts",
     "./tree/path": "./src/tree/path.ts",
     "./unseen": "./src/unseen.ts",
@@ -103,7 +108,7 @@
         "files": {
           "src/useWindows.ts": 2
         },
-        "why": "Starts what the user picked: a launcher entry's command, or the terminal the desk's config names."
+        "why": "Starts what the user picked: a launcher entry's command, the terminal the desk's config names, or the domicile command a tab rail control in the config names."
       },
       "domicile-history": {
         "files": {

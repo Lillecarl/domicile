@@ -1375,6 +1375,9 @@ const stageActionsOf = (
   onNewTab: (id: string) => {
     act(WindowAction.NewTabPressed(id));
   },
+  onNewTabRun: (id: string, args: readonly string[]) => {
+    act(WindowAction.NewTabRun(id, args));
+  },
   onPageFullscreen: (id: string, fullscreen: boolean) => {
     act(WindowAction.PageFullscreened(id, fullscreen));
   },

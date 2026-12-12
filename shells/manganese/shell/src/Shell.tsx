@@ -6,6 +6,14 @@ import type { Wallpapers } from "@domicile-desktop/manganese-wallpaper/wallpaper
 import type { FloatingRules } from "@domicile-desktop/manganese-window-management/floating/floating-rules";
 import { DEFAULT_KEYBINDINGS } from "@domicile-desktop/manganese-window-management/keyboard/commands";
 import { hostDisplays } from "@domicile-desktop/manganese-window-management/screens/host-displays";
+import type {
+  TabControls,
+  TabRailControls,
+} from "@domicile-desktop/manganese-window-management/title-controls";
+import {
+  TitleControlsContext,
+  titleControlsOf,
+} from "@domicile-desktop/manganese-window-management/title-controls";
 import type { ShellKeybindings } from "@domicile-desktop/sdk/own-keybindings";
 import { DisplayProvider } from "@domicile-desktop/sdk-component-library/DisplayProvider";
 import { Provider } from "@domicile-desktop/sdk-component-library/Provider";
@@ -30,6 +38,10 @@ type Props = {
   inboxes?: readonly Inbox[] | undefined;
   /** The keys this desktop binds, under the config's. Defaults to sway's. */
   keybindings?: ShellKeybindings | undefined;
+  /** The controls at a tab's end. Each list defaults to manganese's. */
+  tab?: Partial<TabControls> | undefined;
+  /** The controls on a tab rail. Each list defaults to manganese's. */
+  tabRail?: Partial<TabRailControls> | undefined;
   /**
    * The source of the theme, and where the bar's toggle sends changes.
    *
@@ -53,6 +65,8 @@ export const Shell = ({
   floating = NO_FLOATING_RULES,
   inboxes = NO_INBOXES,
   keybindings = DEFAULT_SHELL_KEYBINDINGS,
+  tab,
+  tabRail,
   theme,
   themeOverrides = NO_THEME_OVERRIDES,
   wallpapers = DEFAULT_WALLPAPERS,
@@ -60,18 +74,22 @@ export const Shell = ({
   const domicile = useDomicile();
   // Once per desktop: the provider re-registers when the source changes.
   const displays = useMemo(() => hostDisplays(domicile), [domicile]);
+  // Once per change: every tab and strip draws again when it changes.
+  const controls = useMemo(() => titleControlsOf(tab, tabRail), [tab, tabRail]);
   return (
     <Provider theme={theme}>
       <DisplayProvider source={displays}>
-        <Desktop
-          applications={applications}
-          bar={bar}
-          floating={floating}
-          inboxes={inboxes}
-          keybindings={keybindings}
-          themeOverrides={themeOverrides}
-          wallpapers={wallpapers}
-        />
+        <TitleControlsContext value={controls}>
+          <Desktop
+            applications={applications}
+            bar={bar}
+            floating={floating}
+            inboxes={inboxes}
+            keybindings={keybindings}
+            themeOverrides={themeOverrides}
+            wallpapers={wallpapers}
+          />
+        </TitleControlsContext>
       </DisplayProvider>
     </Provider>
   );

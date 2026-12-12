@@ -510,6 +510,7 @@ export enum WindowActionKind {
   MediaKeyPressed,
   ModeSet,
   ModeSwapped,
+  NewTabRun,
   NewTabPressed,
   NightLightToggled,
   NotificationsCleared,
@@ -977,14 +978,25 @@ export const WindowAction = {
   /** `focus mode_toggle`: switch focus between floating and tiled windows. */
   ModeSwapped: () => ({ kind: WindowActionKind.ModeSwapped as const }),
 
+  NewTabPressed: (id: string) => ({
+    id,
+    kind: WindowActionKind.NewTabPressed as const,
+  }),
+
   /**
    * The new-tab button at the end of the strip that holds tab `id`. Focuses
    * the strip's open tab, so the window launched opens beside it, and opens
    * the launcher.
    */
-  NewTabPressed: (id: string) => ({
+  /**
+   * A control on the strip that holds tab `id` ran `domicile <args>`, such as
+   * `open <url>`. Focuses the strip's open tab, so a window the command opens
+   * joins the strip beside it. `useWindows` runs it.
+   */
+  NewTabRun: (id: string, args: readonly string[]) => ({
+    args,
     id,
-    kind: WindowActionKind.NewTabPressed as const,
+    kind: WindowActionKind.NewTabRun as const,
   }),
 
   /** `night-light`. The shell turns the night light on or off. */
@@ -1795,6 +1807,12 @@ const reduceAction = (
         ...state,
         launcherOpen: false,
         newTabAt: { edge: action.edge, target: action.target },
+      };
+    }
+    case WindowActionKind.NewTabRun: {
+      return {
+        ...reachWindow(state, openTabBeside(state, action.id)),
+        launcherOpen: false,
       };
     }
     case WindowActionKind.NewTabPressed: {

@@ -145,6 +145,9 @@ export const useWindows = (
       if (action.kind === WindowActionKind.AppLaunched) {
         launchApp(domicile, action.command);
       }
+      if (action.kind === WindowActionKind.NewTabRun) {
+        launchApp(domicile, ["domicile", ...action.args]);
+      }
       if (action.kind === WindowActionKind.ClipboardSearched) {
         // From a private window, the search stays private.
         const url = clipboardUrl(domicile);
@@ -459,8 +462,9 @@ const reopenFrom = (
 };
 
 /**
- * Starts `command`, a launcher entry's, for the launcher and for `reopen`
- * starting a closed window's app again.
+ * Starts `command`: a launcher entry's, for the launcher and for `reopen`
+ * starting a closed window's app again, or a tab rail control's `domicile`
+ * command.
  */
 const launchApp = (
   domicile: Pick<Domicile, "processes">,

@@ -2934,6 +2934,23 @@ describe("the launcher", () => {
     expect(activeIdOf(state)).toBe(APP("editor"));
   });
 
+  it("stays shut when a tab strip's control runs a command, on the strip's open tab", () => {
+    // What the command opens opens beside the focused window, so it joins the
+    // strip.
+    const state = reduce(
+      desktop("kitty", "editor"),
+      WindowAction.LayoutSet(Layout.SplitH),
+      WindowAction.ContainerSplit(Axis.Vertical),
+      WindowAction.AppAppeared("mail", "mail"),
+      WindowAction.FocusStepped(Direction.Left),
+      WindowAction.FocusStepped(Direction.Left),
+      WindowAction.NewTabRun(APP("mail"), ["open", "https://example.com/"]),
+    );
+
+    expect(state.launcherOpen).toBe(false);
+    expect(activeIdOf(state)).toBe(APP("editor"));
+  });
+
   it("shuts when it is dismissed, however many times", () => {
     // Escape and a backdrop click both report a close, and the dialog also
     // reports its own closing, so dismissing a closed launcher must be a no-op.

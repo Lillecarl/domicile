@@ -5,7 +5,11 @@ import { css } from "../styled-system/css";
 import { recordedSettles } from "./recorded-settles.fixture";
 import { SettleHandoffs } from "./SettleHandoffs";
 import { SlidingScreen } from "./sliding-screen";
+import { NewTabButton } from "./TabRailButtons";
 import { TabStrip } from "./TabStrip";
+import { useTabRail } from "./tab-rail-context";
+import { TitleControlsContext, titleControlsOf } from "./title-controls";
+import { Layout, LayoutNode } from "./tree/node";
 
 loadEmittedStylesheet(
   document,
@@ -17,6 +21,21 @@ const BOX = { height: 30, width: 1000, x: 100, y: 50 };
 const END = { height: 30, width: 520, x: 580, y: 50 };
 /** The group's whole box, which the strip turns about with it. */
 const FRAME = { height: 600, width: 1000, x: 100, y: 50 };
+
+/** The float holding the group, for a floating strip. */
+const FLOAT = {
+  bare: false,
+  depth: 1,
+  height: 600,
+  root: LayoutNode.Container(Layout.Tabbed, [
+    LayoutNode.Window("a"),
+    LayoutNode.Window("b"),
+  ]),
+  scratchpad: false,
+  width: 1000,
+  x: 100,
+  y: 50,
+};
 
 const nothing = () => undefined;
 
@@ -42,6 +61,7 @@ const stripProps = {
   onMove: nothing,
   onNewTab: nothing,
   onPull: nothing,
+  onRun: nothing,
   targets: { floats: [], screens: [], tabs: [], windows: [] },
 } as const;
 
@@ -369,7 +389,7 @@ describe("TabStrip", () => {
         const { container } = render(
           <TabStrip {...stripProps} onNewTab={resolve} />,
         );
-        expect(partOf(container, "[data-new-tab]")).toHaveStyle({
+        expect(partOf(container, "[data-after-tabs]")).toHaveStyle({
           insetInlineStart: "480px",
         });
       });
@@ -381,13 +401,13 @@ describe("TabStrip", () => {
       expect(
         partOf(
           render(<TabStrip {...stripProps} endDivided />).container,
-          "[data-new-tab]",
+          "[data-after-tabs]",
         ),
       ).toHaveAttribute("data-divided");
       expect(
         partOf(
           render(<TabStrip {...stripProps} />).container,
-          "[data-new-tab]",
+          "[data-after-tabs]",
         ),
       ).not.toHaveAttribute("data-divided");
     });
@@ -395,7 +415,7 @@ describe("TabStrip", () => {
     it("centers the new-tab button level with the group buttons", () => {
       const { container, getByRole } = render(<TabStrip {...stripProps} />);
       const newTab = globalThis.getComputedStyle(
-        partOf(container, "[data-new-tab]"),
+        partOf(container, "[data-after-tabs]"),
       );
       const buttons = globalThis.getComputedStyle(
         parentOf(getByRole("button", { name: "Float group" })),
@@ -409,10 +429,10 @@ describe("TabStrip", () => {
     });
 
     // As a tab in its slot; see `tabSlotStyles` in `TitleBar`.
-    it("spaces the new-tab button from the last tab as tabs are spaced", () => {
+    it("spaces the after-tabs controls from the last tab as tabs are spaced", () => {
       const { className } = partOf(
         render(<TabStrip {...stripProps} />).container,
-        "[data-new-tab]",
+        "[data-after-tabs]",
       );
 
       expect(className).toContain(css({ paddingInlineStart: "tabGap" }));
@@ -462,6 +482,77 @@ describe("TabStrip", () => {
       });
     });
 
+    it("offers to tile a floating group and give a fullscreen one back", () => {
+      const { queryByRole } = render(
+        <TabStrip {...stripProps} float={FLOAT} fullscreen />,
+      );
+
+      expect(queryByRole("button", { name: "Tile group" })).not.toBeNull();
+      expect(queryByRole("button", { name: "Restore group" })).not.toBeNull();
+    });
+
+    // Level with the tabs, which `tabInset` lifts off the strip's bottom line.
+    it("sits its end controls level with the tabs whatever the tab inset", () => {
+      const { getByRole } = render(<TabStrip {...stripProps} />);
+
+      expect(
+        getByRole("button", { name: "Float group" }).parentElement?.className,
+      ).toContain(css({ insetBlockEnd: "calc(1px + {spacing.tabInset})" }));
+    });
+
+    it("shows the config's controls in place of manganese's", () => {
+      const { queryByRole } = render(
+        <TitleControlsContext
+          value={titleControlsOf(undefined, {
+            afterTabs: [<Pin key="pin" />],
+            end: [],
+          })}
+        >
+          <TabStrip {...stripProps} />
+        </TitleControlsContext>,
+      );
+
+      expect(queryByRole("button", { name: "Pin" })).not.toBeNull();
+      expect(queryByRole("button", { name: "New tab" })).toBeNull();
+      expect(queryByRole("button", { name: "Float group" })).toBeNull();
+    });
+
+    it("hands its controls the group they act on", async () => {
+      await new Promise<void>((resolve) => {
+        const { getByRole } = render(
+          <TitleControlsContext
+            value={titleControlsOf(undefined, { end: [<Pin key="pin" />] })}
+          >
+            <TabStrip {...stripProps} onFullscreen={resolve} />
+          </TitleControlsContext>,
+        );
+        fireEvent.click(getByRole("button", { name: "Pin" }));
+      });
+    });
+
+    it("runs the command its new-tab button names, rather than open the launcher", async () => {
+      const args = await new Promise<readonly string[]>((resolve) => {
+        const { getByRole } = render(
+          <TitleControlsContext
+            value={titleControlsOf(undefined, {
+              afterTabs: [
+                <NewTabButton
+                  key="term"
+                  label="New terminal"
+                  run={["exec", "foot"]}
+                />,
+              ],
+            })}
+          >
+            <TabStrip {...stripProps} onRun={resolve} />
+          </TitleControlsContext>,
+        );
+        fireEvent.click(getByRole("button", { name: "New terminal" }));
+      });
+
+      expect(args).toEqual(["exec", "foot"]);
+    });
+
     // A stack's bars span the strip.
     it("is not there in a stack", () => {
       const { container, queryByRole } = render(
@@ -474,3 +565,13 @@ describe("TabStrip", () => {
     });
   });
 });
+
+/** A control of the config's own, which fills the screen with the group. */
+const Pin = () => {
+  const { toggleFullscreen } = useTabRail();
+  return (
+    <button onClick={toggleFullscreen} type="button">
+      Pin
+    </button>
+  );
+};

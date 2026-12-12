@@ -235,8 +235,10 @@ list passes the rules and admits its own library's calls.
 - `NO_AUTO_START`: a readout to a service that is not running fails, and
   does not start it.
 - Syntax: a string holding `'` or `,` in a match field is refused.
-- A VM guard, like `guard-locked-keys-stay-on-the-page.sh`: lock, then show
-  that a readout runs and a call outside the list is refused.
+- End to end, on a running compositor (`compositor/tests/lock.rs`): set a
+  list, lock, then a readout runs, a call outside the list is refused, and a
+  new list is refused. No engine guard: the engine carries the call, and
+  nothing in it judges one.
 
 ## Decisions
 

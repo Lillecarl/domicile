@@ -47,10 +47,9 @@ Why some requests are allowed:
 - System reads under `/sys`: the user can change nothing there. Only an
   absolute path with no `..` counts. `watch_devices`, which hears the
   kernel's changes to what `/sys` shows, counts too.
-- Lock screen readouts: the calls `system-battery`, `system-backlight`,
-  `system-audio`, `system-bluetooth` and `system-media` make, so a lock screen
-  shows the battery, Bluetooth and what plays, sets the brightness and volume,
-  and plays, pauses and skips. See
+- Lock screen readouts: the calls the shell listed while unlocked, so a lock
+  screen shows the battery, Bluetooth and what plays, sets the brightness and
+  volume, and plays, pauses and skips. See
   [Lock screen readouts](#lock-screen-readouts).
 - `unwatch`, `close_stdin`, `kill`: they stop what the shell started.
 - `shell_commands`, `window_requests`: they only listen. A page reloaded
@@ -66,12 +65,16 @@ Why some requests are allowed:
 
 ## Lock screen readouts
 
-Each call reads state or changes what a laptop's brightness, volume and media
-keys change, so someone at a locked desktop learns or does nothing more.
-`domicile_host::lock_screen_readouts` lists each one field by field; `reach`
-judges a request `Reach::Readout` only on a full match.
-`platform/core/protocol/wire/lock-screen-readouts.jsonl` records what each
-library sends; the libraries' tests and the allowlist's both check it.
+The shell sets the list with `set_lock_readouts` while unlocked; with none, a
+locked desktop runs no readout. `domicile lock-readouts` prints the list in
+force. The grammar, the rules every list passes and the calls no list can hold
+are in
+[LOCK-READOUTS-FROM-THE-SHELL.md](architecture/LOCK-READOUTS-FROM-THE-SHELL.md).
+`reach` judges a request `Reach::Readout` only on a full match with an entry.
+
+Each library exports `lockScreenReadouts`. Each call reads state or changes
+what a laptop's brightness, volume and media keys change, so someone at a
+locked desktop learns or does nothing more.
 
 | Library | Call |
 |---|---|
@@ -92,7 +95,7 @@ library sends; the libraries' tests and the allowlist's both check it.
   sender. A player's track and status are what the lock screen shows anyway.
 - Left out of MPRIS: seeking, `OpenUri`, `Raise`, `Quit` and setting the
   volume or a property.
-- A spawn has no `cwd` or `stdin`, and exactly the library's `env`:
+- A spawn has no `cwd` or `stdin`, and exactly the entry's `env`:
   `LC_ALL=C` for `pactl`.
 - `argv[0]` is looked up on the compositor's `PATH`, like every spawn. The lock
   trusts whatever `pactl` that `PATH` finds.

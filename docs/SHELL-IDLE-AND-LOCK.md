@@ -194,7 +194,8 @@ The compositor enforces the lock. While `locked` is `true`:
 - `theme.set` still works.
 - System calls fail with `locked`, except reads under `/sys`, the calls
   `system-battery`, `system-backlight` and `system-audio` make for the
-  battery, brightness and output volume, and `system-bluetooth`'s watch
+  battery, brightness and output volume, `system-bluetooth`'s watch, and
+  `system-media`'s watch and play, pause and skip
   ([LOCK.md](LOCK.md#lock-screen-readouts)).
 
 Reloading the page, restarting the engine, loading another shell or editing

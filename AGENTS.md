@@ -242,6 +242,7 @@ not rules, and carry no authority level. Read the one for the area you work in.
 | [/docs/architecture/AD-BLOCKING.md](/docs/architecture/AD-BLOCKING.md) | The engine's ad and tracker blocking: adblock-rust in front of every website request, the config's lists kept up to date, standard, strict and off per profile, and the plan for the address-bar shield and cosmetic filters. |
 | [/docs/architecture/MOTION.md](/docs/architecture/MOTION.md) | Shader effects for shells (SkSL as a `filter` function run in viz) and the motion pass over manganese: springs, interruptible motion, per-surface changes. The plan. |
 | [/docs/architecture/AGENT-SEATS.md](/docs/architecture/AGENT-SEATS.md) | A seat per agent: its own pointer, focus and clipboard, multiplexed onto each client's one `wl_seat`; the person wins a window both want. The plan. |
+| [/docs/architecture/LOCK-READOUTS-FROM-THE-SHELL.md](/docs/architecture/LOCK-READOUTS-FROM-THE-SHELL.md) | The calls a locked desktop runs, set by the shell: the threat model, the rules every list passes, the grammar, the deny list. |
 
 [`/docs/KNOWN-GAPS.md`](/docs/KNOWN-GAPS.md) lists known gaps, each pointing at the doc
 with the detail. Read it before substantial work. Remove a gap when it's fixed.

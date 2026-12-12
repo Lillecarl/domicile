@@ -76,7 +76,7 @@ Every pull request passes a security gate that refuses code using more than its 
 
 - `engineCast(domicile.googleCast, mode)` takes the mode an extended desk casts at, such as 720p30 for a host that encodes in software. [Casting to TVs](CASTING-TO-TVS.md#google-cast-in-the-engine)
 - `domicile.apps` lists apps, what opens each file type, icons and the terminal, so shells no longer parse desktop entries or icon themes. [Shells reaching the system](SHELL-SYSTEM-ACCESS.md)
-- Query the current pointer position with `domicile.pointer.position()`. [Writing a shell](WRITING-A-SHELL.md#focus-follows-the-mouse)
+- Query the current pointer position with `domicile.pointer.position()`, and follow it as it moves, at most once a frame, with `domicile.pointer.follow(onMove)`. [Writing a shell](WRITING-A-SHELL.md#focus-follows-the-mouse)
 - `@domicile-desktop/sdk-react` adds hooks including `useShellOptions`, `useRequests` and `useNamedIcons`. [With React](WRITING-A-SHELL.md#with-react)
 - Shells that grab their own gestures can parse and match bindings with `@domicile-desktop/sdk/gesture-binding`. [Gestures](architecture/GESTURES.md#bindings)
 - The SDK has helpers to grant pointer lock and confinement. [Windows](WRITING-A-SHELL.md#windows)
@@ -86,6 +86,7 @@ Every pull request passes a security gate that refuses code using more than its 
 - App modules can show pages in a `<webview>`, in storage of their own. `<app>` stays the shell's. [App modules](architecture/APP-MODULES.md#webview)
 - `domicile.files.watchDevices(subsystems)` hears the kernel's device changes, such as a battery or a network link, so shells need not poll `/sys`. [Shells reaching the system](SHELL-SYSTEM-ACCESS.md#wire)
 - A `<webview>`'s `nextMatchCount(selector, count)` and `browser.nextMatchCount(id, selector, count)` answer once a count of matches changes, heard as the page changes it, so a shell follows a count without a timer. [Browser windows](SHELL-BROWSER-WINDOWS.md)
+- `@domicile-desktop/system-media` reads the MPRIS media players and plays, pauses and skips, on a locked desktop too, so a lock screen shows what plays and controls it. [Lock screen readouts](LOCK.md#lock-screen-readouts)
 
 #### The `domicile` command
 

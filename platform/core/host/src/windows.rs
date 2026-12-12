@@ -698,6 +698,7 @@ impl Windows {
             | ChromeMessage::WhichShellBindings
             | ChromeMessage::WhichInputs
             | ChromeMessage::WhichIdleTime
+            | ChromeMessage::WhichLockReadouts
             | ChromeMessage::Watch { .. }
             | ChromeMessage::ActOnWindow { .. }
             | ChromeMessage::ConfigureDisplay { .. }

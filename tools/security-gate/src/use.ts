@@ -4,6 +4,14 @@
 export const SCRIPT = /\.(?:ts|tsx|js|jsx|mjs|cjs|mts|cts)$/u;
 export const RUST = /\.rs$/u;
 export const CPP = /\.(?:cc|cpp|h|mm)$/u;
+/**
+ * The C++ standard library's headers, which `#include <name>` names with no
+ * extension. A file of one of these names on an include path is compiled in
+ * their place (`-I` comes before the system's), so it is read as C++.
+ */
+export const STANDARD_HEADER =
+  /(?:^|\/)(?:algorithm|any|array|atomic|barrier|bit|bitset|cassert|cctype|cerrno|cfenv|cfloat|charconv|chrono|cinttypes|climits|clocale|cmath|codecvt|compare|complex|concepts|condition_variable|coroutine|csetjmp|csignal|cstdarg|cstddef|cstdint|cstdio|cstdlib|cstring|ctime|cuchar|cwchar|cwctype|deque|exception|execution|expected|filesystem|flat_map|flat_set|format|forward_list|fstream|functional|future|generator|initializer_list|iomanip|ios|iosfwd|iostream|istream|iterator|latch|limits|list|locale|map|mdspan|memory|memory_resource|mutex|new|numbers|numeric|optional|ostream|print|queue|random|ranges|ratio|regex|scoped_allocator|semaphore|set|shared_mutex|source_location|span|spanstream|sstream|stack|stacktrace|stdexcept|stdfloat|stop_token|streambuf|string|string_view|syncstream|system_error|thread|tuple|type_traits|typeindex|typeinfo|unordered_map|unordered_set|utility|valarray|variant|vector|version)$/u;
+
 /** GN files, and anything under an args directory, which `import()` reads whatever its name. */
 export const GN = /\.gni?$|(?:^|\/)build\/args\//u;
 

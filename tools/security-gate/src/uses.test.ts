@@ -59,6 +59,15 @@ describe(usesInFileOf, () => {
     }
   });
 
+  it("reads a file named like a standard library header as C++ and as a script", () => {
+    const keys = (path: string, text: string) =>
+      usesInFile(path, text).map(({ key }) => key);
+    expect(
+      keys("engine/src/vector", 'int f() { return system("x"); }\n'),
+    ).toEqual(["programs"]);
+    expect(keys("engine/src/string", "fetch(url);\n")).toEqual(["network"]);
+  });
+
   it("reads a file with no or an unknown extension as a script", () => {
     const text = 'import { writeFileSync } from "node:fs";\nfetch(url);\n';
     for (const path of [

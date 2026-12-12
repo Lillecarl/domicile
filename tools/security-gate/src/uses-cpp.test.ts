@@ -153,7 +153,49 @@ void F() { base::LaunchProcess(command_line, options); execvp(argv[0], argv); }`
           ),
         ),
       ),
-    ).toEqual(["network"]);
+    ).toEqual(["network", "native #include H"]);
+  });
+
+  it("counts an include of a file no reader reads as C++", () => {
+    for (const directive of [
+      '#include "logo.png"',
+      '#include "notes.txt"',
+      "#include <data/x.txt>",
+      '#include "vector"',
+      "#include <components/domicile/vector>",
+      '#include_next "x.js"',
+      '#import "x.idl"',
+      '#include "x.H"',
+    ]) {
+      expect(shown(cppUses("a.cc", `${directive}\n`))).toContain(
+        `native ${directive}`,
+      );
+    }
+  });
+
+  it("passes an include of C++ or of a standard library header", () => {
+    expect(
+      shown(
+        cppUses(
+          "a.cc",
+          [
+            '#include "base/x.h"',
+            "#include <sys/types.h>",
+            "#include <vector>",
+            "#include <string_view>",
+            '#include "a/b.cc"',
+            '#include_next "y.h"',
+            '#import "z.mm"',
+          ].join("\n"),
+        ),
+      ),
+    ).toEqual([]);
+  });
+
+  it("counts an unread include the grammar can't parse, by line", () => {
+    expect(
+      shown(cppUses("a.cc", 'int x = {\n#include "x.txt"\n};\n')),
+    ).toContain('native #include "x.txt"');
   });
 
   it("refuses a splice with blanks after its backslash", () => {

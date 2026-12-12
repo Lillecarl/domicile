@@ -10,11 +10,13 @@ import { descendants, syntaxTree } from "./tree-sitter";
 import type { LinePattern, Use } from "./use";
 import {
   COMPUTED,
+  CPP,
   collapsed,
   GN,
   namesEnviron,
   patternUses,
   quoted,
+  STANDARD_HEADER,
   unescaped,
 } from "./use";
 
@@ -234,7 +236,17 @@ const unparsedUses = (
       const clear =
         header !== undefined &&
         !includesNetwork(path, header, match[1] !== undefined);
-      return clear ? [] : [{ at: offset + match.index, key: "network" }];
+      return [
+        ...(clear
+          ? []
+          : [{ at: offset + match.index, key: "network" as const }]),
+        ...unreadInclude(
+          match[0],
+          header,
+          match[1] !== undefined,
+          offset + match.index,
+        ),
+      ];
     }),
   ...unsafeAttributes(text).map(
     (attribute): Use => ({
@@ -244,6 +256,26 @@ const unparsedUses = (
     }),
   ),
 ];
+
+/**
+ * An include of a file the gate doesn't read as C++, as a `native` use: the
+ * preprocessor compiles whatever it names, so `#include "logo.png"` or
+ * `#include "x.txt"` compiles code no reader saw. Only a name the C++ reader
+ * reads (`CPP`), or `<name>` for a standard library header (a file by that
+ * name is read as C++ too), passes. A path a macro gives (`#include H`) can
+ * be anything, so it counts.
+ */
+const unreadInclude = (
+  directive: string,
+  header: string | undefined,
+  isQuoted: boolean,
+  at: number,
+): Use[] =>
+  header !== undefined &&
+  (CPP.test(header) ||
+    (!isQuoted && !header.includes("/") && STANDARD_HEADER.test(header)))
+    ? []
+    : [{ at, entry: collapsed(directive), key: "native" }];
 
 /** The name a call's function has, without its object or namespace. */
 const calledName = (node: Node | null): string | undefined => {
@@ -523,12 +555,12 @@ export const cppUses = (path: string, source: string): Use[] => {
       const header = node.childForFieldName("path");
       // A path given by a macro (`#include H`) counts, as the reader can't
       // see where it points.
+      const named =
+        header?.type === "string_literal" ||
+        header?.type === "system_lib_string";
       if (
         header === null ||
-        !(
-          header.type === "string_literal" ||
-          header.type === "system_lib_string"
-        ) ||
+        !named ||
         includesNetwork(
           path,
           header.text.slice(1, -1),
@@ -537,6 +569,14 @@ export const cppUses = (path: string, source: string): Use[] => {
       ) {
         uses.push({ at: node.startIndex, key: "network" });
       }
+      uses.push(
+        ...unreadInclude(
+          node.text,
+          named ? header.text.slice(1, -1) : undefined,
+          header?.type === "string_literal",
+          node.startIndex,
+        ),
+      );
     } else if (
       node.type === "preproc_call" &&
       /^#\s*(?:include|include_next|import)$/u.test(
@@ -557,6 +597,14 @@ export const cppUses = (path: string, source: string): Use[] => {
       ) {
         uses.push({ at: node.startIndex, key: "network" });
       }
+      uses.push(
+        ...unreadInclude(
+          node.text,
+          header?.[1] ?? header?.[2],
+          header?.[1] !== undefined,
+          node.startIndex,
+        ),
+      );
     } else if (node.type === "gnu_asm_expression") {
       uses.push({
         at: node.startIndex,

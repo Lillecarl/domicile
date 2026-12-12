@@ -26,8 +26,8 @@ use domicile_protocol::{
     focused_window, AdaptiveSync, Bus, ChromeMessage, ConfigKey, ConfigOverride, DeskRect,
     DeskShot, DesktopStatus, DisplayChange, DisplayHdr, DisplayInfo, DisplayTransform,
     EmulatedInput, InputConnection, InputKind, ListedDisplay, ListedInput, ListedView,
-    ListedWindow, LockReadout, LogLevel, LogLevels, MonitorInfo, RecordedSource,
-    ScriptedRecording, ShellBinding, ShellCommandHelp, Subsystem, Theme, WindowAct, WindowKind,
+    ListedWindow, LockReadout, LogLevel, LogLevels, MonitorInfo, RecordedSource, ScriptedRecording,
+    ShellBinding, ShellCommandHelp, Subsystem, Theme, WindowAct, WindowKind,
 };
 
 #[test]

@@ -605,3 +605,77 @@ fn say_search(chrome: &mut test_chrome::Chrome, query: &str) {
         })
         .expect("the chrome socket takes a search");
 }
+
+/// What the shell's list admits runs on a locked desk, a call outside it is
+/// refused, and a new list is refused until the desk opens.
+#[test]
+fn a_locked_desk_runs_the_listed_readouts_and_nothing_else() {
+    let compositor = Compositor::started_with(A_DESK);
+    let mut chrome = compositor.chrome();
+    chrome
+        .wait_for(|message| matches!(message, HostMessage::Locked { locked: false }))
+        .expect("a desk that can lock tells a page that says hello it is open");
+    let asked = |chrome: &mut test_chrome::Chrome, id: u32, request: SystemRequest| {
+        chrome
+            .say(&ChromeMessage::SystemRequest { id, request })
+            .expect("the chrome socket takes a system call");
+        match chrome
+            .wait_for(|message| matches!(message, HostMessage::SystemReply { id: replied, .. } if *replied == id))
+            .expect("the shell hears an answer")
+        {
+            HostMessage::SystemReply { reply, .. } => reply,
+            _ => unreachable!(),
+        }
+    };
+    let run = |program: &str| SystemRequest::Spawn {
+        argv: vec![program.to_string()],
+        cwd: None,
+        env: Default::default(),
+        stdin: false,
+    };
+    let only_true = vec![LockReadout::Spawn {
+        argv: vec![domicile_protocol::ReadoutWord::Is("true".into())],
+        env: Default::default(),
+    }];
+    assert_eq!(
+        asked(
+            &mut chrome,
+            1,
+            SystemRequest::SetLockReadouts {
+                readouts: only_true
+            }
+        ),
+        SystemReply::Set
+    );
+
+    chrome
+        .say(&ChromeMessage::Lock)
+        .expect("the chrome socket takes a lock");
+    chrome
+        .wait_for(|message| matches!(message, HostMessage::Locked { locked: true }))
+        .expect("the desk locks when the shell asks");
+
+    assert_eq!(
+        asked(&mut chrome, 2, run("true")),
+        SystemReply::Started,
+        "a listed readout runs"
+    );
+    let refused = |reply: SystemReply| match reply {
+        SystemReply::Failed { error } => error.kind,
+        other => panic!("expected a refusal, got {other:?}"),
+    };
+    assert_eq!(
+        refused(asked(&mut chrome, 3, run("false"))),
+        domicile_protocol::SystemErrorKind::Locked,
+        "a call outside the list is refused"
+    );
+    assert_eq!(
+        refused(asked(
+            &mut chrome,
+            4,
+            SystemRequest::SetLockReadouts { readouts: vec![] }
+        )),
+        domicile_protocol::SystemErrorKind::Locked,
+        "the list cannot change while locked"
+    );
+}

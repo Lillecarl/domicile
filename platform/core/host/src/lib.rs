@@ -43,7 +43,7 @@ pub mod ipc;
 pub mod keymaps;
 pub mod launcher_icon;
 pub mod links;
-mod lock_screen_readouts;
+pub mod lock_screen_readouts;
 pub mod named_icons;
 pub mod notifications;
 mod png;

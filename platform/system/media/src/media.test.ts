@@ -155,7 +155,7 @@ const fakeBus = (answer: { current: Answer }, refused?: SystemError) => {
         stream.enqueue(Listened.Missed());
       }
     },
-    /** Sends a signal to the match at `index`: 0 for names, 1 for players. */
+    /** Sends a signal to the match at `index`: 0 for names, 1 for property changes, 2 for seeks. */
     send: (index: number, signal: DbusSignal) => {
       streams[index]?.enqueue(Listened.Heard(signal));
     },
@@ -236,7 +236,18 @@ describe(watchPlayers, () => {
         path: "/org/freedesktop/DBus",
         sender: "org.freedesktop.DBus",
       },
-      { bus: Bus.Session, path: "/org/mpris/MediaPlayer2" },
+      {
+        bus: Bus.Session,
+        interface: "org.freedesktop.DBus.Properties",
+        member: "PropertiesChanged",
+        path: "/org/mpris/MediaPlayer2",
+      },
+      {
+        bus: Bus.Session,
+        interface: "org.mpris.MediaPlayer2.Player",
+        member: "Seeked",
+        path: "/org/mpris/MediaPlayer2",
+      },
     ]);
     expect(players).toEqual({
       album: "Tones",
@@ -284,7 +295,7 @@ describe(watchPlayers, () => {
     await heard.next();
 
     answer.current = mpvPlays("Two");
-    bus.send(1, seeked);
+    bus.send(2, seeked);
     expect(titles(await heard.next())).toEqual(Ok(["Two"]));
 
     answer.current = mpvPlays("Three");
@@ -457,7 +468,7 @@ describe(watchPlayers, () => {
     expect(await heard.next()).toEqual(Err(NO_REPLY));
   });
 
-  it("stops both matches when stopped before they start, and reports nothing", async () => {
+  it("stops every match when stopped before they start, and reports nothing", async () => {
     const bus = fakeBus({ current: mpvPlays("One") });
     const heard: Result<Player[], SystemError>[] = [];
 
@@ -465,7 +476,7 @@ describe(watchPlayers, () => {
     stop();
     await Bun.sleep(0);
 
-    expect(bus.stopped).toBe(2);
+    expect(bus.stopped).toBe(3);
     expect(heard).toEqual([]);
     expect(bus.calls).toEqual([]);
   });
@@ -480,7 +491,7 @@ describe(watchPlayers, () => {
     expect(bus.stopped).toBe(1);
   });
 
-  it("stops both matches when stopped", async () => {
+  it("stops every match when stopped", async () => {
     const bus = fakeBus({ current: mpvPlays("One") });
     const heard = reports();
     const stop = watchPlayers(bus.domicile, heard.on);
@@ -488,7 +499,7 @@ describe(watchPlayers, () => {
 
     stop();
 
-    expect(bus.stopped).toBe(2);
+    expect(bus.stopped).toBe(3);
   });
 });
 

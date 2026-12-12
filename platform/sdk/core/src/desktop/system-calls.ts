@@ -15,6 +15,7 @@ import type { InhibitorAction } from "../inhibitor-action";
 import { wireInhibitorAction } from "../inhibitor-action";
 import type { KeymapChoice, Keymaps } from "../keymap-choice";
 import { wireKeymapChoice } from "../keymap-choice";
+import { wireLockReadout } from "../lock-readout";
 import type { FilledLogin, LoginForm } from "../login-form";
 import type { KnownAgents } from "../portal";
 import type { PreviewedWindow } from "../previewed-window";
@@ -41,6 +42,7 @@ import type {
   IconQuery,
   InstalledApp,
   Listening,
+  LockReadout,
   Openers,
   Ran,
   SpawnOptions,
@@ -295,6 +297,16 @@ export type System = {
    * docs/IDLE.md#sleeping-on-demand.
    */
   sleepDisplays: (display?: string) => Promise<Result<"set", SystemError>>;
+  /**
+   * Replace the calls a locked desktop still runs for its lock screen. Before
+   * the first list it runs none. Fails {@link SystemErrorKind.InvalidInput},
+   * naming the first entry the compositor's rules refuse, and keeps the list
+   * in force; fails {@link SystemErrorKind.Locked} while locked. See
+   * docs/architecture/LOCK-READOUTS-FROM-THE-SHELL.md.
+   */
+  setLockReadouts: (
+    readouts: readonly LockReadout[],
+  ) => Promise<Result<"set", SystemError>>;
   /** The agents let in now, and those let in without asking. */
   agents: () => Promise<Result<KnownAgents, SystemError>>;
   /**
@@ -638,6 +650,12 @@ export const system = (host: SystemHost): System => {
           // The compositor reads a whole number.
           kelvin: Math.round(kelvin),
         },
+        (reply) => (reply.kind === "set" ? "set" : unexpected(reply)),
+      ),
+    setLockReadouts: (readouts) =>
+      oneShot(
+        calls,
+        { call: "set_lock_readouts", readouts: readouts.map(wireLockReadout) },
         (reply) => (reply.kind === "set" ? "set" : unexpected(reply)),
       ),
     setWindowStates: (appId, states) =>

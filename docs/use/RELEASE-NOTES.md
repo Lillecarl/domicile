@@ -242,6 +242,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - Allowing a site to edit a folder or file you open works: it used to be refused half of what you allowed.
 - IP addresses, such as `192.168.1.1`, open from the launcher and the address bar.
 - A "Sign in with" popup, or another window a page opens, no longer crashes the browser when it is dark or goes fullscreen right away. [#4250](https://github.com/cprussin/domicile/issues/4250)
+- Clicking a browser window's Reload or Back button keeps the focus in its page, instead of leaving no window with the focus.
 
 #### Windows
 
@@ -285,6 +286,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - Meta+Tab in a fullscreen window goes to a dialog over it and back, instead of to a floating window hidden behind it.
 - Apps that draw their window in parts, such as Firefox, stay sharp when you change a monitor's scale or move them to another monitor.
 - App windows stay on their workspaces when the browser restarts, instead of all going to workspace 1.
+- Clicking a taskbar entry and then, at once, another window leaves your typing in the window you clicked last, even on a busy desktop.
 
 #### Sharing and recording
 
@@ -356,6 +358,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - Clearing the last downloads closes the downloads panel smoothly instead of blinking it away.
 - Playing a song or scrolling a PDF in the launcher's preview, or removing a copy from the clipboard history, leaves you typing in the search box.
 - The lock screen's passphrase field keeps focus, also after you close the lid, switch monitors or click a window as it locks.
+- What you type at the lock screen goes only to the lock screen, never to a browser window's page behind it, and clicking its background or a button keeps your typing in the passphrase field.
 - A locked desktop that crashes comes back locked, and with your own wallpaper once you unlock.
 - If the system's login service fails or restarts, the desktop still locks before your computer sleeps.
 - Locking while you hold a mouse button lets go of it, so nothing is still being dragged when you unlock.

@@ -19,6 +19,8 @@ import { wireLockReadout } from "../lock-readout";
 import type { KnownAgents } from "../portal";
 import type { PreviewedWindow } from "../previewed-window";
 import { PreviewedWindowKind } from "../previewed-window";
+import type { KeyboardField, ScreenTyping } from "../screen-keyboard";
+import { keyboardFieldOf, wireScreenTyping } from "../screen-keyboard";
 import type {
   CommandRan,
   Link,
@@ -325,6 +327,28 @@ export type System = {
    */
   selectKeymap: (choice: KeymapChoice) => Promise<Result<"set", SystemError>>;
   /**
+   * Be the desktop's on-screen keyboard: hear the editor it types into, at
+   * once and whenever the focused editor changes, `enabled: false` when none
+   * has the keyboard. While any page listens, the desktop's own input method
+   * holds the seat. Fails {@link SystemErrorKind.AlreadyExists} while another
+   * input method, such as fcitx5, does. Allowed while the desktop is locked.
+   * See docs/architecture/TEXT-INPUT.md#on-screen-keyboard.
+   */
+  screenKeyboard: () => Promise<Result<Listening<KeyboardField>, SystemError>>;
+  /**
+   * Type into the editor `screenKeyboard` hears: delete around the cursor,
+   * commit text, then show a preedit, together. Fails
+   * {@link SystemErrorKind.NotFound} when no page is the keyboard.
+   */
+  typeOnScreen: (typed: ScreenTyping) => Promise<Result<"set", SystemError>>;
+  /**
+   * Tap the key that types the XKB keysym named `key`, such as `Return` or
+   * `BackSpace`, for what is no text and for editors that take no input
+   * method, such as terminals. Fails {@link SystemErrorKind.Locked} while the
+   * desktop is locked.
+   */
+  tapOnScreen: (key: string) => Promise<Result<"set", SystemError>>;
+  /**
    * Activate, deactivate or toggle the shortcuts inhibitor of the window with
    * the keyboard: the way back to the desktop from a VM. A window holding
    * none changes nothing.
@@ -547,6 +571,12 @@ export const system = (host: SystemHost): System => {
         ]);
         return exited.map((exit) => ({ ...exit, stderr, stdout }));
       }),
+    screenKeyboard: () =>
+      listening(calls, { call: "screen_keyboard" }, (event) =>
+        event.kind === "keyboard_field"
+          ? keyboardFieldOf(event.field)
+          : unexpected(event),
+      ),
     screenRecord: () =>
       oneShot(calls, { call: "screen_record" }, (reply) =>
         reply.kind === "saved" ? reply.path : unexpected(reply),
@@ -625,6 +655,16 @@ export const system = (host: SystemHost): System => {
       oneShot(
         calls,
         { action: wireInhibitorAction(action), call: "shortcuts_inhibitor" },
+        (reply) => (reply.kind === "set" ? "set" : unexpected(reply)),
+      ),
+    tapOnScreen: (key) =>
+      oneShot(calls, { call: "screen_keyboard_key", key }, (reply) =>
+        reply.kind === "set" ? "set" : unexpected(reply),
+      ),
+    typeOnScreen: (typed) =>
+      oneShot(
+        calls,
+        { call: "screen_keyboard_input", ...wireScreenTyping(typed) },
         (reply) => (reply.kind === "set" ? "set" : unexpected(reply)),
       ),
     unlockRefusals: () =>

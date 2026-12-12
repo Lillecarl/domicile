@@ -113,6 +113,10 @@ zbus.workspace = true
 # these in.
 wayland-client = "0.31"
 wayland-protocols = { version = "0.32", features = ["client", "unstable"] }
+# The on-screen keyboard's stand-in input method (see
+# `src/screen_keyboard.rs`). Adds no crates: the test client already pulls it
+# in.
+wayland-protocols-misc = { version = "0.3", features = ["client"] }
 # Generates `domicile_anchor_v1` from `protocols/` (see `src/anchors.rs`).
 # Adds no crates: `wayland-protocols` already pulls it in.
 wayland-scanner = "0.31"

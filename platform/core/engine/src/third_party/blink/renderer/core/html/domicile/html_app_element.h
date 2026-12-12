@@ -58,7 +58,11 @@ class CORE_EXPORT AppInputClient : public Supplement<LocalDOMWindow> {
 
   // A press on `app`, which shows `app_id`: ask the shell whether its window
   // takes the keyboard, and give it the keyboard unless the shell says no.
-  virtual void AppPressed(HTMLAppElement& app, const String& app_id) = 0;
+  // Returns whether it does.
+  virtual bool AppPressed(HTMLAppElement& app, const String& app_id) = 0;
+  // The window whose keys a press on an `<app>` showing `app_id` is for: a
+  // popup's toplevel, or the window itself.
+  virtual String KeyboardWindowOf(const String& app_id) const = 0;
   // Where the pointer is over `app_id`: `point` within an element `size` big,
   // both in the element's own CSS pixels. `moved` is whether the pointer moved
   // on the screen; see `HTMLAppElement::ForwardMotion`.
@@ -102,6 +106,10 @@ class CORE_EXPORT AppInputClient : public Supplement<LocalDOMWindow> {
                               ui::NativeScrollSource source,
                               bool stop_x,
                               bool stop_y) = 0;
+  // The page handled every input before the browser asked for `mark`, so
+  // every App* call that input made came before this. See
+  // blink.mojom.WidgetInputHandler.DomicileInputMark.
+  virtual void InputMark(uint64_t mark) = 0;
 
   void Trace(Visitor*) const override;
 };
@@ -178,6 +186,10 @@ class CORE_EXPORT HTMLAppElement final
   // are its client's: see the .cc. Every other event is an HTMLElement's.
   void DefaultEventHandler(Event&) override;
 
+  // Whether the shell let the last press on this element, a click or a
+  // touch's first finger, give its window the keyboard.
+  bool PressedTakes() const { return pressed_takes_; }
+
   // domicile::mojom::blink::PictureInPictureVideoSurface:
   void SurfaceChanged(const viz::SurfaceId& surface_id) override;
 
@@ -235,6 +247,7 @@ class CORE_EXPORT HTMLAppElement final
   // The points down on this element, and the window they went to.
   Vector<int32_t> touches_;
   String touch_app_id_;
+  bool pressed_takes_ = true;
 
   void ForwardPinch(AppInputClient&, const String&, const WheelEvent&);
   void CancelPinch();

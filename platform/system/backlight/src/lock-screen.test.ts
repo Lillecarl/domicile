@@ -1,12 +1,15 @@
 import { describe, expect, it } from "bun:test";
 import { Ok } from "@cprussin/option-result";
 import { appDesktop } from "@domicile-desktop/sdk/desktop/app-desktop";
+import { wireLockReadout } from "@domicile-desktop/sdk/lock-readout";
 import type { DbusCall } from "@domicile-desktop/sdk/system";
 import {
+  exportedReadouts,
   lockScreenReadouts,
   recordingHost,
 } from "@domicile-desktop/test-support/lock-screen-readouts";
 import { fakeSysfs, THINKPAD } from "./fake-system";
+import { lockScreenReadouts as exported } from "./lock-screen";
 import { brightnessSetter } from "./set-brightness";
 import { watchAmbientLight } from "./watch-ambient-light";
 import { watchBrightness } from "./watch-brightness";
@@ -18,6 +21,12 @@ const SENSORS = {
 };
 
 describe("on a lock screen", () => {
+  it("exports the list recorded for it", () => {
+    expect(exported.map(wireLockReadout)).toEqual(
+      exportedReadouts("system-backlight"),
+    );
+  });
+
   it("sends only the recorded readouts", async () => {
     const { host, sent } = recordingHost();
     const recorded = appDesktop(host);

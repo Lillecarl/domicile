@@ -57,31 +57,28 @@ fn steps_of(event: &EmulatedInput, keyboard: &Keyboard) -> Result<Vec<Step>, Str
     }
 }
 
-/// The presses that type `character`, holding Shift when its key needs it. A
-/// line break is Return, as a hand types one; XKB would make `\n` Linefeed,
+/// The presses that type `character`, holding the Shift or AltGr its key needs.
+/// A line break is Return, as a hand types one; XKB would make `\n` Linefeed,
 /// which no keyboard has.
 fn typed(character: char, keyboard: &Keyboard) -> Result<Vec<Step>, String> {
     let keysym = match character {
         '\n' | '\r' => xkb::Keysym::new(xkb::keysyms::KEY_Return),
         character => xkb::utf32_to_keysym(u32::from(character)),
     };
+    let modifiers = keyboard
+        .modifiers(&xkb::keysym_get_name(keysym))
+        .ok_or_else(|| format!("no key on the desk's keyboard types {character:?}"))?;
+    let key = |name: &str, pressed| Step::Keysym {
+        keysym: xkb::keysym_from_name(name, xkb::KEYSYM_NO_FLAGS).raw(),
+        pressed,
+    };
+    let held = modifiers.iter().map(|name| key(name, true));
     let tap = [true, false].map(|pressed| Step::Keysym {
         keysym: keysym.raw(),
         pressed,
     });
-    match keyboard.shifted(&xkb::keysym_get_name(keysym)) {
-        Some(false) => Ok(tap.to_vec()),
-        Some(true) => {
-            let shift = |pressed| Step::Keysym {
-                keysym: xkb::keysyms::KEY_Shift_L,
-                pressed,
-            };
-            Ok([vec![shift(true)], tap.to_vec(), vec![shift(false)]].concat())
-        }
-        None => Err(format!(
-            "no key on the desk's keyboard types {character:?} without AltGr"
-        )),
-    }
+    let let_go = modifiers.iter().rev().map(|name| key(name, false));
+    Ok(held.chain(tap).chain(let_go).collect())
 }
 
 /// The evdev code of `button`.
@@ -215,5 +212,28 @@ mod tests {
         let input = [EmulatedInput::Text { text: "aé".into() }];
 
         assert!(steps(&input, &us()).unwrap_err().contains("'é'"));
+    }
+
+    #[test]
+    fn text_holds_altgr_where_the_key_needs_it() {
+        let se = Keyboard::compiled(&Keymap {
+            xkb_layout: "se".into(),
+            ..Keymap::default()
+        })
+        .unwrap();
+        let input = [EmulatedInput::Text { text: "å@".into() }];
+
+        let key = |keysym, pressed| Step::Keysym { keysym, pressed };
+        assert_eq!(
+            steps(&input, &se),
+            Ok(vec![
+                key(xkb::keysyms::KEY_aring, true),
+                key(xkb::keysyms::KEY_aring, false),
+                key(xkb::keysyms::KEY_ISO_Level3_Shift, true),
+                key(xkb::keysyms::KEY_at, true),
+                key(xkb::keysyms::KEY_at, false),
+                key(xkb::keysyms::KEY_ISO_Level3_Shift, false),
+            ])
+        );
     }
 }

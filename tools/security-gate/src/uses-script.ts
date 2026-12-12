@@ -379,6 +379,9 @@ const optionsReadData = (options: Node | undefined): boolean =>
       );
     }));
 
+/** Modules whose `useCallback` hands back the function it is given. */
+const REACT = new Set(["preact/compat", "preact/hooks", "react"]);
+
 /** Calls that load a module by its name, as `require` does. */
 const LOADERS = new Set([
   "import.meta.require",
@@ -2424,13 +2427,10 @@ export const scriptUses = (
       if (!isFileScript(first, ROOTED_SCRIPT)) {
         uses.push({ at: node.start, entry: source(node), key: "eval" });
       }
-    } else if (
-      (named === "setTimeout" || named === "setInterval") &&
-      global(named) &&
-      (unwrap(first)?.type === "TemplateLiteral" ||
-        (unwrap(first)?.type === "Literal" &&
-          typeof unwrap(first)?.value === "string"))
-    ) {
+    } else if (timed !== undefined && !isFunction(timed)) {
+      // A browser's timer runs a string as code, and anything but a
+      // function is made one (`setTimeout(code)`, `setTimeout(o)` whose
+      // `toString` gives code).
       uses.push({ at: node.start, entry: source(node), key: "eval" });
     } else if (
       REFLECTS.has(named) &&
@@ -2735,12 +2735,14 @@ export const scriptUses = (
         !isLocal(rootOf(unwrap(value)))
       );
     };
+    // A list it can't pick the callback out of (a name, a function whose
+    // `[0]` is set) is the call itself, never surely a function.
     const first = (list: Node | undefined) => {
       const bare = unwrap(list);
       return bare?.type === "ArrayExpression" &&
         children(bare, "elements")[0]?.type !== "SpreadElement"
         ? children(bare, "elements")[0]
-        : list;
+        : node;
     };
     if (isTimer(callee)) {
       return args[0];
@@ -2752,7 +2754,11 @@ export const scriptUses = (
       isTimer(child(callee, "object"))
     ) {
       if (method === "call") {
-        return args[1];
+        // A spread before it (`setTimeout.call(...[t, code])`) hides it.
+        return (
+          args.slice(0, 2).find((arg) => arg?.type === "SpreadElement") ??
+          args[1]
+        );
       }
       return method === "apply" ? first(args[1]) : undefined;
     }
@@ -2770,48 +2776,214 @@ export const scriptUses = (
    * window as `this`), a bound function, or a name bound to one, or a
    * promise's own `resolve`.
    */
-  const plainCallback = (callback: Node | undefined, depth = 0): boolean => {
+  const plainCallback = (callback: Node | undefined): boolean => {
     const bare = unwrap(callback);
+    return (
+      bare === undefined ||
+      // Code as text is read as `eval`.
+      bare.type === "Literal" ||
+      bare.type === "TemplateLiteral" ||
+      callbackIs(bare, (written) =>
+        written.type === "FunctionExpression"
+          ? !/\bthis\b/u.test(source(written))
+          : true,
+      )
+    );
+  };
+
+  /**
+   * Whether `value` is surely a function: one written out, a function bound
+   * from one (`f.bind(t)`), React's `useCallback` of one, a name bound once
+   * to one, or a promise's own `resolve`.
+   */
+  const isFunction = (value: Node | undefined): boolean =>
+    callbackIs(unwrap(value), () => true);
+
+  /**
+   * Whether `value` is surely a function written out that `written` accepts,
+   * or one made from it: bound (`f.bind(t)`, where nothing can replace `f`'s
+   * `bind`), React's `useCallback` or `useEffectEvent` of one, a name bound
+   * once to one and never written again, or a promise's own `resolve`.
+   */
+  const callbackIs = (
+    value: Node | undefined,
+    written: (fn: Node) => boolean,
+    depth = 0,
+  ): boolean => {
+    const bare = unwrap(value);
     if (bare === undefined || depth > 8) {
-      return bare === undefined;
+      return false;
     }
+    const again = (next: Node | undefined) =>
+      callbackIs(next, written, depth + 1);
     switch (bare.type) {
       case "ArrowFunctionExpression":
-      // Code as text is read as `eval`.
-      case "Literal":
-      case "TemplateLiteral":
-        return true;
       case "FunctionExpression":
-        return !/\bthis\b/u.test(source(bare));
+        return written(bare);
       case "CallExpression": {
-        // `f.bind(t)` runs with its own `this`; `useCallback(f, deps)` is `f`.
         const callee = unwrap(child(bare, "callee"));
-        return callee?.type === "MemberExpression"
-          ? memberName(callee) === "bind"
-          : callee?.type === "Identifier" &&
-              (nameOf(callee) === "useCallback" ||
-                nameOf(callee) === "useEffectEvent") &&
-              plainCallback(children(bare, "arguments")[0], depth + 1);
+        if (callee?.type === "MemberExpression") {
+          const fn = unwrap(child(callee, "object"));
+          return (
+            memberName(callee) === "bind" &&
+            callee.computed !== true &&
+            (fn?.type === "ArrowFunctionExpression" ||
+              fn?.type === "FunctionExpression" ||
+              (fn?.type === "Identifier" &&
+                file.onlyCalled(nameOf(fn)) &&
+                // Only arrows: `new` on a bound `function` hands its code
+                // the function itself (`new.target`, `.constructor`), which
+                // can then replace its `bind`.
+                file.sourcesOf(nameOf(fn)).length > 0 &&
+                file
+                  .sourcesOf(nameOf(fn))
+                  .every(
+                    (value) =>
+                      unwrap(value)?.type === "ArrowFunctionExpression",
+                  ) &&
+                callbackIs(fn, () => true, depth + 1)))
+          );
+        }
+        const from = importOf(callee);
+        return (
+          callee?.type === "Identifier" &&
+          from !== undefined &&
+          // The import itself, no other binding of the same name.
+          file.boundOnce(nameOf(callee)) &&
+          REACT.has(from.source) &&
+          (from.name === "useCallback" || from.name === "useEffectEvent") &&
+          again(children(bare, "arguments")[0])
+        );
       }
-      case "Identifier":
+      case "Identifier": {
+        const name = nameOf(bare);
         return (
           isLocal(bare) &&
-          // Bound once, so no parameter of the same name stands for it.
-          ((file.functions.has(nameOf(bare)) && file.boundOnce(nameOf(bare))) ||
-            (file.boundOnce(nameOf(bare)) &&
-              file.sourcesOf(nameOf(bare)).length > 0 &&
-              file
-                .sourcesOf(nameOf(bare))
-                .every((value) => plainCallback(value, depth + 1))) ||
+          !file.reassigned.has(name) &&
+          ((file.boundOnce(name) &&
+            !file.destructured.has(name) &&
+            (file.functions.has(name) ||
+              (file.sourcesOf(name).length > 0 &&
+                file.sourcesOf(name).every(again)))) ||
+            // A promise's `resolve`, which nothing in its executor binds
+            // again.
             resolversRead().some(
-              ({ end, name, start }) =>
-                name === nameOf(bare) && start <= bare.start && bare.end <= end,
+              ({ end, name: resolver, start }) =>
+                resolver === name &&
+                start <= bare.start &&
+                bare.end <= end &&
+                trustedResolvers.has(`${start}:${end}:${name}`),
             ))
         );
+      }
       default:
         return false;
     }
   };
+
+  const sitesFound: { value?: Map<string, number[]> } = {};
+  /**
+   * Where each name is bound in the file (a declaration, a function's or
+   * class's name, a parameter, a catch), and, under `arguments`, where
+   * `arguments` is read: each in source order, in one pass.
+   */
+  const sitesRead = (): Map<string, number[]> => {
+    if (sitesFound.value !== undefined) {
+      return sitesFound.value;
+    }
+    const sites = new Map<string, number[]>();
+    const add = (name: string, at: number) => {
+      const list = sites.get(name);
+      if (list === undefined) {
+        sites.set(name, [at]);
+      } else {
+        list.push(at);
+      }
+    };
+    const visit = (node: Node, place: Place) => {
+      if (node.type === "Identifier" && nameOf(node) === "arguments") {
+        add("arguments", node.start);
+      }
+      if (node.type === "VariableDeclarator") {
+        for (const name of patternNames(child(node, "id"))) {
+          add(name, node.start);
+        }
+      } else if (
+        node.type === "FunctionDeclaration" ||
+        node.type === "FunctionExpression" ||
+        node.type === "ClassDeclaration" ||
+        node.type === "ClassExpression"
+      ) {
+        const name = stringField(child(node, "id"), "name");
+        if (name !== undefined) {
+          add(name, node.start);
+        }
+      } else if (node.type === "CatchClause") {
+        for (const name of patternNames(child(node, "param"))) {
+          add(name, node.start);
+        }
+      } else if (
+        node.type === "TSEnumDeclaration" ||
+        node.type === "TSModuleDeclaration" ||
+        node.type === "TSImportEqualsDeclaration"
+      ) {
+        const name = stringField(child(node, "id"), "name");
+        if (name !== undefined) {
+          add(name, node.start);
+        }
+      } else if (node.type === "TSEnumMember") {
+        const id = child(node, "id");
+        add(
+          stringField(id, "name") ?? stringField(id, "value") ?? "",
+          node.start,
+        );
+      }
+      if (
+        node.type === "FunctionDeclaration" ||
+        node.type === "FunctionExpression" ||
+        node.type === "ArrowFunctionExpression"
+      ) {
+        for (const param of children(node, "params")) {
+          for (const name of param === undefined ? [] : patternNames(param)) {
+            add(name, param?.start ?? node.start);
+          }
+        }
+      }
+      walkChildren(node, place, visit);
+    };
+    visit(program, { key: "", parent: undefined });
+    for (const list of sites.values()) {
+      list.sort((x, y) => x - y);
+    }
+    sitesFound.value = sites;
+    return sites;
+  };
+
+  /** How many sites of `name` (see `sitesRead`) lie from `start` to `end`. */
+  const sitesIn = (name: string, start: number, end: number): number => {
+    const list = sitesRead().get(name) ?? [];
+    const firstAt = (at: number) => {
+      let low = 0;
+      let high = list.length;
+      while (low < high) {
+        const middle = (low + high) >> 1;
+        if ((list[middle] ?? 0) < at) {
+          low = middle + 1;
+        } else {
+          high = middle;
+        }
+      }
+      return low;
+    };
+    return firstAt(end) - firstAt(start);
+  };
+
+  /**
+   * Each executor's `resolve` and `reject` nothing can replace: bound once
+   * in it, and in a `function` executor never reached through `arguments`
+   * (`arguments[0] = code` rewrites it in sloppy code), by where it is bound.
+   */
+  const trustedResolvers = new Set<string>();
 
   const resolversFound: { value?: Bound[] } = {};
   /** Each promise executor's `resolve` and `reject`: `new Promise((resolve) => …)`. */
@@ -2828,6 +3000,7 @@ export const scriptUses = (
         callee?.type === "Identifier" &&
         nameOf(callee) === "Promise" &&
         global("Promise") &&
+        !isLocal(callee) &&
         (executor?.type === "ArrowFunctionExpression" ||
           executor?.type === "FunctionExpression")
       ) {
@@ -2838,6 +3011,17 @@ export const scriptUses = (
               name: nameOf(param),
               start: executor.start,
             });
+            if (
+              (executor.type === "ArrowFunctionExpression" ||
+                // A named one can call itself with any `resolve`.
+                (child(executor, "id") === undefined &&
+                  sitesIn("arguments", executor.start, executor.end) === 0)) &&
+              sitesIn(nameOf(param), executor.start, executor.end) === 1
+            ) {
+              trustedResolvers.add(
+                `${executor.start}:${executor.end}:${nameOf(param)}`,
+              );
+            }
           }
         }
       }
@@ -7075,6 +7259,13 @@ type FileFacts = {
    * `for…in`/`for…of` or `++`.
    */
   readonly reassigned: ReadonlySet<string>;
+  /** Names a destructuring declaration binds (`const { x = s } = f`). */
+  readonly destructured: ReadonlySet<string>;
+  /**
+   * Whether `name` is never exported, shared or written a member of, and
+   * only ever called or has `bind`, `call` or `apply` called on it.
+   */
+  readonly onlyCalled: (name: string) => boolean;
   /**
    * Each `this` in a method of a class that extends nothing: its own plain
    * instance, never an element.
@@ -7141,6 +7332,36 @@ const readFile = (program: Node, path: string): FileFacts => {
   const functions = new Set<string>();
   const classNames = new Set<string>();
   const reassigned = new Set<string>();
+  const destructured = new Set<string>();
+  const called = new Map<string, boolean>();
+  const membersWritten = new Set<string>();
+  // Each name whose member a write target (`f.bind = …`, `[f.x] = …`,
+  // `delete f.x`) reaches.
+  const writesMembers = (target: Node | undefined): void => {
+    const bare = unwrap(target);
+    if (bare?.type === "MemberExpression") {
+      const root = rootOf(bare);
+      if (root?.type === "Identifier") {
+        membersWritten.add(nameOf(root));
+      }
+    } else if (bare?.type === "ArrayPattern") {
+      for (const element of children(bare, "elements")) {
+        writesMembers(element);
+      }
+    } else if (bare?.type === "ObjectPattern") {
+      for (const property of children(bare, "properties")) {
+        writesMembers(
+          property?.type === "RestElement"
+            ? property
+            : child(property, "value"),
+        );
+      }
+    } else if (bare?.type === "AssignmentPattern") {
+      writesMembers(child(bare, "left"));
+    } else if (bare?.type === "RestElement") {
+      writesMembers(child(bare, "argument"));
+    }
+  };
 
   const bind = (name: string) => {
     bindings.set(name, (bindings.get(name) ?? 0) + 1);
@@ -7210,6 +7431,38 @@ const readFile = (program: Node, path: string): FileFacts => {
   }
 
   const collect = (node: Node, place: Place): void => {
+    if (node.type === "TSModuleBlock") {
+      // A namespace's exported variable is `N.f` once compiled, which any
+      // code can write.
+      for (const statement of children(node, "body")) {
+        const declaration = child(statement, "declaration");
+        if (
+          statement?.type === "ExportNamedDeclaration" &&
+          declaration?.type === "VariableDeclaration"
+        ) {
+          for (const declarator of children(declaration, "declarations")) {
+            for (const name of patternNames(child(declarator, "id"))) {
+              reassigned.add(name);
+            }
+          }
+        }
+      }
+    }
+    if (node.type === "AssignmentExpression") {
+      writesMembers(child(node, "left"));
+    } else if (
+      node.type === "ForInStatement" ||
+      node.type === "ForOfStatement"
+    ) {
+      writesMembers(child(node, "left"));
+    } else if (node.type === "UpdateExpression") {
+      writesMembers(child(node, "argument"));
+    } else if (
+      node.type === "UnaryExpression" &&
+      stringField(node, "operator") === "delete"
+    ) {
+      writesMembers(child(node, "argument"));
+    }
     if (node.type === "AssignmentExpression") {
       for (const name of patternNames(unwrap(child(node, "left")))) {
         reassigned.add(name);
@@ -7232,6 +7485,9 @@ const readFile = (program: Node, path: string): FileFacts => {
       const kind = stringField(place.parent, "kind");
       for (const name of patternNames(id)) {
         bind(name);
+        if (unwrap(id)?.type !== "Identifier") {
+          destructured.add(name);
+        }
       }
       assigns(id, child(node, "init"));
       if (id?.type === "Identifier" && kind === "const") {
@@ -7270,6 +7526,30 @@ const readFile = (program: Node, path: string): FileFacts => {
         bind(name);
       }
     } else if (
+      node.type === "TSEnumDeclaration" ||
+      node.type === "TSModuleDeclaration" ||
+      node.type === "TSImportEqualsDeclaration"
+    ) {
+      // An object of its own, by the name (`enum f {}` shadows `f`).
+      const name = stringField(child(node, "id"), "name");
+      if (name !== undefined) {
+        bind(name);
+      }
+    }
+    if (node.type === "TSImportEqualsDeclaration") {
+      // `import G = F` is `var G = F` once compiled: another name for F,
+      // which the walk never reads as a reference.
+      const root = rootOf(child(node, "moduleReference"));
+      if (root?.type === "Identifier") {
+        membersWritten.add(nameOf(root));
+      }
+    }
+    if (node.type === "TSEnumMember") {
+      // A member is a name in its enum's body (`enum E { f = "code", h =
+      // setTimeout(f) }`).
+      const id = child(node, "id");
+      bind(stringField(id, "name") ?? stringField(id, "value") ?? "");
+    } else if (
       node.type === "ImportSpecifier" ||
       node.type === "ImportDefaultSpecifier" ||
       node.type === "ImportNamespaceSpecifier"
@@ -7282,8 +7562,21 @@ const readFile = (program: Node, path: string): FileFacts => {
     if (node.type === "ExportSpecifier") {
       exported.add(stringField(child(node, "local"), "name") ?? "");
     } else if (node.type === "ExportDefaultDeclaration") {
+      const declaration = unwrap(child(node, "declaration"));
       exported.add(
-        stringField(unwrap(child(node, "declaration")), "name") ?? "",
+        stringField(declaration, "name") ??
+          // `export default function f() {}`: `f` is the export.
+          stringField(child(declaration, "id"), "name") ??
+          "",
+      );
+    } else if (
+      node.type === "ExportNamedDeclaration" &&
+      child(node, "declaration") !== undefined &&
+      child(node, "declaration")?.type !== "VariableDeclaration"
+    ) {
+      // `export function f() {}`, `export class C {}`, `export enum E {}`.
+      exported.add(
+        stringField(child(child(node, "declaration"), "id"), "name") ?? "",
       );
     } else if (
       node.type === "ExportNamedDeclaration" &&
@@ -7323,6 +7616,32 @@ const readFile = (program: Node, path: string): FileFacts => {
     classes: new Set(
       [...classNames].filter((name) => bindings.get(name) === 1),
     ),
+    destructured,
+    onlyCalled: (name) => {
+      const known = called.get(name);
+      if (known !== undefined) {
+        return known;
+      }
+      const only =
+        // `arguments.callee` is a sloppy function itself, whose members it
+        // can write.
+        !references.has("arguments") &&
+        !exported.has(name) &&
+        !(classic && topLevel.has(name)) &&
+        !membersWritten.has(name) &&
+        (references.get(name) ?? []).every(
+          ({ place: { key, parent } }) =>
+            (parent?.type === "CallExpression" && key === "callee") ||
+            (parent?.type === "MemberExpression" &&
+              key === "object" &&
+              parent.computed !== true &&
+              ["apply", "bind", "call"].includes(
+                stringField(child(parent, "property"), "name") ?? "",
+              )),
+        );
+      called.set(name, only);
+      return only;
+    },
     onlyMembers: (name) =>
       !exported.has(name) &&
       (references.get(name) ?? []).every(

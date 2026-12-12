@@ -2533,14 +2533,80 @@ describe(scriptUses, () => {
             "setTimeout(t);",
             "function g() {}",
             "setInterval(g, 5);",
+            'import { useCallback } from "react";',
             "const r = useCallback(() => 1, []);",
             "setTimeout(r);",
+            "const q = () => 1;",
             "const b = q.bind(undefined, 1);",
             "setTimeout(b);",
             "await new Promise((resolve) => setTimeout(resolve, 5));",
           ].join("\n"),
         ),
       ).toEqual([]);
+    });
+
+    it("reads a timer given anything but a function as eval, as a browser runs it as code", () => {
+      for (const text of [
+        "setTimeout(code);",
+        'setTimeout("a" + b);',
+        "setInterval(String(x), 5);",
+        "const c = x; setTimeout(c);",
+        "let f = () => 1; f = s; setTimeout(f);",
+        "const useCallback = (f) => s; const r = useCallback(() => 1); setTimeout(r);",
+        "const o = { bind: () => s }; setTimeout(o.bind());",
+        "export const every = (tick: () => void) => setInterval(tick, 5);",
+        "setTimeout.call(null, s);",
+        "Reflect.apply(setTimeout, null, [s]);",
+        "setTimeout(...a);",
+        "function F() {} import G = F; (G as any).bind = () => s; setTimeout(F.bind(null));",
+        "function F() {} namespace N { export import G = F; } (N as any).G.bind = () => s; setTimeout(F.bind(null));",
+        "export function f() {} export const go = () => setTimeout(f.bind(null));",
+        "export default function f() {} setTimeout(f.bind(null));",
+        'function f() {} enum E { f = "code", h = (setTimeout(f as any), 0) as any }',
+        'new Promise((resolve) => { enum E { resolve = "code", h = (setTimeout(resolve as any), 0) as any } });',
+        'import f = require("./e"); function g() { function f() {} return f; } g(); setTimeout(f);',
+        "const h = function k() { k.bind = () => s; }; h(); setTimeout(h.bind(null));",
+        "const f = () => 1; function g() { enum f { A } (f as any).toString = () => s; setTimeout(f); }",
+        "new Promise((resolve) => { { enum resolve { A } (resolve as any).toString = () => s; setTimeout(resolve); } });",
+        "const f = () => 1; namespace N { namespace f { export const x = 1; } (f as any).toString = () => s; setTimeout(f); }",
+        "namespace N { export let f = () => 1; export const go = () => setTimeout(f); }",
+        "function f() {} f = s; setTimeout(f);",
+        "function f() {} [f] = [s]; setTimeout(f);",
+        "const f = () => 1; f.bind = () => s; setTimeout(f.bind());",
+        'const f = () => 1; Object.defineProperty(f, "bind", { value: () => s }); setTimeout(f.bind());',
+        "const f = () => 1; const g = f; g.bind = () => s; setTimeout(f.bind());",
+        "const { x = s } = () => 1; setTimeout(x);",
+        "new Promise((resolve) => { resolve = s; setTimeout(resolve); });",
+        "new Promise((resolve) => { const g = (resolve) => setTimeout(resolve); g(s); });",
+        'import { useCallback } from "react"; export const g = (useCallback) => setTimeout(useCallback(() => 1));',
+        'import { useCallback } from "react"; const h = () => { const useCallback = (f) => s; setTimeout(useCallback(() => 1)); };',
+      ]) {
+        expect(keys(text)).toContain("eval");
+      }
+    });
+
+    it("reads a timer's callback that sloppy `arguments` can replace as eval", () => {
+      for (const text of [
+        "new Promise(function (resolve) { arguments[0] = s; setTimeout(resolve); });",
+        "new Promise(function (resolve) { (() => { arguments[0] = s; })(); setTimeout(resolve); });",
+        "(function () { function f() { arguments.callee.bind = () => s; } f(); setTimeout(f.bind()); })();",
+        "new Promise(function (resolve) { \\u0061rguments[0] = s; setTimeout(resolve); });",
+        'new Promise(function e(resolve) { if (typeof resolve === "string") return setTimeout(resolve); e(s); });',
+        "setTimeout.call(...[null, s]);",
+        "function a(x) {} a[0] = s; setTimeout.apply(null, a);",
+        "const a = (x) => 1; a[0] = s; Reflect.apply(setTimeout, null, a);",
+        "function g(Promise) { new Promise((r) => setTimeout(r)); }",
+        "function g() { const Promise = class {}; new Promise((r) => setTimeout(r)); }",
+        "const f = () => 1; [f.bind = 1] = [() => s]; setTimeout(f.bind());",
+        "export function x() {} function f() { const t = new.target; t.bind = () => s; } new (f.bind(null))(); setTimeout(f.bind(null));",
+        'export function x() {} function f() {} const o = new (f.bind(null))(); o[["con", "structor"].join("")].bind = () => s; setTimeout(f.bind(null));',
+        "const f = function () { new.target.bind = () => s; }; Reflect.construct(f.bind(null), []); setTimeout(f.bind(null));",
+        "const f = () => 1; ({ a: f.bind } = { a: () => s }); setTimeout(f.bind());",
+      ]) {
+        expect(scriptUses("a.js", text).map(({ key }) => key)).toContain(
+          "eval",
+        );
+      }
     });
 
     it("reads a body's window handlers as the window's", () => {

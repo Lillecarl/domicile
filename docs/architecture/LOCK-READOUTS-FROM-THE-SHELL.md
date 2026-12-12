@@ -1,16 +1,14 @@
 # Lock screen readouts from the shell
 
-Status: design. Decisions settled and security review folded in (see the end). No code yet.
-
 A locked desktop refuses every system call except the lock screen readouts
-([LOCK.md](../LOCK.md#lock-screen-readouts)). Today the compositor compiles the
-readouts in: `platform/core/host/src/lock_screen_readouts.rs`. A shell that
-wants one more control on its lock screen, such as play and pause, needs an
-engine change.
+([LOCK.md](../LOCK.md#lock-screen-readouts)). The shell gives the compositor
+its list of readouts, so a new control on a lock screen, such as play and
+pause, needs no engine change. The compositor keeps the lock, the grammar the
+list is written in, and the rules that every list must pass. The shell
+chooses only which calls the list holds.
 
-This design lets the shell give the compositor its list of readouts. The
-compositor keeps the lock, the grammar the list is written in, and the rules
-that every list must pass. The shell chooses only which calls the list holds.
+`platform/core/host/src/lock_screen_readouts.rs` holds the grammar and the
+deny list; `platform/core/compositor/src/lock.rs` holds the list.
 
 ## What the lock protects
 
@@ -61,9 +59,9 @@ the engine, decides what its lock screen controls.
    compositor judges it against the same lock state that `Lock` changes
    first, so a list sent after `locked: true` is refused
    ([LOCK.md](../LOCK.md#ordering)). A refused list keeps the list before it.
-   The check and the swap happen together, under the `lock::State` mutex:
-   today `call_the_system` reads `Seen` and then acts, so a list that arrives
-   as the desktop locks could otherwise land after `locked: true`.
+   The check and the swap happen together, under the `lock::State` mutex,
+   so a list that arrives as the desktop locks cannot land after
+   `locked: true`.
 2. **Only from a chrome.** `refused_to_an_app` refuses it with
    `PermissionDenied`. An app connection never sets the list.
 3. **One list per desktop, in the compositor.** The list lives in
@@ -74,7 +72,7 @@ the engine, decides what its lock screen controls.
 4. **Checked whole, or not at all.** The compositor parses and checks the
    whole list before it takes any of it. One bad entry refuses the list, and
    the answer names the entry and the rule it breaks. A list holds at most
-   256 entries, and each `oneOf` at most 64 words. Every exact string is
+   256 entries, and each `one_of` at most 64 words. Every exact string is
    checked against D-Bus syntax for its field (bus name, object path,
    interface, member, signature), so no string can change a match rule. The
    compositor builds match rules with zbus's `MatchRule` builder, not by
@@ -89,8 +87,7 @@ the engine, decides what its lock screen controls.
 
 ## The grammar
 
-An entry is JSON, in the shapes `lock_screen_readouts.rs` has today. The
-`lock-screen-media` lane adds `bus` and `Under`.
+An entry is JSON (`LockReadout` in `platform/core/protocol`):
 
 ```json
 { "call":  { "bus": "system", "destination": {"is": "org.freedesktop.UPower"},
@@ -100,15 +97,19 @@ An entry is JSON, in the shapes `lock_screen_readouts.rs` has today. The
 { "match": { "bus": "system", "sender": "org.freedesktop.UPower",
              "path": "...", "interface": "...", "member": "PropertiesChanged" } }
 { "spawn": { "argv": [{"is": "pactl"}, {"is": "-f"}, {"is": "json"},
-                       {"oneOf": ["info", "list", "subscribe"]}],
+                       {"one_of": ["info", "list", "subscribe"]}],
              "env": {"LC_ALL": "C"} } }
 ```
 
-A word is `{"is": s}`, `{"oneOf": [s, ...]}`, `"name"` (any non-empty
+A word is `{"is": s}`, `{"one_of": [s, ...]}`, `"name"` (any non-empty
 string), `{"whole": max}` (a whole number from 0 to `max`) or
 `{"under": prefix}` (a well-known bus name below `prefix`). `max` is
 required: `pactl -- set-sink-volume NAME 4000000000` would drive a speaker far
 past 100 %.
+
+In the SDK, `LockReadout.Call`, `LockReadout.Match` and `LockReadout.Spawn`
+build entries, and `ReadoutWord.Is`, `OneOf`, `Name`, `Whole` and `Under`
+build words (`@domicile-desktop/sdk/system`).
 
 What the grammar cannot say is the point of it:
 
@@ -119,6 +120,7 @@ What the grammar cannot say is the point of it:
 | `call.body` | One word per argument, by the signature | Container types (`a`, `(`, `{`, `v`) in the signature: a word cannot bound them |
 | `match.sender` | Exact, and required on the system bus | No sender on the system bus |
 | `match.path` | Exact, or left out only when `sender` is exact | No sender and no path |
+| `match.interface` | Exact, and required with no sender, so the deny list judges it | No sender and no interface |
 | `spawn.argv[0]` | `is`, a bare name with no `/` | Any other word; a path |
 | `spawn.argv[1..]` | Any word; `name` only after an `is` word `--` | `name` before `--` |
 | `spawn` `cwd`, `stdin` | Never | Any |
@@ -127,13 +129,15 @@ What the grammar cannot say is the point of it:
 `argv[0]` is looked up on the compositor's `PATH`, as now. The page names no
 program of its own.
 
-While locked, every readout call is sent with D-Bus's `NO_AUTO_START` flag. A
-locked desktop reaches only services that already run, never one that bus
-activation would start for it.
+While locked, every readout call goes to the unique name that owns its
+destination now (see below). Bus activation starts a service only for a
+well-known name, so a locked desktop reaches only services that already run.
+This does what D-Bus's `NO_AUTO_START` flag would, which zbus does not let a
+caller set on `call_method`.
 
 ## Calls no list can hold
 
-Defence in depth: the compositor refuses these even when a list names them,
+Defense in depth: the compositor refuses these even when a list names them,
 because each one ends the lock or reaches the user's secrets.
 
 The compositor judges a call by the service that answers it, not by the name
@@ -153,8 +157,9 @@ the call. It judges the interface too, whatever the destination.
   own portal backend among them) and `org.freedesktop.Flatpak`, on either
   bus.
 - `org.freedesktop.systemd1`, on either bus. `StartUnit` runs anything.
-- On the session bus, `org.freedesktop.DBus` except `ListNames`,
+- On either bus, `org.freedesktop.DBus` except `ListNames`,
   `GetNameOwner`, `NameHasOwner` and a match on `NameOwnerChanged`.
+  `StartServiceByName` would start a service by name.
 - Spawn of a program that runs another program, or makes a D-Bus call, from
   its arguments. Such a program goes around every rule above:
   - shells and interpreters: `sh`, `dash`, `bash`, `zsh`, `ksh`, `fish`,
@@ -180,7 +185,7 @@ library's entries, and review must check it:
 
 - **A `name` word is free text from the lock screen.** `OpenUri` with a
   `name` opens any address; `pactl set-source-mute NAME 0` unmutes a
-  microphone. Prefer `is` and `oneOf`. Use `name` only where the service
+  microphone. Prefer `is` and `one_of`. Use `name` only where the service
   bounds the value, such as logind with a backlight device.
 - **A spawn's `name` word can be an option.** The grammar requires `--`
   before it, but some programs parse options again after a subcommand, or
@@ -201,17 +206,23 @@ library's entries, and review must check it:
 
 Each `@domicile-desktop/system-*` library exports the entries its own calls
 need, next to the calls: `lockScreenReadouts` from `system-battery`,
-`system-backlight`, `system-audio`, `system-bluetooth` and `system-media`. A
-shell sends the ones for the readouts it shows:
+`system-backlight`, `system-audio` and `system-bluetooth`. A shell sends the
+ones for the readouts it shows:
 
 ```ts
-await domicile.lock.setReadouts([...battery.lockScreenReadouts, ...media.lockScreenReadouts]);
+import { lockScreenReadouts as audio } from "@domicile-desktop/system-audio/lock-screen";
+import { lockScreenReadouts as battery } from "@domicile-desktop/system-battery/lock-screen";
+
+await domicile.session.setLockReadouts([...battery, ...audio]);
 ```
 
-The wire record `platform/core/protocol/wire/lock-screen-readouts.jsonl` and
-the libraries' tests stay. They now check each library's calls against its own
-exported entries, and the compositor's tests check that today's entries pass
-the grammar and the rules.
+Manganese sends the lists of the four libraries its lock bar uses
+(`shells/manganese/shell/src/index.tsx`).
+
+`platform/core/protocol/wire/lock-screen-readouts.jsonl` records the calls
+each library sends, and `lock-screen-readout-lists.jsonl` the list each
+exports. Each library's tests check both. The host's tests check that each
+list passes the rules and admits its own library's calls.
 
 ## Tests
 
@@ -223,8 +234,9 @@ the grammar and the rules.
 - Rule 3: a page reloaded while locked keeps the readouts, and its own list
   is refused until unlock.
 - Rule 5: with no list, a locked desktop refuses the battery `GetAll`.
-- Rule 1 race: a list sent while `Lock` runs on the Wayland thread is either
-  in force before `locked: true` or refused.
+- Rule 1 race, a smoke test: a list sent while `Lock` runs on the Wayland
+  thread is either in force before `locked: true` or refused. It cannot
+  force the interleaving; the one mutex is the guarantee.
 - Deny list: a call to `org.gnome.keyring` is refused when its owner also
   owns `org.freedesktop.secrets`.
 - `NO_AUTO_START`: a readout to a service that is not running fails, and
@@ -236,9 +248,9 @@ the grammar and the rules.
 ## Decisions
 
 1. **No built-in list.** Rule 5 holds: before a shell sends a list, a locked
-   desktop runs no readout. Manganese and the other shells in this repository
-   send theirs in the same change.
-2. **Keep the deny list, short.** It is defence in depth, as above.
+   desktop runs no readout. Manganese sends its list in the same change; the
+   other shells here show no readout on their lock screens.
+2. **Keep the deny list, short.** It is defense in depth, as above.
 3. **Keep spawns, tightened.** In a spawn, a `name` word may appear only after
    a `--` word, so free text never reaches an option.
 4. **No read-back for the page.** `domicile lock-readouts` covers the user.
@@ -247,6 +259,3 @@ the grammar and the rules.
    the list's author owns the rest (see above). Chosen over a hybrid in which
    only the engine could hold free-text entries, so a new lock screen control
    never needs an engine change.
-
-A security review of this design found nothing that breaks the boundary with
-the SDK's entries. Its findings on a careless list are in the sections above.

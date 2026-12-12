@@ -18,6 +18,10 @@
     "bun": ">=1.4.2"
   },
   "exports": {
+    "./lock-screen": {
+      "types": "./dist/lock-screen.d.ts",
+      "default": "./dist/lock-screen.js"
+    },
     "./read-backlight": {
       "types": "./dist/read-backlight.d.ts",
       "default": "./dist/read-backlight.js"

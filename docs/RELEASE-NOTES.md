@@ -126,6 +126,7 @@ Every pull request passes a security gate that refuses code using more than its 
 - A desktop on a second tty hands the session back to the compositor on the first when it exits.
 - A shell that connects while the desktop's state changes no longer misses the change.
 - Keybindings fire from every key that produces their keysym, such as a headset's play button.
+- `domicile type` types characters behind AltGr or a dead key, such as `@` and `~` on a Swedish keymap, holding Left Shift and Right Alt as a hand does.
 - Popovers now fit within the available screen space and animate height changes correctly.
 - Pages get `pagehide` and `unload` at logout, so apps can save their work.
 - Electron apps' `webContents.focus()` and logind sleep and shutdown signals work. [Electron apps](architecture/ELECTRON-APPS.md)

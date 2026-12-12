@@ -11,7 +11,7 @@ import { CjsModuleSource, ModuleSource } from "@endo/module-source";
 import { DATA_EXTENSIONS, parseData } from "./data";
 import { defuse, refusedBySes } from "./defuse";
 import type { CompiledModule } from "./graph";
-import { esmRecord } from "./graph";
+import { esmRecord } from "./graph-schema";
 import type { SyntaxNode } from "./syntax";
 import { nodesUnder, positionOf } from "./syntax";
 

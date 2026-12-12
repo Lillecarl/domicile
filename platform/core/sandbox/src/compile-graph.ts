@@ -14,7 +14,8 @@ import type { PackageType } from "./compile-module";
 import { compileModule, WHOLE_NAMESPACE } from "./compile-module";
 
 import type { Graph, GraphModule, GraphPackage } from "./graph";
-import { dependencyGrantsSchema, grantsSchema, graphFileOf } from "./graph";
+import { graphFileOf } from "./graph";
+import { dependencyGrantsSchema, grantsSchema } from "./graph-schema";
 
 /**
  * Writes the graph of each of `entries`, paths relative to `tree`, to its own

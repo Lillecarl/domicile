@@ -1,126 +1,189 @@
 // The compiled module graph of a Bun process's entries: what the build step
 // writes and the loader runs. Paths are relative to the graph's root, so the
 // graph moves with the tree it was compiled from.
+//
+// The loader checks a graph by hand, not with the build step's zod schemas
+// (graph-schema.ts): zod is about 4 MiB of every sandboxed process's memory.
+// graph-schema.test.ts holds the two to the same graphs.
 
 import { join } from "node:path";
-import { z } from "zod";
 
-/** A precompiled ES module record, as SES's `Compartment` takes it. */
-export const esmRecord = z
-  .object({
-    __syncModuleProgram__: z.string(),
-    imports: z.array(z.string()),
-  })
-  .catchall(z.unknown());
+import type { Graph } from "./graph-schema";
 
-const compiledModule = z.discriminatedUnion("kind", [
-  z.object({
-    dynamic: z.array(z.string()),
-    kind: z.literal("esm"),
-    named: z.record(z.string(), z.array(z.string())),
-    record: esmRecord,
-  }),
-  z.object({
-    dynamic: z.array(z.string()),
-    exports: z.array(z.string()),
-    functor: z.string(),
-    imports: z.array(z.string()),
-    kind: z.literal("cjs"),
-    reexports: z.array(z.string()),
-  }),
-  z.object({ kind: z.literal("json"), value: z.unknown() }),
-  z.object({ kind: z.literal("addon") }),
-]);
+export type {
+  CompiledModule,
+  DependencyGrants,
+  Grants,
+  Graph,
+  GraphModule,
+  GraphPackage,
+} from "./graph-schema";
 
-const graphModule = z.object({
-  /** Each built-in module an import names, by its specifier. */
-  builtins: z.record(z.string(), z.string()),
-  compiled: compiledModule,
-  /** Specifiers Bun can't resolve, which fail when the module reaches them. */
-  missing: z.array(z.string()),
-  /** The directory of the module's `package.json`. */
-  package: z.string(),
-  /** Each import's module, by its specifier. */
-  resolved: z.record(z.string(), z.string()),
-});
+/** The error for a graph whose `path` is not `what`. */
+const malformed = (path: string, what: string): never => {
+  throw new Error(`the sandbox's graph is malformed: ${path} is not ${what}`);
+};
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const object = (value: unknown, path: string): Record<string, unknown> =>
+  isObject(value) ? value : malformed(path, "an object");
+
+const string = (value: unknown, path: string): void => {
+  if (typeof value !== "string") {
+    malformed(path, "a string");
+  }
+};
+
+const strings = (value: unknown, path: string): void => {
+  if (
+    !(Array.isArray(value) && value.every((each) => typeof each === "string"))
+  ) {
+    malformed(path, "a list of strings");
+  }
+};
+
+const boolean = (value: unknown, path: string): void => {
+  if (typeof value !== "boolean") {
+    malformed(path, "a boolean");
+  }
+};
+
+/** Checks each member of the object `value` with `check`. */
+const each = (
+  value: unknown,
+  path: string,
+  check: (member: unknown, path: string) => void,
+): void => {
+  for (const [name, member] of Object.entries(object(value, path))) {
+    check(member, `${path}.${name}`);
+  }
+};
+
+/** `check`s `value` unless it is missing. */
+const optional =
+  (check: (value: unknown, path: string) => void) =>
+  (value: unknown, path: string): void => {
+    if (value !== undefined) {
+      check(value, path);
+    }
+  };
+
+const stringRecord = (value: unknown, path: string): void => {
+  each(value, path, string);
+};
 
 /** How many uses of an entry each file of the package has. */
-const files = z.record(z.string(), z.number());
+const files = (value: unknown, path: string): void => {
+  each(value, path, (count, at) => {
+    if (typeof count !== "number" || !Number.isFinite(count)) {
+      malformed(at, "a number");
+    }
+  });
+};
 
 /** One entry of a policy list: each file using it. */
-const entry = z.object({ files });
+const entry = (value: unknown, path: string): void => {
+  files(object(value, path).files, `${path}.files`);
+};
+
+const entries = optional((value, path) => {
+  each(value, path, entry);
+});
+
+const compiledModule = (value: unknown, path: string): void => {
+  const compiled = object(value, path);
+  switch (compiled.kind) {
+    case "esm": {
+      strings(compiled.dynamic, `${path}.dynamic`);
+      each(compiled.named, `${path}.named`, strings);
+      const record = object(compiled.record, `${path}.record`);
+      string(
+        record.__syncModuleProgram__,
+        `${path}.record.__syncModuleProgram__`,
+      );
+      strings(record.imports, `${path}.record.imports`);
+      return;
+    }
+    case "cjs":
+      strings(compiled.dynamic, `${path}.dynamic`);
+      strings(compiled.exports, `${path}.exports`);
+      string(compiled.functor, `${path}.functor`);
+      strings(compiled.imports, `${path}.imports`);
+      strings(compiled.reexports, `${path}.reexports`);
+      return;
+    case "json":
+      // Any value, but there.
+      if (!Object.hasOwn(compiled, "value")) {
+        malformed(`${path}.value`, "there");
+      }
+      return;
+    case "addon":
+      return;
+    default:
+      malformed(`${path}.kind`, "esm, cjs, json or addon");
+  }
+};
+
+const graphModule = (value: unknown, path: string): void => {
+  const module = object(value, path);
+  stringRecord(module.builtins, `${path}.builtins`);
+  compiledModule(module.compiled, `${path}.compiled`);
+  strings(module.missing, `${path}.missing`);
+  string(module.package, `${path}.package`);
+  stringRecord(module.resolved, `${path}.resolved`);
+};
+
+const grants = (value: unknown, path: string): void => {
+  const granted = object(value, path);
+  optional((endpoints, at) => {
+    each(endpoints, at, (endpoint, where) => {
+      const { files: used, kind } = object(endpoint, where);
+      optional(files)(used, `${where}.files`);
+      string(kind, `${where}.kind`);
+    });
+  })(granted.endpoints, `${path}.endpoints`);
+  entries(granted.env, `${path}.env`);
+  entries(granted.eval, `${path}.eval`);
+  entries(granted.exposesHost, `${path}.exposesHost`);
+  entries(granted.loadsCode, `${path}.loadsCode`);
+  entries(granted.native, `${path}.native`);
+  optional(entry)(granted.network, `${path}.network`);
+  entries(granted.patchesShared, `${path}.patchesShared`);
+  entries(granted.programs, `${path}.programs`);
+  entries(granted.reflection, `${path}.reflection`);
+};
+
+const graphPackage = (value: unknown, path: string): void => {
+  const graphed = object(value, path);
+  if (graphed.dependency === false) {
+    grants(graphed.grants, `${path}.grants`);
+  } else if (graphed.dependency === true) {
+    const granted = object(graphed.grants, `${path}.grants`);
+    strings(granted.env, `${path}.grants.env`);
+    boolean(granted.eval, `${path}.grants.eval`);
+    boolean(granted.network, `${path}.grants.network`);
+    strings(granted.programs, `${path}.grants.programs`);
+    string(graphed.name, `${path}.name`);
+  } else {
+    malformed(`${path}.dependency`, "a boolean");
+  }
+};
 
 /**
- * What a package's policy lets its code use, as the loader reads it: each
- * entry's files, and each endpoint's kind. See docs/PACKAGE-POLICY.md.
+ * Checks a compiled module graph, as the build step's schema would, and
+ * answers it as it is: throws when it isn't one.
  */
-export const grantsSchema = z.object({
-  endpoints: z
-    .record(z.string(), z.object({ files: files.optional(), kind: z.string() }))
-    .optional(),
-  env: z.record(z.string(), entry).optional(),
-  eval: z.record(z.string(), entry).optional(),
-  exposesHost: z.record(z.string(), entry).optional(),
-  loadsCode: z.record(z.string(), entry).optional(),
-  native: z.record(z.string(), entry).optional(),
-  network: entry.optional(),
-  patchesShared: z.record(z.string(), entry).optional(),
-  programs: z.record(z.string(), entry).optional(),
-  reflection: z.record(z.string(), entry).optional(),
-});
-
-/** Why a dependency may use something, as a policy's `dependencies` lists it. */
-const why = z.object({ why: z.string() });
-
-/** What one dependency may use, as a policy's `dependencies` lists it. */
-export const dependencyGrantsSchema = z.object({
-  env: z.record(z.string(), why).optional(),
-  eval: why.optional(),
-  network: why.optional(),
-  programs: z.record(z.string(), why).optional(),
-});
-
-/** A package of the graph. */
-const graphPackage = z.discriminatedUnion("dependency", [
-  /** One of the tree's own, with its policy's grants for each file. */
-  z.object({ dependency: z.literal(false), grants: grantsSchema }),
-  /**
-   * A dependency, anywhere under a `node_modules` folder, whose code no
-   * review read: whatever its own policy says, it gets only what the tree's
-   * packages in the graph grant it by name.
-   */
-  z.object({
-    dependency: z.literal(true),
-    grants: z.object({
-      env: z.array(z.string()),
-      eval: z.boolean(),
-      network: z.boolean(),
-      programs: z.array(z.string()),
-    }),
-    name: z.string(),
-  }),
-]);
-
-/** A compiled module graph. */
-export const graphSchema = z.object({
-  entries: z.array(z.string()),
-  modules: z.record(z.string(), graphModule),
-  /** Each module's package, by its directory. */
-  packages: z.record(z.string(), graphPackage),
-});
-
-export type Graph = z.infer<typeof graphSchema>;
-
-/** A module compiled for a compartment. */
-export type CompiledModule = z.infer<typeof compiledModule>;
-
-export type GraphModule = z.infer<typeof graphModule>;
-
-export type Grants = z.infer<typeof grantsSchema>;
-
-export type DependencyGrants = z.infer<typeof dependencyGrantsSchema>;
-
-export type GraphPackage = z.infer<typeof graphPackage>;
+export const graphSchema = {
+  parse: (value: unknown): Graph => {
+    const graph = object(value, "the graph");
+    strings(graph.entries, "entries");
+    each(graph.modules, "modules", graphModule);
+    each(graph.packages, "packages", graphPackage);
+    return graph as Graph;
+  },
+};
 
 /**
  * The directory of the entries' graphs, at the root of the tree they were

@@ -91,6 +91,7 @@ const HOST_EVENTS: Record<keyof DomicileHostEventMap, Answer> = {
   system: Answer.Notice(),
   themechanged: Answer.Notice(),
   traychanged: Answer.Notice(),
+  watchedpointerchanged: Answer.Notice(),
   windowschanged: Answer.Shell(
     "mounts a window for a client the host announced, at the size it committed",
   ),

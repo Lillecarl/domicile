@@ -777,6 +777,17 @@ export const keymapChoiceSchema = z.union([
   }),
 ]);
 
+/**
+ * Text being composed, in [`HostMessage::Composition`]: shown in place,
+ * with the cursor from `cursor_begin` to `cursor_end`, byte offsets into
+ * `text`. Both `-1` hides the cursor.
+ */
+export const preeditSchema = z.object({
+  cursor_begin: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+  cursor_end: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+  text: z.string(),
+});
+
 /** What [`SystemRequest::ShortcutsInhibitor`] does to the inhibitor. */
 export const inhibitorActionSchema = z.enum([
   "activate",
@@ -1092,6 +1103,27 @@ export const systemRequestSchema = z.union([
   z.object({
     call: z.literal("select_keymap"),
     keymap: keymapChoiceSchema,
+  }),
+  z.object({
+    call: z.literal("screen_keyboard"),
+  }),
+  z.object({
+    call: z.literal("screen_keyboard_input"),
+    commit: z
+      .string()
+      .nullish()
+      .transform((value) => value ?? undefined),
+    delete: z
+      .array(z.number().int().min(0).max(4_294_967_295))
+      .min(2)
+      .max(2)
+      .nullish()
+      .transform((value) => value ?? undefined),
+    preedit: preeditSchema.nullish().transform((value) => value ?? undefined),
+  }),
+  z.object({
+    call: z.literal("screen_keyboard_key"),
+    key: z.string(),
   }),
   z.object({
     action: inhibitorActionSchema,
@@ -2132,17 +2164,6 @@ export const listedInputSchema = z.object({
   vendor: z.number().int().min(0).max(65_535),
 });
 
-/**
- * Text being composed, in [`HostMessage::Composition`]: shown in place,
- * with the cursor from `cursor_begin` to `cursor_end`, byte offsets into
- * `text`. Both `-1` hides the cursor.
- */
-export const preeditSchema = z.object({
-  cursor_begin: z.number().int().min(-2_147_483_648).max(2_147_483_647),
-  cursor_end: z.number().int().min(-2_147_483_648).max(2_147_483_647),
-  text: z.string(),
-});
-
 /** One system tray icon. */
 export const trayItemSchema = z.object({
   bus: z.string(),
@@ -2518,6 +2539,10 @@ export const systemEventSchema = z.union([
   z.object({
     holders: z.array(z.string()),
     kind: z.literal("idle_holds"),
+  }),
+  z.object({
+    field: textFieldSchema,
+    kind: z.literal("keyboard_field"),
   }),
   z.object({
     body: z.string(),

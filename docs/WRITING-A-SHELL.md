@@ -692,50 +692,42 @@ domicile.windows.focusShell();
   effect in `AppWindow` asks for the keyboard whenever it is elsewhere, which
   also restores it when a panel closes.
 
+### A press on your own UI
+
+A press on the shell moves the keyboard focus only when it lands on something
+that takes it:
+
+- a text field or an editable region;
+- an `<app>`;
+- an element marked `domicile-focus="takes"`, such as a list the arrow keys
+  move through, or a button whose click opens a popup to type into.
+
+A press on the background, a plain button or a toolbar leaves the focus where
+it was: in a native window, in a browser window's page, or in your own text
+field. So a bar button that acts on the focused window, such as one that moves
+it, finds that window still focused. Mark an element
+`domicile-focus="keeps"` to stop it taking the focus, such as a text field you
+only show. The nearest element that decides, at or above the one pressed,
+decides. What is drawn on top where the press lands decides, so a press on a
+menu drawn over a window or a field gives neither the keys.
+
+Keys typed while a press is still settling wait for it, and go where it sends
+the focus. A shell that has not handled a press after a second keeps the focus
+where it was, and the keys go there. An ask for the keyboard
+(`domicile.windows.focus`, `domicile.windows.focusShell`) made before the
+person's newest press that moved the focus is refused: the keys stay where that
+press put them. So a click handler that ran late cannot take the keys from a
+page the person clicked into since.
+
 ### A click on your window decorations
 
-The engine treats a press outside every `<app>` as the page taking the
-keyboard. That is wrong for a title bar or drag handle you drew for a window.
-Before taking it, the engine fires a cancelable `domicile-focus-release-requested` on the
-`<app>` that holds the keyboard. Cancel it to keep focus on the window:
-
-<!-- tab: React -->
-
-```tsx
-import type { AppFocusReleaseRequest } from "@domicile-desktop/sdk/app-element";
-import { APP_FOCUS_RELEASE_REQUESTED_EVENT } from "@domicile-desktop/sdk/app-element";
-
-useEffect(() => {
-  const asked = (event: Event) => {
-    const { appId, pressed } = (event as CustomEvent<AppFocusReleaseRequest>)
-      .detail;
-    if (isChromeFor(appId, pressed)) {
-      event.preventDefault();
-    }
-  };
-  document.addEventListener(APP_FOCUS_RELEASE_REQUESTED_EVENT, asked);
-  return () =>
-    document.removeEventListener(APP_FOCUS_RELEASE_REQUESTED_EVENT, asked);
-}, []);
-```
-
-<!-- tab: JavaScript -->
-
-```js
-import { APP_FOCUS_RELEASE_REQUESTED_EVENT } from "@domicile-desktop/sdk/app-element";
-
-document.addEventListener(APP_FOCUS_RELEASE_REQUESTED_EVENT, (event) => {
-  const { appId, pressed } = event.detail;
-  if (isChromeFor(appId, pressed)) {
-    event.preventDefault();
-  }
-});
-```
-
-<!-- /tabs -->
-
-`shell-manganese` tags each floating window's bar and drag sheet with its
-window and checks that here.
+A title bar or drag handle you draw for a window takes no focus, so a press on
+it leaves the window its keys. A decoration that takes the focus, such as a
+title you rename in place, takes the keys from the window, as your own text
+field does. Before the keys move, the engine fires
+`domicile-focus-release-requested` on the `<app>` that holds the keyboard. It
+is a notice: it cannot be cancelled. To keep the keys with the window, do not
+make the element take the focus, or mark it `domicile-focus="keeps"`.
 
 **JSX:** `<app>` has no hyphen, so React treats it as a plain HTML element and
 ignores unknown `on…` props. Bind these events with `addEventListener` on a
@@ -844,6 +836,12 @@ the old window is still under the pointer. Move the pointer with
 coordinates, or `undefined` when it is off the desk. Use it to show something
 at the pointer, such as the new keyboard layout after a switch. The engine
 answers, so it is correct over a browser window's page too.
+
+To keep something at the pointer while it moves, call
+`domicile.pointer.follow(onMove)`. `onMove` gets the place as soon as the
+engine says, then at most once per frame, until you call the function
+`follow` returns. Stop following when you are done: the engine sends the
+shell every move while anything follows.
 
 ### Window scale on several monitors
 

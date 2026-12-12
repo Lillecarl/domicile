@@ -31,6 +31,7 @@
 #include "base/values.h"
 #include "components/domicile/browser/desk_lock.h"
 #include "components/domicile/browser/desk_pointer_hiding.h"
+#include "components/domicile/browser/desk_serial.h"
 #include "components/domicile/browser/extension_settings.h"
 #include "components/domicile/browser/input_method_lines.h"
 #include "components/domicile/browser/portal_request.h"
@@ -48,10 +49,45 @@
 namespace domicile {
 namespace {
 
+// `deliver`, posted to this sequence with the desk's serial read where the
+// browser matched the input, before the hop: a press numbered in between must
+// not count as handled when the page next asks for the keys.
+template <typename... Args>
+base::RepeatingCallback<void(Args...)> PostWithSerial(
+    base::RepeatingCallback<void(Args..., uint64_t)> deliver) {
+  return base::BindRepeating(
+      [](scoped_refptr<base::SequencedTaskRunner> runner,
+         const base::RepeatingCallback<void(Args..., uint64_t)>& deliver,
+         Args... args) {
+        runner->PostTask(FROM_HERE, base::BindOnce(deliver, args...,
+                                                   DeskSerial::Current()));
+      },
+      base::SequencedTaskRunner::GetCurrentDefault(), std::move(deliver));
+}
+
 // Storage for SetBrowserProfilesSink's callback.
 BrowserProfilesSink& BrowserProfilesSlot() {
   static base::NoDestructor<BrowserProfilesSink> sink;
   return *sink;
+}
+
+// Storage for SetDeskLockedSink's callback.
+DeskLockedSink& DeskLockedSlot() {
+  static base::NoDestructor<DeskLockedSink> sink;
+  return *sink;
+}
+
+// Storage for SetDeskFocusSink's callback.
+DeskFocusSink& DeskFocusSlot() {
+  static base::NoDestructor<DeskFocusSink> sink;
+  return *sink;
+}
+
+// Every channel alive, oldest first, for ControlChannel::ForPage. Touched on
+// the channels' own sequence only.
+std::vector<ControlChannel*>& LiveChannels() {
+  static base::NoDestructor<std::vector<ControlChannel*>> channels;
+  return *channels;
 }
 
 // Storage for SetSpellcheckSink's callback.
@@ -223,6 +259,8 @@ ControlChannel::ControlChannel(
       receiver_(this, std::move(receiver)),
       read_buffer_(
           base::MakeRefCounted<net::IOBufferWithSize>(kReadBufferSize)) {
+  LiveChannels().push_back(this);
+  TellDeskFocus({.kind = DeskFocusLine::Kind::kChannelBound});
   // The page going away takes this with it; nothing else owns it.
   receiver_.set_disconnect_handler(
       base::BindOnce([](ControlChannel* self) { delete self; },
@@ -233,7 +271,7 @@ ControlChannel::ControlChannel(
   // here, where `client_` is bound and where this object may be touched at all.
   channel_ = ShortcutRegistry::Get().AddChannel(
       page,
-      base::BindPostTaskToCurrentDefault(base::BindRepeating(
+      PostWithSerial<Chord>(base::BindRepeating(
           &ControlChannel::DeliverShortcut, weak_factory_.GetWeakPtr())),
       base::BindPostTaskToCurrentDefault(base::BindRepeating(
           &ControlChannel::DeliverRelease, weak_factory_.GetWeakPtr())),
@@ -246,12 +284,12 @@ ControlChannel::ControlChannel(
       base::BindPostTaskToCurrentDefault(base::BindRepeating(
           &ControlChannel::FaultFound, weak_factory_.GetWeakPtr())));
   gestures_ = DeskGestures::Get().AddChannel(
-      base::BindPostTaskToCurrentDefault(base::BindRepeating(
+      PostWithSerial<const ui::NativeGesture&>(base::BindRepeating(
           &ControlChannel::DeliverGesture, weak_factory_.GetWeakPtr())),
       base::BindPostTaskToCurrentDefault(base::BindRepeating(
           &ControlChannel::ForwardGesture, weak_factory_.GetWeakPtr())));
   taps_ = DeskModifierTaps::Get().AddChannel(
-      base::BindPostTaskToCurrentDefault(base::BindRepeating(
+      PostWithSerial<TapModifier, base::TimeDelta>(base::BindRepeating(
           &ControlChannel::DeliverModifierTap, weak_factory_.GetWeakPtr())));
   pointer_ = DeskPointer::Get().AddListener(
       base::BindPostTaskToCurrentDefault(base::BindRepeating(
@@ -272,6 +310,7 @@ ControlChannel::ControlChannel(
 }
 
 ControlChannel::~ControlChannel() {
+  std::erase(LiveChannels(), this);
   ui::DeskInputMethod::Get().RemoveChannel(input_method_);
   ui::DeskCursorImageSource::Get().RemoveListener(cursor_);
   DeskPointer::Get().RemoveListener(pointer_);
@@ -331,6 +370,9 @@ void ControlChannel::OnConnect(int result) {
   // resubscribe.
   if (replacing && client_) {
     client_->CompositorReplaced();
+  }
+  if (replacing) {
+    TellDeskFocus({.kind = DeskFocusLine::Kind::kCompositorReplaced});
   }
 
   ReadLoop();
@@ -504,8 +546,8 @@ bool ForThisProcess(const wire::HostLine& line) {
 
 }  // namespace
 
-void ControlChannel::FocusApp(const std::string& app_id) {
-  SendMessage(ForApp("focus_app", app_id));
+void ControlChannel::FocusApp(const std::string& app_id, uint64_t serial) {
+  AskForKeys(app_id, serial);
 }
 
 // Words to match and nothing else: the message asks the compositor what in
@@ -632,8 +674,21 @@ void ControlChannel::ReplyToNotification(uint32_t id,
   SendMessage(std::move(message));
 }
 
-void ControlChannel::FocusChrome() {
-  SendMessage(Typed("focus_chrome"));
+void ControlChannel::FocusChrome(uint64_t serial) {
+  AskForKeys(std::string(), serial);
+}
+
+// The owner decides an ask by the input it follows and sends what it grants
+// itself, after the keys and focus it decided before. With no owner the ask
+// goes as it is.
+void ControlChannel::AskForKeys(const std::string& window, uint64_t serial) {
+  if (DeskFocusSlot().is_null()) {
+    SendFocus(window);
+    return;
+  }
+  TellDeskFocus({.kind = DeskFocusLine::Kind::kRequested,
+                 .window = window,
+                 .serial = serial});
 }
 
 void ControlChannel::SyncFrames() {
@@ -663,6 +718,16 @@ void ControlChannel::ConfinePointer(const std::vector<gfx::RectF>& boxes,
 // Nothing is sent, for WarpPointer's reason.
 void ControlChannel::PointerPosition(PointerPositionCallback answer) {
   std::move(answer).Run(DeskPointer::Get().Now().at);
+}
+
+// Nothing reaches the compositor, for WarpPointer's reason. A page that starts
+// to watch hears where the pointer is at once, so it need not wait for a move.
+void ControlChannel::WatchPointer(bool watching) {
+  pointer_watched_ = watching;
+  if (watching && client_.is_bound()) {
+    told_pointer_ = DeskPointer::Get().Now().at;
+    client_->PointerMoved(told_pointer_);
+  }
 }
 
 // Nothing is sent, for WarpPointer's reason: the compositor does not swap
@@ -761,7 +826,8 @@ void ControlChannel::ThemeCaptured(mojom::Theme theme) {
   SendMessage(std::move(message));
 }
 
-void ControlChannel::GrabShortcut(mojom::ShortcutPtr shortcut) {
+void ControlChannel::GrabShortcut(mojom::ShortcutPtr shortcut,
+                                  bool while_inhibited) {
   // Recorded here, not relayed. A browser window is a `<webview>` whose page
   // is a guest; DOM focus moves into it, and its keys reach neither the
   // shell's document nor -- since the shell is what forwards them -- the
@@ -769,8 +835,10 @@ void ControlChannel::GrabShortcut(mojom::ShortcutPtr shortcut) {
   // set lives here and `WebViewGuest::PreHandleKeyboardEvent` matches against
   // it.
   ShortcutRegistry::Get().Grab(
-      channel_, Chord{shortcut->keycode, shortcut->alt, shortcut->ctrl,
-                      shortcut->shift, shortcut->meta});
+      channel_,
+      Chord{shortcut->keycode, shortcut->alt, shortcut->ctrl, shortcut->shift,
+            shortcut->meta},
+      while_inhibited);
 }
 
 void ControlChannel::UngrabShortcut(mojom::ShortcutPtr shortcut) {
@@ -802,19 +870,10 @@ void ControlChannel::UngrabModifierTap(mojom::TapModifier modifier) {
   DeskModifierTaps::Get().Ungrab(taps_, TapModifierFromMojo(modifier));
 }
 
-void ControlChannel::KeyboardWindowInhibitsShortcuts(bool inhibits) {
+void ControlChannel::SetKeyboardWindowInhibits(bool inhibits) {
   // Recorded here, for GrabGesture's reason.
   DeskGestures::Get().SetInhibited(gestures_, inhibits);
   DeskModifierTaps::Get().SetInhibited(taps_, inhibits);
-}
-
-void ControlChannel::Key(const std::string& app_id,
-                         uint32_t keycode,
-                         bool pressed) {
-  base::DictValue message = ForApp("key", app_id);
-  message.Set("keycode", static_cast<int>(keycode));
-  message.Set("pressed", pressed);
-  SendMessage(std::move(message));
 }
 
 void ControlChannel::PointerMotion(const std::string& app_id,
@@ -1011,27 +1070,33 @@ void ControlChannel::RequeueTheLineInFlight() {
   writing_ = false;
 }
 
-void ControlChannel::DeliverShortcut(Chord chord) {
+void ControlChannel::DeliverShortcut(Chord chord, uint64_t serial) {
   if (client_) {
-    client_->ShortcutPressed(mojom::Shortcut::New(
-        chord.keycode, chord.alt, chord.ctrl, chord.shift, chord.meta));
+    client_->ShortcutPressed(
+        mojom::Shortcut::New(chord.keycode, chord.alt, chord.ctrl, chord.shift,
+                             chord.meta),
+        serial);
   }
 }
 
-void ControlChannel::DeliverGesture(const ui::NativeGesture& gesture) {
+void ControlChannel::DeliverGesture(const ui::NativeGesture& gesture,
+                                    uint64_t serial) {
   if (client_) {
-    client_->GesturePerformed(mojom::Gesture::New(
-        GestureKindToMojo(gesture.kind), GesturePhaseToMojo(gesture.phase),
-        gesture.fingers, gesture.dx, gesture.dy, gesture.scale,
-        gesture.rotation, gesture.canceled,
-        GestureEdgeToMojo(gesture.edge)));
+    client_->GesturePerformed(
+        mojom::Gesture::New(
+            GestureKindToMojo(gesture.kind), GesturePhaseToMojo(gesture.phase),
+            gesture.fingers, gesture.dx, gesture.dy, gesture.scale,
+            gesture.rotation, gesture.canceled,
+            GestureEdgeToMojo(gesture.edge)),
+        serial);
   }
 }
 
 void ControlChannel::DeliverModifierTap(TapModifier modifier,
-                                        base::TimeDelta held) {
+                                        base::TimeDelta held,
+                                        uint64_t serial) {
   if (client_) {
-    client_->ModifierTapped(TapModifierToMojo(modifier), held);
+    client_->ModifierTapped(TapModifierToMojo(modifier), held, serial);
   }
 }
 
@@ -1095,6 +1160,12 @@ void ControlChannel::FaultFound(const std::string& what) {
 }
 
 void ControlChannel::DeskPointerMoved(const DeskPointerAt& at) {
+  // Before the compositor's check: the page hears the pointer whether or not
+  // the compositor is connected. Not when only the windows under it changed.
+  if (pointer_watched_ && client_.is_bound() && at.at != told_pointer_) {
+    told_pointer_ = at.at;
+    client_->PointerMoved(at.at);
+  }
   if (!connected_) {
     return;
   }
@@ -1328,6 +1399,9 @@ void ControlChannel::Handle(wire::HostLineAppDesktopId line) {
 
 template <>
 void ControlChannel::Handle(wire::HostLineAppInhibitsShortcuts line) {
+  TellDeskFocus({.kind = DeskFocusLine::Kind::kInhibits,
+                 .window = line.app_id,
+                 .inhibits = line.inhibits});
   client_->AppInhibitsShortcuts(line.app_id, line.inhibits);
 }
 
@@ -1393,6 +1467,7 @@ void ControlChannel::Handle(wire::HostLineAppUrgent line) {
 
 template <>
 void ControlChannel::Handle(wire::HostLineAppClosed line) {
+  TellDeskFocus({.kind = DeskFocusLine::Kind::kClosed, .window = line.app_id});
   client_->AppClosed(line.app_id);
 }
 
@@ -1638,6 +1713,11 @@ void ControlChannel::Handle(wire::HostLineLocked line) {
   // Written down before the page hears it, so the home is shut to
   // domicile://home/ no later than the page learns the desk is locked.
   DeskLock::Set(line.locked);
+  // And the shell page's focus owner hears it before the page does, so no
+  // browser window's page keeps the keys at a locked desk.
+  if (!DeskLockedSlot().is_null()) {
+    DeskLockedSlot().Run(page_, line.locked);
+  }
   client_->Locked(line.locked);
 }
 
@@ -1645,6 +1725,8 @@ void ControlChannel::Handle(wire::HostLineLocked line) {
 // missing field.
 template <>
 void ControlChannel::Handle(wire::HostLineFocusChanged line) {
+  TellDeskFocus({.kind = DeskFocusLine::Kind::kCompositorFocused,
+                 .window = line.app_id.value_or(std::string())});
   client_->FocusChanged(line.app_id.value_or(std::string()));
 }
 
@@ -1765,6 +1847,97 @@ void SetBrowserProfilesSink(BrowserProfilesSink sink) {
 void SetAgentInputSink(AgentInputSink sink) {
   CHECK(AgentInputSlot().is_null() || sink.is_null());
   AgentInputSlot() = std::move(sink);
+}
+
+void SetDeskFocusSink(DeskFocusSink sink) {
+  CHECK(DeskFocusSlot().is_null() || sink.is_null());
+  DeskFocusSlot() = std::move(sink);
+}
+
+// static
+// The newest: a reloading shell's new channel can bind before the old one
+// goes.
+ControlChannel* ControlChannel::ForPage(const Page& page) {
+  const std::vector<ControlChannel*>& channels = LiveChannels();
+  for (auto it = channels.rbegin(); it != channels.rend(); ++it) {
+    if ((*it)->page_ == page) {
+      return *it;
+    }
+  }
+  return nullptr;
+}
+
+void ControlChannel::FromOwner(
+    uint64_t mark,
+    base::OnceCallback<void(ControlChannel*)> send) {
+  owner_sends_.emplace_back(mark, std::move(send));
+  RunOwnerSends();
+}
+
+void ControlChannel::InputMark(uint64_t mark) {
+  marked_ = std::max(marked_, mark);
+  RunOwnerSends();
+}
+
+void ControlChannel::RunOwnerSends() {
+  while (!owner_sends_.empty() && owner_sends_.front().first <= marked_) {
+    base::OnceCallback<void(ControlChannel*)> send =
+        std::move(owner_sends_.front().second);
+    owner_sends_.pop_front();
+    std::move(send).Run(this);
+  }
+  if (owner_sends_.empty()) {
+    mark_overdue_.Stop();
+  } else if (!mark_overdue_.IsRunning()) {
+    mark_overdue_.Start(FROM_HERE, kMarkTime,
+                        base::BindOnce(&ControlChannel::OwnerMarkOverdue,
+                                       base::Unretained(this)));
+  }
+}
+
+void ControlChannel::OwnerMarkOverdue() {
+  LOG(WARNING) << "domicile: the shell did not say input mark "
+               << owner_sends_.front().first
+               << " in time; the keys waiting for it go";
+  marked_ = owner_sends_.front().first;
+  RunOwnerSends();
+}
+
+void ControlChannel::SendFocus(const std::string& app_id) {
+  SendMessage(app_id.empty() ? Typed("focus_chrome")
+                             : ForApp("focus_app", app_id));
+}
+
+void ControlChannel::SendKey(const std::string& app_id,
+                             uint32_t keycode,
+                             bool pressed) {
+  base::DictValue message = ForApp("key", app_id);
+  message.Set("keycode", static_cast<int>(keycode));
+  message.Set("pressed", pressed);
+  SendMessage(std::move(message));
+}
+
+void ControlChannel::TellKeyDelivered(const std::string& app_id) {
+  if (client_) {
+    client_->WindowKeyDelivered(app_id);
+  }
+}
+
+void ControlChannel::TellFocusRefused(const std::string& app_id) {
+  if (client_) {
+    client_->FocusRefused(app_id);
+  }
+}
+
+void ControlChannel::TellDeskFocus(const DeskFocusLine& line) {
+  if (!DeskFocusSlot().is_null()) {
+    DeskFocusSlot().Run(page_, line);
+  }
+}
+
+void SetDeskLockedSink(DeskLockedSink sink) {
+  CHECK(DeskLockedSlot().is_null() || sink.is_null());
+  DeskLockedSlot() = std::move(sink);
 }
 
 void SetSpellcheckSink(SpellcheckSink sink) {

@@ -50,6 +50,7 @@
 #include "third_party/blink/renderer/core/events/message_event.h"
 #include "third_party/blink/renderer/core/frame/local_dom_window.h"
 #include "third_party/blink/renderer/core/frame/local_frame.h"
+#include "third_party/blink/renderer/core/html/domicile/domicile_focus_policy.h"
 #include "third_party/blink/renderer/core/html_names.h"
 #include "third_party/blink/renderer/modules/domicile/domicile_app_event.h"
 #include "third_party/blink/renderer/modules/domicile/domicile_clipboard_entry.h"
@@ -75,6 +76,7 @@
 #include "third_party/blink/renderer/platform/json/json_parser.h"
 #include "third_party/blink/renderer/platform/json/json_values.h"
 #include "third_party/blink/renderer/platform/weborigin/kurl.h"
+#include "third_party/blink/renderer/platform/widget/input/widget_base_input_handler.h"
 #include "third_party/blink/renderer/platform/wtf/functional.h"
 #include "third_party/blink/renderer/platform/wtf/text/string_builder.h"
 
@@ -870,6 +872,18 @@ ScriptPromise<IDLNullable<DOMPointReadOnly>> DomicileHost::pointerPosition(
   return promise;
 }
 
+void DomicileHost::watchPointer(bool watching,
+                                ExceptionState& exception_state) {
+  if (!Ready(exception_state)) {
+    return;
+  }
+  pointer_watched_ = watching;
+  if (!watching) {
+    watched_pointer_ = nullptr;
+  }
+  channel_->WatchPointer(watching);
+}
+
 void DomicileHost::setAppBounds(ScriptState*, const String& app_id, double x,
                                 double y, double width, double height,
                                 ExceptionState& exception_state) {
@@ -1046,7 +1060,12 @@ void DomicileHost::grabShortcut(ScriptState*,
   for (GrabbedChord& grabbed : chords_) {
     if (grabbed.written == written) {
       ++grabbed.holds;
-      grabbed.while_inhibited |= while_inhibited;
+      if (while_inhibited && !grabbed.while_inhibited) {
+        grabbed.while_inhibited = true;
+        for (const DomicilePress& press : grabbed.presses) {
+          Regrab(press);
+        }
+      }
       return;
     }
   }
@@ -1098,7 +1117,7 @@ void DomicileHost::ungrabShortcut(ScriptState*,
       const Vector<DomicilePress> presses = std::move(chords_[i].presses);
       chords_.EraseAt(i);
       for (const DomicilePress& press : presses) {
-        UngrabUnclaimed(press);
+        Regrab(press);
       }
       return;
     }
@@ -1153,10 +1172,13 @@ void DomicileHost::ungrabGesture(ScriptState*,
   }
 }
 
-void DomicileHost::UngrabUnclaimed(const DomicilePress& press) {
+void DomicileHost::Regrab(const DomicilePress& press) {
+  auto shortcut = domicile::mojom::blink::Shortcut::New(
+      press.keycode, press.alt, press.ctrl, press.shift, press.meta);
   if (ChordFor(press).IsNull()) {
-    channel_->UngrabShortcut(domicile::mojom::blink::Shortcut::New(
-        press.keycode, press.alt, press.ctrl, press.shift, press.meta));
+    channel_->UngrabShortcut(std::move(shortcut));
+  } else {
+    channel_->GrabShortcut(std::move(shortcut), StaysWhileInhibited(press));
   }
 }
 
@@ -1167,7 +1189,7 @@ void DomicileHost::ResolveChords() {
   if (!keys_ || !channel_.is_bound()) {
     return;
   }
-  Vector<DomicilePress> moved_off;
+  Vector<DomicilePress> moved;
   for (GrabbedChord& grabbed : chords_) {
     Vector<DomicilePress> presses = ResolveDomicileChord(grabbed.chord, *keys_);
     if (presses.empty() && window_) {
@@ -1178,20 +1200,21 @@ void DomicileHost::ResolveChords() {
               grabbed.chord.keysym + "\" is on no key of this keyboard"));
     }
     for (const DomicilePress& press : presses) {
-      if (!grabbed.presses.Contains(press)) {
-        channel_->GrabShortcut(domicile::mojom::blink::Shortcut::New(
-            press.keycode, press.alt, press.ctrl, press.shift, press.meta));
+      if (!grabbed.presses.Contains(press) && !moved.Contains(press)) {
+        moved.push_back(press);
       }
     }
     for (const DomicilePress& press : grabbed.presses) {
-      if (!presses.Contains(press)) {
-        moved_off.push_back(press);
+      if (!presses.Contains(press) && !moved.Contains(press)) {
+        moved.push_back(press);
       }
     }
     grabbed.presses = std::move(presses);
   }
-  for (const DomicilePress& press : moved_off) {
-    UngrabUnclaimed(press);
+  // Once every chord is resolved, so each key's grab says what all the
+  // chords on it add up to.
+  for (const DomicilePress& press : moved) {
+    Regrab(press);
   }
 }
 
@@ -1205,15 +1228,6 @@ bool DomicileHost::KeyboardWindowInhibitsShortcuts() const {
     }
   }
   return false;
-}
-
-void DomicileHost::TellWhetherTheKeyboardWindowInhibits() {
-  const bool inhibits = KeyboardWindowInhibitsShortcuts();
-  if (inhibits == told_inhibits_ || !EnsureBound()) {
-    return;
-  }
-  told_inhibits_ = inhibits;
-  channel_->KeyboardWindowInhibitsShortcuts(inhibits);
 }
 
 void DomicileHost::RegrabTap(domicile::mojom::blink::TapModifier modifier) {
@@ -1239,8 +1253,8 @@ void DomicileHost::RegrabTap(domicile::mojom::blink::TapModifier modifier) {
 
 bool DomicileHost::StaysWhileInhibited(const DomicilePress& press) const {
   for (const GrabbedChord& grabbed : chords_) {
-    if (grabbed.presses.Contains(press)) {
-      return grabbed.while_inhibited;
+    if (grabbed.presses.Contains(press) && grabbed.while_inhibited) {
+      return true;
     }
   }
   return false;
@@ -1533,9 +1547,10 @@ void DomicileHost::ReportShellFailed(const String& serial, const String& why) {
 }
 
 // THE PAGE'S INPUT, which was the SDK's `registerElements`. An <app> maps a
-// pointer over it and hands it here; the keys are the document's, and are
-// heard on it. On the document and in the bubbling phase, as the SDK's were,
-// so a shell that stops a key or a press before it gets there has taken it.
+// pointer over it and hands it here. A window's keys never reach the page:
+// the browser's focus owner sends them. On the document and in the bubbling
+// phase, as the SDK's were, so a shell that stops a press before it gets
+// there has taken it.
 void DomicileHost::RouteInput() {
   ProvideTo(*window_, static_cast<AppInputClient*>(this));
   Document& document = *window_->document();
@@ -1546,17 +1561,8 @@ void DomicileHost::RouteInput() {
     target.addEventListener(type, listener);
     input_listeners_.push_back(listener);
   };
-  listen(document, event_type_names::kKeydown, &DomicileHost::ForwardKeyDown);
-  listen(document, event_type_names::kKeyup, &DomicileHost::ForwardKeyUp);
   listen(document, event_type_names::kPointerdown,
          &DomicileHost::ReleaseKeyboardOffApp);
-  // A page that has lost the keyboard -- or is going away -- is never told a
-  // key came up. `pagehide` as well as `blur` because a reload is not a focus
-  // change, and it is the event a navigation fires reliably.
-  listen(*window_, event_type_names::kBlur, &DomicileHost::ReleaseHeldKeys);
-  listen(*window_, event_type_names::kPagehide,
-         &DomicileHost::ReleaseHeldKeys);
-  listen(document, event_type_names::kFocusin, &DomicileHost::ReleaseIntoGuest);
   // AND A WHEEL LISTENER THAT DOES NOTHING, because listening is what brings a
   // wheel to this thread at all: with none on the page the compositor thread
   // scrolls by itself and no `wheel` is dispatched, so an <app> would never
@@ -1569,13 +1575,23 @@ void DomicileHost::RouteInput() {
   input_listeners_.push_back(wheel);
 }
 
-void DomicileHost::AppPressed(HTMLAppElement& app, const String& app_id) {
+bool DomicileHost::AppPressed(HTMLAppElement& app, const String& app_id) {
   // A popup's window rather than the popup: a click on a menu is a click on
   // the window it belongs to.
   const String window = WindowOf(app_id);
-  if (Ask(app, kFocusRequested, window, std::nullopt)) {
+  const bool takes = Ask(app, kFocusRequested, window, std::nullopt);
+  // The browser holds the keys typed after the press until it hears this.
+  if (LocalFrame* frame = window_ ? window_->GetFrame() : nullptr) {
+    DomicileAnswerPress(*frame, takes, takes ? window : String());
+  }
+  if (takes) {
     FocusAppKeyboard(window);
   }
+  return takes;
+}
+
+String DomicileHost::KeyboardWindowOf(const String& app_id) const {
+  return WindowOf(app_id);
 }
 
 gfx::PointF DomicileHost::IntoClient(const String& app_id,
@@ -1704,6 +1720,13 @@ void DomicileHost::AppPointerPinch(const String& app_id,
                   pinch.dy, pinch.scale, pinch.rotation, pinch.canceled));
 }
 
+// On the channel the App* calls take, so the browser hears it after them.
+void DomicileHost::InputMark(uint64_t mark) {
+  if (EnsureBound()) {
+    channel_->InputMark(mark);
+  }
+}
+
 void DomicileHost::AppPointerAxis(const String& app_id,
                                   double dx,
                                   double dy,
@@ -1733,149 +1756,41 @@ void DomicileHost::AppPointerAxis(const String& app_id,
   }
 }
 
+void DomicileHost::Handled(uint64_t serial) {
+  handled_serial_ = std::max(handled_serial_, serial);
+}
+
+// The newest input this page handled, so the browser can refuse an ask that a
+// press after it made stale.
+uint64_t DomicileHost::NewestSerial() const {
+  return std::max(handled_serial_,
+                  WidgetBaseInputHandler::DomicileHandledSerial());
+}
+
 void DomicileHost::FocusAppKeyboard(const String& app_id) {
   keyboard_app_ = app_id;
   if (EnsureBound()) {
-    channel_->FocusApp(app_id);
+    channel_->FocusApp(app_id, NewestSerial());
   }
-  TellWhetherTheKeyboardWindowInhibits();
 }
 
 void DomicileHost::FocusChromeKeyboard() {
   keyboard_app_ = String();
   if (EnsureBound()) {
-    channel_->FocusChrome();
-  }
-  TellWhetherTheKeyboardWindowInhibits();
-}
-
-// The window the keyboard was routed to can leave the page without anything
-// saying so: a shell takes an <app> down when its client closes. Left alone,
-// every key after a window closes is taken from the page and sent to a client
-// that is gone. The compositor's seat still points at it too, so the page says
-// the keyboard is its own again, which is where a closed client's keyboard
-// goes. One walk of the <app>s per key, against a socket write on the same
-// path.
-String DomicileHost::KeyboardTarget() {
-  if (!keyboard_app_.IsNull() && !AppElement(keyboard_app_)) {
-    FocusChromeKeyboard();
-  }
-  return keyboard_app_;
-}
-
-void DomicileHost::ForwardKeyDown(Event* event) {
-  auto* key = DynamicTo<KeyboardEvent>(event);
-  if (!key) {
-    return;
-  }
-  const String app_id = KeyboardTarget();
-  const int evdev = EvdevOf(*key);
-  if (evdev <= 0) {
-    return;
-  }
-  const uint32_t keycode = static_cast<uint32_t>(evdev);
-  // A chord grabbed by name arrives taken -- PageKeyDown heard it first and
-  // answered it as `shortcut` -- and so does a key the page took. Its release
-  // is not the client's either.
-  if (event->defaultPrevented()) {
-    forwarded_keys_.Take(keycode);
-    return;
-  }
-  if (app_id.IsNull()) {
-    return;
-  }
-  // A locked desk's keys are the page's: its lock screen is the only thing to
-  // type into, and the compositor drops a key sent for a client. Taken from
-  // the page, the passphrase would reach nothing. The window should not have
-  // the keyboard at all while locked, so say so.
-  if (locked_.value_or(false)) {
-    // `String` quotes itself when streamed.
-    LOG(ERROR) << "domicile: the desk is locked but window " << app_id
-               << " has the keyboard; the key stays on the page";
-    return;
-  }
-  event->preventDefault();
-  // The browser repeats a held key; Wayland does not. A client repeats from
-  // `wl_keyboard.repeat_info` itself, so forwarding these as presses would
-  // give it two sources of repeat, drawn as one character over and over.
-  if (key->repeat()) {
-    return;
-  }
-  forwarded_keys_.Forward(keycode, app_id);
-  if (EnsureBound()) {
-    channel_->Key(app_id, keycode, true);
-  }
-  // Names no key, so typed text stays the client's. `KeyboardTarget` dropped a
-  // window whose <app> left the page, so the element is there.
-  if (!ui::KeycodeConverter::IsDomKeyForModifier(
-          ui::KeycodeConverter::KeyStringToDomKey(key->key().Utf8()))) {
-    HTMLAppElement* app = AppElement(app_id);
-    CHECK(app);
-    app->DispatchEvent(*Event::CreateBubble(AtomicString(kKeyDelivered)));
+    channel_->FocusChrome(NewestSerial());
   }
 }
 
-// Every release the page hears, not only those for a press it forwarded: a
-// key held while the page reloads comes up on a page that never saw it go
-// down, and kept back it stays down in the seat under every later key. The
-// compositor drops a release for a key its seat does not hold, which is what
-// makes sending them all safe. Except a key whose press was taken.
-void DomicileHost::ForwardKeyUp(Event* event) {
-  auto* key = DynamicTo<KeyboardEvent>(event);
-  if (!key) {
-    return;
-  }
-  const int evdev = EvdevOf(*key);
-  if (evdev <= 0) {
-    return;
-  }
-  const uint32_t keycode = static_cast<uint32_t>(evdev);
-  if (forwarded_keys_.TakenUp(keycode)) {
-    return;
-  }
-  const std::optional<String> held = forwarded_keys_.HeldUp(keycode);
-  if (held.has_value()) {
-    event->preventDefault();
-  }
-  // The window the press was sent for where this page sent it, and otherwise
-  // the one that has the keyboard. The compositor reads neither -- it injects
-  // the key into the seat, whose focus delivers it -- and an empty one is a
-  // desk where no window has it.
-  const String app_id =
-      held.value_or(keyboard_app_.IsNull() ? g_empty_string : keyboard_app_);
-  if (EnsureBound()) {
-    channel_->Key(app_id, keycode, false);
-  }
-}
-
-void DomicileHost::ReleaseHeldKeys(Event*) {
-  const std::vector<std::pair<uint32_t, String>> held =
-      forwarded_keys_.TakeHeld();
-  if (EnsureBound()) {
-    for (const auto& [keycode, app_id] : held) {
-      channel_->Key(app_id, keycode, false);
-    }
-  }
-}
-
-// A key released while a <webview>'s guest has the focus comes up on the site
-// and never in this document, so what this page holds is let go as the guest
-// takes it. Without that, Super held through the chord that focuses a browser
-// window stays down in the seat, and every window afterward takes each key as
-// a Super chord.
-void DomicileHost::ReleaseIntoGuest(Event* event) {
-  auto* element =
-      DynamicTo<Element>(event->target() ? event->target()->ToNode() : nullptr);
-  if (element && element->localName() == "webview") {
-    ReleaseHeldKeys(event);
-  }
-}
-
-// A press off every <app> landed on the page, and nothing in it says whether
-// that was the desktop behind the windows or the title bar of the window that
-// has the keyboard. So the shell is asked, and the keyboard comes back to the
-// page unless it says no. A window whose <app> has left the page is not asked
-// and does not keep it.
+// A press off every <app> landed on the page. A window keeps the keyboard
+// unless the press landed on what takes the focus (DomicileFocusTaker), as a
+// browser window's page does: a bar button that acts on the focused window
+// must not take its keys. A taker gets it, and the window is told first. The
+// event is not cancelable: Blink's own focus step answers the press after
+// this listener, with "takes", so a refusal could not hold. A window whose
+// <app> has left the page is not told and does not keep it. The press's
+// answer says so, before Blink's: the browser moves the keys with the press,
+// in input order. The focus moves too, for a press the browser did not
+// number.
 void DomicileHost::ReleaseKeyboardOffApp(Event* event) {
   Element* pressed =
       DynamicTo<Element>(event->target() ? event->target()->ToNode() : nullptr);
@@ -1885,9 +1800,17 @@ void DomicileHost::ReleaseKeyboardOffApp(Event* event) {
   }
   const String app_id = keyboard_app_;
   HTMLAppElement* app = AppElement(app_id);
-  if (!app || Ask(*app, kFocusReleaseRequested, app_id, pressed)) {
-    FocusChromeKeyboard();
+  if (app && !DomicileFocusTaker(pressed)) {
+    return;
   }
+  if (app) {
+    Dispatch(*app, kFocusReleaseRequested, app_id, pressed,
+             /*cancelable=*/false);
+  }
+  if (LocalFrame* frame = window_ ? window_->GetFrame() : nullptr) {
+    DomicileAnswerPress(*frame, /*takes=*/true, String());
+  }
+  FocusChromeKeyboard();
 }
 
 String DomicileHost::WindowOf(const String& app_id) const {
@@ -1927,6 +1850,14 @@ bool DomicileHost::Ask(Element& target,
                        const char* type,
                        const String& app_id,
                        std::optional<Element*> pressed) {
+  return Dispatch(target, type, app_id, pressed, /*cancelable=*/true);
+}
+
+bool DomicileHost::Dispatch(Element& target,
+                            const char* type,
+                            const String& app_id,
+                            std::optional<Element*> pressed,
+                            bool cancelable) {
   LocalFrame* frame = window_ ? window_->GetFrame() : nullptr;
   ScriptState* script_state =
       frame ? ToScriptStateForMainWorld(frame) : nullptr;
@@ -1944,7 +1875,7 @@ bool DomicileHost::Ask(Element& target,
   }
   CustomEvent* event = CustomEvent::Create();
   event->initCustomEvent(
-      script_state, AtomicString(type), /*bubbles=*/true, /*cancelable=*/true,
+      script_state, AtomicString(type), /*bubbles=*/true, cancelable,
       ScriptValue(script_state->GetIsolate(), detail.V8Object()));
   return target.DispatchEvent(*event) == DispatchEventResult::kNotCanceled;
 }
@@ -2064,7 +1995,6 @@ void DomicileHost::AppClosed(const String& app_id) {
   EraseIf(window_states_, [&](const DomicileWindowState& state) {
     return state.app_id == app_id;
   });
-  TellWhetherTheKeyboardWindowInhibits();
   WindowsChanged();
 }
 
@@ -2168,18 +2098,20 @@ void DomicileHost::AppUrgent(const String& app_id, bool urgent) {
   WindowsChanged();
 }
 
-void DomicileHost::ShortcutPressed(
-    domicile::mojom::blink::ShortcutPtr shortcut) {
+void DomicileHost::ShortcutPressed(domicile::mojom::blink::ShortcutPtr shortcut,
+                                   uint64_t serial) {
+  Handled(serial);
   FireShortcut(DomicilePress{shortcut->keycode, shortcut->alt, shortcut->ctrl,
                              shortcut->shift, shortcut->meta});
 }
 
-void DomicileHost::GesturePerformed(
-    domicile::mojom::blink::GesturePtr gesture) {
+void DomicileHost::GesturePerformed(domicile::mojom::blink::GesturePtr gesture,
+                                    uint64_t serial) {
+  Handled(serial);
   // Not held for a late listener, as a shortcut is: a gesture's updates are a
   // stream, and a stale one moves nothing. One begun while the keyboard
   // window held a shortcuts inhibitor never reaches here: the browser process
-  // sends it to the window (`TellWhetherTheKeyboardWindowInhibits`).
+  // sends it to the window (DeskFocusOwner::TellInhibits).
   DispatchEvent(*MakeGarbageCollected<DomicileGestureEvent>(
       domicile_event_names::Gesture(), GestureKindName(gesture->kind),
       GesturePhaseName(gesture->phase), gesture->fingers, gesture->dx,
@@ -2189,7 +2121,9 @@ void DomicileHost::GesturePerformed(
 
 void DomicileHost::ModifierTapped(
     domicile::mojom::blink::TapModifier modifier,
-    base::TimeDelta held) {
+    base::TimeDelta held,
+    uint64_t serial) {
+  Handled(serial);
   using domicile::mojom::blink::TapModifier;
   // A tap is over when it is heard: the key is already up. So `shortcut` and
   // `shortcutrelease` together, for each name it is grabbed by, with no key
@@ -2486,6 +2420,26 @@ void DomicileHost::Locked(bool locked) {
   DispatchEvent(*Event::Create(domicile_event_names::Lockedchanged()));
 }
 
+// One event per frame however often the pointer moves: a 1000 Hz mouse would
+// otherwise run the page's listener 1000 times a second. The document drops a
+// second event of the same type for the same frame, and the listener reads
+// the latest place. A move that arrives after the page stopped watching, still
+// in the pipe, is dropped.
+void DomicileHost::PointerMoved(const std::optional<gfx::PointF>& at) {
+  if (!pointer_watched_) {
+    return;
+  }
+  watched_pointer_ =
+      at ? DOMPointReadOnly::Create(at->x(), at->y(), 0, 1) : nullptr;
+  Document* document = window_ ? window_->document() : nullptr;
+  if (!document) {
+    return;
+  }
+  Event* event = Event::Create(domicile_event_names::Watchedpointerchanged());
+  event->SetTarget(this);
+  document->EnqueueUniqueAnimationFrameEvent(event);
+}
+
 // Pushed like ThemeChanged. Its keys resolve the chords grabbed by name and
 // do not reach the page; its options do, as the text they came as. See
 // ControlChannelClient::ShellConfig.
@@ -2527,6 +2481,19 @@ void DomicileHost::ShellConfig(const String& config) {
   }
 }
 
+void DomicileHost::WindowKeyDelivered(const String& app_id) {
+  // The window's `<app>` can have left the page since the key went.
+  if (HTMLAppElement* app = AppElement(app_id)) {
+    app->DispatchEvent(*Event::CreateBubble(AtomicString(kKeyDelivered)));
+  }
+}
+
+// The page set `keyboard_app_` when it asked. The keyboard did not move, so
+// it follows the compositor again.
+void DomicileHost::FocusRefused(const String& app_id) {
+  keyboard_app_ = focused_window_;
+}
+
 void DomicileHost::FocusChanged(const String& app_id) {
   // Empty is the shell's page holding the keyboard, which `focusedWindow`
   // says as null.
@@ -2541,7 +2508,6 @@ void DomicileHost::FocusChanged(const String& app_id) {
   // too, and a page that heard only its own asks went on forwarding every key
   // to a client that no longer had it.
   keyboard_app_ = focused_window_;
-  TellWhetherTheKeyboardWindowInhibits();
   DispatchEvent(*Event::Create(domicile_event_names::Focusedwindowchanged()));
 }
 
@@ -3527,7 +3493,6 @@ void DomicileHost::AppDesktopId(const String& app_id,
 
 void DomicileHost::AppInhibitsShortcuts(const String& app_id, bool inhibits) {
   WindowNamed(app_id).inhibits_shortcuts = inhibits;
-  TellWhetherTheKeyboardWindowInhibits();
   WindowsChanged();
 }
 
@@ -3589,6 +3554,7 @@ void DomicileHost::Trace(Visitor* visitor) const {
   visitor->Trace(notifications_);
   visitor->Trace(extensions_);
   visitor->Trace(installed_extensions_);
+  visitor->Trace(watched_pointer_);
   visitor->Trace(window_);
   visitor->Trace(channel_);
   visitor->Trace(client_receiver_);

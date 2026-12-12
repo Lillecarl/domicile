@@ -57,31 +57,53 @@ fn steps_of(event: &EmulatedInput, keyboard: &Keyboard) -> Result<Vec<Step>, Str
     }
 }
 
-/// The presses that type `character`, holding Shift when its key needs it. A
-/// line break is Return, as a hand types one; XKB would make `\n` Linefeed,
+/// The presses that type `character`, holding the Shift or AltGr its key needs.
+/// A line break is Return, as a hand types one; XKB would make `\n` Linefeed,
 /// which no keyboard has.
+///
+/// A character only a dead key has, as `~` on `se`, is the dead key and then
+/// Space, as a hand types it.
 fn typed(character: char, keyboard: &Keyboard) -> Result<Vec<Step>, String> {
     let keysym = match character {
         '\n' | '\r' => xkb::Keysym::new(xkb::keysyms::KEY_Return),
         character => xkb::utf32_to_keysym(u32::from(character)),
     };
+    if let Some(steps) = pressed(keysym, keyboard) {
+        return Ok(steps);
+    }
+    dead_key(character)
+        .and_then(|dead| {
+            let dead = pressed(xkb::Keysym::new(dead), keyboard)?;
+            let space = pressed(xkb::Keysym::new(xkb::keysyms::KEY_space), keyboard)?;
+            Some([dead, space].concat())
+        })
+        .ok_or_else(|| format!("no key on the desk's keyboard types {character:?}"))
+}
+
+/// The dead keysym that types `character` before Space.
+fn dead_key(character: char) -> Option<u32> {
+    match character {
+        '~' => Some(xkb::keysyms::KEY_dead_tilde),
+        '^' => Some(xkb::keysyms::KEY_dead_circumflex),
+        '`' => Some(xkb::keysyms::KEY_dead_grave),
+        '´' => Some(xkb::keysyms::KEY_dead_acute),
+        '¨' => Some(xkb::keysyms::KEY_dead_diaeresis),
+        _ => None,
+    }
+}
+
+/// The presses that type `keysym`, holding the Shift or AltGr its key needs;
+/// `None` when no key types it.
+fn pressed(keysym: xkb::Keysym, keyboard: &Keyboard) -> Option<Vec<Step>> {
+    let modifiers = keyboard.modifiers(&xkb::keysym_get_name(keysym))?;
+    let key = |keycode, pressed| Step::Send(Emulated::Key { keycode, pressed });
+    let held = modifiers.iter().map(|&keycode| key(keycode, true));
     let tap = [true, false].map(|pressed| Step::Keysym {
         keysym: keysym.raw(),
         pressed,
     });
-    match keyboard.shifted(&xkb::keysym_get_name(keysym)) {
-        Some(false) => Ok(tap.to_vec()),
-        Some(true) => {
-            let shift = |pressed| Step::Keysym {
-                keysym: xkb::keysyms::KEY_Shift_L,
-                pressed,
-            };
-            Ok([vec![shift(true)], tap.to_vec(), vec![shift(false)]].concat())
-        }
-        None => Err(format!(
-            "no key on the desk's keyboard types {character:?} without AltGr"
-        )),
-    }
+    let let_go = modifiers.iter().rev().map(|&keycode| key(keycode, false));
+    Some(held.chain(tap).chain(let_go).collect())
 }
 
 /// The evdev code of `button`.
@@ -174,16 +196,22 @@ mod tests {
     fn text_presses_and_releases_a_key_for_each_character_with_shift_where_it_needs_it() {
         let input = [EmulatedInput::Text { text: "aA".into() }];
         let key = |keysym, pressed| Step::Keysym { keysym, pressed };
+        let shift = |pressed| {
+            Step::Send(Emulated::Key {
+                keycode: 42,
+                pressed,
+            })
+        };
 
         assert_eq!(
             steps(&input, &us()),
             Ok(vec![
                 key(xkb::keysyms::KEY_a, true),
                 key(xkb::keysyms::KEY_a, false),
-                key(xkb::keysyms::KEY_Shift_L, true),
+                shift(true),
                 key(xkb::keysyms::KEY_A, true),
                 key(xkb::keysyms::KEY_A, false),
-                key(xkb::keysyms::KEY_Shift_L, false),
+                shift(false),
             ])
         );
     }
@@ -215,5 +243,63 @@ mod tests {
         let input = [EmulatedInput::Text { text: "aé".into() }];
 
         assert!(steps(&input, &us()).unwrap_err().contains("'é'"));
+    }
+
+    #[test]
+    fn a_character_only_a_dead_key_has_is_the_dead_key_then_space() {
+        let se = Keyboard::compiled(&Keymap {
+            xkb_layout: "se".into(),
+            ..Keymap::default()
+        })
+        .unwrap();
+        let input = [EmulatedInput::Text { text: "~".into() }];
+
+        let key = |keysym, pressed| Step::Keysym { keysym, pressed };
+        assert_eq!(
+            steps(&input, &se),
+            Ok(vec![
+                Step::Send(Emulated::Key {
+                    keycode: 100,
+                    pressed: true
+                }),
+                key(xkb::keysyms::KEY_dead_tilde, true),
+                key(xkb::keysyms::KEY_dead_tilde, false),
+                Step::Send(Emulated::Key {
+                    keycode: 100,
+                    pressed: false
+                }),
+                key(xkb::keysyms::KEY_space, true),
+                key(xkb::keysyms::KEY_space, false),
+            ])
+        );
+    }
+
+    #[test]
+    fn text_holds_altgr_where_the_key_needs_it() {
+        let se = Keyboard::compiled(&Keymap {
+            xkb_layout: "se".into(),
+            ..Keymap::default()
+        })
+        .unwrap();
+        let input = [EmulatedInput::Text { text: "å@".into() }];
+
+        let key = |keysym, pressed| Step::Keysym { keysym, pressed };
+        assert_eq!(
+            steps(&input, &se),
+            Ok(vec![
+                key(xkb::keysyms::KEY_aring, true),
+                key(xkb::keysyms::KEY_aring, false),
+                Step::Send(Emulated::Key {
+                    keycode: 100,
+                    pressed: true
+                }),
+                key(xkb::keysyms::KEY_at, true),
+                key(xkb::keysyms::KEY_at, false),
+                Step::Send(Emulated::Key {
+                    keycode: 100,
+                    pressed: false
+                }),
+            ])
+        );
     }
 }

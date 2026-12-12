@@ -51,6 +51,7 @@ pub mod portal_notifications;
 pub mod portals;
 pub mod priority;
 pub mod recording;
+pub mod screen_keyboard;
 pub mod screenshot;
 pub mod shell_commands;
 pub mod system;

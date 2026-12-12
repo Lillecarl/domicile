@@ -230,6 +230,10 @@
       "types": "./dist/keymap-choice.d.ts",
       "default": "./dist/keymap-choice.js"
     },
+    "./screen-keyboard": {
+      "types": "./dist/screen-keyboard.d.ts",
+      "default": "./dist/screen-keyboard.js"
+    },
     "./message-box": {
       "types": "./dist/message-box.d.ts",
       "default": "./dist/message-box.js"

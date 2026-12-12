@@ -1,0 +1,506 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: domicile CI <ci@domicile.invalid>
+Date: Thu, 3 Dec 2026 00:00:00 +0000
+Subject: [PATCH] domicile: a shell page owns its focus, in input order
+
+Upstream, every press focuses the WebContents it lands in when the
+press reaches that widget, and every key goes to the focused WebContents
+as it arrives. On the desk two things went wrong:
+
+- A key typed right after a press could overtake it. A press into a
+  <webview> with rounded corners makes the router ask the shell's
+  renderer for the target, and a key typed meanwhile went to the old
+  focus.
+- A press on the shell focused the shell's WebContents before its
+  renderer saw the press. A button that cancels its mousedown, such as
+  Reload, still took the focus from a <webview>'s page
+  (guard-webview-press-keeps-focus).
+
+A page can now have a content::DomicileFocusOwner, and the shell page
+does (chrome/browser/domicile/domicile_desk_focus.h). For such a page:
+
+- A press (mouse down, touch start) that begins targeting gets a ticket
+  in its TargetingRequest. When RenderWidgetTargeter finds the target,
+  before the press goes there, the ticket asks the owner whether the
+  press moves the focus, and content focuses the WebContents it landed
+  in if so. When the ticket goes, landed or dropped, the keys that waited
+  on the press go. The targeter resolves presses in the order they
+  start, so the focus moves in input order.
+- A press or touch from DevTools on the page's own target asks the
+  targeter for its widget and is then sent straight there, past
+  RouteMouseEvent and RouteTouchEvent. Its ticket starts where it joins
+  the targeter's queue and lands just before it is sent, so DevTools
+  input moves the focus as a person's does.
+- A key from aura (RenderWidgetHostViewAura) or from DevTools on the
+  page's own target waits while a press is still being targeted, and is
+  sent later through the same path, so it picks its widget after the
+  press moved the focus.
+- OnInputEventPreDispatch moves no focus for a press on such a page:
+  the owner decided.
+
+An agent's press into a browser window (patch 0276) gets no ticket and
+moves nothing. A page without an owner behaves as upstream.
+---
+diff --git a/chrome/browser/chrome_browser_interface_binders.cc b/chrome/browser/chrome_browser_interface_binders.cc
+index 8c3d30c512a62..4fff42c771290 100644
+--- a/chrome/browser/chrome_browser_interface_binders.cc
++++ b/chrome/browser/chrome_browser_interface_binders.cc
+@@ -8,6 +8,7 @@
+ #include "chrome/browser/domicile/domicile_extension_installer.h"
+ #include "chrome/browser/domicile/domicile_browser_windows.h"
+ #include "chrome/browser/domicile/domicile_cast_sinks.h"
++#include "chrome/browser/domicile/domicile_desk_focus.h"
+ #include "chrome/browser/domicile/domicile_downloads.h"
+ #include "chrome/browser/domicile/domicile_extension_tray.h"
+ #include "chrome/browser/domicile/domicile_picture_in_picture.h"
+@@ -575,6 +576,10 @@
+               "domicile: only the shell may control the compositor.");
+           return;
+         }
++        // The shell's page owns its focus and its pages': a press moves it
++        // in input order, and a key waits for a press still being targeted.
++        domicile::OwnShellPageFocus(
++            content::WebContents::FromRenderFrameHost(frame));
+         // On the IO thread: the channel talks to a unix socket through
+         // net::SocketPosix, which DCHECKs that it is on a thread with an IO
+         // message pump. Binders run on the UI thread, so this has to hop.
+diff --git a/components/input/render_widget_host_view_input.cc b/components/input/render_widget_host_view_input.cc
+index 2ce7cc013a9a3..f4e157bba3bac 100644
+--- a/components/input/render_widget_host_view_input.cc
++++ b/components/input/render_widget_host_view_input.cc
+@@ -261,6 +261,11 @@
+   }
+ }
+ 
++std::unique_ptr<RenderWidgetHostViewInput::DomicilePressTicket>
++RenderWidgetHostViewInput::DomicilePressStarted() {
++  return nullptr;
++}
++
+ void RenderWidgetHostViewInput::StopFlingingIfNecessary(
+     const blink::WebGestureEvent& event,
+     blink::mojom::InputEventResultState ack_result) {
+diff --git a/components/input/render_widget_host_view_input.h b/components/input/render_widget_host_view_input.h
+index ba296119b9bc3..86112ef9dcfb8 100644
+--- a/components/input/render_widget_host_view_input.h
++++ b/components/input/render_widget_host_view_input.h
+@@ -286,6 +286,19 @@
+ 
+   virtual const viz::DisplayHitTestQueryMap& GetDisplayHitTestQuery() const = 0;
+ 
++  // Domicile: a press this view is the root of began targeting. The ticket
++  // hears where it landed, before the press goes there; destroying it ends
++  // the press, landed or not. Null when nothing owns the page's focus. See
++  // content/public/browser/domicile_focus_owner.h.
++  class DomicilePressTicket {
++   public:
++    virtual ~DomicilePressTicket() = default;
++    // `target` is null when the press found nothing. `at` is in its space.
++    virtual void Landed(RenderWidgetHostViewInput* target,
++                        const gfx::PointF& at) = 0;
++  };
++  virtual std::unique_ptr<DomicilePressTicket> DomicilePressStarted();
++
+   // Stops flinging if a GSU event with momentum phase is sent to the renderer
+   // but not consumed.
+   virtual void StopFlingingIfNecessary(
+diff --git a/components/input/render_widget_targeter.cc b/components/input/render_widget_targeter.cc
+index bd52a04f5a778..5c4511e047d81 100644
+--- a/components/input/render_widget_targeter.cc
++++ b/components/input/render_widget_targeter.cc
+@@ -165,6 +165,12 @@
+   }
+ 
+   TargetingRequest request(root_view->GetInputWeakPtr(), event, latency);
++  // Domicile: a press moves the focus only once its target is known, and keys
++  // wait for it. Presses resolve in the order they start, as this queue does.
++  if (event.GetType() == blink::WebInputEvent::Type::kMouseDown ||
++      event.GetType() == blink::WebInputEvent::Type::kTouchStart) {
++    request.domicile_press = root_view->DomicilePressStarted();
++  }
+ 
+   ResolveTargetingRequest(std::move(request));
+ }
+@@ -482,9 +488,15 @@
+   }
+ 
+   if (request->IsWebInputEventRequest()) {
++    if (request->domicile_press) {
++      request->domicile_press->Landed(target,
++                                      target_location.value_or(gfx::PointF()));
++    }
+     delegate_->DispatchEventToTarget(request->GetRootView(), target,
+                                      request->GetEvent(), request->GetLatency(),
+                                      target_location);
++    // Keys the press released as it landed go after it.
++    request->domicile_press.reset();
+   } else {
+     request->RunCallback(target, target_location);
+   }
+diff --git a/components/input/render_widget_targeter.h b/components/input/render_widget_targeter.h
+index 011bf17d49139..1b1f6e7965be2 100644
+--- a/components/input/render_widget_targeter.h
++++ b/components/input/render_widget_targeter.h
+@@ -163,6 +163,11 @@
+     gfx::PointF GetLocation() const;
+     const ui::LatencyInfo& GetLatency() const;
+ 
++    // Domicile: set for a press while it is targeted. See
++    // RenderWidgetHostViewInput::DomicilePressStarted.
++    std::unique_ptr<RenderWidgetHostViewInput::DomicilePressTicket>
++        domicile_press;
++
+    private:
+     base::WeakPtr<RenderWidgetHostViewInput> root_view;
+ 
+diff --git a/content/browser/BUILD.gn b/content/browser/BUILD.gn
+index cd0584628b12e..4190ea55300a8 100644
+--- a/content/browser/BUILD.gn
++++ b/content/browser/BUILD.gn
+@@ -973,6 +973,8 @@
+     "domicile/domicile_code_cache.cc",
+     "domicile/domicile_desk.cc",
+     "domicile/domicile_desk.h",
++    "domicile/domicile_focus_owner.cc",
++    "domicile/domicile_focus_owner.h",
+     "domicile/domicile_frame_sink_broker.cc",
+     "domicile/domicile_frame_sink_broker.h",
+     "domicile/domicile_log_levels.cc",
+diff --git a/content/browser/devtools/protocol/input_handler.cc b/content/browser/devtools/protocol/input_handler.cc
+index 439cc638f7db2..84e958f72cd53 100644
+--- a/content/browser/devtools/protocol/input_handler.cc
++++ b/content/browser/devtools/protocol/input_handler.cc
+@@ -30,6 +30,7 @@
+ #include "content/browser/devtools/devtools_agent_host_impl.h"
+ #include "content/browser/devtools/protocol/native_input_event_builder.h"
+ #include "content/browser/devtools/protocol/protocol.h"
++#include "content/browser/domicile/domicile_focus_owner.h"
+ #include "content/browser/renderer_host/data_transfer_util.h"
+ #include "content/browser/renderer_host/frame_tree_node.h"
+ #include "content/browser/renderer_host/input/touch_emulator_impl.h"
+@@ -1174,8 +1175,9 @@
+   if (!drag_state_) {
+     // Dragging ended, perhaps due to a previous mouse up or a drag
+     // cancellation.
+-    handler_->OnWidgetForDispatchMouseEvent(
+-        callback->release(), std::move(event), view, maybe_point);
++    handler_->OnWidgetForDispatchMouseEvent(callback->release(),
++                                            std::move(event), nullptr, view,
++                                            maybe_point);
+     return;
+   }
+   auto* host = RenderWidgetHostImpl::From(view->GetRenderWidgetHost());
+@@ -1314,6 +1316,32 @@
+     return;
+   }
+ 
++  // Domicile: a key for a page with an owner of its focus waits for a press
++  // still being targeted, as a person's key does in RenderWidgetHostViewAura.
++  if (!DomicileInnerPageOf(host_) && !host_->GetParent()) {
++    DomicileFocusOwner* owner =
++        DomicileFocusOwnerFor(host_->GetRenderWidgetHost());
++    if (owner && owner->KeyMustWait()) {
++      owner->HoldKey(base::BindOnce(&InputHandler::DomicileDispatchKeyEvent,
++                                    weak_factory_.GetWeakPtr(),
++                                    std::move(event), std::move(commands),
++                                    std::move(callback)));
++      return;
++    }
++  }
++  DomicileDispatchKeyEvent(std::move(event), std::move(commands),
++                           std::move(callback));
++}
++
++void InputHandler::DomicileDispatchKeyEvent(
++    input::NativeWebKeyboardEvent event,
++    std::unique_ptr<Array<std::string>> commands,
++    std::unique_ptr<DispatchKeyEventCallback> callback) {
++  if (!host_ || !host_->GetRenderWidgetHost()) {
++    callback->sendFailure(Response::InternalError());
++    return;
++  }
++
+   RenderWidgetHostImpl* widget_host = host_->GetRenderWidgetHost();
+   if (WebContentsImpl* inner = DomicileInnerPageOf(host_)) {
+     DomicileFocusForAgent(inner);
+@@ -1478,11 +1506,20 @@
+         if (!self || !widget_host)
+           return;
+         gfx::PointF position = event->PositionInWidget();
++        // Domicile: a press on a page that owns its focus starts where it
++        // joins the targeter's queue, as one RouteMouseEvent targets does.
++        std::unique_ptr<input::RenderWidgetHostViewInput::DomicilePressTicket>
++            press;
++        if (event->GetType() == blink::WebInputEvent::Type::kMouseDown &&
++            !DomicileInnerPageOf(self->host_)) {
++          press = StartDomicilePress(widget_host.get());
++        }
+         widget_host->delegate()
+             ->GetRenderWidgetHostAtPointAsynchronously(
+                 widget_host->GetView(), position,
+                 base::BindOnce(&InputHandler::OnWidgetForDispatchMouseEvent,
+-                               self, std::move(callback), std::move(event)));
++                               self, std::move(callback), std::move(event),
++                               std::move(press)));
+       },
+       weak_factory_.GetWeakPtr(), widget_host->GetWeakPtr(), std::move(event),
+       std::move(callback));
+@@ -1693,6 +1730,8 @@
+ void InputHandler::OnWidgetForDispatchMouseEvent(
+     std::unique_ptr<DispatchMouseEventCallback> callback,
+     std::unique_ptr<blink::WebMouseEvent> event,
++    std::unique_ptr<input::RenderWidgetHostViewInput::DomicilePressTicket>
++        press,
+     base::WeakPtr<RenderWidgetHostViewBase> target,
+     std::optional<gfx::PointF> point) {
+   if (!target || !point.has_value()) {
+@@ -1717,6 +1756,9 @@
+     }
+     widget_host->set_dispatch_keeps_focus(true);
+   }
++  if (press) {
++    press->Landed(target.get(), *point);
++  }
+   if (event->GetType() == blink::WebInputEvent::Type::kMouseWheel) {
+     EnsureInjector(widget_host)
+         ->InjectWheelEvent(static_cast<blink::WebMouseWheelEvent*>(event.get()),
+@@ -1727,6 +1769,8 @@
+   if (inner && keeping) {
+     keeping->set_dispatch_keeps_focus(false);
+   }
++  // The keys that waited on the press go after it.
++  press.reset();
+ }
+ 
+ void InputHandler::DispatchTouchEvent(
+@@ -1799,11 +1843,20 @@
+           return;
+         }
+         gfx::PointF point(events[0].touches[0].PositionInWidget());
++        // Domicile: as for a press in HandleMouseEvent. The emulated touch
++        // goes past the targeter's queue, so its ticket starts here.
++        std::unique_ptr<input::RenderWidgetHostViewInput::DomicilePressTicket>
++            press;
++        if (events[0].GetType() == blink::WebInputEvent::Type::kTouchStart &&
++            !DomicileInnerPageOf(self->host_)) {
++          press = StartDomicilePress(widget_host.get());
++        }
+         widget_host->delegate()
+             ->GetRenderWidgetHostAtPointAsynchronously(
+                 widget_host->GetView(), point,
+                 base::BindOnce(&InputHandler::OnWidgetForDispatchWebTouchEvent,
+-                               self, std::move(callback), std::move(events)));
++                               self, std::move(callback), std::move(events),
++                               std::move(press)));
+       },
+       weak_factory_.GetWeakPtr(), widget_host->GetWeakPtr(), std::move(events),
+       std::move(callback)));
+@@ -1812,6 +1865,8 @@
+ void InputHandler::OnWidgetForDispatchWebTouchEvent(
+     std::unique_ptr<DispatchTouchEventCallback> callback,
+     std::vector<blink::WebTouchEvent> events,
++    std::unique_ptr<input::RenderWidgetHostViewInput::DomicilePressTicket>
++        press,
+     base::WeakPtr<RenderWidgetHostViewBase> target,
+     std::optional<gfx::PointF> transformed) {
+   if (!target || !transformed.has_value()) {
+@@ -1849,7 +1904,12 @@
+           CHECK_DEREF(root_view), event.touches[j].PositionInWidget()));
+     }
+   }
++  if (press) {
++    press->Landed(target.get(), *transformed);
++  }
+   EnsureInjector(widget_host)->InjectTouchEvents(events, std::move(callback));
++  // The keys that waited on the touch go after it.
++  press.reset();
+ }
+ 
+ void InputHandler::DispatchSyntheticPointerActionTouch(
+diff --git a/content/browser/devtools/protocol/input_handler.h b/content/browser/devtools/protocol/input_handler.h
+index 4c25a8c1c26c3..9a5c8107e2c5d 100644
+--- a/content/browser/devtools/protocol/input_handler.h
++++ b/content/browser/devtools/protocol/input_handler.h
+@@ -16,6 +16,7 @@
+ #include "base/memory/raw_ptr.h"
+ #include "base/memory/raw_ref.h"
+ #include "base/memory/weak_ptr.h"
++#include "components/input/native_web_keyboard_event.h"
+ #include "content/browser/devtools/protocol/devtools_domain_handler.h"
+ #include "content/browser/devtools/protocol/input.h"
+ #include "content/browser/renderer_host/render_widget_host_view_base.h"
+@@ -189,6 +190,14 @@
+ 
+  private:
+   class InputInjector;
++
++  // Domicile: the second half of DispatchKeyEvent, from choosing the widget
++  // on. Run later for a key that waited on a press.
++  void DomicileDispatchKeyEvent(
++      input::NativeWebKeyboardEvent event,
++      std::unique_ptr<Array<std::string>> commands,
++      std::unique_ptr<DispatchKeyEventCallback> callback);
++
+   class DragController {
+    public:
+     // `handler` must live as long as the drag controller.
+@@ -290,6 +299,8 @@
+   void OnWidgetForDispatchMouseEvent(
+       std::unique_ptr<DispatchMouseEventCallback> callback,
+       std::unique_ptr<blink::WebMouseEvent> mouse_event,
++      std::unique_ptr<input::RenderWidgetHostViewInput::DomicilePressTicket>
++          press,
+       base::WeakPtr<RenderWidgetHostViewBase> target,
+       std::optional<gfx::PointF> point);
+ 
+@@ -306,6 +317,8 @@
+   void OnWidgetForDispatchWebTouchEvent(
+       std::unique_ptr<DispatchTouchEventCallback> callback,
+       std::vector<blink::WebTouchEvent> events,
++      std::unique_ptr<input::RenderWidgetHostViewInput::DomicilePressTicket>
++          press,
+       base::WeakPtr<RenderWidgetHostViewBase> target,
+       std::optional<gfx::PointF> point);
+ 
+diff --git a/content/browser/renderer_host/render_widget_host_impl.cc b/content/browser/renderer_host/render_widget_host_impl.cc
+index 1d75e877d911c..d2b12c6428f53 100644
+--- a/content/browser/renderer_host/render_widget_host_impl.cc
++++ b/content/browser/renderer_host/render_widget_host_impl.cc
+@@ -70,6 +70,7 @@
+ #include "content/browser/compositor/surface_utils.h"
+ #include "content/browser/devtools/devtools_instrumentation.h"
+ #include "content/browser/domicile/domicile_agent_input.h"
++#include "content/browser/domicile/domicile_focus_owner.h"
+ #include "content/browser/file_system/browser_file_system_helper.h"
+ #include "content/browser/gpu/compositor_util.h"
+ #include "content/browser/renderer_host/agent_scheduling_group_host.h"
+@@ -3233,6 +3234,15 @@
+     return;
+   }
+ 
++  // Domicile: the owner of this page's focus decided when the press found its
++  // target. See content/public/browser/domicile_focus_owner.h.
++  if ((event.GetType() == WebInputEvent::Type::kMouseDown ||
++       event.GetType() == WebInputEvent::Type::kTouchStart ||
++       event.GetType() == WebInputEvent::Type::kGestureTap) &&
++      DomicileFocusOwnerFor(this)) {
++    return;
++  }
++
+   if (event.GetType() == WebInputEvent::Type::kMouseDown ||
+       event.GetType() == WebInputEvent::Type::kTouchStart ||
+       event.GetType() == WebInputEvent::Type::kGestureTap) {
+diff --git a/content/browser/renderer_host/render_widget_host_impl.h b/content/browser/renderer_host/render_widget_host_impl.h
+index 41f694e246fec..e200a681eeaf9 100644
+--- a/content/browser/renderer_host/render_widget_host_impl.h
++++ b/content/browser/renderer_host/render_widget_host_impl.h
+@@ -583,6 +583,7 @@
+   // DevTools input into a browser window sets it, so the agent never moves the
+   // user's focus. See OnInputEventPreDispatch.
+   void set_dispatch_keeps_focus(bool keeps) { dispatch_keeps_focus_ = keeps; }
++  bool dispatch_keeps_focus() const { return dispatch_keeps_focus_; }
+ 
+   // Returns true if the RenderWidgetHost thinks it is active. This
+   // is different than `is_focused` but must always be true if `is_focused`
+diff --git a/content/browser/renderer_host/render_widget_host_view_aura.cc b/content/browser/renderer_host/render_widget_host_view_aura.cc
+index 46a1c8c..a287d11 100644
+--- a/content/browser/renderer_host/render_widget_host_view_aura.cc
++++ b/content/browser/renderer_host/render_widget_host_view_aura.cc
+@@ -38,6 +38,7 @@
+ #include "content/browser/accessibility/browser_accessibility_state_impl.h"
+ #include "content/browser/bad_message.h"
+ #include "content/browser/domicile/domicile_agent_input.h"
++#include "content/browser/domicile/domicile_focus_owner.h"
+ #include "content/browser/gpu/compositor_util.h"
+ #include "content/browser/renderer_host/delegated_frame_host_client_aura.h"
+ #include "content/browser/renderer_host/dip_util.h"
+@@ -3769,6 +3770,23 @@ void RenderWidgetHostViewAura::ForwardKeyboardEventWithLatencyInfo(
+     const input::NativeWebKeyboardEvent& event,
+     const ui::LatencyInfo& latency,
+     bool* update_event) {
++  // Domicile: a key waits for a press still being targeted, so it cannot go
++  // to the focus the press is about to move. A copy owns a copy of the native
++  // event. See content/public/browser/domicile_focus_owner.h.
++  DomicileFocusOwner* owner = DomicileFocusOwnerFor(host());
++  if (owner && owner->KeyMustWait()) {
++    owner->HoldKey(base::BindOnce(
++        &RenderWidgetHostViewAura::DomicileForwardKeyboardEvent,
++        weak_ptr_factory_.GetWeakPtr(), event, latency, nullptr));
++    return;
++  }
++  DomicileForwardKeyboardEvent(event, latency, update_event);
++}
++
++void RenderWidgetHostViewAura::DomicileForwardKeyboardEvent(
++    const input::NativeWebKeyboardEvent& event,
++    const ui::LatencyInfo& latency,
++    bool* update_event) {
+   RenderWidgetHostImpl* target_host = host();
+ 
+   // If there are multiple widgets on the page (such as when there are
+diff --git a/content/browser/renderer_host/render_widget_host_view_aura.h b/content/browser/renderer_host/render_widget_host_view_aura.h
+index c28c6b05c36d3..83199b1bf85b1 100644
+--- a/content/browser/renderer_host/render_widget_host_view_aura.h
++++ b/content/browser/renderer_host/render_widget_host_view_aura.h
+@@ -455,6 +455,11 @@
+       const input::NativeWebKeyboardEvent& event,
+       const ui::LatencyInfo& latency,
+       bool* update_event) override;
++  // Domicile: ForwardKeyboardEventWithLatencyInfo past the owner of the
++  // page's focus, which runs it for a key that waited.
++  void DomicileForwardKeyboardEvent(const input::NativeWebKeyboardEvent& event,
++                                    const ui::LatencyInfo& latency,
++                                    bool* update_event);
+   RenderFrameHostImpl* GetFocusedFrame() const;
+   bool NeedsMouseCapture() override;
+   void SetTooltipsEnabled(bool enable) override;
+diff --git a/content/browser/renderer_host/render_widget_host_view_base.cc b/content/browser/renderer_host/render_widget_host_view_base.cc
+index fc96b62244b6e..11b9300dbc483 100644
+--- a/content/browser/renderer_host/render_widget_host_view_base.cc
++++ b/content/browser/renderer_host/render_widget_host_view_base.cc
+@@ -26,6 +26,7 @@
+ #include "content/browser/compositor/surface_utils.h"
+ #include "content/browser/device_posture/device_posture_provider_impl.h"
+ #include "content/browser/domicile/domicile_desk.h"
++#include "content/browser/domicile/domicile_focus_owner.h"
+ #include "content/browser/gpu/gpu_data_manager_impl.h"
+ #include "content/browser/renderer_host/delegated_frame_host.h"
+ #include "content/browser/renderer_host/frame_tree.h"
+@@ -459,6 +460,11 @@
+   return GetHostFrameSinkManager()->GetDisplayHitTestQuery();
+ }
+ 
++std::unique_ptr<input::RenderWidgetHostViewInput::DomicilePressTicket>
++RenderWidgetHostViewBase::DomicilePressStarted() {
++  return StartDomicilePress(host());
++}
++
+ bool RenderWidgetHostViewBase::
+     GetIsPointerLockedUnadjustedMovementForTesting() {
+   return false;
+diff --git a/content/browser/renderer_host/render_widget_host_view_base.h b/content/browser/renderer_host/render_widget_host_view_base.h
+index 21cc89118ea08..e8426fee1aa03 100644
+--- a/content/browser/renderer_host/render_widget_host_view_base.h
++++ b/content/browser/renderer_host/render_widget_host_view_base.h
+@@ -178,6 +178,7 @@
+   void OnAutoscrollStart() override;
+   void OnAutoscrollTargetResolved(bool success) override;
+   const viz::DisplayHitTestQueryMap& GetDisplayHitTestQuery() const override;
++  std::unique_ptr<DomicilePressTicket> DomicilePressStarted() override;
+ 
+   float GetDeviceScaleFactor() const final;
+   bool IsPointerLocked() override;
+diff --git a/content/public/browser/BUILD.gn b/content/public/browser/BUILD.gn
+index 89ab8ba4e6ec5..2931eb6a6b494 100644
+--- a/content/public/browser/BUILD.gn
++++ b/content/public/browser/BUILD.gn
+@@ -172,6 +172,7 @@
+     "domicile_clipboard.h",
+     "domicile_code_cache.h",
+     "domicile_desk.h",
++    "domicile_focus_owner.h",
+     "domicile_log_levels.h",
+     "download_item_utils.h",
+     "download_manager.cc",
+--
+2.50.1

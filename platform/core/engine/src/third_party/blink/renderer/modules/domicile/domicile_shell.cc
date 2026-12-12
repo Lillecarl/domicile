@@ -252,7 +252,6 @@ void DomicileShell::Run() {
     LetTheDocumentDraw();
     return;
   }
-
   ScriptState* script_state = ToScriptStateForMainWorld(window->GetFrame());
   if (!script_state) {
     LetTheDocumentDraw();

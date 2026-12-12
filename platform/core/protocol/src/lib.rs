@@ -2994,6 +2994,32 @@ pub enum SystemRequest {
     /// Answered with [`SystemReply::Set`], or [`SystemErrorKind::NotFound`]
     /// for a name the config does not have. Lasts until the desktop restarts.
     SelectKeymap { keymap: KeymapChoice },
+    /// Be the seat's input method, an on-screen keyboard: answered with
+    /// [`SystemReply::Started`], then a [`SystemEvent::KeyboardField`] at once
+    /// and whenever the focused editor changes. While any page listens, the
+    /// compositor's own input method holds the seat;
+    /// [`SystemErrorKind::AlreadyExists`] when another one does. [`SystemRequest::Unwatch`] ends it. See
+    /// `docs/architecture/TEXT-INPUT.md#on-screen-keyboard`.
+    ScreenKeyboard,
+    /// What the on-screen keyboard did to the focused editor, applied
+    /// together: delete `delete`'s bytes before and after the cursor, commit
+    /// `commit`, then show `preedit`. Answered with [`SystemReply::Set`];
+    /// [`SystemErrorKind::NotFound`] when no page holds
+    /// [`SystemRequest::ScreenKeyboard`].
+    ScreenKeyboardInput {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        preedit: Option<Preedit>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        commit: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        delete: Option<[u32; 2]>,
+    },
+    /// Tap the key that types the XKB keysym named `key`, such as `Return` or
+    /// `BackSpace`, on the user's seat, as [`EmulatedInput::Key`] does: for
+    /// what is no text, and for editors that take no input method. A held key
+    /// is the page's taps, repeated. Answered with [`SystemReply::Set`];
+    /// [`SystemErrorKind::Locked`] while the desk is locked.
+    ScreenKeyboardKey { key: String },
     /// Activate, deactivate or toggle the shortcuts inhibitor of the window
     /// with the keyboard, as sway's `seat shortcuts_inhibitor` does: the way
     /// back to the desktop from a VM. Answered with [`SystemReply::Set`]. A
@@ -3449,6 +3475,9 @@ pub enum SystemEvent {
     /// window's app id for a Wayland inhibitor, the application for a portal
     /// one, for the shell to name. Empty when nothing does.
     IdleHolds { holders: Vec<String> },
+    /// The editor an on-screen keyboard types into: its purpose, hints,
+    /// surrounding text and cursor, or `enabled: false` when none has focus.
+    KeyboardField { field: TextField },
     /// A D-Bus signal a match named, its body written as
     /// [`SystemReply::Returned`]'s is.
     Signal {

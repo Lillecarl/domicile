@@ -12,6 +12,13 @@
 # judged again in a run of its own, dispatched here, and only that run
 # posts it.
 #
+# With --confirm-passes, a failure isn't posted either once a signature
+# came after the comments it was judged on (the newest comment it read,
+# `comment`): that signature's own run judges it again and posts, and a
+# slow runner queue must not let this older verdict land over that run's.
+# Only there: `recheck` held those pull requests pending, so a skip leaves
+# them pending, never on an older pass.
+#
 # Exits nonzero if any verdict wasn't posted or dispatched.
 #
 # Environment: GITHUB_REPOSITORY, GITHUB_RUN_ID, GITHUB_SERVER_URL,
@@ -33,13 +40,17 @@ status() { # head state description [target]
 
 # Posts one verdict, or dispatches its pull request's own run.
 post() { # line
-  local number head base target verdict current now state description branch tip pages posted
+  local number head base target verdict comment current now state description branch tip pages posted signed
   number="$(jq -r '.number | select(type == "number")' <<<"$1")" || return 1
+  comment=0
+  if [ "$confirm" = true ]; then
+    comment="$(jq -r '.comment | select(type == "number")' <<<"$1")" || return 1
+  fi
   head="$(jq -r .head <<<"$1")"
   base="$(jq -r .base <<<"$1")"
   target="$(jq -r .target <<<"$1")"
   verdict="$(jq -r .verdict <<<"$1")"
-  [[ "$number" =~ ^[0-9]+$ && "$head" =~ ^[0-9a-f]{40}$ && "$base" =~ ^[0-9a-f]{40}$ ]] || {
+  [[ "$number" =~ ^[0-9]+$ && "$comment" =~ ^[0-9]+$ && "$head" =~ ^[0-9a-f]{40}$ && "$base" =~ ^[0-9a-f]{40}$ ]] || {
     echo "::error::not a verdict: $1" >&2
     return 1
   }
@@ -74,6 +85,16 @@ post() { # line
     echo "$branch moved since #$number was checked; its next run checks it" >&2
     return 0
   }
+  # The same test as security-gate.yml's `find`: a comment that starts a run.
+  if [ "$state" = failure ] && [ "$confirm" = true ]; then
+    pages="$(gh api --paginate "repos/$REPO/issues/$number/comments?per_page=100" \
+      --jq "[.[] | select(.id > $comment and (.body | contains(\"-----BEGIN PGP SIGNATURE-----\")))] | length")" || return 1
+    signed="$(awk '{ n += $1 } END { print n + 0 }' <<<"$pages")"
+    [ "$signed" = 0 ] || {
+      echo "#$number was signed since it was checked; that signature's run checks it" >&2
+      return 0
+    }
+  fi
   if [ "$state" = success ] && [ "$confirm" = true ]; then
     gh workflow run security-gate.yml --repo "$REPO" --ref "$DEFAULT_BRANCH" -f pull-request="$number"
     return

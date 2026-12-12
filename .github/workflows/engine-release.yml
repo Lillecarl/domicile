@@ -54,6 +54,11 @@ jobs:
     # platform/core/engine/docs/BUILD-MACHINE.md#secrets-stay-off-crux.
     outputs:
       tarball: ${{ steps.package.outputs.tarball }}
+      # The publish job checks what it publishes against these, which only
+      # this job can set: the `checks` job runs code no signature covers on
+      # the sandbox, and could overwrite the `engine-release` artifact.
+      sha256: ${{ steps.hash.outputs.sha256 }}
+      artifact: ${{ steps.upload.outputs.artifact-id }}
     # The same limit as engine.yml. A cold official build is long.
     timeout-minutes: 1200
 
@@ -222,29 +227,18 @@ jobs:
           set -euo pipefail
           .github/scripts/engine-render-node-lock.sh noisy "$LOCK_OWNER" -- .github/scripts/engine-release-package.sh "$CHROMIUM" "$OUT" "$STAGE"
 
-      # Run the dev build's pixel guard against the unpacked tarball, so a file
-      # missing from the manifest fails the release.
-      - name: The packaged build passes the guard
+      - name: The release's hash
+        id: hash
         env:
           TARBALL: ${{ steps.package.outputs.tarball }}
         run: |
-          set -euo pipefail
-          rm -rf "$CHROMIUM/$OUT-staged"
-          mkdir -p "$CHROMIUM/$OUT-staged"
-          tar -xf "$STAGE/$TARBALL" \
-            -C "$CHROMIUM/$OUT-staged" --strip-components=1
-          .github/scripts/engine-render-node-lock.sh noisy "$LOCK_OWNER" -- \
-            nix develop .#full --command cargo build -p domicile-compositor
-          # `DOMICILE_GUARD_CONTROL=0` skips the guard's control run, as in
-          # pinned-engine.yml. engine.yml shows the guard can fail.
-          DOMICILE_CHROMIUM="$CHROMIUM" DOMICILE_ENGINE_OUT="$OUT-staged" \
-            DOMICILE_GUARD_CONTROL=0 \
-            .github/scripts/engine-render-node-lock.sh noisy "$LOCK_OWNER" -- \
-            nix develop .#full --command platform/core/engine/scripts/run-checks.sh guard-client-window
+          sum="$(sha256sum "$STAGE/$TARBALL")"
+          echo "sha256=${sum%% *}" >>"$GITHUB_OUTPUT"
 
       # Handed to the publish job below, which publishes it from GitHub's
       # machines.
       - name: Hand the release to the publish job
+        id: upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: engine-release
@@ -266,17 +260,6 @@ jobs:
         continue-on-error: true
         run: .github/scripts/engine-tree-pool.sh refresh "$CHROMIUM" "$LOCK_OWNER"
 
-      - name: What the guard wrote down
-        if: ${{ failure() }}
-        run: |
-          for log in /tmp/domicile-under-wayland.log \
-                     /tmp/domicile-client-window-compositor.log; do
-            echo "::group::$log"
-            tail -200 "$log" 2>&1 || true
-            echo "::endgroup::"
-          done
-          df -h /build || true
-
       - name: Drop this job's temp directory
         # Only if the step above got as far as making one.
         if: ${{ always() && env.DOMICILE_JOB_TMP != '' }}
@@ -291,10 +274,68 @@ jobs:
         if: ${{ always() }}
         run: .github/scripts/engine-compile-slot.sh drop "$LOCK_OWNER"
 
-  # Publishes what the release job built and checked, and points main's flake
-  # at it, on GitHub's machines: `publish`'s secrets never reach crux.
-  publish:
+  # Runs the dev build's pixel guard against the packaged release, so a file
+  # missing from the manifest fails the release. On the sandbox: the guard and
+  # the compositor it builds are code no signature covers, and the trusted
+  # runners run as the person. The tarball is all it needs, unpacked into a
+  # directory of its own, so it takes no tree and no clone.
+  checks:
     needs: release
+    runs-on: [self-hosted, crux-pr]
+    permissions:
+      contents: read
+    # Most of it is the guard's wait for a quiet machine.
+    timeout-minutes: 720
+    env:
+      # This job is the sandbox's, though the run is main's.
+      CRUX_SANDBOX: "true"
+      LOCK_OWNER: engine-release.yml checks run ${{ github.run_id }} attempt ${{ github.run_attempt }}
+      TARBALL: ${{ needs.release.outputs.tarball }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Public repository: nothing on crux needs git's credentials.
+          persist-credentials: false
+
+      # A sandbox runner's /tmp is its own and emptied each start, but a
+      # second job of the same start would read the first one's.
+      - name: Forget the last run's logs
+        run: rm -f /tmp/domicile-*.log
+
+      - name: A temp directory for this job
+        run: |
+          set -euo pipefail
+          dir="$(.github/scripts/engine-job-tmp.sh make)"
+          echo "TMPDIR=$dir" >>"$GITHUB_ENV"
+          echo "DOMICILE_JOB_TMP=$dir" >>"$GITHUB_ENV"
+          echo "UNDER_WAYLAND_RUNTIME_DIR=$dir/wl" >>"$GITHUB_ENV"
+
+      - name: The packaged release
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          artifact-ids: ${{ needs.release.outputs.artifact }}
+          path: ${{ env.DOMICILE_JOB_TMP }}/stage
+
+      # Unpacked under a directory of its own, as engine.yml checks its
+      # release beside its tree.
+      - name: The packaged release passes the guard
+        env:
+          STAGE: ${{ env.DOMICILE_JOB_TMP }}/stage
+        run: platform/core/engine/scripts/check-the-packaged-release.sh "$DOMICILE_JOB_TMP/engine" "$STAGE/$TARBALL"
+
+      - name: What the guard wrote down
+        if: ${{ failure() }}
+        run: .github/scripts/engine-diagnostics.sh
+
+      - name: Drop this job's temp directory
+        if: ${{ always() && env.DOMICILE_JOB_TMP != '' }}
+        run: .github/scripts/engine-job-tmp.sh drop "$DOMICILE_JOB_TMP"
+
+  # Publishes what the release job built and the checks job checked, and
+  # points main's flake at it, on GitHub's machines: `publish`'s secrets never
+  # reach crux.
+  publish:
+    needs: [release, checks]
     runs-on: ubuntu-latest
     # DOMICILE_BUILDS_TOKEN and DOMICILE_WRITEBACK_TOKEN are only in
     # `publish`, which only main may use.
@@ -303,11 +344,27 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # By id: an artifact uploaded again under the same name has another.
       - name: The release the release job built
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
-          name: engine-release
+          artifact-ids: ${{ needs.release.outputs.artifact }}
           path: ${{ runner.temp }}/stage
+
+      # And by hash: the release job's outputs are its own, whatever ran
+      # after it uploaded the release.
+      - name: The release is the one the release job built
+        env:
+          STAGE: ${{ runner.temp }}/stage
+          TARBALL: ${{ needs.release.outputs.tarball }}
+          SHA256: ${{ needs.release.outputs.sha256 }}
+        run: |
+          sum="$(sha256sum "$STAGE/$TARBALL")"
+          if [ -z "$SHA256" ] || [ "${sum%% *}" != "$SHA256" ]; then
+            echo "::error::$TARBALL is not the release the release job built (expected '$SHA256', got '${sum%% *}')" >&2
+            exit 1
+          fi
+          echo "$SHA256  $TARBALL" >"$STAGE/$TARBALL.sha256"
 
       - name: Publish
         env:

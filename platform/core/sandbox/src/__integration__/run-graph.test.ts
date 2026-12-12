@@ -2863,6 +2863,44 @@ try {
     expect(message).toStartWith("Unhandled error.");
   });
 
+  it("leaves an uncaught exception to the process's own listeners, as plain Bun does", async () => {
+    const root = await tree({
+      "app/main.ts": `
+const heard: string[] = [];
+const listeners = process.listenerCount("uncaughtException");
+process.on("uncaughtException", (error) => heard.push((error as Error).message));
+setTimeout(() => {
+  throw new Error("thrown");
+});
+setTimeout(() => console.log(JSON.stringify({ heard, listeners })), 50);
+`,
+      "app/package.json": JSON.stringify({
+        name: "app",
+        policy: {},
+        type: "module",
+      }),
+    });
+    const { code, stderr, stdout } = await runSandboxed(root, "app/main.ts");
+    // Not SES's exit after its own report of the exception.
+    expect({ code, stderr }).toEqual({ code: 0, stderr: "" });
+    expect(JSON.parse(stdout)).toEqual({ heard: ["thrown"], listeners: 0 });
+  });
+
+  it("exits on an uncaught error no listener hears, as plain Bun does", async () => {
+    const root = await tree({
+      "app/main.ts": `setTimeout(() => { throw new Error("nobody heard"); });`,
+      "app/package.json": JSON.stringify({
+        name: "app",
+        policy: {},
+        type: "module",
+      }),
+    });
+    const { code, stderr } = await runSandboxed(root, "app/main.ts");
+    expect(code).toBe(1);
+    expect(stderr).toContain("nobody heard");
+    expect(stderr).not.toContain("SES_UNCAUGHT_EXCEPTION");
+  });
+
   it("reports a Worker that runs code, not a file, as eval, though it was only granted programs", async () => {
     const root = await tree({
       "app/launch.ts": `

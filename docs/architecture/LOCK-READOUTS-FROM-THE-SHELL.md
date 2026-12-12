@@ -1,14 +1,12 @@
 # Lock screen readouts from the shell
 
-Status: design. Decisions settled and security review folded in (see the end). No code yet.
+Status: built. `platform/core/host/src/lock_screen_readouts.rs` holds the
+grammar and the deny list; `platform/core/compositor/src/lock.rs` holds the list.
 
 A locked desktop refuses every system call except the lock screen readouts
-([LOCK.md](../LOCK.md#lock-screen-readouts)). Today the compositor compiles the
-readouts in: `platform/core/host/src/lock_screen_readouts.rs`. A shell that
-wants one more control on its lock screen, such as play and pause, needs an
-engine change.
-
-This design lets the shell give the compositor its list of readouts. The
+([LOCK.md](../LOCK.md#lock-screen-readouts)). The shell gives the compositor
+its list of readouts, so a new control on a lock screen, such as play and
+pause, needs no engine change. The
 compositor keeps the lock, the grammar the list is written in, and the rules
 that every list must pass. The shell chooses only which calls the list holds.
 
@@ -89,8 +87,7 @@ the engine, decides what its lock screen controls.
 
 ## The grammar
 
-An entry is JSON, in the shapes `lock_screen_readouts.rs` has today. The
-`lock-screen-media` lane adds `bus` and `Under`.
+An entry is JSON (`LockReadout` in `platform/core/protocol`):
 
 ```json
 { "call":  { "bus": "system", "destination": {"is": "org.freedesktop.UPower"},
@@ -100,11 +97,11 @@ An entry is JSON, in the shapes `lock_screen_readouts.rs` has today. The
 { "match": { "bus": "system", "sender": "org.freedesktop.UPower",
              "path": "...", "interface": "...", "member": "PropertiesChanged" } }
 { "spawn": { "argv": [{"is": "pactl"}, {"is": "-f"}, {"is": "json"},
-                       {"oneOf": ["info", "list", "subscribe"]}],
+                       {"one_of": ["info", "list", "subscribe"]}],
              "env": {"LC_ALL": "C"} } }
 ```
 
-A word is `{"is": s}`, `{"oneOf": [s, ...]}`, `"name"` (any non-empty
+A word is `{"is": s}`, `{"one_of": [s, ...]}`, `"name"` (any non-empty
 string), `{"whole": max}` (a whole number from 0 to `max`) or
 `{"under": prefix}` (a well-known bus name below `prefix`). `max` is
 required: `pactl -- set-sink-volume NAME 4000000000` would drive a speaker far
@@ -127,9 +124,11 @@ What the grammar cannot say is the point of it:
 `argv[0]` is looked up on the compositor's `PATH`, as now. The page names no
 program of its own.
 
-While locked, every readout call is sent with D-Bus's `NO_AUTO_START` flag. A
-locked desktop reaches only services that already run, never one that bus
-activation would start for it.
+While locked, every readout call goes to the unique name that owns its
+destination now (see below). Bus activation starts a service only for a
+well-known name, so a locked desktop reaches only services that already run.
+This does what D-Bus's `NO_AUTO_START` flag would, which zbus does not let a
+caller set on `call_method`.
 
 ## Calls no list can hold
 
@@ -153,8 +152,9 @@ the call. It judges the interface too, whatever the destination.
   own portal backend among them) and `org.freedesktop.Flatpak`, on either
   bus.
 - `org.freedesktop.systemd1`, on either bus. `StartUnit` runs anything.
-- On the session bus, `org.freedesktop.DBus` except `ListNames`,
+- On either bus, `org.freedesktop.DBus` except `ListNames`,
   `GetNameOwner`, `NameHasOwner` and a match on `NameOwnerChanged`.
+  `StartServiceByName` would start a service by name.
 - Spawn of a program that runs another program, or makes a D-Bus call, from
   its arguments. Such a program goes around every rule above:
   - shells and interpreters: `sh`, `dash`, `bash`, `zsh`, `ksh`, `fish`,
@@ -205,13 +205,18 @@ need, next to the calls: `lockScreenReadouts` from `system-battery`,
 shell sends the ones for the readouts it shows:
 
 ```ts
-await domicile.lock.setReadouts([...battery.lockScreenReadouts, ...media.lockScreenReadouts]);
+import { lockScreenReadouts as battery } from "@domicile-desktop/system-battery/lock-screen";
+
+await domicile.session.setLockReadouts([...battery, ...media]);
 ```
 
-The wire record `platform/core/protocol/wire/lock-screen-readouts.jsonl` and
-the libraries' tests stay. They now check each library's calls against its own
-exported entries, and the compositor's tests check that today's entries pass
-the grammar and the rules.
+Manganese sends the lists of the four libraries its lock bar uses
+(`shells/manganese/shell/src/index.tsx`).
+
+`platform/core/protocol/wire/lock-screen-readouts.jsonl` records the calls
+each library sends, and `lock-screen-readout-lists.jsonl` the list each
+exports. Each library's tests check both. The host's tests check that each
+list passes the rules and admits its own library's calls.
 
 ## Tests
 
@@ -236,8 +241,8 @@ the grammar and the rules.
 ## Decisions
 
 1. **No built-in list.** Rule 5 holds: before a shell sends a list, a locked
-   desktop runs no readout. Manganese and the other shells in this repository
-   send theirs in the same change.
+   desktop runs no readout. Manganese sends its list in the same change; the
+   other shells here show no readout on their lock screens.
 2. **Keep the deny list, short.** It is defence in depth, as above.
 3. **Keep spawns, tightened.** In a spawn, a `name` word may appear only after
    a `--` word, so free text never reaches an option.

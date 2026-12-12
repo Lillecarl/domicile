@@ -24,9 +24,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       # The whole history, so the base branch is there to compare against.
+      # Without old file contents: git fetches those it reads as it reads
+      # them. The full clone took ~1 min of the job.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          filter: blob:none
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
       - run: bun install --frozen-lockfile
       - run: .github/scripts/changeset-required.sh "origin/$BASE"
@@ -46,6 +49,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          # Without old file contents, as in `required`.
+          filter: blob:none
           ref: ${{ github.event.pull_request.head.sha }}
       - run: .github/scripts/release-notes-required.sh "origin/$BASE"
         env:

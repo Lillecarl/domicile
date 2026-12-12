@@ -1248,7 +1248,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     });
     // Give chrome connections the lock state (see `answer_on_the_connection`).
     // Safe to set after connections start: the desktop starts unlocked, and
-    // nothing can lock it before the event loop runs.
+    // nothing can lock it before the event loop runs. A list of lock readouts
+    // sent before this waits for it (`setting_lock_readouts_with`).
     hub.lock
         .set(lock.seen())
         .expect("the lock is handed to the hub once, at startup");

@@ -68,16 +68,13 @@ fn typed(character: char, keyboard: &Keyboard) -> Result<Vec<Step>, String> {
     let modifiers = keyboard
         .modifiers(&xkb::keysym_get_name(keysym))
         .ok_or_else(|| format!("no key on the desk's keyboard types {character:?}"))?;
-    let key = |name: &str, pressed| Step::Keysym {
-        keysym: xkb::keysym_from_name(name, xkb::KEYSYM_NO_FLAGS).raw(),
-        pressed,
-    };
-    let held = modifiers.iter().map(|name| key(name, true));
+    let key = |keycode, pressed| Step::Send(Emulated::Key { keycode, pressed });
+    let held = modifiers.iter().map(|&keycode| key(keycode, true));
     let tap = [true, false].map(|pressed| Step::Keysym {
         keysym: keysym.raw(),
         pressed,
     });
-    let let_go = modifiers.iter().rev().map(|name| key(name, false));
+    let let_go = modifiers.iter().rev().map(|&keycode| key(keycode, false));
     Ok(held.chain(tap).chain(let_go).collect())
 }
 
@@ -171,16 +168,22 @@ mod tests {
     fn text_presses_and_releases_a_key_for_each_character_with_shift_where_it_needs_it() {
         let input = [EmulatedInput::Text { text: "aA".into() }];
         let key = |keysym, pressed| Step::Keysym { keysym, pressed };
+        let shift = |pressed| {
+            Step::Send(Emulated::Key {
+                keycode: 42,
+                pressed,
+            })
+        };
 
         assert_eq!(
             steps(&input, &us()),
             Ok(vec![
                 key(xkb::keysyms::KEY_a, true),
                 key(xkb::keysyms::KEY_a, false),
-                key(xkb::keysyms::KEY_Shift_L, true),
+                shift(true),
                 key(xkb::keysyms::KEY_A, true),
                 key(xkb::keysyms::KEY_A, false),
-                key(xkb::keysyms::KEY_Shift_L, false),
+                shift(false),
             ])
         );
     }
@@ -229,10 +232,16 @@ mod tests {
             Ok(vec![
                 key(xkb::keysyms::KEY_aring, true),
                 key(xkb::keysyms::KEY_aring, false),
-                key(xkb::keysyms::KEY_ISO_Level3_Shift, true),
+                Step::Send(Emulated::Key {
+                    keycode: 100,
+                    pressed: true
+                }),
                 key(xkb::keysyms::KEY_at, true),
                 key(xkb::keysyms::KEY_at, false),
-                key(xkb::keysyms::KEY_ISO_Level3_Shift, false),
+                Step::Send(Emulated::Key {
+                    keycode: 100,
+                    pressed: false
+                }),
             ])
         );
     }

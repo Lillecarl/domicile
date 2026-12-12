@@ -42,7 +42,7 @@ use domicile_xdg::base_dirs::process_env;
 use domicile_xdg::opening::Places;
 use notify::{EventKindMask, RecursiveMode, Watcher};
 use zbus::export::ordered_stream::OrderedStreamExt;
-use zbus::{Connection, DBusError, MessageStream, Signature, Structure};
+use zbus::{Connection, DBusError, MatchRule, MessageStream, Signature, Structure};
 
 use crate::bells::Bells;
 use crate::dbus_json::{self, NotABody};
@@ -52,7 +52,7 @@ use crate::idle_holds::{self, IdleHolds};
 use crate::idle_watches::{IdleWatches, Mark};
 use crate::keymaps::Keymaps;
 use crate::links::Links;
-use crate::lock_screen_readouts::is_a_readout;
+use crate::lock_screen_readouts::{self, Readouts};
 use crate::priority;
 use crate::shell_commands::{Heard, Sent, ShellCommands};
 use crate::unlock_refusals::UnlockRefusals;
@@ -143,7 +143,14 @@ pub struct System {
     set_white_point: Option<SetWhitePoint>,
     /// Turns the monitors off and on; `None` on a system that powers none.
     power_displays: Option<PowerDisplays>,
+    /// Replaces the lock readouts unless the desktop is locked; `None` on a
+    /// system that keeps none.
+    set_lock_readouts: Option<SetLockReadouts>,
 }
+
+/// Replaces the desktop's lock readouts, or refuses while it is locked. See
+/// [`SystemRequest::SetLockReadouts`].
+pub type SetLockReadouts = Arc<dyn Fn(Readouts) -> Result<(), SystemError> + Send + Sync>;
 
 /// Adds a virtual monitor. See [`SystemRequest::VirtualMonitor`].
 pub type AddVirtualMonitor =
@@ -319,7 +326,7 @@ pub enum Reach {
     Stops,
     /// It only reads the kernel's state under `/sys`.
     ReadsTheKernel,
-    /// A lock screen's battery, brightness, volume or Bluetooth readout. See
+    /// One of the calls the shell listed for its lock screen. See
     /// `crate::lock_screen_readouts`.
     Readout,
     /// It only hears what the desktop sends it later.
@@ -344,9 +351,9 @@ pub enum Reach {
 /// as a symlink in the home that points into `/sys`, is judged
 /// [`Reach::Acts`].
 ///
-/// A spawn or D-Bus call is a [`Reach::Readout`] only when it is one of the
-/// calls `crate::lock_screen_readouts` lists.
-pub fn reach(request: &SystemRequest) -> Reach {
+/// A spawn or D-Bus call is a [`Reach::Readout`] only when `readouts`, the
+/// list in force, admits it.
+pub fn reach(request: &SystemRequest, readouts: &Readouts) -> Reach {
     match request {
         SystemRequest::Unwatch
         | SystemRequest::CloseStdin
@@ -375,7 +382,7 @@ pub fn reach(request: &SystemRequest) -> Reach {
         | SystemRequest::DeskTerminal => Reach::Acts,
         SystemRequest::Spawn { .. }
         | SystemRequest::DbusCall { .. }
-        | SystemRequest::DbusMatch { .. } => match is_a_readout(request) {
+        | SystemRequest::DbusMatch { .. } => match readouts.admit(request) {
             true => Reach::Readout,
             false => Reach::Acts,
         },
@@ -411,7 +418,8 @@ pub fn reach(request: &SystemRequest) -> Reach {
         | SystemRequest::Agent { .. }
         | SystemRequest::AgentDid { .. }
         | SystemRequest::Agents
-        | SystemRequest::ForgetAgent { .. } => Reach::Acts,
+        | SystemRequest::ForgetAgent { .. }
+        | SystemRequest::SetLockReadouts { .. } => Reach::Acts,
     }
 }
 
@@ -464,7 +472,8 @@ pub fn locked_out(id: u32, request: &SystemRequest) -> Option<HostMessage> {
         | SystemRequest::ForgetAgent { .. }
         | SystemRequest::Keymaps
         | SystemRequest::SelectKeymap { .. }
-        | SystemRequest::ShortcutsInhibitor { .. } => Some(HostMessage::SystemReply {
+        | SystemRequest::ShortcutsInhibitor { .. }
+        | SystemRequest::SetLockReadouts { .. } => Some(HostMessage::SystemReply {
             id,
             reply: SystemReply::Failed {
                 error: SystemError {
@@ -537,7 +546,9 @@ pub fn refused_to_an_app(id: u32, request: &SystemRequest) -> Option<HostMessage
         | SystemRequest::ForgetAgent { .. }
         | SystemRequest::Keymaps
         | SystemRequest::SelectKeymap { .. }
-        | SystemRequest::ShortcutsInhibitor { .. } => Some(HostMessage::SystemReply {
+        | SystemRequest::ShortcutsInhibitor { .. }
+        // The list bounds what a person at the locked desktop can do.
+        | SystemRequest::SetLockReadouts { .. } => Some(HostMessage::SystemReply {
             id,
             reply: SystemReply::Failed {
                 error: SystemError {
@@ -592,6 +603,7 @@ impl System {
             shortcuts_inhibitor: None,
             set_white_point: None,
             power_displays: None,
+            set_lock_readouts: None,
         }
     }
 
@@ -748,6 +760,16 @@ impl System {
         self
     }
 
+    /// This system, replacing the lock readouts through `set`, which refuses
+    /// while the desktop is locked.
+    pub fn setting_lock_readouts_with(
+        mut self,
+        set: impl Fn(Readouts) -> Result<(), SystemError> + Send + Sync + 'static,
+    ) -> System {
+        self.set_lock_readouts = Some(Arc::new(set));
+        self
+    }
+
     /// This system, turning the monitors off and on through `power`.
     pub fn powering_displays_with(
         mut self,
@@ -770,6 +792,29 @@ impl System {
         id: u32,
         request: SystemRequest,
         first: impl FnOnce() + Send + 'static,
+    ) -> Handled {
+        self.handled(id, request, first, Guard::Open)
+    }
+
+    /// [`System::handle_after`] for a lock readout the locked desktop
+    /// admitted. A D-Bus call goes to the unique name that owns its
+    /// destination now, so bus activation never starts a service for it, and
+    /// is refused when that owner also owns a name no list can call.
+    pub fn handle_readout_after(
+        &self,
+        id: u32,
+        request: SystemRequest,
+        first: impl FnOnce() + Send + 'static,
+    ) -> Handled {
+        self.handled(id, request, first, Guard::Locked)
+    }
+
+    fn handled(
+        &self,
+        id: u32,
+        request: SystemRequest,
+        first: impl FnOnce() + Send + 'static,
+        guard: Guard,
     ) -> Handled {
         let first = match request {
             SystemRequest::DbusCall { .. } => Some(first),
@@ -916,6 +961,10 @@ impl System {
                     }
                     let values = dbus_json::read(&signature, &body)?;
                     let connection = shared(&connect, &buses, bus)?;
+                    let destination = match guard {
+                        Guard::Open => destination,
+                        Guard::Locked => answering(&connection, &destination, &interface, &member)?,
+                    };
                     let returned = if values.is_empty() {
                         zbus::block_on(connection.call_method(
                             Some(destination.as_str()),
@@ -951,21 +1000,23 @@ impl System {
                 interface,
                 member,
             } => self.starting(id, |system| {
-                let rule = [
-                    ("sender", sender),
-                    ("path", path),
-                    ("interface", interface),
-                    ("member", member),
-                ]
-                .into_iter()
-                .filter_map(|(field, value)| value.map(|value| format!(",{field}='{value}'")))
-                .fold("type='signal'".to_string(), |rule, field| rule + &field);
+                let mut rule = MatchRule::builder().msg_type(zbus::message::Type::Signal);
+                if let Some(sender) = sender.as_deref() {
+                    rule = rule.sender(sender);
+                }
+                if let Some(path) = path.as_deref() {
+                    rule = rule.path(path);
+                }
+                if let Some(interface) = interface.as_deref() {
+                    rule = rule.interface(interface);
+                }
+                if let Some(member) = member.as_deref() {
+                    rule = rule.member(member);
+                }
+                let rule = rule.build()?;
                 let connection = (system.connect)(bus)?;
-                let signals = zbus::block_on(MessageStream::for_match_rule(
-                    rule.as_str(),
-                    &connection,
-                    None,
-                ))?;
+                let signals =
+                    zbus::block_on(MessageStream::for_match_rule(rule, &connection, None))?;
                 let (tell, running) = (system.tell.clone(), system.running.clone());
                 let go = move || {
                     thread::spawn(move || matched(id, signals, &tell, &running));
@@ -1379,6 +1430,23 @@ impl System {
             }
             SystemRequest::SleepDisplays { display } => {
                 self.powering(id, DisplayPower::Asleep, display)
+            }
+            SystemRequest::SetLockReadouts { readouts } => {
+                let reply = match (&self.set_lock_readouts, Readouts::checked(readouts)) {
+                    (_, Err(refused)) => failed(SystemError {
+                        kind: SystemErrorKind::InvalidInput,
+                        message: refused.to_string(),
+                    }),
+                    (None, Ok(_)) => failed(SystemError {
+                        kind: SystemErrorKind::Other,
+                        message: "this desktop keeps no lock readouts".into(),
+                    }),
+                    (Some(set), Ok(readouts)) => {
+                        set(readouts).map_or_else(failed, |()| SystemReply::Set)
+                    }
+                };
+                (self.tell)(HostMessage::SystemReply { id, reply });
+                Handled::Done
             }
             SystemRequest::WakeDisplays { display } => {
                 self.powering(id, DisplayPower::Awake, display)
@@ -2074,6 +2142,60 @@ impl From<Failure> for SystemError {
             },
             Failure::Said(err) => err,
         }
+    }
+}
+
+/// How [`System::handled`] makes a D-Bus call.
+#[derive(Clone, Copy)]
+enum Guard {
+    /// To the name the page gave.
+    Open,
+    /// To the unique name that owns it now, unless that owner also owns a
+    /// name no lock readout can call.
+    Locked,
+}
+
+const BUS: &str = "org.freedesktop.DBus";
+const BUS_PATH: &str = "/org/freedesktop/DBus";
+
+/// The unique name that answers `destination` now, unless it also owns a
+/// name [`lock_screen_readouts::refused_to`] refuses `interface.member` to.
+/// A service that is not running fails here, and nothing starts it: bus
+/// activation starts services only for a well-known name.
+fn answering(
+    connection: &Connection,
+    destination: &str,
+    interface: &str,
+    member: &str,
+) -> Result<String, Failure> {
+    let owner_of = |name: &str| -> zbus::Result<String> {
+        zbus::block_on(connection.call_method(
+            Some(BUS),
+            BUS_PATH,
+            Some(BUS),
+            "GetNameOwner",
+            &(name,),
+        ))?
+        .body()
+        .deserialize()
+    };
+    let owner = owner_of(destination)?;
+    let names: Vec<String> =
+        zbus::block_on(connection.call_method(Some(BUS), BUS_PATH, Some(BUS), "ListNames", &()))?
+            .body()
+            .deserialize()?;
+    let owned: Vec<&str> = names
+        .iter()
+        .map(String::as_str)
+        .filter(|name| *name == destination || lock_screen_readouts::denied_service(name))
+        .filter(|name| owner_of(name).is_ok_and(|other| other == owner))
+        .collect();
+    match lock_screen_readouts::refused_to(owned.iter().copied(), interface, member) {
+        true => Err(Failure::Said(SystemError {
+            kind: SystemErrorKind::Locked,
+            message: format!("the desktop is locked, and {destination} also serves what no lock readout can call"),
+        })),
+        false => Ok(owner),
     }
 }
 

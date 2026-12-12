@@ -6279,6 +6279,138 @@
         "private"
       ]
     },
+    "LockReadout": {
+      "description": "One kind of call a locked desktop still runs, and the arguments it takes.\nSee [`SystemRequest::SetLockReadouts`].",
+      "oneOf": [
+        {
+          "description": "A [`SystemRequest::DbusCall`], one word per argument of `signature`.",
+          "type": "object",
+          "properties": {
+            "call": {
+              "type": "object",
+              "properties": {
+                "body": {
+                  "type": "array",
+                  "default": [],
+                  "items": {
+                    "$ref": "#/$defs/ReadoutWord"
+                  }
+                },
+                "bus": {
+                  "$ref": "#/$defs/Bus"
+                },
+                "destination": {
+                  "$ref": "#/$defs/ReadoutWord"
+                },
+                "interface": {
+                  "type": "string"
+                },
+                "member": {
+                  "type": "string"
+                },
+                "path": {
+                  "type": "string"
+                },
+                "signature": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "bus",
+                "destination",
+                "path",
+                "interface",
+                "member",
+                "signature"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "call"
+          ]
+        },
+        {
+          "description": "A [`SystemRequest::DbusMatch`] with exactly these fields.",
+          "type": "object",
+          "properties": {
+            "match": {
+              "type": "object",
+              "properties": {
+                "bus": {
+                  "$ref": "#/$defs/Bus"
+                },
+                "interface": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "member": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "path": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "sender": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "bus"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "match"
+          ]
+        },
+        {
+          "description": "A [`SystemRequest::Spawn`] of `argv` with no `cwd` or `stdin`, and\nexactly `env`.",
+          "type": "object",
+          "properties": {
+            "spawn": {
+              "type": "object",
+              "properties": {
+                "argv": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/ReadoutWord"
+                  }
+                },
+                "env": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "default": {}
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "argv"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "spawn"
+          ]
+        }
+      ]
+    },
     "LogLevel": {
       "description": "How much a part of the desktop logs, from least to most.",
       "type": "string",
@@ -7675,6 +7807,73 @@
       "required": [
         "id",
         "description"
+      ]
+    },
+    "ReadoutWord": {
+      "description": "What one argument of a [`LockReadout`] may be.",
+      "oneOf": [
+        {
+          "description": "Exactly this string.",
+          "type": "object",
+          "properties": {
+            "is": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "is"
+          ]
+        },
+        {
+          "description": "One of these strings.",
+          "type": "object",
+          "properties": {
+            "one_of": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "one_of"
+          ]
+        },
+        {
+          "description": "Any non-empty string: free text from the lock screen.",
+          "type": "string",
+          "const": "name"
+        },
+        {
+          "description": "A whole number from 0 to this: ASCII digits in an argv, an unsigned\ninteger in a body.",
+          "type": "object",
+          "properties": {
+            "whole": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "whole"
+          ]
+        },
+        {
+          "description": "A well-known bus name below this prefix, which ends in `.`. Only as a\ncall's destination.",
+          "type": "object",
+          "properties": {
+            "under": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "under"
+          ]
+        }
       ]
     },
     "RememberedAgent": {
@@ -9938,6 +10137,26 @@
           },
           "required": [
             "call"
+          ]
+        },
+        {
+          "description": "Replace the calls a locked desktop still runs for its lock screen with\n`readouts`. Answered with [`SystemReply::Set`];\n[`SystemErrorKind::InvalidInput`] naming the first entry the rules\nrefuse, and the list in force stays; [`SystemErrorKind::Locked`] while\nlocked; [`SystemErrorKind::PermissionDenied`] to an app. See\n`docs/architecture/LOCK-READOUTS-FROM-THE-SHELL.md`.",
+          "type": "object",
+          "properties": {
+            "call": {
+              "type": "string",
+              "const": "set_lock_readouts"
+            },
+            "readouts": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/LockReadout"
+              }
+            }
+          },
+          "required": [
+            "call",
+            "readouts"
           ]
         }
       ]

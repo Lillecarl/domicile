@@ -3022,6 +3022,68 @@ pub enum SystemRequest {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         display: Option<String>,
     },
+    /// Replace the calls a locked desktop still runs for its lock screen with
+    /// `readouts`. Answered with [`SystemReply::Set`];
+    /// [`SystemErrorKind::InvalidInput`] naming the first entry the rules
+    /// refuse, and the list in force stays; [`SystemErrorKind::Locked`] while
+    /// locked; [`SystemErrorKind::PermissionDenied`] to an app. See
+    /// `docs/architecture/LOCK-READOUTS-FROM-THE-SHELL.md`.
+    SetLockReadouts { readouts: Vec<LockReadout> },
+}
+
+/// One kind of call a locked desktop still runs, and the arguments it takes.
+/// See [`SystemRequest::SetLockReadouts`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum LockReadout {
+    /// A [`SystemRequest::DbusCall`], one word per argument of `signature`.
+    Call {
+        bus: Bus,
+        destination: ReadoutWord,
+        path: String,
+        interface: String,
+        member: String,
+        signature: String,
+        #[serde(default)]
+        body: Vec<ReadoutWord>,
+    },
+    /// A [`SystemRequest::DbusMatch`] with exactly these fields.
+    Match {
+        bus: Bus,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        sender: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        path: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        interface: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        member: Option<String>,
+    },
+    /// A [`SystemRequest::Spawn`] of `argv` with no `cwd` or `stdin`, and
+    /// exactly `env`.
+    Spawn {
+        argv: Vec<ReadoutWord>,
+        #[serde(default)]
+        env: BTreeMap<String, String>,
+    },
+}
+
+/// What one argument of a [`LockReadout`] may be.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ReadoutWord {
+    /// Exactly this string.
+    Is(String),
+    /// One of these strings.
+    OneOf(Vec<String>),
+    /// Any non-empty string: free text from the lock screen.
+    Name,
+    /// A whole number from 0 to this: ASCII digits in an argv, an unsigned
+    /// integer in a body.
+    Whole(u64),
+    /// A well-known bus name below this prefix, which ends in `.`. Only as a
+    /// call's destination.
+    Under(String),
 }
 
 /// What [`SystemRequest::ShortcutsInhibitor`] does to the inhibitor.

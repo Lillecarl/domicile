@@ -11,7 +11,8 @@
 mod running;
 
 use domicile_protocol::{
-    ChromeMessage, HostMessage, Passphrase, SystemEvent, SystemReply, SystemRequest, UnlockRefusal,
+    Bus, ChromeMessage, HostMessage, LockReadout, Passphrase, SystemEvent, SystemReply,
+    SystemRequest, UnlockRefusal,
 };
 
 use crate::running::{Compositor, THE_PASSPHRASE};
@@ -487,6 +488,57 @@ fn a_locked_desk_says_it_refused_a_config_change() {
         "{refused:?}"
     );
     change(["theme", "mode"], r#""light""#).expect("the theme toggle runs on the lock screen");
+}
+
+/// `domicile lock-readouts` prints the list the shell set, and still answers
+/// while locked, when the user most wants to audit it.
+#[test]
+fn the_lock_readouts_in_force_can_be_read_locked_or_not() {
+    let compositor = Compositor::started_with(A_DESK);
+    let mut chrome = compositor.chrome();
+    chrome
+        .wait_for(|message| matches!(message, HostMessage::Locked { locked: false }))
+        .expect("a desk that can lock tells a page that says hello it is open");
+    let patience = Some(std::time::Duration::from_secs(10));
+    let in_force = || {
+        domicile_launch::compositor_socket::lock_readouts(compositor.socket(), patience)
+            .expect("the compositor says which readouts are in force")
+    };
+    assert_eq!(in_force(), Vec::new(), "no list was set");
+
+    let readouts = vec![LockReadout::Match {
+        bus: Bus::System,
+        sender: Some("org.bluez".to_string()),
+        path: None,
+        interface: None,
+        member: None,
+    }];
+    chrome
+        .say(&ChromeMessage::SystemRequest {
+            id: 6,
+            request: SystemRequest::SetLockReadouts {
+                readouts: readouts.clone(),
+            },
+        })
+        .expect("the chrome socket takes a system call");
+    assert_eq!(
+        chrome
+            .wait_for(|message| matches!(message, HostMessage::SystemReply { id: 6, .. }))
+            .expect("the shell hears whether the list was set"),
+        HostMessage::SystemReply {
+            id: 6,
+            reply: SystemReply::Set
+        }
+    );
+    assert_eq!(in_force(), readouts);
+
+    chrome
+        .say(&ChromeMessage::Lock)
+        .expect("the chrome socket takes a lock");
+    chrome
+        .wait_for(|message| matches!(message, HostMessage::Locked { locked: true }))
+        .expect("the desk locks when the shell asks");
+    assert_eq!(in_force(), readouts, "reading the list opens nothing");
 }
 
 /// A machine that declares no PAM service, as in a `nix run` trial, does not

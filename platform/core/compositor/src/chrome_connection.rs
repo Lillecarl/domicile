@@ -54,6 +54,7 @@ pub enum ConnectionRequest {
     WhichShellBindings,
     WhichInputs,
     WhichIdleTime,
+    WhichLockReadouts,
 }
 
 /// Write a message's responses to the connection that asked, in order.
@@ -576,6 +577,9 @@ fn read_chrome_messages(
             }
             Ok(ChromeMessage::WhichIdleTime) => {
                 answer_on_the_connection(hub, ConnectionRequest::WhichIdleTime)
+            }
+            Ok(ChromeMessage::WhichLockReadouts) => {
+                answer_on_the_connection(hub, ConnectionRequest::WhichLockReadouts)
             }
             Ok(ChromeMessage::WhichShellCommands) => {
                 answer_on_the_connection(hub, ConnectionRequest::WhichShellCommands)
@@ -1502,6 +1506,15 @@ fn answered_on_the_connection(hub: &ChromeHub, request: ConnectionRequest) -> Ve
         ConnectionRequest::WhichIdleTime => {
             vec![hub.last_input.lock().unwrap().idle_time(Instant::now())]
         }
+        // For `domicile lock-readouts`, so the user can audit what a locked
+        // desktop runs. Until the lock state exists no list can have been set.
+        ConnectionRequest::WhichLockReadouts => vec![HostMessage::LockReadouts {
+            readouts: hub
+                .lock
+                .get()
+                .map(|seen| seen.readouts().entries().to_vec())
+                .unwrap_or_default(),
+        }],
         // A page has no filesystem, so the compositor searches for it. Safe
         // because `search_files` names no path; this side decides what is read.
         //

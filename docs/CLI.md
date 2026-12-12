@@ -539,6 +539,25 @@ ID  KIND         CONNECTION  VENDOR:PRODUCT  NAME
 Lock the desktop now, as its lock timeout does. The compositor owns the lock,
 so this works with any shell that draws a lock screen.
 
+## `domicile lock-readouts`
+
+Print the calls a locked desktop still runs for its lock screen, as a JSON
+array: D-Bus calls, D-Bus matches and programs, as the shell set them while
+the desktop was unlocked. `[]` means a locked desktop runs none. It works while
+locked too, so you can audit what a locked desktop runs. See
+[LOCK-READOUTS-FROM-THE-SHELL.md](architecture/LOCK-READOUTS-FROM-THE-SHELL.md).
+
+```json
+[
+  {
+    "match": {
+      "bus": "system",
+      "sender": "org.bluez"
+    }
+  }
+]
+```
+
 ## `domicile focus-window [--agent <session>] <id>`
 
 Ask the shell to show and focus the native window `id`, as `list-windows`

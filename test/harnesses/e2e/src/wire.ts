@@ -784,6 +784,68 @@ export const inhibitorActionSchema = z.enum([
   "toggle",
 ]);
 
+/** What one argument of a [`LockReadout`] may be. */
+export const readoutWordSchema = z.union([
+  z.object({
+    is: z.string(),
+  }),
+  z.object({
+    one_of: z.array(z.string()),
+  }),
+  z.literal("name"),
+  z.object({
+    whole: z.number().int().min(0),
+  }),
+  z.object({
+    under: z.string(),
+  }),
+]);
+
+/**
+ * One kind of call a locked desktop still runs, and the arguments it takes.
+ * See [`SystemRequest::SetLockReadouts`].
+ */
+export const lockReadoutSchema = z.union([
+  z.object({
+    call: z.object({
+      body: z.array(readoutWordSchema).prefault([]),
+      bus: busSchema,
+      destination: readoutWordSchema,
+      interface: z.string(),
+      member: z.string(),
+      path: z.string(),
+      signature: z.string(),
+    }),
+  }),
+  z.object({
+    match: z.object({
+      bus: busSchema,
+      interface: z
+        .string()
+        .nullish()
+        .transform((value) => value ?? undefined),
+      member: z
+        .string()
+        .nullish()
+        .transform((value) => value ?? undefined),
+      path: z
+        .string()
+        .nullish()
+        .transform((value) => value ?? undefined),
+      sender: z
+        .string()
+        .nullish()
+        .transform((value) => value ?? undefined),
+    }),
+  }),
+  z.object({
+    spawn: z.object({
+      argv: z.array(readoutWordSchema),
+      env: z.record(z.string(), z.string()).prefault({}),
+    }),
+  }),
+]);
+
 /**
  * What a [`ChromeMessage::SystemRequest`] asks for.
  *
@@ -1056,6 +1118,10 @@ export const systemRequestSchema = z.union([
       .string()
       .nullish()
       .transform((value) => value ?? undefined),
+  }),
+  z.object({
+    call: z.literal("set_lock_readouts"),
+    readouts: z.array(lockReadoutSchema),
   }),
 ]);
 
@@ -1462,6 +1528,9 @@ export const chromeMessageSchema = z.union([
   }),
   z.object({
     type: z.literal("which_idle_time"),
+  }),
+  z.object({
+    type: z.literal("which_lock_readouts"),
   }),
   z.object({
     topics: z.array(watchTopicSchema),
@@ -2992,6 +3061,10 @@ export const hostMessageSchema = z.union([
     local_seconds: z.number().int().min(0),
     seconds: z.number().int().min(0),
     type: z.literal("idle_time"),
+  }),
+  z.object({
+    readouts: z.array(lockReadoutSchema),
+    type: z.literal("lock_readouts"),
   }),
   z.object({
     refused: z

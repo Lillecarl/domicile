@@ -102,6 +102,13 @@ fn a_listing_prints_a_table_or_with_json_what_the_desktop_said() {
             json: true
         })
     );
+    assert_eq!(
+        run(&["lock-readouts"]),
+        Ok(Invocation::List {
+            listing: Listing::LockReadouts,
+            json: false
+        })
+    );
     // The shell's commands are what `send-shell` takes, so its help is them.
     assert_eq!(
         run(&["send-shell", "--help"]),
@@ -922,6 +929,7 @@ fn every_command_in_the_help_parses_as_a_verb() {
         "monitor",
         "subscribe",
         "lock",
+        "lock-readouts",
         "focus-window",
         "close-window",
         "kill-window",

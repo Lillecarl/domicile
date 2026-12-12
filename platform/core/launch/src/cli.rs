@@ -468,7 +468,7 @@ pub enum Invocation {
     Complete { words: Vec<String>, current: String },
 }
 
-/// What a `list-*` verb, `status` or `idle-time` prints.
+/// What a `list-*` verb, `status`, `idle-time` or `lock-readouts` prints.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Listing {
     Displays,
@@ -478,6 +478,7 @@ pub enum Listing {
     Bindings,
     Inputs,
     IdleTime,
+    LockReadouts,
     Agents,
 }
 
@@ -492,6 +493,7 @@ impl Listing {
             Self::Bindings => Request::ShellBindings,
             Self::Inputs => Request::Inputs,
             Self::IdleTime => Request::IdleTime,
+            Self::LockReadouts => Request::LockReadouts,
             Self::Agents => Request::Agents,
         }
     }
@@ -1563,6 +1565,7 @@ fn verb(word: &str) -> Option<Verb> {
         "list-bindings" => Some(Verb::Listing(Listing::Bindings)),
         "list-inputs" => Some(Verb::Listing(Listing::Inputs)),
         "idle-time" => Some(Verb::Listing(Listing::IdleTime)),
+        "lock-readouts" => Some(Verb::Listing(Listing::LockReadouts)),
         "list-agents" => Some(Verb::Listing(Listing::Agents)),
         "stop-agent" => Some(Verb::StoppingAgent),
         "ask-for-window" => Some(Verb::AskingForAWindow),

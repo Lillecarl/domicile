@@ -2385,6 +2385,19 @@
           ]
         },
         {
+          "description": "Report the calls a locked desktop still runs for its lock screen.\nAnswered with [`HostMessage::LockReadouts`] on this connection only.\nSent by `domicile lock-readouts`.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "which_lock_readouts"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
           "description": "Hear about `topics` on this connection until it closes: each topic's\nanswer at once ([`HostMessage::WindowList`], [`HostMessage::DisplayList`],\n[`HostMessage::InputList`], [`HostMessage::Status`]), then again\nwhenever it changes. Sent by `domicile subscribe`, whose connection\nnever says `hello`.",
           "type": "object",
           "properties": {
@@ -4848,6 +4861,26 @@
             "type",
             "seconds",
             "local_seconds"
+          ]
+        },
+        {
+          "description": "Answers [`ChromeMessage::WhichLockReadouts`] on the asking connection\nonly: the list [`SystemRequest::SetLockReadouts`] last set, in its\norder, or none when no list was set.",
+          "type": "object",
+          "properties": {
+            "readouts": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/LockReadout"
+              }
+            },
+            "type": {
+              "type": "string",
+              "const": "lock_readouts"
+            }
+          },
+          "required": [
+            "type",
+            "readouts"
           ]
         },
         {

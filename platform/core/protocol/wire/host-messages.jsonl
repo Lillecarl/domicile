@@ -34,6 +34,7 @@
 {"type":"shell_binding_list","bindings":[{"mode":"default","chord":"Meta+Left","action":"send-shell focus left"}]}
 {"type":"input_list","inputs":[{"id":9,"name":"Logitech MX Master 3","kind":"mouse","connection":"bluetooth","sys_path":"/sys/devices/input9","vendor":1133,"product":16514}]}
 {"type":"idle_time","seconds":42,"local_seconds":42}
+{"type":"lock_readouts","readouts":[{"call":{"bus":"system","destination":{"is":"org.freedesktop.UPower"},"path":"/org/freedesktop/UPower/devices/DisplayDevice","interface":"org.freedesktop.DBus.Properties","member":"GetAll","signature":"s","body":[{"is":"org.freedesktop.UPower.Device"}]}},{"match":{"bus":"system","sender":"org.freedesktop.UPower","member":"PropertiesChanged"}},{"spawn":{"argv":[{"is":"pactl"},{"is":"--"},{"is":"set-sink-volume"},"name",{"whole":98304}],"env":{"LC_ALL":"C"}}}]}
 {"type":"window_acted","refused":"the desktop is locked"}
 {"type":"display_configured","refused":"no monitor HDMI-A-9 is plugged in; domicile list-displays lists them"}
 {"type":"log_levels_set","refused":"the levels make no filter: invalid filter directive"}

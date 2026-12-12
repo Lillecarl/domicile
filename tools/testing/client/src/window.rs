@@ -137,6 +137,16 @@ pub const STRIPE_COLOR: u32 = 0x00_33_99_66;
 /// captured frame's rounding, so a bubble a frame behind is seen.
 const SCROLL_STEP: i32 = 8;
 
+/// The index into [`COLORS`] of frame `frame`: alternating, or always the
+/// first for a `--still` window.
+fn frame_color(still: bool, frame: u32) -> usize {
+    if still {
+        0
+    } else {
+        (frame % 2) as usize
+    }
+}
+
 /// The top of a `--scrolling-bubble` window's stripe in `frame`, in surface
 /// pixels: a [`SCROLL_STEP`] down each frame, back to the top once the
 /// stripe reaches the window's bottom.
@@ -406,6 +416,8 @@ struct Client {
     /// See [`crate::arguments::Arguments::translucent`]. Kept because buffers
     /// are remade on every rescale and resize.
     translucent: bool,
+    /// See [`crate::arguments::Arguments::still`].
+    still: bool,
     /// See [`crate::arguments::Arguments::format`]. Kept for the same reason.
     format: Option<DeepFormat>,
     /// See [`crate::arguments::Arguments::buffer_transform`]. Kept for the
@@ -802,6 +814,7 @@ impl Client {
             min_size: asked.min_size,
             max_size: asked.max_size,
             translucent: asked.translucent,
+            still: asked.still,
             format: asked.format,
             buffer_transform: asked.buffer_transform,
             follow_configure: asked.follow_configure,
@@ -1353,7 +1366,7 @@ impl Client {
 
     /// Draw one frame and ask to be woken for the next.
     fn draw(&mut self, handle: &QueueHandle<Client>) -> Result<(), ClientError> {
-        let color = (self.frame % 2) as usize;
+        let color = frame_color(self.still, self.frame);
         if self.single_pixel_at.is_some() {
             return self.draw_a_single_pixel(handle, COLORS[color]);
         }
@@ -3651,9 +3664,9 @@ mod tests {
     use std::os::fd::AsFd as _;
 
     use super::{
-        access_mode, buffer_size, deep_pixel, first_group_name, half_float, halves, scrolled_to,
-        shm_format, striped, DeepFormat, COLORS, SCROLLING_BUBBLE, SCROLL_STEP, SIZE, STRIPE_COLOR,
-        TRANSLUCENT_ALPHA, TRANSLUCENT_COLORS, TURNED_COLORS,
+        access_mode, buffer_size, deep_pixel, first_group_name, frame_color, half_float, halves,
+        scrolled_to, shm_format, striped, DeepFormat, COLORS, SCROLLING_BUBBLE, SCROLL_STEP, SIZE,
+        STRIPE_COLOR, TRANSLUCENT_ALPHA, TRANSLUCENT_COLORS, TURNED_COLORS,
     };
 
     #[test]
@@ -3672,6 +3685,17 @@ mod tests {
             tops.iter().all(|top| top + height <= SIZE.1 as i32),
             "the stripe stays inside the window: {tops:?}"
         );
+    }
+
+    #[test]
+    fn a_still_window_draws_every_frame_in_one_color() {
+        let colors = |still| {
+            (0..4)
+                .map(|frame| frame_color(still, frame))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(colors(false), [0, 1, 0, 1]);
+        assert_eq!(colors(true), [0, 0, 0, 0]);
     }
 
     #[test]

@@ -28,6 +28,10 @@ fn a_client_told_nothing_still_opens_a_window() {
         "a window is opaque unless a check needs to see past it",
     );
     assert!(
+        !asked.still,
+        "a window keeps changing color unless a check asks"
+    );
+    assert!(
         !asked.follow_configure,
         "a client keeps the size it opened at unless a check says otherwise",
     );
@@ -238,6 +242,14 @@ fn asking_for_a_see_through_window_twice_is_refused_like_any_other_repeat() {
             flag: "--translucent".to_string()
         })
     );
+}
+
+#[test]
+fn a_client_can_be_asked_for_a_window_that_keeps_one_color() {
+    let asked = given(&["--still"]).expect("a request for a still window");
+
+    assert!(asked.still);
+    assert!(!asked.translucent, "and nothing else came on with it");
 }
 
 #[test]

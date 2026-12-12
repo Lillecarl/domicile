@@ -4,7 +4,7 @@ WAIT = dt.timedelta(seconds=300)
 CLIENT = (
     "su alice -c 'XDG_RUNTIME_DIR=/run/user/1000 "
     "WAYLAND_DISPLAY=$(basename $(ls /run/user/1000/wayland-[0-9] | head -1)) "
-    f"{NIX['test-client']}/bin/test-client --trace --title gestures' "
+    f"{NIX['test-client']}/bin/test-client --trace --still --title gestures' "
     ">/tmp/client.log 2>&1 &"
 )
 
@@ -54,7 +54,10 @@ def a_swipe_scrolls_with_fingers_and_stops():
 
 
 def the_pointer_is_drawn():
-    """Whether a screenshot with the pointer differs from one without."""
+    """Whether a screenshot with the pointer differs from one without.
+
+    The window under the pointer is `--still`, so the two shots differ only
+    by the pointer."""
     shoot = (
         "su alice -c 'XDG_RUNTIME_DIR=/run/user/1000 "
         "WAYLAND_DISPLAY=$(basename $(ls /run/user/1000/wayland-[0-9] | head -1)) "

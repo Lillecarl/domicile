@@ -30,6 +30,12 @@ pub struct Arguments {
     /// over the window.
     pub translucent: bool,
 
+    /// Whether every frame is drawn in one color.
+    ///
+    /// The window keeps drawing, but alternates no colors, so two screenshots
+    /// of it differ only by what is drawn over it, such as the pointer.
+    pub still: bool,
+
     /// When to request focus with `xdg_activation_v1`, if at all.
     pub ask_for_focus: Option<AskForFocus>,
 
@@ -358,6 +364,7 @@ pub fn arguments(args: impl IntoIterator<Item = OsString>) -> Result<Arguments, 
     let mut title = None;
     let mut trace = None;
     let mut translucent = None;
+    let mut still = None;
     let mut follow_configure = None;
     let mut ask_for_focus = None;
     let mut hold_the_screens_on = None;
@@ -413,6 +420,9 @@ pub fn arguments(args: impl IntoIterator<Item = OsString>) -> Result<Arguments, 
             }
             "--translucent" => {
                 take(&mut translucent, &flag, true)?;
+            }
+            "--still" => {
+                take(&mut still, &flag, true)?;
             }
             "--follow-configure" => {
                 take(&mut follow_configure, &flag, true)?;
@@ -582,6 +592,7 @@ pub fn arguments(args: impl IntoIterator<Item = OsString>) -> Result<Arguments, 
         follow_configure: follow_configure.unwrap_or(false),
         trace: trace.unwrap_or(false),
         translucent: translucent.unwrap_or(false),
+        still: still.unwrap_or(false),
         ask_for_focus,
         hold_the_screens_on,
         inhibit_shortcuts,

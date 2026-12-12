@@ -520,7 +520,8 @@ pub fn refused(asked: Asked) -> Option<Refusal> {
             | ConnectionRequest::WhichShellCommands
             | ConnectionRequest::WhichShellBindings
             | ConnectionRequest::WhichInputs
-            | ConnectionRequest::WhichIdleTime,
+            | ConnectionRequest::WhichIdleTime
+            | ConnectionRequest::WhichLockReadouts,
         )
         | Asked::System(
             Reach::ReadsTheKernel
@@ -1411,6 +1412,7 @@ mod tests {
             ConnectionRequest::WhichShellBindings,
             ConnectionRequest::WhichInputs,
             ConnectionRequest::WhichIdleTime,
+            ConnectionRequest::WhichLockReadouts,
         ] {
             assert_eq!(refused(Asked::OnTheConnection(&request)), None);
         }

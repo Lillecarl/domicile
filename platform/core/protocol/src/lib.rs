@@ -559,6 +559,11 @@ pub enum ChromeMessage {
     /// `domicile idle-time`.
     WhichIdleTime,
 
+    /// Report the calls a locked desktop still runs for its lock screen.
+    /// Answered with [`HostMessage::LockReadouts`] on this connection only.
+    /// Sent by `domicile lock-readouts`.
+    WhichLockReadouts,
+
     /// Hear about `topics` on this connection until it closes: each topic's
     /// answer at once ([`HostMessage::WindowList`], [`HostMessage::DisplayList`],
     /// [`HostMessage::InputList`], [`HostMessage::Status`]), then again
@@ -1135,6 +1140,11 @@ pub enum HostMessage {
         /// compositor started on a headless desk.
         local_seconds: u64,
     },
+
+    /// Answers [`ChromeMessage::WhichLockReadouts`] on the asking connection
+    /// only: the list [`SystemRequest::SetLockReadouts`] last set, in its
+    /// order, or none when no list was set.
+    LockReadouts { readouts: Vec<LockReadout> },
 
     /// Answers [`ChromeMessage::ActOnWindow`] on the asking connection only:
     /// why it was not done, or nothing when it was.

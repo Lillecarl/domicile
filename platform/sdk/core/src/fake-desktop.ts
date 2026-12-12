@@ -227,6 +227,7 @@ const CALLS: {
   "session.idleBeforeBlanking": Returns.Promise,
   "session.idleHolds": Returns.Promise,
   "session.lock": Returns.Nothing,
+  "session.setLockReadouts": Returns.Promise,
   "session.unlock": Returns.Nothing,
   "session.unlockRefusals": Returns.Promise,
   "shell.answer": Returns.Promise,

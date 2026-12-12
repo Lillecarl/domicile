@@ -718,6 +718,7 @@ impl Windows {
             | ChromeMessage::WhichGlobalShortcuts
             | ChromeMessage::WhichInputs
             | ChromeMessage::WhichIdleTime
+            | ChromeMessage::WhichLockReadouts
             | ChromeMessage::Watch { .. }
             | ChromeMessage::ActOnWindow { .. }
             | ChromeMessage::ConfigureDisplay { .. }

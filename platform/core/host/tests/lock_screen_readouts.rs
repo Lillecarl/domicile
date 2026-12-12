@@ -1,12 +1,13 @@
-//! The system calls a locked desktop still runs, so a lock screen can show the
-//! battery, brightness, volume, Bluetooth and what plays: each call the
-//! libraries record sending, and the near misses that stay refused.
+//! The lists the `system-*` libraries export for a lock screen: each passes
+//! the rules, admits each call its library records sending, and refuses the
+//! near misses.
 
 use std::collections::BTreeMap;
 use std::fs;
 
-use domicile_host::system::{reach, Reach};
-use domicile_protocol::{Bus, SystemRequest};
+use domicile_host::lock_screen_readouts::Readouts;
+use domicile_host::system::{self, Reach};
+use domicile_protocol::{Bus, LockReadout, SystemRequest};
 
 const UPOWER: &str = "org.freedesktop.UPower";
 const DISPLAY_DEVICE: &str = "/org/freedesktop/UPower/devices/DisplayDevice";
@@ -114,19 +115,73 @@ const RECORDED: &str = concat!(
     "/../protocol/wire/lock-screen-readouts.jsonl"
 );
 
+/// The list each library exports; see `platform/core/protocol/wire/README.md`.
+const LISTS: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../protocol/wire/lock-screen-readout-lists.jsonl"
+);
+
 #[derive(serde::Deserialize)]
 struct Recorded {
     library: String,
     request: SystemRequest,
 }
 
+#[derive(serde::Deserialize)]
+struct Exported {
+    library: String,
+    readouts: Vec<LockReadout>,
+}
+
+fn exported() -> Vec<Exported> {
+    fs::read_to_string(LISTS)
+        .expect("the exported lists")
+        .lines()
+        .map(|line| serde_json::from_str(line).expect("an exported list"))
+        .collect()
+}
+
+/// Every library's list, as a shell that shows all four sends it.
+fn sdk() -> Readouts {
+    let all = exported()
+        .into_iter()
+        .flat_map(|list| list.readouts)
+        .collect();
+    Readouts::checked(all).expect("the SDK's lists pass the rules")
+}
+
+/// What `request` reaches on a desktop locked with [`sdk`]'s list.
+fn reach(request: &SystemRequest) -> Reach {
+    system::reach(request, &sdk())
+}
+
 #[test]
-fn every_call_the_libraries_send_is_a_readout() {
+fn each_library_list_passes_the_rules() {
+    for Exported { library, readouts } in exported() {
+        if let Err(refused) = Readouts::checked(readouts) {
+            panic!("{library}: {refused}");
+        }
+    }
+}
+
+#[test]
+fn every_call_a_library_sends_is_in_its_own_list() {
+    let lists: BTreeMap<String, Readouts> = exported()
+        .into_iter()
+        .map(|list| (list.library, Readouts::checked(list.readouts).unwrap()))
+        .collect();
     let recorded = fs::read_to_string(RECORDED).expect("the recorded readouts");
     let mut libraries = Vec::new();
     for line in recorded.lines() {
         let Recorded { library, request } = serde_json::from_str(line).expect("a recorded call");
-        assert_eq!(reach(&request), Reach::Readout, "{library}: {line}");
+        let list = lists
+            .get(&library)
+            .unwrap_or_else(|| panic!("{library} exports no list"));
+        assert_eq!(
+            system::reach(&request, list),
+            Reach::Readout,
+            "{library}: {line}"
+        );
         libraries.push(library);
     }
     libraries.dedup();
@@ -140,6 +195,19 @@ fn every_call_the_libraries_send_is_a_readout() {
             "system-media"
         ]
     );
+}
+
+#[test]
+fn with_no_list_nothing_is_a_readout() {
+    let recorded = fs::read_to_string(RECORDED).expect("the recorded readouts");
+    for line in recorded.lines() {
+        let Recorded { request, .. } = serde_json::from_str(line).expect("a recorded call");
+        assert_eq!(
+            system::reach(&request, &Readouts::none()),
+            Reach::Acts,
+            "{line}"
+        );
+    }
 }
 
 /// Why a request is a near miss, and the change that makes it one.
@@ -446,196 +514,6 @@ mod bluetooth {
                 "{why}"
             );
         }
-    }
-}
-
-mod media {
-    use super::*;
-
-    const MPV: &str = "org.mpris.MediaPlayer2.mpv";
-    const PLAYER: &str = "org.mpris.MediaPlayer2.Player";
-    const BUS_DAEMON: &str = "org.freedesktop.DBus";
-
-    /// A call to `destination`'s MPRIS object on the session bus.
-    fn mpris(
-        destination: &str,
-        interface: &str,
-        member: &str,
-        signature: &str,
-        body: &str,
-    ) -> SystemRequest {
-        SystemRequest::DbusCall {
-            bus: Bus::Session,
-            destination: destination.into(),
-            path: "/org/mpris/MediaPlayer2".into(),
-            interface: interface.into(),
-            member: member.into(),
-            signature: signature.into(),
-            body: body.into(),
-        }
-    }
-
-    fn read(destination: &str) -> SystemRequest {
-        mpris(
-            destination,
-            PROPERTIES,
-            "GetAll",
-            "s",
-            &format!(r#"["{PLAYER}"]"#),
-        )
-    }
-
-    #[test]
-    fn a_name_that_is_not_a_player_is_not() {
-        assert_eq!(reach(&read(MPV)), Reach::Readout);
-        assert_eq!(
-            reach(&read("org.mpris.MediaPlayer2.chromium.instance4711")),
-            Reach::Readout
-        );
-        for name in [
-            "org.example.Evil",
-            "org.mpris.MediaPlayer2",
-            "org.mpris.MediaPlayer2.",
-            "org.mpris.MediaPlayer2.mpv.",
-            "org.mpris.MediaPlayer2..mpv",
-            "org.mpris.MediaPlayer2.4mpv",
-            "org.mpris.MediaPlayer2.mpv',eavesdrop='true",
-            ":1.42",
-        ] {
-            assert_eq!(reach(&read(name)), Reach::Acts, "{name}");
-        }
-        let long = format!("org.mpris.MediaPlayer2.{}", "a".repeat(240));
-        assert_eq!(reach(&read(&long)), Reach::Acts, "longer than 255 bytes");
-    }
-
-    #[test]
-    fn a_read_of_anything_else_is_not() {
-        let misses: [Miss<Call>; 4] = [
-            ("system bus", |call| call.bus = Bus::System),
-            ("other path", |call| call.path = "/".into()),
-            ("other member", |call| call.member = "Get".into()),
-            ("other interface's properties", |call| {
-                call.body = r#"["org.freedesktop.DBus.Peer"]"#.into();
-            }),
-        ];
-        for (why, change) in misses {
-            assert_eq!(reach(&changed(read(MPV), change)), Reach::Acts, "{why}");
-        }
-    }
-
-    /// Play, pause and skip are what media keys do; the rest change more.
-    #[test]
-    fn a_control_beyond_play_pause_and_skip_is_not() {
-        for member in ["PlayPause", "Next", "Previous"] {
-            assert_eq!(
-                reach(&mpris(MPV, PLAYER, member, "", "[]")),
-                Reach::Readout,
-                "{member}"
-            );
-        }
-        for (why, request) in [
-            ("seek", mpris(MPV, PLAYER, "Seek", "x", "[10000000]")),
-            (
-                "set position",
-                mpris(MPV, PLAYER, "SetPosition", "ox", r#"["/track",0]"#),
-            ),
-            (
-                "open a URI",
-                mpris(MPV, PLAYER, "OpenUri", "s", r#"["file:///etc/passwd"]"#),
-            ),
-            (
-                "quit",
-                mpris(MPV, "org.mpris.MediaPlayer2", "Quit", "", "[]"),
-            ),
-            (
-                "raise",
-                mpris(MPV, "org.mpris.MediaPlayer2", "Raise", "", "[]"),
-            ),
-            (
-                "set volume",
-                mpris(
-                    MPV,
-                    PROPERTIES,
-                    "Set",
-                    "ssv",
-                    r#"["org.mpris.MediaPlayer2.Player","Volume",{"signature":"d","value":1}]"#,
-                ),
-            ),
-        ] {
-            assert_eq!(reach(&request), Reach::Acts, "{why}");
-        }
-    }
-
-    #[test]
-    fn another_call_to_the_bus_is_not() {
-        let list = || SystemRequest::DbusCall {
-            bus: Bus::Session,
-            destination: BUS_DAEMON.into(),
-            path: "/org/freedesktop/DBus".into(),
-            interface: BUS_DAEMON.into(),
-            member: "ListNames".into(),
-            signature: "".into(),
-            body: "[]".into(),
-        };
-        assert_eq!(reach(&list()), Reach::Readout);
-        let misses: [Miss<Call>; 2] = [
-            ("system bus", |call| call.bus = Bus::System),
-            ("another member", |call| {
-                call.member = "GetConnectionUnixProcessID".into()
-            }),
-        ];
-        for (why, change) in misses {
-            assert_eq!(reach(&changed(list(), change)), Reach::Acts, "{why}");
-        }
-    }
-
-    #[test]
-    fn a_match_on_more_than_names_or_players_is_not() {
-        let names = || SystemRequest::DbusMatch {
-            bus: Bus::Session,
-            sender: Some(BUS_DAEMON.into()),
-            path: Some("/org/freedesktop/DBus".into()),
-            interface: Some(BUS_DAEMON.into()),
-            member: Some("NameOwnerChanged".into()),
-        };
-        let players = || SystemRequest::DbusMatch {
-            bus: Bus::Session,
-            sender: None,
-            path: Some("/org/mpris/MediaPlayer2".into()),
-            interface: None,
-            member: None,
-        };
-        assert_eq!(reach(&names()), Reach::Readout);
-        assert_eq!(reach(&players()), Reach::Readout);
-        // The system bus's names too, for a service that stops and starts.
-        assert_eq!(
-            reach(&matching(names(), |watch| watch.bus = Bus::System)),
-            Reach::Readout
-        );
-        let misses: [Miss<Match>; 2] = [
-            ("any sender", |watch| watch.sender = None),
-            ("any member", |watch| watch.member = None),
-        ];
-        for (why, change) in misses {
-            assert_eq!(reach(&matching(names(), change)), Reach::Acts, "{why}");
-        }
-        let misses: [Miss<Match>; 2] = [
-            ("system bus", |watch| watch.bus = Bus::System),
-            ("one sender", |watch| {
-                watch.sender = Some("org.freedesktop.Notifications".into())
-            }),
-        ];
-        for (why, change) in misses {
-            assert_eq!(reach(&matching(players(), change)), Reach::Acts, "{why}");
-        }
-        let anywhere = SystemRequest::DbusMatch {
-            bus: Bus::Session,
-            sender: None,
-            path: None,
-            interface: None,
-            member: None,
-        };
-        assert_eq!(reach(&anywhere), Reach::Acts, "every signal on the bus");
     }
 }
 

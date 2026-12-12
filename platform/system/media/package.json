@@ -18,6 +18,10 @@
     "bun": ">=1.4.2"
   },
   "exports": {
+    "./lock-screen": {
+      "default": "./dist/lock-screen.js",
+      "types": "./dist/lock-screen.d.ts"
+    },
     "./media": {
       "types": "./dist/media.d.ts",
       "default": "./dist/media.js"

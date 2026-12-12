@@ -56,10 +56,10 @@ use domicile_launch::components::{
 };
 use domicile_launch::compositor_socket::{
     act_on_window, agents, ask_for_window, complete_shell, config_overrides, configure_display,
-    displays, emulate, forget_agent, global_shortcuts, idle_time, inputs, launch, lock, monitors,
-    open_link, power_displays, screen_record, screenshot, send_shell, set_log_levels,
-    shell_bindings, shell_commands, shoot_desk, status, stop_agent, theme, windows,
-    CompositorError,
+    displays, emulate, forget_agent, global_shortcuts, idle_time, inputs, launch, lock,
+    lock_readouts, monitors, open_link, power_displays, screen_record, screenshot, send_shell,
+    set_log_levels, shell_bindings, shell_commands, shoot_desk, status, stop_agent, theme,
+    windows, CompositorError,
 };
 use domicile_launch::config_check::check;
 use domicile_launch::config_notice::{ConfigNotice, DID_NOT_BUILD};
@@ -1492,6 +1492,7 @@ fn asked(request: &Request) -> Result<ExitCode, String> {
         | Response::ShellBindings { .. }
         | Response::Inputs { .. }
         | Response::IdleTime { .. }
+        | Response::LockReadouts { .. }
         | Response::Agents { .. } => Err(format!(
             "the desktop answered {answer:?}, which no command asks for"
         )),
@@ -1994,6 +1995,8 @@ fn listed(listing: Listing, json: bool) -> Result<ExitCode, String> {
             },
             true,
         ) => as_json(&serde_json::json!({ "seconds": seconds, "local_seconds": local_seconds })),
+        // A list of nested calls has no table form.
+        (Response::LockReadouts { readouts }, _) => as_json(&readouts),
         (Response::Agents { agents }, false) => agents_table(out(), &agents),
         (Response::Agents { agents }, true) => as_json(&agents),
         (Response::Refused { why }, _) => return Ok(fail(&why)),
@@ -3702,6 +3705,9 @@ fn answer_a_command(
                     inputs: &|| inputs(chrome, Some(ANSWER_WITHIN)).map_err(|why| why.to_string()),
                     idle_time: &|| {
                         idle_time(chrome, Some(ANSWER_WITHIN)).map_err(|why| why.to_string())
+                    },
+                    lock_readouts: &|| {
+                        lock_readouts(chrome, Some(ANSWER_WITHIN)).map_err(|why| why.to_string())
                     },
                     agents: &|| agents(chrome, Some(ANSWER_WITHIN)).map_err(|why| why.to_string()),
                     stop_agent: &|session| {

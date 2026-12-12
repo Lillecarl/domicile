@@ -46,6 +46,7 @@ export type Session = {
    * desk. Every page listening hears every refusal.
    */
   unlockRefusals: System["unlockRefusals"];
+  setLockReadouts: System["setLockReadouts"];
   on: On<SessionListeners>;
 };
 
@@ -63,7 +64,11 @@ export const session = (
   host: SessionHost,
   calls: Pick<
     System,
-    "idleAfter" | "idleBeforeBlanking" | "idleHolds" | "unlockRefusals"
+    | "idleAfter"
+    | "idleBeforeBlanking"
+    | "idleHolds"
+    | "setLockReadouts"
+    | "unlockRefusals"
   >,
 ): Session => ({
   get idle() {
@@ -83,6 +88,7 @@ export const session = (
     lockchange: (listener) =>
       hostEvent(host, "lockedchanged", () => listener()),
   }),
+  setLockReadouts: (readouts) => calls.setLockReadouts(readouts),
   unlock: (passphrase) => {
     host.unlock(passphrase);
   },

@@ -11,7 +11,7 @@ use std::time::Instant;
 use domicile_host::ipc::{apply_chrome_message, parse_chrome, to_line};
 use domicile_host::screen_keyboard::Typed;
 use domicile_host::system::{
-    locked_out, reach, refused_to_an_app, AgentTold, Agents, AskingAgent, Handled, LetIn, System,
+    locked_out, refused_to_an_app, AgentTold, Agents, AskingAgent, Handled, LetIn, Reach, System,
 };
 use domicile_launch::handshake::Handshake;
 use domicile_protocol::{
@@ -58,6 +58,7 @@ pub enum ConnectionRequest {
     WhichGlobalShortcuts,
     WhichInputs,
     WhichIdleTime,
+    WhichLockReadouts,
 }
 
 /// Write a message's responses to the connection that asked, in order.
@@ -496,6 +497,13 @@ fn read_chrome_messages(
             hub.send_request(ClientRequest::PowerDisplays { power, display });
             Ok(())
         }
+    })
+    .setting_lock_readouts_with({
+        let hub = hub.clone();
+        // A shell sends its list once, at start, which can come before
+        // `run` hands the hub the lock state: wait for it rather than drop
+        // the list.
+        move |readouts| hub.lock.wait().set_readouts(readouts)
     });
     let mut ready = false;
     // Whether this connection is in the broadcast list. Separate from `ready`
@@ -679,6 +687,9 @@ fn read_chrome_messages(
             }
             Ok(ChromeMessage::WhichIdleTime) => {
                 answer_on_the_connection(hub, ConnectionRequest::WhichIdleTime)
+            }
+            Ok(ChromeMessage::WhichLockReadouts) => {
+                answer_on_the_connection(hub, ConnectionRequest::WhichLockReadouts)
             }
             Ok(ChromeMessage::WhichShellCommands) => {
                 answer_on_the_connection(hub, ConnectionRequest::WhichShellCommands)
@@ -1685,16 +1696,18 @@ fn call_the_system(
     request: SystemRequest,
     first: impl FnOnce() + Send + 'static,
 ) -> Vec<HostMessage> {
-    let refusal = if hub.the_desk_is_locked() {
-        crate::lock::refused(Asked::System(reach(&request)))
-    } else {
-        None
-    };
-    if let Some(refusal) = refusal {
+    // Judged under the lock's mutex against the list in force, which cannot
+    // change while locked.
+    let judged = hub.lock.get().and_then(|seen| seen.judged(&request));
+    if let Some(refusal) = judged.and_then(|reach| crate::lock::refused(Asked::System(reach))) {
         say_what_the_lock_refused(refusal);
         return locked_out(id, &request).into_iter().collect();
     }
-    match system.handle_after(id, request, first) {
+    let handled = match judged {
+        Some(Reach::Readout) => system.handle_readout_after(id, request, first),
+        _ => system.handle_after(id, request, first),
+    };
+    match handled {
         Handled::Done => {}
         Handled::NothingRunning => debug!(id, "a system call drove an id that has ended"),
         Handled::Malformed => error!(
@@ -1734,6 +1747,15 @@ fn answered_on_the_connection(hub: &ChromeHub, request: ConnectionRequest) -> Ve
         ConnectionRequest::WhichIdleTime => {
             vec![hub.last_input.lock().unwrap().idle_time(Instant::now())]
         }
+        // For `domicile lock-readouts`, so the user can audit what a locked
+        // desktop runs. Until the lock state exists no list can have been set.
+        ConnectionRequest::WhichLockReadouts => vec![HostMessage::LockReadouts {
+            readouts: hub
+                .lock
+                .get()
+                .map(|seen| seen.readouts().entries().to_vec())
+                .unwrap_or_default(),
+        }],
         // A page has no filesystem, so the compositor searches for it. Safe
         // because `search_files` names no path; this side decides what is read.
         //

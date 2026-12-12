@@ -286,10 +286,24 @@ const NAMES: DbusMatch = {
 };
 
 /**
- * Each player's `PropertiesChanged` and `Seeked`. Any client can own a name
- * under {@link PLAYERS}, so the path, not a sender, picks them out.
+ * Each player's `PropertiesChanged`. Any client can own a name under
+ * {@link PLAYERS}, so the path and interface, not a sender, pick them out: a
+ * locked desktop refuses a match with no sender that names no interface.
  */
-const SIGNALS: DbusMatch = { bus: Bus.Session, path: PATH };
+const CHANGES: DbusMatch = {
+  bus: Bus.Session,
+  interface: "org.freedesktop.DBus.Properties",
+  member: "PropertiesChanged",
+  path: PATH,
+};
+
+/** Each player's `Seeked`, picked out as {@link CHANGES} are. */
+const SEEKS: DbusMatch = {
+  bus: Bus.Session,
+  interface: PLAYER,
+  member: "Seeked",
+  path: PATH,
+};
 
 /** A watch's state, shared by its loop and its stop function. */
 type Watch = {
@@ -304,11 +318,12 @@ const follow = async (
   report: (players: Result<Player[], SystemError>) => void,
   reread: () => Promise<void>,
 ): Promise<void> => {
-  const [names, signals] = await Promise.all([
+  const [names, changes, seeks] = await Promise.all([
     domicile.dbus.match(NAMES),
-    domicile.dbus.match(SIGNALS),
+    domicile.dbus.match(CHANGES),
+    domicile.dbus.match(SEEKS),
   ]);
-  watch.listening = [names, signals].flatMap((each) =>
+  watch.listening = [names, changes, seeks].flatMap((each) =>
     each.match({ Err: () => [], Ok: (heard) => [heard] }),
   );
   const stopAll = () => {
@@ -321,7 +336,11 @@ const follow = async (
   } else {
     await names
       .andThen((heardNames) =>
-        signals.map((heardSignals) => [heardNames, heardSignals] as const),
+        changes.andThen((heardChanges) =>
+          seeks.map(
+            (heardSeeks) => [heardNames, heardChanges, heardSeeks] as const,
+          ),
+        ),
       )
       .match({
         Err: (error) => {
@@ -329,11 +348,12 @@ const follow = async (
           report(Err(error));
           return Promise.resolve();
         },
-        Ok: async ([heardNames, heardSignals]) => {
+        Ok: async ([heardNames, heardChanges, heardSeeks]) => {
           reread().catch(logFailure);
           await Promise.all([
             hear(heardNames, isAPlayer, reread, report),
-            hear(heardSignals, () => true, reread, report),
+            hear(heardChanges, () => true, reread, report),
+            hear(heardSeeks, () => true, reread, report),
           ]);
         },
       });

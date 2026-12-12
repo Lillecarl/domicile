@@ -17,9 +17,9 @@ use domicile_host::system::DisplayPower;
 use domicile_protocol::{
     AgentReach, ChromeMessage, ConfigOverride, DeskRect, DeskShot, DesktopStatus, DisplayChange,
     EmulatedInput, GlobalShortcut, HostMessage, KnownAgents, ListedDisplay, ListedInput,
-    ListedWindow, LogLevels, MonitorInfo, ScriptedRecording, ShellBinding, ShellCommandHelp,
-    SystemError, SystemErrorKind, SystemEvent, SystemReply, SystemRequest, Theme, WatchTopic,
-    WindowAct,
+    ListedWindow, LockReadout, LogLevels, MonitorInfo, ScriptedRecording, ShellBinding,
+    ShellCommandHelp, SystemError, SystemErrorKind, SystemEvent, SystemReply, SystemRequest,
+    Theme, WatchTopic, WindowAct,
 };
 
 use crate::cli::MonitorMode;
@@ -559,6 +559,21 @@ pub fn idle_time(socket: &Path, patience: Option<Duration>) -> Result<IdleTimes,
             seconds,
             local_seconds,
         }),
+        _ => Err(CompositorError::Unreadable {
+            path: socket.display().to_string(),
+            said,
+        }),
+    }
+}
+
+/// Asks the compositor at `socket` for the calls a locked desktop still runs.
+pub fn lock_readouts(
+    socket: &Path,
+    patience: Option<Duration>,
+) -> Result<Vec<LockReadout>, CompositorError> {
+    let said = exchanged(socket, &[ChromeMessage::WhichLockReadouts], patience)?;
+    match serde_json::from_str::<HostMessage>(&said) {
+        Ok(HostMessage::LockReadouts { readouts }) => Ok(readouts),
         _ => Err(CompositorError::Unreadable {
             path: socket.display().to_string(),
             said,

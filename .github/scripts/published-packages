@@ -27,6 +27,7 @@ shells/manganese/portal-dialogs/wallpaper
 shells/manganese/portal-dialogs/all
 platform/system/network
 platform/system/bluetooth
+platform/system/media
 shells/manganese/address
 shells/manganese/bar
 shells/manganese/page-requests

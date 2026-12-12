@@ -261,6 +261,42 @@ describe("runSandboxed", () => {
     expect(stderr).toContain("absent");
   });
 
+  it("makes an ES module once when several loads ask for it at the same time, or again after one failed", async () => {
+    const root = await tree({
+      ...APP,
+      "app/a.mjs": `import { made } from "./shared.mjs"; export const a = made;`,
+      "app/b.mjs": `import { made } from "./shared.mjs"; export const b = made;`,
+      "app/late.mjs": `import "./absent-file.mjs"; export const late = 1;`,
+      "app/main.ts": `
+const run = async () => {
+const [{ a }, { b }, shared, again] = await Promise.all([
+  import("./a.mjs"),
+  import("./b.mjs"),
+  import("./shared.mjs"),
+  import("./shared.mjs"),
+]);
+const late = await import("./late.mjs").catch((error: Error) => error.message);
+const retried = await import("./late.mjs").catch((error: Error) => error.message);
+console.log(JSON.stringify({ a, b, same: shared === again, made: shared.made, late: late === retried }));
+};
+run().catch((error: unknown) => {
+  console.error(error);
+  process.exit(1);
+});
+`,
+      "app/shared.mjs": `globalThis.madeTimes = (globalThis.madeTimes ?? 0) + 1; export const made = globalThis.madeTimes;`,
+    });
+    const { code, stderr, stdout } = await runSandboxed(root, "app/main.ts");
+    expect({ code, stderr }).toEqual({ code: 0, stderr: "" });
+    expect(JSON.parse(stdout)).toEqual({
+      a: 1,
+      b: 1,
+      late: true,
+      made: 1,
+      same: true,
+    });
+  });
+
   it("leaves an entry the graph doesn't hold to Bun", async () => {
     const root = await tree(APP);
     const { stdout } = await runSandboxed(root, "loose.ts");

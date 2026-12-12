@@ -1692,6 +1692,8 @@
         "@domicile-desktop/system-apps": "workspace:*",
         "@domicile-desktop/system-audio": "workspace:*",
         "@domicile-desktop/system-backlight": "workspace:*",
+        "@domicile-desktop/system-battery": "workspace:*",
+        "@domicile-desktop/system-bluetooth": "workspace:*",
         "@pandacss/dev": "catalog:",
         "@phosphor-icons/react": "catalog:",
         "react": "catalog:",

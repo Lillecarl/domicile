@@ -34,6 +34,10 @@
       "types": "./dist/hardware.d.ts",
       "default": "./dist/hardware.js"
     },
+    "./lock-screen": {
+      "types": "./dist/lock-screen.d.ts",
+      "default": "./dist/lock-screen.js"
+    },
     "./sound-server": {
       "types": "./dist/sound-server.d.ts",
       "default": "./dist/sound-server.js"

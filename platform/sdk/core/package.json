@@ -282,6 +282,10 @@
       "types": "./dist/sysfs.d.ts",
       "default": "./dist/sysfs.js"
     },
+    "./lock-readout": {
+      "types": "./dist/lock-readout.d.ts",
+      "default": "./dist/lock-readout.js"
+    },
     "./system": {
       "types": "./dist/system.d.ts",
       "default": "./dist/system.js"

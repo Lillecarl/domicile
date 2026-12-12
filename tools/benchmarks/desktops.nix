@@ -334,7 +334,8 @@ let
       JS
       reply=$(gdbus call --session --dest org.kde.KWin --object-path /Scripting \
         --method org.kde.kwin.Scripting.loadScript "$script" "bench-arrange-$$")
-      id=$(printf '%s' "$reply" | sed -E 's/^\(int32 (-?[0-9]+),\)$/\1/')
+      # gdbus prints an int32 bare: "(0,)".
+      id=$(printf '%s' "$reply" | sed -E 's/^\((int32 )?(-?[0-9]+),\)$/\2/')
       case "$id" in
         ""|-*|*[!0-9]*) echo "KWin didn't load the script: $reply" >&2; exit 1 ;;
       esac

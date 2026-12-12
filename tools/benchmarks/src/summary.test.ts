@@ -32,6 +32,7 @@ const run = (desktop: string, workload: string, usedKib: number) => ({
   measures: {},
   outputs: [] as string[],
   raw: { framesInASecond: {} },
+  reread: [] as string[],
   retried: [] as string[],
   run: 1,
   samples: [sample(0, 1000, usedKib), sample(250, 2000, usedKib)],
@@ -187,6 +188,36 @@ describe("retries", () => {
     expect(markdown(summarize([run("sway", "rest", 4096)]))).not.toContain(
       "### Retried",
     );
+  });
+});
+
+describe("rereads", () => {
+  test("lists every page a run read again", () => {
+    const table = markdown(
+      summarize([
+        {
+          ...run("sway", "chat-and-web", 4096),
+          reread: ["https://news.ycombinator.com/"],
+        },
+      ]),
+    );
+    expect(table).toContain("### Read again");
+    expect(table).toContain(
+      "- sway, chat-and-web, run 1: https://news.ycombinator.com/",
+    );
+  });
+
+  test("counts a run with apps and no re-read record as incomplete", () => {
+    const { reread: _, ...older } = run("sway", "chat-and-web", 4096);
+    expect(markdown(summarize([older]))).toContain(
+      "whether a launch was timed on its page's last document",
+    );
+  });
+
+  test("says nothing when no page was read again", () => {
+    expect(
+      markdown(summarize([run("sway", "chat-and-web", 4096)])),
+    ).not.toContain("### Read again");
   });
 });
 

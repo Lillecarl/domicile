@@ -149,14 +149,37 @@ Each run also takes measures once (`measures`, titled in `src/summary.ts`):
   how often the run looks doesn't count on the clock (its looks, a
   DevTools client started at intervals that grow from 0.1 s to 1 s, still
   take some of the VM's CPU while the app starts, more on a longer launch;
-  the harness's own CPU over each launch is tabled, see "The sampler";
+  the harness's own CPU over each launch, to the last time read off its
+  pages, is tabled, see "The sampler";
   in the browser's launch, Chromium has all three pages almost at once,
   so each look attaches to up to three loading pages, where on Domicile
   it attaches to none until the last one opens, which leans a little
   against the other desktops): Slack to its signed-in client page's
   load event, the browser to Hacker News's first paint and to every page's
   load event, the editor to VSCodium's own `code/didStartWorkbench` mark (its
-  workbench laid out and restored).
+  workbench laid out and restored). Each of those times is read off its
+  page, then each page's document is checked at that page's own deadline,
+  its time read plus 5 seconds (by the VM's clock, which the pages'
+  share; as soon after as the harness gets to it), each page once per
+  read, so the other pages don't move it. A page whose
+  current document began (its time origin) before its deadline (a
+  script's redirect after its load) is read again on that document and
+  checked again; one that began later is a navigation the rule doesn't
+  catch, and its first time stands. A navigation that began in time but
+  hadn't committed by the check, or gave way to a later one before it,
+  may go uncaught; a re-read that finds a document that began after the
+  deadline fails the run. A page that navigates while its time is first
+  read, or between its load and that read, is timed on its new document
+  whatever the deadline (one caught mid-read is listed too). Hacker News's first paint is read after that check,
+  and the run fails if that page is no longer on the document that held.
+  The summary lists every page read again ("Read again"). Each launch
+  step ends at the last time read off its pages, so the wait for the
+  check is in no launch's steal, harness CPU or (on crux) host load,
+  unless a page is read again: then its step runs to that read, the wait
+  inside it. Hacker News's first-paint read, after the check, is outside
+  the browser's step. The wait delays the next app's start, by the same
+  rule on every desktop, except after a retried Slack launch (untimed, so
+  unchecked), which the summary already flags.
 - **Smoothness and input lag** (chat-and-web, before the window): on the
   browser page that shows with the keyboard, a box animates for 10 seconds;
   the rate of its animation frame callbacks and its late ones (1.5 or more

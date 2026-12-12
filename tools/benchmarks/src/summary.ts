@@ -152,6 +152,8 @@ const runSchema = z.object({
   ref: z.string().optional(),
   /** What each app's pages draw WebGL with. */
   renderers: z.record(z.string(), z.string()).optional(),
+  /** The pages it read again because they navigated while or after a read. */
+  reread: z.array(z.string()).optional(),
   /** What the run had to try twice, such as Slack's sign-in link. */
   retried: z.array(z.string()).optional(),
   run: z.number().int(),
@@ -375,6 +377,8 @@ export type Row = {
   measures: Record<string, Spread>;
   /** The most memory in use at any sample. */
   peakMib: Spread;
+  /** The pages any run read again on a later document, by run. */
+  reread: string[];
   /** What any run had to try twice, by run. */
   retried: string[];
   runs: number;
@@ -951,7 +955,9 @@ const summarizeWith = (runs: readonly Run[], baseline: Baseline): Row[] =>
                 run.ref === undefined)) ||
             (workloadApps(run.workload).includes("editor") &&
               (run.editorProcesses === undefined ||
-                run.extensions === undefined)),
+                run.extensions === undefined)) ||
+            // Whether a launch was timed on its page's last document.
+            (workloadApps(run.workload).length > 0 && run.reread === undefined),
         ).length,
         load1: spread(measured.map((m) => m.load1)),
         measures: measureSpreads(group, `${first.desktop}/${first.workload}`),
@@ -1007,6 +1013,9 @@ const summarizeWith = (runs: readonly Run[], baseline: Baseline): Row[] =>
         ].toSorted(),
         renderers: first.renderers ?? {},
         repeatedRuns: new Set(group.map((run) => run.run)).size < group.length,
+        reread: group.flatMap((run) =>
+          (run.reread ?? []).map((page) => `run ${String(run.run)}: ${page}`),
+        ),
         retried: group.flatMap((run) =>
           (run.retried ?? []).map((what) => `run ${String(run.run)}: ${what}`),
         ),
@@ -1413,7 +1422,7 @@ const harnessCost = (rows: readonly Row[]): string[] => {
             ? []
             : [
                 "",
-                "Its CPU over each timed step (each app's launch, the smoothness and key tests), medians: mostly its polling DevTools clients, which look more often at a launch that takes longer. It runs in the VM beside the app, so it is in each launch time; on Domicile the editor's step also holds the split that lays its window out, after its clock stops (the browser's split is inside its clock).",
+                "Its CPU over each timed step (each app's launch, the smoothness and key tests), medians: mostly its polling DevTools clients, which look more often at a launch that takes longer. It runs in the VM beside the app, so it is in each launch time. Each launch step ends at the last time read off its pages (a retried Slack launch, untimed, at its end; the browser's split on Domicile is inside its clock; the editor's split comes after the step, on Domicile only); the smoothness and key step ends when its test does.",
                 "",
                 "| Desktop | Workload | Step | CPU (% of one core) |",
                 "| --- | --- | --- | --- |",
@@ -2211,7 +2220,7 @@ const unpublishable = (
       : []),
     ...(rows.some((row) => row.incomplete > 0)
       ? [
-          "Some runs lack a record the checks here read (steal over the launches, what pages showed, their states, animations, stalls or host warnings): those checks couldn't be made.",
+          "Some runs lack a record the checks here read (steal over the launches, what pages showed, their states, animations, stalls or host warnings, or whether a launch was timed on its page's last document): those checks couldn't be made.",
         ]
       : []),
     ...(rows.some((row) => row.unattributed > 0)
@@ -2466,6 +2475,25 @@ const gpuContexts = (rows: readonly Row[]): string[] => {
       ];
 };
 
+/** Every page a run read again, so a launch timed to a later document
+ * than its first shows. */
+const rereads = (rows: readonly Row[]): string[] => {
+  const made = rows.flatMap((row) =>
+    row.reread.map((page) => `- ${row.desktop}, ${row.workload}, ${page}`),
+  );
+  return made.length === 0
+    ? []
+    : [
+        [
+          "### Read again",
+          "",
+          "These pages started a new document while their launch time was read, or within 5 seconds of it, so each was read again on the new document: the launch is timed to the document that held, by the same rule on every desktop. Each is listed by its address before, once per read again.",
+          "",
+          ...made,
+        ].join("\n"),
+      ];
+};
+
 /** Every retry any run made, so none is hidden in a median. */
 const retries = (rows: readonly Row[]): string[] => {
   const made = rows.flatMap((row) =>
@@ -2615,6 +2643,7 @@ export const markdown = (
     ...hostWarnings(rows),
     ...gpuContexts(rows),
     ...retries(rows),
+    ...rereads(rows),
     ...editorExtensions(rows),
     ...editorProcesses(rows),
     ...stalls(rows),

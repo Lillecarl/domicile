@@ -2,6 +2,7 @@
 # workload's apps, let them settle, then sample memory and CPU over a window.
 # desktops.nix fills in `DESKTOP`; the rest comes from the environment
 # run.sh sets. See tools/benchmarks/README.md.
+from typing import Any
 import base64
 import datetime as dt
 import glob
@@ -126,10 +127,115 @@ def pages(port, matches):
     ]
 
 
+# What DevTools answers when a page navigates while it's read: in its
+# renderer, across renderers, or before the new page has a context.
+NAVIGATED = ("Execution context was destroyed", "Inspected target navigated or closed", "Cannot find default execution context")
+# How long a page's document must hold after the time read off it, by
+# the page's own clock: a page that navigates again within it (a script's
+# redirect after its load) is read again on its new document. The same on
+# every desktop, each page by its own deadline; a navigation later than
+# this isn't caught (see `on_pages` for what else isn't).
+SETTLED_SECONDS = 5
+# The pages read again on a later document than the first, by the address
+# they had before it.
+REREAD: list[str] = []
+# Each page's time origin as its read held, by DevTools target ID: a later
+# read of it (Hacker News's first paint) must be on that document.
+HELD: dict[str, float] = {}
+# Where the launch step being timed ends: at its last read (a re-read
+# moves it), not after the check that the page held, which would spread
+# the step's CPU over idle seconds. Set by `read_time`, which `on_pages`
+# calls.
+STEP_END: dict[str, Any] = {}
+
+
+def read_now(target, expression):
+    """`expression`'s value on a page, or None if the page navigated while
+    it was read."""
+    address = shlex.quote(target["webSocketDebuggerUrl"])
+    status, output = machine.execute(f"timeout 600 bench-eval {address} {shlex.quote(expression)} 2>/tmp/bench-eval.err")
+    if status == 0:
+        return json.loads(output)
+    error = machine.succeed("cat /tmp/bench-eval.err")
+    if any(navigated in error for navigated in NAVIGATED):
+        return None
+    raise RuntimeError(f"reading {masked(target['url'])[:112]} failed ({status}): {masked(error.strip())[-300:]}")
+
+
+def read_time(target, expression):
+    """[its time origin, `expression`'s milliseconds after it] on a page,
+    read again while the page navigates as it's read."""
+    for attempt in range(5):
+        if attempt > 0:
+            REREAD.append(masked(target["url"])[:112])
+        read = read_now(target, f"(async () => [performance.timeOrigin, await ({expression})])()")
+        if read is not None:
+            STEP_END.update(
+                ticks=ticks(),
+                used=harness_usec(),
+                clock=time.monotonic(),
+                load=host_load() if DESKTOP["gpu"] else None,
+            )
+            return read
+        machine.sleep(dt.timedelta(seconds=1))
+    raise RuntimeError(f"{masked(target['url'])[:112]} kept navigating, or closed")
+
+
+def on_pages(targets, expression):
+    """A time on each page's own clock, `expression` milliseconds after its
+    time origin, as the VM's wall clock in seconds. Each is read, then each
+    page's document is checked at that page's own deadline, its time read
+    plus SETTLED_SECONDS (by the VM's clock, which the pages' share; as soon
+    after as the harness gets to it). A page whose current document began
+    (its time origin, when its navigation started) before its deadline is
+    read again on that document, and checked again at the new deadline;
+    one that began later is a navigation the rule doesn't catch, and its
+    first time stands. A navigation that began in time but hadn't committed
+    by the check, or gave way to a later one before it, may go uncaught; a
+    re-read that finds a document that began after the deadline fails the
+    run. A navigation while a time is first read (`read_time`'s retries,
+    listed in REREAD too) or between its load and that read is timed on
+    its new document, whatever the deadline."""
+    reads = [read_time(target, expression) for target in targets]
+    # Each page is checked once per read: after the first pass only the
+    # pages just read again, so one page's re-read never re-checks another.
+    pending = list(range(len(targets)))
+    for _ in range(5):
+        ends = [(origin + value) / 1000 for origin, value in reads]
+        deadlines = [end + SETTLED_SECONDS for end in ends]
+        moved = []
+        for i in sorted(pending, key=lambda i: deadlines[i]):
+            wait = deadlines[i] - float(machine.succeed("date +%s.%N"))
+            if wait > 0:
+                machine.sleep(dt.timedelta(seconds=wait))
+            origin = None
+            for _ in range(5):
+                origin = read_now(targets[i], "performance.timeOrigin")
+                if origin is not None:
+                    break
+                machine.sleep(dt.timedelta(seconds=1))
+            if origin is None:
+                raise RuntimeError(f"{masked(targets[i]['url'])[:112]} kept navigating, or closed")
+            if origin != reads[i][0] and origin / 1000 < deadlines[i]:
+                moved.append(i)
+        if not moved:
+            HELD.update((target["id"], read[0]) for target, read in zip(targets, reads))
+            return ends
+        for i in moved:
+            url = masked(targets[i]["url"])[:112]
+            REREAD.append(url)
+            print(f"{url} (first address) navigated again within {SETTLED_SECONDS} s of its time: read on its new page")
+            read = read_time(targets[i], expression)
+            if read[0] / 1000 >= deadlines[i]:
+                raise RuntimeError(f"{url}'s new page gave way to a later one before it could be read")
+            reads[i] = read
+        pending = moved
+    raise RuntimeError("a page kept navigating after its time was read")
+
+
 def on_page(target, expression):
-    """A time on a page's own clock, `expression` milliseconds after its
-    time origin, as the VM's wall clock in seconds."""
-    return evaluate(target, f"(async () => performance.timeOrigin + (await ({expression})))()") / 1000
+    """`on_pages` for one page."""
+    return on_pages([target], expression)[0]
 
 
 # When the page's load event ended: `readyState` turns complete before the
@@ -347,14 +453,23 @@ def timed_step(name, step):
     """Runs `step`, recording the ticks at each end in STEP_TICKS, the
     harness's own CPU over it (its polling while an app starts) in
     STEP_HARNESS, and on crux the rest of the host's load in
-    OTHER_LOAD_STEPS."""
+    OTHER_LOAD_STEPS: all from its start to its last time read off a page
+    (STEP_END), or to its end if it reads none."""
     load = host_load() if DESKTOP["gpu"] else None
     start, used, clock = ticks(), harness_usec(), time.monotonic()
+    STEP_END.clear()
     step()
-    STEP_HARNESS[name] = {"cpuSeconds": (harness_usec() - used) / 1e6, "seconds": time.monotonic() - clock}
-    STEP_TICKS[name] = [start, ticks()]
+    # At the step's last read where it has one (see STEP_END).
+    end = STEP_END or {
+        "ticks": ticks(),
+        "used": harness_usec(),
+        "clock": time.monotonic(),
+        "load": host_load() if DESKTOP["gpu"] else None,
+    }
+    STEP_HARNESS[name] = {"cpuSeconds": (end["used"] - used) / 1e6, "seconds": end["clock"] - clock}
+    STEP_TICKS[name] = [start, end["ticks"]]
     if load is not None:
-        OTHER_LOAD_STEPS[name] = host_load_since(load)
+        OTHER_LOAD_STEPS[name] = host_load_since(load, end["load"])
 
 
 def arrange():
@@ -455,18 +570,22 @@ def start_browser():
 
     retry(every_page_loaded, timeout=WAIT)
     targets = browser_pages()
-    # Each page's load end, by its address (query left off), so which page
-    # ended the clock shows.
-    ends = {re.split(r"[?#]", t["url"])[0]: on_page(t, LOAD_ENDED) for t in targets}
+    # Each page's load end, by its address before any re-read (query left
+    # off), so which page ended the clock shows.
+    ends = dict(zip([re.split(r"[?#]", t["url"])[0] for t in targets], on_pages(targets, LOAD_ENDED)))
     MEASURED["browserLaunchSeconds"] = round(max(ends.values()) - started, 2)
     # The page every desktop shows, the same one on each. Domicile opens it
     # last (see `browser` in desktops.nix), after the others and the split.
     [shown] = [t for t in targets if t["url"].startswith(DESKTOP["pages"][0])]
-    painted = evaluate(
-        shown, "performance.timeOrigin + (performance.getEntriesByName('first-contentful-paint')[0]?.startTime ?? NaN)"
+    origin, paint = evaluate(
+        shown,
+        "[performance.timeOrigin, performance.getEntriesByName('first-contentful-paint')[0]?.startTime ?? null]",
     )
+    if origin != HELD[shown["id"]]:
+        raise RuntimeError(f"{masked(shown['url'])[:112]} navigated again before its first paint was read")
+    painted = None if paint is None else origin + paint
     if painted is None:
-        raise RuntimeError(f"{shown['url']} has not drawn")
+        raise RuntimeError(f"{masked(shown['url'])[:112]} has not drawn")
     MEASURED["browserFirstPaintSeconds"] = round(painted / 1000 - started, 2)
     RAW["browserLaunch"] = {"started": started, "loadEnded": ends, "firstPaint": painted / 1000}
 
@@ -699,11 +818,12 @@ def service_kind(unit):
     return next((kind for pattern, kind in KINDS if pattern.search(unit)), "another service")
 
 
-def host_load_since(start):
-    """The rest of crux's load since `start`. A unit that started, stopped
+def host_load_since(start, end=None):
+    """The rest of crux's load from `start` to `end` (a `host_load()`, by
+    default now). A unit that started, stopped
     or restarted in between (its counter reset) is listed in `changed`, its
     use counted with the services that came and went."""
-    end = host_load()
+    end = end if end is not None else host_load()
     if start["epoch"] != end["epoch"]:
         raise RuntimeError("crux's gpu-usage service restarted during a measurement")
     units = {}
@@ -1134,9 +1254,14 @@ def port_holders(port):
 
 
 def command_line(pid):
-    """Process `pid`'s whole command line, an argument each, uncut."""
+    """Process `pid`'s whole command line, an argument each, uncut.
+    Chromium (and so Slack's, VSCodium's and Domicile's engine) writes its
+    own over its arguments as one line, the arguments joined by spaces
+    (`SetProcessTitleFromCommandLine`): split at the spaces again. No flag
+    the checks read holds a space."""
     raw = base64.b64decode(machine.succeed(f"base64 -w0 /proc/{pid}/cmdline"))
-    return raw.decode(errors="replace").rstrip("\0").split("\0")
+    line = raw.decode(errors="replace").rstrip("\0").split("\0")
+    return line[0].split(" ") if len(line) == 1 else line
 
 
 def kept(line):
@@ -1347,6 +1472,12 @@ def still_running(before, documents):
     print(f"after the window, still running: {after}")
 
 
+# Where VSCodium keeps its logs, the extension host's among them: 1.143
+# keeps them under XDG_STATE_HOME whatever --user-data-dir says, an older
+# one in its data directory.
+EDITOR_LOGS = "/home/alice/.local/state/VSCodium /home/alice/.local/share/bench/codium/logs /home/alice/.config/VSCodium/logs"
+
+
 def what_shows():
     """Each page's visibility and running animations, in the log, and that
     the browser shows the same page on every desktop: the first of
@@ -1416,14 +1547,12 @@ def what_shows():
     print(f"viewports: {VIEWPORTS}; renderers: {RENDERERS}; features: {FEATURES}")
     if "editor" in WORKLOADS[WORKLOAD]:
         activated = machine.succeed(
-            "grep -rhoE '_doActivateExtension [^ ,]+' /home/alice/.local/share/bench/codium/logs"
-            " /home/alice/.config/VSCodium/logs 2>/dev/null | cut -d' ' -f2 | sort -u || true"
+            f"grep -arhoE '_doActivateExtension [^ ,]+' {EDITOR_LOGS} 2>/dev/null | cut -d' ' -f2 | sort -u || true"
         )
         EXTENSIONS.extend(activated.split())
         # Started isn't activated: one whose activation threw did less work.
         failed = machine.succeed(
-            "grep -rhoE 'Activating extension [^ ]+ failed' /home/alice/.local/share/bench/codium/logs"
-            " /home/alice/.config/VSCodium/logs 2>/dev/null | cut -d' ' -f3 | sort -u || true"
+            f"grep -arhoE 'Activating extension [^ ]+ failed' {EDITOR_LOGS} 2>/dev/null | cut -d' ' -f3 | sort -u || true"
         )
         EXTENSION_FAILURES.extend(failed.split())
         print(f"editor extensions activated: {EXTENSIONS}; failed: {EXTENSION_FAILURES}")
@@ -1821,6 +1950,7 @@ try:
             "gpuFeatures": FEATURES,
             **({"drawnOnCard": ON_CARD, "gpuContexts": CONTEXTS} if DESKTOP["gpu"] else {}),
             "retried": RETRIED,
+            "reread": REREAD,
             "upTicks": UP_TICKS,
             "stepTicks": STEP_TICKS,
             "stepHarness": STEP_HARNESS,
@@ -1898,10 +2028,16 @@ except Exception:
         # A link left here is one Slack's first instance never read.
         "ls -la /home/alice/.config/Slack/DomicileSingletonInbox",
         # Only lines shaped like log lines (Chromium's "[pid:…]", a
-        # bracketed tag, an error's name or its stack's "at …"), cut short:
-        # an uncaught error's preview of the source line that threw (Node's,
-        # Bun's) would put an app's own bundled code in the public log.
-        "for log in /tmp/*.log; do echo \"== $log\"; grep -E '^\\[|^[A-Za-z]*Error:|^ +at ' \"$log\" | tail -20 | sed 's,slack://[^ ]*,slack://masked,g; s,magic-login/[^ ]*,magic-login/…,g'; done",
+        # bracketed tag, an error's name or its stack's "at …", Domicile's
+        # Electron host's "electron-host: …"), each cut short once masked
+        # (masked_lines: cut first, a name could escape its mask): an uncaught
+        # error's preview of the source line that threw (Node's, Bun's)
+        # would put an app's own bundled code in the public log. A log with
+        # no such line goes on to the next: the driver runs commands under
+        # `set -euo pipefail`, where grep's miss ended the listing after its
+        # first log (2026-12-12). Printable bytes only, so a stray byte
+        # can't break the driver's decoding of the output.
+        "for log in /tmp/*.log; do echo \"== $log\"; { grep -aE '^\\[|^[A-Za-z]*Error:|^ +at |^(<[0-7]>)?electron-host: ' \"$log\" || true; } | tr -c '[:print:]\\t\\n' ' ' | tail -30 | sed 's,slack://[^ ]*,slack://masked,g; s,magic-login/[^ ]*,magic-login/…,g'; done",
         PROCESSES,
     ]:
         print(f"$ {command}")

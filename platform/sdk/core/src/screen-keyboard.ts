@@ -2,6 +2,9 @@
 // `System.typeOnScreen` and `System.tapOnScreen`. See
 // docs/architecture/TEXT-INPUT.md#on-screen-keyboard.
 
+import type { z } from "zod";
+import type { textFieldSchema } from "./system-wire-schemas";
+
 /** What the editor takes, as `text-input-v3`'s `content_purpose` names it. */
 export type ContentPurpose =
   | "normal"
@@ -98,18 +101,16 @@ export type ScreenTyping = {
 };
 
 /** A field as the compositor sends it. */
-export type WireTextField = {
-  enabled: boolean;
-  hint?: number | undefined;
-  purpose?: number | undefined;
-  surrounding?: Surrounding | undefined;
-};
+type WireTextField = z.infer<typeof textFieldSchema>;
 
-/** The keyboard's field, from the compositor's. */
+/**
+ * The keyboard's field, from the compositor's. Throws on a purpose
+ * `text-input-v3` does not name, as the compositor and the SDK ship together.
+ */
 export const keyboardFieldOf = (field: WireTextField): KeyboardField => ({
   enabled: field.enabled,
-  hints: HINTS.filter((_, bit) => ((field.hint ?? 0) & (1 << bit)) !== 0),
-  purpose: PURPOSES[field.purpose ?? 0] ?? "normal",
+  hints: HINTS.filter((_, bit) => (field.hint & (1 << bit)) !== 0),
+  purpose: purposeOf(field.purpose),
   surrounding: field.surrounding,
 });
 
@@ -133,3 +134,14 @@ export const wireScreenTyping = (
         },
       }),
 });
+
+const purposeOf = (purpose: number): ContentPurpose => {
+  const named = PURPOSES[purpose];
+  if (named === undefined) {
+    throw new Error(
+      `text-input-v3 names no content purpose ${purpose.toString()}`,
+    );
+  } else {
+    return named;
+  }
+};

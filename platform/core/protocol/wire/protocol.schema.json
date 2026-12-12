@@ -10123,7 +10123,7 @@
           ]
         },
         {
-          "description": "What the on-screen keyboard did to the focused editor, applied\ntogether: delete `delete`'s bytes before and after the cursor, commit\n`commit`, then show `preedit`. Answered with [`SystemReply::Set`];\n[`SystemErrorKind::NotFound`] when no page holds\n[`SystemRequest::ScreenKeyboard`].",
+          "description": "What the on-screen keyboard did to the focused editor, applied\ntogether: delete `delete`'s bytes before and after the cursor, commit\n`commit`, then show `preedit`. Answered with [`SystemReply::Set`];\n[`SystemErrorKind::NotFound`] when no page holds\n[`SystemRequest::ScreenKeyboard`] or no editor takes its text.",
           "type": "object",
           "properties": {
             "call": {

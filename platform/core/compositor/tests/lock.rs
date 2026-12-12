@@ -11,7 +11,8 @@
 mod running;
 
 use domicile_protocol::{
-    ChromeMessage, HostMessage, Passphrase, SystemEvent, SystemReply, SystemRequest, UnlockRefusal,
+    ChromeMessage, HostMessage, Passphrase, SystemErrorKind, SystemEvent, SystemReply,
+    SystemRequest, UnlockRefusal,
 };
 
 use crate::running::{Compositor, THE_PASSPHRASE};
@@ -178,6 +179,38 @@ fn a_page_that_connects_over_a_locked_desk_is_told_so() {
         .chrome()
         .wait_for(|message| matches!(message, HostMessage::Locked { locked: true }))
         .expect("a page that has only just connected is told where the desk stands");
+}
+
+/// An on-screen key tap at a locked desk fails `Locked`, so the page can tell
+/// the lock from a key name the keymap lacks.
+#[test]
+fn an_on_screen_key_tap_is_refused_while_locked() {
+    let compositor = Compositor::started_with(A_DESK);
+    let mut chrome = compositor.chrome();
+    lock_the_desk(&compositor, &mut chrome);
+
+    chrome
+        .say(&ChromeMessage::SystemRequest {
+            id: 7,
+            request: SystemRequest::ScreenKeyboardKey {
+                key: "Return".to_string(),
+            },
+        })
+        .expect("the chrome socket takes a system call");
+    let replied = chrome
+        .wait_for(|message| matches!(message, HostMessage::SystemReply { id: 7, .. }))
+        .expect("a system call is answered");
+
+    assert!(
+        matches!(
+            replied,
+            HostMessage::SystemReply {
+                reply: SystemReply::Failed { ref error },
+                ..
+            } if error.kind == SystemErrorKind::Locked
+        ),
+        "{replied:?}"
+    );
 }
 
 /// A wrong passphrase keeps the desktop locked, tells the page, and is not

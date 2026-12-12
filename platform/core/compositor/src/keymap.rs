@@ -99,12 +99,13 @@ impl Keyboard {
 }
 
 impl Keyboard {
-    /// The evdev keys held while the lowest key [`Keyboard::keys`] maps the
-    /// keysym named `name` to types it, fewest first: none, Shift, AltGr, then
-    /// both. `None` when that key types it with none of them, or no key has it.
+    /// The evdev keys to hold so that the lowest key [`Keyboard::keys`] maps
+    /// the keysym named `name` to types it: the first of none, Shift, AltGr
+    /// and both that does. `None` when no key has the keysym, or no such
+    /// chord types it.
     ///
-    /// Found by pressing the modifiers in a fresh xkb state, not by level
-    /// number: a key's type decides which modifiers reach which level.
+    /// Found by pressing the modifiers in a fresh xkb state, since a key's
+    /// type decides which modifiers reach which level.
     pub fn modifiers(&self, name: &str) -> Option<Vec<u32>> {
         let keys = self.keys();
         let key = xkb::Keycode::new(keys.get(name)?[0] + 8);

@@ -81,10 +81,10 @@ shell page ── `screen_keyboard_key` ───────────▶ a k
 
 | Piece | Where | Does |
 |---|---|---|
-| The call | `SystemRequest::ScreenKeyboard`, `domicile_host::screen_keyboard` | A page listens. While any page listens, the compositor's stand-in is the seat's input method; when the last stops, it disconnects and the seat is free for fcitx5. Fails at once when another input method holds the seat |
+| The call | `SystemRequest::ScreenKeyboard`, `domicile_host::screen_keyboard` | A page listens. While any page listens, the compositor's stand-in is the seat's input method; when the last stops, it disconnects and the seat is free for fcitx5. Fails at once when another input method holds the seat or the stand-in does not connect. A stand-in whose connection breaks ends every page's call with the error |
 | The stand-in | `domicile-compositor` (`screen_keyboard.rs`) | A client on a socket pair, as `chrome_editor.rs`. Binds `zwp_input_method_v2`, never grabs the keyboard, so a hardware keyboard keeps working |
 | The field | `SystemEvent::KeyboardField { field }` | At each `done`: the editor's `TextField` (purpose, hints, surrounding text, cursor), `enabled: false` on deactivate. The page shows its keyboard for an enabled field and picks the layout from the purpose |
-| Text | `SystemRequest::ScreenKeyboardInput` | Delete around the cursor, commit and preedit, then `commit`. Native windows get it through `text-input-v3`, pages and the shell through the browser's stand-in editor |
+| Text | `SystemRequest::ScreenKeyboardInput` | Delete around the cursor, commit and preedit, then `commit`. Native windows get it through `text-input-v3`, pages and the shell through the browser's stand-in editor. Fails `not_found` when no editor is active |
 | Keys | `SystemRequest::ScreenKeyboardKey` | A tap of a named key on the user's seat, as `ChromeMessage::Emulate`; a held key is the page's taps, repeated. For keys that are no text (Return, BackSpace, Tab, arrows) and editors without `text-input-v3`, such as terminals |
 
 - **The shell, not a native input method.** A native one (squeekboard)
@@ -113,7 +113,7 @@ shell page ── `screen_keyboard_key` ───────────▶ a k
   delete-surrounding come back to the engine's input method context; socket
   tests and engine unit tests
   ([#1989](https://github.com/cprussin/domicile/issues/1989))
-- [ ] The shell's on-screen keyboard: `screen_keyboard`,
+- [x] The shell's on-screen keyboard: `screen_keyboard`,
   `screen_keyboard_input` and `screen_keyboard_key` system calls, the
   compositor's stand-in input method, the SDK's `keyboard.screen()`; socket
   tests

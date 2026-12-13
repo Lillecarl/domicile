@@ -15,7 +15,7 @@
         "kind": "fetched",
         "why": "Default tracker-blocking list, downloaded by the engine again when the list's Expires says, or daily."
       },
-      "https://github.com/cprussin/domicile-builds/releases/download/ublock-origin-resources-1.77.2/resources.json": {
+      "https://github.com/cprussin/domicile-builds/releases/download/ublock-origin-resources-1.77.4/resources.json": {
         "kind": "fetched",
         "why": "Default scriptlet resources for ad blocking, pinned by version and sha256 in the URL's fragment."
       },

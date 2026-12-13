@@ -7,10 +7,11 @@
 # own, so nothing of uBlock Origin's runs here:
 #
 #   - each scriptlet becomes a resource, its source in base64, a `.fn` one as a
-#     helper, sorted by name, with its aliases and dependencies.
-#   - one that needs a trusted list is left out; one of the isolated world is
-#     kept.
-#   - one whose helper was left out fails the build.
+#     helper, sorted by name, with its aliases, dependencies and permission.
+#   - one that needs a trusted list is kept with permission 1, the rest with
+#     0; one of the isolated world is kept.
+#   - one whose helper is missing, or needs a trusted list when the
+#     scriptlet does not, fails the build.
 #   - each stand-in redirect-resources.js names becomes a resource, its file
 #     in base64, its type by its extension, with its aliases; one that needs a
 #     trusted list or parameters is left out, and one whose file is missing,
@@ -53,10 +54,10 @@ checkout "$WORK/ubo" '
 import { safeSelf } from "./safe-self.js";
 export const builtinScriptlets = [];
 function setConstant(name, value) { safeSelf(); window[name] = value; }
-function trustedSet(name) { window[name] = 1; }
+function trustedSet(name) { safeSelf(); window[name] = 1; }
 function isolated() {}
 builtinScriptlets.push({ name: "set-constant.js", aliases: ["set.js"], fn: setConstant, dependencies: ["safe-self.fn"] });
-builtinScriptlets.push({ name: "trusted-set.js", fn: trustedSet, requiresTrust: true });
+builtinScriptlets.push({ name: "trusted-set.js", fn: trustedSet, dependencies: ["safe-self.fn"], requiresTrust: true });
 builtinScriptlets.push({ name: "isolated.js", fn: isolated, world: "ISOLATED" });
 builtinScriptlets.push({ name: "safe-self.fn", fn: safeSelf });
 ' '
@@ -84,37 +85,46 @@ bun "$ROOT/.github/scripts/scriptlet-resources.ts" "$WORK/ubo" "$WORK/out/b.json
 BUILT="$(bun -e '
   const resources = JSON.parse(await Bun.file(process.argv[1]).text());
   console.log(resources.map((r) =>
-    [r.name, r.aliases.join(","), r.kind.mime, atob(r.content), r.dependencies.join(",")].join(" | ")
+    [r.name, r.aliases.join(","), r.kind.mime, atob(r.content), r.dependencies.join(","), r.permission].join(" | ")
   ).join("\n"));
 ' "$WORK/out/a.json")"
-# bun prints a function's source its own way, so each is read as one line.
-BUILT="$(tr -s ' \n' ' ' <<<"$BUILT" | sed 's/ \(1x1\.gif\|empty\|isolated\.js\|noop\.js\|safe-self\.fn\|set-constant\.js\) | /\n\1 | /g')"
+# bun prints a function's source its own way, so each is read as one line,
+# split where one's permission ends and the next's name begins (a name alone
+# would also split at a scriptlet's helper in its dependencies).
+BUILT="$(tr -s ' \n' ' ' <<<"$BUILT" | sed 's/ | \([01]\) \(1x1\.gif\|empty\|isolated\.js\|noop\.js\|safe-self\.fn\|set-constant\.js\|trusted-set\.js\) | / | \1\n\2 | /g')"
 check "a stand-in image comes first, by name, with its alias" \
-  grep -qE '^1x1\.gif \| 1x1-transparent\.gif \| image/gif \| GIF89a \| *$' <<<"$(sed -n 1p <<<"$BUILT")"
+  grep -qE '^1x1\.gif \| 1x1-transparent\.gif \| image/gif \| GIF89a \| \| 0 *$' <<<"$(sed -n 1p <<<"$BUILT")"
 check "a stand-in without an extension is text" \
-  grep -qE '^empty \| \| text/plain \| *\| *$' <<<"$(sed -n 2p <<<"$BUILT")"
+  grep -qE '^empty \| \| text/plain \| *\| *\| 0 *$' <<<"$(sed -n 2p <<<"$BUILT")"
 check "one of the isolated world is kept, by name" \
   grep -qE '^isolated\.js \| \| application/javascript \| function isolated\(\) \{' <<<"$(sed -n 3p <<<"$BUILT")"
 check "a stand-in script keeps its aliases, sorted, and its file" \
-  grep -qE '^noop\.js \| abp-resource:blank-js,noopjs \| application/javascript \| \(function\(\) \{\}\)\(\); \| *$' <<<"$(sed -n 4p <<<"$BUILT")"
+  grep -qE '^noop\.js \| abp-resource:blank-js,noopjs \| application/javascript \| \(function\(\) \{\}\)\(\); \| \| 0 *$' <<<"$(sed -n 4p <<<"$BUILT")"
 check "a helper is kept, by name, as fn/javascript" \
-  grep -qE '^safe-self\.fn \| \| fn/javascript \| function safeSelf\(\) \{ return 1; \} \| *$' <<<"$(sed -n 5p <<<"$BUILT")"
+  grep -qE '^safe-self\.fn \| \| fn/javascript \| function safeSelf\(\) \{ return 1; \} \| \| 0 *$' <<<"$(sed -n 5p <<<"$BUILT")"
 check "a scriptlet keeps its aliases, its source and its helper" \
-  grep -qE '^set-constant\.js \| set\.js \| application/javascript \| function setConstant\(name, value\) \{ safeSelf\(\); window\[name\] = value; \} \| safe-self\.fn *$' <<<"$(sed -n 6p <<<"$BUILT")"
-check "those that need a trusted list or parameters are left out" \
-  test "$(grep -c . <<<"$BUILT")" -eq 6
+  grep -qE '^set-constant\.js \| set\.js \| application/javascript \| function setConstant\(name, value\) \{ safeSelf\(\); window\[name\] = value; \} \| safe-self\.fn \| 0 *$' <<<"$(sed -n 6p <<<"$BUILT")"
+check "one that needs a trusted list is kept with permission 1, and its helper with none" \
+  grep -qE '^trusted-set\.js \| \| application/javascript \| function trustedSet\(name\) \{ safeSelf\(\); window\[name\] = 1; \} \| safe-self\.fn \| 1 *$' <<<"$(sed -n 7p <<<"$BUILT")"
+check "stand-ins that need a trusted list or parameters are left out" \
+  test "$(grep -c . <<<"$BUILT")" -eq 7
 check "the same checkout builds the same file" cmp -s "$WORK/out/a.json" "$WORK/out/b.json"
 
-checkout "$WORK/orphan" '
+checkout "$WORK/orphan" 'export const builtinScriptlets = [{ name: "a.js", fn: function a() {}, dependencies: ["helper.fn"] }];'
+check "a scriptlet whose helper is missing fails" \
+  bash -c '! bun "$1" "$2" "$3" 2>"$4" && grep -q "depends on helper.fn, which is not there" "$4"' _ \
+  "$ROOT/.github/scripts/scriptlet-resources.ts" "$WORK/orphan" "$WORK/out/c.json" "$WORK/err"
+
+checkout "$WORK/untrusted" '
 export const builtinScriptlets = [];
 function a() {}
 function helper() {}
 builtinScriptlets.push({ name: "a.js", fn: a, dependencies: ["helper.fn"] });
 builtinScriptlets.push({ name: "helper.fn", fn: helper, requiresTrust: true });
 '
-check "a scriptlet whose helper was left out fails" \
-  bash -c '! bun "$1" "$2" "$3" 2>"$4" && grep -q "depends on helper.fn" "$4"' _ \
-  "$ROOT/.github/scripts/scriptlet-resources.ts" "$WORK/orphan" "$WORK/out/c.json" "$WORK/err"
+check "a scriptlet for any list whose helper needs a trusted list fails" \
+  bash -c '! bun "$1" "$2" "$3" 2>"$4" && grep -q "depends on helper.fn, which needs a trusted list" "$4"' _ \
+  "$ROOT/.github/scripts/scriptlet-resources.ts" "$WORK/untrusted" "$WORK/out/h.json" "$WORK/err"
 
 checkout "$WORK/missing" 'export const builtinScriptlets = [{ name: "a.js", fn: function a() {} }];' \
   'export default new Map([["gone.js", {}]]);'

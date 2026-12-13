@@ -7,12 +7,13 @@
 // uBlock Origin keeps them as functions in src/js/resources/, registered in
 // scriptlets.js's `builtinScriptlets`; each becomes an adblock-rust resource,
 // its source in base64, so the engine calls it by name with the rule's
-// arguments. Those that need a trusted list (`requiresTrust`), which Domicile
-// does not have, are left out. Those uBlock Origin runs in its isolated world
-// (`world: "ISOLATED"`), such as `remove-class` and `set-cookie`, which the
-// cookie lists use to let a page scroll again, run in the page's world here,
-// as Brave runs them: they only touch the page's DOM, cookies and storage,
-// which the page's own world reaches the same.
+// arguments. Those that need a trusted list (`requiresTrust`) carry
+// adblock-rust's permission 1, which the engine grants only to uBlock Origin's
+// own lists (AdBlocker::kTrustedPermission). Those uBlock Origin runs in its
+// isolated world (`world: "ISOLATED"`), such as `remove-class` and
+// `set-cookie`, which the cookie lists use to let a page scroll again, run in
+// the page's world here, as Brave runs them: they only touch the page's DOM,
+// cookies and storage, which the page's own world reaches the same.
 //
 // The stand-ins are the files of src/web_accessible_resources/ that
 // src/js/redirect-resources.js names, each by its name and aliases, its type
@@ -60,12 +61,19 @@ const MIME: Record<string, string> = {
   "": "text/plain",
 };
 
+// adblock-rust's permission for a scriptlet that needs a trusted list: the
+// engine's AdBlocker::kTrustedPermission.
+const TRUSTED = 1;
+
 type Resource = {
   name: string;
   aliases: string[];
   kind: { mime: string };
   content: string;
   dependencies: string[];
+  // adblock-rust's mask: a rule runs the resource only if its list's mask
+  // covers this one.
+  permission: number;
 };
 
 const fail = (message: string): never => {
@@ -87,16 +95,11 @@ if (!Array.isArray(builtinScriptlets) || builtinScriptlets.length === 0) {
 }
 
 const kept = new Map<string, Resource>();
-const left: string[] = [];
 for (const builtin of builtinScriptlets!) {
   if (typeof builtin.name !== "string" || typeof builtin.fn !== "function") {
     fail(
       `an entry of builtinScriptlets has no name or fn: ${JSON.stringify(builtin)}`,
     );
-  }
-  if (builtin.requiresTrust === true) {
-    left.push(builtin.name);
-    continue;
   }
   if (kept.has(builtin.name)) fail(`${builtin.name} is registered twice`);
   kept.set(builtin.name, {
@@ -109,6 +112,7 @@ for (const builtin of builtinScriptlets!) {
     },
     content: Buffer.from(builtin.fn.toString(), "utf8").toString("base64"),
     dependencies: [...(builtin.dependencies ?? [])],
+    permission: builtin.requiresTrust === true ? TRUSTED : 0,
   });
 }
 
@@ -142,14 +146,22 @@ for (const [name, redirect] of redirects!) {
     kind: { mime: mime! },
     content: readFileSync(file).toString("base64"),
     dependencies: [],
+    permission: 0,
   });
 }
 
-// A scriptlet whose helper was left out would throw in every page it runs in.
+// A scriptlet whose helper is missing would throw in every page it runs in.
+// adblock-rust checks a helper's permission as it does the scriptlet's, so one
+// whose helper needs more trust would run in no list that lacks it.
 for (const resource of kept.values()) {
   for (const dependency of resource.dependencies) {
-    if (!kept.has(dependency)) {
-      fail(`${resource.name} depends on ${dependency}, which is not kept`);
+    const helper = kept.get(dependency);
+    if (helper === undefined) {
+      fail(`${resource.name} depends on ${dependency}, which is not there`);
+    } else if ((helper.permission & ~resource.permission) !== 0) {
+      fail(
+        `${resource.name} depends on ${dependency}, which needs a trusted list`,
+      );
     }
   }
 }
@@ -157,10 +169,13 @@ for (const resource of kept.values()) {
 const resources = [...kept.values()].sort((a, b) =>
   a.name < b.name ? -1 : a.name > b.name ? 1 : 0,
 );
+const trusted = resources
+  .filter((resource) => resource.permission !== 0)
+  .map((resource) => resource.name);
 writeFileSync(out!, `${JSON.stringify(resources, null, 1)}\n`);
 console.log(
-  `scriptlet-resources: ${scriptlets} scriptlets kept, ${left.length} left out ` +
-    `(trusted lists only): ${left.sort().join(" ")}; ` +
+  `scriptlet-resources: ${scriptlets} scriptlets kept, ${trusted.length} of ` +
+    `them for trusted lists only: ${trusted.join(" ")}; ` +
     `${resources.length - scriptlets} stand-ins kept, ${leftRedirects.length} ` +
     `left out (trusted lists or parameters): ${leftRedirects.sort().join(" ")}`,
 );

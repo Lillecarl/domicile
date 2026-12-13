@@ -923,7 +923,7 @@ pub struct BrowserConfig {
 /// Origin's scriptlets and redirect stand-ins at the version
 /// `.github/scripts/scriptlet-resources.sh` builds and publishes, by its
 /// SHA-256, which that script checks.
-pub const DEFAULT_SCRIPTLET_RESOURCES: &str = "https://github.com/cprussin/domicile-builds/releases/download/ublock-origin-resources-1.77.2/resources.json#sha256=6bd4dd8a5068ab41d2c79caa4b364ce7063cccab92a854d7c97c9a568effc7b8";
+pub const DEFAULT_SCRIPTLET_RESOURCES: &str = "https://github.com/cprussin/domicile-builds/releases/download/ublock-origin-resources-1.77.4/resources.json#sha256=17e4aeda8b883a862d33b420025c7358f6e30f91f372a10f75514c67b07489e1";
 
 /// The lists [`BrowserConfig::cookie_banner_lists`] names unless set.
 pub const DEFAULT_COOKIE_BANNER_LISTS: [&str; 2] = [

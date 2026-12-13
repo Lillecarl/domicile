@@ -331,7 +331,7 @@
         "kind": "not-fetched",
         "why": "A default in the config types config-schema.ts holds, generated from platform/core/config's schema. The SDK never fetches it; the engine does (platform/core/config's policy)."
       },
-      "https://github.com/cprussin/domicile-builds/releases/download/ublock-origin-resources-1.77.2/resources.json": {
+      "https://github.com/cprussin/domicile-builds/releases/download/ublock-origin-resources-1.77.4/resources.json": {
         "kind": "not-fetched",
         "why": "A default in the config types config-schema.ts holds, generated from platform/core/config's schema. The SDK never fetches it; the engine does (platform/core/config's policy)."
       },

@@ -109,5 +109,48 @@ TEST(HeadlessDeskTest, ADisplayTakesTheScaleTheLayoutGivesIt) {
   EXPECT_EQ(scaled.GetSizeInPixel(), gfx::Size(1500, 900));
 }
 
+// Two displays a profile moved: in the pixel row side by side, on the desk
+// the first lower and the second past a gap.
+std::vector<display::Display> TwoInTheRow() {
+  return {display::Display(kPane1, gfx::Rect(0, 0, 600, 400)),
+          display::Display(kPane2, gfx::Rect(600, 0, 1280, 720))};
+}
+
+std::vector<DomicileDisplayLayout> TwoOnTheDesk() {
+  return {{.id = kPane1,
+           .enabled = true,
+           .origin = gfx::Point(0, 0),
+           .desk = gfx::Rect(0, 200, 600, 400)},
+          {.id = kPane2,
+           .enabled = true,
+           .origin = gfx::Point(600, 0),
+           .desk = gfx::Rect(700, 0, 1280, 720)}};
+}
+
+TEST(HeadlessDeskTest, APointerOnAnotherDisplayIsWhereTheDeskPutsIt) {
+  const gfx::PointF in_host =
+      DeskHostPointOf(TwoInTheRow(), TwoOnTheDesk(), gfx::Rect(0, 0, 600, 400),
+                      gfx::PointF(600 + 100, 50));
+
+  // At 800,50 on the desk: 800 right of the host's place, 150 above it.
+  EXPECT_EQ(in_host, gfx::PointF(800, -150));
+}
+
+TEST(HeadlessDeskTest, APointerOnTheHostIsOnTheHost) {
+  const gfx::PointF in_host =
+      DeskHostPointOf(TwoInTheRow(), TwoOnTheDesk(),
+                      gfx::Rect(600, 0, 1280, 720), gfx::PointF(700, 60));
+
+  EXPECT_EQ(in_host, gfx::PointF(100, 60));
+}
+
+TEST(HeadlessDeskTest, WithNoLayoutThePointerKeepsToThePixelRow) {
+  const gfx::PointF in_host =
+      DeskHostPointOf(TwoInTheRow(), {}, gfx::Rect(0, 0, 600, 400),
+                      gfx::PointF(700, 50));
+
+  EXPECT_EQ(in_host, gfx::PointF(700, 50));
+}
+
 }  // namespace
 }  // namespace ui

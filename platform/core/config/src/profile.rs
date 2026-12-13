@@ -860,6 +860,12 @@ pub(crate) fn layout(
     }
 }
 
+pub(crate) fn matches(profiles: &[Profile], connected: &[Connected]) -> bool {
+    profiles
+        .iter()
+        .any(|profile| profile.resolve(connected).is_some())
+}
+
 /// Every profile's own validation, in config order.
 pub(crate) fn validate(profiles: &[Profile]) -> Result<(), ConfigError> {
     for (index, profile) in profiles.iter().enumerate() {

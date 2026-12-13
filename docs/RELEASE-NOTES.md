@@ -91,6 +91,7 @@ Every pull request passes a security gate that refuses code using more than its 
 
 - Tab completion for bash, zsh, fish, nushell, elvish and PowerShell, including window ids and your shell's commands. [`domicile completions`](CLI.md#domicile-completions-bashzshfishnushellelvishpowershell)
 - `domicile open` accepts `domicile://settings/<page>`, `domicile://history` and `--app <module>#<fragment>`. [The domicile command](CLI.md)
+- A display profile can name a virtual monitor (`virtual-<n>`) to place it, so a headless desk is laid out like real monitors, and `domicile configure-display` works there. [Profiles](DISPLAYS.md#profiles)
 - `idle.ignore_pointer_motion` keeps a drifting mouse from holding the desktop awake. [`idle`](SHELL-CONFIG.md#idle)
 - On Nix, `lib.withoutElectron` installs an Electron app without its bundled Electron, which Domicile never runs, halving VSCodium's size. [Electron apps](architecture/ELECTRON-APPS.md#running-an-app)
 

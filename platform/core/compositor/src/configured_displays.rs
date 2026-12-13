@@ -11,7 +11,7 @@ use std::sync::mpsc;
 use domicile_config::{ConfigError, DisplayOverride, OutputConfig};
 use domicile_protocol::DisplayChange;
 
-use crate::screens::connected;
+use crate::screens::{every_display, overridden};
 use crate::DomicileCompositor;
 
 /// Where the Wayland thread tells a chrome connection thread whether a
@@ -97,10 +97,11 @@ impl DomicileCompositor {
     /// The output settings the desktop is laid out by: the config's, with
     /// `domicile configure-display`'s changes over them.
     pub fn output_settings(&self) -> Result<OutputConfig, ConfigError> {
-        let output = &self.config.current().output;
-        output.overridden(
-            &connected(&self.engine_displays, &self.vendors),
+        overridden(
+            &self.config.current().output,
             &self.display_overrides,
+            &self.engine_displays,
+            &self.vendors,
         )
     }
 
@@ -119,7 +120,7 @@ impl DomicileCompositor {
                     .to_string(),
             );
         }
-        let monitors = connected(&self.engine_displays, &self.vendors);
+        let monitors = every_display(&self.engine_displays, &self.vendors);
         if monitors.is_empty() {
             return Err(
                 "no monitors have been read: a desktop in a window takes the window's size"

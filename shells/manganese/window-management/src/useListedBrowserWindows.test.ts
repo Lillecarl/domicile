@@ -2,7 +2,11 @@ import { describe, expect, it } from "bun:test";
 import { FakeDomicileHost } from "@domicile-desktop/sdk/fake-host";
 import { act, renderHook } from "@testing-library/react";
 
-import { useAgentsOpenedWindows, useCaptured } from "./useListedBrowserWindows";
+import {
+  useAgentsOpenedWindows,
+  useCaptured,
+  useDiscarded,
+} from "./useListedBrowserWindows";
 import { browserWindowId } from "./window";
 
 describe("useCaptured", () => {
@@ -30,6 +34,27 @@ describe("useCaptured", () => {
 
     const { result } = renderHook(() => useCaptured(fake.domicile, undefined));
 
+    expect(result.current).toBe(false);
+  });
+});
+
+describe("useDiscarded", () => {
+  // A hidden tab's card draws no picture of a discarded page, which would
+  // load it again.
+  it("follows the engine unloading a browser window's page", () => {
+    const fake = new FakeDomicileHost();
+    fake.domicile.browser.open("https://example.com");
+    const { result } = renderHook(() => useDiscarded(fake.domicile, "1"));
+    expect(result.current).toBe(false);
+
+    act(() => {
+      fake.discardBrowser("1");
+    });
+    expect(result.current).toBe(true);
+
+    act(() => {
+      fake.discardBrowser("1", false);
+    });
     expect(result.current).toBe(false);
   });
 });

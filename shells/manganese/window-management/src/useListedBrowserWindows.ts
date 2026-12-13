@@ -14,21 +14,16 @@ import { browserWindowId } from "./window";
 export const useCaptured = (
   domicile: Pick<Domicile, "browser">,
   engineId: string | undefined,
-): boolean => {
-  const subscribe = useCallback(
-    (changed: () => void) => domicile.browser.on("change", changed),
-    [domicile],
-  );
-  return useSyncExternalStore(
-    subscribe,
-    () =>
-      engineId !== undefined &&
-      (domicile.browser.windows?.some(
-        ({ id, isCaptured }) => id === engineId && isCaptured,
-      ) ??
-        false),
-  );
-};
+): boolean => useListedAs(domicile, engineId, ({ isCaptured }) => isCaptured);
+
+/**
+ * Whether the engine unloaded browser window `engineId`'s page to free its
+ * memory. `false` for a window that is not a browser window.
+ */
+export const useDiscarded = (
+  domicile: Pick<Domicile, "browser">,
+  engineId: string | undefined,
+): boolean => useListedAs(domicile, engineId, ({ isDiscarded }) => isDiscarded);
 
 /**
  * The window ids of the browser windows the engine is capturing alone, as
@@ -67,5 +62,29 @@ const useListedWindows = (
   return useMemo(
     () => new Set(listed === "" ? [] : listed.split("\n")),
     [listed],
+  );
+};
+
+/**
+ * Whether the engine lists browser window `engineId` as `kept`. `false` for a
+ * window that is not a browser window.
+ */
+const useListedAs = (
+  domicile: Pick<Domicile, "browser">,
+  engineId: string | undefined,
+  kept: (window: BrowserWindow) => boolean,
+): boolean => {
+  const subscribe = useCallback(
+    (changed: () => void) => domicile.browser.on("change", changed),
+    [domicile],
+  );
+  return useSyncExternalStore(
+    subscribe,
+    () =>
+      engineId !== undefined &&
+      (domicile.browser.windows?.some(
+        (window) => window.id === engineId && kept(window),
+      ) ??
+        false),
   );
 };

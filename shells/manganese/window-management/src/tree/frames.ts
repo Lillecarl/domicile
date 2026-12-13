@@ -527,7 +527,7 @@ const titled = (
 };
 
 /** The widest a tab grows, as in a browser. */
-const TAB_WIDTH = 240;
+export const TAB_WIDTH = 240;
 
 /**
  * The empty strip kept past the last tab, so the strip's end always shows. It

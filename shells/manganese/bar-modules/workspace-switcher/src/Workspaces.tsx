@@ -1,9 +1,15 @@
 import { WORKSPACE_CHIP } from "@domicile-desktop/manganese-window-management/travel";
+import type { ListedTitle } from "@domicile-desktop/manganese-window-management/window-state";
+import {
+  Tooltip,
+  TooltipGroup,
+} from "@domicile-desktop/sdk-component-library/Tooltip";
 import type { CSSProperties } from "react";
 import { useLayoutEffect, useRef, useState } from "react";
 
 import { css, cva, cx } from "../styled-system/css";
-import { hstack } from "../styled-system/patterns";
+import { hstack, vstack } from "../styled-system/patterns";
+import { cardTitles } from "./card-titles";
 
 /** A chip's distance from the row's start and its width, in px. */
 export type Place = { start: number; width: number };
@@ -27,6 +33,13 @@ type Props = {
   /** Injectable for tests; defaults to a `ResizeObserver` on the row. */
   measureChip?: MeasureChip | undefined;
   onSelect: (name: string) => void;
+  /**
+   * Whether the overview is open. It shows every workspace's windows, so the
+   * chips' cards stay closed.
+   */
+  overviewOpen: boolean;
+  /** The titles of each workspace's windows, by name, for its card. */
+  titles: Readonly<Partial<Record<string, readonly ListedTitle[]>>>;
   /** This screen's workspaces, in order. */
   workspaces: readonly string[];
 };
@@ -42,6 +55,10 @@ type Props = {
  * A workspace an agent is working on, seen or not, gets a dot in the agents'
  * violet at its corner.
  *
+ * Resting the pointer on a chip opens its card: the workspace's name and its
+ * windows' titles ({@link WorkspaceCard}). Cards stay closed while the
+ * overview is open.
+ *
  * The white chip slides between workspaces. It is a black copy of the row on
  * white, clipped to the chip, so each number turns black as the chip passes
  * under it.
@@ -56,6 +73,8 @@ export const Workspaces = ({
   focused,
   measureChip = offsetPlace,
   onSelect,
+  overviewOpen,
+  titles,
   workspaces,
 }: Props) => {
   const chips = useRef(new Map<string, HTMLButtonElement>());
@@ -71,41 +90,54 @@ export const Workspaces = ({
 
   return (
     <nav aria-label="Workspaces" className={listStyles}>
-      {workspaces.map((name) => (
-        <button
-          // `aria-current` marks the visible workspace. `disabled` would be
-          // wrong: a press on it switches back via `workspaceAutoBackAndForth`.
-          aria-current={name === current ? "true" : undefined}
-          // The number, and what the dot says.
-          aria-label={
-            agents.includes(name)
-              ? `${name}, an agent is working here`
-              : undefined
-          }
-          className={cx(
-            chipStyles,
-            workspaceStyles({ shown: shownAs(name === current, focused) }),
-          )}
-          data-label={name}
-          // A window sent to the workspace flies into its chip.
-          {...{ [WORKSPACE_CHIP]: name }}
-          key={name}
-          onClick={() => {
-            onSelect(name);
-          }}
-          ref={(chip) => {
-            if (chip === null) {
-              chips.current.delete(name);
-            } else {
-              chips.current.set(name, chip);
+      {/* Moving from one chip's card to the next opens it at once. */}
+      <TooltipGroup>
+        {workspaces.map((name) => (
+          <Tooltip
+            content={<WorkspaceCard name={name} titles={titles[name] ?? []} />}
+            disabled={overviewOpen}
+            key={name}
+            tone="overPhoto"
+            trigger={
+              <button
+                // `aria-current` marks the visible workspace. `disabled` would
+                // be wrong: a press on it switches back via
+                // `workspaceAutoBackAndForth`.
+                aria-current={name === current ? "true" : undefined}
+                // The number, and what the dot says.
+                aria-label={
+                  agents.includes(name)
+                    ? `${name}, an agent is working here`
+                    : undefined
+                }
+                className={cx(
+                  chipStyles,
+                  workspaceStyles({
+                    shown: shownAs(name === current, focused),
+                  }),
+                )}
+                data-label={name}
+                // A window sent to the workspace flies into its chip.
+                {...{ [WORKSPACE_CHIP]: name }}
+                onClick={() => {
+                  onSelect(name);
+                }}
+                ref={(chip) => {
+                  if (chip === null) {
+                    chips.current.delete(name);
+                  } else {
+                    chips.current.set(name, chip);
+                  }
+                }}
+                type="button"
+              >
+                <span className={labelStyles}>{name}</span>
+                {agents.includes(name) && <AgentDot />}
+              </button>
             }
-          }}
-          type="button"
-        >
-          <span className={labelStyles}>{name}</span>
-          {agents.includes(name) && <AgentDot />}
-        </button>
-      ))}
+          />
+        ))}
+      </TooltipGroup>
       {place !== undefined && (
         <div
           aria-hidden="true"
@@ -128,6 +160,41 @@ export const Workspaces = ({
         </div>
       )}
     </nav>
+  );
+};
+
+/**
+ * A workspace chip's card: the workspace's name, then its windows' titles,
+ * the rest summed up as "N more" ({@link cardTitles}). Text only. A private
+ * window's title is marked, as its tab's card marks it.
+ */
+const WorkspaceCard = ({
+  name,
+  titles,
+}: {
+  name: string;
+  titles: readonly ListedTitle[];
+}) => {
+  const { more, shown } = cardTitles(titles);
+  return (
+    <span className={cardStyles}>
+      <span className={cardNameStyles}>Workspace {name}</span>
+      {titles.length === 0 && (
+        <span className={cardQuietStyles}>No windows</span>
+      )}
+      {shown.map(({ id, isPrivate, title }) => (
+        <span
+          className={cardTitleStyles}
+          key={id}
+          {...(isPrivate ? { "data-domicile-private": "" } : {})}
+        >
+          {title}
+        </span>
+      ))}
+      {more > 0 && (
+        <span className={cardQuietStyles}>{`${String(more)} more`}</span>
+      )}
+    </span>
   );
 };
 
@@ -196,6 +263,22 @@ const labelStyles = css({
   // Center vertically. Trimming the line box to cap height and baseline
   // leaves only the glyph, so the digit sits centered rather than high.
   textBox: "trim-both cap alphabetic",
+});
+
+const cardStyles = vstack({ alignItems: "stretch", gap: 0.5 });
+
+const cardNameStyles = css({ fontWeight: "medium" });
+
+// One line each, so a long title does not make the card tall.
+const cardTitleStyles = css({
+  overflow: "hidden",
+  textOverflow: "ellipsis",
+  whiteSpace: "nowrap",
+});
+
+// Dimmed as the chips are, since `muted` is for a light card, not the photo.
+const cardQuietStyles = css({
+  color: "color-mix(in oklab, {colors.onPhoto} 75%, transparent)",
 });
 
 // In the chip's top end corner, inside it so the highlight's rounded clip

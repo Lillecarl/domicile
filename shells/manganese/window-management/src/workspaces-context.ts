@@ -3,7 +3,7 @@
 
 import { useProvided } from "@domicile-desktop/sdk-react/use-provided";
 import { createContext } from "react";
-import type { WindowState } from "./window-state";
+import type { ListedTitle, WindowState } from "./window-state";
 
 export type Workspaces = {
   /** The workspaces an agent is working on, by name. */
@@ -20,6 +20,11 @@ export type Workspaces = {
   overviewOpen: boolean;
   /** Show workspace `name`. */
   select: (name: string) => void;
+  /**
+   * The titles of each workspace's windows, by workspace name, for its card
+   * in the bar.
+   */
+  titles: Readonly<Partial<Record<string, readonly ListedTitle[]>>>;
   /** Open or close the overview. */
   toggleOverview: () => void;
 };

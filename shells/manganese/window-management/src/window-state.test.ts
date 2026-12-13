@@ -22,6 +22,7 @@ import {
   screenHolding,
   screenOfApp,
   shutIdsOf,
+  titlesByWorkspace,
   WindowAction,
   windowActedOn,
   windowNamed,
@@ -1408,6 +1409,32 @@ describe("an agent that chose no workspace", () => {
     );
 
     expect(windowsOn(workspaceNamed(state, "7"))).toEqual([APP("browser")]);
+  });
+});
+
+describe("titlesByWorkspace", () => {
+  it("lists each workspace's window titles, in its windows' order", () => {
+    const state = reduce(
+      desktop("kitty", "editor"),
+      WindowAction.WorkspaceSelected("2"),
+      WindowAction.AppAppeared("mail", "Inbox"),
+    );
+
+    const titles = titlesByWorkspace(state);
+
+    // Each client is titled with its app id here.
+    expect(titles["1"]).toEqual(
+      windowsOn(workspaceNamed(state, "1")).map((id) => ({
+        id,
+        isPrivate: false,
+        title: id === APP("kitty") ? "kitty" : "editor",
+      })),
+    );
+    expect(titles["1"]).toHaveLength(2);
+    expect(titles["2"]).toEqual([
+      { id: APP("mail"), isPrivate: false, title: "Inbox" },
+    ]);
+    expect(titles["3"]).toEqual([]);
   });
 });
 

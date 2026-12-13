@@ -49,4 +49,8 @@ export const options = defineOptions({
   wallpaper: {
     rotate: option.toggle("Change the wallpaper every minute", true),
   },
+  windows: {
+    // In a hidden tab's card, under its title.
+    tabPictures: option.toggle("Show a picture of a hidden tab", true),
+  },
 });

@@ -77,6 +77,18 @@ export const Tooltip = ({
   );
 };
 
+/** How soon after one closes the next in a `TooltipGroup` still opens at once, in ms. */
+const REGROUP_MS = 300;
+
+/**
+ * Tooltips that sit side by side, such as a strip's tabs. Once one is open,
+ * the pointer moving to the next opens that one at once, as Chrome's tab
+ * cards do, and so does coming back within 300 ms of leaving.
+ */
+export const TooltipGroup = ({ children }: { children: ReactNode }) => (
+  <BaseTooltip.Provider timeout={REGROUP_MS}>{children}</BaseTooltip.Provider>
+);
+
 const positionerStyles = css({ zIndex: "modal" });
 
 // Fades in rising off its anchor by 2px. base-ui's attributes instead of

@@ -19,6 +19,7 @@ The pieces Domicile's portal dialogs share: their presence, the screen, window a
 | `@domicile-desktop/manganese-portal-dialog/shown-windows` | `shown-windows.ts` |
 | `@domicile-desktop/manganese-portal-dialog/source-choices` | `source-choices.tsx` |
 | `@domicile-desktop/manganese-portal-dialog/source-name` | `source-name.ts` |
+| `@domicile-desktop/manganese-portal-dialog/useWindowPreview` | `useWindowPreview.ts` |
 
 The dialogs in the `@domicile-desktop/manganese-portal-dialog-<name>` packages build on
 these. A piece only one dialog uses lives with that dialog. See [PORTALS.md](/docs/PORTALS.md).

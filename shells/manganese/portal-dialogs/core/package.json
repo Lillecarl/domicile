@@ -37,6 +37,7 @@
     "./shown-windows": "./src/shown-windows.ts",
     "./source-choices": "./src/source-choices.tsx",
     "./source-name": "./src/source-name.ts",
+    "./useWindowPreview": "./src/useWindowPreview.ts",
     "./WindowIcon": "./src/WindowIcon.tsx"
   },
   "files": [

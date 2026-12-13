@@ -108,6 +108,7 @@ import {
   screenHolding,
   screenOfApp,
   shutIdsOf,
+  titlesByWorkspace,
   WindowAction,
   WindowActionKind,
   windowNamed,
@@ -822,6 +823,9 @@ export const Desktop = ({
   const agentWorkspaces = useShared(
     workspacesAgentsAreOn({ workspaces: windows.workspaces }, seats),
   );
+  // Kept while no window comes, goes or is retitled, though `windows` changes
+  // with every focus and move.
+  const workspaceTitles = useShared(titlesByWorkspace(windows));
   const shownWorkspaces = useMemo(
     () => ({
       agents: agentWorkspaces,
@@ -833,6 +837,7 @@ export const Desktop = ({
       select: (workspace: string) => {
         act(WindowAction.WorkspaceSelected(workspace));
       },
+      titles: workspaceTitles,
       toggleOverview: () => {
         act(WindowAction.OverviewToggled());
       },
@@ -845,6 +850,7 @@ export const Desktop = ({
       windows.homes,
       windows.mode,
       windows.overviewOpen,
+      workspaceTitles,
     ],
   );
 
@@ -959,6 +965,7 @@ export const Desktop = ({
             scratchpad={windows.scratchpad}
             screens={screens}
             shut={shut}
+            tabPictures={shellOptions.windows.tabPictures}
             unseen={unseen}
             windows={windows.windows}
             workspaceOf={workspaceOf}

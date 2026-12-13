@@ -1,3 +1,6 @@
+import type { DrawPreview } from "@domicile-desktop/manganese-portal-dialog/useWindowPreview";
+import { useWindowPreview } from "@domicile-desktop/manganese-portal-dialog/useWindowPreview";
+import type { PreviewedWindow } from "@domicile-desktop/sdk/previewed-window";
 import type { GroupLayout } from "@domicile-desktop/sdk-component-library/AnimatedLayoutIcon";
 import { AnimatedLayoutIcon } from "@domicile-desktop/sdk-component-library/AnimatedLayoutIcon";
 import { PopupBoundary } from "@domicile-desktop/sdk-component-library/PopupBoundary";
@@ -7,8 +10,9 @@ import type { ReactElement, PointerEvent as ReactPointerEvent } from "react";
 import { Children, useContext, useMemo, useRef, useState } from "react";
 
 import { css, cva, cx } from "../styled-system/css";
-import { hstack, vstack } from "../styled-system/patterns";
+import { grid, hstack, vstack } from "../styled-system/patterns";
 import { grabCursorStyles } from "./grab-cursor-styles";
+import { hoverCardDelay } from "./hover-card";
 import { endsOwnAnimation } from "./own-animation";
 import { CROSSING, raised } from "./placement";
 import type { Rect } from "./rect";
@@ -57,6 +61,9 @@ const GROUP_NAMES: Record<Layout, string> = {
   [Layout.Stacking]: "Stack",
   [Layout.Tabbed]: "Tabs",
 };
+
+/** A window to draw in its tab's card, and what draws it. */
+export type TabPreview = { draw: DrawPreview; window: PreviewedWindow };
 
 type Props = {
   /**
@@ -135,6 +142,12 @@ type Props = {
   onMiddleClick?: (() => void) | undefined;
   /** A press on the bar, which starts a drag or selects a tab's window. */
   onPointerDown?: ((event: ReactPointerEvent<HTMLElement>) => void) | undefined;
+  /**
+   * What draws the window in its tab's card while the tab is hidden, or
+   * `undefined` for a card with no picture: a group's tab, or a page unloaded
+   * to free memory, which drawing it would load again.
+   */
+  preview?: TabPreview | undefined;
   rect: Rect;
   /**
    * The restack animation while the window trades places with another float.
@@ -192,6 +205,7 @@ export const TitleBar = ({
   onMiddleClick,
   onMotionEnded,
   onPointerDown,
+  preview,
   rect,
   restack,
   settler,
@@ -306,9 +320,12 @@ export const TitleBar = ({
     >
       <TabTooltip
         description={description}
+        dragging={dragging}
         isPrivate={isPrivate}
+        preview={preview}
         strip={strip}
         title={title}
+        width={rect.width}
       >
         <div
           className={cx(
@@ -397,9 +414,13 @@ const privateMark = (isPrivate: boolean) =>
   isPrivate ? { "data-domicile-private": "" } : {};
 
 /**
- * Shows a tab's whole title and its page's description while the pointer
- * rests on it, since a tab is cut to its slot. A window's own bar spans the
- * window, so it shows `children` alone.
+ * A tab's card: its whole title and its page's description while the pointer
+ * rests on it, since a tab is cut to its slot, and a hidden tab's window as it
+ * last drew itself. The open tab's window is on screen, so its card is text
+ * only. A window's own bar spans the window, so it shows `children` alone.
+ *
+ * It opens sooner on a narrower tab, whose title is cut shorter
+ * (`hoverCardDelay`), and stays shut while the tab is dragged.
  *
  * A tab is drawn outside its window's element, so it keeps its popups inside
  * its container itself.
@@ -407,15 +428,23 @@ const privateMark = (isPrivate: boolean) =>
 const TabTooltip = ({
   children,
   description,
+  dragging,
   isPrivate,
+  preview,
   strip,
   title,
+  width,
 }: {
   children: ReactElement;
   description: string | undefined;
+  /** Whether the tab is being dragged, under which its card stays shut. */
+  dragging: boolean;
   isPrivate: boolean;
+  preview: TabPreview | undefined;
   strip: StripPlace | undefined;
   title: string;
+  /** The tab's width, in px. */
+  width: number;
 }) =>
   strip === undefined ? (
     children
@@ -428,8 +457,13 @@ const TabTooltip = ({
             {description !== undefined && (
               <span className={summaryDescriptionStyles}>{description}</span>
             )}
+            {preview !== undefined && !strip.open && (
+              <TabPicture preview={preview} strip={strip} title={title} />
+            )}
           </span>
         }
+        delay={hoverCardDelay(width)}
+        disabled={dragging}
         trigger={children}
       />
     </PopupBoundary>
@@ -445,6 +479,41 @@ const tabOf = (
   } else {
     return tabbed === Layout.Tabbed ? "tabbed" : "stacked";
   }
+};
+
+/**
+ * A hidden tab's window as it last drew itself, in its card. The card mounts
+ * it only while open, so only a hover draws the window, and a reply for a tab
+ * no longer hovered is dropped with it (`useWindowPreview`). It keeps the
+ * window's shape while it draws, so the card does not grow when it arrives.
+ */
+const TabPicture = ({
+  preview,
+  strip,
+  title,
+}: {
+  preview: TabPreview;
+  strip: StripPlace;
+  title: string;
+}) => {
+  const frame = useWindowPreview(preview.window, preview.draw);
+  return (
+    <span
+      className={pictureStyles}
+      // Inline because the shape is the container's, at runtime: the window
+      // fills its container under the strip.
+      style={{
+        aspectRatio: `${String(strip.area.width)} / ${String(strip.area.height - strip.box.height)}`,
+      }}
+    >
+      {frame?.match({
+        Err: () => <span className={noPictureStyles}>No picture</span>,
+        Ok: (src) => (
+          <img alt={title} className={pictureImageStyles} src={src} />
+        ),
+      })}
+    </span>
+  );
 };
 
 /** The open tab's edge in `strip`. */
@@ -989,3 +1058,24 @@ const summaryTitleStyles = css({
 });
 
 const summaryDescriptionStyles = css({ color: "muted" });
+
+// As wide as the card grows, so the picture is larger than the title alone
+// would make it. The card's own width limit still caps it.
+const pictureStyles = grid({
+  backgroundColor: "skeleton",
+  borderRadius: "sm",
+  inlineSize: 88,
+  marginBlockStart: 1,
+  maxInlineSize: "full",
+  overflow: "hidden",
+  placeItems: "center",
+});
+
+const pictureImageStyles = css({
+  blockSize: "full",
+  display: "block",
+  inlineSize: "full",
+  objectFit: "cover",
+});
+
+const noPictureStyles = css({ color: "muted" });

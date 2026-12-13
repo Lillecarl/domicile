@@ -138,6 +138,20 @@ export const Shell = runManganese({
   screens (sway's `focused_workspace` / `active_workspace`).
 - On a switch the fill slides to the new workspace with a small bounce, and
   each number turns black as the fill passes under it.
+- Resting the pointer on a number opens the workspace's card, a bar tooltip
+  (`Tooltip`, `tone="overPhoto"`), as a tab's card opens over its tab:
+  - `Workspace 3`, then the title of each of its windows on one line each,
+    tiled ones first, then floating ones.
+  - Five lines of titles at most, under the name: past five titles, four
+    and `N more`.
+  - `No windows` for the shown workspace while it is empty.
+  - A private window's title is marked `data-domicile-private`, as in a tab's
+    card.
+  - Text only, with no picture.
+  - Closed while the overview is open, which shows every workspace's windows.
+- The titles come from `useWorkspaces().titles`, which the desktop fills from
+  `titlesByWorkspace`
+  (`@domicile-desktop/manganese-window-management/window-state`).
 
 ## Clock
 

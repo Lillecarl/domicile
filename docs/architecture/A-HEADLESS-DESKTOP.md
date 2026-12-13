@@ -49,6 +49,10 @@ device and no logind seat.
   - The compositor turns each desktop point into the engine's pixels by the
     display layout: scaled, and turned onto a rotated panel
     (`Screens::engine_pixel_of`).
+  - Headless maps that pixel back through the layout's desk rectangles into
+    the shell's window (`DeskHostPointOf`, DRM's `PointerInWindow`), so a
+    click lands on the right screen when a profile or a scale moves the desk
+    off the pixel row.
   - Keys go through xkb with the compositor's keymap.
   - No key repeat. A touch is the left button, one finger at a time.
   - Nested keeps the seat path: the host session delivers input.

@@ -80,8 +80,9 @@ bar item ──casting(host).start(target, Extend | Pick)──▶ backend (engi
 - The engine adds a `DisplaySnapshot` of type `NETWORK` for each to the DRM
   reading, with connector `virtual-<n>`. `DrmScreen` lists it like any
   display; `ModesetParamsFromSnapshots` skips it, so no CRTC lights.
-- `Screens` places it on the other monitors' top edge, centered, whatever
-  profile matched, moving them down to make room. Several sit in one row. The
+- A profile that names it (`virtual-<n>`) places it. Otherwise `Screens`
+  places it on the other monitors' top edge, centered, whatever profile
+  matched, moving them down to make room. Several sit in one row. The
   engine only lays out a row, so the compositor sends the layout itself. A
   headless desk of virtual monitors alone stays the engine's row.
 - A tty session only. Nested, the window is the desktop, so Extend is

@@ -159,7 +159,10 @@ fn checked(readout: &LockReadout) -> Result<(), Rule> {
                 None if *bus == Bus::System => {
                     return Err("a match on the system bus names its sender".into())
                 }
-                None if path.is_none() => return Err("a match names a sender or a path".into()),
+                // With no sender, the interface is what the deny list judges.
+                None if path.is_none() || interface.is_none() => {
+                    return Err("a match names a sender, or a path and an interface".into())
+                }
                 None => {}
             }
             match interface {
@@ -601,6 +604,6 @@ pub fn described(readouts: &Readouts) -> Vec<String> {
     readouts
         .entries()
         .iter()
-        .map(|readout| serde_json::to_string(readout).unwrap_or_default())
+        .map(|readout| serde_json::to_string(readout).expect("a readout serializes"))
         .collect()
 }

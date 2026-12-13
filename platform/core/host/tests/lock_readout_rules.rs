@@ -141,7 +141,12 @@ mod grammar {
         );
         refused(
             json!({"match": {"bus": "session", "member": "Changed"}}),
-            "a sender or a path",
+            "a sender, or a path and an interface",
+        );
+        // Every signal on the path, from any service, the Secret Service's too.
+        refused(
+            json!({"match": {"bus": "session", "path": "/org/freedesktop/secrets"}}),
+            "a sender, or a path and an interface",
         );
         passes(
             json!({"match": {"bus": "session", "path": "/org/mpris/MediaPlayer2",

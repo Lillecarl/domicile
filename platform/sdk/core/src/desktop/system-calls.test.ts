@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { FakeDomicileHost } from "../fake-host";
 import { PreviewedWindow } from "../previewed-window";
-import { Bus } from "../system";
+import { Bus, LockReadout, ReadoutWord } from "../system";
 import { desktop } from "./desktop";
 
 /** The requests sent through `callSystem`, parsed. */
@@ -128,5 +128,65 @@ describe("capture", () => {
     expect(requests(fake).map((request) => Object(request).call)).toStrictEqual(
       ["screenshot", "preview_window", "screen_record"],
     );
+  });
+});
+
+describe("session", () => {
+  it("sends the lock screen readouts as the compositor reads them", async () => {
+    const fake = new FakeDomicileHost();
+    const { session } = desktop(fake.host);
+    session
+      .setLockReadouts([
+        LockReadout.Call({
+          bus: Bus.Session,
+          destination: ReadoutWord.Under("org.mpris.MediaPlayer2."),
+          interface: "org.mpris.MediaPlayer2.Player",
+          member: "PlayPause",
+          path: "/org/mpris/MediaPlayer2",
+        }),
+        LockReadout.Match({ bus: Bus.System, member: "PropertiesChanged" }),
+        LockReadout.Spawn({
+          argv: [
+            ReadoutWord.Is("pactl"),
+            ReadoutWord.OneOf(["0", "1"]),
+            ReadoutWord.Name(),
+            ReadoutWord.Whole(9),
+          ],
+          env: { LANG: "C" },
+        }),
+      ])
+      .catch(never);
+    await Promise.resolve();
+
+    expect(requests(fake)).toStrictEqual([
+      {
+        call: "set_lock_readouts",
+        readouts: [
+          {
+            call: {
+              body: [],
+              bus: "session",
+              destination: { under: "org.mpris.MediaPlayer2." },
+              interface: "org.mpris.MediaPlayer2.Player",
+              member: "PlayPause",
+              path: "/org/mpris/MediaPlayer2",
+              signature: "",
+            },
+          },
+          { match: { bus: "system", member: "PropertiesChanged" } },
+          {
+            spawn: {
+              argv: [
+                { is: "pactl" },
+                { one_of: ["0", "1"] },
+                "name",
+                { whole: 9 },
+              ],
+              env: { LANG: "C" },
+            },
+          },
+        ],
+      },
+    ]);
   });
 });

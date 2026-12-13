@@ -79,6 +79,12 @@ def a_floating_browser_window():
     machine.wait_until_succeeds(
         "grep -q 'composites on the CPU' /tmp/domicile.log", timeout=WAIT)
     machine.wait_for_open_port(8000)
+    # For the failure dump: what the shell made of the page, and whether its
+    # page was embedded (a rare miss shows a page that never reached the
+    # screen).
+    machine.wait_until_succeeds(
+        in_the_desk("domicile set-log-level debug shell rendering windows"),
+        timeout=WAIT)
     # The engine answers once it has started, a while after the desk.
     machine.wait_until_succeeds(
         in_the_desk("domicile open http://127.0.0.1:8000/") + " >/tmp/open.log 2>&1",
@@ -141,9 +147,19 @@ try:
     box = meta_right_drag_resizes(box)
     meta_drag_moves(box)
 except Exception:
+    with tempfile.TemporaryDirectory() as directory:
+        dump = os.path.join(directory, "screen.ppm")
+        machine.send_monitor_command(f"screendump {dump} video0 0")
+        colors = Image.open(dump).convert("RGB").getcolors(1 << 24) or []
+    print("$ the screen's commonest colors (count, rgb)")
+    print(sorted(colors, reverse=True)[:6])
+    print("$ domicile list-windows --json")
+    print(machine.execute(in_the_desk("domicile list-windows --json") + " 2>&1")[1][:3000])
     machine.execute("systemctl stop getty@tty1.service; pkill -u alice; sleep 3")
     for command in [
         "cat /tmp/open.log",
+        "grep -aiE 'embed|frame sink|domicile-shell|\\[windows\\]' /tmp/domicile.log"
+        " | tail -40 | cut -c1-300 || true",
         "grep -aE '^(<[0-9]>)?domicile: ' /tmp/domicile.log | tail -20 | cut -c1-300 || true",
         "grep -E 'FATAL|Check failed|ERROR:.*domicile' /tmp/domicile.log | tail -6 | cut -c1-300 || true",
         "grep -E ' (WARN|ERROR) ' /tmp/domicile.log | tail -8 | cut -c1-200 || true",

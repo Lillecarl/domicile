@@ -1082,12 +1082,16 @@ export const createBrowserWindow = <Menu extends EventEmitter>(
       if (!this.owner.isOpen()) {
         return;
       }
-      toEngine({
-        channel,
-        message: toWire(message),
-        ports: ports.give(this.owner.id, transfer),
-        type: "ipc_post",
-        window: this.owner.id,
+      // Before any port moves: a message that won't go leaves them as they were.
+      const wire = toWire(message);
+      ports.give(this.owner.id, transfer, (names) => {
+        toEngine({
+          channel,
+          message: wire,
+          ports: names,
+          type: "ipc_post",
+          window: this.owner.id,
+        });
       });
     };
   }

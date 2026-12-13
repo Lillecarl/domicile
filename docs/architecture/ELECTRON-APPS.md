@@ -519,7 +519,10 @@ The host carries out the webContents members that act on the page with
   arrives on it over the socket as `port_message`; the host's `port_post`
   goes the other way. A port's name says who made it (`m1` by the main
   process, `r1` by the page), and `page_gone` tells the host that a new
-  document took the old one's ports.
+  document took the old one's ports. When the app sends both ends of one
+  channel away (VSCodium gives one to its extension host and the other to
+  its window), the host relays between the two. What a port's other end
+  sent before it went follows the message that names the port there.
 
 ### Requests
 

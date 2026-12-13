@@ -11,7 +11,7 @@ use std::sync::mpsc;
 use domicile_config::{ConfigError, DisplayOverride, OutputConfig};
 use domicile_protocol::DisplayChange;
 
-use crate::screens::connected;
+use crate::screens::{every_display, matched, virtual_monitors};
 use crate::DomicileCompositor;
 
 /// Where the Wayland thread tells a chrome connection thread whether a
@@ -98,10 +98,19 @@ impl DomicileCompositor {
     /// `domicile configure-display`'s changes over them.
     pub fn output_settings(&self) -> Result<OutputConfig, ConfigError> {
         let output = &self.config.current().output;
-        output.overridden(
-            &connected(&self.engine_displays, &self.vendors),
-            &self.display_overrides,
-        )
+        let virtuals = virtual_monitors(&self.engine_displays, &self.vendors);
+        // Changing a virtual monitor makes a profile that names it.
+        let changes_a_virtual = self.display_overrides.iter().any(|change| {
+            virtuals
+                .iter()
+                .any(|display| display.is_named(&change.display))
+        });
+        let displays = if changes_a_virtual {
+            every_display(&self.engine_displays, &self.vendors)
+        } else {
+            matched(output, &self.engine_displays, &self.vendors)
+        };
+        output.overridden(&displays, &self.display_overrides)
     }
 
     /// Change how the monitor `display` is set up, and lay the desktop out
@@ -119,7 +128,7 @@ impl DomicileCompositor {
                     .to_string(),
             );
         }
-        let monitors = connected(&self.engine_displays, &self.vendors);
+        let monitors = every_display(&self.engine_displays, &self.vendors);
         if monitors.is_empty() {
             return Err(
                 "no monitors have been read: a desktop in a window takes the window's size"

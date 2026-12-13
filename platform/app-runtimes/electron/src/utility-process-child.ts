@@ -11,12 +11,14 @@ import { z } from "zod";
 
 import type { MessagePortMain } from "./electron/message-port-main";
 import { createLinkedPorts } from "./electron/message-port-main";
+import { createNet } from "./electron/net";
 import type { UtilityMessage } from "./electron/utility-process";
 import { MODULE_HOOKS_VARIABLE } from "./electron/utility-process";
 import { readEnvironment } from "./environment";
 import {
   addUtilityProcessMembers,
   giveNodeModuleHooks,
+  giveUtilityModules,
 } from "./host-hand-offs";
 import { Priority, say } from "./journal";
 
@@ -93,6 +95,8 @@ if (modulePath === undefined) {
     },
   );
   addUtilityProcessMembers(parentPort);
+  // Electron's utility processes have no `net.WebSocket`.
+  giveUtilityModules(createNet(undefined));
   process.argv = [process.execPath, modulePath, ...args];
   // Not awaited at the top level: a message that comes while this module
   // still evaluates can be lost.

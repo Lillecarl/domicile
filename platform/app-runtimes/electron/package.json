@@ -241,6 +241,12 @@
         },
         "why": "host-hand-offs.ts copies Node's module loader with a registerHooks added, for module-hooks.ts to give the app files that import node:module instead of the builtin. It loads nothing itself."
       },
+      "Bun.plugin({ name: \"electron-utility\", setup: (build) => { for (const name of [\"electron\", \"electron/utility\"]) { build.module(name, () => ({ exports: { default: { net }, net }, loader: \"object\", })); } const watchdog = { start: (_pid: number) => undefined }; build.module(\"@vscode/native-watchdog\", () => ({ exports: { ...watchdog, default: watchdog }, loader: \"object\", })); }, })": {
+        "files": {
+          "src/host-hand-offs.ts": 1
+        },
+        "why": "host-hand-offs.ts answers a utility process's import of electron (and electron/utility) with Electron's net, and of @vscode/native-watchdog with a stand-in whose start does nothing (the real one starts a libuv thread, which crashes Bun), as virtual modules of objects (loader \"object\"): no string is run as code."
+      },
       "Bun.plugin({ name: \"electron\", setup: (build) => { // `default` for `import electron from \"electron\"`, which Electron's // CommonJS module answers with the whole module. const exports = { ...electron, default: electron }; for (const name of [\"electron\", \"electron/main\"]) { build.module(name, () => ({ exports, loader: \"object\" })); } }, })": {
         "files": {
           "src/run-app.ts": 1
@@ -301,6 +307,12 @@
         },
         "why": "host-hand-offs.ts hands Node's module loader to createRegisterHooks (module-hooks.ts), so an app's require('electron') and its other imports resolve to this runtime, in the main process (main.ts) and in a utility process (utility-process-child.ts); and its nodeResolver reads and swaps that loader's _resolveFilename for an app's registerHooks."
       },
+      "net: net: object": {
+        "files": {
+          "src/host-hand-offs.ts": 1
+        },
+        "why": "The net the electron-utility plugin exports: electron/net.ts's createNet, which utility-process-child.ts makes. An object, not code."
+      },
       "setup: (build) => { // `default` for `import electron from \"electron\"`, which Electron's // CommonJS module answers with the whole module. const exports = { ...electron, default: electron }; for (const name of [\"electron\", \"electron/main\"]) { build.module(name, () => ({ exports, loader: \"object\" })); } }": {
         "files": {
           "src/run-app.ts": 1
@@ -318,6 +330,12 @@
           "src/module-hooks.ts": 1
         },
         "why": "The node-module-hooks plugin's setup, written out in its Bun.plugin call: a virtual domicile:node-module whose exports are the copy of node:module with registerHooks its caller hands it (an object, not code), and an onLoad hook for each listed script, kept only if it is a .js or .mjs path (copied to plain strings first), whose contents are the file's own text with only its node:module specifier changed."
+      },
+      "setup: (build) => { for (const name of [\"electron\", \"electron/utility\"]) { build.module(name, () => ({ exports: { default: { net }, net }, loader: \"object\", })); } const watchdog = { start: (_pid: number) => undefined }; build.module(\"@vscode/native-watchdog\", () => ({ exports: { ...watchdog, default: watchdog }, loader: \"object\", })); }": {
+        "files": {
+          "src/host-hand-offs.ts": 1
+        },
+        "why": "The electron-utility plugin's setup, written out here: maps those three names to virtual modules whose exports are objects, never code from a string."
       },
       "WITH_HOOKS: WITH_HOOKS = \"domicile:node-module\"": {
         "files": {

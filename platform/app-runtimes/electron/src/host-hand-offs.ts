@@ -60,6 +60,33 @@ export const giveOriginalFs = (): void => {
 };
 
 /**
+ * Answers a utility process's imports as Electron's would: `electron` (and
+ * `electron/utility`) with `net`, which VS Code's shared process imports,
+ * and `@vscode/native-watchdog` with a stand-in that watches nothing. VS
+ * Code's extension host starts that one to exit when its parent goes, and
+ * polls its parent itself too; the real one starts a libuv thread, which
+ * crashes Bun. Virtual modules of objects, as `original-fs`, never code.
+ */
+export const giveUtilityModules = (net: object): void => {
+  Bun.plugin({
+    name: "electron-utility",
+    setup: (build) => {
+      for (const name of ["electron", "electron/utility"]) {
+        build.module(name, () => ({
+          exports: { default: { net }, net },
+          loader: "object",
+        }));
+      }
+      const watchdog = { start: (_pid: number) => undefined };
+      build.module("@vscode/native-watchdog", () => ({
+        exports: { ...watchdog, default: watchdog },
+        loader: "object",
+      }));
+    },
+  });
+};
+
+/**
  * Adds Electron's main-process members (electron/process.ts: type,
  * resourcesPath and the like) to the app's `process`, as Electron's has them.
  */

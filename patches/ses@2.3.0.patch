@@ -21,3 +21,16 @@ index 79ba96094162c6bebe23c64156b5ff04fd5d2656..f64915b4e562bf884769f29b163b43ce
      return ResultError;
    };
    const InitialError = makeErrorConstructor({ powers: 'original' });
+diff --git a/src/enablements.js b/src/enablements.js
+index 0000000000000000000000000000000000000000..0000000000000000000000000000000000000000 100644
+--- a/src/enablements.js
++++ b/src/enablements.js
+@@ -98,6 +98,8 @@ export const moderateEnablements = {
+     ...minEnablements['%FunctionPrototype%'],
+     constructor: true, // set by "regenerator-runtime"
+     bind: true, // set by "underscore", "express"
++    apply: true, // set by "vscode" (`Object.assign(fn, { apply, call })`)
++    call: true, // set by "vscode"
+   },
+ 
+   '%ErrorPrototype%': {

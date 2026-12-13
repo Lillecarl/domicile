@@ -17,9 +17,16 @@ import { z } from "zod";
 /** What `require` resolves under, as Node gives a resolve hook. */
 const REQUIRE_CONDITIONS = ["require", "node", "module-sync", "node-addons"];
 
-/** An ES import of `registerHooks` from `node:module`. */
-const IMPORTS_HOOKS =
-  /import\s*\{[^}]*\bregisterHooks\b[^}]*\}\s*from\s*["'](?:node:)?module["']/;
+/** An ES import from `node:module`, by name, default or namespace. */
+const IMPORTS_MODULE = /\bfrom\s*["'](?:node:)?module["']/;
+
+/**
+ * Whether `text` imports `node:module` and names `registerHooks`: as
+ * `import { registerHooks } from "node:module"`, or as VS Code's extension
+ * host does, `import m from "node:module"` then `m.registerHooks(…)`.
+ */
+const importsHooks = (text: string) =>
+  IMPORTS_MODULE.test(text) && /\bregisterHooks\b/.test(text);
 
 /** Where those scripts import `node:module` from instead. */
 const WITH_HOOKS = "domicile:node-module";
@@ -217,7 +224,7 @@ const scanDirectory = async (root: string): Promise<string[]> => {
       .map((entry) => join(entry.parentPath, entry.name));
     const importing = await Promise.all(
       scripts.map(async (path) =>
-        IMPORTS_HOOKS.test(await readFile(path, "latin1")) ? [path] : [],
+        importsHooks(await readFile(path, "latin1")) ? [path] : [],
       ),
     );
     return importing.flat();

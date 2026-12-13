@@ -11,7 +11,7 @@ use std::sync::mpsc;
 use domicile_config::{ConfigError, DisplayOverride, OutputConfig};
 use domicile_protocol::DisplayChange;
 
-use crate::screens::{every_display, matched, virtual_monitors};
+use crate::screens::{every_display, overridden};
 use crate::DomicileCompositor;
 
 /// Where the Wayland thread tells a chrome connection thread whether a
@@ -97,20 +97,12 @@ impl DomicileCompositor {
     /// The output settings the desktop is laid out by: the config's, with
     /// `domicile configure-display`'s changes over them.
     pub fn output_settings(&self) -> Result<OutputConfig, ConfigError> {
-        let output = &self.config.current().output;
-        let virtuals = virtual_monitors(&self.engine_displays, &self.vendors);
-        // Changing a virtual monitor makes a profile that names it.
-        let changes_a_virtual = self.display_overrides.iter().any(|change| {
-            virtuals
-                .iter()
-                .any(|display| display.is_named(&change.display))
-        });
-        let displays = if changes_a_virtual {
-            every_display(&self.engine_displays, &self.vendors)
-        } else {
-            matched(output, &self.engine_displays, &self.vendors)
-        };
-        output.overridden(&displays, &self.display_overrides)
+        overridden(
+            &self.config.current().output,
+            &self.display_overrides,
+            &self.engine_displays,
+            &self.vendors,
+        )
     }
 
     /// Change how the monitor `display` is set up, and lay the desktop out

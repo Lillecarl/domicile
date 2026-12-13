@@ -61,6 +61,7 @@ const FILES: [(Subsystem, &[&str]); 13] = [
             "domicile_desk_presenters",
             "gbm_wrapper",
             "display_list",
+            "headless_desk",
         ],
     ),
     (

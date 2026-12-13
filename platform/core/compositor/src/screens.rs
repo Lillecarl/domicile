@@ -12,7 +12,9 @@
 //! [`Screens::reloaded_into`] and [`Screens::replugged_into`] pick the source.
 //! See `docs/DISPLAYS.md`. Kept free of Smithay so it can be unit tested.
 
-use domicile_config::{ConfigError, Connected, Desk, Desktop, InputConfig, Layout, OutputConfig};
+use domicile_config::{
+    ConfigError, Connected, Desk, Desktop, DisplayOverride, InputConfig, Layout, OutputConfig,
+};
 use domicile_eis::barriers::Zone;
 use domicile_protocol::{
     AdaptiveSync as WireAdaptiveSync, DisplayHdr, DisplayInfo, DisplayTransform, MonitorInfo, Scale,
@@ -974,6 +976,33 @@ pub(crate) fn matched(
     } else {
         connected(displays, vendors)
     }
+}
+
+/// `output` with `overrides`, `domicile configure-display`'s changes, laid
+/// over the profile they apply to.
+///
+/// A change to a virtual monitor makes a profile that names it, so it is laid
+/// over every display. Any other is laid over the displays `output` matches
+/// ([`matched`]), so a TV that comes and goes with its cast still extends the
+/// desk.
+pub(crate) fn overridden(
+    output: &OutputConfig,
+    overrides: &[DisplayOverride],
+    displays: &[Display],
+    vendors: &Vendors,
+) -> Result<OutputConfig, ConfigError> {
+    let virtuals = virtual_monitors(displays, vendors);
+    let changes_a_virtual = overrides.iter().any(|change| {
+        virtuals
+            .iter()
+            .any(|display| display.is_named(&change.display))
+    });
+    let laid_over = if changes_a_virtual {
+        every_display(displays, vendors)
+    } else {
+        matched(output, displays, vendors)
+    };
+    output.overridden(&laid_over, overrides)
 }
 
 fn listed<'a>(displays: impl Iterator<Item = &'a Display>, vendors: &Vendors) -> Vec<Connected> {
@@ -2999,6 +3028,62 @@ mod tests {
         ] } ] } }"#;
 
         assert!(!output(beside).matches(&every_display(&plugged_in(), &unspelled())));
+    }
+
+    #[test]
+    fn configure_display_finds_a_virtual_monitor() {
+        let displays = [a_pane(1, (0, 0), (600, 400))];
+
+        assert!(every_display(&displays, &unspelled())
+            .iter()
+            .any(|display| display.is_named("virtual-1")));
+    }
+
+    #[test]
+    fn a_change_to_a_virtual_monitor_places_it() {
+        // Laid over the monitors alone, which a headless desk has none of,
+        // the change would name nothing.
+        let displays = [
+            a_pane(1, (0, 0), (600, 400)),
+            a_pane(2, (600, 0), (1280, 720)),
+        ];
+        let doubled = [DisplayOverride {
+            display: "virtual-2".to_string(),
+            scale: Some(2.0),
+            ..DisplayOverride::default()
+        }];
+
+        let laid_out = overridden(&output("{}"), &doubled, &displays, &unspelled())
+            .expect("the change should apply");
+        let placed = Screens::nested()
+            .replugged_into(&displays, &laid_out, &unspelled(), &[])
+            .expect("the profile should be applicable")
+            .expect("the change makes a profile");
+
+        assert_eq!(
+            placed
+                .outputs()
+                .map(|output| (output.name.as_str(), output.logical))
+                .collect::<Vec<_>>(),
+            vec![("virtual-1", (600, 400)), ("virtual-2", (640, 360))]
+        );
+    }
+
+    #[test]
+    fn a_change_to_a_monitor_leaves_a_tv_extending_the_desk() {
+        let mut displays = plugged_in();
+        displays.push(a_tv());
+        let doubled = [DisplayOverride {
+            display: "drm-1".to_string(),
+            scale: Some(2.0),
+            ..DisplayOverride::default()
+        }];
+
+        let laid_out = overridden(&output("{}"), &doubled, &displays, &unspelled())
+            .expect("the change should apply");
+
+        assert!(laid_out.matches(&connected(&displays, &unspelled())));
+        assert!(!laid_out.matches(&every_display(&displays, &unspelled())));
     }
 
     #[test]

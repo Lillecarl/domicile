@@ -84,7 +84,8 @@ bar item ──casting(host).start(target, Extend | Pick)──▶ backend (engi
   places it on the other monitors' top edge, centered, whatever profile
   matched, moving them down to make room. Several sit in one row. The
   engine only lays out a row, so the compositor sends the layout itself. A
-  headless desk of virtual monitors alone stays the engine's row.
+  headless desk of virtual monitors alone stays the engine's row, unless a
+  profile names them.
 - A tty session only. Nested, the window is the desktop, so Extend is
   unavailable.
 - The browser opens a desk window on it as on any display. Its GPU window has

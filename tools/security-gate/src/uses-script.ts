@@ -23,7 +23,15 @@ import {
 import { HOST_EXPOSER_CALLERS } from "./host-exposers";
 import { isUncounted } from "./package-of";
 import type { CodeList, Use } from "./use";
-import { COMPUTED, collapsed, namesEnviron } from "./use";
+import {
+  COMPUTED,
+  CPP,
+  collapsed,
+  GN,
+  namesEnviron,
+  RUST,
+  SCRIPT,
+} from "./use";
 
 /** A syntax tree node, as oxc gives it. */
 type Node = {
@@ -469,6 +477,21 @@ const LEAVES = /(?:^|\/)node_modules(?:\/|$)|^[^.].*?\/\.\.?(?:\/|$)/u;
  */
 const SCRIPT_PATH =
   /^(?:\.\/)?(?:[\w@+-][\w@+-]*(?:\.[\w@+-]+)*\/)*[\w@+-]+(?:\.[\w@+-]+)*\.[cm]?[jt]sx?$/u;
+/**
+ * Whether `module`, imported from the file at `path`, names a file the gate
+ * reads only as Rust, C++ or GN (./uses `readerOf`), which bun, loading it,
+ * runs as a script: `require("./x.rs")`.
+ */
+const readAsOtherCode = (path: string, module: string): boolean => {
+  const target = /^\.\.?(?:\/|$)/u.test(module)
+    ? posix.join(posix.dirname(path), module)
+    : module;
+  return (
+    !SCRIPT.test(target) &&
+    (RUST.test(target) || CPP.test(target) || GN.test(target))
+  );
+};
+
 /**
  * A specifier or path as the file it may name, compared without case: no
  * query or hash, trailing `/`, folder's `index` or script extension, each
@@ -2518,6 +2541,17 @@ export const scriptUses = (
     if (reachesUncounted(own, module, uncountedPackages)) {
       // Shipped code running a test, fixture or the website's file, whose
       // uses but eval no policy counts.
+      uses.push({ at: node.start, entry: source(node), key: "loadsCode" });
+    }
+    const options = child(node, "options");
+    const attributes = children(node, "attributes");
+    const asData =
+      node.type === "ImportExpression"
+        ? options !== undefined && optionsReadData(options)
+        : attributes.length > 0 && attributesReadData(attributes);
+    if (!asData && readAsOtherCode(own, module)) {
+      // Bun runs a file of any name as a script, but the gate reads one
+      // named like Rust, C++ or GN only as that.
       uses.push({ at: node.start, entry: source(node), key: "loadsCode" });
     }
     if (!PLAIN_SPECIFIER.test(module) || LEAVES.test(module)) {
@@ -5438,7 +5472,9 @@ export const scriptUses = (
     const address = resolved ? literal : stringOf(bare);
     return (
       address !== undefined &&
-      (RELATIVE_SCRIPT.test(address) || alsoRooted?.test(address) === true)
+      (RELATIVE_SCRIPT.test(address) || alsoRooted?.test(address) === true) &&
+      // One named like Rust, C++ or GN runs, but the gate reads it as that.
+      !readAsOtherCode(own, address.startsWith(".") ? address : `./${address}`)
     );
   };
 

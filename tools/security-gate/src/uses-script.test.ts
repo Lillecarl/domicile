@@ -1710,6 +1710,33 @@ describe(scriptUses, () => {
     ]);
   });
 
+  it("reads an import of a file named like Rust, C++ or GN, which bun runs as a script, as code it can't see", () => {
+    expect(
+      read(
+        [
+          'require("./x.rs");',
+          'import "./BUILD.gn";',
+          'await import("./lib/y.h");',
+          'export * from "pkg/z.cc";',
+          'import t from "./x.rs" with { type: "text" };',
+          'await import("./x.gni", { with: { type: "text" } });',
+          'import j from "./x.rs.ts";',
+          'new Worker("./w.rs");',
+          'new Worker(import.meta.resolve("./w.h"));',
+          'new Worker("BUILD.gn", { type: "module" });',
+        ].join("\n"),
+      ),
+    ).toEqual([
+      'loadsCode require("./x.rs")',
+      'loadsCode import "./BUILD.gn";',
+      'loadsCode import("./lib/y.h")',
+      'loadsCode export * from "pkg/z.cc";',
+      'eval new Worker("./w.rs")',
+      'eval new Worker(import.meta.resolve("./w.h"))',
+      'eval new Worker("BUILD.gn", { type: "module" })',
+    ]);
+  });
+
   it("passes the global's look-alikes: a shadowing binding, typeof and what loads nothing", () => {
     expect(
       read(

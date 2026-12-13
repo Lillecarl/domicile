@@ -18,8 +18,22 @@ const LISTS = path.join(
   "../../../../platform/core/protocol/wire/lock-screen-readout-lists.jsonl",
 );
 
+/** The request `setLockReadouts` sends for `library`'s recorded list. */
+export const setLockReadoutsRequest = (library: string): unknown => ({
+  call: "set_lock_readouts",
+  readouts: exportedReadouts(library),
+});
+
+/** The `callSystem` requests among a `FakeDomicileHost`'s `calls`, parsed. */
+export const systemRequests = (
+  calls: readonly (readonly unknown[])[],
+): unknown[] =>
+  calls
+    .filter(([method]) => method === "callSystem")
+    .map(([, , line]) => JSON.parse(String(line)));
+
 /** The list recorded as `library`'s export, as `set_lock_readouts` carries it. */
-export const exportedReadouts = (library: string): unknown[] => {
+const exportedReadouts = (library: string): unknown[] => {
   const lists = readFileSync(LISTS, "utf8")
     .split("\n")
     .filter((line) => line !== "")

@@ -3168,7 +3168,8 @@ pub enum ReadoutWord {
     Name,
     /// A whole number from 0 to this: ASCII digits in an argv, an unsigned
     /// integer in a body.
-    Whole(u64),
+    // The engine writes one above `i32::MAX` as a double: `4294967295.0`.
+    Whole(#[serde(deserialize_with = "whole_number")] u64),
     /// A well-known bus name below this prefix, which ends in `.`. Only as a
     /// call's destination.
     Under(String),

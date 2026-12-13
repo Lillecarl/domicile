@@ -963,10 +963,13 @@ mod tests {
             assert_eq!(*reloaded.readouts(), battery());
         }
 
-        /// A list sent as the desk locks is in force before it is locked, or
-        /// refused: never set after.
+        /// A smoke test: a list sent as the desk locks is in force before it is
+        /// locked, or refused, never set after. It cannot force the
+        /// interleaving, so it catches a broken `set_readouts` only on a run
+        /// that hits the window. The guarantee is that one mutex covers the
+        /// unlocked check and the swap.
         #[test]
-        fn a_list_racing_the_lock_lands_before_it_or_not_at_all() {
+        fn a_list_racing_the_lock_smoke_test() {
             for _ in 0..200 {
                 let (mut lock, _) = desk();
                 let seen = lock.seen();

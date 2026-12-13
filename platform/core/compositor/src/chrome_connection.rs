@@ -434,13 +434,10 @@ fn read_chrome_messages(
     })
     .setting_lock_readouts_with({
         let hub = hub.clone();
-        move |readouts| match hub.lock.get() {
-            Some(seen) => seen.set_readouts(readouts),
-            None => Err(SystemError {
-                kind: SystemErrorKind::Other,
-                message: "the lock has not started".into(),
-            }),
-        }
+        // A shell sends its list once, at start, which can come before
+        // `run` hands the hub the lock state: wait for it rather than drop
+        // the list.
+        move |readouts| hub.lock.wait().set_readouts(readouts)
     });
     let mut ready = false;
     // Whether this connection is in the broadcast list. Separate from `ready`

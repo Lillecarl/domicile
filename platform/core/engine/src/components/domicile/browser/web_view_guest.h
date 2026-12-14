@@ -25,6 +25,7 @@
 #include "components/content_settings/core/browser/content_settings_observer.h"
 #include "components/content_settings/core/browser/host_content_settings_map.h"
 #include "components/domicile/browser/browser_profiles.h"
+#include "components/domicile/browser/given_captures.h"
 #include "components/domicile/browser/guest_dialogs.h"
 #include "components/domicile/browser/screen_choice.h"
 #include "components/domicile/browser/web_view_partition.h"
@@ -1795,6 +1796,9 @@ class WebViewGuest : public mojom::WebViewGuest,
   // of their own. Each leaves when the page is answered.
   std::map<int, std::unique_ptr<ScreenChoice>> screen_choices_;
   int next_screen_choice_ = 0;
+
+  // The cameras and microphones the shell let the current page capture.
+  GivenCaptures given_captures_;
 
   // Invalidated when the page links another icon or commits, so a read of
   // the last one reports nothing.

@@ -856,6 +856,8 @@ source_set("web_view_guest") {
     ":extension_tray_entry",
     ":file_choice",
     ":frame_edits",
+    # What the shell let the page capture (CheckMediaAccessPermission).
+    ":given_captures",
     ":guest_dialogs",
     ":history_menu",
     ":page_matches",
@@ -960,6 +962,22 @@ source_set("device_choices") {
   ]
 
   deps = [ "//base" ]
+}
+
+# The devices the shell let a <webview>'s page capture. Its own target for the
+# reason :file_choice is one: it needs no browser, which is where its tests
+# are.
+source_set("given_captures") {
+  sources = [
+    "browser/given_captures.cc",
+    "browser/given_captures.h",
+  ]
+
+  public_deps = [
+    "//third_party/blink/public/common",
+    "//third_party/blink/public/mojom:mojom_platform",
+    "//url",
+  ]
 }
 
 # How a <webview>'s permissions map to Chrome's. Its own target beside
@@ -2166,6 +2184,7 @@ source_set("unit_tests") {
     "browser/spellcheck_settings_unittest.cc",
     "browser/file_choice_unittest.cc",
     "browser/frame_sink_broker_unittest.cc",
+    "browser/given_captures_unittest.cc",
     "browser/guest_dialogs_unittest.cc",
     "browser/history_menu_unittest.cc",
     "browser/identity_dialog_unittest.cc",
@@ -2241,6 +2260,8 @@ source_set("unit_tests") {
     ":browser_window_listing",
     ":color_scheme",
     ":command_protocol",
+    # The domicile scheme, which GivenCapturesTest registers.
+    ":common",
     ":context_menu",
     ":control_channel",
     ":cursor_display",
@@ -2281,6 +2302,7 @@ source_set("unit_tests") {
     ":host_lines",
     ":spellcheck_settings",
     ":forwarded_keys",
+    ":given_captures",
     ":guest_dialogs",
     ":held_chords",
     ":history_menu",

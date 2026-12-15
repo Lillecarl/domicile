@@ -27,6 +27,18 @@ const STARTS =
   /^(?:LaunchProcess|GetAppOutput\w*|execl|execlp|execle|execv|execvp|execve|execveat|execvpe|fexecve|posix_spawn|posix_spawnp|pidfd_spawnp?|wordexp|system|popen|fork|vfork)$/u;
 
 /**
+ * libc's own ways onto the network, past Chromium's: a socket (of any family
+ * but a local one, see `LOCAL_FAMILY`), name lookups, which send DNS
+ * queries, and the BSD remote shells' (`rcmd`, `rresvport`, `rexec`), under libc's own prefixes too (`__socket`). A connection or a
+ * datagram needs such a socket first, so `connect` and `sendto` don't count
+ * by themselves.
+ */
+const NETWORK_CALLS =
+  /^_*(?:libc_)?(?:socket|getaddrinfo(?:_a)?|getnameinfo|gethostbyname2?(?:_r)?|gethostbyaddr(?:_r)?|res_n?(?:query|querydomain|search|send|mkquery)|i?r(?:cmd|resvport|exec|userok)(?:_af)?)$/u;
+/** A socket's family that stays on this machine: a Unix socket. */
+const LOCAL_FAMILY = /^(?:AF|PF)_(?:UNIX|LOCAL)$/u;
+
+/**
  * Whether `name` reads one environment variable: `getenv` under any prefix
  * or case (`__libc_secure_getenv`, `uv_os_getenv`, `PR_GetEnv`), or
  * Chromium's `GetVar`/`HasVar`.
@@ -136,6 +148,13 @@ const FALLBACK: readonly LinePattern[] = [
     pattern:
       /"(?:[^"\n]*\/)?environ(?!\w)[^"\n]*"|\b(?:\w+_)?_{0,2}environ\b(?!")/gu,
     use: (_match, at) => ({ at, entry: COMPUTED, key: "env" }),
+  },
+  {
+    // libc's sockets and name lookups (`NETWORK_CALLS`), by name alone: a
+    // macro's body can't show a socket's family.
+    pattern:
+      /\b_*(?:libc_)?(?:socket|getaddrinfo(?:_a)?|getnameinfo|gethostby(?:name2?|addr)(?:_r)?|res_n?(?:query|querydomain|search|send|mkquery)|i?r(?:cmd|resvport|exec|userok)(?:_af)?)\b/gu,
+    use: (_match, at) => ({ at, key: "network" }),
   },
   {
     pattern:
@@ -345,6 +364,574 @@ const handedOn = (node: Node): Use => {
   };
 };
 
+/** Where a name declared directly inside one of these is seen. */
+const SCOPES = new Set([
+  "translation_unit",
+  "declaration_list",
+  "compound_statement",
+  "field_declaration_list",
+  "if_statement",
+  "for_statement",
+  "for_range_loop",
+  "while_statement",
+  "switch_statement",
+  "catch_clause",
+  "lambda_expression",
+  "template_declaration",
+  "requires_expression",
+]);
+
+/**
+ * The node a declared name (`isDeclared`) is seen in: a parameter in its own
+ * function's body (only in its parameter list, for a prototype's); anything
+ * else in its nearest scope (`if (int x = …)` in that `if` alone).
+ */
+const scopeOf = (declared: Node): Node | null => {
+  let node = declared.parent;
+  while (node !== null) {
+    if (node.type === "parameter_list") {
+      if (node.parent?.type === "catch_clause") {
+        return node.parent;
+      }
+      // `int (*f(int a))(int socket, int, int)`: the parameters of the
+      // function type `f` returns, seen in that list alone.
+      const inner = node.parent?.childForFieldName("declarator");
+      if (
+        inner != null &&
+        descendants(inner, () => false).some((around) =>
+          /function_declarator$/u.test(around.type),
+        )
+      ) {
+        return node;
+      }
+      let declarator = node.parent;
+      while (
+        declarator !== null &&
+        /^(?:function|abstract_function|pointer|reference|parenthesized|attributed|qualified)_declarator$/u.test(
+          declarator.type,
+        )
+      ) {
+        const owner = declarator.parent;
+        if (
+          (owner?.type === "function_definition" ||
+            owner?.type === "lambda_expression") &&
+          owner.childForFieldName("declarator")?.equals(declarator) === true
+        ) {
+          return owner;
+        }
+        declarator = owner;
+      }
+      return node;
+    }
+    if (SCOPES.has(node.type)) {
+      return node;
+    }
+    node = node.parent;
+  }
+  return null;
+};
+
+/**
+ * Whether `node`, named by a statement the grammar reads as a declaration
+ * with no initializer, may be an expression the compiler reads instead:
+ * `opener * socket;`, `opener & socket;`, `opener (socket);` (an object's
+ * operator or call) or `a < b > socket;` (a comparison), each handing
+ * `socket` on. Its type is a name the reader can't see as a type.
+ */
+const mayBeExpression = (node: Node): boolean => {
+  let declarator = node;
+  while (
+    declarator.parent !== null &&
+    (/^(?:reference|pointer|parenthesized)_declarator$/u.test(
+      declarator.parent.type,
+    ) ||
+      // `opener * socket[1];`: `(opener * socket)[1]`.
+      (declarator.parent.type === "array_declarator" &&
+        declarator.parent
+          .childForFieldName("declarator")
+          ?.equals(declarator) === true))
+  ) {
+    declarator = declarator.parent;
+  }
+  // `opener * socket = 0;`: `(opener * socket) = 0`.
+  if (
+    declarator.parent?.type === "init_declarator" &&
+    declarator.parent.childForFieldName("declarator")?.equals(declarator) ===
+      true
+  ) {
+    declarator = declarator.parent;
+  }
+  const statement = declarator.parent;
+  const type = statement?.childForFieldName("type");
+  return (
+    // A block's or the file's statement, or a prototype's parameter
+    // (`int v(opener & socket);` is a variable `v`, initialized).
+    (statement?.type === "declaration" ||
+      (statement !== null &&
+        /^(?:optional_|variadic_)?parameter_declaration$/u.test(
+          statement.type,
+        ) &&
+        statement.parent?.type === "parameter_list" &&
+        scopeOf(node)?.equals(statement.parent) === true)) &&
+    // `const T x`, `static T x`: no expression starts so (unlike GNU's
+    // `__extension__`, which the grammar reads as a qualifier).
+    !statement.namedChildren.some(
+      (child) =>
+        (child?.type === "type_qualifier" ||
+          child?.type === "storage_class_specifier") &&
+        DECLARATION_ONLY.has(child.text),
+    ) &&
+    // A type of the language's own (`int`, `auto`, `struct S`), which no
+    // macro can be (a `#define` of a keyword counts). Any other name may be
+    // a macro (`#define T opener *`), an object (`opener * socket;`) or a
+    // comparison (`a < 1 > socket = 0;`).
+    !languageType(type)
+  );
+};
+
+/**
+ * Whether `type` is the language's own, which no object or macro can be
+ * (a `#define` of a keyword counts): `int`, `unsigned long`, `auto`,
+ * `struct S`, `typename T::x`. The grammar's other "primitive" types
+ * (`size_t`, `int8_t`) are plain names.
+ */
+const languageType = (type: Node | null | undefined): boolean =>
+  type != null &&
+  (((type.type === "primitive_type" || type.type === "sized_type_specifier") &&
+    type.text
+      .split(/\s+/u)
+      .every((word) =>
+        /^(?:bool|char|char8_t|char16_t|char32_t|wchar_t|int|float|double|void|signed|unsigned|long|short)$/u.test(
+          word,
+        ),
+      )) ||
+    /^(?:placeholder_type_specifier|struct_specifier|class_specifier|union_specifier|enum_specifier|dependent_type)$/u.test(
+      type.type,
+    ));
+
+/**
+ * Whether `node` is a name a declaration gives: `isDeclared`'s, or one
+ * under declarators (a reference's, an array's), a member's or a range
+ * `for`'s.
+ */
+const declaresName = (node: Node): boolean => {
+  if (node.type !== "identifier" && node.type !== "field_identifier") {
+    return false;
+  }
+  if (mayBeExpression(node)) {
+    return false;
+  }
+  if (isDeclared(node)) {
+    return true;
+  }
+  // `const T& socket`, `int (*socket)(int)`, `char socket[2]`: the name
+  // inside the declarators that give its type.
+  let declarator = node;
+  let parent = node.parent;
+  while (
+    parent !== null &&
+    /^(?:reference|pointer|array|parenthesized|attributed|function)_declarator$/u.test(
+      parent.type,
+    ) &&
+    (parent.type === "reference_declarator" ||
+      parent.type === "parenthesized_declarator" ||
+      parent.childForFieldName("declarator")?.equals(declarator) === true)
+  ) {
+    declarator = parent;
+    parent = parent.parent;
+  }
+  return (
+    parent !== null &&
+    /^(?:(?:optional_|variadic_)?parameter_declaration|declaration|field_declaration|init_declarator|for_range_loop)$/u.test(
+      parent.type,
+    ) &&
+    parent.childForFieldName("declarator")?.equals(declarator) === true
+  );
+};
+
+/**
+ * Whether `node`, a declared name, is a variable whose symbol is its plain
+ * name, which the linker binds to libc's function of that name
+ * (`extern char socket[];` is its code): `extern` (in a block too), in an
+ * `extern "C"` block, or a global variable neither `static` nor `const`.
+ */
+const hasLinkage = (node: Node): boolean => {
+  let declaration = node.parent;
+  while (declaration !== null && /declarator$/u.test(declaration.type)) {
+    declaration = declaration.parent;
+  }
+  if (declaration?.type !== "declaration") {
+    return false;
+  }
+  const specifiers = declaration.namedChildren.filter(
+    (child) =>
+      child?.type === "storage_class_specifier" ||
+      child?.type === "type_qualifier",
+  );
+  if (specifiers.some((child) => child?.text === "extern")) {
+    return true;
+  }
+  let around = declaration.parent;
+  while (around?.type.startsWith("preproc_")) {
+    around = around.parent;
+  }
+  for (let up = around; up !== null; up = up.parent) {
+    if (up.type === "linkage_specification") {
+      return true;
+    }
+  }
+  return (
+    around?.type === "translation_unit" &&
+    !specifiers.some((child) =>
+      /^(?:static|const|constexpr)$/u.test(child?.text ?? ""),
+    )
+  );
+};
+
+/**
+ * Whether `node`, a declared name, names a function, or may (`int socket(int,
+ * int, int);`, `friend int (socket)(…)`, `F socket;` for a function type
+ * `F`): a redeclaration of libc's own, once
+ * `sys/socket.h` gives it C linkage, so no local of another kind.
+ */
+const declaresFunction = (node: Node): boolean => {
+  let parent = node.parent;
+  while (
+    parent?.type === "parenthesized_declarator" ||
+    parent?.type === "attributed_declarator" ||
+    parent?.type === "qualified_identifier"
+  ) {
+    parent = parent.parent;
+  }
+  if (parent?.type === "function_declarator" || hasLinkage(node)) {
+    return true;
+  }
+  // `connector_factory socket;`, `decltype(f) socket;`: a type the reader
+  // can't see may be a function's, which declares one by that name. Only a
+  // built-in or deduced type, an initializer or a storage class below makes
+  // it a variable.
+  // `static` (or `thread_local`, `register`, `mutable`) declares no libc
+  // function: a function so declared is a member, or the file's own.
+  const type = parent?.childForFieldName("type");
+  return (
+    (parent?.type === "declaration" || parent?.type === "field_declaration") &&
+    // (`typename T::f socket;` may name a function type.)
+    !(languageType(type) && type?.type !== "dependent_type") &&
+    !parent.namedChildren.some(
+      (child) =>
+        child?.type === "storage_class_specifier" &&
+        /^(?:static|thread_local|register|mutable)$/u.test(child.text),
+    )
+  );
+};
+
+/**
+ * Whether `node` is a header's include guard (`#ifndef A_H_` then
+ * `#define A_H_`, around all else but comments): a branch the compiler
+ * reads, as nothing before it can define the name, or else reads none of
+ * the file. A command line's `-D`
+ * or `-include` is the build's flags, read as native already.
+ */
+const isIncludeGuard = (node: Node): boolean => {
+  const name = node.childForFieldName("name");
+  const [, define] = node.namedChildren;
+  return (
+    node.type === "preproc_ifdef" &&
+    node.child(0)?.text === "#ifndef" &&
+    node.parent?.type === "translation_unit" &&
+    node.parent.namedChildren
+      .slice(
+        0,
+        node.parent.namedChildren.findIndex((c) => c?.equals(node)),
+      )
+      .every((before) => before?.type === "comment") &&
+    define?.type === "preproc_def" &&
+    define.childForFieldName("name")?.text === name?.text &&
+    // The whole file: a guard the compiler drops (`#ifndef __linux__`)
+    // drops every use too.
+    node.parent.namedChildren
+      .slice(node.parent.namedChildren.findIndex((c) => c?.equals(node)) + 1)
+      .every((after) => after?.type === "comment")
+  );
+};
+
+/**
+ * Whether `node` sits in a branch of `#if`, `#ifdef` or `#else` other than
+ * an include guard: one the compiler may drop, whose declarations can't be
+ * trusted to shadow anything.
+ */
+const inBranch = (node: Node): boolean => {
+  for (let around = node.parent; around !== null; around = around.parent) {
+    if (
+      /^preproc_(?:if|ifdef|else|elif|elifdef)$/u.test(around.type) &&
+      !isIncludeGuard(around)
+    ) {
+      return true;
+    }
+  }
+  return false;
+};
+
+/**
+ * Where `node`, a declared name in `scope`, is first seen: a parameter after its whole declaration, default and all
+ * (`f(int (*p)(…) = &socket, int socket)`: the default is libc's); a range
+ * `for`'s name in its body alone (`for (auto socket : {&socket})`); any
+ * other name, a class's member too, after itself (`int x = x;` is its own;
+ * `static constexpr auto p = &socket;` before a member `socket` is libc's).
+ */
+const seenFrom = (node: Node): number => {
+  for (let around = node.parent; around !== null; around = around.parent) {
+    if (/parameter_declaration$/u.test(around.type)) {
+      return around.endIndex;
+    } else if (around.type === "for_range_loop") {
+      return around.childForFieldName("body")?.startIndex ?? around.endIndex;
+    } else if (!/_declarator$/u.test(around.type)) {
+      break;
+    }
+  }
+  return node.endIndex;
+};
+
+/** The names of the macros `root` defines. */
+const macrosOf = (root: Node): Set<string> =>
+  new Set(
+    descendants(root, () => false)
+      .filter(({ type }) => /^preproc_(?:def|function_def)$/u.test(type))
+      .flatMap((macro) => macro.childForFieldName("name")?.text ?? []),
+  );
+
+/** The statement, member or parameter `node` is in. */
+const statementOf = (node: Node): Node => {
+  let statement = node;
+  while (
+    statement.parent !== null &&
+    !/^(?:compound_statement|translation_unit|declaration_list|field_declaration_list|parameter_list)$/u.test(
+      statement.parent.type,
+    )
+  ) {
+    statement = statement.parent;
+  }
+  return statement;
+};
+
+/**
+ * Whether the statement declaring `node`, or the one before it, doesn't
+ * parse (`ONLY(0) int socket = 0;`, `M() else int socket = 0;`): a macro
+ * there may take the declaration into a scope of its own. Or whether the
+ * statement names one of the file's `macros` (`const struct S socket;`,
+ * where `S` ends the declaration and hands `socket` on).
+ */
+const afterBrokenSyntax = (
+  node: Node,
+  macros: ReadonlySet<string>,
+): boolean => {
+  const statement = statementOf(node);
+  // A directive between is gone by the time the compiler reads the
+  // statements (`if (1)`, `#undef X`, `int socket = 0;`).
+  let before = statement.previousNamedSibling;
+  while (
+    before !== null &&
+    !before.hasError &&
+    (before.type === "comment" || before.type.startsWith("preproc_"))
+  ) {
+    before = before.previousNamedSibling;
+  }
+  return (
+    statement.hasError ||
+    before?.hasError === true ||
+    (macros.size > 0 &&
+      descendants(statement, () => false).some(
+        (part) => part.childCount === 0 && macros.has(part.text),
+      ))
+  );
+};
+
+/**
+ * Where each name a declaration in `root` gives (`declaresName`) but a
+ * function's, or one in a preprocessor branch (`inBranch`), is seen from: by its scope (`scopeOf`) and name, the first
+ * place in it the name is seen (`seenFrom`).
+ */
+const declaredNames = (
+  root: Node,
+  macros: ReadonlySet<string>,
+): Map<string, number> => {
+  const names = new Map<string, number>();
+  for (const node of descendants(root, () => false)) {
+    const scope =
+      declaresName(node) &&
+      !declaresFunction(node) &&
+      !inBranch(node) &&
+      // `int S::socket = 0;`: declared in `S`, not here.
+      node.parent?.type !== "qualified_identifier" &&
+      !afterBrokenSyntax(node, macros)
+        ? scopeOf(node)
+        : null;
+    if (scope !== null) {
+      const key = `${scope.id}\n${node.text}`;
+      const from = seenFrom(node);
+      names.set(key, Math.min(names.get(key) ?? from, from));
+      // That the name is declared at all, so a file that declares none
+      // looks for none.
+      names.set(node.text, 0);
+    }
+  }
+  return names;
+};
+
+/**
+ * Whether `use`, an unqualified name, names something this file declares
+ * (`declared`, from `declaredNames`; `seen`, where blocks first name it, kept
+ * between calls for one name) around it, a local, a parameter or a
+ * member named `socket`, rather than libc's function: a declaration of that
+ * name in the scope nearest `use`, seen where `use` is (`seenFrom`).
+ */
+const declaredAround = (
+  declared: ReadonlyMap<string, number>,
+  use: Node,
+  seen: Map<number, number>,
+): boolean => {
+  if (!declared.has(use.text)) {
+    return false;
+  }
+  // The scope declaring it, unless a scope in between names it before
+  // `use` (`{ DECL(socket); auto p = socket; }`: a macro the reader can't
+  // see as declaring libc's function there). A block that is the outermost
+  // of the declaring function or statement can't: redeclaring the name
+  // there is an error.
+  const between: Node[] = [];
+  for (let scope = use.parent; scope !== null; scope = scope.parent) {
+    const from = declared.get(`${scope.id}\n${use.text}`);
+    if (from !== undefined && from <= use.startIndex) {
+      return !between.some(
+        (block) =>
+          // A namespace another block or file can add to, or a class whose
+          // base can bring the name in.
+          block.type === "declaration_list" ||
+          (block.type === "field_declaration_list" &&
+            block.parent?.namedChildren.some(
+              (part) => part?.type === "base_class_clause",
+            ) === true) ||
+          (!(
+            block.type === "compound_statement" &&
+            block.parent?.equals(scope) === true &&
+            OUTERMOST_BLOCK_OF.has(scope.type)
+          ) &&
+            firstMention(block, use.text, seen) <= use.startIndex),
+      );
+    }
+    // `int n::A::f() { … }`, `int (*n::A::p)(…) = …`, `struct n::B { … }`:
+    // after its own parameters and body, looked up in `n` and `A`, which
+    // hold what the reader can't see, before what is around it.
+    if (
+      scope.childForFieldName("name")?.type === "qualified_identifier" ||
+      (/^(?:function_definition|declaration|field_declaration|init_declarator)$/u.test(
+        scope.type,
+      ) &&
+        declaresQualified(scope.childForFieldName("declarator")))
+    ) {
+      return false;
+    }
+    if (SCOPES.has(scope.type) || scope.type === "function_definition") {
+      between.push(scope);
+    }
+  }
+  return false;
+};
+
+/**
+ * The parts of `scope` that could declare a name (statements, and an `if`'s
+ * or a loop's init-statement), not its expressions (`if (F(socket))`).
+ */
+const statementsOf = (scope: Node): Node[] =>
+  scope.children.flatMap((child): Node[] => {
+    if (child === null) {
+      return [];
+    } else if (child.type === "condition_clause") {
+      const initializer = child.childForFieldName("initializer");
+      return initializer === null ? [] : [initializer];
+    } else if (
+      /statement|declaration|definition|^ERROR$|^preproc_|^init_statement$/u.test(
+        child.type,
+      ) ||
+      scope.childForFieldName("initializer")?.equals(child) === true
+    ) {
+      return [child];
+    } else {
+      return [];
+    }
+  });
+
+/**
+ * Where the first of `block`'s statements naming `name` (as a whole word),
+ * or the first directive, ends, kept in `seen` by the block.
+ */
+const firstMention = (
+  block: Node,
+  name: string,
+  seen: Map<number, number>,
+): number => {
+  let found = seen.get(block.id);
+  if (found === undefined) {
+    const word = new RegExp(`(?<![\\w$])${name}(?![\\w$])`, "u");
+    found =
+      statementsOf(block).find(
+        (statement) =>
+          word.test(statement.text) ||
+          // `#include "decl.h"`: a directive, which can bring in anything.
+          statement.type.startsWith("preproc_"),
+      )?.endIndex ?? Number.POSITIVE_INFINITY;
+    seen.set(block.id, found);
+  }
+  return found;
+};
+
+/** Specifiers that start a declaration, never an expression. */
+const DECLARATION_ONLY = new Set([
+  "const",
+  "volatile",
+  "constexpr",
+  "constinit",
+  "consteval",
+  "mutable",
+  "static",
+  "extern",
+  "thread_local",
+  "register",
+  "inline",
+]);
+
+/** Whether a declarator names something by a qualified name. */
+const declaresQualified = (declarator: Node | null): boolean => {
+  for (let inner = declarator; inner !== null; ) {
+    if (
+      inner.type === "qualified_identifier" ||
+      inner.type === "operator_name" ||
+      inner.type === "destructor_name"
+    ) {
+      return inner.type === "qualified_identifier";
+    }
+    inner =
+      inner.childForFieldName("declarator") ??
+      inner.namedChildren.find((child) =>
+        /declarator$|^qualified_identifier$/u.test(child?.type ?? ""),
+      ) ??
+      null;
+  }
+  return false;
+};
+
+/** What a block is the outermost block of, sharing its names' scope. */
+const OUTERMOST_BLOCK_OF = new Set([
+  "function_definition",
+  "lambda_expression",
+  "catch_clause",
+  "if_statement",
+  "for_statement",
+  "for_range_loop",
+  "while_statement",
+  "switch_statement",
+]);
+
 /**
  * Whether `node`, a name not called here, is a function handed on: any name
  * of `ENV_READS`, `STARTS` or `LOADS`. A type is one only by a libc name, so
@@ -410,6 +997,111 @@ const outsideLiterals = (root: Node, text: string): string => {
   }
   return chars.join("");
 };
+/**
+ * Whether a macro's body, put before a statement, could take that statement
+ * into a scope of its own (`if (x)`, `if (x) {`, `if (x) struct {}`), or
+ * turn the name a declaration gives into an expression: a statement it
+ * starts doesn't end in it. `do { … } while (0)` ends at the
+ * caller's `;`.
+ */
+const leavesScopeOpen = (body: string): boolean => {
+  const code = outsideLiterals(syntaxTree("cpp", body), body);
+  // A bracket left open or closed: `if (x) {`, or `int u = f(0,`.
+  if (
+    code.split("{").length !== code.split("}").length ||
+    code.split("(").length !== code.split(")").length ||
+    code.split("[").length !== code.split("]").length
+  ) {
+    return true;
+  }
+  // `int u; int (*o)(int, int, int) = &`, `int u = 0 ? 0 : throw`: a
+  // declaration it ends or a list it continues, left wanting a name, so
+  // `static M socket;` hands libc's on (`M` from any header).
+  let depth = 0;
+  let outside = "";
+  for (const char of code) {
+    if ("([{".includes(char)) {
+      depth += 1;
+    } else if (")]}".includes(char)) {
+      depth -= 1;
+    }
+    outside += depth === 0 ? char : " ";
+  }
+  if (
+    /;|,|(?<![=!<>+\-*/%&|^])=(?!=)/u.test(outside) &&
+    // `X(a) a,`: the next declarator, or the next item of a list.
+    !/[;},]\s*$/u.test(code)
+  ) {
+    return true;
+  } else if (!/\b(?:if|else|for|while|do|switch|try|catch)\b/u.test(code)) {
+    return false;
+  }
+  // `do { … } while (0)`, one statement the caller's `;` ends.
+  const loop = /^\s*do\b[\s\S]*\bwhile\s*\(\s*(?:0|false)\s*\)\s*$/u.test(code);
+  const probe = syntaxTree(
+    "cpp",
+    `void f() {\n${body.replace(/\\\r?\n/gu, "  ")}${loop ? ";" : ""}\nint z_ = 0; }`,
+  );
+  const statements =
+    probe.namedChildren[0]
+      ?.childForFieldName("body")
+      ?.namedChildren.filter((child) => child?.type !== "comment") ?? [];
+  return (
+    probe.hasError ||
+    statements.at(-1)?.type !== "declaration" ||
+    (loop &&
+      (statements.length !== 2 || statements[0]?.type !== "do_statement"))
+  );
+};
+
+/**
+ * Whether `body`, a function-like macro's (`preproc_arg` under a
+ * `preproc_function_def`), looks a parameter's name up somewhere other than
+ * where the caller wrote it: global (`::x(…)`), or unqualified in a scope it
+ * opens (`[] { int x(int, int, int); … }`). `Q(socket)` would reach libc's
+ * function past a local named `socket` the reader trusts.
+ */
+const looksParameterUp = (body: Node): boolean => {
+  const list = body.parent?.childForFieldName("parameters");
+  if (list == null) {
+    return false;
+  }
+  const parameters = [
+    "__VA_ARGS__",
+    ...descendants(list, () => false).flatMap((parameter) =>
+      parameter.type === "identifier" ? [parameter.text] : [],
+    ),
+  ];
+  const code = outsideLiterals(syntaxTree("cpp", body.text), body.text);
+  const name = new RegExp(
+    `(?<![\\w$])(?:${parameters.join("|")})(?![\\w$])`,
+    "gu",
+  );
+  if (
+    [...code.matchAll(name)].some((match) =>
+      /(?:^|[^\w$\s])\s*::\s*$/u.test(code.slice(0, match.index)),
+    )
+  ) {
+    return true;
+  }
+  // A declaration of the parameter's name (`int x(int, int, int);`), which
+  // a scope the body opens holds, or which redeclares libc's function.
+  const probe = syntaxTree(
+    "cpp",
+    `void f() {\n${body.text.replace(/\\\r?\n/gu, "  ")}\n;}`,
+  );
+  return descendants(probe, () => false).some(
+    (node) =>
+      node.type === "identifier" &&
+      parameters.includes(node.text) &&
+      (node.parent?.type === "lambda_capture_initializer" ||
+        node.parent?.type === "structured_binding_declarator" ||
+        node.parent
+          ?.childrenForFieldName("declarator")
+          .some((declarator) => declarator?.equals(node) === true) === true),
+  );
+};
+
 const LITERALS = new Set([
   "char_literal",
   "comment",
@@ -516,7 +1208,73 @@ export const cppUses = (path: string, source: string): Use[] => {
   )) {
     uses.push({ at: match.index, entry: collapsed(match[0]), key: "env" });
   }
+  // `namespace n {\n#include <sys/socket.h>\n}`: a header's names under
+  // another scope, which the reader can't follow (`n::socket`).
+  for (const include of descendants(root, () => false).filter(
+    (node) => node.type === "preproc_include",
+  )) {
+    for (let around = include.parent; around !== null; around = around.parent) {
+      if (
+        /^(?:namespace_definition|class_specifier|struct_specifier|union_specifier|compound_statement|function_definition)$/u.test(
+          around.type,
+        )
+      ) {
+        uses.push({
+          at: include.startIndex,
+          entry: collapsed(include.text),
+          key: "native",
+        });
+        break;
+      }
+    }
+  }
+  // A file that leaves a bracket open or closes one it didn't open
+  // (`namespace m {` in one header, `}` in another): included around a
+  // declaration, it puts it in a scope the reader can't see.
+  if (
+    code.split("{").length !== code.split("}").length ||
+    code.split("(").length !== code.split(")").length ||
+    code.split("[").length !== code.split("]").length
+  ) {
+    uses.push({ at: 0, entry: "unbalanced brackets", key: "native" });
+  }
+  // `#pragma push_macro("PF_LOCAL")` … `pop_macro`: a macro brought back to
+  // an older definition, or to none, that no `#define` line shows.
+  for (const match of code.matchAll(
+    /^[ \t]*#(?:[ \t]|\\\r?\n)*pragma(?:[ \t]|\\\r?\n)+(?:push|pop)_macro\b[^\n]*/gmu,
+  )) {
+    uses.push({
+      at: match.index,
+      entry: collapsed(match[0]),
+      key: "native",
+    });
+  }
+  // `#define AF_UNIX AF_INET`: a family a Unix socket's name no longer
+  // gives (`LOCAL_FAMILY`).
+  for (const match of code.matchAll(
+    /^[ \t]*#(?:[ \t]|\\\r?\n)*(?:define|undef)(?:[ \t]|\\\r?\n)+(?:AF|PF)_(?:UNIX|LOCAL)\b/gmu,
+  )) {
+    uses.push({ at: match.index, key: "network" });
+  }
+  // `#define __BITS_SOCKET_H`: a name reserved to the compiler and libc,
+  // such as a system header's include guard, which keeps that header's
+  // macros (`AF_UNIX`) from being defined at all. Or a keyword
+  // (`#define int opener *`), which the reader takes for the language's.
+  for (const match of code.matchAll(
+    /^[ \t]*#(?:[ \t]|\\\r?\n)*(?:define|undef)(?:[ \t]|\\\r?\n)+(?:_[_A-Z]\w*|(?:alignas|alignof|asm|auto|bool|char|char8_t|char16_t|char32_t|class|const|consteval|constexpr|constinit|const_cast|decltype|delete|double|dynamic_cast|enum|explicit|export|extern|false|float|friend|inline|int|long|mutable|namespace|new|noexcept|nullptr|operator|private|protected|public|register|reinterpret_cast|short|signed|sizeof|static|static_assert|static_cast|struct|template|this|thread_local|true|typedef|typeid|typename|union|unsigned|using|virtual|void|volatile|wchar_t)\b)/gmu,
+  )) {
+    uses.push({
+      at: match.index,
+      entry: collapsed(match[0]),
+      key: "native",
+    });
+  }
   const called = new Set<number>();
+  let declared: Map<string, number> | undefined;
+  let macros: Set<string> | undefined;
+  let names: Set<string> | undefined;
+  let socketHeader: number | undefined;
+  const mentioned: Record<string, Map<number, number>> = {};
   for (const node of descendants(root, (node) => {
     if (node.type === "comment") {
       return true;
@@ -532,13 +1290,21 @@ export const cppUses = (path: string, source: string): Use[] => {
       );
       return true;
     } else if (node.type === "preproc_arg") {
-      // A macro's body: read by line. `##` builds a name no line shows, and
+      // A macro's body: read by line. `##` builds a name no line shows,
       // `asm` or `main` hides where the reader looks for them (`AS volatile`,
-      // `int M(…)`).
+      // `int M(…)`), and a brace left open or closed (`if (x) {`) or a
+      // statement (`if (x)`) opens a scope the reader can't see, where a name
+      // it trusts as a local is declared, or one it trusts as a parameter is
+      // declared again.
       uses.push(...unparsedUses(path, node.text, node.startIndex));
       if (
+        leavesScopeOpen(node.text) ||
         node.text.includes("##") ||
-        /\b(?:__asm__|__asm|asm|main)\b/u.test(node.text)
+        /\b(?:__asm__|__asm|asm|main)\b/u.test(node.text) ||
+        // `#define T extern char`: `const T socket[];` links to libc's
+        // function, by a declaration the reader takes for a local.
+        /\bextern\b/u.test(node.text) ||
+        looksParameterUp(node)
       ) {
         uses.push({
           at: node.startIndex,
@@ -670,6 +1436,47 @@ export const cppUses = (path: string, source: string): Use[] => {
         key: "native",
       });
     } else if (
+      // `open<socket>()`: a template's argument reads as a type.
+      (node.type === "identifier" || node.type === "type_identifier") &&
+      NETWORK_CALLS.test(node.text) &&
+      !called.has(node.startIndex) &&
+      // A function's declaration of the name counts too: libc's
+      // redeclared, or a call the grammar reads as one (`opener *
+      // socket(f, t, p);`, an object's `operator*` given its result).
+      !(
+        declaresName(node) &&
+        !declaresFunction(node) &&
+        // `#define S A {}; auto o =`, `struct S socket;`: a use.
+        !afterBrokenSyntax(node, (macros ??= macrosOf(root)))
+      ) &&
+      // `socket.c_str()`: an object's member, which no function has.
+      !(
+        node.parent?.type === "field_expression" &&
+        node.parent.childForFieldName("argument")?.equals(node) === true
+      ) &&
+      // `&::socket`, `using ::socket;`, `n::socket` (libc's header included
+      // inside `namespace n`): libc's, by any qualified name.
+      ((node.parent?.type === "qualified_identifier" &&
+        node.parent.childForFieldName("name")?.equals(node) === true) ||
+        // `{ int socket(int, int, int); … }`: libc's, redeclared, whatever
+        // local of that name is around.
+        (declaresName(node) && declaresFunction(node)) ||
+        // `GL socket(…);` (`#define GL ::`): a name the grammar reads as
+        // declared, which may be an expression's, so no local.
+        mayBeExpression(node) ||
+        // `auto p = &GL socket;`: a use in a statement that doesn't parse.
+        statementOf(node).hasError ||
+        !declaredAround(
+          (declared ??= declaredNames(root, (macros ??= macrosOf(root)))),
+          node,
+          (mentioned[node.text] ??= new Map()),
+        ))
+    ) {
+      // `auto open = &socket`: libc's function handed on, to be called by
+      // another name with any family. A local named `socket` is no
+      // function of libc's.
+      uses.push({ at: node.startIndex, key: "network" });
+    } else if (
       (node.type === "identifier" || node.type === "type_identifier") &&
       !called.has(node.startIndex) &&
       !isDeclared(node) &&
@@ -707,6 +1514,56 @@ export const cppUses = (path: string, source: string): Use[] => {
           entry: collapsed(node.text),
           key: "native",
         });
+      } else if (
+        NETWORK_CALLS.test(name) &&
+        // libc's free function (`socket(…)`, `::socket(…)`, `n::socket(…)`
+        // after libc's header is included inside `namespace n`), not a
+        // method (`host->socket()`).
+        (node.childForFieldName("function")?.type === "identifier" ||
+          (node.childForFieldName("function")?.type ===
+            "qualified_identifier" &&
+            calledNode(node.childForFieldName("function"))?.type ===
+              "identifier")) &&
+        // `socket(AF_UNIX, …)`: a Unix socket, by its family's own name.
+        !(
+          name.endsWith("socket") &&
+          argument?.type === "identifier" &&
+          LOCAL_FAMILY.test(argument.text) &&
+          // After libc's own header, whose macro the name is then (a
+          // template's call before it can find an `enum { AF_UNIX = 2 }`
+          // of another file's).
+          node.startIndex >
+            (socketHeader ??=
+              descendants(root, () => false).find(
+                (include) =>
+                  include.type === "preproc_include" &&
+                  include.childForFieldName("path")?.text ===
+                    "<sys/socket.h>" &&
+                  // At the file's top level, not inside a namespace.
+                  (include.parent?.type === "translation_unit" ||
+                    (include.parent !== null &&
+                      isIncludeGuard(include.parent))),
+              )?.endIndex ?? Number.POSITIVE_INFINITY) &&
+          // No family's name declared here (`void f(int AF_UNIX)`,
+          // `enum { PF_LOCAL = 2 }`).
+          !(names ??= new Set(
+            descendants(root, () => false)
+              .filter(
+                (name) =>
+                  declaresName(name) ||
+                  // `enum { AF_UNIX }`, `auto [AF_UNIX] = …`,
+                  // `[AF_UNIX = 2] { … }`.
+                  name.parent?.type === "enumerator" ||
+                  name.parent?.type === "structured_binding_declarator" ||
+                  name.parent?.type === "lambda_capture_initializer",
+              )
+              .map((name) => name.text),
+          ))
+            .values()
+            .some((name) => LOCAL_FAMILY.test(name))
+        )
+      ) {
+        uses.push({ at: node.startIndex, key: "network" });
       }
     } else if (
       // `extern char** environ`, or a path to /proc/<pid>/environ: every

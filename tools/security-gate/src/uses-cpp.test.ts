@@ -121,6 +121,328 @@ void F() { base::LaunchProcess(command_line, options); execvp(argv[0], argv); }`
     );
   });
 
+  it("reads the system's network sockets and name lookups as network", () => {
+    const file = "platform/core/engine/src/components/domicile/x.cc";
+    const uses = (source: string) => shown(cppUses(file, source));
+    expect(
+      uses(
+        [
+          "#include <netinet/in.h>",
+          "#include <arpa/inet.h>",
+          "#include <netdb.h>",
+          "#include <linux/netlink.h>",
+          "#include <sys/socket.h>",
+          "#include <sys/un.h>",
+        ].join("\n"),
+      ),
+    ).toEqual(Array(4).fill("network"));
+    expect(
+      uses(
+        [
+          "void f(int family) {",
+          "  int s = socket(AF_INET, 1, 0);",
+          "  ::socket(family, 1, 0);",
+          "  __socket(1, 2, 0);",
+          "  getaddrinfo(h, p, 0, &r);",
+          "  HANDLE_EINTR(gethostbyname_r(h, a, b, n, &r, &e));",
+          "}",
+        ].join("\n"),
+      ),
+    ).toEqual(Array(5).fill("network"));
+    // A Unix socket, by its family's own name, stays on this machine; so do
+    // connections and sends, which need a socket first. A method or a field
+    // named `socket` is no function of libc's.
+    expect(
+      uses(
+        [
+          "#include <sys/socket.h>",
+          "void f() {",
+          "  int s = socket(AF_UNIX, SOCK_STREAM, 0);",
+          "  ::socket(PF_LOCAL, SOCK_DGRAM, 0);",
+          "  connect(s, a, n); sendto(s, b, n, 0, a, l);",
+          "  signal.connect(g); host->socket(); a.socket = 1;",
+          "}",
+        ].join("\n"),
+      ),
+    ).toEqual([]);
+  });
+
+  it("reads libc's socket handed on, but not a local of its name", () => {
+    const file = "platform/core/engine/src/components/domicile/x.cc";
+    const uses = (source: string) => shown(cppUses(file, source));
+    for (const source of [
+      "auto open = &socket;",
+      "auto open = ::socket;",
+      "using ::socket;",
+      "void f() { run(socket); }",
+      "void f() { auto p = getaddrinfo; }",
+      // A local declared after the use, or in a block that has ended, or in
+      // another `if`'s condition, or a prototype's parameter, isn't the
+      // name used.
+      "void f() { auto p = socket; int socket; }",
+      "void f() { { int socket; } auto p = socket; }",
+      "void f() { if (int socket = 0) {} auto p = socket; }",
+      "void g(int socket); void f() { auto p = socket; }",
+      "void f(int socket) {} auto p = socket;",
+      // A redeclaration of a function is libc's own, once `sys/socket.h`
+      // gives it C linkage.
+      "int socket(int, int, int) noexcept; auto p = &socket;",
+      "void f() { int socket(int, int, int); auto p = socket; }",
+      "struct A { friend int socket(int, int, int); }; auto p = socket;",
+      "typedef int F(int, int, int); F socket; auto p = &socket;",
+      "void f() { decltype(g) socket; auto p = &socket; }",
+      "struct A { F socket; void f() { use(&socket); } };",
+      "struct A { int (socket)(int, int, int); void f() { use(socket); } };",
+      // A returned function type's parameters aren't the function's.
+      "int (*f(int a))(int socket, int, int) { return &socket; }",
+      "int (&f(int a))(int socket, int, int) { return socket; }",
+      "int (*K::f(int a))(int socket, int, int) { return &socket; }",
+      // A declaration the compiler may drop.
+      "void f() {\n#if 0\n  int socket;\n#endif\n  auto p = &socket;\n}",
+      "#ifdef A\nint socket;\n#else\n#endif\nauto p = &socket;",
+      "#define A_H_\n#ifndef A_H_\n#define A_H_\nint socket;\n#endif\nauto p = &socket;",
+      "#ifndef linux\n#define linux\nint socket;\n#endif\nauto p = &socket;",
+      "template <int (*F)(int, int, int)> int o(); int x = o<socket>();",
+      "int x = o<getaddrinfo>();",
+      // A family named by a local.
+      "#include <sys/socket.h>\nvoid f(int AF_UNIX) { socket(AF_UNIX, 1, 0); }",
+      "#include <sys/socket.h>\nconstexpr int PF_LOCAL = 2; void f() { socket(AF_UNIX, 1, 0); }",
+      "#include <sys/socket.h>\nenum { AF_UNIX = 2 }; void f() { socket(AF_UNIX, 1, 0); }",
+      // Before libc's header, `AF_UNIX` may be another file's name.
+      "template <class T> int f(T t) { return socket(AF_UNIX, t, 0); }\n#include <sys/socket.h>",
+      "#if X\n#include <sys/socket.h>\n#endif\nint s = socket(AF_UNIX, 1, 0);",
+      "namespace n {\n#include <sys/socket.h>\n}\nint s = socket(AF_UNIX, 1, 0);",
+      "#include <sys/socket.h>\nvoid f() { auto [PF_LOCAL] = t; socket(AF_UNIX, 1, 0); }",
+      "#include <sys/socket.h>\nint fd = [AF_UNIX = 2] { return socket(AF_UNIX, 1, 0); }();",
+      // A member isn't seen before it outside a member's body.
+      "struct S { static constexpr auto p = &socket; int socket = 0; };",
+      "void f() { int port = 1023; rresvport(&port); }",
+      "void f() { rcmd_af(&h, 514, a, b, c, 0, AF_INET); }",
+      // A name isn't seen in what comes before it is declared: a range
+      // `for`'s range, an earlier parameter's default, a lambda's capture,
+      // a template parameter's own default.
+      "void f() { for (auto socket : {&socket}) {} }",
+      "int f(int (*p)(int, int, int) = &socket, int socket = 0) {}",
+      "auto l = [p = &socket](int socket) { return p; };",
+      "template <int (*socket)(int, int, int) = &socket> int g() {}",
+      // A function's redeclaration hiding a local of its name.
+      "void f() { int socket = 0; { int socket(int, int, int); auto p = &socket; } }",
+      "void f(int socket) { { F socket; use(&socket); } }",
+      // A member defined out of its class, or a header included in a block.
+      "struct S { static int socket; }; int S::socket = 0; auto p = socket;",
+      'void f() { int socket = 0; {\n#include "decl.h"\n auto p = socket; } }',
+      // A statement the compiler may read as an expression.
+      "void f() { opener * socket; }",
+      "void f() { opener && socket; }",
+      "void f() { a < b > socket; }",
+      "void f() { opener * socket = 0; }",
+      "void f() { for (opener * socket = 0;;) {} }",
+      "int v(opener & socket);",
+      "void f() { opener * a, * socket; }",
+      "void f() { opener * a, socket; }",
+      "void f() { a < b > x, * socket; }",
+      "void f() { opener * socket(f, k, p); }",
+      "void f() { opener * socket[1]; auto p = &socket; }",
+      "int f() { extern char socket[]; return g(socket); }",
+      "int f() { int socket = 0; GL socket(2, 1, 0); return socket; }",
+      "int f() { int socket = 0; auto p = &GL socket; return p(2, 1, 0); }",
+      "int f() { int socket = 0; { int socket(int, int, int), (*p)(int, int, int) = socket; return p(2, 1, 0); } }",
+      "extern char socket[];\nint f() { return g(socket); }",
+      'namespace n { extern "C" char getaddrinfo[]; int g() { return getaddrinfo[0]; } }',
+      "char socket[1];\nint f() { return g(socket); }",
+      "void f() { opener & socket[1] = {}; auto p = socket; }",
+      "void f() { n::a < 1 > socket = 0; }",
+      "void f() { for (::a < 1 > socket = 0;;) {} }",
+      "void f() { if (n::a < 1 > socket = 0) {} }",
+      "void f() { int v(opener * socket = 0); }",
+      "void f() { int v(a < 1 > socket = 0); }",
+      "void f() { __extension__ opener * socket = 0; }",
+      "void f() { int v(__extension__ opener & socket); }",
+      "#define T opener *\nvoid f() { T socket = 0; }",
+      "#define int8_t opener *\nvoid f() { int8_t socket; }",
+      "void f() { charptr_t * socket; }",
+      "void f() { auto size_t = O{}; size_t * socket; }",
+      "int v(opener & socket(f, k, p));",
+      "void f() { a<b> getaddrinfo(h, s, x, r); }",
+      // A namespace opened again, or a class's base, may bring the name in.
+      "namespace m { int socket = 0; namespace n { auto p = &socket; } }",
+      "int socket = 0; struct A : B { void f() { use(socket); } };",
+      // A definition by a qualified name, looked up in its own scopes.
+      "namespace o { int socket = 0; int n::A::f() { auto p = &socket; } }",
+      "namespace o { int socket = 0; int (*n::A::p)(int, int, int) = &socket; }",
+      "namespace o { int socket = 0; struct n::B { static constexpr auto p = &socket; }; }",
+      // libc's header included inside a namespace.
+      "auto p = &n::socket;",
+      // A comment in the global name.
+      "auto p = & :: /**/ socket;",
+      "int f() { return :: /**/ socket(2, 1, 0); }",
+      // A local after a statement that doesn't parse, which a macro could
+      // take into a scope of its own.
+      "void f() { ONLY(0) int socket = 0; int (*o)(int, int, int) = socket; }",
+      "void f() { M() else int socket = 0; int (*o)(int, int, int) = socket; }",
+      "void f() { if (1)\n#undef X\n/**/ int socket = 0; auto p = &socket; }",
+      "void f() { ID(if)(1)\n#pragma x\nint socket = 0; auto p = &socket; }",
+      "#define S A {}; int (*o)(int, int, int) =\nstruct S socket;",
+      "#define F struct A {}; int (*o)(int, int, int) =\nvoid f() { const F socket; }",
+      // A macro's body, and redefining a Unix socket's family.
+      "#define OPEN(f) socket(f, 1, 0)",
+      "#define AF_UNIX 2",
+      " # undef PF_LOCAL",
+    ]) {
+      // Each counts as network, once or more (a redeclaration counts too).
+      expect([source, uses(source).includes("network")]).toEqual([
+        source,
+        true,
+      ]);
+    }
+    expect(
+      uses(
+        [
+          "Server::Server(std::string socket) : path_(socket) {}",
+          "void f(int socket) { Connect(socket); }",
+          "void f() { auto l = [](int socket) { return socket; }; }",
+          "void f() { try {} catch (int socket) { use(socket); } }",
+          "bool C(const Name& socket) { return p.Connect(socket); }",
+          "bool A::C(N socket) { if (x) { LOG(E) << socket; } }",
+          "void f() { int socket = 1; use(socket); }",
+          "void f() { for (auto socket : all) use(socket); }",
+          "void f() { if (int socket = 0) { use(socket); } }",
+          "void f() { static base::NoDestructor<S> socket; socket->Listen(); }",
+          "void f() { const std::string socket = s; if (x) { g(socket.c_str()); } }",
+          "void f(int (*socket)(int)) { use(socket); }",
+          "void f(int socket = 0) { use(socket); }",
+          "struct A { int socket; void f() { use(socket); } };",
+          "void f(const N& socket) { if (!c.Connect(F(socket))) { LOG(E) << socket; } }",
+        ].join("\n"),
+      ),
+    ).toEqual([]);
+  });
+
+  it("reads a header included inside a namespace, class or function", () => {
+    expect(
+      shown(
+        cppUses(
+          "a.cc",
+          "namespace n {\n#include <sys/socket.h>\n}\nint s = n::socket(2, 1, 0);",
+        ),
+      ),
+    ).toEqual(["native #include <sys/socket.h>", "network"]);
+  });
+
+  it("reads a macro that leaves a scope open as native", () => {
+    expect(
+      shown(
+        cppUses(
+          "a.cc",
+          [
+            "#define S(x) if (x) {",
+            "#define E }",
+            "#define ONLY(x) if (x)",
+            "#define T if (1) struct {}",
+            "#define L(x) do { g(x); } while (0)",
+            '#define W(v, w) \\\n  if (n == w) { \\\n    return "{"; \\\n  }',
+            "#define C(v, w) case v: return w;",
+            "#define WH while (0)",
+            "#define DW do {} while (0); while (0)",
+            "#define H int u; int (*o)(int, int, int) = &",
+            "#define K int u = 0 ? 0 : throw",
+            "#define L2 int u, *o = (F)",
+            "#define MAX(a, b) ((a) > (b) ? (a) : (b))",
+            "#define EQ(a, b) a == b",
+            "#define SET(a) do { x = a; } while (0)",
+            "#define NAME(a, b) #a,",
+            "#define OPEN_CALL f(0,",
+            "#define T extern char",
+            "#define Q(x) ::x(2, 1, 0)",
+            "#define CALL(...) :: __VA_ARGS__",
+            "#define D(x) [] { int x(int, int, int); return x(2, 1, 0); }()",
+            "#define W2(v, w) if (n == w) { return E::v; }",
+            "#define G(o, x) o.x + o->x + n::x",
+          ].join("\n"),
+        ),
+      ),
+    ).toEqual([
+      "native unbalanced brackets",
+      "native #define S(x) if (x) {",
+      "native #define E }",
+      "native #define ONLY(x) if (x)",
+      "native #define T if (1) struct {}",
+      "native #define WH while (0)",
+      "native #define DW do {} while (0); while (0)",
+      "native #define H int u; int (*o)(int, int, int) = &",
+      "native #define K int u = 0 ? 0 : throw",
+      "native #define L2 int u, *o = (F)",
+      "native #define OPEN_CALL f(0,",
+      "native #define T extern char",
+      "native #define Q(x) ::x(2, 1, 0)",
+      "native #define CALL(...) :: __VA_ARGS__",
+      "native #define D(x) [] { int x(int, int, int); return x(2, 1, 0); }()",
+    ]);
+  });
+
+  it("reads a file that leaves a bracket open or closes one as native", () => {
+    for (const source of ["namespace m {\n", "}\n", "int f(int a,\n", "x]"]) {
+      expect([source, shown(cppUses("a.h", source))]).toEqual([
+        source,
+        ["native unbalanced brackets"],
+      ]);
+    }
+    expect(shown(cppUses("a.h", "char c = '{'; auto s = \"}(\";"))).toEqual([]);
+  });
+
+  it("reads a macro pushed or popped as native", () => {
+    expect(
+      shown(
+        cppUses(
+          "a.cc",
+          '#pragma push_macro("PF_LOCAL")\n # pragma pop_macro("PF_LOCAL")\n',
+        ),
+      ),
+    ).toEqual([
+      'native #pragma push_macro("PF_LOCAL")',
+      'native # pragma pop_macro("PF_LOCAL")',
+    ]);
+  });
+
+  it("reads a pragma or a reserved name's definition however spelled", () => {
+    const BACKSLASH = "\\";
+    for (const source of [
+      '#pragma /**/ push_macro("PF_LOCAL")',
+      `#pragma ${BACKSLASH}\npop_macro("PF_LOCAL")`,
+      '/**/ #pragma pop_macro("PF_LOCAL")',
+      "#define __BITS_SOCKET_H",
+      "#define int opener *",
+      "# undef _SYS_SOCKET_H",
+    ]) {
+      expect([source, shown(cppUses("a.cc", source)).length > 0]).toEqual([
+        source,
+        true,
+      ]);
+    }
+  });
+
+  it("reads a local of an outer scope, which a block's macro could hide", () => {
+    expect(
+      shown(
+        cppUses(
+          "a.cc",
+          "void f() { int socket = 0; { DECL(socket); auto p = socket; } }",
+        ),
+      ),
+    ).toEqual(["network"]);
+  });
+
+  it("trusts a declaration under a header's include guard", () => {
+    expect(
+      shown(
+        cppUses(
+          "platform/core/engine/src/components/domicile/x.h",
+          "// x.h\n#ifndef X_H_\n#define X_H_\nvoid f(int socket) { use(socket); }\n#endif\n",
+        ),
+      ),
+    ).toEqual([]);
+  });
+
   it("reads an include spaced by a form feed, or inside an initializer", () => {
     expect(
       shown(cppUses("a.cc", '#\finclude "net/x.h"\n#include\v"base/y.h"\n')),

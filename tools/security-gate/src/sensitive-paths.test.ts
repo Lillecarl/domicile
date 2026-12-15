@@ -102,6 +102,27 @@ describe("sensitivePathFindings", () => {
     ).toEqual(["platform/core/engine/src/electron/build/subprocess.py"]);
   });
 
+  it("flags an engine file a system header's path could name", () => {
+    expect(
+      sensitivePathFindings([
+        { path: "platform/core/engine/src/bits/socket.h" },
+        { path: "platform/core/engine/src/sys/socket.h" },
+        { path: "platform/core/engine/src/stdlib.h" },
+        { path: "platform/core/engine/src/atomic" },
+        { path: "platform/core/engine/src/net/if.h" },
+        { path: "platform/core/engine/src/net/base/x.h" },
+        { path: "platform/core/engine/src/chrome/browser/domicile/x.cc" },
+        { path: "platform/core/engine/src/third_party/blink/x.h" },
+      ]).map((finding) => finding.path),
+    ).toEqual([
+      "platform/core/engine/src/bits/socket.h",
+      "platform/core/engine/src/sys/socket.h",
+      "platform/core/engine/src/stdlib.h",
+      "platform/core/engine/src/atomic",
+      "platform/core/engine/src/net/if.h",
+    ]);
+  });
+
   it("flags a change to the scripts and guards the engine's CI job runs", () => {
     expect(
       sensitivePathFindings([

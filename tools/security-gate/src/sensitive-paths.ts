@@ -126,6 +126,18 @@ const SENSITIVE: readonly {
     why: "It is the security gate.",
   },
   {
+    // A Chromium top directory no system header shares, or one of `net/`'s
+    // subdirectories (`<net/if.h>` is libc's).
+    glob: new Bun.Glob(
+      "platform/core/engine/src/{!(ALLOWED),!(ALLOWED)/**,net/*}".replaceAll(
+        "ALLOWED",
+        "android_webview|apps|ash|base|build|buildtools|cc|chrome|chromeos|components|content|crypto|device|electron|extensions|gin|google_apis|gpu|headless|ipc|media|mojo|net|pdf|ppapi|printing|remoting|sandbox|services|skia|sql|storage|testing|third_party|tools|ui|url|v8",
+      ),
+    ),
+    kind: "build-config",
+    why: "A file in the engine's tree that a system header's path could name (`bits/socket.h`, `sys/x.h`, `stdlib.h`, `net/if.h`): Chromium's build searches its own tree before the system's, so it would stand in for libc's header, and for anything that header defines (`AF_UNIX`), in every file that includes it.",
+  },
+  {
     glob: new Bun.Glob("platform/core/engine/src/**/*.py"),
     kind: "crux",
     why: "A Python file in the engine's tree, which an action runs (or imports beside the script it runs: Python looks in the script's own directory first) on crux at build time, and whose output is compiled into the engine.",

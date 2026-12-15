@@ -45,10 +45,14 @@ export const NETWORK_FILE = new RegExp(`^${NETWORK_DIRECTORIES}/`, "u");
  * A header that reaches the network: any in `NETWORK_DIRECTORIES`, and the
  * content API's storage partitions, URL loaders and network service, which
  * hand out a URL loader factory or the network service itself, and QUIC's
- * library (`net/third_party/quiche/src`, included from its own root).
+ * library (`net/third_party/quiche/src`, included from its own root). And
+ * the system's own network headers, past all of Chromium's: `netinet/`,
+ * `arpa/inet.h`, `netdb.h`, `ifaddrs.h`, `resolv.h` and Linux's netlink,
+ * packet and VM sockets. `sys/socket.h` serves Unix sockets too, so the
+ * reader counts its `socket()` calls instead (`uses-cpp.ts`).
  */
 const NETWORK_HEADER = new RegExp(
-  `^(?:${NETWORK_DIRECTORIES}/|quiche/|quiche_platform_impl/|content/public/browser/(?:storage_partition|url_loader|network_service_instance))`,
+  `^(?:${NETWORK_DIRECTORIES}/|quiche/|quiche_platform_impl/|content/public/browser/(?:storage_partition|url_loader|network_service_instance)|netinet6?/|arpa/|netdb\\.h$|ifaddrs\\.h$|resolv\\.h$|linux/(?:netlink|rtnetlink|if_packet|vm_sockets)\\.h$)`,
   "u",
 );
 

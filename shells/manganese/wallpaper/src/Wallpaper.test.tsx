@@ -384,6 +384,41 @@ describe("Wallpaper", () => {
     jest.useRealTimers();
   });
 
+  it("stops the minute while nobody is at the desk, and starts it afresh on return", () => {
+    // Nobody sees a crossfade on an unwatched desktop.
+    jest.useFakeTimers();
+    const { container, rerender } = render(
+      <Wallpaper away files={NO_FILES} order={inOrder} theme="dark" />,
+      {
+        wrapper: OnOneScreen,
+      },
+    );
+    loadPhotos(container);
+
+    act(() => {
+      jest.advanceTimersByTime(DWELL_MS * 3);
+    });
+    expect(layer(container, "dark", "current")).toEqual([photo("dark", 0)]);
+    expect(jest.getTimerCount()).toBe(0);
+    // The next photograph stays loaded for its turn.
+    expect(
+      container.querySelector(`img[src="${photo("dark", 1)}"]`),
+    ).not.toBeNull();
+
+    rerender(
+      <Wallpaper away={false} files={NO_FILES} order={inOrder} theme="dark" />,
+    );
+    act(() => {
+      jest.advanceTimersByTime(DWELL_MS - 1);
+    });
+    expect(layer(container, "dark", "current")).toEqual([photo("dark", 0)]);
+    act(() => {
+      jest.advanceTimersByTime(1);
+    });
+    expect(layer(container, "dark", "current")).toEqual([photo("dark", 1)]);
+    jest.useRealTimers();
+  });
+
   it("loads no next photograph when still", () => {
     // It would never show, and the page would hold it for nothing.
     const { container } = render(

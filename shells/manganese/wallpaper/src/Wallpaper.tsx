@@ -10,6 +10,7 @@ import { useEffect, useEffectEvent, useState } from "react";
 
 import { css } from "../styled-system/css";
 import { token } from "../styled-system/tokens";
+import { DWELL_MS } from "./dwell";
 import { Layer, layerStyles } from "./layer";
 import type { Order } from "./order";
 import { shuffledOrder } from "./order";
@@ -19,9 +20,6 @@ import type { Wallpapers } from "./wallpapers";
 import { isWebAddress } from "./wallpapers";
 
 type FileCalls = Pick<Files, "read">;
-
-/** How long each photograph shows before the next fades in. */
-const DWELL_MS = 60_000;
 
 /**
  * How long the first photographs have to load before the photograph from the
@@ -49,6 +47,12 @@ type Props = {
    * nothing redraws the wallpaper while the desktop is idle.
    */
   still?: boolean;
+  /**
+   * Nobody is at the desk: the minute timer stops, so an unwatched desktop
+   * draws no crossfade. The next photograph stays loaded, and the minute
+   * starts afresh on return.
+   */
+  away?: boolean;
   /**
    * The order each pass through a rotation shows its photographs in.
    * Defaults to a fresh shuffle each pass.
@@ -85,6 +89,7 @@ const STARTS: Readonly<Record<Theme, number>> = { dark: 0, light: 0 };
  * - It takes no pointer events.
  */
 export const Wallpaper = ({
+  away = false,
   files,
   held = false,
   still = false,
@@ -121,8 +126,9 @@ export const Wallpaper = ({
     setDue(false);
   });
 
+  const resting = still || away;
   useEffect(() => {
-    if (still) {
+    if (resting) {
       return;
     }
     const timer = setInterval(() => {
@@ -131,7 +137,7 @@ export const Wallpaper = ({
     return () => {
       clearInterval(timer);
     };
-  }, [still]);
+  }, [resting]);
 
   useEffect(() => {
     if (anyLoaded) {

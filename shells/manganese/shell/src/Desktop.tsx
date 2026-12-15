@@ -51,6 +51,7 @@ import { useNow } from "@domicile-desktop/manganese-notifications/useNow";
 import type { ShellLinks } from "@domicile-desktop/manganese-page-requests/shell-links";
 import { ShellLinksContext } from "@domicile-desktop/manganese-page-requests/shell-links";
 import { PortalDialogs } from "@domicile-desktop/manganese-portal-dialogs";
+import { useAway } from "@domicile-desktop/manganese-wallpaper/useAway";
 import { useWallpapers } from "@domicile-desktop/manganese-wallpaper/useWallpapers";
 import { Wallpaper } from "@domicile-desktop/manganese-wallpaper/Wallpaper";
 import type { Wallpapers } from "@domicile-desktop/manganese-wallpaper/wallpapers";
@@ -261,6 +262,7 @@ export const Desktop = ({
   // answers the same object for a host, so they are not read again.
   const { files } = domicile;
   const portalWallpaper = usePortalWallpaper(domicile);
+  const away = useAway(domicile);
   const backgroundPicture = usePictureUrl(files, portalWallpaper.background);
   const lockPicture = usePictureUrl(files, portalWallpaper.lockscreen);
   // The config's folders listed.
@@ -900,6 +902,7 @@ export const Desktop = ({
         desktop to connect.
       */}
         <Wallpaper
+          away={away}
           files={files}
           held={flipping}
           photos={listedWallpapers ?? NO_WALLPAPERS}

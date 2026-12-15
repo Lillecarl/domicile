@@ -26,6 +26,7 @@
   },
   "exports": {
     "./photos": "./src/photos.ts",
+    "./useAway": "./src/useAway.ts",
     "./useWallpapers": "./src/useWallpapers.ts",
     "./Wallpaper": "./src/Wallpaper.tsx",
     "./wallpapers": "./src/wallpapers.ts"

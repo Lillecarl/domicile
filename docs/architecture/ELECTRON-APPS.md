@@ -102,7 +102,9 @@ A bun workspace package, `platform/app-runtimes/electron`, run by Bun.
   `original-fs` with Node's `fs`: the mirror is plain files.
 - `module.registerHooks`, which Bun lacks, is given to the scripts that
   import it, by name or as a member of `node:module`'s default (found once
-  per mirror), in the main and in utility processes. Resolve hooks run for `require`,
+  per mirror by
+  [`scripts-importing-hooks.ts`](../../platform/app-runtimes/electron/src/scripts-importing-hooks.ts)),
+  in the main and in utility processes. Resolve hooks run for `require`,
   and for an ES module's imports of a package Bun can't find (VS Code's
   extension host answers an extension's `vscode` with a `data:` module):
   such modules are found with the others and load with those imports

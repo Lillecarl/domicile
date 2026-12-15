@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { mkdir, mkdtemp, readFile, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -8,7 +8,6 @@ import type { Resolver } from "./module-hooks";
 import {
   createImportResolver,
   createRegisterHooks,
-  filesImportingHooks,
   rewrittenImports,
 } from "./module-hooks";
 
@@ -226,85 +225,5 @@ describe("module.registerHooks", () => {
         load: () => undefined,
       }),
     ).toThrow("module.registerHooks load hooks don't run");
-  });
-});
-
-describe("filesImportingHooks", () => {
-  it("finds the scripts that import registerHooks, through the mirror's links, and keeps the list", async () => {
-    const root = await mkdtemp(join(tmpdir(), "module-hooks-"));
-    const install = join(root, "install/app");
-    await mkdir(join(install, "out"), { recursive: true });
-    await writeFile(
-      join(install, "out/main.js"),
-      `import{createRequire as a,registerHooks as b}from"node:module";b({});`,
-    );
-    // As VS Code's extension host imports it.
-    await writeFile(
-      join(install, "out/host.js"),
-      `import m from"node:module";m.registerHooks({});`,
-    );
-    await writeFile(
-      join(install, "out/other.js"),
-      `// mentions registerHooks only\nmodule.exports = require("node:module");`,
-    );
-    const mirror = join(root, "mirror/resources");
-    await mkdir(join(mirror, "app.asar"), { recursive: true });
-    await writeFile(
-      join(mirror, "app.asar/index.mjs"),
-      `import { registerHooks } from 'module';`,
-    );
-    await symlink(install, join(mirror, "app"));
-    await writeFile(join(mirror, "icon.png"), "png");
-    // An ES module extension importing `vscode`, which only a hook answers.
-    const extension = join(install, "extensions/github");
-    await mkdir(join(extension, "dist"), { recursive: true });
-    await writeFile(
-      join(extension, "package.json"),
-      JSON.stringify({ type: "module" }),
-    );
-    await writeFile(
-      join(extension, "dist/extension.js"),
-      `import{window}from"vscode";import path from"node:path";`,
-    );
-    await writeFile(
-      join(extension, "dist/found.js"),
-      `import path from"node:path";import"./extension.js";`,
-    );
-    // A CommonJS one stays out: loaded as an ES module, it'd lose its exports.
-    const common = join(install, "extensions/common");
-    await mkdir(common, { recursive: true });
-    await writeFile(join(common, "package.json"), JSON.stringify({}));
-    await writeFile(
-      join(common, "extension.js"),
-      `// from "vscode"\nmodule.exports = require("vscode");`,
-    );
-
-    // Only mentioning one, in a string: not imported.
-    await writeFile(
-      join(extension, "dist/mentions.js"),
-      `const f = (a) => a, R = f, e = 0;\nexport default [f("from"),R(e,"x")];`,
-    );
-    // A folder whose package.json doesn't parse doesn't stop the scan.
-    const broken = join(install, "extensions/broken");
-    await mkdir(broken, { recursive: true });
-    await writeFile(join(broken, "package.json"), "{ not json");
-    await writeFile(join(broken, "extension.js"), `import "vscode";`);
-
-    const found = await filesImportingHooks(mirror);
-
-    expect(found.toSorted()).toEqual([
-      join(extension, "dist/extension.js"),
-      join(install, "out/host.js"),
-      join(install, "out/main.js"),
-      join(mirror, "app.asar/index.mjs"),
-    ]);
-    expect(
-      JSON.parse(
-        await readFile(
-          join(root, "mirror/module-hooks-and-missing-imports.json"),
-          "utf8",
-        ),
-      ),
-    ).toEqual(found);
   });
 });

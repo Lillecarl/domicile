@@ -75,9 +75,9 @@ import { readEnvironment } from "./environment";
 import { Priority, say } from "./journal";
 import { connectLoginManager } from "./login-manager";
 import { mirrorResources } from "./mirror";
-import { filesImportingHooks } from "./module-hooks";
 import { electronPaths } from "./paths";
 import { quirksOf } from "./quirks";
+import { filesImportingHooks } from "./scripts-importing-hooks";
 import { ringBell, waylandSocket } from "./wayland-bell";
 
 /**

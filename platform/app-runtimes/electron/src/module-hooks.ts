@@ -2,18 +2,10 @@
 // imports it at start and registers resolve hooks with it: its extension
 // host answers an ES module extension's `import … from "vscode"` that way.
 
-import {
-  access,
-  readdir,
-  readFile,
-  realpath,
-  stat,
-  writeFile,
-} from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { isBuiltin } from "node:module";
-import { dirname, join } from "node:path";
+import { dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { z } from "zod";
 
 /** What `require` resolves under, as Node gives a resolve hook. */
 const REQUIRE_CONDITIONS = ["require", "node", "module-sync", "node-addons"];
@@ -26,10 +18,10 @@ const IMPORT_CONDITIONS = ["node", "import", "module-sync", "node-addons"];
  * by its text. Strings and comments match too: only specifiers that
  * `staticImports` finds count.
  */
-const IMPORT_FROM = /(\b(?:from|import)\s*)(["'])([^"'\n]+)\2/g;
+export const IMPORT_FROM = /(\b(?:from|import)\s*)(["'])([^"'\n]+)\2/g;
 
 /** The specifiers the ES module `text` imports statically; none if it doesn't parse. */
-const staticImports = (text: string): Set<string> => {
+export const staticImports = (text: string): Set<string> => {
   try {
     return new Set(
       new Bun.Transpiler({ loader: "js" })
@@ -54,7 +46,7 @@ const literal = (url: string, quote: string) =>
   )}${quote}`;
 
 /** A specifier naming a package (`vscode`), not a path or a URL. */
-const isBare = (specifier: string) =>
+export const isBare = (specifier: string) =>
   !/^(?:\.{0,2}\/|[a-z][\w+.-]*:)/iu.test(specifier) && !isBuiltin(specifier);
 
 /**
@@ -70,17 +62,6 @@ const RUNTIME_MODULES = new Set([
   "original-fs",
 ]);
 
-/** An ES import from `node:module`, by name, default or namespace. */
-const IMPORTS_MODULE = /\bfrom\s*["'](?:node:)?module["']/;
-
-/**
- * Whether `text` imports `node:module` and names `registerHooks`: as
- * `import { registerHooks } from "node:module"`, or as VS Code's extension
- * host does, `import m from "node:module"` then `m.registerHooks(…)`.
- */
-const importsHooks = (text: string) =>
-  IMPORTS_MODULE.test(text) && /\bregisterHooks\b/.test(text);
-
 /**
  * Where an ES module's `import` of `specifier` from `parentURL` goes once
  * the registered resolve hooks have run: the URL they answer, when they
@@ -95,7 +76,7 @@ export const createImportResolver = (): ImportResolver => ({
   resolve: () => undefined,
 });
 
-/** Where those scripts import `node:module` from instead. */
+/** Where the scripts that import `registerHooks` import `node:module` from instead. */
 const WITH_HOOKS = "domicile:node-module";
 
 /** The part of `node:module` that `require` resolves through. */
@@ -206,27 +187,6 @@ export const createRegisterHooks =
       };
     }
   };
-
-/**
- * The real paths of the scripts under `mirror` that import `registerHooks`
- * from `node:module`, or are ES modules importing a package Bun can't find
- * (a hook's to answer), following the mirror's links into the install. Kept
- * beside the mirror, which a changed app doesn't reuse.
- */
-export const filesImportingHooks = async (
-  mirror: string,
-): Promise<string[]> => {
-  // Named anew when what's listed changes: a list kept by an older host
-  // lacks the scripts it didn't look for.
-  const kept = join(dirname(mirror), "module-hooks-and-missing-imports.json");
-  if (await exists(kept)) {
-    return z.array(z.string()).parse(JSON.parse(await readFile(kept, "utf8")));
-  } else {
-    const found = await scan(mirror);
-    await writeFile(kept, JSON.stringify(found));
-    return found;
-  }
-};
 
 /**
  * Gives `files` `withHooks`, a copy of `node:module` with `registerHooks`,
@@ -391,110 +351,6 @@ const parentURL = (parent: Parameters<Resolver["_resolveFilename"]>[1]) =>
   parent?.filename === undefined || parent.filename === null
     ? undefined
     : pathToFileURL(parent.filename).href;
-
-/** Every script in the directories `mirror` holds or links to that imports the hooks. */
-const scan = async (mirror: string) => {
-  const roots = await Promise.all(
-    (await readdir(mirror)).map((name) => realpath(join(mirror, name))),
-  );
-  const found = await Promise.all(roots.map(scanDirectory));
-  return found.flat();
-};
-
-const scanDirectory = async (root: string): Promise<string[]> => {
-  if ((await stat(root)).isDirectory()) {
-    const scripts = (
-      await readdir(root, { recursive: true, withFileTypes: true })
-    )
-      .filter((entry) => entry.isFile() && /\.m?js$/.test(entry.name))
-      .map((entry) => join(entry.parentPath, entry.name));
-    const modules = new Map<string, Promise<boolean>>();
-    const importing = await Promise.all(
-      scripts.map(async (path) => {
-        const text = await readFile(path, "utf8");
-        return importsHooks(text) ||
-          (importsMissing(text, path) && (await isModule(path, modules)))
-          ? [path]
-          : [];
-      }),
-    );
-    return importing.flat();
-  } else {
-    return [];
-  }
-};
-
-/**
- * Whether the script at `path` is an ES module: `.mjs`, or `.js` under a
- * `package.json` of `"type": "module"`. `modules` keeps each folder's answer.
- */
-const isModule = (
-  path: string,
-  modules: Map<string, Promise<boolean>>,
-): Promise<boolean> =>
-  path.endsWith(".mjs")
-    ? Promise.resolve(true)
-    : folderIsModule(dirname(path), modules);
-
-const folderIsModule = (
-  folder: string,
-  modules: Map<string, Promise<boolean>>,
-): Promise<boolean> => {
-  const known = modules.get(folder);
-  if (known !== undefined) {
-    return known;
-  }
-  const answer = (async () => {
-    const manifest = join(folder, "package.json");
-    if (await exists(manifest)) {
-      let json: unknown;
-      try {
-        json = JSON.parse(await readFile(manifest, "utf8"));
-      } catch {
-        // Node won't load it either way; not one to answer imports for.
-        return false;
-      }
-      const parsed = PACKAGE_TYPE.safeParse(json);
-      return parsed.success && parsed.data.type === "module";
-    }
-    return folder === dirname(folder)
-      ? false
-      : folderIsModule(dirname(folder), modules);
-  })();
-  modules.set(folder, answer);
-  return answer;
-};
-
-/** A `package.json`'s module type. */
-const PACKAGE_TYPE = z.object({ type: z.string().optional() });
-
-/** Whether the ES module `text` at `path` imports a package Bun can't find from there. */
-const importsMissing = (text: string, path: string) =>
-  text.search(IMPORT_FROM) !== -1 &&
-  Array.from(staticImports(text)).some((specifier) => {
-    if (!isBare(specifier)) {
-      return false;
-    }
-    try {
-      Bun.resolveSync(specifier, dirname(path));
-      return false;
-    } catch {
-      return true;
-    }
-  });
-
-const exists = async (path: string) => {
-  try {
-    await access(path);
-    return true;
-  } catch (error) {
-    if (error instanceof Error && "code" in error && error.code === "ENOENT") {
-      return false;
-    } else {
-      throw error;
-    }
-  }
-};
 
 const escapeRegExp = (text: string) =>
   text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

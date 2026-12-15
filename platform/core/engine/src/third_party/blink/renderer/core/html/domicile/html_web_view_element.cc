@@ -29,6 +29,8 @@
 #include "third_party/blink/renderer/core/execution_context/execution_context.h"
 #include "third_party/blink/renderer/core/frame/local_dom_window.h"
 #include "third_party/blink/renderer/core/frame/local_frame.h"
+#include "third_party/blink/renderer/core/frame/remote_frame.h"
+#include "third_party/blink/renderer/core/frame/remote_frame_view.h"
 #include "third_party/blink/renderer/core/html/domicile/domicile_context_menu_event.h"
 #include "third_party/blink/renderer/core/html/domicile/domicile_device_request_event.h"
 #include "third_party/blink/renderer/core/html/domicile/domicile_dialog_event.h"
@@ -299,6 +301,19 @@ void HTMLWebViewElement::AttachLayoutTree(AttachContext& context) {
 void HTMLWebViewElement::DidRecalcStyle(const StyleRecalcChange change) {
   HTMLFrameElementBase::DidRecalcStyle(change);
   ShowSoonIfUnloaded();
+}
+
+void HTMLWebViewElement::setFrozen(bool frozen) {
+  if (frozen_ == frozen) {
+    return;
+  }
+  frozen_ = frozen;
+  // Without a guest frame yet, the frame reads `frozen_` once it attaches.
+  if (auto* remote = DynamicTo<RemoteFrame>(ContentFrame())) {
+    if (RemoteFrameView* view = remote->View()) {
+      view->FrozenChanged();
+    }
+  }
 }
 
 bool HTMLWebViewElement::IsRendered() const {

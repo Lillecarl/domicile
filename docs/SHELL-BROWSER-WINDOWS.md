@@ -107,6 +107,12 @@ plus.addEventListener("click", () => {
   can work in it. Its popups, such as a `<select>`'s list, draw over the whole
   desk, so the engine draws none while it is set: an agent's stays open for
   the agent, and the user's own closes. Remove it once the page is seen.
+- **A `<webview>`'s `frozen`** stops its page drawing while the view keeps
+  showing the page's last frame, scaled with the element. Set it on windows
+  you animate but need not keep live, such as under an overview, so the
+  animation never waits on their pages. The page reads as hidden until you
+  set it back to `false`. Freeze a page while it is shown: a page hidden for
+  a while may have no frame left to draw.
 - **A `<webview src="…">` with no `window`** is your own page, such as an
   extension's popup or a preview. It closes with your document.
 

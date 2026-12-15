@@ -19,23 +19,11 @@ Installs through Nix need nothing.
 
 [Install](INSTALL.md)
 
-### Ads and trackers blocked
-
-Browser windows now block ads and the trackers that follow you from site to site, with the same lists uBlock Origin uses, built into the browser, so pages load faster and nothing has to be installed. The empty boxes ads leave, and the ads a site serves itself that the lists name, are hidden too, and so are the pop-ups asking you to accept cookies, without accepting anything, or by answering them as uBlock Origin does where hiding isn't enough. The fixes uBlock Origin runs in a page come too, so a site that won't show itself or scroll until its ads or cookie banner ran works anyway. Ads the lists can only find by their text are hidden too. Trackers a site hides behind an address of its own are found and blocked too, and so are the tracking parameters the lists name. Links from one site to another lose the click ids that tell the next site where you came from, and sites read your graphics, audio and processor details slightly off, so they can't recognize you by them. Standard blocks what other sites put on a page; Strict also blocks a site's own, and private windows use it. Popups are blocked too: a window a site opens without your click, and the ad windows and sneaky redirects the lists name even when you clicked. "Popup blocked" beside the shield opens any of them after all, or allows a site's popups from then on. Each profile also blocks cookies from other sites, asks sites not to sell or share your data, and hides your local network address from video calls. All of it is on by default. When a site doesn't work, the shield at the end of the address field shows what was blocked and turns protections off for this window only, or always on that site, all of them or just the one in the way. Choose how much each profile blocks, and undo what you changed for a site, in Settings, under Privacy, which the shield's Privacy settings opens.
-
-[Privacy](BROWSER.md#privacy)
-
-### Your own colors
-
-Set the desktop's colors, corners and spacing with the `theme` option, such as a black desk with white text: `{ "shell_options": { "theme": { "colors": { "background": "#000000", "foreground": "#ffffff" } } } }`. Changes show as soon as you save. The window chrome follows it too: the focused window's glow, the tabs' hover, edges and wells, the drop box, the overview's rings and an agent's paused pointer each have a token of their own. Selected windows and a window dragged in the overview now share one accent wash.
-
-[Your own colors](APPEARANCE.md#your-own-colors)
-
 ### Window effects and smoother motion
 
 ![A workspace switch, the overview, a theme change and a window closing, with manganese's window effects](../media/release-window-effects.png)
 
-Workspace switches blur as they slide, the overview blurs your wallpaper, and windows, panels and toasts move on springs that turn back midway when you change your mind. Turn the effects off with Window effects in Settings.
+Workspaces blur as they slide, the overview blurs your wallpaper, and windows and panels move on springs that turn back if you change your mind. Turn them off with Window effects in Settings.
 
 [Window effects](APPEARANCE.md#window-effects)
 
@@ -43,105 +31,108 @@ Workspace switches blur as they slide, the overview blurs your wallpaper, and wi
 
 ![Claude opening a page in its own window and searching there with its own pointer while you type in yours, then you taking its window over and giving it back](../media/release-agents.png)
 
-An agent now has its own pointer, keyboard and clipboard, so it can work in any app or browser window while you keep working in yours, without ever taking your typing. A page it opens gets its own window beside yours. A ring shows every window it's using, from its first click or keystroke there until it leaves: click, touch or type in one to take it over, and give it back from the banner. Moving the pointer over one, scrolling it, or switching windows past it with the keyboard leaves it with the agent. An idle agent leaves after two minutes. Agents work on a workspace you aren't on unless the task is better done in front of you, and keep working there while you can't see it; a violet dot on a workspace in the bar shows an agent is working there. Every window an agent opens opens on a workspace of its own, never under where you're working, unless it's showing you something.
-
-An agent that needs a window you're using asks for it on the window, saying why: **Hand over** lets it work there until you click or type in it again, and **Not now** turns it away.
+Keep working while an AI agent uses your desktop. Each agent gets its own pointer, keyboard and clipboard, and usually works on a workspace you aren't on. A ring marks each window it's using: click or type in one to take it over, and hand it back from the banner when you're done. Several agents can work at once without interrupting each other or you, and an agent asks before using a window you're in.
 
 [Agents](AGENTS.md)
 
+### Ads, trackers and popups blocked
+
+Browser windows now block ads, trackers, cookie banners and unwanted popups out of the box, using uBlock Origin's lists, so pages load faster and nothing needs installing. When a site breaks, the shield in the address field shows what was blocked and turns blocking off for that site. Choose how strict each profile is in Settings, under Privacy.
+
+[Privacy](BROWSER.md#privacy)
+
+### Your own colors
+
+Set the desktop's colors, corners and spacing with the `theme` option. The bar, panels, launcher, lock screen and window chrome all follow it, and changes show as soon as you save.
+
+[Your own colors](APPEARANCE.md#your-own-colors)
+
+### Faster and lighter
+
+- When memory runs low, tabs and windows you can't see unload, and reload where you left off when you return.
+- Switching workspaces stays smooth with busy pages open.
+- Electron apps such as VSCodium start faster.
+- The browser no longer downloads or runs parts of Chrome it doesn't use, such as its on-device AI models.
+
+### Safer code
+
+Every change to Domicile passes an automatic security gate that refuses code reaching further than its package is allowed to. At run time, the Electron app host keeps each package sandboxed to the same rules.
+
+[Package policy](../PACKAGE-POLICY.md)
+
 ### Also new
 
-- Choose the buttons on tabs and tab rails in your config: `tab` and `tabRail` replace the float, maximize, close and **+** buttons with your own, and `NewTabButton`'s `run` makes **+**, or a button beside it, run a `domicile` command, such as opening a start page or a terminal, instead of opening the launcher. [Windows](WINDOWS.md#change-a-tabs-buttons)
-- Meta+Shift+T brings back the window you closed last, where it was: a browser window with its history and profile, an app's window by starting the app again. Meta+T opens the launcher. [Browsing](BROWSER.md#open-a-site) · [Keys](KEYS.md)
-- `domicile trace --category <c>` records another trace category beside the usual ones, such as `disabled-by-default-devtools.timeline.invalidationTracking` for what made styles recalculate. [The CLI](../CLI.md)
-- Screen recordings of a monitor up to 5K are recorded at its own size when your graphics card encodes video, so small text stays sharp. Recordings encoded on the processor stay at most 4K.
-- Type a profile's tag in the launcher, `!` and its id such as `!work`, to open a site or search in that profile, with a preview signed in as it is. `!private` is the same as `!p`, and private rows show the Private profile's chip. [The launcher](LAUNCHER.md)
-- A site or search in the launcher has a row for each of your profiles, not just Private, each with its chip. [The launcher](LAUNCHER.md)
-- Screenshots and screen casts of a browser window on another workspace work, as they already did for a tab behind another, and so do an agent's screenshots of a window you can't see.
-- Closing a window or a tab is a short, quiet fade, and closing one tab of a group looks the same as closing the whole group.
-- Closing tabs one after another, including a tab that holds a group of windows, keeps the rest the same width until the pointer leaves the tab strip, so the next tab's close button comes under the pointer, as in Chrome.
-- Extensions are switched on per profile, each with its own data. Installing one asks which profiles to turn it on in, the tray's menu switches it in the profile you're on, and its site and file access apply in every profile even while it's off. A config you can't write switches until the desktop restarts. [Extensions](BROWSER.md#extensions)
-- Settings changes a config file it can't write, such as home-manager's, until the desktop restarts or the file changes that setting. Each change says "Changed from your config", with Reset. [Configure](CONFIGURE.md)
-- Extensions' keyboard shortcuts work in browser windows, such as Bitwarden's Ctrl+Shift+L, including extensions you installed before. The desk's and the browser's own shortcuts come first. [Extensions](BROWSER.md#extensions)
-- Extensions' items show in a page's right-click menu, above Inspect, and right-clicking an extension's icon in the bar, or its row in the tray's menu, shows its own, without a submenu named after it. [Extensions](BROWSER.md#extensions)
-- Bar panels no longer scroll sideways, as the tray's menu did.
-- The tray's menu lists icons by where they are: in the tray, hidden, and turned off, folded away. A row's pin and ⋯ show under the pointer, ⋯ turns an extension on or off, and the profile it switches in shows at the top, in its color.
-- The browser no longer downloads parts of Chrome it doesn't use, such as its on-device AI models, asks Google for the time or about AI Mode, or connects to your search engine before you search. Left alone, it only fetches certificate, video and hyphenation updates.
-- Codex on your desktop can add it as a local server, which answers in about a tenth of a second where a ChatGPT connector takes about 4. [Agents](AGENTS.md#codex)
-- Screen Record can record your voice: pick a microphone in "Record your screen", or the default one. It's mixed into the recording's sound, or kept on its own track for editing, and the next recording starts with the same choice. A Bluetooth headset such as AirPods switches to its microphone as it would for a call. [Screenshots and recordings](SCREENSHOTS.md#recordings)
-- When memory runs low, pages you can't see, like background tabs and windows on other workspaces, unload as in Chrome, and load again where you left off when you switch to them.
-- Ctrl+L and Alt+D put the keyboard in a browser window's address field with its text selected, as in Chrome, and Escape gives it back to the page. [Keys](KEYS.md#in-a-browser-window)
-- `domicile open domicile://settings/privacy` opens Settings on its Privacy page, and `domicile open domicile://history` opens History. [The CLI](../CLI.md)
-- The bar, launcher, lock screen, notifications, clipboard history, page dialogs and browser draw every color from the desktop's theme colors, so a theme can change them. A few shades shift slightly: some hover and selected fills, the launcher's list and preview backgrounds, and the lock screen's glass pane, which is lighter in the light theme.
-- Electron apps start faster: the browser reads their pages' files itself, so VSCodium's window draws about a quarter of a second sooner.
-- Resting the pointer on a background tab shows a picture of its page or window under its name, and the card opens sooner on a narrow tab, as in Chrome. Moving to the next tab shows its card at once. A page unloaded to save memory shows its name only, and stays unloaded. **Show a picture of a hidden tab** turns the pictures off. [Windows and workspaces](WINDOWS.md)
-- Resting the pointer on a workspace's number in the bar lists the names of its windows, up to five, then four and how many more. [Windows and workspaces](WINDOWS.md)
+#### Browser
+
+- Spotify, Netflix and other DRM-protected media now play.
+- Meta+Shift+T reopens the last window you closed, where it was and with its history. Meta+T opens the launcher. [Keys](KEYS.md)
+- Ctrl+L and Alt+D jump to the address field, as in Chrome. [Keys](KEYS.md#in-a-browser-window)
+- Type a profile's tag, such as `!work`, in the launcher to open a site in that profile. [The launcher](LAUNCHER.md)
+- Extensions are turned on per profile, and their keyboard shortcuts and right-click menu items work. [Extensions](BROWSER.md#extensions)
+
+#### Screen recording
+
+- Recordings can include your microphone, mixed in or on a separate track. [Screenshots and recordings](SCREENSHOTS.md#recordings)
+- Monitors up to 5K record at full size and full frame rate when your graphics card encodes video.
+- You can screenshot or share a window on another workspace.
+
+#### Desktop
+
+- Resting the pointer on a background tab shows a picture of its page, and on a workspace number in the bar, the names of its windows. [Windows and workspaces](WINDOWS.md)
+- Choose your own buttons on tabs and tab rails in your config, such as a **+** that opens a terminal. [Windows](WINDOWS.md#change-a-tabs-buttons)
+- Settings can change a config file it can't write, such as home-manager's, until the desktop restarts. [Configure](CONFIGURE.md)
+- The tray's menu groups icons into shown, hidden and turned off.
+- Closing tabs one after another keeps the next close button under the pointer, as in Chrome.
+- Codex can connect as a local server, which answers about 40 times faster than a ChatGPT connector. [Agents](AGENTS.md#codex)
+- Agents can't see your private windows, even in screenshots.
 
 ### Fixes
 
-- Ctrl+Shift+I and Ctrl+Shift+P work in a browser window with Caps Lock on. Before, they did nothing, and Ctrl+I and Ctrl+P opened developer tools and printed instead. [Keys](KEYS.md#in-a-browser-window)
-- VSCodium and other Electron apps on the engine find your login shell, and with it your shell's environment, when your session doesn't set `SHELL`. Before, VSCodium ran without it.
-- A window a page opens, such as a link that opens in a new window, starts in the page's profile. Before, it opened in your default profile unless its site had a profile of its own.
-- Files you download from Claude and other Electron apps keep their own names. Before, Claude saved them under a random name.
-- Notifications from a site, an Electron app such as Slack, or a Gmail inbox clear when you switch to its window, as an app's always did. Before, they stayed until you cleared them yourself.
-- A program the desktop starts, an agent's command among them, can no longer freeze the desktop by asking for a password on the console, as `git` does. Before, the desktop and everything it started stopped until you rebooted; now the program fails, saying it has no terminal.
-- Meta+drag moves a window and Meta+right-drag resizes it even when you press the button together with Meta or just after it, and over a browser window that has the keyboard. Before, such a drag often went to the window instead.
-- Google Chrome and other apps that wait for every buffer back before drawing again no longer freeze when a new frame of theirs can't be shown, such as one whose buffer the desktop can't use. Before, the window stayed frozen until you reopened it. [#2458](https://github.com/cprussin/domicile/issues/2458)
-- Two-finger scrolling a page, Settings among them, goes as far as in Chrome, and a flick glides at the speed your fingers lifted at. Before, a page moved less than half as far and flicks died early.
-- Holding Meta over the part of a floating window that hangs onto another monitor no longer moves focus to the window under it, so Meta+drag moves the float and Meta+right-drag resizes it there too.
-- The launcher's preview of a site or search is signed in with your default profile, so it shows the page you'll get. Private rows still preview privately.
-- The launcher's preview of a site or search loads again in a row's profile when you move to it, through its `!` tag or the row beside a site that names the profile. Before, it stayed signed in as the row you came from.
-- Sharing a window from a call while it is a background tab keeps its frame rate. Before, the share dropped to a frame a second, and could freeze after you showed the window and hid it again.
-- The launcher finds a file you just downloaded or saved while other apps keep changing files in your home. Before, it could miss new files until everything went quiet for a moment.
-- Sharing your screen again no longer hangs every desktop dialog and share for good when the app closes its last share at the moment the share ends. Before, the next share never started.
-- A background-tab window you share draws at 60 frames a second, not as fast as it can. Before, it drew hundreds a second for the share, which loaded the computer.
-- Settings sits centered under the rule at the bottom of the tray's menu, Quick settings and Wi-Fi.
-- Sharing an Electron app's window, such as Claude's, from a call in Slack or a browser window shows the whole window. Before, the share showed only its frame, without the chat.
-- An agent opens its windows on a workspace of its own even when its app shows it the desktop's instructions late or not at all, as ChatGPT's doesn't, instead of on the one you're using. Asking for a workspace manganese doesn't have says they are 1 to 10.
-- An app's tray menu entry that shows its window, such as "Show Slack", always brings the window forward. Before, the app could hear the click before the desktop let it raise a window.
-- A screen recording you pause and resume keeps everything after the resume, and stopping it finishes the file. Before, it ended at the pause and the file could not be played to its end.
-- Agents can no longer see your private windows in their screenshots: each one is blacked out, with its title, tab icon, address, history and menus. Reading the desktop's bars, they see "hidden" in place of a private window's title.
-- Choosing a spelling suggestion from the right-click menu in Slack, Claude and other Electron apps replaces the misspelled word, and Cut, Copy and Paste in those menus and in an app's Edit menu work too.
-- Coming back to Claude, or another Electron app whose page is in a view, puts the keyboard back where you were typing, so you no longer click its prompt again.
-- Picking another tab in Claude's tab group, or another window, keeps it in front. Before, Claude often took its tab back a moment later, because Electron apps never heard when their window had the keyboard.
-- Slack and Claude hear the computer sleep, wake and shut down again, so they reconnect after a suspend.
-- An Electron app's keyboard shortcuts, such as Claude's Ctrl+F, follow your keyboard layout. Before, on Dvorak and other layouts they went by where the key sits on a US keyboard, so Ctrl+, in Claude closed its window.
-- Claude's find bar searches, closes with its X, and shows without a black box around it, and zooming Claude from its menu or with Ctrl+Plus and Ctrl+Minus works.
-- A bar panel easing to a new height, such as when notifications arrive or are cleared, no longer fills the desktop's log with errors.
-- Electron apps that start as you log in, such as Slack and Element, find their saved data even before the desktop has finished loading.
-- Electron apps that start as you log in open their window even when the desktop is slow to come up. Before, an app that started before the desktop had loaded could quit without showing anything.
-- Claude desktop 18.19841.1 and later open again. Before, their window never appeared.
-- The desktop's log no longer shows an error each time the network drops or changes, a site probes for a video-call server that doesn't exist, or a touchpad reports a glitch it already ignored.
-- A headset's play button, such as squeezing an AirPod, now plays and pauses, as the keyboard's play/pause key does.
-- The clipboard history's Remove button has a trash icon, so it reads as a button, as Forget does on saved Wi-Fi networks. [Clipboard](CLIPBOARD.md)
-- A Wi-Fi network's sign-in page, as at a hotel or an airport, now opens even when the network is slow to answer at first.
-- Switching tabs no longer slides the new tab past the edge of its group.
-- `domicile logs` and `domicile export-logs` include casting's lines and those of `domicile` commands run from a binding.
-- An extension's page, such as Claude in Chrome's side panel, shows its icon, and no longer logs an error each time it opens.
-- The desktop's log no longer shows a frame stall error for a window that is still opening.
-- A tab or window drag that the system cancels, such as a touch taken over by a gesture, no longer drops it, and a tab moved along its strip goes back where it was.
-- Element no longer says it is open in another window after you log out and quickly in again.
-- Text files no app claims by type, such as a `.pem` key, open in your text editor instead of saying no app can open them.
-- Tabs and windows you can't see turn with the theme, so they no longer flash the old theme the first time you show them.
-- Pausing or resuming notifications no longer moves the notifications panel. Its title sits centered, and slides up to make room for when notifications resume.
-- Bar panels such as notifications, agents, downloads, quick settings and the tray menu stay on their screen, below the bar, and take at most 60% of its height, scrolling the rest, even on a small screen beside a taller one. Panels and dialogs grow and shrink smoothly as what's in them changes, such as when a notification arrives or you clear them, and clearing downloads no longer scrolls the panel sideways.
-- Moving the pointer into an embedded frame, such as an artifact on claude.ai, no longer shows the frame's label far away from the pointer.
-- Workspace switches stay smooth with busy pages open: a sliding page no longer redraws on every frame of the slide.
-- Switching tabs or windows with the keyboard no longer moves the pointer off the top bar.
-- The agents panel's Take over button stays on one line next to a long window title.
-- On a computer with no sound server running, the desktop checks for one less and less often, rather than every five seconds, so it uses less CPU while you aren't doing anything.
-- Forget on saved Wi-Fi networks no longer sits against the edge of its tile.
-- History shows pages you visit while it is open even if you scroll to the end of the list as it updates. Before, the new pages could be left out until you searched or opened it again.
-- Each extension on the Extensions page in Settings has room between its profiles, site access and file access, with no lines between them.
-- An app's popups and other parts drawn over its window, such as a video's controls, no longer show a frame ahead of the window while the computer is busy.
-- A window no longer briefly shows parts of two frames at once. Before, it could while the computer was busy, and on some graphics drivers at any time.
-- Dragging an area on the preview when sharing your screen or taking a screenshot ends when you let go, even past the preview's edge. Before, the drag kept going after you let go.
-- Google Chrome's address bar suggestions, and other app popups that change size on their own, show at their new size as you type. Before, they could stay stretched or squeezed until they next redrew.
-- Merging two tab groups side by side, such as with Meta+W, keeps their tab strip solid as the tabs slide together. Before, part of the strip went see-through until the tabs settled.
-- The lock screen's passphrase field always has focus, unless a panel such as quick settings is open. Before, it could lose focus, such as after a panel closed or when a browser window took the keyboard.
-- Switching workspaces right after you log in sticks. Before, the desktop could jump back to the first window's workspace a moment later.
-- Screen recordings keep up with the screen on a computer whose graphics card encodes video, without a hitch every second. Before, a 5K monitor recorded at about 3 frames a second.
-- Dragging an image from a browser window into another window, such as an image search, Google Messages or Claude, drops the image itself. Before, it dropped only the image's link, or nothing.
+#### Electron apps
+
+- Claude, Slack and other apps put the keyboard back where you were typing, and their shortcuts follow your keyboard layout.
+- Spelling suggestions, Cut, Copy and Paste, find, and zoom work.
+- Downloads keep their file names, and sharing an app's window in a call shows its content.
+- Apps reconnect after suspend, and apps that start at login open their window reliably.
+- Claude desktop 18.19841.1 and later open again.
+- VSCodium picks up your login shell's environment.
+
+#### Browser
+
+- Two-finger scrolling and flicks move as far as in Chrome.
+- A window opened by a page uses that page's profile.
+- Dragging an image into another window drops the image, not its link.
+- Ctrl+Shift+I and Ctrl+Shift+P work with Caps Lock on.
+- Hidden tabs no longer flash the old theme when you show them.
+- Wi-Fi sign-in pages, as at a hotel, open even on slow networks.
+
+#### Windows
+
+- Meta+drag and Meta+right-drag move and resize windows reliably, including floating windows that hang onto another monitor.
+- Google Chrome and similar apps no longer freeze. [#2458](https://github.com/cprussin/domicile/issues/2458)
+- Windows no longer tear or show their popups a frame early.
+- App popups that resize, such as Chrome's address bar suggestions, no longer look stretched.
+- A tab drag the system cancels puts the tab back, and tab groups stay solid while merging.
+- A program asking for a password on the console can no longer freeze the desktop.
+
+#### Sharing and recording
+
+- Starting a new share no longer hangs every dialog.
+- Sharing a background tab keeps a steady 60 frames a second without loading the computer.
+- Paused recordings keep everything after you resume, and the file plays to the end.
+
+#### Desktop
+
+- Notifications clear when you switch to the window they came from.
+- The lock screen's passphrase field keeps focus.
+- Switching workspaces right after login sticks.
+- An app's tray "Show" item always raises its window, and a headset's play button plays and pauses.
+- The launcher finds files you just saved, and previews sites signed in to the row's profile.
+- Bar panels stay on their own screen and resize smoothly.
+- Text files no app claims open in your text editor.
+- The desktop uses less CPU when no sound server is running.
+
+Special thanks to: [ploug](https://github.com/ploug), [mecattaf](https://github.com/mecattaf) & [Lillecarl](https://github.com/Lillecarl)
 
 ## 1.3.0
 

@@ -231,6 +231,11 @@ describe("electron-host", () => {
     const home = await mkdtemp(join(tmpdir(), "electron-host-main-"));
     const resources = join(home, "install/resources");
     await writeAsar(join(resources, "app.asar"), {
+      // An ES module extension, importing what only a hook answers, and
+      // what the runtime answers itself, past the hook.
+      "extension.mjs": {
+        content: `import { answer } from "vscode"; import { existsSync } from "original-fs"; import { app } from "electron"; export default existsSync("/") && app !== undefined ? answer : 0;`,
+      },
       // As VS Code's main starts: a resolve hook, then a require through it.
       "main.mjs": {
         content: `
@@ -240,11 +245,16 @@ import dependency from "dependency";
 const { app } = await import("electron");
 let conditions;
 registerHooks({ resolve: (specifier, context, next) => {
+  if (specifier === "vscode" && context.parentURL !== undefined) {
+    // As VS Code's extension host answers an extension's import.
+    return { shortCircuit: true, url: "data:text/javascript,export const answer = 42;" };
+  }
   conditions ??= context.conditions;
   return next(specifier, context);
 } });
 createRequire(import.meta.url).resolve("node:fs");
-console.log(JSON.stringify({ conditions, dependency, exists: existsSync("/") }));
+const { default: extension } = await import("./extension.mjs");
+console.log(JSON.stringify({ conditions, dependency, exists: existsSync("/"), extension }));
 app.quit();
 `,
       },
@@ -263,12 +273,13 @@ app.quit();
     expect({ code, stderr }).toEqual({
       code: 0,
       stderr:
-        "electron-host: module.registerHooks resolve hooks run for require only: the app's imports resolve as Bun resolves them\n",
+        "electron-host: module.registerHooks resolve hooks run for require, and for imports of packages Bun can't find: the app's other imports resolve as Bun resolves them\n",
     });
     expect(JSON.parse(stdout)).toEqual({
       conditions: ["require", "node", "module-sync", "node-addons"],
       dependency: { from: "commonjs" },
       exists: true,
+      extension: 42,
     });
   });
 

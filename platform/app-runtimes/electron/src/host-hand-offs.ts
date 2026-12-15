@@ -11,7 +11,11 @@ import * as fs from "node:fs";
 import Module from "node:module";
 import { electronProcess } from "./electron/process";
 import type { Resolver } from "./module-hooks";
-import { createRegisterHooks, registerModuleHooks } from "./module-hooks";
+import {
+  createImportResolver,
+  createRegisterHooks,
+  registerModuleHooks,
+} from "./module-hooks";
 import { keepRunningOnUncaughtErrors } from "./uncaught-errors";
 
 /**
@@ -30,16 +34,22 @@ const nodeResolver: Resolver = {
 
 /**
  * Gives the app `files` a `node:module` with `registerHooks`, as Node's,
- * and has the hooks resolve through Node's own loader.
+ * and has the hooks resolve through Node's own loader, and answer the
+ * files' imports of packages Bun can't find.
  */
 export const giveNodeModuleHooks = (
   files: readonly string[],
   warn: (why: string) => void,
 ): void => {
-  registerModuleHooks(files, {
-    ...Module,
-    registerHooks: createRegisterHooks(nodeResolver, warn),
-  });
+  const imports = createImportResolver();
+  registerModuleHooks(
+    files,
+    {
+      ...Module,
+      registerHooks: createRegisterHooks(nodeResolver, warn, imports),
+    },
+    imports,
+  );
 };
 
 /**

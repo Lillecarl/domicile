@@ -170,7 +170,11 @@ two frame sinks, so the page needs a new token for it.
   producer, and `<app>` retries with the new token.
 - The engine listens on the broker socket again when the producer
   disconnects (`FrameSinkBroker::SetProducerGoneCallback`), since an
-  invitation is accepted once.
+  invitation is accepted once. It binds off the UI thread once it has heard
+  the old producer go, so a compositor started at once can dial before it
+  listens: the socket file refuses, or is briefly missing while the next one
+  is bound. `ConnectToBroker` dials again on those two answers, for up to
+  10 s, instead of failing the new compositor's start.
 - The producer's end of the broker socket is close-on-exec
   (`broker_socket.cc`). A child the compositor starts would otherwise hold it,
   and the engine would never see the compositor go.

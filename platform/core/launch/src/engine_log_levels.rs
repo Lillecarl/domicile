@@ -148,6 +148,7 @@ const FILES: [(Subsystem, &[&str]); 13] = [
         Subsystem::Session,
         &[
             "domicile_engine",
+            "broker_socket",
             "domicile_desk",
             "drm_logind_session",
             "drm_vt_switcher",

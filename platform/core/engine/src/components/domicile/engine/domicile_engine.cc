@@ -2133,8 +2133,12 @@ struct DomicileEngine {
   }
 
   void ConnectOnThread(const std::string& socket_path, bool* connected) {
+    // Long enough for a browser that is listening again after the last
+    // compositor went (see ConnectToBroker), short enough that a browser that
+    // is gone fails the compositor's start soon.
+    constexpr base::TimeDelta kWaitForTheBrowser = base::Seconds(10);
     mojo::PlatformChannelEndpoint endpoint =
-        domicile::ConnectToBroker(socket_path);
+        domicile::ConnectToBroker(socket_path, kWaitForTheBrowser);
     if (!endpoint.is_valid()) {
       LOG(ERROR) << "domicile: no browser listening at " << socket_path;
       *connected = false;

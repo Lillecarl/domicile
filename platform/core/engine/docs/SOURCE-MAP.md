@@ -34,7 +34,7 @@ under `src/`. Design: [ENGINE-FORK.md](/docs/architecture/ENGINE-FORK.md).
 | File | Role |
 |---|---|
 | `components/domicile/engine/domicile_engine.{h,cc}` | `libdomicile_engine.so`: the C ABI, the broker pipe and the pollable fd |
-| `components/domicile/engine/broker_socket.{h,cc}` | connects to the browser's broker socket: non-blocking, as mojo needs, and close-on-exec so the compositor's children don't hold it |
+| `components/domicile/engine/broker_socket.{h,cc}` | connects to the browser's broker socket: non-blocking, as mojo needs, close-on-exec so the compositor's children don't hold it, and waiting while a browser between two compositors listens again |
 | `components/domicile/engine/engine_event_queue.{h,cc}` | queue from mojo's thread to the compositor's thread; an eventfd tells the compositor when to drain it |
 | `components/domicile/engine/surface_frames.{h,cc}` | numbers a window's frames and matches viz's acks and presentation feedback to them, for `frame_done` and `presented` (or `presented_timed`) |
 | `components/domicile/engine/surface_holds.{h,cc}` | counts viz's holds on a window's buffers, so a buffer its client destroys stays imported until viz returns it |

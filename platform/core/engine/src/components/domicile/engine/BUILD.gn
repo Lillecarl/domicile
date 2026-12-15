@@ -29,9 +29,10 @@ source_set("broker_socket") {
     "broker_socket.h",
   ]
 
-  deps = [ "//base" ]
-
-  public_deps = [ "//mojo/public/cpp/platform" ]
+  public_deps = [
+    "//base",
+    "//mojo/public/cpp/platform",
+  ]
 }
 
 source_set("broker_socket_unit_tests") {

@@ -197,3 +197,10 @@ export const PAGES: readonly DocPage[] = ALL_SECTIONS.flatMap(
 /** The page at `/docs/<segments>`, if there is one. */
 export const pageAt = (segments: readonly string[]): DocPage | undefined =>
   PAGES.find((page) => page.slug === segments.join("/"));
+
+/**
+ * Whether a page's contents list the `###` parts of the section being read:
+ * release notes, whose `##` sections are versions.
+ */
+export const listsSubsections = (page: DocPage): boolean =>
+  page.source.endsWith("RELEASE-NOTES.md");

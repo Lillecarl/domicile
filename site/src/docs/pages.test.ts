@@ -2,7 +2,14 @@ import { describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
-import { PAGES, pageAt, productOf, REPO_ROOT, sectionsFor } from "./pages";
+import {
+  listsSubsections,
+  PAGES,
+  pageAt,
+  productOf,
+  REPO_ROOT,
+  sectionsFor,
+} from "./pages";
 
 describe("the docs pages", () => {
   test("every page renders a file that exists", () => {
@@ -50,4 +57,10 @@ describe("sectionsFor", () => {
       "Get started",
     );
   });
+});
+
+test("only release notes list subsections in their contents", () => {
+  expect(
+    PAGES.filter((page) => listsSubsections(page)).map((page) => page.slug),
+  ).toEqual(["manganese/release-notes", "release-notes"]);
 });

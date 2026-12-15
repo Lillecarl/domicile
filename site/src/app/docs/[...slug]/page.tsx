@@ -10,6 +10,7 @@ import { Contents } from "../../../docs/Contents";
 import { Disclosure } from "../../../docs/Disclosure";
 import { Markdown } from "../../../docs/Markdown";
 import {
+  listsSubsections,
   PAGES,
   pageAt,
   productOf,
@@ -55,7 +56,9 @@ const DocPage = async ({ params }: Params) => {
   const sidebar = (
     <Sidebar current={page.slug} sections={sectionsFor(product)} />
   );
-  const sections = sectionsOf(source);
+  const sections = sectionsOf(source, {
+    subsections: listsSubsections(page),
+  });
   const contents =
     sections.length >= MIN_SECTIONS ? (
       <Contents sections={sections} />

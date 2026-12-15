@@ -8,24 +8,43 @@ import { gfm } from "micromark-extension-gfm";
 import { slugger } from "./slugger";
 import { textOf } from "./text-of";
 
-/** A `##` heading: what it says and the id it renders with. */
-export type PageSection = { id: string; title: string };
+/** A heading: what it says and the id it renders with. */
+export type PageHeading = { id: string; title: string };
+
+/** A `##` heading, with the `###` headings under it when asked for. */
+export type PageSection = PageHeading & {
+  subsections?: readonly PageHeading[];
+};
 
 /**
- * The `##` headings in `source`, in order. Ids count every heading before
- * them, as `Markdown` and GitHub number repeats.
+ * The `##` headings in `source`, in order, each with its `###` headings when
+ * `subsections` is set. Ids count every heading before them, as `Markdown`
+ * and GitHub number repeats.
  */
-export const sectionsOf = (source: string): readonly PageSection[] => {
+export const sectionsOf = (
+  source: string,
+  { subsections = false }: { subsections?: boolean } = {},
+): readonly PageSection[] => {
   const slug = slugger();
-  return headings(
+  const sections: { id: string; title: string; subsections: PageHeading[] }[] =
+    [];
+  for (const heading of headings(
     fromMarkdown(source, {
       extensions: [gfm()],
       mdastExtensions: [gfmFromMarkdown()],
     }),
-  ).flatMap((heading) => {
-    const id = slug(textOf(heading));
-    return heading.depth === 2 ? [{ id, title: textOf(heading) }] : [];
-  });
+  )) {
+    const title = textOf(heading);
+    const id = slug(title);
+    if (heading.depth === 2) {
+      sections.push({ id, subsections: [], title });
+    } else if (heading.depth === 3) {
+      sections.at(-1)?.subsections.push({ id, title });
+    }
+  }
+  return sections.map((section) =>
+    subsections ? section : { id: section.id, title: section.title },
+  );
 };
 
 /** Every heading under `node`, in document order. */

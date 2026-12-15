@@ -111,14 +111,6 @@ jobs:
           retention-days: 90
           path: results
 
-  # Every desktop in one job, on one crux runner, while `hold` keeps each of
-  # crux's other four busy (cprussin/dotfiles:
-  # config/machines/crux/domicile-ci.nix): CI on any of them would share
-  # crux's CPU and GPU and land in the measurements. One job, as a runner
-  # freed between jobs could be taken by CI before the next desktop. Each
-  # run still records every other runner's and the Nix daemon's CPU and GPU
-  # over its window and timed steps, and the summary refuses a night where
-  # any of them worked.
   # A signed record that a crux night began, in Sigstore's public log before
   # any number exists: a night that is later canceled, or whose run is
   # deleted, still leaves it, so a night can't quietly go missing.
@@ -166,19 +158,31 @@ jobs:
             run-*.txt
             crux-night-*.txt
 
+  # Every desktop in one job, on one sandboxed crux runner, while the `hold`
+  # jobs keep each of crux's other four busy (cprussin/dotfiles:
+  # config/machines/crux/domicile-ci.nix): CI on any of them would share
+  # crux's CPU and GPU and land in the measurements. One job, as a runner
+  # freed between jobs could be taken by CI before the next desktop. Each
+  # run still records every other runner's and the Nix daemon's CPU and GPU
+  # over its window and timed steps, and the summary refuses a night where
+  # any of them worked.
   crux:
     needs: [announce]
     if: inputs.host == 'crux'
-    # `crux` is a label set in cprussin/dotfiles:
-    # config/machines/crux/domicile-ci.nix. Dispatch it from main: the
-    # trusted runners' job-started hook refuses any other ref, since this runs
-    # as the person (and `publish` takes only main anyway).
-    runs-on: [self-hosted, crux]
+    # `crux-pr` is a label set in cprussin/dotfiles:
+    # config/machines/crux/domicile-ci.nix: one of the two sandboxed
+    # runners, a user of its own with no reach into the trees main releases
+    # from. The benchmark's code isn't held by the security gate, so it
+    # never runs as the person. Dispatch it from main all the same:
+    # `publish`, which holds the Slack test account's cookie, takes only
+    # main.
+    runs-on: [self-hosted, crux-pr]
     concurrency:
       group: benchmarks-crux
       cancel-in-progress: false
     environment: publish
-    # 6 desktops x ~33 minutes (3 workloads) = ~200 minutes a round: 5
+    # 6 desktops x ~33 minutes (3 workloads, plus seconds before each
+    # boot for ZFS's frees, at most 5 minutes) = ~200 minutes a round: 5
     # rounds at most (~17 hours), plus builds, up to 3 hours' wait for
     # crux's other runners and up to 1 hour for its timed jobs (a scrub
     # fails the night at once), inside the 24 hours a job's tokens last (its
@@ -226,18 +230,6 @@ jobs:
             exit 1
           fi
 
-      # Every run reads crux's GPU sampler: fail now, before holding crux,
-      # pausing its timers and stopping its cameras, if this runner can't
-      # (it gets the sampler's group only when it restarts after a deploy)
-      # or the sampler is old or stalled.
-      - name: Check crux's GPU readings are readable
-        run: |
-          set -euo pipefail
-          if ! nix shell --inputs-from . nixpkgs#python3 -c python3 -I -c 'import json, sys, time; u = json.load(open("/run/gpu-usage/units.json")); sys.exit(0 if time.time() - u["time"] < 30 and "others" in u and "sessionsSmPercentSum" in u["others"] else 1)'; then
-            echo "crux's /run/gpu-usage/units.json isn't readable, fresh and current: deploy cprussin/dotfiles to crux, then restart github-runner-domicile.service, github-runner-domicile-two.service and github-runner-domicile-light.service" >&2
-            exit 1
-          fi
-
       # Every `hold` job running, so no other job is on crux: one that was
       # running when this started has ended. Bounded, so a runner that never
       # frees fails the night rather than eating its rounds.
@@ -252,39 +244,29 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           JOBS: repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}/jobs
 
-      # The night's heartbeat, which the `hold` jobs read on crux, begun
-      # only once they hold crux: it pauses crux's timers and stops its
-      # cameras, which a night that never gets crux shouldn't do. Touched
-      # every minute until this job ends (the runner stops what a job leaves
-      # running), so it goes quiet however the job ends.
-      - name: Beat while the night runs
+      # Says this job is measuring, in this runner's own lock notes, every
+      # minute until it ends (the runner stops what a job leaves running):
+      # `hold crux`, on a trusted runner, beats for the night only while
+      # it reads this run's id here. A sandboxed job may not write the beat
+      # itself, which pauses crux's timers and stops its cameras.
+      - name: Say this job is measuring
         run: |
           set -euo pipefail
-          beat="$DOMICILE_LOCK_NOTES/benchmark-night"
-          # A night just before this one (queued behind it) left its beat:
-          # wait until it has been stale for two minutes, so crux's camera
-          # and timer checks, each looking once a minute, see that night end.
-          # Stale: 5 minutes after its last beat, or at once once marked
-          # ended (by its last step).
-          if [ -f "$beat" ]; then
-            read -r word ended <"$beat" || true
-            if [ "${word:-}" = ended ] && [[ "${ended:-}" =~ ^[0-9]+$ ]]; then
-              stale=$ended
-            else
-              stale=$(( $(stat -c %Y "$beat") + 300 ))
-            fi
-            wait=$(( stale + 120 - $(date +%s) ))
-            if [ "$wait" -gt 0 ]; then
-              echo "the last night ended moments ago: waiting ${wait}s for crux to see it end"
-              sleep $(( wait > 420 ? 420 : wait ))
-            fi
-          fi
-          # A new file each night (crux's benchmark-quiet.nix bounds each
-          # timer's skips by its own record, not this file's age).
-          rm -f "$beat"
-          # Holding this run's id: each `hold` job counts only its own night's.
-          nohup bash -c 'while :; do echo "$2" >"$1.new" && mv -f "$1.new" "$1"; sleep 60; done' beat "$beat" "$GITHUB_RUN_ID" >/dev/null 2>&1 &
-          echo "$!" >"$RUNNER_TEMP/beat.pid"
+          note="$DOMICILE_LOCK_NOTES/benchmark-measuring"
+          nohup bash -c 'while :; do echo "$2" >"$1.new" && mv -f "$1.new" "$1"; sleep 60; done' note "$note" "$GITHUB_RUN_ID" >/dev/null 2>&1 &
+          echo "$!" >"$RUNNER_TEMP/note.pid"
+
+      # `hold crux` begins the night's beat once every hold runs, after any
+      # night just before this one has been seen to end (up to 9 minutes).
+      - name: Wait for the night's heartbeat
+        timeout-minutes: 30
+        run: |
+          set -euo pipefail
+          # The person's (the owner of /build/locks), holding this run's id.
+          until beat=$(find /build/locks -mindepth 2 -maxdepth 2 -name benchmark-night -type f -user "$(stat -c %u /build/locks)" -mmin -5 2>/dev/null | head -n 1) &&
+            [ -n "$beat" ] && [ "$(head -c 40 "$beat" 2>/dev/null)" = "$GITHUB_RUN_ID" ]; do
+            sleep 20
+          done
 
       # crux's timed jobs skip their runs while the heartbeat is fresh
       # (cprussin/dotfiles: config/machines/crux/benchmark-quiet.nix), but
@@ -307,6 +289,19 @@ jobs:
             [ "$total" != 0 ] || break
             echo "waiting for crux's timed jobs or a pool's scrub or trim to end"
             sleep 60
+          done
+
+      # Every run reads crux's GPU sampler through its night view, which
+      # cprussin/dotfiles (config/machines/crux/gpu-usage.nix) writes only
+      # while a night has the cameras stopped: within a minute or two of
+      # them stopping. Fail now if it never comes, or is old or stalled.
+      - name: Check crux's GPU readings are readable
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          until nix shell --inputs-from . nixpkgs#python3 -c python3 -I -c 'import json, sys, time; u = json.load(open("/run/gpu-usage-night/units.json")); sys.exit(0 if time.time() - u["time"] < 30 and "others" in u and "sessionsSmPercentSum" in u["others"] else 1)' 2>/dev/null; do
+            echo "waiting for crux's GPU readings: /run/gpu-usage-night/units.json isn't there yet (if this never ends, deploy cprussin/dotfiles main to crux)"
+            sleep 20
           done
 
       # The NVIDIA card's render node, not vkms's, for virgl to draw on.
@@ -400,6 +395,118 @@ jobs:
           # each time, and Nix's warnings on each evaluation would stamp
           # every run's start in the live log.
           nix build --print-build-logs .#benchmarks.run -o bench-run
+          # Room for the boots, read only now, after every build above: this
+          # runner's user has a quota on /build (cprussin/dotfiles:
+          # domicile-sandbox.nix; both sandboxed runners' files count), and
+          # its dataset's `available` is the smaller of its own quota's room
+          # (the trusted trees under it count) and the pool's free space,
+          # which /nix shares. A write past either can reach the guest as
+          # disk errors rather than pausing it (each run fails on any it
+          # saw). A boot holds its closure's store image (uncompressed) and
+          # a disk of up to 8G; ZFS frees the last boot's in the background
+          # (each boot waits for that, so twice is a margin); the night's
+          # results add a few GB. So
+          # the night needs twice (the largest closure plus 8G), plus 4G, left
+          # of the smaller of the two, and fails before any run with less.
+          # Through the night nothing else on crux builds or writes much
+          # there (every other runner is held, its timed jobs wait), and the
+          # room left after each run goes in the results (room.txt). VM
+          # files a killed run left go first.
+          rm -rf "${RUNNER_TEMP:?}"/.m.* || true
+          # -v: the dataset's own name, not a bind mount's root beside it.
+          dataset=$(findmnt -nv -o SOURCE -T "$RUNNER_TEMP") || dataset=
+          left() {
+            local quota used available left
+            value() {
+              /run/current-system/sw/bin/zfs get -Hp -o value "$1" "$dataset"
+            }
+            quota=$(value "userquota@$(id -un)") used=$(value "userused@$(id -un)") available=$(value available)
+            [[ "$quota" =~ ^[0-9]+$ && "$used" =~ ^[0-9]+$ && "$available" =~ ^[0-9]+$ ]] || return 1
+            left=$available
+            if [ "$quota" != 0 ] && [ $(( quota - used )) -lt "$left" ]; then
+              left=$(( quota - used ))
+            fi
+            echo "$left quota=$quota used=$used available=$available"
+          }
+          largest=0
+          for desktop in "${desktops[@]}"; do
+            size=$(nix path-info -S "./driver-$desktop" | awk '{ print $2 }')
+            [[ "$size" =~ ^[0-9]+$ ]] || { echo "can't size $desktop's closure" >&2; exit 1; }
+            [ "$size" -le "$largest" ] || largest=$size
+          done
+          gib=$(( 1024 * 1024 * 1024 ))
+          need=$(( 2 * (largest + 8 * gib) + 4 * gib ))
+          if ! room=$(left); then
+            echo "can't read this runner's room on /build ($dataset)" >&2
+            exit 1
+          fi
+          echo "room on /build: $room; needed: $need (largest closure $largest)"
+          if [ "${room%% *}" -lt "$need" ]; then
+            echo "not enough room on /build for the night: free some before it" >&2
+            exit 1
+          fi
+          mkdir -p results
+          echo "before the night: $room; needed $need" >results/room.txt
+          # The GPU night view's epoch as the night begins: a view that closed
+          # and opened again between runs (the cameras run and stopped, or
+          # gpu-usage restarted) has another, and stops the night too.
+          epoch=$(jq -r .epoch /run/gpu-usage-night/units.json 2>/dev/null) || epoch=
+          if ! [[ "$epoch" =~ ^[0-9]+(\.[0-9]+)?$ ]]; then
+            echo "can't read crux's GPU night view's epoch" >&2
+            exit 1
+          fi
+          # Each run checks every reading it takes against it too, boot to
+          # result (benchmark.py).
+          export BENCH_GPU_EPOCH="$epoch"
+          # How many of the night's four holds GitHub says still run: one
+          # that ended (each has a time limit, and one that started long
+          # before this job can end before the night) frees a runner, whose
+          # next job between two turns would show nowhere. A few tries: one
+          # failed call says nothing. Its errors wait in the held log, as a
+          # run's do: printed live, GitHub's timestamps would date the turn.
+          holds() {
+            local try jobs
+            for try in 1 2 3; do
+              if jobs=$(printf 'header = "Authorization: Bearer %s"\n' "$GH_TOKEN" |
+                curl -K - -fsS --max-time 60 -H "Accept: application/vnd.github+json" "https://api.github.com/$JOBS?per_page=100" 2>>"$held"); then
+                jq '[.jobs[] | select(.name | startswith("hold ")) | select(.status == "in_progress")] | length' <<<"$jobs" 2>>"$held"
+                return
+              fi
+              [ "$try" = 3 ] || sleep 20
+            done
+            echo unknown
+          }
+          # The holds checked before each turn and after the last: a turn's
+          # boots have gaps between them that no run's record covers.
+          view() {
+            local now running
+            running=$(holds)
+            if [ "$running" != 4 ]; then
+              local why="$running of crux's four other runners were held $1: the night stopped there"
+              failed+=("(the host: $why)")
+              echo "$why" >results/night-stopped.txt
+              return 1
+            fi
+            now=$(jq -r .epoch /run/gpu-usage-night/units.json 2>/dev/null) || now=
+            if [ -n "$now" ] && [ "$now" = "$epoch" ]; then
+              return 0
+            fi
+            local why="crux's GPU night view was gone $1"
+            [ -z "$now" ] || why="crux's GPU night view was of another epoch ($now, not $epoch) $1"
+            why+="; Frigate's cgroup $( [ -e /sys/fs/cgroup/system.slice/frigate.service ] && echo present || echo absent)"
+            why+=", the cameras-off flag $( [ -e /run/benchmark-night/cameras-off ] && echo present || echo absent)"
+            local beat
+            beat=$(find /build/locks -mindepth 2 -maxdepth 2 -name benchmark-night -type f -user "$(stat -c %u /build/locks)" -printf '%T@\n' 2>/dev/null | head -n 1)
+            if [ -n "$beat" ]; then
+              why+=", the beat $(( $(date +%s) - ${beat%.*} ))s old"
+            else
+              why+=", the beat absent"
+            fi
+            why+=": the night stopped there"
+            failed+=("(the host: $why)")
+            echo "$why" >results/night-stopped.txt
+            return 1
+          }
           # A failed run's tail and its `failed:` line (each masked) wait
           # here until every run has ended: printed as they came, GitHub's
           # timestamps would show how long the desktops before it ran.
@@ -412,12 +519,25 @@ jobs:
               # map to it): with GitHub's timestamps, each desktop's run
               # lengths would show before the night is out.
               if [ "$offset" = 0 ]; then echo "=== round $run"; fi
+              # A run never starts without the GPU night view of the
+              # night's first epoch, which goes while the cameras run or the
+              # night's beat has ended, and starts over as gpu-usage
+              # restarts: the night stops there, with what was seen in its
+              # results (signed and released with them), and isn't
+              # published.
+              if ! view "before round $run's run of $desktop"; then
+                break 2
+              fi
               if ! warm "$desktop" 2>>"$held" ||
                 ! ./bench-run/bin/benchmark "$desktop" "./driver-$desktop" "results/$desktop" "$RUNS" "$run" 2>>"$held"; then
                 failed+=("$desktop run $run")
               fi
+              # Desktops unnamed, in run order: the job's log shows none.
+              echo "after round $run, run $((offset + 1)): $(left || echo unreadable)" >>results/room.txt
             done
           done
+          # The view gone during the last run: said too.
+          [ -f results/night-stopped.txt ] || view "after the last run" || true
           cat "$held" >&2
           if [ "${#failed[@]}" -gt 0 ]; then
             echo "failed: ${failed[*]}" >&2
@@ -426,6 +546,8 @@ jobs:
         env:
           DESKTOPS: ${{ inputs.desktops }}
           RUNS: ${{ inputs.runs }}
+          GH_TOKEN: ${{ github.token }}
+          JOBS: repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}/jobs
           BENCH_SLACK_WORKSPACE: ${{ secrets.BENCH_SLACK_WORKSPACE }}
           BENCH_SLACK_COOKIE: ${{ secrets.BENCH_SLACK_COOKIE }}
 
@@ -436,31 +558,66 @@ jobs:
           retention-days: 90
           path: results
 
-      # The heartbeat stops at once, so the holds free crux's runners within
-      # a minute rather than waiting on the runner's cleanup.
-      - name: Stop the heartbeat
+      # The note says ended at once, so `hold crux` ends the beat and the
+      # holds free crux's runners within a minute or two rather than
+      # waiting on the runner's cleanup.
+      - name: Say measuring ended
         if: always()
         run: |
-          pid=$(cat "$RUNNER_TEMP/beat.pid" 2>/dev/null || true)
+          pid=$(cat "$RUNNER_TEMP/note.pid" 2>/dev/null || true)
           if [ -n "$pid" ]; then
             kill "$pid" 2>/dev/null || true
-            # Its last `touch` ends before the file goes, not after.
+            # Its last write ends before the mark, not after.
             while kill -0 "$pid" 2>/dev/null; do sleep 0.2; done
             sleep 1
           fi
-          # Not removed: marked ended, and dated 10 minutes back, so it is
-          # stale to crux's checks and the holds at once, and a night queued
-          # behind this one can tell how long ago it ended.
-          beat="$DOMICILE_LOCK_NOTES/benchmark-night"
-          echo "ended $(date +%s)" >"$beat.new" && touch -d "-10 minutes" "$beat.new" && mv -f "$beat.new" "$beat"
+          note="$DOMICILE_LOCK_NOTES/benchmark-measuring"
+          echo ended >"$note.new" && mv -f "$note.new" "$note"
+          # Long enough for `hold crux`, reading about once a minute (up to
+          # two, past a slow call to GitHub), to see it: this ephemeral
+          # runner empties its notes as it starts again.
+          sleep 130
 
   # Occupy each of crux's other runners until `crux` ends, however it ends:
-  # the second `crux` one, `crux-light` and both sandboxed `crux-pr` ones
+  # both `crux` ones, `crux-light` and the other sandboxed `crux-pr` one
   # (cprussin/dotfiles: config/machines/crux/domicile-ci.nix). A new runner
   # there needs a job here, and `crux` waits for exactly 4 named "hold ...".
   # Four jobs, not a matrix: a runner label never comes from an expression.
+  #
+  # This one also beats for the night. The beat pauses crux's timed jobs
+  # and stops its cameras (cprussin/dotfiles:
+  # config/machines/crux/benchmark-quiet.nix), so only a job on the
+  # person's runners, which take only main's own, may write it: never the
+  # sandboxed `crux`, which runs the benchmark's code, and whose note here
+  # is read only as "still measuring". Nothing of the repository runs in
+  # the trusted holds: no checkout and no Nix, only this file's scripts
+  # with the runner's own curl and jq.
+  # `hold crux`'s clock starts only once `crux` has: its time limit, which
+  # ends the night's quiet with it, then outlasts `crux`'s. The other holds
+  # start at once, as an early end of theirs only frees a runner.
+  crux-started:
+    if: inputs.host == 'crux'
+    runs-on: ubuntu-latest
+    # A hosted job's most is 6 hours; a `crux` still queued after that
+    # gets no beat, and fails waiting for its holds.
+    timeout-minutes: 350
+    permissions:
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      JOBS: repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}/jobs
+    steps:
+      - name: Wait for crux to start
+        run: |
+          set -euo pipefail
+          until status=$(gh api "$JOBS?per_page=100" --jq '.jobs[] | select(.name == "crux") | .status') &&
+            { [ "$status" = in_progress ] || [ "$status" = completed ]; }; do
+            sleep 30
+          done
+
   hold:
     name: hold crux
+    needs: [crux-started]
     if: inputs.host == 'crux'
     # Each hold behind the last night's same hold, as `crux` is.
     concurrency:
@@ -469,10 +626,14 @@ jobs:
     runs-on: [self-hosted, crux]
     # Past `crux`'s 1380 minutes, but under a day: crux's build-pool clean-up
     # takes any job's temp files older than a day for a dead job's
-    # (engine-release-room.sh), so no job here may run longer. A hold that
-    # started over 50 minutes before `crux` (its runner busy) could end
-    # before the night: a job that then lands on its runner is in the
-    # night's record of other work, and the night isn't published.
+    # (engine-release-room.sh), so no job here may run longer. This one
+    # starts after `crux` (see `crux-started`), so it outlasts the night;
+    # its end marks the beat ended, and crux's timers and cameras resume.
+    # Another hold that started over 50 minutes before `crux` (its runner
+    # busy) could end before the night: a job that then lands on its runner
+    # while a run is under way (boot to result) is in that run's record of
+    # other work, and `crux` checks all four still run before each turn, so
+    # the night stops there and isn't published.
     timeout-minutes: 1430
     permissions:
       contents: read
@@ -481,40 +642,176 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       JOBS: repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}/jobs
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          # Public repository: nothing on crux needs git's credentials.
-          persist-credentials: false
-      # Until the night's heartbeat (see `crux`) ends: marked ended by its
-      # last step (seen within a minute), or quiet for 5 minutes if that
-      # step never ran. Read on crux itself, not through GitHub, whose token for
-      # this job lapses after 24 hours, before a long night ends. Before
-      # the night's first beat, until GitHub says `crux` ended (it never
-      # started), failing if GitHub can't be asked.
-      - run: |
-          nix shell --inputs-from . nixpkgs#gh -c bash -euo pipefail -c '
-            seen=
-            while :; do
-              # The person'"'"'s (the owner of /build/locks), dated in the last
-              # 5 minutes and not in the future: never a pull request'"'"'s.
-              # And this run'"'"'s: a night queued behind this one beats at the
-              # same path as soon as this one ends.
-              beat=$(find /build/locks -mindepth 2 -maxdepth 2 -name benchmark-night -type f -user "$(stat -c %u /build/locks)" -mmin -5 ! -newermt "$(date -d "+1 minute" "+%F %T")" 2>/dev/null | head -n 1)
-              if [ -n "$beat" ] && [ "$(head -c 40 "$beat" 2>/dev/null)" = "$GITHUB_RUN_ID" ]; then
-                seen=1
-              elif [ -n "$seen" ]; then
-                exit 0
-              else
-                # A few tries: one failed call must not free crux.
-                for try in 1 2 3 4 5; do
-                  if status=$(gh api "$JOBS" --jq ".jobs[] | select(.name == \"crux\") | .status"); then break; fi
-                  [ "$try" != 5 ] || exit 1
-                  sleep 30
-                done
-                [ "$status" != completed ] || exit 0
+      # Begun only once every hold and `crux` run: a night that never gets
+      # crux shouldn't pause its timers or stop its cameras. Touched every
+      # minute while `crux` says it measures, in its runner's lock notes;
+      # ended once that note says anything else, goes quiet for 5 minutes
+      # (a read that fails, on a disk busy with a VM's start, is no news),
+      # or never comes in 30, or GitHub says `crux` ended.
+      - name: Beat while the night's measuring job runs
+        run: |
+          set -euo pipefail
+          api() {
+            printf 'header = "Authorization: Bearer %s"\n' "$GH_TOKEN" |
+              curl -K - -fsS --max-time 60 -H "Accept: application/vnd.github+json" "https://api.github.com/$JOBS?per_page=100"
+          }
+          while :; do
+            # A few tries: one failed call must not end the night.
+            for try in 1 2 3 4 5; do
+              if jobs=$(api); then break; fi
+              [ "$try" != 5 ] || exit 1
+              sleep 30
+            done
+            status=$(jq -r '.jobs[] | select(.name == "crux") | .status' <<<"$jobs")
+            [ "$status" != completed ] || exit 0
+            held=$(jq '[.jobs[] | select(.name | startswith("hold ")) | select(.status == "in_progress")] | length' <<<"$jobs")
+            if [ "$status" = in_progress ] && [ "$held" = 4 ]; then
+              runner=$(jq -r '.jobs[] | select(.name == "crux") | .runner_name' <<<"$jobs")
+              break
+            fi
+            sleep 30
+          done
+          # The sandboxed runners' lock notes are /build/locks/<runner>
+          # (cprussin/dotfiles: domicile-ci.nix, `lockNotes`).
+          [[ "$runner" =~ ^crux-pr(-two)?$ ]] || { echo "crux runs on $runner, not a sandboxed crux runner" >&2; exit 1; }
+          notes="/build/locks/$runner"
+
+          beat="$DOMICILE_LOCK_NOTES/benchmark-night"
+          # A night just before this one (queued behind it) left its beat:
+          # wait until it has been stale for two minutes, so crux's camera
+          # and timer checks, each looking once a minute, see that night end.
+          # Stale: 5 minutes after its last beat, or at once once marked
+          # ended (by its last step).
+          if [ -f "$beat" ]; then
+            read -r word ended <"$beat" || true
+            if [ "${word:-}" = ended ] && [[ "${ended:-}" =~ ^[0-9]+$ ]]; then
+              stale=$ended
+            else
+              stale=$(( $(stat -c %Y "$beat") + 300 ))
+            fi
+            wait=$(( stale + 120 - $(date +%s) ))
+            if [ "$wait" -gt 0 ]; then
+              echo "the last night ended moments ago: waiting ${wait}s for crux to see it end"
+              sleep $(( wait > 420 ? 420 : wait ))
+            fi
+          fi
+          # A new file each night (crux's benchmark-quiet.nix bounds each
+          # timer's skips by its own record, not this file's age).
+          rm -f "$beat"
+          # Holding this run's id: each hold counts only its own night's.
+          nohup bash -c 'while :; do echo "$2" >"$1.new" && mv -f "$1.new" "$1"; sleep 60; done' beat "$beat" "$GITHUB_RUN_ID" >/dev/null 2>&1 &
+          echo "$!" >"$RUNNER_TEMP/beat.pid"
+
+          # `crux`'s note, written by a pull request's user: a regular
+          # file, read without following a link, a few bytes, lowercase
+          # letters and digits only, with a time limit (a FIFO swapped in
+          # would block), and never printed. All it can do is keep the beat
+          # going, as long as this job's own time limit.
+          started=$(date +%s)
+          heard=
+          asked=$started
+          while :; do
+            sleep 60
+            now=$(date +%s)
+            said=
+            if [ -n "$(find "$notes" -maxdepth 1 -name benchmark-measuring -type f -mmin -5 ! -newermt "$(date -d "+1 minute" "+%F %T")" 2>/dev/null)" ]; then
+              said=$(timeout 5 dd if="$notes/benchmark-measuring" iflag=nofollow,nonblock bs=64 count=1 status=none 2>/dev/null | head -n 1 | tr -cd 'a-z0-9') || said=
+            fi
+            if [ "$said" = "$GITHUB_RUN_ID" ]; then
+              heard=$now
+            elif [ -n "$said" ] && [ -n "$heard" ]; then
+              echo "the measuring job's note says it has ended"
+              break
+            elif [ -n "$heard" ] && [ $(( now - heard )) -ge 300 ]; then
+              echo "the measuring job's note has been quiet for 5 minutes"
+              break
+            elif [ -z "$heard" ] && [ $(( now - started )) -gt 1800 ]; then
+              echo "the measuring job never said it was measuring" >&2
+              break
+            fi
+            # GitHub, every 5 minutes while this job's token lasts: a
+            # quick end however the note reads.
+            if [ $(( now - asked )) -ge 300 ]; then
+              asked=$now
+              if status=$(api 2>/dev/null | jq -r '.jobs[] | select(.name == "crux") | .status') && [ "$status" = completed ]; then
+                echo "crux ended"
+                break
               fi
-              sleep 60
-            done'
+            fi
+          done
+
+      # The heartbeat stops at once, so the holds free crux's runners within
+      # a minute rather than waiting on the runner's cleanup.
+      - name: Stop the heartbeat
+        if: always()
+        run: |
+          pid=$(cat "$RUNNER_TEMP/beat.pid" 2>/dev/null || true)
+          if [ -n "$pid" ]; then
+            kill "$pid" 2>/dev/null || true
+            # Its last write ends before the mark, not after.
+            while kill -0 "$pid" 2>/dev/null; do sleep 0.2; done
+            sleep 1
+            # Not removed: marked ended, and dated 10 minutes back, so it is
+            # stale to crux's checks and the holds at once, and a night
+            # queued behind this one can tell how long ago it ended. Only
+            # once this job began it: a hold that never beat leaves the last
+            # night's mark alone.
+            beat="$DOMICILE_LOCK_NOTES/benchmark-night"
+            echo "ended $(date +%s)" >"$beat.new" && touch -d "-10 minutes" "$beat.new" && mv -f "$beat.new" "$beat"
+          fi
+
+  hold-two:
+    name: hold crux 2
+    if: inputs.host == 'crux'
+    # Each hold behind the last night's same hold, as `crux` is.
+    concurrency:
+      group: benchmarks-crux-hold-two
+      cancel-in-progress: false
+    runs-on: [self-hosted, crux]
+    # Under a day, as `hold`'s says.
+    timeout-minutes: 1430
+    permissions:
+      contents: read
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      JOBS: repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}/jobs
+    steps:
+      # Until the night's heartbeat (written by `hold crux`) ends: marked
+      # ended (seen within a minute), or quiet for 5 minutes. Read on crux
+      # itself, not through GitHub, whose token for this job lapses after
+      # 24 hours, before a long night ends. Before the night's first beat,
+      # until GitHub says `crux` ended (it never started), failing if
+      # GitHub can't be asked. No checkout and no Nix: curl and jq are the
+      # runner's own, so nothing of the repository runs here.
+      - run: |
+          set -euo pipefail
+          api() {
+            printf 'header = "Authorization: Bearer %s"\n' "$GH_TOKEN" |
+              curl -K - -fsS --max-time 60 -H "Accept: application/vnd.github+json" "https://api.github.com/$JOBS?per_page=100"
+          }
+          seen=
+          while :; do
+            # The person's (the owner of /build/locks), dated in the last 5
+            # minutes and not in the future: never a pull request's. And
+            # this run's: a night queued behind this one beats at the same
+            # path as soon as this one ends.
+            beat=$(find /build/locks -mindepth 2 -maxdepth 2 -name benchmark-night -type f -user "$(stat -c %u /build/locks)" -mmin -5 ! -newermt "$(date -d "+1 minute" "+%F %T")" 2>/dev/null | head -n 1)
+            if [ -n "$beat" ] && [ "$(head -c 40 "$beat" 2>/dev/null)" = "$GITHUB_RUN_ID" ]; then
+              seen=1
+            elif [ -n "$seen" ]; then
+              exit 0
+            else
+              # A few tries: one failed call must not free crux.
+              for try in 1 2 3 4 5; do
+                if status=$(api | jq -r '.jobs[] | select(.name == "crux") | .status'); then break; fi
+                [ "$try" != 5 ] || exit 1
+                sleep 30
+              done
+              [ "$status" != completed ] || exit 0
+            fi
+            sleep 60
+          done
 
   hold-light:
     name: hold crux-light
@@ -533,49 +830,51 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       JOBS: repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}/jobs
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          # Public repository: nothing on crux needs git's credentials.
-          persist-credentials: false
-      # Until the night's heartbeat (see `crux`) ends: marked ended by its
-      # last step (seen within a minute), or quiet for 5 minutes if that
-      # step never ran. Read on crux itself, not through GitHub, whose token for
-      # this job lapses after 24 hours, before a long night ends. Before
-      # the night's first beat, until GitHub says `crux` ended (it never
-      # started), failing if GitHub can't be asked.
+      # Until the night's heartbeat (written by `hold crux`) ends: marked
+      # ended (seen within a minute), or quiet for 5 minutes. Read on crux
+      # itself, not through GitHub, whose token for this job lapses after
+      # 24 hours, before a long night ends. Before the night's first beat,
+      # until GitHub says `crux` ended (it never started), failing if
+      # GitHub can't be asked. No checkout and no Nix: curl and jq are the
+      # runner's own, so nothing of the repository runs here.
       - run: |
-          nix shell --inputs-from . nixpkgs#gh -c bash -euo pipefail -c '
-            seen=
-            while :; do
-              # The person'"'"'s (the owner of /build/locks), dated in the last
-              # 5 minutes and not in the future: never a pull request'"'"'s.
-              # And this run'"'"'s: a night queued behind this one beats at the
-              # same path as soon as this one ends.
-              beat=$(find /build/locks -mindepth 2 -maxdepth 2 -name benchmark-night -type f -user "$(stat -c %u /build/locks)" -mmin -5 ! -newermt "$(date -d "+1 minute" "+%F %T")" 2>/dev/null | head -n 1)
-              if [ -n "$beat" ] && [ "$(head -c 40 "$beat" 2>/dev/null)" = "$GITHUB_RUN_ID" ]; then
-                seen=1
-              elif [ -n "$seen" ]; then
-                exit 0
-              else
-                # A few tries: one failed call must not free crux.
-                for try in 1 2 3 4 5; do
-                  if status=$(gh api "$JOBS" --jq ".jobs[] | select(.name == \"crux\") | .status"); then break; fi
-                  [ "$try" != 5 ] || exit 1
-                  sleep 30
-                done
-                [ "$status" != completed ] || exit 0
-              fi
-              sleep 60
-            done'
+          set -euo pipefail
+          api() {
+            printf 'header = "Authorization: Bearer %s"\n' "$GH_TOKEN" |
+              curl -K - -fsS --max-time 60 -H "Accept: application/vnd.github+json" "https://api.github.com/$JOBS?per_page=100"
+          }
+          seen=
+          while :; do
+            # The person's (the owner of /build/locks), dated in the last 5
+            # minutes and not in the future: never a pull request's. And
+            # this run's: a night queued behind this one beats at the same
+            # path as soon as this one ends.
+            beat=$(find /build/locks -mindepth 2 -maxdepth 2 -name benchmark-night -type f -user "$(stat -c %u /build/locks)" -mmin -5 ! -newermt "$(date -d "+1 minute" "+%F %T")" 2>/dev/null | head -n 1)
+            if [ -n "$beat" ] && [ "$(head -c 40 "$beat" 2>/dev/null)" = "$GITHUB_RUN_ID" ]; then
+              seen=1
+            elif [ -n "$seen" ]; then
+              exit 0
+            else
+              # A few tries: one failed call must not free crux.
+              for try in 1 2 3 4 5; do
+                if status=$(api | jq -r '.jobs[] | select(.name == "crux") | .status'); then break; fi
+                [ "$try" != 5 ] || exit 1
+                sleep 30
+              done
+              [ "$status" != completed ] || exit 0
+            fi
+            sleep 60
+          done
 
   hold-pr:
-    name: hold crux-pr 1
+    name: hold crux-pr
     if: inputs.host == 'crux'
     # Each hold behind the last night's same hold, as `crux` is.
     concurrency:
       group: benchmarks-crux-hold-pr
       cancel-in-progress: false
     runs-on: [self-hosted, crux-pr]
+    # The sandboxed one `crux` isn't on.
     # Under a day, as `hold`'s says.
     timeout-minutes: 1430
     permissions:
@@ -585,93 +884,41 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       JOBS: repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}/jobs
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          # Public repository: nothing on crux needs git's credentials.
-          persist-credentials: false
-      # Until the night's heartbeat (see `crux`) ends: marked ended by its
-      # last step (seen within a minute), or quiet for 5 minutes if that
-      # step never ran. Read on crux itself, not through GitHub, whose token for
-      # this job lapses after 24 hours, before a long night ends. Before
-      # the night's first beat, until GitHub says `crux` ended (it never
-      # started), failing if GitHub can't be asked.
+      # Until the night's heartbeat (written by `hold crux`) ends: marked
+      # ended (seen within a minute), or quiet for 5 minutes. Read on crux
+      # itself, not through GitHub, whose token for this job lapses after
+      # 24 hours, before a long night ends. Before the night's first beat,
+      # until GitHub says `crux` ended (it never started), failing if
+      # GitHub can't be asked. No checkout and no Nix: curl and jq are the
+      # runner's own, so nothing of the repository runs here.
       - run: |
-          nix shell --inputs-from . nixpkgs#gh -c bash -euo pipefail -c '
-            seen=
-            while :; do
-              # The person'"'"'s (the owner of /build/locks), dated in the last
-              # 5 minutes and not in the future: never a pull request'"'"'s.
-              # And this run'"'"'s: a night queued behind this one beats at the
-              # same path as soon as this one ends.
-              beat=$(find /build/locks -mindepth 2 -maxdepth 2 -name benchmark-night -type f -user "$(stat -c %u /build/locks)" -mmin -5 ! -newermt "$(date -d "+1 minute" "+%F %T")" 2>/dev/null | head -n 1)
-              if [ -n "$beat" ] && [ "$(head -c 40 "$beat" 2>/dev/null)" = "$GITHUB_RUN_ID" ]; then
-                seen=1
-              elif [ -n "$seen" ]; then
-                exit 0
-              else
-                # A few tries: one failed call must not free crux.
-                for try in 1 2 3 4 5; do
-                  if status=$(gh api "$JOBS" --jq ".jobs[] | select(.name == \"crux\") | .status"); then break; fi
-                  [ "$try" != 5 ] || exit 1
-                  sleep 30
-                done
-                [ "$status" != completed ] || exit 0
-              fi
-              sleep 60
-            done'
-
-  hold-pr-two:
-    name: hold crux-pr 2
-    if: inputs.host == 'crux'
-    # Each hold behind the last night's same hold, as `crux` is.
-    concurrency:
-      group: benchmarks-crux-hold-pr-two
-      cancel-in-progress: false
-    runs-on: [self-hosted, crux-pr]
-    # Under a day, as `hold`'s says.
-    timeout-minutes: 1430
-    permissions:
-      contents: read
-      actions: read
-    env:
-      GH_TOKEN: ${{ github.token }}
-      JOBS: repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}/jobs
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          # Public repository: nothing on crux needs git's credentials.
-          persist-credentials: false
-      # Until the night's heartbeat (see `crux`) ends: marked ended by its
-      # last step (seen within a minute), or quiet for 5 minutes if that
-      # step never ran. Read on crux itself, not through GitHub, whose token for
-      # this job lapses after 24 hours, before a long night ends. Before
-      # the night's first beat, until GitHub says `crux` ended (it never
-      # started), failing if GitHub can't be asked.
-      - run: |
-          nix shell --inputs-from . nixpkgs#gh -c bash -euo pipefail -c '
-            seen=
-            while :; do
-              # The person'"'"'s (the owner of /build/locks), dated in the last
-              # 5 minutes and not in the future: never a pull request'"'"'s.
-              # And this run'"'"'s: a night queued behind this one beats at the
-              # same path as soon as this one ends.
-              beat=$(find /build/locks -mindepth 2 -maxdepth 2 -name benchmark-night -type f -user "$(stat -c %u /build/locks)" -mmin -5 ! -newermt "$(date -d "+1 minute" "+%F %T")" 2>/dev/null | head -n 1)
-              if [ -n "$beat" ] && [ "$(head -c 40 "$beat" 2>/dev/null)" = "$GITHUB_RUN_ID" ]; then
-                seen=1
-              elif [ -n "$seen" ]; then
-                exit 0
-              else
-                # A few tries: one failed call must not free crux.
-                for try in 1 2 3 4 5; do
-                  if status=$(gh api "$JOBS" --jq ".jobs[] | select(.name == \"crux\") | .status"); then break; fi
-                  [ "$try" != 5 ] || exit 1
-                  sleep 30
-                done
-                [ "$status" != completed ] || exit 0
-              fi
-              sleep 60
-            done'
-
+          set -euo pipefail
+          api() {
+            printf 'header = "Authorization: Bearer %s"\n' "$GH_TOKEN" |
+              curl -K - -fsS --max-time 60 -H "Accept: application/vnd.github+json" "https://api.github.com/$JOBS?per_page=100"
+          }
+          seen=
+          while :; do
+            # The person's (the owner of /build/locks), dated in the last 5
+            # minutes and not in the future: never a pull request's. And
+            # this run's: a night queued behind this one beats at the same
+            # path as soon as this one ends.
+            beat=$(find /build/locks -mindepth 2 -maxdepth 2 -name benchmark-night -type f -user "$(stat -c %u /build/locks)" -mmin -5 ! -newermt "$(date -d "+1 minute" "+%F %T")" 2>/dev/null | head -n 1)
+            if [ -n "$beat" ] && [ "$(head -c 40 "$beat" 2>/dev/null)" = "$GITHUB_RUN_ID" ]; then
+              seen=1
+            elif [ -n "$seen" ]; then
+              exit 0
+            else
+              # A few tries: one failed call must not free crux.
+              for try in 1 2 3 4 5; do
+                if status=$(api | jq -r '.jobs[] | select(.name == "crux") | .status'); then break; fi
+                [ "$try" != 5 ] || exit 1
+                sleep 30
+              done
+              [ "$status" != completed ] || exit 0
+            fi
+            sleep 60
+          done
   summary:
     needs: [github, crux]
     if: always()
@@ -694,10 +941,14 @@ jobs:
       - run: |
           set -o pipefail
           [[ "$RUNS" =~ ^[1-5]$ ]] || { echo "runs is not a count from 1 to 5: $RUNS" >&2; exit 1; }
-          bun tools/benchmarks/src/main.ts results "$RUNS" "$DESKTOPS" | tee -a "$GITHUB_STEP_SUMMARY"
+          # How the job that measured ended (crux's, or GitHub's runners'):
+          # a night canceled or timed out after its last upload isn't one to
+          # publish.
+          bun tools/benchmarks/src/main.ts results "$RUNS" "$DESKTOPS" "$RESULT" | tee -a "$GITHUB_STEP_SUMMARY"
         env:
           RUNS: ${{ inputs.runs }}
           DESKTOPS: ${{ inputs.desktops }}
+          RESULT: ${{ needs.crux.result != 'skipped' && needs.crux.result || needs.github.result }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: benchmark-summary

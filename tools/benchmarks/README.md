@@ -645,7 +645,9 @@ still differs, and which way it leans:
   its engine), are marked as
   any other but counted apart, never in that count. So are, on a GPU run,
   the cells of drawing on the card (frame rate, late frames, GPU busy and memory,
-  QEMU's CPU on the host), which virgl leans toward Domicile (under On a GPU), and the
+  QEMU's CPU on the host, which also holds QEMU's user-mode networking
+  and disk emulation, so it follows each desktop's network and disk
+  traffic too), which virgl leans toward Domicile (under On a GPU), and the
   ≈† cells below are counted among the cells compared, never as differing,
   and also tallied on their own. It
   says in bold that results below 5 runs aren't to publish; results to
@@ -662,7 +664,7 @@ still differs, and which way it leans:
   that failed (which never counts) adds the end of its log and a
   `failed:` line naming it, and a failed Slack sign-in its error, all
   masked, printed only once every run has ended, so their times give no
-  run's length away. crux's owner can read those files on the machine as the night runs.
+  run's length away. Those files are readable on the machine as the night runs only by root (crux's owner among them) and the sandboxed runners' user; the other sandboxed runner, which runs as that user too, is held for the night and can't reach this one's directories.
   And no night can quietly go missing, even force-canceled (which skips
   the release) or with its workflow run deleted: before any measurement,
   every dispatch's `announce` job signs into Sigstore's append-only public
@@ -687,7 +689,9 @@ still differs, and which way it leans:
   failed (it retries), its job log says so; each release's notes say
   whether its files were signed. A night can still be canceled once its
   owner has seen numbers on crux, and a canceled night is never
-  publishable. So what a claim may cite is fixed. A claim is one cell's
+  publishable: the summary is given how the measuring job ended
+  (`jobResult`) and refuses anything but success, even a night canceled
+  or timed out after its last result was uploaded. So what a claim may cite is fixed. A claim is one cell's
   difference: a measure, a workload and a desktop against Domicile. It
   starts at the first crux night from main it cites and holds only while
   every crux night from main since then shows it (≠, the same way); the
@@ -697,9 +701,14 @@ still differs, and which way it leans:
   job on crux, a session's burst, a cancel), counts as one where it didn't
   hold. Once a night doesn't show it, the claim is withdrawn; it may be
   made again only as a new claim, from a later night on. Citing a night
-  for one claim moves no other claim's start. So neither waiting for a
-  night that happens to show a difference, nor spoiling a night that
-  doesn't, gains anything. Results are kept as artifacts for 90 days.
+  for one claim moves no other claim's start. So once a claim starts, it
+  can't leave out a night that didn't show it. What this rule doesn't
+  stop: nights are dispatched by hand, so a claim's start (and when to
+  stop dispatching) is the claimant's choice, and a claim may stand on a
+  single night; and crux's owner can spoil a night (it then counts
+  against every claim). A claim's nights may also span changes to the
+  benchmark, the desktops' packages (`flake.lock`) or crux's own
+  configuration, which are checked within a night but not across nights. Results are kept as artifacts for 90 days.
   Each night's artifacts (every run's JSON, screenshots, text screen
   dumps, traces and page dumps, and `summary.json`) go on a GitHub
   pre-release named `benchmarks-<run number>-1`, one per night (crux
@@ -724,13 +733,14 @@ still differs, and which way it leans:
   also in each run's JSON and the attestation), run `bun install
   --frozen-lockfile`, copy the extracted results to a fresh directory
   without `summary.json`, and run `bun tools/benchmarks/src/main.ts <that
-  directory> <runs> '<desktops>'` with the runs and desktops from the
-  signed `summary.json`'s `asked`, under the Bun version its `bun` field
+  directory> <runs> '<desktops>' <job result>` with the runs and desktops
+  from the signed `summary.json`'s `asked` and its `jobResult`, under the Bun version its `bun` field
   names (that field is the one that would differ otherwise); the
   `summary.json` it writes there
   (the code is deterministic) matches the signed one, so a run left out
   shows. A night is at most 5 runs per desktop: about 200 minutes a round for
-  six desktops, plus builds, up to 3 hours' wait for the other runners to
+  six desktops, plus builds, the wait before each boot for ZFS's frees
+(seconds as a rule, at most 5 minutes), up to 3 hours' wait for the other runners to
   free and up to 1 hour for crux's timed jobs to end, inside the 24 hours
   a job's GitHub tokens last (a pool's scrub or trim under way fails the
   night at once). The
@@ -788,7 +798,10 @@ still differs, and which way it leans:
 - **Order and network**: on crux every desktop's first run comes before
   any desktop's second, and each round's order is a row of a Williams
   design (a balanced Latin square), so no desktop always runs first or
-  last, and none always follows the same one: with 6 desktops, over 6
+  last within a round (though over 5 rounds the night's first run is
+  always the console's, straight after the builds, and its last always
+  Domicile's, the one lost if a night runs out of time), and none always
+  follows the same one: with 6 desktops, over 6
   rounds each follows every other once within a round (5 rounds come one
   short of that, so each desktop misses one place in the order, and each
   but Plasma (first in the round left out) one predecessor: with the fixed order, the round left out is the one where
@@ -798,7 +811,20 @@ still differs, and which way it leans:
   balanced). The square is built from the desktops in one fixed order
   (console, domicile, sway, hyprland, gnome, plasma), whatever order the
   dispatch listed them in, so which pairs go one short isn't anyone's
-  choice.
+  choice. Nor is which place each desktop misses, so over 5 rounds their
+  average places within a round differ, the same way every night: sway
+  2.0, Domicile 2.2, Hyprland 2.4, console 2.6, GNOME 2.8 and Plasma 3.0
+  (counting from 0), so Plasma's turn comes about one place later in the
+  night than sway's on average, and Domicile's 0.8 of a place earlier
+  than Plasma's: in minutes, (4T + C) / 5 and (3T + C) / 5 for a desktop's
+  turn T and the console's C (about 29 and 22 minutes for turns of 33
+  minutes and a console turn of 11). A turn is one
+  desktop's workloads, run in the same order for every desktop (rest,
+  then chat-and-web, then chat-web-and-editor; the console has only
+  rest).
+  Anything that drifts one way through a night (each run's new Slack
+  session loading more history, `/build`'s room as results pile up)
+  leans that way too; nothing measures how much.
   A failed boot never leaves an earlier result behind. The sites are live, so
   network conditions still vary between runs. On
   GitHub each desktop runs on its own runner: the summary tables each
@@ -811,9 +837,12 @@ still differs, and which way it leans:
   is recorded and checked as "On a GPU" says. Each boot packs a fresh store image
   from its desktop's closure (NixOS's test VM writes it to the runner's
   temporary directory on crux's disk), so a desktop with a bigger closure
-  (GNOME's, Plasma's) reads and writes more on the host as it starts, which
-  lands in the rest of crux's CPU, tabled, not in the desktop's own
-  measures. Just before each desktop's boots in a round, the night reads
+  (GNOME's, Plasma's) reads and writes more on the host as it starts:
+  packing the image runs in the runner's own unit, before the boot, and
+  the disk work it causes lands in ZFS's kernel threads. Both come
+  minutes before the window, so neither is in the desktop's own measures
+  or in the tabled rest of crux (a window figure); they show only in the
+  whole run's record (`otherLoad.run`). Just before each desktop's boots in a round, the night reads
   its closure through, so they read it from crux's cache as far as it
   keeps it, whichever desktop ran before. crux's ZFS cache is capped (8
   GiB, favoring metadata, cprussin/dotfiles `hardware.nix`), smaller than
@@ -908,32 +937,72 @@ surface (screenshots are taken in the guest), so the GPU runs' QEMU is
 patched to skip the copy (`qemu-no-headless-readback.patch`). virgl
 compiles each desktop's shaders through the host's NVIDIA driver, whose
 shader disk cache is off for the VM (`__GL_SHADER_DISK_CACHE=0`), so no
-run starts with shaders an earlier run or night compiled. crux's CPU
-governor and clock speed, and the NVIDIA card's clocks and power state
-(which scale its busy share), over each window aren't recorded: run-to-run
-noise the ranges hold, which the Williams order spreads over the
-desktops.
+run starts with shaders an earlier run or night compiled. crux's cores
+and the NVIDIA card pick their own clock speeds and power states as their
+load asks, as on any machine, and those aren't pinned or recorded over a
+window. That isn't noise the run order spreads: each desktop's own load
+moves them. A lighter load can leave the card or a core at a lower clock,
+where the same work reads as a larger busy share; a heavier one keeps
+more of crux's cores busy, which can lower the clock each of them reaches.
+Which way that leans for any one desktop isn't measured. It can move
+every measure that reads time: CPU and GPU busy, launch times, key lag
+and frame pacing (a clock ramping up from idle). So these are what each
+desktop costs on crux as its own load drives the clocks, not at fixed
+clocks. The settings that bound those speeds (not the speeds
+themselves), and crux's software, are recorded at each run's
+start (before its boot) and end (`otherLoad.run.cpuPolicies`), each by
+name (each CPU policy's and each CPU's own), and the summary refuses a
+night whose runs saw any of them change, and a GPU run that didn't record
+them; a file the kernel has that can't be read fails the run. They are:
+each CPU policy's scaling driver, governor, energy/performance
+preference and frequency limits; the driver's status, turbo, performance limits and
+dynamic boost; SMT; the idle governor; every CPU's energy/performance
+bias; the card's driver version, power limits, application clocks,
+persistence and compute modes (`nvidia-smi`, run only there, outside the
+timed stretches); the `/build` pool's `autotrim`; and the deployed system (`/run/current-system`), so a
+deploy to crux between two runs refuses the night. Nothing else that
+sets a speed is recorded: whether huge pages back each VM's memory, for
+one, depends on how broken up crux's free memory is as it boots, which the
+last VM's freed memory shapes, so it can differ between runs and follow
+the VM before: for a turn's second and third workloads, the same
+desktop's own, which the run order doesn't spread. Its effect isn't
+measured.
 
-The card's share comes from `/run/gpu-usage/units.json`, which a service on
-crux writes (cprussin/dotfiles: `config/machines/crux/gpu-usage.nix`): crux's
+The card's share comes from `/run/gpu-usage-night/units.json`, which a service on
+crux writes (cprussin/dotfiles: `config/machines/crux/gpu-usage.nix`) only
+while a night has the cameras stopped, as the sandboxed runner may otherwise
+not see what they do on the card: crux's
 runners have a PID namespace of their own, so `nvidia-smi pmon` inside a job
 lists no process. The service samples pmon in the host's namespace and keeps
 running totals per runner unit, and the job reads its own unit's at each end
-of the window.
+of the window. It samples about every 1.2 seconds through every run, for
+every desktop alike: its own CPU is tabled with the rest of crux's, and
+what its queries cost the card isn't measured.
 
 crux has five runners (cprussin/dotfiles:
 `config/machines/crux/domicile-ci.nix`): two `crux`, `crux-light` and two
-sandboxed `crux-pr`. A night runs on one `crux` runner and waits, up to 3
-hours, until a `hold` job runs on each of the other four, so any job that
-was on one has ended. The night touches a heartbeat file on crux every
-minute (`benchmark-night` in its lock notes, under `/build/locks`); the
-holds end within a minute of the night's last step, which marks its heartbeat ended, or 5 minutes after its last beat if that step never ran, however the night ends. A hold lasts at most 1430 minutes (no job on crux may run a day, or its build pool's clean-up takes its files for a dead job's), so one that started long before the night could end before it: whatever then ran on its runner shows in the night's record of other work below. The Nix daemon builds for every runner, outside their services. So
-each run also records, over its window and each timed step (`otherLoad`):
+sandboxed `crux-pr`. A night runs on one `crux-pr` runner, as the sandbox's
+user (the benchmark's code isn't held by the security gate, so it never runs
+as crux's owner), and waits, up to 3 hours, until a `hold` job runs on each
+of the other four, so any job that was on one has ended. The `hold crux`
+job, on a trusted runner, then touches a heartbeat file on crux every minute
+(`benchmark-night` in the owner's lock notes, under `/build/locks`) for as
+long as the night's job says, in its own runner's notes, that it is
+measuring: a sandboxed job may not write the heartbeat itself, since it
+pauses crux's timers and stops its cameras. The trusted holds check
+nothing out and run no Nix: only the workflow's own steps, with the
+runner's curl and jq. The holds end within a minute or
+two of the night's last step, which says it has ended, or about 5 minutes
+after its last word if that step never ran, however the night ends. A hold lasts at most 1430 minutes (no job on crux may run a day, or its build pool's clean-up takes its files for a dead job's). `hold crux` starts only once the night's job has, so it outlasts the night's 1380 (its end ends the night's quiet). Another hold that started long before the night could end before it: whatever then ran on its runner during a run shows in that run's record of other work below, and before each desktop's turn the night's job asks GitHub whether all four holds still run: if one has ended (or GitHub can't say, after three tries), the night stops there and isn't published. The Nix daemon builds for every runner, outside their services. So
+each run also records, over its window, each timed step and the whole run
+from before its boot to its result (`otherLoad`, the last as `run`), so
+work that fell only in a boot or a settle counts too:
 every system service's CPU (each service's `cpu.stat`, and
 `system.slice`'s, which keeps the use of a service that came and went in
-between) and the runners' GPU (`units.json`); everyone's sessions' CPU
+between) and the runners' GPU (the night view's `units.json`); everyone's sessions' CPU
 (`user.slice`); everything else's use of the card, unnamed totals for its
-shader cores and its video engines (`others` in `units.json`); and crux's
+shader cores and its video engines (`others` there, totaled from when the
+view opened: only differences between two readings are used); and crux's
 whole busy CPU (`/proc/stat`) beside its own runner's. A run's data names
 only the runners and the Nix daemon; crux's other services are totaled
 (its always-on ones, those that serve its own network around the clock,
@@ -947,7 +1016,10 @@ stretch, another runner used the GPU or more than 2% of a core plus half
 a second of CPU; nor where the Nix daemon, every service but the
 always-on ones (crux's timers' jobs among them: its backups every 15
 minutes, ZFS snapshots, Nix's weekly garbage collection, the sandbox's
-clean-ups, the Chromium tree's daily sync, and anything added later),
+clean-ups, the Chromium tree's daily sync, and anything added later,
+though `ALWAYS_ON` matches a name's start, so a later job named like an
+always-on service, such as a `postgresqlBackup-*` or a `podman-prune`,
+would count as one: none runs on crux today),
 however little each used, and the services that came and went in
 between, all added together, did; nor where sessions on crux
 used more than 10% of a core plus a second; nor where a session used the
@@ -956,7 +1028,11 @@ card at all (more than one sample's worth: crux's gpu-usage totals
 launch, the key test: a few seconds) the fixed parts of those allowances,
 and of the always-on services' below, shrink to 40%, to 0.2 s and 0.4 s,
 and the always-on services are held against their median over the
-night's timed steps, not its windows; nor where crux's always-on
+night's timed steps, not its windows (the whole run, boot and launches
+included, is held to the windows' allowances and median: services that
+follow a desktop's own traffic, such as DNS and the network tuner, run
+busier in launches, so a chattier desktop's night is the likelier to be
+refused, never published with more); nor where crux's always-on
 services, together, went more than 5% of a core, plus half a second, past
 their median over the night (a burst of theirs, such as an upload's thumbnails or a print
 job, that some desktops would get and others not). A service starting or stopping
@@ -976,13 +1052,30 @@ doesn't total the rest of the card isn't published. pmon prints "-" for a
 process the driver has no sample of, which counts as 0, so the service
 also counts the samples that gave QEMU's share; a night where no GPU run
 had one isn't published (GPU busy would read 0 for every desktop alike).
-gpu-usage's file is readable only by crux's owner, whose runners run the
-benchmarks, not by the sandboxed pull-request runners: outside a night,
-the rest of the card follows what the camera recorder's cameras see.
-A night's results do publish the rest of the card's totals for each
+gpu-usage's main file is readable only by crux's owner: outside a night,
+the rest of the card follows what the camera recorder's cameras see. The
+night runs on a sandboxed runner, which reads the night view instead
+(`/run/gpu-usage-night/units.json`, readable by the CI group): written only
+while root's camera check says a night has Frigate stopped and Frigate has
+no cgroup, with totals and an epoch of its own from when it opened. A
+night's results do publish the rest of the card's totals for each
 stretch, so readers can check that gate: with the cameras stopped they
-show little; a night where the cameras ran is marked not to publish,
-though, like every night, it is still released.
+show little. The view closes when the cameras start, when the night's
+heartbeat ends, or when gpu-usage stops, and opens with a new epoch. A run
+never starts without the view of the epoch the night began with: once it
+closes, the run under way, if any, fails (a new epoch, or no file), and the
+night stops before its next run, recording what crux showed then (the
+view, Frigate's cgroup, the cameras-off flag, the heartbeat's age) in its
+results (`night-stopped.txt`). A view that closed and opened again stops
+the night too: each run checks every reading it takes, from before its
+boot to its result, against the night's first epoch, and fails on another.
+The summary never publishes a night with `night-stopped.txt` (even one
+that stopped only after its last run), or whose runs' readings carry more
+than one epoch (`gpuEpoch`), or a GPU run lacking any of the records
+these checks read (each stretch's `gpuEpoch`, `ownUnit`, `nfsdBytes` and
+`nfsdCalls`,
+and the whole run's stretch with its settings); like every night, it is
+still released.
 
 crux skips its timed jobs (backups, the scrub and trims, Nix's garbage
 collection, the tree sync, the sandbox's clean-up) while the heartbeat is
@@ -994,8 +1087,52 @@ scrub or trim under way when the night is dispatched fails it at once.
 A unit that keeps skipping, each skip within 26 hours of its last, runs
 anyway after 23.5 hours (so a job keeping the heartbeat fresh can't hold
 crux's backups off): a daily job skipped in one night and due again in a
-night a day later runs in that one, which then isn't published. Nights
-are run two days apart or more.
+night a day later runs in that one: during a run (boot to result) it
+shows in that run's record of other work and the night isn't published;
+in the minutes between two runs it shows nowhere. So dispatch each
+night at least 26 hours after the last one ended (two days apart is the
+habit): nothing enforces it.
+
+The night's runner has a quota on crux's `/build` (for the sandboxed
+runners' user, both runners' files counting, cprussin/dotfiles:
+`domicile-sandbox.nix`), where each boot's store image and disk go. The
+dataset's own room is the smaller of its quota's (crux's trusted trees
+under it count) and its pool's free space, which `/nix` shares. A disk
+that fills mid-boot can reach the guest as write errors rather than
+pausing it, so once every desktop is built, the night starts its runs only
+with enough left of the smaller of the user's and the dataset's room: a
+boot holds its closure's store image (uncompressed) and a disk of up to
+8G, and ZFS frees the last boot's in the background (each boot waits
+for that, below, so twice is a margin), so it needs twice (the largest closure plus 8G), plus 4G for
+the results. That is room in bytes, not how full the pool is: ZFS writes
+slow as a pool nears full, and a night's results add to it, which no
+gate bounds. ZFS frees the last boot's image and disk in the background, more for a
+larger closure, and a turn's workloads boot one after another, so
+unchecked those frees would land in the same desktop's next boot and
+launches. So before each boot, outside every measured stretch, a GPU run
+waits until the pool's free space holds within 64 MiB over 10 seconds
+(a deleted file's blocks don't show in its `freeing`, which must be 0
+too); one that doesn't settle in 5 minutes fails. Frees slower than
+that, or under 64 MiB, can remain, as can ZFS's later upkeep of its
+space maps; whether the pool trims what it frees (`autotrim`) is
+recorded with the settings, below. The wait is in no run's record of
+other work (each run's `poolSettled` has its length and last
+readings); a hold that ended during it is caught by the check after
+the turn. The
+room before the night and after each run goes in the results
+(`room.txt`), and a run whose guest's kernel logged a disk error
+fails. Through the night every other runner is held (a hold that ends
+early stops the night, above) and crux's timed jobs wait; what crux's own services
+write to the pool meanwhile isn't measured or checked, beyond what
+`room.txt` shows.
+
+Each stretch's `ownUnit` (`otherLoad.window.ownUnit`, and the same in
+each step and the whole run) names the runner unit that measured it, a
+sandboxed one (`github-runner-domicile-pr*`; a GPU run on any other
+fails); runs that lack it are from
+before nights moved there, and ran on crux's owner's runners. The summary
+lists each row's in `summary.json` (`ownUnits`), and refuses a night
+measured by more than one.
 
 crux isn't only a CI machine. It also runs its owner's services, the
 busiest a camera recorder (Frigate: eight cameras decoded on the same
@@ -1003,24 +1140,45 @@ NVIDIA card's video decoders, which share its memory, clocks and power with
 virgl, motion found and recorded on its CPU). The recorder stops for a
 night: within a minute of the heartbeat crux stops it, and starts it again
 once the heartbeat goes stale (`benchmark-quiet.nix`). The night waits for
-it to stop with its timed jobs, and a stretch that starts or ends with it
-running (a deploy or a hand started it again) isn't published. So a stray
+it to stop with its timed jobs, and if it starts again (a deploy or a
+hand) the run under way, if any, fails and the night stops before its
+next run, as its GPU readings go (above), and isn't published. The results' `camerasRunning` check stays as a second
+guard. So a stray
 job can't keep the cameras off, crux stops them for at most 24 hours and
 not within 20 hours of their last start or of a boot: a night dispatched
 in that time waits for them, an hour, and fails (stop Frigate by hand to
 run it, and start it again by hand after: crux starts only what it
 stopped). The heartbeat holds its night's run id, so each `hold` job
-lets go when its own night ends, and the night's last step marks it ended;
+lets go when its own night ends, and `hold crux` marks it ended;
 a night queued behind another waits two minutes past that before its own
-first beat, so crux's camera and timer checks see the first one end. The rest
+first beat, so crux's camera and timer checks see the first one end. One
+queued for over about 6 hours gets no beat and fails, released and not
+published: `hold crux` waits for the night's job to start from a
+GitHub-hosted job, which gives up then. The night's job shares the two
+sandboxed runners with pull requests' jobs (and `hold crux-pr` takes one
+from dispatch), so a long queue of those can delay it that far too:
+dispatch a night when the pull request queue is quiet. Either way it falls within a day
+of the last night, so a daily timer skipped then may run in it (above). Dispatch a night once the last has ended. The rest
 keep running through a night. Their steady load isn't gated: it is there for every
 desktop alike, by design, and the Williams order spreads its ups and
-downs over the desktops; the ranges hold what remains. Their bursts past
-the night's median are gated, as above. crux's own kernel work outside
-any service (its NFS server's threads, say) isn't: it is only tabled,
-because those threads also write each VM's own disk, so they follow the
-desktop's own I/O, and a gate against the night would hold one desktop's
-own work against it. The
+downs over the desktops; the ranges hold what remains. Their CPU bursts
+past the night's median are gated, as above; the disk reads they cause
+(served by ZFS's kernel threads, below), the cache those reads evict
+(the closure the night warmed) and the bandwidth they share with the
+VM's page loads are not, so a low-CPU burst (a video streamed from the
+library, a phone's photo backup over WireGuard) can fall in one
+desktop's boot or launches and not another's, unseen. crux's own kernel work outside
+any service isn't: it is only tabled, because ZFS's threads also write
+each VM's own disk, so they follow the desktop's own I/O, and a gate
+against the night would hold one desktop's own work against it. crux's
+NFS server, which also works in kernel threads but serves only other
+machines, is gated: a stretch in which it served over 8 MiB (read and
+written, `/proc/net/rpc/nfsd`'s `io`, as `nfsdBytes`) or answered over
+1,000 calls (its `rpc`, as `nfsdCalls`: metadata work moves few bytes),
+each 40% of that over a timed step, isn't published. crux's WireGuard
+hub (its peers' traffic, encrypted and forwarded in the kernel) also
+works in no service for other machines, and isn't gated: it is only in
+the tabled rest of crux. The
 summary tables, under The rest of crux, each desktop's median and
 lowest-to-highest CPU outside its runner over the window (kernel threads,
 including those that write the VM's disk, the GPU sampler, those

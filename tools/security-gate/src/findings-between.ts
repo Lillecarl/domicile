@@ -24,6 +24,7 @@ import { packageRoots, uncountedPackagesAt } from "./package-uses";
 import {
   decodedSeries,
   patchCodeFindings,
+  removesWrappers,
   SERIES,
   seriesLayoutFindings,
 } from "./patch-code";
@@ -31,6 +32,7 @@ import type { Policy } from "./policy";
 import { endpointsIn } from "./policy";
 import { readPolicyAt } from "./policy-file";
 import { fixFor, verifyFor } from "./rules";
+import { runCommand } from "./run-command";
 import {
   isPolicyFile,
   policyFindings,
@@ -107,7 +109,41 @@ export const findingsBetween = async (
       files.filter((file) => SERIES.match(file.path)),
     ),
   );
-  const patchCode = patchCodeFindings(series);
+  // The rest of the series at `to`, read only when a changed patch removes
+  // a line that could unwrap code another patch adds.
+  const unchanged = removesWrappers(series)
+    ? await decodedSeries(
+        (
+          await changedContents(
+            to,
+            to,
+            (
+              await runCommand([
+                "git",
+                "ls-tree",
+                "-r",
+                "-z",
+                "--name-only",
+                to,
+                "--",
+                "platform/core/engine/patches/",
+              ])
+            )
+              .split("\0")
+              .filter(
+                (path) =>
+                  SERIES.match(path) &&
+                  !series.some((file) => file.path === path),
+              )
+              .map((path) => ({ path })),
+          )
+        ).map(({ after, path }) => ({
+          path,
+          ...(after === undefined ? {} : { after }),
+        })),
+      )
+    : [];
+  const patchCode = patchCodeFindings(series, unchanged);
   return {
     held: [
       ...sensitivePathFindings(files),

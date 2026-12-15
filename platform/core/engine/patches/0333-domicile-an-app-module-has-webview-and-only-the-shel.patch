@@ -1,0 +1,185 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 15 Dec 2026 00:00:00 +0000
+Subject: [PATCH] domicile: an app module has <webview>, and only the shell has
+ <app>
+
+An app module (domicile://app-<id>/) is trusted like a native program,
+which may show web pages, so it may show them in a <webview>. It still
+may not embed a client's window: that is the window manager's.
+
+- <webview> and its events move from DomicileExternalSurface to a new
+  origin trial feature, DomicileWebView. DomicileShell turns both on;
+  DomicileApp turns on DomicileWebView only (in src/). Everywhere else,
+  a site in a <webview> among them, <webview> stays an
+  HTMLUnknownElement.
+- The WebViewGuestHost binder takes an app's own document in its own
+  window as well as the shell. IsAppsOwnDocument is the AppChannel
+  binder's check, now shared by both.
+- An app's guest host shows pages of its own only: it refuses `window`
+  (a browser window), `extensionpopup` and `profile`, which are the
+  shell's, and keeps its pages in the app's own storage (WebViewEmbedder,
+  in src/). Their visits stay out of the history, as the app window's do
+  (AttachAppTabHelpers).
+
+Verified: not built. This repository cannot build Chromium; the engine
+job builds it on `crux`.
+---
+ .../chrome_browser_interface_binders.cc       | 64 ++++++++++++-------
+ .../renderer/core/html/html_tag_names.json5   |  3 +-
+ .../platform/runtime_enabled_features.json5   | 14 +++-
+ 3 files changed, 56 insertions(+), 25 deletions(-)
+
+diff --git a/chrome/browser/chrome_browser_interface_binders.cc b/chrome/browser/chrome_browser_interface_binders.cc
+index 25dd7dd..e6a337f 100644
+--- a/chrome/browser/chrome_browser_interface_binders.cc
++++ b/chrome/browser/chrome_browser_interface_binders.cc
+@@ -552,6 +552,21 @@ void BindCredentialManager(
+   content_credential_manager->BindRequest(frame_host, std::move(receiver));
+ }
+ 
++// Domicile's engine fork: whether `frame` is an app module's own document, in
++// the window opened for that app. See docs/architecture/APP-MODULES.md.
++//
++// Both conditions count: the document is on an app's origin, and its window
++// was opened for that app (WebViewGuest::PinToApp). An app's host follows from
++// its path, so the origin alone could be any directory's.
++bool IsAppsOwnDocument(content::RenderFrameHost& frame) {
++  const url::Origin& origin = frame.GetLastCommittedOrigin();
++  const domicile::WebViewGuest* guest = domicile::WebViewGuest::FromWebContents(
++      content::WebContents::FromRenderFrameHost(&frame));
++  return origin.scheme() == domicile::kDomicileScheme &&
++         domicile::IsAppHost(origin.host()) && guest != nullptr &&
++         guest->app_host() == origin.host();
++}
++
+ }  // namespace
+ 
+ void PopulateChromeFrameBinders(
+@@ -675,32 +690,45 @@ void PopulateChromeFrameBinders(
+   // document has committed, so an origin read here is empty and a binder that
+   // gates here registers nothing and gets the renderer killed.
+   //
+-  // The check is the same one, and it is the same whole of the access control:
+-  // only the shell may put a page in a guest, because a guest is a page that
+-  // no framing header applies to and a document that could ask for one for an
+-  // arbitrary frame could put anything anywhere. A shell that reaches this can
+-  // already reach `Spawn`.
++  // The check is the whole of the access control: only the shell and an app's
++  // own document may put a page in a guest, because a guest is a page that no
++  // framing header applies to and a document that could ask for one for an
++  // arbitrary frame could put anything anywhere. Both can already reach
++  // `Spawn`. A site in a <webview> is neither, so it cannot nest one.
+   map->Add<domicile::mojom::WebViewGuestHost>(base::BindRepeating(
+       [](content::RenderFrameHost* frame,
+          mojo::PendingReceiver<domicile::mojom::WebViewGuestHost> receiver) {
+-        if (!domicile::IsShellOrigin(frame->GetLastCommittedOrigin())) {
++        domicile::WebViewEmbedder embedder;
++        if (domicile::IsShellOrigin(frame->GetLastCommittedOrigin())) {
++          embedder = domicile::WebViewEmbedder::kShell;
++        } else if (IsAppsOwnDocument(*frame)) {
++          // Pages of its own only: see WebViewEmbedder::kApp.
++          embedder = domicile::WebViewEmbedder::kApp;
++        } else {
+           mojo::ReportBadMessage(
+-              "domicile: only the shell may ask for a guest.");
++              "domicile: only the shell and an app's own document, in its own "
++              "window, may ask for a guest.");
+           return;
+         }
+         // AND EVERY GUEST IS A TAB. The helpers an extension finds a tab by
+         // are //chrome's, which the guest's own target cannot depend on, so
+-        // they are handed in here -- see domicile_tab_helpers.h.
++        // they are handed in here -- see domicile_tab_helpers.h. An app's
++        // pages are not browsing, as its window's are not: their visits stay
++        // out of the history.
+         domicile::BindWebViewGuestHost(
+             frame, std::move(receiver),
+-            base::BindRepeating(&domicile::AttachTabHelpers));
++            base::BindRepeating(embedder == domicile::WebViewEmbedder::kApp
++                                    ? &domicile::AttachAppTabHelpers
++                                    : &domicile::AttachTabHelpers),
++            embedder);
+       }));
+ 
+   // Domicile's engine fork: the extensions' tray, for the shell.
+   //
+   // Registered unconditionally and gated at BIND time, exactly as the two
+-  // above and for their reason. The check is the same one, and the same whole
+-  // of the access control: an extension's popup is a chrome-extension:// page
++  // above and for their reason. The check is the control channel's, the
++  // shell's alone, and the whole of the access control: an app may show pages
++  // but not hold the tray. An extension's popup is a chrome-extension:// page
+   // in a <webview>, and a page that could reach this could click any other
+   // extension's action.
+   map->Add<domicile::mojom::ExtensionTray>(base::BindRepeating(
+@@ -795,20 +823,12 @@ void PopulateChromeFrameBinders(
+   // Domicile's engine fork: an app module's channel to the compositor, system
+   // calls only. See docs/architecture/APP-MODULES.md.
+   //
+-  // Gated at BIND time like the shell's channel. Both conditions are the
+-  // access control: the document is on an app's origin, and its window was
+-  // opened for that app (WebViewGuest::PinToApp). An app's host follows from
+-  // its path, so the origin alone could be any directory's.
++  // Gated at BIND time like the shell's channel. IsAppsOwnDocument is the
++  // access control.
+   map->Add<domicile::mojom::AppChannel>(base::BindRepeating(
+       [](content::RenderFrameHost* frame,
+          mojo::PendingReceiver<domicile::mojom::AppChannel> receiver) {
+-        const url::Origin& origin = frame->GetLastCommittedOrigin();
+-        const domicile::WebViewGuest* guest =
+-            domicile::WebViewGuest::FromWebContents(
+-                content::WebContents::FromRenderFrameHost(frame));
+-        if (origin.scheme() != domicile::kDomicileScheme ||
+-            !domicile::IsAppHost(origin.host()) || guest == nullptr ||
+-            guest->app_host() != origin.host()) {
++        if (!IsAppsOwnDocument(*frame)) {
+           mojo::ReportBadMessage(
+               "domicile: only an app's own document, in its own window, may "
+               "hold an app channel.");
+diff --git a/third_party/blink/renderer/core/html/html_tag_names.json5 b/third_party/blink/renderer/core/html/html_tag_names.json5
+index c8ca640..91b1692 100644
+--- a/third_party/blink/renderer/core/html/html_tag_names.json5
++++ b/third_party/blink/renderer/core/html/html_tag_names.json5
+@@ -644,7 +644,8 @@
+       name: "webview",
+       interfaceName: "HTMLWebViewElement",
+       interfaceHeaderDir: "third_party/blink/renderer/core/html/domicile",
+-      runtimeEnabled: "DomicileExternalSurface",
++      // In the shell's document and an app's, not only the shell's as <app>.
++      runtimeEnabled: "DomicileWebView",
+       // As for <app>.
+       runtimeFlagHasOriginTrial: true,
+     },
+diff --git a/third_party/blink/renderer/platform/runtime_enabled_features.json5 b/third_party/blink/renderer/platform/runtime_enabled_features.json5
+index adbb052..08c17fd 100644
+--- a/third_party/blink/renderer/platform/runtime_enabled_features.json5
++++ b/third_party/blink/renderer/platform/runtime_enabled_features.json5
+@@ -2882,8 +2882,7 @@
+       name: "DocumentPolicyJSProfilingMode",
+       status: "experimental",
+     },
+-    // Domicile's engine fork: <app>, <webview>, their events, and
+-    // canvas.embedExternalSurface().
++    // Domicile's engine fork: <app> and canvas.embedExternalSurface().
+     //
+     // On only in the shell's document, domicile://shell/. DomicileShell turns
+     // it on there with OriginTrialContext::AddFeature, so it needs no token and
+@@ -2896,6 +2895,17 @@
+       name: "DomicileExternalSurface",
+       origin_trial_feature_name: "DomicileExternalSurface",
+     },
++    // Domicile's engine fork: <webview> and its events.
++    //
++    // On in the shell's document and in an app module's, domicile://app-<id>/:
++    // DomicileShell and DomicileApp turn it on, as above. Everywhere else, a
++    // site in a <webview> among them, <webview> is an HTMLUnknownElement. The
++    // browser binds a guest only for those two documents too.
++    // See docs/architecture/APP-MODULES.md in the Domicile repository.
++    {
++      name: "DomicileWebView",
++      origin_trial_feature_name: "DomicileWebView",
++    },
+     // Domicile's engine fork: navigator.domicile, the shell's control channel
+     // to the compositor.
+     //

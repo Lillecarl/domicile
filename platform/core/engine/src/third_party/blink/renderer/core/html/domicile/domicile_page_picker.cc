@@ -82,7 +82,7 @@ class DataListPicker final : public GarbageCollected<DataListPicker> {
 
 // static
 bool DomicilePagePicker::IsShellsFor(const LocalFrame* frame) {
-  // The shell's document is the one with <app> and <webview>.
+  // The shell's document is the one with <app>.
   return frame && frame->DomWindow() &&
          !RuntimeEnabledFeatures::DomicileExternalSurfaceEnabled(
              frame->DomWindow());

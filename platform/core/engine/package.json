@@ -296,7 +296,7 @@
       "files": {
         "scripts/guard-ad-blocking-before-config.js": 1,
         "scripts/guard-agent-private-areas.js": 1,
-        "scripts/guard-app-module-app/app.js": 1,
+        "scripts/guard-app-module-app/app.js": 2,
         "scripts/guard-app-only-in-shell.js": 1,
         "scripts/guard-app-routes-input.js": 1,
         "scripts/guard-app-window-reuse.js": 2,

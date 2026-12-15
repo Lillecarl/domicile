@@ -19,9 +19,10 @@ namespace domicile {
 //
 // Chrome's Energy Saver throttles every frame sink, which on the engine is the
 // whole desk: the shell, native windows and every page. Here it throttles only
-// the <webview>s other than the one that last took focus. The shell, native
-// windows, Electron windows (never added) and the focused page keep their full
-// rate. A hidden page draws nothing either way.
+// the <webview>s other than the one that last took focus, those it is in (an
+// app's window, for a page in the app's own <webview>) and those in it. The
+// shell, native windows, Electron windows (never added) and the focused page
+// keep their full rate. A hidden page draws nothing either way.
 //
 // Focus moving to the shell or a native window leaves the last focused page at
 // full rate.
@@ -43,15 +44,22 @@ class UnfocusedWebViews {
   ~UnfocusedWebViews();
 
   // Adds `web_view`, whose page's main frame is `main_frame`, or moves it to a
-  // new main frame after a navigation.
-  void Track(const void* web_view, content::GlobalRenderFrameHostId main_frame);
+  // new main frame after a navigation. `outer` is the <webview> whose page has
+  // this one, null for one in the shell's page: a page in an app's <webview>
+  // stays fast while the app's window is focused.
+  void Track(const void* web_view,
+             content::GlobalRenderFrameHostId main_frame,
+             const void* outer);
 
   // Removes `web_view`, if tracked: it closed, or keeps its full rate.
   void Untrack(const void* web_view);
 
-  // `web_view` took focus, tracked or not. Every other tracked one is
-  // unfocused.
-  void Focus(const void* web_view);
+  // A <webview> took focus, tracked or not. `focused` is it and every one it
+  // is in: throttling a frame throttles its descendants, so a page in an app's
+  // <webview> draws at full rate only while the app's window does too. Those
+  // in a focused one (Track's `outer`) keep their full rate too. Every other
+  // tracked one is unfocused.
+  void Focus(std::set<const void*> focused);
 
   // Energy Saver turned on: unfocused <webview>s draw at most once per
   // `interval`.
@@ -61,12 +69,21 @@ class UnfocusedWebViews {
   void Stop();
 
  private:
+  // A tracked <webview>'s page and the one it is in. See Track.
+  struct Tracked {
+    content::GlobalRenderFrameHostId main_frame;
+    raw_ptr<const void> outer;
+  };
+
   // Throttles the unfocused ones while started.
   void Update();
 
+  // Whether `web_view` is focused or in one that is.
+  bool IsFocused(const void* web_view) const;
+
   ThrottleFrames throttle_;
-  std::map<const void*, content::GlobalRenderFrameHostId> main_frames_;
-  raw_ptr<const void> focused_ = nullptr;
+  std::map<const void*, Tracked> tracked_;
+  std::set<raw_ptr<const void>> focused_;
   std::optional<base::TimeDelta> interval_;
 };
 

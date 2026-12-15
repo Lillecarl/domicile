@@ -12,12 +12,52 @@
 //                                  refused
 //   GUARD app-isolated isolated=<bool> shared=<bool>  crossOriginIsolated,
 //                                  and whether SharedArrayBuffer exists
+//   GUARD app-elements element=<app|unknown> interface=<defined|undefined>
+//                      embed=<defined|undefined> webview=<webview|unknown>
+//                      webview-interface=<defined|undefined>
+//                                  whether <app>, its interface,
+//                                  canvas.embedExternalSurface(), <webview>
+//                                  and its interface exist here: <webview>'s
+//                                  must, and none of <app>'s
+//
+// Then it shows the page the window's fragment names, the guard's page
+// server's, in a <webview>, and asks for a browser window, an extension's popup
+// and a browser profile in three more, which the browser must refuse an app:
+// the engine logs each refusal. That page logs its own line; see
+// guard-app-only-in-shell-server.py.
 
 export const main = (root, domicile) => {
   const say = (what) => {
     console.log(`GUARD ${what}`);
   };
   root.textContent = "app module";
+  const view = document.createElement("webview");
+  say(
+    "app-elements" +
+      ` element=${document.createElement("app") instanceof HTMLUnknownElement ? "unknown" : "app"}` +
+      ` interface=${"HTMLAppElement" in window ? "defined" : "undefined"}` +
+      ` embed=${typeof document.createElement("canvas").embedExternalSurface === "function" ? "defined" : "undefined"}` +
+      ` webview=${view instanceof HTMLUnknownElement ? "unknown" : "webview"}` +
+      ` webview-interface=${"HTMLWebViewElement" in window ? "defined" : "undefined"}`,
+  );
+  const page = location.hash.slice(1);
+  if (page === "") {
+    throw new Error("guard-app-module: no page in the window's fragment");
+  } else {
+    view.style.inlineSize = "100%";
+    view.style.blockSize = "100%";
+    // Set `src` after attaching: it requests the guest, which needs a frame.
+    root.append(view);
+    view.setAttribute("src", page);
+  }
+  // A <webview> asks for its guest as it is attached.
+  const browserWindow = document.createElement("webview");
+  browserWindow.setAttribute("window", "guard-app-module-window");
+  const popup = document.createElement("webview");
+  popup.setAttribute("extensionpopup", "");
+  const profile = document.createElement("webview");
+  profile.setAttribute("profile", "guard-app-module-profile");
+  root.append(browserWindow, popup, profile);
   say(
     `app-isolated isolated=${crossOriginIsolated} shared=${typeof SharedArrayBuffer === "function"}`,
   );

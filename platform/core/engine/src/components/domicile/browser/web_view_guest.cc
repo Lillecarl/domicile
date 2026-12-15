@@ -7,6 +7,7 @@
 #include <limits>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <tuple>
@@ -374,10 +375,12 @@ class WebViewGuestHost final
   WebViewGuestHost(content::RenderFrameHost& frame,
                    mojo::PendingReceiver<mojom::WebViewGuestHost> receiver,
                    GuestCreatedCallback created,
+                   WebViewEmbedder embedder,
                    base::SelfDeletingPassKey key)
       : DocumentService(frame, std::move(receiver), key),
         WebContentsObserver(content::WebContents::FromRenderFrameHost(&frame)),
-        created_(std::move(created)) {}
+        created_(std::move(created)),
+        embedder_(embedder) {}
 
  private:
   ~WebViewGuestHost() override = default;
@@ -409,8 +412,19 @@ class WebViewGuestHost final
                    bool private_browsing,
                    const std::string& profile,
                    const std::string& partition) override {
-    // A shell's markup, not a bad message: the element sends the attribute
-    // as written. The pipes drop, as for an unknown `window`.
+    // An app's markup, not a bad message: the element sends the attributes
+    // as written. The pipes drop, as for an unknown `window`. Refused here and
+    // not in the renderer, which a compromised app's page controls.
+    if (embedder_ == WebViewEmbedder::kApp &&
+        (window.has_value() || extension_popup || !profile.empty())) {
+      LOG(WARNING) << "domicile: an app's <webview> asked for "
+                   << (window.has_value() ? "a browser window"
+                       : extension_popup  ? "an extension's popup"
+                                          : "a browser profile")
+                   << ", which only the shell shows; it shows nothing.";
+      return;
+    }
+    // A shell's markup, not a bad message, as above.
     const base::expected<std::optional<WebViewPartition>, std::string> parsed =
         ParseWebViewPartition(partition);
     if (!parsed.has_value()) {
@@ -419,6 +433,12 @@ class WebViewGuestHost final
                    << "; it shows nothing.";
       return;
     }
+    // An app's pages are in its own storage, whatever it names.
+    const std::optional<WebViewPartition> storage =
+        embedder_ == WebViewEmbedder::kApp
+            ? AppsWebViewPartition(
+                  render_frame_host().GetLastCommittedOrigin().host(), *parsed)
+            : *parsed;
 
     content::RenderFrameHost* placeholder = FindPlaceholder(placeholder_frame);
 
@@ -453,12 +473,12 @@ class WebViewGuestHost final
                                   extension_popup,
                                   private_browsing,
                                   profile,
-                                  *parsed,
+                                  storage,
                                   mojo::GetBadMessageCallback()};
         return;
       case PlaceholderStage::kReady:
         Give(*placeholder, std::move(guest), std::move(client), window,
-             rendered, extension_popup, private_browsing, profile, *parsed);
+             rendered, extension_popup, private_browsing, profile, storage);
         return;
     }
   }
@@ -555,7 +575,7 @@ class WebViewGuestHost final
     WebViewGuest::CreateAndAttach(render_frame_host(), *placeholder,
                                   std::move(guest), std::move(client),
                                   extension_popup, private_browsing, profile,
-                                  partition, created_);
+                                  partition, embedder_, created_);
   }
 
   // Puts a page behind `placeholder`: the browser window `window` names, or a
@@ -620,6 +640,9 @@ class WebViewGuestHost final
 
   // The embedder's helpers, for every guest this document makes.
   const GuestCreatedCallback created_;
+
+  // Whose document this serves. See WebViewEmbedder.
+  const WebViewEmbedder embedder_;
 
   base::WeakPtrFactory<WebViewGuestHost> weak_factory_{this};
 };
@@ -813,9 +836,11 @@ void WebViewGuest::CreateAndAttach(
     bool private_browsing,
     const std::string& profile,
     const std::optional<WebViewPartition>& partition,
+    WebViewEmbedder embedder,
     const GuestCreatedCallback& created) {
   std::unique_ptr<WebViewGuest> guest = base::WrapUnique(new WebViewGuest(
       owner, std::move(receiver), std::move(client), extension_popup));
+  guest->embedder_ = embedder;
   guest->owned_guest_contents_ = guest->MakeContents(
       ParamsFor(*owner.GetBrowserContext(), private_browsing, profile,
                 partition),
@@ -955,7 +980,8 @@ std::unique_ptr<content::WebContents> WebViewGuest::MakeContents(
   Observe(guest_contents_);
   guest_contents_->SetDelegate(this);
   UnfocusedWebViews::Get().Track(
-      this, guest_contents_->GetPrimaryMainFrame()->GetGlobalId());
+      this, guest_contents_->GetPrimaryMainFrame()->GetGlobalId(),
+      OwnerGuest());
 
   // After SetDelegate, which some helpers need, and before the first
   // navigation, which some record.
@@ -1497,8 +1523,14 @@ void WebViewGuest::WithdrawIdentity(int id) {
 }
 
 WebViewGuest* WebViewGuest::OpenWindowAt(const GURL& url) {
+  // A page in an app's <webview> is in the app's storage, which a browser
+  // window does not share: its window has the profile's own. See
+  // WebViewEmbedder::kApp.
   return Host().Open(*guest_contents_->GetBrowserContext(),
-                     NewWindowFrom::kPage, url, partition());
+                     NewWindowFrom::kPage, url,
+                     embedder_ == WebViewEmbedder::kApp
+                         ? std::optional<WebViewPartition>()
+                         : partition());
 }
 
 void WebViewGuest::BindPagePicker(
@@ -1730,6 +1762,13 @@ void WebViewGuest::OpenHistoryStep(HistoryStep step) {
                  << " may not open its history in a new window; refused.";
     return;
   }
+  // A page in an app's <webview>: a copy of its history would carry the app's
+  // storage into a browser window. See WebViewEmbedder::kApp.
+  if (embedder_ == WebViewEmbedder::kApp) {
+    LOG(WARNING) << "domicile: a page in an app's <webview> may not open its "
+                    "history in a new window; refused.";
+    return;
+  }
   Host().OpenHistoryStep(*this, step);
 }
 
@@ -1953,6 +1992,25 @@ content::WebContents* WebViewGuest::GetOwnerWebContents() {
   return owner ? content::WebContents::FromRenderFrameHost(owner) : nullptr;
 }
 
+const WebViewGuest* WebViewGuest::OwnerGuest() const {
+  content::RenderFrameHost* owner =
+      content::RenderFrameHost::FromID(owner_rfh_id_);
+  return owner == nullptr
+             ? nullptr
+             : FromWebContents(content::WebContents::FromRenderFrameHost(owner));
+}
+
+content::GlobalRenderFrameHostId WebViewGuest::ShellPageFrame() const {
+  // Ends at the guest whose owner is no guest: the shell's page. Only an app's
+  // window is both, so this takes at most one step.
+  const WebViewGuest* guest = this;
+  for (const WebViewGuest* outer = OwnerGuest(); outer != nullptr;
+       outer = outer->OwnerGuest()) {
+    guest = outer;
+  }
+  return guest->owner_rfh_id_;
+}
+
 content::RenderFrameHost* WebViewGuest::GetProspectiveOuterDocument() {
   // The shell's current document, which a reload replaces.
   if (!window_id_.empty()) {
@@ -1991,10 +2049,12 @@ content::KeyboardEventProcessingResult WebViewGuest::PreHandleKeyboardEvent(
   }
   const Chord chord{static_cast<uint32_t>(evdev), held.alt, held.ctrl,
                     held.shift, held.meta};
-  // Delivered only to the page containing this `<webview>`. Each monitor has
-  // its own page, so broadcasting would run the chord once per monitor.
-  const Page page{owner_rfh_id_.child_id.value(),
-                  owner_rfh_id_.frame_routing_id};
+  // Delivered only to the shell's page that draws this `<webview>`. Each
+  // monitor has its own page, so broadcasting would run the chord once per
+  // monitor. ShellPageFrame and not the owner: an app's <webview> is in a page
+  // with no control channel.
+  const content::GlobalRenderFrameHostId shell_page = ShellPageFrame();
+  const Page page{shell_page.child_id.value(), shell_page.frame_routing_id};
 
   // A release lets go of a chord the page holds, wherever it was pressed. One
   // after a chord this took arrives only through patch 0100: Chromium drops
@@ -3130,7 +3190,8 @@ void WebViewGuest::ProceedPastWarning() {
 void WebViewGuest::PrimaryPageChanged(content::Page& page) {
   // A cross-site page has a main frame, and frame sink, of its own.
   if (!full_frame_rate_) {
-    UnfocusedWebViews::Get().Track(this, page.GetMainDocument().GetGlobalId());
+    UnfocusedWebViews::Get().Track(this, page.GetMainDocument().GetGlobalId(),
+                                   OwnerGuest());
   }
   EnableAutoResize();
   EndFind();
@@ -3652,6 +3713,25 @@ content::WebContents* WebViewGuest::AddNewContents(
     const blink::mojom::WindowFeatures& window_features,
     bool user_gesture,
     bool* was_blocked) {
+  // A page in an app's <webview> keeps no opener: its window would be in the
+  // app's storage. It opens as an ordinary browser window, as a link a native
+  // program opens does. See WebViewEmbedder::kApp.
+  // Only on a click. Popup blocking watches it and the page that opened it,
+  // as it does an adopted window.
+  if (embedder_ == WebViewEmbedder::kApp) {
+    if (!user_gesture || !target_url.is_valid()) {
+      LOG(WARNING) << "domicile: a page in an app's <webview> opened a window "
+                      "without a click or an address; refused.";
+      return nullptr;
+    }
+    LOG(INFO) << "domicile: a page in an app's <webview> opened a window at "
+              << target_url.possibly_invalid_spec()
+              << "; it opens with no opener, in the profile's own storage.";
+    if (WebViewGuest* window = OpenWindowAt(target_url)) {
+      WatchPopup(*guest_contents_, window->contents());
+    }
+    return nullptr;
+  }
   if (!window_opening_.is_null()) {
     // guard-electron-window-open.sh greps for this.
     LOG(INFO) << "domicile: a <webview>'s page opened a window at "
@@ -3987,7 +4067,15 @@ base::CallbackListSubscription WebViewGuest::AddFocusedCallback(
 }
 
 void WebViewGuest::Focused() {
-  UnfocusedWebViews::Get().Focus(this);
+  // This page and the guests it is in: an app's window, for a page in the
+  // app's own <webview>. The pages in this one's <webview>s stay fast with it.
+  // See UnfocusedWebViews::Focus.
+  std::set<const void*> focused;
+  for (const WebViewGuest* guest = this; guest != nullptr;
+       guest = guest->OwnerGuest()) {
+    focused.insert(guest);
+  }
+  UnfocusedWebViews::Get().Focus(std::move(focused));
   focused_callbacks_.Notify();
 }
 
@@ -4057,9 +4145,11 @@ void WebViewGuest::WebContentsDestroyed() {
 void BindWebViewGuestHost(
     content::RenderFrameHost* frame,
     mojo::PendingReceiver<mojom::WebViewGuestHost> receiver,
-    GuestCreatedCallback created) {
+    GuestCreatedCallback created,
+    WebViewEmbedder embedder) {
   // A DocumentService deletes itself with the document.
-  base::MakeSelfDeleting<WebViewGuestHost>(*frame, std::move(receiver), std::move(created));
+  base::MakeSelfDeleting<WebViewGuestHost>(*frame, std::move(receiver),
+                                           std::move(created), embedder);
 }
 
 }  // namespace domicile

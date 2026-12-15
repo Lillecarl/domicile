@@ -36,4 +36,14 @@ std::string WebViewPartitionAttribute(const WebViewPartition& partition) {
                            : partition.name;
 }
 
+WebViewPartition AppsWebViewPartition(
+    std::string_view app_host,
+    const std::optional<WebViewPartition>& partition) {
+  if (!partition.has_value()) {
+    return WebViewPartition{.name = std::string(app_host), .persist = true};
+  }
+  return WebViewPartition{.name = base::StrCat({app_host, "-", partition->name}),
+                          .persist = partition->persist};
+}
+
 }  // namespace domicile

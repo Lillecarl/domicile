@@ -5,7 +5,7 @@
 // follows Electron's. See docs/SHELL-BROWSER-WINDOWS.md.
 
 [
-    RuntimeEnabled=DomicileExternalSurface,
+    RuntimeEnabled=DomicileWebView,
     Exposed=Window
 ] interface HTMLWebViewElement : HTMLElement {
   [HTMLConstructor] constructor();

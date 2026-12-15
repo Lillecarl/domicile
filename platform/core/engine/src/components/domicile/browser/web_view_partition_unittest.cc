@@ -28,6 +28,22 @@ TEST(WebViewPartitionTest, AnyOtherNameIsKeptInMemory) {
             WebViewPartition({.name = "Persist:work", .persist = false}));
 }
 
+TEST(WebViewPartitionTest, AnAppsWebViewIsInTheAppsOwnStorage) {
+  constexpr char kApp[] = "app-3f34b27d8967e876d882c16c62df92be";
+  EXPECT_EQ(AppsWebViewPartition(kApp, std::nullopt),
+            WebViewPartition({.name = kApp, .persist = true}));
+  EXPECT_EQ(AppsWebViewPartition(
+                kApp, WebViewPartition({.name = "work", .persist = true})),
+            WebViewPartition(
+                {.name = "app-3f34b27d8967e876d882c16c62df92be-work",
+                 .persist = true}));
+  EXPECT_EQ(AppsWebViewPartition(
+                kApp, WebViewPartition({.name = "work", .persist = false})),
+            WebViewPartition(
+                {.name = "app-3f34b27d8967e876d882c16c62df92be-work",
+                 .persist = false}));
+}
+
 TEST(WebViewPartitionTest, APersistPrefixWithNoNameIsRefused) {
   EXPECT_FALSE(ParseWebViewPartition("persist:").has_value());
 }

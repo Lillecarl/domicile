@@ -315,6 +315,21 @@ class MediaAccess {
       const std::string& id) = 0;
 };
 
+// The document a WebViewGuestHost serves, which decides what its <webview>s
+// may show.
+enum class WebViewEmbedder {
+  // The shell: a page of its own, a browser window (`window`) or an
+  // extension's action popup (`extensionpopup`).
+  kShell,
+  // An app module's own document, in its own window: a page of its own only,
+  // in the app's storage. The browser windows, the extension tray and the
+  // browser profiles are the shell's, as the window manager's controls are
+  // (docs/architecture/APP-MODULES.md). A new window its page opens is an
+  // ordinary browser window, with no opener and the profile's own storage, as
+  // a link a native program opens is.
+  kApp,
+};
+
 // The page behind a <webview>: an inner WebContents attached as a guest.
 //
 // Like components/guest_view's GuestViewBase, but without depending on
@@ -366,7 +381,8 @@ class WebViewGuest : public mojom::WebViewGuest,
   // helpers see the first navigation. `extension_popup`: see
   // extension_popup(). `private_browsing` and `profile` make the page in
   // BrowserWindowHost::ContextFor's context.
-  // `partition` gives it storage of its own; see partition().
+  // `partition` gives it storage of its own; see partition(). `embedder` is
+  // whose <webview> it is in.
   static void CreateAndAttach(
       content::RenderFrameHost& owner,
       content::RenderFrameHost& placeholder,
@@ -376,6 +392,7 @@ class WebViewGuest : public mojom::WebViewGuest,
       bool private_browsing,
       const std::string& profile,
       const std::optional<WebViewPartition>& partition,
+      WebViewEmbedder embedder,
       const GuestCreatedCallback& created);
 
   // Makes a browser window's page, owned by BrowserWindowHost's
@@ -1328,6 +1345,17 @@ class WebViewGuest : public mojom::WebViewGuest,
   // a bad message for an id the element was never sent.
   bool IsNewestContextMenu(int32_t menu);
 
+  // The guest the <webview>'s document is in: an app's window, for a page in
+  // the app's own <webview>. Null for a <webview> in the shell's page.
+  const WebViewGuest* OwnerGuest() const;
+
+  // The document of the shell's that draws this page: the owner's, or, for a
+  // page in an app module's <webview>, the one that draws the app's window.
+  // An app's document has no control channel, so the desktop's chords
+  // pressed in its <webview> go to the shell's page. See
+  // PreHandleKeyboardEvent.
+  content::GlobalRenderFrameHostId ShellPageFrame() const;
+
   // Asks for files as FileChooserRequested does: the shell, or the agent when
   // its input set the request off (NoteAgentInput). `answered` runs once, with
   // nothing if the request is canceled, replaced or never answered.
@@ -1544,6 +1572,10 @@ class WebViewGuest : public mojom::WebViewGuest,
   // See PinToApp.
   std::string app_host_;
 
+  // Whose <webview> this page is in. kShell for a browser window. See
+  // CreateAndAttach.
+  WebViewEmbedder embedder_ = WebViewEmbedder::kShell;
+
   // A browser window's owner: the shell's WebContents, which survives shell
   // reloads. Null for a shell's own page, which uses `owner_rfh_id_`.
   base::WeakPtr<content::WebContents> owner_contents_;
@@ -1737,12 +1769,14 @@ class WebViewGuest : public mojom::WebViewGuest,
 // Binds WebViewGuestHost, the interface a <webview> uses to create a guest.
 // `created` runs on every guest; see GuestCreatedCallback.
 //
-// This does no access control. The caller must register the interface only
-// for domicile:// documents; see PopulateChromeFrameBinders.
+// This does no access control beyond `embedder`'s. The caller must bind it
+// only for the shell's document or an app's own; see
+// PopulateChromeFrameBinders.
 void BindWebViewGuestHost(
     content::RenderFrameHost* frame,
     mojo::PendingReceiver<mojom::WebViewGuestHost> receiver,
-    GuestCreatedCallback created);
+    GuestCreatedCallback created,
+    WebViewEmbedder embedder);
 
 }  // namespace domicile
 

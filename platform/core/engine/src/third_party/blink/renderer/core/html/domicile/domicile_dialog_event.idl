@@ -8,7 +8,7 @@
 // Domicile-only, not a web standard. No constructor: only the browser creates
 // one.
 [
-    RuntimeEnabled=DomicileExternalSurface,
+    RuntimeEnabled=DomicileWebView,
     Exposed=Window
 ] interface DomicileDialogEvent : Event {
   // "alert", "confirm", "prompt" or "beforeunload". A DOMString, not an IDL

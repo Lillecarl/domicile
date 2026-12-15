@@ -10,7 +10,7 @@
 // Domicile-only, not a web standard. No constructor: only the browser creates
 // one.
 [
-    RuntimeEnabled=DomicileExternalSurface,
+    RuntimeEnabled=DomicileWebView,
     Exposed=Window
 ] interface DomicilePromptEvent : Event {
   // What is asked: "file-view", "file-edit", "file-restricted",

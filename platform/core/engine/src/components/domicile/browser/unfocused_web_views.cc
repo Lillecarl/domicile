@@ -24,23 +24,27 @@ UnfocusedWebViews::UnfocusedWebViews(ThrottleFrames throttle)
 UnfocusedWebViews::~UnfocusedWebViews() = default;
 
 void UnfocusedWebViews::Track(const void* web_view,
-                              content::GlobalRenderFrameHostId main_frame) {
-  main_frames_.insert_or_assign(web_view, main_frame);
+                              content::GlobalRenderFrameHostId main_frame,
+                              const void* outer) {
+  tracked_.insert_or_assign(web_view, Tracked{main_frame, outer});
   Update();
 }
 
 void UnfocusedWebViews::Untrack(const void* web_view) {
   // A later <webview> may take its address.
-  if (focused_ == web_view) {
-    focused_ = nullptr;
+  focused_.erase(web_view);
+  for (auto& [inner, tracked] : tracked_) {
+    if (tracked.outer == web_view) {
+      tracked.outer = nullptr;
+    }
   }
-  if (main_frames_.erase(web_view) != 0) {
+  if (tracked_.erase(web_view) != 0) {
     Update();
   }
 }
 
-void UnfocusedWebViews::Focus(const void* web_view) {
-  focused_ = web_view;
+void UnfocusedWebViews::Focus(std::set<const void*> focused) {
+  focused_ = {focused.begin(), focused.end()};
   Update();
 }
 
@@ -59,12 +63,24 @@ void UnfocusedWebViews::Update() {
     return;
   }
   std::set<content::GlobalRenderFrameHostId> unfocused;
-  for (const auto& [web_view, main_frame] : main_frames_) {
-    if (web_view != focused_) {
-      unfocused.insert(main_frame);
+  for (const auto& [web_view, tracked] : tracked_) {
+    if (!IsFocused(web_view)) {
+      unfocused.insert(tracked.main_frame);
     }
   }
   throttle_.Run(unfocused, *interval_);
+}
+
+bool UnfocusedWebViews::IsFocused(const void* web_view) const {
+  // Walks out through the <webview>s this one is in: at most an app's window.
+  for (const void* at = web_view; at != nullptr;) {
+    if (focused_.contains(at)) {
+      return true;
+    }
+    const auto it = tracked_.find(at);
+    at = it == tracked_.end() ? nullptr : it->second.outer.get();
+  }
+  return false;
 }
 
 }  // namespace domicile

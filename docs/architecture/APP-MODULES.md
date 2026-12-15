@@ -130,6 +130,35 @@ The engine builds it with the SDK's layer over a `DomicileAppHost`, which has
   ([SHELL-SYSTEM-ACCESS.md](/docs/SHELL-SYSTEM-ACCESS.md#security)).
 - An app's processes, watches and matches end when its document closes.
 
+### `<webview>`
+
+An app may show pages in a `<webview>`, as the shell does
+([SHELL-BROWSER-WINDOWS.md](/docs/SHELL-BROWSER-WINDOWS.md)). It may not use
+`<app>` or `canvas.embedExternalSurface()`: embedding a client's window is the
+window manager's.
+
+- `DomicileApp` turns on `DomicileWebView` and never
+  `DomicileExternalSurface` (patch `0333`), so `<app>` is an
+  `HTMLUnknownElement` in an app.
+- The browser binds a guest for an app's own document in its own window, as it
+  binds the app's channel (`IsAppsOwnDocument`).
+- The guest is a page of the app's own. `window` (a browser window),
+  `extensionpopup` and `profile` are refused: the browser windows, the
+  extension tray and the browser profiles are the shell's.
+- Its storage is the app's own, never the user's: no cookies, logins or site
+  data are shared with the browser or another app. With no `partition` it is
+  `persist:app-<id>`, and `persist:<name>` becomes `persist:app-<id>-<name>`
+  (any other name, in memory, likewise). Its visits stay out of the history,
+  as the app window's do. Site permissions are the profile's, as in any
+  `<webview>`.
+- A window its page opens on a click, or a link it opens in a new window, is
+  an ordinary browser window, with no opener and the profile's own storage,
+  as a link a native program opens is. One opened without a click, and its
+  history in a new window, are refused.
+- The app answers its guests' requests (permissions, dialogs, pickers) on the
+  element, as the shell does. One it leaves unclaimed gets the default answer.
+- A site in an app's `<webview>` has neither element, as in the shell's.
+
 ### Domicile's own state
 
 An app reaches Domicile's own state through programs it spawns. Each inherits
@@ -188,7 +217,9 @@ An app reaches Domicile's own state through programs it spawns. Each inherits
   code.
 - **No window-manager controls.** A Wayland client cannot read other windows'
   titles or keys, inject input, or drive the lock, so an app cannot either.
-  Those stay with the shell.
+  Those stay with the shell, and so does `<app>`.
+- **`<webview>` but not `<app>`.** A native program may show web pages, so an
+  app may. Embedding another client's window is a window-manager control.
 - **Domicile's state through a spawned host over new `DomicileAppHost`
   members.** A member is an engine release per feature
   ([CONTROL-CHANNEL.md](/platform/core/engine/docs/CONTROL-CHANNEL.md#control-channel));
@@ -213,6 +244,8 @@ An app reaches Domicile's own state through programs it spawns. Each inherits
 - [x] guard: `run_app` runs `main`, an app's system call crosses, and a
   `<webview>` not opened for the app cannot open its URL
   (`guard-app-module.sh`)
+- [x] engine: `<webview>` in an app, never `<app>`; guard: the app has one and
+  not the other, and its page nests neither (`guard-app-module.sh`)
 - [x] Settings as an app: `settings.js`, engine `extensions` and
   `set_extension_enabled`
 - [x] History as an app: `history.js`, engine `history`, `visits`,

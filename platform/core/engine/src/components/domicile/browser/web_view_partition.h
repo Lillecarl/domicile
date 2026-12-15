@@ -36,6 +36,16 @@ ParseWebViewPartition(std::string_view attribute);
 // The attribute that names `partition`.
 std::string WebViewPartitionAttribute(const WebViewPartition& partition);
 
+// The storage an app module's <webview> gets for `partition`, the partition
+// its attribute names: the app's own, never the profile's or the shell's, so a
+// page there is not signed in where the user is. None is "persist:<app_host>",
+// and a name is kept as named under "<app_host>-": "persist:x" becomes
+// "persist:<app_host>-x". `app_host` is "app-<id>", 32 hex digits, so no app's
+// names reach another's. See docs/architecture/APP-MODULES.md.
+WebViewPartition AppsWebViewPartition(
+    std::string_view app_host,
+    const std::optional<WebViewPartition>& partition);
+
 }  // namespace domicile
 
 #endif  // COMPONENTS_DOMICILE_BROWSER_WEB_VIEW_PARTITION_H_

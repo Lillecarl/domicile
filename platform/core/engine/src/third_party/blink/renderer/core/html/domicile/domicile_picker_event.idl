@@ -8,7 +8,7 @@
 // Domicile-only, not a web standard. No constructor: only the browser creates
 // one.
 [
-    RuntimeEnabled=DomicileExternalSurface,
+    RuntimeEnabled=DomicileWebView,
     Exposed=Window
 ] interface DomicilePickerEvent : Event {
   // What to pick: "color", "date", "time", "datetime-local", "month", "week"

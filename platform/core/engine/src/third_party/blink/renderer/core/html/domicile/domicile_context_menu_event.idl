@@ -5,7 +5,7 @@
 // cancel it. The shell draws the menu. Domicile's engine fork only; no
 // constructor, since only the browser creates one.
 [
-    RuntimeEnabled=DomicileExternalSurface,
+    RuntimeEnabled=DomicileWebView,
     Exposed=Window
 ] interface DomicileContextMenuEvent : Event {
   // Where the click was, in CSS pixels from the top left of the page's box.

@@ -191,10 +191,13 @@ void DomicileShell::Install(LocalDOMWindow& window) {
       url.Host() != StringView(domicile::kDomicileShellHost)) {
     return;
   }
-  // <app>, <webview> and canvas.embedExternalSurface() exist only here. See
-  // DomicileExternalSurface in runtime_enabled_features.json5.
+  // <app> and canvas.embedExternalSurface() exist only here, and <webview>
+  // here and in an app's document (DomicileApp). See DomicileExternalSurface
+  // and DomicileWebView in runtime_enabled_features.json5.
   window.GetOriginTrialContext()->AddFeature(
       mojom::blink::OriginTrialFeature::kDomicileExternalSurface);
+  window.GetOriginTrialContext()->AddFeature(
+      mojom::blink::OriginTrialFeature::kDomicileWebView);
   // The window object is cleared more than once for some documents; the
   // shell runs once.
   if (Supplement<LocalDOMWindow>::From<DomicileShell>(window)) {

@@ -9,6 +9,7 @@
 
 #include "base/functional/callback.h"
 #include "components/domicile/common/domicile_scheme.h"
+#include "third_party/blink/public/mojom/origin_trials/origin_trial_feature.mojom-shared.h"
 #include "third_party/blink/renderer/bindings/core/v8/script_evaluation_result.h"
 #include "third_party/blink/renderer/bindings/core/v8/to_v8_traits.h"
 #include "third_party/blink/renderer/bindings/core/v8/v8_binding_for_core.h"
@@ -18,6 +19,7 @@
 #include "third_party/blink/renderer/core/dom/events/native_event_listener.h"
 #include "third_party/blink/renderer/core/event_type_names.h"
 #include "third_party/blink/renderer/core/html/html_meta_element.h"
+#include "third_party/blink/renderer/core/origin_trials/origin_trial_context.h"
 #include "third_party/blink/renderer/core/script/classic_script.h"
 #include "third_party/blink/renderer/modules/domicile/domicile_app_host.h"
 #include "third_party/blink/renderer/modules/domicile/domicile_layer_script.h"
@@ -112,6 +114,12 @@ void DomicileApp::Install(LocalDOMWindow& window) {
       !url.Host().starts_with(domicile::kDomicileAppHostPrefix)) {
     return;
   }
+  // An app may show pages in a <webview>, but never embed a window with an
+  // <app>: that is the shell's (DomicileShell). The browser binds a guest only
+  // for an app's own document in its own window, as it binds the host's
+  // channel. See DomicileWebView in runtime_enabled_features.json5.
+  window.GetOriginTrialContext()->AddFeature(
+      mojom::blink::OriginTrialFeature::kDomicileWebView);
   if (Supplement<LocalDOMWindow>::From<DomicileApp>(window)) {
     return;
   }

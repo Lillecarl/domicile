@@ -7,7 +7,7 @@
 // Domicile-only, not a web standard. No constructor: only the browser creates
 // one.
 [
-    RuntimeEnabled=DomicileExternalSurface,
+    RuntimeEnabled=DomicileWebView,
     Exposed=Window
 ] interface DomicileFileChooserEvent : Event {
   // "open", "open-multiple", "open-folder" or "save". A DOMString, not an IDL

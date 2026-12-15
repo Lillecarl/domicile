@@ -154,8 +154,8 @@ Each run also takes measures once (`measures`, titled in `src/summary.ts`):
   in the browser's launch, Chromium has all three pages almost at once,
   so each look attaches to up to three loading pages, where on Domicile
   it attaches to none until the last one opens, which leans a little
-  against the other desktops): Slack to its signed-in client page's
-  load event, the browser to Hacker News's first paint and to every page's
+  against the other desktops): Slack, started with no link, to its
+  first-run screen's load event, the browser to Hacker News's first paint and to every page's
   load event, the editor to VSCodium's own `code/didStartWorkbench` mark (its
   workbench laid out and restored). Each of those times is read off its
   page, then each page's document is checked at that page's own deadline,
@@ -178,17 +178,24 @@ Each run also takes measures once (`measures`, titled in `src/summary.ts`):
   unless a page is read again: then its step runs to that read, the wait
   inside it. Hacker News's first-paint read, after the check, is outside
   the browser's step. The wait delays the next app's start, by the same
-  rule on every desktop, except after a retried Slack launch (untimed, so
-  unchecked), which the summary already flags.
+  rule on every desktop. Slack's sign-in comes after its step, untimed (see
+  "Slack's sign-in"), and the browser starts 30 seconds after the
+  signed-in client's load event.
 - **Smoothness and input lag** (chat-and-web, before the window): on the
   browser page that shows with the keyboard, a box animates for 10 seconds;
   the rate of its animation frame callbacks and its late ones (1.5 or more
   of the output's refresh periods after the last, per 10 s: a page held to
   every other refresh is late on every frame) come from its
-  `requestAnimationFrame` times. QEMU's virtio card has no real vblank, so
-  these measure each compositor's own frame pacing, not a display's; a
-  rate past the output's refresh rate (by over 2%) would read as smoother
-  while showing no more frames, so a night with one isn't published. Then QEMU presses the letters a to t, one each (a letter: Shift
+  `requestAnimationFrame` times. QEMU's virtio card has no vblank interrupt
+  of its own, so the guest's kernel (6.19 or newer, the same on every
+  desktop, recorded with each run and checked by the summary) times its
+  vblank events itself at each output's refresh rate, and every compositor
+  is paced by the same timer; older kernels sent each flip's event at
+  once, so a compositor that waits for flips answered frame callbacks as
+  fast as it could draw. A rate past the output's refresh rate (by over 2%)
+  would read as smoother while showing no more frames, and would draw
+  whatever keeps asking for frames more often, so a night with one, on any
+  desktop, isn't published. Then QEMU presses the letters a to t, one each (a letter: Shift
   pressed five times turns on sticky keys on some desktops), and each
   is timed from the kernel's stamp, read with `evtest` on QEMU's virtio
   keyboard, to its own answer, to the end of the
@@ -226,10 +233,10 @@ range. Given the runs
 and the desktops asked for, it calls the results not ones to publish when
 any desktop or workload is missing, among the other reasons it lists
 (`summary.json`'s `publishable` and `reasons`). A group with
-fewer runs than the others says so in each cell, and every retry a run made
-(Slack's sign-in link given a second time) is listed. Each run's JSON also
+fewer runs than the others says so in each cell. Each run's JSON also
 records the VM's CPU model, when it finished, each app's page size
-(`viewports`) and the outputs' modes and refresh rates (`outputs`). Power
+(`viewports`), the outputs' modes and refresh rates (`outputs`) and the
+guest's kernel (`kernelRelease`). Power
 needs real hardware, not a VM.
 
 ## What differs, and why
@@ -306,8 +313,8 @@ still differs, and which way it leans:
   a DevTools port to Chromium, Slack and VSCodium, `--no-first-run` and
   `--no-default-browser-check` to Chromium, `--disable-workspace-trust`
   to VSCodium on every desktop (Domicile's too), and `-s` to Slack (as nixpkgs'
-  `slack.desktop` gives it, which is what Domicile's `domicile open` of
-  the link runs, so Slack gets it everywhere), and nixpkgs' wrappers add
+  `slack.desktop` gives it, which is what Domicile's `domicile open
+  --electron slack.desktop` runs, so Slack gets it everywhere), and nixpkgs' wrappers add
   their Wayland flags, among them the Wayland input method
   (`--enable-wayland-ime`, and text-input v3 for VSCodium), and GNOME's
   module turns IBus on; no text field has the keyboard in the window, so
@@ -494,9 +501,11 @@ still differs, and which way it leans:
   launch clock starts; on Domicile the Electron hosts' scopes are made
   after it, inside Slack's and the editor's clocks (against Domicile). Both Electron hosts (Bun) are started
   by the desktop, each in a scope of its own (`app-domicile-*.scope`, under
-  `app.slice`), as every app the desktop starts is: Slack's when
-  `domicile open` hands the engine the sign-in link, the editor's when
-  `domicile exec` hands the compositor `domicile open --electron`. Leaning toward Domicile: its engine,
+  `app.slice`), as every app the desktop starts is: each when `domicile
+  exec` hands the compositor `domicile open --electron`. Slack's sign-in
+  link then goes to it with `domicile open` of the link, which the
+  compositor hands a second, short-lived host in a scope of its own
+  (untimed). Leaning toward Domicile: its engine,
   which renders every app's pages, runs in the tty login's session scope,
   outside user@1000.service, so under full CPU load (launches) its
   renderers get that scope's share apart from the apps' scopes, where
@@ -811,14 +820,54 @@ still differs, and which way it leans:
   a desktop's closure, so a boot still reads some files from disk, a
   bigger closure more: that cost lands in a desktop's boot and launches,
   and isn't recorded.
-- **Retries**: when Slack opens no client page within 90 seconds of its
-  sign-in link (it can lose the link to its first-run screen), the run gives
-  it a new link, but that launch isn't timed: the summary lists the retry,
-  and the cell says how many runs its median stands on. So does any cell
-  with fewer runs than were asked for. A retried run started Slack twice,
-  so the summary calls results with any retry not ones to publish. A client
-  page that is still loading is a slow launch, timed as it is, never
-  retried.
+- **Slack's sign-in**: a sign-in link given to Slack as it starts can be
+  lost to its first-run screen, which then never opens a client page, on
+  any desktop; given to the running app, it signs in. So every desktop starts Slack with no link, times
+  it to that screen's load, then hands the running Slack the link, untimed
+  and outside the launch step. On every desktop that is a second instance
+  passing the link to the first: a second Slack process on the others, a
+  second Electron host on Domicile (`domicile open` of the link). The run
+  waits for the client's load. Then, within 30 seconds of that load, the
+  first Slack's main process must be the only one, with no Slack process the
+  hand-off started and no first-run screen, or the run fails. A process the
+  hand-off started is any process, whatever it is, in a control group made
+  since the hand-off began that is the hand-off's: its own scope, which
+  holds the second Slack and all it forks, and on Domicile also the scope
+  the compositor makes for the second host (the run checks the first host
+  is in such a scope, so the second gets one too); or a process naming
+  Slack in any other new group. On Domicile the second host also talks to
+  the engine, which runs in the session's scope before the host and goes
+  on after it: anything it left there isn't checked, where elsewhere the
+  second Slack's own helper processes are. Anything left there would be
+  measured against Domicile. Any other process in a control group made
+  since the hand-off began (a service the bus started for it, say) is
+  recorded with the sign-in, not checked: it would run on into the
+  browser's launch and the window, against whichever desktop it appeared
+  on. The others' hand-off is Slack's own command, `--remote-debugging-port`
+  included, so their second Slack may try for the port the first holds
+  before it exits: a little untimed work Domicile's second host doesn't do
+  (against the others). More broadly, their second instance starts a whole
+  Electron (its zygote and crash handler) up to its single-instance check,
+  where Domicile's is a Bun host talking to the running engine: untimed and
+  gone within the 30 seconds, but more work (against the others). When the
+  30 seconds are up,
+  those checks must still pass and the client must still be the page whose
+  load was read; those reads, like the rest of what comes before the
+  browser's command, lag its start past the 30 seconds by about the same on
+  every desktop. The browser starts at those 30 seconds whenever the checks
+  passed, so a desktop that cleans up after the hand-off sooner or later
+  gives Slack no more or less time to go quiet before the browser is timed
+  (when they passed is recorded). On GNOME the hand-off, like every command
+  the run starts there, asks GNOME Shell for a launch token, and on
+  Domicile the compositor makes one for the second host it starts; the
+  second instance never uses it, as it maps no window, so each may keep
+  waiting on a launch that never shows, inside those 30 seconds. GNOME's
+  is extra work in its shell (toward Domicile); Domicile's in its
+  compositor (against it). The sign-in itself waits
+  on Slack's servers. The first-run screen is light, so the launch is mostly
+  start-up plus that screen's fetch from Slack's servers, and the start-up
+  is what Domicile's warm engine shortens most. A screen still loading is a slow launch, timed as it
+  is; a sign-in that never opens a client fails the run.
 - **GPU tracing**: on a GPU run a tracepoint filter on virtio-gpu's command
   queue (keeping only context creation) runs on every command each
   desktop submits, so it costs a desktop that submits more a little more.

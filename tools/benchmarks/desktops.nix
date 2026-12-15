@@ -616,7 +616,10 @@ let
   };
 
   # What every desktop's apps are run with when Domicile isn't the desktop.
-  ownApps = let apps = {
+  ownApps = let
+  slackCommand = [ "slack" "-s" "--password-store=basic" "--user-data-dir=/home/alice/.local/share/bench/slack"
+                   "--remote-debugging-port=9223" ];
+  apps = {
     # Each app gets its own profile: Slack refuses to launch with
     # --remote-debugging-port on its default profile, and Chromium-based apps
     # are moving the same way, so none of them rely on the default.
@@ -639,10 +642,19 @@ let
     ];
     browserDevtoolsPort = 9222;
     # `-s` as nixpkgs' slack.desktop gives it, which is what Domicile runs
-    # (its `domicile open` of the link runs that entry's command), so Slack
-    # gets the same flags of its own on every desktop.
-    slack = [ "slack" "-s" "--password-store=basic" "--user-data-dir=/home/alice/.local/share/bench/slack"
-              "--remote-debugging-port=9223" "@LINK@" ];
+    # (its `domicile open --electron slack.desktop` runs that entry's
+    # command), so Slack gets the same flags of its own on every desktop.
+    slack = slackCommand;
+    # The sign-in link, handed to the running Slack (benchmark.py's
+    # sign_in_slack): a second Slack process passes it to the first.
+    slackLink = slackCommand ++ [ "@LINK@" ];
+    # Slack's main process, which the hand-off must leave alone: in any
+    # control group (`cgroup`, a regex; null for any).
+    slackMain = { has = [ "--user-data-dir=/home/alice/.local/share/bench/slack" ]; lacks = [ "--type=" ]; cgroup = null; };
+    # The control groups the hand-off's processes land in (regexes) besides
+    # its own scope (benchmark.py's HAND_OFF_SCOPE), which holds the second
+    # Slack and all it forks.
+    slackLinkScopes = [ ];
     slackDevtoolsPort = 9223;
     editor = [ "codium" "--disable-workspace-trust" "--password-store=basic"
                "--user-data-dir=/home/alice/.local/share/bench/codium"
@@ -693,7 +705,20 @@ let
         # News, the page every desktop shows, last.
         browser = [ ([ "bench-domicile-open-pages" ] ++ lib.reverseList pages) ];
         browserDevtoolsPort = 9222;
-        slack = [ "domicile" "open" "@LINK@" ];
+        # Through the compositor, as the editor below, from its desktop
+        # entry. Then the link, which the compositor hands a second,
+        # short-lived host in a scope of its own, which passes it to the
+        # running app.
+        slack = [ "domicile" "exec" "domicile" "open" "--electron" "slack.desktop" ];
+        slackLink = [ "domicile" "open" "@LINK@" ];
+        # Slack's Electron host, which the hand-off must leave alone, in a
+        # scope the compositor made for it: then the hand-off's host gets
+        # one of its own too, which the check below can see.
+        slackMain = { has = [ "electron/src/main.ts" "/lib/slack/resources" ]; lacks = [ ]; cgroup = "/app-domicile-[^/]*\\.scope$"; };
+        # Besides the hand-off's own scope (`domicile open`), the
+        # compositor's new scope for the second host: nothing else starts
+        # through the compositor while Slack signs in.
+        slackLinkScopes = [ "/app-domicile-[^/]*\\.scope$" ];
         slackDevtoolsPort = 9222;
         # Through the compositor, as its launcher starts an app: with the
         # environment it gives its clients (without the engine's libraries,
@@ -982,6 +1007,12 @@ let
     # each program reads the clock. The kernel takes the last value given.
     # The summary refuses runs on any clock but kvm-clock or tsc.
     boot.kernelParams = lib.mkAfter [ "clocksource=kvm-clock" ];
+    # virtio-gpu has no display to wait on: from 6.19 the kernel times its
+    # vblank events itself, at each output's refresh rate, where older ones
+    # sent each flip's event at once, so a compositor that waits for flips
+    # answered frame callbacks as fast as it drew. The newest kernel on
+    # every desktop, so each is paced by the same timer, as by a display.
+    boot.kernelPackages = pkgs.linuxPackages_latest;
     # The test VM forwards the journal to its serial console, a slow port
     # every write to which stops the VM: GNOME and Plasma log their
     # sessions there, the others to a file. Off, so no desktop pays for it.

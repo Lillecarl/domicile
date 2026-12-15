@@ -100,6 +100,27 @@ describe("summarize", () => {
     );
   });
 
+  test("takes the session's file-backed PSS out, when every sample read it", () => {
+    const split = (file: number) => ({
+      ...sample(0, 1000, 4096),
+      sessionPssSplitKib: { anon: 1024, file, shmem: 1024 },
+    });
+    const read = {
+      ...run("sway", "rest", 4096),
+      samples: [split(8192), split(4096)],
+    };
+    const [row] = summarize([read]);
+    expect(row?.sessionOwnMib?.median).toBe(2);
+    expect(markdown([row].flatMap((r) => (r ? [r] : [])))).toContain(
+      "less files",
+    );
+    const partly = {
+      ...run("sway", "rest", 4096),
+      samples: [split(8192), sample(0, 1000, 4096)],
+    };
+    expect(summarize([partly])[0]?.sessionOwnMib).toBe(undefined);
+  });
+
   test("keeps desktops and workloads apart", () => {
     expect(
       summarize([run("sway", "rest", 4096), run("gnome", "rest", 4096)]),

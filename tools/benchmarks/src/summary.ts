@@ -11,14 +11,27 @@ const hostSampleSchema = z.object({
   seconds: z.number(),
 });
 
+/** PSS by what backs it: anonymous memory, files (programs' and libraries'
+ * code, which the kernel can drop and read again) and shared memory. */
+const pssSplitSchema = z.object({
+  anon: z.number(),
+  file: z.number(),
+  shmem: z.number(),
+});
+
 /** One reading the VM takes every few seconds of the measured window. */
 const sampleSchema = z.object({
   busyTicks: z.number(),
   host: hostSampleSchema.optional(),
   load1: z.number(),
+  /** Some of /proc/meminfo, to say where memory no process maps is. */
+  meminfoKib: z.record(z.string(), z.number()).optional(),
   // Every process's memory: never none.
   pssKib: z.number().positive(),
+  /** The same PSS by what backs it; read since 2026-12-15. */
+  pssSplitKib: pssSplitSchema.optional(),
   sessionPssKib: z.number(),
+  sessionPssSplitKib: pssSplitSchema.optional(),
   /** Time the host gave its other work; not in `busyTicks`. */
   stealTicks: z.number().optional(),
   totalTicks: z.number(),
@@ -222,7 +235,14 @@ const runSchema = z.object({
   threads: z
     .array(z.object({ cpuPercent: z.number(), name: z.string() }))
     .optional(),
-  top: z.array(z.object({ name: z.string(), pssKib: z.number() })),
+  top: z.array(
+    z.object({
+      name: z.string(),
+      /** Its PSS less files' part; read since 2026-12-15. */
+      ownKib: z.number().optional(),
+      pssKib: z.number(),
+    }),
+  ),
   /** CPU ticks, steal among them, when the desktop came up. */
   upTicks: z
     .object({ stealTicks: z.number(), totalTicks: z.number() })
@@ -262,7 +282,7 @@ const KEY_LAG =
 
 /** Said under the whole-VM CPU and memory tables. */
 const INDEXERS =
-  "Every run is a fresh boot, so GNOME's Tracker and Plasma's Baloo index the home directory from scratch, as on a first login, and may still be at it in the window.";
+  "Every run is a fresh boot, as on a first login. No desktop indexes the home directory here (GNOME's LocalSearch and Plasma's Baloo are off, and Domicile's file index covers nothing).";
 
 /** Said under the whole-VM, session, network and page-work tables: what
  * leans toward Domicile there besides its design, as the README's "What
@@ -276,7 +296,15 @@ const PEAK =
 
 /** Said under the session memory table. */
 const SESSION =
-  "The user's processes only: system services a desktop runs as other users (GNOME's gdm and accounts-daemon, Plasma's sddm) aren't in it. The whole-VM tables count them.";
+  "The user's processes only: system services a desktop runs as other users (GNOME's gdm, Plasma's sddm, and the accounts-daemon both run) aren't in it. The whole-VM tables count them.";
+
+/** Said under the session memory table, not the one less files. */
+const SESSION_LEAN =
+  "It counts the code and other files each process maps, which the kernel can drop, and each Chromium-based app on the other desktops maps its own copy of Chromium's code where Domicile's apps share one engine: a lean toward Domicile.";
+
+/** Said under the session memory table less files. */
+const SESSION_OWN =
+  "The session's PSS without its file-backed part: programs' and libraries' code and other mapped files, which the kernel can drop and read again, so the whole-VM tables (MemTotal less MemAvailable) mostly leave it out. Each Chromium-based app on the other desktops maps its own copy of Chromium's code, where Domicile's apps share one engine, so the session table above leans toward Domicile by that code; this one doesn't lean by that code.";
 
 /**
  * Each once-per-run measure's table title, unit and a note under it, in
@@ -370,7 +398,7 @@ const MEASURES: Readonly<
     // Two of its leans (the API-key requests, the dictionaries) can't be
     // taken out: counted apart.
     byDesign: true,
-    note: `Bytes eth0 received and sent over the window, per 300 seconds: the apps' background traffic and the desktop's own (manganese's wallpaper photos, GNOME Software's and Discover's refreshes and the like). ${DOMICILE_LEANS}`,
+    note: `Bytes eth0 received and sent over the window, per 300 seconds: the apps' background traffic and the desktop's own in the window (manganese's wallpaper photos are downloaded at login, before it). ${DOMICILE_LEANS}`,
     title: "Network traffic over the window",
     unit: " MiB",
   },
@@ -518,6 +546,8 @@ export type Row = {
   setupVaries: string[];
   /** CPU the host took for its other work, for runs that read it. */
   stealPercent?: Spread;
+  /** The session's PSS less its file-backed part, for runs that read it. */
+  sessionOwnMib?: Spread;
   /** The programs holding the most memory, by their median run. */
   programs: { mib: number; name: string }[];
   /** The busiest threads by their median run, for groups that read them. */
@@ -697,6 +727,19 @@ const driftMib = (run: Run): number => {
   return mib(last.usedKib - first.usedKib);
 };
 
+/** The session's PSS that files don't back (anonymous and shared memory),
+ * the median over the window; when every sample read it. */
+const sessionOwnMib = (run: Run): number | undefined => {
+  const own = run.samples.map((s) =>
+    s.sessionPssSplitKib === undefined
+      ? undefined
+      : s.sessionPssSplitKib.anon + s.sessionPssSplitKib.shmem,
+  );
+  return own.every((kib) => kib !== undefined) && own.length > 0
+    ? mib(median(own as number[]))
+    : undefined;
+};
+
 /** One run's measures: medians over its window, and its CPU. */
 const perRun = (run: Run) => ({
   cpuPercent: cpuPercent(run),
@@ -705,6 +748,7 @@ const perRun = (run: Run) => ({
   load1: median(run.samples.map((sample) => sample.load1)),
   measures: run.measures,
   peakMib: mib(Math.max(...run.samples.map((sample) => sample.usedKib))),
+  sessionOwnMib: sessionOwnMib(run),
   sessionPssMib: mib(median(run.samples.map((s) => s.sessionPssKib))),
   stealPercent: stealPercent(run),
   usedMib: mib(median(run.samples.map((sample) => sample.usedKib))),
@@ -717,6 +761,16 @@ const stealSpread = (
   const read = stolen.flatMap((s) => (s === undefined ? [] : [s]));
   return read.length === stolen.length && read.length > 0
     ? { stealPercent: spread(read) }
+    : {};
+};
+
+/** The session's own memory across a group's runs, when every run read it. */
+const ownSpread = (
+  own: readonly (number | undefined)[],
+): Pick<Row, "sessionOwnMib"> => {
+  const read = own.flatMap((m) => (m === undefined ? [] : [m]));
+  return read.length === own.length && read.length > 0
+    ? { sessionOwnMib: spread(read) }
     : {};
 };
 
@@ -1201,6 +1255,7 @@ const summarizeWith = (runs: readonly Run[], baseline: Baseline): Row[] =>
           ...new Set(group.flatMap((run) => run.workflowRun ?? [])),
         ].toSorted((a, b) => a - b),
         ...stealSpread(measured.map((m) => m.stealPercent)),
+        ...ownSpread(measured.map((m) => m.sessionOwnMib)),
         ...threadMedians(group),
         usedMib: spread(measured.map((m) => m.usedMib)),
         workload: first.workload,
@@ -2719,8 +2774,18 @@ export const markdown = (
       "Session processes (PSS)",
       (row) => row.sessionPssMib,
       " MiB",
-      `${SESSION} ${INDEXERS} ${DOMICILE_LEANS}`,
+      `${SESSION} ${SESSION_LEAN} ${INDEXERS} ${DOMICILE_LEANS}`,
     ),
+    ...(rows.some((row) => row.sessionOwnMib !== undefined)
+      ? [
+          tabled(
+            "Session processes, less files (PSS)",
+            (row) => row.sessionOwnMib,
+            " MiB",
+            `${SESSION_OWN} ${SESSION} ${INDEXERS} ${DOMICILE_LEANS}`,
+          ),
+        ]
+      : []),
     tabled(
       "CPU (% of one core)",
       (row) => row.cpuPercent,

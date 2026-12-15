@@ -61,32 +61,51 @@ let
       # who owns its /proc directory: a process that made itself
       # non-dumpable, as Chromium's sandboxed processes do, has a
       # directory root owns.
-      read -r all mine < <(
+      # PSS split by what backs it as well: anonymous memory, files
+      # (programs' and libraries' code and data, which the kernel can drop
+      # and read again, so MemAvailable counts it as available) and shared
+      # memory.
+      read -r all mine allAnon allFile allShmem mineAnon mineFile mineShmem < <(
         awk 'BEGIN {
           for (i = 1; i < ARGC; i++) {
-            dir = ARGV[i]; uid = ""; pss = ""
+            dir = ARGV[i]; uid = ""; pss = ""; anon = ""; file = ""; shmem = ""
             while ((getline line < (dir "/status")) > 0) {
               if (line ~ /^Uid:/) { split(line, field); uid = field[2] }
             }
             close(dir "/status")
             while ((getline line < (dir "/smaps_rollup")) > 0) {
-              if (line ~ /^Pss:/) { split(line, field); pss = field[2] }
+              split(line, field)
+              if (line ~ /^Pss:/) pss = field[2]
+              else if (line ~ /^Pss_Anon:/) anon = field[2]
+              else if (line ~ /^Pss_File:/) file = field[2]
+              else if (line ~ /^Pss_Shmem:/) shmem = field[2]
             }
             close(dir "/smaps_rollup")
             if (pss == "") continue
-            all += pss
-            if (uid == 1000) mine += pss
+            # A kernel without the split would table nothing as none.
+            if (anon == "" || file == "" || shmem == "") {
+              print "bench-sample: " dir "/smaps_rollup has no Pss_Anon, Pss_File or Pss_Shmem" > "/dev/stderr"
+              exit 1
+            }
+            all += pss; allAnon += anon; allFile += file; allShmem += shmem
+            if (uid == 1000) { mine += pss; mineAnon += anon; mineFile += file; mineShmem += shmem }
           }
-          printf "%d %d\n", all, mine
+          printf "%d %d %d %d %d %d %d %d\n", all, mine, allAnon, allFile, allShmem, mineAnon, mineFile, mineShmem
           exit
         }' /proc/[0-9]*
       )
+      # Where the rest of the VM's memory is: the kernel's own, shared
+      # memory no process maps (tmpfs files, graphics buffers), page tables.
+      meminfo=$(awk -F'[: ]+' '
+        $1 ~ /^(MemFree|Buffers|Cached|AnonPages|Mapped|Shmem|KReclaimable|Slab|SReclaimable|SUnreclaim|KernelStack|PageTables|SecPageTables|Unevictable|Mlocked|VmallocUsed|Percpu|Hugetlb|CmaTotal)$/ {
+          printf "%s\"%s\":%d", sep, $1, $2; sep = ","
+        }' /proc/meminfo)
       if [ "$all" -le 0 ]; then
         echo "bench-sample: read no process's memory" >&2
         exit 1
       fi
-      printf '{"busyTicks":%d,"stealTicks":%d,"totalTicks":%d,"usedKib":%d,"load1":%s,"pssKib":%d,"sessionPssKib":%d}\n' \
-        "$busy" "$steal" "$total" "$used" "$load" "$all" "$mine"
+      printf '{"busyTicks":%d,"stealTicks":%d,"totalTicks":%d,"usedKib":%d,"load1":%s,"pssKib":%d,"sessionPssKib":%d,"pssSplitKib":{"anon":%d,"file":%d,"shmem":%d},"sessionPssSplitKib":{"anon":%d,"file":%d,"shmem":%d},"meminfoKib":{%s}}\n' \
+        "$busy" "$steal" "$total" "$used" "$load" "$all" "$mine" "$allAnon" "$allFile" "$allShmem" "$mineAnon" "$mineFile" "$mineShmem" "$meminfo"
     '';
   };
 
@@ -99,7 +118,13 @@ let
     runtimeInputs = [ pkgs.coreutils pkgs.gawk pkgs.gnugrep pkgs.jq ];
     text = ''
       for dir in /proc/[0-9]*; do
-        pss=$(awk '/^Pss:/ { print $2 }' "$dir/smaps_rollup" 2>/dev/null) || continue
+        # PSS, and the part of it files don't back (anonymous and shared
+        # memory).
+        read -r pss own < <(awk '
+          /^Pss:/ { pss = $2 }
+          /^Pss_(Anon|Shmem):/ { own += $2; seen++ }
+          # "-" when the kernel has no split, so none is recorded.
+          END { if (pss != "") print pss, (seen == 2 ? own : "-") }' "$dir/smaps_rollup" 2>/dev/null) || continue
         name=$(cat "$dir/comm" 2>/dev/null) || continue
         args=$(tr '\0' ' ' <"$dir/cmdline" 2>/dev/null) || continue
         type=$(grep -o -- '--type=[^ ]*' <<<"$args" | head -1 | cut -d= -f2) || true
@@ -112,11 +137,11 @@ let
           app=$(grep -oE -m1 'slack|codium|vscode' <<<"$args" | head -1) || true
           type="$type''${app:+:$app}"
         fi
-        [ -n "$pss" ] && printf '%s\t%s\n' "$pss" "$name''${type:+[$type]}"
+        [ -n "$pss" ] && printf '%s\t%s\t%s\n' "$pss" "$own" "$name''${type:+[$type]}"
       done |
-        awk -F'\t' '{ sum[$2] += $1 } END { for (name in sum) printf "%d\t%s\n", sum[name], name }' |
+        awk -F'\t' '{ sum[$3] += $1; if ($2 == "-") unsplit[$3] = 1; else own[$3] += $2 } END { for (name in sum) printf "%d\t%s\t%s\n", sum[name], (name in unsplit ? "-" : own[name] + 0), name }' |
         sort -rn | head -25 |
-        jq -R -s 'split("\n") | map(select(length > 0) | split("\t") | { pssKib: (.[0] | tonumber), name: .[1] })'
+        jq -R -s 'split("\n") | map(select(length > 0) | split("\t") | { pssKib: (.[0] | tonumber), name: .[2] } + (if .[1] == "-" then {} else { ownKib: (.[1] | tonumber) } end))'
     '';
   };
 
@@ -390,7 +415,8 @@ let
   # Hyprland's default dwindle layout gives the first window half the screen
   # and stacks the rest, where the other desktops give each app an equal
   # column: this floats each window into the equal column its default
-  # gaps and borders would give it tiled (the example config's gaps_out 20,
+  # gaps and borders would give it tiled below the bar's reserved strip
+  # (the example config's gaps_out 20,
   # gaps_in 5, border_size 2: 20 px from the screen's edges, 10 between
   # columns, a 2 px border drawn around each window), through Hyprland's
   # Lua API (`hl.dsp.window.*`, 0.55 and on), then answers each window's
@@ -399,7 +425,13 @@ let
     name = "bench-hyprland-arrange";
     runtimeInputs = [ pkgs.hyprland pkgs.jq pkgs.coreutils ];
     text = ''
-      hyprctl --instance 0 eval 'local windows = {}; for _, w in ipairs(hl.get_windows()) do if w.mapped and not w.hidden then table.insert(windows, w) end end; local outer, inner, border = 20, 5, 2; local column = (1920 - 2 * outer - (#windows - 1) * 2 * inner) / #windows; for i, w in ipairs(windows) do hl.dispatch(hl.dsp.window.float({ action = "enable", window = w })); hl.dispatch(hl.dsp.window.resize({ x = math.floor(column - 2 * border), y = 1080 - 2 * outer - 2 * border, window = w })); hl.dispatch(hl.dsp.window.move({ x = math.floor(outer + (i - 1) * (column + 2 * inner) + border), y = outer + border, window = w })) end' >&2
+      # The bar's reserved strip at the top, which tiling keeps clear.
+      top=$(hyprctl --instance 0 monitors -j | jq -e '.[0].reserved[1]')
+      if [ "$top" -le 0 ]; then
+        echo "Hyprland reserves no room for its bar: $top" >&2
+        exit 1
+      fi
+      hyprctl --instance 0 eval "local top = $top"'; local windows = {}; for _, w in ipairs(hl.get_windows()) do if w.mapped and not w.hidden then table.insert(windows, w) end end; local outer, inner, border = 20, 5, 2; local column = (1920 - 2 * outer - (#windows - 1) * 2 * inner) / #windows; for i, w in ipairs(windows) do hl.dispatch(hl.dsp.window.float({ action = "enable", window = w })); hl.dispatch(hl.dsp.window.resize({ x = math.floor(column - 2 * border), y = 1080 - top - 2 * outer - 2 * border, window = w })); hl.dispatch(hl.dsp.window.move({ x = math.floor(outer + (i - 1) * (column + 2 * inner) + border), y = top + outer + border, window = w })) end' >&2
       sleep 2
       clients=$(hyprctl --instance 0 clients -j)
       # The Lua said nothing back if it failed: every window must be floated.
@@ -675,6 +707,48 @@ let
     };
   };
 
+  # The config NixOS gives sway (/etc/sway/config), its bar's clock to the
+  # minute: a line printed only when the minute changes (swaybar redraws on
+  # each line), from one read of the clock; and mako started.
+  swayConfig = default: let
+    seconds = "    status_command while date +'%Y-%m-%d %X'; do sleep 1; done";
+    minutes = pkgs.writeText "sway-bar-clock" "    status_command while t=$(date +'%-S %Y-%m-%d %H:%M'); do echo \${t#* }; sleep $((60 - \${t%% *})); done\n";
+  in pkgs.runCommand "sway-config" { } ''
+    grep -qxF ${lib.escapeShellArg seconds} ${default} \
+      || { echo "sway's default bar clock changed: update swayConfig" >&2; exit 1; }
+    while IFS= read -r line; do
+      if [ "$line" = ${lib.escapeShellArg seconds} ]; then
+        cat ${minutes}
+      else
+        printf '%s\n' "$line"
+      fi
+    done <${default} >$out
+    # A notification server, as GNOME, Plasma and Domicile have their own
+    # (and the run gives Hyprland mako too).
+    echo "exec ${pkgs.mako}/bin/mako --config ${makoConfig}" >>$out
+  '';
+
+  # mako for sway and Hyprland: its defaults, but that a notification goes
+  # after 5 seconds, as Plasma's popups do (GNOME's go after 4, Domicile's
+  # after 6; mako's default keeps it until dismissed).
+  makoConfig = pkgs.writeText "mako-config" "default-timeout=5000\n";
+
+  # Hyprland's bar (see `hyprland` below).
+  hyprlandBar = pkgs.writeText "hyprland-bar.lua" ''
+
+    hl.on("hyprland.start", function ()
+      hl.exec_cmd("${pkgs.waybar}/bin/waybar")
+      hl.exec_cmd("${pkgs.mako}/bin/mako --config ${makoConfig}")
+    end)
+  '';
+  waybarConfig = pkgs.writeText "waybar.jsonc" (builtins.toJSON {
+    layer = "top";
+    position = "top";
+    modules-left = [ "hyprland/workspaces" ];
+    modules-right = [ "tray" "clock" ];
+    clock = { interval = 60; format = "{:%Y-%m-%d %H:%M}"; tooltip = false; };
+  });
+
   ttyLogin = command: {
     services.getty.autologinUser = "alice";
     environment.loginShellInit = ''
@@ -758,6 +832,11 @@ let
         {
           imports = [ self.nixosModules.domicile ];
           programs.domicile.enable = true;
+          # What NixOS gives every other desktop here (their modules turn it
+          # on): PipeWire with its Pulse and ALSA servers, speech-dispatcher's
+          # socket, the graphics drivers in /run/opengl-driver, xdg-utils,
+          # NixOS's icons and the X11 keyboard config.
+          services.graphical-desktop.enable = true;
           xdg.portal.enable = true;
           users.users.alice.extraGroups = [ "domicile" ];
         }
@@ -765,6 +844,10 @@ let
           let
             config = pkgs.writeText "domicile.json" (builtins.toJSON {
               electron.apps = [ "slack.desktop" "codium.desktop" ];
+              # No file index, as GNOME's and Plasma's are off here and sway
+              # and Hyprland have none: on a fresh boot each would walk the
+              # whole home during the window.
+              files.omit = [ "**" ];
               # Light, as every other desktop here is by default: Domicile's
               # default is dark, which pages follow (prefers-color-scheme),
               # and a dark page is other CSS and images than a light one.
@@ -776,11 +859,17 @@ let
               # default (popup blocking, local IPs hidden in WebRTC) stay:
               # ad blocking stays `standard` with no lists, as popup
               # blocking is off wherever ad blocking is `off`.
-              # The shell keeps its own defaults, as every desktop here does,
-              # but for night light, which GNOME and Plasma ship off, and
-              # which would tint the screen on some runs and not others by
-              # the hour the run falls in.
-              shell_options.nightLight.schedule = "off";
+              # The same features as the other desktops, not each one's
+              # defaults: a clock to the minute (GNOME's and Plasma's, and
+              # sway's and Hyprland's bars here), one still wallpaper (none of the others
+              # changes theirs), and no night light (GNOME and Plasma ship it
+              # off; on its schedule it would tint some runs and not others,
+              # by the hour each falls in).
+              shell_options = {
+                clock.seconds = false;
+                wallpaper.rotate = false;
+                nightLight.schedule = "off";
+              };
               browser = {
                 block_lists = [ ];
                 cookie_banner_lists = [ ];
@@ -823,19 +912,28 @@ let
       # The desktop's own parts besides the compositor, which must live
       # through the window as the compositor must.
       # swaybg draws the default config's wallpaper.
-      parts = [ "swaybar( |$)" "swaybg( |$)" ];
+      # mako is the notification server the run gives it: see swayConfig.
+      parts = [ "swaybar( |$)" "swaybg( |$)" "mako( |$)" ];
       apps = ownApps;
       screenshot = [ "grim" ];
       tools = [ pkgs.grim ];
       module.imports = [
         { programs.sway.enable = true; }
-        # pixman: the CPU renderer, for a card with no 3D.
-        (ttyLogin "${lib.optionalString (!gpu) "WLR_RENDERER=pixman "}exec sway >/tmp/desktop.log 2>&1")
+        # pixman: the CPU renderer, for a card with no 3D. Sway's own
+        # config, but for its bar's clock (to the minute, as every clock
+        # here is, where sway's prints the time each second) and mako.
+        ({ config, ... }: ttyLogin ''
+          mkdir -p ~/.config/sway
+          cp ${swayConfig config.environment.etc."sway/config".source} ~/.config/sway/config
+          ${lib.optionalString (!gpu) "WLR_RENDERER=pixman "}exec sway >/tmp/desktop.log 2>&1
+        '')
       ];
     };
 
     hyprland = {
       compositor = "(^|/)Hyprland( |$)";
+      # The bar and notification server the run gives it: see below.
+      parts = [ "waybar( |$)" "mako( |$)" ];
       apps = ownApps;
       screenshot = [ "grim" ];
       tools = [ pkgs.grim hyprlandArrange ];
@@ -850,9 +948,20 @@ let
         # draws a red warning for its first 15 seconds and runs without the
         # watchdog that restarts it after a crash (in safe mode, a restart
         # the run fails on: see STALLS in vm/benchmark.py).
+        # Hyprland has no bar or notification server of its own, where every
+        # other desktop here has a bar or panel with a clock, and (with
+        # sway's, from the run) a notification server: the example config's
+        # autostart suggests both, so the run starts waybar with its
+        # workspaces, a tray and a clock to the minute, as swaybar shows (waybar's
+        # own example config also polls CPU, memory and more every few
+        # seconds), in waybar's own style, and mako.
         (ttyLogin ''
-          mkdir -p ~/.config/hypr
+          mkdir -p ~/.config/hypr ~/.config/waybar
           cp ${pkgs.hyprland}/share/hypr/hyprland.lua ~/.config/hypr/hyprland.lua
+          chmod u+w ~/.config/hypr/hyprland.lua
+          cat ${hyprlandBar} >>~/.config/hypr/hyprland.lua
+          cp ${waybarConfig} ~/.config/waybar/config.jsonc
+          cp ${pkgs.waybar}/etc/xdg/waybar/style.css ~/.config/waybar/style.css
           exec start-hyprland >/tmp/desktop.log 2>&1
         '')
       ];
@@ -875,6 +984,25 @@ let
         services.desktopManager.gnome.enable = true;
         # First-run screens a user dismisses once.
         services.gnome.gnome-initial-setup.enable = false;
+        # No file index (LocalSearch, once Tracker), as on Plasma and
+        # Domicile here (sway and Hyprland have none): on a fresh boot it
+        # would walk the whole home during the window.
+        services.gnome.localsearch.enable = false;
+        # Services NixOS turns on with GNOME that no other desktop here has
+        # and that a VM gives nothing to: online accounts, a modem manager,
+        # Bluetooth, color management, Thunderbolt, location, and media,
+        # file and screen sharing (Rygel, dLeyna, remote desktop, user
+        # share).
+        services.gnome.gnome-online-accounts.enable = lib.mkForce false;
+        networking.modemmanager.enable = lib.mkForce false;
+        hardware.bluetooth.enable = lib.mkForce false;
+        services.colord.enable = lib.mkForce false;
+        services.hardware.bolt.enable = lib.mkForce false;
+        services.geoclue2.enable = lib.mkForce false;
+        services.gnome.rygel.enable = lib.mkForce false;
+        services.dleyna.enable = lib.mkForce false;
+        services.gnome.gnome-remote-desktop.enable = lib.mkForce false;
+        services.gnome.gnome-user-share.enable = lib.mkForce false;
         environment.gnome.excludePackages = [ pkgs.gnome-tour ];
         # Never blank or lock the idle screen mid-run: the other desktops
         # here don't, and a lock screen would be what we measure.
@@ -907,6 +1035,25 @@ let
         services.desktopManager.plasma6.enable = true;
         # A first-run screen a user dismisses once.
         environment.plasma6.excludePackages = [ pkgs.kdePackages.plasma-welcome ];
+        # No updater, as no other desktop here has one: NixOS turns on fwupd
+        # for Plasma, and with it Discover's notifier, which would fetch
+        # firmware metadata on each fresh boot. A VM has no firmware to
+        # update.
+        services.fwupd.enable = false;
+        # No mail and groupware suite: NixOS turns on KDE PIM (Akonadi, its
+        # MariaDB and mail agents) for Plasma, which no other desktop here
+        # runs. (GNOME's Evolution Data Server stays: its clock's calendar
+        # needs it. See the README.)
+        programs.kde-pim.enable = false;
+        # No location service, as no other desktop here has one (GNOME's is
+        # off here too).
+        services.geoclue2.enable = lib.mkForce false;
+        # No file index, as on GNOME and Domicile here (sway and Hyprland
+        # have none): on a fresh boot Baloo would walk the whole home
+        # during the window.
+        environment.etc."xdg/baloofilerc".text = lib.generators.toINI { } {
+          "Basic Settings" = { Indexing-Enabled = false; };
+        };
         # Never dim, blank or lock the idle screen mid-run: the other
         # desktops here don't, and a lock screen would be what we measure.
         environment.etc."xdg/kscreenlockerrc".text = lib.generators.toINI { } {
@@ -1013,6 +1160,17 @@ let
     # answered frame callbacks as fast as it drew. The newest kernel on
     # every desktop, so each is paced by the same timer, as by a display.
     boot.kernelPackages = pkgs.linuxPackages_latest;
+    # The same default font families on every desktop (NixOS's own, which
+    # every module but Plasma's keeps; Plasma's makes them Noto and Hack),
+    # so `monospace` (VSCodium's editor), GTK's "Sans" and fallbacks draw the
+    # same fonts (Chromium's own `sans-serif` and `serif` are Arial's and
+    # Times New Roman's stand-ins, Liberation, on every VM anyway).
+    fonts.fontconfig.defaultFonts = lib.mkForce {
+      emoji = [ "Noto Color Emoji" ];
+      monospace = [ "DejaVu Sans Mono" ];
+      sansSerif = [ "DejaVu Sans" ];
+      serif = [ "DejaVu Serif" ];
+    };
     # The test VM forwards the journal to its serial console, a slow port
     # every write to which stops the VM: GNOME and Plasma log their
     # sessions there, the others to a file. Off, so no desktop pays for it.

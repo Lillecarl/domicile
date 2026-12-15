@@ -262,11 +262,26 @@ storage or runs script. Private windows and native windows are refused, and
 so is navigating or reloading the shell's page. A page
 that does not answer in 10 seconds is refused too.
 
-## `domicile screen-record`
+## `domicile screen-record [options]`
 
 Open the shell's screen cast picker and record what is picked, with its sound,
 until the toolbar's Stop. The video goes in `Videos/Screen recordings` and its
 path is printed. Exits 1 if it is dismissed or discarded.
+
+Name one thing to record it with no picker, as the picker would. The toolbar
+still shows. Something that isn't there fails before anything is recorded.
+
+- `--display <name>`: a monitor, by any name `domicile list-displays` prints.
+- `--window <id>`: a window, by the id `domicile list-windows` prints.
+- `--area <x>,<y>,<w>x<h>`: with `--window`, that part of it, in its pixels;
+  alone, that area of the desk, in logical pixels.
+
+Then, as the picker offers:
+
+- `--no-sound` leaves its sound out.
+- `--microphone <node>` records a microphone too, by its PipeWire node name, or
+  `default`. `--own-track` keeps it on a track of its own.
+- `--seconds <n>` stops once it has recorded `n` seconds, pauses left out.
 
 ## `domicile trace [--seconds <n>] [--category <category>]... <file>`
 

@@ -13,10 +13,10 @@ use std::collections::HashMap;
 use std::collections::BTreeMap;
 
 use domicile_protocol::{
-    AppFrame, Appearance, BoundShortcut, BrowserProfile, Capturing, ChromeMessage, DesktopStatus,
-    DisplayInfo, ExtensionSettings, HostMessage, ListedDisplay, ListedInput, ListedView,
-    ListedWindow, MonitorInfo, Notification, Owner, PortalRequest, PortalWallpaper, Theme,
-    TrayItem, WindowKind,
+    AppFrame, Appearance, BoundShortcut, BrowserProfile, Capturing, CastPick, ChromeMessage,
+    DesktopStatus, DisplayInfo, ExtensionSettings, HostMessage, ListedDisplay, ListedInput,
+    ListedView, ListedWindow, MonitorInfo, Notification, Owner, PortalRequest, PortalWallpaper,
+    RecordedSource, Theme, TrayItem, WindowKind,
 };
 
 pub mod bells;

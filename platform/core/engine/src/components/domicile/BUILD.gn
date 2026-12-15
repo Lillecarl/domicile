@@ -695,6 +695,17 @@ source_set("download_list") {
   ]
 }
 
+# Says when a finished download's file leaves its path. Its own target for
+# its tests, which need no browser.
+source_set("download_file_watch") {
+  sources = [
+    "browser/download_file_watch.cc",
+    "browser/download_file_watch.h",
+  ]
+
+  public_deps = [ "//base" ]
+}
+
 # The desk's downloads, kept after their window closes, for the shell's
 # Downloads pipe.
 source_set("desk_downloads") {
@@ -704,6 +715,7 @@ source_set("desk_downloads") {
   ]
 
   public_deps = [
+    ":download_file_watch",
     "//base",
     "//components/domicile/mojom",
     "//components/download/public/common:public",
@@ -2082,6 +2094,7 @@ source_set("unit_tests") {
     "browser/display_capture_target_unittest.cc",
     "browser/display_capture_unittest.cc",
     "browser/display_list_unittest.cc",
+    "browser/download_file_watch_unittest.cc",
     "browser/download_list_unittest.cc",
     "browser/electron_app_unittest.cc",
     "browser/electron_page_call_unittest.cc",
@@ -2198,8 +2211,10 @@ source_set("unit_tests") {
     ":device_choices",
     ":display_capture_target",
     ":display_transform",
+    ":download_file_watch",
     ":download_list",
     ":electron_app",
+    ":electron_downloads",
     ":electron_input",
     ":electron_protocol",
     ":electron_schemes",
@@ -2283,6 +2298,8 @@ source_set("unit_tests") {
     "//components/permissions",
     # Global Privacy Control's pref, in the protections' tests.
     "//components/universal_optout",
+    # MockDownloadItem, an Electron app's download in its tests.
+    "//components/download/public/common:test_support",
     "//components/sync_preferences:test_support",
     "//components/prefs:test_support",
     "//components/translate/core/browser:translate_pref_names",

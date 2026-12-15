@@ -798,15 +798,51 @@ pub const COMMANDS: &[Command] = &[
     Command {
         name: "screen-record",
         group: Group::Capture,
-        takes: "",
+        takes: "[options]",
         summary: "Record the screen",
-        forms: &[],
+        forms: &[
+            "screen-record",
+            "screen-record --display <name> [options]",
+            "screen-record --window <id> [--area <area>] [options]",
+            "screen-record --area <area> [options]",
+        ],
         about: &[
             "Opens the shell's screen cast picker and records what is picked, with \
              its sound, until the toolbar's Stop. Prints where the video went.",
+            "With --display, --window or --area, records that with no picker, as the \
+             picker would. The toolbar still shows, to pause, stop or discard it.",
         ],
-        sections: &[],
-        examples: &[],
+        sections: &[Section {
+            title: "Options",
+            entries: &[
+                (
+                    "--display <name>",
+                    "Record this monitor, as `domicile list-displays` names it",
+                ),
+                (
+                    "--window <id>",
+                    "Record this window, as `domicile list-windows` names it",
+                ),
+                (
+                    "--area <x>,<y>,<w>x<h>",
+                    "Record only this area of the --window, in its pixels, or else of the desk",
+                ),
+                ("--no-sound", "Leave its sound out"),
+                (
+                    "--microphone <node>",
+                    "Record this microphone too, by its PipeWire node name, or `default`",
+                ),
+                ("--own-track", "Keep the microphone on a track of its own"),
+                (
+                    "--seconds <n>",
+                    "Stop once it has recorded `<n>` seconds, pauses left out",
+                ),
+            ],
+        }],
+        examples: &[
+            "domicile screen-record --display DP-1 --no-sound --seconds 30",
+            "domicile screen-record --window kD3m --microphone default",
+        ],
         see_also: &["screenshot"],
     },
     Command {

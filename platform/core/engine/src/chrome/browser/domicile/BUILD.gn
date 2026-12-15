@@ -136,8 +136,13 @@ source_set("domicile") {
     "domicile_window_controller.h",
   ]
 
-  # Public so //chrome/browser, which depends only on this target, starts it.
-  public_deps = [ "//components/domicile:rtkit" ]
+  public_deps = [
+    # domicile_ad_blocking.h, which //chrome/browser includes, includes
+    # ad_blocker.h.
+    "//components/domicile/ad_blocking",
+    # Public so //chrome/browser, which depends only on this target, starts it.
+    "//components/domicile:rtkit",
+  ]
 
   # The dictionaries domicile_spellcheck.cc's profiles check spelling with.
   data_deps = [ ":domicile_dictionaries" ]
@@ -155,7 +160,6 @@ source_set("domicile") {
     "//chrome/browser/ui/browser_window",
     "//chrome/browser/web_applications",
     # Ad and tracker blocking, with Brave's filter engine.
-    "//components/domicile/ad_blocking",
     "//components/domicile:app_roots",
     # Finds a browser window's page for a capture of it alone.
     "//components/domicile:browser_window_capture_target",

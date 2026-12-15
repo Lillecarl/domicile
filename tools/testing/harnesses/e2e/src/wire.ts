@@ -722,6 +722,61 @@ export const signalSchema = z.enum([
   "usr2",
 ]);
 
+/** The microphone the shell's own screen recording records. */
+export const recordMicrophoneSchema = z.object({
+  node: z
+    .string()
+    .nullish()
+    .transform((value) => value ?? undefined),
+  own_track: z.boolean(),
+});
+
+/**
+ * What a [`ScriptedRecording`] records, named as `domicile list-displays`
+ * and `domicile list-windows` name it.
+ */
+export const recordedSourceSchema = z.union([
+  z.object({
+    name: z.string(),
+    type: z.literal("monitor"),
+  }),
+  z.object({
+    area: shotRectSchema.nullish().transform((value) => value ?? undefined),
+    id: z.string(),
+    type: z.literal("window"),
+  }),
+  z.object({
+    position: z.tuple([
+      z.number().int().min(-2_147_483_648).max(2_147_483_647),
+      z.number().int().min(-2_147_483_648).max(2_147_483_647),
+    ]),
+    size: z.tuple([
+      z.number().int().min(-2_147_483_648).max(2_147_483_647),
+      z.number().int().min(-2_147_483_648).max(2_147_483_647),
+    ]),
+    type: z.literal("region"),
+  }),
+]);
+
+/**
+ * A [`SystemRequest::ScreenRecord`] made with no picker: what the picker
+ * would answer, and whether to leave the sound out.
+ */
+export const scriptedRecordingSchema = z.object({
+  microphone: recordMicrophoneSchema
+    .nullish()
+    .transform((value) => value ?? undefined),
+  seconds: z
+    .number()
+    .int()
+    .min(0)
+    .max(4_294_967_295)
+    .nullish()
+    .transform((value) => value ?? undefined),
+  silent: z.boolean().optional(),
+  source: recordedSourceSchema,
+});
+
 /** A window a [`SystemRequest::PreviewWindow`] draws. */
 export const previewedWindowSchema = z.union([
   z.object({
@@ -919,6 +974,9 @@ export const systemRequestSchema = z.union([
   }),
   z.object({
     call: z.literal("screen_record"),
+    scripted: scriptedRecordingSchema
+      .nullish()
+      .transform((value) => value ?? undefined),
   }),
   z.object({
     call: z.literal("preview_window"),
@@ -1076,15 +1134,6 @@ export const fileChooserAnswerSchema = z.object({
   paths: z.array(z.string()),
 });
 
-/** The microphone the shell's own screen recording records. */
-export const recordMicrophoneSchema = z.object({
-  node: z
-    .string()
-    .nullish()
-    .transform((value) => value ?? undefined),
-  own_track: z.boolean(),
-});
-
 /** IPP's `print-color-mode`, as far as a dialog offers it. */
 export const colorModeSchema = z.enum(["color", "monochrome"]);
 
@@ -1166,6 +1215,13 @@ export const portalAnswerSchema = z.union([
   z.object({
     kind: z.literal("screen_cast"),
     microphone: recordMicrophoneSchema
+      .nullish()
+      .transform((value) => value ?? undefined),
+    seconds: z
+      .number()
+      .int()
+      .min(0)
+      .max(4_294_967_295)
       .nullish()
       .transform((value) => value ?? undefined),
     sources: z.array(castPickSchema),

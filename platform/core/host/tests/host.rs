@@ -8,10 +8,10 @@ use std::collections::{BTreeMap, HashMap};
 use domicile_host::ipc::apply_chrome_message;
 use domicile_host::{AppId, Appearances, BrowserWindow, Host, Mapped};
 use domicile_protocol::{
-    AdaptiveSync, AppFrame, Appearance, Capturing, CapturingKind, ChromeMessage, CursorTheme,
-    DesktopStatus, Devices, DisplayHdr, DisplayInfo, DisplayTransform, HostMessage,
+    AdaptiveSync, AppFrame, Appearance, Capturing, CapturingKind, CastPick, ChromeMessage,
+    CursorTheme, DesktopStatus, Devices, DisplayHdr, DisplayInfo, DisplayTransform, HostMessage,
     InputConnection, InputKind, ListedDisplay, ListedInput, ListedView, ListedWindow, MonitorInfo,
-    Owner, Theme, WindowKind, PROTOCOL_VERSION,
+    Owner, RecordedSource, ShotRect, Theme, WindowKind, PROTOCOL_VERSION,
 };
 use domicile_scene::KeyboardTarget;
 
@@ -307,6 +307,77 @@ fn a_browser_window_is_found_by_the_id_list_windows_gives_it() {
         Some("5".to_string())
     );
     assert_eq!(host.windows.window_listed_as("5"), None);
+}
+
+#[test]
+fn a_scripted_recording_names_its_window_as_the_picker_answers() {
+    // `domicile screen-record --window` names a window by the id
+    // list-windows gives it; the screen cast picker answers with the app id,
+    // or a browser window's engine id and title.
+    let mut host = Host::new();
+    let editor = host
+        .windows
+        .app_created(OWNER, "kD3mQ7nW1zT5yB8vC2xF6hJ9pL4sR0gA".to_string());
+    host.windows.app_mapped(&editor, mapped());
+    host.windows.browser_windows(vec![BrowserWindow {
+        id: "5".into(),
+        title: "Claude".into(),
+        app_id: String::new(),
+        url: "https://claude.ai/".into(),
+        private: false,
+        views: Vec::new(),
+    }]);
+    host.windows.browser_toplevel_ids(BTreeMap::from([(
+        "5".to_string(),
+        "Xy7pQ2mN8vB4cZ1kL6tR9wF3hD5sJ0gE".to_string(),
+    )]));
+    let area = Some(ShotRect {
+        x: 0,
+        y: 0,
+        width: 640,
+        height: 480,
+    });
+    let window = |id: &str| RecordedSource::Window {
+        id: id.into(),
+        area,
+    };
+
+    assert_eq!(
+        host.windows
+            .cast_pick(window("kD3mQ7nW1zT5yB8vC2xF6hJ9pL4sR0gA")),
+        Ok(CastPick::Window { id: editor, area })
+    );
+    assert_eq!(
+        host.windows
+            .cast_pick(window("Xy7pQ2mN8vB4cZ1kL6tR9wF3hD5sJ0gE")),
+        Ok(CastPick::BrowserWindow {
+            id: "5".into(),
+            title: "Claude".into(),
+            area,
+        })
+    );
+    assert_eq!(
+        host.windows.cast_pick(window("5")),
+        Err("no window 5; domicile list-windows lists them".to_string())
+    );
+    assert_eq!(
+        host.windows.cast_pick(RecordedSource::Monitor {
+            name: "DP-1".into()
+        }),
+        Ok(CastPick::Monitor {
+            name: "DP-1".into()
+        })
+    );
+    assert_eq!(
+        host.windows.cast_pick(RecordedSource::Region {
+            position: (0, 0),
+            size: (800, 600),
+        }),
+        Ok(CastPick::Region {
+            position: (0, 0),
+            size: (800, 600),
+        })
+    );
 }
 
 #[test]

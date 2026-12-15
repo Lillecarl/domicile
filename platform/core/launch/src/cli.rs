@@ -10,8 +10,9 @@ use domicile_atspi::Act;
 use std::path::PathBuf;
 
 use domicile_protocol::{
-    DeskRect, DisplayChange, DisplayTransform, EmulatedInput, LogLevel, PointerButton, Scale,
-    Subsystem, WatchTopic, WindowAct,
+    DeskRect, DisplayChange, DisplayTransform, EmulatedInput, LogLevel, PointerButton,
+    RecordMicrophone, RecordedSource, Scale, ScriptedRecording, ShotRect, Subsystem, WatchTopic,
+    WindowAct,
 };
 
 use crate::power::Power;
@@ -248,6 +249,27 @@ pub enum CliError {
     NoTraceFile,
     #[error("--seconds takes a whole number of seconds, and was given {said}.")]
     NotSeconds { said: String },
+    #[error(
+        "screen-record's options record what --display, --window or --area \
+         names, with no picker:\n\n    \
+         domicile screen-record --display DP-1 --no-sound --seconds 30\n"
+    )]
+    NothingToRecord,
+    #[error(
+        "screen-record records one thing: a --display, a --window (with an \
+         --area of it, if any) or an --area of the desk."
+    )]
+    TwoThingsToRecord,
+    #[error(
+        "screen-record --own-track keeps the --microphone on its own track, and was given none."
+    )]
+    OwnTrackWithoutMicrophone,
+    #[error(
+        "screen-record {flag} takes {}:\n\n    \
+         domicile screen-record --window kD3m --area 0,0,800x600 --microphone default\n",
+        recording_value(flag)
+    )]
+    NotARecordingValue { flag: &'static str },
     #[error(
         "--category takes a trace category, and was given nothing:\n\n    \
          domicile trace --category disabled-by-default-devtools.timeline.invalidationTracking style.pftrace\n"
@@ -1090,6 +1112,11 @@ pub fn invocation(args: impl IntoIterator<Item = String>) -> Result<Invocation, 
                     Ok(Invocation::InhibitIdle { command })
                 }
             }
+            Verb::Recording => Ok(Invocation::Ask {
+                request: Request::ScreenRecord {
+                    scripted: scripted_recording(&mut args, &first)?,
+                },
+            }),
             Verb::Tracing => {
                 let mut seconds = 20;
                 let mut categories = Vec::new();
@@ -1324,6 +1351,8 @@ enum Verb {
     Uninstalling,
     /// `screenshot`, which takes a file or nothing.
     Capturing,
+    /// `screen-record`, which takes what to record with no picker, and how.
+    Recording,
     /// `send-shell`, which takes one or more words.
     Sending,
     /// `check-config`, which takes a config file.
@@ -1410,6 +1439,95 @@ fn emulated(
             window,
         },
     })
+}
+
+/// What `screen-record`'s flags in `args` name to record with no picker,
+/// or `None` with no flags, for the picker. Every flag of `verb` is read.
+fn scripted_recording(
+    args: &mut std::iter::Peekable<impl Iterator<Item = String>>,
+    verb: &str,
+) -> Result<Option<ScriptedRecording>, CliError> {
+    let mut display = None;
+    let mut window = None;
+    let mut area = None;
+    let mut silent = false;
+    let mut microphone = None;
+    let mut own_track = false;
+    let mut seconds = None;
+    while let Some(flag) = args.next() {
+        let mut value = |flag| {
+            args.next()
+                .filter(|said| !said.is_empty())
+                .ok_or(CliError::NotARecordingValue { flag })
+        };
+        match flag.as_str() {
+            "--display" => display = Some(value("--display")?),
+            "--window" => window = Some(value("--window")?),
+            "--area" => area = Some(value("--area")?),
+            "--no-sound" => silent = true,
+            "--microphone" => microphone = Some(value("--microphone")?),
+            "--own-track" => own_track = true,
+            "--seconds" => {
+                let said = args.next().unwrap_or_else(|| "nothing".to_string());
+                seconds = Some(said.parse().map_err(|_| CliError::NotSeconds { said })?);
+            }
+            _ => {
+                return Err(CliError::Extra {
+                    extra: flag,
+                    verb: verb.to_string(),
+                })
+            }
+        }
+    }
+    let source = match (display, window, area) {
+        (None, None, None) => {
+            return if silent || own_track || microphone.is_some() || seconds.is_some() {
+                Err(CliError::NothingToRecord)
+            } else {
+                Ok(None)
+            };
+        }
+        (Some(name), None, None) => RecordedSource::Monitor { name },
+        (None, Some(id), area) => RecordedSource::Window {
+            id,
+            area: area
+                .map(|area| {
+                    window_area(&area).ok_or(CliError::NotARecordingValue { flag: "--area" })
+                })
+                .transpose()?,
+        },
+        (None, None, Some(area)) => {
+            let DeskRect { position, size } =
+                desk_area(&area).ok_or(CliError::NotARecordingValue { flag: "--area" })?;
+            RecordedSource::Region { position, size }
+        }
+        _ => return Err(CliError::TwoThingsToRecord),
+    };
+    let microphone = match (microphone, own_track) {
+        (None, true) => return Err(CliError::OwnTrackWithoutMicrophone),
+        (None, false) => None,
+        (Some(node), own_track) => Some(RecordMicrophone {
+            node: (node != "default").then_some(node),
+            own_track,
+        }),
+    };
+    Ok(Some(ScriptedRecording {
+        source,
+        silent,
+        microphone,
+        seconds,
+    }))
+}
+
+/// What a `screen-record` flag that takes a value takes, for its error.
+fn recording_value(flag: &str) -> &'static str {
+    match flag {
+        "--display" => "a display's name, as list-displays prints it",
+        "--window" => "a window's id, as list-windows prints it",
+        "--area" => "<x>,<y>,<w>x<h>: of the --window, in its pixels, or else of the desk",
+        "--microphone" => "a microphone's PipeWire node name, or default",
+        flag => unreachable!("screen-record {flag} takes no value"),
+    }
 }
 
 /// The flag that sends emulated input to an agent session's own seat.
@@ -1548,7 +1666,7 @@ fn verb(word: &str) -> Option<Verb> {
         "install-app" => Some(Verb::Installing),
         "uninstall-app" => Some(Verb::Uninstalling),
         "screenshot" => Some(Verb::Capturing),
-        "screen-record" => Some(Verb::Asking(Request::ScreenRecord)),
+        "screen-record" => Some(Verb::Recording),
         "send-shell" => Some(Verb::Sending),
         "check-config" => Some(Verb::Checking),
         "disable-while-typing" => Some(Verb::Switching),
@@ -1779,6 +1897,19 @@ fn desk_area(said: &str) -> Option<DeskRect> {
     Some(DeskRect {
         position: (x.parse().ok()?, y.parse().ok()?),
         size: (width.parse().ok()?, height.parse().ok()?),
+    })
+}
+
+/// `<x>,<y>,<w>x<h>` as an area of a window, in its pixels.
+fn window_area(said: &str) -> Option<ShotRect> {
+    let (x, rest) = said.split_once(',')?;
+    let (y, size) = rest.split_once(',')?;
+    let (width, height) = size.split_once('x')?;
+    Some(ShotRect {
+        x: x.parse().ok()?,
+        y: y.parse().ok()?,
+        width: width.parse().ok()?,
+        height: height.parse().ok()?,
     })
 }
 

@@ -13,7 +13,7 @@ import "url/mojom/url.mojom";
 // - Listed once the shell has said where it goes, as the page's
 //   `domicile-file-chooser` asks. A download canceled there is never listed.
 // - A canceled download leaves the list. A finished or failed one stays until
-//   Remove or Clear.
+//   Remove or Clear, or, for a finished one, until nothing is at its path.
 // - Downloads from an earlier run of the browser are not listed.
 //
 // A separate pipe, as for BrowserWindows: downloads are browser state, and

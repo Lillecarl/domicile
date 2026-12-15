@@ -31,6 +31,8 @@
 #   the file is at the shell's path with the site's bytes (the claim)
 #   the desk listed the download in progress, then as finished, with its path
 #   and its window, until the shell removed it
+#   the held download, answered then, is listed as finished, stays listed while
+#   its file is there, and leaves the list once its file is moved away
 #
 # NEGATIVE=1 runs a shell that cancels. Nothing may be saved anywhere in the
 # home, proving the browser does not save regardless of the answer, and the
@@ -81,6 +83,9 @@ FOR_SECONDS="${FOR_SECONDS:-90}"
 NAME="guard-download.txt"
 TEXT="a file the shell was asked where to put"
 PICK="saved/renamed-by-the-shell.txt"
+# Where the shell saves the held download, and where this guard moves it.
+LATER="saved/answered-later.txt"
+MOVED="moved-away.txt"
 
 WHICH=""
 [ "$NEGATIVE" = "1" ] && WHICH="-negative"
@@ -89,7 +94,7 @@ HTTP_LOG="${HTTP_LOG:-/tmp/domicile-webview-download$WHICH-http.log}"
 CLICK_LOG="${CLICK_LOG:-/tmp/domicile-webview-download$WHICH-mouse.log}"
 
 ANSWER="choose"
-HOLD="&hold=first"
+HOLD="&hold=first&later=$LATER"
 if [ "$NEGATIVE" = "1" ]; then
   ANSWER="cancel"
   HOLD=""
@@ -200,6 +205,22 @@ saw() { # $1 pattern
   grep -qF "$1" "$ENGINE_LOG" && echo 1 || echo 0
 }
 
+# 6. Once the held download is listed as finished, move its file away. A fixed
+# wait first, because staying listed while the file is there is an absence.
+SAW_KEPT=0
+SAW_KEPT_WHILE_THERE=0
+if [ "$NEGATIVE" != "1" ]; then
+  wait_for_line 40 "GUARD download-kept " "$ENGINE_LOG" ||
+    echo "the held download was never listed as finished" >&2
+  SAW_KEPT=$(saw "GUARD download-kept ")
+  sleep 2
+  SAW_KEPT_WHILE_THERE=$([ "$(saw "GUARD download-left")" = "0" ] && echo 1 || echo 0)
+  mv "$HOME_DIR/$LATER" "$HOME_DIR/$MOVED" ||
+    echo "the held download's file was not where the shell saved it" >&2
+  wait_for_line 40 "GUARD download-left" "$ENGINE_LOG" ||
+    echo "the moved download stayed listed" >&2
+fi
+
 SAW_SHELL=$(saw "GUARD shell-loaded")
 SAW_PAGE=$(saw "GUARD download-loaded")
 SAW_CHROME=$(saw "GUARD chrome-mousedown")
@@ -234,6 +255,7 @@ SAW_GUEST_COUNTED=$(saw 'domicile: the desk listed a download from browser windo
 SAW_COUNTED=$(saw "GUARD downloads in-progress:$HOME_DIR/$PICK:")
 SAW_FINISHED=$(saw "GUARD downloads complete:$HOME_DIR/$PICK:")
 SAW_FORGOTTEN=$(saw "GUARD download-removed")
+SAW_LEFT=$(saw "GUARD download-left")
 
 echo
 echo "shell=$SAW_SHELL page=$SAW_PAGE press=$SAW_CHROME guest=$SAW_GUEST fetched=$SAW_FETCHED"
@@ -241,6 +263,7 @@ echo "the browser asked=$SAW_BROWSER; the shell was asked=$SAW_ASKED with the na
 echo "on the disk: where the shell said=$SAVED anywhere=$SAVED_ANYWHERE"
 echo "in progress: the desk listed=$SAW_GUEST_COUNTED; the shell heard=$SAW_COUNTED"
 echo "finished: listed=$SAW_FINISHED, removed=$SAW_FORGOTTEN"
+echo "answered later: listed=$SAW_KEPT, kept while its file was there=$SAW_KEPT_WHILE_THERE, gone once moved=$SAW_LEFT"
 [ -n "$FOUND" ] && printf '  %s\n' $FOUND
 echo "everything in the home, for the record:"
 find "$HOME_DIR" -type f 2>/dev/null | sed 's/^/  /'
@@ -326,11 +349,25 @@ desk_downloads.cc"
     FAILURE="the shell called removeDownload() with its id and the desk \
 still lists the finished download: DeskDownloads::Remove, or the call over \
 Downloads"
+  elif [ "$SAW_KEPT" != "1" ]; then
+    FAILURE="the held download, answered once the first was removed, was \
+never listed as finished: the late answer, or List in desk_downloads.cc. The \
+engine log has the shell's lines"
+  elif [ "$SAW_KEPT_WHILE_THERE" != "1" ]; then
+    FAILURE="THE DESK DROPPED A DOWNLOAD WHOSE FILE WAS THERE: the held \
+download left the list before its file was moved. See Look in \
+download_file_watch.cc"
+  elif [ "$SAW_LEFT" != "1" ]; then
+    FAILURE="THE MOVED DOWNLOAD STAYED LISTED: its file was moved away and \
+the desk still lists it. See DownloadFileWatch, and WatchFile in \
+desk_downloads.cc"
   else
     PASSED="a download started inside a browser window asked the shell where \
 it goes -- carrying the site's name for it -- landed at the path the shell \
 answered with, relative to the home, with the bytes the site sent, and the \
-desk listed it in progress, then as finished, until the shell removed it"
+desk listed it in progress, then as finished, until the shell removed it. A \
+second one stayed listed while its file was there and left the list once the \
+file was moved"
   fi
 elif [ "$SAVED_ANYWHERE" = "1" ]; then
   FAILURE="THE FILE LANDED SOMEWHERE ELSE: the shell chose $PICK and the \

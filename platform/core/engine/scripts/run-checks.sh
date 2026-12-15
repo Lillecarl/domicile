@@ -112,6 +112,7 @@ TOGETHER=(
   guard-webview-tooltip
   guard-webview-external-app
   guard-webview-active-tab
+  guard-click-activates-tab
   guard-profile-routing
   guard-reopen-closed
   guard-app-module
@@ -215,6 +216,7 @@ ONCE=(
   guard-app-only-in-shell
   guard-asks-promise
   guard-browser-brand
+  guard-click-activates-tab
   guard-desk-state
   guard-desktop-geometry
   guard-domicile-fetch

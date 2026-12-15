@@ -6,7 +6,7 @@
 # platform/core/engine/tests/test-a-mouse-goes-through-libinput.sh; and the `AbsoluteMouse*`
 # suites of patch 0123; `TypingGuardTest`, see
 # platform/core/engine/tests/test-a-touchpad-rests-while-typing.sh;
-# `EvdevWarpTest`, patch 0195), the native
+# `EvdevWarpTest`, patch 0195; `InTimeOrderTest`, patch 0331), the native
 # input lifecycle suites, `WaylandPointerTest` and
 # `WaylandKeyboardWithoutKeymapTest` (see
 # platform/core/engine/tests/test-modifiers-wait-for-a-keymap.sh), and three
@@ -62,6 +62,7 @@ SUITES=(
   GbmPixmapScanoutTest:3
   ScrollAcceleratorTest:13
   FlingTrackerTest:5
+  InTimeOrderTest:5
   LibInputKeyboardPathTest:2
   InputDeviceOpenCancellationTest:3
   ActiveScrollAxesTest:3

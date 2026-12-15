@@ -4,6 +4,7 @@
 #ifndef COMPONENTS_DOMICILE_AD_BLOCKING_AD_BLOCKER_H_
 #define COMPONENTS_DOMICILE_AD_BLOCKING_AD_BLOCKER_H_
 
+#include <cstdint>
 #include <map>
 #include <memory>
 #include <optional>
@@ -37,6 +38,11 @@ std::string_view AdBlockRequestType(network::mojom::RequestDestination);
 // asked where requests start.
 class AdBlocker {
  public:
+  // The permission, as adblock-rust's mask, that a scriptlet needing a
+  // trusted list (uBlock Origin's `requiresTrust`) carries in the resources
+  // file, and that a trusted list is granted. See IsTrusted.
+  static constexpr uint8_t kTrustedPermission = 1;
+
   // What to do with one request. See Decide.
   struct Decision {
     enum class Kind {
@@ -109,22 +115,33 @@ class AdBlocker {
     std::string content;
     // The names of the scriptlets it needs, which go into the page with it.
     std::vector<std::string> dependencies;
+    // The permission a list needs for its rules to run it, as adblock-rust's
+    // mask: 0 for none.
+    uint8_t permission = 0;
+  };
+
+  // A filter list: its text, valid UTF-8, and whether its rules may run the
+  // scriptlets that need a trusted list. See IsTrusted.
+  struct List {
+    std::string text;
+    bool trusted = false;
   };
 
   // The scriptlets in an adblock-rust resources file's text, a JSON array of
   // resources, with the stand-ins `$redirect` rules answer with; nothing when
-  // it is not one. A type adblock-rust doesn't serve is left out, and so is
-  // one that needs a permission, which no list is given.
+  // it is not one. A type adblock-rust doesn't serve is left out. Each keeps
+  // the permission it needs; a `permission` that is not a byte makes the
+  // file not a resources file.
   static std::optional<std::vector<Scriptlet>> ScriptletsIn(
       std::string_view text);
 
-  // `lists` and `cookie_banner_lists` are filter lists' texts, each valid
-  // UTF-8; `rules` the user's own rules, one per entry; `scriptlets` what
-  // their `##+js(...)` rules may run.
+  // `lists` and `cookie_banner_lists` are filter lists; `rules` the user's
+  // own rules, one per entry, never trusted; `scriptlets` what their
+  // `##+js(...)` rules may run.
   static std::unique_ptr<AdBlocker> Build(
-      const std::vector<std::string>& lists,
+      const std::vector<List>& lists,
       const std::vector<std::string>& rules,
-      const std::vector<std::string>& cookie_banner_lists,
+      const std::vector<List>& cookie_banner_lists,
       const std::vector<Scriptlet>& scriptlets);
 
   AdBlocker(const AdBlocker&) = delete;
@@ -200,13 +217,20 @@ class AdBlocker {
   // Where `list`'s `!#include path` is: beside `list` or below it, on its
   // origin for an `https:` list. Nothing for any other path, such as one
   // with a scheme, an absolute one or one with `..`, which uBlock Origin
-  // doesn't follow either.
+  // doesn't follow either, or with a `%`, which could spell `..`.
   static std::optional<std::string> IncludedFrom(std::string_view list,
                                                  std::string_view path);
 
   // Whether `list` is an `https:` list marked `#hosts-only`: one trusted to
   // name hosts to block and nothing else, as a hosts list does.
   static bool IsHostsOnly(std::string_view list);
+
+  // Whether `list` is one of uBlock Origin's own lists, such as
+  // `https://ublockorigin.github.io/uAssets/filters/filters.txt`, whose rules
+  // may run the scriptlets that need a trusted list. uBlock Origin trusts
+  // only its own: not others' lists it serves, in `uAssets/thirdparties/` or
+  // beside its own.
+  static bool IsTrusted(std::string_view list);
 
   // The `||host^` rules in a filter list's `text`, one per line, and nothing
   // else: no exception, element rule, option ($redirect, $csp, ...) or

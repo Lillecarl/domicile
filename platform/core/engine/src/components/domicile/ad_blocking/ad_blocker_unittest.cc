@@ -51,13 +51,22 @@ const std::vector<AdBlocker::Scriptlet>& Scriptlets() {
   return *scriptlets;
 }
 
+// Lists of `texts`, none of them trusted.
+std::vector<AdBlocker::List> Untrusted(const std::vector<std::string>& texts) {
+  std::vector<AdBlocker::List> lists;
+  for (const std::string& text : texts) {
+    lists.push_back(AdBlocker::List{.text = text});
+  }
+  return lists;
+}
+
 class AdBlockerTest : public testing::Test {
  protected:
   void Build(std::vector<std::string> lists,
              std::vector<std::string> rules,
              std::vector<std::string> cookie_banner_lists = {}) {
-    blocker_ =
-        AdBlocker::Build(lists, rules, cookie_banner_lists, Scriptlets());
+    blocker_ = AdBlocker::Build(Untrusted(lists), rules,
+                                Untrusted(cookie_banner_lists), Scriptlets());
   }
 
   bool Blocks(const char* url,
@@ -193,6 +202,32 @@ TEST_F(AdBlockerTest, OnlyAnHttpsListCanBeHostsOnly) {
   EXPECT_FALSE(AdBlocker::IsHostsOnly("/etc/lists/mine.txt#hosts-only"));
   EXPECT_FALSE(
       AdBlocker::IsHostsOnly("https://lists.example/list.txt#hosts-only-not"));
+}
+
+TEST_F(AdBlockerTest, OnlyUblockOriginsOwnAddressIsTrusted) {
+  EXPECT_TRUE(AdBlocker::IsTrusted(
+      "https://ublockorigin.github.io/uAssets/filters/annoyances-cookies.txt"));
+  for (const char* list :
+       {"https://easylist.to/easylist/easylist.txt",
+        "https://ublockorigin.github.io.evil.example/uAssets/filters/"
+        "filters.txt",
+        "https://ublockorigin.github.io@evil.example/uAssets/filters/"
+        "filters.txt",
+        "https://ublockorigin.github.io/other/filters.txt",
+        "https://ublockorigin.github.io/uAssets/thirdparties/easylist.txt",
+        "https://ublockorigin.github.io/uAssets/filters/privacy-removeparam.txt",
+        "https://ublockorigin.github.io/uAssets/filters/lan-block.txt",
+        "https://ublockorigin.github.io/uAssets/filters/"
+        "..%2Fthirdparties/easylist.txt",
+        "https://ublockorigin.github.io/uAssets/../other/filters.txt",
+        "https://evil.example/"
+        "?https://ublockorigin.github.io/uAssets/filters/filters.txt",
+        "http://ublockorigin.github.io/uAssets/filters/filters.txt",
+        "HTTPS://ublockorigin.github.io/uAssets/filters/filters.txt",
+        " https://ublockorigin.github.io/uAssets/filters/filters.txt",
+        "/etc/lists/uAssets/filters.txt"}) {
+    EXPECT_FALSE(AdBlocker::IsTrusted(list)) << list;
+  }
 }
 
 TEST_F(AdBlockerTest, SeveralListsAllApply) {
@@ -375,7 +410,8 @@ AdBlocker::Decision Decide(const AdBlocker& blocker,
 std::unique_ptr<AdBlocker> BuiltOf(std::vector<std::string> lists,
                                    std::vector<std::string> rules = {},
                                    std::vector<std::string> cookies = {}) {
-  return AdBlocker::Build(lists, rules, cookies, Scriptlets());
+  return AdBlocker::Build(Untrusted(lists), rules, Untrusted(cookies),
+                          Scriptlets());
 }
 
 TEST(AdBlockerDecideTest, BlocksARedirectItHasNoStandInFor) {
@@ -390,7 +426,8 @@ TEST(AdBlockerDecideTest, AnswersARedirectWithItsStandIn) {
   resources.push_back(
       ScriptletOf("noop.js", "application/javascript", "(function() {})();"));
   const std::unique_ptr<AdBlocker> blocker = AdBlocker::Build(
-      {"||ads.example^$script,redirect=noop.js\n"}, {}, {}, resources);
+      Untrusted({"||ads.example^$script,redirect=noop.js\n"}), {}, {},
+      resources);
 
   const AdBlocker::Decision decision =
       Decide(*blocker, "https://ads.example/a.js", "https://news.example/");
@@ -510,7 +547,8 @@ TEST(AdBlockerIncludesTest, AreBesideTheList) {
 TEST(AdBlockerIncludesTest, AreNothingAnywhereElse) {
   for (const char* path :
        {"", "../up.txt", "a/../../up.txt", "/etc/passwd", "//evil.example/x",
-        "https://evil.example/x", "a//b.txt", "./a.txt", "a.txt?x", "a\\b"}) {
+        "https://evil.example/x", "a//b.txt", "./a.txt", "a.txt?x", "a\\b",
+        "%2e%2e/up.txt", "a%2Fb.txt"}) {
     EXPECT_FALSE(
         AdBlocker::IncludedFrom("https://lists.example/a/list.txt", path)
             .has_value())
@@ -576,8 +614,7 @@ TEST(AdBlockerScriptletsTest, ReadsAResourcesFilesScriptlets) {
   EXPECT_EQ((*scriptlets)[2].kind, "application/javascript");
 }
 
-TEST(AdBlockerScriptletsTest,
-     KeepsStandInsAndLeavesOutThoseThatNeedAPermission) {
+TEST(AdBlockerScriptletsTest, KeepsStandInsAndThePermissionAScriptletNeeds) {
   const std::optional<std::vector<AdBlocker::Scriptlet>> scriptlets =
       AdBlocker::ScriptletsIn(R"([
         {"name": "1x1.gif", "kind": {"mime": "image/gif"}, "content": "Zm4="},
@@ -589,10 +626,13 @@ TEST(AdBlockerScriptletsTest,
          "content": "Zm4="}
       ])");
   ASSERT_TRUE(scriptlets.has_value());
-  ASSERT_EQ(scriptlets->size(), 2u);
+  ASSERT_EQ(scriptlets->size(), 3u);
   EXPECT_EQ((*scriptlets)[0].name, "1x1.gif");
   EXPECT_EQ((*scriptlets)[0].kind, "image/gif");
-  EXPECT_EQ((*scriptlets)[1].name, "set.js");
+  EXPECT_EQ((*scriptlets)[1].name, "trusted-set.js");
+  EXPECT_EQ((*scriptlets)[1].permission, AdBlocker::kTrustedPermission);
+  EXPECT_EQ((*scriptlets)[2].name, "set.js");
+  EXPECT_EQ((*scriptlets)[2].permission, 0);
 }
 
 TEST(AdBlockerScriptletsTest, RefusesAFileThatIsNotAResourcesFile) {
@@ -600,8 +640,74 @@ TEST(AdBlockerScriptletsTest, RefusesAFileThatIsNotAResourcesFile) {
        {"", "{}", "[1]", R"([{"name": "a.js"}])",
         R"([{"name": "a.js", "kind": {"mime": "application/javascript"},
              "content": "Zm4=", "dependencies": [1]}])",
-        R"([{"name": "a.js", "kind": "image", "content": "Zm4="}])"}) {
+        R"([{"name": "a.js", "kind": "image", "content": "Zm4="}])",
+        R"([{"name": "a.js", "kind": "template", "content": "Zm4=",
+             "permission": "1"}])",
+        R"([{"name": "a.js", "kind": "template", "content": "Zm4=",
+             "permission": 256}])",
+        R"([{"name": "a.js", "kind": "template", "content": "Zm4=",
+             "permission": -1}])"}) {
     EXPECT_FALSE(AdBlocker::ScriptletsIn(text).has_value()) << text;
+  }
+}
+
+// Scriptlets as uBlock Origin's are, and one that needs a trusted list.
+std::vector<AdBlocker::Scriptlet> WithATrustedScriptlet() {
+  std::vector<AdBlocker::Scriptlet> resources = Scriptlets();
+  AdBlocker::Scriptlet trusted =
+      ScriptletOf("trusted-mark.js", "application/javascript",
+                  "function trustedMark(a) { window.trusted = a; }");
+  trusted.permission = AdBlocker::kTrustedPermission;
+  resources.push_back(std::move(trusted));
+  return resources;
+}
+
+TEST(AdBlockerScriptletsTest, OneThatNeedsATrustedListRunsForATrustedList) {
+  const std::vector<AdBlocker::List> trusted = {AdBlocker::List{
+      .text = "news.example##+js(trusted-mark, 1)\n", .trusted = true}};
+
+  const std::unique_ptr<AdBlocker> as_a_list =
+      AdBlocker::Build(trusted, {}, {}, WithATrustedScriptlet());
+  const std::unique_ptr<AdBlocker> as_a_cookie_banner_list =
+      AdBlocker::Build({}, {}, trusted, WithATrustedScriptlet());
+
+  for (const AdBlocker* blocker :
+       {as_a_list.get(), as_a_cookie_banner_list.get()}) {
+    const std::string script =
+        blocker->CosmeticsFor(GURL("https://news.example/"),
+                              kCookieBannersHidden)
+            .script;
+    EXPECT_THAT(script, HasSubstr("function trustedMark(a)"));
+    EXPECT_THAT(script, HasSubstr(R"(trustedMark("1"))"));
+  }
+}
+
+TEST(AdBlockerScriptletsTest,
+     OneThatNeedsATrustedListRunsForNoOtherListOrRule) {
+  const std::unique_ptr<AdBlocker> from_a_list = AdBlocker::Build(
+      Untrusted({"news.example##+js(trusted-mark, 1)\n"
+                 "news.example##+js(mark, 2)\n"}),
+      {}, {}, WithATrustedScriptlet());
+  const std::unique_ptr<AdBlocker> from_a_rule = AdBlocker::Build(
+      {}, {"news.example##+js(trusted-mark, 1)"}, {}, WithATrustedScriptlet());
+  const std::unique_ptr<AdBlocker> from_a_cookie_banner_list =
+      AdBlocker::Build({}, {},
+                       Untrusted({"news.example##+js(trusted-mark, 1)\n"}),
+                       WithATrustedScriptlet());
+
+  const std::string script =
+      from_a_list
+          ->CosmeticsFor(GURL("https://news.example/"), kCookieBannersHidden)
+          .script;
+  EXPECT_THAT(script, Not(HasSubstr("trustedMark")));
+  EXPECT_THAT(script, HasSubstr(R"(mark("2"))"));
+  for (const AdBlocker* blocker :
+       {from_a_rule.get(), from_a_cookie_banner_list.get()}) {
+    EXPECT_THAT(blocker
+                    ->CosmeticsFor(GURL("https://news.example/"),
+                                   kCookieBannersHidden)
+                    .script,
+                Not(HasSubstr("trustedMark")));
   }
 }
 

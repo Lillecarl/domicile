@@ -141,6 +141,7 @@ const FILES: [(Subsystem, &[&str]); 13] = [
             "domicile_extension_*",
             "domicile_window_controller",
             "desk_downloads",
+            "download_file_watch",
         ],
     ),
     (

@@ -1,0 +1,52 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 12 Dec 2026 00:00:00 +0000
+Subject: [PATCH] domicile: input from every device goes out in time order
+
+libinput reads every device with input in one dispatch, but one device
+after another, in the order its epoll lists them, and epoll lists a
+device it reported last time first. So after the mouse moved, Meta
+pressed an instant before a button came out after the press: the press
+carried no Meta, went to the page under it, and Meta+drag did nothing.
+
+- `LibInputSeat` takes the whole dispatch and hands its events out by
+  their time (`InTimeOrder`). Each device's own events keep their order,
+  and none moves across a device added or removed.
+- Adds `in_time_order.{h,cc}` to the build and its test to
+  `gbm_unittests`, with the other evdev suites the console runs.
+
+Verified: not built. This repository cannot build Chromium; the engine
+job builds it on `crux`.
+---
+ ui/events/ozone/evdev/BUILD.gn | 2 ++
+ ui/ozone/platform/drm/BUILD.gn | 1 +
+ 2 files changed, 3 insertions(+)
+
+diff --git a/ui/events/ozone/evdev/BUILD.gn b/ui/events/ozone/evdev/BUILD.gn
+index f698574..8510cbf 100644
+--- a/ui/events/ozone/evdev/BUILD.gn
++++ b/ui/events/ozone/evdev/BUILD.gn
+@@ -54,6 +54,8 @@ component("evdev") {
+     "domicile/absolute_mouse_event_converter_evdev.h",
+     "domicile/fling_tracker.cc",
+     "domicile/fling_tracker.h",
++    "domicile/in_time_order.cc",
++    "domicile/in_time_order.h",
+     "domicile/input_settings.cc",
+     "domicile/input_settings.h",
+     "domicile/scroll_accelerator.cc",
+diff --git a/ui/ozone/platform/drm/BUILD.gn b/ui/ozone/platform/drm/BUILD.gn
+index 9801f4e..51451ce 100644
+--- a/ui/ozone/platform/drm/BUILD.gn
++++ b/ui/ozone/platform/drm/BUILD.gn
+@@ -330,6 +330,7 @@ source_set("gbm_unittests") {
+     "//ui/events/ozone/evdev/domicile/absolute_mouse_event_converter_evdev_unittest.cc",
+     "//ui/events/ozone/evdev/domicile/active_scroll_axes_unittest.cc",
+     "//ui/events/ozone/evdev/domicile/fling_tracker_unittest.cc",
++    "//ui/events/ozone/evdev/domicile/in_time_order_unittest.cc",
+     "//ui/events/ozone/evdev/domicile/input_settings_unittest.cc",
+     "//ui/events/ozone/evdev/domicile/scroll_accelerator_unittest.cc",
+     "//ui/events/ozone/evdev/domicile/scroll_factor_unittest.cc",
+-- 
+2.43.0
+

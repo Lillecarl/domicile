@@ -17,8 +17,8 @@ use domicile_host::system::DisplayPower;
 use domicile_protocol::{
     AgentReach, ChromeMessage, ConfigOverride, DeskRect, DeskShot, DesktopStatus, DisplayChange,
     EmulatedInput, HostMessage, KnownAgents, ListedDisplay, ListedInput, ListedWindow, LogLevels,
-    MonitorInfo, ShellBinding, ShellCommandHelp, SystemError, SystemErrorKind, SystemEvent,
-    SystemReply, SystemRequest, Theme, WatchTopic, WindowAct,
+    MonitorInfo, ScriptedRecording, ShellBinding, ShellCommandHelp, SystemError, SystemErrorKind,
+    SystemEvent, SystemReply, SystemRequest, Theme, WatchTopic, WindowAct,
 };
 
 use crate::cli::MonitorMode;
@@ -87,9 +87,13 @@ pub fn screenshot(
 
 /// Tells the compositor at `socket` to record the screen, and waits until the
 /// user stops the recording, however long that takes. `None` when the user
-/// dismissed the picker or discarded the recording.
-pub fn screen_record(socket: &Path) -> Result<Option<PathBuf>, CompositorError> {
-    let answer = called(socket, SystemRequest::ScreenRecord, None)?;
+/// dismissed the picker or discarded the recording. With `scripted`, what
+/// it names is recorded with no picker.
+pub fn screen_record(
+    socket: &Path,
+    scripted: Option<ScriptedRecording>,
+) -> Result<Option<PathBuf>, CompositorError> {
+    let answer = called(socket, SystemRequest::ScreenRecord { scripted }, None)?;
     match answer.reply {
         SystemReply::Saved { path } => Ok(Some(PathBuf::from(path))),
         SystemReply::Failed {

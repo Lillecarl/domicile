@@ -190,7 +190,7 @@ fn a_screen_recording_waits_until_it_stops_and_answers_with_its_file() {
     );
 
     assert_eq!(
-        screen_record(&path),
+        screen_record(&path, None),
         Ok(Some(PathBuf::from("/home/me/Videos/rec.webm")))
     );
     assert_eq!(
@@ -211,7 +211,7 @@ fn a_screen_recording_canceled_has_no_file() {
         ),
     );
 
-    assert_eq!(screen_record(&path), Ok(None));
+    assert_eq!(screen_record(&path, None), Ok(None));
     heard.join().expect("the compositor was listening");
 }
 

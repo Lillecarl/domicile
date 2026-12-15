@@ -8,9 +8,9 @@ use std::collections::BTreeMap;
 use domicile_protocol::{
     named_window, AppName, Bus, ChromeMessage, DirEntry, FileType, FoundIcon, HostMessage,
     InhibitorAction, InstalledApp, KeymapChoice, ListedKeymap, Opener, PreviewedWindow,
-    ResizeEdges, Scale, ShellBinding, ShellCommandHelp, Signal, Stream, SystemEnd, SystemError,
-    SystemErrorKind, SystemEvent, SystemReply, SystemRequest, UnlockRefusal, WindowRequest,
-    WindowState,
+    RecordMicrophone, RecordedSource, ResizeEdges, Scale, ScriptedRecording, ShellBinding,
+    ShellCommandHelp, ShotRect, Signal, Stream, SystemEnd, SystemError, SystemErrorKind,
+    SystemEvent, SystemReply, SystemRequest, UnlockRefusal, WindowRequest, WindowState,
 };
 
 fn chrome(json: &str) -> ChromeMessage {
@@ -1296,7 +1296,40 @@ fn a_screen_recording_is_answered_with_where_it_was_saved() {
         chrome(r#"{"type":"system_request","id":12,"request":{"call":"screen_record"}}"#),
         ChromeMessage::SystemRequest {
             id: 12,
-            request: SystemRequest::ScreenRecord,
+            request: SystemRequest::ScreenRecord { scripted: None },
+        }
+    );
+}
+
+/// `domicile screen-record --window kD3m --area 0,0,640x480 --microphone
+/// default` names a part of a window and a microphone, as the picker would.
+#[test]
+fn a_screen_recording_can_name_what_it_records_with_no_picker() {
+    assert_eq!(
+        chrome(
+            r#"{"type":"system_request","id":12,"request":{"call":"screen_record","scripted":{"source":{"type":"window","id":"kD3m","area":{"x":0,"y":0,"width":640,"height":480}},"microphone":{"own_track":false}}}}"#
+        ),
+        ChromeMessage::SystemRequest {
+            id: 12,
+            request: SystemRequest::ScreenRecord {
+                scripted: Some(ScriptedRecording {
+                    source: RecordedSource::Window {
+                        id: "kD3m".into(),
+                        area: Some(ShotRect {
+                            x: 0,
+                            y: 0,
+                            width: 640,
+                            height: 480,
+                        }),
+                    },
+                    silent: false,
+                    microphone: Some(RecordMicrophone {
+                        node: None,
+                        own_track: false,
+                    }),
+                    seconds: None,
+                }),
+            },
         }
     );
 }

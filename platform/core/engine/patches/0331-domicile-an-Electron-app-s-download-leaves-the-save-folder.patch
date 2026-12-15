@@ -1,0 +1,52 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: domicile CI <ci@domicile.invalid>
+Date: Mon, 19 Oct 2026 00:00:00 +0000
+Subject: [PATCH] domicile: an Electron app's download leaves the save folder
+ as it was
+
+A download goes where its Electron app's will-download says, and Chrome
+then kept that folder as the one its picker opens in next. Claude saves
+each download in a staging folder of its own,
+~/.config/Claude/downloads-under-way, then moves it, so the next
+download's picker opened there.
+
+RequestConfirmationDone keeps the folder only when the app did not say
+where the download goes: the user picked it.
+
+Not built here; the engine job builds it on crux.
+---
+ chrome/browser/download/download_target_determiner.cc | 11 ++++++++++-
+ 1 file changed, 10 insertions(+), 1 deletion(-)
+
+diff --git a/chrome/browser/download/download_target_determiner.cc b/chrome/browser/download/download_target_determiner.cc
+index 7150ee8..0c61bcc 100644
+--- a/chrome/browser/download/download_target_determiner.cc
++++ b/chrome/browser/download/download_target_determiner.cc
+@@ -4,6 +4,8 @@
+ 
+ #include "chrome/browser/download/download_target_determiner.h"
+ 
++#include "components/domicile/browser/electron_downloads.h"
++
+ #include <optional>
+ #include <string>
+ #include <vector>
+@@ -823,7 +825,14 @@ void DownloadTargetDeterminer::RequestConfirmationDone(
+     download_prefs_->SetSaveFilePath(virtual_path_.DirName());
+   }
+ #else
+-  download_prefs_->SetSaveFilePath(virtual_path_.DirName());
++  // Domicile's engine fork: a download whose Electron app said where it goes
++  // leaves the folder the picker opens in as it was. Electron never moves it,
++  // and the app's own folder, such as the one Claude stages downloads in, is
++  // not where the user saves. See
++  // components/domicile/browser/electron_downloads.h.
++  if (!domicile::ElectronAppPlacedDownload(*download_)) {
++    download_prefs_->SetSaveFilePath(virtual_path_.DirName());
++  }
+ #endif
+   DoLoop();
+ }
+-- 
+2.43.0
+

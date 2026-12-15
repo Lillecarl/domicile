@@ -340,15 +340,17 @@ bool AdBlocking::Names(const std::string& list) const {
          list == scriptlets_;
 }
 
-std::vector<std::string> AdBlocking::TextsOf(
+std::vector<AdBlocker::List> AdBlocking::TextsOf(
     const std::vector<std::string>& lists) const {
-  std::vector<std::string> texts;
+  std::vector<AdBlocker::List> texts;
   for (const std::string& list : lists) {
     if (auto found = texts_.find(list); found != texts_.end()) {
       // A `#hosts-only` list is trusted with hosts to block and no more.
-      texts.push_back(AdBlocker::IsHostsOnly(list)
-                          ? AdBlocker::HostsOnly(found->second)
-                          : found->second);
+      texts.push_back(AdBlocker::List{
+          .text = AdBlocker::IsHostsOnly(list)
+                      ? AdBlocker::HostsOnly(found->second)
+                      : found->second,
+          .trusted = AdBlocker::IsTrusted(list)});
     }
   }
   return texts;
@@ -370,8 +372,8 @@ void AdBlocking::Started(int generation, Read read) {
 
 void AdBlocking::Rebuild() {
   const int build = ++build_;
-  std::vector<std::string> texts = TextsOf(lists_);
-  std::vector<std::string> cookie_texts = TextsOf(cookie_banner_lists_);
+  std::vector<AdBlocker::List> texts = TextsOf(lists_);
+  std::vector<AdBlocker::List> cookie_texts = TextsOf(cookie_banner_lists_);
   std::optional<std::string> scriptlets_text;
   if (scriptlets_.has_value()) {
     if (auto found = texts_.find(*scriptlets_); found != texts_.end()) {
@@ -391,8 +393,9 @@ void AdBlocking::Rebuild() {
   base::ThreadPool::PostTaskAndReplyWithResult(
       FROM_HERE, {base::TaskPriority::USER_BLOCKING},
       base::BindOnce(
-          [](std::vector<std::string> texts, std::vector<std::string> rules,
-             std::vector<std::string> cookie_texts,
+          [](std::vector<AdBlocker::List> texts,
+             std::vector<std::string> rules,
+             std::vector<AdBlocker::List> cookie_texts,
              std::optional<std::string> scriptlets_at,
              std::optional<std::string> scriptlets_text) {
             const base::TimeTicks start = base::TimeTicks::Now();

@@ -2309,6 +2309,43 @@ pub struct RecordMicrophone {
     pub own_track: bool,
 }
 
+/// A [`SystemRequest::ScreenRecord`] made with no picker: what the picker
+/// would answer, and whether to leave the sound out.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ScriptedRecording {
+    pub source: RecordedSource,
+    /// Leaves the source's sound out. The microphone is still recorded.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub silent: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub microphone: Option<RecordMicrophone>,
+    /// Stops the recording once it has recorded this long, pauses left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seconds: Option<u32>,
+}
+
+/// What a [`ScriptedRecording`] records, named as `domicile list-displays`
+/// and `domicile list-windows` name it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum RecordedSource {
+    /// The monitor with this `wl_output` name.
+    Monitor { name: String },
+    /// The native or browser window `list-windows` lists with this id.
+    Window {
+        id: String,
+        /// Part of it alone, as a [`CastPick::Window`]'s `area`. All of it
+        /// when `None`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        area: Option<ShotRect>,
+    },
+    /// A rectangle of the desktop, in logical pixels.
+    Region {
+        position: (i32, i32),
+        size: (i32, i32),
+    },
+}
+
 /// A source the user picked in a [`ScreenCastDialog`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -2519,12 +2556,15 @@ pub enum PortalAnswer {
     /// The user installs a [`PortalKind::DynamicLauncher`] under `name`.
     DynamicLauncher { name: String },
     /// The user picked these sources in a [`PortalKind::ScreenCast`], and,
-    /// for the shell's own recording, a microphone to record beside them.
-    /// An application's cast takes no microphone.
+    /// for the shell's own recording, a microphone to record beside them and
+    /// how many seconds to record before it stops itself, pauses left out.
+    /// An application's cast takes neither.
     ScreenCast {
         sources: Vec<CastPick>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         microphone: Option<RecordMicrophone>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        seconds: Option<u32>,
     },
     /// The printer the user picked in a [`PortalKind::Print`], one of its
     /// `printers`, and the options.
@@ -2831,7 +2871,13 @@ pub enum SystemRequest {
     /// [`SystemReply::Saved`] once the user stops it, or
     /// [`SystemErrorKind::Canceled`] when the picker is dismissed or the
     /// recording discarded. `domicile screen-record` sends this.
-    ScreenRecord,
+    ///
+    /// With `scripted`, records what it names with no picker: a source
+    /// nothing has fails at once.
+    ScreenRecord {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        scripted: Option<ScriptedRecording>,
+    },
     /// Draw `window` as it last drew itself, for a picker to preview one it
     /// cannot see on the frozen desk. Answered with [`SystemReply::Preview`].
     PreviewWindow { window: PreviewedWindow },

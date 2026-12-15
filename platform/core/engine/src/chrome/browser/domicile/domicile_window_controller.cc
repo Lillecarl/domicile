@@ -229,6 +229,23 @@ class DomicileWindowController::Tab : public content::WebContentsObserver {
     window_->Updated(tab_id_, {kMutedInfoKey});
   }
 
+  // The browser gave the page the user's focus (patch 0315 tells a guest's
+  // observers). A press does this before the page sees it, so the page is the
+  // active tab by the time its own focus handlers run. The element's focus
+  // (OnFocused) comes later, after a trip through the shell's renderer: a
+  // content script that asked for the active tab on focus, as Bitwarden's
+  // does, got the page before.
+  //
+  // An agent's input gives a page focus of its own beside the user's
+  // (patch 0276), and leaves the user's focused page where it was: that is no
+  // tab the user chose.
+  void OnWebContentsFocused(
+      content::RenderWidgetHost* render_widget_host) override {
+    if (web_contents()->ContainsOrIsFocusedWebContents()) {
+      OnFocused();
+    }
+  }
+
   // Deletes this.
   void WebContentsDestroyed() override { window_->Removed(tab_id_); }
 

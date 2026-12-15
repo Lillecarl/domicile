@@ -98,6 +98,10 @@ the detail, when there is one. Remove a gap when it's fixed.
 - **The session portal setup is only checked at evaluation.** Nothing here
   runs a user manager, an unclean exit leaves stale environment variables,
   and a nested desktop doesn't register.
+- **The SDK's `capture.screenRecord()` always asks.** It cannot name what to
+  record, as the `screen_record` system call's `scripted` and
+  `domicile screen-record --display` can.
+  [PORTALS.md](/docs/PORTALS.md#screen-recording).
 
 ## Shell reload
 

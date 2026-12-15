@@ -18,12 +18,14 @@
 #include "base/files/file_path.h"
 #include "base/json/json_reader.h"
 #include "base/memory/ptr_util.h"
+#include "base/numerics/safe_conversions.h"
 #include "base/strings/string_split.h"
 #include "base/strings/string_util.h"
 #include "base/values.h"
 #include "components/domicile/ad_blocking/filter_engine.rs.h"
 #include "net/base/registry_controlled_domains/registry_controlled_domain.h"
 #include "url/gurl.h"
+#include "url/url_constants.h"
 
 namespace domicile {
 
@@ -85,15 +87,17 @@ std::optional<std::vector<std::string>> StringsIn(const base::ListValue& list) {
 }
 
 rust::Box<ad_blocking::FilterEngine> EngineOf(
-    const std::vector<std::string>& texts,
+    const std::vector<AdBlocker::List>& lists,
     const rust::Vec<ad_blocking::Scriptlet>& scriptlets) {
   rust::Box<ad_blocking::FilterSetBuilder> builder =
       ad_blocking::new_filter_set();
-  for (const std::string& text : texts) {
+  for (const AdBlocker::List& list : lists) {
     // rust::Str throws on a string that is not UTF-8, which the caller
     // checked: a list that is not is left out where it was read.
-    CHECK(base::IsStringUTF8(text));
-    builder->add_list(Str(text));
+    CHECK(base::IsStringUTF8(list.text));
+    builder->add_list(
+        Str(list.text),
+        list.trusted ? AdBlocker::kTrustedPermission : uint8_t{0});
   }
   rust::Box<ad_blocking::FilterEngine> engine =
       ad_blocking::build(std::move(builder));
@@ -206,11 +210,19 @@ std::optional<std::vector<AdBlocker::Scriptlet>> AdBlocker::ScriptletsIn(
     if (std::ranges::find(kServed, mime) == std::end(kServed)) {
       continue;
     }
-    if (resource->FindInt("permission").value_or(0) != 0) {
-      continue;
+    // adblock-rust's mask, a byte: anything else is refused rather than read
+    // as no permission, which would let any list run it.
+    const base::Value* permission = resource->Find("permission");
+    if (permission != nullptr &&
+        (!permission->is_int() ||
+         !base::IsValueInRangeForNumericType<uint8_t>(permission->GetInt()))) {
+      return std::nullopt;
     }
     Scriptlet scriptlet;
     scriptlet.name = *name;
+    if (permission != nullptr) {
+      scriptlet.permission = base::checked_cast<uint8_t>(permission->GetInt());
+    }
     scriptlet.kind = std::move(mime);
     scriptlet.content = *content;
     for (const auto& [key, into] :
@@ -234,9 +246,9 @@ std::optional<std::vector<AdBlocker::Scriptlet>> AdBlocker::ScriptletsIn(
 
 // static
 std::unique_ptr<AdBlocker> AdBlocker::Build(
-    const std::vector<std::string>& lists,
+    const std::vector<List>& lists,
     const std::vector<std::string>& rules,
-    const std::vector<std::string>& cookie_banner_lists,
+    const std::vector<List>& cookie_banner_lists,
     const std::vector<Scriptlet>& scriptlets) {
   std::string own;
   for (const std::string& rule : rules) {
@@ -252,11 +264,12 @@ std::unique_ptr<AdBlocker> AdBlocker::Build(
         .aliases = RustStringsOf(scriptlet.aliases),
         .kind = rust::String(scriptlet.kind),
         .content = rust::String(scriptlet.content),
-        .dependencies = RustStringsOf(scriptlet.dependencies)});
+        .dependencies = RustStringsOf(scriptlet.dependencies),
+        .permission = scriptlet.permission});
   }
   return base::WrapUnique(new AdBlocker(std::make_unique<Engines>(Engines{
       .lists = EngineOf(lists, rust_scriptlets),
-      .rules = EngineOf({own}, rust_scriptlets),
+      .rules = EngineOf({List{.text = own}}, rust_scriptlets),
       .cookie_banners = EngineOf(cookie_banner_lists, rust_scriptlets)})));
 }
 
@@ -426,7 +439,7 @@ std::vector<std::string> AdBlocker::IncludesIn(std::string_view text) {
 std::optional<std::string> AdBlocker::IncludedFrom(std::string_view list,
                                                    std::string_view path) {
   if (path.empty() || path.front() == '/' ||
-      path.find_first_of(":\\?#") != std::string_view::npos) {
+      path.find_first_of(":\\?#%") != std::string_view::npos) {
     return std::nullopt;
   }
   for (std::string_view segment : base::SplitStringPiece(
@@ -451,6 +464,20 @@ std::optional<std::string> AdBlocker::IncludedFrom(std::string_view list,
 namespace {
 
 constexpr std::string_view kHostsOnly = "#hosts-only";
+constexpr std::string_view kUblockOriginHost = "ublockorigin.github.io";
+// The paths of uBlock Origin's own lists, those its assets.json keys
+// `ublock-`, which it trusts (`trustedListPrefixes`). Others in the same
+// folder, such as `privacy-removeparam.txt`, are not its own.
+constexpr std::string_view kUblockOriginListPaths[] = {
+    "/uAssets/filters/annoyances-cookies.txt",
+    "/uAssets/filters/annoyances.txt",
+    "/uAssets/filters/badlists.txt",
+    "/uAssets/filters/badware.txt",
+    "/uAssets/filters/experimental.txt",
+    "/uAssets/filters/filters.txt",
+    "/uAssets/filters/privacy.txt",
+    "/uAssets/filters/quick-fixes.txt",
+    "/uAssets/filters/unbreak.txt"};
 
 bool IsHost(std::string_view host) {
   if (host.empty()) {
@@ -473,6 +500,19 @@ bool IsHost(std::string_view host) {
 // static
 bool AdBlocker::IsHostsOnly(std::string_view list) {
   return base::StartsWith(list, "https://") && base::EndsWith(list, kHostsOnly);
+}
+
+// static
+bool AdBlocker::IsTrusted(std::string_view list) {
+  // Read as a URL, so `..`, a user name or a longer host can't pass as it.
+  const GURL at(list);
+  // As written `https://`, as IsFetched reads it: GURL also takes
+  // `HTTPS://` or leading spaces, which IsFetched reads as a local path.
+  return base::StartsWith(list, "https://") && at.is_valid() &&
+         at.SchemeIs(url::kHttpsScheme) &&
+         at.host() == kUblockOriginHost &&
+         std::ranges::find(kUblockOriginListPaths, at.path()) !=
+             std::end(kUblockOriginListPaths);
 }
 
 // static

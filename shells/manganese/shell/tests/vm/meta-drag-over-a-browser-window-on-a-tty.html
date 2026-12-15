@@ -8,4 +8,26 @@
     document.title = `pressed ${presses}${event.metaKey ? " meta" : ""}`;
   });
   addEventListener("contextmenu", (event) => event.preventDefault());
+  // What reached the page, in the order it came, each at its event's own
+  // time: in the address's fragment, which `list-windows` shows.
+  const seen = [];
+  const note = (what, event) => {
+    seen.push(`${what}@${event.timeStamp.toFixed(1)}`);
+    history.replaceState(null, "", `#${seen.slice(-24).join(",")}`);
+  };
+  for (const type of ["keydown", "keyup"]) {
+    addEventListener(type, (event) =>
+      note(
+        `${type}:${event.key}${event.metaKey ? ":meta" : ""}` +
+          `${event.repeat ? ":repeat" : ""}`,
+        event,
+      ));
+  }
+  for (const type of ["focus", "blur"]) {
+    addEventListener(type, (event) => note(type, event));
+  }
+  for (const type of ["pointerdown", "pointerup", "pointercancel"]) {
+    addEventListener(type, (event) =>
+      note(`${type}:${event.button}${event.metaKey ? ":meta" : ""}`, event));
+  }
 </script>

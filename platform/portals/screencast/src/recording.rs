@@ -8,18 +8,23 @@
 //! stops or discards it, its source goes, or the recorder fails. The shell
 //! pauses and resumes it meanwhile.
 //!
+//! [`unattended`] records a source named as the picker would answer it, with
+//! no picker, with or without its sound and a microphone, and either
+//! records until it has recorded a set time. Each is listed and controlled
+//! as any recording is.
+//!
 //! See `docs/PORTALS.md`.
 
 use std::path::PathBuf;
-use std::sync::mpsc::{channel, Sender};
+use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use domicile_host::fresh_file::fresh_file;
 use domicile_host::recording::{file_name, recordings_dir, Timer};
 use domicile_protocol::{
-    Captured, CapturingKind, PortalAnswer, RecordMicrophone, SystemError, SystemErrorKind,
-    SHELL_APP_ID,
+    Captured, CapturingKind, CastPick, PortalAnswer, RecordMicrophone, SystemError,
+    SystemErrorKind, SHELL_APP_ID,
 };
 
 use crate::{captured, chosen, dialog, preview, Selected};
@@ -97,6 +102,8 @@ enum Heard {
     CastEnded,
     /// The recorder stopped by itself, and why.
     RecorderDied(String),
+    /// It has recorded as long as it may.
+    TimeUp,
 }
 
 /// Records what the shell picks until the shell stops it, and returns the
@@ -112,12 +119,20 @@ pub fn for_the_shell(queue: &Queue, recordings: &Recordings) -> Result<PathBuf, 
     let open = open.ok_or_else(|| other("the windows could not be listed".into()))?;
     let kind = dialog(&selected, &open, desk);
     let answer = zbus::block_on(ask_unbidden(queue, SHELL_APP_ID.into(), "", kind));
-    let (picked, microphone) = match answer {
+    let (picked, how) = match answer {
         PortalAnswer::ScreenCast {
             sources,
             microphone,
+            seconds,
         } => match chosen(&sources, &open, &selected) {
-            Some(picked) => (picked, microphone),
+            Some(picked) => (
+                picked,
+                How {
+                    sound: true,
+                    microphone,
+                    at_most: seconds.map(|seconds| Duration::from_secs(seconds.into())),
+                },
+            ),
             None => return Err(other(format!("{sources:?} cannot be recorded"))),
         },
         PortalAnswer::Canceled => return Err(canceled("the recording dialog was dismissed")),
@@ -130,6 +145,69 @@ pub fn for_the_shell(queue: &Queue, recordings: &Recordings) -> Result<PathBuf, 
     let [candidate] = picked.as_slice() else {
         panic!("one source is picked for a recording, not {picked:?}");
     };
+    record(queue, recordings, candidate, &open, how)
+}
+
+/// How a recording records its source, besides what the source is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct How {
+    /// Whether the source's sound is recorded.
+    pub sound: bool,
+    /// The microphone recorded beside it, if any.
+    pub microphone: Option<RecordMicrophone>,
+    /// How long it records before it stops itself, pauses left out. `None`
+    /// records until it is stopped.
+    pub at_most: Option<Duration>,
+}
+
+/// A recording nobody picks: `source`, as the picker would answer it,
+/// recorded as `how` says.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Unattended {
+    pub source: CastPick,
+    pub how: How,
+}
+
+/// Records `unattended` without asking the shell, and returns the file once
+/// it is stopped or has recorded its time. The source is found as the
+/// picker's answer is, and one nothing has fails before anything is cast.
+pub fn unattended(
+    queue: &Queue,
+    recordings: &Recordings,
+    unattended: Unattended,
+) -> Result<PathBuf, SystemError> {
+    let open = zbus::block_on(recordings.casting.list())
+        .ok_or_else(|| other("the windows could not be listed".into()))?;
+    let picks = std::slice::from_ref(&unattended.source);
+    match chosen(picks, &open, &Selected::one_of_anything()).as_deref() {
+        Some([candidate]) => record(queue, recordings, candidate, &open, unattended.how),
+        Some(picked) => panic!("one source is picked for a recording, not {picked:?}"),
+        None => Err(other(match &unattended.source {
+            CastPick::Monitor { name } => {
+                let monitors: Vec<&str> = open
+                    .iter()
+                    .filter_map(|candidate| match &candidate.source {
+                        Source::Monitor(name) => Some(name.as_str()),
+                        _ => None,
+                    })
+                    .collect();
+                format!("no monitor is named {name:?}; the monitors are {monitors:?}")
+            }
+            source => format!("{source:?} cannot be recorded"),
+        })),
+    }
+}
+
+/// Records `candidate` as `how` says until the shell stops it or it has
+/// recorded its time, and returns the file. `open` gives the monitors a
+/// region is named by.
+fn record(
+    queue: &Queue,
+    recordings: &Recordings,
+    candidate: &Candidate,
+    open: &[Candidate],
+    how: How,
+) -> Result<PathBuf, SystemError> {
     let screens: Vec<Candidate> = open
         .iter()
         .filter(|candidate| matches!(candidate.source, Source::Monitor(_)))
@@ -156,8 +234,8 @@ pub fn for_the_shell(queue: &Queue, recordings: &Recordings) -> Result<PathBuf, 
     };
     let recorded = Recorded {
         video,
-        sound,
-        microphone,
+        sound: sound.filter(|_| how.sound),
+        microphone: how.microphone,
         file,
     };
     let mut recorder = match (recordings.start)(&recorded, {
@@ -182,9 +260,18 @@ pub fn for_the_shell(queue: &Queue, recordings: &Recordings) -> Result<PathBuf, 
     });
     debug!(file = %recorded.file.display(), "recording the screen");
     let over = loop {
-        let heard = hearing
-            .recv()
-            .expect("the session's controller lives while it is listed");
+        let heard = match left(how.at_most, timer, (recordings.clock)()) {
+            Some(left) => match hearing.recv_timeout(left) {
+                Ok(heard) => heard,
+                Err(RecvTimeoutError::Timeout) => Heard::TimeUp,
+                Err(RecvTimeoutError::Disconnected) => {
+                    panic!("the session's controller lives while it is listed")
+                }
+            },
+            None => hearing
+                .recv()
+                .expect("the session's controller lives while it is listed"),
+        };
         timer = match heard {
             Heard::Control(PortalAnswer::Pause) => {
                 if let Err(why) = recorder.pause() {
@@ -210,7 +297,7 @@ pub fn for_the_shell(queue: &Queue, recordings: &Recordings) -> Result<PathBuf, 
     let finished = recorder.finish();
     recordings.casting.stop(stream);
     match over {
-        Heard::Control(PortalAnswer::Stop) | Heard::CastEnded => finished
+        Heard::Control(PortalAnswer::Stop) | Heard::CastEnded | Heard::TimeUp => finished
             .map(|()| recorded.file.clone())
             .map_err(|why| other(format!("the recording did not finish: {why}"))),
         Heard::Control(PortalAnswer::Discard) => {
@@ -223,6 +310,15 @@ pub fn for_the_shell(queue: &Queue, recordings: &Recordings) -> Result<PathBuf, 
             unreachable!("only a recording's controls reach it, not {answer:?}")
         }
     }
+}
+
+/// How long a recording timed by `timer` still records at `now_ms` before it
+/// has recorded `at_most`. `None` with no limit or while paused.
+fn left(at_most: Option<Duration>, timer: Timer, now_ms: u64) -> Option<Duration> {
+    let at_most = at_most?;
+    let since = timer.running_since_ms?;
+    let recorded = Duration::from_millis(timer.recorded_ms + now_ms.saturating_sub(since));
+    Some(at_most.saturating_sub(recorded))
 }
 
 /// Start a stream of `candidate`, at most `most_pixels` big, with the pointer
@@ -346,6 +442,8 @@ mod tests {
         /// Kills the recorder.
         kill: Arc<Mutex<Option<Died>>>,
         clock: Arc<AtomicU64>,
+        /// How far the clock moves each time it is read.
+        step: Arc<AtomicU64>,
         folder: tempfile::TempDir,
     }
 
@@ -362,19 +460,33 @@ mod tests {
 
         /// Pick `pick` in the picker.
         fn pick(&self, pick: CastPick) {
-            self.pick_with(pick, None);
+            self.pick_with(pick, None, None);
         }
 
-        /// Pick `pick` and `microphone` in the picker.
-        fn pick_with(&self, pick: CastPick, microphone: Option<RecordMicrophone>) {
+        /// Pick `pick`, `microphone` and `seconds` in the picker.
+        fn pick_with(
+            &self,
+            pick: CastPick,
+            microphone: Option<RecordMicrophone>,
+            seconds: Option<u32>,
+        ) {
             let asked = self.asked();
             self.queue.answer(
                 asked.id,
                 PortalAnswer::ScreenCast {
                     sources: vec![pick],
                     microphone,
+                    seconds,
                 },
             );
+        }
+
+        /// Waits for the recording to end with its file kept, finished.
+        fn kept(self) {
+            let file = self.folder.path().join("Screen recording.webm");
+            let (done, did, _folder) = self.done();
+            assert_eq!(done, Ok(file));
+            assert!(did.iter().any(|did| did == "finish"));
         }
 
         /// The next listing of the recording.
@@ -428,6 +540,22 @@ mod tests {
 
     /// [`recording`], by a recorder that says it encodes on `encoder`.
     fn recording_on(encoder: Result<Encoder, String>, refuse: bool) -> Recording {
+        recording_by(encoder, refuse, for_the_shell)
+    }
+
+    /// [`recording`] of `unattended`, which nobody picks.
+    fn unattended(unattended: Unattended) -> Recording {
+        recording_by(Ok(Encoder::Cpu), false, move |queue, recordings| {
+            super::unattended(queue, recordings, unattended)
+        })
+    }
+
+    /// [`recording_on`], recorded by `records`.
+    fn recording_by(
+        encoder: Result<Encoder, String>,
+        refuse: bool,
+        records: impl FnOnce(&Queue, &Recordings) -> Result<PathBuf, SystemError> + Send + 'static,
+    ) -> Recording {
         let queue = Arc::<Queue>::default();
         let (publish, published) = channel();
         queue.listen(
@@ -442,6 +570,7 @@ mod tests {
         let folder = tempfile::tempdir().expect("a temporary folder");
         let kill = Arc::new(Mutex::new(None));
         let clock = Arc::new(AtomicU64::new(1_000));
+        let step = Arc::new(AtomicU64::new(0));
         let recordings = Recordings {
             casting,
             shoot: Shots::none().shoot,
@@ -467,12 +596,13 @@ mod tests {
             encoder: Arc::new(move || encoder.clone()),
             clock: {
                 let clock = Arc::clone(&clock);
-                Arc::new(move || clock.load(Ordering::SeqCst))
+                let step = Arc::clone(&step);
+                Arc::new(move || clock.fetch_add(step.load(Ordering::SeqCst), Ordering::SeqCst))
             },
         };
         let done = {
             let queue = Arc::clone(&queue);
-            thread::spawn(move || for_the_shell(&queue, &recordings))
+            thread::spawn(move || records(&queue, &recordings))
         };
         Recording {
             done,
@@ -482,6 +612,7 @@ mod tests {
             end_cast,
             kill,
             clock,
+            step,
             folder,
         }
     }
@@ -523,13 +654,16 @@ mod tests {
                         Arrived::Msg(Request::Start {
                             stream,
                             source,
+                            part,
                             most_pixels,
                             cursor,
                             mut listener,
                             ..
                         }) => {
+                            let part = part.map(|part| format!(" of {part:?}"));
                             let _ = did.send(format!(
-                                "start {source:?} {cursor:?} at most {most_pixels:?}"
+                                "start {source:?} {cursor:?} at most {most_pixels:?}{}",
+                                part.unwrap_or_default()
                             ));
                             listener(Event::Ready {
                                 node: 42,
@@ -698,7 +832,7 @@ mod tests {
             node: Some("alsa_input.usb-mic".into()),
             own_track: true,
         };
-        recording.pick_with(monitor(), Some(microphone.clone()));
+        recording.pick_with(monitor(), Some(microphone.clone()), None);
 
         recording.did();
         assert_eq!(
@@ -781,10 +915,7 @@ mod tests {
             .send(())
             .expect("the Wayland thread runs");
 
-        let file = recording.folder.path().join("Screen recording.webm");
-        let (done, did, _folder) = recording.done();
-        assert_eq!(done, Ok(file));
-        assert!(did.iter().any(|did| did == "finish"));
+        recording.kept();
     }
 
     #[test]
@@ -817,5 +948,183 @@ mod tests {
         assert_eq!(done.map_err(|why| why.kind), Err(SystemErrorKind::Other));
         assert!(did.iter().any(|did| did == "stop"));
         assert!(!folder.path().join("Screen recording.webm").exists());
+    }
+
+    /// `source`, with its sound, no microphone and no limit.
+    fn just(source: CastPick) -> Unattended {
+        Unattended {
+            source,
+            how: How {
+                sound: true,
+                microphone: None,
+                at_most: None,
+            },
+        }
+    }
+
+    /// What the recorder of a recording into the test's file is given.
+    fn recorded(
+        recording: &Recording,
+        sound: bool,
+        microphone: Option<RecordMicrophone>,
+    ) -> String {
+        format!(
+            "record {:?}",
+            Recorded {
+                video: 42,
+                sound: sound.then(|| "domicile-sound-desk".into()),
+                microphone,
+                file: recording.folder.path().join("Screen recording.webm"),
+            }
+        )
+    }
+
+    #[test]
+    fn a_named_monitor_is_recorded_without_asking_the_shell() {
+        let recording = unattended(just(monitor()));
+
+        assert_eq!(
+            recording.did(),
+            "start Monitor(\"drm-1\") Embedded at most Some(8294400)"
+        );
+        assert_eq!(recording.did(), recorded(&recording, true, None));
+        let listed = loop {
+            let (items, capturing) = recording.published.recv_timeout(WAIT).expect("published");
+            assert!(items.is_empty(), "the shell was asked {items:?}");
+            if let Some(listed) = capturing.into_iter().next() {
+                break listed;
+            }
+        };
+        recording.queue.answer(listed.id, PortalAnswer::Stop);
+
+        let file = recording.folder.path().join("Screen recording.webm");
+        let (done, _, _folder) = recording.done();
+        assert_eq!(done, Ok(file));
+    }
+
+    #[test]
+    fn part_of_a_named_window_is_recorded_as_the_picker_would() {
+        let recording = unattended(just(CastPick::Window {
+            id: "app-3".into(),
+            area: Some(domicile_protocol::ShotRect {
+                x: 10,
+                y: 20,
+                width: 300,
+                height: 200,
+            }),
+        }));
+
+        assert_eq!(
+            recording.did(),
+            "start Window(\"app-3\") Embedded at most Some(8294400) of (10, 20, 300, 200)"
+        );
+    }
+
+    #[test]
+    fn a_region_is_recorded_without_asking_the_shell() {
+        let recording = unattended(just(CastPick::Region {
+            position: (100, 100),
+            size: (640, 480),
+        }));
+
+        assert_eq!(
+            recording.did(),
+            "start Region(Region { position: (100, 100), size: (640, 480) }) Embedded at most Some(8294400)"
+        );
+    }
+
+    #[test]
+    fn a_recording_without_sound_gives_the_recorder_no_sound_node_but_its_microphone() {
+        let microphone = RecordMicrophone {
+            node: None,
+            own_track: true,
+        };
+        let recording = unattended(Unattended {
+            how: How {
+                sound: false,
+                microphone: Some(microphone.clone()),
+                at_most: None,
+            },
+            ..just(monitor())
+        });
+        recording.did();
+
+        assert_eq!(
+            recording.did(),
+            recorded(&recording, false, Some(microphone))
+        );
+    }
+
+    #[test]
+    fn a_monitor_nobody_has_is_not_recorded_and_nothing_else_is() {
+        let recording = unattended(just(CastPick::Monitor {
+            name: "drm-9".into(),
+        }));
+
+        let (done, did, _folder) = recording.done();
+        assert_eq!(
+            done.map_err(|why| (why.kind, why.message)),
+            Err((
+                SystemErrorKind::Other,
+                "no monitor is named \"drm-9\"; the monitors are [\"drm-1\"]".into()
+            ))
+        );
+        assert!(did.try_recv().is_err(), "nothing was cast");
+    }
+
+    #[test]
+    fn a_window_nobody_has_is_not_recorded() {
+        let recording = unattended(just(CastPick::Window {
+            id: "app-9".into(),
+            area: None,
+        }));
+
+        let (done, did, _folder) = recording.done();
+        assert_eq!(done.map_err(|why| why.kind), Err(SystemErrorKind::Other));
+        assert!(did.try_recv().is_err(), "nothing was cast");
+    }
+
+    /// No time at all is used up before the recording first waits.
+    #[test]
+    fn a_recording_that_has_recorded_its_time_stops_and_keeps_its_file() {
+        let recording = unattended(Unattended {
+            how: How {
+                at_most: Some(Duration::ZERO),
+                ..just(monitor()).how
+            },
+            ..just(monitor())
+        });
+
+        recording.kept();
+    }
+
+    /// The clock moves a second each time it is read, so the recording has
+    /// recorded its second by the time it first waits.
+    #[test]
+    fn a_recording_stops_once_it_has_recorded_the_seconds_picked() {
+        let recording = recording(false);
+        recording.step.store(1_000, Ordering::SeqCst);
+        recording.pick_with(monitor(), None, Some(1));
+
+        recording.kept();
+    }
+
+    #[test]
+    fn a_paused_recording_runs_out_of_no_time() {
+        let minute = Some(Duration::from_secs(60));
+
+        assert_eq!(
+            left(minute, Timer::started(1_000), 31_000),
+            Some(Duration::from_secs(30))
+        );
+        assert_eq!(
+            left(minute, Timer::started(1_000).paused(31_000), 99_000),
+            None
+        );
+        assert_eq!(left(None, Timer::started(1_000), 31_000), None);
+        assert_eq!(
+            left(minute, Timer::started(1_000), 90_000),
+            Some(Duration::ZERO)
+        );
     }
 }

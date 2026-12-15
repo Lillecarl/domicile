@@ -286,6 +286,37 @@ impl Windows {
             })
     }
 
+    /// `source` as the screen cast picker would answer it: a window by the
+    /// id `list-windows` lists it as becomes its app id, or a browser
+    /// window's engine id and title.
+    pub fn cast_pick(&self, source: RecordedSource) -> Result<CastPick, String> {
+        match source {
+            RecordedSource::Monitor { name } => Ok(CastPick::Monitor { name }),
+            RecordedSource::Region { position, size } => Ok(CastPick::Region { position, size }),
+            RecordedSource::Window { id, area } => {
+                let native = self
+                    .apps
+                    .values()
+                    .find(|app| app.toplevel_id == id && app.mapped.is_some());
+                if let Some(app) = native {
+                    return Ok(CastPick::Window {
+                        id: app.app_id.clone(),
+                        area,
+                    });
+                }
+                self.browser_windows
+                    .iter()
+                    .find(|window| self.browser_toplevel_ids.get(&window.id) == Some(&id))
+                    .map(|window| CastPick::BrowserWindow {
+                        id: window.id.clone(),
+                        title: window.title.clone(),
+                        area,
+                    })
+                    .ok_or_else(|| format!("no window {id}; domicile list-windows lists them"))
+            }
+        }
+    }
+
     fn describe_browser_toplevel_ids(&self) -> HostMessage {
         HostMessage::BrowserToplevelIds {
             toplevel_ids: self.browser_toplevel_ids.clone(),

@@ -1402,7 +1402,7 @@ describe("answerPortalRequest", () => {
     ]);
   });
 
-  it("writes the microphone picked for the shell's own recording", () => {
+  it("writes the microphone and time picked for the shell's own recording", () => {
     const host = new FakeHost();
     const screen = CastSource.Monitor({
       description: "",
@@ -1413,14 +1413,16 @@ describe("answerPortalRequest", () => {
       host,
       4,
       PortalAnswer.ScreenCast([screen], {
-        node: "alsa_input.usb-mic",
-        ownTrack: true,
+        microphone: { node: "alsa_input.usb-mic", ownTrack: true },
       }),
     );
     answerPortalRequest(
       host,
       5,
-      PortalAnswer.ScreenCast([screen], { node: undefined, ownTrack: false }),
+      PortalAnswer.ScreenCast([screen], {
+        microphone: { node: undefined, ownTrack: false },
+        seconds: 60,
+      }),
     );
 
     expect(host.answers).toEqual([
@@ -1437,6 +1439,7 @@ describe("answerPortalRequest", () => {
         {
           kind: "screen_cast",
           microphone: { own_track: false },
+          seconds: 60,
           sources: [{ name: "drm-1", type: "monitor" }],
         },
       ],

@@ -26,8 +26,8 @@ use domicile_protocol::{
     focused_window, AdaptiveSync, ChromeMessage, ConfigKey, ConfigOverride, DeskRect, DeskShot,
     DesktopStatus, DisplayChange, DisplayHdr, DisplayInfo, DisplayTransform, EmulatedInput,
     InputConnection, InputKind, ListedDisplay, ListedInput, ListedView, ListedWindow, LogLevel,
-    LogLevels, MonitorInfo, ShellBinding, ShellCommandHelp, Subsystem, Theme, WindowAct,
-    WindowKind,
+    LogLevels, MonitorInfo, RecordedSource, ScriptedRecording, ShellBinding, ShellCommandHelp,
+    Subsystem, Theme, WindowAct, WindowKind,
 };
 
 #[test]
@@ -545,7 +545,36 @@ fn a_screen_recording_answers_with_its_file_once_it_stops() {
         reply_to(
             "{\"type\":\"screen_record\"}",
             &Desktop {
-                record: &|| Ok(Some(PathBuf::from("/home/me/Videos/rec.webm"))),
+                record: &|_| Ok(Some(PathBuf::from("/home/me/Videos/rec.webm"))),
+                ..nothing_dialed()
+            },
+        ),
+        Response::Captured {
+            file: PathBuf::from("/home/me/Videos/rec.webm")
+        }
+    );
+}
+
+#[test]
+fn a_screen_recording_passes_on_what_it_records_with_no_picker() {
+    assert_eq!(
+        reply_to(
+            "{\"type\":\"screen_record\",\"scripted\":{\"source\":{\"type\":\"monitor\",\"name\":\"DP-1\"},\"silent\":true,\"seconds\":30}}",
+            &Desktop {
+                record: &|scripted| {
+                    assert_eq!(
+                        scripted,
+                        Some(ScriptedRecording {
+                            source: RecordedSource::Monitor {
+                                name: "DP-1".into()
+                            },
+                            silent: true,
+                            microphone: None,
+                            seconds: Some(30),
+                        })
+                    );
+                    Ok(Some(PathBuf::from("/home/me/Videos/rec.webm")))
+                },
                 ..nothing_dialed()
             },
         ),
@@ -561,7 +590,7 @@ fn a_screen_recording_dismissed_or_discarded_is_canceled() {
         reply_to(
             "{\"type\":\"screen_record\"}",
             &Desktop {
-                record: &|| Ok(None),
+                record: &|_| Ok(None),
                 ..nothing_dialed()
             },
         ),
@@ -1746,7 +1775,7 @@ fn nothing_dialed() -> Desktop<'static> {
         agents: &|| panic!("only agents lists the agents"),
         stop_agent: &|_| panic!("only stop_agent stops an agent"),
         forget_agent: &|_| panic!("only forget_agent forgets an agent"),
-        record: &|| panic!("only screen_record records anything"),
+        record: &|_| panic!("only screen_record records anything"),
         send: &|_, _| panic!("only send_shell sends anything"),
         site_data: &|| panic!("only site_data lists site data"),
         theme: &|_| panic!("only theme reads or sets the theme"),

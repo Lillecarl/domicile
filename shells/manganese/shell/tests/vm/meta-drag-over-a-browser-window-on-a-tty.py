@@ -108,26 +108,59 @@ def a_click_reaches_the_page(box):
         raise AssertionError(f"a plain click missed the page: {the_page()['title']}")
 
 
+def log_lines():
+    return int(machine.succeed("wc -l </tmp/domicile.log"))
+
+
+def settled_size():
+    """The page's size once two looks a second apart agree."""
+    last = None
+    for _ in range(30):
+        now = size()
+        if now == last:
+            return now
+        last = now
+        time.sleep(1)
+    raise AssertionError(f"the page's size never settled: {last}")
+
+
+# Meta+right-drags, alternately in and back out, so a press that only now and
+# then misses its grab misses in one run.
+RESIZES = 25
+
+
 def meta_right_drag_resizes(box):
-    before = size()
-    say("meta drag right 120 80")
+    global drag_logged
+    for n in range(RESIZES):
+        before = settled_size()
+        drag_logged = log_lines()
+        # Toward the middle shrinks the window, back out grows it again.
+        sign = 1 if n % 2 == 0 else -1
+        # Every other one holds Meta a while first, as a person does.
+        held = 0 if n % 2 == 0 else 0.5
+        say(f"meta drag right {sign * 120} {sign * 80} {held}")
 
-    def shrank(_):
-        width, height = size()
-        return width <= before[0] - 60 and height <= before[1] - 40
+        def resized(_):
+            width, height = size()
+            shrunk = ((before[0] - width) * sign, (before[1] - height) * sign)
+            return shrunk[0] >= 60 and shrunk[1] >= 40
 
-    try:
-        retry(shrank, timeout=dt.timedelta(seconds=30))
-    except Exception:
-        raise AssertionError(f"Meta+right-drag did not resize: {before} -> {size()}")
-    assert titled("pressed 1"), f"the page got the Meta press: {the_page()['title']}"
+        try:
+            retry(resized, timeout=dt.timedelta(seconds=30))
+        except Exception:
+            raise AssertionError(
+                f"Meta+right-drag {n + 1} of {RESIZES} did not resize: "
+                f"{before} -> {size()}, the page's title {the_page()['title']!r}, "
+                f"what reached it {the_page()['url']!r}, the windows "
+                + machine.succeed(in_the_desk("domicile list-windows --json")))
+        assert titled("pressed 1"), f"the page got the Meta press: {the_page()['title']}"
     return settled_box("resized")
 
 
 def meta_drag_moves(box):
     left, top, right, bottom = box
     point_at((left + right) // 2, (top + bottom) // 2)
-    say("meta drag left -100 -60")
+    say("meta drag left -100 -60 0")
 
     def moved(_):
         now = blue_box("moved")
@@ -136,10 +169,15 @@ def meta_drag_moves(box):
     try:
         retry(moved, timeout=dt.timedelta(seconds=30))
     except Exception:
-        raise AssertionError(f"Meta+drag did not move: {box} -> {blue_box('moved')}")
+        raise AssertionError(
+            f"Meta+drag did not move: {box} -> {blue_box('moved')}, "
+            f"the page's title {the_page()['title']!r}, "
+            f"what reached it {the_page()['url']!r}")
     assert titled("pressed 1"), f"the page got the Meta press: {the_page()['title']}"
 
 
+# Where the log stood when the last Meta drag began, to show what followed.
+drag_logged = None
 machine.wait_for_unit("multi-user.target")
 try:
     box = a_floating_browser_window()
@@ -147,6 +185,10 @@ try:
     box = meta_right_drag_resizes(box)
     meta_drag_moves(box)
 except Exception:
+    if drag_logged is not None:
+        print("$ the log from the last Meta drag on")
+        print(machine.execute(
+            f"tail -n +{drag_logged + 1} /tmp/domicile.log | head -60 | cut -c1-200")[1])
     with tempfile.TemporaryDirectory() as directory:
         dump = os.path.join(directory, "screen.ppm")
         machine.send_monitor_command(f"screendump {dump} video0 0")

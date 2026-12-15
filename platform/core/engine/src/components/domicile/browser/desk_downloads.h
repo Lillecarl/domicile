@@ -4,6 +4,7 @@
 #ifndef COMPONENTS_DOMICILE_BROWSER_DESK_DOWNLOADS_H_
 #define COMPONENTS_DOMICILE_BROWSER_DESK_DOWNLOADS_H_
 
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -11,6 +12,7 @@
 #include "base/observer_list.h"
 #include "base/observer_list_types.h"
 #include "base/scoped_multi_source_observation.h"
+#include "components/domicile/browser/download_file_watch.h"
 #include "components/domicile/mojom/downloads.mojom.h"
 #include "components/download/public/common/download_item.h"
 
@@ -21,6 +23,7 @@ namespace domicile {
 //
 // WebViewGuest adds each download its page starts. A DownloadItem is the
 // profile's, and lives until the profile goes, so an entry outlives its page.
+// A finished download leaves the list once its file leaves its path.
 class DeskDownloads final : public download::DownloadItem::Observer {
  public:
   // A shell document listening.
@@ -55,11 +58,20 @@ class DeskDownloads final : public download::DownloadItem::Observer {
   struct Entry {
     raw_ptr<download::DownloadItem> item;
     std::string window;
+    // Its file, once it finished.
+    std::unique_ptr<DownloadFileWatch> file;
   };
 
   // download::DownloadItem::Observer:
   void OnDownloadUpdated(download::DownloadItem* item) override;
   void OnDownloadDestroyed(download::DownloadItem* item) override;
+
+  // Watches the file of `item`'s entry, which finished. Watches again if its
+  // path changed.
+  void WatchFile(download::DownloadItem* item);
+
+  // Stops listing download `id`, whose file left its path.
+  void FileGone(const std::string& id);
 
   // Stops listing the entries `drop` picks, and tells the observers.
   template <typename Predicate>

@@ -8,6 +8,9 @@
 //   ?answer=cancel               cancel (the control)
 //   ?hold=first                  never answer the first request, as a
 //                                hidden window's picker; optional
+//   ?later=<path>                with ?hold=first: choose <path> for the held
+//                                request once a finished download is
+//                                removed; optional
 //   ?prompt=accept               accept each prompt; optional
 //   ?prompt=dismiss              dismiss each prompt (the control)
 //   ?picker=choose&value=<value> choose <value> in each picker; optional
@@ -31,8 +34,13 @@
 //                                <state>:<path>:<window> per download
 //   GUARD download-removed       the finished download this page removed
 //                                left the list
+//   GUARD answered-later         the held request was answered with ?later=
+//   GUARD download-kept …        a second finished download is listed, which
+//                                this page keeps: its id
+//   GUARD download-left          the kept download left the list, which this
+//                                page never asked for
 //
-// Removes a finished download as soon as one is listed.
+// Removes the first finished download as soon as it is listed.
 //
 // The guest page logs what it received; see
 // guard-webview-file-chooser-server.py. Domicile calls `HostShell` once the module
@@ -155,6 +163,10 @@ export const HostShell = (_root, host) => {
 
   // The finished download removeDownload() was called with.
   let removed;
+  // The finished download after it, which this page never removes.
+  let kept;
+  const later = parameters.get("later");
+  let answeredLater = false;
   host.addEventListener("downloadschanged", () => {
     const listed = host.downloads;
     say(
@@ -169,6 +181,23 @@ export const HostShell = (_root, host) => {
     } else {
       if (!listed.some((download) => download.id === removed)) {
         say("download-removed");
+        if (later !== null && held !== undefined && !answeredLater) {
+          answeredLater = true;
+          held.choose([later]);
+          say("answered-later");
+        }
+      }
+      if (kept === undefined) {
+        const finished = listed.find(
+          (download) =>
+            download.state === "complete" && download.id !== removed,
+        );
+        if (finished !== undefined) {
+          kept = finished.id;
+          say(`download-kept ${kept}`);
+        }
+      } else if (!listed.some((download) => download.id === kept)) {
+        say("download-left");
       }
     }
   });

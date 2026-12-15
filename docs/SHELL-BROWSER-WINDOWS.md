@@ -967,6 +967,8 @@ sees the same one.
 - **`cancel(id)`** stops a download in progress; it leaves the list.
 - **`remove(id)`** and **`clear()`** take finished and failed downloads off
   the list. The files stay.
+- A finished download leaves the list once nothing is at its path: its file
+  was moved, renamed or deleted. The engine watches the path with inotify.
 - **`on("change")`** fires on every change, including progress.
 - Downloads from an earlier run of the engine are not listed.
 

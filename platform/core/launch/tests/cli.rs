@@ -9,8 +9,9 @@ use domicile_launch::cli::{
 use domicile_launch::commands::COMMANDS;
 use domicile_launch::power::Power;
 use domicile_protocol::{
-    DeskRect, DisplayChange, DisplayTransform, EmulatedInput, LogLevel, PointerButton, Scale,
-    Subsystem, WatchTopic, WindowAct,
+    DeskRect, DisplayChange, DisplayTransform, EmulatedInput, LogLevel, PointerButton,
+    RecordMicrophone, RecordedSource, Scale, ScriptedRecording, ShotRect, Subsystem, WatchTopic,
+    WindowAct,
 };
 
 fn run(args: &[&str]) -> Result<Invocation, CliError> {
@@ -554,7 +555,7 @@ fn screen_record_is_a_verb_that_takes_nothing() {
     assert_eq!(
         run(&["screen-record"]).unwrap(),
         Invocation::Ask {
-            request: Request::ScreenRecord
+            request: Request::ScreenRecord { scripted: None }
         }
     );
     assert_eq!(
@@ -562,6 +563,147 @@ fn screen_record_is_a_verb_that_takes_nothing() {
         Err(CliError::Extra {
             verb: "screen-record".to_string(),
             extra: "a.webm".to_string()
+        })
+    );
+}
+
+/// What `screen-record` with these flags records with no picker.
+fn recorded(flags: &[&str]) -> Result<ScriptedRecording, CliError> {
+    let mut args = vec!["screen-record"];
+    args.extend_from_slice(flags);
+    match run(&args)? {
+        Invocation::Ask {
+            request: Request::ScreenRecord {
+                scripted: Some(scripted),
+            },
+        } => Ok(scripted),
+        invocation => panic!("{flags:?} is not a scripted recording: {invocation:?}"),
+    }
+}
+
+/// `source` with its sound, no microphone and no limit.
+fn just(source: RecordedSource) -> ScriptedRecording {
+    ScriptedRecording {
+        source,
+        silent: false,
+        microphone: None,
+        seconds: None,
+    }
+}
+
+#[test]
+fn screen_record_names_what_the_picker_would_pick() {
+    assert_eq!(
+        recorded(&["--display", "DP-1"]),
+        Ok(just(RecordedSource::Monitor {
+            name: "DP-1".to_string()
+        }))
+    );
+    assert_eq!(
+        recorded(&["--window", "kD3m"]),
+        Ok(just(RecordedSource::Window {
+            id: "kD3m".to_string(),
+            area: None,
+        }))
+    );
+    assert_eq!(
+        recorded(&["--window", "kD3m", "--area", "10,20,300x200"]),
+        Ok(just(RecordedSource::Window {
+            id: "kD3m".to_string(),
+            area: Some(ShotRect {
+                x: 10,
+                y: 20,
+                width: 300,
+                height: 200,
+            }),
+        }))
+    );
+    assert_eq!(
+        recorded(&["--area", "-1920,0,1920x1080"]),
+        Ok(just(RecordedSource::Region {
+            position: (-1920, 0),
+            size: (1920, 1080),
+        }))
+    );
+}
+
+#[test]
+fn screen_record_takes_the_sound_microphone_and_time_the_picker_offers() {
+    assert_eq!(
+        recorded(&[
+            "--display",
+            "DP-1",
+            "--no-sound",
+            "--microphone",
+            "alsa_input.usb-mic",
+            "--own-track",
+            "--seconds",
+            "30"
+        ]),
+        Ok(ScriptedRecording {
+            source: RecordedSource::Monitor {
+                name: "DP-1".to_string()
+            },
+            silent: true,
+            microphone: Some(RecordMicrophone {
+                node: Some("alsa_input.usb-mic".to_string()),
+                own_track: true,
+            }),
+            seconds: Some(30),
+        })
+    );
+    assert_eq!(
+        recorded(&["--display", "DP-1", "--microphone", "default"]).map(|it| it.microphone),
+        Ok(Some(RecordMicrophone {
+            node: None,
+            own_track: false,
+        }))
+    );
+}
+
+#[test]
+fn screen_record_options_need_one_thing_to_record() {
+    for flags in [
+        &["--seconds", "30"][..],
+        &["--no-sound"],
+        &["--microphone", "default"],
+    ] {
+        assert_eq!(recorded(flags), Err(CliError::NothingToRecord), "{flags:?}");
+    }
+    for flags in [
+        &["--display", "DP-1", "--window", "kD3m"][..],
+        &["--display", "DP-1", "--area", "0,0,10x10"],
+    ] {
+        assert_eq!(
+            recorded(flags),
+            Err(CliError::TwoThingsToRecord),
+            "{flags:?}"
+        );
+    }
+    assert_eq!(
+        recorded(&["--display", "DP-1", "--own-track"]),
+        Err(CliError::OwnTrackWithoutMicrophone)
+    );
+}
+
+#[test]
+fn screen_record_says_which_flag_was_given_no_value() {
+    for (flags, flag) in [
+        (&["--display"][..], "--display"),
+        (&["--window"], "--window"),
+        (&["--area", "big"], "--area"),
+        (&["--display", "DP-1", "--microphone"], "--microphone"),
+    ] {
+        assert_eq!(
+            recorded(flags),
+            Err(CliError::NotARecordingValue { flag }),
+            "{flags:?}"
+        );
+    }
+    assert_eq!(
+        recorded(&["--display", "DP-1", "--seconds", "soon"]),
+        Err(CliError::NotSeconds {
+            said: "soon".to_string()
         })
     );
 }

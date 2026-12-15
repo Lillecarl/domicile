@@ -69,12 +69,14 @@ Every change to Domicile passes an automatic security gate that refuses code rea
 - Ctrl+L and Alt+D jump to the address field, as in Chrome. [Keys](KEYS.md#in-a-browser-window)
 - Type a profile's tag, such as `!work`, in the launcher to open a site in that profile. [The launcher](LAUNCHER.md)
 - Extensions are turned on per profile, and their keyboard shortcuts and right-click menu items work. [Extensions](BROWSER.md#extensions)
+- A finished download leaves the downloads list once you move, rename or delete its file. [Browsing](BROWSER.md)
 
 #### Screen recording
 
 - Recordings can include your microphone, mixed in or on a separate track. [Screenshots and recordings](SCREENSHOTS.md#recordings)
 - Monitors up to 5K record at full size and full frame rate when your graphics card encodes video.
 - You can screenshot or share a window on another workspace.
+- `domicile screen-record` records a monitor, a window or an area without the picker. [Screenshots and recordings](SCREENSHOTS.md#recordings)
 
 #### Desktop
 
@@ -96,6 +98,7 @@ Every change to Domicile passes an automatic security gate that refuses code rea
 - Apps reconnect after suspend, and apps that start at login open their window reliably.
 - Claude desktop 18.19841.1 and later open again.
 - VSCodium picks up your login shell's environment.
+- After a download from Claude, the next Save dialog opens in the folder you last saved to.
 
 #### Browser
 
@@ -103,6 +106,7 @@ Every change to Domicile passes an automatic security gate that refuses code rea
 - A window opened by a page uses that page's profile.
 - Dragging an image into another window drops the image, not its link.
 - Ctrl+Shift+I and Ctrl+Shift+P work with Caps Lock on.
+- Password managers such as Bitwarden offer a site's logins as soon as you click its login field.
 - Hidden tabs no longer flash the old theme when you show them.
 - Wi-Fi sign-in pages, as at a hotel, open even on slow networks.
 

@@ -1,0 +1,19 @@
+{
+  "action": {
+    "default_title": "Domicile click-activates-tab guard"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "js": ["content.js"],
+      "matches": ["http://127.0.0.1/*"],
+      "run_at": "document_end"
+    }
+  ],
+  "description": "Asks for the active tab as a page loads and as its field takes focus, as Bitwarden's login menu does, for guard-click-activates-tab.sh.",
+  "manifest_version": 3,
+  "name": "Domicile click-activates-tab guard",
+  "version": "1"
+}

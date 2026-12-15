@@ -19,8 +19,8 @@ use domicile_host::system::DisplayPower;
 use domicile_protocol::{
     focused_window, AgentReach, ChromeMessage, ConfigOverride, DeskRect, DeskShot, DesktopStatus,
     DisplayChange, EmulatedInput, KnownAgents, ListedDisplay, ListedInput, ListedWindow, LogLevels,
-    MonitorInfo, ShellBinding, ShellCommandHelp, Theme, WatchTopic, WindowAct, WindowKind,
-    SHELL_WINDOW,
+    MonitorInfo, ScriptedRecording, ShellBinding, ShellCommandHelp, Theme, WatchTopic, WindowAct,
+    WindowKind, SHELL_WINDOW,
 };
 use serde::{Deserialize, Serialize};
 
@@ -98,7 +98,9 @@ pub type Screenshot<'a> = &'a dyn Fn(Option<&Path>) -> Result<Shot, String>;
 ///
 /// [`crate::compositor_socket::screen_record`] in a desktop; a closure in
 /// tests.
-pub type ScreenRecord<'a> = &'a dyn Fn() -> Result<Option<PathBuf>, String>;
+/// It is given what to record with no picker, if anything.
+pub type ScreenRecord<'a> =
+    &'a dyn Fn(Option<ScriptedRecording>) -> Result<Option<PathBuf>, String>;
 
 /// Tells the compositor to send the shell a command, for an agent session if
 /// given.
@@ -580,7 +582,7 @@ pub fn answer(line: &str, desktop: &Desktop) -> String {
             Ok(Shot::Canceled) => Response::Canceled,
             Err(why) => Response::Refused { why },
         }),
-        Ok(Request::ScreenRecord) => to_line(&match (desktop.record)() {
+        Ok(Request::ScreenRecord { scripted }) => to_line(&match (desktop.record)(scripted) {
             Ok(Some(file)) => Response::Captured { file },
             Ok(None) => Response::Canceled,
             Err(why) => Response::Refused { why },

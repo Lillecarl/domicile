@@ -544,6 +544,18 @@ screen-record`, the Screen Record launcher entry and the SDK's
   leaves no gap in the file. Discard deletes the file and the call fails
   `Canceled`. A source that goes, such as a closed window, ends the recording
   and keeps what was recorded.
+- **It can stop itself.** The picker's answer, or a scripted recording, may
+  carry `seconds`: the recording stops and keeps its file once it has
+  recorded that long, pauses left out. An application's cast refuses it.
+- **A script names what the picker would.** The `screen_record` system call's
+  `scripted` names a monitor (any name `domicile list-displays` prints), a
+  window (its `list-windows` id, and an `area` of it), or a region of the
+  desk, with `silent`, `microphone` and `seconds`. The compositor turns the
+  window's id into the picker's answer, and
+  `portals::recording::unattended` finds it as it finds a pick: a source
+  nothing has fails before anything is cast. It is listed and controlled as
+  any recording is. `domicile screen-record --display`, `--window` and
+  `--area` send it.
 - **The toolbar is left out of the recording.** `<PortalDialogs />` draws a
   floating toolbar for it: the time, pause or resume, stop and discard. It
   calls the SDK's `hideFromCaptures`, which makes it an Element Capture

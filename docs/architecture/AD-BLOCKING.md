@@ -315,6 +315,21 @@ any of its scripts.
   `AdBlocker::ScriptletsIn` reads it and each engine, the lists', the
   user's rules' and the cookie lists', gets the scriptlets
   (`use_scriptlets`).
+- **Which lists run which.** A resource may carry a `permission`,
+  adblock-rust's mask, and a rule runs it only if its list was granted it.
+  `1` (`AdBlocker::kTrustedPermission`) marks a scriptlet that needs a
+  trusted list, as uBlock Origin's `trusted-set-cookie` and
+  `trusted-click-element` do, since it sets a cookie or clicks for the user.
+  Trust follows who publishes the list, as in uBlock Origin, which trusts
+  only its own (`trustedListPrefixes`). `AdBlocker::IsTrusted` grants it to
+  the lists uBlock Origin keys `ublock-`, such as
+  `https://ublockorigin.github.io/uAssets/filters/filters.txt`, with the
+  lists they include. Others' lists uBlock Origin serves, such as EasyList
+  in `uAssets/thirdparties/` or AdGuard's in `filters/`, its mirrors
+  (`uAssetsCDN`, `ublockorigin.pages.dev`), every other address, an
+  absolute path and `block_rules` get none, and their rules that name such
+  a scriptlet run nothing. A resource with a permission is never a
+  `$redirect` stand-in.
 - **How a page runs them.** `CosmeticsFor` asks each engine for the site's
   `injected_script`, adblock-rust's calls of the scriptlets the site's rules
   name, each wrapped in a `try`, with what they depend on. The Hide that

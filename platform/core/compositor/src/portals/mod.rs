@@ -299,15 +299,24 @@ impl Portals {
         ))
     }
 
-    /// Records what the shell picks until it stops the recording, and
-    /// returns the file. Blocks until then. See
-    /// [`domicile_portal_screencast::recording::for_the_shell`].
-    pub fn screen_record(&self) -> Result<PathBuf, SystemError> {
+    /// Records what the shell picks, or `unattended` with no picker, until
+    /// it is stopped or has recorded its time, and returns the file. Blocks
+    /// until then. See [`domicile_portal_screencast::recording`].
+    pub fn screen_record(
+        &self,
+        unattended: Option<domicile_portal_screencast::recording::Unattended>,
+    ) -> Result<PathBuf, SystemError> {
         let recordings = self.recordings.as_ref().ok_or_else(|| SystemError {
             kind: domicile_protocol::SystemErrorKind::Other,
             message: "this desktop casts nothing to record".into(),
         })?;
-        domicile_portal_screencast::recording::for_the_shell(&self.backends.queue, recordings)
+        let queue = &self.backends.queue;
+        match unattended {
+            Some(unattended) => {
+                domicile_portal_screencast::recording::unattended(queue, recordings, unattended)
+            }
+            None => domicile_portal_screencast::recording::for_the_shell(queue, recordings),
+        }
     }
 
     /// The agents the desk lets in. See [`domicile_agents::Door`].

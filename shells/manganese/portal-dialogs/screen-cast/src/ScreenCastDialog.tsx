@@ -38,6 +38,7 @@ import { ModalDialog } from "@domicile-desktop/sdk-component-library/ModalDialog
 import { Select } from "@domicile-desktop/sdk-component-library/Select";
 import { Switch } from "@domicile-desktop/sdk-component-library/Switch";
 import { MicrophoneIcon } from "@phosphor-icons/react/dist/ssr/Microphone";
+import { TimerIcon } from "@phosphor-icons/react/dist/ssr/Timer";
 import { useState } from "react";
 import { css } from "../styled-system/css";
 import { flex } from "../styled-system/patterns";
@@ -49,6 +50,18 @@ const NO_MICROPHONE = "domicile:no-microphone";
 
 /** The picker's value for the default microphone. */
 const DEFAULT_MICROPHONE = "domicile:default-microphone";
+
+/** The picker's value for a recording that runs until it is stopped. */
+const UNTIL_STOPPED = "domicile:until-stopped";
+
+/** The times a recording may stop itself after, in seconds. */
+const STOPS_AFTER = [
+  { label: "After 30 seconds", seconds: 30 },
+  { label: "After 1 minute", seconds: 60 },
+  { label: "After 5 minutes", seconds: 300 },
+  { label: "After 15 minutes", seconds: 900 },
+  { label: "After 1 hour", seconds: 3600 },
+] as const;
 
 /** {@link ScreenCastDialog}, drawn for a {@link PortalKind.ScreenCast} request. */
 export const ScreenCastPortalDialog = ({
@@ -163,14 +176,19 @@ export const ScreenCastDialog = ({
   // can be listed after the dialog opens.
   const [chosen, setMicrophone] = useState(storedMicrophone);
   const microphone = pickOf(chosen, microphones);
-  /** Answer `sources`, with the microphone picked for a recording. */
+  // Not remembered, so a recording never stops early by surprise.
+  const [seconds, setSeconds] = useState<number | undefined>(undefined);
+  /** Answer `sources`, with what was picked for a recording. */
   const answerWith = (sources: readonly CastSource[]) => {
     if (offersMicrophone) {
       storeMicrophone(microphone);
-      answer(Answer.ScreenCast(sources, recorded(microphone)));
-    } else {
-      answer(Answer.ScreenCast(sources));
     }
+    answer(
+      Answer.ScreenCast(sources, {
+        microphone: offersMicrophone ? recorded(microphone) : undefined,
+        seconds: record ? seconds : undefined,
+      }),
+    );
   };
   const screens: Offered[] = body.sources.flatMap((source) =>
     source.kind === CastSourceKind.Monitor
@@ -300,12 +318,17 @@ export const ScreenCastDialog = ({
         )}
         <SourcePicker
           below={
-            offersMicrophone ? (
-              <MicrophonePicker
-                microphones={microphones}
-                onChange={setMicrophone}
-                picked={microphone}
-              />
+            record ? (
+              <div className={recordingStyles}>
+                {offersMicrophone && (
+                  <MicrophonePicker
+                    microphones={microphones}
+                    onChange={setMicrophone}
+                    picked={microphone}
+                  />
+                )}
+                <StopPicker onChange={setSeconds} picked={seconds} />
+              </div>
             ) : undefined
           }
           caption={caption(offered, picked, dragged, part, body.region, record)}
@@ -422,6 +445,36 @@ const MicrophonePicker = ({
   );
 };
 
+/** Picks how long a recording records before it stops itself, if at all. */
+const StopPicker = ({
+  onChange,
+  picked,
+}: {
+  onChange: (seconds: number | undefined) => void;
+  picked: number | undefined;
+}) => (
+  <Field label="Stop recording">
+    <Select<string>
+      onValueChange={(value) => {
+        if (value === null) {
+          throw new Error("the stop picker unpicked its value");
+        } else {
+          onChange(value === UNTIL_STOPPED ? undefined : Number(value));
+        }
+      }}
+      options={[
+        { label: "When I stop it", value: UNTIL_STOPPED },
+        ...STOPS_AFTER.map((stop) => ({
+          label: stop.label,
+          value: String(stop.seconds),
+        })),
+      ]}
+      prefixIcon={<TimerIcon />}
+      value={picked === undefined ? UNTIL_STOPPED : String(picked)}
+    />
+  </Field>
+);
+
 /** `picked` as the picker's value. */
 const pickerValue = (picked: StoredMicrophone | undefined): string =>
   picked === undefined ? NO_MICROPHONE : (picked.node ?? DEFAULT_MICROPHONE);
@@ -451,12 +504,14 @@ const recorded = (
     ? undefined
     : { node: picked.node, ownTrack: picked.ownTrack };
 
-const microphoneStyles = flex({
+const recordingStyles = flex({
   borderTop: "1px solid {colors.border}",
   direction: "column",
   gap: 3,
   paddingBlockStart: 3,
 });
+
+const microphoneStyles = flex({ direction: "column", gap: 3 });
 
 const mutedStyles = css({ color: "muted" });
 

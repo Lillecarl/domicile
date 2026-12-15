@@ -3168,6 +3168,63 @@ describe("screen recording", () => {
     });
   });
 
+  describe("stop recording", () => {
+    const recordScreen = {
+      ...screenCast(false, MONITORS),
+      app_id: SHELL_APP_ID,
+    };
+
+    /** Record the second screen, after `pick`. */
+    const record = async (pick?: () => Promise<void> | void) => {
+      const host = new FakeHost();
+      const view = render(<PortalDialogs domicile={host.domicile} />);
+      host.push([recordScreen]);
+      await userEvent.click(screen.getByRole("radio", { name: "drm-2" }));
+      await pick?.();
+      await userEvent.click(screen.getByRole("button", { name: "Record" }));
+      view.unmount();
+      return host.answers;
+    };
+
+    it("records until it is stopped unless a time is picked, each time", async () => {
+      const timed = await record(async () => {
+        await userEvent.click(
+          screen.getByRole("combobox", { name: "Stop recording" }),
+        );
+        await userEvent.click(
+          await screen.findByRole("option", { name: "After 5 minutes" }),
+        );
+      });
+      const again = await record(() => {
+        expect(
+          screen.getByRole("combobox", { name: "Stop recording" }).textContent,
+        ).toContain("When I stop it");
+      });
+
+      expect([timed[0]?.[1], again[0]?.[1]]).toEqual([
+        {
+          kind: "screen_cast",
+          seconds: 300,
+          sources: [{ name: "drm-2", type: "monitor" }],
+        },
+        {
+          kind: "screen_cast",
+          sources: [{ name: "drm-2", type: "monitor" }],
+        },
+      ]);
+    });
+
+    it("offers no time to an application's cast", () => {
+      const host = new FakeHost();
+      render(<PortalDialogs domicile={host.domicile} />);
+      host.push([screenCast(false, MONITORS)]);
+
+      expect(
+        screen.queryByRole("combobox", { name: "Stop recording" }),
+      ).not.toBeInTheDocument();
+    });
+  });
+
   it("shows a toolbar timing the recording, not an indicator row", () => {
     setSystemTime(new Date(100_000));
     const host = new FakeHost();

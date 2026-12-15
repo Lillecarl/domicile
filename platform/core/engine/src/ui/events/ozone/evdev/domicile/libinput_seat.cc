@@ -7,8 +7,11 @@
 #include <fcntl.h>
 #include <unistd.h>
 
+#include <cstdint>
+#include <optional>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "base/check.h"
 #include "base/compiler_specific.h"
@@ -18,8 +21,49 @@
 #include "base/posix/safe_strerror.h"
 #include "base/strings/stringprintf.h"
 #include "base/task/current_thread.h"
+#include "ui/events/ozone/evdev/domicile/in_time_order.h"
 
 namespace ui {
+
+namespace {
+
+// When `event` happened, in microseconds of the clock evdev stamps input
+// with, or `std::nullopt` for an event about a device rather than input.
+// libinput numbers each kind's events in its own hundred (pointer 400s,
+// touch 500s...), so this goes by the hundred, not by name: the libinput
+// Chromium builds against lacks the newer names, and a kind's getter logs a
+// client bug when handed another kind.
+std::optional<uint64_t> TimeOf(libinput_event* event) {
+  const int type = libinput_event_get_type(event);
+  switch (type - type % 100) {
+    case LIBINPUT_EVENT_KEYBOARD_KEY:
+      return libinput_event_keyboard_get_time_usec(
+          libinput_event_get_keyboard_event(event));
+    case LIBINPUT_EVENT_POINTER_MOTION:
+      return libinput_event_pointer_get_time_usec(
+          libinput_event_get_pointer_event(event));
+    case LIBINPUT_EVENT_TOUCH_DOWN:
+      return libinput_event_touch_get_time_usec(
+          libinput_event_get_touch_event(event));
+    case LIBINPUT_EVENT_TABLET_TOOL_AXIS:
+      return libinput_event_tablet_tool_get_time_usec(
+          libinput_event_get_tablet_tool_event(event));
+    case LIBINPUT_EVENT_TABLET_PAD_BUTTON:
+      return libinput_event_tablet_pad_get_time_usec(
+          libinput_event_get_tablet_pad_event(event));
+    case LIBINPUT_EVENT_GESTURE_SWIPE_BEGIN:
+      return libinput_event_gesture_get_time_usec(
+          libinput_event_get_gesture_event(event));
+    case LIBINPUT_EVENT_SWITCH_TOGGLE:
+      return libinput_event_switch_get_time_usec(
+          libinput_event_get_switch_event(event));
+    default:
+      // A device added or removed.
+      return std::nullopt;
+  }
+}
+
+}  // namespace
 
 LibInputSeat::LibInputSeat()
     : context_(libinput_path_create_context(&interface_, this)),
@@ -129,14 +173,22 @@ void LibInputSeat::LogHandler(libinput* context,
 
 void LibInputSeat::OnFileCanReadWithoutBlocking(int fd) {
   CHECK_EQ(libinput_dispatch(context_), 0);
+  // Every device's input since the last dispatch, handed out by when it
+  // happened rather than device by device. See `InTimeOrder`.
+  std::vector<libinput_event*> events;
+  std::vector<std::optional<uint64_t>> times;
   while (auto* event = libinput_get_event(context_)) {
-    auto handler = handlers_.find(libinput_event_get_device(event));
+    events.push_back(event);
+    times.push_back(TimeOf(event));
+  }
+  for (const size_t i : InTimeOrder(times)) {
+    auto handler = handlers_.find(libinput_event_get_device(events[i]));
     // Device-added/removed events and events queued before attach have no
     // converter subscription.
     if (handler != handlers_.end()) {
-      handler->second.Run(event);
+      handler->second.Run(events[i]);
     }
-    libinput_event_destroy(event);
+    libinput_event_destroy(events[i]);
   }
 }
 

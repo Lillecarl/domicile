@@ -640,6 +640,7 @@ const wireAnswer = (answer: PortalAnswer): WireAnswer => {
                 own_track: answer.microphone.ownTrack,
               },
             }),
+        ...(answer.seconds === undefined ? {} : { seconds: answer.seconds }),
         sources: answer.sources.map((source) => wireSource(source)),
       };
     case PortalAnswerKind.Stop:

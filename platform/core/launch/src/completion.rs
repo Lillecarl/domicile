@@ -231,7 +231,41 @@ fn takes(verb: &str) -> Option<Takes> {
         rest: None,
     };
     Some(match verb {
-        "which-shell" | "lock" | "power-off" | "reboot" | "log-out" | "screen-record" => NOTHING,
+        "which-shell" | "lock" | "power-off" | "reboot" | "log-out" => NOTHING,
+        "screen-record" => Takes {
+            flags: &[
+                Flag {
+                    name: "--display",
+                    value: Some(Value::Display),
+                },
+                Flag {
+                    name: "--window",
+                    value: Some(Value::Window),
+                },
+                Flag {
+                    name: "--area",
+                    value: Some(Value::Free),
+                },
+                Flag {
+                    name: "--no-sound",
+                    value: None,
+                },
+                Flag {
+                    name: "--microphone",
+                    value: Some(Value::Free),
+                },
+                Flag {
+                    name: "--own-track",
+                    value: None,
+                },
+                Flag {
+                    name: "--seconds",
+                    value: Some(Value::Free),
+                },
+            ],
+            args: &[],
+            rest: None,
+        },
         "load-shell" => one(&[Value::Shell]),
         "dev" | "check-config" => one(&[Value::File]),
         "load-extension" => one(&[Value::Directory]),

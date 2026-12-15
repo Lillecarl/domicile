@@ -17,6 +17,7 @@
 #include "base/no_destructor.h"
 #include "base/time/time.h"
 #include "base/timer/timer.h"
+#include "components/domicile/ad_blocking/ad_blocker.h"
 
 class GURL;
 
@@ -31,8 +32,6 @@ class URLLoaderFactoryBuilder;
 }  // namespace network
 
 namespace domicile {
-
-class AdBlocker;
 
 // The desk's ad and tracker blocking: the config's filter lists, cookie
 // banner lists and scriptlets, kept up to date, built into one AdBlocker,
@@ -107,8 +106,10 @@ class AdBlocking {
   std::vector<std::string> AllLists() const;
   // Whether `list` is one the config names.
   bool Names(const std::string& list) const;
-  // The texts in hand of `lists`, in their order.
-  std::vector<std::string> TextsOf(const std::vector<std::string>& lists) const;
+  // The texts in hand of `lists`, in their order, each trusted when its
+  // address is (AdBlocker::IsTrusted).
+  std::vector<AdBlocker::List> TextsOf(
+      const std::vector<std::string>& lists) const;
 
   void Started(int generation, Read read);
   // Builds the blocker from the texts in hand, for `generation`.

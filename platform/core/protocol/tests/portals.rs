@@ -743,6 +743,7 @@ fn the_shell_answers_its_own_recording_with_a_microphone() {
                 node: Some("alsa_input.usb-mic".into()),
                 own_track: true,
             }),
+            seconds: None,
         }
     );
     assert_eq!(
@@ -753,6 +754,24 @@ fn the_shell_answers_its_own_recording_with_a_microphone() {
                 node: None,
                 own_track: false,
             }),
+            seconds: None,
+        }
+    );
+}
+
+#[test]
+fn the_shell_answers_its_own_recording_with_how_long_it_records() {
+    let line =
+        r#"{"kind":"screen_cast","sources":[{"type":"monitor","name":"drm-1"}],"seconds":60}"#;
+
+    assert_eq!(
+        serde_json::from_str::<PortalAnswer>(line).expect("the SDK's own wire form"),
+        PortalAnswer::ScreenCast {
+            sources: vec![CastPick::Monitor {
+                name: "drm-1".into(),
+            }],
+            microphone: None,
+            seconds: Some(60),
         }
     );
 }
@@ -790,6 +809,7 @@ fn the_shell_answers_a_screen_cast_with_the_sources_picked() {
             },
         ],
         microphone: None,
+        seconds: None,
     };
 
     assert_eq!(

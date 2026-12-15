@@ -29,6 +29,11 @@ void MarkElectronDownload(download::DownloadItem& item,
 // Whether `item` is marked as an app's download.
 bool IsElectronAppDownload(const download::DownloadItem& item);
 
+// Whether `item`'s app said where it goes, rather than leaving it to the
+// user's picker. Such a download leaves the folder the picker opens in as it
+// was: the app's own folder is not where the user saves.
+bool ElectronAppPlacedDownload(const download::DownloadItem& item);
+
 // Asks the will-download of the session whose app's download `item` is where
 // it goes, reading `suggested_path`'s name. `decided` runs once with the
 // answer: a cancel when the app has gone. From

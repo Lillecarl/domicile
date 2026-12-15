@@ -4,8 +4,10 @@
 #include "components/domicile/browser/desk_downloads.h"
 
 #include <algorithm>
+#include <memory>
 
 #include "base/files/file_path.h"
+#include "base/functional/bind.h"
 #include "base/logging.h"
 #include "base/no_destructor.h"
 #include "base/notreached.h"
@@ -74,7 +76,7 @@ void DeskDownloads::Drop(Predicate drop) {
 
 void DeskDownloads::Add(download::DownloadItem* item,
                         const std::string& window) {
-  entries_.push_back({item, window});
+  entries_.push_back({.item = item, .window = window});
   observations_.AddObservation(item);
   // Logged for guard-webview-download.sh.
   LOG(INFO) << "domicile: the desk listed a download from browser window \""
@@ -128,14 +130,46 @@ void DeskDownloads::RemoveObserver(Observer* observer) {
 }
 
 void DeskDownloads::OnDownloadUpdated(download::DownloadItem* item) {
-  if (item->GetState() == download::DownloadItem::CANCELLED) {
-    // Never listed again, so not kept.
-    Drop([item](const download::DownloadItem& listed) {
-      return &listed == item;
-    });
-  } else {
-    Changed();
+  switch (item->GetState()) {
+    case download::DownloadItem::IN_PROGRESS:
+    case download::DownloadItem::INTERRUPTED:
+      Changed();
+      break;
+    case download::DownloadItem::COMPLETE:
+      WatchFile(item);
+      Changed();
+      break;
+    case download::DownloadItem::CANCELLED:
+      // Never listed again, so not kept.
+      Drop([item](const download::DownloadItem& listed) {
+        return &listed == item;
+      });
+      break;
+    case download::DownloadItem::MAX_DOWNLOAD_STATE:
+      NOTREACHED();
   }
+}
+
+void DeskDownloads::WatchFile(download::DownloadItem* item) {
+  auto entry = std::ranges::find_if(
+      entries_, [item](const Entry& entry) { return entry.item == item; });
+  const base::FilePath& path = item->GetTargetFilePath();
+  if (entry->file == nullptr || entry->file->path() != path) {
+    // Unretained: the entry owns the watch, which never runs `gone` once
+    // destroyed, and DeskDownloads is never destroyed.
+    entry->file = std::make_unique<DownloadFileWatch>(
+        path, base::BindOnce(&DeskDownloads::FileGone, base::Unretained(this),
+                             item->GetGuid()));
+  }
+}
+
+void DeskDownloads::FileGone(const std::string& id) {
+  VLOG(1) << "domicile: a finished download's file left its path, so the "
+             "desk stopped listing it.";
+  // Destroys the watch that called this.
+  Drop([&id](const download::DownloadItem& item) {
+    return item.GetGuid() == id;
+  });
 }
 
 void DeskDownloads::OnDownloadDestroyed(download::DownloadItem* item) {

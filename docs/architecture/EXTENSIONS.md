@@ -377,7 +377,7 @@ its menu and popup panel in `shells/manganese/bar-modules/tray/src/`.
 |---|---|
 | Tab | A `WebViewGuest` with view type `kTabContents` |
 | Window | One `DomicileWindowController : extensions::WindowController` in `WindowControllerList`. Its tabs are the live guests in creation order. |
-| Active tab | The guest whose element last took focus. Extension pages (popup windows, action popups) never become the active tab. |
+| Active tab | The guest that last took the user's focus. The browser's own focus change makes it the active tab, which a press does before the page sees it, so a content script that asks for the active tab on focus gets its own page; its element taking focus does too. An agent's input never does: it gives a page focus of its own and leaves the user's where it is. Extension pages (popup windows, action popups) never become the active tab. |
 
 Patch 0056 attaches helpers to every tab guest on creation:
 

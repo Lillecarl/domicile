@@ -9,6 +9,7 @@
 #include <utility>
 
 #include "base/check.h"
+#include "base/functional/bind.h"
 #include "base/logging.h"
 #include "base/memory/raw_ref.h"
 #include "base/notreached.h"
@@ -103,10 +104,22 @@ class ElectronDownloadMark final : public base::SupportsUserData::Data,
     }
     // A download asked again, as after a name conflict, is a new
     // will-download, as it would be in Electron.
-    number_ =
-        session_->AskDownload(window_, DetailsOf(*item_, suggested_path),
-                              weak_factory_.GetWeakPtr(), std::move(decided));
+    number_ = session_->AskDownload(
+        window_, DetailsOf(*item_, suggested_path), weak_factory_.GetWeakPtr(),
+        base::BindOnce(
+            [](base::WeakPtr<ElectronDownloadMark> mark,
+               base::OnceCallback<void(ElectronDownloadAnswer)> decided,
+               ElectronDownloadAnswer answer) {
+              if (mark) {
+                mark->placed_ = answer.path.has_value();
+              }
+              std::move(decided).Run(std::move(answer));
+            },
+            weak_factory_.GetWeakPtr(), std::move(decided)));
   }
+
+  // Whether the app's last answer said where it goes.
+  bool placed() const { return placed_; }
 
   // download::DownloadItem::Observer:
   void OnDownloadUpdated(download::DownloadItem* item) override {
@@ -130,6 +143,7 @@ class ElectronDownloadMark final : public base::SupportsUserData::Data,
   const std::string window_;
   // The number the app knows it by, once asked.
   std::optional<int> number_;
+  bool placed_ = false;
   base::ScopedObservation<download::DownloadItem,
                           download::DownloadItem::Observer>
       observation_{this};
@@ -147,6 +161,12 @@ void MarkElectronDownload(download::DownloadItem& item,
 
 bool IsElectronAppDownload(const download::DownloadItem& item) {
   return item.GetUserData(kMarkKey) != nullptr;
+}
+
+bool ElectronAppPlacedDownload(const download::DownloadItem& item) {
+  const auto* mark =
+      static_cast<const ElectronDownloadMark*>(item.GetUserData(kMarkKey));
+  return mark != nullptr && mark->placed();
 }
 
 void AskElectronAppWhereDownloadGoes(

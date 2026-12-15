@@ -110,6 +110,7 @@ fn run(socket: &Path, wanted: &Wanted) -> Result<(), String> {
             answer: PortalAnswer::ScreenCast {
                 sources: vec![pick],
                 microphone: None,
+                seconds: None,
             },
         })
         .map_err(|why| why.to_string())?;

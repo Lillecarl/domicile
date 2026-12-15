@@ -51,6 +51,9 @@ run_block() { # $1 NEGATIVE, then NAME=value overrides
   SAW_COUNTED=1
   SAW_FINISHED=1
   SAW_FORGOTTEN=1
+  SAW_KEPT=1
+  SAW_KEPT_WHILE_THERE=1
+  SAW_LEFT=1
   NEGATIVE="$1"
   shift
   for override in "$@"; do
@@ -82,7 +85,7 @@ blames() { # $1 word, then the args verdict takes
 }
 
 # The control's readings: the shell canceled, so nothing was saved.
-CONTROL="SAVED=0 SAVED_ANYWHERE=0 SAW_GUEST_COUNTED=0 SAW_COUNTED=0 SAW_FINISHED=0 SAW_FORGOTTEN=0"
+CONTROL="SAVED=0 SAVED_ANYWHERE=0 SAW_GUEST_COUNTED=0 SAW_COUNTED=0 SAW_FINISHED=0 SAW_FORGOTTEN=0 SAW_KEPT=0 SAW_KEPT_WHILE_THERE=0 SAW_LEFT=0"
 
 echo "a run that never got as far as measuring anything"
 # shellcheck disable=SC2086
@@ -140,6 +143,17 @@ expect "a finished download the shell could not remove is a failure" "fail" \
   "$(verdict 0 SAW_FORGOTTEN=0)"
 expect "a finished download the shell could not remove names the call" "yes" \
   "$(blames "removeDownload" 0 SAW_FORGOTTEN=0)"
+
+echo
+echo "a finished download whose file moves"
+expect "a held download never listed as finished is a failure" "fail" \
+  "$(verdict 0 SAW_KEPT=0 SAW_KEPT_WHILE_THERE=0 SAW_LEFT=0)"
+expect "a download dropped while its file was there names the first look" "yes" \
+  "$(blames "Look in" 0 SAW_KEPT_WHILE_THERE=0)"
+expect "a moved download still listed is a failure" "fail" \
+  "$(verdict 0 SAW_LEFT=0)"
+expect "a moved download still listed names the watch" "yes" \
+  "$(blames "DownloadFileWatch" 0 SAW_LEFT=0)"
 
 echo
 echo "the control run — a shell that cancels"

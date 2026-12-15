@@ -16,7 +16,7 @@ use std::collections::HashSet;
 
 use adblock::lists::{ExpiresInterval, FilterSet, ParseOptions, RuleTypes};
 use adblock::request::Request;
-use adblock::resources::{MimeType, Resource, ResourceType};
+use adblock::resources::{MimeType, PermissionMask, Resource, ResourceType};
 use adblock::url_parser::{set_domain_resolver, ResolvesDomain};
 use adblock::Engine;
 
@@ -67,6 +67,9 @@ mod ffi {
         /// Its text, in base64.
         content: String,
         dependencies: Vec<String>,
+        /// The permission a list needs for its rules to run it, as
+        /// adblock-rust's mask: 0 for none.
+        permission: u8,
     }
 
     unsafe extern "C++" {
@@ -86,7 +89,9 @@ mod ffi {
         fn new_filter_set() -> Box<FilterSetBuilder>;
         /// Adds a filter list's text, in Adblock Plus and uBlock Origin
         /// syntax. Rules it cannot read are left out, as Brave leaves them.
-        fn add_list(self: &mut FilterSetBuilder, text: &str);
+        /// `permission` is what the list is granted, as adblock-rust's mask:
+        /// its `##+js(...)` rules run only the scriptlets that need no more.
+        fn add_list(self: &mut FilterSetBuilder, text: &str, permission: u8);
         /// The engine for every list added. Slow: a few hundred milliseconds
         /// for EasyList and EasyPrivacy.
         fn build(builder: Box<FilterSetBuilder>) -> Box<FilterEngine>;
@@ -203,9 +208,13 @@ fn new_filter_set() -> Box<FilterSetBuilder> {
 }
 
 impl FilterSetBuilder {
-    fn add_list(&mut self, text: &str) {
+    fn add_list(&mut self, text: &str, permission: u8) {
         let split = split_popup_rules(text);
-        let options = ParseOptions { rule_types: RuleTypes::All, ..ParseOptions::default() };
+        let options = ParseOptions {
+            rule_types: RuleTypes::All,
+            permissions: PermissionMask::from_bits(permission),
+            ..ParseOptions::default()
+        };
         self.requests.add_filter_list(split.requests, options);
         let network = ParseOptions { rule_types: RuleTypes::NetworkOnly, ..ParseOptions::default() };
         self.popups.add_filter_list(split.popups, network);
@@ -571,7 +580,7 @@ impl FilterEngine {
             kind: ResourceType::Mime(MimeType::from(scriptlet.kind.as_str())),
             content: scriptlet.content.clone(),
             dependencies: scriptlet.dependencies.clone(),
-            permission: Default::default(),
+            permission: PermissionMask::from_bits(scriptlet.permission),
         }));
     }
 

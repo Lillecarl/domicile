@@ -7,8 +7,8 @@ use std::path::PathBuf;
 use domicile_protocol::{
     AgentReach, ConfigKey, ConfigOverride, DeskRect, DeskShot, DesktopStatus, DisplayChange,
     EmulatedInput, HostMessage, KnownAgents, ListedDisplay, ListedInput, ListedWindow, LogLevel,
-    LogLevels, MonitorInfo, Scale, ShellBinding, ShellCommandHelp, Subsystem, Theme, WatchTopic,
-    WindowAct,
+    LogLevels, MonitorInfo, Scale, ScriptedRecording, ShellBinding, ShellCommandHelp, Subsystem,
+    Theme, WatchTopic, WindowAct,
 };
 use serde::{Deserialize, Serialize};
 
@@ -101,9 +101,13 @@ pub enum Request {
     /// The client makes the path absolute, as for `LoadShell`. See
     /// `SystemRequest::Screenshot` for where the interactive one is saved.
     Screenshot { file: Option<PathBuf> },
-    /// Record the screen: the shell's picker, then until the user stops the
-    /// recording. See `SystemRequest::ScreenRecord`.
-    ScreenRecord,
+    /// Record the screen: the shell's picker, or what `scripted` names with
+    /// no picker, until the recording is stopped. See
+    /// `SystemRequest::ScreenRecord`.
+    ScreenRecord {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        scripted: Option<ScriptedRecording>,
+    },
     /// Send this command to the shell, as a `send-shell` keybinding would,
     /// for agent session `agent` if given. See `SystemRequest::SendShell`.
     SendShell {

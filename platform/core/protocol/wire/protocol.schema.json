@@ -6765,7 +6765,7 @@
           ]
         },
         {
-          "description": "The user picked these sources in a [`PortalKind::ScreenCast`], and,\nfor the shell's own recording, a microphone to record beside them.\nAn application's cast takes no microphone.",
+          "description": "The user picked these sources in a [`PortalKind::ScreenCast`], and,\nfor the shell's own recording, a microphone to record beside them and\nhow many seconds to record before it stops itself, pauses left out.\nAn application's cast takes neither.",
           "type": "object",
           "properties": {
             "kind": {
@@ -6781,6 +6781,14 @@
                   "type": "null"
                 }
               ]
+            },
+            "seconds": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint32",
+              "minimum": 0
             },
             "sources": {
               "type": "array",
@@ -7724,6 +7732,101 @@
         "own_track"
       ]
     },
+    "RecordedSource": {
+      "description": "What a [`ScriptedRecording`] records, named as `domicile list-displays`\nand `domicile list-windows` name it.",
+      "oneOf": [
+        {
+          "description": "The monitor with this `wl_output` name.",
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "monitor"
+            }
+          },
+          "required": [
+            "type",
+            "name"
+          ]
+        },
+        {
+          "description": "The native or browser window `list-windows` lists with this id.",
+          "type": "object",
+          "properties": {
+            "area": {
+              "description": "Part of it alone, as a [`CastPick::Window`]'s `area`. All of it\nwhen `None`.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ShotRect"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "id": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "window"
+            }
+          },
+          "required": [
+            "type",
+            "id"
+          ]
+        },
+        {
+          "description": "A rectangle of the desktop, in logical pixels.",
+          "type": "object",
+          "properties": {
+            "position": {
+              "type": "array",
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "integer",
+                  "format": "int32"
+                },
+                {
+                  "type": "integer",
+                  "format": "int32"
+                }
+              ]
+            },
+            "size": {
+              "type": "array",
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "integer",
+                  "format": "int32"
+                },
+                {
+                  "type": "integer",
+                  "format": "int32"
+                }
+              ]
+            },
+            "type": {
+              "type": "string",
+              "const": "region"
+            }
+          },
+          "required": [
+            "type",
+            "position",
+            "size"
+          ]
+        }
+      ]
+    },
     "RememberedAgent": {
       "description": "An agent the user let reach the whole desk without asking again, until\n[`SystemRequest::ForgetAgent`].",
       "type": "object",
@@ -7846,6 +7949,41 @@
         "sources",
         "region",
         "browser_windows"
+      ]
+    },
+    "ScriptedRecording": {
+      "description": "A [`SystemRequest::ScreenRecord`] made with no picker: what the picker\nwould answer, and whether to leave the sound out.",
+      "type": "object",
+      "properties": {
+        "microphone": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RecordMicrophone"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "seconds": {
+          "description": "Stops the recording once it has recorded this long, pauses left out.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "silent": {
+          "description": "Leaves the source's sound out. The microphone is still recorded.",
+          "type": "boolean"
+        },
+        "source": {
+          "$ref": "#/$defs/RecordedSource"
+        }
+      },
+      "required": [
+        "source"
       ]
     },
     "ShellBinding": {
@@ -9420,12 +9558,22 @@
           ]
         },
         {
-          "description": "Record what the user picks in the shell's [`PortalKind::ScreenCast`]\npicker, asked by [`SHELL_APP_ID`], to a WebM in the videos directory.\nListed as a [`CapturingKind::Recording`] while it runs. Answered with\n[`SystemReply::Saved`] once the user stops it, or\n[`SystemErrorKind::Canceled`] when the picker is dismissed or the\nrecording discarded. `domicile screen-record` sends this.",
+          "description": "Record what the user picks in the shell's [`PortalKind::ScreenCast`]\npicker, asked by [`SHELL_APP_ID`], to a WebM in the videos directory.\nListed as a [`CapturingKind::Recording`] while it runs. Answered with\n[`SystemReply::Saved`] once the user stops it, or\n[`SystemErrorKind::Canceled`] when the picker is dismissed or the\nrecording discarded. `domicile screen-record` sends this.\n\nWith `scripted`, records what it names with no picker: a source\nnothing has fails at once.",
           "type": "object",
           "properties": {
             "call": {
               "type": "string",
               "const": "screen_record"
+            },
+            "scripted": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ScriptedRecording"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           },
           "required": [

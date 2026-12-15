@@ -644,7 +644,9 @@ The host carries out the webContents members that act on the page with
   `cancel()`, or neither, and the shell's picker asks, as Electron's save
   dialog does. Then `download_updated` says how it goes, which the item emits
   as `updated` and, once done, `done`; `pause`, `resume` and `cancel` go back
-  as `download_control`. An app that goes first cancels the downloads it
+  as `download_control`. A download the app places leaves the folder the
+  picker opens in as it was (patch 0331), as Claude stages its downloads in a
+  folder of its own. An app that goes first cancels the downloads it
   never answered
   ([`electron_downloads.h`](../../platform/core/engine/src/components/domicile/browser/electron_downloads.h),
   `src/electron/downloads.ts`). Not yet: `session.downloadURL`,

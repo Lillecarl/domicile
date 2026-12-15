@@ -15,8 +15,9 @@ use domicile_host::system::{
 use domicile_launch::handshake::Handshake;
 use domicile_protocol::{
     named_window, negotiate, AgentReach, ChromeMessage, DeskRect, DeskShot, DisplayChange,
-    EmulatedInput, HostMessage, KnownAgents, SystemError, SystemErrorKind, SystemReply,
-    SystemRequest, Theme, WindowAct, ASKING_FOR_A_WINDOW, PROTOCOL_VERSION, WINDOW_FLAG,
+    EmulatedInput, HostMessage, KnownAgents, RecordedSource, SystemError, SystemErrorKind,
+    SystemReply, SystemRequest, Theme, WindowAct, ASKING_FOR_A_WINDOW, PROTOCOL_VERSION,
+    WINDOW_FLAG,
 };
 use tracing::{debug, error, info, warn};
 
@@ -265,6 +266,38 @@ impl Drop for TouchOwner<'_> {
     }
 }
 
+/// `scripted` as the screen cast picker would answer it, with the displays
+/// and windows `hub` lists: a display by any of its names, as
+/// [`output_named`] finds it. One nothing lists fails as not found.
+fn unattended(
+    hub: &ChromeHub,
+    scripted: domicile_protocol::ScriptedRecording,
+) -> Result<domicile_portal_screencast::recording::Unattended, SystemError> {
+    let host = hub.host.lock().unwrap();
+    let source = match scripted.source {
+        RecordedSource::Monitor { name } => host
+            .desktop
+            .display_named(&name)
+            .map(|name| RecordedSource::Monitor { name: name.into() }),
+        source => Ok(source),
+    }
+    .and_then(|source| host.windows.cast_pick(source))
+    .map_err(|message| SystemError {
+        kind: SystemErrorKind::NotFound,
+        message,
+    })?;
+    Ok(domicile_portal_screencast::recording::Unattended {
+        source,
+        how: domicile_portal_screencast::recording::How {
+            sound: !scripted.silent,
+            microphone: scripted.microphone,
+            at_most: scripted
+                .seconds
+                .map(|seconds| std::time::Duration::from_secs(seconds.into())),
+        },
+    })
+}
+
 fn read_chrome_messages(
     hub: &Arc<ChromeHub>,
     stream: UnixStream,
@@ -304,8 +337,13 @@ fn read_chrome_messages(
         move |file| portals.screenshot(file)
     })
     .recording_with({
-        let portals = hub.portals.clone();
-        move || portals.screen_record()
+        let hub = hub.clone();
+        move |scripted| {
+            let unattended = scripted
+                .map(|scripted| unattended(&hub, scripted))
+                .transpose()?;
+            hub.portals.screen_record(unattended)
+        }
     })
     .letting_agents_in(HubAgents { hub: hub.clone() })
     .previewing_with({

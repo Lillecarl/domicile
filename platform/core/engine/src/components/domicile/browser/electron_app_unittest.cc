@@ -22,8 +22,12 @@
 #include "base/test/bind.h"
 #include "base/types/expected.h"
 #include "base/values.h"
+#include "components/domicile/browser/electron_downloads.h"
+#include "components/download/public/common/mock_download_item.h"
+#include "testing/gmock/include/gmock/gmock.h"
 #include "testing/gtest/include/gtest/gtest.h"
 #include "url/gurl.h"
+#include "url/origin.h"
 
 namespace domicile {
 namespace {
@@ -2061,6 +2065,62 @@ TEST_F(ElectronAppTest, AnAppPausesResumesAndCancelsItsDownload) {
   EXPECT_EQ(control.done,
             (std::vector<std::string>{"pause", "resume", "cancel"}));
   EXPECT_EQ(sent_.size(), 1u);
+}
+
+// A download item with what will-download reads of it.
+class AppDownloadItem : public download::MockDownloadItem {
+ public:
+  AppDownloadItem() {
+    ON_CALL(*this, GetURL()).WillByDefault(testing::ReturnRef(url_));
+    ON_CALL(*this, GetUrlChain()).WillByDefault(testing::ReturnRef(chain_));
+    ON_CALL(*this, GetRequestInitiator())
+        .WillByDefault(testing::ReturnRef(initiator_));
+    ON_CALL(*this, GetLastModifiedTime())
+        .WillByDefault(testing::ReturnRef(empty_));
+    ON_CALL(*this, GetETag()).WillByDefault(testing::ReturnRef(empty_));
+  }
+
+ private:
+  const GURL url_{"https://files.test/a.csv"};
+  const std::vector<GURL> chain_{url_};
+  const std::optional<url::Origin> initiator_;
+  const std::string empty_;
+};
+
+TEST_F(ElectronAppTest, ADownloadItsAppPlacesLeavesThePickersFolder) {
+  Hello();
+  app_->Take(kOpenOwn);
+  testing::NiceMock<AppDownloadItem> item;
+  MarkElectronDownload(item, desk_.sessions.at("10"), "10");
+  std::optional<ElectronDownloadAnswer> answer;
+
+  AskElectronAppWhereDownloadGoes(item, base::FilePath("/home/me/a.csv"),
+                                  Into(answer));
+  EXPECT_FALSE(ElectronAppPlacedDownload(item));
+  // Claude stages its downloads in a folder of its own.
+  app_->Take(R"({"type":"download_answer","download":1,)"
+             R"("path":"/home/me/.config/Claude/downloads-under-way/0b5e"})");
+
+  EXPECT_TRUE(answer.has_value());
+  EXPECT_TRUE(ElectronAppPlacedDownload(item));
+}
+
+TEST_F(ElectronAppTest, ADownloadTheUserPlacesMovesThePickersFolder) {
+  Hello();
+  app_->Take(kOpenOwn);
+  testing::NiceMock<AppDownloadItem> item;
+  MarkElectronDownload(item, desk_.sessions.at("10"), "10");
+  std::optional<ElectronDownloadAnswer> answer;
+  testing::NiceMock<AppDownloadItem> unmarked;
+
+  AskElectronAppWhereDownloadGoes(item, base::FilePath("/home/me/a.csv"),
+                                  Into(answer));
+  // The app said nowhere: the user's picker asks.
+  app_->Take(R"({"type":"download_answer","download":1})");
+
+  EXPECT_TRUE(answer.has_value());
+  EXPECT_FALSE(ElectronAppPlacedDownload(item));
+  EXPECT_FALSE(ElectronAppPlacedDownload(unmarked));
 }
 
 TEST_F(ElectronAppTest, ADownloadThatIsGoneIgnoresTheApp) {

@@ -35,8 +35,8 @@ use std::time::{Duration, UNIX_EPOCH};
 
 use domicile_protocol::{
     named_window, AgentReach, Bus, DirEntry, FileType, HostMessage, InhibitorAction, KeymapChoice,
-    KnownAgents, PreviewedWindow, Scale, Signal, Stream, SystemEnd, SystemError, SystemErrorKind,
-    SystemEvent, SystemReply, SystemRequest, WindowState,
+    KnownAgents, PreviewedWindow, Scale, ScriptedRecording, Signal, Stream, SystemEnd, SystemError,
+    SystemErrorKind, SystemEvent, SystemReply, SystemRequest, WindowState,
 };
 use domicile_xdg::base_dirs::process_env;
 use domicile_xdg::opening::Places;
@@ -259,9 +259,11 @@ pub type PowerDisplays =
 /// went. Blocks until it is kept, the dialog included.
 pub type Screenshot = Arc<dyn Fn(Option<PathBuf>) -> Result<Kept, SystemError> + Send + Sync>;
 
-/// Records what the user picks until they stop it, and returns the file.
+/// Records what the user picks, or what `scripted` names with no picker,
+/// until it is stopped or has recorded its time, and returns the file.
 /// Blocks until then, the picker included.
-pub type ScreenRecord = Arc<dyn Fn() -> Result<PathBuf, SystemError> + Send + Sync>;
+pub type ScreenRecord =
+    Arc<dyn Fn(Option<ScriptedRecording>) -> Result<PathBuf, SystemError> + Send + Sync>;
 
 /// Draws a window as it last drew itself, as a `data:` URL of a PNG. Blocks
 /// until it is drawn.
@@ -403,7 +405,7 @@ pub fn reach(request: &SystemRequest) -> Reach {
         | SystemRequest::CreateDir { .. }
         | SystemRequest::Stdin { .. }
         | SystemRequest::Screenshot { .. }
-        | SystemRequest::ScreenRecord
+        | SystemRequest::ScreenRecord { .. }
         | SystemRequest::PreviewWindow { .. }
         | SystemRequest::SendShell { .. }
         | SystemRequest::CompleteShell { .. }
@@ -440,7 +442,7 @@ pub fn locked_out(id: u32, request: &SystemRequest) -> Option<HostMessage> {
         | SystemRequest::DbusCall { .. }
         | SystemRequest::DbusMatch { .. }
         | SystemRequest::Screenshot { .. }
-        | SystemRequest::ScreenRecord
+        | SystemRequest::ScreenRecord { .. }
         | SystemRequest::PreviewWindow { .. }
         | SystemRequest::ShellCommands { .. }
         | SystemRequest::AnswerShellCommand { .. }
@@ -511,7 +513,7 @@ pub fn refused_to_an_app(id: u32, request: &SystemRequest) -> Option<HostMessage
         | SystemRequest::Icons { .. }
         | SystemRequest::DeskTerminal
         | SystemRequest::Screenshot { .. }
-        | SystemRequest::ScreenRecord
+        | SystemRequest::ScreenRecord { .. }
         | SystemRequest::PreviewWindow { .. }
         | SystemRequest::ShellCommands { .. }
         | SystemRequest::AnswerShellCommand { .. }
@@ -618,7 +620,10 @@ impl System {
     /// This system, recording the screen through `screen_record`.
     pub fn recording_with(
         mut self,
-        screen_record: impl Fn() -> Result<PathBuf, SystemError> + Send + Sync + 'static,
+        screen_record: impl Fn(Option<ScriptedRecording>) -> Result<PathBuf, SystemError>
+            + Send
+            + Sync
+            + 'static,
     ) -> System {
         self.screen_record = Some(Arc::new(screen_record));
         self
@@ -1111,7 +1116,7 @@ impl System {
                     })
                 })
             }
-            SystemRequest::ScreenRecord => {
+            SystemRequest::ScreenRecord { scripted } => {
                 let screen_record = self.screen_record.clone();
                 self.on_a_thread(id, move |_| -> Result<SystemReply, SystemError> {
                     let screen_record = screen_record.ok_or_else(|| SystemError {
@@ -1119,7 +1124,7 @@ impl System {
                         message: "this desktop records no screens".into(),
                     })?;
                     Ok(SystemReply::Saved {
-                        path: screen_record()?.display().to_string(),
+                        path: screen_record(scripted)?.display().to_string(),
                     })
                 })
             }

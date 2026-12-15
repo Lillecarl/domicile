@@ -555,7 +555,6 @@ describe(scriptUses, () => {
       // `window` handed on whole as well.
       "globals Object.defineProperties(window, { location: { value: u } })",
       "network",
-      'globals img["s" + "rc"]',
     ]);
   });
 
@@ -1298,7 +1297,7 @@ describe(scriptUses, () => {
         ].join("\n"),
       ),
       // Each built name is still a member reached by a name built from parts.
-    ).toEqual(["globals host[`on${name}`]", 'globals el["aria" + "x"]']);
+    ).toEqual(["globals host[`on${name}`]"]);
   });
 
   it("reads a worker by a URL object as code, since any file can change how it reads", () => {
@@ -1614,7 +1613,7 @@ describe(scriptUses, () => {
       "programs curl",
       "programs {}",
       "programs {}",
-      'globals d["proc" + "esses"]',
+      "programs {}",
       "globals d[`${a}esses`]",
     ]);
   });
@@ -2107,6 +2106,207 @@ describe(scriptUses, () => {
     ]);
   });
 
+  it("reads a trap name built from literal pieces as if spelled", () => {
+    const piled = '"_" + "_" + "p" + "r" + "o" + "t" + "o" + "_" + "_"';
+    expect(
+      read(
+        [
+          'Object.getOwnPropertyDescriptor(Object.prototype, "__pro" + "to__").set;',
+          'Object.getOwnPropertyDescriptor(Object.prototype, `__pro${"to__"}`).set;',
+          `Reflect.set(o, ${piled}, p);`,
+          'Reflect.defineProperty(o, "__pro".concat("to__"), d);',
+          'Reflect.get(f, ["constr", "uctor"].join(""));',
+          'Reflect.get(f, "con" + `str${"uct"}or`);',
+          'if (k === "__pro" + "to__") {}',
+          'const s = "a" + "b";',
+        ].join("\n"),
+      ).filter((use) => !use.startsWith("network")),
+    ).toEqual([
+      'patchesShared Object.getOwnPropertyDescriptor(Object.prototype, "__pro" + "to__")',
+      'patchesShared Object.getOwnPropertyDescriptor(Object.prototype, `__pro${"to__"}`)',
+      `patchesShared Reflect.set(o, ${piled}, p)`,
+      'patchesShared Reflect.defineProperty(o, "__pro".concat("to__"), d)',
+      'eval Reflect.get(f, ["constr", "uctor"].join(""))',
+      'globals Reflect.get(f, "con" + `str${"uct"}or`)',
+      'eval Reflect.get(f, "con" + `str${"uct"}or`)',
+    ]);
+  });
+
+  it("reads a trap name worked out from literals by any pure string step", () => {
+    const chain = `""${["_", "_", "p", "r", "o", "t", "o", "_", "_"]
+      .map((c) => `.concat("${c}")`)
+      .join("")}`;
+    for (const key of [
+      chain,
+      '"constr"["concat"]("uctor")',
+      '"constr".concat(...["uctor"])',
+      '[...["constr"], "uctor"].join("")',
+      '["constr", null, "uctor"].join("")',
+      '["constr", , "uctor"].join("")',
+      '"xconstructor".slice(1)',
+      '"xxconstructorxx".substr(-13, 11)',
+      '"xxconstructorxx".substring(13, 2)',
+      '"constrXctor".replace("X", "u")',
+      '"CONSTRUCTOR".toLowerCase()',
+      '"tor".padStart(11, "construc")',
+    ]) {
+      expect(read(`Reflect.get(f, ${key});`)).toContain(
+        `${chain === key ? "patchesShared" : "eval"} Reflect.get(f, ${key})`,
+      );
+    }
+    expect(
+      read('const a = ["constr", "uctor"];\nReflect.get(f, a.join(""));'),
+    ).toContain('eval Reflect.get(f, a.join(""))');
+    expect(
+      read(
+        'const a = "con".concat("str");\nReflect.get(f, a.concat("uctor"));',
+      ),
+    ).toContain('eval Reflect.get(f, a.concat("uctor"))');
+    // Built, a key reads as the same key spelled.
+    expect(read('o["prepareStack" + "Trace"] = f;')).toContain(
+      'patchesShared o["prepareStack" + "Trace"]',
+    );
+    // Too long or deep to work out, a built name counts as any name.
+    expect(read('Reflect.get(f, "a".repeat(1e9));')).toContain(
+      'eval Reflect.get(f, "a".repeat(1e9))',
+    );
+    expect(
+      read('o[("a".repeat(70000) + "constr" + "uctor").slice(70000)];').filter(
+        (use) => use.startsWith("eval") || use.startsWith("patches"),
+      ),
+    ).toContain(
+      'patchesShared o[("a".repeat(70000) + "constr" + "uctor").slice(70000)]',
+    );
+    const doubled = Array.from(
+      { length: 22 },
+      (_, i) => `const a${i + 1} = [...a${i}, ...a${i}];`,
+    ).join("\n");
+    expect(read(`const a0 = ["x"];\n${doubled}\no[a22.join("")];`)).toContain(
+      'patchesShared o[a22.join("")]',
+    );
+    const deep = Array.from(
+      { length: 80 },
+      (_, i) => `const c${i + 1} = c${i}.trim();`,
+    ).join("\n");
+    expect(
+      read(
+        `function f() { return o[c80.slice(1)]; }\nconst c0 = "xconstr" + "uctor";\n${deep}`,
+      ),
+    ).toContain("eval o[c80.slice(1)]");
+    for (const key of [
+      '"xconstr".concat("uctor").slice("1")',
+      '"xconstr".concat("uctor").slice(1, undefined)',
+      '"xconstr".concat("uctor").slice("x".length)',
+      '"xa,constr".split(",")[1].concat("uctor")',
+      '"abc"[2].concat("onstructor")',
+      'String("xconstructor").slice(1)',
+      '["uctor", "constr"].reverse().join("")',
+      '["x", "constr", "uctor"].slice(1).join("")',
+      '["constr"].concat(["uctor"]).join("")',
+      '[..."constr", "uctor"].join("")',
+    ]) {
+      expect(read(`o[${key}];`)).toContain(`eval o[${key}]`);
+    }
+    expect(
+      read('const m = ["constr", "uctor"];\no[m[0].concat(m[1])];'),
+    ).toContain("eval o[m[0].concat(m[1])]");
+  });
+
+  it("counts a name cut off by a limit as any name wherever it is read", () => {
+    const numbers = Array.from(
+      { length: 600 },
+      (_, i) => `const n${i + 1} = n${i};`,
+    ).join("\n");
+    expect(
+      read(`const n0 = 1;\n${numbers}\no["x__proto__".slice(n600)];`),
+    ).toContain('eval o["x__proto__".slice(n600)]');
+    // A limit met once is met again: a name built on it stays any name.
+    const big = '"a".repeat(70000)';
+    expect(
+      read(`const b = ${big};\nfunction f() { return o[b + b]; }\no[b];`),
+    ).toEqual(expect.arrayContaining(["eval o[b + b]", "eval o[b];"]));
+    const start = performance.now();
+    const doubled = Array.from(
+      { length: 40 },
+      (_, i) => `const s${i + 1} = s${i}.split("").join(s${i});`,
+    ).join("\n");
+    read(`const s0 = ${big};\n${doubled}\no[s40];`);
+    expect(performance.now() - start).toBeLessThan(5000);
+  });
+
+  it("reads a trap name as an element or a member, not only as a key", () => {
+    for (const key of [
+      '"__proto__,a".split(",")[0]',
+      '"__proto__,a".split(",", 1).join("")',
+      '["__pro", ["to__"]].join("")',
+      '"__pro".concat(["to__"])',
+      '`__pro${["to"]}__`',
+    ]) {
+      expect(read(`g(${key});`)).toContain(`patchesShared g(${key})`);
+    }
+    expect(
+      read('const k = "__proto__,a".split(",")[0];\nReflect.get(o, k);').join(
+        "\n",
+      ),
+    ).toContain("patchesShared");
+  });
+
+  it("works out numbers, null and arrays in a built name as JavaScript does", () => {
+    for (const key of [
+      '["y", "x__pro" + "to__"].at(1).slice(1)',
+      '[null, "x__pro" + "to__"][1].slice(1)',
+      '[, "x__proto__"][1].slice(1)',
+      '`${1}__pro${"to__"}`.slice(1)',
+      '(null + "__proto__").slice(4)',
+      '(1 + (2 + "__proto__")).slice(2)',
+      '(1 + 2 + "x__proto__").slice(2)',
+      '"x__pro".concat("to__").slice(2 - 1)',
+      '"x__pro".concat("to__").slice(1, void 0)',
+      '"x__proto__".slice("1" * 1)',
+      '"__pro".concat("to__x").repeat(1.5).slice(0, 9)',
+      '("__proto__" + (1n + 2n)).slice(0, 9)',
+      '("__proto__" + undefined).replace(undefined, "")',
+    ]) {
+      expect(read(`o[${key}];`)).toContain(`patchesShared o[${key}]`);
+    }
+    expect(
+      read('const a = [undefined, "x__proto__"];\no[a[1].slice(1)];'),
+    ).toContain("patchesShared o[a[1].slice(1)]");
+    for (const key of [
+      '["__pro", "to__"].join(undefined).replace(",", "")',
+      '["__pro", "to__"].join(void 0).replace(",", "")',
+      '["__pro", "to__"].toString().replace(",", "")',
+      '"__pro,to__".split(",").toString().replace(",", "")',
+      '("__PRO" + "TO__").toLocaleLowerCase()',
+      '("__PRO" + "TO__").toLocaleLowerCase("en")',
+      '("__pro" + "to__ ").trimRight()',
+      '(" __pro" + "to__").trimLeft()',
+    ]) {
+      expect(read(`o[${key}];`)).toContain(`patchesShared o[${key}]`);
+    }
+    // A case the gate can't pin to one locale counts as any name.
+    for (const key of [
+      '"ICONSTRUCTOR".toLocaleLowerCase().slice(1)',
+      '"CONSTRUCTOR".toLocaleLowerCase({})',
+      '"CONSTRUCTOR".toLocaleLowerCase(...[])',
+    ]) {
+      expect(read(`o[${key}];`)).toContain(`eval o[${key}]`);
+    }
+    // Past the limits, a bigint counts as any name.
+    expect(read("const b = 2n ** 100000n;\no[b];")).toContain("eval o[b];");
+    // A number is no built name.
+    expect(
+      read(
+        "export const f = (s: string[], i: number) => [s[i + 1], `${i}`, 1 + 2];",
+      ),
+    ).toEqual([]);
+    const start = performance.now();
+    read(
+      `const s = "x".repeat(60000);\no[s.split("")${'.concat(s.split(""))'.repeat(4)}.join("")];`,
+    );
+    expect(performance.now() - start).toBeLessThan(5000);
+  });
+
   it("reads constructor or caller spelled as a name, a regex or JSX as code", () => {
     expect(
       read(
@@ -2237,7 +2437,6 @@ describe(scriptUses, () => {
       "globals iframe.contentWindow",
       'globals el.ownerDocument["default" + "View"]',
       'exposesHost el.ownerDocument["default" + "View"]',
-      'globals obj["a" + "b"]',
       'exposesHost open("")',
       "network",
       'globals open("")',
@@ -3295,6 +3494,7 @@ describe(scriptUses, () => {
       "loadsCode build.onLoad({ filter: /x/ }, async ({ path }) => ({ contents: await load(path) + (await r(path)), loader: LOADER, }))",
       "loadsCode load: load = async (p) => `${await fsReadFile(p)}`; load = evil",
       'loadsCode LOADER: LOADER = "js"',
+      'native `${P}/self/` + ["m", "em"].join("")',
       ["native `${P}/self/", "mem`"].join(""),
     ]);
   });

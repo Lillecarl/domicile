@@ -91,9 +91,7 @@ export const sensitiveKindOf = (
 ): SensitiveKind | undefined => {
   const kinds = new Set(
     paths.flatMap((path) => [
-      ...SENSITIVE.filter(({ glob }) => glob.match(path)).map(
-        ({ kind }) => kind,
-      ),
+      ...sensitiveAt(path).map(({ kind }) => kind),
       ...(isPolicyFile(path) ? (["package"] as const) : []),
     ]),
   );
@@ -103,6 +101,8 @@ export const sensitiveKindOf = (
 const SENSITIVE: readonly {
   readonly glob: Bun.Glob;
   readonly kind: SensitiveKind;
+  /** Paths under `glob` it doesn't hold. */
+  readonly unless?: Bun.Glob;
   readonly why: string;
 }[] = [
   {
@@ -120,6 +120,9 @@ const SENSITIVE: readonly {
   {
     glob: new Bun.Glob("{test/security,tools/security-gate}/**"),
     kind: "enforcement",
+    // Its Markdown: nothing runs or reads it but a test that it lists the
+    // rules, and its edits beside a held hunk voided signatures.
+    unless: new Bun.Glob("**/*.md"),
     why: "It is the security gate.",
   },
   {
@@ -437,7 +440,7 @@ export const sensitivePathFindings = (
     [file.oldPath, file.path]
       .filter((path) => path !== undefined)
       .flatMap((path) =>
-        SENSITIVE.filter(({ glob }) => glob.match(path)).map(({ why }) => ({
+        sensitiveAt(path).map(({ why }) => ({
           path,
           rule: "sensitive-path",
           why,
@@ -446,3 +449,10 @@ export const sensitivePathFindings = (
       // One finding per file, even when it moved between two sensitive paths.
       .slice(0, 1),
   );
+
+/** The sensitive globs that hold `path`. */
+function sensitiveAt(path: string): typeof SENSITIVE {
+  return SENSITIVE.filter(
+    ({ glob, unless }) => glob.match(path) && !unless?.match(path),
+  );
+}

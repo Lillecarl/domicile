@@ -26,6 +26,33 @@ describe("sensitivePathFindings", () => {
     ]);
   });
 
+  it("leaves the gate's Markdown alone, but not a file moved to or from it", () => {
+    expect(
+      sensitivePathFindings([
+        { path: "tools/security-gate/README.md" },
+        { path: "test/security/README.md" },
+        { path: "tools/security-gate/docs/notes.md" },
+        { path: "tools/security-gate/approvers.txt" },
+        { path: "tools/security-gate/README.md.ts" },
+        {
+          oldPath: "tools/security-gate/src/gate.ts",
+          path: "tools/security-gate/gate.md",
+        },
+        {
+          oldPath: "tools/security-gate/old.md",
+          path: "tools/security-gate/src/new.ts",
+        },
+        { path: ".github/README.md" },
+      ]).map((finding) => finding.path),
+    ).toEqual([
+      "tools/security-gate/approvers.txt",
+      "tools/security-gate/README.md.ts",
+      "tools/security-gate/src/gate.ts",
+      "tools/security-gate/src/new.ts",
+      ".github/README.md",
+    ]);
+  });
+
   it("flags the files that may hand host power on, those that may import them, and those they hand it to", () => {
     const held = [
       "platform/app-runtimes/electron/src/host-hand-offs.ts",

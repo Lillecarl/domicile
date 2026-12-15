@@ -271,16 +271,16 @@ jobs:
       # crux's timed jobs skip their runs while the heartbeat is fresh
       # (cprussin/dotfiles: config/machines/crux/benchmark-quiet.nix), but
       # one already running, or a pool's trim, carries on: wait for them to
-      # end, so they don't spoil the whole night. The cameras (Frigate) stop
-      # for the night too, within a minute of the beat: wait for them, and
-      # give up after the hour if they never stop.
+      # end, so they don't spoil the whole night. The cameras (Frigate),
+      # Syncthing and Immich stop for the night too, within a minute of the
+      # beat: wait for them, and give up after the hour if they never stop.
       - name: Wait for crux's timed jobs and pool work to end
         timeout-minutes: 60
         run: |
           set +e -uo pipefail
           while :; do
             busy=$(
-              ls -d /sys/fs/cgroup/system.slice/{borgbackup-job-*,zfs-scrub*,zpool-trim*,fstrim,zfs-snapshot-*,nix-gc,bootstrap-chromium-tree,domicile-sandbox-gc,fwupd-refresh,systemd-tmpfiles-clean,logrotate,inadyn,acme-order-renew-*,frigate}.service 2>/dev/null | wc -l
+              ls -d /sys/fs/cgroup/system.slice/{borgbackup-job-*,zfs-scrub*,zpool-trim*,fstrim,zfs-snapshot-*,nix-gc,bootstrap-chromium-tree,domicile-sandbox-gc,fwupd-refresh,systemd-tmpfiles-clean,logrotate,inadyn,acme-order-renew-*,frigate,syncthing,immich-server,immich-machine-learning}.service 2>/dev/null | wc -l
               # grep -c says 0 and fails when nothing matches: the usual case.
               /run/current-system/sw/bin/zpool status -t | grep -cE '(scrub|resilver) in progress|% trimmed, started at|\(trimming\)' || true
             )

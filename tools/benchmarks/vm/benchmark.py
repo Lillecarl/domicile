@@ -843,6 +843,10 @@ def qemu_pid():
 # sandboxed runner, which may read the readings only while a night has
 # crux's cameras stopped.
 GPU_USAGE = "/run/gpu-usage-night/units.json"
+# Besides the cameras, the services crux stops for a night
+# (cprussin/dotfiles: config/machines/crux/benchmark-quiet.nix): one running
+# in a stretch means a deploy or a hand started it again.
+PAUSED = ["syncthing.service", "immich-server.service", "immich-machine-learning.service"]
 # The night view's epoch as the night began (the workflow's): every reading
 # must share it, so a view that closed and opened again at any point of the
 # night, between runs or within one, fails the run that sees it.
@@ -1099,6 +1103,8 @@ def host_load(settings=False):
         # crux stops its cameras for a night (dotfiles: benchmark-quiet.nix);
         # one running means a deploy or a hand started them again.
         "camerasRunning": os.path.isdir("/sys/fs/cgroup/system.slice/frigate.service"),
+        # crux stops Syncthing and Immich for a night too, the same way.
+        "pausedRunning": [unit for unit in PAUSED if os.path.isdir(f"/sys/fs/cgroup/system.slice/{unit}")],
         "epoch": usage["epoch"],
         "samples": usage["samples"],
         "hostBusySeconds": busy / os.sysconf("SC_CLK_TCK"),
@@ -1202,6 +1208,7 @@ def host_load_since(start, end=None):
             for key in ("nfsdBytes", "nfsdCalls")
         },
         "camerasRunning": start["camerasRunning"] or end["camerasRunning"],
+        "pausedRunning": sorted(set(start["pausedRunning"]) | set(end["pausedRunning"])),
         "seconds": end["seconds"] - start["seconds"],
         "gpuSamples": end["samples"] - start["samples"],
         "hostBusySeconds": end["hostBusySeconds"] - start["hostBusySeconds"],

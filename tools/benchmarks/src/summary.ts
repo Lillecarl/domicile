@@ -25,6 +25,16 @@ const sampleSchema = z.object({
   usedKib: z.number(),
 });
 
+/** Why a stretch with any of crux's paused services running isn't
+ * published. Their unit names are in the public dotfiles. */
+function pausedReasons(paused: string[]): string[] {
+  return paused.length > 0
+    ? [
+        `${paused.join(", ")} ran on crux (a night stops ${paused.length === 1 ? "it" : "them"})`,
+      ]
+    : [];
+}
+
 /** The rest of crux over one stretch of a run: every other runner's and
  * the Nix daemon's CPU and GPU, and the whole host's busy CPU. */
 const loadSchema = z.object({
@@ -61,6 +71,9 @@ const loadSchema = z.object({
   ownCpuSeconds: z.number(),
   /** The runner unit that measured it. */
   ownUnit: z.string().optional(),
+  /** Which of the other services crux stops for a night (Syncthing,
+   * Immich) ran at the stretch's start or end; absent from older runs. */
+  pausedRunning: z.array(z.string()).optional(),
   seconds: z.number(),
   /** Every other service with any use, by kind (its name kept private). */
   services: z.array(z.object({ cpuSeconds: z.number(), kind: z.string() })),
@@ -1429,7 +1442,7 @@ const restOfHost = (rows: readonly Row[]): string[] => {
           "### The rest of crux",
           "",
           [
-            "What else crux did over each window, the same for every desktop by design: its CPU outside this runner's service (the kernel's own threads, including those that write the VM's disk; the GPU sampler; crux's always-on services, such as its home automation and photo library), and the card's use by anything but the runners, on its shader cores and on its video engines. crux's camera recorder, its busiest service and the usual user of those video engines, is stopped for the night (a stretch where it ran isn't published), so they should read about 0.",
+            "What else crux did over each window, the same for every desktop by design: its CPU outside this runner's service (the kernel's own threads, including those that write the VM's disk; the GPU sampler; crux's always-on services, such as its home automation), and the card's use by anything but the runners, on its shader cores and on its video engines. crux's camera recorder, its busiest service and the usual user of those video engines, is stopped for the night, as are its file sync (Syncthing) and photo library (Immich); a stretch where any of them ran isn't published, so the card's other use should read about 0.",
             `Held to ${String(OTHER_CPU * 100)}% of a core plus ${String(OTHER_CPU_SECONDS)} s over any stretch, or the night isn't published: each other runner (held for the night, and on the card not at all); the Nix daemon, every other service but the always-on ones (crux's timers' jobs among them) and those that came and went, together.`,
             `Also held: sessions on crux to ${String(USER_CPU * 100)}% of a core plus ${String(USER_CPU_SECONDS)} s; the always-on services to ${String(ALWAYS_ON_EXTRA * 100)}% of a core past their median over the night, and the rest of the card to ${String(OTHERS_GPU_EXTRA)} points past its; and no pool scrubbed, resilvered or trimmed.`,
             "Medians, and each desktop's lowest and highest run: a desktop measured beside more of the rest than another shows here.",
@@ -2016,6 +2029,9 @@ const otherLoad = (run: Run, night: Baseline): string[] =>
               `run ${String(run.run)}, ${stretch}: crux's cameras were running (a night stops them)`,
             ]
           : []),
+        ...pausedReasons(load.pausedRunning ?? []).map(
+          (reason) => `run ${String(run.run)}, ${stretch}: ${reason}`,
+        ),
         ...((load.nfsdCalls ?? 0) > NFSD_CALLS * fixedShare(stretch)
           ? [
               `run ${String(run.run)}, ${stretch}: crux's NFS server answered ${String(load.nfsdCalls)} calls`,

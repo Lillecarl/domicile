@@ -897,6 +897,7 @@ describe("Electron host warnings", () => {
               camerasRunning: true,
               comeAndGoneCpuSeconds: 20,
               otherServicesCpuSeconds: 100,
+              pausedRunning: ["immich-server.service", "syncthing.service"],
               services: [{ cpuSeconds: 100, kind: "the Chromium tree's sync" }],
               userCpuSeconds: 60,
               zfsBusy: ["scan: scrub in progress since Sun"],
@@ -925,6 +926,9 @@ describe("Electron host warnings", () => {
     );
     expect(busy).toContain(
       "run 1, the window: crux's cameras were running (a night stops them)",
+    );
+    expect(busy).toContain(
+      "run 1, the window: immich-server.service, syncthing.service ran on crux (a night stops them)",
     );
     // A service that started or stopped is listed, not held against the
     // night: its use is in the services that came and went.

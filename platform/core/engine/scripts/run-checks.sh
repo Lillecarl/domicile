@@ -86,6 +86,7 @@ TOGETHER=(
   guard-webview-keyboard
   guard-webview-history
   guard-webview-hidden
+  guard-webview-frozen
   guard-extension-tray
   guard-webview-history-menu
   guard-ad-blocking

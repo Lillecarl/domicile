@@ -1,0 +1,79 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 15 Dec 2026 00:00:00 +0000
+Subject: [PATCH] domicile: a frozen webview keeps its page's last frame
+
+A shell animates windows it need not keep live: an overview zooming out
+over every window, a workspace sliding past. Each page in view then woke
+and drew, and the shell's frames waited on them: 33-66 ms frames in
+our fork's overview. Hiding a page (`visibility: hidden`) stops it
+drawing, but the shell then draws nothing in its place, so it took a
+still of each page first, and a still wakes the page too.
+
+`HTMLWebViewElement.frozen` (src/) makes the page hear it is not
+rendered while its frame stays laid out and painted:
+
+- RemoteFrameView::VisibilityChanged sends kNotRendered at once for a
+  frozen <webview>, whatever the frame's own visibility. The page goes
+  hidden (WebContentsImpl::OnRenderFrameProxyVisibilityChanged) and
+  draws no frames.
+- The parent still paints the frame's surface layer, so viz keeps
+  drawing the page's last surface, scaled with the element.
+- Unfreezing sends the frame's own visibility, so a page in view wakes.
+
+Verified: built in Lillecarl/domicile's octopus and run on a nested desk.
+A frozen page keeps showing its last frame, its requestAnimationFrame
+stops, and it wakes when unfrozen, also after going off screen and back.
+scripts/guard-webview-frozen.sh checks the page's visibility.
+---
+diff --git a/third_party/blink/renderer/core/frame/remote_frame_view.cc b/third_party/blink/renderer/core/frame/remote_frame_view.cc
+--- a/third_party/blink/renderer/core/frame/remote_frame_view.cc
++++ b/third_party/blink/renderer/core/frame/remote_frame_view.cc
+@@ -534,12 +534,21 @@
+ 
+ void RemoteFrameView::VisibilityChanged(
+     blink::mojom::FrameVisibility visibility) {
++  const auto* web_view =
++      DynamicTo<HTMLWebViewElement>(remote_frame_->DeprecatedLocalOwner());
++  // Domicile: a frozen <webview>'s page hears at once that it is not
++  // rendered, so it stops drawing. Its frame stays laid out and painted, so
++  // the parent keeps embedding the page's last surface and viz draws it.
++  if (web_view && web_view->frozen()) {
++    held_visibility_timer_.Stop();
++    SendVisibility(blink::mojom::FrameVisibility::kNotRendered);
++    return;
++  }
+   // Domicile: hold a <webview>'s step toward hidden; see `held_visibility_`.
+   // The browser starts from in viewport (CrossProcessFrameConnector).
+   const blink::mojom::FrameVisibility sent = sent_visibility_.value_or(
+       blink::mojom::FrameVisibility::kRenderedInViewport);
+-  if (IsA<HTMLWebViewElement>(remote_frame_->DeprecatedLocalOwner()) &&
+-      AmountShown(visibility) < AmountShown(sent)) {
++  if (web_view && AmountShown(visibility) < AmountShown(sent)) {
+     held_visibility_ = visibility;
+     if (!held_visibility_timer_.IsActive()) {
+       held_visibility_timer_.StartOneShot(kWebViewHideDelay, FROM_HERE);
+@@ -550,6 +559,11 @@
+   SendVisibility(visibility);
+ }
+ 
++void RemoteFrameView::FrozenChanged() {
++  VisibilityChanged(frame_visibility().value_or(
++      blink::mojom::FrameVisibility::kRenderedInViewport));
++}
++
+ void RemoteFrameView::SendVisibility(
+     blink::mojom::FrameVisibility visibility) {
+   if (sent_visibility_ == visibility) {
+diff --git a/third_party/blink/renderer/core/frame/remote_frame_view.h b/third_party/blink/renderer/core/frame/remote_frame_view.h
+--- a/third_party/blink/renderer/core/frame/remote_frame_view.h
++++ b/third_party/blink/renderer/core/frame/remote_frame_view.h
+@@ -78,6 +78,8 @@
+   bool CanThrottleRendering() const override;
+   void VisibilityForThrottlingChanged() override;
+   void VisibilityChanged(blink::mojom::FrameVisibility visibility) override;
++  // Domicile: the owner <webview>'s `frozen` changed.
++  void FrozenChanged();
+ 
+   // Compute the interest rect of this frame in its unscrolled space. This may
+   // be used by the OOPIF's compositor to limit the amount of rastered tiles,

@@ -990,6 +990,13 @@ declare global {
      */
     readonly wakeLock: boolean;
     /**
+     * Whether the page is frozen: it reads as hidden and stops drawing, while
+     * the view keeps drawing its last frame, scaled with the element. Set it
+     * while the page is shown: a page hidden for a while may have no frame
+     * left to draw.
+     */
+    frozen: boolean;
+    /**
      * Why the page's renderer went away, or `""` while it runs. The view then
      * draws nothing, so the shell can show its own message over or under it.
      * {@link HTMLWebViewElement.reload} or a new `src` starts a new renderer.

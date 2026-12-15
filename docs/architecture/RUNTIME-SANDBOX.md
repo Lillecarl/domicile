@@ -90,6 +90,12 @@ all compartments share, so identity and `instanceof` hold across files.
   a diagnostics channel (Bun publishes each `http` request on its own) or
   making one (`new Channel` takes its name's place), are `eval`: they hand a
   listener every compartment's objects. A channel is a shared host object.
+- Setting `Buffer.poolSize`, which lockdown would freeze (VSCodium's main sets
+  it), is `patchesShared`: every compartment shares it. A file run outside
+  the graph, its loading already `loadsCode`, sets it unreported with its
+  own code, not through native code that could be running a compartment's
+  function. That file's own function runs with its authority even when a
+  package calls it (`.then(main.setPool)`).
 - A use the stack names no module for runs as whoever's code is innermost: a
   function with no frame of its own (native code, a proxy, the sandbox's
   traps, lockdown's setters) bound (`Reflect.set.bind(…)`) as the file that

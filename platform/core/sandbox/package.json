@@ -82,7 +82,7 @@
         },
         "why": "An empty compartment, only to read the globals a compartment starts with: host-globals.ts and run-graph.ts list them, so the host's others can be given to each package's; membrane.ts takes the language's own from it, before lockdown and after, which hold none of the host's. run-graph.ts also walks another's, after lockdown, for lockdown's own functions, which run as whoever calls them, as native code does. Runs nothing."
       },
-      "new Compartment({ __options__: true, globals: Object.fromEntries( Object.entries(globals).map(([name, value]) => [ name, membrane.shared(value, name), ]), ), importHook: async (specifier: Specifier) => { if (this.#moduleOf(specifier) === undefined && isAbsolute(specifier)) { // Bun's own `import`, for a module the graph doesn't hold, such as // one with top-level await: it runs outside every compartment. check({ kind: \"loadsCode\", name: specifier }); return { source: esModuleSource( membrane.shared(await import(specifier), specifier) as Record< string, unknown >, ), }; } else { return this.#descriptorFor(compartment, specifier); } }, importNowHook: (specifier: Specifier) => this.#descriptorFor(compartment, specifier), name: key, resolveHook: (specifier: string, referrer: Specifier) => this.#resolve(specifier, referrer, compartment), // Run on what `evaluate`, `eval` and `Function` run, not on modules. transforms: [named], })": {
+      "new Compartment({ __options__: true, globals: Object.fromEntries( Object.entries(globals).map(([name, value]) => [ name, membrane.shared(value, name), ]), ), importHook: async (specifier: Specifier) => { if (this.#moduleOf(specifier) === undefined && isAbsolute(specifier)) { // Bun's own `import`, for a module the graph doesn't hold, such as // one with top-level await: it runs outside every compartment. check({ kind: \"loadsCode\", name: specifier }); this.#outsideFiles.add(specifier); return { source: esModuleSource( membrane.shared(await import(specifier), specifier) as Record< string, unknown >, ), }; } else { return this.#descriptorFor(compartment, specifier); } }, importNowHook: (specifier: Specifier) => this.#descriptorFor(compartment, specifier), name: key, resolveHook: (specifier: string, referrer: Specifier) => this.#resolve(specifier, referrer, compartment), // Run on what `evaluate`, `eval` and `Function` run, not on modules. transforms: [named], })": {
         "files": {
           "src/run-graph.ts": 1
         },
@@ -427,11 +427,11 @@
         },
         "why": "A copy of a compartment's plain object, for native code, keeps its prototype (Object.prototype or null)."
       },
-      "Object.defineProperty(Buffer, \"poolSize\", { configurable: true, enumerable: true, get: () => +poolSize, set: (value: unknown) => { poolSize = Number(value); }, })": {
+      "Object.defineProperty(Buffer, \"poolSize\", { configurable: true, enumerable: true, get: () => +poolSize, set: (value: unknown) => { // Shared by every compartment: changing it is `patchesShared`, as any shared // host object's member is. onSet(); poolSize = Number(value); }, })": {
         "files": {
           "src/run-graph.ts": 1
         },
-        "why": "Before lockdown, makes Buffer.poolSize an accessor that keeps the number set, since SES freezes Buffer and VSCodium's main sets it. Bun allocates without a pool; its one reader, a streams helper, uses it only as a copy threshold. It runs no code and loads nothing."
+        "why": "Before lockdown, makes Buffer.poolSize an accessor that keeps the number set, since SES freezes Buffer and VSCodium's main sets it. Bun allocates without a pool; its one reader, a streams helper, uses it only as a copy threshold. It loads nothing. Setting it runs the sandbox's check, as patchesShared, as a write to any shared host object does, then converts the value as the caller's own code."
       },
       "Object.defineProperty(Compartment.prototype, \"evaluate\", { configurable: true, // A method, as the original. value: { evaluate(this: Compartment, source: unknown, options: object = {}) { // Read once, so a getter can't answer SES otherwise. const { __moduleShimLexicals__: lexicals, ...rest } = options as { __moduleShimLexicals__?: unknown; }; if (lexicals === undefined) { return Reflect.apply(evaluate, this, [source, rest]); } else { throw new TypeError( \"sandbox: evaluate's __moduleShimLexicals__ would skip naming the code\", ); } }, }.evaluate, writable: true, })": {
         "files": {

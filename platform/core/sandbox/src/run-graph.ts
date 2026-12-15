@@ -116,7 +116,11 @@ export const runSandboxed = (
       refuses,
     );
     showSourceAsWritten();
-    keepPoolSizeAssignable();
+    // Checked, once the sandbox is made, for the compartment setting it.
+    let onPoolSize: (() => void) | undefined;
+    keepPoolSizeAssignable(() => {
+      onPoolSize?.();
+    });
     keepEvaluationNamed();
     bindAsTheBinder();
     // biome-ignore lint/correctness/noUndeclaredVariables: a global of ses, imported above
@@ -145,6 +149,9 @@ export const runSandboxed = (
     attributeBinds(() => sandbox.placeOnStack(), isNative);
     onSubscribe = (name) => {
       sandbox.checkOnStack({ kind: "eval", name });
+    };
+    onPoolSize = () => {
+      sandbox.checkOnStack({ kind: "patchesShared", name: "Buffer.poolSize" });
     };
     sandbox.importEntry(entryFile).catch((error: unknown) => {
       // biome-ignore lint/suspicious/noConsole: the process's last words, as Bun's own for an entry that throws
@@ -426,16 +433,19 @@ const showSourceAsWritten = () => {
  * Keeps `Buffer.poolSize` assignable once lockdown freezes `Buffer`, which SES
  * hardens as a host intrinsic: VSCodium's main sets it. Bun allocates without
  * a pool; its one reader, a streams helper, uses it only as a copy threshold.
- * Kept as a number, so the gate can tell the getter returns data.
- * Runs before lockdown.
+ * Kept as a number, so the gate can tell the getter returns data. Setting
+ * it is checked (`onSet`), as `patchesShared`. Runs before lockdown.
  */
-const keepPoolSizeAssignable = () => {
+const keepPoolSizeAssignable = (onSet: () => void) => {
   let poolSize = Number(Buffer.poolSize);
   Object.defineProperty(Buffer, "poolSize", {
     configurable: true,
     enumerable: true,
     get: () => +poolSize,
     set: (value: unknown) => {
+      // Shared by every compartment: changing it is `patchesShared`, as any shared
+      // host object's member is.
+      onSet();
       poolSize = Number(value);
     },
   });
@@ -586,6 +596,8 @@ class Sandbox {
   readonly #sourceFiles = new Map<string, Specifier>();
   /** The code the sandbox itself has a compartment evaluate now, named already. */
   #evaluating: string | undefined;
+  /** The files the sandbox ran outside the graph, each loaded as `loadsCode`. */
+  readonly #outsideFiles = new Set<string>();
 
   constructor(
     graph: Graph,
@@ -624,15 +636,32 @@ class Sandbox {
    */
   checkOnStack(use: Use) {
     const place = this.placeOnStack();
-    if (place === undefined) {
+    if (place !== undefined) {
+      place.check(use);
+    } else if (!this.#outsideOnStack()) {
       const who = "a file outside the graph";
       this.#report({ ...use, who });
       if (this.#host.refuses) {
         throw refusal({ ...use, who });
       }
-    } else {
-      place.check(use);
     }
+  }
+
+  /**
+   * Whether a file the sandbox ran outside the graph makes the use itself:
+   * the innermost frame past the sandbox's own. Its loading was checked as
+   * `loadsCode`, so it holds whole authority, as VSCodium's main, setting
+   * `Buffer.poolSize` once it has awaited, does; so does any function of its
+   * that a package calls. Not when native code is innermost: a compartment's
+   * function handed to it can run there (`JSON.stringify` calling a `toJSON`).
+   */
+  #outsideOnStack(): boolean {
+    for (const frame of framesOnStack(Number.POSITIVE_INFINITY)) {
+      if (dirname(frame.file) !== OWN_DIRECTORY) {
+        return this.#outsideFiles.has(frame.file);
+      }
+    }
+    return false;
   }
 
   /**
@@ -794,6 +823,7 @@ class Sandbox {
           // Bun's own `import`, for a module the graph doesn't hold, such as
           // one with top-level await: it runs outside every compartment.
           check({ kind: "loadsCode", name: specifier });
+          this.#outsideFiles.add(specifier);
           return {
             source: esModuleSource(
               membrane.shared(await import(specifier), specifier) as Record<
@@ -846,6 +876,7 @@ class Sandbox {
       // A file outside the graph, or code a specifier holds (`data:`,
       // `blob:`): Bun runs it outside every compartment.
       check({ kind: "loadsCode", name: specifier });
+      this.#outsideFiles.add(specifier);
       return this.#membrane.shared(nativeRequire(specifier), specifier);
     } else {
       return this.#membrane.shared(
@@ -1382,6 +1413,9 @@ const sourceUrlOf = (file: Specifier) =>
       ? `%${character.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0")}`
       : encoded;
   });
+
+/** The sandbox's own files' directory, by the frame reading the stack. */
+const OWN_DIRECTORY = dirname(framesOnStack(1)[0]?.file ?? "");
 
 /** How many frames `checkOnStack` reads, past the sandbox's own. */
 const STACK_DEPTH = 200;

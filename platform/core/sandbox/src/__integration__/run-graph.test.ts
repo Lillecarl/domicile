@@ -249,6 +249,8 @@ describe("runSandboxed", () => {
     expect(stderr).toContain(
       `domicile-sandbox: report: app/main.ts uses loadsCode ${join(root, "outside.mjs")}`,
     );
+    // Its own write, once it has awaited, is its authority's.
+    expect(stderr).not.toContain("Buffer.poolSize");
   });
 
   it("fails as Bun would when the entry fails", async () => {
@@ -2014,6 +2016,111 @@ export const run = async (env, bound) => {
       trapsFixed: true,
       trapsHandNothing: true,
     });
+  });
+
+  it("reports a package setting Buffer.poolSize, which every package shares", async () => {
+    const root = await tree(
+      {
+        "app/main.ts": `
+import { set } from "evil";
+set();
+console.log(JSON.stringify({ poolSize: Buffer.poolSize }));
+`,
+        "app/package.json": JSON.stringify({
+          dependencies: { evil: "1.0.0" },
+          name: "app",
+          type: "module",
+        }),
+        [`${STORE("evil")}/index.js`]: `
+import { Buffer } from "node:buffer";
+export const set = () => {
+  Buffer.poolSize = 1;
+};
+`,
+        [`${STORE("evil")}/package.json`]: JSON.stringify({
+          main: "index.js",
+          name: "evil",
+          type: "module",
+          version: "1.0.0",
+        }),
+      },
+      { "app/node_modules/evil": STORE("evil") },
+    );
+    const reports = join(root, "reports.jsonl");
+    const { code, stderr, stdout } = await runSandboxed(
+      root,
+      "app/main.ts",
+      [],
+      true,
+      { DOMICILE_SANDBOX_REPORT: reports },
+    );
+    expect({ code, stderr: code === 0 ? "" : stderr }).toEqual({
+      code: 0,
+      stderr: "",
+    });
+    // Reported, not refused.
+    expect(JSON.parse(stdout)).toEqual({ poolSize: 1 });
+    expect(
+      (await Bun.file(reports).text())
+        .trim()
+        .split("\n")
+        .map((line) => JSON.parse(line) as unknown),
+    ).toContainEqual({
+      kind: "patchesShared",
+      name: "Buffer.poolSize",
+      who: "evil",
+    });
+  });
+
+  it("reports a package's setter a file outside the graph runs through native code", async () => {
+    const outside = join("outside.mjs");
+    for (const [probe, poolSize] of [
+      [
+        `o.later({ 2: { toJSON: Object.getOwnPropertyDescriptor(Buffer, "poolSize").set } })`,
+        2,
+      ],
+      [`o.has(new Proxy(Buffer, { has: Reflect.set }))`, null],
+    ] as const) {
+      const root = await tree(
+        {
+          "app/main.ts": `
+import { run } from "evil";
+import(process.argv[2]).then(async (o) => {
+  await run(o);
+  console.log(JSON.stringify({ poolSize: Buffer.poolSize }));
+});
+`,
+          "app/package.json": JSON.stringify({
+            dependencies: { evil: "1.0.0" },
+            name: "app",
+            type: "module",
+          }),
+          [outside]: `
+export const later = (o) => new Promise((resolve) => setTimeout(() => resolve(JSON.stringify(o)), 1));
+export const has = (o) => new Promise((resolve) => setTimeout(() => resolve("poolSize" in o), 1));
+`,
+          [`${STORE("evil")}/index.js`]: `export const run = (o) => ${probe};`,
+          [`${STORE("evil")}/package.json`]: JSON.stringify({
+            main: "index.js",
+            name: "evil",
+            type: "module",
+            version: "1.0.0",
+          }),
+        },
+        { "app/node_modules/evil": STORE("evil") },
+      );
+      const { code, stderr, stdout } = await runSandboxed(root, "app/main.ts", [
+        join(root, outside),
+      ]);
+      expect({ code, stderr: code === 0 ? "" : stderr }).toEqual({
+        code: 0,
+        stderr: "",
+      });
+      expect(JSON.parse(stdout)).toEqual({ poolSize });
+      expect(stderr).toContain(
+        "domicile-sandbox: report: a file outside the graph uses patchesShared Buffer.poolSize",
+      );
+    }
   });
 
   it("keeps servers, listeners and bound functions working as in plain Bun", async () => {

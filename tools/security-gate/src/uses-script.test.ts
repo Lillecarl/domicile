@@ -1563,8 +1563,10 @@ describe(scriptUses, () => {
       ),
     ).toEqual([
       "globals g = globalThis",
+      "eval g = globalThis",
       "exposesHost g = globalThis",
       "globals f(window)",
+      "eval f(window)",
       "exposesHost f(window)",
       "exposesHost m = import.meta",
       "loadsCode import.meta.require",
@@ -2145,7 +2147,9 @@ describe(scriptUses, () => {
     ).toEqual([
       "eval (() => {}).constructor == 0",
       "globals globalThis != 0",
+      "eval globalThis != 0",
       "globals {} instanceof globalThis",
+      "eval {} instanceof globalThis",
     ]);
   });
 
@@ -2205,6 +2209,7 @@ describe(scriptUses, () => {
       "globals frames[0]",
       "exposesHost frames[0]",
       "globals send(opener)",
+      "eval send(opener)",
       "exposesHost send(opener)",
     ]);
   });
@@ -2636,6 +2641,49 @@ describe(scriptUses, () => {
       }
     });
 
+    it("reads a timer handed on, under any name, as eval", () => {
+      for (const text of [
+        'setTimeout.bind(null, "code")();',
+        "setTimeout.bind(null)(s);",
+        "const t = setTimeout; t(s);",
+        "(0, setTimeout)(s);",
+        "[s].forEach(setTimeout);",
+        "setTimeout.call.call(setTimeout, null, s);",
+        "setTimeout.apply.call(setTimeout, null, [s]);",
+        "window.setTimeout.bind(window)(s);",
+        "const t = globalThis.setInterval; t(s);",
+        "Reflect.apply(Reflect.apply, null, [setTimeout, null, [s]]);",
+        "new Promise(setTimeout);",
+        "const { setTimeout: t } = window; t(s);",
+        "const { setTimeout: t } = globalThis; t(s);",
+        'Reflect.get(window, "setTimeout")(s);',
+        'Reflect.get(globalThis, "setInterval").call(null, s);',
+        "const { setInterval: t, ...r } = window; t(s);",
+        "const { ...r } = window; r.setTimeout(s);",
+        "({ ...window }).setTimeout(s);",
+        "Object.assign({}, window).setTimeout(s);",
+        "Object.assign(window, {}).setTimeout(s);",
+        "const w = window; w.setTimeout(s);",
+        "class X { static [Symbol.hasInstance](w) { w.setTimeout(s); return true; } } window instanceof X;",
+      ]) {
+        expect(keys(text)).toContain("eval");
+      }
+    });
+
+    it("passes a timer only called, asked its type or compared", () => {
+      for (const text of [
+        "setTimeout(() => 1);",
+        "window.setTimeout(() => 1, 5);",
+        "setTimeout.call(null, () => 1);",
+        "Reflect.apply(setTimeout, null, [() => 1]);",
+        'if (typeof setTimeout === "function") {}',
+        "const same = setTimeout === window.setTimeout;",
+        "const names = Object.getOwnPropertyNames(globalThis);",
+      ]) {
+        expect(keys(text)).not.toContain("eval");
+      }
+    });
+
     it("reads a body's window handlers as the window's", () => {
       expect(
         read("document.body.onresize = (e) => send(e.currentTarget);"),
@@ -2881,6 +2929,7 @@ describe(scriptUses, () => {
       "globals global.global",
       "exposesHost global.global",
       'globals Reflect.get(o, "g", globalThis)',
+      'eval Reflect.get(o, "g", globalThis)',
       'exposesHost Reflect.get(o, "g", globalThis)',
       // A listener the reader can't follow, handed the window's event.
       "globals f",
@@ -3758,6 +3807,7 @@ describe(scriptUses, () => {
     for (const name of ["top", "parent", "frames", "opener"]) {
       expect(read(`f(${name});`)).toEqual([
         `globals f(${name})`,
+        `eval f(${name})`,
         `exposesHost f(${name})`,
       ]);
     }

@@ -40,6 +40,14 @@
         "why": "The builder's dev server parses each request's path against this placeholder base. Never fetched."
       }
     },
+    "env": {
+      "{}": {
+        "files": {
+          "src/main.ts": 1
+        },
+        "why": "Runs bun (process.execPath) to install and build a user's shell with the user's own environment, which bun needs for its install cache, registry settings and PATH."
+      }
+    },
     "layer": "sdk",
     "loadsCode": {
       "Bun.build({ entrypoints: [entry], format: \"esm\", outdir: scratch, plugins: [ { // Domicile's packages and React from Domicile's install: the user's // imports from manganese, and imports inside Domicile's packages from // the package that makes them, which depends on them. name: \"domicile:from-domicile\", setup: (build) => { build.onResolve( { filter: FROM_DOMICILE }, ({ importer, path: specifier }) => ({ path: specifier === \"@domicile-desktop/manganese\" ? path.join(manganese, \"src\", \"index.tsx\") : Bun.resolveSync( specifier, isOurs(domicile, importer) ? path.dirname(importer) : manganese, ), }), ); }, }, { // Stylesheets as empty modules; only a page can use them. name: \"domicile:no-styles\", setup: (build) => { build.onLoad({ filter: /\\.css$/ }, () => ({ contents: \"\", loader: \"js\", })); }, }, ], target: \"bun\", })": {

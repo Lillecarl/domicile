@@ -7,6 +7,7 @@ import type { MessageBus } from "dbus-next";
 import { Message } from "dbus-next";
 import { z } from "zod";
 
+import { holdDelayLock } from "./desktop";
 import type { LogindSignals, LoginManager } from "./electron/power";
 import { Priority, say } from "./journal";
 
@@ -36,17 +37,7 @@ export const connectLoginManager = (
   connect: () => MessageBus,
 ): LoginManager => ({
   delay: (what) => {
-    const child = Bun.spawn(
-      [
-        "systemd-inhibit",
-        `--what=${what}`,
-        "--mode=delay",
-        `--who=${who}`,
-        `--why=${WHY[what]}`,
-        "cat",
-      ],
-      { stderr: "inherit", stdin: "pipe", stdout: "ignore" },
-    );
+    const child = holdDelayLock(what, who, WHY[what]);
     child.unref();
     return { stop: () => child.kill() };
   },

@@ -14,7 +14,12 @@ import { z } from "zod";
 import { readAppPackage } from "./app-package";
 import { watchAccentColor, watchAppearance } from "./appearance";
 import { connectSystemBus } from "./bus";
-import { connectDesktop, runCommand, runCommandSync } from "./desktop";
+import {
+  connectDesktop,
+  runCommand,
+  runCommandSync,
+  subscribeDisplaysAndStatus,
+} from "./desktop";
 import { createApp } from "./electron/app";
 import { createAutoUpdater } from "./electron/auto-updater";
 import { createBrowserWindow } from "./electron/browser-window";
@@ -594,11 +599,9 @@ const subscribeDesktop = () => {
       return;
     }
     started = true;
-    let child: ReturnType<typeof Bun.spawn<"ignore", "pipe", "inherit">>;
+    let child: ReturnType<typeof subscribeDisplaysAndStatus>;
     try {
-      child = Bun.spawn(["domicile", "subscribe", "displays", "status"], {
-        stdio: ["ignore", "pipe", "inherit"],
-      });
+      child = subscribeDisplaysAndStatus();
     } catch (error) {
       warn(
         `can't follow the desktop's displays and lock with domicile subscribe: ${error instanceof Error ? error.message : String(error)}`,

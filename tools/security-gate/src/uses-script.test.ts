@@ -99,11 +99,15 @@ describe(scriptUses, () => {
       ),
     ).toEqual([
       "programs curl",
+      "env {}",
       "programs udevadm",
+      "env {}",
       "programs git",
+      "env {}",
       "programs iwctl",
       "programs udevadm",
       "programs git",
+      "env {}",
     ]);
   });
 
@@ -127,13 +131,19 @@ describe(scriptUses, () => {
       ),
     ).toEqual([
       "programs {}",
+      "env {}",
+      "programs {}",
+      "env {}",
+      "programs {}",
+      "env {}",
+      "programs {}",
+      "env {}",
+      "programs {}",
+      "env {}",
       "programs {}",
       "programs {}",
       "programs {}",
-      "programs {}",
-      "programs {}",
-      "programs {}",
-      "programs {}",
+      "env {}",
     ]);
   });
 
@@ -146,7 +156,7 @@ describe(scriptUses, () => {
           "Bun.spawn([TOOL]);",
         ].join("\n"),
       ),
-    ).toEqual(["programs {}"]);
+    ).toEqual(["programs {}", "env {}"]);
   });
 
   it("reads {} for a start whose options could run another file than the program it names", () => {
@@ -278,7 +288,16 @@ describe(scriptUses, () => {
           "await $`git status`;",
         ].join("\n"),
       ),
-    ).toEqual(["programs {}", "programs {}", "programs {}", "programs git"]);
+    ).toEqual([
+      "programs {}",
+      "env {}",
+      "programs {}",
+      "env {}",
+      "programs {}",
+      "env {}",
+      "programs git",
+      "env {}",
+    ]);
   });
 
   it("reads a write to import.meta.env as code, since it is process.env", () => {
@@ -324,11 +343,15 @@ describe(scriptUses, () => {
       ),
     ).toEqual([
       "programs {}",
+      "env {}",
       "programs {}",
       "programs {}",
+      "env {}",
       "programs {}",
       "programs git",
+      "env {}",
       "programs git",
+      "env {}",
     ]);
   });
 
@@ -393,7 +416,7 @@ describe(scriptUses, () => {
           "};",
         ].join("\n"),
       ),
-    ).toEqual(["programs {}", "programs {}"]);
+    ).toEqual(["programs {}", "env {}", "programs {}"]);
   });
 
   it("pins no argv a Bun of the file's own gets, however it binds it", () => {
@@ -411,7 +434,62 @@ describe(scriptUses, () => {
             "export {};",
           ].join("\n"),
         ),
-      ).toEqual(["programs {}"]);
+      ).toEqual(["programs {}", "env {}"]);
+    }
+  });
+
+  it("reads a start that gives no environment of its own as reading every variable", () => {
+    const CP =
+      'import { exec, execFile, execSync, fork, spawn } from "node:child_process";';
+    for (const text of [
+      'Bun.spawn(["git"]);',
+      'Bun.spawn(["git"], { env: undefined });',
+      'Bun.spawn(["git"], { env: null });',
+      'Bun.spawn(["git"], { env: e });',
+      'Bun.spawn(["git"], { env });',
+      'Bun.spawn(["git"], { env: {}, ...o });',
+      'Bun.spawn(["git"], { env: {}, [k]: 1 });',
+      'Bun.spawn(["git"], { get env() { return {}; } });',
+      'Bun.spawn(["git"], o);',
+      'Bun.spawnSync({ cmd: ["git"] });',
+      `${CP} spawn("git", ["x"]);`,
+      // Node takes a non-array second argument as the options, whatever follows.
+      `${CP} spawn("git", a, { env: {} });`,
+      `${CP} execFile("git", ["x"], o, cb);`,
+      `${CP} exec("git status", (e) => e);`,
+      `${CP} fork("./w.js");`,
+      `${CP} const s = spawn;`,
+      "await Bun.$`git status`;",
+      'import { $ } from "bun"; await $`git status`.env({ A: "1" });',
+      'process.execve("/bin/git", ["git"], {});',
+      'const o = { cmd: ["sh"] }; Bun.spawn(o, { env: {} });',
+      `${CP} execSync("ls", ["a"], { env: {} });`,
+      'import * as cp from "node:child_process"; cp[k]("ls", ["a"], { env: {} });',
+      'import { ChildProcess } from "node:child_process"; new ChildProcess(0, { env: {} });',
+      `${CP} spawn(...["ls", ["-a"], undefined], { env: {} });`,
+      `${CP} exec(...["ls", undefined], { env: {} });`,
+      `${CP} spawn.apply(null, ["ls"], { env: {} });`,
+      `${CP} exec.apply(null, { length: 1, 0: "ls", env: {} });`,
+      'import cluster from "node:cluster"; cluster.fork({});',
+      'import { Worker } from "node:worker_threads"; new Worker("./w.js");',
+      'Bun.openInEditor("x");',
+      'import { openInEditor } from "bun"; openInEditor("x");',
+      "f(Bun);",
+    ]) {
+      expect(read(text)).toContain("env {}");
+    }
+    for (const text of [
+      'Bun.spawn(["git"], { env: {} });',
+      'Bun.spawn(["git"], { ...o, env: {} });',
+      'Bun.spawn(["git"], { env: process.env });',
+      'Bun.spawnSync({ cmd: ["git"], env: { A: "1" } });',
+      `${CP} spawn("git", ["x"], { env: {} });`,
+      `${CP} spawn("git", { env: {} });`,
+      `${CP} exec("git status", { env: {} }, cb);`,
+    ]) {
+      expect(read(text).filter((use) => use === "env {}")).toEqual(
+        text.includes("process.env") ? ["env {}"] : [],
+      );
     }
   });
 
@@ -427,7 +505,16 @@ describe(scriptUses, () => {
           "const s = spawn;",
         ].join("\n"),
       ),
-    ).toEqual(["programs ls", "programs git", "programs {}", "programs {}"]);
+    ).toEqual([
+      "programs ls",
+      "env {}",
+      "programs git",
+      "env {}",
+      "programs {}",
+      "env {}",
+      "programs {}",
+      "env {}",
+    ]);
   });
 
   it("reads the network: fetch, the SDK's fetch, sockets and network modules", () => {
@@ -1383,7 +1470,11 @@ describe(scriptUses, () => {
           'new Worker("x()", { eval: true });',
         ].join("\n"),
       ),
-    ).toEqual(["programs {}", 'eval new Worker("x()", { eval: true })']);
+    ).toEqual([
+      "programs {}",
+      "env {}",
+      'eval new Worker("x()", { eval: true })',
+    ]);
   });
 
   it("reads a worker script as a file only when it is a plain relative path", () => {
@@ -1422,6 +1513,7 @@ describe(scriptUses, () => {
       'eval new Worker("./w.js", { preload: ["/tmp/p.js"] })',
       'eval new Worker("./w.js", { ...options })',
       "programs {}",
+      "env {}",
       'eval new Thread("./w.js", { execArgv: ["--import", "data:,x"] })',
     ]);
   });
@@ -1470,14 +1562,20 @@ describe(scriptUses, () => {
     ).toEqual([
       'exposesHost cp = await import("node:child_process")',
       "programs {}",
+      "env {}",
       'exposesHost import("child_process").then',
       "programs {}",
+      "env {}",
       'exposesHost c = require("child_process")',
       "programs {}",
+      "env {}",
       "programs {}",
+      "env {}",
       'exposesHost export * from "node:child_process";',
       "programs {}",
+      "env {}",
       "programs {}",
+      "env {}",
       'exposesHost p = require("node:process")',
       "env {}",
       'exposesHost require("node:process")',
@@ -1572,9 +1670,11 @@ describe(scriptUses, () => {
       "exposesHost import.meta.require",
       'exposesHost b = require("bun")',
       "programs {}",
+      "env {}",
       "network",
       'exposesHost require("bun")',
       "programs {}",
+      "env {}",
       "network",
       'exposesHost export * from "bun";',
       'exposesHost p = await import("node:process")',
@@ -1633,9 +1733,12 @@ describe(scriptUses, () => {
       ),
     ).toEqual([
       "programs {}",
+      "env {}",
       'eval globalThis.process.getBuiltinModule("node:vm")',
       "programs {}",
+      "env {}",
       "programs {}",
+      "env {}",
       "loadsCode require.call",
       "loadsCode r = require",
       "exposesHost r = require",
@@ -1653,7 +1756,14 @@ describe(scriptUses, () => {
           "export { other, env };",
         ].join("\n"),
       ),
-    ).toEqual(["programs {}", "exposesHost other", "programs {}", "env {}"]);
+    ).toEqual([
+      "programs {}",
+      "env {}",
+      "exposesHost other",
+      "programs {}",
+      "env {}",
+      "env {}",
+    ]);
   });
 
   it("reads process and Bun handed on whole as all they reach", () => {
@@ -1681,13 +1791,16 @@ describe(scriptUses, () => {
       "env {}",
       "exposesHost g = globalThis.process",
       "programs {}",
+      "env {}",
       "network",
       "exposesHost { spawn } = Bun",
       "programs {}",
+      "env {}",
       "network",
       'exposesHost Reflect.get(Bun, "spawn")',
       "native P.dlopen",
       "programs git",
+      "env {}",
     ]);
   });
 
@@ -1851,8 +1964,11 @@ describe(scriptUses, () => {
       ),
     ).toEqual([
       "programs {}",
+      "env {}",
       "programs {}",
+      "env {}",
       "programs ls",
+      "env {}",
       "eval eval(s)",
       "eval namespace Function { export type X = 1; }",
       "eval Function(s)",
@@ -1934,7 +2050,7 @@ describe(scriptUses, () => {
           "execve(p);",
         ].join("\n"),
       ),
-    ).toEqual(["programs {}", "programs {}"]);
+    ).toEqual(["programs {}", "env {}", "programs {}", "env {}"]);
   });
 
   it("reads import attributes that run a file as code", () => {
@@ -2431,6 +2547,7 @@ describe(scriptUses, () => {
       'eval iframe.contentWindow.eval("1")',
       "globals iframe.contentWindow",
       "programs x",
+      "env {}",
       "globals document.defaultView",
       "globals iframe.contentWindow.self",
       "exposesHost iframe.contentWindow.self",
@@ -3283,8 +3400,10 @@ describe(scriptUses, () => {
       ),
     ).toEqual([
       "programs x",
+      "env {}",
       "env HOME",
       "programs ls",
+      "env {}",
       'native Bun.FFI.dlopen("l", {})',
     ]);
     expect(
@@ -3297,7 +3416,7 @@ describe(scriptUses, () => {
           'process.binding("x");',
         ].join("\n"),
       ),
-    ).toEqual(["env HOME", "programs ls", "native process.binding"]);
+    ).toEqual(["env HOME", "programs ls", "env {}", "native process.binding"]);
     expect(read("const Bun = { env: {} };\nBun.env.HOME;\nexport {};")).toEqual(
       [],
     );

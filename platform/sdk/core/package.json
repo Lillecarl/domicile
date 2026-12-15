@@ -372,6 +372,15 @@
         "why": "A default in the config types config-schema.ts holds, generated from platform/core/config's schema. The SDK never fetches it; the engine does (platform/core/config's policy)."
       }
     },
+    "env": {
+      "{}": {
+        "files": {
+          "codegen/biome.ts": 1,
+          "codegen/generate-config.ts": 1
+        },
+        "why": "Codegen only: codegen/biome.ts and generate-config.ts run the workspace's biome and cargo with the developer's own environment, which they need to find node, the Rust toolchain and their caches."
+      }
+    },
     "layer": "sdk",
     "loadsCode": {
       "Bun.build({ entrypoints: [resolve(root, LAYER_ENTRY)], format: \"esm\", macros: false, metafile: true, minify: true, target: \"browser\", } as Parameters<typeof Bun.build>[0])": {

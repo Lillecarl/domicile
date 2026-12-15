@@ -49,6 +49,14 @@ describe(usesInFileOf, () => {
         path: "pkg/src/a.ts",
         text: "Bun.spawn([",
       },
+      {
+        at: 33,
+        entry: "{}",
+        key: "env",
+        line: 3,
+        path: "pkg/src/a.ts",
+        text: "Bun.spawn([",
+      },
     ]);
   });
 

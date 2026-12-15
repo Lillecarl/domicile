@@ -47,12 +47,14 @@
     "env": {
       "{}": {
         "files": {
+          "scripts/electron-surface.ts": 1,
+          "src/desktop.ts": 10,
           "src/electron/browser-window.ts": 1,
           "src/electron/utility-process.ts": 1,
           "src/host-hand-offs.ts": 3,
-          "src/run-app.ts": 1
+          "src/run-app.ts": 2
         },
-        "why": "Hands an Electron app its environment: the app's own process.env, passed whole to the windows and utility processes it starts, as Electron does (browser-window.ts, utility-process.ts, run-app.ts). host-hand-offs.ts gives the app's process Electron's members (Object.assign onto process: electron/process.ts's in the main process; type and parentPort in a utility process) and hands process to keepRunningOnUncaughtErrors, which only listens for its uncaught-error events."
+        "why": "Hands an Electron app its environment: the app's own process.env, passed whole to the windows and utility processes it starts, as Electron does (browser-window.ts, utility-process.ts, run-app.ts), and inherited by the relaunch and the programs the runtime starts on the desktop: domicile, wl-copy, wl-paste, xdg-mime, xdg-settings and systemd-inhibit (desktop.ts, run-app.ts's idle inhibitor), and its own choose-file.ts and safe-storage-password.ts (desktop.ts), which find the session's tools, buses and settings through it. scripts/electron-surface.ts (maintenance only) runs tar, which finds gzip on PATH. host-hand-offs.ts gives the app's process Electron's members (Object.assign onto process: electron/process.ts's in the main process; type and parentPort in a utility process) and hands process to keepRunningOnUncaughtErrors, which only listens for its uncaught-error events."
       },
       "DBUS_SESSION_BUS_ADDRESS": {
         "files": {
@@ -474,14 +476,14 @@
       },
       "domicile": {
         "files": {
-          "src/desktop.ts": 2,
-          "src/run-app.ts": 2
+          "src/desktop.ts": 3,
+          "src/run-app.ts": 1
         },
         "why": "Asks the desktop to open links, inhibit idle and report displays, through the domicile command."
       },
       "systemd-inhibit": {
         "files": {
-          "src/login-manager.ts": 1
+          "src/desktop.ts": 1
         },
         "why": "Holds off sleep while an Electron app asks for it, as Electron's powerSaveBlocker does."
       },

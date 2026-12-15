@@ -48,6 +48,32 @@ export const runCommand: Run = async ([program, ...args]) => {
   return { code, output: `${out}${err}` };
 };
 
+/**
+ * `domicile subscribe displays status`: a line on stdout each time the
+ * desktop's displays or lock change.
+ */
+export const subscribeDisplaysAndStatus = () =>
+  Bun.spawn(["domicile", "subscribe", "displays", "status"], {
+    stdio: ["ignore", "pipe", "inherit"],
+  });
+
+/**
+ * A logind delay lock on `what` for app `who`: `systemd-inhibit` running
+ * `cat` on a pipe from this process, so it ends when the host does.
+ */
+export const holdDelayLock = (what: string, who: string, why: string) =>
+  Bun.spawn(
+    [
+      "systemd-inhibit",
+      `--what=${what}`,
+      "--mode=delay",
+      `--who=${who}`,
+      `--why=${why}`,
+      "cat",
+    ],
+    { stderr: "inherit", stdin: "pipe", stdout: "ignore" },
+  );
+
 /** `org.freedesktop.Notifications` as dbus-next's proxy calls it. */
 type NotificationsProxy = {
   readonly Notify: (

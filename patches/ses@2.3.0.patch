@@ -34,3 +34,26 @@ index 0000000000000000000000000000000000000000..00000000000000000000000000000000
    },
  
    '%ErrorPrototype%': {
+diff --git a/src/tame-regexp-constructor.js b/src/tame-regexp-constructor.js
+index 0000000000000000000000000000000000000000..0000000000000000000000000000000000000000 100644
+--- a/src/tame-regexp-constructor.js
++++ b/src/tame-regexp-constructor.js
+@@ -44,6 +44,18 @@ export default function tameRegExpConstructor(regExpTaming = 'safe') {
+         [speciesSymbol]: speciesDesc,
+       });
+     }
++    // https://github.com/tc39/proposal-regex-escaping: a pure string
++    // function, which the permits allow on both constructors.
++    if (typeof FERAL_REG_EXP.escape === 'function') {
++      defineProperties(ResultRegExp, {
++        escape: {
++          value: FERAL_REG_EXP.escape,
++          writable: true,
++          enumerable: false,
++          configurable: true,
++        },
++      });
++    }
+     return ResultRegExp;
+   };
+ 

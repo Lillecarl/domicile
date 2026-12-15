@@ -3006,6 +3006,23 @@ try {
     expect(message).toStartWith("Unhandled error.");
   });
 
+  it("keeps RegExp.escape, as Claude Desktop's main calls it", async () => {
+    const root = await tree({
+      "app/main.ts": `
+const pattern = new RegExp(RegExp.escape("a.b"));
+console.log(JSON.stringify({ dot: pattern.test("a.b"), other: pattern.test("axb") }));
+`,
+      "app/package.json": JSON.stringify({
+        name: "app",
+        policy: {},
+        type: "module",
+      }),
+    });
+    const { code, stderr, stdout } = await runSandboxed(root, "app/main.ts");
+    expect({ code, stderr }).toEqual({ code: 0, stderr: "" });
+    expect(JSON.parse(stdout)).toEqual({ dot: true, other: false });
+  });
+
   it("leaves an uncaught exception to the process's own listeners, as plain Bun does", async () => {
     const root = await tree({
       "app/main.ts": `

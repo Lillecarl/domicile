@@ -89,6 +89,15 @@ jobs:
       - name: Build the desktops
         run: nix build -L --no-link .#manganese .#simple
       - run: bun run turbo run test:nix
+      # The job's output keeps only each failed check's last lines, and a VM
+      # test's own dump of what led to its failure comes before them.
+      - name: Keep the failed checks' whole logs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: check-logs
+          path: ${{ runner.temp }}/domicile-check-logs
+          retention-days: 14
 
   # Adds main's build to Domicile's Nix cache, so a pull request that leaves
   # the Rust alone substitutes the compositor's release build here and in

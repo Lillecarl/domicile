@@ -10,7 +10,9 @@
  * there is never passed over. Test modules and tests don't ship and aren't
  * read.
  */
+import { posix } from "node:path";
 import type { Node } from "web-tree-sitter";
+import { isUncounted } from "./package-of";
 import { descendants, syntaxTree } from "./tree-sitter";
 import type { LinePattern, Use } from "./use";
 import {
@@ -135,14 +137,14 @@ const FALLBACK: readonly LinePattern[] = [
   {
     // A macro named by a `macro_rules!` metavariable or repetition, `$x!(…)`
     // or `$($p)::*!(…)`: any macro, `env!` or `asm!` as well.
-    pattern: /(?:\$\s*\w*|[)*+?])\s*!\s*[([{]/gu,
+    pattern: /(?:\$\s*\p{ID_Continue}*|[)*+?])\s*!\s*[([{]/gu,
     use: (match, at) => ({ at, entry: collapsed(match[0]), key: "native" }),
   },
   {
     // A path built from a metavariable or a repetition, `std::$m::$f` or
     // `std::$($t)*`: any path, `env::var` as well.
     pattern:
-      /::\s*\$(?!crate\b)|\$\s*(?!crate\b)[A-Za-z_]\w*\s*::|\)\s*(?:(?:"(?:[^"\\]|\\[\s\S])*"|[^\s()[\]{}]+?)\s*)?[*+?]\s*::/gu,
+      /::\s*\$(?!crate(?!\p{ID_Continue}))|\$\s*(?!crate(?!\p{ID_Continue}))[\p{ID_Start}_]\p{ID_Continue}*\s*::|\)\s*(?:(?:"(?:[^"\\]|\\[\s\S])*"|[^\s()[\]{}]+?)\s*)?[*+?]\s*::/gu,
     use: (match, at) => ({ at, entry: collapsed(match[0]), key: "native" }),
   },
   {
@@ -195,9 +197,14 @@ const FALLBACK: readonly LinePattern[] = [
 ];
 
 /** An attribute that marks the next item as a test's. */
-const TEST_ONLY = /^#\[\s*(?:cfg\s*\(\s*test\s*\)|(?:\w+::)*test\s*(?:\(|\]))/u;
+const CFG_TEST = /^#\[\s*cfg\s*\(\s*test\s*\)/u;
 
-/** Whether `node` is an item only tests build. */
+/**
+ * Whether `node` is an item only tests build: under `#[cfg(test)]`. A
+ * `#[test]` alone doesn't say: `test` is a prelude macro any `use`, glob or
+ * `#[macro_use]` (in this file or a parent) can replace with one that keeps
+ * the function in every build.
+ */
 const isTestOnly = (node: Node): boolean => {
   let previous = node.previousNamedSibling;
   while (
@@ -206,7 +213,7 @@ const isTestOnly = (node: Node): boolean => {
       previous.type === "line_comment" ||
       previous.type === "block_comment")
   ) {
-    if (previous.type === "attribute_item" && TEST_ONLY.test(previous.text)) {
+    if (previous.type === "attribute_item" && CFG_TEST.test(previous.text)) {
       return true;
     }
     previous = previous.previousNamedSibling;
@@ -221,7 +228,7 @@ const isTestOnly = (node: Node): boolean => {
 const pathText = (text: string): string => {
   let path = qualifiedSelf(text.trim().replace(/^::\s*/u, ""))
     .replace(/\s+/gu, "")
-    .replace(/\br#(?=[A-Za-z_])/gu, "")
+    .replace(/(?<!\p{ID_Continue})r#(?=[\p{ID_Start}_])/gu, "")
     .replace(/^::/u, "");
   for (let before = ""; before !== path; ) {
     before = path;
@@ -428,6 +435,46 @@ const literal = (node: Node | null): string | undefined => {
 };
 
 /**
+ * The text of string literal `node`, its escapes read as rustc reads them;
+ * `undefined` for anything else or an escape the gate doesn't know.
+ */
+const decoded = (node: Node | null): string | undefined => {
+  if (node?.type === "raw_string_literal") {
+    return /^[bc]?r(#*)"([\s\S]*)"\1$/u.exec(node.text)?.[2];
+  }
+  const inner =
+    node?.type === "string_literal"
+      ? /^[bc]?"([\s\S]*)"$/u.exec(node.text)?.[1]
+      : undefined;
+  let unknown = false;
+  const text = inner?.replace(
+    /\\(?:x([0-9a-fA-F]{2})|u\{([0-9a-fA-F_]{1,8})\}|\r?\n[ \t\r\n]*|([nrt0\\'"])|)/gu,
+    (_, hex?: string, unicode?: string, simple?: string) => {
+      if (hex !== undefined) {
+        return String.fromCodePoint(Number.parseInt(hex, 16));
+      } else if (unicode !== undefined) {
+        const code = Number.parseInt(unicode.replaceAll("_", ""), 16);
+        if (code > 0x10_ff_ff) {
+          unknown = true;
+          return "";
+        }
+        return String.fromCodePoint(code);
+      } else if (simple !== undefined) {
+        return { "0": "\0", n: "\n", r: "\r", t: "\t" }[simple] ?? simple;
+      } else if (_ === "\\") {
+        unknown = true;
+        return "";
+      }
+      return "";
+    },
+  );
+  return unknown ? undefined : text;
+};
+
+/** A doc comment, which rustc reads as a `doc` attribute: `///`, `//!`, `/**`, `/*!`. */
+const DOC_COMMENT = /^(?:\/\/(?:\/(?!\/)|!)|\/\*(?:\*(?![*/])|!))/u;
+
+/**
  * Whether an `include!`, `include_str!` or `include_bytes!` `node` (its macro
  * resolving to `macros`) reads a file the gate doesn't: a path the tree
  * can't name, or for `include!`, which compiles the file as Rust, any file
@@ -503,7 +550,7 @@ const unreadModule = (node: Node): boolean => {
 };
 
 /** Each use in the Rust `text` of a file, `path` naming it in errors. */
-export const rustUses = (_path: string, text: string): Use[] => {
+export const rustUses = (path: string, text: string): Use[] => {
   // The grammar predates Rust 2024's `unsafe extern` blocks and reads one as
   // an error, its declarations as loose items. Without the `unsafe`, blanked
   // to keep every offset, it reads the block as the block it is.
@@ -511,8 +558,363 @@ export const rustUses = (_path: string, text: string): Use[] => {
     "rust",
     text.replace(/\bunsafe(?=\s+extern\s*(?:"|\{))/gu, "      "),
   );
-  return readTree(root, 0, factsOf(root));
+  return [
+    // rustc reads a first line `#!` followed by `[` (past whitespace and
+    // comments) as an inner attribute, where the grammar may read a shebang
+    // hiding the rest of the line (`#! [allow(x)] mod tests;`): only a
+    // plain `#!/path` passes.
+    ...root.namedChildren
+      .filter(
+        (node) => node.type === "shebang" && !/^#!\/[^/*]/u.test(node.text),
+      )
+      .map((node) => ({
+        at: node.startIndex,
+        entry: collapsed(node.text),
+        key: "native" as const,
+      })),
+    ...readTree(root, 0, factsOf(root)),
+    ...uncountedSources(path, root),
+  ];
 };
+
+/**
+ * A path the root's uncounted directories could be under, from wherever a
+ * macro expands: `site/`, or `tools/`'s `testing/` and `security-gate/`.
+ */
+const UNDER_ANY_BASE = /(?:^|\/)(?:site|testing|security-gate)\//u;
+
+/** The directories `isUncounted` names from the root, under any root. */
+const ROOTED_ANYWHERE = /(?:^|\/)(?:site|tools\/(?:testing|security-gate))\//u;
+
+/**
+ * Each module or `include!` that compiles into `path`'s crate a file whose
+ * uses count for nothing (`isUncounted`: a `tests/` or `examples/`
+ * directory, a `*.test.rs`), as `loadsCode`: `mod tests;` without
+ * `#[cfg(test)]` builds `tests/mod.rs` into what ships. Where a module's
+ * file is depends on the crate's roots, which a file can't show, so every
+ * place it could be counts; in a macro's tokens, every such name does.
+ */
+const uncountedSources = (path: string, root: Node): Use[] => {
+  if (isUncounted(path)) {
+    // Its own uses count for nothing already.
+    return [];
+  }
+  const directory = posix.dirname(path);
+  const stem = posix.basename(path, ".rs");
+  const bases = ["mod", "lib", "main"].includes(stem)
+    ? [directory]
+    : [directory, `${directory}/${stem}`];
+  // Whether a file at `file` under any of the inline modules' directories
+  // `chains` (or the file's own directory) counts for nothing. An absolute
+  // path counts, as nothing here can say where it leads, and so does one
+  // that climbs out of the checkout: past the root, `..` stays at `/`, so
+  // `../../proc/self/cwd/site/x.rs` is the checkout's own `site/`.
+  const reaches = (
+    chains: readonly string[],
+    files: readonly (string | undefined)[],
+  ): boolean =>
+    files.some(
+      (file) =>
+        file === undefined ||
+        file.startsWith("/") ||
+        [...bases, directory].some((base) =>
+          ["", ...chains].some((chain) => {
+            const at = posix.normalize(`${base}/${chain}${file}`);
+            return at === ".." || at.startsWith("../") || isUncounted(at);
+          }),
+        ),
+    );
+  const uses: Use[] = [];
+  const flag = (node: Node, entry: string) =>
+    uses.push({
+      at: node.startIndex,
+      entry: collapsed(entry),
+      key: "loadsCode",
+    });
+  // Whether string `value` names a file or directory that counts for
+  // nothing: under the module's directories, or, absolute, anywhere.
+  const names = (
+    chains: readonly string[] | undefined,
+    value: string | undefined,
+  ) =>
+    chains === undefined ||
+    value === undefined ||
+    // No longer than a path the system can open (PATH_MAX, NAME_MAX): rustc
+    // can't read it, and the patterns are slow on one.
+    (value.length <= 4096 &&
+      value.split("/").every((segment) => segment.length <= 255) &&
+      (value.startsWith("/")
+        ? // Anywhere: `/proc/self/cwd/site/x.rs` is the checkout's.
+          // As a file too: `/…/src/evil.test.rs`.
+          [value, `${value}/x.rs`].some(
+            (path) =>
+              ROOTED_ANYWHERE.test(posix.normalize(path)) ||
+              isUncounted(posix.normalize(path)),
+          )
+        : holds(chains, value)));
+  // Whether `name`, as a file or a directory, counts for nothing.
+  const holds = (chains: readonly string[], name: string | undefined) =>
+    reaches(chains, [
+      name,
+      name === undefined ? undefined : posix.join(name, "x.rs"),
+    ]);
+  // `node`, under the inline modules' directories `chains` (`mod a { mod b;
+  // }` is `a/b.rs`, or a module's `#[path]`, outer or inner, in its name's
+  // place); `undefined` once a path can't be read, or there are too many to
+  // follow.
+  const visit = (node: Node, chains: string[] | undefined): void => {
+    if (
+      node.type === "line_comment" ||
+      node.type === "block_comment" ||
+      isTestOnly(node)
+    ) {
+      return;
+    }
+    const body =
+      node.type === "mod_item" ? node.childForFieldName("body") : null;
+    if (node.type === "mod_item" && body === null) {
+      const name = unrawn(node.childForFieldName("name")?.text);
+      if (
+        chains === undefined ||
+        reaches(chains, [`${name}.rs`, `${name}/mod.rs`, ...modulePaths(node)])
+      ) {
+        flag(node, node.text);
+      }
+    } else if (node.type === "macro_invocation") {
+      // A macro, defined anywhere, can expand to `mod x;`, which is a file
+      // of the module it expands in.
+      if (chains === undefined || reaches(chains, ["x.rs"])) {
+        flag(node, node.text);
+      }
+    } else if (node.type === "token_tree") {
+      tokenUses(node, chains);
+      return;
+    }
+    const inner =
+      body === null || chains === undefined
+        ? chains
+        : within(chains, [
+            unrawn(node.childForFieldName("name")?.text),
+            ...modulePaths(node),
+          ]);
+    for (const child of node.children) {
+      if (child !== null) {
+        visit(child, inner);
+      }
+    }
+  };
+  // A macro's tokens: every module, path or include they could name. A
+  // `mod` not followed by a name and `;` or `{` (`mod $n;`, `$k $n;` given
+  // `mod`) can be any module, and `path = $s` any path.
+  const tokenUses = (node: Node, chains: readonly string[] | undefined) => {
+    // The tokens as rustc reads them: each literal one token, comments none.
+    const tokens: Node[] = [];
+    const walk = (current: Node): void => {
+      if (current.type === "token_repetition") {
+        // The grammar keeps no node for a repetition's separator (`$($g)#*`
+        // emits `#` between each), so a `#`, `=`, string or name there would
+        // go unread: any but plain punctuation counts. So does any comment
+        // in one, which can hide a `)` (`$($g)# // )` then `*`) or pass for
+        // the operator (`$($g) // *` then `= *`).
+        const { code } = blanked(current.text);
+        if (
+          code !== current.text ||
+          !/^(?:[,;|.:&+-]|=>|::|->|&&|\|\|)?$/u.test(
+            code.slice(code.lastIndexOf(")") + 1, -1).trim(),
+          )
+        ) {
+          flag(current, current.text);
+        }
+      }
+      if (current.type === "line_comment" || current.type === "block_comment") {
+        // A doc comment is a `#[doc = "…"]` to a macro, its text a string.
+        if (DOC_COMMENT.test(current.text)) {
+          tokens.push(current);
+        }
+        return;
+      }
+      if (current.childCount === 0 || /literal$/u.test(current.type)) {
+        tokens.push(current);
+        return;
+      }
+      for (const child of current.children) {
+        if (child !== null) {
+          walk(child);
+        }
+      }
+    };
+    walk(node);
+    // Where the tokens can set a path or compile a file (`path`, `include`,
+    // or a metavariable), a bare name can be a module's directory
+    // (`#[path = "testing"] mod a { … }`), and a `..` can climb from where
+    // the macro expands (`include!("../../testing/x.rs")`).
+    const setsPath = tokens.some(
+      ({ text, type }) =>
+        (type === "identifier" && ["include", "path"].includes(unrawn(text))) ||
+        text === "$",
+    );
+    // A string, or a doc comment's text (`#[doc = "…"]` to a macro), that
+    // could be a path. Where the macro expands sets the base, as it does for
+    // `include!`: `site/x.rs` from a module at the root is the checkout's
+    // `site/`, `testing/x.rs` from one in `tools/` is `tools/testing/`, and
+    // a `..` can climb from anywhere.
+    const anyPath = (text: string | undefined) =>
+      names(chains, text) ||
+      (text !== undefined &&
+        (text.includes("/") || setsPath) &&
+        UNDER_ANY_BASE.test(posix.normalize(`${text}/x.rs`))) ||
+      (setsPath && text !== undefined && /(?:^|\/)\.\.(?:\/|$)/u.test(text));
+    tokens.forEach((token, index) => {
+      if (token.type === "line_comment" || token.type === "block_comment") {
+        const text = token.text.replace(/^\/\/[/!]|^\/\*[*!]|\*\/$/gu, "");
+        if (anyPath(text) || anyPath(text.trim())) {
+          flag(token, token.text);
+        }
+      } else if (
+        token.type === "string_literal" ||
+        token.type === "raw_string_literal"
+      ) {
+        // Every string, as any could become a path: `include!`'s, or one
+        // through metavariables (`#$a`, `[$k = $v]`) no pattern can follow.
+        if (anyPath(decoded(token))) {
+          flag(token, token.text);
+        }
+      } else if (
+        token.text === "!" &&
+        tokens[index + 1]?.text.startsWith("$") === true
+      ) {
+        // `include ! $g`, `env ! $g`: a macro whose arguments come whole
+        // from a metavariable or repetition, read nowhere.
+        flag(token, token.text);
+      } else if (
+        token.text === "#" &&
+        // `#$b` is read as an attribute built from a metavariable.
+        !/^(?:\[|!|\$)/u.test(tokens[index + 1]?.text ?? "")
+      ) {
+        // A `#` handed on by itself (`g!((#) ([$k = $v]))`) can join any
+        // group into an attribute, `#[path = "testing"]` among them, where no
+        // one tree holds both.
+        flag(token, token.text);
+      } else if (token.text === "mod") {
+        // A `mod` not followed by a name and `;` or `{` (`mod $n;`, or
+        // `$k $n;` given `mod`) can be any module.
+        const name = tokens[index + 1];
+        const end = tokens[index + 2]?.text;
+        if (
+          chains === undefined ||
+          name?.type !== "identifier" ||
+          // `mod site { mod x; }`, expanded in a module at the root.
+          ["site", "tools", "testing"].includes(unrawn(name.text)) ||
+          (end === ";"
+            ? reaches(chains, [
+                `${unrawn(name.text)}.rs`,
+                `${unrawn(name.text)}/mod.rs`,
+              ])
+            : end !== "{" || holds(chains, unrawn(name.text)))
+        ) {
+          flag(token, `mod ${name?.text ?? ""}`);
+        }
+      }
+    });
+  };
+  visit(root, [""]);
+  return uses;
+};
+
+/**
+ * The directories of a module under `chains` whose directory is any of
+ * `segments`; `undefined` for a segment the gate can't read or an absolute
+ * one, or more than a few to follow.
+ */
+const within = (
+  chains: readonly string[],
+  segments: readonly (string | undefined)[],
+): string[] | undefined => {
+  if (
+    segments.some((segment) => segment === undefined || segment.startsWith("/"))
+  ) {
+    return undefined;
+  }
+  // Past what a path can be (PATH_MAX, NAME_MAX), rustc opens no file under it.
+  if (
+    segments.some(
+      (segment = "") =>
+        segment.length > 4096 ||
+        segment.split("/").some((part) => part.length > 255),
+    )
+  ) {
+    return undefined;
+  }
+  const found = [
+    ...new Set(
+      chains.flatMap((chain) =>
+        segments.map((segment) => posix.normalize(`${chain}${segment}/`)),
+      ),
+    ),
+  ];
+  return found.length > 16 || found.some((chain) => chain.length > 4096)
+    ? undefined
+    : found;
+};
+
+/**
+ * The file each `#[path]` on module `node` names (outer, or inner in its
+ * body, also through `cfg_attr`); `undefined` for one the gate can't read.
+ */
+const modulePaths = (node: Node): (string | undefined)[] => {
+  const body = node.childForFieldName("body");
+  const attributes = [
+    ...attributesOf(node),
+    ...(body?.namedChildren.filter(
+      (child) => child.type === "inner_attribute_item",
+    ) ?? []),
+  ];
+  return attributes.flatMap((attribute) => {
+    const tokens = descendants(
+      attribute,
+      ({ type }) => type === "line_comment" || type === "block_comment",
+    ).filter(
+      (token) => token.childCount === 0 || /string_literal$/u.test(token.type),
+    );
+    return tokens.flatMap((token, index) => {
+      if (
+        token.type !== "identifier" ||
+        unrawn(token.text) !== "path" ||
+        tokens[index + 1]?.text !== "="
+      ) {
+        return [];
+      }
+      const value = tokens[index + 2];
+      return [
+        value?.type === "string_literal" || value?.type === "raw_string_literal"
+          ? literal(value)
+          : undefined,
+      ];
+    });
+  });
+};
+
+/** The attributes written on item `node`. */
+const attributesOf = (node: Node): Node[] => {
+  const found: Node[] = [];
+  let previous = node.previousNamedSibling;
+  while (
+    previous !== null &&
+    (previous.type === "attribute_item" ||
+      previous.type === "line_comment" ||
+      previous.type === "block_comment")
+  ) {
+    if (previous.type === "attribute_item") {
+      found.push(previous);
+    }
+    previous = previous.previousNamedSibling;
+  }
+  return found;
+};
+
+/** A name without its raw identifier's `r#`. */
+const unrawn = (name: string | undefined): string =>
+  (name ?? "").replace(/^r#/u, "");
 
 /** The paths `text` can stand for, after the file's aliases and globs. */
 const resolved = (text: string, facts: Facts): string[] => {
@@ -653,7 +1055,7 @@ const readTree = (
       // separator token: `x`, `=>`, `'a`, `"s"`) followed by `[` or another,
       // and `#` followed by one, count.
       for (const built of blanked(unraw(node.text)).bare.matchAll(
-        /(?:\$\s*[A-Za-z_]\w*|\)\s*(?:(?:"(?:[^"\\]|\\[\s\S])*"|[^\s()[\]{}]+?)\s*)?[*+?])\s*!?\s*[[$]|#\s*!?\s*\$/gu,
+        /(?:\$\s*[\p{ID_Start}_]\p{ID_Continue}*|\)\s*(?:(?:"(?:[^"\\]|\\[\s\S])*"|[^\s()[\]{}]+?)\s*)?[*+?])\s*!?\s*[[$]|#\s*!?\s*\$/gu,
       )) {
         uses.push({
           at: at(node) + built.index,
@@ -764,13 +1166,17 @@ const readTree = (
     } else if (
       (node.type === "attribute_item" ||
         node.type === "inner_attribute_item") &&
-      /\$(?!crate\b)/u.test(node.text.replace(/"(?:[^"\\]|\\.)*"/gu, '""'))
+      /\$(?!crate(?!\p{ID_Continue}))/u.test(
+        node.text.replace(/"(?:[^"\\]|\\.)*"/gu, '""'),
+      )
     ) {
       // `#[$m]` in a `macro_rules!` body: any attribute, `link_section` too.
       uses.push({ at: at(node), entry: collapsed(node.text), key: "native" });
     } else if (
       node.type === "macro_invocation" &&
-      /\$(?!crate\b)/u.test(node.childForFieldName("macro")?.text ?? "")
+      /\$(?!crate(?!\p{ID_Continue}))/u.test(
+        node.childForFieldName("macro")?.text ?? "",
+      )
     ) {
       // `$x!(…)`: any macro, `env!` or `asm!` as well.
       uses.push({ at: at(node), entry: collapsed(node.text), key: "native" });
@@ -1212,4 +1618,7 @@ const blanked = (text: string): { code: string; bare: string } => {
  * patterns read `env::r#var` as `env::var` and every offset after it stays.
  */
 const unraw = (text: string): string =>
-  text.replace(/\br#([A-Za-z_]\w*)/gu, "$1  ");
+  text.replace(
+    /(?<!\p{ID_Continue})r#([\p{ID_Start}_]\p{ID_Continue}*)/gu,
+    "$1  ",
+  );

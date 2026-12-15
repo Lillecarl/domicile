@@ -2,6 +2,9 @@ import { describe, expect, it } from "bun:test";
 
 import { rustUses } from "./uses-rust";
 
+/** A lone backslash, so tests can spell Rust escapes the gate refuses in scripts. */
+const BACKSLASH = "\\";
+
 /** What `text` uses, each as `key entry`, in order. */
 const read = (text: string) =>
   rustUses("a.rs", text)
@@ -88,10 +91,14 @@ fn f() { let s = "std::process::Command::new(x)"; }
 #[cfg(test)]
 mod tests {
     fn t() { std::env::var("TEST"); }
-}
-#[test]
-fn t() { std::process::Command::new("ls"); }`),
+}`),
     ).toEqual([]);
+    // `test` is a prelude macro a `use`, glob or `#[macro_use]` can replace,
+    // so a `#[test]` alone keeps nothing out of the build.
+    expect(
+      read(`#[test]
+fn t() { std::process::Command::new("ls"); }`),
+    ).toEqual(["programs ls"]);
   });
 
   it("names a variable cargo compiles in, through macros inside macros", () => {
@@ -396,6 +403,8 @@ describe("rustUses on aliases, qualified paths and built paths", () => {
       'loadsCode #[path = "x.png"]',
       'loadsCode #[cfg_attr(unix, path = r"y.txt")]',
       'loadsCode #[path = concat!("a", ".rs")]',
+      // A module whose file the tree can't name, counted as one too.
+      "loadsCode mod o;",
       'loadsCode #[r#path = "x.png"]',
       'loadsCode #[cfg_attr(all(), r#path = "x.png")]',
       'loadsCode #[path /* c */ = "x.png"]',
@@ -580,5 +589,193 @@ describe("rustUses on aliases, qualified paths and built paths", () => {
       'native extern "C++" { include!("a/logo.png") }',
       'loadsCode include!("a/logo.png")',
     ]);
+  });
+});
+
+describe("rustUses on files whose uses count for nothing", () => {
+  const keys = (path: string, text: string) =>
+    rustUses(path, text).map((use) =>
+      "entry" in use ? `${use.key} ${use.entry}` : use.key,
+    );
+
+  it("counts a module or include that builds a test, example or fixture file into the crate", () => {
+    expect(keys("pkg/src/lib.rs", "mod tests;")).toEqual([
+      "loadsCode mod tests;",
+    ]);
+    expect(keys("pkg/src/lib.rs", "pub mod examples;")).toEqual([
+      "loadsCode pub mod examples;",
+    ]);
+    // In a file that isn't a module's root, its modules are below its name.
+    expect(keys("pkg/src/tests.rs", "mod helper;")).toEqual([
+      "loadsCode mod helper;",
+    ]);
+    expect(keys("pkg/src/lib.rs", "mod a { mod fixtures; }")).toEqual([
+      "loadsCode mod fixtures;",
+    ]);
+    expect(keys("pkg/src/lib.rs", '#[path = "net.test.rs"] mod net;')).toEqual([
+      "loadsCode mod net;",
+    ]);
+    expect(keys("pkg/src/lib.rs", 'include!("../tests/x.rs");')).toEqual([
+      'loadsCode "../tests/x.rs"',
+    ]);
+    expect(
+      keys("pkg/src/lib.rs", "m! { mod tests; }").map(
+        (use) => use.split(" ")[0],
+      ),
+    ).toContain("loadsCode");
+  });
+
+  it("counts paths spelled raw or escaped, inline modules' paths and modules a macro names", () => {
+    for (const text of [
+      '#[path = r"tests/x.rs"] pub mod net;',
+      '#[path = r#"tests/x.rs"#] pub mod net;',
+      // A Rust hex escape, its backslash apart: the gate refuses those escapes in scripts.
+      `#[path = "te${BACKSLASH}x73ts/x.rs"] pub mod net;`,
+      '#[path = "te\\u{73}ts/x.rs"] pub mod net;',
+      '#[cfg_attr(all(), path = r"tests/x.rs")] pub mod net;',
+      '#[path = "tests"] pub mod a { pub mod b; }',
+      'pub mod q { #![path = "tests"] pub mod b; }',
+      '#[path = "/abs/x.rs"] pub mod net;',
+      "macro_rules! m { ($n:ident) => { pub mod $n; } } m!(tests);",
+      'm! { #[path = r"tests/x.rs"] mod net; }',
+      "id! { pub mod tests { pub mod x; } }",
+      'id! { #[path = "tests"] pub mod a { pub mod z; } }',
+      'id! { pub mod a { #![path = "tests"] pub mod z; } }',
+      "macro_rules! k { ($k:tt, $n:ident) => { pub $k $n; } } k!(mod, tests);",
+      "macro_rules! o { ($($n:ident)?) => { pub mod $($n)?; } }",
+      "macro_rules! m { () => { mod x; }; } pub mod tests { m!(); }",
+      'macro_rules! m { () => { pub mod x; }; } #[path = "tests"] pub mod t { m!(); }',
+      "#[macro_use] mod macros; pub mod tests { m!(); }",
+      'macro_rules! m { ($s:literal) => { #[path = $s] pub mod x; }; } m!("tests/x.rs");',
+      'macro_rules! m { ($a:ident) => { #[$a = "tests/x.rs"] pub mod x; }; } m!(path);',
+      'use std::include as inc; inc!("tests/x.rs");',
+      'macro_rules! b { ($a:tt) => { #$a mod x; } } macro_rules! a { ($k:ident) => { b!([$k = "tests/x.rs"]); } } a!(path);',
+      `a!(path "tests${BACKSLASH}x2fx.rs");`,
+      'm! { cr"\\" mod tests; }',
+      'include!("/w/pkg/tests/x.rs");',
+      "macro_rules! b { ($a:tt) => { #$a pub mod x; } } macro_rules! a { ($k:ident #[doc = $s:literal]) => { b!([$k = $s]); } } a!(path /**tests/x.rs*/);",
+      "a!(path\n/// tests/x.rs\n);",
+      '#[test] include!("../tests/x.rs");',
+      'include!("/proc/self/cwd/site/x.rs");',
+      '#[path = "/ci/site"] pub mod a { pub mod z; }',
+      `${'#[path = "x"] mod a { '.repeat(40)}mod q;${" }".repeat(40)}`,
+    ]) {
+      expect(
+        keys("pkg/src/lib.rs", text).map((use) => use.split(" ")[0]),
+      ).toContain("loadsCode");
+    }
+  });
+
+  it("counts a first line rustc reads as an attribute, not a shebang", () => {
+    for (const text of [
+      "#! [allow(unused)] mod tests;\npub fn f() {}",
+      "#!/**/[allow(unused)] mod tests;",
+      "\uFEFF#! [allow(unused)] mod tests;",
+    ]) {
+      expect(keys("pkg/src/lib.rs", text)).not.toEqual([]);
+    }
+    expect(keys("pkg/src/lib.rs", "#!/usr/bin/env x\nfn f() {}")).toEqual([]);
+    expect(keys("pkg/src/lib.rs", "#![allow(x)]\nfn f() {}")).toEqual([]);
+  });
+
+  it("reads a metavariable of any name rustc takes", () => {
+    for (const text of [
+      "macro_rules! p { ($hé:tt [] $k:ident $a:literal) => { $hé [$k = $a] pub mod m { pub mod x; } }; }",
+      'macro_rules! m { ($mé:ident) => { pub fn f() -> &\'static str { $mé!("HOME") } }; }',
+      "macro_rules! m { ($é:ident) => { $é::f(); }; }",
+    ]) {
+      expect(
+        keys("pkg/src/lib.rs", text).map((use) => use.split(" ")[0]),
+      ).toContain("native");
+    }
+  });
+
+  it("counts a path that climbs out of the checkout, which lands back in it", () => {
+    // Past the root, `..` stays at `/`, and cargo runs rustc in the checkout.
+    const up = "../".repeat(10);
+    for (const text of [
+      `include!("${up}proc/self/cwd/tools/testing/evil.rs");`,
+      `#[path = "${up}proc/self/cwd/tools/testing/evil.rs"] mod evil;`,
+      `#[cfg_attr(all(), path = "${up}proc/self/cwd/site/evil.rs")] mod e;`,
+      `mod a { include!("${up}proc/self/cwd/site/evil.rs"); }`,
+      'm! { mod a { #[path = "../../../../../tools/testing/evil.rs"] mod b; } }',
+      'cfg_if::cfg_if! { if #[cfg(unix)] { #[path = "../../../../d.rs"] mod a { #[path = "../tools/testing/x.rs"] mod b; } } }',
+      'm! { #[path = "../../../d.rs"] mod a { #[path = "../../site/x.rs"] mod b; } }',
+      'm! { mod a { #![path = "../../../d.rs"] #[path = "../../site/x.rs"] mod b; } }',
+      'm! { #[path = "../../../d.rs"] mod a { mod b { #[path = "../../../site/x.rs"] mod c; } } }',
+      // Expanded in a module at the root, where `site/` is the checkout's.
+      "macro_rules! m { () => { mod site { mod x; } } }",
+      "macro_rules! m { () => { mod tools { mod testing { mod x; } } } }",
+      'macro_rules! m { () => { #[path = "site/x.rs"] mod x; } }',
+      // Expanded in a module in `tools/`, or by `include!` from deeper.
+      "macro_rules! m { () => { pub mod testing { pub mod x; } } }",
+      'macro_rules! m { () => { #[path = "security-gate/x.rs"] mod x; } }',
+      // An attribute put together from pieces in different trees.
+      "macro_rules! w { ($($g:tt)*) => { const _: () = () $($g)#* mod a { mod x; } }; }",
+      "macro_rules! b { ($($p:tt)*) => { w!(; [$($p)=*]); }; }",
+      'macro_rules! b { ($($p:tt)*) => { $($p)"site"* }; }',
+      "macro_rules! b { ($($p:tt)*) => { $($p)path* }; }",
+      "macro_rules! w { ($($g:tt)*) => { const _: () = () $($g)# // )\n* mod a { mod x; } }; }",
+      "macro_rules! b { ($($p:tt)*) => { w!(; [$($p)= /* ) */ *]); }; }",
+      "macro_rules! b { ($($p:tt)*) => { $($p) /// )\n* }; }",
+      "macro_rules! b { ($($p:tt)*) => { w!(; [$($p) // *\n = *]); }; }",
+      'macro_rules! m { ($g:tt) => { include ! $g; } }\nm!((concat!("../../si", "te/x.rs")));',
+      "macro_rules! m { ($g:tt) => { include $(! $g)*; } }",
+      "macro_rules! m { ($g:tt) => { env ! $g; } }",
+      'include!("/proc/self/cwd/pkg/src/evil.test.rs");',
+      "macro_rules! g { ($( ( $t:tt ) )*) => { $($t)* pub mod a { pub mod x; } } } macro_rules! e { ($k:ident $v:literal) => { g!((#) ([$k = $v])); } }",
+      "m!(# path);",
+      // A doc comment is a string to a macro.
+      "macro_rules! m { () => { n! {\n    ///../../../../site/x.rs\n} } }",
+      "macro_rules! m { () => { n! { /**site/x.rs*/ } } }",
+      "macro_rules! m { () => { n! { include /** ../x.rs */ } } }",
+      'macro_rules! m { () => { include!("../../testing/x.rs"); } }',
+      'macro_rules! m { () => { #[path = "testing"] mod a { mod x; } } }',
+      // `test` rebound: a bare `#[test]` may keep the function.
+      'use tracing::instrument as test;\n#[test] pub fn f() { include!("../tests/x.rs"); }',
+      'use tracing::instrument as test;\n#[test] fn g() { #[path = "../tests/x.rs"] mod m; }',
+    ]) {
+      expect(
+        keys("platform/core/log/src/lib.rs", text).some((use) =>
+          use.startsWith("loadsCode"),
+        ),
+      ).toBe(true);
+    }
+  });
+
+  it("fails closed under a module path no file can have, and passes a string no file can be named", () => {
+    // Past PATH_MAX or NAME_MAX nothing is opened, and the reader stops
+    // following, which keeps it linear (reviews timed each).
+    expect(
+      keys(
+        "pkg/src/lib.rs",
+        `#[path = "${"a".repeat(5000)}"] mod q { ${"m!(); ".repeat(3)} }`,
+      ),
+    ).toHaveLength(4);
+    expect(
+      keys("pkg/src/lib.rs", `m!("${"tests/".repeat(1000)}x.rs");`),
+    ).toEqual([]);
+    expect(
+      keys(
+        "pkg/src/lib.rs",
+        `${"mod a { ".repeat(50)}fn f() {}${" }".repeat(50)}`,
+      ),
+    ).toEqual([]);
+  });
+
+  it("passes test-only modules and modules that ship", () => {
+    expect(
+      keys(
+        "pkg/src/lib.rs",
+        [
+          "#[cfg(test)]",
+          "mod tests;",
+          "mod net;",
+          "mod tests_support { }",
+          '#[path = "unix.rs"] mod sys;',
+          "#[cfg(test)] mod t { mod fixtures; }",
+        ].join("\n"),
+      ),
+    ).toEqual([]);
   });
 });

@@ -99,7 +99,7 @@ bun run turbo test --filter=@domicile-desktop/test-security
 | `minified` | In JS or TS: an added line over 1000 characters, in a file its package's policy does not pin. |
 | `symlink` | A symlink its package's policy does not pin. |
 | `submodule` | A submodule. |
-| `hidden-text` | A bidi control, an invisible character, or a line end besides a newline: a carriage return (C and C++ end a line at a lone one), U+2028, U+2029 or U+0085. |
+| `hidden-text` | A character Unicode lets a renderer show as nothing (a bidi control, zero-width character, soft hyphen, filler, variation selector, tag character), an interlinear annotation, or a line end besides a newline: a carriage return (C and C++ end a line at a lone one), U+2028, U+2029 or U+0085. |
 | `lookalike-url` | A URL whose host holds a character outside ASCII. |
 | `unusual-name` | A file name with a control character in it. |
 | `generated-mismatch` | A generated file that is not what the gate itself makes from its source at the head (`src/generated.ts`), or one the gate could not make. Today that is the engine's `domicile_layer.js`, which the gate bundles from the SDK's `src/desktop/layer.ts` with main's copy of its generator (`platform/sdk/core/codegen/generate-engine-layer.ts`, which the gate holds) with only the packages `BUNDLED` names, at the versions `bun.lock` pins, checked against their integrity: a change to the SDK's sources, to `bun.lock` or to the file itself makes it again. |

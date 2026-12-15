@@ -252,6 +252,54 @@ describe("mailedPatch", () => {
     ).toBe(1);
   });
 
+  it("refuses hidden text an encoded body adds, which no rule reads in its encoding", async () => {
+    const encoded = (text: string) =>
+      Buffer.from(`---\n${text}`).toString("base64");
+    const rulesOf = (before: string, after: string) =>
+      patchCodeFindings([
+        { after, before, path: `${series}/0300-a.patch` },
+      ]).map(({ rule }) => rule);
+    const rules = async (before: string, after: string) =>
+      rulesOf(
+        before === "" ? "" : await mailedPatch(mail("base64", encoded(before))),
+        await mailedPatch(mail("base64", encoded(after))),
+      );
+    expect(await rules("", edit("base/a.cc", "int x; // ok"))).toEqual([]);
+    for (const hidden of ["\u202e", "\u{e0041}", "\ufe0f", "\u3164"]) {
+      expect(await rules("", edit("base/a.cc", `int x; // ${hidden}`))).toEqual(
+        ["hidden-text"],
+      );
+    }
+    expect(
+      rulesOf(
+        "",
+        await mailedPatch(
+          mail(
+            "quoted-printable",
+            `---\n${edit("base/a.cc", "int x; // =E2=80=AE")}`,
+          ),
+        ),
+      ),
+    ).toEqual(["hidden-text"]);
+    for (const name of ["base/a\u200b.cc", "base/\u2067a.cc"]) {
+      expect(await rules("", created(name, "int y;"))).toEqual(["hidden-text"]);
+    }
+    expect(
+      await rules(
+        "",
+        "diff --git a/base/a\u200b.cc b/base/a\u200b.cc\nnew file mode 100644\nindex 0000000..e69de29\n",
+      ),
+    ).toEqual(["hidden-text"]);
+    // Hidden text the file already has, in a context line, hides nothing
+    // the patch adds: what it adds is still read.
+    const context = (...added: string[]) =>
+      `diff --git a/base/a.cc b/base/a.cc\nindex 1..2 100644\n--- a/base/a.cc\n+++ b/base/a.cc\n@@ -1,1 +1,${added.length + 1} @@\n // \u00ad\n${added.map((line) => `+${line}\n`).join("")}`;
+    expect(await rules(context("int x;"), context("int x;"))).toEqual([]);
+    expect(
+      await rules(context("int x;"), context("int x;", 'int p = system("x");')),
+    ).toEqual(["engine-patch-code"]);
+  });
+
   it("reads the series' own patches as they are", async () => {
     const plain = mail("8bit", `---\n${diff}`);
     expect(await mailedPatch(plain)).toContain('+int p = system("x");');

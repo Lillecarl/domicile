@@ -3,16 +3,22 @@ import type { FileMode } from "./file-mode";
 import type { Finding } from "./finding";
 
 /**
- * Bidi controls (Trojan Source), zero-width characters and a byte-order mark:
- * text that shows differently than it reads. And a line end that only some
- * readers take for one: a carriage return (C and C++ compilers end a line at
- * a lone one, so `// x\rsystem("…");` runs a call that reads as part of a
- * comment, and bash reads `\` before CRLF as escaping the CR, not as a line
- * continuation), the line and paragraph separators JavaScript ends a line
- * at, and a next-line character.
+ * Text that shows differently than it reads: every character Unicode says a
+ * renderer may show as nothing (Default_Ignorable_Code_Point: bidi controls,
+ * as in Trojan Source, zero-width characters, a byte-order mark, a soft
+ * hyphen, fillers, variation selectors and tag characters, which can carry a
+ * payload a decoder reads back, as Glassworm's do), interlinear
+ * annotations, the blank braille pattern, Egyptian hieroglyph format
+ * controls, and C1 control characters (which Chromium draws as nothing).
+ * And a line end that only some readers take for one: a carriage return
+ * (C and C++ compilers end a line at a lone one, so `// x\rsystem("…");`
+ * runs a call that reads as part of a comment, and bash reads `\` before
+ * CRLF as escaping the CR, not as a line continuation), the line and
+ * paragraph separators JavaScript ends a line at, and a next-line character
+ * (a C1 control).
  */
-const HIDDEN =
-  /[\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff\r\u2028\u2029\u0085]/u;
+export const HIDDEN =
+  /[\p{Default_Ignorable_Code_Point}\ufff9-\ufffb\u2800\u{13430}-\u{1343f}\r\u2028\u2029\u0080-\u009f]/u;
 
 /** A URL host with a character outside ASCII, which can pass for another host. */
 const LOOKALIKE_URL =

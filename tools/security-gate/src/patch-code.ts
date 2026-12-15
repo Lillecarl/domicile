@@ -18,6 +18,7 @@ import { join } from "node:path";
 import type { ChangedContent } from "./changed-content";
 import type { ChangedFile } from "./changed-file";
 import type { Finding } from "./finding";
+import { HIDDEN } from "./hidden-text";
 import { runCommand } from "./run-command";
 import { CPP, GN, RUST, SCRIPT } from "./use";
 import { readerOf } from "./uses";
@@ -695,6 +696,22 @@ export const patchCodeFindings = (
     const was = before.get(target);
     const lines = minus(after.added, was?.added ?? []);
     const headers = minus(after.headers, was?.headers ?? []);
+    if (
+      HIDDEN.test(target) ||
+      [...lines, ...headers].some((line) => HIDDEN.test(line))
+    ) {
+      // An encoded body (quoted-printable, base64) hides it, in a line or a
+      // file's name, from the rule that reads the added lines as they are
+      // written: refused as that is. An empty new file adds no line, but its
+      // name.
+      return [
+        {
+          path: [...after.patches].sort()[0] ?? "",
+          rule: "hidden-text",
+          why: "It adds a bidi control, an invisible character, or a carriage return or other line end besides a newline to a Chromium file, or to its name.",
+        },
+      ];
+    }
     if (lines.length === 0 && headers.length === 0) {
       return [];
     }

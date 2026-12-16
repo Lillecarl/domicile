@@ -200,6 +200,32 @@ describe("Tray", () => {
     tray.destroy();
   });
 
+  it("tells the app about a click without converting its icon", async () => {
+    const { Tray } = setUp();
+    const registering = registeredItem();
+    // A JPEG, which the host can't decode: converting it throws.
+    const tray = new Tray(
+      nativeImage.createFromBuffer(
+        Buffer.from([
+          0xff, 0xd8, 0xff, 0xc0, 0x00, 0x0b, 0x08, 0x00, 0x01, 0x00, 0x01,
+          0x01, 0x01, 0x11, 0x00, 0xff, 0xd9,
+        ]),
+      ),
+    );
+    const heard = new Promise((resolve) => tray.once("click", resolve));
+    const { sender } = await registering;
+    const item = await proxy(
+      sender,
+      "/StatusNotifierItem",
+      "org.kde.StatusNotifierItem",
+    );
+
+    await item.call("Activate", 0, 0);
+
+    await heard;
+    tray.destroy();
+  });
+
   it("serves its context menu, and clicks it", async () => {
     const { Menu, Tray } = setUp();
     const registering = registeredItem();

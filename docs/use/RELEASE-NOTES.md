@@ -97,6 +97,7 @@ Every change to Domicile passes an automatic security gate that refuses code rea
 - Spelling suggestions, Cut, Copy and Paste, find, and zoom work.
 - Downloads keep their file names, and sharing an app's window in a call shows its content.
 - Apps reconnect after suspend, and apps that start at login open their window reliably.
+- Clicking an app's tray icon, such as Element's, shows its window right away instead of after half a second.
 - Claude desktop 18.19841.1 and later open again.
 - VSCodium picks up your login shell's environment.
 - After a download from Claude, the next Save dialog opens in the folder you last saved to.

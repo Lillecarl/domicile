@@ -35,21 +35,16 @@ export type TrayDependencies<Menu> = {
 /** An `IconPixmap`: width, height and big-endian ARGB. */
 type Pixmap = [number, number, Buffer];
 
-/** `image` as `IconPixmap`'s one picture, or none for an empty image. */
+/**
+ * `image` as `IconPixmap`'s one picture, or none for an empty image. A BGRA
+ * pixel's bytes reversed are big-endian ARGB, so `swap32` converts it natively.
+ */
 export const pixmapsOf = (image: NativeImage): Pixmap[] => {
   if (image.isEmpty()) {
     return [];
   }
   const { height, width } = image.getSize();
-  const bgra = image.toBitmap();
-  const argb = Buffer.alloc(bgra.length);
-  for (let at = 0; at < bgra.length; at += 4) {
-    argb[at] = bgra[at + 3] ?? 0;
-    argb[at + 1] = bgra[at + 2] ?? 0;
-    argb[at + 2] = bgra[at + 1] ?? 0;
-    argb[at + 3] = bgra[at] ?? 0;
-  }
-  return [[width, height, argb]];
+  return [[width, height, image.toBitmap().swap32()]];
 };
 
 /**
@@ -150,11 +145,15 @@ const findEntry = (
   return undefined;
 };
 
-/** The parts of a tray its D-Bus objects read. */
+/**
+ * The parts of a tray its D-Bus objects read. `pixmaps` converts the icon on
+ * its first read only: under the host's sandbox, converting an app's icon
+ * takes most of a second, which would hold up every click.
+ */
 type TrayState = {
   readonly name: string;
   readonly toolTip: string;
-  readonly pixmaps: Pixmap[];
+  readonly pixmaps: () => Pixmap[];
   readonly hasMenu: boolean;
   readonly clicked: (kind: "click" | "middle-click" | "right-click") => void;
 };
@@ -187,7 +186,7 @@ class Item extends dbusInterface.Interface {
     return "";
   }
   get IconPixmap() {
-    return this.state().pixmaps;
+    return this.state().pixmaps();
   }
   get OverlayIconName() {
     return "";
@@ -404,6 +403,8 @@ export const createTray = <Menu extends WatchedMenu>(
   class Tray extends EventEmitter {
     #bus: MessageBus | undefined;
     #image: NativeImage;
+    /** `#image` as the tray reads it, once it has. */
+    #pixmaps: Pixmap[] | undefined;
     #toolTip = "";
     #title = "";
     #menu: Menu | null = null;
@@ -426,7 +427,10 @@ export const createTray = <Menu extends WatchedMenu>(
         },
         hasMenu: this.#menu !== null,
         name: dependencies.name(),
-        pixmaps: pixmapsOf(this.#image),
+        pixmaps: () => {
+          this.#pixmaps ??= pixmapsOf(this.#image);
+          return this.#pixmaps;
+        },
         toolTip: this.#toolTip,
       }));
       this.#dbusMenu = new DbusMenu(
@@ -447,6 +451,7 @@ export const createTray = <Menu extends WatchedMenu>(
 
     readonly setImage = (image: NativeImage | string) => {
       this.#image = imageOf(image);
+      this.#pixmaps = undefined;
       this.#alive()?.NewIcon();
     };
 

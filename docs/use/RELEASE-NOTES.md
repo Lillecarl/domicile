@@ -130,6 +130,7 @@ Every change to Domicile passes an automatic security gate that refuses code rea
 #### Sharing and recording
 
 - Sound and video start at once while casting to a TV, instead of waiting up to minutes.
+- Casting to a TV from Intel Haswell graphics, such as a Surface Pro 3, shows video instead of a blank screen.
 - Starting a new share no longer hangs every dialog.
 - Sharing a background tab keeps a steady 60 frames a second without loading the computer.
 - Paused recordings keep everything after you resume, and the file plays to the end.

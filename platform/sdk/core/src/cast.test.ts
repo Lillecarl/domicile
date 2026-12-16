@@ -399,7 +399,7 @@ describe("casting", () => {
 });
 
 /** The engine's TVs, whose casts the test settles. */
-const engine = () => {
+const engine = (mode?: CastTarget["mode"]) => {
   const fake = new FakeDomicileHost();
   const { googleCast } = desktop(fake.host);
   const started: string[] = [];
@@ -424,7 +424,7 @@ const engine = () => {
   const sinks = (...listed: DomicileCastSink[]) => {
     fake.set({ castSinks: listed });
   };
-  return { backend: engineCast(cast), replies, sinks, started, stopped };
+  return { backend: engineCast(cast, mode), replies, sinks, started, stopped };
 };
 
 const sink = (route: string | null = null): DomicileCastSink => ({
@@ -443,6 +443,18 @@ describe("engineCast", () => {
     sinks(sink());
 
     expect(heard).toEqual([[], [TV]]);
+  });
+
+  it("lists the engine's TVs at the mode it was given", () => {
+    const mode = { height: 720, refreshMhz: 30_000, width: 1280 };
+    const { backend, sinks } = engine(mode);
+    const heard: (readonly CastTarget[])[] = [];
+    backend.watchTargets((targets) => {
+      heard.push(targets);
+    });
+    sinks(sink());
+
+    expect(heard).toEqual([[], [{ ...TV, mode }]]);
   });
 
   it("claims any app's request: the engine's capture names none it picks", () => {

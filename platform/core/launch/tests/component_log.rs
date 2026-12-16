@@ -51,13 +51,30 @@ fn a_line_the_journal_refuses_is_written_as_said() {
     assert_eq!(fallback, format!("{huge}\n").into_bytes());
 }
 
+/// Each write it was handed, as it was handed.
+#[derive(Default)]
+struct Writes(Vec<Vec<u8>>);
+
+impl std::io::Write for Writes {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0.push(bytes.to_vec());
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
 #[test]
-fn off_the_journal_a_line_is_written_as_said() {
+fn off_the_journal_a_line_is_written_as_said_in_one_write() {
     // A terminal, or the file a test redirected stderr to, reads Chromium's
-    // own format.
-    let mut out = Vec::new();
+    // own format. One write, newline included: the compositor's lines share
+    // the stream, and one landing between a line and its newline joins the
+    // two (guard-shell missed "chrome agreed the protocol" that way).
+    let mut out = Writes::default();
     Sink::Stderr.say(&entry("gone".to_string()), "[...] gone", &mut out);
-    assert_eq!(out, b"[...] gone\n");
+    assert_eq!(out.0, [b"[...] gone\n"]);
 }
 
 #[test]

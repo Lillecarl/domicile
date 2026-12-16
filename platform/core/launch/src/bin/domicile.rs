@@ -2535,7 +2535,7 @@ fn start_a_compositor(
             Box::new(|line| {
                 recent_log::keep(recent_log::compositor_line(line, recent_log::now()));
                 // Nowhere is left to say a failed write.
-                let _ = writeln!(std::io::stdout(), "{line}");
+                let _ = component_log::write_whole(&mut std::io::stdout(), line);
             }),
         ),
     }

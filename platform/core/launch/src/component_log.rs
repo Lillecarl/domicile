@@ -53,9 +53,19 @@ impl Sink {
             Sink::Stderr => true,
         };
         if refused {
-            writeln!(stderr, "{line}").expect("stderr takes a line");
+            write_whole(stderr, line).expect("stderr takes a line");
         }
     }
+}
+
+/// Writes `line` and its newline in one write.
+///
+/// The engine's lines, the compositor's and the launcher's share one stream
+/// off the journal. `writeln!` to stderr writes the newline apart from the
+/// line, so another thread's line could land between them and join the two.
+/// A pipe never splits one write of up to `PIPE_BUF` (4 KiB).
+pub fn write_whole(out: &mut dyn Write, line: &str) -> std::io::Result<()> {
+    out.write_all(format!("{line}\n").as_bytes())
 }
 
 /// The entry for a line of the compositor's stderr. Its tracing goes to stdout

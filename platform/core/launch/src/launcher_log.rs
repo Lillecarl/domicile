@@ -3,7 +3,6 @@
 //! journal each line carries its priority as a `<N>` prefix, which journald
 //! reads off the stream. See `docs/LOGGING.md`.
 
-use std::io::Write;
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::OnceLock;
 
@@ -35,7 +34,7 @@ pub fn say(level: LogLevel, said: &str) {
     static JOURNAL: OnceLock<bool> = OnceLock::new();
     let journal = *JOURNAL.get_or_init(stderr_is_the_journal);
     // Nowhere is left to say a failed write.
-    let _ = writeln!(std::io::stderr(), "{}", line(level, said, journal));
+    let _ = crate::component_log::write_whole(&mut std::io::stderr(), &line(level, said, journal));
     crate::recent_log::keep(crate::recent_log::Said {
         at: crate::recent_log::now(),
         identifier: "domicile".to_string(),

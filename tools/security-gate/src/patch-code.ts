@@ -523,6 +523,83 @@ const readFrom = (state: Lexed, lines: readonly string[]): string[] => {
 };
 
 /**
+ * A list entry that names a source file, a generated file or a label: what
+ * a `sources`, `deps` or `inputs` list holds. A label's network reach is
+ * read from its text alone. No entry starts with `-`: `-include<x>` is one.
+ */
+const GN_PLAIN_ENTRY =
+  /^(?:|#.*|[\])}],?|"(?!-)(?:\*|(?:\/\/|\.\.?\/)?[\w./+-]*:(?:[\w-]+|\*)|\/\/[\w./+-]*|(?:\$\{?(?:root|target)_(?:gen|out)_dir\}?\/)?[\w.][\w./+-]*\.(?:cc|cpp|c|h|hh|hpp|mm|m|rs|py|txt|gn|gni|mojom|idl|proto|grd|grdp|json|json5|html|css|js|ts|png|svg|xtb))",?)\s*(?:#.*)?$/u;
+
+/**
+ * A line that starts a GN statement, read with its strings blanked and its
+ * comment dropped: an assignment, a statement call, a target or template
+ * block, a block's end alone or before `else`. A value call (`rebase_path(`,
+ * `filter_include(`) is no statement: it may be a list's entry.
+ */
+const GN_STATEMENT =
+  /^(?:[A-Za-z_][\w.]*\s*[-+]?=(?!=)|(?:if|foreach|template|import|assert|print|forward_variables_from|set_defaults|declare_args|not_needed)\s*\(|[A-Za-z_]\w*\s*\(.*\)\s*\{$|\}$|\}?\s*else\b.*\{$|$)/u;
+
+/**
+ * A GN run's uses, read on its own and joined to the lines its hunk shows
+ * above it: a run inside a list or expression opened above (`defines = [`,
+ * `"//" +`) means what the opener makes it. A run line inside a list or
+ * call (seen or not: `_defines = [` feeds `defines` out of view) is held
+ * unless it names a source file or a label; one where the hunk shows no
+ * opener, unless it also starts a statement: it may be in a `defines`,
+ * `cflags`, `libs` or `ldflags` list opened above the hunk.
+ */
+const gnRunUses = (
+  read: NonNullable<ReturnType<typeof readerOf>>,
+  target: string,
+  run: Run,
+): string[] => {
+  const joined = minus(
+    usesOf(read, target, [...run.before, ...run.lines]),
+    usesOf(read, target, run.before),
+  );
+  // The brackets open at each point, innermost last: what isn't shown
+  // closing leaves the stack empty.
+  const open: string[] = [];
+  const unseen: string[] = [];
+  for (const [index, line] of [...run.before, ...run.lines].entries()) {
+    const trimmed = line.trim();
+    const inside = open.at(-1);
+    if (
+      index >= run.before.length &&
+      !GN_PLAIN_ENTRY.test(trimmed) &&
+      (inside === "[" ||
+        inside === "(" ||
+        // Strings blanked and comments dropped: a `# {` is no block.
+        !GN_STATEMENT.test(
+          trimmed
+            .replace(/"(?:[^"\\\n]|\\.)*"/gu, '""')
+            .replace(/#.*/u, "")
+            .trim(),
+        ))
+    ) {
+      unseen.push(trimmed);
+    }
+    const text = line
+      .replace(/"(?:[^"\\\n]|\\.)*"/gu, '""')
+      .replace(/#.*/u, "");
+    for (const char of text) {
+      if ("([{".includes(char)) {
+        open.push(char);
+      } else if (")]}".includes(char)) {
+        open.pop();
+      }
+    }
+  }
+  return [
+    ...usesOf(read, target, run.lines),
+    ...joined,
+    ...(unseen.length > 0
+      ? [`native: added inside a list or expression: ${unseen.join("\n")}`]
+      : []),
+  ];
+};
+
+/**
  * The uses a run of added lines has, read from each state the lines its hunk
  * shows before it can leave it in (see `startingStates`): hunks out of
  * order, two patches to one file, or context ending in a splice or inside a
@@ -534,6 +611,9 @@ const runUses = (
   target: string,
   run: Run,
 ): string[] => {
+  if (GN.test(target)) {
+    return gnRunUses(read, target, run);
+  }
   if (!CPP.test(target)) {
     // A script's or Rust's run below context could be inside a string or
     // template literal the file opens above it; no series patch has one.

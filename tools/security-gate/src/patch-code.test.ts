@@ -608,3 +608,98 @@ describe("removed lines", () => {
     );
   });
 });
+
+describe("a GN run read in its list", () => {
+  const file = "chrome/browser/foo/BUILD.gn";
+  const hunk = (context: readonly string[], ...added: readonly string[]) =>
+    `diff --git a/${file} b/${file}\n--- a/${file}\n+++ b/${file}\n@@ -1,${context.length} +1,${context.length + added.length} @@\n${context.map((line) => ` ${line}\n`).join("")}${added.map((line) => `+${line}\n`).join("")}`;
+
+  it("holds an entry added to a flags list its hunk opens", () => {
+    expect(
+      held("", hunk(['source_set("a") {', "  defines = ["], '    "G=getenv",'))
+        .length,
+    ).toBe(1);
+    expect(
+      held("", hunk(['  cflags = [ "-O2" ]'], '    + [ "-include", "x.h" ]'))
+        .length,
+    ).toBe(1);
+  });
+
+  it("holds an entry in a list whose opener the hunk doesn't show", () => {
+    expect(
+      held("", hunk(['    "A=1",', '    "B=2",'], '    "G=getenv",')).length,
+    ).toBe(1);
+    expect(
+      held("", hunk(['    "A=1",'], '    "-include",', '    "x.h",')).length,
+    ).toBe(1);
+    expect(
+      held("", hunk(['    "a.cc",'], "  ] + [", '    "-lcurl",')).length,
+    ).toBe(1);
+  });
+
+  it("holds a value an unseen list takes, however it is written", () => {
+    for (const added of [
+      '    ("G=getenv"),',
+      "    _evil,",
+      "    invoker.foo,",
+      '    "-include../../base/x.h",',
+      '    "-B../../third_party/x/bin/a.h",',
+      '    rebase_path("-DG=getenv"),',
+      '    filter_include(["-DG=getenv"], ["x"]),',
+      '    "-lfoo:bar",',
+      '    rebase_path("-DG=getenv"), # {',
+      '    }, "-DG=getenv",',
+      '    } + [ "-DG=getenv" ],',
+    ]) {
+      expect([added, held("", hunk(['    "A=1",'], added)).length]).toEqual([
+        added,
+        1,
+      ]);
+    }
+    // A list or call the hunk shows, but not what it feeds.
+    expect(
+      held("", hunk(["  common_defines = ["], '    "G=getenv",')).length,
+    ).toBe(1);
+    expect(
+      held("", hunk(['    "-O2",', "    rebase_path("], '      "G=getenv",'))
+        .length,
+    ).toBe(1);
+  });
+
+  it("passes a statement, a comment or a blank line where no list shows", () => {
+    expect(
+      held(
+        "",
+        hunk(
+          ["}"],
+          "",
+          "# A note.",
+          'source_set("b") {',
+          '  sources = [ "b.cc" ]',
+          '  deps = [ "//chrome/browser/x:*", "../y:z" ]',
+          "}",
+        ),
+      ),
+    ).toEqual([]);
+  });
+
+  it("reads a string a context line joins on to", () => {
+    expect(held("", hunk(['  deps = [ "//" +'], '    "net" ]')).length).toBe(1);
+  });
+
+  it("passes a source file or label added to a list it doesn't show", () => {
+    expect(
+      held(
+        "",
+        hunk(
+          ['    "a.cc",', '    "a.h",'],
+          '    "domicile_thing.cc",',
+          '    "$root_gen_dir/x/v8_thing.cc",',
+          '    "//ui/views",',
+          '    ":foo",',
+          "  ]",
+        ),
+      ),
+    ).toEqual([]);
+  });
+});

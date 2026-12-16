@@ -388,6 +388,10 @@ jobs:
           # GITHUB_TOKEN may not open the pull request, and one it opened would
           # run no checks. See platform/core/engine/docs/RELEASES.md.
           DOMICILE_WRITEBACK_TOKEN: ${{ secrets.DOMICILE_WRITEBACK_TOKEN }}
+          # update-engine-release.sh reads the published release with it:
+          # unauthenticated, the API's shared per-address limit on hosted
+          # runners refuses it (403) now and then.
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           identity="$(.github/scripts/engine-series-stamp.sh identity)"

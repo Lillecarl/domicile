@@ -106,6 +106,10 @@ bar item ──casting(host).start(target, Extend | Pick)──▶ backend (engi
 - Mirroring captures through webrtc's PipeWire capturer, which asks the
   portal (patch `0128`). The engine's portal app id is not its own pick, so
   `engineCast` claims the next ScreenCast request from any app.
+- Mirroring asks the portal twice per cast: the second request comes about
+  half a second after the first is answered, and a refusal ends the cast. An
+  extending cast answers again with its monitor while it runs; a picking cast
+  claims its first request only, since the pick is a person's.
 - Each cast's desktop has a new screen id. webrtc keeps the portal's restore
   token per id, so a reused id would restore the last pick and never ask the
   shell.

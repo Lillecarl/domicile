@@ -318,6 +318,77 @@ describe("casting", () => {
       });
     });
 
+    it("answers its capture's repeated request while it runs", async () => {
+      const { cast, fake } = desk();
+      fake.set({ displays: [display("left"), display("virtual-1")] });
+      void cast.start(new FakeBackend(), TV, CastMode.Extend);
+      await settle();
+      const host = desktop(fake.host);
+      const request = screenCast("", ["left", "virtual-1"]);
+      const first = claimCastRequest(host, request);
+
+      expect(claimCastRequest(host, request)).toEqual(first);
+    });
+
+    it("answers nothing more once it ends", async () => {
+      const { cast, fake } = desk();
+      fake.set({ displays: [display("left"), display("virtual-1")] });
+      const backend = new FakeBackend();
+      const started = cast.start(backend, TV, CastMode.Extend);
+      await settle();
+      const host = desktop(fake.host);
+      claimCastRequest(host, screenCast("", ["left", "virtual-1"]));
+      backend.take();
+      taken(await started).stop();
+      await settle();
+
+      expect(
+        claimCastRequest(host, screenCast("", ["left", "virtual-1"])),
+      ).toBeUndefined();
+    });
+
+    it("leaves a new cast its first request", async () => {
+      const { cast, fake } = desk();
+      fake.set({
+        displays: [display("left"), display("virtual-1"), display("virtual-2")],
+      });
+      const host = desktop(fake.host);
+      const sources = ["left", "virtual-1", "virtual-2"];
+      void cast.start(new FakeBackend(), TV, CastMode.Extend);
+      await settle();
+      claimCastRequest(host, screenCast("", sources));
+      void cast.start(new FakeBackend(), TV, CastMode.Extend);
+      await settle();
+
+      expect(claimCastRequest(host, screenCast("", sources))).toEqual({
+        answer: PortalAnswer.ScreenCast([
+          CastSource.Monitor({
+            description: "",
+            name: "virtual-2",
+            size: [1920, 1080],
+          }),
+        ]),
+        kind: CastClaimKind.Answered,
+      });
+    });
+
+    it("leaves a repeated request to its application when two casts run", async () => {
+      const { cast, fake } = desk();
+      fake.set({
+        displays: [display("left"), display("virtual-1"), display("virtual-2")],
+      });
+      const host = desktop(fake.host);
+      const sources = ["left", "virtual-1", "virtual-2"];
+      void cast.start(new FakeBackend(), TV, CastMode.Extend);
+      await settle();
+      claimCastRequest(host, screenCast("", sources));
+      void cast.start(new FakeBackend(), TV, CastMode.Extend);
+      await settle();
+      claimCastRequest(host, screenCast("", sources));
+
+      expect(claimCastRequest(host, screenCast("", sources))).toBeUndefined();
+    });
+
     it("removes the monitor when the cast stops", async () => {
       const { cast, fake, monitors } = desk();
       fake.set({ displays: [display("left"), display("virtual-1")] });

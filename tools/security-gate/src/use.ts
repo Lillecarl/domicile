@@ -47,6 +47,32 @@ export type List = "env" | "programs" | "globals" | CodeList;
 export const COMPUTED = "{}";
 
 /**
+ * What a raw system call does, by the number its first argument names
+ * (`SYS_execve`, `libc::SYS_socket`, `__NR_clone3`): one that starts or
+ * becomes a program, one that opens a socket, one known to do neither, or,
+ * for any other or a number not named, anything at all (`native`).
+ */
+export const syscallUse = (
+  number: string | undefined,
+): "native" | "network" | "programs" | undefined => {
+  const name = /^(?:(?:libc|::)?(?:::)?)?(?:SYS_|__NR_)(\w+)$/u.exec(
+    (number ?? "").replace(/\s+/gu, ""),
+  )?.[1];
+  if (name === undefined) {
+    return "native";
+  }
+  if (/^(?:execve|execveat|fork|vfork|clone|clone3)$/u.test(name)) {
+    return "programs";
+  }
+  if (/^(?:socket|socketcall)$/u.test(name)) {
+    return "network";
+  }
+  return /^(?:pidfd_open|pidfd_send_signal|getpid|getppid|gettid)$/u.test(name)
+    ? undefined
+    : "native";
+};
+
+/**
  * One use, at the offset in its file where it starts. A list's `entry` is the
  * name (or `{}`); a code list's or `globals` entry is the call or access itself,
  * its whitespace collapsed, so a formatter can't change it.

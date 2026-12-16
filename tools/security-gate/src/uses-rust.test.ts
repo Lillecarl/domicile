@@ -779,3 +779,42 @@ describe("rustUses on files whose uses count for nothing", () => {
     ).toEqual([]);
   });
 });
+
+describe("raw system calls", () => {
+  it("reads libc::syscall by its number, and libc's own number only as written", () => {
+    expect(
+      read(`use libc::syscall;
+extern crate libc as c;
+fn f() {
+    unsafe {
+        libc::syscall(libc::SYS_pidfd_open, pid, 0);
+        libc::syscall(libc::SYS_execve, p, a, e);
+        libc::syscall(libc::SYS_socket, 1, 2, 3);
+        libc::syscall(libc::SYS_getpid + 1);
+        syscall(59, p, a, e);
+        c::getenv(k);
+    }
+    let s = libc::syscall;
+}`),
+    ).toEqual([
+      "programs libc::syscall(libc::SYS_execve, p, a, e)",
+      "programs {}",
+      "network",
+      "native libc::syscall(libc::SYS_getpid + 1)",
+      "native syscall(59, p, a, e)",
+      "env {}",
+      "native libc::syscall",
+    ]);
+  });
+
+  it("trusts no number when the file rebinds libc", () => {
+    expect(
+      read(`mod libc { pub use ::libc::syscall; pub const SYS_pidfd_open: i64 = 59; }
+fn f() { unsafe { libc::syscall(libc::SYS_pidfd_open, p, 0); } }`),
+    ).toEqual(["native pub use ::libc::syscall;"]);
+    expect(
+      read(`extern crate other as libc;
+fn f() { unsafe { libc::syscall(libc::SYS_pidfd_open, p, 0); } }`),
+    ).toEqual(["native libc::syscall(libc::SYS_pidfd_open, p, 0)"]);
+  });
+});

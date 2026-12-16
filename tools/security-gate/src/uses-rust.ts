@@ -23,6 +23,7 @@ import {
   patternUses,
   quoted,
   RUST,
+  syscallUse,
   unescaped,
 } from "./use";
 
@@ -82,6 +83,9 @@ const LINKS = /\b(?:link_section|no_mangle|export_name)\b/u;
 /** Functions that load a native library: code the reader can't see. */
 const LOADS =
   /^(?:libloading::(?:os::unix::)?Library::(?:new|open|this)|libc::dl(?:m?open|v?sym))$/u;
+/** libc's raw system call: what it does is its first argument's number. */
+const SYSCALL = /^libc::syscall$/u;
+
 /** A `Command::new`, of std's or an async runtime's. */
 const COMMAND_NEW = /(?:^|::)process::Command::new$/u;
 /**
@@ -177,7 +181,7 @@ const FALLBACK: readonly LinePattern[] = [
   },
   {
     pattern:
-      /\b(?:Library::(?:new|open|this)|dlm?open|dlv?sym)\s*\([^)\n]*\)?/gu,
+      /\b(?:Library::(?:new|open|this)|dlm?open|dlv?sym|syscall)\s*\([^)\n]*\)?/gu,
     use: (match, at) => ({ at, entry: collapsed(match[0]), key: "native" }),
   },
   {
@@ -347,6 +351,14 @@ const factsOf = (root: Node): Facts => {
         } else if (local !== undefined) {
           alias(local, path);
         }
+      }
+    } else if (node.type === "extern_crate_declaration") {
+      // `extern crate libc as c;`: `c::execve` is libc's; `extern crate
+      // other as libc;` makes `libc::` another crate's.
+      const name = node.childForFieldName("name")?.text;
+      const local = node.childForFieldName("alias")?.text;
+      if (name !== undefined && local !== undefined) {
+        alias(local, name === "self" ? "crate" : name);
       }
     } else if (node.type === "type_item") {
       const name = node.childForFieldName("name")?.text;
@@ -977,6 +989,7 @@ const isGated = (path: string): boolean =>
   ENV_ALL.has(path) ||
   STARTS.test(path) ||
   LOADS.test(path) ||
+  SYSCALL.test(path) ||
   COMMAND_NEW.test(path) ||
   ENV_MACROS.test(path) ||
   INCLUDES.test(path) ||
@@ -1118,6 +1131,21 @@ const readTree = (
       } else if (paths.some((path) => LOADS.test(path))) {
         uses.push({ at: at(node), entry: collapsed(node.text), key: "native" });
         counted.add(function_?.startIndex ?? -1);
+      } else if (paths.some((path) => SYSCALL.test(path))) {
+        // A number named by libc's own constant, written out so no alias,
+        // glob or local of that name can stand in for it; any other is
+        // read as the worst it could be.
+        const number = (argument?.text ?? "").replace(/\s+/gu, "");
+        const own =
+          /^libc::SYS_\w+$/u.test(number) &&
+          resolved(number, facts).every((path) => path === number);
+        const key = syscallUse(own ? number : undefined);
+        if (key === "network") {
+          uses.push({ at: at(node), key });
+        } else if (key !== undefined) {
+          uses.push({ at: at(node), entry: collapsed(node.text), key });
+        }
+        counted.add(function_?.startIndex ?? -1);
       }
     } else if (
       node.type === "macro_invocation" &&
@@ -1253,7 +1281,7 @@ const readTree = (
         uses.push({ at: at(node), entry: COMPUTED, key: "programs" });
       } else if (paths.some((path) => NETWORK.test(path))) {
         uses.push({ at: at(node), key: "network" });
-      } else if (paths.some((path) => LOADS.test(path))) {
+      } else if (paths.some((path) => LOADS.test(path) || SYSCALL.test(path))) {
         uses.push({ at: at(node), entry: collapsed(node.text), key: "native" });
       }
     }

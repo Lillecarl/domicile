@@ -17,6 +17,7 @@ import {
   patternUses,
   quoted,
   STANDARD_HEADER,
+  syscallUse,
   unescaped,
 } from "./use";
 
@@ -91,6 +92,13 @@ const LOADS = new Set([
 const loadsLibrary = (name: string): boolean =>
   LOADS.has(name) || /dlopen|^g_module_open|^PR_LoadLibrary/u.test(name);
 
+/**
+ * Whether `name` is libc's raw system call (`syscall`, `__libc_syscall`):
+ * any call the kernel has, by its number, so none of the names above.
+ */
+const callsKernel = (name: string): boolean =>
+  name.replace(/^_*(?:libc_)?/u, "") === "syscall";
+
 /** Chromium's native library types, which load code by any name. */
 const NATIVE_LIBRARY = /NativeLibrary/u;
 /**
@@ -158,7 +166,7 @@ const FALLBACK: readonly LinePattern[] = [
   },
   {
     pattern:
-      /\w*NativeLibrary\w*|\b(?:LoadSystemLibrary|LoadLibraryAndPrintError|dlm?open|dlv?sym)\b(?:\s*\([^)\n]*\)?)?/gu,
+      /\w*NativeLibrary\w*|\b(?:LoadSystemLibrary|LoadLibraryAndPrintError|dlm?open|dlv?sym|_*(?:libc_)?syscall)\b(?:\s*\([^)\n]*\)?)?/gu,
     use: (match, at) => ({ at, entry: collapsed(match[0]), key: "native" }),
   },
   {
@@ -350,7 +358,7 @@ const isDeclared = (node: Node): boolean => {
 
 /** The use a function of `ENV_READS`, `STARTS` or `LOADS` handed on makes. */
 const handedOn = (node: Node): Use => {
-  if (loadsLibrary(node.text)) {
+  if (loadsLibrary(node.text) || callsKernel(node.text)) {
     return {
       at: node.startIndex,
       entry: collapsed(node.parent?.text ?? node.text),
@@ -939,8 +947,12 @@ const OUTERMOST_BLOCK_OF = new Set([
  */
 const handsOn = (node: Node): boolean =>
   node.type === "identifier"
-    ? readsEnv(node.text) || startsProgram(node.text) || loadsLibrary(node.text)
+    ? readsEnv(node.text) ||
+      startsProgram(node.text) ||
+      loadsLibrary(node.text) ||
+      callsKernel(node.text)
     : readsEnv(node.text) ||
+      callsKernel(node.text) ||
       STARTS.test(node.text.replace(/^_*(?:libc_)?/u, "")) ||
       LOADS.has(node.text);
 
@@ -1514,6 +1526,21 @@ export const cppUses = (path: string, source: string): Use[] => {
           entry: collapsed(node.text),
           key: "native",
         });
+      } else if (callsKernel(name)) {
+        // `syscall(SYS_execve, …)`: by its number, what it calls. Never
+        // passed: a macro can rename any number (`#define SYS_getpid
+        // __NR_execve`), so a call by a harmless name is still native.
+        const key =
+          syscallUse((argument?.text ?? "").replace(/\s+/gu, "")) ?? "native";
+        uses.push(
+          key === "network"
+            ? { at: node.startIndex, key }
+            : {
+                at: node.startIndex,
+                entry: key === "programs" ? COMPUTED : collapsed(node.text),
+                key,
+              },
+        );
       } else if (
         NETWORK_CALLS.test(name) &&
         // libc's free function (`socket(…)`, `::socket(…)`, `n::socket(…)`

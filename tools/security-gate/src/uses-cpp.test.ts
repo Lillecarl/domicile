@@ -1146,3 +1146,32 @@ describe("cppUses and gnUses on renames the build makes", () => {
     ]);
   });
 });
+
+describe("raw system calls", () => {
+  it("reads syscall by its number, and never passes one: a macro can rename it", () => {
+    expect(
+      shown(
+        cppUses(
+          "a.cc",
+          [
+            "void f() {",
+            "  syscall(SYS_getpid);",
+            "  syscall(SYS_execve, p, a, e);",
+            "  ::syscall(__NR_socket, 1, 2, 3);",
+            "  __libc_syscall(n);",
+            "}",
+            "auto s = &syscall;",
+            "#define C syscall(SYS_pidfd_open, p)",
+          ].join("\n"),
+        ),
+      ),
+    ).toEqual([
+      "native syscall(SYS_getpid)",
+      "programs {}",
+      "network",
+      "native __libc_syscall(n)",
+      "native &syscall",
+      "native syscall(SYS_pidfd_open, p)",
+    ]);
+  });
+});

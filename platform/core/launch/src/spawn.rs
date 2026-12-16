@@ -64,7 +64,8 @@ pub struct Runtime {
     pub session: PathBuf,
     /// A data directory first on every app's `XDG_DATA_DIRS`, where the
     /// compositor writes the desktop entries that run the config's
-    /// `electron.apps` on the engine. See
+    /// `electron.apps` on the engine, and in its `bin`, second on every app's
+    /// `PATH`, scripts that run their programs the same way. See
     /// `domicile_host::electron_entries`.
     pub electron_entries: PathBuf,
     /// The clients the compositor launched, kept across a compositor restart
@@ -286,7 +287,8 @@ pub fn let_the_engine_take_input(compositor: &mut Spawn) {
 ///   engine.
 /// - `BROWSER`: `domicile-open-url`, a single program because many readers
 ///   don't split the value.
-/// - `PATH`: [`Runtime::shims`] first, so `xdg-open` is `domicile open`.
+/// - `PATH`: [`Runtime::shims`] first, so `xdg-open` is `domicile open`;
+///   then the scripts that run the config's `electron.apps` on the engine.
 /// - `XDG_DATA_DIRS`: [`Runtime::electron_entries`] first, so starting an
 ///   app the config lists runs it on the engine; then `data`, so GIO finds
 ///   `domicile-mimeapps.list`. A user's own `mimeapps.list` still wins. The
@@ -363,9 +365,13 @@ pub fn compositor(
     }
 }
 
-/// `PATH` with [`Runtime::shims`] first, so `xdg-open` is `domicile open`.
+/// `PATH` with [`Runtime::shims`] first, so `xdg-open` is `domicile open`,
+/// then the `bin` of [`Runtime::electron_entries`], so a program the config's
+/// `electron.apps` run, started by name, runs on the engine.
 fn shims_first(runtime: &Runtime, inherited: &dyn Fn(&str) -> Option<String>) -> OsString {
     let mut path = OsString::from(&runtime.shims);
+    path.push(":");
+    path.push(runtime.electron_entries.join("bin"));
     if let Some(theirs) = inherited("PATH") {
         path.push(":");
         path.push(theirs);

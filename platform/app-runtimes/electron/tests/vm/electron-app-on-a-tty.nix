@@ -42,6 +42,7 @@ ttyDesktopTest {
       ${builtins.readFile ./electron-app-on-a-tty.processes.bash}
     ''}";
     electron = "${pkgs.electron}";
+    fixture = "${fixture}";
     wl-clipboard = "${pkgs.wl-clipboard}";
   };
   extraPythonPackages = python: [ python.pillow ];

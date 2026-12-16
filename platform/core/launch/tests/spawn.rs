@@ -597,7 +597,29 @@ fn xdg_open_is_this_desktops_for_every_app_it_starts() {
     );
     assert_eq!(
         env_of(&spawned, "PATH").unwrap(),
-        "/run/d/bin:/usr/bin:/bin"
+        "/run/d/bin:/run/d/share/bin:/usr/bin:/bin"
+    );
+}
+
+#[test]
+fn an_electron_app_started_by_name_runs_on_the_engine() {
+    // The compositor writes a script for each `electron.apps` program in
+    // `share/bin`, after the shims and before the machine's own programs, so
+    // `domicile exec slack` doesn't start Slack's own Electron.
+    let inherited = |name: &str| (name == "PATH").then(|| "/usr/bin:/bin".to_string());
+    let spawned = compositor(
+        Path::new("/b/domicile-compositor"),
+        Path::new("/l/engine"),
+        Path::new("/b/domicile-open-url"),
+        Path::new("/d/share"),
+        &runtime(),
+        None,
+        false,
+        &inherited,
+    );
+    assert_eq!(
+        env_of(&spawned, "PATH").unwrap(),
+        "/run/d/bin:/run/d/share/bin:/usr/bin:/bin"
     );
 }
 
@@ -660,7 +682,7 @@ fn a_link_a_page_opens_in_an_app_runs_this_desktops_xdg_open() {
     let_the_engine_open_links(&mut spawned, Path::new("/d/share"), &runtime(), &inherited);
     assert_eq!(
         env_of(&spawned, "PATH").unwrap(),
-        "/run/d/bin:/usr/bin:/bin"
+        "/run/d/bin:/run/d/share/bin:/usr/bin:/bin"
     );
 }
 

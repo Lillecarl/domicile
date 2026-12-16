@@ -70,8 +70,13 @@ domicile open --electron claude-desktop.desktop [-- <its Exec>]
   ([`electron_entries.rs`](../../platform/core/host/src/electron_entries.rs)).
   So whatever starts the entry by its id runs it on the engine: any shell's
   launcher, a `slack://` link through `domicile open` or GIO, a press on a
-  notification. No shell needs to know. The copies are written at start and
-  again when a reload changes the list. An entry in the data home
+  notification. No shell needs to know. Beside the copies, in `bin/`, second
+  on the desk's `PATH`, a script named after each entry's program runs it
+  through `domicile open --electron` as well (only a program that leads to
+  an Electron app, so an `Exec` of `env` never takes over `env`), so `domicile exec slack` or
+  `slack` in a terminal runs on the engine rather than starting the app's own
+  Electron beside the engine's instance. The copies and scripts are written
+  at start and again when a reload changes the list. An entry in the data home
   (`~/.local/share/applications`) comes before every data directory, so it
   can't be overridden; that is logged as an error. The app's own package
   installs and updates it; nothing is repackaged.

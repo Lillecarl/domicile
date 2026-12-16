@@ -175,10 +175,13 @@ def the_same_app_on_its_own_electron(host):
     retry(lambda _: not host & set(processes()), timeout=WAIT)
     before = processes()
     # The desk names its socket to the apps it starts, not in
-    # its own environment, so name it as they get it.
+    # its own environment, so name it as they get it. By its path:
+    # `fixture` on the desk's `PATH` is the script that runs it on
+    # the engine.
     machine.succeed(
         in_the_desk(
-            "WAYLAND_DISPLAY=$(basename $(ls /run/user/1000/wayland-[0-9] | head -1)) fixture"
+            "WAYLAND_DISPLAY=$(basename $(ls /run/user/1000/wayland-[0-9] | head -1)) "
+            f"{NIX['fixture']}/bin/fixture"
         )
         + " >/tmp/electron.log 2>&1 &"
     )

@@ -20,6 +20,11 @@ use crate::launches::Launches;
 use crate::portals::CURRENT_DESKTOP;
 use crate::{app_scope, engine};
 
+/// The compositor's `PATH`, which programs it starts by name are found on.
+pub fn the_path() -> Option<std::ffi::OsString> {
+    std::env::var_os("PATH")
+}
+
 /// Spawn a client process onto Domicile's display, or say why it did not
 /// start.
 ///
@@ -42,7 +47,7 @@ pub fn spawn_client(
     let (program, args) = command
         .split_first()
         .ok_or("there was nothing to start: the command is empty")?;
-    let found = on_the_path(program, std::env::var_os("PATH").as_deref())?;
+    let found = on_the_path(program, the_path().as_deref())?;
     let mut child = client_command(
         &[vec![found], args.to_vec()].concat(),
         wayland_display,

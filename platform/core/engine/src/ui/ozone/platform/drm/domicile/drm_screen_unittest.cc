@@ -909,6 +909,92 @@ TEST(DrmScreenTest, AnObserverOfAHotplugReadsTheNewDisplaysConnector) {
   screen.RemoveObserver(&observer);
 }
 
+// Records, at each notification, every listed display the screen names no
+// connector for, as the browser reads the list for the compositor.
+class UnnamedObserver : public display::DisplayObserver {
+ public:
+  explicit UnnamedObserver(const DrmScreen* screen) : screen_(screen) {}
+
+  void OnDisplayAdded(const display::Display& display) override { Read(); }
+  void OnDisplaysRemoved(const display::Displays& removed) override { Read(); }
+  void OnDisplayMetricsChanged(const display::Display& display,
+                               uint32_t changed_metrics) override {
+    Read();
+  }
+
+  const std::vector<int64_t>& unnamed() const { return unnamed_; }
+
+ private:
+  void Read() {
+    for (const display::Display& display : screen_->GetAllDisplays()) {
+      if (!screen_->connectors().contains(display.id())) {
+        unnamed_.push_back(display.id());
+      }
+    }
+  }
+
+  const raw_ptr<const DrmScreen> screen_;
+  std::vector<int64_t> unnamed_;
+};
+
+// A virtual monitor replaced by another: the compositor advertised the old
+// one as a nameless wl_output while the new one was added, and a shell that
+// took it for a TV removed its own monitor, in a loop.
+TEST(DrmScreenTest, NoObserverHearsADisplayWhoseConnectorIsGone) {
+  DrmWindowHostManager window_manager;
+  DrmScreen screen(&window_manager, nullptr);
+  std::vector<std::unique_ptr<display::DisplaySnapshot>> before;
+  before.push_back(SnapshotBuilder().Id(11).Connector("eDP-1").Build());
+  before.push_back(SnapshotBuilder()
+                       .Id(12)
+                       .Origin(gfx::Point(1920, 0))
+                       .Connector("virtual-1")
+                       .Build());
+  screen.OnDisplaysChanged(Pointers(before), {});
+  UnnamedObserver observer(&screen);
+  screen.AddObserver(&observer);
+  std::vector<std::unique_ptr<display::DisplaySnapshot>> after;
+  after.push_back(SnapshotBuilder()
+                      .Id(11)
+                      .Origin(gfx::Point(1920, 0))
+                      .Connector("eDP-1")
+                      .Build());
+  after.push_back(SnapshotBuilder().Id(13).Connector("virtual-2").Build());
+
+  screen.OnDisplaysChanged(Pointers(after), {});
+
+  EXPECT_EQ(observer.unnamed(), std::vector<int64_t>());
+  screen.RemoveObserver(&observer);
+}
+
+// `DisplayList::RemoveDisplay` CHECKs that the primary goes last, so the old
+// primary is still listed while the new one becomes primary. It keeps its
+// name until it leaves.
+TEST(DrmScreenTest, AnUnpluggedPrimaryGivesWayToTheNewOne) {
+  DrmWindowHostManager window_manager;
+  DrmScreen screen(&window_manager, nullptr);
+  std::vector<std::unique_ptr<display::DisplaySnapshot>> before;
+  before.push_back(SnapshotBuilder().Id(11).Connector("DP-1").Build());
+  before.push_back(SnapshotBuilder()
+                       .Id(12)
+                       .Origin(gfx::Point(1920, 0))
+                       .Connector("DP-2")
+                       .Build());
+  screen.OnDisplaysChanged(Pointers(before), {});
+  UnnamedObserver observer(&screen);
+  screen.AddObserver(&observer);
+  std::vector<std::unique_ptr<display::DisplaySnapshot>> after;
+  after.push_back(SnapshotBuilder().Id(12).Connector("DP-2").Build());
+
+  screen.OnDisplaysChanged(Pointers(after), {});
+
+  ASSERT_EQ(screen.GetAllDisplays().size(), 1u);
+  EXPECT_EQ(screen.GetPrimaryDisplay().id(), 12);
+  EXPECT_EQ(observer.unnamed(), std::vector<int64_t>());
+  EXPECT_FALSE(screen.connectors().contains(11));
+  screen.RemoveObserver(&observer);
+}
+
 TEST(DrmScreenTest, APointBelongsToTheDisplayItFallsOn) {
   DrmWindowHostManager window_manager;
   DrmScreen screen(&window_manager, nullptr);

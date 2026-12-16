@@ -1,0 +1,143 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: domicile CI <ci@domicile.invalid>
+Date: Mon, 12 Oct 2026 00:00:00 +0000
+Subject: [PATCH] domicile: a VA-API encoder takes shared memory when GPU frames
+ cannot be made
+
+On a Surface Pro 3 (Haswell GT3, Mesa crocus 26.3) a Cast mirroring
+session offered hardware H.264 and then sent no video. The mirroring
+service logged, for every frame:
+
+  Unable to create a mappable shared image.
+
+On Linux, VideoEncodeAcceleratorAdapter always configures the
+accelerator for GpuMemoryBuffer input and copies each frame into a
+CPU-mappable NV12 shared image. crocus refuses every NV12 GBM buffer:
+gbm_bo_create(NV12) fails with any flags, while
+gbm_device_is_format_supported says yes (measured with libgbm on the
+device). So PrepareGpuFrame() failed on every frame, and the encoder
+never had input.
+
+The adapter now creates one such shared image before it configures the
+accelerator. When that fails, and no caller chose the input kind, it
+configures shared-memory input and prepares CPU frames. A VA-API
+encoder uploads those by itself (VaapiVideoEncodeAccelerator's
+non-native input mode). Where the shared image can be made, nothing
+changes.
+
+SharedMemoryWithoutMappableGpuFrames covers it.
+---
+diff --git a/media/video/video_encode_accelerator_adapter.cc b/media/video/video_encode_accelerator_adapter.cc
+--- a/media/video/video_encode_accelerator_adapter.cc
++++ b/media/video/video_encode_accelerator_adapter.cc
+@@ -618,10 +618,22 @@
+   // We need to keep sending frames with the same storage type.
+   // Other platforms will happily mix GpuMemoryBuffer storage with shared-mem
+   // storage, so we don't care about mismatches on other platforms.
++  bool gpu_frames = true;
+   if (input_buffer_preference_ == InputBufferKind::Any) {
+     input_buffer_preference_ = InputBufferKind::GpuMemBuf;
++    // DOMICILE: a driver that cannot allocate the encoder's mappable GPU
++    // frames would starve it: every frame fails in PrepareGpuFrame(). Mesa's
++    // crocus (Haswell) refuses every NV12 buffer, so there the encoder takes
++    // shared memory, which a VA-API encoder uploads by itself.
++    if (!CanCreateMappableGpuFrame()) {
++      input_buffer_preference_ = InputBufferKind::CpuMemBuf;
++      gpu_frames = false;
++    }
++  }
++  if (gpu_frames) {
++    storage_type =
++        VideoEncodeAccelerator::Config::StorageType::kGpuMemoryBuffer;
+   }
+-  storage_type = VideoEncodeAccelerator::Config::StorageType::kGpuMemoryBuffer;
+ #endif
+ 
+   auto vea_config =
+@@ -1289,6 +1301,30 @@
+   return shared_frame;
+ }
+ 
++#if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_CHROMEOS)
++bool VideoEncodeAcceleratorAdapter::CanCreateMappableGpuFrame() {
++  DCHECK_CALLED_ON_VALID_SEQUENCE(accelerator_sequence_checker_);
++  auto* sii = gpu_factories_->SharedImageInterface();
++  if (!sii) {
++    return false;
++  }
++  const auto format = VideoPixelFormatToSharedImageFormat(
++      GpuFramePixelFormat(input_pixel_format_));
++  if (!format) {
++    return false;
++  }
++  // The same format, usage and buffer usage as
++  // MappableSharedImageVideoFramePool, which makes the frames.
++  return sii->CreateSharedImage(
++             {*format, options_.frame_size, gfx::ColorSpace::CreateREC709(),
++              gpu::SharedImageUsageSet(gpu::SHARED_IMAGE_USAGE_CPU_WRITE_ONLY |
++                                       gpu::SHARED_IMAGE_USAGE_DISPLAY_READ),
++              "VideoEncodeAcceleratorAdapterProbe"},
++             gpu::kNullSurfaceHandle,
++             gfx::BufferUsage::VEA_READ_CAMERA_AND_CPU_READ_WRITE) != nullptr;
++}
++#endif
++
+ // Copy a frame into a GPU buffer and resize it as the same time. Input frames
+ // can I420, NV12, P010, or RGB -- they'll be converted to
+ // `input_pixel_format_` if needed.
+diff --git a/media/video/video_encode_accelerator_adapter.h b/media/video/video_encode_accelerator_adapter.h
+--- a/media/video/video_encode_accelerator_adapter.h
++++ b/media/video/video_encode_accelerator_adapter.h
+@@ -138,6 +138,11 @@
+       scoped_refptr<VideoFrame> src_frame);
+   base::expected<scoped_refptr<VideoFrame>, EncoderStatus> PrepareCpuFrame(
+       scoped_refptr<VideoFrame> src_frame);
++#if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_CHROMEOS)
++  // Whether a mappable GPU frame in the encoder's input format can be made:
++  // creates one and drops it.
++  bool CanCreateMappableGpuFrame();
++#endif
+ 
+   scoped_refptr<ReadOnlyRegionPool> input_pool_;
+   scoped_refptr<base::UnsafeSharedMemoryPool> output_pool_;
+diff --git a/media/video/video_encode_accelerator_adapter_test.cc b/media/video/video_encode_accelerator_adapter_test.cc
+--- a/media/video/video_encode_accelerator_adapter_test.cc
++++ b/media/video/video_encode_accelerator_adapter_test.cc
+@@ -359,6 +359,37 @@
+   EXPECT_EQ(outputs_count, 1);
+ }
+ 
++#if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_CHROMEOS)
++// A driver that cannot allocate the mappable GPU frames (Mesa's crocus refuses
++// NV12) gets shared memory frames, not an encoder starved of input.
++TEST_F(VideoEncodeAcceleratorAdapterTest, SharedMemoryWithoutMappableGpuFrames) {
++  sii_->SetFailSharedImageCreationWithBufferUsage(true);
++  VideoEncoder::Options options;
++  options.frame_size = gfx::Size(640, 480);
++
++  int outputs_count = 0;
++  VideoEncoder::OutputCB output_cb = base::BindLambdaForTesting(
++      [&](VideoEncoderOutput, std::optional<VideoEncoder::CodecDescription>) {
++        outputs_count++;
++      });
++  vea()->SetEncodingCallback(base::BindLambdaForTesting(
++      [&](BitstreamBuffer&, bool keyframe, scoped_refptr<VideoFrame> frame) {
++        EXPECT_FALSE(frame->HasMappableSharedImage());
++        EXPECT_TRUE(frame->IsMappable());
++        return BitstreamBufferMetadata(1, keyframe, frame->timestamp());
++      }));
++  adapter()->Initialize(profile_, options, /*info_cb=*/base::DoNothing(),
++                        std::move(output_cb), ValidatingStatusCB());
++
++  auto frame = CreateGreenFrame(options.frame_size, PIXEL_FORMAT_I420,
++                                base::Milliseconds(1));
++  adapter()->Encode(frame, VideoEncoder::EncodeOptions(true),
++                    ValidatingStatusCB());
++  RunUntilIdle();
++  EXPECT_EQ(outputs_count, 1);
++}
++#endif
++
+ TEST_F(VideoEncodeAcceleratorAdapterTest, TemporalSvc) {
+   VideoEncoder::Options options;
+   options.frame_size = gfx::Size(640, 480);

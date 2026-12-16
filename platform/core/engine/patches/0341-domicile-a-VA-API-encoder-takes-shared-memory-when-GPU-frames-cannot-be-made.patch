@@ -1,29 +1,29 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: domicile CI <ci@domicile.invalid>
-Date: Mon, 12 Oct 2026 00:00:00 +0000
+From: Claude <noreply@anthropic.com>
+Date: Thu, 17 Dec 2026 00:00:00 +0000
 Subject: [PATCH] domicile: a VA-API encoder takes shared memory when GPU frames
  cannot be made
 
-On a Surface Pro 3 (Haswell GT3, Mesa crocus 26.3) a Cast mirroring
-session offered hardware H.264 and then sent no video. The mirroring
-service logged, for every frame:
+On a Surface Pro 3 (Haswell GT3, stock Mesa crocus 26.3) a Cast
+mirroring session offered hardware H.264 and then sent no video. The
+mirroring service logged, for every frame:
 
   Unable to create a mappable shared image.
 
 On Linux, VideoEncodeAcceleratorAdapter always configures the
 accelerator for GpuMemoryBuffer input and copies each frame into a
-CPU-mappable NV12 shared image. crocus refuses every NV12 GBM buffer:
-gbm_bo_create(NV12) fails with any flags, while
-gbm_device_is_format_supported says yes (measured with libgbm on the
-device). So PrepareGpuFrame() failed on every frame, and the encoder
-never had input.
+CPU-mappable NV12 shared image. Stock crocus allocates no NV12 GBM
+buffer, because gen7.5 cannot sample NV12: gbm_bo_create(NV12) fails
+with any flags, while gbm_device_is_format_supported says yes
+(measured with libgbm on the device). So PrepareGpuFrame() failed on
+every frame, and the encoder never had input.
 
 The adapter now creates one such shared image before it configures the
 accelerator. When that fails, and no caller chose the input kind, it
 configures shared-memory input and prepares CPU frames. A VA-API
 encoder uploads those by itself (VaapiVideoEncodeAccelerator's
 non-native input mode). Where the shared image can be made, nothing
-changes.
+changes. Each fallback logs why it was taken.
 
 SharedMemoryWithoutMappableGpuFrames covers it.
 ---
@@ -38,9 +38,9 @@ diff --git a/media/video/video_encode_accelerator_adapter.cc b/media/video/video
    if (input_buffer_preference_ == InputBufferKind::Any) {
      input_buffer_preference_ = InputBufferKind::GpuMemBuf;
 +    // DOMICILE: a driver that cannot allocate the encoder's mappable GPU
-+    // frames would starve it: every frame fails in PrepareGpuFrame(). Mesa's
-+    // crocus (Haswell) refuses every NV12 buffer, so there the encoder takes
-+    // shared memory, which a VA-API encoder uploads by itself.
++    // frames would starve it: every frame fails in PrepareGpuFrame(). Stock
++    // Mesa crocus (Haswell) allocates no NV12 buffer, so there the encoder
++    // takes shared memory, which a VA-API encoder uploads by itself.
 +    if (!CanCreateMappableGpuFrame()) {
 +      input_buffer_preference_ = InputBufferKind::CpuMemBuf;
 +      gpu_frames = false;
@@ -54,7 +54,7 @@ diff --git a/media/video/video_encode_accelerator_adapter.cc b/media/video/video
  #endif
  
    auto vea_config =
-@@ -1289,6 +1301,30 @@
+@@ -1289,6 +1301,41 @@
    return shared_frame;
  }
  
@@ -63,22 +63,33 @@ diff --git a/media/video/video_encode_accelerator_adapter.cc b/media/video/video
 +  DCHECK_CALLED_ON_VALID_SEQUENCE(accelerator_sequence_checker_);
 +  auto* sii = gpu_factories_->SharedImageInterface();
 +  if (!sii) {
++    LOG(ERROR) << "SharedImageInterface is null; encoding from shared memory.";
 +    return false;
 +  }
 +  const auto format = VideoPixelFormatToSharedImageFormat(
 +      GpuFramePixelFormat(input_pixel_format_));
 +  if (!format) {
++    LOG(ERROR) << "No shared image format for "
++               << VideoPixelFormatToString(input_pixel_format_)
++               << "; encoding from shared memory.";
 +    return false;
 +  }
 +  // The same format, usage and buffer usage as
 +  // MappableSharedImageVideoFramePool, which makes the frames.
-+  return sii->CreateSharedImage(
-+             {*format, options_.frame_size, gfx::ColorSpace::CreateREC709(),
-+              gpu::SharedImageUsageSet(gpu::SHARED_IMAGE_USAGE_CPU_WRITE_ONLY |
-+                                       gpu::SHARED_IMAGE_USAGE_DISPLAY_READ),
-+              "VideoEncodeAcceleratorAdapterProbe"},
-+             gpu::kNullSurfaceHandle,
-+             gfx::BufferUsage::VEA_READ_CAMERA_AND_CPU_READ_WRITE) != nullptr;
++  const bool created =
++      sii->CreateSharedImage(
++          {*format, options_.frame_size, gfx::ColorSpace::CreateREC709(),
++           gpu::SharedImageUsageSet(gpu::SHARED_IMAGE_USAGE_CPU_WRITE_ONLY |
++                                    gpu::SHARED_IMAGE_USAGE_DISPLAY_READ),
++           "VideoEncodeAcceleratorAdapterProbe"},
++          gpu::kNullSurfaceHandle,
++          gfx::BufferUsage::VEA_READ_CAMERA_AND_CPU_READ_WRITE) != nullptr;
++  if (!created) {
++    VLOG(1) << "The GPU allocates no mappable "
++            << VideoPixelFormatToString(input_pixel_format_)
++            << " frame; encoding from shared memory.";
++  }
++  return created;
 +}
 +#endif
 +

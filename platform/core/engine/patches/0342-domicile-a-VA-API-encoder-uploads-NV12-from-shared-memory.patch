@@ -1,0 +1,39 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 17 Dec 2026 00:00:00 +0000
+Subject: [PATCH] domicile: a VA-API encoder uploads NV12 from shared memory
+
+VaapiVideoEncodeAccelerator::Initialize takes NV12 or I420 for
+shared-memory input, but VaapiWrapper::UploadVideoFrameToSurface only
+converted I420. An NV12 frame in shared memory failed every upload:
+
+  Unsupported pixel format: PIXEL_FORMAT_NV12
+  Calling NotifyErrorStatus(13), message=Failed to upload frame
+
+Patch 0341 sends a Cast mirroring encoder NV12 in shared memory on a
+host that cannot allocate NV12 GPU buffers (stock Mesa crocus), which is
+how a Surface Pro 3 hit this. The VA image is NV12, so the planes now
+copy as they are.
+---
+diff --git a/media/gpu/vaapi/vaapi_wrapper.cc b/media/gpu/vaapi/vaapi_wrapper.cc
+--- a/media/gpu/vaapi/vaapi_wrapper.cc
++++ b/media/gpu/vaapi/vaapi_wrapper.cc
+@@ -3060,6 +3060,18 @@
+           UNSAFE_TODO(image_ptr + image.offsets[0]), image.pitches[0],
+           UNSAFE_TODO(image_ptr + image.offsets[1]), image.pitches[1],
+           visible_size.width(), visible_size.height());
++    } else if (frame.format() == PIXEL_FORMAT_NV12) {
++      // DOMICILE: the encoder takes NV12 in shared memory too
++      // (VaapiVideoEncodeAccelerator::Initialize allows it for non-native
++      // input), and the image is NV12, so the planes copy as they are.
++      ret = libyuv::NV12Copy(
++          frame.data(VideoFrame::Plane::kY),
++          frame.stride(VideoFrame::Plane::kY),
++          frame.data(VideoFrame::Plane::kUV),
++          frame.stride(VideoFrame::Plane::kUV),
++          UNSAFE_TODO(image_ptr + image.offsets[0]), image.pitches[0],
++          UNSAFE_TODO(image_ptr + image.offsets[1]), image.pitches[1],
++          visible_size.width(), visible_size.height());
+     } else {
+       LOG(ERROR) << "Unsupported pixel format: "
+                  << VideoPixelFormatToString(frame.format());

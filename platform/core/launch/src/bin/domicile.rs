@@ -3301,19 +3301,31 @@ impl SaidSession {
         }
     }
 
-    /// Whether `org.freedesktop.systemd1` is on the session bus. Says why on
-    /// stderr when not.
+    /// Whether `org.freedesktop.systemd1` answers on the session bus. Says why
+    /// on stderr when not.
+    ///
+    /// It pings the manager rather than asking whether the name has an owner:
+    /// at a tty login this launcher is often the bus's first client, so the
+    /// bus is only starting as it asks, and the manager joins it a moment
+    /// later. The bus holds a call to the manager until then (as it held
+    /// `named`'s), where an owner check says no and every app would go
+    /// unscoped for the whole session.
     fn a_user_manager_answers() -> bool {
         let answered = notification::session_bus().and_then(|bus| {
-            zbus::block_on(
-                zbus::block_on(zbus::fdo::DBusProxy::new(&bus))?
-                    .name_has_owner("org.freedesktop.systemd1".try_into()?),
-            )
-            .map_err(zbus::Error::from)
+            zbus::block_on(bus.call_method(
+                Some("org.freedesktop.systemd1"),
+                "/org/freedesktop/systemd1",
+                Some("org.freedesktop.DBus.Peer"),
+                "Ping",
+                &(),
+            ))
         });
         match answered {
-            Ok(true) => true,
-            Ok(false) => {
+            Ok(_) => true,
+            Err(zbus::Error::MethodError(name, ..))
+                if name == "org.freedesktop.DBus.Error.ServiceUnknown"
+                    || name == "org.freedesktop.DBus.Error.NameHasNoOwner" =>
+            {
                 launcher_log::warn(
                     "no systemd user manager is on the session bus, so apps share the \
                      desktop's cgroup",

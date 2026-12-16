@@ -104,6 +104,15 @@ type Waiting = {
   claim: (
     request: Extract<PortalRequest, { kind: PortalKind.ScreenCast }>,
   ) => CastClaim;
+  /**
+   * Whether the cast answers one repeated request, from the application whose
+   * request it claimed first. Chromium's mirroring asks the portal a second
+   * time within a second of the first, and ends the cast when that request is
+   * refused.
+   */
+  again: boolean;
+  /** The application whose request the cast claimed first, once it has. */
+  claimedFor?: { appId: string };
 };
 
 /** One desktop's casts and the requests they wait on. */
@@ -132,7 +141,10 @@ export const casting = (
 
 /**
  * What the shell does with `request` on `domicile`: `undefined` when no cast
- * asked for it, so it is an application's. Each cast claims one request.
+ * asked for it, so it is an application's. A cast that has not had a request
+ * claims it first. Otherwise an extending cast answers one repeated request
+ * from the application it answered first, if it is the only cast waiting on
+ * that application.
  */
 export const claimCastRequest = (
   domicile: object,
@@ -142,14 +154,28 @@ export const claimCastRequest = (
   if (desk === undefined || request.kind !== PortalKind.ScreenCast) {
     return undefined;
   }
-  const index = desk.awaited.findIndex(
-    (awaited) => awaited.appId === undefined || awaited.appId === request.appId,
+  const first = desk.awaited.find(
+    (awaited) =>
+      awaited.claimedFor === undefined &&
+      (awaited.appId === undefined || awaited.appId === request.appId),
   );
-  if (index === -1) {
+  if (first !== undefined) {
+    if (first.again) {
+      first.claimedFor = { appId: request.appId };
+    } else {
+      desk.awaited.splice(desk.awaited.indexOf(first), 1);
+    }
+    return first.claim(request);
+  }
+  const repeating = desk.awaited.filter(
+    (awaited) => awaited.claimedFor?.appId === request.appId,
+  );
+  const [again, ...others] = repeating;
+  if (again === undefined || others.length > 0) {
     return undefined;
   }
-  const [awaited] = desk.awaited.splice(index, 1);
-  return awaited?.claim(request);
+  desk.awaited.splice(desk.awaited.indexOf(again), 1);
+  return again.claim(request);
 };
 
 /**
@@ -267,6 +293,7 @@ const deskOf = (
             target,
             mode,
             {
+              again: false,
               appId: backend.appId,
               claim: () => ({ kind: CastClaimKind.Pick, to: target.name }),
             },
@@ -289,6 +316,7 @@ const deskOf = (
                 target,
                 mode,
                 {
+                  again: true,
                   appId: backend.appId,
                   claim: (request) =>
                     answerWith(request.body.sources, monitor.output),

@@ -53,7 +53,7 @@ if [ -z "$got" ]; then
   {
     echo "  FAIL  $RELEASE records no series identity"
     echo "        It is generated, and the generator writes that field now:"
-    echo "          platform/core/engine/scripts/update-engine-release.sh"
+    echo "          platform/core/engine/build/update-engine-release.sh"
   } >&2
   exit 1
 fi
@@ -124,7 +124,7 @@ if [ "$got" != "$want" ]; then
     echo "        request."
     echo
     echo "        By hand, once a release for this series exists:"
-    echo "          platform/core/engine/scripts/update-engine-release.sh"
+    echo "          platform/core/engine/build/update-engine-release.sh"
   } >&2
   exit 1
 fi

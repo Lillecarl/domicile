@@ -62,7 +62,7 @@ case "${1:-}" in
            ':(exclude)platform/core/engine/engine-official.nix'
            ':(exclude)platform/core/engine/CHROMIUM_VERSION'
            ':(exclude)platform/core/engine/tests'
-           ':(exclude)platform/core/engine/scripts/update-engine-release.sh')
+           ':(exclude)platform/core/engine/build/update-engine-release.sh')
     files="$(git diff --name-only HEAD^ HEAD -- "${paths[@]}")" || exit 3
     [ "$files" = platform/core/engine/package.json ] || exit 1
     git diff -U0 HEAD^ HEAD -- "$files" | grep -E '^[-+] ' | grep -qvE '^[-+] *"version": "[^"]*",?$' && exit 1

@@ -26,8 +26,12 @@ say() { [ -z "${GITHUB_OUTPUT:-}" ] || printf '%s\n' "$1" >>"$GITHUB_OUTPUT"; }
 say "identity=$IDENTITY"
 say "tag=$TAG"
 
-# Reuse the check that fails the pull request, so the two cannot disagree.
-if "$ROOT/tools/testing/ci-workflows/tests/test-the-pinned-engine-is-this-series.sh" >/dev/null 2>&1; then
+# The comparison tools/testing/ci-workflows/tests/test-the-pinned-engine-is-this-series.sh
+# makes, done here rather than by running that test: crux's trusted runners
+# run this script, and the security gate holds .github, not that test.
+PINNED="$(sed -n 's/^[[:space:]]*identity[[:space:]]*=[[:space:]]*"\([0-9a-f]*\)".*/\1/p' \
+  "$ROOT/platform/core/engine/engine-release.nix" | head -1)"
+if [ -n "$PINNED" ] && [ "$PINNED" = "$IDENTITY" ]; then
   echo "engine-release.nix already names this series ($TAG); nothing to build and nothing to write"
   say "build=false"
   say "write=false"

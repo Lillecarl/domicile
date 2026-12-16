@@ -195,12 +195,12 @@ describe("riskSummary", () => {
     expect(text).toContain("Added lines naming a CI environment write (1):");
   });
 
-  it("lists a crux guard's removed check", () => {
+  it("lists a trusted build script's removed check", () => {
     const text = summary(
-      [{ path: "platform/core/engine/scripts/guard-x.sh" }],
+      [{ path: "platform/core/engine/build/guard-x.sh" }],
       [
         [
-          "platform/core/engine/scripts/guard-x.sh",
+          "platform/core/engine/build/guard-x.sh",
           diff(
             "guard-x.sh",
             '@@ -1,2 +1 @@\n x\n-[ "$leaked" = 0 ] || fail leaked\n',

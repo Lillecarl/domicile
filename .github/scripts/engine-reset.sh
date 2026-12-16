@@ -37,6 +37,13 @@ git -C "$CHROMIUM" rev-parse --git-dir >/dev/null 2>&1 || {
 
 SERIES="$ROOT/platform/core/engine/src"
 pin="$(grep -v '^#' "$ROOT/platform/core/engine/CHROMIUM_PIN" | tr -d '[:space:]')"
+# A full commit id and nothing else: the security gate does not hold
+# CHROMIUM_PIN, and git reads a revision expression (`<id>^{/...}`, a ref,
+# FETCH_HEAD) as more than a commit.
+[[ "$pin" =~ ^[0-9a-f]{40}$ ]] || {
+  echo "::error::platform/core/engine/CHROMIUM_PIN must hold one full commit id, not '${pin:0:80}'" >&2
+  exit 1
+}
 
 # A canceled run can leave index.lock behind. This job holds the tree lock, so
 # any index.lock is stale.
@@ -78,6 +85,25 @@ git -C "$CHROMIUM" cat-file -e "$pin^{commit}" 2>/dev/null || {
   echo "Either it is mistyped, or it is a commit that was never pushed upstream." >&2
   exit 1
 }
+
+# Only a commit on Chromium's own main. The pin is not held for a signature
+# (it rolls weekly), and gclient runs the pinned commit's DEPS hooks here,
+# while Gerrit serves anyone's unmerged change by its hash. Checked once per
+# pin: the note is beside the tree, where only this tree's runner writes.
+VERIFIED="$(dirname "$CHROMIUM")/.domicile-pins-on-main"
+if ! grep -qxF "$pin" "$VERIFIED" 2>/dev/null; then
+  if ! git -C "$CHROMIUM" merge-base --is-ancestor "$pin" refs/remotes/origin/main 2>/dev/null; then
+    echo "checking that $pin is on Chromium's main; fetching main"
+    git -C "$CHROMIUM" fetch --quiet origin +refs/heads/main:refs/remotes/origin/main
+  fi
+  git -C "$CHROMIUM" merge-base --is-ancestor "$pin" refs/remotes/origin/main 2>/dev/null || {
+    echo "::error::$pin is not on Chromium's main" >&2
+    echo "It came from platform/core/engine/CHROMIUM_PIN. The engine builds only a commit" >&2
+    echo "upstream merged: an unmerged change's DEPS hooks would run here." >&2
+    exit 1
+  }
+  echo "$pin" >>"$VERIFIED"
+fi
 
 # Remove the previous run's series files as well as this one's, since another
 # branch may have added files this branch lacks. Each run records its file list

@@ -33,7 +33,7 @@ Domicile's Chromium fork, kept as a patch series on a pinned Chromium revision.
 | `patches/` | `git format-patch` output for edits to Chromium's files |
 | `deps/<name>/` | patches to a dep Chromium checks out on its own (e.g. WebRTC); `PATH` names it, `.patches` orders them |
 | `upstream/` | Chromium bugs found here, written up to file upstream |
-| `scripts/apply.sh` | applies the series to a Chromium checkout |
+| `build/apply.sh` | applies the series to a Chromium checkout |
 | `scripts/extract.sh` | writes the checkout's commits back to `patches/` |
 | `scripts/build.sh` | `gn gen` and `autoninja` |
 | `scripts/guard-*`, `spike-*` | end-to-end checks; see [docs/GUARDS.md](docs/GUARDS.md) |
@@ -58,7 +58,7 @@ nix build .#engine
 The engine builds only on `crux`, at `/build/chromium/src`.
 
 ```sh
-./scripts/apply.sh   /build/chromium/src     # lay the series down
+./build/apply.sh   /build/chromium/src     # lay the series down
 ./scripts/build.sh   /build/chromium/src     # gn gen + autoninja
 # ... work in the checkout, commit there ...
 ./scripts/extract.sh /build/chromium/src     # write it back here

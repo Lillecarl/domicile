@@ -25,7 +25,7 @@ cd "$ROOT"
 pin="$(grep -v '^#' platform/core/engine/CHROMIUM_PIN | tr -d '[:space:]')"
 # A failed apply leaves the tree for a person to finish, and a build after
 # that would make the snapshot stale. See engine-keep-mtimes.sh.
-platform/core/engine/scripts/apply.sh "$CHROMIUM" || {
+platform/core/engine/build/apply.sh "$CHROMIUM" || {
   .github/scripts/engine-keep-mtimes.sh drop "$CHROMIUM"
   exit 1
 }

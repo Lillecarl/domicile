@@ -35,7 +35,7 @@ on:
       - "!platform/core/engine/engine-official.nix"
       - "!platform/core/engine/CHROMIUM_VERSION"
       - "!platform/core/engine/tests/**"
-      - "!platform/core/engine/scripts/update-engine-release.sh"
+      - "!platform/core/engine/build/update-engine-release.sh"
       - .github/workflows/engine.yml
       - .github/scripts/engine-*.sh
       - tools/testing/runner/src/report.sh
@@ -47,7 +47,7 @@ on:
       - "!platform/core/engine/engine-official.nix"
       - "!platform/core/engine/CHROMIUM_VERSION"
       - "!platform/core/engine/tests/**"
-      - "!platform/core/engine/scripts/update-engine-release.sh"
+      - "!platform/core/engine/build/update-engine-release.sh"
       - .github/workflows/engine.yml
       - .github/scripts/engine-*.sh
       - tools/testing/runner/src/report.sh
@@ -654,9 +654,11 @@ jobs:
       # Prints the guards' logs, which are not on stdout and are lost when the
       # runner unit's private /tmp goes. In a script so the log does not echo
       # a long dump before the failure. Skipped when the build failed, since
-      # no guard ran.
+      # no guard ran. A pull request's only: it sources the guards' own
+      # library, which no signature covers, and main's engine job runs no
+      # guard.
       - name: What the guards wrote down
-        if: ${{ failure() && needs.build.result == 'success' }}
+        if: ${{ failure() && needs.build.result == 'success' && env.CRUX_SANDBOX == 'true' }}
         run: .github/scripts/engine-diagnostics.sh
 
       - name: Drop this job's temp directory

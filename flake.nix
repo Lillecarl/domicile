@@ -96,7 +96,7 @@
         # via `bun install`.
         bun
         biome
-        # For the engine release scripts (`platform/core/engine/scripts/update-engine-release.sh`,
+        # For the engine release scripts (`platform/core/engine/build/update-engine-release.sh`,
         # `.github/scripts/engine-release-*.sh`) and `spike-iframe.sh`. In the
         # core shell because the release workflow runs there.
         curl

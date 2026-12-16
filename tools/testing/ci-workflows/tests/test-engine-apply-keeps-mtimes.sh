@@ -28,13 +28,13 @@ expect() {
 
 FAKE="$WORK/repo"
 ENGINE="$FAKE/platform/core/engine"
-mkdir -p "$FAKE/.github/scripts" "$ENGINE/scripts" "$ENGINE/patches" \
+mkdir -p "$FAKE/.github/scripts" "$ENGINE/build" "$ENGINE/patches" \
          "$ENGINE/src/components/domicile"
 for script in engine-reset.sh engine-apply.sh engine-keep-mtimes.sh \
   lib-patch-checkout.sh; do
   cp "$ROOT/.github/scripts/$script" "$FAKE/.github/scripts/"
 done
-cp "$ROOT/platform/core/engine/scripts/apply.sh" "$ENGINE/scripts/"
+cp "$ROOT/platform/core/engine/build/apply.sh" "$ENGINE/build/"
 # Electron's Node, the engine's dep patches and the crates have their own
 # tests: test-engine-node.sh, test-engine-deps.sh and test-engine-crates.sh.
 for script in engine-node.sh engine-deps.sh engine-crates.sh; do
@@ -72,6 +72,8 @@ write_series() { # b.cc's patched line
 }
 
 run() {
+  # The pin is on Chromium's main, as engine-reset.sh requires.
+  git -C "$TREE" update-ref refs/remotes/origin/main "$PIN"
   "$FAKE/.github/scripts/engine-reset.sh" "$TREE" >/dev/null 2>&1 &&
     "$FAKE/.github/scripts/engine-apply.sh" "$TREE" >/dev/null 2>&1
 }

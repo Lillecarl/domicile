@@ -47,6 +47,10 @@ trap 'rm -rf "$work"' EXIT
 wanted=" "
 while read -r name version dir sum; do
   case "$name" in "" | "#"*) continue ;; esac
+  # One plain name under vendor/, never a path: the next lines replace it.
+  case "$dir" in
+    (''|.*|*/*) echo "::error::crates/CRATES names $name's directory as '$dir', which is not a plain name" >&2; exit 1 ;;
+  esac
   wanted="$wanted$dir "
   target="$VENDOR/$dir"
   if [ -f "$target/$STAMP" ] && [ "$(cat "$target/$STAMP")" = "$sum" ]; then

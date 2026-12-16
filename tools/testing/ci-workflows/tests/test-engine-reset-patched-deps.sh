@@ -54,6 +54,8 @@ run_reset() {
     "$REPO/.github/scripts/lib-patch-checkout.sh" "$root/.github/scripts/"
   read -r pin _ < <(make_chromium "$chromium" "$path")
   printf '%s\n' "$pin" > "$root/platform/core/engine/CHROMIUM_PIN"
+  # The pin is on Chromium's main, as engine-reset.sh requires.
+  git -C "$chromium" update-ref refs/remotes/origin/main "$pin"
   for claim in "$@"; do
     case "$claim" in
       (node)

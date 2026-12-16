@@ -41,8 +41,8 @@ export const KINDS: Readonly<
   },
   crux: {
     check:
-      "an engine guard or release check taken out or loosened; network calls; programs started; files written outside its own temporary directory; anything left running.",
-    risk: "It runs on crux, whose tree, build cache and later jobs persist, and it holds the engine's guards and release checks: a weaker one lets a bad engine through.",
+      "network calls; programs started; new sources, revisions or patches fetched or applied; files written outside its own temporary directory; anything left running.",
+    risk: "Crux's trusted runners run it, or build what it names, as you beside the trees main releases from: what it does there can reach every engine main ships.",
     title: "Runs on crux",
   },
   enforcement: {
@@ -112,10 +112,10 @@ const SENSITIVE: readonly {
   },
   {
     glob: new Bun.Glob(
-      "{platform/core/engine/{scripts,tests}/**,{test,tools/testing}/runner/**/*.sh}",
+      "{platform/core/engine/{build,node,deps,crates}/**,{test,tools/testing}/runner/**/*.sh}",
     ),
     kind: "crux",
-    why: "The engine's CI job runs it on crux (applying the patch series, the guards and the release checks, and the test runner's shell its checks source), where the tree, its build cache and later jobs' secrets persist.",
+    why: "Crux's trusted runners, which run as you beside the trees main releases from, run it (applying the patch series), or build what it names (Node's revision and patches, patches to Chromium's deps such as WebRTC, the crates vendored in), none of which the gate reads; or the release job runs it with the builds token (pinning the release); or it is the test runner's shell, which CI's checks source.",
   },
   {
     glob: new Bun.Glob("{test/security,tools/security-gate}/**"),

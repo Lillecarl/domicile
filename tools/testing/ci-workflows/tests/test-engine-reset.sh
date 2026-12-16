@@ -74,7 +74,16 @@ lay_the_series_down() {
   git -C "$TREE" -c commit.gpgsign=false commit -qm "0001 a patch"
 }
 
-reset() { "$FAKE/.github/scripts/engine-reset.sh" "${1:-$TREE}" 2>&1; }
+# A pin the checkout already has is on Chromium's main, as engine-reset.sh
+# requires; one it must fetch is on the upstream's main (below).
+on_main() { # checkout
+  local pin
+  pin="$(grep -v '^#' "$FAKE/platform/core/engine/CHROMIUM_PIN" | tr -d '[:space:]')"
+  if git -C "$1" cat-file -e "$pin^{commit}" 2>/dev/null; then
+    git -C "$1" update-ref refs/remotes/origin/main "$pin"
+  fi
+}
+reset() { on_main "${1:-$TREE}"; "$FAKE/.github/scripts/engine-reset.sh" "${1:-$TREE}" 2>&1; }
 run_reset() { # [checkout] — status on the first line, output after
   local out
   if out="$(reset "$@")"; then printf 'ok\n%s\n' "$out"; else printf 'refused\n%s\n' "$out"; fi
@@ -257,6 +266,7 @@ echo "a later revision" >>"$UPSTREAM/upstream.cc"
 git -C "$UPSTREAM" add -A
 git -C "$UPSTREAM" -c commit.gpgsign=false commit -qm "what the pin moves to"
 NEW_PIN="$(git -C "$UPSTREAM" rev-parse HEAD)"
+git -C "$UPSTREAM" update-ref refs/heads/main HEAD
 git -C "$TREE" remote add origin "$UPSTREAM"
 repin() {
   echo "# what the series is against" >"$FAKE/platform/core/engine/CHROMIUM_PIN"
@@ -281,10 +291,33 @@ echo "another later revision" >>"$UPSTREAM/upstream.cc"
 git -C "$UPSTREAM" add -A
 git -C "$UPSTREAM" -c commit.gpgsign=false commit -qm "and another"
 NEWER_PIN="$(git -C "$UPSTREAM" rev-parse HEAD)"
+git -C "$UPSTREAM" update-ref refs/heads/main HEAD
 repin "$NEWER_PIN"
 expect "a server that will not serve one revision is fetched from wholesale" ok \
   "$(status "$(run_reset)")"
 expect "and the tree is at that pin too" "$NEWER_PIN" "$(git -C "$TREE" rev-parse HEAD)"
+
+# A pin upstream serves but never merged, as Gerrit serves anyone's change:
+# gclient would run its DEPS hooks, so it is refused.
+git -C "$UPSTREAM" -c advice.detachedHead=false checkout -q --detach HEAD
+echo "an unmerged change" >>"$UPSTREAM/upstream.cc"
+git -C "$UPSTREAM" -c commit.gpgsign=false commit -qam "an unmerged change"
+UNMERGED="$(git -C "$UPSTREAM" rev-parse HEAD)"
+git -C "$UPSTREAM" update-ref refs/changes/01/1/1 HEAD
+git -C "$UPSTREAM" config uploadpack.allowReachableSHA1InWant true
+repin "$UNMERGED"
+out="$(run_reset)"
+expect "a pin not on Chromium's main is refused" refused "$(status "$out")"
+expect "and says so" yes "$(printf '%s\n' "$out" | grep -q "is not on Chromium's main" && echo yes || echo no)"
+
+# A revision expression that names a commit on main is still not a pin: git
+# would read more than a commit id from it.
+repin "$NEWER_PIN^{/another}"
+out="$(run_reset)"
+expect "a pin that is not a bare commit id is refused" refused "$(status "$out")"
+expect "and says so" yes "$(printf '%s\n' "$out" | grep -q "must hold one full commit id" && echo yes || echo no)"
+expect "and the tree stays where it was" "$NEWER_PIN" "$(git -C "$TREE" rev-parse HEAD)"
+git -C "$UPSTREAM" config uploadpack.allowReachableSHA1InWant false
 
 # A pin upstream lacks is a typo or an unpushed revision. The error must name
 # the revision and `CHROMIUM_PIN`, not fail inside `git reset`.

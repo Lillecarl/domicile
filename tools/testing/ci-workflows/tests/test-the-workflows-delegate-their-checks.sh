@@ -100,7 +100,7 @@ fi
 # --- the group itself never opts out of its controls -------------------------
 
 # `DOMICILE_GUARD_CONTROL=0` skips a guard's control run. `pinned-engine.yml`
-# and `engine-release.yml` set it to save CI time. The engine jobs must not:
+# sets it to save CI time. The engine jobs must not:
 # without controls they stay green but no longer show that a guard can fail.
 echo "the engine job keeps its controls"
 

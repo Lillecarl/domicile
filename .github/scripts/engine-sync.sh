@@ -21,6 +21,13 @@ CHROMIUM="${1:-}"
 [ -n "$CHROMIUM" ] || { echo "usage: $(basename "$0") <chromium checkout>" >&2; exit 2; }
 
 pin="$(grep -v '^#' "$ROOT/platform/core/engine/CHROMIUM_PIN" | tr -d '[:space:]')"
+# A full commit id and nothing else: the security gate does not hold
+# CHROMIUM_PIN, and git reads a revision expression (`<id>^{/...}`, a ref,
+# FETCH_HEAD) as more than a commit.
+[[ "$pin" =~ ^[0-9a-f]{40}$ ]] || {
+  echo "::error::platform/core/engine/CHROMIUM_PIN must hold one full commit id, not '${pin:0:80}'" >&2
+  exit 1
+}
 
 # Outside `src/`: an untracked file there makes the tree dirty, and `apply.sh`
 # refuses a dirty tree. Tests override it because they have no /build.

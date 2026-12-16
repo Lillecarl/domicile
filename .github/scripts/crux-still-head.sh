@@ -33,7 +33,7 @@ ENGINE_PATHS=(platform/core/engine .github/workflows/engine.yml
               ':(exclude)platform/core/engine/engine-official.nix'
               ':(exclude)platform/core/engine/CHROMIUM_VERSION'
               ':(exclude)platform/core/engine/tests'
-              ':(exclude)platform/core/engine/scripts/update-engine-release.sh')
+              ':(exclude)platform/core/engine/build/update-engine-release.sh')
 
 head="$("$(dirname "$0")/crux-branch-head.sh" "$branch")" || {
   status=$?

@@ -33,7 +33,7 @@ const PATCHES = "platform/core/engine/patches/";
 
 /**
  * Holds anything under `patches/` other than a top-level `.patch` file.
- * `scripts/apply.sh` hands `git am` whatever `find patches -name '*.patch'`
+ * `build/apply.sh` hands `git am` whatever `find patches -name '*.patch'`
  * lists, and `git am` reads a directory by that name as a Maildir
  * (`0300-x.patch/cur/1`), so a patch can hide below one.
  */

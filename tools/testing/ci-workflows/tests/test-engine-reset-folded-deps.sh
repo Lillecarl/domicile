@@ -49,6 +49,8 @@ check_reset() {
     "$REPO/.github/scripts/engine-keep-mtimes.sh" \
     "$REPO/.github/scripts/lib-patch-checkout.sh" "$root/.github/scripts/"
   printf '%s\n' "$pin" > "$root/platform/core/engine/CHROMIUM_PIN"
+  # The pin is on Chromium's main, as engine-reset.sh requires.
+  git -C "$chromium" update-ref refs/remotes/origin/main "$pin"
 
   if ! "$root/.github/scripts/engine-reset.sh" "$chromium" > "$work/out" 2>&1; then
     cat "$work/out" >&2

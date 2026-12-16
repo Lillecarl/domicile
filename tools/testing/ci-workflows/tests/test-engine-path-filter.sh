@@ -132,9 +132,9 @@ real platform/core/engine/CHROMIUM_PIN &&
   triggers "the Chromium pin builds the engine" \
     platform/core/engine/CHROMIUM_PIN "${patterns[@]}"
 
-real platform/core/engine/scripts/apply.sh &&
+real platform/core/engine/build/apply.sh &&
   triggers "the apply script builds the engine" \
-    platform/core/engine/scripts/apply.sh "${patterns[@]}"
+    platform/core/engine/build/apply.sh "${patterns[@]}"
 
 source_file="$(cd "$ROOT" && find platform/core/engine/src -name '*.cc' | head -1)"
 if [ -n "$source_file" ]; then
@@ -262,7 +262,7 @@ EOF
     platform/core/engine/src/components/domicile/engine/domicile_engine.h \
     platform/core/engine/src/components/domicile/engine/domicile_engine_spike.h \
     platform/core/engine/tests/vm/touchscreen-on-a-tty.nix \
-    platform/core/engine/scripts/apply.sh \
+    platform/core/engine/build/apply.sh \
     platform/core/engine/package.json \
     distro/nix/package.nix \
     shells/manganese/shell/package.json \

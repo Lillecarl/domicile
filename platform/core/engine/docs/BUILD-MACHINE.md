@@ -74,7 +74,24 @@ runners that run as `domicile-sandbox`, a user that can write nothing under
   no signature covers, so the trusted runners only build and package. A job
   that publishes fetches the release by the artifact id the trusted job
   uploaded and checks it against that job's hash, since a sandbox job running
-  after the upload could replace the artifact.
+  after the upload could replace the artifact. `engine-drm-probe.yml` and
+  `docs-media.yml` run on `crux-pr` too.
+- What the trusted runners still run from this package is in `build/` (the
+  patch series' `apply.sh`, and `update-engine-release.sh`, which the release
+  jobs run with the builds token). The security gate holds `build/`, and
+  `node/`, `deps/` and `crates/`, which name code the trusted build fetches and
+  compiles unread, but not `scripts/` or `tests/`, which only the sandbox runs:
+  a script a trusted job runs belongs in `build/`. `apply.sh` lays in only new
+  files from `src/`, and `engine-reset.sh` builds only a pin on Chromium's
+  main.
+- A pull request's engine build runs in the sandbox, beside scripts and tests
+  no signature covers, and main pins the checked engine it publishes without
+  building it again. So the checked engine a main checkout runs is no more
+  trusted than main's unsigned code. Nothing anyone installs runs it: `stable`
+  and the packages take only the official engine (`promote-stable.sh`,
+  `distro-packages-publish.sh`), which `engine-release.yml` builds on a
+  trusted runner from main. Run the checked engine only where a pull
+  request's code could run anyway, and never on a trusted runner.
 - The sandbox reads main's compiler cache and never writes it.
 - The compile slot and the render node lock are `flock` on root-made files in
   `/build/locks`, shared by both users. Each user keeps its notes (who holds a

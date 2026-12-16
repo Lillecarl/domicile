@@ -8,15 +8,14 @@ name: Engine DRM probe
 # failures (an `is_chromeos`-conditional header, a `visibility` refusal) only
 # show up in a build log; see docs/architecture/A-DESKTOP-ON-A-TTY.md.
 #
-# Dispatch only. It resets a Chromium tree on `crux`, whose single slot the
-# engine guards and release build already share, and its answer only changes
+# Dispatch only. It resets a clone of a Chromium tree on `crux`, whose single
+# compile slot the engine builds already share, and its answer only changes
 # when the pin does.
 on:
   workflow_dispatch:
 
-# Per ref, not shared with engine.yml: `engine-tree-pool.sh pick` and the
-# per-tree lock already keep runs out of each other's trees, and a shared group
-# evicts pending runs. tools/testing/ci-workflows/tests/test-engine-concurrency.sh requires every
+# Per ref, not shared with engine.yml: each run works in a clone of its own,
+# and a shared group evicts pending runs. tools/testing/ci-workflows/tests/test-engine-concurrency.sh requires every
 # `self-hosted, crux` workflow to key its group by ref.
 #
 # Never canceled mid-run: a killed `autoninja` leaves a half-linked output
@@ -32,11 +31,11 @@ permissions:
 
 jobs:
   drm-probe:
-    # `crux` is a label set in cprussin/dotfiles:
-    # config/machines/crux/domicile-ci.nix. It is the only machine with the 97G
-    # checkout. Dispatch it from main: the trusted runners' job-started hook
-    # refuses any other ref, since this runs as the person.
-    runs-on: [self-hosted, crux]
+    # The sandbox runners, `crux-pr` (cprussin/dotfiles:
+    # config/machines/crux/domicile-sandbox.nix), in a clone of main's newest
+    # tree at the pin: the probe and the DRM tests are code no signature
+    # covers, and the trusted runners run as the person.
+    runs-on: [self-hosted, crux-pr]
 
     # `out/DrmProbe` starts empty each run, and `//ui/ozone`'s closure is most
     # of base, skia, mojo and gpu. The budget covers that from cold; the cost
@@ -44,6 +43,9 @@ jobs:
     timeout-minutes: 360
 
     env:
+      # The sandbox's compile queue and lock notes (crux-lock-lib.sh).
+      CRUX_SANDBOX: "true"
+
       # Never `out/Domicile`: `gn gen` would reconfigure it for DRM and cost
       # the guard and release builds their warm tree. Removed again below.
       OUT: out/DrmProbe
@@ -83,18 +85,15 @@ jobs:
           echo "TMPDIR=$dir" >>"$GITHUB_ENV"
           echo "DOMICILE_JOB_TMP=$dir" >>"$GITHUB_ENV"
 
-      # Take and lock a tree from the pool (see engine.yml). Before the room
-      # check, because that checks this run's tree.
-      - name: Take a tree
-        env:
-          # A holder whose run is over holds nothing (crux-run-finished.sh).
-          DOMICILE_TREE_HOLDER_DONE: '.github/scripts/crux-run-finished.sh "$HOLDER"'
-          GH_TOKEN: ${{ github.token }}
+      # Before the room check, because that checks this run's clone.
+      # This run's own clone of main's newest build at the pin, mounted over
+      # that tree's path inside this runner alone. No tree lock: no other job
+      # sees it.
+      - name: A clone of a tree
         run: |
           set -euo pipefail
-          tree="$(.github/scripts/engine-tree-pool.sh pick \
-            "$(grep -v '^#' platform/core/engine/CHROMIUM_PIN | tr -d '[:space:]')" \
-            "$LOCK_OWNER")"
+          pin="$(grep -v '^#' platform/core/engine/CHROMIUM_PIN | tr -d '[:space:]')"
+          tree="$(domicile-sandbox clone "$pin")/src"
           echo "this probe builds in $tree"
           echo "CHROMIUM=$tree" >>"$GITHUB_ENV"
 
@@ -110,14 +109,12 @@ jobs:
       - name: Room to build in
         run: |
           set -euo pipefail
-          free_gb=$(df -BG --output=avail /build | tail -1 | tr -dc '0-9')
-          echo "/build has ${free_gb}G free"
-          # //ui/ozone's closure is ~15G of objects, and /build also holds the
-          # 97G checkout and the last out/Release. Below 30G a full dataset
-          # would also break interactive builds on this machine.
-          [ "$free_gb" -ge 30 ] || {
-            echo "::error::only ${free_gb}G free on /build; this probe needs ~15G" >&2
-            echo "Reclaim it by removing $CHROMIUM/out/Release or $CHROMIUM/$OUT, which are caches and nothing else." >&2
+          # The clone's dataset, under the sandbox's own quota.
+          free_gb=$(df -BG --output=avail "$CHROMIUM" | tail -1 | tr -dc '0-9')
+          echo "the clone has ${free_gb}G free"
+          # //ui/ozone's closure is ~15G of objects.
+          [ "$free_gb" -ge 20 ] || {
+            echo "::error::only ${free_gb}G free for the clone; this probe needs ~15G" >&2
             exit 1
           }
 
@@ -196,19 +193,12 @@ jobs:
         if: ${{ always() && env.CHROMIUM != '' }}
         run: |
           rm -rf "${CHROMIUM:?}/${OUT:?}"
-          df -BG --output=avail /build | tail -1 | sed 's/^/ free on \/build:/'
+          df -BG --output=avail "$CHROMIUM" | tail -1 | sed 's/^/ free for the clone:/'
 
       - name: Drop this job's temp directory
         # Only if the step above got as far as making one.
         if: ${{ always() && env.DOMICILE_JOB_TMP != '' }}
         run: .github/scripts/engine-job-tmp.sh drop "$DOMICILE_JOB_TMP"
-
-      # Only if this run still holds it: a step that failed on someone else's
-      # lock also reaches here, and dropping it would release their tree
-      # mid-build.
-      - name: Drop the tree
-        if: ${{ always() && env.CHROMIUM != '' }}
-        run: .github/scripts/engine-tree-lock.sh drop "$CHROMIUM" "$LOCK_OWNER"
 
       - name: Drop the compile slot
         if: ${{ always() }}

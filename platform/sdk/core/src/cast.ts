@@ -104,6 +104,14 @@ type Waiting = {
   claim: (
     request: Extract<PortalRequest, { kind: PortalKind.ScreenCast }>,
   ) => CastClaim;
+  /**
+   * Whether the cast answers again after its first request, while it runs.
+   * Chromium's mirroring asks the portal a second time within a second of the
+   * first, and ends the cast when that request is refused.
+   */
+  again: boolean;
+  /** Whether the cast has had its first request. */
+  claimed: boolean;
 };
 
 /** One desktop's casts and the requests they wait on. */
@@ -132,7 +140,9 @@ export const casting = (
 
 /**
  * What the shell does with `request` on `domicile`: `undefined` when no cast
- * asked for it, so it is an application's. Each cast claims one request.
+ * asked for it, so it is an application's. A cast that has not had a request
+ * claims it first. Otherwise an extending cast answers again while it runs,
+ * if it is the only one that could have asked.
  */
 export const claimCastRequest = (
   domicile: object,
@@ -142,14 +152,22 @@ export const claimCastRequest = (
   if (desk === undefined || request.kind !== PortalKind.ScreenCast) {
     return undefined;
   }
-  const index = desk.awaited.findIndex(
+  const asking = desk.awaited.filter(
     (awaited) => awaited.appId === undefined || awaited.appId === request.appId,
   );
-  if (index === -1) {
-    return undefined;
+  const first = asking.find((awaited) => !awaited.claimed);
+  if (first !== undefined) {
+    if (first.again) {
+      first.claimed = true;
+    } else {
+      desk.awaited.splice(desk.awaited.indexOf(first), 1);
+    }
+    return first.claim(request);
   }
-  const [awaited] = desk.awaited.splice(index, 1);
-  return awaited?.claim(request);
+  const [again, ...others] = asking;
+  return again !== undefined && others.length === 0
+    ? again.claim(request)
+    : undefined;
 };
 
 /**
@@ -267,8 +285,10 @@ const deskOf = (
             target,
             mode,
             {
+              again: false,
               appId: backend.appId,
               claim: () => ({ kind: CastClaimKind.Pick, to: target.name }),
+              claimed: false,
             },
             () => undefined,
           );
@@ -289,9 +309,11 @@ const deskOf = (
                 target,
                 mode,
                 {
+                  again: true,
                   appId: backend.appId,
                   claim: (request) =>
                     answerWith(request.body.sources, monitor.output),
+                  claimed: false,
                 },
                 monitor.remove,
               );

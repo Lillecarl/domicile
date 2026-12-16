@@ -246,6 +246,20 @@ expect "a head that conflicts with main fails, signing nothing, saying to merge 
 git -C "$WORK/ahead" reset -q --hard HEAD~1
 git -C "$WORK/ahead" push -q -f origin HEAD:main
 
+# Checks that crash with a trace quoting the conflict's words: a failure,
+# shown as one, not a conflict.
+cat > "$WORK/bin/gate-crashes" <<'STUB'
+#!/usr/bin/env bash
+echo "error: x doesn't merge cleanly into y: merge it in and fix the conflicts" >&2
+echo "TypeError: the reader broke" >&2
+exit 1
+STUB
+chmod +x "$WORK/bin/gate-crashes"
+rm -f "$WORK/comment"
+out="$(printf 'n\n' | PATH="$WORK/bin:$PATH" DOMICILE_GATE_FINDINGS="$WORK/bin/gate-crashes" "$ROOT/scripts/approve.sh" 7 2>&1)"
+expect "checks that crash quoting a conflict say they failed, not that it conflicts, and sign nothing unasked" "1 no no yes" \
+  "$? $([ -e "$WORK/comment" ] && echo yes || echo no) $(grep -q "^Not signing: #7 doesn't merge cleanly" <<< "$out" && echo yes || echo no) $(grep -q "The gate's checks failed: " <<< "$out" && grep -q "the reader broke" <<< "$out" && echo yes || echo no)"
+
 echo evil > "$WORK/base-ref"
 out="$(printf 'y\n' | PATH="$WORK/bin:$PATH" "$ROOT/scripts/approve.sh" 7 2>&1)"
 expect "a pull request into another branch than main fails, signing nothing, saying why" "1 no yes" \

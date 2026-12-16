@@ -106,15 +106,17 @@ approve_one() {
       echo "The pull request moved while it was read: run approve again."
       return 1
     }
-    out="$(GIT_DIR="$cache" "${findings[@]}" --base refs/gate/base --head "$head" --view 2>&1)" || {
-      # Said wherever bun puts its trace.
-      if grep -q "doesn't merge cleanly into" <<< "$out"; then
-        echo "It doesn't merge cleanly into main."
-      else
-        echo "The gate's checks failed: $(tail -n 3 <<< "$out")"
-      fi
+    local code=0
+    out="$(GIT_DIR="$cache" "${findings[@]}" --base refs/gate/base --head "$head" --view 2>&1)" || code=$?
+    # A conflict by its exit code (findings.ts), never by its words: a crash's
+    # trace can quote them.
+    if [ "$code" = 3 ]; then
+      echo "It doesn't merge cleanly into main."
       return 1
-    }
+    elif [ "$code" != 0 ]; then
+      echo "The gate's checks failed: $(tail -n 3 <<< "$out")"
+      return 1
+    fi
     printf '%s\n' "$out"
   }
 

@@ -35,15 +35,20 @@ const { values } = parseArgs({
   strict: true,
 });
 const { base, checkout, head, view } = values;
+/** The exit code for a head that doesn't merge cleanly into the base. */
+const CONFLICT = 3;
 if (base === undefined || checkout === undefined || head === undefined) {
   throw new Error("--checkout, --base and --head are required");
 }
 // What merging it lands, as the gate judges it (./merged-onto).
 const judged = await mergedOnto(base, head);
 if (judged === undefined) {
-  throw new Error(
-    `${head} doesn't merge cleanly into ${base}: merge it in and fix the conflicts`,
+  // Its own exit code, which `approve` tells apart from a failure: a crash's
+  // trace can quote this line.
+  process.stderr.write(
+    `${head} doesn't merge cleanly into ${base}: merge it in and fix the conflicts\n`,
   );
+  process.exit(CONFLICT);
 }
 const findings = await findingsBetween(base, judged, { checkout });
 const report = reportOf(head, findings);

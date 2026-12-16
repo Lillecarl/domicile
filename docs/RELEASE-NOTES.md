@@ -71,6 +71,7 @@ Every pull request passes a security gate that refuses code using more than its 
 
 #### Shell building blocks
 
+- `engineCast(domicile.googleCast, mode)` takes the mode an extended desk casts at, such as 720p30 for a host that encodes in software. [Casting to TVs](CASTING-TO-TVS.md#google-cast-in-the-engine)
 - `domicile.apps` lists apps, what opens each file type, icons and the terminal, so shells no longer parse desktop entries or icon themes. [Shells reaching the system](SHELL-SYSTEM-ACCESS.md)
 - Query the current pointer position with `domicile.pointer.position()`. [Writing a shell](WRITING-A-SHELL.md#focus-follows-the-mouse)
 - `@domicile-desktop/sdk-react` adds hooks including `useShellOptions`, `useRequests` and `useNamedIcons`. [With React](WRITING-A-SHELL.md#with-react)

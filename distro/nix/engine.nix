@@ -102,6 +102,9 @@ pkgs.stdenv.mkDerivation {
   # `libva-drm.so.2`; without them a cast encodes in software, measured
   # at over 200% CPU on a Haswell. The drivers come from
   # `/run/opengl-driver/lib/dri`, which libva searches by itself.
+  # ANGLE `dlopen`s `libpci.so.3` for the GPU's PCI ids. Without them
+  # VA-API skips every render node, as the ids do not match, and the GPU
+  # blocklists and driver workarounds match nothing.
   # Dawn also opens the `libvulkan.so.1` beside `chrome` directly, before
   # the library path, so that file is replaced with nixpkgs' loader too.
   #
@@ -126,6 +129,7 @@ pkgs.stdenv.mkDerivation {
           pkgs.pipewire
           pkgs.libpulseaudio
           pkgs.libva
+          pkgs.pciutils
           pkgs.vulkan-loader
         ]
       }" \

@@ -1052,10 +1052,19 @@ void Answer(const command_wire::CommandDevtools& command,
         "\"agent-3\", or left out"));
     return;
   }
-  if (!std::ranges::contains(kDevToolsMethods, command.method)) {
+  if (!std::ranges::contains(kDevToolsMethods, command.method) &&
+      !(actions.debug_insecure &&
+        std::ranges::contains(kDebugInsecureDevToolsMethods,
+                              command.method))) {
+    std::vector<std::string_view> sent(std::begin(kDevToolsMethods),
+                                       std::end(kDevToolsMethods));
+    if (actions.debug_insecure) {
+      sent.insert(sent.end(), std::begin(kDebugInsecureDevToolsMethods),
+                  std::end(kDebugInsecureDevToolsMethods));
+    }
     std::move(reply).Run(RefusedCommand(base::StrCat(
         {"\"", command.method, "\" is not a method agents get; devtools sends ",
-         base::JoinString(kDevToolsMethods, ", ")})));
+         base::JoinString(sent, ", ")})));
     return;
   }
   if (command.params.has_value() && !command.params->is_dict()) {

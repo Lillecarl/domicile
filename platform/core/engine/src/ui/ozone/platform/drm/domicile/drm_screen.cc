@@ -398,6 +398,8 @@ void DrmScreen::OnDisplaysChanged(
       DisplaysFromSnapshots(snapshots, layout);
 
   // Before the list changes, so its observers read the new connectors.
+  const base::flat_map<int64_t, std::string> connectors_before =
+      std::move(connectors_);
   connectors_.clear();
   gamma_sizes_.clear();
   const base::flat_map<int64_t, DomicilePanel> before = std::move(panels_);
@@ -420,23 +422,21 @@ void DrmScreen::OnDisplaysChanged(
             << "): " << display.ToString();
   }
 
-  // Add the primary first: DisplayList::AddDisplay DCHECKs it, and this
-  // build has `dcheck_always_on`. The display event's mojom also promises
-  // primary first.
+  // Remove the unplugged displays before adding or updating any: each step
+  // notifies the observers, and the browser then reads the whole list
+  // against `connectors_`, which no longer names them. The compositor would
+  // advertise each as a wl_output with no name, and a shell takes that for a
+  // new monitor. The old primary stays until the new one is primary:
+  // `DisplayList::RemoveDisplay` CHECKs that a primary goes last. It keeps
+  // its connector until then, since observers read it through the swap.
   base::flat_set<int64_t> still_here;
-  display_list_.AddOrUpdateDisplay(displays[primary],
-                                   display::DisplayList::Type::PRIMARY);
-  still_here.insert(displays[primary].id());
-  size_t index = 0;
   for (const display::Display& display : displays) {
-    if (index != primary) {
-      display_list_.AddOrUpdateDisplay(
-          display, display::DisplayList::Type::NOT_PRIMARY);
-      still_here.insert(display.id());
-    }
-    ++index;
+    still_here.insert(display.id());
   }
-
+  const auto old_primary = display_list_.GetPrimaryDisplayIterator();
+  const int64_t old_primary_id = old_primary == display_list_.displays().end()
+                                     ? display::kInvalidDisplayId
+                                     : old_primary->id();
   // Collect first: RemoveDisplay erases from the vector being iterated.
   std::vector<int64_t> unplugged;
   for (const display::Display& display : display_list_.displays()) {
@@ -445,8 +445,39 @@ void DrmScreen::OnDisplaysChanged(
     }
   }
   for (const int64_t id : unplugged) {
-    VLOG(1) << "domicile: monitor " << id << " unplugged";
-    display_list_.RemoveDisplay(id);
+    if (id != old_primary_id) {
+      VLOG(1) << "domicile: monitor " << id << " unplugged";
+      display_list_.RemoveDisplay(id);
+    }
+  }
+
+  const bool primary_unplugged = old_primary_id != display::kInvalidDisplayId &&
+                                 !still_here.contains(old_primary_id);
+  if (primary_unplugged) {
+    const auto connector = connectors_before.find(old_primary_id);
+    if (connector != connectors_before.end()) {
+      connectors_[old_primary_id] = connector->second;
+    }
+  }
+
+  // Add the primary first: DisplayList::AddDisplay DCHECKs it, and this
+  // build has `dcheck_always_on`. The display event's mojom also promises
+  // primary first.
+  display_list_.AddOrUpdateDisplay(displays[primary],
+                                   display::DisplayList::Type::PRIMARY);
+  if (primary_unplugged) {
+    VLOG(1) << "domicile: monitor " << old_primary_id << " unplugged";
+    // RemoveDisplay erases it from the list before it notifies.
+    display_list_.RemoveDisplay(old_primary_id);
+    connectors_.erase(old_primary_id);
+  }
+  size_t index = 0;
+  for (const display::Display& display : displays) {
+    if (index != primary) {
+      display_list_.AddOrUpdateDisplay(
+          display, display::DisplayList::Type::NOT_PRIMARY);
+    }
+    ++index;
   }
 
   // DisplayList compares neither the refresh rate nor adaptive sync, so a

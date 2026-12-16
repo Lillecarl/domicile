@@ -39,7 +39,7 @@ case "$WHOLE_SUITE" in
 esac
 
 SUITES=(
-  DrmScreenTest:47
+  DrmScreenTest:49
   DrmModesetTest:41
   DrmVtSwitcherTest:20
   DrmSleepTest:2

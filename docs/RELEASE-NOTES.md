@@ -128,6 +128,7 @@ Every pull request passes a security gate that refuses code using more than its 
 - Popovers now fit within the available screen space and animate height changes correctly.
 - Pages get `pagehide` and `unload` at logout, so apps can save their work.
 - Electron apps' `webContents.focus()` and logind sleep and shutdown signals work. [Electron apps](architecture/ELECTRON-APPS.md)
+- A monitor unplugged on a tty leaves the display list before any other change, so your shell never sees a monitor with no name in its place.
 - Fixed engine crashes on an agent's fullscreen request, DevTools auto-attach, and extensions asking for a page's language.
 - A compositor restarted right after a crash waits for the engine to listen again, instead of sometimes failing to start. [Engine fork](architecture/ENGINE-FORK.md#a-compositor-restart)
 

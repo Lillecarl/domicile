@@ -279,15 +279,15 @@ jobs:
         run: |
           set +e -uo pipefail
           while :; do
+            # What is busy, by name: a unit, or a pool's work.
             busy=$(
-              ls -d /sys/fs/cgroup/system.slice/{borgbackup-job-*,zfs-scrub*,zpool-trim*,fstrim,zfs-snapshot-*,nix-gc,bootstrap-chromium-tree,domicile-sandbox-gc,fwupd-refresh,systemd-tmpfiles-clean,logrotate,inadyn,acme-order-renew-*,frigate,syncthing,immich-server,immich-machine-learning}.service 2>/dev/null | wc -l
-              # grep -c says 0 and fails when nothing matches: the usual case.
-              /run/current-system/sw/bin/zpool status -t | grep -cE '(scrub|resilver) in progress|% trimmed, started at|\(trimming\)' || true
+              for unit in /sys/fs/cgroup/system.slice/{borgbackup-job-*,zfs-scrub*,zpool-trim*,fstrim,zfs-snapshot-*,nix-gc,bootstrap-chromium-tree,domicile-sandbox-gc,fwupd-refresh,systemd-tmpfiles-clean,logrotate,inadyn,acme-order-renew-*,frigate,syncthing,immich-server,immich-machine-learning}.service; do
+                [ -e "$unit" ] && echo "${unit##*/}"
+              done
+              /run/current-system/sw/bin/zpool status -t | grep -oE '(scrub|resilver) in progress|% trimmed, started at|\(trimming\)' | sort -u
             )
-            total=0
-            for count in $busy; do total=$((total + count)); done
-            [ "$total" != 0 ] || break
-            echo "waiting for crux's timed jobs or a pool's scrub or trim to end"
+            [ -n "$busy" ] || break
+            echo "waiting for crux's timed jobs or a pool's scrub or trim to end: $(tr '\n' ' ' <<<"$busy")"
             sleep 60
           done
 

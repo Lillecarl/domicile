@@ -103,6 +103,9 @@ bar item ──casting(host).start(target, Extend | Pick)──▶ backend (engi
   types it as `domicile.googleCast`.
 - A cast's source is the whole desktop, already chosen, so the Media Router
   skips Chrome's picker (patch `0141`).
+- An extended desk takes 1080p60 on a Google Cast TV, the most mirroring
+  sends. `engineCast(googleCast, mode)` takes another mode for every TV, such
+  as 720p30 on a host that encodes in software.
 - Mirroring captures through webrtc's PipeWire capturer, which asks the
   portal (patch `0128`). The engine's portal app id is not its own pick, so
   `engineCast` claims the next ScreenCast request from any app.

@@ -176,8 +176,15 @@ export const claimCastRequest = (
  */
 const GOOGLE_CAST_MODE = { height: 1080, refreshMhz: 60_000, width: 1920 };
 
-/** The engine's Google Cast, as a backend: `domicile.googleCast`. */
-export const engineCast = (cast: GoogleCast): CastBackend => ({
+/**
+ * The engine's Google Cast, as a backend: `domicile.googleCast`. An extended
+ * desk takes `mode` on each TV; a smaller one costs less to encode, which a
+ * host without a hardware encoder needs.
+ */
+export const engineCast = (
+  cast: GoogleCast,
+  mode: CastTarget["mode"] = GOOGLE_CAST_MODE,
+): CastBackend => ({
   // The browser's own capture asks the portal, under an app id it does not
   // choose.
   appId: undefined,
@@ -188,7 +195,7 @@ export const engineCast = (cast: GoogleCast): CastBackend => ({
       listener(
         cast.receivers.map(({ id, name }) => ({
           id,
-          mode: GOOGLE_CAST_MODE,
+          mode,
           name,
           unreachable: undefined,
         })),

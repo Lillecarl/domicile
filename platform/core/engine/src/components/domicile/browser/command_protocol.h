@@ -530,6 +530,13 @@ inline constexpr std::string_view kDevToolsMethods[] = {
     "Page.reload",
 };
 
+// What `devtools` also sends when the engine runs with
+// --domicile-debug-insecure, for shell developers. Runtime.evaluate runs any
+// script in the page, so an agent never gets it otherwise.
+inline constexpr std::string_view kDebugInsecureDevToolsMethods[] = {
+    "Runtime.evaluate",
+};
+
 // Runs once with a `devtools` method's result, or why there is none: no such
 // window, a private one, or the method's own error.
 using DevToolsAnswered =
@@ -606,6 +613,9 @@ struct CommandActions {
   SetLogLevels set_log_levels;
   ListBrowserWindowLayouts list_browser_windows;
   FindPrivateAreas find_private_areas;
+  // Whether --domicile-debug-insecure is on: `devtools` then also sends
+  // kDebugInsecureDevToolsMethods.
+  bool debug_insecure = false;
 };
 
 // Receives the reply line, including its trailing newline.

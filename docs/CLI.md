@@ -262,6 +262,20 @@ storage or runs script. Private windows and native windows are refused, and
 so is navigating or reloading the shell's page. A page
 that does not answer in 10 seconds is refused too.
 
+For shell development, start the desktop with
+`DOMICILE_ENGINE_ARGS=--domicile-debug-insecure`. `Runtime.evaluate` then goes
+through too, so a script runs in the shell's page or any other page that is
+not private:
+
+```
+$ domicile devtools --window shell Runtime.evaluate '{"expression":"1 + 1","returnByValue":true}'
+{"result":{"description":"2","type":"number","value":2}}
+```
+
+Any program that can reach the desktop's socket can then run script in your
+pages. The engine logs a warning at start. Never set it on the desktop you
+use day to day.
+
 ## `domicile screen-record`
 
 Open the shell's screen cast picker and record what is picked, with its sound,

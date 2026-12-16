@@ -841,7 +841,10 @@ void AnswerOnUIThread(const std::string& line, CommandReply reply) {
                  .send_devtools = &SendDevToolsToBrowserWindow,
                  .set_log_levels = &SetEngineLogLevels,
                  .list_browser_windows = &ListDeskBrowserWindows,
-                 .find_private_areas = &FindShellPrivateAreas},
+                 .find_private_areas = &FindShellPrivateAreas,
+                 .debug_insecure =
+                     base::CommandLine::ForCurrentProcess()->HasSwitch(
+                         kDomicileDebugInsecureSwitch)},
                 std::move(reply));
 }
 
@@ -1001,6 +1004,11 @@ void StartCommandSocket() {
   if (!command_line.HasSwitch(kDomicileCommandSocketSwitch)) {
     return;
   }
+  // ERROR, not WARNING: the supervisor shows the engine's ERROR and above.
+  LOG_IF(ERROR, command_line.HasSwitch(kDomicileDebugInsecureSwitch))
+      << "--" << kDomicileDebugInsecureSwitch
+      << " is on: devtools on the command socket runs any script in any "
+         "page. This desktop is not secure.";
 
   // What the shell's page says of its module reaches the swap waiting on it.
   // Heard on the IO thread, where its control channel is read.

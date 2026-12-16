@@ -60,6 +60,7 @@ SUITES=(
   DrmCanvasTest:7
   DrmNoGbmModesetTest:1
   GbmPixmapScanoutTest:3
+  DrmFramebufferOpaqueTest:3
   ScrollAcceleratorTest:13
   FlingTrackerTest:5
   LibInputKeyboardPathTest:2

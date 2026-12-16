@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <utility>
 #include <vector>
 
 #include "testing/gmock/include/gmock/gmock.h"
@@ -44,6 +45,25 @@ TEST(InTimeOrderTest, NothingMovesAcrossAnEventWithNoTime) {
 
 TEST(InTimeOrderTest, NoEventsIsNoOrder) {
   EXPECT_THAT(InTimeOrder(Times{}), IsEmpty());
+}
+
+TEST(InTimeOrderTest, AKeyTheFirstDispatchDidNotListStillComesFirst) {
+  // The first dispatch listed only the mouse, for its nudge (10), and read it
+  // after the button (30) went down. Meta (20), on the keyboard, waited for
+  // the next.
+  const std::vector<std::vector<std::pair<char, uint64_t>>> dispatches = {
+      {{'n', 10}, {'b', 30}}, {{'m', 20}}, {}};
+  size_t dispatched = 0;
+  const std::vector<char> events =
+      AllInTimeOrder<char>([&](std::vector<char>& read, Times& times) {
+        for (const auto& [event, time] : dispatches[dispatched]) {
+          read.push_back(event);
+          times.push_back(time);
+        }
+        ++dispatched;
+      });
+  EXPECT_THAT(events, ElementsAre('n', 'm', 'b'));
+  EXPECT_EQ(dispatched, 3u);
 }
 
 }  // namespace

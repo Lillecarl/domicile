@@ -172,23 +172,25 @@ void LibInputSeat::LogHandler(libinput* context,
 }
 
 void LibInputSeat::OnFileCanReadWithoutBlocking(int fd) {
-  CHECK_EQ(libinput_dispatch(context_), 0);
-  // Every device's input since the last dispatch, handed out by when it
-  // happened rather than device by device. See `InTimeOrder`.
-  std::vector<libinput_event*> events;
-  std::vector<std::optional<uint64_t>> times;
-  while (auto* event = libinput_get_event(context_)) {
-    events.push_back(event);
-    times.push_back(TimeOf(event));
-  }
-  for (const size_t i : InTimeOrder(times)) {
-    auto handler = handlers_.find(libinput_event_get_device(events[i]));
+  // Every device's input waiting now, handed out by when it happened rather
+  // than device by device. See `AllInTimeOrder`.
+  const std::vector<libinput_event*> events = AllInTimeOrder<libinput_event*>(
+      [this](std::vector<libinput_event*>& read,
+             std::vector<std::optional<uint64_t>>& times) {
+        CHECK_EQ(libinput_dispatch(context_), 0);
+        while (auto* event = libinput_get_event(context_)) {
+          read.push_back(event);
+          times.push_back(TimeOf(event));
+        }
+      });
+  for (libinput_event* event : events) {
+    auto handler = handlers_.find(libinput_event_get_device(event));
     // Device-added/removed events and events queued before attach have no
     // converter subscription.
     if (handler != handlers_.end()) {
-      handler->second.Run(events[i]);
+      handler->second.Run(event);
     }
-    libinput_event_destroy(events[i]);
+    libinput_event_destroy(event);
   }
 }
 

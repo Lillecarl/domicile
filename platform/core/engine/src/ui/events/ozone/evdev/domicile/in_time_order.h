@@ -11,6 +11,7 @@
 
 #include "base/component_export.h"
 #include "base/containers/span.h"
+#include "base/functional/function_ref.h"
 
 namespace ui {
 
@@ -30,6 +31,35 @@ namespace ui {
 //   before it was added.
 COMPONENT_EXPORT(EVDEV)
 std::vector<size_t> InTimeOrder(base::span<const std::optional<uint64_t>> times);
+
+// Every event `dispatch` reads until a dispatch reads none, in the order they
+// happened (`InTimeOrder`). `dispatch` adds what one libinput dispatch read,
+// and each event's time, to the ends of the two it is handed.
+//
+// A dispatch lists the devices with input once, then reads each listed device
+// through to the moment it reads it. Meta pressed just after it listed the
+// mouse, and a button an instant later, both land before it reads the mouse:
+// the press is in that dispatch, and Meta, on a keyboard it did not list, only
+// in the next. An event older than one already read was already waiting, so
+// the next dispatch lists it, and a dispatch that reads nothing ends the batch.
+template <typename Event>
+std::vector<Event> AllInTimeOrder(
+    base::FunctionRef<void(std::vector<Event>&,
+                           std::vector<std::optional<uint64_t>>&)> dispatch) {
+  std::vector<Event> events;
+  std::vector<std::optional<uint64_t>> times;
+  size_t read = 0;
+  do {
+    read = events.size();
+    dispatch(events, times);
+  } while (events.size() > read);
+  std::vector<Event> ordered;
+  ordered.reserve(events.size());
+  for (const size_t i : InTimeOrder(times)) {
+    ordered.push_back(events[i]);
+  }
+  return ordered;
+}
 
 }  // namespace ui
 

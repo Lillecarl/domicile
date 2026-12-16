@@ -62,7 +62,7 @@ SUITES=(
   GbmPixmapScanoutTest:3
   ScrollAcceleratorTest:13
   FlingTrackerTest:5
-  InTimeOrderTest:5
+  InTimeOrderTest:6
   LibInputKeyboardPathTest:2
   InputDeviceOpenCancellationTest:3
   ActiveScrollAxesTest:3

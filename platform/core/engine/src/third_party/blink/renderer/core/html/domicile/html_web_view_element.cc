@@ -391,7 +391,19 @@ void HTMLWebViewElement::SetFocused(bool received,
                                     mojom::blink::FocusType type,
                                     BlurEventBehavior blur_event_behavior) {
   // Logged first and unconditionally, so a log shows whether this ran at all.
-  LOG(INFO) << "domicile: <webview> SetFocused received=" << received;
+  LOG(INFO) << "domicile: <webview> SetFocused received=" << received
+            << " page=" << (type == mojom::blink::FocusType::kPage);
+
+  // The embedder's page taking or losing focus only updates the element. The
+  // browser decides which page has focus: when it gives the shell's page focus
+  // (the shell was clicked), the base asking for its frame's focus would move
+  // it back into the guest and out of whatever the click focused. Keeping the
+  // frame focused on the page's loss keeps its return from reaching here.
+  // guard-webview-focus-stays-in-shell.sh checks it.
+  if (type == mojom::blink::FocusType::kPage) {
+    HTMLFrameOwnerElement::SetFocused(received, type, blur_event_behavior);
+    return;
+  }
 
   HTMLFrameElementBase::SetFocused(received, type, blur_event_behavior);
   if (received) {

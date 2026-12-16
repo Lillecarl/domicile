@@ -143,6 +143,52 @@ export const HostShell = () => {
   document.body.style.margin = "0";
   document.body.append(strip);
 
+  // ?panel= is guard-webview-focus-stays-in-shell.sh's: a button in the strip
+  // opens a stand-in panel and focuses it, as a bar's trigger does, and any
+  // other focus within SNATCHED_WITHIN_MS of that is reported, as the shell's
+  // Popover would close on it. `snatch` is its control: the shell itself
+  // focuses the element just after, which must be reported.
+  const panelMode = parameters.get("panel");
+  if (panelMode !== null) {
+    const SNATCHED_WITHIN_MS = 1000;
+    const trigger = document.createElement("button");
+    trigger.style.position = "absolute";
+    trigger.style.insetBlockStart = "0";
+    trigger.style.insetInlineStart = "0";
+    trigger.style.inlineSize = "200px";
+    trigger.style.blockSize = stripHeight;
+    const panel = document.createElement("div");
+    panel.tabIndex = -1;
+    panel.style.position = "absolute";
+    panel.style.insetBlockStart = "0";
+    panel.style.insetInlineStart = "200px";
+    panel.style.inlineSize = "200px";
+    panel.style.blockSize = stripHeight;
+    let openedAt;
+    trigger.addEventListener("click", () => {
+      openedAt = performance.now();
+      panel.focus();
+      say("panel-opened");
+      if (panelMode === "snatch") {
+        setTimeout(() => {
+          view.focus();
+        }, 50);
+      }
+    });
+    document.addEventListener("focusin", (event) => {
+      if (
+        openedAt !== undefined &&
+        event.target !== panel &&
+        performance.now() - openedAt < SNATCHED_WITHIN_MS
+      ) {
+        say(
+          `panel-snatched target=${event.target.localName} after=${Math.round(performance.now() - openedAt)}ms`,
+        );
+      }
+    });
+    strip.append(trigger, panel);
+  }
+
   // Set `src` last: it requests a guest, which needs the element in the
   // document.
   document.body.append(view);

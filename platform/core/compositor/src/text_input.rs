@@ -18,6 +18,8 @@
 //!   popup of the editor's window, under the editor's text cursor, and moved
 //!   when the cursor moves. See [`Candidates`].
 
+use std::sync::atomic::Ordering;
+
 use smithay::delegate_text_input_manager;
 use smithay::reexports::wayland_protocols_misc::{
     zwp_input_method_v2::server::{
@@ -410,6 +412,14 @@ impl Dispatch<ZwpInputMethodManagerV2, ()> for DomicileCompositor {
         if binding {
             debug!("input method: bound to the seat");
             state.text_input.input_method_bound = true;
+            let ours = state
+                .screen_keyboard
+                .as_ref()
+                .is_some_and(|keyboard| keyboard.client_id() == client.id());
+            state
+                .hub
+                .foreign_input_method
+                .store(!ours, Ordering::Relaxed);
         }
     }
 }
@@ -460,6 +470,10 @@ impl Dispatch<ZwpInputMethodV2, InputMethodUserData<DomicileCompositor>> for Dom
         );
         debug!("input method: gone; the seat takes another");
         state.text_input.input_method_bound = false;
+        state
+            .hub
+            .foreign_input_method
+            .store(false, Ordering::Relaxed);
         state.candidates_gone("gone");
     }
 }

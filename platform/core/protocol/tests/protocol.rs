@@ -7,7 +7,7 @@ use domicile_protocol::{
     negotiate, ActivityKind, AdBlocking, AdaptiveSync, AppCursorImage, AppFrame, Appearance,
     BrowserProfile, BrowserProtections, ChromeMessage, ClipboardEntry, CursorHiding, CursorImage,
     CursorShape, CursorTheme, DisplayHdr, DisplayInfo, DisplayTransform, HostMessage, Owner,
-    Passphrase, PointerConstraint, PointerOverWindow, SurfaceRect, PROTOCOL_VERSION,
+    Passphrase, PointerConstraint, PointerOverWindow, ReadoutWord, SurfaceRect, PROTOCOL_VERSION,
 };
 
 fn chrome_round_trip(msg: &ChromeMessage) {
@@ -936,6 +936,23 @@ fn the_desk_pointer_is_a_point_or_nothing_on_the_wire() {
             }],
         }
     );
+}
+
+/// The backlight readout's `u32::MAX` bound, as the engine writes it. Refused,
+/// the whole `set_lock_readouts` line was dropped and the shell never heard.
+#[test]
+fn a_readout_bound_the_engine_writes_as_a_double_parses() {
+    let parsed = |sent: &str| serde_json::from_str::<ReadoutWord>(sent);
+    assert_eq!(
+        parsed(r#"{"whole":4294967295.0}"#).expect("parsed"),
+        ReadoutWord::Whole(4_294_967_295)
+    );
+    assert_eq!(
+        parsed(r#"{"whole":7}"#).expect("parsed"),
+        ReadoutWord::Whole(7)
+    );
+    assert!(parsed(r#"{"whole":7.5}"#).is_err());
+    assert!(parsed(r#"{"whole":-1}"#).is_err());
 }
 
 /// The engine writes these lines itself (its generated `written_lines.cc`),

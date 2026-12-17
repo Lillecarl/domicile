@@ -6,11 +6,11 @@
 use std::collections::BTreeMap;
 
 use domicile_protocol::{
-    named_window, AppName, Bus, ChromeMessage, DirEntry, FileType, FoundIcon, HostMessage,
-    InhibitorAction, InstalledApp, KeymapChoice, ListedKeymap, Opener, PreviewedWindow,
-    ResizeEdges, Scale, ShellBinding, ShellCommandHelp, Signal, Stream, SystemEnd, SystemError,
-    SystemErrorKind, SystemEvent, SystemReply, SystemRequest, UnlockRefusal, WindowRequest,
-    WindowState,
+    named_window, AppName, Bus, ChromeMessage, Delta, DirEntry, FileType, FoundIcon, HostMessage,
+    InhibitorAction, InstalledApp, KeymapChoice, ListedKeymap, Opener, PointerButton, PointerInput,
+    PreviewedWindow, ResizeEdges, Scale, ShellBinding, ShellCommandHelp, Signal, Stream, SystemEnd,
+    SystemError, SystemErrorKind, SystemEvent, SystemReply, SystemRequest, UnlockRefusal,
+    WindowRequest, WindowState,
 };
 
 fn chrome(json: &str) -> ChromeMessage {
@@ -1128,6 +1128,49 @@ fn the_shell_adds_a_virtual_monitor() {
 }
 
 /// The shell resizes a virtual monitor it added, under the id that added it.
+#[test]
+fn the_shell_borrows_the_pointer_and_moves_it() {
+    assert_eq!(
+        chrome(r#"{"type":"system_request","id":6,"request":{"call":"screen_pointer"}}"#),
+        ChromeMessage::SystemRequest {
+            id: 6,
+            request: SystemRequest::ScreenPointer,
+        }
+    );
+    let delta = |d: f64| Delta::try_from(d).unwrap();
+    assert_eq!(
+        chrome(
+            r#"{"type":"system_request","id":6,"request":{"call":"screen_pointer_input","input":[{"kind":"move","dx":2.5,"dy":-1},{"kind":"button","button":"left","pressed":true},{"kind":"scroll","dx":0,"dy":40}]}}"#
+        ),
+        ChromeMessage::SystemRequest {
+            id: 6,
+            request: SystemRequest::ScreenPointerInput {
+                input: vec![
+                    PointerInput::Move {
+                        dx: delta(2.5),
+                        dy: delta(-1.0),
+                    },
+                    PointerInput::Button {
+                        button: PointerButton::Left,
+                        pressed: true,
+                    },
+                    PointerInput::Scroll {
+                        dx: delta(0.0),
+                        dy: delta(40.0),
+                    },
+                ],
+            },
+        }
+    );
+}
+
+#[test]
+fn a_distance_is_finite() {
+    assert!(Delta::try_from(f64::NAN).is_err());
+    assert!(Delta::try_from(f64::INFINITY).is_err());
+    assert_eq!(Delta::try_from(-3.5).map(Delta::get), Ok(-3.5));
+}
+
 #[test]
 fn the_shell_resizes_a_virtual_monitor() {
     assert_eq!(

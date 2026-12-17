@@ -2385,6 +2385,19 @@
           ]
         },
         {
+          "description": "Report the calls a locked desktop still runs for its lock screen.\nAnswered with [`HostMessage::LockReadouts`] on this connection only.\nSent by `domicile lock-readouts`.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "which_lock_readouts"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
           "description": "Hear about `topics` on this connection until it closes: each topic's\nanswer at once ([`HostMessage::WindowList`], [`HostMessage::DisplayList`],\n[`HostMessage::InputList`], [`HostMessage::Status`]), then again\nwhenever it changes. Sent by `domicile subscribe`, whose connection\nnever says `hello`.",
           "type": "object",
           "properties": {
@@ -3272,6 +3285,11 @@
         "name",
         "size"
       ]
+    },
+    "Delta": {
+      "description": "A distance in logical pixels. Always finite: a message with any other\ndistance does not parse.",
+      "type": "number",
+      "format": "double"
     },
     "DeskRect": {
       "description": "A rectangle of the desktop, in logical pixels.",
@@ -4868,6 +4886,26 @@
           ]
         },
         {
+          "description": "Answers [`ChromeMessage::WhichLockReadouts`] on the asking connection\nonly: the list [`SystemRequest::SetLockReadouts`] last set, in its\norder, or none when no list was set.",
+          "type": "object",
+          "properties": {
+            "readouts": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/LockReadout"
+              }
+            },
+            "type": {
+              "type": "string",
+              "const": "lock_readouts"
+            }
+          },
+          "required": [
+            "type",
+            "readouts"
+          ]
+        },
+        {
           "description": "Answers [`ChromeMessage::ActOnWindow`] on the asking connection only:\nwhy it was not done, or nothing when it was.",
           "type": "object",
           "properties": {
@@ -6296,6 +6334,138 @@
         "private"
       ]
     },
+    "LockReadout": {
+      "description": "One kind of call a locked desktop still runs, and the arguments it takes.\nSee [`SystemRequest::SetLockReadouts`].",
+      "oneOf": [
+        {
+          "description": "A [`SystemRequest::DbusCall`], one word per argument of `signature`.",
+          "type": "object",
+          "properties": {
+            "call": {
+              "type": "object",
+              "properties": {
+                "body": {
+                  "type": "array",
+                  "default": [],
+                  "items": {
+                    "$ref": "#/$defs/ReadoutWord"
+                  }
+                },
+                "bus": {
+                  "$ref": "#/$defs/Bus"
+                },
+                "destination": {
+                  "$ref": "#/$defs/ReadoutWord"
+                },
+                "interface": {
+                  "type": "string"
+                },
+                "member": {
+                  "type": "string"
+                },
+                "path": {
+                  "type": "string"
+                },
+                "signature": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "bus",
+                "destination",
+                "path",
+                "interface",
+                "member",
+                "signature"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "call"
+          ]
+        },
+        {
+          "description": "A [`SystemRequest::DbusMatch`] with exactly these fields.",
+          "type": "object",
+          "properties": {
+            "match": {
+              "type": "object",
+              "properties": {
+                "bus": {
+                  "$ref": "#/$defs/Bus"
+                },
+                "interface": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "member": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "path": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "sender": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "bus"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "match"
+          ]
+        },
+        {
+          "description": "A [`SystemRequest::Spawn`] of `argv` with no `cwd` or `stdin`, and\nexactly `env`.",
+          "type": "object",
+          "properties": {
+            "spawn": {
+              "type": "object",
+              "properties": {
+                "argv": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/ReadoutWord"
+                  }
+                },
+                "env": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "default": {}
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "argv"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "spawn"
+          ]
+        }
+      ]
+    },
     "LogLevel": {
       "description": "How much a part of the desktop logs, from least to most.",
       "type": "string",
@@ -6633,6 +6803,73 @@
           "description": "Keep the pointer inside the window.",
           "type": "string",
           "const": "confine"
+        }
+      ]
+    },
+    "PointerInput": {
+      "description": "One event of a [`SystemRequest::ScreenPointerInput`].",
+      "oneOf": [
+        {
+          "description": "Move the pointer by `dx`, `dy` logical pixels. The desk applies no\nacceleration: the page sends the motion it wants.",
+          "type": "object",
+          "properties": {
+            "dx": {
+              "$ref": "#/$defs/Delta"
+            },
+            "dy": {
+              "$ref": "#/$defs/Delta"
+            },
+            "kind": {
+              "type": "string",
+              "const": "move"
+            }
+          },
+          "required": [
+            "kind",
+            "dx",
+            "dy"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "button": {
+              "$ref": "#/$defs/PointerButton"
+            },
+            "kind": {
+              "type": "string",
+              "const": "button"
+            },
+            "pressed": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "kind",
+            "button",
+            "pressed"
+          ]
+        },
+        {
+          "description": "Smooth scrolling, in logical pixels; positive is down and right.",
+          "type": "object",
+          "properties": {
+            "dx": {
+              "$ref": "#/$defs/Delta"
+            },
+            "dy": {
+              "$ref": "#/$defs/Delta"
+            },
+            "kind": {
+              "type": "string",
+              "const": "scroll"
+            }
+          },
+          "required": [
+            "kind",
+            "dx",
+            "dy"
+          ]
         }
       ]
     },
@@ -7704,6 +7941,73 @@
         "description"
       ]
     },
+    "ReadoutWord": {
+      "description": "What one argument of a [`LockReadout`] may be.",
+      "oneOf": [
+        {
+          "description": "Exactly this string.",
+          "type": "object",
+          "properties": {
+            "is": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "is"
+          ]
+        },
+        {
+          "description": "One of these strings.",
+          "type": "object",
+          "properties": {
+            "one_of": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "one_of"
+          ]
+        },
+        {
+          "description": "Any non-empty string: free text from the lock screen.",
+          "type": "string",
+          "const": "name"
+        },
+        {
+          "description": "A whole number from 0 to this: ASCII digits in an argv, an unsigned\ninteger in a body.",
+          "type": "object",
+          "properties": {
+            "whole": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "whole"
+          ]
+        },
+        {
+          "description": "A well-known bus name below this prefix, which ends in `.`. Only as a\ncall's destination.",
+          "type": "object",
+          "properties": {
+            "under": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "under"
+          ]
+        }
+      ]
+    },
     "RecordMicrophone": {
       "description": "The microphone the shell's own screen recording records.",
       "type": "object",
@@ -8512,6 +8816,23 @@
           "required": [
             "kind",
             "holders"
+          ]
+        },
+        {
+          "description": "The editor an on-screen keyboard types into: its purpose, hints,\nsurrounding text and cursor, or `enabled: false` when none has focus.",
+          "type": "object",
+          "properties": {
+            "field": {
+              "$ref": "#/$defs/TextField"
+            },
+            "kind": {
+              "type": "string",
+              "const": "keyboard_field"
+            }
+          },
+          "required": [
+            "kind",
+            "field"
           ]
         },
         {
@@ -9782,6 +10103,39 @@
           ]
         },
         {
+          "description": "Lend the page the user's pointer, as a touchpad it draws does: each\n[`SystemRequest::ScreenPointerInput`] with this id moves it, presses\nits buttons or scrolls, as one more pointing device would. Answered\nwith [`SystemReply::Started`]. [`SystemRequest::Unwatch`] ends it, as\ndoes the page going away, and the pointer lets go of every button it\nheld. Refused while the desktop is locked. See\n`docs/architecture/SCREEN-POINTER.md`.",
+          "type": "object",
+          "properties": {
+            "call": {
+              "type": "string",
+              "const": "screen_pointer"
+            }
+          },
+          "required": [
+            "call"
+          ]
+        },
+        {
+          "description": "Send `input` through the pointer this id lent, in order. No reply.\nDropped while the desktop is locked.",
+          "type": "object",
+          "properties": {
+            "call": {
+              "type": "string",
+              "const": "screen_pointer_input"
+            },
+            "input": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/PointerInput"
+              }
+            }
+          },
+          "required": [
+            "call",
+            "input"
+          ]
+        },
+        {
           "description": "Let the agent `agent` see and use the desk, as the user allows in a\n[`PortalKind::Agent`] dialog. Answered with [`SystemReply::Agent`]\nonce allowed, or [`SystemErrorKind::Canceled`] when the user cancels\nor does not answer within a minute. Listed as a\n[`CapturingKind::Agent`] until [`SystemRequest::Unwatch`] or the\ncaller going away. When the shell stops it, ends with\n[`SystemEnd::Stopped`]. `domicile agent` sends this.",
           "type": "object",
           "properties": {
@@ -9908,6 +10262,78 @@
           ]
         },
         {
+          "description": "Be the seat's input method, an on-screen keyboard: answered with\n[`SystemReply::Started`], then a [`SystemEvent::KeyboardField`] at once\nand whenever the focused editor changes. While any page listens, the\ncompositor's own input method holds the seat;\n[`SystemErrorKind::AlreadyExists`] when another one does. [`SystemRequest::Unwatch`] ends it. See\n`docs/architecture/TEXT-INPUT.md#on-screen-keyboard`.",
+          "type": "object",
+          "properties": {
+            "call": {
+              "type": "string",
+              "const": "screen_keyboard"
+            }
+          },
+          "required": [
+            "call"
+          ]
+        },
+        {
+          "description": "What the on-screen keyboard did to the focused editor, applied\ntogether: delete `delete`'s bytes before and after the cursor, commit\n`commit`, then show `preedit`. Answered with [`SystemReply::Set`];\n[`SystemErrorKind::NotFound`] when no page holds\n[`SystemRequest::ScreenKeyboard`].",
+          "type": "object",
+          "properties": {
+            "call": {
+              "type": "string",
+              "const": "screen_keyboard_input"
+            },
+            "commit": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "delete": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "integer",
+                "format": "uint32",
+                "minimum": 0
+              },
+              "maxItems": 2,
+              "minItems": 2
+            },
+            "preedit": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Preedit"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "call"
+          ]
+        },
+        {
+          "description": "Tap the key that types the XKB keysym named `key`, such as `Return` or\n`BackSpace`, on the user's seat, as [`EmulatedInput::Key`] does: for\nwhat is no text, and for editors that take no input method. A held key\nis the page's taps, repeated. Answered with [`SystemReply::Set`];\n[`SystemErrorKind::Locked`] while the desk is locked.",
+          "type": "object",
+          "properties": {
+            "call": {
+              "type": "string",
+              "const": "screen_keyboard_key"
+            },
+            "key": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "call",
+            "key"
+          ]
+        },
+        {
           "description": "Activate, deactivate or toggle the shortcuts inhibitor of the window\nwith the keyboard, as sway's `seat shortcuts_inhibitor` does: the way\nback to the desktop from a VM. Answered with [`SystemReply::Set`]. A\nwindow holding none changes nothing; a new inhibitor starts active.\n[`HostMessage::AppInhibitsShortcuts`] follows each change. See\n`docs/architecture/KEYBINDINGS.md`.",
           "type": "object",
           "properties": {
@@ -9985,6 +10411,26 @@
           },
           "required": [
             "call"
+          ]
+        },
+        {
+          "description": "Replace the calls a locked desktop still runs for its lock screen with\n`readouts`. Answered with [`SystemReply::Set`];\n[`SystemErrorKind::InvalidInput`] naming the first entry the rules\nrefuse, and the list in force stays; [`SystemErrorKind::Locked`] while\nlocked; [`SystemErrorKind::PermissionDenied`] to an app. See\n`docs/architecture/LOCK-READOUTS-FROM-THE-SHELL.md`.",
+          "type": "object",
+          "properties": {
+            "call": {
+              "type": "string",
+              "const": "set_lock_readouts"
+            },
+            "readouts": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/LockReadout"
+              }
+            }
+          },
+          "required": [
+            "call",
+            "readouts"
           ]
         }
       ]

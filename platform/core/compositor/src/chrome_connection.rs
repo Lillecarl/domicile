@@ -9,8 +9,9 @@ use std::thread;
 use std::time::Instant;
 
 use domicile_host::ipc::{apply_chrome_message, parse_chrome, to_line};
+use domicile_host::screen_keyboard::Typed;
 use domicile_host::system::{
-    locked_out, reach, refused_to_an_app, AgentTold, Agents, Handled, LetIn, System,
+    locked_out, refused_to_an_app, AgentTold, Agents, Handled, LetIn, PointerLease, Reach, System,
 };
 use domicile_launch::handshake::Handshake;
 use domicile_protocol::{
@@ -25,7 +26,7 @@ use crate::chrome_hub::{broadcast_focus_request, Chrome, ChromeHub};
 use crate::client_requests::ClientRequest;
 use crate::config_overrides::ConfigChange;
 use crate::configured_displays::Answer;
-use crate::emulated_input::{steps, Step};
+use crate::emulated_input::{steps, LentPointer, Step};
 use crate::grepped;
 use crate::keymap::Keyboard;
 use crate::lock::Asked;
@@ -54,6 +55,7 @@ pub enum ConnectionRequest {
     WhichShellBindings,
     WhichInputs,
     WhichIdleTime,
+    WhichLockReadouts,
 }
 
 /// Write a message's responses to the connection that asked, in order.
@@ -333,6 +335,22 @@ fn read_chrome_messages(
     })
     .sharing_window_requests(hub.window_requests.clone())
     .sharing_bells(hub.bells.clone())
+    .lending_the_pointer_with({
+        let hub = hub.clone();
+        move || {
+            if hub.the_desk_is_locked() {
+                return Err(SystemError {
+                    kind: SystemErrorKind::Locked,
+                    message: "the desktop is locked".into(),
+                });
+            }
+            let eis = hub.eis.get().ok_or_else(|| SystemError {
+                kind: SystemErrorKind::Other,
+                message: "the desktop takes no input yet".into(),
+            })?;
+            Ok(Box::new(LentPointer(eis.emulate())) as Box<dyn PointerLease>)
+        }
+    })
     .adding_virtual_monitors_with({
         let hub = hub.clone();
         move |wanted| {
@@ -343,6 +361,48 @@ fn read_chrome_messages(
     })
     .sharing_idle_holds(hub.idle_holds.clone())
     .sharing_keymaps(hub.keymaps.clone())
+    .being_the_screen_keyboard_with(
+        hub.screen_keyboard.clone(),
+        {
+            let hub = hub.clone();
+            move |on| {
+                if on && hub.foreign_input_method.load(Ordering::Relaxed) {
+                    return Err(SystemError {
+                        kind: SystemErrorKind::AlreadyExists,
+                        message: "another input method holds the seat".into(),
+                    });
+                }
+                hub.send_request(ClientRequest::ClaimScreenKeyboard { on });
+                Ok(())
+            }
+        },
+        {
+            let hub = hub.clone();
+            move |typed| match typed {
+                Typed::Compose {
+                    preedit,
+                    commit,
+                    delete,
+                } => {
+                    hub.send_request(ClientRequest::TypeOnScreen {
+                        preedit,
+                        commit,
+                        delete,
+                    });
+                    Ok(())
+                }
+                Typed::Key { key } => {
+                    emulate(&hub, &screen_key_taps(key)).map_err(|message| SystemError {
+                        kind: match hub.the_desk_is_locked() {
+                            true => SystemErrorKind::Locked,
+                            false => SystemErrorKind::InvalidInput,
+                        },
+                        message,
+                    })
+                }
+            }
+        },
+    )
     .selecting_keymaps_with({
         let hub = hub.clone();
         move |keymap| {
@@ -391,6 +451,16 @@ fn read_chrome_messages(
             let display = output_named(&hub, display)?;
             hub.send_request(ClientRequest::PowerDisplays { power, display });
             Ok(())
+        }
+    })
+    .setting_lock_readouts_with({
+        let hub = hub.clone();
+        move |readouts| match hub.lock.get() {
+            Some(seen) => seen.set_readouts(readouts),
+            None => Err(SystemError {
+                kind: SystemErrorKind::Other,
+                message: "the lock has not started".into(),
+            }),
         }
     });
     let mut ready = false;
@@ -566,6 +636,9 @@ fn read_chrome_messages(
             }
             Ok(ChromeMessage::WhichIdleTime) => {
                 answer_on_the_connection(hub, ConnectionRequest::WhichIdleTime)
+            }
+            Ok(ChromeMessage::WhichLockReadouts) => {
+                answer_on_the_connection(hub, ConnectionRequest::WhichLockReadouts)
             }
             Ok(ChromeMessage::WhichShellCommands) => {
                 answer_on_the_connection(hub, ConnectionRequest::WhichShellCommands)
@@ -1112,6 +1185,27 @@ fn desk_keyboard(hub: &ChromeHub) -> Result<Keyboard, String> {
         .expect("the compositor wrote this keymap, so xkb reads it back"))
 }
 
+/// The input an on-screen keyboard's key tap sends. A single character is
+/// typed as text, with the Shift or AltGr it needs: an editor without an
+/// input method, such as an Android app under Waydroid, takes only keys, and
+/// a keysym alone types `A` as `a`. Anything longer names a keysym, such as
+/// `Return`.
+fn screen_key_taps(key: String) -> Vec<EmulatedInput> {
+    if key.chars().count() == 1 {
+        return vec![EmulatedInput::Text { text: key }];
+    }
+    vec![
+        EmulatedInput::Key {
+            key: key.clone(),
+            pressed: true,
+        },
+        EmulatedInput::Key {
+            key,
+            pressed: false,
+        },
+    ]
+}
+
 /// Send `input` to the desk for `domicile pointer`, `key` and `type`, or say
 /// why not. Nothing is sent when any of it cannot be. Refused while locked,
 /// as [`domicile_eis`] refuses every emulated event then.
@@ -1455,16 +1549,18 @@ fn call_the_system(
     request: SystemRequest,
     first: impl FnOnce() + Send + 'static,
 ) -> Vec<HostMessage> {
-    let refusal = if hub.the_desk_is_locked() {
-        crate::lock::refused(Asked::System(reach(&request)))
-    } else {
-        None
-    };
-    if let Some(refusal) = refusal {
+    // Judged under the lock's mutex against the list in force, which cannot
+    // change while locked.
+    let judged = hub.lock.get().and_then(|seen| seen.judged(&request));
+    if let Some(refusal) = judged.and_then(|reach| crate::lock::refused(Asked::System(reach))) {
         say_what_the_lock_refused(refusal);
         return locked_out(id, &request).into_iter().collect();
     }
-    match system.handle_after(id, request, first) {
+    let handled = match judged {
+        Some(Reach::Readout) => system.handle_readout_after(id, request, first),
+        _ => system.handle_after(id, request, first),
+    };
+    match handled {
         Handled::Done => {}
         Handled::NothingRunning => debug!(id, "a system call drove an id that has ended"),
         Handled::Malformed => error!(
@@ -1500,6 +1596,15 @@ fn answered_on_the_connection(hub: &ChromeHub, request: ConnectionRequest) -> Ve
         ConnectionRequest::WhichIdleTime => {
             vec![hub.last_input.lock().unwrap().idle_time(Instant::now())]
         }
+        // For `domicile lock-readouts`, so the user can audit what a locked
+        // desktop runs. Until the lock state exists no list can have been set.
+        ConnectionRequest::WhichLockReadouts => vec![HostMessage::LockReadouts {
+            readouts: hub
+                .lock
+                .get()
+                .map(|seen| seen.readouts().entries().to_vec())
+                .unwrap_or_default(),
+        }],
         // A page has no filesystem, so the compositor searches for it. Safe
         // because `search_files` names no path; this side decides what is read.
         //
@@ -1548,7 +1653,8 @@ mod tests {
     use smithay::reexports::calloop::channel::channel;
 
     use super::{
-        answer_on_the_connection, chrome_connection, freshened, write_responses, ConnectionRequest,
+        answer_on_the_connection, chrome_connection, freshened, screen_key_taps, write_responses,
+        ConnectionRequest,
     };
     use crate::chrome_hub::fixture::{hub_with_an_app, queued};
     use crate::chrome_hub::{Chrome, ChromeHub};
@@ -1556,6 +1662,30 @@ mod tests {
     use crate::file_indexing::Offered;
     use crate::lock::{Lock, Offer, Unlocking, Verdict, Verifier};
     use crate::portals::Portals;
+
+    #[test]
+    fn a_screen_key_types_a_character_as_text_and_names_a_keysym() {
+        use domicile_protocol::EmulatedInput;
+        assert_eq!(
+            screen_key_taps("A".to_string()),
+            vec![EmulatedInput::Text {
+                text: "A".to_string()
+            }]
+        );
+        assert_eq!(
+            screen_key_taps("Return".to_string()),
+            vec![
+                EmulatedInput::Key {
+                    key: "Return".to_string(),
+                    pressed: true
+                },
+                EmulatedInput::Key {
+                    key: "Return".to_string(),
+                    pressed: false
+                },
+            ]
+        );
+    }
 
     #[test]
     fn a_chrome_that_goes_away_is_forgotten() {

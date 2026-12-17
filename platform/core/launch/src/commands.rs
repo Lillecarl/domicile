@@ -657,7 +657,23 @@ pub const COMMANDS: &[Command] = &[
         about: &["Locks the desktop now, as its lock timeout does."],
         sections: &[],
         examples: &[],
-        see_also: &["status"],
+        see_also: &["lock-readouts", "status"],
+    },
+    Command {
+        name: "lock-readouts",
+        group: Group::Desktop,
+        takes: "",
+        summary: "Print what a locked desktop runs",
+        forms: &[],
+        about: &[
+            "Prints, as a JSON array, the D-Bus calls, D-Bus matches and \
+             programs a locked desktop still runs for its lock screen. The \
+             shell sets this list while the desktop is unlocked. `[]` means \
+             a locked desktop runs none.",
+        ],
+        sections: &[],
+        examples: &[],
+        see_also: &["lock", "status"],
     },
     Command {
         name: "idle-time",

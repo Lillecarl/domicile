@@ -3,6 +3,7 @@
 import type { DomicileHost } from "../domicile-host";
 import type { EventHost, Unsubscribe } from "./subscribe";
 import { hostEvent } from "./subscribe";
+import type { System } from "./system-calls";
 import type { Box } from "./windows";
 
 /** A place in the shell page's CSS pixels. */
@@ -44,6 +45,12 @@ export type Pointer = {
    * nothing while no one follows.
    */
   follow: (onMove: (at: PointerAt | undefined) => void) => Unsubscribe;
+  /**
+   * Borrow the pointer, as a touchpad the page draws does: a
+   * {@link LentPointer} moves it, presses its buttons and scrolls. See
+   * docs/architecture/SCREEN-POINTER.md.
+   */
+  lend: System["lendPointer"];
 };
 
 const rect = ({ x, y, width, height }: Box): DOMRectReadOnly =>
@@ -59,6 +66,7 @@ export const pointer = (
       | "watchPointer"
       | "watchedPointer"
     >,
+  calls: Pick<System, "lendPointer">,
 ): Pointer => ({
   confine: (boxes) => host.confinePointer(boxes.map(rect)),
   follow: (onMove) => {
@@ -94,6 +102,7 @@ export const pointer = (
       }
     };
   },
+  lend: () => calls.lendPointer(),
   position: async () => {
     return placeOf(await host.pointerPosition());
   },

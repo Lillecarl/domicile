@@ -4,6 +4,13 @@ import { KeymapChoice } from "../keymap-choice";
 import { desktop } from "./desktop";
 import { pointer } from "./pointer";
 
+/** For the tests that lend no pointer. */
+const NOT_LENT = {
+  lendPointer: () => {
+    throw new Error("lent no pointer");
+  },
+};
+
 const pressed = {
   altKey: false,
   chord: "Meta+Return",
@@ -149,9 +156,12 @@ describe("pointer", () => {
     });
 
     expect(
-      await pointer(answering(new DOMPointReadOnly(12.5, 40))).position(),
+      await pointer(
+        answering(new DOMPointReadOnly(12.5, 40)),
+        NOT_LENT,
+      ).position(),
     ).toStrictEqual({ x: 12.5, y: 40 });
-    expect(await pointer(answering(null)).position()).toBeUndefined();
+    expect(await pointer(answering(null), NOT_LENT).position()).toBeUndefined();
   });
 
   it("follows the pointer only while something follows it", () => {
@@ -173,11 +183,11 @@ describe("pointer", () => {
 
   it("tells a later follower the place the engine said, off the desk too", async () => {
     const fake = new FakeDomicileHost();
-    const first = pointer(fake.host).follow(() => undefined);
+    const first = pointer(fake.host, NOT_LENT).follow(() => undefined);
     fake.set({ watchedPointer: null });
     fake.dispatch("watchedpointerchanged");
     const heard: unknown[] = [];
-    const second = pointer(fake.host).follow((at) => heard.push(at));
+    const second = pointer(fake.host, NOT_LENT).follow((at) => heard.push(at));
     await Promise.resolve();
     first();
     second();
@@ -187,8 +197,8 @@ describe("pointer", () => {
 
   it("watches again after the last follower stopped", () => {
     const fake = new FakeDomicileHost();
-    pointer(fake.host).follow(() => undefined)();
-    pointer(fake.host).follow(() => undefined)();
+    pointer(fake.host, NOT_LENT).follow(() => undefined)();
+    pointer(fake.host, NOT_LENT).follow(() => undefined)();
 
     expect(fake.calls).toStrictEqual([
       ["watchPointer", true],
@@ -215,19 +225,21 @@ describe("pointer", () => {
       },
     };
     const watched: boolean[] = [];
-    expect(() => pointer(host).follow(() => undefined)).toThrow("not ready");
+    expect(() => pointer(host, NOT_LENT).follow(() => undefined)).toThrow(
+      "not ready",
+    );
     refuse = false;
-    pointer(host).follow(() => undefined);
+    pointer(host, NOT_LENT).follow(() => undefined);
 
     expect(watched).toStrictEqual([true]);
   });
 
   it("keeps watching until the last follower stops", async () => {
     const fake = new FakeDomicileHost();
-    const first = pointer(fake.host).follow(() => undefined);
+    const first = pointer(fake.host, NOT_LENT).follow(() => undefined);
     fake.set({ watchedPointer: new DOMPointReadOnly(1, 2) });
     const heard: unknown[] = [];
-    const second = pointer(fake.host).follow((at) => heard.push(at));
+    const second = pointer(fake.host, NOT_LENT).follow((at) => heard.push(at));
     await Promise.resolve();
     first();
 
@@ -257,6 +269,39 @@ describe("pointer", () => {
         "callSystem",
         2,
         JSON.stringify({ call: "select_keymap", keymap: { kind: "next" } }),
+      ],
+    ]);
+  });
+
+  it("is the on-screen keyboard through the compositor", async () => {
+    const fake = new FakeDomicileHost();
+    const { keyboard } = desktop(fake.host);
+    for (const call of [
+      keyboard.screen(),
+      keyboard.typeOnScreen({ commit: "hi", delete: [1, 0] }),
+      keyboard.tapOnScreen("Return"),
+    ]) {
+      call.catch(() => {
+        /* never answered */
+      });
+    }
+    await Promise.resolve();
+
+    expect(fake.calls).toStrictEqual([
+      ["callSystem", 1, JSON.stringify({ call: "screen_keyboard" })],
+      [
+        "callSystem",
+        2,
+        JSON.stringify({
+          call: "screen_keyboard_input",
+          commit: "hi",
+          delete: [1, 0],
+        }),
+      ],
+      [
+        "callSystem",
+        3,
+        JSON.stringify({ call: "screen_keyboard_key", key: "Return" }),
       ],
     ]);
   });

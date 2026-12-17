@@ -70,6 +70,19 @@ describe("filesImportingHooks", () => {
       join(extension, "dist/after.js"),
       `x("from",1);import{w}from"vscode";`,
     );
+    // A folder the install links in again, as VSCodium links
+    // `node_modules.asar` to `node_modules`: its scripts once, by real path.
+    const linked = join(install, "node_modules/wire");
+    await mkdir(linked, { recursive: true });
+    await writeFile(
+      join(linked, "package.json"),
+      JSON.stringify({ type: "module" }),
+    );
+    await writeFile(join(linked, "index.js"), `import{w}from"vscode";`);
+    await symlink(
+      join(install, "node_modules"),
+      join(install, "node_modules.asar"),
+    );
     // A folder whose package.json doesn't parse doesn't stop the scan.
     const broken = join(install, "extensions/broken");
     await mkdir(broken, { recursive: true });
@@ -81,6 +94,7 @@ describe("filesImportingHooks", () => {
     expect(found.toSorted()).toEqual([
       join(extension, "dist/after.js"),
       join(extension, "dist/extension.js"),
+      join(install, "node_modules/wire/index.js"),
       join(install, "out/host.js"),
       join(install, "out/main.js"),
       join(mirror, "app.asar/index.mjs"),

@@ -10,7 +10,7 @@ import {
   stat,
   writeFile,
 } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { z } from "zod";
 
 import { IMPORT_FROM, isBare, staticImports } from "./module-hooks";
@@ -52,24 +52,46 @@ const scan = async (mirror: string) => {
   const roots = await Promise.all(
     (await readdir(mirror)).map((name) => realpath(join(mirror, name))),
   );
-  const found = await Promise.all(roots.map(scanDirectory));
-  return found.flat();
+  const scripts = new Set((await Promise.all(roots.map(scriptsUnder))).flat());
+  const modules = new Map<string, Promise<boolean>>();
+  const listed = await Promise.all(
+    Array.from(scripts, async (path) =>
+      (await isListed(path, modules)) ? [path] : [],
+    ),
+  );
+  return listed.flat();
 };
 
-const scanDirectory = async (root: string): Promise<string[]> => {
+/**
+ * The real paths of the scripts under `root`, each once: an install can link
+ * a folder in twice more (VSCodium's `node_modules.asar` and
+ * `node_modules.asar.unpacked` link to `node_modules`), and Bun loads a script
+ * by its real path.
+ */
+const scriptsUnder = async (root: string): Promise<string[]> => {
   if ((await stat(root)).isDirectory()) {
     // Listed by name: under the sandbox every `Dirent` method call crosses
     // its membrane, 0.2 s over VS Code's 6,000 scripts.
-    const scripts = (await readdir(root, { recursive: true }))
-      .filter((name) => /\.m?js$/.test(name))
-      .map((name) => join(root, name));
-    const modules = new Map<string, Promise<boolean>>();
-    const listed = await Promise.all(
-      scripts.map(async (path) =>
-        (await isListed(path, modules)) ? [path] : [],
+    const names = (await readdir(root, { recursive: true })).filter((name) =>
+      /\.m?js$/.test(name),
+    );
+    // A folder's real path once for all its scripts: VS Code's 6,000 are in
+    // 1,600 folders.
+    const folders = new Map<string, Promise<string>>();
+    const realFolder = (folder: string) => {
+      const known = folders.get(folder);
+      if (known !== undefined) {
+        return known;
+      }
+      const answer = realpath(join(root, folder));
+      folders.set(folder, answer);
+      return answer;
+    };
+    return await Promise.all(
+      names.map(async (name) =>
+        join(await realFolder(dirname(name)), basename(name)),
       ),
     );
-    return listed.flat();
   } else {
     return [];
   }

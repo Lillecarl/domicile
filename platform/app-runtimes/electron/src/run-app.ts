@@ -146,7 +146,12 @@ export const prepareApp = async ([
     if (needsOwnElectron !== undefined) {
       unsupported(`${pkg.productName} ${needsOwnElectron}`);
     }
-    const moduleHooks = await filesImportingHooks(mirror);
+    // Read while the host connects to the engine and the desktop, which
+    // answer meanwhile: on an app's first start this reads every script it
+    // ships (VSCodium's 2,400), and the list is wanted only before its main.
+    const moduleHooksFound = filesImportingHooks(mirror);
+    // Not unhandled while it waits: awaited, and so thrown, below.
+    moduleHooksFound.catch(() => undefined);
     const configHome = env.XDG_CONFIG_HOME ?? join(home, ".config");
     // How this host was started, so `app.relaunch` can start it again.
     const host = [process.execPath, ...process.argv.slice(1, 3)];
@@ -292,6 +297,7 @@ export const prepareApp = async ([
       }),
     );
     accent.changed = accentColorChanged;
+    const moduleHooks = await moduleHooksFound;
     const { click, Menu, MenuItem, model } = createMenu<MenuWindow>({
       appName: app.getName,
       focusedWindow: (): MenuWindow | null => BaseWindow.getFocusedWindow(),

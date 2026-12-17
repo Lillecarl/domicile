@@ -670,10 +670,14 @@ def sign_in_slack():
 def alice_processes():
     """alice's processes: each pid's control group, arguments and parent."""
     processes = {}
-    # A cgroup v2 path is one word ("0::/user.slice/…"). Masked as every
-    # list of processes is (see PROCESSES): the hand-off's arguments hold
-    # the link, and a failing command's output is logged.
-    for line in machine.succeed(f"ps -ww -u alice -o pid=,ppid=,cgroup=,args= | {MASK}").splitlines():
+    # A cgroup v2 path is one word ("0::/user.slice/…"). Given a width:
+    # `-ww` widens only the last column, and ps cuts every other one to its
+    # default width without a mark, so a bare `cgroup` reads
+    # "0::/user.slice/user-1000.sl" for every session process, and no check
+    # by control group could tell them apart. Masked as every list of
+    # processes is (see PROCESSES): the hand-off's arguments hold the link,
+    # and a failing command's output is logged.
+    for line in machine.succeed(f"ps -ww -u alice -o pid=,ppid=,cgroup:4096=,args= | {MASK}").splitlines():
         pid, ppid, cgroup, args = (line.split(None, 3) + [""])[:4]
         processes[int(pid)] = (cgroup, args, int(ppid))
     return processes

@@ -8,10 +8,10 @@ use std::collections::BTreeMap;
 use domicile_protocol::{
     named_window, AppName, Bus, ChromeMessage, Delta, DirEntry, FileType, FilledPassword,
     FilledUsername, FoundIcon, HostMessage, InhibitorAction, InstalledApp, KeymapChoice,
-    ListedKeymap, Opener, PointerButton, PointerInput, PreviewedWindow, RecordMicrophone, RecordedSource, ResizeEdges, Scale, ScriptedRecording,
-    ShellBinding, ShellCommandHelp, ShotRect, Signal, Stream, SystemEnd, SystemError,
-    SystemErrorKind, SystemEvent, SystemReply, SystemRequest, UnlockRefusal, WindowRequest,
-    WindowState,
+    ListedKeymap, Opener, PointerButton, PointerInput, PreviewedWindow, RecordMicrophone,
+    RecordedSource, ResizeEdges, Scale, ScriptedRecording, ShellBinding, ShellCommandHelp,
+    ShotRect, Signal, Stream, SystemEnd, SystemError, SystemErrorKind, SystemEvent, SystemReply,
+    SystemRequest, UnlockRefusal, WindowRequest, WindowState,
 };
 
 fn chrome(json: &str) -> ChromeMessage {

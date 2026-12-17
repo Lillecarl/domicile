@@ -27,6 +27,7 @@ For shells, `domicile.seats` lists each agent's seat and the windows it holds, h
 - Every command and MCP tool that acts on a window takes `--window <id>` or `window`, and input commands take `--agent <session>` to act as that agent.
 - New MCP tools: `browser_text`, `browser_find`, `browser_choose_files`, `ask_for_window` and `batch`. Browser tools now wait for pages to load and can hold modifier keys.
 - `domicile mcp` finds the desktop without `DOMICILE_SOCK`, so agent apps need no setup, and reconnects when the desktop restarts.
+- `domicile devtools` sends `Input.synthesizeTapGesture` and `Input.synthesizeScrollGesture`, so an agent or a test can tap and swipe a page made for fingers.
 
 [Agents](AGENTS.md) · [Writing a shell](WRITING-A-SHELL.md#agents-beside-the-user) · [Agent seats](architecture/AGENT-SEATS.md)
 

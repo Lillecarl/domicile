@@ -559,6 +559,11 @@ pub enum ChromeMessage {
     /// `domicile idle-time`.
     WhichIdleTime,
 
+    /// Report the calls a locked desktop still runs for its lock screen.
+    /// Answered with [`HostMessage::LockReadouts`] on this connection only.
+    /// Sent by `domicile lock-readouts`.
+    WhichLockReadouts,
+
     /// Hear about `topics` on this connection until it closes: each topic's
     /// answer at once ([`HostMessage::WindowList`], [`HostMessage::DisplayList`],
     /// [`HostMessage::InputList`], [`HostMessage::Status`]), then again
@@ -1137,6 +1142,11 @@ pub enum HostMessage {
         /// compositor started on a headless desk.
         local_seconds: u64,
     },
+
+    /// Answers [`ChromeMessage::WhichLockReadouts`] on the asking connection
+    /// only: the list [`SystemRequest::SetLockReadouts`] last set, in its
+    /// order, or none when no list was set.
+    LockReadouts { readouts: Vec<LockReadout> },
 
     /// Answers [`ChromeMessage::ActOnWindow`] on the asking connection only:
     /// why it was not done, or nothing when it was.
@@ -2211,6 +2221,54 @@ pub enum EmulatedInput {
     Hold { window: String },
 }
 
+/// One event of a [`SystemRequest::ScreenPointerInput`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum PointerInput {
+    /// Move the pointer by `dx`, `dy` logical pixels. The desk applies no
+    /// acceleration: the page sends the motion it wants.
+    Move { dx: Delta, dy: Delta },
+    Button {
+        button: PointerButton,
+        pressed: bool,
+    },
+    /// Smooth scrolling, in logical pixels; positive is down and right.
+    Scroll { dx: Delta, dy: Delta },
+}
+
+/// A distance in logical pixels. Always finite: a message with any other
+/// distance does not parse.
+#[derive(Debug, Clone, Copy, PartialEq, PartialOrd, Serialize, Deserialize, JsonSchema)]
+#[serde(try_from = "f64", into = "f64")]
+pub struct Delta(f64);
+
+impl Delta {
+    pub fn get(self) -> f64 {
+        self.0
+    }
+}
+
+// Sound: a `Delta` is never NaN.
+impl Eq for Delta {}
+
+impl TryFrom<f64> for Delta {
+    type Error = String;
+
+    fn try_from(delta: f64) -> Result<Self, Self::Error> {
+        if delta.is_finite() {
+            Ok(Delta(delta))
+        } else {
+            Err(format!("a distance must be finite, not {delta}"))
+        }
+    }
+}
+
+impl From<Delta> for f64 {
+    fn from(delta: Delta) -> f64 {
+        delta.0
+    }
+}
+
 /// A pointer button.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -3028,6 +3086,17 @@ pub enum SystemRequest {
         #[serde(default)]
         scale: Scale,
     },
+    /// Lend the page the user's pointer, as a touchpad it draws does: each
+    /// [`SystemRequest::ScreenPointerInput`] with this id moves it, presses
+    /// its buttons or scrolls, as one more pointing device would. Answered
+    /// with [`SystemReply::Started`]. [`SystemRequest::Unwatch`] ends it, as
+    /// does the page going away, and the pointer lets go of every button it
+    /// held. Refused while the desktop is locked. See
+    /// `docs/architecture/SCREEN-POINTER.md`.
+    ScreenPointer,
+    /// Send `input` through the pointer this id lent, in order. No reply.
+    /// Dropped while the desktop is locked.
+    ScreenPointerInput { input: Vec<PointerInput> },
     /// Let the agent `agent` see and use the desk, as the user allows in a
     /// [`PortalKind::Agent`] dialog. Answered with [`SystemReply::Agent`]
     /// once allowed, or [`SystemErrorKind::Canceled`] when the user cancels
@@ -3062,6 +3131,32 @@ pub enum SystemRequest {
     /// Answered with [`SystemReply::Set`], or [`SystemErrorKind::NotFound`]
     /// for a name the config does not have. Lasts until the desktop restarts.
     SelectKeymap { keymap: KeymapChoice },
+    /// Be the seat's input method, an on-screen keyboard: answered with
+    /// [`SystemReply::Started`], then a [`SystemEvent::KeyboardField`] at once
+    /// and whenever the focused editor changes. While any page listens, the
+    /// compositor's own input method holds the seat;
+    /// [`SystemErrorKind::AlreadyExists`] when another one does. [`SystemRequest::Unwatch`] ends it. See
+    /// `docs/architecture/TEXT-INPUT.md#on-screen-keyboard`.
+    ScreenKeyboard,
+    /// What the on-screen keyboard did to the focused editor, applied
+    /// together: delete `delete`'s bytes before and after the cursor, commit
+    /// `commit`, then show `preedit`. Answered with [`SystemReply::Set`];
+    /// [`SystemErrorKind::NotFound`] when no page holds
+    /// [`SystemRequest::ScreenKeyboard`] or no editor takes its text.
+    ScreenKeyboardInput {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        preedit: Option<Preedit>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        commit: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        delete: Option<[u32; 2]>,
+    },
+    /// Tap the key that types the XKB keysym named `key`, such as `Return` or
+    /// `BackSpace`, on the user's seat, as [`EmulatedInput::Key`] does: for
+    /// what is no text, and for editors that take no input method. A held key
+    /// is the page's taps, repeated. Answered with [`SystemReply::Set`];
+    /// [`SystemErrorKind::Locked`] while the desk is locked.
+    ScreenKeyboardKey { key: String },
     /// Activate, deactivate or toggle the shortcuts inhibitor of the window
     /// with the keyboard, as sway's `seat shortcuts_inhibitor` does: the way
     /// back to the desktop from a VM. Answered with [`SystemReply::Set`]. A
@@ -3100,6 +3195,69 @@ pub enum SystemRequest {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         display: Option<String>,
     },
+    /// Replace the calls a locked desktop still runs for its lock screen with
+    /// `readouts`. Answered with [`SystemReply::Set`];
+    /// [`SystemErrorKind::InvalidInput`] naming the first entry the rules
+    /// refuse, and the list in force stays; [`SystemErrorKind::Locked`] while
+    /// locked; [`SystemErrorKind::PermissionDenied`] to an app. See
+    /// `docs/architecture/LOCK-READOUTS-FROM-THE-SHELL.md`.
+    SetLockReadouts { readouts: Vec<LockReadout> },
+}
+
+/// One kind of call a locked desktop still runs, and the arguments it takes.
+/// See [`SystemRequest::SetLockReadouts`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum LockReadout {
+    /// A [`SystemRequest::DbusCall`], one word per argument of `signature`.
+    Call {
+        bus: Bus,
+        destination: ReadoutWord,
+        path: String,
+        interface: String,
+        member: String,
+        signature: String,
+        #[serde(default)]
+        body: Vec<ReadoutWord>,
+    },
+    /// A [`SystemRequest::DbusMatch`] with exactly these fields.
+    Match {
+        bus: Bus,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        sender: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        path: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        interface: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        member: Option<String>,
+    },
+    /// A [`SystemRequest::Spawn`] of `argv` with no `cwd` or `stdin`, and
+    /// exactly `env`.
+    Spawn {
+        argv: Vec<ReadoutWord>,
+        #[serde(default)]
+        env: BTreeMap<String, String>,
+    },
+}
+
+/// What one argument of a [`LockReadout`] may be.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ReadoutWord {
+    /// Exactly this string.
+    Is(String),
+    /// One of these strings.
+    OneOf(Vec<String>),
+    /// Any non-empty string: free text from the lock screen.
+    Name,
+    /// A whole number from 0 to this: ASCII digits in an argv, an unsigned
+    /// integer in a body.
+    // The engine writes one above `i32::MAX` as a double: `4294967295.0`.
+    Whole(#[serde(deserialize_with = "whole_number")] u64),
+    /// A well-known bus name below this prefix, which ends in `.`. Only as a
+    /// call's destination.
+    Under(String),
 }
 
 /// What [`SystemRequest::ShortcutsInhibitor`] does to the inhibitor.
@@ -3457,6 +3615,9 @@ pub enum SystemEvent {
     /// window's app id for a Wayland inhibitor, the application for a portal
     /// one, for the shell to name. Empty when nothing does.
     IdleHolds { holders: Vec<String> },
+    /// The editor an on-screen keyboard types into: its purpose, hints,
+    /// surrounding text and cursor, or `enabled: false` when none has focus.
+    KeyboardField { field: TextField },
     /// A D-Bus signal a match named, its body written as
     /// [`SystemReply::Returned`]'s is.
     Signal {

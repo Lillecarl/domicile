@@ -1283,6 +1283,83 @@ describe("virtual monitors", () => {
   });
 });
 
+describe("a lent pointer", () => {
+  it("moves, clicks and scrolls until the shell gives it back", async () => {
+    const host = new FakeHost();
+    const lending = system(host).lendPointer();
+    host.reply(1, { kind: "started" });
+    const lent = started(await lending);
+    lent.move(2.5, -1);
+    lent.press("left");
+    lent.release("left");
+    lent.scroll(0, 40);
+    lent.giveBack();
+    host.end(1, { kind: "stopped" });
+
+    expect(host.calls).toStrictEqual([
+      [1, { call: "screen_pointer" }],
+      [
+        1,
+        {
+          call: "screen_pointer_input",
+          input: [{ dx: 2.5, dy: -1, kind: "move" }],
+        },
+      ],
+      [
+        1,
+        {
+          call: "screen_pointer_input",
+          input: [{ button: "left", kind: "button", pressed: true }],
+        },
+      ],
+      [
+        1,
+        {
+          call: "screen_pointer_input",
+          input: [{ button: "left", kind: "button", pressed: false }],
+        },
+      ],
+      [
+        1,
+        {
+          call: "screen_pointer_input",
+          input: [{ dx: 0, dy: 40, kind: "scroll" }],
+        },
+      ],
+      [1, { call: "unwatch" }],
+    ]);
+    expect(await lent.ended).toStrictEqual(Ok("given back"));
+  });
+
+  it("throws on a distance that is not finite, sending nothing", async () => {
+    const host = new FakeHost();
+    const lending = system(host).lendPointer();
+    host.reply(1, { kind: "started" });
+    const lent = started(await lending);
+
+    expect(() => {
+      lent.move(Number.NaN, 0);
+    }).toThrow(RangeError);
+    expect(() => {
+      lent.scroll(0, Number.POSITIVE_INFINITY);
+    }).toThrow(RangeError);
+    expect(host.calls).toStrictEqual([[1, { call: "screen_pointer" }]]);
+  });
+
+  it("says why the desk lends none", async () => {
+    const host = new FakeHost();
+    const lending = system(host).lendPointer();
+    host.reply(1, {
+      error: { kind: "locked", message: "the desktop is locked" },
+      kind: "failed",
+    });
+
+    expect(await lending).toStrictEqual(
+      Err({ kind: SystemErrorKind.Locked, message: "the desktop is locked" }),
+    );
+  });
+});
+
 describe("ids", () => {
   // The compositor names calls per connection, and a page has one.
   it("are shared by every system on one host", () => {

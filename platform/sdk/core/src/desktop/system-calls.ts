@@ -15,9 +15,12 @@ import type { InhibitorAction } from "../inhibitor-action";
 import { wireInhibitorAction } from "../inhibitor-action";
 import type { KeymapChoice, Keymaps } from "../keymap-choice";
 import { wireKeymapChoice } from "../keymap-choice";
+import { wireLockReadout } from "../lock-readout";
 import type { KnownAgents } from "../portal";
 import type { PreviewedWindow } from "../previewed-window";
 import { PreviewedWindowKind } from "../previewed-window";
+import type { KeyboardField, ScreenTyping } from "../screen-keyboard";
+import { keyboardFieldOf, wireScreenTyping } from "../screen-keyboard";
 import type {
   CommandRan,
   Link,
@@ -37,7 +40,9 @@ import type {
   FoundIcon,
   IconQuery,
   InstalledApp,
+  LentPointer,
   Listening,
+  LockReadout,
   Openers,
   Ran,
   SpawnOptions,
@@ -277,6 +282,16 @@ export type System = {
    * docs/IDLE.md#sleeping-on-demand.
    */
   sleepDisplays: (display?: string) => Promise<Result<"set", SystemError>>;
+  /**
+   * Replace the calls a locked desktop still runs for its lock screen. Before
+   * the first list it runs none. Fails {@link SystemErrorKind.InvalidInput},
+   * naming the first entry the compositor's rules refuse, and keeps the list
+   * in force; fails {@link SystemErrorKind.Locked} while locked. See
+   * docs/architecture/LOCK-READOUTS-FROM-THE-SHELL.md.
+   */
+  setLockReadouts: (
+    readouts: readonly LockReadout[],
+  ) => Promise<Result<"set", SystemError>>;
   /** The agents let in now, and those let in without asking. */
   agents: () => Promise<Result<KnownAgents, SystemError>>;
   /**
@@ -312,6 +327,14 @@ export type System = {
     mode: VirtualMonitorMode,
   ) => Promise<Result<VirtualMonitor, SystemError>>;
   /**
+   * Borrow the user's pointer, as a touchpad the page draws does. It lasts
+   * until given back, or until the page goes away; either lets go of every
+   * button it holds. Fails {@link SystemErrorKind.Locked} while the desktop is
+   * locked, and its input is dropped while it is. See
+   * docs/architecture/SCREEN-POINTER.md.
+   */
+  lendPointer: () => Promise<Result<LentPointer, SystemError>>;
+  /**
    * Hear `input.keyboard`'s keymaps and the one the desktop types on, at once
    * and on each switch or reload. Allowed while the desktop is locked.
    */
@@ -322,6 +345,29 @@ export type System = {
    * config does not have. Allowed while the desktop is locked.
    */
   selectKeymap: (choice: KeymapChoice) => Promise<Result<"set", SystemError>>;
+  /**
+   * Be the desktop's on-screen keyboard: hear the editor it types into, at
+   * once and whenever the focused editor changes, `enabled: false` when none
+   * has the keyboard. While any page listens, the desktop's own input method
+   * holds the seat. Fails {@link SystemErrorKind.AlreadyExists} while another
+   * input method, such as fcitx5, does. Allowed while the desktop is locked.
+   * See docs/architecture/TEXT-INPUT.md#on-screen-keyboard.
+   */
+  screenKeyboard: () => Promise<Result<Listening<KeyboardField>, SystemError>>;
+  /**
+   * Type into the editor `screenKeyboard` hears: delete around the cursor,
+   * commit text, then show a preedit, together. Fails
+   * {@link SystemErrorKind.NotFound} when no page is the keyboard or no
+   * editor takes its text.
+   */
+  typeOnScreen: (typed: ScreenTyping) => Promise<Result<"set", SystemError>>;
+  /**
+   * Tap the key that types the XKB keysym named `key`, such as `Return` or
+   * `BackSpace`, for what is no text and for editors that take no input
+   * method, such as terminals. Fails {@link SystemErrorKind.Locked} while the
+   * desktop is locked.
+   */
+  tapOnScreen: (key: string) => Promise<Result<"set", SystemError>>;
   /**
    * Activate, deactivate or toggle the shortcuts inhibitor of the window with
    * the keyboard: the way back to the desktop from a VM. A window holding
@@ -504,6 +550,7 @@ export const system = (host: SystemHost): System => {
             }
           : unexpected(event),
       ),
+    lendPointer: () => lendPointer(calls),
     openers: (path) =>
       oneShot(calls, { call: "openers", path }, (reply) =>
         reply.kind === "openers"
@@ -545,6 +592,12 @@ export const system = (host: SystemHost): System => {
         ]);
         return exited.map((exit) => ({ ...exit, stderr, stdout }));
       }),
+    screenKeyboard: () =>
+      listening(calls, { call: "screen_keyboard" }, (event) =>
+        event.kind === "keyboard_field"
+          ? keyboardFieldOf(event.field)
+          : unexpected(event),
+      ),
     screenRecord: () =>
       oneShot(calls, { call: "screen_record" }, (reply) =>
         reply.kind === "saved" ? reply.path : unexpected(reply),
@@ -567,6 +620,12 @@ export const system = (host: SystemHost): System => {
           // The compositor reads a whole number.
           kelvin: Math.round(kelvin),
         },
+        (reply) => (reply.kind === "set" ? "set" : unexpected(reply)),
+      ),
+    setLockReadouts: (readouts) =>
+      oneShot(
+        calls,
+        { call: "set_lock_readouts", readouts: readouts.map(wireLockReadout) },
         (reply) => (reply.kind === "set" ? "set" : unexpected(reply)),
       ),
     setWindowStates: (appId, states) =>
@@ -617,6 +676,16 @@ export const system = (host: SystemHost): System => {
       oneShot(
         calls,
         { action: wireInhibitorAction(action), call: "shortcuts_inhibitor" },
+        (reply) => (reply.kind === "set" ? "set" : unexpected(reply)),
+      ),
+    tapOnScreen: (key) =>
+      oneShot(calls, { call: "screen_keyboard_key", key }, (reply) =>
+        reply.kind === "set" ? "set" : unexpected(reply),
+      ),
+    typeOnScreen: (typed) =>
+      oneShot(
+        calls,
+        { call: "screen_keyboard_input", ...wireScreenTyping(typed) },
         (reply) => (reply.kind === "set" ? "set" : unexpected(reply)),
       ),
     unlockRefusals: () =>
@@ -854,6 +923,75 @@ const spawn = (
                 : unexpected(reply),
             );
           }
+        },
+      },
+    );
+  });
+
+/** `n`, or a `RangeError` naming `what` when it is not finite. */
+const finite = (what: string, n: number): number => {
+  if (!Number.isFinite(n)) {
+    throw new RangeError(`${what} must be finite, not ${n}`);
+  }
+  return n;
+};
+
+const lendPointer = (calls: Calls): Promise<Result<LentPointer, SystemError>> =>
+  new Promise((resolve) => {
+    const ended = settled<Result<"given back", SystemError>>();
+    const id = call(
+      calls,
+      { call: "screen_pointer" },
+      {
+        end: (end) => {
+          ended.settle(stopOf(end).map(() => "given back" as const));
+        },
+        event: unexpected,
+        reply: (reply) => {
+          if (reply.kind === "failed") {
+            calls.running.delete(id);
+            resolve(Err(systemError(reply.error)));
+            return;
+          }
+          const send = (input: object) => {
+            calls.host.callSystem(
+              id,
+              JSON.stringify({ call: "screen_pointer_input", input: [input] }),
+            );
+          };
+          resolve(
+            reply.kind === "started"
+              ? Ok({
+                  ended: ended.promise,
+                  giveBack: () => {
+                    calls.host.callSystem(
+                      id,
+                      JSON.stringify({ call: "unwatch" }),
+                    );
+                  },
+                  move: (dx, dy) => {
+                    send({
+                      dx: finite("dx", dx),
+                      dy: finite("dy", dy),
+                      kind: "move",
+                    });
+                  },
+                  press: (button) => {
+                    send({ button, kind: "button", pressed: true });
+                  },
+                  release: (button) => {
+                    send({ button, kind: "button", pressed: false });
+                  },
+                  scroll: (dx, dy) => {
+                    send({
+                      dx: finite("dx", dx),
+                      dy: finite("dy", dy),
+                      kind: "scroll",
+                    });
+                  },
+                })
+              : unexpected(reply),
+          );
         },
       },
     );

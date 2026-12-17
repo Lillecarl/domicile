@@ -45,10 +45,9 @@ Why some requests are allowed:
 - System reads under `/sys`: the user can change nothing there. Only an
   absolute path with no `..` counts. `watch_devices`, which hears the
   kernel's changes to what `/sys` shows, counts too.
-- Lock screen readouts: the calls `system-battery`, `system-backlight`,
-  `system-audio` and `system-bluetooth` make, so a lock screen shows the
-  battery and Bluetooth and sets the brightness and volume. See
-  [Lock screen readouts](#lock-screen-readouts).
+- Lock screen readouts: the calls the shell listed while unlocked, so a lock
+  screen shows the battery and Bluetooth and sets the brightness and volume.
+  See [Lock screen readouts](#lock-screen-readouts).
 - `unwatch`, `close_stdin`, `kill`: they stop what the shell started.
 - `shell_commands`, `window_requests`: they only listen. A page reloaded
   while locked still hears them after unlock. `send_shell` itself is refused.
@@ -56,15 +55,22 @@ Why some requests are allowed:
 - `keymaps`, `select_keymap`: a lock screen shows and switches the keymap the
   passphrase is typed on. The switch reaches the windows too, which take no
   keys while locked.
+- `screen_keyboard`, `screen_keyboard_input`, `screen_keyboard_key`: the
+  on-screen keyboard keeps listening, but its text reaches no editor and its
+  keys are refused while locked.
 
 ## Lock screen readouts
 
-Each call reads state or changes what a laptop's brightness and volume keys
-change, so someone at a locked desktop learns or does nothing more.
-`domicile_host::lock_screen_readouts` lists each one field by field; `reach`
-judges a request `Reach::Readout` only on a full match.
-`platform/core/protocol/wire/lock-screen-readouts.jsonl` records what each
-library sends; the libraries' tests and the allowlist's both check it.
+The shell sets the list with `set_lock_readouts` while unlocked; with none, a
+locked desktop runs no readout. `domicile lock-readouts` prints the list in
+force. The grammar, the rules every list passes and the calls no list can hold
+are in
+[LOCK-READOUTS-FROM-THE-SHELL.md](architecture/LOCK-READOUTS-FROM-THE-SHELL.md).
+`reach` judges a request `Reach::Readout` only on a full match with an entry.
+
+Each library exports `lockScreenReadouts`. Each call reads state or changes
+what a laptop's brightness and volume keys change, so someone at a locked
+desktop learns or does nothing more.
 
 | Library | Call |
 |---|---|
@@ -73,8 +79,8 @@ library sends; the libraries' tests and the allowlist's both check it.
 | `system-audio` | `pactl -f json info`, `list` and `subscribe`; `pactl -- set-sink-volume NAME N` and `set-sink-mute NAME 0\|1` |
 | `system-bluetooth` | BlueZ `GetManagedObjects` on `/`: adapters' power, connected devices and their batteries; a match on every BlueZ signal |
 
-- D-Bus calls are on the system bus only.
-- A spawn has no `cwd` or `stdin`, and exactly the library's `env`:
+- These libraries' D-Bus calls are on the system bus only.
+- A spawn has no `cwd` or `stdin`, and exactly the entry's `env`:
   `LC_ALL=C` for `pactl`.
 - `argv[0]` is looked up on the compositor's `PATH`, like every spawn. The lock
   trusts whatever `pactl` that `PATH` finds.

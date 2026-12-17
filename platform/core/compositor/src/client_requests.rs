@@ -184,6 +184,21 @@ pub enum ClientRequest {
         refresh_mhz: u32,
         scale: Scale,
     },
+    /// The first page became the on-screen keyboard (`on`), or the last
+    /// stopped. `answer` says whether the stand-in connected. See
+    /// [`DomicileCompositor::claim_the_screen_keyboard`].
+    ClaimScreenKeyboard {
+        on: bool,
+        answer: crate::configured_displays::Answer,
+    },
+    /// What a page's on-screen keyboard typed. `answer` says whether an
+    /// editor took it. See [`DomicileCompositor::type_on_screen`].
+    TypeOnScreen {
+        preedit: Option<domicile_protocol::Preedit>,
+        commit: Option<String>,
+        delete: Option<[u32; 2]>,
+        answer: crate::configured_displays::Answer,
+    },
     /// The page switched the keymap. See
     /// [`DomicileCompositor::switch_the_keymap`].
     SelectKeymap {
@@ -934,6 +949,15 @@ impl DomicileCompositor {
                 // The page let go of it while the resize was in flight.
                 Resized::Gone => debug!(id, "resize: a virtual monitor that is gone"),
             },
+            ClientRequest::ClaimScreenKeyboard { on, answer } => {
+                answer.give(self.claim_the_screen_keyboard(on));
+            }
+            ClientRequest::TypeOnScreen {
+                preedit,
+                commit,
+                delete,
+                answer,
+            } => answer.give(self.type_on_screen(preedit, commit, delete)),
             ClientRequest::SelectKeymap { keymap } => self.switch_the_keymap(&keymap),
             ClientRequest::SwitchShortcutsInhibitor { action } => {
                 self.switch_the_shortcuts_inhibitor(action);

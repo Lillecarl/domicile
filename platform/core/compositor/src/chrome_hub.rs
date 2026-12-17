@@ -4,7 +4,7 @@
 use std::ffi::OsString;
 use std::io::Write;
 use std::os::unix::net::UnixStream;
-use std::sync::atomic::AtomicU32;
+use std::sync::atomic::{AtomicBool, AtomicU32};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Instant;
 
@@ -13,6 +13,7 @@ use domicile_host::idle_holds::IdleHolds;
 use domicile_host::idle_watches::IdleWatches;
 use domicile_host::ipc::{apply_chrome_message, to_line};
 use domicile_host::keymaps::Keymaps;
+use domicile_host::screen_keyboard::ScreenKeyboard;
 use domicile_host::shell_commands::ShellCommands;
 use domicile_host::unlock_refusals::UnlockRefusals;
 use domicile_host::window_requests::WindowRequests;
@@ -103,6 +104,13 @@ pub struct ChromeHub {
     /// The pages listening for the lock's refusals, shared by every
     /// connection's `System`. See [`crate::lock`].
     pub unlock_refusals: UnlockRefusals,
+    /// The pages that are the on-screen keyboard, shared by every
+    /// connection's `System`. See [`crate::screen_keyboard`].
+    pub screen_keyboard: ScreenKeyboard,
+    /// Whether an input method other than the on-screen keyboard's holds the
+    /// seat, so a page asking to be the keyboard hears it at once. Set by
+    /// [`crate::text_input`].
+    pub foreign_input_method: AtomicBool,
     /// The pages listening for clients' window requests, shared by every
     /// connection's `System`. The writer thread sends to them; see
     /// [`Outbound::WindowRequest`].
@@ -208,6 +216,8 @@ impl ChromeHub {
             idle_watches,
             idle_holds: IdleHolds::default(),
             unlock_refusals: UnlockRefusals::default(),
+            screen_keyboard: ScreenKeyboard::default(),
+            foreign_input_method: AtomicBool::new(false),
             window_requests: WindowRequests::default(),
             bells: Bells::default(),
             virtual_monitors: VirtualMonitors::default(),

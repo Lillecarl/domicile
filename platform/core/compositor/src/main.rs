@@ -145,6 +145,7 @@ mod protocol_trace;
 mod relative_pointer;
 mod restatement;
 mod scale;
+mod screen_keyboard;
 mod screen_saver;
 mod screencopy;
 mod screens;
@@ -387,6 +388,9 @@ struct DomicileCompositor {
     text_input: text_input::TextInput,
     /// The browser's side of the input method relay. See [`crate::chrome_editor`].
     browser_ime: chrome_editor::BrowserIme,
+    /// The shell's on-screen keyboard, while a page is it. See
+    /// [`crate::screen_keyboard`].
+    screen_keyboard: Option<screen_keyboard::ScreenKeyboard>,
     dmabuf_state: DmabufState,
     /// Kept alive so the zwp_linux_dmabuf_v1 global persists. `None` where EGL
     /// gave us no renderer, in which case the global was never advertised.
@@ -1248,7 +1252,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     });
     // Give chrome connections the lock state (see `answer_on_the_connection`).
     // Safe to set after connections start: the desktop starts unlocked, and
-    // nothing can lock it before the event loop runs.
+    // nothing can lock it before the event loop runs. A list of lock readouts
+    // sent before this waits for it (`setting_lock_readouts_with`).
     hub.lock
         .set(lock.seen())
         .expect("the lock is handed to the hub once, at startup");
@@ -1293,6 +1298,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         vendors,
         text_input,
         browser_ime: Default::default(),
+        screen_keyboard: None,
         dmabuf_state,
         dmabuf_global,
         gpu,

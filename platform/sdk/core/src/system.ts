@@ -225,6 +225,85 @@ export type DbusMatch = {
   member?: string;
 };
 
+/** Which kind of {@link ReadoutWord} a word is. */
+export enum ReadoutWordKind {
+  Is,
+  OneOf,
+  Name,
+  Whole,
+  Under,
+}
+
+/**
+ * What one argument of a {@link LockReadout} may be: exactly a string, one of
+ * several, any non-empty text, a whole number from 0 to a bound, or, only as
+ * a call's destination, a well-known bus name below a prefix that ends in `.`.
+ */
+export const ReadoutWord = {
+  Is: (value: string) => ({ kind: ReadoutWordKind.Is as const, value }),
+  Name: () => ({ kind: ReadoutWordKind.Name as const }),
+  OneOf: (values: readonly string[]) => ({
+    kind: ReadoutWordKind.OneOf as const,
+    values,
+  }),
+  Under: (prefix: string) => ({ kind: ReadoutWordKind.Under as const, prefix }),
+  Whole: (bound: number) => ({ bound, kind: ReadoutWordKind.Whole as const }),
+};
+
+export type ReadoutWord = ReturnType<
+  (typeof ReadoutWord)[keyof typeof ReadoutWord]
+>;
+
+/** A D-Bus method call a {@link LockReadout} lets a locked desktop make. */
+export type ReadoutCall = {
+  bus: Bus;
+  destination: ReadoutWord;
+  path: string;
+  interface: string;
+  member: string;
+  /** Empty, the default, for no arguments. */
+  signature?: string;
+  /** One word per argument of `signature`. */
+  body?: readonly ReadoutWord[];
+};
+
+/** A program a {@link LockReadout} lets a locked desktop run. */
+export type ReadoutSpawn = {
+  argv: readonly ReadoutWord[];
+  /** Only `LANG`, `LC_*` and `TZ`. */
+  env?: Readonly<Record<string, string>>;
+};
+
+/** Which kind of {@link LockReadout} an entry is. */
+export enum LockReadoutKind {
+  Call,
+  Match,
+  Spawn,
+}
+
+/**
+ * One kind of call a locked desktop still runs for its lock screen, and the
+ * arguments it takes. The compositor refuses a list that breaks its rules;
+ * what the rules allow, the list's author answers for. Prefer the lists the
+ * `system-*` libraries export. See
+ * docs/architecture/LOCK-READOUTS-FROM-THE-SHELL.md.
+ */
+export const LockReadout = {
+  Call: (call: ReadoutCall) => ({ call, kind: LockReadoutKind.Call as const }),
+  Match: (match: DbusMatch) => ({
+    kind: LockReadoutKind.Match as const,
+    match,
+  }),
+  Spawn: (spawn: ReadoutSpawn) => ({
+    kind: LockReadoutKind.Spawn as const,
+    spawn,
+  }),
+};
+
+export type LockReadout = ReturnType<
+  (typeof LockReadout)[keyof typeof LockReadout]
+>;
+
 export type DbusSignal = DbusBody & {
   sender: string;
   path: string;

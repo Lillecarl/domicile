@@ -115,6 +115,7 @@ Every change to Domicile passes an automatic security gate that refuses code rea
 - Hidden tabs no longer flash the old theme when you show them.
 - Wi-Fi sign-in pages, as at a hotel, open even on slow networks.
 - Sites that notify often, such as Google Messages, keep their permission to show notifications.
+- Clicking a browser window's Reload or Back button keeps the focus in its page, instead of leaving no window with the focus.
 
 #### Windows
 
@@ -126,6 +127,7 @@ Every change to Domicile passes an automatic security gate that refuses code rea
 - Dragging a group of one tab by its tab rail moves just the tab, so dropping it in another group adds a tab rather than a group inside a tab.
 - A program asking for a password on the console can no longer freeze the desktop.
 - A menu an agent opens in a window you can't see, such as a dropdown on another workspace, no longer shows on your screen.
+- Clicking a taskbar entry and then, at once, another window leaves your typing in the window you clicked last, even on a busy desktop.
 
 #### Sharing and recording
 
@@ -139,6 +141,7 @@ Every change to Domicile passes an automatic security gate that refuses code rea
 - Intel Haswell graphics, such as a Surface Pro 3, show the desk instead of a black screen.
 - Notifications clear when you switch to the window they came from.
 - The lock screen's passphrase field keeps focus, also after you close the lid or switch monitors.
+- What you type at the lock screen goes only to the lock screen, never to a browser window's page behind it, and clicking its background or a button keeps your typing in the passphrase field.
 - Switching workspaces right after login sticks.
 - The overview opens without a hitch the first time, also with an empty bar.
 - An app's tray "Show" item always raises its window, and a headset's play button plays and pauses.

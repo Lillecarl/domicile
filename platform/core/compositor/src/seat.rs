@@ -397,24 +397,26 @@ impl DomicileCompositor {
     /// Also called when the window is focused, not only when the chrome maps,
     /// in case the client had not bound its keyboard the first time and missed
     /// the enter.
+    ///
+    /// An engine that draws on DRM or headless has no toplevel here: the
+    /// keyboard then goes to no surface, and `Host` still hears the move. A
+    /// close relies on that move coming before the close itself, or the
+    /// fallback focus change follows the close and overrides the shell's
+    /// answer to it.
     pub fn focus_chrome(&mut self) {
-        let Some(surface) = self
+        let surface = self
             .chrome_toplevel
             .as_ref()
-            .map(|toplevel| toplevel.wl_surface().clone())
-        else {
-            return;
-        };
+            .map(|toplevel| toplevel.wl_surface().clone());
         let keyboard = self.seat.get_keyboard().unwrap();
-        if keyboard.current_focus().as_ref() == Some(&surface) {
-            return;
+        if keyboard.current_focus() != surface {
+            debug!("the chrome has the window's keyboard");
+            let serial = SERIAL_COUNTER.next_serial();
+            keyboard.set_focus(self, surface, serial);
         }
-        debug!("the chrome has the window's keyboard");
-        let serial = SERIAL_COUNTER.next_serial();
-        keyboard.set_focus(self, Some(surface), serial);
         // Update `Host` too, or `keyboard_target` would name a window that no
         // longer has the keyboard. Clicks on the desktop go through
-        // `focus_pointed_at`, not here.
+        // `focus_pointed_at`, not here. Unchanged, it tells no chrome.
         broadcast_focus_decision(&self.hub, ChromeMessage::FocusChrome);
     }
 

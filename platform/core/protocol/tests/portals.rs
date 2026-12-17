@@ -738,6 +738,7 @@ fn the_shell_answers_its_own_recording_with_a_microphone() {
     assert_eq!(
         serde_json::from_str::<PortalAnswer>(named).expect("the SDK's own wire form"),
         PortalAnswer::ScreenCast {
+            silent: false,
             sources: sources.clone(),
             microphone: Some(RecordMicrophone {
                 node: Some("alsa_input.usb-mic".into()),
@@ -749,6 +750,7 @@ fn the_shell_answers_its_own_recording_with_a_microphone() {
     assert_eq!(
         serde_json::from_str::<PortalAnswer>(default).expect("the SDK's own wire form"),
         PortalAnswer::ScreenCast {
+            silent: false,
             sources,
             microphone: Some(RecordMicrophone {
                 node: None,
@@ -767,6 +769,7 @@ fn the_shell_answers_its_own_recording_with_how_long_it_records() {
     assert_eq!(
         serde_json::from_str::<PortalAnswer>(line).expect("the SDK's own wire form"),
         PortalAnswer::ScreenCast {
+            silent: false,
             sources: vec![CastPick::Monitor {
                 name: "drm-1".into(),
             }],
@@ -780,6 +783,7 @@ fn the_shell_answers_its_own_recording_with_how_long_it_records() {
 fn the_shell_answers_a_screen_cast_with_the_sources_picked() {
     let line = r#"{"type":"answer_portal_request","id":2,"answer":{"kind":"screen_cast","sources":[{"type":"window","id":"app-3"},{"type":"browser_window","id":"7","title":"Meet"},{"type":"browser_window","id":"8","title":"Docs","area":{"x":1,"y":2,"width":3,"height":4}},{"type":"monitor","name":"drm-1"},{"type":"region","position":[10,-20],"size":[300,200]}]}}"#;
     let answer = PortalAnswer::ScreenCast {
+        silent: false,
         sources: vec![
             CastPick::Window {
                 id: "app-3".into(),

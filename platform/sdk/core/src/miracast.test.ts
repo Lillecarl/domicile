@@ -105,6 +105,8 @@ class FakeService {
   }
 }
 
+const LOUD = { silent: false };
+
 describe("miracastCast", () => {
   it("lists the service's TVs, at 1080p30, as they change", async () => {
     const service = new FakeService();
@@ -147,9 +149,20 @@ describe("miracastCast", () => {
     expect(heard).toEqual([[]]);
   });
 
+  it("refuses a silent cast: the service always sends the desk's sound", async () => {
+    const service = new FakeService();
+
+    expect(
+      await miracastCast(service).send("p2p:/peer/1", { silent: true }),
+    ).toStrictEqual(
+      Err("A Miracast TV plays the desk's sound: it cannot cast silently"),
+    );
+    expect(service.calls).toEqual([]);
+  });
+
   it("casts once the TV plays, and stops it", async () => {
     const service = new FakeService();
-    const sending = miracastCast(service).send("p2p:/peer/1");
+    const sending = miracastCast(service).send("p2p:/peer/1", LOUD);
     await settle();
     service.emit("Started", ["cast-0"]);
     const sent = await sending;
@@ -169,7 +182,7 @@ describe("miracastCast", () => {
 
   it("says why a cast never played", async () => {
     const service = new FakeService();
-    const sending = miracastCast(service).send("p2p:/peer/1");
+    const sending = miracastCast(service).send("p2p:/peer/1", LOUD);
     await settle();
     service.emit("Ended", ["cast-0", "the TV didn't accept the connection"]);
 
@@ -180,7 +193,7 @@ describe("miracastCast", () => {
 
   it("ends when the service says the cast ended", async () => {
     const service = new FakeService();
-    const sending = miracastCast(service).send("p2p:/peer/1");
+    const sending = miracastCast(service).send("p2p:/peer/1", LOUD);
     await settle();
     service.emit("Started", ["cast-0"]);
     const heard: string[] = [];
@@ -205,7 +218,7 @@ describe("miracastCast", () => {
     const service = new FakeService();
     service.missing = true;
 
-    expect(await miracastCast(service).send("p2p:/peer/1")).toStrictEqual(
+    expect(await miracastCast(service).send("p2p:/peer/1", LOUD)).toStrictEqual(
       Err("Miracast isn't available on this computer"),
     );
   });
@@ -217,7 +230,7 @@ describe("miracastCast", () => {
       message: "org.freedesktop.DBus.Error.InvalidArgs: the TV is gone",
     });
 
-    expect(await miracastCast(service).send("p2p:/peer/1")).toStrictEqual(
+    expect(await miracastCast(service).send("p2p:/peer/1", LOUD)).toStrictEqual(
       Err("the TV is gone"),
     );
   });

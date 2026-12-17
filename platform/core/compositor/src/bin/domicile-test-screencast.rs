@@ -108,6 +108,7 @@ fn run(socket: &Path, wanted: &Wanted) -> Result<(), String> {
         .say(&ChromeMessage::AnswerPortalRequest {
             id,
             answer: PortalAnswer::ScreenCast {
+                silent: false,
                 sources: vec![pick],
                 microphone: None,
                 seconds: None,

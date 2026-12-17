@@ -116,6 +116,7 @@ pub fn for_the_shell(queue: &Queue, recordings: &Recordings) -> Result<PathBuf, 
         PortalAnswer::ScreenCast {
             sources,
             microphone,
+            silent: false,
         } => match chosen(&sources, &open, &selected) {
             Some(picked) => (picked, microphone),
             None => return Err(other(format!("{sources:?} cannot be recorded"))),
@@ -371,6 +372,7 @@ mod tests {
             self.queue.answer(
                 asked.id,
                 PortalAnswer::ScreenCast {
+                    silent: false,
                     sources: vec![pick],
                     microphone,
                 },

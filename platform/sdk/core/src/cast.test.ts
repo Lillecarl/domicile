@@ -47,6 +47,7 @@ const display = (name: string): DomicileDisplay => ({
 class FakeBackend implements CastBackend {
   readonly appId = "";
   readonly sent: string[] = [];
+  readonly silent: boolean[] = [];
   readonly stopped: string[] = [];
   readonly #replies: ((reply: Result<Sending, string>) => void)[] = [];
   readonly #ends: (() => void)[] = [];
@@ -56,8 +57,12 @@ class FakeBackend implements CastBackend {
     return () => undefined;
   }
 
-  send(targetId: string): Promise<Result<Sending, string>> {
+  send(
+    targetId: string,
+    { silent }: { silent: boolean },
+  ): Promise<Result<Sending, string>> {
     this.sent.push(targetId);
+    this.silent.push(silent);
     return new Promise((resolve) => {
       this.#replies.push(resolve);
     });
@@ -188,6 +193,24 @@ describe("casting", () => {
         claimCastRequest(desktop(fake.host), screenCast("", ["left"])),
       ).toEqual({
         kind: CastClaimKind.Pick,
+        silent: false,
+        to: "Living Room TV",
+      });
+    });
+
+    it("has the share picker answer silently for a silent cast", async () => {
+      const { cast, fake } = desk();
+      const backend = new FakeBackend();
+      void cast.start(backend, TV, CastMode.Pick, { silent: true });
+      await settle();
+
+      expect(backend.silent).toEqual([true]);
+
+      expect(
+        claimCastRequest(desktop(fake.host), screenCast("", ["left"])),
+      ).toEqual({
+        kind: CastClaimKind.Pick,
+        silent: true,
         to: "Living Room TV",
       });
     });
@@ -228,7 +251,11 @@ describe("casting", () => {
           desktop(fake.host),
           screenCast("org.chromium", ["left"]),
         ),
-      ).toEqual({ kind: CastClaimKind.Pick, to: "Living Room TV" });
+      ).toEqual({
+        kind: CastClaimKind.Pick,
+        silent: false,
+        to: "Living Room TV",
+      });
     });
 
     it("lists the cast once the TV takes it, until it stops", async () => {
@@ -300,6 +327,30 @@ describe("casting", () => {
             size: [1920, 1080],
           }),
         ]),
+        kind: CastClaimKind.Answered,
+      });
+    });
+
+    it("answers with the monitor, silently, for a silent cast", async () => {
+      const { cast, fake } = desk();
+      fake.set({ displays: [display("left"), display("virtual-1")] });
+      void cast.start(new FakeBackend(), TV, CastMode.Extend, { silent: true });
+      await settle();
+
+      expect(
+        claimCastRequest(desktop(fake.host), screenCast("", ["virtual-1"])),
+      ).toEqual({
+        answer: PortalAnswer.ScreenCast(
+          [
+            CastSource.Monitor({
+              description: "",
+              name: "virtual-1",
+              size: [1920, 1080],
+            }),
+          ],
+          undefined,
+          true,
+        ),
         kind: CastClaimKind.Answered,
       });
     });
@@ -470,15 +521,19 @@ describe("casting", () => {
 });
 
 /** The engine's TVs, whose casts the test settles. */
-const engine = () => {
+const LOUD = { silent: false };
+
+const engine = (mode?: CastTarget["mode"]) => {
   const fake = new FakeDomicileHost();
   const { googleCast } = desktop(fake.host);
   const started: string[] = [];
+  const silent: (boolean | undefined)[] = [];
   const stopped: string[] = [];
   const replies: ((reply: Result<string, string>) => void)[] = [];
   const cast: GoogleCast = {
-    cast: (id) => {
+    cast: (id, options) => {
       started.push(id);
+      silent.push(options?.silent);
       const { promise, resolve } =
         Promise.withResolvers<Result<string, string>>();
       replies.push(resolve);
@@ -495,7 +550,14 @@ const engine = () => {
   const sinks = (...listed: DomicileCastSink[]) => {
     fake.set({ castSinks: listed });
   };
-  return { backend: engineCast(cast), replies, sinks, started, stopped };
+  return {
+    backend: engineCast(cast, mode),
+    replies,
+    silent,
+    sinks,
+    started,
+    stopped,
+  };
 };
 
 const sink = (route: string | null = null): DomicileCastSink => ({
@@ -516,13 +578,33 @@ describe("engineCast", () => {
     expect(heard).toEqual([[], [TV]]);
   });
 
+  it("lists the engine's TVs at the mode it was given", () => {
+    const mode = { height: 720, refreshMhz: 30_000, width: 1280 };
+    const { backend, sinks } = engine(mode);
+    const heard: (readonly CastTarget[])[] = [];
+    backend.watchTargets((targets) => {
+      heard.push(targets);
+    });
+    sinks(sink());
+
+    expect(heard).toEqual([[], [{ ...TV, mode }]]);
+  });
+
   it("claims any app's request: the engine's capture names none it picks", () => {
     expect(engine().backend.appId).toBeUndefined();
   });
 
+  it("asks the engine for a cast with no sound", () => {
+    const { backend, silent } = engine();
+    void backend.send("tv-1", { silent: true });
+    void backend.send("tv-1", LOUD);
+
+    expect(silent).toEqual([true, false]);
+  });
+
   it("casts to the TV, and stops its route", async () => {
     const { backend, replies, started, stopped } = engine();
-    const sending = backend.send("tv-1");
+    const sending = backend.send("tv-1", LOUD);
     replies[0]?.(Ok("route-1"));
     const sent = await sending;
     sent.match({
@@ -538,7 +620,7 @@ describe("engineCast", () => {
 
   it("says why the TV refused", async () => {
     const { backend, replies } = engine();
-    const sending = backend.send("tv-1");
+    const sending = backend.send("tv-1", LOUD);
     replies[0]?.(Err("The TV did not take the cast"));
 
     expect(await sending).toStrictEqual(Err("The TV did not take the cast"));
@@ -546,7 +628,7 @@ describe("engineCast", () => {
 
   it("ends once the TV's route goes, whether listed before or after", async () => {
     const { backend, replies, sinks } = engine();
-    const sending = backend.send("tv-1");
+    const sending = backend.send("tv-1", LOUD);
     sinks(sink("route-1"));
     replies[0]?.(Ok("route-1"));
     let ended = false;
@@ -569,7 +651,7 @@ describe("engineCast", () => {
 
   it("does not end before the list first names the route", async () => {
     const { backend, replies, sinks } = engine();
-    const sending = backend.send("tv-1");
+    const sending = backend.send("tv-1", LOUD);
     replies[0]?.(Ok("route-1"));
     let ended = false;
     (await sending).match({

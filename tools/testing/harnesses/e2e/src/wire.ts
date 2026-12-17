@@ -1168,6 +1168,7 @@ export const portalAnswerSchema = z.union([
     microphone: recordMicrophoneSchema
       .nullish()
       .transform((value) => value ?? undefined),
+    silent: z.boolean().optional(),
     sources: z.array(castPickSchema),
   }),
   z.object({

@@ -85,6 +85,7 @@ const heldCasting = () => {
       const cast: Running = {
         backend,
         mode,
+        silent: false,
         stop: () => {
           stopped.push(target.id);
         },

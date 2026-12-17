@@ -1444,12 +1444,12 @@ export type DomicileHost = {
   ): void;
   /**
    * Casts the desktop to TV `id`: its picture is what the desktop's ScreenCast
-   * portal picks, which asks this page, and its sound is the desktop's.
-   * Resolves with the cast's route, which the TV's `route` shows from the
-   * next `castsinkschanged`, once the TV takes it. Rejects with an
-   * OperationError saying why, in words to show, when it does not.
+   * portal picks, which asks this page, and its sound is the desktop's, or
+   * none when `silent`. Resolves with the cast's route, which the TV's `route`
+   * shows from the next `castsinkschanged`, once the TV takes it. Rejects with
+   * an OperationError saying why, in words to show, when it does not.
    */
-  startCasting(id: string): Promise<string>;
+  startCasting(id: string, silent?: boolean): Promise<string>;
   /**
    * Stops cast `route`; its TV's `route` is null in the next
    * `castsinkschanged`. An unknown route does nothing.

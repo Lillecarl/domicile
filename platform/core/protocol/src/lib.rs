@@ -2521,10 +2521,17 @@ pub enum PortalAnswer {
     /// The user picked these sources in a [`PortalKind::ScreenCast`], and,
     /// for the shell's own recording, a microphone to record beside them.
     /// An application's cast takes no microphone.
+    ///
+    /// A `silent` cast carries no sound, whatever its sources play: a shell
+    /// sends the picture of a desk whose sound plays elsewhere, such as on a
+    /// room's speaker beside the TV. The shell's own recording is never
+    /// silent.
     ScreenCast {
         sources: Vec<CastPick>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         microphone: Option<RecordMicrophone>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        silent: bool,
     },
     /// The printer the user picked in a [`PortalKind::Print`], one of its
     /// `printers`, and the options.

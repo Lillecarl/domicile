@@ -42,10 +42,12 @@ describe("googleCast", () => {
     const fake = new FakeDomicileHost();
     const { googleCast: cast } = desktop(fake.host);
     void cast.cast("tv-1");
+    void cast.cast("tv-2", { silent: true });
     cast.stop("route-1");
 
     expect(fake.calls).toStrictEqual([
-      ["startCasting", "tv-1"],
+      ["startCasting", "tv-1", false],
+      ["startCasting", "tv-2", true],
       ["stopCasting", "route-1"],
     ]);
   });

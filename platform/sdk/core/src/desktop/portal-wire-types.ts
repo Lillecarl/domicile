@@ -133,6 +133,7 @@ export type PortalAnswer =
   | {
       kind: "screen_cast";
       microphone?: RecordMicrophone | null | undefined;
+      silent?: boolean | undefined;
       sources: CastPick[];
     }
   | {

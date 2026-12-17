@@ -3500,6 +3500,166 @@ mod dbus {
     }
 }
 
+/// The user's pointer, lent to a page that draws a touchpad.
+mod lent_pointer {
+    use std::sync::mpsc::Sender;
+
+    use domicile_host::system::PointerLease;
+    use domicile_protocol::{Delta, PointerButton, PointerInput, SystemEnd};
+
+    use super::*;
+
+    fn by(dx: f64, dy: f64) -> PointerInput {
+        PointerInput::Move {
+            dx: Delta::try_from(dx).unwrap(),
+            dy: Delta::try_from(dy).unwrap(),
+        }
+    }
+
+    /// Says on `sent` what it is sent, and on `gone` when it drops, as the
+    /// compositor lets go of its buttons.
+    struct Lease {
+        sent: Sender<Vec<PointerInput>>,
+        gone: Sender<()>,
+    }
+
+    impl PointerLease for Lease {
+        fn send(&self, input: &[PointerInput]) {
+            self.sent.send(input.to_vec()).unwrap();
+        }
+    }
+
+    impl Drop for Lease {
+        fn drop(&mut self) {
+            // A test that ends with the pointer lent has stopped listening.
+            let _ = self.gone.send(());
+        }
+    }
+
+    struct Lent {
+        sent: Receiver<Vec<PointerInput>>,
+        gone: Receiver<()>,
+    }
+
+    fn lending(system: System) -> (System, Lent) {
+        let (sent_one, sent) = channel();
+        let (dropped, gone) = channel();
+        let system = system.lending_the_pointer_with(move || {
+            Ok(Box::new(Lease {
+                sent: sent_one.clone(),
+                gone: dropped.clone(),
+            }))
+        });
+        (system, Lent { sent, gone })
+    }
+
+    #[test]
+    fn a_page_moves_and_clicks_the_pointer_until_it_stops() {
+        let (system, heard) = system_in(&std::env::temp_dir());
+        let (system, lent) = lending(system);
+
+        system.handle(1, SystemRequest::ScreenPointer);
+        assert_eq!(reply(&heard, 1), SystemReply::Started);
+
+        let click = [
+            by(12.5, -3.0),
+            PointerInput::Button {
+                button: PointerButton::Left,
+                pressed: true,
+            },
+            PointerInput::Button {
+                button: PointerButton::Left,
+                pressed: false,
+            },
+        ];
+        assert_eq!(
+            system.handle(
+                1,
+                SystemRequest::ScreenPointerInput {
+                    input: click.to_vec()
+                }
+            ),
+            Handled::Done
+        );
+        assert_eq!(lent.sent.recv().unwrap(), click.to_vec());
+        assert!(lent.gone.try_recv().is_err(), "lent while it runs");
+
+        system.handle(1, SystemRequest::Unwatch);
+
+        assert_eq!(
+            next(&heard),
+            HostMessage::SystemEnd {
+                id: 1,
+                end: SystemEnd::Stopped,
+            }
+        );
+        lent.gone.recv().unwrap();
+    }
+
+    #[test]
+    fn a_page_that_goes_away_gives_the_pointer_back() {
+        let (system, heard) = system_in(&std::env::temp_dir());
+        let (system, lent) = lending(system);
+        system.handle(1, SystemRequest::ScreenPointer);
+        reply(&heard, 1);
+
+        drop(system);
+
+        lent.gone.recv().unwrap();
+    }
+
+    #[test]
+    fn input_with_no_pointer_lent_reaches_nothing() {
+        let (system, _heard) = system_in(&std::env::temp_dir());
+        let (system, lent) = lending(system);
+
+        assert_eq!(
+            system.handle(
+                1,
+                SystemRequest::ScreenPointerInput {
+                    input: vec![by(1.0, 1.0)]
+                }
+            ),
+            Handled::NothingRunning
+        );
+        assert!(lent.sent.try_recv().is_err());
+    }
+
+    #[test]
+    fn a_desktop_that_lends_no_pointer_says_so() {
+        let (system, heard) = system_in(&std::env::temp_dir());
+
+        system.handle(1, SystemRequest::ScreenPointer);
+
+        let SystemReply::Failed { error } = reply(&heard, 1) else {
+            panic!("lent a pointer it has not got");
+        };
+        assert_eq!(error.message, "this desktop lends no pointer");
+    }
+
+    /// It clicks whatever is under the pointer, so the lock refuses it and
+    /// an app never gets it.
+    #[test]
+    fn the_pointer_acts_and_is_the_shells_alone() {
+        let input = SystemRequest::ScreenPointerInput {
+            input: vec![by(1.0, 0.0)],
+        };
+        assert_eq!(reach(&SystemRequest::ScreenPointer), Reach::Acts);
+        assert_eq!(reach(&input), Reach::Acts);
+        let Some(HostMessage::SystemReply {
+            reply: SystemReply::Failed { error },
+            ..
+        }) = locked_out(1, &SystemRequest::ScreenPointer)
+        else {
+            panic!("lent while locked");
+        };
+        assert_eq!(error.kind, SystemErrorKind::Locked);
+        assert_eq!(locked_out(1, &input), None, "dropped, not answered");
+        assert!(refused_to_an_app(1, &SystemRequest::ScreenPointer).is_some());
+        assert!(refused_to_an_app(1, &input).is_some());
+    }
+}
+
 /// Virtual monitors a page adds to cast the desk to a TV.
 mod virtual_monitors {
     use std::sync::mpsc::Sender;

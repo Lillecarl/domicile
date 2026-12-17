@@ -11,7 +11,8 @@ use std::time::Instant;
 use domicile_host::ipc::{apply_chrome_message, parse_chrome, to_line};
 use domicile_host::screen_keyboard::Typed;
 use domicile_host::system::{
-    locked_out, reach, refused_to_an_app, AgentTold, Agents, AskingAgent, Handled, LetIn, System,
+    locked_out, reach, refused_to_an_app, AgentTold, Agents, AskingAgent, Handled, LetIn,
+    PointerLease, System,
 };
 use domicile_launch::handshake::Handshake;
 use domicile_protocol::{
@@ -28,7 +29,7 @@ use crate::chrome_hub::{broadcast_focus_request, Chrome, ChromeHub};
 use crate::client_requests::ClientRequest;
 use crate::config_overrides::ConfigChange;
 use crate::configured_displays::Answer;
-use crate::emulated_input::{steps, Step};
+use crate::emulated_input::{steps, LentPointer, Step};
 use crate::grepped;
 use crate::keymap::Keyboard;
 use crate::lock::Asked;
@@ -394,6 +395,22 @@ fn read_chrome_messages(
     })
     .sharing_window_requests(hub.window_requests.clone())
     .sharing_bells(hub.bells.clone())
+    .lending_the_pointer_with({
+        let hub = hub.clone();
+        move || {
+            if hub.the_desk_is_locked() {
+                return Err(SystemError {
+                    kind: SystemErrorKind::Locked,
+                    message: "the desktop is locked".into(),
+                });
+            }
+            let eis = hub.eis.get().ok_or_else(|| SystemError {
+                kind: SystemErrorKind::Other,
+                message: "the desktop takes no input yet".into(),
+            })?;
+            Ok(Box::new(LentPointer(eis.emulate())) as Box<dyn PointerLease>)
+        }
+    })
     .adding_virtual_monitors_with({
         let hub = hub.clone();
         move |wanted| {

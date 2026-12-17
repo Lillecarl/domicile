@@ -206,6 +206,7 @@ const CALLS: {
   "pictureInPicture.seek": Returns.Nothing,
   "pointer.confine": Returns.Promise,
   "pointer.follow": Returns.Nothing,
+  "pointer.lend": Returns.Promise,
   "pointer.position": Returns.Promise,
   "pointer.warp": Returns.Nothing,
   "portals.agents": Returns.Promise,

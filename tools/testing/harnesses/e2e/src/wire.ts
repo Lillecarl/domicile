@@ -861,6 +861,31 @@ export const windowStateSchema = z.enum([
  */
 export const scaleSchema = z.number();
 
+/**
+ * A distance in logical pixels. Always finite: a message with any other
+ * distance does not parse.
+ */
+export const deltaSchema = z.number();
+
+/** One event of a [`SystemRequest::ScreenPointerInput`]. */
+export const pointerInputSchema = z.union([
+  z.object({
+    dx: deltaSchema,
+    dy: deltaSchema,
+    kind: z.literal("move"),
+  }),
+  z.object({
+    button: pointerButtonSchema,
+    kind: z.literal("button"),
+    pressed: z.boolean(),
+  }),
+  z.object({
+    dx: deltaSchema,
+    dy: deltaSchema,
+    kind: z.literal("scroll"),
+  }),
+]);
+
 /** Which keymap [`SystemRequest::SelectKeymap`] switches to. */
 export const keymapChoiceSchema = z.union([
   z.object({
@@ -1128,6 +1153,13 @@ export const systemRequestSchema = z.union([
     refresh_mhz: z.number().int().min(0).max(4_294_967_295),
     scale: scaleSchema.prefault(1),
     width: z.number().int().min(0).max(4_294_967_295),
+  }),
+  z.object({
+    call: z.literal("screen_pointer"),
+  }),
+  z.object({
+    call: z.literal("screen_pointer_input"),
+    input: z.array(pointerInputSchema),
   }),
   z.object({
     agent: z.string(),

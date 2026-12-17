@@ -36,9 +36,9 @@ use std::time::{Duration, UNIX_EPOCH};
 
 use domicile_protocol::{
     named_window, AgentReach, Bus, DirEntry, FileType, FilledPassword, FilledUsername, HostMessage,
-    InhibitorAction, KeymapChoice, KnownAgents, PreviewedWindow, Scale, ScriptedRecording, Signal,
-    Stream, SystemEnd, SystemError, SystemErrorKind, SystemEvent, SystemReply, SystemRequest,
-    TextField, WindowState,
+    InhibitorAction, KeymapChoice, KnownAgents, PointerInput, PreviewedWindow, Scale,
+    ScriptedRecording, Signal, Stream, SystemEnd, SystemError, SystemErrorKind, SystemEvent,
+    SystemReply, SystemRequest, TextField, WindowState,
 };
 use domicile_xdg::base_dirs::process_env;
 use domicile_xdg::opening::Places;
@@ -159,6 +159,8 @@ pub struct System {
     shortcuts_inhibitor: Option<ShortcutsInhibitor>,
     /// Adds virtual monitors; `None` on a system that adds none.
     add_virtual_monitor: Option<AddVirtualMonitor>,
+    /// Lends the user's pointer; `None` on a system that lends none.
+    lend_pointer: Option<LendPointer>,
     /// Lets agents in; `None` on a system that lets none in.
     agents: Option<Arc<dyn Agents>>,
     /// Sets every monitor's white point; `None` on a system that sets none.
@@ -201,6 +203,16 @@ pub struct AddedMonitor {
     pub output: String,
     /// Removes the monitor when dropped.
     pub lease: Box<dyn MonitorLease>,
+}
+
+/// Lends the user's pointer to a page. See [`SystemRequest::ScreenPointer`].
+pub type LendPointer = Arc<dyn Fn() -> Result<Box<dyn PointerLease>, SystemError> + Send + Sync>;
+
+/// The user's pointer, lent to a page. Dropping it lets go of every button it
+/// holds.
+pub trait PointerLease: Send {
+    /// Sends `input`, in order. See [`SystemRequest::ScreenPointerInput`].
+    fn send(&self, input: &[PointerInput]);
 }
 
 /// A page's hold on its virtual monitor, which removes it when dropped.
@@ -385,6 +397,9 @@ enum Running {
     Listening(Listener),
     /// The page's virtual monitor, removed when this drops.
     VirtualMonitor(Box<dyn MonitorLease>),
+    /// The user's pointer, lent to the page; its buttons come up when this
+    /// drops.
+    Pointer(Box<dyn PointerLease>),
     /// The agent the page let in, taken off the shell's list when this drops.
     Agent(Box<dyn AgentLease>),
 }
@@ -506,6 +521,8 @@ pub fn reach(request: &SystemRequest) -> Reach {
         | SystemRequest::CompleteShell { .. }
         | SystemRequest::OpenLink { .. }
         | SystemRequest::VirtualMonitor { .. }
+        | SystemRequest::ScreenPointer
+        | SystemRequest::ScreenPointerInput { .. }
         | SystemRequest::Agent { .. }
         | SystemRequest::AgentDid { .. }
         | SystemRequest::Agents
@@ -559,6 +576,7 @@ pub fn locked_out(id: u32, request: &SystemRequest) -> Option<HostMessage> {
         | SystemRequest::WindowRequests
         | SystemRequest::Bells
         | SystemRequest::VirtualMonitor { .. }
+        | SystemRequest::ScreenPointer
         | SystemRequest::Agent { .. }
         | SystemRequest::Agents
         | SystemRequest::StopAgent { .. }
@@ -578,6 +596,7 @@ pub fn locked_out(id: u32, request: &SystemRequest) -> Option<HostMessage> {
         | SystemRequest::CloseStdin
         | SystemRequest::Kill { .. }
         | SystemRequest::ResizeVirtualMonitor { .. }
+        | SystemRequest::ScreenPointerInput { .. }
         | SystemRequest::AgentDid { .. } => None,
     }
 }
@@ -637,6 +656,8 @@ pub fn refused_to_an_app(id: u32, request: &SystemRequest) -> Option<HostMessage
         | SystemRequest::Bells
         | SystemRequest::VirtualMonitor { .. }
         | SystemRequest::ResizeVirtualMonitor { .. }
+        | SystemRequest::ScreenPointer
+        | SystemRequest::ScreenPointerInput { .. }
         | SystemRequest::Agent { .. }
         | SystemRequest::AgentDid { .. }
         | SystemRequest::Agents
@@ -690,6 +711,7 @@ impl System {
             window_requests: WindowRequests::default(),
             bells: Bells::default(),
             add_virtual_monitor: None,
+            lend_pointer: None,
             agents: None,
             keymaps: Keymaps::default(),
             select_keymap: None,
@@ -815,6 +837,15 @@ impl System {
         add: impl Fn(VirtualMonitor) -> Result<AddedMonitor, SystemError> + Send + Sync + 'static,
     ) -> System {
         self.add_virtual_monitor = Some(Arc::new(add));
+        self
+    }
+
+    /// This system, lending the user's pointer through `lend`.
+    pub fn lending_the_pointer_with(
+        mut self,
+        lend: impl Fn() -> Result<Box<dyn PointerLease>, SystemError> + Send + Sync + 'static,
+    ) -> System {
+        self.lend_pointer = Some(Arc::new(lend));
         self
     }
 
@@ -1178,6 +1209,15 @@ impl System {
                         drop(lease);
                         Handled::Done
                     }
+                    Some(Running::Pointer(lease)) => {
+                        (self.tell)(HostMessage::SystemEnd {
+                            id,
+                            end: SystemEnd::Stopped,
+                        });
+                        drop(running);
+                        drop(lease);
+                        Handled::Done
+                    }
                     Some(Running::Agent(lease)) => {
                         (self.tell)(HostMessage::SystemEnd {
                             id,
@@ -1517,6 +1557,38 @@ impl System {
                 };
                 (self.tell)(HostMessage::SystemReply { id, reply });
                 Handled::Done
+            }
+            SystemRequest::ScreenPointer => {
+                let mut running = self.running.lock().unwrap();
+                let reply = match (running.entry(id), &self.lend_pointer) {
+                    (Entry::Occupied(_), _) => failed(error_of(io::Error::new(
+                        io::ErrorKind::InvalidInput,
+                        format!("{id} is already running"),
+                    ))),
+                    (Entry::Vacant(_), None) => failed(SystemError {
+                        kind: SystemErrorKind::Other,
+                        message: "this desktop lends no pointer".into(),
+                    }),
+                    (Entry::Vacant(vacant), Some(lend)) => match lend() {
+                        Ok(lease) => {
+                            vacant.insert(Running::Pointer(lease));
+                            SystemReply::Started
+                        }
+                        Err(error) => failed(error),
+                    },
+                };
+                (self.tell)(HostMessage::SystemReply { id, reply });
+                Handled::Done
+            }
+            SystemRequest::ScreenPointerInput { input } => {
+                match self.running.lock().unwrap().get(&id) {
+                    Some(Running::Pointer(lease)) => {
+                        lease.send(&input);
+                        Handled::Done
+                    }
+                    Some(_) => Handled::Malformed,
+                    None => Handled::NothingRunning,
+                }
             }
             SystemRequest::Agent {
                 agent,
@@ -2240,6 +2312,7 @@ impl Drop for System {
                 }
                 Running::Listening(listener) => drop(listener),
                 Running::VirtualMonitor(lease) => drop(lease),
+                Running::Pointer(lease) => drop(lease),
                 Running::Agent(lease) => drop(lease),
             }
         }

@@ -40,6 +40,7 @@ import type {
   FoundIcon,
   IconQuery,
   InstalledApp,
+  LentPointer,
   Listening,
   Openers,
   Ran,
@@ -330,6 +331,14 @@ export type System = {
     mode: VirtualMonitorMode,
   ) => Promise<Result<VirtualMonitor, SystemError>>;
   /**
+   * Borrow the user's pointer, as a touchpad the page draws does. It lasts
+   * until given back, or until the page goes away; either lets go of every
+   * button it holds. Fails {@link SystemErrorKind.Locked} while the desktop is
+   * locked, and its input is dropped while it is. See
+   * docs/architecture/SCREEN-POINTER.md.
+   */
+  lendPointer: () => Promise<Result<LentPointer, SystemError>>;
+  /**
    * Hear `input.keyboard`'s keymaps and the one the desktop types on, at once
    * and on each switch or reload. Allowed while the desktop is locked.
    */
@@ -565,6 +574,7 @@ export const system = (host: SystemHost): System => {
             }
           : unexpected(event),
       ),
+    lendPointer: () => lendPointer(calls),
     loginForm: (appId) =>
       oneShot(calls, { app_id: appId, call: "login_form" }, (reply) =>
         reply.kind === "login_form" ? loginFormOf(reply) : unexpected(reply),
@@ -935,6 +945,75 @@ const spawn = (
                 : unexpected(reply),
             );
           }
+        },
+      },
+    );
+  });
+
+/** `n`, or a `RangeError` naming `what` when it is not finite. */
+const finite = (what: string, n: number): number => {
+  if (!Number.isFinite(n)) {
+    throw new RangeError(`${what} must be finite, not ${n}`);
+  }
+  return n;
+};
+
+const lendPointer = (calls: Calls): Promise<Result<LentPointer, SystemError>> =>
+  new Promise((resolve) => {
+    const ended = settled<Result<"given back", SystemError>>();
+    const id = call(
+      calls,
+      { call: "screen_pointer" },
+      {
+        end: (end) => {
+          ended.settle(stopOf(end).map(() => "given back" as const));
+        },
+        event: unexpected,
+        reply: (reply) => {
+          if (reply.kind === "failed") {
+            calls.running.delete(id);
+            resolve(Err(systemError(reply.error)));
+            return;
+          }
+          const send = (input: object) => {
+            calls.host.callSystem(
+              id,
+              JSON.stringify({ call: "screen_pointer_input", input: [input] }),
+            );
+          };
+          resolve(
+            reply.kind === "started"
+              ? Ok({
+                  ended: ended.promise,
+                  giveBack: () => {
+                    calls.host.callSystem(
+                      id,
+                      JSON.stringify({ call: "unwatch" }),
+                    );
+                  },
+                  move: (dx, dy) => {
+                    send({
+                      dx: finite("dx", dx),
+                      dy: finite("dy", dy),
+                      kind: "move",
+                    });
+                  },
+                  press: (button) => {
+                    send({ button, kind: "button", pressed: true });
+                  },
+                  release: (button) => {
+                    send({ button, kind: "button", pressed: false });
+                  },
+                  scroll: (dx, dy) => {
+                    send({
+                      dx: finite("dx", dx),
+                      dy: finite("dy", dy),
+                      kind: "scroll",
+                    });
+                  },
+                })
+              : unexpected(reply),
+          );
         },
       },
     );

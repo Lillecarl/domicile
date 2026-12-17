@@ -3384,6 +3384,11 @@
         "size"
       ]
     },
+    "Delta": {
+      "description": "A distance in logical pixels. Always finite: a message with any other\ndistance does not parse.",
+      "type": "number",
+      "format": "double"
+    },
     "DeskRect": {
       "description": "A rectangle of the desktop, in logical pixels.",
       "type": "object",
@@ -6923,6 +6928,73 @@
         }
       ]
     },
+    "PointerInput": {
+      "description": "One event of a [`SystemRequest::ScreenPointerInput`].",
+      "oneOf": [
+        {
+          "description": "Move the pointer by `dx`, `dy` logical pixels. The desk applies no\nacceleration: the page sends the motion it wants.",
+          "type": "object",
+          "properties": {
+            "dx": {
+              "$ref": "#/$defs/Delta"
+            },
+            "dy": {
+              "$ref": "#/$defs/Delta"
+            },
+            "kind": {
+              "type": "string",
+              "const": "move"
+            }
+          },
+          "required": [
+            "kind",
+            "dx",
+            "dy"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "button": {
+              "$ref": "#/$defs/PointerButton"
+            },
+            "kind": {
+              "type": "string",
+              "const": "button"
+            },
+            "pressed": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "kind",
+            "button",
+            "pressed"
+          ]
+        },
+        {
+          "description": "Smooth scrolling, in logical pixels; positive is down and right.",
+          "type": "object",
+          "properties": {
+            "dx": {
+              "$ref": "#/$defs/Delta"
+            },
+            "dy": {
+              "$ref": "#/$defs/Delta"
+            },
+            "kind": {
+              "type": "string",
+              "const": "scroll"
+            }
+          },
+          "required": [
+            "kind",
+            "dx",
+            "dy"
+          ]
+        }
+      ]
+    },
     "PointerOverWindow": {
       "description": "Where the pointer is on one browser window's page, in\n[`ChromeMessage::DeskPointer`]. A cast of the window alone draws it there.",
       "type": "object",
@@ -10384,6 +10456,39 @@
             "width",
             "height",
             "refresh_mhz"
+          ]
+        },
+        {
+          "description": "Lend the page the user's pointer, as a touchpad it draws does: each\n[`SystemRequest::ScreenPointerInput`] with this id moves it, presses\nits buttons or scrolls, as one more pointing device would. Answered\nwith [`SystemReply::Started`]. [`SystemRequest::Unwatch`] ends it, as\ndoes the page going away, and the pointer lets go of every button it\nheld. Refused while the desktop is locked. See\n`docs/architecture/SCREEN-POINTER.md`.",
+          "type": "object",
+          "properties": {
+            "call": {
+              "type": "string",
+              "const": "screen_pointer"
+            }
+          },
+          "required": [
+            "call"
+          ]
+        },
+        {
+          "description": "Send `input` through the pointer this id lent, in order. No reply.\nDropped while the desktop is locked.",
+          "type": "object",
+          "properties": {
+            "call": {
+              "type": "string",
+              "const": "screen_pointer_input"
+            },
+            "input": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/PointerInput"
+              }
+            }
+          },
+          "required": [
+            "call",
+            "input"
           ]
         },
         {

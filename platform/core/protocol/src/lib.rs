@@ -2282,6 +2282,54 @@ pub enum EmulatedInput {
     Hold { window: String },
 }
 
+/// One event of a [`SystemRequest::ScreenPointerInput`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum PointerInput {
+    /// Move the pointer by `dx`, `dy` logical pixels. The desk applies no
+    /// acceleration: the page sends the motion it wants.
+    Move { dx: Delta, dy: Delta },
+    Button {
+        button: PointerButton,
+        pressed: bool,
+    },
+    /// Smooth scrolling, in logical pixels; positive is down and right.
+    Scroll { dx: Delta, dy: Delta },
+}
+
+/// A distance in logical pixels. Always finite: a message with any other
+/// distance does not parse.
+#[derive(Debug, Clone, Copy, PartialEq, PartialOrd, Serialize, Deserialize, JsonSchema)]
+#[serde(try_from = "f64", into = "f64")]
+pub struct Delta(f64);
+
+impl Delta {
+    pub fn get(self) -> f64 {
+        self.0
+    }
+}
+
+// Sound: a `Delta` is never NaN.
+impl Eq for Delta {}
+
+impl TryFrom<f64> for Delta {
+    type Error = String;
+
+    fn try_from(delta: f64) -> Result<Self, Self::Error> {
+        if delta.is_finite() {
+            Ok(Delta(delta))
+        } else {
+            Err(format!("a distance must be finite, not {delta}"))
+        }
+    }
+}
+
+impl From<Delta> for f64 {
+    fn from(delta: Delta) -> f64 {
+        delta.0
+    }
+}
+
 /// A pointer button.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -3156,6 +3204,17 @@ pub enum SystemRequest {
         #[serde(default)]
         scale: Scale,
     },
+    /// Lend the page the user's pointer, as a touchpad it draws does: each
+    /// [`SystemRequest::ScreenPointerInput`] with this id moves it, presses
+    /// its buttons or scrolls, as one more pointing device would. Answered
+    /// with [`SystemReply::Started`]. [`SystemRequest::Unwatch`] ends it, as
+    /// does the page going away, and the pointer lets go of every button it
+    /// held. Refused while the desktop is locked. See
+    /// `docs/architecture/SCREEN-POINTER.md`.
+    ScreenPointer,
+    /// Send `input` through the pointer this id lent, in order. No reply.
+    /// Dropped while the desktop is locked.
+    ScreenPointerInput { input: Vec<PointerInput> },
     /// Let the agent `agent` see and use the desk, as the user allows in a
     /// [`PortalKind::Agent`] dialog. Answered with [`SystemReply::Agent`]
     /// once allowed, or [`SystemErrorKind::Canceled`] when the user cancels

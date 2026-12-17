@@ -1466,12 +1466,12 @@ export type DomicileHost = {
   ): void;
   /**
    * Casts the desktop to TV `id`: its picture is what the desktop's ScreenCast
-   * portal picks, which asks this page, and its sound is the desktop's.
-   * Resolves with the cast's route, which the TV's `route` shows from the
-   * next `castsinkschanged`, once the TV takes it. Rejects with an
-   * OperationError saying why, in words to show, when it does not.
+   * portal picks, which asks this page, and its sound is the desktop's, or
+   * none when `silent`. Resolves with the cast's route, which the TV's `route`
+   * shows from the next `castsinkschanged`, once the TV takes it. Rejects with
+   * an OperationError saying why, in words to show, when it does not.
    */
-  startCasting(id: string): Promise<string>;
+  startCasting(id: string, silent?: boolean): Promise<string>;
   /**
    * Stops cast `route`; its TV's `route` is null in the next
    * `castsinkschanged`. An unknown route does nothing.
@@ -2053,6 +2053,12 @@ export type DomicileWindow = {
    * names the parent's own parent.
    */
   readonly transientFor: string | null;
+  /**
+   * The window was open before this page started: the page heard of it in
+   * the compositor's catch-up, as after a reload, and not as it opened. A
+   * shell that gives each new window the keyboard leaves this one alone.
+   */
+  readonly alreadyOpen: boolean;
   /**
    * The page anchor the client asked to lay the window out at
    * (domicile_toplevel_anchor_v1), following every change; null for none, and

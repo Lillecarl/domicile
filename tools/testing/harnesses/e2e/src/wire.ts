@@ -505,7 +505,13 @@ export const deskRectSchema = z.object({
 });
 
 /** A pointer button. */
-export const pointerButtonSchema = z.enum(["left", "right", "middle"]);
+export const pointerButtonSchema = z.enum([
+  "left",
+  "right",
+  "middle",
+  "back",
+  "forward",
+]);
 
 /** One event of a [`ChromeMessage::Emulate`]. */
 export const emulatedInputSchema = z.union([
@@ -1358,6 +1364,7 @@ export const portalAnswerSchema = z.union([
       .max(4_294_967_295)
       .nullish()
       .transform((value) => value ?? undefined),
+    silent: z.boolean().optional(),
     sources: z.array(castPickSchema),
   }),
   z.object({
@@ -3040,6 +3047,7 @@ export const hostMessageSchema = z.union([
     type: z.literal("modifiers"),
   }),
   z.object({
+    already_open: z.boolean().optional(),
     app_id: z.string(),
     client_frame: z.boolean(),
     desktop_id: z
@@ -3055,6 +3063,10 @@ export const hostMessageSchema = z.union([
       .nullish()
       .transform((value) => value ?? undefined),
     toplevel_id: z.string(),
+    transient_for: z
+      .string()
+      .nullish()
+      .transform((value) => value ?? undefined),
     type: z.literal("app_appeared"),
   }),
   z.object({

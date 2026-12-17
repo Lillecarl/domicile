@@ -19,23 +19,22 @@
 #   pointer_motion  term 100,50     the move: `term` is turned and scaled, so
 #                                    only the whole transform inverted lands
 #                                    450,150 on the client's 100,50
-#   focus_app       term            the press asks, and nothing cancels
-#   pointer_motion  term 100,50
 #   pointer_button  term 272 down   BTN_LEFT
+#   focus_app       term            the press asks, nothing cancels, and the
+#                                    focus owner moves the keys as the press
+#                                    settles, before any key
 #   pointer_button  term 272 up
 #   pointer_axis    term 0,100 / 0,120  a 100px wheel is one detent
 #   key             term 30 down    the keyboard follows the press
 #   key             term 30 up
 #   pointer_leave   term            the pointer went off every window
-#   focus_app       term            a press on `menu` asks for its window
-#   pointer_motion  menu 20,20
-#   pointer_button  menu 272 down
-#   pointer_button  menu 272 up
-#   pointer_leave   menu
+#   pointer_motion  menu 20,20      a press on `menu` asks for its window,
+#   pointer_button  menu 272 down   which has the keys already: no
+#   pointer_button  menu 272 up     focus_app, as the owner sends one only
+#   pointer_leave   menu            for a move
 #   pointer_motion  term 100,50
-#   focus_app       term            a press dragged off the window
-#   pointer_motion  term 100,50
-#   pointer_button  term 272 down
+#   pointer_button  term 272 down   a press dragged off the window; it asks
+#                                    for `term` too, and moves nothing
 #   pointer_motion  term 550,-200   the press keeps the pointer: 700,600 is
 #                                    off `term`, mapped through its transform
 #   pointer_button  term 272 up     the release off the window still reaches
@@ -44,7 +43,8 @@
 #
 # and the page heard `domicile-focus-requested`, cancelable and bubbling, for
 # `term` three times, and `domicile-key-delivered`, bubbling, for `term` once:
-# the key, not its release.
+# the key, not its release. The page itself hears no `keydown`: the engine
+# sends a window's keys.
 #
 # HOW IT CAN FAIL. NEGATIVE=1 draws the same two boxes as `<div>`s and drives
 # the same input. The page hears the press -- it says so -- and not one of the
@@ -213,9 +213,8 @@ if os.environ["KIND"] == "div":
 
 wanted = [
     "pointer_motion term 100.0,50.0",
-    "focus_app term",
-    "pointer_motion term 100.0,50.0",
     "pointer_button term 272 down",
+    "focus_app term",
     "pointer_button term 272 up",
     "pointer_axis term 0,100/0,120",
     "key term 30 down",
@@ -223,13 +222,9 @@ wanted = [
     "pointer_leave term",
     # The move onto the popup, before the press there.
     "pointer_motion menu 20.0,20.0",
-    "focus_app term",
-    "pointer_motion menu 20.0,20.0",
     "pointer_button menu 272 down",
     "pointer_button menu 272 up",
     "pointer_leave menu",
-    "pointer_motion term 100.0,50.0",
-    "focus_app term",
     "pointer_motion term 100.0,50.0",
     "pointer_button term 272 down",
     # Off `term`: the press captured the pointer for it.
@@ -238,8 +233,8 @@ wanted = [
     "pointer_leave term",
 ]
 asked = page.count('"GUARD focus-requested term bubbles=true cancelable=true"')
-if '"GUARD keydown KeyA"' not in page:
-    print("the page never heard the key (%s), so the harness delivered no key event and the key lines decide nothing" % page)
+if '"GUARD keydown KeyA"' in page:
+    print("the page heard the key that term had the keyboard for (%s): the engine sends a window's keys, and the page must not see them" % page)
 elif asked != 3:
     print("the page heard %d cancelable, bubbling `domicile-focus-requested` for term where the three presses owed three (%s)" % (asked, page))
 elif page.count('"GUARD key-delivered') != 1 or '"GUARD key-delivered term bubbles=true"' not in page:

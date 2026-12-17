@@ -35,8 +35,9 @@ use std::time::{Duration, UNIX_EPOCH};
 
 use domicile_protocol::{
     named_window, AgentReach, Bus, DirEntry, FileType, HostMessage, InhibitorAction, KeymapChoice,
-    KnownAgents, PointerInput, PreviewedWindow, Scale, ScriptedRecording, Signal, Stream, SystemEnd,
-    SystemError, SystemErrorKind, SystemEvent, SystemReply, SystemRequest, TextField, WindowState,
+    KnownAgents, PointerInput, PreviewedWindow, Scale, ScriptedRecording, Signal, Stream,
+    SystemEnd, SystemError, SystemErrorKind, SystemEvent, SystemReply, SystemRequest, TextField,
+    WindowState,
 };
 use domicile_xdg::base_dirs::process_env;
 use domicile_xdg::opening::Places;

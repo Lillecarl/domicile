@@ -84,6 +84,7 @@ export const ScreenCastPortalDialog = ({
     asker={asker}
     body={request.body}
     browserWindows={browserWindows}
+    castSilent={claim?.kind === CastClaimKind.Pick && claim.silent}
     castTo={claim?.kind === CastClaimKind.Pick ? claim.to : undefined}
     microphones={microphones}
     pageIcon={pageIcon}
@@ -101,6 +102,8 @@ type Props = SourceDialogProps & {
   body: ScreenCastBody;
   /** The TV a cast that asked shows the pick on, titling the dialog for it. */
   castTo?: string | undefined;
+  /** Whether that cast carries no sound. */
+  castSilent?: boolean | undefined;
   /**
    * Whether the shell asks, for its own screen recording: the dialog then
    * records rather than shares, and names nobody.
@@ -133,6 +136,7 @@ export const ScreenCastDialog = ({
   asker,
   body,
   browserWindows,
+  castSilent = false,
   castTo,
   microphones = [],
   pageIcon,
@@ -184,10 +188,14 @@ export const ScreenCastDialog = ({
       storeMicrophone(microphone);
     }
     answer(
-      Answer.ScreenCast(sources, {
-        microphone: offersMicrophone ? recorded(microphone) : undefined,
-        seconds: record ? seconds : undefined,
-      }),
+      Answer.ScreenCast(
+        sources,
+        {
+          microphone: offersMicrophone ? recorded(microphone) : undefined,
+          seconds: record ? seconds : undefined,
+        },
+        castSilent,
+      ),
     );
   };
   const screens: Offered[] = body.sources.flatMap((source) =>

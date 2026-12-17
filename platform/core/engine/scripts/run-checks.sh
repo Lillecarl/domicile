@@ -54,6 +54,22 @@ FIRST=(
 # long check starts last and holds the stage open alone. A new check goes
 # where its time puts it.
 TOGETHER=(
+  # These seven sweep four delays each: four engine runs in a row.
+  guard-focus-app-then-key
+  guard-focus-page-then-key
+  guard-focus-release-then-key
+  guard-focus-popup-key
+  guard-focus-stale-request
+  guard-focus-field-keeps
+  guard-focus-overlay-keeps
+  guard-agent-input-keeps-focus
+  guard-webview-press-keeps-focus
+  guard-focus-stale-app
+  guard-focus-app-gone
+  guard-focus-inhibited-chord
+  guard-focus-touch-scroll
+  guard-focus-chrome-button
+  guard-focus-locked-page
   guard-webview-discard
   guard-headless-desk
   guard-engine-stays-quiet
@@ -107,7 +123,6 @@ TOGETHER=(
   guard-site-privacy
   guard-popup-blocking
   guard-webview-framing
-  guard-agent-input-keeps-focus
   guard-agent-fullscreen
   guard-shell-web-apis
   guard-webview-content-script

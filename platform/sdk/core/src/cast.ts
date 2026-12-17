@@ -49,9 +49,13 @@ export type CastBackend = {
   ) => () => void;
   /**
    * Starts sending to the TV `targetId`, asking the ScreenCast portal for the
-   * picture. `Err` says why the TV refused, in words to show.
+   * picture. `Err` says why the TV refused, or why the backend cannot send
+   * as `options` asks, in words to show.
    */
-  send: (targetId: string) => Promise<Result<Sending, string>>;
+  send: (
+    targetId: string,
+    options: Required<CastOptions>,
+  ) => Promise<Result<Sending, string>>;
 };
 
 export enum CastMode {
@@ -61,11 +65,22 @@ export enum CastMode {
   Pick,
 }
 
+/** How a cast sends. */
+export type CastOptions = {
+  /**
+   * Whether it carries no sound, such as while the room hears the desk on a
+   * speaker of its own. A cast that is not silent carries every app's.
+   */
+  silent?: boolean;
+};
+
 /** A running cast. */
 export type Cast = {
   backend: CastBackend;
   target: CastTarget;
   mode: CastMode;
+  /** Whether it carries no sound; see {@link CastOptions.silent}. */
+  silent: boolean;
   stop: () => void;
 };
 
@@ -79,7 +94,8 @@ export enum CastClaimKind {
 /** What the shell does with a ScreenCast request a cast asked for. */
 export type CastClaim =
   | { kind: CastClaimKind.Answered; answer: PortalAnswer }
-  | { kind: CastClaimKind.Pick; to: string };
+  /** The picker answers with `silent` as `PortalAnswer.ScreenCast` takes it. */
+  | { kind: CastClaimKind.Pick; to: string; silent: boolean };
 
 /** The casts on a desktop. */
 export type Casting = {
@@ -88,6 +104,7 @@ export type Casting = {
     backend: CastBackend,
     target: CastTarget,
     mode: CastMode,
+    options?: CastOptions,
   ) => Promise<Result<Cast, string>>;
   /** Calls `listener` with every running cast now, and on each change. */
   watch: (listener: (casts: readonly Cast[]) => void) => () => void;
@@ -170,8 +187,8 @@ export const engineCast = (
   // The browser's own capture asks the portal, under an app id it does not
   // choose.
   appId: undefined,
-  send: async (targetId) =>
-    (await cast.cast(targetId)).map((route) => sendingTo(cast, route)),
+  send: async (targetId, options) =>
+    (await cast.cast(targetId, options)).map((route) => sendingTo(cast, route)),
   watchTargets: (listener) => {
     const send = () => {
       listener(
@@ -240,11 +257,12 @@ const deskOf = (
     backend: CastBackend,
     target: CastTarget,
     mode: CastMode,
+    silent: boolean,
     waiting: Waiting,
     done: () => void,
   ): Promise<Result<Cast, string>> => {
     awaited.push(waiting);
-    const sent = await backend.send(target.id);
+    const sent = await backend.send(target.id, { silent });
     return sent.match({
       Err: (refused) => {
         forget(waiting);
@@ -252,7 +270,13 @@ const deskOf = (
         return Err(refused);
       },
       Ok: (sending) => {
-        const cast: Cast = { backend, mode, stop: sending.stop, target };
+        const cast: Cast = {
+          backend,
+          mode,
+          silent,
+          stop: sending.stop,
+          target,
+        };
         set([...casts, cast]);
         void sending.ended.then(() => {
           forget(waiting);
@@ -266,16 +290,21 @@ const deskOf = (
 
   return {
     awaited,
-    start: async (backend, target, mode) => {
+    start: async (backend, target, mode, { silent = false } = {}) => {
       switch (mode) {
         case CastMode.Pick: {
           return send(
             backend,
             target,
             mode,
+            silent,
             {
               appId: backend.appId,
-              claim: () => ({ kind: CastClaimKind.Pick, to: target.name }),
+              claim: () => ({
+                kind: CastClaimKind.Pick,
+                silent,
+                to: target.name,
+              }),
             },
             () => undefined,
           );
@@ -295,10 +324,11 @@ const deskOf = (
                 backend,
                 target,
                 mode,
+                silent,
                 {
                   appId: backend.appId,
                   claim: (request) =>
-                    answerWith(request.body.sources, monitor.output),
+                    answerWith(request.body.sources, monitor.output, silent),
                 },
                 monitor.remove,
               );
@@ -328,10 +358,14 @@ const deskOf = (
   };
 };
 
-/** The monitor `output` among `sources`, or a cancel when it is not one. */
+/**
+ * The monitor `output` among `sources`, `silent` or not, or a cancel when it
+ * is not one.
+ */
 const answerWith = (
   sources: readonly CastSource[],
   output: string,
+  silent: boolean,
 ): CastClaim => {
   const source = sources.find(
     (offered) =>
@@ -339,7 +373,9 @@ const answerWith = (
   );
   return {
     answer:
-      source === undefined ? Answer.Canceled() : Answer.ScreenCast([source]),
+      source === undefined
+        ? Answer.Canceled()
+        : Answer.ScreenCast([source], undefined, silent),
     kind: CastClaimKind.Answered,
   };
 };

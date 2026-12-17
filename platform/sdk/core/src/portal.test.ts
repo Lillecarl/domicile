@@ -1445,6 +1445,36 @@ describe("answerPortalRequest", () => {
       ],
     ]);
   });
+
+  it("writes a silent cast, and leaves silent out otherwise", () => {
+    const host = new FakeHost();
+    const screen = CastSource.Monitor({
+      description: "",
+      name: "drm-1",
+      size: [1920, 1080],
+    });
+    answerPortalRequest(
+      host,
+      6,
+      PortalAnswer.ScreenCast([screen], undefined, true),
+    );
+    answerPortalRequest(host, 7, PortalAnswer.ScreenCast([screen]));
+
+    expect(host.answers).toEqual([
+      [
+        6,
+        {
+          kind: "screen_cast",
+          silent: true,
+          sources: [{ name: "drm-1", type: "monitor" }],
+        },
+      ],
+      [
+        7,
+        { kind: "screen_cast", sources: [{ name: "drm-1", type: "monitor" }] },
+      ],
+    ]);
+  });
 });
 
 describe("answerPortalRequest for a print dialog", () => {

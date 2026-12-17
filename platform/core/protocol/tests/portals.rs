@@ -744,6 +744,7 @@ fn the_shell_answers_its_own_recording_with_a_microphone() {
                 own_track: true,
             }),
             seconds: None,
+            silent: false,
         }
     );
     assert_eq!(
@@ -755,6 +756,7 @@ fn the_shell_answers_its_own_recording_with_a_microphone() {
                 own_track: false,
             }),
             seconds: None,
+            silent: false,
         }
     );
 }
@@ -772,7 +774,32 @@ fn the_shell_answers_its_own_recording_with_how_long_it_records() {
             }],
             microphone: None,
             seconds: Some(60),
+            silent: false,
         }
+    );
+}
+
+#[test]
+fn the_shell_answers_a_cast_that_carries_no_sound() {
+    let line =
+        r#"{"kind":"screen_cast","sources":[{"type":"monitor","name":"drm-1"}],"silent":true}"#;
+    let answer = PortalAnswer::ScreenCast {
+        sources: vec![CastPick::Monitor {
+            name: "drm-1".into(),
+        }],
+        microphone: None,
+        seconds: None,
+        silent: true,
+    };
+
+    assert_eq!(
+        serde_json::from_str::<PortalAnswer>(line).expect("the SDK's own wire form"),
+        answer
+    );
+    assert_eq!(
+        serde_json::to_string(&answer).expect("an answer is JSON"),
+        line,
+        "written as the SDK writes it"
     );
 }
 
@@ -810,6 +837,7 @@ fn the_shell_answers_a_screen_cast_with_the_sources_picked() {
         ],
         microphone: None,
         seconds: None,
+        silent: false,
     };
 
     assert_eq!(

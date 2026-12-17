@@ -522,6 +522,10 @@ inline constexpr std::string_view kDevToolsMethods[] = {
     "Input.dispatchKeyEvent",
     "Input.dispatchMouseEvent",
     "Input.insertText",
+    // A whole gesture each: `devtools` sends every method on a session of its
+    // own, and Input.dispatchTouchEvent needs its touchStart on the same one.
+    "Input.synthesizeScrollGesture",
+    "Input.synthesizeTapGesture",
     "Page.captureScreenshot",
     "Page.getLayoutMetrics",
     "Page.getNavigationHistory",

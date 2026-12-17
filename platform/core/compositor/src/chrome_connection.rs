@@ -386,7 +386,7 @@ fn read_chrome_messages(
                 kind: SystemErrorKind::Other,
                 message: "the desktop takes no input yet".into(),
             })?;
-            Ok(Box::new(LentPointer(eis.emulate())) as Box<dyn PointerLease>)
+            Ok(Box::new(LentPointer(eis.lend_the_pointer())) as Box<dyn PointerLease>)
         }
     })
     .adding_virtual_monitors_with({

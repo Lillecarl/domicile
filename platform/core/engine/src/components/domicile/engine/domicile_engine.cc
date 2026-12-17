@@ -1900,6 +1900,9 @@ struct DomicileEngine {
       case DOMICILE_DESK_INPUT_KEY:
         kind = domicile::mojom::DeskInputKind::kKey;
         break;
+      case DOMICILE_DESK_INPUT_MOTION:
+        kind = domicile::mojom::DeskInputKind::kMotion;
+        break;
       default:
         LOG(WARNING) << "domicile: desk input of an unknown kind "
                      << input.kind << " was dropped";

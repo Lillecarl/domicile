@@ -1609,6 +1609,12 @@ impl Streams {
         self.pointer_moved(before, engine_before, renderer, now)
     }
 
+    /// Where the engine last said its pointer is on the desktop, in logical
+    /// pixels, or `None` off it or before it said.
+    pub fn desk_pointer(&self) -> Option<(f64, f64)> {
+        self.engine_pointer.desk
+    }
+
     /// The pointer moved to `at` on the desktop, or left it, over the pages of
     /// `windows`, as the engine reports it. Desk and browser window streams
     /// that show it are damaged where it was and where it is.

@@ -161,12 +161,24 @@ impl eis::Compositor for CalloopData {
 
     /// Dropped while no engine is up, as the seat drops input with no focus.
     /// A pointer goes to the engine pixel its monitor draws its desktop point
-    /// at.
+    /// at, and a motion is scaled as the monitor the engine last said its
+    /// cursor is on draws it. The engine turns a motion with its monitor.
     fn inject_into_the_engine(&mut self, input: eis::DeskInput) {
         let input = match input {
             eis::DeskInput::Pointer { x, y } => {
                 let (x, y) = self.state.screens.engine_pixel_of((x, y));
                 eis::DeskInput::Pointer { x, y }
+            }
+            eis::DeskInput::Motion { dx, dy } => {
+                let scale = self
+                    .state
+                    .casting
+                    .desk_pointer()
+                    .map_or(1.0, |at| self.state.screens.engine_scale_at(at));
+                eis::DeskInput::Motion {
+                    dx: dx * scale,
+                    dy: dy * scale,
+                }
             }
             other => other,
         };

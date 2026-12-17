@@ -26,6 +26,14 @@ that points at the TV it casts to.
   device's does: they become the engine's own input, so the engine moves and
   draws the cursor, and a press lands on whatever is under it, a native
   window or a page.
+- Its emulator is lent (`Eis::lend_the_pointer`): a move goes to the engine
+  as `DOMICILE_DESK_INPUT_MOTION`, a distance, not a point. Only the engine
+  knows where its cursor is, so the move starts where the user's own mouse
+  left it, as one more mouse's would. On DRM it moves `DrmCursor` by the
+  distance (`MoveDeskPointerBy`), so it crosses monitors and stays inside a
+  confinement; the compositor scales it to the engine pixels of the monitor
+  the engine last reported the cursor on. An emulator that is not lent keeps
+  a point of its own, which starts in the middle of the first monitor.
 - It is one emulator for the whole call, not one per message, because a
   drag holds a button across many messages; dropping an emulator releases
   its buttons.

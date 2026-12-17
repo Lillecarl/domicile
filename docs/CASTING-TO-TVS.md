@@ -33,6 +33,10 @@ Miracast.
     picked (window, monitor, region) goes to the TV.
 - **Sound follows the source:** a window's own apps, or every app for a
   monitor or region ([audio.rs](/platform/core/compositor/src/casting/audio.rs)).
+  A shell can leave it out, for a room that hears the desk on a speaker of
+  its own: `casting(domicile).start(backend, target, mode, { silent: true })`.
+  Miracast refuses a silent cast, since its service always sends the default
+  sink's monitor.
 - **While casting,** the popover shows the TV, what is on it, and **Stop**. The shell holds off idle blanking through the
   Inhibit portal and holds notification banners, which the TV could show;
   notifications still reach the drawer
@@ -116,6 +120,10 @@ bar item ──casting(host).start(target, Extend | Pick)──▶ backend (engi
 - Each cast's desktop has a new screen id. webrtc keeps the portal's restore
   token per id, so a reused id would restore the last pick and never ask the
   shell.
+- Mirroring's sound is Chrome's loopback of the default sink's monitor, not
+  the portal's sound node. `startCasting(id, silent)` mirrors with
+  `with_audio` off, and the SDK's `PortalAnswer.ScreenCast(…, silent)` makes
+  the portal's stream name no sound node either.
 - Patch `0150` letterboxes a capture of another shape in black. Upstream left
   the bars as zeros, which is green in I420.
 

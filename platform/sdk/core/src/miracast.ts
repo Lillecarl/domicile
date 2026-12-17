@@ -62,7 +62,11 @@ const backend = (domicile: MiracastDesktop): CastBackend => {
     // D-Bus starts the service outside any app's scope, so the portal names
     // no app.
     appId: "",
-    send: (targetId) => send(domicile, targetId),
+    // The service sends the speakers' monitor with every picture.
+    send: async (targetId, { silent }) =>
+      silent
+        ? Err("A Miracast TV plays the desk's sound: it cannot cast silently")
+        : send(domicile, targetId),
     watchTargets: (listener) => {
       shared.listeners.add(listener);
       if (shared.watch === undefined) {

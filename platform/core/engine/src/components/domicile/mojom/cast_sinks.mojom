@@ -35,9 +35,10 @@ interface CastSinks {
   // immediately and on every change. A second client is a bad message.
   SetClient(pending_remote<CastSinksClient> client);
 
-  // Casts the desktop to TV `id`, once the TV takes it. `route` is the route
-  // Stop takes, or empty with `error` saying why, in words to show.
-  Cast(string id) => (string route, string error);
+  // Casts the desktop to TV `id`, once the TV takes it, with the desktop's
+  // sound unless `silent`. `route` is the route Stop takes, or empty with
+  // `error` saying why, in words to show.
+  Cast(string id, bool silent) => (string route, string error);
 
   // Stops route `route`; its TV's `route` empties in the next list. An unknown
   // route is a stop that raced the route's end, and does nothing.

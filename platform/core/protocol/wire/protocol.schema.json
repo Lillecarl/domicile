@@ -6765,7 +6765,7 @@
           ]
         },
         {
-          "description": "The user picked these sources in a [`PortalKind::ScreenCast`], and,\nfor the shell's own recording, a microphone to record beside them and\nhow many seconds to record before it stops itself, pauses left out.\nAn application's cast takes neither.",
+          "description": "The user picked these sources in a [`PortalKind::ScreenCast`], and,\nfor the shell's own recording, a microphone to record beside them and\nhow many seconds to record before it stops itself, pauses left out.\nAn application's cast takes neither.\n\nA `silent` cast carries no sound, whatever its sources play: a shell\nsends the picture of a desk whose sound plays elsewhere, such as on a\nroom's speaker beside the TV. The shell's own recording is never\nsilent.",
           "type": "object",
           "properties": {
             "kind": {
@@ -6789,6 +6789,9 @@
               ],
               "format": "uint32",
               "minimum": 0
+            },
+            "silent": {
+              "type": "boolean"
             },
             "sources": {
               "type": "array",

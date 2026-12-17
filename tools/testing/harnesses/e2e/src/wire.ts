@@ -1224,6 +1224,7 @@ export const portalAnswerSchema = z.union([
       .max(4_294_967_295)
       .nullish()
       .transform((value) => value ?? undefined),
+    silent: z.boolean().optional(),
     sources: z.array(castPickSchema),
   }),
   z.object({

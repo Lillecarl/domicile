@@ -22,7 +22,7 @@ FILTER='PinchMetadataTest.*:ScrollMetadataTest.*:FrameSinkBrokerTest.*:WindowDif
 
 # Every suite in the filter, counted rather than estimated: FrameSinkBroker 59,
 # WindowDiff 7, EngineEventQueue 9, ShortcutRegistry 17, ShellURLLoaderFactory
-# 16, ShellDocument 13, ShellSource 6, CursorShape 3, CommandProtocol 87,
+# 16, ShellDocument 13, ShellSource 6, CursorShape 3, CommandProtocol 89,
 # DomicileDisplayList 13, DomicileKeyboardLayout 3, ShellWindows 10,
 # ShellWindowPlaces 8, LineFramer 4, DesktopPrefs 1, SurfaceCrop 3,
 # SurfaceTransform 3, SurfaceAlpha 2, BufferColor 4, ExtensionInstaller 4,
@@ -58,6 +58,9 @@ FILTER='PinchMetadataTest.*:ScrollMetadataTest.*:FrameSinkBrokerTest.*:WindowDif
 # BeginFrameTime 7, WindowFrame 2, FenceWaits 4, Starvation 4, DroppedImage 4,
 # DownloadFileWatch 4.
 #
+# 1262, and it was 1260 — `devtools` sending a tap and a swipe, and which
+# input gives a page user activation, are two CommandProtocol cases. Before
+# that
 # 1255, and it was 1251 — a finished download leaving the list once its file
 # moves or is deleted is the DownloadFileWatch suite. Before that
 # 1251, and it was 1249 — whether an Electron app placed its download is two
@@ -452,7 +455,7 @@ FILTER='PinchMetadataTest.*:ScrollMetadataTest.*:FrameSinkBrokerTest.*:WindowDif
 # so the floor sat 12 below the truth and a whole suite could have stopped
 # linking with room to spare. That is the failure this exists to catch, so the
 # number is the real one.
-FLOOR=1260
+FLOOR=1262
 
 # From inside the out directory, because this is a component build and the
 # binary loads its own .so files from beside it.

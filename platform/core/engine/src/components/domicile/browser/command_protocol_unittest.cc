@@ -1877,6 +1877,45 @@ TEST(CommandProtocolTest, SendsADevToolsMethodForAnAgentSeat) {
   EXPECT_EQ(told.devtools_agent, "agent-3");
 }
 
+// What the agent's input gives the page is the agent's: a file chooser or a
+// copy it starts. A tap and a swipe carry no `type`.
+TEST(CommandProtocolTest, APressAKeyATapOrASwipeGivesUserActivation) {
+  base::DictValue pressed;
+  pressed.Set("type", "mousePressed");
+  base::DictValue moved;
+  moved.Set("type", "mouseMoved");
+  base::DictValue key_down;
+  key_down.Set("type", "keyDown");
+  base::DictValue key_up;
+  key_up.Set("type", "keyUp");
+
+  EXPECT_TRUE(GivesUserActivation("Input.dispatchMouseEvent", pressed));
+  EXPECT_FALSE(GivesUserActivation("Input.dispatchMouseEvent", moved));
+  EXPECT_TRUE(GivesUserActivation("Input.dispatchKeyEvent", key_down));
+  EXPECT_FALSE(GivesUserActivation("Input.dispatchKeyEvent", key_up));
+  EXPECT_TRUE(
+      GivesUserActivation("Input.synthesizeTapGesture", base::DictValue()));
+  EXPECT_TRUE(
+      GivesUserActivation("Input.synthesizeScrollGesture", base::DictValue()));
+  EXPECT_FALSE(GivesUserActivation("Page.reload", base::DictValue()));
+}
+
+// A tap or a swipe, each a whole gesture, so a page made for fingers can be
+// driven.
+TEST(CommandProtocolTest, SendsATapAndASwipe) {
+  for (const std::string method :
+       {"Input.synthesizeTapGesture", "Input.synthesizeScrollGesture"}) {
+    Told told;
+    EXPECT_EQ(TypeOf(Answer(base::StrCat({R"({"type":"devtools","version":1,)",
+                                          R"("window":"w1","method":")",
+                                          method, R"("})"}),
+                            &told)),
+              "devtools")
+        << method;
+    EXPECT_EQ(told.devtools_method, method);
+  }
+}
+
 // `domicile devtools` by hand names no seat.
 TEST(CommandProtocolTest, SendsADevToolsMethodForNoAgentSeat) {
   Told told;

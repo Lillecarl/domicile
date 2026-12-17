@@ -344,6 +344,7 @@ impl Streams {
                 most_pixels,
                 cursor,
                 consumer,
+                silent,
                 listener,
             } => {
                 if consumer == Consumer::Client {
@@ -367,6 +368,7 @@ impl Streams {
                     cursor,
                     listener,
                     process,
+                    silent,
                     |app_id| window(app_id).is_some(),
                     capturer,
                 );
@@ -471,6 +473,7 @@ impl Streams {
         cursor: CursorMode,
         mut listener: Listener,
         process: Option<u32>,
+        silent: bool,
         window_open: impl Fn(&str) -> bool,
         capturer: Option<&mut (dyn Capturer + 'static)>,
     ) {
@@ -485,7 +488,7 @@ impl Streams {
                 return;
             }
         };
-        let heard = heard(&shows, process, self.clients.contains(&stream));
+        let heard = heard(&shows, process, silent);
         let size = match (&shows, part) {
             // Asks again with the first frame if the window is now smaller.
             (Shows::Window(_) | Shows::BrowserWindow(_), Some((_, _, width, height))) => {
@@ -2353,11 +2356,12 @@ fn fill(
 }
 
 /// Whose sound a cast of `shows` carries: a window's client `process`'s, or
-/// every app's for the desk. A Wayland capture `client` carries none, and a
-/// browser window's page sound is the engine's own.
-fn heard(shows: &Shows, process: Option<u32>, client: bool) -> Option<Heard> {
+/// every app's for the desk. A `silent` cast, such as a Wayland capture
+/// client's, carries none, and a browser window's page sound is the engine's
+/// own.
+fn heard(shows: &Shows, process: Option<u32>, silent: bool) -> Option<Heard> {
     match shows {
-        _ if client => None,
+        _ if silent => None,
         Shows::Window(id) => process.map(|process| Heard::Window {
             id: id.clone(),
             process,
@@ -3789,7 +3793,7 @@ mod tests {
             })
         );
         assert_eq!(heard(&window, None, false), None, "credentials unknown");
-        assert_eq!(heard(&window, Some(7), true), None, "a Wayland capture");
+        assert_eq!(heard(&window, Some(7), true), None, "silent");
         let target = (0, 0, 1, 1);
         let desk = Shows::Desk {
             monitor: None,
@@ -3798,6 +3802,7 @@ mod tests {
             layout: region::layout(target, &screens(), None).expect("on a monitor"),
         };
         assert_eq!(heard(&desk, None, false), Some(Heard::Everything));
+        assert_eq!(heard(&desk, None, true), None, "a silent desk cast");
     }
 
     /// A Wayland capture client's cast is offered to the client, and one that
@@ -3815,6 +3820,7 @@ mod tests {
             most_pixels: None,
             cursor: CursorMode::Hidden,
             consumer: Consumer::Client,
+            silent: true,
             listener: Box::new(|_| panic!("a client's cast has no listener")),
         };
 
@@ -3865,6 +3871,7 @@ mod tests {
                 most_pixels: None,
                 cursor: CursorMode::Hidden,
                 consumer: Consumer::Client,
+                silent: true,
                 listener: Box::new(|_| {}),
             },
             Vec::new,
@@ -3938,6 +3945,7 @@ mod tests {
                 most_pixels: None,
                 cursor: CursorMode::Hidden,
                 consumer: Consumer::Client,
+                silent: true,
                 listener: Box::new(|_| {}),
             },
             Vec::new,
@@ -4022,6 +4030,7 @@ mod tests {
                 most_pixels: None,
                 cursor: CursorMode::Embedded,
                 consumer: Consumer::Client,
+                silent: true,
                 listener: Box::new(|_| {}),
             },
             Vec::new,

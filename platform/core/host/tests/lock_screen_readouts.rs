@@ -198,7 +198,8 @@ fn every_call_a_library_sends_is_in_its_own_list() {
             "system-battery",
             "system-backlight",
             "system-audio",
-            "system-bluetooth"
+            "system-bluetooth",
+            "system-media"
         ]
     );
 }

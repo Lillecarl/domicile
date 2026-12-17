@@ -40,22 +40,23 @@ namespace {
 constexpr base::TimeDelta kCastTimeout = base::Seconds(60);
 
 // The desktop, whose picture the capture asks the ScreenCast portal for (patch
-// 0128), and its sound. The shell answers that request, so it picks what the
-// TV shows. A chosen desktop, so the Media Router shows no picker of its own
-// (patch 0141).
+// 0128), and its sound unless `silent`. The sound is Chrome's loopback of the
+// default output's monitor, not the portal's sound node. The shell answers
+// that request, so it picks what the TV shows. A chosen desktop, so the Media
+// Router shows no picker of its own (patch 0141).
 //
 // A new screen id each cast. webrtc's PipeWire capturer keeps the portal's
 // restore token under the id it was given and hands it back next time, so
 // one id would recast the first pick without asking the shell. Ids count down
 // from the top, clear of the ones webrtc's RestoreTokenManager counts up from
 // 1.
-media_router::MediaSource::Id DesktopSource() {
+media_router::MediaSource::Id DesktopSource(bool silent) {
   static content::DesktopMediaID::Id next =
       std::numeric_limits<content::DesktopMediaID::Id>::max();
   const content::DesktopMediaID screen(content::DesktopMediaID::TYPE_SCREEN,
                                        next--);
   return media_router::MediaSource::ForDesktop(screen.ToString(),
-                                               /*with_audio=*/true)
+                                               /*with_audio=*/!silent)
       .id();
 }
 
@@ -137,13 +138,15 @@ class CastSinksService final
     Send();
   }
 
-  void Cast(const std::string& id, CastCallback callback) override {
+  void Cast(const std::string& id,
+            bool silent,
+            CastCallback callback) override {
     if (router_ == nullptr) {
       std::move(callback).Run(std::string(), "Casting is off in this profile");
       return;
     }
     router_->CreateRoute(
-        DesktopSource(), id, url::Origin(),
+        DesktopSource(silent), id, url::Origin(),
         content::WebContents::FromRenderFrameHost(&render_frame_host()),
         base::BindOnce(
             [](CastCallback callback,

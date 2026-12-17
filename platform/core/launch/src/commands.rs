@@ -541,7 +541,10 @@ pub const COMMANDS: &[Command] = &[
         group: Group::Input,
         takes: "<x>,<y> [click]",
         summary: "Move the pointer, then click",
-        forms: &["pointer <x>,<y> [click|double-click|right-click|middle-click]"],
+        forms: &[
+            "pointer <x>,<y> [click|double-click|right-click|middle-click]",
+            "pointer <x>,<y> back-click|forward-click",
+        ],
         about: &[
             "Moves the pointer to `<x>,<y>`, in logical pixels from the desk's \
              top-left corner, then clicks there.",

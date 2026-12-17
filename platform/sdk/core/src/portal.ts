@@ -841,13 +841,20 @@ export const PortalAnswer = {
     options,
     path,
   }),
-  /** `microphone` only for the shell's own recording; an app's cast takes none. */
+  /**
+   * `microphone` only for the shell's own recording; an app's cast takes none.
+   * A `silent` cast carries no sound, whatever its sources play, such as a
+   * desk sent to a TV while the room hears it on its own speaker. The shell's
+   * own recording is never silent.
+   */
   ScreenCast: (
     sources: readonly CastSource[],
     microphone?: RecordMicrophone | undefined,
+    silent = false,
   ) => ({
     kind: PortalAnswerKind.ScreenCast as const,
     microphone,
+    silent,
     sources,
   }),
   /**

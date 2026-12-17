@@ -14,6 +14,7 @@
 #include "chrome/browser/domicile/domicile_browser_profiles.h"
 #include "chrome/browser/domicile/domicile_browser_windows.h"
 #include "chrome/browser/domicile/domicile_chrome_dialogs.h"
+#include "chrome/browser/domicile/domicile_desk_focus.h"
 #include "chrome/browser/domicile/domicile_desk_functions.h"
 #include "chrome/browser/domicile/domicile_device_chooser.h"
 #include "chrome/browser/domicile/domicile_devtools.h"
@@ -114,6 +115,8 @@ void StartDesk(Profile* profile) {
     StartBrowserWindows();
     // Browser profiles, which the compositor names on the control channel.
     StartBrowserProfiles();
+    // The desk's lock, which a shell page's focus owner enforces for pages.
+    StartDeskFocus();
     // Electron apps, whose windows are browser windows.
     StartElectronSocket();
     // DevTools for the context menu's "inspect" and <webview>.inspect().

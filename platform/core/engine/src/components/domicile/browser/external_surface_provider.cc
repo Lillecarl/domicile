@@ -23,9 +23,10 @@ ExternalSurfaceProvider::~ExternalSurfaceProvider() = default;
 
 void ExternalSurfaceProvider::Bind(
     mojo::PendingReceiver<mojom::ExternalSurfaceProvider> receiver,
-    uint32_t renderer_client_id) {
+    uint32_t renderer_client_id,
+    const Page& page) {
   receivers_.Add(this, std::move(receiver),
-                 Page{renderer_client_id, broker_->NewEmbedRequester()});
+                 Bound{renderer_client_id, broker_->NewEmbedRequester(page)});
 }
 
 // The page only grants access here: it names its parent frame sink and
@@ -39,7 +40,7 @@ void ExternalSurfaceProvider::Embed(
     double scale,
     double zoom,
     EmbedCallback callback) {
-  const Page& page = receivers_.current_context();
+  const Bound& page = receivers_.current_context();
   if (parent_frame_sink_id.client_id() != page.renderer_client_id) {
     receivers_.ReportBadMessage("parent frame sink is not the renderer's");
   } else if (!std::isfinite(zoom) || zoom <= 0) {

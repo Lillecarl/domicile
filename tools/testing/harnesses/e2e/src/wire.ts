@@ -505,7 +505,13 @@ export const deskRectSchema = z.object({
 });
 
 /** A pointer button. */
-export const pointerButtonSchema = z.enum(["left", "right", "middle"]);
+export const pointerButtonSchema = z.enum([
+  "left",
+  "right",
+  "middle",
+  "back",
+  "forward",
+]);
 
 /** One event of a [`ChromeMessage::Emulate`]. */
 export const emulatedInputSchema = z.union([
@@ -781,11 +787,84 @@ export const keymapChoiceSchema = z.union([
   }),
 ]);
 
+/**
+ * Text being composed, in [`HostMessage::Composition`]: shown in place,
+ * with the cursor from `cursor_begin` to `cursor_end`, byte offsets into
+ * `text`. Both `-1` hides the cursor.
+ */
+export const preeditSchema = z.object({
+  cursor_begin: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+  cursor_end: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+  text: z.string(),
+});
+
 /** What [`SystemRequest::ShortcutsInhibitor`] does to the inhibitor. */
 export const inhibitorActionSchema = z.enum([
   "activate",
   "deactivate",
   "toggle",
+]);
+
+/** What one argument of a [`LockReadout`] may be. */
+export const readoutWordSchema = z.union([
+  z.object({
+    is: z.string(),
+  }),
+  z.object({
+    one_of: z.array(z.string()),
+  }),
+  z.literal("name"),
+  z.object({
+    whole: z.number().int().min(0),
+  }),
+  z.object({
+    under: z.string(),
+  }),
+]);
+
+/**
+ * One kind of call a locked desktop still runs, and the arguments it takes.
+ * See [`SystemRequest::SetLockReadouts`].
+ */
+export const lockReadoutSchema = z.union([
+  z.object({
+    call: z.object({
+      body: z.array(readoutWordSchema).prefault([]),
+      bus: busSchema,
+      destination: readoutWordSchema,
+      interface: z.string(),
+      member: z.string(),
+      path: z.string(),
+      signature: z.string(),
+    }),
+  }),
+  z.object({
+    match: z.object({
+      bus: busSchema,
+      interface: z
+        .string()
+        .nullish()
+        .transform((value) => value ?? undefined),
+      member: z
+        .string()
+        .nullish()
+        .transform((value) => value ?? undefined),
+      path: z
+        .string()
+        .nullish()
+        .transform((value) => value ?? undefined),
+      sender: z
+        .string()
+        .nullish()
+        .transform((value) => value ?? undefined),
+    }),
+  }),
+  z.object({
+    spawn: z.object({
+      argv: z.array(readoutWordSchema),
+      env: z.record(z.string(), z.string()).prefault({}),
+    }),
+  }),
 ]);
 
 /**
@@ -1036,6 +1115,27 @@ export const systemRequestSchema = z.union([
     keymap: keymapChoiceSchema,
   }),
   z.object({
+    call: z.literal("screen_keyboard"),
+  }),
+  z.object({
+    call: z.literal("screen_keyboard_input"),
+    commit: z
+      .string()
+      .nullish()
+      .transform((value) => value ?? undefined),
+    delete: z
+      .array(z.number().int().min(0).max(4_294_967_295))
+      .min(2)
+      .max(2)
+      .nullish()
+      .transform((value) => value ?? undefined),
+    preedit: preeditSchema.nullish().transform((value) => value ?? undefined),
+  }),
+  z.object({
+    call: z.literal("screen_keyboard_key"),
+    key: z.string(),
+  }),
+  z.object({
     action: inhibitorActionSchema,
     call: z.literal("shortcuts_inhibitor"),
   }),
@@ -1060,6 +1160,10 @@ export const systemRequestSchema = z.union([
       .string()
       .nullish()
       .transform((value) => value ?? undefined),
+  }),
+  z.object({
+    call: z.literal("set_lock_readouts"),
+    readouts: z.array(lockReadoutSchema),
   }),
 ]);
 
@@ -1479,6 +1583,9 @@ export const chromeMessageSchema = z.union([
   }),
   z.object({
     type: z.literal("which_idle_time"),
+  }),
+  z.object({
+    type: z.literal("which_lock_readouts"),
   }),
   z.object({
     topics: z.array(watchTopicSchema),
@@ -2080,17 +2187,6 @@ export const listedInputSchema = z.object({
   vendor: z.number().int().min(0).max(65_535),
 });
 
-/**
- * Text being composed, in [`HostMessage::Composition`]: shown in place,
- * with the cursor from `cursor_begin` to `cursor_end`, byte offsets into
- * `text`. Both `-1` hides the cursor.
- */
-export const preeditSchema = z.object({
-  cursor_begin: z.number().int().min(-2_147_483_648).max(2_147_483_647),
-  cursor_end: z.number().int().min(-2_147_483_648).max(2_147_483_647),
-  text: z.string(),
-});
-
 /** One system tray icon. */
 export const trayItemSchema = z.object({
   bus: z.string(),
@@ -2466,6 +2562,10 @@ export const systemEventSchema = z.union([
   z.object({
     holders: z.array(z.string()),
     kind: z.literal("idle_holds"),
+  }),
+  z.object({
+    field: textFieldSchema,
+    kind: z.literal("keyboard_field"),
   }),
   z.object({
     body: z.string(),
@@ -2851,6 +2951,7 @@ export const hostMessageSchema = z.union([
     type: z.literal("modifiers"),
   }),
   z.object({
+    already_open: z.boolean().optional(),
     app_id: z.string(),
     client_frame: z.boolean(),
     desktop_id: z
@@ -2866,6 +2967,10 @@ export const hostMessageSchema = z.union([
       .nullish()
       .transform((value) => value ?? undefined),
     toplevel_id: z.string(),
+    transient_for: z
+      .string()
+      .nullish()
+      .transform((value) => value ?? undefined),
     type: z.literal("app_appeared"),
   }),
   z.object({
@@ -3009,6 +3114,10 @@ export const hostMessageSchema = z.union([
     local_seconds: z.number().int().min(0),
     seconds: z.number().int().min(0),
     type: z.literal("idle_time"),
+  }),
+  z.object({
+    readouts: z.array(lockReadoutSchema),
+    type: z.literal("lock_readouts"),
   }),
   z.object({
     refused: z

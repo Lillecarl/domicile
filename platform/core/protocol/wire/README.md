@@ -48,10 +48,20 @@ What `domicile_protocol::wire_schema()` derives, a line either way.
 ## `lock-screen-readouts.jsonl`
 
 The system requests `@domicile-desktop/system-battery`, `system-backlight`,
-`system-audio` and `system-bluetooth` make for a lock screen, one per line,
-tagged by library.
+`system-audio`, `system-bluetooth` and `system-media` make for a lock screen,
+one per line, tagged by library.
 
-- **`platform/core/host/tests/lock_screen_readouts.rs`**: checks that a
-  locked desktop runs each one.
+- **`platform/core/host/tests/lock_screen_readouts.rs`**: checks that the
+  library's own list admits each one.
 - **Each library's `lock-screen.test.ts`**: checks that the library sends
   exactly its lines.
+
+## `lock-screen-readout-lists.jsonl`
+
+The `lockScreenReadouts` list each of those libraries exports, as
+`set_lock_readouts` carries it, one library per line.
+
+- **`platform/core/host/tests/lock_screen_readouts.rs`**: checks that each
+  list passes the compositor's rules.
+- **Each library's `lock-screen.test.ts`**: checks that the library exports
+  exactly its line.

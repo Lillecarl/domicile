@@ -201,15 +201,23 @@ impl XdgShellHandler for DomicileCompositor {
         {
             let (app_id, _) = self.toplevels.remove(pos);
             debug!(%app_id, surface = ?surface.wl_surface().id(), "toplevel destroyed");
+            // Return the keyboard to the chrome if this window had it. The
+            // shell usually refocuses something, but a crashed client gives it
+            // no chance, so the compositor must guarantee a holder. Before the
+            // chromes hear the window closed: the engine orders the shell's
+            // answer to the close after this move, so the answer stands.
+            let keyboard = self.seat.get_keyboard().unwrap();
+            if keyboard
+                .current_focus()
+                .is_none_or(|focus| focus == *surface.wl_surface())
+            {
+                self.focus_chrome();
+            }
             self.foreign_toplevels.closed(&app_id);
             self.by_surface.remove(surface.wl_surface());
             self.forget(&app_id);
             self.agents_window_closed(&app_id);
             self.the_running_apps_changed();
-            // Return the keyboard to the chrome. The shell usually refocuses
-            // something, but a crashed client gives it no chance, so the
-            // compositor must guarantee a holder.
-            self.focus_chrome();
             // An inhibitor on the closed window's surface stops holding, even
             // if the client still runs.
             self.the_windows_changed("the window holding this desktop awake is gone");

@@ -1,0 +1,118 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 17 Dec 2026 00:00:00 +0000
+Subject: [PATCH] domicile: a sink list wakes the PulseAudio wait at its end
+
+MuteAllSinksExcept() lists the sinks and waits in
+WaitForOperationCompletion(), which sleeps in pa_threaded_mainloop_wait()
+until a callback signals the mainloop. Its list callback returned at the
+end of the list without a signal, and its mute operations have no
+callback. So the audio thread slept until some other PulseAudio event
+woke the mainloop.
+
+A system loopback capture calls it first: a cast to a TV, or
+getDisplayMedia() with system audio. On a Surface Pro 3 kiosk the audio
+service's main thread waited there for 4 minutes (eu-stack:
+MakeLoopbackStream > MuteAllSinksExcept > WaitForOperationCompletion).
+Every output stream the renderers asked for queued behind it, so a
+YouTube embed stayed at 0:00. Killing the audio service started it at
+once.
+
+- MuteAllSinksExcept() takes a named callback, MuteSinkCallback(), with
+  the mainloop and the excluded name. It signals at the end of the list.
+- UnmuteAllSinks() signals at the end of the list too. It finished only
+  because each unmute callback signals, so a context with no sink hung.
+
+Upstream main has the same code (media/audio/pulse/pulse_util.cc).
+
+Verified: built and tested only in our fork's octopus, on the kiosk.
+---
+ media/audio/pulse/pulse_util.cc | 57 +++++++++++++++++++++------------
+ 1 file changed, 34 insertions(+), 23 deletions(-)
+
+diff --git a/media/audio/pulse/pulse_util.cc b/media/audio/pulse/pulse_util.cc
+index 25e4ce6..4372d29 100644
+--- a/media/audio/pulse/pulse_util.cc
++++ b/media/audio/pulse/pulse_util.cc
+@@ -210,6 +210,34 @@
+   pa_threaded_mainloop_signal(data->loop_, 0);
+ }
+ 
++struct MuteSinksData {
++  MuteSinksData(pa_threaded_mainloop* loop, const std::string& exclude_sink_name)
++      : loop_(loop), exclude_sink_name_(exclude_sink_name) {}
++  const raw_ptr<pa_threaded_mainloop> loop_;
++  const std::string exclude_sink_name_;
++};
++
++// Callback used by MuteAllSinksExcept(). Signals the mainloop at the end of
++// the list, which WaitForOperationCompletion() waits for: without it, the
++// audio thread sleeps until some other event wakes the mainloop.
++void MuteSinkCallback(pa_context* context,
++                      const pa_sink_info* info,
++                      int eol,
++                      void* userdata) {
++  MuteSinksData* data = static_cast<MuteSinksData*>(userdata);
++  if (eol) {
++    pa_threaded_mainloop_signal(data->loop_, 0);
++    return;
++  }
++  if (info->name != data->exclude_sink_name_) {
++    pa_operation* mute_op = pa_context_set_sink_mute_by_index(
++        context, info->index, 1, /*callback=*/nullptr, /*userdata=*/nullptr);
++    if (mute_op) {
++      pa_operation_unref(mute_op);
++    }
++  }
++}
++
+ struct ContextStartupData {
+   raw_ptr<base::WaitableEvent> context_wait;
+   raw_ptr<pa_threaded_mainloop, DanglingUntriaged> pa_mainloop;
+@@ -655,29 +683,9 @@
+   CHECK(context);
+   AutoPulseLock lock(mainloop);
+ 
+-  // Retrieve a list of all sinks from the PulseAudio context
+-  pa_operation* op = pa_context_get_sink_info_list(
+-      context,
+-      // Define the callback to process each sink information received
+-      [](pa_context* c, const pa_sink_info* i, int eol, void* userdata) {
+-        if (eol != 0) {
+-          return;  // Handle end of list or error
+-        }
+-        if (!eol) {
+-          std::string* exclude_sink_name = static_cast<std::string*>(userdata);
+-          // Check if current sink's name matches the exclude_sink_name
+-          if (i->name != *exclude_sink_name) {
+-            pa_operation* mute_op = pa_context_set_sink_mute_by_index(
+-                c, i->index, 1, /*callback=*/nullptr,
+-                /*userdata=*/nullptr);  // Mute the sink
+-            if (mute_op) {
+-              pa_operation_unref(mute_op);
+-            }
+-          }
+-        }
+-      },
+-      (void*)&exclude_sink_name);
+-
++  MuteSinksData data(mainloop, exclude_sink_name);
++  pa_operation* op =
++      pa_context_get_sink_info_list(context, &MuteSinkCallback, &data);
+   WaitForOperationCompletion(mainloop, op, context);
+ }
+ 
+@@ -692,8 +700,12 @@
+   pa_operation* op = pa_context_get_sink_info_list(
+       context,
+       [](pa_context* c, const pa_sink_info* i, int eol, void* userdata) {
+-        // eol != 0 indicates the end of list or an error. We return early.
++        // eol != 0 indicates the end of list or an error. Signal the
++        // mainloop, which WaitForOperationCompletion() waits for: with no
++        // sink, no unmute callback would.
+         if (eol != 0) {
++          pa_threaded_mainloop_signal(
++              static_cast<pa_threaded_mainloop*>(userdata), 0);
+           return;
+         }
+

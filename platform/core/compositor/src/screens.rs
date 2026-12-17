@@ -686,6 +686,22 @@ impl Screens {
             .unwrap_or(point)
     }
 
+    /// Engine pixels per desktop pixel at desktop point `point`, by the
+    /// [`Screens::scanout`] connector whose desk holds it, as
+    /// [`Screens::engine_pixel_of`] scales it; 1 on no connector's desk.
+    pub fn engine_scale_at(&self, (x, y): (f64, f64)) -> f64 {
+        self.scanout
+            .iter()
+            .find(|connector| {
+                connector.desk.is_some_and(|desk| {
+                    let (left, top) = (f64::from(desk.position.0), f64::from(desk.position.1));
+                    (left..left + f64::from(desk.size.0)).contains(&x)
+                        && (top..top + f64::from(desk.size.1)).contains(&y)
+                })
+            })
+            .map_or(1.0, |connector| connector.scale)
+    }
+
     /// The desktop a reloaded config makes, or `None` to keep this one.
     ///
     /// - With `output.displays`, the config defines the desktop.

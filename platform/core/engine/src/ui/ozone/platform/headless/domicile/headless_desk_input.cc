@@ -16,6 +16,7 @@
 #include "ui/events/keycodes/keyboard_codes.h"
 #include "ui/events/ozone/layout/keyboard_layout_engine.h"
 #include "ui/gfx/geometry/vector2d.h"
+#include "ui/gfx/geometry/vector2d_f.h"
 
 namespace ui {
 
@@ -56,6 +57,9 @@ void HeadlessDeskInput::Inject(const DomicileDeskInput& input) {
   switch (input.kind) {
     case DomicileDeskInput::Kind::kPointer:
       MovePointer(gfx::PointF(input.x, input.y));
+      return;
+    case DomicileDeskInput::Kind::kMotion:
+      MovePointer(pointer_ + gfx::Vector2dF(input.x, input.y));
       return;
     case DomicileDeskInput::Kind::kButton:
       PressButton(input.code, input.pressed);

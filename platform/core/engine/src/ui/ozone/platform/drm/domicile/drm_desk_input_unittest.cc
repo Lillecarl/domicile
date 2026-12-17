@@ -12,7 +12,11 @@
 #include "ui/events/event_constants.h"
 #include "ui/events/keycodes/dom/dom_code.h"
 #include "ui/events/keycodes/dom/keycode_converter.h"
+#include "ui/events/ozone/evdev/cursor_delegate_evdev.h"
+#include "ui/events/ozone/evdev/device_event_dispatcher_evdev.h"
 #include "ui/gfx/geometry/point_f.h"
+#include "ui/gfx/geometry/rect.h"
+#include "ui/gfx/geometry/vector2d_f.h"
 #include "ui/ozone/public/ozone_platform.h"
 #include "ui/ozone/public/system_input_injector.h"
 
@@ -43,6 +47,39 @@ class RecordingInjector : public SystemInputInjector {
   }
 
   std::vector<std::string> calls;
+};
+
+// A cursor that moves where it is told, and holds itself in `bounds`, as
+// DrmCursor holds a confined one.
+class HeldCursor : public CursorDelegateEvdev {
+ public:
+  explicit HeldCursor(gfx::PointF at) : at_(at) {}
+
+  void MoveCursor(const gfx::Vector2dF& delta) override {
+    at_ = Held(at_ + delta);
+  }
+  void MoveCursorTo(gfx::AcceleratedWidget widget,
+                    const gfx::PointF& location) override {
+    at_ = Held(location);
+  }
+  void MoveCursorTo(const gfx::PointF& location) override {
+    at_ = Held(location);
+  }
+  gfx::PointF GetLocation() override { return at_; }
+  bool IsCursorVisible() override { return true; }
+  gfx::Rect GetCursorConfinedBounds() override { return bounds; }
+  void InitializeOnEvdev() override {}
+
+  gfx::Rect bounds{0, 0, 1920, 1080};
+
+ private:
+  gfx::PointF Held(gfx::PointF at) const {
+    at.SetToMax(gfx::PointF(bounds.x(), bounds.y()));
+    at.SetToMin(gfx::PointF(bounds.right() - 1, bounds.bottom() - 1));
+    return at;
+  }
+
+  gfx::PointF at_;
 };
 
 using Kind = DomicileDeskInput::Kind;
@@ -96,6 +133,38 @@ TEST(DrmDeskInputTest, AKeyWithNoEvdevMeaningIsDropped) {
                   {.kind = Kind::kKey, .code = 0xffff, .pressed = true});
 
   EXPECT_TRUE(injector.calls.empty());
+}
+
+TEST(DrmDeskInputTest, AMotionIsLeftToMoveDeskPointerBy) {
+  RecordingInjector injector;
+  InjectDeskInput(injector, {.kind = Kind::kMotion, .x = 5, .y = 5});
+
+  EXPECT_TRUE(injector.calls.empty());
+}
+
+TEST(DrmDeskInputTest, AMotionMovesThePointerFromWhereItIs) {
+  HeldCursor cursor(gfx::PointF(700, 300));
+  std::vector<MouseMoveEventParams> moves;
+  MoveDeskPointerBy(
+      cursor, [&](const MouseMoveEventParams& move) { moves.push_back(move); },
+      gfx::Vector2dF(25, -10));
+
+  EXPECT_EQ(cursor.GetLocation(), gfx::PointF(725, 290));
+  ASSERT_EQ(moves.size(), 1u);
+  EXPECT_EQ(moves[0].location, gfx::PointF(725, 290));
+  EXPECT_EQ(moves[0].ordinal_delta, gfx::Vector2dF(25, -10));
+}
+
+TEST(DrmDeskInputTest, AMotionStaysInsideAConfinement) {
+  HeldCursor cursor(gfx::PointF(1900, 500));
+  cursor.bounds = gfx::Rect(1000, 0, 920, 1080);
+  std::vector<MouseMoveEventParams> moves;
+  MoveDeskPointerBy(
+      cursor, [&](const MouseMoveEventParams& move) { moves.push_back(move); },
+      gfx::Vector2dF(200, 0));
+
+  ASSERT_EQ(moves.size(), 1u);
+  EXPECT_EQ(moves[0].location, gfx::PointF(1919, 500));
 }
 
 }  // namespace

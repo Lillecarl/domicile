@@ -4,6 +4,7 @@ import { useFloatDrag } from "./floating/useFloatDrag";
 import { grabCursorStyles } from "./grab-cursor-styles";
 import type { Rect } from "./rect";
 import type { Aim, DropTargets } from "./tiled/aim";
+import { tabAimAt } from "./tiled/aim";
 import { useTileDrag } from "./tiled/useTileDrag";
 import type { StripGroup } from "./tree/frames";
 import { GrabCursor } from "./useGrabCursor";
@@ -21,7 +22,10 @@ type Props = {
   /** Where the dragged group would land if dropped now. */
   onAim: (aim: Aim | undefined) => void;
   onDrop: () => void;
-  /** A tiled group dropped where it was aimed. See `useTileDrag`. */
+  /**
+   * A tiled group, or a lone tab, dropped where it was aimed. See
+   * `useTileDrag`.
+   */
   onDropOn: (aim: Aim) => void;
   onGrab: () => void;
   /** A float's new top-left corner. */
@@ -37,7 +41,9 @@ type Props = {
 /**
  * The empty end of a tabbed strip, which drags the strip's whole group with
  * the primary button: a tiled group like a tiled window's bar, a float like
- * its bar. A fullscreen group does not drag, as a fullscreen window does not.
+ * its bar. A strip of one tab drags that tab instead, as its bar would, so it
+ * joins another strip rather than nesting in it. A fullscreen group does not
+ * drag, as a fullscreen window does not.
  *
  * Drawn in the strip, before the new-tab button over it.
  */
@@ -54,8 +60,14 @@ export const StripEnd = ({
   rect,
   targets,
 }: Props) => {
+  const dragged = { node: group.moves, windows: group.windows };
+  const lone = group.moves.up < group.node.up;
   // Both hooks run for every end, since hooks cannot be conditional.
   const floatDrag = useFloatDrag({
+    // A lone tab drops into a strip it is dragged onto, as its bar does.
+    aimer: lone
+      ? { at: (x, y) => tabAimAt(targets, dragged, x, y), onAim, onDropOn }
+      : undefined,
     float,
     onDrop,
     onGrab,
@@ -65,7 +77,7 @@ export const StripEnd = ({
     resizes: false,
   });
   const tileDrag = useTileDrag({
-    dragged: group,
+    dragged,
     frame: rect,
     onAim,
     onDrop,

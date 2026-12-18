@@ -64,7 +64,12 @@ const props = {
     divided: false,
     end: undefined,
     endDivided: false,
-    group: { node: { id: "b", up: 2 }, wells: 0, windows: ["b", "c", "d"] },
+    group: {
+      moves: { id: "b", up: 2 },
+      node: { id: "b", up: 2 },
+      wells: 0,
+      windows: ["b", "c", "d"],
+    },
     nested: false,
     open: false,
     tabs: 2,

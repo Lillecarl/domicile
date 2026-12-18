@@ -48,7 +48,12 @@ const stripProps = {
   float: undefined,
   frame: FRAME,
   fullscreen: false,
-  group: { node: { id: "a", up: 1 }, wells: 0, windows: ["a", "b"] },
+  group: {
+    moves: { id: "a", up: 1 },
+    node: { id: "a", up: 1 },
+    wells: 0,
+    windows: ["a", "b"],
+  },
   motion: "resting",
   nested: false,
   onAim: nothing,
@@ -233,7 +238,12 @@ describe("TabStrip", () => {
           <TabStrip
             {...stripProps}
             box={inner}
-            group={{ node: { id: open, up: 1 }, wells: 1, windows: ["b", "c"] }}
+            group={{
+              moves: { id: open, up: 1 },
+              node: { id: open, up: 1 },
+              wells: 1,
+              windows: ["b", "c"],
+            }}
             key={`inner-${open}`}
             nested
             settler={settler}
@@ -241,6 +251,7 @@ describe("TabStrip", () => {
           <TabStrip
             {...stripProps}
             group={{
+              moves: { id: open, up: 2 },
               node: { id: open, up: 2 },
               wells: 0,
               windows: ["a", "b", "c"],
@@ -270,7 +281,12 @@ describe("TabStrip", () => {
           <TabStrip
             {...stripProps}
             box={inner}
-            group={{ node: { id: "c", up: 1 }, wells: 1, windows: ["b", "c"] }}
+            group={{
+              moves: { id: "c", up: 1 },
+              node: { id: "c", up: 1 },
+              wells: 1,
+              windows: ["b", "c"],
+            }}
             key="c"
             nested
             settler={settler}
@@ -278,6 +294,7 @@ describe("TabStrip", () => {
           <TabStrip
             {...stripProps}
             group={{
+              moves: { id: "c", up: 2 },
               node: { id: "c", up: 2 },
               wells: 0,
               windows: ["a", "b", "c"],
@@ -293,6 +310,7 @@ describe("TabStrip", () => {
           <TabStrip
             {...stripProps}
             group={{
+              moves: { id: "c", up: 1 },
               node: { id: "c", up: 1 },
               wells: 0,
               windows: ["a", "b", "c"],
@@ -320,6 +338,7 @@ describe("TabStrip", () => {
             <TabStrip
               {...stripProps}
               group={{
+                moves: { id: "a", up: 1 },
                 node: { id: "a", up: 1 },
                 wells: 0,
                 windows: ["a", "b"],
@@ -331,7 +350,12 @@ describe("TabStrip", () => {
               {...stripProps}
               box={{ ...BOX, y: 700 }}
               frame={{ ...FRAME, y: 700 }}
-              group={{ node: { id: "c", up: 1 }, wells: 0, windows: ["c"] }}
+              group={{
+                moves: { id: "c", up: 1 },
+                node: { id: "c", up: 1 },
+                wells: 0,
+                windows: ["c"],
+              }}
               key="c"
               settler={settler}
             />
@@ -342,7 +366,12 @@ describe("TabStrip", () => {
           <SettleHandoffs>
             <TabStrip
               {...stripProps}
-              group={{ node: { id: "c", up: 1 }, wells: 0, windows }}
+              group={{
+                moves: { id: "c", up: 1 },
+                node: { id: "c", up: 1 },
+                wells: 0,
+                windows,
+              }}
               key="c"
               settler={settler}
             />

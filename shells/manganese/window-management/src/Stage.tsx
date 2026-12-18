@@ -1754,13 +1754,13 @@ const GroupStrip = memo(
     targets,
     travel,
   }: GroupStripProps) => {
-    const { node } = strip.group;
+    const { moves, node } = strip.group;
     const floating = float !== undefined;
     const droppedOn = useCallback(
       (aim: Aim) => {
-        onGroupDropOn(node, aim);
+        onGroupDropOn(moves, aim);
       },
-      [node, onGroupDropOn],
+      [moves, onGroupDropOn],
     );
     const floated = useCallback(() => {
       onGroupFloat(node);
@@ -1773,9 +1773,9 @@ const GroupStrip = memo(
       if (floating) {
         onGrab(id);
       } else {
-        onGroupGrab(node);
+        onGroupGrab(moves);
       }
-    }, [floating, id, node, onGrab, onGroupGrab]);
+    }, [floating, id, moves, onGrab, onGroupGrab]);
     // Focus follows the pointer onto the group's open window.
     const hovered = useCallback(
       (at: Spot) => {

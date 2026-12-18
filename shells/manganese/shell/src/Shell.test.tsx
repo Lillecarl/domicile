@@ -2200,6 +2200,33 @@ describe("Shell", () => {
       });
     });
 
+    it("moves a lone tab, not a group of it, when dragged by its strip's empty end onto another tab", async () => {
+      const { container } = await renderShell();
+      clientAppears("one");
+      clientAppears("two");
+      // Breaks "two" out into a group of its own, beside "one".
+      fireEvent.pointerDown(barFor(container, "app:two"), {
+        clientX: GAP + 300,
+        clientY: TOP_BAR + TOP_GAP + TITLE_BAR / 2,
+      });
+      fireEvent.pointerMove(document, { clientX: 1800, clientY: 500 });
+      fireEvent.pointerUp(document, { clientX: 1800, clientY: 500 });
+      motionsPlayOut(container);
+      const y = TOP_BAR + TOP_GAP + TITLE_BAR / 2;
+
+      fireEvent.pointerDown(stripEndOf(container, "app:two"), {
+        clientX: 1800,
+        clientY: y,
+      });
+      fireEvent.pointerMove(document, { clientX: GAP + 200, clientY: y });
+      fireEvent.pointerUp(document, { clientX: GAP + 200, clientY: y });
+      motionsPlayOut(container);
+
+      expect(tabOrder(container)).toEqual(["app:one", "app:two"]);
+      // One strip: "two" is a tab of its own, not a group inside the group.
+      expect(container.querySelectorAll("[data-strip]")).toHaveLength(1);
+    });
+
     it("shows a grabbing pointer over the whole desk once a tab moves", async () => {
       // The pointer leaves the bar for the gaps, the wallpaper and the top
       // bar, which each have their own cursor.

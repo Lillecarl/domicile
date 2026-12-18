@@ -15,7 +15,12 @@ const stripAt = (at: number): StripPlace => ({
   divided: false,
   end: undefined,
   endDivided: false,
-  group: { node: { id: "a", up: 1 }, wells: 0, windows: ["a", "b", "c"] },
+  group: {
+    moves: { id: "a", up: 1 },
+    node: { id: "a", up: 1 },
+    wells: 0,
+    windows: ["a", "b", "c"],
+  },
   nested: false,
   open: at === 0,
   tabs: 3,

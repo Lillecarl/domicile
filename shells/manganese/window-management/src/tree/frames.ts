@@ -93,8 +93,13 @@ export type StripPlace = {
   tabs: number;
 };
 
-/** A tab strip's container, which dragging the strip's empty end moves. */
+/** A tab strip's container. */
 export type StripGroup = {
+  /**
+   * What dragging the strip's empty end moves: the container, or its only
+   * tab, as dragging that tab would.
+   */
+  moves: NodeRef;
   node: NodeRef;
   /**
    * How many wells the strip sits in. A nested group's windows are in the
@@ -585,6 +590,10 @@ const stripPlaceOf = (
   held: HeldTabs | undefined,
 ): StripPlace => {
   const count = container.children.length;
+  const node = {
+    id: focusedWindowIn(container),
+    up: focusChainOf(container).length,
+  };
   return {
     area,
     at,
@@ -597,10 +606,8 @@ const stripPlaceOf = (
     endDivided:
       container.layout !== Layout.Stacking && container.focused !== count - 1,
     group: {
-      node: {
-        id: focusedWindowIn(container),
-        up: focusChainOf(container).length,
-      },
+      moves: count === 1 ? { id: node.id, up: node.up - 1 } : node,
+      node,
       wells,
       windows: windowsIn(container),
     },

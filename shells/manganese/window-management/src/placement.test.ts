@@ -104,6 +104,7 @@ describe("placementsOf", () => {
         end: { height: TITLE_BAR, width: 1640, x: 260, y: 42 },
         endDivided: false,
         group: {
+          moves: { id: appWindowId("kitty"), up: 0 },
           node: { id: appWindowId("kitty"), up: 1 },
           wells: 0,
           windows: [appWindowId("kitty")],

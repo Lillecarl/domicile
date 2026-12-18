@@ -32,7 +32,12 @@ const tab = (
     divided: false,
     end: undefined,
     endDivided: false,
-    group: { node: { id: group[0] ?? id, up: 1 }, wells: 0, windows: group },
+    group: {
+      moves: { id: group[0] ?? id, up: 1 },
+      node: { id: group[0] ?? id, up: 1 },
+      wells: 0,
+      windows: group,
+    },
     nested: false,
     open: !hidden,
     tabs: group.length,

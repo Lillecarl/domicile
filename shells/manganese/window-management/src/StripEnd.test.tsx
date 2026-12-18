@@ -1,6 +1,6 @@
 import { describe, expect, it, mock } from "bun:test";
 import { fireEvent, render } from "@testing-library/react";
-
+import { Direction } from "./direction";
 import { grabCursorStyles } from "./grab-cursor-styles";
 import { StripEnd } from "./StripEnd";
 import { Aim } from "./tiled/aim";
@@ -36,7 +36,12 @@ const nothing = () => undefined;
 const endProps = {
   float: undefined,
   fullscreen: false,
-  group: { node: { id: "a", up: 1 }, wells: 0, windows: ["a", "b"] },
+  group: {
+    moves: { id: "a", up: 1 },
+    node: { id: "a", up: 1 },
+    wells: 0,
+    windows: ["a", "b"],
+  },
   onAim: nothing,
   onDrop: nothing,
   onDropOn: nothing,
@@ -135,6 +140,62 @@ describe("StripEnd", () => {
     );
     fireEvent.pointerDown(endOf(container), { button: 0, pointerId: 1 });
     expect(onGrab).not.toHaveBeenCalled();
+  });
+
+  describe("a floating strip", () => {
+    /** A tab in a tiled strip, right of the float. */
+    const TILED_TAB = {
+      at: 0,
+      depth: 0,
+      node: { id: "t", up: 0 },
+      rect: { height: 30, width: 200, x: 700, y: 0 },
+      strip: { height: 30, width: 600, x: 700, y: 0 },
+      tabbed: Layout.Tabbed as const,
+      windows: ["t"],
+    };
+
+    /** Drags the end of a float of `windows` onto the start of `TILED_TAB`. */
+    const droppedOnTab = (windows: readonly string[]) => {
+      const onDropOn = mock((_aim: Aim) => undefined);
+      const lone = windows.length === 1;
+      const { container } = render(
+        <StripEnd
+          {...endProps}
+          float={{
+            ...FLOAT,
+            root: LayoutNode.Container(
+              Layout.Tabbed,
+              windows.map((id) => LayoutNode.Window(id)),
+            ),
+          }}
+          group={{
+            moves: { id: "a", up: lone ? 0 : 1 },
+            node: { id: "a", up: 1 },
+            wells: 0,
+            windows,
+          }}
+          onDropOn={onDropOn}
+          targets={{ ...endProps.targets, tabs: [TILED_TAB] }}
+        />,
+      );
+      dragTo(container, 720, 10);
+      return onDropOn;
+    };
+
+    it("puts its lone tab beside a tab it is let go over, as the tab's bar does", () => {
+      expect(droppedOnTab(["a"])).toHaveBeenCalledWith(
+        Aim.Tab(
+          TILED_TAB.node,
+          Direction.Left,
+          { ...TILED_TAB.rect, width: 4, x: 698 },
+          0,
+        ),
+      );
+    });
+
+    it("keeps a group of several whole", () => {
+      expect(droppedOnTab(["a", "b"])).not.toHaveBeenCalled();
+    });
   });
 
   it("moves a floating group's whole box", async () => {

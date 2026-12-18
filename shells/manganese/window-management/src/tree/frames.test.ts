@@ -282,6 +282,7 @@ describe("framesOf", () => {
   describe("the tab strip", () => {
     /** The group `strip` lays out, which holds `count` windows. */
     const groupOf = (count: number) => ({
+      moves: { id: "0", up: count === 1 ? 0 : 1 },
       node: { id: "0", up: 1 },
       wells: 0,
       windows: Array.from({ length: count }, (_, at) => at.toString()),
@@ -290,6 +291,18 @@ describe("framesOf", () => {
       framesOf(tilingOf(layout, count), AREA, 0, held).frames.map(
         ({ bar, strip }) => ({ strip, width: bar.width, x: bar.x }),
       );
+
+    // So dropping it in another strip adds a tab, not a group in a tab.
+    it("drags a lone tab by the strip's empty end, and a group of several whole", () => {
+      expect(strip(Layout.Tabbed, 1)[0]?.strip?.group.moves).toEqual({
+        id: "0",
+        up: 0,
+      });
+      expect(strip(Layout.Tabbed, 2)[0]?.strip?.group.moves).toEqual({
+        id: "0",
+        up: 1,
+      });
+    });
 
     it("caps each tab's width, leaving the rest of the strip after the last", () => {
       // The strip always shows past the tabs, so even one tab reads as a tab.
@@ -523,6 +536,7 @@ describe("framesOf", () => {
           end: { height: TITLE_BAR, width: 520, x: 480, y: 0 },
           endDivided: true,
           group: {
+            moves: { id: "a", up: 2 },
             node: { id: "a", up: 2 },
             wells: 0,
             windows: ["a", "b", "c"],
@@ -684,6 +698,7 @@ describe("framesOf", () => {
           end: { height: TITLE_BAR, width: 520, x: 480, y: 0 },
           endDivided: false,
           group: {
+            moves: { id: "c", up: 1 },
             node: { id: "c", up: 1 },
             wells: 0,
             windows: ["a", "b", "c"],

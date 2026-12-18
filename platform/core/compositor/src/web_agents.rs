@@ -15,9 +15,6 @@ use tracing::{error, info};
 /// The longest it waits before running it again after it exits.
 const MOST_BACKOFF: Duration = Duration::from_secs(5 * 60);
 
-/// How often it checks whether `domicile mcp --relay` exited.
-const CHECK_EVERY: Duration = Duration::from_millis(500);
-
 /// Makes the command that serves agents on the web.
 pub type Serving = Arc<dyn Fn() -> Option<Command> + Send + Sync>;
 
@@ -77,23 +74,25 @@ impl WebAgents {
                         command.spawn().map_err(|why| why.to_string())
                     });
                 match spawned {
-                    Ok(spawned) => {
-                        *watched.lock().unwrap() = Some(spawned);
-                        // Checked now and then, not waited on under the
-                        // lock, so `set` can kill it meanwhile.
-                        let status = loop {
-                            let exited = watched
-                                .lock()
-                                .unwrap()
-                                .as_mut()
-                                .map(|child| child.try_wait());
-                            match exited {
-                                Some(Ok(Some(status))) => break Some(status),
-                                Some(Ok(None)) => thread::sleep(CHECK_EVERY),
-                                Some(Err(_)) | None => break None,
+                    Ok(mut spawned) => {
+                        let pid = spawned.id();
+                        {
+                            let mut held = watched.lock().unwrap();
+                            // `set` may have turned it off while it started,
+                            // finding nothing to kill.
+                            if watched_stop.load(Ordering::SeqCst) {
+                                let _ = spawned.kill();
                             }
-                        };
-                        watched.lock().unwrap().take();
+                            *held = Some(spawned);
+                        }
+                        exited_unreaped(pid);
+                        // Reaped under the lock, so `set` never kills a pid
+                        // that was reused.
+                        let status = watched
+                            .lock()
+                            .unwrap()
+                            .take()
+                            .and_then(|mut child| child.wait().ok());
                         if watched_stop.load(Ordering::SeqCst) {
                             break;
                         }
@@ -111,6 +110,28 @@ impl WebAgents {
             }
         });
         Running { stopped, child }
+    }
+}
+
+/// Waits for the child `pid` to exit, leaving it unreaped: its pid can't be
+/// reused until it is, so `set` may still signal it meanwhile.
+fn exited_unreaped(pid: u32) {
+    loop {
+        // SAFETY: `siginfo_t` is plain data, so zeroed is a valid value.
+        let mut info: libc::siginfo_t = unsafe { std::mem::zeroed() };
+        // SAFETY: `info` is valid to write. WNOWAIT leaves the child to reap.
+        let waited = unsafe {
+            libc::waitid(
+                libc::P_PID,
+                pid as libc::id_t,
+                &mut info,
+                libc::WEXITED | libc::WNOWAIT,
+            )
+        };
+        if waited == 0 || std::io::Error::last_os_error().kind() != std::io::ErrorKind::Interrupted
+        {
+            return;
+        }
     }
 }
 

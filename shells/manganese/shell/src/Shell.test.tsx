@@ -1162,7 +1162,7 @@ describe("Shell", () => {
     });
 
     it("asks the system once for every bar and the lock screen", async () => {
-      // One `pactl subscribe`, `udevadm monitor` and D-Bus match for the
+      // One `pactl subscribe`, device watch and D-Bus match for the
       // desk, not one per bar and one more for the lock screen.
       await renderCountedShell([LEFT, RIGHT]);
       await act(() => new Promise((settled) => setTimeout(settled, 0)));

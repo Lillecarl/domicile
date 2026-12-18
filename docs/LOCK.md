@@ -43,7 +43,8 @@ Why some requests are allowed:
 - `ClipboardCopied`: it is a client's copy, and the history must match pastes.
 - `SetTheme`: it opens and reads nothing.
 - System reads under `/sys`: the user can change nothing there. Only an
-  absolute path with no `..` counts.
+  absolute path with no `..` counts. `watch_devices`, which hears the
+  kernel's changes to what `/sys` shows, counts too.
 - Lock screen readouts: the calls `system-battery`, `system-backlight`,
   `system-audio` and `system-bluetooth` make, so a lock screen shows the
   battery and Bluetooth and sets the brightness and volume. See
@@ -68,15 +69,15 @@ library sends; the libraries' tests and the allowlist's both check it.
 | Library | Call |
 |---|---|
 | `system-battery` | UPower `DisplayDevice` `GetAll` of `org.freedesktop.UPower.Device`; a match on its `PropertiesChanged` with every field set |
-| `system-backlight` | `udevadm monitor --kernel --subsystem-match=backlight`; logind `Session.SetBrightness("backlight", device, level)` on `session/auto`; iio-sensor-proxy's `GetAll`, `ClaimLight` and a match on its `PropertiesChanged`, for automatic brightness |
+| `system-backlight` | logind `Session.SetBrightness("backlight", device, level)` on `session/auto`; iio-sensor-proxy's `GetAll`, `ClaimLight` and a match on its `PropertiesChanged`, for automatic brightness |
 | `system-audio` | `pactl -f json info`, `list` and `subscribe`; `pactl -- set-sink-volume NAME N` and `set-sink-mute NAME 0\|1` |
 | `system-bluetooth` | BlueZ `GetManagedObjects` on `/`: adapters' power, connected devices and their batteries; a match on every BlueZ signal |
 
 - D-Bus calls are on the system bus only.
-- A spawn has no `cwd` or `stdin`, and exactly the library's `env`: none for
-  `udevadm`, `LC_ALL=C` for `pactl`.
+- A spawn has no `cwd` or `stdin`, and exactly the library's `env`:
+  `LC_ALL=C` for `pactl`.
 - `argv[0]` is looked up on the compositor's `PATH`, like every spawn. The lock
-  trusts whatever `udevadm` and `pactl` that `PATH` finds.
+  trusts whatever `pactl` that `PATH` finds.
 - Left out: inputs (unmuting a microphone would let a locked desktop record),
   `parec` meters, and every other `pactl` command.
 - Left out of BlueZ: power, scanning, pairing and connecting. Someone at a

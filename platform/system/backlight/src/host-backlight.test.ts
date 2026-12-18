@@ -11,7 +11,7 @@ const requests = (fake: FakeDomicileHost): unknown[] =>
     .map(([, , request]) => JSON.parse(String(request)));
 
 describe("hostBacklight", () => {
-  it("watches the backlight through udevadm and /sys", async () => {
+  it("watches the backlight through the kernel's changes and /sys", async () => {
     const fake = new FakeDomicileHost();
 
     const level = new Promise((resolve) => {
@@ -20,15 +20,13 @@ describe("hostBacklight", () => {
     await answerSystemCalls(fake, THINKPAD_BACKLIGHT);
 
     expect(await level).toBe(0.6);
-    expect(requests(fake)).toContainEqual(
-      expect.objectContaining({
-        argv: ["udevadm", "monitor", "--kernel", "--subsystem-match=backlight"],
-        call: "spawn",
-      }),
-    );
+    expect(requests(fake)).toContainEqual({
+      call: "watch_devices",
+      subsystems: ["backlight"],
+    });
   });
 
-  it("stops udevadm when the watch stops", async () => {
+  it("stops the watch when it stops", async () => {
     const fake = new FakeDomicileHost();
     const stop = hostBacklight(fake.domicile).watch(() => undefined);
     await answerSystemCalls(fake, THINKPAD_BACKLIGHT);
@@ -36,7 +34,7 @@ describe("hostBacklight", () => {
     stop();
     await answerSystemCalls(fake, THINKPAD_BACKLIGHT);
 
-    expect(requests(fake)).toContainEqual({ call: "kill", signal: "term" });
+    expect(requests(fake)).toContainEqual({ call: "unwatch" });
   });
 
   it("sets the level through logind", async () => {

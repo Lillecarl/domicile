@@ -18,7 +18,7 @@ The page reads both itself through libraries, as it does the battery; see
 - The desktop also holds the sound and backlight watches for the volume and
   brightness keys (`useVolumeKeys`, `useBrightnessKeys`), so those two run
   whether or not a bar shows them.
-- So a desk runs one `pactl subscribe`, one `udevadm monitor` and one D-Bus
+- So a desk runs one `pactl subscribe`, one backlight device watch and one D-Bus
   match each for UPower, the network service and BlueZ, whatever the monitor
   count.
   On a tty and nested alike the shell is one page; see

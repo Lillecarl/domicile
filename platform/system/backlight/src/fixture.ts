@@ -83,15 +83,12 @@ const answerOne = (
       });
       break;
     }
-    case "spawn": {
+    case "watch_devices": {
       say({ reply: { kind: "started" }, type: "system_reply" });
       break;
     }
-    case "kill": {
-      say({
-        end: { code: null, kind: "exited", signal: 15 },
-        type: "system_end",
-      });
+    case "unwatch": {
+      say({ end: { kind: "stopped" }, type: "system_end" });
       break;
     }
     case "dbus_call": {
@@ -115,13 +112,11 @@ const requestSchema = z.discriminatedUnion("call", [
     call: z.literal("read_file"),
     path: z.string().regex(UNDER_BACKLIGHT),
   }),
-  z
-    .object({
-      argv: z.tuple([z.literal("udevadm")]).rest(z.string()),
-      call: z.literal("spawn"),
-    })
-    .loose(),
-  z.object({ call: z.literal("kill") }).loose(),
+  z.object({
+    call: z.literal("watch_devices"),
+    subsystems: z.tuple([z.literal("backlight")]),
+  }),
+  z.object({ call: z.literal("unwatch") }),
   z
     .object({
       call: z.literal("dbus_call"),

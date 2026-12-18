@@ -2,23 +2,19 @@ import { describe, expect, it } from "bun:test";
 import type { Result } from "@cprussin/option-result";
 import { Err, Ok } from "@cprussin/option-result";
 import type {
-  Exit,
-  SpawnOptions,
-  Subprocess,
+  Listened,
+  Listening,
   SystemError,
 } from "@domicile-desktop/sdk/system";
-import { Signal, SystemErrorKind } from "@domicile-desktop/sdk/system";
+import {
+  Listened as Heard,
+  SystemErrorKind,
+} from "@domicile-desktop/sdk/system";
 
 import type { Devices } from "./fake-system";
 import { fakeSysfs, THINKPAD } from "./fake-system";
 import type { BrightnessWatch } from "./watch-brightness";
 import { watchBrightness } from "./watch-brightness";
-
-/** What `udevadm monitor` printed on a ThinkPad when a brightness key was pressed. */
-const HEADER =
-  "monitor will print the received events for:\nKERNEL - the kernel uevent\n\n";
-const CHANGE =
-  "KERNEL[9214.375126] change   /devices/pci0000:00/0000:00:02.0/drm/card1/card1-eDP-1/intel_backlight (backlight)\n";
 
 const LOCKED: SystemError = {
   kind: SystemErrorKind.Locked,
@@ -39,46 +35,36 @@ const fine = (brightness: number): Devices => ({
   },
 });
 
-/** A machine with a `udevadm` the test speaks for and a clock it turns. */
+/** A machine with a device watch the test speaks for and a clock it turns. */
 const machine = (devices: Devices | undefined) => {
   const sysfs = fakeSysfs(devices);
   /** Each listing of `/sys/class/backlight`: one per read. */
   const listings: (() => void)[] = [];
   let listed = 0;
-  const encoder = new TextEncoder();
-  // The udevadm last spawned, which `say` and `exit` speak for.
-  let stdout: ReadableStreamDefaultController<Uint8Array> | undefined;
-  let exited = Promise.withResolvers<Result<Exit, SystemError>>();
-  const killed: Signal[] = [];
-  const firstKill = Promise.withResolvers<void>();
-  const spawned: (readonly string[])[] = [];
-  const timers: { ms: number; tick: () => void; cleared: boolean }[] = [];
-  const respawned: (() => void)[] = [];
-  const udevadm = (): Subprocess => {
-    exited = Promise.withResolvers<Result<Exit, SystemError>>();
-    return {
-      closeStdin: () => {
-        throw new Error("the watch has no stdin");
+  let items: ReadableStreamDefaultController<Listened<string>> | undefined;
+  const ended = Promise.withResolvers<Result<"stopped", SystemError>>();
+  const watched: string[][] = [];
+  const stopped = { count: 0 };
+  const listening: Listening<Listened<string>> = {
+    ended: ended.promise,
+    items: new ReadableStream({
+      start: (controller) => {
+        items = controller;
       },
-      exited: exited.promise,
-      kill: (signal = Signal.Term) => {
-        killed.push(signal);
-        firstKill.resolve();
-      },
-      stderr: new ReadableStream(),
-      stdout: new ReadableStream({
-        start: (controller) => {
-          stdout = controller;
-        },
-      }),
-      write: () => {
-        throw new Error("the watch has no stdin");
-      },
-    };
+    }),
+    stop: () => {
+      stopped.count += 1;
+    },
   };
+  const timers: { ms: number; tick: () => void; cleared: boolean }[] = [];
   const levels: number[] = [];
   const heard: (() => void)[] = [];
   return {
+    /** Ends the watch with `result`, as the desktop would. */
+    end: (result: Result<"stopped", SystemError>) => {
+      items?.close();
+      ended.resolve(result);
+    },
     every: (ms: number, tick: () => void) => {
       const timer = { cleared: false, ms, tick };
       timers.push(timer);
@@ -86,9 +72,9 @@ const machine = (devices: Devices | undefined) => {
         timer.cleared = true;
       };
     },
-    exit: (result: Result<Exit, SystemError>) => {
-      stdout?.close();
-      exited.resolve(result);
+    /** The kernel announces a backlight change. */
+    hear: (item: Listened<string> = Heard.Heard("backlight")) => {
+      items?.enqueue(item);
     },
     host: {
       files: {
@@ -101,21 +87,14 @@ const machine = (devices: Devices | undefined) => {
           }
           return listing;
         },
-      },
-      processes: {
-        spawn: (argv: readonly string[], _options?: SpawnOptions) => {
-          spawned.push(argv);
-          const process = udevadm();
-          for (const waiting of respawned.splice(0)) {
-            waiting();
-          }
-          return Promise.resolve(Ok<Subprocess, SystemError>(process));
+        watchDevices: (subsystems: string[]) => {
+          watched.push(subsystems);
+          return Promise.resolve(
+            Ok<Listening<Listened<string>>, SystemError>(listening),
+          );
         },
       },
     },
-    killed,
-    /** Resolves once udevadm has been signaled. */
-    killing: firstKill.promise,
     levels,
     /** How many times the backlight was read. */
     listed: () => listed,
@@ -131,19 +110,8 @@ const machine = (devices: Devices | undefined) => {
         });
       }
     },
-    say: (text: string) => {
-      stdout?.enqueue(encoder.encode(text));
-    },
     set: sysfs.set,
-    spawned,
-    /** Resolves once udevadm has been spawned `count` times. */
-    spawns: async (count: number) => {
-      while (spawned.length < count) {
-        await new Promise<void>((resolve) => {
-          respawned.push(resolve);
-        });
-      }
-    },
+    stopped,
     timers,
     /** Resolves once `count` levels have been reported. */
     until: (count: number) =>
@@ -156,6 +124,7 @@ const machine = (devices: Devices | undefined) => {
               }
             });
           }),
+    watched,
   };
 };
 
@@ -177,9 +146,7 @@ describe("watchBrightness", () => {
     await watching(desk);
     await desk.until(1);
 
-    expect(desk.spawned).toStrictEqual([
-      ["udevadm", "monitor", "--kernel", "--subsystem-match=backlight"],
-    ]);
+    expect(desk.watched).toStrictEqual([["backlight"]]);
     expect(desk.levels).toStrictEqual([0.6]);
   });
 
@@ -191,9 +158,7 @@ describe("watchBrightness", () => {
     await desk.until(1);
 
     desk.set(fine(7000));
-    desk.say(HEADER);
-    desk.say(CHANGE.slice(0, 20));
-    desk.say(CHANGE.slice(20));
+    desk.hear();
     await desk.until(2);
 
     expect(desk.levels).toStrictEqual([0.42, 0.7]);
@@ -207,10 +172,10 @@ describe("watchBrightness", () => {
     await desk.until(1);
 
     desk.set(fine(4204));
-    desk.say(CHANGE);
+    desk.hear();
     await desk.read(2);
     desk.set(fine(4300));
-    desk.say(CHANGE);
+    desk.hear();
     await desk.until(2);
 
     expect(desk.levels).toStrictEqual([0.42, 0.43]);
@@ -222,10 +187,10 @@ describe("watchBrightness", () => {
     await desk.until(1);
 
     desk.set(undefined);
-    desk.say(CHANGE);
+    desk.hear();
     await desk.read(2);
     desk.set(fine(5000));
-    desk.say(CHANGE);
+    desk.hear();
     await desk.until(2);
 
     expect(desk.levels).toStrictEqual([0.5, 0.5]);
@@ -247,12 +212,20 @@ describe("watchBrightness", () => {
     expect(desk.levels).toStrictEqual([0.42, 0.6]);
   });
 
-  it("fails when udevadm cannot start", async () => {
+  it("fails when the desktop refuses the watch", async () => {
     const desk = machine(THINKPAD);
 
     expect(
       await watchBrightness(
-        { ...desk.host, processes: { spawn: async () => Err(LOCKED) } },
+        {
+          files: {
+            ...desk.host.files,
+            watchDevices: () =>
+              Promise.resolve(
+                Err<Listening<Listened<string>>, SystemError>(LOCKED),
+              ),
+          },
+        },
         desk.onLevel,
         desk.every,
       ),
@@ -260,52 +233,39 @@ describe("watchBrightness", () => {
     expect(desk.timers).toStrictEqual([]);
   });
 
-  it("stops udevadm and the clock when stopped", async () => {
+  it("stops the watch and the clock when stopped", async () => {
     const desk = machine(THINKPAD);
     const watch = await watching(desk);
 
     watch.stop();
-    desk.exit(Ok({ code: undefined, signal: 15 }));
+    desk.end(Ok("stopped"));
 
     expect(await watch.ended).toStrictEqual(Ok("stopped"));
-    expect(desk.killed).toStrictEqual([Signal.Term]);
+    expect(desk.stopped.count).toBe(1);
     expect(desk.timers.map(({ cleared }) => cleared)).toStrictEqual([true]);
   });
 
-  it("ends with an error when udevadm exits on its own", async () => {
+  it("ends with the watch's error when it breaks", async () => {
     const desk = machine(THINKPAD);
     const watch = await watching(desk);
 
-    desk.exit(Ok({ code: 1, signal: undefined }));
+    desk.end(Err(LOCKED));
 
-    expect(await watch.ended).toStrictEqual(
-      Err({
-        kind: SystemErrorKind.Other,
-        message: "udevadm monitor exited with code 1",
-      }),
-    );
+    expect(await watch.ended).toStrictEqual(Err(LOCKED));
     expect(desk.timers.map(({ cleared }) => cleared)).toStrictEqual([true]);
   });
 
   // See "A compositor restart" in docs/architecture/ENGINE-FORK.md.
-  it("starts udevadm again under the next compositor", async () => {
+  it("reads again under the next compositor", async () => {
     const desk = machine(fine(4200));
-    const watch = await watching(desk);
+    await watching(desk);
     await desk.until(1);
 
     desk.set(fine(7000));
-    desk.exit(Err(GONE));
-    await desk.spawns(2);
+    desk.hear(Heard.Missed());
     await desk.until(2);
-    desk.set(fine(3000));
-    desk.say(CHANGE);
-    await desk.until(3);
-    watch.stop();
-    desk.exit(Ok({ code: undefined, signal: 15 }));
 
-    expect(desk.levels).toStrictEqual([0.42, 0.7, 0.3]);
-    expect(await watch.ended).toStrictEqual(Ok("stopped"));
-    expect(desk.timers.map(({ cleared }) => cleared)).toStrictEqual([true]);
+    expect(desk.levels).toStrictEqual([0.42, 0.7]);
   });
 
   it("takes a read the compositor exited during for no failure", async () => {
@@ -323,15 +283,16 @@ describe("watchBrightness", () => {
     });
     await desk.until(1);
 
-    desk.say(CHANGE);
-    desk.exit(Err(GONE));
-    await desk.spawns(2);
+    desk.hear();
+    while (reads < 2) {
+      await new Promise((settled) => setTimeout(settled, 0));
+    }
     desk.set(fine(7000));
-    desk.say(CHANGE);
+    desk.hear(Heard.Missed());
     await desk.until(2);
 
     expect(desk.levels).toStrictEqual([0.42, 0.7]);
-    expect(desk.killed).toStrictEqual([]);
+    expect(desk.stopped.count).toBe(0);
     watch.stop();
   });
 
@@ -342,10 +303,11 @@ describe("watchBrightness", () => {
       files: { ...desk.host.files, readDir: async () => Err(LOCKED) },
     });
 
-    await desk.killing;
-    desk.exit(Ok({ code: undefined, signal: 15 }));
+    while (desk.stopped.count === 0) {
+      await new Promise((settled) => setTimeout(settled, 0));
+    }
+    desk.end(Ok("stopped"));
 
     expect(await watch.ended).toStrictEqual(Err(LOCKED));
-    expect(desk.killed).toStrictEqual([Signal.Term]);
   });
 });

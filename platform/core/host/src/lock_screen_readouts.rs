@@ -79,16 +79,6 @@ const READOUTS: &[Readout] = &[
         interface: Some(PROPERTIES),
         member: Some("PropertiesChanged"),
     },
-    // Backlight changes. Prints kernel uevents for backlights only.
-    Readout::Spawn {
-        argv: &[
-            Word::Is("udevadm"),
-            Word::Is("monitor"),
-            Word::Is("--kernel"),
-            Word::Is("--subsystem-match=backlight"),
-        ],
-        env: &[],
-    },
     // Sets a backlight, as the keyboard's brightness keys may. logind allows
     // only the session's own seat, and only a device that exists.
     Readout::Call {

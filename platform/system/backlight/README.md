@@ -20,7 +20,8 @@ await set(0.5);
   `/sys/class/backlight`: firmware, then platform, then raw, in systemd's
   order; ties by name. `None` without one.
 - `watchBrightness`: the level (0 to 1) now and on each change of a whole
-  percent. Re-reads on each `udevadm monitor` uevent and every two minutes.
+  percent. Re-reads on each kernel backlight uevent (`files.watchDevices`)
+  and every two minutes.
 - `brightnessSetter`: sets a level through logind's
   `org.freedesktop.login1.Session.SetBrightness`. Never sets zero, which turns
   most panels off. Sends one level at a time; a level superseded while waiting
@@ -56,7 +57,6 @@ await set(0.5);
 
 ## Requirements
 
-- `udevadm` on the compositor's `PATH` (systemd).
 - A logind session.
 - For ambient light, iio-sensor-proxy (`hardware.sensor.iio.enable` on
   NixOS).

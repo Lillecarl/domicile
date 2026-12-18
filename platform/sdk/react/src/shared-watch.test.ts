@@ -88,7 +88,7 @@ describe("sharedWatch", () => {
   });
 
   it("drops a value a stopped watch sends late", () => {
-    // `hostBacklight` stops only once `udevadm` has started, so a reading can
+    // `hostBacklight` stops only once its device watch has started, so a reading can
     // follow the stop.
     const { send, watch } = heldWatch();
     watch.subscribe(() => undefined)();

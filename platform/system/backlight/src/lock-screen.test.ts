@@ -1,7 +1,12 @@
 import { describe, expect, it } from "bun:test";
 import { Ok } from "@cprussin/option-result";
 import { appDesktop } from "@domicile-desktop/sdk/desktop/app-desktop";
-import type { DbusCall } from "@domicile-desktop/sdk/system";
+import type {
+  DbusCall,
+  Listened,
+  Listening,
+  SystemError,
+} from "@domicile-desktop/sdk/system";
 import {
   lockScreenReadouts,
   recordingHost,
@@ -23,11 +28,28 @@ describe("on a lock screen", () => {
     const recorded = appDesktop(host);
     const sysfs = fakeSysfs(THINKPAD).host;
 
-    await watchBrightness(
-      { ...sysfs, processes: recorded.processes },
+    // A watch of the kernel's changes reads the kernel, as `/sys` does: the
+    // lock lets it through, and it is no readout.
+    const watch = await watchBrightness(
+      {
+        files: {
+          ...sysfs.files,
+          watchDevices: () =>
+            Promise.resolve(
+              Ok<Listening<Listened<string>>, SystemError>({
+                ended: new Promise(() => {
+                  /* runs until stopped */
+                }),
+                items: new ReadableStream(),
+                stop: () => undefined,
+              }),
+            ),
+        },
+      },
       () => undefined,
       () => () => undefined,
     );
+    expect(watch.isOk()).toBe(true);
     await brightnessSetter({ ...sysfs, dbus: recorded.dbus })(0.5);
     // Recorded as sent, answered as a machine with a sensor answers.
     await watchAmbientLight({

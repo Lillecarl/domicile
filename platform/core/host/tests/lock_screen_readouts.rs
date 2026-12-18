@@ -107,13 +107,6 @@ fn pactl(args: &[&str]) -> SystemRequest {
     spawn(&argv, &[("LC_ALL", "C")])
 }
 
-const UDEVADM: [&str; 4] = [
-    "udevadm",
-    "monitor",
-    "--kernel",
-    "--subsystem-match=backlight",
-];
-
 /// The calls the libraries' tests record them sending; see
 /// `platform/core/protocol/wire/README.md`.
 const RECORDED: &str = concat!(
@@ -333,19 +326,30 @@ mod brightness {
     }
 
     #[test]
-    fn another_udevadm_is_not() {
+    fn no_udevadm_is() {
+        // `watch_devices` hears the backlight's uevents instead.
         assert_eq!(
             reach(&spawn(
-                &["udevadm", "monitor", "--kernel", "--subsystem-match=input"],
+                &[
+                    "udevadm",
+                    "monitor",
+                    "--kernel",
+                    "--subsystem-match=backlight"
+                ],
                 &[]
             )),
             Reach::Acts
         );
         assert_eq!(reach(&spawn(&["udevadm", "trigger"], &[])), Reach::Acts);
+    }
+
+    #[test]
+    fn its_device_watch_reads_the_kernel() {
         assert_eq!(
-            reach(&spawn(&[&UDEVADM[..], &["--udev"]].concat(), &[])),
-            Reach::Acts,
-            "an extra argument"
+            reach(&SystemRequest::WatchDevices {
+                subsystems: vec!["backlight".into()]
+            }),
+            Reach::ReadsTheKernel
         );
     }
 }
@@ -487,11 +491,6 @@ mod spawning {
                 }
             }),
             Reach::Acts
-        );
-        assert_eq!(
-            reach(&spawn(&UDEVADM, &[("LC_ALL", "C")])),
-            Reach::Acts,
-            "udevadm runs with no changes to its environment"
         );
     }
 

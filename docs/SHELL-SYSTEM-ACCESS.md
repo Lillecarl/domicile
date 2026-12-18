@@ -104,9 +104,8 @@ export const Shell = async (root, domicile) => {
   sends it again for the next compositor. Changes in between are not heard: a
   watch's or match's `items` stream `Listened.Missed()` once the next
   compositor starts it, and a reader reads again. `system-battery`,
-  `system-bluetooth`, `system-network`, the tray menu and the icon theme do.
-  `system-backlight` starts `udevadm` again and reads; `system-audio`
-  resubscribes.
+  `system-bluetooth`, `system-network`, `system-backlight`, the tray menu and
+  the icon theme do. `system-audio` resubscribes.
   See [ENGINE-FORK.md](architecture/ENGINE-FORK.md#a-compositor-restart).
 
 ## The browser's cookies
@@ -149,7 +148,7 @@ const inbox = await domicile.browser.fetch(
 | Package | Source |
 |---|---|
 | `@domicile-desktop/system-battery` | UPower over D-Bus |
-| `@domicile-desktop/system-backlight` | sysfs, `udevadm monitor`, logind `SetBrightness`; iio-sensor-proxy's ambient light over D-Bus |
+| `@domicile-desktop/system-backlight` | sysfs, `watch_devices`, logind `SetBrightness`; iio-sensor-proxy's ambient light over D-Bus |
 | `@domicile-desktop/system-audio` | `pactl` and `parec` |
 | `@domicile-desktop/system-network` | NetworkManager, iwd or wpa_supplicant over D-Bus; `iwctl` to join a new network on iwd |
 | `@domicile-desktop/system-bluetooth` | BlueZ over D-Bus |

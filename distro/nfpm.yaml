@@ -125,7 +125,7 @@ overrides:
       - gstreamer1.0-plugins-base
       - gstreamer1.0-plugins-good
       - gstreamer1.0-pipewire
-      # logind, `systemd-run`, `busctl` and `udevadm`.
+      # logind, `systemd-run` and `busctl`.
       - systemd
     recommends:
       - upower

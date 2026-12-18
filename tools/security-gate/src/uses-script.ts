@@ -616,10 +616,25 @@ export const isClassified = (module: string): boolean =>
 /** Globals that reach the network. */
 const NETWORK_GLOBALS = new Set([
   "EventSource",
+  "PresentationRequest",
   "RTCPeerConnection",
   "WebSocket",
+  "WebSocketStream",
+  "WebTransport",
   "XMLHttpRequest",
+  // A store of responses: its `add` and `addAll` fetch.
+  "caches",
   "fetch",
+  // `fetch` once the page goes away.
+  "fetchLater",
+]);
+/** Members that reach the network, off any object. */
+const NETWORK_MEMBERS = new Set([
+  // A service worker's download of any address.
+  "backgroundFetch",
+  "sendBeacon",
+  // Another `caches` (`bucket.caches()`), whose `add` fetches.
+  "storageBuckets",
 ]);
 /** Calls that only read an object's own members' descriptors. */
 const DESCRIBES = new Set([
@@ -1372,6 +1387,8 @@ const WINDOWS = new Set([
 const BROWSER_OPENS = new Set(["open", "openApp", "openPrivate"]);
 /** The host's methods that open an address in a browser window. */
 const HOST_OPENS = new Set([
+  // Fetches with a browser profile's cookies.
+  "fetchWithCookies",
   "openAppWindow",
   "openBrowserWindow",
   "openPrivateBrowserWindow",
@@ -2709,8 +2726,8 @@ export const scriptUses = (
     parent?.type === "TemplateLiteral";
 
   /**
-   * A trap's name built from literal pieces (`"__pro" + "to__"`), read as if
-   * spelled: on the outermost piece, wherever it can become a key.
+   * A trap's or network member's name built from literal pieces
+   * (`"__pro" + "to__"`), read as if spelled: on the outermost piece, wherever it can become a key.
    */
   const builtTrap = (node: Node, place: Place): void => {
     const text = pinnedText(node);
@@ -2725,6 +2742,14 @@ export const scriptUses = (
         },
       );
       return;
+    }
+    if (
+      text !== undefined &&
+      NETWORK_MEMBERS.has(text) &&
+      !onlyCompared(place)
+    ) {
+      // `Reflect.get(navigator, "send" + "Beacon")`.
+      uses.push({ at: node.start, key: "network" });
     }
     if (
       text !== undefined &&
@@ -6184,6 +6209,7 @@ export const scriptUses = (
       ATTRIBUTE_NODES.has(name) ||
       PARSES_HTML.has(name) ||
       HOST_OPENS.has(name) ||
+      NETWORK_MEMBERS.has(name) ||
       (BROWSER_OPENS.has(name) && isBrowser(source)) ||
       ((name === "assign" || name === "replace") && isLocation(source)) ||
       (name === "navigate" && isNavigation(source)) ||
@@ -6633,6 +6659,14 @@ export const scriptUses = (
     } else if (
       node.computed === true &&
       property === undefined &&
+      (named === "navigator" || named === "registration")
+    ) {
+      // `navigator[k]`: any of its members, `storageBuckets` and
+      // `sendBeacon` among them.
+      uses.push({ at: node.start, key: "network" });
+    } else if (
+      node.computed === true &&
+      property === undefined &&
       builtString(child(node, "property"))
     ) {
       // Any object's member by a name built from pieces.
@@ -6675,7 +6709,7 @@ export const scriptUses = (
       } else {
         uses.push({ at: node.start, entry: source(node), key: "native" });
       }
-    } else if (property === "sendBeacon") {
+    } else if (NETWORK_MEMBERS.has(property ?? "")) {
       uses.push({ at: node.start, key: "network" });
     } else if (named === "Bun" && isGlobal(object, objectPath, "Bun")) {
       if (property === "plugin" || property === "build") {
@@ -7736,6 +7770,18 @@ export const scriptUses = (
         ) {
           // `readFile("/proc/self/environ")`: every variable, read as a file.
           uses.push({ at: node.start, entry: COMPUTED, key: "env" });
+        }
+        if (
+          NETWORK_MEMBERS.has(written ?? "") &&
+          !(
+            place.parent?.type === "MemberExpression" &&
+            place.key === "property"
+          ) &&
+          !onlyCompared(place)
+        ) {
+          // `Reflect.get(navigator, "storageBuckets")`, a descriptor of it:
+          // the name anywhere it can become a key.
+          uses.push({ at: node.start, key: "network" });
         }
         if (namesMemory(written ?? "")) {
           // `/proc/self/mem`: written, it patches the process's own code.

@@ -534,6 +534,34 @@ describe(scriptUses, () => {
     ).toEqual(Array(8).fill("network"));
   });
 
+  it("reads the newer network calls and the host's fetch with cookies", () => {
+    expect(
+      read(
+        [
+          "fetchLater(url);",
+          "new WebTransport(url);",
+          "new WebSocketStream(url);",
+          "new PresentationRequest(url);",
+          "caches.open(name).then((c) => c.add(url));",
+          "host.fetchWithCookies(url);",
+          "const { fetchWithCookies: f } = host;",
+          "navigator.storageBuckets.open(b);",
+          "registration.backgroundFetch.fetch(id, url);",
+          "const { storageBuckets: s } = navigator;",
+          'Reflect.get(navigator, "storageBuckets");',
+          "const g = (k) => navigator[k];",
+          'Reflect.get(navigator, "send" + "Beacon");',
+          'Reflect.get(navigator, ["send", "Beacon"].join(""));',
+          'Reflect.get(navigator, "xsendBeacon".slice(1));',
+        ].join("\n"),
+      ),
+    ).toEqual([
+      ...Array(12).fill("network"),
+      'globals Reflect.get(navigator, "send" + "Beacon")',
+      ...Array(3).fill("network"),
+    ]);
+  });
+
   it("passes over names that only look like uses", () => {
     expect(
       read(

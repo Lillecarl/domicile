@@ -29,6 +29,15 @@ pub const BUFFERS: u32 = 4;
 /// The highest frame rate a stream offers. Consumers may ask for less.
 pub const MAX_FRAMERATE: u32 = 60;
 
+/// The most frames a second a cast of a monitor refreshing at `refresh_mhz`
+/// shows, rounded up. An unknown rate, zero, takes [`MAX_FRAMERATE`].
+pub fn framerate_of(refresh_mhz: i32) -> u32 {
+    match u32::try_from(refresh_mhz) {
+        Ok(mhz) if mhz > 0 => mhz.div_ceil(1000).min(MAX_FRAMERATE),
+        _ => MAX_FRAMERATE,
+    }
+}
+
 /// One format the stream offers.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Offered {
@@ -118,7 +127,17 @@ pub fn shm_layout(size: (u32, u32)) -> (u32, u32) {
 
 #[cfg(test)]
 mod tests {
-    use super::{offer, settle, shm_layout, Offered, Picked, Pixel, Settled};
+    use super::{
+        framerate_of, offer, settle, shm_layout, Offered, Picked, Pixel, Settled, MAX_FRAMERATE,
+    };
+
+    #[test]
+    fn a_monitors_framerate_is_its_refresh_rounded_up() {
+        assert_eq!(framerate_of(15_000), 15);
+        assert_eq!(framerate_of(59_940), 60);
+        assert_eq!(framerate_of(144_000), MAX_FRAMERATE);
+        assert_eq!(framerate_of(0), MAX_FRAMERATE, "unknown");
+    }
 
     const LINEAR: u64 = 0;
     const TILED: u64 = 0x0100_0000_0000_0001;

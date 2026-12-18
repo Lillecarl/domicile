@@ -618,6 +618,7 @@ impl Screens {
                         output.logical.1,
                     ),
                     scale: output.scale,
+                    framerate: crate::casting::framerate_of(output.refresh_mhz),
                 })
             })
             .collect();
@@ -637,6 +638,7 @@ impl Screens {
                 .iter()
                 .map(|output| output.scale)
                 .fold(f64::MIN, f64::max),
+            framerate: crate::casting::MAX_FRAMERATE,
         }]
     }
 
@@ -1568,6 +1570,7 @@ mod tests {
                 display: 0,
                 desk: (0, 0, 1280, 800),
                 scale: 2.0,
+                framerate: 60,
             }]
         );
     }

@@ -42,10 +42,15 @@ def a_desktop_whose_engine_died_before_its_broker_answered():
 
     machine.wait_until_succeeds("test -s /tmp/browser", timeout=dt.timedelta(seconds=120))
     browser = machine.succeed("cat /tmp/browser").strip()
-    # The compositor has dialed the frozen browser.
+    # The compositor has dialed the frozen browser, and the desktop is up. A
+    # crash before `domicile is up.` fails the startup, and the launcher starts
+    # it all again: a new compositor, so no rejoin, and the app below would
+    # dial the old one's socket.
     machine.wait_until_succeeds(
         "grep -q 'raised the thread thread=\"domicile-engine\"' /tmp/domicile.log",
         timeout=dt.timedelta(seconds=120))
+    machine.wait_until_succeeds(
+        "grep -q '^domicile is up\\.' /tmp/domicile.log", timeout=dt.timedelta(seconds=120))
     machine.succeed(f"kill -KILL {browser}")
     # The engine it killed was the one the desktop runs, not a child of it.
     machine.wait_until_succeeds(

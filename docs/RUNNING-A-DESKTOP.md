@@ -256,6 +256,7 @@ AMD and NVIDIA driver, so each is opt-in:
 |---|---|---|
 | `--enable-gpu-rasterization` | Rasters tiles on the GPU. | Off on Linux unless the build enables `DefaultEnableGpuRasterization`. Overrides the blocklist. |
 | `--enable-zero-copy` | Rasters into the GPU buffer, skipping the upload copy. | Off outside ChromeOS. |
+| `--enable-native-gpu-memory-buffers` | Allocates CPU-writable GPU buffers, such as the NV12 frames a camera or a video encoder fills. | NV12 needs a driver that allocates it: stock Mesa on iris and AMD does, stock crocus (Haswell) does not. On a tty the browser checks once at start-up. |
 | `--enable-features=Vulkan` | Skia draws with Vulkan, which also turns on GPU rasterization. | tty only: Chromium refuses Vulkan with `--ozone-platform=wayland`. |
 | `--ignore-gpu-blocklist` | Turns on what the blocklist turns off for your driver. | The blocklist lists driver bugs. Read which entry matched first. |
 

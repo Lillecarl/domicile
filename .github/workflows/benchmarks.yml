@@ -51,8 +51,10 @@ jobs:
     # The Slack bench account's cookie lives in the main-only environment,
     # out of reach of any branch's workflow.
     environment: publish
-    # 3 workloads x 5 boots x ~10 minutes, plus building the VM.
-    timeout-minutes: 300
+    # 4 workloads x 5 boots: ~9 minutes at rest, ~10 for web, ~12 with
+    # Slack (night 77's boots), ~215 minutes, plus building the VM; under
+    # GitHub's 360-minute cap.
+    timeout-minutes: 355
     strategy:
       fail-fast: false
       matrix:
@@ -181,13 +183,15 @@ jobs:
       group: benchmarks-crux
       cancel-in-progress: false
     environment: publish
-    # 6 desktops x ~33 minutes (3 workloads, plus seconds before each
-    # boot for ZFS's frees, at most 5 minutes) = ~200 minutes a round: 5
-    # rounds at most (~17 hours), plus builds, up to 3 hours' wait for
-    # crux's other runners and up to 1 hour for its timed jobs (a scrub
-    # fails the night at once), inside the 24 hours a job's tokens last (its
-    # artifact upload at the end needs them): stopped before then, so a slow
-    # night still uploads what it measured.
+    # 5 desktops x ~45 minutes (4 workloads, plus seconds before each
+    # boot for ZFS's frees, at most 5 minutes) and the console's ~9 =
+    # ~235 minutes a round: 5 rounds at most (~20 hours), plus builds.
+    # With the longest waits besides (up to 3 hours for crux's other
+    # runners, up to 1 hour for its timed jobs; a scrub fails the night at
+    # once) that passes the 24 hours a job's tokens last (its artifact
+    # upload at the end needs them), so the job stops before then: a night
+    # that waited that long loses its last round but still uploads what it
+    # measured.
     timeout-minutes: 1380
     permissions:
       contents: read

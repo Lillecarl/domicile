@@ -56,6 +56,10 @@ on some runs and not others, by the hour each falls in.
 ## Workloads
 
 - **rest**: the desktop alone.
+- **web**: a browser on the same three pages as chat-and-web, with no app
+  beside it. The browser fills the screen here and is one column of two
+  in chat-and-web, which also runs the key test first: don't subtract
+  the two to get Slack's cost.
 - **chat-and-web**: Slack signed in, and a browser on three pages.
 - **chat-web-and-editor**: the same, plus VSCodium on a project.
 - **overview** (only on `domicile-overview`, a GPU driver for crux:
@@ -66,6 +70,19 @@ on some runs and not others, by the hour each falls in.
   and `<run>.overview.json` with each action's time. Measures nothing: the
   workflow's summary job fails on runs of it alone, and beside other
   desktops it adds a reason not to publish.
+
+Slack's server can open a dialog of its own in the client (on the 12-17
+night, a "Your trial has ended" upsell whose gradient redrew about 60
+times a second, from the night's third run on, on every desktop). Within
+the sign-in's time budget, and again after the settle (before the key
+test), the run clicks each shown dialog's own close button from the
+page's script, the same way on every desktop, and records each by its
+label. One that won't close, or that opens later, fails the run (one
+that opens later, with a screenshot of it). The summary refuses a night where:
+- Slack's closed dialogs differ between runs or desktops;
+- one app's page task time differs between a desktop's runs by more than
+  5 s of the window (at most 0.1 s on nights 70–76): the page or its host
+  did more in some runs.
 
 On Domicile, the pages are browser windows of its engine, and Slack and
 VSCodium run on the engine through `electron-host`. Elsewhere, Chromium,
@@ -117,7 +134,9 @@ editor side by side. The log prints the resulting `get-tree`.
   how a desktop's wakeups fall against the tick: a bias no table here
   removes, though over a 300-second window at the guest's tick rate it is
   small against the gaps the noise rule calls. The harness's own cost is
-  read from its cgroup's `cpu.stat`, which counts exactly.
+  read from its cgroup's `cpu.stat`, which counts exactly; taking an
+  exact count out of a ticked one adds a little noise, small over 300
+  seconds.
 - The apps load live pages, so the network adds variance, and Slack's
   workspace is live too: each run signs in a new session, so later runs
   may load a little more history or notices than earlier ones. The bytes eth0
@@ -144,7 +163,9 @@ editor side by side. The log prints the resulting `get-tree`.
   email address a page logs, and every address's query and fragment (any
   scheme, escaped in JSON too), as nothing needs
   them there; so is the display name in a Slack window's title
-  ("<channel> - <name> - Slack"; in `content` "<name> - Slack" too). Under virgl QEMU's
+  ("<channel> - <name> - Slack"; in `content` "<name> - Slack" too). Slack
+  dialogs are recorded by their `aria-label` or `data-qa` only, never their
+  text. Under virgl QEMU's
   `screendump` would read a surface the run's QEMU no longer fills (see
   "On a GPU"). GNOME runs an extension that turns on
   the Shell's unsafe mode, which lets the run take screenshots, start apps
@@ -352,7 +373,8 @@ still differs, and which way it leans:
   lands in the others' window and in Domicile's settle. Against Domicile: one command in the VM
   (`bench-domicile-open-pages`) opens each page with its own
   `domicile open`, waits (polling every 50 ms) for the first one's window
-  to have the keyboard and splits it beside Slack before opening the
+  to have the keyboard and splits it beside Slack (if open; alone, the
+  split does nothing) before opening the
   rest, and it opens Hacker News last; Chromium is given all three pages
   in one command. On Domicile the editor's launch clock starts before
   `domicile exec` hands it to the compositor. For Domicile: elsewhere
@@ -739,8 +761,10 @@ still differs, and which way it leans:
   are further apart than the wider of the two ranges plus that step (more
   than the measure's own run-to-run spread) and by more than 1% of the
   larger median; in tables
-  of the whole VM (but memory growth, below), by more than the wider range plus the two desktops'
-  difference in the harness's own cost (below). Every other cell is marked ≈, no difference called,
+  of the whole VM's memory (but its growth, below) and QEMU's host CPU, by more than the wider range plus the two desktops'
+  difference in the harness's own cost (below). The guest's CPU table has
+  the harness's CPU taken out instead (but for runs that didn't record
+  it). Every other cell is marked ≈, no difference called,
   whichever median is lower. With n runs each, two alike desktops' ranges
   miss each other 2 / C(2n, n) of the time: 1 in 10 at 3 runs (so 3 runs
   can never show a difference), 1 in 126 at 5. With dozens of cells a gap
@@ -879,15 +903,21 @@ still differs, and which way it leans:
   raster where Chromium's never-shown tabs hold none: that leans against
   Domicile's memory.
 - **The sampler** reads every process's memory every 10 seconds, inside the
-  window: a desktop with more processes pays a little more CPU for it.
+  window: a desktop with more processes pays a little more CPU for it
+  (about 0.1% of a core more on Domicile at rest). Each sample reads the
+  harness's own cgroup's CPU with the VM's ticks, and the CPU table takes
+  it out run by run, so almost none of it is charged to a desktop: what
+  the walk slows in the processes it reads stays in theirs.
   The page-work readers, one small Python process per app holding a
   DevTools session, stay up through the window in the app workloads, on
-  every desktop, and count in its memory and CPU. So do
+  every desktop, and count in its memory and QEMU's host CPU, and are
+  taken out of the guest's CPU (the page work their DevTools calls cause
+  stays in, the same on every desktop). So do
   the root `runuser` parents of the apps' commands (up to three on the
   other desktops, none on Domicile). The run measures all of it: the test
   driver's own cgroup's CPU over the window and its processes' memory,
   tabled as the harness's own cost, and its CPU over each timed step
-  (each launch, the smoothness and key tests), tabled beside it. A whole-VM CPU or memory difference
+  (each launch, the smoothness and key tests), tabled beside it. A whole-VM memory difference
   (and QEMU's host CPU) is only called past the wider range plus the two
   desktops' difference in it. Memory growth over the window gets no such
   allowance: the harness's memory is there from start to end, so it
@@ -929,11 +959,11 @@ still differs, and which way it leans:
   (counting from 0), so Plasma's turn comes about one place later in the
   night than sway's on average, and Domicile's 0.8 of a place earlier
   than Plasma's: in minutes, (4T + C) / 5 and (3T + C) / 5 for a desktop's
-  turn T and the console's C (about 29 and 22 minutes for turns of 33
-  minutes and a console turn of 11). A turn is one
+  turn T and the console's C (about 38 and 29 minutes for turns of 45
+  minutes and a console turn of 9). A turn is one
   desktop's workloads, run in the same order for every desktop (rest,
-  then chat-and-web, then chat-web-and-editor; the console has only
-  rest).
+  then web, then chat-and-web, then chat-web-and-editor; the console has
+  only rest).
   Anything that drifts one way through a night (each run's new Slack
   session loading more history, `/build`'s room as results pile up)
   leans that way too; nothing measures how much.
@@ -1075,7 +1105,7 @@ deploy to crux between two runs refuses the night. Nothing else that
 sets a speed is recorded: whether huge pages back each VM's memory, for
 one, depends on how broken up crux's free memory is as it boots, which the
 last VM's freed memory shapes, so it can differ between runs and follow
-the VM before: for a turn's second and third workloads, the same
+the VM before: for a turn's second to fourth workloads, the same
 desktop's own, which the run order doesn't spread. Its effect isn't
 measured.
 

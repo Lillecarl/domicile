@@ -22,6 +22,11 @@ const pssSplitSchema = z.object({
 /** One reading the VM takes every few seconds of the measured window. */
 const sampleSchema = z.object({
   busyTicks: z.number(),
+  /** The cgroup `harnessUsec` is read from: the same in every sample. */
+  harnessCgroup: z.string().optional(),
+  /** The harness's own cgroup's CPU so far (µs), read with `busyTicks`;
+   * read since 2026-12-17. */
+  harnessUsec: z.number().optional(),
   host: hostSampleSchema.optional(),
   load1: z.number(),
   /** Some of /proc/meminfo, to say where memory no process maps is. */
@@ -153,6 +158,9 @@ const runSchema = z.object({
     .optional(),
   /** The test harness's own CPU (% of one core) and PSS over the window. */
   harness: z.object({ cpuPercent: z.number(), pssMib: z.number() }).optional(),
+  /** The programs in the harness's cgroup as the window ended: all of
+   * their CPU is taken out of the desktop's. */
+  harnessProcesses: z.array(z.string()).optional(),
   hostTicksPerSecond: z.number().positive().optional(),
   /** What Domicile's Electron host warned an app reached for, or failed at. */
   hostWarnings: z.array(z.string()).optional(),
@@ -190,6 +198,12 @@ const runSchema = z.object({
         .optional(),
       /** The outputs' refresh rate when the frame rate was read. */
       refreshHz: z.number().optional(),
+      /** The Slack dialogs closed after the settle, by label. */
+      slackDialogsBeforeWindow: z.array(z.string()).optional(),
+      /** The Slack dialogs closed after it signed in, by label. */
+      slackSignIn: z
+        .object({ dialogsClosed: z.array(z.string()).optional() })
+        .optional(),
     })
     .optional(),
   /** Whether each app's shown page was asked for less motion. */
@@ -488,6 +502,11 @@ export type Row = {
   reducedMotionPages: string[];
   /** The test harness's own CPU (% of one core) and PSS, medians. */
   harness?: { cpuPercent: number; pssMib: number };
+  /** Whether a run's CPU still holds the harness's (one read before each
+   * sample recorded it): the CPU table then allows for it. */
+  cpuHoldsHarness: boolean;
+  /** The programs in the harness's cgroup as any run's window ended. */
+  harnessProcesses: string[];
   /** The test harness's own CPU (% of one core) over each timed step,
    * medians: its polling while an app starts. */
   stepHarness: Record<string, number>;
@@ -506,6 +525,11 @@ export type Row = {
   gpuContexts: string[];
   /** Each app's page's work over the window, each metric's median. */
   pageWork: Record<string, Record<string, number>>;
+  /** Each app's page's task seconds over the window: its least and most
+   * over the runs. */
+  pageTaskSpread: Record<string, { min: number; max: number }>;
+  /** The Slack dialogs the harness closed, by label: in how many runs. */
+  slackDialogsClosed: Record<string, number>;
   /** What each app's page showed, and each browser page's state, in its
    * first run, as JSON: compared with Domicile's. */
   shown: Record<string, string>;
@@ -589,15 +613,50 @@ const spread = (values: readonly number[]): Spread => ({
 /** KiB as whole MiB. */
 const mib = (kib: number): number => Math.round(kib / 1024);
 
-/** Cores kept busy over the window, as a percentage of one core. */
+/** /proc/stat's ticks a second: USER_HZ, which the kernel's ABI fixes at
+ * 100 on x86 whatever its own tick rate (CONFIG_HZ). */
+const USER_HZ = 100;
+
+/** Whether every sample of a run read the harness's CPU, from one cgroup. */
+const harnessRead = (run: Run): boolean =>
+  run.samples.every(
+    (sample) =>
+      sample.harnessUsec !== undefined && sample.harnessCgroup !== undefined,
+  ) && new Set(run.samples.map((sample) => sample.harnessCgroup)).size === 1;
+
+/** Cores kept busy over the window, less the harness's own CPU (its
+ * sampler's walk of every process costs more on a desktop with more of
+ * them), as a percentage of one core. */
 const cpuPercent = (run: Run): number => {
   const first = run.samples[0];
   const last = run.samples.at(-1);
   if (first === undefined || last === undefined) {
     throw new Error(`${run.desktop}/${run.workload} has no samples`);
   }
-  const busy =
-    (last.busyTicks - first.busyTicks) / (last.totalTicks - first.totalTicks);
+  // CPU-seconds over all cores (the ticks sum every CPU), not wall time.
+  const cpuSeconds = (last.totalTicks - first.totalTicks) / USER_HZ;
+  let harness = 0;
+  // Unrecorded (older runs): the harness stays in, the run counts as
+  // incomplete, and the CPU table allows for it.
+  if (
+    harnessRead(run) &&
+    first.harnessUsec !== undefined &&
+    last.harnessUsec !== undefined
+  ) {
+    if (last.harnessUsec < first.harnessUsec) {
+      throw new Error(
+        `${run.desktop}/${run.workload}: the harness's CPU went backwards`,
+      );
+    }
+    harness = (last.harnessUsec - first.harnessUsec) / 1e6 / cpuSeconds;
+  }
+  // Ticks sample, the cgroup counts exactly: where the harness is most of
+  // the little the VM does (the console), the two can cross below 0.
+  const busy = Math.max(
+    0,
+    (last.busyTicks - first.busyTicks) / (last.totalTicks - first.totalTicks) -
+      harness,
+  );
   // To a tenth: at rest the whole VM keeps a few percent of a core busy.
   return Math.round(busy * run.cores * 1000) / 10;
 };
@@ -958,6 +1017,7 @@ const summarizeWith = (runs: readonly Run[], baseline: Baseline): Row[] =>
             }
           : {}),
         clockSyscalls: group.filter((run) => run.clockSyscalls !== 0).length,
+        cpuHoldsHarness: group.some((run) => !harnessRead(run)),
         darkPages: [
           ...new Set(
             group.flatMap((run) =>
@@ -1011,6 +1071,9 @@ const summarizeWith = (runs: readonly Run[], baseline: Baseline): Row[] =>
         gpuContexts: [
           ...new Set(group.flatMap((run) => run.gpuContexts ?? [])),
         ].toSorted(),
+        harnessProcesses: [
+          ...new Set(group.flatMap((run) => run.harnessProcesses ?? [])),
+        ].toSorted(),
         hostWarnings: [
           ...new Set(group.flatMap((run) => run.hostWarnings ?? [])),
         ],
@@ -1026,6 +1089,8 @@ const summarizeWith = (runs: readonly Run[], baseline: Baseline): Row[] =>
             run.viewports === undefined ||
             run.focus === undefined ||
             run.harness === undefined ||
+            !harnessRead(run) ||
+            run.harnessProcesses === undefined ||
             run.outputs === undefined ||
             run.gpuFeatures === undefined ||
             run.raw?.framesInASecond === undefined ||
@@ -1053,7 +1118,17 @@ const summarizeWith = (runs: readonly Run[], baseline: Baseline): Row[] =>
               (run.editorProcesses === undefined ||
                 run.extensions === undefined)) ||
             // Whether a launch was timed on its page's last document.
-            (workloadApps(run.workload).length > 0 && run.reread === undefined),
+            (workloadApps(run.workload).length > 0 &&
+              run.reread === undefined) ||
+            // Each app's page work: without it, the spread check can't be
+            // made.
+            workloadApps(run.workload).some(
+              (app) => run.pageWork?.[app]?.TaskDuration === undefined,
+            ) ||
+            // What Slack's dialogs were closed: without it, nor can that.
+            (workloadApps(run.workload).includes("slack") &&
+              (run.raw?.slackSignIn?.dialogsClosed === undefined ||
+                run.raw.slackDialogsBeforeWindow === undefined)),
         ).length,
         load1: spread(measured.map((m) => m.load1)),
         measures: measureSpreads(group, `${first.desktop}/${first.workload}`),
@@ -1069,6 +1144,17 @@ const summarizeWith = (runs: readonly Run[], baseline: Baseline): Row[] =>
           ),
         ].toSorted(),
         outputs: first.outputs ?? [],
+        pageTaskSpread: Object.fromEntries(
+          workloadApps(first.workload).flatMap((app) => {
+            // A run without it is counted incomplete above.
+            const tasks = group.flatMap(
+              (run) => run.pageWork?.[app]?.TaskDuration ?? [],
+            );
+            return tasks.length === 0
+              ? []
+              : [[app, { max: Math.max(...tasks), min: Math.min(...tasks) }]];
+          }),
+        ),
         pageWork: Object.fromEntries(
           [
             ...new Set(group.flatMap((run) => Object.keys(run.pageWork ?? {}))),
@@ -1158,6 +1244,18 @@ const summarizeWith = (runs: readonly Run[], baseline: Baseline): Row[] =>
             JSON.stringify(state),
           ]),
         ]),
+        slackDialogsClosed: (() => {
+          const counts = new Map<string, number>();
+          for (const run of group) {
+            for (const label of new Set([
+              ...(run.raw?.slackSignIn?.dialogsClosed ?? []),
+              ...(run.raw?.slackDialogsBeforeWindow ?? []),
+            ])) {
+              counts.set(label, (counts.get(label) ?? 0) + 1);
+            }
+          }
+          return Object.fromEntries([...counts].toSorted());
+        })(),
         slowPages: [
           ...new Set(
             group.flatMap((run) =>
@@ -1510,14 +1608,15 @@ const restOfHost = (rows: readonly Row[]): string[] => {
       ];
 };
 
-/** The test harness's own cost on each desktop, which every whole-VM figure
- * holds and a difference is only called past. */
+/** The test harness's own cost on each desktop: taken out of the guest's
+ * CPU, and in every other whole-VM figure, where a difference is only
+ * called past it. */
 const harnessCost = (rows: readonly Row[]): string[] => {
   const lines = rows.flatMap((row) =>
     row.harness === undefined
       ? []
       : [
-          `| ${row.desktop} | ${row.workload} | ${String(row.harness.cpuPercent)}% | ${String(row.harness.pssMib)} MiB |`,
+          `| ${row.desktop} | ${row.workload} | ${String(row.harness.cpuPercent)}% | ${String(row.harness.pssMib)} MiB | ${row.harnessProcesses.join(", ")} |`,
         ],
   );
   const steps = rows.flatMap((row) =>
@@ -1532,10 +1631,10 @@ const harnessCost = (rows: readonly Row[]): string[] => {
         [
           "### The test harness's own cost",
           "",
-          "In every whole-VM figure: the sampler, the page-work readers and the root parents of the apps' commands, over the window (medians). A whole-VM difference is only called past the two desktops' difference here.",
+          "The sampler, the page-work readers and the root parents of the apps' commands, over the window (medians). Its CPU as each sample read it is taken out of the guest's CPU table run by run (the CPU here is read over the window's ends, so it differs slightly); what it slows in the processes it reads stays in theirs. It stays in every other whole-VM figure, where a difference is only called past the two desktops' difference here.",
           "",
-          "| Desktop | Workload | CPU (% of one core) | Memory (PSS) |",
-          "| --- | --- | --- | --- |",
+          "| Desktop | Workload | CPU (% of one core) | Memory (PSS) | Programs in its cgroup |",
+          "| --- | --- | --- | --- | --- |",
           ...lines,
           ...(steps.length === 0
             ? []
@@ -1740,7 +1839,7 @@ export const workloadsOf = (desktop: string): readonly string[] => {
     case "domicile-overview":
       return ["overview"];
     default:
-      return ["rest", "chat-and-web", "chat-web-and-editor"];
+      return ["rest", "web", "chat-and-web", "chat-web-and-editor"];
   }
 };
 
@@ -1777,7 +1876,17 @@ const workloadApps = (workload: string): readonly string[] =>
   ({
     "chat-and-web": ["slack", "browser"],
     "chat-web-and-editor": ["slack", "browser", "editor"],
+    web: ["browser"],
   })[workload] ?? [];
+
+/**
+ * How far apart (seconds of task time over the window) one app's page may
+ * be across a group's runs: on nights 70–76 every app's spread was
+ * at most 0.1 s; on the 12-17 night Slack's, with its server's upsell
+ * dialog open in some runs, 92–103 s. Seconds of the window, as the page
+ * work is scaled.
+ */
+const PAGE_TASK_SPREAD_SECONDS = 5;
 
 /** The key presses the run makes: vm/benchmark.py's KEYS. */
 const KEYS = 20;
@@ -2280,6 +2389,44 @@ const unpublishable = (
       (row.measures.keysAnswered?.min ??
         (row.workload === "chat-and-web" ? 0 : KEYS)) < KEYS,
   );
+  const unevenPages = rows.flatMap((row) =>
+    Object.entries(row.pageTaskSpread)
+      .filter(([, { min, max }]) => max - min > PAGE_TASK_SPREAD_SECONDS)
+      .map(
+        ([app, { min, max }]) =>
+          `${row.desktop} ${row.workload} ${app}: ${min.toFixed(1)}–${max.toFixed(1)} s`,
+      ),
+  );
+  // A dialog closed in some runs or desktops and not others: whatever Slack
+  // keeps doing after one closes is in some runs only.
+  const slackRows = rows.filter((row) =>
+    workloadApps(row.workload).includes("slack"),
+  );
+  // By workload: a dialog the server sends at a time can reach a turn's
+  // later workload and not its earlier one.
+  const dialogSets = new Map<string, Set<string>>();
+  for (const row of slackRows) {
+    const sets = dialogSets.get(row.workload) ?? new Set<string>();
+    sets.add(Object.keys(row.slackDialogsClosed).join(", "));
+    dialogSets.set(row.workload, sets);
+  }
+  const unevenDialogs =
+    [...dialogSets.values()].some((sets) => sets.size > 1) ||
+    slackRows.some((row) =>
+      Object.values(row.slackDialogsClosed).some((count) => count !== row.runs),
+    )
+      ? slackRows.map(
+          (row) =>
+            `${row.desktop} ${row.workload}: ${
+              Object.entries(row.slackDialogsClosed)
+                .map(
+                  ([label, count]) =>
+                    `${label} ×${String(count)} of ${String(row.runs)}`,
+                )
+                .join(", ") || "none"
+            }`,
+        )
+      : [];
   const extensionFailures = rows.flatMap((row) =>
     row.extensionFailures.map(
       (failure) => `${row.desktop} ${row.workload} ${failure}`,
@@ -2389,7 +2536,7 @@ const unpublishable = (
       : []),
     ...(rows.some((row) => row.incomplete > 0)
       ? [
-          "Some runs lack a record the checks here read (steal over the launches, what pages showed, their states, animations, stalls or host warnings, or whether a launch was timed on its page's last document): those checks couldn't be made.",
+          "Some runs lack a record the checks here read (steal over the launches, what pages showed, their states, animations, stalls or host warnings, whether a launch was timed on its page's last document, its pages' work, the Slack dialogs closed, or the harness's CPU with each sample and what ran in its cgroup): those checks couldn't be made.",
         ]
       : []),
     ...(rows.some((row) => row.unattributed > 0)
@@ -2564,6 +2711,16 @@ const unpublishable = (
             `Not asked for: ${ALL_DESKTOPS.filter((desktop) => !desktops.includes(desktop)).join(", ")}. A comparison without them is not the whole one.`,
           ]
         : []),
+    ...(unevenPages.length > 0
+      ? [
+          `A page's task time differed between runs by more than ${String(PAGE_TASK_SPREAD_SECONDS)} s of its window (${unevenPages.join(", ")}): the page or its host did more in some runs (a dialog or banner its server sent, say), so those runs aren't like for like.`,
+        ]
+      : []),
+    ...(unevenDialogs.length > 0
+      ? [
+          `Slack's dialogs were closed in some runs and not others (${unevenDialogs.join("; ")}): what Slack does after one closes is in those runs only.`,
+        ]
+      : []),
     ...(missedKeys.length > 0
       ? [
           `A page missed key presses (${missedKeys.map((row) => `${row.desktop} ${row.workload}`).join(", ")}): its lag stands on the presses it saw, which leaves its worst out.`,
@@ -2787,11 +2944,11 @@ export const markdown = (
         ]
       : []),
     tabled(
-      "CPU (% of one core)",
+      "CPU, less the harness's own (% of one core)",
       (row) => row.cpuPercent,
       "%",
-      `${INDEXERS} The guest's CPU only: on a GPU run, virgl's translation of each desktop's GL on the host is in QEMU's CPU on the host, below. ${DOMICILE_LEANS}`,
-      (row) => row.harness?.cpuPercent,
+      `${INDEXERS} The guest's CPU only: on a GPU run, virgl's translation of each desktop's GL on the host is in QEMU's CPU on the host, below. The harness's own cgroup's CPU (its sampler, page-work readers and the apps' root parents) is taken out run by run; what the sampler slows in the processes it reads stays in theirs. A run that didn't record it keeps it, and its row is compared past the harness's difference instead. ${DOMICILE_LEANS}`,
+      (row) => (row.cpuHoldsHarness ? row.harness?.cpuPercent : 0),
     ),
     tabled(
       "Load average (1 min)",
@@ -2840,7 +2997,7 @@ export const markdown = (
     ...measureTables(rows, expected, tally),
   ];
   return [
-    "Each cell is the median run, then the lowest and highest run. ≠: the cell differs from Domicile's in the same workload by more than chance and noise: 5 runs or more each, ranges apart by more than a rounding step (the figures are rounded run by run), medians further apart than the wider range plus that step (in tables of the whole VM but memory growth, plus the two desktops' difference in the harness's own cost too) and by more than 1% of the larger. ≈: no difference called, whichever median is lower.",
+    "Each cell is the median run, then the lowest and highest run. ≠: the cell differs from Domicile's in the same workload by more than chance and noise: 5 runs or more each, ranges apart by more than a rounding step (the figures are rounded run by run), medians further apart than the wider range plus that step (in tables of the whole VM's memory but its growth, and of QEMU's host CPU, plus the two desktops' difference in the harness's own cost too; the guest's CPU table has the harness's CPU taken out instead) and by more than 1% of the larger. ≈: no difference called, whichever median is lower.",
     ...chance(rows, expected, desktops, stopped, jobResult),
     `${String(tally.differed)} of ${String(tally.made)} cells compared with Domicile's differ (≠). ${Math.min(...rows.map((row) => row.runs)) < ENOUGH_RUNS ? `With fewer than ${String(ENOUGH_RUNS)} runs, none can be called.` : `Alike desktops' ranges would miss each other in about ${(tally.made * chanceOfGap(Math.min(...rows.map((row) => row.runs)))).toFixed(1)} cells by chance alone at these run counts, before the noise rule: a single ≠ is weak evidence, a pattern across workloads strong.`}${tally.byDesignMade > 0 ? ` Not counted there: ${String(tally.byDesignDiffered)} of ${String(tally.byDesignMade)} launch, key lag, network and install size cells differ, measures that lean toward Domicile by design (its engine is already running; it reads the keyboard itself; other desktops' browsers fetch what its engine has built in; its apps share its engine), as their notes say.` : ""}${apartCounts(tally)}`,
     ...harnessCost(rows),

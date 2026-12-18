@@ -48,6 +48,20 @@ let
     text = ''
       used=$(awk '/^MemTotal:/ { t = $2 } /^MemAvailable:/ { a = $2 } END { print t - a }' /proc/meminfo)
       read -r _ user nice system idle iowait irq softirq steal _ </proc/stat
+      # The harness's own CPU at the same moment: the cgroup this sampler
+      # runs in (the test driver's shell, with the page-work readers and
+      # the apps' root parents), so the summary takes the harness's cost,
+      # this walk's included, out of the VM's. The walk below costs more
+      # with more processes, and a desktop mustn't be charged for it.
+      harnessCgroup=$(cut -d: -f3 /proc/self/cgroup)
+      # As a JSON string: systemd escapes unit names with backslashes.
+      harnessCgroupJson=''${harnessCgroup//\\/\\\\}
+      harnessCgroupJson=''${harnessCgroupJson//\"/\\\"}
+      harness=$(awk '$1 == "usage_usec" { print $2 }' "/sys/fs/cgroup$harnessCgroup/cpu.stat")
+      if [ -z "$harness" ]; then
+        echo "bench-sample: read no CPU for the harness's cgroup" >&2
+        exit 1
+      fi
       # Steal is time the host gave to its other work (crux runs CI beside
       # the benchmark): not the desktop's, so not busy, but kept apart to
       # show how contended a run was.
@@ -104,8 +118,8 @@ let
         echo "bench-sample: read no process's memory" >&2
         exit 1
       fi
-      printf '{"busyTicks":%d,"stealTicks":%d,"totalTicks":%d,"usedKib":%d,"load1":%s,"pssKib":%d,"sessionPssKib":%d,"pssSplitKib":{"anon":%d,"file":%d,"shmem":%d},"sessionPssSplitKib":{"anon":%d,"file":%d,"shmem":%d},"meminfoKib":{%s}}\n' \
-        "$busy" "$steal" "$total" "$used" "$load" "$all" "$mine" "$allAnon" "$allFile" "$allShmem" "$mineAnon" "$mineFile" "$mineShmem" "$meminfo"
+      printf '{"busyTicks":%d,"harnessCgroup":"%s","harnessUsec":%d,"stealTicks":%d,"totalTicks":%d,"usedKib":%d,"load1":%s,"pssKib":%d,"sessionPssKib":%d,"pssSplitKib":{"anon":%d,"file":%d,"shmem":%d},"sessionPssSplitKib":{"anon":%d,"file":%d,"shmem":%d},"meminfoKib":{%s}}\n' \
+        "$busy" "$harnessCgroupJson" "$harness" "$steal" "$total" "$used" "$load" "$all" "$mine" "$allAnon" "$allFile" "$allShmem" "$mineAnon" "$mineFile" "$mineShmem" "$meminfo"
     '';
   };
 
@@ -386,7 +400,7 @@ let
 
   # Opens Domicile's browser pages, all from one command in the session, as
   # Chromium elsewhere gets all of its pages in one: the first, then, once
-  # its window has the keyboard, splits it out beside Slack (manganese
+  # its window has the keyboard, splits it out beside Slack if open (manganese
   # would tab it with Slack's window), then the rest, as tabs of its group.
   # Waits in the VM, polling tightly, so the browser's launch time holds
   # none of the test driver's round trips.

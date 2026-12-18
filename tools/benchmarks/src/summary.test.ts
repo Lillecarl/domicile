@@ -4,6 +4,8 @@ import { markdown, parseRun, summarize, unpublishable } from "./summary";
 
 const sample = (busyTicks: number, totalTicks: number, usedKib: number) => ({
   busyTicks,
+  harnessCgroup: "/system.slice/backdoor.service",
+  harnessUsec: 0,
   load1: 0.5,
   pssKib: usedKib - 1024,
   sessionPssKib: usedKib - 2048,
@@ -28,11 +30,21 @@ const run = (desktop: string, workload: string, usedKib: number) => ({
   focus: { after: [] as string[], before: [] as string[] },
   gpuFeatures: {},
   harness: { cpuPercent: 0, pssMib: 0 },
+  harnessProcesses: ["bash"],
   hostWarnings: [],
   kernelRelease: "7.3.7",
   measures: {},
   outputs: [] as string[],
-  raw: { framesInASecond: {} },
+  pageWork: {
+    browser: { TaskDuration: 0.1 },
+    editor: { TaskDuration: 0.1 },
+    slack: { TaskDuration: 0.1 },
+  } as Record<string, Record<string, number>>,
+  raw: {
+    framesInASecond: {},
+    slackDialogsBeforeWindow: [] as string[],
+    slackSignIn: { dialogsClosed: [] as string[] },
+  },
   reread: [] as string[],
   run: 1,
   samples: [sample(0, 1000, usedKib), sample(250, 2000, usedKib)],
@@ -788,9 +800,119 @@ describe("Electron host warnings", () => {
     expect(
       unpublishable(rows, 5, ["domicile"], [], "success").toSorted(),
     ).toEqual([
-      "No run finished for domicile chat-and-web, domicile chat-web-and-editor: a comparison without them is not the one asked for.",
+      "No run finished for domicile web, domicile chat-and-web, domicile chat-web-and-editor: a comparison without them is not the one asked for.",
       "Not asked for: console, sway, hyprland, gnome, plasma. A comparison without them is not the whole one.",
     ]);
+  });
+
+  test("calls a page whose own work differs between runs unpublishable", () => {
+    const withSlack = (index: number, task: number) => ({
+      ...run("sway", "chat-and-web", 4096),
+      pageWork: { slack: { TaskDuration: task } },
+      run: index + 1,
+    });
+    // 5 s apart passes; more doesn't.
+    const even = [0, 5, 0].map((task, index) => withSlack(index, task));
+    const uneven = [0.1, 0.1, 88].map((task, index) => withSlack(index, task));
+    expect(unpublishable(summarize(even)).join("\n")).not.toContain(
+      "task time differed",
+    );
+    expect(unpublishable(summarize(uneven)).join("\n")).toContain(
+      "sway chat-and-web slack: 0.1–88.0 s",
+    );
+  });
+
+  test("takes the harness's own CPU out of the VM's", () => {
+    const base = run("sway", "rest", 4096);
+    // 250 of 1000 ticks busy over 4 cores is 100% of one core; the harness
+    // used 1 s of the 10 CPU-seconds (2.5 s on each of 4 cores) the 1000
+    // ticks, at 100 a second, span.
+    const first = { ...sample(0, 1000, 4096), harnessUsec: 5_000_000 };
+    const second = { ...sample(250, 2000, 4096), harnessUsec: 6_000_000 };
+    const [row] = summarize([{ ...base, samples: [first, second] }]);
+    expect(row?.cpuPercent.median).toBe(60);
+    const { harnessUsec: _, ...older } = second;
+    expect(
+      summarize([{ ...base, samples: [first, older] }])[0]?.incomplete,
+    ).toBe(1);
+    const backwards = { ...second, harnessUsec: 1 };
+    expect(() => summarize([{ ...base, samples: [first, backwards] }])).toThrow(
+      "went backwards",
+    );
+    // Most of the busy time, and more by the exact count: none, not less.
+    const most = { ...second, harnessUsec: 5_000_000 + 11_000_000 };
+    expect(
+      summarize([{ ...base, samples: [first, most] }])[0]?.cpuPercent.median,
+    ).toBe(0);
+  });
+
+  test("compares CPU past the harness only for runs that keep it", () => {
+    const at = (
+      desktop: string,
+      busy: number,
+      harness: number,
+      read: boolean,
+    ) => {
+      const base = run(desktop, "rest", 4096);
+      const samples = [sample(0, 1000, 4096), sample(busy, 2000, 4096)];
+      return Array.from({ length: 5 }, (_, index) => ({
+        ...base,
+        harness: { cpuPercent: harness, pssMib: 0 },
+        run: index + 1,
+        samples: read
+          ? samples
+          : samples.map(({ harnessUsec: _, ...older }) => older),
+      }));
+    };
+    const cpuCell = (rows: ReturnType<typeof summarize>) => {
+      const text = markdown(rows);
+      const table = text.slice(text.indexOf("CPU, less the harness's own"));
+      return table.split("\n").find((line) => line.startsWith("| sway |"));
+    };
+    // 2.5% of one core apart; the harness 3 apart: called only once it's
+    // taken out.
+    const taken = summarize([
+      ...at("domicile", 10, 4, true),
+      ...at("sway", 9.375, 1, true),
+    ]);
+    const kept = summarize([
+      ...at("domicile", 10, 4, false),
+      ...at("sway", 9.375, 1, false),
+    ]);
+    expect(cpuCell(taken)).toContain("≠");
+    expect(cpuCell(kept)).not.toContain("≠");
+  });
+
+  test("counts a run without its page work as incomplete", () => {
+    const { pageWork: _, ...older } = run("sway", "web", 4096);
+    const [row] = summarize([older]);
+    expect(row?.incomplete).toBe(1);
+    expect(row?.pageTaskSpread).toEqual({});
+  });
+
+  test("calls Slack dialogs closed in some runs only unpublishable", () => {
+    const closing = (desktop: string, labels: string[]) => {
+      const base = run(desktop, "chat-and-web", 4096);
+      return {
+        ...base,
+        raw: { ...base.raw, slackSignIn: { dialogsClosed: labels } },
+      };
+    };
+    const same = [closing("sway", ["Upsell"]), closing("gnome", ["Upsell"])];
+    const differing = [closing("sway", ["Upsell"]), closing("gnome", [])];
+    expect(unpublishable(summarize(same)).join("\n")).not.toContain(
+      "dialogs were closed",
+    );
+    expect(unpublishable(summarize(differing)).join("\n")).toContain(
+      "sway chat-and-web: Upsell ×1 of 1; gnome chat-and-web: none",
+    );
+    const someRuns = [
+      { ...closing("sway", ["Upsell"]), run: 1 },
+      { ...closing("sway", []), run: 2 },
+    ];
+    expect(unpublishable(summarize(someRuns)).join("\n")).toContain(
+      "sway chat-and-web: Upsell ×1 of 2",
+    );
   });
 
   test("calls a run with no steal recorded unpublishable", () => {
@@ -1210,7 +1332,7 @@ describe("Electron host warnings", () => {
         why.startsWith("No run finished"),
       ),
     ).toEqual([
-      "No run finished for console rest, gnome rest, gnome chat-and-web, gnome chat-web-and-editor: a comparison without them is not the one asked for.",
+      "No run finished for console rest, gnome rest, gnome web, gnome chat-and-web, gnome chat-web-and-editor: a comparison without them is not the one asked for.",
     ]);
   });
 

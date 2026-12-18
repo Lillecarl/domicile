@@ -27,6 +27,9 @@ SCREENSHOT_SETTLE_SECONDS = 30
 # src/summary.ts's workloadApps names the same apps: keep the two alike.
 WORKLOADS = {
     "rest": [],
+    # The same pages as chat-and-web, with no app beside them: what a
+    # browser alone costs on each desktop.
+    "web": ["browser"],
     "chat-and-web": ["slack", "browser"],
     "chat-web-and-editor": ["slack", "browser", "editor"],
     # Domicile only: a trace of the overview opening and closing over six
@@ -348,10 +351,12 @@ PAGE_STATE = """[document.visibilityState, window.benchFrozen === true,
 # skipped background work on one desktop shows it.
 PAGE_WORK: dict[str, dict[str, float]] = {}
 # The test harness's own cost over the window, which every whole-VM figure
-# holds: the test driver's root shell's cgroup (the sampler, the page-work
+# holds but the guest's CPU (the summary takes it out of that, from each
+# sample's own read of it): the test driver's root shell's cgroup (the sampler, the page-work
 # readers, the root `runuser` parents of the apps' commands; the thread
 # walks are outside the window), its CPU as % of one core and its processes' PSS at the end.
 HARNESS: dict[str, float] = {}
+HARNESS_PROCESSES: list[str] = []
 # How long the window took on the guest's clock.
 WINDOW: dict[str, float] = {}
 # Each app's browser, as its DevTools says it: the Chromium it runs on.
@@ -640,10 +645,13 @@ def sign_in_slack():
     except Exception:
         print(masked(f"What the hand-off left {SIGNED_IN_SECONDS} s after the client loaded: {left[0]}"))
         raise
+    # Inside the budget, so the browser's start lags the deadline the same
+    # whether the server sent a dialog or not.
+    closed = close_slack_dialogs(client)
     checked = float(machine.succeed("date +%s.%N"))
     if checked > deadline:
         raise RuntimeError(f"the hand-off's checks passed {checked - deadline:.1f} s after the next app was due")
-    record: dict[str, object] = {"handedOff": handed, "loadEnded": loaded_at, "checked": checked}
+    record: dict[str, object] = {"handedOff": handed, "loadEnded": loaded_at, "checked": checked, "dialogsClosed": closed}
     RAW["slackSignIn"] = record
     machine.sleep(dt.timedelta(seconds=deadline - checked))
     # The time above holds only if the client is still the page it was read
@@ -665,6 +673,62 @@ def sign_in_slack():
         for pid, (cgroup, args, _) in alice_processes().items()
         if cgroup not in before
     ]
+
+
+# Slack's dialogs on its client page, by their label (never their text,
+# which can hold names or messages): a
+# dialog the workspace's server sends (the 12-17 night's "Your trial has
+# ended" upsell, whose gradient redrew ~60 times a second) is work the
+# page does in some runs and not others, by when the server sent it.
+# Shown: laid out, not hidden, not see-through.
+VISIBLE_SLACK_DIALOGS = (
+    "[...document.querySelectorAll('[role=\"dialog\"]')].filter(d => {"
+    " const s = getComputedStyle(d);"
+    " return d.getClientRects().length > 0 && s.visibility !== 'hidden' && Number(s.opacity) > 0; })"
+)
+SLACK_DIALOGS = (
+    f"{VISIBLE_SLACK_DIALOGS}"
+    ".map(d => (d.getAttribute('aria-label') || d.getAttribute('data-qa') || 'unlabeled').slice(0, 80))"
+)
+# Clicks each one's own close button (the last in the dialog, not one in a
+# part nested inside it), from the page's script: the same on every desktop.
+CLOSE_SLACK_DIALOGS = (
+    f"{VISIBLE_SLACK_DIALOGS}"
+    ".map(d => [...d.querySelectorAll('button[aria-label=\"Close\"], [data-qa=\"sk_close_modal_button\"]')]"
+    ".filter(b => b.closest('[role=\"dialog\"]') === d).at(-1))"
+    ".filter(b => b !== undefined).map(b => (b.click(), true)).length"
+)
+
+
+def the_slack_client():
+    """Slack's client page on screen: the run fails without one."""
+    clients = slack_clients()
+    if not clients:
+        raise RuntimeError("Slack's client page is gone")
+    return clients[0]
+
+
+def slack_dialogs(client):
+    """The dialogs open on Slack's client page, masked."""
+    open_now = read_now(client, SLACK_DIALOGS)
+    if open_now is None:
+        raise RuntimeError("Slack's client navigated as its dialogs were read")
+    return [masked(label) for label in open_now]
+
+
+def close_slack_dialogs(client):
+    """Closes whatever dialog Slack's client opened on its own after
+    signing in, the same way on every desktop, and fails the run if one
+    stays: the window would measure the dialog, not the desktop. Returns
+    what it closed."""
+    shown = slack_dialogs(client)
+    if shown:
+        read_now(client, CLOSE_SLACK_DIALOGS)
+        machine.sleep(dt.timedelta(seconds=2))
+        left = slack_dialogs(client)
+        if left:
+            raise RuntimeError(f"Slack's dialogs stayed open: {left}")
+    return shown
 
 
 def alice_processes():
@@ -2085,6 +2149,11 @@ def measure():
         / 1024,
         1,
     )
+    # What was in it as the window ended: the summary takes all of its CPU
+    # out of the desktop's, so this says what that was.
+    HARNESS_PROCESSES.extend(
+        sorted(set(machine.succeed(f"for pid in $(cat {harness}/cgroup.procs); do cat /proc/$pid/comm 2>/dev/null || true; done").splitlines()) - {""})
+    )
     machine.succeed("touch /tmp/work-stop")
     WINDOW["guestSeconds"] = round(elapsed, 1)
     # Per WINDOW_SECONDS of the guest's time: the samples' own reads make
@@ -2269,6 +2338,11 @@ try:
             arrange()
         if WORKLOADS[WORKLOAD]:
             machine.sleep(dt.timedelta(seconds=SETTLE_SECONDS))
+        if "slack" in WORKLOADS[WORKLOAD]:
+            # Any Slack opened on its own in the settle: before the
+            # smoothness test and what shows are read, so both see the page
+            # the window measures.
+            RAW["slackDialogsBeforeWindow"] = close_slack_dialogs(the_slack_client())
         if WORKLOAD == "chat-and-web":
             # Before the window, so its work isn't measured.
             timed_step("smoothness and keys", smoothness)
@@ -2288,6 +2362,18 @@ try:
         if DESKTOP["split"] is not None:
             # Proof of the layout: each group and the windows in it.
             print(masked(machine.succeed(session_command(["domicile", "send-shell", "get-tree"]))))
+        if "slack" in WORKLOADS[WORKLOAD]:
+            # One opened since: the smoothness test or what shows saw it.
+            try:
+                late = slack_dialogs(the_slack_client())
+            except Exception:
+                # Slack gone or reloading: with its picture too.
+                screenshot(f"{DESKTOP['name']}-{WORKLOAD}-{RUN}-late")
+                raise
+            if late:
+                # With its picture.
+                screenshot(f"{DESKTOP['name']}-{WORKLOAD}-{RUN}-late")
+                raise RuntimeError(f"Slack opened a dialog after the settle: {late}")
         # Before the window: a run whose apps lost a flag stops here.
         command_lines_now = command_lines()
         screenshot(f"{DESKTOP['name']}-{WORKLOAD}-{RUN}")
@@ -2295,10 +2381,25 @@ try:
         # it's Spectacle, a whole app.
         machine.sleep(dt.timedelta(seconds=SCREENSHOT_SETTLE_SECONDS))
         samples, threads = measure()
+        # Read before the end screenshot and the top, but failed after
+        # them, so the run keeps its picture of the dialog.
+        opened: list[str] = []
+        lost: Exception | None = None
+        if "slack" in WORKLOADS[WORKLOAD]:
+            try:
+                opened = slack_dialogs(the_slack_client())
+            except Exception as error:
+                # Slack gone or reloading: raised after the pictures too.
+                lost = error
         # The biggest programs as the window ended, before the end
         # screenshot's own work.
         top = json.loads(machine.succeed("bench-top"))
         screenshot(f"{DESKTOP['name']}-{WORKLOAD}-{RUN}-end")
+        if lost is not None:
+            raise lost
+        if opened:
+            # One that opened during the window was measured with it.
+            raise RuntimeError(f"Slack opened a dialog during the window: {opened}")
         if WORKLOAD == "rest":
             # Everything the VM has: the desktop and the same apps on each.
             # After the window: the scan fills the kernel's caches.
@@ -2375,6 +2476,7 @@ try:
             "raw": RAW,
             "window": WINDOW,
             "harness": HARNESS,
+            "harnessProcesses": HARNESS_PROCESSES,
             "browsers": BROWSERS,
             "animations": ANIMATIONS,
             "dark": DARK,

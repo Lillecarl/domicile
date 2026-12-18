@@ -139,6 +139,7 @@ Every change to Domicile passes an automatic security gate that refuses code rea
 - Notifications clear when you switch to the window they came from.
 - The lock screen's passphrase field keeps focus, also after you close the lid or switch monitors.
 - Switching workspaces right after login sticks.
+- The overview opens without a hitch the first time, also with an empty bar.
 - An app's tray "Show" item always raises its window, and a headset's play button plays and pauses.
 - The launcher finds files you just saved, and previews sites signed in to the row's profile.
 - Bar panels stay on their own screen and resize smoothly.

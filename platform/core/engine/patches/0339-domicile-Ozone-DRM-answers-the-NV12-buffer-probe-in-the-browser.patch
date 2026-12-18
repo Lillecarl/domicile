@@ -1,0 +1,246 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 18 Dec 2026 00:00:00 +0000
+Subject: [PATCH] domicile: Ozone-DRM answers the NV12 buffer probe in the
+ browser
+
+On Linux the GPU process probes during initialization whether it can
+allocate a CPU-mappable NV12 pixmap, and the browser turns zero-copy
+camera capture on or off by the answer. On Ozone-DRM the allocation
+waits for the DRM device, which the GPU process binds only after
+initialization, so with --enable-native-gpu-memory-buffers the GPU
+process hung at start-up until the watchdog killed it, every 30 s.
+
+Ozone-DRM's browser opens the card itself, so it answers there: once,
+with the same GBM allocation on the card's render node. The answer
+exists before any renderer or capture service launches; an answer the
+GPU process sent after initialization would come after the first ones.
+
+- PlatformProperties gains allocates_native_pixmaps_after_gpu_initialization;
+  where it is set, the GPU process skips its probe.
+- OzonePlatform gains IsNV12CpuMappablePixmapSupportedInBrowser(), which
+  GpuDataManagerImplPrivate::IsGpuMemoryBufferNV12Supported() prefers.
+---
+diff --git a/components/viz/service/gl/gpu_service_impl.cc b/components/viz/service/gl/gpu_service_impl.cc
+--- a/components/viz/service/gl/gpu_service_impl.cc
++++ b/components/viz/service/gl/gpu_service_impl.cc
+@@ -1333,6 +1333,14 @@
+   // Determine whether it's possible to create an NV12 NativePixmap with
+   // GPU_READ_CPU_READ_WRITE usage (the relevant usage for the clients of this
+   // method).
++  // Where an allocation waits for the browser's device, it would wait
++  // forever here, during initialization; the browser answers instead.
++  if (ui::OzonePlatform::GetInstance()
++          ->GetPlatformProperties()
++          .allocates_native_pixmaps_after_gpu_initialization) {
++    return false;
++  }
++
+   auto format = MultiPlaneFormat::kNV12;
+   auto buffer_usage = gfx::BufferUsage::GPU_READ_CPU_READ_WRITE;
+ 
+diff --git a/content/browser/gpu/gpu_data_manager_impl_private.cc b/content/browser/gpu/gpu_data_manager_impl_private.cc
+--- a/content/browser/gpu/gpu_data_manager_impl_private.cc
++++ b/content/browser/gpu/gpu_data_manager_impl_private.cc
+@@ -1694,6 +1694,14 @@
+ 
+ #if BUILDFLAG(IS_LINUX)
+ bool GpuDataManagerImplPrivate::IsGpuMemoryBufferNV12Supported() {
++  // Ozone-DRM answers in the browser, before the GPU process exists, so a
++  // renderer or capture service launched early gets the same answer as one
++  // launched late.
++  if (std::optional<bool> supported =
++          ui::OzonePlatform::GetInstance()
++              ->IsNV12CpuMappablePixmapSupportedInBrowser()) {
++    return *supported;
++  }
+   return gpu_extra_info_.is_gmb_nv12_supported;
+ }
+ #endif  // BUILDFLAG(IS_LINUX)
+diff --git a/ui/ozone/platform/drm/host/drm_display_host_manager.cc b/ui/ozone/platform/drm/host/drm_display_host_manager.cc
+--- a/ui/ozone/platform/drm/host/drm_display_host_manager.cc
++++ b/ui/ozone/platform/drm/host/drm_display_host_manager.cc
+@@ -6,6 +6,8 @@
+ 
+ #include <fcntl.h>
+ #include <stddef.h>
++#include <stdlib.h>
++#include <drm_fourcc.h>
+ #include <xf86drm.h>
+ 
+ #include <array>
+@@ -14,6 +16,7 @@
+ #include <utility>
+ 
+ #include "base/compiler_specific.h"
++#include "base/files/file.h"
+ #include "base/files/file_path.h"
+ #include "base/files/file_util.h"
+ #include "base/functional/bind.h"
+@@ -29,6 +32,11 @@
+ #include "ui/display/types/display_snapshot.h"
+ #include "ui/events/ozone/device/device_event.h"
+ #include "ui/events/ozone/device/device_manager.h"
++#include "ui/gfx/buffer_types.h"
++#include "ui/gfx/linux/gbm_buffer.h"
++#include "ui/gfx/linux/gbm_device.h"
++#include "ui/gfx/linux/gbm_util.h"
++#include "ui/gfx/linux/gbm_wrapper.h"
+ #include "ui/ozone/platform/drm/common/drm_util.h"
+ #include "ui/ozone/platform/drm/common/drm_wrapper.h"
+ #include "ui/ozone/platform/drm/common/hardware_display_controller_info.h"
+@@ -545,6 +553,47 @@
+   ProcessEvent();
+ }
+ 
++bool DrmDisplayHostManager::IsNV12CpuMappablePixmapSupported() {
++  if (nv12_cpu_mappable_pixmap_supported_) {
++    return *nv12_cpu_mappable_pixmap_supported_;
++  }
++  nv12_cpu_mappable_pixmap_supported_ = false;
++
++  constexpr auto kUsage = gfx::BufferUsage::GPU_READ_CPU_READ_WRITE;
++  if (!OzonePlatform::GetInstance()->IsNativePixmapConfigSupported(
++          viz::MultiPlaneFormat::kNV12, kUsage)) {
++    return false;
++  }
++
++  base::ScopedAllowBlocking scoped_allow_blocking;
++  base::File card(primary_graphics_card_path_,
++                  base::File::FLAG_OPEN | base::File::FLAG_READ);
++  if (!card.IsValid()) {
++    return false;
++  }
++  char* render_node_path = drmGetRenderDeviceNameFromFd(card.GetPlatformFile());
++  if (!render_node_path) {
++    return false;
++  }
++  base::File render_node(base::FilePath(render_node_path),
++                         base::File::FLAG_OPEN | base::File::FLAG_READ |
++                             base::File::FLAG_WRITE);
++  free(render_node_path);
++  if (!render_node.IsValid()) {
++    return false;
++  }
++
++  std::unique_ptr<GbmDevice> gbm =
++      CreateGbmDevice(render_node.GetPlatformFile());
++  if (!gbm) {
++    return false;
++  }
++  std::unique_ptr<GbmBuffer> buffer = gbm->CreateBuffer(
++      DRM_FORMAT_NV12, gfx::Size(2, 2), BufferUsageToGbmFlags(kUsage));
++  nv12_cpu_mappable_pixmap_supported_ = buffer && buffer->GetNumPlanes() > 0;
++  return *nv12_cpu_mappable_pixmap_supported_;
++}
++
+ void DrmDisplayHostManager::OnGpuProcessLaunched() {
+   std::unique_ptr<DrmWrapper> primary_drm_device =
+       std::move(primary_drm_device_);
+diff --git a/ui/ozone/platform/drm/host/drm_display_host_manager.h b/ui/ozone/platform/drm/host/drm_display_host_manager.h
+--- a/ui/ozone/platform/drm/host/drm_display_host_manager.h
++++ b/ui/ozone/platform/drm/host/drm_display_host_manager.h
+@@ -8,6 +8,7 @@
+ #include <stdint.h>
+ #include <map>
+ #include <memory>
++#include <optional>
+ 
+ #include "base/containers/queue.h"
+ #include "base/files/scoped_file.h"
+@@ -64,6 +65,10 @@
+   // DeviceEventObserver overrides:
+   void OnDeviceEvent(const DeviceEvent& event) override;
+ 
++  // Whether the primary card's render node allocates an NV12 buffer for CPU
++  // access, as the GPU process would; probed once.
++  bool IsNV12CpuMappablePixmapSupported();
++
+   // GpuThreadObserver overrides:
+   void OnGpuProcessLaunched() override;
+   void OnGpuThreadReady() override;
+@@ -123,6 +128,7 @@
+   // GPU process. We'll avoid opening this in hotplug events since it will race
+   // with the GPU process trying to open it and aquire DRM master.
+   const base::FilePath primary_graphics_card_path_;
++  std::optional<bool> nv12_cpu_mappable_pixmap_supported_;
+ 
+   // Keeps track if there is a dummy display. This happens on initialization
+   // when there is no connection to the GPU to update the displays.
+diff --git a/ui/ozone/platform/drm/ozone_platform_drm.cc b/ui/ozone/platform/drm/ozone_platform_drm.cc
+--- a/ui/ozone/platform/drm/ozone_platform_drm.cc
++++ b/ui/ozone/platform/drm/ozone_platform_drm.cc
+@@ -101,6 +101,8 @@
+   OzonePlatformDrm() {
+     platform_properties_.wait_for_root_compositor_frame_sink_destruction =
+         false;
++    platform_properties_.allocates_native_pixmaps_after_gpu_initialization =
++        true;
+   }
+   ~OzonePlatformDrm() override = default;
+ 
+@@ -434,6 +436,13 @@
+ 
+   bool IsWindowCompositingSupported() const override { return true; }
+ 
++  std::optional<bool> IsNV12CpuMappablePixmapSupportedInBrowser() override {
++    if (!display_manager_) {
++      return std::nullopt;
++    }
++    return display_manager_->IsNV12CpuMappablePixmapSupported();
++  }
++
+   bool InitializeUI(const InitParams& args) override {
+     // Ozone drm can operate in two modes configured at runtime.
+     //   1. single-process mode where host and viz components
+diff --git a/ui/ozone/public/ozone_platform.cc b/ui/ozone/public/ozone_platform.cc
+--- a/ui/ozone/public/ozone_platform.cc
++++ b/ui/ozone/public/ozone_platform.cc
+@@ -5,6 +5,7 @@
+ #include "ui/ozone/public/ozone_platform.h"
+ 
+ #include <memory>
++#include <optional>
+ #include <utility>
+ 
+ #include "base/check_op.h"
+@@ -192,6 +193,11 @@
+   return false;
+ }
+ 
++std::optional<bool>
++OzonePlatform::IsNV12CpuMappablePixmapSupportedInBrowser() {
++  return std::nullopt;
++}
++
+ bool OzonePlatform::ShouldUseCustomFrame() {
+   return GetPlatformProperties().custom_frame_pref_default;
+ }
+diff --git a/ui/ozone/public/ozone_platform.h b/ui/ozone/public/ozone_platform.h
+--- a/ui/ozone/public/ozone_platform.h
++++ b/ui/ozone/public/ozone_platform.h
+@@ -331,6 +331,12 @@
+     // EGL/Vulkan surface and handle asynchronous window removal on the GPU
+     // side.
+     bool wait_for_root_compositor_frame_sink_destruction = true;
++
++    // Whether the GPU process can allocate a native pixmap only once the
++    // browser has handed it a device. The device reaches the GPU process
++    // after GPU initialization, so an allocation during initialization waits
++    // forever (Ozone-DRM).
++    bool allocates_native_pixmaps_after_gpu_initialization = false;
+   };
+ 
+   // Groups platform properties that can only be known at run time.
+@@ -632,6 +638,11 @@
+   virtual bool IsNativePixmapConfigSupported(viz::SharedImageFormat format,
+                                              gfx::BufferUsage usage) const;
+ 
++  // Whether an NV12 pixmap with GPU_READ_CPU_READ_WRITE usage can be
++  // allocated, answered in the browser process; nullopt where only the GPU
++  // process can tell.
++  virtual std::optional<bool> IsNV12CpuMappablePixmapSupportedInBrowser();
++
+   // Whether the platform supports compositing windows with transparency.
+   virtual bool IsWindowCompositingSupported() const = 0;
+ 

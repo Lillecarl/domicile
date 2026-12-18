@@ -132,6 +132,7 @@ Every change to Domicile passes an automatic security gate that refuses code rea
 - Sound and video start at once while casting to a TV, instead of waiting up to minutes.
 - Starting a new share no longer hangs every dialog.
 - Sharing a background tab keeps a steady 60 frames a second without loading the computer.
+- Sharing a monitor sends no more frames a second than the monitor refreshes.
 - Paused recordings keep everything after you resume, and the file plays to the end.
 
 #### Desktop

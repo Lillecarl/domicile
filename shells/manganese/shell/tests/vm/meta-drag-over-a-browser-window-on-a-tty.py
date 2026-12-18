@@ -90,6 +90,11 @@ def a_floating_browser_window():
         in_the_desk("domicile open http://127.0.0.1:8000/") + " >/tmp/open.log 2>&1",
         timeout=WAIT)
     retry(lambda _: titled("ready"), timeout=WAIT)
+    # The page loads under the splash while the shell builds from the
+    # `.tsx` config: on a slow VM the shell came up 35 s after the page, past
+    # `settled_box`'s 30 looks. So wait for the page on screen as for the
+    # desk's other startup steps.
+    retry(lambda _: blue_box("tiled") is not None, timeout=WAIT)
     settled_box("tiled")
     machine.succeed(in_the_desk("domicile send-shell floating toggle"))
     time.sleep(1)
@@ -193,10 +198,7 @@ except Exception:
         dump = os.path.join(directory, "screen.ppm")
         machine.send_monitor_command(f"screendump {dump} video0 0")
         colors = Image.open(dump).convert("RGB").getcolors(1 << 24) or []
-    print("$ the screen's commonest colors (count, rgb)")
-    print(sorted(colors, reverse=True)[:6])
-    print("$ domicile list-windows --json")
-    print(machine.execute(in_the_desk("domicile list-windows --json") + " 2>&1")[1][:3000])
+    listed = machine.execute(in_the_desk("domicile list-windows --json") + " 2>&1")[1]
     machine.execute("systemctl stop getty@tty1.service; pkill -u alice; sleep 3")
     for command in [
         "cat /tmp/open.log",
@@ -209,4 +211,12 @@ except Exception:
     ]:
         print(f"$ {command}")
         print(machine.execute(f"{command} 2>&1")[1])
+    # Last, as the build log keeps only the end of a failing test's output.
+    print("$ when the shell was served")
+    print(machine.execute(
+        "grep -aE 'now serving|splash' /tmp/domicile.log | tail -4 | cut -c1-200 || true")[1])
+    print("$ the screen's commonest colors (count, rgb)")
+    print(sorted(colors, reverse=True)[:6])
+    print("$ domicile list-windows --json")
+    print(listed[:1500])
     raise

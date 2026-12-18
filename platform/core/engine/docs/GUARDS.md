@@ -110,7 +110,8 @@ Results: [ENGINE-FORK-MEASUREMENTS.md](/docs/architecture/ENGINE-FORK-MEASUREMEN
 
 | Guard | Checks |
 |---|---|
-| `node-runs-on-the-engine.sh` | the build's `node` is the Node `node/NODE_PIN` names, on the checkout's V8; its crypto has `ripemd160` from Electron's BoringSSL patch, and a digest no build has throws (the control); an `AsyncLocalStorage` value survives an `await`, which needs V8's promise hooks (`src/build/args/domicile_node.gn`). The same holds for `chrome` with `ELECTRON_RUN_AS_NODE` (patch 0339), which also formats with ICU's data, has Node's module hooks, and starts Node again from `process.execPath`; without the variable `chrome --version` is the browser's (the control) |
+| `node-runs-on-the-engine.sh` | the build's `node` is the Node `node/NODE_PIN` names, on the checkout's V8; its crypto has `ripemd160` from Electron's BoringSSL patch, and a digest no build has throws (the control); an `AsyncLocalStorage` value survives an `await`, which needs V8's promise hooks (`src/build/args/domicile_node.gn`). The same holds for `chrome` with `ELECTRON_RUN_AS_NODE` (patch 0339), which also formats with ICU's data, has Node's module hooks, and starts Node again from `process.execPath`; without the variable `chrome --version` is the browser's (the control). |
+| `native-modules-load-on-the-engine.sh` | a native module built with the tree's clang loads in `chrome` run as Node and Node calls back into it: N-API, libuv, and Node's and V8's C++ API are exported (patch 0340), and Node's calls into the module pass cfi-icall (node patch `domicile_node_s_calls_into_a_native_module_are_exempt_from_cfi`). Also runs against the packaged release, the only build with cfi-icall. A module calling a symbol no build has fails (the control) |
 
 ## Shell page
 

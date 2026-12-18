@@ -505,9 +505,9 @@ The host carries out the webContents members that act on the page with
   ([`electron_node.h`](../../platform/core/engine/src/components/domicile/renderer/electron_node.h)).
   With `nodeIntegration` and no context isolation the page gets `require`,
   `module`, `__filename` and `__dirname`; without either, Node's globals
-  leave the page's world once the preload ran. A preload's `require` of a
-  native module needs the engine to export Node's symbols, which it doesn't
-  yet.
+  leave the page's world once the preload ran. The engine exports Node's
+  symbols (patch 0340), but a preload's `require` of a native module is
+  untested: the renderer's sandbox may refuse to load the file.
 - **`contextBridge.exposeInMainWorld`** copies the API into the page:
   objects, arrays, dates, errors and bytes are copied, functions and promises
   are wrapped so they run and settle in their own world
@@ -999,7 +999,7 @@ Inspected 2026-11-13: every `.node` file's imports and every window's
 - [ ] engine: a message box before any window has a page, which Element shows when there's no keyring and hands itself back on
 - [ ] phase 2, engine: Electron's Node built into the engine, and the engine run as Node
 - [x] phase 2, engine: Node in the pages of windows that ask for it (`guard-electron-node.sh`)
-- [ ] phase 2, engine: native modules in pages (Node's symbols exported from the engine)
+- [ ] phase 2, engine: native modules in pages (Node's symbols are exported, patch 0340; loading one past the renderer's sandbox is untested)
 - [ ] phase 2, `electron-host`: the main process on the engine's Node
 - [ ] phase 2, engine: `<webview>` in Electron pages
 - [ ] phase 2: Joplin, Teams for Linux, Zulip and Signal on the engine, out of the quirks table

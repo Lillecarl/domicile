@@ -8,7 +8,10 @@ their pages need it. See "Phase 2" in
 The engine's `chrome` also runs as this Node when `ELECTRON_RUN_AS_NODE` is
 set, as Electron's program does (patch 0339,
 [`run_as_node.h`](../src/components/domicile/app/run_as_node.h)), so an
-Electron app's main process can run on the engine's own program.
+Electron app's main process can run on the engine's own program. It exports
+Node's API, as Electron's program does, so the app's native modules load
+(patch 0340), and Node's calls into them pass the official build's cfi-icall
+(`domicile_node_s_calls_into_a_native_module_are_exempt_from_cfi`).
 
 - `NODE_PIN`: the Node commit Electron's DEPS names.
 - `patches/node`: Electron's patches to Node, including the GN build files.

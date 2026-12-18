@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Runs the pixel guard against a packaged release. The checks run against
-# out/Release, so a file the release manifest leaves out would otherwise go
-# unnoticed.
+# Runs the pixel guard, and a native module in `chrome` run as Node, against a
+# packaged release. The checks run against out/Release, so a file the release
+# manifest leaves out would otherwise go unnoticed, and only the official
+# build turns on cfi-icall, which a native module's calls must pass.
 #
 #   LOCK_OWNER=<who> check-the-packaged-release.sh <chromium/src> <tarball>
 #
@@ -28,3 +29,5 @@ tar -xf "$TARBALL" -C "$CHROMIUM/$STAGED" --strip-components=1
 DOMICILE_CHROMIUM="$CHROMIUM" DOMICILE_ENGINE_OUT="$STAGED" \
   "$LOCK" noisy "$LOCK_OWNER" -- \
   nix develop .#full --command platform/core/engine/scripts/run-checks.sh guard-client-window
+DOMICILE_CHROMIUM="$CHROMIUM" DOMICILE_ENGINE_OUT="$STAGED" \
+  nix develop .#full --command platform/core/engine/scripts/run-checks.sh native-modules-load-on-the-engine

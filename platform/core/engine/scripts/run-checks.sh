@@ -22,6 +22,7 @@ FIRST=(
   build-produced-what-the-guards-load
   locales-are-trimmed
   node-runs-on-the-engine
+  native-modules-load-on-the-engine
   unit-tests
   drm-unit-tests
   build-the-compositor
@@ -213,6 +214,7 @@ LAST=(
 # Guards with no control run.
 ONCE=(
   node-runs-on-the-engine
+  native-modules-load-on-the-engine
   guard-agent-devtools-shell
   guard-agent-private-areas
   guard-asks-promise

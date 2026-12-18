@@ -1,0 +1,320 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 18 Dec 2026 00:00:00 +0000
+Subject: [PATCH] domicile: Node's calls into a native module are exempt from
+ cfi-icall
+
+The engine's official build turns on Clang's cfi-icall, which traps an
+indirect call to a function the build did not compile. A native module's
+functions never are, so the engine's program run as Node died the first
+time it called one: the module's entry point. Electron turns CFI off
+altogether; this exempts only Node's calls into a module.
+
+node::CallNativeModule (node_native_module_call.h) makes the call, marked
+no_sanitize("cfi-icall"). It calls:
+
+- the module's entry point and its API version (node_binding.cc,
+  node_api.cc);
+- N-API callbacks, finalizers, external buffer deleters, async work and
+  thread-safe function callbacks (js_native_api_v8.cc, node_api.cc);
+- Buffer free callbacks (node_buffer.cc) and AtExit callbacks (env.cc);
+- environment cleanup hooks, sync and async (api/hooks.cc).
+
+N-API modules are covered. Callbacks a module hands to V8 or libuv
+directly (NAN's, for one) are called by V8 or libuv, stay checked, and
+still trap.
+---
+ src/api/hooks.cc              |  5 +++--
+ src/env.cc                    |  3 ++-
+ src/js_native_api_v8.cc       |  8 +++++---
+ src/node_api.cc               | 20 ++++++++++++++------
+ src/node_binding.cc           | 15 ++++++++++-----
+ src/node_buffer.cc            |  7 ++++---
+ src/node_native_module_call.h | 24 ++++++++++++++++++++++++
+ 7 files changed, 62 insertions(+), 20 deletions(-)
+ create mode 100644 src/node_native_module_call.h
+
+diff --git a/src/api/hooks.cc b/src/api/hooks.cc
+index 6c090667..f979bd28 100644
+--- a/src/api/hooks.cc
++++ b/src/api/hooks.cc
+@@ -1,5 +1,6 @@
+ #include "env-inl.h"
+ #include "node_internals.h"
++#include "node_native_module_call.h"
+ #include "node_process-inl.h"
+ #include "async_wrap.h"
+ 
+@@ -145,7 +146,7 @@ static void CleanupHookThunkRun(void* arg) {
+         &cleanup_hook_registry);
+     thunk->running = true;
+   }
+-  thunk->fun(thunk->arg);
++  CallNativeModule(thunk->fun, thunk->arg);
+   ExclusiveAccess<CleanupHookRegistry>::Scoped registry(&cleanup_hook_registry);
+   auto [begin, end] = registry->equal_range(thunk->arg);
+   auto self = std::find_if(
+@@ -219,7 +220,7 @@ static void RunAsyncCleanupHook(void* arg) {
+   AsyncCleanupHookInfo* info = static_cast<AsyncCleanupHookInfo*>(arg);
+   info->env->IncreaseWaitingRequestCounter();
+   info->started = true;
+-  info->fun(info->arg, FinishAsyncCleanupHook, info);
++  CallNativeModule(info->fun, info->arg, FinishAsyncCleanupHook, info);
+ }
+ 
+ ACHHandle* AddEnvironmentCleanupHookInternal(
+diff --git a/src/env.cc b/src/env.cc
+index 64cf7f9f..7bd11c0e 100644
+--- a/src/env.cc
++++ b/src/env.cc
+@@ -11,6 +11,7 @@
+ #include "node_errors.h"
+ #include "node_file_utils.h"
+ #include "node_internals.h"
++#include "node_native_module_call.h"
+ #include "node_options-inl.h"
+ #include "node_process-inl.h"
+ #include "node_profiling.h"
+@@ -1563,7 +1564,7 @@ void Environment::RunCleanup() {
+ void Environment::RunAtExitCallbacks() {
+   TRACE_EVENT0(TRACING_CATEGORY_NODE1(environment), "AtExit");
+   for (ExitCallback at_exit : at_exit_functions_) {
+-    at_exit.cb_(at_exit.arg_);
++    CallNativeModule(at_exit.cb_, at_exit.arg_);
+   }
+   at_exit_functions_.clear();
+ }
+diff --git a/src/js_native_api_v8.cc b/src/js_native_api_v8.cc
+index 46d80d20..da021ea0 100644
+--- a/src/js_native_api_v8.cc
++++ b/src/js_native_api_v8.cc
+@@ -7,6 +7,7 @@
+ #include "env-inl.h"
+ #include "js_native_api.h"
+ #include "js_native_api_v8.h"
++#include "node_native_module_call.h"
+ #include "util-inl.h"
+ 
+ #define CHECK_MAYBE_NOTHING(env, maybe, status)                                \
+@@ -503,7 +504,7 @@ class FunctionCallbackWrapper {
+ 
+     napi_value result = nullptr;
+     bool exceptionOccurred = false;
+-    env->CallIntoModule([&](napi_env env) { result = cb(env, cbinfo_wrapper); },
++    env->CallIntoModule([&](napi_env env) { result = node::CallNativeModule(cb, env, cbinfo_wrapper); },
+                         [&](napi_env env, v8::Local<v8::Value> value) {
+                           exceptionOccurred = true;
+                           if (env->terminatedOrTerminating()) {
+@@ -618,7 +619,8 @@ void Finalizer::CallFinalizer() {
+   if (finalize_callback == nullptr) return;
+   if (env_ == nullptr) {
+     // The environment is dead. Call the finalizer directly.
+-    finalize_callback(nullptr, finalize_data, finalize_hint);
++    node::CallNativeModule(
++        finalize_callback, nullptr, finalize_data, finalize_hint);
+   } else {
+     env_->CallFinalizer(finalize_callback, finalize_data, finalize_hint);
+   }
+@@ -3158,7 +3160,7 @@ node_api_create_external_sharedarraybuffer(napi_env env,
+   };
+   auto deleter = [](void* external_data, size_t length, void* deleter_data) {
+     if (auto fd = static_cast<FinalizerData*>(deleter_data)) {
+-      fd->cb(external_data, fd->hint);
++      node::CallNativeModule(fd->cb, external_data, fd->hint);
+       delete fd;
+     }
+   };
+diff --git a/src/node_api.cc b/src/node_api.cc
+index 40bdf143..1e1aa93b 100644
+--- a/src/node_api.cc
++++ b/src/node_api.cc
+@@ -12,6 +12,7 @@
+ #include "node_buffer.h"
+ #include "node_errors.h"
+ #include "node_internals.h"
++#include "node_native_module_call.h"
+ #include "node_process.h"
+ #include "node_url.h"
+ #include "threadpoolwork-inl.h"
+@@ -94,7 +95,7 @@ void node_napi_env__::CallFinalizer(napi_finalize cb, void* data, void* hint) {
+   v8::HandleScope handle_scope(isolate);
+   v8::Context::Scope context_scope(context());
+   CallbackIntoModule<enforceUncaughtExceptionPolicy>(
+-      [&](napi_env env) { cb(env, data, hint); });
++      [&](napi_env env) { node::CallNativeModule(cb, env, data, hint); });
+ }
+ 
+ void node_napi_env__::EnqueueFinalizer(v8impl::RefTracker* finalizer) {
+@@ -315,7 +316,8 @@ class ThreadSafeFunction {
+       queue.swap(drain_queue);
+     }
+     for (; !drain_queue.empty(); drain_queue.pop()) {
+-      call_js_cb(nullptr, nullptr, context, drain_queue.front());
++      node::CallNativeModule(
++          call_js_cb, nullptr, nullptr, context, drain_queue.front());
+     }
+   }
+ 
+@@ -460,7 +462,9 @@ class ThreadSafeFunction {
+         js_callback = v8impl::JsValueFromV8LocalValue(js_cb);
+       }
+       env->CallbackIntoModule<false>(
+-          [&](napi_env env) { call_js_cb(env, js_callback, context, data); });
++          [&](napi_env env) {
++            node::CallNativeModule(call_js_cb, env, js_callback, context, data);
++          });
+     }
+ 
+     return has_more;
+@@ -775,7 +779,8 @@ void napi_module_register_by_symbol(v8::Local<v8::Object> exports,
+ 
+   napi_value _exports = nullptr;
+   env->CallIntoModule([&](napi_env env) {
+-    _exports = init(env, v8impl::JsValueFromV8LocalValue(exports));
++    _exports = node::CallNativeModule(
++        init, env, v8impl::JsValueFromV8LocalValue(exports));
+   });
+ 
+   // If register function returned a non-null exports object different from
+@@ -1232,7 +1237,9 @@ class Work : public node::AsyncResource, public node::ThreadPoolWork {
+ 
+   static void Delete(Work* work) { delete work; }
+ 
+-  void DoThreadPoolWork() override { _execute(_env, _data); }
++  void DoThreadPoolWork() override {
++    node::CallNativeModule(_execute, _env, _data);
++  }
+ 
+   void AfterThreadPoolWork(int status) override {
+     if (_complete == nullptr) return;
+@@ -1245,7 +1252,8 @@ class Work : public node::AsyncResource, public node::ThreadPoolWork {
+     CallbackScope callback_scope(this);
+ 
+     _env->CallbackIntoModule<true>([&](napi_env env) {
+-      _complete(env, ConvertUVErrorCode(status), _data);
++      node::CallNativeModule(
++          _complete, env, ConvertUVErrorCode(status), _data);
+     });
+ 
+     // Note: Don't access `work` after this point because it was
+diff --git a/src/node_binding.cc b/src/node_binding.cc
+index 3f4671c3..4928c35d 100644
+--- a/src/node_binding.cc
++++ b/src/node_binding.cc
+@@ -3,6 +3,7 @@
+ #include "env-inl.h"
+ #include "node_builtins.h"
+ #include "node_errors.h"
++#include "node_native_module_call.h"
+ #include "node_external_reference.h"
+ #include "node_url_pattern.h"
+ #include "permission/permission.h"
+@@ -851,12 +852,12 @@ static void DLOpenImpl(const FunctionCallbackInfo<Value>& args,
+       dlib->SaveInGlobalHandleMap(mp);
+     } else {
+       if (auto callback = GetInitializerCallback(dlib)) {
+-        callback(exports, module, context);
++        CallNativeModule(callback, exports, module, context);
+         return true;
+       } else if (auto napi_callback = GetNapiInitializerCallback(dlib)) {
+         int32_t module_api_version = NODE_API_DEFAULT_MODULE_API_VERSION;
+         if (auto get_version = GetNapiAddonGetApiVersionCallback(dlib)) {
+-          module_api_version = get_version();
++          module_api_version = CallNativeModule(get_version);
+         }
+         napi_module_register_by_symbol(
+             exports, module, context, napi_callback, module_api_version);
+@@ -878,7 +879,7 @@ static void DLOpenImpl(const FunctionCallbackInfo<Value>& args,
+       // wrong version. We must only give up after having checked to see if it
+       // has an appropriate initializer callback.
+       if (auto callback = GetInitializerCallback(dlib)) {
+-        callback(exports, module, context);
++        CallNativeModule(callback, exports, module, context);
+         return true;
+       }
+ 
+@@ -904,9 +905,13 @@ static void DLOpenImpl(const FunctionCallbackInfo<Value>& args,
+     // Do not keep the lock while running userland addon loading code.
+     Mutex::ScopedUnlock unlock(lock);
+     if (mp->nm_context_register_func != nullptr) {
+-      mp->nm_context_register_func(exports, module, context, mp->nm_priv);
++      CallNativeModule(mp->nm_context_register_func,
++                       exports,
++                       module,
++                       context,
++                       mp->nm_priv);
+     } else if (mp->nm_register_func != nullptr) {
+-      mp->nm_register_func(exports, module, mp->nm_priv);
++      CallNativeModule(mp->nm_register_func, exports, module, mp->nm_priv);
+     } else {
+       dlib->Close();
+       THROW_ERR_DLOPEN_FAILED(env, "Module has no declared entry point.");
+diff --git a/src/node_buffer.cc b/src/node_buffer.cc
+index caf8a967..41a9dd6f 100644
+--- a/src/node_buffer.cc
++++ b/src/node_buffer.cc
+@@ -27,6 +27,7 @@
+ #include "node_external_reference.h"
+ #include "node_i18n.h"
+ #include "node_internals.h"
++#include "node_native_module_call.h"
+ 
+ #include "env-inl.h"
+ #include "simdutf.h"
+@@ -191,7 +192,7 @@ void CallbackInfo::CallAndResetCallback() {
+     cleanable_queue_.Remove();
+     env_->external_memory_accounter()->Decrease(env_->isolate(), sizeof(*this));
+ 
+-    callback(data_, hint_);
++    CallNativeModule(callback, data_, hint_);
+   }
+ }
+ 
+@@ -466,7 +467,7 @@ MaybeLocal<Object> New(Isolate* isolate,
+   EscapableHandleScope handle_scope(isolate);
+   Environment* env = Environment::GetCurrent(isolate);
+   if (env == nullptr) {
+-    callback(data, hint);
++    CallNativeModule(callback, data, hint);
+     THROW_ERR_BUFFER_CONTEXT_NOT_AVAILABLE(isolate);
+     return MaybeLocal<Object>();
+   }
+@@ -484,7 +485,7 @@ MaybeLocal<Object> New(Environment* env,
+ 
+   if (length > kMaxLength) {
+     env->isolate()->ThrowException(ERR_BUFFER_TOO_LARGE(env->isolate()));
+-    callback(data, hint);
++    CallNativeModule(callback, data, hint);
+     return Local<Object>();
+   }
+ 
+diff --git a/src/node_native_module_call.h b/src/node_native_module_call.h
+new file mode 100644
+index 00000000..be7e74c6
+--- /dev/null
++++ b/src/node_native_module_call.h
+@@ -0,0 +1,24 @@
++#ifndef SRC_NODE_NATIVE_MODULE_CALL_H_
++#define SRC_NODE_NATIVE_MODULE_CALL_H_
++
++#include <utility>
++
++namespace node {
++
++// Domicile: calls a function that a native module gave Node. Clang's
++// cfi-icall, on in the engine's official build, traps an indirect call to a
++// function the build did not compile, and a native module's are never ones
++// it did. Only these calls are exempt; Node's other indirect calls stay
++// checked.
++template <typename Function, typename... Args>
++#if defined(__clang__)
++__attribute__((no_sanitize("cfi-icall")))
++#endif
++inline decltype(auto)
++CallNativeModule(Function function, Args&&... args) {
++  return function(std::forward<Args>(args)...);
++}
++
++}  // namespace node
++
++#endif  // SRC_NODE_NATIVE_MODULE_CALL_H_

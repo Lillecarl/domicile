@@ -1,0 +1,74 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 18 Dec 2026 00:00:00 +0000
+Subject: [PATCH] domicile: the engine's program exports Node's API
+
+An Electron app's native modules call N-API, libuv, and Node's and V8's
+C++ API by name, from the program that loads them, and Electron's
+program exports them. The engine's program exported none: its version
+script hides every symbol it does not name, so a native module loaded in
+the program run as Node (patch 0339) failed on an undefined symbol, or
+crashed when it resolved one late (Element's seshat).
+
+- build/linux/chrome.map names N-API (napi_*, node_api_*),
+  node_module_register, libuv (uv_*), and Node's, V8's and cppgc's C++
+  API as global.
+- The chrome executable links with --export-dynamic, so they reach the
+  dynamic symbol table in the component build too, and links all of
+  libuv (whole-archive, outside the component build), as Electron's
+  program does, not only the part Node calls.
+
+Verified: not built. This repository cannot build Chromium; the engine
+job builds it on `crux`.
+---
+ build/linux/chrome.map | 12 ++++++++++++
+ chrome/BUILD.gn        | 13 +++++++++++++
+ 2 files changed, 25 insertions(+)
+
+diff --git a/build/linux/chrome.map b/build/linux/chrome.map
+index 36542db..9a1483e 100644
+--- a/build/linux/chrome.map
++++ b/build/linux/chrome.map
+@@ -112,6 +112,18 @@ global:
+ 
+   v8dbg_*;
+ 
++  # Domicile: Node's API, for an Electron app's native modules: N-API,
++  # libuv, Node's C++ API and V8's, as Electron's program exports them.
++  napi_*;
++  node_api_*;
++  node_module_register;
++  uv_*;
++  extern "C++" {
++    cppgc::*;
++    node::*;
++    v8::*;
++  };
++
+ local:
+   *;
+ };
+diff --git a/chrome/BUILD.gn b/chrome/BUILD.gn
+index fcabddf..0fa25c3 100644
+--- a/chrome/BUILD.gn
++++ b/chrome/BUILD.gn
+@@ -373,6 +373,19 @@ if (!is_android && !is_mac) {
+                      rebase_path(version_script, root_build_dir) ]
+       }
+ 
++      # Domicile: Node's API is in the dynamic symbol table, as in Electron's
++      # program, so an Electron app's native modules load: in the program run
++      # as Node (patch 0339) and in pages with Node. chrome.map names what is
++      # exported; all of libuv is linked, not only what Node calls.
++      ldflags += [ "-Wl,--export-dynamic" ]
++      if (!is_component_build) {
++        ldflags += [
++          "-Wl,--whole-archive",
++          "obj/third_party/electron_node/deps/uv/libuv.a",
++          "-Wl,--no-whole-archive",
++        ]
++      }
++
+       if (is_chromeos) {
+         public_deps += [ "//ui/lottie" ]
+         deps += [

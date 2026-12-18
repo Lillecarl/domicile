@@ -74,6 +74,16 @@ until_wanted() { # holder; says what the last `wanted` said
   printf '%s\n' "$out"
 }
 
+# Waits until a background taker's log mentions <needle>, bounded by the
+# taker's own wait.
+until_said() { # file, needle
+  local tries=0
+  until grep -qF -- "$2" "$1" 2>/dev/null || [ "$tries" -ge 300 ]; do
+    sleep 0.1
+    tries=$((tries + 1))
+  done
+}
+
 expect "a free slot is taken" ok "$(status "$(slot take alice)")"
 expect "a second taker is refused" refused "$(status "$(slot take bob)")"
 
@@ -141,11 +151,17 @@ slot drop heidi >/dev/null
 reset
 slot take judy >/dev/null
 # Hand the slot directly to mallory: a drop then take leaves a gap that niaj
-# could fill.
-( sleep 0.5; holder_line 1 mallory
-  sleep 0.5; slot drop judy >/dev/null ) &
-waited="$(DOMICILE_COMPILE_SLOT_WAIT=5 slot take niaj)"
+# could fill. Each step waits for niaj to have logged the holder before it,
+# since a busy runner can start niaj late or stall it past a poll.
+# niaj logs straight to a file, which `slot` would only print at the end.
+( if DOMICILE_COMPILE_SLOT_WAIT=30 "$SLOT_SH" take niaj >"$WORK/niaj.log" 2>&1; then
+    echo ok; else echo refused; fi >"$WORK/niaj.status" ) &
+until_said "$WORK/niaj.log" "'judy'"
+holder_line 1 mallory
+until_said "$WORK/niaj.log" "'mallory'"
+slot drop judy >/dev/null
 wait
+waited="$(cat "$WORK/niaj.status" "$WORK/niaj.log")"
 expect "a taker outwaits a second holder" ok "$(status "$waited")"
 contains "and says it was waiting on the first" "'judy'" "$waited"
 contains "and on the second" "'mallory'" "$waited"

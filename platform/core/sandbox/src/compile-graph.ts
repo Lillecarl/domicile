@@ -16,6 +16,7 @@ import { compileModule, WHOLE_NAMESPACE } from "./compile-module.ts";
 import type { Graph, GraphModule, GraphPackage } from "./graph.ts";
 import { graphFileOf } from "./graph.ts";
 import { dependencyGrantsSchema, grantsSchema } from "./graph-schema.ts";
+import { exportNames, modulesRun } from "./shake.ts";
 
 /**
  * Writes the graph of each of `entries`, paths relative to `tree`, to its own
@@ -59,20 +60,73 @@ export const compileGraph = (
       pending.push(...Object.values(graphModule.resolved));
     }
   }
+  const shaken = shake(root, entries, modules);
   return {
     entries: [...entries],
     modules: Object.fromEntries(
-      [...modules].map(([path, graphModule]) => [
+      [...shaken].map(([path, graphModule]) => [
         path,
-        withImportedNames(graphModule, path, modules),
+        withImportedNames(graphModule, path, shaken),
       ]),
     ),
     packages: packagesOf(
       root,
-      [...new Set([...modules.values()].map(({ package: p }) => p))],
-      grantorsOf(entries, modules),
+      [...new Set([...shaken.values()].map(({ package: p }) => p))],
+      grantorsOf(entries, shaken),
     ),
   };
+};
+
+/**
+ * `modules` tree-shaken: each module a process won't run stands in, its
+ * exports throwing when used, when its importers link it or its names are
+ * known; otherwise it stays as it is. What tree-shaking read is left out.
+ */
+const shake = (
+  root: string,
+  entries: readonly string[],
+  modules: ReadonlyMap<string, GraphModule>,
+): Map<string, GraphModule> => {
+  const sideEffects = new Map<string, boolean>();
+  const sideEffectFree = (path: string) => {
+    const directory = modules.get(path)?.package;
+    if (directory === undefined) {
+      return false;
+    }
+    if (!sideEffects.has(directory)) {
+      const manifest = JSON.parse(
+        readFileSync(join(root, directory, "package.json"), "utf8"),
+      ) as { readonly sideEffects?: unknown };
+      // Only a plain `false`: a list of files with side effects runs them all.
+      sideEffects.set(directory, manifest.sideEffects !== false);
+    }
+    return sideEffects.get(directory) === false;
+  };
+  const run = modulesRun(entries, modules, sideEffectFree);
+  const exportsOf = exportNames(modules);
+  return new Map(
+    [...modules].map(([path, graphModule]): [string, GraphModule] => {
+      const { compiled } = graphModule;
+      const names = run.has(path) ? undefined : exportsOf(path);
+      if (names !== undefined) {
+        return [
+          path,
+          {
+            builtins: {},
+            compiled: { exports: [...names].sort(), kind: "dropped" },
+            missing: [],
+            package: graphModule.package,
+            resolved: {},
+          },
+        ];
+      } else if (compiled.kind === "esm") {
+        const { uses: _, ...kept } = compiled;
+        return [path, { ...graphModule, compiled: kept }];
+      } else {
+        return [path, graphModule];
+      }
+    }),
+  );
 };
 
 /** Whether the package at `directory` is a dependency: under a `node_modules`. */
@@ -303,6 +357,7 @@ const importsOf = (compiled: GraphModule["compiled"]): string[] => {
       return [...new Set([...compiled.imports, ...compiled.dynamic])];
     case "json":
     case "addon":
+    case "dropped":
       return [];
   }
 };

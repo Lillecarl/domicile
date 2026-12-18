@@ -121,8 +121,11 @@ const compiledModule = (value: unknown, path: string): void => {
       return;
     case "addon":
       return;
+    case "dropped":
+      strings(compiled.exports, `${path}.exports`);
+      return;
     default:
-      malformed(`${path}.kind`, "esm, cjs, json or addon");
+      malformed(`${path}.kind`, "esm, cjs, json, addon or dropped");
   }
 };
 

@@ -283,6 +283,49 @@ describe("runSandboxed", () => {
     });
   });
 
+  it("tree-shakes what a side-effect-free package exports and nothing reads, and refuses its use", async () => {
+    const shaky = "app/node_modules/shaky";
+    const root = await tree({
+      [`${shaky}/extras.js`]: `console.log("extras ran"); export const extra = () => "extra";`,
+      [`${shaky}/index.js`]: `import * as lib from "./lib.js"; export { lib }; export * as extras from "./extras.js"; export const load = (specifier) => import(specifier);`,
+      [`${shaky}/lib.js`]: `export * from "./used.js"; export * as more from "./more.js";`,
+      [`${shaky}/more.js`]: `console.log("more ran"); export const more = () => "more";`,
+      [`${shaky}/package.json`]: `{"name": "shaky", "type": "module", "sideEffects": false}`,
+      [`${shaky}/used.js`]: `export const used = () => "used";`,
+      "app/effects/index.js": `export * as loud from "./loud.js";`,
+      "app/effects/loud.js": `console.log("loud ran"); export const loud = 1;`,
+      "app/effects/package.json": `{"name": "effects", "type": "module"}`,
+      "app/main.ts": `import { lib, load } from "shaky";
+import "./effects/index.js";
+const refused = (loading: Promise<() => unknown>) => loading.then((read) => read()).catch((error: Error) => error.message);
+void Promise.all([
+  refused(import(["shaky", "more.js"].join("/")).then((ns) => () => ns.more)),
+  refused(load("./extras.js").then((ns) => () => ns.extra.length)),
+]).then(([dropped, linked]) => {
+  console.log(JSON.stringify({ dropped, linked, used: lib.used() }));
+});`,
+      "app/package.json": `{"name": "app", "type": "module"}`,
+    });
+    const graph = compileGraph(root, ["app/main.ts"]);
+    expect(
+      Object.entries(graph.modules)
+        .filter(([, each]) => each.compiled.kind === "dropped")
+        .map(([path]) => path)
+        .toSorted(),
+    ).toEqual([`${shaky}/extras.js`, `${shaky}/more.js`]);
+    const { code, stderr, stdout } = await runSandboxed(root, "app/main.ts");
+    expect({ code, stderr }).toEqual({ code: 0, stderr: "" });
+    // Only the module of a package with side effects runs of the ones
+    // nothing reads.
+    const [ran, result = ""] = stdout.trim().split("\n");
+    expect(ran).toBe("loud ran");
+    expect(JSON.parse(result)).toEqual({
+      dropped: `sandbox: ${shaky}/more.js was tree-shaken out of the graph, as no code read what it exports: import what you use from it by name`,
+      linked: expect.stringContaining("revoked"),
+      used: "used",
+    });
+  });
+
   it("runs each package of an entry in its own compartment, as Bun would run it", async () => {
     const root = await tree(APP);
     const { code, stderr, stdout } = await runSandboxed(root, "app/main.ts");

@@ -12,8 +12,9 @@ import { DATA_EXTENSIONS, parseData } from "./data.ts";
 import { defuse, refusedBySes } from "./defuse.ts";
 import type { CompiledModule } from "./graph.ts";
 import { esmRecord } from "./graph-schema.ts";
+import { usesOf } from "./shake.ts";
 import type { SyntaxNode } from "./syntax.ts";
-import { nodesUnder, positionOf } from "./syntax.ts";
+import { nameOf, nodesUnder, positionOf } from "./syntax.ts";
 
 /** A `package.json`'s `type`: how its `.js` files load. */
 export type PackageType = "commonjs" | "module";
@@ -329,6 +330,7 @@ const compileScript = (
       kind: "esm",
       named: namedImports(program),
       record,
+      uses: usesOf(program),
     });
   }
 };
@@ -608,15 +610,4 @@ const membersOf = (name: string, nodes: readonly SyntaxNode[]): string[] => {
       ...(uses > members.length + 1 ? [WHOLE_NAMESPACE] : []),
     ]),
   ];
-};
-
-/** An identifier's name, or a string literal's value where a name can be one. */
-const nameOf = (node: SyntaxNode | undefined): string => {
-  if (node?.type === "Identifier" && node.name !== undefined) {
-    return node.name;
-  } else if (node?.type === "StringLiteral" && typeof node.value === "string") {
-    return node.value;
-  } else {
-    throw new Error(`sandbox: a name that is a ${node?.type ?? "nothing"}`);
-  }
 };

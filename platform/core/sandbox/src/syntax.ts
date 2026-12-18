@@ -13,6 +13,7 @@ export type SyntaxNode = {
   readonly declaration?: SyntaxNode | null;
   readonly declarations?: readonly SyntaxNode[];
   readonly end?: number | null | undefined;
+  readonly exported?: SyntaxNode | null;
   readonly expressions?: readonly SyntaxNode[];
   readonly flags?: unknown;
   readonly id?: SyntaxNode | null;
@@ -24,6 +25,7 @@ export type SyntaxNode = {
   readonly name?: string;
   readonly object?: SyntaxNode;
   readonly pattern?: unknown;
+  readonly properties?: readonly SyntaxNode[];
   readonly property?: SyntaxNode;
   readonly quasi?: SyntaxNode;
   readonly quasis?: readonly SyntaxNode[];
@@ -81,3 +83,14 @@ const isNode = (value: unknown): value is SyntaxNode =>
   typeof value === "object" &&
   value !== null &&
   typeof (value as { type?: unknown }).type === "string";
+
+/** An identifier's name, or a string literal's value where a name can be one. */
+export const nameOf = (node: SyntaxNode | undefined): string => {
+  if (node?.type === "Identifier" && node.name !== undefined) {
+    return node.name;
+  } else if (node?.type === "StringLiteral" && typeof node.value === "string") {
+    return node.value;
+  } else {
+    throw new Error(`sandbox: a name that is a ${node?.type ?? "nothing"}`);
+  }
+};

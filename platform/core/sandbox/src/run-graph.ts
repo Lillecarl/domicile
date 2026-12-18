@@ -984,13 +984,16 @@ class Sandbox {
       // This module's own `import.meta`, which no package reaches, rather
       // than `Bun.resolveSync`, a shared member a package could replace. It
       // resolves as `Bun.resolveSync(specifier, dirname(referrer))`.
-      return this.#reached(
-        ON_BUN
-          ? import.meta.resolveSync(specifier, referrer)
-          : createRequire(referrer).resolve(specifier),
-        compartment,
-        loads,
-      );
+      const file = ON_BUN
+        ? import.meta.resolveSync(specifier, referrer)
+        : createRequire(referrer).resolve(specifier);
+      // A specifier built at run time never gets a module tree-shaking left
+      // out: only the static links it stands in for do.
+      if (loads && this.#moduleOf(file)?.compiled.kind === "dropped") {
+        throw leftOut(relative(this.#root, file));
+      } else {
+        return this.#reached(file, compartment, loads);
+      }
     }
   }
 
@@ -1070,6 +1073,10 @@ class Sandbox {
         return { source: this.#commonJsSource(file, compiled) };
       case "json":
         return { source: dataSource(compiled.value) };
+      case "dropped":
+        return {
+          source: droppedSource(relative(this.#root, file), compiled.exports),
+        };
       case "addon":
         // Native code, which no compartment holds.
         this.#placeOf(compartment).check({ kind: "native", name: file });
@@ -1178,6 +1185,8 @@ class Sandbox {
       } else if (graphModule.compiled.kind === "addon") {
         this.#placeOf(compartment).check({ kind: "native", name: resolved });
         return nativeRequire(resolved);
+      } else if (graphModule.compiled.kind === "dropped") {
+        throw leftOut(relative(this.#root, resolved));
       } else {
         const namespace = compartment.importNow(resolved) as {
           readonly default?: unknown;
@@ -1499,16 +1508,55 @@ const dataSource = (value: unknown): VirtualModuleSource => {
   const names = exportableNames(value);
   return {
     execute: (exports) => {
-      const members = isObjectLike(value) ? value : {};
-      for (const name of names) {
-        exports[name] = members[name];
-      }
+      copyMembers(exports, names, isObjectLike(value) ? value : {});
       exports.default = value;
     },
     exports: [...names, "default"],
     imports: [],
     reexports: [],
   };
+};
+
+/** The error for a use of `file`, a module tree-shaking left out. */
+const leftOut = (file: string) =>
+  new Error(
+    `sandbox: ${file} was tree-shaken out of the graph, as no code read what it exports: import what you use from it by name`,
+  );
+
+/**
+ * The source of `file`, which tree-shaking left out: each of `names` one
+ * revoked proxy, which throws on every use but `typeof`, truthiness and
+ * `===`, standing in for the links of the modules that re-export it.
+ */
+const droppedSource = (
+  file: string,
+  names: readonly string[],
+): VirtualModuleSource => ({
+  execute: (exports) => {
+    // biome-ignore lint/correctness/noUndeclaredVariables: a global of ses, imported above
+    const target = harden(() => file);
+    const { proxy, revoke } = Proxy.revocable(target, {});
+    revoke();
+    copyMembers(
+      exports,
+      names,
+      Object.fromEntries(names.map((name) => [name, proxy])),
+    );
+  },
+  exports: [...names],
+  imports: [],
+  reexports: [],
+});
+
+/** Sets each of `names` in a module's `exports` to that member of `members`. */
+const copyMembers = (
+  exports: Record<string, unknown>,
+  names: readonly string[],
+  members: Record<string, unknown>,
+) => {
+  for (const name of names) {
+    exports[name] = members[name];
+  }
 };
 
 /** A source whose exports are those of the ES module namespace `namespace`. */

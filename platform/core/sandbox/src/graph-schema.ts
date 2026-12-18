@@ -5,6 +5,8 @@
 
 import { z } from "zod";
 
+import type { ModuleUses } from "./shake.ts";
+
 /** A precompiled ES module record, as SES's `Compartment` takes it. */
 export const esmRecord = z
   .object({
@@ -19,6 +21,8 @@ export const compiledModule = z.discriminatedUnion("kind", [
     kind: z.literal("esm"),
     named: z.record(z.string(), z.array(z.string())),
     record: esmRecord,
+    /** What tree-shaking reads: the build step's alone, left out of the graph it writes. */
+    uses: z.custom<ModuleUses>().optional(),
   }),
   z.object({
     dynamic: z.array(z.string()),
@@ -30,6 +34,8 @@ export const compiledModule = z.discriminatedUnion("kind", [
   }),
   z.object({ kind: z.literal("json"), value: z.unknown() }),
   z.object({ kind: z.literal("addon") }),
+  /** A module tree-shaking left out, standing in for its importers' links: each export throws when used. */
+  z.object({ exports: z.array(z.string()), kind: z.literal("dropped") }),
 ]);
 
 export const graphModule = z.object({

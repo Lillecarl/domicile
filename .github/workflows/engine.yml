@@ -179,6 +179,8 @@ jobs:
       tag: ${{ steps.release.outputs.tag }}
       # Main's own build, snapshotted for the `checks` job's clone.
       snapshot: ${{ steps.snapshot.outputs.name }}
+      # What the snapshot's linked binaries hash to, for the checks to match.
+      linked: ${{ steps.snapshot.outputs.linked }}
     # A per-run group (no queue) only when the plan said this run compiles
     # nothing; pull requests' own queue on the sandbox, so main's builds never
     # wait in line behind them; the warm queue only when it said warm. A failed plan queues as
@@ -445,10 +447,20 @@ jobs:
         id: snapshot
         if: ${{ env.CRUX_SANDBOX != 'true' }}
         # The helper names a tree by its slot, tree-N; $CHROMIUM is its src.
+        #
+        # The linker writes through mmap, and ZFS snapshots only what has
+        # reached the filesystem: pages still dirty in memory are left out, so
+        # a snapshot taken seconds after a link holds the binary the build
+        # before it linked (main's checks at 71a8f67 and 555d582 ran the
+        # previous build's chrome). `sync -f` flushes the tree's filesystem
+        # first, and the hashes let the checks job prove its clone got them.
         run: |
           set -euo pipefail
+          sync -f "$CHROMIUM/$OUT_RELEASE"
+          linked="$(.github/scripts/engine-linked-hash.sh "$CHROMIUM/$OUT_RELEASE")"
           name="$(domicile-sandbox snapshot "$(basename "$(dirname "$CHROMIUM")")")"
           echo "name=$name" >>"$GITHUB_OUTPUT"
+          echo "linked=$linked" >>"$GITHUB_OUTPUT"
 
       - name: Drop this job's temp directory
         # `env.DOMICILE_JOB_TMP != ''` because a job that failed before
@@ -696,6 +708,8 @@ jobs:
       # The build job's tree; this job's clone is mounted over its path.
       CHROMIUM: ${{ needs.build.outputs.chromium }}
       SNAPSHOT: ${{ needs.build.outputs.snapshot }}
+      # What the build job's binaries hashed to (engine-linked-hash.sh).
+      SHA256: ${{ needs.build.outputs.linked }}
       TARBALL: ${{ needs.engine.outputs.tarball }}
       CARD_OWNER: engine.yml checks run ${{ github.run_id }} attempt ${{ github.run_attempt }}
     steps:
@@ -742,6 +756,11 @@ jobs:
             echo "::error::out/Release in this clone is not what the build job built" >&2
             exit 1
           }
+          clone="$(.github/scripts/engine-linked-hash.sh "$CHROMIUM/$OUT_RELEASE")"
+          if [ "$clone" != "$SHA256" ]; then
+            echo "::error::the binaries in this clone ($clone) are not the ones the build job linked ($SHA256)" >&2
+            exit 1
+          fi
 
       # The engine job's step, for main. See there.
       - name: The engine's checks

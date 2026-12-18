@@ -3,11 +3,7 @@
 // [arguments…]`. Gives the module Electron's `process.parentPort`, over the
 // channel to the host, then runs it. See src/electron/utility-process.ts.
 
-// First: before any module makes a schema.
-import "./zod-without-eval";
-
 import { EventEmitter } from "node:events";
-import { z } from "zod";
 
 import type { MessagePortMain } from "./electron/message-port-main";
 import { createLinkedPorts } from "./electron/message-port-main";
@@ -21,6 +17,23 @@ import {
   giveUtilityModules,
 } from "./host-hand-offs";
 import { Priority, say } from "./journal";
+
+/**
+ * `value` as a list of strings; throws if it isn't one. By hand, not with
+ * zod, which would cost this process about 11 MiB under the runtime sandbox
+ * (`utility-process-child.test.ts`).
+ */
+const stringsOf = (value: unknown): string[] => {
+  if (
+    !Array.isArray(value) ||
+    !value.every((item) => typeof item === "string")
+  ) {
+    throw new TypeError(
+      `${MODULE_HOOKS_VARIABLE} is not a JSON list of strings`,
+    );
+  }
+  return value;
+};
 
 const send = (message: UtilityMessage) => {
   process.send?.(message);
@@ -88,12 +101,9 @@ if (modulePath === undefined) {
       `${MODULE_HOOKS_VARIABLE} is unset: only electron-host's utilityProcess.fork runs utility-process-child`,
     );
   }
-  giveNodeModuleHooks(
-    z.array(z.string()).parse(JSON.parse(moduleHooks)),
-    (why) => {
-      say(Priority.Warning, `electron-host: ${why}`);
-    },
-  );
+  giveNodeModuleHooks(stringsOf(JSON.parse(moduleHooks)), (why) => {
+    say(Priority.Warning, `electron-host: ${why}`);
+  });
   addUtilityProcessMembers(parentPort);
   // Electron's utility processes have no `net.WebSocket`.
   giveUtilityModules(createNet(undefined));

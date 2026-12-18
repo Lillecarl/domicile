@@ -53,6 +53,7 @@ Set the desktop's colors, corners and spacing with the `theme` option. The bar, 
 - Switching workspaces stays smooth with busy pages open.
 - Electron apps such as VSCodium start faster.
 - Electron apps take about 10 MB less memory for each process they run.
+- A USB webcam that sends MJPEG decodes on your graphics card where it supports VA-API, instead of taking most of a CPU core.
 - The browser no longer downloads or runs parts of Chrome it doesn't use, such as its on-device AI models.
 - The wallpaper stops changing after a minute away from the desk, so an idle desktop uses less power.
 - The top bar no longer checks your hardware and network every few seconds; it waits for the kernel to report a change.

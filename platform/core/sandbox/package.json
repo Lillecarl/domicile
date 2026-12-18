@@ -88,7 +88,7 @@
         },
         "why": "An empty compartment, only to read the globals a compartment starts with: host-globals.ts and run-graph.ts list them, so the host's others can be given to each package's; membrane.ts takes the language's own from it, before lockdown and after, which hold none of the host's. run-graph.ts also walks another's, after lockdown, for lockdown's own functions, which run as whoever calls them, as native code does. Runs nothing."
       },
-      "new Compartment({ __options__: true, globals: Object.fromEntries( Object.entries(globals).map(([name, value]) => [ name, membrane.shared(value, name), ]), ), importHook: async (specifier: Specifier) => { if (this.#moduleOf(specifier) === undefined && isAbsolute(specifier)) { // Bun's own `import`, for a module the graph doesn't hold, such as // one with top-level await: it runs outside every compartment. check({ kind: \"loadsCode\", name: specifier }); this.#outsideFiles.add(specifier); return { source: esModuleSource( membrane.shared(await import(specifier), specifier) as Record< string, unknown >, ), }; } else { return this.#descriptorFor(compartment, specifier); } }, importNowHook: (specifier: Specifier) => this.#descriptorFor(compartment, specifier), name: key, resolveHook: (specifier: string, referrer: Specifier) => this.#resolve(specifier, referrer, compartment), // Run on what `evaluate`, `eval` and `Function` run, not on modules. transforms: [named], })": {
+      "new Compartment({ __options__: true, importHook: async (specifier: Specifier) => { if (this.#moduleOf(specifier) === undefined && isAbsolute(specifier)) { // Bun's own `import`, for a module the graph doesn't hold, such as // one with top-level await: it runs outside every compartment. check({ kind: \"loadsCode\", name: specifier }); this.#outsideFiles.add(specifier); return { source: esModuleSource( membrane.shared(await import(specifier), specifier) as Record< string, unknown >, ), }; } else { return this.#descriptorFor(compartment, specifier); } }, importNowHook: (specifier: Specifier) => this.#descriptorFor(compartment, specifier), name: key, resolveHook: (specifier: string, referrer: Specifier) => this.#resolve(specifier, referrer, compartment), // Run on what `evaluate`, `eval` and `Function` run, not on modules. transforms: [named], })": {
         "files": {
           "src/run-graph.ts": 1
         },
@@ -227,13 +227,13 @@
     "network": {
       "files": {
         "src/bound.ts": 8,
-        "src/endowments.ts": 65,
+        "src/endowments.ts": 63,
         "src/file-handles.ts": 6,
         "src/files.ts": 1,
         "src/grants.ts": 1,
         "src/host-globals.ts": 2,
         "src/membrane.ts": 48,
-        "src/run-graph.ts": 18
+        "src/run-graph.ts": 20
       },
       "why": "Writes the reader can't pin, none to an element: run-graph.ts copies a module's exports by name into its compartment namespace (exports[name]), and a required ES module's members onto a fresh object, calls a CommonJS module's wrapper with its exports as this, reads the host's globals by name (Reflect.get), and puts each compartment's checked eval, Function and Compartment on its global object (Object.defineProperty), the checked Function and Compartment with the real one's prototype (checked.prototype), and the same on the global object of each compartment one makes, from options copied from its own (namingOptions). endowments.ts seals each checked class's constructor (above), copies the options of each spawn, request and shell command and sets their members it checked (env, argv0, cmd, proxy, unix, socketPath), and its views and environment write through to the real object by name (Reflect.set, Reflect.defineProperty, env[name]). bound.ts reads each member of what lockdown hardened by name (Reflect.getOwnPropertyDescriptor), to find lockdown's own functions, a bound function's own members for its proxy (Reflect.get), and instanceof on a bound function as the language answers it (Reflect.apply). files.ts calls each fs member it pins the files of (Reflect.apply), on the pinned paths in the call's place. file-handles.ts reads a FileHandle prototype's members by name (Reflect.getOwnPropertyDescriptor), puts its guarded methods back on it (Reflect.defineProperty), reads the kFd descriptor of what each is called on, calls each method as it was (Reflect.apply), and reads a handle's kFd descriptor when handed out and again to stop holding it once its close closed it. grants.ts reads a URL's parts by URL's own getters, taken before any package runs."
     },

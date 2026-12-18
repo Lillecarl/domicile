@@ -492,6 +492,44 @@ const EVENT_METHODS = [
   "removeEventListener",
 ] as const;
 
+/** Each host's globals by name, theirs or the sandbox's own: the global object's names left out. */
+const hostGlobals = new WeakMap<object, ReadonlyMap<string, unknown>>();
+
+/** The globals a compartment gets of the host's `globals`, once for all. */
+const hostGlobalsOf = (
+  globals: Record<string, unknown>,
+): ReadonlyMap<string, unknown> => {
+  let named = hostGlobals.get(globals);
+  if (named === undefined) {
+    const own = ["Bun", "fetch", "process", "WebSocket", ...EVENT_METHODS];
+    named = new Map([
+      ...own.map((name): [string, unknown] => [name, globals[name]]),
+      ...Object.entries(globals).filter(
+        ([name]) => !(own.includes(name) || GLOBAL_OBJECT_NAMES.includes(name)),
+      ),
+    ]);
+    hostGlobals.set(globals, named);
+  }
+  return named;
+};
+
+/**
+ * The globals that are also a module's whole export (`process`, `node:process`;
+ * `Bun`, `bun`): made with the compartment, so the membrane names them as the
+ * globals they are, whichever its code reaches first.
+ */
+export const GLOBALS_ALSO_MODULES: readonly string[] = ["Bun", "process"];
+
+/**
+ * The host's globals every compartment gets as they are, by name: shared in
+ * the membrane up front under these names, as a compartment makes its own
+ * only when its code reads one.
+ */
+export const globalsAsTheyAre = (
+  globals: Record<string, unknown>,
+): [string, unknown][] =>
+  [...hostGlobalsOf(globals)].filter(([name]) => HARMLESS_GLOBALS.has(name));
+
 /**
  * Makes each checked class of the host's (`Worker`, `ShadowRealm`,
  * `WebSocket`, `Bun.SQL`) unreachable from its prototype: an instance's
@@ -995,6 +1033,8 @@ export class Endowments {
   readonly #check: Check;
   readonly #host: Host;
   #bun: object | undefined;
+  /** The target of the compartment's global object's event methods. */
+  #events: EventTarget | undefined;
   #env: object | undefined;
   #process: object | undefined;
 
@@ -1010,33 +1050,49 @@ export class Endowments {
    * the compartment's own, and any other checked as `eval`.
    */
   globals(): Record<string, unknown> {
-    const check = this.#check;
-    const host = this.#host.globals;
-    const events = new EventTarget();
-    const globals: Record<string, unknown> = {
-      Bun: this.bun(),
-      fetch: this.#fetch(host.fetch, "fetch"),
-      process: this.process(),
-      WebSocket: rewritten(host.WebSocket, (args) =>
-        this.#urlArgs(args, "WebSocket"),
-      ),
-      ...Object.fromEntries(
-        EVENT_METHODS.map((name) => [
-          name,
-          Reflect.apply(UNBOUND_BIND, events[name], [events]),
-        ]),
-      ),
-    };
-    for (const [name, value] of Object.entries(host)) {
-      if (Object.hasOwn(globals, name) || GLOBAL_OBJECT_NAMES.includes(name)) {
-        // Its own, above, or the compartment's global object.
-      } else if (HARMLESS_GLOBALS.has(name)) {
-        globals[name] = value;
-      } else {
-        globals[name] = guarded(value, check, { kind: "eval", name });
+    return Object.fromEntries(
+      this.globalNames().map((name) => [name, this.global(name)]),
+    );
+  }
+
+  /** The names of {@link globals}, the same for every compartment. */
+  globalNames(): readonly string[] {
+    return [...hostGlobalsOf(this.#host.globals).keys()];
+  }
+
+  /**
+   * The global `name` of {@link globals}, made when asked: most of a
+   * compartment's go unread, and making each a view or a check costs every
+   * compartment.
+   */
+  global(name: string): unknown {
+    const host = hostGlobalsOf(this.#host.globals);
+    if (!host.has(name)) {
+      throw new Error(`sandbox: ${name} is no global of the host's`);
+    }
+    switch (name) {
+      case "Bun":
+        return this.bun();
+      case "fetch":
+        return this.#fetch(host.get("fetch"), "fetch");
+      case "process":
+        return this.process();
+      case "WebSocket":
+        return rewritten(host.get("WebSocket"), (args) =>
+          this.#urlArgs(args, "WebSocket"),
+        );
+      case "addEventListener":
+      case "dispatchEvent":
+      case "removeEventListener":
+        this.#events ??= new EventTarget();
+        return Reflect.apply(UNBOUND_BIND, this.#events[name], [this.#events]);
+      default: {
+        const value = host.get(name);
+        return HARMLESS_GLOBALS.has(name)
+          ? value
+          : guarded(value, this.#check, { kind: "eval", name });
       }
     }
-    return globals;
   }
 
   /** `process`, with its environment checked and what loads native code. */

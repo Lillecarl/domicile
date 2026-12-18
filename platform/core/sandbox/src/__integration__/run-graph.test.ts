@@ -3138,6 +3138,58 @@ console.log(JSON.stringify({ dot: pattern.test("a.b"), other: pattern.test("axb"
     expect(JSON.parse(stdout)).toEqual({ dot: true, other: false });
   });
 
+  it("makes a host global when it's first read or set, then as the globals option would", async () => {
+    const root = await tree({
+      "app/frozen.ts": `
+Object.freeze(globalThis);
+let refused = false;
+try {
+  Reflect.set(globalThis, "setInterval", 1) || (refused = true);
+} catch {
+  refused = true;
+}
+console.log(JSON.stringify({ read: typeof clearInterval, refused }));
+`,
+      "app/main.ts": `
+const own = (name: string) => Object.getOwnPropertyDescriptor(globalThis, name);
+const unread = own("queueMicrotask");
+const read = typeof queueMicrotask;
+const made = own("queueMicrotask");
+Reflect.set(globalThis, "structuredClone", "set first");
+console.log(JSON.stringify({
+  listed: Object.keys(globalThis).includes("queueMicrotask"),
+  made: [made?.writable, made?.enumerable, made?.configurable, typeof made?.value],
+  read,
+  set: [Reflect.get(globalThis, "structuredClone"), own("structuredClone")?.writable],
+  unread: typeof unread?.get,
+}));
+`,
+      "app/package.json": JSON.stringify({
+        name: "app",
+        policy: {},
+        type: "module",
+      }),
+    });
+    const { code, stderr, stdout } = await runSandboxed(root, "app/main.ts");
+    expect({ code, stderr }).toEqual({ code: 0, stderr: "" });
+    const frozen = await runSandboxed(root, "app/frozen.ts");
+    expect({ code: frozen.code, stderr: frozen.stderr }).toEqual({
+      code: 0,
+      stderr: "",
+    });
+    expect(JSON.parse(frozen.stdout)).toEqual({
+      read: "function",
+      refused: true,
+    });
+    expect(JSON.parse(stdout)).toEqual({
+      listed: true,
+      made: [true, true, true, "function"],
+      read: "function",
+      set: ["set first", true],
+      unread: "function",
+    });
+  });
+
   it("leaves an uncaught exception to the process's own listeners, as plain Bun does", async () => {
     const root = await tree({
       "app/main.ts": `

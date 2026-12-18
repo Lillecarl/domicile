@@ -32,6 +32,8 @@ import {
   Endowments,
   fileModules,
   GLOBAL_OBJECT_NAMES,
+  GLOBALS_ALSO_MODULES,
+  globalsAsTheyAre,
   guardSubscriptions,
   sealClasses,
   sealConstructors,
@@ -631,6 +633,10 @@ class Sandbox {
     // However a compartment reaches the real modules: a stream holds `fs`.
     this.#membrane.replace(files.fs, this.#files.fs);
     this.#membrane.replace(files.promises, this.#files.promises);
+    // Named as the globals they are, whichever module reaches one first.
+    for (const [name, value] of globalsAsTheyAre(host.globals)) {
+      this.#membrane.shared(value, name);
+    }
     this.#host = host;
     this.#entryFile = entryFile;
     this.#report = report;
@@ -813,7 +819,6 @@ class Sandbox {
       shared: (value, name) => membrane.shared(value, name),
       ...this.#host,
     });
-    const globals = endowments.globals();
     // Appended, as a stack takes the last name code gives itself. The
     // sandbox's own CommonJS modules keep theirs.
     const named: Transform = (source) =>
@@ -821,12 +826,6 @@ class Sandbox {
     // biome-ignore lint/correctness/noUndeclaredVariables: a global of ses, imported above
     const compartment: Compartment = new Compartment({
       __options__: true,
-      globals: Object.fromEntries(
-        Object.entries(globals).map(([name, value]) => [
-          name,
-          membrane.shared(value, name),
-        ]),
-      ),
       importHook: async (specifier: Specifier) => {
         if (this.#moduleOf(specifier) === undefined && isAbsolute(specifier)) {
           // Bun's own `import`, for a module the graph doesn't hold, such as
@@ -853,6 +852,9 @@ class Sandbox {
       // Run on what `evaluate`, `eval` and `Function` run, not on modules.
       transforms: [named],
     });
+    giveGlobalsWhenUsed(compartment, endowments.globalNames(), (name) =>
+      membrane.shared(endowments.global(name), name),
+    );
     ownGlobalObject(compartment);
     checkEvaluators(compartment, check, named);
     const place = { allows, check, compartment, dependency, endowments };
@@ -1158,6 +1160,58 @@ class Sandbox {
     };
   }
 }
+
+/**
+ * Gives `compartment`'s global object each of `names` as the `globals`
+ * option would, but made by `make` on its first read or write: a compartment
+ * reads few of them, and making each (a view, a checked proxy, its share in
+ * the membrane) costs every compartment. Until then it's an accessor, which
+ * settles into the data property the option makes. A name the compartment
+ * has already (`Date`), or one a module exports too (`process`), is set at
+ * once.
+ */
+const giveGlobalsWhenUsed = (
+  compartment: Compartment,
+  names: readonly string[],
+  make: (name: string) => unknown,
+) => {
+  const own = compartment.globalThis;
+  for (const name of names) {
+    const settle = (value: unknown) =>
+      Reflect.defineProperty(own, name, {
+        configurable: true,
+        enumerable: true,
+        value,
+        writable: true,
+      });
+    if (Object.hasOwn(own, name) || GLOBALS_ALSO_MODULES.includes(name)) {
+      settle(make(name));
+    } else {
+      // Made once, kept for a getter read off the accessor and called
+      // again, or for a global object its code froze first.
+      let made: { value: unknown } | undefined;
+      Object.defineProperty(own, name, {
+        configurable: true,
+        enumerable: true,
+        get: () => {
+          if (made === undefined) {
+            made = { value: make(name) };
+            settle(made.value);
+          }
+          return made.value;
+        },
+        set: (value: unknown) => {
+          if (!settle(value)) {
+            throw new TypeError(
+              `Cannot assign to read only property '${name}'`,
+            );
+          }
+          made = { value };
+        },
+      });
+    }
+  }
+};
 
 /**
  * Names the compartment's own global object wherever the host's names its

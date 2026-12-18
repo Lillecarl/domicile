@@ -1,0 +1,170 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 18 Dec 2026 00:00:00 +0000
+Subject: [PATCH] domicile: the MJPEG decode service maps each output buffer
+ once
+
+A capture client hands the decode service the same few output buffers,
+one per frame, and the service mapped each one afresh. A fresh mapping
+takes a page fault per page at the decoder's first write: on a 1080p
+camera, 760 faults a frame, 23000 a second, and half the decode
+thread's time in the kernel (Surface Pro 3, i965).
+
+- OutputMapping holds a buffer's mapping, reference counted, so a frame
+  still in flight keeps it alive when the cache lets it go.
+- MapOutput keeps up to 16 of them, keyed by the region's GUID, which
+  every duplicate of a region shares.
+---
+diff --git a/components/chromeos_camera/mojo_mjpeg_decode_accelerator_service.h b/components/chromeos_camera/mojo_mjpeg_decode_accelerator_service.h
+--- a/components/chromeos_camera/mojo_mjpeg_decode_accelerator_service.h
++++ b/components/chromeos_camera/mojo_mjpeg_decode_accelerator_service.h
+@@ -11,8 +11,13 @@
+ #include <memory>
+ #include <vector>
+ 
++#include "base/containers/lru_cache.h"
+ #include "base/functional/callback.h"
++#include "base/memory/ref_counted.h"
++#include "base/memory/shared_memory_mapping.h"
++#include "base/memory/unsafe_shared_memory_region.h"
+ #include "base/threading/thread_checker.h"
++#include "base/unguessable_token.h"
+ #include "components/chromeos_camera/common/mjpeg_decode_accelerator.mojom.h"
+ #include "components/chromeos_camera/gpu_mjpeg_decode_accelerator_factory.h"
+ #include "components/chromeos_camera/mjpeg_decode_accelerator.h"
+@@ -55,6 +60,23 @@
+   // Holds the tasks coming from the client to be decoded.
+   struct DecodeTask;
+ 
++  // The mapping of an output buffer, alive while the cache or a decoded frame
++  // holds it.
++  struct OutputMapping : base::RefCountedThreadSafe<OutputMapping> {
++    explicit OutputMapping(base::WritableSharedMemoryMapping mapping);
++    base::WritableSharedMemoryMapping mapping;
++
++   private:
++    friend class base::RefCountedThreadSafe<OutputMapping>;
++    ~OutputMapping();
++  };
++
++  // Maps `region`, or takes the mapping an earlier decode into the same
++  // buffer made. Returns null if mapping fails.
++  scoped_refptr<OutputMapping> MapOutput(
++      const base::UnsafeSharedMemoryRegion& region,
++      size_t size);
++
+   // This constructor internally calls
+   // GpuMjpegDecodeAcceleratorFactory::GetAcceleratorFactories() to
+   // fill |accelerator_factory_functions_|.
+@@ -97,6 +119,13 @@
+ 
+   bool accelerator_initialized_;
+ 
++  // A capture client hands over the same few output buffers, one per frame.
++  // A fresh mapping of one takes a page fault per page at the decoder's first
++  // write: on a 1080p camera, 760 faults a frame, half the decode thread's
++  // time. Keyed by the region's GUID, which every duplicate shares.
++  base::LRUCache<base::UnguessableToken, scoped_refptr<OutputMapping>>
++      output_mappings_;
++
+   std::unique_ptr<::chromeos_camera::MjpegDecodeAccelerator> accelerator_;
+   base::RepeatingCallback<void(MjpegDecodeOnBeginFrameCB)> set_begin_frame_cb_;
+   bool vsync_driven_decoding_ = false;
+diff --git a/components/chromeos_camera/mojo_mjpeg_decode_accelerator_service.cc b/components/chromeos_camera/mojo_mjpeg_decode_accelerator_service.cc
+--- a/components/chromeos_camera/mojo_mjpeg_decode_accelerator_service.cc
++++ b/components/chromeos_camera/mojo_mjpeg_decode_accelerator_service.cc
+@@ -15,6 +15,7 @@
+ #include "base/functional/callback_helpers.h"
+ #include "base/logging.h"
+ #include "base/memory/ptr_util.h"
++#include "base/memory/shared_memory_mapping.h"
+ #include "base/memory/unsafe_shared_memory_region.h"
+ #include "base/notimplemented.h"
+ #include "base/numerics/safe_conversions.h"
+@@ -34,6 +35,10 @@
+ 
+ namespace {
+ 
++// A capture pool holds 4 to 15 buffers on most platforms. A bigger pool only
++// maps some buffers afresh again.
++constexpr size_t kMaxOutputMappings = 16;
++
+ bool VerifyDecodeParams(const gfx::Size& coded_size,
+                         mojo::ScopedSharedBufferHandle* output_handle,
+                         uint32_t output_buffer_size) {
+@@ -94,7 +99,9 @@
+ };
+ 
+ MojoMjpegDecodeAcceleratorService::MojoMjpegDecodeAcceleratorService()
+-    : accelerator_initialized_(false), weak_this_factory_(this) {}
++    : accelerator_initialized_(false),
++      output_mappings_(kMaxOutputMappings),
++      weak_this_factory_(this) {}
+ 
+ MojoMjpegDecodeAcceleratorService::~MojoMjpegDecodeAcceleratorService() {
+   DCHECK_CALLED_ON_VALID_THREAD(thread_checker_);
+@@ -227,9 +234,9 @@
+   DCHECK(output_region.IsValid());
+   DCHECK_GE(output_region.GetSize(), output_buffer_size);
+ 
+-  base::WritableSharedMemoryMapping mapping =
+-      output_region.MapAt(0, output_buffer_size);
+-  if (!mapping.IsValid()) {
++  scoped_refptr<OutputMapping> mapping =
++      MapOutput(output_region, output_buffer_size);
++  if (!mapping) {
+     LOG(ERROR) << "Could not map output shared memory for input buffer id "
+                << input_buffer.id();
+     NotifyDecodeStatus(
+@@ -243,7 +250,7 @@
+       coded_size,                // coded_size
+       gfx::Rect(coded_size),     // visible_rect
+       coded_size,                // natural_size
+-      mapping,                   // data
++      mapping->mapping,          // data
+       base::TimeDelta());        // timestamp
+   if (!frame.get()) {
+     LOG(ERROR) << "Could not create VideoFrame for input buffer id "
+@@ -258,8 +265,7 @@
+   // Just attach the video frame so that the mapped memory is valid until the
+   // VideoFrame is alive.
+   frame->AddDestructionObserver(base::BindOnce(
+-      [](base::UnsafeSharedMemoryRegion, base::WritableSharedMemoryMapping) {},
+-      std::move(output_region), std::move(mapping)));
++      [](scoped_refptr<OutputMapping>) {}, std::move(mapping)));
+ 
+   if (!accelerator_initialized_) {
+     NotifyDecodeStatus(
+@@ -271,6 +277,30 @@
+   accelerator_->Decode(std::move(input_buffer), frame);
+ }
+ 
++MojoMjpegDecodeAcceleratorService::OutputMapping::OutputMapping(
++    base::WritableSharedMemoryMapping mapping)
++    : mapping(std::move(mapping)) {}
++
++MojoMjpegDecodeAcceleratorService::OutputMapping::~OutputMapping() = default;
++
++scoped_refptr<MojoMjpegDecodeAcceleratorService::OutputMapping>
++MojoMjpegDecodeAcceleratorService::MapOutput(
++    const base::UnsafeSharedMemoryRegion& region,
++    size_t size) {
++  DCHECK_CALLED_ON_VALID_THREAD(thread_checker_);
++  auto it = output_mappings_.Get(region.GetGUID());
++  if (it != output_mappings_.end() && it->second->mapping.size() >= size) {
++    return it->second;
++  }
++  base::WritableSharedMemoryMapping mapping = region.MapAt(0, size);
++  if (!mapping.IsValid()) {
++    return nullptr;
++  }
++  auto output = base::MakeRefCounted<OutputMapping>(std::move(mapping));
++  output_mappings_.Put(region.GetGUID(), output);
++  return output;
++}
++
+ void MojoMjpegDecodeAcceleratorService::DecodeWithDmaBuf(
+     int32_t task_id,
+     mojo::PlatformHandle src_handle,
+-- 
+2.47.0

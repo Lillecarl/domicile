@@ -582,6 +582,8 @@ export class Membrane {
   readonly #ownPromises = new WeakMap<object, unknown>();
   /** The sandbox's own objects that each side holds as they are (`process.env`, a compartment's `require`). */
   readonly #asItIs = new WeakSet<object>();
+  /** Host objects a compartment gets another in place of: see `replace`. */
+  readonly #replacements = new WeakMap<object, object>();
   /** Each intrinsic function read from either side's object, called on what it was read from. */
   readonly #methods = new WeakMap<object, object>();
   readonly #ownMethods = new WeakMap<object, object>();
@@ -1060,6 +1062,15 @@ export class Membrane {
     return this.wrap(value);
   }
 
+  /**
+   * Hands compartments `replacement` wherever they would get the host object
+   * `host`, however they reach it: `fs`'s checked form for the real module a
+   * stream holds.
+   */
+  replace(host: object, replacement: object) {
+    this.#replacements.set(host, replacement);
+  }
+
   /** Makes `value`, one of the sandbox's own that checks its own uses, held as it is by either side. */
   asItIs<T>(value: T): T {
     if (isObjectLike(value)) {
@@ -1167,6 +1178,10 @@ export class Membrane {
   wrap(value: unknown): unknown {
     if (!isObjectLike(value)) {
       return value;
+    }
+    const replacement = this.#replacements.get(value);
+    if (replacement !== undefined) {
+      return this.wrap(replacement);
     }
     const own = this.#ownOf.get(value);
     if (own !== undefined) {

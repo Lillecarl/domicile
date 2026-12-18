@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { mkdtemp } from "node:fs/promises";
+import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 
 import type { ProtocolRequest } from "./protocol";
@@ -483,5 +483,22 @@ describe("the protocol registrations before protocol.handle", () => {
     );
     expect((await legacyResponse("file", { error: -6 })).status).toBe(404);
     expect((await legacyResponse("file", "/no/such/file")).status).toBe(404);
+    const dir = await mkdtemp(`${tmpdir()}/legacy-file-`);
+    await writeFile(`${dir}/index.html`, "<title>Element</title>");
+    await writeFile(`${dir}/app.MJS`, "export {};");
+    await writeFile(`${dir}/data.unknown`, "?");
+    const page = await legacyResponse("file", `${dir}/index.html`);
+    expect(page.headers.get("content-type")).toBe("text/html;charset=utf-8");
+    expect(page.headers.get("content-length")).toBe("22");
+    expect(await page.text()).toBe("<title>Element</title>");
+    expect(
+      (await legacyResponse("file", `${dir}/app.MJS`)).headers.get(
+        "content-type",
+      ),
+    ).toBe("text/javascript;charset=utf-8");
+    const other = await legacyResponse("file", `${dir}/data.unknown`);
+    expect(other.headers.get("content-type")).toBeNull();
+    expect(await other.text()).toBe("?");
+    expect((await legacyResponse("file", dir)).status).toBe(404);
   });
 });

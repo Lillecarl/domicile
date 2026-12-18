@@ -58,6 +58,12 @@
         },
         "why": "run-graph.ts reads Compartment.prototype.evaluate, then replaces it (below), before lockdown freezes it, and its globalThis getter, to read the global object of each compartment one makes whatever that compartment's prototype."
       },
+      "constructor: made": {
+        "files": {
+          "src/endowments.test.ts": 1
+        },
+        "why": "Test only: reads a FileHandle's constructor to check that the sandbox sealed it. Calls only that sealed function, which throws."
+      },
       "Function.prototype": {
         "files": {
           "src/bound.ts": 3,
@@ -117,6 +123,12 @@
           "src/membrane.test.ts": 1
         },
         "why": "Test only: the membrane's unit tests build host classes, promises with their own constructor and prototypes, and check what the membrane gives for them."
+      },
+      "Reflect.defineProperty(prototype, \"constructor\", { configurable: false, value: () => { throw new Error(\"sandbox: a package can't make a FileHandle\"); }, writable: false, })": {
+        "files": {
+          "src/file-handles.ts": 1
+        },
+        "why": "Seals FileHandle's class before any handle reaches a package: its prototype's constructor becomes a function that throws, since the class registers Bun's finalizer for whatever descriptor it's given (a pin's, perhaps). Sets that one member."
       }
     },
     "exposesHost": {
@@ -198,16 +210,32 @@
         "why": "The same plugin's setup: one onLoad hook for the entry file alone."
       }
     },
+    "native": {
+      "\"/proc/self/mem\"": {
+        "files": {
+          "src/files.test.ts": 4
+        },
+        "why": "Test only: files.ts's unit tests pin /proc/self/mem, by its path, to check the pin names it as a process file."
+      },
+      "` import fs, { promises, readFileSync, symlinkSync } from \"node:fs\"; import { readFile } from \"node:fs/promises\"; const refused = async (use: () => unknown) => { try { await use(); return \"ran\"; } catch (error) { return String((error as Error).message).split(\":\").slice(0, 2).join(\":\"); } }; const folder = process.argv[2] as string; symlinkSync(\"/proc/self/environ\", \\`\\${folder}/link\\`); const run = async () => console.log(JSON.stringify({ callback: await refused(() => new Promise((resolve, reject) => fs.readFile(\"/proc/self/environ\", (error) => (error ? reject(error) : resolve(undefined))))), link: await refused(() => readFileSync(\\`\\${folder}/link\\`)), memory: await refused(() => fs.openSync(\"/proc/self/mem\", \"r+\")), module: await refused(() => readFile(\"/proc/self/environ\")), plain: readFileSync(\\`\\${folder}/plain\\`, \"utf8\"), promises: await refused(() => promises.readFile(\"/proc/thread-self/environ\")), // Opened once made, by whoever then runs: refused as it opens. stream: await refused(() => new Promise((resolve, reject) => fs.createReadStream(\"/proc/self/environ\").on(\"error\", reject).on(\"open\", resolve))), streamReopened: await refused(() => new Promise((resolve, reject) => { const stream = fs.createReadStream(\\`\\${folder}/plain\\`, { fd: null }); stream.on(\"error\", reject).on(\"open\", () => { const reopened = Object.assign(Object.create(stream), { fd: null, path: \"/proc/self/environ\" }); try { reopened._construct((error: unknown) => (error ? reject(error) : resolve(undefined))); } catch (error) { reject(error); } }); })), streamFs: (() => { const stream = fs.createReadStream(\\`\\${folder}/plain\\`); const own = Object.getOwnPropertySymbols(stream).map((key) => (stream as unknown as Record<symbol, unknown>)[key]); return own.includes(fs); })(), mode: (fs.writeFileSync(\\`\\${folder}/private\\`, \"x\", { mode: \"600\" }), fs.statSync(\\`\\${folder}/private\\`).mode & 0o777), written: await refused(() => fs.writeFileSync(\\`\\${folder}/new\\`, \"x\")), })); run().catch((error) => console.error(error)); `": {
+        "files": {
+          "src/__integration__/run-graph.test.ts": 2
+        },
+        "why": "Test only: a sandboxed test app opens /proc/self/environ and /proc/self/mem, by path, link and each fs form (a stream reopened too), to check the sandbox refuses them."
+      }
+    },
     "network": {
       "files": {
         "src/bound.ts": 8,
-        "src/endowments.ts": 63,
+        "src/endowments.ts": 65,
+        "src/file-handles.ts": 6,
+        "src/files.ts": 1,
         "src/grants.ts": 1,
         "src/host-globals.ts": 2,
         "src/membrane.ts": 48,
         "src/run-graph.ts": 18
       },
-      "why": "Writes the reader can't pin, none to an element: run-graph.ts copies a module's exports by name into its compartment namespace (exports[name]), and a required ES module's members onto a fresh object, calls a CommonJS module's wrapper with its exports as this, reads the host's globals by name (Reflect.get), and puts each compartment's checked eval, Function and Compartment on its global object (Object.defineProperty), the checked Function and Compartment with the real one's prototype (checked.prototype), and the same on the global object of each compartment one makes, from options copied from its own (namingOptions). endowments.ts seals each checked class's constructor (above), copies the options of each spawn, request and shell command and sets their members it checked (env, argv0, cmd, proxy, unix, socketPath), and its views and environment write through to the real object by name (Reflect.set, Reflect.defineProperty, env[name]). bound.ts reads each member of what lockdown hardened by name (Reflect.getOwnPropertyDescriptor), to find lockdown's own functions, a bound function's own members for its proxy (Reflect.get), and instanceof on a bound function as the language answers it (Reflect.apply). grants.ts reads a URL's parts by URL's own getters, taken before any package runs."
+      "why": "Writes the reader can't pin, none to an element: run-graph.ts copies a module's exports by name into its compartment namespace (exports[name]), and a required ES module's members onto a fresh object, calls a CommonJS module's wrapper with its exports as this, reads the host's globals by name (Reflect.get), and puts each compartment's checked eval, Function and Compartment on its global object (Object.defineProperty), the checked Function and Compartment with the real one's prototype (checked.prototype), and the same on the global object of each compartment one makes, from options copied from its own (namingOptions). endowments.ts seals each checked class's constructor (above), copies the options of each spawn, request and shell command and sets their members it checked (env, argv0, cmd, proxy, unix, socketPath), and its views and environment write through to the real object by name (Reflect.set, Reflect.defineProperty, env[name]). bound.ts reads each member of what lockdown hardened by name (Reflect.getOwnPropertyDescriptor), to find lockdown's own functions, a bound function's own members for its proxy (Reflect.get), and instanceof on a bound function as the language answers it (Reflect.apply). files.ts calls each fs member it pins the files of (Reflect.apply), on the pinned paths in the call's place. file-handles.ts reads a FileHandle prototype's members by name (Reflect.getOwnPropertyDescriptor), puts its guarded methods back on it (Reflect.defineProperty), reads the kFd descriptor of what each is called on, calls each method as it was (Reflect.apply), and reads a handle's kFd descriptor when handed out and again to stop holding it once its close closed it. grants.ts reads a URL's parts by URL's own getters, taken before any package runs."
     },
     "patchesShared": {
       "(real as { prototype?: unknown }).prototype": {
@@ -391,6 +419,12 @@
         },
         "why": "Seals each checked host class (Worker, ShadowRealm, WebSocket, Bun.SQL and the like) before any package runs: its prototype's constructor becomes a function that throws, so an instance can't lead back to the class unchecked. Reads each class's prototype and sets that one member."
       },
+      "key(Object.getPrototypeOf(handle), \"kUnref\")": {
+        "files": {
+          "src/endowments.test.ts": 1
+        },
+        "why": "Test only: reads a FileHandle's prototype to find kUnref and check that a handle it closes stays held. Changes nothing."
+      },
       "kind.prototype": {
         "files": {
           "src/membrane.ts": 1
@@ -463,6 +497,12 @@
         },
         "why": "Makes subscribing to a diagnostics channel check itself, before any package runs (guardSubscriptions): reads a probe channel's prototypes (Channel's, and the one it takes once subscribed to), and replaces their subscribe and bindStore with methods that first check the compartment subscribing, then call the originals. Changes nothing else."
       },
+      "Object.getPrototypeOf(handle)": {
+        "files": {
+          "src/endowments.test.ts": 1
+        },
+        "why": "Test only: reads a FileHandle's prototype to find kDeserialize and check that the sandbox's guard refuses it. Changes nothing."
+      },
       "Object.isFrozen(prototype)": {
         "files": {
           "src/membrane.ts": 1
@@ -506,6 +546,18 @@
         },
         "why": "bound.ts replaces Function.prototype.bind before lockdown, so a bound function with no frame of its own (native code, a proxy's traps, lockdown's setters) runs as the code that bound it."
       },
+      "Reflect.defineProperty(prototype, \"constructor\", { configurable: false, value: () => { throw new Error(\"sandbox: a package can't make a FileHandle\"); }, writable: false, })": {
+        "files": {
+          "src/file-handles.ts": 1
+        },
+        "why": "Seals FileHandle's class before any handle reaches a package: its prototype's constructor becomes a function that throws, since the class registers Bun's finalizer for whatever descriptor it's given (a pin's, perhaps). Sets that one member."
+      },
+      "Reflect.defineProperty(prototype, key, { ...descriptor, value: new Proxy(method, { apply: (target, subject, args) => { if (deserializes) { throw new Error( \"sandbox: a FileHandle can't take another descriptor\", ); } const before = refuseUnlessOwn(subject, kFd); const unregisters = closes && willUnregister(subject, kClosePromise, before); const result: unknown = Reflect.apply(target, subject, args); if (unregisters || (closesSync && isOpened(subject, before))) { held.delete(subject as object); } return result; }, }), })": {
+        "files": {
+          "src/file-handles.ts": 1
+        },
+        "why": "file-handles.ts guards the FileHandle prototype's methods once, when the first handle fs.promises.open gives a package comes back, before the package holds it: each method is replaced by a proxy of itself that first refuses (EBADF) a this whose kFd is a pin's descriptor, a getter's or a proxy's, then calls the method as it was, and stops holding the handle (see held) only once a call made with the descriptor Bun opened it with set it to -1, as Bun does as it closes (a package setting -1 itself closes nothing and lets go of nothing). kDeserialize, which sets a handle's descriptor from its argument and has Bun close that number when the handle is collected, is refused outright. Otherwise a package could close a pin's descriptor (handle.close() after setting its kFd, or close.call on an object of its own), and a file the process opens next could take its number before the call holding the pin opens it. Throws if the prototype is locked, rather than leave it unguarded."
+      },
       "Reflect.get(prototype, key)": {
         "files": {
           "src/endowments.ts": 1,
@@ -533,9 +585,10 @@
       },
       "Reflect.ownKeys(prototype)": {
         "files": {
+          "src/file-handles.ts": 1,
           "src/membrane.ts": 2
         },
-        "why": "Names and shares host classes and their prototypes (URL, URL.prototype), however a compartment reaches them (a constructor, __proto__, a member a prototype holds), so a write to one is checked; and answers instanceof across both sides. Reads prototypes and constructors; changes nothing."
+        "why": "Names and shares host classes and their prototypes (URL, URL.prototype), however a compartment reaches them (a constructor, __proto__, a member a prototype holds), so a write to one is checked; and answers instanceof across both sides. Reads prototypes and constructors; changes nothing. file-handles.ts lists the FileHandle prototype's methods to guard each (see its defineProperty)."
       },
       "Reflect.set(constants, \"X_OK\", F_OK)": {
         "files": {
@@ -941,6 +994,12 @@
           "src/membrane.ts": 1
         },
         "why": "Names and shares host classes and their prototypes (URL, URL.prototype), however a compartment reaches them (a constructor, __proto__, a member a prototype holds), so a write to one is checked; and answers instanceof across both sides. Reads prototypes and constructors; changes nothing."
+      },
+      "prototype = Reflect.getPrototypeOf(handle)": {
+        "files": {
+          "src/file-handles.ts": 1
+        },
+        "why": "file-handles.ts guards the FileHandle prototype's methods once, when the first handle fs.promises.open gives a package comes back, before the package holds it: the prototype of a handle Bun's own fs.promises.open just made, not one a package passes. Reads it."
       },
       "prototype = Reflect.getPrototypeOf(host)": {
         "files": {

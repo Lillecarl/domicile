@@ -454,6 +454,8 @@ run();
       { kind: "env", name: "SANDBOX_DEP", who: "net-dep" },
       { kind: "env", name: "SANDBOX_UNGRANTED", who: "app/main.ts" },
       { kind: "env", name: "{}", who: "app/main.ts" },
+      // Its program inherits every variable.
+      { kind: "env", name: "{}", who: "spawner" },
       { kind: "eval", name: "Function", who: "app/main.ts" },
       { kind: "programs", name: "true", who: "spawner" },
     ]);
@@ -2903,9 +2905,11 @@ console.log(JSON.stringify({
   granted: process.env.SANDBOX_GRANTED,
   secret: process.env.SANDBOX_SECRET ?? null,
   secretIn: "SANDBOX_SECRET" in process.env,
+  // A program inherits every variable, unless given its own.
+  inherits: refused(() => spawnSync("true")),
   shared: refused(() => { proto.marked = 1; }),
   sharedLanded: proto.marked ?? null,
-  spawn: refused(() => spawnSync("true")),
+  spawn: refused(() => spawnSync("true", { env: {} })),
 }));
 `,
       "app/package.json": JSON.stringify({
@@ -2936,11 +2940,88 @@ console.log(JSON.stringify({
       envKeys: false,
       envWrite: "domicile-sandbox: refused",
       granted: "yes",
+      inherits: "domicile-sandbox: refused",
       secret: null,
       secretIn: false,
       shared: "domicile-sandbox: refused",
       sharedLanded: null,
       spawn: "domicile-sandbox: refused",
+    });
+  });
+
+  it("refuses the process's own files, by any path or call, and passes others", async () => {
+    const root = await tree({
+      "app/main.ts": `
+import fs, { promises, readFileSync, symlinkSync } from "node:fs";
+import { readFile } from "node:fs/promises";
+const refused = async (use: () => unknown) => {
+  try {
+    await use();
+    return "ran";
+  } catch (error) {
+    return String((error as Error).message).split(":").slice(0, 2).join(":");
+  }
+};
+const folder = process.argv[2] as string;
+symlinkSync("/proc/self/environ", \`\${folder}/link\`);
+const run = async () => console.log(JSON.stringify({
+  callback: await refused(() => new Promise((resolve, reject) =>
+    fs.readFile("/proc/self/environ", (error) => (error ? reject(error) : resolve(undefined))))),
+  link: await refused(() => readFileSync(\`\${folder}/link\`)),
+  memory: await refused(() => fs.openSync("/proc/self/mem", "r+")),
+  module: await refused(() => readFile("/proc/self/environ")),
+  plain: readFileSync(\`\${folder}/plain\`, "utf8"),
+  promises: await refused(() => promises.readFile("/proc/thread-self/environ")),
+  // Opened once made, by whoever then runs: refused as it opens.
+  stream: await refused(() => new Promise((resolve, reject) =>
+    fs.createReadStream("/proc/self/environ").on("error", reject).on("open", resolve))),
+  streamReopened: await refused(() => new Promise((resolve, reject) => {
+    const stream = fs.createReadStream(\`\${folder}/plain\`, { fd: null });
+    stream.on("error", reject).on("open", () => {
+      const reopened = Object.assign(Object.create(stream), { fd: null, path: "/proc/self/environ" });
+      try {
+        reopened._construct((error: unknown) => (error ? reject(error) : resolve(undefined)));
+      } catch (error) {
+        reject(error);
+      }
+    });
+  })),
+  streamFs: (() => {
+    const stream = fs.createReadStream(\`\${folder}/plain\`);
+    const own = Object.getOwnPropertySymbols(stream).map((key) => (stream as unknown as Record<symbol, unknown>)[key]);
+    return own.includes(fs);
+  })(),
+  mode: (fs.writeFileSync(\`\${folder}/private\`, "x", { mode: "600" }), fs.statSync(\`\${folder}/private\`).mode & 0o777),
+  written: await refused(() => fs.writeFileSync(\`\${folder}/new\`, "x")),
+}));
+run().catch((error) => console.error(error));
+`,
+      "app/package.json": JSON.stringify({ name: "app", type: "module" }),
+      "files/plain": "plain",
+    });
+    const { code, stderr, stdout } = await runSandboxed(
+      root,
+      "app/main.ts",
+      [join(root, "files")],
+      true,
+      { DOMICILE_SANDBOX_REFUSE: "1" },
+    );
+    expect({ code, stderr }).toMatchObject({ code: 0 });
+    expect(stderr).toContain(
+      "domicile-sandbox: refused: app/main.ts uses native /proc/self/environ",
+    );
+    expect(JSON.parse(stdout)).toEqual({
+      callback: "domicile-sandbox: refused",
+      link: "domicile-sandbox: refused",
+      memory: "domicile-sandbox: refused",
+      mode: 0o600,
+      module: "domicile-sandbox: refused",
+      plain: "plain",
+      promises: "domicile-sandbox: refused",
+      stream: "domicile-sandbox: refused",
+      streamFs: true,
+      streamReopened: "domicile-sandbox: refused",
+      written: "ran",
     });
   });
 
@@ -3095,7 +3176,7 @@ setTimeout(() => console.log(JSON.stringify({ heard, listeners })), 50);
     expect(stderr).not.toContain("SES_UNCAUGHT_EXCEPTION");
   });
 
-  it("reports a Worker that runs code, not a file, as eval, though it was only granted programs", async () => {
+  it("reports every Worker as eval, its own file's too, though it was only granted programs", async () => {
     const root = await tree({
       "app/launch.ts": `
 import { Worker } from "node:worker_threads";
@@ -3104,9 +3185,10 @@ export const other = (ran: (worker: Worker) => Promise<unknown>) =>
 `,
       "app/main.ts": `
 import * as threads from "node:worker_threads";
-// A module of the app's own, so a worker of it runs no code the graph lacks.
+// A module of the app's own: a worker of it runs outside the sandbox too.
 import "./worker.ts";
 import { other } from "./launch.ts";
+import { own } from "./own.ts";
 const W = threads.Worker;
 const ran = (worker: InstanceType<typeof W>) =>
   new Promise((resolve) => {
@@ -3118,19 +3200,30 @@ const ran = (worker: InstanceType<typeof W>) =>
   });
 const run = async () => console.log(JSON.stringify({
   code: await ran(new W("postMessage('code')", { eval: true })),
-  file: await ran(new W(\`\${import.meta.dir}/worker.ts\`, { name: "file" })),
+  file: await own(ran),
   // Any other file runs whatever it holds.
   other: await other(ran),
 }));
 run();
 `,
       "app/other.js": `postMessage("other");`,
+      // A worker runs outside the sandbox, whatever file it starts.
+      "app/own.ts": `
+import { Worker } from "node:worker_threads";
+export const own = (ran: (worker: Worker) => Promise<unknown>) =>
+  ran(new Worker(\`\${import.meta.dir}/worker.ts\`, { name: "file" }));
+`,
       "app/package.json": JSON.stringify({
         name: "app",
         policy: {
           programs: {
             "{}": {
-              files: { "launch.ts": 1, "main.ts": 2, "worker.ts": 1 },
+              files: {
+                "launch.ts": 1,
+                "main.ts": 1,
+                "own.ts": 1,
+                "worker.ts": 1,
+              },
               why: "",
             },
           },
@@ -3159,7 +3252,12 @@ parentPort?.postMessage("file");
         .split("\n")
         .map((line) => JSON.parse(line) as unknown),
     ).toEqual([
+      // A worker's `process.env` copies every variable.
+      { kind: "env", name: "{}", who: "app/main.ts" },
       { kind: "eval", name: "node:worker_threads.Worker", who: "app/main.ts" },
+      { kind: "env", name: "{}", who: "app/own.ts" },
+      { kind: "eval", name: "node:worker_threads.Worker", who: "app/own.ts" },
+      { kind: "env", name: "{}", who: "app/launch.ts" },
       {
         kind: "eval",
         name: "node:worker_threads.Worker",

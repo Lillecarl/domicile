@@ -5,7 +5,7 @@
 // docs/architecture/RUNTIME-SANDBOX.md.
 
 import { accessSync, constants, statSync } from "node:fs";
-import { delimiter, isAbsolute, join, resolve } from "node:path";
+import { delimiter, isAbsolute, join } from "node:path";
 import { fileURLToPath, urlToHttpOptions } from "node:url";
 import { fixedTraps, listOf } from "./bound";
 import {
@@ -14,6 +14,15 @@ import {
   HARMLESS_BUILTINS,
   NETWORK_BUILTINS,
 } from "./builtin-modules";
+import {
+  badDescriptor,
+  FILE_DESCRIPTORS,
+  fileCall,
+  filePinner,
+  HARMLESS_FS,
+  isPinned,
+  pinsFiles,
+} from "./files";
 import type { Allows, Use } from "./grants";
 import { COMPUTED, parseUrl } from "./grants";
 import {
@@ -748,12 +757,76 @@ export type Host = {
    * as they were before any package ran and could replace them.
    */
   readonly agents: Readonly<Record<string, HttpAgents>>;
-  /** Whether the absolute `path` is a module in the graph of the compartment's own package. */
-  readonly ownFile: (path: string) => boolean;
   /** `process`'s own `off` and `removeListener`, as they were before any package ran. */
   readonly processRemovers: ReadonlySet<unknown>;
   /** Whether a use the policy doesn't grant is refused, not only reported. */
   readonly refuses: boolean;
+  /** `fs` and `fs/promises` as every compartment without `native` gets them (`fileModules`). */
+  readonly files: FileModules;
+};
+
+/** `fs` and `fs/promises`, as compartments get them. */
+export type FileModules = { readonly fs: object; readonly promises: object };
+
+/**
+ * `fs` and `fs/promises` as compartments get them, one each for all: each
+ * file a member reads or writes by name is pinned, and one under `/proc`,
+ * which holds the process's memory and every variable, is checked as
+ * `native` by `check`, for whoever's code makes the call. Members that reach
+ * no file's content by name are as they are, but those that take a
+ * descriptor refuse one a pin holds; any other is checked as `native`. The
+ * membrane hands these in place of the real modules, however a compartment
+ * reaches them (a stream's own `fs`).
+ */
+export const fileModules = (
+  real: { readonly fs: object; readonly promises: object },
+  check: Check,
+): FileModules => {
+  const pin = filePinner((path) => check({ kind: "native", name: path }));
+  const modules: { fs: object; promises: object } = { fs: {}, promises: {} };
+  const made = (name: string, module: object, promises: boolean): object => {
+    const seen: object = view(module, (key, value, raw) => {
+      if (typeof key === "symbol") {
+        return guarded(value, check, { kind: "native", name });
+      } else if (!Object.hasOwn(module, key)) {
+        // The language's own (`constructor`), as the membrane hands them.
+        return raw;
+      } else if (key === "promises") {
+        return modules.promises;
+      } else if (key === "default" && raw === module) {
+        return seen;
+      } else if (FILE_DESCRIPTORS.has(key) && typeof raw === "function") {
+        return view(value, (_key, inner) => inner, {
+          run: (args) => {
+            if (isPinned(args[0])) {
+              throw badDescriptor();
+            }
+            return Reflect.apply(raw as AnyFunction, undefined, args);
+          },
+        });
+      } else if (HARMLESS_FS.has(key)) {
+        return value;
+      } else if (pinsFiles(key) && typeof raw === "function") {
+        return view(value, (_key, inner) => inner, {
+          run: (args, newTarget) =>
+            fileCall(
+              pin,
+              key,
+              raw as AnyFunction,
+              modules.fs,
+              args,
+              promises,
+              newTarget,
+            ),
+        });
+      }
+      return guarded(value, check, { kind: "native", name: `${name}.${key}` });
+    });
+    return seen;
+  };
+  modules.fs = made("node:fs", real.fs, false);
+  modules.promises = made("node:fs/promises", real.promises, true);
+  return modules;
 };
 
 /**
@@ -860,35 +933,6 @@ const NETWORK_MODULES = new Set(NETWORK_BUILTINS);
 
 /** `child_process`'s functions whose first argument is the program. */
 const SPAWNS = new Set(["execFile", "execFileSync", "spawn", "spawnSync"]);
-
-/** A `Worker`'s options that only say how its file runs, as the gate reads them. */
-const WORKER_OPTIONS = new Set([
-  "credentials",
-  "name",
-  "resourceLimits",
-  "stderr",
-  "stdin",
-  "stdout",
-  "transferList",
-  "type",
-  "workerData",
-]);
-
-/**
- * The file a `Worker` given `script` runs, as an absolute path: a `file:`
- * URL's path, or a path against the working directory, as Bun resolves it.
- * Anything else (code, another scheme) is no file.
- */
-const workerPath = (script: string): string | undefined => {
-  if (script.startsWith("file:")) {
-    try {
-      return fileURLToPath(script);
-    } catch {
-      return undefined;
-    }
-  }
-  return /^[a-z][a-z0-9+.-]*:/iu.test(script) ? undefined : resolve(script);
-};
 
 /** Modules that start programs or threads, which the gate files as `programs`. */
 const PROGRAM_MODULES = new Set(["child_process", "cluster", "worker_threads"]);
@@ -1027,7 +1071,13 @@ export class Endowments {
             name: `process.${name}`,
           });
         case "execve":
-          return guarded(value, check, { kind: "programs", name: COMPUTED });
+          // The program takes the process's place, with every variable
+          // unless it is given an environment.
+          return guarded(
+            guarded(value, check, { kind: "programs", name: COMPUTED }),
+            check,
+            { kind: "env", name: COMPUTED },
+          );
         case "getBuiltinModule":
           // As the compartment's own `import` gets the module.
           return (id: unknown) =>
@@ -1178,17 +1228,22 @@ export class Endowments {
         return this.#host.reads(value, 1);
       } else if (name === "file") {
         return rewritten(value, ([path, options, ...rest]) => [
-          this.#fileTarget(path, options),
+          this.#fileTarget(path, options, "Bun.file"),
           isObjectLike(options) ? { ...options } : options,
           ...rest,
         ]);
       } else if (name === "write") {
         return rewritten(value, ([destination, ...rest]) => [
-          this.#fileTarget(destination, undefined),
+          this.#fileTarget(destination, undefined, "Bun.write"),
           ...rest,
         ]);
       } else if (name === "openInEditor") {
-        return guarded(value, check, { kind: "programs", name: COMPUTED });
+        // The editor inherits every variable.
+        return guarded(
+          guarded(value, check, { kind: "programs", name: COMPUTED }),
+          check,
+          { kind: "env", name: COMPUTED },
+        );
       } else if (BUN_ENV_CLIENTS.has(name)) {
         // Reads its address and credentials from the environment itself.
         return guarded(
@@ -1245,6 +1300,13 @@ export class Endowments {
     const bare = name.replace(/^node:/u, "");
     if (bare === "async_hooks" || bare === "diagnostics_channel") {
       return this.#broadcasts(bare, real);
+    } else if (
+      (bare === "fs" || bare === "fs/promises") &&
+      !this.#allows({ kind: "native", name: COMPUTED })
+    ) {
+      return bare === "fs" ? this.#host.files.fs : this.#host.files.promises;
+    } else if (bare === "tty") {
+      return ttyModule(real, check);
     } else if (HARMLESS_MODULES.has(bare)) {
       return real;
     } else if (bare === "process") {
@@ -1277,7 +1339,12 @@ export class Endowments {
           } else if (bare === "worker_threads" && member === "Worker") {
             return rewritten(value, (args) => this.#workerArgs(args, name));
           } else if (bare === "child_process" || bare === "cluster") {
-            return guarded(value, check, { kind: "programs", name: COMPUTED });
+            // `fork` and the like: a child that may inherit every variable.
+            return guarded(
+              guarded(value, check, { kind: "programs", name: COMPUTED }),
+              check,
+              { kind: "env", name: COMPUTED },
+            );
           } else if (requests && REQUESTS.has(member)) {
             return view(value, (_key, inner) => inner, {
               run: (args) => {
@@ -1339,33 +1406,15 @@ export class Endowments {
   }
 
   /**
-   * A `Worker`'s arguments, checked as the gate files the call: `programs`
-   * `{}`, and `eval` too unless it runs a module of the caller's own package
-   * with only a file's options (code, `eval: true` or any other file runs
-   * whatever it likes). The path is resolved as `Worker` would, against the
-   * working directory now, and the options copied, so what was checked is
-   * what runs.
+   * A `Worker`'s arguments, checked: `programs` `{}`, `env` `{}` (its
+   * `process.env` copies every variable) and `eval`, since a worker runs
+   * outside the sandbox, whatever file it starts.
    */
   #workerArgs(args: readonly unknown[], name: string): unknown[] {
     this.#check({ kind: "programs", name: COMPUTED });
-    const [script, options, ...rest] = args;
-    const path = typeof script === "string" ? workerPath(script) : undefined;
-    const keys = isObjectLike(options) ? Reflect.ownKeys(options) : [];
-    const plain =
-      options === undefined ||
-      (isObjectLike(options) &&
-        keys.every(
-          (key) => typeof key === "string" && WORKER_OPTIONS.has(key),
-        ));
-    if (path === undefined || !plain || !this.#host.ownFile(path)) {
-      this.#check({ kind: "eval", name: `${name}.Worker` });
-      return [script, options, ...rest];
-    }
-    const copied: Record<string, unknown> = {};
-    for (const key of keys as string[]) {
-      copied[key] = (options as Record<string, unknown>)[key];
-    }
-    return [path, options === undefined ? undefined : copied, ...rest];
+    this.#check({ kind: "env", name: COMPUTED });
+    this.#check({ kind: "eval", name: `${name}.Worker` });
+    return [...args];
   }
 
   /**
@@ -1435,9 +1484,17 @@ export class Endowments {
 
   /**
    * A child's environment, copied; one that makes the program run code it
-   * names or holds (`LOADER_VARIABLE`) runs any code, so it is `{}`.
+   * names or holds (`LOADER_VARIABLE`) runs any code, so it is `{}`. None
+   * given, the child inherits every variable, so it reads each: `env` `{}`.
+   * A copy of the compartment's own `process.env` holds only those it may
+   * read.
    */
   #childEnv(env: unknown): unknown {
+    // `child_process` takes `env || process.env`.
+    if (!env) {
+      this.#check({ kind: "env", name: COMPUTED });
+      return env;
+    }
     if (!isObjectLike(env)) {
       return env;
     }
@@ -1463,10 +1520,12 @@ export class Endowments {
         options.cmd = this.#argv(Array.from(options.cmd as unknown[]), options);
       } else {
         this.#program(undefined);
+        options.env = this.#childEnv(options.env);
       }
       return [options, second, ...rest];
     } else {
       this.#check({ kind: "programs", name: COMPUTED });
+      this.#check({ kind: "env", name: COMPUTED });
       return [...args];
     }
   }
@@ -1580,6 +1639,9 @@ export class Endowments {
       return seen;
     };
     const run = (args: readonly unknown[]) => {
+      // A command's environment is set after it is made (`.env`, `$.env`),
+      // so each is taken to read every variable: `Bun.$` needs `env` `{}`.
+      check({ kind: "env", name: COMPUTED });
       const [strings, ...values] = args;
       const texts = Array.isArray(strings)
         ? Array.from(strings as unknown[])
@@ -1667,7 +1729,12 @@ export class Endowments {
           case "name":
             return value;
           default:
-            return guarded(value, check, { kind: "programs", name: COMPUTED });
+            // `Shell` and the like: a `$` of its own, unchecked.
+            return guarded(
+              guarded(value, check, { kind: "programs", name: COMPUTED }),
+              check,
+              { kind: "env", name: COMPUTED },
+            );
         }
       },
       { run },
@@ -1969,9 +2036,14 @@ export class Endowments {
 
   /**
    * What `Bun.file` or `Bun.write` reaches: an S3 object (an `s3://` path, or
-   * S3 options) is the network, at any address. A URL is copied.
+   * S3 options) is the network, at any address; a local file by name is
+   * `native`; a descriptor a pin holds is refused. A URL is copied.
    */
-  #fileTarget(path: unknown, options: unknown): unknown {
+  #fileTarget(
+    path: unknown,
+    options: unknown,
+    name: "Bun.file" | "Bun.write",
+  ): unknown {
     // Copied, so the path checked is the one used.
     let target = path;
     if (path instanceof String) {
@@ -2004,9 +2076,49 @@ export class Endowments {
       // Its endpoint and credentials, unless given, are the environment's.
       this.#check({ kind: "env", name: COMPUTED });
     }
+    if (
+      !/^s3:/iu.test(asUrlParserReads(text)) &&
+      (typeof target === "string" ||
+        target instanceof URL ||
+        target instanceof Uint8Array)
+    ) {
+      // A local file by name, S3 options or not (Bun reads it locally). A
+      // Bun file reads its name only when read, so
+      // no check made now holds then (a link swapped in reaches
+      // `/proc/self/environ`), and pinning its file instead would hold it
+      // open for good: a Response keeps it with no reference anyone can
+      // see go. So it's `native`; `fs` checks its process files instead.
+      this.#check({ kind: "native", name });
+    } else if (typeof target === "number" && isPinned(target)) {
+      throw badDescriptor();
+    }
     return target;
   }
 }
+
+/**
+ * `tty` as compartments get it: its streams are `native`. A stream keeps the
+ * descriptor it was given and closes it when destroyed, whatever file holds
+ * that number by then: a package could close the number itself, let a pin
+ * take it, then destroy the stream. Closed, a pin's number could go to a
+ * file a check refused (it opens one to look at it) before the call holding
+ * the pin's path opens it. `isatty` is as it is.
+ */
+export const ttyModule = (real: unknown, check: Check): object => {
+  const seen: object = view(real, (key, value, raw) => {
+    if (key === "default" && raw === real) {
+      return seen;
+    } else if (key === "default" && isObjectLike(raw)) {
+      // An ES namespace's `default`, the module object.
+      return ttyModule(raw, check);
+    } else if (key === "ReadStream" || key === "WriteStream") {
+      return guarded(value, check, { kind: "native", name: `node:tty.${key}` });
+    } else {
+      return value;
+    }
+  });
+  return seen;
+};
 
 /**
  * `real` as code sees it through its members: each read as `member` makes
@@ -2024,8 +2136,8 @@ export class Endowments {
 type Calls = {
   readonly onCall?: () => void;
   readonly rewrite?: (args: readonly unknown[]) => unknown[];
-  /** Runs a call or `new` in `real`'s place. */
-  readonly run?: (args: readonly unknown[]) => unknown;
+  /** Runs a call or `new` (with what `new` was called on) in `real`'s place. */
+  readonly run?: (args: readonly unknown[], newTarget?: unknown) => unknown;
 };
 
 /**
@@ -2135,17 +2247,19 @@ export const view = (
     return made.get(key)?.checked === true;
   };
   const callable = typeof real === "function";
-  const target: object = callable
-    ? // A function's own shell, so `typeof` and calls work; nothing calls it.
-      Object.assign(
-        function shell() {
-          return undefined;
-        },
-        {
-          prototype: (real as { prototype?: unknown }).prototype,
-        },
-      )
-    : {};
+  /** A function's own shell, so `typeof` and calls work; nothing calls it. */
+  const shell = function shell() {
+    return undefined;
+  };
+  let target: object = {};
+  if (callable && (real as { prototype?: unknown }).prototype !== undefined) {
+    target = Object.assign(shell, {
+      prototype: (real as { prototype?: unknown }).prototype,
+    });
+  } else if (callable) {
+    // Bound, so it has no `prototype` either, as `real` hasn't.
+    target = Reflect.apply(UNBOUND_BIND, shell, [undefined]) as object;
+  }
   const seen: object = new Proxy(
     target,
     fixedTraps({
@@ -2166,7 +2280,7 @@ export const view = (
         const args = listOf(given);
         calls.onCall?.();
         if (calls.run !== undefined) {
-          return calls.run(args) as object;
+          return calls.run(args, newTarget) as object;
         }
         return Reflect.construct(
           real as new (

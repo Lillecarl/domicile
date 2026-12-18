@@ -2,11 +2,10 @@
 // Thin on purpose; what reads their answers is tested on its own.
 
 import { randomUUID } from "node:crypto";
-import { readFileSync, rmSync } from "node:fs";
+import { closeSync, openSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import type { BunFile } from "bun";
 import type { MessageBus } from "dbus-next";
 import { Message, MessageType, Variant } from "dbus-next";
 import type { PortalSettings } from "./appearance";
@@ -317,7 +316,8 @@ export const safeStoragePasswordSync = (
 
 /** How {@link ranSync} wires a command's streams. */
 export type SyncStreams = {
-  readonly stderr: BunFile;
+  /** A descriptor of the file it goes to. */
+  readonly stderr: number;
   readonly stdin: Uint8Array | "ignore";
   readonly stdout: "pipe" | "ignore";
 };
@@ -341,9 +341,11 @@ export const ranSync = (
     tmpdir(),
     `electron-host-${process.pid}-${randomUUID()}.stderr`,
   );
+  // Through `fs`, which the sandbox checks: `Bun.file` by name is `native`.
+  const stderr = openSync(errors, "w", 0o600);
   try {
     const child = start({
-      stderr: Bun.file(errors),
+      stderr,
       stdin: input ?? "ignore",
       stdout: output ? "pipe" : "ignore",
     });
@@ -353,6 +355,7 @@ export const ranSync = (
       stdout: child.stdout ?? Buffer.alloc(0),
     };
   } finally {
+    closeSync(stderr);
     rmSync(errors, { force: true });
   }
 };

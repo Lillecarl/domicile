@@ -12,20 +12,23 @@ import { join } from "node:path";
 import { env } from "node:process";
 import { fileURLToPath } from "node:url";
 
-import { sandboxedEnv } from "@domicile-desktop/sandbox/sandboxed-env";
+import {
+  nodeExecutable,
+  sandboxedNodeArgs,
+} from "@domicile-desktop/sandbox/sandboxed-env";
 
-import { writeAsar } from "../asar-fixture";
-import { startFakeDesktopBus } from "../desktop-bus.fixture";
-import { ELECTRON_VERSION } from "../electron/version";
-import type { FakeEngine } from "../engine.fixture";
-import { answerAsDefault, startFakeEngine } from "../engine.fixture";
+import { writeAsar } from "../asar-fixture.ts";
+import { startFakeDesktopBus } from "../desktop-bus.fixture.ts";
+import { ELECTRON_VERSION } from "../electron/version.ts";
+import type { FakeEngine } from "../engine.fixture.ts";
+import { answerAsDefault, startFakeEngine } from "../engine.fixture.ts";
 
 const MAIN = join(import.meta.dir, "../main.ts");
 
 /** The repository, the root of the graph the host runs sandboxed from. */
 const ROOT = join(import.meta.dir, "../../../../..");
 
-/** Each Bun process of the host, as `distro/stage.sh` compiles them. */
+/** Each process of the host, as `distro/stage.sh` compiles them. */
 const ENTRIES = [
   "main.ts",
   "choose-file.ts",
@@ -33,17 +36,17 @@ const ENTRIES = [
   "utility-process-child.ts",
 ].map((file) => `platform/app-runtimes/electron/src/${file}`);
 
-/** Runs the host sandboxed, as a Domicile install does. */
-let sandboxed: Awaited<ReturnType<typeof sandboxedEnv>> | undefined;
+/** Node's arguments that run the host sandboxed, as a Domicile install does. */
+let sandboxed: readonly string[] = [];
 
 // Compiling the host's graph takes a few seconds, more on a busy runner.
 beforeAll(async () => {
-  sandboxed = await sandboxedEnv(ROOT, ENTRIES);
+  sandboxed = await sandboxedNodeArgs(ROOT, ENTRIES);
 }, 60_000);
 
 // Each test starts the host sandboxed: about 0.6 s of CPU, most of it SES
 // evaluating the host's graph. On CI's 4-core runner, beside turbo's other
-// tasks, that took 1.5-4.6 s, so Bun's 5 s default failed hosts that had done
+// tasks, that took 1.5-4.6 s, so bun test's 5 s default failed hosts that had done
 // nothing wrong.
 setDefaultTimeout(30_000);
 
@@ -122,21 +125,25 @@ const run = async (
     DOMICILE_ELECTRON_SOCK: _theirs,
     ...inherited
   } = env;
-  const child = Bun.spawn(["bun", MAIN, resources, ...args], {
-    env: {
-      ...inherited,
-      ...sandboxed,
-      ...(engine === undefined ? {} : { DOMICILE_ELECTRON_SOCK: engine.path }),
-      ...(desktopBus === undefined
-        ? {}
-        : { DBUS_SESSION_BUS_ADDRESS: desktopBus.address }),
-      HOME: home,
-      XDG_CACHE_HOME: join(home, ".cache"),
-      XDG_CONFIG_HOME: join(home, ".config"),
+  const child = Bun.spawn(
+    [nodeExecutable(), ...sandboxed, MAIN, resources, ...args],
+    {
+      env: {
+        ...inherited,
+        ...(engine === undefined
+          ? {}
+          : { DOMICILE_ELECTRON_SOCK: engine.path }),
+        ...(desktopBus === undefined
+          ? {}
+          : { DBUS_SESSION_BUS_ADDRESS: desktopBus.address }),
+        HOME: home,
+        XDG_CACHE_HOME: join(home, ".cache"),
+        XDG_CONFIG_HOME: join(home, ".config"),
+      },
+      stderr: "pipe",
+      stdout: "pipe",
     },
-    stderr: "pipe",
-    stdout: "pipe",
-  });
+  );
   const ran = {
     code: await child.exited,
     stderr: await new Response(child.stderr).text(),
@@ -270,13 +277,9 @@ app.quit();
 
     const { code, stderr, stdout } = await run(resources, home, [], engine);
 
-    expect({ code, stderr }).toEqual({
-      code: 0,
-      stderr:
-        "electron-host: module.registerHooks resolve hooks run for require, and for imports of packages Bun can't find: the app's other imports resolve as Bun resolves them\n",
-    });
+    expect({ code, stderr }).toEqual({ code: 0, stderr: "" });
     expect(JSON.parse(stdout)).toEqual({
-      conditions: ["require", "node", "module-sync", "node-addons"],
+      conditions: ["require", "node", "node-addons", "module-sync"],
       dependency: { from: "commonjs" },
       exists: true,
       extension: 42,
@@ -291,8 +294,6 @@ app.quit();
       "host.js": {
         content: `
 const { net } = require("electron");
-// Its native module would crash Bun.
-require("@vscode/native-watchdog").start(process.ppid);
 const cls = function () {};
 Object.assign(cls, { apply: Function.prototype.apply, call: Function.prototype.call });
 process.parentPort.on("message", (o) => {

@@ -1,26 +1,28 @@
-#!/usr/bin/env bun
+#!/usr/bin/env node
 // Runs an installed Electron app's main process on Domicile:
 // `electron-host <install>/resources [app arguments…]`. Only the hand-offs of
 // host power to the app happen here, which the security gate holds this file
 // for; run-app.ts does everything else.
 
 // First: before any module makes a schema.
-import "./zod-without-eval";
+import "./zod-without-eval.ts";
 
 import {
   addMainProcessMembers,
-  giveNodeModuleHooks,
-  giveOriginalFs,
   keepProcessRunning,
-} from "./host-hand-offs";
-import { Priority, say } from "./journal";
-import { fail, prepareApp, warn } from "./run-app";
+  serveModules,
+} from "./host-hand-offs.ts";
+import { Priority, say } from "./journal.ts";
+import { fail, prepareApp } from "./run-app.ts";
 
 const main = async (argv: string[]) => {
-  const { afterMain, beforeMain, mirror, moduleHooks, pkg } =
+  const { afterMain, beforeMain, electron, mirror, pkg } =
     await prepareApp(argv);
-  giveOriginalFs();
-  giveNodeModuleHooks(moduleHooks, warn);
+  serveModules(
+    { electron, "electron/main": electron },
+    // Electron's fs without its asar reading, which Node's never has.
+    { "original-fs": "node:fs" },
+  );
   addMainProcessMembers(mirror);
   await beforeMain();
   keepProcessRunning((text) => {

@@ -2,8 +2,8 @@ import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 
 import type { MessageBus } from "dbus-next";
 import { sessionBus } from "dbus-next";
-import { startFakeDesktopBus } from "./desktop-bus.fixture";
-import { followLogind } from "./login-manager";
+import { startFakeDesktopBus } from "./desktop-bus.fixture.ts";
+import { followLogind } from "./login-manager.ts";
 
 describe(followLogind, () => {
   let desktopBus: Awaited<ReturnType<typeof startFakeDesktopBus>>;

@@ -1,4 +1,4 @@
-// A copy of an Electron install's `resources/` that Bun can load an app from:
+// A copy of an Electron install's `resources/` that Node can load an app from:
 // archives extracted, everything else linked.
 
 import { createHash } from "node:crypto";
@@ -15,7 +15,7 @@ import { basename, dirname, join } from "node:path";
 import type { Result } from "@cprussin/option-result";
 import { Ok } from "@cprussin/option-result";
 
-import { extractAsar } from "./asar";
+import { extractAsar } from "./asar.ts";
 
 /**
  * The mirror of `resources` under `cache`, made if missing. Each `*.asar` in

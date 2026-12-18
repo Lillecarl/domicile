@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { allFromWire, allToWire, fromWire, toWire } from "./wire-values";
+import { allFromWire, allToWire, fromWire, toWire } from "./wire-values.ts";
 
 describe(toWire, () => {
   it("carries what JSON carries as JSON does", () => {

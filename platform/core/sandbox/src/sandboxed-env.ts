@@ -2,9 +2,11 @@
 // run them inside one: for the tests of the packages whose processes it
 // ships.
 
+import { realpathSync } from "node:fs";
 import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
+import { env } from "node:process";
 
 import { writeGraphs } from "./compile-graph.ts";
 
@@ -54,3 +56,23 @@ export const sandboxedNodeArgs = async (
 ): Promise<readonly string[]> => [
   `--import=${await writePreload(root, entries)}`,
 ];
+
+/**
+ * The first `node` on `path` that is Node. `bun run` puts a `node` that is
+ * Bun first on its scripts' PATH (bunfig's `run.bun`), so a test that starts
+ * Node by name would get Bun.
+ */
+export const nodeOn = (path: string): string => {
+  for (const directory of path.split(":")) {
+    const found = Bun.which("node", { PATH: directory });
+    if (found !== null && basename(realpathSync(found)) !== "bun") {
+      return found;
+    }
+  }
+  throw new Error(`no Node on PATH (${path})`);
+};
+
+/** The first `node` on this process's PATH that is Node. */
+export const nodeExecutable = (): string =>
+  // biome-ignore lint/style/noProcessEnv: where the test run finds its programs
+  nodeOn(env.PATH ?? "");

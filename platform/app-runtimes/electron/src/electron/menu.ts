@@ -6,9 +6,9 @@
 
 import { EventEmitter } from "node:events";
 
-import type { MenuItemType } from "../engine-wire-types";
-import type { NativeImage } from "./native-image";
-import { nativeImage } from "./native-image";
+import type { MenuItemType } from "../engine-wire-types.ts";
+import type { NativeImage } from "./native-image.ts";
+import { nativeImage } from "./native-image.ts";
 
 /** What a menu entry is, as the engine takes it. */
 export type { MenuItemType };

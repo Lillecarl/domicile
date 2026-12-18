@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 
-import { createNetworkEmulation } from "./network-emulation";
-import type { PageMethod } from "./page-control";
+import { createNetworkEmulation } from "./network-emulation.ts";
+import type { PageMethod } from "./page-control.ts";
 
 const page = () => {
   const set: PageMethod[] = [];

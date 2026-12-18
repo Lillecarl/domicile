@@ -1,25 +1,22 @@
-import { afterAll, describe, expect, it } from "bun:test";
+import assert from "node:assert/strict";
 import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { after, describe, it } from "node:test";
 
-import type { MessagePortMain } from "./message-port-main";
-import { MessageChannelMain } from "./message-port-main";
-import type { UtilityProcess } from "./utility-process";
-import { createUtilityProcess } from "./utility-process";
+import type { MessagePortMain } from "./message-port-main.ts";
+import { MessageChannelMain } from "./message-port-main.ts";
+import type { UtilityProcess } from "./utility-process.ts";
+import { createUtilityProcess } from "./utility-process.ts";
 
 /** What `app`'s `child-process-gone` would say, in order. */
 const gone: unknown[] = [];
 const directory = await realpath(
   await mkdtemp(join(tmpdir(), "electron-host-utility-")),
 );
-/** A module of the app's that imports Node's module hooks. */
-const hooked = join(directory, "hooks.mjs");
-const utilityProcess = createUtilityProcess(
-  (details) => gone.push(details),
-  [hooked],
-);
-afterAll(() => rm(directory, { force: true, recursive: true }));
+// Run by Node, as the host is: Node's IPC carries what the ports send.
+const utilityProcess = createUtilityProcess((details) => gone.push(details));
+after(() => rm(directory, { force: true, recursive: true }));
 
 /** Writes a utility process's module, as an app ships one. */
 const worker = async (name: string, source: string) => {
@@ -56,22 +53,46 @@ describe("utilityProcess.fork", () => {
       next<[unknown]>(child, "message"),
     ]);
 
-    expect(spawned).toEqual([]);
-    expect(child.pid).toBeGreaterThan(0);
-    expect(message).toEqual({ argv: ["--flag", "value"], type: "utility" });
+    assert.deepEqual(spawned, []);
+    assert.ok((child.pid ?? 0) > 0);
+    assert.deepEqual(message, { argv: ["--flag", "value"], type: "utility" });
     child.kill();
   });
 
   it("gives a module Node's module hooks, as the app's main has them", async () => {
-    await writeFile(
-      hooked,
-      `import { registerHooks } from "node:module";
-      process.parentPort.postMessage(typeof registerHooks);`,
+    const child = utilityProcess.fork(
+      await worker(
+        "hooks.mjs",
+        `import { registerHooks } from "node:module";
+        process.parentPort.postMessage(typeof registerHooks);`,
+      ),
     );
-    const child = utilityProcess.fork(hooked);
     const [message] = await next<[unknown]>(child, "message");
 
-    expect(message).toBe("function");
+    assert.equal(message, "function");
+    child.kill();
+  });
+
+  it("answers electron with Electron's utility net, imported or required, and original-fs with fs", async () => {
+    const child = utilityProcess.fork(
+      await worker(
+        "imports.mjs",
+        `import electron, { net } from "electron";
+        import { net as utilityNet } from "electron/utility";
+        import { createRequire } from "node:module";
+        const require = createRequire(import.meta.url);
+        process.parentPort.postMessage([
+          typeof net.fetch,
+          electron.net === net,
+          utilityNet === net,
+          require("electron").net === net,
+          require("original-fs") === require("node:fs"),
+        ]);`,
+      ),
+    );
+    const [message] = await next<[unknown]>(child, "message");
+
+    assert.deepEqual(message, ["function", true, true, true, true]);
     child.kill();
   });
 
@@ -95,7 +116,7 @@ describe("utilityProcess.fork", () => {
 
     port1.postMessage(new Uint8Array([1, 2]));
 
-    expect(await reply).toEqual({
+    assert.deepEqual(await reply, {
       echo: new Uint8Array([1, 2]),
       init: { type: "init" },
     });
@@ -117,7 +138,7 @@ describe("utilityProcess.fork", () => {
 
     child.postMessage("bye", [port2]);
 
-    expect(await exited).toEqual([7]);
+    assert.deepEqual(await exited, [7]);
     await closed;
   });
 
@@ -155,7 +176,7 @@ describe("utilityProcess.fork", () => {
     killed.kill();
     await next(killed, "exit");
 
-    expect(gone).toEqual([
+    assert.deepEqual(gone, [
       {
         exitCode: 7,
         name: "Indexer",
@@ -184,7 +205,7 @@ describe("utilityProcess.fork", () => {
     });
     child.kill();
 
-    expect(out).toBe("from the worker\n");
+    assert.equal(out, "from the worker\n");
   });
 
   it("passes the environment it is given, and only that", async () => {
@@ -198,7 +219,7 @@ describe("utilityProcess.fork", () => {
     );
     const [message] = await next<[unknown]>(child, "message");
 
-    expect(message).toEqual(["yes", undefined]);
+    assert.deepEqual(message, ["yes", undefined]);
     child.kill();
   });
 
@@ -209,10 +230,10 @@ describe("utilityProcess.fork", () => {
     await next(child, "spawn");
     const exited = next<[number]>(child, "exit");
 
-    expect(child.kill()).toBe(true);
+    assert.equal(child.kill(), true);
     // A shell's code for SIGTERM: never 0, so a killed child never reads as
     // one that finished.
-    expect(await exited).toEqual([143]);
-    expect(child.pid).toBeUndefined();
+    assert.deepEqual(await exited, [143]);
+    assert.equal(child.pid, undefined);
   });
 });

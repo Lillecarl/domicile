@@ -40,23 +40,26 @@ export type SentNotification = {
 };
 
 class Settings extends dbusInterface.Interface {
-  constructor(private readonly appearance: PortalAppearance) {
+  readonly #appearance: PortalAppearance;
+
+  constructor(appearance: PortalAppearance) {
     super("org.freedesktop.portal.Settings");
+    this.#appearance = appearance;
   }
 
   ReadOne(namespace: string, key: string) {
     if (namespace === "org.freedesktop.appearance" && key === "color-scheme") {
-      return new Variant("u", this.appearance.colorScheme);
+      return new Variant("u", this.#appearance.colorScheme);
     } else if (
       namespace === "org.freedesktop.appearance" &&
       key === "contrast"
     ) {
-      return new Variant("u", this.appearance.contrast);
+      return new Variant("u", this.#appearance.contrast);
     } else if (
       namespace === "org.freedesktop.appearance" &&
       key === "accent-color"
     ) {
-      return new Variant("(ddd)", this.appearance.accentColor ?? [-1, -1, -1]);
+      return new Variant("(ddd)", this.#appearance.accentColor ?? [-1, -1, -1]);
     } else {
       throw new DBusError(
         "org.freedesktop.portal.Error.NotFound",

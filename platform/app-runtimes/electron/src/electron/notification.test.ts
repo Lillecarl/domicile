@@ -1,8 +1,8 @@
 import { describe, expect, it } from "bun:test";
 import { EventEmitter } from "node:events";
 
-import type { NotificationsBus, NotifyCall } from "./notification";
-import { closeOnLook, createNotification } from "./notification";
+import type { NotificationsBus, NotifyCall } from "./notification.ts";
+import { closeOnLook, createNotification } from "./notification.ts";
 
 /** A notification server that numbers each notification from 1. */
 const setUp = (refuse?: string) => {

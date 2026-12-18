@@ -7,8 +7,8 @@
 // developer.
 // See "Every API" in docs/architecture/ELECTRON-APPS.md.
 
-import { ELECTRON_INSTANCES, ELECTRON_SURFACE } from "./surface";
-import { ELECTRON_VERSION } from "./version";
+import { ELECTRON_INSTANCES, ELECTRON_SURFACE } from "./surface.ts";
+import { ELECTRON_VERSION } from "./version.ts";
 
 /** Keys runtimes and libraries probe any object for, which aren't the app's. */
 const PROBED = new Set([

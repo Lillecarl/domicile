@@ -2,7 +2,7 @@
 // each of its pages by the page's DevTools client in the engine, as DevTools'
 // own throttling is. A page that opens later starts with the session's.
 
-import type { PageMethod } from "./page-control";
+import type { PageMethod } from "./page-control.ts";
 
 /** Electron's `enableNetworkEmulation` options. */
 export type NetworkEmulationOptions = {

@@ -7,8 +7,8 @@
 
 import type { EventEmitter } from "node:events";
 import type { z } from "zod";
-import type { electronEventSchema } from "../engine-wire-schemas";
-import type { ElectronRequest } from "../engine-wire-types";
+import type { electronEventSchema } from "../engine-wire-schemas.ts";
+import type { ElectronRequest } from "../engine-wire-types.ts";
 
 /** Electron's `CertificatePrincipal`. */
 export type CertificatePrincipal = {

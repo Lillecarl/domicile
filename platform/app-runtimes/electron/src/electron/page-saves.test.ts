@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { EventEmitter } from "node:events";
-import type { DevToolsEvents, PageMethod } from "./page-control";
-import { createPageSaves } from "./page-saves";
+import type { DevToolsEvents, PageMethod } from "./page-control.ts";
+import { createPageSaves } from "./page-saves.ts";
 
 /** A page whose DevTools answers from `answer`, and the files it writes. */
 const fakePage = (

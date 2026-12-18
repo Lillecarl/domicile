@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
-import { setUp } from "./browser-window-fixture";
-import { PageEvents } from "./page-events";
+import { setUp } from "./browser-window-fixture.ts";
+import { PageEvents } from "./page-events.ts";
 
 /** A window that has opened its page, with what it sends from then on. */
 const opened = () => {

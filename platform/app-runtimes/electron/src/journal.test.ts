@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
-import { isTheJournal, journalLine, Priority } from "./journal";
+import { isTheJournal, journalLine, Priority } from "./journal.ts";
 
 describe(isTheJournal, () => {
   it("is the stream JOURNAL_STREAM names, by device and inode", () => {

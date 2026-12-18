@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { isOnline } from "./online";
+import { isOnline } from "./online.ts";
 
 /** A `/sys/class/net` holding `links`, each its files by name. */
 const links = (entries: Record<string, Record<string, string>>) => {

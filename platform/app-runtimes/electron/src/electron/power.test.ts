@@ -3,8 +3,12 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import type { DesktopStatus, LogindSignals, LoginManager } from "./power";
-import { createPowerMonitor, createPowerSaveBlocker, onBattery } from "./power";
+import type { DesktopStatus, LogindSignals, LoginManager } from "./power.ts";
+import {
+  createPowerMonitor,
+  createPowerSaveBlocker,
+  onBattery,
+} from "./power.ts";
 
 const supplies = (entries: Record<string, Record<string, string>>) => {
   const root = mkdtempSync(join(tmpdir(), "power-supply-"));

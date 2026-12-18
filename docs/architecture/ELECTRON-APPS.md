@@ -10,7 +10,7 @@ page elements like any other app window.
 domicile open --electron claude-desktop.desktop [-- <its Exec>]
   ─▶ domicile       follows the entry's program, through wrapper scripts,
                     to the directory holding app.asar
-       runs electron-host <resources> <the Exec's arguments>            bun
+       runs electron-host <resources> <the Exec's arguments>            node
        exit 3: a page needs Node ─▶ a notification, then the Exec itself
   ─▶ electron-host  require("electron") = the stand-in
        runs package.json's main
@@ -59,8 +59,7 @@ domicile open --electron claude-desktop.desktop [-- <its Exec>]
   launch directory in its environment, so a program that left their process
   group never runs the app on its own Electron as well.
   `USER` and `SHELL` the session leaves unset are given from the user's
-  passwd entry, as a login would: Bun's `os.userInfo()` reads them where
-  Node's reads the entry, and VS Code's login-shell probe needs them
+  passwd entry, as a login would: VS Code's login-shell probe needs them
   ([`login_variables.rs`](../../platform/core/launch/src/login_variables.rs)).
 - **`electron.apps`** in the desk config lists desktop entry ids. The
   compositor copies each entry into a directory first on the desk's
@@ -95,45 +94,37 @@ domicile open --electron claude-desktop.desktop [-- <its Exec>]
 
 ### The main process: `electron-host`
 
-A bun workspace package, `platform/app-runtimes/electron`, run by Bun.
+A bun workspace package, `platform/app-runtimes/electron`, run by Node: the
+`node` Domicile ships beside `bun` (`.#domicile-node`, upstream's build), with
+its own type stripping, so the host's sources run as they are.
 
 - Mirrors the install's `resources/` into
   `$XDG_CACHE_HOME/domicile/electron/<key>/`: every `*.asar` extracted to a
   directory of the same name, everything else a symlink. The key is the
   archives' paths, sizes and times, so an update makes a new mirror.
 - Runs `package.json`'s `main` from the mirror.
-- A module hook answers `require("electron")` with the stand-in, which
+- Node's module hooks (`registerHooks`, in
+  [`host-hand-offs.ts`](../../platform/app-runtimes/electron/src/host-hand-offs.ts))
+  answer `require` and `import` of `electron` with the stand-in, which
   implements Electron's main-process API over the Electron socket, and
-  `original-fs` with Node's `fs`: the mirror is plain files.
-- `module.registerHooks`, which Bun lacks, is given to the scripts that
-  import it, by name or as a member of `node:module`'s default (found once
-  per mirror by
-  [`scripts-importing-hooks.ts`](../../platform/app-runtimes/electron/src/scripts-importing-hooks.ts)),
-  in the main and in utility processes. Resolve hooks run for `require`,
-  and for an ES module's imports of a package Bun can't find (VS Code's
-  extension host answers an extension's `vscode` with a `data:` module):
-  such modules are found with the others and load with those imports
-  pointed at the hook's `data:`, `file:` or `node:` URL. The app's other
-  imports resolve as Bun resolves them, which is logged. Load hooks
-  throw. VS Code registers one at start
-  ([`module-hooks.ts`](../../platform/app-runtimes/electron/src/module-hooks.ts)).
+  `original-fs` with Node's `fs`: the mirror is plain files. The app's own
+  `module.registerHooks` (VS Code's extension host answers an extension's
+  `vscode` with one) is Node's, chained after these.
 - Sets `process.type`, `process.versions.electron`, `process.resourcesPath`
   and `app.getPath()` as Electron does. `userData` is the app's existing
   directory (`~/.config/Claude`), so logins and settings carry over.
 - An exception or rejection nothing catches is logged as an error, and the
-  app runs on, as on Electron. Bun alone would exit. An app's own
+  app runs on, as on Electron. Node alone would exit. An app's own
   `uncaughtException` or `unhandledRejection` handler takes it instead.
 - Native modules load as they are. N-API is runtime-independent, and every
   native module in the apps inspected (below) is N-API.
-- `utilityProcess.fork()` is a child process of the same runtime. Its module
+- `utilityProcess.fork()` is a child process of the same Node, started with
+  the host's Node options, so the sandbox's loader too. Its module
   gets `process.parentPort`, and `MessageChannelMain` ports sent with a
   message carry structured clones over the child's IPC channel. Messages
   wait until the module has loaded, so one sent right after `fork` is not
   lost. The child lives until it exits or the app kills it, and goes with the
   host. Its `require("electron")` gets Electron's `net` (no `WebSocket`).
-- Native modules that start a libuv thread crash Bun. VS Code's extension
-  host starts `@vscode/native-watchdog`, so a utility process gets a
-  stand-in whose `start` does nothing; the host polls its parent itself.
 - SES lets a function's own `apply` and `call` be set (VS Code's
   `Object.assign(fn, { apply, call })`), as it lets `bind` be.
 - **Quirks table:** per-app overrides inside the package, keyed by the
@@ -141,11 +132,11 @@ A bun workspace package, `platform/app-runtimes/electron`, run by Bun.
   ([`quirks.ts`](../../platform/app-runtimes/electron/src/quirks.ts)). Today it names
   the apps that need their own Electron: the phase-2 apps inspected (below),
   and ChatGPT, which refuses to start on anything but OpenAI's Electron fork,
-  Owl. Node instead of Bun and an updater to skip go there when an app needs
-  them.
+  Owl. An updater to skip goes there when an app needs it.
 
-Bun over Node because the desktop already ships Bun for the builder. Node is
-the fallback for an app Bun can't run, and becomes required in phase 2.
+Node over Bun: Electron apps are written for Node, and on Bun the host had to
+fake what Bun lacks (`module.registerHooks`, by reading every script an app
+ships on its first start; `original-fs`; a libuv thread VS Code starts).
 
 ### The Electron socket
 
@@ -712,7 +703,7 @@ The host carries out the webContents members that act on the page with
   session's pages ([Page calls](#page-calls)), and of each it opens later
   (`src/electron/network-emulation.ts`). A session's service workers are
   not throttled.
-- **`WebSocket`** (and `net.WebSocket`) is Bun's, with Electron's options:
+- **`WebSocket`** (and `net.WebSocket`) is the host's, with Electron's options:
   the handshake's headers and origin and, with `useSessionCookies`, the
   session's cookies (`src/electron/web-socket.ts`). Cookies the handshake's
   answer sets are not kept.
@@ -880,9 +871,8 @@ and fails on a crash or on Element leaving the engine.
 ### Phase 2: Node in the page
 
 The engine embeds Node in the page processes of apps that ask for it, as
-Electron does. Node, not Bun: pages run on V8, Bun on JavaScriptCore. The
-main process moves to the same Node, so both sides load one build of each
-native module.
+Electron does. The main process moves from Domicile's stock Node to the
+same Node, so both sides load one build of each native module.
 
 Electron's `main` is on Chromium 160.0.8158.0, three builds from the
 engine's 160.0.8155.0, with Node v26.13.1. So the engine takes Electron's
@@ -900,8 +890,8 @@ Node as Electron builds it, rather than porting a Node to this V8:
    sandboxed and Node-free. `require("electron")` in the page is the
    existing preload surface.
 3. **The main process on that Node.** `electron-host` runs on the engine's
-   Node instead of Bun, with `electron` resolved through Node's module hooks,
-   so a native module loads once for both sides.
+   Node instead of the stock one, so a native module loads once for both
+   sides.
 4. **`<webview>` in Electron pages**, as Zulip uses it, over the guests the
    engine already has.
 5. **App by app:** Joplin, Teams for Linux, Zulip and Signal, each leaving
@@ -929,20 +919,19 @@ Inspected 2026-11-13: every `.node` file's imports and every window's
 
 ## Key decisions
 
-- **Extract archives over reading them in place:** Bun's module loader reads
+- **Extract archives over reading them in place:** Node's module loader reads
   the file system natively, so patching `fs` as Electron does can't make
-  `require` see into an archive. A mirror also serves `loadFile` with no asar
+  `require` see into an archive without Electron's own loader patches. A mirror also serves `loadFile` with no asar
   reader in the engine.
 - **One generic host over per-app wrappers:** the quirks table holds what
   differs, so a new app needs no new package.
-- **A socket over Mojo for the host:** Bun and Node can't speak Mojo; the
+- **A socket over Mojo for the host:** Node can't speak Mojo; the
   engine translates at one boundary.
 - **Fall back to the app's own Electron over refusing:** a user who lists an
   app still gets a working app.
 - **Tray and notifications over D-Bus from the host:** the compositor already
   serves both, and Electron uses the same interfaces on Linux.
-- **`dbus-next` for the host's D-Bus:** a pure-JS client that runs under
-  Bun. Its optional native socket modules stay unbuilt; the host needs none
+- **`dbus-next` for the host's D-Bus:** a pure-JS client. Its optional native socket modules stay unbuilt; the host needs none
   of what they add (fd passing, abstract sockets).
 
 ## Plan

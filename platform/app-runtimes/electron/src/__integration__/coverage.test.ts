@@ -10,12 +10,13 @@ import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { env } from "node:process";
-import { writeAsar } from "../asar-fixture";
-import { startFakeDesktopBus } from "../desktop-bus.fixture";
-import { ELECTRON_INSTANCES, ELECTRON_SURFACE } from "../electron/surface";
-import type { FakeEngine } from "../engine.fixture";
-import { startFakeEngine } from "../engine.fixture";
-import { CONSTANT, decidedStubs } from "./stubs";
+import { nodeExecutable } from "@domicile-desktop/sandbox/sandboxed-env";
+import { writeAsar } from "../asar-fixture.ts";
+import { startFakeDesktopBus } from "../desktop-bus.fixture.ts";
+import { ELECTRON_INSTANCES, ELECTRON_SURFACE } from "../electron/surface.ts";
+import type { FakeEngine } from "../engine.fixture.ts";
+import { startFakeEngine } from "../engine.fixture.ts";
+import { CONSTANT, decidedStubs } from "./stubs.ts";
 
 const MAIN = join(import.meta.dir, "../main.ts");
 const COVERAGE = join(import.meta.dir, "coverage.json");
@@ -137,7 +138,7 @@ describe("Electron coverage", () => {
       DOMICILE_ELECTRON_SOCK: _theirs,
       ...inherited
     } = env;
-    const child = Bun.spawn(["bun", MAIN, resources], {
+    const child = Bun.spawn([nodeExecutable(), MAIN, resources], {
       env: {
         ...inherited,
         DBUS_SESSION_BUS_ADDRESS: bus.address,

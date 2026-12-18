@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 
-import type { ListedDisplay } from "./screen";
-import { createScreen } from "./screen";
+import type { ListedDisplay } from "./screen.ts";
+import { createScreen } from "./screen.ts";
 
 const LAPTOP: ListedDisplay = {
   lit: true,

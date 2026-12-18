@@ -1,8 +1,8 @@
 import { describe, expect, it } from "bun:test";
 
-import type { ChooserAnswer, ChooserMethod, ChooserOptions } from "./dialog";
-import { createDialog, openOptions, saveOptions } from "./dialog";
-import type { MessageBoxOptions } from "./message-boxes";
+import type { ChooserAnswer, ChooserMethod, ChooserOptions } from "./dialog.ts";
+import { createDialog, openOptions, saveOptions } from "./dialog.ts";
+import type { MessageBoxOptions } from "./message-boxes.ts";
 
 const bytes = (path: string) => [...Buffer.from(`${path}\0`)];
 

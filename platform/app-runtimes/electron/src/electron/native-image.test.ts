@@ -3,8 +3,8 @@ import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { decodePng, encodePng } from "../png";
-import { nativeImage } from "./native-image";
+import { decodePng, encodePng } from "../png.ts";
+import { nativeImage } from "./native-image.ts";
 
 /** A 2x1 picture: opaque red, then half-clear blue. */
 const RED_BLUE = {

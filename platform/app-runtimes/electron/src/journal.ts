@@ -5,14 +5,15 @@
 
 import { fstatSync } from "node:fs";
 
-import { readEnvironment } from "./environment";
+import { readEnvironment } from "./environment.ts";
 
 /** A syslog priority, as a journal stream's `<n>` prefix gives it. */
-export enum Priority {
-  Error = 3,
-  Warning = 4,
-  Debug = 7,
-}
+export const Priority = {
+  Debug: 7,
+  Error: 3,
+  Warning: 4,
+} as const;
+export type Priority = (typeof Priority)[keyof typeof Priority];
 
 /**
  * Whether the stream with this device and inode is the one `journalStream`,

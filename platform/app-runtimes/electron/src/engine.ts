@@ -5,22 +5,23 @@
 
 import { EventEmitter } from "node:events";
 import { createConnection } from "node:net";
+import { setTimeout as delay } from "node:timers/promises";
 import type { Result } from "@cprussin/option-result";
 import { Err, Ok } from "@cprussin/option-result";
 import type { z } from "zod";
 import type {
   IncomingDownloadUpdate,
   IncomingWillDownload,
-} from "./electron/downloads";
-import type { IncomingPermissionRequest } from "./electron/permissions";
-import type { IncomingRequest } from "./electron/protocol";
-import type { RegisteredScheme } from "./electron/schemes";
-import type { ServiceWorkerEvent } from "./electron/service-workers";
-import type { CookieChanged, SessionResult } from "./electron/session-calls";
-import type { IncomingSignIn } from "./electron/sign-ins";
-import type { IncomingWebRequest } from "./electron/web-request";
-import type { frameSchema } from "./engine-wire-schemas";
-import { electronEventSchema } from "./engine-wire-schemas";
+} from "./electron/downloads.ts";
+import type { IncomingPermissionRequest } from "./electron/permissions.ts";
+import type { IncomingRequest } from "./electron/protocol.ts";
+import type { RegisteredScheme } from "./electron/schemes.ts";
+import type { ServiceWorkerEvent } from "./electron/service-workers.ts";
+import type { CookieChanged, SessionResult } from "./electron/session-calls.ts";
+import type { IncomingSignIn } from "./electron/sign-ins.ts";
+import type { IncomingWebRequest } from "./electron/web-request.ts";
+import type { frameSchema } from "./engine-wire-schemas.ts";
+import { electronEventSchema } from "./engine-wire-schemas.ts";
 import type {
   EditCommand,
   ElectronRequest,
@@ -28,7 +29,7 @@ import type {
   Node,
   Rect,
   ViewPlacement,
-} from "./engine-wire-types";
+} from "./engine-wire-types.ts";
 
 export const PROTOCOL_VERSION = 1;
 
@@ -281,7 +282,7 @@ const parseJson = (text: string): unknown => {
 export const connectEngineWhenUp = async (
   connect: () => Promise<Result<Engine, string>>,
   wait: number,
-  sleep: (ms: number) => Promise<void> = (ms) => Bun.sleep(ms),
+  sleep: (ms: number) => Promise<void> = (ms) => delay(ms),
 ): Promise<Result<Engine, string>> => {
   const started = Date.now();
   for (;;) {

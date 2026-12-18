@@ -1,9 +1,9 @@
 import { describe, expect, it } from "bun:test";
 
-import { encodePng } from "../png";
-import type { Ran, RunOptions } from "./clipboard";
-import { ClipboardItem, createClipboard } from "./clipboard";
-import { nativeImage } from "./native-image";
+import { encodePng } from "../png.ts";
+import type { Ran, RunOptions } from "./clipboard.ts";
+import { ClipboardItem, createClipboard } from "./clipboard.ts";
+import { nativeImage } from "./native-image.ts";
 
 const PNG = Buffer.from(
   encodePng({ height: 1, rgba: new Uint8Array([1, 2, 3, 4]), width: 1 }),

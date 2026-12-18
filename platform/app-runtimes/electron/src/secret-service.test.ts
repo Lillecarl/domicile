@@ -3,9 +3,9 @@ import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import type { MessageBus } from "dbus-next";
 import { sessionBus } from "dbus-next";
 
-import { safeStoragePasswordCommand } from "./desktop";
-import { startFakeDesktopBus } from "./desktop-bus.fixture";
-import { readSafeStoragePassword } from "./secret-service";
+import { safeStoragePasswordCommand } from "./desktop.ts";
+import { startFakeDesktopBus } from "./desktop-bus.fixture.ts";
+import { readSafeStoragePassword } from "./secret-service.ts";
 
 describe("readSafeStoragePassword", () => {
   let desktopBus: Awaited<ReturnType<typeof startFakeDesktopBus>>;

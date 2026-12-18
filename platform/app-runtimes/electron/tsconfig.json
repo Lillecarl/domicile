@@ -1,6 +1,8 @@
 {
   "compilerOptions": {
+    // As Node runs the host: its own type stripping, imports by file name.
     "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
     "module": "esnext",
     "moduleResolution": "bundler",
     "noEmit": true,

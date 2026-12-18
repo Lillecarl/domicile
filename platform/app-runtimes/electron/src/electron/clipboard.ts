@@ -12,8 +12,8 @@
 // no format and `write` of an array are that API; the rest also answer as
 // the earlier Electron's did, for apps written for it.
 
-import type { NativeImage } from "./native-image";
-import { nativeImage } from "./native-image";
+import type { NativeImage } from "./native-image.ts";
+import { nativeImage } from "./native-image.ts";
 
 /** A command's exit code and output. */
 export type Ran = {

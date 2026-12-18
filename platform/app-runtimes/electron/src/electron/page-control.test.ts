@@ -1,8 +1,8 @@
 import { describe, expect, it } from "bun:test";
 import { EventEmitter } from "node:events";
-import { encodePng } from "../png";
-import type { DevToolsEvents, PageCaller, PageMethod } from "./page-control";
-import { createPageControl } from "./page-control";
+import { encodePng } from "../png.ts";
+import type { DevToolsEvents, PageCaller, PageMethod } from "./page-control.ts";
+import { createPageControl } from "./page-control.ts";
 
 /** A page that records what it is asked and answers from `answers`. */
 const fakePage = (answer: (method: PageMethod) => unknown = () => null) => {

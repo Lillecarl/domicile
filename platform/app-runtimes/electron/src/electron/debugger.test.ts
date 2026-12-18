@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
-import { Debugger } from "./debugger";
-import type { PageMethod } from "./page-control";
+import { Debugger } from "./debugger.ts";
+import type { PageMethod } from "./page-control.ts";
 
 /** A debugger on a page that answers from `answer`. */
 const fakeDebugger = (

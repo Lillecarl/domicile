@@ -3,8 +3,8 @@
 // "Message ports" in docs/architecture/ELECTRON-APPS.md.
 
 import { EventEmitter } from "node:events";
-import type { ElectronRequest } from "../engine-wire-types";
-import { toWire } from "./wire-values";
+import type { ElectronRequest } from "../engine-wire-types.ts";
+import { toWire } from "./wire-values.ts";
 
 /** What the host asks the engine for a port shared with a page. */
 export type PortRequest = Extract<

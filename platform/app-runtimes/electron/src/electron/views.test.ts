@@ -1,9 +1,9 @@
 import { describe, expect, it } from "bun:test";
 
-import type { EngineRequest } from "../engine";
-import { encodePng } from "../png";
-import { contextMenuAt, setUp } from "./browser-window-fixture";
-import { nativeImage } from "./native-image";
+import type { EngineRequest } from "../engine.ts";
+import { encodePng } from "../png.ts";
+import { contextMenuAt, setUp } from "./browser-window-fixture.ts";
+import { nativeImage } from "./native-image.ts";
 
 /** Loads `url` in `page`, whose load a test may cut short by closing it. */
 const load = (

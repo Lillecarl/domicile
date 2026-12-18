@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 
-import type { ShowMessageBoxMessage } from "./message-boxes";
-import { boxFor, createMessageBoxes } from "./message-boxes";
+import type { ShowMessageBoxMessage } from "./message-boxes.ts";
+import { boxFor, createMessageBoxes } from "./message-boxes.ts";
 
 describe("boxFor", () => {
   it("passes the app's box on as the engine takes it", () => {
@@ -138,7 +138,7 @@ describe("boxWindow", () => {
   });
 
   it("goes over the window named, else the latest with a page, else none", async () => {
-    const { boxWindow } = await import("./message-boxes");
+    const { boxWindow } = await import("./message-boxes.ts");
     const windows = (...all: ReturnType<typeof window>[]) => ({
       getAllWindows: () => all,
     });

@@ -1,9 +1,9 @@
 import { describe, expect, it } from "bun:test";
 import { EventEmitter } from "node:events";
 
-import type { PortalSettings } from "./appearance";
-import { watchAccentColor, watchAppearance } from "./appearance";
-import type { Appearance } from "./electron/native-theme";
+import type { PortalSettings } from "./appearance.ts";
+import { watchAccentColor, watchAppearance } from "./appearance.ts";
+import type { Appearance } from "./electron/native-theme.ts";
 
 /** A settings portal holding `values`, by "namespace key". */
 const portal = (values: Record<string, unknown>) => {

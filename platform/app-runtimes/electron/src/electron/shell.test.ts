@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
-import { createShell } from "./shell";
+import { createShell } from "./shell.ts";
 
 /** A shell whose commands answer `code` and `output`, recording each. */
 const setUp = (code = 0, output = "") => {

@@ -1,24 +1,29 @@
 // What the host reaches on the desktop itself: commands and the session bus.
 // Thin on purpose; what reads their answers is tested on its own.
 
+import { spawn, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { once } from "node:events";
 import { closeSync, openSync, readFileSync, rmSync } from "node:fs";
+import type { Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { text } from "node:stream/consumers";
 
 import type { MessageBus } from "dbus-next";
 import { Message, MessageType, Variant } from "dbus-next";
-import type { PortalSettings } from "./appearance";
-import { connectBus } from "./bus";
-import type { Ran, RunOptions } from "./electron/clipboard";
+import type { PortalSettings } from "./appearance.ts";
+import { connectBus } from "./bus.ts";
+import type { Ran, RunOptions } from "./electron/clipboard.ts";
 import type {
   ChooserAnswer,
   ChooserMethod,
   ChooserOptions,
-} from "./electron/dialog";
-import type { NotificationsBus } from "./electron/notification";
-import type { SafeStoragePassword } from "./electron/safe-storage";
-import type { Run } from "./electron/shell";
+} from "./electron/dialog.ts";
+import type { NotificationsBus } from "./electron/notification.ts";
+import type { SafeStoragePassword } from "./electron/safe-storage.ts";
+import type { Run } from "./electron/shell.ts";
+import { HOST_NODE_ARGS } from "./host-node-args.ts";
 
 /** A program the runtime runs that it has no reason to run. */
 const refused = (program: string | undefined) =>
@@ -34,44 +39,46 @@ export const runCommand: Run = async ([program, ...args]) => {
   if (program !== "domicile") {
     throw refused(program);
   }
-  const child = Bun.spawn(["domicile", ...args], {
-    stderr: "pipe",
-    stdin: "ignore",
-    stdout: "pipe",
+  const child = spawn("domicile", [...args], {
+    stdio: ["ignore", "pipe", "pipe"],
   });
-  const [code, out, err] = await Promise.all([
-    child.exited,
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
+  const [[code], out, err] = await Promise.all([
+    once(child, "close") as Promise<[number | null]>,
+    text(child.stdout),
+    text(child.stderr),
   ]);
-  return { code, output: `${out}${err}` };
+  return { code: code ?? 1, output: `${out}${err}` };
 };
 
 /**
  * `domicile subscribe displays status`: a line on stdout each time the
  * desktop's displays or lock change.
  */
-export const subscribeDisplaysAndStatus = () =>
-  Bun.spawn(["domicile", "subscribe", "displays", "status"], {
+export const subscribeDisplaysAndStatus = () => {
+  const child = spawn("domicile", ["subscribe", "displays", "status"], {
     stdio: ["ignore", "pipe", "inherit"],
   });
+  // Followed while the app runs, never what keeps it running.
+  child.unref();
+  (child.stdout as Socket).unref();
+  return child;
+};
 
 /**
  * A logind delay lock on `what` for app `who`: `systemd-inhibit` running
  * `cat` on a pipe from this process, so it ends when the host does.
  */
-export const holdDelayLock = (what: string, who: string, why: string) =>
-  Bun.spawn(
-    [
-      "systemd-inhibit",
-      `--what=${what}`,
-      "--mode=delay",
-      `--who=${who}`,
-      `--why=${why}`,
-      "cat",
-    ],
-    { stderr: "inherit", stdin: "pipe", stdout: "ignore" },
+export const holdDelayLock = (what: string, who: string, why: string) => {
+  const child = spawn(
+    "systemd-inhibit",
+    [`--what=${what}`, "--mode=delay", `--who=${who}`, `--why=${why}`, "cat"],
+    { stdio: ["pipe", "ignore", "inherit"] },
   );
+  // Held while the app runs, never what keeps it running.
+  child.unref();
+  (child.stdin as Socket).unref();
+  return child;
+};
 
 /** `org.freedesktop.Notifications` as dbus-next's proxy calls it. */
 type NotificationsProxy = {
@@ -248,7 +255,9 @@ export const chooseFileCommand = (
   options: ChooserOptions,
 ) => [
   process.execPath,
-  join(import.meta.dir, "choose-file.ts"),
+  // The host's own: the sandbox's loader with them.
+  ...HOST_NODE_ARGS,
+  join(import.meta.dirname, "choose-file.ts"),
   address,
   JSON.stringify({ method, options, title }),
 ];
@@ -264,14 +273,16 @@ export const chooseFileSync = (
   title: string,
   options: ChooserOptions,
 ): ChooserAnswer => {
-  const child = Bun.spawnSync(
-    chooseFileCommand(address, method, title, options),
-    {
-      stderr: "pipe",
-      stdout: "pipe",
-    },
+  const [program = "", ...args] = chooseFileCommand(
+    address,
+    method,
+    title,
+    options,
   );
-  if (child.exitCode !== 0) {
+  const child = spawnSync(program, args, {
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  if (child.status !== 0) {
     throw new Error(
       `asking the file chooser portal failed: ${child.stderr.toString().trim()}`,
     );
@@ -285,7 +296,9 @@ export const safeStoragePasswordCommand = (
   application: string,
 ) => [
   process.execPath,
-  join(import.meta.dir, "safe-storage-password.ts"),
+  // The host's own: the sandbox's loader with them.
+  ...HOST_NODE_ARGS,
+  join(import.meta.dirname, "safe-storage-password.ts"),
   address,
   application,
 ];
@@ -299,11 +312,14 @@ export const safeStoragePasswordSync = (
   address: string,
   application: string,
 ): SafeStoragePassword => {
-  const child = Bun.spawnSync(
-    safeStoragePasswordCommand(address, application),
-    { stderr: "pipe", stdout: "pipe" },
+  const [program = "", ...args] = safeStoragePasswordCommand(
+    address,
+    application,
   );
-  if (child.exitCode !== 0) {
+  const child = spawnSync(program, args, {
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  if (child.status !== 0) {
     throw new Error(
       `reading the safe storage password from the Secret Service failed: ${child.stderr.toString().trim()}`,
     );
@@ -314,18 +330,19 @@ export const safeStoragePasswordSync = (
   return { password: password ?? undefined };
 };
 
-/** How {@link ranSync} wires a command's streams. */
+/**
+ * How {@link ranSync} wires a command's streams, as `spawnSync`'s options:
+ * stdin from `input` or none, stdout piped or not, stderr to a file.
+ */
 export type SyncStreams = {
-  /** A descriptor of the file it goes to. */
-  readonly stderr: number;
-  readonly stdin: Uint8Array | "ignore";
-  readonly stdout: "pipe" | "ignore";
+  readonly input: Uint8Array | undefined;
+  readonly stdio: readonly ["pipe" | "ignore", "pipe" | "ignore", number];
 };
 
 /** A finished command, as {@link ranSync} reads it. */
 export type Finished = {
-  readonly exitCode: number | null;
-  readonly stdout?: Buffer | undefined;
+  readonly status: number | null;
+  readonly stdout?: Buffer | null;
 };
 
 /**
@@ -341,16 +358,18 @@ export const ranSync = (
     tmpdir(),
     `electron-host-${process.pid}-${randomUUID()}.stderr`,
   );
-  // Through `fs`, which the sandbox checks: `Bun.file` by name is `native`.
   const stderr = openSync(errors, "w", 0o600);
   try {
     const child = start({
-      stderr,
-      stdin: input ?? "ignore",
-      stdout: output ? "pipe" : "ignore",
+      input,
+      stdio: [
+        input === undefined ? "ignore" : "pipe",
+        output ? "pipe" : "ignore",
+        stderr,
+      ],
     });
     return {
-      code: child.exitCode ?? 1,
+      code: child.status ?? 1,
       stderr: readFileSync(errors, "utf8"),
       stdout: child.stdout ?? Buffer.alloc(0),
     };
@@ -375,34 +394,29 @@ export const runCommandSync = (
   ranSync((streams) => {
     switch (program) {
       case "domicile":
-        return Bun.spawnSync(["domicile", ...args], {
-          stderr: streams.stderr,
-          stdin: streams.stdin,
-          stdout: streams.stdout,
+        return spawnSync("domicile", [...args], {
+          input: streams.input,
+          stdio: [...streams.stdio],
         });
       case "wl-copy":
-        return Bun.spawnSync(["wl-copy", ...args], {
-          stderr: streams.stderr,
-          stdin: streams.stdin,
-          stdout: streams.stdout,
+        return spawnSync("wl-copy", [...args], {
+          input: streams.input,
+          stdio: [...streams.stdio],
         });
       case "wl-paste":
-        return Bun.spawnSync(["wl-paste", ...args], {
-          stderr: streams.stderr,
-          stdin: streams.stdin,
-          stdout: streams.stdout,
+        return spawnSync("wl-paste", [...args], {
+          input: streams.input,
+          stdio: [...streams.stdio],
         });
       case "xdg-mime":
-        return Bun.spawnSync(["xdg-mime", ...args], {
-          stderr: streams.stderr,
-          stdin: streams.stdin,
-          stdout: streams.stdout,
+        return spawnSync("xdg-mime", [...args], {
+          input: streams.input,
+          stdio: [...streams.stdio],
         });
       case "xdg-settings":
-        return Bun.spawnSync(["xdg-settings", ...args], {
-          stderr: streams.stderr,
-          stdin: streams.stdin,
-          stdout: streams.stdout,
+        return spawnSync("xdg-settings", [...args], {
+          input: streams.input,
+          stdio: [...streams.stdio],
         });
       default:
         throw refused(program);

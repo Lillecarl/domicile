@@ -17,8 +17,9 @@
 #   SHA256SUMS
 #
 # Nix is the source of the pins: the engine is the one `nix build .#engine`
-# fetches, bun is the flake's `.#bun`, and nfpm is the flake's nixpkgs'. The
-# packages ship upstream's bun binary, the source of `.#bun`. `bun run turbo`
+# fetches, bun is the flake's `.#bun`, node its `.#domicile-node`, and nfpm is
+# the flake's nixpkgs'. The packages ship upstream's bun and node binaries,
+# the sources of `.#bun` and `.#domicile-node`. `bun run turbo`
 # runs the tools under it on bun (`bunfig.toml`'s `[run] bun`).
 #
 # Builds the workspace in this checkout with `distro/build-workspace.sh`, as
@@ -64,6 +65,7 @@ PATH="$(store_path 'nixpkgs#jq^bin')/bin:$PATH"
 READELF="$(store_path 'nixpkgs#binutils-unwrapped^out')/bin/readelf"
 ENGINE_TARBALL="$(store_path .#engine.src)"
 BUN_ZIP="$(store_path .#bun.src)"
+NODE_TARBALL="$(store_path .#domicile-node.src)"
 
 echo "== the workspace =="
 # No install scripts, as in the flake's `nodeModules`.
@@ -71,15 +73,16 @@ export CI=1 TURBO_TELEMETRY_DISABLED=1
 bun install --frozen-lockfile --ignore-scripts --no-progress
 distro/build-workspace.sh
 
-echo "== the engine and bun =="
-mkdir -p "$WORK/engine" "$WORK/bun"
+echo "== the engine, bun and node =="
+mkdir -p "$WORK/engine" "$WORK/bun" "$WORK/node"
 tar --use-compress-program="$ZSTD_BIN/unzstd" -xf "$ENGINE_TARBALL" -C "$WORK/engine"
 # The tarball holds one directory, with `chrome` directly inside.
 ENGINE="$(echo "$WORK"/engine/*/)"
 "$UNZIP" -q -j "$BUN_ZIP" '*/bun' -d "$WORK/bun"
+tar -xJf "$NODE_TARBALL" -C "$WORK/node" --strip-components=2 --wildcards '*/bin/node'
 
 echo "== the tree =="
-distro/stage.sh "$BINARIES" "$ENGINE" "$WORK/bun/bun" "$ROOT" "$(git rev-parse HEAD)" "$WORK/stage"
+distro/stage.sh "$BINARIES" "$ENGINE" "$WORK/bun/bun" "$WORK/node/node" "$ROOT" "$(git rev-parse HEAD)" "$WORK/stage"
 
 # Each format names the glibc the binaries need: the newest symbol version any
 # staged ELF file uses.

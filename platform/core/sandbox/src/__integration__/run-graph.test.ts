@@ -12,7 +12,11 @@ import { dirname, join } from "node:path";
 import { env } from "node:process";
 
 import { compileGraph } from "../compile-graph";
-import { sandboxedEnv, sandboxedNodeArgs } from "../sandboxed-env";
+import {
+  nodeExecutable,
+  sandboxedEnv,
+  sandboxedNodeArgs,
+} from "../sandboxed-env";
 
 /**
  * A directory holding `files`, by their paths in it, and `links`, each a
@@ -55,7 +59,7 @@ const runSandboxed = async (
   const onNode = sandboxed && RUNTIME === "node";
   const child = Bun.spawn(
     [
-      RUNTIME,
+      RUNTIME === "node" ? nodeExecutable() : "bun",
       ...(onNode ? await sandboxedNodeArgs(root, ["app/main.ts"]) : []),
       ...(entry === undefined ? [] : [join(root, entry)]),
       ...args,

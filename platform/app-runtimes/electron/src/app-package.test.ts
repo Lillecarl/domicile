@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Err, Ok } from "@cprussin/option-result";
 
-import { readAppPackage } from "./app-package";
+import { readAppPackage } from "./app-package.ts";
 
 const appWith = async (manifest: string) => {
   const dir = await mkdtemp(join(tmpdir(), "electron-host-package-"));

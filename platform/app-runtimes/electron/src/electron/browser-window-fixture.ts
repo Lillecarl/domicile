@@ -1,18 +1,18 @@
 // The windows of a test app, on an engine that records what it is sent.
 
 import { EventEmitter } from "node:events";
-import type { Engine, EngineRequest, WindowEvent } from "../engine";
-import { electronPaths } from "../paths";
-import { createApp } from "./app";
-import { createBrowserWindow } from "./browser-window";
-import type { ContextMenuAsked } from "./context-menu";
-import { createIpcMain } from "./ipc-main";
-import { createMenu } from "./menu";
-import { createPermissions } from "./permissions";
-import { createProtocols } from "./protocol";
-import { createSessions } from "./session";
-import { createSessionCalls } from "./session-calls";
-import { createWebRequests } from "./web-request";
+import type { Engine, EngineRequest, WindowEvent } from "../engine.ts";
+import { electronPaths } from "../paths.ts";
+import { createApp } from "./app.ts";
+import { createBrowserWindow } from "./browser-window.ts";
+import type { ContextMenuAsked } from "./context-menu.ts";
+import { createIpcMain } from "./ipc-main.ts";
+import { createMenu } from "./menu.ts";
+import { createPermissions } from "./permissions.ts";
+import { createProtocols } from "./protocol.ts";
+import { createSessions } from "./session.ts";
+import { createSessionCalls } from "./session-calls.ts";
+import { createWebRequests } from "./web-request.ts";
 
 export const setUp = ({ refuse }: { refuse?: (why: string) => never } = {}) => {
   const sent: EngineRequest[] = [];
@@ -23,7 +23,7 @@ export const setUp = ({ refuse }: { refuse?: (why: string) => never } = {}) => {
     exit: (code) => exits.push(code),
     paths: electronPaths({
       env: {},
-      execPath: "/bin/bun",
+      execPath: "/bin/node",
       home: "/home/me",
       productName: "Notes",
       temp: "/tmp",

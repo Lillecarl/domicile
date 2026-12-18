@@ -11,7 +11,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { env } from "node:process";
 import { z } from "zod";
-import { ELECTRON_EVENTS } from "../electron/surface";
+import { ELECTRON_EVENTS } from "../electron/surface.ts";
 
 const EVENTS = join(import.meta.dir, "events.json");
 

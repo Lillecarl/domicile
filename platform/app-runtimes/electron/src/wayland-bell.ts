@@ -3,9 +3,10 @@
 // sounds or looks like. A short-lived client speaks just enough of the wire
 // protocol to bind the bell, ring it once for no window, and see it arrive.
 
+import { createConnection } from "node:net";
 import { isAbsolute, join } from "node:path";
 
-import type { Environment } from "./environment";
+import type { Environment } from "./environment.ts";
 
 const DISPLAY = 1;
 const REGISTRY = 2;
@@ -43,65 +44,56 @@ export const ringBell = (socket: string) =>
   new Promise<void>((resolve, reject) => {
     let pending: Buffer = Buffer.alloc(0);
     let bell: number | undefined;
-    Bun.connect({
-      socket: {
-        close: () => {
-          reject(new Error("the compositor hung up before the bell rang"));
-        },
-        data: (connection, chunk) => {
-          pending = Buffer.concat([pending, chunk]);
-          const { messages, rest } = readMessages(pending);
-          pending = rest;
-          for (const message of messages) {
-            if (message.object === DISPLAY && message.opcode === 0) {
-              reject(
-                new Error(`the compositor refused: ${displayError(message)}`),
-              );
-              connection.end();
-            } else if (message.object === REGISTRY && message.opcode === 0) {
-              const global = readGlobal(message.body);
-              if (global.interface === BELL_INTERFACE) {
-                bell = global.name;
-              }
-            } else if (message.object === LISTED && message.opcode === 0) {
-              if (bell === undefined) {
-                reject(new Error(`the compositor has no ${BELL_INTERFACE}`));
-                connection.end();
-              } else {
-                connection.write(
-                  Buffer.concat([
-                    request(REGISTRY, 0, [
-                      uint(bell),
-                      string(BELL_INTERFACE),
-                      uint(1),
-                      uint(BELL),
-                    ]),
-                    request(BELL, 1, [uint(0)]),
-                    request(BELL, 0, []),
-                    request(DISPLAY, 0, [uint(RUNG)]),
-                  ]),
-                );
-              }
-            } else if (message.object === RUNG && message.opcode === 0) {
-              resolve();
-              connection.end();
-            }
+    const connection = createConnection(socket, () => {
+      connection.write(
+        Buffer.concat([
+          request(DISPLAY, 1, [uint(REGISTRY)]),
+          request(DISPLAY, 0, [uint(LISTED)]),
+        ]),
+      );
+    });
+    connection.on("close", () => {
+      reject(new Error("the compositor hung up before the bell rang"));
+    });
+    connection.on("error", reject);
+    connection.on("data", (chunk: Buffer) => {
+      pending = Buffer.concat([pending, chunk]);
+      const { messages, rest } = readMessages(pending);
+      pending = rest;
+      for (const message of messages) {
+        if (message.object === DISPLAY && message.opcode === 0) {
+          reject(new Error(`the compositor refused: ${displayError(message)}`));
+          connection.end();
+        } else if (message.object === REGISTRY && message.opcode === 0) {
+          const global = readGlobal(message.body);
+          if (global.interface === BELL_INTERFACE) {
+            bell = global.name;
           }
-        },
-        error: (_connection, error) => {
-          reject(error);
-        },
-        open: (connection) => {
-          connection.write(
-            Buffer.concat([
-              request(DISPLAY, 1, [uint(REGISTRY)]),
-              request(DISPLAY, 0, [uint(LISTED)]),
-            ]),
-          );
-        },
-      },
-      unix: socket,
-    }).catch(reject);
+        } else if (message.object === LISTED && message.opcode === 0) {
+          if (bell === undefined) {
+            reject(new Error(`the compositor has no ${BELL_INTERFACE}`));
+            connection.end();
+          } else {
+            connection.write(
+              Buffer.concat([
+                request(REGISTRY, 0, [
+                  uint(bell),
+                  string(BELL_INTERFACE),
+                  uint(1),
+                  uint(BELL),
+                ]),
+                request(BELL, 1, [uint(0)]),
+                request(BELL, 0, []),
+                request(DISPLAY, 0, [uint(RUNG)]),
+              ]),
+            );
+          }
+        } else if (message.object === RUNG && message.opcode === 0) {
+          resolve();
+          connection.end();
+        }
+      }
+    });
   });
 
 /** The whole messages at the start of `bytes`, and what's left of the next. */

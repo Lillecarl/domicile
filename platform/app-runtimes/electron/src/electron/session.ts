@@ -8,21 +8,22 @@ import { randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { isAbsolute } from "node:path";
 
-import type { IncomingPreconnect } from "../engine";
-import type { DisplayMediaRequestHandler } from "./desktop-capturer";
-import { setDisplayMediaRequestHandler } from "./desktop-capturer";
-import type { NetworkEmulationOptions } from "./network-emulation";
-import { createNetworkEmulation } from "./network-emulation";
-import type { PageMethod } from "./page-control";
+import type { IncomingPreconnect } from "../engine.ts";
+import type { DisplayMediaRequestHandler } from "./desktop-capturer.ts";
+import { setDisplayMediaRequestHandler } from "./desktop-capturer.ts";
+import { fetchWithFiles } from "./file-fetch.ts";
+import type { NetworkEmulationOptions } from "./network-emulation.ts";
+import { createNetworkEmulation } from "./network-emulation.ts";
+import type { PageMethod } from "./page-control.ts";
 import type {
   createPermissions,
   PermissionCheckHandler,
   PermissionRequestHandler,
   Permissions,
-} from "./permissions";
-import type { createProtocols, Protocol } from "./protocol";
-import type { ServiceWorkerEvent } from "./service-workers";
-import { createServiceWorkers } from "./service-workers";
+} from "./permissions.ts";
+import type { createProtocols, Protocol } from "./protocol.ts";
+import type { ServiceWorkerEvent } from "./service-workers.ts";
+import { createServiceWorkers } from "./service-workers.ts";
 import type {
   ClearDataOptions,
   ClearStorageDataOptions,
@@ -31,8 +32,8 @@ import type {
   ResolveHostOptions,
   SessionCalls,
   SharedDictionaryIsolationKey,
-} from "./session-calls";
-import type { createWebRequests, WebRequest } from "./web-request";
+} from "./session-calls.ts";
+import type { createWebRequests, WebRequest } from "./web-request.ts";
 
 const partitions = new WeakMap<Session, string>();
 /** What each session's calls are, for learnStoragePath. */
@@ -75,14 +76,19 @@ export class Session extends EventEmitter {
   readonly #calls: SessionCalls;
   readonly #permissions: Permissions;
 
+  readonly protocol: Protocol;
+  readonly webRequest: WebRequest;
+
   constructor(
     partition: string,
-    readonly protocol: Protocol,
-    readonly webRequest: WebRequest,
+    protocol: Protocol,
+    webRequest: WebRequest,
     calls: SessionCalls,
     permissions: Permissions,
   ) {
     super();
+    this.protocol = protocol;
+    this.webRequest = webRequest;
     partitions.set(this, partition);
     sessionCalls.set(this, calls);
     this.cookies = calls.cookies;
@@ -200,7 +206,7 @@ export class Session extends EventEmitter {
         );
       }
     }
-    const response = await fetch(request);
+    const response = await fetchWithFiles(request);
     for (const line of response.headers.getSetCookie()) {
       await this.cookies.set(cookieFrom(request.url, line));
     }

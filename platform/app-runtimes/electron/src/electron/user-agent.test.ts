@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
-import { createUserAgentFallback, electronUserAgent } from "./user-agent";
+import { createUserAgentFallback, electronUserAgent } from "./user-agent.ts";
 
 const engine = {
   chromeVersion: "160.0.8155.0",

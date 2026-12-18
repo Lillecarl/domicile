@@ -49,6 +49,7 @@ Each browser profile's `protections` block ads, trackers, cookie banners and pop
 - Hidden pages unload when memory runs low; see `isDiscarded` and `browser.discard(id)`.
 - Pages animate at the display's full refresh rate on GPUs without vblank interrupts, such as in VMs.
 - Chrome's on-device model service and Gemini extensions no longer run, saving over 100 MB of memory.
+- Electron apps' host runs on Node instead of Bun, opening an app's first window about 0.5 s sooner and using less memory. [Electron apps](architecture/ELECTRON-APPS.md)
 
 ### Package permissions and runtime isolation
 

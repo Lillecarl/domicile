@@ -4,12 +4,12 @@
 import { EventEmitter } from "node:events";
 import { cwd, env as processEnv } from "node:process";
 
-import type { AppPackage } from "../app-package";
-import { Priority, say } from "../journal";
-import type { PathName } from "../paths";
-import { nativeImage } from "./native-image";
-import type { SecondInstance } from "./single-instance";
-import { createSingleInstanceLock } from "./single-instance";
+import type { AppPackage } from "../app-package.ts";
+import { Priority, say } from "../journal.ts";
+import type { PathName } from "../paths.ts";
+import { nativeImage } from "./native-image.ts";
+import type { SecondInstance } from "./single-instance.ts";
+import { createSingleInstanceLock } from "./single-instance.ts";
 
 export type AppOptions = {
   /** The app directory: the mirror's extracted `app.asar`. */
@@ -129,18 +129,33 @@ export class ElectronApp extends EventEmitter {
   #desktopName: string | undefined;
   #lock;
 
+  private readonly appPath: string;
+  private readonly exitWith: (code: number) => void;
+  private readonly pkg: AppPackage;
+  private readonly env: Readonly<Record<string, string | undefined>>;
+  private readonly runSync: NonNullable<AppOptions["runSync"]>;
+  private readonly relaunchWith: NonNullable<AppOptions["relaunch"]>;
+  private readonly hooks: AppHooks;
+
   constructor(
-    private readonly appPath: string,
-    private readonly exitWith: (code: number) => void,
-    private readonly pkg: AppPackage,
+    appPath: string,
+    exitWith: (code: number) => void,
+    pkg: AppPackage,
     paths: Readonly<Record<PathName, string>>,
-    private readonly env: Readonly<Record<string, string | undefined>>,
-    private readonly runSync: NonNullable<AppOptions["runSync"]>,
-    private readonly relaunchWith: NonNullable<AppOptions["relaunch"]>,
-    private readonly hooks: AppHooks,
+    env: Readonly<Record<string, string | undefined>>,
+    runSync: NonNullable<AppOptions["runSync"]>,
+    relaunchWith: NonNullable<AppOptions["relaunch"]>,
+    hooks: AppHooks,
     argv: () => readonly string[],
   ) {
     super();
+    this.appPath = appPath;
+    this.exitWith = exitWith;
+    this.pkg = pkg;
+    this.env = env;
+    this.runSync = runSync;
+    this.relaunchWith = relaunchWith;
+    this.hooks = hooks;
     this.commandLine = commandLine(argv);
     this.#name = pkg.productName;
     this.#paths = new Map(Object.entries(paths));

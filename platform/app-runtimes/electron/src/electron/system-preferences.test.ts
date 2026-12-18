@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
-import { createSystemPreferences } from "./system-preferences";
+import { createSystemPreferences } from "./system-preferences.ts";
 
 describe(createSystemPreferences, () => {
   it("gives the desktop's accent, and says each change to it", () => {

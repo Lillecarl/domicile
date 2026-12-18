@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 
-import type { SessionCallMessage } from "./session-calls";
-import { createSessionCalls } from "./session-calls";
+import type { SessionCallMessage } from "./session-calls.ts";
+import { createSessionCalls } from "./session-calls.ts";
 
 /** A cookie as the engine gives one. */
 const cookie = (name: string) => ({

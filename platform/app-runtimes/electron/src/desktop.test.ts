@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
+import { spawnSync } from "node:child_process";
 
 import type { MessageBus } from "dbus-next";
 import { sessionBus } from "dbus-next";
@@ -7,8 +8,8 @@ import {
   chooseFileCommand,
   ranSync,
   runCommandSync,
-} from "./desktop";
-import { startFakeDesktopBus } from "./desktop-bus.fixture";
+} from "./desktop.ts";
+import { startFakeDesktopBus } from "./desktop-bus.fixture.ts";
 
 describe("the file chooser", () => {
   let desktopBus: Awaited<ReturnType<typeof startFakeDesktopBus>>;
@@ -79,7 +80,10 @@ describe(ranSync, () => {
     expect(
       ranSync(
         (streams) =>
-          Bun.spawnSync(["sh", "-c", "cat; echo oops >&2; exit 3"], streams),
+          spawnSync("sh", ["-c", "cat; echo oops >&2; exit 3"], {
+            input: streams.input,
+            stdio: [...streams.stdio],
+          }),
         {
           input: Buffer.from("hi"),
           output: true,
@@ -93,7 +97,10 @@ describe(ranSync, () => {
 
     const ran = ranSync(
       (streams) =>
-        Bun.spawnSync(["sh", "-c", "sleep 5 & echo served >&2"], streams),
+        spawnSync("sh", ["-c", "sleep 5 & echo served >&2"], {
+          input: streams.input,
+          stdio: [...streams.stdio],
+        }),
       { output: false },
     );
 

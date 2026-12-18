@@ -4,7 +4,7 @@
 // bell for the shell to sound.
 
 import { dirname } from "node:path";
-import { Priority, say } from "../journal";
+import { Priority, say } from "../journal.ts";
 
 /** Runs a command, answering its exit code and what it printed. */
 export type Run = (

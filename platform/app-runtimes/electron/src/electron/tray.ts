@@ -10,9 +10,9 @@ import { EventEmitter } from "node:events";
 import type { MessageBus } from "dbus-next";
 import { interface as dbusInterface, Message, Variant } from "dbus-next";
 
-import type { MenuEntry } from "./menu";
-import type { NativeImage } from "./native-image";
-import { nativeImage } from "./native-image";
+import type { MenuEntry } from "./menu.ts";
+import type { NativeImage } from "./native-image.ts";
+import { nativeImage } from "./native-image.ts";
 
 const ITEM_PATH = "/StatusNotifierItem";
 const MENU_PATH = "/MenuBar";
@@ -160,8 +160,11 @@ type TrayState = {
 
 /** `org.kde.StatusNotifierItem`. */
 class Item extends dbusInterface.Interface {
-  constructor(private readonly state: () => TrayState) {
+  private readonly state: () => TrayState;
+
+  constructor(state: () => TrayState) {
     super("org.kde.StatusNotifierItem");
+    this.state = state;
   }
 
   get Category() {
@@ -285,11 +288,16 @@ Item.configureMembers({
 class DbusMenu extends dbusInterface.Interface {
   revision = 1;
 
+  private readonly entries: () => readonly MenuEntry[];
+  private readonly clicked: (id: number) => void;
+
   constructor(
-    private readonly entries: () => readonly MenuEntry[],
-    private readonly clicked: (id: number) => void,
+    entries: () => readonly MenuEntry[],
+    clicked: (id: number) => void,
   ) {
     super("com.canonical.dbusmenu");
+    this.entries = entries;
+    this.clicked = clicked;
   }
 
   get Version() {

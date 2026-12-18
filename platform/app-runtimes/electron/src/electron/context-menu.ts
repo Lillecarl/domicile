@@ -5,7 +5,7 @@
  * @module
  */
 
-import type { WindowEvent } from "../engine";
+import type { WindowEvent } from "../engine.ts";
 
 /** A context menu the user asked for over a page, as the engine says it. */
 export type ContextMenuAsked = Extract<WindowEvent, { type: "context_menu" }>;

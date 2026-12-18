@@ -15,8 +15,8 @@ import { z } from "zod";
 import {
   ELECTRON_PRELOAD,
   ELECTRON_PRELOAD_PROCESS,
-} from "../electron/surface";
-import { CONSTANT, decidedStubs } from "./stubs";
+} from "../electron/surface.ts";
+import { CONSTANT, decidedStubs } from "./stubs.ts";
 
 const COVERAGE = join(import.meta.dir, "preload-coverage.json");
 const PRELOAD_CC = join(

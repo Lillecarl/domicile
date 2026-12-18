@@ -3,95 +3,90 @@
 // and takes nothing that could change it, so its text here is what the gate
 // pins. The security gate lets no other file hand host power on, lets only
 // main.ts and utility-process-child.ts import this one, and holds these files
-// and the ones this hands that power to (module-hooks.ts, uncaught-errors.ts)
-// for a signature.
+// and the one this hands that power to (uncaught-errors.ts) for a signature.
 
 import type { EventEmitter } from "node:events";
-import * as fs from "node:fs";
-import Module from "node:module";
-import { electronProcess } from "./electron/process";
-import type { Resolver } from "./module-hooks";
-import {
-  createImportResolver,
-  createRegisterHooks,
-  registerModuleHooks,
-} from "./module-hooks";
-import { keepRunningOnUncaughtErrors } from "./uncaught-errors";
+import { registerHooks } from "node:module";
+import { electronProcess } from "./electron/process.ts";
+import { keepRunningOnUncaughtErrors } from "./uncaught-errors.ts";
 
 /**
- * Node's module loader's `_resolveFilename`, which an app's
- * `module.registerHooks` swaps (module-hooks.ts): read and written here, so
- * the sandbox sees that write to what every package shares here.
+ * Where a served module's source finds it, on `process`, which the app shares
+ * with the host: a key no script names by chance.
  */
-const nodeResolver: Resolver = {
-  get _resolveFilename() {
-    return (Module as unknown as Resolver)._resolveFilename;
-  },
-  set _resolveFilename(next) {
-    (Module as unknown as Resolver)._resolveFilename = next;
-  },
-};
+const SERVED = Symbol.for("domicile.electron-host.served-modules");
+
+/** The URL a served module loads from, as `require` or `import` asks for it. */
+const servedUrl = (format: "commonjs" | "module", name: string) =>
+  `domicile-electron:${format}/${encodeURIComponent(name)}`;
 
 /**
- * Gives the app `files` a `node:module` with `registerHooks`, as Node's,
- * and has the hooks resolve through Node's own loader, and answer the
- * files' imports of packages Bun can't find.
+ * Answers the app's `require` and `import` of each of `modules`' names with
+ * its object, as Electron's own `electron` module and its built-ins are
+ * answered, through Node's module hooks; `aliases` send a name to one of
+ * Node's own modules (`original-fs` to `node:fs`). The app's own
+ * `module.registerHooks` chains after these.
  */
-export const giveNodeModuleHooks = (
-  files: readonly string[],
-  warn: (why: string) => void,
+export const serveModules = (
+  modules: Readonly<Record<string, object>>,
+  aliases: Readonly<Record<string, string>>,
 ): void => {
-  const imports = createImportResolver();
-  registerModuleHooks(
-    files,
-    {
-      ...Module,
-      registerHooks: createRegisterHooks(nodeResolver, warn, imports),
-    },
-    imports,
-  );
-};
-
-/**
- * Answers the app's import of `original-fs` with Node's own fs: Electron's
- * fs without its asar reading. The host mirrors the app to plain files, so
- * Node's fs is it.
- */
-export const giveOriginalFs = (): void => {
-  Bun.plugin({
-    name: "original-fs",
-    setup: (build) => {
-      build.module("original-fs", () => ({
-        exports: { ...fs, default: fs },
-        loader: "object",
-      }));
-    },
+  const served = new Map(Object.entries(modules));
+  const named = new Map(Object.entries(aliases));
+  Object.defineProperty(process, SERVED, {
+    value: (name: string) => served.get(name),
   });
-};
-
-/**
- * Answers a utility process's imports as Electron's would: `electron` (and
- * `electron/utility`) with `net`, which VS Code's shared process imports,
- * and `@vscode/native-watchdog` with a stand-in that watches nothing. VS
- * Code's extension host starts that one to exit when its parent goes, and
- * polls its parent itself too; the real one starts a libuv thread, which
- * crashes Bun. Virtual modules of objects, as `original-fs`, never code.
- */
-export const giveUtilityModules = (net: object): void => {
-  Bun.plugin({
-    name: "electron-utility",
-    setup: (build) => {
-      for (const name of ["electron", "electron/utility"]) {
-        build.module(name, () => ({
-          exports: { default: { net }, net },
-          loader: "object",
-        }));
+  registerHooks({
+    load: (url, context, next) => {
+      const match = /^domicile-electron:(commonjs|module)\/(.+)$/.exec(url);
+      const name = decodeURIComponent(match?.[2] ?? "");
+      // Only what the resolve hook below sent here: any other URL is Node's.
+      if (match === null || !served.has(name)) {
+        return next(url, context);
       }
-      const watchdog = { start: (_pid: number) => undefined };
-      build.module("@vscode/native-watchdog", () => ({
-        exports: { ...watchdog, default: watchdog },
-        loader: "object",
-      }));
+      const format = match[1];
+      const value = `process[Symbol.for(${JSON.stringify(SERVED.description)})](${JSON.stringify(name)})`;
+      // Each member its own export, by its name as a string, whatever it is.
+      const members = Object.keys(served.get(name) ?? {})
+        .filter((key) => key !== "default")
+        .map((key, index) => ({
+          key: JSON.stringify(key),
+          local: `m${index}`,
+        }));
+      return format === "commonjs"
+        ? {
+            format: "commonjs",
+            shortCircuit: true,
+            source: `module.exports = ${value};`,
+          }
+        : {
+            format: "module",
+            shortCircuit: true,
+            source: [
+              `const served = ${value};`,
+              "export default served;",
+              ...members.map(
+                ({ key, local }) => `const ${local} = served[${key}];`,
+              ),
+              `export { ${members.map(({ key, local }) => `${local} as ${key}`).join(", ")} };`,
+            ].join("\n"),
+          };
+    },
+    resolve: (specifier, context, next) => {
+      const alias = named.get(specifier);
+      if (alias !== undefined) {
+        return next(alias, context);
+      } else if (served.has(specifier)) {
+        return {
+          shortCircuit: true,
+          url: servedUrl(
+            context.conditions.includes("require") ? "commonjs" : "module",
+            specifier,
+          ),
+        };
+      } else {
+        return next(specifier, context);
+      }
     },
   });
 };

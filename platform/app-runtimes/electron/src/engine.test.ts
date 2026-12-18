@@ -2,10 +2,10 @@ import { afterEach, describe, expect, it } from "bun:test";
 import { EventEmitter } from "node:events";
 import type { Result } from "@cprussin/option-result";
 import { Err, Ok } from "@cprussin/option-result";
-import type { Engine } from "./engine";
-import { connectEngine, connectEngineWhenUp } from "./engine";
-import type { FakeEngine } from "./engine.fixture";
-import { startFakeEngine } from "./engine.fixture";
+import type { FakeEngine } from "./engine.fixture.ts";
+import { startFakeEngine } from "./engine.fixture.ts";
+import type { Engine } from "./engine.ts";
+import { connectEngine, connectEngineWhenUp } from "./engine.ts";
 
 let fake: FakeEngine | undefined;
 

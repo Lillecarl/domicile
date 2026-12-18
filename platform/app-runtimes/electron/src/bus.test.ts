@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
-import { plainSockets } from "./bus";
+import { plainSockets } from "./bus.ts";
 
 describe("plainSockets", () => {
   it("opens each unix path as a plain socket, keeping every other address and parameter", () => {

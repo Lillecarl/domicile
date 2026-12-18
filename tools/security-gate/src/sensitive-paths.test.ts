@@ -59,7 +59,6 @@ describe("sensitivePathFindings", () => {
       "platform/app-runtimes/electron/src/main.ts",
       "platform/app-runtimes/electron/src/utility-process-child.ts",
       "platform/app-runtimes/electron/src/uncaught-errors.ts",
-      "platform/app-runtimes/electron/src/module-hooks.ts",
       "platform/app-runtimes/electron/src/electron/process.ts",
       "platform/core/sandbox/src/host-globals.ts",
       "platform/core/sandbox/src/run-graph.ts",
@@ -224,6 +223,21 @@ describe("sensitivePathFindings", () => {
         { path: "platform/core/engine/engine-release.nix" },
       ]).map((finding) => finding.path),
     ).toEqual(["distro/nix/engine.nix", "platform/core/engine/engine-pin.nix"]);
+  });
+
+  it("flags a change to what picks the shipped node or starts a process with the sandbox's loader", () => {
+    expect(
+      sensitivePathFindings([
+        { path: "distro/nix/node.nix" },
+        { path: "distro/electron-host" },
+        { path: "distro/builder" },
+        { path: "distro/stage.sh" },
+      ]).map((finding) => finding.path),
+    ).toEqual([
+      "distro/nix/node.nix",
+      "distro/electron-host",
+      "distro/builder",
+    ]);
   });
 
   it("lets a change to code-quality configuration through", () => {

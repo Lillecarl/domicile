@@ -23,11 +23,14 @@ its file chooser, safe-storage and utility-process children.
   children inherit it. The loader locks down the intrinsics and runs the entry
   from its graph, in its compartments. Bun's own load of the entry is
   left empty.
-- Under Node, the loader is `node --import=…/loader.ts` instead (in
-  `process.execArgv`, which children Node starts as itself take on), and a
-  `node:module` load hook leaves the entry empty. It runs on the main thread
-  only.
-- A process whose entry has no graph (an Electron app's own Bun scripts,
+- Under Node (the Electron host), the loader is `node --import=…/loader.ts`
+  instead, and a `node:module` load hook leaves the entry empty. It runs on
+  the main thread only. Nothing carries it to a child: the host starts its
+  own with the Node options it copied at start
+  (`platform/app-runtimes/electron/src/host-node-args.ts`), since the app
+  may change `process.execArgv`. A child started without them runs
+  unsandboxed.
+- A process whose entry has no graph (an Electron app's own scripts,
   `bun -e`) runs as Bun runs it.
 
 ## Compartments

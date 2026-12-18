@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
-import { createNativeTheme } from "./native-theme";
+import { createNativeTheme } from "./native-theme.ts";
 
 const LIGHT = { colorScheme: "light", highContrast: false } as const;
 const DARK = { colorScheme: "dark", highContrast: false } as const;

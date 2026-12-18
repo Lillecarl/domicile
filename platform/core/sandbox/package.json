@@ -47,9 +47,10 @@
       },
       "PATH": {
         "files": {
-          "src/run-graph.ts": 1
+          "src/run-graph.ts": 1,
+          "src/sandboxed-env.ts": 1
         },
-        "why": "Read once, before any package runs: each program a compartment starts is pinned to its file on this PATH, so a PATH a package sets later can't swap it."
+        "why": "run-graph.ts reads it once, before any package runs: each program a compartment starts is pinned to its file on this PATH, so a PATH a package sets later can't swap it. sandboxed-env.ts, for tests only, reads it to find Node past the `node` that `bun run` puts first, which is Bun."
       }
     },
     "eval": {
@@ -1145,7 +1146,7 @@
   },
   "scripts": {
     "test:types": "tsc --noEmit",
-    "test:unit": "bun test"
+    "test:unit": "bun test && SANDBOX_TEST_RUNTIME=node bun test src/__integration__"
   },
   "type": "module",
   "version": "0.0.0"

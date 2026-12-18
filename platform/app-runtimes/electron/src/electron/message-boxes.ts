@@ -4,8 +4,8 @@
 // docs/architecture/ELECTRON-APPS.md.
 
 import type { z } from "zod";
-import type { electronEventSchema } from "../engine-wire-schemas";
-import type { ElectronRequest, MessageBoxType } from "../engine-wire-types";
+import type { electronEventSchema } from "../engine-wire-schemas.ts";
+import type { ElectronRequest, MessageBoxType } from "../engine-wire-types.ts";
 
 /** The most buttons the engine takes on one box. */
 export const MOST_BUTTONS = 16;

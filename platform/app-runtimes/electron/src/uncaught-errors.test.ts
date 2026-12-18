@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { EventEmitter } from "node:events";
 
-import { keepRunningOnUncaughtErrors } from "./uncaught-errors";
+import { keepRunningOnUncaughtErrors } from "./uncaught-errors.ts";
 
 /** A process whose uncaught errors are reported into `said`. */
 const setUp = () => {

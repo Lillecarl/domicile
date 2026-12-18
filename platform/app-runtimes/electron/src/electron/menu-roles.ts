@@ -4,7 +4,7 @@
  * @module
  */
 
-import type { Role } from "./menu";
+import type { Role } from "./menu.ts";
 
 /** The Edit menu's roles, which act at the window's page's focus. */
 export type EditRole =

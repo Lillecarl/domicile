@@ -4,8 +4,8 @@
 
 import { readFileSync } from "node:fs";
 
-import type { Bitmap } from "../png";
-import { decodePng, encodePng, pngSize } from "../png";
+import type { Bitmap } from "../png.ts";
+import { decodePng, encodePng, pngSize } from "../png.ts";
 
 type Size = { width: number; height: number };
 type Rectangle = Size & { x: number; y: number };

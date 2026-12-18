@@ -5,8 +5,8 @@
 
 import { EventEmitter } from "node:events";
 import type { z } from "zod";
-import type { electronEventSchema } from "../engine-wire-schemas";
-import type { ElectronRequest } from "../engine-wire-types";
+import type { electronEventSchema } from "../engine-wire-schemas.ts";
+import type { ElectronRequest } from "../engine-wire-types.ts";
 
 /** What the host tells the engine of a download. */
 export type DownloadMessage = Extract<
@@ -56,10 +56,16 @@ class Link {
   #answered = false;
   #canceledEarly = false;
 
+  readonly details: IncomingWillDownload;
+  readonly control: (action: Action) => void;
+
   constructor(
-    readonly details: IncomingWillDownload,
-    readonly control: (action: Action) => void,
-  ) {}
+    details: IncomingWillDownload,
+    control: (action: Action) => void,
+  ) {
+    this.details = details;
+    this.control = control;
+  }
 
   /** What the engine last said of it. */
   get progress(): IncomingDownloadUpdate | undefined {

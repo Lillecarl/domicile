@@ -10,8 +10,6 @@ export type Environment = {
   readonly DBUS_SESSION_BUS_ADDRESS?: string;
   /** The system bus, where logind is, when it isn't D-Bus's usual one. */
   readonly DBUS_SYSTEM_BUS_ADDRESS?: string;
-  /** A utility process's: the app's scripts that import `registerHooks`. */
-  readonly DOMICILE_ELECTRON_MODULE_HOOKS?: string;
   /** The engine's Electron socket, which the desktop names to its apps. */
   readonly DOMICILE_ELECTRON_SOCK?: string;
   /** systemd's `<device>:<inode>` of the journal stream stderr may be. */
@@ -34,7 +32,6 @@ export type Environment = {
 const NAMES = [
   "DBUS_SESSION_BUS_ADDRESS",
   "DBUS_SYSTEM_BUS_ADDRESS",
-  "DOMICILE_ELECTRON_MODULE_HOOKS",
   "DOMICILE_ELECTRON_SOCK",
   "JOURNAL_STREAM",
   "WAYLAND_DISPLAY",
@@ -51,7 +48,6 @@ const processEnvironment = () => {
   const {
     DBUS_SESSION_BUS_ADDRESS,
     DBUS_SYSTEM_BUS_ADDRESS,
-    DOMICILE_ELECTRON_MODULE_HOOKS,
     DOMICILE_ELECTRON_SOCK,
     JOURNAL_STREAM,
     WAYLAND_DISPLAY,
@@ -66,7 +62,6 @@ const processEnvironment = () => {
   return {
     DBUS_SESSION_BUS_ADDRESS,
     DBUS_SYSTEM_BUS_ADDRESS,
-    DOMICILE_ELECTRON_MODULE_HOOKS,
     DOMICILE_ELECTRON_SOCK,
     JOURNAL_STREAM,
     WAYLAND_DISPLAY,

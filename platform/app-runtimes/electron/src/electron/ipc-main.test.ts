@@ -3,9 +3,9 @@ import { EventEmitter } from "node:events";
 
 import type { Result } from "@cprussin/option-result";
 
-import type { IpcSender } from "./ipc-main";
-import { createIpcMain } from "./ipc-main";
-import { MessageChannelMain } from "./message-port-main";
+import type { IpcSender } from "./ipc-main.ts";
+import { createIpcMain } from "./ipc-main.ts";
+import { MessageChannelMain } from "./message-port-main.ts";
 
 const page = () => {
   const sent: [string, unknown[]][] = [];
@@ -225,7 +225,7 @@ describe("the page's webContents", () => {
 
 describe("a page's own webContents.ipc", () => {
   it("hears only its page, and answers that page's invokes ahead of ipcMain", async () => {
-    const { IpcMain } = await import("./ipc-main");
+    const { IpcMain } = await import("./ipc-main.ts");
     const routes = createIpcMain();
     const own = new IpcMain();
     const page = { id: 1, ipc: own, send: () => undefined };

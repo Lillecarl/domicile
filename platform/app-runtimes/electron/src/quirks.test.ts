@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
-import { quirksOf } from "./quirks";
+import { quirksOf } from "./quirks.ts";
 
 describe(quirksOf, () => {
   it("names why an app known to need Node in its pages can't run on the engine", () => {

@@ -5,7 +5,7 @@ import { EventEmitter } from "node:events";
 import type { Result } from "@cprussin/option-result";
 import { Err, Ok } from "@cprussin/option-result";
 
-import type { MessagePortMain } from "./message-port-main";
+import type { MessagePortMain } from "./message-port-main.ts";
 
 /** The page a message came from: its window's `webContents`. */
 export type IpcSender = {

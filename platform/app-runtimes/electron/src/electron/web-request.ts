@@ -3,8 +3,8 @@
 // See "Requests" in docs/architecture/ELECTRON-APPS.md.
 
 import type { z } from "zod";
-import type { electronEventSchema } from "../engine-wire-schemas";
-import type { ElectronRequest, WebRequestEvent } from "../engine-wire-types";
+import type { electronEventSchema } from "../engine-wire-schemas.ts";
+import type { ElectronRequest, WebRequestEvent } from "../engine-wire-types.ts";
 
 /** The webRequest events, by their names on the wire. */
 const events = {

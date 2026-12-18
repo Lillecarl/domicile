@@ -3,7 +3,7 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { ringBell, waylandSocket } from "./wayland-bell";
+import { ringBell, waylandSocket } from "./wayland-bell.ts";
 
 /** A Wayland message: `object`, `opcode`, then its words and strings. */
 const wire = (object: number, opcode: number, args: (number | string)[]) => {

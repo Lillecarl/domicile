@@ -4,86 +4,90 @@
 // the hand-offs (host-hand-offs.ts) between these steps; nothing here gets
 // host power, so the security gate reads this file as any other.
 // First: before any module makes a schema.
-import "./zod-without-eval";
+import "./zod-without-eval.ts";
 
+import { spawn } from "node:child_process";
 import { statSync } from "node:fs";
 import { access, mkdir, readFile } from "node:fs/promises";
 import { homedir, tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
-import { readAppPackage } from "./app-package";
-import { watchAccentColor, watchAppearance } from "./appearance";
-import { connectSystemBus } from "./bus";
+import { readAppPackage } from "./app-package.ts";
+import { watchAccentColor, watchAppearance } from "./appearance.ts";
+import { connectSystemBus } from "./bus.ts";
 import {
   connectDesktop,
   runCommand,
   runCommandSync,
   subscribeDisplaysAndStatus,
-} from "./desktop";
-import { createApp } from "./electron/app";
-import { createAutoUpdater } from "./electron/auto-updater";
-import { createBrowserWindow } from "./electron/browser-window";
-import { ClipboardItem, createClipboard } from "./electron/clipboard";
-import type { InstanceType } from "./electron/complete";
-import { completeElectron, completeInstances } from "./electron/complete";
-import { createCrashReporter } from "./electron/crash-reporter";
-import { desktopCapturer } from "./electron/desktop-capturer";
-import { createDialog } from "./electron/dialog";
-import { createDownloads } from "./electron/downloads";
-import { createGlobalShortcut } from "./electron/global-shortcut";
-import { createIpcMain } from "./electron/ipc-main";
-import type { MenuEntry } from "./electron/menu";
-import { createMenu } from "./electron/menu";
-import type { RoleWindow } from "./electron/menu-roles";
-import { windowRoles } from "./electron/menu-roles";
-import { boxWindow, createMessageBoxes } from "./electron/message-boxes";
+} from "./desktop.ts";
+import { createApp } from "./electron/app.ts";
+import { createAutoUpdater } from "./electron/auto-updater.ts";
+import { createBrowserWindow } from "./electron/browser-window.ts";
+import { ClipboardItem, createClipboard } from "./electron/clipboard.ts";
+import type { InstanceType } from "./electron/complete.ts";
+import { completeElectron, completeInstances } from "./electron/complete.ts";
+import { createCrashReporter } from "./electron/crash-reporter.ts";
+import { desktopCapturer } from "./electron/desktop-capturer.ts";
+import { createDialog } from "./electron/dialog.ts";
+import { createDownloads } from "./electron/downloads.ts";
+import { createGlobalShortcut } from "./electron/global-shortcut.ts";
+import { createIpcMain } from "./electron/ipc-main.ts";
+import type { MenuEntry } from "./electron/menu.ts";
+import { createMenu } from "./electron/menu.ts";
+import type { RoleWindow } from "./electron/menu-roles.ts";
+import { windowRoles } from "./electron/menu-roles.ts";
+import { boxWindow, createMessageBoxes } from "./electron/message-boxes.ts";
 import {
   MessageChannelMain,
   MessagePortMain,
-} from "./electron/message-port-main";
-import { nativeImage } from "./electron/native-image";
-import type { Appearance } from "./electron/native-theme";
-import { createNativeTheme } from "./electron/native-theme";
-import { createNet } from "./electron/net";
-import { closeOnLook, createNotification } from "./electron/notification";
-import { createPermissions } from "./electron/permissions";
-import type { DesktopStatus } from "./electron/power";
-import { createPowerMonitor, createPowerSaveBlocker } from "./electron/power";
-import { createProtocols } from "./electron/protocol";
-import { createSafeStorage, selectBackend } from "./electron/safe-storage";
-import { createSchemeRegistration } from "./electron/schemes";
-import type { ListedDisplay } from "./electron/screen";
-import { createScreen } from "./electron/screen";
-import { createSessions, learnStoragePath } from "./electron/session";
-import { createSessionCalls } from "./electron/session-calls";
-import { createShell } from "./electron/shell";
-import { createSignIns } from "./electron/sign-ins";
-import { createSystemPreferences } from "./electron/system-preferences";
-import { TouchBar } from "./electron/touch-bar";
-import { createContentTracing, createNetLog } from "./electron/tracing";
-import { createTrash } from "./electron/trash";
-import { createTray } from "./electron/tray";
+} from "./electron/message-port-main.ts";
+import { nativeImage } from "./electron/native-image.ts";
+import type { Appearance } from "./electron/native-theme.ts";
+import { createNativeTheme } from "./electron/native-theme.ts";
+import { createNet } from "./electron/net.ts";
+import { closeOnLook, createNotification } from "./electron/notification.ts";
+import { createPermissions } from "./electron/permissions.ts";
+import type { DesktopStatus } from "./electron/power.ts";
+import {
+  createPowerMonitor,
+  createPowerSaveBlocker,
+} from "./electron/power.ts";
+import { createProtocols } from "./electron/protocol.ts";
+import { createSafeStorage, selectBackend } from "./electron/safe-storage.ts";
+import { createSchemeRegistration } from "./electron/schemes.ts";
+import type { ListedDisplay } from "./electron/screen.ts";
+import { createScreen } from "./electron/screen.ts";
+import { createSessions, learnStoragePath } from "./electron/session.ts";
+import { createSessionCalls } from "./electron/session-calls.ts";
+import { createShell } from "./electron/shell.ts";
+import { createSignIns } from "./electron/sign-ins.ts";
+import { createSystemPreferences } from "./electron/system-preferences.ts";
+import { TouchBar } from "./electron/touch-bar.ts";
+import { createContentTracing, createNetLog } from "./electron/tracing.ts";
+import { createTrash } from "./electron/trash.ts";
+import { createTray } from "./electron/tray.ts";
 import {
   createUserAgentFallback,
   electronUserAgent,
-} from "./electron/user-agent";
+} from "./electron/user-agent.ts";
 import {
   createUtilityProcess,
   UtilityProcess,
-} from "./electron/utility-process";
-import { ELECTRON_VERSION } from "./electron/version";
-import { createWebRequests } from "./electron/web-request";
-import { createWebSocket } from "./electron/web-socket";
-import { connectEngine, connectEngineWhenUp } from "./engine";
-import type { Environment } from "./environment";
-import { readEnvironment } from "./environment";
-import { Priority, say } from "./journal";
-import { connectLoginManager } from "./login-manager";
-import { mirrorResources } from "./mirror";
-import { electronPaths } from "./paths";
-import { quirksOf } from "./quirks";
-import { filesImportingHooks } from "./scripts-importing-hooks";
-import { ringBell, waylandSocket } from "./wayland-bell";
+} from "./electron/utility-process.ts";
+import { ELECTRON_VERSION } from "./electron/version.ts";
+import { createWebRequests } from "./electron/web-request.ts";
+import { createWebSocket } from "./electron/web-socket.ts";
+import { connectEngine, connectEngineWhenUp } from "./engine.ts";
+import type { Environment } from "./environment.ts";
+import { readEnvironment } from "./environment.ts";
+import { HOST_NODE_ARGS } from "./host-node-args.ts";
+import { Priority, say } from "./journal.ts";
+import { connectLoginManager } from "./login-manager.ts";
+import { mirrorResources } from "./mirror.ts";
+import { electronPaths } from "./paths.ts";
+import { quirksOf } from "./quirks.ts";
+import { ringBell, waylandSocket } from "./wayland-bell.ts";
 
 /**
  * A window as the app's menus hand it to a click and pop up over: one of its
@@ -106,8 +110,8 @@ const ENGINE_WAIT = 60_000;
 export type PreparedApp = {
   /** The app's resources, mirrored, which its process members name. */
   readonly mirror: string;
-  /** The app's files that import `node:module`'s hooks. */
-  readonly moduleHooks: Awaited<ReturnType<typeof filesImportingHooks>>;
+  /** The `electron` module the app imports. */
+  readonly electron: object;
   /** The app's package, whose `main` runs. */
   readonly pkg: { readonly main: string };
   /** Readies the process for the app's main: its versions, argv and data directory. */
@@ -146,15 +150,13 @@ export const prepareApp = async ([
     if (needsOwnElectron !== undefined) {
       unsupported(`${pkg.productName} ${needsOwnElectron}`);
     }
-    // Read while the host connects to the engine and the desktop, which
-    // answer meanwhile: on an app's first start this reads every script it
-    // ships (VSCodium's 2,400), and the list is wanted only before its main.
-    const moduleHooksFound = filesImportingHooks(mirror);
-    // Not unhandled while it waits: awaited, and so thrown, below.
-    moduleHooksFound.catch(() => undefined);
     const configHome = env.XDG_CONFIG_HOME ?? join(home, ".config");
     // How this host was started, so `app.relaunch` can start it again.
-    const host = [process.execPath, ...process.argv.slice(1, 3)];
+    const host = [
+      process.execPath,
+      ...HOST_NODE_ARGS,
+      ...process.argv.slice(1, 3),
+    ];
     const { app, hooks, markReady, ...appEvents } = createApp({
       appPath,
       env,
@@ -168,7 +170,7 @@ export const prepareApp = async ([
       }),
       pkg,
       relaunch: (relaunchArgs) => {
-        Bun.spawn([...host, ...relaunchArgs], {
+        spawn(host[0] as string, [...host.slice(1), ...relaunchArgs], {
           // biome-ignore lint/style/noProcessEnv: a relaunch runs as this host did
           env: process.env,
           stdio: ["ignore", "inherit", "inherit"],
@@ -297,7 +299,6 @@ export const prepareApp = async ([
       }),
     );
     accent.changed = accentColorChanged;
-    const moduleHooks = await moduleHooksFound;
     const { click, Menu, MenuItem, model } = createMenu<MenuWindow>({
       appName: app.getName,
       focusedWindow: (): MenuWindow | null => BaseWindow.getFocusedWindow(),
@@ -422,8 +423,9 @@ export const prepareApp = async ([
         ),
       ),
       powerSaveBlocker: createPowerSaveBlocker(() => {
-        const inhibitor = Bun.spawn(
-          ["domicile", "inhibit-idle", "--", "sleep", "infinity"],
+        const inhibitor = spawn(
+          "domicile",
+          ["inhibit-idle", "--", "sleep", "infinity"],
           { stdio: ["ignore", "ignore", "inherit"] },
         );
         return { stop: () => inhibitor.kill() };
@@ -469,10 +471,7 @@ export const prepareApp = async ([
         menus: { click, model },
         name: app.getName,
       }),
-      utilityProcess: createUtilityProcess(
-        appEvents.childProcessGone,
-        moduleHooks,
-      ),
+      utilityProcess: createUtilityProcess(appEvents.childProcessGone),
       View,
       WebContentsView,
       WebSocket,
@@ -519,17 +518,6 @@ export const prepareApp = async ([
     closeOnLook(electron.Notification, (listener) =>
       app.on("browser-window-focus", listener),
     );
-    Bun.plugin({
-      name: "electron",
-      setup: (build) => {
-        // `default` for `import electron from "electron"`, which Electron's
-        // CommonJS module answers with the whole module.
-        const exports = { ...electron, default: electron };
-        for (const name of ["electron", "electron/main"]) {
-          build.module(name, () => ({ exports, loader: "object" }));
-        }
-      },
-    });
     return {
       afterMain: () => {
         // Before the app's windows, under the name its main gave it.
@@ -546,8 +534,10 @@ export const prepareApp = async ([
         // apps write there at once: Slack's first local settings did not save.
         await mkdir(app.getPath("userData"), { recursive: true });
       },
+      // `default` for `import electron from "electron"`, which Electron's
+      // CommonJS module answers with the whole module.
+      electron: { ...electron, default: electron },
       mirror,
-      moduleHooks,
       pkg,
     };
   }

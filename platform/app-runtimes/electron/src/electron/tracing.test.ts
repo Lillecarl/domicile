@@ -3,7 +3,7 @@ import { mkdtemp, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { createContentTracing } from "./tracing";
+import { createContentTracing } from "./tracing.ts";
 
 describe(createContentTracing, () => {
   it("takes heap profiling, and a recording still holds nothing", async () => {

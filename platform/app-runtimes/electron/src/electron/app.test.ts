@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 
-import { electronPaths } from "../paths";
-import { createApp } from "./app";
+import { electronPaths } from "../paths.ts";
+import { createApp } from "./app.ts";
 
 const paths = electronPaths({
   env: {},

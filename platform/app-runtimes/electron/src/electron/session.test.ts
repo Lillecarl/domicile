@@ -1,20 +1,20 @@
 import { describe, expect, it } from "bun:test";
 
-import type { PermissionMessage } from "./permissions";
-import { createPermissions } from "./permissions";
-import type { ProtocolRequest } from "./protocol";
-import { createProtocols } from "./protocol";
+import type { PermissionMessage } from "./permissions.ts";
+import { createPermissions } from "./permissions.ts";
+import type { ProtocolRequest } from "./protocol.ts";
+import { createProtocols } from "./protocol.ts";
 import {
   createSessions,
   followNetworkEmulation,
   framePreloadsOf,
   learnStoragePath,
   sessionPartition,
-} from "./session";
-import type { SessionCallMessage } from "./session-calls";
-import { createSessionCalls } from "./session-calls";
-import type { WebRequestMessage } from "./web-request";
-import { createWebRequests } from "./web-request";
+} from "./session.ts";
+import type { SessionCallMessage } from "./session-calls.ts";
+import { createSessionCalls } from "./session-calls.ts";
+import type { WebRequestMessage } from "./web-request.ts";
+import { createWebRequests } from "./web-request.ts";
 
 const setUp = () => {
   const sent: (

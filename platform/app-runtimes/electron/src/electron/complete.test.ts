@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 
-import { completeElectron, completeInstances } from "./complete";
-import { ELECTRON_SURFACE } from "./surface";
+import { completeElectron, completeInstances } from "./complete.ts";
+import { ELECTRON_SURFACE } from "./surface.ts";
 
 const hooks = () => {
   const said: string[] = [];

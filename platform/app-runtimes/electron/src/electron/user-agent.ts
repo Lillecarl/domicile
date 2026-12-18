@@ -1,8 +1,8 @@
 // Electron's user agent: the engine's, naming the app and Electron beside
 // Chrome, as Electron's GetApplicationUserAgent does.
 
-import type { Engine, EngineBrowser } from "../engine";
-import { ELECTRON_VERSION } from "./version";
+import type { Engine, EngineBrowser } from "../engine.ts";
+import { ELECTRON_VERSION } from "./version.ts";
 
 /** The user agent Electron gives the pages of app `name` at `version`. */
 export const electronUserAgent = (

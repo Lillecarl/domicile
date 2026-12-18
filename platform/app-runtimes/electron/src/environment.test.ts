@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
-import { readEnvironment } from "./environment";
+import { readEnvironment } from "./environment.ts";
 
 describe(readEnvironment, () => {
   it("keeps the XDG directories and the engine's socket, and drops the rest", () => {

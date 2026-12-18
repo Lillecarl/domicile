@@ -9,8 +9,8 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import type { RegisteredScheme } from "./schemes";
-import { createSchemeRegistration } from "./schemes";
+import type { RegisteredScheme } from "./schemes.ts";
+import { createSchemeRegistration } from "./schemes.ts";
 
 const dirs: string[] = [];
 afterEach(() => {

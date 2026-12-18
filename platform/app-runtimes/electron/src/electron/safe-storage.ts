@@ -9,7 +9,7 @@
 // hardcoded password with `setUsePlainTextEncryption`.
 
 import { createCipheriv, createDecipheriv, pbkdf2Sync } from "node:crypto";
-import { Priority, say } from "../journal";
+import { Priority, say } from "../journal.ts";
 
 /** The app's Secret Service password, or none when there's no Secret Service. */
 export type SafeStoragePassword = { readonly password: string | undefined };

@@ -6,10 +6,10 @@
 
 import type { EventEmitter } from "node:events";
 import { z } from "zod";
-import type { ElectronRequest, WebRtcIpPolicy } from "../engine-wire-types";
-import { Priority, say } from "../journal";
-import type { NativeImage } from "./native-image";
-import { nativeImage } from "./native-image";
+import type { ElectronRequest, WebRtcIpPolicy } from "../engine-wire-types.ts";
+import { Priority, say } from "../journal.ts";
+import type { NativeImage } from "./native-image.ts";
+import { nativeImage } from "./native-image.ts";
 
 /** What a `page_call` asks of a page, by the engine's names. */
 export type PageMethod =

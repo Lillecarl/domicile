@@ -4,8 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Err, Ok } from "@cprussin/option-result";
 
-import { extractAsar } from "./asar";
-import { writeAsar } from "./asar-fixture";
+import { extractAsar } from "./asar.ts";
+import { writeAsar } from "./asar-fixture.ts";
 
 const scratch = () => mkdtemp(join(tmpdir(), "electron-host-asar-"));
 

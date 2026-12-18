@@ -3,7 +3,7 @@
 // scripts and IPC only in a page's main frame, so the others say who they are
 // and where they are, and nothing more.
 
-import type { WireFrame } from "../engine";
+import type { WireFrame } from "../engine.ts";
 
 /** What a page's main frame needs to stand for the engine's main frame. */
 export type IdentifiedFrame = {
@@ -20,11 +20,15 @@ export class SubFrame<Top> {
   /** Its document went with the main frame's, and it with it. */
   #gone = false;
 
-  constructor(
-    readonly processId: number,
-    readonly routingId: number,
-    readonly top: Top,
-  ) {}
+  readonly processId: number;
+  readonly routingId: number;
+  readonly top: Top;
+
+  constructor(processId: number, routingId: number, top: Top) {
+    this.processId = processId;
+    this.routingId = routingId;
+    this.top = top;
+  }
 
   get url() {
     return this.#url;

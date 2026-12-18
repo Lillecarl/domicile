@@ -2,7 +2,7 @@
 // tell them, from what the engine says of them. See "Windows" in
 // docs/architecture/ELECTRON-APPS.md.
 
-import type { EngineRequest, NavigationEvent, WireFrame } from "../engine";
+import type { EngineRequest, NavigationEvent, WireFrame } from "../engine.ts";
 
 /** The events whose listeners a page's navigation waits for. */
 export const ASKS_BEFORE_NAVIGATING = [

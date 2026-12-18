@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 
-import type { RoleWindow } from "./menu-roles";
-import { windowRoles } from "./menu-roles";
+import type { RoleWindow } from "./menu-roles.ts";
+import { windowRoles } from "./menu-roles.ts";
 
 /** A window that records what its menu's roles asked of it. */
 const recordingWindow = (fullscreen: boolean) => {

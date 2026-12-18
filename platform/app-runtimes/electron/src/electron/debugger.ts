@@ -4,8 +4,8 @@
 // docs/architecture/ELECTRON-APPS.md.
 
 import { EventEmitter } from "node:events";
-import { Priority, say } from "../journal";
-import type { PageCaller } from "./page-control";
+import { Priority, say } from "../journal.ts";
+import type { PageCaller } from "./page-control.ts";
 
 /** The protocol versions Chromium's DevTools speaks. */
 const PROTOCOL_VERSIONS = new Set(["", "1.0", "1.1", "1.2", "1.3"]);
@@ -18,8 +18,11 @@ export class Debugger extends EventEmitter {
   /** The engine attaching the client, while it is attached. */
   #attaching: Promise<unknown> | undefined;
 
-  constructor(readonly call: PageCaller["call"]) {
+  readonly call: PageCaller["call"];
+
+  constructor(call: PageCaller["call"]) {
     super();
+    this.call = call;
   }
 
   readonly isAttached = () => this.#attaching !== undefined;

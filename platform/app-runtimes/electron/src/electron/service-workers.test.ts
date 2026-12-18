@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
-import { createServiceWorkers } from "./service-workers";
-import type { RunningServiceWorker } from "./session-calls";
+import { createServiceWorkers } from "./service-workers.ts";
+import type { RunningServiceWorker } from "./session-calls.ts";
 
 const worker = (version: number): RunningServiceWorker => ({
   render_process_id: 7,

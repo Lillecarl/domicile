@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
-import type { WindowEvent } from "../engine";
-import { setUp } from "./browser-window-fixture";
+import type { WindowEvent } from "../engine.ts";
+import { setUp } from "./browser-window-fixture.ts";
 
 /** What the engine says of window `window`'s page, with its frame's facts. */
 const pageState = (

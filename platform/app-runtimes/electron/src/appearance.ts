@@ -4,7 +4,7 @@
 
 import { z } from "zod";
 
-import type { Appearance } from "./electron/native-theme";
+import type { Appearance } from "./electron/native-theme.ts";
 
 const NAMESPACE = "org.freedesktop.appearance";
 

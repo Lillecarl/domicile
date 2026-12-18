@@ -2,7 +2,7 @@
 // needs, with no image library. Interlaced files and gray below 8 bits are
 // refused, loudly, until an app needs them.
 
-import { deflateSync, inflateSync } from "node:zlib";
+import { crc32, deflateSync, inflateSync } from "node:zlib";
 
 /** A picture, row by row from the top, 4 bytes a pixel: R, G, B, A. */
 export type Bitmap = {
@@ -181,10 +181,7 @@ const chunk = (type: string, data: Uint8Array) => {
   view.setUint32(0, data.length);
   out.set(new TextEncoder().encode(type), 4);
   out.set(data, 8);
-  view.setUint32(
-    8 + data.length,
-    Bun.hash.crc32(out.subarray(4, 8 + data.length)),
-  );
+  view.setUint32(8 + data.length, crc32(out.subarray(4, 8 + data.length)));
   return out;
 };
 

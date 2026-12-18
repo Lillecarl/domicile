@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
-import { TouchBar } from "./touch-bar";
+import { TouchBar } from "./touch-bar.ts";
 
 describe(TouchBar, () => {
   it("keeps the app's items, as Electron's does where there's no Touch Bar", () => {

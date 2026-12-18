@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 
-import { createMenu } from "./menu";
-import { nativeImage } from "./native-image";
+import { createMenu } from "./menu.ts";
+import { nativeImage } from "./native-image.ts";
 
 /** A menu module whose roles record what they did, with no window focused. */
 const setUp = () => {

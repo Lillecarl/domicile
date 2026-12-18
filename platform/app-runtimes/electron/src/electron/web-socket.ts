@@ -1,8 +1,8 @@
 // The stand-in for Electron's main-process `WebSocket` (also `net.WebSocket`):
-// Bun's WebSocket, with Electron's options. With `useSessionCookies` the
+// The runtime's WebSocket, with Electron's options. With `useSessionCookies` the
 // handshake carries the session's cookies, read before it starts, so the
 // socket connects a moment later. Cookies the handshake's answer sets are not
-// kept: Bun doesn't show the answer's headers.
+// kept: the WebSocket API doesn't show the answer's headers.
 
 type Cookie = { readonly name: string; readonly value: string };
 
@@ -177,7 +177,7 @@ export const createWebSocket = <S extends SocketSession>(
       protocols: string | string[] | undefined,
       headers: Record<string, string>,
     ) {
-      // Bun's constructor takes the handshake's headers, as browsers' can't.
+      // Node's (undici's) constructor takes the handshake's headers, as browsers' can't.
       const socket = new globalThis.WebSocket(this.url, {
         headers,
         protocols,

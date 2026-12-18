@@ -10,7 +10,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { createTrash } from "./trash";
+import { createTrash } from "./trash.ts";
 
 const NOW = new Date(2026, 10, 23, 9, 5, 7);
 

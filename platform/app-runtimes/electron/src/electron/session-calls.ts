@@ -6,13 +6,13 @@
 import { EventEmitter } from "node:events";
 import { isAbsolute } from "node:path";
 import { z } from "zod";
-import type { EngineEvent } from "../engine";
+import type { EngineEvent } from "../engine.ts";
 import {
   cookieSchema,
   runningServiceWorkerSchema,
-} from "../engine-wire-schemas";
-import type { ElectronRequest } from "../engine-wire-types";
-import { Priority, say } from "../journal";
+} from "../engine-wire-schemas.ts";
+import type { ElectronRequest } from "../engine-wire-types.ts";
+import { Priority, say } from "../journal.ts";
 
 /** The calls the host makes on a session, by their names on the wire. */
 export type SessionCallMessage = Extract<

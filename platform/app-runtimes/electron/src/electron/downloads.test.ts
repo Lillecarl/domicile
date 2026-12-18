@@ -6,8 +6,8 @@ import type {
   DownloadMessage,
   IncomingDownloadUpdate,
   IncomingWillDownload,
-} from "./downloads";
-import { createDownloads } from "./downloads";
+} from "./downloads.ts";
+import { createDownloads } from "./downloads.ts";
 
 const setUp = () => {
   const sent: DownloadMessage[] = [];

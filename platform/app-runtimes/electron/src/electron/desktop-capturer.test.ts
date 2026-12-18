@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
-import { desktopCapturer } from "./desktop-capturer";
+import { desktopCapturer } from "./desktop-capturer.ts";
 
 describe("desktopCapturer.getSources", () => {
   it("gives one screen source the desktop's picker stands for", async () => {

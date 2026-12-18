@@ -1,9 +1,9 @@
 import { describe, expect, it } from "bun:test";
 import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-
-import type { ProtocolRequest } from "./protocol";
-import { createProtocols } from "./protocol";
+import { fetchWithFiles, fileOf } from "./file-fetch.ts";
+import type { ProtocolRequest } from "./protocol.ts";
+import { createProtocols } from "./protocol.ts";
 
 const setUp = () => {
   const sent: ProtocolRequest[] = [];
@@ -69,12 +69,12 @@ describe(createProtocols, () => {
     ]);
   });
 
-  it("hands the engine a file the handler fetched, with its type and the handler's headers", async () => {
+  it("hands the engine a file the handler fetched with net.fetch, with its type and the handler's headers", async () => {
     const { protocols, sent } = setUp();
     const folder = await mkdtemp(`${tmpdir()}/protocol-`);
     await Bun.write(`${folder}/main.js`, "export {};");
     protocols.forSession("").handle("app", async () => {
-      const fetched = await fetch(`file://${folder}/main.js`);
+      const fetched = await fetchWithFiles(`file://${folder}/main.js`);
       fetched.headers.set("cross-origin-opener-policy", "same-origin");
       return fetched;
     });
@@ -469,7 +469,7 @@ describe("the protocol registrations before protocol.handle", () => {
   });
 
   it("gives each kind of answer as a response", async () => {
-    const { legacyResponse } = await import("./protocol");
+    const { legacyResponse } = await import("./protocol.ts");
 
     const text = await legacyResponse("string", {
       charset: "utf-8",
@@ -489,7 +489,8 @@ describe("the protocol registrations before protocol.handle", () => {
     await writeFile(`${dir}/data.unknown`, "?");
     const page = await legacyResponse("file", `${dir}/index.html`);
     expect(page.headers.get("content-type")).toBe("text/html;charset=utf-8");
-    expect(page.headers.get("content-length")).toBe("22");
+    // The engine reads it, ranges and all, as a file net.fetch answered.
+    expect(fileOf(page)).toBe(`${dir}/index.html`);
     expect(await page.text()).toBe("<title>Element</title>");
     expect(
       (await legacyResponse("file", `${dir}/app.MJS`)).headers.get(

@@ -3,8 +3,8 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import type { SecondInstance } from "./single-instance";
-import { createSingleInstanceLock, LOCK } from "./single-instance";
+import type { SecondInstance } from "./single-instance.ts";
+import { createSingleInstanceLock, LOCK } from "./single-instance.ts";
 
 const launch = (argv: string[]): SecondInstance => ({
   additionalData: { from: argv[0] },

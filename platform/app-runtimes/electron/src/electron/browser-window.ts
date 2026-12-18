@@ -20,39 +20,39 @@ import type {
   WindowEvent,
   WindowRect,
   WireFrame,
-} from "../engine";
-import { Priority, say } from "../journal";
-import type { ElectronApp } from "./app";
-import type { ContextMenuAsked } from "./context-menu";
-import { contextMenuParams } from "./context-menu";
-import { Debugger } from "./debugger";
-import { createFrames, SubFrame } from "./frames";
-import type { createIpcMain } from "./ipc-main";
-import { IpcMain } from "./ipc-main";
-import type { MenuEntry } from "./menu";
-import type { MessagePortMain } from "./message-port-main";
-import { createPagePorts } from "./message-port-main";
-import type { NativeImage } from "./native-image";
+} from "../engine.ts";
+import { Priority, say } from "../journal.ts";
+import type { ElectronApp } from "./app.ts";
+import type { ContextMenuAsked } from "./context-menu.ts";
+import { contextMenuParams } from "./context-menu.ts";
+import { Debugger } from "./debugger.ts";
+import { createFrames, SubFrame } from "./frames.ts";
+import type { createIpcMain } from "./ipc-main.ts";
+import { IpcMain } from "./ipc-main.ts";
+import type { MenuEntry } from "./menu.ts";
+import type { MessagePortMain } from "./message-port-main.ts";
+import { createPagePorts } from "./message-port-main.ts";
+import type { NativeImage } from "./native-image.ts";
 import {
   ASKS_BEFORE_NAVIGATING,
   asksBeforeNavigating,
   takeNavigation,
-} from "./navigation";
+} from "./navigation.ts";
 import type {
   DevToolsEvents,
   PageMethod,
   PrintToPdfOptions,
-} from "./page-control";
-import { createPageControl } from "./page-control";
-import { isPageEvent, PageEvents } from "./page-events";
-import { createPageSaves } from "./page-saves";
-import type { createSessions, Session } from "./session";
+} from "./page-control.ts";
+import { createPageControl } from "./page-control.ts";
+import { isPageEvent, PageEvents } from "./page-events.ts";
+import { createPageSaves } from "./page-saves.ts";
+import type { createSessions, Session } from "./session.ts";
 import {
   followNetworkEmulation,
   framePreloadsOf,
   sessionPartition,
-} from "./session";
-import { allFromWire, allToWire, fromWire, toWire } from "./wire-values";
+} from "./session.ts";
+import { allFromWire, allToWire, fromWire, toWire } from "./wire-values.ts";
 
 type PageControl = ReturnType<typeof createPageControl>;
 type PageSaves = ReturnType<typeof createPageSaves>;
@@ -382,8 +382,11 @@ export const createBrowserWindow = <Menu extends EventEmitter>(
     /** The engine's ids for the frame, once a navigation event names them. */
     #ids: WireFrame | undefined;
 
-    constructor(readonly page: Page) {
+    readonly page: Page;
+
+    constructor(page: Page) {
       super();
+      this.page = page;
     }
 
     readonly identify = (frame: WireFrame) => {
@@ -514,8 +517,11 @@ export const createBrowserWindow = <Menu extends EventEmitter>(
     /** The app's own DevTools client on the page. */
     readonly debugger: Debugger;
 
-    constructor(readonly owner: Page) {
+    readonly owner: Page;
+
+    constructor(owner: Page) {
       super();
+      this.owner = owner;
       Object.assign(this, createPageControl(owner), createPageSaves(owner));
       // The page's own members are made after its webContents.
       this.debugger = new Debugger((method) => owner.call(method));
@@ -2020,12 +2026,11 @@ export const createBrowserWindow = <Menu extends EventEmitter>(
    * picture, which is no webContents of the app's.
    */
   class ViewPage extends Page {
-    constructor(
-      readonly view: View,
-      preferences: WebPreferences,
-      listed: boolean,
-    ) {
+    readonly view: View;
+
+    constructor(view: View, preferences: WebPreferences, listed: boolean) {
       super(preferences, "", true, listed);
+      this.view = view;
       if (listed) {
         this.created();
       }
@@ -2178,8 +2183,11 @@ export const createBrowserWindow = <Menu extends EventEmitter>(
    * `WebContentsView` for it, which the views it holds go over.
    */
   class WindowPageView extends View {
-    constructor(private readonly page: BaseWindow) {
+    private readonly page: BaseWindow;
+
+    constructor(page: BaseWindow) {
       super();
+      this.page = page;
     }
 
     get webContents() {

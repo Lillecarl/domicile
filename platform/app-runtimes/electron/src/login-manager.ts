@@ -7,9 +7,9 @@ import type { MessageBus } from "dbus-next";
 import { Message } from "dbus-next";
 import { z } from "zod";
 
-import { holdDelayLock } from "./desktop";
-import type { LogindSignals, LoginManager } from "./electron/power";
-import { Priority, say } from "./journal";
+import { holdDelayLock } from "./desktop.ts";
+import type { LogindSignals, LoginManager } from "./electron/power.ts";
+import { Priority, say } from "./journal.ts";
 
 /** Why each lock is held, in Electron's words, which `systemd-inhibit --list` shows. */
 const WHY = {

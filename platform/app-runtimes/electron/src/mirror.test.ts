@@ -10,8 +10,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Err } from "@cprussin/option-result";
 
-import { writeAsar } from "./asar-fixture";
-import { mirrorResources } from "./mirror";
+import { writeAsar } from "./asar-fixture.ts";
+import { mirrorResources } from "./mirror.ts";
 
 const install = async () => {
   const dir = await mkdtemp(join(tmpdir(), "electron-host-mirror-"));

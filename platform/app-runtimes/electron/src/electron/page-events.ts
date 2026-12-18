@@ -9,9 +9,9 @@
 
 import type { EventEmitter } from "node:events";
 import { z } from "zod";
-import type { electronEventSchema } from "../engine-wire-schemas";
-import type { ElectronRequest, SyntheticInput } from "../engine-wire-types";
-import { nativeImage } from "./native-image";
+import type { electronEventSchema } from "../engine-wire-schemas.ts";
+import type { ElectronRequest, SyntheticInput } from "../engine-wire-types.ts";
+import { nativeImage } from "./native-image.ts";
 
 /** The lines the engine says of a page here. */
 const PAGE_EVENTS = [
@@ -224,7 +224,7 @@ export class PageEvents {
     if (!contents.listeners("removeListener").includes(this.#removed)) {
       contents.on("removeListener", this.#removed);
     }
-    // Bun's removeAllListeners says nothing of what it removed.
+    // Node's removeAllListeners says nothing of what it removed.
     for (const [, event] of LISTENED) {
       this.#listen(event, 0);
     }

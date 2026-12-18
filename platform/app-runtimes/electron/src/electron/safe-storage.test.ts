@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { spyOnConsoleError } from "@domicile-desktop/test-support/console-error";
 
-import { createSafeStorage, selectBackend } from "./safe-storage";
+import { createSafeStorage, selectBackend } from "./safe-storage.ts";
 
 // "hello", encrypted by `openssl enc -aes-128-cbc` with the IV of sixteen
 // spaces and the PBKDF2-HMAC-SHA1 keys (one round, salt "saltysalt") of

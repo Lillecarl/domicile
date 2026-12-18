@@ -66,6 +66,16 @@ chmod +x "$ENGINE/chrome"
 
 # stage.sh installs the workspace's modules with the bun it ships.
 BUN="$(command -v bun)" || { echo "SKIP: no bun to install the workspace with"; exit 77; }
+# And ships a node for electron-host.
+# The first node on PATH that is Node: `bun run` puts a node that is Bun first.
+NODE=""
+while read -r candidate; do
+  if [ "$(basename "$(readlink -f "$candidate")")" != bun ]; then
+    NODE="$candidate"
+    break
+  fi
+done < <(type -ap node)
+[ -n "$NODE" ] || { echo "SKIP: no node for electron-host to run on"; exit 77; }
 
 # A bun workspace shaped like this repository's, installable offline: its
 # third-party packages are tarballs named by absolute path, which the staged
@@ -112,18 +122,19 @@ manifest tools/testing/support test-support
 put "$WORKSPACE/tools/testing/support/src/preload.ts" test-support
 manifest shells/manganese/shell manganese ',"files":["src/**"],"dependencies":{"@domicile-desktop/sdk":"workspace:*"}'
 put "$WORKSPACE/shells/manganese/shell/src/index.tsx" manganese
-manifest platform/app-runtimes/electron app-host-electron ',"files":["src/**","!src/**/*.test.ts"]'
-# Prints its arguments; `--spawn` starts bun instead, and `--exec-argv` prints
-# the options bun was started with.
-put "$WORKSPACE/platform/app-runtimes/electron/src/main.ts" 'switch (process.argv[2]) {
-  case "--spawn": Bun.spawnSync([process.execPath, "-e", "0"], { stdout: "inherit" }); break;
-  case "--exec-argv": console.log(process.execArgv.includes("--smol")); break;
-  default: console.log(process.argv.slice(1).join(" "));
+manifest platform/app-runtimes/electron app-host-electron ',"type":"module","files":["src/**","!src/**/*.test.ts"]'
+# Prints its runtime and arguments; `--spawn` starts node instead, as the host
+# starts its children: with the options it was started with.
+put "$WORKSPACE/platform/app-runtimes/electron/src/main.ts" 'import { spawnSync } from "node:child_process";
+if (process.argv[2] === "--spawn") {
+  spawnSync(process.execPath, [...process.execArgv, "-e", "0"], { stdio: "inherit" });
+} else {
+  console.log(`${typeof Bun === "undefined" ? "node" : "bun"} ${process.argv.slice(1).join(" ")}`);
 }'
 put "$WORKSPACE/platform/app-runtimes/electron/src/main.test.ts" test
 # Says it ran first, as the real one runs each entry sandboxed.
-manifest platform/core/sandbox sandbox ',"files":["src/**","!src/**/*.test.ts"]'
-put "$WORKSPACE/platform/core/sandbox/src/loader.ts" 'console.log(`preloaded ${import.meta.path}`);'
+manifest platform/core/sandbox sandbox ',"type":"module","files":["src/**","!src/**/*.test.ts"]'
+put "$WORKSPACE/platform/core/sandbox/src/loader.ts" 'console.log(`preloaded ${import.meta.filename}`);'
 # Writes a graph for each entry it was given, where the real one does.
 put "$WORKSPACE/platform/core/sandbox/src/compile.ts" \
   'for (const entry of process.argv.slice(3)) await Bun.write(`${process.argv[2]}/sandbox-graphs/${entry}.json`, "{}");'
@@ -157,7 +168,7 @@ put "$WORKSPACE/platform/core/launch/Cargo.toml" ''
 STAGE="$WORK/stage"
 REV=0123456789abcdef0123456789abcdef01234567
 echo "a stage from complete inputs"
-if out="$("$STAGE_SH" "$BINARIES" "$ENGINE" "$BUN" "$WORKSPACE" "$REV" "$STAGE" 2>&1)"; then
+if out="$("$STAGE_SH" "$BINARIES" "$ENGINE" "$BUN" "$NODE" "$WORKSPACE" "$REV" "$STAGE" 2>&1)"; then
   ok "stage.sh succeeds"
 else
   fail "stage.sh succeeds" "$out"
@@ -210,16 +221,17 @@ echo "the builder runs the bundled bun against the bundled workspace, sandboxed"
 expect "the builder's command line" \
   "$(printf '%s\n%s' "$PRELOADED" "$LIBEXEC/workspace/tools/builder/src/main.ts --domicile $LIBEXEC/workspace --entry desk.tsx")" \
   "$("$LIBEXEC/builder" --entry desk.tsx 2>&1)"
-echo "electron-host runs the bundled bun against the bundled workspace, sandboxed"
+echo "electron-host runs the bundled node against the bundled workspace, sandboxed"
 expect "electron-host's command line" \
-  "$(printf '%s\n%s' "$PRELOADED" "$LIBEXEC/workspace/platform/app-runtimes/electron/src/main.ts /opt/Slack/resources -u")" \
+  "$(printf '%s\n%s' "$PRELOADED" "node $LIBEXEC/workspace/platform/app-runtimes/electron/src/main.ts /opt/Slack/resources -u")" \
   "$("$LIBEXEC/electron-host" /opt/Slack/resources -u 2>&1)"
-expect "the processes they start inherit the loader" \
+expect "the processes it starts with its options get the loader" \
   "$PRELOADED" \
   "$("$LIBEXEC/electron-host" --spawn 2>&1 | sed -n 2p)"
-expect "with the caller's own bun options" true \
-  "$(BUN_OPTIONS=--smol "$LIBEXEC/electron-host" --exec-argv 2>&1 | sed -n 2p)"
-expect "a graph for each Bun process the workspace ships" \
+[ -x "$LIBEXEC/node" ] && cmp -s "$NODE" "$LIBEXEC/node" &&
+  ok "the node electron-host runs on is installed" ||
+  fail "the node electron-host runs on is installed" "no $LIBEXEC/node, or not $NODE"
+expect "a graph for each process the workspace ships" \
   "$(printf '%s\n' platform/app-runtimes/electron/src/choose-file.ts platform/app-runtimes/electron/src/main.ts platform/app-runtimes/electron/src/safe-storage-password.ts platform/app-runtimes/electron/src/utility-process-child.ts tools/builder/src/main.ts)" \
   "$(cd "$LIBEXEC/workspace/sandbox-graphs" 2>&1 && find . -name '*.json' | sed 's|^\./||; s|\.json$||' | LC_ALL=C sort)"
 SHIPPED="$LIBEXEC/workspace"
@@ -250,7 +262,7 @@ expect "every package carries the commit's version" "0.0.0-alpha-0123456789ab" \
   "$(versions "$SHIPPED")"
 
 echo "a release ships the versions the workspace holds"
-if out="$(DOMICILE_RELEASE=1 "$STAGE_SH" "$BINARIES" "$ENGINE" "$BUN" "$WORKSPACE" "$REV" "$WORK/release" 2>&1)"; then
+if out="$(DOMICILE_RELEASE=1 "$STAGE_SH" "$BINARIES" "$ENGINE" "$BUN" "$NODE" "$WORKSPACE" "$REV" "$WORK/release" 2>&1)"; then
   expect "every package carries its own version" 0.0.0 \
     "$(versions "$WORK/release/usr/libexec/domicile/workspace")"
   expect "libexec/domicile/version names the version and commit" \
@@ -328,7 +340,7 @@ MODULES="$WORK/modules"
 # Marks these modules, which a second install would not have.
 put "$MODULES/given" given
 if out="$(DOMICILE_PREFIX="$FLAKE_OUT" DOMICILE_LINK_ENGINE=1 DOMICILE_WORKSPACE_MODULES="$MODULES" \
-  "$STAGE_SH" "$BINARIES" "$ENGINE" "$BUN" "$WORKSPACE" "$REV" "$WORK/flake" 2>&1)"; then
+  "$STAGE_SH" "$BINARIES" "$ENGINE" "$BUN" "$NODE" "$WORKSPACE" "$REV" "$WORK/flake" 2>&1)"; then
   FLAKE_TREE="$WORK/flake$FLAKE_OUT"
   [ -x "$FLAKE_TREE/bin/domicile" ] &&
     ok "the tree is under the prefix" ||
@@ -371,12 +383,15 @@ refused() { # what, needle, stage.sh arguments...
 
 mv "$BINARIES/domicile-app-host" "$WORK/held"
 refused "a missing binary is named" domicile-app-host \
-  "$BINARIES" "$ENGINE" "$BUN" "$WORKSPACE" "$REV"
+  "$BINARIES" "$ENGINE" "$BUN" "$NODE" "$WORKSPACE" "$REV"
 mv "$WORK/held" "$BINARIES/domicile-app-host"
+
+refused "a missing node is named" node \
+  "$BINARIES" "$ENGINE" "$BUN" "$WORK/no-node" "$WORKSPACE" "$REV"
 
 rm "$ENGINE/libdomicile_engine.so"
 refused "an engine without its library is named" libdomicile_engine.so \
-  "$BINARIES" "$ENGINE" "$BUN" "$WORKSPACE" "$REV"
+  "$BINARIES" "$ENGINE" "$BUN" "$NODE" "$WORKSPACE" "$REV"
 
 if [ "$FAILED" -gt 0 ]; then
   echo "$FAILED failed"

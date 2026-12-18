@@ -1,8 +1,8 @@
 import { describe, expect, it } from "bun:test";
 import { EventEmitter } from "node:events";
 
-import type { Certificate, IncomingSignIn, SignInMessage } from "./sign-ins";
-import { createSignIns } from "./sign-ins";
+import type { Certificate, IncomingSignIn, SignInMessage } from "./sign-ins.ts";
+import { createSignIns } from "./sign-ins.ts";
 
 /** A certificate as the engine sends one, without its issuer's. */
 type WireCertificate = Extract<

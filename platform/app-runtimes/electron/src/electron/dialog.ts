@@ -6,7 +6,10 @@
 import { basename, dirname, isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import type { MessageBoxOptions, MessageBoxReturnValue } from "./message-boxes";
+import type {
+  MessageBoxOptions,
+  MessageBoxReturnValue,
+} from "./message-boxes.ts";
 
 /** A portal option's D-Bus signature and value. */
 export type ChooserOption = readonly [signature: string, value: unknown];

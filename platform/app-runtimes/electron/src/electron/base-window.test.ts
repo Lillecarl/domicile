@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 
-import type { EngineRequest } from "../engine";
-import { setUp } from "./browser-window-fixture";
+import type { EngineRequest } from "../engine.ts";
+import { setUp } from "./browser-window-fixture.ts";
 
 /** Loads `url` in `page`, whose load a test may cut short by closing it. */
 const load = (

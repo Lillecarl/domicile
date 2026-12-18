@@ -3,7 +3,7 @@
 
 import { writeFile } from "node:fs/promises";
 import { z } from "zod";
-import type { PageCaller } from "./page-control";
+import type { PageCaller } from "./page-control.ts";
 
 /** Writes `data` to the file at `path`. */
 type WriteFile = (path: string, data: string) => Promise<void>;

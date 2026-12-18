@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
-import { electronPaths } from "./paths";
+import { electronPaths } from "./paths.ts";
 
 const home = "/home/me";
 

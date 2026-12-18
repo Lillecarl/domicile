@@ -4,8 +4,8 @@
 // Wayland, where the ScreenCast portal picks. See "Desktop pieces" in
 // docs/architecture/ELECTRON-APPS.md.
 
-import type { NativeImage } from "./native-image";
-import { nativeImage } from "./native-image";
+import type { NativeImage } from "./native-image.ts";
+import { nativeImage } from "./native-image.ts";
 
 export type SourceType = "screen" | "window";
 

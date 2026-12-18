@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 
-import type { IncomingWebRequest, WebRequestMessage } from "./web-request";
-import { createWebRequests, matchesUrlPattern } from "./web-request";
+import type { IncomingWebRequest, WebRequestMessage } from "./web-request.ts";
+import { createWebRequests, matchesUrlPattern } from "./web-request.ts";
 
 const setUp = () => {
   const sent: WebRequestMessage[] = [];

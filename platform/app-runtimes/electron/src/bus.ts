@@ -16,7 +16,7 @@ export const connectSystemBus = (address: string | undefined): MessageBus =>
 
 /**
  * `address` with each `unix:path=` as `unix:socket=`, which dbus-next opens
- * with Bun's own sockets. For `path` it first loads usocket, a native addon
+ * with plain Node sockets. For `path` it first loads usocket, a native addon
  * for passing file descriptors, which nothing here does: the sandbox gives a
  * dependency no native code (docs/architecture/RUNTIME-SANDBOX.md).
  */

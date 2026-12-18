@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, it } from "bun:test";
 
-import { createWebSocket } from "./web-socket";
+import { createWebSocket } from "./web-socket.ts";
 
 /** Echoes each message, and first says the handshake's headers. */
 const server = Bun.serve<{

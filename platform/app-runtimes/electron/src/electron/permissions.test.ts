@@ -3,8 +3,8 @@ import { describe, expect, it } from "bun:test";
 import type {
   IncomingPermissionRequest,
   PermissionMessage,
-} from "./permissions";
-import { createPermissions } from "./permissions";
+} from "./permissions.ts";
+import { createPermissions } from "./permissions.ts";
 
 const setUp = () => {
   const sent: PermissionMessage[] = [];

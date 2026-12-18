@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import type { EventEmitter } from "node:events";
-import type { WindowEvent, WireFrame } from "../engine";
-import { setUp } from "./browser-window-fixture";
+import type { WindowEvent, WireFrame } from "../engine.ts";
+import { setUp } from "./browser-window-fixture.ts";
 
 /** A window whose first page is loading, with what it sent forgotten. */
 const opened = () => {

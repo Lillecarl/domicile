@@ -8,10 +8,10 @@ import { spawn } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { constants } from "node:os";
 import type { Readable } from "node:stream";
-
-import type { ChildProcessGoneDetails } from "./app";
-import type { MessagePortMain } from "./message-port-main";
-import { createLinkedPorts } from "./message-port-main";
+import { HOST_NODE_ARGS } from "../host-node-args.ts";
+import type { ChildProcessGoneDetails } from "./app.ts";
+import type { MessagePortMain } from "./message-port-main.ts";
+import { createLinkedPorts } from "./message-port-main.ts";
 
 /** What the host and a utility process tell each other over their channel. */
 export type UtilityMessage =
@@ -55,9 +55,6 @@ type Child = ChildProcess & {
   on(event: "error", listener: (error: Error) => void): Child;
 };
 
-/** Where the child finds the app's scripts that import `registerHooks`. */
-export const MODULE_HOOKS_VARIABLE = "DOMICILE_ELECTRON_MODULE_HOOKS";
-
 const childModule = new URL("../utility-process-child.ts", import.meta.url)
   .pathname;
 
@@ -69,16 +66,12 @@ export class UtilityProcess extends EventEmitter {
   /** What the app sent before the child listened, in order. */
   #waiting: UtilityMessage[] | undefined = [];
 
-  /**
-   * `gone` hears how the process went, when it didn't finish cleanly.
-   * `moduleHooks` are the app's scripts that import `registerHooks`.
-   */
+  /** `gone` hears how the process went, when it didn't finish cleanly. */
   constructor(
     modulePath: string,
     args: string[],
     options: ForkOptions,
     gone: (details: ChildProcessGoneDetails) => void,
-    moduleHooks: readonly string[],
   ) {
     super();
     let next = 1;
@@ -92,24 +85,26 @@ export class UtilityProcess extends EventEmitter {
       },
       () => `p${next++}`,
     );
-    this.#child = <Child>(
-      spawn(
-        process.execPath,
-        [...(options.execArgv ?? []), childModule, modulePath, ...args],
-        {
-          cwd: options.cwd,
-          // No env inherits the host's, as Electron's default does.
-          env: {
-            // biome-ignore lint/style/noProcessEnv: the app's environment, which Electron's utility processes inherit
-            ...(options.env ?? process.env),
-            [MODULE_HOOKS_VARIABLE]: JSON.stringify(moduleHooks),
-          },
-          // Structured clone, as Electron's ports carry.
-          serialization: "advanced",
-          stdio: stdioOf(options.stdio ?? "inherit"),
-        },
-      )
-    );
+    this.#child = spawn(
+      process.execPath,
+      [
+        // The host's own: the sandbox's loader with them.
+        ...HOST_NODE_ARGS,
+        ...(options.execArgv ?? []),
+        childModule,
+        modulePath,
+        ...args,
+      ],
+      {
+        cwd: options.cwd,
+        // No env inherits the host's, as Electron's default does.
+        // biome-ignore lint/style/noProcessEnv: the app's environment, which Electron's utility processes inherit
+        env: options.env ?? process.env,
+        // Structured clone, as Electron's ports carry.
+        serialization: "advanced",
+        stdio: stdioOf(options.stdio ?? "inherit"),
+      },
+    ) as Child;
     this.#child.on("spawn", () => this.emit("spawn"));
     this.#child.on("message", (message: UtilityMessage) => {
       switch (message.kind) {
@@ -231,8 +226,7 @@ const reasonOf = (
  */
 export const createUtilityProcess = (
   gone: (details: ChildProcessGoneDetails) => void,
-  moduleHooks: readonly string[],
 ) => ({
   fork: (modulePath: string, args: string[] = [], options: ForkOptions = {}) =>
-    new UtilityProcess(modulePath, args, options, gone, moduleHooks),
+    new UtilityProcess(modulePath, args, options, gone),
 });

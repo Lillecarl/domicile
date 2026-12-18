@@ -5,9 +5,9 @@
 
 import { EventEmitter } from "node:events";
 
-import type { EngineEvent } from "../engine";
-import { Priority, say } from "../journal";
-import type { RunningServiceWorker } from "./session-calls";
+import type { EngineEvent } from "../engine.ts";
+import { Priority, say } from "../journal.ts";
+import type { RunningServiceWorker } from "./session-calls.ts";
 
 /** A change to a session's service workers, as the engine says it. */
 export type ServiceWorkerEvent = Extract<

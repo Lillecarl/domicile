@@ -7,7 +7,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { z } from "zod";
-import type { CustomScheme } from "./protocol";
+import type { CustomScheme } from "./protocol.ts";
 
 /** One of the apps' own schemes the engine registered, as `ready` names it. */
 export type RegisteredScheme = {

@@ -1,11 +1,12 @@
 // The stand-in for Electron's `net`: requests from the main process, with
-// Bun's `fetch`, which goes out as Electron's `net` does.
+// the host's `fetch`, which goes out as Electron's `net` does.
 
 import { lookup } from "node:dns/promises";
 import { EventEmitter } from "node:events";
 import { Readable } from "node:stream";
 
-import { isOnline } from "./online";
+import { fetchWithFiles } from "./file-fetch.ts";
+import { isOnline } from "./online.ts";
 
 type RequestOptions = {
   readonly method?: string;
@@ -253,7 +254,7 @@ const defaultPort = (protocol: string) => (protocol === "https:" ? 443 : 80);
 
 /** Electron's `net`, whose `WebSocket` is the host's (see web-socket.ts). */
 export const createNet = <W>(WebSocket: W) => ({
-  fetch: (input: string | Request, init?: RequestInit) => fetch(input, init),
+  fetch: fetchWithFiles,
   isOnline: () => isOnline(),
   get online() {
     return isOnline();

@@ -4,8 +4,8 @@
 // docs/architecture/ELECTRON-APPS.md.
 
 import type { z } from "zod";
-import type { electronEventSchema } from "../engine-wire-schemas";
-import type { ElectronRequest } from "../engine-wire-types";
+import type { electronEventSchema } from "../engine-wire-schemas.ts";
+import type { ElectronRequest } from "../engine-wire-types.ts";
 
 /** What the host tells the engine of a session's permission requests. */
 export type PermissionMessage = Extract<

@@ -1,10 +1,10 @@
 import { describe, expect, it } from "bun:test";
-import type { EngineRequest, WindowEvent } from "../engine";
-import { createBrowserWindow } from "./browser-window";
-import { contextMenuAt, setUp } from "./browser-window-fixture";
-import type { MenuEntry } from "./menu";
-import type { MessagePortMain } from "./message-port-main";
-import { MessageChannelMain } from "./message-port-main";
+import type { EngineRequest, WindowEvent } from "../engine.ts";
+import { createBrowserWindow } from "./browser-window.ts";
+import { contextMenuAt, setUp } from "./browser-window-fixture.ts";
+import type { MenuEntry } from "./menu.ts";
+import type { MessagePortMain } from "./message-port-main.ts";
+import { MessageChannelMain } from "./message-port-main.ts";
 
 describe(createBrowserWindow, () => {
   it("opens a window in the app's own session unless it names another", () => {

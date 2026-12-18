@@ -3,12 +3,12 @@ import type {
   LinkedPortRequest,
   MessagePortMain,
   PortRequest,
-} from "./message-port-main";
+} from "./message-port-main.ts";
 import {
   createLinkedPorts,
   createPagePorts,
   MessageChannelMain,
-} from "./message-port-main";
+} from "./message-port-main.ts";
 
 /** Resolves with the data of the next message on `port`. */
 const nextMessage = (port: MessagePortMain) =>

@@ -3,11 +3,11 @@ import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import type { MessageBus } from "dbus-next";
 import { sessionBus, Variant } from "dbus-next";
 
-import { startFakeDesktopBus } from "../desktop-bus.fixture";
-import { encodePng } from "../png";
-import { createMenu } from "./menu";
-import { nativeImage } from "./native-image";
-import { createTray, dbusmenuLabel, layoutOf, pixmapsOf } from "./tray";
+import { startFakeDesktopBus } from "../desktop-bus.fixture.ts";
+import { encodePng } from "../png.ts";
+import { createMenu } from "./menu.ts";
+import { nativeImage } from "./native-image.ts";
+import { createTray, dbusmenuLabel, layoutOf, pixmapsOf } from "./tray.ts";
 
 /** 2x1: opaque red, then half-clear blue. */
 const RED_BLUE = nativeImage.createFromBuffer(

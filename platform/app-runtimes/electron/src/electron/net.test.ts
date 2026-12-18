@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, it } from "bun:test";
 
-import { createNet } from "./net";
+import { createNet } from "./net.ts";
 
 const net = createNet(undefined);
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { deflateSync } from "node:zlib";
 
-import { decodePng, encodePng, pngSize } from "./png";
+import { decodePng, encodePng, pngSize } from "./png.ts";
 
 /** A 2x2 picture: red, green / blue, half-clear white. */
 const PICTURE = {

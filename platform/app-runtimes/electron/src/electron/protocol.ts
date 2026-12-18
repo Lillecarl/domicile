@@ -2,14 +2,12 @@
 // requests its pages make, answered over the engine. See "Requests" in
 // docs/architecture/ELECTRON-APPS.md.
 
-import { createReadStream } from "node:fs";
-import { stat } from "node:fs/promises";
-import { extname, isAbsolute, join, relative, sep } from "node:path";
-import { Readable } from "node:stream";
+import { isAbsolute, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { z } from "zod";
-import type { electronEventSchema } from "../engine-wire-schemas";
-import type { ElectronRequest } from "../engine-wire-types";
+import type { electronEventSchema } from "../engine-wire-schemas.ts";
+import type { ElectronRequest } from "../engine-wire-types.ts";
+import { fileOf, fileResponse } from "./file-fetch.ts";
 
 /** What the host asks the engine about a session's protocols. */
 export type ProtocolRequest = Extract<
@@ -293,10 +291,6 @@ const respond = async (
     send({ error: whyFailed(error), request, type: "protocol_response" });
     return;
   }
-  // Before the body: Bun drops the Content-Type it gives a file's or a
-  // Blob's response, as `fetch` of a `file:` URL answers, once `body` is
-  // read. VS Code answers its pages' scripts so, and a module script with no
-  // Content-Type fails strict MIME checking.
   const headers = headerPairs(response.headers);
   const file = fetchedFile(response);
   if (response.type === "error") {
@@ -347,13 +341,11 @@ const respond = async (
 };
 
 /**
- * The file a handler's response is, unchanged, when it is `fetch`'s whole
- * answer for a `file:` URL: only `fetch` gives a response its URL.
+ * The file a handler's response is, when it is `net.fetch`'s whole answer
+ * for a `file:` URL, unread.
  */
 const fetchedFile = (response: Response) =>
-  response.status === 200 && response.url.startsWith("file:")
-    ? fileURLToPath(response.url)
-    : undefined;
+  response.status === 200 && !response.bodyUsed ? fileOf(response) : undefined;
 
 /** A response's headers as pairs, each Set-Cookie its own. */
 const headerPairs = (headers: Headers): [string, string][] => [
@@ -406,53 +398,6 @@ const isStream = (value: unknown): value is NodeJS.ReadableStream =>
 const statusOfError = (error: number) =>
   error === -6 || error === -10 ? 404 : 500;
 
-/**
- * A served file's type by its extension, as Bun's `Bun.file(path).type` gives
- * it, for the kinds a page loads. Any other is left for Chromium to sniff.
- */
-const FILE_TYPES: Readonly<Record<string, string>> = {
-  aac: "audio/x-aac",
-  apng: "image/apng",
-  avif: "image/avif",
-  bmp: "image/x-ms-bmp",
-  cjs: "text/javascript;charset=utf-8",
-  css: "text/css;charset=utf-8",
-  csv: "text/csv",
-  flac: "audio/x-flac",
-  gif: "image/gif",
-  htm: "text/html;charset=utf-8",
-  html: "text/html;charset=utf-8",
-  ico: "image/x-icon",
-  jpeg: "image/jpeg",
-  jpg: "image/jpeg",
-  js: "text/javascript;charset=utf-8",
-  json: "application/json;charset=utf-8",
-  m4a: "audio/x-m4a",
-  map: "application/json;charset=utf-8",
-  md: "text/markdown",
-  mjs: "text/javascript;charset=utf-8",
-  mov: "video/quicktime",
-  mp3: "audio/mpeg",
-  mp4: "video/mp4",
-  ogg: "audio/ogg",
-  opus: "audio/ogg",
-  otf: "font/otf",
-  pdf: "application/pdf",
-  png: "image/png",
-  svg: "image/svg+xml",
-  ttf: "font/ttf",
-  txt: "text/plain;charset=utf-8",
-  wasm: "application/wasm",
-  wav: "audio/x-wav",
-  webm: "video/webm",
-  webmanifest: "application/manifest+json",
-  webp: "image/webp",
-  woff: "font/woff",
-  woff2: "font/woff2",
-  xhtml: "application/xhtml+xml",
-  xml: "application/xml",
-};
-
 /** The `Response` a legacy handler's answer of `kind` stands for. */
 export const legacyResponse = async (
   kind: LegacyKind,
@@ -493,21 +438,9 @@ export const legacyResponse = async (
     if (path === undefined) {
       return new Response(null, { status: 404 });
     }
-    // Through `fs`, which the sandbox checks: `Bun.file` by name is `native`.
-    const stats = await stat(path).catch(() => undefined);
-    if (stats === undefined || !stats.isFile()) {
-      return new Response(null, { status: 404 });
-    }
-    if (!headers.has("content-length")) {
-      headers.set("content-length", String(stats.size));
-    }
-    const type = FILE_TYPES[extname(path).slice(1).toLowerCase()];
-    if (!headers.has("content-type") && type !== undefined) {
-      headers.set("content-type", type);
-    }
-    return new Response(
-      Readable.toWeb(createReadStream(path)) as ReadableStream,
-      { headers, status },
+    return (
+      (await fileResponse(path, headers, status)) ??
+      new Response(null, { status: 404 })
     );
   } else if (kind === "http") {
     if (options.url === undefined) {
@@ -515,6 +448,7 @@ export const legacyResponse = async (
     }
     return fetch(options.url, { method: options.method ?? "GET" });
   } else if (isStream(data)) {
+    const { Readable } = await import("node:stream");
     return new Response(
       Readable.toWeb(data as import("node:stream").Readable) as ReadableStream,
       { headers, status },

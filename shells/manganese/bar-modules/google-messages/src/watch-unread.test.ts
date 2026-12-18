@@ -1,201 +1,292 @@
 import { describe, expect, it } from "bun:test";
 import { WEBVIEW_LOADING_CHANGE_EVENT } from "@domicile-desktop/sdk/webview-element";
-
+import type { NextMatchCount } from "./watch-unread";
 import {
   UNREAD_CONVERSATIONS,
   watchUnread,
   watchUnreadWith,
 } from "./watch-unread";
 
-/** A page that answers each count from `answers`, in turn. */
-const pageAnswering = (
-  ...answers: readonly (() => Promise<number>)[]
-): HTMLWebViewElement => {
-  const left = [...answers];
-  return Object.assign(document.createElement("webview"), {
-    countMatches: (selector: string) => {
-      expect(selector).toBe(UNREAD_CONVERSATIONS);
-      const next = left.shift();
-      if (next === undefined) {
-        throw new Error("counted more often than the test expected");
-      } else {
-        return next();
-      }
-    },
-    loading: false,
-  });
+/** A page whose asks wait until the test answers them, in turn. */
+const page = () => {
+  const asks: {
+    count: number;
+    answer: (count: number) => void;
+    refuse: (error: unknown) => void;
+  }[] = [];
+  const next: NextMatchCount = (selector, count) => {
+    expect(selector).toBe(UNREAD_CONVERSATIONS);
+    return new Promise<number>((answer, refuse) => {
+      asks.push({ answer, count, refuse });
+    });
+  };
+  return { asks, next };
 };
 
-/** A loaded page that counts how often it is asked, and always answers 0. */
-const counting = () => {
-  const state = { asked: 0 };
-  const view = Object.assign(document.createElement("webview"), {
-    countMatches: () => {
-      state.asked += 1;
-      return Promise.resolve(0);
-    },
-    loading: false,
-  });
-  return { asked: () => state.asked, view };
+/** Lets settled promises run their callbacks. */
+const settle = async () => {
+  for (let turn = 0; turn < 5; turn += 1) {
+    await Promise.resolve();
+  }
 };
 
-/** Runs the watch's ticks by hand. */
+/** Runs the retries by hand. */
 const byHand = () => {
-  const state: { tick: (() => void) | undefined } = { tick: undefined };
+  const state: { run: (() => void) | undefined; misses: number[] } = {
+    misses: [],
+    run: undefined,
+  };
   return {
-    every: (run: () => void) => {
-      state.tick = run;
+    misses: () => state.misses,
+    pending: () => state.run !== undefined,
+    retry: (run: () => void, misses: number) => {
+      state.misses.push(misses);
+      state.run = run;
       return () => {
-        state.tick = undefined;
+        state.run = undefined;
       };
     },
-    tick: () => {
-      state.tick?.();
+    run: () => {
+      const run = state.run;
+      state.run = undefined;
+      run?.();
     },
   };
 };
 
-const counted = (
-  view: HTMLWebViewElement,
-  every = byHand().every,
-  onMissed: (error: unknown) => void = () => undefined,
-) =>
-  new Promise<number>((resolve) => {
-    watchUnread(view, resolve, every, onMissed);
-  });
-
-describe("watchUnread", () => {
-  it("counts the page's unread conversations once it has loaded", async () => {
-    const view = pageAnswering(() => Promise.resolve(2));
-    const count = counted(view);
-
-    view.dispatchEvent(new Event(WEBVIEW_LOADING_CHANGE_EVENT));
-
-    expect(await count).toBe(2);
-  });
-
-  it("does not count while the page is loading", () => {
-    const { asked, view } = counting();
-    Object.assign(view, { loading: true });
-    watchUnread(view, () => undefined, byHand().every);
-
-    view.dispatchEvent(new Event(WEBVIEW_LOADING_CHANGE_EVENT));
-
-    expect(asked()).toBe(0);
-  });
-
-  it("counts again on every tick", async () => {
-    const ticks = byHand();
-    const view = pageAnswering(
-      () => Promise.resolve(2),
-      () => Promise.resolve(0),
-    );
+describe(watchUnreadWith, () => {
+  it("asks for the count now, then for each change from it", async () => {
+    const { asks, next } = page();
     const counts: number[] = [];
-    const second = new Promise<void>((resolve) => {
-      watchUnread(
-        view,
-        (count) => {
-          counts.push(count);
-          if (counts.length === 2) {
-            resolve();
-          }
-        },
-        ticks.every,
-      );
+    watchUnreadWith(next, (count) => {
+      counts.push(count);
     });
 
-    ticks.tick();
-    await Promise.resolve();
-    ticks.tick();
-    await second;
+    expect(asks.map(({ count }) => count)).toEqual([-1]);
+    asks[0]?.answer(2);
+    await settle();
+    asks[1]?.answer(0);
+    await settle();
 
+    expect(asks.map(({ count }) => count)).toEqual([-1, 2, 0]);
     expect(counts).toEqual([2, 0]);
   });
 
-  it("reports a page that gives no count, and tries again on the next tick", async () => {
-    const ticks = byHand();
-    const refusal = new DOMException("navigating", "InvalidStateError");
-    const view = pageAnswering(
-      () => Promise.reject(refusal),
-      () => Promise.resolve(1),
-    );
+  it("reports a page that gives no count, and asks again after a while", async () => {
+    const { asks, next } = page();
+    const hand = byHand();
     const heard: unknown[] = [];
-    const counted = new Promise<void>((resolve) => {
-      watchUnread(
-        view,
-        (count) => {
-          heard.push(count);
-          resolve();
-        },
-        ticks.every,
-        (error) => {
-          heard.push(error);
-          ticks.tick();
-        },
-      );
-    });
+    const refusal = new DOMException("navigated", "InvalidStateError");
+    watchUnreadWith(
+      next,
+      (count) => {
+        heard.push(count);
+      },
+      hand.retry,
+      (error) => {
+        heard.push(error);
+      },
+    );
 
-    ticks.tick();
-    await counted;
+    asks[0]?.refuse(refusal);
+    await settle();
+    expect(asks).toHaveLength(1);
+    hand.run();
+    asks[1]?.answer(1);
+    await settle();
 
+    expect(asks.map(({ count }) => count)).toEqual([-1, -1, 1]);
     expect(heard).toEqual([refusal, 1]);
   });
 
-  it("stops counting when stopped", () => {
-    const ticks = byHand();
-    const { asked, view } = counting();
-    const stop = watchUnread(view, () => undefined, ticks.every);
-
-    stop();
-    ticks.tick();
-    view.dispatchEvent(new Event(WEBVIEW_LOADING_CHANGE_EVENT));
-
-    expect(asked()).toBe(0);
-  });
-});
-
-describe(watchUnreadWith, () => {
-  it("counts Messages' unread conversations on each tick", async () => {
+  it("counts misses in a row, from one again after a count", async () => {
+    const { asks, next } = page();
     const hand = byHand();
-    const counts: number[] = [];
-    const asked: string[] = [];
     watchUnreadWith(
-      (selector) => {
-        asked.push(selector);
-        return Promise.resolve(asked.length);
-      },
-      (count) => {
-        counts.push(count);
-      },
-      hand.every,
+      next,
+      () => undefined,
+      hand.retry,
+      () => undefined,
     );
 
-    hand.tick();
-    hand.tick();
-    await Promise.resolve();
+    asks[0]?.refuse(new Error("opening"));
+    await settle();
+    hand.run();
+    asks[1]?.refuse(new Error("opening"));
+    await settle();
+    hand.run();
+    asks[2]?.answer(2);
+    await settle();
+    asks[3]?.refuse(new Error("navigated"));
+    await settle();
 
-    expect(asked).toEqual([UNREAD_CONVERSATIONS, UNREAD_CONVERSATIONS]);
-    expect(counts).toEqual([1, 2]);
+    expect(hand.misses()).toEqual([1, 2, 1]);
   });
 
-  it("reports a count the window did not give, and stops when asked", async () => {
+  it("keeps following when a listener throws", async () => {
+    const { asks, next } = page();
+    const bug = new Error("a listener's bug");
+    const reported: unknown[] = [];
+    watchUnreadWith(
+      next,
+      () => {
+        throw bug;
+      },
+      byHand().retry,
+      (error) => {
+        reported.push(error);
+      },
+    );
+
+    asks[0]?.answer(2);
+    await settle();
+
+    expect(asks.map(({ count }) => count)).toEqual([-1, 2]);
+    expect(reported).toEqual([bug]);
+  });
+
+  it("does not ask again at once when the page answers the count it was given", async () => {
+    const { asks, next } = page();
     const hand = byHand();
     const missed: unknown[] = [];
-    const stop = watchUnreadWith(
-      () => Promise.reject(new Error("navigated")),
+    watchUnreadWith(
+      next,
       () => undefined,
-      hand.every,
+      hand.retry,
       (error) => {
         missed.push(error);
       },
     );
 
-    hand.tick();
-    await Promise.resolve();
-    await Promise.resolve();
-    stop();
-    hand.tick();
+    asks[0]?.answer(-1);
+    await settle();
+
+    expect(asks).toHaveLength(1);
+    expect(missed).toHaveLength(1);
+    expect(hand.pending()).toBe(true);
+  });
+
+  it("reports a view that throws rather than rejects", async () => {
+    const hand = byHand();
+    const missed: unknown[] = [];
+    watchUnreadWith(
+      () => {
+        throw new DOMException("no page", "InvalidStateError");
+      },
+      () => undefined,
+      hand.retry,
+      (error) => {
+        missed.push(error);
+      },
+    );
+    await settle();
 
     expect(missed).toHaveLength(1);
+    expect(hand.pending()).toBe(true);
+  });
+
+  it("stops following, and asking again, when stopped", async () => {
+    const { asks, next } = page();
+    const hand = byHand();
+    const counts: number[] = [];
+    const stop = watchUnreadWith(
+      next,
+      (count) => {
+        counts.push(count);
+      },
+      hand.retry,
+      () => undefined,
+    );
+
+    asks[0]?.refuse(new Error("navigated"));
+    await settle();
+    stop();
+    hand.run();
+    await settle();
+
+    expect(asks).toHaveLength(1);
+    expect(hand.pending()).toBe(false);
+    expect(counts).toEqual([]);
+  });
+});
+
+describe("watchUnread", () => {
+  /** A view whose page answers as `page` does. */
+  const viewOf = (next: NextMatchCount, url: string) =>
+    Object.assign(document.createElement("webview"), {
+      loading: false,
+      nextMatchCount: next,
+      url,
+    });
+
+  it("follows the count once the page has loaded", async () => {
+    const { asks, next } = page();
+    const counts: number[] = [];
+    const view = viewOf(next, "");
+    watchUnread(view, (count) => {
+      counts.push(count);
+    });
+    expect(asks).toHaveLength(0);
+
+    view.dispatchEvent(new Event(WEBVIEW_LOADING_CHANGE_EVENT));
+    asks[0]?.answer(3);
+    await settle();
+
+    expect(counts).toEqual([3]);
+    expect(asks.map(({ count }) => count)).toEqual([-1, 3]);
+  });
+
+  it("follows a page that loaded before it started", () => {
+    const { asks, next } = page();
+    watchUnread(viewOf(next, "https://messages.google.com/web/"), () => {
+      /* not counted here */
+    });
+
+    expect(asks).toHaveLength(1);
+  });
+
+  it("does not ask while the page is loading", () => {
+    const { asks, next } = page();
+    const view = Object.assign(viewOf(next, ""), { loading: true });
+    watchUnread(view, () => undefined);
+
+    view.dispatchEvent(new Event(WEBVIEW_LOADING_CHANGE_EVENT));
+
+    expect(asks).toHaveLength(0);
+  });
+
+  it("starts over on each load, leaving the last page's answer unheard", async () => {
+    const { asks, next } = page();
+    const counts: number[] = [];
+    const view = viewOf(next, "");
+    watchUnread(view, (count) => {
+      counts.push(count);
+    });
+
+    view.dispatchEvent(new Event(WEBVIEW_LOADING_CHANGE_EVENT));
+    view.dispatchEvent(new Event(WEBVIEW_LOADING_CHANGE_EVENT));
+    asks[0]?.answer(5);
+    asks[1]?.answer(1);
+    await settle();
+
+    expect(counts).toEqual([1]);
+  });
+
+  it("stops following when stopped", async () => {
+    const { asks, next } = page();
+    const counts: number[] = [];
+    const view = viewOf(next, "");
+    const stop = watchUnread(view, (count) => {
+      counts.push(count);
+    });
+
+    view.dispatchEvent(new Event(WEBVIEW_LOADING_CHANGE_EVENT));
+    stop();
+    asks[0]?.answer(2);
+    view.dispatchEvent(new Event(WEBVIEW_LOADING_CHANGE_EVENT));
+    await settle();
+
+    expect(counts).toEqual([]);
+    expect(asks).toHaveLength(1);
   });
 });

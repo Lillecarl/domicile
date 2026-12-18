@@ -147,12 +147,13 @@ export const Inbox = {
        */
       profile?: string;
       /**
-       * Calls `onUnread` with the page's unread conversations, read with
-       * `countMatches`, which counts the window's elements matching a CSS
-       * selector. Returns what stops it.
+       * Calls `onUnread` with the page's unread conversations, followed with
+       * `nextMatchCount`, which answers how many of the window's elements
+       * match a CSS selector once that is no longer `count` (`-1` for the
+       * count now), as the page changes it. Returns what stops it.
        */
       countUnread: (
-        countMatches: (selector: string) => Promise<number>,
+        nextMatchCount: (selector: string, count: number) => Promise<number>,
         onUnread: (unread: number) => void,
       ) => () => void;
     },

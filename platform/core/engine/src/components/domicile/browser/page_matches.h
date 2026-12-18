@@ -10,17 +10,32 @@
 #include <string_view>
 
 #include "base/values.h"
+#include "content/public/common/isolated_world_ids.h"
 
 namespace domicile {
 
-// How a shell counts, and clicks, the elements in a <webview>'s page that
-// match a CSS selector. See WebViewGuest.CountMatches and ClickMatch in
+// Chrome's ISOLATED_WORLD_ID_CHROME_INTERNAL, the world for Chrome's own reads
+// of a page, which //components cannot include. The page's own script cannot
+// reach it, and a read leaves nothing in it.
+inline constexpr int32_t kChromeInternalWorld =
+    content::ISOLATED_WORLD_ID_CONTENT_END + 3;
+
+// How a shell counts, follows the count of, and clicks the elements in a
+// <webview>'s page that match a CSS selector. See WebViewGuest.CountMatches,
+// NextMatchCount and ClickMatch in
 // components/domicile/mojom/web_view_guest.mojom.
 
 // The script that counts `selector`'s matches in the page's document. The
 // selector is a JSON string literal in it, so no selector can end the call
 // and run script of its own.
 std::u16string CountMatchesScript(std::string_view selector);
+
+// The script that answers how many elements in the page's document match
+// `selector` once that is no longer `count`: at once when it already differs,
+// else when a change to the document makes it differ, heard by a
+// MutationObserver rather than read on a timer. A promise until then, which
+// mojom::PageMatches awaits. Quoted as in CountMatchesScript.
+std::u16string NextCountScript(std::string_view selector, int32_t count);
 
 // The count the script answered with, or nothing when it threw or the page
 // went before it ran: either way the result is not a number.

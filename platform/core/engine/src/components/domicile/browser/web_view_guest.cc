@@ -61,6 +61,7 @@
 #include "components/permissions/permission_decision_auto_blocker.h"
 #include "components/permissions/permissions_client.h"
 #include "components/domicile/browser/web_view_url.h"
+#include "components/domicile/mojom/page_matches.mojom.h"
 #include "components/security_interstitials/content/security_interstitial_page.h"
 #include "components/security_interstitials/content/security_interstitial_tab_helper.h"
 #include "components/security_interstitials/content/ssl_blocking_page.h"
@@ -91,18 +92,19 @@
 #include "content/public/browser/unowned_inner_web_contents_client.h"
 #include "content/public/browser/web_contents_media_capture_id.h"
 #include "content/public/browser/render_widget_host_view.h"
-#include "content/public/common/isolated_world_ids.h"
 #include "content/public/common/javascript_dialog_type.h"
 #include "content/public/common/referrer.h"
 #include "content/public/common/result_codes.h"
 #include "content/public/common/stop_find_action.h"
 #include "content/public/common/url_constants.h"
 #include "media/mojo/mojom/capture_handle.mojom.h"
+#include "mojo/public/cpp/bindings/associated_remote.h"
 #include "mojo/public/cpp/bindings/callback_helpers.h"
 #include "mojo/public/cpp/bindings/message.h"
 #include "net/base/net_errors.h"
 #include "net/http/http_request_headers.h"
 #include "net/http/http_response_headers.h"
+#include "third_party/blink/public/common/associated_interfaces/associated_interface_provider.h"
 #include "third_party/blink/public/common/context_menu_data/context_menu_data.h"
 #include "third_party/blink/public/common/input/web_input_event.h"
 #include "third_party/blink/public/common/loader/network_utils.h"
@@ -3214,6 +3216,11 @@ void WebViewGuest::PrimaryPageChanged(content::Page& page) {
   EnableAutoResize();
   EndFind();
   favicon_reads_.InvalidateWeakPtrs();
+  // A page left for the back/forward cache is frozen, not gone, so its asks
+  // would wait until it is evicted. Each hears null, and asks the new page.
+  for (auto& [id, waiter] : std::exchange(match_waiters_, {})) {
+    std::move(waiter.callback).Run(std::nullopt);
+  }
   linked_favicon_ = GURL();
   ReportFavicon(GURL());
   ReportDescription(std::string());
@@ -3221,12 +3228,6 @@ void WebViewGuest::PrimaryPageChanged(content::Page& page) {
 }
 
 namespace {
-
-// Chrome's ISOLATED_WORLD_ID_CHROME_INTERNAL, the world for Chrome's own reads
-// of a page, which //components cannot include. The read leaves nothing in
-// it.
-constexpr int32_t kChromeInternalWorld =
-    content::ISOLATED_WORLD_ID_CONTENT_END + 3;
 
 // How long a page has to leave fullscreen once the engine takes it out. The
 // renderer leaves as soon as its visual properties drop the grant, which is
@@ -3278,6 +3279,40 @@ void WebViewGuest::CountMatches(const std::string& selector,
           mojo::WrapCallbackWithDefaultInvokeIfNotRun(std::move(callback),
                                                       std::nullopt)),
       kChromeInternalWorld);
+}
+
+void WebViewGuest::NextMatchCount(const std::string& selector,
+                                  int32_t count,
+                                  NextMatchCountCallback callback) {
+  CHECK(guest_contents_);
+  content::RenderFrameHost* frame = guest_contents_->GetPrimaryMainFrame();
+  if (!frame->IsRenderFrameLive()) {
+    std::move(callback).Run(std::nullopt);
+    return;
+  }
+  // A fresh pipe for each ask, held here until it answers, the frame goes,
+  // or the page stops being the primary one (PrimaryPageChanged).
+  const int id = next_match_waiter_++;
+  MatchWaiter& waiter = match_waiters_[id];
+  waiter.callback = mojo::WrapCallbackWithDefaultInvokeIfNotRun(
+      std::move(callback), std::nullopt);
+  frame->GetRemoteAssociatedInterfaces()->GetInterface(&waiter.page);
+  waiter.page.set_disconnect_handler(
+      base::BindOnce(&WebViewGuest::MatchCountAnswered,
+                     weak_factory_.GetWeakPtr(), id, std::nullopt));
+  waiter.page->NextCount(selector, count,
+                         base::BindOnce(&WebViewGuest::MatchCountAnswered,
+                                        weak_factory_.GetWeakPtr(), id));
+}
+
+void WebViewGuest::MatchCountAnswered(int id, std::optional<int32_t> next) {
+  auto waiter = match_waiters_.find(id);
+  if (waiter == match_waiters_.end()) {
+    return;
+  }
+  NextMatchCountCallback callback = std::move(waiter->second.callback);
+  match_waiters_.erase(waiter);
+  std::move(callback).Run(next);
 }
 
 void WebViewGuest::ClickMatch(const std::string& selector,

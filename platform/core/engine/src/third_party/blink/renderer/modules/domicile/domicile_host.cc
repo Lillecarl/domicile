@@ -2588,8 +2588,9 @@ std::optional<domicile::mojom::blink::AppReuse> AppReuseNamed(
   return std::nullopt;
 }
 
-// The browser's answer to countBrowserWindowMatches(): the count, or nothing
-// when the window is gone or its page gave no number.
+// The browser's answer to countBrowserWindowMatches() and
+// nextBrowserWindowMatchCount(): the count, or nothing when the window is
+// gone or its page gave no number.
 void SettleBrowserWindowCount(ScriptPromiseResolver<IDLLong>* resolver,
                               std::optional<int32_t> count) {
   if (!count.has_value()) {
@@ -2663,6 +2664,29 @@ ScriptPromise<IDLLong> DomicileHost::countBrowserWindowMatches(
   auto promise = resolver->Promise();
   windows_->CountMatches(
       id, selector,
+      BindOnce(&SettleBrowserWindowCount, WrapPersistent(resolver)));
+  return promise;
+}
+
+ScriptPromise<IDLLong> DomicileHost::nextBrowserWindowMatchCount(
+    ScriptState* script_state,
+    const String& id,
+    const String& selector,
+    int32_t count,
+    ExceptionState& exception_state) {
+  // Parsed here, as countBrowserWindowMatches parses it.
+  window_->document()->QuerySelector(AtomicString(selector), exception_state);
+  if (exception_state.HadException()) {
+    return EmptyPromise();
+  }
+  if (!Ready(exception_state)) {
+    return EmptyPromise();
+  }
+  auto* resolver = MakeGarbageCollected<ScriptPromiseResolver<IDLLong>>(
+      script_state, exception_state.GetContext());
+  auto promise = resolver->Promise();
+  windows_->NextMatchCount(
+      id, selector, count,
       BindOnce(&SettleBrowserWindowCount, WrapPersistent(resolver)));
   return promise;
 }

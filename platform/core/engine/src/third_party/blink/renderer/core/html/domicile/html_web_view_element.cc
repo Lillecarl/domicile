@@ -845,6 +845,29 @@ ScriptPromise<IDLLong> HTMLWebViewElement::countMatches(
 }
 
 // The selector is parsed here first, as countMatches() parses it.
+ScriptPromise<IDLLong> HTMLWebViewElement::nextMatchCount(
+    ScriptState* script_state,
+    const String& selector,
+    int32_t count,
+    ExceptionState& exception_state) {
+  GetDocument().QuerySelector(AtomicString(selector), exception_state);
+  if (exception_state.HadException()) {
+    return EmptyPromise();
+  }
+  if (!guest_.is_bound()) {
+    exception_state.ThrowDOMException(DOMExceptionCode::kInvalidStateError,
+                                      "This <webview> has no page yet.");
+    return EmptyPromise();
+  }
+  auto* resolver = MakeGarbageCollected<ScriptPromiseResolver<IDLLong>>(
+      script_state, exception_state.GetContext());
+  auto promise = resolver->Promise();
+  guest_->NextMatchCount(selector, count,
+                         BindOnce(&SettleCount, WrapPersistent(resolver)));
+  return promise;
+}
+
+// The selector is parsed here first, as countMatches() parses it.
 ScriptPromise<IDLBoolean> HTMLWebViewElement::clickMatch(
     ScriptState* script_state,
     const String& selector,

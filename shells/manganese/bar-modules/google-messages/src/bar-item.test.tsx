@@ -59,8 +59,12 @@ const page = () => {
 const loadWith = (unread: number) => {
   act(() => {
     Object.assign(page(), {
-      countMatches: () => Promise.resolve(unread),
       loading: false,
+      // The count now, and no change after it.
+      nextMatchCount: (_selector: string, count: number) =>
+        count === unread
+          ? new Promise<number>(() => undefined)
+          : Promise.resolve(unread),
     });
     page().dispatchEvent(new Event(WEBVIEW_LOADING_CHANGE_EVENT));
   });

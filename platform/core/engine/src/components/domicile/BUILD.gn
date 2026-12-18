@@ -1126,7 +1126,32 @@ source_set("page_matches") {
     "browser/page_matches.h",
   ]
 
-  public_deps = [ "//base" ]
+  public_deps = [
+    "//base",
+    "//content/public/common",
+  ]
+}
+
+# A frame's count of a selector's matches, in the renderer, answered once the
+# page changes it. See renderer/page_matches_agent.h.
+source_set("page_matches_agent") {
+  sources = [
+    "renderer/page_matches_agent.cc",
+    "renderer/page_matches_agent.h",
+  ]
+
+  public_deps = [
+    "//components/domicile/mojom",
+    "//content/public/renderer",
+    "//mojo/public/cpp/bindings",
+  ]
+
+  deps = [
+    ":page_matches",
+    "//base",
+    "//third_party/blink/public:blink",
+    "//third_party/blink/public/common",
+  ]
 }
 
 # A <webview>'s storage partition, named by its `partition` attribute. Its own
@@ -1175,6 +1200,28 @@ source_set("electron_node") {
 
     # Node starts each page's environment from scratch, not from a snapshot.
     "//third_party/electron_node:node_snapshot_stub",
+  ]
+}
+
+# The engine's program run as Node.js, as Electron's runs with
+# ELECTRON_RUN_AS_NODE: an Electron app's main process, on the same Node and
+# V8 as its pages, and the program the engine's processes already map. See
+# "Running an app" in docs/architecture/ELECTRON-APPS.md.
+source_set("run_as_node") {
+  sources = [
+    "app/run_as_node.cc",
+    "app/run_as_node.h",
+  ]
+
+  deps = [
+    "//base",
+    "//base:i18n",
+    "//third_party/electron_node:libnode",
+    "//third_party/icu",
+
+    # As the renderer: Node bootstraps from its sources, not a snapshot.
+    "//third_party/electron_node:node_snapshot_stub",
+    "//v8",
   ]
 }
 

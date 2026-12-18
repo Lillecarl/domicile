@@ -28,6 +28,7 @@
 #include "components/domicile/browser/guest_dialogs.h"
 #include "components/domicile/browser/screen_choice.h"
 #include "components/domicile/browser/web_view_partition.h"
+#include "components/domicile/mojom/page_matches.mojom.h"
 #include "components/domicile/mojom/web_view_guest.mojom.h"
 #include "components/input/native_web_keyboard_event.h"
 #include "components/zoom/zoom_controller.h"
@@ -48,6 +49,7 @@
 #include "content/public/browser/web_contents_delegate.h"
 #include "content/public/browser/web_contents_observer.h"
 #include "content/public/common/referrer.h"
+#include "mojo/public/cpp/bindings/associated_remote.h"
 #include "mojo/public/cpp/bindings/pending_receiver.h"
 #include "mojo/public/cpp/bindings/pending_remote.h"
 #include "mojo/public/cpp/bindings/receiver.h"
@@ -980,6 +982,11 @@ class WebViewGuest : public mojom::WebViewGuest,
   // Counts in the primary main frame, as ReadDescription reads.
   void CountMatches(const std::string& selector,
                     CountMatchesCallback callback) override;
+  // Asks the primary main frame's PageMatchesAgent, which answers once the
+  // page changes the count.
+  void NextMatchCount(const std::string& selector,
+                      int32_t count,
+                      NextMatchCountCallback callback) override;
   // Clicks in the primary main frame, as CountMatches counts.
   void ClickMatch(const std::string& selector,
                   ClickMatchCallback callback) override;
@@ -1153,7 +1160,8 @@ class WebViewGuest : public mojom::WebViewGuest,
       WindowOpenDisposition disposition,
       const blink::mojom::WindowFeatures& window_features,
       const content::StoragePartitionConfig& partition_config,
-      content::SessionStorageNamespaceHandle* session_storage_namespace) override;
+      content::SessionStorageNamespaceHandle* session_storage_namespace)
+      override;
 
   // Shows a new window CreateNewGuestWindow made as a browser window. Content
   // calls it when the page shows the window, or at once for one without an
@@ -1638,8 +1646,7 @@ class WebViewGuest : public mojom::WebViewGuest,
   bool reported_loading_ = false;
   double reported_load_progress_ = 0.0;
   GURL reported_url_;
-  mojom::WebViewSecurity reported_security_ =
-      mojom::WebViewSecurity::kNeutral;
+  mojom::WebViewSecurity reported_security_ = mojom::WebViewSecurity::kNeutral;
   double reported_zoom_ = 1.0;
   GURL reported_favicon_;
   // The icon the page links, which `reported_favicon_` may hold as a `data:`
@@ -1722,9 +1729,21 @@ class WebViewGuest : public mojom::WebViewGuest,
   int reported_find_matches_ = 0;
   int reported_find_active_match_ = 0;
 
+  // NextMatchCount's asks still waiting, by the order they came in: the pipe
+  // to the page's PageMatchesAgent and the shell's answer.
+  struct MatchWaiter {
+    mojo::AssociatedRemote<mojom::PageMatches> page;
+    NextMatchCountCallback callback;
+  };
+  // Answers ask `id` with `next` and forgets it; nothing for one already
+  // answered.
+  void MatchCountAnswered(int id, std::optional<int32_t> next);
+  std::map<int, MatchWaiter> match_waiters_;
+  int next_match_waiter_ = 0;
+
   // The last SitePermissionsChanged sent. Empty, as the element starts.
-  std::vector<std::pair<mojom::WebViewPermission,
-                        mojom::WebViewPermissionSetting>>
+  std::vector<
+      std::pair<mojom::WebViewPermission, mojom::WebViewPermissionSetting>>
       reported_site_permissions_;
 
   // The last SitePrivacyChanged sent. Null, as the element starts.

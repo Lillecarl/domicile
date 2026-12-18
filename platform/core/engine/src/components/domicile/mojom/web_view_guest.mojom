@@ -864,6 +864,17 @@ interface WebViewGuest {
   // valid there. The element rejects a selector it cannot parse first.
   CountMatches(string selector) => (int32? count);
 
+  // How many elements in the page's main document match the CSS `selector`
+  // once that is no longer `count`: at once when it already differs, else
+  // when the page changes it, heard as it happens rather than read on a
+  // timer. Counted as CountMatches counts, so a shell follows a count by
+  // asking again with each answer. Only a change to the document is heard:
+  // a selector on state alone, such as :hover or :checked, can change without
+  // one. Null when the page went first (it navigated, even into the
+  // back/forward cache, or its renderer went), or the selector is not valid
+  // there. The element rejects a selector it cannot parse first.
+  NextMatchCount(string selector, int32 count) => (int32? count);
+
   // Clicks the first shown element in the page's main document that matches the
   // CSS `selector`, as a press of the mouse's main button on its middle does:
   // scrolled into view, it gets pointerdown, mousedown, pointerup, mouseup and

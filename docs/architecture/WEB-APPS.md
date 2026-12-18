@@ -35,6 +35,9 @@ browser.openApp(url, { id: "gmail:me@example.com", reuse: AppReuse.Navigate })
   the page's own `window.focus()` does, so the shell raises it the same way.
 - **`countMatches(id, selector)`** counts elements in a window's page, so a
   shell can read an app's unread count from its window, hidden or not.
+- **`nextMatchCount(id, selector, count)`** answers once that count changes,
+  heard as the page changes it, so a shell follows an unread count without a
+  timer.
 - **`clickMatch(id, selector)`** clicks the first shown element matching a
   selector in a window's page, so a shell can open what a notification names in
   the app's own view, such as a mail beside Gmail's inbox list.
@@ -137,7 +140,8 @@ runs `domicile open --app <entry.js>`.
   entries
 - [x] `DomicileHost.openAppWindow(url)`, for a shell's own launcher
 - [x] app ids and `reuse` (`open --app --id --reuse`, `openApp(url, { id,
-  reuse })`), `countBrowserWindowMatches` and `clickBrowserWindowMatch`
+  reuse })`), `countBrowserWindowMatches`, `nextBrowserWindowMatchCount` and
+  `clickBrowserWindowMatch`
 
 ## Open questions
 

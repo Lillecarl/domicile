@@ -1319,6 +1319,19 @@ export type DomicileHost = {
    */
   countBrowserWindowMatches(id: string, selector: string): Promise<number>;
   /**
+   * How many elements in browser window `id`'s main document match the CSS
+   * `selector` once that is no longer `count`, as a <webview>'s
+   * nextMatchCount() answers: at once when it already differs, else when the
+   * page changes it. Throws SyntaxError for a selector that does not parse.
+   * Rejects with InvalidStateError for an unknown window, and when the page
+   * went first.
+   */
+  nextBrowserWindowMatchCount(
+    id: string,
+    selector: string,
+    count: number,
+  ): Promise<number>;
+  /**
    * Clicks the first shown element in browser window `id`'s main document that
    * matches the CSS `selector`, as a <webview>'s clickMatch() clicks it. A
    * hidden window is clicked too. Resolves whether an element matched. Throws

@@ -206,6 +206,18 @@ export type Browser = {
    */
   countMatches: (id: string, selector: string) => Promise<number>;
   /**
+   * How many elements in window `id`'s page match the CSS `selector` once
+   * that is no longer `count`: at once when it already differs, else when the
+   * page changes it, heard as it happens rather than read on a timer. Asking
+   * again with each answer follows the count; `-1` asks for it now. Rejects
+   * for an unknown window, and when the page went first.
+   */
+  nextMatchCount: (
+    id: string,
+    selector: string,
+    count: number,
+  ) => Promise<number>;
+  /**
    * Click the first shown element in window `id`'s page that matches the CSS
    * `selector`, as a press of the mouse's main button on it does. The page
    * hears untrusted events. A hidden window is clicked too. Resolves whether an
@@ -275,6 +287,7 @@ export type BrowserHost = Pick<
   | "countBrowserWindowMatches"
   | "discardBrowserWindow"
   | "fetchWithCookies"
+  | "nextBrowserWindowMatchCount"
   | "openAppWindow"
   | "openBrowserWindow"
   | "openPrivateBrowserWindow"
@@ -343,6 +356,8 @@ export const browser = (
         sapisidHashOrigin ?? null,
         profile,
       ),
+    nextMatchCount: (id, selector, count) =>
+      host.nextBrowserWindowMatchCount(id, selector, count),
     on: on<BrowserListeners>({
       change: (listener) =>
         hostEvent(host, "browserwindowschanged", () => listener()),

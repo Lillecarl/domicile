@@ -38,8 +38,11 @@ run_block() { # $1 NEGATIVE, then NAME=value overrides
     COUNTED=1
     VIEWS=0
     WANT=1
+    AT_ONCE=1
+    FOLLOWED=1
+    GREW_TOO_SOON=0
     NEGATIVE="$1"
-    [ "$NEGATIVE" = "1" ] && COUNTED=0 && WANT=0
+    [ "$NEGATIVE" = "1" ] && COUNTED=0 && WANT=0 && AT_ONCE=0
     shift
     for override in "$@"; do
       eval "$override"
@@ -84,6 +87,22 @@ expect "counting the shell's webview is a failure" "fail" "$(verdict 0 VIEWS=1)"
 expect "and blames the shell's document" "yes" \
   "$(blames "shell's document" 0 VIEWS=1)"
 expect "a wrong count is a failure" "fail" "$(verdict 0 COUNTED=2)"
+
+echo
+echo "following the count"
+expect "no answer at once is a failure" "fail" "$(verdict 0 AT_ONCE=)"
+expect "and names the agent's patch" "yes" "$(blames "patch 0338" 0 AT_ONCE=)"
+expect "an answer other than the count is a failure" "fail" \
+  "$(verdict 0 AT_ONCE=0)"
+expect "a page that grew first is a failure" "fail" \
+  "$(verdict 0 GREW_TOO_SOON=1)"
+expect "and blames the harness" "yes" \
+  "$(blames "the harness" 0 GREW_TOO_SOON=1)"
+expect "never hearing the paragraph is a failure" "fail" \
+  "$(verdict 0 FOLLOWED=)"
+expect "and names the MutationObserver" "yes" \
+  "$(blames "MutationObserver" 0 FOLLOWED=)"
+expect "the control run follows too" "fail" "$(verdict 1 FOLLOWED=)"
 
 echo
 echo "the control run -- a selector the page has none of"

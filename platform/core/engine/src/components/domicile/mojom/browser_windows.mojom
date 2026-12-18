@@ -209,6 +209,12 @@ interface BrowserWindows {
   // unknown id, and when the page gave no number.
   CountMatches(string id, string selector) => (int32? count);
 
+  // How many elements in window `id`'s main document match the CSS
+  // `selector` once that is no longer `count`, as a <webview>'s
+  // NextMatchCount answers. Null for an unknown id, and when the page went
+  // first.
+  NextMatchCount(string id, string selector, int32 count) => (int32? count);
+
   // Clicks the first shown element in window `id`'s main document that matches
   // the CSS `selector`, as a <webview>'s ClickMatch clicks it. Whether an
   // element matched; null for an unknown id, and when the page gave no answer.

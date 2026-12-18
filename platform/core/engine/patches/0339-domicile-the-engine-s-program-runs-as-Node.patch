@@ -1,0 +1,63 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 17 Dec 2026 00:00:00 +0000
+Subject: [PATCH] domicile: the engine's program runs as Node with
+ ELECTRON_RUN_AS_NODE
+
+Electron's program runs as Node.js when ELECTRON_RUN_AS_NODE is set,
+and Electron apps rely on it: they start `process.execPath` with it for
+their helper processes. The engine already links Electron's Node, for
+the pages that have Node, so an Electron app's main process can run on
+the engine's own program too: the same Node and V8 as its pages, and the
+code pages the engine's processes already map, instead of a Node of its
+own beside the engine.
+
+- main() calls domicile::NodeMain in place of ChromeMain when
+  ELECTRON_RUN_AS_NODE is set and not empty
+  (components/domicile/app/run_as_node.h).
+- The chrome executable links //components/domicile:run_as_node.
+
+Verified: not built. This repository cannot build Chromium; the engine
+job builds it on `crux`.
+---
+ chrome/BUILD.gn                    | 3 +++
+ chrome/app/chrome_exe_main_aura.cc | 6 ++++++
+ 2 files changed, 9 insertions(+)
+
+diff --git a/chrome/BUILD.gn b/chrome/BUILD.gn
+index 3713aa1..fcabddf 100644
+--- a/chrome/BUILD.gn
++++ b/chrome/BUILD.gn
+@@ -325,6 +325,9 @@ if (!is_android && !is_mac) {
+ 
+         # Needed to use the master_preferences functions
+         "//chrome/installer/util:with_no_strings",
++
++        # Domicile: the program runs as Node.js with ELECTRON_RUN_AS_NODE.
++        "//components/domicile:run_as_node",
+         "//content/public/app",
+       ]
+ 
+diff --git a/chrome/app/chrome_exe_main_aura.cc b/chrome/app/chrome_exe_main_aura.cc
+index 16f1d1f..e27cc99 100644
+--- a/chrome/app/chrome_exe_main_aura.cc
++++ b/chrome/app/chrome_exe_main_aura.cc
+@@ -3,6 +3,7 @@
+ // found in the LICENSE file.
+ 
+ #include "build/build_config.h"
++#include "components/domicile/app/run_as_node.h"
+ 
+ // The entry point for all invocations of Chromium, browser and renderer. On
+ // windows, this does nothing but load chrome.dll and invoke its entry point in
+@@ -14,5 +15,10 @@ int ChromeMain(int argc, const char** argv);
+ }
+ 
+ int main(int argc, const char** argv) {
++  // Domicile: Node.js, for an Electron app's main process, as Electron's
++  // program runs with ELECTRON_RUN_AS_NODE.
++  if (domicile::RunsAsNode()) {
++    return domicile::NodeMain(argc, const_cast<char**>(argv));
++  }
+   return ChromeMain(argc, argv);
+ }

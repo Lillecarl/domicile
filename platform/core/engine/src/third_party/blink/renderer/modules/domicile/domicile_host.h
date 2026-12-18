@@ -570,6 +570,11 @@ class MODULES_EXPORT DomicileHost final
                                                    const String& id,
                                                    const String& selector,
                                                    ExceptionState&);
+  ScriptPromise<IDLLong> nextBrowserWindowMatchCount(ScriptState*,
+                                                     const String& id,
+                                                     const String& selector,
+                                                     int32_t count,
+                                                     ExceptionState&);
   ScriptPromise<IDLBoolean> clickBrowserWindowMatch(ScriptState*,
                                                     const String& id,
                                                     const String& selector,

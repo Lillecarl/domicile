@@ -1,0 +1,18 @@
+// Copyright 2026 Connor Prussin
+// SPDX-License-Identifier: MIT
+
+module domicile.mojom;
+
+// A frame's count of the elements matching a CSS selector, in the renderer,
+// so a shell hears the count change when the page changes it instead of
+// reading it on a timer. Every frame has one; the browser asks the main frame
+// of a <webview>'s page (WebViewGuest.NextMatchCount). See
+// components/domicile/renderer/page_matches_agent.h.
+interface PageMatches {
+  // How many elements in the frame's document match `selector` once that is
+  // no longer `count`: at once when it already differs, else when the page
+  // changes it. Read in Chrome's internal isolated world, as
+  // WebViewGuest.CountMatches is. Null when the document went first (the page
+  // navigated, or the frame closed) or the selector is not valid there.
+  NextCount(string selector, int32 count) => (int32? count);
+};

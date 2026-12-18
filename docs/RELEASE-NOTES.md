@@ -82,6 +82,7 @@ Every pull request passes a security gate that refuses code using more than its 
 - `useWindowPreview` draws a window that isn't on screen, as manganese's tab cards and screen pickers do. [manganese-portal-dialog](/shells/manganese/portal-dialogs/core/README.md)
 - App modules can show pages in a `<webview>`, in storage of their own. `<app>` stays the shell's. [App modules](architecture/APP-MODULES.md#webview)
 - `domicile.files.watchDevices(subsystems)` hears the kernel's device changes, such as a battery or a network link, so shells need not poll `/sys`. [Shells reaching the system](SHELL-SYSTEM-ACCESS.md#wire)
+- A `<webview>`'s `nextMatchCount(selector, count)` and `browser.nextMatchCount(id, selector, count)` answer once a count of matches changes, heard as the page changes it, so a shell follows a count without a timer. [Browser windows](SHELL-BROWSER-WINDOWS.md)
 
 #### The `domicile` command
 
@@ -107,6 +108,7 @@ Every pull request passes a security gate that refuses code using more than its 
 - `PortalAnswer.ScreenCast(sources, { microphone, seconds })` takes an options object. [Portals](PORTALS.md#screen-recording)
 - Package repositories are signed with a new key. [Install](use/INSTALL.md)
 - `@domicile-desktop/sdk-react`'s `watchPresence` is gone: use `followDevices`, which rereads only when the kernel reports a change.
+- `@domicile-desktop/manganese-notifications`' `Inbox.Window` `countUnread` gets `nextMatchCount(selector, count)` instead of `countMatches(selector)`.
 - `@domicile-desktop/system-backlight`'s `watchBrightness` needs `files.watchDevices` instead of `processes.spawn`: it no longer runs `udevadm`.
 
 ### Fixes

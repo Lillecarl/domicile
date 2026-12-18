@@ -93,6 +93,9 @@ plus.addEventListener("click", () => {
 - **`browser.countMatches(id, selector)`** counts the elements matching a CSS
   selector in window `id`'s page, as a `<webview>`'s `countMatches` does. A
   hidden window answers.
+- **`browser.nextMatchCount(id, selector, count)`** answers that count once it
+  is no longer `count`, as a `<webview>`'s `nextMatchCount` does: follow a
+  count without a timer.
 - **`browser.clickMatch(id, selector)`** clicks the first shown element matching
   a CSS selector in window `id`'s page, as a `<webview>`'s `clickMatch` does,
   and resolves whether one matched.
@@ -300,6 +303,13 @@ user's and every other partition, like a separate browser profile:
   cannot change the answer. A hidden page answers. It throws `SyntaxError` for
   a bad selector, and rejects with `InvalidStateError` before the view has a
   page or when the page gave no number, as when it navigated first.
+- **`view.nextMatchCount(selector, count)`** resolves with that count once it
+  is no longer `count`: at once when it already differs (`-1` asks for it now),
+  else when the page changes it. The page is watched, not read on a timer, so
+  nothing runs while the count stands still. Ask again with each answer to
+  follow it. Only a change to the document is heard, so a selector on state
+  alone, such as `:hover`, may not answer. It throws as `countMatches` does, and rejects when the page went
+  first, as when it navigated.
 - **`view.clickMatch(selector)`** clicks the first shown element in the page's
   main document that matches a CSS selector, as a press of the mouse's main
   button on it does: scrolled into view, it gets `pointerdown`, `mousedown`,

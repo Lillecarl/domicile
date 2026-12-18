@@ -12,14 +12,29 @@ namespace {
 
 TEST(PageMatchesTest, TheScriptCountsTheSelectorsMatches) {
   EXPECT_EQ(CountMatchesScript("[data-unread=true]"),
-            u"document.querySelectorAll(\"[data-unread=true]\").length");
+            u"Document.prototype.querySelectorAll.call(document, "
+            u"\"[data-unread=true]\").length");
 }
 
 TEST(PageMatchesTest, NoSelectorEndsTheCall) {
   // A quote and a backslash are escaped, so the selector stays one string.
   EXPECT_EQ(CountMatchesScript("a\"), alert(1), (\"\\"),
-            u"document.querySelectorAll("
+            u"Document.prototype.querySelectorAll.call(document, "
             u"\"a\\\"), alert(1), (\\\"\\\\\").length");
+}
+
+TEST(PageMatchesTest, TheNextCountWaitsForTheCountToLeave) {
+  const std::u16string script = NextCountScript("[data-unread=true]", 2);
+  EXPECT_TRUE(script.starts_with(u"((selector, count) => {"));
+  EXPECT_NE(script.find(u"new MutationObserver("), std::u16string::npos);
+  EXPECT_TRUE(script.ends_with(u"})(\"[data-unread=true]\", 2)"));
+}
+
+TEST(PageMatchesTest, NoSelectorEndsTheNextCount) {
+  // As for the count, the selector stays one string, and the count is a
+  // number.
+  EXPECT_TRUE(NextCountScript("a\"), alert(1), (\"", -1)
+                  .ends_with(u"})(\"a\\\"), alert(1), (\\\"\", -1)"));
 }
 
 TEST(PageMatchesTest, ANumberIsTheCount) {

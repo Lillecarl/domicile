@@ -5,6 +5,11 @@ against the engine's own V8 and BoringSSL. Electron apps that put Node in
 their pages need it. See "Phase 2" in
 [`docs/architecture/ELECTRON-APPS.md`](../../../../docs/architecture/ELECTRON-APPS.md).
 
+The engine's `chrome` also runs as this Node when `ELECTRON_RUN_AS_NODE` is
+set, as Electron's program does (patch 0339,
+[`run_as_node.h`](../src/components/domicile/app/run_as_node.h)), so an
+Electron app's main process can run on the engine's own program.
+
 - `NODE_PIN`: the Node commit Electron's DEPS names.
 - `patches/node`: Electron's patches to Node, including the GN build files.
 - `patches/v8`: Electron's patches to V8, for Node's promise hooks and

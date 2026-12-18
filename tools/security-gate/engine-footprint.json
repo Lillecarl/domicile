@@ -11,6 +11,7 @@
     "cc/tiles",
     "cc/trees",
     "chrome",
+    "chrome/app",
     "chrome/browser",
     "chrome/browser/bluetooth",
     "chrome/browser/component_updater",

@@ -1151,6 +1151,20 @@ declare global {
      */
     countMatches(selector: string): Promise<number>;
     /**
+     * How many elements in the page's main document match the CSS
+     * `selector` once that is no longer `count`: at once when it already
+     * differs, else when the page changes it. Counted as
+     * {@link HTMLWebViewElement.countMatches} counts, and heard as the page
+     * changes rather than read on a timer, so asking again with each answer
+     * follows the count; `-1` asks for the count now. Only a change to the
+     * document is heard: a selector on state alone, such as `:hover` or
+     * `:checked`, can change without one. Throws a `SyntaxError`
+     * for a selector that does not parse. Rejects with an `InvalidStateError`
+     * before the view has a page, and when the page went first, as when it
+     * navigated.
+     */
+    nextMatchCount(selector: string, count: number): Promise<number>;
+    /**
      * Clicks the first shown element in the page's main document that matches
      * the CSS `selector`, as a press of the mouse's main button on its middle
      * does: scrolled into view, it gets pointerdown, mousedown, pointerup,

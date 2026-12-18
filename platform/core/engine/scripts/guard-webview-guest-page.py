@@ -16,6 +16,10 @@ and guest-window-focus are diagnostics only: a headless window may get no key
 or focus events. A press is routed by hit test, not focus, so guest-mousedown
 arrives either way.
 
+At /grows it serves the same page, which also adds a `<p class="grown">` to
+itself five seconds after it loads, for guard-webview-count-matches.sh to hear
+a count change.
+
 With --cert and --key it serves https, for the untrusted certificate guard.
 """
 
@@ -26,6 +30,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 # Not "/", so a stray request gets a 404.
 PATH = "/page"
+# The same page, which grows a paragraph a while after it loads.
+GROWS = "/grows"
 
 PAGE = """<!doctype html>
 <html lang="en">
@@ -70,6 +76,20 @@ PAGE = """<!doctype html>
         say(`guest-resized width=${innerWidth}`);
       });
 
+      // At /grows, a paragraph a while after the load, so a shell that
+      // counted none hears the count change. Long enough for the shell to
+      // have counted first on a slow machine.
+      if (location.pathname === "/grows") {
+        addEventListener("load", () => {
+          setTimeout(() => {
+            const grown = document.createElement("p");
+            grown.className = "grown";
+            document.body.append(grown);
+            say("guest-grew");
+          }, 5000);
+        });
+      }
+
       say("guest-loaded");
     </script>
   </body>
@@ -78,11 +98,11 @@ PAGE = """<!doctype html>
 
 
 class ShowsWhatItWasGiven(BaseHTTPRequestHandler):
-    """Answers PATH with the page, and everything else with a 404."""
+    """Answers PATH and GROWS with the page, and everything else with a 404."""
 
     def do_GET(self):  # noqa: N802 - the name is BaseHTTPRequestHandler's
-        if self.path != PATH:
-            self.send_error(404, "this server has one page and it is " + PATH)
+        if self.path not in (PATH, GROWS):
+            self.send_error(404, "this server has two pages: " + PATH + " and " + GROWS)
             return
 
         body = PAGE.encode("utf-8")

@@ -23,9 +23,11 @@ const inboxes = () => {
     send: () => undefined,
   };
   const chat: {
-    countMatches: ((selector: string) => Promise<number>) | undefined;
+    nextMatchCount:
+      | ((selector: string, count: number) => Promise<number>)
+      | undefined;
     send: (unread: number) => void;
-  } = { countMatches: undefined, send: () => undefined };
+  } = { nextMatchCount: undefined, send: () => undefined };
   const opened: (readonly unknown[])[] = [];
   const list: readonly InboxType[] = [
     Inbox.Watched({
@@ -43,11 +45,11 @@ const inboxes = () => {
     }),
     Inbox.Window({
       appId: "chat",
-      countUnread: (countMatches, onUnread) => {
-        chat.countMatches = countMatches;
+      countUnread: (nextMatchCount, onUnread) => {
+        chat.nextMatchCount = nextMatchCount;
         chat.send = onUnread;
         return () => {
-          chat.countMatches = undefined;
+          chat.nextMatchCount = undefined;
         };
       },
       icon: EnvelopeSimpleIcon,
@@ -103,14 +105,15 @@ describe("useInboxDrawer", () => {
       fake.openApp(CHAT_URL, "chat", "focus");
     });
 
-    chat.countMatches?.("p.unread").catch(() => {
+    chat.nextMatchCount?.("p.unread", 2).catch(() => {
       /* never answered */
     });
 
     expect(fake.calls).toContainEqual([
-      "countBrowserWindowMatches",
+      "nextBrowserWindowMatchCount",
       "1",
       "p.unread",
+      2,
     ]);
   });
 

@@ -1926,6 +1926,18 @@ class BrowserWindowsService final
     guest->CountMatches(selector, std::move(callback));
   }
 
+  void NextMatchCount(const std::string& id,
+                      const std::string& selector,
+                      int32_t count,
+                      NextMatchCountCallback callback) override {
+    WebViewGuest* guest = windows_->Find(id);
+    if (guest == nullptr) {
+      std::move(callback).Run(std::nullopt);
+      return;
+    }
+    guest->NextMatchCount(selector, count, std::move(callback));
+  }
+
   void ClickMatch(const std::string& id,
                   const std::string& selector,
                   ClickMatchCallback callback) override {

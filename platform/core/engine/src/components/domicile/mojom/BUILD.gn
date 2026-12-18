@@ -23,6 +23,7 @@ mojom("mojom") {
     "external_surface.mojom",
     "frame_editor.mojom",
     "frame_sink_broker.mojom",
+    "page_matches.mojom",
     "picture_in_picture.mojom",
     "shader_effects.mojom",
     "shell_fetch.mojom",

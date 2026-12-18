@@ -248,6 +248,17 @@
   [CallWith=ScriptState, RaisesException]
   Promise<long> countMatches(DOMString selector);
 
+  // How many elements in the page's main document match the CSS `selector`
+  // once that is no longer `count`: at once when it already differs, else
+  // when the page changes it. Counted as countMatches() counts, and heard as
+  // the page changes rather than read on a timer, so asking again with each
+  // answer follows the count. Only a change to the document is heard: a
+  // selector on state alone, such as :hover, can change without one. Throws SyntaxError for a selector that does
+  // not parse. Rejects with InvalidStateError before the element has a page,
+  // and when the page went first, as when it navigated.
+  [CallWith=ScriptState, RaisesException]
+  Promise<long> nextMatchCount(DOMString selector, long count);
+
   // Clicks the first shown element in the page's main document that matches the
   // CSS `selector`, as a press of the mouse's main button on its middle does:
   // scrolled into view, it gets pointerdown, mousedown, pointerup, mouseup and

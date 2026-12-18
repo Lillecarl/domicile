@@ -240,6 +240,10 @@ class CORE_EXPORT HTMLWebViewElement final
   ScriptPromise<IDLLong> countMatches(ScriptState*,
                                       const String& selector,
                                       ExceptionState&);
+  ScriptPromise<IDLLong> nextMatchCount(ScriptState*,
+                                        const String& selector,
+                                        int32_t count,
+                                        ExceptionState&);
   ScriptPromise<IDLBoolean> clickMatch(ScriptState*,
                                        const String& selector,
                                        ExceptionState&);

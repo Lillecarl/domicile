@@ -444,6 +444,19 @@ describe("browser", () => {
     ]);
   });
 
+  it("asks for the next count of matches in a window's page", () => {
+    const fake = new FakeDomicileHost();
+    desktop(fake.host)
+      .browser.nextMatchCount("1", "p.unread", 2)
+      .catch(() => {
+        /* never answered */
+      });
+
+    expect(fake.calls).toStrictEqual([
+      ["nextBrowserWindowMatchCount", "1", "p.unread", 2],
+    ]);
+  });
+
   it("clicks a match in a window's page", () => {
     const fake = new FakeDomicileHost();
     desktop(fake.host)

@@ -161,6 +161,7 @@ const ASKS = new Set([
   "confinePointer",
   "countBrowserWindowMatches",
   "fetchWithCookies",
+  "nextBrowserWindowMatchCount",
   "pointerPosition",
   "registerShaderEffect",
   "searchFiles",

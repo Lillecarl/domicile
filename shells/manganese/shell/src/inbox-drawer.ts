@@ -190,7 +190,8 @@ const useWindowCounts = (domicile: Domicile, inboxes: readonly Inbox[]) => {
       const id = ids[index];
       if (inbox.kind === InboxKind.Window && id !== undefined && id !== "") {
         return inbox.countUnread(
-          (selector) => domicile.browser.countMatches(id, selector),
+          (selector, count) =>
+            domicile.browser.nextMatchCount(id, selector, count),
           (unread) => {
             setCounts((known) => new Map([...known, [index, unread]]));
           },

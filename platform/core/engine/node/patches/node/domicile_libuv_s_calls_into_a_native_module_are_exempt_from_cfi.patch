@@ -1,0 +1,64 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 18 Dec 2026 00:00:00 +0000
+Subject: [PATCH] domicile: libuv's calls into a native module are exempt from
+ cfi-icall
+
+A native module hands libuv callbacks of its own: uv_queue_work (NAN's
+AsyncWorker), uv_async_init, timers. libuv calls them through a function
+pointer, and the official build's cfi-icall traps that, since the build
+never compiled the module. The engine's program run as Node died on the
+first one.
+
+libuv's sources compile with an ignorelist of their own,
+deps/uv/cfi_icall_ignores.txt, so its indirect calls go unchecked. Its
+functions keep their cfi-icall type information, unlike with
+-fno-sanitize=cfi-icall: Node calls libuv through function pointers
+(ReqWrap::Dispatch), and those calls must still pass. Only libuv
+recompiles.
+---
+ deps/uv/cfi_icall_ignores.txt | 7 +++++++
+ deps/uv/unofficial.gni        | 9 +++++++++
+ 2 files changed, 16 insertions(+)
+ create mode 100644 deps/uv/cfi_icall_ignores.txt
+
+diff --git a/deps/uv/cfi_icall_ignores.txt b/deps/uv/cfi_icall_ignores.txt
+new file mode 100644
+index 00000000..827270fd
+--- /dev/null
++++ b/deps/uv/cfi_icall_ignores.txt
+@@ -0,0 +1,7 @@
++# libuv calls every callback it is handed through a function pointer, and an
++# Electron app's native module hands it its own (uv_queue_work, uv_async_init,
++# timers), which the build never compiled. Not checking libuv's calls keeps
++# its functions in cfi-icall's tables, unlike -fno-sanitize=cfi-icall, so
++# Node's calls into libuv through a pointer still pass.
++[cfi-icall]
++src:*
+diff --git a/deps/uv/unofficial.gni b/deps/uv/unofficial.gni
+index a2891887..a0ac89c3 100644
+--- a/deps/uv/unofficial.gni
++++ b/deps/uv/unofficial.gni
+@@ -5,6 +5,7 @@
+ # The actual configurations are put inside a template in unofficial.gni to
+ # prevent accidental edits from contributors.
+ import("../../node.gni")
++import("//build/config/sanitizers/sanitizers.gni")
+ 
+ template("uv_gn_build") {
+   if (node_shared_libuv) {
+@@ -101,6 +102,14 @@ template("uv_gn_build") {
+       if (is_posix) {
+         ldflags = [ "-pthread" ]
+       }
++
++      # Domicile: libuv calls the callbacks a native module hands it, which
++      # cfi-icall would trap. Its own functions stay targets the check knows.
++      if (is_cfi && use_cfi_icall) {
++        inputs = [ "cfi_icall_ignores.txt" ]
++        cflags = [ "-fsanitize-ignorelist=" +
++                   rebase_path("cfi_icall_ignores.txt", root_build_dir) ]
++      }
+       if (is_linux) {
+         libs = [
+           "m",

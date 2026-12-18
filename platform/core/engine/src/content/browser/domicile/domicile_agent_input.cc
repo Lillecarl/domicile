@@ -4,13 +4,16 @@
 #include "content/browser/domicile/domicile_agent_input.h"
 
 #include <utility>
+#include <vector>
 
 #include "base/logging.h"
+#include "base/memory/weak_ptr.h"
 #include "base/no_destructor.h"
 #include "components/input/render_widget_host_input_event_router.h"
 #include "content/browser/renderer_host/frame_tree_node.h"
 #include "content/browser/renderer_host/render_frame_host_impl.h"
 #include "content/browser/renderer_host/render_widget_host_impl.h"
+#include "content/browser/renderer_host/render_widget_host_view_aura.h"
 #include "content/browser/renderer_host/render_widget_host_view_base.h"
 #include "content/browser/web_contents/web_contents_impl.h"
 #include "content/public/browser/browser_thread.h"
@@ -28,6 +31,11 @@ DomicileDragTaker& DragTaker() {
 
 DomicileAgentsPopupTest& AgentsPopupTest() {
   static base::NoDestructor<DomicileAgentsPopupTest> test;
+  return *test;
+}
+
+DomicileUnseenPageTest& UnseenPageTest() {
+  static base::NoDestructor<DomicileUnseenPageTest> test;
   return *test;
 }
 
@@ -172,6 +180,41 @@ bool DomicileIsAgentsPopup(RenderWidgetHostImpl* popup) {
           << page->GetLastCommittedURL().GetWithEmptyPath()
           << "; it grabs none of the user's input";
   return true;
+}
+
+void SetDomicileUnseenPageTest(DomicileUnseenPageTest test) {
+  DCHECK_CURRENTLY_ON(BrowserThread::UI);
+  CHECK(UnseenPageTest().is_null() || test.is_null());
+  UnseenPageTest() = std::move(test);
+}
+
+bool DomicileIsUnseenPopup(RenderWidgetHostImpl* popup) {
+  DCHECK_CURRENTLY_ON(BrowserThread::UI);
+  WebContents* page = DomicilePageOfWidget(popup);
+  if (UnseenPageTest().is_null() || page == nullptr ||
+      !UnseenPageTest().Run(page)) {
+    return false;
+  }
+  VLOG(1) << "domicile: a popup opened over "
+          << page->GetLastCommittedURL().GetWithEmptyPath()
+          << ", which is unseen; its popup is not drawn";
+  return true;
+}
+
+void DomicileDrawPopups(WebContents* page, bool drawn) {
+  DCHECK_CURRENTLY_ON(BrowserThread::UI);
+  // Weak: a popup that closes can take others with it.
+  std::vector<base::WeakPtr<RenderWidgetHostViewBase>> popups;
+  for (RenderWidgetHostView* popup : page->GetPopupWidgets()) {
+    popups.push_back(
+        static_cast<RenderWidgetHostViewBase*>(popup)->GetWeakPtr());
+  }
+  for (const base::WeakPtr<RenderWidgetHostViewBase>& popup : popups) {
+    if (popup) {
+      static_cast<RenderWidgetHostViewAura*>(popup.get())
+          ->DomicileSetDrawn(drawn);
+    }
+  }
 }
 
 }  // namespace content

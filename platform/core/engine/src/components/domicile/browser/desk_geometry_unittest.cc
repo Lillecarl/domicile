@@ -6,6 +6,7 @@
 #include <stdint.h>
 
 #include <optional>
+#include <string>
 #include <vector>
 
 #include "cc/domicile/display_regions.h"
@@ -124,6 +125,80 @@ TEST(DeskGeometryTest, TheFirstLitLayoutAfterABlankShowsTheShell) {
   EXPECT_EQ(ShellSleepFor(/*blank=*/false, /*asleep=*/true), ShellSleep::kShow);
   EXPECT_EQ(ShellSleepFor(/*blank=*/false, /*asleep=*/false),
             ShellSleep::kNothing);
+}
+
+// A shell page that writes down what is done to it, as `ShellSleeper` sees it.
+class FakePage : public SleepingShellPage {
+ public:
+  FakePage(uintptr_t id, bool focused) : id_(id), focused_(focused) {}
+
+  uintptr_t Id() const override { return id_; }
+  bool HasFocus() const override { return focused_; }
+  void Hide() override {
+    // As aura does: a hidden window loses the focus.
+    focused_ = false;
+    done_ += "hide ";
+  }
+  void Show() override { done_ += "show "; }
+  void Focus() override {
+    focused_ = true;
+    done_ += "focus ";
+  }
+
+  const std::string& done() const { return done_; }
+
+ private:
+  uintptr_t id_;
+  bool focused_;
+  std::string done_;
+};
+
+TEST(DeskGeometryTest, APageThatHadTheKeyboardHasItAfterABlank) {
+  // A lid shut on a locked desk: the lock screen's field must take keys when
+  // it opens.
+  FakePage page(1, /*focused=*/true);
+  ShellSleeper sleeper;
+  sleeper.Reconcile(/*blank=*/true, {&page});
+  sleeper.Reconcile(/*blank=*/false, {&page});
+  EXPECT_EQ(page.done(), "hide show focus ");
+  EXPECT_TRUE(page.HasFocus());
+}
+
+TEST(DeskGeometryTest, APageWithoutTheKeyboardIsNotGivenItAfterABlank) {
+  FakePage page(1, /*focused=*/false);
+  ShellSleeper sleeper;
+  sleeper.Reconcile(/*blank=*/true, {&page});
+  sleeper.Reconcile(/*blank=*/false, {&page});
+  EXPECT_EQ(page.done(), "hide show ");
+}
+
+TEST(DeskGeometryTest, ABlankRemembersTheKeyboardThroughEveryReconcile) {
+  // A reconcile during the blank hides the page again, which has no focus by
+  // then.
+  FakePage page(1, /*focused=*/true);
+  ShellSleeper sleeper;
+  sleeper.Reconcile(/*blank=*/true, {&page});
+  sleeper.Reconcile(/*blank=*/true, {&page});
+  sleeper.Reconcile(/*blank=*/false, {&page});
+  EXPECT_EQ(page.done(), "hide hide show focus ");
+}
+
+TEST(DeskGeometryTest, OnlyTheFirstWakeGivesTheKeyboardBack) {
+  // Focus taken elsewhere after waking stays there through the next lit
+  // layout.
+  FakePage page(1, /*focused=*/true);
+  ShellSleeper sleeper;
+  sleeper.Reconcile(/*blank=*/true, {&page});
+  sleeper.Reconcile(/*blank=*/false, {&page});
+  sleeper.Reconcile(/*blank=*/false, {&page});
+  EXPECT_EQ(page.done(), "hide show focus ");
+}
+
+TEST(DeskGeometryTest, ALitDeskLeavesThePagesAlone) {
+  FakePage page(1, /*focused=*/true);
+  ShellSleeper sleeper;
+  sleeper.Reconcile(/*blank=*/false, {&page});
+  EXPECT_EQ(page.done(), "");
 }
 
 TEST(DeskGeometryTest, NoDisplaysIsNoDesk) {

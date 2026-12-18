@@ -73,6 +73,7 @@
 #include "components/viz/common/surfaces/surface_range.h"
 #include "mojo/core/embedder/embedder.h"
 #include "mojo/core/embedder/scoped_ipc_support.h"
+#include "mojo/public/cpp/bindings/callback_helpers.h"
 #include "mojo/public/cpp/bindings/pending_receiver.h"
 #include "mojo/public/cpp/bindings/pending_remote.h"
 #include "mojo/public/cpp/bindings/receiver.h"
@@ -1284,6 +1285,9 @@ struct DomicileEngine {
 
   int fd() { return queue_.fd(); }
 
+  // Zero until connected, or when the kernel gave no credential.
+  int32_t browser_pid() const { return browser_pid_; }
+
   // Runs on the caller's thread.
   //
   // DISABLE_CFI_ICALL because the callbacks are Rust functions, which CFI in
@@ -2041,12 +2045,14 @@ struct DomicileEngine {
     base::RunLoop loop(base::RunLoop::Type::kNestableTasksAllowed);
     bool ok = false;
     raw->Start(broker_.get(), std::move(ask),
-               base::BindOnce(
-                   [](base::RunLoop* loop, bool* ok, bool result) {
-                     *ok = result;
-                     loop->Quit();
-                   },
-                   &loop, &ok));
+               mojo::WrapCallbackWithDefaultInvokeIfNotRun(
+                   base::BindOnce(
+                       [](base::RunLoop* loop, bool* ok, bool result) {
+                         *ok = result;
+                         loop->Quit();
+                       },
+                       &loop, &ok),
+                   false));
     loop.Run();
     if (!ok) {
       captures_.erase(id);
@@ -2144,6 +2150,7 @@ struct DomicileEngine {
       *connected = false;
       return;
     }
+    browser_pid_ = domicile::ListenerOf(endpoint).value_or(0);
 
     // A real invitation rather than a mojo::IsolatedConnection, because the
     // broker forwards our CompositorFrameSink receiver to the viz process, and
@@ -2202,15 +2209,22 @@ struct DomicileEngine {
 
     // Synchronous because the ABI is. Runs a nested loop because the reply
     // arrives on this thread; the caller waits in RunOnThreadAndWait.
+    //
+    // A browser that is gone never answers: mojo drops the reply instead, so
+    // a dropped reply is a refusal. Otherwise the compositor would wait here
+    // for good, its desk black, and never hear of the engine that replaced
+    // this one. The same holds for every reply waited on below.
     base::RunLoop loop(base::RunLoop::Type::kNestableTasksAllowed);
     bool ok = false;
     raw->Create(broker_.get(), app_id,
-                base::BindOnce(
-                    [](base::RunLoop* loop, bool* ok, bool result) {
-                      *ok = result;
-                      loop->Quit();
-                    },
-                    &loop, &ok));
+                mojo::WrapCallbackWithDefaultInvokeIfNotRun(
+                    base::BindOnce(
+                        [](base::RunLoop* loop, bool* ok, bool result) {
+                          *ok = result;
+                          loop->Quit();
+                        },
+                        &loop, &ok),
+                    false));
     loop.Run();
     if (!ok) {
       surfaces_.erase(id);
@@ -2257,7 +2271,7 @@ struct DomicileEngine {
     broker_->ImportBuffer(
         raw->frame_sink_id(), std::move(handle), size, fourcc,
         color.color_space,
-        base::BindOnce(
+        mojo::WrapCallbackWithDefaultInvokeIfNotRun(base::BindOnce(
             [](base::RunLoop* loop, DomicileBufferId* imported,
                domicile::Surface* surface, bool has_alpha,
                gfx::HDRMetadata hdr_metadata, uint64_t id,
@@ -2272,7 +2286,8 @@ struct DomicileEngine {
               loop->Quit();
             },
             &loop, imported, raw, domicile::FourccHasAlpha(fourcc),
-            color.hdr_metadata));
+            color.hdr_metadata), uint64_t{0},
+            std::optional<gpu::ExportedSharedImage>()));
     loop.Run();
   }
 
@@ -2533,6 +2548,9 @@ struct DomicileEngine {
   base::flat_map<DomicileSurfaceId, std::unique_ptr<domicile::Surface>>
       surfaces_;
   DomicileSurfaceId next_surface_id_ = 1;
+  // See domicile_engine_browser_pid. Written on the engine's thread before
+  // `Connect` returns, and only read after.
+  int32_t browser_pid_ = 0;
   base::flat_map<DomicileCaptureId, std::unique_ptr<domicile::Capture>>
       captures_;
   DomicileCaptureId next_capture_id_ = 1;
@@ -2561,6 +2579,10 @@ void domicile_engine_destroy(DomicileEngine* engine) {
 
 int domicile_engine_reports_frames(void) {
   return 1;
+}
+
+int32_t domicile_engine_browser_pid(DomicileEngine* engine) {
+  return engine ? engine->browser_pid() : 0;
 }
 
 int domicile_engine_fd(DomicileEngine* engine) {

@@ -1253,6 +1253,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         .set(lock.seen())
         .expect("the lock is handed to the hub once, at startup");
 
+    let dialed = engine.as_ref().and_then(EngineSession::browser_pid);
     let state = DomicileCompositor {
         compositor_state: CompositorState::new::<DomicileCompositor>(&dh),
         xdg_shell_state: XdgShellState::new::<DomicileCompositor>(&dh),
@@ -1348,9 +1349,13 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         modifiers: Held::default(),
         stop: Arc::new(AtomicBool::new(false)),
         engine,
-        // The watch is armed below, and re-armed by `rejoin_the_engine`; the
-        // process is set by the first page hello.
-        engine_link: Default::default(),
+        // The watch is armed below, and re-armed by `rejoin_the_engine`. The
+        // process is the browser dialed, so a page from any other one, after
+        // this one died before its own page said hello, is a new engine.
+        engine_link: engine_pump::EngineLink {
+            process: dialed,
+            ..Default::default()
+        },
         blanking: blanking::Idling {
             idle: Idle::after(&config.idle, Instant::now()),
             display_sleep: crate::display_sleep::DisplaySleep::default(),

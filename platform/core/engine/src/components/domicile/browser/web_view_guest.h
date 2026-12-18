@@ -265,6 +265,12 @@ using ExtensionKeysCallback = base::RepeatingCallback<base::OnceClosure(
 using PersonKeyedCallback =
     base::RepeatingCallback<void(content::WebContents& page)>;
 
+// Runs when the shell draws `page`, a guest's, unseen or seen again (the
+// element's `unseen`): stops drawing its popups, or draws them. Provided by
+// //chrome, which hands it to //content: see content::DomicileDrawPopups.
+using UnseenChangedCallback =
+    base::RepeatingCallback<void(content::WebContents& page, bool unseen)>;
+
 // Prints `guest`'s page through the desktop's print dialog. Provided by
 // //chrome, which owns printing: see
 // //chrome/browser/domicile/domicile_printing.h.
@@ -472,6 +478,9 @@ class WebViewGuest : public mojom::WebViewGuest,
   // person delivers to a browser window's page. See PersonKeyedCallback.
   static void SetPersonKeyed(PersonKeyedCallback keyed);
 
+  // Set once by //chrome, before any guest exists. See UnseenChangedCallback.
+  static void SetUnseenChanged(UnseenChangedCallback changed);
+
   // Set once by //chrome, before any guest exists. See MediaAccess.
   static void SetMediaAccess(MediaAccess* access);
 
@@ -570,6 +579,11 @@ class WebViewGuest : public mojom::WebViewGuest,
   // page. A popup the page opens then is the agent's, and grabs none of the
   // user's input: see content::SetDomicileAgentsPopupTest.
   bool agent_drove_last() const { return agent_drove_last_; }
+
+  // Whether the shell draws this page where nobody sees it (the element's
+  // `unseen`). A popup the page opens then is not drawn: see
+  // content::SetDomicileUnseenPageTest.
+  bool unseen() const { return unseen_; }
 
   // The agent seat whose input last pressed or keyed in this page, or nullopt
   // when a person's did, or an agent's with no seat named. Its copies and
@@ -895,6 +909,7 @@ class WebViewGuest : public mojom::WebViewGuest,
   // mojom::WebViewGuest:
   void Navigate(const GURL& url) override;
   void Focused() override;
+  void SetUnseen(bool unseen) override;
 
   // History controls for the address bar. The element's own `History` belongs
   // to the swapped-out placeholder frame, so these act on the guest's
@@ -1598,6 +1613,9 @@ class WebViewGuest : public mojom::WebViewGuest,
   // Whether an agent's input, not a person's, last pressed or keyed in this
   // page. See NoteAgentInput.
   bool agent_drove_last_ = false;
+
+  // The element's `unseen`. See unseen().
+  bool unseen_ = false;
 
   // The agent seat that did, when named. See agent_seat_driving().
   std::optional<std::string> agent_seat_driving_;

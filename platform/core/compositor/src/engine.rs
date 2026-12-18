@@ -860,6 +860,23 @@ impl Engine {
         }
     }
 
+    /// The browser process this connection dialed, read when it connected.
+    ///
+    /// `None` from an older engine, which lacks the function, or when the
+    /// kernel gave no credential. See [`crate::which_engine`].
+    pub fn browser_pid(&self) -> Option<i32> {
+        let f = self
+            .function(
+                |library| &library.domicile_engine_browser_pid,
+                "domicile_engine_browser_pid",
+            )
+            .ok()?;
+        // SAFETY: the handle is live for the life of self, or null after a
+        // failed reconnect, which the library answers with zero.
+        let pid = unsafe { f(self.handle) };
+        (pid > 0).then_some(pid)
+    }
+
     /// The fd to poll. Readable when [`Engine::dispatch`] has work.
     pub fn fd(&self) -> RawFd {
         let f = self

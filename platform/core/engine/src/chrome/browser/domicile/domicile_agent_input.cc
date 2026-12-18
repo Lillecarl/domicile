@@ -304,6 +304,15 @@ class AgentSeatsInPages : public ui::EventObserver {
     return false;
   }
 
+  // The windows each agent seat holds, as the compositor last said (`seats`):
+  // the user's press or key in one takes it back, even where the seat's
+  // pointer and keyboard are not, as in a window it used only by ref.
+  void Holds(AgentHolds holds, AgentInputTell tell) {
+    DCHECK_CURRENTLY_ON(content::BrowserThread::UI);
+    holds_ = std::move(holds);
+    tell_ = std::move(tell);
+  }
+
   // The user's own key reached `page` (WebViewGuest's PersonKeyedCallback): a
   // key the page gets, not the shell's chord or a modifier on the way to one,
   // as when focus passes over a window.
@@ -757,9 +766,12 @@ class AgentSeatsInPages : public ui::EventObserver {
     seat.pointing.clear();
   }
 
-  void Blur(Seat& seat) {
+  // The seat's keyboard leaves its page. With `unfocus`, so does the page's
+  // focus, which closes the page's open popups.
+  void Blur(Seat& seat, bool unfocus = true) {
     ReleaseKeys(seat);
-    if (content::WebContents* page = seat.typing.get()) {
+    content::WebContents* page = seat.typing.get();
+    if (unfocus && page != nullptr) {
       content::DomicileSetAgentPageFocus(page, false);
     }
     seat.shown.RunAndReset();
@@ -938,35 +950,61 @@ class AgentSeatsInPages : public ui::EventObserver {
   }
 
   // The user's `input` reached browser window `window`, or none: each agent
-  // seat there loses what it takes (TakenBy).
+  // seat there, or holding it, loses what it takes (TakenBy).
   void PersonUsed(PersonInput input, const std::string& window) {
     if (window.empty() || !tell_) {
       return;
     }
-    for (auto& [id, seat] : seats_) {
+    std::set<std::string> ids;
+    for (const auto& [id, seat] : seats_) {
+      ids.insert(id);
+    }
+    for (const auto& [id, windows] : holds_) {
+      ids.insert(id);
+    }
+    for (const std::string& id : ids) {
+      auto seat = seats_.find(id);
+      const bool pointing =
+          seat != seats_.end() && seat->second.pointing == window;
+      const bool typing =
+          seat != seats_.end() && seat->second.typing_window == window;
+      auto held = holds_.find(id);
+      const bool holds =
+          held != holds_.end() &&
+          std::ranges::find(held->second, window) != held->second.end();
       const std::optional<Takeover> taken =
-          TakenBy(input, seat.pointing == window, seat.typing_window == window);
+          TakenBy(input, pointing, typing, holds);
       if (taken) {
-        PersonIn(id, seat, window, taken->keyboard);
+        PersonIn(id, seat == seats_.end() ? nullptr : &seat->second, window,
+                 taken->keyboard);
       }
     }
   }
 
-  // The user's input reached `window`, which seat `id` holds: it lets go
-  // there now, and the compositor hears, which takes the window from it.
+  // The user's input reached `window`, which seat `id` holds: its pointer and
+  // keyboard, where `seat` has them there, let go now, and the compositor
+  // hears, which takes the window from it.
   void PersonIn(const std::string& id,
-                Seat& seat,
+                Seat* seat,
                 const std::string& window,
                 bool keyboard) {
     LOG(INFO) << "domicile: the user's "
               << (keyboard ? "keyboard" : "pointer") << " reached window "
               << window << ", which agent seat " << id << " holds";
-    LetGo(seat);
-    if (seat.pointing == window) {
-      Leave(seat);
+    const bool pointing = seat != nullptr && seat->pointing == window;
+    const bool typing =
+        keyboard && seat != nullptr && seat->typing_window == window;
+    if (pointing || typing) {
+      LetGo(*seat);
     }
-    if (keyboard && seat.typing_window == window) {
-      Blur(seat);
+    if (pointing) {
+      Leave(*seat);
+    }
+    if (typing) {
+      // The page keeps its focus: the user's press or key is giving it theirs,
+      // and taking it away first would close the list the agent opened before
+      // the user's click picks from it.
+      Blur(*seat, /*unfocus=*/false);
     }
     tell_.Run(PersonInAgentsWindowMessage(id, window, keyboard));
   }
@@ -975,6 +1013,8 @@ class AgentSeatsInPages : public ui::EventObserver {
   // Each agent seat's clipboard, until the seat goes.
   AgentClipboards clipboards_;
   std::optional<uint64_t> last_serial_;
+  // The windows each agent seat holds, as the compositor last said.
+  AgentHolds holds_;
   // Sends on the channel that last carried an agent's input.
   AgentInputTell tell_;
   // Where the user's pointer last was, in the shell page's CSS pixels.
@@ -993,6 +1033,11 @@ void StartAgentInput() {
       base::BindRepeating([](AgentPageInput input, AgentInputTell tell) {
         AgentSeatsInPages::Get().Take(std::move(input), std::move(tell));
       })));
+  SetAgentHoldsSink(base::BindPostTask(
+      content::GetUIThreadTaskRunner({}),
+      base::BindRepeating([](AgentHolds holds, AgentInputTell tell) {
+        AgentSeatsInPages::Get().Holds(std::move(holds), std::move(tell));
+      })));
   content::SetDomicileDragTaker(base::BindRepeating(
       [](content::RenderWidgetHost* source, const content::DropData& data,
          blink::DragOperationsMask allowed) {
@@ -1002,6 +1047,17 @@ void StartAgentInput() {
       base::BindRepeating([](content::WebContents* page) {
         WebViewGuest* guest = WebViewGuest::FromWebContents(page);
         return guest != nullptr && guest->agent_drove_last();
+      }));
+  // A shell lays a page an agent works in out where nobody sees it, and the
+  // page's popups would be drawn over the whole desk.
+  content::SetDomicileUnseenPageTest(
+      base::BindRepeating([](content::WebContents* page) {
+        WebViewGuest* guest = WebViewGuest::FromWebContents(page);
+        return guest != nullptr && guest->unseen();
+      }));
+  WebViewGuest::SetUnseenChanged(
+      base::BindRepeating([](content::WebContents& page, bool unseen) {
+        content::DomicileDrawPopups(&page, !unseen);
       }));
   content::SetDomicileClipboardChooser(
       base::BindRepeating([](content::RenderFrameHost& frame) {

@@ -717,6 +717,49 @@ describe("BrowserWindow", () => {
     });
   });
 
+  // A window laid out where nobody sees it, such as under the wallpaper on a
+  // hidden workspace for an agent. Its popups would draw over the whole desk.
+  describe("a window nobody sees", () => {
+    const renderWindow = (unseen: boolean) =>
+      render(
+        <BrowserWindow
+          behindPanel={false}
+          clickThrough={false}
+          covered={false}
+          depth={0}
+          domicile={silentDomicile}
+          dragging={false}
+          focused={false}
+          frame={FRAME}
+          fullscreen={false}
+          motion="resting"
+          onDescription={noDescription}
+          onFocusRequest={() => undefined}
+          onIcon={noIcon}
+          onMotionEnded={nothingEnded}
+          onPageFullscreen={noFullscreen}
+          onReach={() => undefined}
+          rect={ON_SCREEN}
+          resizing={false}
+          unseen={unseen}
+          url="https://example.com"
+          window="1"
+        />,
+      );
+
+    it("marks its view unseen, so the engine draws none of its popups", () => {
+      const { container } = renderWindow(true);
+
+      expect(view(container)).toHaveAttribute("unseen");
+    });
+
+    it("leaves a seen window's view unmarked", () => {
+      const { container } = renderWindow(false);
+
+      expect(view(container)).not.toHaveAttribute("unseen");
+    });
+  });
+
   // `domicile open --app`. See docs/architecture/WEB-APPS.md.
   describe("an app window", () => {
     const renderApp = (url: string, fullscreen = false) =>

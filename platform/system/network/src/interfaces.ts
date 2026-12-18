@@ -8,11 +8,13 @@ import type { Files } from "@domicile-desktop/sdk/desktop/files";
 import type { Processes } from "@domicile-desktop/sdk/desktop/processes";
 import type { SystemError } from "@domicile-desktop/sdk/system";
 import { SystemErrorKind } from "@domicile-desktop/sdk/system";
+import type { DevicesDesktop } from "@domicile-desktop/sdk-react/follow-devices";
+import { followDevices } from "@domicile-desktop/sdk-react/follow-devices";
 import { z } from "zod";
 
 const NET = "/sys/class/net";
 
-/** How often the watches read again: a cable's carrier sends no uevent. */
+/** How often {@link watchAddresses} reads again. */
 const EVERY_MS = 5000;
 
 export enum InterfaceKind {
@@ -78,13 +80,19 @@ export const readInterfaces = async (
 
 /**
  * Calls `onInterfaces` with {@link readInterfaces} now and whenever it
- * changes, and returns a function that stops watching. Reads every 5 seconds.
+ * changes, and returns a function that stops watching. Reads again when the
+ * kernel says a link was added, removed, or went up or down.
  */
 export const watchInterfaces = (
-  domicile: InterfaceDesktop,
+  domicile: InterfaceDesktop & DevicesDesktop,
   onInterfaces: (interfaces: Result<NetworkInterface[], SystemError>) => void,
-  every: typeof everyInterval = everyInterval,
-): (() => void) => poll(() => readInterfaces(domicile), onInterfaces, every);
+): (() => void) =>
+  followDevices(
+    domicile,
+    ["net"],
+    () => readInterfaces(domicile),
+    onInterfaces,
+  );
 
 /**
  * Calls `onAddresses` with {@link readAddresses} now and whenever it changes,
@@ -153,7 +161,7 @@ const poll = <T extends NonNullable<unknown>>(
       })
       .catch((error: unknown) => {
         // biome-ignore lint/suspicious/noConsole: surfacing a background failure; the next tick reads again
-        console.error("Failed to read the network interfaces", error);
+        console.error("Failed to read the network addresses", error);
       });
   };
   reread();

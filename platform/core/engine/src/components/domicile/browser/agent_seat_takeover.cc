@@ -5,15 +5,21 @@
 
 namespace domicile {
 
-std::optional<Takeover> TakenBy(PersonInput input, bool pointing, bool typing) {
+std::optional<Takeover> TakenBy(PersonInput input,
+                                bool pointing,
+                                bool typing,
+                                bool held) {
   switch (input) {
     case PersonInput::kPointerMoved:
       return std::nullopt;
     case PersonInput::kPressed:
-      return pointing || typing ? std::optional(Takeover{.keyboard = typing})
-                                : std::nullopt;
+      return pointing || typing || held
+                 ? std::optional(Takeover{.keyboard = typing})
+                 : std::nullopt;
     case PersonInput::kKeyDelivered:
-      return typing ? std::optional(Takeover{.keyboard = true}) : std::nullopt;
+      return typing || (held && !pointing)
+                 ? std::optional(Takeover{.keyboard = true})
+                 : std::nullopt;
   }
 }
 

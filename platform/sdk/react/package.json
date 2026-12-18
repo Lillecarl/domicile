@@ -39,6 +39,10 @@
       "types": "./dist/fake-domicile.d.ts",
       "default": "./dist/fake-domicile.js"
     },
+    "./follow-devices": {
+      "types": "./dist/follow-devices.d.ts",
+      "default": "./dist/follow-devices.js"
+    },
     "./mount": {
       "types": "./dist/mount.d.ts",
       "default": "./dist/mount.js"

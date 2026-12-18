@@ -569,6 +569,38 @@ mod watches {
 
         assert_eq!(failure(reply(&heard, 1)), SystemErrorKind::NotFound);
     }
+
+    #[test]
+    fn a_device_watch_runs_until_it_is_stopped() {
+        let home = tempfile::tempdir().unwrap();
+        let (system, heard) = system_in(home.path());
+
+        system.handle(
+            1,
+            SystemRequest::WatchDevices {
+                subsystems: vec!["net".into(), "sound".into()],
+            },
+        );
+        assert_eq!(reply(&heard, 1), SystemReply::Started);
+
+        assert_eq!(system.handle(1, SystemRequest::Unwatch), Handled::Done);
+        // A device may change before the end; the end comes last.
+        loop {
+            match next(&heard) {
+                HostMessage::SystemEvent { id: 1, .. } => continue,
+                end => {
+                    assert_eq!(
+                        end,
+                        HostMessage::SystemEnd {
+                            id: 1,
+                            end: SystemEnd::Stopped
+                        }
+                    );
+                    break;
+                }
+            }
+        }
+    }
 }
 
 /// What the lock needs to know about a request.
@@ -584,6 +616,12 @@ mod reaches {
         };
 
         assert_eq!(reach(&read("/sys/class")), Reach::ReadsTheKernel);
+        assert_eq!(
+            reach(&SystemRequest::WatchDevices {
+                subsystems: vec!["power_supply".into()]
+            }),
+            Reach::ReadsTheKernel
+        );
         assert_eq!(
             reach(&SystemRequest::Stat {
                 path: "/sys/kernel".into()
@@ -2319,6 +2357,9 @@ mod locked {
     fn a_call_that_would_start_something_is_told_it_is_locked() {
         for starts in [
             spawn(&["true"]),
+            SystemRequest::WatchDevices {
+                subsystems: vec!["sound".into()],
+            },
             SystemRequest::Screenshot { file: None },
             SystemRequest::ScreenRecord { scripted: None },
             SystemRequest::PreviewWindow {
@@ -2372,6 +2413,9 @@ mod apps {
             },
             SystemRequest::Watch {
                 path: "notes.txt".into(),
+            },
+            SystemRequest::WatchDevices {
+                subsystems: vec!["sound".into()],
             },
             spawn(&["true"]),
             SystemRequest::Stdin { data: "".into() },

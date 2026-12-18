@@ -711,7 +711,14 @@ describe(scriptUses, () => {
           'el.innerHTML += "<b>";',
         ].join("\n"),
       ),
-    ).toEqual(Array.from({ length: 10 }, () => "network"));
+      // HTML the reader can't pin can hold a handler or a script, but an inert
+      // `DOMParser` document doesn't run one, nor does text appended.
+    ).toEqual([
+      ...Array.from({ length: 6 }, () => ["network", "eval {}"]).flat(),
+      "network",
+      ...Array.from({ length: 2 }, () => ["network", "eval {}"]).flat(),
+      "network",
+    ]);
   });
 
   it("reads an attribute by any case, xlink:href and a name it can't pin", () => {
@@ -723,7 +730,8 @@ describe(scriptUses, () => {
           "el.setAttribute(name, u);",
         ].join("\n"),
       ),
-    ).toEqual(["network", "network", "network"]);
+      // A name the reader can't pin can be a handler's.
+    ).toEqual(["network", "network", "network", "eval {}"]);
   });
 
   it("reads a literal address by where it resolves, and += as building one", () => {
@@ -809,7 +817,13 @@ describe(scriptUses, () => {
           'a.ping = "/x https:evil.com/y";',
         ].join("\n"),
       ),
-    ).toEqual(Array.from({ length: 12 }, () => "network"));
+      // `&colon;` is a reference the reader doesn't decode: `javascript&colon;`.
+    ).toEqual([
+      "network",
+      "network",
+      "eval {}",
+      ...Array.from({ length: 10 }, () => "network"),
+    ]);
   });
 
   it("passes literal HTML and lists whose every address stays", () => {
@@ -843,7 +857,23 @@ describe(scriptUses, () => {
           "arr[i].x; const it = arr[Symbol.iterator]();",
         ].join("\n"),
       ),
-    ).toEqual(Array.from({ length: 10 }, () => "network"));
+      // What sets HTML or an attribute, handed on, can set code.
+    ).toEqual([
+      "network",
+      "network",
+      "eval setAttribute",
+      "network",
+      "eval write",
+      "network",
+      "eval insertAdjacentHTML",
+      "network",
+      "network",
+      "network",
+      "eval Document.prototype.write",
+      "network",
+      "network",
+      "network",
+    ]);
   });
 
   it("reads descriptors, address parts, refreshes, editing commands and Audio", () => {
@@ -868,7 +898,18 @@ describe(scriptUses, () => {
           "x instanceof Audio;",
         ].join("\n"),
       ),
-    ).toEqual(Array.from({ length: 12 }, () => "network"));
+      // A command the reader can't pin can be `insertHTML`; a page
+      // prototype's descriptors by any key, `innerHTML`'s setter.
+    ).toEqual([
+      "network",
+      "network",
+      "eval Object.getOwnPropertyDescriptor(Element.prototype, k)",
+      "network",
+      "eval Object.getOwnPropertyDescriptors(Element.prototype)",
+      ...Array.from({ length: 6 }, () => "network"),
+      "eval {}",
+      ...Array.from({ length: 3 }, () => "network"),
+    ]);
   });
 
   it("reads a method by any key reached through Reflect.get, a wrapper or a binding called", () => {
@@ -888,7 +929,11 @@ describe(scriptUses, () => {
           "const x = state.homes[name] ?? y;",
         ].join("\n"),
       ),
-    ).toEqual(Array.from({ length: 9 }, () => "network"));
+    ).toEqual([
+      ...Array.from({ length: 8 }, () => "network"),
+      "eval document[k]",
+      "network",
+    ]);
   });
 
   it("reads a function called with a this of the caller's choosing", () => {
@@ -918,7 +963,7 @@ describe(scriptUses, () => {
           "a.reduce((at, key) => at[key], o);",
         ].join("\n"),
       ),
-    ).toEqual(Array.from({ length: 13 }, () => "network"));
+    ).toEqual([...Array.from({ length: 13 }, () => "network"), "eval d[k]"]);
   });
 
   it("reads what a function is under a name, and a method stored and called", () => {
@@ -1340,7 +1385,13 @@ describe(scriptUses, () => {
           "definition.attributes.map(f);",
         ].join("\n"),
       ),
-    ).toEqual(Array.from({ length: 9 }, () => "network"));
+      // `setAttributeNode(n)` can set a handler's node.
+    ).toEqual([
+      ...Array.from({ length: 7 }, () => "network"),
+      "eval {}",
+      "network",
+      "network",
+    ]);
   });
 
   it("reads more attributes that load, and Document.parseHTML", () => {
@@ -1923,10 +1974,20 @@ describe(scriptUses, () => {
         ].join("\n"),
       ),
       // `document.open` with a spread or three arguments opens a window too.
+      // Handed on, what sets HTML or an attribute can set code.
     ).toEqual([
-      ...Array.from({ length: 5 }, () => "network"),
+      "network",
+      "eval img.setAttribute",
+      "network",
+      "eval img.setAttribute",
+      "network",
+      "eval el.insertAdjacentHTML",
+      "network",
+      "eval document.write",
+      "network",
       "globals document.open(...args)",
       ...Array.from({ length: 4 }, () => "network"),
+      "eval {}",
       "globals el.ownerDocument.open(u, n, w)",
       "network",
       "network",
@@ -4206,5 +4267,171 @@ describe(scriptUses, () => {
         ),
       ).toEqual([]);
     }
+  });
+});
+
+describe("code in HTML", () => {
+  it("reads a handler, a script or a javascript: address in HTML or an attribute as eval", () => {
+    expect(
+      read(
+        [
+          'el.innerHTML = "<img src=x onerror=f()>";',
+          'f.srcdoc = "<b>x</b><script>f()</script>";',
+          `el.innerHTML = '<a href=" jav&#x61;\tscript:f()">x</a>';`,
+          `f.srcdoc = '<iframe srcdoc="<svg onload=f()>">';`,
+          'new DOMParser().parseFromString("<img onerror=f()>", "text/html");',
+          'el.setAttribute("ONCLICK", "f()");',
+          'el.setAttribute(name, "f()");',
+          'location.href = "javascript:f()";',
+          // Each passes: an inert attribute's text, sanitized HTML, and a
+          // plain value by a name the reader can't pin.
+          'el.innerHTML = "<b title=onclick=f()>x</b>";',
+          'el.setHTML("<img onerror=f()>");',
+          'el.setAttribute(name, "2");',
+        ].join("\n"),
+      ),
+    ).toEqual([
+      ...Array.from({ length: 8 }, () => ["network", "eval {}"]).flat(),
+      "network",
+    ]);
+  });
+
+  it("reads script elements, worklets and loaders handed on as eval", () => {
+    expect(
+      read(
+        [
+          'document.createElement("SCRIPT");',
+          'document.createElementNS(ns, "svg:script");',
+          "document.createElement(tag);",
+          "audio.audioWorklet.addModule(u);",
+          "const r = navigator.serviceWorker.register;",
+          "const { register } = navigator.serviceWorker;",
+          "const c = document.createElement;",
+          // Each passes: another element, a worklet of the package's own,
+          // and another `register`.
+          'document.createElement("div");',
+          'CSS.paintWorklet.addModule("./p.js");',
+          "const { register } = useForm();",
+        ].join("\n"),
+      ),
+    ).toEqual([
+      'eval document.createElement("SCRIPT")',
+      'eval document.createElementNS(ns, "svg:script")',
+      "eval document.createElement(tag)",
+      "eval audio.audioWorklet.addModule(u)",
+      "eval navigator.serviceWorker.register",
+      "eval register",
+      "eval document.createElement",
+    ]);
+  });
+
+  it("reads JSX scripts, HTML props and javascript: addresses as eval", () => {
+    expect(
+      read(
+        [
+          'const a = <script>{"f()"}</script>;',
+          "const b = <iframe srcDoc={h} />;",
+          "const d = <div dangerouslySetInnerHTML={{ __html: h }} />;",
+          'const g = <a href="javascript:f()">x</a>;',
+          'const c = <iframe srcDoc="<b>x</b>" />;',
+          'const e = <div dangerouslySetInnerHTML={{ __html: "<b>x</b>" }} />;',
+          'const i = <a href="/x" onClick={f}>x</a>;',
+        ].join("\n"),
+        "a.tsx",
+      ),
+    ).toEqual([
+      "eval {}",
+      "eval srcDoc={h}",
+      "eval dangerouslySetInnerHTML={{ __html: h }}",
+      "eval __html: h",
+      'eval href="javascript:f()"',
+    ]);
+  });
+});
+
+describe("code in HTML, reached other ways", () => {
+  it("reads setters off prototypes, descriptors, aliases and keys it can't pin", () => {
+    expect(
+      read(
+        [
+          'f.setAttribute(name, "<svg><script>f&#40;&#41;</script></svg>");',
+          'Element.prototype.setAttribute.call(img, "onerror", c);',
+          "Reflect.apply(Element.prototype.insertAdjacentHTML, el, a);",
+          'Object.getOwnPropertyDescriptor(Element.prototype, "innerHTML").set.call(el, h);',
+          'img.toggleAttribute("onerror");',
+          "const { setAttribute } = Element.prototype;",
+          "const d = document; d.write(h);",
+          "document.open().write(h);",
+          "ctx.audioWorklet[k](u);",
+          'document[k]("script");',
+        ].join("\n"),
+      ),
+    ).toEqual([
+      "network",
+      "eval {}",
+      "network",
+      "eval Element.prototype.setAttribute",
+      "network",
+      "eval Element.prototype.insertAdjacentHTML",
+      "network",
+      'eval Object.getOwnPropertyDescriptor(Element.prototype, "innerHTML")',
+      "network",
+      "eval {}",
+      "eval setAttribute",
+      "network",
+      "patchesShared Element.prototype",
+      ...Array.from({ length: 4 }, () => ["network", "eval {}"]).flat(),
+      "eval document[k]",
+    ]);
+  });
+
+  it("reads React props passed any way and scripts by any factory or tag", () => {
+    expect(
+      read(
+        [
+          "const a = <div {...{ dangerouslySetInnerHTML: { __html: h } }} />;",
+          'const b = createElement("div", { srcDoc: h });',
+          'const c = jsx("script", { async: true, src: u });',
+          'const S = "script"; const e = <S async src={u} />;',
+          'const g = { __html: "<b>x</b>" };',
+        ].join("\n"),
+        "a.tsx",
+      ),
+    ).toEqual([
+      "eval dangerouslySetInnerHTML: { __html: h }",
+      "eval __html: h",
+      "eval srcDoc: h",
+      'eval jsx("script", { async: true, src: u })',
+      "eval {}",
+    ]);
+  });
+});
+
+describe("code in HTML, reached through Reflect and aliases", () => {
+  it("reads page prototype members by Reflect.get, an alias or any key as eval", () => {
+    expect(
+      read(
+        [
+          'Reflect.get(Element.prototype, "setAttribute").call(f, "onerror", h);',
+          'Element.prototype[k].call(f, "onerror", h);',
+          'const P = Element.prototype; P[k].call(f, "onerror", h);',
+          "const { [k]: m } = Element.prototype;",
+          "o.srcDoc = h;",
+          "const ws = f.audioWorklet; ws[k](h);",
+        ].join("\n"),
+      ),
+    ).toEqual([
+      "network",
+      'eval Reflect.get(Element.prototype, "setAttribute")',
+      'patchesShared Reflect.get(Element.prototype, "setAttribute")',
+      "network",
+      "eval Element.prototype[k]",
+      "network",
+      "eval P[k]",
+      "eval [k]: m",
+      "network",
+      "patchesShared Element.prototype",
+      ...Array.from({ length: 2 }, () => ["network", "eval {}"]).flat(),
+    ]);
   });
 });

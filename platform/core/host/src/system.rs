@@ -47,6 +47,7 @@ use zbus::{Connection, DBusError, MessageStream, Signature, Structure};
 use crate::bells::Bells;
 use crate::dbus_json::{self, NotABody};
 use crate::desk_apps;
+use crate::device_changes::{self, DeviceWatch};
 use crate::fanout::Listener;
 use crate::idle_holds::{self, IdleHolds};
 use crate::idle_watches::{IdleWatches, Mark};
@@ -290,6 +291,8 @@ enum Running {
         stdin: Option<Sender<Vec<u8>>>,
     },
     Watch(notify::RecommendedWatcher),
+    /// A watch of the kernel's device changes, which ends when it drops.
+    Devices(DeviceWatch),
     /// A D-Bus match, on a connection of its own so closing it ends the match.
     Match(Connection),
     /// The page hears shell commands, the lock's refusals, window requests,
@@ -369,6 +372,7 @@ pub fn reach(request: &SystemRequest) -> Reach {
                 false => Reach::Acts,
             }
         }
+        SystemRequest::WatchDevices { .. } => Reach::ReadsTheKernel,
         // They read files anywhere the data directories say.
         SystemRequest::Apps
         | SystemRequest::Openers { .. }
@@ -438,6 +442,7 @@ pub fn locked_out(id: u32, request: &SystemRequest) -> Option<HostMessage> {
         | SystemRequest::Icons { .. }
         | SystemRequest::DeskTerminal
         | SystemRequest::Watch { .. }
+        | SystemRequest::WatchDevices { .. }
         | SystemRequest::Spawn { .. }
         | SystemRequest::DbusCall { .. }
         | SystemRequest::DbusMatch { .. }
@@ -498,6 +503,7 @@ pub fn refused_to_an_app(id: u32, request: &SystemRequest) -> Option<HostMessage
         | SystemRequest::ReadDir { .. }
         | SystemRequest::Stat { .. }
         | SystemRequest::Watch { .. }
+        | SystemRequest::WatchDevices { .. }
         | SystemRequest::Unwatch
         | SystemRequest::Spawn { .. }
         | SystemRequest::Stdin { .. }
@@ -878,6 +884,9 @@ impl System {
             SystemRequest::Watch { path } => {
                 self.starting(id, |system| Ok(system.watched(id, &path)?))
             }
+            SystemRequest::WatchDevices { subsystems } => {
+                self.starting(id, |system| Ok(system.watched_devices(id, subsystems)?))
+            }
             SystemRequest::Spawn {
                 argv,
                 cwd,
@@ -1034,6 +1043,15 @@ impl System {
                         drop(lease);
                         Handled::Done
                     }
+                    Some(Running::Devices(watch)) => {
+                        // Under the lock, so no change is told after the end.
+                        (self.tell)(HostMessage::SystemEnd {
+                            id,
+                            end: SystemEnd::Stopped,
+                        });
+                        drop(watch);
+                        Handled::Done
+                    }
                     Some(process) => {
                         running.insert(id, process);
                         Handled::Malformed
@@ -1075,13 +1093,7 @@ impl System {
                     stdin.take();
                     Handled::Done
                 }
-                Some(
-                    Running::Watch(_)
-                    | Running::Match(_)
-                    | Running::Listening(_)
-                    | Running::VirtualMonitor(_)
-                    | Running::Agent(_),
-                ) => Handled::Malformed,
+                Some(_) => Handled::Malformed,
                 None => Handled::NothingRunning,
             },
             SystemRequest::Kill { signal } => match self.running.lock().unwrap().get(&id) {
@@ -1092,13 +1104,7 @@ impl System {
                     unsafe { libc::kill(-group, number(signal)) };
                     Handled::Done
                 }
-                Some(
-                    Running::Watch(_)
-                    | Running::Match(_)
-                    | Running::Listening(_)
-                    | Running::VirtualMonitor(_)
-                    | Running::Agent(_),
-                ) => Handled::Malformed,
+                Some(_) => Handled::Malformed,
                 None => Handled::NothingRunning,
             },
             SystemRequest::Screenshot { file } => {
@@ -1830,6 +1836,43 @@ impl System {
         Ok((Running::Watch(watcher), Box::new(|| {})))
     }
 
+    fn watched_devices(
+        &self,
+        id: u32,
+        subsystems: Vec<String>,
+    ) -> io::Result<(Running, Box<dyn FnOnce()>)> {
+        let tell = self.tell.clone();
+        let running = Arc::downgrade(&self.running);
+        let watch = device_changes::watch(subsystems, move |heard| {
+            let Some(running) = running.upgrade() else {
+                return;
+            };
+            // Under the lock, so nothing is told after `Unwatch` ends it.
+            let mut running = running.lock().unwrap();
+            if !matches!(running.get(&id), Some(Running::Devices(_))) {
+                return;
+            }
+            match heard {
+                device_changes::Heard::Changed(subsystem) => tell(HostMessage::SystemEvent {
+                    id,
+                    event: SystemEvent::DeviceChanged {
+                        subsystem: subsystem.into(),
+                    },
+                }),
+                device_changes::Heard::Failed(error) => {
+                    running.remove(&id);
+                    tell(HostMessage::SystemEnd {
+                        id,
+                        end: SystemEnd::Failed {
+                            error: error_of(error),
+                        },
+                    });
+                }
+            }
+        })?;
+        Ok((Running::Devices(watch), Box::new(|| {})))
+    }
+
     /// Register `child`, and return what starts its output and its waiter.
     fn spawned(&self, id: u32, mut child: Child) -> io::Result<(Running, Box<dyn FnOnce()>)> {
         let group = libc::pid_t::try_from(child.id()).expect("a pid fits a pid_t");
@@ -1898,6 +1941,7 @@ impl Drop for System {
                     unsafe { libc::kill(-group, libc::SIGKILL) };
                 }
                 Running::Watch(watcher) => drop(watcher),
+                Running::Devices(watch) => drop(watch),
                 // The match's iterator holds the connection too, so it must be
                 // closed rather than dropped. An error is a connection already
                 // gone.

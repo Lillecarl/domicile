@@ -429,12 +429,17 @@ const frozen = (id: number, kind: "screenshot" | "pick_color") => ({
  */
 const drawn = (
   tag: "app" | "webview",
-  attribute: [string, string] | undefined,
+  attribute: ["app-id" | "window", string] | undefined,
   box: DOMRectInit,
 ): HTMLElement => {
-  const element = document.createElement(tag);
-  if (attribute !== undefined) {
-    element.setAttribute(...attribute);
+  const element =
+    tag === "app"
+      ? document.createElement("app")
+      : document.createElement("webview");
+  if (attribute?.[0] === "app-id") {
+    element.setAttribute("app-id", attribute[1]);
+  } else if (attribute?.[0] === "window") {
+    element.setAttribute("window", attribute[1]);
   }
   element.getBoundingClientRect = () => DOMRect.fromRect(box);
   document.body.append(element);

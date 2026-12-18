@@ -765,7 +765,8 @@ impl DomicileCompositor {
     /// The user's input reached browser window `window`, which agent seat
     /// `seat` holds: the person wins, as in [`Self::yield_to_the_person`].
     /// Their pointer moves the agent's off the window; their keyboard takes
-    /// it, until they give it back.
+    /// it, until they give it back. A window the agent only used is the
+    /// user's again, as in [`Self::the_person_acts_in`].
     pub fn person_in_agents_window(&mut self, seat: &str, window: &str, keyboard: bool) {
         let Some(session) = seat
             .strip_prefix("agent-")
@@ -783,6 +784,15 @@ impl DomicileCompositor {
         let typing =
             keyboard && agent.typing_in_pages && agent.typing_in.as_deref() == Some(window);
         if !pointing && !typing {
+            // A window it only used, by ref or before, is the user's again,
+            // as a native window is (`the_person_acts_in`).
+            if !agent.taken.contains(window) && agent.used.remove(window) {
+                debug!(
+                    session,
+                    window, "the user took a browser window an agent used"
+                );
+                self.tell_the_chromes_the_seats(false);
+            }
             return;
         }
         debug!(

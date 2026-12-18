@@ -20,14 +20,16 @@ declare module "react" {
   // `<webview>` attributes missing from React's Electron-era types: `window`
   // makes a view show a browser window (see `WEBVIEW_WINDOW_ATTRIBUTE`),
   // `extensionpopup`, by its presence, makes it an extension's action popup,
-  // `private`, by its presence, makes its page private, and `resizing`, by its
-  // presence, marks an interactive resize.
+  // `private`, by its presence, makes its page private, `resizing`, by its
+  // presence, marks an interactive resize, and `unseen`, by its presence, says
+  // the page is drawn where nobody sees it, so none of its popups is drawn.
   interface WebViewHTMLAttributes<T> extends HTMLAttributes<T> {
     extensionpopup?: string | undefined;
     private?: string | undefined;
     /** The browser profile its page is in; read as it enters the document. */
     profile?: string | undefined;
     resizing?: string | undefined;
+    unseen?: string | undefined;
     window?: string | undefined;
   }
 

@@ -143,6 +143,10 @@ except Exception:
     # compositor and engine lines come last.
     for command in [
         "grep -iE 'FATAL|Check failed|ERROR:.*domicile|CONSOLE|Uncaught' /tmp/domicile.log | tail -6 | cut -c1-200 || true",
+        # Every crash, oldest first: the tail above loses an engine that died
+        # before the one running now.
+        "grep -nE 'FATAL|Check failed|Received signal|the engine exited' /tmp/domicile.log "
+        "| head -12 | cut -c1-260 || true",
         "grep -iE 'touchscreens bound' /tmp/domicile.log | tail -1 | cut -c1-200 || true",
         "grep -E '^\\[' /tmp/domicile.log | grep -E 'finger' | tail -4 | cut -c1-200 || true",
         # When the test sent each drag: a stall shows as a long gap.

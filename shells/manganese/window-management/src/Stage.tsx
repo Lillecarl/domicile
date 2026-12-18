@@ -69,6 +69,7 @@ import { windowsIn } from "./tree/node";
 import type { NodeRef } from "./tree/path";
 import { focusedWindowIn } from "./tree/tiling";
 import type { Unseen } from "./unseen";
+import { pageUnseen } from "./unseen";
 import { keyOf, useFocusGlows } from "./useFocusGlows";
 import { useLentWindow } from "./useLentWindow";
 import { useCaptured, useDiscarded } from "./useListedBrowserWindows";
@@ -1259,6 +1260,7 @@ const WindowContents = memo(
             resizing={unheld}
             restack={restack}
             tab={placement?.bar}
+            unseen={pageUnseen(placement, seen)}
             url={window.url}
             window={engineWindowOf(id)}
           />

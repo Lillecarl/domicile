@@ -3,7 +3,6 @@ import { renderHook } from "@testing-library/react";
 
 import type { Placement } from "./placement";
 import type { Rect } from "./rect";
-import { WORKSPACE_CHIP } from "./travel";
 import { useTravels } from "./useTravels";
 import type { DrawnWindow } from "./useWindowMotion";
 import { ShellWindow } from "./window";
@@ -52,7 +51,8 @@ const NOWHERE = () => undefined;
 /** Puts workspace `name`'s chip in the bar at `box`. */
 const chipAt = (name: string, box: Rect): void => {
   const chip = document.createElement("button");
-  chip.setAttribute(WORKSPACE_CHIP, name);
+  // The bar's `WORKSPACE_CHIP` attribute.
+  chip.dataset.workspaceChip = name;
   chip.getBoundingClientRect = () => DOMRect.fromRect(box);
   document.body.append(chip);
 };

@@ -92,6 +92,16 @@ export type System = {
   stat: (path: string) => Promise<Result<Stat, SystemError>>;
   watch: (path: string) => Promise<Result<Watch, SystemError>>;
   /**
+   * The kernel's changes to the devices of `subsystems`, as `/sys/class`
+   * names them (`sound`, `power_supply`): one added, removed or changed, and
+   * for `net` a link going up or down too. Each item is the subsystem that
+   * changed. Hears what {@link System.watch} can't under `/sys`, and works
+   * while the desktop is locked.
+   */
+  watchDevices: (
+    subsystems: string[],
+  ) => Promise<Result<Listening<Listened<string>>, SystemError>>;
+  /**
    * The applications installed on the desk, by desktop file ID, from the
    * desktop entries in the XDG data directories: an ID in an earlier
    * directory hides the same ID in later ones. Read anew on each call.
@@ -636,6 +646,16 @@ export const system = (host: SystemHost): System => {
         (event) =>
           event.kind === "changed"
             ? Listened.Heard(event.path)
+            : unexpected(event),
+        Listened.Missed(),
+      ),
+    watchDevices: (subsystems) =>
+      listening<Listened<string>>(
+        calls,
+        { call: "watch_devices", subsystems },
+        (event) =>
+          event.kind === "device_changed"
+            ? Listened.Heard(event.subsystem)
             : unexpected(event),
         Listened.Missed(),
       ),

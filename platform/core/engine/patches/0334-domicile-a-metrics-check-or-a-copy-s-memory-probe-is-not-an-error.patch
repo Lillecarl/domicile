@@ -1,0 +1,199 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 15 Dec 2026 00:00:00 +0000
+Subject: [PATCH] domicile: a metrics check or a copy's memory probe is not an
+ error
+
+CopySharedImage asks a CompoundImageBacking for a memory backing before
+every copy and copies on the GPU when there is none. A GPU-only image
+has none, so each copy logged "Could not find or create a backing for
+stream kMemory" at ERROR: 179,176 lines in one three-hour video call on
+lyra, 99.9% of its desktop log. A missing memory backing is now VLOG(1);
+other streams still log ERROR.
+
+Page load metrics checks the order of a page's timings and drops an
+update that fails, logging ERROR each time; one page logged "Invalid
+first_paint (unset) for first_image_paint" 65 times in 17 minutes.
+Nothing on the desktop reads those metrics, so the checks log WARNING,
+shown once `domicile set-log-level` asks for them. See
+docs/guidelines/LOGGING.md.
+
+Verified: not built. This repository cannot build Chromium; the engine
+job builds it on `crux`.
+---
+ .../page_load_metrics_update_dispatcher.cc    | 63 ++++++++++---------
+ .../shared_image/compound_image_backing.cc    |  9 +++
+ 2 files changed, 43 insertions(+), 29 deletions(-)
+
+diff --git a/components/page_load_metrics/browser/page_load_metrics_update_dispatcher.cc b/components/page_load_metrics/browser/page_load_metrics_update_dispatcher.cc
+index f73803a..452b682 100644
+--- a/components/page_load_metrics/browser/page_load_metrics_update_dispatcher.cc
++++ b/components/page_load_metrics/browser/page_load_metrics_update_dispatcher.cc
+@@ -55,6 +55,11 @@ bool EventsInOrder(const std::optional<base::TimeDelta>& first,
+   return first && first <= second;
+ }
+ 
++// Domicile's engine fork: each order check below logs at WARNING, not
++// ERROR. A failed check only drops one metrics update, which nothing on
++// the desktop reads, and a page that fails one fails it again on every
++// update after: one page logged 65 in 17 minutes.
++// See docs/guidelines/LOGGING.md.
+ internal::PageLoadTimingStatus IsValidPageLoadTiming(
+     const mojom::PageLoadTiming& timing) {
+   if (page_load_metrics::IsEmpty(timing))
+@@ -62,7 +67,7 @@ internal::PageLoadTimingStatus IsValidPageLoadTiming(
+ 
+   // If we have a non-empty timing, it should always have a navigation start.
+   if (timing.navigation_start.is_null()) {
+-    LOG(ERROR) << "Received null navigation_start.";
++    LOG(WARNING) << "Received null navigation_start.";
+     return internal::INVALID_NULL_NAVIGATION_START;
+   }
+ 
+@@ -83,8 +88,8 @@ internal::PageLoadTimingStatus IsValidPageLoadTiming(
+   if (!EventsInOrder(timing.response_start, timing.parse_timing->parse_start)) {
+     // We sometimes get a zero response_start with a non-zero parse start. See
+     // crbug.com/590212.
+-    LOG(ERROR) << "Invalid response_start " << timing.response_start
+-               << " for parse_start " << timing.parse_timing->parse_start;
++    LOG(WARNING) << "Invalid response_start " << timing.response_start
++                 << " for parse_start " << timing.parse_timing->parse_start;
+     // When browser-side navigation is enabled, we sometimes encounter this
+     // error case. For now, we disable reporting of this error, since most
+     // PageLoadMetricsObservers don't care about response_start and we want to
+@@ -97,8 +102,8 @@ internal::PageLoadTimingStatus IsValidPageLoadTiming(
+ 
+   if (!EventsInOrder(timing.parse_timing->parse_start,
+                      timing.parse_timing->parse_stop)) {
+-    LOG(ERROR) << "Invalid parse_start " << timing.parse_timing->parse_start
+-               << " for parse_stop " << timing.parse_timing->parse_stop;
++    LOG(WARNING) << "Invalid parse_start " << timing.parse_timing->parse_start
++                 << " for parse_stop " << timing.parse_timing->parse_stop;
+     return internal::INVALID_ORDER_PARSE_START_PARSE_STOP;
+   }
+ 
+@@ -108,14 +113,14 @@ internal::PageLoadTimingStatus IsValidPageLoadTiming(
+         timing.parse_timing->parse_start.value();
+     if (timing.parse_timing->parse_blocked_on_script_load_duration >
+         parse_duration) {
+-      LOG(ERROR) << "Invalid parse_blocked_on_script_load_duration "
+-                 << timing.parse_timing->parse_blocked_on_script_load_duration
+-                 << " for parse duration " << parse_duration;
++      LOG(WARNING) << "Invalid parse_blocked_on_script_load_duration "
++                   << timing.parse_timing->parse_blocked_on_script_load_duration
++                   << " for parse duration " << parse_duration;
+       return internal::INVALID_SCRIPT_LOAD_LONGER_THAN_PARSE;
+     }
+     if (timing.parse_timing->parse_blocked_on_script_execution_duration >
+         parse_duration) {
+-      LOG(ERROR)
++      LOG(WARNING)
+           << "Invalid parse_blocked_on_script_execution_duration "
+           << timing.parse_timing->parse_blocked_on_script_execution_duration
+           << " for parse duration " << parse_duration;
+@@ -126,7 +131,7 @@ internal::PageLoadTimingStatus IsValidPageLoadTiming(
+   if (timing.parse_timing
+           ->parse_blocked_on_script_load_from_document_write_duration >
+       timing.parse_timing->parse_blocked_on_script_load_duration) {
+-    LOG(ERROR)
++    LOG(WARNING)
+         << "Invalid parse_blocked_on_script_load_from_document_write_duration "
+         << timing.parse_timing
+                ->parse_blocked_on_script_load_from_document_write_duration
+@@ -138,7 +143,7 @@ internal::PageLoadTimingStatus IsValidPageLoadTiming(
+   if (timing.parse_timing
+           ->parse_blocked_on_script_execution_from_document_write_duration >
+       timing.parse_timing->parse_blocked_on_script_execution_duration) {
+-    LOG(ERROR)
++    LOG(WARNING)
+         << "Invalid "
+            "parse_blocked_on_script_execution_from_document_write_duration "
+         << timing.parse_timing
+@@ -150,49 +155,49 @@ internal::PageLoadTimingStatus IsValidPageLoadTiming(
+ 
+   if (!EventsInOrder(timing.parse_timing->parse_stop,
+                      timing.document_timing->dom_content_loaded_event_start)) {
+-    LOG(ERROR) << "Invalid parse_stop " << timing.parse_timing->parse_stop
+-               << " for dom_content_loaded_event_start "
+-               << timing.document_timing->dom_content_loaded_event_start;
++    LOG(WARNING) << "Invalid parse_stop " << timing.parse_timing->parse_stop
++                 << " for dom_content_loaded_event_start "
++                 << timing.document_timing->dom_content_loaded_event_start;
+     return internal::INVALID_ORDER_PARSE_STOP_DOM_CONTENT_LOADED;
+   }
+ 
+   if (!EventsInOrder(timing.document_timing->dom_content_loaded_event_start,
+                      timing.document_timing->load_event_start)) {
+-    LOG(ERROR) << "Invalid dom_content_loaded_event_start "
+-               << timing.document_timing->dom_content_loaded_event_start
+-               << " for load_event_start "
+-               << timing.document_timing->load_event_start;
++    LOG(WARNING) << "Invalid dom_content_loaded_event_start "
++                 << timing.document_timing->dom_content_loaded_event_start
++                 << " for load_event_start "
++                 << timing.document_timing->load_event_start;
+     return internal::INVALID_ORDER_DOM_CONTENT_LOADED_LOAD;
+   }
+ 
+   if (!EventsInOrder(timing.parse_timing->parse_start,
+                      timing.paint_timing->first_paint)) {
+-    LOG(ERROR) << "Invalid parse_start " << timing.parse_timing->parse_start
+-               << " for first_paint " << timing.paint_timing->first_paint;
++    LOG(WARNING) << "Invalid parse_start " << timing.parse_timing->parse_start
++                 << " for first_paint " << timing.paint_timing->first_paint;
+     return internal::INVALID_ORDER_PARSE_START_FIRST_PAINT;
+   }
+ 
+   if (!EventsInOrder(timing.paint_timing->first_paint,
+                      timing.paint_timing->first_image_paint)) {
+-    LOG(ERROR) << "Invalid first_paint " << timing.paint_timing->first_paint
+-               << " for first_image_paint "
+-               << timing.paint_timing->first_image_paint;
++    LOG(WARNING) << "Invalid first_paint " << timing.paint_timing->first_paint
++                 << " for first_image_paint "
++                 << timing.paint_timing->first_image_paint;
+     return internal::INVALID_ORDER_FIRST_PAINT_FIRST_IMAGE_PAINT;
+   }
+ 
+   if (!EventsInOrder(timing.paint_timing->first_paint,
+                      timing.paint_timing->first_contentful_paint)) {
+-    LOG(ERROR) << "Invalid first_paint " << timing.paint_timing->first_paint
+-               << " for first_contentful_paint "
+-               << timing.paint_timing->first_contentful_paint;
++    LOG(WARNING) << "Invalid first_paint " << timing.paint_timing->first_paint
++                 << " for first_contentful_paint "
++                 << timing.paint_timing->first_contentful_paint;
+     return internal::INVALID_ORDER_FIRST_PAINT_FIRST_CONTENTFUL_PAINT;
+   }
+ 
+   if (!EventsInOrder(timing.paint_timing->first_paint,
+                      timing.paint_timing->first_meaningful_paint)) {
+-    LOG(ERROR) << "Invalid first_paint " << timing.paint_timing->first_paint
+-               << " for first_meaningful_paint "
+-               << timing.paint_timing->first_meaningful_paint;
++    LOG(WARNING) << "Invalid first_paint " << timing.paint_timing->first_paint
++                 << " for first_meaningful_paint "
++                 << timing.paint_timing->first_meaningful_paint;
+     return internal::INVALID_ORDER_FIRST_PAINT_FIRST_MEANINGFUL_PAINT;
+   }
+ 
+diff --git a/gpu/command_buffer/service/shared_image/compound_image_backing.cc b/gpu/command_buffer/service/shared_image/compound_image_backing.cc
+index f9dd6cb..45af981 100644
+--- a/gpu/command_buffer/service/shared_image/compound_image_backing.cc
++++ b/gpu/command_buffer/service/shared_image/compound_image_backing.cc
+@@ -2007,6 +2007,15 @@ SharedImageBacking* CompoundImageBacking::GetOrAllocateBacking(
+     }
+   }
+ 
++  // Domicile's engine fork: no memory backing is an answer, not an error.
++  // CopySharedImage asks for one first on every copy and copies on the GPU
++  // when there is none, so a GPU-only image copied once a frame, as in a
++  // video call, logged this ERROR some 16 times a second.
++  // See docs/guidelines/LOGGING.md.
++  if (stream == SharedImageAccessStream::kMemory) {
++    VLOG(1) << "No backing for stream " << stream;
++    return nullptr;
++  }
+   LOG(ERROR) << "Could not find or create a backing for stream " << stream;
+   return nullptr;
+ }

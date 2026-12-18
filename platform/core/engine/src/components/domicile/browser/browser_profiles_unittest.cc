@@ -422,6 +422,29 @@ TEST(BrowserProfilesTest, APageMovesWhenRoutingDisagreesAtEitherEnd) {
       std::nullopt);
 }
 
+TEST(BrowserProfilesTest, APageStaysOnItsSiteWhereNoSiteRoutesIt) {
+  const BrowserProfiles profiles =
+      WithSites(R"({"www.docusign.com":"work"})");
+  const GURL home("https://www.docusign.com/");
+  const GURL sign_in("https://account.docusign.com/");
+
+  // A pinned host's sign-in on another host of its site stays in its
+  // profile...
+  EXPECT_EQ(RouteNavigation(profiles, "work", home, sign_in), std::nullopt);
+  // ...and back again.
+  EXPECT_EQ(RouteNavigation(profiles, "work", sign_in, home), std::nullopt);
+  // Another site still routes.
+  EXPECT_EQ(
+      RouteNavigation(profiles, "work", home, GURL("https://news.example/")),
+      "personal");
+  // As does a host of the site that a site routes.
+  EXPECT_EQ(RouteNavigation(
+                WithSites(R"({"www.docusign.com":"work",)"
+                          R"("account.docusign.com":"incognito"})"),
+                "work", home, sign_in),
+            "incognito");
+}
+
 TEST(BrowserProfilesTest, AProfileGetsTheExtensionsTheUserInstalledInAnother) {
   const UserExtension rabby{"acmacodkjbdgmoleebolmdjonilkdbch", ""};
   const UserExtension ublock{"ddkjiahejlhfcafbddmgiahcphecmpfh", ""};

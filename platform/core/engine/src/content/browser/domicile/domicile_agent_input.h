@@ -31,6 +31,11 @@ bool DomicileIsAgentsPopup(RenderWidgetHostImpl* popup);
 // not in.
 bool DomicileAgentDroveLast(WebContents* page);
 
+// Whether popup `popup` opens in a page nobody sees: //chrome's
+// DomicileUnseenPageTest answers for the page that opened it.
+// RenderWidgetHostViewAura::InitAsPopup asks, and does not draw it.
+bool DomicileIsUnseenPopup(RenderWidgetHostImpl* popup);
+
 }  // namespace content
 
 #endif  // CONTENT_BROWSER_DOMICILE_DOMICILE_AGENT_INPUT_H_

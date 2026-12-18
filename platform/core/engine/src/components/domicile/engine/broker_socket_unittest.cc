@@ -6,6 +6,7 @@
 #include <fcntl.h>
 #include <sys/socket.h>
 #include <sys/un.h>
+#include <unistd.h>
 
 #include <string>
 
@@ -136,6 +137,24 @@ TEST(BrokerSocketTest, ARefusalPastTheWaitIsNoConnection) {
   const base::TimeTicks dialed = base::TimeTicks::Now();
   EXPECT_FALSE(ConnectToBroker(path, base::Milliseconds(200)).is_valid());
   EXPECT_GE(base::TimeTicks::Now() - dialed, base::Milliseconds(200));
+}
+
+// The browser is named by the connection itself, so a browser that goes
+// before it ever answers, as one that crashes at startup does, is still
+// named.
+TEST(BrokerSocketTest, TheListenerIsNamedEvenOnceItIsGone) {
+  base::ScopedTempDir dir;
+  ASSERT_TRUE(dir.CreateUniqueTempDir());
+  const std::string path = dir.GetPath().Append("broker").value();
+  base::ScopedFD listening = ListenAt(path);
+
+  const mojo::PlatformChannelEndpoint endpoint =
+      ConnectToBroker(path, kPlentyOfTime);
+  ASSERT_TRUE(endpoint.is_valid());
+  // Never accepted.
+  listening.reset();
+
+  EXPECT_EQ(ListenerOf(endpoint), getpid());
 }
 
 }  // namespace

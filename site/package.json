@@ -40,11 +40,23 @@
   "name": "@domicile-desktop/site",
   "policy": {
     "eval": {
+      "{}": {
+        "files": {
+          "src/make/Preview.tsx": 1
+        },
+        "why": "The make page's preview draws each stand-in app's example markup (standIns, the site's own examples) into its window."
+      },
       "new Function(\"require\", \"exports\", compiled)": {
         "files": {
           "src/make/compile.ts": 1
         },
         "why": "Build only: runs the site's own compiled MDX module to render a docs page."
+      },
+      "srcDoc={PAGE}": {
+        "files": {
+          "src/make/Preview.tsx": 1
+        },
+        "why": "The make page's preview frame: its own page (PAGE, in the same file), which loads the site's Tailwind script from /make/tailwind.js."
       }
     },
     "layer": "app"

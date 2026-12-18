@@ -1188,6 +1188,14 @@ DOMICILE_ENGINE_EXPORT void domicile_captured_frame_release(
     DomicileCaptureId capture,
     uint64_t frame);
 
+// The pid of the browser process this connection dialed, or zero if the
+// kernel gave none. Read when the socket connects, so a browser that dies
+// before its invitation arrives, and so before `disconnected` could be said,
+// is still named: a compositor told a page by another pid said hello knows
+// the engine it joined is gone. An older engine lacks this function.
+DOMICILE_ENGINE_EXPORT int32_t
+domicile_engine_browser_pid(DomicileEngine* engine);
+
 #ifdef __cplusplus
 }  // extern "C"
 #endif

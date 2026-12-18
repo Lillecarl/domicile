@@ -7,6 +7,10 @@
 // that the desk's input reached the page. The key is matched by its code: the
 // guard runs with no compositor, so no keymap.
 //
+// With `?slept=` and `?woke=` too, the page turns the first side `slept` when
+// it is shown after being hidden, and the B key turns it `woke`, so a capture
+// shows that a page woken after a blank still takes keys.
+//
 // Everything is inside `HostShell`, which the document Domicile writes calls once
 // the module has loaded.
 
@@ -17,6 +21,8 @@ export const HostShell = () => {
   const split = query.get("split");
   const clicked = query.get("clicked");
   const typed = query.get("typed");
+  const slept = query.get("slept");
+  const woke = query.get("woke");
   if (left === null || right === null || split === null) {
     throw new Error(
       "guard-split-color: ?left=, ?right= and ?split= are required",
@@ -40,6 +46,23 @@ export const HostShell = () => {
       addEventListener("keydown", (event) => {
         if (event.code === "KeyA") {
           left = typed;
+          paint();
+        }
+      });
+    }
+    if (slept !== null && woke !== null) {
+      let hidden = false;
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "hidden") {
+          hidden = true;
+        } else if (hidden) {
+          left = slept;
+          paint();
+        }
+      });
+      addEventListener("keydown", (event) => {
+        if (event.code === "KeyB") {
+          left = woke;
           paint();
         }
       });

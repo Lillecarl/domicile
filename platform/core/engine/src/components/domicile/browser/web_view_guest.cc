@@ -308,6 +308,12 @@ PersonKeyedCallback& PersonKeyedSlot() {
   return *keyed;
 }
 
+// Storage for SetUnseenChanged's callback.
+UnseenChangedCallback& UnseenChangedSlot() {
+  static base::NoDestructor<UnseenChangedCallback> changed;
+  return *changed;
+}
+
 // The guests' camera and microphone. See SetMediaAccess.
 MediaAccess* g_media_access = nullptr;
 
@@ -350,6 +356,13 @@ const PersonKeyedCallback& PersonKeyed() {
   // //chrome sets it in StartDesk, with the agent seats.
   CHECK(!PersonKeyedSlot().is_null());
   return PersonKeyedSlot();
+}
+
+// Draws a page's popups or stops. See SetUnseenChanged.
+const UnseenChangedCallback& UnseenChanged() {
+  // //chrome sets it in StartAgentInput, with PersonKeyed.
+  CHECK(!UnseenChangedSlot().is_null());
+  return UnseenChangedSlot();
 }
 
 // Finds an extension's key. See SetExtensionKeys.
@@ -1207,6 +1220,11 @@ void WebViewGuest::SetExtensionMenus(ExtensionMenusCallback menus) {
 void WebViewGuest::SetPersonKeyed(PersonKeyedCallback keyed) {
   CHECK(PersonKeyedSlot().is_null());
   PersonKeyedSlot() = std::move(keyed);
+}
+
+void WebViewGuest::SetUnseenChanged(UnseenChangedCallback changed) {
+  CHECK(UnseenChangedSlot().is_null());
+  UnseenChangedSlot() = std::move(changed);
 }
 
 void WebViewGuest::SetExtensionKeys(ExtensionKeysCallback keys) {
@@ -4077,6 +4095,15 @@ void WebViewGuest::Focused() {
   }
   UnfocusedWebViews::Get().Focus(std::move(focused));
   focused_callbacks_.Notify();
+}
+
+void WebViewGuest::SetUnseen(bool unseen) {
+  CHECK(guest_contents_);
+  if (unseen == unseen_) {
+    return;
+  }
+  unseen_ = unseen;
+  UnseenChanged().Run(*guest_contents_, unseen);
 }
 
 void WebViewGuest::DecideWindowsWith(WindowOpening opening) {

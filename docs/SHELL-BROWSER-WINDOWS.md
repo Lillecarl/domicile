@@ -99,6 +99,11 @@ plus.addEventListener("click", () => {
 - **Set `window` before the view enters the document.** The engine reads it
   once, when the view connects. A window shows in one view at a time: a second
   view naming it stays empty, so never remount the view drawing it.
+- **`<webview unseen>`** says nobody sees the page where you draw it, such
+  as a hidden workspace's window laid out under your wallpaper so an agent
+  can work in it. Its popups, such as a `<select>`'s list, draw over the whole
+  desk, so the engine draws none while it is set: an agent's stays open for
+  the agent, and the user's own closes. Remove it once the page is seen.
 - **A `<webview src="…">` with no `window`** is your own page, such as an
   extension's popup or a preview. It closes with your document.
 

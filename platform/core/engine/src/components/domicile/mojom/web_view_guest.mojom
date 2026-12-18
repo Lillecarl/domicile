@@ -772,6 +772,13 @@ interface WebViewGuest {
   // HTMLWebViewElement::SetFocused.
   Focused();
 
+  // Whether the element has the `unseen` attribute: the shell draws the page
+  // where nobody sees it, such as under its wallpaper on a workspace the user
+  // is not on, so an agent can work in it. Its popups, such as a <select>'s
+  // list, are drawn over the whole desk, so none is drawn while it is unseen.
+  // Sent as the guest is asked for and on each change.
+  SetUnseen(bool unseen);
+
   // Runs `action` for context menu `menu`.
   // - An id older than the newest menu is a race and is dropped.
   // - An unknown id, or an action the menu does not offer (e.g. a link action

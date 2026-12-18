@@ -1616,6 +1616,9 @@ source_set("browser_profiles") {
     "//ui/base",
     "//url",
   ]
+
+  # Which hosts share a site (RouteNavigation).
+  deps = [ "//net" ]
 }
 
 # Each extension's chrome://extensions settings -- private windows, file

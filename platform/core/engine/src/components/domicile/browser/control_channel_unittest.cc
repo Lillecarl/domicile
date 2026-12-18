@@ -1058,9 +1058,11 @@ TEST_F(ControlChannelTest, TheCurrentClipboardRowReachesThePage) {
                                       "clipboard 2 'before'", "locked false"}));
 }
 
-// An agent's seat reaches the page, and a list with a seat with no id is
-// dropped whole.
+// An agent's seat reaches the page, and what each seat holds reaches the
+// browser. A list with a seat with no id is dropped whole.
 TEST_F(ControlChannelTest, AnAgentsSeatReachesThePage) {
+  base::test::TestFuture<AgentHolds, AgentInputTell> holds;
+  SetAgentHoldsSink(holds.GetRepeatingCallback());
   control_->SetClient(client_.BindRemote());
   control_.FlushForTesting();
   Say("{\"type\":\"seats\",\"seats\":["
@@ -1081,6 +1083,10 @@ TEST_F(ControlChannelTest, AnAgentsSeatReachesThePage) {
                 "seat agent-4 'Codex' at nowhere in nothing holds 0 took 0 "
                 "asks for nothing",
                 "locked false"}));
+  EXPECT_EQ(std::get<AgentHolds>(holds.Take()),
+            (AgentHolds{{"agent-3", {"app-2", "app-4"}}, {"agent-4", {}}}));
+  EXPECT_FALSE(holds.IsReady());
+  SetAgentHoldsSink(AgentHoldsSink());
 }
 
 // Taking a window from an agent, and giving it back, reach the compositor.

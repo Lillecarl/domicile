@@ -140,41 +140,28 @@ describe(readInterfaces, () => {
 });
 
 describe(watchInterfaces, () => {
-  it("reports now, and again only once the interfaces change", async () => {
+  it("reports now, and again once the kernel says a link changed", async () => {
     const sysfs = fakeSysfs(LAPTOP);
-    const clock = heldClock();
     const heard = reports();
-    const stop = watchInterfaces(
-      sysfs.domicile,
-      heard.onInterfaces,
-      clock.every,
-    );
+    const stop = watchInterfaces(sysfs.domicile, heard.onInterfaces);
 
     expect(okOf(await heard.next())).toHaveLength(2);
-
-    clock.tick();
-    await settle();
-    expect(heard.pending).toBe(0);
+    expect(sysfs.watched).toEqual([["net"]]);
 
     sysfs.set({ ...LAPTOP, enp0s31f6: { ...ETHERNET, operstate: "down\n" } });
-    clock.tick();
+    sysfs.changed();
     expect(
       okOf(await heard.next()).find(({ name }) => name === "enp0s31f6")?.up,
     ).toBe(false);
 
     stop();
-    expect(clock.running).toBe(0);
+    expect(sysfs.stopped).toBe(true);
   });
 
   it("reports nothing after it stops", async () => {
     const sysfs = fakeSysfs(LAPTOP);
-    const clock = heldClock();
     const heard = reports();
-    const stop = watchInterfaces(
-      sysfs.domicile,
-      heard.onInterfaces,
-      clock.every,
-    );
+    const stop = watchInterfaces(sysfs.domicile, heard.onInterfaces);
     stop();
 
     await settle();

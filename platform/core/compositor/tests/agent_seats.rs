@@ -1879,6 +1879,53 @@ fn the_user_takes_a_browser_window_from_an_agent() {
     assert_eq!(barred, vec!["7".to_string()]);
 }
 
+/// The user's press or key in a browser window the agent only used, its
+/// pointer and keyboard gone elsewhere, makes it the user's again, as their
+/// use of a native window does: no longer held, nor taken.
+#[test]
+fn the_user_takes_back_a_browser_window_an_agent_only_used() {
+    let compositor = Compositor::started_with(ONE_DISPLAY);
+    let mut desk = two_windows(&compositor);
+    let (_held, session) = an_agent_let_in(&compositor, &mut desk.chrome);
+    let refused = as_the_agent_over_pages(
+        &compositor,
+        &mut desk.chrome,
+        session,
+        click_at(900.0, 900.0),
+        2,
+        |_, _| Ok("7".to_string()),
+    );
+    assert_eq!(refused, None);
+    quietly_told(&mut desk.chrome);
+    assert_eq!(
+        as_the_agent(&compositor, session, click_at(1100.0, 100.0)),
+        None
+    );
+    assert_eq!(quietly_told(&mut desk.chrome), AgentPageInput::Leave);
+    assert_eq!(quietly_told(&mut desk.chrome), AgentPageInput::Blur);
+    let other = desk.other.1.clone();
+    told_seat(&mut desk.chrome, session, |seat| {
+        seat.holds == [other.clone(), "7".to_string()]
+    });
+
+    desk.chrome
+        .say(&ChromeMessage::PersonInAgentsWindow {
+            seat: format!("agent-{session}"),
+            window: "7".to_string(),
+            keyboard: true,
+        })
+        .expect("the browser says the user is in the window");
+
+    let seat = told_seat(&mut desk.chrome, session, |seat| {
+        seat.holds == [other.clone()]
+    });
+    assert!(
+        seat.taken.is_empty(),
+        "the user took it from the agent: {seat:?}"
+    );
+    assert_eq!(seat.focused.as_deref(), Some(other.as_str()));
+}
+
 /// An agent can focus a browser window by its id, as it does a native one;
 /// the browser says whether it has it.
 #[test]

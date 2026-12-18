@@ -178,6 +178,11 @@ constexpr char kExtensionPopupAttr[] = "extensionpopup";
 // record. Read once, on requesting the guest; only presence matters.
 constexpr char kPrivateAttr[] = "private";
 
+// Says the shell draws the guest's page where nobody sees it, such as under
+// its wallpaper for an agent, so the engine draws none of its popups. Read on
+// requesting the guest and on each change; only presence matters.
+constexpr char kUnseenAttr[] = "unseen";
+
 // Puts the guest's page in the browser profile it names, by id. Read once, on
 // requesting the guest. See docs/architecture/BROWSER-PROFILES.md.
 constexpr char kProfileAttr[] = "profile";
@@ -260,6 +265,8 @@ void HTMLWebViewElement::ParseAttribute(
       RequestGuest(/*rendered=*/true);
     }
     NavigateGuest();
+  } else if (params.name.LocalName() == kUnseenAttr) {
+    SendUnseen();
   } else {
     HTMLFrameElementBase::ParseAttribute(params);
   }
@@ -355,6 +362,13 @@ void HTMLWebViewElement::RequestGuest(bool rendered) {
                      hasAttribute(AtomicString(kExtensionPopupAttr)),
                      hasAttribute(AtomicString(kPrivateAttr)), Profile(),
                      Partition());
+  SendUnseen();
+}
+
+void HTMLWebViewElement::SendUnseen() {
+  if (guest_.is_bound()) {
+    guest_->SetUnseen(hasAttribute(AtomicString(kUnseenAttr)));
+  }
 }
 
 String HTMLWebViewElement::BrowserWindow() const {

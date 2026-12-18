@@ -7,6 +7,12 @@
   "name": "@domicile-desktop/host",
   "policy": {
     "layer": "platform",
+    "network": {
+      "files": {
+        "src/device_changes.rs": 1
+      },
+      "why": "Opens kernel netlink sockets (NETLINK_KOBJECT_UEVENT, and NETLINK_ROUTE's link group for `net`) that only hear this machine's device and link changes, for the watch_devices system call. They reach no address off the machine and send nothing."
+    },
     "programs": {
       "{}": {
         "files": {

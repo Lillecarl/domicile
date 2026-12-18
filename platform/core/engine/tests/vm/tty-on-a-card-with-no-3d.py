@@ -76,6 +76,10 @@ except Exception:
     # What the launcher and the session saw, for the CI log.
     for command in [
         "grep -E 'FATAL|Check failed|ERROR:.*domicile' /tmp/domicile.log | tail -6 | cut -c1-200 || true",
+        # Every crash, oldest first: the tail above loses an engine that died
+        # before the one running now.
+        "grep -nE 'FATAL|Check failed|Received signal|the engine exited' /tmp/domicile.log "
+        "| head -12 | cut -c1-260 || true",
         # The compositor's complaints, and how far foot's window got.
         "grep -E ' (WARN|ERROR) ' /tmp/domicile.log | tail -6 | cut -c1-200 || true",
         "grep -E 'toplevel created|brokered a frame sink|first frame' /tmp/domicile.log "

@@ -2,7 +2,9 @@
 """Serve the page guard-agent-popup.sh opens in a browser window.
 
 A <select> at the page's top left, which the agent opens, over a page the
-user can press in away from it. The page logs, as console lines the engine
+user can press in away from it. Its text is large, so each option in its list
+is at least 20px tall, and a press 36px into the list lands on a later option
+than the one picked. The page logs, as console lines the engine
 writes to its log:
 
   GUARD guest-loaded           the page ran
@@ -27,7 +29,7 @@ PAGE = """<!doctype html>
       html, body { margin: 0; block-size: 100%; }
       select { position: absolute; inset-block-start: 10px;
                inset-inline-start: 10px; inline-size: 160px;
-               block-size: 30px; }
+               block-size: 30px; font-size: 20px; }
     </style>
   </head>
   <body>

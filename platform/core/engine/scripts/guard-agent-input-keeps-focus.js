@@ -34,6 +34,10 @@
 //                                again, as a shell lays out a captured window
 //                                nobody sees, so its page has a frame to take
 //   GUARD captured hidden id=…   its capture ended, and it is hidden again
+//   GUARD unseen id=…            a browser window was drawn with `unseen`,
+//                                as a shell draws one nobody sees, once the
+//                                shell's address has `?unseen`.
+//                                guard-agent-popup.sh asks for it.
 //   GUARD shell-asked-for-files mode=…
 //                                a browser window's page asked this shell for
 //                                files (`domicile-file-chooser`), which it
@@ -52,6 +56,7 @@ export const HostShell = (root, desktop) => {
   if (strip === null) {
     throw new Error("guard-agent-input-keeps-focus: ?strip= is required");
   }
+  const unseen = parameters.has("unseen");
 
   // Where the user is typing.
   const field = document.createElement("input");
@@ -119,6 +124,9 @@ export const HostShell = (root, desktop) => {
         view.style.blockSize = `calc(100% - ${strip}px)`;
         view.style.border = "0";
         view.setAttribute("window", window.id);
+        if (unseen) {
+          view.setAttribute("unseen", "");
+        }
         view.addEventListener("domicile-key-delivered", () => {
           say("key-delivered");
         });
@@ -127,6 +135,9 @@ export const HostShell = (root, desktop) => {
         });
         root.append(view);
         say(`window id=${window.id}`);
+        if (unseen) {
+          say(`unseen id=${window.id}`);
+        }
       }
     }
     showCaptured();

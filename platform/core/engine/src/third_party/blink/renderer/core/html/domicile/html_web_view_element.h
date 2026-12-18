@@ -348,6 +348,8 @@ class CORE_EXPORT HTMLWebViewElement final
 
   // Sends the current `src` to the guest. Safe before the attach finishes.
   void NavigateGuest();
+  // Tells the guest whether the element has `unseen`.
+  void SendUnseen();
 
   // kIframe, not a new value: everything that switches on owner type should
   // treat this like an <iframe>, and a new value in this //content enum would

@@ -4,10 +4,10 @@
 import type { Option, Result } from "@cprussin/option-result";
 import { perDesktop } from "@domicile-desktop/sdk/per-desktop";
 import type { SystemError } from "@domicile-desktop/sdk/system";
+import { followDevices } from "@domicile-desktop/sdk-react/follow-devices";
 import type { SharedWatch } from "@domicile-desktop/sdk-react/shared-watch";
 import { sharedWatch } from "@domicile-desktop/sdk-react/shared-watch";
 import { useDeskWatch } from "@domicile-desktop/sdk-react/use-shared-watch";
-import { watchPresence } from "@domicile-desktop/sdk-react/watch-presence";
 
 import type { Battery } from "./battery";
 import { followBattery } from "./follow-battery";
@@ -23,7 +23,12 @@ export const deskBattery = perDesktop(
 export const deskBatteryHardware = perDesktop(
   (domicile): SharedWatch<Result<boolean, SystemError>> =>
     sharedWatch((onPresent) =>
-      watchPresence(() => hasBattery(domicile), onPresent),
+      followDevices(
+        domicile,
+        ["power_supply"],
+        () => hasBattery(domicile),
+        onPresent,
+      ),
     ),
 );
 

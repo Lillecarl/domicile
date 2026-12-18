@@ -35,6 +35,7 @@
 #include "components/tabs/public/tab_interface.h"
 #include "content/public/browser/browser_thread.h"
 #include "content/public/browser/domicile_desk.h"
+#include "content/public/browser/render_widget_host_view.h"
 #include "content/public/browser/web_contents.h"
 #include "content/public/browser/web_contents_observer.h"
 #include "ui/aura/client/aura_constants.h"
@@ -168,6 +169,44 @@ std::vector<ShellWindow> ShellWindowsNow() {
       BrowserCollection::Order::kCreation);
   return found;
 }
+
+// A shell window's page, as `ShellSleeper` hides and shows it.
+class ShellWindowPage : public SleepingShellPage {
+ public:
+  // `window` shows a shell page (`ShowsAShell`), so it has a tab.
+  explicit ShellWindowPage(BrowserWindowInterface* window) : window_(window) {}
+
+  // SleepingShellPage:
+  uintptr_t Id() const override { return Identity(window_); }
+  bool HasFocus() const override {
+    // A page whose renderer is gone has no view, and no focus.
+    content::RenderWidgetHostView* view = Page()->GetRenderWidgetHostView();
+    return view != nullptr && view->HasFocus();
+  }
+  // A sleeping CRTC sends no vblanks, but viz keeps a timer of BeginFrames
+  // (DelayBasedBeginFrameSource), so the window's compositor stops too.
+  // Without that the page draws and flips for nobody: 28 frames a second with
+  // every screen off on an Arc A380.
+  void Hide() override {
+    Compositor()->SetVisible(false);
+    Page()->WasHidden();
+  }
+  void Show() override {
+    Compositor()->SetVisible(true);
+    Page()->WasShown();
+  }
+  void Focus() override { Page()->Focus(); }
+
+ private:
+  content::WebContents* Page() const {
+    return window_->GetActiveTabInterface()->GetContents();
+  }
+  ui::Compositor* Compositor() const {
+    return window_->GetWindow()->GetNativeWindow()->GetHost()->compositor();
+  }
+
+  raw_ptr<BrowserWindowInterface> window_;
+};
 
 // Returns browser windows with no committed shell page, including ones this
 // opened that are still loading. Passed to `ShellWindowPlaces::Update` as
@@ -389,32 +428,18 @@ class ShellWindows : public display::DisplayObserver {
   }
 
   // Hides the shell's pages and stops their compositors while a blank lights
-  // no display, and shows them when one lights again (`ShellSleepFor`). A
-  // sleeping CRTC sends no vblanks, but viz keeps a timer of BeginFrames
-  // (DelayBasedBeginFrameSource). Without this the page draws and flips for
-  // nobody: 28 frames a second with every screen off on an Arc A380.
+  // no display, and shows them when one lights again. See `ShellSleeper`.
   void Sleep(const std::vector<ShellWindow>& held, bool blank) {
-    const ShellSleep step = ShellSleepFor(blank, asleep_);
-    asleep_ = blank;
-    if (step == ShellSleep::kNothing) {
-      return;
-    }
-    const bool visible = step == ShellSleep::kShow;
+    std::vector<ShellWindowPage> pages;
+    pages.reserve(held.size());
     for (const ShellWindow& one : held) {
-      one.window->GetWindow()
-          ->GetNativeWindow()
-          ->GetHost()
-          ->compositor()
-          ->SetVisible(visible);
-      // A held window shows a shell page (`ShowsAShell`), so it has a tab.
-      content::WebContents* page =
-          one.window->GetActiveTabInterface()->GetContents();
-      if (visible) {
-        page->WasShown();
-      } else {
-        page->WasHidden();
-      }
+      pages.emplace_back(one.window);
     }
+    std::vector<SleepingShellPage*> sleeping;
+    for (ShellWindowPage& page : pages) {
+      sleeping.push_back(&page);
+    }
+    sleeper_.Reconcile(blank, sleeping);
   }
 
   // Fits each of `held` that is on one of `all` to that display's rectangle.
@@ -688,8 +713,8 @@ class ShellWindows : public display::DisplayObserver {
   ShellWindowPlaces places_;
   // The places the desk was last laid out on.
   std::vector<DeskPlace> places_kept_;
-  // Whether a blank hid the shell's pages. See `Sleep`.
-  bool asleep_ = false;
+  // Hides the shell's pages through a blank. See `Sleep`.
+  ShellSleeper sleeper_;
   DeskPresenters presenters_;
   std::vector<std::unique_ptr<ShellPageWatch>> watches_;
   base::CallbackListSubscription desk_laid_out_;

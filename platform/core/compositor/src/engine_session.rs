@@ -408,6 +408,11 @@ impl EngineSession {
         self.engine.fd()
     }
 
+    /// The browser process this session dialed. See [`crate::which_engine`].
+    pub fn browser_pid(&self) -> Option<i32> {
+        self.engine.browser_pid()
+    }
+
     /// Tells the engine which connectors to light and where.
     ///
     /// See [`crate::engine::Engine::configure_displays`], including what an

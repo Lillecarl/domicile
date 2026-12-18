@@ -28,11 +28,16 @@ struct Takeover {
 };
 
 // What `input` in a browser window takes from an agent seat that points at it
-// when `pointing` and types in it when `typing`: nothing, or the window. Only
-// real use takes it: a press, a touch, or a key the page gets. Moving over the
-// window, or the shell's own keys passing over it as focus moves, takes
-// nothing.
-std::optional<Takeover> TakenBy(PersonInput input, bool pointing, bool typing);
+// when `pointing`, types in it when `typing`, and holds it when `held` (the
+// seat's `holds`: also every window it used, by ref or before): nothing, or
+// the window. Only real use takes it: a press, a touch, or a key the page
+// gets. Moving over the window, or the shell's own keys passing over it as
+// focus moves, takes nothing; nor does a key in a window the seat points in
+// but doesn't type in.
+std::optional<Takeover> TakenBy(PersonInput input,
+                                bool pointing,
+                                bool typing,
+                                bool held);
 
 }  // namespace domicile
 

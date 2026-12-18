@@ -208,6 +208,7 @@ export const fakeDesktop = (
           ),
         ),
       watch: unexpected,
+      watchDevices: unexpected,
       write: unexpected,
     },
     iconQueries,

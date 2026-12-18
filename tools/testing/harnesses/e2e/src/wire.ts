@@ -912,6 +912,10 @@ export const systemRequestSchema = z.union([
     path: z.string(),
   }),
   z.object({
+    call: z.literal("watch_devices"),
+    subsystems: z.array(z.string()),
+  }),
+  z.object({
     call: z.literal("unwatch"),
   }),
   z.object({
@@ -2460,6 +2464,10 @@ export const systemEventSchema = z.union([
   z.object({
     kind: z.literal("changed"),
     path: z.string(),
+  }),
+  z.object({
+    kind: z.literal("device_changed"),
+    subsystem: z.string(),
   }),
   z.object({
     agent: z

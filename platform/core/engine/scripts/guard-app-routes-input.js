@@ -23,7 +23,10 @@ const KIND =
   new URL(location.href).searchParams.get("kind") === "div" ? "div" : "app";
 
 const place = (appId, style) => {
-  const element = document.createElement(KIND);
+  const element =
+    KIND === "div"
+      ? document.createElement("div")
+      : document.createElement("app");
   element.setAttribute("app-id", appId);
   Object.assign(element.style, { margin: "0", position: "fixed", ...style });
   document.body.append(element);

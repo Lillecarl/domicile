@@ -97,6 +97,7 @@ TOGETHER=(
   guard-webview-moved
   guard-agent-seat-in-pages
   guard-agent-popup
+  guard-agent-popup-unseen
   guard-agent-hidden-window
   guard-agent-clipboard
   guard-shell-local-network
@@ -318,6 +319,8 @@ one() { # name, args...
       SOFTWARE=1 HEADLESS=1 engine_guard_and_control guard-client-window.sh ;;
     guard-shell-manganese)
       engine_guard_and_control_under_wayland guard-shell.sh manganese ;;
+    guard-agent-popup-unseen)
+      UNSEEN=1 engine_guard_and_control guard-agent-popup.sh ;;
     *)
       if listed "$name" "${ONCE[@]}" && listed "$name" "${UNDER_WAYLAND[@]}"; then
         engine_guard_under_wayland "$name.sh"

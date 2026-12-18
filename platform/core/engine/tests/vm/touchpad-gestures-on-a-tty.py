@@ -174,6 +174,10 @@ except Exception:
         "grep -E 'axis' /tmp/client.log | tail -8 | cut -c1-120",
         "echo motions: $(grep -c 'motion(' /tmp/client.log)",
         "grep -E 'FATAL|Check failed|ERROR:.*domicile' /tmp/domicile.log | tail -4 | cut -c1-200 || true",
+        # Every crash, oldest first: the tail above loses an engine that died
+        # before the one running now.
+        "grep -nE 'FATAL|Check failed|Received signal|the engine exited' /tmp/domicile.log "
+        "| head -12 | cut -c1-260 || true",
         "grep -vE '^\\[' /tmp/domicile.log | grep -v 'pointer axis -> client'"
         " | grep -iE 'pointer|focus|toplevel|seat|window' | tail -15 | cut -c1-200 || true",
         "grep -E '^\\[' /tmp/domicile.log | grep -iE 'pointer|cursor|test mouse|touchpad' | tail -12 | cut -c1-200 || true",

@@ -188,6 +188,8 @@ source_set("domicile") {
     "//components/domicile:electron_input",
     # The engine's user agent and version, which Electron's user agent names.
     "//components/embedder_support:user_agent",
+    # Scores a page's visits and input, as Chrome's tabs do.
+    "//components/site_engagement/content",
     "//components/version_info",
     "//components/domicile:line_framer",
     # Where the pointer is on the desk, from aura's own events.

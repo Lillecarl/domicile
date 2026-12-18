@@ -66,6 +66,12 @@ AgentInputSink& AgentInputSlot() {
   return *sink;
 }
 
+// Storage for SetAgentHoldsSink's callback.
+AgentHoldsSink& AgentHoldsSlot() {
+  static base::NoDestructor<AgentHoldsSink> sink;
+  return *sink;
+}
+
 // The read buffer. One message is a line of JSON; this is sized for a batch of
 // them rather than for the largest one, because the remainder is carried across
 // reads anyway.
@@ -1560,6 +1566,22 @@ void ControlChannel::Handle(wire::HostLineClipboard line) {
 // Sent on even when empty, as the clipboard is: no agent is an answer.
 template <>
 void ControlChannel::Handle(wire::HostLineSeats line) {
+  if (AgentHoldsSlot().is_null()) {
+    // //chrome sets the sink before the shell can bind a channel, as
+    // `agent_input`'s.
+    LOG(ERROR) << "domicile: the compositor sent `seats` and this engine has "
+                  "nowhere to put what they hold.";
+  } else {
+    AgentHolds holds;
+    for (const wire::AgentSeat& seat : line.seats) {
+      holds[seat.id] = seat.holds;
+    }
+    AgentHoldsSlot().Run(
+        std::move(holds),
+        base::BindPostTask(base::SequencedTaskRunner::GetCurrentDefault(),
+                           base::BindRepeating(&ControlChannel::SendMessage,
+                                               weak_factory_.GetWeakPtr())));
+  }
   std::vector<mojom::AgentSeatPtr> seats;
   seats.reserve(line.seats.size());
   for (wire::AgentSeat& seat : line.seats) {
@@ -1765,6 +1787,11 @@ void SetBrowserProfilesSink(BrowserProfilesSink sink) {
 void SetAgentInputSink(AgentInputSink sink) {
   CHECK(AgentInputSlot().is_null() || sink.is_null());
   AgentInputSlot() = std::move(sink);
+}
+
+void SetAgentHoldsSink(AgentHoldsSink sink) {
+  CHECK(AgentHoldsSlot().is_null() || sink.is_null());
+  AgentHoldsSlot() = std::move(sink);
 }
 
 void SetSpellcheckSink(SpellcheckSink sink) {

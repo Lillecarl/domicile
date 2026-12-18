@@ -188,9 +188,8 @@ describe("the domicile preset", () => {
     }
     // happy-dom matches no `:hover`, so the test asks what else must hold.
     const lifts = (html: string) => {
-      const parent = document.createElement("div");
-      parent.innerHTML = html;
-      const element = parent.firstElementChild;
+      const element = new DOMParser().parseFromString(html, "text/html").body
+        .firstElementChild;
       if (element === null) {
         throw new Error(`no element in ${html}`);
       }
@@ -215,9 +214,8 @@ describe("the domicile preset", () => {
     }
     // happy-dom matches no `:hover`, so the test asks only about the popup.
     const lights = (html: string) => {
-      const parent = document.createElement("div");
-      parent.innerHTML = html;
-      const element = parent.firstElementChild;
+      const element = new DOMParser().parseFromString(html, "text/html").body
+        .firstElementChild;
       if (element === null) {
         throw new Error(`no element in ${html}`);
       }

@@ -10,7 +10,10 @@
 //
 // With `--clicked` and `--typed`, it then drives the desk as an EIS client
 // would through the compositor: a click on the right display must turn it
-// `--clicked`, and the A key the left one `--typed`.
+// `--clicked`, and the A key the left one `--typed`. With `--slept` and
+// `--woke` too, it then turns every display off and on again, as a shut lid
+// does: waking must turn the left display `--slept`, and the B key then
+// `--woke`, so the woken page still takes keys.
 //
 // With `--click-at=X,Y` instead, it lays the desk out on one display of
 // `--desk=WxH` (1024x768 unless given), clicks desk point X,Y as the user's
@@ -53,6 +56,8 @@ constexpr char kRightSwitch[] = "right";
 constexpr char kForSecondsSwitch[] = "for-seconds";
 constexpr char kClickedSwitch[] = "clicked";
 constexpr char kTypedSwitch[] = "typed";
+constexpr char kSleptSwitch[] = "slept";
+constexpr char kWokeSwitch[] = "woke";
 constexpr char kClickAtSwitch[] = "click-at";
 constexpr char kDeskSwitch[] = "desk";
 constexpr char kKeySwitch[] = "key";
@@ -61,6 +66,7 @@ constexpr char kClickWhenSwitch[] = "click-when";
 // evdev codes.
 constexpr uint32_t kBtnLeft = 0x110;
 constexpr uint32_t kKeyA = 30;
+constexpr uint32_t kKeyB = 48;
 
 constexpr int kDefaultSeconds = 60;
 constexpr uint32_t kFramesPerSecond = 30;
@@ -216,6 +222,34 @@ void Inject(Seen* seen, DomicileDeskInput input) {
   domicile_input_inject(seen->engine, &input);
 }
 
+// Presses and releases evdev key `code`.
+void Type(Seen* seen, uint32_t code) {
+  for (uint32_t pressed : {1u, 0u}) {
+    Inject(seen,
+           {.kind = DOMICILE_DESK_INPUT_KEY, .code = code, .pressed = pressed});
+  }
+}
+
+// Lays the wanted displays out side by side, `lit` or each asleep in its
+// place, as the compositor answers the display list.
+void LayOut(Seen* seen, bool lit) {
+  std::vector<DomicileDisplayLayout> layout;
+  for (const Wanted& wanted : seen->wanted) {
+    layout.push_back({.id = wanted.id,
+                      .enabled = lit ? 1 : 0,
+                      .x = wanted.x,
+                      .y = 0,
+                      .transform = DOMICILE_DISPLAY_TRANSFORM_NORMAL,
+                      .scale = 1.0,
+                      .desk_x = wanted.x,
+                      .desk_y = 0,
+                      .desk_width = wanted.width,
+                      .desk_height = wanted.height});
+  }
+  domicile_displays_configure(seen->engine, layout.data(),
+                              static_cast<uint32_t>(layout.size()));
+}
+
 // Clicks the right display, then types A, each checked on its display.
 Verdict DriveTheDesk(Seen* seen,
                      uint32_t clicked,
@@ -237,43 +271,56 @@ Verdict DriveTheDesk(Seen* seen,
   if (verdict != Verdict::kFound) {
     return verdict;
   }
-  for (uint32_t pressed : {1u, 0u}) {
-    Inject(
-        seen,
-        {.kind = DOMICILE_DESK_INPUT_KEY, .code = kKeyA, .pressed = pressed});
-  }
+  Type(seen, kKeyA);
   printf("typed A\n");
   left.color = typed;
+  return Capture(seen, left, deadline);
+}
+
+// Turns every display off and on again, then types B, each checked on the
+// left display: waking turns it `slept`, and B `woke`.
+//
+// The browser hides the page through the blank, which takes the focus from
+// it. A page that woke without it never hears the B.
+Verdict SleepAndWake(Seen* seen,
+                     uint32_t slept,
+                     uint32_t woke,
+                     base::TimeTicks deadline) {
+  Wanted& left = seen->wanted[0];
+  LayOut(seen, /*lit=*/false);
+  printf("turned every display off\n");
+  // The browser hides the page in a posted task. Lighting the desk before it
+  // runs would make the two layouts one, and nothing would sleep; `slept`
+  // says whether it did.
+  DispatchUntil(seen, base::TimeTicks::Now() + base::Seconds(1),
+                [] { return false; });
+  LayOut(seen, /*lit=*/true);
+  printf("turned them on again\n");
+  left.color = slept;
+  const Verdict verdict = Capture(seen, left, deadline);
+  if (verdict != Verdict::kFound) {
+    return verdict;
+  }
+  Type(seen, kKeyB);
+  printf("typed B\n");
+  left.color = woke;
   return Capture(seen, left, deadline);
 }
 
 // Runs the probe on a connected engine.
 Verdict Probe(Seen* seen, base::TimeTicks deadline) {
   std::vector<DomicileVirtualDisplay> virtuals;
-  std::vector<DomicileDisplayLayout> layout;
   for (const Wanted& wanted : seen->wanted) {
     virtuals.push_back({.id = wanted.id,
                         .width = wanted.width,
                         .height = wanted.height,
                         .refresh_mhz = 60000,
                         .name = wanted.name.c_str()});
-    layout.push_back({.id = wanted.id,
-                      .enabled = 1,
-                      .x = wanted.x,
-                      .y = 0,
-                      .transform = DOMICILE_DISPLAY_TRANSFORM_NORMAL,
-                      .scale = 1.0,
-                      .desk_x = wanted.x,
-                      .desk_y = 0,
-                      .desk_width = wanted.width,
-                      .desk_height = wanted.height});
   }
   domicile_virtual_displays_configure(seen->engine, virtuals.data(),
                                       static_cast<uint32_t>(virtuals.size()));
-  // The compositor answers the display list with a layout; until then the
-  // desk has no presenters.
-  domicile_displays_configure(seen->engine, layout.data(),
-                              static_cast<uint32_t>(layout.size()));
+  // Until the layout, the desk has no presenters.
+  LayOut(seen, /*lit=*/true);
   DispatchUntil(seen, deadline,
                 [seen] { return seen->displays_found == seen->wanted.size(); });
   if (seen->displays_found != seen->wanted.size()) {
@@ -350,11 +397,7 @@ Verdict ClickAt(Seen* seen,
   }
   printf("clicked desk point %d,%d\n", x, y);
   if (key != 0) {
-    for (uint32_t pressed : {1u, 0u}) {
-      Inject(
-          seen,
-          {.kind = DOMICILE_DESK_INPUT_KEY, .code = key, .pressed = pressed});
-    }
+    Type(seen, key);
     printf("typed key %u\n", key);
   }
   // Let the engine take the input before the connection closes.
@@ -434,8 +477,11 @@ int main(int argc, char** argv) {
     return static_cast<int>(verdict);
   }
   const bool drives = command_line.HasSwitch(kClickedSwitch);
+  const bool sleeps = command_line.HasSwitch(kSleptSwitch);
   uint32_t clicked = 0;
   uint32_t typed = 0;
+  uint32_t slept = 0;
+  uint32_t woke = 0;
   if (socket.empty() ||
       !base::HexStringToUInt(command_line.GetSwitchValueASCII(kLeftSwitch),
                              &seen.wanted[0].color) ||
@@ -448,11 +494,17 @@ int main(int argc, char** argv) {
        (!base::HexStringToUInt(command_line.GetSwitchValueASCII(kClickedSwitch),
                                &clicked) ||
         !base::HexStringToUInt(command_line.GetSwitchValueASCII(kTypedSwitch),
-                               &typed)))) {
+                               &typed))) ||
+      (sleeps &&
+       (!drives ||
+        !base::HexStringToUInt(command_line.GetSwitchValueASCII(kSleptSwitch),
+                               &slept) ||
+        !base::HexStringToUInt(command_line.GetSwitchValueASCII(kWokeSwitch),
+                               &woke)))) {
     fprintf(stderr, "%s",
             "usage: domicile_desk_probe --domicile-broker-socket=<path> "
-            "--left=RRGGBB --right=RRGGBB [--clicked=RRGGBB --typed=RRGGBB] "
-            "[--for-seconds=60]\n");
+            "--left=RRGGBB --right=RRGGBB [--clicked=RRGGBB --typed=RRGGBB "
+            "[--slept=RRGGBB --woke=RRGGBB]] [--for-seconds=60]\n");
     return static_cast<int>(Verdict::kUnusable);
   }
 
@@ -472,6 +524,9 @@ int main(int argc, char** argv) {
   Verdict verdict = Probe(&seen, deadline);
   if (verdict == Verdict::kFound && drives) {
     verdict = DriveTheDesk(&seen, clicked, typed, deadline);
+  }
+  if (verdict == Verdict::kFound && sleeps) {
+    verdict = SleepAndWake(&seen, slept, woke, deadline);
   }
   domicile_engine_destroy(seen.engine);
   return static_cast<int>(verdict);

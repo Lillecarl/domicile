@@ -173,6 +173,7 @@ const std::string& ProfileForNewWindow(const BrowserProfiles& profiles,
 // from `from` to `to`, or nothing when it stays. It moves when routing puts
 // the two addresses in different profiles and `to`'s is not the page's own:
 // a page moved by hand stays where it was put while it stays on one site.
+// It stays, too, going to another host of its own site that no site routes.
 std::optional<std::string> RouteNavigation(const BrowserProfiles& profiles,
                                            const std::string& page_profile,
                                            const GURL& from,

@@ -47,6 +47,37 @@ ShellSleep ShellSleepFor(bool blank, bool asleep) {
   return asleep ? ShellSleep::kShow : ShellSleep::kNothing;
 }
 
+ShellSleeper::ShellSleeper() = default;
+
+ShellSleeper::~ShellSleeper() = default;
+
+void ShellSleeper::Reconcile(bool blank,
+                             const std::vector<SleepingShellPage*>& pages) {
+  const ShellSleep step = ShellSleepFor(blank, asleep_);
+  asleep_ = blank;
+  switch (step) {
+    case ShellSleep::kNothing:
+      return;
+    case ShellSleep::kHide:
+      for (SleepingShellPage* page : pages) {
+        if (page->HasFocus()) {
+          focused_.push_back(page->Id());
+        }
+        page->Hide();
+      }
+      return;
+    case ShellSleep::kShow:
+      for (SleepingShellPage* page : pages) {
+        page->Show();
+        if (std::ranges::contains(focused_, page->Id())) {
+          page->Focus();
+        }
+      }
+      focused_.clear();
+      return;
+  }
+}
+
 std::optional<DeskGeometry> DeskGeometryOf(const std::vector<DeskPlace>& lit) {
   if (lit.empty()) {
     return std::nullopt;

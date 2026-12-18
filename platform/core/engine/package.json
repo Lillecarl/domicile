@@ -47,6 +47,20 @@
         "why": "Finds cursor themes installed for the user."
       }
     },
+    "eval": {
+      "{}": {
+        "files": {
+          "scripts/guard-shell-script-src.js": 1
+        },
+        "why": "Guard fixture only: the script-src guard sets markup with an onerror handler, to check the shell's CSP blocks inline handlers."
+      },
+      "document.createElement(\"script\")": {
+        "files": {
+          "scripts/guard-shell-script-src.js": 2
+        },
+        "why": "Guard fixture only: the script-src guard adds an inline script and one from the shell root, to check the shell's CSP blocks the first and runs the second."
+      }
+    },
     "globals": {
       "window.content_cosmetic = window.content_cosmetic || {}": {
         "files": {
@@ -320,6 +334,7 @@
         "scripts/guard-reopen-closed.js": 2,
         "scripts/guard-shell-local-network.js": 1,
         "scripts/guard-shell-pdf.js": 1,
+        "scripts/guard-shell-script-src.js": 1,
         "scripts/guard-shell-web-apis.js": 1,
         "scripts/guard-site-privacy.js": 2,
         "scripts/guard-webview-activate.js": 1,
@@ -337,7 +352,7 @@
         "scripts/guard-webview-crash.js": 2,
         "scripts/guard-webview-device-request.js": 1,
         "scripts/guard-webview-dialog.js": 1,
-        "scripts/guard-webview-discard.js": 4,
+        "scripts/guard-webview-discard.js": 3,
         "scripts/guard-webview-escape.js": 1,
         "scripts/guard-webview-external-app.js": 1,
         "scripts/guard-webview-file-chooser.js": 1,
@@ -362,7 +377,7 @@
         "scripts/guard-webview-popup-window-extension/window.js": 1,
         "scripts/guard-webview-popup-window.js": 2,
         "scripts/guard-webview-print.js": 1,
-        "scripts/guard-webview-private.js": 4,
+        "scripts/guard-webview-private.js": 3,
         "scripts/guard-webview-resend-form.js": 1,
         "scripts/guard-webview-reshown-tiles.js": 1,
         "scripts/guard-webview-routed-link.js": 1,
@@ -403,9 +418,10 @@
         "src/components/domicile/ad_blocking/ad_blocker.h": 1,
         "src/components/domicile/ad_blocking/BUILD.gn": 3,
         "src/components/domicile/ad_blocking/domains.cc": 1,
-        "src/components/domicile/BUILD.gn": 15,
+        "src/components/domicile/BUILD.gn": 16,
         "src/components/domicile/browser/app_channel.cc": 2,
         "src/components/domicile/browser/app_channel.h": 2,
+        "src/components/domicile/browser/browser_profiles.cc": 1,
         "src/components/domicile/browser/control_channel.cc": 1,
         "src/components/domicile/browser/control_channel.h": 2,
         "src/components/domicile/browser/electron_protocol.cc": 1,

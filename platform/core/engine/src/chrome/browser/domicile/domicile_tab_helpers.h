@@ -13,7 +13,7 @@ namespace domicile {
 // Makes a <webview>'s guest the tab extensions expect, then adds it to its
 // profile's desk (domicile_desk.h).
 //
-// Attaches five of the helpers Chrome's TabHelpers::AttachTabHelpers adds,
+// Attaches six of the helpers Chrome's TabHelpers::AttachTabHelpers adds,
 // SessionTabHelper first because other helpers rely on its tab id:
 //
 //   SessionTabHelper        the tab id. chrome.tabs, declarativeNetRequest's
@@ -24,6 +24,8 @@ namespace domicile {
 //   WebNavigationTabObserver  webNavigation events and getAllFrames
 //   HistoryTabHelper        records visits in the profile's history
 //   ContentFaviconDriver    records each visited page's favicon
+//   SiteEngagementService::Helper  scores each site's visits and input, which
+//                           Chrome's notification permission revocation reads
 //
 // Skips the rest of Chrome's helpers, which are browser-tab UI the shell draws
 // itself. Also watches for DevTools' front end loading in the guest

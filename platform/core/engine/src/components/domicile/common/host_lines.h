@@ -1027,8 +1027,10 @@ struct AgentSeat {
   std::optional<WindowAsk> asking;
   // The window the agent's keyboard is in.
   std::optional<std::string> focused;
-  // The windows the seat holds: the one its keyboard is in and the one
-  // its pointer is in. A window appears in one seat's `holds` at most.
+  // The windows the seat holds: the one its keyboard is in, the one its
+  // pointer is in, and every other window it used this session, but those
+  // in `taken`. A window appears in one seat's `holds` at most. See
+  // `docs/architecture/AGENT-SEATS.md`.
   std::vector<std::string> holds;
   // The seat's id, `agent-<session>`, as `domicile agent` prints the
   // session.

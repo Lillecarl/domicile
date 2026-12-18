@@ -4,10 +4,10 @@
 import type { Result } from "@cprussin/option-result";
 import { perDesktop } from "@domicile-desktop/sdk/per-desktop";
 import type { SystemError } from "@domicile-desktop/sdk/system";
+import { followDevices } from "@domicile-desktop/sdk-react/follow-devices";
 import type { SharedWatch } from "@domicile-desktop/sdk-react/shared-watch";
 import { sharedWatch } from "@domicile-desktop/sdk-react/shared-watch";
 import { useDeskWatch } from "@domicile-desktop/sdk-react/use-shared-watch";
-import { watchPresence } from "@domicile-desktop/sdk-react/watch-presence";
 
 import type { Audio } from "./audio";
 import { hasSoundCard } from "./hardware";
@@ -37,7 +37,12 @@ export const deskSound = perDesktop((domicile): DeskSound => {
 export const deskSoundHardware = perDesktop(
   (domicile): SharedWatch<Result<boolean, SystemError>> =>
     sharedWatch((onPresent) =>
-      watchPresence(() => hasSoundCard(domicile), onPresent),
+      followDevices(
+        domicile,
+        ["sound"],
+        () => hasSoundCard(domicile),
+        onPresent,
+      ),
     ),
 );
 

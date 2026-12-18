@@ -431,7 +431,7 @@
           ]
         },
         "holds": {
-          "description": "The windows the seat holds: the one its keyboard is in and the one\nits pointer is in. A window appears in one seat's `holds` at most.",
+          "description": "The windows the seat holds: the one its keyboard is in, the one its\npointer is in, and every other window it used this session, but those\nin `taken`. A window appears in one seat's `holds` at most. See\n`docs/architecture/AGENT-SEATS.md`.",
           "type": "array",
           "items": {
             "type": "string"
@@ -2816,7 +2816,7 @@
           ]
         },
         {
-          "description": "The user's own input reached browser window `window`, which agent\nseat `seat` points or types in: the person wins. With `keyboard`, the\nuser's keyboard went there, so the window is the user's until they\ngive it back; otherwise only their pointer, which moves the agent's\noff it. The browser sends it once each time, as a Wayland client's\nseat yields when the user's enters it.",
+          "description": "The user's own input reached browser window `window`, which agent\nseat `seat` holds: the person wins. Where the seat points or types,\nwith `keyboard` the user's keyboard went there, so the window is the\nuser's until they give it back; otherwise only their pointer, which\nmoves the agent's off it. A window the seat only used, by ref or\nbefore, is the user's again, as a native window they use is. The\nbrowser sends it once each time, as a Wayland client's seat yields\nwhen the user's enters it.",
           "type": "object",
           "properties": {
             "keyboard": {
@@ -8419,6 +8419,23 @@
           ]
         },
         {
+          "description": "A device of the watched `subsystem` was added, removed or changed.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "device_changed"
+            },
+            "subsystem": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "subsystem"
+          ]
+        },
+        {
           "description": "A command sent with [`SystemRequest::SendShell`], numbered `sent` for\n[`SystemRequest::AnswerShellCommand`]. With `window`, it acts on that\nwindow, by its app id or a browser window's engine id, not the\nuser's focus. With `agent`, the agent seat that sent it\n(`agent-<session>`) runs it on its own desk, and `window` is the one\nit named or its own focus.",
           "type": "object",
           "properties": {
@@ -9351,6 +9368,26 @@
           "required": [
             "call",
             "path"
+          ]
+        },
+        {
+          "description": "Report the kernel's changes to the devices of these subsystems, as\n`/sys/class` names them (`sound`, `power_supply`): one added, removed\nor changed, and for `net` a link going up or down too. A change under\n`/sys` that a [`SystemRequest::Watch`] can't hear. Answered with\n[`SystemReply::Started`], then a [`SystemEvent::DeviceChanged`] per\nchange.",
+          "type": "object",
+          "properties": {
+            "call": {
+              "type": "string",
+              "const": "watch_devices"
+            },
+            "subsystems": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "call",
+            "subsystems"
           ]
         },
         {

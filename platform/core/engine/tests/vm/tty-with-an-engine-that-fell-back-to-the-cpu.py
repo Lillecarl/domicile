@@ -57,6 +57,10 @@ except Exception:
         "grep -iE 'GBM|composites|software|refused|no GPU|gpu_init|GL ' /tmp/domicile.log "
         "| sort | uniq -c | sort -rn | head -12 | cut -c1-220 || true",
         "grep -E 'FATAL|Check failed|ERROR:' /tmp/domicile.log | tail -8 | cut -c1-220 || true",
+        # Every crash, oldest first: the tail above loses an engine that died
+        # before the one running now.
+        "grep -nE 'FATAL|Check failed|Received signal|the engine exited' /tmp/domicile.log "
+        "| head -12 | cut -c1-260 || true",
         "grep -E ' (WARN|ERROR) ' /tmp/domicile.log | tail -6 | cut -c1-200 || true",
         "grep -E 'toplevel created|toplevel drew|kept frame|window is blank|will be blank|"
         "Switching to software|ProduceMemory' /tmp/domicile.log | tail -8 | cut -c1-200 || true",

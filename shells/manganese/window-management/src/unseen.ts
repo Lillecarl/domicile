@@ -74,3 +74,14 @@ export const unseenOf = (
             ),
         ),
   );
+
+/**
+ * Whether nobody sees a window's page where it is drawn: a tab behind
+ * another, a hidden workspace's window laid out `unseen`, or any window in
+ * the overview's tiles. The engine draws none of such a page's popups, such
+ * as an agent's `<select>` list, which would show over the whole desk.
+ */
+export const pageUnseen = (
+  placement: Pick<Placement, "behind"> | undefined,
+  seen: Seen | undefined,
+): boolean => placement?.behind !== undefined || seen !== undefined;

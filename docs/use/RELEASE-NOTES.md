@@ -54,6 +54,7 @@ Set the desktop's colors, corners and spacing with the `theme` option. The bar, 
 - Electron apps such as VSCodium start faster.
 - The browser no longer downloads or runs parts of Chrome it doesn't use, such as its on-device AI models.
 - The wallpaper stops changing after a minute away from the desk, so an idle desktop uses less power.
+- The top bar no longer checks your hardware and network every few seconds; it waits for the kernel to report a change.
 
 ### Safer code
 
@@ -106,11 +107,13 @@ Every change to Domicile passes an automatic security gate that refuses code rea
 
 - Two-finger scrolling and flicks move as far as in Chrome.
 - A window opened by a page uses that page's profile.
+- A pinned site's sign-in on another of its addresses, such as DocuSign's, stays in the site's profile.
 - Dragging an image into another window drops the image, not its link.
 - Ctrl+Shift+I and Ctrl+Shift+P work with Caps Lock on.
 - Password managers such as Bitwarden offer a site's logins as soon as you click its login field.
 - Hidden tabs no longer flash the old theme when you show them.
 - Wi-Fi sign-in pages, as at a hotel, open even on slow networks.
+- Sites that notify often, such as Google Messages, keep their permission to show notifications.
 
 #### Windows
 
@@ -120,17 +123,20 @@ Every change to Domicile passes an automatic security gate that refuses code rea
 - App popups that resize, such as Chrome's address bar suggestions, no longer look stretched.
 - A tab drag the system cancels puts the tab back, and tab groups stay solid while merging.
 - A program asking for a password on the console can no longer freeze the desktop.
+- A menu an agent opens in a window you can't see, such as a dropdown on another workspace, no longer shows on your screen.
 
 #### Sharing and recording
 
+- Sound and video start at once while casting to a TV, instead of waiting up to minutes.
 - Starting a new share no longer hangs every dialog.
 - Sharing a background tab keeps a steady 60 frames a second without loading the computer.
 - Paused recordings keep everything after you resume, and the file plays to the end.
 
 #### Desktop
 
+- Intel Haswell graphics, such as a Surface Pro 3, show the desk instead of a black screen.
 - Notifications clear when you switch to the window they came from.
-- The lock screen's passphrase field keeps focus.
+- The lock screen's passphrase field keeps focus, also after you close the lid or switch monitors.
 - Switching workspaces right after login sticks.
 - An app's tray "Show" item always raises its window, and a headset's play button plays and pauses.
 - The launcher finds files you just saved, and previews sites signed in to the row's profile.
@@ -138,6 +144,8 @@ Every change to Domicile passes an automatic security gate that refuses code rea
 - A bar panel you open right after clicking in a browser window no longer shuts as it opens.
 - Text files no app claims open in your text editor.
 - The desktop uses less CPU when no sound server is running.
+- If the browser crashes as the desktop starts, the desktop comes back instead of staying black.
+- `domicile logs` no longer fills with two harmless engine messages, one of them logged many times a second during video calls.
 
 Special thanks to: [ploug](https://github.com/ploug), [mecattaf](https://github.com/mecattaf) & [Lillecarl](https://github.com/Lillecarl)
 

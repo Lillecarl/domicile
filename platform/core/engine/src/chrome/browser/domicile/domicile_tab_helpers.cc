@@ -16,14 +16,38 @@
 #include "chrome/browser/history/history_tab_helper.h"
 #include "chrome/browser/sessions/session_tab_helper_factory.h"
 #include "chrome/browser/ui/prefs/prefs_tab_helper.h"
+#include "components/site_engagement/content/site_engagement_helper.h"
+#include "components/site_engagement/content/site_engagement_service.h"
 #include "components/domicile/browser/web_view_guest.h"
 #include "content/public/browser/browser_context.h"
 #include "content/public/browser/web_contents.h"
+#include "content/public/browser/web_contents_user_data.h"
 #include "extensions/browser/view_type_utils.h"
 #include "extensions/common/mojom/view_type.mojom.h"
 
 namespace domicile {
 namespace {
+
+// Holds `guest`'s SiteEngagementService::Helper for the guest's life, as
+// Chrome's TabFeatures does for a tab.
+class SiteEngagement final
+    : public content::WebContentsUserData<SiteEngagement> {
+ public:
+  ~SiteEngagement() override = default;
+
+ private:
+  friend class content::WebContentsUserData<SiteEngagement>;
+
+  explicit SiteEngagement(content::WebContents* guest)
+      : content::WebContentsUserData<SiteEngagement>(*guest),
+        helper_(guest) {}
+
+  site_engagement::SiteEngagementService::Helper helper_;
+
+  WEB_CONTENTS_USER_DATA_KEY_DECL();
+};
+
+WEB_CONTENTS_USER_DATA_KEY_IMPL(SiteEngagement);
 
 void Attach(content::WebContents& guest, bool records_history) {
   // As Chrome's TabFeatures does. Without it a page's renderer preferences
@@ -32,6 +56,14 @@ void Attach(content::WebContents& guest, bool records_history) {
   PrefsTabHelper::CreateForWebContents(&guest);
   // Before the popup check: a popup's page may ask for permissions too.
   AttachPermissionPrompts(guest);
+  // As Chrome's TabFeatures does, and before the popup check: any page may
+  // notify. Visits and input are what a site's engagement score counts, and
+  // Chrome revokes the notification permission of a site that notifies often
+  // with none ("disruptive" notifications): a page in an app window, such as
+  // Google Messages', lost it with the score never moving from 0.
+  if (site_engagement::SiteEngagementService::IsEnabled()) {
+    SiteEngagement::CreateForWebContents(&guest);
+  }
   // A popup's page may print too.
   AttachPrinting(guest);
   // And a popup's page may show ads too.

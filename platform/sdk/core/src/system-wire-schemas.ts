@@ -327,6 +327,10 @@ export const systemEventSchema = z.union([
     path: z.string(),
   }),
   z.object({
+    kind: z.literal("device_changed"),
+    subsystem: z.string(),
+  }),
+  z.object({
     agent: z
       .string()
       .nullish()

@@ -32,10 +32,13 @@ namespace domicile {
 // - The person wins, on real use: their press or touch in a window an agent
 //   points or types in, or a key the page gets in one an agent types in, says
 //   so (`person_in_agents_window`), and the compositor takes it from the
-//   agent. Their pointer moving over it, and the shell's own keys as focus
-//   passes over it, take nothing. See TakenBy.
+//   agent. So does their press, touch or key in a window a seat only holds
+//   (`seats`' `holds`), having used it by ref or before: the compositor gives
+//   it back to them, as their use of a native window does. Their pointer
+//   moving over it, and the shell's own keys as focus passes over it, take
+//   nothing. See TakenBy.
 //
-// Starts it: the control channel's sink, content's drag taker, and the watch
+// Starts it: the control channel's sinks, content's drag taker, and the watch
 // on the user's input. Once, from StartDesk, on the UI thread.
 void StartAgentInput();
 

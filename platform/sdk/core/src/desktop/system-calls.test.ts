@@ -26,6 +26,7 @@ describe("files", () => {
     files.readDir("e").catch(never);
     files.stat("f").catch(never);
     files.watch("g").catch(never);
+    files.watchDevices(["sound"]).catch(never);
     await Promise.resolve();
 
     expect(requests(fake).map((request) => Object(request).call)).toStrictEqual(
@@ -37,6 +38,7 @@ describe("files", () => {
         "read_dir",
         "stat",
         "watch",
+        "watch_devices",
       ],
     );
   });

@@ -1,0 +1,111 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 16 Dec 2026 00:00:00 +0000
+Subject: [PATCH] domicile: a popup of a page nobody sees is not drawn
+
+A shell lays out a browser window an agent works in on a hidden
+workspace under its wallpaper, so the page draws and the agent's clicks
+find its elements. A <select>'s list the agent opens there is an aura
+menu window under the shell's view, so it was drawn over the whole desk,
+on top of whatever the user was looking at.
+
+The shell now marks such a <webview> `unseen`, and //chrome answers
+content::SetDomicileUnseenPageTest from it. A popup that opens in an
+unseen page is hidden in the task that showed it, before any frame
+draws it, and grabs none of the user's input. When the shell draws the
+page seen again, content::DomicileDrawPopups shows its popups; when it
+draws it unseen, it hides an agent's popup, which stays open for the
+agent, and closes the user's own, which holds their capture and keys.
+
+Verified: not built. This repository cannot build Chromium; the engine
+job builds it on crux.
+
+scripts/guard-agent-popup.sh with UNSEEN=1 drives it.
+---
+ .../render_widget_host_view_aura.cc           | 31 +++++++++++++++++--
+ .../render_widget_host_view_aura.h            |  9 ++++++
+ 2 files changed, 38 insertions(+), 2 deletions(-)
+
+diff --git a/content/browser/renderer_host/render_widget_host_view_aura.cc b/content/browser/renderer_host/render_widget_host_view_aura.cc
+index e197ac8..752b019 100644
+--- a/content/browser/renderer_host/render_widget_host_view_aura.cc
++++ b/content/browser/renderer_host/render_widget_host_view_aura.cc
+@@ -513,6 +513,10 @@ void RenderWidgetHostViewAura::InitAsPopup(
+   // hands it neither the user's keys nor their clicks. Decided before
+   // SetPopupChild, which hands the parent's event handler its popup.
+   domicile_agents_popup_ = DomicileIsAgentsPopup(host());
++  // Domicile's engine fork. The list of a page nobody sees, such as one a
++  // shell lays out under its wallpaper for an agent, is not drawn, and grabs
++  // nothing either: a hidden popup must not take the user's input.
++  domicile_undrawn_ = DomicileIsUnseenPopup(host());
+ 
+   auto* parent = static_cast<RenderWidgetHostViewAura*>(parent_host_view);
+   if (parent->destroy_pending() || !parent->window_) {
+@@ -583,6 +587,11 @@ void RenderWidgetHostViewAura::InitAsPopup(
+   if (destroy_pending()) {
+     return;
+   }
++  // Domicile's engine fork: hidden in the task that showed it, so no frame
++  // draws it. See DomicileSetDrawn.
++  if (domicile_undrawn_) {
++    window_->Hide();
++  }
+   if (!popup_parent_host_view_ || !popup_parent_host_view_->window_) {
+     Shutdown();
+     return;
+@@ -3642,8 +3651,26 @@ RenderWidgetHostViewAura::GetTouchSelectionControllerClientManager() {
+ }
+ 
+ bool RenderWidgetHostViewAura::NeedsInputGrab() {
+-  // Domicile's engine fork: an agent's popup leaves the user's input alone.
+-  return widget_type_ == WidgetType::kPopup && !domicile_agents_popup_;
++  // Domicile's engine fork: an agent's popup, and one opened undrawn, leave
++  // the user's input alone.
++  return widget_type_ == WidgetType::kPopup && !domicile_agents_popup_ &&
++         !domicile_undrawn_;
++}
++
++void RenderWidgetHostViewAura::DomicileSetDrawn(bool drawn) {
++  CHECK_EQ(widget_type_, WidgetType::kPopup);
++  if (destroy_pending() || !window_) {
++    return;
++  }
++  if (drawn) {
++    window_->Show();
++  } else if (NeedsInputGrab()) {
++    // The user's own popup holds their capture and keys, which a hidden one
++    // must not. It closes, as upstream closes a background tab's popup.
++    Shutdown();
++  } else {
++    window_->Hide();
++  }
+ }
+ 
+ bool RenderWidgetHostViewAura::NeedsMouseCapture() {
+diff --git a/content/browser/renderer_host/render_widget_host_view_aura.h b/content/browser/renderer_host/render_widget_host_view_aura.h
+index 02dcc44..565f9f8 100644
+--- a/content/browser/renderer_host/render_widget_host_view_aura.h
++++ b/content/browser/renderer_host/render_widget_host_view_aura.h
+@@ -462,6 +462,11 @@ class CONTENT_EXPORT RenderWidgetHostViewAura
+   void SetTooltipsEnabled(bool enable) override;
+   void Shutdown() override;
+ 
++  // Domicile's engine fork: draws this popup, or stops drawing it while its
++  // page is unseen. One that grabs the user's input closes instead. See
++  // content::DomicileDrawPopups.
++  void DomicileSetDrawn(bool drawn);
++
+   bool FocusedFrameHasStickyActivation() const;
+ 
+   RenderWidgetHostViewEventHandler* event_handler() {
+@@ -823,6 +828,10 @@ class CONTENT_EXPORT RenderWidgetHostViewAura
+   // grabs none of the user's input. See InitAsPopup.
+   bool domicile_agents_popup_ = false;
+ 
++  // Domicile's engine fork: this popup opened in a page nobody sees, so it
++  // was not drawn and grabs none of the user's input. See InitAsPopup.
++  bool domicile_undrawn_ = false;
++
+   // Prevents mutual recursion between `InternalSetBounds()` and
+   // `OnBoundsChanged()`:
+   //

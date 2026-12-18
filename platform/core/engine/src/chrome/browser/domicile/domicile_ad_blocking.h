@@ -13,8 +13,10 @@
 
 #include "base/files/file_path.h"
 #include "base/functional/callback.h"
+#include "base/memory/scoped_refptr.h"
 #include "base/memory/weak_ptr.h"
 #include "base/no_destructor.h"
+#include "base/task/sequenced_task_runner.h"
 #include "base/time/time.h"
 #include "base/timer/timer.h"
 #include "components/domicile/ad_blocking/ad_blocker.h"
@@ -43,7 +45,8 @@ namespace domicile {
 //   `domicile-block-lists`. A start reads what it kept, so blocking is up
 //   before the network is, and fetches again a list kept for as long as its
 //   `! Expires:` says, or a day when it says nothing, checking every hour.
-// - A path is read at each change of the config.
+// - A path is read at each change of the config and each rebuild.
+// - No list's text is held between builds: each rebuild reads them again.
 // - A list that cannot be read, or is not UTF-8 text, is left out, and an
 //   error names it.
 // - The scriptlets are read and fetched as a list is. Pinned by an
@@ -106,14 +109,18 @@ class AdBlocking {
   std::vector<std::string> AllLists() const;
   // Whether `list` is one the config names.
   bool Names(const std::string& list) const;
-  // The texts in hand of `lists`, in their order, each trusted when its
-  // address is (AdBlocker::IsTrusted).
-  std::vector<AdBlocker::List> TextsOf(
-      const std::vector<std::string>& lists) const;
+  // Reads `lists`: paths, and what is kept in `dir` of the fetched ones. A
+  // kept `scriptlets` that isn't the file `pin` names is left out.
+  static Read ReadLists(const base::FilePath& dir,
+                        const std::vector<std::string>& lists,
+                        const std::optional<std::string>& scriptlets,
+                        const std::optional<std::string>& pin);
 
   void Started(int generation, Read read);
-  // Builds the blocker from the texts in hand, for `generation`.
+  // Reads the lists again and builds the blocker from them.
   void Rebuild();
+  // Builds the blocker from `texts`, by list, for `build`.
+  void BuildFrom(int build, std::map<std::string, std::string> texts);
   void Built(int build, std::unique_ptr<AdBlocker> blocker);
   // Notes how long `list` is kept, by its `text`'s `! Expires:`.
   void KeepFor(const std::string& list, const std::string& text);
@@ -140,8 +147,12 @@ class AdBlocking {
   void Included(const std::string& list);
   // Keeps `text`, a fetched list as the blocker reads it, and rebuilds.
   void Keep(const std::string& list, std::string text);
+  // `list` is written where it is kept, or `unkept`, its text, could not be.
+  void Written(const std::string& list, std::optional<std::string> unkept);
 
   base::FilePath kept_dir_;
+  // Where the lists are read and written, in order.
+  scoped_refptr<base::SequencedTaskRunner> files_;
   std::vector<std::string> lists_;
   std::vector<std::string> rules_;
   std::vector<std::string> cookie_banner_lists_;
@@ -161,7 +172,9 @@ class AdBlocking {
   // first build is up, and in a desk's engine until the first config's is.
   bool ready_;
   std::vector<base::OnceClosure> waiting_;
-  std::map<std::string, std::string> texts_;
+  // Lists' texts are read for each build and not held between: only a
+  // fetched one that could not be written where it is kept is.
+  std::map<std::string, std::string> unkept_;
   std::map<std::string, base::Time> kept_;
   // How long each list in hand is kept before it is fetched again.
   std::map<std::string, base::TimeDelta> keep_for_;

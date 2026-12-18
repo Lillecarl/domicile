@@ -9,6 +9,12 @@
 //!
 //! - `domicile load-shell` and extra pages (one per CRTC) come from the same
 //!   browser, so they keep the same pid and do not trigger a rejoin.
+//! - The engine dialed at startup is known by its pid from the start
+//!   (`domicile_engine_browser_pid`, read off the broker socket), not from its
+//!   first page. A browser can die before its broker answers and before its
+//!   page says hello: it never says `disconnected` then, and the restarted
+//!   engine's first hello is the only sign. With no pid to compare, that hello
+//!   read as the dialed engine's and the desktop stayed black.
 //! - Missing a new engine leaves every window blank for good, while a needless
 //!   rejoin only re-brokers sinks and re-imports buffers (see
 //!   `EngineSession::reconnect`). The pid errs toward rejoining.
@@ -19,8 +25,8 @@
 /// Whether the page saying hello comes from a different engine than the one
 /// this compositor joined.
 ///
-/// `joined` is the pid that served the last hello, or `None` before the first
-/// one. `saying_hello` is `None` when the kernel gave no credential; that
+/// `joined` is the pid of the browser dialed, or that served the last hello;
+/// `None` when neither gave one, as an older engine's dial does not. `saying_hello` is `None` when the kernel gave no credential; that
 /// counts as the same engine, so a missing pid never takes windows down.
 /// `disconnected`: the joined engine said its browser went away, which settles
 /// it whatever the pids say.
@@ -37,7 +43,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_first_page_of_a_run_is_the_engine_that_was_dialed() {
+    fn a_page_is_the_engine_dialed_when_an_older_engine_named_no_pid() {
         assert!(!another_engine(None, Some(4321), false));
     }
 

@@ -201,6 +201,8 @@ AdBlocking::AdBlocking()
   base::FilePath user_data;
   CHECK(base::PathService::Get(chrome::DIR_USER_DATA, &user_data));
   kept_dir_ = user_data.AppendASCII("domicile-block-lists");
+  files_ = base::ThreadPool::CreateSequencedTaskRunner(
+      {base::MayBlock(), base::TaskPriority::USER_BLOCKING});
   // Popup blocking checks the lists' `$popup` and `$popunder` rules with the
   // blocker of the moment.
   SetPopupBlocker(base::BindRepeating(
@@ -248,62 +250,10 @@ void AdBlocking::Configure(std::vector<std::string> lists,
                                       : std::string("no scriptlets"))
           << (scriptlets_pin_.has_value() ? " (pinned)" : "");
   // Paths are read again; fetched lists come from where they were kept.
-  base::ThreadPool::PostTaskAndReplyWithResult(
-      FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_BLOCKING},
-      base::BindOnce(
-          [](base::FilePath dir, std::vector<std::string> lists,
-             std::optional<std::string> scriptlets,
-             std::optional<std::string> pin) {
-            Read read;
-            for (const std::string& list : lists) {
-              std::string text;
-              if (IsFetched(list)) {
-                const base::FilePath kept = KeptAt(dir, list);
-                base::File::Info info;
-                if (!base::GetFileInfo(kept, &info) ||
-                    !base::ReadFileToString(kept, &text)) {
-                  VLOG(1) << "domicile: ad blocking: no copy of " << list
-                          << " is kept yet";
-                  continue;
-                }
-                read.kept[list] = info.last_modified;
-              } else if (!base::ReadFileToString(base::FilePath(list),
-                                                 &text)) {
-                LOG(ERROR) << "domicile: block list " << list
-                           << " cannot be read, so it is left out.";
-                continue;
-              }
-              if (list == scriptlets && !MatchesPin(text, pin)) {
-                // A kept copy is the one fetched, which was checked: this
-                // is a pin the config changed, or a copy changed since.
-                LOG(ERROR) << "domicile: the scriptlets kept for " << list
-                           << " are not the file the config's #sha256= "
-                              "names, so they are fetched again.";
-                read.kept.erase(list);
-                continue;
-              }
-              std::optional<std::string> checked =
-                  Checked(list, std::move(text));
-              if (!checked.has_value()) {
-                continue;
-              }
-              if (list == scriptlets) {
-                read.texts[list] = *std::move(checked);
-              } else if (!IsFetched(list)) {
-                read.texts[list] = WithIncludesRead(list, *checked);
-              } else {
-                // Kept assembled: an include still in it was kept before
-                // includes were followed, so it is fetched again now.
-                if (!AdBlocker::IsHostsOnly(list) &&
-                    !AdBlocker::IncludesIn(*checked).empty()) {
-                  read.kept[list] = base::Time();
-                }
-                read.texts[list] = AdBlocker::Assembled(*checked, {});
-              }
-            }
-            return read;
-          },
-          kept_dir_, AllLists(), scriptlets_, scriptlets_pin_),
+  files_->PostTaskAndReplyWithResult(
+      FROM_HERE,
+      base::BindOnce(&AdBlocking::ReadLists, kept_dir_, AllLists(), scriptlets_,
+                     scriptlets_pin_),
       base::BindOnce(&AdBlocking::Started, weak_factory_.GetWeakPtr(),
                      generation_));
   if (!refresh_.IsRunning()) {
@@ -311,6 +261,60 @@ void AdBlocking::Configure(std::vector<std::string> lists,
                    base::BindRepeating(&AdBlocking::FetchStale,
                                        base::Unretained(this)));
   }
+}
+
+// static
+AdBlocking::Read AdBlocking::ReadLists(
+    const base::FilePath& dir,
+    const std::vector<std::string>& lists,
+    const std::optional<std::string>& scriptlets,
+    const std::optional<std::string>& pin) {
+  Read read;
+  for (const std::string& list : lists) {
+    std::string text;
+    if (IsFetched(list)) {
+      const base::FilePath kept = KeptAt(dir, list);
+      base::File::Info info;
+      if (!base::GetFileInfo(kept, &info) ||
+          !base::ReadFileToString(kept, &text)) {
+        VLOG(1) << "domicile: ad blocking: no copy of " << list
+                << " is kept yet";
+        continue;
+      }
+      read.kept[list] = info.last_modified;
+    } else if (!base::ReadFileToString(base::FilePath(list), &text)) {
+      LOG(ERROR) << "domicile: block list " << list
+                 << " cannot be read, so it is left out.";
+      continue;
+    }
+    if (list == scriptlets && !MatchesPin(text, pin)) {
+      // A kept copy is the one fetched, which was checked: this
+      // is a pin the config changed, or a copy changed since.
+      LOG(ERROR) << "domicile: the scriptlets kept for " << list
+                 << " are not the file the config's #sha256= "
+                    "names, so they are fetched again.";
+      read.kept.erase(list);
+      continue;
+    }
+    std::optional<std::string> checked = Checked(list, std::move(text));
+    if (!checked.has_value()) {
+      continue;
+    }
+    if (list == scriptlets) {
+      read.texts[list] = *std::move(checked);
+    } else if (!IsFetched(list)) {
+      read.texts[list] = WithIncludesRead(list, *checked);
+    } else {
+      // Kept assembled: an include still in it was kept before
+      // includes were followed, so it is fetched again now.
+      if (!AdBlocker::IsHostsOnly(list) &&
+          !AdBlocker::IncludesIn(*checked).empty()) {
+        read.kept[list] = base::Time();
+      }
+      read.texts[list] = AdBlocker::Assembled(*checked, {});
+    }
+  }
+  return read;
 }
 
 void AdBlocking::WhenReady(base::OnceClosure ready) {
@@ -340,53 +344,80 @@ bool AdBlocking::Names(const std::string& list) const {
          list == scriptlets_;
 }
 
-std::vector<AdBlocker::List> AdBlocking::TextsOf(
-    const std::vector<std::string>& lists) const {
-  std::vector<AdBlocker::List> texts;
-  for (const std::string& list : lists) {
-    if (auto found = texts_.find(list); found != texts_.end()) {
-      // A `#hosts-only` list is trusted with hosts to block and no more.
-      texts.push_back(AdBlocker::List{
-          .text = AdBlocker::IsHostsOnly(list)
-                      ? AdBlocker::HostsOnly(found->second)
-                      : found->second,
-          .trusted = AdBlocker::IsTrusted(list)});
-    }
-  }
-  return texts;
-}
-
 void AdBlocking::Started(int generation, Read read) {
   if (generation != generation_) {
     return;
   }
-  texts_ = std::move(read.texts);
   kept_ = std::move(read.kept);
+  unkept_.clear();
   keep_for_.clear();
-  for (const auto& [list, text] : texts_) {
+  for (const auto& [list, text] : read.texts) {
     KeepFor(list, text);
   }
-  Rebuild();
+  BuildFrom(++build_, std::move(read.texts));
   FetchStale();
 }
 
 void AdBlocking::Rebuild() {
   const int build = ++build_;
-  std::vector<AdBlocker::List> texts = TextsOf(lists_);
-  std::vector<AdBlocker::List> cookie_texts = TextsOf(cookie_banner_lists_);
+  // The texts are not kept in memory between builds: read again, after any
+  // write of a fetched list before this, as the files are one sequence.
+  files_->PostTaskAndReplyWithResult(
+      FROM_HERE,
+      base::BindOnce(
+          [](base::FilePath dir, std::vector<std::string> lists,
+             std::optional<std::string> scriptlets,
+             std::optional<std::string> pin,
+             std::map<std::string, std::string> unkept) {
+            std::map<std::string, std::string> texts =
+                ReadLists(dir, lists, scriptlets, pin).texts;
+            for (auto& [list, text] : unkept) {
+              texts[list] = std::move(text);
+            }
+            return texts;
+          },
+          kept_dir_, AllLists(), scriptlets_, scriptlets_pin_, unkept_),
+      base::BindOnce(&AdBlocking::BuildFrom, weak_factory_.GetWeakPtr(),
+                     build));
+}
+
+void AdBlocking::BuildFrom(int build,
+                           std::map<std::string, std::string> texts) {
+  if (build != build_) {
+    return;
+  }
+  // Each list's text, in the config's order; a `#hosts-only` list is trusted
+  // with hosts to block and no more.
+  auto texts_of = [&texts](const std::vector<std::string>& lists) {
+    std::vector<AdBlocker::List> of;
+    for (const std::string& list : lists) {
+      if (auto found = texts.find(list); found != texts.end()) {
+        of.push_back(AdBlocker::List{
+            .text = AdBlocker::IsHostsOnly(list)
+                        ? AdBlocker::HostsOnly(found->second)
+                        : found->second,
+            .trusted = AdBlocker::IsTrusted(list)});
+      }
+    }
+    return of;
+  };
+  std::vector<AdBlocker::List> block_texts = texts_of(lists_);
+  std::vector<AdBlocker::List> cookie_texts = texts_of(cookie_banner_lists_);
   std::optional<std::string> scriptlets_text;
   if (scriptlets_.has_value()) {
-    if (auto found = texts_.find(*scriptlets_); found != texts_.end()) {
+    if (auto found = texts.find(*scriptlets_); found != texts.end()) {
       scriptlets_text = found->second;
     }
   }
-  VLOG(1) << "domicile: ad blocking: building from " << texts.size() << " of "
-          << lists_.size() << " block lists, " << cookie_texts.size() << " of "
-          << cookie_banner_lists_.size() << " cookie banner lists and "
-          << rules_.size() << " rules of the user's, "
+  texts.clear();
+  VLOG(1) << "domicile: ad blocking: building from " << block_texts.size()
+          << " of " << lists_.size() << " block lists, " << cookie_texts.size()
+          << " of " << cookie_banner_lists_.size()
+          << " cookie banner lists and " << rules_.size()
+          << " rules of the user's, "
           << (scriptlets_text.has_value() ? "with" : "without")
           << " scriptlets";
-  if (texts.empty() && cookie_texts.empty() && rules_.empty()) {
+  if (block_texts.empty() && cookie_texts.empty() && rules_.empty()) {
     Built(build, nullptr);
     return;
   }
@@ -417,7 +448,7 @@ void AdBlocking::Rebuild() {
                     << " scriptlets in " << (base::TimeTicks::Now() - start);
             return blocker;
           },
-          std::move(texts), rules_, std::move(cookie_texts), scriptlets_,
+          std::move(block_texts), rules_, std::move(cookie_texts), scriptlets_,
           std::move(scriptlets_text)),
       base::BindOnce(&AdBlocking::Built, weak_factory_.GetWeakPtr(), build));
 }
@@ -587,19 +618,36 @@ void AdBlocking::Keep(const std::string& list, std::string text) {
           << " bytes with what it includes";
   kept_[list] = base::Time::Now();
   KeepFor(list, text);
-  base::ThreadPool::PostTask(
-      FROM_HERE, {base::MayBlock(), base::TaskPriority::BEST_EFFORT},
+  // Rebuilt from the file once it is written; a text that can't be written
+  // stays in memory instead, so it is still blocked with.
+  files_->PostTaskAndReplyWithResult(
+      FROM_HERE,
       base::BindOnce(
-          [](base::FilePath dir, base::FilePath at, std::string text) {
+          [](base::FilePath dir, base::FilePath at,
+             std::string text) -> std::optional<std::string> {
             if (!base::CreateDirectory(dir) ||
                 !base::ImportantFileWriter::WriteFileAtomically(at, text)) {
               LOG(ERROR) << "domicile: ad blocking could not keep a block "
                             "list at "
                          << at << "; it is fetched again at the next start.";
+              return std::move(text);
             }
+            return std::nullopt;
           },
-          kept_dir_, KeptAt(kept_dir_, list), text));
-  texts_[list] = std::move(text);
+          kept_dir_, KeptAt(kept_dir_, list), std::move(text)),
+      base::BindOnce(&AdBlocking::Written, weak_factory_.GetWeakPtr(), list));
+}
+
+void AdBlocking::Written(const std::string& list,
+                         std::optional<std::string> unkept) {
+  if (!Names(list)) {
+    return;
+  }
+  if (unkept.has_value()) {
+    unkept_[list] = *std::move(unkept);
+  } else {
+    unkept_.erase(list);
+  }
   Rebuild();
 }
 

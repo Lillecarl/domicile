@@ -78,4 +78,17 @@ mojo::PlatformChannelEndpoint ConnectToBroker(const std::string& path,
   }
 }
 
+std::optional<pid_t> ListenerOf(const mojo::PlatformChannelEndpoint& endpoint) {
+  ucred credential = {};
+  socklen_t size = sizeof(credential);
+  if (getsockopt(endpoint.platform_handle().GetFD().get(), SOL_SOCKET,
+                 SO_PEERCRED, &credential, &size) != 0 ||
+      size != sizeof(credential) || credential.pid <= 0) {
+    PLOG(ERROR) << "domicile: the broker socket gives no credential for the "
+                   "browser on it";
+    return std::nullopt;
+  }
+  return credential.pid;
+}
+
 }  // namespace domicile

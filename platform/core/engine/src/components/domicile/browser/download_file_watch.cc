@@ -55,9 +55,12 @@ DownloadFileWatch::DownloadFileWatch(const base::FilePath& path,
                                      base::OnceClosure gone)
     : path_(path), gone_(std::move(gone)) {
   // In the body: the weak pointer needs weak_factory_, the last member.
+  // USER_VISIBLE: the downloads list shows the result. A BEST_EFFORT task
+  // waits until the pool has spare threads, so a busy browser kept a deleted
+  // download listed long after it was gone.
   watcher_ = base::SequenceBound<Watcher>(
       base::ThreadPool::CreateSequencedTaskRunner(
-          {base::MayBlock(), base::TaskPriority::BEST_EFFORT,
+          {base::MayBlock(), base::TaskPriority::USER_VISIBLE,
            base::TaskShutdownBehavior::SKIP_ON_SHUTDOWN}),
       path,
       base::BindPostTaskToCurrentDefault(base::BindOnce(

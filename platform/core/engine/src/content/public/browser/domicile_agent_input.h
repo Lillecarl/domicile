@@ -82,6 +82,19 @@ using DomicileAgentsPopupTest =
     base::RepeatingCallback<bool(WebContents* page)>;
 CONTENT_EXPORT void SetDomicileAgentsPopupTest(DomicileAgentsPopupTest test);
 
+// Answers whether nobody sees `page`, such as a browser window a shell lays
+// out under its wallpaper on a workspace the user is not on, so an agent's
+// clicks find its elements. A popup it opens, such as a <select>'s list, is
+// drawn over the whole desk, so it is not drawn while its page is unseen.
+// Process-wide, set once by //chrome, UI thread.
+using DomicileUnseenPageTest = base::RepeatingCallback<bool(WebContents* page)>;
+CONTENT_EXPORT void SetDomicileUnseenPageTest(DomicileUnseenPageTest test);
+
+// Draws `page`'s open popups, or stops drawing them as it becomes unseen. An
+// agent's popup stays open, hidden, for the agent; the user's own closes. UI
+// thread.
+CONTENT_EXPORT void DomicileDrawPopups(WebContents* page, bool drawn);
+
 }  // namespace content
 
 #endif  // CONTENT_PUBLIC_BROWSER_DOMICILE_AGENT_INPUT_H_

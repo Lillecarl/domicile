@@ -166,9 +166,9 @@ export const Shell = runManganese({
 ## Hardware
 
 - An item for hardware hides only when the machine has none. Each looks in
-  `/sys` every 10 seconds (`watchPresence`,
-  `@domicile-desktop/sdk-react/watch-presence`), which works while
-  locked.
+  `/sys` again whenever the kernel says that kind of device changed
+  (`followDevices`, `@domicile-desktop/sdk-react/follow-devices`), which
+  works while locked.
 - The theme selector, idle inhibitor, quick settings and notification bell
   always show.
 

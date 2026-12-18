@@ -313,6 +313,12 @@ Detecting a new engine:
   channel, so `SO_PEERCRED` gives the browser's pid, and a `hello` from a new
   pid also means a new engine
   (`platform/core/compositor/src/which_engine.rs`).
+- The pid to compare starts as the browser the compositor dialed
+  (`domicile_engine_browser_pid`, `SO_PEERCRED` on the broker socket), not
+  as its first page's. A browser that dies before its broker answers never
+  says `disconnected` and its page never says `hello`, so the next engine's
+  `hello` is the only sign; `tty-whose-engine-dies-before-its-broker-answers`
+  checks it.
 - `load-shell` binds a new channel from the same browser, so the pid matches
   and no reconnect happens.
 

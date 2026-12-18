@@ -40,10 +40,10 @@ pub struct EngineLink {
     /// closed by the library, and a calloop source can only be removed by its
     /// token.
     pub source: Option<RegistrationToken>,
-    /// The browser process serving the last page that said hello.
+    /// The browser process of the engine this desktop joined: the one it
+    /// dialed, or the one serving the last page that said hello.
     ///
-    /// `None` until the first hello, which is always the engine dialed at
-    /// startup. See [`crate::which_engine`].
+    /// `None` only when neither gave a pid. See [`crate::which_engine`].
     pub process: Option<i32>,
     /// The engine said its browser went away, so the next hello is a new one.
     /// See [`crate::which_engine`].
@@ -609,10 +609,11 @@ impl DomicileCompositor {
         );
         match &rejoined.dialed {
             Ok(()) => {
-                self.engine
-                    .as_ref()
-                    .expect("the engine was rejoined")
-                    .configure_input(&self.config.current().input);
+                let session = self.engine.as_ref().expect("the engine was rejoined");
+                session.configure_input(&self.config.current().input);
+                // The browser just dialed, which is the one that said hello
+                // unless it too has gone since.
+                self.engine_link.process = session.browser_pid().or(self.engine_link.process);
                 thread_priority::raise_the_engine_thread();
                 self.watch_the_engines_fd();
                 // The new engine numbers its boxes afresh, and shows none of

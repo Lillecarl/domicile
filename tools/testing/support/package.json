@@ -45,6 +45,26 @@
   },
   "policy": {
     "clusterReason": "Helpers every package's tests share, from fakes for the platform to the one place a test patches elements or spies on the console: one package, so each test suite depends on one.",
+    "eval": {
+      "Object.getOwnPropertyDescriptor(Element.prototype, name)": {
+        "files": {
+          "src/patch-elements.ts": 1
+        },
+        "why": "Test support only: patchElements reads the original descriptor of the element property a test replaces (its callers name layout and focus properties), to restore it after."
+      },
+      "Object.getOwnPropertyDescriptor(HTMLElement.prototype, name)": {
+        "files": {
+          "src/patch-elements.ts": 1
+        },
+        "why": "Test support only: patchElements reads the original descriptor of the element property a test replaces (its callers name layout and focus properties), to restore it after."
+      },
+      "Object.getOwnPropertyDescriptor(Node.prototype, name)": {
+        "files": {
+          "src/patch-elements.ts": 1
+        },
+        "why": "Test support only: patchElements reads the original descriptor of the element property a test replaces (its callers name layout and focus properties), to restore it after."
+      }
+    },
     "layer": "tool",
     "loadsCode": {
       "build.onLoad({ filter: /\\.svg$/ }, async ({ path }) => ({ exports: { default: `data:image/svg+xml,${encodeURIComponent(await Bun.file(path).text())}`, }, loader: \"object\", }))": {

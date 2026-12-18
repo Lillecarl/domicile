@@ -92,8 +92,9 @@ const stop = watchInterfaces(domicile, (interfaces) => interfaces.map(show));
   each interface's lasting global IPv4 and IPv6 addresses (temporary IPv6
   addresses left out) and default gateway. `ip` must be on the compositor's
   `PATH`.
-- The watches read every 5 seconds, since a cable's carrier sends no uevent,
-  and report only a change.
+- `watchInterfaces` rereads when the kernel says a link changed
+  (`files.watchDevices(["net"])`, which also hears carrier changes).
+  `watchAddresses` reads every 5 seconds. Both report only a change.
 
 ## Captive portals
 

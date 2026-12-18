@@ -56,8 +56,11 @@ export const HostShell = (_root, desktop) => {
     const made = document.createElement("webview");
     made.style.inlineSize = "320px";
     made.style.blockSize = "200px";
-    for (const [name, value] of Object.entries(attributes)) {
-      made.setAttribute(name, value);
+    if (attributes.window !== undefined) {
+      made.setAttribute("window", attributes.window);
+    }
+    if (attributes.private !== undefined) {
+      made.setAttribute("private", attributes.private);
     }
     return made;
   };

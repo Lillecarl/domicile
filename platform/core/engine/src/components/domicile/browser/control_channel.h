@@ -4,6 +4,7 @@
 #ifndef COMPONENTS_DOMICILE_BROWSER_CONTROL_CHANNEL_H_
 #define COMPONENTS_DOMICILE_BROWSER_CONTROL_CHANNEL_H_
 
+#include <map>
 #include <memory>
 #include <optional>
 #include <set>
@@ -135,6 +136,17 @@ using AgentInputTell = base::RepeatingCallback<void(base::DictValue)>;
 using AgentInputSink =
     base::RepeatingCallback<void(AgentPageInput, AgentInputTell)>;
 void SetAgentInputSink(AgentInputSink sink);
+
+// How the windows each agent seat holds (`seats`' `holds`, by seat id) reach
+// //chrome, so the user's own press or key in a browser window an agent only
+// used, by ref or before, takes it back as in a native window. `tell` is
+// AgentInputSink's. Process-wide as AgentInputSink: //chrome sets it once with
+// SetAgentHoldsSink, before any channel; a test sets one and gives it back
+// with a null sink. See chrome/browser/domicile/domicile_agent_input.h.
+using AgentHolds = std::map<std::string, std::vector<std::string>>;
+using AgentHoldsSink =
+    base::RepeatingCallback<void(AgentHolds, AgentInputTell)>;
+void SetAgentHoldsSink(AgentHoldsSink sink);
 
 // The shell's control channel, in the browser process.
 //

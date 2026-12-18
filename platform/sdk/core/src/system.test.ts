@@ -444,6 +444,24 @@ describe("watches", () => {
     expect(await watch.ended).toStrictEqual(Ok("stopped"));
   });
 
+  it("streams the kernel's device changes until it is stopped", async () => {
+    const host = new FakeHost();
+    const watching = system(host).watchDevices(["net", "sound"]);
+    host.reply(1, { kind: "started" });
+    const watch = started(await watching);
+    host.event(1, { kind: "device_changed", subsystem: "sound" });
+    watch.stop();
+    host.end(1, { kind: "stopped" });
+
+    expect(host.calls).toStrictEqual([
+      [1, { call: "watch_devices", subsystems: ["net", "sound"] }],
+      [1, { call: "unwatch" }],
+    ]);
+    expect(await Array.fromAsync(watch.items)).toStrictEqual([
+      Listened.Heard("sound"),
+    ]);
+  });
+
   it("says why a watch broke", async () => {
     const host = new FakeHost();
     const watching = system(host).watch("/tmp");

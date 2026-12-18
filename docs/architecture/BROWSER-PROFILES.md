@@ -132,6 +132,9 @@ and `chrome.tabs.create` behave the same.
   back and forward) move the page to `profileFor(target)` when it differs from
   `profileFor(current)`. Comparing both ends keeps a page the user moved by
   hand in its profile while it stays on the same site.
+  A page also stays going to another host of its own site that no `sites`
+  entry matches, such as a pinned `www.docusign.com`'s sign-in on
+  `account.docusign.com`.
 - **Redirects, iframes and popups with an opener** stay in the page's
   profile, so sign-in flows complete where they started.
 

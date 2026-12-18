@@ -245,6 +245,13 @@ type Props = {
   /** Eases the window into a new box; see `useSettling`. */
   settler?: Settler | undefined;
   /**
+   * Whether nobody sees the page where it is drawn: behind another tab, under
+   * the wallpaper on a hidden workspace, or in the overview. Sets the
+   * `<webview>`'s `unseen` attribute, so the engine draws none of its popups,
+   * such as an agent's `<select>` list, over the desk.
+   */
+  unseen?: boolean | undefined;
+  /**
    * The page's URL from the engine's last list. The bar shows it until the
    * view reports one.
    */
@@ -290,6 +297,7 @@ export const BrowserWindow = ({
   restack,
   settler,
   tab,
+  unseen = false,
   url,
   window,
 }: Props) => {
@@ -1082,6 +1090,7 @@ export const BrowserWindow = ({
                 ? ""
                 : undefined
             }
+            unseen={unseen ? "" : undefined}
             // React sets attributes before insertion, when the engine reads it.
             // See `window`.
             window={window}

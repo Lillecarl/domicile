@@ -108,11 +108,13 @@ struct ChromeLineAgentInputReached {
 };
 
 // The user's own input reached browser window `window`, which agent
-// seat `seat` points or types in: the person wins. With `keyboard`, the
-// user's keyboard went there, so the window is the user's until they
-// give it back; otherwise only their pointer, which moves the agent's
-// off it. The browser sends it once each time, as a Wayland client's
-// seat yields when the user's enters it.
+// seat `seat` holds: the person wins. Where the seat points or types,
+// with `keyboard` the user's keyboard went there, so the window is the
+// user's until they give it back; otherwise only their pointer, which
+// moves the agent's off it. A window the seat only used, by ref or
+// before, is the user's again, as a native window they use is. The
+// browser sends it once each time, as a Wayland client's seat yields
+// when the user's enters it.
 struct ChromeLinePersonInAgentsWindow {
   bool keyboard = false;
   std::string seat;

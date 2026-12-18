@@ -104,11 +104,11 @@ export const HostShell = (_root, desktop) => {
       shown(element.url);
     });
     if (attribute === "window") {
-      element.setAttribute(attribute, value);
+      element.setAttribute("window", value);
       document.body.append(element);
     } else {
       document.body.append(element);
-      element.setAttribute(attribute, value);
+      element.setAttribute("src", value);
     }
     return element;
   };

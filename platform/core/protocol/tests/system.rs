@@ -282,6 +282,30 @@ fn a_watch_is_started_and_stopped_by_its_id() {
 }
 
 #[test]
+fn a_device_watch_names_its_subsystems_and_hears_each_change() {
+    assert_eq!(
+        chrome(
+            r#"{"type":"system_request","id":5,"request":{"call":"watch_devices","subsystems":["net","sound"]}}"#
+        ),
+        ChromeMessage::SystemRequest {
+            id: 5,
+            request: SystemRequest::WatchDevices {
+                subsystems: vec!["net".into(), "sound".into()],
+            },
+        }
+    );
+    assert_eq!(
+        host(&HostMessage::SystemEvent {
+            id: 5,
+            event: SystemEvent::DeviceChanged {
+                subsystem: "sound".into()
+            },
+        }),
+        r#"{"type":"system_event","id":5,"event":{"kind":"device_changed","subsystem":"sound"}}"#
+    );
+}
+
+#[test]
 fn a_process_is_an_argv_and_is_driven_by_its_id() {
     assert_eq!(
         chrome(

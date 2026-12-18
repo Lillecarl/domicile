@@ -278,6 +278,7 @@ Calls (compositor → engine):
 | `domicile_browser_window_capture_start(engine, window_id, max_fps)` | none: a screenshot of one browser window alone; resized, stopped and released as a display capture |
 | `domicile_captured_frame_release(engine, capture, frame)` | none: the compositor is done reading a captured frame |
 | `domicile_engine_reports_frames()` | none: says the engine calls `frame_done` and `presented`, so the compositor waits for them |
+| `domicile_engine_browser_pid(engine)` | none: the browser this connection dialed, read off the broker socket when it connected, so a browser that dies before it answers is still known ([THE-DOMICILE-BINARY.md](THE-DOMICILE-BINARY.md#crashes-are-recovered)). An older engine lacks it |
 
 Callbacks (engine → compositor):
 

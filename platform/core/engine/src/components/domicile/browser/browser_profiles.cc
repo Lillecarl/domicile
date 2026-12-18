@@ -9,6 +9,7 @@
 #include <utility>
 
 #include "base/notreached.h"
+#include "net/base/registry_controlled_domains/registry_controlled_domain.h"
 #include "url/gurl.h"
 
 namespace domicile {
@@ -226,7 +227,13 @@ std::optional<std::string> RouteNavigation(const BrowserProfiles& profiles,
                                            const std::string& page_profile,
                                            const GURL& from,
                                            const GURL& to) {
-  if (!to.SchemeIsHTTPOrHTTPS()) {
+  // Another host of the page's own site that no site routes, such as a
+  // pinned host's sign-in page, is the same site to the user.
+  if (!to.SchemeIsHTTPOrHTTPS() ||
+      (SiteForUrl(profiles, to) == nullptr &&
+       net::registry_controlled_domains::SameDomainOrHost(
+           from, to,
+           net::registry_controlled_domains::INCLUDE_PRIVATE_REGISTRIES))) {
     return std::nullopt;
   }
   const std::string& target = ProfileForUrl(profiles, to);

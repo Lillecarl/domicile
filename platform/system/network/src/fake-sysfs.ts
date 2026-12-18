@@ -2,8 +2,14 @@
 // makes, laid out as on a laptop with a cable port, Wi-Fi and a VPN.
 
 import { Err, Ok } from "@cprussin/option-result";
-import type { SystemError } from "@domicile-desktop/sdk/system";
-import { FileType, SystemErrorKind } from "@domicile-desktop/sdk/system";
+import type { Listened, SystemError } from "@domicile-desktop/sdk/system";
+import {
+  FileType,
+  Listened as Heard,
+  SystemErrorKind,
+} from "@domicile-desktop/sdk/system";
+
+import type { DevicesDesktop } from "@domicile-desktop/sdk-react/follow-devices";
 
 import type { InterfaceDesktop } from "./interfaces";
 
@@ -37,18 +43,29 @@ export const VIRTUAL = {
 };
 
 /**
- * `interfaces` as `/sys/class/net`. `set` replaces what a later read sees.
- * A port with no link fails a read of `speed`, as the kernel does.
+ * `interfaces` as `/sys/class/net`. `set` replaces what a later read sees,
+ * and `changed` tells a device watch, as the kernel would. A port with no
+ * link fails a read of `speed`, as the kernel does.
  */
 export const fakeSysfs = (interfaces: Interfaces) => {
   let now = interfaces;
+  const watched: string[][] = [];
+  const watch = { stopped: false };
+  let push: ((item: Listened<string>) => void) | undefined;
+  const items = new ReadableStream<Listened<string>>({
+    start: (controller) => {
+      push = (item) => {
+        controller.enqueue(item);
+      };
+    },
+  });
   const fileOf = (path: string) => {
     const [name, file] = path.replace(/^\/sys\/class\/net\//, "").split("/");
     return name === undefined || file === undefined
       ? undefined
       : now[name]?.[file];
   };
-  const domicile: InterfaceDesktop = {
+  const domicile: InterfaceDesktop & DevicesDesktop = {
     files: {
       readDir: (path) =>
         Promise.resolve(
@@ -84,13 +101,38 @@ export const fakeSysfs = (interfaces: Interfaces) => {
                 size: 0,
               }),
         ),
+      watchDevices: (subsystems) => {
+        watched.push(subsystems);
+        return Promise.resolve(
+          Ok({
+            ended: new Promise(() => {
+              /* ends only when stopped, which the tests don't wait for */
+            }),
+            items,
+            stop: () => {
+              watch.stopped = true;
+            },
+          }),
+        );
+      },
     },
   };
   return {
+    changed: () => {
+      if (push === undefined) {
+        throw new Error("a ReadableStream's start runs in its constructor");
+      } else {
+        push(Heard.Heard("net"));
+      }
+    },
     domicile,
     set: (next: Interfaces) => {
       now = next;
     },
+    get stopped() {
+      return watch.stopped;
+    },
+    watched,
   };
 };
 

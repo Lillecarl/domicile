@@ -15,6 +15,8 @@ export type Files = {
   readDir: System["readDir"];
   stat: System["stat"];
   watch: System["watch"];
+  /** Works while the desktop is locked, as reads under `/sys` do. */
+  watchDevices: System["watchDevices"];
   /**
    * What in the compositor's index of the home matches `query`. A newer
    * search rejects the older with an AbortError.
@@ -30,6 +32,7 @@ export type FileCalls = Pick<
   | "readTextFile"
   | "stat"
   | "watch"
+  | "watchDevices"
   | "writeFile"
 >;
 
@@ -49,5 +52,6 @@ export const fileCalls = (calls: FileCalls): Omit<Files, "search"> => ({
   readText: (path) => calls.readTextFile(path),
   stat: (path) => calls.stat(path),
   watch: (path) => calls.watch(path),
+  watchDevices: (subsystems) => calls.watchDevices(subsystems),
   write: (path, data, options) => calls.writeFile(path, data, options),
 });

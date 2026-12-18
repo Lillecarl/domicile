@@ -4,6 +4,9 @@
 #ifndef COMPONENTS_DOMICILE_ENGINE_BROKER_SOCKET_H_
 #define COMPONENTS_DOMICILE_ENGINE_BROKER_SOCKET_H_
 
+#include <sys/types.h>
+
+#include <optional>
 #include <string>
 
 #include "base/time/time.h"
@@ -25,6 +28,13 @@ namespace domicile {
 // never listens for the next one.
 mojo::PlatformChannelEndpoint ConnectToBroker(const std::string& path,
                                               base::TimeDelta wait_for);
+
+// The process listening at the other end of `endpoint`, a connection
+// `ConnectToBroker` made: the browser, which binds the broker socket. Read
+// from `SO_PEERCRED`, which the kernel fixed when the browser listened, so it
+// names the browser even if it dies before its invitation arrives. Empty if
+// the kernel gives no credential.
+std::optional<pid_t> ListenerOf(const mojo::PlatformChannelEndpoint& endpoint);
 
 }  // namespace domicile
 

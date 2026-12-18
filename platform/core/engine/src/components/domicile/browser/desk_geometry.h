@@ -75,6 +75,47 @@ enum class ShellSleep { kNothing, kHide, kShow };
 // layout after it shows them.
 ShellSleep ShellSleepFor(bool blank, bool asleep);
 
+// A shell page that a blank hides and the next lit layout shows. Over a
+// window's page in //chrome/browser/domicile, and over fakes in tests.
+class SleepingShellPage {
+ public:
+  virtual ~SleepingShellPage() = default;
+
+  // The same for a page at every reconcile.
+  virtual uintptr_t Id() const = 0;
+  // Whether the page has the keyboard in its window.
+  virtual bool HasFocus() const = 0;
+  virtual void Hide() = 0;
+  virtual void Show() = 0;
+  // Gives the page the keyboard in its window.
+  virtual void Focus() = 0;
+};
+
+// Hides the shell's pages through a blank and shows them after it, as
+// `ShellSleepFor` says.
+//
+// A page that had the keyboard when the blank began has it again on waking.
+// Hiding a page hides its view's window, aura moves the focus off a hidden
+// window, and showing it does not move it back. Otherwise a desk woken from a
+// shut lid or a monitor switch has no page taking keys, and the lock screen's
+// field takes none until clicked.
+class ShellSleeper {
+ public:
+  ShellSleeper();
+  ShellSleeper(const ShellSleeper&) = delete;
+  ShellSleeper& operator=(const ShellSleeper&) = delete;
+  ~ShellSleeper();
+
+  // Hides or shows `pages` for a reconcile, by whether its layout is a
+  // `blank`.
+  void Reconcile(bool blank, const std::vector<SleepingShellPage*>& pages);
+
+ private:
+  bool asleep_ = false;
+  // The pages that had the keyboard when the blank hid them.
+  std::vector<uintptr_t> focused_;
+};
+
 // The desk page's geometry, or `std::nullopt` if no display is lit.
 std::optional<DeskGeometry> DeskGeometryOf(const std::vector<DeskPlace>& lit);
 

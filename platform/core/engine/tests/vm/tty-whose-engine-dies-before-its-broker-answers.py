@@ -11,13 +11,19 @@ def colors_on_the_screen(name):
     assert colors is not None
     return {color: count / pixels for count, color in colors}
 
-# Freezes the browser, the engine process with no child type, the moment its
-# broker socket exists. A unit of its own, so the poll is as tight as the
-# shell makes it.
+# Freezes the browser the moment its broker socket exists. A unit of its own,
+# so the poll is as tight as the shell makes it.
+#
+# The browser is the engine process with no child type whose parent is no
+# engine process: a child the browser has just forked, before it execs, still
+# shows the browser's command line, and freezing that left the browser running.
 FREEZE = r"""export PATH=/run/current-system/sw/bin:$PATH
 while ! ls /run/user/1000/domicile-*/broker >/dev/null 2>&1; do sleep 0.001; done
 for p in $(pgrep -u alice -f chrome-unwrapped); do
-  tr '\0' ' ' </proc/$p/cmdline | grep -q -- '--type=' || b=$p
+  tr '\0' ' ' </proc/$p/cmdline | grep -q -- '--type=' && continue
+  parent=$(ps -o ppid= -p $p | tr -d ' ')
+  tr '\0' ' ' </proc/$parent/cmdline 2>/dev/null | grep -q chrome-unwrapped && continue
+  b=$p
 done
 kill -STOP $b
 echo $b >/tmp/browser
@@ -41,6 +47,9 @@ def a_desktop_whose_engine_died_before_its_broker_answered():
         "grep -q 'raised the thread thread=\"domicile-engine\"' /tmp/domicile.log",
         timeout=dt.timedelta(seconds=120))
     machine.succeed(f"kill -KILL {browser}")
+    # The engine it killed was the one the desktop runs, not a child of it.
+    machine.wait_until_succeeds(
+        "grep -q 'the engine exited' /tmp/domicile.log", timeout=dt.timedelta(seconds=60))
     answered = machine.execute(
         f"grep -q '^\\[{browser}:.*frame sink broker listening' /tmp/domicile.log")[0] == 0
     print(f"the browser {browser} died {'after' if answered else 'before'} its broker answered")

@@ -27,6 +27,8 @@ export const VERIFY: Readonly<Record<string, string>> = {
     "Check the URL's owner is the one meant, and that the hash pins what the description says.",
   "sensitive-path":
     "Read every changed line. CI, its scripts, the gate and the checks' config can reach secrets, push, or weaken other checks: look for new secrets or tokens, new triggers, actions not pinned by SHA, new network calls, and anything that loosens a check.",
+  "uncounted-install":
+    "Check why bun.lock installs a test, example or website package (or the repository's own) under that name: shipped code or a dependency loading it would run code no policy reads. Depend on a test package by its own name, only from tests.",
 };
 
 /** What `approve` shows for a rule `VERIFY` does not know. */

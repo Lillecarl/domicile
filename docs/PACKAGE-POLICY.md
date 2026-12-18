@@ -130,7 +130,12 @@ since bun runs some text oxc rejects; a macro call in such text fails the gate,
 since bun runs it as it loads the file and the gate can't read past it. An
 import whose `with { type }` could run its file as
 code counts under `loadsCode`. Tests and the website count only for the code lists, since CI
-runs them; the rest counts in what a desktop ships. A name the reader can't pin
+runs them; the rest counts in what a desktop ships. Shipped code importing a
+test, example or website file, or such a package by its name or any alias
+bun.lock installs it under (`"innocent": "workspace:@d/test-x@*"`), counts
+under `loadsCode`; a `bun.lock` entry that newly installs one under a name
+code already loads (an alias, an override, a name that installed something
+else) is held as `uncounted-install`, since that code isn't read again. A name the reader can't pin
 to a literal, one built at run time or a desktop's `processes` handed on, is
 the entry `{}`. A use in a file an entry doesn't count, or one more in a file
 it does, is refused until the policy says so, so listing `curl` for one file

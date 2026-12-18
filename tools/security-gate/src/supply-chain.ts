@@ -5,6 +5,7 @@ import { z } from "zod";
 import type { ChangedContent } from "./changed-content";
 import type { Finding } from "./finding";
 import { hasDuplicateKey } from "./json-keys";
+import { holdsUncounted, workspaceInstalls } from "./package-of";
 
 /** The files whose before and after text the supply-chain rules read. */
 export const SUPPLY_CHAIN_FILES = new Bun.Glob(
@@ -81,6 +82,7 @@ export const supplyChainFindings = (
               "A package the lockfile installs from somewhere other than npm at a plain version: a tarball URL, git, GitHub, a file or link, or another registry.",
             ),
             ...patchedDependencyFindings(file, (text) => bunLock(text)),
+            ...uncountedInstallFindings(file),
           ];
         case "Cargo.lock":
           return newNames(
@@ -186,6 +188,108 @@ const lockPackages = (text: string): LockPackage[] | undefined => {
       version.slice("workspace:".length) !== "";
     return { name, path, registry, spec, version, workspace };
   });
+};
+
+/**
+ * Holds each bun.lock entry the change makes install a package whose code
+ * counts for nothing (a test, example or website package, or the repository's
+ * own) under a name code already loads: an alias (`"innocent":
+ * "workspace:@d/test-x@*"`), an override that swaps a dependency's
+ * dependency for one, a name that installed something else before, or a
+ * name a dependency loads (an optional peer, which bun links to a workspace
+ * package of that name). Code
+ * that loads that name, unchanged and so not read again, or inside a
+ * dependency, which nothing reads, would run it unread. A new test package
+ * installed by its own name, and one moved between such places, pass.
+ */
+const uncountedInstallFindings = (file: ChangedContent): Finding[] => {
+  if (file.after === undefined) {
+    return [];
+  }
+  const before = new Map(
+    (lockPackages(file.before ?? "") ?? []).map(({ path, spec }) => [
+      path,
+      JSON.stringify(spec),
+    ]),
+  );
+  const workspaceBefore = new Map(
+    workspaceInstalls(file.before ?? "").map((install) => [
+      install.key,
+      install,
+    ]),
+  );
+  const wanted = namesDependenciesLoad(file.after);
+  const held = workspaceInstalls(file.after)
+    .filter(({ installedAs, key, name, root }) => {
+      if (!holdsUncounted(root)) {
+        return false;
+      }
+      const was = workspaceBefore.get(key);
+      if (was?.name === name && was.root === root) {
+        return false;
+      }
+      return !(
+        installedAs === name &&
+        !wanted.has(name) &&
+        (was === undefined ? !before.has(key) : holdsUncounted(was.root))
+      );
+    })
+    .map(({ key, name, root }) => `${key} ${name} ${root}`)
+    .sort();
+  return held.length > 0
+    ? [
+        finding(
+          file.path,
+          "uncounted-install",
+          "The lockfile installs a test, example or website package (or the repository's own) under a name code already loads, so that code runs it unread.",
+          JSON.stringify(held),
+        ),
+      ]
+    : [];
+};
+
+/**
+ * Every name a bun.lock (`text`) package's own manifest says it loads:
+ * its dependencies, optional and peer dependencies, and optional peers. Bun
+ * links an optional or unmet peer to a workspace package of that name, so a
+ * new test package by such a name runs inside that dependency even though
+ * no lockfile key held the name before.
+ */
+const namesDependenciesLoad = (text: string): Set<string> => {
+  const packages = bunLock(text)?.packages;
+  if (typeof packages !== "object" || packages === null) {
+    return new Set();
+  }
+  return new Set(
+    // An npm entry keeps its manifest at index 2, a file, git or tarball
+    // one at index 1: read every object in the entry.
+    (Object.values(packages) as unknown[])
+      .flatMap((entry) => (Array.isArray(entry) ? (entry as unknown[]) : []))
+      .flatMap((meta) => {
+        if (typeof meta !== "object" || meta === null || Array.isArray(meta)) {
+          return [];
+        }
+        const fields = meta as Record<string, unknown>;
+        return [
+          ...[
+            "dependencies",
+            "optionalDependencies",
+            "peerDependencies",
+            "devDependencies",
+          ].flatMap((field) => {
+            const names = fields[field];
+            return typeof names === "object" && names !== null
+              ? Object.keys(names)
+              : [];
+          }),
+          ...(Array.isArray(fields.optionalPeers)
+            ? fields.optionalPeers.filter(
+                (name): name is string => typeof name === "string",
+              )
+            : []),
+        ];
+      }),
+  );
 };
 
 /** `[[package]]` entries with a `source`: the workspace's own crates have none. */

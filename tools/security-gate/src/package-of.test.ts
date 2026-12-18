@@ -47,4 +47,23 @@ describe(uncountedPackagesOf, () => {
       ]),
     );
   });
+
+  it("names every alias bun.lock installs an uncounted package under", () => {
+    const lock = JSON.stringify({
+      packages: {
+        "@d/app/@s/nested": ["@d/site@workspace:site"],
+        "@d/app/helper": ["@d/support@workspace:tools/testing/support"],
+        "@d/sdk": ["@d/sdk@workspace:platform/sdk/x"],
+        "@d/test-x": ["@d/test-x@workspace:tests/x"],
+        "@s/quiet": ["@d/tools@workspace:tools"],
+        innocent: ["@d/test-x@workspace:tests/x"],
+        odd: [7],
+        react: ["react@19.0.0", "", {}, "sha512-x"],
+      },
+    });
+    expect(uncountedPackagesOf([], lock)).toEqual(
+      new Set(["@d/test-x", "innocent", "@s/quiet", "helper", "@s/nested"]),
+    );
+    expect(uncountedPackagesOf([], "{ not json")).toEqual(new Set());
+  });
 });

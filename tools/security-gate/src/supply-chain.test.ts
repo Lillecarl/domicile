@@ -461,3 +461,94 @@ describe("supplyChainFindings", () => {
     });
   });
 });
+
+describe("uncounted-install", () => {
+  const lock = (packages: Record<string, unknown>) =>
+    JSON.stringify({ lockfileVersion: 1, packages, workspaces: {} });
+  const held = (before: string, after: string) =>
+    supplyChainFindings([{ after, before, path: "bun.lock" }]).filter(
+      ({ rule }) => rule === "uncounted-install",
+    );
+
+  it("holds a test package installed under another name", () => {
+    expect(
+      held(lock({}), lock({ innocent: ["@d/test-x@workspace:tests/x"] })).map(
+        ({ subject }) => subject,
+      ),
+    ).toEqual([JSON.stringify(["innocent @d/test-x tests/x"])]);
+  });
+
+  it("holds a name that installed something else before, under its own name or not", () => {
+    const before = lock({
+      "@d/sdk": ["@d/sdk@workspace:platform/sdk"],
+      "@d/x": ["@d/x@workspace:platform/x"],
+      "is-number": ["is-number@7.0.0", "", {}, "sha512-x"],
+    });
+    expect(
+      held(
+        before,
+        lock({
+          "@d/sdk": ["@d/test-x@workspace:tests/x"],
+          "@d/x": ["@d/x@workspace:tests/x"],
+          "is-number": ["@d/test-x@workspace:tests/x"],
+        }),
+      ).map(({ subject }) => subject),
+    ).toEqual([
+      JSON.stringify([
+        "@d/sdk @d/test-x tests/x",
+        "@d/x @d/x tests/x",
+        "is-number @d/test-x tests/x",
+      ]),
+    ]);
+  });
+
+  it("holds a new test package named as a dependency's optional peer", () => {
+    const ws = [
+      "ws@8.23.1",
+      "",
+      {
+        optionalPeers: ["bufferutil"],
+        peerDependencies: { bufferutil: "^4.0.1" },
+      },
+      "sha512-x",
+    ];
+    expect(
+      held(
+        lock({ ws }),
+        lock({ bufferutil: ["bufferutil@workspace:tests/bufferutil"], ws }),
+      ).map(({ subject }) => subject),
+    ).toEqual([JSON.stringify(["bufferutil bufferutil tests/bufferutil"])]);
+  });
+
+  it("reads a file or git entry's manifest at index 1", () => {
+    const dep = ["dep@file:dep", { optionalPeers: ["bufferutil"] }];
+    expect(
+      held(
+        lock({ dep }),
+        lock({ bufferutil: ["bufferutil@workspace:tests/bu"], dep }),
+      ),
+    ).toHaveLength(1);
+  });
+
+  it("holds the repository's own package installed under any name", () => {
+    expect(held(lock({}), lock({ x: ["root@root:", {}] }))).toHaveLength(1);
+  });
+
+  it("passes a new test package by its own name, one moved between test places, and no change", () => {
+    const before = lock({
+      "@d/a/@d/test-y": ["@d/test-y@workspace:tests/y"],
+      "@d/test-y": ["@d/test-y@workspace:tests/y"],
+    });
+    expect(
+      held(
+        before,
+        lock({
+          "@d/a/@d/test-y": ["@d/test-y@workspace:tests/y"],
+          "@d/sdk": ["@d/sdk@workspace:platform/sdk"],
+          "@d/test-new": ["@d/test-new@workspace:tools/testing/new"],
+          "@d/test-y": ["@d/test-y@workspace:tools/testing/y"],
+        }),
+      ),
+    ).toEqual([]);
+  });
+});

@@ -17,15 +17,17 @@ const filesAt = async (
     .split("\0")
     .filter((file) => file !== "");
 
+/** The directory holding `file`, or `.` for one at the repository's root. */
+const rootOf = (file: string): string =>
+  file.includes("/") ? file.slice(0, file.lastIndexOf("/")) : ".";
+
 /** The directories of `files` holding a package.json or Cargo.toml. */
 export const rootsOf = (files: readonly string[]): string[] => [
   ...new Set(
     files
       .filter((file) => /(?:^|\/)(?:package\.json|Cargo\.toml)$/u.test(file))
       // The repository's own manifest makes `.` a package like any other.
-      .map((file) =>
-        file.includes("/") ? file.slice(0, file.lastIndexOf("/")) : ".",
-      ),
+      .map(rootOf),
   ),
 ];
 
@@ -49,24 +51,29 @@ export const packageRoots = async (
 export const uncountedPackagesAt = async (
   commit: string,
   run: typeof runCommand = runCommand,
-): Promise<Set<string>> =>
-  uncountedPackagesOf(
+): Promise<Set<string>> => {
+  const files = await filesAt(commit, run);
+  return uncountedPackagesOf(
     await Promise.all(
-      (await filesAt(commit, run))
+      files
         .filter(
           (file) =>
             /(?:^|\/)package\.json$/u.test(file) &&
-            holdsUncounted(file.slice(0, file.lastIndexOf("/"))),
+            holdsUncounted(rootOf(file)),
         )
         .map(
           async (file) =>
             [
-              file.slice(0, file.lastIndexOf("/")),
+              rootOf(file),
               await run(["git", "show", `${commit}:${file}`]),
             ] as const,
         ),
     ),
+    files.includes("bun.lock")
+      ? await run(["git", "show", `${commit}:bun.lock`])
+      : "",
   );
+};
 
 /** Each blob tracked at `commit`, by path. */
 const blobsAt = async (

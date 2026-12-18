@@ -34,6 +34,9 @@ export const treeUses = async (): Promise<PlacedUse[]> => {
             ] as const,
         ),
     ),
+    files.includes("bun.lock")
+      ? await readFile(join(root, "bun.lock"), "utf8")
+      : "",
   );
   return (
     await Promise.all(

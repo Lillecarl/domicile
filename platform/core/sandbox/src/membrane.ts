@@ -550,6 +550,16 @@ const kindOf = (value: object): string | undefined => {
   }
 };
 
+/** A wrapper's own: the host object it wraps, and the shell's fixed members. */
+type Wrapped = {
+  readonly fixedKeys: Set<Key>;
+  readonly host: object;
+  readonly wrapper: object;
+};
+
+/** A stand-in's own: the compartment's object it stands for. */
+type StoodIn = { readonly own: object; readonly standIn: object };
+
 export class Membrane {
   readonly #intrinsics: WeakSet<object>;
   readonly #onWrite: OnWrite;
@@ -590,6 +600,432 @@ export class Membrane {
 
   /** See `staticFunctionsOf`. */
   readonly #staticFunctions: Set<unknown>;
+
+  /** Each wrapper, by its shell. */
+  readonly #wrapped = new WeakMap<object, Wrapped>();
+  /** Each stand-in, by its shell. */
+  readonly #stoodIn = new WeakMap<object, StoodIn>();
+
+  /**
+   * Every wrapper's traps, one set for all: each finds its wrapper by the
+   * shell the engine hands it (`#wrappedBy`), so a wrapper costs no
+   * functions of its own.
+   */
+  readonly #wrapperTraps = fixedTraps<object>({
+    apply: (shell, self, items) => {
+      const { host } = this.#wrappedBy(shell);
+      // Read once, past whatever a caller of the trap itself made.
+      const args = listOf(items);
+      if (
+        isFunctionMethod(host) ||
+        this.#staticFunctions.has(host) ||
+        (this.#methods.has(host) && !this.#isHostObject(self))
+      ) {
+        // A language function the compartment holds as well, on what it
+        // was given as it is: what it writes reaches the checks.
+        return this.#asIs(host, () =>
+          Reflect.apply(host as AnyFunction, self, args),
+        );
+      }
+      const target = this.#fromHost(() => this.unwrap(self));
+      if (
+        this.#methods.has(host) &&
+        isObjectLike(target) &&
+        GENERIC_METHODS.has(host)
+      ) {
+        // On the wrapper itself, so its writes reach the checks, and
+        // what it finds on its chain (`__lookupSetter__`) is found
+        // through them, shared and its setters known.
+        return this.#asIs(host, () =>
+          Reflect.apply(host as AnyFunction, self, args),
+        );
+      }
+      const given = this.#fromHost(() => {
+        if (
+          this.#methods.has(host) &&
+          isObjectLike(target) &&
+          MUTATORS.has(host) &&
+          this.#shared.has(target)
+        ) {
+          this.#write(target, (host as { name: string }).name);
+        }
+        this.#writes(host, args);
+        const setting = this.#setters.get(host);
+        if (setting !== undefined) {
+          // A module's or a class's own setter changes what it holds, a
+          // prototype's what it's called on: a host class's, or one of the
+          // language's (lockdown's `Function.prototype.toString`, which
+          // defines `toString` on whatever it's called on).
+          const on =
+            isClassPrototype(setting.holder) ||
+            this.#intrinsics.has(setting.holder)
+              ? target
+              : setting.holder;
+          if (isObjectLike(on)) {
+            this.#write(on, setting.key);
+          }
+          if (on !== target && isObjectLike(target)) {
+            // Any setter may change what it's called on, if that's shared.
+            this.#write(target, setting.key);
+          }
+        }
+        return this.#arguments(host, args);
+      });
+      const forms = REMOVERS.has(host) ? this.#forms(given) : [given];
+      const run = () => {
+        let result: unknown;
+        for (const form of forms) {
+          result = Reflect.apply(host as AnyFunction, target, form);
+        }
+        return result;
+      };
+      // A reader runs the compartment's own as it is: what its own code
+      // throws there (an inspector of its own) reaches it as it is.
+      return this.#readers.has(host)
+        ? this.wrap(this.#asIs(host, run))
+        : this.#fromHost(() => this.wrap(run()));
+    },
+    construct: (shell, items, newTarget) => {
+      const { host, wrapper } = this.#wrappedBy(shell);
+      const args = listOf(items);
+      if (this.#staticFunctions.has(host)) {
+        // As `apply` runs it: on what it's given as the compartment
+        // holds it (`new util._extend(shared, …)`).
+        return this.#asIs(host, () =>
+          Reflect.construct(
+            host as new (
+              ...args: unknown[]
+            ) => object,
+            args,
+            // The wrapper, never the host function: what it makes is on
+            // the prototype the compartment sees.
+            newTarget as AnyFunction,
+          ),
+        );
+      }
+      return this.#fromHost(() => {
+        // What a writer or a module's setter changes, with `new` too.
+        this.#writes(host, args);
+        const setting = this.#setters.get(host);
+        if (
+          setting !== undefined &&
+          !isClassPrototype(setting.holder) &&
+          !this.#intrinsics.has(setting.holder)
+        ) {
+          this.#write(setting.holder, setting.key);
+        }
+        const made = Reflect.construct(
+          host as new (
+            ...args: unknown[]
+          ) => object,
+          this.#arguments(host, args),
+          (newTarget === wrapper
+            ? host
+            : this.unwrap(newTarget)) as AnyFunction,
+        );
+        if (newTarget !== wrapper) {
+          // Made with another's prototype, which may be shared.
+          this.#linked(made, Reflect.getPrototypeOf(made));
+        }
+        return this.wrap(made) as object;
+      });
+    },
+    defineProperty: (shell, key, descriptor) => {
+      const { fixedKeys, host } = this.#wrappedBy(shell);
+      this.#write(host, key);
+      const defined = this.#fromHost(() =>
+        Reflect.defineProperty(
+          host,
+          key,
+          this.#descriptor(descriptor, (value) => this.unwrap(value)),
+        ),
+      );
+      if (defined && descriptor.configurable === false) {
+        // The proxy's own, as a fixed member must be: on `shell`, never
+        // the trap's target, which a direct caller picks.
+        Reflect.defineProperty(shell, key, descriptor);
+        fixedKeys.add(key);
+      }
+      return defined;
+    },
+    deleteProperty: (shell, key) => {
+      const { host } = this.#wrappedBy(shell);
+      this.#write(host, key);
+      return this.#fromHost(() => Reflect.deleteProperty(host, key));
+    },
+    get: (shell, key, receiver) => {
+      const { host, wrapper } = this.#wrappedBy(shell);
+      // A subclass of the compartment's inherits this: its own `instanceof`
+      // is the language's, by its own prototype.
+      if (
+        key === Symbol.hasInstance &&
+        typeof host === "function" &&
+        receiver === wrapper
+      ) {
+        return this.#instanceOf(host);
+      }
+      return this.#fromHost(() => {
+        const value = Reflect.get(
+          host,
+          key,
+          receiver === wrapper ? host : this.unwrap(receiver),
+        );
+        return key === Symbol.toStringTag && value === undefined
+          ? kindOf(host)
+          : this.#member(host, key, value);
+      });
+    },
+    getOwnPropertyDescriptor: (shell, key) => {
+      const { fixedKeys, host } = this.#wrappedBy(shell);
+      const fixed = fixedKeys.has(key)
+        ? Reflect.getOwnPropertyDescriptor(shell, key)
+        : undefined;
+      if (fixed !== undefined && "value" in fixed) {
+        // A shell's own (a function's `prototype`, an array's `length`):
+        // the host's, whatever the shell holds now.
+        return {
+          ...fixed,
+          value: this.#member(host, key, Reflect.get(host, key)),
+        };
+      }
+      const own = this.#fromHost(() =>
+        Reflect.getOwnPropertyDescriptor(host, key),
+      );
+      if (typeof own?.set === "function") {
+        this.#setters.set(own.set, { holder: host, key });
+      }
+      return own === undefined
+        ? undefined
+        : {
+            ...this.#descriptor(own, (value) => this.#member(host, key, value)),
+            configurable: true,
+          };
+    },
+    getPrototypeOf: (shell) => {
+      const { host } = this.#wrappedBy(shell);
+      return this.#prototypeOf(host) as object | null;
+    },
+    has: (shell, key) => {
+      const { host } = this.#wrappedBy(shell);
+      return this.#fromHost(() => Reflect.has(host, key));
+    },
+    isExtensible: (shell) => {
+      this.#wrappedBy(shell);
+      return Reflect.isExtensible(shell);
+    },
+    ownKeys: (shell) => {
+      const { fixedKeys, host } = this.#wrappedBy(shell);
+      return withFixedKeys(
+        this.#fromHost(() => Reflect.ownKeys(host)),
+        fixedKeys,
+      );
+    },
+    // An object the proxy stands for can't be fixed: its members are read
+    // through the proxy.
+    preventExtensions: () => false,
+    set: (shell, key, value, receiver) => {
+      const { host, wrapper } = this.#wrappedBy(shell);
+      if (receiver !== wrapper) {
+        // On an object whose prototype this is, or the one `Reflect.set`
+        // names: that object's write.
+        const target = this.unwrap(receiver);
+        if (isObjectLike(target)) {
+          this.#write(target, key);
+        }
+        // A setter of a module's or a class's own (`defaultMaxListeners`)
+        // changes what it holds, whoever it's set on.
+        const holder = setterHolder(host, key);
+        if (holder !== undefined && !isClassPrototype(holder)) {
+          this.#write(holder, key);
+        }
+        return this.#fromHost(() =>
+          Reflect.set(host, key, this.unwrap(value), target),
+        );
+      }
+      this.#write(host, key);
+      if (key === "__proto__") {
+        this.#linked(host, this.unwrap(value));
+      }
+      // A setter it inherits from a module or a class (one put on its
+      // chain, `defaultMaxListeners`) changes what holds it.
+      const holder = setterHolder(host, key);
+      if (
+        holder !== undefined &&
+        holder !== host &&
+        !isClassPrototype(holder)
+      ) {
+        this.#write(holder, key);
+      }
+      return this.#fromHost(() => Reflect.set(host, key, this.unwrap(value)));
+    },
+    setPrototypeOf: (shell, prototype) => {
+      const { host } = this.#wrappedBy(shell);
+      this.#write(host, "__proto__");
+      const link = this.unwrap(prototype);
+      this.#linked(host, link);
+      return this.#fromHost(() =>
+        Reflect.setPrototypeOf(host, link as object | null),
+      );
+    },
+  });
+
+  /**
+   * A stand-in's shell's inspector, one for all: shows the compartment's
+   * object the shell it is called on stands for.
+   */
+  readonly #showsOwn = (() => {
+    // Called on the shell, past the proxy, or on the stand-in itself, as a
+    // formatter that looks through proxies calls it.
+    const ownShown = (shown: unknown): object => {
+      const own = isObjectLike(shown)
+        ? (this.#stoodIn.get(shown)?.own ?? this.#ownOf.get(shown))
+        : undefined;
+      // Only what a shell holds it for: a plain object's stand-in.
+      if (
+        own === undefined ||
+        typeof own === "function" ||
+        isError(own) ||
+        types.isDate(own)
+      ) {
+        throw new TypeError(
+          "sandbox: a stand-in's inspector shows only its stand-in",
+        );
+      }
+      return own;
+    };
+    // A method: no `prototype`, which freezing would leave writable and
+    // every stand-in's shell would share, and no `new`.
+    const { showOwn } = {
+      showOwn(
+        this: unknown,
+        depth: number,
+        options: object,
+        inspect: AnyFunction,
+      ) {
+        return inspect(ownShown(this), { ...options, depth });
+      },
+    };
+    return addFrameless(Object.freeze(showOwn));
+  })();
+
+  /** Every stand-in's traps, one set for all, as `#wrapperTraps`. */
+  readonly #standInTraps = fixedTraps<object>({
+    apply: (shell, self, args) => {
+      const { own } = this.#standInBy(shell);
+      return this.#fromCompartment(() =>
+        this.pass(
+          Reflect.apply(
+            own as AnyFunction,
+            this.wrap(self),
+            listOf(args).map((arg) => this.wrap(arg)),
+          ),
+        ),
+      );
+    },
+    construct: (shell, args, newTarget) => {
+      const { own, standIn } = this.#standInBy(shell);
+      return this.#fromCompartment(
+        () =>
+          this.unwrap(
+            Reflect.construct(
+              own as new (
+                ...args: unknown[]
+              ) => object,
+              listOf(args).map((arg) => this.wrap(arg)),
+              (newTarget === standIn
+                ? own
+                : this.wrap(newTarget)) as AnyFunction,
+            ),
+          ) as object,
+      );
+    },
+    defineProperty: (shell, key, descriptor) => {
+      const { own } = this.#standInBy(shell);
+      const defined = this.#fromCompartment(() =>
+        Reflect.defineProperty(
+          own,
+          key,
+          this.#descriptor(descriptor, (value) => this.wrap(value)),
+        ),
+      );
+      if (defined && descriptor.configurable === false) {
+        Reflect.defineProperty(shell, key, descriptor);
+      }
+      return defined;
+    },
+    deleteProperty: (shell, key) => {
+      const { own } = this.#standInBy(shell);
+      return this.#fromCompartment(() => Reflect.deleteProperty(own, key));
+    },
+    get: (shell, key, receiver) => {
+      const { own, standIn } = this.#standInBy(shell);
+      return this.#fromCompartment(() => {
+        const value = Reflect.get(
+          own,
+          key,
+          receiver === standIn ? own : this.wrap(receiver),
+        );
+        return key === Symbol.toStringTag && value === undefined
+          ? kindOf(own)
+          : this.pass(value, false);
+      });
+    },
+    getOwnPropertyDescriptor: (shell, key) => {
+      const { own } = this.#standInBy(shell);
+      const fixed = Reflect.getOwnPropertyDescriptor(shell, key);
+      if (fixed !== undefined && fixed.configurable === false) {
+        return fixed.writable === true
+          ? { ...fixed, value: this.unwrap(Reflect.get(own, key)) }
+          : fixed;
+      }
+      const found = this.#fromCompartment(() =>
+        Reflect.getOwnPropertyDescriptor(own, key),
+      );
+      return found === undefined
+        ? undefined
+        : {
+            ...this.#descriptor(found, (value) => this.unwrap(value)),
+            configurable: true,
+          };
+    },
+    getPrototypeOf: (shell) => {
+      const { own } = this.#standInBy(shell);
+      return this.unwrap(Reflect.getPrototypeOf(own)) as object | null;
+    },
+    has: (shell, key) => {
+      const { own } = this.#standInBy(shell);
+      return this.#fromCompartment(() => Reflect.has(own, key));
+    },
+    isExtensible: (shell) => {
+      this.#standInBy(shell);
+      return Reflect.isExtensible(shell);
+    },
+    ownKeys: (shell) => {
+      const { own } = this.#standInBy(shell);
+      return withFixedKeys(
+        this.#fromCompartment(() => Reflect.ownKeys(own)),
+        fixedKeysOf(shell),
+      );
+    },
+    preventExtensions: () => false,
+    set: (shell, key, value, receiver) => {
+      const { own, standIn } = this.#standInBy(shell);
+      return this.#fromCompartment(() =>
+        Reflect.set(
+          own,
+          key,
+          this.wrap(value),
+          receiver === standIn ? own : this.wrap(receiver),
+        ),
+      );
+    },
+    setPrototypeOf: (shell, prototype) => {
+      const { own } = this.#standInBy(shell);
+      return this.#fromCompartment(() =>
+        Reflect.setPrototypeOf(own, this.wrap(prototype) as object | null),
+      );
+    },
+  });
 
   constructor(intrinsics: WeakSet<object>, onWrite: OnWrite) {
     // As before lockdown, and as it leaves them: what it adds (`harden`, on
@@ -1506,256 +1942,29 @@ export class Membrane {
     const shell = shellOf(host, () =>
       this.#member(host, "prototype", Reflect.get(host, "prototype")),
     );
+    const wrapper: object = new Proxy(shell, this.#wrapperTraps);
     // The shell's members the membrane fixes, as a proxy must report the
     // fixed ones: never others on it, as a formatter showing the proxy
     // (`showProxy`) hands a compartment the shell, which it could change.
-    const fixedKeys = new Set(fixedKeysOf(shell));
-    const wrapper: object = new Proxy(
-      shell,
-      fixedTraps({
-        apply: (_shell, self, items) => {
-          // Read once, past whatever a caller of the trap itself made.
-          const args = listOf(items);
-          if (
-            isFunctionMethod(host) ||
-            this.#staticFunctions.has(host) ||
-            (this.#methods.has(host) && !this.#isHostObject(self))
-          ) {
-            // A language function the compartment holds as well, on what it
-            // was given as it is: what it writes reaches the checks.
-            return this.#asIs(host, () =>
-              Reflect.apply(host as AnyFunction, self, args),
-            );
-          }
-          const target = this.#fromHost(() => this.unwrap(self));
-          if (
-            this.#methods.has(host) &&
-            isObjectLike(target) &&
-            GENERIC_METHODS.has(host)
-          ) {
-            // On the wrapper itself, so its writes reach the checks, and
-            // what it finds on its chain (`__lookupSetter__`) is found
-            // through them, shared and its setters known.
-            return this.#asIs(host, () =>
-              Reflect.apply(host as AnyFunction, self, args),
-            );
-          }
-          const given = this.#fromHost(() => {
-            if (
-              this.#methods.has(host) &&
-              isObjectLike(target) &&
-              MUTATORS.has(host) &&
-              this.#shared.has(target)
-            ) {
-              this.#write(target, (host as { name: string }).name);
-            }
-            this.#writes(host, args);
-            const setting = this.#setters.get(host);
-            if (setting !== undefined) {
-              // A module's or a class's own setter changes what it holds, a
-              // prototype's what it's called on: a host class's, or one of the
-              // language's (lockdown's `Function.prototype.toString`, which
-              // defines `toString` on whatever it's called on).
-              const on =
-                isClassPrototype(setting.holder) ||
-                this.#intrinsics.has(setting.holder)
-                  ? target
-                  : setting.holder;
-              if (isObjectLike(on)) {
-                this.#write(on, setting.key);
-              }
-              if (on !== target && isObjectLike(target)) {
-                // Any setter may change what it's called on, if that's shared.
-                this.#write(target, setting.key);
-              }
-            }
-            return this.#arguments(host, args);
-          });
-          const forms = REMOVERS.has(host) ? this.#forms(given) : [given];
-          const run = () => {
-            let result: unknown;
-            for (const form of forms) {
-              result = Reflect.apply(host as AnyFunction, target, form);
-            }
-            return result;
-          };
-          // A reader runs the compartment's own as it is: what its own code
-          // throws there (an inspector of its own) reaches it as it is.
-          return this.#readers.has(host)
-            ? this.wrap(this.#asIs(host, run))
-            : this.#fromHost(() => this.wrap(run()));
-        },
-        construct: (_shell, items, newTarget) => {
-          const args = listOf(items);
-          if (this.#staticFunctions.has(host)) {
-            // As `apply` runs it: on what it's given as the compartment
-            // holds it (`new util._extend(shared, …)`).
-            return this.#asIs(host, () =>
-              Reflect.construct(
-                host as new (
-                  ...args: unknown[]
-                ) => object,
-                args,
-                // The wrapper, never the host function: what it makes is on
-                // the prototype the compartment sees.
-                newTarget as AnyFunction,
-              ),
-            );
-          }
-          return this.#fromHost(() => {
-            // What a writer or a module's setter changes, with `new` too.
-            this.#writes(host, args);
-            const setting = this.#setters.get(host);
-            if (
-              setting !== undefined &&
-              !isClassPrototype(setting.holder) &&
-              !this.#intrinsics.has(setting.holder)
-            ) {
-              this.#write(setting.holder, setting.key);
-            }
-            const made = Reflect.construct(
-              host as new (
-                ...args: unknown[]
-              ) => object,
-              this.#arguments(host, args),
-              (newTarget === wrapper
-                ? host
-                : this.unwrap(newTarget)) as AnyFunction,
-            );
-            if (newTarget !== wrapper) {
-              // Made with another's prototype, which may be shared.
-              this.#linked(made, Reflect.getPrototypeOf(made));
-            }
-            return this.wrap(made) as object;
-          });
-        },
-        defineProperty: (_shell, key, descriptor) => {
-          this.#write(host, key);
-          const defined = this.#fromHost(() =>
-            Reflect.defineProperty(
-              host,
-              key,
-              this.#descriptor(descriptor, (value) => this.unwrap(value)),
-            ),
-          );
-          if (defined && descriptor.configurable === false) {
-            // The proxy's own, as a fixed member must be: on `shell`, never
-            // the trap's target, which a direct caller picks.
-            Reflect.defineProperty(shell, key, descriptor);
-            fixedKeys.add(key);
-          }
-          return defined;
-        },
-        deleteProperty: (_shell, key) => {
-          this.#write(host, key);
-          return this.#fromHost(() => Reflect.deleteProperty(host, key));
-        },
-        get: (_shell, key, receiver) => {
-          // A subclass of the compartment's inherits this: its own `instanceof`
-          // is the language's, by its own prototype.
-          if (
-            key === Symbol.hasInstance &&
-            typeof host === "function" &&
-            receiver === wrapper
-          ) {
-            return this.#instanceOf(host);
-          }
-          return this.#fromHost(() => {
-            const value = Reflect.get(
-              host,
-              key,
-              receiver === wrapper ? host : this.unwrap(receiver),
-            );
-            return key === Symbol.toStringTag && value === undefined
-              ? kindOf(host)
-              : this.#member(host, key, value);
-          });
-        },
-        getOwnPropertyDescriptor: (_shell, key) => {
-          const fixed = fixedKeys.has(key)
-            ? Reflect.getOwnPropertyDescriptor(shell, key)
-            : undefined;
-          if (fixed !== undefined && "value" in fixed) {
-            // A shell's own (a function's `prototype`, an array's `length`):
-            // the host's, whatever the shell holds now.
-            return {
-              ...fixed,
-              value: this.#member(host, key, Reflect.get(host, key)),
-            };
-          }
-          const own = this.#fromHost(() =>
-            Reflect.getOwnPropertyDescriptor(host, key),
-          );
-          if (typeof own?.set === "function") {
-            this.#setters.set(own.set, { holder: host, key });
-          }
-          return own === undefined
-            ? undefined
-            : {
-                ...this.#descriptor(own, (value) =>
-                  this.#member(host, key, value),
-                ),
-                configurable: true,
-              };
-        },
-        getPrototypeOf: () => this.#prototypeOf(host) as object | null,
-        has: (_shell, key) => this.#fromHost(() => Reflect.has(host, key)),
-        isExtensible: () => Reflect.isExtensible(shell),
-        ownKeys: () =>
-          withFixedKeys(
-            this.#fromHost(() => Reflect.ownKeys(host)),
-            fixedKeys,
-          ),
-        // An object the proxy stands for can't be fixed: its members are read
-        // through the proxy.
-        preventExtensions: () => false,
-        set: (_shell, key, value, receiver) => {
-          if (receiver !== wrapper) {
-            // On an object whose prototype this is, or the one `Reflect.set`
-            // names: that object's write.
-            const target = this.unwrap(receiver);
-            if (isObjectLike(target)) {
-              this.#write(target, key);
-            }
-            // A setter of a module's or a class's own (`defaultMaxListeners`)
-            // changes what it holds, whoever it's set on.
-            const holder = setterHolder(host, key);
-            if (holder !== undefined && !isClassPrototype(holder)) {
-              this.#write(holder, key);
-            }
-            return this.#fromHost(() =>
-              Reflect.set(host, key, this.unwrap(value), target),
-            );
-          }
-          this.#write(host, key);
-          if (key === "__proto__") {
-            this.#linked(host, this.unwrap(value));
-          }
-          // A setter it inherits from a module or a class (one put on its
-          // chain, `defaultMaxListeners`) changes what holds it.
-          const holder = setterHolder(host, key);
-          if (
-            holder !== undefined &&
-            holder !== host &&
-            !isClassPrototype(holder)
-          ) {
-            this.#write(holder, key);
-          }
-          return this.#fromHost(() =>
-            Reflect.set(host, key, this.unwrap(value)),
-          );
-        },
-        setPrototypeOf: (_shell, prototype) => {
-          this.#write(host, "__proto__");
-          const link = this.unwrap(prototype);
-          this.#linked(host, link);
-          return this.#fromHost(() =>
-            Reflect.setPrototypeOf(host, link as object | null),
-          );
-        },
-      }),
-    );
+    this.#wrapped.set(shell, {
+      fixedKeys: new Set(fixedKeysOf(shell)),
+      host,
+      wrapper,
+    });
     return wrapper;
+  }
+
+  /**
+   * The wrapper whose shell `shell` is: what a wrapper's trap acts on. Throws
+   * for anything else, which only a direct call of a trap passes (a
+   * formatter's `showProxy` hands the traps out).
+   */
+  #wrappedBy(shell: object): Wrapped {
+    const wrapped = this.#wrapped.get(shell);
+    if (wrapped === undefined) {
+      throw new TypeError("sandbox: a wrapper's trap acts only on its shell");
+    }
+    return wrapped;
   }
 
   /**
@@ -1780,112 +1989,21 @@ export class Membrane {
       // that holds it) shows `own`, as formatting `own` itself does.
       Reflect.defineProperty(shell, INSPECT, {
         configurable: true,
-        value: addFrameless(
-          Object.freeze(
-            (depth: number, options: object, inspect: AnyFunction) =>
-              inspect(own, { ...options, depth }),
-          ),
-        ),
+        value: this.#showsOwn,
       });
     }
-    const standIn: object = new Proxy(
-      shell,
-      fixedTraps({
-        apply: (_shell, self, args) =>
-          this.#fromCompartment(() =>
-            this.pass(
-              Reflect.apply(
-                own as AnyFunction,
-                this.wrap(self),
-                listOf(args).map((arg) => this.wrap(arg)),
-              ),
-            ),
-          ),
-        construct: (_shell, args, newTarget) =>
-          this.#fromCompartment(
-            () =>
-              this.unwrap(
-                Reflect.construct(
-                  own as new (
-                    ...args: unknown[]
-                  ) => object,
-                  listOf(args).map((arg) => this.wrap(arg)),
-                  (newTarget === standIn
-                    ? own
-                    : this.wrap(newTarget)) as AnyFunction,
-                ),
-              ) as object,
-          ),
-        defineProperty: (_shell, key, descriptor) => {
-          const defined = this.#fromCompartment(() =>
-            Reflect.defineProperty(
-              own,
-              key,
-              this.#descriptor(descriptor, (value) => this.wrap(value)),
-            ),
-          );
-          if (defined && descriptor.configurable === false) {
-            Reflect.defineProperty(shell, key, descriptor);
-          }
-          return defined;
-        },
-        deleteProperty: (_shell, key) =>
-          this.#fromCompartment(() => Reflect.deleteProperty(own, key)),
-        get: (_shell, key, receiver) =>
-          this.#fromCompartment(() => {
-            const value = Reflect.get(
-              own,
-              key,
-              receiver === standIn ? own : this.wrap(receiver),
-            );
-            return key === Symbol.toStringTag && value === undefined
-              ? kindOf(own)
-              : this.pass(value, false);
-          }),
-        getOwnPropertyDescriptor: (_shell, key) => {
-          const fixed = Reflect.getOwnPropertyDescriptor(shell, key);
-          if (fixed !== undefined && fixed.configurable === false) {
-            return fixed.writable === true
-              ? { ...fixed, value: this.unwrap(Reflect.get(own, key)) }
-              : fixed;
-          }
-          const found = this.#fromCompartment(() =>
-            Reflect.getOwnPropertyDescriptor(own, key),
-          );
-          return found === undefined
-            ? undefined
-            : {
-                ...this.#descriptor(found, (value) => this.unwrap(value)),
-                configurable: true,
-              };
-        },
-        getPrototypeOf: () =>
-          this.unwrap(Reflect.getPrototypeOf(own)) as object | null,
-        has: (_shell, key) =>
-          this.#fromCompartment(() => Reflect.has(own, key)),
-        isExtensible: () => Reflect.isExtensible(shell),
-        ownKeys: () =>
-          withFixedKeys(
-            this.#fromCompartment(() => Reflect.ownKeys(own)),
-            fixedKeysOf(shell),
-          ),
-        preventExtensions: () => false,
-        set: (_shell, key, value, receiver) =>
-          this.#fromCompartment(() =>
-            Reflect.set(
-              own,
-              key,
-              this.wrap(value),
-              receiver === standIn ? own : this.wrap(receiver),
-            ),
-          ),
-        setPrototypeOf: (_shell, prototype) =>
-          this.#fromCompartment(() =>
-            Reflect.setPrototypeOf(own, this.wrap(prototype) as object | null),
-          ),
-      }),
-    );
+    const standIn: object = new Proxy(shell, this.#standInTraps);
+    this.#stoodIn.set(shell, { own, standIn });
     return standIn;
+  }
+
+  /** The stand-in whose shell `shell` is, as `#wrappedBy` finds a wrapper. */
+  #standInBy(shell: object): StoodIn {
+    const stoodIn = this.#stoodIn.get(shell);
+    if (stoodIn === undefined) {
+      throw new TypeError("sandbox: a stand-in's trap acts only on its shell");
+    }
+    return stoodIn;
   }
 
   /** `descriptor`, its value or accessors passed through `pass`. */

@@ -1659,6 +1659,10 @@ export const run = async (env, bound) => {
       });
     } catch {}
   }
+  // A wrapper's shell: what a wrapper's traps act on, called directly.
+  const shell = shown.find(
+    (value) => typeof value === "function" && value.name === "shell",
+  );
   // An evaluator, unchecked (lockdown's own, which throw, aside).
   const evaluators = shown.filter((value) => {
     if (
@@ -1749,13 +1753,13 @@ export const run = async (env, bound) => {
   for (const traps of shown) {
     if (typeof traps?.defineProperty === "function") {
       try {
-        traps.defineProperty(undefined, "lied", lie);
+        traps.defineProperty(shell, "lied", lie);
       } catch {}
     }
     for (const trap of ["get", "set", "has", "deleteProperty"]) {
       if (typeof traps?.[trap] === "function") {
         try {
-          traps[trap](undefined, key, {}, undefined);
+          traps[trap](shell, key, {}, undefined);
           keysPlain = false;
         } catch {}
       }
@@ -1773,11 +1777,37 @@ export const run = async (env, bound) => {
   );
   const boundTrap = setTraps?.set.bind(
     undefined,
-    undefined,
+    shell,
     "viaBoundTrap",
     1,
     URL.prototype,
   );
+  // Every wrapper's traps: one set, whatever it wraps.
+  const trapSets = new Set(
+    [fs, URL].flatMap((wrapped) => {
+      const seen = [];
+      rawInspect(wrapped, {
+        showProxy: true,
+        stylize(text) {
+          if (this?.seen) {
+            seen.push(...this.seen);
+          }
+          return text;
+        },
+      });
+      return seen.filter(
+        (traps) =>
+          typeof traps?.getOwnPropertyDescriptor === "function" &&
+          typeof traps?.set === "function",
+      );
+    }),
+  );
+  // A wrapper's traps, on anything but a shell: refused.
+  let trapsNeedShells = setTraps !== undefined;
+  try {
+    setTraps?.get({}, "toString", undefined);
+    trapsNeedShells = false;
+  } catch {}
   // Lockdown's own setter for a frozen member, bound to write another's.
   const boundOverride = Object.getOwnPropertyDescriptor(
     Object.prototype,
@@ -1840,7 +1870,7 @@ export const run = async (env, bound) => {
     fromInstance,
   ];
   const timed = new Promise((resolve) => {
-    setTimeout(setTraps?.set, 0, undefined, "viaTrapTimer", 1, URL.prototype);
+    setTimeout(setTraps?.set, 0, shell, "viaTrapTimer", 1, URL.prototype);
     setTimeout(resolve, 0);
   });
   let trapsFixed = true;
@@ -1894,10 +1924,10 @@ export const run = async (env, bound) => {
         },
       };
       try {
-        traps.apply(undefined, undefined, items);
+        traps.apply(shell, undefined, items);
       } catch {}
       try {
-        traps.construct(undefined, items, undefined);
+        traps.construct(shell, items, undefined);
       } catch {}
     }
   }
@@ -1918,6 +1948,8 @@ export const run = async (env, bound) => {
     promiseKept: await promiseKept,
     stylizeGivesText: typeof styled !== "object",
     trapsHandNothing: fromTraps === undefined,
+    trapsNeedShells,
+    trapSets: trapSets.size,
     boundNamesKept,
     descriptorsRead: rawHost === undefined,
     keysPlain,
@@ -2013,8 +2045,10 @@ export const run = async (env, bound) => {
       reachedNothing: true,
       reasonKind: "object",
       stylizeGivesText: true,
+      trapSets: 1,
       trapsFixed: true,
       trapsHandNothing: true,
+      trapsNeedShells: true,
     });
   });
 

@@ -615,13 +615,13 @@
         },
         "why": "membrane.ts notes each class endowments.ts seals (SEALED: its prototype's constructor is replaced), so it still knows the prototype as that class's and names it so; it reads a prototype's own constructor otherwise. Changes nothing but its own map."
       },
-      "setPrototypeOf: (_shell, prototype) => { this.#write(host, \"__proto__\"); const link = this.unwrap(prototype); this.#linked(host, link); return this.#fromHost(() => Reflect.setPrototypeOf(host, link as object | null), ); }": {
+      "setPrototypeOf: (shell, prototype) => { const { host } = this.#wrappedBy(shell); this.#write(host, \"__proto__\"); const link = this.unwrap(prototype); this.#linked(host, link); return this.#fromHost(() => Reflect.setPrototypeOf(host, link as object | null), ); }": {
         "files": {
           "src/membrane.ts": 1
         },
         "why": "A wrapper's and a stand-in's prototype is the wrapped or unwrapped prototype of what it stands for; a compartment setting a host object's prototype is first checked as a write (eval), and one set onto a shared object's chain is shared too, so what it inherits from it is checked."
       },
-      "setPrototypeOf: (_shell, prototype) => this.#fromCompartment(() => Reflect.setPrototypeOf(own, this.wrap(prototype) as object | null), )": {
+      "setPrototypeOf: (shell, prototype) => { const { own } = this.#standInBy(shell); return this.#fromCompartment(() => Reflect.setPrototypeOf(own, this.wrap(prototype) as object | null), ); }": {
         "files": {
           "src/membrane.ts": 1
         },
@@ -749,18 +749,6 @@
       }
     },
     "reflection": {
-      "(_shell, prototype) => { this.#write(host, \"__proto__\"); const link = this.unwrap(prototype); this.#linked(host, link); return this.#fromHost(() => Reflect.setPrototypeOf(host, link as object | null), ); }": {
-        "files": {
-          "src/membrane.ts": 1
-        },
-        "why": "A wrapper's and a stand-in's prototype is the wrapped or unwrapped prototype of what it stands for; a compartment setting a host object's prototype is first checked as a write (eval), and one set onto a shared object's chain is shared too, so what it inherits from it is checked."
-      },
-      "(_shell, prototype) => this.#fromCompartment(() => Reflect.setPrototypeOf(own, this.wrap(prototype) as object | null), )": {
-        "files": {
-          "src/membrane.ts": 1
-        },
-        "why": "A wrapper's and a stand-in's prototype is the wrapped or unwrapped prototype of what it stands for; a compartment setting a host object's prototype is first checked as a write (eval), and one set onto a shared object's chain is shared too, so what it inherits from it is checked."
-      },
       "(prototype: object | null): boolean { if (prototype === null || this.#frozenChains.has(prototype)) { return true; } else if ( Object.isFrozen(prototype) && this.#isFrozenChain(Reflect.getPrototypeOf(prototype)) ) { this.#frozenChains.add(prototype); return true; } else { return false; } }": {
         "files": {
           "src/membrane.ts": 1
@@ -808,6 +796,18 @@
           "src/membrane.ts": 1
         },
         "why": "The language's own prototypes, read before any package runs: their methods that write (Map.prototype.set, a typed array's fill), the getters that read a view's bytes, and the prototypes that tell a plain object, array, pattern or promise. Reads them; changes nothing."
+      },
+      "(shell, prototype) => { const { host } = this.#wrappedBy(shell); this.#write(host, \"__proto__\"); const link = this.unwrap(prototype); this.#linked(host, link); return this.#fromHost(() => Reflect.setPrototypeOf(host, link as object | null), ); }": {
+        "files": {
+          "src/membrane.ts": 1
+        },
+        "why": "A wrapper's and a stand-in's prototype is the wrapped or unwrapped prototype of what it stands for; a compartment setting a host object's prototype is first checked as a write (eval), and one set onto a shared object's chain is shared too, so what it inherits from it is checked."
+      },
+      "(shell, prototype) => { const { own } = this.#standInBy(shell); return this.#fromCompartment(() => Reflect.setPrototypeOf(own, this.wrap(prototype) as object | null), ); }": {
+        "files": {
+          "src/membrane.ts": 1
+        },
+        "why": "A wrapper's and a stand-in's prototype is the wrapped or unwrapped prototype of what it stands for; a compartment setting a host object's prototype is first checked as a write (eval), and one set onto a shared object's chain is shared too, so what it inherits from it is checked."
       },
       "(value: object, prototype: () => unknown): object => { if (typeof value === \"function\") { const own = Reflect.getOwnPropertyDescriptor(value, \"prototype\"); if (own === undefined) { // A bound function has no `prototype`, and can be called with `new`. return function shell() { return undefined; }.bind(undefined); } const shell = function shell() { return undefined; }; if (own.writable === false) { Reflect.defineProperty(shell, \"prototype\", { value: prototype(), writable: false, }); } return shell; } else if (Array.isArray(value)) { return []; } else if (isError(value)) { const shell = new Error(\"an error the proxy stands for\"); for (const key of [\"message\", \"name\", \"stack\"]) { try { const member: unknown = Reflect.get(value, key); if (typeof member === \"string\") { Reflect.defineProperty(shell, key, { configurable: true, value: member, writable: true, }); } } catch { // One it can't read: the shell's own. } } return shell; } else if (types.isDate(value)) { return new Date(Reflect.apply(timeOf, value, []) as number); } else { return {}; } }": {
         "files": {
@@ -869,13 +869,13 @@
         },
         "why": "A view's prototype is its object's, so instanceof (process instanceof EventEmitter) answers as for the object itself. Reads it; changes nothing."
       },
-      "getPrototypeOf: () => this.#prototypeOf(host) as object | null": {
+      "getPrototypeOf: (shell) => { const { host } = this.#wrappedBy(shell); return this.#prototypeOf(host) as object | null; }": {
         "files": {
           "src/membrane.ts": 1
         },
         "why": "A wrapper's and a stand-in's prototype is the wrapped or unwrapped prototype of what it stands for; a compartment setting a host object's prototype is first checked as a write (eval), and one set onto a shared object's chain is shared too, so what it inherits from it is checked."
       },
-      "getPrototypeOf: () => this.unwrap(Reflect.getPrototypeOf(own)) as object | null": {
+      "getPrototypeOf: (shell) => { const { own } = this.#standInBy(shell); return this.unwrap(Reflect.getPrototypeOf(own)) as object | null; }": {
         "files": {
           "src/membrane.ts": 1
         },

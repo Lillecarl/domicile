@@ -2,7 +2,7 @@
 // file it runs when the package is one of the tree's own. See
 // docs/PACKAGE-POLICY.md.
 
-import type { Grants, GraphPackage } from "./graph";
+import type { Grants, GraphPackage } from "./graph.ts";
 
 /** What a compartment's code uses, as a policy names it. */
 export type Use =

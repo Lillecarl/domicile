@@ -5,6 +5,8 @@
 // file's, and `binder` names who bound it. See
 // docs/architecture/RUNTIME-SANDBOX.md.
 
+import { fileURLToPath } from "node:url";
+
 type AnyFunction = (...args: unknown[]) => unknown;
 
 /** Who bound each bound native function running now, innermost last. */
@@ -96,6 +98,23 @@ export type Frame = {
 };
 
 /**
+ * The file a call site runs, as a path: its code's last `//# sourceURL`
+ * where it has one (V8 gives evaluated code no file name), and an ES
+ * module's `file:` URL (Node's) as its path, as Bun names it.
+ */
+const fileOf = (site: NodeJS.CallSite): string => {
+  const name = String(site.getScriptNameOrSourceURL() ?? "");
+  if (name.startsWith("file://")) {
+    try {
+      return fileURLToPath(name);
+    } catch {
+      // Not a path (`file://host/`): no file of the graph's.
+    }
+  }
+  return name;
+};
+
+/**
  * The stack's frames, innermost first, `depth` deep, as the engine's call
  * sites give them: never from a stack's text, where a function's name can
  * hold anything, frames among it.
@@ -107,7 +126,7 @@ export const framesOnStack = (depth: number): Frame[] => {
   Error.prepareStackTrace = (_error, sites) => {
     frames = sites.map((site) => ({
       awaits: site.isAsync() === true,
-      file: String(site.getFileName() ?? ""),
+      file: fileOf(site),
       name: String(site.getFunctionName() ?? ""),
     }));
     return "";

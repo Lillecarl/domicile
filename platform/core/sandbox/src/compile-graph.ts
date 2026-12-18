@@ -10,12 +10,12 @@ import {
 } from "node:fs";
 import { dirname, isAbsolute, join, relative } from "node:path";
 import { z } from "zod";
-import type { PackageType } from "./compile-module";
-import { compileModule, WHOLE_NAMESPACE } from "./compile-module";
+import type { PackageType } from "./compile-module.ts";
+import { compileModule, WHOLE_NAMESPACE } from "./compile-module.ts";
 
-import type { Graph, GraphModule, GraphPackage } from "./graph";
-import { graphFileOf } from "./graph";
-import { dependencyGrantsSchema, grantsSchema } from "./graph-schema";
+import type { Graph, GraphModule, GraphPackage } from "./graph.ts";
+import { graphFileOf } from "./graph.ts";
+import { dependencyGrantsSchema, grantsSchema } from "./graph-schema.ts";
 
 /**
  * Writes the graph of each of `entries`, paths relative to `tree`, to its own

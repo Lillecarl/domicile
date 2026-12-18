@@ -4,7 +4,7 @@
 
 import { appendFileSync } from "node:fs";
 
-import type { Use } from "./grants";
+import type { Use } from "./grants.ts";
 
 /** One use a compartment's grants don't cover. */
 export type Report = Use & {

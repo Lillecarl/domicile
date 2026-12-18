@@ -17,7 +17,7 @@ import {
 import { constants as osConstants } from "node:os";
 import { basename, dirname, isAbsolute, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { guardHandles } from "./file-handles";
+import { guardHandles } from "./file-handles.ts";
 
 /**
  * How a call uses the file it names:

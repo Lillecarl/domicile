@@ -8,7 +8,7 @@
 
 import { join } from "node:path";
 
-import type { Graph } from "./graph-schema";
+import type { Graph } from "./graph-schema.ts";
 
 export type {
   CompiledModule,
@@ -17,7 +17,7 @@ export type {
   Graph,
   GraphModule,
   GraphPackage,
-} from "./graph-schema";
+} from "./graph-schema.ts";
 
 /** The error for a graph whose `path` is not `what`. */
 const malformed = (path: string, what: string): never => {

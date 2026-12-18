@@ -7,13 +7,13 @@
 import { accessSync, constants, statSync } from "node:fs";
 import { delimiter, isAbsolute, join } from "node:path";
 import { fileURLToPath, urlToHttpOptions } from "node:url";
-import { fixedTraps, listOf } from "./bound";
+import { fixedTraps, listOf } from "./bound.ts";
 import {
   builtinCodeList,
   bunMemberCodeList,
   HARMLESS_BUILTINS,
   NETWORK_BUILTINS,
-} from "./builtin-modules";
+} from "./builtin-modules.ts";
 import {
   badDescriptor,
   FILE_DESCRIPTORS,
@@ -22,15 +22,15 @@ import {
   HARMLESS_FS,
   isPinned,
   pinsFiles,
-} from "./files";
-import type { Allows, Use } from "./grants";
-import { COMPUTED, parseUrl } from "./grants";
+} from "./files.ts";
+import type { Allows, Use } from "./grants.ts";
+import { COMPUTED, parseUrl } from "./grants.ts";
 import {
   clonesAs,
   removesListeners,
   sealedPrototype,
   sourceOf,
-} from "./membrane";
+} from "./membrane.ts";
 
 /**
  * Checks `use`: one not granted is reported and, in refuse mode, refused,
@@ -501,7 +501,14 @@ const hostGlobalsOf = (
 ): ReadonlyMap<string, unknown> => {
   let named = hostGlobals.get(globals);
   if (named === undefined) {
-    const own = ["Bun", "fetch", "process", "WebSocket", ...EVENT_METHODS];
+    // `Bun` only where the host is Bun.
+    const own = [
+      "Bun",
+      "fetch",
+      "process",
+      "WebSocket",
+      ...EVENT_METHODS,
+    ].filter((name) => Object.hasOwn(globals, name));
     named = new Map([
       ...own.map((name): [string, unknown] => [name, globals[name]]),
       ...Object.entries(globals).filter(
@@ -537,14 +544,16 @@ export const globalsAsTheyAre = (
  * any package does.
  */
 export const sealConstructors = (globals: Record<string, unknown>) => {
-  const bun = globals.Bun as Record<string, unknown>;
+  const bun = globals.Bun as Record<string, unknown> | undefined;
   sealClasses([
     ...Object.entries(globals)
       .filter(([name]) => !HARMLESS_GLOBALS.has(name))
       .map(([, value]) => value),
-    ...Object.getOwnPropertyNames(bun)
-      .filter((name) => !BUN_HARMLESS.has(name))
-      .map((name) => Reflect.get(bun, name) as unknown),
+    ...(bun === undefined
+      ? []
+      : Object.getOwnPropertyNames(bun)
+          .filter((name) => !BUN_HARMLESS.has(name))
+          .map((name) => Reflect.get(bun, name) as unknown)),
   ]);
 };
 
@@ -563,7 +572,7 @@ export const sealClasses = (values: Iterable<unknown>) => {
       sealedPrototype(prototype, value);
       Object.defineProperty(prototype, "constructor", {
         configurable: false,
-        value: sealedAs(value.name),
+        value: withBrands(sealedAs(value.name), value),
         writable: false,
       });
     }
@@ -662,6 +671,9 @@ const isRequestHead = (
   );
 };
 
+/** How the source of Node's own `send`, which a child's start sets, starts. */
+const NODE_SEND = "function(message, handle, options, callback)";
+
 /**
  * Makes each child process start once: an instance's `spawn` starts any
  * program it is given, and the checked calls that make one have started it.
@@ -682,19 +694,23 @@ export const startOnce = (
           throw new Error("sandbox: a child process starts once");
         }
         started.add(this);
+        const before = Object.getOwnPropertyDescriptor(this, "send");
         const made: unknown = Reflect.apply(start, this, args);
         // A child with a channel gets its own `send` here: Bun's builtin
         // `#send` method, whose source no package can write (it calls
-        // `@`-named intrinsics). A package's own function of that name is
-        // never one the host calls through the membrane, so it changes
-        // nothing; a setter or a getter run while the child starts can
-        // leave no other host function here.
+        // `@`-named intrinsics), or Node's, which its start sets on a child
+        // that had none. A package's own function of that name is never one
+        // the host calls through the membrane, so it changes nothing; a
+        // setter or a getter run while the child starts can leave no other
+        // host function here.
         const send = Object.getOwnPropertyDescriptor(this, "send");
         if (
           send !== undefined &&
           "value" in send &&
           typeof send.value === "function" &&
-          sourceOf(send.value).startsWith("#send(")
+          (sourceOf(send.value).startsWith("#send(") ||
+            (before === undefined &&
+              sourceOf(send.value).startsWith(NODE_SEND)))
         ) {
           onSend(send.value);
         }
@@ -769,6 +785,38 @@ const sealedAs = (name: string) =>
     "name",
     { value: name },
   );
+
+/**
+ * `sealed`, with the symbol-keyed flags `real` has, its own or its parent
+ * classes': Node tells an event target by its constructor's
+ * (`instance.constructor[kIsEventTarget]`). Only plain values: no function
+ * or object of the class's reaches a compartment through them.
+ */
+const withBrands = (sealed: object, real: object) => {
+  for (
+    let owner: object | null = real;
+    owner !== null && owner !== Function.prototype;
+    owner = Object.getPrototypeOf(owner) as object | null
+  ) {
+    for (const key of Object.getOwnPropertySymbols(owner)) {
+      const descriptor = Object.getOwnPropertyDescriptor(owner, key);
+      if (
+        !Object.hasOwn(sealed, key) &&
+        descriptor !== undefined &&
+        "value" in descriptor &&
+        !isObjectLike(descriptor.value) &&
+        typeof descriptor.value !== "function"
+      ) {
+        Object.defineProperty(sealed, key, {
+          configurable: false,
+          value: descriptor.value,
+          writable: false,
+        });
+      }
+    }
+  }
+  return sealed;
+};
 
 /** What a compartment's endowments need from the sandbox. */
 export type Host = {

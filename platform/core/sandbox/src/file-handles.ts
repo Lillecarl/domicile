@@ -3,7 +3,7 @@
 // an object of its own, to close a descriptor a pin holds (files.ts).
 
 import { isProxy } from "node:util/types";
-import { badDescriptor, isPinned } from "./files";
+import { badDescriptor, isPinned } from "./files.ts";
 
 /**
  * The handles handed to packages, held until a guarded `close` or `kCloseSync`

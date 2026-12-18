@@ -24,10 +24,10 @@ import {
   isBoundFrame,
   keepsCallers,
   markFrameless,
-} from "./bound";
-import { HARMLESS_BUILTINS } from "./builtin-modules";
-import { DATA_EXTENSIONS, parseData } from "./data";
-import type { Check, FileModules, Host, HttpAgents } from "./endowments";
+} from "./bound.ts";
+import { HARMLESS_BUILTINS } from "./builtin-modules.ts";
+import { DATA_EXTENSIONS, parseData } from "./data.ts";
+import type { Check, FileModules, Host, HttpAgents } from "./endowments.ts";
 import {
   Endowments,
   fileModules,
@@ -38,21 +38,27 @@ import {
   sealClasses,
   sealConstructors,
   startOnce,
-} from "./endowments";
-import type { Allows, Use } from "./grants";
-import { allowsOf } from "./grants";
-import type { CompiledModule, Graph, GraphModule } from "./graph";
-import { graphFileOf, graphSchema } from "./graph";
-import { captureHostGlobals, clockGlobals } from "./host-globals";
+} from "./endowments.ts";
+import type { Allows, Use } from "./grants.ts";
+import { allowsOf } from "./grants.ts";
+import type { CompiledModule, Graph, GraphModule } from "./graph.ts";
+import { graphFileOf, graphSchema } from "./graph.ts";
+import {
+  captureHostGlobals,
+  clockGlobals,
+  compileWebAssemblyFromBytes,
+  ON_BUN,
+  quietly,
+} from "./host-globals.ts";
 import {
   addFrozen,
   clonesArguments,
   isNative,
   Membrane,
   sourceOf,
-} from "./membrane";
-import type { Report, Reporter } from "./report";
-import { makeReporter } from "./report";
+} from "./membrane.ts";
+import type { Report, Reporter } from "./report.ts";
+import { makeReporter } from "./report.ts";
 
 /**
  * Runs `entry` sandboxed if `graphs`, compiled under `tree`, has its graph,
@@ -71,14 +77,21 @@ export const runSandboxed = (
     entry !== undefined && existsSync(entry) ? realpathSync(entry) : undefined;
   const graph =
     entryFile === undefined ? undefined : entryGraph(graphs, root, entryFile);
-  if (entryFile !== undefined && graph !== undefined) {
+  // A worker thread starts with its process's arguments, the loader among
+  // them on Node: it runs outside the sandbox, as making one is `eval`.
+  const mainThread = (
+    nativeRequire("node:worker_threads") as { isMainThread: boolean }
+  ).isMainThread;
+  if (mainThread && entryFile !== undefined && graph !== undefined) {
     if (!keepsCallers()) {
       throw new Error(
         "the sandbox can't tell who makes a use: tail calls drop their callers' frames; run Bun with BUN_JSC_useTailCalls=0, as the wrappers do",
       );
     }
     leaveToTheSandbox(entryFile);
-    const hostGlobals = captureHostGlobals();
+    compileWebAssemblyFromBytes();
+    // Node 26 warns as its `localStorage` is read without a file.
+    const hostGlobals = quietly(captureHostGlobals);
     sealConstructors(hostGlobals);
     const agents = captureAgents();
     startOnce(
@@ -338,7 +351,9 @@ const hardenFormatting = () => {
   // each hands every compartment's custom inspector.
   const formats = [
     (value: unknown, options: object) => inspect(value, options),
-    (value: unknown, options: object) => Bun.inspect(value, options),
+    ...(ON_BUN
+      ? [(value: unknown, options: object) => Bun.inspect(value, options)]
+      : []),
   ];
   const stylizers = formats.flatMap((format) =>
     [false, true].map((colors) => {
@@ -488,8 +503,28 @@ const keepEvaluationNamed = () => {
 /** What `@endo/module-source` starts the names it adds to a module with. */
 const HIDDEN = "$h\u034f_";
 
-/** Leaves Bun's own load of the entry empty, since the sandbox runs it. */
+/** Leaves the runtime's own load of the entry empty, since the sandbox runs it. */
 const leaveToTheSandbox = (entryFile: string) => {
+  if (!ON_BUN) {
+    const entryUrl = pathToFileURL(entryFile).href;
+    (
+      nativeRequire("node:module") as {
+        registerHooks: (hooks: {
+          load: (
+            url: string,
+            context: object,
+            next: (url: string, context: object) => unknown,
+          ) => unknown;
+        }) => unknown;
+      }
+    ).registerHooks({
+      load: (url, context, next) =>
+        url === entryUrl
+          ? { format: "module", shortCircuit: true, source: "" }
+          : next(url, context),
+    });
+    return;
+  }
   const filter = new RegExp(`^${RegExp.escape(entryFile)}$`);
   Bun.plugin({
     name: "domicile-sandbox",
@@ -535,11 +570,26 @@ const captureAgents = (): Record<string, HttpAgents> =>
  * instance or a prototype can't lead back to one unchecked.
  */
 const sealBuiltinClasses = () => {
-  const harmless = new Set(HARMLESS_BUILTINS);
+  // Node warns as an experimental one (`wasi`) loads.
+  quietly(() => sealEachBuiltin(new Set(HARMLESS_BUILTINS)));
+};
+
+/** Seals the classes of each built-in module that isn't `harmless`. */
+const sealEachBuiltin = (harmless: ReadonlySet<string>) => {
   for (const name of builtinModules) {
     // The `_` ones (`_tls_wrap`) are deprecated, and export the classes of
     // the modules they belong to (`tls`), sealed there.
-    if (!(harmless.has(name.replace(/^node:/u, "")) || name.startsWith("_"))) {
+    // Node's `domain`, and `repl`, which loads it, can't load under
+    // lockdown (it patches promises), nor before it: lockdown refuses once
+    // domains are on. No package reaches them.
+    const bare = name.replace(/^node:/u, "");
+    if (
+      !(
+        harmless.has(bare) ||
+        name.startsWith("_") ||
+        (!ON_BUN && (bare === "domain" || bare === "repl"))
+      )
+    ) {
       let exported: unknown;
       try {
         exported = nativeRequire(name);
@@ -827,9 +877,15 @@ class Sandbox {
     const compartment: Compartment = new Compartment({
       __options__: true,
       importHook: async (specifier: Specifier) => {
-        if (this.#moduleOf(specifier) === undefined && isAbsolute(specifier)) {
-          // Bun's own `import`, for a module the graph doesn't hold, such as
-          // one with top-level await: it runs outside every compartment.
+        if (
+          this.#moduleOf(specifier) === undefined &&
+          (isAbsolute(specifier) ||
+            // Node imports a module a `data:` URL holds, but can't require it.
+            (!ON_BUN && specifier.startsWith("data:")))
+        ) {
+          // The runtime's own `import`, for a module the graph doesn't hold,
+          // such as one with top-level await: it runs outside every
+          // compartment.
           check({ kind: "loadsCode", name: specifier });
           this.#outsideFiles.add(specifier);
           return {
@@ -929,7 +985,9 @@ class Sandbox {
       // than `Bun.resolveSync`, a shared member a package could replace. It
       // resolves as `Bun.resolveSync(specifier, dirname(referrer))`.
       return this.#reached(
-        import.meta.resolveSync(specifier, referrer),
+        ON_BUN
+          ? import.meta.resolveSync(specifier, referrer)
+          : createRequire(referrer).resolve(specifier),
         compartment,
         loads,
       );
@@ -1400,9 +1458,17 @@ type VirtualModuleSource = {
   readonly reexports: readonly string[];
 };
 
-/** A source whose exports are `namespace`'s members, and its default `namespace` itself unless it has its own. */
+/**
+ * A source whose exports are `namespace`'s members, and its default
+ * `namespace` itself unless it has its own. Node exports only a host
+ * module's enumerable members, so reads no getter it hides, such as
+ * `crypto.fips`, which warns.
+ */
 const namespaceSource = (namespace: unknown): VirtualModuleSource => {
-  const names = exportableNames(namespace);
+  const names = exportableNames(namespace).filter(
+    (name) =>
+      ON_BUN || Object.prototype.propertyIsEnumerable.call(namespace, name),
+  );
   return {
     execute: (exports) => {
       assignNamespace(exports, names, namespace);

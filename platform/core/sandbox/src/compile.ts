@@ -6,8 +6,8 @@
 
 import { join } from "node:path";
 
-import { writeGraphs } from "./compile-graph";
-import { GRAPHS_DIRECTORY } from "./graph";
+import { writeGraphs } from "./compile-graph.ts";
+import { GRAPHS_DIRECTORY } from "./graph.ts";
 
 const [root, ...entries] = process.argv.slice(2);
 if (root === undefined || entries.length === 0) {

@@ -6,8 +6,8 @@
 
 import { parse } from "@babel/parser";
 
-import type { SyntaxNode } from "./syntax";
-import { nodesUnder, positionOf } from "./syntax";
+import type { SyntaxNode } from "./syntax.ts";
+import { nodesUnder, positionOf } from "./syntax.ts";
 
 /** How a module's text parses: ES module or CommonJS script. */
 export type SourceType = "module" | "script";

@@ -23,6 +23,10 @@ its file chooser, safe-storage and utility-process children.
   children inherit it. The loader locks down the intrinsics and runs the entry
   from its graph, in its compartments. Bun's own load of the entry is
   left empty.
+- Under Node, the loader is `node --import=…/loader.ts` instead (in
+  `process.execArgv`, which children Node starts as itself take on), and a
+  `node:module` load hook leaves the entry empty. It runs on the main thread
+  only.
 - A process whose entry has no graph (an Electron app's own Bun scripts,
   `bun -e`) runs as Bun runs it.
 
@@ -340,6 +344,11 @@ Known differences from plain Bun, besides frozen built-ins:
   differ), with `import.meta` and `import(` as written.
 - `Error.prepareStackTrace` and `Error.stackTraceLimit` do nothing.
 - No `import.meta.env` or `require.cache`.
+- Under Node:
+  - `domain` and `repl` can't load (SES refuses to lock down once domains
+    are on).
+  - A JSON import needs `with { type: "json" }`, as Node's own does.
+  - Graphs still resolve as Bun does (its `bun` export condition).
 - `structuredClone(process.env)` throws; spread it instead.
 - Through the membrane:
   - A plain object or array handed to native code (or an array to any host
@@ -372,4 +381,5 @@ Known differences from plain Bun, besides frozen built-ins:
 
 `sandboxedEnv(root, entries)` (`@domicile-desktop/sandbox/sandboxed-env`)
 compiles a graph for a test and returns the `BUN_OPTIONS` that run a spawned
-Bun process in it.
+Bun process in it; `sandboxedNodeArgs(root, entries)` returns the arguments
+that run a Node process in it.

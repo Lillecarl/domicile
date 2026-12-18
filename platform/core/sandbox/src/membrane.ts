@@ -19,7 +19,7 @@ import {
   isFrameless,
   listOf,
   plainDescriptor,
-} from "./bound";
+} from "./bound.ts";
 
 type AnyFunction = (...args: unknown[]) => unknown;
 

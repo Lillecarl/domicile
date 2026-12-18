@@ -28,6 +28,7 @@
     "env": {
       "{}": {
         "files": {
+          "src/host-globals.ts": 1,
           "src/run-graph.ts": 1
         },
         "why": "Hands the real process.env to the compartments' endowments, read before any package runs: they check every variable a compartment reads, sets or lists against its grants."
@@ -67,7 +68,7 @@
       "Function.prototype": {
         "files": {
           "src/bound.ts": 3,
-          "src/endowments.ts": 5,
+          "src/endowments.ts": 6,
           "src/membrane.ts": 4,
           "src/run-graph.ts": 2
         },
@@ -88,7 +89,7 @@
         },
         "why": "An empty compartment, only to read the globals a compartment starts with: host-globals.ts and run-graph.ts list them, so the host's others can be given to each package's; membrane.ts takes the language's own from it, before lockdown and after, which hold none of the host's. run-graph.ts also walks another's, after lockdown, for lockdown's own functions, which run as whoever calls them, as native code does. Runs nothing."
       },
-      "new Compartment({ __options__: true, importHook: async (specifier: Specifier) => { if (this.#moduleOf(specifier) === undefined && isAbsolute(specifier)) { // Bun's own `import`, for a module the graph doesn't hold, such as // one with top-level await: it runs outside every compartment. check({ kind: \"loadsCode\", name: specifier }); this.#outsideFiles.add(specifier); return { source: esModuleSource( membrane.shared(await import(specifier), specifier) as Record< string, unknown >, ), }; } else { return this.#descriptorFor(compartment, specifier); } }, importNowHook: (specifier: Specifier) => this.#descriptorFor(compartment, specifier), name: key, resolveHook: (specifier: string, referrer: Specifier) => this.#resolve(specifier, referrer, compartment), // Run on what `evaluate`, `eval` and `Function` run, not on modules. transforms: [named], })": {
+      "new Compartment({ __options__: true, importHook: async (specifier: Specifier) => { if ( this.#moduleOf(specifier) === undefined && (isAbsolute(specifier) || // Node imports a module a `data:` URL holds, but can't require it. (!ON_BUN && specifier.startsWith(\"data:\"))) ) { // The runtime's own `import`, for a module the graph doesn't hold, // such as one with top-level await: it runs outside every // compartment. check({ kind: \"loadsCode\", name: specifier }); this.#outsideFiles.add(specifier); return { source: esModuleSource( membrane.shared(await import(specifier), specifier) as Record< string, unknown >, ), }; } else { return this.#descriptorFor(compartment, specifier); } }, importNowHook: (specifier: Specifier) => this.#descriptorFor(compartment, specifier), name: key, resolveHook: (specifier: string, referrer: Specifier) => this.#resolve(specifier, referrer, compartment), // Run on what `evaluate`, `eval` and `Function` run, not on modules. transforms: [named], })": {
         "files": {
           "src/run-graph.ts": 1
         },
@@ -100,7 +101,7 @@
         },
         "why": "Test only: runs a fixed test script, before and after defuse, to check its value is the same."
       },
-      "Object.defineProperty(prototype, \"constructor\", { configurable: false, value: sealedAs(value.name), writable: false, })": {
+      "Object.defineProperty(prototype, \"constructor\", { configurable: false, value: withBrands(sealedAs(value.name), value), writable: false, })": {
         "files": {
           "src/endowments.ts": 1
         },
@@ -111,6 +112,12 @@
           "src/endowments.ts": 1
         },
         "why": "Seals each checked host class (Worker, ShadowRealm, WebSocket, Bun.SQL and the like) before any package runs: its prototype's constructor becomes a function that throws, so an instance can't lead back to the class unchecked. Reads each class's prototype and sets that one member."
+      },
+      "Object.hasOwn(globalThis, \"Bun\")": {
+        "files": {
+          "src/host-globals.ts": 1
+        },
+        "why": "Whether the host is Bun or Node (the Electron host's), read once before any package runs, by the global's own presence: no getter runs."
       },
       "ownValue(prototype, \"constructor\")": {
         "files": {
@@ -132,6 +139,24 @@
       }
     },
     "exposesHost": {
+      "{ compile, instantiate } = WebAssembly": {
+        "files": {
+          "src/host-globals.ts": 1
+        },
+        "why": "Reads the host's WebAssembly.compile and instantiate, before any package runs, so the streaming forms it puts in their place compile a response's bytes (below)."
+      },
+      "{ emitWarning } = process": {
+        "files": {
+          "src/host-globals.ts": 1
+        },
+        "why": "Silences Node's warnings while the sandbox itself reads the host's globals and loads each built-in module to seal its classes, before any package runs (an experimental module's, Node 26's localStorage): the process's code never asked for them. Put back at once."
+      },
+      "Object.hasOwn(globalThis, \"Bun\")": {
+        "files": {
+          "src/host-globals.ts": 1
+        },
+        "why": "Whether the host is Bun or Node (the Electron host's), read once before any package runs, by the global's own presence: no getter runs."
+      },
       "Reflect.get(globalThis, name)": {
         "files": {
           "src/host-globals.ts": 2
@@ -141,7 +166,7 @@
     },
     "files": {
       "src/defuse.ts": {
-        "sha256": "3acf4bf0da863952522df4643a5414820f898ca8bfdab60f09f6a639eec972be",
+        "sha256": "b1d3218d2ed5a540ce761825d365a83dc07ba12b03da01728e2b81c263229fb7",
         "why": "Writes \\x escapes into the modules it compiles (\\x3C!--, \\x69mport and the like), as text, so SES's text checks don't refuse a string that only names them. It runs nothing."
       }
     },
@@ -151,6 +176,12 @@
           "src/host-globals.ts": 1
         },
         "why": "Lists the host's globals (Bun's and Node's, such as process, Buffer and fetch), so each package's compartment gets the same ones it had before: report and refuse mode narrow these."
+      },
+      "Object.hasOwn(globalThis, \"Bun\")": {
+        "files": {
+          "src/host-globals.ts": 1
+        },
+        "why": "Whether the host is Bun or Node (the Electron host's), read once before any package runs, by the global's own presence: no getter runs."
       },
       "Reflect.get(globalThis, name)": {
         "files": {
@@ -178,6 +209,12 @@
           "src/run-graph.ts": 1
         },
         "why": "Node's require for what a compartment loads natively: built-in modules, native addons and modules the build graph doesn't list (missing ones throw first). Before any package runs it also loads each built-in module a policy names, to seal its classes (endowments.ts)."
+      },
+      "createRequire(referrer)": {
+        "files": {
+          "src/run-graph.ts": 1
+        },
+        "why": "On Node, where a specifier built at run time that the graph doesn't hold leads, from the importing file (Bun's own import.meta.resolveSync on Bun): only resolves, loading nothing; what it finds is then loaded as any module outside the graph is, checked as loadsCode."
       },
       "filter: filter = new RegExp(`^${RegExp.escape(entryFile)}$`)": {
         "files": {
@@ -227,7 +264,8 @@
     "network": {
       "files": {
         "src/bound.ts": 8,
-        "src/endowments.ts": 63,
+        "src/compile-module.ts": 1,
+        "src/endowments.ts": 65,
         "src/file-handles.ts": 6,
         "src/files.ts": 1,
         "src/grants.ts": 1,
@@ -316,7 +354,7 @@
         },
         "why": "bound.ts reads the stack as the engine's call sites (framesOnStack), never its text, where a function's name can forge frames: it sets Error.prepareStackTrace and stackTraceLimit for one read, then puts them back."
       },
-      "Error.prepareStackTrace = (_error, sites) => { frames = sites.map((site) => ({ awaits: site.isAsync() === true, file: String(site.getFileName() ?? \"\"), name: String(site.getFunctionName() ?? \"\"), })); return \"\"; }": {
+      "Error.prepareStackTrace = (_error, sites) => { frames = sites.map((site) => ({ awaits: site.isAsync() === true, file: fileOf(site), name: String(site.getFunctionName() ?? \"\"), })); return \"\"; }": {
         "files": {
           "src/bound.ts": 1
         },
@@ -461,6 +499,12 @@
         },
         "why": "A copy of a compartment's plain object, for native code, keeps its prototype (Object.prototype or null)."
       },
+      "Object.defineProperties(WebAssembly, { compileStreaming: { value: async function compileStreaming( source: Response | PromiseLike<Response>, ) { return compile(await bytesOf(source)); }, }, instantiateStreaming: { value: async function instantiateStreaming( source: Response | PromiseLike<Response>, imports?: Parameters<typeof WebAssembly.instantiate>[1], ) { return instantiate(await bytesOf(source), imports); }, }, })": {
+        "files": {
+          "src/host-globals.ts": 1
+        },
+        "why": "Before any package runs, makes WebAssembly.compileStreaming and instantiateStreaming compile a response's bytes: V8 names WebAssembly compiled from a Response by its url, which a package can set to a file of the graph's, so the uses its imports make would be charged to that file. Compiled from bytes, it is named wasm://wasm/<hash>, no file."
+      },
       "Object.defineProperty(Buffer, \"poolSize\", { configurable: true, enumerable: true, get: () => +poolSize, set: (value: unknown) => { // Shared by every compartment: changing it is `patchesShared`, as any shared // host object's member is. onSet(); poolSize = Number(value); }, })": {
         "files": {
           "src/run-graph.ts": 1
@@ -479,23 +523,29 @@
         },
         "why": "Makes a function's source text read as Bun gives it: the original toString, with SES's stand-ins for import.meta and import( written back, since Vite copies functions' text into the bundles and workers it makes. The replacement only rewrites the returned text; it runs no code and loads nothing."
       },
-      "Object.defineProperty(prototype, \"constructor\", { configurable: false, value: sealedAs(value.name), writable: false, })": {
+      "Object.defineProperty(prototype, \"constructor\", { configurable: false, value: withBrands(sealedAs(value.name), value), writable: false, })": {
         "files": {
           "src/endowments.ts": 1
         },
         "why": "Seals each checked host class (Worker, ShadowRealm, WebSocket, Bun.SQL and the like) before any package runs: its prototype's constructor becomes a function that throws, so an instance can't lead back to the class unchecked. Reads each class's prototype and sets that one member."
       },
-      "Object.defineProperty(prototype, \"spawn\", { configurable: false, // A method, as the original. value: { spawn(this: object, ...args: unknown[]) { if (started.has(this)) { throw new Error(\"sandbox: a child process starts once\"); } started.add(this); const made: unknown = Reflect.apply(start, this, args); // A child with a channel gets its own `send` here: Bun's builtin // `#send` method, whose source no package can write (it calls // `@`-named intrinsics). A package's own function of that name is // never one the host calls through the membrane, so it changes // nothing; a setter or a getter run while the child starts can // leave no other host function here. const send = Object.getOwnPropertyDescriptor(this, \"send\"); if ( send !== undefined && \"value\" in send && typeof send.value === \"function\" && sourceOf(send.value).startsWith(\"#send(\") ) { onSend(send.value); } return made; }, }.spawn, writable: false, })": {
+      "Object.defineProperty(prototype, \"spawn\", { configurable: false, // A method, as the original. value: { spawn(this: object, ...args: unknown[]) { if (started.has(this)) { throw new Error(\"sandbox: a child process starts once\"); } started.add(this); const before = Object.getOwnPropertyDescriptor(this, \"send\"); const made: unknown = Reflect.apply(start, this, args); // A child with a channel gets its own `send` here: Bun's builtin // `#send` method, whose source no package can write (it calls // `@`-named intrinsics), or Node's, which its start sets on a child // that had none. A package's own function of that name is never one // the host calls through the membrane, so it changes nothing; a // setter or a getter run while the child starts can leave no other // host function here. const send = Object.getOwnPropertyDescriptor(this, \"send\"); if ( send !== undefined && \"value\" in send && typeof send.value === \"function\" && (sourceOf(send.value).startsWith(\"#send(\") || (before === undefined && sourceOf(send.value).startsWith(NODE_SEND))) ) { onSend(send.value); } return made; }, }.spawn, writable: false, })": {
         "files": {
           "src/endowments.ts": 1
         },
-        "why": "Makes each child process start once, before any package runs: an instance's spawn starts any program it is given, and the checked calls that make one (child_process.spawn, exec, execFile, fork) have already started it, so a second call throws. The wrapper calls the original spawn. After a start, a child with a channel's own `send` (the one function Bun gives each) is registered as cloning its argument, only when it is Bun's builtin `#send`, by its source, which no package can write, so a package's objects reach it as data."
+        "why": "Makes each child process start once, before any package runs: an instance's spawn starts any program it is given, and the checked calls that make one (child_process.spawn, exec, execFile, fork) have already started it, so a second call throws. The wrapper calls the original spawn. After a start, a child with a channel's own `send` (the one function Bun gives each) is registered as cloning its argument, only when it is the runtime's own: Bun's builtin `#send`, by its source, which no package can write; or, on Node, a `send` the child had no own one of before its start, with the source of Node's (`function(message, handle, options, callback)`), which only Node's start gives it. So a package's objects reach it as data."
       },
       "Object.defineProperty(prototype, key, { configurable: false, // Methods, as the originals. value: { bindStore(this: { name?: unknown }, ...args: unknown[]) { onSubscribe( `diagnostics_channel.channel(${String(this.name)}).bindStore`, ); return Reflect.apply(original, this, args); }, subscribe(this: { name?: unknown }, ...args: unknown[]) { onSubscribe( `diagnostics_channel.channel(${String(this.name)}).subscribe`, ); return Reflect.apply(original, this, args); }, }[key], writable: false, })": {
         "files": {
           "src/endowments.ts": 1
         },
         "why": "Makes subscribing to a diagnostics channel check itself, before any package runs (guardSubscriptions): reads a probe channel's prototypes (Channel's, and the one it takes once subscribed to), and replaces their subscribe and bindStore with methods that first check the compartment subscribing, then call the originals. Changes nothing else."
+      },
+      "Object.getOwnPropertySymbols(owner)": {
+        "files": {
+          "src/endowments.ts": 1
+        },
+        "why": "Copies a checked class's symbol-keyed flags (Node's kIsEventTarget and the like), plain values only, onto the throwing stand-in that seals its prototype's constructor, so Node's own brand checks (instance.constructor[kIsEventTarget]) still pass for its ports and workers. No function or object of the class's is copied."
       },
       "Object.getPrototypeOf(handle)": {
         "files": {
@@ -527,6 +577,18 @@
           "src/membrane.ts": 1
         },
         "why": "Whether every prototype of a value is frozen (an intrinsic's, a hardened Buffer's): only then do binary data and intrinsics pass the membrane as they are. Reads them; changes nothing."
+      },
+      "process.emitWarning = () => undefined": {
+        "files": {
+          "src/host-globals.ts": 1
+        },
+        "why": "Silences Node's warnings while the sandbox itself reads the host's globals and loads each built-in module to seal its classes, before any package runs (an experimental module's, Node 26's localStorage): the process's code never asked for them. Put back at once."
+      },
+      "process.emitWarning = emitWarning": {
+        "files": {
+          "src/host-globals.ts": 1
+        },
+        "why": "Silences Node's warnings while the sandbox itself reads the host's globals and loads each built-in module to seal its classes, before any package runs (an experimental module's, Node 26's localStorage): the process's code never asked for them. Put back at once."
       },
       "prototype": {
         "files": {

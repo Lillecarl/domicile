@@ -21,27 +21,6 @@ const LOCKED: SystemError = {
   message: "the desktop is locked",
 };
 
-/** A clock the test ticks by hand. */
-const heldClock = () => {
-  const ticks: (() => void)[] = [];
-  return {
-    every: (_ms: number, tick: () => void) => {
-      ticks.push(tick);
-      return () => {
-        ticks.splice(ticks.indexOf(tick), 1);
-      };
-    },
-    get running() {
-      return ticks.length;
-    },
-    tick: () => {
-      for (const tick of ticks) {
-        tick();
-      }
-    },
-  };
-};
-
 /** Each report, in order, as a promise for the next. */
 const reports = () => {
   const queue: Result<NetworkInterface[], SystemError>[] = [];
@@ -267,12 +246,13 @@ describe(readAddresses, () => {
 });
 
 describe(watchAddresses, () => {
-  it("reports the addresses again once they change", async () => {
-    const clock = heldClock();
+  it("reports the addresses again once the kernel says they changed", async () => {
+    const sysfs = fakeSysfs(LAPTOP);
     const listed = { now: ADDRESSES };
     const heard: Result<Map<string, unknown>, SystemError>[] = [];
-    watchAddresses(
+    const stop = watchAddresses(
       {
+        files: sysfs.domicile.files,
         processes: {
           run: (argv) =>
             Promise.resolve(ran(argv.includes("route") ? ROUTES : listed.now)),
@@ -281,17 +261,17 @@ describe(watchAddresses, () => {
       (addresses) => {
         heard.push(addresses);
       },
-      clock.every,
     );
     await settle();
-    clock.tick();
-    await settle();
+    expect(sysfs.watched).toEqual([["net"]]);
     expect(heard).toHaveLength(1);
 
     listed.now = JSON.stringify([{ addr_info: [], ifname: "enp0s31f6" }]);
-    clock.tick();
+    sysfs.changed();
     await settle();
 
     expect(heard).toHaveLength(2);
+    stop();
+    expect(sysfs.stopped).toBe(true);
   });
 });

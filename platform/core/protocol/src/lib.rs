@@ -2803,7 +2803,8 @@ pub enum SystemRequest {
     Watch { path: String },
     /// Report the kernel's changes to the devices of these subsystems, as
     /// `/sys/class` names them (`sound`, `power_supply`): one added, removed
-    /// or changed, and for `net` a link going up or down too. A change under
+    /// or changed, and for `net` a link going up or down, or a global address
+    /// or IPv4 default route added or removed, too. A change under
     /// `/sys` that a [`SystemRequest::Watch`] can't hear. Answered with
     /// [`SystemReply::Started`], then a [`SystemEvent::DeviceChanged`] per
     /// change.

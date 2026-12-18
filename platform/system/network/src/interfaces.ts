@@ -14,9 +14,6 @@ import { z } from "zod";
 
 const NET = "/sys/class/net";
 
-/** How often {@link watchAddresses} reads again. */
-const EVERY_MS = 5000;
-
 export enum InterfaceKind {
   Wired,
   Wireless,
@@ -95,16 +92,17 @@ export const watchInterfaces = (
   );
 
 /**
- * Calls `onAddresses` with {@link readAddresses} now and whenever it changes,
- * and returns a function that stops watching. Reads every 5 seconds.
+ * Calls `onAddresses` with {@link readAddresses} now and whenever the kernel
+ * says an address, route or link changed and the result differs, and returns
+ * a function that stops watching.
  */
 export const watchAddresses = (
-  domicile: { readonly processes: Pick<Processes, "run"> },
+  domicile: { readonly processes: Pick<Processes, "run"> } & DevicesDesktop,
   onAddresses: (
     addresses: Result<Map<string, Addressing>, SystemError>,
   ) => void,
-  every: typeof everyInterval = everyInterval,
-): (() => void) => poll(() => readAddresses(domicile), onAddresses, every);
+): (() => void) =>
+  followDevices(domicile, ["net"], () => readAddresses(domicile), onAddresses);
 
 /**
  * Each interface's lasting global addresses and default gateway, by name, from
@@ -130,64 +128,6 @@ export const readAddresses = async (domicile: {
         ),
     ),
   );
-};
-
-/** Reports `read` now and every {@link EVERY_MS}, when it differs from the last report. */
-const poll = <T extends NonNullable<unknown>>(
-  read: () => Promise<Result<T, SystemError>>,
-  onValue: (value: Result<T, SystemError>) => void,
-  every: typeof everyInterval,
-): (() => void) => {
-  const watch: Watch = {
-    reading: Promise.resolve(),
-    shown: undefined,
-    stopped: false,
-  };
-  const reread = () => {
-    watch.reading = watch.reading
-      .then(async () => {
-        const value = await read();
-        const shown = JSON.stringify(
-          value.match<unknown>({
-            Err: (error) => error,
-            // A `Map` is `{}` to JSON.
-            Ok: (found) => (found instanceof Map ? [...found] : found),
-          }),
-        );
-        if (!watch.stopped && shown !== watch.shown) {
-          watch.shown = shown;
-          onValue(value);
-        }
-      })
-      .catch((error: unknown) => {
-        // biome-ignore lint/suspicious/noConsole: surfacing a background failure; the next tick reads again
-        console.error("Failed to read the network addresses", error);
-      });
-  };
-  reread();
-  const stopClock = every(EVERY_MS, reread);
-  return () => {
-    watch.stopped = true;
-    stopClock();
-  };
-};
-
-/** A watch's state, shared by its reads and its stop function. */
-type Watch = {
-  /** The reads in order, so a slow one cannot report after a newer one. */
-  reading: Promise<void>;
-  /** The last report, as JSON. */
-  shown: string | undefined;
-  stopped: boolean;
-};
-
-const everyInterval = (ms: number, tick: () => void): (() => void) => {
-  const id = setInterval(() => {
-    tick();
-  }, ms);
-  return () => {
-    clearInterval(id);
-  };
 };
 
 /** The interface `name`, or `None` for a virtual one. */

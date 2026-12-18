@@ -9371,7 +9371,7 @@
           ]
         },
         {
-          "description": "Report the kernel's changes to the devices of these subsystems, as\n`/sys/class` names them (`sound`, `power_supply`): one added, removed\nor changed, and for `net` a link going up or down too. A change under\n`/sys` that a [`SystemRequest::Watch`] can't hear. Answered with\n[`SystemReply::Started`], then a [`SystemEvent::DeviceChanged`] per\nchange.",
+          "description": "Report the kernel's changes to the devices of these subsystems, as\n`/sys/class` names them (`sound`, `power_supply`): one added, removed\nor changed, and for `net` a link going up or down, or a global address\nor IPv4 default route added or removed, too. A change under\n`/sys` that a [`SystemRequest::Watch`] can't hear. Answered with\n[`SystemReply::Started`], then a [`SystemEvent::DeviceChanged`] per\nchange.",
           "type": "object",
           "properties": {
             "call": {

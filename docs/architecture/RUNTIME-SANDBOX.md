@@ -23,8 +23,11 @@ its file chooser, safe-storage and utility-process children.
   children inherit it. The loader locks down the intrinsics and runs the entry
   from its graph, in its compartments. Bun's own load of the entry is
   left empty.
-- Under Node (the Electron host), the loader is `node --import=…/loader.ts`
-  instead, and a `node:module` load hook leaves the entry empty. It runs on
+- Under Node (the Electron host), the loader is
+  `node --import=…/platform/core/sandbox/dist/loader.js` instead, and a
+  `node:module` load hook leaves the entry empty. The build writes the loader
+  and the files it imports as JavaScript (`compile-runtime.ts`): a `.ts` file
+  would load Node's TypeScript stripper, about 11 MiB per process. It runs on
   the main thread only. Nothing carries it to a child: the host starts its
   own with the Node options it copied at start
   (`platform/app-runtimes/electron/src/host-node-args.ts`), since the app

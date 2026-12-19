@@ -79,7 +79,7 @@ const LOADERS: Record<string, string> = {
 };
 
 /** `text` as JavaScript, as Bun's transpiler makes it. */
-const toJavaScript = (extension: string, text: string): string => {
+export const toJavaScript = (extension: string, text: string): string => {
   const transpiler = TRANSPILERS[LOADERS[extension] ?? ""];
   if (transpiler === undefined) {
     throw new Error(`sandbox: no transpiler for ${extension}`);

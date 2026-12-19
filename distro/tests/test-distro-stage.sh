@@ -142,9 +142,11 @@ put "$WORKSPACE/platform/app-runtimes/electron/src/main.test.ts" test
 # Says it ran first, as the real one runs each entry sandboxed.
 manifest platform/core/sandbox sandbox ',"type":"module","files":["src/**","!src/**/*.test.ts"]'
 put "$WORKSPACE/platform/core/sandbox/src/loader.ts" 'console.log(`preloaded ${import.meta.filename}`);'
-# Writes a graph for each entry it was given, where the real one does.
+# Writes a graph for each entry it was given, and the loader as JavaScript,
+# where the real one does.
 put "$WORKSPACE/platform/core/sandbox/src/compile.ts" \
-  'for (const entry of process.argv.slice(3)) await Bun.write(`${process.argv[2]}/sandbox-graphs/${entry}.json`, "{}");'
+  'for (const entry of process.argv.slice(3)) await Bun.write(`${process.argv[2]}/sandbox-graphs/${entry}.json`, "{}");
+await Bun.write(`${process.argv[2]}/platform/core/sandbox/dist/loader.js`, "console.log(`preloaded ${import.meta.filename}`);");'
 for shell in simple splash; do
   manifest "shells/$shell" "shell-$shell"
 done
@@ -224,16 +226,17 @@ for module in settings history; do
 done
 
 PRELOADED="preloaded $LIBEXEC/workspace/platform/core/sandbox/src/loader.ts"
+NODE_PRELOADED="preloaded $LIBEXEC/workspace/platform/core/sandbox/dist/loader.js"
 echo "the builder runs the bundled bun against the bundled workspace, sandboxed"
 expect "the builder's command line" \
   "$(printf '%s\n%s' "$PRELOADED" "$LIBEXEC/workspace/tools/builder/src/main.ts --domicile $LIBEXEC/workspace --entry desk.tsx")" \
   "$("$LIBEXEC/builder" --entry desk.tsx 2>&1)"
 echo "electron-host runs the engine as Node against the bundled workspace, sandboxed"
 expect "electron-host's command line" \
-  "$(printf '%s\n%s' "$PRELOADED" "node $LIBEXEC/workspace/platform/app-runtimes/electron/src/main.ts /opt/Slack/resources -u")" \
+  "$(printf '%s\n%s' "$NODE_PRELOADED" "node $LIBEXEC/workspace/platform/app-runtimes/electron/src/main.ts /opt/Slack/resources -u")" \
   "$("$LIBEXEC/electron-host" /opt/Slack/resources -u 2>&1)"
 expect "the processes it starts with its options get the loader" \
-  "$PRELOADED" \
+  "$NODE_PRELOADED" \
   "$("$LIBEXEC/electron-host" --spawn 2>&1 | sed -n 2p)"
 [ ! -e "$LIBEXEC/node" ] &&
   ok "no Node of its own is installed" ||

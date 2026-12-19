@@ -3,27 +3,57 @@
 // ships.
 
 import { realpathSync } from "node:fs";
-import { mkdtemp, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { env } from "node:process";
 
 import { writeGraphs } from "./compile-graph.ts";
-
-const RUN_GRAPH = join(import.meta.dir, "run-graph.ts");
+import { writeRuntime } from "./compile-runtime.ts";
 
 /** The runtime a process runs on: Bun, or Node (the Electron host's). */
 export type Runtime = "bun" | "node";
 
-/** Compiles the graphs of `entries`, under `root`, and writes a preload that runs them sandboxed. */
-const writePreload = async (root: string, entries: readonly string[]) => {
+/** The runtime written as JavaScript, once per test process: its run-graph module. */
+let writtenRunGraph: Promise<string> | undefined;
+
+/** Writes the runtime as JavaScript under this package's `node_modules`, where it finds the packages it imports. */
+const writeRunGraph = async () => {
+  const cache = join(import.meta.dirname, "../node_modules/.cache");
+  await mkdir(cache, { recursive: true });
+  const directory = await mkdtemp(join(cache, "sandbox-runtime-"));
+  writeRuntime(import.meta.dirname, directory);
+  return join(directory, "run-graph.js");
+};
+
+/** The run-graph module `runtime` runs: for Node, the runtime written as JavaScript. */
+const runGraphFor = (runtime: Runtime): Promise<string> => {
+  if (runtime === "bun") {
+    return Promise.resolve(join(import.meta.dirname, "run-graph.ts"));
+  } else {
+    writtenRunGraph ??= writeRunGraph();
+    return writtenRunGraph;
+  }
+};
+
+/**
+ * Compiles the graphs of `entries`, under `root`, and writes a preload that
+ * runs them sandboxed, from this package's sources on Bun, and from the
+ * runtime written as JavaScript on Node, as an install runs it.
+ */
+const writePreload = async (
+  root: string,
+  entries: readonly string[],
+  runtime: Runtime,
+) => {
   const directory = await mkdtemp(join(tmpdir(), "sandbox-"));
   const graphs = join(directory, "graphs");
   writeGraphs(root, entries, graphs);
+  const runGraph = await runGraphFor(runtime);
   const preload = join(directory, "preload.mjs");
   await writeFile(
     preload,
-    `import { runSandboxed } from ${JSON.stringify(RUN_GRAPH)};\nrunSandboxed(${JSON.stringify(graphs)}, ${JSON.stringify(root)}, process.argv[1]);\n`,
+    `import { runSandboxed } from ${JSON.stringify(runGraph)};\nrunSandboxed(${JSON.stringify(graphs)}, ${JSON.stringify(root)}, process.argv[1]);\n`,
   );
   return preload;
 };
@@ -42,7 +72,7 @@ export const sandboxedEnv = async (
   readonly BUN_OPTIONS: string;
 }> => ({
   BUN_JSC_useTailCalls: "0",
-  BUN_OPTIONS: `--preload=${await writePreload(root, entries)}`,
+  BUN_OPTIONS: `--preload=${await writePreload(root, entries, "bun")}`,
 });
 
 /**
@@ -54,7 +84,7 @@ export const sandboxedNodeArgs = async (
   root: string,
   entries: readonly string[],
 ): Promise<readonly string[]> => [
-  `--import=${await writePreload(root, entries)}`,
+  `--import=${await writePreload(root, entries, "node")}`,
 ];
 
 /**

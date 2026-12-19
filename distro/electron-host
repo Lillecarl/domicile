@@ -4,7 +4,9 @@
 # the workspace this package installs beside it. `domicile open
 # --electron` runs it; the flake's `.#domicile` wraps it with its tools. Each
 # package runs in its own compartment (platform/core/sandbox), and the
-# processes it starts with Node's arguments get the loader too.
+# processes it starts with Node's arguments get the loader too: written as
+# JavaScript at build time (compile-runtime.ts), so Node needn't load its
+# TypeScript stripper.
 here="$(dirname "$(readlink -f "$0")")"
-ELECTRON_RUN_AS_NODE=1 exec "$here/engine/chrome" --import="$here/workspace/platform/core/sandbox/src/loader.ts" \
+ELECTRON_RUN_AS_NODE=1 exec "$here/engine/chrome" --import="$here/workspace/platform/core/sandbox/dist/loader.js" \
   "$here/workspace/platform/app-runtimes/electron/src/main.ts" "$@"

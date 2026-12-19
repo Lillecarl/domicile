@@ -130,6 +130,11 @@ const AtomicString& Lockedchanged() {
   return *name;
 }
 
+const AtomicString& Watchedpointerchanged() {
+  static const base::NoDestructor<AtomicString> name("watchedpointerchanged");
+  return *name;
+}
+
 const AtomicString& Themechanged() {
   static const base::NoDestructor<AtomicString> name("themechanged");
   return *name;

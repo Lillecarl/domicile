@@ -43,6 +43,10 @@ source_set("browser") {
     # Public for the same reason: //content gives a page an image dragged
     # from another page under the same view.
     ":dropped_image",
+    # Public for the same reason: //content names the shell frame an element
+    # is in, and tells the focus owner when a frame shows a window nowhere.
+    ":shortcut_registry",
+    ":window_left_page",
     # Public for the same reason: //content gives the shell's restriction
     # targets the id captures of the desk leave out.
     "//components/viz/service/display/domicile:hidden_from_captures_id",
@@ -856,6 +860,8 @@ source_set("web_view_guest") {
     ":extension_tray_entry",
     ":file_choice",
     ":frame_edits",
+    # What the shell let the page capture (CheckMediaAccessPermission).
+    ":given_captures",
     ":guest_dialogs",
     ":history_menu",
     ":page_matches",
@@ -960,6 +966,22 @@ source_set("device_choices") {
   ]
 
   deps = [ "//base" ]
+}
+
+# The devices the shell let a <webview>'s page capture. Its own target for the
+# reason :file_choice is one: it needs no browser, which is where its tests
+# are.
+source_set("given_captures") {
+  sources = [
+    "browser/given_captures.cc",
+    "browser/given_captures.h",
+  ]
+
+  public_deps = [
+    "//third_party/blink/public/common",
+    "//third_party/blink/public/mojom:mojom_platform",
+    "//url",
+  ]
 }
 
 # How a <webview>'s permissions map to Chrome's. Its own target beside
@@ -1849,6 +1871,31 @@ source_set("desk_lock") {
   ]
 }
 
+# The serial of the newest input the desk's focus owner numbered: written by
+# //chrome/browser/domicile, read by :control_channel. Its own target for
+# :desk_lock's reason.
+source_set("desk_serial") {
+  sources = [
+    "browser/desk_serial.cc",
+    "browser/desk_serial.h",
+  ]
+}
+
+# A shell page that shows a window nowhere any more, from //content's broker to
+# the focus owner in //chrome/browser/domicile. Its own target for
+# :desk_lock's reason.
+source_set("window_left_page") {
+  sources = [
+    "browser/window_left_page.cc",
+    "browser/window_left_page.h",
+  ]
+
+  public_deps = [
+    ":shortcut_registry",
+    "//base",
+  ]
+}
+
 # Somebody at the desk, from the browser's own input to every control channel.
 # Its own target for :shortcut_registry's reason: the control channel listens
 # and //chrome/browser/domicile reports, and neither should depend on the
@@ -1909,6 +1956,26 @@ source_set("desk_gestures") {
 
   # A gesture the shell takes is no tap of the modifier held through it.
   deps = [ ":desk_modifier_taps" ]
+}
+
+# Where a desk's keys go: one owner of the focus, in input order. The owner
+# needs no browser, so a test drives it as content would.
+source_set("desk_focus") {
+  sources = [
+    "browser/desk_focus.cc",
+    "browser/desk_focus.h",
+    "browser/desk_focus_owner.cc",
+    "browser/desk_focus_owner.h",
+    "browser/window_keys.cc",
+    "browser/window_keys.h",
+  ]
+
+  public_deps = [
+    ":forwarded_keys",
+    ":shortcut_registry",
+    "//base",
+  ]
+  deps = [ ":desk_serial" ]
 }
 
 # The lone modifier taps the shell grabs (a tap of Super alone), from aura's
@@ -2085,6 +2152,7 @@ source_set("control_channel") {
     ":desk_modifier_taps",
     ":desk_pointer",
     ":desk_pointer_hiding",
+    ":desk_serial",
     ":display_transform",
     ":extension_installer",
     ":host_lines",
@@ -2134,6 +2202,9 @@ source_set("unit_tests") {
     "browser/desk_modifier_taps_unittest.cc",
     "browser/desk_pointer_hiding_unittest.cc",
     "browser/desk_pointer_unittest.cc",
+    "browser/desk_focus_owner_unittest.cc",
+    "browser/desk_focus_unittest.cc",
+    "browser/window_keys_unittest.cc",
     "browser/desk_geometry_unittest.cc",
     "browser/desk_tabs_unittest.cc",
     "browser/desktop_prefs_unittest.cc",
@@ -2166,6 +2237,7 @@ source_set("unit_tests") {
     "browser/spellcheck_settings_unittest.cc",
     "browser/file_choice_unittest.cc",
     "browser/frame_sink_broker_unittest.cc",
+    "browser/given_captures_unittest.cc",
     "browser/guest_dialogs_unittest.cc",
     "browser/history_menu_unittest.cc",
     "browser/identity_dialog_unittest.cc",
@@ -2241,6 +2313,8 @@ source_set("unit_tests") {
     ":browser_window_listing",
     ":color_scheme",
     ":command_protocol",
+    # The domicile scheme, which GivenCapturesTest registers.
+    ":common",
     ":context_menu",
     ":control_channel",
     ":cursor_display",
@@ -2248,6 +2322,8 @@ source_set("unit_tests") {
     ":desk_activity",
     ":desk_activity_reporter",
     ":desk_faults",
+    ":desk_focus",
+    ":desk_serial",
     ":desk_geometry",
     ":desk_gestures",
     ":desk_modifier_taps",
@@ -2281,6 +2357,7 @@ source_set("unit_tests") {
     ":host_lines",
     ":spellcheck_settings",
     ":forwarded_keys",
+    ":given_captures",
     ":guest_dialogs",
     ":held_chords",
     ":history_menu",

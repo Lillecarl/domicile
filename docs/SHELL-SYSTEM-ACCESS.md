@@ -84,6 +84,10 @@ export const Shell = async (root, domicile) => {
 - `keyboard.keymaps()` streams the config's keymaps and the active one;
   `keyboard.selectKeymap()` switches to another
   ([SHELL-CONFIG.md](SHELL-CONFIG.md#keyboard)).
+- `keyboard.screen()` makes the page the on-screen keyboard and streams the
+  focused editor; `keyboard.typeOnScreen()` types into it and
+  `keyboard.tapOnScreen()` taps a named key
+  ([TEXT-INPUT.md](architecture/TEXT-INPUT.md#on-screen-keyboard)).
 - `shell.commands(help, bindings)` streams each command `domicile
   send-shell` sends, numbered, and describes the commands the page runs and
   the keys that run them; `shell.answer(sent, ran)` says whether it ran one,
@@ -182,7 +186,7 @@ recorded output.
   call (`read_file`, `write_file`, `create_dir`, `read_dir`, `stat`, `apps`, `openers`, `default_apps`, `app_names`, `icons`, `desk_terminal`, `watch`, `watch_devices`, `spawn`,
   `dbus_call`, `dbus_match`, `screenshot`, `screen_record`, `preview_window`, `shell_commands`, `answer_shell_command`, `send_shell`,
   `idle_after`, `idle_before_blanking`, `idle_holds`, `unlock_refusals`, `set_window_states`, `window_requests`,
-  `virtual_monitor`, `agent`, `agents`, `stop_agent`, `forget_agent`, `keymaps`, `select_keymap`, `set_color_temperature`)
+  `virtual_monitor`, `agent`, `agents`, `stop_agent`, `forget_agent`, `keymaps`, `select_keymap`, `screen_keyboard`, `screen_keyboard_input`, `screen_keyboard_key`, `set_color_temperature`)
   or
   drives one running under the same `id` (`unwatch`, `stdin`, `close_stdin`,
   `kill`, `agent_did`). `agent` is `domicile agent`'s, and its session gets an `agent_reach` event when the user changes it; see [AGENTS.md](AGENTS.md). `read_file` takes an
@@ -233,6 +237,9 @@ that trust from reaching anything else.
     - `set_window_states`, like `windows.setBounds`
     - `keymaps` and `select_keymap`, so a lock screen shows and switches the
       keymap the passphrase is typed on
+    - `screen_keyboard`, `screen_keyboard_input` and `screen_keyboard_key`,
+      like `select_keymap`; their text reaches no editor and their keys are
+      refused while locked
     - `set_color_temperature`, so the night light keeps its schedule
   - `stdin` is dropped; `unwatch`, `close_stdin` and `kill` are allowed
   - processes and watches started before the lock keep running

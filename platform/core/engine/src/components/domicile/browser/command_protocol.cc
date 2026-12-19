@@ -1100,6 +1100,21 @@ void Answer(const command_wire::CommandDevtools& command,
 
 }  // namespace
 
+bool GivesUserActivation(std::string_view method,
+                         const base::DictValue& params) {
+  if (method == "Input.synthesizeTapGesture" ||
+      method == "Input.synthesizeScrollGesture") {
+    return true;
+  }
+  const std::string* type = params.FindString("type");
+  if (type == nullptr) {
+    return false;
+  }
+  return (method == "Input.dispatchMouseEvent" && *type == "mousePressed") ||
+         (method == "Input.dispatchKeyEvent" &&
+          (*type == "keyDown" || *type == "rawKeyDown"));
+}
+
 ListedBrowserProfile::ListedBrowserProfile() = default;
 ListedBrowserProfile::ListedBrowserProfile(const ListedBrowserProfile&) =
     default;

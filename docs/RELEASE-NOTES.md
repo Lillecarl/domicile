@@ -28,6 +28,8 @@ For shells, `domicile.seats` lists each agent's seat and the windows it holds, h
 - New MCP tools: `browser_text`, `browser_find`, `browser_choose_files`, `ask_for_window` and `batch`. Browser tools now wait for pages to load and can hold modifier keys.
 - `domicile mcp` finds the desktop without `DOMICILE_SOCK`, so agent apps need no setup, and reconnects when the desktop restarts.
 
+`domicile devtools` also sends `Input.synthesizeTapGesture` and `Input.synthesizeScrollGesture`, so an agent or a test can tap and swipe a page made for fingers.
+
 [Agents](AGENTS.md) · [Writing a shell](WRITING-A-SHELL.md#agents-beside-the-user) · [Agent seats](architecture/AGENT-SEATS.md)
 
 ### Ad, tracker and popup blocking
@@ -76,7 +78,7 @@ Every pull request passes a security gate that refuses code using more than its 
 
 - `engineCast(domicile.googleCast, mode)` takes the mode an extended desk casts at, such as 720p30 for a host that encodes in software. [Casting to TVs](CASTING-TO-TVS.md#google-cast-in-the-engine)
 - `domicile.apps` lists apps, what opens each file type, icons and the terminal, so shells no longer parse desktop entries or icon themes. [Shells reaching the system](SHELL-SYSTEM-ACCESS.md)
-- Query the current pointer position with `domicile.pointer.position()`. [Writing a shell](WRITING-A-SHELL.md#focus-follows-the-mouse)
+- Query the current pointer position with `domicile.pointer.position()`, and follow it as it moves, at most once a frame, with `domicile.pointer.follow(onMove)`. [Writing a shell](WRITING-A-SHELL.md#focus-follows-the-mouse)
 - `@domicile-desktop/sdk-react` adds hooks including `useShellOptions`, `useRequests` and `useNamedIcons`. [With React](WRITING-A-SHELL.md#with-react)
 - Shells that grab their own gestures can parse and match bindings with `@domicile-desktop/sdk/gesture-binding`. [Gestures](architecture/GESTURES.md#bindings)
 - The SDK has helpers to grant pointer lock and confinement. [Windows](WRITING-A-SHELL.md#windows)
@@ -114,6 +116,8 @@ Every pull request passes a security gate that refuses code using more than its 
 - `@domicile-desktop/manganese-notifications`' `Inbox.Window` `countUnread` gets `nextMatchCount(selector, count)` instead of `countMatches(selector)`.
 - `@domicile-desktop/system-backlight`'s `watchBrightness` needs `files.watchDevices` instead of `processes.spawn`: it no longer runs `udevadm`.
 - `@domicile-desktop/system-network`'s `watchInterfaces` and `watchAddresses` no longer take an interval: they reread when the kernel reports a change.
+- A press on your shell moves the keyboard focus only onto a text field, an editable region, an `<app>`, or an element marked `domicile-focus="takes"`; a press on the background, a button or a toolbar leaves it where it was, and `domicile-focus-release-requested` fires only for a press on something that takes it and can no longer be canceled: a decoration that must keep a window's keys is marked `domicile-focus="keeps"`. `domicile-focus="keeps"` stops an element taking it. What is drawn on top where the press lands decides, so a press on a menu drawn over a window or a field gives neither the keys. [Writing a shell](WRITING-A-SHELL.md)
+- The engine sends a window's keys, not your shell's page: your page hears no `keydown` for a key a window gets, so `preventDefault` can't keep it from the window. A chord your shell grabs still comes first, as `shortcut`, and `domicile-key-delivered` still fires on the window's `<app>`. Listen for `modifierschanged` to know which modifiers are held.
 
 ### Fixes
 

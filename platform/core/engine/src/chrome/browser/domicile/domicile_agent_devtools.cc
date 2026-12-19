@@ -172,18 +172,6 @@ class OneMethod : public content::DevToolsAgentHostClient {
   base::OneShotTimer timeout_;
 };
 
-// Whether `method` with `params` presses or keys in a page, which gives it
-// user activation: what lets a page open a file chooser.
-bool PressesOrKeys(const std::string& method, const base::DictValue& params) {
-  const std::string* type = params.FindString("type");
-  if (type == nullptr) {
-    return false;
-  }
-  return (method == "Input.dispatchMouseEvent" && *type == "mousePressed") ||
-         (method == "Input.dispatchKeyEvent" &&
-          (*type == "keyDown" || *type == "rawKeyDown"));
-}
-
 // Answers Domicile.fileChooser: the file request `guest`'s page holds for the
 // agent, under `chooser`, or no `chooser` when none waits.
 base::DictValue FileChooserOf(const WebViewGuest& guest) {
@@ -377,7 +365,7 @@ void SendDevToolsNow(const std::string& window,
     std::move(answered).Run(base::ok(std::move(loading)));
     return;
   }
-  if (window != kShellWindow && PressesOrKeys(method, params)) {
+  if (window != kShellWindow && GivesUserActivation(method, params)) {
     // A file chooser this sets off is the agent's, and so are the copies and
     // pastes it makes. Upstream's DevTools has the first for its own clients:
     // Page.setInterceptFileChooserDialog.

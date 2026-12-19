@@ -9,6 +9,8 @@
 #   - the browser handing the capture service the GPU's accelerator factory
 #   - the decode service keeping each output buffer's mapping, until the
 #     output size changes
+#   - with --video-capture-use-gpu-memory-buffer, the GPU writing the picture
+#     into the frame's NV12 DMA-buf
 #
 # Reads `patches/` instead of a Chromium tree, so it runs in the shell group.
 set -u
@@ -64,5 +66,17 @@ check "the decode service keeps each output buffer's mapping" \
   components/chromeos_camera/mojo_mjpeg_decode_accelerator_service.cc \
   'MapOutput(output_region, output_buffer_size);' \
   "the decode service maps every output buffer afresh"
+check "V4L2 hands MJPEG to the GPU decoder with GPU memory buffers" \
+  media/capture/video/linux/v4l2_capture_delegate.cc \
+  'client_->DecodeMjpegIntoGpuMemoryBuffer(' \
+  "V4L2CaptureDelegateGpuHelper decodes MJPEG with libyuv"
+check "a GPU memory buffer gets the picture in its DMA-buf" \
+  media/capture/video/chromeos/video_capture_jpeg_decoder_impl.cc \
+  'const bool out_is_dmabuf = out_gmb_handle.type == gfx::NATIVE_PIXMAP;' \
+  "VideoCaptureJpegDecoderImpl decodes only into shared memory"
+check "the decoder client sends the output planes" \
+  components/chromeos_camera/mojo_mjpeg_decode_accelerator.cc \
+  'jpeg_decoder_->DecodeWithDmaBuf(' \
+  "MojoMjpegDecodeAccelerator never calls DecodeWithDmaBuf"
 
 [ "$FAILED" -eq 0 ] || exit 1

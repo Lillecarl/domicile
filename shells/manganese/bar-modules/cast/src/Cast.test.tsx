@@ -28,6 +28,7 @@ const backendFinding = (targets: readonly CastTarget[]) => {
   const listeners = new Set<(targets: readonly CastTarget[]) => void>();
   const backend: CastBackend = {
     appId: "",
+    capturesOutput: false,
     send: () => new Promise(() => undefined),
     watchTargets: (listener) => {
       listeners.add(listener);

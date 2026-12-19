@@ -562,7 +562,11 @@ const unreadModule = (node: Node): boolean => {
 };
 
 /** Each use in the Rust `text` of a file, `path` naming it in errors. */
-export const rustUses = (path: string, text: string): Use[] => {
+export const rustUses = (
+  path: string,
+  text: string,
+  uncountedCrates: ReadonlySet<string> = new Set(),
+): Use[] => {
   // The grammar predates Rust 2024's `unsafe extern` blocks and reads one as
   // an error, its declarations as loose items. Without the `unsafe`, blanked
   // to keep every offset, it reads the block as the block it is.
@@ -586,8 +590,78 @@ export const rustUses = (path: string, text: string): Use[] => {
       })),
     ...readTree(root, 0, factsOf(root)),
     ...uncountedSources(path, root),
+    ...uncountedCrateUses(path, root, uncountedCrates),
   ];
 };
+
+/**
+ * Each name of a crate whose code counts for nothing (`uncountedCrates`: a
+ * test, example or website crate, as Rust names it) in shipped code, as
+ * `loadsCode`: `test_client::run()` runs code no policy reads. Read as a
+ * word in any token but a comment (a path, a `use`, an `extern crate`, an
+ * attribute, a macro's tokens, a string a derive reads as a path), so an
+ * alias or a macro reaching the crate names it at least once. Renaming a dependency holds its Cargo.toml
+ * (`crate-rename`).
+ */
+const uncountedCrateUses = (
+  path: string,
+  root: Node,
+  uncountedCrates: ReadonlySet<string>,
+): Use[] =>
+  isUncounted(path) || uncountedCrates.size === 0
+    ? []
+    : descendants(
+        root,
+        ({ type }) => type === "line_comment" || type === "block_comment",
+      )
+        // A string whole, as its escapes split it into several leaves.
+        .filter(
+          (node) =>
+            /string_literal$/u.test(node.type) ||
+            (node.childCount === 0 &&
+              !/string_literal$/u.test(node.parent?.type ?? "")),
+        )
+        .flatMap((node) =>
+          // As a whole word anywhere in a token: a string a derive turns
+          // into a path (`#[serde(default = "test_client::f")]`) too, as
+          // written and with its escapes decoded (`test\u{5f}client`).
+          [node.text, rustUnescaped(node.text)]
+            .flatMap(
+              (text) => text.match(/[\p{XID_Start}_]\p{XID_Continue}*/gu) ?? [],
+            )
+            .filter(
+              (word, index, words) =>
+                uncountedCrates.has(word) && words.indexOf(word) === index,
+            )
+            .map((word) => ({
+              at: node.startIndex,
+              entry: word,
+              key: "loadsCode" as const,
+            })),
+        );
+
+/**
+ * `text` with Rust's string escapes decoded: `\xNN`, `\u{…}`, the simple
+ * ones, and a `\` that ends a line, with the next line's leading spaces.
+ */
+const rustUnescaped = (text: string): string =>
+  text.replace(
+    /\\(?:x([0-9a-fA-F]{2})|u\{([0-9a-fA-F_]+)\}|\r?\n\s*|(.))/gsu,
+    (_, hex?: string, unicode?: string, simple?: string) => {
+      if (hex !== undefined) {
+        return String.fromCodePoint(Number.parseInt(hex, 16));
+      }
+      if (unicode !== undefined) {
+        // Any number of `_`, but at most six digits.
+        const digits = unicode.replaceAll("_", "");
+        const code = Number.parseInt(digits, 16);
+        return digits.length > 0 && digits.length <= 6 && code <= 0x10_ff_ff
+          ? String.fromCodePoint(code)
+          : "";
+      }
+      return simple ?? "";
+    },
+  );
 
 /**
  * A path the root's uncounted directories could be under, from wherever a

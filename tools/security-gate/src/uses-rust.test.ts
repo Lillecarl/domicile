@@ -818,3 +818,71 @@ fn f() { unsafe { libc::syscall(libc::SYS_pidfd_open, p, 0); } }`),
     ).toEqual(["native libc::syscall(libc::SYS_pidfd_open, p, 0)"]);
   });
 });
+
+describe("a test crate named in shipped code", () => {
+  const crates = new Set(["test_client"]);
+  const read = (path: string, text: string) =>
+    rustUses(path, text, crates)
+      .filter(({ key }) => key === "loadsCode")
+      .map((use) => ("entry" in use ? use.entry : ""));
+
+  it("counts every way of naming it, as loadsCode", () => {
+    expect(
+      read(
+        "src/a.rs",
+        `extern crate test_client as c;
+use r#test_client::run as go;
+#[test_client::attr]
+fn f() { ::test_client::run(); m!(test_client); }`,
+      ),
+    ).toEqual([
+      "test_client",
+      "test_client",
+      "test_client",
+      "test_client",
+      "test_client",
+    ]);
+  });
+
+  it("counts it as a word in a string a derive reads as a path", () => {
+    expect(
+      read(
+        "src/a.rs",
+        '#[derive(Deserialize)]\nstruct S { #[serde(default = "test_client::f")] x: u8 }',
+      ),
+    ).toEqual(["test_client"]);
+    for (const hidden of [
+      `test${BACKSLASH}u{5f}client`,
+      `${BACKSLASH}x74est_client`,
+      "test_\\\n   client",
+    ]) {
+      expect(
+        read("src/a.rs", `#[serde(default = "${hidden}::f")] struct S;`),
+      ).toEqual(["test_client"]);
+    }
+  });
+
+  it("counts an escape the grammar can't read (underscores in a Unicode escape)", () => {
+    // The parse breaks there, which counts as code it can't read.
+    for (const hidden of [
+      `test${BACKSLASH}u{0_0_0_0_5_f}client`,
+      `test${BACKSLASH}u{5_F____}client`,
+    ]) {
+      expect(
+        read("src/a.rs", `#[serde(default = "${hidden}::f")] struct S;`),
+      ).not.toEqual([]);
+    }
+  });
+
+  it("passes a comment, another name, and a test file", () => {
+    expect(
+      read(
+        "src/a.rs",
+        "// test_client::run()\nfn test_clients() { client::run(); }",
+      ),
+    ).toEqual([]);
+    expect(read("tests/bin/a.rs", "fn main() { test_client::run(); }")).toEqual(
+      [],
+    );
+  });
+});

@@ -15,9 +15,13 @@ path = "src/main.rs"
 # package's own binaries before its tests and has no stable way to depend on
 # another package's binary (`artifact = "bin"` needs `-Z bindeps`). This makes
 # `cargo test -p domicile-compositor` set `CARGO_BIN_EXE_test-client`.
+#
+# Its file is under `tests/`, like the ScreenCast check's below: they use the
+# test crates, which shipped code may not name (the gate counts it as
+# `loadsCode`).
 [[bin]]
 name = "test-client"
-path = "src/bin/test-client.rs"
+path = "tests/bin/test-client.rs"
 
 # A PipeWire consumer for `tools/testing/harnesses/e2e/tests/e2e-a-window-casts-to-pipewire.sh`. Here so
 # the check builds it with the compositor, and links nothing new.
@@ -31,7 +35,7 @@ path = "src/bin/domicile-test-cast-reader.rs"
 # ScreenCast portal over D-Bus and the chrome socket.
 [[bin]]
 name = "domicile-test-screencast"
-path = "src/bin/domicile-test-screencast.rs"
+path = "tests/bin/domicile-test-screencast.rs"
 
 [build-dependencies]
 # Generates `src/engine/abi.rs`'s bindings from the engine's header.

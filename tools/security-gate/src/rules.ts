@@ -4,9 +4,9 @@
  */
 export const VERIFY: Readonly<Record<string, string>> = {
   "build-script":
-    "Read the whole build script: it runs on every build, with the builder's access to the network and files.",
+    "Read the whole build script: it runs on every build, with the builder's access to the network and files. For a `[[bin]]` built from a test, example or website file, check it is a test binary no desktop installs: its uses count for nothing.",
   "crate-rename":
-    "Check the dependency's real crate (`package`) is the one meant, and that the pull request needs it under another name: the code readers read its paths by the new name, not as that crate's.",
+    "Check the dependency's real crate (`package`) is the one meant, and that the pull request needs it under another name: the code readers read its paths by the new name, not as that crate's. For `[patch]` or `[replace]`, check the code it builds instead of the crate: no reader reads it as that crate, and one under a test or example directory counts for nothing.",
   "dynamic-code":
     "Find what string is evaluated and where it comes from. It must never come from the network, a page, a file or user input. This file has no syntax reader, so no policy can list it.",
   "engine-footprint":

@@ -3,7 +3,12 @@
  * objects without checking it out: what `approve` shows beside each policy
  * entry, so an approver reads every place a package uses what it lists.
  */
-import { holdsUncounted, packageOf, uncountedPackagesOf } from "./package-of";
+import {
+  holdsUncounted,
+  packageOf,
+  uncountedCratesOf,
+  uncountedPackagesOf,
+} from "./package-of";
 import { runCommand } from "./run-command";
 import type { PlacedUse } from "./uses";
 import { readsUses, usesInFile } from "./uses";
@@ -53,12 +58,12 @@ export const uncountedPackagesAt = async (
   run: typeof runCommand = runCommand,
 ): Promise<Set<string>> => {
   const files = await filesAt(commit, run);
-  return uncountedPackagesOf(
-    await Promise.all(
+  const manifests = (name: string) =>
+    Promise.all(
       files
         .filter(
           (file) =>
-            /(?:^|\/)package\.json$/u.test(file) &&
+            (file === name || file.endsWith(`/${name}`)) &&
             holdsUncounted(rootOf(file)),
         )
         .map(
@@ -68,11 +73,17 @@ export const uncountedPackagesAt = async (
               await run(["git", "show", `${commit}:${file}`]),
             ] as const,
         ),
-    ),
+    );
+  const packages = uncountedPackagesOf(
+    await manifests("package.json"),
     files.includes("bun.lock")
       ? await run(["git", "show", `${commit}:bun.lock`])
       : "",
   );
+  return new Set([
+    ...packages,
+    ...uncountedCratesOf(await manifests("Cargo.toml")),
+  ]);
 };
 
 /** Each blob tracked at `commit`, by path. */

@@ -291,7 +291,7 @@ describe("supplyChainFindings", () => {
     ).toEqual(["install-script package.json"]);
   });
 
-  it("flags a build script in Cargo.toml or a new build.rs", () => {
+  it("flags a build script in Cargo.toml or a new or changed build.rs", () => {
     expect(
       flagged([
         {
@@ -305,6 +305,10 @@ describe("supplyChainFindings", () => {
           before: "fn main() {}",
           path: "e/build.rs",
         },
+        { after: "fn main() {}", path: "e/gen.rs" },
+        { after: "fn f() {}", before: "", path: "e/build/helper.rs" },
+        { after: "fn f() {}", before: "", path: "e/src/lib.rs" },
+        { after: "fn f() {}", path: "e/tests/x.rs" },
         {
           after: '[package]\nname = "f"\n[lib]\nproc_macro = true\n',
           before: '[package]\nname = "f"\n',
@@ -330,10 +334,32 @@ describe("supplyChainFindings", () => {
     ).toEqual([
       "build-script c/Cargo.toml",
       "build-script d/build.rs",
+      "build-script e/build.rs",
+      "build-script e/gen.rs",
+      "build-script e/build/helper.rs",
       "build-script f/Cargo.toml",
       "build-script g/Cargo.toml",
       "build-script h/Cargo.toml",
     ]);
+  });
+
+  it("flags a crate patched or replaced in Cargo.toml", () => {
+    const root = '[workspace]\nmembers = ["a"]\n';
+    expect(
+      flagged([
+        {
+          after: `${root}[patch.crates-io]\nitoa = { path = "tools/testing/x/itoa" }\n`,
+          before: root,
+          path: "Cargo.toml",
+        },
+        {
+          after: `${root}[replace]\n"itoa:1.0.0" = { git = "https://x/y" }\n`,
+          before: root,
+          path: "b/Cargo.toml",
+        },
+        { after: `${root}# a comment\n`, before: root, path: "c/Cargo.toml" },
+      ]),
+    ).toEqual(["crate-rename Cargo.toml", "crate-rename b/Cargo.toml"]);
   });
 
   it("flags a dependency renamed in Cargo.toml", () => {
@@ -548,6 +574,42 @@ describe("uncounted-install", () => {
           "@d/test-new": ["@d/test-new@workspace:tools/testing/new"],
           "@d/test-y": ["@d/test-y@workspace:tools/testing/y"],
         }),
+      ),
+    ).toEqual([]);
+  });
+});
+
+describe("a [[bin]] built from an uncounted file", () => {
+  const manifest = (bins: string) =>
+    `[package]\nname = "c"\nversion = "0.1.0"\n${bins}`;
+  const rules = (before: string, after: string) =>
+    flagged([{ after, before, path: "platform/c/Cargo.toml" }]);
+
+  it("holds one added or moved there", () => {
+    for (const path of [
+      "tests/bin/x.rs",
+      "../../tools/testing/x/main.rs",
+      "src/x.test.rs",
+      "/abs/x.rs",
+      "../../../x.rs",
+    ]) {
+      expect(
+        rules(
+          manifest(""),
+          manifest(`[[bin]]\nname = "x"\npath = "${path}"\n`),
+        ),
+      ).toEqual(["build-script platform/c/Cargo.toml"]);
+    }
+  });
+
+  it("passes a shipped-path binary, one by cargo's default place, and no change", () => {
+    const bins = '[[bin]]\nname = "t"\npath = "tests/bin/t.rs"\n';
+    expect(
+      rules(
+        manifest(bins),
+        manifest(
+          `${bins}[[bin]]\nname = "a"\npath = "src/bin/a.rs"\n[[bin]]\nname = "b"\n`,
+        ),
       ),
     ).toEqual([]);
   });

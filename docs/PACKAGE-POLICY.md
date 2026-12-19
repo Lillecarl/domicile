@@ -135,7 +135,10 @@ test, example or website file, or such a package by its name or any alias
 bun.lock installs it under (`"innocent": "workspace:@d/test-x@*"`), counts
 under `loadsCode`; a `bun.lock` entry that newly installs one under a name
 code already loads (an alias, an override, a name that installed something
-else) is held as `uncounted-install`, since that code isn't read again. A name the reader can't pin
+else) is held as `uncounted-install`, since that code isn't read again. In Rust, shipped code naming a test,
+example or website crate (`test_client::run()`, `use`, `extern crate`, an
+attribute, a macro's tokens or a string a derive reads as a path) counts under
+`loadsCode` too. A name the reader can't pin
 to a literal, one built at run time or a desktop's `processes` handed on, is
 the entry `{}`. A use in a file an entry doesn't count, or one more in a file
 it does, is refused until the policy says so, so listing `curl` for one file

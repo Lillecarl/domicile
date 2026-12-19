@@ -5,11 +5,11 @@ import { z } from "zod";
 import type { ChangedContent } from "./changed-content";
 import type { Finding } from "./finding";
 import { hasDuplicateKey } from "./json-keys";
-import { holdsUncounted, workspaceInstalls } from "./package-of";
+import { holdsUncounted, isUncounted, workspaceInstalls } from "./package-of";
 
 /** The files whose before and after text the supply-chain rules read. */
 export const SUPPLY_CHAIN_FILES = new Bun.Glob(
-  "{**/package.json,**/Cargo.toml,**/build.rs,**/bun.lock,**/Cargo.lock,**/flake.lock,**/*.nix}",
+  "{**/package.json,**/Cargo.toml,**/*.rs,**/bun.lock,**/Cargo.lock,**/flake.lock,**/*.nix}",
 );
 
 /** Nix builtins and fetchers that download, and the attribute that makes a derivation fixed-output (it may use the network). */
@@ -23,6 +23,8 @@ const packageJson = z.looseObject({
 });
 
 const cargoToml = z.looseObject({
+  // A `[[bin]]` built from a test, example or website file.
+  bin: z.unknown().optional(),
   // Any of it can make the crate a proc macro (`proc-macro`, the old
   // `proc_macro`, `crate-type = ["proc-macro"]`), which runs at build time.
   lib: z.unknown().optional(),
@@ -56,6 +58,8 @@ export const supplyChainFindings = (
     const name = file.path.split("/").at(-1) ?? file.path;
     if (name.endsWith(".nix")) {
       return nixFindings(file);
+    } else if (name.endsWith(".rs") && name !== "build.rs") {
+      return outsideSourceFindings(file);
     } else {
       switch (name) {
         case "bun.lock":
@@ -95,18 +99,22 @@ export const supplyChainFindings = (
         case "Cargo.toml":
           return cargoTomlFindings(file);
         case "build.rs":
-          return file.before === undefined
-            ? [
+          // Any change: what a build script writes (`OUT_DIR` code the crate
+          // `include!`s) is code no reader sees.
+          return file.after === undefined
+            ? []
+            : [
                 finding(
                   file.path,
                   "build-script",
-                  "A new build script, which runs at build time.",
+                  file.before === undefined
+                    ? "A new build script, which runs at build time."
+                    : "A changed build script, which runs at build time and can write code the crate compiles.",
                   new Bun.CryptoHasher("sha256")
-                    .update(file.after ?? "")
+                    .update(file.after)
                     .digest("hex"),
                 ),
-              ]
-            : [];
+              ];
         case "flake.lock":
           return flakeLockFindings(file);
         default:
@@ -484,16 +492,22 @@ const trustedFindings = (file: ChangedContent): Finding[] => {
 };
 
 const cargoTomlFindings = (file: ChangedContent): Finding[] => {
+  const crate = posix.dirname(file.path);
   const build = (text: string | undefined) => {
     const manifest = cargoToml.parse(Bun.TOML.parse(text ?? ""));
     return JSON.stringify([
       manifest.package?.build,
       manifest.lib,
       manifest.project,
+      uncountedBinaries(crate, manifest.bin),
     ]);
   };
   const renamesBefore = cargoRenames(file.before);
   const renamesAfter = cargoRenames(file.after);
+  const redirects = (text: string | undefined) => {
+    const manifest = Bun.TOML.parse(text ?? "") as Record<string, unknown>;
+    return JSON.stringify([manifest.patch, manifest.replace]);
+  };
   return [
     ...(build(file.before) === build(file.after)
       ? []
@@ -515,8 +529,63 @@ const cargoTomlFindings = (file: ChangedContent): Finding[] => {
             JSON.stringify([renamesBefore, renamesAfter]),
           ),
         ]),
+    ...(redirects(file.before) === redirects(file.after)
+      ? []
+      : [
+          finding(
+            file.path,
+            "crate-rename",
+            "It changes `[patch]` or `[replace]`, which build another crate's code (a path, a git repository) wherever that crate is used.",
+            JSON.stringify([redirects(file.before), redirects(file.after)]),
+          ),
+        ]),
   ];
 };
+
+/**
+ * Holds a new or changed Rust file outside a crate's `src/`, `tests/`,
+ * `benches/` and `examples/`: there it is a build script by another name
+ * (`package.build = "gen.rs"`) or a module a build script reads, which runs
+ * at build time and can write code the crate compiles.
+ */
+const outsideSourceFindings = (file: ChangedContent): Finding[] =>
+  file.after === undefined ||
+  /(?:^|\/)(?:src|tests|benches|examples)\//u.test(file.path)
+    ? []
+    : [
+        finding(
+          file.path,
+          "build-script",
+          "A Rust file outside a crate's sources: a build script, or code one reads, which runs at build time and can write code the crate compiles.",
+          new Bun.CryptoHasher("sha256").update(file.after).digest("hex"),
+        ),
+      ];
+
+/**
+ * Each `[[bin]]` of the crate at `crate` built from a file whose uses count
+ * for nothing (`tests/bin/x.rs`), as `name=path`, sorted: a binary that
+ * ships from there would run code no policy reads. A path that isn't a plain
+ * string counts too.
+ */
+const uncountedBinaries = (crate: string, bins: unknown): string[] =>
+  (Array.isArray(bins) ? (bins as unknown[]) : [])
+    .flatMap((bin) => {
+      const { name, path } =
+        typeof bin === "object" && bin !== null
+          ? (bin as { name?: unknown; path?: unknown })
+          : {};
+      if (path === undefined) {
+        // cargo's own place for it: `src/bin/<name>.rs` or `src/main.rs`.
+        return [];
+      }
+      return typeof path !== "string" ||
+        path.startsWith("/") ||
+        posix.normalize(posix.join(crate, path)).startsWith("../") ||
+        isUncounted(posix.normalize(posix.join(crate, path)))
+        ? [`${String(name)}=${String(path)}`]
+        : [];
+    })
+    .sort();
 
 /**
  * Each dependency a manifest renames, in any dependency table (a target's

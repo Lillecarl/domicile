@@ -58,6 +58,44 @@ export const uncountedPackagesOf = (
   ]);
 
 /**
+ * The Rust names of the crates among `manifests` (each Cargo.toml's text by
+ * its crate's root) whose code counts for nothing, as `holdsUncounted`
+ * reads their roots: `[lib] name`, else `[package] name` with `-` as `_`. A
+ * manifest that doesn't parse names nothing: cargo refuses it.
+ */
+export const uncountedCratesOf = (
+  manifests: Iterable<readonly [string, string]>,
+): Set<string> =>
+  new Set(
+    [...manifests].flatMap(([root, text]) => {
+      if (!holdsUncounted(root)) {
+        return [];
+      }
+      let manifest: unknown;
+      try {
+        manifest = Bun.TOML.parse(text);
+      } catch {
+        return [];
+      }
+      // Every `name` anywhere in it, so `[lib] name` in any spelling counts.
+      const names: string[] = [];
+      const walk = (value: unknown): void => {
+        if (typeof value === "object" && value !== null) {
+          for (const [key, inner] of Object.entries(value)) {
+            if (key === "name" && typeof inner === "string") {
+              names.push(inner.replaceAll("-", "_"));
+            } else {
+              walk(inner);
+            }
+          }
+        }
+      };
+      walk(manifest);
+      return names;
+    }),
+  );
+
+/**
  * The names bun.lock (`lock`) installs a workspace package under whose code
  * counts for nothing. A dependency can name one under any alias
  * (`"innocent": "workspace:@d/test-x@*"`), and the lockfile's `packages` key

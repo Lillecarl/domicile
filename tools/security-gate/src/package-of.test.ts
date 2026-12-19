@@ -1,6 +1,10 @@
 import { describe, expect, it } from "bun:test";
 
-import { packageOf, uncountedPackagesOf } from "./package-of";
+import {
+  packageOf,
+  uncountedCratesOf,
+  uncountedPackagesOf,
+} from "./package-of";
 
 describe("packageOf", () => {
   it("is the nearest directory with a package.json or a Cargo.toml", () => {
@@ -65,5 +69,21 @@ describe(uncountedPackagesOf, () => {
       new Set(["@d/test-x", "innocent", "@s/quiet", "helper", "@s/nested"]),
     );
     expect(uncountedPackagesOf([], "{ not json")).toEqual(new Set());
+  });
+});
+
+describe(uncountedCratesOf, () => {
+  it("names the test, example and website crates as Rust spells them", () => {
+    expect(
+      uncountedCratesOf([
+        ["tools/testing/client", '[package]\nname = "test-client"\n'],
+        ["examples/x", '[package]\nname = "ex"\n[lib]\nname = "ex_lib"\n'],
+        [
+          "platform/core/compositor",
+          '[package]\nname = "domicile-compositor"\n',
+        ],
+        ["tests/broken", "[package"],
+      ]),
+    ).toEqual(new Set(["test_client", "ex", "ex_lib"]));
   });
 });

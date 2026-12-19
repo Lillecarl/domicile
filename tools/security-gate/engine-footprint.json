@@ -4,6 +4,7 @@
     ".",
     "base",
     "base/threading",
+    "build/linux",
     "cc",
     "cc/layers",
     "cc/paint",

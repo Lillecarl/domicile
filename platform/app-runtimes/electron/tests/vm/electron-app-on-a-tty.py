@@ -40,13 +40,19 @@ def processes():
         pid, exe, pss, args = line.split("\t", 3)
         typed = re.search(r"--type=(\S+)", args)
         kind = typed.group(1) if typed else "main"
-        if exe.startswith(ENGINE):
-            name = f"engine {kind}"
-        elif "app-runtimes/electron/src/main.ts" in args:
+        # The host runs on the engine's own program, as Node, so it is
+        # told apart by what it runs, before the engine's processes.
+        host = "app-runtimes/electron/src/" in args
+        if host and "app-runtimes/electron/src/main.ts" in args:
             name = "electron-host"
+        elif host:
+            name = "electron-host child"
+        elif exe.startswith(ENGINE):
+            name = f"engine {kind}"
         else:
             name = os.path.basename(exe) + ("" if kind == "main" else f" {kind}")
-        found[int(pid)] = (name, int(pss), exe.startswith(ENGINE) and kind != "renderer")
+        found[int(pid)] = (
+            name, int(pss), not host and exe.startswith(ENGINE) and kind != "renderer")
         COMMANDS[int(pid)] = args
     assert any(name.startswith("engine ") for name, _, _ in found.values()), (
         f"no process runs {ENGINE}: {sorted(set(n for n, _, _ in found.values()))}")

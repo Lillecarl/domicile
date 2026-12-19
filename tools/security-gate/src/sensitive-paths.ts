@@ -159,10 +159,10 @@ const SENSITIVE: readonly {
   },
   {
     glob: new Bun.Glob(
-      "platform/{app-runtimes/electron/src/{host-hand-offs,main,utility-process-child,uncaught-errors,electron/process},core/sandbox/src/{host-globals,run-graph,endowments}}.ts",
+      "platform/{app-runtimes/electron/src/{host-hand-offs,host-node-args,main,utility-process-child,uncaught-errors,electron/process},core/sandbox/src/{host-globals,run-graph,endowments}}.ts",
     ),
     kind: "host-power",
-    why: "The only files the gate lets hand host power on (the Electron host's host-hand-offs.ts, the sandbox's host-globals.ts), the only ones it lets import them (main.ts, utility-process-child.ts, run-graph.ts), or one they hand that power to: uncaught-errors.ts gets process, electron/process.ts the members written onto process (its methods run with process as this), run-graph.ts and endowments.ts the host's globals for the compartments. A change here can pass that power on with no policy entry the gate reads.",
+    why: "The only files the gate lets hand host power on (the Electron host's host-hand-offs.ts, the sandbox's host-globals.ts), the only ones it lets import them (main.ts, utility-process-child.ts, run-graph.ts), or one they hand that power to: uncaught-errors.ts gets process, electron/process.ts the members written onto process (its methods run with process as this), run-graph.ts and endowments.ts the host's globals for the compartments; host-node-args.ts decides what the host's children and the app's forks start as (the engine's program is Node only with ELECTRON_RUN_AS_NODE, else the browser, reading their arguments as its switches) and that they get the sandbox's loader. A change here can pass that power on with no policy entry the gate reads.",
   },
   {
     glob: new Bun.Glob(
@@ -198,11 +198,9 @@ const SENSITIVE: readonly {
     why: "It picks and unpacks the engine `stable` and the packages ship. They check only that engine-official.nix names engine-release.yml's release of this tree's series (engine-official-pinned.sh), so a change here could ship another tarball, such as a checked engine built beside unsigned code.",
   },
   {
-    glob: new Bun.Glob(
-      "{distro/nix/node.nix,distro/electron-host,distro/builder}",
-    ),
+    glob: new Bun.Glob("{distro/electron-host,distro/builder}"),
     kind: "build-config",
-    why: "It picks the node binary the packages ship and every Electron app's main process runs on, or starts the Electron host or the builder with the sandbox's loader: a change here could ship another binary or run them unsandboxed.",
+    why: "It starts the Electron host (on the engine's program, run as Node) or the builder with the sandbox's loader: a change here could run them on another binary or unsandboxed.",
   },
   {
     glob: new Bun.Glob("{.cargo/**,**/.cargo/**}"),

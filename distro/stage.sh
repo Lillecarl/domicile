@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
 # Lays out the `/usr` tree every distribution package is made from.
 #
-#   distro/stage.sh <binaries> <engine> <bun> <node> <workspace> <rev> <stage>
+#   distro/stage.sh <binaries> <engine> <bun> <workspace> <rev> <stage>
 #
 # - <binaries>: the Rust binaries `distro/binaries.sh` builds.
 # - <engine>: the engine release, unpacked: the directory holding `chrome`.
 # - <bun>: the bun binary the shell builder runs with. It also installs the
-# - <node>: the node binary `electron-host` runs Electron apps with.
 # - <workspace>: a checkout after `distro/build.sh`'s workspace build.
 # - <rev>: <workspace>'s commit, whose version the shipped packages carry,
 #   unless `DOMICILE_RELEASE=1`, when they carry their own.
@@ -30,17 +29,16 @@
 #   flake's build has not got.
 set -euo pipefail
 
-[ "$#" -eq 7 ] || {
-  echo "usage: stage.sh <binaries> <engine> <bun> <node> <workspace> <rev> <stage>" >&2
+[ "$#" -eq 6 ] || {
+  echo "usage: stage.sh <binaries> <engine> <bun> <workspace> <rev> <stage>" >&2
   exit 2
 }
 BINARIES="$1"
 ENGINE="$2"
 BUN="$3"
-NODE="$4"
-WORKSPACE="$5"
-REV="$6"
-STAGE="$7"
+WORKSPACE="$4"
+REV="$5"
+STAGE="$6"
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
@@ -55,7 +53,7 @@ shell_dir() { # name
 }
 APP_MODULES=(settings history)
 # The entry of each process the workspace ships: the builder's on Bun, the
-# Electron host's on Node.
+# Electron host's on the engine's Node.
 SANDBOXED=(
   tools/builder/src/main.ts
   platform/app-runtimes/electron/src/main.ts
@@ -93,7 +91,6 @@ for module in "${APP_MODULES[@]}"; do
   need "$WORKSPACE/apps/$module/.vite/app/$module.js" "built $module app"
 done
 need "$BUN" "bun"
-need "$NODE" "node"
 
 rm -rf "$STAGE"
 mkdir -p "$USR/bin" "$LIBEXEC/shells" "$LIBEXEC/app-modules"
@@ -122,7 +119,6 @@ fi
 "$ROOT/distro/version-file.sh" "$WORKSPACE" "$REV" >"$LIBEXEC/version"
 
 install -m 755 "$BUN" "$LIBEXEC/bun"
-install -m 755 "$NODE" "$LIBEXEC/node"
 install -m 755 "$ROOT/distro/builder" "$LIBEXEC/builder"
 install -m 755 "$ROOT/distro/electron-host" "$LIBEXEC/electron-host"
 

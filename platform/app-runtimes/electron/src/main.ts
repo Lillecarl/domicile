@@ -19,7 +19,10 @@ const main = async (argv: string[]) => {
   const { afterMain, beforeMain, electron, mirror, pkg } =
     await prepareApp(argv);
   serveModules(
-    { electron, "electron/main": electron },
+    {
+      electron,
+      "electron/main": electron,
+    },
     // Electron's fs without its asar reading, which Node's never has.
     { "original-fs": "node:fs" },
   );

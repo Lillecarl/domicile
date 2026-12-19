@@ -24,7 +24,7 @@
   outputs = { self, nixpkgs, bun2nix }:
     let
       system = "x86_64-linux";
-      pkgs = import nixpkgs { inherit system; overlays = [ (import ./distro/nix/bun.nix) (import ./distro/nix/node.nix) ]; };
+      pkgs = import nixpkgs { inherit system; overlays = [ (import ./distro/nix/bun.nix) ]; };
 
       workspace = import ./distro/nix/workspace.nix { inherit pkgs; };
       engine = import ./distro/nix/engine.nix { inherit pkgs; };
@@ -95,8 +95,9 @@
         # `[run] bun`), biome lints and formats. turbo comes from the lockfile
         # via `bun install`.
         bun
-        # The Electron host's runtime, which its tests run on too.
-        domicile-node
+        # The Electron host's tests: it runs on the engine's Node in an
+        # install, Node 26 here.
+        nodejs_26
         biome
         # For the engine release scripts (`platform/core/engine/build/update-engine-release.sh`,
         # `.github/scripts/engine-release-*.sh`) and `spike-iframe.sh`. In the

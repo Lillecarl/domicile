@@ -59,15 +59,9 @@ if [ "$1" = completions ]; then
 fi
 STUB
 
-ENGINE="$WORK/engine"
-mkdir -p "$ENGINE/locales"
-touch "$ENGINE/chrome" "$ENGINE/libdomicile_engine.so" "$ENGINE/locales/en-US.pak"
-chmod +x "$ENGINE/chrome"
-
-# stage.sh installs the workspace's modules with the bun it ships.
-BUN="$(command -v bun)" || { echo "SKIP: no bun to install the workspace with"; exit 77; }
-# And ships a node for electron-host.
-# The first node on PATH that is Node: `bun run` puts a node that is Bun first.
+# The engine's chrome runs as Node with ELECTRON_RUN_AS_NODE, which
+# electron-host runs on: a stand-in, with the first node on PATH that is Node
+# (`bun run` puts a node that is Bun first).
 NODE=""
 while read -r candidate; do
   if [ "$(basename "$(readlink -f "$candidate")")" != bun ]; then
@@ -75,7 +69,20 @@ while read -r candidate; do
     break
   fi
 done < <(type -ap node)
-[ -n "$NODE" ] || { echo "SKIP: no node for electron-host to run on"; exit 77; }
+[ -n "$NODE" ] || { echo "SKIP: no node for the engine's stand-in to run as"; exit 77; }
+ENGINE="$WORK/engine"
+mkdir -p "$ENGINE/locales"
+touch "$ENGINE/libdomicile_engine.so" "$ENGINE/locales/en-US.pak"
+cat >"$ENGINE/chrome" <<CHROME
+#!/bin/sh
+[ -n "\${ELECTRON_RUN_AS_NODE:-}" ] || { echo "the browser, not Node" >&2; exit 1; }
+# As the engine does, Node runs without it: a child needs it set again.
+exec env -u ELECTRON_RUN_AS_NODE "$NODE" "\$@"
+CHROME
+chmod +x "$ENGINE/chrome"
+
+# stage.sh installs the workspace's modules with the bun it ships.
+BUN="$(command -v bun)" || { echo "SKIP: no bun to install the workspace with"; exit 77; }
 
 # A bun workspace shaped like this repository's, installable offline: its
 # third-party packages are tarballs named by absolute path, which the staged
@@ -168,7 +175,7 @@ put "$WORKSPACE/platform/core/launch/Cargo.toml" ''
 STAGE="$WORK/stage"
 REV=0123456789abcdef0123456789abcdef01234567
 echo "a stage from complete inputs"
-if out="$("$STAGE_SH" "$BINARIES" "$ENGINE" "$BUN" "$NODE" "$WORKSPACE" "$REV" "$STAGE" 2>&1)"; then
+if out="$("$STAGE_SH" "$BINARIES" "$ENGINE" "$BUN" "$WORKSPACE" "$REV" "$STAGE" 2>&1)"; then
   ok "stage.sh succeeds"
 else
   fail "stage.sh succeeds" "$out"
@@ -221,16 +228,16 @@ echo "the builder runs the bundled bun against the bundled workspace, sandboxed"
 expect "the builder's command line" \
   "$(printf '%s\n%s' "$PRELOADED" "$LIBEXEC/workspace/tools/builder/src/main.ts --domicile $LIBEXEC/workspace --entry desk.tsx")" \
   "$("$LIBEXEC/builder" --entry desk.tsx 2>&1)"
-echo "electron-host runs the bundled node against the bundled workspace, sandboxed"
+echo "electron-host runs the engine as Node against the bundled workspace, sandboxed"
 expect "electron-host's command line" \
   "$(printf '%s\n%s' "$PRELOADED" "node $LIBEXEC/workspace/platform/app-runtimes/electron/src/main.ts /opt/Slack/resources -u")" \
   "$("$LIBEXEC/electron-host" /opt/Slack/resources -u 2>&1)"
 expect "the processes it starts with its options get the loader" \
   "$PRELOADED" \
   "$("$LIBEXEC/electron-host" --spawn 2>&1 | sed -n 2p)"
-[ -x "$LIBEXEC/node" ] && cmp -s "$NODE" "$LIBEXEC/node" &&
-  ok "the node electron-host runs on is installed" ||
-  fail "the node electron-host runs on is installed" "no $LIBEXEC/node, or not $NODE"
+[ ! -e "$LIBEXEC/node" ] &&
+  ok "no Node of its own is installed" ||
+  fail "no Node of its own is installed" "$LIBEXEC/node exists"
 expect "a graph for each process the workspace ships" \
   "$(printf '%s\n' platform/app-runtimes/electron/src/choose-file.ts platform/app-runtimes/electron/src/main.ts platform/app-runtimes/electron/src/safe-storage-password.ts platform/app-runtimes/electron/src/utility-process-child.ts tools/builder/src/main.ts)" \
   "$(cd "$LIBEXEC/workspace/sandbox-graphs" 2>&1 && find . -name '*.json' | sed 's|^\./||; s|\.json$||' | LC_ALL=C sort)"
@@ -262,7 +269,7 @@ expect "every package carries the commit's version" "0.0.0-alpha-0123456789ab" \
   "$(versions "$SHIPPED")"
 
 echo "a release ships the versions the workspace holds"
-if out="$(DOMICILE_RELEASE=1 "$STAGE_SH" "$BINARIES" "$ENGINE" "$BUN" "$NODE" "$WORKSPACE" "$REV" "$WORK/release" 2>&1)"; then
+if out="$(DOMICILE_RELEASE=1 "$STAGE_SH" "$BINARIES" "$ENGINE" "$BUN" "$WORKSPACE" "$REV" "$WORK/release" 2>&1)"; then
   expect "every package carries its own version" 0.0.0 \
     "$(versions "$WORK/release/usr/libexec/domicile/workspace")"
   expect "libexec/domicile/version names the version and commit" \
@@ -340,7 +347,7 @@ MODULES="$WORK/modules"
 # Marks these modules, which a second install would not have.
 put "$MODULES/given" given
 if out="$(DOMICILE_PREFIX="$FLAKE_OUT" DOMICILE_LINK_ENGINE=1 DOMICILE_WORKSPACE_MODULES="$MODULES" \
-  "$STAGE_SH" "$BINARIES" "$ENGINE" "$BUN" "$NODE" "$WORKSPACE" "$REV" "$WORK/flake" 2>&1)"; then
+  "$STAGE_SH" "$BINARIES" "$ENGINE" "$BUN" "$WORKSPACE" "$REV" "$WORK/flake" 2>&1)"; then
   FLAKE_TREE="$WORK/flake$FLAKE_OUT"
   [ -x "$FLAKE_TREE/bin/domicile" ] &&
     ok "the tree is under the prefix" ||
@@ -383,15 +390,12 @@ refused() { # what, needle, stage.sh arguments...
 
 mv "$BINARIES/domicile-app-host" "$WORK/held"
 refused "a missing binary is named" domicile-app-host \
-  "$BINARIES" "$ENGINE" "$BUN" "$NODE" "$WORKSPACE" "$REV"
+  "$BINARIES" "$ENGINE" "$BUN" "$WORKSPACE" "$REV"
 mv "$WORK/held" "$BINARIES/domicile-app-host"
-
-refused "a missing node is named" node \
-  "$BINARIES" "$ENGINE" "$BUN" "$WORK/no-node" "$WORKSPACE" "$REV"
 
 rm "$ENGINE/libdomicile_engine.so"
 refused "an engine without its library is named" libdomicile_engine.so \
-  "$BINARIES" "$ENGINE" "$BUN" "$NODE" "$WORKSPACE" "$REV"
+  "$BINARIES" "$ENGINE" "$BUN" "$WORKSPACE" "$REV"
 
 if [ "$FAILED" -gt 0 ]; then
   echo "$FAILED failed"

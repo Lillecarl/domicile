@@ -1,9 +1,10 @@
 #!/bin/sh
-# Runs an installed Electron app's main process on the desktop's engine:
-# with the node and workspace this package installs beside it. `domicile open
+# Runs an installed Electron app's main process on the desktop's engine: the
+# engine's own program, run as Electron's Node (ELECTRON_RUN_AS_NODE), with
+# the workspace this package installs beside it. `domicile open
 # --electron` runs it; the flake's `.#domicile` wraps it with its tools. Each
 # package runs in its own compartment (platform/core/sandbox), and the
 # processes it starts with Node's arguments get the loader too.
 here="$(dirname "$(readlink -f "$0")")"
-exec "$here/node" --import="$here/workspace/platform/core/sandbox/src/loader.ts" \
+ELECTRON_RUN_AS_NODE=1 exec "$here/engine/chrome" --import="$here/workspace/platform/core/sandbox/src/loader.ts" \
   "$here/workspace/platform/app-runtimes/electron/src/main.ts" "$@"

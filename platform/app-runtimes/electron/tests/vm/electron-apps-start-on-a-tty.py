@@ -86,8 +86,16 @@ def starts(entry, open, on_the_engine):
     # what the app said.
     tail = "\n".join(said.splitlines()[-30:])
     running = machine.execute("pgrep -a -u alice -f 'electron|element|slack' | cut -c1-160")[1]
+    # A host that died without a word was killed by a signal: the
+    # kernel names the instruction and the file it was in, such as
+    # a native module or the engine's own program.
+    crashes = machine.execute(
+        "journalctl -k -b --no-pager | grep -E 'traps:|segfault|general protection' "
+        "| tail -4 | cut -c1-240; coredumpctl list --no-pager 2>&1 | tail -4 | cut -c1-240"
+    )[1]
     assert steady, (
-        f"{entry} never held its window and host still for {STEADY}s:\n{tail}\nrunning:\n{running}"
+        f"{entry} never held its window and host still for {STEADY}s:\n{tail}\n"
+        f"running:\n{running}\ncrashes:\n{crashes}"
     )
     if on_the_engine:
         assert hosted, f"{entry} left the engine:\n{tail}\nrunning:\n{running}"

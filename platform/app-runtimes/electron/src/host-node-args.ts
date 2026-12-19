@@ -14,3 +14,13 @@ export const HOST_NODE_ARGS: readonly string[] = Object.freeze(
     option.startsWith("--import="),
   ),
 );
+
+/**
+ * What each child the host starts as itself needs in its environment: the
+ * engine's program runs as Node only with ELECTRON_RUN_AS_NODE
+ * (distro/electron-host), which it takes out of its own environment as it
+ * starts, as Electron's main and utility processes run without it.
+ */
+export const HOST_NODE_ENV: Readonly<Record<string, string>> = Object.freeze({
+  ELECTRON_RUN_AS_NODE: "1",
+});

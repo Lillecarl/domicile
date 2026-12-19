@@ -36,7 +36,7 @@ pkgs.stdenv.mkDerivation {
     DOMICILE_PREFIX="$out" \
       DOMICILE_LINK_ENGINE=1 \
       DOMICILE_WORKSPACE_MODULES=${workspace.shellModules} \
-      distro/stage.sh ${binaries}/bin ${engine} ${pkgs.bun}/bin/bun ${pkgs.domicile-node}/bin/node "$PWD" ${rev} "$TMPDIR/stage"
+      distro/stage.sh ${binaries}/bin ${engine} ${pkgs.bun}/bin/bun "$PWD" ${rev} "$TMPDIR/stage"
     mv "$TMPDIR/stage$out" "$out"
     # What `domicile trace` records the engine with. A distribution package
     # leaves it to the user to install.

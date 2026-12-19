@@ -75,7 +75,10 @@ if (modulePath === undefined) {
   // Electron's utility processes have no `net.WebSocket`.
   const electron = { net: createNet(undefined) };
   serveModules(
-    { electron, "electron/utility": electron },
+    {
+      electron,
+      "electron/utility": electron,
+    },
     { "original-fs": "node:fs" },
   );
   process.argv = [process.execPath, modulePath, ...args];

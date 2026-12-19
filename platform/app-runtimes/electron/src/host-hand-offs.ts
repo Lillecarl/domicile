@@ -8,6 +8,7 @@
 import type { EventEmitter } from "node:events";
 import { registerHooks } from "node:module";
 import { electronProcess } from "./electron/process.ts";
+import { HOST_NODE_ENV } from "./host-node-args.ts";
 import { keepRunningOnUncaughtErrors } from "./uncaught-errors.ts";
 
 /**
@@ -16,16 +17,59 @@ import { keepRunningOnUncaughtErrors } from "./uncaught-errors.ts";
  */
 const SERVED = Symbol.for("domicile.electron-host.served-modules");
 
+/**
+ * `child_process` as the app gets it: Node's, with Electron's `fork`, which
+ * starts its child as Node (Electron's lib/node/init wraps it so), adding
+ * HOST_NODE_ENV to the env the app gives it, or `process.env`: the engine's
+ * program is the browser without ELECTRON_RUN_AS_NODE. Made in the app's own
+ * module, outside every compartment, so the app holds Node's own functions,
+ * as its other built-ins: never the host's views of them, which would check
+ * the app's calls against the host's policy.
+ */
+const CHILD_PROCESS = [
+  'const childProcess = process.getBuiltinModule("node:child_process");',
+  `const asNode = ${JSON.stringify(HOST_NODE_ENV)};`,
+  "const fork = (modulePath, args, options) => {",
+  "  const [argv, given] = Array.isArray(args) ? [args, options] : [[], args ?? options];",
+  "  // Node's own fork reports arguments of the wrong type.",
+  '  if (given != null && (typeof given !== "object" || Array.isArray(given))) return childProcess.fork(modulePath, args, options);',
+  "  return childProcess.fork(modulePath, argv, {",
+  "    ...given,",
+  "    env: { ...(given?.env ?? process.env), ...asNode },",
+  "  });",
+  "};",
+  "module.exports = { ...childProcess, fork };",
+].join("\n");
+const CHILD_PROCESS_NAMES = new Set(["child_process", "node:child_process"]);
+
+/** A served module's URL, by its format and name. */
+const SERVED_URL = /^domicile-electron:(commonjs|module)\/(.+)$/;
+
 /** The URL a served module loads from, as `require` or `import` asks for it. */
 const servedUrl = (format: "commonjs" | "module", name: string) =>
   `domicile-electron:${format}/${encodeURIComponent(name)}`;
 
+/** The module that makes CHILD_PROCESS, which its other names load. */
+const CHILD_PROCESS_URL = servedUrl("commonjs", "child_process");
+
+/**
+ * `child_process` as `import` gets it: CHILD_PROCESS's module, so `require`
+ * and `import` get one `fork`, with Node's own names, each its member (its
+ * import of `node:child_process` goes to Node: see the resolve hook).
+ */
+const CHILD_PROCESS_ESM = [
+  `import served from ${JSON.stringify(CHILD_PROCESS_URL)};`,
+  'export * from "node:child_process";',
+  "export default served;",
+  "export const fork = served.fork;",
+].join("\n");
+
 /**
  * Answers the app's `require` and `import` of each of `modules`' names with
- * its object, as Electron's own `electron` module and its built-ins are
- * answered, through Node's module hooks; `aliases` send a name to one of
- * Node's own modules (`original-fs` to `node:fs`). The app's own
- * `module.registerHooks` chains after these.
+ * its object, and of `child_process` with CHILD_PROCESS, as Electron's own
+ * `electron` module and its built-ins are answered, through Node's module
+ * hooks; `aliases` send a name to one of Node's own modules (`original-fs` to
+ * `node:fs`). The app's own `module.registerHooks` chains after these.
  */
 export const serveModules = (
   modules: Readonly<Record<string, object>>,
@@ -38,13 +82,32 @@ export const serveModules = (
   });
   registerHooks({
     load: (url, context, next) => {
-      const match = /^domicile-electron:(commonjs|module)\/(.+)$/.exec(url);
+      const match = SERVED_URL.exec(url);
       const name = decodeURIComponent(match?.[2] ?? "");
       // Only what the resolve hook below sent here: any other URL is Node's.
-      if (match === null || !served.has(name)) {
+      if (
+        match === null ||
+        !(served.has(name) || CHILD_PROCESS_NAMES.has(name))
+      ) {
         return next(url, context);
       }
       const format = match[1];
+      if (url === CHILD_PROCESS_URL) {
+        return {
+          format: "commonjs",
+          shortCircuit: true,
+          source: CHILD_PROCESS,
+        };
+      } else if (CHILD_PROCESS_NAMES.has(name)) {
+        return format === "commonjs"
+          ? {
+              format: "commonjs",
+              shortCircuit: true,
+              // One module, whichever name asks: one `fork`.
+              source: `module.exports = require(${JSON.stringify(CHILD_PROCESS_URL)});`,
+            }
+          : { format: "module", shortCircuit: true, source: CHILD_PROCESS_ESM };
+      }
       const value = `process[Symbol.for(${JSON.stringify(SERVED.description)})](${JSON.stringify(name)})`;
       // Each member its own export, by its name as a string, whatever it is.
       const members = Object.keys(served.get(name) ?? {})
@@ -74,9 +137,14 @@ export const serveModules = (
     },
     resolve: (specifier, context, next) => {
       const alias = named.get(specifier);
-      if (alias !== undefined) {
+      if (SERVED_URL.test(context.parentURL ?? "")) {
+        // A served module's own: CHILD_PROCESS_URL, or Node's child_process.
+        return SERVED_URL.test(specifier)
+          ? { shortCircuit: true, url: specifier }
+          : next(specifier, context);
+      } else if (alias !== undefined) {
         return next(alias, context);
-      } else if (served.has(specifier)) {
+      } else if (served.has(specifier) || CHILD_PROCESS_NAMES.has(specifier)) {
         return {
           shortCircuit: true,
           url: servedUrl(

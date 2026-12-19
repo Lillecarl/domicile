@@ -81,7 +81,7 @@ import { createWebSocket } from "./electron/web-socket.ts";
 import { connectEngine, connectEngineWhenUp } from "./engine.ts";
 import type { Environment } from "./environment.ts";
 import { readEnvironment } from "./environment.ts";
-import { HOST_NODE_ARGS } from "./host-node-args.ts";
+import { HOST_NODE_ARGS, HOST_NODE_ENV } from "./host-node-args.ts";
 import { Priority, say } from "./journal.ts";
 import { connectLoginManager } from "./login-manager.ts";
 import { mirrorResources } from "./mirror.ts";
@@ -172,7 +172,7 @@ export const prepareApp = async ([
       relaunch: (relaunchArgs) => {
         spawn(host[0] as string, [...host.slice(1), ...relaunchArgs], {
           // biome-ignore lint/style/noProcessEnv: a relaunch runs as this host did
-          env: process.env,
+          env: { ...process.env, ...HOST_NODE_ENV },
           stdio: ["ignore", "inherit", "inherit"],
         }).unref();
       },

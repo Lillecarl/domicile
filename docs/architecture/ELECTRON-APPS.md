@@ -94,9 +94,14 @@ domicile open --electron claude-desktop.desktop [-- <its Exec>]
 
 ### The main process: `electron-host`
 
-A bun workspace package, `platform/app-runtimes/electron`, run by Node: the
-`node` Domicile ships beside `bun` (`.#domicile-node`, upstream's build), with
-its own type stripping, so the host's sources run as they are.
+A bun workspace package, `platform/app-runtimes/electron`, run by the
+engine's Node: `electron-host` starts the engine's `chrome` with
+`ELECTRON_RUN_AS_NODE=1`, as Electron's binary runs as Node. That is
+Electron's Node, on the engine's V8, so its code pages are shared with the
+engine, and Domicile ships no Node of its own. The engine takes the variable
+out of the environment before Node starts, so the app sees Electron's main
+process; the host sets it again on the processes it starts itself. Node's
+own type stripping runs the host's sources as they are.
 
 - Mirrors the install's `resources/` into
   `$XDG_CACHE_HOME/domicile/electron/<key>/`: every `*.asar` extracted to a
@@ -118,13 +123,16 @@ its own type stripping, so the host's sources run as they are.
   `uncaughtException` or `unhandledRejection` handler takes it instead.
 - Native modules load as they are. N-API is runtime-independent, and every
   native module in the apps inspected (below) is N-API.
-- `utilityProcess.fork()` is a child process of the same Node, started with
-  the host's Node options, so the sandbox's loader too. Its module
+- `utilityProcess.fork()` is a child process of the same engine Node,
+  started with the host's Node options, so the sandbox's loader too. Its module
   gets `process.parentPort`, and `MessageChannelMain` ports sent with a
   message carry structured clones over the child's IPC channel. Messages
   wait until the module has loaded, so one sent right after `fork` is not
   lost. The child lives until it exits or the app kills it, and goes with the
   host. Its `require("electron")` gets Electron's `net` (no `WebSocket`).
+- `child_process` is served to the app as a copy of Node's whose `fork`
+  adds `ELECTRON_RUN_AS_NODE`, as Electron's does, so a fork of
+  `process.execPath` is Node, not the browser.
 - SES lets a function's own `apply` and `call` be set (VS Code's
   `Object.assign(fn, { apply, call })`), as it lets `bind` be.
 - **Quirks table:** per-app overrides inside the package, keyed by the
@@ -871,8 +879,8 @@ and fails on a crash or on Element leaving the engine.
 ### Phase 2: Node in the page
 
 The engine embeds Node in the page processes of apps that ask for it, as
-Electron does. The main process moves from Domicile's stock Node to the
-same Node, so both sides load one build of each native module.
+Electron does. The main process runs on the same Node, so both sides load
+one build of each native module.
 
 Electron's `main` is on Chromium 160.0.8158.0, three builds from the
 engine's 160.0.8155.0, with Node v26.13.1. So the engine takes Electron's
@@ -889,9 +897,8 @@ Node as Electron builds it, rather than porting a Node to this V8:
    loop, as Electron's `NodeBindings` does. Every other page stays
    sandboxed and Node-free. `require("electron")` in the page is the
    existing preload surface.
-3. **The main process on that Node.** `electron-host` runs on the engine's
-   Node instead of the stock one, so a native module loads once for both
-   sides.
+3. **The main process on that Node.** Done: `electron-host` runs the
+   engine as Node (above).
 4. **`<webview>` in Electron pages**, as Zulip uses it, over the guests the
    engine already has.
 5. **App by app:** Joplin, Teams for Linux, Zulip and Signal, each leaving

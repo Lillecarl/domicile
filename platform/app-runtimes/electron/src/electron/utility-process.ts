@@ -8,7 +8,7 @@ import { spawn } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { constants } from "node:os";
 import type { Readable } from "node:stream";
-import { HOST_NODE_ARGS } from "../host-node-args.ts";
+import { HOST_NODE_ARGS, HOST_NODE_ENV } from "../host-node-args.ts";
 import type { ChildProcessGoneDetails } from "./app.ts";
 import type { MessagePortMain } from "./message-port-main.ts";
 import { createLinkedPorts } from "./message-port-main.ts";
@@ -99,7 +99,7 @@ export class UtilityProcess extends EventEmitter {
         cwd: options.cwd,
         // No env inherits the host's, as Electron's default does.
         // biome-ignore lint/style/noProcessEnv: the app's environment, which Electron's utility processes inherit
-        env: options.env ?? process.env,
+        env: { ...(options.env ?? process.env), ...HOST_NODE_ENV },
         // Structured clone, as Electron's ports carry.
         serialization: "advanced",
         stdio: stdioOf(options.stdio ?? "inherit"),

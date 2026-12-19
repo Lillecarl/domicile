@@ -49,14 +49,15 @@
       "{}": {
         "files": {
           "scripts/electron-surface.ts": 1,
-          "src/desktop.ts": 10,
+          "src/desktop.ts": 12,
           "src/electron/browser-window.ts": 1,
-          "src/electron/utility-process.ts": 2,
+          "src/electron/utility-process.ts": 1,
+          "src/host-hand-offs.node-test.ts": 1,
           "src/host-hand-offs.ts": 4,
           "src/host-node-args.node-test.ts": 1,
           "src/run-app.ts": 2
         },
-        "why": "Hands an Electron app its environment: the app's own process.env, passed whole to the windows and utility processes it starts, as Electron does (browser-window.ts, utility-process.ts, run-app.ts), and inherited by the relaunch and the programs the runtime starts on the desktop: domicile, wl-copy, wl-paste, xdg-mime, xdg-settings and systemd-inhibit (desktop.ts, run-app.ts's idle inhibitor), and its own choose-file.ts and safe-storage-password.ts (desktop.ts), which find the session's tools, buses and settings through it. scripts/electron-surface.ts (maintenance only) runs tar, which finds gzip on PATH. host-hand-offs.ts gives the app's process Electron's members (Object.assign onto process: electron/process.ts's in the main process; type and parentPort in a utility process) and hands process to keepRunningOnUncaughtErrors, which only listens for its uncaught-error events. host-hand-offs.ts also adds one read-only, non-enumerable Symbol.for member to process for serveModules' load hook (see exposesHost). host-node-args.node-test.ts starts Node with the test's own environment."
+        "why": "Hands an Electron app its environment: the app's own process.env, passed whole to the windows and utility processes it starts, as Electron does (browser-window.ts, utility-process.ts, run-app.ts), and inherited by the relaunch and the programs the runtime starts on the desktop: domicile, wl-copy, wl-paste, xdg-mime, xdg-settings and systemd-inhibit (desktop.ts, run-app.ts's idle inhibitor), and its own choose-file.ts and safe-storage-password.ts (desktop.ts), which find the session's tools, buses and settings (the sandbox's among them) through it, each with ELECTRON_RUN_AS_NODE added (host-node-args.ts's HOST_NODE_ENV), which makes the engine's program Node. host-hand-offs.ts serves the app child_process: Node's own, whose fork adds ELECTRON_RUN_AS_NODE to the env the app gives it (or process.env), as Electron's fork does. scripts/electron-surface.ts (maintenance only) runs tar, which finds gzip on PATH. host-hand-offs.ts gives the app's process Electron's members (Object.assign onto process: electron/process.ts's in the main process; type and parentPort in a utility process) and hands process to keepRunningOnUncaughtErrors, which only listens for its uncaught-error events. host-hand-offs.ts also adds one read-only, non-enumerable Symbol.for member to process for serveModules' load hook (see exposesHost). host-node-args.node-test.ts starts Node with the test's own environment, and host-hand-offs.node-test.ts with ELECTRON_RUN_AS_NODE added."
       },
       "DBUS_SESSION_BUS_ADDRESS": {
         "files": {
@@ -217,9 +218,10 @@
       },
       "import { it } from \"node:test\";": {
         "files": {
+          "src/host-hand-offs.node-test.ts": 1,
           "src/host-node-args.node-test.ts": 1
         },
-        "why": "Node's test runner, in the host-node-args test that runs under Node (`node --test`), as the host does: it runs this file's test only. Not in the desktop."
+        "why": "Node's test runner, in the host-node-args and host-hand-offs tests that run under Node (`node --test`), as the host does: each runs its file's test only. Not in the desktop."
       },
       "import(modulePath)": {
         "files": {
@@ -233,11 +235,11 @@
         },
         "why": "Loads the Electron app's main script, named by its package.json, from the app's own files."
       },
-      "registerHooks({ load: (url, context, next) => { const match = /^domicile-electron:(commonjs|module)\\/(.+)$/.exec(url); const name = decodeURIComponent(match?.[2] ?? \"\"); // Only what the resolve hook below sent here: any other URL is Node's. if (match === null || !served.has(name)) { return next(url, context); } const format = match[1]; const value = `process[Symbol.for(${JSON.stringify(SERVED.description)})](${JSON.stringify(name)})`; // Each member its own export, by its name as a string, whatever it is. const members = Object.keys(served.get(name) ?? {}) .filter((key) => key !== \"default\") .map((key, index) => ({ key: JSON.stringify(key), local: `m${index}`, })); return format === \"commonjs\" ? { format: \"commonjs\", shortCircuit: true, source: `module.exports = ${value};`, } : { format: \"module\", shortCircuit: true, source: [ `const served = ${value};`, \"export default served;\", ...members.map( ({ key, local }) => `const ${local} = served[${key}];`, ), `export { ${members.map(({ key, local }) => `${local} as ${key}`).join(\", \")} };`, ].join(\"\\n\"), }; }, resolve: (specifier, context, next) => { const alias = named.get(specifier); if (alias !== undefined) { return next(alias, context); } else if (served.has(specifier)) { return { shortCircuit: true, url: servedUrl( context.conditions.includes(\"require\") ? \"commonjs\" : \"module\", specifier, ), }; } else { return next(specifier, context); } }, })": {
+      "registerHooks({ load: (url, context, next) => { const match = SERVED_URL.exec(url); const name = decodeURIComponent(match?.[2] ?? \"\"); // Only what the resolve hook below sent here: any other URL is Node's. if ( match === null || !(served.has(name) || CHILD_PROCESS_NAMES.has(name)) ) { return next(url, context); } const format = match[1]; if (url === CHILD_PROCESS_URL) { return { format: \"commonjs\", shortCircuit: true, source: CHILD_PROCESS, }; } else if (CHILD_PROCESS_NAMES.has(name)) { return format === \"commonjs\" ? { format: \"commonjs\", shortCircuit: true, // One module, whichever name asks: one `fork`. source: `module.exports = require(${JSON.stringify(CHILD_PROCESS_URL)});`, } : { format: \"module\", shortCircuit: true, source: CHILD_PROCESS_ESM }; } const value = `process[Symbol.for(${JSON.stringify(SERVED.description)})](${JSON.stringify(name)})`; // Each member its own export, by its name as a string, whatever it is. const members = Object.keys(served.get(name) ?? {}) .filter((key) => key !== \"default\") .map((key, index) => ({ key: JSON.stringify(key), local: `m${index}`, })); return format === \"commonjs\" ? { format: \"commonjs\", shortCircuit: true, source: `module.exports = ${value};`, } : { format: \"module\", shortCircuit: true, source: [ `const served = ${value};`, \"export default served;\", ...members.map( ({ key, local }) => `const ${local} = served[${key}];`, ), `export { ${members.map(({ key, local }) => `${local} as ${key}`).join(\", \")} };`, ].join(\"\\n\"), }; }, resolve: (specifier, context, next) => { const alias = named.get(specifier); if (SERVED_URL.test(context.parentURL ?? \"\")) { // A served module's own: CHILD_PROCESS_URL, or Node's child_process. return SERVED_URL.test(specifier) ? { shortCircuit: true, url: specifier } : next(specifier, context); } else if (alias !== undefined) { return next(alias, context); } else if (served.has(specifier) || CHILD_PROCESS_NAMES.has(specifier)) { return { shortCircuit: true, url: servedUrl( context.conditions.includes(\"require\") ? \"commonjs\" : \"module\", specifier, ), }; } else { return next(specifier, context); } }, })": {
         "files": {
           "src/host-hand-offs.ts": 1
         },
-        "why": "host-hand-offs.ts registers Node's module hooks, as Electron answers its own modules: the resolve hook sends electron, electron/main and electron/utility to a domicile-electron: URL and original-fs to node:fs; the load hook answers only those served names, with source built in the hook from the served object's own key names, each JSON-quoted, which reads the object from process. Every other specifier and URL goes to Node's own next resolver and loader unchanged, so no text from the app or a file runs here."
+        "why": "host-hand-offs.ts registers Node's module hooks, as Electron answers its own modules: the resolve hook sends electron, electron/main, electron/utility, child_process and node:child_process to a domicile-electron: URL and original-fs to node:fs; the load hook answers only those served names. For the served objects, its source is built in the hook from the served object's own key names, each JSON-quoted, which reads the object from process. For child_process, its source is fixed text in host-hand-offs.ts (CHILD_PROCESS, with HOST_NODE_ENV JSON-quoted): Node's own child_process (process.getBuiltinModule), with a fork that adds HOST_NODE_ENV to the env the app gives it, as Electron's fork does, made in the app's module, outside every compartment, so the app holds Node's functions and never the host's checked views of them; a served module's own imports go to domicile-electron: URLs back to this load hook (which still answers only served names), and anything else (node:child_process, for its names) to Node, without aliases. Every other specifier and URL goes to Node's own next resolver and loader unchanged, so no text from the app or a file runs here."
       }
     },
     "native": {
@@ -346,10 +348,11 @@
         "files": {
           "src/desktop.ts": 2,
           "src/electron/utility-process.ts": 1,
+          "src/host-hand-offs.node-test.ts": 1,
           "src/host-node-args.node-test.ts": 1,
           "src/run-app.ts": 1
         },
-        "why": "Always this runtime's own executable (process.execPath: node), started with the host's --import options as host-node-args.ts copied them at start (the sandbox's loader), never a program the app picks: src/run-app.ts starts the runtime again on relaunch; src/desktop.ts runs two of this package's own scripts, choose-file.ts (the file-chooser portal) and safe-storage-password.ts (the app's safeStorage password from the Secret Service); src/electron/utility-process.ts runs an app's utility-process script in it, as Electron does. A utility process also gets the execArgv the app passes to utilityProcess.fork, after the host's."
+        "why": "Always this runtime's own executable (process.execPath: the engine's program, Node only with ELECTRON_RUN_AS_NODE, which each start here adds), started with the host's --import options as host-node-args.ts copied them at start (the sandbox's loader), never a program the app picks: src/run-app.ts starts the runtime again on relaunch; src/desktop.ts runs two of this package's own scripts, choose-file.ts (the file-chooser portal) and safe-storage-password.ts (the app's safeStorage password from the Secret Service); src/electron/utility-process.ts runs an app's utility-process script in it, as Electron does. A utility process also gets the execArgv the app passes to utilityProcess.fork, after the host's. host-hand-offs.ts serves the app Node's child_process (all of it, as the app has it on Electron) with a fork whose child gets ELECTRON_RUN_AS_NODE, as Electron's does (its execPath and execArgv are the app's to pass, as in Node). host-node-args.node-test.ts and host-hand-offs.node-test.ts start Node, and the latter forks a shell script standing in for it."
       },
       "domicile": {
         "files": {

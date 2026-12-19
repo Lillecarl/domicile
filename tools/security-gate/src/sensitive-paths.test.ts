@@ -225,19 +225,25 @@ describe("sensitivePathFindings", () => {
     ).toEqual(["distro/nix/engine.nix", "platform/core/engine/engine-pin.nix"]);
   });
 
-  it("flags a change to what picks the shipped node or starts a process with the sandbox's loader", () => {
+  it("flags a change to what starts a process with the sandbox's loader", () => {
     expect(
       sensitivePathFindings([
-        { path: "distro/nix/node.nix" },
         { path: "distro/electron-host" },
         { path: "distro/builder" },
         { path: "distro/stage.sh" },
       ]).map((finding) => finding.path),
-    ).toEqual([
-      "distro/nix/node.nix",
-      "distro/electron-host",
-      "distro/builder",
-    ]);
+    ).toEqual(["distro/electron-host", "distro/builder"]);
+  });
+
+  it("flags a change to what the Electron host's children start as", () => {
+    expect(
+      sensitivePathFindings([
+        { path: "platform/app-runtimes/electron/src/host-node-args.ts" },
+        {
+          path: "platform/app-runtimes/electron/src/host-hand-offs.node-test.ts",
+        },
+      ]).map((finding) => finding.path),
+    ).toEqual(["platform/app-runtimes/electron/src/host-node-args.ts"]);
   });
 
   it("lets a change to code-quality configuration through", () => {

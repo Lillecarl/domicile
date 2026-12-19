@@ -23,7 +23,7 @@ import type {
 import type { NotificationsBus } from "./electron/notification.ts";
 import type { SafeStoragePassword } from "./electron/safe-storage.ts";
 import type { Run } from "./electron/shell.ts";
-import { HOST_NODE_ARGS } from "./host-node-args.ts";
+import { HOST_NODE_ARGS, HOST_NODE_ENV } from "./host-node-args.ts";
 
 /** A program the runtime runs that it has no reason to run. */
 const refused = (program: string | undefined) =>
@@ -280,6 +280,8 @@ export const chooseFileSync = (
     options,
   );
   const child = spawnSync(program, args, {
+    // biome-ignore lint/style/noProcessEnv: the session's own (the sandbox's settings too), run as Node
+    env: { ...process.env, ...HOST_NODE_ENV },
     stdio: ["ignore", "pipe", "pipe"],
   });
   if (child.status !== 0) {
@@ -317,6 +319,8 @@ export const safeStoragePasswordSync = (
     application,
   );
   const child = spawnSync(program, args, {
+    // biome-ignore lint/style/noProcessEnv: the session's own (the sandbox's settings too), run as Node
+    env: { ...process.env, ...HOST_NODE_ENV },
     stdio: ["ignore", "pipe", "pipe"],
   });
   if (child.status !== 0) {

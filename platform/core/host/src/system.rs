@@ -1525,9 +1525,32 @@ impl System {
                         }
                     }
                 };
+                let end = {
+                    let (tell, running) = (system.tell.clone(), Arc::downgrade(&system.running));
+                    move |error: &SystemError| {
+                        let Some(running) = running.upgrade() else {
+                            return;
+                        };
+                        let mut running = running.lock().unwrap();
+                        if !matches!(running.get(&id), Some(Running::Listening(_))) {
+                            return;
+                        }
+                        // Dropped on another thread: dropping gives the seat
+                        // back, which waits for the claim this break may race.
+                        if let Some(listener) = running.remove(&id) {
+                            thread::spawn(move || drop(listener));
+                        }
+                        tell(HostMessage::SystemEnd {
+                            id,
+                            end: SystemEnd::Failed {
+                                error: error.clone(),
+                            },
+                        });
+                    }
+                };
                 let listener = system
                     .screen_keyboard
-                    .listen(Arc::new(hear.clone()), claim)
+                    .listen(Arc::new(hear.clone()), Arc::new(end), claim)
                     .map_err(Failure::Said)?;
                 // A page hears the editor at once, even none, so it need not
                 // wait for a change.

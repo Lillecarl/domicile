@@ -3073,7 +3073,7 @@ pub enum SystemRequest {
     /// together: delete `delete`'s bytes before and after the cursor, commit
     /// `commit`, then show `preedit`. Answered with [`SystemReply::Set`];
     /// [`SystemErrorKind::NotFound`] when no page holds
-    /// [`SystemRequest::ScreenKeyboard`].
+    /// [`SystemRequest::ScreenKeyboard`] or no editor takes its text.
     ScreenKeyboardInput {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         preedit: Option<Preedit>,

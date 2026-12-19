@@ -336,7 +336,8 @@ export type System = {
   /**
    * Type into the editor `screenKeyboard` hears: delete around the cursor,
    * commit text, then show a preedit, together. Fails
-   * {@link SystemErrorKind.NotFound} when no page is the keyboard.
+   * {@link SystemErrorKind.NotFound} when no page is the keyboard or no
+   * editor takes its text.
    */
   typeOnScreen: (typed: ScreenTyping) => Promise<Result<"set", SystemError>>;
   /**

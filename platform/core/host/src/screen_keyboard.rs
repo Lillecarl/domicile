@@ -11,7 +11,9 @@ use domicile_protocol::{Preedit, SystemError, SystemEvent, TextField};
 use crate::fanout::{Fanout, Hear, Listener};
 
 /// Takes the seat's input method for the on-screen keyboard (`true`) or gives
-/// it back (`false`). Fails when another input method holds the seat.
+/// it back (`false`). Taking it fails when another input method holds the
+/// seat or the compositor's stand-in would not connect; giving it back never
+/// fails.
 pub type Claim = Arc<dyn Fn(bool) -> Result<(), SystemError> + Send + Sync>;
 
 /// Types what a page's keyboard sends into the focused editor.
@@ -36,6 +38,10 @@ pub enum Typed {
 #[derive(Clone, Default)]
 pub struct ScreenKeyboard {
     fields: Fanout<TextField>,
+    breaks: Fanout<SystemError>,
+    /// Held while a page claims or gives back the seat, apart from `shared`:
+    /// a claim waits for the compositor, which takes `shared` to tell a field.
+    claiming: Arc<Mutex<()>>,
     shared: Arc<Mutex<Shared>>,
 }
 
@@ -62,30 +68,38 @@ impl ScreenKeyboard {
         self.shared.lock().unwrap().pages > 0
     }
 
-    /// Calls `hear` with each editor until the [`Listener`] drops. The first
-    /// page claims the seat's input method through `claim`, and the last to
-    /// drop gives it back.
+    /// The compositor's stand-in broke: every page's call ends with `error`.
+    /// The compositor calls this.
+    pub fn broke(&self, error: SystemError) {
+        self.breaks.send(&error);
+    }
+
+    /// Calls `hear` with each editor, and `end` if the stand-in breaks, until
+    /// the [`Listener`] drops. The first page claims the seat's input method
+    /// through `claim`, and the last to drop gives it back.
     pub(crate) fn listen(
         &self,
         hear: Hear<TextField>,
+        end: Hear<SystemError>,
         claim: Claim,
     ) -> Result<Listener, SystemError> {
-        // Under the lock, so two pages starting at once claim once.
-        {
-            let mut shared = self.shared.lock().unwrap();
-            if shared.pages == 0 {
-                claim(true)?;
-            }
-            shared.pages += 1;
+        // So two pages starting at once claim once.
+        let claiming = self.claiming.lock().unwrap();
+        if self.shared.lock().unwrap().pages == 0 {
+            claim(true)?;
         }
-        let hearing = self.fields.listen(hear);
-        let shared = Arc::clone(&self.shared);
+        self.shared.lock().unwrap().pages += 1;
+        drop(claiming);
+        let hearing = (self.fields.listen(hear), self.breaks.listen(end));
+        let (claiming, shared) = (Arc::clone(&self.claiming), Arc::clone(&self.shared));
         Ok(Listener::stopping(move || {
             drop(hearing);
+            let _claiming = claiming.lock().unwrap();
             let mut shared = shared.lock().unwrap();
             shared.pages -= 1;
             if shared.pages == 0 {
                 shared.field = TextField::default();
+                drop(shared);
                 claim(false).expect("giving the seat back is never refused");
             }
         }))
@@ -122,10 +136,10 @@ mod tests {
         let keyboard = ScreenKeyboard::default();
         let (claim, claims) = counting();
         let first = keyboard
-            .listen(Arc::new(|_| {}), Arc::clone(&claim))
+            .listen(Arc::new(|_| {}), Arc::new(|_| {}), Arc::clone(&claim))
             .unwrap();
         let second = keyboard
-            .listen(Arc::new(|_| {}), Arc::clone(&claim))
+            .listen(Arc::new(|_| {}), Arc::new(|_| {}), Arc::clone(&claim))
             .unwrap();
         assert!(keyboard.held());
         drop(first);
@@ -144,8 +158,40 @@ mod tests {
                 message: "another input method holds the seat".into(),
             })
         });
-        assert!(keyboard.listen(Arc::new(|_| {}), refuse).is_err());
+        assert!(keyboard
+            .listen(Arc::new(|_| {}), Arc::new(|_| {}), refuse)
+            .is_err());
         assert!(!keyboard.held());
+    }
+
+    #[test]
+    fn a_broken_stand_in_ends_every_page() {
+        let keyboard = ScreenKeyboard::default();
+        let (claim, _) = counting();
+        let ended = Arc::new(Mutex::new(Vec::new()));
+        let listeners: Vec<Listener> = (0..2)
+            .map(|_| {
+                let ended = Arc::clone(&ended);
+                keyboard
+                    .listen(
+                        Arc::new(|_| {}),
+                        Arc::new(move |error: &SystemError| {
+                            ended.lock().unwrap().push(error.message.clone());
+                        }),
+                        Arc::clone(&claim),
+                    )
+                    .unwrap()
+            })
+            .collect();
+        keyboard.broke(SystemError {
+            kind: SystemErrorKind::Other,
+            message: "lost its connection".into(),
+        });
+        assert_eq!(
+            *ended.lock().unwrap(),
+            vec!["lost its connection", "lost its connection"]
+        );
+        drop(listeners);
     }
 
     #[test]
@@ -159,6 +205,7 @@ mod tests {
                 Arc::new(move |_| {
                     counter.fetch_add(1, Ordering::SeqCst);
                 }),
+                Arc::new(|_| {}),
                 claim,
             )
             .unwrap();

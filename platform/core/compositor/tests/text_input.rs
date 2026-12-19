@@ -1193,6 +1193,11 @@ fn keyboard_field_that(
 
 /// Types `commit` with the on-screen keyboard under `id`.
 fn type_on_screen(chrome: &mut test_chrome::Chrome, id: u32, commit: &str) {
+    assert_eq!(typed_on_screen(chrome, id, commit), SystemReply::Set);
+}
+
+/// The answer to typing `commit` with the on-screen keyboard under `id`.
+fn typed_on_screen(chrome: &mut test_chrome::Chrome, id: u32, commit: &str) -> SystemReply {
     chrome
         .say(&ChromeMessage::SystemRequest {
             id,
@@ -1206,13 +1211,30 @@ fn type_on_screen(chrome: &mut test_chrome::Chrome, id: u32, commit: &str) {
     let replied = chrome
         .wait_for(|message| matches!(message, HostMessage::SystemReply { id: of, .. } if *of == id))
         .expect("a system call is answered");
-    assert_eq!(
-        replied,
-        HostMessage::SystemReply {
-            id,
-            reply: SystemReply::Set
-        }
+    let HostMessage::SystemReply { reply, .. } = replied else {
+        unreachable!("the wait matched on this variant")
+    };
+    reply
+}
+
+/// Text typed with no page as the keyboard, or with no editor to take it,
+/// fails `NotFound`, so the page knows it reached nothing.
+#[test]
+fn the_screen_keyboard_says_when_no_editor_takes_its_text() {
+    let compositor = Compositor::started_with(A_DESK);
+    let mut chrome = compositor.chrome();
+    let not_found = |reply: &SystemReply| matches!(reply, SystemReply::Failed { error } if error.kind == SystemErrorKind::NotFound);
+
+    let before = typed_on_screen(&mut chrome, 6, "hi");
+    assert!(
+        not_found(&before),
+        "with no page as the keyboard: {before:?}"
     );
+
+    let none = the_screen_keyboard(&mut chrome, &compositor, 7);
+    assert!(!none.enabled, "no editor has the keyboard yet: {none:?}");
+    let unfocused = typed_on_screen(&mut chrome, 8, "hi");
+    assert!(not_found(&unfocused), "with no editor: {unfocused:?}");
 }
 
 /// The page's keyboard hears the focused window's field and types into it.

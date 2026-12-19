@@ -12,14 +12,15 @@
 //! - what a page types goes to the editor as delete-surrounding, commit and
 //!   preedit, then `commit`.
 //!
-//! It never grabs the keyboard, so a hardware keyboard types as it did, and
-//! the browser's keys never wait for it.
+//! It never grabs the keyboard, so a hardware keyboard keeps typing, and the
+//! browser's keys never wait for it. When its connection breaks, the pages'
+//! calls end with the error.
 
 use std::io;
 use std::os::unix::net::UnixStream;
 use std::sync::Arc;
 
-use domicile_protocol::{Preedit, Surrounding, TextField};
+use domicile_protocol::{Preedit, Surrounding, SystemError, SystemErrorKind, TextField};
 use smithay::reexports::calloop::{
     generic::Generic, Interest, LoopHandle, Mode, PostAction, RegistrationToken,
 };
@@ -79,10 +80,7 @@ impl ScreenKeyboard {
         let source = handle
             .insert_source(
                 Generic::new(fd, Interest::READ, Mode::Level),
-                |_, _, data: &mut CalloopData| {
-                    data.state.hear_the_screen_keyboard();
-                    Ok(PostAction::Continue)
-                },
+                |_, _, data: &mut CalloopData| Ok(data.state.hear_the_screen_keyboard()),
             )
             .map_err(|err| io::Error::other(err.error))?;
         debug!("the on-screen keyboard's input method connected");
@@ -101,27 +99,33 @@ impl ScreenKeyboard {
     }
 
     /// Reads what the compositor sent the stand-in, and returns the editor at
-    /// each `done` since the last read.
-    fn hear(&mut self) -> Vec<TextField> {
+    /// each `done` since the last read, or why the connection broke.
+    fn hear(&mut self) -> Result<Vec<TextField>, String> {
         if let Some(guard) = self.queue.prepare_read() {
-            if let Err(err) = guard.read() {
-                if !matches!(&err, wayland_client::backend::WaylandError::Io(io) if io.kind() == io::ErrorKind::WouldBlock)
-                {
-                    tracing::error!(%err, "the on-screen keyboard's input method lost its connection");
-                }
+            match guard.read() {
+                Ok(_) => {}
+                Err(wayland_client::backend::WaylandError::Io(io))
+                    if io.kind() == io::ErrorKind::WouldBlock => {}
+                Err(err) => return Err(format!("lost its connection: {err}")),
             }
         }
-        if let Err(err) = self.queue.dispatch_pending(&mut self.stand_in) {
-            tracing::error!(%err, "the on-screen keyboard's input method could not read its events");
-        }
+        self.queue
+            .dispatch_pending(&mut self.stand_in)
+            .map_err(|err| format!("could not read its events: {err}"))?;
         let handle = self.queue.handle();
         self.stand_in.set_up(&handle);
         self.flush();
-        std::mem::take(&mut self.stand_in.heard)
+        Ok(std::mem::take(&mut self.stand_in.heard))
     }
 
-    /// Sends what a page typed to the active editor, applied together.
-    fn send(&mut self, preedit: Option<Preedit>, commit: Option<String>, delete: Option<[u32; 2]>) {
+    /// Sends what a page typed to the active editor, applied together, or
+    /// says that no editor is active.
+    fn send(
+        &mut self,
+        preedit: Option<Preedit>,
+        commit: Option<String>,
+        delete: Option<[u32; 2]>,
+    ) -> Result<(), String> {
         let StandIn {
             input_method: Some(input_method),
             active: true,
@@ -129,8 +133,7 @@ impl ScreenKeyboard {
             ..
         } = &self.stand_in
         else {
-            debug!("the on-screen keyboard typed with no editor active; dropped");
-            return;
+            return Err("no editor takes the on-screen keyboard's text".to_string());
         };
         if let Some([before, after]) = delete {
             input_method.delete_surrounding_text(before, after);
@@ -148,6 +151,7 @@ impl ScreenKeyboard {
         }
         input_method.commit(*serial);
         self.flush();
+        Ok(())
     }
 
     fn flush(&self) {
@@ -172,51 +176,74 @@ impl StandIn {
 
 impl DomicileCompositor {
     /// A page started being the on-screen keyboard (`on`), or the last one
-    /// stopped.
-    pub fn claim_the_screen_keyboard(&mut self, on: bool) {
+    /// stopped. Fails when the stand-in would not connect.
+    pub fn claim_the_screen_keyboard(&mut self, on: bool) -> Result<(), String> {
         match (on, self.screen_keyboard.is_some()) {
             (true, false) => {
                 let mut display = self.display_handle.clone();
-                match ScreenKeyboard::connect(&mut display, &self.loop_handle) {
-                    Ok(keyboard) => self.screen_keyboard = Some(keyboard),
-                    Err(err) => {
+                let keyboard = ScreenKeyboard::connect(&mut display, &self.loop_handle)
+                    .map_err(|err| {
                         tracing::error!(%err, "the on-screen keyboard's input method would not connect");
-                    }
-                }
+                        format!("the on-screen keyboard's input method would not connect: {err}")
+                    })?;
+                self.screen_keyboard = Some(keyboard);
             }
             (false, true) => {
                 let keyboard = self.screen_keyboard.take().expect("matched above");
                 self.loop_handle.remove(keyboard.source);
-                self.display_handle
-                    .backend_handle()
-                    .kill_client(keyboard.client.id(), DisconnectReason::ConnectionClosed);
-                debug!("the on-screen keyboard's input method disconnected");
-                self.hub.screen_keyboard.tell(TextField::default());
+                self.disconnect_the_screen_keyboard(&keyboard);
             }
-            _ => {}
+            (true, true) | (false, false) => {}
         }
+        Ok(())
     }
 
-    /// Reads the stand-in and tells the pages each editor it heard.
-    pub fn hear_the_screen_keyboard(&mut self) {
+    /// Reads the stand-in and tells the pages each editor it heard. A broken
+    /// connection ends the pages' calls, and its reader with it.
+    pub fn hear_the_screen_keyboard(&mut self) -> PostAction {
         let Some(keyboard) = self.screen_keyboard.as_mut() else {
-            return;
+            return PostAction::Remove;
         };
-        for field in keyboard.hear() {
-            self.hub.screen_keyboard.tell(field);
+        match keyboard.hear() {
+            Ok(fields) => {
+                for field in fields {
+                    self.hub.screen_keyboard.tell(field);
+                }
+                PostAction::Continue
+            }
+            Err(why) => {
+                tracing::error!(%why, "the on-screen keyboard's input method broke");
+                let keyboard = self.screen_keyboard.take().expect("matched above");
+                self.disconnect_the_screen_keyboard(&keyboard);
+                self.hub.screen_keyboard.broke(SystemError {
+                    kind: SystemErrorKind::Other,
+                    message: format!("the on-screen keyboard's input method {why}"),
+                });
+                // Removed by its own callback's answer: the loop is running it.
+                PostAction::Remove
+            }
         }
     }
 
-    /// What a page's keyboard typed, for the active editor.
+    fn disconnect_the_screen_keyboard(&mut self, keyboard: &ScreenKeyboard) {
+        self.display_handle
+            .backend_handle()
+            .kill_client(keyboard.client.id(), DisconnectReason::ConnectionClosed);
+        debug!("the on-screen keyboard's input method disconnected");
+        self.hub.screen_keyboard.tell(TextField::default());
+    }
+
+    /// What a page's keyboard typed, for the active editor. Fails when no
+    /// page is the keyboard or no editor is active.
     pub fn type_on_screen(
         &mut self,
         preedit: Option<Preedit>,
         commit: Option<String>,
         delete: Option<[u32; 2]>,
-    ) {
+    ) -> Result<(), String> {
         match self.screen_keyboard.as_mut() {
             Some(keyboard) => keyboard.send(preedit, commit, delete),
-            None => debug!("the on-screen keyboard typed after the last page stopped; dropped"),
+            None => Err("no page is the on-screen keyboard".to_string()),
         }
     }
 }
@@ -231,14 +258,16 @@ impl Dispatch<wl_registry::WlRegistry, ()> for StandIn {
         handle: &QueueHandle<Self>,
     ) {
         let wl_registry::Event::Global {
-            name, interface, ..
+            name,
+            interface,
+            version,
         } = event
         else {
             return;
         };
         match interface.as_str() {
             "wl_seat" if stand_in.seat.is_none() => {
-                stand_in.seat = Some(registry.bind(name, 5, handle, ()));
+                stand_in.seat = Some(registry.bind(name, version.min(5), handle, ()));
             }
             "zwp_input_method_manager_v2" => {
                 stand_in.manager = Some(registry.bind(name, 1, handle, ()));

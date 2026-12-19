@@ -1,0 +1,70 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 19 Dec 2026 00:00:00 +0000
+Subject: [PATCH] domicile: a service process may sync a dma-buf it maps
+
+The Cast mirroring service encodes in the service sandbox. When the GPU
+allocates CPU-writable NV12 buffers, its VA-API encoder adapter copies
+each frame into one, and ClientNativePixmapDmaBuf brackets that write
+with DMA_BUF_IOCTL_SYNC. The service policy allowed only TCGETS and
+FIONREAD, so seccomp killed the service on its first frame, and the
+mirroring session restarted every 16 seconds.
+
+The renderer policy already allows DMA_BUF_IOCTL_SYNC for the same
+reason. The service policy now allows it too.
+---
+ sandbox/policy/linux/bpf_service_policy_linux.cc | 23 ++++++++++++++++++++++-
+ 1 file changed, 22 insertions(+), 1 deletion(-)
+
+diff --git a/sandbox/policy/linux/bpf_service_policy_linux.cc b/sandbox/policy/linux/bpf_service_policy_linux.cc
+index 32754e6..6f2bd3c 100644
+--- a/sandbox/policy/linux/bpf_service_policy_linux.cc
++++ b/sandbox/policy/linux/bpf_service_policy_linux.cc
+@@ -5,25 +5,46 @@
+ #include "sandbox/policy/linux/bpf_service_policy_linux.h"
+ 
+ #include <errno.h>
++#include <linux/dma-buf.h>
++#include <sys/ioctl.h>
+ 
+ #include "build/build_config.h"
+ #include "sandbox/linux/bpf_dsl/bpf_dsl.h"
++#include "sandbox/linux/seccomp-bpf-helpers/sigsys_handlers.h"
+ #include "sandbox/linux/seccomp-bpf-helpers/syscall_parameters_restrictions.h"
+ #include "sandbox/linux/seccomp-bpf-helpers/syscall_sets.h"
+ #include "sandbox/linux/system_headers/linux_syscalls.h"
+ #include "sandbox/policy/linux/sandbox_linux.h"
+ 
+ using sandbox::bpf_dsl::Allow;
++using sandbox::bpf_dsl::Arg;
+ using sandbox::bpf_dsl::Error;
+ using sandbox::bpf_dsl::ResultExpr;
++using sandbox::bpf_dsl::Switch;
+ 
+ namespace sandbox {
+ namespace policy {
+ 
++namespace {
++
++// A service that writes a frame into a GPU buffer, as the Cast mirroring
++// encoder does into an NV12 dma-buf, brackets its CPU access with
++// DMA_BUF_IOCTL_SYNC. The renderer policy allows it for the same reason.
++ResultExpr RestrictIoctlForService() {
++  const Arg<unsigned long> request(1);
++  return Switch(request)
++      .Cases({static_cast<unsigned long>(TCGETS), FIONREAD,
++              static_cast<unsigned long>(DMA_BUF_IOCTL_SYNC)},
++             Allow())
++      .Default(CrashSIGSYSIoctl());
++}
++
++}  // namespace
++
+ ResultExpr ServiceProcessPolicy::EvaluateSyscall(int sysno) const {
+   switch (sysno) {
+     case __NR_ioctl:
+-      return RestrictIoctl();
++      return RestrictIoctlForService();
+       // Allow the system calls below.
+ #if defined(__i386__) || defined(__x86_64__) || defined(__mips__) || \
+     defined(__aarch64__)

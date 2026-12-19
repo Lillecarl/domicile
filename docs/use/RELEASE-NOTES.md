@@ -133,6 +133,7 @@ Every change to Domicile passes an automatic security gate that refuses code rea
 - Starting a new share no longer hangs every dialog.
 - Sharing a background tab keeps a steady 60 frames a second without loading the computer.
 - Paused recordings keep everything after you resume, and the file plays to the end.
+- Casting to a TV with the engine flag `--enable-native-gpu-memory-buffers` no longer restarts every 16 seconds.
 
 #### Desktop
 

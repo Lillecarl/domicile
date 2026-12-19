@@ -30,6 +30,8 @@ struct Presented {
   gfx::Rect pixels;
   // The page's bounds in the display's logical pixels (`PageBoundsOn`).
   gfx::Rect page;
+  // The display's refresh, or 0 when unknown.
+  float refresh_hz = 0.0f;
 };
 
 // Windows that show the host's page on every other display.

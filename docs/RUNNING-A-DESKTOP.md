@@ -258,6 +258,7 @@ AMD and NVIDIA driver, so each is opt-in:
 | `--enable-zero-copy` | Rasters into the GPU buffer, skipping the upload copy. | Off outside ChromeOS. |
 | `--enable-features=Vulkan` | Skia draws with Vulkan, which also turns on GPU rasterization. | tty only: Chromium refuses Vulkan with `--ozone-platform=wayland`. |
 | `--ignore-gpu-blocklist` | Turns on what the blocklist turns off for your driver. | The blocklist lists driver bugs. Read which entry matched first. |
+| `--video-capture-use-gpu-memory-buffer` | A camera delivers each frame in an NV12 GPU buffer. The GPU decodes MJPEG into it with VA-API, libyuv without. | Needs `--enable-native-gpu-memory-buffers` and a driver that allocates NV12. Stock Mesa crocus (Haswell) does not. |
 
 Domicile's browser windows refuse `chrome://` pages, so check what a flag did
 in the pinned engine run as a browser, nested:

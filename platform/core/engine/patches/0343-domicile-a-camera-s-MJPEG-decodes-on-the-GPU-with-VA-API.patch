@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: domicile CI <ci@domicile.invalid>
+From: Claude <noreply@anthropic.com>
 Date: Fri, 18 Dec 2026 00:00:00 +0000
 Subject: [PATCH] domicile: a camera's MJPEG decodes on the GPU with VA-API
 

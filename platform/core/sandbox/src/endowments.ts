@@ -2289,6 +2289,13 @@ const UNBOUND_METHODS = new Set<unknown>([
   ].map((name) => (Object.prototype as Record<string, unknown>)[name]),
 ]);
 
+/**
+ * Each view's real object, so a view of an object that object's own member
+ * holds (`util.promisify` leaves its result on the function it was given)
+ * reads as the view reading it, not wrapped again.
+ */
+const realOfView = new WeakMap<object, unknown>();
+
 export const view = (
   real: unknown,
   member: (name: string | symbol, value: unknown, raw: unknown) => unknown,
@@ -2307,7 +2314,10 @@ export const view = (
   >();
   const read = (key: string | symbol) => {
     const raw = Reflect.get(real, key);
-    if (
+    if (raw === real || (isObjectLike(raw) && realOfView.get(raw) === real)) {
+      // Itself, as `util.promisify` leaves a function's custom form.
+      return seen;
+    } else if (
       WELL_KNOWN_SYMBOLS.has(key) ||
       UNBOUND_METHODS.has(raw) ||
       // As the sandbox binds (see `bound.ts`), set after this was read.
@@ -2437,5 +2447,6 @@ export const view = (
         checks(key) ? value === read(key) : Reflect.set(real, key, value),
     }),
   );
+  realOfView.set(seen, real);
   return seen;
 };

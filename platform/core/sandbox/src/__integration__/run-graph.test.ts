@@ -270,6 +270,21 @@ describe("runSandboxed", () => {
     );
   });
 
+  it("promisifies a checked function more than once", async () => {
+    const root = await tree({
+      "app/main.ts": `import { exec } from "node:child_process";
+import { promisify } from "node:util";
+console.log(promisify(exec) === promisify(exec));`,
+      "app/package.json": `{"name": "app"}`,
+    });
+    const { code, stderr, stdout } = await runSandboxed(root, "app/main.ts");
+    expect({ code, stderr, stdout }).toEqual({
+      code: 0,
+      stderr: "",
+      stdout: "true\n",
+    });
+  });
+
   it("imports a built-in's members without reading the ones it hides", async () => {
     const root = await tree({
       "app/main.ts": `import * as crypto from "node:crypto";\nconsole.log(typeof crypto.createHash);`,

@@ -51,6 +51,7 @@ Set the desktop's colors, corners and spacing with the `theme` option. The bar, 
 
 - When memory runs low, tabs and windows you can't see unload, and reload where you left off when you return.
 - Switching workspaces stays smooth with busy pages open.
+- A virtual monitor, such as one you extend onto a TV, draws at its own refresh rate instead of 60 frames a second.
 - Electron apps such as VSCodium start faster.
 - Electron apps take about 10 MB less memory for each process they run.
 - The browser no longer downloads or runs parts of Chrome it doesn't use, such as its on-device AI models.

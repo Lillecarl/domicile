@@ -43,18 +43,25 @@ export type CastBackend = {
    * is not known: then a cast claims the next request from any app.
    */
   appId: string | undefined;
+  /**
+   * Whether it captures an extended desk's monitor itself when `send` names
+   * it, and asks the ScreenCast portal nothing.
+   */
+  capturesOutput: boolean;
   /** Calls `listener` with every TV it finds now, and on each change. */
   watchTargets: (
     listener: (targets: readonly CastTarget[]) => void,
   ) => () => void;
   /**
    * Starts sending to the TV `targetId`, asking the ScreenCast portal for the
-   * picture. `Err` says why the TV refused, or why the backend cannot send
-   * as `options` asks, in words to show.
+   * picture, or capturing monitor `output` when the backend
+   * {@link CastBackend.capturesOutput}. `Err` says why the TV refused, or why
+   * the backend cannot send as `options` asks, in words to show.
    */
   send: (
     targetId: string,
     options: Required<CastOptions>,
+    output?: string,
   ) => Promise<Result<Sending, string>>;
 };
 
@@ -213,8 +220,12 @@ export const engineCast = (
   // The browser's own capture asks the portal, under an app id it does not
   // choose.
   appId: undefined,
-  send: async (targetId, options) =>
-    (await cast.cast(targetId, options)).map((route) => sendingTo(cast, route)),
+  // The engine captures a named display on the GPU, through viz.
+  capturesOutput: true,
+  send: async (targetId, options, output) =>
+    (await cast.cast(targetId, { ...options, output })).map((route) =>
+      sendingTo(cast, route),
+    ),
   watchTargets: (listener) => {
     const send = () => {
       listener(
@@ -286,9 +297,15 @@ const deskOf = (
     silent: boolean,
     waiting: Waiting,
     done: () => void,
+    output?: string,
   ): Promise<Result<Cast, string>> => {
-    awaited.push(waiting);
-    const sent = await backend.send(target.id, { silent });
+    // A backend that captures the monitor itself makes no portal request,
+    // and a claim left waiting would answer another app's.
+    const claims = output === undefined || !backend.capturesOutput;
+    if (claims) {
+      awaited.push(waiting);
+    }
+    const sent = await backend.send(target.id, { silent }, output);
     return sent.match({
       Err: (refused) => {
         forget(waiting);
@@ -359,6 +376,7 @@ const deskOf = (
                     answerWith(request.body.sources, monitor.output, silent),
                 },
                 monitor.remove,
+                monitor.output,
               );
               // The monitor went with its compositor: stop sending it.
               void monitor.ended.then((ended) => {

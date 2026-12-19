@@ -46,8 +46,8 @@ describe("googleCast", () => {
     cast.stop("route-1");
 
     expect(fake.calls).toStrictEqual([
-      ["startCasting", "tv-1", false],
-      ["startCasting", "tv-2", true],
+      ["startCasting", "tv-1", false, ""],
+      ["startCasting", "tv-2", true, ""],
       ["stopCasting", "route-1"],
     ]);
   });

@@ -62,6 +62,8 @@ const backend = (domicile: MiracastDesktop): CastBackend => {
     // D-Bus starts the service outside any app's scope, so the portal names
     // no app.
     appId: "",
+    // The service takes its picture from the portal.
+    capturesOutput: false,
     // The service sends the speakers' monitor with every picture.
     send: async (targetId, { silent }) =>
       silent

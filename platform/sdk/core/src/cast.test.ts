@@ -47,6 +47,10 @@ const display = (name: string): DomicileDisplay => ({
 class FakeBackend implements CastBackend {
   readonly appId = "";
   readonly sent: string[] = [];
+  readonly outputs: (string | undefined)[] = [];
+
+  constructor(readonly capturesOutput = false) {}
+
   readonly silent: boolean[] = [];
   readonly stopped: string[] = [];
   readonly #replies: ((reply: Result<Sending, string>) => void)[] = [];
@@ -60,9 +64,11 @@ class FakeBackend implements CastBackend {
   send(
     targetId: string,
     { silent }: { silent: boolean },
+    output?: string,
   ): Promise<Result<Sending, string>> {
     this.sent.push(targetId);
     this.silent.push(silent);
+    this.outputs.push(output);
     return new Promise((resolve) => {
       this.#replies.push(resolve);
     });
@@ -339,6 +345,23 @@ describe("casting", () => {
         ]),
         kind: CastClaimKind.Answered,
       });
+    });
+
+    it("names the monitor to a backend that captures it, and claims no request", async () => {
+      const { cast, fake } = desk();
+      const backend = new FakeBackend(true);
+      void cast.start(backend, TV, CastMode.Extend);
+      await settle();
+      fake.set({ displays: [display("left"), display("virtual-1")] });
+      await settle();
+
+      expect(backend.outputs).toEqual(["virtual-1"]);
+      expect(
+        claimCastRequest(
+          desktop(fake.host),
+          screenCast("", ["left", "virtual-1"]),
+        ),
+      ).toBeUndefined();
     });
 
     it("answers with the monitor, silently, for a silent cast", async () => {

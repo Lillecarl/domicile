@@ -186,7 +186,14 @@ describe(usesInFileOf, () => {
     ).toEqual([]);
   });
 
-  it("reads Rust, C++ and GN, and not what bun and vite load as data", () => {
+  it("reads Rust, C++, GN and CSS, and not what bun and vite load as data", () => {
+    expect(readsUses("a.css")).toBe(true);
+    expect(usesInFile("a.css", "process.env.HOME")).toEqual([]);
+    expect(
+      usesInFile("a.css", "a {}\nb { background: url(//evil.com/x) }").map(
+        ({ key, line }) => `${key} ${line.toString()}`,
+      ),
+    ).toEqual(["network 2"]);
     expect(readsUses("a.rs")).toBe(true);
     expect(readsUses("a.cc")).toBe(true);
     expect(readsUses("BUILD.gn")).toBe(true);
@@ -197,7 +204,6 @@ describe(usesInFileOf, () => {
       "a.toml",
       "a.yaml",
       "a.yml",
-      "a.css",
       "a.html",
       "a.txt",
       "a.xml",

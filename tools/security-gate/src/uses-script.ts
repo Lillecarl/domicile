@@ -20,6 +20,7 @@ import {
   NETWORK_BUILTINS,
 } from "../../../platform/core/sandbox/src/builtin-modules.ts";
 
+import { cssLoads, HOLE } from "./css-loads";
 import { HOST_EXPOSER_CALLERS } from "./host-exposers";
 import { isUncounted } from "./package-of";
 import type { CodeList, Use } from "./use";
@@ -1121,7 +1122,7 @@ const staysOne = (address: string): boolean => {
  * could hold (`srcset`'s candidates, which a comma ends after a descriptor,
  * `ping`'s).
  */
-const addressStays = (address: string): boolean =>
+export const addressStays = (address: string): boolean =>
   staysOne(address) &&
   // A list of candidates (`srcset`), of addresses (`ping`) or of SVG
   // animation values (`values="a.png;//evil.com/x"`).
@@ -1135,7 +1136,92 @@ const addressStays = (address: string): boolean =>
 
 /** Attributes whose value loads nothing: CSS, namespaces and plain text. */
 const INERT_ATTRIBUTE =
-  /^(?:alt|aria-[\w-]*|class|data-[\w-]*|dir|id|lang|role|style|title|xml:\w+|xmlns(?::\w+)?)$/u;
+  /^(?:alt|aria-[\w-]*|class|data-[\w-]*|dir|id|lang|role|title|xml:\w+|xmlns(?::\w+)?)$/u;
+
+/**
+ * The text of a string, template or `+` chain, as CSS might read it: each
+ * part built at run time a `HOLE`.
+ */
+const writtenCss = (
+  node: Node,
+  pinned: (part: Node) => string | undefined,
+): string => {
+  if (node.type === "TemplateLiteral") {
+    const parts = children(node, "expressions");
+    return children(node, "quasis")
+      .map((quasi, index) => {
+        const part = parts[index];
+        return (
+          (cooked(quasi) ?? "") +
+          (part === undefined ? "" : (pinned(part) ?? HOLE))
+        );
+      })
+      .join("");
+  } else if (node.type === "BinaryExpression" && node.operator === "+") {
+    // `"url(" + "//evil.com/x)"`, each part pinned where the tree pins it.
+    return [child(node, "left"), child(node, "right")]
+      .map((part) => (part === undefined ? HOLE : writtenCss(part, pinned)))
+      .join("");
+  } else if (node.type === "Literal" && typeof node.value === "string") {
+    return node.value;
+  }
+  return pinned(node) ?? HOLE;
+};
+
+/**
+ * `cssLeaves` for CSS written in markup (SVG's `<style>`, JSX text): its
+ * character references decoded as the parser does.
+ */
+const cssLeavesInMarkup = (
+  text: string,
+  holes = false,
+  html = false,
+): boolean => {
+  const value = attributeValue(text);
+  if (value !== undefined) {
+    return cssLeaves(value, holes);
+  } else if (html) {
+    // The HTML parser knows every named reference (`&commat;`, `&bsol;`),
+    // so one the reader can't decode could be any character.
+    return true;
+  }
+  // JSX decodes only its own short list, leaving the rest as written.
+  // A reference it can't decode for certain is read as each character that
+  // could make CSS load: `&quot` is `"`, `&sol;` is `/`, `&lpar;` is `(`.
+  return ['"', "'", "/", ":", "(", ""].some((as) =>
+    cssLeaves(
+      text.replace(
+        /&(?:#\d+;?|#[xX][\da-fA-F]+;?|[A-Za-z][A-Za-z\d]*;?)/gu,
+        (reference) => attributeValue(reference) ?? as,
+      ),
+      holes,
+    ),
+  );
+};
+
+/**
+ * Whether CSS loads an address off the page (`url(//evil.com/x)`, an
+ * `@import`, an escaped `u\72l(`; see ./css-loads). With `holes`, CSS written
+ * in a script's string or template: an address built at run time from its
+ * start, or one the string leaves open (`"url(" + host`), is the engine's
+ * choke point's to see, as any address built at run time is; one whose
+ * written start already leaves (`url(//evil.com/${x})`) counts.
+ */
+const cssLeaves = (css: string, holes = false): boolean => {
+  if (!/[(@]/u.test(css)) {
+    return false;
+  }
+  const { loads, unpinned } = cssLoads(css);
+  return (
+    unpinned.some(({ cause }) => !holes || cause === "substituted") ||
+    loads.some(({ address }) => {
+      const hole = address.indexOf(HOLE);
+      return !addressStays(
+        hole === -1 ? address : `${address.slice(0, hole)}x`,
+      );
+    })
+  );
+};
 /** The character references an attribute's value may use and still be read. */
 const NAMED_REFERENCES: Readonly<Record<string, string>> = {
   amp: "&",
@@ -1260,6 +1346,7 @@ const readHtml = (
       code = true;
       stays = false;
     }
+    const style = /^<style$/iu.test(tag[0]);
     let at = tag.index + tag[0].length;
     for (;;) {
       while (at < html.length && /[\t\n\f\r /]/u.test(html[at] ?? "")) {
@@ -1303,6 +1390,24 @@ const readHtml = (
       code ||= read.code;
       stays &&= read.stays;
     }
+    if (style) {
+      // `<style>…</style>`: its text is CSS, read to its end tag as the
+      // parser finds it. In SVG it is parsed as markup, so it is read again
+      // as that too: comments dropped, CDATA unwrapped, tags left out and
+      // references decoded (`url(&#x2f;/evil.com/x)`).
+      const end = html.slice(at).search(/<\/style[\t\n\f\r />]/iu);
+      const text = html.slice(at + 1, end === -1 ? undefined : at + end);
+      stays &&=
+        !cssLeaves(text) &&
+        !cssLeavesInMarkup(
+          text
+            .replace(/<!--[\s\S]*?(?:-->|$)/gu, "")
+            .replace(/<!\[CDATA\[([\s\S]*?)(?:\]\]>|$)/gu, "$1")
+            .replace(/<[^>]*>?/gu, ""),
+          false,
+          true,
+        );
+    }
   }
   return { code, stays };
 };
@@ -1343,8 +1448,15 @@ const readAttribute = (
     return { code: true, stays: false };
   } else if (name === "srcdoc") {
     return readHtml(value, depth + 1);
+  } else if (name === "style") {
+    // `style="background: url(//evil.com/x)"`.
+    return { code: false, stays: !cssLeaves(value) };
   }
-  return { code: runsAddress(value), stays: addressStays(value) };
+  return {
+    code: runsAddress(value),
+    // SVG's presentation attributes are CSS: `mask="url(//evil.com/m)"`.
+    stays: addressStays(value) && !cssLeaves(value),
+  };
 };
 /** The parts of an address its own setters change: never pinned. */
 const ADDRESS_PARTS = new Set([
@@ -7783,6 +7895,21 @@ export const scriptUses = (
           // the name anywhere it can become a key.
           uses.push({ at: node.start, key: "network" });
         }
+        if (
+          !(
+            place.parent?.type === "BinaryExpression" &&
+            place.parent.operator === "+"
+          ) &&
+          (node.type !== "Literal" || typeof node.value === "string") &&
+          (place.parent?.type === "JSXAttribute" &&
+          typeof node.value === "string"
+            ? cssLeavesInMarkup(node.value, true)
+            : cssLeaves(writtenCss(node, stringOf), true))
+        ) {
+          // CSS written out that loads an address off the page:
+          // `{ backgroundImage: "url(//evil.com/x)" }`, `css\`…\``.
+          uses.push({ at: node.start, key: "network" });
+        }
         if (namesMemory(written ?? "")) {
           // `/proc/self/mem`: written, it patches the process's own code.
           uses.push({ at: node.start, entry: source(node), key: "native" });
@@ -7868,6 +7995,13 @@ export const scriptUses = (
           procFile(node);
           if (node.operator === "+" && !partOfBuilt(place)) {
             builtTrap(node, place);
+          }
+          if (
+            node.operator === "+" &&
+            cssLeaves(writtenCss(node, stringOf), true)
+          ) {
+            // CSS joined from parts: `"url(" + "//evil.com/x)"`.
+            uses.push({ at: node.start, key: "network" });
           }
         }
         break;
@@ -8017,6 +8151,13 @@ export const scriptUses = (
       case "Identifier":
       case "JSXIdentifier":
       case "JSXText":
+        if (
+          node.type === "JSXText" &&
+          cssLeavesInMarkup(stringField(node, "value") ?? "", true)
+        ) {
+          // `<style>a { background: url(//evil.com/x) }</style>`.
+          uses.push({ at: node.start, key: "network" });
+        }
         if (
           node.type === "JSXIdentifier" &&
           place.parent?.type === "JSXOpeningElement" &&

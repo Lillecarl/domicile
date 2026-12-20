@@ -26,6 +26,42 @@ const read = (
 const readScript = (text: string, path = "a.ts") => read(text, path, "script");
 
 describe(scriptUses, () => {
+  it("reads CSS written out that loads an address off the page as network", () => {
+    for (const text of [
+      `el.innerHTML = '<p style="background: url(//evil.com/a)"></p>';`,
+      `el.innerHTML = "<svg><style>a { fill: url(//evil.com/b) }</style></svg>";`,
+      `const c = { backgroundImage: "u\\\\72l(//evil.com/c)" };`,
+      `const d = <div style="background: url(//evil.com/d)" />;`,
+      "const e = <style>{`a { background: url(//evil.com/${x}) }`}</style>;",
+      'x.style.background = "url(//evil.com/f";',
+      "x.style.cssText = `background:${a}url(//evil.com/g)`;",
+      `x.style.cssText = '--x:"//evil.com/h"; background: image-set(var(--x) 1x)';`,
+      `el.innerHTML = "<i title=it's></i><style>a{x:\\"</styleX>\\"}b{background:url(//evil.com/i)}</style>";`,
+      'el.innerHTML = "<svg><style>b{background:url(&#x2f;/evil.com/j)}</style></svg>";',
+      `el.innerHTML = "<svg><rect mask='url(//evil.com/k.svg#g)'/></svg>";`,
+      'x.style.background = "url(" + "//evil.com/l)";',
+      "x.style.background = `url(/${'/'}evil.com/m)`;",
+      'x.innerHTML = "<svg><style>@import &quot//evil.com/n&quot;</style></svg>";',
+      'const o = <rect mask="url(&sol;&sol;evil.com/o)" />;',
+      'x.innerHTML = "<svg><style>&commat;import &quot;//evil.com/p&quot;;</style></svg>";',
+      'x.innerHTML = "<svg><style>/* &ast;/ a{b:url(//evil.com/q)}</style></svg>";',
+    ]) {
+      expect(read(text, "a.tsx")).toContain("network");
+    }
+    expect(
+      read(
+        `el.innerHTML = '<p style="color: red"></p>';
+el.innerHTML = "<style>a { background: url(./a.png) }</style>";
+const m = \`url(#\${id})\`;
+const n = { backgroundImage: \`url("\${frame}")\` };
+x.style.background = "url(" + host + ")";
+const o = "Open (beta)";
+const p = <p>R&D (beta), Tom &amp; Jerry</p>;`,
+        "a.tsx",
+      ),
+    ).toEqual([]);
+  });
+
   it("reads an import whose attributes could run its file as code as eval", () => {
     const evals = (text: string) =>
       scriptUses("a.ts", text)

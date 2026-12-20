@@ -67,6 +67,22 @@ describe("endpointsIn", () => {
     ]);
   });
 
+  it("reads an address with no scheme, and a style sheet's escaped one", () => {
+    expect(endpointsIn("a.ts", 'fetch("//a.org/x");')).toEqual([
+      "https://a.org/x",
+    ]);
+    expect(endpointsIn("a.ts", "f(); //a.org is a comment")).toEqual([]);
+    expect(
+      endpointsIn("a.ts", 'f("/\\\\a.org./x", "//u@b.org:81/y");'),
+    ).toEqual(["https://a.org/x", "https://b.org/y"]);
+    expect(
+      endpointsIn("a.css", "a { background: url(https\\3a //a.org/p.png); }"),
+    ).toEqual(["https://a.org/p.png"]);
+    expect(endpointsIn("a.css", "a { background: url( //a.org/q ); }")).toEqual(
+      ["https://a.org/q"],
+    );
+  });
+
   it("skips tests, the website, comments and other files", () => {
     expect(endpointsIn("a.test.ts", '"https://a.org"')).toEqual([]);
     expect(endpointsIn("tests/a.rs", '"https://a.org"')).toEqual([]);

@@ -10,13 +10,14 @@
  * break. A use the reader can't pin to a literal is `{}`, never left out.
  */
 
+import { cssLoads } from "./css-loads";
 import { isGenerated } from "./generated";
 import { isUncounted } from "./package-of";
 import type { Use } from "./use";
 import { CPP, GN, isCodeList, RUST, SCRIPT, STANDARD_HEADER } from "./use";
 import { cppUses, gnUses } from "./uses-cpp";
 import { rustUses } from "./uses-rust";
-import { scriptUses } from "./uses-script";
+import { addressStays, scriptUses } from "./uses-script";
 
 /** A use, with the line it is on, as `approve` and the gate show it. */
 export type PlacedUse = Use & {
@@ -33,7 +34,9 @@ export const readerOf = (
 ):
   | ((path: string, text: string, packages: ReadonlySet<string>) => Use[])
   | undefined => {
-  if (SCRIPT.test(path)) {
+  if (CSS.test(path)) {
+    return cssUses;
+  } else if (SCRIPT.test(path)) {
     return (file, text, uncountedPackages) =>
       scriptUses(file, text, { uncountedPackages });
   } else if (RUST.test(path)) {
@@ -54,6 +57,27 @@ export const readerOf = (
   } else {
     return anyNameUses;
   }
+};
+
+/** Style sheets, which a page loads with every address they name. */
+const CSS = /\.css$/u;
+
+/**
+ * What a style sheet uses: the network, at each address it loads that leaves
+ * the page (`url(//evil.com/x)`, `@import "https\3a //…"`), or that it doesn't
+ * pin. Bun runs a `.css` file as nothing, so it is read only as CSS.
+ */
+const cssUses = (_path: string, text: string): Use[] => {
+  const { loads, unpinned } = cssLoads(text);
+  return [
+    ...loads
+      .filter(({ address }) => !addressStays(address))
+      .map(({ at }) => at),
+    ...unpinned.map(({ at }) => at),
+  ].map((at) => ({
+    at: Math.min(at, Math.max(text.length - 1, 0)),
+    key: "network",
+  }));
 };
 
 /**

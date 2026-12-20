@@ -13,6 +13,7 @@
 
 import type { KINDS } from "../../../platform/sdk/core/src/policy-schema.ts";
 import type { AddedLine } from "./added-line";
+import { cssLoads, HOLE } from "./css-loads";
 import type { Finding } from "./finding";
 import { isGenerated } from "./generated";
 import {
@@ -27,6 +28,40 @@ import {
 export const READ = /\.(?:ts|tsx|js|jsx|mjs|cjs|rs|cc|cpp|h|mm|css|html)$/u;
 
 const URL_LITERAL = /\b(?:https?|wss?):\/\/[^\s"'`<>()\\,]+/giu;
+/**
+ * An address with no scheme (`"//evil.com/x"`, `src=//cdn.net/a.js`), which
+ * takes the page's: read as `https:`. Only after a quote, `(`, `=` or `,`, so
+ * a comment (`x; //a.b`) isn't one.
+ */
+const SCHEMELESS = /(?<=["'`(=,][\t ]*)(?:(?:\\?\/){2,}|\/\\+)[^\s"'`<>()]+/gu;
+/** Where a page's relative address is read from, to tell where one leads. */
+const PAGE = "https://pinned.invalid/a/";
+
+/**
+ * Where `address`, read on a page, leads: an `http`/`ws` address off the
+ * page, written as such, or `undefined`. The URL parser decides, so a host
+ * with a port, userinfo, a `%2e` or a backslash (`/\\evil.com`) reads as the
+ * browser reads it.
+ */
+const offPage = (address: string): string | undefined => {
+  if (/\$\{|\{[^}]*\}/u.test(address)) {
+    // An interpolation: written `{}` by endpointOf.
+    return address.startsWith("//") ? `https:${address}` : address;
+  }
+  try {
+    const url = new URL(address.replaceAll(HOLE, ""), PAGE);
+    // `evil.com.` is `evil.com`.
+    url.hostname = url.hostname.replace(/\.$/u, "");
+    // A host as one: a name with a dot, or an address (`[::1]`).
+    return /^(?:https?|wss?):$/u.test(url.protocol) &&
+      /^(?:[\w-]+(?:\.[\w-]+)+|\[[\d:a-f.]+\])(?::\d+)?$/iu.test(url.host) &&
+      url.host !== new URL(PAGE).host
+      ? `${url.protocol}//${url.host}${url.pathname}`
+      : undefined;
+  } catch {
+    return undefined;
+  }
+};
 
 /** A comment after code: ` // …` or ` /* …`, outside a URL. */
 const TRAILING_COMMENT = /\s(?:\/\/|\/\*)\s.*$/u;
@@ -71,8 +106,22 @@ export const endpointsIn = (path: string, line: string): string[] =>
     ? []
     : [
         ...new Set(
-          [...line.replace(TRAILING_COMMENT, "").matchAll(URL_LITERAL)]
-            .map(([url]) => endpointOf(url))
+          [
+            ...[
+              ...line.replace(TRAILING_COMMENT, "").matchAll(URL_LITERAL),
+            ].map(([url]) => url),
+            ...[...line.replace(TRAILING_COMMENT, "").matchAll(SCHEMELESS)]
+              .map(([url]) => offPage(url.replace(/\\\//gu, "/")))
+              .filter((url) => url !== undefined),
+            // A style sheet's addresses as the browser reads them, escapes
+            // decoded (`url(https\3a //evil.com)`).
+            ...(path.endsWith(".css")
+              ? cssLoads(line, true)
+                  .loads.map(({ address }) => offPage(address))
+                  .filter((url) => url !== undefined)
+              : []),
+          ]
+            .map((url) => endpointOf(url))
             .filter((endpoint) => endpoint !== undefined),
         ),
       ];

@@ -398,6 +398,40 @@ describe("processes", () => {
     ]);
   });
 
+  it("runs a process on a terminal and resizes it in whole cells", async () => {
+    const host = new FakeHost();
+    const spawning = system(host).terminal(["bash", "-l"], {
+      env: { TERM: "xterm-256color" },
+      size: { cols: 80.6, rows: 24 },
+    });
+    host.reply(1, { kind: "started" });
+    const process = started(await spawning);
+    process.write("ls\r");
+    process.resize({ cols: 120, rows: 0 });
+    process.kill(Signal.Hup);
+    host.event(1, { data: base64("$ "), kind: "output", stream: "stdout" });
+    host.end(1, { code: 0, kind: "exited", signal: null });
+
+    expect(host.calls).toStrictEqual([
+      [
+        1,
+        {
+          argv: ["bash", "-l"],
+          call: "spawn",
+          env: { TERM: "xterm-256color" },
+          terminal: { cols: 80, rows: 24 },
+        },
+      ],
+      [1, { call: "stdin", data: base64("ls\r") }],
+      [1, { call: "resize_terminal", size: { cols: 120, rows: 1 } }],
+      [1, { call: "kill", signal: "hup" }],
+    ]);
+    expect(await read(process.output)).toBe("$ ");
+    expect(await process.exited).toStrictEqual(
+      Ok({ code: 0, signal: undefined }),
+    );
+  });
+
   it("fails to start a program that is not installed", async () => {
     const host = new FakeHost();
     const spawning = system(host).spawn(["nope"]);

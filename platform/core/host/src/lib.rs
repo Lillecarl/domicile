@@ -57,6 +57,7 @@ pub mod screenshot;
 pub mod sessions;
 pub mod shell_commands;
 pub mod system;
+pub mod terminals;
 pub mod theme_turnover;
 pub mod thumbnail;
 pub mod tray;

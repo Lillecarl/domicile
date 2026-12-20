@@ -439,6 +439,7 @@ mod admitted {
             cwd: None,
             env: Default::default(),
             stdin: false,
+            terminal: None,
         };
         assert!(list.admit(&pactl("98304")));
         assert!(list.admit(&pactl("0")));

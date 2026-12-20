@@ -97,6 +97,7 @@ fn spawn(argv: &[&str], env: &[(&str, &str)]) -> SystemRequest {
             .map(|(name, value)| (name.to_string(), value.to_string()))
             .collect::<BTreeMap<_, _>>(),
         stdin: false,
+        terminal: None,
     }
 }
 

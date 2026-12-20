@@ -30,6 +30,22 @@ const MEMORY_FOURCCS: [u32; 4] = [
 /// Every format in [`MEMORY_FOURCCS`] is four bytes a pixel.
 const BYTES_PER_PIXEL: usize = 4;
 
+const ARGB8888: u32 = 0x3432_5241;
+const XRGB8888: u32 = 0x3432_5258;
+
+/// The fourcc the engine is told a frame of `fourcc` holds.
+///
+/// Not XRGB8888: viz draws it through Skia's `kRGB_888x`, which reads the
+/// bytes as R, G, B, so red and blue swap (`ToClosestSkColorType` has no BGRX).
+/// [`MemoryFrame::copy_from`] makes its padding byte opaque alpha instead,
+/// since padding read as alpha is often 0 and draws transparent.
+fn shown_fourcc(fourcc: u32) -> u32 {
+    match fourcc {
+        XRGB8888 => ARGB8888,
+        fourcc => fourcc,
+    }
+}
+
 /// Why a frame could not be put in memory.
 #[derive(Debug, Error)]
 pub enum MemoryError {
@@ -79,7 +95,11 @@ impl MemoryFrame {
         // SAFETY: `&mut self`, and the caller holds the frame out, so nothing
         // else reads or writes the mapping.
         let frame = unsafe { self.mapping.bytes() };
-        copy_rows(frame, self.stride, pool, offset, stride)
+        copy_rows(frame, self.stride, pool, offset, stride)?;
+        if shown_fourcc(self.shape.fourcc) != self.shape.fourcc {
+            make_opaque(frame);
+        }
+        Ok(())
     }
 
     /// The frame for the engine. Borrows the memfd.
@@ -89,7 +109,7 @@ impl MemoryFrame {
             width: self.shape.width,
             height: self.shape.height,
             stride: self.stride as u32,
-            fourcc: self.shape.fourcc,
+            fourcc: shown_fourcc(self.shape.fourcc),
         }
     }
 
@@ -126,15 +146,20 @@ fn copy_rows(
     Ok(())
 }
 
+/// Sets the alpha byte of every little-endian ARGB8888 pixel to opaque.
+fn make_opaque(frame: &mut [u8]) {
+    for pixel in frame.as_chunks_mut::<BYTES_PER_PIXEL>().0 {
+        pixel[3] = 0xff;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::io::Read as _;
     use std::os::fd::BorrowedFd;
 
-    use super::{copy_rows, MemoryError, MemoryFrame};
+    use super::{copy_rows, MemoryError, MemoryFrame, ARGB8888, XRGB8888};
     use crate::uploads::Shape;
-
-    const XRGB8888: u32 = 0x3432_5258;
 
     #[test]
     fn rows_are_copied_past_the_clients_padding() {
@@ -186,13 +211,15 @@ mod tests {
             (described.width, described.height, described.stride),
             (2, 1, 8)
         );
+        // Shown as ARGB with opaque alpha: viz swaps red and blue in XRGB.
+        assert_eq!(described.fourcc, ARGB8888);
         // SAFETY: the frame keeps the fd open for this test.
         let fd = unsafe { BorrowedFd::borrow_raw(described.fd) };
         let mut read = Vec::new();
         std::fs::File::from(fd.try_clone_to_owned().expect("dup"))
             .read_to_end(&mut read)
             .expect("reads");
-        assert_eq!(read, [1, 2, 3, 4, 5, 6, 7, 8]);
+        assert_eq!(read, [1, 2, 3, 255, 5, 6, 7, 255]);
     }
 
     #[test]

@@ -61,7 +61,12 @@ def frame(fingers):
 
 
 def meta_pinch():
-    """Meta held, two fingers 25 mm apart spread to 85 mm."""
+    """Meta held, two fingers 25 mm apart spread to 85 mm.
+
+    One finger 10 mm above the other, as a thumb and finger pinch. libinput
+    calls two fingers within 7 mm of a row a scroll once 150 ms pass
+    unclassified, and stops taking that back after 300 ms, so a pinch on one
+    row was a scroll whenever this script stalled at its start."""
     keyboard.write(ecodes.EV_KEY, ecodes.KEY_LEFTMETA, 1)
     keyboard.syn()
     time.sleep(0.05)
@@ -71,7 +76,7 @@ def meta_pinch():
     pad.write(ecodes.EV_KEY, ecodes.BTN_TOUCH, 1)
     pad.write(ecodes.EV_KEY, ecodes.BTN_TOOL_DOUBLETAP, 1)
     for step in range(40):
-        frame([(1500 - 30 * step, 1300), (2500 + 30 * step, 1300)])
+        frame([(1500 - 30 * step, 1100), (2500 + 30 * step, 1500)])
     for slot in range(2):
         pad.write(ecodes.EV_ABS, ecodes.ABS_MT_SLOT, slot)
         pad.write(ecodes.EV_ABS, ecodes.ABS_MT_TRACKING_ID, -1)

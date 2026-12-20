@@ -65,6 +65,18 @@ describe("filePinner", () => {
     ]);
   });
 
+  it("lets a package read a process's status line, and nothing else of it", () => {
+    const { named, pin } = recording();
+    const pinned = pin(`/proc/${process.pid}/stat`, "read");
+    expect(readFileSync(pinned.path, "utf8")).toStartWith(`${process.pid} (`);
+    pinned.close();
+    pin("/proc/self/stat", "read").close();
+    expect(named).toEqual([]);
+    pin("/proc/self/stat", "change").close();
+    pin("/proc/self/status", "read").close();
+    expect(named).toEqual(["/proc/self/stat", "/proc/self/status"]);
+  });
+
   it("names a link to a host descriptor, whatever that descriptor holds", async () => {
     const folder = await mkdtemp(join(tmpdir(), "pin-"));
     const held = join(folder, "held");

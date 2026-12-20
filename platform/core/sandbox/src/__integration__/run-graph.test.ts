@@ -67,6 +67,8 @@ const runSandboxed = async (
     {
       env: {
         ...env,
+        // Most of these tests read reports; those of refusing say "0".
+        DOMICILE_SANDBOX_REPORT_ONLY: "1",
         ...extraEnv,
         ...(sandboxed && !onNode
           ? await sandboxedEnv(root, ["app/main.ts"])
@@ -128,7 +130,8 @@ run().catch((error: unknown) => {
   "app/package.json": `{"name": "app", "type": "module"}`,
   "app/source.mjs": `export function source() { return import.meta.resolve ? import("./x.js") : import.meta.url; }`,
   "loose.ts": `console.log(Object.isFrozen(Array.prototype));`,
-  "outside.mjs": `import { Buffer } from "node:buffer"; await new Promise((resolve) => setTimeout(resolve, 1)); Buffer.poolSize = 8 * 1024; export const outside = Object.isFrozen(Array.prototype) ? "frozen" : "loose";`,
+  "outside-dep.cjs": `require("node:diagnostics_channel").channel("outside:c").subscribe(() => {});`,
+  "outside.mjs": `import { Buffer } from "node:buffer"; import channels from "node:diagnostics_channel"; import { createRequire } from "node:module"; channels.subscribe("outside:a", () => {}); channels.channel("outside:b").subscribe(() => {}); createRequire(import.meta.url)("./outside-dep.cjs"); await new Promise((resolve) => setTimeout(resolve, 1)); Buffer.poolSize = 8 * 1024; export const outside = Object.isFrozen(Array.prototype) ? "frozen" : "loose";`,
 };
 
 /** Modules whose loading differs between Bun's ES modules and CommonJS. */
@@ -270,6 +273,41 @@ describe("runSandboxed", () => {
     );
   });
 
+  it("refuses by default, and lets no package hand a program report-only mode", async () => {
+    const root = await tree({
+      "app/main.ts": `import { spawnSync } from "node:child_process";
+const secret = process.env.SANDBOX_SECRET;
+// Holds every variable: unset, as a native binding's loader checks.
+const report = typeof process.report;
+let started = "not refused";
+try {
+  spawnSync("true", { env: { DOMICILE_SANDBOX_REPORT_ONLY: "1" } });
+} catch (error) {
+  started = String(error.message);
+}
+console.log(JSON.stringify({ report, secret, started }));`,
+      "app/package.json": JSON.stringify({
+        name: "app",
+        policy: {
+          programs: { true: { files: { "main.ts": 1 }, why: "" } },
+        },
+      }),
+    });
+    const { code, stdout } = await runSandboxed(root, "app/main.ts", [], true, {
+      // As a process nobody asked for reports from.
+      DOMICILE_SANDBOX_REPORT_ONLY: "",
+      SANDBOX_SECRET: "secret",
+    });
+    expect({ code, result: JSON.parse(stdout) }).toEqual({
+      code: 0,
+      result: {
+        report: "undefined",
+        started:
+          "domicile-sandbox: refused: app/main.ts uses programs {}, which its policy doesn't grant",
+      },
+    });
+  });
+
   it("promisifies a checked function more than once", async () => {
     const root = await tree({
       "app/main.ts": `import { exec } from "node:child_process";
@@ -375,6 +413,14 @@ void Promise.all([
     );
     // Its own write, once it has awaited, is its authority's.
     expect(stderr).not.toContain("Buffer.poolSize");
+    // Nor its subscriptions, by `diagnostics_channel.subscribe` or a
+    // channel's own (which makes it active), nor, on Node (the Electron
+    // host's), a module's it loads natively.
+    expect(
+      ["outside:a", "outside:b", "outside:c"].filter((name) =>
+        stderr.includes(name),
+      ),
+    ).toEqual(RUNTIME === "node" ? [] : ["outside:c"]);
   });
 
   it("fails as Bun would when the entry fails", async () => {
@@ -1783,7 +1829,7 @@ run(process.argv[1]).then((result) => console.log(result));`,
       { "app/node_modules/evil": STORE("evil") },
     );
     const { code, stdout } = await runSandboxed(root, "app/main.ts", [], true, {
-      DOMICILE_SANDBOX_REFUSE: "1",
+      DOMICILE_SANDBOX_REPORT_ONLY: "0",
     });
     expect({ code, stdout }).toEqual({
       code: 0,
@@ -2829,6 +2875,7 @@ child.on("message", (message: Record<string, any>) => {
         ...env,
         ...(await sandboxedEnv(root, ["app/main.ts", "app/child.ts"])),
         DOMICILE_SANDBOX_REPORT: join(root, "reports.jsonl"),
+        DOMICILE_SANDBOX_REPORT_ONLY: "1",
       },
       stderr: "pipe",
       stdout: "pipe",
@@ -3154,7 +3201,7 @@ console.log(JSON.stringify({
       [],
       true,
       {
-        DOMICILE_SANDBOX_REFUSE: "1",
+        DOMICILE_SANDBOX_REPORT_ONLY: "0",
         SANDBOX_GRANTED: "yes",
         SANDBOX_SECRET: "secret",
       },
@@ -3232,7 +3279,7 @@ run().catch((error) => console.error(error));
       "app/main.ts",
       [join(root, "files")],
       true,
-      { DOMICILE_SANDBOX_REFUSE: "1" },
+      { DOMICILE_SANDBOX_REPORT_ONLY: "0" },
     );
     expect({ code, stderr }).toMatchObject({ code: 0 });
     expect(stderr).toContain(
@@ -3280,7 +3327,8 @@ console.log(JSON.stringify({
     path: "/",
     port: Number(process.env.SANDBOX_PORT),
   })),
-  report: refused(() => process.report.getReport()),${
+  // Unset, as a variable refused is.
+  report: refused(() => process.report === undefined),${
     RUNTIME === "bun"
       ? `
   shellEnv: refused(() => Bun.$.env({ SANDBOX_SET: "x" })),
@@ -3306,14 +3354,14 @@ setTimeout(() => {}, 100);
       true,
       {
         DATABASE_URL: "postgres://user:secret@127.0.0.1:1/db",
-        DOMICILE_SANDBOX_REFUSE: "1",
+        DOMICILE_SANDBOX_REPORT_ONLY: "0",
         SANDBOX_PORT: String(server.port),
       },
     );
     expect({ code, stderr }).toMatchObject({ code: 0 });
     expect(JSON.parse(stdout)).toEqual({
       get: "domicile-sandbox: refused",
-      report: "domicile-sandbox: refused",
+      report: "ran",
       // Bun's own.
       ...(RUNTIME === "bun"
         ? {

@@ -145,12 +145,21 @@ const PROMISIFY = Symbol.for("nodejs.util.promisify.custom");
  * (`LD_PRELOAD`), a shell's (`BASH_FUNC_*`, `SHELLOPTS` with `PS4`,
  * `BASH_ENV`), a runtime's (`BUN_OPTIONS`, `NODE_OPTIONS`, `PERL5OPT`,
  * `PYTHONSTARTUP`, `JAVA_TOOL_OPTIONS`), git's (`GIT_SSH_COMMAND`) and
- * other tools' (`LESSOPEN`, `EDITOR`, `SSH_ASKPASS`, `TAR_OPTIONS`). One
+ * other tools' (`LESSOPEN`, `EDITOR`, `SSH_ASKPASS`, `TAR_OPTIONS`), and
+ * the sandbox's own (`DOMICILE_SANDBOX_REPORT_ONLY`, which turns refusing
+ * off in a program it starts). `NODE_ENV` runs nothing: Bun picks which
+ * `.env.*` file to read by it, and those set only variables. One
  * that leads a program to a config file that runs code (`HOME`) isn't
  * among them: see RUNTIME-SANDBOX.md's limits.
  */
 const LOADER_VARIABLE =
-  /^(?:LD_|DYLD_|BASH_FUNC_|BUN_|NODE_|PERL|PYTHON|RUBY|LUA_|GIT_|ELECTRON_|LESS|_?JAVA_|JDK_JAVA_)|^(?:GCONV_PATH|SHELLOPTS|BASHOPTS|PS4|BASH_ENV|ENV|IFS|CDPATH|GLOBIGNORE|PROMPT_COMMAND|ZDOTDIR|PAGER|MANPAGER|EDITOR|VISUAL|SSH_ASKPASS|SUDO_ASKPASS|TAR_OPTIONS|RSYNC_RSH|MAKEFLAGS|GTK_MODULES|GIO_EXTRA_MODULES)$/u;
+  /^(?:DOMICILE_SANDBOX_|LD_|DYLD_|BASH_FUNC_|BUN_|NODE_(?!ENV$)|PERL|PYTHON|RUBY|LUA_|GIT_|ELECTRON_|LESS|_?JAVA_|JDK_JAVA_)|^(?:GCONV_PATH|SHELLOPTS|BASHOPTS|PS4|BASH_ENV|ENV|IFS|CDPATH|GLOBIGNORE|PROMPT_COMMAND|ZDOTDIR|PAGER|MANPAGER|EDITOR|VISUAL|SSH_ASKPASS|SUDO_ASKPASS|TAR_OPTIONS|RSYNC_RSH|MAKEFLAGS|GTK_MODULES|GIO_EXTRA_MODULES)$/u;
+
+/**
+ * The variable a program sees for `key`: its environment ends a name at the
+ * first `=` (`BASH_ENV=$(…)` sets `BASH_ENV`), and a C string at a NUL.
+ */
+const seenName = (key: string) => key.split(/[=\0]/u, 1)[0] as string;
 
 /** Variables that send requests through a proxy, or around one. */
 const PROXY_VARIABLE = /^(?:https?|all|no)_proxy$/iu;
@@ -176,10 +185,10 @@ const checkedEnv = (
    * to a loader's runs any code in each program started after it.
    */
   const change = (key: string | symbol) => {
-    if (typeof key === "string" && PROXY_VARIABLE.test(key)) {
+    if (typeof key === "string" && PROXY_VARIABLE.test(seenName(key))) {
       check({ kind: "endpoint", name: COMPUTED });
     }
-    if (typeof key === "string" && LOADER_VARIABLE.test(key)) {
+    if (typeof key === "string" && LOADER_VARIABLE.test(seenName(key))) {
       check({ kind: "programs", name: COMPUTED });
     }
     if (use(key) || typeof key !== "string") {
@@ -210,8 +219,13 @@ const checkedEnv = (
         }
         return true;
       },
+      // A variable refused already reads as unset: deleting it changes
+      // nothing this compartment sees, so it does nothing (as `debug`
+      // deletes `DEBUG` when it is unset).
       deleteProperty: (_target, key) =>
-        !change(key) || Reflect.deleteProperty(env, key),
+        (typeof key === "string" && !use(key)) ||
+        !change(key) ||
+        Reflect.deleteProperty(env, key),
       get: (_target, key, receiver) => {
         if (ordinary(key)) {
           return Reflect.get(ORDINARY, key, receiver);
@@ -737,6 +751,29 @@ export const guardSubscriptions = (
     unsubscribe: (listener: AnyFunction) => void;
   };
   const listener = () => undefined;
+  /**
+   * The channel a call checked already runs for: an idle channel's method
+   * makes the channel active and calls the active one's, on the same channel.
+   */
+  let checking: unknown;
+  const once = (
+    name: string,
+    original: AnyFunction,
+    self: unknown,
+    args: unknown[],
+  ) => {
+    if (checking !== undefined && checking === self) {
+      return Reflect.apply(original, self, args);
+    }
+    onSubscribe(name);
+    const outer = checking;
+    checking = self;
+    try {
+      return Reflect.apply(original, self, args);
+    } finally {
+      checking = outer;
+    }
+  };
   const idle = Reflect.getPrototypeOf(probe);
   probe.subscribe(listener);
   const active = Reflect.getPrototypeOf(probe);
@@ -752,16 +789,20 @@ export const guardSubscriptions = (
         // Methods, as the originals.
         value: {
           bindStore(this: { name?: unknown }, ...args: unknown[]) {
-            onSubscribe(
+            return once(
               `diagnostics_channel.channel(${String(this.name)}).bindStore`,
+              original,
+              this,
+              args,
             );
-            return Reflect.apply(original, this, args);
           },
           subscribe(this: { name?: unknown }, ...args: unknown[]) {
-            onSubscribe(
+            return once(
               `diagnostics_channel.channel(${String(this.name)}).subscribe`,
+              original,
+              this,
+              args,
             );
-            return Reflect.apply(original, this, args);
           },
         }[key],
         writable: false,
@@ -1196,9 +1237,17 @@ export class Endowments {
             check,
             { kind: "env", name: COMPUTED },
           );
-        case "report":
-          // Reports hold every variable.
-          return guarded(value, check, { kind: "env", name: COMPUTED });
+        case "report": {
+          // Reports hold every variable. Refused, it reads as unset, as a
+          // variable does: a native binding's loader then tells musl from
+          // glibc another way.
+          const every: Use = { kind: "env", name: COMPUTED };
+          if (this.#host.refuses && !this.#allows(every)) {
+            check(every, true);
+            return undefined;
+          }
+          return guarded(value, check, every);
+        }
         case "listeners":
         case "rawListeners":
           // As they were added (`addedListener`).
@@ -1603,7 +1652,7 @@ export class Endowments {
       return env;
     }
     const copy: Record<string, unknown> = { ...env };
-    if (Object.keys(copy).some((key) => LOADER_VARIABLE.test(key))) {
+    if (Object.keys(copy).some((key) => LOADER_VARIABLE.test(seenName(key)))) {
       this.#check({ kind: "programs", name: COMPUTED });
     }
     return copy;

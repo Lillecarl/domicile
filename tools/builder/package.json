@@ -28,9 +28,21 @@
   "name": "@domicile-desktop/builder",
   "policy": {
     "dependencies": {
+      "lightningcss": {
+        "eval": {
+          "why": "Loads its native binding (lightningcss-<platform>), which Vite 8 minifies a shell's stylesheets with, at the version the lockfile pins."
+        }
+      },
       "rolldown": {
         "eval": {
           "why": "Loads its native binding (@rolldown/binding-<platform>), the Rust bundler Vite 8 builds with, at the version the lockfile pins."
+        }
+      },
+      "vite": {
+        "env": {
+          "NODE_ENV": {
+            "why": "Vite reads NODE_ENV to pick its mode and sets it to \"production\" when it's unset, as its build and the plugins it runs read it."
+          }
         }
       }
     },

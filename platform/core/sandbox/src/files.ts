@@ -77,6 +77,17 @@ const SYSTEM_FILES = new Set([
   "/proc/version",
 ]);
 
+/**
+ * A process's status line, which a package may read too (the Electron host's
+ * single-instance lock reads its holder's start time): its name, state and
+ * counts, no variable, memory or descriptor.
+ */
+const STATUS_FILE = /^\/proc\/[1-9][0-9]*\/stat$/u;
+
+/** Whether `path`, with every link resolved, is a file under `/proc` a package may read. */
+const isSystemFile = (path: string | undefined) =>
+  path !== undefined && (SYSTEM_FILES.has(path) || STATUS_FILE.test(path));
+
 /** The most links a path's resolution follows, as the kernel's. */
 const MAX_LINKS = 40;
 
@@ -214,7 +225,7 @@ export const filePinner =
       absolute.endsWith("/") && (access === "write" || access === "new");
     const real = namesAFolder ? undefined : resolved(absolute);
     // Read only, and checked again by the file it opens.
-    const systemFile = access === "read" && SYSTEM_FILES.has(real as string);
+    const systemFile = access === "read" && isSystemFile(real);
     const byName = real !== undefined && inProc(real) && !systemFile;
     if (byName) {
       named(absolute);

@@ -199,6 +199,9 @@ of what a policy names is checked against its grants:
     `blob:` specifier holds), which Bun loads outside every compartment,
     `module`'s loaders, Bun's bundler (`build`, `plugin`, `Transpiler`), and a
     tree file a dependency loads.
+    Once loaded, such a module holds whole authority, as does, on Node (the
+    Electron host's), each module it loads natively; on Bun, one of those is
+    checked as from outside the graph.
   - `native`: a native addon, `bun:ffi` and the other native modules,
     `process.dlopen` and `binding`, and Bun's and `process`'s members no
     rule clears.
@@ -252,12 +255,31 @@ of what a policy names is checked against its grants:
 follows what such a `require` loads by a written-out name, so a bundle's
 `require` shim loads through the graph too.
 
+### Refuse mode
+
+The default. A use its grants don't cover is reported (below), then refused
+where the code makes it:
+
+- A check throws `domicile-sandbox: refused: <who> uses <kind> <name>`, before
+  the call, the start or the write it guards: a write to a shared host object
+  doesn't land.
+- A variable not granted reads as unset: `undefined`, not `in`, not listed.
+  Deleting one does nothing, and `process.report`, which holds them all, is
+  unset. Setting one throws, and so does any other use that reads variables
+  (`Bun.SQL`, `$.env`, a child started with no `env`). `/proc/self/environ` still holds them (see Limits).
+- A request refused for its head is destroyed unsent.
+
 ### Report mode
 
-For now a use its grants don't cover still happens, and is reported once per
-compartment: on stderr, `domicile-sandbox: report: <who> uses <kind> <name>`,
-and as a JSON line in the file `DOMICILE_SANDBOX_REPORT` names. An `env` report
-goes only to that file, since refuse mode will read the variable as unset.
+With `DOMICILE_SANDBOX_REPORT_ONLY=1` (read once, before any package runs), a
+use its grants don't cover still happens and is only reported, for tests and
+for finding what a policy lacks. A package can't hand it to a program it
+starts without `programs {}` (see `LOADER_VARIABLE` in endowments.ts).
+
+Either mode reports each such use once per compartment: on stderr,
+`domicile-sandbox: report: <who> uses <kind> <name>` (`refused` in place of
+`report` when refusing), and as a JSON line in the file
+`DOMICILE_SANDBOX_REPORT` names. An `env` report goes only to that file.
 Reports go to the file first and never throw into the code that made the
 use. Stderr is the sandbox's own descriptor where it can reopen it (a pipe,
 terminal or file), else descriptor 2. A package can close either (files
@@ -267,23 +289,6 @@ The Electron host's and the builder's integration tests fail on any report.
 
 Not loaded through a compartment: built-in modules, native addons, and
 modules missing from the graph (Bun's own `import`/`require`).
-
-### Refuse mode
-
-With `DOMICILE_SANDBOX_REFUSE=1` (read once, before any package runs), a use
-its grants don't cover is reported as above, `refused` in place of `report`,
-then refused where the code makes it:
-
-- A check throws `domicile-sandbox: refused: <who> uses <kind> <name>`, before
-  the call, the start or the write it guards: a write to a shared host object
-  doesn't land.
-- A variable not granted reads as unset: `undefined`, not `in`, not listed.
-  Setting or deleting one throws, and so does any other use that reads
-  variables (`process.report`, `Bun.SQL`, `$.env`, a child started with no
-  `env`). `/proc/self/environ` still holds them (see Limits).
-- A request refused for its head is destroyed unsent.
-
-Report mode stays the default until every entry's tests pass refusing.
 
 ## Limits
 

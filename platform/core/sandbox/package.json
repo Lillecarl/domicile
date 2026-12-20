@@ -33,17 +33,17 @@
         },
         "why": "Hands the real process.env to the compartments' endowments, read before any package runs: they check every variable a compartment reads, sets or lists against its grants."
       },
-      "DOMICILE_SANDBOX_REFUSE": {
-        "files": {
-          "src/run-graph.ts": 1
-        },
-        "why": "Whether a use a policy doesn't grant is refused (it throws, and a variable not granted reads as unset) rather than only reported. Read once, before any package runs, so none can turn refusing off."
-      },
       "DOMICILE_SANDBOX_REPORT": {
         "files": {
           "src/run-graph.ts": 1
         },
         "why": "The file report mode also appends each report to, as a JSON line, for tests and CI. Read once, before lockdown."
+      },
+      "DOMICILE_SANDBOX_REPORT_ONLY": {
+        "files": {
+          "src/run-graph.ts": 1
+        },
+        "why": "Whether a use a policy doesn't grant is only reported rather than refused, for tests. Read once, before any package runs, so none can turn refusing off; a package hands it to a program only with programs {}."
       },
       "PATH": {
         "files": {
@@ -90,7 +90,7 @@
         },
         "why": "An empty compartment, only to read the globals a compartment starts with: host-globals.ts and run-graph.ts list them, so the host's others can be given to each package's; membrane.ts takes the language's own from it, before lockdown and after, which hold none of the host's. run-graph.ts also walks another's, after lockdown, for lockdown's own functions, which run as whoever calls them, as native code does. Runs nothing."
       },
-      "new Compartment({ __options__: true, importHook: async (specifier: Specifier) => { if ( this.#moduleOf(specifier) === undefined && (isAbsolute(specifier) || // Node imports a module a `data:` URL holds, but can't require it. (!ON_BUN && specifier.startsWith(\"data:\"))) ) { // The runtime's own `import`, for a module the graph doesn't hold, // such as one with top-level await: it runs outside every // compartment. check({ kind: \"loadsCode\", name: specifier }); this.#outsideFiles.add(specifier); return { source: esModuleSource( membrane.shared(await import(specifier), specifier) as Record< string, unknown >, ), }; } else { return this.#descriptorFor(compartment, specifier); } }, importNowHook: (specifier: Specifier) => this.#descriptorFor(compartment, specifier), name: key, resolveHook: (specifier: string, referrer: Specifier) => this.#resolve(specifier, referrer, compartment), // Run on what `evaluate`, `eval` and `Function` run, not on modules. transforms: [named], })": {
+      "new Compartment({ __options__: true, importHook: async (specifier: Specifier) => { if ( this.#moduleOf(specifier) === undefined && (isAbsolute(specifier) || // Node imports a module a `data:` URL holds, but can't require it. (!ON_BUN && specifier.startsWith(\"data:\"))) ) { // The runtime's own `import`, for a module the graph doesn't hold, // such as one with top-level await: it runs outside every // compartment. check({ kind: \"loadsCode\", name: specifier }); outsideFiles.add(specifier); return { source: esModuleSource( membrane.shared(await import(specifier), specifier) as Record< string, unknown >, ), }; } else { return this.#descriptorFor(compartment, specifier); } }, importNowHook: (specifier: Specifier) => this.#descriptorFor(compartment, specifier), name: key, resolveHook: (specifier: string, referrer: Specifier) => this.#resolve(specifier, referrer, compartment), // Run on what `evaluate`, `eval` and `Function` run, not on modules. transforms: [named], })": {
         "files": {
           "src/run-graph.ts": 1
         },
@@ -536,7 +536,7 @@
         },
         "why": "Makes each child process start once, before any package runs: an instance's spawn starts any program it is given, and the checked calls that make one (child_process.spawn, exec, execFile, fork) have already started it, so a second call throws. The wrapper calls the original spawn. After a start, a child with a channel's own `send` (the one function Bun gives each) is registered as cloning its argument, only when it is the runtime's own: Bun's builtin `#send`, by its source, which no package can write; or, on Node, a `send` the child had no own one of before its start, with the source of Node's (`function(message, handle, options, callback)`), which only Node's start gives it. So a package's objects reach it as data."
       },
-      "Object.defineProperty(prototype, key, { configurable: false, // Methods, as the originals. value: { bindStore(this: { name?: unknown }, ...args: unknown[]) { onSubscribe( `diagnostics_channel.channel(${String(this.name)}).bindStore`, ); return Reflect.apply(original, this, args); }, subscribe(this: { name?: unknown }, ...args: unknown[]) { onSubscribe( `diagnostics_channel.channel(${String(this.name)}).subscribe`, ); return Reflect.apply(original, this, args); }, }[key], writable: false, })": {
+      "Object.defineProperty(prototype, key, { configurable: false, // Methods, as the originals. value: { bindStore(this: { name?: unknown }, ...args: unknown[]) { return once( `diagnostics_channel.channel(${String(this.name)}).bindStore`, original, this, args, ); }, subscribe(this: { name?: unknown }, ...args: unknown[]) { return once( `diagnostics_channel.channel(${String(this.name)}).subscribe`, original, this, args, ); }, }[key], writable: false, })": {
         "files": {
           "src/endowments.ts": 1
         },

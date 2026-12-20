@@ -15,7 +15,7 @@ import {
 } from "node:fs";
 import { builtinModules, createRequire, isBuiltin } from "node:module";
 import { dirname, extname, isAbsolute, join, relative, sep } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   attributeBinds,
   bindAsTheBinder,
@@ -121,9 +121,13 @@ export const runSandboxed = (
     ]);
     // biome-ignore lint/style/noProcessEnv: read once, before any package runs, so a PATH one sets can't swap the programs another starts
     const hostPath = process.env.PATH;
+    // Refuses unless whoever started the process asked only for reports (a
+    // test, or someone finding what a policy lacks). Read once, before any
+    // package runs; a package can hand it to a program only with `programs
+    // {}` (see `LOADER_VARIABLE`).
     // biome-ignore lint/style/noProcessEnv: read once, before any package runs, so none can turn refusing off
-    // biome-ignore lint/suspicious/noUndeclaredEnvVars: no task's input: the wrappers and tests set it to refuse
-    const refuses = process.env.DOMICILE_SANDBOX_REFUSE === "1";
+    // biome-ignore lint/suspicious/noUndeclaredEnvVars: no task's input: tests set it to only report
+    const refuses = process.env.DOMICILE_SANDBOX_REPORT_ONLY !== "1";
     const report = makeReporter(
       // biome-ignore lint/style/noProcessEnv: read once, before lockdown, for tests and CI
       // biome-ignore lint/suspicious/noUndeclaredEnvVars: no task's input: tests and CI set it to collect reports
@@ -504,6 +508,25 @@ const keepEvaluationNamed = () => {
 const HIDDEN = "$h\u034f_";
 
 /** Leaves the runtime's own load of the entry empty, since the sandbox runs it. */
+/**
+ * The files run outside the graph: each a compartment loaded as `loadsCode`
+ * (an Electron app's main) and, on Node (the Electron host's), each such a
+ * file loads natively in turn. Each holds whole authority, as the file that
+ * loaded it.
+ */
+const outsideFiles = new Set<string>();
+
+/** Adds `file` to `outsideFiles` when `parent`, which loads it natively, is one. */
+const loadedNatively = (parent: string | undefined, file: string) => {
+  if (parent !== undefined && outsideFiles.has(parent) && isAbsolute(file)) {
+    outsideFiles.add(file);
+  }
+};
+
+/** A `file:` URL's path, or `undefined` for any other. */
+const pathOf = (url: string | undefined) =>
+  url?.startsWith("file:") ? fileURLToPath(url) : undefined;
+
 const leaveToTheSandbox = (entryFile: string) => {
   if (!ON_BUN) {
     const entryUrl = pathToFileURL(entryFile).href;
@@ -515,6 +538,11 @@ const leaveToTheSandbox = (entryFile: string) => {
             context: object,
             next: (url: string, context: object) => unknown,
           ) => unknown;
+          resolve: (
+            specifier: string,
+            context: { parentURL?: string },
+            next: (specifier: string, context: object) => { url: string },
+          ) => unknown;
         }) => unknown;
       }
     ).registerHooks({
@@ -522,6 +550,14 @@ const leaveToTheSandbox = (entryFile: string) => {
         url === entryUrl
           ? { format: "module", shortCircuit: true, source: "" }
           : next(url, context),
+      resolve: (specifier, context, next) => {
+        const resolved = next(specifier, context);
+        const file = pathOf(resolved.url);
+        if (file !== undefined) {
+          loadedNatively(pathOf(context.parentURL), file);
+        }
+        return resolved;
+      },
     });
     return;
   }
@@ -651,8 +687,6 @@ class Sandbox {
   readonly #sourceFiles = new Map<string, Specifier>();
   /** The code the sandbox itself has a compartment evaluate now, named already. */
   #evaluating: string | undefined;
-  /** The files the sandbox ran outside the graph, each loaded as `loadsCode`. */
-  readonly #outsideFiles = new Set<string>();
 
   constructor(
     graph: Graph,
@@ -724,8 +758,13 @@ class Sandbox {
    */
   #outsideOnStack(): boolean {
     for (const frame of framesOnStack(Number.POSITIVE_INFINITY)) {
-      if (dirname(frame.file) !== OWN_DIRECTORY) {
-        return this.#outsideFiles.has(frame.file);
+      // The runtime's own modules (`node:diagnostics_channel`'s `subscribe`)
+      // act for their caller, as the sandbox's do.
+      if (
+        dirname(frame.file) !== OWN_DIRECTORY &&
+        !frame.file.startsWith("node:")
+      ) {
+        return outsideFiles.has(frame.file);
       }
     }
     return false;
@@ -887,7 +926,7 @@ class Sandbox {
           // such as one with top-level await: it runs outside every
           // compartment.
           check({ kind: "loadsCode", name: specifier });
-          this.#outsideFiles.add(specifier);
+          outsideFiles.add(specifier);
           return {
             source: esModuleSource(
               membrane.shared(await import(specifier), specifier) as Record<
@@ -943,7 +982,7 @@ class Sandbox {
       // A file outside the graph, or code a specifier holds (`data:`,
       // `blob:`): Bun runs it outside every compartment.
       check({ kind: "loadsCode", name: specifier });
-      this.#outsideFiles.add(specifier);
+      outsideFiles.add(specifier);
       return this.#membrane.shared(nativeRequire(specifier), specifier);
     } else {
       return this.#membrane.shared(

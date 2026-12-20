@@ -47,6 +47,11 @@ const display = (name: string): DomicileDisplay => ({
 class FakeBackend implements CastBackend {
   readonly appId = "";
   readonly sent: string[] = [];
+  readonly outputs: (string | undefined)[] = [];
+
+  constructor(readonly capturesOutput = false) {}
+
+  readonly silent: boolean[] = [];
   readonly stopped: string[] = [];
   readonly #replies: ((reply: Result<Sending, string>) => void)[] = [];
   readonly #ends: (() => void)[] = [];
@@ -56,8 +61,14 @@ class FakeBackend implements CastBackend {
     return () => undefined;
   }
 
-  send(targetId: string): Promise<Result<Sending, string>> {
+  send(
+    targetId: string,
+    { silent }: { silent: boolean },
+    output?: string,
+  ): Promise<Result<Sending, string>> {
     this.sent.push(targetId);
+    this.silent.push(silent);
+    this.outputs.push(output);
     return new Promise((resolve) => {
       this.#replies.push(resolve);
     });
@@ -133,6 +144,16 @@ class FakeMonitors {
   }
 }
 
+/** A backend that cannot name its application, as the engine's own capture. */
+const anyApplication = (): FakeBackend => {
+  const backend = new FakeBackend();
+  Object.defineProperty(backend, "appId", { value: undefined });
+  return backend;
+};
+
+const CHROMIUM = "org.chromium.Chromium";
+const OBS = "com.obsproject.Studio";
+
 const screenCast = (
   appId: string,
   monitors: readonly string[],
@@ -188,6 +209,24 @@ describe("casting", () => {
         claimCastRequest(desktop(fake.host), screenCast("", ["left"])),
       ).toEqual({
         kind: CastClaimKind.Pick,
+        silent: false,
+        to: "Living Room TV",
+      });
+    });
+
+    it("has the share picker answer silently for a silent cast", async () => {
+      const { cast, fake } = desk();
+      const backend = new FakeBackend();
+      void cast.start(backend, TV, CastMode.Pick, { silent: true });
+      await settle();
+
+      expect(backend.silent).toEqual([true]);
+
+      expect(
+        claimCastRequest(desktop(fake.host), screenCast("", ["left"])),
+      ).toEqual({
+        kind: CastClaimKind.Pick,
+        silent: true,
         to: "Living Room TV",
       });
     });
@@ -228,7 +267,11 @@ describe("casting", () => {
           desktop(fake.host),
           screenCast("org.chromium", ["left"]),
         ),
-      ).toEqual({ kind: CastClaimKind.Pick, to: "Living Room TV" });
+      ).toEqual({
+        kind: CastClaimKind.Pick,
+        silent: false,
+        to: "Living Room TV",
+      });
     });
 
     it("lists the cast once the TV takes it, until it stops", async () => {
@@ -304,6 +347,47 @@ describe("casting", () => {
       });
     });
 
+    it("names the monitor to a backend that captures it, and claims no request", async () => {
+      const { cast, fake } = desk();
+      const backend = new FakeBackend(true);
+      void cast.start(backend, TV, CastMode.Extend);
+      await settle();
+      fake.set({ displays: [display("left"), display("virtual-1")] });
+      await settle();
+
+      expect(backend.outputs).toEqual(["virtual-1"]);
+      expect(
+        claimCastRequest(
+          desktop(fake.host),
+          screenCast("", ["left", "virtual-1"]),
+        ),
+      ).toBeUndefined();
+    });
+
+    it("answers with the monitor, silently, for a silent cast", async () => {
+      const { cast, fake } = desk();
+      fake.set({ displays: [display("left"), display("virtual-1")] });
+      void cast.start(new FakeBackend(), TV, CastMode.Extend, { silent: true });
+      await settle();
+
+      expect(
+        claimCastRequest(desktop(fake.host), screenCast("", ["virtual-1"])),
+      ).toEqual({
+        answer: PortalAnswer.ScreenCast(
+          [
+            CastSource.Monitor({
+              description: "",
+              name: "virtual-1",
+              size: [1920, 1080],
+            }),
+          ],
+          undefined,
+          true,
+        ),
+        kind: CastClaimKind.Answered,
+      });
+    });
+
     it("cancels a request that does not offer the monitor", async () => {
       const { cast, fake } = desk();
       fake.set({ displays: [display("left"), display("virtual-1")] });
@@ -316,6 +400,107 @@ describe("casting", () => {
         answer: PortalAnswer.Canceled(),
         kind: CastClaimKind.Answered,
       });
+    });
+
+    it("answers its capture's repeated request while it runs", async () => {
+      const { cast, fake } = desk();
+      fake.set({ displays: [display("left"), display("virtual-1")] });
+      void cast.start(new FakeBackend(), TV, CastMode.Extend);
+      await settle();
+      const host = desktop(fake.host);
+      const request = screenCast("", ["left", "virtual-1"]);
+      const first = claimCastRequest(host, request);
+
+      expect(claimCastRequest(host, request)).toEqual(first);
+    });
+
+    it("answers one repeated request, and no third", async () => {
+      const { cast, fake } = desk();
+      fake.set({ displays: [display("left"), display("virtual-1")] });
+      void cast.start(anyApplication(), TV, CastMode.Extend);
+      await settle();
+      const host = desktop(fake.host);
+      const request = screenCast(CHROMIUM, ["left", "virtual-1"]);
+      const first = claimCastRequest(host, request);
+
+      expect(first?.kind).toBe(CastClaimKind.Answered);
+      expect(claimCastRequest(host, request)).toEqual(first);
+      expect(claimCastRequest(host, request)).toBeUndefined();
+    });
+
+    it("leaves a second application's request during the cast to its application", async () => {
+      const { cast, fake } = desk();
+      fake.set({ displays: [display("left"), display("virtual-1")] });
+      void cast.start(anyApplication(), TV, CastMode.Extend);
+      await settle();
+      const host = desktop(fake.host);
+      const sources = ["left", "virtual-1"];
+      const first = claimCastRequest(host, screenCast(CHROMIUM, sources));
+
+      expect(first?.kind).toBe(CastClaimKind.Answered);
+      expect(claimCastRequest(host, screenCast(OBS, sources))).toBeUndefined();
+      expect(claimCastRequest(host, screenCast(CHROMIUM, sources))).toEqual(
+        first,
+      );
+    });
+
+    it("answers nothing more once it ends", async () => {
+      const { cast, fake } = desk();
+      fake.set({ displays: [display("left"), display("virtual-1")] });
+      const backend = new FakeBackend();
+      const started = cast.start(backend, TV, CastMode.Extend);
+      await settle();
+      const host = desktop(fake.host);
+      claimCastRequest(host, screenCast("", ["left", "virtual-1"]));
+      backend.take();
+      taken(await started).stop();
+      await settle();
+
+      expect(
+        claimCastRequest(host, screenCast("", ["left", "virtual-1"])),
+      ).toBeUndefined();
+    });
+
+    it("leaves a new cast its first request", async () => {
+      const { cast, fake } = desk();
+      fake.set({
+        displays: [display("left"), display("virtual-1"), display("virtual-2")],
+      });
+      const host = desktop(fake.host);
+      const sources = ["left", "virtual-1", "virtual-2"];
+      void cast.start(new FakeBackend(), TV, CastMode.Extend);
+      await settle();
+      claimCastRequest(host, screenCast("", sources));
+      void cast.start(new FakeBackend(), TV, CastMode.Extend);
+      await settle();
+
+      expect(claimCastRequest(host, screenCast("", sources))).toEqual({
+        answer: PortalAnswer.ScreenCast([
+          CastSource.Monitor({
+            description: "",
+            name: "virtual-2",
+            size: [1920, 1080],
+          }),
+        ]),
+        kind: CastClaimKind.Answered,
+      });
+    });
+
+    it("leaves a repeated request to its application when two casts run", async () => {
+      const { cast, fake } = desk();
+      fake.set({
+        displays: [display("left"), display("virtual-1"), display("virtual-2")],
+      });
+      const host = desktop(fake.host);
+      const sources = ["left", "virtual-1", "virtual-2"];
+      void cast.start(new FakeBackend(), TV, CastMode.Extend);
+      await settle();
+      claimCastRequest(host, screenCast("", sources));
+      void cast.start(new FakeBackend(), TV, CastMode.Extend);
+      await settle();
+      claimCastRequest(host, screenCast("", sources));
+
+      expect(claimCastRequest(host, screenCast("", sources))).toBeUndefined();
     });
 
     it("removes the monitor when the cast stops", async () => {
@@ -399,15 +584,19 @@ describe("casting", () => {
 });
 
 /** The engine's TVs, whose casts the test settles. */
+const LOUD = { silent: false };
+
 const engine = (mode?: CastTarget["mode"]) => {
   const fake = new FakeDomicileHost();
   const { googleCast } = desktop(fake.host);
   const started: string[] = [];
+  const silent: (boolean | undefined)[] = [];
   const stopped: string[] = [];
   const replies: ((reply: Result<string, string>) => void)[] = [];
   const cast: GoogleCast = {
-    cast: (id) => {
+    cast: (id, options) => {
       started.push(id);
+      silent.push(options?.silent);
       const { promise, resolve } =
         Promise.withResolvers<Result<string, string>>();
       replies.push(resolve);
@@ -424,7 +613,14 @@ const engine = (mode?: CastTarget["mode"]) => {
   const sinks = (...listed: DomicileCastSink[]) => {
     fake.set({ castSinks: listed });
   };
-  return { backend: engineCast(cast, mode), replies, sinks, started, stopped };
+  return {
+    backend: engineCast(cast, mode),
+    replies,
+    silent,
+    sinks,
+    started,
+    stopped,
+  };
 };
 
 const sink = (route: string | null = null): DomicileCastSink => ({
@@ -461,9 +657,17 @@ describe("engineCast", () => {
     expect(engine().backend.appId).toBeUndefined();
   });
 
+  it("asks the engine for a cast with no sound", () => {
+    const { backend, silent } = engine();
+    void backend.send("tv-1", { silent: true });
+    void backend.send("tv-1", LOUD);
+
+    expect(silent).toEqual([true, false]);
+  });
+
   it("casts to the TV, and stops its route", async () => {
     const { backend, replies, started, stopped } = engine();
-    const sending = backend.send("tv-1");
+    const sending = backend.send("tv-1", LOUD);
     replies[0]?.(Ok("route-1"));
     const sent = await sending;
     sent.match({
@@ -479,7 +683,7 @@ describe("engineCast", () => {
 
   it("says why the TV refused", async () => {
     const { backend, replies } = engine();
-    const sending = backend.send("tv-1");
+    const sending = backend.send("tv-1", LOUD);
     replies[0]?.(Err("The TV did not take the cast"));
 
     expect(await sending).toStrictEqual(Err("The TV did not take the cast"));
@@ -487,7 +691,7 @@ describe("engineCast", () => {
 
   it("ends once the TV's route goes, whether listed before or after", async () => {
     const { backend, replies, sinks } = engine();
-    const sending = backend.send("tv-1");
+    const sending = backend.send("tv-1", LOUD);
     sinks(sink("route-1"));
     replies[0]?.(Ok("route-1"));
     let ended = false;
@@ -510,7 +714,7 @@ describe("engineCast", () => {
 
   it("does not end before the list first names the route", async () => {
     const { backend, replies, sinks } = engine();
-    const sending = backend.send("tv-1");
+    const sending = backend.send("tv-1", LOUD);
     replies[0]?.(Ok("route-1"));
     let ended = false;
     (await sending).match({

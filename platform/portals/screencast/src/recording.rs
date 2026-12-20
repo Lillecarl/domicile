@@ -124,6 +124,7 @@ pub fn for_the_shell(queue: &Queue, recordings: &Recordings) -> Result<PathBuf, 
             sources,
             microphone,
             seconds,
+            silent: false,
         } => match chosen(&sources, &open, &selected) {
             Some(picked) => (
                 picked,
@@ -477,6 +478,7 @@ mod tests {
                     sources: vec![pick],
                     microphone,
                     seconds,
+                    silent: false,
                 },
             );
         }

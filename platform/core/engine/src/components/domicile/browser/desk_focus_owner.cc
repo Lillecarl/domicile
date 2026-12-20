@@ -109,6 +109,39 @@ void DeskFocusOwner::LeftPage(const std::string& window) {
   Moved();
 }
 
+void DeskFocusOwner::ShellEvent(DeskFocus::Serial serial) {
+  desk_.ShellEvent(serial);
+}
+
+DeskFocus::Serial DeskFocusOwner::ChordClaimed() {
+  return HoldAfterKey();
+}
+
+// The key went from Send or straight from content, so every key DeskFocus let
+// go after it is still in `gated_`: they wait behind it too.
+DeskFocus::Serial DeskFocusOwner::HoldAfterKey() {
+  const DeskFocus::Serial serial = DeskSerial::Current();
+  desk_.KeyEvent(serial, gated_);
+  gated_.clear();
+  return serial;
+}
+
+void DeskFocusOwner::EventHandled(DeskFocus::Serial serial) {
+  desk_.EventHandled(serial);
+  if (!sending_) {
+    Pump();
+  }
+}
+
+void DeskFocusOwner::EventOverdue(DeskFocus::Serial serial) {
+  if (!desk_.EventWaits(serial)) {
+    return;
+  }
+  LOG(WARNING) << "domicile: the shell did not handle event " << serial
+               << " in time; the keys after it go";
+  EventHandled(serial);
+}
+
 DeskFocus::Serial DeskFocusOwner::PressStarted() {
   const DeskFocus::Serial serial = desk_.PressStarted();
   unsettled_.push_back(serial);
@@ -248,9 +281,30 @@ bool DeskFocusOwner::TakeKey(const KeyEvent& event) {
     client_->SendKey(decision.window, key.keycode, pressed,
                      decision.delivered);
   }
-  const bool taken = decision.route != WindowKeys::Route::kPage;
+  bool taken = decision.route != WindowKeys::Route::kPage;
+  // A release or a repeat goes to the document that heard the press, as a
+  // window's does. One the focus left heard of that as a blur, so it goes
+  // nowhere. So does one whose press no document heard: a window's key that
+  // FocusLeft let go when a page click took Aura's focus from the shell.
+  if (!taken) {
+    const uint64_t target = client_->KeyTarget();
+    if (pressed && !key.repeat) {
+      page_keys_[key.keycode] = target;
+    } else {
+      auto down = page_keys_.find(key.keycode);
+      taken = down == page_keys_.end() || down->second != target;
+      if (!pressed && down != page_keys_.end()) {
+        page_keys_.erase(down);
+      }
+    }
+  }
   if (pressed) {
     char_taken_ = taken;
+  }
+  // The shell's document may answer the key by moving the focus, as a chord
+  // it claimed: the keys after it go where its answer sends them.
+  if (pressed && !taken && desk_.ShellHasKeys()) {
+    client_->MarkShellKey(HoldAfterKey());
   }
   return taken;
 }
@@ -277,6 +331,8 @@ void DeskFocusOwner::AnswersGone() {
   for (uint64_t number : waiting) {
     PressAcked(number);
   }
+  desk_.EventsGone();
+  Pump();
 }
 
 void DeskFocusOwner::FocusLeft() {
@@ -398,7 +454,9 @@ void DeskFocusOwner::Send(DeskFocus::KeyId key) {
   held_.erase(found);
   const uint64_t newest = DeskSerial::Current();
   DeskSerial::Set(key);
+  sending_ = true;
   std::move(send).Run();
+  sending_ = false;
   DeskSerial::Set(newest);
   if (left_behind_.erase(key)) {
     LetGo();

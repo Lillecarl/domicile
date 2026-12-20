@@ -1,0 +1,67 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 18 Dec 2026 00:00:00 +0000
+Subject: [PATCH] domicile: emulated input moves the pointer by a distance
+
+A touchpad the shell draws lends itself the desk's pointer, and moves it
+as one more mouse does: from wherever the user's own mouse left it. A
+point the compositor works out cannot do that, since only the engine
+knows where its cursor is.
+
+- DomicileDeskInput::Kind::kMotion: the pointer moved by `x`, `y` pixels.
+- On DRM it goes to MoveDeskPointerBy, which moves DrmCursor by the
+  distance and dispatches the move as a mouse's: across monitors, held
+  by a confinement, turned with a rotated monitor. The injector moves
+  only to a point.
+---
+ ui/ozone/platform/drm/ozone_platform_drm.cc | 11 +++++++++++
+ ui/ozone/public/ozone_platform.h            |  3 +++
+ 2 files changed, 14 insertions(+)
+
+diff --git a/ui/ozone/platform/drm/ozone_platform_drm.cc b/ui/ozone/platform/drm/ozone_platform_drm.cc
+index 4dc5c40..2aa3b1d 100644
+--- a/ui/ozone/platform/drm/ozone_platform_drm.cc
++++ b/ui/ozone/platform/drm/ozone_platform_drm.cc
+@@ -29,9 +29,11 @@
+ #include "ui/base/buildflags.h"
+ #include "ui/base/cursor/cursor_factory.h"
+ #include "ui/events/ozone/device/device_manager.h"
++#include "ui/events/ozone/evdev/device_event_dispatcher_evdev.h"
+ #include "ui/events/ozone/evdev/domicile/input_settings.h"
+ #include "ui/events/ozone/evdev/event_factory_evdev.h"
+ #include "ui/events/ozone/layout/keyboard_layout_engine_manager.h"
++#include "ui/gfx/geometry/vector2d_f.h"
+ #include "ui/gfx/linux/client_native_pixmap_dmabuf.h"
+ #include "ui/gfx/native_ui_types.h"
+ #include "ui/ozone/common/base_keyboard_hook.h"
+@@ -325,6 +327,15 @@
+   // DOMICILE: an EIS client's input, down evdev's own path. See
+   // ui/ozone/platform/drm/domicile/drm_desk_input.h.
+   void InjectDomicileInput(const DomicileDeskInput& input) override {
++    if (input.kind == DomicileDeskInput::Kind::kMotion) {
++      MoveDeskPointerBy(
++          *cursor_,
++          [this](const MouseMoveEventParams& move) {
++            event_factory_ozone_->DispatchMouseMoveEvent(move);
++          },
++          gfx::Vector2dF(input.x, input.y));
++      return;
++    }
+     if (!desk_injector_) {
+       desk_injector_ = event_factory_ozone_->CreateSystemInputInjector();
+     }
+diff --git a/ui/ozone/public/ozone_platform.h b/ui/ozone/public/ozone_platform.h
+index 731c050..0e8443f 100644
+--- a/ui/ozone/public/ozone_platform.h
++++ b/ui/ozone/public/ozone_platform.h
+@@ -216,6 +216,9 @@
+     kScroll,
+     // Key `code`, an evdev code, went down or up.
+     kKey,
++    // The pointer moved by `x`, `y` pixels from wherever it is, as one more
++    // mouse's motion: right and down are positive.
++    kMotion,
+   };
+   Kind kind = Kind::kPointer;
+   double x = 0;
+

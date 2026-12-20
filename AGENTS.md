@@ -234,6 +234,7 @@ not rules, and carry no authority level. Read the one for the area you work in.
 | [/docs/architecture/KEYBINDINGS.md](/docs/architecture/KEYBINDINGS.md) | A shell's keybindings as props: sway-style chords resolved against the compositor's keyboard layout and dispatched by the SDK. |
 | [/docs/architecture/GESTURES.md](/docs/architecture/GESTURES.md) | Touchpad and touchscreen gestures: pinch to the window under the pointer, Meta+pinch to the desk, multi-finger gestures to the shell. The plan. |
 | [/docs/architecture/WEB-APPS.md](/docs/architecture/WEB-APPS.md) | Web apps as desktop entries: `domicile open --app`, app windows without an address bar, and the plan for installing sites as apps. |
+| [/docs/architecture/SCREEN-POINTER.md](/docs/architecture/SCREEN-POINTER.md) | A touchpad on the shell page: the lent pointer, why one emulator per call, who may borrow it. |
 | [/docs/architecture/TEXT-INPUT.md](/docs/architecture/TEXT-INPUT.md) | Input methods (fcitx5, IBus) composing into native windows, pages and the shell through one relay per seat. The plan. |
 | [/docs/architecture/COLOR.md](/docs/architecture/COLOR.md) | 10-bit client formats and scanout, `wp_color_management_v1`, and opt-in HDR per display on Chromium's color pipeline. The plan. |
 | [/docs/architecture/APP-MODULES.md](/docs/architecture/APP-MODULES.md) | Apps as modules: `domicile open --app <entry.js>` calls `main(root, host)` on `domicile://app-<id>/`; History and Settings as app modules instead of extensions. |
@@ -242,6 +243,7 @@ not rules, and carry no authority level. Read the one for the area you work in.
 | [/docs/architecture/AD-BLOCKING.md](/docs/architecture/AD-BLOCKING.md) | The engine's ad and tracker blocking: adblock-rust in front of every website request, the config's lists kept up to date, standard, strict and off per profile, and the plan for the address-bar shield and cosmetic filters. |
 | [/docs/architecture/MOTION.md](/docs/architecture/MOTION.md) | Shader effects for shells (SkSL as a `filter` function run in viz) and the motion pass over manganese: springs, interruptible motion, per-surface changes. The plan. |
 | [/docs/architecture/AGENT-SEATS.md](/docs/architecture/AGENT-SEATS.md) | A seat per agent: its own pointer, focus and clipboard, multiplexed onto each client's one `wl_seat`; the person wins a window both want. The plan. |
+| [/docs/architecture/LOCK-READOUTS-FROM-THE-SHELL.md](/docs/architecture/LOCK-READOUTS-FROM-THE-SHELL.md) | The calls a locked desktop runs, set by the shell: the threat model, the rules every list passes, the grammar, the deny list. |
 
 [`/docs/KNOWN-GAPS.md`](/docs/KNOWN-GAPS.md) lists known gaps, each pointing at the doc
 with the detail. Read it before substantial work. Remove a gap when it's fixed.

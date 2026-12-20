@@ -101,6 +101,11 @@ export const Shell = async (root, domicile) => {
 - A spawned program leads its own session, with no controlling terminal, so
   one that prompts on a terminal, as `git` does, fails rather than stopping
   the compositor. `kill` reaches everything it started.
+- `processes.terminal(argv, { size })` runs a program on a pseudo-terminal of
+  its own instead, as its controlling terminal: what a terminal emulator runs.
+  It writes everything to one `output` stream, `write` types on the terminal,
+  and `resize` sets its size in cells. `exited` settles when the program
+  exits, even while a job it left in the background holds the terminal.
 - A reload starts every library from nothing: each reads its state again, so a
   readout is empty until its first reply.
 - A compositor restart keeps the page. A call it had open fails
@@ -108,8 +113,8 @@ export const Shell = async (root, domicile) => {
   sends it again for the next compositor. Changes in between are not heard: a
   watch's or match's `items` stream `Listened.Missed()` once the next
   compositor starts it, and a reader reads again. `system-battery`,
-  `system-bluetooth`, `system-network`, `system-backlight`, the tray menu and
-  the icon theme do. `system-audio` resubscribes.
+  `system-bluetooth`, `system-media`, `system-network`, `system-backlight`, the
+  tray menu and the icon theme do. `system-audio` resubscribes.
   See [ENGINE-FORK.md](architecture/ENGINE-FORK.md#a-compositor-restart).
 
 ## The browser's cookies
@@ -156,6 +161,7 @@ const inbox = await domicile.browser.fetch(
 | `@domicile-desktop/system-audio` | `pactl` and `parec` |
 | `@domicile-desktop/system-network` | NetworkManager, iwd or wpa_supplicant over D-Bus; `iwctl` to join a new network on iwd |
 | `@domicile-desktop/system-bluetooth` | BlueZ over D-Bus |
+| `@domicile-desktop/system-media` | MPRIS media players over the session bus |
 | `@domicile-desktop/system-apps` | the launcher's search over `apps`, icon themes and bookmarks |
 | `@domicile-desktop/sdk/file-preview` | a launcher's file preview: directory entries, text, audio tags and cover |
 | `@domicile-desktop/sdk/dbusmenu` | a tray item's `com.canonical.dbusmenu` menu, on the item's own bus name |
@@ -178,6 +184,7 @@ recorded output.
 | Launching apps (`spawn`) | a client outlives a shell reload and runs on the compositor's Wayland display |
 | Clipboard history (`copyClipboardEntry`, `removeClipboardEntry`) | the compositor serves the paste, so it outlives the client that copied; full text stays out of the page ([CLIPBOARD.md](../shells/manganese/clipboard/docs/CLIPBOARD.md)) |
 | The screen's color temperature (`set_color_temperature`) | only the engine reaches the display's gamma ramp ([Night light](DISPLAYS.md#night-light-and-gamma-control)) |
+| The lock screen readouts (`set_lock_readouts`) | the lock must hold the list a page reloaded while locked cannot change ([LOCK-READOUTS-FROM-THE-SHELL.md](architecture/LOCK-READOUTS-FROM-THE-SHELL.md)) |
 | Theme (`theme`, `windowsTheme`) | clients read it from the portal's `Settings`; the compositor switches them only after every chrome captures its old frame |
 
 ## Wire
@@ -186,10 +193,12 @@ recorded output.
   call (`read_file`, `write_file`, `create_dir`, `read_dir`, `stat`, `apps`, `openers`, `default_apps`, `app_names`, `icons`, `desk_terminal`, `watch`, `watch_devices`, `spawn`,
   `dbus_call`, `dbus_match`, `screenshot`, `screen_record`, `preview_window`, `shell_commands`, `answer_shell_command`, `send_shell`,
   `idle_after`, `idle_before_blanking`, `idle_holds`, `unlock_refusals`, `set_window_states`, `window_requests`,
-  `virtual_monitor`, `agent`, `agents`, `stop_agent`, `forget_agent`, `keymaps`, `select_keymap`, `screen_keyboard`, `screen_keyboard_input`, `screen_keyboard_key`, `set_color_temperature`)
+  `virtual_monitor`, `agent`, `agents`, `stop_agent`, `forget_agent`, `keymaps`, `select_keymap`, `screen_keyboard`, `screen_keyboard_input`, `screen_keyboard_key`, `set_color_temperature`,
+  `set_lock_readouts`)
   or
   drives one running under the same `id` (`unwatch`, `stdin`, `close_stdin`,
-  `kill`, `agent_did`). `agent` is `domicile agent`'s, and its session gets an `agent_reach` event when the user changes it; see [AGENTS.md](AGENTS.md). `read_file` takes an
+  `resize_terminal`, `kill`, `agent_did`). `spawn` takes an optional
+  `terminal: { cols, rows }`. `agent` is `domicile agent`'s, and its session gets an `agent_reach` event when the user changes it; see [AGENTS.md](AGENTS.md). `read_file` takes an
   optional byte range, `offset` and `length`.
 - Compositor to page: one `system_reply` per call that starts something
   (`failed` included), then for a watch or process any number of
@@ -226,8 +235,9 @@ that trust from reaching anything else.
     - a read, stat, listing or watch of an absolute path under `/sys` with no
       `..`
     - the calls `system-battery`, `system-backlight` and `system-audio` make,
-      and `system-bluetooth`'s watch, matched field by field, so a lock screen
-      shows the battery and Bluetooth and sets the brightness and volume
+      `system-bluetooth`'s watch, and `system-media`'s watch and play, pause
+      and skip, matched field by field, so a lock screen shows the battery,
+      Bluetooth and what plays, and sets the brightness and volume
       ([LOCK.md](LOCK.md#lock-screen-readouts))
     - `shell_commands`, `answer_shell_command` and `window_requests`, so a page reloaded while
       locked hears them after unlock
@@ -241,7 +251,8 @@ that trust from reaching anything else.
       like `select_keymap`; their text reaches no editor and their keys are
       refused while locked
     - `set_color_temperature`, so the night light keeps its schedule
-  - `stdin` is dropped; `unwatch`, `close_stdin` and `kill` are allowed
+  - `stdin` and `resize_terminal` are dropped; `unwatch`, `close_stdin` and
+    `kill` are allowed
   - processes and watches started before the lock keep running
 - **Lifetime:** a page's processes, watches, matches and virtual monitors end
   when its connection closes, so a reload or `domicile load-shell` leaks

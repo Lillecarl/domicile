@@ -188,6 +188,41 @@ export type Subprocess = {
   kill: (signal?: Signal) => void;
 };
 
+/** A terminal's size in character cells. */
+export type TerminalSize = {
+  cols: number;
+  rows: number;
+};
+
+export type TerminalOptions = Omit<SpawnOptions, "stdin"> & {
+  /** Its size at the start; {@link TerminalProcess.resize} changes it. */
+  size: TerminalSize;
+};
+
+/**
+ * A process on a pseudo-terminal of its own, its controlling terminal: what
+ * a terminal emulator runs. It reads what {@link TerminalProcess.write}
+ * types and writes everything to {@link TerminalProcess.output}.
+ */
+export type TerminalProcess = {
+  output: ReadableStream<Uint8Array>;
+  /**
+   * Settles when the process exits, after the output it wrote, even while a
+   * program it left in the background holds the terminal.
+   */
+  exited: Promise<Result<Exit, SystemError>>;
+  /** Type `data` on the terminal, as keys pressed. */
+  write: (data: Uint8Array | string) => void;
+  /** Its foreground process group gets `SIGWINCH`. */
+  resize: (size: TerminalSize) => void;
+  /**
+   * Signals the process's own group. Its foreground job may be another
+   * group: {@link Signal.Hup} is what closing a terminal sends a shell,
+   * which passes it on to its jobs.
+   */
+  kill: (signal?: Signal) => void;
+};
+
 export enum Bus {
   Session,
   System,
@@ -224,6 +259,85 @@ export type DbusMatch = {
   interface?: string;
   member?: string;
 };
+
+/** Which kind of {@link ReadoutWord} a word is. */
+export enum ReadoutWordKind {
+  Is,
+  OneOf,
+  Name,
+  Whole,
+  Under,
+}
+
+/**
+ * What one argument of a {@link LockReadout} may be: exactly a string, one of
+ * several, any non-empty text, a whole number from 0 to a bound, or, only as
+ * a call's destination, a well-known bus name below a prefix that ends in `.`.
+ */
+export const ReadoutWord = {
+  Is: (value: string) => ({ kind: ReadoutWordKind.Is as const, value }),
+  Name: () => ({ kind: ReadoutWordKind.Name as const }),
+  OneOf: (values: readonly string[]) => ({
+    kind: ReadoutWordKind.OneOf as const,
+    values,
+  }),
+  Under: (prefix: string) => ({ kind: ReadoutWordKind.Under as const, prefix }),
+  Whole: (bound: number) => ({ bound, kind: ReadoutWordKind.Whole as const }),
+};
+
+export type ReadoutWord = ReturnType<
+  (typeof ReadoutWord)[keyof typeof ReadoutWord]
+>;
+
+/** A D-Bus method call a {@link LockReadout} lets a locked desktop make. */
+export type ReadoutCall = {
+  bus: Bus;
+  destination: ReadoutWord;
+  path: string;
+  interface: string;
+  member: string;
+  /** Empty, the default, for no arguments. */
+  signature?: string;
+  /** One word per argument of `signature`. */
+  body?: readonly ReadoutWord[];
+};
+
+/** A program a {@link LockReadout} lets a locked desktop run. */
+export type ReadoutSpawn = {
+  argv: readonly ReadoutWord[];
+  /** Only `LANG`, `LC_*` and `TZ`. */
+  env?: Readonly<Record<string, string>>;
+};
+
+/** Which kind of {@link LockReadout} an entry is. */
+export enum LockReadoutKind {
+  Call,
+  Match,
+  Spawn,
+}
+
+/**
+ * One kind of call a locked desktop still runs for its lock screen, and the
+ * arguments it takes. The compositor refuses a list that breaks its rules;
+ * what the rules allow, the list's author answers for. Prefer the lists the
+ * `system-*` libraries export. See
+ * docs/architecture/LOCK-READOUTS-FROM-THE-SHELL.md.
+ */
+export const LockReadout = {
+  Call: (call: ReadoutCall) => ({ call, kind: LockReadoutKind.Call as const }),
+  Match: (match: DbusMatch) => ({
+    kind: LockReadoutKind.Match as const,
+    match,
+  }),
+  Spawn: (spawn: ReadoutSpawn) => ({
+    kind: LockReadoutKind.Spawn as const,
+    spawn,
+  }),
+};
+
+export type LockReadout = ReturnType<
+  (typeof LockReadout)[keyof typeof LockReadout]
+>;
 
 export type DbusSignal = DbusBody & {
   sender: string;
@@ -320,6 +434,31 @@ export type ScreenshotKept = ReturnType<
 
 /** A watch's `items` hear the absolute path of each change. */
 export type Watch = Listening<Listened<string>>;
+
+/** A button of the pointer {@link System.lendPointer} lends. */
+export type PointerButton = "left" | "right" | "middle" | "back" | "forward";
+
+/**
+ * The user's pointer, lent to the page, as a touchpad it draws needs: one
+ * more pointing device. Each call sends at once. Distances are logical
+ * pixels; the desk accelerates none of them, so the page sends the motion it
+ * wants. A distance that is not finite throws a `RangeError`.
+ */
+export type LentPointer = {
+  /** Move the pointer by `dx`, `dy`. */
+  move: (dx: number, dy: number) => void;
+  press: (button: PointerButton) => void;
+  release: (button: PointerButton) => void;
+  /** Smooth scrolling; positive is down and right. */
+  scroll: (dx: number, dy: number) => void;
+  /** Give the pointer back: every button it holds comes up. */
+  giveBack: () => void;
+  /**
+   * `Ok` after {@link LentPointer.giveBack}. `Err` when it went with its
+   * compositor; the next one does not have it.
+   */
+  ended: Promise<Result<"given back", SystemError>>;
+};
 
 /** A monitor for {@link System.addVirtualMonitor} to add. */
 export type VirtualMonitorMode = {

@@ -6,7 +6,9 @@
 #include <limits>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -14,6 +16,8 @@
 #include "base/functional/callback.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/self_deleting.h"
+#include "base/strings/strcat.h"
+#include "base/strings/string_number_conversions.h"
 #include "base/time/time.h"
 #include "chrome/browser/media/router/media_router_feature.h"
 #include "components/media_router/browser/media_router.h"
@@ -29,6 +33,11 @@
 #include "content/public/browser/render_frame_host.h"
 #include "content/public/browser/web_contents.h"
 #include "mojo/public/cpp/bindings/remote.h"
+#include "ui/aura/env.h"
+#include "ui/aura/window.h"
+#include "ui/aura/window_tree_host.h"
+#include "ui/display/display.h"
+#include "ui/display/screen.h"
 #include "url/origin.h"
 
 namespace domicile {
@@ -40,23 +49,66 @@ namespace {
 constexpr base::TimeDelta kCastTimeout = base::Seconds(60);
 
 // The desktop, whose picture the capture asks the ScreenCast portal for (patch
-// 0128), and its sound. The shell answers that request, so it picks what the
-// TV shows. A chosen desktop, so the Media Router shows no picker of its own
-// (patch 0141).
+// 0128), and its sound unless `silent`. The sound is Chrome's loopback of the
+// default output's monitor, not the portal's sound node. The shell answers
+// that request, so it picks what the TV shows. A chosen desktop, so the Media
+// Router shows no picker of its own (patch 0141).
 //
 // A new screen id each cast. webrtc's PipeWire capturer keeps the portal's
 // restore token under the id it was given and hands it back next time, so
 // one id would recast the first pick without asking the shell. Ids count down
 // from the top, clear of the ones webrtc's RestoreTokenManager counts up from
 // 1.
-media_router::MediaSource::Id DesktopSource() {
+media_router::MediaSource::Id DesktopSource(bool silent) {
   static content::DesktopMediaID::Id next =
       std::numeric_limits<content::DesktopMediaID::Id>::max();
   const content::DesktopMediaID screen(content::DesktopMediaID::TYPE_SCREEN,
                                        next--);
   return media_router::MediaSource::ForDesktop(screen.ToString(),
-                                               /*with_audio=*/true)
+                                               /*with_audio=*/!silent)
       .id();
+}
+
+// Whether `display` is the one the desktop's outputs call `output`: a monitor
+// is "drm-<id>", and a virtual monitor "virtual-<id>" with the id's sign bit
+// cleared (drm_modeset.cc).
+bool IsNamed(const display::Display& display, std::string_view output) {
+  const int64_t id = display.id();
+  return output == base::StrCat({"drm-", base::NumberToString(id)}) ||
+         output ==
+             base::StrCat({"virtual-",
+                           base::NumberToString(
+                               id & std::numeric_limits<int64_t>::max())});
+}
+
+// Display `output`, captured by viz from the root window drawn on it, and its
+// sound unless `silent`. The GPU scales and converts each frame; the ScreenCast
+// portal, PipeWire and webrtc's CPU conversion are left out. Each display has
+// one root window of exactly its bounds, the desk page's host or a presenter
+// (docs/architecture/ONE-PAGE-FOR-THE-DESK.md). Null when no display has that
+// name.
+std::optional<media_router::MediaSource::Id> DisplaySource(
+    std::string_view output,
+    bool silent) {
+  for (const display::Display& display :
+       display::Screen::Get()->GetAllDisplays()) {
+    if (!IsNamed(display, output)) {
+      continue;
+    }
+    for (aura::WindowTreeHost* host :
+         aura::Env::GetInstance()->window_tree_hosts()) {
+      aura::Window* const root = host->window();
+      if (root->GetBoundsInScreen() == display.bounds()) {
+        const content::DesktopMediaID screen =
+            content::DesktopMediaID::RegisterNativeWindow(
+                content::DesktopMediaID::TYPE_SCREEN, root);
+        return media_router::MediaSource::ForDesktop(screen.ToString(),
+                                                     /*with_audio=*/!silent)
+            .id();
+      }
+    }
+  }
+  return std::nullopt;
 }
 
 // The TVs and the routes to them for one shell document. A DocumentService
@@ -137,13 +189,20 @@ class CastSinksService final
     Send();
   }
 
-  void Cast(const std::string& id, CastCallback callback) override {
+  void Cast(const std::string& id,
+            bool silent,
+            const std::string& output,
+            CastCallback callback) override {
     if (router_ == nullptr) {
       std::move(callback).Run(std::string(), "Casting is off in this profile");
       return;
     }
+    std::optional<media_router::MediaSource::Id> source;
+    if (!output.empty()) {
+      source = DisplaySource(output, silent);
+    }
     router_->CreateRoute(
-        DesktopSource(), id, url::Origin(),
+        source.value_or(DesktopSource(silent)), id, url::Origin(),
         content::WebContents::FromRenderFrameHost(&render_frame_host()),
         base::BindOnce(
             [](CastCallback callback,

@@ -127,6 +127,8 @@ pub struct Captures(Rc<RefCell<HashMap<u64, Served>>>);
 pub struct Emulator {
     id: u64,
     orders: Sender<Order>,
+    /// See [`Eis::lend_the_pointer`].
+    lent: bool,
 }
 
 /// What [`Eis`], [`Session`] and [`Emulator`] ask of the loop.
@@ -155,6 +157,7 @@ enum Order {
     Emulate {
         id: u64,
         emulated: Emulated,
+        lent: bool,
     },
     Keysym {
         id: u64,
@@ -215,7 +218,18 @@ pub fn serve<D: Compositor + 'static>(
                     Order::Emulate {
                         id,
                         emulated: event,
-                    } => send(emulated.entry(id).or_default(), event, compositor),
+                        lent,
+                    } => send(
+                        emulated.entry(id).or_insert_with(|| {
+                            if lent {
+                                Input::lent()
+                            } else {
+                                Input::default()
+                            }
+                        }),
+                        event,
+                        compositor,
+                    ),
                     Order::Keysym {
                         id,
                         keysym,
@@ -375,6 +389,19 @@ impl Eis {
         Emulator {
             id: self.next.fetch_add(1, Ordering::Relaxed),
             orders: self.orders.clone(),
+            lent: false,
+        }
+    }
+
+    /// Open an emulator for the user's own pointer, lent to the shell as a
+    /// touchpad it draws: where the engine takes input, its relative motion
+    /// moves the engine's cursor from wherever it is, as one more mouse's
+    /// does, instead of from a point of the emulator's own.
+    pub fn lend_the_pointer(&self) -> Emulator {
+        Emulator {
+            id: self.next.fetch_add(1, Ordering::Relaxed),
+            orders: self.orders.clone(),
+            lent: true,
         }
     }
 }
@@ -385,6 +412,7 @@ impl Emulator {
         self.order(Order::Emulate {
             id: self.id,
             emulated,
+            lent: self.lent,
         });
     }
 

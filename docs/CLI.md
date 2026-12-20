@@ -608,7 +608,8 @@ notification.
 ## `domicile inhibit-idle -- <command>...`
 
 Run a command and keep the screens on, and the desktop unlocked, until it
-exits, like `systemd-inhibit --what=idle`. It exits as the command does.
+exits, like `systemd-inhibit --what=idle`. It exits as the command does, and
+the command gets SIGTERM if `inhibit-idle` is killed first.
 
 ```
 domicile inhibit-idle -- rsync -a ~/photos backup:photos

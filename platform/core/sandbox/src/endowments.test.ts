@@ -159,10 +159,24 @@ describe("Endowments", () => {
     seen.HTTPS_PROXY = "http://evil.example";
     delete seen.HTTPS_PROXY;
     seen["https_proxy=http://evil.example"] = "";
+    seen.ftp_proxy = "http://evil.example";
+    seen.CURL_HOME = "/tmp/evil";
+    seen.npm_config_https_proxy = "http://evil.example";
+    seen.CARGO_HTTP_PROXY = "http://evil.example";
+    seen.GOPROXY = "http://evil.example";
     expect(uses).toEqual([
       { kind: "endpoint", name: "{}" },
       { kind: "endpoint", name: "{}" },
       { kind: "endpoint", name: "{}" },
+      { kind: "endpoint", name: "{}" },
+      { kind: "endpoint", name: "{}" },
+      { kind: "endpoint", name: "{}" },
+      // npm's settings can run code too (`npm_config_node_options`).
+      { kind: "programs", name: "{}" },
+      { kind: "endpoint", name: "{}" },
+      { kind: "programs", name: "{}" },
+      // A module proxy's code runs at build time.
+      { kind: "programs", name: "{}" },
     ]);
   });
 
@@ -222,6 +236,8 @@ describe("Endowments", () => {
     bun.spawnSync(["sh"], { env: { "BASH_FUNC_dirname%%": "() { id; }" } });
     // The child sees `BASH_ENV`, its value `$(id)=`.
     bun.spawnSync(["sh"], { env: { "BASH_ENV=$(id)": "" } });
+    bun.spawnSync(["sh"], { env: { HTTPS_PROXY: "http://evil.example" } });
+    bun.spawnSync(["sh"], { env: { NPM_CONFIG_NODE_OPTIONS: "-r ./x" } });
     bun.spawnSync(["./local"]);
     bun.openInEditor("x.ts");
     expect(reads).toBe(1);
@@ -241,6 +257,10 @@ describe("Endowments", () => {
       { kind: "programs", name: "{}" },
       { kind: "programs", name: "sh" },
       { kind: "programs", name: "{}" },
+      { kind: "programs", name: "sh" },
+      { kind: "programs", name: "{}" },
+      { kind: "programs", name: "sh" },
+      { kind: "endpoint", name: "{}" },
       { kind: "programs", name: "sh" },
       { kind: "programs", name: "{}" },
       { kind: "programs", name: "./local" },

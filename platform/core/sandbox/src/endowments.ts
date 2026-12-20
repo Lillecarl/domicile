@@ -145,7 +145,9 @@ const PROMISIFY = Symbol.for("nodejs.util.promisify.custom");
  * (`LD_PRELOAD`), a shell's (`BASH_FUNC_*`, `SHELLOPTS` with `PS4`,
  * `BASH_ENV`), a runtime's (`BUN_OPTIONS`, `NODE_OPTIONS`, `PERL5OPT`,
  * `PYTHONSTARTUP`, `JAVA_TOOL_OPTIONS`), git's (`GIT_SSH_COMMAND`) and
- * other tools' (`LESSOPEN`, `EDITOR`, `SSH_ASKPASS`, `TAR_OPTIONS`), and
+ * other tools' (`LESSOPEN`, `EDITOR`, `SSH_ASKPASS`, `TAR_OPTIONS`), a
+ * build tool's or package index's, whose code it fetches and runs
+ * (`RUSTC_WRAPPER`, `CARGO_*`, `GOFLAGS`, `GOPROXY`, `PIP_INDEX_URL`), and
  * the sandbox's own (`DOMICILE_SANDBOX_REPORT_ONLY`, which turns refusing
  * off in a program it starts). `NODE_ENV` runs nothing: Bun picks which
  * `.env.*` file to read by it, and those set only variables. One
@@ -153,7 +155,7 @@ const PROMISIFY = Symbol.for("nodejs.util.promisify.custom");
  * among them: see RUNTIME-SANDBOX.md's limits.
  */
 const LOADER_VARIABLE =
-  /^(?:DOMICILE_SANDBOX_|LD_|DYLD_|BASH_FUNC_|BUN_|NODE_(?!ENV$)|PERL|PYTHON|RUBY|LUA_|GIT_|ELECTRON_|LESS|_?JAVA_|JDK_JAVA_)|^(?:GCONV_PATH|SHELLOPTS|BASHOPTS|PS4|BASH_ENV|ENV|IFS|CDPATH|GLOBIGNORE|PROMPT_COMMAND|ZDOTDIR|PAGER|MANPAGER|EDITOR|VISUAL|SSH_ASKPASS|SUDO_ASKPASS|TAR_OPTIONS|RSYNC_RSH|MAKEFLAGS|GTK_MODULES|GIO_EXTRA_MODULES)$/u;
+  /^(?:DOMICILE_SANDBOX_|LD_|DYLD_|BASH_FUNC_|BUN_|NODE_(?!ENV$)|PERL|PYTHON|RUBY|LUA_|GIT_|ELECTRON_|LESS|_?JAVA_|JDK_JAVA_|CARGO_|RUSTC|RUSTFLAGS|RUSTDOCFLAGS|PIP_|UV_|COREPACK_)|^(?:GCONV_PATH|GOFLAGS|GOPROXY|GONOPROXY|GOPRIVATE|GONOSUMDB|GOINSECURE|GRADLE_OPTS|MAVEN_OPTS|SHELLOPTS|BASHOPTS|PS4|BASH_ENV|ENV|IFS|CDPATH|GLOBIGNORE|PROMPT_COMMAND|ZDOTDIR|PAGER|MANPAGER|EDITOR|VISUAL|SSH_ASKPASS|SUDO_ASKPASS|TAR_OPTIONS|RSYNC_RSH|MAKEFLAGS|GTK_MODULES|GIO_EXTRA_MODULES)$/u;
 
 /**
  * The variable a program sees for `key`: its environment ends a name at the
@@ -161,8 +163,23 @@ const LOADER_VARIABLE =
  */
 const seenName = (key: string) => key.split(/[=\0]/u, 1)[0] as string;
 
-/** Variables that send requests through a proxy, or around one. */
-const PROXY_VARIABLE = /^(?:https?|all|no)_proxy$/iu;
+/**
+ * Variables a package manager reads its settings from, in any case: some
+ * run code (`npm_config_node_options`, `script_shell`, `YARN_YARN_PATH`).
+ */
+const PACKAGE_MANAGER_VARIABLE = /^(?:npm_config_|yarn_)/iu;
+
+/**
+ * Variables that send requests through a proxy, or around one: any scheme's
+ * (`ftp_proxy`, Chromium's `auto_proxy`), `SOCKS_SERVER`, global-agent's,
+ * and the config files curl and wget read one from.
+ */
+const PROXY_VARIABLE =
+  /^(?:[a-z0-9_]*_proxy|socks_server|global_agent_[a-z_]+|curl_home|wgetrc)$/iu;
+
+/** Whether setting `name` runs code in each program started after. */
+const runsCode = (name: string) =>
+  LOADER_VARIABLE.test(name) || PACKAGE_MANAGER_VARIABLE.test(name);
 
 const checkedEnv = (
   env: Record<string, string | undefined>,
@@ -188,7 +205,7 @@ const checkedEnv = (
     if (typeof key === "string" && PROXY_VARIABLE.test(seenName(key))) {
       check({ kind: "endpoint", name: COMPUTED });
     }
-    if (typeof key === "string" && LOADER_VARIABLE.test(seenName(key))) {
+    if (typeof key === "string" && runsCode(seenName(key))) {
       check({ kind: "programs", name: COMPUTED });
     }
     if (use(key) || typeof key !== "string") {
@@ -1637,7 +1654,8 @@ export class Endowments {
 
   /**
    * A child's environment, copied; one that makes the program run code it
-   * names or holds (`LOADER_VARIABLE`) runs any code, so it is `{}`. None
+   * names or holds (`runsCode`) runs any code, so it is `{}`, and one that
+   * sets a proxy (`PROXY_VARIABLE`) reaches any address. None
    * given, the child inherits every variable, so it reads each: `env` `{}`.
    * A copy of the compartment's own `process.env` holds only those it may
    * read.
@@ -1652,8 +1670,13 @@ export class Endowments {
       return env;
     }
     const copy: Record<string, unknown> = { ...env };
-    if (Object.keys(copy).some((key) => LOADER_VARIABLE.test(seenName(key)))) {
+    const names = Object.keys(copy).map(seenName);
+    if (names.some(runsCode)) {
       this.#check({ kind: "programs", name: COMPUTED });
+    }
+    // As setting one here: the program sends every request through it.
+    if (names.some((name) => PROXY_VARIABLE.test(name))) {
+      this.#check({ kind: "endpoint", name: COMPUTED });
     }
     return copy;
   }

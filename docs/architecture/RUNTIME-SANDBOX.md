@@ -163,8 +163,15 @@ of what a policy names is checked against its grants:
     (`LD_*`, `DYLD_*`, `GCONV_PATH`), a shell's (`BASH_FUNC_*`, `SHELLOPTS`,
     `PS4`, `BASH_ENV`, `ENV`), a runtime's or tool's (`BUN_*`, `NODE_*`,
     `PERL*`, `PYTHON*`, `JAVA_TOOL_OPTIONS`, `GIT_*`, `LESSOPEN`, `EDITOR`,
-    `SSH_ASKPASS`; `LOADER_VARIABLE` in `endowments.ts`), and
+    `SSH_ASKPASS`; `LOADER_VARIABLE` in `endowments.ts`), a build tool's
+    or package index's (`CARGO_*`, `RUSTC_WRAPPER`, `GOFLAGS`, `GOPROXY`,
+    `PIP_*`, `UV_*`), a package manager's settings (`npm_config_*`,
+    `YARN_*`, any case), and
     `process.loadEnvFile`.
+  - An environment for the child that sets a proxy (any scheme's `*_proxy`,
+    `SOCKS_SERVER`, `GLOBAL_AGENT_*`, curl's and wget's config file:
+    `CURL_HOME`, `WGETRC`; `PROXY_VARIABLE`) reads endpoint `{}`, as setting
+    one in `env` does: the child sends its requests through it.
   - A start that may hand the child every variable reads `env` `{}`: no
     `env` (or a falsy one: `child_process` takes `env || process.env`),
     `fork`, `cluster`, `process.execve`, `Bun.openInEditor`, a `Worker`, and
@@ -336,6 +343,8 @@ Not covered here:
   (one dependency can load another's files by path).
 - A variable that leads a program to a config file that runs code (`HOME`,
   `XDG_CONFIG_HOME`), which needs a file written too.
+- A granted program's arguments, which can name a proxy too (`curl -x`,
+  `git -c http.proxy=`): `programs` grants a program, not its arguments.
 - The bytes of a host's binary data a compartment reaches.
 - A shared pattern's `lastIndex`, which its methods change.
 - What a started program does.

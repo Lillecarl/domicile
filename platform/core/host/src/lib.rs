@@ -60,6 +60,7 @@ pub mod sessions;
 pub mod shell_commands;
 pub mod system;
 pub mod system_keyboard;
+pub mod terminals;
 #[cfg(test)]
 mod test_pipe;
 pub mod theme_turnover;

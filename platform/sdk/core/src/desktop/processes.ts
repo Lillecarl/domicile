@@ -16,6 +16,8 @@ export type Processes = {
    * once it ends. A program that fails is still an `Ok`: check its exit.
    */
   run: System["run"];
+  /** Run `argv` on a terminal of its own, as a {@link System.terminal}. */
+  terminal: System["terminal"];
   /**
    * Start `argv`, such as an application, and leave it running on its own.
    * `from` names where the launch started, such as `"launcher"`; the window
@@ -26,7 +28,7 @@ export type Processes = {
 
 export const processes = (
   host: Pick<DomicileHost, "spawn">,
-  calls: Pick<System, "run" | "spawn">,
+  calls: Pick<System, "run" | "spawn" | "terminal">,
 ): Processes => ({
   ...processCalls(calls),
   launch: (argv, from) => {
@@ -40,8 +42,9 @@ export const processes = (
 
 /** The calls that wait on a process, which an app module has too. */
 export const processCalls = (
-  calls: Pick<System, "run" | "spawn">,
+  calls: Pick<System, "run" | "spawn" | "terminal">,
 ): Omit<Processes, "launch"> => ({
   run: (argv, options) => calls.run(argv, options),
   spawn: (argv, options) => calls.spawn(argv, options),
+  terminal: (argv, options) => calls.terminal(argv, options),
 });

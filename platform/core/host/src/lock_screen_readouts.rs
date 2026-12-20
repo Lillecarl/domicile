@@ -328,6 +328,7 @@ fn fits(readout: &Readout, request: &SystemRequest) -> bool {
                 cwd: None,
                 env: with,
                 stdin: false,
+                terminal: None,
             },
         ) => {
             argv.len() == run.len()

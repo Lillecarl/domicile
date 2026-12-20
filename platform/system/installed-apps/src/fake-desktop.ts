@@ -221,6 +221,7 @@ export const fakeDesktop = (
         return Promise.resolve(Ok(ran));
       },
       spawn: (argv) => Promise.resolve(Ok(subprocess(spawned(argv)))),
+      terminal: unexpected,
     },
     touched,
   };

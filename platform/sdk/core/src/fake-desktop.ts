@@ -220,6 +220,7 @@ const CALLS: {
   "processes.launch": Returns.Nothing,
   "processes.run": Returns.Promise,
   "processes.spawn": Returns.Promise,
+  "processes.terminal": Returns.Promise,
   "seats.answer": Returns.Nothing,
   "seats.giveBack": Returns.Nothing,
   "seats.takeOver": Returns.Nothing,

@@ -2818,6 +2818,12 @@ pub enum SystemRequest {
     /// `argv[0]` is looked up on the compositor's `PATH`; there is no shell.
     /// `cwd` defaults to the home and `env` adds to the compositor's
     /// environment. Without `stdin` the program reads `/dev/null`.
+    ///
+    /// With `terminal`, the program runs on a new pseudo-terminal of that
+    /// size, as its controlling terminal: it reads and writes the terminal,
+    /// `stdin` or not, and all it writes is [`Stream::Stdout`].
+    /// [`SystemRequest::ResizeTerminal`] changes the size. The program's exit
+    /// ends the call even while a process it left behind holds the terminal.
     Spawn {
         argv: Vec<String>,
         #[serde(default)]
@@ -2826,11 +2832,18 @@ pub enum SystemRequest {
         env: BTreeMap<String, String>,
         #[serde(default)]
         stdin: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        terminal: Option<TerminalSize>,
     },
-    /// Write to the standard input of the process with this id.
+    /// Write to the standard input of the process with this id: its terminal,
+    /// when it has one.
     Stdin { data: String },
-    /// Close the standard input of the process with this id.
+    /// Close the standard input of the process with this id. A process on a
+    /// terminal keeps it, and only stops hearing writes.
     CloseStdin,
+    /// Set the size of the terminal of the process with this id. Its
+    /// foreground process group gets `SIGWINCH`.
+    ResizeTerminal { size: TerminalSize },
     /// Signal the process with this id.
     Kill { signal: Signal },
     /// Call a D-Bus method. Answered with [`SystemReply::Returned`], or
@@ -3214,6 +3227,13 @@ pub enum Signal {
     Kill,
     Usr1,
     Usr2,
+}
+
+/// A terminal's size in character cells, for [`SystemRequest::Spawn`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct TerminalSize {
+    pub cols: u16,
+    pub rows: u16,
 }
 
 /// The answer to a [`SystemRequest`].

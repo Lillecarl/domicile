@@ -9404,7 +9404,7 @@
           ]
         },
         {
-          "description": "Run a program. Answered with [`SystemReply::Started`], then its output\nas [`SystemEvent::Output`], then [`SystemEnd::Exited`].\n\n`argv[0]` is looked up on the compositor's `PATH`; there is no shell.\n`cwd` defaults to the home and `env` adds to the compositor's\nenvironment. Without `stdin` the program reads `/dev/null`.",
+          "description": "Run a program. Answered with [`SystemReply::Started`], then its output\nas [`SystemEvent::Output`], then [`SystemEnd::Exited`].\n\n`argv[0]` is looked up on the compositor's `PATH`; there is no shell.\n`cwd` defaults to the home and `env` adds to the compositor's\nenvironment. Without `stdin` the program reads `/dev/null`.\n\nWith `terminal`, the program runs on a new pseudo-terminal of that\nsize, as its controlling terminal: it reads and writes the terminal,\n`stdin` or not, and all it writes is [`Stream::Stdout`].\n[`SystemRequest::ResizeTerminal`] changes the size. The program's exit\nends the call even while a process it left behind holds the terminal.",
           "type": "object",
           "properties": {
             "argv": {
@@ -9434,6 +9434,16 @@
             "stdin": {
               "type": "boolean",
               "default": false
+            },
+            "terminal": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/TerminalSize"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           },
           "required": [
@@ -9442,7 +9452,7 @@
           ]
         },
         {
-          "description": "Write to the standard input of the process with this id.",
+          "description": "Write to the standard input of the process with this id: its terminal,\nwhen it has one.",
           "type": "object",
           "properties": {
             "call": {
@@ -9459,7 +9469,7 @@
           ]
         },
         {
-          "description": "Close the standard input of the process with this id.",
+          "description": "Close the standard input of the process with this id. A process on a\nterminal keeps it, and only stops hearing writes.",
           "type": "object",
           "properties": {
             "call": {
@@ -9469,6 +9479,23 @@
           },
           "required": [
             "call"
+          ]
+        },
+        {
+          "description": "Set the size of the terminal of the process with this id. Its\nforeground process group gets `SIGWINCH`.",
+          "type": "object",
+          "properties": {
+            "call": {
+              "type": "string",
+              "const": "resize_terminal"
+            },
+            "size": {
+              "$ref": "#/$defs/TerminalSize"
+            }
+          },
+          "required": [
+            "call",
+            "size"
           ]
         },
         {
@@ -10188,6 +10215,28 @@
       "required": [
         "chord",
         "app_id"
+      ]
+    },
+    "TerminalSize": {
+      "description": "A terminal's size in character cells, for [`SystemRequest::Spawn`].",
+      "type": "object",
+      "properties": {
+        "cols": {
+          "type": "integer",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0
+        },
+        "rows": {
+          "type": "integer",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0
+        }
+      },
+      "required": [
+        "cols",
+        "rows"
       ]
     },
     "TextField": {

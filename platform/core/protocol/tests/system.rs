@@ -10,7 +10,8 @@ use domicile_protocol::{
     InhibitorAction, InstalledApp, KeymapChoice, ListedKeymap, Opener, PreviewedWindow,
     RecordMicrophone, RecordedSource, ResizeEdges, Scale, ScriptedRecording, ShellBinding,
     ShellCommandHelp, ShotRect, Signal, Stream, SystemEnd, SystemError, SystemErrorKind,
-    SystemEvent, SystemReply, SystemRequest, UnlockRefusal, WindowRequest, WindowState,
+    SystemEvent, SystemReply, SystemRequest, TerminalSize, UnlockRefusal, WindowRequest,
+    WindowState,
 };
 
 fn chrome(json: &str) -> ChromeMessage {
@@ -318,6 +319,7 @@ fn a_process_is_an_argv_and_is_driven_by_its_id() {
                 cwd: Some("/tmp".into()),
                 env: BTreeMap::from([("LANG".into(), "C".into())]),
                 stdin: true,
+                terminal: None,
             },
         }
     );
@@ -361,7 +363,37 @@ fn a_spawn_needs_only_its_argv() {
                 cwd: None,
                 env: BTreeMap::new(),
                 stdin: false,
+                terminal: None,
             },
+        }
+    );
+}
+
+#[test]
+fn a_process_on_a_terminal_names_its_size_and_is_resized_by_its_id() {
+    let size = TerminalSize { cols: 80, rows: 24 };
+    assert_eq!(
+        chrome(
+            r#"{"type":"system_request","id":8,"request":{"call":"spawn","argv":["sh"],"env":{},"terminal":{"cols":80,"rows":24}}}"#
+        ),
+        ChromeMessage::SystemRequest {
+            id: 8,
+            request: SystemRequest::Spawn {
+                argv: vec!["sh".into()],
+                cwd: None,
+                env: BTreeMap::new(),
+                stdin: false,
+                terminal: Some(size),
+            },
+        }
+    );
+    assert_eq!(
+        chrome(
+            r#"{"type":"system_request","id":8,"request":{"call":"resize_terminal","size":{"cols":80,"rows":24}}}"#
+        ),
+        ChromeMessage::SystemRequest {
+            id: 8,
+            request: SystemRequest::ResizeTerminal { size },
         }
     );
 }

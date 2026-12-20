@@ -44,6 +44,9 @@ import type {
   Stat,
   Subprocess,
   SystemError,
+  TerminalOptions,
+  TerminalProcess,
+  TerminalSize,
   UnlockRefused,
   VirtualMonitor,
   VirtualMonitorMode,
@@ -145,6 +148,11 @@ export type System = {
     argv: readonly string[],
     options?: SpawnOptions,
   ) => Promise<Result<Subprocess, SystemError>>;
+  /** Run `argv` as {@link System.spawn} does, on a terminal of its own. */
+  terminal: (
+    argv: readonly string[],
+    options: TerminalOptions,
+  ) => Promise<Result<TerminalProcess, SystemError>>;
   /** {@link System.spawn}, collected as text once it ends. */
   run: (
     argv: readonly string[],
@@ -619,6 +627,7 @@ export const system = (host: SystemHost): System => {
         { action: wireInhibitorAction(action), call: "shortcuts_inhibitor" },
         (reply) => (reply.kind === "set" ? "set" : unexpected(reply)),
       ),
+    terminal: (argv, options) => terminal(calls, argv, options),
     unlockRefusals: () =>
       listening(calls, { call: "unlock_refusals" }, (event) =>
         event.kind === "unlock_refused"
@@ -787,6 +796,79 @@ const readFile = (
     (reply) =>
       reply.kind === "read" ? fromBase64(reply.data) : unexpected(reply),
   );
+
+const terminal = (
+  calls: Calls,
+  argv: readonly string[],
+  options: TerminalOptions,
+): Promise<Result<TerminalProcess, SystemError>> =>
+  new Promise((resolve) => {
+    const output = streamed<Uint8Array>();
+    const exited = settled<Result<Exit, SystemError>>();
+    const send = (request: object) => {
+      calls.host.callSystem(id, JSON.stringify(request));
+    };
+    const id = call(
+      calls,
+      {
+        argv,
+        call: "spawn",
+        ...(options.cwd === undefined ? {} : { cwd: options.cwd }),
+        env: options.env ?? {},
+        terminal: cells(options.size),
+      },
+      {
+        end: (end) => {
+          output.close();
+          exited.settle(exitOf(end));
+        },
+        event: (event) =>
+          event.kind === "output"
+            ? output.push(fromBase64(event.data))
+            : unexpected(event),
+        reply: (reply) => {
+          if (reply.kind === "failed") {
+            calls.running.delete(id);
+            resolve(Err(systemError(reply.error)));
+          } else {
+            resolve(
+              reply.kind === "started"
+                ? Ok({
+                    exited: exited.promise,
+                    kill: (signal = Signal.Term) => {
+                      send({ call: "kill", signal: signalName(signal) });
+                    },
+                    output: output.stream,
+                    resize: (size) => {
+                      send({ call: "resize_terminal", size: cells(size) });
+                    },
+                    write: (data) => {
+                      send({ call: "stdin", data: toBase64(data) });
+                    },
+                  })
+                : unexpected(reply),
+            );
+          }
+        },
+      },
+    );
+  });
+
+/**
+ * `size` as the compositor reads it: whole cells, at least one each way. A
+ * size that is not finite throws a `RangeError`.
+ */
+const cells = (size: TerminalSize): TerminalSize => ({
+  cols: cellCount("cols", size.cols),
+  rows: cellCount("rows", size.rows),
+});
+
+const cellCount = (what: string, n: number): number => {
+  if (!Number.isFinite(n)) {
+    throw new RangeError(`${what} must be finite, not ${n}`);
+  }
+  return Math.min(65_535, Math.max(1, Math.floor(n)));
+};
 
 const spawn = (
   calls: Calls,

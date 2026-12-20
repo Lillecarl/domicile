@@ -2089,6 +2089,21 @@ def focused():
     ]
 
 
+def focus_log():
+    """Prints what Domicile logged of focus while the apps started, and
+    which apps' pages have the keyboard, then sets its logs back to their
+    levels at start, before the window: every desktop measures with its
+    usual logging."""
+    print(f"focused before the window: {focused()}")
+    for shell in [t for t in json.loads(cdp_targets(9222)) if t.get("url", "").startswith("domicile://shell")]:
+        state = evaluate(shell, "[document.hasFocus(), document.activeElement?.localName ?? null]")
+        print(f"the shell's page: hasFocus, activeElement = {state}")
+    print(machine.execute(
+        "grep -aE 'SetFocused|took focus|active|keyboard|focus' /tmp/desktop.log"
+        " | grep -v 'chrome client' | tail -80 | cut -c1-240")[1])
+    machine.succeed(session_command(["domicile", "set-log-level", "--reset"]))
+
+
 def measure():
     drawing("before")
     FOCUS["before"] = focused()
@@ -2326,6 +2341,11 @@ try:
     if WORKLOAD == "overview":
         overview_trace()
     else:
+        if DESKTOP["engineBuild"] is not None and WORKLOADS[WORKLOAD]:
+            # Domicile's windows and input logged while the apps start, so
+            # a page that never gets the keyboard says why; set back before
+            # the window (see `focus_log`).
+            machine.succeed(session_command(["domicile", "set-log-level", "debug", "windows", "input"]))
         for app in WORKLOADS[WORKLOAD]:
             timed_step(f"launch {app}", STARTS[app])
             if app == "slack":
@@ -2343,6 +2363,9 @@ try:
             # smoothness test and what shows are read, so both see the page
             # the window measures.
             RAW["slackDialogsBeforeWindow"] = close_slack_dialogs(the_slack_client())
+        if DESKTOP["engineBuild"] is not None and WORKLOADS[WORKLOAD]:
+            # Before the smoothness test too, which times keys.
+            focus_log()
         if WORKLOAD == "chat-and-web":
             # Before the window, so its work isn't measured.
             timed_step("smoothness and keys", smoothness)

@@ -28,6 +28,7 @@ const backendFinding = (targets: readonly CastTarget[]) => {
   const listeners = new Set<(targets: readonly CastTarget[]) => void>();
   const backend: CastBackend = {
     appId: "",
+    capturesOutput: false,
     send: () => new Promise(() => undefined),
     watchTargets: (listener) => {
       listeners.add(listener);
@@ -85,6 +86,7 @@ const heldCasting = () => {
       const cast: Running = {
         backend,
         mode,
+        silent: false,
         stop: () => {
           stopped.push(target.id);
         },

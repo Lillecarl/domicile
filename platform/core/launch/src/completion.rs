@@ -231,7 +231,7 @@ fn takes(verb: &str) -> Option<Takes> {
         rest: None,
     };
     Some(match verb {
-        "which-shell" | "lock" | "power-off" | "reboot" | "log-out" => NOTHING,
+        "which-shell" | "lock" | "lock-readouts" | "power-off" | "reboot" | "log-out" => NOTHING,
         "screen-record" => Takes {
             flags: &[
                 Flag {
@@ -362,6 +362,8 @@ fn takes(verb: &str) -> Option<Takes> {
                 ("double-click", "Click the left button twice"),
                 ("right-click", "Click the right button"),
                 ("middle-click", "Click the middle button"),
+                ("back-click", "Click the side button that goes back"),
+                ("forward-click", "Click the side button that goes forward"),
             ]),
         ]),
         "drag" => agent_then(&[Value::Free, Value::Free]),

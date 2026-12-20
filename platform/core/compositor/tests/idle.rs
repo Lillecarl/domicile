@@ -168,6 +168,7 @@ fn a_desk_that_blanks_without_a_lock_timeout_stays_unlocked() {
                 cwd: None,
                 env: Default::default(),
                 stdin: false,
+                terminal: None,
             },
         })
         .expect("the chrome socket takes a system call");

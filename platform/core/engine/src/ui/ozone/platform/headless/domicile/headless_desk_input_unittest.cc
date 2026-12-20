@@ -34,6 +34,10 @@ DomicileDeskInput PointerAt(double x, double y) {
   return {.kind = DomicileDeskInput::Kind::kPointer, .x = x, .y = y};
 }
 
+DomicileDeskInput Motion(double x, double y) {
+  return {.kind = DomicileDeskInput::Kind::kMotion, .x = x, .y = y};
+}
+
 DomicileDeskInput Button(uint32_t code, bool pressed) {
   return {.kind = DomicileDeskInput::Kind::kButton,
           .code = code,
@@ -76,6 +80,16 @@ TEST_F(HeadlessDeskInputTest, ThePointerMovesToThePoint) {
   EXPECT_EQ(Mouse(0).type(), EventType::kMouseMoved);
   EXPECT_EQ(Mouse(0).location_f(), gfx::PointF(100, 50));
   EXPECT_EQ(Mouse(0).root_location_f(), gfx::PointF(100, 50));
+}
+
+TEST_F(HeadlessDeskInputTest, AMotionMovesThePointerFromWhereAPointLeftIt) {
+  input_.Inject(PointerAt(100, 50));
+  input_.Inject(Motion(15, -5));
+  input_.Inject(Motion(5, 5));
+
+  ASSERT_EQ(heard_.size(), 3u);
+  EXPECT_EQ(Mouse(1).location_f(), gfx::PointF(115, 45));
+  EXPECT_EQ(Mouse(2).location_f(), gfx::PointF(120, 50));
 }
 
 TEST_F(HeadlessDeskInputTest, AButtonPressesAndReleasesWhereThePointerIs) {

@@ -16,8 +16,16 @@ export type GoogleCastListeners = {
 export type GoogleCast = {
   /** The TVs near, each with the route of its cast while one runs. */
   readonly receivers: readonly DomicileCastSink[];
-  /** Cast the desktop to TV `id`: its route, or why the TV refused. */
-  cast: (id: string) => Promise<Result<string, string>>;
+  /**
+   * Cast the desktop to TV `id`, with no sound when `silent`: its route, or
+   * why the TV refused. With `output`, a display's name ("virtual-2"), the
+   * engine captures that display on the GPU instead of asking the ScreenCast
+   * portal.
+   */
+  cast: (
+    id: string,
+    options?: { output?: string | undefined; silent?: boolean },
+  ) => Promise<Result<string, string>>;
   /** Stop cast `route`; its TV's `route` is null in the next `change`. */
   stop: (route: string) => void;
   on: On<GoogleCastListeners>;
@@ -33,8 +41,8 @@ export type GoogleCastHost = Pick<
 >;
 
 export const googleCast = (host: GoogleCastHost): GoogleCast => ({
-  cast: (id) =>
-    host.startCasting(id).then(
+  cast: (id, { output = "", silent = false } = {}) =>
+    host.startCasting(id, silent, output).then(
       (route) => Ok<string, string>(route),
       (error: unknown) =>
         Err<string, string>(

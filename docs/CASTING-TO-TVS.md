@@ -109,6 +109,13 @@ bar item ──casting(host).start(target, Extend | Pick)──▶ backend (engi
 - Mirroring captures through webrtc's PipeWire capturer, which asks the
   portal (patch `0128`). The engine's portal app id is not its own pick, so
   `engineCast` claims the next ScreenCast request from any app.
+- A cast that names its monitor, as Extend does, skips the portal: viz
+  captures the monitor's root window (`DisplaySource` in
+  `domicile_cast_sinks.cc`). The compositor lists a new virtual monitor
+  before this browser's screen and root window take its bounds, so the cast
+  waits up to 10 seconds for them. It never falls back to the portal: no
+  claim waits there, so the shell would refuse the request and the cast
+  would end.
 - Each cast's desktop has a new screen id. webrtc keeps the portal's restore
   token per id, so a reused id would restore the last pick and never ask the
   shell.

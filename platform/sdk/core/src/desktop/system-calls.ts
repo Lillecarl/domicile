@@ -15,6 +15,7 @@ import type { InhibitorAction } from "../inhibitor-action";
 import { wireInhibitorAction } from "../inhibitor-action";
 import type { KeymapChoice, Keymaps } from "../keymap-choice";
 import { wireKeymapChoice } from "../keymap-choice";
+import { wireLockReadout } from "../lock-readout";
 import type { KnownAgents } from "../portal";
 import type { PreviewedWindow } from "../previewed-window";
 import { PreviewedWindowKind } from "../previewed-window";
@@ -39,13 +40,18 @@ import type {
   FoundIcon,
   IconQuery,
   InstalledApp,
+  LentPointer,
   Listening,
+  LockReadout,
   Openers,
   Ran,
   SpawnOptions,
   Stat,
   Subprocess,
   SystemError,
+  TerminalOptions,
+  TerminalProcess,
+  TerminalSize,
   UnlockRefused,
   VirtualMonitor,
   VirtualMonitorMode,
@@ -147,6 +153,11 @@ export type System = {
     argv: readonly string[],
     options?: SpawnOptions,
   ) => Promise<Result<Subprocess, SystemError>>;
+  /** Run `argv` as {@link System.spawn} does, on a terminal of its own. */
+  terminal: (
+    argv: readonly string[],
+    options: TerminalOptions,
+  ) => Promise<Result<TerminalProcess, SystemError>>;
   /** {@link System.spawn}, collected as text once it ends. */
   run: (
     argv: readonly string[],
@@ -279,6 +290,16 @@ export type System = {
    * docs/IDLE.md#sleeping-on-demand.
    */
   sleepDisplays: (display?: string) => Promise<Result<"set", SystemError>>;
+  /**
+   * Replace the calls a locked desktop still runs for its lock screen. Before
+   * the first list it runs none. Fails {@link SystemErrorKind.InvalidInput},
+   * naming the first entry the compositor's rules refuse, and keeps the list
+   * in force; fails {@link SystemErrorKind.Locked} while locked. See
+   * docs/architecture/LOCK-READOUTS-FROM-THE-SHELL.md.
+   */
+  setLockReadouts: (
+    readouts: readonly LockReadout[],
+  ) => Promise<Result<"set", SystemError>>;
   /** The agents let in now, and those let in without asking. */
   agents: () => Promise<Result<KnownAgents, SystemError>>;
   /**
@@ -313,6 +334,14 @@ export type System = {
   addVirtualMonitor: (
     mode: VirtualMonitorMode,
   ) => Promise<Result<VirtualMonitor, SystemError>>;
+  /**
+   * Borrow the user's pointer, as a touchpad the page draws does. It lasts
+   * until given back, or until the page goes away; either lets go of every
+   * button it holds. Fails {@link SystemErrorKind.Locked} while the desktop is
+   * locked, and its input is dropped while it is. See
+   * docs/architecture/SCREEN-POINTER.md.
+   */
+  lendPointer: () => Promise<Result<LentPointer, SystemError>>;
   /**
    * Hear `input.keyboard`'s keymaps and the one the desktop types on, at once
    * and on each switch or reload. Allowed while the desktop is locked.
@@ -529,6 +558,7 @@ export const system = (host: SystemHost): System => {
             }
           : unexpected(event),
       ),
+    lendPointer: () => lendPointer(calls),
     openers: (path) =>
       oneShot(calls, { call: "openers", path }, (reply) =>
         reply.kind === "openers"
@@ -600,6 +630,12 @@ export const system = (host: SystemHost): System => {
         },
         (reply) => (reply.kind === "set" ? "set" : unexpected(reply)),
       ),
+    setLockReadouts: (readouts) =>
+      oneShot(
+        calls,
+        { call: "set_lock_readouts", readouts: readouts.map(wireLockReadout) },
+        (reply) => (reply.kind === "set" ? "set" : unexpected(reply)),
+      ),
     setWindowStates: (appId, states) =>
       oneShot(
         calls,
@@ -654,6 +690,7 @@ export const system = (host: SystemHost): System => {
       oneShot(calls, { call: "screen_keyboard_key", key }, (reply) =>
         reply.kind === "set" ? "set" : unexpected(reply),
       ),
+    terminal: (argv, options) => terminal(calls, argv, options),
     typeOnScreen: (typed) =>
       oneShot(
         calls,
@@ -829,6 +866,79 @@ const readFile = (
       reply.kind === "read" ? fromBase64(reply.data) : unexpected(reply),
   );
 
+const terminal = (
+  calls: Calls,
+  argv: readonly string[],
+  options: TerminalOptions,
+): Promise<Result<TerminalProcess, SystemError>> =>
+  new Promise((resolve) => {
+    const output = streamed<Uint8Array>();
+    const exited = settled<Result<Exit, SystemError>>();
+    const send = (request: object) => {
+      calls.host.callSystem(id, JSON.stringify(request));
+    };
+    const id = call(
+      calls,
+      {
+        argv,
+        call: "spawn",
+        ...(options.cwd === undefined ? {} : { cwd: options.cwd }),
+        env: options.env ?? {},
+        terminal: cells(options.size),
+      },
+      {
+        end: (end) => {
+          output.close();
+          exited.settle(exitOf(end));
+        },
+        event: (event) =>
+          event.kind === "output"
+            ? output.push(fromBase64(event.data))
+            : unexpected(event),
+        reply: (reply) => {
+          if (reply.kind === "failed") {
+            calls.running.delete(id);
+            resolve(Err(systemError(reply.error)));
+          } else {
+            resolve(
+              reply.kind === "started"
+                ? Ok({
+                    exited: exited.promise,
+                    kill: (signal = Signal.Term) => {
+                      send({ call: "kill", signal: signalName(signal) });
+                    },
+                    output: output.stream,
+                    resize: (size) => {
+                      send({ call: "resize_terminal", size: cells(size) });
+                    },
+                    write: (data) => {
+                      send({ call: "stdin", data: toBase64(data) });
+                    },
+                  })
+                : unexpected(reply),
+            );
+          }
+        },
+      },
+    );
+  });
+
+/**
+ * `size` as the compositor reads it: whole cells, at least one each way. A
+ * size that is not finite throws a `RangeError`.
+ */
+const cells = (size: TerminalSize): TerminalSize => ({
+  cols: cellCount("cols", size.cols),
+  rows: cellCount("rows", size.rows),
+});
+
+const cellCount = (what: string, n: number): number => {
+  if (!Number.isFinite(n)) {
+    throw new RangeError(`${what} must be finite, not ${n}`);
+  }
+  return Math.min(65_535, Math.max(1, Math.floor(n)));
+};
+
 const spawn = (
   calls: Calls,
   argv: readonly string[],
@@ -895,6 +1005,75 @@ const spawn = (
                 : unexpected(reply),
             );
           }
+        },
+      },
+    );
+  });
+
+/** `n`, or a `RangeError` naming `what` when it is not finite. */
+const finite = (what: string, n: number): number => {
+  if (!Number.isFinite(n)) {
+    throw new RangeError(`${what} must be finite, not ${n}`);
+  }
+  return n;
+};
+
+const lendPointer = (calls: Calls): Promise<Result<LentPointer, SystemError>> =>
+  new Promise((resolve) => {
+    const ended = settled<Result<"given back", SystemError>>();
+    const id = call(
+      calls,
+      { call: "screen_pointer" },
+      {
+        end: (end) => {
+          ended.settle(stopOf(end).map(() => "given back" as const));
+        },
+        event: unexpected,
+        reply: (reply) => {
+          if (reply.kind === "failed") {
+            calls.running.delete(id);
+            resolve(Err(systemError(reply.error)));
+            return;
+          }
+          const send = (input: object) => {
+            calls.host.callSystem(
+              id,
+              JSON.stringify({ call: "screen_pointer_input", input: [input] }),
+            );
+          };
+          resolve(
+            reply.kind === "started"
+              ? Ok({
+                  ended: ended.promise,
+                  giveBack: () => {
+                    calls.host.callSystem(
+                      id,
+                      JSON.stringify({ call: "unwatch" }),
+                    );
+                  },
+                  move: (dx, dy) => {
+                    send({
+                      dx: finite("dx", dx),
+                      dy: finite("dy", dy),
+                      kind: "move",
+                    });
+                  },
+                  press: (button) => {
+                    send({ button, kind: "button", pressed: true });
+                  },
+                  release: (button) => {
+                    send({ button, kind: "button", pressed: false });
+                  },
+                  scroll: (dx, dy) => {
+                    send({
+                      dx: finite("dx", dx),
+                      dy: finite("dy", dy),
+                      kind: "scroll",
+                    });
+                  },
+                })
+              : unexpected(reply),
+          );
         },
       },
     );

@@ -6,6 +6,7 @@ import type { Domicile } from "@domicile-desktop/sdk/desktop/desktop";
 import type { ShellKeybindings } from "@domicile-desktop/sdk/own-keybindings";
 import type { CommandRan } from "@domicile-desktop/sdk/shell-command";
 import { useEffect, useEffectEvent, useRef } from "react";
+import { flushSync } from "react-dom";
 import type { WindowAction } from "../window-state";
 import { WindowActionKind } from "../window-state";
 
@@ -160,7 +161,10 @@ export const useKeybindings = ({
   useEffect(() => {
     const bound = bindKeys(domicile, keybindings, {
       commands: HELP,
-      onCommand,
+      // Rendered before the chord's event returns, so the focus a command
+      // moves is asked for before the engine lets the keys after it go.
+      onCommand: (args, window, agent) =>
+        flushSync(() => onCommand(args, window, agent)),
       onComplete: completeCommand,
       onModeChanged: modeChanged,
       reportRefusal: (why) => {

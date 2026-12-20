@@ -199,7 +199,7 @@
         "files": {
           "src/bin/domicile-xdg-email.rs": 1,
           "src/bin/domicile-xdg-open.rs": 1,
-          "src/bin/domicile.rs": 9,
+          "src/bin/domicile.rs": 8,
           "src/components.rs": 1,
           "src/electron_wrapper.rs": 3,
           "src/idle_inhibit.rs": 1,

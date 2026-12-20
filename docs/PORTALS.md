@@ -172,6 +172,14 @@ One request channel carries all dialogs. Each interface's backend builds on it.
     caught.
   - Check with `tr '\0' '\n' </proc/$(systemctl --user show -p MainPID
     --value xdg-desktop-portal)/environ | grep XDG_CURRENT_DESKTOP`.
+- **The frontend reads ScreenCast's version from this backend once.** It
+  mirrors `AvailableCursorModes` only for version 2 or more. A frontend the
+  engine activated before the compositor took the backend's name reports
+  version 0 and no cursor modes until it exits, so every `cursor_mode`
+  fails ("Unavailable cursor mode 1" in OBS). The compositor reads the
+  frontend's ScreenCast `version` each time it takes the name and each time
+  the frontend's name gets an owner, and restarts the unit at 0, once each
+  time it takes the name (`portals::restart_a_frontend_that_missed_this_backend`).
 - **Several desktops share one session bus.** A second login session on
   another tty, or a desktop nested in another, uses the same bus and user
   manager.

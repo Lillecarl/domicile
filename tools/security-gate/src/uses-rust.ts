@@ -29,6 +29,7 @@ import {
 
 /** Functions that read one environment variable, named by their argument. */
 const ENV_READS = new Set([
+  "glib::getenv",
   "libc::getenv",
   "libc::secure_getenv",
   "std::env::var",
@@ -36,6 +37,8 @@ const ENV_READS = new Set([
 ]);
 /** Functions that read the whole environment. */
 const ENV_ALL = new Set([
+  "glib::environ",
+  "glib::listenv",
   "libc::environ",
   "std::env::vars",
   "std::env::vars_os",
@@ -66,6 +69,9 @@ const CRATE_RELATIVE = /^(?:(?:crate|super|self|\$crate)(?:::|$))+/u;
 const GATED_ROOTS = [
   "core",
   "core::arch",
+  "gio",
+  "glib",
+  "gstreamer",
   "libc",
   "libloading",
   "nix::unistd",
@@ -80,9 +86,16 @@ const GATED_ROOTS = [
  * unmangled or renamed symbol can stand in for libc's own.
  */
 const LINKS = /\b(?:link_section|no_mangle|export_name)\b/u;
-/** Functions that load a native library: code the reader can't see. */
+/**
+ * Functions that load a native library: code the reader can't see. A
+ * GStreamer pipeline or element made by name loads any plugin it names, one
+ * that reaches the network (`souphttpsrc`) or files among them, so it counts
+ * by its text too, through any crate that re-exports GStreamer (`gst::`),
+ * and so does glib's, gio's or GStreamer's raw C API (`glib::ffi`, `*_sys`),
+ * which reaches all of the above with no Rust name the reader knows.
+ */
 const LOADS =
-  /^(?:libloading::(?:os::unix::)?Library::(?:new|open|this)|libc::dl(?:m?open|v?sym))$/u;
+  /^(?:libloading::(?:os::unix::)?Library::(?:new|open|this)|libc::dl(?:m?open|v?sym))$|(?:^|::)(?:gstreamer|gst)::(?:parse::(?:launchv?(?:_full)?|bin_from_description\w*)|parse_(?:launch|bin_from_description)\w*|\w*Factory::\w+|Element::make_from_uri|Registry::\w+|Plugin::\w+|PluginFeature::\w+|DeviceProvider\w*::\w+|DeviceMonitor::\w+)$|(?:^|::)(?:gst_check|gstreamer_check)::Harness::\w+$|(?:^|::)(?:(?:glib|gio|gobject|gmodule|gst\w*|gstreamer\w*|pipewire)_sys|(?:glib|gio|gst\w*|gstreamer\w*)::(?:ffi|gobject_ffi))::\w+$/u;
 /** libc's raw system call: what it does is its first argument's number. */
 const SYSCALL = /^libc::syscall$/u;
 
@@ -96,10 +109,10 @@ const GATED_TYPE =
   /(?:^|::)process::Command$|^libloading::(?:os::unix::)?Library$/u;
 /** Functions that start or become a program, by a name nobody pins. */
 const STARTS =
-  /^(?:libc::(?:v?fork|\w*exec\w*|posix_spawn\w*|pidfd_spawnp?|system|popen|wordexp)|nix::unistd::(?:fork|\w*exec\w*))$/u;
+  /^(?:libc::(?:v?fork|\w*exec\w*|posix_spawn\w*|pidfd_spawnp?|system|popen|wordexp)|nix::unistd::(?:fork|\w*exec\w*)|glib::spawn_(?:async|sync|command_line)\w*|gio::(?:Subprocess(?:Launcher)?::\w+|AppInfo::\w+|DesktopAppInfo::\w+))$/u;
 /** Paths that reach the network. */
 const NETWORK =
-  /^(?:std::net::(?:TcpStream|TcpListener|UdpSocket)|(?:tokio|async_std|mio)::net|(?:reqwest|hyper|hyper_util|ureq|isahc|surf|tungstenite|tokio_tungstenite|socket2|quinn)(?:::|$)|libc::(?:socket|connect)$)/u;
+  /^(?:std::net::(?:TcpStream|TcpListener|UdpSocket)|(?:tokio|async_std|mio)::net|(?:reqwest|hyper|hyper_util|ureq|isahc|surf|tungstenite|tokio_tungstenite|socket2|quinn)(?:::|$)|libc::(?:socket|connect)$|gio::(?:Socket\w*|Resolver|Network\w*|Inet\w*|TcpConnection|Tls\w*|Unix\w*Address|DBusConnection::(?:new_)?for_address\w*|File::for_(?:uri|parse_name|commandline_arg\w*))(?:::|$)|(?:gstreamer|gst)_(?:play|player|pbutils|rtsp\w*|webrtc|net|sdp)(?:_sys)?(?:::|$))/u;
 
 /** Line patterns for what the grammar can't read. */
 const FALLBACK: readonly LinePattern[] = [
@@ -1002,8 +1015,20 @@ const attributesOf = (node: Node): Node[] => {
 const unrawn = (name: string | undefined): string =>
   (name ?? "").replace(/^r#/u, "");
 
+/**
+ * Crates that GTK's and GStreamer's crates re-export, read from that segment
+ * on: `gst::glib::getenv` is `glib::getenv`.
+ */
+const HANDED_ON = /^.*?::(?=(?:glib|gio)::)/u;
+
 /** The paths `text` can stand for, after the file's aliases and globs. */
-const resolved = (text: string, facts: Facts): string[] => {
+const resolved = (text: string, facts: Facts): string[] =>
+  resolvedAsWritten(text, facts).flatMap((path) =>
+    HANDED_ON.test(path) ? [path, path.replace(HANDED_ON, "")] : [path],
+  );
+
+/** {@link resolved}, without reading re-exports. */
+const resolvedAsWritten = (text: string, facts: Facts): string[] => {
   const [first = "", ...rest] = pathText(text).split("::");
   const aliases = facts.aliases.get(first);
   if (aliases !== undefined) {
@@ -1069,6 +1094,37 @@ const isGated = (path: string): boolean =>
   INCLUDES.test(path) ||
   ASSEMBLY.test(path) ||
   /(?:^|::)process::Command$/u.test(path);
+
+/**
+ * The whole method chain a call starts, `?` and `.await` included, so an
+ * entry shows what is done with what it loads:
+ * `ElementFactory::find(e)?.create().build()`, not only `find(e)`.
+ */
+const chainOf = (call: Node): Node => {
+  let outer = call;
+  for (;;) {
+    const parent = outer.parent;
+    if (parent === null) {
+      return outer;
+    }
+    if (
+      parent.type === "try_expression" ||
+      parent.type === "await_expression" ||
+      (parent.type === "field_expression" &&
+        parent.childForFieldName("value")?.id === outer.id)
+    ) {
+      outer = parent;
+    } else if (
+      (parent.type === "call_expression" ||
+        parent.type === "generic_function") &&
+      parent.childForFieldName("function")?.id === outer.id
+    ) {
+      outer = parent;
+    } else {
+      return outer;
+    }
+  }
+};
 
 /** Each use under `root`, a tree whose text starts at `offset` in the file. */
 const readTree = (
@@ -1203,7 +1259,11 @@ const readTree = (
         });
         counted.add(function_?.startIndex ?? -1);
       } else if (paths.some((path) => LOADS.test(path))) {
-        uses.push({ at: at(node), entry: collapsed(node.text), key: "native" });
+        uses.push({
+          at: at(node),
+          entry: collapsed(chainOf(node).text),
+          key: "native",
+        });
         counted.add(function_?.startIndex ?? -1);
       } else if (paths.some((path) => SYSCALL.test(path))) {
         // A number named by libc's own constant, written out so no alias,
@@ -1443,7 +1503,7 @@ const renamedGated = (
  * (`m::env::var`), which the reader can't follow from there.
  */
 const REEXPORTED =
-  /^(?:(?:std|core)$|std::(?:env|process|arch|os)(?:::|$)|core::arch(?:::|$)|(?:libc|libloading|nix)(?:::|$))/u;
+  /^(?:(?:std|core)$|std::(?:env|process|arch|os)(?:::|$)|core::arch(?:::|$)|(?:libc|libloading|nix|glib|gio|gstreamer|(?:glib|gio|gobject|gstreamer)_sys)(?:::|$))/u;
 
 /**
  * A `pub use` (any visibility) of a gated function or module: another

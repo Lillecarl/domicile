@@ -1,6 +1,10 @@
 import { describe, expect, it } from "bun:test";
 
-import { policyFindings, sensitivePathFindings } from "./sensitive-paths";
+import {
+  policyFindings,
+  sensitiveKindOf,
+  sensitivePathFindings,
+} from "./sensitive-paths";
 
 describe("sensitivePathFindings", () => {
   it("flags a change to CI and to the gate", () => {
@@ -24,6 +28,18 @@ describe("sensitivePathFindings", () => {
       "platform/sdk/core/src/policy-schema.ts",
       "platform/sdk/core/codegen/generate-engine-layer.ts",
     ]);
+  });
+
+  it("holds the recorder's code, whose pipelines the gate can't read", () => {
+    expect(
+      sensitivePathFindings([
+        { path: "platform/media/recorder/src/pipeline.rs" },
+        { path: "platform/media/recorder/tests/recording.rs" },
+      ]).map((finding) => finding.path),
+    ).toEqual(["platform/media/recorder/src/pipeline.rs"]);
+    expect(sensitiveKindOf("platform/media/recorder/src/pipeline.rs")).toBe(
+      "pipelines",
+    );
   });
 
   it("leaves the gate's Markdown alone, but not a file moved to or from it", () => {

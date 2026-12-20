@@ -6,7 +6,33 @@
   "license": "MIT",
   "name": "@domicile-desktop/recorder",
   "policy": {
-    "layer": "platform"
+    "layer": "platform",
+    "native": {
+      "gst::ElementFactory::find(element).is_some()": {
+        "files": {
+          "src/recording.rs": 1
+        },
+        "why": "Checks which video encoders this machine's GStreamer has (find(..).is_some()), to pick one; creates nothing."
+      },
+      "gst::parse::launch(&format!( \"filesrc location={} ! matroskademux name=demux \\ demux.video_0 ! fakesink name=video sync=false\", file.display() )) .expect(\"the read-back pipeline parses\") .downcast::<gst::Pipeline>() .expect(\"a launched description is a pipeline\")": {
+        "files": {
+          "tests/recording.rs": 1
+        },
+        "why": "The integration test reads back the WebM file a recording wrote (filesrc, matroskademux, fakesink)."
+      },
+      "gst::parse::launch(&format!( \"filesrc location={} ! matroskademux name=demux \\ demux.video_0 ! queue ! fakesink sync=false{tracks}\", file.display() )) .expect(\"the read-back pipeline parses\") .downcast::<gst::Pipeline>() .expect(\"a launched description is a pipeline\")": {
+        "files": {
+          "tests/recording.rs": 1
+        },
+        "why": "The integration test reads back the WebM file a recording wrote (filesrc, matroskademux, fakesink)."
+      },
+      "gst::parse::launch(description).map_err(Failed::Pipeline)?": {
+        "files": {
+          "src/recording.rs": 2
+        },
+        "why": "Runs the recording's pipeline, as pipeline.rs describes it: PipeWire sources, a VA-API or VP8 video encoder, Opus, muxed into a WebM file. Every change to the recorder's src is held for a signature, since an element a description names (souphttpsrc, udpsink) could reach the network."
+      }
+    }
   },
   "private": true,
   "version": "0.0.0"

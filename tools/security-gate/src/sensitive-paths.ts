@@ -19,6 +19,7 @@ export type SensitiveKind =
   | "enforcement"
   | "host-power"
   | "package"
+  | "pipelines"
   | "signing-tools";
 
 export const KINDS: Readonly<
@@ -63,6 +64,12 @@ export const KINDS: Readonly<
     risk: "It changes what a package may use, what CI runs, or where an import resolves.",
     title: "Package manifest",
   },
+  pipelines: {
+    check:
+      "each element a pipeline description names, and where its text comes from: one that reaches the network (souphttpsrc, rtspsrc, udpsink, tcpclientsink, srtsink, webrtcbin, a uri) or files outside the recording (filesrc, filesink).",
+    risk: "It runs GStreamer pipelines built from text, which load any plugin they name: the gate can't read what that reaches.",
+    title: "GStreamer pipelines",
+  },
   "signing-tools": {
     check:
       "anything at all, since every line of it counts: network calls, new binary caches or keys, and anything touching your login or key.",
@@ -79,6 +86,7 @@ const SEVERITY: readonly SensitiveKind[] = [
   "ci",
   "crux",
   "build-config",
+  "pipelines",
   "package",
 ];
 
@@ -151,6 +159,11 @@ const SENSITIVE: readonly {
     glob: new Bun.Glob("platform/sdk/core/src/policy-schema.ts"),
     kind: "enforcement",
     why: "It is the policy schema the security gate parses every package's policy with.",
+  },
+  {
+    glob: new Bun.Glob("platform/media/recorder/src/**"),
+    kind: "pipelines",
+    why: "The screen recorder's code, which runs a GStreamer pipeline from a description it builds (its policy's `native` grant): an element named there or in what feeds it loads its plugin, which can reach the network or files with no use the gate reads.",
   },
   {
     glob: new Bun.Glob("platform/core/sandbox/src/builtin-modules.ts"),

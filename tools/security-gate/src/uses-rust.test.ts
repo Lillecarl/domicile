@@ -36,6 +36,95 @@ fn f() {
     ]);
   });
 
+  it("reads glib's and gio's environment and programs, re-exported too", () => {
+    expect(
+      read(`use gstreamer as gst;
+fn f() {
+    let _ = glib::getenv("HOME");
+    let _ = gst::glib::environ();
+    let _ = gtk::glib::listenv();
+    glib::spawn_command_line_async("curl x");
+    let _ = gio::Subprocess::newv(&[], flags);
+    glib::spawn_future_local(async {});
+    crate::spawning::spawn_client(c);
+}`),
+    ).toEqual(["env HOME", "env {}", "env {}", "programs {}", "programs {}"]);
+  });
+
+  it("reads a GStreamer pipeline or element made by name as native code", () => {
+    expect(
+      read(`use gstreamer as gst;
+fn f(d: &str) {
+    let _ = gst::parse::launch(d);
+    let _ = gstreamer::parse::bin_from_description("souphttpsrc", true);
+    let _ = gst::ElementFactory::make("souphttpsrc").build();
+    let _ = gstreamer_app::gst::Element::make_from_uri(t, u, None);
+    let _ = gst::Registry::get().lookup_feature("x");
+    let _ = gst::Pipeline::new();
+}`),
+    ).toEqual([
+      "native gst::parse::launch(d)",
+      'native gstreamer::parse::bin_from_description("souphttpsrc", true)',
+      'native gst::ElementFactory::make("souphttpsrc").build()',
+      "native gstreamer_app::gst::Element::make_from_uri(t, u, None)",
+      'native gst::Registry::get().lookup_feature("x")',
+    ]);
+  });
+
+  it("reads glib's, gio's and GStreamer's raw C API, other factories and the check harness as native", () => {
+    expect(
+      read(`use gstreamer as gst;
+fn f(p: *const i8) {
+    glib::ffi::g_getenv(p);
+    glib_sys::g_getenv(p);
+    gst::glib::ffi::g_spawn_command_line_async(p, e);
+    gst::ffi::gst_parse_launch(p, e);
+    gstreamer_sys::gst_element_factory_make(p, n);
+    gio_sys::g_subprocess_newv(a, 0, e);
+    gstreamer_check::Harness::new("souphttpsrc");
+    gst::DynamicTypeFactory::load("x");
+    let _ = gst::ElementFactory::find(e)?.create().build();
+}`).map((use) => use.split(" ")[0]),
+    ).toEqual(Array(9).fill("native"));
+    expect(
+      read(`fn f(e: &str) -> Option<()> {
+    let _ = gstreamer::ElementFactory::find(e)?.create().build();
+    None
+}`),
+    ).toEqual(["native gstreamer::ElementFactory::find(e)?.create().build()"]);
+  });
+
+  it("reads gio's program starts and network", () => {
+    expect(
+      read(`fn f() {
+    let _ = gio::AppInfo::create_from_commandline("curl x", None, f);
+    let _ = gio::DesktopAppInfo::new("x.desktop");
+    let _ = gio::SocketClient::new();
+    let _ = gio::File::for_uri("http://e");
+    let _ = gio::AppInfo::default_for_type("x", false);
+    let _ = gio::DBusConnection::for_address_sync(a);
+    let _ = gio::File::for_parse_name("http://e");
+    let _ = gstreamer_play::Play::default();
+}`).map((use) => use.split(" ")[0]),
+    ).toEqual([
+      "programs",
+      "programs",
+      "network",
+      "network",
+      "programs",
+      "network",
+      "network",
+      "network",
+    ]);
+  });
+
+  it("reads only GStreamer's own parse functions through a glob", () => {
+    expect(
+      read(`use gstreamer::parse::*;
+fn f(d: &str) { launch(d); }`),
+    ).toEqual(["native launch(d)"]);
+  });
+
   it("reads {} for a name built at run time, or the reader handed on", () => {
     expect(
       read(`use std::env::*;

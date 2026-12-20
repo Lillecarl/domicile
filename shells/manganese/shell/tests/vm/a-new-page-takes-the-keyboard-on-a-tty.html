@@ -1,0 +1,14 @@
+<!doctype html>
+<title>loading</title>
+<body style="margin: 0; height: 100vh; background: #3366cc"></body>
+<script>
+  // Whether the page has the keyboard, in its title, which `list-windows`
+  // shows.
+  const tell = () => {
+    document.title = document.hasFocus() ? "focused" : "unfocused";
+  };
+  addEventListener("focus", tell);
+  addEventListener("blur", tell);
+  setInterval(tell, 100);
+  tell();
+</script>

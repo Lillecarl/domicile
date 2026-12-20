@@ -117,9 +117,13 @@ Every pull request passes a security gate that refuses code using more than its 
 
 ### Fixes
 
+- A cast that extends the desk onto a Google Cast TV keeps running: the SDK answers the second ScreenCast request Chrome's mirroring makes, whose refusal ended every such cast two seconds in. [Casting to TVs](CASTING-TO-TVS.md#google-cast-in-the-engine)
+- Screen capture works from the first login: OBS and other apps that ask for a cursor mode no longer get "Unavailable cursor mode" when the portal frontend started before the desktop. [Portals](PORTALS.md#key-decisions)
+- On a desktop that composites on the CPU, windows in XRGB, such as Qt apps and software-rendered GL, show their real colors instead of red and blue swapped. [Window compositing](architecture/WINDOW-COMPOSITING.md#wl_shm-clients-on-the-cpu)
 - Presses and drags with Meta held always reach your shell's page, never a `<webview>`. [Elements](/platform/sdk/core/docs/ELEMENTS.md)
 - Processes the compositor starts run in their own session, so one prompting on the tty can no longer stop the desktop. [Shells reaching the system](SHELL-SYSTEM-ACCESS.md#page-api)
 - OBS and `wf-recorder` can record the screen, and window screenshots include subsurfaces, such as Firefox's content.
+- A window screenshot of an Android app under Waydroid shows the app at the pixels it draws.
 - Windows using `wp_single_pixel_buffer_v1` now render correctly. [Window compositing](architecture/WINDOW-COMPOSITING.md#single-pixel-buffers)
 - Touchscreens that report only multitouch axes, such as the Fairphone 4's, now work.
 - A desktop on a second tty hands the session back to the compositor on the first when it exits.

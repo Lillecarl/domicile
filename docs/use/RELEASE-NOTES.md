@@ -134,6 +134,7 @@ Every change to Domicile passes an automatic security gate that refuses code rea
 - Starting a new share no longer hangs every dialog.
 - Sharing a background tab keeps a steady 60 frames a second without loading the computer.
 - Paused recordings keep everything after you resume, and the file plays to the end.
+- On NixOS, the browser decodes video on your graphics card, and can encode casts there where the card's driver supports it.
 
 #### Desktop
 

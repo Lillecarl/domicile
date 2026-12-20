@@ -441,6 +441,9 @@ a memfd of the window's (`memory_frames.rs`) and imports it with
   memfd out until viz releases it, as for GPU buffers.
 - The whole frame is copied, since each memfd misses the frames shown from the
   others. A 1080p frame is 8 MB.
+- An XRGB8888 frame goes to the engine as ARGB8888, its padding byte set to
+  opaque alpha. Viz draws XRGB through Skia's `kRGB_888x` (Skia has no BGRX),
+  which swaps red and blue. Most Qt apps and Mesa's llvmpipe draw XRGB.
 - The browser refuses a window in memory while it composites on the GPU.
 - The compositor advertises no `zwp_linux_dmabuf_v1`, so GL clients fall back
   to `wl_shm` too.

@@ -100,6 +100,13 @@ pkgs.stdenv.mkDerivation {
   # drivers in `/run/opengl-driver/share`; the engine's own does not.
   # Dawn also opens the `libvulkan.so.1` beside `chrome` directly, before
   # the library path, so that file is replaced with nixpkgs' loader too.
+  # VA-API video decode and encode `dlopen` `libva.so.2` and
+  # `libva-drm.so.2`; without them a cast encodes in software, measured
+  # at over 200% CPU on a Haswell. The drivers come from
+  # `/run/opengl-driver/lib/dri`, which libva searches by itself.
+  # ANGLE `dlopen`s `libpci.so.3` for the GPU's PCI ids. Without them
+  # VA-API skips every render node, as the ids do not match, and the GPU
+  # blocklists and driver workarounds match nothing.
   #
   # A wrapper, not an rpath: chrome re-execs itself for its zygote and
   # renderers, and only environment variables reach those children.
@@ -121,6 +128,8 @@ pkgs.stdenv.mkDerivation {
           pkgs.libGL
           pkgs.pipewire
           pkgs.libpulseaudio
+          pkgs.libva
+          pkgs.pciutils
           pkgs.vulkan-loader
         ]
       }" \
@@ -160,6 +169,18 @@ pkgs.stdenv.mkDerivation {
     # to open a cast's sound node.
     grep -q libpulseaudio "$out/chrome" || {
       echo "the engine's chrome carries no libpulse, so it plays and captures sound through ALSA" >&2
+      exit 1
+    }
+    # Check the wrapper carries libva, which VA-API video decode and
+    # encode need.
+    grep -q -- -libva- "$out/chrome" || {
+      echo "the engine's chrome carries no libva, so video decodes and casts encode in software" >&2
+      exit 1
+    }
+    # Check the wrapper carries libpci, without which VA-API finds no
+    # render node for the GPU.
+    grep -q -- -pciutils- "$out/chrome" || {
+      echo "the engine's chrome carries no libpci, so the GPU has no PCI ids and VA-API opens no render node" >&2
       exit 1
     }
     # Check the wrapper carries a Vulkan loader, which Chromium

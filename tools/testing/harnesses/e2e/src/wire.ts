@@ -718,6 +718,12 @@ export const textFieldSchema = z.object({
 /** Which StatusNotifierItem action a tray click requests. */
 export const trayActionSchema = z.enum(["primary", "secondary", "context"]);
 
+/** A terminal's size in character cells, for [`SystemRequest::Spawn`]. */
+export const terminalSizeSchema = z.object({
+  cols: z.number().int().min(0).max(65_535),
+  rows: z.number().int().min(0).max(65_535),
+});
+
 /** A signal for [`SystemRequest::Kill`]. */
 export const signalSchema = z.enum([
   "hup",
@@ -1031,6 +1037,9 @@ export const systemRequestSchema = z.union([
       .transform((value) => value ?? undefined),
     env: z.record(z.string(), z.string()).prefault({}),
     stdin: z.boolean().prefault(false),
+    terminal: terminalSizeSchema
+      .nullish()
+      .transform((value) => value ?? undefined),
   }),
   z.object({
     call: z.literal("stdin"),
@@ -1038,6 +1047,10 @@ export const systemRequestSchema = z.union([
   }),
   z.object({
     call: z.literal("close_stdin"),
+  }),
+  z.object({
+    call: z.literal("resize_terminal"),
+    size: terminalSizeSchema,
   }),
   z.object({
     call: z.literal("kill"),

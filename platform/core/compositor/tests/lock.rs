@@ -664,6 +664,7 @@ fn a_locked_desk_runs_the_listed_readouts_and_nothing_else() {
         cwd: None,
         env: Default::default(),
         stdin: false,
+        terminal: None,
     };
     let only_true = vec![LockReadout::Spawn {
         argv: vec![domicile_protocol::ReadoutWord::Is("true".into())],

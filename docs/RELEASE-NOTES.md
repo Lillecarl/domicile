@@ -117,6 +117,7 @@ Every pull request passes a security gate that refuses code using more than its 
 
 ### Fixes
 
+- On a desktop that composites on the CPU, windows in XRGB, such as Qt apps and software-rendered GL, show their real colors instead of red and blue swapped. [Window compositing](architecture/WINDOW-COMPOSITING.md#wl_shm-clients-on-the-cpu)
 - Presses and drags with Meta held always reach your shell's page, never a `<webview>`. [Elements](/platform/sdk/core/docs/ELEMENTS.md)
 - Processes the compositor starts run in their own session, so one prompting on the tty can no longer stop the desktop. [Shells reaching the system](SHELL-SYSTEM-ACCESS.md#page-api)
 - OBS and `wf-recorder` can record the screen, and window screenshots include subsurfaces, such as Firefox's content.

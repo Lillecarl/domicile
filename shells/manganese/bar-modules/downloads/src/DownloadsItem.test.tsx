@@ -1,7 +1,14 @@
 import { describe, expect, it, jest } from "bun:test";
 import type { Download } from "@domicile-desktop/sdk/desktop/downloads";
 import { DownloadState } from "@domicile-desktop/sdk/desktop/downloads";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { css } from "../styled-system/css";
@@ -311,6 +318,41 @@ describe("DownloadsItem", () => {
       transitionEnd(leaving, "scale");
 
       expect(screen.queryByText("broken.iso")).not.toBeInTheDocument();
+    });
+  });
+
+  describe("emptying", () => {
+    it("closes the panel with its rows still in it", async () => {
+      const { now } = item([INVOICE, BROKEN]);
+      await open();
+      now([]);
+
+      expect(document.querySelector("li[data-leaving]")).toBeNull();
+      expect(screen.getByText("broken.iso")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Clear all" })).toBeVisible();
+      expect(screen.getByRole("button", { name: "Downloads" })).toHaveAttribute(
+        "aria-expanded",
+        "false",
+      );
+    });
+
+    it("hides once the panel has closed", async () => {
+      const { now } = item([INVOICE]);
+      await open();
+      now([]);
+
+      await waitFor(() => {
+        expect(screen.queryByRole("button")).not.toBeInTheDocument();
+      });
+    });
+
+    it("stays open for a download that comes while it closes", async () => {
+      const { now } = item([INVOICE]);
+      await open();
+      now([]);
+      now([PHOTOS]);
+
+      expect(row("photos.zip").getByText("4.2 of 18 MB")).toBeInTheDocument();
     });
   });
 

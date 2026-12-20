@@ -139,6 +139,7 @@ Every change to Domicile passes an automatic security gate that refuses code rea
 
 - Intel Haswell graphics, such as a Surface Pro 3, show the desk instead of a black screen.
 - Notifications clear when you switch to the window they came from.
+- Clearing the last downloads closes the downloads panel smoothly instead of blinking it away.
 - The lock screen's passphrase field keeps focus, also after you close the lid or switch monitors.
 - Switching workspaces right after login sticks.
 - The overview opens without a hitch the first time, also with an empty bar.

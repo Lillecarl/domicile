@@ -93,16 +93,11 @@ export const DownloadsItem = ({ downloads, popsUp, ...actions }: Props) => {
       }
     }
   }
-  const newestFirst = useMemo(
-    () => downloads?.toReversed() ?? NONE,
-    [downloads],
-  );
-  const { rows } = useLeavingRows(newestFirst, idOf, open);
+  const listed = useClosingList(downloads ?? NONE, open, setOpen);
+  const newestFirst = useMemo(() => listed.shown.toReversed(), [listed.shown]);
+  const { rows } = useLeavingRows(newestFirst, idOf, open || listed.closing);
   const phase = useFinish(downloads);
   if (rows.length === 0) {
-    if (open) {
-      setOpen(false);
-    }
     return undefined;
   }
   const running = newestFirst.filter(
@@ -116,6 +111,7 @@ export const DownloadsItem = ({ downloads, popsUp, ...actions }: Props) => {
       // right; its center does not.
       align="end"
       onOpenChange={setOpen}
+      onOpenChangeComplete={listed.onOpenChangeComplete}
       open={open}
       quiet
       side="bottom"
@@ -137,7 +133,7 @@ export const DownloadsItem = ({ downloads, popsUp, ...actions }: Props) => {
               className={iconStyles}
               data-shown={phase === ItemPhase.Done ? undefined : ""}
             >
-              <AnimatedDownloadIcon cue={downloads?.length} size={15} />
+              <AnimatedDownloadIcon cue={listed.shown.length} size={15} />
             </span>
             <span
               className={checkStyles}
@@ -151,12 +147,50 @@ export const DownloadsItem = ({ downloads, popsUp, ...actions }: Props) => {
       }
       wide
     >
-      <DownloadsPanel downloads={downloads ?? NONE} rows={rows} {...actions} />
+      <DownloadsPanel downloads={listed.shown} rows={rows} {...actions} />
     </Popover>
   );
 };
 
 const NONE: readonly Download[] = [];
+
+/**
+ * What the panel lists for `downloads`. As the last download goes, the panel
+ * closes with its last list still in it, rather than its rows sliding out and
+ * the panel blinking away empty; the item hides once the panel has closed.
+ */
+const useClosingList = (
+  downloads: readonly Download[],
+  open: boolean,
+  setOpen: (open: boolean) => void,
+): {
+  closing: boolean;
+  onOpenChangeComplete: (open: boolean) => void;
+  shown: readonly Download[];
+} => {
+  const [last, setLast] = useState(downloads);
+  const [closing, setClosing] = useState(false);
+  const emptied = downloads.length === 0;
+  if (!emptied && downloads !== last) {
+    setLast(downloads);
+  }
+  if (emptied && open) {
+    setOpen(false);
+    setClosing(true);
+  } else if (!emptied && closing) {
+    setClosing(false);
+  }
+  const closingNow = emptied && (open || closing);
+  return {
+    closing: closingNow,
+    onOpenChangeComplete: (opened) => {
+      if (!opened) {
+        setClosing(false);
+      }
+    },
+    shown: closingNow ? last : downloads,
+  };
+};
 
 const idOf = ({ id }: Download): string => id;
 

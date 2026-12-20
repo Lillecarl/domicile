@@ -1617,16 +1617,51 @@ describe("PortalDialogs", () => {
         "Let Claude Code use your desktop?",
       );
       expect(
-        screen.getByRole("radio", { name: /Entire desktop/u }),
+        screen.getByRole("radio", { name: /Full control/u }),
       ).toBeChecked();
       expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
     });
 
-    it("lets the entire desktop in", async () => {
+    it("warns what full control hands over", () => {
       const host = new FakeHost();
       render(<PortalDialogs domicile={host.domicile} />);
       host.push([agent(1)]);
-      await userEvent.click(screen.getByRole("button", { name: "Allow" }));
+
+      expect(screen.getByRole("note")).toHaveTextContent(
+        "This hands Claude Code your computer",
+      );
+      expect(
+        screen.getByRole("button", { name: "Give full control" }),
+      ).toBeInTheDocument();
+    });
+
+    it("hides the warning for only some windows", async () => {
+      const host = new FakeHost();
+      render(<PortalDialogs domicile={host.domicile} />);
+      host.push([agent(1)]);
+      await userEvent.click(
+        screen.getByRole("radio", { name: /Only these windows/u }),
+      );
+
+      expect(screen.queryByRole("note")).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Allow" })).toBeInTheDocument();
+
+      await userEvent.click(
+        screen.getByRole("radio", { name: /Full control/u }),
+      );
+      expect(screen.getByRole("note")).toBeInTheDocument();
+      expect(
+        screen.getByRole("radio", { name: /Full control/u }),
+      ).toHaveAccessibleDescription(/This hands Claude Code your computer/u);
+    });
+
+    it("gives full control", async () => {
+      const host = new FakeHost();
+      render(<PortalDialogs domicile={host.domicile} />);
+      host.push([agent(1)]);
+      await userEvent.click(
+        screen.getByRole("button", { name: "Give full control" }),
+      );
 
       expect(host.answers).toEqual([
         [1, { kind: "agent", reach: { type: "desk" } }],
@@ -1691,7 +1726,7 @@ describe("PortalDialogs", () => {
       expect(host.answers).toEqual([[1, { kind: "canceled" }]]);
     });
 
-    it("remembers an agent let into the entire desktop, when asked to", async () => {
+    it("remembers an agent given full control, when asked to", async () => {
       const host = new FakeHost();
       render(<PortalDialogs domicile={host.domicile} />);
       host.push([agent(1)]);
@@ -1700,7 +1735,9 @@ describe("PortalDialogs", () => {
       });
       expect(remember).not.toBeChecked();
       await userEvent.click(remember);
-      await userEvent.click(screen.getByRole("button", { name: "Allow" }));
+      await userEvent.click(
+        screen.getByRole("button", { name: "Give full control" }),
+      );
 
       expect(host.answers).toEqual([
         [1, { kind: "agent", reach: { type: "desk" }, remember: true }],
@@ -1742,11 +1779,15 @@ describe("PortalDialogs", () => {
         screen.getByRole("radio", { name: /Only these windows/u }),
       ).toBeChecked();
       expect(screen.getByRole("checkbox", { name: /Notes/u })).toBeChecked();
-      await userEvent.click(screen.getByRole("radio", { name: /Entire/u }));
+      await userEvent.click(
+        screen.getByRole("radio", { name: /Full control/u }),
+      );
       expect(
         screen.getByRole("switch", { name: "Remember for Claude Code" }),
       ).not.toBeChecked();
-      await userEvent.click(screen.getByRole("button", { name: "Save" }));
+      await userEvent.click(
+        screen.getByRole("button", { name: "Give full control" }),
+      );
 
       expect(host.answers).toEqual([
         [1, { kind: "agent", reach: { type: "desk" } }],
@@ -1780,7 +1821,7 @@ describe("PortalDialogs", () => {
       const { rerender } = render(<PortalDialogs domicile={host.domicile} />);
       host.push([], [session]);
       expect(screen.getByRole("listitem")).toHaveTextContent(
-        "In control: Claude Code — your desktop",
+        "In control: Claude Code — full control",
       );
       await userEvent.click(screen.getByRole("button", { name: "Change" }));
       expect(host.answers).toEqual([[9, { kind: "change" }]]);

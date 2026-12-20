@@ -189,7 +189,7 @@ const Pill = ({ agents, ...controls }: Controls & { agents: Sessions }) => {
       tone="overPhoto"
       tooltip={
         several === undefined
-          ? `${first.agent} can see and use ${reach(first)}`
+          ? reach(first.agent, first)
           : `${several} are in control`
       }
       trigger={
@@ -244,9 +244,7 @@ const Panel = ({
     <div className={panelStyles}>
       <span className={headStyles}>
         <strong>{`${agent.agent} is in control`}</strong>
-        <span className={detailStyles}>
-          {`It can see and use ${reach(agent)}.`}
-        </span>
+        <span className={detailStyles}>{`${reach("It", agent)}.`}</span>
       </span>
       <Using agent={agent} {...using} />
       <Actions agent={agent} now={now} />
@@ -276,7 +274,7 @@ const SessionsPanel = ({
           <span className={headStyles}>
             <strong>{agent.agent}</strong>
             <span className={detailStyles}>
-              {`Can see and use ${reach(agent)}.`}
+              {`${reach(undefined, agent)}.`}
             </span>
           </span>
           <Using agent={agent} {...using} />
@@ -427,15 +425,24 @@ const sessionsName = (agents: Sessions, names: ReadonlySet<string>): string =>
 const isAgent = (session: Capturing): session is Agent =>
   session.kind === CapturingKind.Agent;
 
-/** What an agent reaches, after "can see and use". */
-const reach = (agent: Agent): string =>
-  agent.reach.kind === "desk"
-    ? "your whole desktop"
-    : LIST.format(
-        agent.reach.windows.map((window) =>
-          window.title === "" ? "an untitled window" : window.title,
-        ),
-      );
+/**
+ * What an agent reaches, said of `who`, "It has full control", or with no
+ * one named under its name, "Has full control".
+ */
+const reach = (who: string | undefined, agent: Agent): string => {
+  const subject = who === undefined ? "" : `${who} `;
+  const said =
+    agent.reach.kind === "desk"
+      ? `${subject}has full control`
+      : `${subject}can see and use ${LIST.format(
+          agent.reach.windows.map((window) =>
+            window.title === "" ? "an untitled window" : window.title,
+          ),
+        )}`;
+  return who === undefined
+    ? said.charAt(0).toUpperCase() + said.slice(1)
+    : said;
+};
 
 /** How long ago `time` was at `now`, both epoch milliseconds. */
 export const ago = (time: number, now: number): string => {

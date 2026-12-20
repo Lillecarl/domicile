@@ -276,7 +276,7 @@ export const said = (row: Row, now: number): string =>
       ? []
       : [
           "Remembered",
-          ...(row.sessions.length > 0 ? [] : ["Your whole desktop"]),
+          ...(row.sessions.length > 0 ? [] : ["Full control"]),
           `Last used ${lastUsed(row.remembered, now)}`,
         ]),
   ].join(" · ");
@@ -284,7 +284,7 @@ export const said = (row: Row, now: number): string =>
 /** What its sessions reach, together. */
 const reaches = (reach: readonly AgentReach[]): string =>
   reach.some(({ type }) => type === "desk")
-    ? "Your whole desktop"
+    ? "Full control"
     : LIST.format(
         reach.flatMap((each) =>
           each.type === "windows"

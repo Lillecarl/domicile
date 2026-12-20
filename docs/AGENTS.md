@@ -11,7 +11,9 @@ The user guide's [Agents](use/AGENTS.md) page is the short version of this.
 1. Add the server to the agent: `claude mcp add domicile -- domicile mcp`.
 2. The first time the agent uses a tool, Domicile asks: **Let Claude Code use
    your desktop?**
-   - **Entire desktop**: every window, plus your pointer and keyboard.
+   - **Full control**: every window, the pointer and keyboard, and with
+     them any app or program. A red warning says it hands the agent the
+     computer, and the button reads **Give full control**.
    - **Only these windows**: the windows you check. The agent reads and drives
      them through their accessibility trees and their own screenshots, and
      never moves your pointer or types elsewhere. Private browser windows are
@@ -19,7 +21,7 @@ The user guide's [Agents](use/AGENTS.md) page is the short version of this.
    - Either way, an agent never sees a private window: its desktop
      `screenshot` blacks each one out, labeled "Contents hidden: private
      window", and `list_windows` lists it without its title or address.
-   - **Remember for Claude Code**, shown with the entire desktop, lets it in
+   - **Remember for Claude Code**, shown with full control, lets it in
      from then on without asking.
    - Cancel, or a minute without an answer, refuses it.
 3. While it's in, a violet pill with its name sits in the bar. Every session

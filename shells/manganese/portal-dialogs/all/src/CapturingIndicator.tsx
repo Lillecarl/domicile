@@ -129,7 +129,7 @@ const summary = (session: Capturing, name: string): string => {
     case CapturingKind.Agent:
       return `In control: ${session.agent} — ${
         session.reach.kind === "desk"
-          ? "your desktop"
+          ? "full control"
           : session.reach.windows.map((window) => window.title).join(", ")
       }`;
     case CapturingKind.Unknown:

@@ -21,8 +21,9 @@ import { Switch } from "@domicile-desktop/sdk-component-library/Switch";
 import type { App } from "@domicile-desktop/sdk-component-library/useApps";
 import { AppWindowIcon } from "@phosphor-icons/react/dist/ssr/AppWindow";
 import { GlobeIcon } from "@phosphor-icons/react/dist/ssr/Globe";
-import { SquaresFourIcon } from "@phosphor-icons/react/dist/ssr/SquaresFour";
-import { useState } from "react";
+import { MonitorIcon } from "@phosphor-icons/react/dist/ssr/Monitor";
+import { WarningIcon } from "@phosphor-icons/react/dist/ssr/Warning";
+import { useId, useState } from "react";
 import { css } from "../styled-system/css";
 import { flex } from "../styled-system/patterns";
 
@@ -56,10 +57,11 @@ type Props = {
 type Reach = "desk" | "windows";
 
 /**
- * Whether an agent, such as Claude Code, may see and use the desk: all of
- * it, or only the windows the user checks, which none are at first. Allow
- * stays off until one is. With the whole desk, Remember lets it in without
- * asking next time. Dismissing it denies.
+ * Whether an agent, such as Claude Code, may see and use the desk: full
+ * control, which warns what that hands over, or only the windows the user
+ * checks, which none are at first. Allow stays off until one is. With full
+ * control, Remember lets it in without asking next time. Dismissing it
+ * denies.
  *
  * Asked to change what an agent reaches, it starts from what it reaches
  * now, and dismissing it keeps that.
@@ -81,6 +83,7 @@ export const AgentDialog = ({
       : [],
   );
   const [remember, setRemember] = useState(body.remembered);
+  const warning = useId();
   const picked = body.windows.filter((window) => checked.includes(window.id));
   return (
     <ModalDialog
@@ -113,8 +116,9 @@ export const AgentDialog = ({
                   : Answer.Agent({ kind: "windows", windows: picked }),
               );
             }}
+            variant={reach === "desk" ? "danger" : "primary"}
           >
-            {changing ? "Save" : "Allow"}
+            {allowLabel(reach, changing)}
           </Button>
         </>
       }
@@ -134,7 +138,7 @@ export const AgentDialog = ({
       <p className={textStyles}>
         {changing
           ? "It keeps what it has if you cancel."
-          : "It will see what you pick and click and type there. Stop it any time from the bar."}
+          : "Stop it any time from the bar."}
       </p>
       <div className={choicesStyles}>
         <ChoiceList<Reach>
@@ -145,13 +149,38 @@ export const AgentDialog = ({
           value={reach}
         >
           <RadioRow
-            detail="Every window, plus your pointer and keyboard."
-            icon={<SquaresFourIcon aria-hidden />}
-            name="Entire desktop"
+            aria-describedby={warning}
+            detail="Everything you can do: every window, your pointer and keyboard, and any app or program."
+            icon={<MonitorIcon aria-hidden />}
+            name="Full control"
             value="desk"
           />
+          <div
+            aria-hidden={reach !== "desk"}
+            className={warningRevealStyles}
+            data-shown={reach === "desk" ? "" : undefined}
+            inert={reach !== "desk"}
+          >
+            <div className={warningClipStyles}>
+              <div className={warningStyles} id={warning} role="note">
+                <WarningIcon aria-hidden className={warningIconStyles} />
+                <div>
+                  <strong className={warningTitleStyles}>
+                    {`This hands ${body.agent} your computer`}
+                  </strong>
+                  It can do anything you can, including:
+                  <ul className={warningListStyles}>
+                    <li>Run programs and read or change your files</li>
+                    <li>Run code in any page and in the desktop itself</li>
+                    <li>Act as you on sites you're signed in to</li>
+                  </ul>
+                  Only allow agents you trust.
+                </div>
+              </div>
+            </div>
+          </div>
           <RadioRow
-            detail="Your pointer and keyboard stay yours."
+            detail="It sees and uses only the windows you pick. Your pointer and keyboard stay yours."
             icon={<AppWindowIcon aria-hidden />}
             name="Only these windows"
             value="windows"
@@ -184,6 +213,15 @@ export const AgentDialog = ({
       )}
     </ModalDialog>
   );
+};
+
+/** The button that lets it in: plain words only for some windows. */
+const allowLabel = (reach: Reach, changing: boolean): string => {
+  if (reach === "desk") {
+    return "Give full control";
+  } else {
+    return changing ? "Save" : "Allow";
+  }
 };
 
 /** A browser window's globe, or a native window's application icon. */
@@ -222,6 +260,54 @@ const windowsStyles = flex({
   gap: 1,
   marginBlockStart: 1,
   marginInlineStart: 8,
+});
+
+// Opens under Full control while it is picked, its height easing between the
+// two grid rows' sizes.
+const warningRevealStyles = css({
+  "&[data-shown]": { gridTemplateRows: "1fr", marginBlockStart: 0, opacity: 1 },
+  display: "grid",
+  gridTemplateRows: "0fr",
+  // Closed, it cancels the list's gap above it.
+  marginBlockStart: -1,
+  opacity: 0,
+  // main-thread animation: opens once per pick, moving the rows below.
+  transition:
+    "grid-template-rows {durations.slow} {easings.outQuart}, margin-block-start {durations.slow} {easings.outQuart}, opacity {durations.slow} {easings.outQuart}",
+});
+
+// `minBlockSize: 0` lets the `0fr` row close past its content.
+const warningClipStyles = css({ minBlockSize: 0, overflow: "hidden" });
+
+// In line with the row's text, under its icon.
+const warningStyles = flex({
+  backgroundColor: "color-mix(in oklab, {colors.danger} 10%, transparent)",
+  border: "1px solid color-mix(in oklab, {colors.danger} 40%, transparent)",
+  borderRadius: "md",
+  color: "foreground",
+  fontSize: "sm",
+  gap: 2.5,
+  marginBlock: 1,
+  marginInlineStart: 8,
+  padding: 3,
+});
+
+const warningIconStyles = css({
+  color: "danger",
+  flexShrink: 0,
+  fontSize: "lg",
+});
+
+const warningTitleStyles = css({
+  color: "danger",
+  display: "block",
+  marginBlockEnd: 1,
+});
+
+const warningListStyles = css({
+  listStyleType: "disc",
+  marginBlock: 1,
+  paddingInlineStart: 4,
 });
 
 const noteStyles = css({

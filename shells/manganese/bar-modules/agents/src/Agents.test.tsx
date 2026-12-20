@@ -291,7 +291,7 @@ describe("Agents", () => {
       ).not.toBeInTheDocument();
     });
 
-    it("says when it reaches the whole desktop", async () => {
+    it("says when it has full control", async () => {
       const host = new FakeHost();
       render(<Agents domicile={sharing(host)} />);
       host.capture([
@@ -305,7 +305,7 @@ describe("Agents", () => {
       );
 
       expect(
-        await screen.findByText("It can see and use your whole desktop."),
+        await screen.findByText("It has full control."),
       ).toBeInTheDocument();
     });
   });

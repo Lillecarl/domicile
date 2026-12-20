@@ -50,10 +50,13 @@ Each chat asks to use your desktop on its own, and has its own pill.
 The first time an agent tries to use your desktop, you're asked whether to
 let it in:
 
-- **Entire desktop**: every window, your pointer and your keyboard.
+- **Full control**: everything you can do. The agent can use every window,
+  your pointer and your keyboard, run any program, read and change your files,
+  run code in any page and in the desktop itself, and act as you on sites
+  you're signed in to. Only give it to agents you trust.
 - **Only these windows**: just the windows you check. The agent never moves
   your pointer or types anywhere else.
-- **Remember**, with the entire desktop, lets it in from then on without
+- **Remember**, with full control, lets it in from then on without
   asking.
 
 Cancel to keep it out.

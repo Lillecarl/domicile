@@ -1513,7 +1513,7 @@ describe(App, () => {
         await screen.findByText("Connected now · Notes and Pull requests"),
       ).toBeInTheDocument();
       expect(
-        screen.getByText("Remembered · Your whole desktop · Last used today"),
+        screen.getByText("Remembered · Full control · Last used today"),
       ).toBeInTheDocument();
     });
 

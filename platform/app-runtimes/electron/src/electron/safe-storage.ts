@@ -34,7 +34,7 @@ const LIBSECRET_DESKTOPS = new Set([
  * by desktop, and plain text on one it doesn't know (as Domicile is), as the
  * app's own Electron would have. An app reading what it stored there must
  * find the same backend, or it migrates and relaunches without end, as
- * Element did. KWallet, which the host can't reach, hands the app back.
+ * Element did. KWallet, which the host can't reach, gives up on the app.
  */
 export const selectBackend = (
   passwordStore: string,

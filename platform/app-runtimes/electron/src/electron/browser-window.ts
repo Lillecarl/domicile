@@ -307,8 +307,8 @@ export const createBrowserWindow = <Menu extends EventEmitter>(
   menus: WindowMenus<Menu>,
   readPreload: (path: string) => string = (path) => readFileSync(path, "utf8"),
   /**
-   * Gives up on an app whose page needs what the engine doesn't do yet. The
-   * host exits with `UNSUPPORTED_EXIT`, so the app runs on its own Electron.
+   * Gives up on an app whose page needs what the engine doesn't do yet: the
+   * host exits, and the app doesn't open.
    */
   refuse: (why: string) => never = (why) => {
     throw new Error(why);

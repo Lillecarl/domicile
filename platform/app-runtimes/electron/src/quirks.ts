@@ -5,9 +5,9 @@
 export type Quirks = {
   /**
    * Why the app can't run on the engine, following its name: the host gives
-   * up before its main runs, and the app runs on its own Electron.
+   * up before its main runs, and the app doesn't open.
    */
-  readonly needsOwnElectron?: string;
+  readonly unsupported?: string;
 };
 
 /** The reason for an app whose pages need Node, given `why`. */
@@ -16,7 +16,7 @@ const needsNode = (why: string) =>
 
 const QUIRKS: Readonly<Record<string, Quirks>> = {
   "@joplin/app-desktop": {
-    needsOwnElectron: needsNode(
+    unsupported: needsNode(
       "its windows ask for nodeIntegration and use @electron/remote",
     ),
   },
@@ -24,19 +24,17 @@ const QUIRKS: Readonly<Record<string, Quirks>> = {
   // to call Owl's own APIs (`app.isRuntimeFeatureEnabled`,
   // `webContents.setAgentActive`, `_createWebViewAdoptionLease`).
   "openai-codex-electron": {
-    needsOwnElectron:
+    unsupported:
       "needs OpenAI's own build of Electron, Owl, and refuses to start on any other",
   },
   "signal-desktop": {
-    needsOwnElectron: needsNode("its pages load libsignal and ringrtc"),
+    unsupported: needsNode("its pages load libsignal and ringrtc"),
   },
   "teams-for-linux": {
-    needsOwnElectron: needsNode(
-      "its preload uses Node with contextIsolation off",
-    ),
+    unsupported: needsNode("its preload uses Node with contextIsolation off"),
   },
   zulip: {
-    needsOwnElectron: needsNode(
+    unsupported: needsNode(
       "it uses @electron/remote and <webview> with sandbox off",
     ),
   },

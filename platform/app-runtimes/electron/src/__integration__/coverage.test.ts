@@ -23,7 +23,7 @@ const COVERAGE = join(import.meta.dir, "coverage.json");
 
 /**
  * An app that walks the surface and prints, per module and per object it
- * can make, what hands it back to its own Electron ("missing") and what
+ * can make, what gives up on it ("missing") and what
  * isn't there at all ("absent", which would crash it).
  */
 const AUDIT_JS = `

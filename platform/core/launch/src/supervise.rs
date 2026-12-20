@@ -345,7 +345,7 @@ impl Running {
 }
 
 /// A pid fd for `child`, which is not reaped yet, so its pid is still its own.
-fn pid_fd(child: &Child) -> OwnedFd {
+pub(crate) fn pid_fd(child: &Child) -> OwnedFd {
     // SAFETY: `pidfd_open` takes a pid and flags, and returns a new fd or -1.
     let fd = unsafe { libc::syscall(libc::SYS_pidfd_open, child.id() as libc::pid_t, 0) };
     assert!(

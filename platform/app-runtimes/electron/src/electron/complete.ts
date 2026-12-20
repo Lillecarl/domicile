@@ -1,8 +1,8 @@
 // Gives the app every Electron API a Linux app can reach, whether or not
 // Domicile has it, so an app never meets a bare `undefined` where Electron
 // has a function. A method Electron has only on macOS or Windows does
-// nothing, as Electron's does on Linux. One Domicile has no stand-in for hands the app back to its
-// own Electron when called, naming the API; see `unsupported` in run-app.ts.
+// nothing, as Electron's does on Linux. One Domicile has no stand-in for gives
+// up on the app when called, naming the API; see `fail` in run-app.ts.
 // Reads of what not even Electron has are logged at debug, for the app's
 // developer.
 // See "Every API" in docs/architecture/ELECTRON-APPS.md.
@@ -40,7 +40,7 @@ type Hooks = {
   readonly absent: (why: string) => void;
 };
 
-/** A stand-in for `module.member` that hands the app back when called. */
+/** A stand-in for `module.member` that gives up on the app when called. */
 const missing = (app: string, module: string, member: string, hooks: Hooks) =>
   function missingElectronApi() {
     return hooks.unsupported(
@@ -48,7 +48,7 @@ const missing = (app: string, module: string, member: string, hooks: Hooks) =>
     );
   };
 
-/** A class whose construction hands the app back. */
+/** A class whose construction gives up on the app. */
 const missingClass = (app: string, module: string, hooks: Hooks) =>
   class MissingElectronClass {
     constructor() {

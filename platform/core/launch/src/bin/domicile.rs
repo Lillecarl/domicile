@@ -63,9 +63,8 @@ use domicile_launch::config_watch;
 use domicile_launch::control::{answer, AgentLetIn, Desktop as ControlDesktop};
 use domicile_launch::control_socket::{serve_one, take, Control, Lenders};
 use domicile_launch::dev::{dev_socket, going_back, loading};
-use domicile_launch::electron_app::{
-    app_icon, app_name, electron_app, journal_name, UNSUPPORTED_EXIT,
-};
+use domicile_launch::electron_app::{app_icon, app_name, electron_app, journal_name};
+use domicile_launch::electron_host_run::{self, failure};
 use domicile_launch::electron_schemes::{self, schemes_switch, with_known};
 use domicile_launch::electron_wrapper::{record, through_wrappers, WrapperError, RECORD};
 use domicile_launch::engine_log::EngineLog;
@@ -591,13 +590,13 @@ fn link_taken(url: &str) -> Result<bool, String> {
     }
 }
 
-/// Runs the installed Electron app `target` on the engine, through
-/// `electron-host`; see `domicile_launch::electron_app`. An app that needs
-/// what the engine doesn't do yet runs on its own Electron instead, with a
-/// notification saying so, when there is a `command` or entry to run.
 /// How long an app's wrappers may take to reach its program.
 const WRAPPERS_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
 
+/// Runs the installed Electron app `target` on the engine, through
+/// `electron-host`; see `domicile_launch::electron_app`. An app the engine
+/// can't run doesn't open: a notification says why, as it does for a host
+/// that fails or crashes.
 fn electron_opened(target: &str, command: &[String]) -> Result<ExitCode, String> {
     let applications: Vec<PathBuf> = Places::of_this_process()
         .data_dirs
@@ -605,18 +604,42 @@ fn electron_opened(target: &str, command: &[String]) -> Result<ExitCode, String>
         .map(|dir| dir.join("applications"))
         .collect();
     let path = std::env::var_os("PATH");
-    let app = electron_app(
-        target,
-        command,
-        &typed_in()?,
-        &applications,
-        path.as_deref(),
-    )
-    .map_err(|why| why.to_string())?;
+    let found = typed_in().and_then(|here| {
+        electron_app(target, command, &here, &applications, path.as_deref())
+            .map_err(|why| why.to_string())
+    });
+    let app = match found {
+        Ok(app) => app,
+        Err(why) => {
+            // Named by its entry, when it has one: no install was found.
+            let (name, icon) = match target.contains('/') {
+                true => (target.to_string(), String::new()),
+                false => {
+                    let id = target.strip_suffix(".desktop").unwrap_or(target);
+                    let entry = domicile_xdg::app_names::app(id, &applications);
+                    (entry.name, entry.icon)
+                }
+            };
+            notify_of_app(target, &icon, &format!("{name} couldn't open"), &why);
+            return Err(why);
+        }
+    };
+    // The app by its own name: `target` may be a store path.
+    let name = app_name(&app.resources).unwrap_or_else(|why| {
+        eprintln!("domicile: {target} names itself nothing readable: {why}");
+        target.to_string()
+    });
+    let icon = app_icon(target, &app.resources, &applications);
+    let couldnt_open = |why: String| {
+        notify_of_app(target, &icon, &format!("{name} couldn't open"), &why);
+        why
+    };
     let env = process_env;
-    let host = electron_host(&myself()?, &env, &|path| path.exists())
-        .map_err(|missing| missing.to_string())?;
-    let recorder = myself()?;
+    let host = electron_host(&myself().map_err(couldnt_open)?, &env, &|path| {
+        path.exists()
+    })
+    .map_err(|missing| couldnt_open(missing.to_string()))?;
+    let recorder = myself().map_err(couldnt_open)?;
     let mut run = Command::new(&host);
     run.arg(&app.resources);
     // The host's Bun reads the login name and shell from these, where Node
@@ -629,7 +652,7 @@ fn electron_opened(target: &str, command: &[String]) -> Result<ExitCode, String>
     // flags) reaches it on the engine too. An app run straight from its
     // binary has none.
     match app
-        .fallback
+        .command
         .as_deref()
         .map(|command| through_wrappers(command, &app.resources, &recorder, WRAPPERS_WAIT))
     {
@@ -649,53 +672,56 @@ fn electron_opened(target: &str, command: &[String]) -> Result<ExitCode, String>
             run.args(&app.args).envs(login);
         }
     }
-    let journal = journal_name(target, &app.resources);
-    own_stream(&mut run, &journal);
-    let status = run
-        .status()
-        .map_err(|why| format!("cannot run {}: {why}", host.display()))?;
-    match (status.code(), app.fallback) {
-        (Some(UNSUPPORTED_EXIT), Some(fallback)) => {
-            // The host said why on stderr, which the desktop's log keeps.
-            // The app by its own name: `target` may be a store path.
-            let name = app_name(&app.resources).unwrap_or_else(|why| {
-                eprintln!("domicile: {target} names itself nothing readable: {why}");
-                target.to_string()
-            });
-            let said = notification::session_bus().and_then(|bus| {
-                notification::notify(
-                    &bus,
-                    &app_icon(target, &app.resources, &applications),
-                    &format!("{name} runs on its own Electron"),
-                    "It needs something Domicile's engine doesn't do yet, so its \
-                     windows aren't the desktop's own this time.",
-                )
-            });
-            if let Err(why) = said {
-                eprintln!("domicile: cannot say {target} runs on its own Electron: {why}");
-            }
-            let (program, args) = fallback
-                .split_first()
-                .expect("an app's command has a program");
-            let mut fallback = Command::new(program);
-            fallback.args(args);
-            own_stream(&mut fallback, &journal);
-            Err(format!("cannot run {program}: {}", fallback.exec()))
-        }
-        _ => Ok(ExitCode::from(exit_code(status))),
+    let (out, on_journal) = output(&mut run, &journal_name(target, &app.resources))
+        .map_err(|why| couldnt_open(format!("cannot open its output: {why}")))?;
+    let ran = electron_host_run::run(&mut run, out, on_journal)
+        .map_err(|why| couldnt_open(format!("cannot run {}: {why}", host.display())))?;
+    if let Some((summary, body)) = failure(&name, ran.status, ran.reason.as_deref()) {
+        notify_of_app(target, &icon, &summary, &body);
+    }
+    let status = ran.status;
+    ran.pass_on_the_rest(|why| notify_of_app(target, &icon, &format!("{name} couldn't open"), why))
+        .map_err(|why| format!("cannot pass on what {target} writes: {why}"))?;
+    Ok(ExitCode::from(exit_code(status)))
+}
+
+/// Shows the notification `summary` and `body` about the app `target`, drawn
+/// with `icon`.
+fn notify_of_app(target: &str, icon: &str, summary: &str, body: &str) {
+    let said =
+        notification::session_bus().and_then(|bus| notification::notify(&bus, icon, summary, body));
+    if let Err(why) = said {
+        eprintln!("domicile: cannot say \"{summary}\" of {target}: {why}");
     }
 }
 
-/// Gives an Electron app its own journal stream under `name`, when this
-/// command's output is the journal, so the app's lines are not the
-/// `domicile` command's. Without one, it writes where this command does.
-fn own_stream(run: &mut Command, name: &str) {
-    if !journal::is_the_journal(std::os::fd::AsFd::as_fd(&std::io::stdout())) {
-        return;
+/// Where an Electron app's output goes, and whether that is the journal: a
+/// journal stream of its own under `name` when this command's output is the
+/// journal, so the app's lines are not the `domicile` command's; else this
+/// command's stderr. Its stdout goes there too.
+fn output(run: &mut Command, name: &str) -> std::io::Result<(std::fs::File, bool)> {
+    use std::os::fd::{AsFd as _, OwnedFd};
+    if journal::is_the_journal(std::io::stdout().as_fd()) {
+        match journal::stream(
+            Path::new(journal::STREAM_SOCKET),
+            name,
+            journal::Priority::Info,
+        ) {
+            Ok(stream) => {
+                run.stdout(OwnedFd::from(stream.try_clone()?));
+                return Ok((std::fs::File::from(OwnedFd::from(stream)), true));
+            }
+            Err(why) => {
+                eprintln!(
+                    "domicile: {name} writes where this command does: no journal stream: {why}"
+                );
+            }
+        }
     }
-    if let Err(why) = journal::give_stream(run, Path::new(journal::STREAM_SOCKET), name) {
-        eprintln!("domicile: {name} writes where this command does: no journal stream: {why}");
-    }
+    Ok((
+        std::io::stderr().as_fd().try_clone_to_owned()?.into(),
+        false,
+    ))
 }
 
 /// Runs the app module `entry`, relative to `here`, in an app window, at
@@ -2649,8 +2675,8 @@ fn start_an_engine(desktop: &Desktop, running: &mut Running) -> Result<(), Down>
 /// engine from the next one. See `domicile_launch::electron_schemes`.
 ///
 /// Known apps' schemes always register. A record that can't be read
-/// registers only those, with an error in the log: the other apps run on
-/// their own Electron, as the engine does with a wrong switch.
+/// registers only those, with an error in the log: the other apps don't
+/// open until it's fixed.
 fn electron_schemes(env: &dyn Fn(&str) -> Option<String>) -> Option<String> {
     let Some(state) = domicile_state(env) else {
         return schemes_switch(electron_schemes::KNOWN).expect("the known schemes register");

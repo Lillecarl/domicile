@@ -1,8 +1,8 @@
 # Real Electron apps start on the desk's engine: each goes through
 # `domicile open --electron` with no network, as far as its startup
-# goes. An Electron API the host doesn't have must hand the app to its
-# own Electron with a reason, never crash it, and an app the host runs
-# fully stays on the engine. Claude and ChatGPT aren't in nixpkgs, so
+# goes. Each must stay on the engine: an Electron API the host doesn't
+# have gives up on the app with a reason, which fails the test, and
+# never crashes it. Claude and ChatGPT aren't in nixpkgs, so
 # the host's unit tests and its surface check cover them. See "Every
 # API" in docs/architecture/ELECTRON-APPS.md.
 #
@@ -30,28 +30,25 @@ let
         || (echo "makeWrapper wrote a script here, not a compiled wrapper" >&2; exit 1)
     '';
   };
-  # Each app's `domicile open --electron` arguments, and whether it
-  # must run on the engine: an app still allowed to hand itself
-  # back names what it needs. All of these must stay on it.
+  # Each app's `domicile open --electron` arguments.
   apps = {
-    element = { open = "element-desktop.desktop"; package = pkgs.element-desktop; onTheEngine = true; };
-    slack = { open = "slack.desktop"; package = unfree.slack; onTheEngine = true; };
+    element = { open = "element-desktop.desktop"; package = pkgs.element-desktop; };
+    slack = { open = "slack.desktop"; package = unfree.slack; };
     element-compiled = {
       open = "${elementCompiled}/bin/element-desktop -- ${elementCompiled}/bin/element-desktop";
       package = elementCompiled;
-      onTheEngine = true;
     };
   };
 in
 ttyDesktopTest {
   name = "electron-apps-start-on-a-tty";
   script = ./electron-apps-start-on-a-tty.py;
-  nix.apps = builtins.mapAttrs (_: app: { inherit (app) open onTheEngine; }) apps;
+  nix.apps = builtins.mapAttrs (_: app: { inherit (app) open; }) apps;
   desktop = "manganese";
   config = ./electron-apps-start-on-a-tty.domicile.json;
   # Element as a user has it once it has run: on a desktop Chromium doesn't
   # know, a first run asks in a message box whether to keep its keys in plain
-  # text (which hands it back, as no window has a page yet) and stores the
+  # text (which gives up on it, as no window has a page yet) and stores the
   # answer.
   login = ''
     mkdir -p ~/.config/Element

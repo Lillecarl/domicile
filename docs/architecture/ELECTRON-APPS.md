@@ -57,7 +57,7 @@ domicile open --electron claude-desktop.desktop [-- <its Exec>]
   within 10 seconds, gives its arguments alone, and the latter is logged.
   Whatever following the wrappers started is killed after, found by the
   launch directory in its environment, so a program that left their process
-  group never runs the app on its own Electron as well.
+  group never runs the app's own Electron beside the engine's.
   `USER` and `SHELL` the session leaves unset are given from the user's
   passwd entry, as a login would: VS Code's login-shell probe needs them
   ([`login_variables.rs`](../../platform/core/launch/src/login_variables.rs)).
@@ -138,9 +138,9 @@ own type stripping runs the host's sources as they are.
 - **Quirks table:** per-app overrides inside the package, keyed by the
   app's `package.json` name
   ([`quirks.ts`](../../platform/app-runtimes/electron/src/quirks.ts)). Today it names
-  the apps that need their own Electron: the phase-2 apps inspected (below),
-  and ChatGPT, which refuses to start on anything but OpenAI's Electron fork,
-  Owl. An updater to skip goes there when an app needs it.
+  the apps the engine can't run: the phase-2 apps inspected (below), and
+  ChatGPT, which refuses to start on anything but OpenAI's Electron fork, Owl.
+  An updater to skip goes there when an app needs it.
 
 Node over Bun: Electron apps are written for Node, and on Bun the host had to
 fake what Bun lacks (`module.registerHooks`, by reading every script an app
@@ -574,8 +574,8 @@ The host carries out the webContents members that act on the page with
   privileges it granted each. When an app's `registerSchemesAsPrivileged`
   names one the engine lacks, or a granted privilege it lacks, the host adds
   it to `$XDG_STATE_HOME/domicile/electron-schemes.json` (each app's package
-  name, then its schemes and privileges) and exits 3, so the app runs on its
-  own Electron this time
+  name, then its schemes and privileges) and gives up, so the app doesn't
+  open until the desktop restarts
   ([`schemes.ts`](../../platform/app-runtimes/electron/src/electron/schemes.ts)).
   At each engine start the supervisor passes every kept scheme as
   `--domicile-electron-schemes=app:standard,secure;…`, with Electron's names
@@ -739,7 +739,7 @@ The host carries out the webContents members that act on the page with
 | `shell.openExternal`, `openPath`, `showItemInFolder` | `domicile open` (the item's folder for `showItemInFolder`) |
 | `shell.trashItem` | the freedesktop.org trash, as file managers keep it (`src/electron/trash.ts`): `$XDG_DATA_HOME/Trash` for an item on its device, else the trash at the top of the item's own device, with each item's `.trashinfo` |
 | `shell.beep` | the compositor's `xdg_system_bell_v1`, rung for no window, as Electron's beep names none; the shell decides how a bell sounds (`src/wayland-bell.ts`) |
-| `safeStorage` | Chromium's OSCrypt for Linux, byte for byte, built in the host (`src/electron/safe-storage.ts`), so what an app encrypted on its own Electron decrypts here and back: AES-128-CBC with the PBKDF2 key of a password the Secret Service keeps as "Chromium Safe Storage" with `application` set to the app's name (`src/secret-service.ts`), prefixed `v11`. The async calls answer the same; `decryptStringAsync`'s `shouldReEncrypt` is true for `v10` text once the keyring has a key. The password is read, or created, when the app first needs it, blocking on a child process (`src/safe-storage-password.ts`) as Electron blocks on libsecret, so a locked keyring asks to be unlocked then, both to read the password and to create it. The backend is chosen as Chromium chooses it, so an app finds its store where its own Electron left it: `--password-store` first (`basic` is `basic_text`; `gnome`, `gnome-keyring` and `gnome-libsecret` are the Secret Service; KWallet hands the app back), then `XDG_CURRENT_DESKTOP` (GNOME, Cinnamon, Pantheon, XFCE, Unity, Deepin and UKUI use the Secret Service; KDE hands the app back; any other desktop, Domicile included, is `basic_text`, as on Chromium). On `basic_text` the keyring is never read. With no Secret Service, an unlock refused, or a Secret Service that fails (said on stderr), the backend is `basic_text` too: encryption needs `setUsePlainTextEncryption(true)` and uses the hardcoded `v10` key, as in Electron |
+| `safeStorage` | Chromium's OSCrypt for Linux, byte for byte, built in the host (`src/electron/safe-storage.ts`), so what an app encrypted on its own Electron decrypts here and back: AES-128-CBC with the PBKDF2 key of a password the Secret Service keeps as "Chromium Safe Storage" with `application` set to the app's name (`src/secret-service.ts`), prefixed `v11`. The async calls answer the same; `decryptStringAsync`'s `shouldReEncrypt` is true for `v10` text once the keyring has a key. The password is read, or created, when the app first needs it, blocking on a child process (`src/safe-storage-password.ts`) as Electron blocks on libsecret, so a locked keyring asks to be unlocked then, both to read the password and to create it. The backend is chosen as Chromium chooses it, so an app finds its store where its own Electron left it: `--password-store` first (`basic` is `basic_text`; `gnome`, `gnome-keyring` and `gnome-libsecret` are the Secret Service; KWallet gives up on the app), then `XDG_CURRENT_DESKTOP` (GNOME, Cinnamon, Pantheon, XFCE, Unity, Deepin and UKUI use the Secret Service; KDE gives up on the app; any other desktop, Domicile included, is `basic_text`, as on Chromium). On `basic_text` the keyring is never read. With no Secret Service, an unlock refused, or a Secret Service that fails (said on stderr), the backend is `basic_text` too: encryption needs `setUsePlainTextEncryption(true)` and uses the hardcoded `v10` key, as in Electron |
 | `desktopCapturer`, `setDisplayMediaRequestHandler` | the desktop's share picker, as Electron's own under Wayland. `desktopCapturer.getSources` gives one source, "Screen or window" (`screen:0:0`, or `window:0:0` when only windows are asked for), with an empty thumbnail; a page's `getUserMedia()` with it as `chromeMediaSourceId` opens the picker, which says what is captured, sound included when asked. `getDisplayMedia()` opens the same picker, as Electron's `useSystemPicker` does, so a display media handler is kept but not asked (`src/electron/desktop-capturer.ts`) |
 | `clipboard` | the desktop clipboard through `wl-paste` and `wl-copy`, which the compositor serves with data-control (docs/use/CLIPBOARD.md), built in the host (`src/electron/clipboard.ts`). Each call waits on its command, as Electron's clipboard is synchronous; a `type` of `selection` is the primary selection. Electron 44's API is there too: `read()` with no format gives the clipboard as one `ClipboardItem` whose types are pasted when asked, `write` takes `ClipboardItem`s, and `clipboard.selection` is the primary selection's. `wl-copy` offers one type per copy, so a `write` of several formats throws, naming them, until the host can offer several. Rich copies in pages go through the engine's own clipboard, which has no such limit. Nix puts `wl-clipboard` on the host's `PATH`; distribution packages recommend it |
 | `nativeImage` | the image's PNG or JPEG bytes, in the host. PNGs are read and written without a library (`src/png.ts`) for `resize`, `crop` and bitmaps; a JPEG is kept as it came and can't be decoded, so those throw for one. `addRepresentation` keeps a picture per scale factor, and each call that takes a `scaleFactor` uses the closest |
@@ -778,18 +778,28 @@ waits on every one. Only a window shows a message box; a view's is refused.
 
 ### Unsupported apps
 
-An app the engine can't run yet falls back to its own Electron. When a
-sandboxed window asks for `contextIsolation: false`, whose preload would run
-in the page's own world without Node, or any window asks for
-`webPreferences.offscreen`, `electron-host` exits with status 3,
-whatever the app catches; a window with Node in its page runs on the engine
-(see [Preload and IPC](#preload-and-ipc)). `domicile open --electron` then
-shows a notification naming the app and runs its own command: the one given
-after `--`, else the entry's `Exec`. An app named by its path alone has no
-command to fall back to, and the status is passed on. An app the quirks
-table names as needing its own Electron exits with status 3 before its main
-runs, so its own Electron starts without a window opening on the engine
-first.
+An app the engine can't run doesn't open. Its own Electron never runs in its
+place, so a gap is plain the first time it's hit.
+
+- `electron-host` gives up, whatever the app catches, when a sandboxed window
+  asks for `contextIsolation: false` (its preload would run in the page's own
+  world without Node), a window asks for `webPreferences.offscreen`, or the
+  quirks table names the app (before its main runs). A window with Node in
+  its page runs on the engine (see [Preload and IPC](#preload-and-ipc)).
+- A host that gives up exits 1 after an error line starting
+  `electron-host: gave up: `, then why.
+- `domicile open --electron` passes the host's stderr on through a pipe and
+  keeps that line
+  ([`electron_host_run.rs`](../../platform/core/launch/src/electron_host_run.rs)).
+  A host that fails shows a critical notification: "<app> couldn't open" with
+  the reason, else "<app> stopped" with its exit status or signal. An app
+  that can't be found, or a host that can't start, shows "<app> couldn't
+  open" too.
+- After the host exits, the launcher passes the pipe on until every writer
+  closes it, and a host the app relaunched that gives up shows "<app>
+  couldn't open" too. So nothing the host starts may outlive it holding its
+  stderr: its idle hold runs `domicile inhibit-idle -- cat`, which ends when
+  its stdin closes.
 
 ### Every API
 
@@ -809,8 +819,8 @@ to merge itself: close each new gap, or merge to accept it as listed.
 At start the host fills what it lacks from the surface
 (`src/electron/complete.ts`):
 
-- A Linux method the host doesn't have exits with status 3, naming it, so the
-  app runs on its own Electron, as for [unsupported apps](#unsupported-apps).
+- A Linux method the host doesn't have gives up on the app, naming it, as for
+  [unsupported apps](#unsupported-apps).
 - A macOS or Windows method does nothing and gives `undefined`, as
   Electron's does on Linux.
 - A property the host doesn't have logs once and reads as `undefined`; an
@@ -826,7 +836,7 @@ At start the host fills what it lacks from the surface
   worth checking for one.
 
 `src/__integration__/coverage.json` lists every gap left: each name an app
-would be handed back for ("missing"), find `undefined` for ("absent"), or
+would be given up on for ("missing"), find `undefined` for ("absent"), or
 that the test can't make an object to measure ("unmeasured").
 `coverage.test.ts` measures them on the running host and fails when the
 list is off either way, so a gap a new Electron opens, or one a change
@@ -934,8 +944,9 @@ Inspected 2026-11-13: every `.node` file's imports and every window's
   differs, so a new app needs no new package.
 - **A socket over Mojo for the host:** Node can't speak Mojo; the
   engine translates at one boundary.
-- **Fall back to the app's own Electron over refusing:** a user who lists an
-  app still gets a working app.
+- **Refuse over falling back to the app's own Electron:** an app that runs
+  outside the engine hides what the engine lacks. A notification that the app
+  couldn't open, and why, makes each gap plain.
 - **Tray and notifications over D-Bus from the host:** the compositor already
   serves both, and Electron uses the same interfaces on Linux.
 - **`dbus-next` for the host's D-Bus:** a pure-JS client. Its optional native socket modules stay unbuilt; the host needs none
@@ -981,13 +992,13 @@ Inspected 2026-11-13: every `.node` file's imports and every window's
 - [x] engine: message boxes (`show_message_box`), listed with the window one at a time, and answers back to the app (`message_box_answered`)
 - [x] Manganese: message boxes over the window's page, the app's buttons in its order; Enter presses its default and Escape its cancel
 - [x] `electron-host`: `dialog.showMessageBox`
-- [x] `domicile open --electron`: the app from its entry or path, and the fallback to its own Electron
+- [x] `domicile open --electron`: the app from its entry or path, and a notification saying why when it can't open
 - [x] `electron.apps`: every start of a listed entry goes through `domicile open --electron`
 - [x] an app's own schemes kept for the next engine start
-- [x] the quirks table: known phase-2 apps go straight to their own Electron
+- [x] the quirks table: known phase-2 apps are refused before their main runs
 - [x] known apps' schemes (Element, Claude, Slack, ChatGPT, from their own runs) register from the first engine start (`KNOWN` in `platform/core/launch/src/electron_schemes.rs`)
 - [x] VM test with a fixture app, and memory against the same app on its own Electron (`electron-app-on-a-tty` in `platform/app-runtimes/electron/tests/vm/`)
-- [x] every Electron API an app can call: what the host lacks hands the app back with a reason, never a `TypeError` (`electron-apps-start-on-a-tty` in `platform/app-runtimes/electron/tests/vm/`)
+- [x] every Electron API an app can call: what the host lacks gives up on the app with a reason, never a `TypeError` (`electron-apps-start-on-a-tty` in `platform/app-runtimes/electron/tests/vm/`)
 - [x] engine: a window's own title (`set_title`), hidden windows (`set_hidden`), and the user's close asking the app (`close_asked`); `ipcRenderer` is an EventEmitter (`emit` reaches the preload's own listeners, which Element's preload relies on)
 - [x] `electron-host`: `setTitle`, `hide`, `show`, `showInactive`, `show: false`, and the `close` event for the user's close
 - [x] engine, Manganese and `electron-host`: window state (`set_window_state`, `window_state`): `maximize`, `minimize`, `restore`, `setFullScreen` and the `is*` calls and events, from what the shell makes the window (`guard-electron-window-state.sh`)

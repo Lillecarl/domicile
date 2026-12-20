@@ -23,11 +23,6 @@ const WRAPPERS: usize = 6;
 /// The largest file read as a wrapper script.
 const SCRIPT_MAX: u64 = 4 << 20;
 
-/// The status `electron-host` exits with when the app needs what the engine
-/// doesn't do yet, such as Node in a page. The app then runs on its own
-/// Electron. Matches `UNSUPPORTED_EXIT` in `platform/app-runtimes/electron`.
-pub const UNSUPPORTED_EXIT: i32 = 3;
-
 /// An installed Electron app, ready for `electron-host`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ElectronApp {
@@ -37,10 +32,10 @@ pub struct ElectronApp {
     /// The arguments the app's command gave its program, which the app's
     /// main reads from `process.argv`.
     pub args: Vec<String>,
-    /// The app's own command, which runs it on its own Electron when the
-    /// engine can't: the command given, else the entry's `Exec`. `None` for
-    /// an app named by its path alone.
-    pub fallback: Option<Vec<String>>,
+    /// The app's own command, whose wrappers set what the app runs with: the
+    /// command given, else the entry's `Exec`. `None` for an app named by its
+    /// path alone.
+    pub command: Option<Vec<String>>,
 }
 
 /// Why no Electron app was found.
@@ -71,9 +66,9 @@ pub enum ElectronError {
 ///   under `application_dirs`.
 ///
 /// `command`, when not empty, is the app's whole command line, as a desktop
-/// entry's `Exec` gave it: the fallback, and for an entry id, the program
-/// followed instead of the entry's. Bare program names are looked up on
-/// `path`, the `PATH` variable.
+/// entry's `Exec` gave it: for an entry id, the program followed instead of
+/// the entry's. Bare program names are looked up on `path`, the `PATH`
+/// variable.
 pub fn electron_app(
     target: &str,
     command: &[String],
@@ -113,7 +108,7 @@ pub fn electron_app(
             .as_ref()
             .map(|argv| argv[1..].to_vec())
             .unwrap_or_default(),
-        fallback: argv,
+        command: argv,
     })
 }
 

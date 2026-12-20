@@ -110,8 +110,8 @@ window ([LAUNCHER.md](LAUNCHER.md#opening-files)).
   Electron app on the desktop's engine instead of the Electron it ships:
   `domicile open --electron slack.desktop`. `<entry>` is a desktop entry id;
   `<path>` is the app's install or its program. `<command>` is the app's own
-  command line, which runs it on its own Electron, with a notification, if a
-  page needs what the engine doesn't do yet
+  command line, whose wrappers set what the app runs with. An app the engine
+  can't run doesn't open, and a notification says why
   ([ELECTRON-APPS.md](architecture/ELECTRON-APPS.md)).
 - Apps on the desktop run it for `xdg-open` and `$BROWSER`.
 

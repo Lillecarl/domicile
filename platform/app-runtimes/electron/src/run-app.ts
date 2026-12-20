@@ -146,9 +146,9 @@ export const prepareApp = async ([
       Err: fail,
       Ok: (value) => value,
     });
-    const { needsOwnElectron } = quirksOf(pkg.name);
-    if (needsOwnElectron !== undefined) {
-      unsupported(`${pkg.productName} ${needsOwnElectron}`);
+    const { unsupported } = quirksOf(pkg.name);
+    if (unsupported !== undefined) {
+      fail(`${pkg.productName} ${unsupported}`);
     }
     const configHome = env.XDG_CONFIG_HOME ?? join(home, ".config");
     // How this host was started, so `app.relaunch` can start it again.
@@ -339,7 +339,7 @@ export const prepareApp = async ([
         model,
       },
       undefined,
-      unsupported,
+      fail,
     );
     const signIns = createSignIns(
       engine.send,
@@ -385,7 +385,7 @@ export const prepareApp = async ([
           if (over === undefined) {
             // Electron shows it on its own; the engine shows boxes only
             // over a page.
-            return unsupported(
+            return fail(
               `${app.getName()} shows a message box before any of its windows has a page, which Domicile's engine can't show yet`,
             );
           }
@@ -423,12 +423,14 @@ export const prepareApp = async ([
         ),
       ),
       powerSaveBlocker: createPowerSaveBlocker(() => {
-        const inhibitor = spawn(
-          "domicile",
-          ["inhibit-idle", "--", "sleep", "infinity"],
-          { stdio: ["ignore", "ignore", "inherit"] },
-        );
-        return { stop: () => inhibitor.kill() };
+        // `cat` holds the screens on until its stdin closes: at `stop`, or
+        // as the host exits. A killed `domicile` would leave its command
+        // running with the host's stderr, which `domicile open --electron`
+        // passes on until every writer closes it.
+        const inhibitor = spawn("domicile", ["inhibit-idle", "--", "cat"], {
+          stdio: ["pipe", "ignore", "inherit"],
+        });
+        return { stop: () => inhibitor.stdin.end() };
       }),
       protocol: {
         ...session.defaultSession.protocol,
@@ -438,7 +440,7 @@ export const prepareApp = async ([
             env.XDG_STATE_HOME ?? join(home, ".local/state"),
             "domicile/electron-schemes.json",
           ),
-          refuse: unsupported,
+          refuse: fail,
           registered: engine.schemes,
         }),
       },
@@ -447,7 +449,7 @@ export const prepareApp = async ([
           selectBackend(
             app.commandLine.getSwitchValue("password-store"),
             env.XDG_CURRENT_DESKTOP,
-            (why) => unsupported(`${pkg.productName} ${why}`),
+            (why) => fail(`${pkg.productName} ${why}`),
           ),
         password: () => desktop.safeStoragePassword(app.getName()),
       }),
@@ -478,7 +480,11 @@ export const prepareApp = async ([
       webContents,
       webFrameMain,
     };
-    completeElectron(electron, app.getName(), { absent, unsupported, warn });
+    completeElectron(electron, app.getName(), {
+      absent,
+      unsupported: fail,
+      warn,
+    });
     // Each class's prototype, or an instance's for a class the host only
     // makes instances of.
     const classes = {
@@ -512,7 +518,7 @@ export const prepareApp = async ([
         ]),
       ]) as Partial<Record<InstanceType, object>>,
       app.getName(),
-      { absent, unsupported, warn },
+      { absent, unsupported: fail, warn },
     );
     // Looking at the app reads its notifications.
     closeOnLook(electron.Notification, (listener) =>
@@ -685,19 +691,17 @@ const readOptional = async (path: string) => {
 };
 
 /**
- * The status the host exits with when the app needs what the engine doesn't
- * do yet: `domicile open --electron` then runs the app on its own Electron.
- * Matches `UNSUPPORTED_EXIT` in `platform/core/launch`.
+ * What starts the line the host gives up with: `domicile open --electron`
+ * shows the rest in a notification. Matches `GAVE_UP` in
+ * `platform/core/launch`.
  */
-const UNSUPPORTED_EXIT = 3;
+const GAVE_UP = "electron-host: gave up: ";
 
-/** Gives up on an app the engine can't run yet, whatever the app catches. */
-const unsupported = (why: string): never => {
-  say(Priority.Error, `electron-host: ${why}`);
-  process.exit(UNSUPPORTED_EXIT);
-};
-
+/**
+ * Gives up on the app, whatever the app catches. `domicile open --electron`
+ * shows `why` in a notification.
+ */
 export const fail = (why: string): never => {
-  say(Priority.Error, `electron-host: ${why}`);
+  say(Priority.Error, `${GAVE_UP}${why}`);
   process.exit(1);
 };

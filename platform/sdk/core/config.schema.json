@@ -414,7 +414,7 @@
       "properties": {
         "apps": {
           "default": [],
-          "description": "Desktop file ids, as `slack.desktop`. Whatever starts one of these\nentries (the launcher, a link, a notification) runs it with\n`domicile open --electron`. An app the engine can't run yet runs on\nits own Electron, with a notification saying so.",
+          "description": "Desktop file ids, as `slack.desktop`. Whatever starts one of these\nentries (the launcher, a link, a notification) runs it with\n`domicile open --electron`. An app the engine can't run doesn't open,\nand a notification says why.",
           "items": {
             "type": "string"
           },

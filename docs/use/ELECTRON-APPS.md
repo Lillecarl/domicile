@@ -32,10 +32,8 @@ To try an app once without listing it, run
 
 - **Sign in again.** An app starts with nothing saved the first time it runs
   here.
-- **A few apps still use their own Chromium.** Signal, Joplin, Teams for Linux
-  and Zulip start on their own Chromium until each is checked here, and a
-  notification says so. ChatGPT always does: it only starts on OpenAI's own
-  Chromium.
-- **An app may run on its own Chromium once.** An app that brings a new kind
-  of link the first time it runs here starts on its own Chromium, and on the
-  desktop's from your next login.
+- **An app that can't run here doesn't open.** A notification says why.
+  Signal, Joplin, Teams for Linux and Zulip can't run here yet, and ChatGPT
+  only starts on OpenAI's own Chromium, so leave them out of `apps`.
+- **An app may not open the first time.** An app that brings a new kind of
+  link the first time it runs here opens from your next login.

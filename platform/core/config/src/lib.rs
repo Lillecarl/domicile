@@ -1458,8 +1458,8 @@ pub struct LockdownConfig {
 pub struct ElectronConfig {
     /// Desktop file ids, as `slack.desktop`. Whatever starts one of these
     /// entries (the launcher, a link, a notification) runs it with
-    /// `domicile open --electron`. An app the engine can't run yet runs on
-    /// its own Electron, with a notification saying so.
+    /// `domicile open --electron`. An app the engine can't run doesn't open,
+    /// and a notification says why.
     pub apps: Vec<String>,
 }
 

@@ -54,7 +54,7 @@ fn an_entry_leads_through_its_program_to_resources() {
         Ok(ElectronApp {
             resources: canonical(root.path().join("opt/Slack/resources")),
             args: vec!["-s".into()],
-            fallback: Some(vec![slack.display().to_string(), "-s".into()]),
+            command: Some(vec![slack.display().to_string(), "-s".into()]),
         })
     );
 }
@@ -95,7 +95,7 @@ fn a_bare_program_is_found_on_path() {
         found.resources,
         canonical(root.path().join("opt/Slack/resources"))
     );
-    assert_eq!(found.fallback, Some(vec!["slack".to_string()]));
+    assert_eq!(found.command, Some(vec!["slack".to_string()]));
 }
 
 #[test]
@@ -150,7 +150,7 @@ fn a_symlinked_program_is_followed_to_its_install() {
         found.resources,
         canonical(root.path().join("opt/Slack/resources"))
     );
-    assert_eq!(found.fallback, None);
+    assert_eq!(found.command, None);
 }
 
 #[test]
@@ -167,7 +167,7 @@ fn an_install_directory_or_its_unpacked_app_is_found() {
 }
 
 #[test]
-fn a_given_command_is_the_fallback_and_its_arguments_the_apps() {
+fn a_given_command_is_the_apps_own_and_gives_its_arguments() {
     let root = tempfile::tempdir().unwrap();
     let slack = bundled(root.path());
     let apps = root.path().join("applications");
@@ -184,7 +184,7 @@ fn a_given_command_is_the_fallback_and_its_arguments_the_apps() {
         found.args,
         vec!["-u".to_string(), "slack://open".to_string()]
     );
-    assert_eq!(found.fallback, Some(command));
+    assert_eq!(found.command, Some(command));
 }
 
 #[test]
@@ -255,7 +255,7 @@ fn the_entry_electron_apps_wrote_gives_the_apps_own_command() {
         canonical(root.path().join("opt/Slack/resources"))
     );
     assert_eq!(
-        found.fallback,
+        found.command,
         Some(vec![slack.display().to_string(), "-s".into()])
     );
 }

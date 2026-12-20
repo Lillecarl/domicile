@@ -3,7 +3,7 @@
 //! "Requests" in `docs/architecture/ELECTRON-APPS.md`.
 //!
 //! Chromium registers schemes only as each process starts, so an app that
-//! brings a new one runs on its own Electron until the next engine start.
+//! brings a new one doesn't open until the next engine start.
 
 use std::collections::BTreeMap;
 

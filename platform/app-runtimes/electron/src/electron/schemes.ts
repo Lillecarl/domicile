@@ -1,7 +1,7 @@
 // The stand-in for Electron's `protocol.registerSchemesAsPrivileged`. The
 // engine registers an app's own schemes only as it starts, from the schemes
 // apps registered on earlier runs, so a scheme it lacks is kept for the next
-// start and the app runs on its own Electron this time. See "Requests" in
+// start and the app doesn't open this time. See "Requests" in
 // docs/architecture/ELECTRON-APPS.md.
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -81,8 +81,8 @@ const record = z.record(
  * package name, on an engine that registered `registered`.
  *
  * A scheme the engine lacks, or lacks a privilege of, is added to the record
- * at `recordPath`, and `refuse` gives up on the app, which then runs on its
- * own Electron until the desktop starts again. A scheme no app may register
+ * at `recordPath`, and `refuse` gives up on the app, which doesn't open until
+ * the desktop starts again. A scheme no app may register
  * is refused without being kept.
  */
 export const createSchemeRegistration = ({
@@ -116,7 +116,7 @@ export const createSchemeRegistration = ({
     } else if (missing.length > 0) {
       keep(recordPath, app, missing);
       refuse(
-        `this app registers ${missing.map(({ scheme }) => `${scheme}:`).join(", ")}, which Domicile's engine registers only as the desktop starts. It's kept for the next start; until then the app runs on its own Electron`,
+        `this app registers ${missing.map(({ scheme }) => `${scheme}:`).join(", ")}, which Domicile's engine registers only as the desktop starts. It's kept for the next start: restart the desktop to open this app`,
       );
     }
   };

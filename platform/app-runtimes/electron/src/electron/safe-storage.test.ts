@@ -216,7 +216,7 @@ describe(selectBackend, () => {
     }
   });
 
-  it("hands back an app that wants KWallet, which the host can't reach", () => {
+  it("gives up on an app that wants KWallet, which the host can't reach", () => {
     expect(() => selectBackend("kwallet5", "domicile", refuse)).toThrow(
       "KWallet",
     );

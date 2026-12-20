@@ -36,7 +36,7 @@ describe(completeElectron, () => {
     }
   });
 
-  it("keeps what the host has, and hands the app back on a call to what it hasn't", () => {
+  it("keeps what the host has, and gives up on the app on a call to what it hasn't", () => {
     const { hooks: h, said } = hooks();
     const getName = () => "Slack";
     const electron = completeElectron({ app: { getName } }, "Slack", h);

@@ -215,7 +215,7 @@ describe("electron-host", () => {
     expect(seen.appPath).toBe(join(seen.resourcesPath, "app.asar"));
   });
 
-  it("hands an app known to need Node in its pages back to its own Electron, before its main runs", async () => {
+  it("gives up on an app known to need Node in its pages, before its main runs", async () => {
     const home = await mkdtemp(join(tmpdir(), "electron-host-main-"));
     const resources = join(home, "install/resources");
     await writeAsar(join(resources, "app.asar"), {
@@ -227,10 +227,10 @@ describe("electron-host", () => {
 
     const { code, stderr, stdout } = await run(resources, home, [], undefined);
 
-    expect(code).toBe(3);
+    expect(code).toBe(1);
     expect(stdout).toBe("");
     expect(stderr).toContain(
-      "Signal needs Node in its pages, which Domicile's engine doesn't run yet: its pages load libsignal and ringrtc",
+      "electron-host: gave up: Signal needs Node in its pages, which Domicile's engine doesn't run yet: its pages load libsignal and ringrtc",
     );
   });
 

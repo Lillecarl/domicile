@@ -194,6 +194,25 @@ fn f(d: &str) { launch(d); }`),
     ).toEqual(["native launch(d)"]);
   });
 
+  it("reads libc's environ by any path as a write to the environment too", () => {
+    expect(
+      read(`use libc::environ as e;
+fn f() {
+    unsafe { *nix::libc::environ.add(0) = p };
+    unsafe { e = p };
+}`),
+    ).toEqual([
+      "native use libc::environ as e;",
+      "env {}",
+      "patchesShared nix::libc::environ",
+      "env {}",
+      "patchesShared e",
+    ]);
+    expect(read("fn f( { unsafe { libc::environ = p } ")).toContain(
+      "patchesShared environ",
+    );
+  });
+
   it("reads a write to the environment, and a start's environment that may pick what it runs", () => {
     expect(
       read(`use std::process::Command;
@@ -338,7 +357,13 @@ fn f() {
     unsafe { libc::environ };
     let _ = "/etc/environment";
 }`),
-    ).toEqual(["env {}", "env {}", "env {}", "env {}"]);
+    ).toEqual([
+      "env {}",
+      "env {}",
+      "env {}",
+      "env {}",
+      "patchesShared libc::environ",
+    ]);
   });
 
   it("reads a native library loaded as code it can't see", () => {
@@ -437,6 +462,7 @@ fn f() {
       "env {}",
       "native crate::dlopen(p, 0)",
       "env {}",
+      "patchesShared super::super::environ",
     ]);
   });
 

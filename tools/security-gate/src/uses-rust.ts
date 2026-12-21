@@ -51,6 +51,11 @@ const ENV_WRITES =
  */
 const PLAIN_VARIABLES =
   /^(?:JOURNAL_STREAM|XDG_ACTIVATION_TOKEN|DESKTOP_STARTUP_ID|RUST_LOG|RUST_BACKTRACE|NO_COLOR|TERM)$/u;
+/**
+ * libc's `environ`, by any path (`nix::libc::environ`): it reads the whole
+ * environment, and anything holding it can write it as `setenv` does.
+ */
+const ENV_POINTER = /(?:^|::)libc::_{0,2}environ$/u;
 /** Functions that read the whole environment. */
 const ENV_ALL = new Set([
   "glib::environ",
@@ -183,6 +188,11 @@ const FALLBACK: readonly LinePattern[] = [
     // libc's `environ` by any path, as C++'s fallback reads it.
     pattern: /\b_{0,2}environ\b/gu,
     use: (_match, at) => ({ at, entry: COMPUTED, key: "env" }),
+  },
+  {
+    // …which can write it as `setenv` does.
+    pattern: /\b_{0,2}environ\b/gu,
+    use: (match, at) => ({ at, entry: match[0], key: "patchesShared" }),
   },
   {
     // The whole block where it closes in what the grammar couldn't read,
@@ -1144,6 +1154,7 @@ const isGated = (path: string): boolean =>
   ENV_READS.has(path) ||
   ENV_WRITES.test(path) ||
   ENV_ALL.has(path) ||
+  ENV_POINTER.test(path) ||
   STARTS.test(path) ||
   LOADS.test(path) ||
   SYSCALL.test(path) ||
@@ -1525,7 +1536,14 @@ const readTree = (
         continue;
       }
       const paths = resolved(node.text, facts);
-      if (paths.some((path) => ENV_READS.has(path) || ENV_ALL.has(path))) {
+      if (paths.some((path) => ENV_POINTER.test(path))) {
+        uses.push(
+          { at: at(node), entry: COMPUTED, key: "env" },
+          { at: at(node), entry: collapsed(node.text), key: "patchesShared" },
+        );
+      } else if (
+        paths.some((path) => ENV_READS.has(path) || ENV_ALL.has(path))
+      ) {
         uses.push({ at: at(node), entry: COMPUTED, key: "env" });
       } else if (paths.some((path) => ENV_WRITES.test(path))) {
         uses.push({

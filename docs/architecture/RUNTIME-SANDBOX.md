@@ -245,6 +245,8 @@ of what a policy names is checked against its grants:
         `tty`'s streams, which close their number whatever holds it by
         then, are `native`, as are `cp` (it follows links in the tree it
         writes) and any member not reviewed. A Buffer path must be UTF-8.
+    - `os.setPriority`, which lowers any process the user owns, is
+      `native`.
     - `Bun.file` and `Bun.write` of a local file by name (not S3, not a
       descriptor): a Bun file opens its name only when read or written, so
       no check made first holds then, and a `Response` keeps it with

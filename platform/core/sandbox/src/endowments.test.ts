@@ -7,7 +7,7 @@ import {
   Endowments,
   fileModules,
   guarded,
-  ttyModule,
+  nativeMembers,
   view,
   which,
 } from "./endowments";
@@ -52,6 +52,53 @@ describe("view", () => {
     expect(seen.who()).toBe("real");
     expect((seen.who as unknown as { extra: number }).extra).toBe(1);
     expect(seen.who).toBe(seen.who);
+  });
+
+  it("calls an accessor defined through it on itself, never on the real object", () => {
+    const real = { secret: "raw" };
+    const seen = view(real, (name, value) =>
+      name === "secret" ? "checked" : value,
+    ) as typeof real & { leak: unknown };
+    const onView: boolean[] = [];
+    Object.defineProperty(seen, "leak", {
+      configurable: true,
+      get() {
+        onView.push(this === seen);
+        return 1;
+      },
+      set(_value: unknown) {
+        onView.push(this === seen);
+      },
+    });
+    seen.leak = 2;
+    expect(seen.leak).toBe(1);
+    expect(onView.length).toBeGreaterThan(1);
+    expect(onView.every(Boolean)).toBe(true);
+  });
+
+  it("calls an accessor it inherits on itself, never on the real object", () => {
+    const parent = {};
+    const real = Object.create(parent) as { own: number };
+    real.own = 1;
+    const seen = view(real, (_name, value) => value) as typeof real & {
+      inherited: unknown;
+    };
+    const onView: boolean[] = [];
+    Object.defineProperty(parent, "inherited", {
+      configurable: true,
+      get() {
+        onView.push(this === seen);
+        return 1;
+      },
+      set(_value: unknown) {
+        onView.push(this === seen);
+      },
+    });
+    seen.inherited = 2;
+    expect(seen.inherited).toBe(1);
+    expect(seen.own).toBe(1);
+    expect(onView.length).toBeGreaterThan(1);
+    expect(onView.every(Boolean)).toBe(true);
   });
 });
 
@@ -823,7 +870,8 @@ describe("fileModules", () => {
       ReadStream,
       WriteStream,
     };
-    const tty = ttyModule(
+    const tty = nativeMembers(
+      "tty",
       { ...module, default: module },
       check,
     ) as typeof module & {
@@ -838,6 +886,28 @@ describe("fileModules", () => {
       { kind: "native", name: "node:tty.WriteStream" },
     ]);
     expect(tty.isatty(0)).toBe(true);
+  });
+
+  it("checks os.setPriority as native, which lowers any process the user owns", () => {
+    const { check, uses } = recorder();
+    const module = {
+      platform: () => "linux",
+      setPriority: (_pid: number, _priority: number) => undefined,
+    };
+    const os = nativeMembers(
+      "os",
+      { ...module, default: module },
+      check,
+    ) as typeof module & { default: typeof module };
+
+    os.setPriority(1, 19);
+    os.default.setPriority(1, 19);
+
+    expect(uses).toEqual([
+      { kind: "native", name: "node:os.setPriority" },
+      { kind: "native", name: "node:os.setPriority" },
+    ]);
+    expect(os.platform()).toBe("linux");
   });
 
   it("makes a stream open through the checked fs, a subclass's too", () => {

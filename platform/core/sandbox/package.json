@@ -266,7 +266,7 @@
       "files": {
         "src/bound.ts": 8,
         "src/compile-module.ts": 1,
-        "src/endowments.ts": 65,
+        "src/endowments.ts": 68,
         "src/file-handles.ts": 6,
         "src/files.ts": 1,
         "src/grants.ts": 1,

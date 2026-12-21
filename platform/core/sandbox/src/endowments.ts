@@ -1484,8 +1484,8 @@ export class Endowments {
       !this.#allows({ kind: "native", name: COMPUTED })
     ) {
       return bare === "fs" ? this.#host.files.fs : this.#host.files.promises;
-    } else if (bare === "tty") {
-      return ttyModule(real, check);
+    } else if (NATIVE_MEMBERS.has(bare)) {
+      return nativeMembers(bare, real, check);
     } else if (HARMLESS_MODULES.has(bare)) {
       return real;
     } else if (bare === "process") {
@@ -2282,22 +2282,42 @@ export class Endowments {
 }
 
 /**
- * `tty` as compartments get it: its streams are `native`. A stream keeps the
- * descriptor it was given and closes it when destroyed, whatever file holds
- * that number by then: a package could close the number itself, let a pin
- * take it, then destroy the stream. Closed, a pin's number could go to a
- * file a check refused (it opens one to look at it) before the call holding
- * the pin's path opens it. `isatty` is as it is.
+ * A harmless module's members that are `native` all the same:
+ *
+ * - `tty`'s streams. A stream keeps the descriptor it was given and closes
+ *   it when destroyed, whatever file holds that number by then: a package
+ *   could close the number itself, let a pin take it, then destroy the
+ *   stream. Closed, a pin's number could go to a file a check refused (it
+ *   opens one to look at it) before the call holding the pin's path opens
+ *   it.
+ * - `os.setPriority`, which lowers any process the user owns.
  */
-export const ttyModule = (real: unknown, check: Check): object => {
+const NATIVE_MEMBERS = new Map<string, ReadonlySet<string>>([
+  ["os", new Set(["setPriority"])],
+  ["tty", new Set(["ReadStream", "WriteStream"])],
+]);
+
+/**
+ * The built-in module `module` (a key of `NATIVE_MEMBERS`) as compartments
+ * get it: those members `native`, the rest as they are.
+ */
+export const nativeMembers = (
+  module: string,
+  real: unknown,
+  check: Check,
+): object => {
+  const native = NATIVE_MEMBERS.get(module) ?? new Set();
   const seen: object = view(real, (key, value, raw) => {
     if (key === "default" && raw === real) {
       return seen;
     } else if (key === "default" && isObjectLike(raw)) {
       // An ES namespace's `default`, the module object.
-      return ttyModule(raw, check);
-    } else if (key === "ReadStream" || key === "WriteStream") {
-      return guarded(value, check, { kind: "native", name: `node:tty.${key}` });
+      return nativeMembers(module, raw, check);
+    } else if (typeof key === "string" && native.has(key)) {
+      return guarded(value, check, {
+        kind: "native",
+        name: `node:${module}.${key}`,
+      });
     } else {
       return value;
     }
@@ -2393,8 +2413,18 @@ export const view = (
       readonly raw: unknown;
     }
   >();
+  /**
+   * What `key`'s getter or setter is called on: `real` for its own (the
+   * runtime's need it), the view for one it inherits. A prototype it inherits
+   * from is reached raw (`getPrototypeOf`), so one may hold a compartment's
+   * accessor, which would be handed the raw object, unchecked; those the
+   * runtime's prototypes hold (`EventEmitter.defaultMaxListeners`) don't
+   * read their `this`.
+   */
+  const receiverOf = (key: string | symbol) =>
+    Reflect.getOwnPropertyDescriptor(real, key) === undefined ? seen : real;
   const read = (key: string | symbol) => {
-    const raw = Reflect.get(real, key);
+    const raw = Reflect.get(real, key, receiverOf(key));
     if (raw === real || (isObjectLike(raw) && realOfView.get(raw) === real)) {
       // Itself, as `util.promisify` leaves a function's custom form.
       return seen;
@@ -2490,7 +2520,7 @@ export const view = (
       defineProperty: (_target, key, descriptor) =>
         checks(key)
           ? "value" in descriptor && descriptor.value === read(key)
-          : Reflect.defineProperty(real, key, descriptor),
+          : Reflect.defineProperty(real, key, ownAccessors(descriptor)),
       deleteProperty: (_target, key) =>
         !checks(key) && Reflect.deleteProperty(real, key),
       get: (_target, key) => read(key),
@@ -2525,9 +2555,34 @@ export const view = (
         ]),
       ],
       set: (_target, key, value) =>
-        checks(key) ? value === read(key) : Reflect.set(real, key, value),
+        checks(key)
+          ? value === read(key)
+          : Reflect.set(real, key, value, receiverOf(key)),
     }),
   );
+  /**
+   * `descriptor`, its getter and setter called on the
+   * view where `real` is their `this`: a read or write reaches one through
+   * `real`, so one of the compartment's own would be handed the raw object,
+   * unchecked.
+   */
+  const ownAccessors = (descriptor: PropertyDescriptor): PropertyDescriptor => {
+    const { get, set } = descriptor;
+    const on = (self: unknown) => (self === real ? seen : self);
+    return {
+      ...descriptor,
+      ...(typeof get === "function" && {
+        get(this: unknown) {
+          return Reflect.apply(get, on(this), []);
+        },
+      }),
+      ...(typeof set === "function" && {
+        set(this: unknown, given: unknown) {
+          Reflect.apply(set, on(this), [given]);
+        },
+      }),
+    };
+  };
   realOfView.set(seen, real);
   return seen;
 };

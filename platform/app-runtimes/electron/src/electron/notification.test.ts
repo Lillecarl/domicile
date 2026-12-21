@@ -2,15 +2,13 @@ import { describe, expect, it } from "bun:test";
 import { EventEmitter } from "node:events";
 
 import type { NotificationsBus, NotifyCall } from "./notification.ts";
-import { closeOnLook, createNotification } from "./notification.ts";
+import { createNotification, readOnLook } from "./notification.ts";
 
 /** A notification server that numbers each notification from 1. */
 const setUp = (refuse?: string) => {
   const calls: NotifyCall[] = [];
   const closed: number[] = [];
   const signals = new EventEmitter();
-  // The app's windows: "focus" when one takes the keyboard.
-  const windows = new EventEmitter();
   const bus: NotificationsBus = {
     close: (id) => {
       closed.push(id);
@@ -28,10 +26,9 @@ const setUp = (refuse?: string) => {
     appId: "com.example.Notes",
     name: "Notes",
   });
-  closeOnLook(Notification, (listener) => windows.on("focus", listener));
   /** Lets the server's answer to show() arrive. */
   const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
-  return { calls, closed, Notification, settle, signals, windows };
+  return { calls, closed, Notification, settle, signals };
 };
 
 describe(createNotification, () => {
@@ -203,28 +200,6 @@ describe(createNotification, () => {
     expect(closed).toEqual([1]);
   });
 
-  it("closes every one shown once a window of the app takes the keyboard", async () => {
-    // Looking at the app reads them, as the compositor reads a native app's.
-    const { closed, Notification, settle, signals, windows } = setUp();
-    new Notification({ title: "One" }).show();
-    new Notification({ title: "Two" }).show();
-    new Notification({ title: "Three" }).show();
-    await settle();
-    signals.emit("NotificationClosed", 2, 2);
-
-    windows.emit("focus");
-
-    expect(closed).toEqual([1, 3]);
-  });
-
-  it("refuses to close on look for a class it did not make", () => {
-    const refused = () => {
-      closeOnLook({}, () => undefined);
-    };
-
-    expect(refused).toThrow("not a Notification class createNotification made");
-  });
-
   it("says when the desktop would not show it, with why", async () => {
     const { Notification, settle } = setUp(
       "org.freedesktop.DBus.Error.ServiceUnknown",
@@ -245,5 +220,53 @@ describe(createNotification, () => {
     expect(() => new Notification({ icon: {} as never, title: "x" })).toThrow(
       "a notification's icon must be a file path",
     );
+  });
+});
+
+describe(readOnLook, () => {
+  // The app's windows: "focus" when one takes the keyboard.
+  const lookedAt = () => {
+    const windows = new EventEmitter();
+    return {
+      look: () => windows.emit("focus"),
+      onLook: (listener: () => void) => windows.on("focus", listener),
+    };
+  };
+
+  it("reads the process's notifications once a window of the app takes the keyboard", () => {
+    // Looking at the app reads them, as the compositor reads a native app's.
+    const { look, onLook } = lookedAt();
+    let reads = 0;
+    readOnLook(
+      () => {
+        reads += 1;
+        return Promise.resolve();
+      },
+      onLook,
+      () => undefined,
+    );
+
+    look();
+    look();
+
+    expect(reads).toBe(2);
+  });
+
+  it("says why the desktop would not read them", async () => {
+    const { look, onLook } = lookedAt();
+    const failures: string[] = [];
+    readOnLook(
+      () =>
+        Promise.reject(new Error("org.freedesktop.DBus.Error.UnknownMethod")),
+      onLook,
+      (why) => failures.push(why),
+    );
+
+    look();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(failures).toEqual([
+      "the desktop did not read the app's notifications: org.freedesktop.DBus.Error.UnknownMethod",
+    ]);
   });
 });

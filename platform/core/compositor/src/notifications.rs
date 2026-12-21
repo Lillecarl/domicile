@@ -513,6 +513,13 @@ impl Store {
             .collect()
     }
 
+    /// Clear every notification process `pid` sent over the bus. Returns the
+    /// ones cleared.
+    fn read_from(&self, pid: u32) -> Vec<u32> {
+        let sent = self.held.lock().unwrap().notifications.sent_by(pid);
+        self.dismiss(&sent)
+    }
+
     /// The other notifications from `id`'s application.
     fn alongside(&self, id: u32) -> Vec<u32> {
         let held = self.held.lock().unwrap();
@@ -562,6 +569,12 @@ fn answer(store: Arc<Store>, events: &Receiver<Event>, starting: &Starting) -> z
     zbus::block_on(connection.object_server().at(
         SERVER_PATH,
         Server {
+            store: Arc::clone(&store),
+        },
+    ))?;
+    zbus::block_on(connection.object_server().at(
+        SERVER_PATH,
+        Reading {
             store: Arc::clone(&store),
         },
     ))?;
@@ -973,6 +986,44 @@ impl Server {
         id: u32,
         text: &str,
     ) -> zbus::Result<()>;
+}
+
+/// `com.domicile_desktop.Notifications`, beside the spec's interface at
+/// [`SERVER_PATH`]: an application whose windows the compositor can't
+/// see says the user looked at one, so its notifications are read, as the
+/// compositor reads a Wayland client's when its window takes the keyboard.
+/// An Electron app on the engine draws no Wayland window, and Claude Desktop
+/// sends its notifications from a module of its own rather than through
+/// Electron's `Notification`, so only its process tells them apart.
+struct Reading {
+    store: Arc<Store>,
+}
+
+#[zbus::interface(name = "com.domicile_desktop.Notifications")]
+impl Reading {
+    /// Clear every notification the caller's process sent, each closed as
+    /// the user's clearing would. A process reads only its own.
+    async fn seen(
+        &self,
+        #[zbus(signal_emitter)] emitter: SignalEmitter<'_>,
+        #[zbus(header)] header: zbus::message::Header<'_>,
+        #[zbus(connection)] connection: &zbus::Connection,
+    ) -> zbus::fdo::Result<()> {
+        let sender = header
+            .sender()
+            .ok_or_else(|| zbus::fdo::Error::Failed("a call with no sender".into()))?;
+        let pid = pid(connection, sender).await.ok_or_else(|| {
+            zbus::fdo::Error::Failed("the bus would not say which process called".into())
+        })?;
+        for id in self.store.read_from(pid) {
+            if let Err(why) =
+                Server::notification_closed(&emitter, id, Reason::Dismissed as u32).await
+            {
+                tracing::error!(%why, "a notification's closing could not be said");
+            }
+        }
+        Ok(())
+    }
 }
 
 #[cfg(test)]

@@ -150,6 +150,20 @@ export const connectDesktop = async (address: string) => {
         ),
       on: notifications.on.bind(notifications),
     } satisfies NotificationsBus,
+    /**
+     * Reads every notification this process sent, by Domicile's own
+     * `Seen` beside the spec's interface.
+     */
+    readNotifications: async () => {
+      await bus.call(
+        new Message({
+          destination: "org.freedesktop.Notifications",
+          interface: "com.domicile_desktop.Notifications",
+          member: "Seen",
+          path: "/org/freedesktop/Notifications",
+        }),
+      );
+    },
     /** The app's safe storage password, read when the app first needs it. */
     safeStoragePassword: (application: string) =>
       safeStoragePasswordSync(address, application),

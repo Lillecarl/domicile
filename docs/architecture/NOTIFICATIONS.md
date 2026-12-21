@@ -129,10 +129,12 @@ shell ─ dismissNotifications(ids) / invokeNotificationAction(id, key)
     notified (its `browserWindow`), and, for an inbox's window, what the
     inbox notified. Manganese does this, since the shell knows which browser
     window is in front (`read-on-look.ts`).
-  - An Electron app on the engine closes every notification it shows once
-    one of its windows takes the keyboard (`electron-host`'s
-    `Notification`). Its notifications come from the host process, which
-    draws no Wayland window.
+  - An Electron app on the engine draws no Wayland window, so its host says
+    when one of the app's windows takes the keyboard: it calls `Seen` on
+    `com.domicile_desktop.Notifications`, Domicile's own interface beside the
+    spec's, which reads every notification the calling process sent. That
+    covers those the app sends itself rather than through `Notification`, as
+    Claude Desktop does from a native module of its own.
   - Pressing one reads the rest of its application's, as GNOME does. The
     application is the sending process and its name, which for a page is its
     origin, so this covers sites too. For the portal, it is the app id.

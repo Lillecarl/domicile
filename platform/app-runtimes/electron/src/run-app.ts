@@ -46,7 +46,7 @@ import { nativeImage } from "./electron/native-image.ts";
 import type { Appearance } from "./electron/native-theme.ts";
 import { createNativeTheme } from "./electron/native-theme.ts";
 import { createNet } from "./electron/net.ts";
-import { closeOnLook, createNotification } from "./electron/notification.ts";
+import { createNotification, readOnLook } from "./electron/notification.ts";
 import { createPermissions } from "./electron/permissions.ts";
 import type { DesktopStatus } from "./electron/power.ts";
 import {
@@ -521,8 +521,10 @@ export const prepareApp = async ([
       { absent, unsupported: fail, warn },
     );
     // Looking at the app reads its notifications.
-    closeOnLook(electron.Notification, (listener) =>
-      app.on("browser-window-focus", listener),
+    readOnLook(
+      desktop.readNotifications,
+      (listener) => app.on("browser-window-focus", listener),
+      warn,
     );
     return {
       afterMain: () => {

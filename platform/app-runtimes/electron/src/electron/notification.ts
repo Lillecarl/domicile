@@ -83,9 +83,6 @@ const REPLY_ACTION = "inline-reply";
 /** A reply's label when the app sets no placeholder: the button macOS shows. */
 const REPLY_LABEL = "Reply";
 
-/** Each class {@link createNotification} made, and how it closes all it shows. */
-const closers = new WeakMap<object, () => void>();
-
 /**
  * Makes the `Notification` class for the app `appId` (its desktop entry's
  * name) called `name`, on `bus`.
@@ -234,32 +231,30 @@ export const createNotification = (
     });
   }
 
-  closers.set(Notification, () => {
-    for (const notification of shown.values()) {
-      notification.close();
-    }
-  });
   return Notification;
 };
 
 /**
- * Closes every notification the class `notification` (made by
- * {@link createNotification}) shows whenever `onLook` calls its listener: a
- * window of the app took the keyboard. Looking at the app reads its
- * notifications, as the compositor reads a native app's; Slack, for one,
- * never closes its own once read. Throws for any other class.
+ * Reads every notification this process sent whenever `onLook` calls its
+ * listener: a window of the app took the keyboard. `seen` asks the server,
+ * which knows them by the process that sent them, so it reads those the
+ * app sends itself as well as its `Notification`'s: Claude Desktop sends its
+ * own from a native module. Looking at the app reads its notifications, as
+ * the compositor reads a native app's; Slack, for one, never closes its own
+ * once read. `failed` hears why a read failed.
  */
-export const closeOnLook = (
-  notification: unknown,
+export const readOnLook = (
+  seen: () => Promise<void>,
   onLook: (listener: () => void) => unknown,
+  failed: (why: string) => void,
 ): void => {
-  const close =
-    typeof notification === "function" ? closers.get(notification) : undefined;
-  if (close === undefined) {
-    throw new TypeError("not a Notification class createNotification made");
-  } else {
-    onLook(close);
-  }
+  onLook(() => {
+    seen().catch((error: unknown) => {
+      failed(
+        `the desktop did not read the app's notifications: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    });
+  });
 };
 
 /** The hint naming `sound`: a file by its path, else a sound theme's name. */

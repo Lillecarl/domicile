@@ -181,6 +181,12 @@ const FALLBACK: readonly LinePattern[] = [
     use: (_match, at) => ({ at, entry: COMPUTED, key: "env" }),
   },
   {
+    // A write to the process's environment, by any path (`ENV_WRITES`).
+    pattern:
+      /\b(?:set_var|remove_var|setenv|unsetenv|putenv|clearenv|g_setenv|g_unsetenv)\b/gu,
+    use: (match, at) => ({ at, entry: match[0], key: "patchesShared" }),
+  },
+  {
     pattern: /\b(?:secure_)?getenv\s*\(/gu,
     use: (_match, at) => ({ at, entry: COMPUTED, key: "env" }),
   },
@@ -255,21 +261,21 @@ const FALLBACK: readonly LinePattern[] = [
   },
   {
     pattern:
-      /\b(?:Library::(?:new|open|this)|dlm?open|dlv?sym|syscall)\s*\([^)\n]*\)?/gu,
+      /\bLibrary\s*>?\s*::\s*(?:new|open|this)\b(?:\s*\([^)\n]*\)?)?|\b(?:dlm?open|dlv?sym|syscall)\s*\([^)\n]*\)?/gu,
     use: (match, at) => ({ at, entry: collapsed(match[0]), key: "native" }),
   },
   {
-    pattern: /\bCommand::new\s*\(\s*(?:"([^"\\]*)"\s*\))?/gu,
+    pattern: /\bCommand\s*>?\s*::\s*new\b(?:\s*\(\s*(?:"([^"\\]*)"\s*\))?)?/gu,
     use: (match, at) => ({ at, entry: match[1] ?? COMPUTED, key: "programs" }),
   },
   {
     pattern:
-      /\b(?:libc::(?:v?fork|\w*exec\w*|posix_spawn\w*|pidfd_spawnp?|system|popen|wordexp)|unistd::(?:fork|\w*exec\w*))\b/gu,
+      /\b(?:libc\s*::\s*(?:v?fork|\w*exec\w*|posix_spawn\w*|pidfd_spawnp?|system|popen|wordexp)|unistd\s*::\s*(?:fork|\w*exec\w*))\b/gu,
     use: (_match, at) => ({ at, entry: COMPUTED, key: "programs" }),
   },
   {
     pattern:
-      /\b(?:TcpStream|TcpListener|UdpSocket)\b|\b(?:reqwest|hyper|ureq|isahc|surf|tungstenite|tokio_tungstenite|socket2|quinn)::|\b(?:tokio|async_std|mio)::net\b|\blibc::(?:socket|connect)\b/gu,
+      /\b(?:TcpStream|TcpListener|UdpSocket)\b|\b(?:reqwest|hyper|ureq|isahc|surf|tungstenite|tokio_tungstenite|socket2|quinn)\s*::|\b(?:tokio|async_std|mio)\s*::\s*net\b|\blibc\s*::\s*(?:socket|connect)\b/gu,
     use: (_match, at) => ({ at, key: "network" }),
   },
 ];
@@ -300,11 +306,13 @@ const isTestOnly = (node: Node): boolean => {
 };
 
 /**
- * `text` as a path, without whitespace, a leading `::`, generics or the `r#`
+ * `text` as a path, without comments, whitespace, a leading `::`, generics or the `r#`
  * of a raw identifier (`std::env::r#var` is `std::env::var`).
  */
 const pathText = (text: string): string => {
-  let path = qualifiedSelf(text.trim().replace(/^::\s*/u, ""))
+  let path = qualifiedSelf(
+    unparenthesized(blanked(text).code).replace(/^::\s*/u, ""),
+  )
     .replace(/\s+/gu, "")
     .replace(/(?<!\p{ID_Continue})r#(?=[\p{ID_Start}_])/gu, "")
     .replace(/^::/u, "");
@@ -315,9 +323,18 @@ const pathText = (text: string): string => {
   return path;
 };
 
+/** `text` without parentheses around it all: `type C = (Command);` names `Command`. */
+const unparenthesized = (text: string): string => {
+  let inner = text.trim();
+  while (/^\([\s\S]*\)$/u.test(inner)) {
+    inner = inner.slice(1, -1).trim();
+  }
+  return inner;
+};
+
 /**
- * `text` with a leading qualified self type, `<T>::new` or `<T as Tr>::new`,
- * read as `T::new`: the function is `T`'s.
+ * `text` with a leading qualified self type, `<T>::new`, `<(T)>::new` or
+ * `<T as Tr>::new`, read as `T::new`: the function is `T`'s.
  */
 const qualifiedSelf = (text: string): string => {
   if (!text.startsWith("<")) {
@@ -330,8 +347,11 @@ const qualifiedSelf = (text: string): string => {
     } else if (text[index] === ">" && text[index - 1] !== "-") {
       depth -= 1;
       if (depth === 0) {
-        const inner = text.slice(1, index).split(/\s+as\s+/u)[0] ?? "";
-        return `${qualifiedSelf(inner.trim())}${text.slice(index + 1)}`;
+        // A parenthesized type is that type: `<(Command)>::new`.
+        const inner = unparenthesized(
+          text.slice(1, index).split(/\s+as\s+/u)[0] ?? "",
+        );
+        return `${qualifiedSelf(inner)}${text.slice(index + 1)}`;
       }
     }
   }

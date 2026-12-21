@@ -213,6 +213,66 @@ fn f() {
     );
   });
 
+  it("reads a path whatever comments or spaces sit between its segments", () => {
+    expect(
+      read(`use std::process::{/*a*/Command as C};
+fn f() {
+    libc::/* /* nested */ */execve(a, b, c);
+    std::env:: // x
+        set_var("A", "b");
+    C::new("sh");
+    <std::process::Command as T<{ r"${BACKSLASH}".len() }>>::/*"*/new("true");
+    <((std::process::Command))>::new("sh");
+}`),
+    ).toEqual([
+      "native use std::process::{/*a*/Command as C};",
+      "programs {}",
+      'patchesShared std::env:: // x set_var("A", "b")',
+      "programs sh",
+      "programs true",
+      "programs sh",
+    ]);
+  });
+
+  it("reads a parenthesized type as that type", () => {
+    expect(
+      read(`type C = (std::process::Command);
+fn g() {
+    C::new("sh");
+}
+impl T for (std::process::Command) {}`),
+    ).toEqual([
+      "programs (std::process::Command)",
+      "programs sh",
+      "programs (std::process::Command)",
+    ]);
+  });
+
+  it("reads writes to the environment and spaced paths in what the grammar can't read", () => {
+    expect(
+      read(`fn f() {
+    m!(=> std::env::set_var("LD_PRELOAD", x));
+    m!(=> libc::setenv(a, b, 1));
+    m!(=> libc :: /* x */ execve(a));
+    m!(=> std::process::Command :: new("sh"));
+    m!(=> libc :: socket(a));
+}`),
+    ).toEqual([
+      "patchesShared set_var",
+      "patchesShared setenv",
+      "programs {}",
+      "programs sh",
+      "network",
+    ]);
+    expect(
+      read(`fn f() {
+    m!(@ std::process::Command::new::<&str>("sh"));
+    m!(@ <std::process::Command>::new("sh"));
+    m!(@ libloading::Library::new::<&str>("x.so"));
+}`),
+    ).toEqual(["programs {}", "programs sh", "native Library::new"]);
+  });
+
   it("reads a write to the environment, and a start's environment that may pick what it runs", () => {
     expect(
       read(`use std::process::Command;

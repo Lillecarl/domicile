@@ -559,7 +559,8 @@ class ShellWindows : public display::DisplayObserver {
       presented.push_back(
           Presented{.display = place.id,
                     .pixels = found->bounds(),
-                    .page = PageBoundsOn(place, desk->geometry.box)});
+                    .page = PageBoundsOn(place, desk->geometry.box),
+                    .refresh_hz = place.refresh_hz});
     }
     presenters_.Present(contents, page, presented);
   }

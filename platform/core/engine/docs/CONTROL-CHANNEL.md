@@ -373,6 +373,9 @@ The supervisor connects, sends one JSON line, reads one reply, and closes.
 {"type":"devtools","version":1,"window":"3","method":"DOM.getContentQuads","params":{"backendNodeId":42}}
 {"type":"devtools","result":{"quads":[[10,20,110,20,110,40,10,40]]}}   |   {"type":"refused","why":"…"}
 
+{"type":"open_devtools","version":1,"window":"shell"}
+{"type":"opened","window":"8"}   |   {"type":"refused","why":"…"}
+
 {"type":"private_areas","version":1}
 {"type":"private_areas","areas":[{"x":100,"y":50,"width":1280,"height":720}]}   |   {"type":"refused","why":"…"}
 ```
@@ -503,8 +506,8 @@ The supervisor connects, sends one JSON line, reads one reply, and closes.
   It sets whether the touchpads rest while a keyboard types when `enabled` is
   given, and replies with whether they do. Off a tty it is refused: the host
   compositor reads the touchpad.
-- `devtools` is `domicile devtools`
-  ([CLI.md](/docs/CLI.md#domicile-devtools-window-method-params)), which
+- `devtools` is `domicile agent-pipe`
+  ([CLI.md](/docs/CLI.md#domicile-agent-pipe---agent-session---window-id---view-view-method-params)), which
   `domicile mcp` drives browser windows with. `window` is the engine's id for
   a browser window, or `shell` for the shell's page, which refuses
   `Page.navigate`, `navigateToHistoryEntry` and `reload`, and
@@ -513,7 +516,15 @@ The supervisor connects, sends one JSON line, reads one reply, and closes.
   method and detaches once answered, so DevTools the user has open keeps
   working. Only `kDevToolsMethods` in `command_protocol.h` go through, and
   `Page.navigate` only to http and https; a private window is refused, and so
-  is a page that does not answer within 10 seconds.
+  is a page that does not answer within 10 seconds. A DevTools front end is
+  refused too, as agent seats' input into one is: it runs script in the page
+  it inspects.
+- `open_devtools` is `domicile devtools`
+  ([CLI.md](/docs/CLI.md#domicile-devtools---window-id---view-view)): it
+  opens Chrome DevTools for the user, in a browser window of its own, on
+  `window`'s page or the shell's, or focuses the one already open for it, and
+  replies `opened` with that window's id. No method list applies: it is the
+  user's, never an agent's.
 - `private_areas` is `domicile screenshot --hide-private`'s, which an
   agent's `screenshot` runs ([AGENTS.md](/docs/AGENTS.md)): where private
   pages are drawn, in the shell page's CSS pixels, which are the desk's. Each

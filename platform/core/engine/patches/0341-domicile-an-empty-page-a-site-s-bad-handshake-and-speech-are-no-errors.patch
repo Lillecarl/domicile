@@ -1,0 +1,98 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 19 Dec 2026 00:00:00 +0000
+Subject: [PATCH] domicile: an empty page, a site's bad handshake and speech
+ that won't download are no errors
+
+`domicile logs` on lyra (2026-12-19) still had three of these at ERROR:
+
+- Patch 0255's stall line for a page whose viewport is empty. It cannot
+  draw (CanDraw()) until its embedder gives it a size, so it is not stuck;
+  it now says so at VERBOSE and stops, as patch 0264 does for a page with
+  no content.
+- "handshake failed" (net/socket/ssl_client_socket_impl.cc), for a site
+  whose TLS handshake fails. The page shows the error.
+- "On demand update of the SODA (language) component failed": speech
+  recognition that cannot download.
+
+The last two are warnings now, so the engine's --log-level=2 drops them.
+
+Log only. Verified: not built. This repository cannot build Chromium; the
+engine job builds it on `crux`.
+---
+ cc/trees/layer_tree_host_impl.cc                         | 9 +++++++++
+ .../component_updater/soda_component_installer.cc        | 8 +++++---
+ .../soda_language_pack_component_installer.cc            | 3 ++-
+ net/socket/ssl_client_socket_impl.cc                     | 6 ++++--
+ 4 files changed, 20 insertions(+), 6 deletions(-)
+
+diff --git a/cc/trees/layer_tree_host_impl.cc b/cc/trees/layer_tree_host_impl.cc
+index 79c863f..d704a33 100644
+--- a/cc/trees/layer_tree_host_impl.cc
++++ b/cc/trees/layer_tree_host_impl.cc
+@@ -2086,6 +2086,15 @@ void LayerTreeHostImpl::DomicileReportTargetWait() {
+             << target_local_surface_id_.ToString() << " (no root layer yet).";
+     return;
+   }
++  // Nor does a page sized to nothing: an empty viewport cannot draw (see
++  // CanDraw()), and it is waiting on its embedder, not stuck.
++  if (active_tree_->GetDeviceViewport().IsEmpty()) {
++    VLOG(1) << "domicile: compositor " << id_
++            << " thread has nothing to draw at its new surface "
++            << target_local_surface_id_.ToString() << " (empty viewport "
++            << active_tree_->GetDeviceViewport().size().ToString() << ").";
++    return;
++  }
+   const viz::LocalSurfaceId& active =
+       active_tree()->local_surface_id_from_parent();
+   const base::TimeTicks now = base::TimeTicks::Now();
+diff --git a/chrome/browser/component_updater/soda_component_installer.cc b/chrome/browser/component_updater/soda_component_installer.cc
+index ee73373..9766978 100644
+--- a/chrome/browser/component_updater/soda_component_installer.cc
++++ b/chrome/browser/component_updater/soda_component_installer.cc
+@@ -98,9 +98,11 @@ void SodaComponentInstallerPolicy::UpdateSodaComponentOnDemand() {
+       base::BindOnce([](update_client::Error error) {
+         if (error != update_client::Error::NONE &&
+             error != update_client::Error::UPDATE_IN_PROGRESS) {
+-          LOG(ERROR) << "On demand update of the SODA component failed "
+-                        "with error: "
+-                     << std::to_underlying(error);
++          // Domicile's engine fork: speech that cannot download is a
++          // missing feature, not an engine error.
++          LOG(WARNING) << "On demand update of the SODA component failed "
++                          "with error: "
++                       << std::to_underlying(error);
+         }
+       }));
+ }
+diff --git a/chrome/browser/component_updater/soda_language_pack_component_installer.cc b/chrome/browser/component_updater/soda_language_pack_component_installer.cc
+index 49b9386..b16addd 100644
+--- a/chrome/browser/component_updater/soda_language_pack_component_installer.cc
++++ b/chrome/browser/component_updater/soda_language_pack_component_installer.cc
+@@ -84,7 +84,8 @@ void SodaLanguagePackComponentInstallerPolicy::
+       base::BindOnce([](update_client::Error error) {
+         if (error != update_client::Error::NONE &&
+             error != update_client::Error::UPDATE_IN_PROGRESS) {
+-          LOG(ERROR)
++          // Domicile's engine fork: as for the SODA component.
++          LOG(WARNING)
+               << "On demand update of the SODA language component failed "
+                  "with error: "
+               << std::to_underlying(error);
+diff --git a/net/socket/ssl_client_socket_impl.cc b/net/socket/ssl_client_socket_impl.cc
+index 6d4b388..73abcb3 100644
+--- a/net/socket/ssl_client_socket_impl.cc
++++ b/net/socket/ssl_client_socket_impl.cc
+@@ -943,8 +943,10 @@ int SSLClientSocketImpl::DoHandshake() {
+       return ERR_IO_PENDING;
+     }
+ 
+-    LOG(ERROR) << "handshake failed; returned " << rv << ", SSL error code "
+-               << ssl_error << ", net_error " << net_error;
++    // Domicile's engine fork: a site that fails the handshake is the site's
++    // problem, and the page says so; the engine's log gets a warning.
++    LOG(WARNING) << "handshake failed; returned " << rv << ", SSL error code "
++                 << ssl_error << ", net_error " << net_error;
+     NetLogOpenSSLError(net_log_, NetLogEventType::SSL_HANDSHAKE_ERROR,
+                        net_error, ssl_error, error_info);
+   }

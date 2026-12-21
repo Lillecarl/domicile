@@ -283,28 +283,8 @@ impl Shortcuts {
                 .change(|held| held.bind(session, asked, &triggers))
                 .map_err(|NoSession| 2),
             PortalAnswer::Canceled => Err(1),
-            PortalAnswer::Access
-            | PortalAnswer::AppChooser { .. }
-            | PortalAnswer::FileChooser(_)
-            | PortalAnswer::RemoteDesktop { .. }
-            | PortalAnswer::InputCapture
-            | PortalAnswer::DynamicLauncher { .. }
-            | PortalAnswer::ScreenCast { .. }
-            | PortalAnswer::Print { .. }
-            | PortalAnswer::SaveToPdf { .. }
-            | PortalAnswer::Screenshot { .. }
-            | PortalAnswer::ScreenshotWindow { .. }
-            | PortalAnswer::ScreenshotBrowserWindow { .. }
-            | PortalAnswer::PickColor { .. }
-            | PortalAnswer::Agent { .. }
-            | PortalAnswer::Change
-            | PortalAnswer::Stop
-            | PortalAnswer::Pause
-            | PortalAnswer::Resume
-            | PortalAnswer::Discard
-            | PortalAnswer::Refused
-            | PortalAnswer::Pressed
-            | PortalAnswer::Released => Err(2),
+            // The queue takes no other kind's answer; see `PortalKind::accepts`.
+            _ => Err(2),
         }
     }
 

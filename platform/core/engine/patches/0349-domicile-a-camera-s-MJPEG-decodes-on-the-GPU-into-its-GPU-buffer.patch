@@ -1,0 +1,416 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 19 Dec 2026 00:00:00 +0000
+Subject: [PATCH] domicile: a camera's MJPEG decodes on the GPU into its GPU
+ buffer
+
+With --video-capture-use-gpu-memory-buffer, V4L2 delivers each frame in
+an NV12 GPU memory buffer, but V4L2CaptureDelegateGpuHelper decodes
+MJPEG with libyuv into the mapped buffer. A 1080p30 camera then costs
+the capture service 40% of a core on a Haswell, where the GPU JPEG
+decoder needs 3%.
+
+The NV12 buffers need a driver that allocates NV12 with GBM. Stock
+Mesa on iris and AMD does. Stock crocus (Haswell) does not, because
+gen7.5 cannot sample NV12; the Haswell numbers above come from a Mesa
+patch that allocates planar YUV as one BO, Y as R8 and UV as RG88 on
+16-row boundaries.
+
+- VideoCaptureDevice::Client::DecodeMjpegIntoGpuMemoryBuffer() takes an
+  MJPEG frame when a GPU decoder can, and returns false otherwise. V4L2
+  tries it before the helper.
+- VideoCaptureDeviceClient reserves an NV12 buffer for it and hands it
+  to the GPU JPEG decoder.
+- VideoCaptureJpegDecoderImpl decodes into a buffer with a native pixmap
+  through MjpegDecodeAccelerator.DecodeWithDmaBuf, so the GPU writes the
+  picture into the buffer's DMA-buf. Shared memory still gets I420.
+- MojoMjpegDecodeAccelerator::DecodeWithDmaBuf() sends the input region's
+  file descriptor and the output planes.
+---
+diff --git a/components/chromeos_camera/mojo_mjpeg_decode_accelerator.cc b/components/chromeos_camera/mojo_mjpeg_decode_accelerator.cc
+--- a/components/chromeos_camera/mojo_mjpeg_decode_accelerator.cc
++++ b/components/chromeos_camera/mojo_mjpeg_decode_accelerator.cc
+@@ -6,11 +6,16 @@
+ 
+ #include <stddef.h>
+ 
++#include <utility>
++#include <vector>
++
+ #include "base/functional/bind.h"
+ #include "base/logging.h"
++#include "base/numerics/safe_conversions.h"
+ #include "base/task/sequenced_task_runner.h"
+ #include "base/task/single_thread_task_runner.h"
+ #include "build/build_config.h"
++#include "components/chromeos_camera/common/dmabuf.mojom.h"
+ #include "mojo/public/cpp/system/platform_handle.h"
+ 
+ namespace chromeos_camera {
+@@ -69,6 +74,40 @@ void MojoMjpegDecodeAccelerator::Decode(
+                                        base::Unretained(this)));
+ }
+ 
++void MojoMjpegDecodeAccelerator::DecodeWithDmaBuf(
++    int32_t task_id,
++    base::ScopedFD input_fd,
++    size_t input_size,
++    gfx::NativePixmapHandle output,
++    media::VideoPixelFormat format,
++    const gfx::Size& coded_size) {
++  DCHECK(io_task_runner_->RunsTasksInCurrentSequence());
++  DCHECK(jpeg_decoder_.is_bound());
++
++  std::vector<mojom::DmaBufPlanePtr> planes;
++  for (gfx::NativePixmapPlane& plane : output.planes) {
++    planes.push_back(mojom::DmaBufPlane::New(
++        mojo::PlatformHandle(std::move(plane.fd)),
++        base::checked_cast<int32_t>(plane.stride),
++        base::checked_cast<uint32_t>(plane.offset),
++        base::checked_cast<uint32_t>(plane.size)));
++  }
++  const bool has_modifier =
++      output.modifier != gfx::NativePixmapHandle::kNoModifier;
++  auto output_frame = mojom::DmaBufVideoFrame::New(
++      format, base::checked_cast<uint32_t>(coded_size.width()),
++      base::checked_cast<uint32_t>(coded_size.height()), std::move(planes),
++      has_modifier, has_modifier ? output.modifier : 0);
++
++  // base::Unretained is safe because |this| owns |jpeg_decoder_|.
++  jpeg_decoder_->DecodeWithDmaBuf(
++      task_id, mojo::PlatformHandle(std::move(input_fd)),
++      base::checked_cast<uint32_t>(input_size), /*src_offset=*/0,
++      std::move(output_frame),
++      base::BindOnce(&MojoMjpegDecodeAccelerator::OnDecodeAck,
++                     base::Unretained(this), task_id));
++}
++
+ bool MojoMjpegDecodeAccelerator::IsSupported() {
+   return true;
+ }
+diff --git a/components/chromeos_camera/mojo_mjpeg_decode_accelerator.h b/components/chromeos_camera/mojo_mjpeg_decode_accelerator.h
+--- a/components/chromeos_camera/mojo_mjpeg_decode_accelerator.h
++++ b/components/chromeos_camera/mojo_mjpeg_decode_accelerator.h
+@@ -7,11 +7,13 @@
+ 
+ #include <stdint.h>
+ 
++#include "base/files/scoped_file.h"
+ #include "base/memory/raw_ptr.h"
+ #include "components/chromeos_camera/common/mjpeg_decode_accelerator.mojom.h"
+ #include "components/chromeos_camera/mjpeg_decode_accelerator.h"
+ #include "mojo/public/cpp/bindings/pending_remote.h"
+ #include "mojo/public/cpp/bindings/remote.h"
++#include "ui/gfx/native_pixmap_handle.h"
+ 
+ namespace base {
+ class SequencedTaskRunner;
+@@ -44,6 +46,15 @@ class MojoMjpegDecodeAccelerator {
+               media::VideoPixelFormat format,
+               const gfx::Size& coded_size,
+               base::UnsafeSharedMemoryRegion output_region);
++  // Decodes the JPEG image in the first |input_size| bytes of |input_fd| into
++  // |output|, a DMA-buf frame of |format| and |coded_size|. Reports to the
++  // client with |task_id|.
++  void DecodeWithDmaBuf(int32_t task_id,
++                        base::ScopedFD input_fd,
++                        size_t input_size,
++                        gfx::NativePixmapHandle output,
++                        media::VideoPixelFormat format,
++                        const gfx::Size& coded_size);
+   bool IsSupported();
+ 
+  private:
+diff --git a/media/capture/video/chromeos/video_capture_jpeg_decoder_impl.cc b/media/capture/video/chromeos/video_capture_jpeg_decoder_impl.cc
+--- a/media/capture/video/chromeos/video_capture_jpeg_decoder_impl.cc
++++ b/media/capture/video/chromeos/video_capture_jpeg_decoder_impl.cc
+@@ -7,8 +7,10 @@
+ #include <utility>
+ 
+ #include "base/containers/span.h"
++#include "base/files/scoped_file.h"
+ #include "base/functional/bind.h"
+ #include "base/functional/callback_helpers.h"
++#include "base/memory/unsafe_shared_memory_region.h"
+ #include "base/task/sequenced_task_runner.h"
+ #include "base/trace_event/typed_macros.h"
+ #include "components/chromeos_camera/mojo_mjpeg_decode_accelerator.h"
+@@ -16,6 +18,7 @@
+ #include "media/capture/video/chromeos/camera_trace_utils.h"
+ #include "mojo/public/cpp/bindings/pending_remote.h"
+ #include "third_party/perfetto/include/perfetto/tracing/track.h"
++#include "ui/gfx/gpu_memory_buffer_handle.h"
+ 
+ namespace media {
+ 
+@@ -104,29 +107,36 @@ void VideoCaptureJpegDecoderImpl::DecodeCapturedData(
+ 
+   // No need to lock for |task_id_| since IsDecoding_Locked() is false.
+   task_id_ = next_task_id_;
+-  media::BitstreamBuffer in_buffer(task_id_, in_shared_region_.Duplicate(),
+-                                   data.size());
++  const int32_t task_id = task_id_;
+   // Mask against 30 bits, to avoid (undefined) wraparound on signed integer.
+   next_task_id_ = (next_task_id_ + 1) & 0x3FFFFFFF;
+ 
+-  const gfx::Size dimensions = frame_format.frame_size;
+-  if (!VideoFrame::IsValidConfig(PIXEL_FORMAT_I420,
+-                                 VideoFrame::STORAGE_UNOWNED_MEMORY, dimensions,
+-                                 gfx::Rect(dimensions), dimensions)) {
++  // A GPU memory buffer gets the picture as NV12, written by the GPU into
++  // its DMA-buf; shared memory gets it as I420.
++  gfx::GpuMemoryBufferHandle out_gmb_handle =
++      out_buffer.handle_provider->GetGpuMemoryBufferHandle();
++  const bool out_is_dmabuf = out_gmb_handle.type == gfx::NATIVE_PIXMAP;
++  const VideoPixelFormat out_format =
++      out_is_dmabuf ? PIXEL_FORMAT_NV12 : PIXEL_FORMAT_I420;
++  const gfx::Size dimensions =
++      out_is_dmabuf ? gfx::Size(frame_format.frame_size.width() & ~1,
++                                frame_format.frame_size.height() & ~1)
++                    : frame_format.frame_size;
++  if (!VideoFrame::IsValidConfig(out_format,
++                                 out_is_dmabuf ? VideoFrame::STORAGE_DMABUFS
++                                               : VideoFrame::STORAGE_UNOWNED_MEMORY,
++                                 dimensions, gfx::Rect(dimensions),
++                                 dimensions)) {
+     base::AutoLock lock(lock_);
+     decoder_status_ = FAILED;
+     LOG(ERROR) << "DecodeCapturedData: VideoFrame::IsValidConfig() failed";
+     return;
+   }
+ 
+-  base::UnsafeSharedMemoryRegion out_region =
+-      out_buffer.handle_provider->DuplicateAsUnsafeRegion();
+-  DCHECK(out_region.IsValid());
+-
+   media::mojom::VideoFrameInfoPtr out_frame_info =
+       media::mojom::VideoFrameInfo::New();
+   out_frame_info->timestamp = timestamp;
+-  out_frame_info->pixel_format = media::PIXEL_FORMAT_I420;
++  out_frame_info->pixel_format = out_format;
+   out_frame_info->coded_size = dimensions;
+   out_frame_info->visible_rect = gfx::Rect(dimensions);
+   out_frame_info->natural_size = dimensions;
+@@ -144,6 +154,32 @@ void VideoCaptureJpegDecoderImpl::DecodeCapturedData(
+                            std::move(out_frame_info)));
+   }
+ 
++  if (out_is_dmabuf) {
++    // The decoder maps its input from a file descriptor, and the region's is
++    // one.
++    base::ScopedFD in_fd =
++        base::UnsafeSharedMemoryRegion::TakeHandleForSerialization(
++            in_shared_region_.Duplicate())
++            .PassPlatformHandle()
++            .fd;
++    // base::Unretained is safe because |decoder_| is deleted on
++    // |decoder_task_runner_|.
++    decoder_task_runner_->PostTask(
++        FROM_HERE,
++        base::BindOnce(
++            &chromeos_camera::MojoMjpegDecodeAccelerator::DecodeWithDmaBuf,
++            base::Unretained(decoder_.get()), task_id, std::move(in_fd),
++            data.size(), std::move(out_gmb_handle).native_pixmap_handle(),
++            out_format, dimensions));
++    return;
++  }
++
++  media::BitstreamBuffer in_buffer(task_id, in_shared_region_.Duplicate(),
++                                   data.size());
++  base::UnsafeSharedMemoryRegion out_region =
++      out_buffer.handle_provider->DuplicateAsUnsafeRegion();
++  DCHECK(out_region.IsValid());
++
+   // base::Unretained is safe because |decoder_| is deleted on
+   // |decoder_task_runner_|.
+   decoder_task_runner_->PostTask(
+diff --git a/media/capture/video/linux/v4l2_capture_delegate.cc b/media/capture/video/linux/v4l2_capture_delegate.cc
+--- a/media/capture/video/linux/v4l2_capture_delegate.cc
++++ b/media/capture/video/linux/v4l2_capture_delegate.cc
+@@ -1155,9 +1155,18 @@ void V4L2CaptureDelegate::DoCapture() {
+       // See http://crbug.com/959919.
+ #if BUILDFLAG(IS_LINUX)
+       if (use_gpu_buffer_) {
+-        v4l2_gpu_helper_->OnIncomingCapturedData(
+-            client_.get(), buffer_tracker->as_span(), capture_format_,
+-            gfx::ColorSpace(), rotation_, now, timestamp);
++        const bool decoded_on_gpu =
++            capture_format_.pixel_format == PIXEL_FORMAT_MJPEG &&
++            rotation_ == 0 &&
++            client_->DecodeMjpegIntoGpuMemoryBuffer(
++                buffer_tracker->as_span().first(std::min<size_t>(
++                    buffer.bytesused, buffer_tracker->as_span().size())),
++                capture_format_, now, timestamp, /*frame_feedback_id=*/0);
++        if (!decoded_on_gpu) {
++          v4l2_gpu_helper_->OnIncomingCapturedData(
++              client_.get(), buffer_tracker->as_span(), capture_format_,
++              gfx::ColorSpace(), rotation_, now, timestamp);
++        }
+       } else
+ #endif  // BUILDFLAG(IS_LINUX)
+       {
+diff --git a/media/capture/video/video_capture_device.cc b/media/capture/video/video_capture_device.cc
+--- a/media/capture/video/video_capture_device.cc
++++ b/media/capture/video/video_capture_device.cc
+@@ -112,6 +112,15 @@ void VideoCaptureDevice::Client::OnIncomingCapturedData(
+                          /*frame_feedback_id=*/0);
+ }
+ 
++bool VideoCaptureDevice::Client::DecodeMjpegIntoGpuMemoryBuffer(
++    base::span<const uint8_t> data,
++    const VideoCaptureFormat& frame_format,
++    base::TimeTicks reference_time,
++    base::TimeDelta timestamp,
++    int frame_feedback_id) {
++  return false;
++}
++
+ void VideoCaptureDevice::Client::OnIncomingCapturedImage(
+     scoped_refptr<gpu::ClientSharedImage> shared_image,
+     const VideoCaptureFormat& frame_format,
+diff --git a/media/capture/video/video_capture_device.h b/media/capture/video/video_capture_device.h
+--- a/media/capture/video/video_capture_device.h
++++ b/media/capture/video/video_capture_device.h
+@@ -218,6 +218,16 @@ class CAPTURE_EXPORT VideoCaptureDevice
+         std::optional<base::TimeTicks> capture_begin_timestamp,
+         const std::optional<VideoFrameMetadata>& metadata);
+ 
++    // Decodes |data|, one MJPEG frame, on the GPU into a GPU memory buffer
++    // and delivers it as an NV12 frame. Returns false, having delivered
++    // nothing, when no GPU decoder can take the frame; the caller then
++    // delivers it another way.
++    virtual bool DecodeMjpegIntoGpuMemoryBuffer(
++        base::span<const uint8_t> data,
++        const VideoCaptureFormat& frame_format,
++        base::TimeTicks reference_time,
++        base::TimeDelta timestamp,
++        int frame_feedback_id);
+ 
+     // Captured a new video frame, data for which is stored in the
+     // shared image pointed to by |shared_image|.  The format of the frame is
+diff --git a/media/capture/video/video_capture_device_client.cc b/media/capture/video/video_capture_device_client.cc
+--- a/media/capture/video/video_capture_device_client.cc
++++ b/media/capture/video/video_capture_device_client.cc
+@@ -344,6 +344,73 @@ void VideoCaptureDeviceClient::OnCaptureConfigurationChanged() {
+   receiver_->OnCaptureConfigurationChanged();
+ }
+ 
++void VideoCaptureDeviceClient::OnCapturedPixelFormat(
++    VideoPixelFormat pixel_format) {
++  if (last_captured_pixel_format_ == pixel_format) {
++    return;
++  }
++  OnLog("Pixel format: " + VideoPixelFormatToString(pixel_format));
++  last_captured_pixel_format_ = pixel_format;
++
++#if BUILDFLAG(IS_CHROMEOS) || (BUILDFLAG(IS_LINUX) && BUILDFLAG(USE_VAAPI))
++  if (pixel_format == PIXEL_FORMAT_MJPEG &&
++      optional_jpeg_decoder_factory_callback_) {
++    external_jpeg_decoder_ =
++        std::move(optional_jpeg_decoder_factory_callback_).Run();
++    CHECK(external_jpeg_decoder_);
++    external_jpeg_decoder_->Initialize();
++  }
++#endif
++}
++
++#if BUILDFLAG(IS_CHROMEOS) || (BUILDFLAG(IS_LINUX) && BUILDFLAG(USE_VAAPI))
++bool VideoCaptureDeviceClient::DecodeMjpegIntoGpuMemoryBuffer(
++    base::span<const uint8_t> data,
++    const VideoCaptureFormat& format,
++    base::TimeTicks reference_time,
++    base::TimeDelta timestamp,
++    int frame_feedback_id) {
++  DFAKE_SCOPED_RECURSIVE_LOCK(call_from_producer_);
++  TRACE_EVENT0(TRACE_DISABLED_BY_DEFAULT("video_and_image_capture"),
++               "VideoCaptureDeviceClient::DecodeMjpegIntoGpuMemoryBuffer");
++  if (format.pixel_format != PIXEL_FORMAT_MJPEG || !format.IsValid()) {
++    return false;
++  }
++  OnCapturedPixelFormat(format.pixel_format);
++  if (!external_jpeg_decoder_) {
++    return false;
++  }
++  switch (external_jpeg_decoder_->GetStatus()) {
++    case VideoCaptureJpegDecoder::FAILED:
++      external_jpeg_decoder_.reset();
++      return false;
++    case VideoCaptureJpegDecoder::INIT_PENDING:
++      return false;
++    case VideoCaptureJpegDecoder::INIT_PASSED:
++      break;
++  }
++
++  const gfx::Size dimensions(format.frame_size.width() & ~1,
++                             format.frame_size.height() & ~1);
++  Buffer buffer;
++  const ReserveResult reservation_result_code = ReserveOutputBuffer(
++      dimensions, PIXEL_FORMAT_NV12, frame_feedback_id, &buffer,
++      /*require_new_buffer_id=*/nullptr, /*retire_old_buffer_id=*/nullptr);
++  if (reservation_result_code != ReserveResult::kSucceeded) {
++    receiver_->OnFrameDropped(
++        ConvertReservationFailureToFrameDropReason(reservation_result_code));
++    return true;
++  }
++
++  if (on_started_using_gpu_cb_) {
++    std::move(on_started_using_gpu_cb_).Run();
++  }
++  external_jpeg_decoder_->DecodeCapturedData(data, format, reference_time,
++                                             timestamp, std::move(buffer));
++  return true;
++}
++#endif
++
+ void VideoCaptureDeviceClient::OnIncomingCapturedData(
+     base::span<const uint8_t> data,
+     const VideoCaptureFormat& format,
+@@ -365,20 +432,7 @@ void VideoCaptureDeviceClient::OnIncomingCapturedData(
+   CHECK_GE(data.size(), media::VideoFrame::AllocationSize(format.pixel_format,
+                                                           format.frame_size));
+ 
+-  if (last_captured_pixel_format_ != format.pixel_format) {
+-    OnLog("Pixel format: " + VideoPixelFormatToString(format.pixel_format));
+-    last_captured_pixel_format_ = format.pixel_format;
+-
+-#if BUILDFLAG(IS_CHROMEOS) || (BUILDFLAG(IS_LINUX) && BUILDFLAG(USE_VAAPI))
+-    if (format.pixel_format == PIXEL_FORMAT_MJPEG &&
+-        optional_jpeg_decoder_factory_callback_) {
+-      external_jpeg_decoder_ =
+-          std::move(optional_jpeg_decoder_factory_callback_).Run();
+-      CHECK(external_jpeg_decoder_);
+-      external_jpeg_decoder_->Initialize();
+-    }
+-#endif
+-  }
++  OnCapturedPixelFormat(format.pixel_format);
+ 
+   if (!format.IsValid()) {
+     receiver_->OnFrameDropped(
+diff --git a/media/capture/video/video_capture_device_client.h b/media/capture/video/video_capture_device_client.h
+--- a/media/capture/video/video_capture_device_client.h
++++ b/media/capture/video/video_capture_device_client.h
+@@ -92,6 +92,13 @@ class CAPTURE_EXPORT VideoCaptureDeviceClient
+       std::optional<base::TimeTicks> capture_begin_timestamp,
+       const std::optional<VideoFrameMetadata>& metadata,
+       int frame_feedback_id) override;
++#if BUILDFLAG(IS_CHROMEOS) || (BUILDFLAG(IS_LINUX) && BUILDFLAG(USE_VAAPI))
++  bool DecodeMjpegIntoGpuMemoryBuffer(base::span<const uint8_t> data,
++                                      const VideoCaptureFormat& frame_format,
++                                      base::TimeTicks reference_time,
++                                      base::TimeDelta timestamp,
++                                      int frame_feedback_id) override;
++#endif
+   void OnIncomingCapturedImage(
+       scoped_refptr<gpu::ClientSharedImage> shared_image,
+       const VideoCaptureFormat& frame_format,
+@@ -159,6 +166,9 @@ class CAPTURE_EXPORT VideoCaptureDeviceClient
+       const std::optional<VideoFrameMetadata>& metadata,
+       ReadyFrameInBuffer* ready_buffer);
+ 
++  // Logs a new pixel format, and starts the GPU JPEG decoder for MJPEG.
++  void OnCapturedPixelFormat(VideoPixelFormat pixel_format);
++
+   // A branch of OnIncomingCapturedData for Y16 frame_format.pixel_format.
+   void OnIncomingCapturedY16Data(
+       base::span<const uint8_t> data,

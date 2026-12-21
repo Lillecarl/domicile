@@ -1669,6 +1669,9 @@ impl PortalKind {
             // The engine owns the browser window list, and refuses an id no
             // window has.
             (PortalKind::Screenshot(_), PortalAnswer::ScreenshotBrowserWindow { .. }) => true,
+            // Drawn by the shell from the desk and window frames it was
+            // shown; a PNG that does not decode fails the screenshot.
+            (PortalKind::Screenshot(_), PortalAnswer::ScreenshotMarkedUp { .. }) => true,
             (PortalKind::PickColor(desk), PortalAnswer::PickColor { x, y }) => {
                 *x < desk.width && *y < desk.height
             }
@@ -1678,33 +1681,10 @@ impl PortalKind {
                 AgentReach::Desk => true,
                 AgentReach::Windows { windows } => !windows.is_empty() && !remember,
             },
-            // A stop, pause, resume or discard answers a running session and
-            // a press or release a bound shortcut, never a request.
-            (
-                _,
-                PortalAnswer::Access
-                | PortalAnswer::AppChooser { .. }
-                | PortalAnswer::FileChooser(_)
-                | PortalAnswer::RemoteDesktop { .. }
-                | PortalAnswer::InputCapture
-                | PortalAnswer::GlobalShortcuts { .. }
-                | PortalAnswer::DynamicLauncher { .. }
-                | PortalAnswer::ScreenCast { .. }
-                | PortalAnswer::Print { .. }
-                | PortalAnswer::SaveToPdf { .. }
-                | PortalAnswer::Screenshot { .. }
-                | PortalAnswer::ScreenshotWindow { .. }
-                | PortalAnswer::ScreenshotBrowserWindow { .. }
-                | PortalAnswer::PickColor { .. }
-                | PortalAnswer::Agent { .. }
-                | PortalAnswer::Stop
-                | PortalAnswer::Change
-                | PortalAnswer::Pause
-                | PortalAnswer::Resume
-                | PortalAnswer::Discard
-                | PortalAnswer::Pressed
-                | PortalAnswer::Released,
-            ) => false,
+            // Any other answer is another kind's, or a stop, pause, resume or
+            // discard of a running session or a press or release of a bound
+            // shortcut, never an answer to this request.
+            _ => false,
         }
     }
 }
@@ -2561,12 +2541,19 @@ pub enum PortalAnswer {
     /// for the shell's own recording, a microphone to record beside them and
     /// how many seconds to record before it stops itself, pauses left out.
     /// An application's cast takes neither.
+    ///
+    /// A `silent` cast carries no sound, whatever its sources play: a shell
+    /// sends the picture of a desk whose sound plays elsewhere, such as on a
+    /// room's speaker beside the TV. The shell's own recording is never
+    /// silent.
     ScreenCast {
         sources: Vec<CastPick>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         microphone: Option<RecordMicrophone>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         seconds: Option<u32>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        silent: bool,
     },
     /// The printer the user picked in a [`PortalKind::Print`], one of its
     /// `printers`, and the options.
@@ -2614,6 +2601,14 @@ pub enum PortalAnswer {
         /// [`PreviewedWindow`] draws it. All of it when `None`.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         area: Option<ShotRect>,
+    },
+    /// The shot of a [`PortalKind::Screenshot`] the user marked up, as the
+    /// shell drew it: a base64 PNG of the pick with the user's marks on it.
+    /// `copy` as for [`PortalAnswer::Screenshot`].
+    ScreenshotMarkedUp {
+        png: String,
+        #[serde(default)]
+        copy: bool,
     },
     /// The pixel of a [`PortalKind::PickColor`] the user picked.
     PickColor { x: u32, y: u32 },
@@ -2666,6 +2661,7 @@ impl PortalAnswer {
             | PortalAnswer::Screenshot { .. }
             | PortalAnswer::ScreenshotWindow { .. }
             | PortalAnswer::ScreenshotBrowserWindow { .. }
+            | PortalAnswer::ScreenshotMarkedUp { .. }
             | PortalAnswer::PickColor { .. }
             | PortalAnswer::Agent { .. }
             | PortalAnswer::Stop => 0,
@@ -3062,6 +3058,32 @@ pub enum SystemRequest {
     /// Answered with [`SystemReply::Set`], or [`SystemErrorKind::NotFound`]
     /// for a name the config does not have. Lasts until the desktop restarts.
     SelectKeymap { keymap: KeymapChoice },
+    /// Be the seat's input method, an on-screen keyboard: answered with
+    /// [`SystemReply::Started`], then a [`SystemEvent::KeyboardField`] at once
+    /// and whenever the focused editor changes. While any page listens, the
+    /// compositor's own input method holds the seat;
+    /// [`SystemErrorKind::AlreadyExists`] when another one does. [`SystemRequest::Unwatch`] ends it. See
+    /// `docs/architecture/TEXT-INPUT.md#on-screen-keyboard`.
+    ScreenKeyboard,
+    /// What the on-screen keyboard did to the focused editor, applied
+    /// together: delete `delete`'s bytes before and after the cursor, commit
+    /// `commit`, then show `preedit`. Answered with [`SystemReply::Set`];
+    /// [`SystemErrorKind::NotFound`] when no page holds
+    /// [`SystemRequest::ScreenKeyboard`] or no editor takes its text.
+    ScreenKeyboardInput {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        preedit: Option<Preedit>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        commit: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        delete: Option<[u32; 2]>,
+    },
+    /// Tap the key that types the XKB keysym named `key`, such as `Return` or
+    /// `BackSpace`, on the user's seat, as [`EmulatedInput::Key`] does: for
+    /// what is no text, and for editors that take no input method. A held key
+    /// is the page's taps, repeated. Answered with [`SystemReply::Set`];
+    /// [`SystemErrorKind::Locked`] while the desk is locked.
+    ScreenKeyboardKey { key: String },
     /// Activate, deactivate or toggle the shortcuts inhibitor of the window
     /// with the keyboard, as sway's `seat shortcuts_inhibitor` does: the way
     /// back to the desktop from a VM. Answered with [`SystemReply::Set`]. A
@@ -3457,6 +3479,9 @@ pub enum SystemEvent {
     /// window's app id for a Wayland inhibitor, the application for a portal
     /// one, for the shell to name. Empty when nothing does.
     IdleHolds { holders: Vec<String> },
+    /// The editor an on-screen keyboard types into: its purpose, hints,
+    /// surrounding text and cursor, or `enabled: false` when none has focus.
+    KeyboardField { field: TextField },
     /// A D-Bus signal a match named, its body written as
     /// [`SystemReply::Returned`]'s is.
     Signal {
@@ -3884,7 +3909,7 @@ pub struct ListedWindow {
     pub url: Option<String>,
     /// A browser window in the off-the-record profile.
     pub private: bool,
-    /// A browser window's id in the engine, which `domicile devtools` sends
+    /// A browser window's id in the engine, which `domicile agent-pipe` sends
     /// to.
     pub engine_id: Option<String>,
     /// The views a browser window holds and shows, bottom first: an Electron
@@ -3893,7 +3918,7 @@ pub struct ListedWindow {
     pub views: Vec<ListedView>,
 }
 
-/// The window name that means the shell's own page, to `domicile devtools`
+/// The window name that means the shell's own page, to `domicile agent-pipe`
 /// and an agent's browser tools.
 pub const SHELL_WINDOW: &str = "shell";
 
@@ -3922,7 +3947,7 @@ pub fn focused_window(
 }
 
 /// A view a [`ListedWindow`] holds: a page the app placed in the window's
-/// page, which `domicile devtools --view` drives.
+/// page, which `domicile agent-pipe --view` drives.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ListedView {
     /// Its id in the engine.

@@ -239,6 +239,7 @@ fn tools_list_describes_each_tool() {
             "browser_navigate",
             "browser_screenshot",
             "browser_choose_files",
+            "browser_eval",
             "app_snapshot",
             "app_click",
             "app_focus",
@@ -480,7 +481,7 @@ fn opening<'a>(ran: &'a mut Vec<String>) -> impl FnMut(&[String]) -> io::Result<
                     "[{{\"id\": \"w2\", \"kind\": \"browser\", \"title\": \"{title}\", \"app\": null, \"pid\": null, \"size\": null, \"focused\": false, \"urgent\": false, \"held_by\": \"agent-7\", \"focused_by\": \"agent-7\", \"url\": \"https://example.com/\", \"private\": false, \"engine_id\": \"2\"}}]\n"
                 ))
             }
-            "devtools" => {
+            "agent-pipe" => {
                 loading += 1;
                 printed(&format!("{}\n", json!({"loading": loading < 2})))
             }
@@ -508,8 +509,8 @@ fn opening_an_address_answers_once_its_window_loads_with_its_id_and_title() {
             "list-windows --json",
             "open --agent 7 https://example.com/",
             "list-windows --json",
-            "devtools --window w2 Domicile.loading {}",
-            "devtools --window w2 Domicile.loading {}",
+            "agent-pipe --window w2 Domicile.loading {}",
+            "agent-pipe --window w2 Domicile.loading {}",
             "list-windows --json",
         ]
     );
@@ -794,9 +795,9 @@ fn arguments_that_are_not_an_object_are_a_tool_error() {
     assert_eq!(replies[0]["result"]["isError"], true);
 }
 
-/// The DevTools methods the engine sends for `domicile devtools`, as
+/// The DevTools methods the engine sends for `domicile agent-pipe`, as
 /// `kDevToolsMethods` in the engine's `command_protocol.h` lists them.
-const AGENTS_METHODS: [&str; 21] = [
+const AGENTS_METHODS: [&str; 24] = [
     "Accessibility.getFullAXTree",
     "Accessibility.getPartialAXTree",
     "Accessibility.queryAXTree",
@@ -812,20 +813,23 @@ const AGENTS_METHODS: [&str; 21] = [
     "Input.dispatchKeyEvent",
     "Input.dispatchMouseEvent",
     "Input.insertText",
+    "Input.synthesizeScrollGesture",
+    "Input.synthesizeTapGesture",
     "Page.captureScreenshot",
     "Page.getLayoutMetrics",
     "Page.getNavigationHistory",
     "Page.navigate",
     "Page.navigateToHistoryEntry",
     "Page.reload",
+    "Runtime.evaluate",
 ];
 
-/// `domicile devtools` arguments without the agent session, which every input
+/// `domicile agent-pipe` arguments without the agent session, which every input
 /// method names and no other does: the page it drives copies to that agent's
 /// own clipboard.
 fn for_the_agent(args: &[String]) -> Vec<String> {
     match args {
-        [devtools, flag, session, rest @ ..] if devtools == "devtools" && flag == "--agent" => {
+        [devtools, flag, session, rest @ ..] if devtools == "agent-pipe" && flag == "--agent" => {
             assert_eq!(session, "7", "sent for the agent's own session");
             assert!(
                 rest.iter().any(|arg| arg.starts_with("Input.")),
@@ -835,7 +839,7 @@ fn for_the_agent(args: &[String]) -> Vec<String> {
                 .chain(rest.iter().cloned())
                 .collect()
         }
-        [devtools, ..] if devtools == "devtools" => {
+        [devtools, ..] if devtools == "agent-pipe" => {
             assert!(
                 !args.iter().any(|arg| arg.starts_with("Input.")),
                 "input names the agent: {args:?}"
@@ -846,7 +850,7 @@ fn for_the_agent(args: &[String]) -> Vec<String> {
     }
 }
 
-/// Stands in for `domicile devtools` on browser window `w1`: answers each
+/// Stands in for `domicile agent-pipe` on browser window `w1`: answers each
 /// method from `answers` and records every method in `ran`. The agent's
 /// keyboard takes the window, unrecorded: see
 /// [`each_act_on_a_windows_page_gives_it_the_agents_keyboard`].
@@ -862,7 +866,7 @@ fn page<'a>(
             return printed("");
         }
         let args = for_the_agent(args);
-        assert_eq!(args[..3], ["devtools", "--window", "w1"]);
+        assert_eq!(args[..3], ["agent-pipe", "--window", "w1"]);
         let params: Value = serde_json::from_str(&args[4]).unwrap();
         ran.push((args[3].clone(), params));
         if !AGENTS_METHODS.contains(&args[3].as_str()) {
@@ -1856,6 +1860,97 @@ fn browser_navigate_goes_to_the_address() {
 }
 
 #[test]
+fn browser_eval_runs_the_script_and_answers_its_value() {
+    let mut ran = Vec::new();
+    let replies = served(
+        &[call(
+            "browser_eval",
+            json!({"window": "w1", "expression": "document.title"}),
+        )],
+        page(
+            &[(
+                "Runtime.evaluate",
+                json!({"result": {"type": "string", "value": "Inbox"}}),
+            )],
+            &mut ran,
+        ),
+    );
+    assert_eq!(replies[0]["result"]["isError"], false);
+    let text = replies[0]["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(text.starts_with("\"Inbox\""), "{text}");
+    assert_eq!(
+        ran[0],
+        (
+            "Runtime.evaluate".to_string(),
+            json!({"expression": "document.title", "returnByValue": true, "awaitPromise": true})
+        )
+    );
+}
+
+#[test]
+fn browser_eval_in_the_shell_is_refused_while_a_private_window_is_open() {
+    let replies = served(
+        &[call(
+            "browser_eval",
+            json!({"window": "shell", "expression": "document.title"}),
+        )],
+        |args: &[String]| match args[0].as_str() {
+            "list-windows" => printed(
+                r#"[{"id": "w9", "kind": "browser", "title": "Secret", "app": null, "pid": null, "size": null, "focused": false, "urgent": false, "url": null, "private": true, "engine_id": "9", "views": []}]"#,
+            ),
+            other => panic!("ran {other}"),
+        },
+    );
+    assert_eq!(replies[0]["result"]["isError"], true);
+    let text = replies[0]["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(text.contains("private window"), "{text}");
+}
+
+#[test]
+fn browser_eval_says_what_the_script_threw() {
+    let mut ran = Vec::new();
+    let replies = served(
+        &[call(
+            "browser_eval",
+            json!({"window": "w1", "expression": "nope()"}),
+        )],
+        page(
+            &[(
+                "Runtime.evaluate",
+                json!({"result": {"type": "object"}, "exceptionDetails": {"text": "Uncaught", "exception": {"description": "ReferenceError: nope is not defined"}}}),
+            )],
+            &mut ran,
+        ),
+    );
+    assert_eq!(replies[0]["result"]["isError"], true);
+    let text = replies[0]["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(
+        text.contains("ReferenceError: nope is not defined"),
+        "{text}"
+    );
+}
+
+#[test]
+fn browser_eval_says_what_value_the_script_threw() {
+    let mut ran = Vec::new();
+    let replies = served(
+        &[call(
+            "browser_eval",
+            json!({"window": "w1", "expression": "throw 'boom'"}),
+        )],
+        page(
+            &[(
+                "Runtime.evaluate",
+                json!({"result": {"type": "string"}, "exceptionDetails": {"text": "Uncaught", "exception": {"type": "string", "value": "boom"}}}),
+            )],
+            &mut ran,
+        ),
+    );
+    let text = replies[0]["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(text.contains("\"boom\""), "{text}");
+}
+
+#[test]
 fn a_browser_screenshot_is_a_small_webp_of_the_page() {
     let mut ran = Vec::new();
     let replies = served(
@@ -1898,12 +1993,12 @@ fn electron_window<'a>(
         let args = for_the_agent(args);
         let (view, args) = match args.as_slice() {
             [devtools, aim, window, flag, view, rest @ ..]
-                if devtools == "devtools" && aim == "--window" && flag == "--view" =>
+                if devtools == "agent-pipe" && aim == "--window" && flag == "--view" =>
             {
                 assert_eq!(window, "w1");
                 (Some(view.clone()), rest)
             }
-            [devtools, aim, window, rest @ ..] if devtools == "devtools" && aim == "--window" => {
+            [devtools, aim, window, rest @ ..] if devtools == "agent-pipe" && aim == "--window" => {
                 assert_eq!(window, "w1");
                 (None, rest)
             }
@@ -2442,7 +2537,7 @@ fn what_an_agent_read_of_a_view_is_listed_with_its_windows_title() {
             call("browser_text", json!({"window": "w1", "view": "9"})),
         ],
         |args| match args[0].as_str() {
-            "devtools" => printed(&format!(
+            "agent-pipe" => printed(&format!(
                 "{}\n",
                 match method_of(args) {
                     "Domicile.loading" => json!({"loading": false}),
@@ -2477,7 +2572,7 @@ fn what_an_agent_did_is_listed_with_the_windows_title_and_never_what_it_typed() 
         ],
         |args| {
             match args[0].as_str() {
-            "devtools" => printed(&format!("{}\n", unasked(method_of(args)))),
+            "agent-pipe" => printed(&format!("{}\n", unasked(method_of(args)))),
             "list-windows" => printed("[{\"id\": \"w1\", \"kind\": \"browser\", \"title\": \"\", \"app\": null, \"pid\": null, \"size\": null, \"focused\": false, \"urgent\": false, \"url\": null, \"private\": false, \"engine_id\": \"1\", \"views\": []}]"),
             _ => printed(""),
         }
@@ -2508,10 +2603,10 @@ fn what_an_agent_did_in_a_browser_window_names_the_page_it_shows_now() {
         move |args| {
             match args[0].as_str() {
             "list-windows" => printed("[{\"id\": \"w1\", \"kind\": \"browser\", \"title\": \"Sway\", \"app\": null, \"pid\": null, \"size\": null, \"focused\": false, \"urgent\": false, \"url\": null, \"private\": false, \"engine_id\": \"1\", \"views\": []}]"),
-            "devtools" if method_of(args) == "Accessibility.getFullAXTree" => {
+            "agent-pipe" if method_of(args) == "Accessibility.getFullAXTree" => {
                 printed(&format!("{new_page}\n"))
             }
-            "devtools" => printed(&format!("{}\n", unasked(method_of(args)))),
+            "agent-pipe" => printed(&format!("{}\n", unasked(method_of(args)))),
             _ => printed("{}"),
         }
         },
@@ -2552,6 +2647,11 @@ fn with_only_some_windows_the_desk_wide_tools_are_refused() {
 fn with_only_some_windows_a_window_not_shared_is_refused() {
     for (name, arguments) in [
         ("browser_snapshot", json!({"window": "w2"})),
+        ("browser_eval", json!({"window": "w2", "expression": "1"})),
+        (
+            "browser_eval",
+            json!({"window": "shell", "expression": "1"}),
+        ),
         ("app_snapshot", json!({"window": "n2"})),
         ("close_window", json!({"window": "n2"})),
     ] {
@@ -2634,7 +2734,7 @@ fn one_button(named: &str) -> Value {
     ]})
 }
 
-/// The DevTools method a `domicile devtools` run sends: the word after the
+/// The DevTools method a `domicile agent-pipe` run sends: the word after the
 /// window and any view.
 fn method_of(args: &[String]) -> &str {
     let Some(window) = args.iter().position(|arg| arg == "--window") else {
@@ -2646,7 +2746,7 @@ fn method_of(args: &[String]) -> &str {
     }
 }
 
-/// Stands in for `domicile devtools` on browser window `w1`, whose tree is
+/// Stands in for `domicile agent-pipe` on browser window `w1`, whose tree is
 /// each of `trees` in turn, the last one from then on.
 fn changing_page(trees: Vec<Value>) -> impl FnMut(&[String]) -> io::Result<Ran> {
     let mut read = 0;
@@ -2987,10 +3087,10 @@ fn an_act_whose_window_cannot_be_read_again_says_so_and_that_it_acted() {
             call("app_focus", json!({"window": "kD3m", "ref": ":1.7/w/1"})),
         ],
         |args| match (args[0].as_str(), args.get(3).map(String::as_str)) {
-            ("devtools", Some("Accessibility.getFullAXTree")) | ("accessibility", _) => {
+            ("agent-pipe", Some("Accessibility.getFullAXTree")) | ("accessibility", _) => {
                 refused("domicile: the window closed\n")
             }
-            ("devtools", Some(method)) => printed(&format!("{}\n", unasked(method))),
+            ("agent-pipe", Some(method)) => printed(&format!("{}\n", unasked(method))),
             _ => printed("{}\n"),
         },
     );
@@ -3046,16 +3146,16 @@ fn the_browser_tools_read_the_shells_own_page_as_window_shell() {
     assert_eq!(
         ran,
         [
-            vec!["devtools", "--window", "shell", "Domicile.loading", "{}"],
+            vec!["agent-pipe", "--window", "shell", "Domicile.loading", "{}"],
             vec![
-                "devtools",
+                "agent-pipe",
                 "--window",
                 "shell",
                 "Accessibility.getFullAXTree",
                 "{}"
             ],
             vec![
-                "devtools",
+                "agent-pipe",
                 "--window",
                 "shell",
                 "DOMSnapshot.captureSnapshot",
@@ -4178,7 +4278,7 @@ fn a_browser_snapshot_says_which_fields_are_invalid() {
 /// window `w1` with. A browser or app tool `tools/list` lists that is in
 /// neither this nor [`READS`] fails
 /// [`every_act_on_a_window_holds_it_before_it_acts`]: say which it is.
-const ACTS: [(&str, &str); 10] = [
+const ACTS: [(&str, &str); 11] = [
     ("browser_click", r#"{"ref": 12}"#),
     ("browser_drag", r#"{"from": [0, 0], "to": [160, 80]}"#),
     ("browser_scroll", r#"{"at": [100, 100], "by": [0, 240]}"#),
@@ -4186,6 +4286,7 @@ const ACTS: [(&str, &str); 10] = [
     ("browser_key", r#"{"key": "Enter"}"#),
     ("browser_navigate", r#"{"url": "https://example.com/"}"#),
     ("browser_choose_files", r#"{"cancel": true}"#),
+    ("browser_eval", r#"{"expression": "document.title"}"#),
     ("app_click", r#"{"ref": ":1.7/w/1"}"#),
     ("app_focus", r#"{"ref": ":1.7/w/1"}"#),
     ("app_set_text", r#"{"ref": ":1.7/w/1", "text": "hi"}"#),
@@ -4252,7 +4353,7 @@ fn every_act_on_a_window_holds_it_before_it_acts() {
         let runs = every_run_for(name, arguments);
         let acts_on_it = runs
             .iter()
-            .position(|run| run.starts_with("devtools") || run.starts_with("accessibility-act"))
+            .position(|run| run.starts_with("agent-pipe") || run.starts_with("accessibility-act"))
             .unwrap_or_else(|| panic!("{name} never acted: {runs:?}"));
         assert_eq!(
             runs.iter()

@@ -1090,6 +1090,7 @@ fn every_command_in_the_help_parses_as_a_verb() {
         "scroll",
         "key",
         "type",
+        "agent-pipe",
         "devtools",
         "accessibility",
         "accessibility-act",
@@ -1934,7 +1935,7 @@ fn key_and_type_go_into_a_window_they_name() {
 }
 
 #[test]
-fn devtools_sends_a_method_and_its_params_to_a_window() {
+fn agent_pipe_sends_a_method_and_its_params_to_a_window() {
     let devtools = |params| {
         Ok(Invocation::Ask {
             request: Request::DevTools {
@@ -1948,7 +1949,7 @@ fn devtools_sends_a_method_and_its_params_to_a_window() {
     };
     assert_eq!(
         run(&[
-            "devtools",
+            "agent-pipe",
             "--window",
             "Xy7p",
             "DOM.getBoxModel",
@@ -1957,11 +1958,18 @@ fn devtools_sends_a_method_and_its_params_to_a_window() {
         devtools(serde_json::json!({"backendNodeId": 4}))
     );
     assert_eq!(
-        run(&["devtools", "--window", "Xy7p", "DOM.getBoxModel"]),
+        run(&["agent-pipe", "--window", "Xy7p", "DOM.getBoxModel"]),
         devtools(serde_json::json!({}))
     );
     assert_eq!(
-        run(&["devtools", "--window", "Xy7p", "--view", "9", "Page.reload"]),
+        run(&[
+            "agent-pipe",
+            "--window",
+            "Xy7p",
+            "--view",
+            "9",
+            "Page.reload"
+        ]),
         Ok(Invocation::Ask {
             request: Request::DevTools {
                 window: Some("Xy7p".to_string()),
@@ -1974,7 +1982,7 @@ fn devtools_sends_a_method_and_its_params_to_a_window() {
     );
     assert_eq!(
         run(&[
-            "devtools",
+            "agent-pipe",
             "--agent",
             "3",
             "--window",
@@ -1995,7 +2003,7 @@ fn devtools_sends_a_method_and_its_params_to_a_window() {
     );
     // Without --window, the focused window's page.
     assert_eq!(
-        run(&["devtools", "--agent", "3", "Page.reload"]),
+        run(&["agent-pipe", "--agent", "3", "Page.reload"]),
         Ok(Invocation::Ask {
             request: Request::DevTools {
                 window: None,
@@ -2006,11 +2014,36 @@ fn devtools_sends_a_method_and_its_params_to_a_window() {
             },
         })
     );
-    assert!(run(&["devtools", "--agent", "three", "Page.reload"]).is_err());
+    assert!(run(&["agent-pipe", "--agent", "three", "Page.reload"]).is_err());
+    assert!(run(&["agent-pipe", "--view"]).is_err());
+    assert!(run(&["agent-pipe", "--window", "Xy7p"]).is_err());
+    assert!(run(&["agent-pipe", "Page.reload", "[1]"]).is_err());
+    assert!(run(&["agent-pipe", "Page.reload", "{", "more"]).is_err());
+}
+
+#[test]
+fn devtools_opens_devtools_on_a_window_or_the_focused_one() {
+    let opens = |window: Option<&str>, view: Option<&str>| {
+        Ok(Invocation::Ask {
+            request: Request::OpenDevTools {
+                window: window.map(str::to_string),
+                view: view.map(str::to_string),
+            },
+        })
+    };
+    assert_eq!(run(&["devtools"]), opens(None, None));
+    assert_eq!(
+        run(&["devtools", "--window", "shell"]),
+        opens(Some("shell"), None)
+    );
+    assert_eq!(
+        run(&["devtools", "--window", "Xy7p", "--view", "9"]),
+        opens(Some("Xy7p"), Some("9"))
+    );
+    assert!(run(&["devtools", "--window"]).is_err());
     assert!(run(&["devtools", "--view"]).is_err());
-    assert!(run(&["devtools", "--window", "Xy7p"]).is_err());
-    assert!(run(&["devtools", "Page.reload", "[1]"]).is_err());
-    assert!(run(&["devtools", "Page.reload", "{", "more"]).is_err());
+    assert!(run(&["devtools", "DOM.getBoxModel"]).is_err());
+    assert!(run(&["devtools", "--agent", "3"]).is_err());
 }
 
 #[test]

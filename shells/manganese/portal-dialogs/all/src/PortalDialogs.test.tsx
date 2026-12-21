@@ -3993,6 +3993,7 @@ describe("screen cast", () => {
     /** A backend whose casts wait on the portal; the TV never answers. */
     const backend: CastBackend = {
       appId: "",
+      capturesOutput: false,
       send: () => new Promise(() => undefined),
       watchTargets: () => () => undefined,
     };

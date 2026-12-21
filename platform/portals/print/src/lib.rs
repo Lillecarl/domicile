@@ -239,6 +239,7 @@ impl Print {
             | PortalAnswer::Screenshot { .. }
             | PortalAnswer::ScreenshotWindow { .. }
             | PortalAnswer::ScreenshotBrowserWindow { .. }
+            | PortalAnswer::ScreenshotMarkedUp { .. }
             | PortalAnswer::PickColor { .. }
             | PortalAnswer::Agent { .. }
             | PortalAnswer::Change

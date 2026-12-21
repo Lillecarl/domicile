@@ -196,8 +196,8 @@ window.
 ### A window by its id, or the focus
 
 Every command that acts on a window (`send-shell`, `close-window`,
-`kill-window`, `key`, `type`, `accessibility`, `accessibility-act` and
-`devtools`) takes `--window <id>`, by the id `list-windows` prints. Left out,
+`kill-window`, `key`, `type`, `accessibility`, `accessibility-act`,
+`agent-pipe` and `devtools`) takes `--window <id>`, by the id `list-windows` prints. Left out,
 it acts on the window the keyboard is in. Whoever drives the keyboard decides:
 with `--agent <session>`, that is the window the agent's own keyboard is in,
 never the user's, and a window `--window` names must be one the agent holds,
@@ -232,7 +232,7 @@ the keyboard focus, or replace its text. Clicking runs the element's own
 click, press or activate action, so it works on a window the desk hides. A
 ref of another process is refused.
 
-## `domicile devtools [--agent <session>] [--window <id>] [--view <view>] <method> [params]`
+## `domicile agent-pipe [--agent <session>] [--window <id>] [--view <view>] <method> [params]`
 
 Send one [DevTools Protocol](https://chromedevtools.github.io/devtools-protocol/)
 method to a browser window's page, with its params as a JSON object, and print
@@ -244,23 +244,43 @@ makes the page copy to and paste from that agent's own clipboard, never the
 user's. `domicile mcp` drives browser windows with it.
 
 ```
-$ domicile devtools --window Xy7pQ2mN8vB4cZ1kL6tR9wF3hD5sJ0gE DOM.getContentQuads '{"backendNodeId":42}'
+$ domicile agent-pipe --window Xy7pQ2mN8vB4cZ1kL6tR9wF3hD5sJ0gE DOM.getContentQuads '{"backendNodeId":42}'
 {"quads":[[10,20,110,20,110,40,10,40]]}
 ```
 
 Only the methods an agent needs to read and drive a page go through:
 `Accessibility.getFullAXTree`, `getPartialAXTree` and `queryAXTree`;
 `DOM.focus`, `getBoxModel`, `getContentQuads` and `scrollIntoViewIfNeeded`;
-`Input.dispatchKeyEvent`, `dispatchMouseEvent` and `insertText`; and `Page.captureScreenshot`,
-`getLayoutMetrics`, `getNavigationHistory`, `navigate` (to http and https
-only), `navigateToHistoryEntry` and `reload`. The engine answers its own
+`Input.dispatchKeyEvent`, `dispatchMouseEvent`, `insertText`,
+`synthesizeTapGesture` and `synthesizeScrollGesture` (a tap or a swipe as a
+finger makes it); `Page.captureScreenshot`, `getLayoutMetrics`,
+`getNavigationHistory`, `navigate` (to http and https only),
+`navigateToHistoryEntry` and `reload`; and `Runtime.evaluate`, which runs
+script in the page, never with `userGesture`. The engine answers its own
 methods too: `Domicile.loading` answers `{"loading": true}` from a
 navigation's start until the page stops loading, `Domicile.close` closes the
 window as the shell's close does, and `Domicile.fileChooser` and
 `Domicile.chooseFiles` answer a file chooser an agent opened. Nothing reads cookies or
-storage or runs script. Private windows and native windows are refused, and
+storage directly. A DevTools window is refused, as is an agent's input into
+one. Private windows and native windows are refused, and
 so is navigating or reloading the shell's page. A page
 that does not answer in 10 seconds is refused too.
+
+## `domicile devtools [--window <id>] [--view <view>]`
+
+Open Chrome DevTools, console included, on a page, in a browser window of its
+own. `--window` takes an id `list-windows` prints, or `shell` for the shell's
+page; left out, the window the keyboard is in. `--view` opens it on one of the
+window's views. If DevTools is open for the page, it is focused.
+
+```
+$ domicile devtools --window shell
+```
+
+- No port opens: the command reaches the desktop over its control socket,
+  which only your user can open.
+- Agents never reach it. `domicile mcp` uses `agent-pipe`, and agents can't
+  drive a DevTools window.
 
 ## `domicile screen-record [options]`
 
@@ -786,14 +806,15 @@ Each tool runs a verb and answers what it printed, or its error:
 | `browser_snapshot` | `devtools --window <window> Accessibility.getFullAXTree` once `Domicile.loading` answers the page loaded, then the same for each view the window holds, answered as an outline of the page and each view, one element a line with its ref. A view's refs are `<view>:<element>`. Past 1,500 elements or 40,000 bytes a tree is cut; `from` skips that many elements, `ref` reads one element and what it holds, and `view` one view. For `shell`, then `DOMSnapshot.captureSnapshot` and `list-windows --json`: what the shell marks `data-domicile-private`, and any name or value holding a private window's title or address, reads "(hidden: private window)" |
 | `browser_text` | `devtools --window <window> [--view <view>] Accessibility.getFullAXTree` once `Domicile.loading` answers the page loaded, then `DOMSnapshot.captureSnapshot` for each element's CSS display, answered as plain text: a line for each paragraph, list item and table row, a heading's level in #s, a list item after "- ", and cells split by " \| ", with no refs. An element laid out inline runs on within its line whatever its role. Past 40,000 characters it is cut at a line; `from` skips that many characters. Refused for `shell` |
 | `browser_find` | `devtools --window <window> [--view <view>] Accessibility.getFullAXTree` once `Domicile.loading` answers the page loaded, answered as up to 20 lines, one for each element whose name or value holds any of `query`'s words, whatever their case: its role, up to 200 characters of its text around the words, and its ref. Those holding the most words come first, then those holding the whole query, then in the page's order. Words under 3 characters are left out when the query has a longer one. A text is found as the element it is in. Nothing of a private window is found in `shell` |
-| `browser_click` | `devtools` scrolling the element into view, finding its box, and clicking its middle; or, given `at`, pressing at that point of the page, in `browser_screenshot`'s pixels. Either presses `button`, `count` times, 3 for a triple click, and holds `modifiers`, any of `alt`, `ctrl`, `meta` and `shift`, during the click, as `Input.dispatchMouseEvent`'s `modifiers`, so a Shift-click selects a range. Then `focus-window --agent` on the window, unless it clicked in a view, so `key` and `type_text` type there; when the window can't have the agent's keyboard, the answer says why |
-| `browser_drag` | `devtools` pressing at `from`, moving to `to` in steps, and letting go, holding `modifiers` as `browser_click` does |
-| `browser_scroll` | `devtools` turning the wheel at `at` by `by`, holding `modifiers` as `browser_click` does, so Ctrl zooms |
-| `browser_type` | `devtools` focusing the element, if given a ref, then `Input.insertText`; into a date or time field, which takes no inserted text, a key for each character |
-| `browser_key` | `devtools` pressing and releasing Enter, Tab, Escape, an arrow, another named key, a letter or a digit. Given `modifiers`, each is pressed before the key and released after it, and the key holds them all, as `Input.dispatchKeyEvent`'s `modifiers`, so `a` with `ctrl` selects all. A letter is upper case with Shift held; with Alt, Ctrl or Meta held the key types nothing |
+| `browser_click` | `agent-pipe` scrolling the element into view, finding its box, and clicking its middle; or, given `at`, pressing at that point of the page, in `browser_screenshot`'s pixels. Either presses `button`, `count` times, 3 for a triple click, and holds `modifiers`, any of `alt`, `ctrl`, `meta` and `shift`, during the click, as `Input.dispatchMouseEvent`'s `modifiers`, so a Shift-click selects a range. Then `focus-window --agent` on the window, unless it clicked in a view, so `key` and `type_text` type there; when the window can't have the agent's keyboard, the answer says why |
+| `browser_drag` | `agent-pipe` pressing at `from`, moving to `to` in steps, and letting go, holding `modifiers` as `browser_click` does |
+| `browser_scroll` | `agent-pipe` turning the wheel at `at` by `by`, holding `modifiers` as `browser_click` does, so Ctrl zooms |
+| `browser_type` | `agent-pipe` focusing the element, if given a ref, then `Input.insertText`; into a date or time field, which takes no inserted text, a key for each character |
+| `browser_key` | `agent-pipe` pressing and releasing Enter, Tab, Escape, an arrow, another named key, a letter or a digit. Given `modifiers`, each is pressed before the key and released after it, and the key holds them all, as `Input.dispatchKeyEvent`'s `modifiers`, so `a` with `ctrl` selects all. A letter is upper case with Shift held; with Alt, Ctrl or Meta held the key types nothing |
 | `browser_navigate` | `devtools --window <window> Page.navigate`, then `Domicile.loading` until the page loads |
 | `browser_screenshot` | `devtools --window <window> [--view <view>] Page.captureScreenshot`, answered as a WebP. The engine refuses `shell` while it shows a private window |
 | `browser_choose_files` | `devtools --window <window> [--view <view>] Domicile.chooseFiles` with `paths` or `cancel`: answers the file chooser the agent's press or key opened, which never reaches the shell. `browser_click`, `browser_drag` and `browser_key` ask `Domicile.fileChooser` after and say when the page waits on one |
+| `browser_eval` | `devtools --window <window> [--view <view>] Runtime.evaluate` with `returnByValue` and `awaitPromise`, answered as the value's JSON, or what the script threw. Past 40,000 characters it is cut. With only some windows, only in those; `shell` only with the whole desktop, and refused there while a private window is open |
 | `app_snapshot` | `accessibility --window <window>` |
 | `app_click`, `app_focus`, `app_set_text` | `accessibility-act --window <window> <ref> click\|focus\|set-text <text>` |
 | `ask_for_window` | `ask-for-window --agent <window> <why>` |
@@ -976,7 +997,7 @@ shell.
 ## While locked
 
 `screenshot`, `screen-record`, `send-shell`, `focus-window`, `close-window`,
-`kill-window`, `exec`, `pointer`, `drag`, `scroll`, `key`, `type`, `devtools`, `accessibility`,
+`kill-window`, `exec`, `pointer`, `drag`, `scroll`, `key`, `type`, `agent-pipe`, `devtools`, `accessibility`,
 `accessibility-act`, `agent`, `list-agents`, `stop-agent` and `forget-agent`
 are refused while the desktop is locked, as is adding a `monitor`. `theme`, `sleep-displays`,
 `wake-displays`, `lock`, `inhibit-idle`, `list-displays`, `list-windows`,

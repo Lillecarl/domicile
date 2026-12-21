@@ -113,6 +113,12 @@ domicile dev ./my-desktop/src/shell.tsx
   ([DOMICILE-SCHEME.md](/docs/architecture/DOMICILE-SCHEME.md#dev-server)).
 - The Settings app shows no options for a shell served this way.
 
+### DevTools
+
+`domicile devtools --window shell`, in a terminal inside the desktop, opens
+Chrome DevTools on your shell's page, console included
+([CLI.md](CLI.md#domicile-devtools---window-id---view-view)).
+
 **If your page's renderer dies,** the engine ends with a FATAL line saying
 so, and the supervisor starts it again. That is a bug in Domicile, not
 your shell's to handle: report it with the log

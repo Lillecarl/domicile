@@ -8,7 +8,7 @@
 # The shell (guard-agent-input-keeps-focus.js) draws a browser window whose
 # page (guard-agent-load-and-close-server.py's /slow) the server holds half
 # sent. The guard sends Domicile's own methods to it on the engine's command
-# socket, as `domicile devtools` does, and asserts:
+# socket, as `domicile agent-pipe` does, and asserts:
 #
 #   loading   Domicile.loading answers true while the server holds the page
 #   loaded    and false once the server lets it finish

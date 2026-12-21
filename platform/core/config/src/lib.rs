@@ -497,6 +497,11 @@ impl OutputConfig {
         profile::layout(&self.profiles, connected)
     }
 
+    /// Whether a profile names every display in `connected`, and no other.
+    pub fn matches(&self, connected: &[Connected]) -> bool {
+        profile::matches(&self.profiles, connected)
+    }
+
     /// This config with `overrides` laid over the profile that matches
     /// `connected`, for `domicile configure-display`. See
     /// [`DisplayOverride`].

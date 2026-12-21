@@ -159,11 +159,13 @@ pub enum CliError {
     #[error("{said} is not a JSON object of a DevTools method's params.")]
     NotParams { said: String },
     #[error(
-        "devtools takes a browser window's id, as list-windows prints it, or \
+        "agent-pipe takes a browser window's id, as list-windows prints it, or \
          shell, maybe --view and one of its views, and a DevTools Protocol method \
          such as Accessibility.getFullAXTree."
     )]
     NotDevTools,
+    #[error("devtools --view takes one of the window's views, as list-windows --json lists them.")]
+    NotInspect,
     #[error(
         "accessibility-act takes a native window's id, an element's ref from \
          accessibility, and click, focus or set-text <text>."
@@ -948,7 +950,21 @@ pub fn invocation(args: impl IntoIterator<Item = String>) -> Result<Invocation, 
                     (said, _) => Err(one(&first, "text, quoted", said)),
                 }
             }
-            Verb::DevTooling => {
+            Verb::Inspecting => {
+                let mut args = args.peekable();
+                let window = window_flag(&mut args, &first)?;
+                let view = match args.next_if(|said| said == "--view") {
+                    Some(_) => Some(args.next().ok_or(CliError::NotInspect)?),
+                    None => None,
+                };
+                match args.next() {
+                    None => Ok(Invocation::Ask {
+                        request: Request::OpenDevTools { window, view },
+                    }),
+                    Some(extra) => Err(CliError::Extra { extra, verb: first }),
+                }
+            }
+            Verb::Piping => {
                 let mut args = args.peekable();
                 let agent = agent_flag(&mut args)?;
                 let window = window_flag(&mut args, &first)?;
@@ -1377,8 +1393,10 @@ enum Verb {
     Keying,
     /// `type`, which takes text.
     Typing,
-    /// `devtools`, which takes a window, a method and maybe its params.
-    DevTooling,
+    /// `agent-pipe`, which takes a window, a method and maybe its params.
+    Piping,
+    /// `devtools`, which takes a window and maybe a view.
+    Inspecting,
     /// `agent`, which takes a name.
     Admitting,
     /// `stop-agent`, which takes a session.
@@ -1708,7 +1726,8 @@ fn verb(word: &str) -> Option<Verb> {
         "scroll" => Some(Verb::Scrolling),
         "key" => Some(Verb::Keying),
         "type" => Some(Verb::Typing),
-        "devtools" => Some(Verb::DevTooling),
+        "agent-pipe" => Some(Verb::Piping),
+        "devtools" => Some(Verb::Inspecting),
         "accessibility" => Some(Verb::Reading),
         "accessibility-act" => Some(Verb::Accessing),
         "completions" => Some(Verb::Completing),

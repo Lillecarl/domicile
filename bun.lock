@@ -1581,6 +1581,7 @@
       "name": "@domicile-desktop/manganese-portal-dialog-screenshot",
       "version": "0.0.0",
       "dependencies": {
+        "@cprussin/option-result": "catalog:",
         "@domicile-desktop/manganese-portal-dialog": "workspace:*",
         "@domicile-desktop/sdk": "workspace:*",
         "@domicile-desktop/sdk-component-library": "workspace:*",
@@ -1589,7 +1590,10 @@
       },
       "devDependencies": {
         "@cprussin/tsconfig": "catalog:",
+        "@domicile-desktop/test-support": "workspace:*",
         "@pandacss/preset-panda": "catalog:",
+        "@testing-library/react": "catalog:",
+        "@testing-library/user-event": "catalog:",
         "@types/bun": "catalog:",
         "@types/react": "catalog:",
         "@types/react-dom": "catalog:",

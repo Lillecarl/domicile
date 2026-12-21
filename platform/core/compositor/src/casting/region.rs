@@ -18,6 +18,9 @@ pub struct Screen {
     pub desk: Rect,
     /// Device pixels per logical pixel.
     pub scale: f64,
+    /// The most frames a second a cast of it shows: its refresh rate. A
+    /// frame the monitor never scans out is encode work for nothing.
+    pub framerate: u32,
 }
 
 /// A stream's size and pieces.
@@ -168,12 +171,14 @@ mod tests {
                 display: 1,
                 desk: (0, 0, 1920, 1080),
                 scale: 1.0,
+                framerate: 60,
             },
             Screen {
                 name: "drm-2".into(),
                 display: 2,
                 desk: (1920, 0, 1280, 800),
                 scale: 2.0,
+                framerate: 60,
             },
         ]
     }

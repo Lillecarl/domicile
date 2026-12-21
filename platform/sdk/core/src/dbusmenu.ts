@@ -309,7 +309,7 @@ const unescaped = (written: string): string =>
 const pngOf = (bytes: readonly number[] | undefined): string | undefined =>
   bytes === undefined || bytes.length === 0
     ? undefined
-    : `data:image/png;base64,${btoa(bytes.map((byte) => String.fromCharCode(byte)).join(""))}`;
+    : `data:image/png;base64,${Uint8Array.from(bytes).toBase64()}`;
 
 /** A `v`, as `domicile_host::dbus_json` writes it, read as its value. */
 const variant = <T>(value: z.ZodType<T>) =>

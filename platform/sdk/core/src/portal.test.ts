@@ -1268,6 +1268,11 @@ describe("answerPortalRequest", () => {
       13,
       PortalAnswer.ScreenshotBrowserWindow("1", false),
     );
+    answerPortalRequest(
+      host,
+      18,
+      PortalAnswer.ScreenshotMarkedUp("iVBORw0KGgo=", true),
+    );
     answerPortalRequest(host, 15, PortalAnswer.Agent({ kind: "desk" }, true));
     answerPortalRequest(host, 17, PortalAnswer.Change());
     answerPortalRequest(
@@ -1334,6 +1339,7 @@ describe("answerPortalRequest", () => {
       [11, { kind: "pick_color", x: 5, y: 6 }],
       [12, { copy: true, id: "app-3", kind: "screenshot_window" }],
       [13, { copy: false, id: "1", kind: "screenshot_browser_window" }],
+      [18, { copy: true, kind: "screenshot_marked_up", png: "iVBORw0KGgo=" }],
       [15, { kind: "agent", reach: { type: "desk" }, remember: true }],
       [17, { kind: "change" }],
       [
@@ -1442,6 +1448,36 @@ describe("answerPortalRequest", () => {
           seconds: 60,
           sources: [{ name: "drm-1", type: "monitor" }],
         },
+      ],
+    ]);
+  });
+
+  it("writes a silent cast, and leaves silent out otherwise", () => {
+    const host = new FakeHost();
+    const screen = CastSource.Monitor({
+      description: "",
+      name: "drm-1",
+      size: [1920, 1080],
+    });
+    answerPortalRequest(
+      host,
+      6,
+      PortalAnswer.ScreenCast([screen], undefined, true),
+    );
+    answerPortalRequest(host, 7, PortalAnswer.ScreenCast([screen]));
+
+    expect(host.answers).toEqual([
+      [
+        6,
+        {
+          kind: "screen_cast",
+          silent: true,
+          sources: [{ name: "drm-1", type: "monitor" }],
+        },
+      ],
+      [
+        7,
+        { kind: "screen_cast", sources: [{ name: "drm-1", type: "monitor" }] },
       ],
     ]);
   });

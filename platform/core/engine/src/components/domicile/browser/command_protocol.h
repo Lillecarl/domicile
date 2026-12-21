@@ -506,6 +506,9 @@ inline constexpr char kCloseMethod[] = "Domicile.close";
 
 // The methods `devtools` sends: Chrome DevTools Protocol methods and
 // Domicile's own. Page.navigate goes only to http and https addresses.
+// Runtime.evaluate runs an agent's script in the page: `domicile mcp` sends
+// it only for a window the user let the agent reach, the shell's page only
+// with the whole desk, which runs any program anyway.
 inline constexpr std::string_view kDevToolsMethods[] = {
     kChooseFilesMethod,
     kCloseMethod,
@@ -522,13 +525,25 @@ inline constexpr std::string_view kDevToolsMethods[] = {
     "Input.dispatchKeyEvent",
     "Input.dispatchMouseEvent",
     "Input.insertText",
+    // A whole gesture each: `devtools` sends every method on a session of its
+    // own, and Input.dispatchTouchEvent needs its touchStart on the same one.
+    "Input.synthesizeScrollGesture",
+    "Input.synthesizeTapGesture",
     "Page.captureScreenshot",
     "Page.getLayoutMetrics",
     "Page.getNavigationHistory",
     "Page.navigate",
     "Page.navigateToHistoryEntry",
     "Page.reload",
+    "Runtime.evaluate",
 };
+
+// Whether `devtools` sending `method` with `params` can give a page user
+// activation, which lets it open a file chooser or use the clipboard: a press,
+// a key, a tap or a swipe. A tap and a swipe are whole gestures and carry no
+// `type`. A swipe counts too, since its touch sequence is the page's to read.
+bool GivesUserActivation(std::string_view method,
+                         const base::DictValue& params);
 
 // Runs once with a `devtools` method's result, or why there is none: no such
 // window, a private one, or the method's own error.
@@ -544,6 +559,18 @@ using SendDevTools =
                            const std::string& method,
                            base::DictValue params,
                            DevToolsAnswered answered)>;
+
+// Runs once with the id of the browser window DevTools is open in, or why it
+// isn't.
+using DevToolsOpened =
+    base::OnceCallback<void(base::expected<std::string, std::string> window)>;
+
+// Carries out `open_devtools`: opens Chrome DevTools for the user, in a
+// browser window of its own, on browser window `window`'s page, or the
+// shell's page for "shell". Focuses that DevTools window instead when
+// one is open for the page. Runs `opened` once, possibly after returning.
+using OpenDevToolsFor =
+    base::FunctionRef<void(const std::string& window, DevToolsOpened opened)>;
 
 // A browser window as the user has it now, for `browser_windows`.
 struct BrowserWindowLayout {
@@ -603,6 +630,7 @@ struct CommandActions {
   ClearSiteData clear_site_data;
   DisableWhileTyping disable_while_typing;
   SendDevTools send_devtools;
+  OpenDevToolsFor open_devtools;
   SetLogLevels set_log_levels;
   ListBrowserWindowLayouts list_browser_windows;
   FindPrivateAreas find_private_areas;
@@ -614,8 +642,8 @@ using CommandReply = base::OnceCallback<void(std::string)>;
 // Answers one request line (without its newline). `reply` runs once: before
 // this returns, except for `load_shell`, `run_app`, `open_url`,
 // `load_unpacked`, `browser_profiles`, `site_privacy`, `history`, `visits`, `delete_history`,
-// `clear_browsing_data`, `site_data`, `clear_site_data`, `devtools` and
-// `private_areas`, which
+// `clear_browsing_data`, `site_data`, `clear_site_data`, `devtools`,
+// `open_devtools` and `private_areas`, which
 // answer once their action is done.
 void AnswerCommand(std::string_view line,
                    const CommandActions& actions,

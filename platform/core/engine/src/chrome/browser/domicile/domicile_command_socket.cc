@@ -27,6 +27,7 @@
 #include "chrome/browser/domicile/domicile_agent_devtools.h"
 #include "chrome/browser/domicile/domicile_browser_profiles.h"
 #include "chrome/browser/domicile/domicile_browser_windows.h"
+#include "chrome/browser/domicile/domicile_devtools.h"
 #include "chrome/browser/domicile/domicile_extension_installer.h"
 #include "chrome/browser/domicile/domicile_extension_settings.h"
 #include "chrome/browser/domicile/domicile_history.h"
@@ -839,6 +840,7 @@ void AnswerOnUIThread(const std::string& line, CommandReply reply) {
                  .clear_site_data = &ClearShellSiteData,
                  .disable_while_typing = &DisableTouchpadsWhileTyping,
                  .send_devtools = &SendDevToolsToBrowserWindow,
+                 .open_devtools = &OpenDevToolsOn,
                  .set_log_levels = &SetEngineLogLevels,
                  .list_browser_windows = &ListDeskBrowserWindows,
                  .find_private_areas = &FindShellPrivateAreas},

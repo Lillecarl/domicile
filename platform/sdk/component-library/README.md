@@ -66,6 +66,7 @@ Each export is `@domicile-desktop/sdk-component-library/<name>`.
 | `TabRail` | Vertical tab rail with brand slot, footer and collapse. |
 | `Textarea` | Auto-sizing textarea with a resize handle. |
 | `Toaster` | Stack of toasts in a corner. The caller renders each card. |
+| `ToggleGroup` | Pressed buttons that pick one of a few options, as words or color swatches; pressing the pressed one clears it. |
 | `Tooltip` | Short label shown while the pointer rests on its trigger. `TooltipGroup` around several, such as a strip's tabs, opens the next one at once while one is open. |
 | `ThemeProvider` | Light/dark theme state. Sets `data-theme` on `<html>`. |
 | `ThemeSwitch` | Button that flips the theme. |

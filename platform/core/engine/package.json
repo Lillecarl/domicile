@@ -364,6 +364,7 @@
         "scripts/guard-webview-file-chooser.js": 1,
         "scripts/guard-webview-find.js": 1,
         "scripts/guard-webview-framing.js": 1,
+        "scripts/guard-webview-frozen.js": 1,
         "scripts/guard-webview-fullscreen.js": 1,
         "scripts/guard-webview-hidden-theme.js": 1,
         "scripts/guard-webview-hidden.js": 1,

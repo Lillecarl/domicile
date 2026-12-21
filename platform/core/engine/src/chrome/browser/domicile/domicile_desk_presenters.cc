@@ -9,12 +9,14 @@
 #include <vector>
 
 #include "base/logging.h"
+#include "base/time/time.h"
 #include "components/domicile/browser/desk_geometry.h"
 #include "content/public/browser/domicile_desk.h"
 #include "content/public/browser/web_contents.h"
 #include "ui/aura/client/window_types.h"
 #include "ui/aura/window.h"
 #include "ui/aura/window_tree_host.h"
+#include "ui/compositor/compositor.h"
 #include "ui/compositor/layer.h"
 #include "ui/views/widget/widget.h"
 
@@ -97,8 +99,16 @@ void DeskPresenters::Present(content::WebContents* page,
     }
     Presenter& presenter = **found;
     presenter.page = wanted.page;
-    presenter.widget->GetNativeWindow()->GetHost()->SetBoundsInPixels(
-        wanted.pixels);
+    aura::WindowTreeHost* host = presenter.widget->GetNativeWindow()->GetHost();
+    host->SetBoundsInPixels(wanted.pixels);
+    if (wanted.refresh_hz > 0) {
+      // A display no CRTC drives, such as a cast's virtual monitor, sends no
+      // presentation feedback, so viz paces its window at its 60 Hz default,
+      // and a capture of a 15 Hz monitor takes 30 frames a second. A driven
+      // display's page flips replace these parameters with the real ones.
+      host->compositor()->SetDisplayVSyncParameters(
+          base::TimeTicks(), base::Seconds(1.0 / wanted.refresh_hz));
+    }
     if (presenter.mirror == nullptr || !presenter.mirror->Mirrors(page)) {
       presenter.mirror.reset();
       presenter.mirror = content::MirrorDomicileDeskPage(page);

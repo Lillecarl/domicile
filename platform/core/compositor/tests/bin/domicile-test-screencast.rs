@@ -111,6 +111,7 @@ fn run(socket: &Path, wanted: &Wanted) -> Result<(), String> {
                 sources: vec![pick],
                 microphone: None,
                 seconds: None,
+                silent: false,
             },
         })
         .map_err(|why| why.to_string())?;

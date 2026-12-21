@@ -286,6 +286,12 @@ pub type AskingForAWindow<'a> = &'a dyn Fn(u32, &str, &str) -> Result<(), String
 pub type SendDevTools<'a> =
     &'a dyn Fn(&str, Option<u32>, &str, &serde_json::Value) -> Result<serde_json::Value, String>;
 
+/// Opens Chrome DevTools for the user on a browser window's page, by its id in
+/// the engine, or the shell's page.
+///
+/// [`crate::command_socket::open_devtools`] in a desktop; a closure in tests.
+pub type OpenDevTools<'a> = &'a dyn Fn(&str) -> Result<(), String>;
+
 /// Asks the compositor to change how a monitor is set up.
 ///
 /// [`crate::compositor_socket::configure_display`] in a desktop; a closure in
@@ -435,6 +441,7 @@ pub struct Desktop<'a> {
     pub emulate: Emulating<'a>,
     pub ask_for_window: AskingForAWindow<'a>,
     pub devtools: SendDevTools<'a>,
+    pub open_devtools: OpenDevTools<'a>,
     pub configure_display: ConfiguringDisplays<'a>,
     pub log_levels: ReadingLogLevels<'a>,
     pub set_log_levels: SettingLogLevels<'a>,
@@ -841,6 +848,14 @@ pub fn answer(line: &str, desktop: &Desktop) -> String {
             Ok(result) => Response::DevTools { result },
             Err(why) => Response::Refused { why },
         }),
+        Ok(Request::OpenDevTools { window, view }) => {
+            to_line(
+                &match inspected(desktop, window.as_deref(), view.as_deref()) {
+                    Ok(()) => Response::Done,
+                    Err(why) => Response::Refused { why },
+                },
+            )
+        }
         Ok(Request::ConfigureDisplay { display, change }) => {
             to_line(&match (desktop.configure_display)(&display, &change) {
                 Ok(()) => Response::Done,
@@ -1162,8 +1177,8 @@ fn powered(power: DisplayPower, display: Option<String>, set: PowerDisplays) -> 
 
 /// Sends `method` to the browser window `domicile list-windows` lists as
 /// `window`, or to its view `view`, or to the shell's own page as window
-/// [`SHELL_WINDOW`], while the desktop is unlocked. A listed window must be
-/// neither native nor private.
+/// [`SHELL_WINDOW`], while the desktop is unlocked. A listed window must not be
+/// private.
 fn driven(
     desktop: &Desktop,
     window: Option<&str>,
@@ -1172,6 +1187,41 @@ fn driven(
     method: &str,
     params: &serde_json::Value,
 ) -> Result<serde_json::Value, String> {
+    let page = engine_page(desktop, window, agent, view)?;
+    if page.private {
+        return Err(format!(
+            "window {} is private, and agents do not drive private windows",
+            page.window
+        ));
+    }
+    (desktop.devtools)(&page.id, agent, method, params)
+}
+
+/// Opens Chrome DevTools for the user on the page [`engine_page`] finds for
+/// `window` and `view`, while the desktop is unlocked.
+fn inspected(desktop: &Desktop, window: Option<&str>, view: Option<&str>) -> Result<(), String> {
+    (desktop.open_devtools)(&engine_page(desktop, window, None, view)?.id)
+}
+
+/// A page DevTools reaches: a browser window's, a view's or the shell's.
+struct EnginePage {
+    /// The window as `list-windows` lists it, or [`SHELL_WINDOW`].
+    window: String,
+    /// Its id in the engine, or [`SHELL_WINDOW`].
+    id: String,
+    private: bool,
+}
+
+/// The page of the browser window `domicile list-windows` lists as `window`,
+/// or of its view `view`, or the shell's own page as window [`SHELL_WINDOW`],
+/// while the desktop is unlocked. Without `window`, the window `agent`'s
+/// keyboard is in, or the user's.
+fn engine_page(
+    desktop: &Desktop,
+    window: Option<&str>,
+    agent: Option<u32>,
+    view: Option<&str>,
+) -> Result<EnginePage, String> {
     if (desktop.status)()?.locked {
         return Err("the desktop is locked".to_string());
     }
@@ -1181,12 +1231,15 @@ fn driven(
             .id
             .clone(),
     };
-    let window = window.as_str();
     // Not a window list-windows lists: the engine answers it with the shell's
     // own page.
     if window == SHELL_WINDOW {
         return match view {
-            None => (desktop.devtools)(SHELL_WINDOW, agent, method, params),
+            None => Ok(EnginePage {
+                window: window.clone(),
+                id: window,
+                private: false,
+            }),
             Some(_) => Err(
                 "the shell holds no views; list-windows lists browser windows' views".to_string(),
             ),
@@ -1197,28 +1250,32 @@ fn driven(
         .iter()
         .find(|listed| listed.id == window)
         .ok_or_else(|| format!("there is no window {window}; list-windows lists them"))?;
-    if listed.private {
-        return Err(format!(
-            "window {window} is private, and agents do not drive private windows"
-        ));
-    }
-    match (&listed.kind, &listed.engine_id) {
+    let id = match (&listed.kind, &listed.engine_id) {
         (WindowKind::Browser, Some(engine_id)) => match view {
-            None => (desktop.devtools)(engine_id, agent, method, params),
-            Some(view) if listed.views.iter().any(|held| held.id == view) => {
-                (desktop.devtools)(view, agent, method, params)
+            None => engine_id.clone(),
+            Some(view) if listed.views.iter().any(|held| held.id == view) => view.to_string(),
+            Some(view) => {
+                return Err(format!(
+                    "window {window} holds no view {view}; list-windows lists its views"
+                ))
             }
-            Some(view) => Err(format!(
-                "window {window} holds no view {view}; list-windows lists its views"
-            )),
         },
-        (WindowKind::Browser, None) => Err(format!(
-            "the compositor listed browser window {window} without its id in the engine"
-        )),
-        (WindowKind::Native, _) => Err(format!(
-            "window {window} is a native window; devtools drives browser windows"
-        )),
-    }
+        (WindowKind::Browser, None) => {
+            return Err(format!(
+                "the compositor listed browser window {window} without its id in the engine"
+            ))
+        }
+        (WindowKind::Native, _) => {
+            return Err(format!(
+                "window {window} is a native window; DevTools reaches browser windows"
+            ))
+        }
+    };
+    Ok(EnginePage {
+        id,
+        private: listed.private,
+        window,
+    })
 }
 
 /// Carries out `to` with `set`. A toggle asks first, since the engine keeps the

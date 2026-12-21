@@ -641,6 +641,7 @@ const wireAnswer = (answer: PortalAnswer): WireAnswer => {
               },
             }),
         ...(answer.seconds === undefined ? {} : { seconds: answer.seconds }),
+        ...(answer.silent ? { silent: true } : {}),
         sources: answer.sources.map((source) => wireSource(source)),
       };
     case PortalAnswerKind.Stop:
@@ -696,6 +697,12 @@ const wireAnswer = (answer: PortalAnswer): WireAnswer => {
         copy: answer.copy,
         id: answer.id,
         kind: "screenshot_browser_window",
+      };
+    case PortalAnswerKind.ScreenshotMarkedUp:
+      return {
+        copy: answer.copy,
+        kind: "screenshot_marked_up",
+        png: answer.png,
       };
     case PortalAnswerKind.PickColor:
       return { kind: "pick_color", x: answer.at.x, y: answer.at.y };

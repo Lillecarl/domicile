@@ -235,28 +235,8 @@ impl Asked {
                 }
             },
             PortalAnswer::Canceled => (1, HashMap::new()),
-            PortalAnswer::Access
-            | PortalAnswer::AppChooser { .. }
-            | PortalAnswer::RemoteDesktop { .. }
-            | PortalAnswer::InputCapture
-            | PortalAnswer::ScreenCast { .. }
-            | PortalAnswer::Print { .. }
-            | PortalAnswer::SaveToPdf { .. }
-            | PortalAnswer::Stop
-            | PortalAnswer::Pause
-            | PortalAnswer::Resume
-            | PortalAnswer::Discard
-            | PortalAnswer::DynamicLauncher { .. }
-            | PortalAnswer::GlobalShortcuts { .. }
-            | PortalAnswer::Screenshot { .. }
-            | PortalAnswer::ScreenshotWindow { .. }
-            | PortalAnswer::ScreenshotBrowserWindow { .. }
-            | PortalAnswer::PickColor { .. }
-            | PortalAnswer::Agent { .. }
-            | PortalAnswer::Change
-            | PortalAnswer::Pressed
-            | PortalAnswer::Released
-            | PortalAnswer::Refused => (2, HashMap::new()),
+            // The queue takes no other kind's answer; see `PortalKind::accepts`.
+            _ => (2, HashMap::new()),
         }
     }
 

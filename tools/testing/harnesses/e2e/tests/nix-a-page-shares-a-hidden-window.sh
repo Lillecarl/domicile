@@ -17,7 +17,7 @@
 #   shared twice more while each share before is live, as lyra's engine
 #   crashed doing.
 # - The pick: the radio for the window and Share, in the shell's picker,
-#   clicked through `domicile devtools --window shell`.
+#   clicked through `domicile agent-pipe --window shell`.
 set -u
 ROOT="$(cd "$(dirname "$0")/../../../../.." && pwd)"
 # shellcheck source=tools/testing/harnesses/e2e/lib/harness.sh
@@ -303,20 +303,20 @@ passed "a window is up, hidden behind another's tab"
 # shell page's CSS pixels, or nothing.
 spot() { # role name
   local node
-  node="$("$D" devtools --window shell Accessibility.getFullAXTree '{}' 2>/dev/null |
+  node="$("$D" agent-pipe --window shell Accessibility.getFullAXTree '{}' 2>/dev/null |
     "$JQ" --arg role "$1" --arg name "$2" 'first(.nodes[] | select(.ignored != true) |
       select(.role.value == $role and ((.name.value // "") | contains($name))) |
       .backendDOMNodeId) // empty')"
   [ -n "$node" ] || return 1
-  "$D" devtools --window shell DOM.getContentQuads "{\"backendNodeId\":$node}" |
+  "$D" agent-pipe --window shell DOM.getContentQuads "{\"backendNodeId\":$node}" |
     "$JQ" -r '.quads[0] | "\((.[0] + .[4]) / 2) \((.[1] + .[5]) / 2)"'
 }
 click() { # x y
-  "$D" devtools --window shell Input.dispatchMouseEvent \
+  "$D" agent-pipe --window shell Input.dispatchMouseEvent \
     "{\"type\":\"mouseMoved\",\"x\":$1,\"y\":$2}" >/dev/null &&
-  "$D" devtools --window shell Input.dispatchMouseEvent \
+  "$D" agent-pipe --window shell Input.dispatchMouseEvent \
     "{\"type\":\"mousePressed\",\"x\":$1,\"y\":$2,\"button\":\"left\",\"buttons\":1,\"clickCount\":1}" >/dev/null &&
-  "$D" devtools --window shell Input.dispatchMouseEvent \
+  "$D" agent-pipe --window shell Input.dispatchMouseEvent \
     "{\"type\":\"mouseReleased\",\"x\":$1,\"y\":$2,\"button\":\"left\",\"buttons\":0,\"clickCount\":1}" >/dev/null
 }
 
@@ -329,7 +329,7 @@ pick() {
     sleep 0.5
   done
   [ -n "$at" ] || fail "FAIL: the share picker never offered the hidden window" \
-    "  The shell's radios: $("$D" devtools --window shell Accessibility.getFullAXTree '{}' 2>/dev/null |
+    "  The shell's radios: $("$D" agent-pipe --window shell Accessibility.getFullAXTree '{}' 2>/dev/null |
       "$JQ" -c '[.nodes[] | select(.role.value == "radio") | .name.value]')"
   # shellcheck disable=SC2086 # "x y"
   click $at || fail "FAIL: the click on the window's choice did not go through"
@@ -352,7 +352,7 @@ pick() {
 # check when the shell's tree cannot be read, rather than taking that for gone.
 picker_gone() {
   local tree
-  tree="$("$D" devtools --window shell Accessibility.getFullAXTree '{}')" ||
+  tree="$("$D" agent-pipe --window shell Accessibility.getFullAXTree '{}')" ||
     fail "FAIL: the shell's accessibility tree could not be read"
   "$JQ" -e 'all(.nodes[]; .ignored == true or .role.value != "radio" or
     ((.name.value // "") | contains("Hidden") | not))' <<<"$tree" >/dev/null
@@ -367,7 +367,7 @@ passed "picked the hidden window in the share picker"
 
 wait_for_title "shared \|refused" 60 ||
   fail "FAIL: the sharer never got a frame. Windows: $(titles | tr '\n' '|')" \
-    "  The shell's buttons and radios now (a picker up again?): $("$D" devtools --window shell \
+    "  The shell's buttons and radios now (a picker up again?): $("$D" agent-pipe --window shell \
       Accessibility.getFullAXTree '{}' 2>/dev/null |
       "$JQ" -c '[.nodes[] | select(.ignored != true) |
         select(.role.value == "radio" or .role.value == "button") | .name.value]')"
@@ -415,7 +415,7 @@ SHARER="$(id_of shared)"
 for number in 2 3; do
   # The page's button is below its 200 px top.
   for type in mousePressed mouseReleased; do
-    "$D" devtools --window "$SHARER" Input.dispatchMouseEvent \
+    "$D" agent-pipe --window "$SHARER" Input.dispatchMouseEvent \
       "{\"type\":\"$type\",\"x\":10,\"y\":210,\"button\":\"left\",\"clickCount\":1}" >/dev/null ||
       fail "FAIL: the click on the sharer's Share again did not go through"
   done

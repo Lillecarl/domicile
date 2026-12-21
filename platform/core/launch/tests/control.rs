@@ -1755,6 +1755,7 @@ fn nothing_dialed() -> Desktop<'static> {
         emulate: &|_, _| panic!("only emulate sends input"),
         ask_for_window: &|_, _, _| panic!("only ask_for_window asks for a window"),
         devtools: &|_, _, _, _| panic!("only devtools sends DevTools methods"),
+        open_devtools: &|_| panic!("only open_devtools opens DevTools"),
         configure_display: &|_, _| panic!("only configure_display configures a display"),
         log_levels: &|| panic!("only the log level requests read the log levels"),
         set_log_levels: &|_| panic!("only the log level requests set log levels"),
@@ -2261,6 +2262,63 @@ fn devtools_refuses_a_window_it_does_not_drive_saying_why() {
             other => panic!("{window} was not refused: {other:?}"),
         }
     }
+}
+
+/// The user's own DevTools reaches what the agent pipe refuses: their private
+/// windows.
+#[test]
+fn open_devtools_opens_devtools_on_a_page_by_its_listed_id() {
+    for (request, page) in [
+        ("{\"type\":\"open_devtools\",\"window\":\"Xy7pQ2mN8vB4cZ1kL6tR9wF3hD5sJ0gE\"}", "3"),
+        ("{\"type\":\"open_devtools\",\"window\":\"Xy7pQ2mN8vB4cZ1kL6tR9wF3hD5sJ0gE\",\"view\":\"9\"}", "9"),
+        ("{\"type\":\"open_devtools\",\"window\":\"aU2iO9pE4rT7yW1qZ5xC8vB3nM6lK0jH\"}", "7"),
+        ("{\"type\":\"open_devtools\",\"window\":\"shell\"}", "shell"),
+    ] {
+        let opened = RefCell::new(Vec::new());
+        assert_eq!(
+            reply_to(
+                request,
+                &Desktop {
+                    windows: &three_windows,
+                    status: &|| status(false),
+                    open_devtools: &|id| {
+                        opened.borrow_mut().push(id.to_string());
+                        Ok(())
+                    },
+                    ..nothing_dialed()
+                },
+            ),
+            Response::Done,
+            "{request}"
+        );
+        assert_eq!(opened.into_inner(), vec![page.to_string()], "{request}");
+    }
+}
+
+#[test]
+fn open_devtools_refuses_a_native_window_and_a_locked_desktop() {
+    let refused = |request: &str, locked| match reply_to(
+        request,
+        &Desktop {
+            windows: &three_windows,
+            status: &|| status(locked),
+            ..nothing_dialed()
+        },
+    ) {
+        Response::Refused { why } => why,
+        other => panic!("{request} was not refused: {other:?}"),
+    };
+    assert_eq!(
+        refused(
+            "{\"type\":\"open_devtools\",\"window\":\"kD3mQ7nW1zT5yB8vC2xF6hJ9pL4sR0gA\"}",
+            false
+        ),
+        "window kD3mQ7nW1zT5yB8vC2xF6hJ9pL4sR0gA is a native window; DevTools reaches browser windows"
+    );
+    assert_eq!(
+        refused("{\"type\":\"open_devtools\",\"window\":\"shell\"}", true),
+        "the desktop is locked"
+    );
 }
 
 #[test]

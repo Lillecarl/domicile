@@ -3225,6 +3225,7 @@ void WebViewGuest::PrimaryPageChanged(content::Page& page) {
   ReportFavicon(GURL());
   ReportDescription(std::string());
   ReportSitePermissions();
+  given_captures_.Clear();
 }
 
 namespace {
@@ -3466,7 +3467,23 @@ void WebViewGuest::RequestMediaAccessPermission(
         web_contents, request, std::move(callback));
     return;
   }
-  Media().Request(*web_contents, request, std::move(callback));
+  // The guest keeps what the shell gave this page until the page changes;
+  // see GivenCaptures.
+  Media().Request(
+      *web_contents, request,
+      base::BindOnce(
+          [](base::WeakPtr<WebViewGuest> guest, uint64_t page,
+             const url::Origin& origin, content::MediaResponseCallback callback,
+             const blink::mojom::StreamDevicesSet& devices,
+             blink::mojom::MediaStreamRequestResult result,
+             std::unique_ptr<content::MediaStreamUI> ui) {
+            if (guest) {
+              guest->given_captures_.Answered(page, origin, devices, result);
+            }
+            std::move(callback).Run(devices, result, std::move(ui));
+          },
+          GetWeakPtr(), given_captures_.page(), request.url_origin,
+          std::move(callback)));
 }
 
 std::optional<std::string> WebViewGuest::NamedWindowSource(
@@ -3490,7 +3507,8 @@ bool WebViewGuest::CheckMediaAccessPermission(
     content::RenderFrameHost* render_frame_host,
     const url::Origin& security_origin,
     blink::mojom::MediaStreamType type) {
-  return Media().Check(*render_frame_host, security_origin, type);
+  return given_captures_.Gave(security_origin, type) ||
+         Media().Check(*render_frame_host, security_origin, type);
 }
 
 void WebViewGuest::ReportZoom() {

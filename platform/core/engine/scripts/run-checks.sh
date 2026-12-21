@@ -60,6 +60,7 @@ TOGETHER=(
   guard-shell-hmr
   guard-webview-scale-animation
   guard-shell-crash
+  guard-shell-oom-score
   guard-webview-context-menu
   guard-webview-spellcheck
   guard-webview-reshown-tiles
@@ -86,6 +87,7 @@ TOGETHER=(
   guard-webview-keyboard
   guard-webview-history
   guard-webview-hidden
+  guard-webview-frozen
   guard-extension-tray
   guard-webview-history-menu
   guard-ad-blocking

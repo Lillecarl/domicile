@@ -257,6 +257,8 @@ struct Cast {
     cursor: CursorMode,
     format: Option<StreamFormat>,
     pacing: Option<Pacing<BufferId>>,
+    /// The most frames a second the consumer takes.
+    framerate: u32,
     targets: HashMap<BufferId, Target>,
     filling: bool,
     /// The size last asked of PipeWire, so a resize is asked once.
@@ -344,6 +346,7 @@ impl Streams {
                 most_pixels,
                 cursor,
                 consumer,
+                silent,
                 listener,
             } => {
                 if consumer == Consumer::Client {
@@ -367,6 +370,7 @@ impl Streams {
                     cursor,
                     listener,
                     process,
+                    silent,
                     |app_id| window(app_id).is_some(),
                     capturer,
                 );
@@ -488,6 +492,7 @@ impl Streams {
         cursor: CursorMode,
         mut listener: Listener,
         process: Option<u32>,
+        silent: bool,
         window_open: impl Fn(&str) -> bool,
         capturer: Option<&mut (dyn Capturer + 'static)>,
     ) {
@@ -502,7 +507,7 @@ impl Streams {
                 return;
             }
         };
-        let heard = heard(&shows, process, self.clients.contains(&stream));
+        let heard = heard(&shows, process, silent);
         let size = match (&shows, part) {
             // Asks again with the first frame if the window is now smaller.
             (Shows::Window(_) | Shows::BrowserWindow(_), Some((_, _, width, height))) => {
@@ -543,6 +548,7 @@ impl Streams {
                 cursor,
                 format: None,
                 pacing: None,
+                framerate: MAX_FRAMERATE,
                 targets: HashMap::new(),
                 filling: false,
                 asked: size,
@@ -810,12 +816,8 @@ impl Streams {
         capturer: &mut (dyn Capturer + 'static),
     ) -> Result<(Rect, Layout), String> {
         let layout = region::layout(desk, &self.screens, None).map_err(|why| why.to_string())?;
-        self.captures.show(
-            stream,
-            &self.capture_sizes(&layout),
-            MAX_FRAMERATE,
-            capturer,
-        )?;
+        self.captures
+            .show(stream, &self.capture_sizes(&layout), capturer)?;
         Ok((desk, layout))
     }
 
@@ -937,12 +939,8 @@ impl Streams {
         let layout =
             region::layout(target, &self.screens, most_pixels).map_err(|why| why.to_string())?;
         let capturer = capturer.ok_or("no engine is connected to capture the desktop")?;
-        self.captures.show(
-            stream,
-            &self.capture_sizes(&layout),
-            MAX_FRAMERATE,
-            capturer,
-        )?;
+        self.captures
+            .show(stream, &self.capture_sizes(&layout), capturer)?;
         Ok(Shows::Desk {
             monitor,
             target,
@@ -951,8 +949,8 @@ impl Streams {
         })
     }
 
-    /// Each display `layout` draws from, at its mode size.
-    fn capture_sizes(&self, layout: &Layout) -> Vec<(i64, (u32, u32))> {
+    /// Each display `layout` draws from, at its mode size and refresh.
+    fn capture_sizes(&self, layout: &Layout) -> Vec<(i64, (u32, u32), u32)> {
         layout
             .pieces
             .iter()
@@ -961,7 +959,7 @@ impl Streams {
                     .screens
                     .iter()
                     .find(|screen| screen.display == piece.display)?;
-                Some((piece.display, capture_size(screen)))
+                Some((piece.display, capture_size(screen), screen.framerate))
             })
             .collect()
     }
@@ -1009,9 +1007,11 @@ impl Streams {
                 capturer.as_deref_mut(),
             ) {
                 Ok(shows) => {
+                    let most = shows_framerate(&shows, &self.screens);
                     let cast = self.casts.get_mut(&stream).expect("listed above");
                     cast.shows = shows;
                     if let Some(pacing) = cast.pacing.as_mut() {
+                        pacing.set_framerate(cast.framerate.min(most));
                         let (width, height) = cast.asked;
                         pacing.damaged(&[(0, 0, width as i32, height as i32)]);
                     }
@@ -1050,7 +1050,9 @@ impl Streams {
                 framerate,
             } => {
                 if let Some(cast) = self.casts.get_mut(&stream) {
-                    let mut pacing = Pacing::new(framerate);
+                    let most = shows_framerate(&cast.shows, &self.screens);
+                    let mut pacing = Pacing::new(framerate.min(most));
+                    cast.framerate = framerate;
                     // The consumer has no frame yet: the first is owed.
                     pacing.damaged(&[(0, 0, format.size.0 as i32, format.size.1 as i32)]);
                     cast.format = Some(format);
@@ -2058,6 +2060,32 @@ fn page_size(content: Rect) -> (u32, u32) {
     (content.2 as u32, content.3 as u32)
 }
 
+/// The most frames a second `layout` takes: the fastest refresh among the
+/// monitors it draws from. A cast whose monitor was just unplugged still
+/// holds its layout until PipeWire ends it, so a monitor no longer listed
+/// counts for nothing, and a layout left with none takes `MAX_FRAMERATE`.
+fn most_framerate(layout: &Layout, screens: &[Screen]) -> u32 {
+    layout
+        .pieces
+        .iter()
+        .filter_map(|piece| {
+            screens
+                .iter()
+                .find(|screen| screen.display == piece.display)
+                .map(|screen| screen.framerate)
+        })
+        .max()
+        .unwrap_or(MAX_FRAMERATE)
+}
+
+/// The most frames a second a cast of `shows` takes. A window paces itself.
+fn shows_framerate(shows: &Shows, screens: &[Screen]) -> u32 {
+    match shows {
+        Shows::Desk { layout, .. } => most_framerate(layout, screens),
+        Shows::Window(_) | Shows::BrowserWindow(_) => MAX_FRAMERATE,
+    }
+}
+
 /// The size of a screen's capture: its logical size at its density, upright.
 fn capture_size(screen: &Screen) -> (u32, u32) {
     (
@@ -2364,11 +2392,12 @@ fn fill(
 }
 
 /// Whose sound a cast of `shows` carries: a window's client `process`'s, or
-/// every app's for the desk. A Wayland capture `client` carries none, and a
-/// browser window's page sound is the engine's own.
-fn heard(shows: &Shows, process: Option<u32>, client: bool) -> Option<Heard> {
+/// every app's for the desk. A `silent` cast, such as a Wayland capture
+/// client's, carries none, and a browser window's page sound is the engine's
+/// own.
+fn heard(shows: &Shows, process: Option<u32>, silent: bool) -> Option<Heard> {
     match shows {
-        _ if client => None,
+        _ if silent => None,
         Shows::Window(id) => process.map(|process| Heard::Window {
             id: id.clone(),
             process,
@@ -2397,15 +2426,15 @@ mod tests {
     use smithay::utils::Transform;
 
     use super::{
-        compose, cut, damage_in_view, density, heard, view, Cast, Committed, EnginePointer,
-        Remapped, Shot, Shows, Streams,
+        compose, cut, damage_in_view, density, heard, most_framerate, view, Cast, Committed,
+        EnginePointer, Layout, Remapped, Shot, Shows, Streams,
     };
     use crate::buffer_transform::Sampled;
     use crate::casting::captures::Capturer;
     use crate::casting::cursor::Sprite;
     use crate::casting::gpu::{FillError, Snapshot};
     use crate::casting::memory::Mapping;
-    use crate::casting::negotiation::Pixel;
+    use crate::casting::negotiation::{Pixel, MAX_FRAMERATE};
     use crate::casting::producer::{BufferId, StreamFormat, Target, ToPipewire, ToWayland};
     use crate::casting::region;
     use crate::casting::region::Screen;
@@ -2427,6 +2456,7 @@ mod tests {
     struct Engine {
         started: Vec<i64>,
         sizes: Vec<(u32, u32)>,
+        framerates: Vec<u32>,
         browser_windows: Vec<String>,
         stopped: Vec<CaptureId>,
         released: Vec<(CaptureId, u64)>,
@@ -2437,9 +2467,15 @@ mod tests {
     const BROWSER_WINDOW: CaptureId = 100;
 
     impl Capturer for Engine {
-        fn start(&mut self, display: i64, size: (u32, u32), _: u32) -> Result<CaptureId, String> {
+        fn start(
+            &mut self,
+            display: i64,
+            size: (u32, u32),
+            framerate: u32,
+        ) -> Result<CaptureId, String> {
             self.started.push(display);
             self.sizes.push(size);
+            self.framerates.push(framerate);
             Ok(display as CaptureId)
         }
         fn start_browser_window(&mut self, window: &str, _: u32) -> Result<CaptureId, String> {
@@ -2466,14 +2502,115 @@ mod tests {
                 display: 1,
                 desk: (0, 0, 1, 1),
                 scale: 1.0,
+                framerate: 60,
             },
             Screen {
                 name: "drm-2".into(),
                 display: 2,
                 desk: (1, 0, 1, 1),
                 scale: 2.0,
+                framerate: 60,
             },
         ]
+    }
+
+    #[test]
+    fn a_layout_whose_monitor_left_takes_the_most_framerate() {
+        let piece = |display| region::Piece {
+            display,
+            from: (0, 0, 1, 1),
+            to: (0, 0, 1, 1),
+        };
+        let layout = |pieces| Layout {
+            size: (1, 1),
+            pieces,
+        };
+        let mut listed = screens();
+        listed[1].framerate = 144;
+        assert_eq!(
+            most_framerate(&layout(vec![piece(1), piece(2)]), &listed),
+            144
+        );
+        assert_eq!(
+            most_framerate(&layout(vec![piece(1), piece(9)]), &listed),
+            60
+        );
+        assert_eq!(
+            most_framerate(&layout(vec![piece(9)]), &listed),
+            MAX_FRAMERATE
+        );
+    }
+
+    /// Starts a client's cast of monitor `drm-1`, and hears it start.
+    fn start_monitor_for_a_client(
+        streams: &mut Streams,
+        engine: &mut Engine,
+        heard: &Channel<ToPipewire>,
+    ) -> StreamId {
+        let stream = StreamId::numbered(1);
+        streams.request(
+            Request::Start {
+                stream,
+                source: Source::Monitor("drm-1".into()),
+                part: None,
+                most_pixels: None,
+                cursor: CursorMode::Hidden,
+                consumer: Consumer::Client,
+                silent: true,
+                listener: Box::new(|_| {}),
+            },
+            Vec::new,
+            None,
+            Some(engine),
+        );
+        heard.try_recv().expect("started");
+        stream
+    }
+
+    /// Agrees a 1x1 format at `framerate`, lends `mappings` as its buffers
+    /// and starts filling them.
+    fn lend_and_fill(
+        streams: &mut Streams,
+        engine: &mut Engine,
+        stream: StreamId,
+        framerate: u32,
+        mappings: &[Arc<Mapping>],
+        now: Instant,
+    ) {
+        streams.news(
+            ToWayland::Format {
+                stream,
+                format: StreamFormat {
+                    pixel: Pixel::Bgrx,
+                    size: (1, 1),
+                    modifier: None,
+                },
+                framerate,
+            },
+            None,
+            Some(engine),
+            now,
+        );
+        for (id, mapping) in mappings.iter().enumerate() {
+            let buffer = BufferId(id as u32);
+            let target = Target::Shm(mapping.clone());
+            for news in [
+                ToWayland::Added {
+                    stream,
+                    buffer,
+                    target,
+                },
+                ToWayland::Lent { stream, buffer },
+            ] {
+                streams.news(news, None, Some(engine), now);
+            }
+        }
+        streams.news(
+            ToWayland::Filling { stream, on: true },
+            None,
+            Some(engine),
+            now,
+        );
     }
 
     /// A shared memory frame of `size`, every pixel `[blue, 0, 0, 255]`.
@@ -2791,6 +2928,7 @@ mod tests {
                 display: 1,
                 desk: (0, 0, 1, 2),
                 scale: 1.0,
+                framerate: 60,
             }],
             None,
         );
@@ -3803,7 +3941,7 @@ mod tests {
             })
         );
         assert_eq!(heard(&window, None, false), None, "credentials unknown");
-        assert_eq!(heard(&window, Some(7), true), None, "a Wayland capture");
+        assert_eq!(heard(&window, Some(7), true), None, "silent");
         let target = (0, 0, 1, 1);
         let desk = Shows::Desk {
             monitor: None,
@@ -3812,6 +3950,7 @@ mod tests {
             layout: region::layout(target, &screens(), None).expect("on a monitor"),
         };
         assert_eq!(heard(&desk, None, false), Some(Heard::Everything));
+        assert_eq!(heard(&desk, None, true), None, "a silent desk cast");
     }
 
     /// A Wayland capture client's cast is offered to the client, and one that
@@ -3829,6 +3968,7 @@ mod tests {
             most_pixels: None,
             cursor: CursorMode::Hidden,
             consumer: Consumer::Client,
+            silent: true,
             listener: Box::new(|_| panic!("a client's cast has no listener")),
         };
 
@@ -3870,22 +4010,7 @@ mod tests {
         let mut streams = Streams::new(channel().0, to_clients, None);
         streams.screens(screens(), None);
         let mut engine = Engine::default();
-        let stream = StreamId::numbered(1);
-        streams.request(
-            Request::Start {
-                stream,
-                source: Source::Monitor("drm-1".into()),
-                part: None,
-                most_pixels: None,
-                cursor: CursorMode::Hidden,
-                consumer: Consumer::Client,
-                listener: Box::new(|_| {}),
-            },
-            Vec::new,
-            None,
-            Some(&mut engine),
-        );
-        heard.try_recv().expect("started");
+        let stream = start_monitor_for_a_client(&mut streams, &mut engine, &heard);
         let mapping = Mapping::new(c"test", 4).expect("a memfd");
         let now = Instant::now();
         for news in [
@@ -3943,58 +4068,10 @@ mod tests {
         let mut streams = Streams::new(channel().0, to_clients, None);
         streams.screens(screens(), None);
         let mut engine = Engine::default();
-        let stream = StreamId::numbered(1);
-        streams.request(
-            Request::Start {
-                stream,
-                source: Source::Monitor("drm-1".into()),
-                part: None,
-                most_pixels: None,
-                cursor: CursorMode::Hidden,
-                consumer: Consumer::Client,
-                listener: Box::new(|_| {}),
-            },
-            Vec::new,
-            None,
-            Some(&mut engine),
-        );
-        heard.try_recv().expect("started");
+        let stream = start_monitor_for_a_client(&mut streams, &mut engine, &heard);
         let mappings = [0, 1].map(|_| Arc::new(Mapping::new(c"test", 4).expect("a memfd")));
         let now = Instant::now();
-        streams.news(
-            ToWayland::Format {
-                stream,
-                format: StreamFormat {
-                    pixel: Pixel::Bgrx,
-                    size: (1, 1),
-                    modifier: None,
-                },
-                framerate: 10,
-            },
-            None,
-            Some(&mut engine),
-            now,
-        );
-        for (id, mapping) in mappings.iter().enumerate() {
-            let buffer = BufferId(id as u32);
-            let target = Target::Shm(mapping.clone());
-            for news in [
-                ToWayland::Added {
-                    stream,
-                    buffer,
-                    target,
-                },
-                ToWayland::Lent { stream, buffer },
-            ] {
-                streams.news(news, None, Some(&mut engine), now);
-            }
-        }
-        streams.news(
-            ToWayland::Filling { stream, on: true },
-            None,
-            Some(&mut engine),
-            now,
-        );
+        lend_and_fill(&mut streams, &mut engine, stream, 10, &mappings, now);
         streams.captured(1, 1, Ok(frame((1, 1), 9)), None, &mut engine, now);
         let filled = |heard: &Channel<ToPipewire>| {
             std::iter::from_fn(|| heard.try_recv().ok())
@@ -4025,6 +4102,54 @@ mod tests {
         assert_eq!(unsafe { mappings[1].bytes() }[0], 7, "the newest frame");
     }
 
+    /// A cast of a monitor that refreshes 15 times a second captures and
+    /// sends at most 15 frames a second, though its consumer takes 60.
+    #[test]
+    fn a_monitor_cast_sends_no_faster_than_the_monitor_refreshes() {
+        let (to_clients, heard) = channel();
+        let mut streams = Streams::new(channel().0, to_clients, None);
+        let mut slow = screens();
+        slow[0].framerate = 15;
+        streams.screens(slow, None);
+        let mut engine = Engine::default();
+        let stream = start_monitor_for_a_client(&mut streams, &mut engine, &heard);
+        assert_eq!(engine.framerates, [15], "the capture");
+        let now = Instant::now();
+        let mappings = [0, 1].map(|_| Arc::new(Mapping::new(c"test", 4).expect("a memfd")));
+        lend_and_fill(&mut streams, &mut engine, stream, 60, &mappings, now);
+        streams.captured(1, 1, Ok(frame((1, 1), 9)), None, &mut engine, now);
+
+        let soon = now + Duration::from_millis(20);
+        let due = streams.captured(1, 2, Ok(frame((1, 1), 5)), None, &mut engine, soon);
+
+        assert_eq!(due, Some(now + Duration::from_secs(1) / 15));
+    }
+
+    /// A running cast of a monitor whose refresh drops to 15 restarts its
+    /// capture at 15 and sends at most 15 frames a second from then on.
+    #[test]
+    fn a_monitor_cast_follows_its_monitors_new_refresh() {
+        let (to_clients, heard) = channel();
+        let mut streams = Streams::new(channel().0, to_clients, None);
+        streams.screens(screens(), None);
+        let mut engine = Engine::default();
+        let stream = start_monitor_for_a_client(&mut streams, &mut engine, &heard);
+        let now = Instant::now();
+        let mappings = [0, 1].map(|_| Arc::new(Mapping::new(c"test", 4).expect("a memfd")));
+        lend_and_fill(&mut streams, &mut engine, stream, 60, &mappings, now);
+        streams.captured(1, 1, Ok(frame((1, 1), 9)), None, &mut engine, now);
+
+        let mut slow = screens();
+        slow[0].framerate = 15;
+        streams.screens(slow, Some(&mut engine));
+        let soon = now + Duration::from_millis(20);
+        let due = streams.captured(1, 2, Ok(frame((1, 1), 5)), None, &mut engine, soon);
+
+        assert_eq!(engine.framerates, [60, 15], "the capture, restarted");
+        assert_eq!(engine.stopped, [1]);
+        assert_eq!(due, Some(now + Duration::from_secs(1) / 15));
+    }
+
     /// Starts a client's cast of browser window "1".
     fn browser_window_cast(streams: &mut Streams, engine: &mut Engine) -> StreamId {
         let stream = StreamId::numbered(1);
@@ -4036,6 +4161,7 @@ mod tests {
                 most_pixels: None,
                 cursor: CursorMode::Embedded,
                 consumer: Consumer::Client,
+                silent: true,
                 listener: Box::new(|_| {}),
             },
             Vec::new,
@@ -4237,6 +4363,7 @@ mod tests {
             cursor: CursorMode::Hidden,
             format: None,
             pacing: None,
+            framerate: MAX_FRAMERATE,
             targets: HashMap::new(),
             filling: false,
             asked: (1, 1),

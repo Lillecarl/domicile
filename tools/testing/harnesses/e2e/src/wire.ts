@@ -836,6 +836,17 @@ export const keymapChoiceSchema = z.union([
   }),
 ]);
 
+/**
+ * Text being composed, in [`HostMessage::Composition`]: shown in place,
+ * with the cursor from `cursor_begin` to `cursor_end`, byte offsets into
+ * `text`. Both `-1` hides the cursor.
+ */
+export const preeditSchema = z.object({
+  cursor_begin: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+  cursor_end: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+  text: z.string(),
+});
+
 /** What [`SystemRequest::ShortcutsInhibitor`] does to the inhibitor. */
 export const inhibitorActionSchema = z.enum([
   "activate",
@@ -1098,6 +1109,27 @@ export const systemRequestSchema = z.union([
     keymap: keymapChoiceSchema,
   }),
   z.object({
+    call: z.literal("screen_keyboard"),
+  }),
+  z.object({
+    call: z.literal("screen_keyboard_input"),
+    commit: z
+      .string()
+      .nullish()
+      .transform((value) => value ?? undefined),
+    delete: z
+      .array(z.number().int().min(0).max(4_294_967_295))
+      .min(2)
+      .max(2)
+      .nullish()
+      .transform((value) => value ?? undefined),
+    preedit: preeditSchema.nullish().transform((value) => value ?? undefined),
+  }),
+  z.object({
+    call: z.literal("screen_keyboard_key"),
+    key: z.string(),
+  }),
+  z.object({
     action: inhibitorActionSchema,
     call: z.literal("shortcuts_inhibitor"),
   }),
@@ -1228,6 +1260,7 @@ export const portalAnswerSchema = z.union([
       .max(4_294_967_295)
       .nullish()
       .transform((value) => value ?? undefined),
+    silent: z.boolean().optional(),
     sources: z.array(castPickSchema),
   }),
   z.object({
@@ -1263,6 +1296,11 @@ export const portalAnswerSchema = z.union([
     copy: z.boolean().prefault(false),
     id: z.string(),
     kind: z.literal("screenshot_browser_window"),
+  }),
+  z.object({
+    copy: z.boolean().prefault(false),
+    kind: z.literal("screenshot_marked_up"),
+    png: z.string(),
   }),
   z.object({
     kind: z.literal("pick_color"),
@@ -2044,7 +2082,7 @@ export const listedDisplaySchema = z.object({
 
 /**
  * A view a [`ListedWindow`] holds: a page the app placed in the window's
- * page, which `domicile devtools --view` drives.
+ * page, which `domicile agent-pipe --view` drives.
  */
 export const listedViewSchema = z.object({
   id: z.string(),
@@ -2137,17 +2175,6 @@ export const listedInputSchema = z.object({
   product: z.number().int().min(0).max(65_535),
   sys_path: z.string(),
   vendor: z.number().int().min(0).max(65_535),
-});
-
-/**
- * Text being composed, in [`HostMessage::Composition`]: shown in place,
- * with the cursor from `cursor_begin` to `cursor_end`, byte offsets into
- * `text`. Both `-1` hides the cursor.
- */
-export const preeditSchema = z.object({
-  cursor_begin: z.number().int().min(-2_147_483_648).max(2_147_483_647),
-  cursor_end: z.number().int().min(-2_147_483_648).max(2_147_483_647),
-  text: z.string(),
 });
 
 /** One system tray icon. */
@@ -2529,6 +2556,10 @@ export const systemEventSchema = z.union([
   z.object({
     holders: z.array(z.string()),
     kind: z.literal("idle_holds"),
+  }),
+  z.object({
+    field: textFieldSchema,
+    kind: z.literal("keyboard_field"),
   }),
   z.object({
     body: z.string(),

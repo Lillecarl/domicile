@@ -39,10 +39,10 @@ use domicile_launch::cli::{invocation, CliError, Invocation, Listing, MonitorMod
 use domicile_launch::command_socket::{
     browser_profiles, browser_windows, clear_browsing_data, clear_site_data, config_extensions,
     configure_extension, delete_history, devtools, disable_while_typing, extensions, history,
-    load_shell, load_unpacked, media_devices, open_app, open_url, pin_browser_site, private_areas,
-    run_app, set_extension_enabled, set_log_levels as set_engine_log_levels, set_media_device,
-    set_site_permission, set_site_privacy, site_data, site_permissions, site_privacy,
-    uninstall_extension, visits,
+    load_shell, load_unpacked, media_devices, open_app, open_devtools, open_url, pin_browser_site,
+    private_areas, run_app, set_extension_enabled, set_log_levels as set_engine_log_levels,
+    set_media_device, set_site_permission, set_site_privacy, site_data, site_permissions,
+    site_privacy, uninstall_extension, visits,
 };
 use domicile_launch::commands;
 use domicile_launch::completion::{complete, Completion, Sources};
@@ -2926,6 +2926,11 @@ fn answer_a_command(
                     },
                     devtools: &|window, agent, method, params| {
                         devtools(engine, window, agent, method, params, DEVTOOLS_WITHIN)
+                            .map_err(|why| why.to_string())
+                    },
+                    open_devtools: &|window| {
+                        open_devtools(engine, window, DEVTOOLS_WITHIN)
+                            .map(|_| ())
                             .map_err(|why| why.to_string())
                     },
                     // The compositor waits up to 5s for the desktop to be laid

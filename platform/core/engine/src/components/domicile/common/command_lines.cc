@@ -151,6 +151,7 @@ bool ReadFields(const base::DictValue& dict, CommandClearSiteData& out, Path& at
 bool ReadFields(const base::DictValue& dict, CommandSetLogLevels& out, Path& at);
 bool ReadFields(const base::DictValue& dict, CommandDisableWhileTyping& out, Path& at);
 bool ReadFields(const base::DictValue& dict, CommandDevtools& out, Path& at);
+bool ReadFields(const base::DictValue& dict, CommandOpenDevtools& out, Path& at);
 bool ReadFields(const base::DictValue& dict, CommandBrowserWindows& out, Path& at);
 bool ReadFields(const base::DictValue& dict, CommandPrivateAreas& out, Path& at);
 bool ReadFields(const base::DictValue& dict, Command& out, Path& at);
@@ -711,6 +712,11 @@ bool ReadFields(const base::DictValue& dict, CommandDevtools& out, Path& at) {
          Required(dict, "window", out.window, at);
 }
 
+bool ReadFields(const base::DictValue& dict, CommandOpenDevtools& out, Path& at) {
+  return Required(dict, "version", out.version, at) &&
+         Required(dict, "window", out.window, at);
+}
+
 bool ReadFields(const base::DictValue& dict, CommandBrowserWindows& out, Path& at) {
   return Required(dict, "version", out.version, at);
 }
@@ -801,6 +807,9 @@ bool ReadFields(const base::DictValue& dict, Command& out, Path& at) {
   }
   if (*tag == "devtools") {
     return ReadFields(dict, out.emplace<CommandDevtools>(), at);
+  }
+  if (*tag == "open_devtools") {
+    return ReadFields(dict, out.emplace<CommandOpenDevtools>(), at);
   }
   if (*tag == "browser_windows") {
     return ReadFields(dict, out.emplace<CommandBrowserWindows>(), at);
@@ -933,6 +942,7 @@ bool ReadsCommand(std::string_view type) {
          type == "set_log_levels" ||
          type == "disable_while_typing" ||
          type == "devtools" ||
+         type == "open_devtools" ||
          type == "browser_windows" ||
          type == "private_areas";
 }

@@ -5,7 +5,9 @@
 #define CHROME_BROWSER_DOMICILE_DOMICILE_DEVTOOLS_H_
 
 #include <optional>
+#include <string>
 
+#include "components/domicile/browser/command_protocol.h"
 #include "ui/gfx/geometry/point.h"
 
 namespace content {
@@ -15,7 +17,8 @@ class WebContents;
 
 namespace domicile {
 
-// DevTools for a page in a <webview>, shown in a desk browser window.
+// DevTools for a page in a <webview>, or the shell's page, shown in a desk
+// browser window.
 //
 // Chrome's DevToolsWindow opens its own Browser, which no CRTC shows on a tty.
 // Instead:
@@ -32,6 +35,16 @@ namespace domicile {
 // InspectCallback, set in StartDesk.
 void OpenDevTools(content::RenderFrameHost& frame,
                   std::optional<gfx::Point> root_point);
+
+// Carries out the command protocol's `open_devtools`, for `domicile
+// devtools`: opens DevTools on browser window `window`'s page, or the shell's
+// page for "shell", in a browser window of its own, or focuses the one open
+// for it.
+void OpenDevToolsOn(const std::string& window, DevToolsOpened opened);
+
+// Whether `page` is a DevTools front end. Agents never drive one: it runs
+// script in the page it inspects.
+bool ShowsDevTools(content::WebContents& page);
 
 // Attach DevTools in `guest` when it loads the front end while a page is
 // waiting. Run on every browser window guest.

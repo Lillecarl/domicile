@@ -23,6 +23,7 @@
 #include "base/time/time.h"
 #include "chrome/browser/domicile/domicile_browser_windows.h"
 #include "chrome/browser/domicile/domicile_desk_pointer.h"
+#include "chrome/browser/domicile/domicile_devtools.h"
 #include "components/domicile/browser/agent_clipboards.h"
 #include "components/domicile/browser/agent_input_lines.h"
 #include "components/domicile/browser/agent_seat_takeover.h"
@@ -396,6 +397,12 @@ class AgentSeatsInPages : public ui::EventObserver {
                                      bool keyboard_only) {
     if (std::ranges::find(barred, window) != barred.end()) {
       return Barred(window);
+    }
+    // DevTools runs script in the page it inspects.
+    if (content::WebContents* page = BrowserWindowContents(window);
+        page != nullptr && ShowsDevTools(*page)) {
+      return "browser window " + window +
+             " is the user's DevTools, and agents do not drive DevTools";
     }
     content::WebContents* shell = DeskShellContents();
     content::WebContents* users = content::DomicileUsersFocusedPage(shell);

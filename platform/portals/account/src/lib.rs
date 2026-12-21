@@ -75,28 +75,7 @@ impl Account {
             PortalAnswer::Access => (0, results(user)),
             PortalAnswer::Canceled => (1, HashMap::new()),
             // The queue takes no other kind's answer; see `PortalKind::accepts`.
-            PortalAnswer::Refused
-            | PortalAnswer::AppChooser { .. }
-            | PortalAnswer::FileChooser(_)
-            | PortalAnswer::RemoteDesktop { .. }
-            | PortalAnswer::InputCapture
-            | PortalAnswer::GlobalShortcuts { .. }
-            | PortalAnswer::DynamicLauncher { .. }
-            | PortalAnswer::ScreenCast { .. }
-            | PortalAnswer::Print { .. }
-            | PortalAnswer::SaveToPdf { .. }
-            | PortalAnswer::Screenshot { .. }
-            | PortalAnswer::ScreenshotWindow { .. }
-            | PortalAnswer::ScreenshotBrowserWindow { .. }
-            | PortalAnswer::PickColor { .. }
-            | PortalAnswer::Agent { .. }
-            | PortalAnswer::Change
-            | PortalAnswer::Stop
-            | PortalAnswer::Pause
-            | PortalAnswer::Resume
-            | PortalAnswer::Discard
-            | PortalAnswer::Pressed
-            | PortalAnswer::Released => (2, HashMap::new()),
+            _ => (2, HashMap::new()),
         }
     }
 }

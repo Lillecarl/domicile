@@ -633,6 +633,8 @@ class MODULES_EXPORT DomicileHost final
   // reflects it.
   ScriptPromise<IDLString> startCasting(ScriptState*,
                                         const String& id,
+                                        bool silent,
+                                        const String& output,
                                         ExceptionState&);
   void stopCasting(ScriptState*, const String& route, ExceptionState&);
 

@@ -14,7 +14,7 @@
 # - The sharer: a browser window's page that calls `getDisplayMedia()` and
 #   writes the middle pixel of what it gets into its title.
 # - The pick: the radio for the window and Share, in the shell's picker,
-#   clicked through `domicile devtools --window shell`.
+#   clicked through `domicile agent-pipe --window shell`.
 #
 # A share of the window's page alone (a tab capture) shows blue; the whole
 # window shows orange.
@@ -285,20 +285,20 @@ passed "the Electron app's window is up"
 # shell page's CSS pixels, or nothing.
 spot() { # role name
   local node
-  node="$("$D" devtools --window shell Accessibility.getFullAXTree '{}' 2>/dev/null |
+  node="$("$D" agent-pipe --window shell Accessibility.getFullAXTree '{}' 2>/dev/null |
     "$JQ" --arg role "$1" --arg name "$2" 'first(.nodes[] | select(.ignored != true) |
       select(.role.value == $role and ((.name.value // "") | contains($name))) |
       .backendDOMNodeId) // empty')"
   [ -n "$node" ] || return 1
-  "$D" devtools --window shell DOM.getContentQuads "{\"backendNodeId\":$node}" |
+  "$D" agent-pipe --window shell DOM.getContentQuads "{\"backendNodeId\":$node}" |
     "$JQ" -r '.quads[0] | "\((.[0] + .[4]) / 2) \((.[1] + .[5]) / 2)"'
 }
 click() { # x y
-  "$D" devtools --window shell Input.dispatchMouseEvent \
+  "$D" agent-pipe --window shell Input.dispatchMouseEvent \
     "{\"type\":\"mouseMoved\",\"x\":$1,\"y\":$2}" >/dev/null &&
-  "$D" devtools --window shell Input.dispatchMouseEvent \
+  "$D" agent-pipe --window shell Input.dispatchMouseEvent \
     "{\"type\":\"mousePressed\",\"x\":$1,\"y\":$2,\"button\":\"left\",\"buttons\":1,\"clickCount\":1}" >/dev/null &&
-  "$D" devtools --window shell Input.dispatchMouseEvent \
+  "$D" agent-pipe --window shell Input.dispatchMouseEvent \
     "{\"type\":\"mouseReleased\",\"x\":$1,\"y\":$2,\"button\":\"left\",\"buttons\":0,\"clickCount\":1}" >/dev/null
 }
 
@@ -309,7 +309,7 @@ for _ in $(seq 1 120); do
   sleep 0.5
 done
 [ -n "$AT" ] || fail "FAIL: the share picker never offered the Electron app's window" \
-  "  The shell's radios: $("$D" devtools --window shell Accessibility.getFullAXTree '{}' 2>/dev/null |
+  "  The shell's radios: $("$D" agent-pipe --window shell Accessibility.getFullAXTree '{}' 2>/dev/null |
     "$JQ" -c '[.nodes[] | select(.role.value == "radio") | .name.value]')"
 # shellcheck disable=SC2086 # "x y"
 click $AT || fail "FAIL: the click on the window's choice did not go through"
@@ -325,7 +325,7 @@ passed "picked the Electron app's window in the share picker"
 
 wait_for_title "shared \|refused" 60 ||
   fail "FAIL: the sharer never got a frame. Windows: $(titles | tr '\n' '|')" \
-    "  The shell's buttons and radios now (a picker up again?): $("$D" devtools --window shell \
+    "  The shell's buttons and radios now (a picker up again?): $("$D" agent-pipe --window shell \
       Accessibility.getFullAXTree '{}' 2>/dev/null |
       "$JQ" -c '[.nodes[] | select(.ignored != true) |
         select(.role.value == "radio" or .role.value == "button") | .name.value]')"

@@ -372,12 +372,14 @@ mod tests {
                 display: 1,
                 desk: (0, 0, 2, 1),
                 scale: 1.0,
+                framerate: 60,
             },
             Screen {
                 name: "drm-2".into(),
                 display: 2,
                 desk: (2, -1, 1, 1),
                 scale: 2.0,
+                framerate: 60,
             },
         ]
     }

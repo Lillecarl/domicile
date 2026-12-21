@@ -62,6 +62,4 @@ const fieldsFrom = (bytes: Uint8Array, start: number, count: number) => {
 };
 
 const pictureIn = (value: string): Picture | undefined =>
-  BASE64.test(value)
-    ? flacPicture(Uint8Array.from(atob(value), (c) => c.charCodeAt(0)))
-    : undefined;
+  BASE64.test(value) ? flacPicture(Uint8Array.fromBase64(value)) : undefined;

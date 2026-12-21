@@ -17,10 +17,10 @@ use domicile_launch::command::{
     browser_profiles_line, browser_windows_line, clear_browsing_data_line, clear_site_data_line,
     config_extensions_line, configure_extension_line, delete_history_line, devtools_line,
     disable_while_typing_line, extensions_line, history_line, load_shell_line, load_unpacked_line,
-    media_devices_line, open_app_line, open_url_line, pin_browser_site_line, private_areas_line,
-    reply, run_app_line, set_extension_enabled_line, set_log_levels_line, set_media_device_line,
-    set_site_permission_line, set_site_privacy_line, site_data_line, site_permissions_line,
-    site_privacy_line, uninstall_extension_line, visits_line, Reply,
+    media_devices_line, open_app_line, open_devtools_line, open_url_line, pin_browser_site_line,
+    private_areas_line, reply, run_app_line, set_extension_enabled_line, set_log_levels_line,
+    set_media_device_line, set_site_permission_line, set_site_privacy_line, site_data_line,
+    site_permissions_line, site_privacy_line, uninstall_extension_line, visits_line, Reply,
 };
 use domicile_launch::shell_path::{Shell, ShellFiles};
 
@@ -623,6 +623,14 @@ fn devtools_sends_a_method_to_a_browser_window() {
         Reply::DevTools {
             result: serde_json::json!({"nodes": []})
         }
+    );
+}
+
+#[test]
+fn open_devtools_names_the_page_to_inspect() {
+    assert_eq!(
+        open_devtools_line("shell"),
+        "{\"type\":\"open_devtools\",\"version\":1,\"window\":\"shell\"}\n"
     );
 }
 

@@ -94,6 +94,7 @@ struct Told {
   // Whether the recording `disable_while_typing` has the pads rest.
   bool typing_rests = true;
   std::string devtools_window;
+  std::string inspected_window;
   std::optional<std::string> devtools_agent;
   std::string devtools_method;
   std::optional<base::DictValue> devtools_params;
@@ -471,6 +472,16 @@ std::string Answer(std::string_view line,
     result.Set("sent", method);
     std::move(answered).Run(base::ok(std::move(result)));
   };
+  // DevTools opens in window "d1".
+  auto open_devtools = [told, has_window](const std::string& window,
+                                          DevToolsOpened opened) {
+    told->inspected_window = window;
+    if (!has_window) {
+      std::move(opened).Run(base::unexpected("no browser window " + window));
+      return;
+    }
+    std::move(opened).Run(base::ok(std::string("d1")));
+  };
   auto set_log_levels = [told](int min_level, const std::string& vmodule) {
     told->min_log_level = min_level;
     told->vmodule = vmodule;
@@ -522,6 +533,7 @@ std::string Answer(std::string_view line,
                  .clear_site_data = clear_site_data,
                  .disable_while_typing = disable_while_typing,
                  .send_devtools = send_devtools,
+                 .open_devtools = open_devtools,
                  .set_log_levels = set_log_levels,
                  .list_browser_windows = list_browser_windows,
                  .find_private_areas = find_private_areas},
@@ -1877,6 +1889,45 @@ TEST(CommandProtocolTest, SendsADevToolsMethodForAnAgentSeat) {
   EXPECT_EQ(told.devtools_agent, "agent-3");
 }
 
+// What the agent's input gives the page is the agent's: a file chooser or a
+// copy it starts. A tap and a swipe carry no `type`.
+TEST(CommandProtocolTest, APressAKeyATapOrASwipeGivesUserActivation) {
+  base::DictValue pressed;
+  pressed.Set("type", "mousePressed");
+  base::DictValue moved;
+  moved.Set("type", "mouseMoved");
+  base::DictValue key_down;
+  key_down.Set("type", "keyDown");
+  base::DictValue key_up;
+  key_up.Set("type", "keyUp");
+
+  EXPECT_TRUE(GivesUserActivation("Input.dispatchMouseEvent", pressed));
+  EXPECT_FALSE(GivesUserActivation("Input.dispatchMouseEvent", moved));
+  EXPECT_TRUE(GivesUserActivation("Input.dispatchKeyEvent", key_down));
+  EXPECT_FALSE(GivesUserActivation("Input.dispatchKeyEvent", key_up));
+  EXPECT_TRUE(
+      GivesUserActivation("Input.synthesizeTapGesture", base::DictValue()));
+  EXPECT_TRUE(
+      GivesUserActivation("Input.synthesizeScrollGesture", base::DictValue()));
+  EXPECT_FALSE(GivesUserActivation("Page.reload", base::DictValue()));
+}
+
+// A tap or a swipe, each a whole gesture, so a page made for fingers can be
+// driven.
+TEST(CommandProtocolTest, SendsATapAndASwipe) {
+  for (const std::string method :
+       {"Input.synthesizeTapGesture", "Input.synthesizeScrollGesture"}) {
+    Told told;
+    EXPECT_EQ(TypeOf(Answer(base::StrCat({R"({"type":"devtools","version":1,)",
+                                          R"("window":"w1","method":")",
+                                          method, R"("})"}),
+                            &told)),
+              "devtools")
+        << method;
+    EXPECT_EQ(told.devtools_method, method);
+  }
+}
+
 // `domicile devtools` by hand names no seat.
 TEST(CommandProtocolTest, SendsADevToolsMethodForNoAgentSeat) {
   Told told;
@@ -1923,11 +1974,37 @@ TEST(CommandProtocolTest, SendsDomicilesOwnMethodsToABrowserWindow) {
   }
 }
 
-// An agent drives pages, but reads no cookies and runs no script of its own.
+// An agent runs script in a page: `domicile mcp` sends it only for a window
+// the agent reaches.
+TEST(CommandProtocolTest, SendsAnAgentsScriptToABrowserWindow) {
+  Told told;
+  EXPECT_EQ(TypeOf(Answer(R"({"type":"devtools","version":1,"window":"w1",)"
+                          R"("method":"Runtime.evaluate",)"
+                          R"("params":{"expression":"document.title"}})",
+                          &told)),
+            "devtools");
+  EXPECT_EQ(told.devtools_method, "Runtime.evaluate");
+}
+
+// A gesture would open a file chooser no agent's press marked as its own.
+TEST(CommandProtocolTest, RefusesAnAgentsScriptWithAUserGesture) {
+  Told told;
+  const std::string refused =
+      Answer(R"({"type":"devtools","version":1,"window":"w1",)"
+             R"("method":"Runtime.evaluate",)"
+             R"("params":{"expression":"1","userGesture":true}})",
+             &told);
+  EXPECT_EQ(TypeOf(refused), "refused");
+  EXPECT_THAT(WhyOf(refused), HasSubstr("userGesture"));
+  EXPECT_TRUE(told.devtools_method.empty());
+}
+
+// An agent drives pages and runs script in them, but reads no cookies or
+// storage and opens or closes nothing behind the page's back.
 TEST(CommandProtocolTest, RefusesADevToolsMethodAgentsDoNotGet) {
   Told told;
   for (const char* method :
-       {"Runtime.evaluate", "Network.getCookies", "Storage.getCookies",
+       {"Network.getCookies", "Storage.getCookies",
         "Target.createTarget", "Browser.close", "page.reload"}) {
     const std::string refused =
         Answer(base::StrCat({R"({"type":"devtools","version":1,)",
@@ -1983,6 +2060,41 @@ TEST(CommandProtocolTest, RefusesADevToolsRequestMissingAField) {
     EXPECT_EQ(TypeOf(Answer(line, &told)), "refused") << line;
   }
   EXPECT_TRUE(told.devtools_method.empty());
+}
+
+// The user's own DevTools takes any page, the shell's too: it is no agent's,
+// so no method list applies.
+TEST(CommandProtocolTest, OpensDevToolsOnAPageAndNamesItsWindow) {
+  for (const char* window : {"w1", "shell"}) {
+    Told told;
+    EXPECT_EQ(
+        base::JSONReader::ReadDict(
+            Answer(base::StrCat({R"({"type":"open_devtools","version":1,)",
+                                 R"("window":")", window, R"("})"}),
+                   &told),
+            base::JSON_PARSE_RFC),
+        base::JSONReader::ReadDict(R"({"type":"opened","window":"d1"})",
+                                   base::JSON_PARSE_RFC))
+        << window;
+    EXPECT_EQ(told.inspected_window, window);
+  }
+}
+
+TEST(CommandProtocolTest, RefusesToOpenDevToolsOnNothingSayingWhy) {
+  Told told;
+  EXPECT_EQ(TypeOf(Answer(R"({"type":"open_devtools","version":1})", &told)),
+            "refused");
+  const std::string empty =
+      Answer(R"({"type":"open_devtools","version":1,"window":""})", &told);
+  EXPECT_EQ(TypeOf(empty), "refused");
+  EXPECT_THAT(WhyOf(empty), HasSubstr("window"));
+  EXPECT_TRUE(told.inspected_window.empty());
+
+  const std::string gone =
+      Answer(R"({"type":"open_devtools","version":1,"window":"w9"})", &told,
+             /*has_window=*/false);
+  EXPECT_EQ(TypeOf(gone), "refused");
+  EXPECT_THAT(WhyOf(gone), HasSubstr("no browser window w9"));
 }
 
 }  // namespace

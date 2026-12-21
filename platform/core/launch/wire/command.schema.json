@@ -838,6 +838,28 @@
           "properties": {
             "type": {
               "type": "string",
+              "const": "open_devtools"
+            },
+            "version": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "window": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "version",
+            "window"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
               "const": "browser_windows"
             },
             "version": {

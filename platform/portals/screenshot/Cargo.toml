@@ -11,6 +11,8 @@ rust-version.workspace = true
 testing = []
 
 [dependencies]
+# Reads the PNG a marked-up shot arrives as.
+base64.workspace = true
 domicile-casting = { path = "../../media/casting" }
 domicile-host = { path = "../../core/host" }
 domicile-portal = { path = "../core" }
@@ -22,7 +24,6 @@ tracing = "0.1"
 zbus.workspace = true
 
 [dev-dependencies]
-base64.workspace = true
 domicile-portal = { path = "../core", features = ["testing"] }
 png.workspace = true
 tempfile.workspace = true

@@ -433,7 +433,7 @@ enum Tool {
     Scroll,
     Key,
     TypeText,
-    /// A browser window driven through `domicile devtools`.
+    /// A browser window driven through `domicile agent-pipe`.
     Browser(Browser),
     /// `accessibility`: a native window's tree.
     AppSnapshot,
@@ -464,7 +464,7 @@ struct View {
 const FIT: u32 = 1280;
 
 /// Each tool, by name, in the order `tools/list` gives them.
-const TOOLS: [(&str, Tool); 38] = [
+const TOOLS: [(&str, Tool); 39] = [
     ("list_windows", Tool::Listing("list-windows")),
     ("list_displays", Tool::Listing("list-displays")),
     ("list_inputs", Tool::Listing("list-inputs")),
@@ -496,6 +496,7 @@ const TOOLS: [(&str, Tool); 38] = [
     ("browser_navigate", Tool::Browser(Browser::Navigate)),
     ("browser_screenshot", Tool::Browser(Browser::Screenshot)),
     ("browser_choose_files", Tool::Browser(Browser::ChooseFiles)),
+    ("browser_eval", Tool::Browser(Browser::Evaluate)),
     ("app_snapshot", Tool::AppSnapshot),
     ("app_click", Tool::AppAct("click")),
     ("app_focus", Tool::AppAct("focus")),
@@ -1175,6 +1176,7 @@ fn what_it_did(
         Tool::Browser(Browser::Key) => format!("Pressed a key in {}", window("window")),
         Tool::Browser(Browser::Navigate) => format!("Loaded a page in {}", window("window")),
         Tool::Browser(Browser::Screenshot) => format!("Took a screenshot of {}", window("window")),
+        Tool::Browser(Browser::Evaluate) => format!("Ran a script in {}", window("window")),
         Tool::Browser(Browser::ChooseFiles) => {
             format!("Answered a file chooser in {}", window("window"))
         }

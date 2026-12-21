@@ -468,6 +468,15 @@ pub fn devtools_line(
     })
 }
 
+/// The request to open Chrome DevTools in a browser window of its own for
+/// browser window `window`, by its id in the engine, or the shell's page.
+pub fn open_devtools_line(window: &str) -> String {
+    line(&Command::OpenDevtools {
+        version: VERSION,
+        window,
+    })
+}
+
 /// The request for every browser window's focus and size.
 pub fn browser_windows_line() -> String {
     line(&Command::BrowserWindows { version: VERSION })
@@ -668,6 +677,10 @@ enum Command<'a> {
         // Left out for none: the engine sends an empty object.
         #[serde(skip_serializing_if = "serde_json::Value::is_null")]
         params: &'a serde_json::Value,
+    },
+    OpenDevtools {
+        version: u32,
+        window: &'a str,
     },
     BrowserWindows {
         version: u32,

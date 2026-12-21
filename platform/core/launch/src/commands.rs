@@ -199,6 +199,34 @@ pub const COMMANDS: &[Command] = &[
         see_also: &["load-shell"],
     },
     Command {
+        name: "devtools",
+        group: Group::Shell,
+        takes: "",
+        summary: "Open Chrome DevTools on a page",
+        forms: &["devtools [--window <id>] [--view <view>]"],
+        about: &[
+            "Opens Chrome DevTools, console included, in a browser window of its own, \
+             on the shell's page or a browser window's. Agents never reach it: they \
+             use `agent-pipe`.",
+        ],
+        sections: &[Section {
+            title: "Options",
+            entries: &[
+                (
+                    "--window <id>",
+                    "That window, by its `list-windows` id, or `shell`. Left out, the \
+                     window the keyboard is in",
+                ),
+                (
+                    "--view <view>",
+                    "One of the window's views, by its `list-windows --json` id",
+                ),
+            ],
+        }],
+        examples: &["domicile devtools --window shell"],
+        see_also: &["dev", "list-windows"],
+    },
+    Command {
         name: "send-shell",
         group: Group::Shell,
         takes: "<word>...",
@@ -1078,13 +1106,13 @@ pub const COMMANDS: &[Command] = &[
         see_also: &["accessibility"],
     },
     Command {
-        name: "devtools",
+        name: "agent-pipe",
         group: Group::Agents,
         takes: "<method> [params]",
-        summary: "Send a DevTools Protocol method",
+        summary: "Drive a page as an agent does",
         forms: &[
-            "devtools [--window <id>] [--view <view>] <method> [params]",
-            "devtools --agent <session> [--window <id>] <method> [params]",
+            "agent-pipe [--window <id>] [--view <view>] <method> [params]",
+            "agent-pipe --agent <session> [--window <id>] <method> [params]",
         ],
         about: &[
             "Sends a DevTools Protocol method, with its params as a JSON object, to \
@@ -1111,8 +1139,8 @@ pub const COMMANDS: &[Command] = &[
                 ),
             ],
         }],
-        examples: &["domicile devtools --window shell Accessibility.getFullAXTree"],
-        see_also: &["list-windows", "mcp"],
+        examples: &["domicile agent-pipe --window shell Accessibility.getFullAXTree"],
+        see_also: &["list-windows", "mcp", "devtools"],
     },
     // Config and help
     Command {

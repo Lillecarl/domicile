@@ -20,17 +20,17 @@ use domicile_launch::command::{
     browser_profiles_line, browser_windows_line, clear_browsing_data_line, clear_site_data_line,
     config_extensions_line, configure_extension_line, delete_history_line, devtools_line,
     disable_while_typing_line, extensions_line, history_line, load_shell_line, load_unpacked_line,
-    media_devices_line, open_url_line, pin_browser_site_line, private_areas_line,
-    set_extension_enabled_line, set_log_levels_line, set_media_device_line,
+    media_devices_line, open_devtools_line, open_url_line, pin_browser_site_line,
+    private_areas_line, set_extension_enabled_line, set_log_levels_line, set_media_device_line,
     set_site_permission_line, site_data_line, site_permissions_line, site_privacy_line,
     uninstall_extension_line, visits_line, BrowserWindowLayout, PrivateArea,
 };
 use domicile_launch::command_socket::{
     browser_profiles, browser_windows, clear_browsing_data, clear_site_data, config_extensions,
     configure_extension, delete_history, devtools, disable_while_typing, extensions, history,
-    load_shell, load_unpacked, media_devices, open_url, pin_browser_site, private_areas,
-    set_extension_enabled, set_log_levels, set_media_device, set_site_permission, site_data,
-    site_permissions, site_privacy, uninstall_extension, visits, CommandError,
+    load_shell, load_unpacked, media_devices, open_devtools, open_url, pin_browser_site,
+    private_areas, set_extension_enabled, set_log_levels, set_media_device, set_site_permission,
+    site_data, site_permissions, site_privacy, uninstall_extension, visits, CommandError,
 };
 use domicile_launch::shell_path::{Shell, ShellFiles};
 
@@ -668,6 +668,21 @@ fn the_engine_sends_a_devtools_method_and_answers_its_result() {
     assert_eq!(
         heard.join().expect("the engine was listening"),
         devtools_line("w7", Some(3), "Page.navigate", &params)
+    );
+}
+
+#[test]
+fn the_engine_opens_devtools_and_names_its_window() {
+    let (_scratch, path) = scratch();
+    let heard = an_engine(&path, Some("{\"type\":\"opened\",\"window\":\"d4\"}\n"));
+
+    assert_eq!(
+        open_devtools(&path, "shell", BRIEFLY).expect("DevTools opened"),
+        "d4"
+    );
+    assert_eq!(
+        heard.join().expect("the engine was listening"),
+        open_devtools_line("shell")
     );
 }
 

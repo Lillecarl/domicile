@@ -57,6 +57,11 @@ impl<B: Copy + PartialEq> Pacing<B> {
         }
     }
 
+    /// Sends at most `framerate` frames a second from now on.
+    pub fn set_framerate(&mut self, framerate: u32) {
+        self.interval = Duration::from_secs(1) / framerate;
+    }
+
     /// PipeWire lent `buffer` to be filled.
     pub fn lent(&mut self, buffer: B) {
         self.lent.push_back(buffer);

@@ -3018,6 +3018,8 @@ void Casting(ScriptPromiseResolver<IDLString>* resolver,
 ScriptPromise<IDLString> DomicileHost::startCasting(
     ScriptState* script_state,
     const String& id,
+    bool silent,
+    const String& output,
     ExceptionState& exception_state) {
   if (id.empty()) {
     exception_state.ThrowTypeError("id must be a TV's id");
@@ -3029,7 +3031,8 @@ ScriptPromise<IDLString> DomicileHost::startCasting(
   auto* resolver = MakeGarbageCollected<ScriptPromiseResolver<IDLString>>(
       script_state, exception_state.GetContext());
   auto promise = resolver->Promise();
-  cast_->Cast(id, BindOnce(&Casting, WrapPersistent(resolver)));
+  cast_->Cast(id, silent, output,
+              BindOnce(&Casting, WrapPersistent(resolver)));
   return promise;
 }
 

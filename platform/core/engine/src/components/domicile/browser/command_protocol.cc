@@ -1074,6 +1074,15 @@ void Answer(const command_wire::CommandDevtools& command,
       return;
     }
   }
+  // A gesture would let the script open a file chooser that no agent's
+  // press marked as its own, which would go to the user's shell.
+  if (command.method == "Runtime.evaluate" &&
+      params.FindBool("userGesture").value_or(false)) {
+    std::move(reply).Run(RefusedCommand(
+        "Runtime.evaluate runs without a user gesture: leave out "
+        "\"userGesture\""));
+    return;
+  }
   actions.send_devtools(
       command.window, command.agent, command.method, std::move(params),
       base::BindOnce(
@@ -1089,7 +1098,46 @@ void Answer(const command_wire::CommandDevtools& command,
           std::move(reply)));
 }
 
+void Answer(const command_wire::CommandOpenDevtools& command,
+            const CommandActions& actions,
+            CommandReply reply) {
+  if (command.window.empty()) {
+    std::move(reply).Run(RefusedCommand(
+        "open_devtools needs a \"window\": the id of the browser window to "
+        "inspect, or \"shell\""));
+    return;
+  }
+  actions.open_devtools(
+      command.window,
+      base::BindOnce(
+          [](CommandReply reply,
+             base::expected<std::string, std::string> opened) {
+            if (!opened.has_value()) {
+              std::move(reply).Run(RefusedCommand(opened.error()));
+              return;
+            }
+            std::move(reply).Run(
+                Line(command_wire::ReplyOpened{.window = *std::move(opened)}));
+          },
+          std::move(reply)));
+}
+
 }  // namespace
+
+bool GivesUserActivation(std::string_view method,
+                         const base::DictValue& params) {
+  if (method == "Input.synthesizeTapGesture" ||
+      method == "Input.synthesizeScrollGesture") {
+    return true;
+  }
+  const std::string* type = params.FindString("type");
+  if (type == nullptr) {
+    return false;
+  }
+  return (method == "Input.dispatchMouseEvent" && *type == "mousePressed") ||
+         (method == "Input.dispatchKeyEvent" &&
+          (*type == "keyDown" || *type == "rawKeyDown"));
+}
 
 ListedBrowserProfile::ListedBrowserProfile() = default;
 ListedBrowserProfile::ListedBrowserProfile(const ListedBrowserProfile&) =

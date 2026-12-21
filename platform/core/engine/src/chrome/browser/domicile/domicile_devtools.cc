@@ -14,8 +14,11 @@
 #include "base/memory/scoped_refptr.h"
 #include "base/memory/weak_ptr.h"
 #include "base/no_destructor.h"
+#include "base/strings/strcat.h"
+#include "base/types/expected.h"
 #include "base/values.h"
 #include "chrome/browser/devtools/devtools_ui_bindings.h"
+#include "chrome/browser/domicile/domicile_browser_windows.h"
 #include "components/domicile/browser/web_view_guest.h"
 #include "content/public/browser/devtools_agent_host.h"
 #include "content/public/browser/navigation_handle.h"
@@ -215,6 +218,40 @@ void OpenDevTools(content::RenderFrameHost& frame,
   LOG(INFO) << "domicile: a <webview>'s page asked for DevTools; opening a "
                "browser window for it.";
   GuestOf(page).RequestWindow(FrontendURL());
+}
+
+void OpenDevToolsOn(const std::string& window, DevToolsOpened opened) {
+  content::WebContents* page =
+      window == "shell" ? DeskShellContents() : BrowserWindowContents(window);
+  if (page == nullptr) {
+    std::move(opened).Run(base::unexpected(
+        base::StrCat({"no browser window ", window, " is open"})));
+    return;
+  }
+  scoped_refptr<content::DevToolsAgentHost> agent =
+      content::DevToolsAgentHost::GetOrCreateFor(page);
+  if (content::WebContents* open = FrontendFor(*agent)) {
+    WebViewGuest& frontend = GuestOf(open);
+    frontend.RequestFocus();
+    std::move(opened).Run(base::ok(frontend.window_id()));
+    return;
+  }
+  Waiting().push_back(agent);
+  std::optional<std::string> made = OpenBrowserWindow(
+      FrontendURL(), /*profile=*/std::string(), /*agent=*/std::string());
+  if (!made.has_value()) {
+    std::erase(Waiting(), agent);
+    std::move(opened).Run(
+        base::unexpected("no shell page is up to own a DevTools window"));
+    return;
+  }
+  LOG(INFO) << "domicile: opened DevTools on " << window
+            << " in browser window " << *made << ".";
+  std::move(opened).Run(base::ok(*std::move(made)));
+}
+
+bool ShowsDevTools(content::WebContents& page) {
+  return DevToolsUIBindings::ForWebContents(&page) != nullptr;
 }
 
 void WatchForDevTools(content::WebContents& guest) {

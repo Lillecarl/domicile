@@ -29,6 +29,7 @@
 #include "base/timer/timer.h"
 #include "base/types/expected.h"
 #include "chrome/browser/domicile/domicile_browser_windows.h"
+#include "chrome/browser/domicile/domicile_devtools.h"
 #include "components/domicile/browser/file_choice.h"
 #include "components/domicile/browser/web_view_guest.h"
 #include "components/domicile/common/web_view_names.h"
@@ -48,7 +49,9 @@ namespace {
 constexpr char kShellWindow[] = "shell";
 
 // What an agent may not send the shell's page: it reads and clicks the shell,
-// and never takes the desk away from it.
+// and never takes the desk away from it by accident. Runtime.evaluate could
+// still reload it; `domicile mcp` sends that to the shell only for an agent
+// the user gave the whole desk.
 constexpr std::string_view kShellKeeps[] = {
     "Page.navigate", "Page.navigateToHistoryEntry", "Page.reload"};
 
@@ -171,18 +174,6 @@ class OneMethod : public content::DevToolsAgentHostClient {
   bool attached_ = false;
   base::OneShotTimer timeout_;
 };
-
-// Whether `method` with `params` presses or keys in a page, which gives it
-// user activation: what lets a page open a file chooser.
-bool PressesOrKeys(const std::string& method, const base::DictValue& params) {
-  const std::string* type = params.FindString("type");
-  if (type == nullptr) {
-    return false;
-  }
-  return (method == "Input.dispatchMouseEvent" && *type == "mousePressed") ||
-         (method == "Input.dispatchKeyEvent" &&
-          (*type == "keyDown" || *type == "rawKeyDown"));
-}
 
 // Answers Domicile.fileChooser: the file request `guest`'s page holds for the
 // agent, under `chooser`, or no `chooser` when none waits.
@@ -350,6 +341,12 @@ void SendDevToolsNow(const std::string& window,
          " is private, and agents do not drive private windows"})));
     return;
   }
+  if (ShowsDevTools(*page)) {
+    std::move(answered).Run(base::unexpected(base::StrCat(
+        {"browser window ", window,
+         " is the user's DevTools, and agents do not drive DevTools"})));
+    return;
+  }
   // Domicile's own methods: a page's file request, held for the agent whose
   // input set it off. See WebViewGuest::AskForFiles.
   if (method == kFileChooserMethod || method == kChooseFilesMethod) {
@@ -377,7 +374,7 @@ void SendDevToolsNow(const std::string& window,
     std::move(answered).Run(base::ok(std::move(loading)));
     return;
   }
-  if (window != kShellWindow && PressesOrKeys(method, params)) {
+  if (window != kShellWindow && GivesUserActivation(method, params)) {
     // A file chooser this sets off is the agent's, and so are the copies and
     // pastes it makes. Upstream's DevTools has the first for its own clients:
     // Page.setInterceptFileChooserDialog.

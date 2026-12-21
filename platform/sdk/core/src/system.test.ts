@@ -151,6 +151,26 @@ describe("files", () => {
     expect(await bytes).toStrictEqual(Ok("written"));
   });
 
+  it("carries bytes past ASCII both ways", async () => {
+    const host = new FakeHost();
+    const files = system(host);
+    const bytes = new Uint8Array([0x00, 0x7f, 0x80, 0xff]);
+    const writing = files.writeFile("bytes", bytes);
+    const reading = files.readFile("bytes");
+    host.reply(1, { kind: "written" });
+    host.reply(2, { data: "AH+A/w==", kind: "read" });
+
+    expect(host.calls).toStrictEqual([
+      [
+        1,
+        { atomic: true, call: "write_file", data: "AH+A/w==", path: "bytes" },
+      ],
+      [2, { call: "read_file", path: "bytes" }],
+    ]);
+    expect(await writing).toStrictEqual(Ok("written"));
+    expect(await reading).toStrictEqual(Ok(bytes));
+  });
+
   it("creates a directory", async () => {
     const host = new FakeHost();
     const creating = system(host).createDir("new");

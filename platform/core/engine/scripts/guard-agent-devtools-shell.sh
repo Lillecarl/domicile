@@ -7,7 +7,7 @@
 #
 # The shell (guard-agent-devtools-shell.js) draws one button. The guard sends
 # `devtools` for window `shell`, method `Accessibility.getFullAXTree`, to the
-# engine's command socket, as `domicile devtools shell` does, and asserts the
+# engine's command socket, as `domicile agent-pipe shell` does, and asserts the
 # button's name is in the tree, and that `Page.navigate` on it is refused, so
 # an agent can't take the desk away from the shell. Its control is in the
 # same run: window `no-such-window` must be refused, so a tree answered for any

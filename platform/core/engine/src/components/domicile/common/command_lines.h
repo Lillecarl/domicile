@@ -331,6 +331,14 @@ struct CommandDevtools {
                          const CommandDevtools&) = default;
 };
 
+struct CommandOpenDevtools {
+  uint32_t version = 0;
+  std::string window;
+
+  friend bool operator==(const CommandOpenDevtools&,
+                         const CommandOpenDevtools&) = default;
+};
+
 struct CommandBrowserWindows {
   uint32_t version = 0;
 
@@ -377,6 +385,7 @@ using Command = std::variant<
     CommandSetLogLevels,
     CommandDisableWhileTyping,
     CommandDevtools,
+    CommandOpenDevtools,
     CommandBrowserWindows,
     CommandPrivateAreas>;
 
@@ -478,6 +487,9 @@ inline constexpr std::string_view kTypeOf<CommandDisableWhileTyping> =
 template <>
 inline constexpr std::string_view kTypeOf<CommandDevtools> =
     "devtools";
+template <>
+inline constexpr std::string_view kTypeOf<CommandOpenDevtools> =
+    "open_devtools";
 template <>
 inline constexpr std::string_view kTypeOf<CommandBrowserWindows> =
     "browser_windows";

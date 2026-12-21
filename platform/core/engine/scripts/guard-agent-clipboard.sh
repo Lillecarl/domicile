@@ -16,7 +16,7 @@
 #               agent's
 #
 # Control: NEGATIVE=1 sends the agent's methods for no seat, as a person's
-# `domicile devtools` does. Those copies are the desktop's, so the user's
+# `domicile agent-pipe` does. Those copies are the desktop's, so the user's
 # paste must get the agent's text, and a clean paste in the positive run is the
 # agent's clipboard's doing.
 #

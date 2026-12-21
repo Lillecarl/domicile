@@ -366,31 +366,54 @@ impl DomicileCompositor {
     }
 }
 
-impl Dispatch<wl_registry::WlRegistry, ()> for StandIn {
-    fn event(
-        stand_in: &mut Self,
-        registry: &wl_registry::WlRegistry,
-        event: wl_registry::Event,
-        (): &(),
-        _: &Connection,
-        handle: &QueueHandle<Self>,
-    ) {
-        let wl_registry::Event::Global {
-            name, interface, ..
-        } = event
-        else {
-            return;
-        };
-        match interface.as_str() {
-            "wl_compositor" => stand_in.compositor = Some(registry.bind(name, 4, handle, ())),
-            "wl_seat" if stand_in.seat.is_none() => {
-                stand_in.seat = Some(registry.bind(name, 5, handle, ()));
+/// Implements `Dispatch<WlRegistry>` for a stand-in client by `$bind`, called
+/// with each global the registry announces: its name, interface and version.
+/// The stand-in clients here and in `screen_keyboard` bind their globals by it.
+macro_rules! binds_globals {
+    ($client:ty, $bind:path) => {
+        impl Dispatch<wl_registry::WlRegistry, ()> for $client {
+            fn event(
+                client: &mut Self,
+                registry: &wl_registry::WlRegistry,
+                event: wl_registry::Event,
+                (): &(),
+                _: &Connection,
+                handle: &QueueHandle<Self>,
+            ) {
+                if let wl_registry::Event::Global {
+                    name,
+                    interface,
+                    version,
+                } = event
+                {
+                    $bind(client, registry, handle, name, &interface, version);
+                }
             }
-            "zwp_text_input_manager_v3" => {
-                stand_in.text_inputs = Some(registry.bind(name, 1, handle, ()));
-            }
-            _ => {}
         }
+    };
+}
+pub(crate) use binds_globals;
+
+binds_globals!(StandIn, bind);
+
+/// Binds the globals the stand-in text input uses.
+fn bind(
+    stand_in: &mut StandIn,
+    registry: &wl_registry::WlRegistry,
+    handle: &QueueHandle<StandIn>,
+    name: u32,
+    interface: &str,
+    _: u32,
+) {
+    match interface {
+        "wl_compositor" => stand_in.compositor = Some(registry.bind(name, 4, handle, ())),
+        "wl_seat" if stand_in.seat.is_none() => {
+            stand_in.seat = Some(registry.bind(name, 5, handle, ()));
+        }
+        "zwp_text_input_manager_v3" => {
+            stand_in.text_inputs = Some(registry.bind(name, 1, handle, ()));
+        }
+        _ => {}
     }
 }
 

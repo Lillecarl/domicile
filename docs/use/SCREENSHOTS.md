@@ -9,6 +9,10 @@ window, or drag out an area.
 
 - The picture is saved in `Pictures/Screenshots`.
 - Press Ctrl+C in the picker to copy it instead of saving it.
+- **Mark up** draws on the pick before you save or copy it: pen,
+  highlighter, arrows, boxes, circles, text, and a solid box to hide what's
+  private. **Select on screen** shows the same tools beside your area, so
+  you draw on it in place. Ctrl+Z undoes a mark.
 - From a terminal: `domicile screenshot`. `domicile screenshot <file>` saves
   every monitor at once, without asking.
 

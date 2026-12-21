@@ -125,29 +125,7 @@ fn results(
             .collect(),
         // The queue gives a request only answers of its kind, a dismissal or
         // a refusal.
-        PortalAnswer::Access
-        | PortalAnswer::FileChooser(_)
-        | PortalAnswer::RemoteDesktop { .. }
-        | PortalAnswer::InputCapture
-        | PortalAnswer::ScreenCast { .. }
-        | PortalAnswer::Print { .. }
-        | PortalAnswer::SaveToPdf { .. }
-        | PortalAnswer::Stop
-        | PortalAnswer::Pause
-        | PortalAnswer::Resume
-        | PortalAnswer::Discard
-        | PortalAnswer::DynamicLauncher { .. }
-        | PortalAnswer::GlobalShortcuts { .. }
-        | PortalAnswer::Screenshot { .. }
-        | PortalAnswer::ScreenshotWindow { .. }
-        | PortalAnswer::ScreenshotBrowserWindow { .. }
-        | PortalAnswer::PickColor { .. }
-        | PortalAnswer::Agent { .. }
-        | PortalAnswer::Change
-        | PortalAnswer::Pressed
-        | PortalAnswer::Released
-        | PortalAnswer::Canceled
-        | PortalAnswer::Refused => HashMap::new(),
+        _ => HashMap::new(),
     }
 }
 

@@ -14,9 +14,11 @@ use std::pin::Pin;
 use std::sync::mpsc::{channel, Sender};
 use std::sync::{Arc, Mutex};
 
+use base64::engine::general_purpose::STANDARD;
+use base64::Engine as _;
 use domicile_host::data_url::data_url;
 use domicile_host::screenshot::{
-    color_at, crop, encode, file_name, fit, save, screenshots_dir, Shot, Taken,
+    color_at, crop, decode, encode, file_name, fit, save, screenshots_dir, Shot, Taken,
 };
 use domicile_host::system::Kept;
 use domicile_protocol::{
@@ -127,7 +129,7 @@ impl Screenshot {
                     .map_err(|unpicked| match unpicked {
                         Unpicked::Not(answer) => answer.response().max(1),
                         Unpicked::Failed(why) => {
-                            tracing::error!(%why, "a window could not be shot for a screenshot");
+                            tracing::error!(%why, "a screenshot could not be taken");
                             2
                         }
                     })?;
@@ -339,9 +341,7 @@ pub async fn for_the_shell(
                 Err(Unpicked::Not(answer)) => Err(other(format!(
                     "the screenshot dialog was not answered: {answer:?}"
                 ))),
-                Err(Unpicked::Failed(why)) => {
-                    Err(other(format!("the window could not be shot: {why}")))
-                }
+                Err(Unpicked::Failed(why)) => Err(other(why)),
             }
         }
     }
@@ -492,7 +492,8 @@ pub async fn preview(shots: &Shots, window: PreviewedWindow) -> Result<String, S
 enum Unpicked {
     /// It answered no picture: a dismissal, or no shell.
     Not(PortalAnswer),
-    /// The window it picked could not be shot.
+    /// The window it picked could not be shot, or the marked-up shot it
+    /// sent does not decode.
     Failed(String),
 }
 
@@ -503,7 +504,7 @@ struct Picked {
 }
 
 /// The shot a picker over `desk` kept: an area of the desk, a window's own
-/// last frame, or a browser window's page alone.
+/// last frame, a browser window's page alone, or the shot the user marked up.
 async fn picked(shots: &Shots, desk: &Desk, answer: PortalAnswer) -> Result<Picked, Unpicked> {
     match answer {
         PortalAnswer::Screenshot { area, copy } => Ok(Picked {
@@ -516,7 +517,7 @@ async fn picked(shots: &Shots, desk: &Desk, answer: PortalAnswer) -> Result<Pick
                 shot: part(shot, area),
                 copy,
             })
-            .map_err(Unpicked::Failed),
+            .map_err(|why| Unpicked::Failed(format!("the window could not be shot: {why}"))),
         PortalAnswer::ScreenshotBrowserWindow { id, copy, area } => {
             (shots.shoot_browser_window)(id)
                 .await
@@ -524,10 +525,22 @@ async fn picked(shots: &Shots, desk: &Desk, answer: PortalAnswer) -> Result<Pick
                     shot: part(shot, area),
                     copy,
                 })
-                .map_err(Unpicked::Failed)
+                .map_err(|why| Unpicked::Failed(format!("the window could not be shot: {why}")))
         }
+        PortalAnswer::ScreenshotMarkedUp { png, copy } => STANDARD
+            .decode(png)
+            .map_err(|why| why.to_string())
+            .and_then(|bytes| decode(&bytes, most_pixels(desk)))
+            .map(|shot| Picked { shot, copy })
+            .map_err(|why| Unpicked::Failed(format!("the marked-up shot is no PNG: {why}"))),
         answer => Err(Unpicked::Not(answer)),
     }
+}
+
+/// The most pixels a marked-up shot may hold: the desk's, or a window's
+/// that is bigger, up to 8192 by 8192.
+fn most_pixels(desk: &Desk) -> u64 {
+    (u64::from(desk.shot.width) * u64::from(desk.shot.height)).max(8192 * 8192)
 }
 
 /// `area` of a window's `shot`, or all of it. The window may have resized
@@ -679,8 +692,6 @@ fn owned(value: Variant) -> OwnedVariant {
 
 #[cfg(test)]
 mod tests {
-    use base64::engine::general_purpose::STANDARD;
-    use base64::Engine;
 
     use super::*;
     use std::collections::HashMap as Map;
@@ -1232,6 +1243,54 @@ mod tests {
         let (response, results) = picking.join().expect("returned");
         assert_eq!(response, 0);
         assert_eq!(png_at(&results["uri"]), ((1, 1), vec![0, 255, 0, 255]));
+    }
+
+    /// A shot the user marked up is saved and copied as the shell drew it.
+    #[test]
+    fn a_marked_up_shot_is_saved_and_copied_as_the_shell_drew_it() {
+        let served = served(Ok(desk()));
+        let picking = calling(&served, "Screenshot", vec![("interactive", true)]);
+        let asked = next(&served);
+        let drawn = Shot {
+            width: 2,
+            height: 1,
+            bgra: [[0, 0, 255, 255], [255, 0, 0, 255]].concat(),
+        };
+
+        served.queue.answer(
+            asked[0].id,
+            PortalAnswer::ScreenshotMarkedUp {
+                png: STANDARD.encode(encode(&drawn)),
+                copy: true,
+            },
+        );
+
+        let (response, results) = picking.join().expect("returned");
+        assert_eq!(response, 0);
+        let pixels = vec![255, 0, 0, 255, 0, 0, 255, 255];
+        assert_eq!(png_at(&results["uri"]), ((2, 1), pixels.clone()));
+        let copied = served
+            .copied
+            .recv_timeout(Duration::from_secs(10))
+            .expect("copied");
+        assert_eq!(png_of(copied), ((2, 1), pixels));
+    }
+
+    #[test]
+    fn a_marked_up_shot_that_is_no_png_answers_two() {
+        let served = served(Ok(desk()));
+        let picking = calling(&served, "Screenshot", vec![("interactive", true)]);
+        let asked = next(&served);
+
+        served.queue.answer(
+            asked[0].id,
+            PortalAnswer::ScreenshotMarkedUp {
+                png: "not base64".into(),
+                copy: false,
+            },
+        );
+
+        assert_eq!(picking.join().expect("returned").0, 2);
     }
 
     /// A 3x2 shot, each pixel's blue byte its index.

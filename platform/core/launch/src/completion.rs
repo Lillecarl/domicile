@@ -496,6 +496,20 @@ fn takes(verb: &str) -> Option<Takes> {
         "devtools" => Takes {
             flags: &[
                 Flag {
+                    name: "--window",
+                    value: Some(Value::WindowOrShell),
+                },
+                Flag {
+                    name: "--view",
+                    value: Some(Value::View),
+                },
+            ],
+            args: &[],
+            rest: None,
+        },
+        "agent-pipe" => Takes {
+            flags: &[
+                Flag {
                     name: "--agent",
                     value: Some(Value::AgentSession),
                 },

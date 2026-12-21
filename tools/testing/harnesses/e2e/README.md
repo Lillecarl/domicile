@@ -72,7 +72,7 @@ nix develop .#full -c bun run turbo test:e2e \
 - `tests/nix-*.sh` run the real desk: `.#manganese` on the pinned engine,
   headless, with its own bus, PipeWire, WirePlumber and xdg-desktop-portal.
   They need only Nix, and drive the shell through
-  `domicile devtools --window shell`. They are the package's `test:nix`, so
+  `domicile agent-pipe --window shell`. They are the package's `test:nix`, so
   `nix-build.yml` runs them beside the desk it already built.
 - `test:e2e` is never cached: it builds and runs binaries outside turbo's
   view.

@@ -140,6 +140,56 @@ pub fn encode(shot: &Shot) -> Vec<u8> {
     bytes
 }
 
+/// The shot a PNG holds, as [`encode`] writes one or a page's canvas does, or
+/// why it holds none. A picture of more than `most` pixels is refused before
+/// any of it is read: its header alone could ask for gigabytes.
+pub fn decode(png: &[u8], most: u64) -> Result<Shot, String> {
+    let mut decoder = ::png::Decoder::new(std::io::Cursor::new(png));
+    decoder.set_transformations(::png::Transformations::normalize_to_color8());
+    let mut reader = decoder.read_info().map_err(|why| why.to_string())?;
+    let (width, height) = reader.info().size();
+    let mut bgra = if u64::from(width) * u64::from(height) > most {
+        Err(format!(
+            "a {width}x{height} picture is bigger than any shot ({most} pixels)"
+        ))
+    } else {
+        let size = reader
+            .output_buffer_size()
+            .ok_or_else(|| "the picture is too big to hold".to_string())?;
+        let mut pixels = vec![0; size];
+        let info = reader
+            .next_frame(&mut pixels)
+            .map_err(|why| why.to_string())?;
+        pixels.truncate(info.buffer_size());
+        match info.color_type {
+            ::png::ColorType::Rgba => Ok(pixels),
+            ::png::ColorType::Rgb => Ok(pixels
+                .as_chunks::<3>()
+                .0
+                .iter()
+                .flat_map(|&[red, green, blue]| [red, green, blue, 255])
+                .collect()),
+            other => Err(format!("a {other:?} picture, not color")),
+        }
+    }?;
+    let premultiplied =
+        |channel: u8, alpha: u8| ((u32::from(channel) * u32::from(alpha) + 127) / 255) as u8;
+    for pixel in bgra.as_chunks_mut::<4>().0 {
+        let [red, green, blue, alpha] = *pixel;
+        *pixel = [
+            premultiplied(blue, alpha),
+            premultiplied(green, alpha),
+            premultiplied(red, alpha),
+            alpha,
+        ];
+    }
+    Ok(Shot {
+        width,
+        height,
+        bgra,
+    })
+}
+
 /// `Screenshots` in the pictures folder `user_dirs` (the contents of
 /// `user-dirs.dirs`) names, else in `~/Pictures`.
 pub fn screenshots_dir(user_dirs: Option<&str>, home: &Path) -> PathBuf {
@@ -277,6 +327,65 @@ mod tests {
         assert_eq!((info.width, info.height), (2, 1));
         assert_eq!(info.color_type, ::png::ColorType::Rgba);
         assert_eq!(pixels, [[255, 51, 0, 255], [255, 128, 0, 128]].concat());
+    }
+
+    #[test]
+    fn a_png_decodes_to_the_shot_it_holds() {
+        let shot = Shot {
+            width: 2,
+            height: 1,
+            bgra: [[0, 51, 255, 255], [0, 64, 128, 128]].concat(),
+        };
+
+        assert_eq!(decode(&encode(&shot), 2), Ok(shot));
+    }
+
+    #[test]
+    fn a_png_without_alpha_decodes_opaque() {
+        let mut bytes = Vec::new();
+        let mut encoder = ::png::Encoder::new(&mut bytes, 1, 1);
+        encoder.set_color(::png::ColorType::Rgb);
+        let mut writer = encoder.write_header().expect("a header");
+        writer.write_image_data(&[255, 51, 0]).expect("a pixel");
+        writer.finish().expect("a PNG");
+
+        assert_eq!(
+            decode(&bytes, 1),
+            Ok(Shot {
+                width: 1,
+                height: 1,
+                bgra: vec![0, 51, 255, 255],
+            })
+        );
+    }
+
+    #[test]
+    fn bytes_that_are_no_color_png_do_not_decode() {
+        let mut gray = Vec::new();
+        let mut encoder = ::png::Encoder::new(&mut gray, 1, 1);
+        encoder.set_color(::png::ColorType::Grayscale);
+        let mut writer = encoder.write_header().expect("a header");
+        writer.write_image_data(&[7]).expect("a pixel");
+        writer.finish().expect("a PNG");
+
+        assert!(decode(b"not a picture", 1).is_err());
+        assert!(decode(&gray, 1).is_err());
+    }
+
+    #[test]
+    fn a_picture_bigger_than_any_shot_is_refused_from_its_header() {
+        let mut huge = Vec::new();
+        let mut encoder = ::png::Encoder::new(&mut huge, 100_000, 100_000);
+        encoder.set_color(::png::ColorType::Rgba);
+        drop(encoder.write_header().expect("a header"));
+        let shot = Shot {
+            width: 2,
+            height: 1,
+            bgra: vec![0; 8],
+        };
+
+        assert!(decode(&huge, 1 << 26).is_err());
+        assert!(decode(&encode(&shot), 1).is_err());
     }
 
     #[test]

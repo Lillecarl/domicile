@@ -134,6 +134,7 @@ export type PortalAnswer =
       kind: "screen_cast";
       microphone?: RecordMicrophone | null | undefined;
       seconds?: number | null | undefined;
+      silent?: boolean | undefined;
       sources: CastPick[];
     }
   | {
@@ -177,6 +178,11 @@ export type PortalAnswer =
       copy?: boolean | undefined;
       id: string;
       kind: "screenshot_browser_window";
+    }
+  | {
+      copy?: boolean | undefined;
+      kind: "screenshot_marked_up";
+      png: string;
     }
   | {
       kind: "pick_color";

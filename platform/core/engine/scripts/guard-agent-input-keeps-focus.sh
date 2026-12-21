@@ -8,7 +8,7 @@
 # focused in a strip, and draws a browser window under it whose page is one
 # text field (guard-agent-input-keeps-focus-page.py). The guard drives that
 # window as an agent does: `devtools <window>` on the engine's command socket,
-# as `domicile devtools` sends it, with a press in the page, Input.insertText
+# as `domicile agent-pipe` sends it, with a press in the page, Input.insertText
 # and a key. It asserts:
 #
 #   pressed     the press reached the page

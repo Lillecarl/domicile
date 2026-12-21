@@ -25,8 +25,9 @@ Keep working while an AI agent uses your desktop. Each agent gets its own pointe
 For shells, `domicile.seats` lists each agent's seat and the windows it holds, hands windows over, and answers an agent that asks for one.
 
 - Every command and MCP tool that acts on a window takes `--window <id>` or `window`, and input commands take `--agent <session>` to act as that agent.
-- New MCP tools: `browser_text`, `browser_find`, `browser_choose_files`, `ask_for_window` and `batch`. Browser tools now wait for pages to load and can hold modifier keys.
+- New MCP tools: `browser_text`, `browser_find`, `browser_choose_files`, `browser_eval`, `ask_for_window` and `batch`. `browser_eval` runs JavaScript in a window the agent reaches, and in the shell with the whole desktop. Browser tools now wait for pages to load and can hold modifier keys.
 - `domicile mcp` finds the desktop without `DOMICILE_SOCK`, so agent apps need no setup, and reconnects when the desktop restarts.
+- `domicile devtools` sends `Input.synthesizeTapGesture` and `Input.synthesizeScrollGesture`, so an agent or a test can tap and swipe a page made for fingers.
 
 [Agents](AGENTS.md) · [Writing a shell](WRITING-A-SHELL.md#agents-beside-the-user) · [Agent seats](architecture/AGENT-SEATS.md)
 
@@ -46,11 +47,13 @@ Each browser profile's `protections` block ads, trackers, cookie banners and pop
 
 - Each frame takes less GPU time: tty scanout uses tiled buffers, shared-memory windows upload only what changed, and nothing hidden behind an opaque window is drawn.
 - Pages and windows stop drawing while all screens are off.
+- An Extend cast captures its monitor on the GPU, not through the ScreenCast portal, so its frames are no longer copied on the CPU. [Casting to TVs](CASTING-TO-TVS.md#google-cast-in-the-engine)
 - Hidden pages unload when memory runs low; see `isDiscarded` and `browser.discard(id)`.
 - Pages animate at the display's full refresh rate on GPUs without vblank interrupts, such as in VMs.
 - Chrome's on-device model service and Gemini extensions no longer run, saving over 100 MB of memory.
 - Electron apps' host runs on the engine's own Node instead of Bun, as Electron's main process does, opening an app's first window about 0.5 s sooner and using less memory. [Electron apps](architecture/ELECTRON-APPS.md)
 - `fonts/inter.css` loads Inter as one face, so text in a new weight or size sets up one font, not seven.
+- File reads and writes and process input and output encode and decode base64 natively instead of one byte at a time, so moving megabytes no longer stalls a shell's main thread.
 
 ### Package permissions and runtime isolation
 
@@ -63,6 +66,7 @@ Every pull request passes a security gate that refuses code using more than its 
 #### Browser windows and extensions
 
 - Reopen a closed browser window, with its history, using `browser.restoreClosed(id)`.
+- A `<webview>`'s `frozen` stops its page drawing while the view keeps its last frame, so an overview or workspace slide animates windows without waking their pages. [Browser windows](SHELL-BROWSER-WINDOWS.md#the-engine-owns-browser-windows)
 - `<webview unseen>` marks a page you draw where nobody sees it, such as for an agent on a hidden workspace: the engine draws none of its popups over the desk. [Browser windows](SHELL-BROWSER-WINDOWS.md#the-engine-owns-browser-windows)
 - The engine includes Widevine, so DRM-protected media such as Spotify and Netflix plays.
 - `--use-mobile-user-agent` asks sites for their mobile pages, for Linux phones.
@@ -74,13 +78,16 @@ Every pull request passes a security gate that refuses code using more than its 
 
 #### Shell building blocks
 
+- A cast can leave the sound out: `casting(domicile).start(backend, target, mode, { silent: true })` sends the picture alone, for a room that hears the desk on its own speaker. [Casting to TVs](CASTING-TO-TVS.md#ux)
 - `engineCast(domicile.googleCast, mode)` takes the mode an extended desk casts at, such as 720p30 for a host that encodes in software. [Casting to TVs](CASTING-TO-TVS.md#google-cast-in-the-engine)
 - `domicile.apps` lists apps, what opens each file type, icons and the terminal, so shells no longer parse desktop entries or icon themes. [Shells reaching the system](SHELL-SYSTEM-ACCESS.md)
+- Draw an on-screen keyboard for a touch desk: `keyboard.screen()` hears the focused editor's purpose and text, `keyboard.typeOnScreen()` types into it, and `keyboard.tapOnScreen()` taps a named key. [Text input](architecture/TEXT-INPUT.md#on-screen-keyboard)
 - Query the current pointer position with `domicile.pointer.position()`. [Writing a shell](WRITING-A-SHELL.md#focus-follows-the-mouse)
 - `@domicile-desktop/sdk-react` adds hooks including `useShellOptions`, `useRequests` and `useNamedIcons`. [With React](WRITING-A-SHELL.md#with-react)
 - Shells that grab their own gestures can parse and match bindings with `@domicile-desktop/sdk/gesture-binding`. [Gestures](architecture/GESTURES.md#bindings)
 - The SDK has helpers to grant pointer lock and confinement. [Windows](WRITING-A-SHELL.md#windows)
 - Screen recordings can now include microphone audio, and the `screen_record` system call's `scripted` records a monitor, window or region without the picker. [Portals](PORTALS.md#screen-recording)
+- `PortalAnswer.ScreenshotMarkedUp(png, copy)` answers a screenshot with a picture the shell drew, such as a pick with marks on it. `ToggleGroup` in the component library picks one of a few options. [Portals](PORTALS.md)
 - `TooltipGroup` groups side-by-side tooltips, such as a strip's tabs: once one is open, the next opens at once. [Component library](/platform/sdk/component-library/README.md)
 - `useWindowPreview` draws a window that isn't on screen, as manganese's tab cards and screen pickers do. [manganese-portal-dialog](/shells/manganese/portal-dialogs/core/README.md)
 - App modules can show pages in a `<webview>`, in storage of their own. `<app>` stays the shell's. [App modules](architecture/APP-MODULES.md#webview)
@@ -90,7 +97,9 @@ Every pull request passes a security gate that refuses code using more than its 
 #### The `domicile` command
 
 - Tab completion for bash, zsh, fish, nushell, elvish and PowerShell, including window ids and your shell's commands. [`domicile completions`](CLI.md#domicile-completions-bashzshfishnushellelvishpowershell)
+- `domicile devtools` opens Chrome DevTools on your shell's page or any browser window's, with no port open. [`domicile devtools`](CLI.md#domicile-devtools---window-id---view-view)
 - `domicile open` accepts `domicile://settings/<page>`, `domicile://history` and `--app <module>#<fragment>`. [The domicile command](CLI.md)
+- A display profile can name a virtual monitor (`virtual-<n>`) to place it, so a headless desk is laid out like real monitors, and `domicile configure-display` works there. [Profiles](DISPLAYS.md#profiles)
 - `idle.ignore_pointer_motion` keeps a drifting mouse from holding the desktop awake. [`idle`](SHELL-CONFIG.md#idle)
 - On Nix, `lib.withoutElectron` installs an Electron app without its bundled Electron, which Domicile never runs, halving VSCodium's size. [Electron apps](architecture/ELECTRON-APPS.md#running-an-app)
 
@@ -108,6 +117,7 @@ Every pull request passes a security gate that refuses code using more than its 
 - `domicile.pointer.warp` requires an `onlyOver` list of boxes. [Writing a shell](WRITING-A-SHELL.md#focus-follows-the-mouse)
 - D-Bus names moved to `com.domicile_desktop.*`. [Casting to TVs](CASTING-TO-TVS.md)
 - `@domicile-desktop/system-audio`'s `Timing` requires `reopenMaxMs`.
+- The agents' DevTools command is `domicile agent-pipe`; `domicile devtools` opens the user's DevTools. [`domicile agent-pipe`](CLI.md#domicile-agent-pipe---agent-session---window-id---view-view-method-params)
 - `PortalAnswer.ScreenCast(sources, { microphone, seconds })` takes an options object. [Portals](PORTALS.md#screen-recording)
 - Package repositories are signed with a new key. [Install](use/INSTALL.md)
 - `@domicile-desktop/sdk-react`'s `watchPresence` is gone: use `followDevices`, which rereads only when the kernel reports a change.
@@ -129,13 +139,18 @@ Every pull request passes a security gate that refuses code using more than its 
 - A desktop on a second tty hands the session back to the compositor on the first when it exits.
 - A shell that connects while the desktop's state changes no longer misses the change.
 - Keybindings fire from every key that produces their keysym, such as a headset's play button.
+- `domicile type` types characters behind AltGr or a dead key, such as `@` and `~` on a Swedish keymap, holding Left Shift and Right Alt as a hand does.
 - Popovers now fit within the available screen space and animate height changes correctly.
 - Pages get `pagehide` and `unload` at logout, so apps can save their work.
 - Electron apps' `webContents.focus()` and logind sleep and shutdown signals work. [Electron apps](architecture/ELECTRON-APPS.md)
+- An app module's page that the shell lets use a camera or microphone sees each device's id and name in `enumerateDevices()`, so it can switch cameras.
+- A monitor unplugged on a tty leaves the display list before any other change, so your shell never sees a monitor with no name in its place.
 - Fixed engine crashes on an agent's fullscreen request, DevTools auto-attach, and extensions asking for a page's language.
+- On a tty, `--enable-native-gpu-memory-buffers` no longer hangs the GPU process until its watchdog kills it every 30 seconds. [GPU flags](RUNNING-A-DESKTOP.md#gpu-flags)
 - A compositor restarted right after a crash waits for the engine to listen again, instead of sometimes failing to start. [Engine fork](architecture/ENGINE-FORK.md#a-compositor-restart)
+- Under low memory the kernel kills pages before your shell, so running out of memory no longer restarts the desktop. Pages keep Chrome's OOM score; `renderProcessGone` and `reload()` recover them.
 
-Special thanks to: [ploug](https://github.com/ploug), [mecattaf](https://github.com/mecattaf) & [Lillecarl](https://github.com/Lillecarl)
+Special thanks to: [ploug](https://github.com/ploug), [mecattaf](https://github.com/mecattaf), [Lillecarl](https://github.com/Lillecarl) & [yanbab](https://github.com/yanbab)
 
 ## 1.3.1
 

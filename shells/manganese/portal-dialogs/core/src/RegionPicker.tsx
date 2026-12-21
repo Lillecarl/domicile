@@ -1,14 +1,14 @@
 import type { FrozenDesk } from "@domicile-desktop/sdk/portal";
 import { Button } from "@domicile-desktop/sdk-component-library/Button";
-import type { PointerEvent } from "react";
+import type { PointerEvent, ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { css } from "../styled-system/css";
 import { hstack } from "../styled-system/patterns";
 import { SizeTag } from "./SizeTag";
 
-// Room the buttons take under the area, in page pixels; with less below it,
-// they go inside the area's foot.
+// Room the buttons take under the area, and the tools above it, in page
+// pixels; with less beside it, they go inside the area.
 const BUTTONS_ROOM = 56;
 
 type Pair = readonly [number, number];
@@ -31,6 +31,13 @@ type Props = {
   cancel: () => void;
   /** The desk to draw under the selection; the live desk shows without it. */
   frozen?: FrozenDesk | undefined;
+  /**
+   * Drawing on the area selected: `layer` fills it, and `tools` sit above
+   * it. A drag the layer takes draws rather than moves the area.
+   */
+  markup?:
+    | { layer: (region: Region) => ReactNode; tools: ReactNode }
+    | undefined;
   /**
    * Whether it is up. Turned off, it fades out, out of reach, then calls
    * `onOpenChangeComplete(false)`.
@@ -69,6 +76,7 @@ export const RegionPicker = ({
   back,
   cancel,
   frozen,
+  markup,
   onOpenChangeComplete,
   open,
 }: Props) => {
@@ -197,6 +205,10 @@ export const RegionPicker = ({
             width: `${String(selected.size[0])}px`,
           }}
         >
+          {markup !== undefined &&
+            selected.size[0] > 0 &&
+            selected.size[1] > 0 &&
+            markup.layer(selected)}
           <SizeTag height={selected.size[1]} width={selected.size[0]} />
           {CORNERS.map((corner) => (
             <span
@@ -209,6 +221,19 @@ export const RegionPicker = ({
               }}
             />
           ))}
+          {grab === undefined && markup !== undefined && (
+            <div
+              aria-label="Markup tools"
+              className={toolsStyles}
+              data-inside={selected.position[1] < BUTTONS_ROOM ? "" : undefined}
+              onPointerDown={(event) => {
+                event.stopPropagation();
+              }}
+              role="toolbar"
+            >
+              {markup.tools}
+            </div>
+          )}
           {grab === undefined && (
             <div
               aria-label="Selected area"
@@ -360,6 +385,32 @@ const buttonsStyles = hstack({
   opacity: 1,
   paddingBlock: 1,
   paddingInline: 2,
+  position: "absolute",
+  transform: "translateX(-50%)",
+  transition:
+    "opacity {durations.normal} {easings.out}, transform {durations.springs.snappy} {easings.springs.snappy}",
+  whiteSpace: "nowrap",
+});
+
+// As the buttons look, above the area.
+const toolsStyles = css({
+  _starting: {
+    opacity: 0,
+    transform: "translateX(-50%) translateY({spacing.1}) scale(0.9)",
+  },
+  "&[data-inside]": { insetBlockEnd: "auto", insetBlockStart: 2 },
+  backgroundColor: "card",
+  border: "1px solid {colors.border}",
+  borderRadius: "full",
+  boxShadow: "{shadows.lifted}",
+  cursor: "default",
+  // Its own width, not what is left right of the area's middle.
+  inlineSize: "max-content",
+  insetBlockEnd: "calc(100% + {spacing.2})",
+  insetInlineStart: "50%",
+  opacity: 1,
+  paddingBlock: 1,
+  paddingInline: 3,
   position: "absolute",
   transform: "translateX(-50%)",
   transition:

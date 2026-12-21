@@ -276,6 +276,7 @@ fn a_command_reaches_the_desktop_and_the_answer_comes_back() {
                     devtools: &|_, _, _, _| {
                         panic!("a question about this desktop reaches no engine")
                     },
+                    open_devtools: &|_| panic!("a question about this desktop reaches no engine"),
                     configure_display: &|_, _| {
                         panic!("a question about this desktop reaches no compositor")
                     },

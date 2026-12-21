@@ -349,6 +349,11 @@ One request channel carries all dialogs. Each interface's backend builds on it.
     becomes a clipboard history row. An application that asked still gets
     its file; the shell's own screenshot is not saved
     (`SystemReply::Copied`).
+  - **A marked-up pick arrives as the shell drew it.** `ScreenshotMarkedUp`
+    carries a PNG the shell rendered, marks included, with `copy` as above.
+    It is saved or copied like any pick (`domicile_host::screenshot::decode`);
+    a payload that is no color PNG, or bigger than the desk (or 8192²),
+    answers 2 before its pixels are read.
   - **The shell's own screenshot asked again while its picker is up**, such
     as a second Print, gets that picker's answer. It shows no second picker.
   - The picker lists "Everything" (the whole desk), then screens, then

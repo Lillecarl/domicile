@@ -45,6 +45,8 @@ pub struct Captures {
 struct Running {
     capture: CaptureId,
     size: (u32, u32),
+    /// The most frames a second the engine sends: the display's refresh.
+    max_fps: u32,
     streams: HashSet<StreamId>,
     frame: Option<Frame>,
     /// The engine's frame `frame` samples, if it is sampled in place.
@@ -52,47 +54,56 @@ struct Running {
 }
 
 impl Captures {
-    /// Makes `stream` show exactly `displays`, each wanted at its size.
-    /// Starts, resizes and stops captures to match.
+    /// Makes `stream` show exactly `displays`, each wanted at its size and at
+    /// most its frames a second. Starts, resizes and stops captures to match,
+    /// and restarts one whose rate changed: the engine takes a rate only at
+    /// the start.
     ///
-    /// On an error, `stream` shows nothing; the caller ends it.
+    /// On an error, `stream` shows nothing; the caller ends it. A refused
+    /// restart also leaves the display's other streams without the capture
+    /// until they show it again.
     pub fn show(
         &mut self,
         stream: StreamId,
-        displays: &[(i64, (u32, u32))],
-        max_fps: u32,
+        displays: &[(i64, (u32, u32), u32)],
         capturer: &mut dyn Capturer,
     ) -> Result<(), String> {
-        for &(display, size) in displays {
-            match self.running.get_mut(&display) {
-                Some(running) => {
+        for &(display, size, max_fps) in displays {
+            let mut streams = HashSet::from([stream]);
+            if let Some(running) = self.running.get_mut(&display) {
+                if running.max_fps == max_fps {
                     if running.size != size {
                         running.size = size;
                         capturer.resize(running.capture, size);
                     }
                     running.streams.insert(stream);
+                    continue;
                 }
-                None => match capturer.start(display, size, max_fps) {
-                    Ok(capture) => {
-                        self.running.insert(
-                            display,
-                            Running {
-                                capture,
-                                size,
-                                streams: HashSet::from([stream]),
-                                frame: None,
-                                held: None,
-                            },
-                        );
-                    }
-                    Err(why) => {
-                        self.forget(stream, capturer);
-                        return Err(why);
-                    }
-                },
+                let stale = self.running.remove(&display).expect("matched above");
+                capturer.stop(stale.capture);
+                streams.extend(stale.streams);
+            }
+            match capturer.start(display, size, max_fps) {
+                Ok(capture) => {
+                    self.running.insert(
+                        display,
+                        Running {
+                            capture,
+                            size,
+                            max_fps,
+                            streams,
+                            frame: None,
+                            held: None,
+                        },
+                    );
+                }
+                Err(why) => {
+                    self.forget(stream, capturer);
+                    return Err(why);
+                }
             }
         }
-        let shown: HashSet<i64> = displays.iter().map(|&(display, _)| display).collect();
+        let shown: HashSet<i64> = displays.iter().map(|&(display, ..)| display).collect();
         self.leave(stream, |display| !shown.contains(&display), capturer);
         Ok(())
     }
@@ -250,14 +261,19 @@ mod tests {
         }
     }
 
+    /// `FIRST` and `SECOND` both shown display 1, at 60 frames a second.
+    fn two_streams_of_display_1() -> (Captures, FakeCapturer) {
+        let (mut captures, mut engine) = (Captures::default(), FakeCapturer::default());
+        captures.show(FIRST, &[(1, SIZE, 60)], &mut engine).unwrap();
+        captures
+            .show(SECOND, &[(1, SIZE, 60)], &mut engine)
+            .unwrap();
+        (captures, engine)
+    }
+
     #[test]
     fn streams_of_one_display_share_its_capture() {
-        let (mut captures, mut engine) = (Captures::default(), FakeCapturer::default());
-
-        captures.show(FIRST, &[(1, SIZE)], 60, &mut engine).unwrap();
-        captures
-            .show(SECOND, &[(1, SIZE)], 60, &mut engine)
-            .unwrap();
+        let (captures, engine) = two_streams_of_display_1();
 
         assert_eq!(engine.asked, [Asked::Start(1, SIZE)]);
         assert_eq!(captures.display_of(1), Some(1));
@@ -268,11 +284,7 @@ mod tests {
 
     #[test]
     fn a_capture_stops_with_its_last_stream() {
-        let (mut captures, mut engine) = (Captures::default(), FakeCapturer::default());
-        captures.show(FIRST, &[(1, SIZE)], 60, &mut engine).unwrap();
-        captures
-            .show(SECOND, &[(1, SIZE)], 60, &mut engine)
-            .unwrap();
+        let (mut captures, mut engine) = two_streams_of_display_1();
 
         captures.forget(FIRST, &mut engine);
         assert_eq!(engine.asked.len(), 1);
@@ -286,11 +298,11 @@ mod tests {
     fn a_new_mode_resizes_the_capture_and_a_display_left_behind_stops() {
         let (mut captures, mut engine) = (Captures::default(), FakeCapturer::default());
         captures
-            .show(FIRST, &[(1, SIZE), (2, SIZE)], 60, &mut engine)
+            .show(FIRST, &[(1, SIZE, 60), (2, SIZE, 60)], &mut engine)
             .unwrap();
 
         captures
-            .show(FIRST, &[(1, (2560, 1440))], 60, &mut engine)
+            .show(FIRST, &[(1, (2560, 1440), 60)], &mut engine)
             .unwrap();
 
         assert_eq!(
@@ -300,10 +312,23 @@ mod tests {
     }
 
     #[test]
+    fn a_new_refresh_restarts_the_capture_for_every_stream_of_it() {
+        let (mut captures, mut engine) = two_streams_of_display_1();
+
+        captures.show(FIRST, &[(1, SIZE, 15)], &mut engine).unwrap();
+
+        assert_eq!(engine.asked[1..], [Asked::Stop(1), Asked::Start(1, SIZE)]);
+        let mut streams = captures.streams_of(1);
+        streams.sort();
+        assert_eq!(streams, [FIRST, SECOND]);
+        assert_eq!(captures.display_of(2), Some(1), "the new capture");
+    }
+
+    #[test]
     fn a_refused_capture_leaves_the_stream_showing_nothing() {
         let (mut captures, mut engine) = (Captures::default(), FakeCapturer::default());
 
-        let refused = captures.show(FIRST, &[(1, SIZE), (9, SIZE)], 60, &mut engine);
+        let refused = captures.show(FIRST, &[(1, SIZE, 60), (9, SIZE, 60)], &mut engine);
 
         assert!(refused.is_err());
         assert_eq!(engine.asked.last(), Some(&Asked::Stop(1)));
@@ -313,7 +338,7 @@ mod tests {
     #[test]
     fn a_copied_frame_goes_back_at_once_and_a_sampled_one_when_replaced() {
         let (mut captures, mut engine) = (Captures::default(), FakeCapturer::default());
-        captures.show(FIRST, &[(1, SIZE)], 60, &mut engine).unwrap();
+        captures.show(FIRST, &[(1, SIZE, 60)], &mut engine).unwrap();
 
         captures.keep(1, 10, frame(), Kept::Copied, &mut engine);
         captures.keep(1, 11, frame(), Kept::Sampled, &mut engine);
@@ -336,7 +361,7 @@ mod tests {
     #[test]
     fn a_capture_the_engine_ended_names_its_streams_and_is_gone() {
         let (mut captures, mut engine) = (Captures::default(), FakeCapturer::default());
-        captures.show(FIRST, &[(1, SIZE)], 60, &mut engine).unwrap();
+        captures.show(FIRST, &[(1, SIZE, 60)], &mut engine).unwrap();
 
         assert_eq!(captures.ended(1), [FIRST]);
 

@@ -1,0 +1,53 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 19 Dec 2026 00:00:00 +0000
+Subject: [PATCH] domicile: a page an agent focused hears the user's focus
+
+An agent's input gives a <webview>'s page focus of its own, beside the
+user's (DomicileSetAgentPageFocus, patch 0276). When the user's press
+then makes that page the focused frame tree, SetFocusedFrameTree calls
+SetPageFocus(true) on a widget that already has page focus: nothing
+changes, so patch 0315's DomicilePageFocusChanged never runs and the
+page's observers never hear OnWebContentsFocused.
+
+The desk's active tab moves on exactly that call
+(DomicileWindowController::Tab::OnWebContentsFocused), so it stayed on
+the page before until the shell's renderer passed the focus on, after
+the page's own focus handlers had run. Bitwarden asked for the active
+tab as the login field took focus and offered no logins.
+
+SetFocusedFrameTree now tells the page's delegate itself when the page
+already had page focus.
+
+guard-click-activates-tab.sh checks it.
+---
+ .../browser/web_contents/web_contents_impl.cc    | 16 ++++++++++++----
+ 1 file changed, 12 insertions(+), 4 deletions(-)
+
+diff --git a/content/browser/web_contents/web_contents_impl.cc b/content/browser/web_contents/web_contents_impl.cc
+index 39ce9d7..5dcdc12 100644
+--- a/content/browser/web_contents/web_contents_impl.cc
++++ b/content/browser/web_contents/web_contents_impl.cc
+@@ -11356,10 +11356,18 @@ void WebContentsImpl::SetFocusedFrameTree(FrameTree* frame_tree_to_focus) {
+   }
+   frame_tree_to_focus->FocusOuterFrameTrees();
+ 
+-  frame_tree_to_focus->root()
+-      ->current_frame_host()
+-      ->GetRenderWidgetHost()
+-      ->SetPageFocus(true);
++  RenderWidgetHostImpl* domicile_widget =
++      frame_tree_to_focus->root()->current_frame_host()->GetRenderWidgetHost();
++  // Domicile: an agent's input can give a <webview>'s page focus of its own
++  // (DomicileSetAgentPageFocus). When the user's focus then reaches it, its
++  // page focus does not change and SetPageFocus tells no one, so tell its
++  // observers here that it took the user's focus.
++  const bool domicile_had_page_focus = domicile_widget->is_focused();
++  domicile_widget->SetPageFocus(true);
++  if (domicile_had_page_focus) {
++    domicile_widget->delegate()->DomicilePageFocusChanged(domicile_widget,
++                                                          /*focused=*/true);
++  }
+ 
+   UpdateFocusedViewForTextInputManager();
+ }

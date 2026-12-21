@@ -20,8 +20,16 @@ def in_the_desk(command):
     )
 
 
+def desk(command):
+    """Runs `command` in the desk, failing with what it printed, stderr too."""
+    status, output = machine.execute(in_the_desk(command) + " 2>&1")
+    if status != 0:
+        raise AssertionError(f"`{command}` exited {status}: {output.strip()}")
+    return output
+
+
 def windows():
-    return json.loads(machine.succeed(in_the_desk("domicile list-windows --json")))
+    return json.loads(desk("domicile list-windows --json"))
 
 
 def page(which):
@@ -32,7 +40,7 @@ def page(which):
 
 
 def open_page(site, which):
-    machine.succeed(in_the_desk(f"domicile open {SITES[site]}?{which}"))
+    desk(f"domicile open {SITES[site]}?{which}")
 
 
 def has_the_keyboard(which):
@@ -89,7 +97,7 @@ try:
     machine.wait_for_open_port(8000)
     # The engine answers once it has started, a while after the desk.
     machine.wait_until_succeeds(in_the_desk("domicile list-windows"), timeout=WAIT)
-    machine.succeed(in_the_desk("domicile set-log-level debug shell windows input"))
+    desk("domicile set-log-level debug shell windows input")
     time.sleep(SETTLE)
     # As the benchmark opens its pages (`bench-domicile-open-pages`): one
     # on an empty workspace, then, once its window is focused, `split h`
@@ -97,10 +105,10 @@ try:
     # gets the keyboard is a race, so it runs on fresh workspaces again.
     for workspace in range(1, ROUNDS + 1):
         if workspace > 1:
-            machine.succeed(in_the_desk(f"domicile send-shell workspace {workspace}"))
+            desk(f"domicile send-shell workspace {workspace}")
         open_page(0, f"{workspace}-first")
         retry(lambda _: window_focused(f"{workspace}-first"), timeout=dt.timedelta(seconds=120))
-        machine.succeed(in_the_desk("domicile send-shell split h"))
+        desk("domicile send-shell split h")
         open_page(1, f"{workspace}-second")
         open_page(2, f"{workspace}-third")
         TIMELINE.clear()
@@ -113,9 +121,19 @@ try:
 except Exception:
     # Read while the desk runs, printed last: the build log keeps only the
     # end of a failing test.
-    desk = [
+    seen = [
         (command, machine.execute(in_the_desk(command) + " 2>&1")[1])
         for command in ["domicile list-windows"]
+    ] + [
+        # Whether the shell's page still draws, and its windows, through
+        # DevTools: a shell that stopped answering commands answers here.
+        (command, machine.execute(f"{command} 2>&1")[1])
+        for command in [
+            "timeout 15 shell-windows",
+            "ps -u alice -o pid,pcpu,rss,stat,wchan:20,args --sort=-pcpu | head -12 | cut -c1-200",
+            # Each renderer's busiest threads and where they wait.
+            "ps -u alice -L -o pid,tid,pcpu,stat,wchan:24,comm --sort=-pcpu | head -16",
+        ]
     ]
     machine.execute("systemctl stop getty@tty1.service; pkill -u alice; sleep 3")
     for command in [
@@ -127,7 +145,7 @@ except Exception:
     ]:
         print(f"$ {command}")
         print(machine.execute(f"{command} 2>&1")[1])
-    for command, output in desk:
+    for command, output in seen:
         print(f"$ {command}")
         print(output)
     print("\n".join(TIMELINE))

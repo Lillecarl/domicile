@@ -33,6 +33,10 @@ Miracast.
     picked (window, monitor, region) goes to the TV.
 - **Sound follows the source:** a window's own apps, or every app for a
   monitor or region ([audio.rs](/platform/core/compositor/src/casting/audio.rs)).
+  A shell can leave it out, for a room that hears the desk on a speaker of
+  its own: `casting(domicile).start(backend, target, mode, { silent: true })`.
+  Miracast refuses a silent cast, since its service always sends the default
+  sink's monitor.
 - **While casting,** the popover shows the TV, what is on it, and **Stop**. The shell holds off idle blanking through the
   Inhibit portal and holds notification banners, which the TV could show;
   notifications still reach the drawer
@@ -80,10 +84,12 @@ bar item ──casting(host).start(target, Extend | Pick)──▶ backend (engi
 - The engine adds a `DisplaySnapshot` of type `NETWORK` for each to the DRM
   reading, with connector `virtual-<n>`. `DrmScreen` lists it like any
   display; `ModesetParamsFromSnapshots` skips it, so no CRTC lights.
-- `Screens` places it on the other monitors' top edge, centered, whatever
-  profile matched, moving them down to make room. Several sit in one row. The
+- A profile that names it (`virtual-<n>`) places it. Otherwise `Screens`
+  places it on the other monitors' top edge, centered, whatever profile
+  matched, moving them down to make room. Several sit in one row. The
   engine only lays out a row, so the compositor sends the layout itself. A
-  headless desk of virtual monitors alone stays the engine's row.
+  headless desk of virtual monitors alone stays the engine's row, unless a
+  profile names them.
 - A tty session only. Nested, the window is the desktop, so Extend is
   unavailable.
 - The browser opens a desk window on it as on any display. Its GPU window has
@@ -109,15 +115,26 @@ bar item ──casting(host).start(target, Extend | Pick)──▶ backend (engi
 - Mirroring captures through webrtc's PipeWire capturer, which asks the
   portal (patch `0128`). The engine's portal app id is not its own pick, so
   `engineCast` claims the next ScreenCast request from any app.
+- A cast that names its monitor, as Extend does, skips the portal: viz
+  captures the monitor's root window (`DisplaySource` in
+  `domicile_cast_sinks.cc`). The compositor lists a new virtual monitor
+  before this browser's screen and root window take its bounds, so the cast
+  waits up to 10 seconds for them. It never falls back to the portal: no
+  claim waits there, so the shell would refuse the request and the cast
+  would end.
 - Mirroring asks the portal twice per cast: the second request comes about
   half a second after the first is answered, and a refusal ends the cast. An
-  extending cast answers one more request with its monitor, from the app
-  whose request it answered first; another app's request goes to its picker.
-  A picking cast claims its first request only, since the pick is a
-  person's.
+  extending cast that asks the portal answers one more request with its
+  monitor, from the app whose request it answered first; another app's
+  request goes to its picker. A picking cast claims its first request only,
+  since the pick is a person's.
 - Each cast's desktop has a new screen id. webrtc keeps the portal's restore
   token per id, so a reused id would restore the last pick and never ask the
   shell.
+- Mirroring's sound is Chrome's loopback of the default sink's monitor, not
+  the portal's sound node. `startCasting(id, silent)` mirrors with
+  `with_audio` off, and the SDK's `PortalAnswer.ScreenCast(…, silent)` makes
+  the portal's stream name no sound node either.
 - Patch `0150` letterboxes a capture of another shape in black. Upstream left
   the bars as zeros, which is green in I420.
 

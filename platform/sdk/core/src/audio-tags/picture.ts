@@ -27,7 +27,7 @@ export const coverOf = (pictures: readonly Picture[]): string | undefined => {
   const chosen = shown.find(({ kind }) => kind === FRONT_COVER) ?? shown.at(0);
   return chosen === undefined
     ? undefined
-    : `data:${chosen.mime};base64,${base64(chosen.data)}`;
+    : `data:${chosen.mime};base64,${chosen.data.toBase64()}`;
 };
 
 /**
@@ -51,6 +51,3 @@ export const flacPicture = (bytes: Uint8Array): Picture | undefined => {
         mime: String.fromCharCode(...mime.bytes),
       };
 };
-
-const base64 = (bytes: Uint8Array): string =>
-  btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join(""));

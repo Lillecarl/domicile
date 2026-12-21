@@ -51,8 +51,10 @@ Set the desktop's colors, corners and spacing with the `theme` option. The bar, 
 
 - When memory runs low, tabs and windows you can't see unload, and reload where you left off when you return.
 - Switching workspaces stays smooth with busy pages open.
+- A virtual monitor, such as one you extend onto a TV, draws at its own refresh rate instead of 60 frames a second.
 - Electron apps such as VSCodium start faster.
 - Electron apps take about 10 MB less memory for each process they run.
+- A USB webcam that sends MJPEG decodes on your graphics card where it supports VA-API, instead of taking most of a CPU core.
 - The browser no longer downloads or runs parts of Chrome it doesn't use, such as its on-device AI models.
 - The wallpaper stops changing after a minute away from the desk, so an idle desktop uses less power.
 - The top bar no longer checks your hardware and network every few seconds; it waits for the kernel to report a change.
@@ -76,6 +78,7 @@ Every change to Domicile passes an automatic security gate that refuses code rea
 
 #### Screen recording
 
+- Mark up a screenshot before saving or copying it: draw, highlight, add arrows, boxes, circles and text, or cover what's private. On screen, the tools sit beside your area. [Screenshots and recordings](SCREENSHOTS.md#screenshots)
 - Recordings can include your microphone, mixed in or on a separate track. [Screenshots and recordings](SCREENSHOTS.md#recordings)
 - Monitors up to 5K record at full size and full frame rate when your graphics card encodes video.
 - You can screenshot or share a window on another workspace.
@@ -131,9 +134,12 @@ Every change to Domicile passes an automatic security gate that refuses code rea
 #### Sharing and recording
 
 - Sound and video start at once while casting to a TV, instead of waiting up to minutes.
+- Casting to a TV from Intel Haswell graphics, such as a Surface Pro 3, shows video instead of a blank screen.
 - Starting a new share no longer hangs every dialog.
 - Sharing a background tab keeps a steady 60 frames a second without loading the computer.
+- Sharing a monitor sends no more frames a second than the monitor refreshes.
 - Paused recordings keep everything after you resume, and the file plays to the end.
+- Casting to a TV with the engine flag `--enable-native-gpu-memory-buffers` no longer restarts every 16 seconds.
 - On NixOS, the browser decodes video on your graphics card, and can encode casts there where the card's driver supports it.
 
 #### Desktop
@@ -153,6 +159,7 @@ Every change to Domicile passes an automatic security gate that refuses code rea
 - The desktop uses less CPU when no sound server is running.
 - If the browser crashes as the desktop starts, the desktop comes back instead of staying black.
 - `domicile logs` no longer fills with two harmless engine messages, one of them logged many times a second during video calls.
+- `domicile logs` no longer shows a few more harmless engine messages, such as a site whose secure connection failed.
 
 Special thanks to: [ploug](https://github.com/ploug), [mecattaf](https://github.com/mecattaf) & [Lillecarl](https://github.com/Lillecarl)
 

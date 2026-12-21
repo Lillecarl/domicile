@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # A press into a page that is not the active tab makes it the active tab
-# before the page's own focus handlers run.
+# before the page's own focus handlers run, also when an agent's input had
+# focused that page first.
 #
 #   nix develop .#full --command \
 #     ./platform/core/engine/scripts/guard-click-activates-tab.sh /build/chromium/src
@@ -16,22 +17,36 @@
 # focus change, which comes before the press reaches the page
 # (DomicileWindowController::Tab::OnWebContentsFocused).
 #
+# An agent's input gives a page focus of its own (patch 0276). When the
+# person's press then gives that page theirs, its page focus does not change,
+# so the browser used to tell nobody, and the tab waited on the shell again.
+# Patch 0342 tells the page's observers whenever it becomes the person's
+# focused page.
+#
 # Headless, with guard-extension-installer.sh's stand-in for the compositor
 # naming the fixture as `unpacked`. The fixture's content script messages its
 # service worker as each page loads and as its field takes focus; the worker
 # asks for the current window's active tab and logs it beside the page that
-# asked. The shell (guard-click-activates-tab.js) draws two browser
-# windows side by side, focuses the left one, then keeps its main thread
-# busy for SPIN_MS. During that spell the guard presses into the right
-# window's field through window `shell`, a person's path.
+# asked. The page is a login form (guard-click-activates-tab-page.py). The
+# shell (guard-click-activates-tab.js) draws two browser windows side by side,
+# focuses the left one, then keeps its main thread busy for SPIN_MS. During
+# that spell the guard:
+#
+#   1. presses into the right window's user field as an agent does
+#      (`devtools <window>`), which focuses it but leaves the active tab;
+#   2. presses into the right window's password field through window
+#      `shell`, a person's path;
+#   3. presses back into the left window's password field the same way.
 #
 # THE READINGS.
 #
-#   control   the right page's `loaded` message, before any press, found the
-#             left page active: the reading can say "another tab"
-#   covered   the worker's answer to the press came before the spell ended,
-#             so before the shell's renderer could have passed on any focus
-#   active    that answer named the right page
+#   control   the agent's focus in the right page found the left page active:
+#             the press after it can say "another tab"
+#   covered   the worker's answer to each person's press came before the
+#             spell ended, so before the shell's renderer could have passed
+#             on any focus
+#   active    the answer to the press into the right page named it
+#   back      the answer to the press back into the left page named it
 #
 # Its control is in the same run, so it runs once (run-checks.sh ONCE).
 set -u
@@ -127,9 +142,9 @@ devtools() {
   asked "{\"type\":\"devtools\",\"version\":1,\"window\":\"$1\",\"method\":\"$2\",\"params\":$3}"
 }
 
-# 1. The page: one text field filling it, so a press anywhere lands in it.
-#    `crux` cannot reach external hosts.
-python3 "$SCRIPTS/guard-agent-input-keeps-focus-page.py" --port 0 \
+# 1. The page: a login form, a field in each half. `crux` cannot reach
+#    external hosts.
+python3 "$SCRIPTS/guard-click-activates-tab-page.py" --port 0 \
   >"$HTTP_LOG" 2>&1 &
 STARTED+=($!)
 wait_for_line 240 "serving" "$HTTP_LOG" || {
@@ -182,16 +197,26 @@ asked "{\"type\":\"open_url\",\"version\":1,\"url\":\"$PAGE\"}" >/dev/null
 wait_for_line "$TRIES" "side=right" "$ENGINE_LOG"
 RIGHT="$(sed -n 's/.*GUARD window id=\([^" ]*\) side=right.*/\1/p' "$ENGINE_LOG" | head -1)"
 
-# 5. The press, during the spell, at the middle of the right window, through
-#    window `shell`: the path a person's click takes, hit-testing into the
-#    <webview> and focusing its page.
-wait_for_line "$TRIES" "GUARD spinning" "$ENGINE_LOG"
+# 5. The presses, during the spell. Window `shell` is the path a person's
+#    click takes, hit-testing into a <webview> and focusing its page; window
+#    $RIGHT is an agent's, at the page's own coordinates.
 PRESS_ANSWERS=""
-for kind in mousePressed mouseReleased; do
-  PRESS_ANSWERS="$PRESS_ANSWERS $(devtools shell Input.dispatchMouseEvent \
-    "{\"type\":\"$kind\",\"x\":$((WIDTH * 3 / 4)),\"y\":$((HEIGHT / 2)),\"button\":\"left\",\"buttons\":1,\"clickCount\":1}")"
+press() { # $1 window, $2 x, $3 y
+  for kind in mousePressed mouseReleased; do
+    PRESS_ANSWERS="$PRESS_ANSWERS $(devtools "$1" Input.dispatchMouseEvent \
+      "{\"type\":\"$kind\",\"x\":$2,\"y\":$3,\"button\":\"left\",\"buttons\":1,\"clickCount\":1}")"
+  done
+}
+wait_for_line "$TRIES" "GUARD spinning" "$ENGINE_LOG"
+press "$RIGHT" $((WIDTH / 4)) $((HEIGHT / 4))
+wait_for_line "$TRIES" "GUARD focus-user sender=" "$ENGINE_LOG"
+press shell $((WIDTH * 3 / 4)) $((HEIGHT * 3 / 4))
+wait_for_line "$TRIES" "GUARD focus-password sender=" "$ENGINE_LOG"
+press shell $((WIDTH / 4)) $((HEIGHT * 3 / 4))
+for _ in $(seq 1 "$TRIES"); do
+  [ "$(grep -cF '"GUARD focus-password sender=' "$ENGINE_LOG")" -ge 2 ] && break
+  sleep 0.25
 done
-wait_for_line "$TRIES" "GUARD focus sender=" "$ENGINE_LOG"
 # The spell's end, and the shell hearing the focus after it.
 wait_for_line "$TRIES" "GUARD reached id=$RIGHT" "$ENGINE_LOG"
 
@@ -200,14 +225,24 @@ wait_for_line "$TRIES" "GUARD reached id=$RIGHT" "$ENGINE_LOG"
 field() { # $1 line, $2 key
   sed -n "s/.* $2=\([^ \"]*\).*/\1/p" <<<"$1"
 }
-FOCUS_LINE="$(grep -F '"GUARD focus sender=' "$ENGINE_LOG" | head -1)"
-PRESSED_TAB="$(field "$FOCUS_LINE" sender)"
-FOCUS_ACTIVE="$(field "$FOCUS_LINE" active)"
-FOCUS_AT="$(field "$FOCUS_LINE" at)"
-LOADED_LINE=""
-[ -n "$PRESSED_TAB" ] &&
-  LOADED_LINE="$(grep -F "\"GUARD loaded sender=$PRESSED_TAB " "$ENGINE_LOG" | head -1)"
-LOADED_ACTIVE="$(field "$LOADED_LINE" active)"
+# Each focus message the worker logged for field $1 ("user" or "password").
+focus_lines() { # $1 field
+  grep -F "\"GUARD focus-$1 sender=" "$ENGINE_LOG"
+}
+AGENT_LINE="$(focus_lines user | head -1)"
+AGENT_TAB="$(field "$AGENT_LINE" sender)"
+AGENT_ACTIVE="$(field "$AGENT_LINE" active)"
+PRESS_LINE=""
+BACK_LINE=""
+if [ -n "$AGENT_TAB" ]; then
+  PRESS_LINE="$(focus_lines password | grep -F " sender=$AGENT_TAB " | head -1)"
+  BACK_LINE="$(focus_lines password | grep -vF " sender=$AGENT_TAB " | head -1)"
+fi
+PRESS_ACTIVE="$(field "$PRESS_LINE" active)"
+PRESS_AT="$(field "$PRESS_LINE" at)"
+BACK_TAB="$(field "$BACK_LINE" sender)"
+BACK_ACTIVE="$(field "$BACK_LINE" active)"
+BACK_AT="$(field "$BACK_LINE" at)"
 SPUN_AT="$(sed -n 's/.*"GUARD spun at=\([0-9]*\).*/\1/p' "$ENGINE_LOG" | head -1)"
 LOADS="$(grep -cF '"GUARD loaded sender=' "$ENGINE_LOG")"
 
@@ -222,53 +257,78 @@ SHELL_RAN=0
 grep -qF "GUARD shell-loaded" "$ENGINE_LOG" && SHELL_RAN=1
 INSTALLED=0
 grep -qF "GUARD installed" "$ENGINE_LOG" && INSTALLED=1
-case "$LOADED_ACTIVE" in
-"" | "$PRESSED_TAB") CONTROL_SHARP=0 ;;
+AGENT_FOCUSED=0
+[ -n "$AGENT_LINE" ] && AGENT_FOCUSED=1
+case "$AGENT_ACTIVE" in
+"" | "$AGENT_TAB") CONTROL_SHARP=0 ;;
 *) CONTROL_SHARP=1 ;;
 esac
-COVERED=0
-[ -n "$FOCUS_AT" ] && [ -n "$SPUN_AT" ] && [ "$FOCUS_AT" -lt "$SPUN_AT" ] && COVERED=1
-ACTIVE=0
-[ -n "$PRESSED_TAB" ] && [ "$FOCUS_ACTIVE" = "$PRESSED_TAB" ] && ACTIVE=1
 PRESSED=0
-[ -n "$FOCUS_LINE" ] && PRESSED=1
+[ -n "$PRESS_LINE" ] && PRESSED=1
+PRESSED_BACK=0
+[ -n "$BACK_LINE" ] && PRESSED_BACK=1
+COVERED=0
+[ -n "$PRESS_AT" ] && [ -n "$BACK_AT" ] && [ -n "$SPUN_AT" ] &&
+  [ "$PRESS_AT" -lt "$SPUN_AT" ] && [ "$BACK_AT" -lt "$SPUN_AT" ] && COVERED=1
+ACTIVE=0
+[ -n "$AGENT_TAB" ] && [ "$PRESS_ACTIVE" = "$AGENT_TAB" ] && ACTIVE=1
+BACK=0
+[ -n "$BACK_TAB" ] && [ "$BACK_ACTIVE" = "$BACK_TAB" ] && BACK=1
 
 echo "opened: $OPENED, right window $RIGHT"
-echo "loaded: ${LOADED_LINE:0:200}"
-echo "focus:  ${FOCUS_LINE:0:200}"
+echo "agent:  ${AGENT_LINE:0:200}"
+echo "press:  ${PRESS_LINE:0:200}"
+echo "back:   ${BACK_LINE:0:200}"
 echo "spell ended at ${SPUN_AT:-never}"
-echo "the press was answered: ${PRESS_ANSWERS:0:300}"
+echo "the presses were answered: ${PRESS_ANSWERS:0:400}"
 
-MEASURED="$SHELL_RAN $INSTALLED $LOADS $LOADED_FIRST $PRESSED $CONTROL_SHARP $COVERED $ACTIVE"
+MEASURED="$SHELL_RAN $INSTALLED $LOADS $LOADED_FIRST $AGENT_FOCUSED $CONTROL_SHARP $PRESSED $PRESSED_BACK $COVERED $ACTIVE $BACK"
 echo "measured: $MEASURED"
 
 # WHICH END TO BLAME. MEASURED is "<shell ran> <installed> <loads> <loaded
-# before the spell> <pressed> <control sharp> <covered> <active>".
+# before the spell> <agent focused> <control sharp> <pressed> <pressed back>
+# <covered> <active> <back>".
 FAILURE=""
 PASSED=""
 case "$MEASURED" in
-"1 1 2 1 1 1 1 1")
-  PASSED="a press into a page that was not the active tab made it the active \
-tab before its own focus handler asked, while the shell's renderer was busy"
+"1 1 2 1 1 1 1 1 1 1 1")
+  PASSED="a person's press into a page an agent had focused, then back into \
+the other, made each the active tab before its own focus handler asked, while \
+the shell's renderer was busy"
   ;;
-"1 1 2 1 1 1 1 0")
+"1 1 2 1 1 1 1 1 1 0 "*)
+  FAILURE="THE PAGE AN AGENT HAD FOCUSED WAS NOT THE ACTIVE TAB when the \
+person's press focused its field (active=$PRESS_ACTIVE, pressed $AGENT_TAB): \
+its page focus did not change, so the browser told no one it became the \
+person's (patch 0342). Bitwarden offers the page before's logins"
+  ;;
+"1 1 2 1 1 1 1 1 1 1 0")
   FAILURE="THE PRESSED PAGE WAS NOT THE ACTIVE TAB when its field's focus \
-asked (active=$FOCUS_ACTIVE, pressed $PRESSED_TAB): the active tab still waits \
+asked (active=$BACK_ACTIVE, pressed $BACK_TAB): the active tab still waits \
 on the shell's element taking focus. Bitwarden offers the page before's logins"
   ;;
-"1 1 2 1 1 1 0 "*)
+"1 1 2 1 1 1 1 1 0 "*)
   FAILURE="the worker answered after the shell's spell ended, so the shell \
 could have passed the focus on first and the reading proves nothing. A slow \
 worker or press; raise SPIN_MS"
   ;;
+"1 1 2 1 1 1 1 0 "*)
+  FAILURE="the press back never focused the left page's password field: no \
+focus message from it reached the worker. The press or its hit test"
+  ;;
+"1 1 2 1 1 1 0 "*)
+  FAILURE="the person's press never focused the right page's password field: \
+no focus message from it reached the worker. The press or its hit test"
+  ;;
 "1 1 2 1 1 0 "*)
-  FAILURE="the control is not sharp: before any press the right page's own \
-load already found itself active (${LOADED_ACTIVE:-no answer}), so a match \
-after the press is not the press's doing"
+  FAILURE="the control is not sharp: the agent's focus already found the \
+right page active (${AGENT_ACTIVE:-no answer}), so a match after the person's \
+press is not the press's doing. An agent's focus must not move the active tab"
   ;;
 "1 1 2 1 0 "*)
-  FAILURE="the press never focused the right page's field: no focus message \
-reached the worker. The press, its hit test, or the content script"
+  FAILURE="the agent's press never focused the right page's user field: no \
+focus message reached the worker. The agent's devtools press, or the content \
+script"
   ;;
 "1 1 2 0 "*)
   FAILURE="the shell's spell began before both pages had loaded, so the \

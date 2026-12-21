@@ -300,7 +300,7 @@ pub enum Request {
     /// `window`, as `domicile list-windows` prints it, or to its view
     /// `view`, for agent session `agent` when given. Without `window`, to
     /// the window `agent`'s keyboard is in, or the user's. See `domicile
-    /// devtools`.
+    /// agent-pipe`.
     #[serde(rename = "devtools")]
     DevTools {
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -311,6 +311,17 @@ pub enum Request {
         view: Option<String>,
         method: String,
         params: serde_json::Value,
+    },
+    /// Open Chrome DevTools, for the user, on browser window `window`, as
+    /// `domicile list-windows` prints it, or on its view `view`. Without
+    /// `window`, on the window the user's keyboard is in. See `domicile
+    /// devtools`.
+    #[serde(rename = "open_devtools")]
+    OpenDevTools {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        window: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        view: Option<String>,
     },
     /// Change how the monitor `display` is set up until the desktop
     /// restarts. See `domicile configure-display`.

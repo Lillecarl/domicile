@@ -1880,10 +1880,11 @@ fn the_user_takes_a_browser_window_from_an_agent() {
 }
 
 /// The user's press or key in a browser window the agent only used, its
-/// pointer and keyboard gone elsewhere, makes it the user's again, as their
-/// use of a native window does: no longer held, nor taken.
+/// pointer and keyboard gone elsewhere, takes it as any real use does: no
+/// longer held, but taken, so the shell offers to give it back, and the
+/// agent can't act on it even by ref until then.
 #[test]
-fn the_user_takes_back_a_browser_window_an_agent_only_used() {
+fn the_user_takes_a_browser_window_an_agent_only_used() {
     let compositor = Compositor::started_with(ONE_DISPLAY);
     let mut desk = two_windows(&compositor);
     let (_held, session) = an_agent_let_in(&compositor, &mut desk.chrome);
@@ -1919,11 +1920,15 @@ fn the_user_takes_back_a_browser_window_an_agent_only_used() {
     let seat = told_seat(&mut desk.chrome, session, |seat| {
         seat.holds == [other.clone()]
     });
-    assert!(
-        seat.taken.is_empty(),
-        "the user took it from the agent: {seat:?}"
-    );
+    assert_eq!(seat.taken, vec!["7".to_string()]);
     assert_eq!(seat.focused.as_deref(), Some(other.as_str()));
+    let refused = hold(&compositor, session, "7");
+    assert!(
+        refused
+            .as_deref()
+            .is_some_and(|why| why.contains("wait until they give it back")),
+        "the agent held a window the user took: {refused:?}"
+    );
 }
 
 /// An agent can focus a browser window by its id, as it does a native one;
@@ -2293,10 +2298,10 @@ fn a_window_an_agent_used_by_ref_takes_no_shell_command() {
     );
 }
 
-/// The user keying in a window an agent only used by ref makes it theirs
-/// again: no longer marked, and not taken, as the agent wasn't driving it.
+/// The user keying in a window an agent only used by ref takes it: no
+/// longer marked, but taken, so the shell offers to give it back.
 #[test]
-fn the_user_keying_in_a_window_an_agent_used_by_ref_unmarks_it() {
+fn the_user_keying_in_a_window_an_agent_used_by_ref_takes_it() {
     let compositor = Compositor::started_with(ONE_DISPLAY);
     let mut desk = two_windows(&compositor);
     let (_held, session) = an_agent_let_in(&compositor, &mut desk.chrome);
@@ -2320,13 +2325,13 @@ fn the_user_keying_in_a_window_an_agent_used_by_ref_unmarks_it() {
     let seat = told_seat(&mut desk.chrome, session, |seat| {
         seat.holds == [users.clone()]
     });
-    assert!(seat.taken.is_empty(), "{seat:?}");
+    assert_eq!(seat.taken, std::slice::from_ref(&other));
 }
 
 /// The user typing in the window their keyboard is already in, which an
-/// agent acted on by ref meanwhile, makes it theirs again.
+/// agent acted on by ref meanwhile, takes it.
 #[test]
-fn the_user_typing_where_an_agent_acted_by_ref_unmarks_it() {
+fn the_user_typing_where_an_agent_acted_by_ref_takes_it() {
     let compositor = Compositor::started_with(ONE_DISPLAY);
     let mut desk = two_windows(&compositor);
     let (_held, session) = an_agent_let_in(&compositor, &mut desk.chrome);
@@ -2339,7 +2344,7 @@ fn the_user_typing_where_an_agent_acted_by_ref_unmarks_it() {
     the_user_keys(&mut desk.chrome, &users, EVDEV_KEY_B, true);
 
     let seat = told_seat(&mut desk.chrome, session, |seat| seat.holds.is_empty());
-    assert!(seat.taken.is_empty(), "{seat:?}");
+    assert_eq!(seat.taken, std::slice::from_ref(&users));
 }
 
 /// The user's pointer taking a window from an agent's takes its drive

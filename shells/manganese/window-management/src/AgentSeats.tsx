@@ -2,8 +2,9 @@ import type { Seat } from "@domicile-desktop/sdk/desktop/seats";
 import { Button } from "@domicile-desktop/sdk-component-library/Button";
 import { PauseIcon } from "@phosphor-icons/react/dist/ssr/Pause";
 import { RobotIcon } from "@phosphor-icons/react/dist/ssr/Robot";
+import { StopIcon } from "@phosphor-icons/react/dist/ssr/Stop";
 import type { ReactNode } from "react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 
 import { css } from "../styled-system/css";
 import { flex, hstack } from "../styled-system/patterns";
@@ -34,6 +35,8 @@ type Props = {
   onAnswer: (seatId: string, appId: string, handOver: boolean) => void;
   /** Lets agents drive window `appId` again. See `Seats.giveBack`. */
   onGiveBack: (appId: string) => void;
+  /** Ends seat `seatId`'s agent session, as the bar's Stop does. */
+  onStop: (seatId: string) => void;
   /** Every agent's seat. */
   seats: readonly Seat[];
   /** The windows on screen and at rest. */
@@ -45,7 +48,8 @@ type Props = {
  *
  * - a violet ring and the agent's name around each window it uses,
  * - an amber ring, "Paused" on its name, and a banner under the title bar on
- *   each window the user took from it, which gives it back,
+ *   each window the user took from it, which gives it back or stops the
+ *   agent,
  * - "Asking" on its name, and a violet banner in place of the amber one, on
  *   a window it asks the user for, which hands it over or says not now,
  * - and its pointer, named, while over one of them; gray where it is paused.
@@ -57,7 +61,13 @@ type Props = {
  * Rings fade in and out and turn amber in place; banners slide down from
  * under the title bar and back up.
  */
-export const AgentSeats = ({ onAnswer, onGiveBack, seats, windows }: Props) => {
+export const AgentSeats = ({
+  onAnswer,
+  onGiveBack,
+  onStop,
+  seats,
+  windows,
+}: Props) => {
   const byApp = new Map(windows.map((window) => [window.appId, window]));
   const onScreen = (appId: string): boolean => byApp.has(appId);
 
@@ -82,14 +92,6 @@ export const AgentSeats = ({ onAnswer, onGiveBack, seats, windows }: Props) => {
     keyOf,
   );
 
-  // Hidden banners, until their window is given back.
-  const [hidden, setHidden] = useState<ReadonlySet<string>>(NO_KEYS);
-  const taken = new Set(
-    seats.flatMap((seat) => seat.taken.map((appId) => `${seat.id}:${appId}`)),
-  );
-  if ([...hidden].some((key) => !taken.has(key))) {
-    setHidden(new Set([...hidden].filter((key) => taken.has(key))));
-  }
   const banners = useLingering(
     seats.flatMap((seat) =>
       seat.taken
@@ -98,8 +100,8 @@ export const AgentSeats = ({ onAnswer, onGiveBack, seats, windows }: Props) => {
           appId,
           key: `${seat.id}:${appId}`,
           name: seat.name,
-        }))
-        .filter(({ key }) => !hidden.has(key)),
+          seat: seat.id,
+        })),
     ),
     keyOf,
   );
@@ -154,11 +156,9 @@ export const AgentSeats = ({ onAnswer, onGiveBack, seats, windows }: Props) => {
               tone="paused"
               window={window}
             >
-              <PauseIcon
-                aria-hidden
-                className={bannerIconStyles}
-                weight="fill"
-              />
+              <span className={pausedIconStyles}>
+                <PauseIcon aria-hidden weight="fill" />
+              </span>
               <span className={bannerTextStyles}>
                 <strong>You're using this window</strong>
                 <span>{`${item.name} is paused here until you give it back.`}</span>
@@ -169,19 +169,18 @@ export const AgentSeats = ({ onAnswer, onGiveBack, seats, windows }: Props) => {
                   onClick={() => {
                     onGiveBack(item.appId);
                   }}
-                  size="sm"
-                  variant="solid"
+                  variant="warning"
                 >
                   Give back
                 </Button>
                 <Button
+                  beforeIcon={<StopIcon aria-hidden weight="fill" />}
                   onClick={() => {
-                    setHidden((before) => new Set([...before, item.key]));
+                    onStop(item.seat);
                   }}
-                  size="sm"
-                  variant="ghost"
+                  variant="danger"
                 >
-                  Hide
+                  {`Stop ${item.name}`}
                 </Button>
               </span>
             </Banner>
@@ -257,8 +256,6 @@ export const AgentSeats = ({ onAnswer, onGiveBack, seats, windows }: Props) => {
 };
 
 const keyOf = ({ key }: { key: string }): string => key;
-
-const NO_KEYS: ReadonlySet<string> = new Set();
 
 /** How long a leaving ring or banner may take before it goes regardless. */
 const LEAVE_MS = 1000;
@@ -356,9 +353,9 @@ const tagOf = (name: string, asking: boolean, paused: boolean): string => {
 };
 
 /**
- * Under the title bar of a window, sliding down from under it: amber on a
- * window the user took from an agent, which is the user's until they give it
- * back, or violet on one an agent asks for. `children` are its icon, words
+ * Under the title bar of a window, sliding down from under it: a soft amber
+ * band on a window the user took from an agent, which is the user's until
+ * they give it back, or violet on one an agent asks for. `children` are its icon, words
  * and buttons.
  */
 const Banner = ({
@@ -394,8 +391,9 @@ const Banner = ({
         className={bannerStyles}
         data-asking={tone === "asking" ? "" : undefined}
         data-leaving={leaving ? "" : undefined}
-        // Dark tokens on the amber or violet, whatever the theme.
-        data-tone="overPhoto"
+        // Dark tokens on the violet, whatever the theme. The amber band is
+        // soft, so it keeps the theme's.
+        data-tone={tone === "asking" ? "overPhoto" : undefined}
         inert={leaving}
         onTransitionEnd={(event) => {
           if (
@@ -514,43 +512,68 @@ const bannerClipStyles = css({
   pointerEvents: "none",
 });
 
-// Slides down from under the title bar on a spring, and back up quicker.
-const bannerStyles = hstack({
+// Slides down from under the title bar on a spring, and back up quicker. Its
+// buttons wrap under its words in a narrow window rather than squeeze them.
+const bannerStyles = flex({
   _starting: { opacity: 0, translate: "0 -100%" },
-  "&[data-asking]": { backgroundColor: "agent" },
+  "&[data-asking]": { backgroundColor: "agent", color: "onAgent" },
+  // Not now in white on the violet, as the banner's text is; the ghost's own
+  // gray is too faint there.
+  "&[data-asking] button:last-child": { color: "onAgent" },
   "&[data-leaving]": {
     opacity: 0,
     transition:
       "opacity {durations.fast} {easings.in}, translate {durations.springs.snappy} {easings.springs.snappy}",
     translate: "0 -100%",
   },
-  backgroundColor: "agentPaused",
+  align: "center",
+  backgroundColor:
+    "color-mix(in oklab, {colors.agentPaused} 14%, {colors.background})",
+  borderBlockEnd:
+    "1px solid color-mix(in oklab, {colors.agentPaused} 45%, transparent)",
   boxShadow: "lifted",
-  color: "onAgent",
+  color: "foreground",
+  columnGap: 4,
   fontSize: "sm",
-  gap: 2.5,
   opacity: 1,
-  paddingBlock: 2,
-  paddingInline: 3,
+  paddingBlock: 3.5,
+  paddingInline: 4,
   pointerEvents: "auto",
+  rowGap: 3,
   transition:
     "opacity {durations.normal} {easings.out}, translate {durations.springs.smooth} {easings.springs.smooth}",
   translate: "0 0",
+  wrap: "wrap",
 });
 
-// Hide and Not now in white on the amber or violet, as the banner's text is;
-// the ghost's own gray is too faint there.
+// Its buttons, past its words.
 const bannerButtonsStyles = hstack({
-  "& button:last-child": { color: "onAgent" },
-  flexShrink: 0,
-  gap: 1,
+  flexWrap: "wrap",
+  gap: 2,
+  marginInlineStart: "auto",
   whiteSpace: "nowrap",
+});
+
+// The paused banner's pause, white on an amber tile.
+const pausedIconStyles = css({
+  "& svg": { blockSize: 4, inlineSize: 4 },
+  alignItems: "center",
+  backgroundColor: "agentPaused",
+  blockSize: 8,
+  borderRadius: "md",
+  color: "onAgent",
+  display: "flex",
+  flexShrink: 0,
+  inlineSize: 8,
+  justifyContent: "center",
 });
 
 const bannerIconStyles = css({ blockSize: 5, flexShrink: 0, inlineSize: 5 });
 
 const bannerTextStyles = flex({
+  "&:not([data-asking] > *) > span": { color: "muted" },
   direction: "column",
+  flexBasis: "14rem",
   flexGrow: 1,
   lineHeight: "tight",
   minInlineSize: 0,

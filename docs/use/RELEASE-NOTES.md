@@ -31,7 +31,7 @@ Workspaces blur as they slide, the overview blurs your wallpaper, and windows an
 
 ![Claude opening a page in its own window and searching there with its own pointer while you type in yours, then you taking its window over and giving it back](../media/release-agents.png)
 
-Keep working while an AI agent uses your desktop. Each agent gets its own pointer, keyboard and clipboard, and usually works on a workspace you aren't on. A ring marks each window it's using: click or type in one to take it over, and hand it back from the banner when you're done. Several agents can work at once without interrupting each other or you, and an agent asks before using a window you're in.
+Keep working while an AI agent uses your desktop. Each agent gets its own pointer, keyboard and clipboard, and usually works on a workspace you aren't on. A ring marks each window it's using: click or type in one to take it over, and hand it back, or stop the agent, from the banner when you're done. Several agents can work at once without interrupting each other or you, and an agent asks before using a window you're in.
 
 [Agents](AGENTS.md)
 

@@ -28,8 +28,8 @@ windows listed in the bar pill.
   leaves or the window closes, but those the user took. Its `holds` is the one
   place that says a window is an agent's: the shell marks what it lists. The
   user's seat holds every other window. One seat holds a window at most: the
-  last to act there. The user keying or pressing in a window it only used,
-  native or browser, takes it back unmarked. Driving rights stay narrow:
+  last to act there. The user keying or pressing in any window it holds,
+  native or browser, takes it (see Taking over). Driving rights stay narrow:
   `list-windows`' `held_by`, shell commands and `--window` count only the
   window its pointer or keyboard is in.
 
@@ -132,9 +132,12 @@ it does to a client. It asks the browser instead:
 ### Taking over
 
 - The user wins, on real use only. Their click, touch, or key the window
-  gets moves it to the user's seat at once. Any agent's next raw call there,
-  or in its popups, fails with "the user took over this window"; refs keep
-  working.
+  gets moves it to the user's seat at once, whether the agent was typing or
+  pointing there or only used it, by ref or before. It is then taken, so the
+  shell offers **Give back**. The agent's input in progress stops, and its
+  next call there, raw or by ref, or in its popups, fails with "the user took
+  over window …: wait until they give it back, then read it again before
+  acting on it". Reads (snapshots, text) still work.
 - Focus alone takes nothing. The shell's focus moving onto a native window
   an agent is in leaves the user's keyboard waiting outside the app, so the
   agent keeps it; their first key that isn't a modifier or a repeat, or

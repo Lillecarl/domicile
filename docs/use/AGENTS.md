@@ -100,9 +100,9 @@ ask to sign in again.
 - An app or browser window you're using is yours. Click or type in one the
   agent is using and it lets go at once. A banner on the window says
   **You're using this window**, the agent's pill turns amber and says
-  **Paused**, and the agent waits until you click **Give back**. **Hide** puts
-  the banner away and keeps the window yours, and the pill's panel can still
-  give it back.
+  **Paused**, and the agent waits until you click **Give back**, then reads
+  the window again before it goes on. **Stop** on the banner ends the agent's
+  session, as **Stop** in the pill's panel does.
 - An agent that needs a window you're using asks for it on the window, with
   its reason. **Hand over** moves your typing off the window and lets the
   agent work there until you click or type in it again. **Not now** turns it

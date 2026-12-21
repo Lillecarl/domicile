@@ -41,11 +41,13 @@ const seats = (
   onGiveBack: (appId: string) => void = () => undefined,
   onAnswer: (seatId: string, appId: string, handOver: boolean) => void = () =>
     undefined,
+  onStop: (seatId: string) => void = () => undefined,
 ) =>
   render(
     <AgentSeats
       onAnswer={onAnswer}
       onGiveBack={onGiveBack}
+      onStop={onStop}
       seats={list}
       windows={[NOTES, REPORT]}
     />,
@@ -141,6 +143,7 @@ describe("AgentSeats", () => {
       <AgentSeats
         onAnswer={() => undefined}
         onGiveBack={() => undefined}
+        onStop={() => undefined}
         seats={[seat({ taken: ["report"] })]}
         windows={[NOTES, REPORT]}
       />,
@@ -150,23 +153,20 @@ describe("AgentSeats", () => {
     expect(before?.hasAttribute("data-paused")).toBe(true);
   });
 
-  it("hides the banner and keeps the window the user's, with its amber ring", async () => {
-    const onGiveBack = mock((_appId: string) => undefined);
-    const { container } = seats(
+  it("stops the agent from the banner of a window the user took, which it can't hide", async () => {
+    const onStop = mock((_seatId: string) => undefined);
+    seats(
       [seat({ holds: [], taken: ["report"] })],
-      onGiveBack,
+      undefined,
+      undefined,
+      onStop,
     );
 
-    await userEvent.click(screen.getByRole("button", { name: "Hide" }));
-    const banner = screen.getByRole("status");
-    expect(banner.hasAttribute("data-leaving")).toBe(true);
-    transitionEnd(banner, "translate");
-
-    expect(screen.queryByText("You're using this window")).toBeNull();
-    expect(
-      container.querySelector("[data-agent-ring]")?.hasAttribute("data-paused"),
-    ).toBe(true);
-    expect(onGiveBack.mock.calls).toStrictEqual([]);
+    expect(screen.queryByRole("button", { name: "Hide" })).toBeNull();
+    await userEvent.click(
+      screen.getByRole("button", { name: "Stop Claude Code" }),
+    );
+    expect(onStop.mock.calls).toStrictEqual([["agent-3"]]);
   });
 
   it("slides the banner out once the window is given back, then drops it", () => {
@@ -176,6 +176,7 @@ describe("AgentSeats", () => {
       <AgentSeats
         onAnswer={() => undefined}
         onGiveBack={() => undefined}
+        onStop={() => undefined}
         seats={[seat()]}
         windows={[NOTES, REPORT]}
       />,
@@ -188,27 +189,6 @@ describe("AgentSeats", () => {
     expect(screen.queryByRole("status")).toBeNull();
   });
 
-  it("shows the banner again the next time the user takes the window", async () => {
-    const { rerender } = seats([seat({ taken: ["report"] })]);
-    await userEvent.click(screen.getByRole("button", { name: "Hide" }));
-    transitionEnd(screen.getByRole("status"), "translate");
-
-    const again = (taken: readonly string[]) => {
-      rerender(
-        <AgentSeats
-          onAnswer={() => undefined}
-          onGiveBack={() => undefined}
-          seats={[seat({ taken })]}
-          windows={[NOTES, REPORT]}
-        />,
-      );
-    };
-    again([]);
-    again(["report"]);
-
-    expect(screen.getByText("You're using this window")).toBeDefined();
-  });
-
   it("fades a ring out once the agent lets go of its window, then drops it", () => {
     const { container, rerender } = seats([seat()]);
 
@@ -216,6 +196,7 @@ describe("AgentSeats", () => {
       <AgentSeats
         onAnswer={() => undefined}
         onGiveBack={() => undefined}
+        onStop={() => undefined}
         seats={[seat({ holds: [], pointer: undefined })]}
         windows={[NOTES, REPORT]}
       />,

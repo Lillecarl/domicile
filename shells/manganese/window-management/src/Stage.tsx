@@ -981,6 +981,9 @@ export const Stage = memo(
             <AgentSeats
               onAnswer={lending.answer}
               onGiveBack={domicile.seats.giveBack}
+              onStop={(seatId) => {
+                domicile.portals.stopCapturing(sessionOfSeat(seatId));
+              }}
               seats={seats ?? NO_SEATS}
               windows={holdable}
             />
@@ -1048,6 +1051,15 @@ const deskOf = (screens: readonly StageScreen[]): Desk => {
 const NO_SEATS: readonly Seat[] = [];
 
 /** Every agent's seat, following each change. See `AgentSeats`. */
+/** The agent session seat `seatId` (`agent-<session>`) is for. */
+const sessionOfSeat = (seatId: string): number => {
+  const session = Number(seatId.slice("agent-".length));
+  if (!seatId.startsWith("agent-") || !Number.isInteger(session)) {
+    throw new Error(`${seatId} is not an agent seat's id`);
+  }
+  return session;
+};
+
 const useSeats = (domicile: Domicile): readonly Seat[] | undefined => {
   const subscribe = useCallback(
     (changed: () => void) => domicile.seats.on("change", changed),

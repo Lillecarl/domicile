@@ -741,16 +741,31 @@ impl DomicileCompositor {
     /// keyboard, if it waits on that app, goes in.
     pub fn the_person_acts_in(&mut self, surface: &WlSurface) {
         self.agent_seats.users_pointer_passes = None;
-        // A window an agent only used, by ref or before, is the user's again
-        // once they key or press in it: no longer marked as the agent's.
-        if let Some(users) = self.window_of(surface) {
-            for agent in self.agent_seats.seats.values_mut() {
-                if !agent.taken.contains(&users) && agent.used.remove(&users) {
-                    debug!(window = users, "the user took a window an agent used");
-                }
-            }
-        }
+        // Any agent holding the window loses it until the user gives it back:
+        // one it typed or pointed in, or only used, by ref or before.
+        let users = self.window_of(surface);
+        let holders: Vec<u32> = users.as_ref().map_or_else(Vec::new, |users| {
+            self.agent_seats
+                .seats
+                .iter()
+                .filter(|(_, agent)| {
+                    agent.used.contains(users)
+                        || agent.typing_in.as_ref() == Some(users)
+                        || agent
+                            .pointing_at
+                            .as_deref()
+                            .is_some_and(|on| self.window_named(on) == *users)
+                })
+                .map(|(session, _)| *session)
+                .collect()
+        });
         self.yield_to_the_person(surface, true);
+        if let Some(users) = users {
+            for session in holders {
+                self.the_person_took(session, &users);
+            }
+            self.tell_the_chromes_the_seats(false);
+        }
         let waiting = self
             .agent_seats
             .users_keyboard_waits
@@ -784,29 +799,34 @@ impl DomicileCompositor {
         let typing =
             keyboard && agent.typing_in_pages && agent.typing_in.as_deref() == Some(window);
         if !pointing && !typing {
-            // A window it only used, by ref or before, is the user's again,
-            // as a native window is (`the_person_acts_in`).
-            if !agent.taken.contains(window) && agent.used.remove(window) {
-                debug!(
-                    session,
-                    window, "the user took a browser window an agent used"
-                );
-                self.tell_the_chromes_the_seats(false);
-            }
+            // A window it only used, by ref or before, is the user's too, as
+            // a native window is (`the_person_acts_in`).
+            debug!(
+                session,
+                window, "the user took a browser window an agent used"
+            );
+            self.the_person_took(session, window);
+            self.tell_the_chromes_the_seats(false);
             return;
         }
         debug!(
             session,
             window, keyboard, "the user took a browser window from an agent"
         );
-        self.agent_stops(
-            session,
-            Err(
-                "the user is using this window now: act on it by ref, or try again once \
-                 they have moved on"
-                    .to_string(),
-            ),
-        );
+        self.the_person_takes_a_page(session, window, pointing, typing);
+    }
+
+    /// The user takes browser window `window` from agent `session`, whose
+    /// pointer is there when `pointing` and keyboard when `typing`: they
+    /// leave it, and it is the user's until they give it back.
+    fn the_person_takes_a_page(
+        &mut self,
+        session: u32,
+        window: &str,
+        pointing: bool,
+        typing: bool,
+    ) {
+        self.agent_stops(session, Err(Self::took_over(window)));
         self.agent_lets_go(session);
         if pointing {
             self.agent_asks_the_browser(session, AgentPageInput::Leave, true);
@@ -817,9 +837,30 @@ impl DomicileCompositor {
             let agent = self.agent_seats.mine(session);
             agent.typing_in = None;
             agent.typing_in_pages = false;
-            agent.taken.insert(window.to_string());
         }
+        self.the_person_took(session, window);
         self.tell_the_chromes_the_seats(false);
+    }
+
+    /// The user took `window` from agent `session`, by real use: it is theirs
+    /// until they give it back, and the agent's input in progress stops,
+    /// told to wait and read the window afresh.
+    fn the_person_took(&mut self, session: u32, window: &str) {
+        self.agent_stops(session, Err(Self::took_over(window)));
+        self.agent_seats
+            .mine(session)
+            .taken
+            .insert(window.to_string());
+    }
+
+    /// What an agent is told of window `said`, which the user took: wait for
+    /// it, and read it again before acting, since the user may have changed
+    /// it.
+    fn took_over(said: &str) -> String {
+        format!(
+            "the user took over window {said}: wait until they give it back, then read it \
+             again before acting on it, since they may have changed it"
+        )
     }
 
     /// The user takes window `app_id` from the agent holding it: the agent
@@ -869,23 +910,7 @@ impl DomicileCompositor {
                 session,
                 app_id, "the shell took a browser window from an agent"
             );
-            self.agent_stops(session, Err(format!("the user took over window {app_id}")));
-            self.agent_lets_go(session);
-            if pointing {
-                self.agent_asks_the_browser(session, AgentPageInput::Leave, true);
-                self.agent_seats.mine(session).pointing_at = None;
-            }
-            if typing {
-                self.agent_asks_the_browser(session, AgentPageInput::Blur, true);
-                let agent = self.agent_seats.mine(session);
-                agent.typing_in = None;
-                agent.typing_in_pages = false;
-            }
-            self.agent_seats
-                .mine(session)
-                .taken
-                .insert(app_id.to_string());
-            self.tell_the_chromes_the_seats(false);
+            self.the_person_takes_a_page(session, app_id, pointing, typing);
             return;
         }
         let Some(surface) = self.surface_for(app_id) else {
@@ -1394,9 +1419,11 @@ impl DomicileCompositor {
 
     /// Agent `session` acts on window `window` by ref: its seat holds it,
     /// with neither its keyboard nor its pointer, as it holds the windows it
-    /// typed in. One the user took stays theirs, though refs reach it still.
-    /// Refusals name it `said`, as the agent did.
+    /// typed in. One the user took is refused, as raw input is: the agent
+    /// waits until it is given back. Refusals name it `said`, as the agent
+    /// did.
     fn agent_holds(&mut self, session: u32, window: &str, said: &str) -> Result<(), String> {
+        self.taken_said_as(window, Some(said))?;
         let window = match self.toplevel_for(window) {
             Some(_) => window.to_string(),
             None => match self.surface_for(window) {
@@ -1444,10 +1471,7 @@ impl DomicileCompositor {
             .values()
             .any(|agent| agent.taken.contains(&window))
         {
-            return Err(format!(
-                "the user took over window {said}: act on it by ref, or wait until they give it \
-                 back"
-            ));
+            return Err(Self::took_over(said));
         }
         Ok(())
     }

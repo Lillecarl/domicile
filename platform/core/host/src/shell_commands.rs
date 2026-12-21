@@ -13,9 +13,11 @@ use domicile_protocol::{ShellBinding, ShellCommandHelp};
 use crate::fanout::{Hear, Listener};
 
 /// How long a sent command waits for a page to run it. Pages answer as they
-/// hear it; shorter than `domicile`'s own two seconds, so the reason reaches
-/// the terminal rather than a timeout.
-const ANSWER_WITHIN: Duration = Duration::from_secs(1);
+/// hear it, after the work already queued on their main thread: on a loaded
+/// machine (a 2-CPU VM on a busy CI runner) that has taken over a second
+/// while the shell ran each command. Shorter than `domicile`'s own wait, so
+/// the reason reaches the terminal rather than a timeout.
+const ANSWER_WITHIN: Duration = Duration::from_secs(5);
 
 /// How a sent command ended: run by a page, with what it printed if
 /// anything, or why not.

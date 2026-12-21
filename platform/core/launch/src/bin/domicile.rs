@@ -145,10 +145,11 @@ const DEVTOOLS_WITHIN: Duration = Duration::from_secs(12);
 /// its refusal reaches the terminal rather than a timeout.
 const CONFIGURE_WITHIN: Duration = Duration::from_secs(8);
 
-/// How long the compositor may take to send a shell command. Shorter than the
-/// client waits for the supervisor, so the compositor's failure reaches the
-/// terminal rather than a timeout.
-const SEND_WITHIN: Duration = Duration::from_secs(2);
+/// How long the compositor may take to send a shell command. Longer than the
+/// shell's page gets to run it (5 s, in domicile-host), and shorter than the
+/// client waits for the supervisor, so the reason reaches the terminal rather
+/// than a timeout.
+const SEND_WITHIN: Duration = Duration::from_secs(6);
 
 /// How long a first build may take before the splash shows. A cached build
 /// answers well within it, so the desk starts on its shell.
@@ -1223,6 +1224,9 @@ fn asked(request: &Request) -> Result<ExitCode, String> {
         Request::ConfigureDisplay { .. } => Some(CONFIGURE_WITHIN + ANSWER_WITHIN),
         Request::ShootDesk { .. } => Some(CAPTURE_WITHIN + ANSWER_WITHIN),
         Request::DevTools { .. } => Some(DEVTOOLS_WITHIN + ANSWER_WITHIN),
+        // Longer than the supervisor waits for the compositor, so why the shell
+        // did not run it reaches this terminal rather than a timeout.
+        Request::SendShell { .. } => Some(SEND_WITHIN + ANSWER_WITHIN),
         // The user answers, however long that takes up to the compositor's
         // limit, which the desktop waits a little longer for.
         Request::AskForWindow { .. } => Some(ASKING_FOR_A_WINDOW + 3 * ANSWER_WITHIN),

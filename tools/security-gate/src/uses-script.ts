@@ -364,6 +364,71 @@ const keyName = (property: Node | undefined): string | undefined => {
 };
 
 /**
+ * The options of a notification that load nothing: `icon`, `image`, `badge`
+ * and `actions` name addresses the browser fetches.
+ */
+const QUIET_NOTIFICATION = new Set([
+  "body",
+  "data",
+  "dir",
+  "lang",
+  "renotify",
+  "requireInteraction",
+  "silent",
+  "tag",
+  "timestamp",
+  "vibrate",
+]);
+/** `Notification`'s own members, none of which shows one. */
+const NOTIFICATION_STATICS = new Set([
+  "maxActions",
+  "permission",
+  "requestPermission",
+]);
+/**
+ * Whether a notification made at `place` (`new Notification(t, o)`,
+ * `registration.showNotification(t, o)`) fetches nothing: built right there,
+ * with no options or written-out options none of which names an address, or
+ * only `Notification.permission` and its like read. Any other use of it
+ * (aliased, handed on, options from elsewhere) may.
+ */
+const notifiesQuietly = ({ key, parent }: Place): boolean => {
+  if (
+    key === "object" &&
+    parent?.type === "MemberExpression" &&
+    parent.computed !== true &&
+    NOTIFICATION_STATICS.has(
+      stringField(child(parent, "property"), "name") ?? "",
+    )
+  ) {
+    return true;
+  }
+  if (
+    key !== "callee" ||
+    (parent?.type !== "NewExpression" && parent?.type !== "CallExpression")
+  ) {
+    return false;
+  }
+  const args = children(parent, "arguments");
+  if (args.some((arg) => arg?.type === "SpreadElement")) {
+    return false;
+  }
+  const options = unwrap(args[1]);
+  return (
+    args.length <= 2 &&
+    (options === undefined ||
+      (options.type === "ObjectExpression" &&
+        children(options, "properties").every(
+          (property) =>
+            // A getter runs before later options are read, and can add them.
+            property?.kind === "init" &&
+            property.method !== true &&
+            QUIET_NOTIFICATION.has(keyName(property) ?? ""),
+        )))
+  );
+};
+
+/**
  * Whether import attributes (`with { type: "json" }`) leave the module read
  * as data. Any other `type` (`"ts"`, `"js"`) runs the file as code whatever
  * its name, so a `.txt` the reader never parses would run.
@@ -630,6 +695,14 @@ const NETWORK_GLOBALS = new Set([
   "fetch",
   // `fetch` once the page goes away.
   "fetchLater",
+  // Federated sign-in: fetches an identity provider's config and accounts.
+  "IdentityCredential",
+  "IdentityProvider",
+  // Fetches each payment method's manifest.
+  "PaymentRequest",
+  // A service worker's pages: `openWindow` and a page's `navigate` load any
+  // address.
+  "clients",
 ]);
 /** Members that reach the network, off any object. */
 const NETWORK_MEMBERS = new Set([
@@ -650,6 +723,8 @@ const DESCRIBES = new Set([
  * (`a.host`) or a refresh (`meta.httpEquiv`), which nothing pins.
  */
 type Loads = "address" | "code" | "html" | "part";
+/** A window's navigator: `clientInformation` is Chromium's other name for it. */
+const NAVIGATORS = new Set(["clientInformation", "navigator"]);
 /** The members by which a frame or a document reaches its window. */
 const WINDOW_MEMBERS = ["contentWindow", "defaultView"];
 /**
@@ -2859,7 +2934,7 @@ export const scriptUses = (
     }
     if (
       text !== undefined &&
-      NETWORK_MEMBERS.has(text) &&
+      (NETWORK_MEMBERS.has(text) || text === "showNotification") &&
       !onlyCompared(place)
     ) {
       // `Reflect.get(navigator, "send" + "Beacon")`.
@@ -4587,6 +4662,24 @@ export const scriptUses = (
       prototypeValue(node, place);
     }
     if (
+      NAVIGATORS.has(name) &&
+      global(name) &&
+      !file.locals.has(node) &&
+      navigatorHandedOn(place)
+    ) {
+      // `const n = navigator`, `f(navigator)`, `(0, navigator)`.
+      uses.push({ at: node.start, key: "network" });
+    }
+    if (
+      name === "Notification" &&
+      global(name) &&
+      !file.locals.has(node) &&
+      !notifiesQuietly(place)
+    ) {
+      // Its `icon`, `image`, `badge` and `actions` are fetched.
+      uses.push({ at: node.start, key: "network" });
+    }
+    if (
       (name === "open" || name === "documentPictureInPicture") &&
       global(name) &&
       !file.locals.has(node)
@@ -5808,6 +5901,60 @@ export const scriptUses = (
       : bare?.type === "MemberExpression" && memberName(bare) === "navigation";
   };
 
+  /**
+   * Whether `node` is a navigator: `navigator`, any object's `navigator`, a
+   * `const` bound to one, or its prototype (`Navigator.prototype`).
+   */
+  const isNavigator = (node: Node | undefined, depth = 0): boolean => {
+    const bare = unwrap(node);
+    if (bare?.type === "Identifier") {
+      return (
+        (NAVIGATORS.has(nameOf(bare)) && !isLocal(bare)) ||
+        (depth < 8 && isNavigator(file.constant(nameOf(bare)), depth + 1))
+      );
+    }
+    const path = pathOf(bare);
+    return (
+      bare?.type === "MemberExpression" &&
+      (NAVIGATORS.has(memberName(bare) ?? "") ||
+        (path?.at(-1) === "prototype" &&
+          /^(?:Worker)?Navigator$/u.test(path.at(-2) ?? "")))
+    );
+  };
+
+  /**
+   * Whether a string at `place` is a key handed, with a navigator, to the same
+   * call: `Reflect.get(navigator, "credentials")`, an array of it
+   * (`["credentials"]`), or a descriptor of `Navigator.prototype`'s.
+   */
+  const keyOfNavigator = (place: Place): boolean => {
+    const call =
+      place.parent?.type === "ArrayExpression" && place.grand !== undefined
+        ? place.grand
+        : place.parent;
+    return (
+      (call?.type === "CallExpression" || call?.type === "NewExpression") &&
+      children(call, "arguments").some((arg) => isNavigator(arg))
+    );
+  };
+
+  /**
+   * Whether a navigator at `place` is handed on: anything but a member read
+   * off it (`navigator.userAgent`), a test or a `typeof`. Handed on, any of
+   * its members can be read, `credentials` among them, by a name no reader
+   * sees.
+   */
+  const navigatorHandedOn = (place: Place): boolean =>
+    !(
+      place.parent?.type === "MemberExpression" &&
+      place.key === "object" &&
+      // `navigator.valueOf()` and `navigator.__proto__` give it back.
+      memberName(place.parent) !== "valueOf" &&
+      memberName(place.parent) !== "__proto__"
+    ) &&
+    !onlyTypeOf(place) &&
+    !onlyTested(place);
+
   /** Whether `node` is the SDK's `browser`: `browser` or any object's `browser`. */
   const isBrowser = (node: Node | undefined): boolean => {
     const bare = unwrap(node);
@@ -6308,10 +6455,17 @@ export const scriptUses = (
   ): boolean => {
     const source = child(
       declaration,
-      declaration?.type === "AssignmentExpression" ? "right" : "init",
+      declaration?.type === "AssignmentExpression" ||
+        declaration?.type === "AssignmentPattern"
+        ? "right"
+        : "init",
     );
     return (
       name === "browser" ||
+      name === "showNotification" ||
+      // `const { navigator: n } = self`: handed on.
+      NAVIGATORS.has(name) ||
+      (name === "credentials" && isNavigator(source)) ||
       // `const { openBrowserWindow } = host`, `const { write } = document`,
       // `const { setAttribute } = img`: a method that loads, off any object.
       name === "setAttribute" ||
@@ -6773,7 +6927,7 @@ export const scriptUses = (
     } else if (
       node.computed === true &&
       property === undefined &&
-      (named === "navigator" || named === "registration")
+      (named === "navigator" || named === "registration" || isNavigator(object))
     ) {
       // `navigator[k]`: any of its members, `storageBuckets` and
       // `sendBeacon` among them.
@@ -6824,6 +6978,28 @@ export const scriptUses = (
         uses.push({ at: node.start, entry: source(node), key: "native" });
       }
     } else if (NETWORK_MEMBERS.has(property ?? "")) {
+      uses.push({ at: node.start, key: "network" });
+    } else if (
+      NAVIGATORS.has(property ?? "") &&
+      isWindow(object) &&
+      navigatorHandedOn(place)
+    ) {
+      uses.push({ at: node.start, key: "network" });
+    } else if (property === "showNotification") {
+      if (!notifiesQuietly(place)) {
+        // A service worker's notification, whose `icon` and the rest are
+        // fetched.
+        uses.push({ at: node.start, key: "network" });
+      }
+    } else if (
+      property === "Notification" &&
+      GLOBAL_OBJECTS.has(root) &&
+      global(root)
+    ) {
+      uses.push({ at: node.start, key: "network" });
+    } else if (property === "credentials" && isNavigator(object)) {
+      // `navigator.credentials.get({ identity })`: federated sign-in, which
+      // fetches an identity provider's config and accounts.
       uses.push({ at: node.start, key: "network" });
     } else if (named === "Bun" && isGlobal(object, objectPath, "Bun")) {
       if (property === "plugin" || property === "build") {
@@ -7886,7 +8062,9 @@ export const scriptUses = (
           uses.push({ at: node.start, entry: COMPUTED, key: "env" });
         }
         if (
-          NETWORK_MEMBERS.has(written ?? "") &&
+          (NETWORK_MEMBERS.has(written ?? "") ||
+            written === "showNotification" ||
+            (written === "credentials" && keyOfNavigator(place))) &&
           !(
             place.parent?.type === "MemberExpression" &&
             place.key === "property"

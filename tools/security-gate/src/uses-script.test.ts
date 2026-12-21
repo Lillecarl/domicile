@@ -592,10 +592,106 @@ const p = <p>R&D (beta), Tom &amp; Jerry</p>;`,
         ].join("\n"),
       ),
     ).toEqual([
-      ...Array(12).fill("network"),
+      ...Array(14).fill("network"),
       'globals Reflect.get(navigator, "send" + "Beacon")',
-      ...Array(3).fill("network"),
+      ...Array(6).fill("network"),
     ]);
+  });
+
+  it("reads browser APIs that fetch an address they are given", () => {
+    expect(
+      read(
+        [
+          'new Notification("t", { icon: url });',
+          "new Notification(t, options);",
+          "const N = Notification;",
+          'registration.showNotification("t", { image: url });',
+          'self.registration.showNotification("t", { actions });',
+          "registration.showNotification(t, { ...o });",
+          "new globalThis.Notification(t);",
+          'Reflect.get(registration, "show" + "Notification");',
+          "new PaymentRequest(methods, details);",
+          "IdentityCredential.disconnect(o);",
+          "IdentityProvider.getUserInfo(o);",
+          "navigator.credentials.get({ identity });",
+          "clients.openWindow(url);",
+          "const c = clients;",
+        ].join("\n"),
+      ),
+    ).toEqual([
+      ...Array(7).fill("network"),
+      'globals Reflect.get(registration, "show" + "Notification")',
+      ...Array(7).fill("network"),
+    ]);
+  });
+
+  it("reads a navigator's credentials and showNotification reached any way", () => {
+    for (const line of [
+      "const { credentials } = navigator;",
+      "const n = navigator; n.credentials.get(o);",
+      "const { credentials: c } = globalThis.navigator;",
+      "const { credentials } = self.navigator;",
+      'Reflect.get(navigator, "credentials");',
+      'Reflect.get(navigator, ["credentials"]);',
+      "function f({ credentials } = navigator) {}",
+      "let c; ({ credentials: c } = navigator);",
+      'Object.getOwnPropertyDescriptor(Navigator.prototype, "credentials");',
+      "export const { credentials: c } = navigator;",
+      "const n = navigator; n[k];",
+      "const { showNotification: s } = r;",
+      'const { ["showNotification"]: s } = r;',
+      'Reflect.get(r, "showNotification");',
+      "new Notification(t, { get body() { return b; } });",
+      "new Notification(t, { body() {} });",
+      'r.showNotification(t, { get dir() { return "auto"; } });',
+      "const { navigator } = self; navigator.credentials.get(o);",
+      "const { navigator: n } = self; n.credentials.get(o);",
+      "const { navigator: { credentials } } = self;",
+      "(0, navigator).credentials.get(o);",
+      "let n = navigator; n.credentials.get(o);",
+      'const K = "credentials"; Reflect.get(navigator, K);',
+      "Object.getPrototypeOf(navigator).credentials;",
+      "navigator.__proto__.credentials.get(o);",
+      "with (navigator) { credentials.get(o); }",
+      "f(navigator);",
+      "const g = (n = navigator) => n.credentials;",
+      "const h = () => self.navigator;",
+      "clientInformation.credentials.get(o);",
+      "const c = clientInformation; c.credentials;",
+      "window.clientInformation.credentials.get(o);",
+      "const { clientInformation: ci } = window;",
+      "navigator.valueOf().credentials.get(o);",
+      "const v = navigator.valueOf; v();",
+    ]) {
+      expect(read(line)).toContain("network");
+    }
+  });
+
+  it("passes over notifications that fetch nothing", () => {
+    expect(
+      read(
+        [
+          'new Notification("t");',
+          'new Notification(title, { body, tag: "x", silent: true });',
+          'registration.showNotification("t", { body: "b", data: { id } });',
+          "Notification.permission;",
+          "await Notification.requestPermission();",
+          "navigator.userAgent;",
+          "typeof navigator;",
+          "if (navigator) {}",
+          'navigator.clipboard.writeText("x");',
+          "self.navigator.language;",
+        ].join("\n"),
+      ),
+    ).toEqual([]);
+    expect(
+      read(
+        [
+          'import { Notification } from "electron";',
+          "new Notification({ icon });",
+        ].join("\n"),
+      ),
+    ).toEqual([]);
   });
 
   it("passes over names that only look like uses", () => {

@@ -35,6 +35,22 @@ const ENV_READS = new Set([
   "std::env::var",
   "std::env::var_os",
 ]);
+/**
+ * Functions that change the process's own environment, which every program
+ * it starts later inherits (`LD_PRELOAD` loads a library into each, `PATH`
+ * picks what a bare name runs) and some libraries read again (GStreamer's
+ * `GST_PLUGIN_PATH`).
+ */
+const ENV_WRITES =
+  /^(?:std::env::(?:set_var|remove_var)|nix::env::clearenv)$|(?:^|::)(?:libc::(?:setenv|unsetenv|putenv|clearenv)|glib::(?:setenv|unsetenv)|glib(?:::ffi|_sys)::g_(?:setenv|unsetenv))$/u;
+/**
+ * Variables a start may be given by a literal name: ones nothing reads to
+ * pick code to run or load. Any other name, or one the reader can't pin,
+ * may (`LD_PRELOAD`, `PATH`, `BASH_ENV`, `XDG_CONFIG_HOME`'s git config,
+ * `DOMICILE_TERMINAL`), so it counts.
+ */
+const PLAIN_VARIABLES =
+  /^(?:JOURNAL_STREAM|XDG_ACTIVATION_TOKEN|DESKTOP_STARTUP_ID|RUST_LOG|RUST_BACKTRACE|NO_COLOR|TERM)$/u;
 /** Functions that read the whole environment. */
 const ENV_ALL = new Set([
   "glib::environ",
@@ -98,6 +114,11 @@ const LOADS =
   /^(?:libloading::(?:os::unix::)?Library::(?:new|open|this)|libc::dl(?:m?open|v?sym))$|(?:^|::)(?:gstreamer|gst)::(?:parse::(?:launchv?(?:_full)?|bin_from_description\w*)|parse_(?:launch|bin_from_description)\w*|\w*Factory::\w+|Element::make_from_uri|Registry::\w+|Plugin::\w+|PluginFeature::\w+|DeviceProvider\w*::\w+|DeviceMonitor::\w+)$|(?:^|::)(?:gst_check|gstreamer_check)::Harness::\w+$|(?:^|::)(?:(?:glib|gio|gobject|gmodule|gst\w*|gstreamer\w*|pipewire)_sys|(?:glib|gio|gst\w*|gstreamer\w*)::(?:ffi|gobject_ffi))::\w+$/u;
 /** libc's raw system call: what it does is its first argument's number. */
 const SYSCALL = /^libc::syscall$/u;
+
+/** A `Command`'s `envs`, called by its path (`Command::envs(&mut c, …)`). */
+const COMMAND_ENVS = /(?:^|::)process::Command::envs$/u;
+/** A `Command`'s `env` or `env_remove`, called by its path. */
+const COMMAND_ENV = /(?:^|::)process::Command::env(?:_remove)?$/u;
 
 /** A `Command::new`, of std's or an async runtime's. */
 const COMMAND_NEW = /(?:^|::)process::Command::new$/u;
@@ -391,7 +412,13 @@ const factsOf = (root: Node): Facts => {
     } else if (node.type === "const_item" || node.type === "static_item") {
       const name = node.childForFieldName("name")?.text ?? "";
       bind(name);
-      strings.set(name, literal(node.childForFieldName("value")));
+      // A `static mut` can be written anywhere, so it pins nothing.
+      strings.set(
+        name,
+        node.namedChildren.some(({ type }) => type === "mutable_specifier")
+          ? undefined
+          : literal(node.childForFieldName("value")),
+      );
     } else if (
       node.type === "let_declaration" ||
       node.type === "parameter" ||
@@ -1085,11 +1112,14 @@ const crateRelative = (path: string, deep = true): string[] => {
 /** Whether `path`, resolved, is a function or macro the gate reads. */
 const isGated = (path: string): boolean =>
   ENV_READS.has(path) ||
+  ENV_WRITES.test(path) ||
   ENV_ALL.has(path) ||
   STARTS.test(path) ||
   LOADS.test(path) ||
   SYSCALL.test(path) ||
   COMMAND_NEW.test(path) ||
+  COMMAND_ENVS.test(path) ||
+  COMMAND_ENV.test(path) ||
   ENV_MACROS.test(path) ||
   INCLUDES.test(path) ||
   ASSEMBLY.test(path) ||
@@ -1125,6 +1155,14 @@ const chainOf = (call: Node): Node => {
     }
   }
 };
+
+/** A call's second argument, comments left out. */
+const secondArgument = (call: Node): Node | undefined =>
+  call
+    .childForFieldName("arguments")
+    ?.namedChildren.filter(
+      ({ type }) => type !== "line_comment" && type !== "block_comment",
+    )[1];
 
 /** Each use under `root`, a tree whose text starts at `offset` in the file. */
 const readTree = (
@@ -1244,6 +1282,10 @@ const readTree = (
         ?.namedChildren.find(
           ({ type }) => type !== "line_comment" && type !== "block_comment",
         );
+      const method =
+        function_?.type === "field_expression"
+          ? unrawn(function_.childForFieldName("field")?.text)
+          : undefined;
       if (paths.some((path) => ENV_READS.has(path))) {
         uses.push({
           at: at(node),
@@ -1251,6 +1293,31 @@ const readTree = (
           key: "env",
         });
         counted.add(function_?.startIndex ?? -1);
+      } else if (paths.some((path) => ENV_WRITES.test(path))) {
+        uses.push({
+          at: at(node),
+          entry: collapsed(node.text),
+          key: "patchesShared",
+        });
+        counted.add(function_?.startIndex ?? -1);
+      }
+      if (
+        paths.some((path) => COMMAND_ENVS.test(path) || COMMAND_ENV.test(path))
+      ) {
+        // Read here, by its arguments, rather than as a path.
+        counted.add(function_?.startIndex ?? -1);
+      }
+      if (
+        method === "envs" ||
+        ((method === "env" || method === "env_remove") &&
+          !PLAIN_VARIABLES.test(stringOf(argument) ?? "")) ||
+        paths.some((path) => COMMAND_ENVS.test(path)) ||
+        (paths.some((path) => COMMAND_ENV.test(path)) &&
+          !PLAIN_VARIABLES.test(stringOf(secondArgument(node)) ?? ""))
+      ) {
+        // A start's environment by a name the reader can't pin, or one that
+        // picks what it runs: `.env("LD_PRELOAD", p)`, `.envs(config)`.
+        uses.push({ at: at(node), entry: COMPUTED, key: "programs" });
       } else if (paths.some((path) => COMMAND_NEW.test(path))) {
         uses.push({
           at: at(node),
@@ -1409,6 +1476,16 @@ const readTree = (
       const paths = resolved(node.text, facts);
       if (paths.some((path) => ENV_READS.has(path) || ENV_ALL.has(path))) {
         uses.push({ at: at(node), entry: COMPUTED, key: "env" });
+      } else if (paths.some((path) => ENV_WRITES.test(path))) {
+        uses.push({
+          at: at(node),
+          entry: collapsed(node.text),
+          key: "patchesShared",
+        });
+      } else if (
+        paths.some((path) => COMMAND_ENVS.test(path) || COMMAND_ENV.test(path))
+      ) {
+        uses.push({ at: at(node), entry: COMPUTED, key: "programs" });
       } else if (
         paths.some((path) => STARTS.test(path) || COMMAND_NEW.test(path))
       ) {

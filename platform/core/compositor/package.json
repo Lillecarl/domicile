@@ -179,9 +179,9 @@
       "{}": {
         "files": {
           "src/portals/recording.rs": 1,
-          "src/spawning.rs": 1
+          "src/spawning.rs": 3
         },
-        "why": "spawning.rs starts what the user launches (apps, the engine, helpers named in the desktop's config), each in the user's home. portals/recording.rs starts domicile-recorder from beside the compositor's own executable, never from PATH."
+        "why": "spawning.rs starts what the user launches (apps, the engine, helpers named in the desktop's config), each in the user's home. portals/recording.rs starts domicile-recorder from beside the compositor's own executable, never from PATH. spawning.rs also sets each start's environment from the desktop's config and the app's launch request."
       }
     }
   },

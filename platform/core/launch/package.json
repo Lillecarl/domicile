@@ -199,13 +199,13 @@
         "files": {
           "src/bin/domicile-xdg-email.rs": 1,
           "src/bin/domicile-xdg-open.rs": 1,
-          "src/bin/domicile.rs": 8,
+          "src/bin/domicile.rs": 16,
           "src/components.rs": 1,
-          "src/electron_wrapper.rs": 3,
+          "src/electron_wrapper.rs": 6,
           "src/idle_inhibit.rs": 1,
-          "src/supervise.rs": 1
+          "src/supervise.rs": 2
         },
-        "why": "Programs named at run time, each from where the desktop's own setup says: the services and recorder the user's config names (domicile.rs's service and recorder, supervise.rs); the builder, Electron host and perfetto from components.rs's installed paths or their overrides (domicile.rs's builder runs and Electron host); the domicile command beside its own executable, for links, agents and MCP (domicile-xdg-open.rs, domicile-xdg-email.rs, components.rs, domicile.rs's agent and MCP runs); an Electron app's own command when it can't run on the engine, and the app's wrappers it follows (domicile.rs's fallback, electron_wrapper.rs); and the program a screen-awake hold runs (idle_inhibit.rs)."
+        "why": "Programs named at run time, each from where the desktop's own setup says: the services and recorder the user's config names (domicile.rs's service and recorder, supervise.rs); the builder, Electron host and perfetto from components.rs's installed paths or their overrides (domicile.rs's builder runs and Electron host); the domicile command beside its own executable, for links, agents and MCP (domicile-xdg-open.rs, domicile-xdg-email.rs, components.rs, domicile.rs's agent and MCP runs); an Electron app's own command when it can't run on the engine, and the app's wrappers it follows (domicile.rs's fallback, electron_wrapper.rs); and the program a screen-awake hold runs (idle_inhibit.rs). Each start's environment comes from the user's config and the session (domicile.rs's envs, supervise.rs), and electron_wrapper.rs sets BASH_ENV, DOMICILE_ELECTRON_LAUNCH and DOMICILE_ELECTRON_RECORDER so an app's bash wrapper reports what it would run."
       },
       "curl": {
         "files": {

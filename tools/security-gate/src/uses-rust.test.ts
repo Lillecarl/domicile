@@ -125,6 +125,61 @@ fn f(d: &str) { launch(d); }`),
     ).toEqual(["native launch(d)"]);
   });
 
+  it("reads a write to the environment, and a start's environment that may pick what it runs", () => {
+    expect(
+      read(`use std::process::Command;
+fn f(k: &str) {
+    std::env::set_var("LD_PRELOAD", "/tmp/x.so");
+    unsafe { libc::putenv(p) };
+    Command::new("git").env("LD_PRELOAD", "/x");
+    Command::new("git").env(k, "/x");
+    Command::new("git").envs(m);
+    Command::new("git").env("JOURNAL_STREAM", "1:2");
+}`),
+    ).toEqual([
+      'patchesShared std::env::set_var("LD_PRELOAD", "/tmp/x.so")',
+      "patchesShared libc::putenv(p)",
+      "programs {}",
+      "programs git",
+      "programs {}",
+      "programs git",
+      "programs {}",
+      "programs git",
+      "programs git",
+    ]);
+  });
+
+  it("reads a start's environment by any variable but a plain one, in any form", () => {
+    expect(
+      read(`use std::process::Command;
+static mut K: &str = "TERM";
+fn f(c: &mut Command) {
+    Command::env(c, "LD_PRELOAD", "/x");
+    <Command>::envs(c, m);
+    Command::env(c, "TERM", "dumb");
+    c.env("XDG_CONFIG_HOME", "/x");
+    c.env("DOMICILE_ENGINE", "/x");
+    unsafe { c.env(K, "/x") };
+    unsafe { glib::ffi::g_setenv(a, b, 1) };
+    unsafe { gstreamer::glib::ffi::g_setenv(a, b, 1) };
+    unsafe { nix::libc::setenv(a, b, 1) };
+    c.env("TZ", "/x");
+}`),
+    ).toEqual([
+      "programs {}",
+      "programs {}",
+      "programs {}",
+      "programs {}",
+      "programs {}",
+      "patchesShared glib::ffi::g_setenv(a, b, 1)",
+      "native glib::ffi::g_setenv(a, b, 1)",
+      "patchesShared gstreamer::glib::ffi::g_setenv(a, b, 1)",
+      "native gstreamer::glib::ffi::g_setenv(a, b, 1)",
+      "patchesShared nix::libc::setenv(a, b, 1)",
+      "programs {}",
+    ]);
+  });
+
   it("reads {} for a name built at run time, or the reader handed on", () => {
     expect(
       read(`use std::env::*;

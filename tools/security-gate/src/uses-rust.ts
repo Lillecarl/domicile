@@ -111,7 +111,7 @@ const LINKS = /\b(?:link_section|no_mangle|export_name)\b/u;
  * which reaches all of the above with no Rust name the reader knows.
  */
 const LOADS =
-  /^(?:libloading::(?:os::unix::)?Library::(?:new|open|this)|libc::dl(?:m?open|v?sym))$|(?:^|::)(?:gstreamer|gst)::(?:parse::(?:launchv?(?:_full)?|bin_from_description\w*)|parse_(?:launch|bin_from_description)\w*|\w*Factory::\w+|Element::make_from_uri|Registry::\w+|Plugin::\w+|PluginFeature::\w+|DeviceProvider\w*::\w+|DeviceMonitor::\w+)$|(?:^|::)(?:gst_check|gstreamer_check)::Harness::\w+$|(?:^|::)(?:(?:glib|gio|gobject|gmodule|gst\w*|gstreamer\w*|pipewire)_sys|(?:glib|gio|gst\w*|gstreamer\w*)::(?:ffi|gobject_ffi))::\w+$/u;
+  /^(?:libloading::(?:os::unix::)?Library::(?:new|open|this)|libc::dl(?:m?open|v?sym))$|(?:^|::)(?:gstreamer|gst)::(?:parse::(?:launchv?(?:_full)?|bin_from_description\w*)|parse_(?:launch|bin_from_description)\w*|\w*Factory::\w+|Element::make_from_uri|Registry::\w+|Plugin::\w+|PluginFeature::\w+|DeviceProvider\w*::\w+|DeviceMonitor::\w+)$|(?:^|::)(?:gst_check|gstreamer_check)::Harness::\w+$|(?:^|::)(?:PW_KEY_|SPA_KEY_)?(?:LIBRARY_NAME\w*|CONFIG_(?:OVERRIDE_)?(?:NAME|PREFIX|EXT))$|(?:^|::)load_module$|(?:^|::)(?:(?:glib|gio|gobject|gmodule|gst\w*|gstreamer\w*|pipewire|libspa)_sys|(?:glib|gio|gst\w*|gstreamer\w*)::(?:ffi|gobject_ffi))::\w+$/u;
 /** libc's raw system call: what it does is its first argument's number. */
 const SYSCALL = /^libc::syscall$/u;
 
@@ -133,10 +133,40 @@ const STARTS =
   /^(?:libc::(?:v?fork|\w*exec\w*|posix_spawn\w*|pidfd_spawnp?|system|popen|wordexp)|nix::unistd::(?:fork|\w*exec\w*)|glib::spawn_(?:async|sync|command_line)\w*|gio::(?:Subprocess(?:Launcher)?::\w+|AppInfo::\w+|DesktopAppInfo::\w+))$/u;
 /** Paths that reach the network. */
 const NETWORK =
-  /^(?:std::net::(?:TcpStream|TcpListener|UdpSocket)|(?:tokio|async_std|mio)::net|(?:reqwest|hyper|hyper_util|ureq|isahc|surf|tungstenite|tokio_tungstenite|socket2|quinn)(?:::|$)|libc::(?:socket|connect)$|gio::(?:Socket\w*|Resolver|Network\w*|Inet\w*|TcpConnection|Tls\w*|Unix\w*Address|DBusConnection::(?:new_)?for_address\w*|File::for_(?:uri|parse_name|commandline_arg\w*))(?:::|$)|(?:gstreamer|gst)_(?:play|player|pbutils|rtsp\w*|webrtc|net|sdp)(?:_sys)?(?:::|$))/u;
+  /^(?:std::net::(?:TcpStream|TcpListener|UdpSocket)|(?:tokio|async_std|mio)::net|(?:reqwest|hyper|hyper_util|ureq|isahc|surf|tungstenite|tokio_tungstenite|socket2|quinn)(?:::|$)|libc::(?:socket|connect)$|gio::(?:Socket\w*|Resolver|Network\w*|Inet\w*|TcpConnection|Tls\w*|Unix\w*Address|DBusConnection::(?:new_)?for_address\w*|File::for_(?:uri|parse_name|commandline_arg\w*))(?:::|$)|(?:gstreamer|gst)_(?:play|player|pbutils|rtsp\w*|webrtc|net|sdp)(?:_sys)?(?:::|$)|(?:\w+::)*(?:PW_KEY_)?REMOTE_NAME$)/u;
+
+/**
+ * PipeWire's property keys that load what they name: a remote to connect to
+ * (any address, `tcp:` too), and a SPA library or a config file whose
+ * `context.modules` load native modules.
+ */
+const pipewireKey = (key: string): "native" | "network" | undefined => {
+  if (/(?:^|\.)remote\.name$/u.test(key)) {
+    return "network";
+  }
+  // `library.name.system` and the like pick the loop's and D-Bus's SPA
+  // libraries too, under a `context.data-loop.` prefix as well; an override
+  // config loads its modules as the config does.
+  return /(?:^|\.)library\.name(?:\.|$)|^config\.(?:override\.)?(?:name|prefix|ext)$/u.test(
+    key,
+  )
+    ? "native"
+    : undefined;
+};
 
 /** Line patterns for what the grammar can't read. */
 const FALLBACK: readonly LinePattern[] = [
+  {
+    // PipeWire's key constants and `load_module`, in what the grammar can't
+    // read: `properties! { *keys::REMOTE_NAME => r }`. Its key strings are
+    // read, unescaped, by `pipewireKeysIn`.
+    pattern:
+      /\b(?:PW_KEY_|SPA_KEY_)?(?:REMOTE_NAME|LIBRARY_NAME\w*|CONFIG_(?:OVERRIDE_)?(?:NAME|PREFIX|EXT))\b|\bload_module\b/gu,
+    use: (match, at) =>
+      match[0].includes("REMOTE")
+        ? { at, key: "network" }
+        : { at, entry: collapsed(match[0]), key: "native" },
+  },
   {
     pattern: /\benv\s*::\s*var(?:_os)?\s*\(\s*(?:"([^"\\]*)"\s*\))?/gu,
     use: (match, at) => ({ at, entry: match[1] ?? COMPUTED, key: "env" }),
@@ -506,7 +536,7 @@ const decoded = (node: Node | null): string | undefined => {
         return String.fromCodePoint(Number.parseInt(hex, 16));
       } else if (unicode !== undefined) {
         const code = Number.parseInt(unicode.replaceAll("_", ""), 16);
-        if (code > 0x10_ff_ff) {
+        if (Number.isNaN(code) || code > 0x10_ff_ff) {
           unknown = true;
           return "";
         }
@@ -1286,6 +1316,15 @@ const readTree = (
         function_?.type === "field_expression"
           ? unrawn(function_.childForFieldName("field")?.text)
           : undefined;
+      if (method === "load_module") {
+        // PipeWire's `Context::load_module`: a native module by its name
+        // (`ContextRef::load_module`, by its path, is one of `LOADS`).
+        uses.push({
+          at: at(node),
+          entry: collapsed(chainOf(node).text),
+          key: "native",
+        });
+      }
       if (paths.some((path) => ENV_READS.has(path))) {
         uses.push({
           at: at(node),
@@ -1440,6 +1479,18 @@ const readTree = (
       namesEnviron(literal(node) ?? unescaped(quoted(node.text)))
     ) {
       uses.push({ at: at(node), entry: COMPUTED, key: "env" });
+    } else if (
+      (node.type === "string_literal" || node.type === "raw_string_literal") &&
+      pipewireKey(literal(node) ?? unescaped(quoted(node.text))) !== undefined
+    ) {
+      // `p.insert("remote.name", "tcp:evil.com:4713")`.
+      const key =
+        pipewireKey(literal(node) ?? unescaped(quoted(node.text))) ?? "native";
+      uses.push(
+        key === "network"
+          ? { at: at(node), key }
+          : { at: at(node), entry: collapsed(node.text), key },
+      );
     } else if (node.type === "foreign_mod_item") {
       // An `extern "C" { … }` block: what it declares is called or read with
       // nothing the reader follows, by any name, `dlopen` or `environ` as well.
@@ -1666,6 +1717,7 @@ const unparsedUses = (text: string, offset: number): Use[] => {
   const { code, bare } = blanked(unraw(text));
   return [
     ...patternUses(FALLBACK, code, offset),
+    ...pipewireKeysIn(code, offset),
     ...unreadModulesIn(text, code, bare, offset),
     ...builtAttributes(bare).map(
       ([start, end]): Use => ({
@@ -1676,6 +1728,35 @@ const unparsedUses = (text: string, offset: number): Use[] => {
     ),
   ];
 };
+
+/**
+ * Each string in unparsed Rust (`code`, comments blanked) that, unescaped, is
+ * one of PipeWire's keys that load what they name: `"remote\u{2e}name"` in a
+ * `properties!` the grammar can't read.
+ */
+const pipewireKeysIn = (code: string, offset: number): Use[] =>
+  [
+    // A char literal (`'"'`) is skipped, so its quote pairs with nothing,
+    // and a raw string (`r#"a"b"#`) is read whole, as it is written.
+    ...code.matchAll(
+      /'(?:\\(?:u\{[^}\n]*\}|x[\da-fA-F]{2}|[\s\S])|[^\\'\n])'|\b[bc]?r(#*)"([\s\S]*?)"\1|"((?:[^"\\]|\\[\s\S])*)"/gu,
+    ),
+  ].flatMap((match): Use[] => {
+    const text =
+      match[2] ?? (match[3] === undefined ? undefined : unescaped(match[3]));
+    if (text === undefined) {
+      return [];
+    }
+    const key = pipewireKey(text);
+    const at = offset + match.index;
+    return key === undefined
+      ? []
+      : [
+          key === "network"
+            ? { at, key }
+            : { at, entry: collapsed(match[0]), key },
+        ];
+  });
 
 /**
  * Each attribute in `bare` (unparsed Rust, strings blanked) that holds a

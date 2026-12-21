@@ -96,7 +96,7 @@ export const namesEnviron = (text: string): boolean =>
  */
 export const unescaped = (body: string): string =>
   body.replace(
-    /\\(?:x([\da-fA-F]{1,2})|u\{([\da-fA-F]{1,6})\}|u([\da-fA-F]{4})|U([\da-fA-F]{8})|([0-7]{1,3})|\r?\n\s*|(.))/gu,
+    /\\(?:x([\da-fA-F]{1,2})|u\{([\da-fA-F_]{1,})\}|u([\da-fA-F]{4})|U([\da-fA-F]{8})|([0-7]{1,3})|\r?\n\s*|(.))/gu,
     (
       _whole: string,
       hex?: string,
@@ -106,7 +106,11 @@ export const unescaped = (body: string): string =>
       octal?: string,
       other?: string,
     ) => {
-      const code = Number.parseInt(hex ?? braced ?? short ?? long ?? "", 16);
+      // Rust allows `_` in a braced escape: `\u{2_e}`.
+      const code = Number.parseInt(
+        hex ?? braced?.replaceAll("_", "") ?? short ?? long ?? "",
+        16,
+      );
       if (!Number.isNaN(code)) {
         return code <= 0x10_ff_ff ? String.fromCodePoint(code) : "";
       } else if (octal !== undefined) {

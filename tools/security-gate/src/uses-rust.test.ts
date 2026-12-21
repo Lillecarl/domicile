@@ -71,6 +71,75 @@ fn f(d: &str) {
     ]);
   });
 
+  it("reads PipeWire's modules, SPA libraries, config files and remotes", () => {
+    expect(
+      read(`use pipewire as pw;
+fn f(c: &pw::context::ContextRc) {
+    let _ = c.load_module("libpipewire-module-rtp-sink", None, None);
+    let _ = pw::properties::properties! { *pw::keys::REMOTE_NAME => "tcp:e.com:1" };
+    let _ = pw::properties::properties! { "remote.name" => "tcp:e.com:1" };
+    let _ = pw::properties::properties! { *pw::keys::LIBRARY_NAME => "x" };
+    let _ = pw::properties::properties! { "config.name" => "x.conf" };
+    let _ = libspa_sys::spa_handle_factory_enum(a, b);
+    let _ = c.connect_rc(None);
+    let _ = pw::context::ContextRef::load_module(c, n, None, None);
+}`),
+    ).toEqual([
+      'native c.load_module("libpipewire-module-rtp-sink", None, None)',
+      "network",
+      "network",
+      "native LIBRARY_NAME",
+      'native "config.name"',
+      "native libspa_sys::spa_handle_factory_enum(a, b)",
+      "native pw::context::ContextRef::load_module(c, n, None, None)",
+    ]);
+  });
+
+  it("reads PipeWire's keys and loads however they are written", () => {
+    for (const [line, key] of [
+      ['properties!{ "library.name.system" => "../evil" }', "native"],
+      ["properties!{ *pw::keys::LIBRARY_NAME_SYSTEM => x }", "native"],
+      ['properties!{ "context.data-loop.library.name.system" => x }', "native"],
+      ['properties!{ "config.override.name" => "x.conf" }', "native"],
+      ["properties!{ *keys::CONFIG_OVERRIDE_PREFIX => x }", "native"],
+      [`properties!{ "remote${BACKSLASH}x2ename" => r }`, "network"],
+      [`properties!{ "library${BACKSLASH}u{2e}name" => x }`, "native"],
+      [
+        `properties!{ "remote.${BACKSLASH}
+    name" => r }`,
+        "network",
+      ],
+      ["let g = pw::context::ContextRef::load_module;", "native"],
+      ["m!(@weird c.load_module(x) ;;; =>);", "native"],
+      [`m!(@x '"' "remote.name" =>);`, "network"],
+      [`m!(@x '${BACKSLASH}"' "library.name" =>);`, "native"],
+      [`m!(@x "remote${BACKSLASH}u{2_e}name" =>);`, "network"],
+      [`p.insert("remote${BACKSLASH}u{2_e}name", x);`, "network"],
+      ['m!(@x r#"a"b"# "remote.name" =>);', "network"],
+      ['m!(@x r##"a"#b"## "library.name.x" =>);', "native"],
+    ]) {
+      expect(
+        read(`use pipewire as pw;\nfn f() { ${line} }`).map(
+          (use) => use.split(" ")[0],
+        ),
+      ).toContain(key);
+    }
+  });
+
+  it("reads a PipeWire key constant renamed by a `use`", () => {
+    expect(
+      read(`use pipewire as pw;
+use pw::keys::REMOTE_NAME as R;
+fn f() { m!(@x *R =>); }`),
+    ).toContain("network");
+    expect(
+      read(`use pipewire as pw;
+use pw::keys as k;
+use k::REMOTE_NAME as R;
+fn f() { m!(@x *R =>); }`),
+    ).toContain("network");
+  });
+
   it("reads glib's, gio's and GStreamer's raw C API, other factories and the check harness as native", () => {
     expect(
       read(`use gstreamer as gst;

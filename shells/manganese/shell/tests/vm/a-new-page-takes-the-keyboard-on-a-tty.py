@@ -24,7 +24,9 @@ def desk(command):
     """Runs `command` in the desk, failing with what it printed, stderr too."""
     status, output = machine.execute(in_the_desk(command) + " 2>&1")
     if status != 0:
-        raise AssertionError(f"`{command}` exited {status}: {output.strip()}")
+        # The time, to find in the shell's long frames.
+        at = time.strftime("%H:%M:%S", time.gmtime())
+        raise AssertionError(f"`{command}` exited {status} at {at}: {output.strip()}")
     return output
 
 
@@ -99,6 +101,9 @@ try:
     machine.wait_until_succeeds(in_the_desk("domicile list-windows"), timeout=WAIT)
     desk("domicile set-log-level debug shell windows input")
     time.sleep(SETTLE)
+    # Notes the shell's long frames from here on, read after a miss. Its
+    # DevTools attach only for this, before any page opens.
+    machine.succeed("shell-windows --watch")
     # As the benchmark opens its pages (`bench-domicile-open-pages`): one
     # on an empty workspace, then, once its window is focused, `split h`
     # and two more as tabs of its group, back to back. Whether the last
@@ -125,8 +130,9 @@ except Exception:
         (command, machine.execute(in_the_desk(command) + " 2>&1")[1])
         for command in ["domicile list-windows"]
     ] + [
-        # Whether the shell's page still draws, and its windows, through
-        # DevTools: a shell that stopped answering commands answers here.
+        # Whether the shell's page still draws, its windows and its long
+        # frames, through DevTools: a shell that stopped answering commands
+        # answers here.
         (command, machine.execute(f"{command} 2>&1")[1])
         for command in [
             "timeout 15 shell-windows",

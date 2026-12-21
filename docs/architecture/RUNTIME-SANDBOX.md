@@ -210,8 +210,9 @@ of what a policy names is checked against its grants:
     Electron host's), each module it loads natively; on Bun, one of those is
     checked as from outside the graph.
   - `native`: a native addon, `bun:ffi` and the other native modules,
-    `process.dlopen` and `binding`, and Bun's and `process`'s members no
-    rule clears.
+    `process.dlopen` and `binding`, `process.kill` (which signals any
+    process the user owns), and Bun's and `process`'s members no rule
+    clears.
     - A process file `fs` or `fs/promises` reads or writes by name: one
       under `/proc` (any process filesystem), which holds every variable
       (`environ`) and the process's memory (`mem`).

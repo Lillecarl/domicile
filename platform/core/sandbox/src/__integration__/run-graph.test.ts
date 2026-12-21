@@ -308,6 +308,30 @@ console.log(JSON.stringify({ report, secret, started }));`,
     });
   });
 
+  it("refuses process.kill, _kill or any member no review cleared, unless granted", async () => {
+    const root = await tree({
+      "app/main.ts": `for (const name of ["kill", "_kill"]) {
+  let outcome = "not refused";
+  try {
+    process[name](process.pid, 0);
+  } catch (error) {
+    outcome = String(error.message);
+  }
+  console.log(outcome);
+}`,
+      "app/package.json": `{"name": "app"}`,
+    });
+    const { code, stdout } = await runSandboxed(root, "app/main.ts", [], true, {
+      DOMICILE_SANDBOX_REPORT_ONLY: "0",
+    });
+    expect({ code, stdout }).toEqual({
+      code: 0,
+      stdout:
+        "domicile-sandbox: refused: app/main.ts uses native process.kill, which its policy doesn't grant\n" +
+        "domicile-sandbox: refused: app/main.ts uses native process._kill, which its policy doesn't grant\n",
+    });
+  });
+
   it("promisifies a checked function more than once", async () => {
     const root = await tree({
       "app/main.ts": `import { exec } from "node:child_process";

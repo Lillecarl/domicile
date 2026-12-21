@@ -12,7 +12,9 @@ import {
   builtinCodeList,
   bunMemberCodeList,
   HARMLESS_BUILTINS,
+  HARMLESS_PROCESS_MEMBERS,
   NETWORK_BUILTINS,
+  PROCESS_EMITTER_METHODS,
 } from "./builtin-modules.ts";
 import {
   badDescriptor,
@@ -383,6 +385,11 @@ const BUN_HARMLESS = new Set([
 
 /** Bun's members that reach the network, with no address to check. */
 const BUN_NETWORK = new Set(["connect", "dns", "listen", "serve", "udpSocket"]);
+/** `process` members given as they are (see `HARMLESS_PROCESS_MEMBERS`). */
+const HARMLESS_MEMBER = new Set<string>([
+  ...HARMLESS_PROCESS_MEMBERS,
+  ...PROCESS_EMITTER_METHODS,
+]);
 
 /**
  * Bun's clients that read their address and credentials from the
@@ -1219,13 +1226,6 @@ export class Endowments {
       switch (name) {
         case "env":
           return env;
-        case "_linkedBinding":
-        case "binding":
-        case "dlopen":
-          return guarded(value, check, {
-            kind: "native",
-            name: `process.${name}`,
-          });
         case "mainModule":
           // A loader handed on.
           return guarded(value, check, {
@@ -1285,7 +1285,16 @@ export class Endowments {
             this.#host.processRemovers.has(raw),
           );
         default:
-          return value;
+          // A member no review cleared is `native`, as the gate files it:
+          // `kill` and `_kill` signal any process the user owns,
+          // `_debugProcess` opens another's inspector, `binding` and `dlopen`
+          // load native code.
+          return HARMLESS_MEMBER.has(name)
+            ? value
+            : guarded(value, check, {
+                kind: "native",
+                name: `process.${name}`,
+              });
       }
     });
   }

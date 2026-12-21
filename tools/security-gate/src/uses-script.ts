@@ -17,7 +17,9 @@ import {
   builtinCodeList,
   bunMemberCodeList,
   HARMLESS_BUILTINS,
+  HARMLESS_PROCESS_MEMBERS,
   NETWORK_BUILTINS,
+  PROCESS_EMITTER_METHODS,
 } from "../../../platform/core/sandbox/src/builtin-modules.ts";
 
 import { cssLoads, HOLE } from "./css-loads";
@@ -8533,61 +8535,8 @@ const NAMESPACES = new Set(["Intl", "WebAssembly"]);
  * `process`'s `EventEmitter` methods, which return `process` itself, so a
  * name for their result is a name for `process`.
  */
-const RETURNS_EMITTER = new Set([
-  "addListener",
-  "off",
-  "on",
-  "once",
-  "prependListener",
-  "prependOnceListener",
-  "removeAllListeners",
-  "removeListener",
-  "setMaxListeners",
-]);
-/**
- * `process` members reviewed as reaching no capability, or read by a rule
- * of their own (`env`). Any other is `eval`. Electron's own (`type`,
- * `resourcesPath`, `parentPort`) are data or its message port.
- */
-const PROCESS_MEMBERS = new Set([
-  "abort",
-  "arch",
-  "argv",
-  "argv0",
-  "contextIsolated",
-  "cpuUsage",
-  "cwd",
-  "emit",
-  "emitWarning",
-  "env",
-  "execPath",
-  "exit",
-  "exitCode",
-  "getegid",
-  "geteuid",
-  "getgid",
-  "getuid",
-  "hrtime",
-  "isMainFrame",
-  "kill",
-  "listenerCount",
-  "memoryUsage",
-  "nextTick",
-  "parentPort",
-  "pid",
-  "platform",
-  "ppid",
-  "resourcesPath",
-  "send",
-  "stderr",
-  "stdin",
-  "stdout",
-  "title",
-  "type",
-  "uptime",
-  "version",
-  "versions",
-]);
+const RETURNS_EMITTER = new Set(PROCESS_EMITTER_METHODS);
+const PROCESS_MEMBERS = new Set(HARMLESS_PROCESS_MEMBERS);
 /** Well-known symbols that hand back the object they are read off. */
 const SELF_SYMBOLS = new Set(["species"]);
 const CONVERTERS = new Set(["Boolean", "Number", "String"]);

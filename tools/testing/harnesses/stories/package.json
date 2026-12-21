@@ -19,7 +19,15 @@
   "license": "MIT",
   "name": "@domicile-desktop/test-harness-stories",
   "policy": {
-    "layer": "tool"
+    "layer": "tool",
+    "native": {
+      "process.kill": {
+        "files": {
+          "src/harness.ts": 1
+        },
+        "why": "Signals only its own process (process.pid), again with the signal that stopped it once it has logged why, so whoever started the harness sees it killed by that signal."
+      }
+    }
   },
   "private": true,
   "scripts": {

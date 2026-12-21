@@ -1,4 +1,4 @@
-// Node's built-in modules by what importing them reaches, as both the
+// Node's built-in modules (and `process`'s members) by what they reach, as both the
 // security gate (tools/security-gate) and the runtime sandbox read them, so
 // the two can't drift apart. The gate imports this file by its path, so it
 // imports nothing at run time, and the gate holds every change to it.
@@ -73,6 +73,67 @@ export const NETWORK_BUILTINS: readonly string[] = [
   // Bun's own, which an import of the npm packages reaches in their place.
   "undici",
   "ws",
+];
+
+/**
+ * `process`'s `EventEmitter` methods: they return `process` itself.
+ */
+export const PROCESS_EMITTER_METHODS: readonly string[] = [
+  "addListener",
+  "off",
+  "on",
+  "once",
+  "prependListener",
+  "prependOnceListener",
+  "removeAllListeners",
+  "removeListener",
+  "setMaxListeners",
+];
+
+/**
+ * `process` members reviewed as reaching no capability, or read by a rule
+ * of their own (`env`). Any other is `native`, so one a runtime upgrade adds
+ * (or an internal one: `_kill`, `_debugProcess`) is refused until it is
+ * reviewed. Electron's own (`type`, `resourcesPath`, `parentPort`) are data
+ * or its message port.
+ */
+export const HARMLESS_PROCESS_MEMBERS: readonly string[] = [
+  "abort",
+  "arch",
+  "argv",
+  "argv0",
+  "contextIsolated",
+  "cpuUsage",
+  "cwd",
+  "emit",
+  "emitWarning",
+  "env",
+  "execPath",
+  "exit",
+  "exitCode",
+  "getegid",
+  "geteuid",
+  "getgid",
+  "getuid",
+  "hrtime",
+  "isMainFrame",
+  "listenerCount",
+  "memoryUsage",
+  "nextTick",
+  "parentPort",
+  "pid",
+  "platform",
+  "ppid",
+  "resourcesPath",
+  "send",
+  "stderr",
+  "stdin",
+  "stdout",
+  "title",
+  "type",
+  "uptime",
+  "version",
+  "versions",
 ];
 
 /**

@@ -1697,6 +1697,12 @@ const p = <p>R&D (beta), Tom &amp; Jerry</p>;`,
     ]);
   });
 
+  it("reads process.kill, which signals any process the user owns, as native", () => {
+    expect(read('process.kill(pid, "SIGUSR1");')).toEqual([
+      "native process.kill",
+    ]);
+  });
+
   it("reads native code and new module loaders as code it can't see", () => {
     expect(
       read(

@@ -238,6 +238,27 @@ mod gate {
     }
 
     #[test]
+    fn everything_at_debug_shows_domicile_s_vlogs_and_not_chromium_s() {
+        // The shell's VERBOSE turns on every file's VLOG(1), such as QUIC's.
+        const QUIC: &str = "[1:1:1121/093029.359:VERBOSE1:net/third_party/quiche/src/quiche/quic/core/qpack/qpack_encoder.cc:9] QPACK headers sent";
+        const DOMICILE_VLOG: &str =
+            "[1:1:1121/093029.359:VERBOSE1:ui/ozone/platform/drm/domicile/pointer_hiding.cc:88] domicile: hiding the pointer";
+        let debug = levels(Some(LogLevel::Debug), &[]);
+        assert_eq!(
+            shown(
+                &debug,
+                &[QUIC, DOMICILE_VLOG, VLOG, SHELL_DEBUG, ENGINE_ERROR]
+            ),
+            [
+                "domicile: hiding the pointer",
+                "Got display event",
+                "\"[bar] drew\", source: domicile://shell/main.js (4)",
+                "the bus is gone"
+            ]
+        );
+    }
+
+    #[test]
     fn a_line_without_a_prefix_follows_the_line_it_continues() {
         let starting = Gate::default();
         assert_eq!(

@@ -204,8 +204,8 @@ fn severity(level: LogLevel, shell: bool) -> i32 {
     match (level, shell) {
         (LogLevel::Error, _) => 2,
         (LogLevel::Warn, _) => 1,
-        // The shell's `console.debug` is VERBOSE. VLOGs are not held back by
-        // the minimum severity, so nothing else needs it.
+        // The shell's `console.debug` is VERBOSE. That also turns on every
+        // file's VLOG(1), which `Gate` keeps out.
         (LogLevel::Debug | LogLevel::Trace, true) => -1,
         (LogLevel::Info | LogLevel::Debug | LogLevel::Trace, _) => 0,
     }
@@ -287,6 +287,14 @@ impl Gate {
     pub fn shows(&self, at: Priority, file: &str, shell: bool) -> bool {
         if file == CONSOLE && !shell {
             return !less_severe(at, self.all) && !less_severe(Priority::Info, self.all);
+        }
+        // A VLOG. The shell's `console.debug` needs Chromium at VERBOSE, and
+        // that turns on every file's VLOG(1) in every process, not only the
+        // `--vmodule` ones: so everything at `debug` means Domicile's files.
+        if at == Priority::Debug && file != CONSOLE && self.all == Priority::Debug {
+            return std::iter::once(DOMICILE)
+                .chain(FILES.iter().flat_map(|(_, files)| files.iter().copied()))
+                .any(|pattern| covers(pattern, file));
         }
         if !less_severe(at, self.all) {
             return true;

@@ -1306,18 +1306,21 @@ fn asked(request: &Request) -> Result<ExitCode, String> {
             );
             Ok(ExitCode::SUCCESS)
         }
-        // Nothing on stdout: there is no file.
+        // Nothing on stdout: there is no file. Said only to a person: run by
+        // a binding, its stderr is the journal.
         Response::Copied => {
-            eprintln!(
-                "{} Copied the screenshot to the clipboard",
-                err().style(Style::Good, "✓")
-            );
+            if !stderr_is_the_journal() {
+                eprintln!(
+                    "{} Copied the screenshot to the clipboard",
+                    err().style(Style::Good, "✓")
+                );
+            }
             Ok(ExitCode::SUCCESS)
         }
         // A failure, so `f=$(domicile screenshot) && …` stops here. Said only
         // to a person: run by a binding, its stderr is the journal, and a
         // person pressing Escape is no error there.
-        Response::Canceled if domicile_log::journal::stderr_is_the_journal() => {
+        Response::Canceled if stderr_is_the_journal() => {
             Ok(ExitCode::FAILURE)
         }
         Response::Canceled => {

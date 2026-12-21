@@ -46,6 +46,23 @@ pub enum P2pError {
     NoAddress,
 }
 
+impl P2pError {
+    /// Whether Wi-Fi Direct is missing from this computer altogether: no
+    /// NetworkManager on the system bus, or no Wi-Fi Direct device in it.
+    pub fn is_unavailable(&self) -> bool {
+        match self {
+            P2pError::NoDevice => true,
+            P2pError::Bus(zbus::Error::MethodError(name, _, _)) => {
+                name.as_str() == "org.freedesktop.DBus.Error.ServiceUnknown"
+            }
+            P2pError::Bus(zbus::Error::FDO(error)) => {
+                matches!(**error, zbus::fdo::Error::ServiceUnknown(_))
+            }
+            _ => false,
+        }
+    }
+}
+
 impl From<zbus::fdo::Error> for P2pError {
     fn from(error: zbus::fdo::Error) -> Self {
         P2pError::Bus(error.into())
@@ -251,5 +268,26 @@ impl Drop for Link {
         let _ = zbus::block_on(Proxy::new(&self.connection, NM, NM_PATH, NM)).and_then(|manager| {
             zbus::block_on(manager.call_method("DeactivateConnection", &(&self.active,))).map(drop)
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::P2pError;
+
+    #[test]
+    fn wifi_direct_missing_from_the_computer_is_unavailable() {
+        assert!(P2pError::NoDevice.is_unavailable());
+        let no_network_manager = zbus::Error::FDO(Box::new(zbus::fdo::Error::ServiceUnknown(
+            "The name is not activatable".to_string(),
+        )));
+        assert!(P2pError::Bus(no_network_manager).is_unavailable());
+    }
+
+    #[test]
+    fn a_tv_that_fails_is_not_unavailable() {
+        assert!(!P2pError::NotAccepted.is_unavailable());
+        assert!(!P2pError::NoAddress.is_unavailable());
+        assert!(!P2pError::Bus(zbus::Error::Failure("boom".to_string())).is_unavailable());
     }
 }

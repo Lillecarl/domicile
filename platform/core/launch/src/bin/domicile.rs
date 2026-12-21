@@ -1314,7 +1314,12 @@ fn asked(request: &Request) -> Result<ExitCode, String> {
             );
             Ok(ExitCode::SUCCESS)
         }
-        // A failure, so `f=$(domicile screenshot) && …` stops here.
+        // A failure, so `f=$(domicile screenshot) && …` stops here. Said only
+        // to a person: run by a binding, its stderr is the journal, and a
+        // person pressing Escape is no error there.
+        Response::Canceled if domicile_log::journal::stderr_is_the_journal() => {
+            Ok(ExitCode::FAILURE)
+        }
         Response::Canceled => {
             Ok(fail(match request {
                 Request::ScreenRecord { .. } => "the screen recording was canceled",

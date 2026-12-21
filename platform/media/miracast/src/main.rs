@@ -40,8 +40,12 @@ fn main() -> Result<(), zbus::Error> {
                     clippy::print_stderr,
                     reason = "domicile-miracast has no log levels; cast finding no TVs is an error"
                 )]
-                if let Err(why) = found {
-                    eprintln!("domicile-miracast: no TVs over Wi-Fi Direct: {why}");
+                match found {
+                    // No NetworkManager or no Wi-Fi Direct here: this computer
+                    // casts over the LAN only, which is its setup, not a failure.
+                    Err(why) if why.is_unavailable() => {}
+                    Err(why) => eprintln!("domicile-miracast: no TVs over Wi-Fi Direct: {why}"),
+                    Ok(()) => {}
                 }
             })
         },

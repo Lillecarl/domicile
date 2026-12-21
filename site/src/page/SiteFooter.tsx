@@ -10,8 +10,9 @@ type Props = {
   links: readonly { label: string; href: string }[];
 };
 
-/** Every page's policies, which Google's sign-in review looks for. */
+/** Every page's policies, which Google's sign-in review looks for, and what's being built. */
 const POLICIES = [
+  { href: "/work", label: "Work in progress" },
   { href: "/privacy", label: "Privacy" },
   { href: "/terms", label: "Terms" },
 ];

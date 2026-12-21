@@ -14,3 +14,8 @@ test("every footer links both chats", () => {
   expect(html).toContain("https://matrix.to/");
   expect(html).toContain('href="https://discord.gg/bpsu8DpBVc"');
 });
+
+test("every footer links the work in progress", () => {
+  const html = renderToStaticMarkup(<SiteFooter links={[]}>Hi</SiteFooter>);
+  expect(html).toContain('href="/work"');
+});

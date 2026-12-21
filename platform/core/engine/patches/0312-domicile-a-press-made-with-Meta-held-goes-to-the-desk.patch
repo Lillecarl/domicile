@@ -24,10 +24,10 @@ job builds it on `crux`.
  2 files changed, 38 insertions(+)
 
 diff --git a/components/input/render_widget_host_input_event_router.cc b/components/input/render_widget_host_input_event_router.cc
-index 59ca6a6..d6f299c 100644
+index 53a6c18..c46aee9 100644
 --- a/components/input/render_widget_host_input_event_router.cc
 +++ b/components/input/render_widget_host_input_event_router.cc
-@@ -543,6 +543,12 @@ RenderWidgetTargetResult RenderWidgetHostInputEventRouter::FindMouseEventTarget(
+@@ -546,6 +546,12 @@ RenderWidgetTargetResult RenderWidgetHostInputEventRouter::FindMouseEventTarget(
          root_view->GetViewRenderInputRouter()->delegate()->GetPointerLockView();
    }
  
@@ -40,7 +40,7 @@ index 59ca6a6..d6f299c 100644
    gfx::PointF transformed_point;
  
    // Ignore mouse_capture_target_ if there are no mouse buttons currently down
-@@ -591,6 +597,17 @@ RenderWidgetTargetResult RenderWidgetHostInputEventRouter::FindMouseEventTarget(
+@@ -594,6 +600,17 @@ RenderWidgetTargetResult RenderWidgetHostInputEventRouter::FindMouseEventTarget(
    return {target, /*should_query_view=*/false, transformed_point};
  }
  
@@ -58,7 +58,7 @@ index 59ca6a6..d6f299c 100644
  RenderWidgetTargetResult
  RenderWidgetHostInputEventRouter::FindMouseWheelEventTarget(
      RenderWidgetHostViewInput* root_view,
-@@ -696,6 +713,15 @@ void RenderWidgetHostInputEventRouter::DispatchMouseEvent(
+@@ -713,6 +730,15 @@ void RenderWidgetHostInputEventRouter::DispatchMouseEvent(
      return;
    }
  
@@ -75,10 +75,10 @@ index 59ca6a6..d6f299c 100644
    base::WeakPtr<RenderWidgetHostViewInput> weak_root_view =
        root_view->GetInputWeakPtr();
 diff --git a/components/input/render_widget_host_input_event_router.h b/components/input/render_widget_host_input_event_router.h
-index 830e0c0..3bce465 100644
+index fce7fec..9a97be0 100644
 --- a/components/input/render_widget_host_input_event_router.h
 +++ b/components/input/render_widget_host_input_event_router.h
-@@ -309,6 +309,9 @@ class COMPONENT_EXPORT(INPUT) RenderWidgetHostInputEventRouter final
+@@ -313,6 +313,9 @@ class COMPONENT_EXPORT(INPUT) RenderWidgetHostInputEventRouter final
    void RouteTouchpadGestureEvent(RenderWidgetHostViewInput* root_view,
                                   const blink::WebGestureEvent* event,
                                   const ui::LatencyInfo& latency);
@@ -88,7 +88,7 @@ index 830e0c0..3bce465 100644
    // domicile: magnifies `root_view`'s page by `scale` around `wheel`'s
    // position, as one touchpad pinch, for Meta+scroll.
    void ZoomDeskBy(RenderWidgetHostViewInput* root_view,
-@@ -456,6 +459,15 @@ class COMPONENT_EXPORT(INPUT) RenderWidgetHostInputEventRouter final
+@@ -461,6 +464,15 @@ class COMPONENT_EXPORT(INPUT) RenderWidgetHostInputEventRouter final
    // domicile: whether the touchpad pinch in progress began with Meta held,
    // and so magnifies the desk.
    bool desk_pinch_ = false;

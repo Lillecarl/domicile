@@ -26,10 +26,10 @@ guard-shell-crash.sh crash each kind of page.
  3 files changed, 16 insertions(+)
 
 diff --git a/chrome/browser/ui/BUILD.gn b/chrome/browser/ui/BUILD.gn
-index 8cfa74b..d6d07f0 100644
+index 20c9e36..15e1f88 100644
 --- a/chrome/browser/ui/BUILD.gn
 +++ b/chrome/browser/ui/BUILD.gn
-@@ -2270,6 +2270,8 @@ if (toolkit_views) {
+@@ -2262,6 +2262,8 @@ if (toolkit_views) {
        "//chrome/browser/ui/views/frame:browser_view_header",
        "//chrome/browser/ui/views/frame:contents_web_view",
        "//chrome/common",
@@ -39,10 +39,10 @@ index 8cfa74b..d6d07f0 100644
        "//components/tabs:public",
        "//components/ui_metrics",
 diff --git a/chrome/browser/ui/sad_tab_helper.cc b/chrome/browser/ui/sad_tab_helper.cc
-index c0157e8..42231fa 100644
+index c168da7..e15d7cb 100644
 --- a/chrome/browser/ui/sad_tab_helper.cc
 +++ b/chrome/browser/ui/sad_tab_helper.cc
-@@ -10,6 +10,7 @@
+@@ -13,6 +13,7 @@
  #include "chrome/browser/resource_coordinator/tab_lifecycle_unit_external.h"
  #include "chrome/browser/ui/sad_tab.h"
  #include "chrome/browser/ui/tabs/tab_strip_model.h"
@@ -50,7 +50,7 @@ index c0157e8..42231fa 100644
  #include "components/performance_manager/public/mojom/lifecycle.mojom.h"
  #include "components/tabs/public/tab_interface.h"
  #include "content/common/content_navigation_policy.h"
-@@ -92,6 +93,12 @@ void SadTabHelper::PrimaryMainFrameRenderProcessGone(
+@@ -158,6 +159,12 @@ void SadTabHelper::PrimaryMainFrameRenderProcessGone(
      return;
    }
  
@@ -64,10 +64,10 @@ index c0157e8..42231fa 100644
      // If the renderer was terminated to prevent an browser OOM crash, discard
      // the tab instead of showing a sad tab, unless the tab is visible. The tab
 diff --git a/third_party/blink/renderer/core/frame/remote_frame.cc b/third_party/blink/renderer/core/frame/remote_frame.cc
-index 90726d2..c2fec2d 100644
+index 95192a7..9906143 100644
 --- a/third_party/blink/renderer/core/frame/remote_frame.cc
 +++ b/third_party/blink/renderer/core/frame/remote_frame.cc
-@@ -47,6 +47,7 @@
+@@ -50,6 +50,7 @@
  #include "third_party/blink/renderer/core/frame/remote_frame_view.h"
  #include "third_party/blink/renderer/core/frame/user_activation.h"
  #include "third_party/blink/renderer/core/fullscreen/fullscreen.h"
@@ -75,7 +75,7 @@ index 90726d2..c2fec2d 100644
  #include "third_party/blink/renderer/core/html/fenced_frame/html_fenced_frame_element.h"
  #include "third_party/blink/renderer/core/html/html_frame_owner_element.h"
  #include "third_party/blink/renderer/core/inspector/console_message.h"
-@@ -971,6 +972,12 @@ void RemoteFrame::ChildProcessGone() {
+@@ -1005,6 +1006,12 @@ void RemoteFrame::ChildProcessGone() {
    remote_process_gone_ = true;
    compositing_helper_->ChildFrameGone(
        ancestor_widget_->GetOriginalDeviceScaleFactor());

@@ -43,8 +43,8 @@
 #include "ui/aura/window.h"
 #include "ui/aura/window_tree_host.h"
 #include "ui/base/base_window.h"
+#include "ui/base/mojom/window_open_disposition.mojom-shared.h"
 #include "ui/base/mojom/window_show_state.mojom.h"
-#include "ui/base/window_open_disposition.h"
 #include "ui/compositor/compositor.h"
 #include "ui/display/display.h"
 #include "ui/display/display_observer.h"
@@ -649,7 +649,7 @@ class ShellWindows : public display::DisplayObserver {
     } else {
       FitTo(window, now->bounds());
     }
-    window->OpenGURL(url, WindowOpenDisposition::kCurrentTab);
+    window->OpenGURL(url, ui::mojom::WindowOpenDisposition::kCurrentTab);
     // The last reconciliation ran before this window existed, so nothing
     // watches its page. The next one watches it, or presents it if it
     // already committed.

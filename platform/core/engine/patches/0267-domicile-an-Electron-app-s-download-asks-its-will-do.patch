@@ -23,19 +23,19 @@ Not built here; the engine job builds it on crux.
  2 files changed, 43 insertions(+)
 
 diff --git a/chrome/browser/download/BUILD.gn b/chrome/browser/download/BUILD.gn
-index 2bc8ddf..42e43d2 100644
+index 5c31e28..d7ea2e2 100644
 --- a/chrome/browser/download/BUILD.gn
 +++ b/chrome/browser/download/BUILD.gn
-@@ -214,6 +214,7 @@ source_set("impl") {
-     "//chrome/browser/ui/select_file_policy",
+@@ -217,6 +217,7 @@ source_set("impl") {
      "//chrome/common:non_code_constants",
+     "//components/application_locale_storage",
      "//components/background_fetch",
 +    "//components/domicile:electron_downloads",
      "//components/domicile:web_view_guest",
      "//components/download/content/factory",
      "//components/enterprise/common/proto:connectors_proto_gen",
 diff --git a/chrome/browser/download/chrome_download_manager_delegate.cc b/chrome/browser/download/chrome_download_manager_delegate.cc
-index e4b52ba..effd78d 100644
+index b91ddeb..cf67b27 100644
 --- a/chrome/browser/download/chrome_download_manager_delegate.cc
 +++ b/chrome/browser/download/chrome_download_manager_delegate.cc
 @@ -4,6 +4,7 @@
@@ -46,7 +46,7 @@ index e4b52ba..effd78d 100644
  #include "components/domicile/browser/web_view_guest.h"
  
  #include <algorithm>
-@@ -1670,6 +1671,47 @@ void ChromeDownloadManagerDelegate::RequestConfirmation(
+@@ -1694,6 +1695,47 @@ void ChromeDownloadManagerDelegate::RequestConfirmation(
    CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M161);
    CHECK(!download->IsTransient(), base::NotFatalUntil::M161);
  

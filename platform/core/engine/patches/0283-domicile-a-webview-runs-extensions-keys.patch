@@ -11,10 +11,10 @@ tab. The <webview> the keys are pressed in runs the copy in its profile instead.
  1 file changed, 4 insertions(+), 8 deletions(-)
 
 diff --git a/chrome/browser/ui/views/extensions/extension_keybinding_registry_views.cc b/chrome/browser/ui/views/extensions/extension_keybinding_registry_views.cc
-index cbcc8d1..ad339e9 100644
+index d58d9e5..700e02d 100644
 --- a/chrome/browser/ui/views/extensions/extension_keybinding_registry_views.cc
 +++ b/chrome/browser/ui/views/extensions/extension_keybinding_registry_views.cc
-@@ -61,14 +61,10 @@ ExtensionKeybindingRegistryViews::~ExtensionKeybindingRegistryViews() {
+@@ -65,14 +65,10 @@ ExtensionKeybindingRegistryViews::~ExtensionKeybindingRegistryViews() {
  bool ExtensionKeybindingRegistryViews::PopulateCommands(
      const extensions::Extension* extension,
      ui::CommandMap* commands) {

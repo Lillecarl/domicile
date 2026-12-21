@@ -284,7 +284,7 @@ index 7de4407..853eda6 100644
      // No phase information is avaiable.
      kPhaseNone = 0,
 diff --git a/third_party/blink/public/mojom/input/input_handler.mojom b/third_party/blink/public/mojom/input/input_handler.mojom
-index 7a3e074..8c8d550 100644
+index fb8ef3e..3295ba5 100644
 --- a/third_party/blink/public/mojom/input/input_handler.mojom
 +++ b/third_party/blink/public/mojom/input/input_handler.mojom
 @@ -73,7 +73,20 @@ struct PointerData {
@@ -626,10 +626,10 @@ index 55d1b8f..97de847 100644
      "scroll_input_type.h",
      "scroll_types.h",
 diff --git a/ui/ozone/platform/wayland/host/wayland_event_source.cc b/ui/ozone/platform/wayland/host/wayland_event_source.cc
-index 97a5f6e..dcdb29c 100644
+index 6663b1b..53eeed1 100644
 --- a/ui/ozone/platform/wayland/host/wayland_event_source.cc
 +++ b/ui/ozone/platform/wayland/host/wayland_event_source.cc
-@@ -21,6 +21,7 @@
+@@ -23,6 +23,7 @@
  #include "base/trace_event/trace_event.h"
  #include "ui/base/dragdrop/mojom/drag_drop_types.mojom.h"
  #include "ui/events/base_event_utils.h"
@@ -637,7 +637,7 @@ index 97a5f6e..dcdb29c 100644
  #include "ui/events/domicile/scroll_metadata.h"
  #include "ui/events/event_utils.h"
  #include "ui/events/keycodes/dom/dom_code.h"
-@@ -1014,7 +1015,8 @@ void WaylandEventSource::OnPinchEvent(EventType event_type,
+@@ -1038,7 +1039,8 @@ void WaylandEventSource::OnPinchEvent(EventType event_type,
                                        const gfx::Vector2dF& delta,
                                        base::TimeTicks timestamp,
                                        int device_id,
@@ -647,7 +647,7 @@ index 97a5f6e..dcdb29c 100644
    GestureEventDetails details(event_type);
    details.set_device_type(GestureDeviceType::DEVICE_TOUCHPAD);
    if (scale_delta) {
-@@ -1025,6 +1027,9 @@ void WaylandEventSource::OnPinchEvent(EventType event_type,
+@@ -1049,6 +1051,9 @@ void WaylandEventSource::OnPinchEvent(EventType event_type,
    GestureEvent event(location.x(), location.y(), 0 /* flags */, timestamp,
                       details);
    event.set_source_device_id(device_id);
@@ -658,10 +658,10 @@ index 97a5f6e..dcdb29c 100644
    auto* target = window_manager_->GetCurrentPointerFocusedWindow();
    // A window may be deleted when the event arrived from the server.
 diff --git a/ui/ozone/platform/wayland/host/wayland_event_source.h b/ui/ozone/platform/wayland/host/wayland_event_source.h
-index 3f6119e..80539b0 100644
+index e3361de..e309c10 100644
 --- a/ui/ozone/platform/wayland/host/wayland_event_source.h
 +++ b/ui/ozone/platform/wayland/host/wayland_event_source.h
-@@ -186,11 +186,13 @@ class WaylandEventSource : public PlatformEventSource,
+@@ -183,11 +183,13 @@ class WaylandEventSource : public PlatformEventSource,
    void CancelActiveTouches(base::TimeTicks timestamp);
  
    // WaylandZwpPointerGesture::Delegate:

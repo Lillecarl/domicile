@@ -21,7 +21,11 @@ not, because gen7.5 cannot sample NV12; the Surface Pro 3 that hit this
 runs a Mesa patch that allocates planar YUV as one BO, Y as R8 and UV
 as RG88 on 16-row boundaries.
 ---
+ .../policy/linux/bpf_service_policy_linux.cc  | 23 ++++++++++++++++++-
+ 1 file changed, 22 insertions(+), 1 deletion(-)
+
 diff --git a/sandbox/policy/linux/bpf_service_policy_linux.cc b/sandbox/policy/linux/bpf_service_policy_linux.cc
+index 32754e6..6f2bd3c 100644
 --- a/sandbox/policy/linux/bpf_service_policy_linux.cc
 +++ b/sandbox/policy/linux/bpf_service_policy_linux.cc
 @@ -5,25 +5,46 @@

@@ -19,14 +19,14 @@ the time the user picked a passkey.
   is still refused.
 ---
  .../chrome_web_authentication_delegate.cc      | 18 +++++++-----------
- .../webauth/authenticator_common_impl.cc       |  8 ++++++++
- 2 files changed, 15 insertions(+), 11 deletions(-)
+ .../webauth/authenticator_common_impl.cc       |  9 +++++++++
+ 2 files changed, 16 insertions(+), 11 deletions(-)
 
 diff --git a/chrome/browser/webauthn/chrome_web_authentication_delegate.cc b/chrome/browser/webauthn/chrome_web_authentication_delegate.cc
-index add5905..f8b63bb 100644
+index 4c653ef..61f6b38 100644
 --- a/chrome/browser/webauthn/chrome_web_authentication_delegate.cc
 +++ b/chrome/browser/webauthn/chrome_web_authentication_delegate.cc
-@@ -259,19 +259,15 @@ void ChromeWebAuthenticationDelegate::
+@@ -283,19 +283,15 @@ void ChromeWebAuthenticationDelegate::
      IsUserVerifyingPlatformAuthenticatorAvailableOverride(
          content::RenderFrameHost* render_frame_host,
          base::OnceCallback<void(std::optional<bool>)> callback) {
@@ -54,10 +54,10 @@ index add5905..f8b63bb 100644
  
  content::WebAuthenticationRequestProxy*
 diff --git a/content/browser/webauth/authenticator_common_impl.cc b/content/browser/webauth/authenticator_common_impl.cc
-index 71bc23e..a17ac74 100644
+index f45c681..b1d796e 100644
 --- a/content/browser/webauth/authenticator_common_impl.cc
 +++ b/content/browser/webauth/authenticator_common_impl.cc
-@@ -1939,6 +1939,14 @@ void AuthenticatorCommonImpl::ContinueGetAssertionAfterRpIdCheck(
+@@ -2043,6 +2043,15 @@ void AuthenticatorCommonImpl::ContinueGetAssertionAfterRpIdCheck(
  
    req_state_->request_delegate = MaybeCreateRequestDelegate();
    if (!req_state_->request_delegate) {
@@ -66,9 +66,10 @@ index 71bc23e..a17ac74 100644
 +    // Chrome holds one nothing in its autofill answers -- until the site
 +    // aborts it. A passkey extension wrapping navigator.credentials races
 +    // its own answer against this one, and a refusal won the race.
-+    if (req_state_->mode == AuthenticationRequestMode::kConditional) {
++    if (req_state_->mode ==
++        webauthn::AuthenticationRequestMode::kConditional) {
 +      return;
 +    }
-     req_state_->request_outcome = GetAssertionOutcome::kOtherFailure;
+     req_state_->request_outcome = webauthn::GetAssertionOutcome::kOtherFailure;
      CompleteGetAssertionRequest(
          blink::mojom::AuthenticatorStatus::PENDING_REQUEST);

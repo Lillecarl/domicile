@@ -18,7 +18,7 @@ serves and the shell draws.
  1 file changed, 12 insertions(+)
 
 diff --git a/chrome/browser/chrome_browser_main.cc b/chrome/browser/chrome_browser_main.cc
-index 1924716..024ff90 100644
+index 04e80f0..61f8483 100644
 --- a/chrome/browser/chrome_browser_main.cc
 +++ b/chrome/browser/chrome_browser_main.cc
 @@ -8,6 +8,10 @@
@@ -32,7 +32,7 @@ index 1924716..024ff90 100644
  
  #include <memory>
  #include <string>
-@@ -1668,6 +1672,14 @@ void ChromeBrowserMainParts::PostProfileInit(Profile* profile,
+@@ -1712,6 +1716,14 @@ void ChromeBrowserMainParts::PostProfileInit(Profile* profile,
    // And every <webview> a tab of one window, to chrome.tabs, before an
    // extension's first call can ask.
    domicile::StartDesk(profile);

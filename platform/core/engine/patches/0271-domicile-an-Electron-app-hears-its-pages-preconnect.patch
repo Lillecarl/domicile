@@ -12,18 +12,18 @@ it preconnects as for any page.
  1 file changed, 5 insertions(+)
 
 diff --git a/chrome/browser/predictors/network_hints_handler_impl.cc b/chrome/browser/predictors/network_hints_handler_impl.cc
-index fd78d2d..49411b2 100644
+index 4613faf..b88b173 100644
 --- a/chrome/browser/predictors/network_hints_handler_impl.cc
 +++ b/chrome/browser/predictors/network_hints_handler_impl.cc
-@@ -7,6 +7,7 @@
- #include <optional>
- 
+@@ -9,6 +9,7 @@
+ #include "base/feature_list.h"
+ #include "base/functional/function_ref.h"
  #include "base/memory/ptr_util.h"
 +#include "chrome/browser/domicile/domicile_electron_preconnect.h"
  #include "chrome/browser/predictors/loading_predictor.h"
  #include "chrome/browser/predictors/loading_predictor_factory.h"
- #include "chrome/browser/profiles/profile.h"
-@@ -116,6 +117,10 @@ void NetworkHintsHandlerImpl::PrefetchDNS(
+ #include "chrome/browser/predictors/predictors_features.h"
+@@ -159,6 +160,10 @@ void NetworkHintsHandlerImpl::PrefetchDNS(
  
  void NetworkHintsHandlerImpl::Preconnect(const url::SchemeHostPort& url,
                                           bool allow_credentials) {

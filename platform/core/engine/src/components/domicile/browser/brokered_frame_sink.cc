@@ -320,8 +320,7 @@ bool BrokeredFrameSink::SubmitBuffer(uint64_t buffer_id,
   frame.render_pass_list.push_back(std::move(pass));
 
   sink_->SubmitCompositorFrame(local_surface_id_, std::move(frame),
-                               /*hit_test_region_list=*/std::nullopt,
-                               /*submit_time=*/0);
+                               /*hit_test_region_list=*/std::nullopt);
   return true;
 }
 

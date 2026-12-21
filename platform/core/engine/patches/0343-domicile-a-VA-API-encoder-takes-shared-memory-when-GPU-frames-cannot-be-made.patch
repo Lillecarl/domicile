@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Thu, 17 Dec 2026 00:00:00 +0000
-Subject: [PATCH] domicile: a VA-API encoder takes shared memory when GPU frames
- cannot be made
+Subject: [PATCH] domicile: a VA-API encoder takes shared memory when GPU
+ frames cannot be made
 
 On a Surface Pro 3 (Haswell GT3, stock Mesa crocus 26.3) a Cast
 mirroring session offered hardware H.264 and then sent no video. The
@@ -27,10 +27,16 @@ changes. Each fallback logs why it was taken.
 
 SharedMemoryWithoutMappableGpuFrames covers it.
 ---
+ .../video/video_encode_accelerator_adapter.cc | 49 ++++++++++++++++++-
+ .../video/video_encode_accelerator_adapter.h  |  5 ++
+ .../video_encode_accelerator_adapter_test.cc  | 31 ++++++++++++
+ 3 files changed, 84 insertions(+), 1 deletion(-)
+
 diff --git a/media/video/video_encode_accelerator_adapter.cc b/media/video/video_encode_accelerator_adapter.cc
+index 1224616..6fb3995 100644
 --- a/media/video/video_encode_accelerator_adapter.cc
 +++ b/media/video/video_encode_accelerator_adapter.cc
-@@ -618,10 +618,22 @@
+@@ -618,10 +618,22 @@ void VideoEncodeAcceleratorAdapter::InitializeOnAcceleratorThread(
    // We need to keep sending frames with the same storage type.
    // Other platforms will happily mix GpuMemoryBuffer storage with shared-mem
    // storage, so we don't care about mismatches on other platforms.
@@ -54,7 +60,7 @@ diff --git a/media/video/video_encode_accelerator_adapter.cc b/media/video/video
  #endif
  
    auto vea_config =
-@@ -1289,6 +1301,41 @@
+@@ -1289,6 +1301,41 @@ VideoEncodeAcceleratorAdapter::PrepareCpuFrame(
    return shared_frame;
  }
  
@@ -97,9 +103,10 @@ diff --git a/media/video/video_encode_accelerator_adapter.cc b/media/video/video
  // can I420, NV12, P010, or RGB -- they'll be converted to
  // `input_pixel_format_` if needed.
 diff --git a/media/video/video_encode_accelerator_adapter.h b/media/video/video_encode_accelerator_adapter.h
+index 79422ab..2a2af98 100644
 --- a/media/video/video_encode_accelerator_adapter.h
 +++ b/media/video/video_encode_accelerator_adapter.h
-@@ -138,6 +138,11 @@
+@@ -138,6 +138,11 @@ class MEDIA_EXPORT VideoEncodeAcceleratorAdapter
        scoped_refptr<VideoFrame> src_frame);
    base::expected<scoped_refptr<VideoFrame>, EncoderStatus> PrepareCpuFrame(
        scoped_refptr<VideoFrame> src_frame);
@@ -112,9 +119,10 @@ diff --git a/media/video/video_encode_accelerator_adapter.h b/media/video/video_
    scoped_refptr<ReadOnlyRegionPool> input_pool_;
    scoped_refptr<base::UnsafeSharedMemoryPool> output_pool_;
 diff --git a/media/video/video_encode_accelerator_adapter_test.cc b/media/video/video_encode_accelerator_adapter_test.cc
+index 57b0e60..5c58a6a 100644
 --- a/media/video/video_encode_accelerator_adapter_test.cc
 +++ b/media/video/video_encode_accelerator_adapter_test.cc
-@@ -359,6 +359,37 @@
+@@ -359,6 +359,37 @@ TEST_F(VideoEncodeAcceleratorAdapterTest, InitializeAfterFirstFrame) {
    EXPECT_EQ(outputs_count, 1);
  }
  

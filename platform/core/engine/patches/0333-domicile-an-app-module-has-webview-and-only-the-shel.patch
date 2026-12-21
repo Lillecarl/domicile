@@ -31,10 +31,10 @@ job builds it on `crux`.
  3 files changed, 56 insertions(+), 25 deletions(-)
 
 diff --git a/chrome/browser/chrome_browser_interface_binders.cc b/chrome/browser/chrome_browser_interface_binders.cc
-index 25dd7dd..e6a337f 100644
+index c238903..148150c 100644
 --- a/chrome/browser/chrome_browser_interface_binders.cc
 +++ b/chrome/browser/chrome_browser_interface_binders.cc
-@@ -552,6 +552,21 @@ void BindCredentialManager(
+@@ -562,6 +562,21 @@ void BindCredentialManager(
    content_credential_manager->BindRequest(frame_host, std::move(receiver));
  }
  
@@ -56,7 +56,7 @@ index 25dd7dd..e6a337f 100644
  }  // namespace
  
  void PopulateChromeFrameBinders(
-@@ -675,32 +690,45 @@ void PopulateChromeFrameBinders(
+@@ -685,32 +700,45 @@ void PopulateChromeFrameBinders(
    // document has committed, so an origin read here is empty and a binder that
    // gates here registers nothing and gets the renderer killed.
    //
@@ -113,7 +113,7 @@ index 25dd7dd..e6a337f 100644
    // in a <webview>, and a page that could reach this could click any other
    // extension's action.
    map->Add<domicile::mojom::ExtensionTray>(base::BindRepeating(
-@@ -795,20 +823,12 @@ void PopulateChromeFrameBinders(
+@@ -805,20 +833,12 @@ void PopulateChromeFrameBinders(
    // Domicile's engine fork: an app module's channel to the compositor, system
    // calls only. See docs/architecture/APP-MODULES.md.
    //
@@ -152,10 +152,10 @@ index c8ca640..91b1692 100644
        runtimeFlagHasOriginTrial: true,
      },
 diff --git a/third_party/blink/renderer/platform/runtime_enabled_features.json5 b/third_party/blink/renderer/platform/runtime_enabled_features.json5
-index adbb052..08c17fd 100644
+index ddacb9b..e1706c2 100644
 --- a/third_party/blink/renderer/platform/runtime_enabled_features.json5
 +++ b/third_party/blink/renderer/platform/runtime_enabled_features.json5
-@@ -2882,8 +2882,7 @@
+@@ -2951,8 +2951,7 @@
        name: "DocumentPolicyJSProfilingMode",
        status: "experimental",
      },
@@ -165,7 +165,7 @@ index adbb052..08c17fd 100644
      //
      // On only in the shell's document, domicile://shell/. DomicileShell turns
      // it on there with OriginTrialContext::AddFeature, so it needs no token and
-@@ -2896,6 +2895,17 @@
+@@ -2965,6 +2964,17 @@
        name: "DomicileExternalSurface",
        origin_trial_feature_name: "DomicileExternalSurface",
      },

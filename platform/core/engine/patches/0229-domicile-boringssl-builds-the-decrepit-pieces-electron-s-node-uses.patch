@@ -13,7 +13,7 @@ those sources, as Electron's boringssl_build_gn.patch does.
  1 file changed, 12 insertions(+)
 
 diff --git a/third_party/boringssl/BUILD.gn b/third_party/boringssl/BUILD.gn
-index f4e51bf..3a838d5 100644
+index 44c66fe..c82af02 100644
 --- a/third_party/boringssl/BUILD.gn
 +++ b/third_party/boringssl/BUILD.gn
 @@ -47,6 +47,18 @@ all_sources = bcm_internal_headers + bcm_sources + crypto_internal_headers +

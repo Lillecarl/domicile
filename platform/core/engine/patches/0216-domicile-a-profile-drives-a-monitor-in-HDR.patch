@@ -311,7 +311,7 @@ index 95f3b51..8e4efd3 100644
    } else {
      const std::string test_modest_outcome_histogram =
 diff --git a/ui/ozone/public/ozone_platform.h b/ui/ozone/public/ozone_platform.h
-index ea68b04..b334f86 100644
+index 731622d..76335d0 100644
 --- a/ui/ozone/public/ozone_platform.h
 +++ b/ui/ozone/public/ozone_platform.h
 @@ -107,6 +107,21 @@ struct DomicileDisplayLayout {

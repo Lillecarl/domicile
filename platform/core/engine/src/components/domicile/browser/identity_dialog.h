@@ -14,8 +14,8 @@
 #include "base/memory/scoped_refptr.h"
 #include "base/memory/weak_ptr.h"
 #include "components/domicile/mojom/web_view_guest.mojom.h"
+#include "content/public/browser/webid/dialog_controller.h"
 #include "content/public/browser/webid/identity_request_account.h"
-#include "content/public/browser/webid/identity_request_dialog_controller.h"
 #include "third_party/blink/public/mojom/webid/federated_request.mojom-shared.h"
 
 class GURL;
@@ -70,14 +70,14 @@ class IdentityAsker {
 //   left open when the request ends stays, as Chrome's popup does.
 // - With no asker, for a page outside any <webview>, every step is refused,
 //   as content's own controller refuses them.
-class IdentityDialog final : public content::IdentityRequestDialogController {
+class IdentityDialog final : public content::webid::DialogController {
  public:
   explicit IdentityDialog(std::unique_ptr<IdentityAsker> asker);
   IdentityDialog(const IdentityDialog&) = delete;
   IdentityDialog& operator=(const IdentityDialog&) = delete;
   ~IdentityDialog() override;
 
-  // content::IdentityRequestDialogController:
+  // content::webid::DialogController:
   int GetBrandIconIdealSize(blink::mojom::RpMode rp_mode) override;
   int GetBrandIconMinimumSize(blink::mojom::RpMode rp_mode) override;
   bool ShowAccountsDialog(

@@ -16,11 +16,11 @@ job builds it on `crux`.
  1 file changed, 34 insertions(+), 2 deletions(-)
 
 diff --git a/content/browser/picture_in_picture/picture_in_picture_service_impl.cc b/content/browser/picture_in_picture/picture_in_picture_service_impl.cc
-index ad7ce57..2f72614 100644
+index 5b38b19..43d1327 100644
 --- a/content/browser/picture_in_picture/picture_in_picture_service_impl.cc
 +++ b/content/browser/picture_in_picture/picture_in_picture_service_impl.cc
-@@ -10,10 +10,14 @@
- #include "content/browser/picture_in_picture/video_picture_in_picture_window_controller_impl.h"
+@@ -12,10 +12,14 @@
+ #include "content/browser/renderer_host/document_associated_data.h"
  #include "content/browser/renderer_host/render_frame_host_impl.h"
  #include "content/public/browser/disallow_activation_reason.h"
 +#include "content/public/browser/render_widget_host_view.h"
@@ -34,8 +34,8 @@ index ad7ce57..2f72614 100644
  
  namespace content {
  namespace {
-@@ -23,6 +27,34 @@ bool IsFrameActive(RenderFrameHost& rfh) {
-       DisallowActivationReasonId::kPictureInPictureService);
+@@ -39,6 +43,34 @@ bool IsFrameActive(RenderFrameHost& rfh) {
+   return web_contents && !web_contents->IsBeingDestroyed();
  }
  
 +// Domicile's engine fork: Blink sends `bounds` in `frame`'s local root, which
@@ -69,7 +69,7 @@ index ad7ce57..2f72614 100644
  }  // namespace
  
  struct PictureInPictureServiceImpl::PendingSession {
-@@ -87,8 +119,8 @@ void PictureInPictureServiceImpl::StartSession(
+@@ -111,8 +143,8 @@ void PictureInPictureServiceImpl::StartSession(
  
    auto pending_session = std::make_unique<PendingSession>(
        player_id, std::move(player_remote), surface_id, natural_size,

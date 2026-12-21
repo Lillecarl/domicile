@@ -16,8 +16,8 @@
 #include "base/memory/raw_ref.h"
 #include "base/memory/scoped_refptr.h"
 #include "components/domicile/mojom/web_view_guest.mojom.h"
+#include "content/public/browser/webid/dialog_controller.h"
 #include "content/public/browser/webid/identity_request_account.h"
-#include "content/public/browser/webid/identity_request_dialog_controller.h"
 #include "testing/gtest/include/gtest/gtest.h"
 #include "third_party/blink/public/mojom/webid/federated_request.mojom-shared.h"
 #include "ui/gfx/image/image.h"
@@ -28,7 +28,7 @@ namespace {
 
 using Action = mojom::WebViewIdentityAction;
 using Account = content::IdentityRequestAccount;
-using DismissReason = content::IdentityRequestDialogController::DismissReason;
+using DismissReason = content::webid::DialogController::DismissReason;
 using Field = content::IdentityRequestDialogDisclosureField;
 using Provider = content::IdentityProviderData;
 using Step = mojom::WebViewIdentityStep;

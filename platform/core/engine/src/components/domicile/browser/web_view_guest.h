@@ -62,8 +62,8 @@
 #include "third_party/blink/public/mojom/favicon/favicon_url.mojom-forward.h"
 #include "third_party/blink/public/mojom/mediastream/media_stream.mojom-shared.h"
 #include "ui/base/cursor/cursor.h"
+#include "ui/base/mojom/window_open_disposition.mojom-shared.h"
 #include "ui/base/page_transition_types.h"
-#include "ui/base/window_open_disposition.h"
 #include "ui/gfx/geometry/point.h"
 #include "ui/gfx/geometry/rect.h"
 #include "ui/gfx/geometry/size.h"
@@ -789,8 +789,8 @@ class WebViewGuest : public mojom::WebViewGuest,
   struct WindowRequest {
     GURL url;
     std::string frame_name;
-    WindowOpenDisposition disposition =
-        WindowOpenDisposition::kNewForegroundTab;
+    ui::mojom::WindowOpenDisposition disposition =
+        ui::mojom::WindowOpenDisposition::kNewForegroundTab;
     std::optional<int> x;
     std::optional<int> y;
     std::optional<int> width;
@@ -1003,7 +1003,7 @@ class WebViewGuest : public mojom::WebViewGuest,
   // Takes the page's noopener window when DecideWindowsWith says who decides.
   bool TakeNoopenerWindow(const GURL& target_url,
                           const std::string& frame_name,
-                          WindowOpenDisposition disposition,
+                          ui::mojom::WindowOpenDisposition disposition,
                           const blink::mojom::WindowFeatures& features,
                           const GURL& referrer) override;
 
@@ -1158,7 +1158,7 @@ class WebViewGuest : public mojom::WebViewGuest,
       const GURL& opener_url,
       const std::string& frame_name,
       const GURL& target_url,
-      WindowOpenDisposition disposition,
+      ui::mojom::WindowOpenDisposition disposition,
       const blink::mojom::WindowFeatures& window_features,
       const content::StoragePartitionConfig& partition_config,
       content::SessionStorageNamespaceHandle* session_storage_namespace)
@@ -1171,7 +1171,7 @@ class WebViewGuest : public mojom::WebViewGuest,
       content::WebContents* source,
       std::unique_ptr<content::WebContents> new_contents,
       const GURL& target_url,
-      WindowOpenDisposition disposition,
+      ui::mojom::WindowOpenDisposition disposition,
       const blink::mojom::WindowFeatures& window_features,
       bool user_gesture,
       bool* was_blocked) override;

@@ -25,10 +25,10 @@ job builds it on `crux`.
  1 file changed, 8 insertions(+), 1 deletion(-)
 
 diff --git a/third_party/blink/renderer/core/css/media_query_evaluator.cc b/third_party/blink/renderer/core/css/media_query_evaluator.cc
-index b7a5297..fd5ca5a 100644
+index 248345f..ff91bb5 100644
 --- a/third_party/blink/renderer/core/css/media_query_evaluator.cc
 +++ b/third_party/blink/renderer/core/css/media_query_evaluator.cc
-@@ -1665,6 +1665,14 @@ KleeneValue MediaQueryEvaluator::EvalFeature(
+@@ -1672,6 +1672,14 @@ KleeneValue MediaQueryEvaluator::EvalFeature(
      NOTREACHED();
    }
  
@@ -43,7 +43,7 @@ index b7a5297..fd5ca5a 100644
    if (!media_values_->Width().has_value() && feature.IsWidthDependent()) {
      return KleeneValue::kUnknown;
    }
-@@ -1729,7 +1737,6 @@ KleeneValue MediaQueryEvaluator::EvalFeature(
+@@ -1736,7 +1744,6 @@ KleeneValue MediaQueryEvaluator::EvalFeature(
          result_flags->is_viewport_dependent || feature.IsViewportDependent();
      result_flags->is_device_dependent =
          result_flags->is_device_dependent || feature.IsDeviceDependent();

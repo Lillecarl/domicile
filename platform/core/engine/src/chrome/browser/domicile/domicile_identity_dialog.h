@@ -7,8 +7,10 @@
 #include <memory>
 
 namespace content {
-class IdentityRequestDialogController;
 class WebContents;
+namespace webid {
+class DialogController;
+}  // namespace webid
 }  // namespace content
 
 namespace domicile {
@@ -23,7 +25,7 @@ namespace domicile {
 //   components/domicile/browser/identity_dialog.h.
 // - A page outside any <webview> gets no dialog: every step is refused, and
 //   the site's request fails as if dismissed.
-std::unique_ptr<content::IdentityRequestDialogController> MakeIdentityDialog(
+std::unique_ptr<content::webid::DialogController> MakeIdentityDialog(
     content::WebContents* web_contents);
 
 }  // namespace domicile

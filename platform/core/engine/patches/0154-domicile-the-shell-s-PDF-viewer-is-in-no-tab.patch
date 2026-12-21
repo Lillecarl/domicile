@@ -23,7 +23,7 @@ job builds it on crux.
  1 file changed, 8 insertions(+), 1 deletion(-)
 
 diff --git a/chrome/browser/extensions/api/mime_handlers/dispatch_mime_handler_event.cc b/chrome/browser/extensions/api/mime_handlers/dispatch_mime_handler_event.cc
-index 95c5da1..84e49f6 100644
+index 542fa06..3fb40f4 100644
 --- a/chrome/browser/extensions/api/mime_handlers/dispatch_mime_handler_event.cc
 +++ b/chrome/browser/extensions/api/mime_handlers/dispatch_mime_handler_event.cc
 @@ -6,6 +6,7 @@
@@ -34,7 +34,7 @@ index 95c5da1..84e49f6 100644
  #include "chrome/browser/extensions/extension_tab_util.h"
  #include "chrome/browser/preloading/prefetch/no_state_prefetch/chrome_no_state_prefetch_contents_delegate.h"
  #include "components/no_state_prefetch/browser/no_state_prefetch_contents.h"
-@@ -84,7 +85,13 @@ void SendExecuteMimeTypeHandlerEvent(
+@@ -82,7 +83,13 @@ void SendExecuteMimeTypeHandlerEvent(
  
    const bool is_generic_handler = !handler->IsPluginExtension();
  

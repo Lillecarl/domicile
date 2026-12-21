@@ -15,10 +15,10 @@ primary page, a prerender) and its page's URL.
  2 files changed, 29 insertions(+)
 
 diff --git a/content/browser/renderer_host/render_widget_host_impl.cc b/content/browser/renderer_host/render_widget_host_impl.cc
-index 2c9bcc8..148ef48 100644
+index 9da76a9..f077e84 100644
 --- a/content/browser/renderer_host/render_widget_host_impl.cc
 +++ b/content/browser/renderer_host/render_widget_host_impl.cc
-@@ -1721,9 +1721,35 @@ void RenderWidgetHostImpl::DomicileReportAckWait() {
+@@ -1894,9 +1894,35 @@ void RenderWidgetHostImpl::DomicileReportAckWait() {
               << (view_ && view_->IsShowing() ? "showing" : "not showing")
               << ", renderer "
               << (GetProcess()->IsInitializedAndNotDead() ? "alive" : "dead")
@@ -55,10 +55,10 @@ index 2c9bcc8..148ef48 100644
    return is_unresponsive_;
  }
 diff --git a/content/browser/renderer_host/render_widget_host_impl.h b/content/browser/renderer_host/render_widget_host_impl.h
-index d55a614..5e79510 100644
+index 3a94df3..9a75253 100644
 --- a/content/browser/renderer_host/render_widget_host_impl.h
 +++ b/content/browser/renderer_host/render_widget_host_impl.h
-@@ -1547,6 +1547,9 @@ class CONTENT_EXPORT RenderWidgetHostImpl
+@@ -1584,6 +1584,9 @@ class CONTENT_EXPORT RenderWidgetHostImpl
    // past `kDomicileAckWait`; see `DomicileReportAckWait`.
    void DomicileWatchAck();
    void DomicileStopWatchingAck();

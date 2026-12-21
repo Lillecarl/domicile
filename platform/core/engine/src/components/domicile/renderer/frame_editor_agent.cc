@@ -13,7 +13,6 @@
 #include "third_party/blink/public/platform/web_string.h"
 #include "third_party/blink/public/web/web_input_method_controller.h"
 #include "third_party/blink/public/web/web_local_frame.h"
-#include "third_party/blink/public/web/web_local_frame_client.h"
 #include "third_party/blink/public/web/web_range.h"
 
 namespace domicile {
@@ -107,13 +106,13 @@ void FrameEditorAgent::Edit(mojom::FrameEdit edit) {
 void FrameEditorAgent::Replace(const std::string& text) {
   blink::WebLocalFrame& frame = *render_frame()->GetWebFrame();
   // As WebFrameWidgetImpl::Replace: the word at the caret when nothing is
-  // selected, and the browser told of the new selection. Blink's SelectWord
-  // command, as SelectAroundCaret isn't on the public WebLocalFrame.
+  // selected. Blink's SelectWord command, as SelectAroundCaret isn't on the
+  // public WebLocalFrame. ReplaceSelection tells the browser of the new
+  // selection through DidChangeSelection.
   if (!frame.HasSelection()) {
     frame.ExecuteCommand(blink::WebString::FromLatin1("SelectWord"));
   }
   frame.ReplaceSelection(blink::WebString::FromUtf8(text));
-  frame.Client()->SyncSelectionIfRequired(blink::SyncCondition::kNotForced);
 }
 
 void FrameEditorAgent::ReplaceMisspelling(const std::string& word) {

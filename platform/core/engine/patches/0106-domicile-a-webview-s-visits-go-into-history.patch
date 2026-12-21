@@ -17,10 +17,10 @@ job builds it on `crux`.
  2 files changed, 9 insertions(+), 1 deletion(-)
 
 diff --git a/chrome/browser/history/history_tab_helper.cc b/chrome/browser/history/history_tab_helper.cc
-index e5596ec..01ccc16 100644
+index b2c910d..6fa0361 100644
 --- a/chrome/browser/history/history_tab_helper.cc
 +++ b/chrome/browser/history/history_tab_helper.cc
-@@ -732,7 +732,7 @@ void HistoryTabHelper::WebContentsDestroyed() {
+@@ -733,7 +733,7 @@ void HistoryTabHelper::WebContentsDestroyed() {
  
  bool HistoryTabHelper::IsEligibleTab(
      const history::HistoryAddPageArgs& add_page_args) const {

@@ -24,10 +24,10 @@ before). Not built with the patch: the engine job builds it on crux.
  1 file changed, 9 insertions(+)
 
 diff --git a/third_party/blink/renderer/core/frame/local_frame.cc b/third_party/blink/renderer/core/frame/local_frame.cc
-index 9b5fe5b..c43619d 100644
+index 32a4f73..6badc41 100644
 --- a/third_party/blink/renderer/core/frame/local_frame.cc
 +++ b/third_party/blink/renderer/core/frame/local_frame.cc
-@@ -2766,6 +2766,15 @@ void LocalFrame::WasShown() {
+@@ -2790,6 +2790,15 @@ void LocalFrame::WasShown() {
    hidden_ = false;
    if (LocalFrameView* frame_view = View()) {
      frame_view->ScheduleAnimation();

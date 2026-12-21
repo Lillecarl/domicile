@@ -39,10 +39,10 @@ index d158c41..09816fe 100644
    // extensions/renderer/script_injection.cc, and are are greater than or equal
    // to this number.
 diff --git a/chrome/renderer/chrome_content_renderer_client.cc b/chrome/renderer/chrome_content_renderer_client.cc
-index 0849fa6..a15eb8b 100644
+index a147954..d538f16 100644
 --- a/chrome/renderer/chrome_content_renderer_client.cc
 +++ b/chrome/renderer/chrome_content_renderer_client.cc
-@@ -1607,6 +1607,15 @@ void ChromeContentRendererClient::RunScriptsAtDocumentStart(
+@@ -1638,6 +1638,15 @@ void ChromeContentRendererClient::RunScriptsAtDocumentStart(
      return;
    }
  

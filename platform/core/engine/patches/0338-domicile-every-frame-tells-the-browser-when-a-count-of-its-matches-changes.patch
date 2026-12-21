@@ -20,10 +20,10 @@ job builds it on `crux`.
  2 files changed, 6 insertions(+)
 
 diff --git a/chrome/renderer/BUILD.gn b/chrome/renderer/BUILD.gn
-index efa9470..76b0303 100644
+index e60a247..fe6a6d8 100644
 --- a/chrome/renderer/BUILD.gn
 +++ b/chrome/renderer/BUILD.gn
-@@ -159,6 +159,7 @@ static_library("renderer") {
+@@ -156,6 +156,7 @@ static_library("renderer") {
      "//components/domicile:electron_preload",
      "//components/domicile:electron_schemes",
      "//components/domicile:frame_editor_agent",
@@ -32,7 +32,7 @@ index efa9470..76b0303 100644
      "//components/facilitated_payments/core/features",
      "//components/feed:feature_list",
 diff --git a/chrome/renderer/chrome_content_renderer_client.cc b/chrome/renderer/chrome_content_renderer_client.cc
-index 19ccc56..34bce90 100644
+index 3803ded..56b54e7 100644
 --- a/chrome/renderer/chrome_content_renderer_client.cc
 +++ b/chrome/renderer/chrome_content_renderer_client.cc
 @@ -10,6 +10,7 @@
@@ -43,7 +43,7 @@ index 19ccc56..34bce90 100644
  
  #include <functional>
  #include <memory>
-@@ -725,6 +726,10 @@ void ChromeContentRendererClient::RenderFrameCreated(
+@@ -742,6 +743,10 @@ void ChromeContentRendererClient::RenderFrameCreated(
    // frame a shell-drawn menu was for rather than the focused one. See
    // components/domicile/renderer/frame_editor_agent.h.
    domicile::FrameEditorAgent::Attach(render_frame);
@@ -54,6 +54,3 @@ index 19ccc56..34bce90 100644
  
    auto content_settings_delegate =
        std::make_unique<ChromeContentSettingsAgentDelegate>(render_frame);
--- 
-2.43.0
-

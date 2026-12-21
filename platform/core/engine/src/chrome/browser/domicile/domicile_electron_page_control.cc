@@ -17,6 +17,7 @@
 #include "base/functional/bind.h"
 #include "base/functional/callback.h"
 #include "base/functional/callback_helpers.h"
+#include "base/i18n/language_tag.h"
 #include "base/json/json_reader.h"
 #include "base/json/json_writer.h"
 #include "base/memory/scoped_refptr.h"
@@ -27,6 +28,8 @@
 #include "base/values.h"
 #include "chrome/browser/browser_process.h"
 #include "chrome/browser/domicile/domicile_electron_page.h"
+#include "chrome/browser/global_features.h"
+#include "components/application_locale_storage/application_locale_storage.h"
 #include "components/domicile/mojom/electron_frame.mojom.h"
 #include "content/public/browser/devtools_agent_host.h"
 #include "content/public/browser/devtools_agent_host_client.h"
@@ -392,7 +395,8 @@ base::OnceCallback<void(std::optional<base::Value>)> ScriptAnswer(
 }
 
 // The system's printers, as getPrintersAsync gives them. Blocks on CUPS.
-base::expected<base::Value, std::string> Printers(const std::string& locale) {
+base::expected<base::Value, std::string> Printers(
+    const base::i18n::LanguageTag& locale) {
   printing::PrinterList printers;
   const printing::mojom::ResultCode result =
       printing::PrintBackend::CreateInstance(locale)->EnumeratePrinters(
@@ -513,7 +517,9 @@ void CallElectronPage(ElectronPage& page,
   } else if (std::holds_alternative<ElectronGetPrinters>(method)) {
     base::ThreadPool::PostTaskAndReplyWithResult(
         FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_VISIBLE},
-        base::BindOnce(&Printers, g_browser_process->GetApplicationLocale()),
+        base::BindOnce(&Printers, g_browser_process->GetFeatures()
+                                       ->application_locale_storage()
+                                       ->GetTag()),
         std::move(done));
   } else if (std::holds_alternative<ElectronAttachDebugger>(method)) {
     ElectronPageControl::Of(page).AttachDebugger(std::move(done));

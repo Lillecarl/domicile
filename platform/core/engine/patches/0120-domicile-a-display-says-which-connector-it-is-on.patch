@@ -243,10 +243,10 @@ index 59ce74d..eb4ddb3 100644
    return nullptr;
  }
 diff --git a/ui/ozone/public/ozone_platform.h b/ui/ozone/public/ozone_platform.h
-index fe46eac..5b4e047 100644
+index 08f70b3..9d260db 100644
 --- a/ui/ozone/public/ozone_platform.h
 +++ b/ui/ozone/public/ozone_platform.h
-@@ -409,6 +409,11 @@ class COMPONENT_EXPORT(OZONE) OzonePlatform {
+@@ -414,6 +414,11 @@ class COMPONENT_EXPORT(OZONE) OzonePlatform {
    using DomicileCopied = base::RepeatingCallback<
        void(ClipboardBuffer, const DomicileClipboardContents&)>;
    virtual void SetDomicileCopiedCallback(DomicileCopied copied) {}

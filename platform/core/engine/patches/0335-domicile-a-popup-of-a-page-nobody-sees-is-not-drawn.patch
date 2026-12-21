@@ -27,10 +27,10 @@ scripts/guard-agent-popup.sh with UNSEEN=1 drives it.
  2 files changed, 38 insertions(+), 2 deletions(-)
 
 diff --git a/content/browser/renderer_host/render_widget_host_view_aura.cc b/content/browser/renderer_host/render_widget_host_view_aura.cc
-index e197ac8..752b019 100644
+index 8007611..d033896 100644
 --- a/content/browser/renderer_host/render_widget_host_view_aura.cc
 +++ b/content/browser/renderer_host/render_widget_host_view_aura.cc
-@@ -513,6 +513,10 @@ void RenderWidgetHostViewAura::InitAsPopup(
+@@ -538,6 +538,10 @@ void RenderWidgetHostViewAura::InitAsPopup(
    // hands it neither the user's keys nor their clicks. Decided before
    // SetPopupChild, which hands the parent's event handler its popup.
    domicile_agents_popup_ = DomicileIsAgentsPopup(host());
@@ -41,7 +41,7 @@ index e197ac8..752b019 100644
  
    auto* parent = static_cast<RenderWidgetHostViewAura*>(parent_host_view);
    if (parent->destroy_pending() || !parent->window_) {
-@@ -583,6 +587,11 @@ void RenderWidgetHostViewAura::InitAsPopup(
+@@ -608,6 +612,11 @@ void RenderWidgetHostViewAura::InitAsPopup(
    if (destroy_pending()) {
      return;
    }
@@ -53,7 +53,7 @@ index e197ac8..752b019 100644
    if (!popup_parent_host_view_ || !popup_parent_host_view_->window_) {
      Shutdown();
      return;
-@@ -3642,8 +3651,26 @@ RenderWidgetHostViewAura::GetTouchSelectionControllerClientManager() {
+@@ -3853,8 +3862,26 @@ RenderWidgetHostViewAura::GetTouchSelectionControllerClientManager() {
  }
  
  bool RenderWidgetHostViewAura::NeedsInputGrab() {
@@ -83,10 +83,10 @@ index e197ac8..752b019 100644
  
  bool RenderWidgetHostViewAura::NeedsMouseCapture() {
 diff --git a/content/browser/renderer_host/render_widget_host_view_aura.h b/content/browser/renderer_host/render_widget_host_view_aura.h
-index 02dcc44..565f9f8 100644
+index 051bc12..a00aff5 100644
 --- a/content/browser/renderer_host/render_widget_host_view_aura.h
 +++ b/content/browser/renderer_host/render_widget_host_view_aura.h
-@@ -462,6 +462,11 @@ class CONTENT_EXPORT RenderWidgetHostViewAura
+@@ -464,6 +464,11 @@ class CONTENT_EXPORT RenderWidgetHostViewAura
    void SetTooltipsEnabled(bool enable) override;
    void Shutdown() override;
  
@@ -98,7 +98,7 @@ index 02dcc44..565f9f8 100644
    bool FocusedFrameHasStickyActivation() const;
  
    RenderWidgetHostViewEventHandler* event_handler() {
-@@ -823,6 +828,10 @@ class CONTENT_EXPORT RenderWidgetHostViewAura
+@@ -832,6 +837,10 @@ class CONTENT_EXPORT RenderWidgetHostViewAura
    // grabs none of the user's input. See InitAsPopup.
    bool domicile_agents_popup_ = false;
  

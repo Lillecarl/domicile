@@ -14,10 +14,10 @@ name in a generated-bindings list.
  2 files changed, 6 insertions(+)
 
 diff --git a/third_party/blink/renderer/bindings/generated_in_modules.gni b/third_party/blink/renderer/bindings/generated_in_modules.gni
-index 8eb0cb4..5b79885 100644
+index c373f44..7fefd4f 100644
 --- a/third_party/blink/renderer/bindings/generated_in_modules.gni
 +++ b/third_party/blink/renderer/bindings/generated_in_modules.gni
-@@ -303,6 +303,8 @@ generated_dictionary_sources_in_modules = [
+@@ -299,6 +299,8 @@ generated_dictionary_sources_in_modules = [
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_theme_event_init.h",
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_tray_event_init.cc",
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_tray_event_init.h",
@@ -26,7 +26,7 @@ index 8eb0cb4..5b79885 100644
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_notifications_event_init.cc",
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_notifications_event_init.h",
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_locked_event_init.cc",
-@@ -2404,6 +2406,8 @@ generated_interface_sources_in_modules = [
+@@ -2408,6 +2410,8 @@ generated_interface_sources_in_modules = [
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_tray_event.h",
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_tray_item.cc",
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_tray_item.h",
@@ -36,10 +36,10 @@ index 8eb0cb4..5b79885 100644
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_notification.h",
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_notification_action.cc",
 diff --git a/third_party/blink/renderer/bindings/idl_in_modules.gni b/third_party/blink/renderer/bindings/idl_in_modules.gni
-index 8c801e0..d133c1d 100644
+index a9b8d6d..474cae9 100644
 --- a/third_party/blink/renderer/bindings/idl_in_modules.gni
 +++ b/third_party/blink/renderer/bindings/idl_in_modules.gni
-@@ -315,6 +315,8 @@ static_idl_files_in_modules = [
+@@ -312,6 +312,8 @@ static_idl_files_in_modules = [
    "//third_party/blink/renderer/modules/domicile/domicile_tray_event.idl",
    "//third_party/blink/renderer/modules/domicile/domicile_tray_event_init.idl",
    "//third_party/blink/renderer/modules/domicile/domicile_tray_item.idl",

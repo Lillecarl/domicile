@@ -30,10 +30,10 @@ job builds it on `crux`.
  4 files changed, 22 insertions(+), 1 deletion(-)
 
 diff --git a/ui/events/BUILD.gn b/ui/events/BUILD.gn
-index 71aa447..c5935f7 100644
+index 75fbf1b..7fe3be4 100644
 --- a/ui/events/BUILD.gn
 +++ b/ui/events/BUILD.gn
-@@ -272,6 +272,8 @@ component("events") {
+@@ -273,6 +273,8 @@ component("events") {
    ]
  
    sources = [

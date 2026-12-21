@@ -24,94 +24,78 @@ Verified: not built. This repository cannot build Chromium; the engine
 job builds it on crux. ChannelDisconnectOrderTest in domicile_unittests
 covers it.
 ---
- ipc/ipc_mojo_bootstrap.cc | 52 +++++++++++++++++++++++++++++++++------
- 1 file changed, 45 insertions(+), 7 deletions(-)
+ ipc/ipc_mojo_bootstrap.cc | 45 ++++++++++++++++++++++++++++++++++++---
+ 1 file changed, 42 insertions(+), 3 deletions(-)
 
 diff --git a/ipc/ipc_mojo_bootstrap.cc b/ipc/ipc_mojo_bootstrap.cc
-index 9fa3071..a02b9c2 100644
+index d8238c5..e606ed4 100644
 --- a/ipc/ipc_mojo_bootstrap.cc
 +++ b/ipc/ipc_mojo_bootstrap.cc
-@@ -996,20 +996,48 @@ class ChannelAssociatedGroupController
+@@ -1088,25 +1088,64 @@ class ChannelAssociatedGroupController
        base::AutoUnlock unlocker(lock_);
        client->NotifyError(reason);
      } else {
--      endpoint->task_runner()->PostTask(
 +      // DOMICILE: post the error behind the endpoint's messages, to the task
 +      // runner Accept() queues them on. Posted straight to the endpoint's own
 +      // task runner, it can overtake them, and they then reach a disconnected
 +      // client and are dropped ("message N to blink.mojom.Widget came after
 +      // the interface disconnected").
-+      DispatchTaskRunner(endpoint)->PostTask(
-           FROM_HERE,
-           base::BindOnce(&ChannelAssociatedGroupController::
-                              NotifyEndpointOfErrorOnEndpointThread,
-                          this, endpoint->id(),
-                          // This is safe as `endpoint` is verified to be in
-                          // `endpoints_` (a map with ownership) before use.
--                         base::UnsafeDangling(endpoint)));
-+                         base::UnsafeDangling(endpoint),
-+                         /*behind_queued_messages=*/true));
+       scoped_refptr<base::SequencedTaskRunner> task_runner =
+-          endpoint->client_task_runner();
++          DispatchTaskRunner(endpoint);
+       EndpointToken token = endpoint->token();
+ 
+       base::AutoUnlock unlocker(lock_);
+       task_runner->PostTask(
+           FROM_HERE, base::BindOnce(&ChannelAssociatedGroupController::
+                                         NotifyEndpointOfErrorOnEndpointThread,
+-                                    this, token));
++                                    this, token,
++                                    /*behind_queued_messages=*/true));
 +    }
 +  }
 +
 +  // DOMICILE: where Accept() dispatches messages for `endpoint`: in place on
 +  // the IO task runner for an endpoint bound there, otherwise where it queues
 +  // them.
-+  base::SequencedTaskRunner* DispatchTaskRunner(Endpoint* endpoint)
-+      EXCLUSIVE_LOCKS_REQUIRED(lock_) {
-+    if (!endpoint->client()) {
-+      return proxy_task_runner_.get();
-+    }
-+    if (endpoint->was_bound_off_sequence() ||
-+        endpoint->task_runner() == task_runner_.get()) {
-+      return endpoint->task_runner();
++  scoped_refptr<base::SequencedTaskRunner> DispatchTaskRunner(
++      Endpoint* endpoint) EXCLUSIVE_LOCKS_REQUIRED(lock_) {
++    if (endpoint->has_client() &&
++        endpoint->client_task_runner() == task_runner_) {
++      return task_runner_;
      }
-+    return proxy_task_runner_.get();
++    return endpoint->GetDispatchTaskRunner();
    }
  
-   // `endpoint` might be a dangling ptr and must be checked before dereference.
-+  //
+-  void NotifyEndpointOfErrorOnEndpointThread(EndpointToken token) {
 +  // DOMICILE: `behind_queued_messages` is true on the task runner from
 +  // DispatchTaskRunner(), where every message queued before the error has
 +  // run. An endpoint bound to another sequence is then notified there, as
 +  // upstream does. If it was rebound to yet another sequence meanwhile, the
 +  // rebind posted its own error there (AttachEndpointClient()).
-   void NotifyEndpointOfErrorOnEndpointThread(mojo::InterfaceId id,
--                                             MayBeDangling<Endpoint> endpoint) {
-+                                             MayBeDangling<Endpoint> endpoint,
++  void NotifyEndpointOfErrorOnEndpointThread(EndpointToken token,
 +                                             bool behind_queued_messages) {
      base::AutoLock locker(lock_);
-     auto iter = endpoints_.find(id);
-     if (iter == endpoints_.end() || iter->second.get() != endpoint)
-@@ -1017,7 +1045,19 @@ class ChannelAssociatedGroupController
-     if (!endpoint->client())
+     Endpoint* endpoint = FindEndpointByToken(token);
+     if (!endpoint || !endpoint->peer_closed()) {
        return;
- 
--    DCHECK(endpoint->task_runner()->RunsTasksInCurrentSequence());
-+    if (!endpoint->task_runner()->RunsTasksInCurrentSequence()) {
+     }
++    if (!endpoint->has_client()) {
++      return;
++    }
+     if (!endpoint->GetClientForCurrentSequence()) {
 +      if (!behind_queued_messages) {
 +        return;
 +      }
-+      endpoint->task_runner()->PostTask(
-+          FROM_HERE,
-+          base::BindOnce(&ChannelAssociatedGroupController::
-+                             NotifyEndpointOfErrorOnEndpointThread,
-+                         this, id, base::UnsafeDangling(endpoint.get()),
-+                         /*behind_queued_messages=*/false));
-+      return;
-+    }
++      scoped_refptr<base::SequencedTaskRunner> task_runner =
++          endpoint->client_task_runner();
 +
-     NotifyEndpointOfError(endpoint, false /* force_async */);
-   }
++      base::AutoUnlock unlocker(lock_);
++      task_runner->PostTask(
++          FROM_HERE, base::BindOnce(&ChannelAssociatedGroupController::
++                                        NotifyEndpointOfErrorOnEndpointThread,
++                                    this, token,
++                                    /*behind_queued_messages=*/false));
+       return;
+     }
  
-@@ -1115,9 +1155,7 @@ class ChannelAssociatedGroupController
-       // dispatch there. In that case `was_bound_off_sequence()` will be true to
-       // signal that we should really use that task runner.
-       const scoped_refptr<base::SequencedTaskRunner> task_runner =
--          client && endpoint->was_bound_off_sequence()
--              ? endpoint->task_runner()
--              : proxy_task_runner_.get();
-+          DispatchTaskRunner(endpoint);
- 
-       ScopedUrgentMessageNotification scoped_urgent_message_notification(
-           message->has_flag(mojo::Message::kFlagIsUrgent)

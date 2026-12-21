@@ -33,7 +33,7 @@ and both blobs are that file's.
  3 files changed, 37 insertions(+), 1 deletion(-)
 
 diff --git a/chrome/browser/chrome_browser_interface_binders.cc b/chrome/browser/chrome_browser_interface_binders.cc
-index e33bea4..2b9ad3f 100644
+index 4daad75..12602d1 100644
 --- a/chrome/browser/chrome_browser_interface_binders.cc
 +++ b/chrome/browser/chrome_browser_interface_binders.cc
 @@ -6,7 +6,9 @@
@@ -46,7 +46,7 @@ index e33bea4..2b9ad3f 100644
  #include "components/domicile/browser/color_scheme.h"
  #include "components/domicile/browser/control_channel.h"
  #include "components/domicile/browser/keyboard_layout.h"
-@@ -652,7 +654,32 @@ void PopulateChromeFrameBinders(
+@@ -662,7 +664,32 @@ void PopulateChromeFrameBinders(
                "domicile: only a domicile:// document may ask for a guest.");
            return;
          }
@@ -81,10 +81,10 @@ index e33bea4..2b9ad3f 100644
  
    map->Add<image_annotation::mojom::Annotator>(&BindImageAnnotator);
 diff --git a/third_party/blink/renderer/bindings/generated_in_modules.gni b/third_party/blink/renderer/bindings/generated_in_modules.gni
-index 5e88845..cadd117 100644
+index 0408599..84e0ecc 100644
 --- a/third_party/blink/renderer/bindings/generated_in_modules.gni
 +++ b/third_party/blink/renderer/bindings/generated_in_modules.gni
-@@ -285,6 +285,8 @@ generated_dictionary_sources_in_modules = [
+@@ -281,6 +281,8 @@ generated_dictionary_sources_in_modules = [
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_battery_event_init.h",
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_clipboard_event_init.cc",
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_clipboard_event_init.h",
@@ -93,7 +93,7 @@ index 5e88845..cadd117 100644
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_file_preview_event_init.cc",
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_file_preview_event_init.h",
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_files_event_init.cc",
-@@ -2368,6 +2370,10 @@ generated_interface_sources_in_modules = [
+@@ -2372,6 +2374,10 @@ generated_interface_sources_in_modules = [
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_clipboard_entry.h",
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_clipboard_event.cc",
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_clipboard_event.h",
@@ -105,10 +105,10 @@ index 5e88845..cadd117 100644
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_file_preview_event.h",
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_files_event.cc",
 diff --git a/third_party/blink/renderer/bindings/idl_in_modules.gni b/third_party/blink/renderer/bindings/idl_in_modules.gni
-index 7daba67..c60c7d0 100644
+index 2545cce..d8f4195 100644
 --- a/third_party/blink/renderer/bindings/idl_in_modules.gni
 +++ b/third_party/blink/renderer/bindings/idl_in_modules.gni
-@@ -290,6 +290,9 @@ static_idl_files_in_modules = [
+@@ -287,6 +287,9 @@ static_idl_files_in_modules = [
    "//third_party/blink/renderer/modules/domicile/domicile_clipboard_entry.idl",
    "//third_party/blink/renderer/modules/domicile/domicile_clipboard_event.idl",
    "//third_party/blink/renderer/modules/domicile/domicile_clipboard_event_init.idl",

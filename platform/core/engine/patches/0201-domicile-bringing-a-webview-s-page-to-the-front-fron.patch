@@ -18,10 +18,10 @@ guard-webview-activate presses with it.
  1 file changed, 11 insertions(+)
 
 diff --git a/content/browser/devtools/protocol/page_handler.cc b/content/browser/devtools/protocol/page_handler.cc
-index 3a6b092..74829c5 100644
+index 30455d4..07464bb 100644
 --- a/content/browser/devtools/protocol/page_handler.cc
 +++ b/content/browser/devtools/protocol/page_handler.cc
-@@ -2031,6 +2031,17 @@ Response PageHandler::BringToFront() {
+@@ -2291,6 +2291,17 @@ Response PageHandler::BringToFront() {
    }
  
    base::WeakPtr<PageHandler> weak_self = weak_factory_.GetWeakPtr();

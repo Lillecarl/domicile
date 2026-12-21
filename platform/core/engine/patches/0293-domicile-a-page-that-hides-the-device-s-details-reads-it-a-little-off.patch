@@ -35,10 +35,10 @@ job builds it on `crux`.
  13 files changed, 69 insertions(+), 3 deletions(-)
 
 diff --git a/chrome/renderer/BUILD.gn b/chrome/renderer/BUILD.gn
-index 31599b6..1bbbe2d 100644
+index 20244d6..49b7093 100644
 --- a/chrome/renderer/BUILD.gn
 +++ b/chrome/renderer/BUILD.gn
-@@ -155,6 +155,7 @@ static_library("renderer") {
+@@ -152,6 +152,7 @@ static_library("renderer") {
      "//components/crx_file",
      "//components/domicile:common",
      "//components/domicile:cosmetic_filters",
@@ -47,7 +47,7 @@ index 31599b6..1bbbe2d 100644
      "//components/domicile:electron_schemes",
      "//components/facilitated_payments/content/renderer",
 diff --git a/chrome/renderer/chrome_content_renderer_client.cc b/chrome/renderer/chrome_content_renderer_client.cc
-index 99ebb03..0849fa6 100644
+index 925e378..a147954 100644
 --- a/chrome/renderer/chrome_content_renderer_client.cc
 +++ b/chrome/renderer/chrome_content_renderer_client.cc
 @@ -7,6 +7,7 @@
@@ -58,7 +58,7 @@ index 99ebb03..0849fa6 100644
  #include "components/domicile/renderer/electron_preload.h"
  
  #include <functional>
-@@ -715,6 +716,10 @@ void ChromeContentRendererClient::RenderFrameCreated(
+@@ -732,6 +733,10 @@ void ChromeContentRendererClient::RenderFrameCreated(
    // sends a frame what to hide before each navigation commits. See
    // components/domicile/renderer/cosmetic_filters.h.
    domicile::CosmeticFilters::Attach(render_frame);
@@ -70,7 +70,7 @@ index 99ebb03..0849fa6 100644
    auto content_settings_delegate =
        std::make_unique<ChromeContentSettingsAgentDelegate>(render_frame);
 diff --git a/third_party/blink/public/web/web_local_frame.h b/third_party/blink/public/web/web_local_frame.h
-index 5e8ca39..ac0f642 100644
+index 591b02c..cbecfa6 100644
 --- a/third_party/blink/public/web/web_local_frame.h
 +++ b/third_party/blink/public/web/web_local_frame.h
 @@ -1010,6 +1010,11 @@ class BLINK_EXPORT WebLocalFrame : public WebFrame {
@@ -86,10 +86,10 @@ index 5e8ca39..ac0f642 100644
    // sets its target name to this frame's `UniqueName()`.
    virtual void UpdateCurrentHistoryItem() = 0;
 diff --git a/third_party/blink/renderer/core/BUILD.gn b/third_party/blink/renderer/core/BUILD.gn
-index ce9cfab..9baf3e1 100644
+index 61681f1..784c25b 100644
 --- a/third_party/blink/renderer/core/BUILD.gn
 +++ b/third_party/blink/renderer/core/BUILD.gn
-@@ -416,6 +416,10 @@ component("core") {
+@@ -412,6 +412,10 @@ component("core") {
      # components/domicile/mojom's WebViewGuestHost.
      "//components/domicile/mojom:mojom_blink",
  
@@ -138,7 +138,7 @@ index b7fce94..b68313f 100644
    "frame_content_as_text.cc",
    "deprecation/deprecation.cc",
 diff --git a/third_party/blink/renderer/core/frame/local_dom_window.h b/third_party/blink/renderer/core/frame/local_dom_window.h
-index 8465bef..e02379d 100644
+index 4c5ecea..cf3e9cb 100644
 --- a/third_party/blink/renderer/core/frame/local_dom_window.h
 +++ b/third_party/blink/renderer/core/frame/local_dom_window.h
 @@ -28,6 +28,7 @@
@@ -149,7 +149,7 @@ index 8465bef..e02379d 100644
  
  #include "base/task/single_thread_task_runner.h"
  #include "services/metrics/public/cpp/ukm_recorder.h"
-@@ -501,6 +502,16 @@ class CORE_EXPORT LocalDOMWindow final : public DOMWindow,
+@@ -504,6 +505,16 @@ class CORE_EXPORT LocalDOMWindow final : public DOMWindow,
  
    bool IsCrossSiteSubframeIncludingScheme() const;
  
@@ -166,7 +166,7 @@ index 8465bef..e02379d 100644
    void DispatchPersistedPageshowEvent(base::TimeTicks navigation_start);
  
    void DispatchPagehideEvent(PageTransitionEventPersistence persistence);
-@@ -668,6 +679,8 @@ class CORE_EXPORT LocalDOMWindow final : public DOMWindow,
+@@ -673,6 +684,8 @@ class CORE_EXPORT LocalDOMWindow final : public DOMWindow,
    Member<ScriptController> script_controller_;
  
    Member<Document> document_;
@@ -176,10 +176,10 @@ index 8465bef..e02379d 100644
    Member<DOMVisualViewport> visualViewport_;
  
 diff --git a/third_party/blink/renderer/core/frame/web_local_frame_impl.cc b/third_party/blink/renderer/core/frame/web_local_frame_impl.cc
-index c35484f..b8206d3 100644
+index a56f1b4..8437511 100644
 --- a/third_party/blink/renderer/core/frame/web_local_frame_impl.cc
 +++ b/third_party/blink/renderer/core/frame/web_local_frame_impl.cc
-@@ -3488,6 +3488,12 @@ void WebLocalFrameImpl::SetAllowsCrossBrowsingInstanceFrameLookup() {
+@@ -3639,6 +3639,12 @@ void WebLocalFrameImpl::SetAllowsCrossBrowsingInstanceFrameLookup() {
    window->GetMutableSecurityOrigin()->GrantCrossAgentClusterAccess();
  }
  
@@ -193,10 +193,10 @@ index c35484f..b8206d3 100644
    return WebHistoryItem(current_history_item_);
  }
 diff --git a/third_party/blink/renderer/core/frame/web_local_frame_impl.h b/third_party/blink/renderer/core/frame/web_local_frame_impl.h
-index 480b8d3..318e79e 100644
+index 4187c4b..985971f 100644
 --- a/third_party/blink/renderer/core/frame/web_local_frame_impl.h
 +++ b/third_party/blink/renderer/core/frame/web_local_frame_impl.h
-@@ -372,6 +372,7 @@ class CORE_EXPORT WebLocalFrameImpl final
+@@ -375,6 +375,7 @@ class CORE_EXPORT WebLocalFrameImpl final
    gfx::Rect GetSelectionBoundsRectForTesting() const override;
    gfx::Point GetPositionInViewportForTesting() const override;
    void SetAllowsCrossBrowsingInstanceFrameLookup() override;
@@ -205,7 +205,7 @@ index 480b8d3..318e79e 100644
        mojom::blink::UserActivationNotificationType notification_type) override;
    bool HasStickyUserActivation() override;
 diff --git a/third_party/blink/renderer/core/html/canvas/html_canvas_element.cc b/third_party/blink/renderer/core/html/canvas/html_canvas_element.cc
-index 611b03c..e13d9df 100644
+index 0254966..d593afc 100644
 --- a/third_party/blink/renderer/core/html/canvas/html_canvas_element.cc
 +++ b/third_party/blink/renderer/core/html/canvas/html_canvas_element.cc
 @@ -73,6 +73,7 @@
@@ -216,7 +216,7 @@ index 611b03c..e13d9df 100644
  #include "third_party/blink/renderer/core/frame/local_dom_window.h"
  #include "third_party/blink/renderer/core/frame/local_frame.h"
  #include "third_party/blink/renderer/core/frame/local_frame_client.h"
-@@ -1475,7 +1476,10 @@ String HTMLCanvasElement::ToDataURLInternal(
+@@ -1484,7 +1485,10 @@ String HTMLCanvasElement::ToDataURLInternal(
    ImageEncodingMimeType encoding_mime_type =
        ImageEncoderUtils::ToEncodingMimeType(mime_type);
  
@@ -228,7 +228,7 @@ index 611b03c..e13d9df 100644
    if (image_bitmap) {
      std::unique_ptr<ImageDataBuffer> data_buffer =
          ImageDataBuffer::Create(image_bitmap);
-@@ -1578,7 +1582,9 @@ void HTMLCanvasElement::toBlob(V8BlobCallback* callback,
+@@ -1587,7 +1591,9 @@ void HTMLCanvasElement::toBlob(V8BlobCallback* callback,
        ImageEncoderUtils::ToEncodingMimeType(mime_type);
  
    CanvasAsyncBlobCreator* async_creator = nullptr;
@@ -240,7 +240,7 @@ index 611b03c..e13d9df 100644
      auto* options = ImageEncodeOptions::Create();
      options->setType(ImageEncoderUtils::MimeTypeName(encoding_mime_type));
 diff --git a/third_party/blink/renderer/modules/canvas/canvas2d/base_rendering_context_2d.cc b/third_party/blink/renderer/modules/canvas/canvas2d/base_rendering_context_2d.cc
-index 545555d..e6251a3 100644
+index 368daca..b6a3fd6 100644
 --- a/third_party/blink/renderer/modules/canvas/canvas2d/base_rendering_context_2d.cc
 +++ b/third_party/blink/renderer/modules/canvas/canvas2d/base_rendering_context_2d.cc
 @@ -2,6 +2,7 @@
@@ -251,7 +251,7 @@ index 545555d..e6251a3 100644
  #include "third_party/blink/renderer/modules/canvas/canvas2d/base_rendering_context_2d.h"
  
  #include <stdint.h>
-@@ -1688,6 +1689,9 @@ ImageData* BaseRenderingContext2D::getImageDataInternal(
+@@ -1679,6 +1680,9 @@ ImageData* BaseRenderingContext2D::getImageDataInternal(
      }
    }
  
@@ -293,7 +293,7 @@ index 4bc4b15..5e851c0 100644
  
  void AnalyserNode::getByteTimeDomainData(NotShared<DOMUint8Array> array) {
 diff --git a/third_party/blink/renderer/modules/webaudio/offline_audio_context.cc b/third_party/blink/renderer/modules/webaudio/offline_audio_context.cc
-index a798c39..876fd80 100644
+index 762f2c4..eee41b1 100644
 --- a/third_party/blink/renderer/modules/webaudio/offline_audio_context.cc
 +++ b/third_party/blink/renderer/modules/webaudio/offline_audio_context.cc
 @@ -23,6 +23,7 @@

@@ -19,10 +19,10 @@ job builds it on `crux`.
  2 files changed, 30 deletions(-)
 
 diff --git a/third_party/blink/renderer/bindings/generated_in_modules.gni b/third_party/blink/renderer/bindings/generated_in_modules.gni
-index 039fb98..d5e8bdc 100644
+index 0c38e0d..2f6ce18 100644
 --- a/third_party/blink/renderer/bindings/generated_in_modules.gni
 +++ b/third_party/blink/renderer/bindings/generated_in_modules.gni
-@@ -280,10 +280,6 @@ generated_dictionary_sources_in_modules = [
+@@ -276,10 +276,6 @@ generated_dictionary_sources_in_modules = [
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_file_search.h",
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_file_preview.cc",
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_file_preview.h",
@@ -33,7 +33,7 @@ index 039fb98..d5e8bdc 100644
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_shortcut.cc",
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_shortcut.h",
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_shortcut_event_init.cc",
-@@ -2351,26 +2347,10 @@ generated_interface_sources_in_modules = [
+@@ -2355,26 +2351,10 @@ generated_interface_sources_in_modules = [
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_clipboard_entry.h",
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_extension.cc",
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_extension.h",
@@ -61,10 +61,10 @@ index 039fb98..d5e8bdc 100644
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_shortcut_event.h",
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_tray_item.cc",
 diff --git a/third_party/blink/renderer/bindings/idl_in_modules.gni b/third_party/blink/renderer/bindings/idl_in_modules.gni
-index 78c1c8f..8c91e26 100644
+index 99afff7..f325195 100644
 --- a/third_party/blink/renderer/bindings/idl_in_modules.gni
 +++ b/third_party/blink/renderer/bindings/idl_in_modules.gni
-@@ -283,19 +283,9 @@ static_idl_files_in_modules = [
+@@ -280,19 +280,9 @@ static_idl_files_in_modules = [
    "//third_party/blink/renderer/modules/domicile/domicile_extension.idl",
    "//third_party/blink/renderer/modules/domicile/domicile_file_search.idl",
    "//third_party/blink/renderer/modules/domicile/domicile_file_preview.idl",

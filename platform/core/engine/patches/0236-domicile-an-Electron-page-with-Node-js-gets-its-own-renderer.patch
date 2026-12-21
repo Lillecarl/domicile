@@ -41,7 +41,7 @@ Claude-Session: https://claude.ai/code/session_011frZat42ZDYcF5LPSUETze
  8 files changed, 89 insertions(+)
 
 diff --git a/chrome/browser/chrome_content_browser_client.cc b/chrome/browser/chrome_content_browser_client.cc
-index 629e7b5..3f9c1bc 100644
+index 763ba65..fb4c039 100644
 --- a/chrome/browser/chrome_content_browser_client.cc
 +++ b/chrome/browser/chrome_content_browser_client.cc
 @@ -5,6 +5,7 @@
@@ -52,7 +52,7 @@ index 629e7b5..3f9c1bc 100644
  #include "chrome/browser/domicile/domicile_identity_dialog.h"
  #include "chrome/browser/domicile/domicile_picture_in_picture.h"
  #include "components/domicile/browser/force_dark.h"
-@@ -2215,6 +2216,13 @@ bool ChromeContentBrowserClient::ShouldUseSpareRenderProcessHost(
+@@ -2240,6 +2241,13 @@ bool ChromeContentBrowserClient::ShouldUseSpareRenderProcessHost(
      const GURL& site_url,
      std::optional<SpareProcessRefusedByEmbedderReason>& refused_reason) {
    refused_reason = std::nullopt;
@@ -66,7 +66,7 @@ index 629e7b5..3f9c1bc 100644
    Profile* profile = Profile::FromBrowserContext(browser_context);
    if (!profile) {
      refused_reason = SpareProcessRefusedByEmbedderReason::NoProfile;
-@@ -2619,6 +2627,12 @@ bool ChromeContentBrowserClient::ShouldStayInParentProcessForNTP(
+@@ -2644,6 +2652,12 @@ bool ChromeContentBrowserClient::ShouldStayInParentProcessForNTP(
  bool ChromeContentBrowserClient::IsSuitableHost(
      content::RenderProcessHost* process_host,
      const content::SecurityPrincipal& security_principal) {
@@ -79,7 +79,7 @@ index 629e7b5..3f9c1bc 100644
    Profile* profile =
        Profile::FromBrowserContext(process_host->GetBrowserContext());
    // This may be nullptr during tests. In that case, just assume any site can
-@@ -2675,6 +2689,13 @@ bool ChromeContentBrowserClient::MayReuseHost(
+@@ -2700,6 +2714,13 @@ bool ChromeContentBrowserClient::MayReuseHost(
      return false;
    }
  
@@ -93,7 +93,7 @@ index 629e7b5..3f9c1bc 100644
    return true;
  }
  
-@@ -2737,9 +2758,19 @@ class NTPUserData : public base::SupportsUserData::Data {
+@@ -2762,9 +2783,19 @@ class NTPUserData : public base::SupportsUserData::Data {
  
  }  // namespace
  
@@ -113,7 +113,7 @@ index 629e7b5..3f9c1bc 100644
  
    Profile* profile =
        Profile::FromBrowserContext(site_instance->GetBrowserContext());
-@@ -3326,6 +3357,10 @@ void ChromeContentBrowserClient::AppendExtraCommandLineSwitches(
+@@ -3357,6 +3388,10 @@ void ChromeContentBrowserClient::AppendExtraCommandLineSwitches(
        for (auto& part : extra_parts_) {
          part->AppendExtraRendererCommandLineSwitches(command_line, *process);
        }
@@ -125,10 +125,10 @@ index 629e7b5..3f9c1bc 100644
  
  #if BUILDFLAG(IS_CHROMEOS)
 diff --git a/chrome/browser/chrome_content_browser_client.h b/chrome/browser/chrome_content_browser_client.h
-index 2b220d3..fc4814a 100644
+index 34084fc..dade4e8 100644
 --- a/chrome/browser/chrome_content_browser_client.h
 +++ b/chrome/browser/chrome_content_browser_client.h
-@@ -321,6 +321,8 @@ class ChromeContentBrowserClient : public content::ContentBrowserClient {
+@@ -326,6 +326,8 @@ class ChromeContentBrowserClient : public content::ContentBrowserClient {
        content::RenderFrameHost* outermost_main_frame) override;
    void SiteInstanceGotProcessAndSite(
        content::SiteInstance* site_instance) override;
@@ -162,10 +162,10 @@ index 84c3f31..1b3f7f8 100644
    } else {
      CHECK(GetZygoteForLaunch(), base::NotFatalUntil::M159);
 diff --git a/content/browser/renderer_host/render_frame_host_manager.cc b/content/browser/renderer_host/render_frame_host_manager.cc
-index 00bb811..8294c20 100644
+index 0ede3d4..6e8ebc1 100644
 --- a/content/browser/renderer_host/render_frame_host_manager.cc
 +++ b/content/browser/renderer_host/render_frame_host_manager.cc
-@@ -4986,6 +4986,15 @@ RenderFrameHostManager::GetSiteInstanceForNavigationRequest(
+@@ -5386,6 +5386,15 @@ RenderFrameHostManager::GetSiteInstanceForNavigationRequest(
      request->ResetStateForSiteInstanceChange();
    }
  
@@ -182,10 +182,10 @@ index 00bb811..8294c20 100644
  }
  
 diff --git a/content/browser/renderer_host/render_process_host_impl.cc b/content/browser/renderer_host/render_process_host_impl.cc
-index 802052d..8bc87b9 100644
+index ba6206a..abb3727 100644
 --- a/content/browser/renderer_host/render_process_host_impl.cc
 +++ b/content/browser/renderer_host/render_process_host_impl.cc
-@@ -2131,6 +2131,12 @@ bool RenderProcessHostImpl::Init() {
+@@ -2199,6 +2199,12 @@ bool RenderProcessHostImpl::Init() {
      std::unique_ptr<SandboxedProcessLauncherDelegate> sandbox_delegate =
          std::make_unique<RendererSandboxedProcessLauncherDelegateWin>(
              *cmd_line, IsPdf(), IsJitDisabled(), GetID());
@@ -244,10 +244,10 @@ index 99a9fda..fa38175 100644
  
  #if BUILDFLAG(IS_WIN)
 diff --git a/content/public/browser/content_browser_client.h b/content/public/browser/content_browser_client.h
-index 6044660..e06c98b 100644
+index 99da791..7798e47 100644
 --- a/content/public/browser/content_browser_client.h
 +++ b/content/public/browser/content_browser_client.h
-@@ -784,6 +784,14 @@ class CONTENT_EXPORT ContentBrowserClient {
+@@ -792,6 +792,14 @@ class CONTENT_EXPORT ContentBrowserClient {
    // subsequent navigation does.
    virtual void SiteInstanceGotProcessAndSite(SiteInstance* site_instance) {}
  

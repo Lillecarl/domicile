@@ -21,10 +21,10 @@ VLOG patterns, leaking the old ones as `--vmodule` does in tests.
  9 files changed, 38 insertions(+)
 
 diff --git a/base/logging.cc b/base/logging.cc
-index 34dac08..c3d0085 100644
+index 0b7a6bb..1ad376a 100644
 --- a/base/logging.cc
 +++ b/base/logging.cc
-@@ -564,6 +564,15 @@ int GetMinLogLevel() {
+@@ -530,6 +530,15 @@ int GetMinLogLevel() {
    return g_min_log_level;
  }
  
@@ -56,10 +56,10 @@ index cef71db..71be43b 100644
  BASE_EXPORT bool ShouldCreateLogMessage(int severity);
  
 diff --git a/content/browser/BUILD.gn b/content/browser/BUILD.gn
-index 667148d..995ef8f 100644
+index 522b75d..8f30563 100644
 --- a/content/browser/BUILD.gn
 +++ b/content/browser/BUILD.gn
-@@ -970,6 +970,8 @@ source_set("browser") {
+@@ -982,6 +982,8 @@ source_set("browser") {
      "domicile/domicile_desk.h",
      "domicile/domicile_frame_sink_broker.cc",
      "domicile/domicile_frame_sink_broker.h",
@@ -89,18 +89,18 @@ index dd5da3d..3290ff2 100644
        mojo_invitation_->AttachMessagePipe(
            kChildProcessHostRemoteAttachmentName)));
 diff --git a/content/browser/renderer_host/render_process_host_impl.cc b/content/browser/renderer_host/render_process_host_impl.cc
-index 8bc87b9..0606906 100644
+index abb3727..96630f8 100644
 --- a/content/browser/renderer_host/render_process_host_impl.cc
 +++ b/content/browser/renderer_host/render_process_host_impl.cc
-@@ -102,6 +102,7 @@
- #include "content/browser/code_cache/generated_code_cache_context.h"
+@@ -112,6 +112,7 @@
  #include "content/browser/compositor/surface_utils.h"
  #include "content/browser/cpu_performance/cpu_performance.h"
+ #include "content/browser/devtools/render_frame_devtools_agent_host.h"
 +#include "content/browser/domicile/domicile_log_levels.h"
  #include "content/browser/field_trial_recorder.h"
  #include "content/browser/field_trial_synchronizer.h"
  #include "content/browser/file_system/file_system_manager_impl.h"
-@@ -2258,6 +2259,7 @@ void RenderProcessHostImpl::InitializeChannelProxy() {
+@@ -2326,6 +2327,7 @@ void RenderProcessHostImpl::InitializeChannelProxy() {
        mojo_invitation_.AttachMessagePipe(kChildProcessReceiverAttachmentName),
        /*version=*/0);
    child_process_.Bind(std::move(child_pending_remote));
@@ -108,7 +108,7 @@ index 8bc87b9..0606906 100644
  
    // We'll bind this receiver to |io_thread_host_impl_| when it is created.
    child_host_pending_receiver_ = mojo::PendingReceiver<mojom::ChildProcessHost>(
-@@ -2607,6 +2609,11 @@ void RenderProcessHostImpl::SetBatterySaverMode(
+@@ -2684,6 +2686,11 @@ void RenderProcessHostImpl::SetBatterySaverMode(
    child_process_->SetBatterySaverMode(battery_saver_mode_enabled);
  }
  
@@ -121,10 +121,10 @@ index 8bc87b9..0606906 100644
  void RenderProcessHostImpl::CreateOOPVideoDecoder(
      mojo::PendingReceiver<media::mojom::VideoDecoder> receiver) {
 diff --git a/content/browser/renderer_host/render_process_host_impl.h b/content/browser/renderer_host/render_process_host_impl.h
-index aba88f3..da088a6 100644
+index e66761b..5c829c4 100644
 --- a/content/browser/renderer_host/render_process_host_impl.h
 +++ b/content/browser/renderer_host/render_process_host_impl.h
-@@ -382,6 +382,8 @@ class CONTENT_EXPORT RenderProcessHostImpl
+@@ -385,6 +385,8 @@ class CONTENT_EXPORT RenderProcessHostImpl
                             base::ScopedFD log_file_descriptor) override;
  #endif
    void SetBatterySaverMode(bool battery_saver_mode_enabled) override;
@@ -134,10 +134,10 @@ index aba88f3..da088a6 100644
    bool IsOnlyHostingPrerenderedFramesOrEmpty() override;
    bool HasLoadingFrames() const override;
 diff --git a/content/child/child_thread_impl.cc b/content/child/child_thread_impl.cc
-index 9e10d8c..2c08e28 100644
+index 58d5207..4414638 100644
 --- a/content/child/child_thread_impl.cc
 +++ b/content/child/child_thread_impl.cc
-@@ -479,6 +479,13 @@ class ChildThreadImpl::IOThreadState
+@@ -481,6 +481,13 @@ class ChildThreadImpl::IOThreadState
                         battery_saver_mode_enabled));
    }
  
@@ -165,7 +165,7 @@ index 049049b..cf7a623 100644
 +  SetLogLevels(int32 min_level, string vmodule);
  };
 diff --git a/content/public/browser/BUILD.gn b/content/public/browser/BUILD.gn
-index 8d8ceb2..3e7d0e5 100644
+index eb100e9..947e5c6 100644
 --- a/content/public/browser/BUILD.gn
 +++ b/content/public/browser/BUILD.gn
 @@ -169,6 +169,7 @@ source_set("browser_sources") {

@@ -196,7 +196,7 @@ index 02ffd96..f3f8928 100644
    return std::nullopt;
  }
 diff --git a/ui/ozone/public/ozone_platform.h b/ui/ozone/public/ozone_platform.h
-index ce3f2e4..a658259 100644
+index da639b7..7c17d96 100644
 --- a/ui/ozone/public/ozone_platform.h
 +++ b/ui/ozone/public/ozone_platform.h
 @@ -123,13 +123,14 @@ struct DomicileVirtualDisplay {
@@ -220,7 +220,7 @@ index ce3f2e4..a658259 100644
  };
  
  // DOMICILE: one event of emulated input (EIS) for the desk, as a pointer or
-@@ -455,10 +456,9 @@ class COMPONENT_EXPORT(OZONE) OzonePlatform {
+@@ -460,10 +461,9 @@ class COMPONENT_EXPORT(OZONE) OzonePlatform {
    virtual void SetDomicileVirtualDisplays(
        std::vector<DomicileVirtualDisplay> displays) {}
  
@@ -234,7 +234,7 @@ index ce3f2e4..a658259 100644
    // DOMICILE: emulated input for the desk host, which it hears as it hears
    // the platform's own devices. A headless desk and DRM: a nested desktop's
    // input is the host session's.
-@@ -494,6 +494,10 @@ class COMPONENT_EXPORT(OZONE) OzonePlatform {
+@@ -499,6 +499,10 @@ class COMPONENT_EXPORT(OZONE) OzonePlatform {
    // names a monitor with no EDID name after it. Empty on every platform but
    // DRM, which alone has connectors.
    virtual base::flat_map<int64_t, std::string> GetDomicileConnectors() const;

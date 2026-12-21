@@ -26,7 +26,7 @@ namespace domicile {
 namespace {
 
 using Action = mojom::WebViewIdentityAction;
-using DismissReason = content::IdentityRequestDialogController::DismissReason;
+using DismissReason = content::webid::DialogController::DismissReason;
 using Step = mojom::WebViewIdentityStep;
 
 // The provider's icon is drawn at 26 CSS pixels, and on a 1.5x display that
@@ -154,10 +154,10 @@ DismissReason DismissalFor(Action action) {
 void AccountsAnswered(
     std::vector<scoped_refptr<content::IdentityProviderData>> idp_list,
     std::vector<scoped_refptr<content::IdentityRequestAccount>> accounts,
-    content::IdentityRequestDialogController::AccountSelectionCallback
+    content::webid::DialogController::AccountSelectionCallback
         on_selected,
-    content::IdentityRequestDialogController::LoginToIdPCallback on_add_account,
-    content::IdentityRequestDialogController::DismissCallback dismiss,
+    content::webid::DialogController::LoginToIdPCallback on_add_account,
+    content::webid::DialogController::DismissCallback dismiss,
     Action action,
     int32_t index) {
   if (action == Action::kChoose && index >= 0 &&

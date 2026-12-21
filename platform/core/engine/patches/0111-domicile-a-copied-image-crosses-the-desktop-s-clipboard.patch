@@ -36,7 +36,7 @@ index eef14dd..e3dc6dc 100644
  
    void SetDomicileCopiedCallback(DomicileCopied copied) override {
 diff --git a/ui/ozone/public/ozone_platform.h b/ui/ozone/public/ozone_platform.h
-index 5d4a7ee..fe46eac 100644
+index f07dc5b..08f70b3 100644
 --- a/ui/ozone/public/ozone_platform.h
 +++ b/ui/ozone/public/ozone_platform.h
 @@ -13,6 +13,7 @@
@@ -47,7 +47,7 @@ index 5d4a7ee..fe46eac 100644
  #include "base/containers/flat_set.h"
  #include "base/functional/callback.h"
  #include "base/message_loop/message_pump_type.h"
-@@ -391,16 +392,22 @@ class COMPONENT_EXPORT(OZONE) OzonePlatform {
+@@ -396,16 +397,22 @@ class COMPONENT_EXPORT(OZONE) OzonePlatform {
    // window inside somebody else's session, and the clipboard the browser reads
    // there is that session's. See
    // ui/ozone/platform/drm/domicile/drm_clipboard.h.

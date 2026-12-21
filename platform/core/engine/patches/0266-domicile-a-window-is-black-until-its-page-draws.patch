@@ -17,10 +17,10 @@ built here; the engine job builds it on crux.
  1 file changed, 3 insertions(+), 2 deletions(-)
 
 diff --git a/chrome/browser/ui/color/chrome_color_mixer.cc b/chrome/browser/ui/color/chrome_color_mixer.cc
-index 8812404..3c075dd 100644
+index 4e8a3c7..c2f8bfe 100644
 --- a/chrome/browser/ui/color/chrome_color_mixer.cc
 +++ b/chrome/browser/ui/color/chrome_color_mixer.cc
-@@ -812,8 +812,9 @@ void AddChromeColorMixer(ui::ColorProvider* provider,
+@@ -813,8 +813,9 @@ void AddChromeColorMixer(ui::ColorProvider* provider,
        GetToolbarTopSeparatorColorTransform(kColorToolbar,
                                             ui::kColorFrameInactive);
    mixer[kColorSettingsWebuiPageBackground] = {ui::kColorSysSurface2};

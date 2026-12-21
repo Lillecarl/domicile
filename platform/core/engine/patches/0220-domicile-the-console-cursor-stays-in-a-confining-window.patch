@@ -28,7 +28,7 @@ job builds it on `crux`.
  7 files changed, 87 insertions(+)
 
 diff --git a/chrome/browser/chrome_browser_interface_binders.cc b/chrome/browser/chrome_browser_interface_binders.cc
-index 8d9a334..25dd7dd 100644
+index 03cbfe7..c238903 100644
 --- a/chrome/browser/chrome_browser_interface_binders.cc
 +++ b/chrome/browser/chrome_browser_interface_binders.cc
 @@ -11,6 +11,7 @@
@@ -39,7 +39,7 @@ index 8d9a334..25dd7dd 100644
  #include "chrome/browser/domicile/domicile_pointer_warp.h"
  #include "chrome/browser/domicile/domicile_shell_fetch.h"
  #include "chrome/browser/domicile/domicile_tab_helpers.h"
-@@ -622,6 +623,13 @@ void PopulateChromeFrameBinders(
+@@ -632,6 +633,13 @@ void PopulateChromeFrameBinders(
                      content::GetUIThreadTaskRunner({}),
                      base::BindRepeating(&domicile::WarpPointerIn,
                                          frame->GetGlobalId())),
@@ -235,7 +235,7 @@ index 63b512c..2679e9d 100644
      const {
    return {};
 diff --git a/ui/ozone/public/ozone_platform.h b/ui/ozone/public/ozone_platform.h
-index b334f86..42cfbb2 100644
+index 76335d0..4c00b1b 100644
 --- a/ui/ozone/public/ozone_platform.h
 +++ b/ui/ozone/public/ozone_platform.h
 @@ -25,6 +25,7 @@
@@ -246,7 +246,7 @@ index b334f86..42cfbb2 100644
  #include "ui/gfx/geometry/size.h"
  #include "ui/gfx/native_ui_types.h"
  #include "ui/platform_window/platform_window.h"
-@@ -531,6 +532,14 @@ class COMPONENT_EXPORT(OZONE) OzonePlatform {
+@@ -536,6 +537,14 @@ class COMPONENT_EXPORT(OZONE) OzonePlatform {
    // the platform's own devices. A headless desk and DRM: a nested desktop's
    // input is the host session's.
    virtual void InjectDomicileInput(const DomicileDeskInput& input) {}

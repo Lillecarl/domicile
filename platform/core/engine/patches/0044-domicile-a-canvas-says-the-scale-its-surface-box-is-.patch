@@ -16,10 +16,10 @@ factor, which is what it is drawn at.
  1 file changed, 1 insertion(+), 1 deletion(-)
 
 diff --git a/third_party/blink/renderer/core/html/canvas/html_canvas_element.cc b/third_party/blink/renderer/core/html/canvas/html_canvas_element.cc
-index 7b1600e..17f483d 100644
+index 18228e9..db0edb0 100644
 --- a/third_party/blink/renderer/core/html/canvas/html_canvas_element.cc
 +++ b/third_party/blink/renderer/core/html/canvas/html_canvas_element.cc
-@@ -2202,7 +2202,7 @@ ScriptPromise<IDLUndefined> HTMLCanvasElement::embedExternalSurface(
+@@ -2215,7 +2215,7 @@ ScriptPromise<IDLUndefined> HTMLCanvasElement::embedExternalSurface(
    external_surface_embedder_->Embed(
        app_id,
        frame->GetPage()->GetChromeClient().GetFrameSinkId(frame),

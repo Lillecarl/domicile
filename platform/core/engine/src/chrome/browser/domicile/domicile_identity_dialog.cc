@@ -92,7 +92,7 @@ class GuestAsker final : public IdentityAsker {
 
 }  // namespace
 
-std::unique_ptr<content::IdentityRequestDialogController> MakeIdentityDialog(
+std::unique_ptr<content::webid::DialogController> MakeIdentityDialog(
     content::WebContents* web_contents) {
   WebViewGuest* guest =
       web_contents ? WebViewGuest::FromWebContents(web_contents) : nullptr;

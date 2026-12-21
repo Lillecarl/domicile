@@ -46,10 +46,10 @@ index 3c6b56c..bfaa3af 100644
      // Failures prior to handshake completion reuse the existing backoff entry.
      if (handshake_in_progress_) {
 diff --git a/services/network/p2p/socket_manager.cc b/services/network/p2p/socket_manager.cc
-index 928194b..cba2324 100644
+index 3f1ff92..e051d8b 100644
 --- a/services/network/p2p/socket_manager.cc
 +++ b/services/network/p2p/socket_manager.cc
-@@ -175,8 +175,11 @@ class P2PSocketManager::DnsRequest {
+@@ -185,8 +185,11 @@ class P2PSocketManager::DnsRequest {
      net::IPAddressList list;
      const net::AddressList& addresses = request_->GetAddressResults();
      if (result != net::OK) {

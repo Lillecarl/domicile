@@ -16,10 +16,10 @@ edit in files Chromium already owns.
  2 files changed, 4 insertions(+)
 
 diff --git a/components/BUILD.gn b/components/BUILD.gn
-index c440ad8..57ea081 100644
+index 3c3a703..cf6d603 100644
 --- a/components/BUILD.gn
 +++ b/components/BUILD.gn
-@@ -231,6 +231,7 @@ test("components_unittests") {
+@@ -236,6 +236,7 @@ test("components_unittests") {
      "//components/device_event_log:unit_tests",
      "//components/device_reauth:unit_tests",
      "//components/device_signals/core:unit_tests",
@@ -28,10 +28,10 @@ index c440ad8..57ea081 100644
      "//components/encrypted_messages:unit_tests",
      "//components/enterprise/device_trust/core/attestation:unit_tests",
 diff --git a/content/browser/BUILD.gn b/content/browser/BUILD.gn
-index fb2f16d..f1a1d19 100644
+index 6937e95..c0474aa 100644
 --- a/content/browser/BUILD.gn
 +++ b/content/browser/BUILD.gn
-@@ -162,6 +162,7 @@ source_set("browser") {
+@@ -164,6 +164,7 @@ source_set("browser") {
      "//components/discardable_memory/common",
      "//components/discardable_memory/service",
      "//components/download/database",
@@ -39,7 +39,7 @@ index fb2f16d..f1a1d19 100644
      "//components/download/public/common:public",
      "//components/embedder_support",
      "//components/embedder_support:user_agent",
-@@ -964,6 +965,8 @@ source_set("browser") {
+@@ -976,6 +977,8 @@ source_set("browser") {
      "dom_storage/dom_storage_context_wrapper.h",
      "dom_storage/session_storage_namespace_handle_impl.cc",
      "dom_storage/session_storage_namespace_handle_impl.h",

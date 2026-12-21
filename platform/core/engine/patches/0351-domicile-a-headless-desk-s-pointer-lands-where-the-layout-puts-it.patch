@@ -17,10 +17,16 @@ Verified: built in Lillecarl/domicile's octopus. On a headless desk of
 virtual monitors a profile places with an offset, a gap and a negative
 position, a click lands on the screen it was sent to, on every screen.
 ---
+ ui/ozone/platform/drm/BUILD.gn                | 21 +++++++++++++++++--
+ ui/ozone/platform/headless/BUILD.gn           |  1 +
+ .../headless/ozone_platform_headless.cc       | 15 ++++++++-----
+ 3 files changed, 30 insertions(+), 7 deletions(-)
+
 diff --git a/ui/ozone/platform/drm/BUILD.gn b/ui/ozone/platform/drm/BUILD.gn
+index 201135e..d6d98f7 100644
 --- a/ui/ozone/platform/drm/BUILD.gn
 +++ b/ui/ozone/platform/drm/BUILD.gn
-@@ -25,6 +25,22 @@
+@@ -25,6 +25,22 @@ assert(!is_castos, "Ozone DRM platform no longer supports CastOS")
  
  visibility = [ "//ui/ozone/*" ]
  
@@ -43,7 +49,7 @@ diff --git a/ui/ozone/platform/drm/BUILD.gn b/ui/ozone/platform/drm/BUILD.gn
  source_set("gbm") {
    sources = [
      "client_native_pixmap_factory_drm.cc",
-@@ -65,8 +81,6 @@
+@@ -65,8 +81,6 @@ source_set("gbm") {
      "domicile/drm_modeset.h",
      "domicile/drm_pointer_confinement.cc",
      "domicile/drm_pointer_confinement.h",
@@ -52,7 +58,7 @@ diff --git a/ui/ozone/platform/drm/BUILD.gn b/ui/ozone/platform/drm/BUILD.gn
      "domicile/drm_pointer_targets.cc",
      "domicile/drm_pointer_targets.h",
      "domicile/drm_screen.cc",
-@@ -176,6 +190,7 @@
+@@ -176,6 +190,7 @@ source_set("gbm") {
    public_deps = [ "//ui/ozone:platform_headers" ]
  
    deps = [
@@ -60,7 +66,7 @@ diff --git a/ui/ozone/platform/drm/BUILD.gn b/ui/ozone/platform/drm/BUILD.gn
      "//base",
      "//build/config/linux/libdrm",
      "//components/viz/common/resources:shared_image_format",
-@@ -369,6 +384,7 @@
+@@ -369,6 +384,7 @@ source_set("gbm_unittests") {
  
    deps = [
      ":gbm",
@@ -68,7 +74,7 @@ diff --git a/ui/ozone/platform/drm/BUILD.gn b/ui/ozone/platform/drm/BUILD.gn
      "//base/test:test_support",
      "//components/viz/common/resources:shared_image_format",
      "//skia",
-@@ -446,6 +462,7 @@
+@@ -446,6 +462,7 @@ source_set("drm_integration_tests") {
  
    deps = [
      ":gbm",
@@ -77,9 +83,10 @@ diff --git a/ui/ozone/platform/drm/BUILD.gn b/ui/ozone/platform/drm/BUILD.gn
      "//build/config/linux/libdrm",
      "//skia",
 diff --git a/ui/ozone/platform/headless/BUILD.gn b/ui/ozone/platform/headless/BUILD.gn
+index 5d8d8dc..3946207 100644
 --- a/ui/ozone/platform/headless/BUILD.gn
 +++ b/ui/ozone/platform/headless/BUILD.gn
-@@ -59,6 +59,7 @@
+@@ -71,6 +71,7 @@ source_set("headless") {
      "//ui/gl",
      "//ui/ozone:ozone_base",
      "//ui/ozone/common",
@@ -88,9 +95,10 @@ diff --git a/ui/ozone/platform/headless/BUILD.gn b/ui/ozone/platform/headless/BU
    ]
  
 diff --git a/ui/ozone/platform/headless/ozone_platform_headless.cc b/ui/ozone/platform/headless/ozone_platform_headless.cc
+index e7bfcd1..d2af354 100644
 --- a/ui/ozone/platform/headless/ozone_platform_headless.cc
 +++ b/ui/ozone/platform/headless/ozone_platform_headless.cc
-@@ -241,10 +241,12 @@
+@@ -271,10 +271,12 @@ class OzonePlatformHeadlessImpl : public OzonePlatformHeadless {
      // Before the list changes, so its observers read the new connectors.
      connectors_ = std::move(desk.connectors);
      desk_screen_->SetDomicileDesk(desk.displays);
@@ -104,7 +112,7 @@ diff --git a/ui/ozone/platform/headless/ozone_platform_headless.cc b/ui/ozone/pl
    void DeliverToDesk(Event* event) {
      HeadlessWindow* window =
          window_manager_ ? window_manager_->GetWindow(desk_host_) : nullptr;
-@@ -253,10 +255,11 @@
+@@ -283,10 +285,11 @@ class OzonePlatformHeadlessImpl : public OzonePlatformHeadless {
      }
      if (event->IsLocatedEvent()) {
        LocatedEvent* located = event->AsLocatedEvent();
@@ -120,7 +128,7 @@ diff --git a/ui/ozone/platform/headless/ozone_platform_headless.cc b/ui/ozone/pl
      }
      window->DispatchDomicileEvent(event);
    }
-@@ -280,6 +283,8 @@
+@@ -313,6 +316,8 @@ class OzonePlatformHeadlessImpl : public OzonePlatformHeadless {
    std::vector<DomicileVirtualDisplay> virtual_;
    std::vector<DomicileDisplayLayout> layout_;
    base::flat_map<int64_t, std::string> connectors_;
@@ -129,5 +137,3 @@ diff --git a/ui/ozone/platform/headless/ozone_platform_headless.cc b/ui/ozone/pl
    // DOMICILE: the shell's window, and the desk's emulated pointer and keyboard,
    // made by `InitializeUI` with the desk switch.
    gfx::AcceleratedWidget desk_host_ = gfx::kNullAcceleratedWidget;
--- 
-2.47.0

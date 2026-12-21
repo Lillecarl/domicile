@@ -31,10 +31,48 @@ Linux when use_vaapi is set:
 The JPEG encoder, the camera HAL, the in-process launcher, the V4L2
 GPU memory buffer path and the VSync-driven decoding stay ChromeOS-only.
 ---
+ components/chromeos_camera/BUILD.gn           | 75 ++++++++++---------
+ .../mojo_mjpeg_decode_accelerator_service.cc  |  4 +-
+ .../test/fake_video_capture_service.h         |  6 +-
+ components/viz/service/BUILD.gn               |  5 ++
+ components/viz/service/gl/gpu_service_impl.cc | 15 ++--
+ components/viz/service/gl/gpu_service_impl.h  |  5 +-
+ components/viz/test/BUILD.gn                  |  1 +
+ components/viz/test/stub_gpu_service.cc       |  4 +-
+ components/viz/test/stub_gpu_service.h        |  5 +-
+ content/browser/BUILD.gn                      | 10 ++-
+ .../chromeos/video_capture_dependencies.cc    |  2 +
+ .../gpu/chromeos/video_capture_dependencies.h |  3 +
+ .../media/service_video_capture_provider.cc   | 18 ++---
+ .../media/service_video_capture_provider.h    |  9 ++-
+ content/public/browser/BUILD.gn               |  7 +-
+ media/base/media_switches.cc                  |  6 ++
+ media/base/media_switches.h                   |  1 +
+ media/capture/BUILD.gn                        | 42 +++++++++++
+ media/capture/video/chromeos/BUILD.gn         |  8 +-
+ .../video_capture_jpeg_decoder_impl.h         |  8 +-
+ .../video/video_capture_device_client.cc      | 20 ++---
+ .../video/video_capture_device_client.h       | 14 ++--
+ media/gpu/vaapi/BUILD.gn                      | 10 ++-
+ services/video_capture/device_factory_impl.cc | 16 +++-
+ services/video_capture/device_factory_impl.h  | 18 +++--
+ .../device_media_to_mojo_adapter.cc           | 32 ++++++--
+ .../device_media_to_mojo_adapter.h            | 18 +++--
+ .../public/cpp/mock_video_capture_service.cc  |  4 +-
+ .../public/cpp/mock_video_capture_service.h   |  5 +-
+ services/video_capture/public/mojom/BUILD.gn  | 10 +++
+ .../public/mojom/video_capture_service.mojom  |  6 +-
+ .../video_capture_service_impl.cc             | 16 ++--
+ .../video_capture_service_impl.h              |  5 +-
+ services/viz/privileged/mojom/gl/BUILD.gn     |  8 ++
+ .../viz/privileged/mojom/gl/gpu_service.mojom |  4 +-
+ 35 files changed, 297 insertions(+), 123 deletions(-)
+
 diff --git a/components/chromeos_camera/BUILD.gn b/components/chromeos_camera/BUILD.gn
+index 3d1ee95..45b35a4 100644
 --- a/components/chromeos_camera/BUILD.gn
 +++ b/components/chromeos_camera/BUILD.gn
-@@ -6,7 +6,9 @@
+@@ -6,7 +6,9 @@ import("//build/config/ui.gni")
  import("//media/gpu/args.gni")
  import("//testing/test.gni")
  
@@ -45,7 +83,7 @@ diff --git a/components/chromeos_camera/BUILD.gn b/components/chromeos_camera/BU
  
  source_set("jpeg_encode_accelerator") {
    sources = [
-@@ -27,7 +29,10 @@
+@@ -27,7 +29,10 @@ source_set("mjpeg_decode_accelerator") {
  }
  
  source_set("mojo_mjpeg_decode_accelerator") {
@@ -57,7 +95,7 @@ diff --git a/components/chromeos_camera/BUILD.gn b/components/chromeos_camera/BU
  
    sources = [
      "mojo_mjpeg_decode_accelerator.cc",
-@@ -147,7 +152,7 @@
+@@ -147,7 +152,7 @@ source_set("mjpeg_decode_accelerator_service_unittest") {
    ]
  }
  
@@ -66,7 +104,7 @@ diff --git a/components/chromeos_camera/BUILD.gn b/components/chromeos_camera/BU
    test("jpeg_encode_accelerator_unittest") {
      deps = [
        ":jpeg_encode_accelerator",
-@@ -184,37 +189,39 @@
+@@ -184,37 +189,39 @@ if (use_linux_video_acceleration) {
    }
  }
  
@@ -138,9 +176,10 @@ diff --git a/components/chromeos_camera/BUILD.gn b/components/chromeos_camera/BU
    }
  }
 diff --git a/components/chromeos_camera/mojo_mjpeg_decode_accelerator_service.cc b/components/chromeos_camera/mojo_mjpeg_decode_accelerator_service.cc
+index d772bbc..06f9bb9 100644
 --- a/components/chromeos_camera/mojo_mjpeg_decode_accelerator_service.cc
 +++ b/components/chromeos_camera/mojo_mjpeg_decode_accelerator_service.cc
-@@ -98,7 +98,7 @@
+@@ -98,7 +98,7 @@ MojoMjpegDecodeAcceleratorService::MojoMjpegDecodeAcceleratorService()
  
  MojoMjpegDecodeAcceleratorService::~MojoMjpegDecodeAcceleratorService() {
    DCHECK_CALLED_ON_VALID_THREAD(thread_checker_);
@@ -149,7 +188,7 @@ diff --git a/components/chromeos_camera/mojo_mjpeg_decode_accelerator_service.cc
    if (base::FeatureList::IsEnabled(media::kVSyncMjpegDecoding)) {
      set_begin_frame_cb_.Run(std::nullopt);
      vsync_driven_decoding_ = false;
-@@ -143,7 +143,7 @@
+@@ -143,7 +143,7 @@ void MojoMjpegDecodeAcceleratorService::InitializeInternal(
      return;
    }
  
@@ -159,6 +198,7 @@ diff --git a/components/chromeos_camera/mojo_mjpeg_decode_accelerator_service.cc
      vsync_driven_decoding_ = true;
      set_begin_frame_cb_.Run(base::BindRepeating(
 diff --git a/components/media_effects/test/fake_video_capture_service.h b/components/media_effects/test/fake_video_capture_service.h
+index 8114049..a576820 100644
 --- a/components/media_effects/test/fake_video_capture_service.h
 +++ b/components/media_effects/test/fake_video_capture_service.h
 @@ -7,7 +7,9 @@
@@ -171,7 +211,7 @@ diff --git a/components/media_effects/test/fake_video_capture_service.h b/compon
  #include "services/video_capture/public/mojom/video_capture_service.mojom.h"
  
  namespace media_effects {
-@@ -50,11 +52,13 @@
+@@ -50,11 +52,13 @@ class FakeVideoCaptureService
    void OnGpuInfoUpdate(const CHROME_LUID& luid) override {}
  #endif  // BUILDFLAG(IS_WIN)
  
@@ -187,9 +227,10 @@ diff --git a/components/media_effects/test/fake_video_capture_service.h b/compon
        mojo::PendingReceiver<cros::mojom::CameraAppDeviceBridge>) override {}
  #endif  // BUILDFLAG(IS_CHROMEOS)
 diff --git a/components/viz/service/BUILD.gn b/components/viz/service/BUILD.gn
+index 013fffa..fc17e3e 100644
 --- a/components/viz/service/BUILD.gn
 +++ b/components/viz/service/BUILD.gn
-@@ -541,6 +541,11 @@
+@@ -537,6 +537,11 @@ viz_component("service") {
      deps += [ "//media/gpu/vaapi" ]
    }
  
@@ -202,6 +243,7 @@ diff --git a/components/viz/service/BUILD.gn b/components/viz/service/BUILD.gn
      deps += [ "//gpu/vulkan" ]
  
 diff --git a/components/viz/service/gl/gpu_service_impl.cc b/components/viz/service/gl/gpu_service_impl.cc
+index cc99054..1fddd78 100644
 --- a/components/viz/service/gl/gpu_service_impl.cc
 +++ b/components/viz/service/gl/gpu_service_impl.cc
 @@ -92,10 +92,13 @@
@@ -220,8 +262,8 @@ diff --git a/components/viz/service/gl/gpu_service_impl.cc b/components/viz/serv
  #endif  // BUILDFLAG(IS_CHROMEOS)
  
  #if BUILDFLAG(IS_WIN)
-@@ -144,12 +147,12 @@
- constexpr char kGpuInitializationEvent[] = "GpuInitialization";
+@@ -148,12 +151,12 @@ constexpr base::TimeDelta kBackgroundStatelessMetricDelay = base::Seconds(30);
+ #endif
  
  bool IsAcceleratedJpegDecodeSupported() {
 -#if BUILDFLAG(IS_CHROMEOS)
@@ -235,7 +277,7 @@ diff --git a/components/viz/service/gl/gpu_service_impl.cc b/components/viz/serv
  }
  
  void RunGetPeakGpuMemoryUsageCallbackOnMainThread(
-@@ -609,7 +612,7 @@
+@@ -612,7 +615,7 @@ void GpuServiceImpl::SetPriorityChangedCallback(
    priority_changed_callback_ = std::move(callback);
  }
  
@@ -244,7 +286,7 @@ diff --git a/components/viz/service/gl/gpu_service_impl.cc b/components/viz/serv
  void GpuServiceImpl::CreateJpegDecodeAccelerator(
      mojo::PendingReceiver<chromeos_camera::mojom::MjpegDecodeAccelerator>
          jda_receiver) {
-@@ -620,7 +623,9 @@
+@@ -623,7 +626,9 @@ void GpuServiceImpl::CreateJpegDecodeAccelerator(
            &GpuServiceImpl::SetMjpegDecodeAcceleratorBeginFrameCB,
            base::Unretained(this)));
  }
@@ -255,17 +297,18 @@ diff --git a/components/viz/service/gl/gpu_service_impl.cc b/components/viz/serv
      mojo::PendingReceiver<chromeos_camera::mojom::JpegEncodeAccelerator>
          jea_receiver) {
 diff --git a/components/viz/service/gl/gpu_service_impl.h b/components/viz/service/gl/gpu_service_impl.h
+index 6cc1cd8..e904399 100644
 --- a/components/viz/service/gl/gpu_service_impl.h
 +++ b/components/viz/service/gl/gpu_service_impl.h
-@@ -43,6 +43,7 @@
- #include "gpu/ipc/service/gpu_config.h"
- #include "gpu/ipc/service/x_util.h"
+@@ -41,6 +41,7 @@
+ #include "gpu/ipc/service/gpu_channel_manager.h"
+ #include "gpu/ipc/service/gpu_channel_manager_delegate.h"
  #include "gpu/vulkan/buildflags.h"
 +#include "media/gpu/buildflags.h"
  #include "media/media_buildflags.h"
  #include "mojo/public/cpp/bindings/pending_receiver.h"
  #include "mojo/public/cpp/bindings/receiver.h"
-@@ -193,10 +194,12 @@
+@@ -193,10 +194,12 @@ class VIZ_SERVICE_EXPORT GpuServiceImpl
    void OnDiskCacheHandleDestoyed(
        const gpu::GpuDiskCacheHandle& handle) override;
    void CloseChannel(int32_t client_id) override;
@@ -280,20 +323,22 @@ diff --git a/components/viz/service/gl/gpu_service_impl.h b/components/viz/servi
        mojo::PendingReceiver<chromeos_camera::mojom::JpegEncodeAccelerator>
            jea_receiver) override;
 diff --git a/components/viz/test/BUILD.gn b/components/viz/test/BUILD.gn
+index 37ec59d..e2df9ed 100644
 --- a/components/viz/test/BUILD.gn
 +++ b/components/viz/test/BUILD.gn
-@@ -122,6 +122,7 @@
+@@ -120,6 +120,7 @@ viz_static_library("test_support") {
      "//components/vrp_flags:buildflags",
      "//gpu/ipc:gl_in_process_context",
      "//media:media_buildflags",
 +    "//media/gpu:buildflags",
+     "//skia:buildflags",
    ]
  
-   if (enable_vulkan) {
 diff --git a/components/viz/test/stub_gpu_service.cc b/components/viz/test/stub_gpu_service.cc
+index 3b62274..b8aa3bb 100644
 --- a/components/viz/test/stub_gpu_service.cc
 +++ b/components/viz/test/stub_gpu_service.cc
-@@ -42,10 +42,12 @@
+@@ -42,10 +42,12 @@ void StubGpuService::StartPeakMemoryMonitor(uint32_t sequence_num) {}
  void StubGpuService::GetPeakMemoryUsage(uint32_t sequence_num,
                                          GetPeakMemoryUsageCallback callback) {}
  
@@ -308,6 +353,7 @@ diff --git a/components/viz/test/stub_gpu_service.cc b/components/viz/test/stub_
      mojo::PendingReceiver<chromeos_camera::mojom::JpegEncodeAccelerator>
          jea_receiver) {}
 diff --git a/components/viz/test/stub_gpu_service.h b/components/viz/test/stub_gpu_service.h
+index 7312159..1549c34 100644
 --- a/components/viz/test/stub_gpu_service.h
 +++ b/components/viz/test/stub_gpu_service.h
 @@ -10,6 +10,7 @@
@@ -318,7 +364,7 @@ diff --git a/components/viz/test/stub_gpu_service.h b/components/viz/test/stub_g
  #include "media/media_buildflags.h"
  #include "services/viz/privileged/mojom/gl/gpu_service.mojom.h"
  
-@@ -44,10 +45,12 @@
+@@ -44,10 +45,12 @@ class StubGpuService : public mojom::GpuService {
    void StartPeakMemoryMonitor(uint32_t sequence_num) override;
    void GetPeakMemoryUsage(uint32_t sequence_num,
                            GetPeakMemoryUsageCallback callback) override;
@@ -333,9 +379,10 @@ diff --git a/components/viz/test/stub_gpu_service.h b/components/viz/test/stub_g
        mojo::PendingReceiver<chromeos_camera::mojom::JpegEncodeAccelerator>
            jea_receiver) override;
 diff --git a/content/browser/BUILD.gn b/content/browser/BUILD.gn
+index 225cf46..8a993ed 100644
 --- a/content/browser/BUILD.gn
 +++ b/content/browser/BUILD.gn
-@@ -2600,12 +2600,18 @@
+@@ -2628,12 +2628,18 @@ source_set("browser") {
      ]
    }
  
@@ -357,9 +404,10 @@ diff --git a/content/browser/BUILD.gn b/content/browser/BUILD.gn
        "handwriting/handwriting_recognition_service_impl_cros.h",
        "handwriting/handwriting_recognizer_impl_cros.cc",
 diff --git a/content/browser/gpu/chromeos/video_capture_dependencies.cc b/content/browser/gpu/chromeos/video_capture_dependencies.cc
+index 136e9e8..6deb825 100644
 --- a/content/browser/gpu/chromeos/video_capture_dependencies.cc
 +++ b/content/browser/gpu/chromeos/video_capture_dependencies.cc
-@@ -32,6 +32,7 @@
+@@ -32,6 +32,7 @@ void VideoCaptureDependencies::CreateJpegDecodeAccelerator(
    }
  }
  
@@ -367,7 +415,7 @@ diff --git a/content/browser/gpu/chromeos/video_capture_dependencies.cc b/conten
  // static
  void VideoCaptureDependencies::CreateJpegEncodeAccelerator(
      mojo::PendingReceiver<chromeos_camera::mojom::JpegEncodeAccelerator>
-@@ -52,5 +53,6 @@
+@@ -52,5 +53,6 @@ void VideoCaptureDependencies::CreateJpegEncodeAccelerator(
      LOG(ERROR) << "No GpuProcessHost";
    }
  }
@@ -375,6 +423,7 @@ diff --git a/content/browser/gpu/chromeos/video_capture_dependencies.cc b/conten
  
  }  // namespace content
 diff --git a/content/browser/gpu/chromeos/video_capture_dependencies.h b/content/browser/gpu/chromeos/video_capture_dependencies.h
+index 007f299..ae81fa8 100644
 --- a/content/browser/gpu/chromeos/video_capture_dependencies.h
 +++ b/content/browser/gpu/chromeos/video_capture_dependencies.h
 @@ -5,6 +5,7 @@
@@ -385,7 +434,7 @@ diff --git a/content/browser/gpu/chromeos/video_capture_dependencies.h b/content
  #include "mojo/public/cpp/bindings/pending_receiver.h"
  #include "services/viz/privileged/mojom/gl/gpu_service.mojom.h"
  
-@@ -16,9 +17,11 @@
+@@ -16,9 +17,11 @@ class VideoCaptureDependencies {
    static void CreateJpegDecodeAccelerator(
        mojo::PendingReceiver<chromeos_camera::mojom::MjpegDecodeAccelerator>
            accelerator);
@@ -398,6 +447,7 @@ diff --git a/content/browser/gpu/chromeos/video_capture_dependencies.h b/content
  
  }  // namespace content
 diff --git a/content/browser/renderer_host/media/service_video_capture_provider.cc b/content/browser/renderer_host/media/service_video_capture_provider.cc
+index f662716..1ff963b 100644
 --- a/content/browser/renderer_host/media/service_video_capture_provider.cc
 +++ b/content/browser/renderer_host/media/service_video_capture_provider.cc
 @@ -28,22 +28,22 @@
@@ -427,7 +477,7 @@ diff --git a/content/browser/renderer_host/media/service_video_capture_provider.
  
  }  // anonymous namespace
  
-@@ -94,7 +94,7 @@
+@@ -94,7 +94,7 @@ class ServiceVideoCaptureProvider::ServiceProcessObserver
    const base::RepeatingClosure stop_callback_;
  };
  
@@ -436,7 +486,7 @@ diff --git a/content/browser/renderer_host/media/service_video_capture_provider.
  ServiceVideoCaptureProvider::ServiceVideoCaptureProvider(
      base::RepeatingCallback<void(const std::string&)> emit_log_message_cb)
      : ServiceVideoCaptureProvider(base::NullCallback(),
-@@ -106,12 +106,12 @@
+@@ -106,12 +106,12 @@ ServiceVideoCaptureProvider::ServiceVideoCaptureProvider(
      : create_accelerator_factory_cb_(std::move(create_accelerator_factory_cb)),
        emit_log_message_cb_(std::move(emit_log_message_cb)),
        launcher_has_connected_to_source_provider_(false) {
@@ -451,7 +501,7 @@ diff --git a/content/browser/renderer_host/media/service_video_capture_provider.
    if (features::IsVideoCaptureServiceEnabledForOutOfProcess()) {
      service_process_observer_.emplace(
          GetUIThreadTaskRunner({}),
-@@ -250,7 +250,7 @@
+@@ -250,7 +250,7 @@ ServiceVideoCaptureProvider::LazyConnectToService() {
    time_of_last_connect_ = base::TimeTicks::Now();
  
    auto ui_task_runner = GetUIThreadTaskRunner({});
@@ -460,7 +510,7 @@ diff --git a/content/browser/renderer_host/media/service_video_capture_provider.
    mojo::PendingRemote<video_capture::mojom::AcceleratorFactory>
        accelerator_factory;
    if (!create_accelerator_factory_cb_)
-@@ -261,7 +261,7 @@
+@@ -261,7 +261,7 @@ ServiceVideoCaptureProvider::LazyConnectToService() {
        accelerator_factory.InitWithNewPipeAndPassReceiver());
    GetVideoCaptureService().InjectGpuDependencies(
        std::move(accelerator_factory));
@@ -470,6 +520,7 @@ diff --git a/content/browser/renderer_host/media/service_video_capture_provider.
  #if BUILDFLAG(IS_WIN)
    // Pass active gpu info.
 diff --git a/content/browser/renderer_host/media/service_video_capture_provider.h b/content/browser/renderer_host/media/service_video_capture_provider.h
+index 27ba448..5a3667d 100644
 --- a/content/browser/renderer_host/media/service_video_capture_provider.h
 +++ b/content/browser/renderer_host/media/service_video_capture_provider.h
 @@ -16,6 +16,7 @@
@@ -480,7 +531,7 @@ diff --git a/content/browser/renderer_host/media/service_video_capture_provider.
  #include "services/video_capture/public/mojom/video_capture_service.mojom.h"
  
  namespace content {
-@@ -35,7 +36,7 @@
+@@ -35,7 +36,7 @@ class CONTENT_EXPORT ServiceVideoCaptureProvider
    explicit ServiceVideoCaptureProvider(
        base::RepeatingCallback<void(const std::string&)> emit_log_message_cb);
  
@@ -489,7 +540,7 @@ diff --git a/content/browser/renderer_host/media/service_video_capture_provider.
    using CreateAcceleratorFactoryCallback = base::RepeatingCallback<
        std::unique_ptr<video_capture::mojom::AcceleratorFactory>()>;
    // Lets clients provide a custom factory method for creating instances of
-@@ -43,7 +44,7 @@
+@@ -43,7 +44,7 @@ class CONTENT_EXPORT ServiceVideoCaptureProvider
    ServiceVideoCaptureProvider(
        CreateAcceleratorFactoryCallback create_accelerator_factory_cb,
        base::RepeatingCallback<void(const std::string&)> emit_log_message_cb);
@@ -498,7 +549,7 @@ diff --git a/content/browser/renderer_host/media/service_video_capture_provider.
  
    ~ServiceVideoCaptureProvider() override;
  
-@@ -110,9 +111,9 @@
+@@ -110,9 +111,9 @@ class CONTENT_EXPORT ServiceVideoCaptureProvider
    void OnLostConnectionToSourceProvider();
    void OnServiceConnectionClosed(ReasonForDisconnect reason);
  
@@ -511,9 +562,10 @@ diff --git a/content/browser/renderer_host/media/service_video_capture_provider.
  
    base::WeakPtr<RefCountedVideoSourceProvider> weak_service_connection_;
 diff --git a/content/public/browser/BUILD.gn b/content/public/browser/BUILD.gn
+index 72c6a89..bf1249e 100644
 --- a/content/public/browser/BUILD.gn
 +++ b/content/public/browser/BUILD.gn
-@@ -6,6 +6,7 @@
+@@ -6,6 +6,7 @@ import("//build/config/ui.gni")
  import("//content/common/features.gni")
  import("//content/public/common/features.gni")
  import("//device/vr/buildflags/buildflags.gni")
@@ -521,7 +573,7 @@ diff --git a/content/public/browser/BUILD.gn b/content/public/browser/BUILD.gn
  import("//media/media_options.gni")
  import("//third_party/blink/public/public_features.gni")
  import("//third_party/protobuf/proto_library.gni")
-@@ -750,9 +751,13 @@
+@@ -750,9 +751,13 @@ source_set("browser_sources") {
      public_deps += [ "//media/mojo/mojom" ]
    }
  
@@ -537,9 +589,10 @@ diff --git a/content/public/browser/BUILD.gn b/content/public/browser/BUILD.gn
        "tts_controller_delegate_chromeos.cc",
        "tts_controller_delegate_chromeos.h",
 diff --git a/media/base/media_switches.cc b/media/base/media_switches.cc
+index 1b25d20..c7bdde3 100644
 --- a/media/base/media_switches.cc
 +++ b/media/base/media_switches.cc
-@@ -1487,6 +1487,10 @@
+@@ -1543,6 +1543,10 @@ BASE_FEATURE(kFuchsiaMediacodecVideoEncoder, base::FEATURE_DISABLED_BY_DEFAULT);
  #endif  // BUILDFLAG(IS_FUCHSIA)
  
  #if BUILDFLAG(IS_LINUX)
@@ -550,7 +603,7 @@ diff --git a/media/base/media_switches.cc b/media/base/media_switches.cc
  // Enable vaapi/v4l2 video decoding on linux. This is already enabled by default
  // on chromeos, but needs an experiment on linux.
  BASE_FEATURE(kAcceleratedVideoDecodeLinux,
-@@ -2006,6 +2010,8 @@
+@@ -2063,6 +2067,8 @@ bool IsVideoCaptureAcceleratedJpegDecodingEnabled() {
    }
  #if BUILDFLAG(IS_CHROMEOS)
    return true;
@@ -560,9 +613,10 @@ diff --git a/media/base/media_switches.cc b/media/base/media_switches.cc
    return false;
  #endif
 diff --git a/media/base/media_switches.h b/media/base/media_switches.h
+index 996d8ad..654a078 100644
 --- a/media/base/media_switches.h
 +++ b/media/base/media_switches.h
-@@ -449,6 +449,7 @@
+@@ -460,6 +460,7 @@ MEDIA_EXPORT BASE_DECLARE_FEATURE(kFuchsiaMediacodecVideoEncoder);
  #endif  // BUILDFLAG(IS_FUCHSIA)
  
  #if BUILDFLAG(IS_LINUX)
@@ -571,6 +625,7 @@ diff --git a/media/base/media_switches.h b/media/base/media_switches.h
  MEDIA_EXPORT BASE_DECLARE_FEATURE(kAcceleratedVideoDecodeLinuxGL);
  MEDIA_EXPORT BASE_DECLARE_FEATURE(kAcceleratedVideoEncodeLinux);
 diff --git a/media/capture/BUILD.gn b/media/capture/BUILD.gn
+index 0800295..ff62e18 100644
 --- a/media/capture/BUILD.gn
 +++ b/media/capture/BUILD.gn
 @@ -3,6 +3,7 @@
@@ -581,7 +636,7 @@ diff --git a/media/capture/BUILD.gn b/media/capture/BUILD.gn
  import("//media/media_options.gni")
  import("//testing/test.gni")
  
-@@ -54,6 +55,7 @@
+@@ -54,6 +55,7 @@ component("capture_base") {
  # Target which allows breakout of platform-specific BUILD.gn files.
  source_set("capture_device_specific") {
    visibility = [
@@ -589,7 +644,7 @@ diff --git a/media/capture/BUILD.gn b/media/capture/BUILD.gn
      ":capture_lib",
      "//media/capture/video/android",
      "//media/capture/video/apple",
-@@ -198,6 +200,10 @@
+@@ -198,6 +200,10 @@ component("capture_lib") {
      deps += [ "video/linux" ]
    }
  
@@ -600,7 +655,7 @@ diff --git a/media/capture/BUILD.gn b/media/capture/BUILD.gn
    if (is_chromeos) {
      public_deps += [ "video/chromeos" ]
      data_deps = [ "video/chromeos:mojo_policies" ]
-@@ -208,6 +214,42 @@
+@@ -208,6 +214,42 @@ component("capture_lib") {
    }
  }
  
@@ -644,9 +699,10 @@ diff --git a/media/capture/BUILD.gn b/media/capture/BUILD.gn
    defines = [ "CAPTURE_IMPLEMENTATION" ]
    sources = []
 diff --git a/media/capture/video/chromeos/BUILD.gn b/media/capture/video/chromeos/BUILD.gn
+index 77807b5..0e3c4d1 100644
 --- a/media/capture/video/chromeos/BUILD.gn
 +++ b/media/capture/video/chromeos/BUILD.gn
-@@ -38,8 +38,6 @@
+@@ -38,8 +38,6 @@ source_set("chromeos") {
      "camera_metadata_utils.h",
      "camera_sw_privacy_switch_state_observer.cc",
      "camera_sw_privacy_switch_state_observer.h",
@@ -655,7 +711,7 @@ diff --git a/media/capture/video/chromeos/BUILD.gn b/media/capture/video/chromeo
      "capture_metadata_dispatcher.h",
      "display_rotation_observer.cc",
      "display_rotation_observer.h",
-@@ -55,8 +53,6 @@
+@@ -55,8 +53,6 @@ source_set("chromeos") {
      "request_builder.h",
      "request_manager.cc",
      "request_manager.h",
@@ -664,7 +720,7 @@ diff --git a/media/capture/video/chromeos/BUILD.gn b/media/capture/video/chromeo
      "stream_buffer_manager.cc",
      "stream_buffer_manager.h",
      "system_event_monitor_impl.cc",
-@@ -73,9 +69,6 @@
+@@ -73,9 +69,6 @@ source_set("chromeos") {
      "video_capture_device_factory_chromeos.h",
      "video_capture_features_chromeos.cc",
      "video_capture_features_chromeos.h",
@@ -674,7 +730,7 @@ diff --git a/media/capture/video/chromeos/BUILD.gn b/media/capture/video/chromeo
    ]
  
    public_deps = [
-@@ -83,6 +76,7 @@
+@@ -83,6 +76,7 @@ source_set("chromeos") {
      "//media/capture:capture_base",
      "//media/capture:capture_device_specific",
      "//media/capture:capture_gpu_channel",
@@ -683,6 +739,7 @@ diff --git a/media/capture/video/chromeos/BUILD.gn b/media/capture/video/chromeo
      "//media/capture/video/chromeos/public",
    ]
 diff --git a/media/capture/video/chromeos/video_capture_jpeg_decoder_impl.h b/media/capture/video/chromeos/video_capture_jpeg_decoder_impl.h
+index 732ec4b..1d57673 100644
 --- a/media/capture/video/chromeos/video_capture_jpeg_decoder_impl.h
 +++ b/media/capture/video/chromeos/video_capture_jpeg_decoder_impl.h
 @@ -18,15 +18,21 @@
@@ -709,6 +766,7 @@ diff --git a/media/capture/video/chromeos/video_capture_jpeg_decoder_impl.h b/me
  // chromeos_camera::mojom::MjpegDecodeAccelerator. When a frame is received in
  // DecodeCapturedData(), it is copied to |in_shared_region_| for IPC transport
 diff --git a/media/capture/video/video_capture_device_client.cc b/media/capture/video/video_capture_device_client.cc
+index bc40aa5..92746c7 100644
 --- a/media/capture/video/video_capture_device_client.cc
 +++ b/media/capture/video/video_capture_device_client.cc
 @@ -37,9 +37,9 @@
@@ -723,7 +781,7 @@ diff --git a/media/capture/video/video_capture_device_client.cc b/media/capture/
  
  namespace {
  
-@@ -292,7 +292,7 @@
+@@ -292,7 +292,7 @@ class BufferPoolBufferHandleProvider
    const int buffer_id_;
  };
  
@@ -732,7 +790,7 @@ diff --git a/media/capture/video/video_capture_device_client.cc b/media/capture/
  VideoCaptureDeviceClient::VideoCaptureDeviceClient(
      std::unique_ptr<VideoFrameReceiver> receiver,
      scoped_refptr<VideoCaptureBufferPool> buffer_pool,
-@@ -306,14 +306,16 @@
+@@ -306,14 +306,16 @@ VideoCaptureDeviceClient::VideoCaptureDeviceClient(
        base::BindOnce(&VideoFrameReceiver::OnStartedUsingGpuDecode,
                       base::Unretained(receiver_.get()));
  }
@@ -751,7 +809,7 @@ diff --git a/media/capture/video/video_capture_device_client.cc b/media/capture/
  
  VideoCaptureDeviceClient::~VideoCaptureDeviceClient() {
    DFAKE_SCOPED_RECURSIVE_LOCK(call_from_producer_);
-@@ -367,7 +369,7 @@
+@@ -367,7 +369,7 @@ void VideoCaptureDeviceClient::OnIncomingCapturedData(
      OnLog("Pixel format: " + VideoPixelFormatToString(format.pixel_format));
      last_captured_pixel_format_ = format.pixel_format;
  
@@ -760,7 +818,7 @@ diff --git a/media/capture/video/video_capture_device_client.cc b/media/capture/
      if (format.pixel_format == PIXEL_FORMAT_MJPEG &&
          optional_jpeg_decoder_factory_callback_) {
        external_jpeg_decoder_ =
-@@ -375,7 +377,7 @@
+@@ -375,7 +377,7 @@ void VideoCaptureDeviceClient::OnIncomingCapturedData(
        CHECK(external_jpeg_decoder_);
        external_jpeg_decoder_->Initialize();
      }
@@ -769,7 +827,7 @@ diff --git a/media/capture/video/video_capture_device_client.cc b/media/capture/
    }
  
    if (!format.IsValid()) {
-@@ -428,7 +430,7 @@
+@@ -428,7 +430,7 @@ void VideoCaptureDeviceClient::OnIncomingCapturedData(
    const gfx::ColorSpace color_space = OverrideColorSpaceForLibYuvConversion(
        data_color_space, format.pixel_format);
  
@@ -778,7 +836,7 @@ diff --git a/media/capture/video/video_capture_device_client.cc b/media/capture/
    if (external_jpeg_decoder_) {
      const VideoCaptureJpegDecoder::STATUS status =
          external_jpeg_decoder_->GetStatus();
-@@ -444,7 +446,7 @@
+@@ -444,7 +446,7 @@ void VideoCaptureDeviceClient::OnIncomingCapturedData(
        return;
      }
    }
@@ -788,6 +846,7 @@ diff --git a/media/capture/video/video_capture_device_client.cc b/media/capture/
    // libyuv::ConvertToI420 uses Rec601 to convert RGB to YUV.
    if (libyuv::ConvertToI420(
 diff --git a/media/capture/video/video_capture_device_client.h b/media/capture/video/video_capture_device_client.h
+index 623d9a0..a3b4f80 100644
 --- a/media/capture/video/video_capture_device_client.h
 +++ b/media/capture/video/video_capture_device_client.h
 @@ -21,6 +21,7 @@
@@ -798,7 +857,7 @@ diff --git a/media/capture/video/video_capture_device_client.h b/media/capture/v
  
  namespace gpu {
  class ClientSharedImage;
-@@ -55,15 +56,18 @@
+@@ -55,15 +56,18 @@ CAPTURE_EXPORT BASE_DECLARE_FEATURE(kFallbackToSharedMemoryIfNotNv12OnMac);
  class CAPTURE_EXPORT VideoCaptureDeviceClient
      : public VideoCaptureDevice::Client {
   public:
@@ -820,7 +879,7 @@ diff --git a/media/capture/video/video_capture_device_client.h b/media/capture/v
  
    VideoCaptureDeviceClient(const VideoCaptureDeviceClient&) = delete;
    VideoCaptureDeviceClient& operator=(const VideoCaptureDeviceClient&) = delete;
-@@ -170,11 +174,11 @@
+@@ -170,11 +174,11 @@ class CAPTURE_EXPORT VideoCaptureDeviceClient
    const std::unique_ptr<VideoFrameReceiver> receiver_;
    std::vector<int> buffer_ids_known_by_receiver_;
  
@@ -835,9 +894,10 @@ diff --git a/media/capture/video/video_capture_device_client.h b/media/capture/v
    // The pool of shared-memory buffers used for capturing.
    const scoped_refptr<VideoCaptureBufferPool> buffer_pool_;
 diff --git a/media/gpu/vaapi/BUILD.gn b/media/gpu/vaapi/BUILD.gn
+index 9853222..e8cb857 100644
 --- a/media/gpu/vaapi/BUILD.gn
 +++ b/media/gpu/vaapi/BUILD.gn
-@@ -101,18 +101,22 @@
+@@ -101,18 +101,22 @@ source_set("vaapi") {
      "//skia",
    ]
  
@@ -864,9 +924,10 @@ diff --git a/media/gpu/vaapi/BUILD.gn b/media/gpu/vaapi/BUILD.gn
    }
  }
 diff --git a/services/video_capture/device_factory_impl.cc b/services/video_capture/device_factory_impl.cc
+index 8e9aa11..399b3e3 100644
 --- a/services/video_capture/device_factory_impl.cc
 +++ b/services/video_capture/device_factory_impl.cc
-@@ -86,11 +86,21 @@
+@@ -86,11 +86,21 @@ DeviceFactoryImpl::DeviceFactoryImpl(
                               this,
                               &DeviceFactoryImpl::RecordCollision),
        weak_factory_(this) {}
@@ -890,7 +951,7 @@ diff --git a/services/video_capture/device_factory_impl.cc b/services/video_capt
  
  DeviceFactoryImpl::~DeviceFactoryImpl() = default;
  
-@@ -192,7 +202,7 @@
+@@ -192,7 +202,7 @@ void DeviceFactoryImpl::CreateAndAddNewDevice(
    std::unique_ptr<media::VideoCaptureDevice> media_device =
        device_status.ReleaseDevice();
  
@@ -900,6 +961,7 @@ diff --git a/services/video_capture/device_factory_impl.cc b/services/video_capt
        std::move(media_device), jpeg_decoder_factory_callback_,
        jpeg_decoder_task_runner_);
 diff --git a/services/video_capture/device_factory_impl.h b/services/video_capture/device_factory_impl.h
+index b581ef4..c46807f 100644
 --- a/services/video_capture/device_factory_impl.h
 +++ b/services/video_capture/device_factory_impl.h
 @@ -12,6 +12,7 @@
@@ -921,7 +983,7 @@ diff --git a/services/video_capture/device_factory_impl.h b/services/video_captu
  
  namespace video_capture {
  
-@@ -31,14 +34,17 @@
+@@ -31,14 +34,17 @@ class DeviceMediaToMojoAdapter;
  // same media::VideoCaptureDevice at the same time.
  class DeviceFactoryImpl : public DeviceFactory {
   public:
@@ -942,7 +1004,7 @@ diff --git a/services/video_capture/device_factory_impl.h b/services/video_captu
  
    DeviceFactoryImpl(const DeviceFactoryImpl&) = delete;
    DeviceFactoryImpl& operator=(const DeviceFactoryImpl&) = delete;
-@@ -88,10 +94,12 @@
+@@ -88,10 +94,12 @@ class DeviceFactoryImpl : public DeviceFactory {
    std::map<std::string, std::unique_ptr<DeviceMediaToMojoAdapter>>
        active_devices_by_id_;
  
@@ -957,6 +1019,7 @@ diff --git a/services/video_capture/device_factory_impl.h b/services/video_captu
  #endif  // BUILDFLAG(IS_CHROMEOS)
  
 diff --git a/services/video_capture/device_media_to_mojo_adapter.cc b/services/video_capture/device_media_to_mojo_adapter.cc
+index 6678bdb..3db4005 100644
 --- a/services/video_capture/device_media_to_mojo_adapter.cc
 +++ b/services/video_capture/device_media_to_mojo_adapter.cc
 @@ -19,7 +19,7 @@
@@ -968,7 +1031,7 @@ diff --git a/services/video_capture/device_media_to_mojo_adapter.cc b/services/v
  #include "media/capture/video/chromeos/scoped_video_capture_jpeg_decoder.h"
  #include "media/capture/video/chromeos/video_capture_jpeg_decoder_impl.h"
  #elif BUILDFLAG(IS_WIN)
-@@ -31,7 +31,7 @@
+@@ -31,7 +31,7 @@ namespace {
  using ScopedCaptureTrace =
      media::TypedScopedAsyncTrace<media::TraceCategory::kVideoAndImageCapture>;
  
@@ -977,7 +1040,7 @@ diff --git a/services/video_capture/device_media_to_mojo_adapter.cc b/services/v
  std::unique_ptr<media::VideoCaptureJpegDecoder> CreateGpuJpegDecoder(
      scoped_refptr<base::SequencedTaskRunner> decoder_task_runner,
      media::MojoMjpegDecodeAcceleratorFactoryCB jpeg_decoder_factory_callback,
-@@ -43,7 +43,7 @@
+@@ -43,7 +43,7 @@ std::unique_ptr<media::VideoCaptureJpegDecoder> CreateGpuJpegDecoder(
            std::move(decode_done_cb), std::move(send_log_message_cb)),
        decoder_task_runner);
  }
@@ -986,7 +1049,7 @@ diff --git a/services/video_capture/device_media_to_mojo_adapter.cc b/services/v
  
  void TakePhotoCallbackTrampoline(
      media::VideoCaptureDevice::TakePhotoCallback callback,
-@@ -56,7 +56,7 @@
+@@ -56,7 +56,7 @@ void TakePhotoCallbackTrampoline(
  
  namespace video_capture {
  
@@ -995,7 +1058,7 @@ diff --git a/services/video_capture/device_media_to_mojo_adapter.cc b/services/v
  DeviceMediaToMojoAdapter::DeviceMediaToMojoAdapter(
      std::unique_ptr<media::VideoCaptureDevice> device,
      media::MojoMjpegDecodeAcceleratorFactoryCB jpeg_decoder_factory_callback,
-@@ -64,7 +64,9 @@
+@@ -64,7 +64,9 @@ DeviceMediaToMojoAdapter::DeviceMediaToMojoAdapter(
      : device_(std::move(device)),
        jpeg_decoder_factory_callback_(std::move(jpeg_decoder_factory_callback)),
        jpeg_decoder_task_runner_(std::move(jpeg_decoder_task_runner)) {}
@@ -1006,7 +1069,7 @@ diff --git a/services/video_capture/device_media_to_mojo_adapter.cc b/services/v
  DeviceMediaToMojoAdapter::DeviceMediaToMojoAdapter(
      std::unique_ptr<media::VideoCaptureDevice> device,
      media::VideoCaptureDeviceFactory* factory)
-@@ -73,11 +75,11 @@
+@@ -73,11 +75,11 @@ DeviceMediaToMojoAdapter::DeviceMediaToMojoAdapter(
        dxgi_device_manager_(factory ? factory->GetDxgiDeviceManager()
                                     : nullptr) {}
  
@@ -1020,7 +1083,7 @@ diff --git a/services/video_capture/device_media_to_mojo_adapter.cc b/services/v
  
  DeviceMediaToMojoAdapter::~DeviceMediaToMojoAdapter() {
    DCHECK(thread_checker_.CalledOnValidThread());
-@@ -182,6 +184,22 @@
+@@ -182,6 +184,22 @@ void DeviceMediaToMojoAdapter::StartInternal(
                video_frame_receiver)),
            base::BindPostTaskToCurrentDefault(base::BindRepeating(
                &media::VideoFrameReceiver::OnLog, video_frame_receiver))));
@@ -1044,6 +1107,7 @@ diff --git a/services/video_capture/device_media_to_mojo_adapter.cc b/services/v
    auto device_client = std::make_unique<media::VideoCaptureDeviceClient>(
        std::move(media_receiver), buffer_pool);
 diff --git a/services/video_capture/device_media_to_mojo_adapter.h b/services/video_capture/device_media_to_mojo_adapter.h
+index 2315de5..0779b34 100644
 --- a/services/video_capture/device_media_to_mojo_adapter.h
 +++ b/services/video_capture/device_media_to_mojo_adapter.h
 @@ -12,6 +12,7 @@
@@ -1063,7 +1127,7 @@ diff --git a/services/video_capture/device_media_to_mojo_adapter.h b/services/vi
  #elif BUILDFLAG(IS_WIN)
  #include "media/capture/video/win/video_capture_device_factory_win.h"
  #endif
-@@ -32,18 +35,21 @@
+@@ -32,18 +35,21 @@ class ReceiverMojoToMediaAdapter;
  // media::VideoCaptureDevice.
  class DeviceMediaToMojoAdapter : public Device {
   public:
@@ -1089,7 +1153,7 @@ diff --git a/services/video_capture/device_media_to_mojo_adapter.h b/services/vi
    ~DeviceMediaToMojoAdapter() override;
  
    // Device implementation.
-@@ -80,11 +86,11 @@
+@@ -80,11 +86,11 @@ class DeviceMediaToMojoAdapter : public Device {
        bool start_in_process);
  
    const std::unique_ptr<media::VideoCaptureDevice> device_;
@@ -1104,9 +1168,10 @@ diff --git a/services/video_capture/device_media_to_mojo_adapter.h b/services/vi
    bool device_started_ = false;
  #if BUILDFLAG(IS_WIN)
 diff --git a/services/video_capture/public/cpp/mock_video_capture_service.cc b/services/video_capture/public/cpp/mock_video_capture_service.cc
+index e486781..6fdbb94 100644
 --- a/services/video_capture/public/cpp/mock_video_capture_service.cc
 +++ b/services/video_capture/public/cpp/mock_video_capture_service.cc
-@@ -17,12 +17,12 @@
+@@ -17,12 +17,12 @@ void MockVideoCaptureService::ConnectToVideoSourceProvider(
    DoConnectToVideoSourceProvider(std::move(receiver));
  }
  
@@ -1122,6 +1187,7 @@ diff --git a/services/video_capture/public/cpp/mock_video_capture_service.cc b/s
  
  }  // namespace video_capture
 diff --git a/services/video_capture/public/cpp/mock_video_capture_service.h b/services/video_capture/public/cpp/mock_video_capture_service.h
+index ac60b3d..f608326 100644
 --- a/services/video_capture/public/cpp/mock_video_capture_service.h
 +++ b/services/video_capture/public/cpp/mock_video_capture_service.h
 @@ -6,6 +6,7 @@
@@ -1132,7 +1198,7 @@ diff --git a/services/video_capture/public/cpp/mock_video_capture_service.h b/se
  #include "mojo/public/cpp/bindings/pending_receiver.h"
  #include "services/video_capture/public/mojom/video_capture_service.mojom.h"
  #include "testing/gmock/include/gmock/gmock.h"
-@@ -22,7 +23,7 @@
+@@ -22,7 +23,7 @@ class MockVideoCaptureService
        mojo::PendingReceiver<video_capture::mojom::VideoSourceProvider> receiver)
        override;
  
@@ -1141,7 +1207,7 @@ diff --git a/services/video_capture/public/cpp/mock_video_capture_service.h b/se
    void InjectGpuDependencies(
        mojo::PendingRemote<video_capture::mojom::AcceleratorFactory>
            accelerator_factory) override;
-@@ -31,7 +32,9 @@
+@@ -31,7 +32,9 @@ class MockVideoCaptureService
        DoInjectGpuDependencies,
        void(mojo::PendingRemote<video_capture::mojom::AcceleratorFactory>
                 accelerator_factory));
@@ -1152,6 +1218,7 @@ diff --git a/services/video_capture/public/cpp/mock_video_capture_service.h b/se
        mojo::PendingReceiver<cros::mojom::CameraAppDeviceBridge>) override {}
  #endif  // BUILDFLAG(IS_CHROMEOS)
 diff --git a/services/video_capture/public/mojom/BUILD.gn b/services/video_capture/public/mojom/BUILD.gn
+index 1e45997..20eecf3 100644
 --- a/services/video_capture/public/mojom/BUILD.gn
 +++ b/services/video_capture/public/mojom/BUILD.gn
 @@ -2,6 +2,7 @@
@@ -1162,7 +1229,7 @@ diff --git a/services/video_capture/public/mojom/BUILD.gn b/services/video_captu
  import("//mojo/public/tools/bindings/mojom.gni")
  
  mojom("mojom") {
-@@ -32,6 +33,15 @@
+@@ -32,6 +33,15 @@ mojom("mojom") {
        "//media/capture/video/chromeos/mojom:cros_camera",
      ]
    }
@@ -1179,9 +1246,10 @@ diff --git a/services/video_capture/public/mojom/BUILD.gn b/services/video_captu
  
  mojom("constants") {
 diff --git a/services/video_capture/public/mojom/video_capture_service.mojom b/services/video_capture/public/mojom/video_capture_service.mojom
+index 84bf118..d16a124 100644
 --- a/services/video_capture/public/mojom/video_capture_service.mojom
 +++ b/services/video_capture/public/mojom/video_capture_service.mojom
-@@ -8,7 +8,7 @@
+@@ -8,7 +8,7 @@ import "sandbox/policy/mojom/sandbox.mojom";
  import "services/video_capture/public/mojom/testing_controls.mojom";
  import "services/video_capture/public/mojom/video_source_provider.mojom";
  
@@ -1190,7 +1258,7 @@ diff --git a/services/video_capture/public/mojom/video_capture_service.mojom b/s
  import "components/chromeos_camera/common/mjpeg_decode_accelerator.mojom";
  [EnableIf=is_chromeos]
  import "media/capture/video/chromeos/mojom/camera_app.mojom";
-@@ -16,7 +16,7 @@
+@@ -16,7 +16,7 @@ import "media/capture/video/chromeos/mojom/camera_app.mojom";
  [EnableIf=is_win]
  import "gpu/ipc/common/luid.mojom";
  
@@ -1199,7 +1267,7 @@ diff --git a/services/video_capture/public/mojom/video_capture_service.mojom b/s
  interface AcceleratorFactory {
    // Creates a new JpegDecodeAccelerator and binds it to |jda|.
    CreateJpegDecodeAccelerator(
-@@ -43,7 +43,7 @@
+@@ -43,7 +43,7 @@ const sandbox.mojom.Sandbox kVideoCaptureSandbox
  // decoding will be performed without gpu acceleration.
  [ServiceSandbox=kVideoCaptureSandbox]
  interface VideoCaptureService  {
@@ -1209,9 +1277,10 @@ diff --git a/services/video_capture/public/mojom/video_capture_service.mojom b/s
  
    // Binds a bridge for Chrome OS camera app and device.
 diff --git a/services/video_capture/video_capture_service_impl.cc b/services/video_capture/video_capture_service_impl.cc
+index d1509b5..4cf0552 100644
 --- a/services/video_capture/video_capture_service_impl.cc
 +++ b/services/video_capture/video_capture_service_impl.cc
-@@ -70,7 +70,7 @@
+@@ -70,7 +70,7 @@ class VideoCaptureServiceImpl::GpuDependenciesContext {
      return gpu_io_task_runner_;
    }
  
@@ -1220,7 +1289,7 @@ diff --git a/services/video_capture/video_capture_service_impl.cc b/services/vid
    void InjectGpuDependencies(
        mojo::PendingRemote<mojom::AcceleratorFactory> accelerator_factory_info) {
      DCHECK(gpu_io_task_runner_->RunsTasksInCurrentSequence());
-@@ -86,7 +86,7 @@
+@@ -86,7 +86,7 @@ class VideoCaptureServiceImpl::GpuDependenciesContext {
        return;
      accelerator_factory_->CreateJpegDecodeAccelerator(std::move(receiver));
    }
@@ -1229,7 +1298,7 @@ diff --git a/services/video_capture/video_capture_service_impl.cc b/services/vid
  
   private:
    // Task runner for operating |accelerator_factory_| and
-@@ -97,9 +97,9 @@
+@@ -97,9 +97,9 @@ class VideoCaptureServiceImpl::GpuDependenciesContext {
    // operated on.
    scoped_refptr<base::SequencedTaskRunner> gpu_io_task_runner_;
  
@@ -1241,7 +1310,7 @@ diff --git a/services/video_capture/video_capture_service_impl.cc b/services/vid
  
    base::WeakPtrFactory<GpuDependenciesContext> weak_factory_for_gpu_io_thread_{
        this};
-@@ -320,7 +320,7 @@
+@@ -320,7 +320,7 @@ VideoCaptureServiceImpl::~VideoCaptureServiceImpl() {
  #endif
  }
  
@@ -1250,7 +1319,7 @@ diff --git a/services/video_capture/video_capture_service_impl.cc b/services/vid
  void VideoCaptureServiceImpl::InjectGpuDependencies(
      mojo::PendingRemote<mojom::AcceleratorFactory> accelerator_factory) {
    LazyInitializeGpuDependenciesContext();
-@@ -329,7 +329,9 @@
+@@ -329,7 +329,9 @@ void VideoCaptureServiceImpl::InjectGpuDependencies(
                                  gpu_dependencies_context_->GetWeakPtr(),
                                  std::move(accelerator_factory)));
  }
@@ -1260,7 +1329,7 @@ diff --git a/services/video_capture/video_capture_service_impl.cc b/services/vid
  void VideoCaptureServiceImpl::ConnectToCameraAppDeviceBridge(
      mojo::PendingReceiver<cros::mojom::CameraAppDeviceBridge> receiver) {
    LazyInitializeDeviceFactory();
-@@ -392,7 +394,7 @@
+@@ -392,7 +394,7 @@ void VideoCaptureServiceImpl::LazyInitializeDeviceFactory() {
    auto video_capture_system = std::make_unique<media::VideoCaptureSystemImpl>(
        std::move(media_device_factory));
  
@@ -1269,7 +1338,7 @@ diff --git a/services/video_capture/video_capture_service_impl.cc b/services/vid
    device_factory_ = std::make_unique<VirtualDeviceEnabledDeviceFactory>(
        std::make_unique<DeviceFactoryImpl>(
            std::move(video_capture_system),
-@@ -403,7 +405,7 @@
+@@ -403,7 +405,7 @@ void VideoCaptureServiceImpl::LazyInitializeDeviceFactory() {
  #else
    device_factory_ = std::make_unique<VirtualDeviceEnabledDeviceFactory>(
        std::make_unique<DeviceFactoryImpl>(std::move(video_capture_system)));
@@ -1279,6 +1348,7 @@ diff --git a/services/video_capture/video_capture_service_impl.cc b/services/vid
  
  void VideoCaptureServiceImpl::LazyInitializeVideoSourceProvider() {
 diff --git a/services/video_capture/video_capture_service_impl.h b/services/video_capture/video_capture_service_impl.h
+index 01af558..905a7bd 100644
 --- a/services/video_capture/video_capture_service_impl.h
 +++ b/services/video_capture/video_capture_service_impl.h
 @@ -13,6 +13,7 @@
@@ -1289,7 +1359,7 @@ diff --git a/services/video_capture/video_capture_service_impl.h b/services/vide
  #include "media/media_buildflags.h"
  #include "mojo/public/cpp/bindings/pending_receiver.h"
  #include "mojo/public/cpp/bindings/pending_remote.h"
-@@ -54,9 +55,11 @@
+@@ -54,9 +55,11 @@ class VideoCaptureServiceImpl : public mojom::VideoCaptureService {
    ~VideoCaptureServiceImpl() override;
  
    // mojom::VideoCaptureService implementation.
@@ -1303,9 +1373,10 @@ diff --git a/services/video_capture/video_capture_service_impl.h b/services/vide
        mojo::PendingReceiver<cros::mojom::CameraAppDeviceBridge> receiver)
        override;
 diff --git a/services/viz/privileged/mojom/gl/BUILD.gn b/services/viz/privileged/mojom/gl/BUILD.gn
+index 071d84e..5aa8999 100644
 --- a/services/viz/privileged/mojom/gl/BUILD.gn
 +++ b/services/viz/privileged/mojom/gl/BUILD.gn
-@@ -58,6 +58,14 @@
+@@ -58,6 +58,14 @@ mojom("gl") {
      enabled_features += [ "enable_arc_media" ]
    }
  
@@ -1321,9 +1392,10 @@ diff --git a/services/viz/privileged/mojom/gl/BUILD.gn b/services/viz/privileged
      enabled_features += [ "enable_vrp_flags" ]
      public_deps += [ "//components/vrp_flags:mojom" ]
 diff --git a/services/viz/privileged/mojom/gl/gpu_service.mojom b/services/viz/privileged/mojom/gl/gpu_service.mojom
+index f9751b1..50e7f25 100644
 --- a/services/viz/privileged/mojom/gl/gpu_service.mojom
 +++ b/services/viz/privileged/mojom/gl/gpu_service.mojom
-@@ -43,7 +43,7 @@
+@@ -43,7 +43,7 @@ import "chromeos/ash/experiences/arc/mojom/video_protected_buffer_allocator.mojo
  [EnableIf=is_chromeos]
  import "components/chromeos_camera/common/jpeg_encode_accelerator.mojom";
  
@@ -1332,7 +1404,7 @@ diff --git a/services/viz/privileged/mojom/gl/gpu_service.mojom b/services/viz/p
  import "components/chromeos_camera/common/mjpeg_decode_accelerator.mojom";
  
  [EnableIf=is_win]
-@@ -106,7 +106,7 @@
+@@ -106,7 +106,7 @@ interface GpuService {
    CloseChannel(int32 client_id);
  
    // Creates a new MjpegDecodeAccelerator and binds it to |jda|.

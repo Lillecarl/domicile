@@ -40,10 +40,10 @@ scripts/guard-agent-popup.sh drives it.
  3 files changed, 29 insertions(+), 2 deletions(-)
 
 diff --git a/content/browser/renderer_host/render_widget_host_view_aura.cc b/content/browser/renderer_host/render_widget_host_view_aura.cc
-index 90394be..e197ac8 100644
+index b4f46cc..8007611 100644
 --- a/content/browser/renderer_host/render_widget_host_view_aura.cc
 +++ b/content/browser/renderer_host/render_widget_host_view_aura.cc
-@@ -39,6 +39,7 @@
+@@ -40,6 +40,7 @@
  #include "components/viz/common/surfaces/local_surface_id.h"
  #include "content/browser/accessibility/browser_accessibility_state_impl.h"
  #include "content/browser/bad_message.h"
@@ -51,7 +51,7 @@ index 90394be..e197ac8 100644
  #include "content/browser/gpu/compositor_util.h"
  #include "content/browser/renderer_host/delegated_frame_host_client_aura.h"
  #include "content/browser/renderer_host/dip_util.h"
-@@ -507,6 +508,12 @@ void RenderWidgetHostViewAura::InitAsPopup(
+@@ -532,6 +533,12 @@ void RenderWidgetHostViewAura::InitAsPopup(
    // `this` until this returns, and stop using it once destruction is pending.
    ScopedInputDispatchPin pin(this);
  
@@ -64,7 +64,7 @@ index 90394be..e197ac8 100644
    auto* parent = static_cast<RenderWidgetHostViewAura*>(parent_host_view);
    if (parent->destroy_pending() || !parent->window_) {
      Shutdown();
-@@ -3635,7 +3642,8 @@ RenderWidgetHostViewAura::GetTouchSelectionControllerClientManager() {
+@@ -3846,7 +3853,8 @@ RenderWidgetHostViewAura::GetTouchSelectionControllerClientManager() {
  }
  
  bool RenderWidgetHostViewAura::NeedsInputGrab() {
@@ -74,7 +74,7 @@ index 90394be..e197ac8 100644
  }
  
  bool RenderWidgetHostViewAura::NeedsMouseCapture() {
-@@ -4187,6 +4195,13 @@ void RenderWidgetHostViewAura::FlushPendingSelectionClipboard() {
+@@ -4400,6 +4408,13 @@ void RenderWidgetHostViewAura::FlushPendingSelectionClipboard() {
  void RenderWidgetHostViewAura::SetPopupChild(
      RenderWidgetHostViewAura* popup_child_host_view) {
    popup_child_host_view_ = popup_child_host_view;
@@ -89,10 +89,10 @@ index 90394be..e197ac8 100644
        popup_child_host_view,
        popup_child_host_view ? popup_child_host_view->event_handler() : nullptr);
 diff --git a/content/browser/renderer_host/render_widget_host_view_aura.h b/content/browser/renderer_host/render_widget_host_view_aura.h
-index 8d92a1b..02dcc44 100644
+index cd6b006..051bc12 100644
 --- a/content/browser/renderer_host/render_widget_host_view_aura.h
 +++ b/content/browser/renderer_host/render_widget_host_view_aura.h
-@@ -819,6 +819,10 @@ class CONTENT_EXPORT RenderWidgetHostViewAura
+@@ -828,6 +828,10 @@ class CONTENT_EXPORT RenderWidgetHostViewAura
    // again while inside shutdown, causing a double-free.
    bool in_shutdown_;
  
@@ -104,10 +104,10 @@ index 8d92a1b..02dcc44 100644
    // `OnBoundsChanged()`:
    //
 diff --git a/content/browser/web_contents/web_contents_impl.cc b/content/browser/web_contents/web_contents_impl.cc
-index f7d5d2a..8f74a78 100644
+index 2536c80..6f0cdfe 100644
 --- a/content/browser/web_contents/web_contents_impl.cc
 +++ b/content/browser/web_contents/web_contents_impl.cc
-@@ -81,6 +81,7 @@
+@@ -86,6 +86,7 @@
  #include "content/browser/display_cutout/display_cutout_host_impl.h"
  #include "content/browser/dom_storage/dom_storage_context_wrapper.h"
  #include "content/browser/dom_storage/session_storage_namespace_handle_impl.h"
@@ -115,7 +115,7 @@ index f7d5d2a..8f74a78 100644
  #include "content/browser/download/mhtml_generation_manager.h"
  #include "content/browser/download/save_package.h"
  #include "content/browser/find_request_manager.h"
-@@ -6459,9 +6460,16 @@ void WebContentsImpl::ShowCreatedWidget(ChildProcessId process_id,
+@@ -6615,9 +6616,16 @@ void WebContentsImpl::ShowCreatedWidget(ChildProcessId process_id,
    // focused frame when focus moves to another frame tree (e.g. from a
    // <webview> guest to its embedder), so also check that the creator's frame
    // tree is the focused one. See https://crbug.com/573982579.

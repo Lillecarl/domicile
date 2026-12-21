@@ -158,7 +158,7 @@ paragraph.
  17 files changed, 138 insertions(+), 11 deletions(-)
 
 diff --git a/ui/display/display_features.cc b/ui/display/display_features.cc
-index 8b4d385..e610175 100644
+index 9f66059..c083299 100644
 --- a/ui/display/display_features.cc
 +++ b/ui/display/display_features.cc
 @@ -40,7 +40,10 @@ BASE_FEATURE(kCtmColorManagement, base::FEATURE_ENABLED_BY_DEFAULT);
@@ -173,7 +173,7 @@ index 8b4d385..e610175 100644
  // keeps its ID regardless of the connector (e.g. MST port) it's attached to.
  BASE_FEATURE(kUseEdidBasedDisplayIds, base::FEATURE_DISABLED_BY_DEFAULT);
 diff --git a/ui/display/display_features.h b/ui/display/display_features.h
-index 41be253..6b42c39 100644
+index b16871e..35cc982 100644
 --- a/ui/display/display_features.h
 +++ b/ui/display/display_features.h
 @@ -29,7 +29,10 @@ BASE_DECLARE_FEATURE(kCtmColorManagement);

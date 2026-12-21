@@ -142,8 +142,7 @@ void SurfaceProducer::Submit(const viz::BeginFrameAck& ack) {
   frame.render_pass_list.push_back(std::move(pass));
 
   sink_->SubmitCompositorFrame(local_surface_id_, std::move(frame),
-                               /*hit_test_region_list=*/std::nullopt,
-                               /*submit_time=*/0);
+                               /*hit_test_region_list=*/std::nullopt);
   ++frames_submitted_;
 }
 

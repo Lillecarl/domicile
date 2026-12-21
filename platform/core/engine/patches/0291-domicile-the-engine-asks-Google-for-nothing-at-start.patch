@@ -25,19 +25,19 @@ connection to www.google.com open.
 guard-engine-stays-quiet.sh checks it.
 ---
  ...ization_guide_on_device_model_installer.cc | 13 ++++++-
- .../browser/component_updater/registration.cc | 35 ++++---------------
+ .../browser/component_updater/registration.cc | 36 ++++---------------
  .../search_engine_preconnector.cc             |  5 ++-
  .../component_updater_service.cc              | 18 ++++++++++
  .../network_time/network_time_tracker.cc      |  8 ++---
  .../aim_eligibility_service_features.cc       |  5 ++-
  .../variations/fieldtrial_testing_config.json | 23 ------------
- 7 files changed, 46 insertions(+), 61 deletions(-)
+ 7 files changed, 46 insertions(+), 62 deletions(-)
 
 diff --git a/chrome/browser/component_updater/optimization_guide_on_device_model_installer.cc b/chrome/browser/component_updater/optimization_guide_on_device_model_installer.cc
-index c9358b7..e193f9a 100644
+index 5a7823f..6c76c5b 100644
 --- a/chrome/browser/component_updater/optimization_guide_on_device_model_installer.cc
 +++ b/chrome/browser/component_updater/optimization_guide_on_device_model_installer.cc
-@@ -73,6 +73,11 @@ class OnDeviceModelUpdater {
+@@ -76,6 +76,11 @@ class OnDeviceModelUpdater {
  
  namespace {
  
@@ -49,7 +49,7 @@ index c9358b7..e193f9a 100644
  // This model asset predates Manifest and has a special install path.
  // Extension id is fklghjjljmnfjoepjmlobpekiapffcja.
  constexpr base::FilePath::CharType kLegacyBaseModelPath[] =
-@@ -443,6 +448,10 @@ class ManifestProviderImpl final : public optimization_guide::ManifestProvider {
+@@ -445,6 +450,10 @@ class ManifestProviderImpl final : public optimization_guide::ManifestProvider {
  
   private:
    void MaybeRegisterManifestComponent() {
@@ -60,7 +60,7 @@ index c9358b7..e193f9a 100644
      if (manifest_registered_ || !g_browser_process) {
        return;
      }
-@@ -752,7 +761,9 @@ class ManifestAssetManagerDelegateImpl final
+@@ -754,7 +763,9 @@ class ManifestAssetManagerDelegateImpl final
                                   const std::string& component_name) override {
      CHECK_CURRENTLY_ON(content::BrowserThread::UI, base::NotFatalUntil::M161);
      update_tracker_.InvalidatePendingUpdate(public_key_hex);
@@ -72,10 +72,10 @@ index c9358b7..e193f9a 100644
      }
  
 diff --git a/chrome/browser/component_updater/registration.cc b/chrome/browser/component_updater/registration.cc
-index e39c8d7..47eb9f9 100644
+index a4bca5d..ca47c48 100644
 --- a/chrome/browser/component_updater/registration.cc
 +++ b/chrome/browser/component_updater/registration.cc
-@@ -147,6 +147,12 @@ void DeleteOldComponents(const base::FilePath& user_data_dir) {
+@@ -137,6 +137,12 @@ void DeleteOldComponents(const base::FilePath& user_data_dir) {
  
  }  // namespace
  
@@ -88,13 +88,14 @@ index e39c8d7..47eb9f9 100644
  void RegisterComponentsForUpdate() {
    auto* const cus = g_browser_process->component_updater();
  
-@@ -158,21 +164,6 @@ void RegisterComponentsForUpdate() {
+@@ -148,22 +154,6 @@ void RegisterComponentsForUpdate() {
    RegisterWidevineCdmComponent(cus);
  #endif  // BUILDFLAG(ENABLE_WIDEVINE_CDM_COMPONENT)
  
 -  RegisterSubresourceFilterComponent(cus);
 -  RegisterOnDeviceHeadSuggestComponent(
--      cus, g_browser_process->GetApplicationLocale());
+-      cus,
+-      g_browser_process->GetFeatures()->application_locale_storage()->GetTag());
 -  RegisterOptimizationHintsComponent(cus);
 -  RegisterTrustTokenKeyCommitmentsComponentIfTrustTokensEnabled(cus);
 -  RegisterPrivateVerificationTokensComponentIfEnabled(cus);
@@ -110,7 +111,7 @@ index e39c8d7..47eb9f9 100644
    RegisterCRLSetComponent(cus);
  
    RegisterOriginTrialsComponent(cus);
-@@ -180,8 +171,6 @@ void RegisterComponentsForUpdate() {
+@@ -171,8 +161,6 @@ void RegisterComponentsForUpdate() {
  
    MaybeRegisterPKIMetadataComponent(cus);
  
@@ -119,7 +120,7 @@ index e39c8d7..47eb9f9 100644
  
  #if BUILDFLAG(IS_CHROMEOS)
    RegisterSmartDimComponent(cus);
-@@ -193,10 +182,6 @@ void RegisterComponentsForUpdate() {
+@@ -184,10 +172,6 @@ void RegisterComponentsForUpdate() {
  #endif
  
  #if !BUILDFLAG(IS_ANDROID)
@@ -130,16 +131,16 @@ index e39c8d7..47eb9f9 100644
  #endif  // !BUILDFLAG(IS_ANDROID)
  
  #if BUILDFLAG(IS_ANDROID)
-@@ -207,8 +192,6 @@ void RegisterComponentsForUpdate() {
+@@ -198,8 +182,6 @@ void RegisterComponentsForUpdate() {
    ManageScreenAIComponentRegistration(cus, g_browser_process->local_state());
  #endif  // !BUILDFLAG(IS_ANDROID) && !BUILDFLAG(IS_CHROMEOS)
  
 -  RegisterCommerceHeuristicsComponent(cus);
 -
  #if BUILDFLAG(ENABLE_ON_DEVICE_TRANSLATION)
- #if BUILDFLAG(IS_ANDROID)
-   // On Android, the TranslateKit library ships in Chrome's base APK and
-@@ -235,16 +218,12 @@ void RegisterComponentsForUpdate() {
+ #if !BUILDFLAG(IS_ANDROID)
+   RegisterTranslateKitComponent(cus, g_browser_process->local_state(),
+@@ -233,16 +215,12 @@ void RegisterComponentsForUpdate() {
  
  #if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX) || \
      BUILDFLAG(IS_CHROMEOS) || BUILDFLAG(IS_ANDROID)
@@ -156,7 +157,7 @@ index e39c8d7..47eb9f9 100644
    MaybeRegisterPlatformRuntimeComponent(cus);
  
  #if BUILDFLAG(IS_WIN)
-@@ -253,8 +232,6 @@ void RegisterComponentsForUpdate() {
+@@ -251,8 +229,6 @@ void RegisterComponentsForUpdate() {
  
    base::FilePath path;
    if (base::PathService::Get(chrome::DIR_USER_DATA, &path)) {
@@ -166,10 +167,10 @@ index e39c8d7..47eb9f9 100644
      ManageComponentExtensionRegistrations(cus);
  #endif  // BUILDFLAG(ENABLE_EXTENSIONS_CORE)
 diff --git a/chrome/browser/navigation_predictor/search_engine_preconnector.cc b/chrome/browser/navigation_predictor/search_engine_preconnector.cc
-index fdfd4b4..09d980d 100644
+index 443c4f6..1a8e4eb 100644
 --- a/chrome/browser/navigation_predictor/search_engine_preconnector.cc
 +++ b/chrome/browser/navigation_predictor/search_engine_preconnector.cc
-@@ -144,7 +144,10 @@ namespace features {
+@@ -147,7 +147,10 @@ namespace features {
  // Feature to control preconnect to search.
  
  BASE_FEATURE(kPreconnectFromKeyedService, base::FEATURE_ENABLED_BY_DEFAULT);
@@ -182,7 +183,7 @@ index fdfd4b4..09d980d 100644
  // Feature to control binding the receivers every time we attempt to
  // preconnect. This will trigger the destruction of the previous receiver
 diff --git a/components/component_updater/component_updater_service.cc b/components/component_updater/component_updater_service.cc
-index 22662f5..56e6d7b 100644
+index c83134b..7624d88 100644
 --- a/components/component_updater/component_updater_service.cc
 +++ b/components/component_updater/component_updater_service.cc
 @@ -11,6 +11,7 @@
@@ -193,7 +194,7 @@ index 22662f5..56e6d7b 100644
  #include <utility>
  #include <vector>
  
-@@ -182,6 +183,23 @@ bool CrxUpdateService::RegisterComponent(
+@@ -212,6 +213,23 @@ bool CrxUpdateService::RegisterComponent(
        !component.installer) {
      return false;
    }
@@ -238,7 +239,7 @@ index 845c3db..334d43e 100644
  namespace {
  
 diff --git a/components/omnibox/browser/aim_eligibility_service_features.cc b/components/omnibox/browser/aim_eligibility_service_features.cc
-index c23cef8..dedfdd3 100644
+index 1eef46d..845f3c6 100644
 --- a/components/omnibox/browser/aim_eligibility_service_features.cc
 +++ b/components/omnibox/browser/aim_eligibility_service_features.cc
 @@ -8,7 +8,10 @@
@@ -254,10 +255,10 @@ index c23cef8..dedfdd3 100644
  BASE_FEATURE(kAimServerEligibilityEnabled, base::FEATURE_ENABLED_BY_DEFAULT);
  
 diff --git a/testing/variations/fieldtrial_testing_config.json b/testing/variations/fieldtrial_testing_config.json
-index f0acfbb..264d390 100644
+index a960637..f4637d1 100644
 --- a/testing/variations/fieldtrial_testing_config.json
 +++ b/testing/variations/fieldtrial_testing_config.json
-@@ -16630,29 +16630,6 @@
+@@ -17449,29 +17449,6 @@
              ]
          }
      ],

@@ -449,7 +449,7 @@ class Surface : public mojom::SurfaceObserver,
 
     sink_->SubmitCompositorFrame(
         AtSyncedFrame(shown.local_surface_id, submit.frame), std::move(frame),
-        std::nullopt, 0);
+        std::nullopt);
     holds_.Sent(submit.buffer);
     last_sent_ = submit;
   }

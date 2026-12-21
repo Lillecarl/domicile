@@ -43,10 +43,10 @@ Edits seven files Chromium owns, five of them Blink's. The design doc's
  7 files changed, 129 insertions(+), 1 deletion(-)
 
 diff --git a/content/browser/BUILD.gn b/content/browser/BUILD.gn
-index f1a1d19..d3eee1c 100644
+index c0474aa..63aebd9 100644
 --- a/content/browser/BUILD.gn
 +++ b/content/browser/BUILD.gn
-@@ -161,8 +161,9 @@ source_set("browser") {
+@@ -163,8 +163,9 @@ source_set("browser") {
      "//components/cbor",
      "//components/discardable_memory/common",
      "//components/discardable_memory/service",
@@ -57,7 +57,7 @@ index f1a1d19..d3eee1c 100644
      "//components/download/public/common:public",
      "//components/embedder_support",
      "//components/embedder_support:user_agent",
-@@ -967,6 +968,8 @@ source_set("browser") {
+@@ -979,6 +980,8 @@ source_set("browser") {
      "dom_storage/session_storage_namespace_handle_impl.h",
      "domicile/domicile_frame_sink_broker.cc",
      "domicile/domicile_frame_sink_broker.h",
@@ -67,7 +67,7 @@ index f1a1d19..d3eee1c 100644
      "download/download_manager_impl.cc",
      "download/download_manager_impl.h",
 diff --git a/content/browser/renderer_host/render_process_host_impl_receiver_bindings.cc b/content/browser/renderer_host/render_process_host_impl_receiver_bindings.cc
-index a33ca88..9215cc4 100644
+index c9f7e60..09dae81 100644
 --- a/content/browser/renderer_host/render_process_host_impl_receiver_bindings.cc
 +++ b/content/browser/renderer_host/render_process_host_impl_receiver_bindings.cc
 @@ -16,6 +16,7 @@
@@ -78,7 +78,7 @@ index a33ca88..9215cc4 100644
  #include "content/browser/field_trial_recorder.h"
  #include "content/browser/file_system/file_system_manager_impl.h"
  #include "content/browser/gpu/gpu_data_manager_impl.h"
-@@ -177,6 +178,14 @@ void RenderProcessHostImpl::RegisterMojoInterfaces() {
+@@ -178,6 +179,14 @@ void RenderProcessHostImpl::RegisterMojoInterfaces() {
            &RenderProcessHostImpl::CreateEmbeddedFrameSinkProvider,
            instance_weak_factory_.GetWeakPtr()));
  
@@ -94,7 +94,7 @@ index a33ca88..9215cc4 100644
        registry.get(),
        base::BindRepeating(&RenderProcessHostImpl::BindCompositingModeReporter,
 diff --git a/third_party/blink/renderer/core/html/canvas/html_canvas_element.cc b/third_party/blink/renderer/core/html/canvas/html_canvas_element.cc
-index 1229944..76000ba 100644
+index 8c10a55..f1b8e68 100644
 --- a/third_party/blink/renderer/core/html/canvas/html_canvas_element.cc
 +++ b/third_party/blink/renderer/core/html/canvas/html_canvas_element.cc
 @@ -27,6 +27,8 @@
@@ -106,7 +106,7 @@ index 1229944..76000ba 100644
  #include <math.h>
  
  #include <limits>
-@@ -2159,6 +2161,68 @@ bool HTMLCanvasElement::CreateLayer() {
+@@ -2172,6 +2174,68 @@ bool HTMLCanvasElement::CreateLayer() {
    return true;
  }
  
@@ -176,7 +176,7 @@ index 1229944..76000ba 100644
    SetNeedsCompositingUpdate();
  }
 diff --git a/third_party/blink/renderer/core/html/canvas/html_canvas_element.h b/third_party/blink/renderer/core/html/canvas/html_canvas_element.h
-index 6756949..a529935 100644
+index 237ab96..74f1779 100644
 --- a/third_party/blink/renderer/core/html/canvas/html_canvas_element.h
 +++ b/third_party/blink/renderer/core/html/canvas/html_canvas_element.h
 @@ -47,6 +47,7 @@
@@ -196,7 +196,7 @@ index 6756949..a529935 100644
  class V8UnionElementOrElementImage;
  
  class
-@@ -319,6 +322,22 @@ class CORE_EXPORT HTMLCanvasElement final
+@@ -320,6 +323,22 @@ class CORE_EXPORT HTMLCanvasElement final
    }
    bool CreateLayer();
  
@@ -219,7 +219,7 @@ index 6756949..a529935 100644
    void DetachContext() override { context_ = nullptr; }
  
    ExecutionContext* GetTopExecutionContext() const override {
-@@ -430,6 +449,12 @@ class CORE_EXPORT HTMLCanvasElement final
+@@ -431,6 +450,12 @@ class CORE_EXPORT HTMLCanvasElement final
    static ContextFactoryVector& RenderingContextFactories();
    static CanvasRenderingContextFactory* GetRenderingContextFactory(int);
  
@@ -232,7 +232,7 @@ index 6756949..a529935 100644
    bool ShouldAccelerate() const;
    void ParseAttribute(const AttributeModificationParams&) override;
    void AttributeChanged(const AttributeModificationParams&) override;
-@@ -509,6 +534,10 @@ class CORE_EXPORT HTMLCanvasElement final
+@@ -510,6 +535,10 @@ class CORE_EXPORT HTMLCanvasElement final
    // and for low latency mode.
    std::unique_ptr<::blink::SurfaceLayerBridge> surface_layer_bridge_;
  
@@ -264,10 +264,10 @@ index 30b9f85..9e5ee58 100644
  
  // https://html.spec.whatwg.org/C/#blobcallback
 diff --git a/third_party/blink/renderer/platform/BUILD.gn b/third_party/blink/renderer/platform/BUILD.gn
-index dce458c..22594e9 100644
+index 509d9d5..de04cd8 100644
 --- a/third_party/blink/renderer/platform/BUILD.gn
 +++ b/third_party/blink/renderer/platform/BUILD.gn
-@@ -306,6 +306,8 @@ group("blink_platform_public_deps") {
+@@ -310,6 +310,8 @@ group("blink_platform_public_deps") {
      "//gpu/command_buffer/common",
      "//gpu/command_buffer/common:gles2_utils",
      "//net",
@@ -276,7 +276,7 @@ index dce458c..22594e9 100644
      "//services/device/public/mojom:generic_sensor_blink",
      "//services/device/public/mojom:mojom_blink",
      "//services/network/public/cpp",
-@@ -1056,6 +1058,8 @@ component("platform") {
+@@ -1063,6 +1065,8 @@ component("platform") {
      "graphics/draw_looper_builder.h",
      "graphics/exported_canvas_resource.cc",
      "graphics/exported_canvas_resource.h",
@@ -286,10 +286,10 @@ index dce458c..22594e9 100644
      "graphics/filters/distant_light_source.h",
      "graphics/filters/fe_blend.cc",
 diff --git a/third_party/blink/renderer/platform/runtime_enabled_features.json5 b/third_party/blink/renderer/platform/runtime_enabled_features.json5
-index 2c8c649..b397f11 100644
+index 3079b53..3e28e24 100644
 --- a/third_party/blink/renderer/platform/runtime_enabled_features.json5
 +++ b/third_party/blink/renderer/platform/runtime_enabled_features.json5
-@@ -2882,6 +2882,16 @@
+@@ -2951,6 +2951,16 @@
        name: "DocumentPolicyJSProfilingMode",
        status: "experimental",
      },

@@ -25,10 +25,10 @@ guard-click-activates-tab.sh checks it.
  1 file changed, 12 insertions(+), 4 deletions(-)
 
 diff --git a/content/browser/web_contents/web_contents_impl.cc b/content/browser/web_contents/web_contents_impl.cc
-index 39ce9d7..5dcdc12 100644
+index 87cb9b0..cd66abd 100644
 --- a/content/browser/web_contents/web_contents_impl.cc
 +++ b/content/browser/web_contents/web_contents_impl.cc
-@@ -11356,10 +11356,18 @@ void WebContentsImpl::SetFocusedFrameTree(FrameTree* frame_tree_to_focus) {
+@@ -11744,10 +11744,18 @@ void WebContentsImpl::SetFocusedFrameTree(FrameTree* frame_tree_to_focus) {
    }
    frame_tree_to_focus->FocusOuterFrameTrees();
  

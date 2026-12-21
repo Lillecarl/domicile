@@ -61,7 +61,7 @@ void CallOriginal(const v8::FunctionCallbackInfo<v8::Value>& info) {
   v8::Isolate* isolate = info.GetIsolate();
   // An API function runs in the context it was made in: the caller's world.
   v8::Local<v8::Context> caller = isolate->GetCurrentContext();
-  v8::Local<v8::Function> original = info.DataV2().As<v8::Function>();
+  v8::Local<v8::Function> original = info.Data().As<v8::Function>();
   v8::Local<v8::Context> home;
   if (!original->GetCreationContext(isolate).ToLocal(&home)) {
     Throw(isolate, caller, v8::Exception::Error,
@@ -113,7 +113,7 @@ void Settle(const v8::FunctionCallbackInfo<v8::Value>& info, bool fulfilled) {
   v8::Isolate* isolate = info.GetIsolate();
   v8::Local<v8::Context> home = isolate->GetCurrentContext();
   v8::Local<v8::Promise::Resolver> resolver =
-      info.DataV2().As<v8::Promise::Resolver>();
+      info.Data().As<v8::Promise::Resolver>();
   v8::Local<v8::Context> there;
   if (!resolver->GetCreationContext(isolate).ToLocal(&there)) {
     return;

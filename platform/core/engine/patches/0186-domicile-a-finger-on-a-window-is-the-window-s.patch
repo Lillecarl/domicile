@@ -18,10 +18,10 @@ job builds it on `crux`.
  1 file changed, 5 insertions(+), 1 deletion(-)
 
 diff --git a/third_party/blink/renderer/core/html/resources/html.css b/third_party/blink/renderer/core/html/resources/html.css
-index b90a51e..0fcd73f 100644
+index 28893d4..6eb2e0c 100644
 --- a/third_party/blink/renderer/core/html/resources/html.css
 +++ b/third_party/blink/renderer/core/html/resources/html.css
-@@ -1975,7 +1975,11 @@ iframe {
+@@ -2025,7 +2025,11 @@ iframe {
     way an <img> does; neither gets a border, because a shell draws its own
     chrome and a default frame border would be inside the window. */
  app {

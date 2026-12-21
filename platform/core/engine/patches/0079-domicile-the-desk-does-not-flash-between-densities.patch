@@ -32,7 +32,7 @@ scripts/test-the-desk-does-not-flash-between-densities.sh.
  6 files changed, 139 insertions(+), 37 deletions(-)
 
 diff --git a/cc/layers/picture_layer_impl.cc b/cc/layers/picture_layer_impl.cc
-index b44cc8a..18de832 100644
+index 3446e3c..dded1e9 100644
 --- a/cc/layers/picture_layer_impl.cc
 +++ b/cc/layers/picture_layer_impl.cc
 @@ -135,7 +135,8 @@ void PictureLayerImpl::CopyPropertiesTo(LayerImpl* base_layer) const {
@@ -45,7 +45,7 @@ index b44cc8a..18de832 100644
  
      layer_impl->set_gpu_raster_max_texture_size(gpu_raster_max_texture_size_);
  
-@@ -1573,15 +1574,33 @@ void PictureLayerImpl::CleanUpTilingsOnActiveLayer() {
+@@ -1578,15 +1579,33 @@ void PictureLayerImpl::CleanUpTilingsOnActiveLayer() {
    }
  }
  
@@ -85,7 +85,7 @@ index b44cc8a..18de832 100644
  }
  
  void PictureLayerImpl::UpdateDomicileDisplayTilings() {
-@@ -1589,27 +1608,41 @@ void PictureLayerImpl::UpdateDomicileDisplayTilings() {
+@@ -1594,27 +1613,41 @@ void PictureLayerImpl::UpdateDomicileDisplayTilings() {
        layer_tree_impl()->domicile_display_regions();
    const PictureLayerTiling* high_res =
        tilings_->FindTilingWithResolution(HIGH_RESOLUTION);
@@ -136,7 +136,7 @@ index b44cc8a..18de832 100644
    }
  
    for (const float ratio : ratios) {
-@@ -1628,9 +1661,8 @@ void PictureLayerImpl::UpdateDomicileDisplayTilings() {
+@@ -1633,9 +1666,8 @@ void PictureLayerImpl::UpdateDomicileDisplayTilings() {
        tiling = AddTiling(raster);
        tiling->set_resolution(NON_IDEAL_RESOLUTION);
      }
@@ -184,10 +184,10 @@ index 529c573..a2c566f 100644
    if (!pending_twin->tiles_.empty()) {
      if (tiles_.empty()) {
 diff --git a/cc/tiles/picture_layer_tiling.h b/cc/tiles/picture_layer_tiling.h
-index 7a37744..da596fa 100644
+index e9d47bb..3ca63ca 100644
 --- a/cc/tiles/picture_layer_tiling.h
 +++ b/cc/tiles/picture_layer_tiling.h
-@@ -306,8 +306,12 @@ class CC_EXPORT PictureLayerTiling {
+@@ -305,8 +305,12 @@ class CC_EXPORT PictureLayerTiling {
                                     VisibilityChecker is_visible,
                                     bool is_tile_occluded) const {
      if (tree_ == PENDING_TREE) {

@@ -137,7 +137,7 @@ index 5174190..7de4407 100644
    float acceleration_ratio_y = 1.0f;
  
 diff --git a/third_party/blink/public/mojom/input/input_handler.mojom b/third_party/blink/public/mojom/input/input_handler.mojom
-index 32fd54f..7a3e074 100644
+index ea404c1..fb8ef3e 100644
 --- a/third_party/blink/public/mojom/input/input_handler.mojom
 +++ b/third_party/blink/public/mojom/input/input_handler.mojom
 @@ -74,6 +74,12 @@ struct PointerData {
@@ -180,10 +180,10 @@ index 3c3ddfd..ea0aa44 100644
      return WebInputEventResult::kNotHandled;
    }
 diff --git a/ui/events/BUILD.gn b/ui/events/BUILD.gn
-index eaa1788..761cad8 100644
+index 14e230c..a112c55 100644
 --- a/ui/events/BUILD.gn
 +++ b/ui/events/BUILD.gn
-@@ -272,6 +272,7 @@ component("events") {
+@@ -273,6 +273,7 @@ component("events") {
    ]
  
    sources = [
@@ -538,10 +538,10 @@ index eb8ca5c..55d1b8f 100644
      "scroll_types.h",
    ]
 diff --git a/ui/ozone/platform/wayland/host/wayland_event_source.cc b/ui/ozone/platform/wayland/host/wayland_event_source.cc
-index 18aa92a..97a5f6e 100644
+index f6373ee..6663b1b 100644
 --- a/ui/ozone/platform/wayland/host/wayland_event_source.cc
 +++ b/ui/ozone/platform/wayland/host/wayland_event_source.cc
-@@ -21,6 +21,7 @@
+@@ -23,6 +23,7 @@
  #include "base/trace_event/trace_event.h"
  #include "ui/base/dragdrop/mojom/drag_drop_types.mojom.h"
  #include "ui/events/base_event_utils.h"
@@ -549,7 +549,7 @@ index 18aa92a..97a5f6e 100644
  #include "ui/events/event_utils.h"
  #include "ui/events/keycodes/dom/dom_code.h"
  #include "ui/events/keycodes/dom/dom_key.h"
-@@ -490,6 +491,20 @@ void WaylandEventSource::OnPointerMotionEvent(
+@@ -509,6 +510,20 @@ void WaylandEventSource::DispatchPointerMotionEvent(
    }
  }
  
@@ -570,7 +570,7 @@ index 18aa92a..97a5f6e 100644
  void WaylandEventSource::OnPointerAxisEvent(
      const gfx::Vector2dF& offset,
      std::optional<base::TimeTicks> timestamp,
-@@ -605,8 +620,20 @@ void WaylandEventSource::OnPointerAxisStopEvent(uint32_t axis,
+@@ -629,8 +644,20 @@ void WaylandEventSource::OnPointerAxisStopEvent(uint32_t axis,
    EnsurePointerScrollData(timestamp);
    if (axis == WL_POINTER_AXIS_VERTICAL_SCROLL) {
      pointer_scroll_data_->dy = 0;
@@ -591,7 +591,7 @@ index 18aa92a..97a5f6e 100644
    }
    pointer_scroll_data_->is_axis_stop = true;
  }
-@@ -1274,6 +1301,23 @@ void WaylandEventSource::ProcessPointerScrollData() {
+@@ -1321,6 +1348,23 @@ void WaylandEventSource::ProcessPointerScrollData() {
    base::TimeTicks& timestamp = *pointer_scroll_data_->timestamp;
  
    int flags = pointer_flags_ | keyboard_modifiers_;
@@ -615,10 +615,10 @@ index 18aa92a..97a5f6e 100644
    // Dispatch Fling event if pointer.axis_stop is notified and the recent
    // pointer.axis events meets the criteria to start fling scroll.
    if (pointer_scroll_data_->dx == 0 && pointer_scroll_data_->dy == 0 &&
-@@ -1316,6 +1360,13 @@ void WaylandEventSource::ProcessPointerScrollData() {
-       MouseWheelEvent event(
-           gfx::ToRoundedVector2d(gfx::Vector2dF(dx, dy)),
-           pointer_location_, pointer_location_, timestamp, flags, 0);
+@@ -1363,6 +1407,13 @@ void WaylandEventSource::ProcessPointerScrollData() {
+       MouseWheelEvent event(gfx::ToRoundedVector2d(gfx::Vector2dF(dx, dy)),
+                             pointer_location_, pointer_location_, timestamp,
+                             flags, 0);
 +      SetScrollMetadata(event,
 +                        *pointer_scroll_data_->axis_source ==
 +                                WL_POINTER_AXIS_SOURCE_WHEEL_TILT
@@ -629,9 +629,9 @@ index 18aa92a..97a5f6e 100644
        pointer_frames_.push_back(
            std::make_unique<FrameData>(event, base::NullCallback()));
      } else if (*pointer_scroll_data_->axis_source ==
-@@ -1344,6 +1395,9 @@ void WaylandEventSource::ProcessPointerScrollData() {
-                         pointer_location_, timestamp, flags, dx, dy,
-                         dx, dy,
+@@ -1390,6 +1441,9 @@ void WaylandEventSource::ProcessPointerScrollData() {
+       ScrollEvent event(EventType::kScroll, pointer_location_,
+                         pointer_location_, timestamp, flags, dx, dy, dx, dy,
                          kGestureScrollFingerCount);
 +      SetScrollMetadata(event, source, pointer_scroll_data_->axis_stop_x,
 +                        pointer_scroll_data_->axis_stop_y,
@@ -640,7 +640,7 @@ index 18aa92a..97a5f6e 100644
            std::make_unique<FrameData>(event, base::NullCallback()));
      }
 diff --git a/ui/ozone/platform/wayland/host/wayland_event_source.h b/ui/ozone/platform/wayland/host/wayland_event_source.h
-index 946050a..3f6119e 100644
+index cd8409f..e3361de 100644
 --- a/ui/ozone/platform/wayland/host/wayland_event_source.h
 +++ b/ui/ozone/platform/wayland/host/wayland_event_source.h
 @@ -5,6 +5,7 @@
@@ -651,7 +651,7 @@ index 946050a..3f6119e 100644
  #include <deque>
  #include <memory>
  #include <optional>
-@@ -126,6 +127,9 @@ class WaylandEventSource : public PlatformEventSource,
+@@ -123,6 +124,9 @@ class WaylandEventSource : public PlatformEventSource,
                              base::TimeTicks timestamp,
                              wl::EventDispatchPolicy dispatch_policy,
                              bool is_synthesized) override;
@@ -661,7 +661,7 @@ index 946050a..3f6119e 100644
    void OnPointerAxisEvent(const gfx::Vector2dF& offset,
                            std::optional<base::TimeTicks> timestamp,
                            bool is_high_resolution) override;
-@@ -209,10 +213,13 @@ class WaylandEventSource : public PlatformEventSource,
+@@ -207,10 +211,13 @@ class WaylandEventSource : public PlatformEventSource,
      PointerScrollData& operator=(PointerScrollData&&);
  
      std::optional<uint32_t> axis_source;
@@ -713,10 +713,10 @@ index 536e54f..5019969 100644
                                    std::optional<base::TimeTicks> timestamp,
                                    bool is_high_resolution) = 0;
 diff --git a/ui/ozone/platform/wayland/host/wayland_pointer_unittest.cc b/ui/ozone/platform/wayland/host/wayland_pointer_unittest.cc
-index 81316c3..1d1c9b1 100644
+index 897b700..67284dc 100644
 --- a/ui/ozone/platform/wayland/host/wayland_pointer_unittest.cc
 +++ b/ui/ozone/platform/wayland/host/wayland_pointer_unittest.cc
-@@ -19,6 +19,7 @@
+@@ -21,6 +21,7 @@
  #include "ui/base/cursor/mojom/cursor_type.mojom-shared.h"
  #include "ui/base/cursor/platform_cursor.h"
  #include "ui/events/devices/device_data_manager.h"
@@ -724,7 +724,7 @@ index 81316c3..1d1c9b1 100644
  #include "ui/events/event.h"
  #include "ui/ozone/common/bitmap_cursor_factory.h"
  #include "ui/ozone/common/features.h"
-@@ -160,6 +161,21 @@ ACTION_P(CloneEvent, ptr) {
+@@ -176,6 +177,21 @@ ACTION_P(CloneEvent, ptr) {
    *ptr = arg0->Clone();
  }
  
@@ -746,7 +746,7 @@ index 81316c3..1d1c9b1 100644
  TEST_F(WaylandPointerTest, Enter) {
    std::unique_ptr<Event> event;
    EXPECT_CALL(delegate_, DispatchEvent(_)).WillOnce(CloneEvent(&event));
-@@ -278,8 +294,7 @@ TEST_F(WaylandPointerTest, MotionDragged) {
+@@ -294,8 +310,7 @@ TEST_F(WaylandPointerTest, MotionDragged) {
    EXPECT_EQ(gfx::PointF(400, 500), mouse_event->root_location_f());
  }
  
@@ -756,7 +756,7 @@ index 81316c3..1d1c9b1 100644
  TEST_F(WaylandPointerTest, AxisSourceTypes) {
    SendEnter();
  
-@@ -298,9 +313,14 @@ TEST_F(WaylandPointerTest, AxisSourceTypes) {
+@@ -314,9 +329,14 @@ TEST_F(WaylandPointerTest, AxisSourceTypes) {
           {WL_POINTER_AXIS_SOURCE_WHEEL, WL_POINTER_AXIS_SOURCE_FINGER,
            WL_POINTER_AXIS_SOURCE_CONTINUOUS,
            WL_POINTER_AXIS_SOURCE_WHEEL_TILT}) {
@@ -774,7 +774,7 @@ index 81316c3..1d1c9b1 100644
      }
    });
  
-@@ -312,6 +332,17 @@ TEST_F(WaylandPointerTest, AxisSourceTypes) {
+@@ -328,6 +348,17 @@ TEST_F(WaylandPointerTest, AxisSourceTypes) {
    ASSERT_TRUE(event3->IsScrollEvent());
    ASSERT_TRUE(event4);
    ASSERT_TRUE(event4->IsMouseWheelEvent());
@@ -792,7 +792,7 @@ index 81316c3..1d1c9b1 100644
  }
  
  TEST_F(WaylandPointerTest, Axis) {
-@@ -647,9 +678,10 @@ TEST_F(WaylandPointerTest, FlingVertical) {
+@@ -741,9 +772,10 @@ TEST_F(WaylandPointerTest, FlingVertical) {
  
    std::unique_ptr<Event> event1, event2, event3;
    EXPECT_CALL(delegate_, DispatchEvent(_))
@@ -804,7 +804,7 @@ index 81316c3..1d1c9b1 100644
        .WillOnce(CloneEvent(&event3));
  
    // Send two axis events.
-@@ -676,7 +708,7 @@ TEST_F(WaylandPointerTest, FlingVertical) {
+@@ -770,7 +802,7 @@ TEST_F(WaylandPointerTest, FlingVertical) {
    ASSERT_TRUE(event2);
    ASSERT_TRUE(event2->IsScrollEvent());
  
@@ -813,7 +813,7 @@ index 81316c3..1d1c9b1 100644
    ASSERT_TRUE(event3);
    ASSERT_TRUE(event3->IsScrollEvent());
    auto* scroll_event = event3->AsScrollEvent();
-@@ -698,9 +730,10 @@ TEST_F(WaylandPointerTest, FlingHorizontal) {
+@@ -792,9 +824,10 @@ TEST_F(WaylandPointerTest, FlingHorizontal) {
  
    std::unique_ptr<Event> event1, event2, event3;
    EXPECT_CALL(delegate_, DispatchEvent(_))
@@ -825,7 +825,7 @@ index 81316c3..1d1c9b1 100644
        .WillOnce(CloneEvent(&event3));
  
    // Send two axis events.
-@@ -727,7 +760,7 @@ TEST_F(WaylandPointerTest, FlingHorizontal) {
+@@ -821,7 +854,7 @@ TEST_F(WaylandPointerTest, FlingHorizontal) {
    ASSERT_TRUE(event2);
    ASSERT_TRUE(event2->IsScrollEvent());
  
@@ -834,7 +834,7 @@ index 81316c3..1d1c9b1 100644
    ASSERT_TRUE(event3);
    ASSERT_TRUE(event3->IsScrollEvent());
    auto* scroll_event = event3->AsScrollEvent();
-@@ -747,9 +780,10 @@ TEST_F(WaylandPointerTest, FlingCancel) {
+@@ -841,9 +874,10 @@ TEST_F(WaylandPointerTest, FlingCancel) {
    SendRightButtonPress();
    std::unique_ptr<Event> event1, event2, event3, event4, event5;
    EXPECT_CALL(delegate_, DispatchEvent(_))
@@ -846,7 +846,7 @@ index 81316c3..1d1c9b1 100644
        .WillOnce(CloneEvent(&event3))
        .WillOnce(CloneEvent(&event4))
        .WillOnce(CloneEvent(&event5));
-@@ -792,7 +826,7 @@ TEST_F(WaylandPointerTest, FlingCancel) {
+@@ -886,7 +920,7 @@ TEST_F(WaylandPointerTest, FlingCancel) {
    ASSERT_TRUE(event2->IsScrollEvent());
    EXPECT_EQ(EventType::kScroll, event2->type());
  
@@ -855,7 +855,7 @@ index 81316c3..1d1c9b1 100644
    ASSERT_TRUE(event3);
    ASSERT_TRUE(event3->IsScrollEvent());
    auto* fling_start_event = event3->AsScrollEvent();
-@@ -802,7 +836,7 @@ TEST_F(WaylandPointerTest, FlingCancel) {
+@@ -896,7 +930,7 @@ TEST_F(WaylandPointerTest, FlingCancel) {
    EXPECT_EQ(0.0f, fling_start_event->x_offset_ordinal());
    EXPECT_GT(0.0f, fling_start_event->y_offset_ordinal());
  
@@ -864,7 +864,7 @@ index 81316c3..1d1c9b1 100644
    ASSERT_TRUE(event4);
    ASSERT_TRUE(event4->IsScrollEvent());
    auto* fling_cancel_event = event4->AsScrollEvent();
-@@ -813,7 +847,7 @@ TEST_F(WaylandPointerTest, FlingCancel) {
+@@ -907,7 +941,7 @@ TEST_F(WaylandPointerTest, FlingCancel) {
    EXPECT_EQ(0.0f, fling_cancel_event->x_offset_ordinal());
    EXPECT_EQ(0.0f, fling_cancel_event->y_offset_ordinal());
  
@@ -873,7 +873,7 @@ index 81316c3..1d1c9b1 100644
    ASSERT_TRUE(event5);
    ASSERT_TRUE(event5);
    EXPECT_EQ(EventType::kScroll, event5->type());
-@@ -826,9 +860,10 @@ TEST_F(WaylandPointerTest, FlingDiagonal) {
+@@ -920,9 +954,10 @@ TEST_F(WaylandPointerTest, FlingDiagonal) {
  
    std::unique_ptr<Event> event1, event2, event3;
    EXPECT_CALL(delegate_, DispatchEvent(_))
@@ -885,7 +885,7 @@ index 81316c3..1d1c9b1 100644
        .WillOnce(CloneEvent(&event3));
  
    // Send two axis events that notify scrolls both in vertical and horizontal.
-@@ -854,7 +889,7 @@ TEST_F(WaylandPointerTest, FlingDiagonal) {
+@@ -948,7 +983,7 @@ TEST_F(WaylandPointerTest, FlingDiagonal) {
    ASSERT_TRUE(event2);
    ASSERT_TRUE(event2->IsScrollEvent());
  
@@ -894,7 +894,7 @@ index 81316c3..1d1c9b1 100644
    ASSERT_TRUE(event3);
    ASSERT_TRUE(event3->IsScrollEvent());
    auto* scroll_event = event3->AsScrollEvent();
-@@ -882,13 +917,14 @@ TEST_F(WaylandPointerTest, FlingVelocityWithoutLeadingAxis) {
+@@ -976,13 +1011,14 @@ TEST_F(WaylandPointerTest, FlingVelocityWithoutLeadingAxis) {
  
    std::unique_ptr<Event> event;
    EXPECT_CALL(delegate_, DispatchEvent(_))
@@ -911,7 +911,7 @@ index 81316c3..1d1c9b1 100644
    ASSERT_TRUE(event);
    ASSERT_TRUE(event->IsScrollEvent());
    auto* scroll_event = event->AsScrollEvent();
-@@ -904,7 +940,7 @@ TEST_F(WaylandPointerTest, FlingVelocityWithoutLeadingAxis) {
+@@ -998,7 +1034,7 @@ TEST_F(WaylandPointerTest, FlingVelocityWithoutLeadingAxis) {
  TEST_F(WaylandPointerTest, FrameTargetUseAfterFreeOnSyncWindowClose) {
    SendEnter(50, 50);
  
@@ -920,7 +920,7 @@ index 81316c3..1d1c9b1 100644
    // sets is_fling_active_=true so the next finger-scroll frame will queue 2
    // events (FlingCancel + Scroll).
    SendAxisStopEvents();
-@@ -943,8 +979,9 @@ TEST_F(WaylandPointerTest, FlingVelocityWithSingleLeadingAxis) {
+@@ -1037,8 +1073,9 @@ TEST_F(WaylandPointerTest, FlingVelocityWithSingleLeadingAxis) {
  
    std::unique_ptr<Event> event1, event2;
    EXPECT_CALL(delegate_, DispatchEvent(_))

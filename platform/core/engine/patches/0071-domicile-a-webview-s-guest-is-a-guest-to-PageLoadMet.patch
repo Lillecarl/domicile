@@ -16,10 +16,10 @@ The observer now skips a domicile::WebViewGuest the same way.
  2 files changed, 10 insertions(+)
 
 diff --git a/chrome/browser/performance_manager/BUILD.gn b/chrome/browser/performance_manager/BUILD.gn
-index 04af56a..3a663e6 100644
+index 88d92f0..ed1c81e 100644
 --- a/chrome/browser/performance_manager/BUILD.gn
 +++ b/chrome/browser/performance_manager/BUILD.gn
-@@ -172,6 +172,7 @@ source_set("impl") {
+@@ -173,6 +173,7 @@ source_set("impl") {
      "//chrome/browser/ui/browser_window",
      "//chrome/common:buildflags",
      "//chrome/common:chrome_features",
@@ -28,18 +28,18 @@ index 04af56a..3a663e6 100644
      "//components/guest_view/browser",
      "//components/guest_view/buildflags",
 diff --git a/chrome/browser/performance_manager/observers/page_load_metrics_observer.cc b/chrome/browser/performance_manager/observers/page_load_metrics_observer.cc
-index 861a63c..8c350a8 100644
+index e81ac24..2b4ecfe 100644
 --- a/chrome/browser/performance_manager/observers/page_load_metrics_observer.cc
 +++ b/chrome/browser/performance_manager/observers/page_load_metrics_observer.cc
-@@ -7,6 +7,7 @@
- #include "base/metrics/histogram_functions.h"
- #include "build/build_config.h"
- #include "chrome/browser/preloading/prefetch/no_state_prefetch/no_state_prefetch_manager_factory.h"
+@@ -4,6 +4,7 @@
+ 
+ #include "chrome/browser/performance_manager/observers/page_load_metrics_observer.h"
+ 
 +#include "components/domicile/browser/web_view_guest.h"
  #include "components/guest_view/buildflags/buildflags.h"
- #include "components/no_state_prefetch/browser/no_state_prefetch_manager.h"
  #include "components/performance_manager/public/performance_manager.h"
-@@ -293,6 +294,14 @@ void PageLoadMetricsWebContentsObserver::DidFinishNavigation(
+ #include "content/public/browser/navigation_handle.h"
+@@ -163,6 +164,14 @@ void PageLoadMetricsWebContentsObserver::DidFinishNavigation(
    }
  #endif
  

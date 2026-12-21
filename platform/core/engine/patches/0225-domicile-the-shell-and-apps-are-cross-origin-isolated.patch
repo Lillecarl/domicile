@@ -28,7 +28,7 @@ job builds it on `crux`.
  5 files changed, 38 insertions(+)
 
 diff --git a/chrome/browser/chrome_content_browser_client.cc b/chrome/browser/chrome_content_browser_client.cc
-index 1585871..959b9cd 100644
+index 9313233..fd36f7e 100644
 --- a/chrome/browser/chrome_content_browser_client.cc
 +++ b/chrome/browser/chrome_content_browser_client.cc
 @@ -8,6 +8,7 @@
@@ -39,7 +39,7 @@ index 1585871..959b9cd 100644
  #include "components/domicile/browser/shell_source.h"
  #include "components/domicile/browser/shell_url_loader_factory.h"
  #include "components/domicile/common/domicile_scheme.h"
-@@ -6660,6 +6661,15 @@ bool ChromeContentBrowserClient::MayGuestLoadUnsafeScheme(
+@@ -6775,6 +6776,15 @@ bool ChromeContentBrowserClient::MayGuestLoadUnsafeScheme(
    return domicile::MayElectronPageLoad(guest, url);
  }
  
@@ -56,10 +56,10 @@ index 1585871..959b9cd 100644
  ChromeContentBrowserClient::CreateNonNetworkNavigationURLLoaderFactory(
      const std::string& scheme,
 diff --git a/chrome/browser/chrome_content_browser_client.h b/chrome/browser/chrome_content_browser_client.h
-index eb551ef..2b220d3 100644
+index 9de400e..34084fc 100644
 --- a/chrome/browser/chrome_content_browser_client.h
 +++ b/chrome/browser/chrome_content_browser_client.h
-@@ -712,6 +712,8 @@ class ChromeContentBrowserClient : public content::ContentBrowserClient {
+@@ -717,6 +717,8 @@ class ChromeContentBrowserClient : public content::ContentBrowserClient {
        content::FrameTreeNodeId frame_tree_node_id) override;
    bool MayGuestLoadUnsafeScheme(content::WebContents* guest,
                                   const GURL& url) override;
@@ -69,10 +69,10 @@ index eb551ef..2b220d3 100644
    CreateNonNetworkNavigationURLLoaderFactory(
        const std::string& scheme,
 diff --git a/content/browser/renderer_host/navigation_request.cc b/content/browser/renderer_host/navigation_request.cc
-index 6fec801..7fb104d 100644
+index 8f8a885..7d62be7 100644
 --- a/content/browser/renderer_host/navigation_request.cc
 +++ b/content/browser/renderer_host/navigation_request.cc
-@@ -13032,6 +13032,17 @@ NavigationRequest::ComputeCrossOriginIsolationKey() {
+@@ -13045,6 +13045,17 @@ NavigationRequest::ComputeCrossOriginIsolationKey() {
      return std::nullopt;
    }
  
@@ -91,10 +91,10 @@ index 6fec801..7fb104d 100644
    // empty CrossOriginIsolationKey.
    // TODO(crbug.com/342365083): Use a CrossOriginIsolationKey when the
 diff --git a/content/public/browser/content_browser_client.cc b/content/public/browser/content_browser_client.cc
-index a2671fc..631bfe0 100644
+index 254a261..7c4d650 100644
 --- a/content/public/browser/content_browser_client.cc
 +++ b/content/public/browser/content_browser_client.cc
-@@ -1794,6 +1794,12 @@ bool ContentBrowserClient::MayGuestLoadUnsafeScheme(WebContents* guest,
+@@ -1820,6 +1820,12 @@ bool ContentBrowserClient::MayGuestLoadUnsafeScheme(WebContents* guest,
    return false;
  }
  
@@ -108,10 +108,10 @@ index a2671fc..631bfe0 100644
  bool ContentBrowserClient::IsContentSchemeURLNavigationAllowed(
      const GURL& url) {
 diff --git a/content/public/browser/content_browser_client.h b/content/public/browser/content_browser_client.h
-index ed0247e..6044660 100644
+index 702ceff..99da791 100644
 --- a/content/public/browser/content_browser_client.h
 +++ b/content/public/browser/content_browser_client.h
-@@ -3012,6 +3012,15 @@ class CONTENT_EXPORT ContentBrowserClient {
+@@ -3079,6 +3079,15 @@ class CONTENT_EXPORT ContentBrowserClient {
    // schemes only (see NavigationControllerImpl). By default, false.
    virtual bool MayGuestLoadUnsafeScheme(WebContents* guest, const GURL& url);
  

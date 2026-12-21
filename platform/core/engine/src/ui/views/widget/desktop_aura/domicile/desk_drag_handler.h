@@ -13,6 +13,7 @@
 #include "base/memory/weak_ptr.h"
 #include "ui/compositor/layer_delegate.h"
 #include "ui/events/event_handler.h"
+#include "ui/events/pointer_details.h"
 #include "ui/gfx/geometry/vector2d.h"
 #include "ui/gfx/image/image_skia.h"
 #include "ui/platform_window/wm/wm_drag_handler.h"
@@ -59,6 +60,7 @@ class DeskDragHandler : public ui::WmDragHandler,
   bool StartDrag(const ui::OSExchangeData& data,
                  int operations,
                  ui::mojom::DragEventSource source,
+                 std::optional<ui::PointerId> touch_id,
                  gfx::NativeCursor cursor,
                  bool can_grab_pointer,
                  base::OnceClosure drag_started_callback,

@@ -380,7 +380,7 @@ index eb4ddb3..02ffd96 100644
    return nullptr;
  }
 diff --git a/ui/ozone/public/ozone_platform.h b/ui/ozone/public/ozone_platform.h
-index 616fc97..0c191a3 100644
+index bfb757f..9a4304a 100644
 --- a/ui/ozone/public/ozone_platform.h
 +++ b/ui/ozone/public/ozone_platform.h
 @@ -8,6 +8,7 @@
@@ -391,7 +391,7 @@ index 616fc97..0c191a3 100644
  #include <string>
  #include <vector>
  
-@@ -429,6 +430,11 @@ class COMPONENT_EXPORT(OZONE) OzonePlatform {
+@@ -434,6 +435,11 @@ class COMPONENT_EXPORT(OZONE) OzonePlatform {
    // names a monitor with no EDID name after it. Empty on every platform but
    // DRM, which alone has connectors.
    virtual base::flat_map<int64_t, std::string> GetDomicileConnectors() const;

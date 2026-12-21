@@ -144,7 +144,7 @@ index 410ebdc..e44d0c5 100644
    // And after event_factory_ozone_ for the same kind of reason: it observes
    // that event source for as long as it lives. And after modeset_, which it
 diff --git a/ui/ozone/public/ozone_platform.h b/ui/ozone/public/ozone_platform.h
-index 5b478f5..4c61307 100644
+index 5b80181..2baad4e 100644
 --- a/ui/ozone/public/ozone_platform.h
 +++ b/ui/ozone/public/ozone_platform.h
 @@ -19,6 +19,7 @@
@@ -155,7 +155,7 @@ index 5b478f5..4c61307 100644
  #include "ui/gfx/buffer_types.h"
  #include "ui/gfx/geometry/point.h"
  #include "ui/gfx/native_ui_types.h"
-@@ -353,6 +354,26 @@ class COMPONENT_EXPORT(OZONE) OzonePlatform {
+@@ -358,6 +359,26 @@ class COMPONENT_EXPORT(OZONE) OzonePlatform {
    // to lay out. See `DomicileDisplayLayout` above.
    virtual void SetDomicileDisplayLayout(
        const std::vector<DomicileDisplayLayout>& layout) {}

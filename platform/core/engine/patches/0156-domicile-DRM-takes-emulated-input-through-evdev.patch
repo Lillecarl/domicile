@@ -101,10 +101,10 @@ index c11d72f..2bd62e5 100644
    PlatformProperties platform_properties_;
  
 diff --git a/ui/ozone/public/ozone_platform.h b/ui/ozone/public/ozone_platform.h
-index 8920064..45682d3 100644
+index 630ff2d..c7af477 100644
 --- a/ui/ozone/public/ozone_platform.h
 +++ b/ui/ozone/public/ozone_platform.h
-@@ -456,8 +456,8 @@ class COMPONENT_EXPORT(OZONE) OzonePlatform {
+@@ -461,8 +461,8 @@ class COMPONENT_EXPORT(OZONE) OzonePlatform {
    // the host session's.
    virtual void SetDomicileWhitePoint(const DomicileWhitePoint& white_point) {}
    // DOMICILE: emulated input for the desk host, which it hears as it hears

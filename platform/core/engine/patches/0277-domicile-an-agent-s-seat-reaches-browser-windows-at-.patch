@@ -28,10 +28,10 @@ it needs are //content's:
  3 files changed, 10 insertions(+)
 
 diff --git a/content/browser/BUILD.gn b/content/browser/BUILD.gn
-index d7f1186..bdf196d 100644
+index 90eda46..7d78f1a 100644
 --- a/content/browser/BUILD.gn
 +++ b/content/browser/BUILD.gn
-@@ -966,6 +966,8 @@ source_set("browser") {
+@@ -978,6 +978,8 @@ source_set("browser") {
      "dom_storage/dom_storage_context_wrapper.h",
      "dom_storage/session_storage_namespace_handle_impl.cc",
      "dom_storage/session_storage_namespace_handle_impl.h",
@@ -41,10 +41,10 @@ index d7f1186..bdf196d 100644
      "domicile/domicile_desk.cc",
      "domicile/domicile_desk.h",
 diff --git a/content/browser/renderer_host/render_widget_host_impl.cc b/content/browser/renderer_host/render_widget_host_impl.cc
-index fd39de9..655fa2e 100644
+index 176223b..c4d7a01 100644
 --- a/content/browser/renderer_host/render_widget_host_impl.cc
 +++ b/content/browser/renderer_host/render_widget_host_impl.cc
-@@ -70,6 +70,7 @@
+@@ -73,6 +73,7 @@
  #include "content/browser/browser_main_loop.h"
  #include "content/browser/compositor/surface_utils.h"
  #include "content/browser/devtools/devtools_instrumentation.h"
@@ -52,9 +52,9 @@ index fd39de9..655fa2e 100644
  #include "content/browser/file_system/browser_file_system_helper.h"
  #include "content/browser/gpu/compositor_util.h"
  #include "content/browser/renderer_host/agent_scheduling_group_host.h"
-@@ -3567,6 +3568,12 @@ void RenderWidgetHostImpl::StartDragging(
-     }
+@@ -3849,6 +3850,12 @@ void RenderWidgetHostImpl::StartDragging(
    }
+ #endif  // BUILDFLAG(IS_CHROMEOS)
  
 +  // domicile: a drag an agent's press started is the agent's, carried over
 +  // the pages under its own pointer. The platform's would grab the user's.
@@ -66,7 +66,7 @@ index fd39de9..655fa2e 100644
      bool intercepted = false;
      devtools_instrumentation::WillStartDragging(
 diff --git a/content/public/browser/BUILD.gn b/content/public/browser/BUILD.gn
-index d0b50ae..35b5c5b 100644
+index d40af6c..d02fd70 100644
 --- a/content/public/browser/BUILD.gn
 +++ b/content/public/browser/BUILD.gn
 @@ -168,6 +168,7 @@ source_set("browser_sources") {

@@ -20,10 +20,10 @@ job builds it on `crux`.
  2 files changed, 11 insertions(+), 2 deletions(-)
 
 diff --git a/chrome/browser/performance_manager/BUILD.gn b/chrome/browser/performance_manager/BUILD.gn
-index 3a663e6..45b18f9 100644
+index ed1c81e..e4bbd05 100644
 --- a/chrome/browser/performance_manager/BUILD.gn
 +++ b/chrome/browser/performance_manager/BUILD.gn
-@@ -172,6 +172,7 @@ source_set("impl") {
+@@ -173,6 +173,7 @@ source_set("impl") {
      "//chrome/browser/ui/browser_window",
      "//chrome/common:buildflags",
      "//chrome/common:chrome_features",
@@ -32,7 +32,7 @@ index 3a663e6..45b18f9 100644
      "//components/favicon/content",
      "//components/guest_view/browser",
 diff --git a/chrome/browser/performance_manager/user_tuning/battery_saver_mode_manager.cc b/chrome/browser/performance_manager/user_tuning/battery_saver_mode_manager.cc
-index 8351c64..1921437 100644
+index 40bd7e2..c3045bd 100644
 --- a/chrome/browser/performance_manager/user_tuning/battery_saver_mode_manager.cc
 +++ b/chrome/browser/performance_manager/user_tuning/battery_saver_mode_manager.cc
 @@ -22,6 +22,7 @@

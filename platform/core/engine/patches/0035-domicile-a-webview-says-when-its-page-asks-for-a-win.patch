@@ -56,10 +56,10 @@ the shell opens for it -- runs on `crux` with the rest of the engine job.
  3 files changed, 5 insertions(+)
 
 diff --git a/third_party/blink/renderer/bindings/generated_in_core.gni b/third_party/blink/renderer/bindings/generated_in_core.gni
-index bf2a1dc..4ff6da2 100644
+index d97081c..a7bd9fc 100644
 --- a/third_party/blink/renderer/bindings/generated_in_core.gni
 +++ b/third_party/blink/renderer/bindings/generated_in_core.gni
-@@ -1216,6 +1216,8 @@ generated_interface_sources_in_core = [
+@@ -1218,6 +1218,8 @@ generated_interface_sources_in_core = [
    "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_html_app_element.h",
    "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_html_web_view_element.cc",
    "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_html_web_view_element.h",
@@ -69,10 +69,10 @@ index bf2a1dc..4ff6da2 100644
    "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_html_geolocation_element.h",
    "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_html_head_element.cc",
 diff --git a/third_party/blink/renderer/bindings/idl_in_core.gni b/third_party/blink/renderer/bindings/idl_in_core.gni
-index 502fe67..717cf36 100644
+index c552648..f0c9e63 100644
 --- a/third_party/blink/renderer/bindings/idl_in_core.gni
 +++ b/third_party/blink/renderer/bindings/idl_in_core.gni
-@@ -462,6 +462,7 @@ static_idl_files_in_core = [
+@@ -460,6 +460,7 @@ static_idl_files_in_core = [
    "//third_party/blink/renderer/core/html/html_frame_set_element.idl",
    "//third_party/blink/renderer/core/html/domicile/html_app_element.idl",
    "//third_party/blink/renderer/core/html/domicile/html_web_view_element.idl",
@@ -81,10 +81,10 @@ index 502fe67..717cf36 100644
    "//third_party/blink/renderer/core/html/html_head_element.idl",
    "//third_party/blink/renderer/core/html/html_heading_element.idl",
 diff --git a/third_party/blink/renderer/core/html/build.gni b/third_party/blink/renderer/core/html/build.gni
-index 8e171b7..7dd09ef 100644
+index a449e74..16cd793 100644
 --- a/third_party/blink/renderer/core/html/build.gni
 +++ b/third_party/blink/renderer/core/html/build.gni
-@@ -98,6 +98,8 @@ blink_core_sources_html = [
+@@ -96,6 +96,8 @@ blink_core_sources_html = [
    "document_all_name_collection.h",
    "document_name_collection.cc",
    "document_name_collection.h",

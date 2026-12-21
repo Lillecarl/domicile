@@ -53,10 +53,10 @@ New files are untracked and live in the series' src/.
  11 files changed, 73 insertions(+), 4 deletions(-)
 
 diff --git a/extensions/renderer/dispatcher.cc b/extensions/renderer/dispatcher.cc
-index cb9f5c0..d2f450d 100644
+index 5bd1450..71ae043 100644
 --- a/extensions/renderer/dispatcher.cc
 +++ b/extensions/renderer/dispatcher.cc
-@@ -1463,7 +1463,16 @@ void Dispatcher::EnableCustomElementAllowlist() {
+@@ -1493,7 +1493,16 @@ void Dispatcher::EnableCustomElementAllowlist() {
    blink::WebCustomElement::AddEmbedderCustomElementName("appview");
  #endif
    blink::WebCustomElement::AddEmbedderCustomElementName("extensionoptions");
@@ -75,10 +75,10 @@ index cb9f5c0..d2f450d 100644
      api_provider->EnableCustomElementAllowlist();
    }
 diff --git a/third_party/blink/renderer/bindings/generated_in_core.gni b/third_party/blink/renderer/bindings/generated_in_core.gni
-index 2f00ab0..bf2a1dc 100644
+index 482a27d..d97081c 100644
 --- a/third_party/blink/renderer/bindings/generated_in_core.gni
 +++ b/third_party/blink/renderer/bindings/generated_in_core.gni
-@@ -1212,6 +1212,10 @@ generated_interface_sources_in_core = [
+@@ -1214,6 +1214,10 @@ generated_interface_sources_in_core = [
    "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_html_frame_element.h",
    "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_html_frame_set_element.cc",
    "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_html_frame_set_element.h",
@@ -90,10 +90,10 @@ index 2f00ab0..bf2a1dc 100644
    "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_html_geolocation_element.h",
    "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_html_head_element.cc",
 diff --git a/third_party/blink/renderer/bindings/idl_in_core.gni b/third_party/blink/renderer/bindings/idl_in_core.gni
-index f994e76..502fe67 100644
+index 1395b36..c552648 100644
 --- a/third_party/blink/renderer/bindings/idl_in_core.gni
 +++ b/third_party/blink/renderer/bindings/idl_in_core.gni
-@@ -460,6 +460,8 @@ static_idl_files_in_core = [
+@@ -458,6 +458,8 @@ static_idl_files_in_core = [
    "//third_party/blink/renderer/core/html/html_font_element.idl",
    "//third_party/blink/renderer/core/html/html_frame_element.idl",
    "//third_party/blink/renderer/core/html/html_frame_set_element.idl",
@@ -103,10 +103,10 @@ index f994e76..502fe67 100644
    "//third_party/blink/renderer/core/html/html_head_element.idl",
    "//third_party/blink/renderer/core/html/html_heading_element.idl",
 diff --git a/third_party/blink/renderer/core/css/resolver/style_adjuster.cc b/third_party/blink/renderer/core/css/resolver/style_adjuster.cc
-index ee79300..2f0ec46 100644
+index 8b89325..b9ba34e 100644
 --- a/third_party/blink/renderer/core/css/resolver/style_adjuster.cc
 +++ b/third_party/blink/renderer/core/css/resolver/style_adjuster.cc
-@@ -1732,11 +1732,20 @@ StyleAdjuster::ElementTypeForCache StyleAdjuster::GetElementTypeCacheKey(
+@@ -1884,11 +1884,20 @@ StyleAdjuster::ElementTypeForCache StyleAdjuster::GetElementTypeCacheKey(
      case ElementType::kHTMLIFrameElement:
      case ElementType::kHTMLFencedFrameElement:
      case ElementType::kHTMLPersistentWidgetElement:
@@ -128,10 +128,10 @@ index ee79300..2f0ec46 100644
        // Special handling of position.
        return {element.GetElementType()};
 diff --git a/third_party/blink/renderer/core/html/build.gni b/third_party/blink/renderer/core/html/build.gni
-index 5547cde..8e171b7 100644
+index 6272e96..a449e74 100644
 --- a/third_party/blink/renderer/core/html/build.gni
 +++ b/third_party/blink/renderer/core/html/build.gni
-@@ -98,6 +98,12 @@ blink_core_sources_html = [
+@@ -96,6 +96,12 @@ blink_core_sources_html = [
    "document_all_name_collection.h",
    "document_name_collection.cc",
    "document_name_collection.h",
@@ -145,7 +145,7 @@ index 5547cde..8e171b7 100644
    "fenced_frame/fence.h",
    "fenced_frame/fenced_frame_config.cc",
 diff --git a/third_party/blink/renderer/core/html/html_attribute_names.json5 b/third_party/blink/renderer/core/html/html_attribute_names.json5
-index bf29267..783a295 100644
+index ede0ce6..576f55d 100644
 --- a/third_party/blink/renderer/core/html/html_attribute_names.json5
 +++ b/third_party/blink/renderer/core/html/html_attribute_names.json5
 @@ -21,6 +21,7 @@
@@ -210,7 +210,7 @@ index 93ddab8..fd10b64 100644
        name: "xmp",
        interfaceName: "HTMLPreElement",
 diff --git a/third_party/blink/renderer/core/html/resources/html.css b/third_party/blink/renderer/core/html/resources/html.css
-index dc71427..b90a51e 100644
+index 181168f..28893d4 100644
 --- a/third_party/blink/renderer/core/html/resources/html.css
 +++ b/third_party/blink/renderer/core/html/resources/html.css
 @@ -188,7 +188,9 @@ video, canvas, img {
@@ -224,7 +224,7 @@ index dc71427..b90a51e 100644
     overflow: clip !important;
     overflow-clip-margin: content-box !important;
  }
-@@ -1969,6 +1971,17 @@ iframe {
+@@ -2019,6 +2021,17 @@ iframe {
      border: 2px inset
  }
  
@@ -255,7 +255,7 @@ index 9566d34..402e9cb 100644
    }
  }
 diff --git a/third_party/blink/renderer/platform/graphics/paint/display_item.h b/third_party/blink/renderer/platform/graphics/paint/display_item.h
-index fe4a5a8..f79c414 100644
+index de83b1c..e46ae25 100644
 --- a/third_party/blink/renderer/platform/graphics/paint/display_item.h
 +++ b/third_party/blink/renderer/platform/graphics/paint/display_item.h
 @@ -105,7 +105,9 @@ class PLATFORM_EXPORT DisplayItem {

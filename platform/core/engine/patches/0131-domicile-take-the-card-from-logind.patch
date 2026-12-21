@@ -41,10 +41,10 @@ covers the skipped flip.
  12 files changed, 126 insertions(+), 133 deletions(-)
 
 diff --git a/base/threading/thread_restrictions.h b/base/threading/thread_restrictions.h
-index 2fab04e..6bfa21b 100644
+index 9922b0b..0dea3b5 100644
 --- a/base/threading/thread_restrictions.h
 +++ b/base/threading/thread_restrictions.h
-@@ -443,6 +443,7 @@ class FuchsiaPerfettoProducerConnector;
+@@ -444,6 +444,7 @@ class FuchsiaPerfettoProducerConnector;
  namespace ui {
  class DrmThreadProxy;
  class DrmDisplayHostManager;
@@ -52,14 +52,14 @@ index 2fab04e..6bfa21b 100644
  class ScopedAllowBlockingForGbmSurface;
  class SelectFileDialogLinux;
  class WindowResizeHelperMac;
-@@ -900,6 +901,7 @@ class BASE_EXPORT
+@@ -903,6 +904,7 @@ class BASE_EXPORT
    friend class mojo::core::ipcz_driver::MojoTrap;
    friend class net::NetworkConfigWatcherAppleThread;
    friend class ::tracing::EmergencyTraceFinalisationCoordinator;
 +  friend class ui::DrmLogindSession;  // Domicile: waits on logind for a card.
    friend class ui::DrmThreadProxy;
+   friend class viz::GpuLogMessageManager;
    friend class vr::VrShell;
- 
 diff --git a/ui/ozone/platform/drm/BUILD.gn b/ui/ozone/platform/drm/BUILD.gn
 index af8699b..226cb25 100644
 --- a/ui/ozone/platform/drm/BUILD.gn

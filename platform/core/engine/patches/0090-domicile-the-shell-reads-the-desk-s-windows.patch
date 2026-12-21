@@ -20,10 +20,10 @@ job builds it on `crux`.
  2 files changed, 3 insertions(+)
 
 diff --git a/third_party/blink/renderer/bindings/generated_in_modules.gni b/third_party/blink/renderer/bindings/generated_in_modules.gni
-index 58a619e..dd62232 100644
+index 7eaf217..2bd6728 100644
 --- a/third_party/blink/renderer/bindings/generated_in_modules.gni
 +++ b/third_party/blink/renderer/bindings/generated_in_modules.gni
-@@ -2428,6 +2428,8 @@ generated_interface_sources_in_modules = [
+@@ -2432,6 +2432,8 @@ generated_interface_sources_in_modules = [
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_tray_event.h",
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_tray_item.cc",
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_tray_item.h",
@@ -33,10 +33,10 @@ index 58a619e..dd62232 100644
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_notification.h",
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_notification_action.cc",
 diff --git a/third_party/blink/renderer/bindings/idl_in_modules.gni b/third_party/blink/renderer/bindings/idl_in_modules.gni
-index 51ad830..57b2b17 100644
+index f8ec48d..a5148e8 100644
 --- a/third_party/blink/renderer/bindings/idl_in_modules.gni
 +++ b/third_party/blink/renderer/bindings/idl_in_modules.gni
-@@ -327,6 +327,7 @@ static_idl_files_in_modules = [
+@@ -324,6 +324,7 @@ static_idl_files_in_modules = [
    "//third_party/blink/renderer/modules/domicile/domicile_tray_event.idl",
    "//third_party/blink/renderer/modules/domicile/domicile_tray_event_init.idl",
    "//third_party/blink/renderer/modules/domicile/domicile_tray_item.idl",

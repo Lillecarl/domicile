@@ -29,10 +29,10 @@ job builds it on `crux`.
  4 files changed, 97 insertions(+), 8 deletions(-)
 
 diff --git a/ui/ozone/platform/headless/BUILD.gn b/ui/ozone/platform/headless/BUILD.gn
-index 6753eda..f64dd43 100644
+index d543981..80ad540 100644
 --- a/ui/ozone/platform/headless/BUILD.gn
 +++ b/ui/ozone/platform/headless/BUILD.gn
-@@ -10,6 +10,8 @@ source_set("headless") {
+@@ -19,6 +19,8 @@ source_set("headless") {
    sources = [
      "client_native_pixmap_factory_headless.cc",
      "client_native_pixmap_factory_headless.h",
@@ -41,7 +41,7 @@ index 6753eda..f64dd43 100644
      "headless_screen.cc",
      "headless_screen.h",
      "headless_surface_factory.cc",
-@@ -41,6 +43,7 @@ source_set("headless") {
+@@ -53,6 +55,7 @@ source_set("headless") {
      "//ui/events",
      "//ui/events/ozone/layout",
      "//ui/events/platform",
@@ -49,7 +49,7 @@ index 6753eda..f64dd43 100644
      "//ui/gfx/geometry",
      "//ui/gl",
      "//ui/ozone:ozone_base",
-@@ -81,6 +84,7 @@ source_set("headless_unittests") {
+@@ -93,6 +96,7 @@ source_set("headless_unittests") {
    testonly = true
    sources = [
      "headless_surface_factory_unittest.cc",
@@ -105,7 +105,7 @@ index 2dfb61f..d652977 100644
    void CreateDisplayList();
  
 diff --git a/ui/ozone/platform/headless/ozone_platform_headless.cc b/ui/ozone/platform/headless/ozone_platform_headless.cc
-index c7262e6..7ff87c2 100644
+index c11e90f..0ae72de 100644
 --- a/ui/ozone/platform/headless/ozone_platform_headless.cc
 +++ b/ui/ozone/platform/headless/ozone_platform_headless.cc
 @@ -5,9 +5,14 @@
@@ -123,18 +123,19 @@ index c7262e6..7ff87c2 100644
  #include "base/no_destructor.h"
  #include "build/build_config.h"
  #include "build/chromecast_buildflags.h"
-@@ -17,8 +22,10 @@
+@@ -17,9 +22,11 @@
  #include "ui/events/ozone/layout/keyboard_layout_engine_manager.h"
  #include "ui/events/ozone/layout/stub/stub_keyboard_layout_engine.h"
  #include "ui/events/platform/platform_event_source.h"
 +#include "ui/gfx/display_color_spaces.h"
  #include "ui/ozone/common/bitmap_cursor_factory.h"
  #include "ui/ozone/common/stub_overlay_manager.h"
+ #include "ui/ozone/platform/headless/buildflags.h"
 +#include "ui/ozone/platform/headless/domicile/headless_desk.h"
  #include "ui/ozone/platform/headless/headless_screen.h"
  #include "ui/ozone/platform/headless/headless_surface_factory.h"
  #include "ui/ozone/platform/headless/headless_window.h"
-@@ -87,13 +94,6 @@ class OzonePlatformHeadlessImpl : public OzonePlatformHeadless {
+@@ -88,13 +95,6 @@ class OzonePlatformHeadlessImpl : public OzonePlatformHeadless {
    GpuPlatformSupportHost* GetGpuPlatformSupportHost() override {
      return gpu_platform_support_host_.get();
    }
@@ -147,8 +148,8 @@ index c7262e6..7ff87c2 100644
 -  }
    bool IsNativePixmapConfigSupported(viz::SharedImageFormat format,
                                       gfx::BufferUsage usage) const override {
- #if BUILDFLAG(IS_LINUX)
-@@ -127,7 +127,40 @@ class OzonePlatformHeadlessImpl : public OzonePlatformHeadless {
+ #if BUILDFLAG(USE_HEADLESS_GBM)
+@@ -128,7 +128,40 @@ class OzonePlatformHeadlessImpl : public OzonePlatformHeadless {
    std::unique_ptr<PlatformScreen> CreateScreen() override {
      return std::make_unique<HeadlessScreen>();
    }
@@ -190,7 +191,7 @@ index c7262e6..7ff87c2 100644
    std::unique_ptr<InputMethod> CreateInputMethod(
        ImeKeyEventDispatcher* ime_key_event_dispatcher,
        gfx::AcceleratedWidget widget) override {
-@@ -147,6 +180,12 @@ class OzonePlatformHeadlessImpl : public OzonePlatformHeadless {
+@@ -148,6 +181,12 @@ class OzonePlatformHeadlessImpl : public OzonePlatformHeadless {
  #endif
  
    bool InitializeUI(const InitParams& params) override {
@@ -203,7 +204,7 @@ index c7262e6..7ff87c2 100644
      window_manager_ = std::make_unique<HeadlessWindowManager>();
      surface_factory_ = std::make_unique<HeadlessSurfaceFactory>(file_path_);
      // This unbreaks tests that create their own.
-@@ -175,6 +214,18 @@ class OzonePlatformHeadlessImpl : public OzonePlatformHeadless {
+@@ -176,6 +215,18 @@ class OzonePlatformHeadlessImpl : public OzonePlatformHeadless {
    }
  
   private:
@@ -222,7 +223,7 @@ index c7262e6..7ff87c2 100644
    std::unique_ptr<KeyboardLayoutEngine> keyboard_layout_engine_;
    std::unique_ptr<HeadlessWindowManager> window_manager_;
    std::unique_ptr<HeadlessSurfaceFactory> surface_factory_;
-@@ -187,6 +238,13 @@ class OzonePlatformHeadlessImpl : public OzonePlatformHeadless {
+@@ -188,6 +239,13 @@ class OzonePlatformHeadlessImpl : public OzonePlatformHeadless {
    std::unique_ptr<PlatformGLEGLUtility> gl_egl_utility_;
  #endif
    base::FilePath file_path_;

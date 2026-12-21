@@ -102,26 +102,26 @@ index e662274..7476a7a 100644
            output =
                "$_output_dir/${_output_locale}${_gender_suffix}.lproj/locale.pak"
 diff --git a/ui/base/resource/resource_bundle.cc b/ui/base/resource/resource_bundle.cc
-index 72db488..63ad09a 100644
+index 02998be..0b83089 100644
 --- a/ui/base/resource/resource_bundle.cc
 +++ b/ui/base/resource/resource_bundle.cc
-@@ -654,6 +654,19 @@ bool ResourceBundle::LoadLocaleResources(
+@@ -626,6 +626,19 @@ bool ResourceBundle::LoadLocaleResources(const base::i18n::LanguageTag& locale,
    }
  
    locale_resources_data_.push_back(std::move(data_pack));
 +
 +  // Every locale but en-US carries only the strings a desk can show (see
-+  // //components/domicile/locales), so en-US answers for the rest. An
-+  // overridden pak is a test's whole locale, with nothing to fall back to.
-+  if (app_locale != "en-US" && GetOverriddenPakPath().empty()) {
++  // //components/domicile/locales), so en-US answers for the rest. A test's
++  // resources are its whole locale, with nothing to fall back to.
++  if (locale.tag_string() != "en-US" && !is_test_resources_) {
 +    const base::FilePath en_us_path = GetLocaleFilePath("en-US");
 +    auto en_us = std::make_unique<DataPack>(k100Percent);
 +    CHECK(en_us->LoadFromPath(en_us_path))
-+        << "no en-US locale pak at " << en_us_path << " for " << app_locale
-+        << " to fall back on";
++        << "no en-US locale pak at " << en_us_path << " for "
++        << locale.tag_string() << " to fall back on";
 +    locale_resources_data_.push_back(std::move(en_us));
 +  }
 +
-   loaded_locale_ = locale;
+   loaded_locale_ = std::make_unique<base::i18n::LanguageTag>(locale);
    return true;
  }

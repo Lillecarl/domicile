@@ -36,7 +36,7 @@ job builds it on `crux`.
  6 files changed, 91 insertions(+), 5 deletions(-)
 
 diff --git a/components/input/render_widget_host_input_event_router.cc b/components/input/render_widget_host_input_event_router.cc
-index b3fafca..59ca6a6 100644
+index 62efca6..53a6c18 100644
 --- a/components/input/render_widget_host_input_event_router.cc
 +++ b/components/input/render_widget_host_input_event_router.cc
 @@ -5,6 +5,7 @@
@@ -47,9 +47,9 @@ index b3fafca..59ca6a6 100644
  #include <deque>
  #include <memory>
  #include <optional>
-@@ -824,9 +825,42 @@ void RenderWidgetHostInputEventRouter::RouteMouseWheelEvent(
-   if (!IsViewInMap(root_view)) {
-     return;
+@@ -846,9 +847,42 @@ void RenderWidgetHostInputEventRouter::RouteMouseWheelEvent(
+       cursor_manager->UpdateCursorPosition(event->PositionInWidget());
+     }
    }
 +  // domicile: Meta+scroll magnifies the desk, the outermost page, around the
 +  // pointer, as Meta+pinch does. No page or app sees it. Momentum after the
@@ -90,7 +90,7 @@ index b3fafca..59ca6a6 100644
  // TODO(crbug.com/346629231): Temporary for debugging.
  static const char* PhaseToString(blink::WebMouseWheelEvent::Phase phase) {
    switch (phase) {
-@@ -1980,6 +2014,26 @@ void RenderWidgetHostInputEventRouter::RouteTouchpadGestureEvent(
+@@ -2012,6 +2046,26 @@ void RenderWidgetHostInputEventRouter::RouteTouchpadGestureEvent(
      const blink::WebGestureEvent* event,
      const ui::LatencyInfo& latency) {
    DCHECK_EQ(blink::WebGestureDevice::kTouchpad, event->SourceDevice());
@@ -118,10 +118,10 @@ index b3fafca..59ca6a6 100644
  }
  
 diff --git a/components/input/render_widget_host_input_event_router.h b/components/input/render_widget_host_input_event_router.h
-index 4221324..830e0c0 100644
+index 3498448..fce7fec 100644
 --- a/components/input/render_widget_host_input_event_router.h
 +++ b/components/input/render_widget_host_input_event_router.h
-@@ -309,6 +309,15 @@ class COMPONENT_EXPORT(INPUT) RenderWidgetHostInputEventRouter final
+@@ -313,6 +313,15 @@ class COMPONENT_EXPORT(INPUT) RenderWidgetHostInputEventRouter final
    void RouteTouchpadGestureEvent(RenderWidgetHostViewInput* root_view,
                                   const blink::WebGestureEvent* event,
                                   const ui::LatencyInfo& latency);
@@ -137,7 +137,7 @@ index 4221324..830e0c0 100644
    void DispatchTouchpadGestureEvent(
        RenderWidgetHostViewInput* root_view,
        RenderWidgetHostViewInput* target,
-@@ -444,6 +453,9 @@ class COMPONENT_EXPORT(INPUT) RenderWidgetHostInputEventRouter final
+@@ -449,6 +458,9 @@ class COMPONENT_EXPORT(INPUT) RenderWidgetHostInputEventRouter final
    bool touchscreen_gesture_target_moved_recently_ = false;
    bool touchscreen_gesture_target_moved_recently_for_iov2_ = false;
    raw_ptr<RenderWidgetHostViewInput> touchpad_gesture_target_ = nullptr;
@@ -148,18 +148,18 @@ index 4221324..830e0c0 100644
    raw_ptr<RenderWidgetHostViewInput> bubbling_gesture_scroll_origin_ = nullptr;
    // Used to target wheel events for the duration of a scroll.
 diff --git a/content/browser/renderer_host/cross_process_frame_connector.cc b/content/browser/renderer_host/cross_process_frame_connector.cc
-index c3247bd..f4022cc 100644
+index c44d97b..35011c4 100644
 --- a/content/browser/renderer_host/cross_process_frame_connector.cc
 +++ b/content/browser/renderer_host/cross_process_frame_connector.cc
-@@ -12,6 +12,7 @@
- #include "components/viz/common/features.h"
+@@ -13,6 +13,7 @@
  #include "content/browser/renderer_host/frame_tree.h"
  #include "content/browser/renderer_host/frame_tree_node.h"
+ #include "content/browser/renderer_host/navigation_controller_impl.h"
 +#include "content/browser/renderer_host/page_impl.h"
  #include "content/browser/renderer_host/render_frame_host_delegate.h"
  #include "content/browser/renderer_host/render_frame_host_manager.h"
  #include "content/browser/renderer_host/render_frame_proxy_host.h"
-@@ -479,6 +480,18 @@ bool CrossProcessFrameConnector::EvictIfInBackForwardCache(uint64_t reason) {
+@@ -480,6 +481,18 @@ bool CrossProcessFrameConnector::EvictIfInBackForwardCache(uint64_t reason) {
  
  input::RenderWidgetHostViewInput*
  CrossProcessFrameConnector::GetPinchZoomTarget() {
@@ -179,12 +179,12 @@ index c3247bd..f4022cc 100644
    return parent ? parent->GetPinchZoomTarget() : nullptr;
  }
 diff --git a/content/browser/renderer_host/render_widget_host_view_aura.cc b/content/browser/renderer_host/render_widget_host_view_aura.cc
-index 38b817b..90394be 100644
+index ba18364..b4f46cc 100644
 --- a/content/browser/renderer_host/render_widget_host_view_aura.cc
 +++ b/content/browser/renderer_host/render_widget_host_view_aura.cc
-@@ -1566,7 +1566,10 @@ void RenderWidgetHostViewAura::GestureEventAck(
- 
-   event_handler_->GestureEventAck(event, ack_result);
+@@ -1636,7 +1636,10 @@ void RenderWidgetHostViewAura::GestureEventAck(
+     return;
+   }
  
 -  ForwardTouchpadZoomEventIfNecessary(event, ack_result);
 +  // domicile: no ForwardTouchpadZoomEventIfNecessary. The outermost page is
@@ -212,10 +212,10 @@ index eda84d5..caffa1b 100644
      SetPinchMetadata(event, *params.native_pinch);
    }
 diff --git a/ui/ozone/platform/wayland/host/wayland_event_source.cc b/ui/ozone/platform/wayland/host/wayland_event_source.cc
-index aa42c0d..09fd9d3 100644
+index a858a81..eac00d5 100644
 --- a/ui/ozone/platform/wayland/host/wayland_event_source.cc
 +++ b/ui/ozone/platform/wayland/host/wayland_event_source.cc
-@@ -1024,8 +1024,10 @@ void WaylandEventSource::OnPinchEvent(EventType event_type,
+@@ -1048,8 +1048,10 @@ void WaylandEventSource::OnPinchEvent(EventType event_type,
    }
  
    auto location = pointer_location_ + delta;

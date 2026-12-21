@@ -19,7 +19,7 @@ Not built here; the engine job builds it on crux.
  1 file changed, 10 insertions(+), 1 deletion(-)
 
 diff --git a/chrome/browser/download/download_target_determiner.cc b/chrome/browser/download/download_target_determiner.cc
-index 7150ee8..0c61bcc 100644
+index c95bb27..02e4155 100644
 --- a/chrome/browser/download/download_target_determiner.cc
 +++ b/chrome/browser/download/download_target_determiner.cc
 @@ -4,6 +4,8 @@
@@ -30,8 +30,8 @@ index 7150ee8..0c61bcc 100644
 +
  #include <optional>
  #include <string>
- #include <vector>
-@@ -823,7 +825,14 @@ void DownloadTargetDeterminer::RequestConfirmationDone(
+ #include <utility>
+@@ -894,7 +896,14 @@ void DownloadTargetDeterminer::RequestConfirmationDone(
      download_prefs_->SetSaveFilePath(virtual_path_.DirName());
    }
  #else
@@ -47,6 +47,3 @@ index 7150ee8..0c61bcc 100644
  #endif
    DoLoop();
  }
--- 
-2.43.0
-

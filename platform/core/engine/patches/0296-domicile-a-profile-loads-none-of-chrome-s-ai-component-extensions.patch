@@ -23,10 +23,10 @@ job builds it on `crux`. Guarded by guard-no-chrome-component-extensions.
  1 file changed, 8 insertions(+), 16 deletions(-)
 
 diff --git a/chrome/browser/extensions/component_loader.cc b/chrome/browser/extensions/component_loader.cc
-index 348e6c2..a8e2afa 100644
+index f4ac1b1..4ac544e 100644
 --- a/chrome/browser/extensions/component_loader.cc
 +++ b/chrome/browser/extensions/component_loader.cc
-@@ -587,22 +587,14 @@ void ComponentLoader::AddNewTabPageExtension() {
+@@ -566,22 +566,14 @@ void ComponentLoader::AddNewTabPageExtension() {
  #endif  // BUILDFLAG(ENABLE_WEBUI_NTP)
  }
  

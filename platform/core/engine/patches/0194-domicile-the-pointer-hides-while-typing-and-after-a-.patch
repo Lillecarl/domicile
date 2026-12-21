@@ -19,7 +19,7 @@ job builds it on `crux`.
  1 file changed, 5 insertions(+)
 
 diff --git a/chrome/browser/chrome_browser_main.cc b/chrome/browser/chrome_browser_main.cc
-index c175396..02e3a10 100644
+index 3ce13c7..e925301 100644
 --- a/chrome/browser/chrome_browser_main.cc
 +++ b/chrome/browser/chrome_browser_main.cc
 @@ -9,6 +9,7 @@
@@ -30,7 +30,7 @@ index c175396..02e3a10 100644
  #include "chrome/browser/domicile/domicile_shell_windows.h"
  #include "components/domicile/browser/desktop_prefs.h"
  #include "components/domicile/browser/rtkit.h"
-@@ -1845,6 +1846,10 @@ void ChromeBrowserMainParts::PostBrowserStart() {
+@@ -1889,6 +1890,10 @@ void ChromeBrowserMainParts::PostBrowserStart() {
    // casts, which hear the pointer only over a window. Here for the same reason.
    domicile::StartDeskPointer();
  

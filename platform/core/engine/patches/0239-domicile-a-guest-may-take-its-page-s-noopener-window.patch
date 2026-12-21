@@ -22,7 +22,7 @@ anyway. WebViewGuest takes an Electron page's, and asks the app.
  5 files changed, 50 insertions(+)
 
 diff --git a/content/browser/browser_plugin/browser_plugin_guest.cc b/content/browser/browser_plugin/browser_plugin_guest.cc
-index 791474a..1e679fa 100644
+index 791474a..d9189e6 100644
 --- a/content/browser/browser_plugin/browser_plugin_guest.cc
 +++ b/content/browser/browser_plugin/browser_plugin_guest.cc
 @@ -48,6 +48,16 @@ std::unique_ptr<WebContentsImpl> BrowserPluginGuest::CreateNewGuestWindow(
@@ -32,7 +32,7 @@ index 791474a..1e679fa 100644
 +bool BrowserPluginGuest::TakeNoopenerWindow(
 +    const GURL& target_url,
 +    const std::string& frame_name,
-+    WindowOpenDisposition disposition,
++    ui::mojom::WindowOpenDisposition disposition,
 +    const blink::mojom::WindowFeatures& features,
 +    const GURL& referrer) {
 +  return delegate_->TakeNoopenerWindow(target_url, frame_name, disposition,
@@ -43,7 +43,7 @@ index 791474a..1e679fa 100644
    RenderWidgetHostImpl* rwhi =
        GetWebContents()->GetPrimaryMainFrame()->GetRenderWidgetHost();
 diff --git a/content/browser/browser_plugin/browser_plugin_guest.h b/content/browser/browser_plugin/browser_plugin_guest.h
-index 91c9f60..3c4239f 100644
+index 91c9f60..dba9a9c 100644
 --- a/content/browser/browser_plugin/browser_plugin_guest.h
 +++ b/content/browser/browser_plugin/browser_plugin_guest.h
 @@ -58,6 +58,13 @@ class BrowserPluginGuest : public WebContentsObserver {
@@ -53,7 +53,7 @@ index 91c9f60..3c4239f 100644
 +  // DOMICILE: see BrowserPluginGuestDelegate::TakeNoopenerWindow.
 +  bool TakeNoopenerWindow(const GURL& target_url,
 +                          const std::string& frame_name,
-+                          WindowOpenDisposition disposition,
++                          ui::mojom::WindowOpenDisposition disposition,
 +                          const blink::mojom::WindowFeatures& features,
 +                          const GURL& referrer);
 +
@@ -61,10 +61,10 @@ index 91c9f60..3c4239f 100644
    void DidStartNavigation(NavigationHandle* navigation_handle) override;
    void DidFinishNavigation(NavigationHandle* navigation_handle) override;
 diff --git a/content/browser/web_contents/web_contents_impl.cc b/content/browser/web_contents/web_contents_impl.cc
-index 535979a..2c7f545 100644
+index c10fc2b..27c1c27 100644
 --- a/content/browser/web_contents/web_contents_impl.cc
 +++ b/content/browser/web_contents/web_contents_impl.cc
-@@ -5880,6 +5880,16 @@ FrameTree* WebContentsImpl::CreateNewWindow(
+@@ -5995,6 +5995,16 @@ FrameTree* WebContentsImpl::CreateNewWindow(
        source_site_instance->GetSecurityPrincipal().IsGuest();
    CHECK(!guest_site_instance || is_guest);
  
@@ -82,7 +82,7 @@ index 535979a..2c7f545 100644
    // script-related windows), by passing in the current SiteInstance.  However,
    // if the opener is being suppressed, we need to ensure that the new
 diff --git a/content/public/browser/browser_plugin_guest_delegate.cc b/content/public/browser/browser_plugin_guest_delegate.cc
-index b6f3443..d731ea2 100644
+index b6f3443..15e57ce 100644
 --- a/content/public/browser/browser_plugin_guest_delegate.cc
 +++ b/content/public/browser/browser_plugin_guest_delegate.cc
 @@ -11,6 +11,15 @@ std::unique_ptr<WebContents> BrowserPluginGuestDelegate::CreateNewGuestWindow(
@@ -92,7 +92,7 @@ index b6f3443..d731ea2 100644
 +bool BrowserPluginGuestDelegate::TakeNoopenerWindow(
 +    const GURL& target_url,
 +    const std::string& frame_name,
-+    WindowOpenDisposition disposition,
++    ui::mojom::WindowOpenDisposition disposition,
 +    const blink::mojom::WindowFeatures& features,
 +    const GURL& referrer) {
 +  return false;
@@ -102,7 +102,7 @@ index b6f3443..d731ea2 100644
    return nullptr;
  }
 diff --git a/content/public/browser/browser_plugin_guest_delegate.h b/content/public/browser/browser_plugin_guest_delegate.h
-index 7c312d3..1c3b3ea 100644
+index 7c312d3..a2b6796 100644
 --- a/content/public/browser/browser_plugin_guest_delegate.h
 +++ b/content/public/browser/browser_plugin_guest_delegate.h
 @@ -8,6 +8,10 @@
@@ -110,7 +110,7 @@ index 7c312d3..1c3b3ea 100644
  #include "content/common/content_export.h"
  #include "content/public/browser/web_contents.h"
 +#include "third_party/blink/public/mojom/window_features/window_features.mojom-forward.h"
-+#include "ui/base/window_open_disposition.h"
++#include "ui/base/mojom/window_open_disposition.mojom-shared.h"
 +
 +class GURL;
  
@@ -126,7 +126,7 @@ index 7c312d3..1c3b3ea 100644
 +  // window.open() answers null anyway.
 +  virtual bool TakeNoopenerWindow(const GURL& target_url,
 +                                  const std::string& frame_name,
-+                                  WindowOpenDisposition disposition,
++                                  ui::mojom::WindowOpenDisposition disposition,
 +                                  const blink::mojom::WindowFeatures& features,
 +                                  const GURL& referrer);
 +

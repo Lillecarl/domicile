@@ -13,7 +13,7 @@ each one that loads, which passes the shell profile's on to the apps.
  1 file changed, 5 insertions(+)
 
 diff --git a/chrome/browser/spellchecker/spellcheck_service.cc b/chrome/browser/spellchecker/spellcheck_service.cc
-index 2be97a9..3f55296 100644
+index c294bc2..1254384 100644
 --- a/chrome/browser/spellchecker/spellcheck_service.cc
 +++ b/chrome/browser/spellchecker/spellcheck_service.cc
 @@ -4,6 +4,8 @@
@@ -25,7 +25,7 @@ index 2be97a9..3f55296 100644
  #include <algorithm>
  #include <iterator>
  #include <memory>
-@@ -696,6 +698,9 @@ void SpellcheckService::OnCustomDictionaryChanged(
+@@ -687,6 +689,9 @@ void SpellcheckService::OnCustomDictionaryChanged(
  void SpellcheckService::OnHunspellDictionaryInitialized(
      const std::string& language) {
    InitForAllRenderers();

@@ -34,10 +34,10 @@ Claude-Session: https://claude.ai/code/session_01LWjcAMc838V45Foqsa1RET
  3 files changed, 30 insertions(+), 5 deletions(-)
 
 diff --git a/third_party/blink/renderer/core/frame/remote_frame.cc b/third_party/blink/renderer/core/frame/remote_frame.cc
-index a7ee444..56206a6 100644
+index f4b8dc5..63de88a 100644
 --- a/third_party/blink/renderer/core/frame/remote_frame.cc
 +++ b/third_party/blink/renderer/core/frame/remote_frame.cc
-@@ -593,12 +593,17 @@ void RemoteFrame::SetInsecureRequestPolicy(
+@@ -616,12 +616,17 @@ void RemoteFrame::SetInsecureRequestPolicy(
  void RemoteFrame::FrameRectsChanged(const gfx::Size& local_frame_size,
                                      const gfx::Rect& rect_in_local_root) {
    pending_visual_properties_.rect_in_local_root = rect_in_local_root;

@@ -21,7 +21,7 @@ job builds it on `crux`.
  1 file changed, 7 insertions(+)
 
 diff --git a/chrome/browser/chrome_browser_main.cc b/chrome/browser/chrome_browser_main.cc
-index b5707d6..ff8c0ff 100644
+index db7285c..3738b41 100644
 --- a/chrome/browser/chrome_browser_main.cc
 +++ b/chrome/browser/chrome_browser_main.cc
 @@ -6,6 +6,7 @@
@@ -32,7 +32,7 @@ index b5707d6..ff8c0ff 100644
  #include "chrome/browser/domicile/domicile_file_dialogs.h"
  #include "chrome/browser/domicile/domicile_shell_windows.h"
  #include "components/domicile/browser/desktop_prefs.h"
-@@ -1828,6 +1829,12 @@ void ChromeBrowserMainParts::PostBrowserStart() {
+@@ -1872,6 +1873,12 @@ void ChromeBrowserMainParts::PostBrowserStart() {
    // somebody will want to point `load_shell` at.
    domicile::StartShellWindows();
  

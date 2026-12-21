@@ -20,7 +20,7 @@ rather than a page written for the guard.
  1 file changed, 13 insertions(+)
 
 diff --git a/content/browser/browser_main_loop.cc b/content/browser/browser_main_loop.cc
-index 371861e..d27ac66 100644
+index 5750eaa..f24a8d3 100644
 --- a/content/browser/browser_main_loop.cc
 +++ b/content/browser/browser_main_loop.cc
 @@ -85,6 +85,7 @@
@@ -31,7 +31,7 @@ index 371861e..d27ac66 100644
  #include "content/browser/download/save_file_manager.h"
  #include "content/browser/field_trial_synchronizer.h"
  #include "content/browser/gpu/browser_gpu_channel_host_factory.h"
-@@ -1533,6 +1534,18 @@ void BrowserMainLoop::PostCreateThreadsImpl() {
+@@ -1544,6 +1545,18 @@ void BrowserMainLoop::PostCreateThreadsImpl() {
    transport_factory->ConnectHostFrameSinkManager();
    ImageTransportFactory::SetFactory(std::move(transport_factory));
  

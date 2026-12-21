@@ -49,10 +49,10 @@ index 36542db..9a1483e 100644
    *;
  };
 diff --git a/chrome/BUILD.gn b/chrome/BUILD.gn
-index fcabddf..0fa25c3 100644
+index a1fb503..4eff810 100644
 --- a/chrome/BUILD.gn
 +++ b/chrome/BUILD.gn
-@@ -373,6 +373,19 @@ if (!is_android && !is_mac) {
+@@ -374,6 +374,19 @@ if (!is_android && !is_mac) {
                       rebase_path(version_script, root_build_dir) ]
        }
  

@@ -210,10 +210,10 @@ index 0d8a21c..a84ee16 100644
      if (window_manager_) {
        window_manager_->set_desk_host(host);
 diff --git a/ui/ozone/public/ozone_platform.h b/ui/ozone/public/ozone_platform.h
-index 42cfbb2..13fbad6 100644
+index 4c00b1b..956c0dc 100644
 --- a/ui/ozone/public/ozone_platform.h
 +++ b/ui/ozone/public/ozone_platform.h
-@@ -510,6 +510,13 @@ class COMPONENT_EXPORT(OZONE) OzonePlatform {
+@@ -515,6 +515,13 @@ class COMPONENT_EXPORT(OZONE) OzonePlatform {
    // (docs/architecture/ONE-PAGE-FOR-THE-DESK.md). `gfx::kNullAcceleratedWidget`
    // gives each window its own events again. DRM only, like the layout above.
    virtual void SetDomicileDeskHost(gfx::AcceleratedWidget host) {}

@@ -120,8 +120,8 @@
 #include "third_party/skia/include/core/SkBitmap.h"
 #include "ui/base/clipboard/clipboard_buffer.h"
 #include "ui/base/clipboard/scoped_clipboard_writer.h"
+#include "ui/base/mojom/window_open_disposition.mojom-shared.h"
 #include "ui/base/page_transition_types.h"
-#include "ui/base/window_open_disposition.h"
 #include "ui/gfx/geometry/point_conversions.h"
 #include "ui/gfx/geometry/point_f.h"
 #include "ui/gfx/geometry/size.h"
@@ -3718,7 +3718,7 @@ content::WebContents* WebViewGuest::CreateCustomWebContents(
     const GURL& opener_url,
     const std::string& frame_name,
     const GURL& target_url,
-    WindowOpenDisposition disposition,
+    ui::mojom::WindowOpenDisposition disposition,
     const blink::mojom::WindowFeatures& window_features,
     const content::StoragePartitionConfig& partition_config,
     content::SessionStorageNamespaceHandle* session_storage_namespace) {
@@ -3735,7 +3735,7 @@ namespace {
 WebViewGuest::WindowRequest RequestFor(
     const GURL& url,
     std::string frame_name,
-    WindowOpenDisposition disposition,
+    ui::mojom::WindowOpenDisposition disposition,
     const blink::mojom::WindowFeatures& features,
     const GURL& referrer) {
   return WebViewGuest::WindowRequest{
@@ -3761,7 +3761,7 @@ WebViewGuest::WindowRequest RequestFor(
 bool WebViewGuest::TakeNoopenerWindow(
     const GURL& target_url,
     const std::string& frame_name,
-    WindowOpenDisposition disposition,
+    ui::mojom::WindowOpenDisposition disposition,
     const blink::mojom::WindowFeatures& features,
     const GURL& referrer) {
   if (window_opening_.is_null()) {
@@ -3780,7 +3780,7 @@ content::WebContents* WebViewGuest::AddNewContents(
     content::WebContents* source,
     std::unique_ptr<content::WebContents> new_contents,
     const GURL& target_url,
-    WindowOpenDisposition disposition,
+    ui::mojom::WindowOpenDisposition disposition,
     const blink::mojom::WindowFeatures& window_features,
     bool user_gesture,
     bool* was_blocked) {
@@ -3840,7 +3840,7 @@ content::WebContents* WebViewGuest::OpenURLFromTab(
   // `source` is always `guest_contents_`, the only WebContents this delegates
   // for.
   switch (params.disposition) {
-    case WindowOpenDisposition::kCurrentTab: {
+    case ui::mojom::WindowOpenDisposition::kCurrentTab: {
       // LoadURLParams(params) keeps the referrer, transition, POST body and
       // initiator, so this continues the renderer's navigation.
       //
@@ -3862,10 +3862,10 @@ content::WebContents* WebViewGuest::OpenURLFromTab(
       return guest_contents_;
     }
 
-    case WindowOpenDisposition::kNewForegroundTab:
-    case WindowOpenDisposition::kNewBackgroundTab:
-    case WindowOpenDisposition::kNewPopup:
-    case WindowOpenDisposition::kNewWindow: {
+    case ui::mojom::WindowOpenDisposition::kNewForegroundTab:
+    case ui::mojom::WindowOpenDisposition::kNewBackgroundTab:
+    case ui::mojom::WindowOpenDisposition::kNewPopup:
+    case ui::mojom::WindowOpenDisposition::kNewWindow: {
       // Same as CreateCustomWebContents; middle and Ctrl clicks arrive here
       // instead.
       //

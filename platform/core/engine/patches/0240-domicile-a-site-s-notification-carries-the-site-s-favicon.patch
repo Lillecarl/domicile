@@ -24,10 +24,10 @@ job builds it on `crux`. guard-notification-site-icon.sh covers it.
  2 files changed, 102 insertions(+), 11 deletions(-)
 
 diff --git a/chrome/browser/notifications/BUILD.gn b/chrome/browser/notifications/BUILD.gn
-index 1c89b91..fda1e97 100644
+index 190a3c0..e7e60f7 100644
 --- a/chrome/browser/notifications/BUILD.gn
 +++ b/chrome/browser/notifications/BUILD.gn
-@@ -346,6 +346,12 @@ source_set("impl") {
+@@ -347,6 +347,12 @@ source_set("impl") {
          # Domicile's engine fork: which browser window a page's
          # notification came from.
          "//components/domicile:notification_window",

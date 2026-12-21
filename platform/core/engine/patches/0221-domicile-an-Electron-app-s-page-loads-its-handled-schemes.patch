@@ -26,7 +26,7 @@ job builds it on `crux`.
  5 files changed, 45 insertions(+), 1 deletion(-)
 
 diff --git a/chrome/browser/chrome_content_browser_client.cc b/chrome/browser/chrome_content_browser_client.cc
-index 785212f..41aea3a 100644
+index cb54972..f3e5546 100644
 --- a/chrome/browser/chrome_content_browser_client.cc
 +++ b/chrome/browser/chrome_content_browser_client.cc
 @@ -4,6 +4,7 @@
@@ -37,7 +37,7 @@ index 785212f..41aea3a 100644
  #include "chrome/browser/domicile/domicile_identity_dialog.h"
  #include "chrome/browser/domicile/domicile_picture_in_picture.h"
  #include "components/domicile/browser/force_dark.h"
-@@ -6640,6 +6641,14 @@ base::FilePath DomicileShellRoot() {
+@@ -6755,6 +6756,14 @@ base::FilePath DomicileShellRoot() {
  
  }  // namespace
  
@@ -52,7 +52,7 @@ index 785212f..41aea3a 100644
  mojo::PendingRemote<network::mojom::URLLoaderFactory>
  ChromeContentBrowserClient::CreateNonNetworkNavigationURLLoaderFactory(
      const std::string& scheme,
-@@ -6653,6 +6662,14 @@ ChromeContentBrowserClient::CreateNonNetworkNavigationURLLoaderFactory(
+@@ -6768,6 +6777,14 @@ ChromeContentBrowserClient::CreateNonNetworkNavigationURLLoaderFactory(
      return domicile::ShellURLLoaderFactory::Create(DomicileShellRoot());
    }
  
@@ -67,7 +67,7 @@ index 785212f..41aea3a 100644
  #if BUILDFLAG(ENABLE_EXTENSIONS_CORE) || BUILDFLAG(IS_CHROMEOS) || \
      !BUILDFLAG(IS_ANDROID)
    content::WebContents* web_contents =
-@@ -7068,6 +7085,10 @@ void ChromeContentBrowserClient::
+@@ -7183,6 +7200,10 @@ void ChromeContentBrowserClient::
    factories->emplace(
        domicile::kDomicileScheme,
        domicile::ShellURLLoaderFactory::Create(DomicileShellRoot()));
@@ -78,7 +78,7 @@ index 785212f..41aea3a 100644
  
  #if BUILDFLAG(IS_CHROMEOS) || BUILDFLAG(ENABLE_EXTENSIONS_CORE) || \
      !BUILDFLAG(IS_ANDROID)
-@@ -7188,6 +7209,11 @@ void ChromeContentBrowserClient::WillCreateURLLoaderFactory(
+@@ -7309,6 +7330,11 @@ void ChromeContentBrowserClient::WillCreateURLLoaderFactory(
      network::mojom::URLLoaderFactoryOverridePtr* factory_override,
      scoped_refptr<base::SequencedTaskRunner> navigation_response_task_runner,
      bool is_for_network_service) {
@@ -91,10 +91,10 @@ index 785212f..41aea3a 100644
    auto* web_request_api =
        extensions::BrowserContextKeyedAPIFactory<extensions::WebRequestAPI>::Get(
 diff --git a/chrome/browser/chrome_content_browser_client.h b/chrome/browser/chrome_content_browser_client.h
-index 7c1d914..eb551ef 100644
+index e47f023..9de400e 100644
 --- a/chrome/browser/chrome_content_browser_client.h
 +++ b/chrome/browser/chrome_content_browser_client.h
-@@ -710,6 +710,8 @@ class ChromeContentBrowserClient : public content::ContentBrowserClient {
+@@ -715,6 +715,8 @@ class ChromeContentBrowserClient : public content::ContentBrowserClient {
    CreateURLLoaderThrottlesForKeepAlive(
        content::BrowserContext* browser_context,
        content::FrameTreeNodeId frame_tree_node_id) override;
@@ -104,18 +104,18 @@ index 7c1d914..eb551ef 100644
    CreateNonNetworkNavigationURLLoaderFactory(
        const std::string& scheme,
 diff --git a/content/browser/renderer_host/navigation_controller_impl.cc b/content/browser/renderer_host/navigation_controller_impl.cc
-index 5282ea4..d5291b6 100644
+index 41075ef..5538128 100644
 --- a/content/browser/renderer_host/navigation_controller_impl.cc
 +++ b/content/browser/renderer_host/navigation_controller_impl.cc
-@@ -92,6 +92,7 @@
- #include "content/public/browser/back_forward_transition_animation_manager.h"
+@@ -93,6 +93,7 @@
  #include "content/public/browser/browser_context.h"
+ #include "content/public/browser/browser_thread.h"
  #include "content/public/browser/content_browser_client.h"
 +#include "content/public/browser/web_contents.h"
  #include "content/public/browser/disallow_activation_reason.h"
  #include "content/public/browser/invalidate_type.h"
  #include "content/public/browser/navigation_details.h"
-@@ -332,8 +333,13 @@ std::optional<NavigationNotStartedReason> CheckURLForNavigationError(
+@@ -333,8 +334,13 @@ std::optional<NavigationNotStartedReason> CheckURLForNavigationError(
            ->GetSecurityPrincipal()
            .IsGuest()) {
      auto* cpsp = content::ChildProcessSecurityPolicy::GetInstance();
@@ -131,10 +131,10 @@ index 5282ea4..d5291b6 100644
                     << dest_url.possibly_invalid_spec();
        return NavigationNotStartedReason::kDisallowedScheme;
 diff --git a/content/public/browser/content_browser_client.cc b/content/public/browser/content_browser_client.cc
-index 819ebdf..a2671fc 100644
+index 2e388b9..254a261 100644
 --- a/content/public/browser/content_browser_client.cc
 +++ b/content/public/browser/content_browser_client.cc
-@@ -1789,6 +1789,11 @@ bool ContentBrowserClient::IsFileSystemURLNavigationAllowed(
+@@ -1815,6 +1815,11 @@ bool ContentBrowserClient::IsFileSystemURLNavigationAllowed(
    return false;
  }
  
@@ -147,10 +147,10 @@ index 819ebdf..a2671fc 100644
  bool ContentBrowserClient::IsContentSchemeURLNavigationAllowed(
      const GURL& url) {
 diff --git a/content/public/browser/content_browser_client.h b/content/public/browser/content_browser_client.h
-index fe0de60..ed0247e 100644
+index 9f374d3..702ceff 100644
 --- a/content/public/browser/content_browser_client.h
 +++ b/content/public/browser/content_browser_client.h
-@@ -3007,6 +3007,11 @@ class CONTENT_EXPORT ContentBrowserClient {
+@@ -3074,6 +3074,11 @@ class CONTENT_EXPORT ContentBrowserClient {
        content::BrowserContext* browser_context,
        const GURL& url);
  

@@ -30,10 +30,10 @@ and both blobs are that file's.
  2 files changed, 13 insertions(+)
 
 diff --git a/chrome/browser/BUILD.gn b/chrome/browser/BUILD.gn
-index 4aa8945..9561d91 100644
+index ad3a252..146cffc 100644
 --- a/chrome/browser/BUILD.gn
 +++ b/chrome/browser/BUILD.gn
-@@ -1329,6 +1329,11 @@ source_set("core") {
+@@ -1318,6 +1318,11 @@ source_set("core") {
      "//components/data_sharing/public:features",
      "//components/desktop_to_mobile_promos",
      "//components/device_event_log",
@@ -46,7 +46,7 @@ index 4aa8945..9561d91 100644
      "//components/embedder_support:content_settings",
      "//components/embedder_support:user_agent",
 diff --git a/chrome/browser/chrome_content_browser_client_navigation_throttles.cc b/chrome/browser/chrome_content_browser_client_navigation_throttles.cc
-index 5fb1606..5bb8f5a 100644
+index 4a42c66..752e28e 100644
 --- a/chrome/browser/chrome_content_browser_client_navigation_throttles.cc
 +++ b/chrome/browser/chrome_content_browser_client_navigation_throttles.cc
 @@ -52,6 +52,7 @@
@@ -57,7 +57,7 @@ index 5fb1606..5bb8f5a 100644
  #include "components/error_page/content/browser/net_error_auto_reloader.h"
  #include "components/guest_view/buildflags/buildflags.h"
  #include "components/history/content/browser/visited_link_navigation_throttle.h"
-@@ -320,6 +321,13 @@ void CreateAndAddChromeThrottlesForNavigation(
+@@ -322,6 +323,13 @@ void CreateAndAddChromeThrottlesForNavigation(
  #endif  // BUILDFLAG(IS_ANDROID)
    }
  

@@ -1,4 +1,4 @@
 # The exact Chromium revision this series applies to. One line, nothing else.
 #
 # `git -C <chromium>/src rev-parse HEAD` prints the right value.
-87c0b533add1213dd5b7bbc6f2f3b1132941c1db
+6f9ab56c4de0bfdc7ce62e8b85db03253d0e3840

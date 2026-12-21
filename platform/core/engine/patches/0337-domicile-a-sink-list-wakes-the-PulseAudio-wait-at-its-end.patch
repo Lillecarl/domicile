@@ -27,14 +27,14 @@ Upstream main has the same code (media/audio/pulse/pulse_util.cc).
 
 Verified: built and tested only in our fork's octopus, on the kiosk.
 ---
- media/audio/pulse/pulse_util.cc | 57 +++++++++++++++++++++------------
- 1 file changed, 34 insertions(+), 23 deletions(-)
+ media/audio/pulse/pulse_util.cc | 60 ++++++++++++++++++++-------------
+ 1 file changed, 36 insertions(+), 24 deletions(-)
 
 diff --git a/media/audio/pulse/pulse_util.cc b/media/audio/pulse/pulse_util.cc
 index 25e4ce6..4372d29 100644
 --- a/media/audio/pulse/pulse_util.cc
 +++ b/media/audio/pulse/pulse_util.cc
-@@ -210,6 +210,34 @@
+@@ -210,6 +210,34 @@ void GetMonitorSourceNameForSinkCallback(pa_context* context,
    pa_threaded_mainloop_signal(data->loop_, 0);
  }
  
@@ -69,7 +69,7 @@ index 25e4ce6..4372d29 100644
  struct ContextStartupData {
    raw_ptr<base::WaitableEvent> context_wait;
    raw_ptr<pa_threaded_mainloop, DanglingUntriaged> pa_mainloop;
-@@ -655,29 +683,9 @@
+@@ -655,29 +683,9 @@ void MuteAllSinksExcept(pa_threaded_mainloop* mainloop,
    CHECK(context);
    AutoPulseLock lock(mainloop);
  
@@ -102,7 +102,7 @@ index 25e4ce6..4372d29 100644
    WaitForOperationCompletion(mainloop, op, context);
  }
  
-@@ -692,8 +700,12 @@
+@@ -692,8 +700,12 @@ void UnmuteAllSinks(pa_threaded_mainloop* mainloop, pa_context* context) {
    pa_operation* op = pa_context_get_sink_info_list(
        context,
        [](pa_context* c, const pa_sink_info* i, int eol, void* userdata) {
@@ -115,4 +115,4 @@ index 25e4ce6..4372d29 100644
 +              static_cast<pa_threaded_mainloop*>(userdata), 0);
            return;
          }
-
+ 

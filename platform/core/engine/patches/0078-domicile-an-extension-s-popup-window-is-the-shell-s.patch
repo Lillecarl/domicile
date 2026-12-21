@@ -28,10 +28,10 @@ the engine job.
  3 files changed, 5 insertions(+)
 
 diff --git a/third_party/blink/renderer/bindings/generated_in_core.gni b/third_party/blink/renderer/bindings/generated_in_core.gni
-index 8da6fa2..e044c9d 100644
+index 2f2c832..74c48bb 100644
 --- a/third_party/blink/renderer/bindings/generated_in_core.gni
 +++ b/third_party/blink/renderer/bindings/generated_in_core.gni
-@@ -1220,6 +1220,8 @@ generated_interface_sources_in_core = [
+@@ -1222,6 +1222,8 @@ generated_interface_sources_in_core = [
    "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_domicile_file_chooser_event.h",
    "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_domicile_new_window_event.cc",
    "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_domicile_new_window_event.h",
@@ -41,10 +41,10 @@ index 8da6fa2..e044c9d 100644
    "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_html_geolocation_element.h",
    "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_html_head_element.cc",
 diff --git a/third_party/blink/renderer/bindings/idl_in_core.gni b/third_party/blink/renderer/bindings/idl_in_core.gni
-index 1e19629..1fb019b 100644
+index 37f3dca..3216e65 100644
 --- a/third_party/blink/renderer/bindings/idl_in_core.gni
 +++ b/third_party/blink/renderer/bindings/idl_in_core.gni
-@@ -464,6 +464,7 @@ static_idl_files_in_core = [
+@@ -462,6 +462,7 @@ static_idl_files_in_core = [
    "//third_party/blink/renderer/core/html/domicile/html_web_view_element.idl",
    "//third_party/blink/renderer/core/html/domicile/domicile_file_chooser_event.idl",
    "//third_party/blink/renderer/core/html/domicile/domicile_new_window_event.idl",
@@ -53,10 +53,10 @@ index 1e19629..1fb019b 100644
    "//third_party/blink/renderer/core/html/html_head_element.idl",
    "//third_party/blink/renderer/core/html/html_heading_element.idl",
 diff --git a/third_party/blink/renderer/core/html/build.gni b/third_party/blink/renderer/core/html/build.gni
-index 204a3d7..addebdf 100644
+index 4fddfdc..aa12eff 100644
 --- a/third_party/blink/renderer/core/html/build.gni
 +++ b/third_party/blink/renderer/core/html/build.gni
-@@ -102,6 +102,8 @@ blink_core_sources_html = [
+@@ -100,6 +100,8 @@ blink_core_sources_html = [
    "domicile/domicile_file_chooser_event.h",
    "domicile/domicile_new_window_event.cc",
    "domicile/domicile_new_window_event.h",

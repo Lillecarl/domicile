@@ -25,10 +25,10 @@ job builds it on `crux`.
  2 files changed, 9 insertions(+)
 
 diff --git a/chrome/BUILD.gn b/chrome/BUILD.gn
-index 3713aa1..fcabddf 100644
+index cd9a381..a1fb503 100644
 --- a/chrome/BUILD.gn
 +++ b/chrome/BUILD.gn
-@@ -325,6 +325,9 @@ if (!is_android && !is_mac) {
+@@ -326,6 +326,9 @@ if (!is_android && !is_mac) {
  
          # Needed to use the master_preferences functions
          "//chrome/installer/util:with_no_strings",

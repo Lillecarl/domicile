@@ -37,18 +37,18 @@ Claude-Session: https://claude.ai/code/session_011frZauaqzJEB21JbKkZ1iZ
  4 files changed, 40 insertions(+), 4 deletions(-)
 
 diff --git a/components/viz/common/features.cc b/components/viz/common/features.cc
-index 6b49cae..51e240c 100644
+index 0032ee2..dcbbbcd 100644
 --- a/components/viz/common/features.cc
 +++ b/components/viz/common/features.cc
-@@ -250,12 +250,11 @@ BASE_FEATURE(kForceMacVSyncTimerForDebugging,
+@@ -257,12 +257,11 @@ BASE_FEATURE(kForceMacVSyncTimerForDebugging,
               base::FEATURE_DISABLED_BY_DEFAULT);
  #endif
  
-+// Domicile: on everywhere, as on the Mac. A window fading or scaling draws
-+// its page's passes from the last frame instead of drawing them again each
-+// frame, while the page itself does not change.
++// Domicile: on everywhere, as on the Mac and Windows. A window fading or
++// scaling draws its page's passes from the last frame instead of drawing them
++// again each frame, while the page itself does not change.
  BASE_FEATURE(kAllowUndamagedNonrootRenderPassToSkip,
--#if BUILDFLAG(IS_MAC)
+-#if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_WIN)
               base::FEATURE_ENABLED_BY_DEFAULT);
 -#else
 -             base::FEATURE_DISABLED_BY_DEFAULT);
@@ -57,10 +57,10 @@ index 6b49cae..51e240c 100644
  // if enabled, Any CompositorFrameSink of type video that defines a preferred
  // framerate that is below the display framerate will throttle OnBeginFrame
 diff --git a/third_party/blink/renderer/core/frame/remote_frame.cc b/third_party/blink/renderer/core/frame/remote_frame.cc
-index 5d1bd5b..a7ee444 100644
+index fbebfe5..f4b8dc5 100644
 --- a/third_party/blink/renderer/core/frame/remote_frame.cc
 +++ b/third_party/blink/renderer/core/frame/remote_frame.cc
-@@ -593,6 +593,13 @@ void RemoteFrame::SetInsecureRequestPolicy(
+@@ -616,6 +616,13 @@ void RemoteFrame::SetInsecureRequestPolicy(
  void RemoteFrame::FrameRectsChanged(const gfx::Size& local_frame_size,
                                      const gfx::Rect& rect_in_local_root) {
    pending_visual_properties_.rect_in_local_root = rect_in_local_root;

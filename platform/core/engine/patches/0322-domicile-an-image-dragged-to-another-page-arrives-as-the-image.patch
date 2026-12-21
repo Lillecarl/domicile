@@ -31,7 +31,7 @@ job builds it on `crux`.
  4 files changed, 63 insertions(+), 22 deletions(-)
 
 diff --git a/content/browser/web_contents/web_contents_view_aura.cc b/content/browser/web_contents/web_contents_view_aura.cc
-index 13835a9..46f51b4 100644
+index aa8163c..3fb4463 100644
 --- a/content/browser/web_contents/web_contents_view_aura.cc
 +++ b/content/browser/web_contents/web_contents_view_aura.cc
 @@ -749,6 +749,20 @@ void WebContentsViewAura::SetDelegateForTesting(
@@ -98,7 +98,7 @@ index 13835a9..46f51b4 100644
        }
      }
    }
-@@ -1607,6 +1617,7 @@ void WebContentsViewAura::DragEnteredCallback(
+@@ -1622,6 +1632,7 @@ void WebContentsViewAura::DragEnteredCallback(
    current_rvh_for_drag_ =
        GetRenderViewHostID(web_contents_->GetRenderViewHost());
    current_drag_data_ = std::move(drop_data);
@@ -106,7 +106,7 @@ index 13835a9..46f51b4 100644
    current_rwh_for_drag_->FilterDropData(current_drag_data_.get());
  
    blink::DragOperationsMask op_mask =
-@@ -1688,12 +1699,14 @@ void WebContentsViewAura::DragUpdatedCallback(
+@@ -1723,12 +1734,14 @@ void WebContentsViewAura::DragUpdatedCallback(
      return;
    }
  
@@ -124,10 +124,10 @@ index 13835a9..46f51b4 100644
      return;
    }
 diff --git a/content/browser/web_contents/web_contents_view_aura.h b/content/browser/web_contents/web_contents_view_aura.h
-index 17f318f..6d01e73 100644
+index cb193f0..5b61d57 100644
 --- a/content/browser/web_contents/web_contents_view_aura.h
 +++ b/content/browser/web_contents/web_contents_view_aura.h
-@@ -248,6 +248,11 @@ class CONTENT_EXPORT WebContentsViewAura
+@@ -272,6 +272,11 @@ class CONTENT_EXPORT WebContentsViewAura
    void PrepareDropData(DropData* drop_data,
                         const ui::OSExchangeData& data) const;
  

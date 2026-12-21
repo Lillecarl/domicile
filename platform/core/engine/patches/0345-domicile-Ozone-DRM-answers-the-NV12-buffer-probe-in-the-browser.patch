@@ -29,10 +29,20 @@ NV12; there the answer is false unless Mesa carries a patch that
 allocates planar YUV as one BO, Y as R8 and UV as RG88 on 16-row
 boundaries, as the Surface Pro 3 this was found on does.
 ---
+ components/viz/service/gl/gpu_service_impl.cc |  8 +++
+ .../gpu/gpu_data_manager_impl_private.cc      | 10 ++++
+ .../drm/host/drm_display_host_manager.cc      | 56 +++++++++++++++++++
+ .../drm/host/drm_display_host_manager.h       |  7 +++
+ ui/ozone/platform/drm/ozone_platform_drm.cc   |  9 +++
+ ui/ozone/public/ozone_platform.cc             |  6 ++
+ ui/ozone/public/ozone_platform.h              | 11 ++++
+ 7 files changed, 107 insertions(+)
+
 diff --git a/components/viz/service/gl/gpu_service_impl.cc b/components/viz/service/gl/gpu_service_impl.cc
+index 0c84cb6..cc99054 100644
 --- a/components/viz/service/gl/gpu_service_impl.cc
 +++ b/components/viz/service/gl/gpu_service_impl.cc
-@@ -1333,6 +1333,14 @@
+@@ -1355,6 +1355,14 @@ bool GpuServiceImpl::IsGMBNV12Supported() {
    // Determine whether it's possible to create an NV12 NativePixmap with
    // GPU_READ_CPU_READ_WRITE usage (the relevant usage for the clients of this
    // method).
@@ -48,24 +58,28 @@ diff --git a/components/viz/service/gl/gpu_service_impl.cc b/components/viz/serv
    auto buffer_usage = gfx::BufferUsage::GPU_READ_CPU_READ_WRITE;
  
 diff --git a/content/browser/gpu/gpu_data_manager_impl_private.cc b/content/browser/gpu/gpu_data_manager_impl_private.cc
+index 7e7aa92..aa4b731 100644
 --- a/content/browser/gpu/gpu_data_manager_impl_private.cc
 +++ b/content/browser/gpu/gpu_data_manager_impl_private.cc
-@@ -1694,6 +1694,14 @@
+@@ -1759,6 +1759,16 @@ void GpuDataManagerImplPrivate::RecordCompositingMode() {
  
  #if BUILDFLAG(IS_LINUX)
  bool GpuDataManagerImplPrivate::IsGpuMemoryBufferNV12Supported() {
 +  // Ozone-DRM answers in the browser, before the GPU process exists, so a
 +  // renderer or capture service launched early gets the same answer as one
 +  // launched late.
-+  if (std::optional<bool> supported =
-+          ui::OzonePlatform::GetInstance()
-+              ->IsNV12CpuMappablePixmapSupportedInBrowser()) {
-+    return *supported;
++  if (ui::OzonePlatform::IsInitialized()) {
++    if (std::optional<bool> supported =
++            ui::OzonePlatform::GetInstance()
++                ->IsNV12CpuMappablePixmapSupportedInBrowser()) {
++      return *supported;
++    }
 +  }
    return gpu_extra_info_.is_gmb_nv12_supported;
  }
  #endif  // BUILDFLAG(IS_LINUX)
 diff --git a/ui/ozone/platform/drm/host/drm_display_host_manager.cc b/ui/ozone/platform/drm/host/drm_display_host_manager.cc
+index 1b28762..6330ad2 100644
 --- a/ui/ozone/platform/drm/host/drm_display_host_manager.cc
 +++ b/ui/ozone/platform/drm/host/drm_display_host_manager.cc
 @@ -6,6 +6,8 @@
@@ -97,7 +111,7 @@ diff --git a/ui/ozone/platform/drm/host/drm_display_host_manager.cc b/ui/ozone/p
  #include "ui/ozone/platform/drm/common/drm_util.h"
  #include "ui/ozone/platform/drm/common/drm_wrapper.h"
  #include "ui/ozone/platform/drm/common/hardware_display_controller_info.h"
-@@ -288,6 +296,49 @@
+@@ -288,6 +296,49 @@ base::FilePath GetPrimaryDisplayCardPath() {
    LOG(FATAL) << "Failed to open primary graphics device.";
  }
  
@@ -147,7 +161,7 @@ diff --git a/ui/ozone/platform/drm/host/drm_display_host_manager.cc b/ui/ozone/p
  }  // namespace
  
  DrmDisplayHostManager::DrmDisplayHostManager(
-@@ -324,6 +375,11 @@
+@@ -324,6 +375,11 @@ DrmDisplayHostManager::DrmDisplayHostManager(
      host_properties->supports_overlays = primary_drm_device_->is_atomic();
      drm_devices_[primary_graphics_card_path_] =
          primary_graphics_card_path_sysfs;
@@ -160,9 +174,10 @@ diff --git a/ui/ozone/platform/drm/host/drm_display_host_manager.cc b/ui/ozone/p
  
    device_manager_->AddObserver(this);
 diff --git a/ui/ozone/platform/drm/host/drm_display_host_manager.h b/ui/ozone/platform/drm/host/drm_display_host_manager.h
+index a9e2686..518c4e1 100644
 --- a/ui/ozone/platform/drm/host/drm_display_host_manager.h
 +++ b/ui/ozone/platform/drm/host/drm_display_host_manager.h
-@@ -64,6 +64,12 @@
+@@ -64,6 +64,12 @@ class DrmDisplayHostManager : public DeviceEventObserver, GpuThreadObserver {
    // DeviceEventObserver overrides:
    void OnDeviceEvent(const DeviceEvent& event) override;
  
@@ -175,7 +190,7 @@ diff --git a/ui/ozone/platform/drm/host/drm_display_host_manager.h b/ui/ozone/pl
    // GpuThreadObserver overrides:
    void OnGpuProcessLaunched() override;
    void OnGpuThreadReady() override;
-@@ -123,6 +129,7 @@
+@@ -123,6 +129,7 @@ class DrmDisplayHostManager : public DeviceEventObserver, GpuThreadObserver {
    // GPU process. We'll avoid opening this in hotplug events since it will race
    // with the GPU process trying to open it and aquire DRM master.
    const base::FilePath primary_graphics_card_path_;
@@ -184,9 +199,10 @@ diff --git a/ui/ozone/platform/drm/host/drm_display_host_manager.h b/ui/ozone/pl
    // Keeps track if there is a dummy display. This happens on initialization
    // when there is no connection to the GPU to update the displays.
 diff --git a/ui/ozone/platform/drm/ozone_platform_drm.cc b/ui/ozone/platform/drm/ozone_platform_drm.cc
+index 4dc5c40..dfb0499 100644
 --- a/ui/ozone/platform/drm/ozone_platform_drm.cc
 +++ b/ui/ozone/platform/drm/ozone_platform_drm.cc
-@@ -101,6 +101,8 @@
+@@ -99,6 +99,8 @@ class OzonePlatformDrm : public OzonePlatform {
    OzonePlatformDrm() {
      platform_properties_.wait_for_root_compositor_frame_sink_destruction =
          false;
@@ -195,7 +211,7 @@ diff --git a/ui/ozone/platform/drm/ozone_platform_drm.cc b/ui/ozone/platform/drm
    }
    ~OzonePlatformDrm() override = default;
  
-@@ -434,6 +436,13 @@
+@@ -423,6 +425,13 @@ class OzonePlatformDrm : public OzonePlatform {
  
    bool IsWindowCompositingSupported() const override { return true; }
  
@@ -210,6 +226,7 @@ diff --git a/ui/ozone/platform/drm/ozone_platform_drm.cc b/ui/ozone/platform/drm
      // Ozone drm can operate in two modes configured at runtime.
      //   1. single-process mode where host and viz components
 diff --git a/ui/ozone/public/ozone_platform.cc b/ui/ozone/public/ozone_platform.cc
+index 2679e9d..72944a3 100644
 --- a/ui/ozone/public/ozone_platform.cc
 +++ b/ui/ozone/public/ozone_platform.cc
 @@ -5,6 +5,7 @@
@@ -220,7 +237,7 @@ diff --git a/ui/ozone/public/ozone_platform.cc b/ui/ozone/public/ozone_platform.
  #include <utility>
  
  #include "base/check_op.h"
-@@ -192,6 +193,11 @@
+@@ -192,6 +193,11 @@ bool OzonePlatform::IsNativePixmapConfigSupported(
    return false;
  }
  
@@ -233,9 +250,10 @@ diff --git a/ui/ozone/public/ozone_platform.cc b/ui/ozone/public/ozone_platform.
    return GetPlatformProperties().custom_frame_pref_default;
  }
 diff --git a/ui/ozone/public/ozone_platform.h b/ui/ozone/public/ozone_platform.h
+index a14143d..783eceb 100644
 --- a/ui/ozone/public/ozone_platform.h
 +++ b/ui/ozone/public/ozone_platform.h
-@@ -331,6 +331,12 @@
+@@ -333,6 +333,12 @@ class COMPONENT_EXPORT(OZONE) OzonePlatform {
      // EGL/Vulkan surface and handle asynchronous window removal on the GPU
      // side.
      bool wait_for_root_compositor_frame_sink_destruction = true;
@@ -248,7 +266,7 @@ diff --git a/ui/ozone/public/ozone_platform.h b/ui/ozone/public/ozone_platform.h
    };
  
    // Groups platform properties that can only be known at run time.
-@@ -632,6 +638,11 @@
+@@ -634,6 +640,11 @@ class COMPONENT_EXPORT(OZONE) OzonePlatform {
    virtual bool IsNativePixmapConfigSupported(viz::SharedImageFormat format,
                                               gfx::BufferUsage usage) const;
  

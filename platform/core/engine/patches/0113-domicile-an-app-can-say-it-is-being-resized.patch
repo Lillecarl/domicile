@@ -12,10 +12,10 @@ third_party/blink/renderer/core/html/domicile/html_app_element.cc.
  1 file changed, 1 insertion(+)
 
 diff --git a/third_party/blink/renderer/core/html/html_attribute_names.json5 b/third_party/blink/renderer/core/html/html_attribute_names.json5
-index 783a295..3a70b61 100644
+index 576f55d..bfe1a80 100644
 --- a/third_party/blink/renderer/core/html/html_attribute_names.json5
 +++ b/third_party/blink/renderer/core/html/html_attribute_names.json5
-@@ -341,6 +341,7 @@
+@@ -340,6 +340,7 @@
      "referrerpolicy",
      "rel",
      "required",

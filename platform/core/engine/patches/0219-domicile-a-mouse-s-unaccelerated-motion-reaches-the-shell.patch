@@ -128,7 +128,7 @@ index 292b51e..e257343 100644
    int32_t device_id = -1;
  
 diff --git a/third_party/blink/public/mojom/input/input_handler.mojom b/third_party/blink/public/mojom/input/input_handler.mojom
-index 8c8d550..0d4e067 100644
+index 3295ba5..da7d7f1 100644
 --- a/third_party/blink/public/mojom/input/input_handler.mojom
 +++ b/third_party/blink/public/mojom/input/input_handler.mojom
 @@ -67,6 +67,8 @@ struct PointerData {
@@ -186,17 +186,20 @@ index 7fbe05f..ae164c4 100644
  
  template <>
 diff --git a/third_party/blink/renderer/core/events/pointer_event_factory.cc b/third_party/blink/renderer/core/events/pointer_event_factory.cc
-index 31ebb95..930777f 100644
+index 3b24fbe..b4ce177 100644
 --- a/third_party/blink/renderer/core/events/pointer_event_factory.cc
 +++ b/third_party/blink/renderer/core/events/pointer_event_factory.cc
-@@ -377,11 +377,15 @@ PointerEvent* PointerEventFactory::Create(
+@@ -377,7 +377,7 @@ PointerEvent* PointerEventFactory::Create(
    pointer_event_init->setPersistentDeviceId(
        GetBlinkDeviceId(web_pointer_event));
  
 -  return PointerEvent::Create(
 +  PointerEvent* pointer_event = PointerEvent::Create(
        type, pointer_event_init, web_pointer_event.TimeStamp(),
-       MouseEvent::kRealOrIndistinguishable,
+       (web_pointer_event.GetModifiers() &
+        WebInputEvent::kIsCompatibilityEventForTouch)
+@@ -385,6 +385,10 @@ PointerEvent* PointerEventFactory::Create(
+           : MouseEvent::kRealOrIndistinguishable,
        ui::mojom::blink::MenuSourceType::kNone,
        web_pointer_event.GetPreventCountingAsInteraction());
 +  // DOMICILE: see WebPointerProperties::unaccelerated_movement.
@@ -207,10 +210,10 @@ index 31ebb95..930777f 100644
  
  void PointerEventFactory::SetLastPosition(int pointer_id,
 diff --git a/ui/events/BUILD.gn b/ui/events/BUILD.gn
-index c5935f7..8c2b4bb 100644
+index 7fe3be4..4e44626 100644
 --- a/ui/events/BUILD.gn
 +++ b/ui/events/BUILD.gn
-@@ -277,6 +277,7 @@ component("events") {
+@@ -278,6 +278,7 @@ component("events") {
      "domicile/native_gesture_sink.cc",
      "domicile/native_gesture_sink.h",
      "domicile/scroll_metadata.h",

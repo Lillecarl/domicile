@@ -28,7 +28,7 @@ debugger stays attached as the tab navigates.
  1 file changed, 33 insertions(+), 6 deletions(-)
 
 diff --git a/chrome/browser/extensions/api/debugger/debugger_api.cc b/chrome/browser/extensions/api/debugger/debugger_api.cc
-index 7f7def9..2947a4d 100644
+index 9faf65e..ca67170 100644
 --- a/chrome/browser/extensions/api/debugger/debugger_api.cc
 +++ b/chrome/browser/extensions/api/debugger/debugger_api.cc
 @@ -31,6 +31,7 @@
@@ -39,7 +39,7 @@ index 7f7def9..2947a4d 100644
  #include "chrome/browser/extensions/extension_service.h"
  #include "chrome/browser/extensions/extension_tab_util.h"
  #include "chrome/browser/lifetime/termination_notification.h"
-@@ -323,16 +324,42 @@ bool ExtensionMayAttachToEmbedderFrame(const Extension& extension,
+@@ -322,16 +323,42 @@ bool ExtensionMayAttachToEmbedderFrame(const Extension& extension,
                                             &page_url, error);
  }
  
@@ -87,7 +87,7 @@ index 7f7def9..2947a4d 100644
      if (!ExtensionMayAttachToEmbedderFrame(extension, extension_profile, frame,
                                             page_url, error)) {
        return false;
-@@ -420,7 +447,7 @@ bool ExtensionMayAttachToWebContents(const Extension& extension,
+@@ -418,7 +445,7 @@ bool ExtensionMayAttachToWebContents(const Extension& extension,
                                       WebContents& web_contents,
                                       std::string* error) {
    content::RenderFrameHost* main = web_contents.GetPrimaryMainFrame();

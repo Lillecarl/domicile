@@ -71,10 +71,10 @@ Verified: not built. This repository cannot build Chromium; the engine job build
  38 files changed, 538 insertions(+), 22 deletions(-)
 
 diff --git a/cc/paint/filter_operation.cc b/cc/paint/filter_operation.cc
-index 7c90cb9..09e156b 100644
+index ac241e7..0549c2e 100644
 --- a/cc/paint/filter_operation.cc
 +++ b/cc/paint/filter_operation.cc
-@@ -43,6 +43,13 @@ bool FilterOperation::operator==(const FilterOperation& other) const {
+@@ -44,6 +44,13 @@ bool FilterOperation::operator==(const FilterOperation& other) const {
    if (type_ == OFFSET) {
      return offset_ == other.offset_;
    }
@@ -88,7 +88,7 @@ index 7c90cb9..09e156b 100644
    return amount_ == other.amount_;
  }
  
-@@ -140,6 +147,22 @@ FilterOperation::FilterOperation(FilterType type, const ShapeRects& shape)
+@@ -141,6 +148,22 @@ FilterOperation::FilterOperation(FilterType type, const ShapeRects& shape)
    matrix_.fill(0.0f);
  }
  
@@ -111,7 +111,7 @@ index 7c90cb9..09e156b 100644
  FilterOperation::FilterOperation(const FilterOperation& other) = default;
  FilterOperation::~FilterOperation() = default;
  
-@@ -182,6 +205,10 @@ static FilterOperation CreateNoOpFilter(FilterOperation::FilterType type) {
+@@ -183,6 +206,10 @@ static FilterOperation CreateNoOpFilter(FilterOperation::FilterType type) {
            FilterOperation::ShapeRects());
      case FilterOperation::OFFSET:
        return FilterOperation::CreateOffsetFilter(gfx::Point(0, 0));
@@ -122,7 +122,7 @@ index 7c90cb9..09e156b 100644
    }
    NOTREACHED();
  }
-@@ -209,6 +236,7 @@ static float ClampAmountForFilterType(float amount,
+@@ -210,6 +237,7 @@ static float ClampAmountForFilterType(float amount,
      case FilterOperation::COLOR_MATRIX:
      case FilterOperation::OFFSET:
      case FilterOperation::REFERENCE:
@@ -130,7 +130,7 @@ index 7c90cb9..09e156b 100644
        NOTREACHED();
    }
    NOTREACHED();
-@@ -223,6 +251,31 @@ FilterOperation FilterOperation::Blend(const FilterOperation* from,
+@@ -224,6 +252,31 @@ FilterOperation FilterOperation::Blend(const FilterOperation* from,
    if (!from && !to)
      return blended_filter;
  
@@ -162,7 +162,7 @@ index 7c90cb9..09e156b 100644
    const FilterOperation& from_op = from ? *from : CreateNoOpFilter(to->type());
    const FilterOperation& to_op = to ? *to : CreateNoOpFilter(from->type());
  
-@@ -325,6 +378,15 @@ void FilterOperation::AsValueInto(base::trace_event::TracedValue* value) const {
+@@ -326,6 +379,15 @@ void FilterOperation::AsValueInto(base::trace_event::TracedValue* value) const {
      case FilterOperation::OFFSET:
        MathUtil::AddToTracedValue("offset", offset_, value);
        break;
@@ -178,7 +178,7 @@ index 7c90cb9..09e156b 100644
    }
  }
  
-@@ -394,6 +456,18 @@ gfx::Rect MapRectInternal(const FilterOperation& op,
+@@ -395,6 +457,18 @@ gfx::Rect MapRectInternal(const FilterOperation& op,
            gfx::RectF(rect) +
            gfx::Vector2dF(mapped_offset.x(), mapped_offset.y()));
      }
@@ -369,7 +369,7 @@ index b3918a5..076f850 100644
    }
    return image_filter;
 diff --git a/components/viz/host/BUILD.gn b/components/viz/host/BUILD.gn
-index a95996a..6406103 100644
+index ad87ee0..a8d7af5 100644
 --- a/components/viz/host/BUILD.gn
 +++ b/components/viz/host/BUILD.gn
 @@ -13,6 +13,10 @@ viz_component("host") {
@@ -384,7 +384,7 @@ index a95996a..6406103 100644
      "gpu_client.h",
      "gpu_client_delegate.h",
 diff --git a/components/viz/host/host_frame_sink_manager.cc b/components/viz/host/host_frame_sink_manager.cc
-index 427fd28..bf169c7 100644
+index 59e9656..bd158f7 100644
 --- a/components/viz/host/host_frame_sink_manager.cc
 +++ b/components/viz/host/host_frame_sink_manager.cc
 @@ -43,6 +43,7 @@ void HostFrameSinkManager::SetLocalManager(
@@ -404,7 +404,7 @@ index 427fd28..bf169c7 100644
    if (connection_was_lost_) {
      RegisterAfterConnectionLoss();
      connection_was_lost_ = false;
-@@ -536,6 +539,10 @@ void HostFrameSinkManager::OnConnectionLost() {
+@@ -565,6 +568,10 @@ void HostFrameSinkManager::OnConnectionLost() {
  
    frame_sink_invalidate_callbacks_.clear();
  
@@ -416,7 +416,7 @@ index 427fd28..bf169c7 100644
      connection_lost_callback_.Run();
    }
 diff --git a/components/viz/host/host_frame_sink_manager.h b/components/viz/host/host_frame_sink_manager.h
-index 17b3435..0ed1aa9 100644
+index 96e55e2..ea2fbf3 100644
 --- a/components/viz/host/host_frame_sink_manager.h
 +++ b/components/viz/host/host_frame_sink_manager.h
 @@ -32,6 +32,7 @@
@@ -439,7 +439,7 @@ index 17b3435..0ed1aa9 100644
    void SetViewTransitionResourcesCapturedCallback(
        const blink::ViewTransitionToken& token,
        base::OnceClosure callback);
-@@ -516,6 +522,8 @@ class VIZ_HOST_EXPORT HostFrameSinkManager
+@@ -536,6 +542,8 @@ class VIZ_HOST_EXPORT HostFrameSinkManager
                   ScreenshotDestinationReadyCallback>
        screenshot_destinations_;
  
@@ -449,10 +449,10 @@ index 17b3435..0ed1aa9 100644
  };
  
 diff --git a/components/viz/service/BUILD.gn b/components/viz/service/BUILD.gn
-index c16e8e0..06e7a51 100644
+index 3ac73a9..d2c153b 100644
 --- a/components/viz/service/BUILD.gn
 +++ b/components/viz/service/BUILD.gn
-@@ -350,6 +350,10 @@ viz_component("service") {
+@@ -340,6 +340,10 @@ viz_component("service") {
      "//services/viz/privileged/mojom/gl",
      "//services/viz/public/mojom",
      "//services/webnn/public/mojom",
@@ -464,7 +464,7 @@ index c16e8e0..06e7a51 100644
      "//ui/base/prediction",
      "//ui/gfx",
 diff --git a/components/viz/service/display/skia_renderer.cc b/components/viz/service/display/skia_renderer.cc
-index 314d98d..46f6dd0 100644
+index 27fd8f6..ad12a7f 100644
 --- a/components/viz/service/display/skia_renderer.cc
 +++ b/components/viz/service/display/skia_renderer.cc
 @@ -58,6 +58,7 @@
@@ -474,8 +474,8 @@ index 314d98d..46f6dd0 100644
 +#include "components/viz/service/display/domicile/shader_effects.h"
  #include "components/viz/service/display/output_surface.h"
  #include "components/viz/service/display/output_surface_frame.h"
- #include "components/viz/service/display/renderer_utils.h"
-@@ -3178,10 +3179,17 @@ SkiaRenderer::DrawRPDQParams SkiaRenderer::CalculateRPDQParams(
+ #include "components/viz/service/display/resource_fence.h"
+@@ -3179,10 +3180,17 @@ SkiaRenderer::DrawRPDQParams SkiaRenderer::CalculateRPDQParams(
  
    // Convert CC image filters into a SkImageFilter root node
    if (!quad->filters.IsEmpty()) {
@@ -497,7 +497,7 @@ index 314d98d..46f6dd0 100644
  
      if (rpdq_params.image_filter) {
        // Update the filter bounds to account for how the image filters
-@@ -3214,11 +3222,19 @@ SkiaRenderer::DrawRPDQParams SkiaRenderer::CalculateRPDQParams(
+@@ -3215,11 +3223,19 @@ SkiaRenderer::DrawRPDQParams SkiaRenderer::CalculateRPDQParams(
      if (local_matrix.invert(&inv_local_matrix)) {
        SkIRect filter_rect =
            inv_local_matrix.mapRect(gfx::RectToSkRect(quad->rect)).roundOut();
@@ -522,7 +522,7 @@ index 314d98d..46f6dd0 100644
    }
  
 diff --git a/components/viz/service/display/surface_aggregator.cc b/components/viz/service/display/surface_aggregator.cc
-index 0221f4f..db8a94e 100644
+index 38b357d..3a4a5b9 100644
 --- a/components/viz/service/display/surface_aggregator.cc
 +++ b/components/viz/service/display/surface_aggregator.cc
 @@ -43,6 +43,7 @@
@@ -531,9 +531,9 @@ index 0221f4f..db8a94e 100644
  #include "components/viz/service/display/domicile/hidden_from_captures_id.h"
 +#include "components/viz/service/display/domicile/shader_effects.h"
  #include "components/viz/service/display/overlay_candidate.h"
- #include "components/viz/service/display/renderer_utils.h"
  #include "components/viz/service/display/resolved_frame_data.h"
-@@ -435,6 +436,7 @@ SurfaceAggregator::SurfaceAggregator(
+ #include "components/viz/service/surfaces/surface.h"
+@@ -434,6 +435,7 @@ SurfaceAggregator::SurfaceAggregator(
  
  SurfaceAggregator::~SurfaceAggregator() {
    manager_->RemoveObserver(this);
@@ -541,7 +541,7 @@ index 0221f4f..db8a94e 100644
  
    contained_surfaces_.clear();
    contained_frame_sinks_.clear();
-@@ -1450,8 +1452,27 @@ void SurfaceAggregator::CopyQuadsToPass(
+@@ -1449,8 +1451,27 @@ void SurfaceAggregator::CopyQuadsToPass(
              resolved_frame.GetRenderPassDataById(original_pass_id)
                  .remapped_id();
  
@@ -571,7 +571,7 @@ index 0221f4f..db8a94e 100644
  
          if (resolved_pass.aggregation().will_draw &&
              (needs_surface_damage_rect_list_ ||
-@@ -2327,6 +2348,11 @@ AggregatedFrame SurfaceAggregator::Aggregate(
+@@ -2326,6 +2347,11 @@ AggregatedFrame SurfaceAggregator::Aggregate(
      copies_without_hidden_ = std::move(copy_ids);
    }
  
@@ -583,7 +583,7 @@ index 0221f4f..db8a94e 100644
    ProcessAddedAndRemovedSurfaces();
    contained_surfaces_.swap(previous_contained_surfaces_);
    contained_frame_sinks_.swap(previous_contained_frame_sinks_);
-@@ -2389,6 +2415,7 @@ void SurfaceAggregator::ResetAfterAggregate() {
+@@ -2388,6 +2414,7 @@ void SurfaceAggregator::ResetAfterAggregate() {
    display_trace_id_ = -1;
    has_copy_requests_ = false;
    hidden_from_captures_.clear();
@@ -606,10 +606,10 @@ index d88178d..d3889ac 100644
    // the display if they're damaged.
    base::flat_map<FrameSinkId, std::vector<SurfaceRange>> damage_ranges_;
 diff --git a/components/viz/service/frame_sinks/frame_sink_manager_impl.cc b/components/viz/service/frame_sinks/frame_sink_manager_impl.cc
-index d8e5781..8802348 100644
+index 5606efb..bf55466 100644
 --- a/components/viz/service/frame_sinks/frame_sink_manager_impl.cc
 +++ b/components/viz/service/frame_sinks/frame_sink_manager_impl.cc
-@@ -1622,6 +1622,13 @@ void FrameSinkManagerImpl::RequestInputBack() {
+@@ -1641,6 +1641,13 @@ void FrameSinkManagerImpl::RequestInputBack() {
                        "success", success);
  }
  
@@ -624,10 +624,10 @@ index d8e5781..8802348 100644
    if (root_begin_frame_source_ && gpu_service_) {
      if (toggle) {
 diff --git a/components/viz/service/frame_sinks/frame_sink_manager_impl.h b/components/viz/service/frame_sinks/frame_sink_manager_impl.h
-index 21dd5b7..8f1c88b 100644
+index f0cb893..83d21b1 100644
 --- a/components/viz/service/frame_sinks/frame_sink_manager_impl.h
 +++ b/components/viz/service/frame_sinks/frame_sink_manager_impl.h
-@@ -228,6 +228,9 @@ class VIZ_SERVICE_EXPORT FrameSinkManagerImpl
+@@ -235,6 +235,9 @@ class VIZ_SERVICE_EXPORT FrameSinkManagerImpl
        bool blocked,
        const std::vector<FrameSinkId>& render_input_routers) override;
    void RequestInputBack() override;
@@ -671,10 +671,10 @@ index 7599536..2bf2cb4 100644
  
  }  // namespace viz
 diff --git a/components/viz/test/test_frame_sink_manager.h b/components/viz/test/test_frame_sink_manager.h
-index 629ce42..5c3d25e 100644
+index e7906c1..3b816b4 100644
 --- a/components/viz/test/test_frame_sink_manager.h
 +++ b/components/viz/test/test_frame_sink_manager.h
-@@ -109,6 +109,10 @@ class TestFrameSinkManagerImpl : public mojom::FrameSinkManager {
+@@ -112,6 +112,10 @@ class TestFrameSinkManagerImpl : public mojom::FrameSinkManager {
        bool blocked,
        const std::vector<FrameSinkId>& render_input_routers) override {}
    void RequestInputBack() override {}
@@ -686,10 +686,10 @@ index 629ce42..5c3d25e 100644
    mojo::Receiver<mojom::FrameSinkManager> receiver_{this};
    mojo::Remote<mojom::FrameSinkManagerClient> client_;
 diff --git a/content/browser/BUILD.gn b/content/browser/BUILD.gn
-index b098063..d7f1186 100644
+index 338341a..90eda46 100644
 --- a/content/browser/BUILD.gn
 +++ b/content/browser/BUILD.gn
-@@ -973,6 +973,8 @@ source_set("browser") {
+@@ -985,6 +985,8 @@ source_set("browser") {
      "domicile/domicile_frame_sink_broker.h",
      "domicile/domicile_log_levels.cc",
      "domicile/domicile_log_levels.h",
@@ -699,10 +699,10 @@ index b098063..d7f1186 100644
      "domicile/domicile_spike_probe.h",
      "download/download_item_utils.cc",
 diff --git a/content/browser/browser_interface_binders.cc b/content/browser/browser_interface_binders.cc
-index b84c803..12b93b7 100644
+index efe98aa..968fd26 100644
 --- a/content/browser/browser_interface_binders.cc
 +++ b/content/browser/browser_interface_binders.cc
-@@ -35,6 +35,7 @@
+@@ -37,6 +37,7 @@
  #include "content/browser/declarative_performance_observer/declarative_performance_observer.h"
  #include "content/browser/device_posture/device_posture_provider_impl.h"
  #include "content/browser/domicile/domicile_frame_sink_broker.h"
@@ -710,7 +710,7 @@ index b84c803..12b93b7 100644
  #include "content/browser/eye_dropper_chooser_impl.h"
  #include "content/browser/handwriting/handwriting_recognition_service_factory.h"
  #include "content/browser/haptics/haptics_service_impl.h"
-@@ -1624,6 +1625,10 @@ void PopulateBinderMapWithContext(
+@@ -1691,6 +1692,10 @@ void PopulateBinderMapWithContext(
    map->Add<domicile::mojom::ExternalSurfaceProvider>(
        &BindDomicileExternalSurfaceProvider);
  
@@ -722,10 +722,10 @@ index b84c803..12b93b7 100644
    GetContentClient()->browser()->RegisterBrowserInterfaceBindersForFrame(host,
                                                                           map);
 diff --git a/services/viz/privileged/mojom/compositing/frame_sink_manager.mojom b/services/viz/privileged/mojom/compositing/frame_sink_manager.mojom
-index bab4d6a..6a00fa8 100644
+index 92c4897..b6adee1 100644
 --- a/services/viz/privileged/mojom/compositing/frame_sink_manager.mojom
 +++ b/services/viz/privileged/mojom/compositing/frame_sink_manager.mojom
-@@ -282,6 +282,32 @@ interface FrameSinkManager {
+@@ -286,6 +286,32 @@ interface FrameSinkManager {
    // from the VizCompositorThread. Safe to call even if the VizCompositorThread
    // is not currently handling input, the request is a no-op in that case.
    RequestInputBack();
@@ -846,7 +846,7 @@ index 52c097e..011a49f 100644
                     cc::FilterOperation* out);
  };
 diff --git a/services/viz/public/cpp/compositing/mojom_traits_unittest.cc b/services/viz/public/cpp/compositing/mojom_traits_unittest.cc
-index 0c66fcb..2ee0b42 100644
+index a95ddd9..d08ec70 100644
 --- a/services/viz/public/cpp/compositing/mojom_traits_unittest.cc
 +++ b/services/viz/public/cpp/compositing/mojom_traits_unittest.cc
 @@ -297,6 +297,10 @@ void ExpectEqual(const cc::FilterOperation& input,
@@ -926,18 +926,18 @@ index 8124103..eb910db 100644
      }
    }
 diff --git a/third_party/blink/renderer/core/animation/interpolable_filter.cc b/third_party/blink/renderer/core/animation/interpolable_filter.cc
-index e391155..464d098 100644
+index ae94abb..b19cece 100644
 --- a/third_party/blink/renderer/core/animation/interpolable_filter.cc
 +++ b/third_party/blink/renderer/core/animation/interpolable_filter.cc
-@@ -9,6 +9,7 @@
- #include "third_party/blink/renderer/core/css/css_identifier_value.h"
+@@ -13,6 +13,7 @@
+ #include "third_party/blink/renderer/core/css/css_primitive_value.h"
  #include "third_party/blink/renderer/core/css/css_shadow_value.h"
  #include "third_party/blink/renderer/core/css/css_value.h"
 +#include "third_party/blink/renderer/core/css/domicile/domicile_shader_effects.h"
  #include "third_party/blink/renderer/core/css/resolver/filter_operation_resolver.h"
  #include "third_party/blink/renderer/core/css/resolver/style_resolver_state.h"
  
-@@ -82,6 +83,18 @@ InterpolableNumber* CreateDefaultValue(CSSValueID type) {
+@@ -106,6 +107,18 @@ void AddPrimitiveConversionCheckers(
    }
  }
  
@@ -956,7 +956,7 @@ index e391155..464d098 100644
  }  // namespace
  
  // static
-@@ -134,6 +147,9 @@ InterpolableFilter* InterpolableFilter::MaybeCreate(
+@@ -158,6 +171,9 @@ InterpolableFilter* InterpolableFilter::MaybeCreate(
      case FilterOperation::OperationType::kReference:
        return nullptr;
  
@@ -966,7 +966,7 @@ index e391155..464d098 100644
      default:
        NOTREACHED();
    }
-@@ -152,6 +168,11 @@ InterpolableFilter* InterpolableFilter::MaybeConvertCSSValue(
+@@ -176,6 +192,11 @@ InterpolableFilter* InterpolableFilter::MaybeConvertCSSValue(
      return nullptr;
  
    const auto& filter = To<CSSFunctionValue>(css_value);
@@ -978,7 +978,7 @@ index e391155..464d098 100644
    DCHECK_LE(filter.length(), 1u);
  
    InterpolableValue* value = nullptr;
-@@ -231,6 +252,28 @@ InterpolableFilter* InterpolableFilter::CreateInitialValue(
+@@ -264,6 +285,28 @@ InterpolableFilter* InterpolableFilter::CreateInitialValue(
    return MakeGarbageCollected<InterpolableFilter>(value, type);
  }
  
@@ -1007,7 +1007,7 @@ index e391155..464d098 100644
  FilterOperation* InterpolableFilter::CreateFilterOperation(
      const StyleResolverState& state) const {
    switch (type_) {
-@@ -268,6 +311,19 @@ FilterOperation* InterpolableFilter::CreateFilterOperation(
+@@ -301,6 +344,19 @@ FilterOperation* InterpolableFilter::CreateFilterOperation(
        return MakeGarbageCollected<DropShadowFilterOperation>(shadow_data);
      }
  
@@ -1099,7 +1099,7 @@ index e8b6a82..65db38c 100644
  };
  
 diff --git a/third_party/blink/renderer/core/css/build.gni b/third_party/blink/renderer/core/css/build.gni
-index 9e7f243..76a8663 100644
+index 42a1145..f8c6ea9 100644
 --- a/third_party/blink/renderer/core/css/build.gni
 +++ b/third_party/blink/renderer/core/css/build.gni
 @@ -718,6 +718,10 @@ blink_core_sources_css = [
@@ -1114,7 +1114,7 @@ index 9e7f243..76a8663 100644
    "resolver/font_builder.h",
    "resolver/font_style_resolver.cc",
 diff --git a/third_party/blink/renderer/core/css/css_value_keywords.json5 b/third_party/blink/renderer/core/css/css_value_keywords.json5
-index 115d0ff..b5446fe 100644
+index 48c5f46..1c9357b 100644
 --- a/third_party/blink/renderer/core/css/css_value_keywords.json5
 +++ b/third_party/blink/renderer/core/css/css_value_keywords.json5
 @@ -2171,5 +2171,8 @@
@@ -1127,7 +1127,7 @@ index 115d0ff..b5446fe 100644
    ],
  }
 diff --git a/third_party/blink/renderer/core/css/properties/computed_style_utils.cc b/third_party/blink/renderer/core/css/properties/computed_style_utils.cc
-index 8cd0c88..692ebd8 100644
+index b04ac68..69a4c3f 100644
 --- a/third_party/blink/renderer/core/css/properties/computed_style_utils.cc
 +++ b/third_party/blink/renderer/core/css/properties/computed_style_utils.cc
 @@ -80,6 +80,7 @@
@@ -1160,7 +1160,7 @@ index 8cd0c88..692ebd8 100644
          NOTREACHED();
      }
 diff --git a/third_party/blink/renderer/core/css/properties/css_parsing_utils.cc b/third_party/blink/renderer/core/css/properties/css_parsing_utils.cc
-index 2b8e8ed..9cd8288 100644
+index 7c770a0..98df84c 100644
 --- a/third_party/blink/renderer/core/css/properties/css_parsing_utils.cc
 +++ b/third_party/blink/renderer/core/css/properties/css_parsing_utils.cc
 @@ -824,10 +824,51 @@ bool ShouldClampFilterFunctionArgument(CSSValueID filter_type) {
@@ -1216,7 +1216,7 @@ index 2b8e8ed..9cd8288 100644
        filter_type > CSSValueID::kDropShadow) {
      return nullptr;
 diff --git a/third_party/blink/renderer/core/css/resolver/filter_operation_resolver.cc b/third_party/blink/renderer/core/css/resolver/filter_operation_resolver.cc
-index aaec3ff..f9397f6 100644
+index f289a92..d9b197c 100644
 --- a/third_party/blink/renderer/core/css/resolver/filter_operation_resolver.cc
 +++ b/third_party/blink/renderer/core/css/resolver/filter_operation_resolver.cc
 @@ -32,6 +32,7 @@
@@ -1250,7 +1250,7 @@ index aaec3ff..f9397f6 100644
      FilterOperation::OperationType operation_type =
          FilterOperationForType(filter_value->FunctionType());
      CountFilterUse(operation_type, state.GetDocument());
-@@ -280,6 +290,10 @@ FilterOperations FilterOperationResolver::CreateOffscreenFilterOperations(
+@@ -274,6 +284,10 @@ FilterOperations FilterOperationResolver::CreateOffscreenFilterOperations(
      }
  
      const auto* filter_value = To<CSSFunctionValue>(curr_value.Get());
@@ -1262,10 +1262,10 @@ index aaec3ff..f9397f6 100644
          FilterOperationForType(filter_value->FunctionType());
      // TODO(fserb): Take an ExecutionContext argument to this function,
 diff --git a/third_party/blink/renderer/core/paint/compositing/compositing_reason_finder.cc b/third_party/blink/renderer/core/paint/compositing/compositing_reason_finder.cc
-index e03815e..3f420a2 100644
+index 76c197b..30b5531 100644
 --- a/third_party/blink/renderer/core/paint/compositing/compositing_reason_finder.cc
 +++ b/third_party/blink/renderer/core/paint/compositing/compositing_reason_finder.cc
-@@ -467,6 +467,12 @@ CompositingReasons CompositingReasonFinder::DirectReasonsForPaintProperties(
+@@ -494,6 +494,12 @@ CompositingReasons CompositingReasonFinder::DirectReasonsForPaintProperties(
    if (style.HasBackdropFilter())
      reasons.Put(CompositingReason::kBackdropFilter);
  
@@ -1279,7 +1279,7 @@ index e03815e..3f420a2 100644
  
    switch (style.StyleType()) {
 diff --git a/third_party/blink/renderer/core/paint/filter_effect_builder.cc b/third_party/blink/renderer/core/paint/filter_effect_builder.cc
-index b66d270..4498727 100644
+index e866eb8..756d394 100644
 --- a/third_party/blink/renderer/core/paint/filter_effect_builder.cc
 +++ b/third_party/blink/renderer/core/paint/filter_effect_builder.cc
 @@ -29,6 +29,7 @@
@@ -1290,7 +1290,7 @@ index b66d270..4498727 100644
  #include "third_party/blink/renderer/core/style/filter_operations.h"
  #include "third_party/blink/renderer/core/svg/graphics/filters/svg_filter_builder.h"
  #include "third_party/blink/renderer/core/svg/svg_animated_length.h"
-@@ -494,6 +495,17 @@ CompositorFilterOperations FilterEffectBuilder::BuildFilterOperations(
+@@ -497,6 +498,17 @@ CompositorFilterOperations FilterEffectBuilder::BuildFilterOperations(
          }
          break;
        }
@@ -1309,7 +1309,7 @@ index b66d270..4498727 100644
          // TODO(jbroman): Consider explaining box reflect to the compositor,
          // instead of calling this a "reference filter".
 diff --git a/third_party/blink/renderer/core/style/build.gni b/third_party/blink/renderer/core/style/build.gni
-index 8145e6a..a35fff2 100644
+index 137e42a..3d8ff9c 100644
 --- a/third_party/blink/renderer/core/style/build.gni
 +++ b/third_party/blink/renderer/core/style/build.gni
 @@ -36,6 +36,8 @@ blink_core_sources_style = [

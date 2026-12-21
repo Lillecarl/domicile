@@ -21,10 +21,10 @@ post-image blob is not known and is left zeroed, as 0036's is.
  1 file changed, 8 insertions(+), 4 deletions(-)
 
 diff --git a/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc b/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
-index 01ddf3c..248c1d9 100644
+index 30d585d..f822145 100644
 --- a/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
 +++ b/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
-@@ -415,13 +415,17 @@ void BrowserWebContentsDelegate::RequestPointerLock(
+@@ -416,13 +416,17 @@ void BrowserWebContentsDelegate::RequestPointerLock(
      content::WebContents* web_contents,
      bool user_gesture,
      bool last_unlocked_by_target) {

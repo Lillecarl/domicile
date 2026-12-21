@@ -23,7 +23,7 @@ job builds it on `crux`.
  2 files changed, 49 insertions(+), 6 deletions(-)
 
 diff --git a/components/viz/service/display/display_resource_provider_software.cc b/components/viz/service/display/display_resource_provider_software.cc
-index 6086516..0c27558 100644
+index f8e603d..2ec22ec 100644
 --- a/components/viz/service/display/display_resource_provider_software.cc
 +++ b/components/viz/service/display/display_resource_provider_software.cc
 @@ -8,8 +8,11 @@

@@ -34,10 +34,10 @@ scripts/test-the-desk-has-tile-memory-for-every-monitor.sh.
  8 files changed, 47 insertions(+)
 
 diff --git a/cc/trees/client_layer_tree_host_impl.cc b/cc/trees/client_layer_tree_host_impl.cc
-index 9920126..3fa4444 100644
+index f36ee24..10b289d 100644
 --- a/cc/trees/client_layer_tree_host_impl.cc
 +++ b/cc/trees/client_layer_tree_host_impl.cc
-@@ -171,6 +171,8 @@ void ClientLayerTreeHostImpl::PullLayerTreeHostPropertiesFrom(
+@@ -163,6 +163,8 @@ void ClientLayerTreeHostImpl::PullLayerTreeHostPropertiesFrom(
    set_viewport_mobile_optimized(commit_state.is_viewport_mobile_optimized);
    SetPrefersReducedMotion(commit_state.prefers_reduced_motion);
    SetMayThrottleIfUndrawnFrames(commit_state.may_throttle_if_undrawn_frames);
@@ -61,10 +61,10 @@ index 74dc250..d5980ce 100644
        device_viewport_rect(prev.device_viewport_rect),
        visual_device_viewport_size(prev.visual_device_viewport_size),
 diff --git a/cc/trees/commit_state.h b/cc/trees/commit_state.h
-index b5e6e8b..f7296b0 100644
+index 36aeb21..7c4313c 100644
 --- a/cc/trees/commit_state.h
 +++ b/cc/trees/commit_state.h
-@@ -102,6 +102,7 @@ struct CC_EXPORT CommitState {
+@@ -101,6 +101,7 @@ struct CC_EXPORT CommitState {
    gfx::DisplayColorSpaces display_color_spaces;
    // DOMICILE: see cc/domicile/display_regions.h.
    DomicileDisplayRegions domicile_display_regions;
@@ -73,10 +73,10 @@ index b5e6e8b..f7296b0 100644
    gfx::OverlayTransform display_transform_hint = gfx::OVERLAY_TRANSFORM_NONE;
    gfx::Rect device_viewport_rect;
 diff --git a/cc/trees/layer_tree_host.cc b/cc/trees/layer_tree_host.cc
-index a0f8304..18099d9 100644
+index 4c805ce..7bf281a 100644
 --- a/cc/trees/layer_tree_host.cc
 +++ b/cc/trees/layer_tree_host.cc
-@@ -1725,6 +1725,14 @@ void LayerTreeHost::SetDomicileDisplayRegions(DomicileDisplayRegions regions) {
+@@ -1791,6 +1791,14 @@ void LayerTreeHost::SetDomicileDisplayRegions(DomicileDisplayRegions regions) {
    SetNeedsCommit();
  }
  
@@ -92,10 +92,10 @@ index a0f8304..18099d9 100644
      const gfx::DisplayColorSpaces& display_color_spaces) {
    if (pending_commit_state()->display_color_spaces == display_color_spaces)
 diff --git a/cc/trees/layer_tree_host.h b/cc/trees/layer_tree_host.h
-index acd6012..93fa2bc 100644
+index 76ed3d5..e0ecd26 100644
 --- a/cc/trees/layer_tree_host.h
 +++ b/cc/trees/layer_tree_host.h
-@@ -707,6 +707,9 @@ class CC_EXPORT LayerTreeHost : public MutatorHostDelegate {
+@@ -718,6 +718,9 @@ class CC_EXPORT LayerTreeHost : public MutatorHostDelegate {
    // DOMICILE: where this page is shown on monitors less dense than it is
    // rastered for. See cc/domicile/display_regions.h.
    void SetDomicileDisplayRegions(DomicileDisplayRegions regions);
@@ -106,10 +106,10 @@ index acd6012..93fa2bc 100644
    bool HasCompositorDrivenScrollAnimationForTesting() const {
      DCHECK(IsMainThread());
 diff --git a/cc/trees/layer_tree_host_impl.cc b/cc/trees/layer_tree_host_impl.cc
-index fd5af1e..fefbb63 100644
+index e7f1065..8f4bb23 100644
 --- a/cc/trees/layer_tree_host_impl.cc
 +++ b/cc/trees/layer_tree_host_impl.cc
-@@ -4267,6 +4267,9 @@ void LayerTreeHostImpl::SetNeedsRedraw(bool animation_only,
+@@ -4316,6 +4316,9 @@ void LayerTreeHostImpl::SetNeedsRedraw(bool animation_only,
  
  ManagedMemoryPolicy LayerTreeHostImpl::ActualManagedMemoryPolicy() const {
    ManagedMemoryPolicy actual = cached_managed_memory_policy_;
@@ -119,7 +119,7 @@ index fd5af1e..fefbb63 100644
    // The following may lower the cutoff, but should never raise it.
    if (debug_state_.rasterize_only_visible_content) {
      actual.priority_cutoff_when_visible =
-@@ -4280,6 +4283,14 @@ ManagedMemoryPolicy LayerTreeHostImpl::ActualManagedMemoryPolicy() const {
+@@ -4329,6 +4332,14 @@ ManagedMemoryPolicy LayerTreeHostImpl::ActualManagedMemoryPolicy() const {
    return actual;
  }
  
@@ -135,10 +135,10 @@ index fd5af1e..fefbb63 100644
    active_tree_->ReleaseResources();
    if (pending_tree_) {
 diff --git a/cc/trees/layer_tree_host_impl.h b/cc/trees/layer_tree_host_impl.h
-index ffb240d..f8c5b44 100644
+index a0878f6..7bb0c53 100644
 --- a/cc/trees/layer_tree_host_impl.h
 +++ b/cc/trees/layer_tree_host_impl.h
-@@ -694,6 +694,9 @@ class CC_EXPORT LayerTreeHostImpl : public TileManagerClient,
+@@ -709,6 +709,9 @@ class CC_EXPORT LayerTreeHostImpl : public TileManagerClient,
    void SetNeedsRedraw(bool animation_only, bool skip_if_inside_draw) override;
  
    ManagedMemoryPolicy ActualManagedMemoryPolicy() const;
@@ -148,7 +148,7 @@ index ffb240d..f8c5b44 100644
  
    const gfx::Transform& DrawTransform() const;
  
-@@ -1178,6 +1181,7 @@ class CC_EXPORT LayerTreeHostImpl : public TileManagerClient,
+@@ -1192,6 +1195,7 @@ class CC_EXPORT LayerTreeHostImpl : public TileManagerClient,
    LayerTreeDebugState debug_state_;
    bool visible_ = false;
    ManagedMemoryPolicy cached_managed_memory_policy_;
@@ -157,7 +157,7 @@ index ffb240d..f8c5b44 100644
    TileManager tile_manager_;
  
 diff --git a/third_party/blink/renderer/platform/widget/widget_base.cc b/third_party/blink/renderer/platform/widget/widget_base.cc
-index 8bcfe93..7a3b502 100644
+index 67dedc2..a7a6aec 100644
 --- a/third_party/blink/renderer/platform/widget/widget_base.cc
 +++ b/third_party/blink/renderer/platform/widget/widget_base.cc
 @@ -14,6 +14,8 @@
@@ -169,7 +169,7 @@ index 8bcfe93..7a3b502 100644
  #include "base/task/common/task_annotator.h"
  #include "base/time/time.h"
  #include "base/trace_event/trace_event.h"
-@@ -2060,6 +2062,19 @@ void WidgetBase::UpdateDomicileDisplayRegions() {
+@@ -2039,6 +2041,19 @@ void WidgetBase::UpdateDomicileDisplayRegions() {
    }
    LayerTreeHost()->SetDomicileDisplayRegions(cc::DomicileDisplayRegionsOf(
        displays, widget_screen_rect_.origin(), GetOriginalDeviceScaleFactor()));

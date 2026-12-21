@@ -60,10 +60,10 @@ index d5980ce..ea368fe 100644
        device_viewport_rect(prev.device_viewport_rect),
        visual_device_viewport_size(prev.visual_device_viewport_size),
 diff --git a/cc/trees/commit_state.h b/cc/trees/commit_state.h
-index f7296b0..d58783a 100644
+index 7c4313c..a47c6cc 100644
 --- a/cc/trees/commit_state.h
 +++ b/cc/trees/commit_state.h
-@@ -103,6 +103,7 @@ struct CC_EXPORT CommitState {
+@@ -102,6 +102,7 @@ struct CC_EXPORT CommitState {
    // DOMICILE: see cc/domicile/display_regions.h.
    DomicileDisplayRegions domicile_display_regions;
    size_t domicile_tile_bytes = 0;
@@ -72,10 +72,10 @@ index f7296b0..d58783a 100644
    gfx::OverlayTransform display_transform_hint = gfx::OVERLAY_TRANSFORM_NONE;
    gfx::Rect device_viewport_rect;
 diff --git a/cc/trees/layer_tree_host.cc b/cc/trees/layer_tree_host.cc
-index 18099d9..c7b24a4 100644
+index 7bf281a..ac7571b 100644
 --- a/cc/trees/layer_tree_host.cc
 +++ b/cc/trees/layer_tree_host.cc
-@@ -1733,6 +1733,19 @@ void LayerTreeHost::SetDomicileTileBytes(size_t bytes) {
+@@ -1799,6 +1799,19 @@ void LayerTreeHost::SetDomicileTileBytes(size_t bytes) {
    SetNeedsCommit();
  }
  
@@ -96,10 +96,10 @@ index 18099d9..c7b24a4 100644
      const gfx::DisplayColorSpaces& display_color_spaces) {
    if (pending_commit_state()->display_color_spaces == display_color_spaces)
 diff --git a/cc/trees/layer_tree_host.h b/cc/trees/layer_tree_host.h
-index 93fa2bc..85ad1cf 100644
+index e0ecd26..7fb6e76 100644
 --- a/cc/trees/layer_tree_host.h
 +++ b/cc/trees/layer_tree_host.h
-@@ -710,6 +710,9 @@ class CC_EXPORT LayerTreeHost : public MutatorHostDelegate {
+@@ -721,6 +721,9 @@ class CC_EXPORT LayerTreeHost : public MutatorHostDelegate {
    // DOMICILE: the tile memory those monitors need, which the compositor's
    // budget is raised to. See cc/domicile/display_regions.h.
    void SetDomicileTileBytes(size_t bytes);
@@ -110,10 +110,10 @@ index 93fa2bc..85ad1cf 100644
    bool HasCompositorDrivenScrollAnimationForTesting() const {
      DCHECK(IsMainThread());
 diff --git a/third_party/blink/renderer/platform/widget/widget_base.cc b/third_party/blink/renderer/platform/widget/widget_base.cc
-index 7a3b502..ff9b949 100644
+index a7a6aec..5b54dcf 100644
 --- a/third_party/blink/renderer/platform/widget/widget_base.cc
 +++ b/third_party/blink/renderer/platform/widget/widget_base.cc
-@@ -2062,6 +2062,8 @@ void WidgetBase::UpdateDomicileDisplayRegions() {
+@@ -2041,6 +2041,8 @@ void WidgetBase::UpdateDomicileDisplayRegions() {
    }
    LayerTreeHost()->SetDomicileDisplayRegions(cc::DomicileDisplayRegionsOf(
        displays, widget_screen_rect_.origin(), GetOriginalDeviceScaleFactor()));

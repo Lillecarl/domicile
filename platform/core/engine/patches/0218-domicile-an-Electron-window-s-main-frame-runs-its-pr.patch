@@ -21,10 +21,10 @@ job builds it on `crux`.
  2 files changed, 22 insertions(+)
 
 diff --git a/chrome/renderer/BUILD.gn b/chrome/renderer/BUILD.gn
-index 01856e3..72ea328 100644
+index eb2eebd..cbb7230 100644
 --- a/chrome/renderer/BUILD.gn
 +++ b/chrome/renderer/BUILD.gn
-@@ -154,6 +154,7 @@ static_library("renderer") {
+@@ -151,6 +151,7 @@ static_library("renderer") {
      "//components/country_codes",
      "//components/crx_file",
      "//components/domicile:common",
@@ -33,7 +33,7 @@ index 01856e3..72ea328 100644
      "//components/facilitated_payments/core/features",
      "//components/feed:feature_list",
 diff --git a/chrome/renderer/chrome_content_renderer_client.cc b/chrome/renderer/chrome_content_renderer_client.cc
-index c57ae3b..5d23d48 100644
+index 18a9530..e742394 100644
 --- a/chrome/renderer/chrome_content_renderer_client.cc
 +++ b/chrome/renderer/chrome_content_renderer_client.cc
 @@ -5,6 +5,7 @@
@@ -44,9 +44,9 @@ index c57ae3b..5d23d48 100644
  
  #include <functional>
  #include <memory>
-@@ -692,6 +693,11 @@ void ChromeContentRendererClient::RenderFrameCreated(
- 
-   new prerender::NoStatePrefetchRenderFrameObserver(render_frame);
+@@ -709,6 +710,11 @@ void ChromeContentRendererClient::RenderFrameCreated(
+   }
+ #endif
  
 +  // Domicile's engine fork. An Electron app window's preload and IPC: the
 +  // browser sends a main frame its preload before each navigation commits.
@@ -56,7 +56,7 @@ index c57ae3b..5d23d48 100644
    auto content_settings_delegate =
        std::make_unique<ChromeContentSettingsAgentDelegate>(render_frame);
  #if BUILDFLAG(ENABLE_EXTENSIONS_CORE)
-@@ -1571,6 +1577,13 @@ ChromeContentRendererClient::CreateSpeechRecognitionClient(
+@@ -1602,6 +1608,13 @@ ChromeContentRendererClient::CreateSpeechRecognitionClient(
  
  void ChromeContentRendererClient::RunScriptsAtDocumentStart(
      content::RenderFrame* render_frame) {
@@ -70,7 +70,7 @@ index c57ae3b..5d23d48 100644
  #if BUILDFLAG(ENABLE_EXTENSIONS_CORE)
    extensions::ExtensionsRendererClient::Get()->RunScriptsAtDocumentStart(
        render_frame);
-@@ -1580,6 +1593,14 @@ void ChromeContentRendererClient::RunScriptsAtDocumentStart(
+@@ -1611,6 +1624,14 @@ void ChromeContentRendererClient::RunScriptsAtDocumentStart(
  
  void ChromeContentRendererClient::RunScriptsAtDocumentEnd(
      content::RenderFrame* render_frame) {

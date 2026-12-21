@@ -26,10 +26,10 @@ scripts/test-the-desk-does-not-flash-between-densities.sh.
  2 files changed, 21 insertions(+), 1 deletion(-)
 
 diff --git a/cc/tiles/picture_layer_tiling.h b/cc/tiles/picture_layer_tiling.h
-index da596fa..446f21f 100644
+index 3ca63ca..3c432e5 100644
 --- a/cc/tiles/picture_layer_tiling.h
 +++ b/cc/tiles/picture_layer_tiling.h
-@@ -20,6 +20,7 @@
+@@ -19,6 +19,7 @@
  #include "cc/base/region.h"
  #include "cc/base/tiling_data.h"
  #include "cc/cc_export.h"
@@ -37,7 +37,7 @@ index da596fa..446f21f 100644
  #include "cc/paint/paint_worklet_input.h"
  #include "cc/paint/raster_inducing_values.h"
  #include "cc/raster/raster_source.h"
-@@ -135,6 +136,12 @@ class CC_EXPORT PictureLayerTiling {
+@@ -134,6 +135,12 @@ class CC_EXPORT PictureLayerTiling {
      domicile_clip_in_layer_space_ = clip_in_layer_space;
    }
    float domicile_display_ratio() const { return domicile_display_ratio_; }

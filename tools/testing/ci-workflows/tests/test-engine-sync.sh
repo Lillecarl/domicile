@@ -88,7 +88,7 @@ chmod +x "$TOOLS/autoninja"
 GCLIENT_LOG="$WORK/gclient.log"
 cat >"$TOOLS/gclient" <<EOF
 #!/bin/sh
-{ echo "cwd: \$PWD"; echo "args: \$*"; } >>"$GCLIENT_LOG"
+{ echo "cwd: \$PWD"; echo "args: \$*"; echo "from: \$0"; } >>"$GCLIENT_LOG"
 # A \`managed\` solution moves the checkout to the branch head on sync, off
 # the pin the series applies to.
 [ -n "\${GCLIENT_MOVES_HEAD:-}" ] &&
@@ -220,6 +220,34 @@ expect "a depot_tools that was never bootstrapped is refused" refused "$(status 
 contains "and the message says which two places were looked in" \
   "third_party/depot_tools" "$out"
 mv "$WORK/bootstrap-gone" "$TOOLS/python3_bin_reldir.txt"
+
+# ---- a depot_tools this job may not write -------------------------------
+
+# crux's sandbox sees /build/depot_tools read-only, and its `cipd` wrapper
+# rewrites its own client when the pinned version has moved, so the sync runs
+# from a copy. Root writes anywhere, so this needs another user.
+if [ "$(id -u)" = 0 ]; then
+  echo "  skip  a read-only depot_tools: root can write a read-only directory"
+else
+  printf '%s\n' "an older pin" >"$STAMP"
+  : >"$GCLIENT_LOG"
+  # And files only their owner may read, like `cipd`'s client binary.
+  printf 'client\n' >"$TOOLS/.cipd_client"
+  chmod 000 "$TOOLS/.cipd_client"
+  chmod a-w "$TOOLS"
+  mkdir -p "$WORK/tmp"
+  out="$(TMPDIR="$WORK/tmp" run_sync)"
+  chmod u+w "$TOOLS"
+  rm -f "$TOOLS/.cipd_client"
+  expect "a read-only depot_tools still syncs" ok "$(status "$out")"
+  contains "and says it used a copy" "syncing with a copy" "$out"
+  contains "leaving behind what it may not read" "left behind 1 path" "$out"
+  contains "with gclient run from that copy" \
+    "from: $WORK/tmp/depot_tools/gclient" "$(cat "$GCLIENT_LOG")"
+  expect "and the stamp says the pin" "$PIN" "$(cat "$STAMP")"
+  expect "a copy the sync may write" yes \
+    "$([ -w "$WORK/tmp/depot_tools" ] && echo yes || echo no)"
+fi
 
 # ---- every workflow that resets that tree also syncs it ------------------
 

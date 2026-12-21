@@ -1278,8 +1278,7 @@ TEST_F(FrameSinkBrokerTest, AnOlderSurfaceArrivingLateIsNotPassedOn) {
   ASSERT_TRUE(for_newer.Wait());
   RunUntilIdle();
   sink->SubmitCompositorFrame(observer.told_.back(),
-                              viz::MakeDefaultCompositorFrame(), std::nullopt,
-                              0);
+                              viz::MakeDefaultCompositorFrame(), std::nullopt);
 
   // The late embed is still answered: the element needs a FrameSinkId.
   base::test::TestFuture<const std::optional<viz::FrameSinkId>&> for_older;
@@ -1288,8 +1287,7 @@ TEST_F(FrameSinkBrokerTest, AnOlderSurfaceArrivingLateIsNotPassedOn) {
   ASSERT_TRUE(for_older.Wait());
   RunUntilIdle();
   sink->SubmitCompositorFrame(observer.told_.back(),
-                              viz::MakeDefaultCompositorFrame(), std::nullopt,
-                              0);
+                              viz::MakeDefaultCompositorFrame(), std::nullopt);
   RunUntilIdle();
 
   EXPECT_EQ(newer, observer.told_.back());

@@ -34,10 +34,10 @@ job builds it on `crux`.
  6 files changed, 30 insertions(+), 33 deletions(-)
 
 diff --git a/content/browser/browser_interface_binders.cc b/content/browser/browser_interface_binders.cc
-index de80f83..b84c803 100644
+index c14a70c..efe98aa 100644
 --- a/content/browser/browser_interface_binders.cc
 +++ b/content/browser/browser_interface_binders.cc
-@@ -34,6 +34,7 @@
+@@ -36,6 +36,7 @@
  #include "content/browser/cross_origin_storage/cross_origin_storage_manager_impl.h"
  #include "content/browser/declarative_performance_observer/declarative_performance_observer.h"
  #include "content/browser/device_posture/device_posture_provider_impl.h"
@@ -45,7 +45,7 @@ index de80f83..b84c803 100644
  #include "content/browser/eye_dropper_chooser_impl.h"
  #include "content/browser/handwriting/handwriting_recognition_service_factory.h"
  #include "content/browser/haptics/haptics_service_impl.h"
-@@ -1618,6 +1619,11 @@ void PopulateBinderMapWithContext(
+@@ -1685,6 +1686,11 @@ void PopulateBinderMapWithContext(
    map->Add<optimization_guide::mojom::ModelBroker>(
        &EmptyBinderForFrame<optimization_guide::mojom::ModelBroker>);
  
@@ -58,7 +58,7 @@ index de80f83..b84c803 100644
    GetContentClient()->browser()->RegisterBrowserInterfaceBindersForFrame(host,
                                                                           map);
 diff --git a/content/browser/renderer_host/render_process_host_impl_receiver_bindings.cc b/content/browser/renderer_host/render_process_host_impl_receiver_bindings.cc
-index f0a1578..a33ca88 100644
+index f75c696..c9f7e60 100644
 --- a/content/browser/renderer_host/render_process_host_impl_receiver_bindings.cc
 +++ b/content/browser/renderer_host/render_process_host_impl_receiver_bindings.cc
 @@ -8,7 +8,6 @@
@@ -77,7 +77,7 @@ index f0a1578..a33ca88 100644
  #include "content/browser/field_trial_recorder.h"
  #include "content/browser/file_system/file_system_manager_impl.h"
  #include "content/browser/gpu/gpu_data_manager_impl.h"
-@@ -179,16 +177,6 @@ void RenderProcessHostImpl::RegisterMojoInterfaces() {
+@@ -180,16 +178,6 @@ void RenderProcessHostImpl::RegisterMojoInterfaces() {
            &RenderProcessHostImpl::CreateEmbeddedFrameSinkProvider,
            instance_weak_factory_.GetWeakPtr()));
  
@@ -95,10 +95,10 @@ index f0a1578..a33ca88 100644
        registry.get(),
        base::BindRepeating(&RenderProcessHostImpl::BindCompositingModeReporter,
 diff --git a/third_party/blink/renderer/core/html/canvas/html_canvas_element.cc b/third_party/blink/renderer/core/html/canvas/html_canvas_element.cc
-index 17f483d..611b03c 100644
+index db0edb0..0254966 100644
 --- a/third_party/blink/renderer/core/html/canvas/html_canvas_element.cc
 +++ b/third_party/blink/renderer/core/html/canvas/html_canvas_element.cc
-@@ -2197,7 +2197,8 @@ ScriptPromise<IDLUndefined> HTMLCanvasElement::embedExternalSurface(
+@@ -2210,7 +2210,8 @@ ScriptPromise<IDLUndefined> HTMLCanvasElement::embedExternalSurface(
  
    const bool reconfiguring = !!external_surface_embedder_;
    if (!reconfiguring) {
@@ -146,10 +146,10 @@ index fd10b64..c8ca640 100644
      {
        name: "xmp",
 diff --git a/third_party/blink/renderer/platform/runtime_enabled_features.json5 b/third_party/blink/renderer/platform/runtime_enabled_features.json5
-index 93ae441..adbb052 100644
+index 44d1c26..ddacb9b 100644
 --- a/third_party/blink/renderer/platform/runtime_enabled_features.json5
 +++ b/third_party/blink/renderer/platform/runtime_enabled_features.json5
-@@ -2882,33 +2882,29 @@
+@@ -2951,33 +2951,29 @@
        name: "DocumentPolicyJSProfilingMode",
        status: "experimental",
      },

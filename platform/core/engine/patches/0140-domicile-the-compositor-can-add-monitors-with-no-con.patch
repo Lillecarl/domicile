@@ -42,7 +42,7 @@ index a5db686..4ef103f 100644
    // not have -- `Clipboard::Create` falls back to `ClipboardNonBacked`, an
    // in-process store nothing outside the browser can reach, so a copy made in
 diff --git a/ui/ozone/public/ozone_platform.h b/ui/ozone/public/ozone_platform.h
-index 0c191a3..04c3ac6 100644
+index 9a4304a..772b349 100644
 --- a/ui/ozone/public/ozone_platform.h
 +++ b/ui/ozone/public/ozone_platform.h
 @@ -25,6 +25,7 @@
@@ -75,7 +75,7 @@ index 0c191a3..04c3ac6 100644
  // Base class for Ozone platform implementations.
  //
  // Ozone platforms must override this class and implement the virtual
-@@ -399,6 +415,11 @@ class COMPONENT_EXPORT(OZONE) OzonePlatform {
+@@ -404,6 +420,11 @@ class COMPONENT_EXPORT(OZONE) OzonePlatform {
    // layout above.
    virtual void SetDomicilePointerTargets(
        std::vector<DomicilePointerTarget> targets) {}

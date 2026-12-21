@@ -59,10 +59,10 @@ index 05e4c11..d815961 100644
    // couldn't go past even the NOW bin, this means we have evicted resources
    // from all tiles with a lower priority while we still might have resources
 diff --git a/cc/trees/layer_tree_host_impl.cc b/cc/trees/layer_tree_host_impl.cc
-index 8dc3d68..b94d3f1 100644
+index 8f94b4b..3f34f14 100644
 --- a/cc/trees/layer_tree_host_impl.cc
 +++ b/cc/trees/layer_tree_host_impl.cc
-@@ -1984,9 +1984,16 @@ void LayerTreeHostImpl::UpdateTileManagerMemoryPolicy(
+@@ -2022,9 +2022,16 @@ void LayerTreeHostImpl::UpdateTileManagerMemoryPolicy(
  
    global_tile_state_.hard_memory_limit_in_bytes = 0;
    global_tile_state_.soft_memory_limit_in_bytes = 0;
@@ -80,7 +80,7 @@ index 8dc3d68..b94d3f1 100644
      global_tile_state_.soft_memory_limit_in_bytes =
          (static_cast<int64_t>(global_tile_state_.hard_memory_limit_in_bytes) *
           settings_.max_memory_for_prepaint_percentage) /
-@@ -1995,10 +2002,10 @@ void LayerTreeHostImpl::UpdateTileManagerMemoryPolicy(
+@@ -2033,10 +2040,10 @@ void LayerTreeHostImpl::UpdateTileManagerMemoryPolicy(
    global_tile_state_.memory_limit_policy =
        ManagedMemoryPolicy::PriorityCutoffToTileMemoryLimitPolicy(
            visible_ ? policy.priority_cutoff_when_visible
@@ -93,7 +93,7 @@ index 8dc3d68..b94d3f1 100644
      // If |global_tile_state_.hard_memory_limit_in_bytes| is greater than 0, we
      // consider our contexts visible. Notify the contexts here. We handle
      // becoming invisible in NotifyAllTileTasksComplete to avoid interrupting
-@@ -2290,7 +2297,9 @@ void LayerTreeHostImpl::NotifyAllTileTasksCompleted() {
+@@ -2328,7 +2335,9 @@ void LayerTreeHostImpl::NotifyAllTileTasksCompleted() {
  
    // The tile tasks started by the most recent call to PrepareTiles have
    // completed. Now is a good time to free resources if necessary.

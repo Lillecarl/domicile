@@ -27,10 +27,10 @@ engine job builds it on `crux`.
  4 files changed, 20 insertions(+), 6 deletions(-)
 
 diff --git a/cc/trees/layer_tree_host_impl.cc b/cc/trees/layer_tree_host_impl.cc
-index 79c863f..d704a33 100644
+index 418b0b5..31e1e59 100644
 --- a/cc/trees/layer_tree_host_impl.cc
 +++ b/cc/trees/layer_tree_host_impl.cc
-@@ -2086,6 +2086,15 @@ void LayerTreeHostImpl::DomicileReportTargetWait() {
+@@ -2124,6 +2124,15 @@ void LayerTreeHostImpl::DomicileReportTargetWait() {
              << target_local_surface_id_.ToString() << " (no root layer yet).";
      return;
    }
@@ -80,10 +80,10 @@ index 49b9386..b16addd 100644
                   "with error: "
                << std::to_underlying(error);
 diff --git a/net/socket/ssl_client_socket_impl.cc b/net/socket/ssl_client_socket_impl.cc
-index 6d4b388..73abcb3 100644
+index 3a365a5..fcb402c 100644
 --- a/net/socket/ssl_client_socket_impl.cc
 +++ b/net/socket/ssl_client_socket_impl.cc
-@@ -943,8 +943,10 @@ int SSLClientSocketImpl::DoHandshake() {
+@@ -961,8 +961,10 @@ int SSLClientSocketImpl::DoHandshake() {
        return ERR_IO_PENDING;
      }
  

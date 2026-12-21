@@ -14,7 +14,7 @@ any other page goes on to Chrome as before.
  1 file changed, 16 insertions(+)
 
 diff --git a/chrome/browser/chrome_content_browser_client.cc b/chrome/browser/chrome_content_browser_client.cc
-index ec052d9..89cdc8d 100644
+index 2ffa6d1..f7c3b89 100644
 --- a/chrome/browser/chrome_content_browser_client.cc
 +++ b/chrome/browser/chrome_content_browser_client.cc
 @@ -4,6 +4,7 @@
@@ -25,7 +25,7 @@ index ec052d9..89cdc8d 100644
  #include "chrome/browser/domicile/domicile_electron_loader.h"
  #include "chrome/browser/domicile/domicile_electron_page.h"
  #include "chrome/browser/domicile/domicile_identity_dialog.h"
-@@ -4179,6 +4180,14 @@ void ChromeContentBrowserClient::AllowCertificateError(
+@@ -4212,6 +4213,14 @@ void ChromeContentBrowserClient::AllowCertificateError(
      bool strict_enforcement,
      base::OnceCallback<void(content::CertificateRequestResultType)> callback) {
    CHECK(web_contents, base::NotFatalUntil::M163);
@@ -40,7 +40,7 @@ index ec052d9..89cdc8d 100644
    if (!is_primary_main_frame_request) {
      // A sub-resource has a certificate error. The user doesn't really
      // have a context for making the right decision, so block the
-@@ -4461,6 +4470,13 @@ base::OnceClosure ChromeContentBrowserClient::SelectClientCertificate(
+@@ -4494,6 +4503,13 @@ base::OnceClosure ChromeContentBrowserClient::SelectClientCertificate(
      net::SSLCertRequestInfo* cert_request_info,
      net::ClientCertIdentityList client_certs,
      std::unique_ptr<content::ClientCertificateDelegate> delegate) {

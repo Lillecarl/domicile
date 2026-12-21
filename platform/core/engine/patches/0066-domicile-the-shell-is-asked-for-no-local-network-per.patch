@@ -24,10 +24,10 @@ then never more private than itself, and nothing is asked. Pages in a
  1 file changed, 7 insertions(+)
 
 diff --git a/chrome/browser/chrome_content_browser_client.cc b/chrome/browser/chrome_content_browser_client.cc
-index e491684..16f4d1c 100644
+index 6d46218..79a238c 100644
 --- a/chrome/browser/chrome_content_browser_client.cc
 +++ b/chrome/browser/chrome_content_browser_client.cc
-@@ -2446,6 +2446,13 @@ ChromeContentBrowserClient::DetermineAddressSpaceFromURL(const GURL& url) {
+@@ -2471,6 +2471,13 @@ ChromeContentBrowserClient::DetermineAddressSpaceFromURL(const GURL& url) {
      return network::mojom::IPAddressSpace::kLoopback;
    }
  #endif

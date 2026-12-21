@@ -25,10 +25,10 @@ DomicileAppHost's IDL file and generated bindings.
  5 files changed, 53 insertions(+), 18 deletions(-)
 
 diff --git a/chrome/browser/BUILD.gn b/chrome/browser/BUILD.gn
-index 9561d91..2728e6b 100644
+index 146cffc..40db908 100644
 --- a/chrome/browser/BUILD.gn
 +++ b/chrome/browser/BUILD.gn
-@@ -2756,12 +2756,16 @@ source_set("browser") {
+@@ -2762,12 +2762,16 @@ source_set("browser") {
      # Domicile's engine fork: serving the shell over domicile://, the
      # shell's control channel to the compositor, the keymap and the color
      # scheme that channel carries, the socket a running engine is told
@@ -47,7 +47,7 @@ index 9561d91..2728e6b 100644
      "//components/domicile:web_view_guest",
  
 diff --git a/chrome/browser/chrome_browser_interface_binders.cc b/chrome/browser/chrome_browser_interface_binders.cc
-index 8fa4cd2..7f3f44d 100644
+index 0e25eac..64dab95 100644
 --- a/chrome/browser/chrome_browser_interface_binders.cc
 +++ b/chrome/browser/chrome_browser_interface_binders.cc
 @@ -10,9 +10,12 @@
@@ -63,7 +63,7 @@ index 8fa4cd2..7f3f44d 100644
  #include "components/domicile/browser/web_view_guest.h"
  #include "content/public/browser/browser_thread.h"
  #include "mojo/public/cpp/bindings/message.h"
-@@ -565,21 +568,21 @@ void PopulateChromeFrameBinders(
+@@ -575,21 +578,21 @@ void PopulateChromeFrameBinders(
    //
    // THE CHECK IN THE CALLBACK IS THE WHOLE OF THE ACCESS CONTROL. It works
    // because domicile:// is registered neither web-safe nor CORS-enabled, so no
@@ -91,7 +91,7 @@ index 8fa4cd2..7f3f44d 100644
            return;
          }
          // On the IO thread: the channel talks to a unix socket through
-@@ -653,10 +656,9 @@ void PopulateChromeFrameBinders(
+@@ -663,10 +666,9 @@ void PopulateChromeFrameBinders(
    map->Add<domicile::mojom::WebViewGuestHost>(base::BindRepeating(
        [](content::RenderFrameHost* frame,
           mojo::PendingReceiver<domicile::mojom::WebViewGuestHost> receiver) {
@@ -104,7 +104,7 @@ index 8fa4cd2..7f3f44d 100644
            return;
          }
          // AND EVERY GUEST IS A TAB. The helpers an extension finds a tab by
-@@ -677,11 +679,9 @@ void PopulateChromeFrameBinders(
+@@ -687,11 +689,9 @@ void PopulateChromeFrameBinders(
    map->Add<domicile::mojom::ExtensionTray>(base::BindRepeating(
        [](content::RenderFrameHost* frame,
           mojo::PendingReceiver<domicile::mojom::ExtensionTray> receiver) {
@@ -118,7 +118,7 @@ index 8fa4cd2..7f3f44d 100644
            return;
          }
          domicile::BindExtensionTray(frame, std::move(receiver));
-@@ -694,16 +694,42 @@ void PopulateChromeFrameBinders(
+@@ -704,16 +704,42 @@ void PopulateChromeFrameBinders(
    map->Add<domicile::mojom::BrowserWindows>(base::BindRepeating(
        [](content::RenderFrameHost* frame,
           mojo::PendingReceiver<domicile::mojom::BrowserWindows> receiver) {
@@ -166,10 +166,10 @@ index 8fa4cd2..7f3f44d 100644
  
    map->Add<blink::mojom::ScriptToolHost>(
 diff --git a/third_party/blink/renderer/bindings/generated_in_modules.gni b/third_party/blink/renderer/bindings/generated_in_modules.gni
-index 356edcd..c8f013d 100644
+index 6fbfbac..97eb7fb 100644
 --- a/third_party/blink/renderer/bindings/generated_in_modules.gni
 +++ b/third_party/blink/renderer/bindings/generated_in_modules.gni
-@@ -2357,6 +2357,8 @@ generated_interface_sources_in_modules = [
+@@ -2361,6 +2361,8 @@ generated_interface_sources_in_modules = [
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_notification.h",
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_notification_action.cc",
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_notification_action.h",
@@ -179,10 +179,10 @@ index 356edcd..c8f013d 100644
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_host.h",
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_eye_dropper.cc",
 diff --git a/third_party/blink/renderer/bindings/idl_in_modules.gni b/third_party/blink/renderer/bindings/idl_in_modules.gni
-index bceaaf6..f8d1a5f 100644
+index 1cdcc87..2256a6c 100644
 --- a/third_party/blink/renderer/bindings/idl_in_modules.gni
 +++ b/third_party/blink/renderer/bindings/idl_in_modules.gni
-@@ -278,6 +278,7 @@ static_idl_files_in_modules = [
+@@ -275,6 +275,7 @@ static_idl_files_in_modules = [
    "//third_party/blink/renderer/modules/eventsource/event_source_init.idl",
    "//third_party/blink/renderer/modules/domicile/domicile_app_event.idl",
    "//third_party/blink/renderer/modules/domicile/domicile_app_event_init.idl",
@@ -191,7 +191,7 @@ index bceaaf6..f8d1a5f 100644
    "//third_party/blink/renderer/modules/domicile/domicile_clipboard_entry.idl",
    "//third_party/blink/renderer/modules/domicile/domicile_extension.idl",
 diff --git a/third_party/blink/renderer/modules/modules_initializer.cc b/third_party/blink/renderer/modules/modules_initializer.cc
-index ad480b6..d243712 100644
+index bef1d53..ff9f67e 100644
 --- a/third_party/blink/renderer/modules/modules_initializer.cc
 +++ b/third_party/blink/renderer/modules/modules_initializer.cc
 @@ -60,6 +60,7 @@
@@ -202,9 +202,9 @@ index ad480b6..d243712 100644
  #include "third_party/blink/renderer/modules/domicile/domicile_shell.h"
  #include "third_party/blink/renderer/modules/encryptedmedia/html_media_element_encrypted_media.h"
  #include "third_party/blink/renderer/modules/event_interface_modules_names.h"
-@@ -341,6 +342,7 @@ void ModulesInitializer::OnClearWindowObjectInMainWorld(
+@@ -342,6 +343,7 @@ void ModulesInitializer::OnClearWindowObjectInMainWorld(
+     Presentation::presentation(*window.navigator());
    }
-   ManifestManager::From(window);
    DomicileShell::Install(window);
 +  DomicileApp::Install(window);
  

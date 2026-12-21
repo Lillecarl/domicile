@@ -25,7 +25,7 @@ job builds it on crux.
  1 file changed, 39 insertions(+), 10 deletions(-)
 
 diff --git a/mojo/public/cpp/bindings/lib/interface_endpoint_client.cc b/mojo/public/cpp/bindings/lib/interface_endpoint_client.cc
-index 7c5c801..b60f48d 100644
+index eee6bf5..34832a7 100644
 --- a/mojo/public/cpp/bindings/lib/interface_endpoint_client.cc
 +++ b/mojo/public/cpp/bindings/lib/interface_endpoint_client.cc
 @@ -253,6 +253,19 @@ class ThreadSafeInterfaceEndpointClientProxy : public ThreadSafeProxy {

@@ -17,7 +17,12 @@ thread's time in the kernel (Surface Pro 3, i965).
 - A new output size clears the cache, so the mappings of a released
   buffer pool do not outlive it.
 ---
+ .../mojo_mjpeg_decode_accelerator_service.cc  | 50 ++++++++++++++++---
+ .../mojo_mjpeg_decode_accelerator_service.h   | 31 ++++++++++++
+ 2 files changed, 74 insertions(+), 7 deletions(-)
+
 diff --git a/components/chromeos_camera/mojo_mjpeg_decode_accelerator_service.cc b/components/chromeos_camera/mojo_mjpeg_decode_accelerator_service.cc
+index 06f9bb9..2026cfd 100644
 --- a/components/chromeos_camera/mojo_mjpeg_decode_accelerator_service.cc
 +++ b/components/chromeos_camera/mojo_mjpeg_decode_accelerator_service.cc
 @@ -15,6 +15,7 @@
@@ -39,7 +44,7 @@ diff --git a/components/chromeos_camera/mojo_mjpeg_decode_accelerator_service.cc
  bool VerifyDecodeParams(const gfx::Size& coded_size,
                          mojo::ScopedSharedBufferHandle* output_handle,
                          uint32_t output_buffer_size) {
-@@ -94,7 +99,9 @@
+@@ -94,7 +99,9 @@ struct MojoMjpegDecodeAcceleratorService::DecodeTask {
  };
  
  MojoMjpegDecodeAcceleratorService::MojoMjpegDecodeAcceleratorService()
@@ -50,7 +55,7 @@ diff --git a/components/chromeos_camera/mojo_mjpeg_decode_accelerator_service.cc
  
  MojoMjpegDecodeAcceleratorService::~MojoMjpegDecodeAcceleratorService() {
    DCHECK_CALLED_ON_VALID_THREAD(thread_checker_);
-@@ -227,9 +234,9 @@
+@@ -227,9 +234,9 @@ void MojoMjpegDecodeAcceleratorService::Decode(
    DCHECK(output_region.IsValid());
    DCHECK_GE(output_region.GetSize(), output_buffer_size);
  
@@ -63,7 +68,7 @@ diff --git a/components/chromeos_camera/mojo_mjpeg_decode_accelerator_service.cc
      LOG(ERROR) << "Could not map output shared memory for input buffer id "
                 << input_buffer.id();
      NotifyDecodeStatus(
-@@ -243,7 +250,7 @@
+@@ -243,7 +250,7 @@ void MojoMjpegDecodeAcceleratorService::Decode(
        coded_size,                // coded_size
        gfx::Rect(coded_size),     // visible_rect
        coded_size,                // natural_size
@@ -72,7 +77,7 @@ diff --git a/components/chromeos_camera/mojo_mjpeg_decode_accelerator_service.cc
        base::TimeDelta());        // timestamp
    if (!frame.get()) {
      LOG(ERROR) << "Could not create VideoFrame for input buffer id "
-@@ -258,8 +265,7 @@
+@@ -258,8 +265,7 @@ void MojoMjpegDecodeAcceleratorService::Decode(
    // Just attach the video frame so that the mapped memory is valid until the
    // VideoFrame is alive.
    frame->AddDestructionObserver(base::BindOnce(
@@ -82,7 +87,7 @@ diff --git a/components/chromeos_camera/mojo_mjpeg_decode_accelerator_service.cc
  
    if (!accelerator_initialized_) {
      NotifyDecodeStatus(
-@@ -271,6 +277,36 @@
+@@ -271,6 +277,36 @@ void MojoMjpegDecodeAcceleratorService::Decode(
    accelerator_->Decode(std::move(input_buffer), frame);
  }
  
@@ -120,6 +125,7 @@ diff --git a/components/chromeos_camera/mojo_mjpeg_decode_accelerator_service.cc
      int32_t task_id,
      mojo::PlatformHandle src_handle,
 diff --git a/components/chromeos_camera/mojo_mjpeg_decode_accelerator_service.h b/components/chromeos_camera/mojo_mjpeg_decode_accelerator_service.h
+index 7e175f5..925cbd7 100644
 --- a/components/chromeos_camera/mojo_mjpeg_decode_accelerator_service.h
 +++ b/components/chromeos_camera/mojo_mjpeg_decode_accelerator_service.h
 @@ -11,8 +11,13 @@
@@ -136,7 +142,7 @@ diff --git a/components/chromeos_camera/mojo_mjpeg_decode_accelerator_service.h 
  #include "components/chromeos_camera/common/mjpeg_decode_accelerator.mojom.h"
  #include "components/chromeos_camera/gpu_mjpeg_decode_accelerator_factory.h"
  #include "components/chromeos_camera/mjpeg_decode_accelerator.h"
-@@ -55,6 +60,23 @@
+@@ -55,6 +60,23 @@ class MojoMjpegDecodeAcceleratorService
    // Holds the tasks coming from the client to be decoded.
    struct DecodeTask;
  
@@ -160,7 +166,7 @@ diff --git a/components/chromeos_camera/mojo_mjpeg_decode_accelerator_service.h 
    // This constructor internally calls
    // GpuMjpegDecodeAcceleratorFactory::GetAcceleratorFactories() to
    // fill |accelerator_factory_functions_|.
-@@ -97,6 +119,15 @@
+@@ -97,6 +119,15 @@ class MojoMjpegDecodeAcceleratorService
  
    bool accelerator_initialized_;
  

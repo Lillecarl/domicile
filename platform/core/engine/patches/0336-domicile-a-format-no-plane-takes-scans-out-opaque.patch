@@ -30,8 +30,12 @@ they were. Where a plane takes the format, nothing changes.
 `DrmFramebufferOpaqueTest` (in src/) covers Haswell's planes, a format a plane
 takes, and planes without modifier lists.
 ---
+ ui/ozone/platform/drm/BUILD.gn               |  1 +
+ ui/ozone/platform/drm/gpu/drm_framebuffer.cc | 52 +++++++++++++++-----
+ 2 files changed, 41 insertions(+), 12 deletions(-)
+
 diff --git a/ui/ozone/platform/drm/BUILD.gn b/ui/ozone/platform/drm/BUILD.gn
-index 51451ce412..201135e121 100644
+index 51451ce..201135e 100644
 --- a/ui/ozone/platform/drm/BUILD.gn
 +++ b/ui/ozone/platform/drm/BUILD.gn
 @@ -303,6 +303,7 @@ source_set("gbm_unittests") {
@@ -43,7 +47,7 @@ index 51451ce412..201135e121 100644
      "gpu/drm_device_unittest.cc",
      "gpu/drm_gpu_display_manager_unittest.cc",
 diff --git a/ui/ozone/platform/drm/gpu/drm_framebuffer.cc b/ui/ozone/platform/drm/gpu/drm_framebuffer.cc
-index 7131cc101b..148e05e4d9 100644
+index 7131cc1..148e05e 100644
 --- a/ui/ozone/platform/drm/gpu/drm_framebuffer.cc
 +++ b/ui/ozone/platform/drm/gpu/drm_framebuffer.cc
 @@ -6,7 +6,9 @@
@@ -56,7 +60,7 @@ index 7131cc101b..148e05e4d9 100644
  
  #include "base/compiler_specific.h"
  #include "base/logging.h"
-@@ -14,29 +16,54 @@ bool APlaneScansOut(const HardwareDisplayPlaneManager& plane_manager,
+@@ -14,29 +16,54 @@
  #include "ui/gfx/linux/gbm_buffer.h"
  #include "ui/ozone/platform/drm/common/drm_util.h"
  #include "ui/ozone/platform/drm/gpu/drm_device.h"

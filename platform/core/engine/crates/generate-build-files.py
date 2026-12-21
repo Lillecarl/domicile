@@ -102,7 +102,7 @@ CHROMIUM = {
     "bitflags": "bitflags/v2",
     "icu_normalizer": "icu_normalizer/v2",
     "icu_properties": "icu_properties/v2",
-    "itertools": "itertools/v0_14",
+    "itertools": "itertools/v0_15",
     "itoa": "itoa/v1",
     "log": "log/v0_4",
     "memchr": "memchr/v2",

@@ -152,10 +152,10 @@ index 0000000..8cccbe0
 +   // If the local frame root is an OOPIF itself, then we use the root's
 +   // intersection rect. This represents a conservative maximum for the area
 diff --git a/third_party/blink/renderer/core/frame/remote_frame.cc b/third_party/blink/renderer/core/frame/remote_frame.cc
-index 1c0f81a..5d1bd5b 100644
+index a59ac64..fbebfe5 100644
 --- a/third_party/blink/renderer/core/frame/remote_frame.cc
 +++ b/third_party/blink/renderer/core/frame/remote_frame.cc
-@@ -1034,7 +1034,17 @@ bool RemoteFrame::SynchronizeVisualProperties(
+@@ -1068,7 +1068,17 @@ bool RemoteFrame::SynchronizeVisualProperties(
          view_->GetCompositingScaleFactor();
    }
  
@@ -174,7 +174,7 @@ index 1c0f81a..5d1bd5b 100644
        !sent_visual_properties_ ||
        sent_visual_properties_->auto_resize_enabled !=
            pending_visual_properties_.auto_resize_enabled ||
-@@ -1044,8 +1054,6 @@ bool RemoteFrame::SynchronizeVisualProperties(
+@@ -1078,8 +1088,6 @@ bool RemoteFrame::SynchronizeVisualProperties(
            pending_visual_properties_.max_size_for_auto_resize ||
        sent_visual_properties_->local_frame_size !=
            pending_visual_properties_.local_frame_size ||
@@ -183,7 +183,7 @@ index 1c0f81a..5d1bd5b 100644
        sent_visual_properties_->screen_infos !=
            pending_visual_properties_.screen_infos ||
        sent_visual_properties_->zoom_level !=
-@@ -1054,8 +1062,6 @@ bool RemoteFrame::SynchronizeVisualProperties(
+@@ -1088,8 +1096,6 @@ bool RemoteFrame::SynchronizeVisualProperties(
            pending_visual_properties_.css_zoom_factor ||
        sent_visual_properties_->page_scale_factor !=
            pending_visual_properties_.page_scale_factor ||
@@ -192,7 +192,7 @@ index 1c0f81a..5d1bd5b 100644
        sent_visual_properties_->cursor_accessibility_scale_factor !=
            pending_visual_properties_.cursor_accessibility_scale_factor ||
        sent_visual_properties_->is_pinch_gesture_active !=
-@@ -1066,6 +1072,7 @@ bool RemoteFrame::SynchronizeVisualProperties(
+@@ -1100,6 +1106,7 @@ bool RemoteFrame::SynchronizeVisualProperties(
            pending_visual_properties_.compositor_viewport ||
        sent_visual_properties_->root_widget_viewport_segments !=
            pending_visual_properties_.root_widget_viewport_segments;
@@ -200,7 +200,7 @@ index 1c0f81a..5d1bd5b 100644
    if (synchronized_props_changed)
      parent_local_surface_id_allocator_->GenerateId();
    pending_visual_properties_.local_surface_id = GetLocalSurfaceId();
-@@ -1076,15 +1083,20 @@ bool RemoteFrame::SynchronizeVisualProperties(
+@@ -1110,15 +1117,20 @@ bool RemoteFrame::SynchronizeVisualProperties(
    DCHECK(surface_id.is_valid());
    DCHECK(!remote_process_gone_);
  

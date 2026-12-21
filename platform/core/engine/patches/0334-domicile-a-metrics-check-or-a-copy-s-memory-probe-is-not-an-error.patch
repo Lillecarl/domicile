@@ -26,10 +26,10 @@ job builds it on `crux`.
  2 files changed, 43 insertions(+), 29 deletions(-)
 
 diff --git a/components/page_load_metrics/browser/page_load_metrics_update_dispatcher.cc b/components/page_load_metrics/browser/page_load_metrics_update_dispatcher.cc
-index f73803a..452b682 100644
+index 281d85d..00bf2cf 100644
 --- a/components/page_load_metrics/browser/page_load_metrics_update_dispatcher.cc
 +++ b/components/page_load_metrics/browser/page_load_metrics_update_dispatcher.cc
-@@ -55,6 +55,11 @@ bool EventsInOrder(const std::optional<base::TimeDelta>& first,
+@@ -56,6 +56,11 @@ bool EventsInOrder(const std::optional<base::TimeDelta>& first,
    return first && first <= second;
  }
  
@@ -41,7 +41,7 @@ index f73803a..452b682 100644
  internal::PageLoadTimingStatus IsValidPageLoadTiming(
      const mojom::PageLoadTiming& timing) {
    if (page_load_metrics::IsEmpty(timing))
-@@ -62,7 +67,7 @@ internal::PageLoadTimingStatus IsValidPageLoadTiming(
+@@ -63,7 +68,7 @@ internal::PageLoadTimingStatus IsValidPageLoadTiming(
  
    // If we have a non-empty timing, it should always have a navigation start.
    if (timing.navigation_start.is_null()) {
@@ -50,7 +50,7 @@ index f73803a..452b682 100644
      return internal::INVALID_NULL_NAVIGATION_START;
    }
  
-@@ -83,8 +88,8 @@ internal::PageLoadTimingStatus IsValidPageLoadTiming(
+@@ -84,8 +89,8 @@ internal::PageLoadTimingStatus IsValidPageLoadTiming(
    if (!EventsInOrder(timing.response_start, timing.parse_timing->parse_start)) {
      // We sometimes get a zero response_start with a non-zero parse start. See
      // crbug.com/590212.
@@ -61,7 +61,7 @@ index f73803a..452b682 100644
      // When browser-side navigation is enabled, we sometimes encounter this
      // error case. For now, we disable reporting of this error, since most
      // PageLoadMetricsObservers don't care about response_start and we want to
-@@ -97,8 +102,8 @@ internal::PageLoadTimingStatus IsValidPageLoadTiming(
+@@ -98,8 +103,8 @@ internal::PageLoadTimingStatus IsValidPageLoadTiming(
  
    if (!EventsInOrder(timing.parse_timing->parse_start,
                       timing.parse_timing->parse_stop)) {
@@ -72,7 +72,7 @@ index f73803a..452b682 100644
      return internal::INVALID_ORDER_PARSE_START_PARSE_STOP;
    }
  
-@@ -108,14 +113,14 @@ internal::PageLoadTimingStatus IsValidPageLoadTiming(
+@@ -109,14 +114,14 @@ internal::PageLoadTimingStatus IsValidPageLoadTiming(
          timing.parse_timing->parse_start.value();
      if (timing.parse_timing->parse_blocked_on_script_load_duration >
          parse_duration) {
@@ -91,7 +91,7 @@ index f73803a..452b682 100644
            << "Invalid parse_blocked_on_script_execution_duration "
            << timing.parse_timing->parse_blocked_on_script_execution_duration
            << " for parse duration " << parse_duration;
-@@ -126,7 +131,7 @@ internal::PageLoadTimingStatus IsValidPageLoadTiming(
+@@ -127,7 +132,7 @@ internal::PageLoadTimingStatus IsValidPageLoadTiming(
    if (timing.parse_timing
            ->parse_blocked_on_script_load_from_document_write_duration >
        timing.parse_timing->parse_blocked_on_script_load_duration) {
@@ -100,7 +100,7 @@ index f73803a..452b682 100644
          << "Invalid parse_blocked_on_script_load_from_document_write_duration "
          << timing.parse_timing
                 ->parse_blocked_on_script_load_from_document_write_duration
-@@ -138,7 +143,7 @@ internal::PageLoadTimingStatus IsValidPageLoadTiming(
+@@ -139,7 +144,7 @@ internal::PageLoadTimingStatus IsValidPageLoadTiming(
    if (timing.parse_timing
            ->parse_blocked_on_script_execution_from_document_write_duration >
        timing.parse_timing->parse_blocked_on_script_execution_duration) {
@@ -109,7 +109,7 @@ index f73803a..452b682 100644
          << "Invalid "
             "parse_blocked_on_script_execution_from_document_write_duration "
          << timing.parse_timing
-@@ -150,49 +155,49 @@ internal::PageLoadTimingStatus IsValidPageLoadTiming(
+@@ -151,49 +156,49 @@ internal::PageLoadTimingStatus IsValidPageLoadTiming(
  
    if (!EventsInOrder(timing.parse_timing->parse_stop,
                       timing.document_timing->dom_content_loaded_event_start)) {
@@ -178,10 +178,10 @@ index f73803a..452b682 100644
    }
  
 diff --git a/gpu/command_buffer/service/shared_image/compound_image_backing.cc b/gpu/command_buffer/service/shared_image/compound_image_backing.cc
-index f9dd6cb..45af981 100644
+index 3b33eec..c03a260 100644
 --- a/gpu/command_buffer/service/shared_image/compound_image_backing.cc
 +++ b/gpu/command_buffer/service/shared_image/compound_image_backing.cc
-@@ -2007,6 +2007,15 @@ SharedImageBacking* CompoundImageBacking::GetOrAllocateBacking(
+@@ -2059,6 +2059,15 @@ SharedImageBacking* CompoundImageBacking::GetOrAllocateBacking(
      }
    }
  

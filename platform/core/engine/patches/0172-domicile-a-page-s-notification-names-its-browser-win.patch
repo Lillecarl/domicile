@@ -29,10 +29,10 @@ job builds it on `crux`. guard-notification-window.sh covers it.
  5 files changed, 49 insertions(+)
 
 diff --git a/chrome/browser/notifications/BUILD.gn b/chrome/browser/notifications/BUILD.gn
-index bea642c..1c89b91 100644
+index 16e1bdb..190a3c0 100644
 --- a/chrome/browser/notifications/BUILD.gn
 +++ b/chrome/browser/notifications/BUILD.gn
-@@ -342,6 +342,10 @@ source_set("impl") {
+@@ -343,6 +343,10 @@ source_set("impl") {
          "//chrome/app/theme:chrome_unscaled_resources_grit",
          "//chrome/browser:shell_integration_linux",
          "//chrome/browser/themes",
@@ -84,7 +84,7 @@ index 3e35a6b..c61623c 100644
        hints.emplace(kCapabilityXKdeReplyPlaceholderText,
                      dbus_utils::Variant::Wrap<"s">(
 diff --git a/content/browser/notifications/notification_event_dispatcher_impl.cc b/content/browser/notifications/notification_event_dispatcher_impl.cc
-index 4752906..bef8606 100644
+index 9b0cc49..f5c86ab 100644
 --- a/content/browser/notifications/notification_event_dispatcher_impl.cc
 +++ b/content/browser/notifications/notification_event_dispatcher_impl.cc
 @@ -22,6 +22,7 @@

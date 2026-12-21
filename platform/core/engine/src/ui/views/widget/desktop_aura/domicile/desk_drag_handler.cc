@@ -39,6 +39,7 @@ DeskDragHandler::~DeskDragHandler() {
 bool DeskDragHandler::StartDrag(const ui::OSExchangeData& data,
                                 int operations,
                                 ui::mojom::DragEventSource source,
+                                std::optional<ui::PointerId> touch_id,
                                 gfx::NativeCursor cursor,
                                 bool can_grab_pointer,
                                 base::OnceClosure drag_started_callback,

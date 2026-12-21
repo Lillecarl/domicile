@@ -19,10 +19,10 @@ job builds it on `crux`.
  2 files changed, 96 deletions(-)
 
 diff --git a/third_party/blink/renderer/bindings/generated_in_modules.gni b/third_party/blink/renderer/bindings/generated_in_modules.gni
-index 708efe0..039fb98 100644
+index d582865..0c38e0d 100644
 --- a/third_party/blink/renderer/bindings/generated_in_modules.gni
 +++ b/third_party/blink/renderer/bindings/generated_in_modules.gni
-@@ -274,52 +274,20 @@ generated_dictionary_sources_in_modules = [
+@@ -270,52 +270,20 @@ generated_dictionary_sources_in_modules = [
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_close_event_init.h",
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_collected_client_data.cc",
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_collected_client_data.h",
@@ -75,7 +75,7 @@ index 708efe0..039fb98 100644
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_color_selection_options.cc",
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_color_selection_options.h",
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_color_selection_result.cc",
-@@ -2377,49 +2345,26 @@ generated_interface_sources_in_modules = [
+@@ -2381,49 +2349,26 @@ generated_interface_sources_in_modules = [
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_extendable_event.h",
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_extendable_message_event.cc",
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_extendable_message_event.h",
@@ -125,7 +125,7 @@ index 708efe0..039fb98 100644
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_audio_stream.cc",
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_audio_stream.h",
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_audio_level.cc",
-@@ -2428,10 +2373,6 @@ generated_interface_sources_in_modules = [
+@@ -2432,10 +2377,6 @@ generated_interface_sources_in_modules = [
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_audio_levels_event.h",
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_shortcut_event.cc",
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_shortcut_event.h",
@@ -136,7 +136,7 @@ index 708efe0..039fb98 100644
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_tray_item.cc",
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_tray_item.h",
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_window.cc",
-@@ -2440,11 +2381,6 @@ generated_interface_sources_in_modules = [
+@@ -2444,11 +2385,6 @@ generated_interface_sources_in_modules = [
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_notification.h",
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_notification_action.cc",
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_notification_action.h",
@@ -149,10 +149,10 @@ index 708efe0..039fb98 100644
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_host.h",
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_eye_dropper.cc",
 diff --git a/third_party/blink/renderer/bindings/idl_in_modules.gni b/third_party/blink/renderer/bindings/idl_in_modules.gni
-index 3c18fd8..78c1c8f 100644
+index 49a1db4..99afff7 100644
 --- a/third_party/blink/renderer/bindings/idl_in_modules.gni
 +++ b/third_party/blink/renderer/bindings/idl_in_modules.gni
-@@ -276,29 +276,11 @@ static_idl_files_in_modules = [
+@@ -273,29 +273,11 @@ static_idl_files_in_modules = [
    "//third_party/blink/renderer/modules/encryptedmedia/navigator_request_media_key_system_access.idl",
    "//third_party/blink/renderer/modules/eventsource/event_source.idl",
    "//third_party/blink/renderer/modules/eventsource/event_source_init.idl",
@@ -182,7 +182,7 @@ index 3c18fd8..78c1c8f 100644
    "//third_party/blink/renderer/modules/domicile/domicile_file_search.idl",
    "//third_party/blink/renderer/modules/domicile/domicile_file_preview.idl",
    "//third_party/blink/renderer/modules/domicile/domicile_app_search.idl",
-@@ -306,16 +288,10 @@ static_idl_files_in_modules = [
+@@ -303,16 +285,10 @@ static_idl_files_in_modules = [
    "//third_party/blink/renderer/modules/domicile/domicile_bookmark.idl",
    "//third_party/blink/renderer/modules/domicile/domicile_browser_window.idl",
    "//third_party/blink/renderer/modules/domicile/domicile_host.idl",
@@ -199,7 +199,7 @@ index 3c18fd8..78c1c8f 100644
    "//third_party/blink/renderer/modules/domicile/domicile_audio_stream.idl",
    "//third_party/blink/renderer/modules/domicile/domicile_audio_level.idl",
    "//third_party/blink/renderer/modules/domicile/domicile_audio_levels_event.idl",
-@@ -324,19 +300,11 @@ static_idl_files_in_modules = [
+@@ -321,19 +297,11 @@ static_idl_files_in_modules = [
    "//third_party/blink/renderer/modules/domicile/domicile_shortcut_event.idl",
    "//third_party/blink/renderer/modules/domicile/domicile_shortcut_event_init.idl",
    "//third_party/blink/renderer/modules/domicile/domicile_theme.idl",

@@ -26,10 +26,15 @@ A frozen page keeps showing its last frame, its requestAnimationFrame
 stops, and it wakes when unfrozen, also after going off screen and back.
 scripts/guard-webview-frozen.sh checks the page's visibility.
 ---
+ .../renderer/core/frame/remote_frame_view.cc   | 18 ++++++++++++++++--
+ .../renderer/core/frame/remote_frame_view.h    |  2 ++
+ 2 files changed, 18 insertions(+), 2 deletions(-)
+
 diff --git a/third_party/blink/renderer/core/frame/remote_frame_view.cc b/third_party/blink/renderer/core/frame/remote_frame_view.cc
+index 625a804..8b7e8a9 100644
 --- a/third_party/blink/renderer/core/frame/remote_frame_view.cc
 +++ b/third_party/blink/renderer/core/frame/remote_frame_view.cc
-@@ -534,12 +534,21 @@
+@@ -534,12 +534,21 @@ void RemoteFrameView::VisibilityForThrottlingChanged() {
  
  void RemoteFrameView::VisibilityChanged(
      blink::mojom::FrameVisibility visibility) {
@@ -53,7 +58,7 @@ diff --git a/third_party/blink/renderer/core/frame/remote_frame_view.cc b/third_
      held_visibility_ = visibility;
      if (!held_visibility_timer_.IsActive()) {
        held_visibility_timer_.StartOneShot(kWebViewHideDelay, FROM_HERE);
-@@ -550,6 +559,11 @@
+@@ -550,6 +559,11 @@ void RemoteFrameView::VisibilityChanged(
    SendVisibility(visibility);
  }
  
@@ -66,9 +71,10 @@ diff --git a/third_party/blink/renderer/core/frame/remote_frame_view.cc b/third_
      blink::mojom::FrameVisibility visibility) {
    if (sent_visibility_ == visibility) {
 diff --git a/third_party/blink/renderer/core/frame/remote_frame_view.h b/third_party/blink/renderer/core/frame/remote_frame_view.h
+index 1a96268..c1ff697 100644
 --- a/third_party/blink/renderer/core/frame/remote_frame_view.h
 +++ b/third_party/blink/renderer/core/frame/remote_frame_view.h
-@@ -78,6 +78,8 @@
+@@ -80,6 +80,8 @@ class CORE_EXPORT RemoteFrameView final
    bool CanThrottleRendering() const override;
    void VisibilityForThrottlingChanged() override;
    void VisibilityChanged(blink::mojom::FrameVisibility visibility) override;

@@ -23,10 +23,10 @@ does not fail closed instead of drawing a Chrome box over the desktop.
  3 files changed, 44 insertions(+)
 
 diff --git a/chrome/browser/chrome_content_browser_client.cc b/chrome/browser/chrome_content_browser_client.cc
-index 2afca02..f751ade 100644
+index ba77ebc..212de3d 100644
 --- a/chrome/browser/chrome_content_browser_client.cc
 +++ b/chrome/browser/chrome_content_browser_client.cc
-@@ -5211,6 +5211,17 @@ void ChromeContentBrowserClient::OverrideWebPreferences(
+@@ -5320,6 +5320,17 @@ void ChromeContentBrowserClient::OverrideWebPreferences(
        web_prefs->preferred_color_scheme ==
            blink::mojom::PreferredColorScheme::kDark);
  

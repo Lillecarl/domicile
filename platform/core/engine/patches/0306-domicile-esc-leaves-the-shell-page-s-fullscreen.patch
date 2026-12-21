@@ -22,10 +22,10 @@ window's page.
  1 file changed, 11 insertions(+)
 
 diff --git a/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc b/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
-index 248c1d9..c073d55 100644
+index f822145..08bc90c 100644
 --- a/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
 +++ b/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
-@@ -109,6 +109,7 @@
+@@ -110,6 +110,7 @@
  #include "ui/base/base_window.h"
  #include "ui/base/mojom/window_open_disposition.mojom.h"
  #include "ui/base/page_transition_types.h"
@@ -33,7 +33,7 @@ index 248c1d9..c073d55 100644
  #include "url/origin.h"
  
  #if defined(USE_AURA)
-@@ -389,6 +390,16 @@ BrowserWebContentsDelegate::PreHandleKeyboardEvent(
+@@ -390,6 +391,16 @@ BrowserWebContentsDelegate::PreHandleKeyboardEvent(
    // Domicile: every key is the desktop's. This window is a shell, not a
    // browser, and Esc leaving fullscreen or a reserved accelerator firing before
    // the page sees the key is the browser taking a key the shell binds.

@@ -448,7 +448,7 @@ impl DomicileCompositor {
                         .client()
                         .and_then(|client| client.get_credentials(&self.display_handle).ok())
                         .and_then(|credentials| u32::try_from(credentials.pid).ok());
-                    (pid, !self.held_frames.is_hidden(id))
+                    (pid, is_shown(id, toplevel, &self.held_frames))
                 })
                 .collect()
         };
@@ -598,7 +598,13 @@ fn window_name(toplevels: &[(String, ToplevelSurface)], surface: &WlSurface) -> 
     .unwrap_or_else(|| id.clone())
 }
 
-/// Every surface of `toplevels` the page shows.
+/// Whether the page shows the window `id`. Not one it hides, nor one whose
+/// client has asked for no configure, as after the client hid it.
+fn is_shown(id: &str, toplevel: &ToplevelSurface, held_frames: &HeldFrames<WlCallback>) -> bool {
+    !held_frames.is_hidden(id) && toplevel.is_initial_configure_sent()
+}
+
+/// Every surface of `toplevels` the page shows. See [`is_shown`].
 ///
 /// The idle clock needs it because an inhibitor on any other surface holds
 /// nothing. A window the page hides, on another workspace or behind a tab, is
@@ -612,7 +618,7 @@ fn desktop_surfaces(
 ) -> Vec<WlSurface> {
     toplevels
         .iter()
-        .filter(|(id, _)| !held_frames.is_hidden(id))
+        .filter(|(id, toplevel)| is_shown(id, toplevel, held_frames))
         .map(|(_, toplevel)| toplevel.wl_surface().clone())
         .collect()
 }

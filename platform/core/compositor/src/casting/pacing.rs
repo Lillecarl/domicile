@@ -67,10 +67,10 @@ impl<B: Copy + PartialEq> Pacing<B> {
         self.lent.push_back(buffer);
     }
 
-    /// PipeWire took its buffers back to make new ones, as on a resize.
-    pub fn forget_buffers(&mut self) {
-        self.lent.clear();
-        self.waiting = None;
+    /// The consumer took `buffer` back.
+    pub fn forget(&mut self, buffer: B) {
+        self.lent.retain(|lent| *lent != buffer);
+        self.waiting = self.waiting.filter(|waiting| *waiting != buffer);
     }
 
     /// The source committed a frame damaged in `rects`. Returns the buffer the
@@ -299,16 +299,18 @@ mod tests {
     }
 
     #[test]
-    fn forgotten_buffers_are_not_filled() {
+    fn a_forgotten_buffer_is_not_filled_and_the_others_are() {
         let mut pacing = Pacing::new(60);
         pacing.lent(1);
         pacing.lent(2);
+        pacing.lent(3);
         pacing.damaged(&[WHOLE]);
 
-        pacing.forget_buffers();
+        pacing.forget(1);
+        pacing.forget(2);
 
         assert_eq!(pacing.due(Instant::now()), Due::Nothing);
-        assert_eq!(pacing.damaged(&[WHOLE]), None);
+        assert_eq!(pacing.damaged(&[WHOLE]), Some(3));
     }
 
     #[test]

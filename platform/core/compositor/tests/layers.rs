@@ -37,6 +37,17 @@ fn key(chrome: &mut test_chrome::Chrome, keycode: u32, pressed: bool) {
         .expect("the chrome socket takes a key");
 }
 
+/// The id of the next window the chrome is told about.
+fn appeared(chrome: &mut test_chrome::Chrome) -> String {
+    let appeared = chrome
+        .wait_for(|message| matches!(message, HostMessage::AppAppeared { .. }))
+        .expect("a client that opened a window is announced to the chrome");
+    let HostMessage::AppAppeared { app_id, .. } = appeared else {
+        unreachable!("the wait matched on this variant")
+    };
+    app_id
+}
+
 /// Give the window the keyboard.
 fn focus(chrome: &mut test_chrome::Chrome, app_id: &str) {
     chrome
@@ -194,6 +205,36 @@ fn the_keyboard_comes_back_to_the_chrome_when_a_window_goes_away() {
          keyboard, but the next key reached nothing — the desktop has gone \
          deaf. It traced:\n{}",
         desktop.trace()
+    );
+}
+
+/// A window that closes behind the one with the keyboard takes nothing from it:
+/// the next key goes where the user is typing.
+#[test]
+fn a_window_closing_elsewhere_leaves_the_keyboard_where_it_is() {
+    let compositor = Compositor::started_with(ONE_DISPLAY);
+    let _desktop = compositor.chrome_side_client("chrome-side");
+    compositor.wait_for_log("the chrome mapped its toplevel");
+    let mut chrome = compositor.chrome();
+    let mut typed_into = compositor.client("typed into");
+    let app_id = appeared(&mut chrome);
+    let other = compositor.client("closes");
+    let closes = appeared(&mut chrome);
+    focus(&mut chrome, &app_id);
+    compositor.wait_for_log("keyboard focus -> client");
+
+    drop(other);
+    chrome
+        .wait_for(
+            |message| matches!(message, HostMessage::AppClosed { app_id } if *app_id == closes),
+        )
+        .expect("the other window closes");
+
+    key(&mut chrome, KEY_A, true);
+    assert!(
+        typed_into.wait_for_trace(&format!(", {KEY_A}, 1)"), 1),
+        "the key missed the window with the keyboard; it traced:\n{}",
+        typed_into.trace()
     );
 }
 

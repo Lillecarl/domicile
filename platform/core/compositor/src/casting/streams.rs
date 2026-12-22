@@ -1087,9 +1087,8 @@ impl Streams {
             ToWayland::Removed { stream, buffer } => {
                 if let Some(cast) = self.casts.get_mut(&stream) {
                     cast.targets.remove(&buffer);
-                    // PipeWire removes buffers all at once, to make new ones.
                     if let Some(pacing) = cast.pacing.as_mut() {
-                        pacing.forget_buffers();
+                        pacing.forget(buffer);
                     }
                 }
             }

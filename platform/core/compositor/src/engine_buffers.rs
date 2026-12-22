@@ -272,6 +272,13 @@ impl<B> HeldBuffers<B> {
         removed
     }
 
+    /// Whether viz holds `id` on `surface`.
+    pub fn holds(&self, surface: SurfaceId, id: BufferId) -> bool {
+        self.held
+            .get(&surface)
+            .is_some_and(|holds| holds.contains_key(&id))
+    }
+
     /// The frame on screen for `surface`: its newest hold, if viz has not
     /// released it.
     pub fn on_screen(&self, surface: SurfaceId) -> Option<(BufferId, &B)> {

@@ -1625,6 +1625,7 @@ mod tests {
                 ClientRequest::ClipboardCopied {
                     clipboard: Clipboard::Copy,
                     contents: domicile_host::clipboard::Contents::text("what was copied"),
+                    replaced: 0,
                 },
             ),
             (

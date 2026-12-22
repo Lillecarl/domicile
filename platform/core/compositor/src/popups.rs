@@ -85,20 +85,19 @@ impl DomicileCompositor {
         else {
             return;
         };
-        let has_a_buffer = with_states(surface, |states| {
-            let mut attributes = states.cached_state.get::<SurfaceAttributes>();
-            matches!(
-                attributes.current().buffer,
-                Some(BufferAssignment::NewBuffer(_))
-            )
-        });
         let Some(parent) = popup
             .get_parent_surface()
             .and_then(|parent| self.app_id_of(&parent))
         else {
             return;
         };
-        if !has_a_buffer {
+        if !commits_a_buffer(surface) {
+            // A popup that hid waits for a configure before it draws again.
+            if !popup.is_initial_configure_sent() {
+                popup
+                    .send_configure()
+                    .expect("a popup takes its initial configure");
+            }
             return;
         }
         let (position, size) = committed_placement(surface);
@@ -322,6 +321,17 @@ impl DomicileCompositor {
             menu_on(&menu.get_parent_surface()?)
         })
     }
+}
+
+/// Whether `surface`'s commit has a buffer the compositor has not taken.
+pub fn commits_a_buffer(surface: &WlSurface) -> bool {
+    with_states(surface, |states| {
+        let mut attributes = states.cached_state.get::<SurfaceAttributes>();
+        matches!(
+            attributes.current().buffer,
+            Some(BufferAssignment::NewBuffer(_))
+        )
+    })
 }
 
 /// The logical size of the buffer `surface` is committing, or `None` if it

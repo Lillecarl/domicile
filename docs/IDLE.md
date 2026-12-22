@@ -148,7 +148,7 @@ An inhibitor holds only while its surface is a toplevel window
 | Check | Source |
 |---|---|
 | The client is alive | `WlSurface::is_alive`, checked after each round of client events. A crashed client sends no release |
-| The surface is a mapped toplevel | The window list `new_toplevel` and `toplevel_destroyed` maintain |
+| The surface is a mapped toplevel | The window list `new_toplevel` and `toplevel_destroyed` maintain, less windows whose client has asked for no configure, as after it hid one |
 | The page shows the window | `crate::held_frames`: a window on another workspace or behind a tab is hidden. The protocol lets an inhibitor go once its surface is not visible |
 
 - An inhibitor taken before its window maps starts holding when the window

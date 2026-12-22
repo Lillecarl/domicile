@@ -598,18 +598,21 @@ impl DomicileCompositor {
 fn advertise_dmabuf(
     state: &mut DmabufState,
     display: &DisplayHandle,
-    main_device: Option<u64>,
-    formats: Vec<smithay::backend::allocator::Format>,
+    gpu: &mut Gpu,
 ) -> DmabufGlobal {
-    let feedback = main_device.and_then(|device| {
-        match DmabufFeedbackBuilder::new(device, formats.clone()).build() {
-            Ok(feedback) => Some(feedback),
-            Err(err) => {
-                tracing::error!(%err, "cannot build dmabuf feedback; falling back to v3");
-                None
+    let formats: Vec<_> = DmabufImporter::formats(gpu.renderer())
+        .into_iter()
+        .collect();
+    let feedback =
+        gpu.importer.main_device().and_then(|device| {
+            match DmabufFeedbackBuilder::new(device, formats.clone()).build() {
+                Ok(feedback) => Some(feedback),
+                Err(err) => {
+                    tracing::error!(%err, "cannot build dmabuf feedback; falling back to v3");
+                    None
+                }
             }
-        }
-    });
+        });
     debug!(
         count = formats.len(),
         feedback = feedback.is_some(),
@@ -1259,13 +1262,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let dmabuf_global = gpu
         .as_mut()
         .filter(|_| !arguments.software_compositing)
-        .map(|gpu| {
-            let importer_device = gpu.importer.main_device();
-            let formats: Vec<_> = DmabufImporter::formats(gpu.renderer())
-                .into_iter()
-                .collect();
-            advertise_dmabuf(&mut dmabuf_state, &dh, importer_device, formats)
-        });
+        .map(|gpu| advertise_dmabuf(&mut dmabuf_state, &dh, gpu));
 
     // Load the engine if asked. Failure is fatal and names the library:
     // `dlopen` only keeps `cargo build` from needing Chromium, not a license to
@@ -1338,6 +1335,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             history: History::default(),
             copying: [Vec::new(), Vec::new()],
             holding: [None, None],
+            replaced: [0, 0],
         },
         display_handle: dh.clone(),
         seat,

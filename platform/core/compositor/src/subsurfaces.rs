@@ -171,7 +171,7 @@ impl DomicileCompositor {
 
     /// The id of `surface` if it is a subsurface of a surface the compositor
     /// knows, tracked from now if new.
-    fn subsurface_id(&mut self, surface: &WlSurface) -> Option<String> {
+    pub fn subsurface_id(&mut self, surface: &WlSurface) -> Option<String> {
         if let Some(tracked) = self
             .subsurfaces
             .iter()

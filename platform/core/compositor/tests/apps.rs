@@ -4,10 +4,13 @@
 //! so these tests use a real client and a real process. Unit tests stop at the
 //! request reaching the Wayland thread.
 
+mod raw;
 mod running;
 
-use domicile_protocol::{ChromeMessage, HostMessage};
+use domicile_protocol::{ChromeMessage, HostMessage, SystemEvent, SystemRequest};
+use wayland_client::Proxy as _;
 
+use crate::raw::Raw;
 use crate::running::Compositor;
 
 const ONE_DISPLAY: &str = r#"
@@ -455,4 +458,168 @@ fn a_window_drawn_as_a_single_pixel_appears_at_its_viewports_size() {
         [200.0, 150.0],
         "the viewport's size, not the buffer's"
     );
+}
+
+/// A window whose client takes its buffer away closes, and opens as a new
+/// window, with the title it had, when the client draws it again.
+#[test]
+fn a_window_that_hides_itself_closes_and_comes_back_as_a_new_one() {
+    let compositor = Compositor::started_with(ONE_DISPLAY);
+    let mut chrome = compositor.chrome();
+    let mut client = Raw::connected(&compositor);
+    let window = client.drawn_window((200, 100));
+    client.roundtrip();
+    let (first, _) = appeared(&mut chrome);
+
+    client.hide(&window);
+    client.roundtrip();
+    assert_eq!(
+        chrome
+            .wait_for(|message| matches!(message, HostMessage::AppClosed { .. }))
+            .expect("the chrome is told a hidden window is gone"),
+        HostMessage::AppClosed {
+            app_id: first.clone()
+        }
+    );
+
+    client.configured(&window);
+    client.draw(&window.surface, (200, 100));
+    client.roundtrip();
+    let (second, title) = appeared(&mut chrome);
+    assert_ne!(second, first, "the closed window's id is not used again");
+    assert_eq!(title.as_deref(), Some("raw"));
+}
+
+/// A player that hides its window keeps its idle inhibitor, which holds the
+/// screens on only while the window is there.
+#[test]
+fn a_window_that_hides_itself_stops_holding_the_screens_on() {
+    let compositor = Compositor::started_with(ONE_DISPLAY);
+    let mut chrome = compositor.chrome();
+    let mut client = Raw::connected(&compositor);
+    let window = client.drawn_window((200, 100));
+    client.hold_the_screens_on(&window);
+    client.roundtrip();
+    assert_eq!(holders(&mut chrome, 1).len(), 1);
+
+    client.hide(&window);
+    client.roundtrip();
+    assert_eq!(holders(&mut chrome, 2), Vec::<String>::new());
+
+    client.configured(&window);
+    client.draw(&window.surface, (200, 100));
+    client.roundtrip();
+    assert_eq!(holders(&mut chrome, 3).len(), 1);
+}
+
+/// What holds the screens on, as a page that starts listening under `id` is
+/// told.
+fn holders(chrome: &mut test_chrome::Chrome, id: u32) -> Vec<String> {
+    chrome
+        .say(&ChromeMessage::SystemRequest {
+            id,
+            request: SystemRequest::IdleHolds,
+        })
+        .expect("the chrome socket takes a system call");
+    let heard = chrome
+        .wait_for(|message| {
+            matches!(message, HostMessage::SystemEvent { id: of, event: SystemEvent::IdleHolds { .. } }
+                if *of == id)
+        })
+        .expect("the page hears what holds the screens on");
+    let HostMessage::SystemEvent {
+        event: SystemEvent::IdleHolds { holders },
+        ..
+    } = heard
+    else {
+        unreachable!("the wait matched on this variant")
+    };
+    holders
+}
+
+/// Many clients take a new window's buffer away before they have drawn one.
+/// That window is configured once and opens as any other.
+#[test]
+fn a_window_that_opens_by_taking_its_buffer_away_is_not_closed() {
+    let compositor = Compositor::started_with(ONE_DISPLAY);
+    let mut chrome = compositor.chrome();
+    let mut client = Raw::connected(&compositor);
+    let window = client.window();
+    let configured = format!("{}.configure", window.xdg_surface.id());
+
+    client.hide(&window);
+    client.waits_for(&configured, 1);
+    client.draw(&window.surface, (200, 100));
+    client.roundtrip();
+
+    let message = chrome
+        .wait_for(|message| {
+            matches!(
+                message,
+                HostMessage::AppAppeared { .. } | HostMessage::AppClosed { .. }
+            )
+        })
+        .expect("the window is announced");
+    assert!(
+        matches!(message, HostMessage::AppAppeared { .. }),
+        "{message:?}"
+    );
+    assert_eq!(client.heard(&configured), 1);
+}
+
+/// A menu whose client takes its buffer away closes, and is placed as a new
+/// one when the client draws it again.
+#[test]
+fn a_menu_that_hides_itself_closes_and_comes_back_as_a_new_one() {
+    let compositor = Compositor::started_with(ONE_DISPLAY);
+    let mut chrome = compositor.chrome();
+    let mut client = Raw::connected(&compositor);
+    let window = client.drawn_window((200, 100));
+    let menu = client.popup(&window, (50, 40));
+    client.waits_for(&format!("{}.configure", menu.xdg_surface.id()), 1);
+    client.draw(&menu.surface, (50, 40));
+    client.roundtrip();
+    let first = placed(&mut chrome);
+
+    client.hide(&menu);
+    client.roundtrip();
+    assert_eq!(
+        chrome
+            .wait_for(|message| matches!(message, HostMessage::AppClosed { .. }))
+            .expect("the chrome is told a hidden menu is gone"),
+        HostMessage::AppClosed {
+            app_id: first.clone()
+        }
+    );
+
+    client.configured(&menu);
+    client.draw(&menu.surface, (50, 40));
+    client.roundtrip();
+    assert_ne!(
+        placed(&mut chrome),
+        first,
+        "the closed menu's id is not used again"
+    );
+}
+
+/// The id and title of the next window the chrome is told of.
+fn appeared(chrome: &mut test_chrome::Chrome) -> (String, Option<String>) {
+    let appeared = chrome
+        .wait_for(|message| matches!(message, HostMessage::AppAppeared { .. }))
+        .expect("a client that drew a window is announced to the chrome");
+    let HostMessage::AppAppeared { app_id, title, .. } = appeared else {
+        unreachable!("the wait matched on this variant")
+    };
+    (app_id, title)
+}
+
+/// The id of the next menu the chrome is told of.
+fn placed(chrome: &mut test_chrome::Chrome) -> String {
+    let placed = chrome
+        .wait_for(|message| matches!(message, HostMessage::PopupPlaced { .. }))
+        .expect("a client that drew a menu is announced to the chrome");
+    let HostMessage::PopupPlaced { app_id, .. } = placed else {
+        unreachable!("the wait matched on this variant")
+    };
+    app_id
 }

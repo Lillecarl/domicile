@@ -7,8 +7,14 @@ use smithay::backend::allocator::dmabuf::Dmabuf;
 use smithay::backend::allocator::Buffer as _;
 use smithay::reexports::wayland_server::Resource as _;
 use smithay::reexports::wayland_server::{
-    protocol::{wl_buffer, wl_surface::WlSurface},
-    Client,
+    delegate_dispatch, delegate_global_dispatch,
+    protocol::{
+        wl_buffer,
+        wl_shm::{self, WlShm},
+        wl_shm_pool::{self, WlShmPool},
+        wl_surface::WlSurface,
+    },
+    Client, DataInit, Dispatch, DisplayHandle,
 };
 use smithay::utils::Transform;
 use smithay::wayland::presentation::PresentationFeedbackCachedState;
@@ -22,11 +28,11 @@ use smithay::wayland::{
     dmabuf::{get_dmabuf, DmabufGlobal, DmabufHandler, DmabufState, ImportNotifier},
     shell::xdg::{PopupSurface, SurfaceCachedState, ToplevelSurface, XdgToplevelSurfaceData},
     shm::with_buffer_contents,
-    shm::{ShmHandler, ShmState},
+    shm::{ShmBufferUserData, ShmHandler, ShmPoolUserData, ShmState},
 };
 use smithay::{
     delegate_compositor, delegate_content_type, delegate_dmabuf, delegate_presentation,
-    delegate_shm, delegate_single_pixel_buffer, delegate_viewporter,
+    delegate_single_pixel_buffer, delegate_viewporter,
 };
 use tracing::debug;
 
@@ -39,8 +45,10 @@ use crate::engine_damage;
 use crate::frame_pacing::Paced;
 use crate::frame_publishing::{Commit, Published};
 use crate::opaque_region::declared_opaque;
+use crate::popups::commits_a_buffer;
 use crate::scale::logical_size;
 use crate::single_pixel::SinglePixel;
+use crate::subsurfaces::stacked;
 use crate::viewport::{source_pixels, surface_size, Viewport};
 use crate::window_geometry::window_size;
 use crate::DomicileCompositor;
@@ -231,26 +239,22 @@ impl DomicileCompositor {
     /// One surface's part of a commit transaction.
     fn apply_the_commit(&mut self, surface: &WlSurface) {
         self.announce_a_new_popup(surface);
+        self.apply_the_early_children(surface);
         self.place_a_repositioned_popup(surface);
         let children_changed = self.place_the_subsurfaces(surface);
         self.place_the_candidates(surface);
         let Some((committer, role)) = self.committer(surface) else {
             return;
         };
-        // Send the initial configure once, so the client can map. A popup's was
-        // sent in `new_popup`.
+        // Send the initial configure once, so the client can map. A popup's is
+        // sent in `new_popup`, or in `announce_a_new_popup` after it hid.
         if let Role::Toplevel(toplevel) = &role {
-            let initial_configure_sent = with_states(surface, |states| {
-                states
-                    .data_map
-                    .get::<XdgToplevelSurfaceData>()
-                    .unwrap()
-                    .lock()
-                    .unwrap()
-                    .initial_configure_sent
-            });
-            if !initial_configure_sent {
+            if !toplevel.is_initial_configure_sent() {
                 toplevel.send_configure();
+                // An inhibitor taken before the window asked to map starts
+                // holding now (see `crate::idle::holds`), which may wake a
+                // dark desktop.
+                self.the_windows_changed("a window appeared under an inhibitor");
             }
         }
 
@@ -581,10 +585,36 @@ impl DomicileCompositor {
         let shown = shown.or(remapped);
         self.answer_when_shown(shown, callbacks, feedback);
         self.show_the_subsurfaces(surface, children_changed, draws);
+        // Last, once this commit's callbacks are answered. A client may commit
+        // no buffer before its window first draws, which hides nothing.
+        if let (true, Committer::App(app_id)) = (unmapped, &committer) {
+            match &role {
+                Role::Toplevel(toplevel) if !self.unannounced.contains(app_id) => {
+                    self.window_hid(app_id, toplevel);
+                }
+                Role::Popup(popup) => self.popup_hid(app_id, popup),
+                Role::Toplevel(_) | Role::Subsurface | Role::Candidates => {}
+            }
+        }
     }
 }
 
 impl DomicileCompositor {
+    /// Apply the commits `surface`'s subsurfaces made before the compositor knew
+    /// `surface`: Smithay applies a subsurface's part of a transaction first, so
+    /// a new popup's come before the commit that announces it.
+    fn apply_the_early_children(&mut self, surface: &WlSurface) {
+        let _ = self.subsurface_id(surface);
+        if !self.by_surface.contains_key(surface) {
+            return;
+        }
+        for (child, _) in stacked(surface) {
+            if !self.by_surface.contains_key(&child) && commits_a_buffer(&child) {
+                self.apply_the_commit(&child);
+            }
+        }
+    }
+
     /// The size `role`'s commit was drawn for, the engine's box at that size,
     /// and the box's size. See `crop` and `crate::configure_answers`.
     fn answered_box(&mut self, surface: &WlSurface, app_id: &str, role: &Role) -> Answered {
@@ -632,13 +662,14 @@ impl DomicileCompositor {
 
 impl BufferHandler for DomicileCompositor {
     /// The client destroyed a buffer. Drop its import so the browser releases
-    /// the fds, and forget any hold.
+    /// the fds, and forget any hold. The casts it captured into forget it too.
     fn buffer_destroyed(&mut self, buffer: &wl_buffer::WlBuffer) {
         if let Some(session) = self.engine.as_mut() {
             if !session.buffer_destroyed(buffer).is_empty() {
                 tracing::debug!("a buffer the engine still held was destroyed by its client");
             }
         }
+        self.capture_buffer_destroyed(buffer);
     }
 }
 
@@ -686,7 +717,32 @@ delegate_single_pixel_buffer!(DomicileCompositor);
 
 delegate_content_type!(DomicileCompositor);
 
-delegate_shm!(DomicileCompositor);
+// Smithay's `delegate_shm!`, but with each pool through `DomicileCompositor`.
+delegate_global_dispatch!(DomicileCompositor: [WlShm: ()] => ShmState);
+delegate_dispatch!(DomicileCompositor: [WlShm: ()] => ShmState);
+delegate_dispatch!(DomicileCompositor: [wl_buffer::WlBuffer: ShmBufferUserData] => ShmState);
+
+impl Dispatch<WlShmPool, ShmPoolUserData> for DomicileCompositor {
+    /// Refuses a resize to nothing, on which Smithay panics.
+    fn request(
+        state: &mut Self,
+        client: &Client,
+        pool: &WlShmPool,
+        request: wl_shm_pool::Request,
+        data: &ShmPoolUserData,
+        display: &DisplayHandle,
+        init: &mut DataInit<'_, Self>,
+    ) {
+        match request {
+            wl_shm_pool::Request::Resize { size } if size <= 0 => {
+                pool.post_error(wl_shm::Error::InvalidFd, "invalid wl_shm_pool size");
+            }
+            request => <ShmState as Dispatch<WlShmPool, ShmPoolUserData, Self>>::request(
+                state, client, pool, request, data, display, init,
+            ),
+        }
+    }
+}
 
 delegate_dmabuf!(DomicileCompositor);
 

@@ -321,8 +321,10 @@ One request channel carries all dialogs. Each interface's backend builds on it.
     captured motion is the change between reported points, which stops at
     the screen's edge. Relative motion past the edge needs an engine change.
     No touchscreen capture.
-  - A Clipboard paste hands the application the pasting client's pipe, so the
-    data never passes through the compositor.
+  - A Clipboard paste hands the application the pasting client's pipe.
+  - The compositor also reads the text and image of an application's offer, as
+    it reads a client's copy, for the clipboard history and for pastes into
+    browser windows.
 - **Grants live in the frontend's `PermissionStore`.** Domicile stores only
   ScreenCast and RemoteDesktop restore tokens and the global shortcut choices,
   under `$XDG_STATE_HOME/domicile/`.

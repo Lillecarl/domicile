@@ -331,6 +331,8 @@ pub enum ClientRequest {
     ClipboardCopied {
         clipboard: Clipboard,
         contents: Contents,
+        /// See [`Selections::replaced`](crate::selections::Selections::replaced).
+        replaced: u64,
     },
     /// The shell picked a clipboard history entry. Make it the seat's
     /// selection.
@@ -747,10 +749,8 @@ impl DomicileCompositor {
             ClientRequest::ClipboardCopied {
                 clipboard,
                 contents,
-            } => {
-                self.took_a_copy(clipboard, contents);
-                self.tell_the_engine_a_clipboard(clipboard);
-            }
+                replaced,
+            } => self.read_a_copy(clipboard, contents, replaced),
             // Forward to the tray worker, which talks to the session bus,
             // with a token so the application can raise its window.
             ClientRequest::ActivateTrayItem { id, action } => {

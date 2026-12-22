@@ -4,6 +4,7 @@
 //!
 //! Drawing is covered by `guard-scrolling-bubble.sh`, which runs the engine.
 
+mod raw;
 mod running;
 
 use std::time::{Duration, Instant};
@@ -11,7 +12,9 @@ use std::time::{Duration, Instant};
 use domicile_protocol::{ChromeMessage, HostMessage};
 use test_chrome::Chrome;
 use test_client::{BUBBLE, BUBBLE_GROWN};
+use wayland_client::Proxy as _;
 
+use crate::raw::Raw;
 use crate::running::{Client, Compositor};
 
 const ONE_DISPLAY: &str = r#"
@@ -167,6 +170,39 @@ fn a_subsurface_that_takes_no_input_passes_the_pointer_to_its_window() {
         "the pointer entered the bubble:\n{}",
         client.trace()
     );
+}
+
+/// A popup drawn together with a synchronized subsurface shows both. The
+/// subsurface's commit is applied before the popup's, which announces it.
+#[test]
+fn a_subsurface_drawn_with_its_popups_first_frame_is_in_it() {
+    let compositor = Compositor::started_with(ONE_DISPLAY);
+    let mut chrome = compositor.chrome();
+    let mut client = Raw::connected(&compositor);
+    let window = client.drawn_window((300, 200));
+    let popup = client.popup(&window, (100, 100));
+    client.configured(&popup);
+    let child = client.subsurface(&popup.surface, (20, 20));
+
+    client.draw(&child, (50, 50));
+    client.draw(&popup.surface, (100, 100));
+    client.roundtrip();
+
+    let placed = chrome
+        .wait_for(|message| matches!(message, HostMessage::PopupPlaced { .. }))
+        .expect("the popup is announced");
+    let HostMessage::PopupPlaced { app_id, .. } = placed else {
+        unreachable!("the wait matched on this variant")
+    };
+    chrome
+        .say(&ChromeMessage::PointerMotion {
+            app_id,
+            x: 25.0,
+            y: 26.0,
+            moved: true,
+        })
+        .expect("the chrome can move the pointer");
+    client.waits_for(&format!("pointer entered {} at 5, 6", child.id()), 1);
 }
 
 /// Chromium hides a subsurface by destroying its `wl_subsurface` and keeping

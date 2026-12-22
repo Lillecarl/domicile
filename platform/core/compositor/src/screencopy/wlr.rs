@@ -52,9 +52,11 @@ pub struct Shared {
     /// Frames made before the cast started, which wait to be told their
     /// buffers.
     waiting: Vec<Frame>,
+    /// How many live frames their client has not copied. One may be slow to,
+    /// so they keep the cast.
+    uncopied: usize,
+    /// When the client last copied, or the cast started.
     last_copied: Instant,
-    /// Whether the idle timer runs.
-    timing: bool,
 }
 
 /// A frame, or of nothing: a frame whose monitor is gone fails as it is
@@ -169,6 +171,7 @@ impl DomicileCompositor {
         let Taker::Wlr(shared) = &mut copy.taker else {
             unreachable!("a wlr client's cast is taken by it");
         };
+        shared.uncopied += 1;
         match copy.taking.constraints() {
             Some(constraints) => frame.describe(constraints),
             None => shared.waiting.push(frame),
@@ -209,10 +212,18 @@ impl DomicileCompositor {
             Taker::Wlr(Shared {
                 key,
                 waiting: Vec::new(),
+                uncopied: 0,
                 last_copied: Instant::now(),
-                timing: false,
             }),
         );
+        self.loop_handle
+            .insert_source(
+                Timer::from_duration(IDLE),
+                move |_, _, data: &mut CalloopData| data.state.wlr_idle(stream),
+            )
+            // Timers register nothing with the kernel, so inserting cannot
+            // fail.
+            .expect("the compositor's own loop takes a timer");
         Ok(stream)
     }
 
@@ -234,6 +245,9 @@ impl DomicileCompositor {
                 "the frame was already copied",
             );
             return;
+        }
+        if let Some(shared) = self.shared(stream) {
+            shared.uncopied -= 1;
         }
         let busy = self
             .screencopy
@@ -268,28 +282,17 @@ impl DomicileCompositor {
     /// A frame of `stream` was copied: the cast stops once none follows for
     /// [`IDLE`].
     pub(super) fn copied_for_wlr(&mut self, stream: StreamId) {
-        let Some(Taker::Wlr(shared)) = self
-            .screencopy
-            .copies
-            .casts
-            .get_mut(&stream)
-            .map(|copy| &mut copy.taker)
-        else {
-            return;
-        };
-        shared.last_copied = Instant::now();
-        if shared.timing {
-            return;
+        if let Some(shared) = self.shared(stream) {
+            shared.last_copied = Instant::now();
         }
-        shared.timing = true;
-        self.loop_handle
-            .insert_source(
-                Timer::from_duration(IDLE),
-                move |_, _, data: &mut CalloopData| data.state.wlr_idle(stream),
-            )
-            // Timers register nothing with the kernel, so inserting cannot
-            // fail.
-            .expect("the compositor's own loop takes a timer");
+    }
+
+    /// What the frames of `stream` share, unless its client let go of it.
+    fn shared(&mut self, stream: StreamId) -> Option<&mut Shared> {
+        match &mut self.screencopy.copies.casts.get_mut(&stream)?.taker {
+            Taker::Wlr(shared) => Some(shared),
+            Taker::Ext(_) | Taker::Gone => None,
+        }
     }
 
     /// Stops `stream` if its client has copied nothing for [`IDLE`].
@@ -301,7 +304,7 @@ impl DomicileCompositor {
             return TimeoutAction::Drop;
         };
         let idle = shared.last_copied.elapsed();
-        if copy.capturing.is_some() || !shared.waiting.is_empty() || idle < IDLE {
+        if copy.capturing.is_some() || shared.uncopied > 0 || idle < IDLE {
             return TimeoutAction::ToDuration(IDLE.saturating_sub(idle).max(IDLE / 10));
         }
         self.screencopy.copies.wlr.remove(&shared.key);
@@ -400,14 +403,11 @@ impl Dispatch<ZwlrScreencopyFrameV1, CopyFrame> for DomicileCompositor {
             return;
         };
         let frame = Frame(frame.clone());
-        if let Some(Taker::Wlr(shared)) = state
-            .screencopy
-            .copies
-            .casts
-            .get_mut(&stream)
-            .map(|copy| &mut copy.taker)
-        {
+        if let Some(shared) = state.shared(stream) {
             shared.waiting.retain(|waiting| *waiting != frame);
+            if !data.used.load(Ordering::Relaxed) {
+                shared.uncopied -= 1;
+            }
         }
         state.abandoned(
             stream,

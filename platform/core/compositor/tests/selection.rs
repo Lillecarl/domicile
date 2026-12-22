@@ -12,14 +12,16 @@
 //! so this needs real clients. The compositor's own state is unit-tested in
 //! `domicile_host::clipboard` and `crate::clipboard`.
 
+mod raw;
 mod running;
 
-use std::io::Read;
+use std::io::{Read, Write};
 use std::process::{Child, Stdio};
 use std::time::{Duration, Instant};
 
 use domicile_protocol::{ChromeMessage, HostMessage};
 
+use crate::raw::Raw;
 use crate::running::Compositor;
 
 const ONE_DISPLAY: &str = r#"
@@ -162,6 +164,44 @@ fn a_restored_row_tops_the_history() {
         let copied = finished(copying, Duration::from_secs(10));
         assert!(copied.status.success(), "wl-copy failed: {}", copied.stderr);
     }
+}
+
+/// A copy whose client is slow to hand it over does not replace the row the
+/// user picked meanwhile.
+#[test]
+fn a_copy_read_late_does_not_replace_a_newer_one() {
+    let compositor = Compositor::started_with(ONE_DISPLAY);
+    let mut chrome = compositor.chrome();
+    let mut client = Raw::connected(&compositor);
+    client.copy("text/plain;charset=utf-8");
+    client
+        .paste()
+        .write_all(b"picked")
+        .expect("the first copy is handed over");
+    let history = chrome
+        .wait_for(|message| {
+            matches!(message, HostMessage::Clipboard { entries }
+                if entries.first().is_some_and(|entry| entry.preview == "picked"))
+        })
+        .expect("the first copy reaches the shell's history");
+    let HostMessage::Clipboard { entries } = history else {
+        unreachable!("the wait matched on this variant")
+    };
+
+    client.copy("text/plain;charset=utf-8");
+    let mut late = client.paste();
+    let replaced = client.heard("copy replaced");
+    chrome
+        .say(&ChromeMessage::CopyClipboardEntry {
+            entry: entries[0].id,
+        })
+        .expect("the chrome socket takes a restore");
+    client.waits_for("copy replaced", replaced + 1);
+    late.write_all(b"late").expect("the late copy is written");
+    drop(late);
+
+    compositor.wait_for_log("a copy was read after a newer one replaced it");
+    assert_eq!(paste(&compositor), "picked");
 }
 
 /// Removing the copy on the clipboard drops its row and empties the

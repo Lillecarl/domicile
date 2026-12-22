@@ -14,8 +14,8 @@ use smithay::utils::{Serial, SERIAL_COUNTER};
 use smithay::wayland::{
     compositor::with_states,
     shell::xdg::{
-        PopupSurface, PositionerState, ToplevelSurface, XdgShellHandler, XdgShellState,
-        XdgToplevelSurfaceData,
+        PopupSurface, PositionerState, ToplevelStateSet, ToplevelSurface, XdgShellHandler,
+        XdgShellState, XdgToplevelSurfaceData,
     },
     xdg_activation::{
         XdgActivationHandler, XdgActivationState, XdgActivationToken, XdgActivationTokenData,
@@ -55,36 +55,7 @@ impl XdgShellHandler for DomicileCompositor {
             return;
         }
 
-        // Register a new window with `Host`, which assigns an app id. The
-        // chromes hear of it when it first draws, in `announce_a_new_window`,
-        // by when its client has said what it is.
-        let wl_surface = surface.wl_surface().clone();
-        {
-            let mut host = self.hub.host.lock().unwrap();
-            let listing = self.foreign_toplevels.listing();
-            let app_id = host
-                .windows
-                .app_created(owner_of(surface.wl_surface()), listing.identifier());
-            debug!(%app_id, "toplevel created -> Windows::app_created");
-            // Enter every output for now; the chrome has not placed the window.
-            // Some toolkits (GLFW, kitty) wait for this before drawing.
-            // `enter_the_displays_each_window_is_on` updates it on placement.
-            for live in &self.outputs {
-                live.output.enter(surface.wl_surface());
-            }
-            self.by_surface.insert(
-                surface.wl_surface().clone(),
-                (app_id.clone(), Role::Toplevel(surface.clone())),
-            );
-            self.unannounced.insert(app_id.clone());
-            self.foreign_toplevels.opened(&app_id, listing);
-            self.toplevels.push((app_id, surface));
-        }
-        self.the_running_apps_changed();
-        // An inhibitor taken before the window mapped starts holding now (see
-        // `crate::idle::holds`), which may wake a dark desktop.
-        self.the_windows_changed("a window appeared under an inhibitor");
-        self.a_window_may_have_taken_the_shortcuts(&wl_surface);
+        self.window_opened(surface);
     }
 
     /// A client set or changed its window title.
@@ -194,26 +165,7 @@ impl XdgShellHandler for DomicileCompositor {
             keyboard.set_focus(self, None, serial);
             return;
         }
-        if let Some(pos) = self
-            .toplevels
-            .iter()
-            .position(|(_, t)| t.wl_surface() == surface.wl_surface())
-        {
-            let (app_id, _) = self.toplevels.remove(pos);
-            debug!(%app_id, surface = ?surface.wl_surface().id(), "toplevel destroyed");
-            self.foreign_toplevels.closed(&app_id);
-            self.by_surface.remove(surface.wl_surface());
-            self.forget(&app_id);
-            self.agents_window_closed(&app_id);
-            self.the_running_apps_changed();
-            // Return the keyboard to the chrome. The shell usually refocuses
-            // something, but a crashed client gives it no chance, so the
-            // compositor must guarantee a holder.
-            self.focus_chrome();
-            // An inhibitor on the closed window's surface stops holding, even
-            // if the client still runs.
-            self.the_windows_changed("the window holding this desktop awake is gone");
-        }
+        self.window_closed(&surface);
     }
 
     /// The client destroyed a popup, usually after a dismissal.
@@ -453,6 +405,111 @@ impl XdgActivationHandler for DomicileCompositor {
 delegate_xdg_activation!(DomicileCompositor);
 
 impl DomicileCompositor {
+    /// Track `surface`'s window under an id of its own.
+    fn window_opened(&mut self, surface: ToplevelSurface) {
+        // Register a new window with `Host`, which assigns an app id. The
+        // chromes hear of it when it first draws, in `announce_a_new_window`,
+        // by when its client has said what it is.
+        let wl_surface = surface.wl_surface().clone();
+        {
+            let mut host = self.hub.host.lock().unwrap();
+            let listing = self.foreign_toplevels.listing();
+            let app_id = host
+                .windows
+                .app_created(owner_of(surface.wl_surface()), listing.identifier());
+            debug!(%app_id, "toplevel created -> Windows::app_created");
+            // Enter every output for now; the chrome has not placed the window.
+            // Some toolkits (GLFW, kitty) wait for this before drawing.
+            // `enter_the_displays_each_window_is_on` updates it on placement.
+            for live in &self.outputs {
+                live.output.enter(surface.wl_surface());
+            }
+            self.by_surface.insert(
+                surface.wl_surface().clone(),
+                (app_id.clone(), Role::Toplevel(surface.clone())),
+            );
+            self.unannounced.insert(app_id.clone());
+            self.foreign_toplevels.opened(&app_id, listing);
+            self.toplevels.push((app_id, surface));
+        }
+        self.the_running_apps_changed();
+        self.a_window_may_have_taken_the_shortcuts(&wl_surface);
+    }
+
+    /// Forget `surface`'s window and tell the chromes it closed.
+    fn window_closed(&mut self, surface: &ToplevelSurface) {
+        if let Some(pos) = self
+            .toplevels
+            .iter()
+            .position(|(_, t)| t.wl_surface() == surface.wl_surface())
+        {
+            let (app_id, _) = self.toplevels.remove(pos);
+            debug!(%app_id, surface = ?surface.wl_surface().id(), "toplevel destroyed");
+            self.foreign_toplevels.closed(&app_id);
+            self.by_surface.remove(surface.wl_surface());
+            self.forget(&app_id);
+            self.agents_window_closed(&app_id);
+            self.the_running_apps_changed();
+            // Return the keyboard to the chrome, unless another window has it.
+            // The shell usually refocuses something, but a crashed client gives
+            // it no chance, so the compositor must guarantee a holder.
+            let focused = self.seat.get_keyboard().unwrap().current_focus();
+            let held = focused
+                .filter(WlSurface::is_alive)
+                .and_then(|focused| self.window_of(&focused));
+            if held.is_none() {
+                self.focus_chrome();
+            }
+            // An inhibitor on the closed window's surface stops holding, even
+            // if the client still runs.
+            self.the_windows_changed("the window holding this desktop awake is gone");
+        }
+    }
+
+    /// `surface`'s client took its window's buffer away, which hides the window
+    /// until the client asks for a configure and draws again.
+    ///
+    /// It closes, and opens under a new id: a shell may still be animating the
+    /// old one out. The title and app id carry over, since a client that shows
+    /// the window again does not send them again.
+    pub fn window_hid(&mut self, app_id: &str, surface: &ToplevelSurface) {
+        debug!(%app_id, "a client hid its window -> closed until it draws again");
+        // The surface lives on, and its client may be waiting on one of these.
+        self.release_before_closing(app_id);
+        surface.reset_initial_configure_sent();
+        self.window_closed(surface);
+        surface.with_pending_state(|state| {
+            state.size = None;
+            state.states = ToplevelStateSet::default();
+        });
+        self.window_opened(surface.clone());
+        let (titled, named) = with_states(surface.wl_surface(), |states| {
+            let role = states
+                .data_map
+                .get::<XdgToplevelSurfaceData>()
+                .unwrap()
+                .lock()
+                .unwrap();
+            (role.title.is_some(), role.app_id.is_some())
+        });
+        if titled {
+            self.title_changed(surface.clone());
+        }
+        if named {
+            self.app_id_changed(surface.clone());
+        }
+        self.parent_changed(surface.clone());
+    }
+
+    /// `surface`'s client took its popup's buffer away. It closes until its
+    /// client asks for a configure and draws again; see
+    /// [`DomicileCompositor::announce_a_new_popup`].
+    pub fn popup_hid(&mut self, app_id: &str, surface: &PopupSurface) {
+        debug!(%app_id, "a client hid its popup -> closed until it draws again");
+        self.popup_destroyed(surface.clone());
+        surface.reset_initial_configure_sent();
+    }
+
     /// Whether the app `surface` belongs to just had a notification
     /// pressed, so may raise its window with a token of its own. Uses the
     /// press's token up.

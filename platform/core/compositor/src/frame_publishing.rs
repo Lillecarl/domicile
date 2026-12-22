@@ -25,7 +25,7 @@ use crate::single_pixel::SinglePixel;
 use crate::surface_commit::{committed_buffer, CommittedBuffer, Mapping};
 use crate::uploads::{Shape, Stale, UploadId, Uploads};
 use crate::DomicileCompositor;
-use crate::{casting, engine_damage, gbm, shm_upload};
+use crate::{advertise_dmabuf, casting, engine_damage, gbm, shm_upload};
 
 /// What became of a committed app frame. See
 /// [`DomicileCompositor::publish_frame`].
@@ -393,8 +393,9 @@ impl DomicileCompositor {
     /// Going to memory withdraws `zwp_linux_dmabuf_v1`, so clients that
     /// connect later draw in memory too. A client already drawing in dmabufs
     /// stays blank. Falling back is a bug, so it is logged as an error and the
-    /// person is told. Chromium never returns to GPU
-    /// compositing, so the global is not put back.
+    /// person is told. Chromium never returns to GPU compositing, but an engine
+    /// that restarts after falling back starts on the GPU, so the global is
+    /// advertised again for it.
     pub fn engine_composites(&mut self, in_memory: bool) {
         if in_memory == self.software_compositing {
             return;
@@ -410,15 +411,27 @@ impl DomicileCompositor {
                 .expect("the notification server is handed to the hub before the engine starts")
                 .warn_that_graphics_failed();
         } else {
-            error!(
-                "the engine went back to GPU compositing, which Chromium never does; \
-                 zwp_linux_dmabuf_v1 stays withdrawn"
-            );
+            info!("a restarted engine composites on the GPU again");
         }
         self.software_compositing = in_memory;
-        if let (true, Some(global)) = (in_memory, &self.dmabuf_global) {
-            self.dmabuf_state
-                .disable_global::<DomicileCompositor>(&self.display_handle, global);
+        match dmabuf_change(in_memory, self.dmabuf_global.is_some()) {
+            Some(DmabufChange::Withdraw) => {
+                let global = self.dmabuf_global.as_ref().expect("it is advertised");
+                self.dmabuf_state
+                    .disable_global::<DomicileCompositor>(&self.display_handle, global);
+            }
+            Some(DmabufChange::Advertise) => {
+                let gpu = self
+                    .gpu
+                    .as_mut()
+                    .expect("the dmabuf global is only advertised alongside a renderer");
+                self.dmabuf_global = Some(advertise_dmabuf(
+                    &mut self.dmabuf_state,
+                    &self.display_handle,
+                    gpu,
+                ));
+            }
+            None => {}
         }
         if in_memory {
             self.show_the_kept_frames();
@@ -725,5 +738,41 @@ fn size_of(buffer: &Submitted, uploads: &Uploads<Upload>) -> Option<(u32, u32)> 
             .ok()
             .map(|dmabuf| (dmabuf.width(), dmabuf.height())),
         Submitted::Upload(id) => uploads.get(*id).map(Upload::size),
+    }
+}
+
+/// What a change in how the engine composites does to `zwp_linux_dmabuf_v1`.
+#[derive(Debug, PartialEq)]
+enum DmabufChange {
+    /// An engine on the CPU shows no dmabuf.
+    Withdraw,
+    /// A restarted engine is on the GPU again.
+    Advertise,
+}
+
+/// The change as the engine goes to the CPU, or to the GPU. `advertised` is
+/// whether the desktop came up offering dmabufs.
+fn dmabuf_change(in_memory: bool, advertised: bool) -> Option<DmabufChange> {
+    advertised.then_some(if in_memory {
+        DmabufChange::Withdraw
+    } else {
+        DmabufChange::Advertise
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{dmabuf_change, DmabufChange};
+
+    #[test]
+    fn dmabufs_go_with_the_gpu_and_come_back_with_it() {
+        assert_eq!(dmabuf_change(true, true), Some(DmabufChange::Withdraw));
+        assert_eq!(dmabuf_change(false, true), Some(DmabufChange::Advertise));
+    }
+
+    #[test]
+    fn a_desktop_that_never_offered_dmabufs_still_offers_none() {
+        assert_eq!(dmabuf_change(true, false), None);
+        assert_eq!(dmabuf_change(false, false), None);
     }
 }

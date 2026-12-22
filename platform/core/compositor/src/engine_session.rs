@@ -690,7 +690,22 @@ impl EngineSession {
         // surface and the object. Drop it without releasing: viz holds it
         // again.
         drop(self.held.hold(surface, id, frame, buffer, now));
+        self.forget_the_old_colors(app_id, surface);
         frame
+    }
+
+    /// Forgets `surface`'s imports in colors it no longer draws in, or a client
+    /// that changes color often fills the GPU process with them. One viz holds
+    /// goes at a later frame, since its release goes to the client.
+    fn forget_the_old_colors(&mut self, app_id: &str, surface: SurfaceId) {
+        if let Some(Colored { generation, .. }) = self.colors.get(app_id) {
+            let stale = self.imports.sweep(surface, |key, id| {
+                key.color != *generation && !self.held.holds(surface, id)
+            });
+            for id in stale {
+                self.engine.forget(surface, id);
+            }
+        }
     }
 
     /// Maps `app_id`'s newest frame anew, for a commit that changed how its

@@ -5,6 +5,7 @@
 //! See `src/text_input.rs` for what the compositor adds to Smithay's relay,
 //! and `docs/architecture/TEXT-INPUT.md` for the design.
 
+mod raw;
 mod running;
 
 use std::cell::Cell;
@@ -32,6 +33,7 @@ use wayland_protocols_misc::zwp_virtual_keyboard_v1::client::{
     zwp_virtual_keyboard_v1::ZwpVirtualKeyboardV1,
 };
 
+use crate::raw::Raw;
 use crate::running::{Client, Compositor};
 
 const A_DESK: &str = r#"
@@ -49,6 +51,10 @@ const A_DESK_THAT_LOCKS_IN_A_SECOND: &str = r#"
 /// `a` and `s`, in evdev codes.
 const EVDEV_KEY_A: u32 = 30;
 const EVDEV_KEY_S: u32 = 31;
+
+/// The opcodes of two `zwp_text_input_v3` requests.
+const SET_TEXT_CHANGE_CAUSE: u16 = 4;
+const SET_CONTENT_TYPE: u16 = 5;
 
 /// How long to wait for the compositor to answer.
 const PATIENCE: Duration = Duration::from_secs(10);
@@ -306,6 +312,42 @@ fn an_editor_the_keyboard_leaves_hears_leave() {
     assert!(
         ime.waits_for("deactivate", 1),
         "the input method is deactivated with its editor gone; it heard {}",
+        ime.said()
+    );
+}
+
+/// A later protocol's content type or change cause is dropped, and the editor
+/// goes on.
+#[test]
+fn a_content_type_the_compositor_does_not_know_is_ignored() {
+    let compositor = Compositor::started_with(A_DESK);
+    let mut chrome = compositor.chrome();
+    let mut ime = Peer::an_input_method(&compositor);
+    let mut editor = Raw::connected(&compositor);
+    let text_input = editor.text_input();
+    editor.drawn_window((300, 200));
+    editor.roundtrip();
+    let app_id = appeared(&mut chrome);
+    chrome
+        .say(&ChromeMessage::FocusApp { app_id })
+        .expect("the chrome socket takes a focus");
+    editor.waits_for("text input entered", 1);
+
+    text_input.enable();
+    editor.send(&text_input, SET_TEXT_CHANGE_CAUSE, &[999]);
+    editor.send(&text_input, SET_CONTENT_TYPE, &[0x8000_0000, 999]);
+    text_input.set_surrounding_text("typed".to_string(), 5, 5);
+    text_input.commit();
+    editor.roundtrip();
+
+    assert!(
+        ime.waits_for("surrounding_text(\"typed\")", 1),
+        "the input method never heard the editor; it heard {}",
+        ime.said()
+    );
+    assert!(
+        !ime.said().contains("content_type") && !ime.said().contains("text_change_cause"),
+        "the input method heard {}",
         ime.said()
     );
 }

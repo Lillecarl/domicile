@@ -296,6 +296,50 @@ fn an_ext_session_captures_frame_after_frame() {
     assert_eq!(center(&memory, (640, 480)), PATTERN);
 }
 
+/// A client may make a buffer per frame. The cast lets go of each one it
+/// destroys, and still fills the one lent since.
+#[test]
+fn an_ext_session_captures_into_a_new_buffer_each_frame() {
+    let compositor = started();
+    let (mut queue, mut copier) = connected(&compositor, 3);
+    let handle = queue.handle();
+    let source = copier
+        .sources
+        .clone()
+        .expect("the output source manager")
+        .create_source(copier.output(), &handle, ());
+    let session = copier
+        .ext
+        .clone()
+        .expect("ext_image_copy_capture_manager_v1")
+        .create_session(&source, Options::empty(), &handle, ());
+    while copier.sizes.is_empty() {
+        queue
+            .blocking_dispatch(&mut copier)
+            .expect("the session's constraints");
+    }
+
+    let mut last: Option<wl_buffer::WlBuffer> = None;
+    for nth in 0..3 {
+        let (buffer, memory) = copier.buffer((640, 480), &handle);
+        let frame = session.create_frame(&handle, ());
+        frame.attach_buffer(&buffer);
+        frame.capture();
+        if let Some(last) = last.replace(buffer) {
+            last.destroy();
+        }
+        assert_eq!(
+            copier.outcome(&mut queue),
+            Outcome::Ready,
+            "frame {nth}; the compositor said:\n{}",
+            compositor.complaint()
+        );
+        assert_eq!(center(&memory, (640, 480)), PATTERN);
+        frame.destroy();
+    }
+    compositor.wait_for_log_times("a capture's buffer went", 2);
+}
+
 /// A `zwlr_screencopy_manager_v1` client's frames of a monitor copy one
 /// after another, `copy` at once and `copy_with_damage` once there is damage.
 #[test]
@@ -329,6 +373,33 @@ fn a_wlr_screencopy_client_copies_frame_after_frame() {
         frame.destroy();
     }
     assert_eq!(center(&memory, (640, 480)), PATTERN);
+}
+
+/// A client that asks for a frame and goes without copying it does not keep
+/// its cast, and one slow to copy keeps its own.
+#[test]
+fn a_wlr_screencopy_client_that_never_copies_does_not_keep_its_cast() {
+    let compositor = started();
+    let described = || {
+        let (mut queue, mut copier) = connected(&compositor, 3);
+        let manager = copier.wlr.clone().expect("zwlr_screencopy_manager_v1");
+        manager.capture_output(0, copier.output(), &queue.handle(), ());
+        while !copier.described {
+            queue
+                .blocking_dispatch(&mut copier)
+                .expect("the frame described");
+        }
+        (queue, copier)
+    };
+
+    // Asked first, so its cast has idled as long once the other's ends.
+    let (mut queue, mut slow) = described();
+    drop(described());
+    compositor.wait_for_log("a Wayland capture client's cast ended");
+
+    let (buffer, _memory) = slow.buffer((640, 480), &queue.handle());
+    slow.wlr_frame.clone().expect("the frame").copy(&buffer);
+    assert_eq!(slow.outcome(&mut queue), Outcome::Ready);
 }
 
 /// The shell is told a window's identifier on the list, so it can name the

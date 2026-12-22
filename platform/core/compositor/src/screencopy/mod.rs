@@ -317,6 +317,25 @@ impl DomicileCompositor {
         }
     }
 
+    /// A client destroyed `buffer`. Each cast it captured into lets go of it,
+    /// and a frame still being captured into it fails.
+    pub fn capture_buffer_destroyed(&mut self, buffer: &WlBuffer) {
+        let mut news = Vec::new();
+        for (&stream, copy) in &mut self.screencopy.copies.casts {
+            if let Some((id, captured)) = copy.taking.destroyed(buffer) {
+                debug!(?stream, buffer = ?id, "a capture's buffer went");
+                copy.staged.remove(&id);
+                if let Some(taken) = copy.capturing.take_if(|_| captured) {
+                    taken.failed(FailureReason::Unknown);
+                }
+                news.push(ToWayland::Removed { stream, buffer: id });
+            }
+        }
+        for news in news {
+            self.cast_news(news);
+        }
+    }
+
     /// The cast filled `buffer`: once `fence` signals, the frame is ready.
     fn filled(
         &mut self,

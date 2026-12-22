@@ -256,6 +256,19 @@ impl<K: Clone + Eq + Hash, F> Imports<K, F> {
             .collect()
     }
 
+    /// Drops `surface`'s finished imports that `stale` picks, and returns them
+    /// for the engine to forget.
+    pub fn sweep(
+        &mut self,
+        surface: SurfaceId,
+        stale: impl Fn(&K, BufferId) -> bool,
+    ) -> Vec<BufferId> {
+        self.done
+            .extract_if(|(of, key), id| *of == surface && stale(key, *id))
+            .map(|(_, id)| id)
+            .collect()
+    }
+
     fn is_importing(&self, surface: SurfaceId, key: &K) -> bool {
         self.importing
             .values()
@@ -590,5 +603,23 @@ mod tests {
             Some(2),
             "and the next import starts afresh, under a new number"
         );
+    }
+
+    #[test]
+    fn a_sweep_takes_one_surface_s_stale_imports() {
+        let mut imports = Imports::<(char, u64), u32>::default();
+        for (color, id) in [(1, 10), (2, 11), (3, 12)] {
+            imports.imported(SURFACE, ('a', color), id);
+        }
+        imports.imported(OTHER, ('a', 1), 20);
+        let held = 11;
+
+        let swept = imports.sweep(SURFACE, |(_, color), id| *color != 3 && id != held);
+
+        assert_eq!(swept, [10]);
+        assert!(!imports.knows(SURFACE, &('a', 1)));
+        assert!(imports.knows(SURFACE, &('a', 2)), "viz still holds it");
+        assert!(imports.knows(SURFACE, &('a', 3)));
+        assert!(imports.knows(OTHER, &('a', 1)));
     }
 }

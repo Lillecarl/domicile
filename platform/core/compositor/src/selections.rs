@@ -92,6 +92,9 @@ pub struct Selections {
     /// served by another client directly. It also serves Wayland clients
     /// pasting what the browser copied. See [`Clipboard`].
     pub holding: [Option<Contents>; 2],
+    /// How many times each clipboard was replaced. A copy is read on a thread,
+    /// and one read after the count moved on is dropped.
+    pub replaced: [u64; 2],
 }
 
 /// Both clipboards, in slot order.
@@ -134,17 +137,16 @@ impl SelectionHandler for DomicileCompositor {
             );
             return;
         }
-        // A cleared selection (`None`) or one with no text or image (a file)
-        // is not read; the previous copy stays.
+        // A cleared selection (`None`) replaces nothing: its client may have
+        // gone right after handing its copy over.
+        if source.is_some() {
+            self.selections.replaced[at(clipboard_of(target))] += 1;
+        }
+        // Neither it nor one with no text or image (a file) is read; the
+        // previous copy stays.
         self.selections.copying[at(clipboard_of(target))] = source
             .as_ref()
-            .map(|offered| {
-                let offered = offered.mime_types();
-                text_mime(&offered)
-                    .into_iter()
-                    .chain(image_mime(&offered))
-                    .collect()
-            })
+            .map(|offered| read_as(&offered.mime_types()))
             .unwrap_or_default();
         if target == SelectionTarget::Clipboard {
             let offered = source
@@ -214,6 +216,15 @@ fn clipboard_of(target: SelectionTarget) -> Clipboard {
     }
 }
 
+/// The mime types to read a copy offered as `offered` in: its text and its
+/// image, if it has them.
+fn read_as(offered: &[String]) -> Vec<String> {
+    text_mime(offered)
+        .into_iter()
+        .chain(image_mime(offered))
+        .collect()
+}
+
 /// The slot index for `clipboard` in per-clipboard arrays.
 pub fn at(clipboard: Clipboard) -> usize {
     match clipboard {
@@ -236,6 +247,9 @@ impl DomicileCompositor {
                     mime_types.clone(),
                     Holder::Portal(session.clone()),
                 );
+                // Read like a client's copy, for the history and the browser.
+                self.selections.replaced[at(Clipboard::Copy)] += 1;
+                self.selections.copying[at(Clipboard::Copy)] = read_as(&mime_types);
                 self.hub
                     .portals
                     .selection_changed(mime_types, Some(session));
@@ -306,7 +320,28 @@ impl DomicileCompositor {
         if clipboard == Clipboard::Copy && self.selections.history.record(contents.clone()) {
             self.tell_the_chromes_the_clipboard();
         }
-        self.selections.holding[at(clipboard)] = Some(contents);
+        self.hold(clipboard, Some(contents));
+    }
+
+    /// Replace what `clipboard` holds.
+    fn hold(&mut self, clipboard: Clipboard, contents: Option<Contents>) {
+        self.selections.replaced[at(clipboard)] += 1;
+        self.selections.holding[at(clipboard)] = contents;
+    }
+
+    /// Take a client's copy, read since `clipboard` was replaced `replaced`
+    /// times, and tell the browser. Dropped if a newer one replaced it
+    /// meanwhile.
+    pub fn read_a_copy(&mut self, clipboard: Clipboard, contents: Contents, replaced: u64) {
+        if self.selections.replaced[at(clipboard)] == replaced {
+            self.took_a_copy(clipboard, contents);
+            self.tell_the_engine_a_clipboard(clipboard);
+        } else {
+            debug!(
+                ?clipboard,
+                "a copy was read after a newer one replaced it -> dropped"
+            );
+        }
     }
 
     /// Send every chrome the clipboard history.
@@ -325,7 +360,7 @@ impl DomicileCompositor {
     /// and the browser all paste it. The history is the caller's.
     pub fn hold_on_the_clipboard(&mut self, contents: Contents) {
         let mimes = contents.mimes();
-        self.selections.holding[at(Clipboard::Copy)] = Some(contents);
+        self.hold(Clipboard::Copy, Some(contents));
         set_data_device_selection(
             &self.display_handle,
             &self.seat,
@@ -339,7 +374,7 @@ impl DomicileCompositor {
     /// Empty the clipboard, after the shell removed the copy on it, so nothing
     /// pastes it again: not Wayland clients, portal sessions or the browser.
     pub fn empty_the_clipboard(&mut self) {
-        self.selections.holding[at(Clipboard::Copy)] = None;
+        self.hold(Clipboard::Copy, None);
         clear_data_device_selection(&self.display_handle, &self.seat);
         self.hub.portals.selection_changed(Vec::new(), None);
         self.tell_the_engine_a_clipboard(Clipboard::Copy);
@@ -370,7 +405,8 @@ impl DomicileCompositor {
         }
     }
 
-    /// Read what a client copied, now that the seat holds the selection.
+    /// Read what a client or a portal session copied, now that the seat holds
+    /// the selection.
     ///
     /// Runs at the end of the dispatch: after, because Smithay calls
     /// `new_selection` before storing the selection; before the flush, because
@@ -403,6 +439,7 @@ impl DomicileCompositor {
             }
         }
         let hub = self.hub.clone();
+        let replaced = self.selections.replaced[at(clipboard)];
         thread::spawn(move || {
             let mut offers = Vec::new();
             for (mime, ours) in asked {
@@ -426,12 +463,13 @@ impl DomicileCompositor {
             hub.send_request(ClientRequest::ClipboardCopied {
                 clipboard,
                 contents: Contents::from_offers(offers),
+                replaced,
             });
         });
     }
 
-    /// Ask the client holding one clipboard to write it as `mime`, returning
-    /// the end to read, or `None` if nothing can be read.
+    /// Ask whoever holds one clipboard to write it as `mime`, returning the end
+    /// to read, or `None` if nothing can be read.
     fn ask_for_a_copy(&mut self, clipboard: Clipboard, mime: &str) -> Option<OwnedFd> {
         let (ours, theirs) = match clipboard::pipe() {
             Ok(ends) => ends,
@@ -447,8 +485,19 @@ impl DomicileCompositor {
         // cases, so both are converted to strings.
         let asked = match clipboard {
             Clipboard::Copy => {
-                request_data_device_client_selection(&self.seat, mime.to_string(), theirs)
-                    .map_err(|err| err.to_string())
+                let held =
+                    current_data_device_selection_userdata(&self.seat).map(|held| held.clone());
+                match held {
+                    // Its application writes it, over the portal.
+                    Some(held @ Holder::Portal(_)) => {
+                        self.serve_a_selection(&held, mime.to_string(), theirs);
+                        Ok(())
+                    }
+                    Some(Holder::Desk(_)) | None => {
+                        request_data_device_client_selection(&self.seat, mime.to_string(), theirs)
+                            .map_err(|err| err.to_string())
+                    }
+                }
             }
             Clipboard::Primary => {
                 request_primary_client_selection(&self.seat, mime.to_string(), theirs)

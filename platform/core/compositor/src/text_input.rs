@@ -20,7 +20,10 @@
 
 use std::sync::atomic::Ordering;
 
-use smithay::delegate_text_input_manager;
+use smithay::reexports::wayland_protocols::wp::text_input::zv3::server::{
+    zwp_text_input_manager_v3::ZwpTextInputManagerV3,
+    zwp_text_input_v3::{self, ZwpTextInputV3},
+};
 use smithay::reexports::wayland_protocols_misc::{
     zwp_input_method_v2::server::{
         zwp_input_method_keyboard_grab_v2::{self, ZwpInputMethodKeyboardGrabV2},
@@ -36,6 +39,7 @@ use smithay::reexports::wayland_protocols_misc::{
 use smithay::reexports::wayland_server::Resource as _;
 use smithay::reexports::wayland_server::{
     backend::ClientId, protocol::wl_surface::WlSurface, Client, DataInit, Dispatch, DisplayHandle,
+    WEnum,
 };
 use smithay::utils::{Logical, Rectangle};
 use smithay::wayland::compositor::{with_states, BufferAssignment, SurfaceAttributes};
@@ -43,7 +47,7 @@ use smithay::wayland::input_method::{
     InputMethodHandler, InputMethodManagerGlobalData, InputMethodManagerState,
     InputMethodPopupSurfaceUserData, InputMethodUserData, PopupSurface,
 };
-use smithay::wayland::text_input::TextInputManagerState;
+use smithay::wayland::text_input::{TextInputManagerState, TextInputUserData};
 use smithay::wayland::virtual_keyboard::{
     VirtualKeyboardManagerGlobalData, VirtualKeyboardManagerState, VirtualKeyboardUserData,
 };
@@ -363,7 +367,14 @@ fn under_the_cursor(
     (x, y)
 }
 
-delegate_text_input_manager!(DomicileCompositor);
+// Smithay's `delegate_text_input_manager!`, but with each text input through
+// `DomicileCompositor`.
+smithay::reexports::wayland_server::delegate_global_dispatch!(DomicileCompositor: [
+    ZwpTextInputManagerV3: ()
+] => TextInputManagerState);
+smithay::reexports::wayland_server::delegate_dispatch!(DomicileCompositor: [
+    ZwpTextInputManagerV3: ()
+] => TextInputManagerState);
 
 // Smithay's `delegate_input_method_manager!`, but with the manager and each
 // input method through `DomicileCompositor`, for the rules in the module docs.
@@ -382,6 +393,49 @@ smithay::reexports::wayland_server::delegate_global_dispatch!(DomicileCompositor
 smithay::reexports::wayland_server::delegate_dispatch!(DomicileCompositor: [
     ZwpVirtualKeyboardManagerV1: ()
 ] => VirtualKeyboardManagerState);
+
+impl Dispatch<ZwpTextInputV3, TextInputUserData> for DomicileCompositor {
+    /// Drops a change cause or content type Smithay does not know, on which it
+    /// panics.
+    fn request(
+        state: &mut Self,
+        client: &Client,
+        text_input: &ZwpTextInputV3,
+        request: zwp_text_input_v3::Request,
+        data: &TextInputUserData,
+        display: &DisplayHandle,
+        init: &mut DataInit<'_, Self>,
+    ) {
+        match request {
+            zwp_text_input_v3::Request::SetTextChangeCause {
+                cause: WEnum::Unknown(cause),
+            } => debug!(cause, "text input: an unknown change cause -> dropped"),
+            zwp_text_input_v3::Request::SetContentType { hint, purpose }
+                if matches!(hint, WEnum::Unknown(_)) || matches!(purpose, WEnum::Unknown(_)) =>
+            {
+                debug!(
+                    ?hint,
+                    ?purpose,
+                    "text input: an unknown content type -> dropped"
+                );
+            }
+            request => <TextInputManagerState as Dispatch<ZwpTextInputV3, _, Self>>::request(
+                state, client, text_input, request, data, display, init,
+            ),
+        }
+    }
+
+    fn destroyed(
+        state: &mut Self,
+        client: ClientId,
+        text_input: &ZwpTextInputV3,
+        data: &TextInputUserData,
+    ) {
+        <TextInputManagerState as Dispatch<ZwpTextInputV3, _, Self>>::destroyed(
+            state, client, text_input, data,
+        );
+    }
+}
 
 impl Dispatch<ZwpInputMethodManagerV2, ()> for DomicileCompositor {
     fn request(

@@ -4,8 +4,8 @@
 //! The Wayland thread owns the selection. It hears a [`Selection`] from here,
 //! and tells the portal thread when the selection changes and when a client
 //! pastes the session's offer (see [`crate::Told`]). A paste hands the
-//! application the pasting client's pipe, so the data never passes through
-//! the compositor.
+//! application the pasting client's pipe. The compositor pastes each offer once
+//! itself, for the clipboard history and the browser.
 
 use std::collections::HashMap;
 use std::os::fd::OwnedFd;

@@ -147,6 +147,18 @@ impl<B: Clone + PartialEq> Taking<B> {
         Some(id)
     }
 
+    /// The client destroyed `buffer`. Returns what the cast called it, and
+    /// whether a capture waited on it, which fails.
+    pub fn destroyed(&mut self, buffer: &B) -> Option<(BufferId, bool)> {
+        let at = self.buffers.iter().position(|(known, _)| known == buffer)?;
+        let (_, id) = self.buffers.remove(at);
+        let captured = self.capturing == Some(id);
+        if captured {
+            self.capturing = None;
+        }
+        Some((id, captured))
+    }
+
     /// The stream format `layout` is, if it is one the client may use.
     fn fitting(&self, layout: Layout) -> Option<StreamFormat> {
         let constraints = self.constraints.as_ref()?;
@@ -337,5 +349,31 @@ mod tests {
                 Lending::Lent(BufferId(1))
             ])
         );
+    }
+
+    /// Some clients make a buffer for each frame.
+    #[test]
+    fn a_destroyed_buffer_is_forgotten() {
+        let mut taking = started(true);
+        for (buffer, id) in [("a", BufferId(0)), ("b", BufferId(1))] {
+            taking.capture(buffer, SHM).expect("fits");
+            taking.filled(id);
+
+            assert_eq!(taking.destroyed(&buffer), Some((id, false)));
+            assert_eq!(taking.destroyed(&buffer), None);
+        }
+        assert!(taking.buffers.is_empty());
+    }
+
+    #[test]
+    fn destroying_the_buffer_being_captured_ends_the_capture() {
+        let mut taking = started(true);
+        taking.capture("a", SHM).expect("fits");
+        taking.filled(BufferId(0));
+        taking.capture("b", SHM).expect("fits");
+
+        assert_eq!(taking.destroyed(&"a"), Some((BufferId(0), false)));
+        assert_eq!(taking.destroyed(&"b"), Some((BufferId(1), true)));
+        assert_eq!(taking.filled(BufferId(1)), None);
     }
 }

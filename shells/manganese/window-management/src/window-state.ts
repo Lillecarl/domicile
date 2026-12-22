@@ -86,6 +86,7 @@ import {
   pushedOffBy,
   pushedOnBy,
   reached,
+  selectionKept,
   sentOff,
   shown,
   splitFlipped,
@@ -2248,8 +2249,8 @@ const stepWindow = (state: WindowState, direction: Direction): WindowState => {
 // Runs `action`, a command on the focused window, on window `id` as if it had
 // the keyboard, then puts back what the user sees: each screen's workspace,
 // the previous one, the focused screen, and where their windows are still
-// there, the open tabs that hid `id` and each workspace's focus. Does nothing
-// for a window on no workspace.
+// there, the open tabs that hid `id` and each workspace's focus or `focus
+// parent` selection. Does nothing for a window on no workspace.
 const actedOn = (
   state: WindowState,
   id: string,
@@ -2261,8 +2262,8 @@ const actedOn = (
   }
   const acted = reduceAction(reachWindow(state, id, picked), action);
   const hidIt = hiding(on, id);
-  const focusedBefore = new Map(
-    state.workspaces.map((workspace) => [workspace.name, focusedOn(workspace)]),
+  const before = new Map(
+    state.workspaces.map((workspace) => [workspace.name, workspace]),
   );
   return {
     ...acted,
@@ -2276,10 +2277,11 @@ const actedOn = (
         : { ...screen, current: was.current };
     }),
     workspaces: acted.workspaces.map((workspace) => {
-      const was = focusedBefore.get(workspace.name);
-      return [
+      const was = before.get(workspace.name);
+      const focused = was === undefined ? undefined : focusedOn(was);
+      const refocused = [
         ...(workspace.name === on.name ? hidIt : []),
-        ...(was === undefined ? [] : [was]),
+        ...(focused === undefined ? [] : [focused]),
       ].reduce(
         (back, front) =>
           front === focusedOn(back) || !holds(back, front)
@@ -2287,6 +2289,9 @@ const actedOn = (
             : reached(back, front),
         workspace,
       );
+      return was === undefined || was === workspace
+        ? refocused
+        : selectionKept(was, refocused);
     }),
   };
 };

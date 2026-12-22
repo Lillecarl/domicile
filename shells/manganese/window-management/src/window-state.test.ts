@@ -33,7 +33,7 @@ import {
   workspaceOn,
   workspacesOn,
 } from "./window-state";
-import { pointedOn, windowsOn } from "./workspace";
+import { commandedWindowsOn, pointedOn, windowsOn } from "./workspace";
 
 const reduce = (
   state: WindowState,
@@ -3758,6 +3758,30 @@ describe("a command on a named window", () => {
     expect(pointedOn(workspaceHere(before), APP("kitty"))).toBe(APP("editor"));
     expect(pointedOn(workspaceHere(state), APP("kitty"))).toBe(APP("editor"));
     expect(activeIdOf(state)).toBe(APP("foot"));
+  });
+
+  it("keeps what the user selected with `focus parent`", () => {
+    // kitty beside a group of editor and foot, which is selected.
+    const before = reduce(
+      desktop("kitty", "editor"),
+      WindowAction.ContainerSplit(Axis.Horizontal),
+      WindowAction.AppAppeared("foot", "foot"),
+      WindowAction.ParentFocused(),
+    );
+
+    const state = reduce(
+      before,
+      windowActedOn(APP("kitty"), WindowAction.WindowGrown(Direction.Right)),
+    );
+
+    expect([...commandedWindowsOn(workspaceHere(before))].sort()).toStrictEqual(
+      [APP("editor"), APP("foot")],
+    );
+    expect(state).not.toBe(before);
+    expect([...commandedWindowsOn(workspaceHere(state))].sort()).toStrictEqual([
+      APP("editor"),
+      APP("foot"),
+    ]);
   });
 
   it("does nothing for a window on no workspace", () => {

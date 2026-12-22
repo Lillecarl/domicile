@@ -100,7 +100,7 @@ export const Agents = ({
 };
 
 /** How an agent uses a window. */
-type How = "typing" | "pointing" | "taken";
+type How = "typing" | "using" | "taken";
 
 /** A window an agent uses, or that the user took from it. */
 type Use = { appId: string; how: How; title: string };
@@ -168,9 +168,12 @@ const useUses = (
 /** The seat id the compositor gives `agent`'s session. */
 const seatId = (agent: Agent): string => `agent-${String(agent.id)}`;
 
-/** Whether `seat` types in or points at window `appId`, which it holds. */
+/**
+ * Whether `seat` types in window `appId`, which it holds, or only used it: a
+ * seat holds every window its agent used.
+ */
 const howHeld = (seat: Seat, appId: string): How =>
-  seat.focused === appId ? "typing" : "pointing";
+  seat.focused === appId ? "typing" : "using";
 
 /** The agent sessions in control, never none. */
 type Sessions = readonly [Agent, ...Agent[]];
@@ -447,9 +450,9 @@ const Using = ({
 
 /** What a row of {@link Using} says the agent does in its window. */
 const HOW: Readonly<Record<How, string>> = {
-  pointing: "Pointing",
   taken: "Paused: you're using it",
   typing: "Typing",
+  using: "In use",
 };
 
 /** What `agent` did last, if anything. */

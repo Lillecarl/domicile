@@ -794,6 +794,22 @@ export const nodeHeld = (workspace: Workspace, held: NodeRef): Workspace => {
 };
 
 /**
+ * `after` with the `focus parent` selection `before` had, following its
+ * windows as a fullscreen group does. As it is when `before` had none.
+ */
+export const selectionKept = (
+  before: Workspace,
+  after: Workspace,
+): Workspace => {
+  const was = commandedOn(before);
+  const kept =
+    was === undefined || was.up === 0
+      ? undefined
+      : keptFrom(before, after, was);
+  return kept === undefined || kept.up === 0 ? after : nodeHeld(after, kept);
+};
+
+/**
  * {@link reached} for the window the node `held` names last focused, tiled or
  * floating. A selection already on or around that window stays.
  */
@@ -1034,18 +1050,18 @@ const rootHolding = (workspace: Workspace, id: string): LayoutNode => {
 };
 
 /**
- * The fullscreen `was` of `before`, as it stands in `after`.
+ * The node `was` of `before`, fullscreen or selected, as it stands in `after`.
  *
- * A window stays fullscreen while it is on the workspace. A group keeps the
+ * A window stays while it is on the workspace. A group keeps the
  * highest node over one of its windows that holds no window but its own and
  * any opened since, so it follows its windows through splits, moves and
  * closes. It ends with its last window.
  */
-const keptFrom = (
+const keptFrom = <Node extends NodeRef>(
   before: Workspace,
   after: Workspace,
-  was: Fullscreen,
-): Fullscreen | undefined => {
+  was: Node,
+): Node | undefined => {
   const present = windowsOn(after);
   if (was.up === 0) {
     return present.includes(was.id) ? was : undefined;

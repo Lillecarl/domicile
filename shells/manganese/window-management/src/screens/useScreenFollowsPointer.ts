@@ -5,12 +5,17 @@ import { WINDOW_FRAME } from "../WindowFrame";
 import { WindowAction } from "../window-state";
 import { screenUnder } from "./screen-under";
 
+export { screenUnder };
+
 type Options = {
   act: (action: WindowAction) => void;
   /** The host's desktop, or `undefined` before it is described. */
   displays: readonly Display[] | undefined;
-  /** The screen with keyboard focus. */
-  focused: string;
+  /**
+   * The screen with keyboard focus, or `undefined` to hear of the pointer on
+   * every screen.
+   */
+  focused: string | undefined;
 };
 
 /**

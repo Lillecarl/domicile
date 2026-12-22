@@ -25,6 +25,7 @@ import { SystemErrorKind } from "@domicile-desktop/sdk/system";
 import { Button } from "@domicile-desktop/sdk-component-library/Button";
 import { DisplayProvider } from "@domicile-desktop/sdk-component-library/DisplayProvider";
 import type { DisplaySource } from "@domicile-desktop/sdk-component-library/display-source";
+import type { Visit } from "@domicile-desktop/sdk-component-library/ModalDialog";
 import { ModalDialog } from "@domicile-desktop/sdk-component-library/ModalDialog";
 import {
   SPRINGS,
@@ -999,6 +1000,65 @@ describe("PortalDialogs", () => {
       await waitFor(() => {
         expect(holds).toEqual(["held", "released"]);
       });
+    });
+  });
+
+  describe("across the monitors", () => {
+    /** A desk of two monitors, with the keyboard on `focused`. */
+    const TwoScreens = ({
+      host,
+      ...props
+    }: {
+      host: FakeHost;
+      holdKeyboard?: () => () => void;
+      screen: string;
+      visit?: Visit;
+    }) => (
+      <DisplayProvider source={TWO_SCREENS}>
+        <PortalDialogs domicile={host.domicile} {...props} />
+      </DisplayProvider>
+    );
+    const dimmed = () =>
+      document.querySelector<HTMLElement>("[data-backdrop]")?.style.left;
+
+    it("stays on the one it opened on, letting go of the keyboard while the user is on another", () => {
+      const holds: string[] = [];
+      const holdKeyboard = () => {
+        holds.push("held");
+        return () => {
+          holds.push("released");
+        };
+      };
+      const host = new FakeHost();
+      const { rerender } = render(
+        <TwoScreens holdKeyboard={holdKeyboard} host={host} screen="right" />,
+      );
+      host.push([access(1)]);
+      rerender(
+        <TwoScreens
+          holdKeyboard={holdKeyboard}
+          host={host}
+          screen="left"
+          visit={{ screen: "left", takesDialogs: false }}
+        />,
+      );
+
+      expect(screen.getByRole("dialog").parentElement?.style.left).toBe(
+        "1920px",
+      );
+      expect(dimmed()).toBe("1920px");
+      expect(holds).toEqual(["held", "released"]);
+    });
+
+    it("dims them all to pick what to screenshot", () => {
+      const host = new FakeHost();
+      render(<TwoScreens host={host} screen="right" />);
+      host.push([frozen(1, "screenshot")]);
+
+      expect(screen.getByRole("dialog").parentElement?.style.left).toBe(
+        "1920px",
+      );
+      expect(dimmed()).toBe("");
     });
   });
 

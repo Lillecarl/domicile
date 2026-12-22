@@ -12,6 +12,9 @@ float and close the same way.
   its space to the rest.
 - **Focus follows the pointer.** The window under it gets the keyboard; a
   click raises it.
+- The launcher, clipboard and dialogs stay on the monitor they opened on. Click
+  another monitor to work there: the launcher and clipboard close, and a dialog
+  waits for you. Press the launcher's or clipboard's key there to bring it over.
 - Every window sits in a group, shown as tabs (Meta+W) or stacked (Meta+S).
   Meta+W on a group already in tabs merges it with the groups beside it.
   Meta+B or Meta+V moves the window out of its group, to the right or below,

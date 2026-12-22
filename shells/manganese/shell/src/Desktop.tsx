@@ -84,7 +84,10 @@ import { Stage } from "@domicile-desktop/manganese-window-management/Stage";
 import { popupSceneOf } from "@domicile-desktop/manganese-window-management/screens/popup-scene";
 import { shownWindowsOf } from "@domicile-desktop/manganese-window-management/screens/shown-windows";
 import type { StageScreen } from "@domicile-desktop/manganese-window-management/screens/stage-screens";
-import { useScreenFollowsPointer } from "@domicile-desktop/manganese-window-management/screens/useScreenFollowsPointer";
+import {
+  screenUnder,
+  useScreenFollowsPointer,
+} from "@domicile-desktop/manganese-window-management/screens/useScreenFollowsPointer";
 import { useShared } from "@domicile-desktop/manganese-window-management/screens/useShared";
 import { useStageScreens } from "@domicile-desktop/manganese-window-management/screens/useStageScreens";
 import type { Aim } from "@domicile-desktop/manganese-window-management/tiled/aim";
@@ -124,6 +127,7 @@ import type { ShellKeybindings } from "@domicile-desktop/sdk/own-keybindings";
 import { ownedChords } from "@domicile-desktop/sdk/own-keybindings";
 import { useDisplays } from "@domicile-desktop/sdk-component-library/DisplayProvider";
 import { applyFont } from "@domicile-desktop/sdk-component-library/font";
+import { PinnedDialog } from "@domicile-desktop/sdk-component-library/ModalDialog";
 import { createHandle } from "@domicile-desktop/sdk-component-library/Popover";
 import { PopupScene } from "@domicile-desktop/sdk-component-library/PopupScene";
 import { useTheme } from "@domicile-desktop/sdk-component-library/ThemeProvider";
@@ -175,6 +179,7 @@ import { useShaderEffects } from "./shader-effects/useShaderEffects";
 import { showsSharing } from "./shows-sharing";
 import type { ManganeseTheme } from "./theme/shell-theme";
 import { applyShellTheme } from "./theme/shell-theme";
+import { Overlay, useOverlays } from "./useOverlays";
 import { deskVirtualMonitors } from "./virtual-monitors";
 
 /** No photographs, while the config's folders are listed. */
@@ -385,7 +390,8 @@ export const Desktop = ({
     (): ShellLinks => ({ open: openLink, opens: opensLink }),
     [openLink, opensLink],
   );
-  const asker = mailLinks.asking?.appId;
+  const { asking } = mailLinks;
+  const asker = asking?.appId;
   const appOf = useApps(domicile, asker === undefined ? [] : [asker]);
   // Pressing an inbox's notification brings up its window too.
   const { invoke: invokeNotification, items: notificationItems } =
@@ -519,8 +525,7 @@ export const Desktop = ({
     { reducedMotion, switchedOn: shellOptions.effects.windows },
     pixelRatio,
   );
-  // How many bar items' panels, and applications' dialogs, hold the keyboard;
-  // see `useKeepsKeyboard`.
+  // How many bar items' panels hold the keyboard; see `useKeepsKeyboard`.
   const [heldPanels, setHeldPanels] = useState(0);
   const holdKeyboard = useCallback(() => {
     setHeldPanels((held) => held + 1);
@@ -528,6 +533,16 @@ export const Desktop = ({
       setHeldPanels((held) => held - 1);
     };
   }, []);
+
+  // Dialogs stay on the screen they opened on, and the focus with them, while
+  // the pointer wanders.
+  const overlays = useOverlays({
+    act,
+    displays,
+    focused: windows.focused,
+    pressed: windows.pressed,
+  });
+  const { follow, move: moveOverlay, pointed, resume, stay } = overlays;
 
   // The level the last media key set, counted so each press keeps it up.
   const [levelPress, setLevelPress] = useState<LevelPress | undefined>();
@@ -623,6 +638,17 @@ export const Desktop = ({
         }
         default: {
           spendShift();
+          // An overlay's key, pressed again with the pointer on another screen,
+          // moves it there.
+          const overlay = openOverlay(action, {
+            clipboardOpen: windows.clipboardOpen,
+            launcherOpen: windows.launcherOpen,
+          });
+          const to = overlay === undefined ? undefined : pointed();
+          if (overlay !== undefined && to !== undefined) {
+            moveOverlay(overlay, to);
+            break;
+          }
           // In the overview, `focus` and `move` step its workspaces.
           act(
             windows.overviewOpen && overviews !== undefined
@@ -646,22 +672,40 @@ export const Desktop = ({
       dismissNotifications,
       domicile,
       closeNotifications,
+      moveOverlay,
       notificationIds,
       notificationsOpen,
       openNotifications,
       overviews,
+      pointed,
       spendShift,
       volumeKeys,
+      windows.clipboardOpen,
       windows.focused,
+      windows.launcherOpen,
       windows.overviewAim,
       windows.overviewOpen,
     ],
   );
 
+  const followScreen = useCallback(
+    (action: WindowAction) => {
+      follow(
+        action,
+        action.kind === WindowActionKind.ScreenHovered
+          ? action.name
+          : undefined,
+      );
+    },
+    [follow],
+  );
   // Memoized so the stage redraws only when what it shows changes.
   const stageActions = useMemo(
-    () => stageActionsOf(act, pointing),
-    [act, pointing],
+    () =>
+      stageActionsOf(act, pointing, (id, at) => {
+        follow(WindowAction.WindowHovered(id), screenUnder(displays ?? [], at));
+      }),
+    [act, displays, follow, pointing],
   );
 
   // The panels' callbacks and the lock screen's bar, memoized so a panel
@@ -681,14 +725,17 @@ export const Desktop = ({
     }
   }, [act, picked]);
   const launcherDismissed = useCallback(() => {
+    resume();
     act(WindowAction.LauncherDismissed());
-  }, [act]);
+  }, [act, resume]);
   const launched = useCallback(
     (pick: Launch) => {
       setPicked(pick);
+      // It opens on the launcher's screen.
+      stay();
       act(WindowAction.LauncherDismissed());
     },
-    [act],
+    [act, stay],
   );
   const overviewAimed = useCallback(
     (workspace: string) => {
@@ -720,8 +767,10 @@ export const Desktop = ({
   const copied = useCallback(
     (entry: number) => {
       domicile.clipboard.copy(entry);
+      // It is for the window the clipboard opened over.
+      stay();
     },
-    [domicile],
+    [domicile, stay],
   );
   const removed = useCallback(
     (entry: number) => {
@@ -730,8 +779,9 @@ export const Desktop = ({
     [domicile],
   );
   const clipboardDismissed = useCallback(() => {
+    resume();
     act(WindowAction.ClipboardDismissed());
-  }, [act]);
+  }, [act, resume]);
   const { screens: deskScreens, workspaces } = windows;
   const screenOf = useCallback(
     (appId: string) => screenOfApp({ screens: deskScreens, workspaces }, appId),
@@ -884,7 +934,11 @@ export const Desktop = ({
     windowNamed: (name) => windowNamed(windows, name),
   });
 
-  useScreenFollowsPointer({ act, displays, focused: windows.focused });
+  useScreenFollowsPointer({
+    act: followScreen,
+    displays,
+    focused: overlays.held ? undefined : windows.focused,
+  });
 
   // Popups close when the overview, a fullscreen window or a scratchpad
   // window moves or covers what they point at.
@@ -955,14 +1009,13 @@ export const Desktop = ({
               picked?.kind === LaunchKind.OpenedWith ||
               openingWith !== undefined ||
               opened !== undefined ||
-              portal.url !== undefined ||
               notificationsOpen ||
               heldPanels > 0 ||
+              overlays.held ||
               lock.locked
             }
             // While a desktop panel is open the page keeps the keyboard; see
-            // `AppWindow`. Extension popups, a portal's sign-in page,
-            // applications' dialogs and the lock screen count.
+            // `AppWindow`. Extension popups, dialogs and the lock screen count.
             clientIcons={clientIcons}
             domicile={domicile}
             draggingId={windows.draggingId}
@@ -1009,51 +1062,89 @@ export const Desktop = ({
           />
         )}
         {/* Panels cover the whole desktop, not one screen. */}
-        <Launcher
-          fromPrivate={activeIsPrivate(windows)}
-          glances={glances}
-          onClosed={launcherClosed}
-          onDismiss={launcherDismissed}
-          onLaunch={launched}
+        <PinnedDialog
+          focused={windows.focused}
+          hold={overlays.hold}
+          onAway={launcherDismissed}
           open={windows.launcherOpen}
-          opening={opening}
-          opens={opensFile}
-          origin={launcherOrigin}
-          preview={preview}
-          profiles={browserProfiles}
-          screen={windows.focused}
-          search={search}
-          searchApps={apps.search}
-        />
+          visit={overlays.visitOf(Overlay.Launcher)}
+        >
+          {(pinned) => (
+            <Launcher
+              fromPrivate={activeIsPrivate(windows)}
+              glances={glances}
+              onClosed={launcherClosed}
+              onDismiss={launcherDismissed}
+              onLaunch={launched}
+              open={windows.launcherOpen}
+              opening={opening}
+              opens={opensFile}
+              origin={launcherOrigin}
+              preview={preview}
+              profiles={browserProfiles}
+              screen={pinned ?? windows.focused}
+              search={search}
+              searchApps={apps.search}
+            />
+          )}
+        </PinnedDialog>
         {openingWith !== undefined && (
-          <OpenWith
-            domicile={domicile}
-            onClose={() => {
-              setOpeningWith(undefined);
-            }}
-            onOpen={(argv) => {
-              setOpeningWith(undefined);
-              act(WindowAction.AppLaunched(argv));
-            }}
-            path={openingWith}
-            screen={windows.focused}
-          />
+          <PinnedDialog
+            focused={windows.focused}
+            hold={overlays.hold}
+            open
+            visit={overlays.visit}
+          >
+            {(pinned) => (
+              <OpenWith
+                domicile={domicile}
+                onClose={() => {
+                  setOpeningWith(undefined);
+                }}
+                onOpen={(argv) => {
+                  setOpeningWith(undefined);
+                  act(WindowAction.AppLaunched(argv));
+                }}
+                path={openingWith}
+                screen={pinned ?? windows.focused}
+              />
+            )}
+          </PinnedDialog>
         )}
         {/* Over the windows, on the screen with the keyboard. */}
-        <PortalSignIn
-          onDismiss={portal.dismiss}
-          screen={windows.focused}
-          url={portal.url}
-        />
+        <PinnedDialog
+          focused={windows.focused}
+          hold={overlays.hold}
+          open={portal.url !== undefined}
+          visit={overlays.visit}
+        >
+          {(pinned) => (
+            <PortalSignIn
+              onDismiss={portal.dismiss}
+              screen={pinned ?? windows.focused}
+              url={portal.url}
+            />
+          )}
+        </PinnedDialog>
         {/* Over the whole desktop, like the launcher. */}
-        <Clipboard
-          entries={clipboard}
-          onCopy={copied}
-          onDismiss={clipboardDismissed}
-          onRemove={removed}
+        <PinnedDialog
+          focused={windows.focused}
+          hold={overlays.hold}
+          onAway={clipboardDismissed}
           open={windows.clipboardOpen}
-          screen={windows.focused}
-        />
+          visit={overlays.visitOf(Overlay.Clipboard)}
+        >
+          {(pinned) => (
+            <Clipboard
+              entries={clipboard}
+              onCopy={copied}
+              onDismiss={clipboardDismissed}
+              onRemove={removed}
+              open={windows.clipboardOpen}
+              screen={pinned ?? windows.focused}
+            />
+          )}
+        </PinnedDialog>
         {/*
         Over the windows and under every panel, so a toast never covers the
         launcher. On the screen with the keyboard. Hidden while locked or
@@ -1108,7 +1199,7 @@ export const Desktop = ({
         <PortalDialogs
           closedBrowsers={closedBrowsers}
           domicile={domicile}
-          holdKeyboard={holdKeyboard}
+          holdKeyboard={overlays.hold}
           microphones={microphones}
           omitAgents={showsSharing(bar)}
           omitScreenCasts={showsSharing(bar)}
@@ -1116,19 +1207,29 @@ export const Desktop = ({
           screenOf={screenOf}
           shellChords={shellChords}
           shownWindows={shownWindows}
+          visit={overlays.visit}
         />
-        {mailLinks.asking !== undefined && (
-          <MailPicker
-            asker={asker === undefined ? undefined : appOf(asker).name}
-            lastChoice={mailLinks.lastChoice}
-            link={mailLinks.asking.link}
-            onCancel={mailLinks.cancel}
-            onChoose={({ address }) => {
-              mailLinks.choose(address);
-            }}
-            screen={windows.focused}
-            senders={mailLinks.senders}
-          />
+        {asking !== undefined && (
+          <PinnedDialog
+            focused={windows.focused}
+            hold={overlays.hold}
+            open
+            visit={overlays.visit}
+          >
+            {(pinned) => (
+              <MailPicker
+                asker={asker === undefined ? undefined : appOf(asker).name}
+                lastChoice={mailLinks.lastChoice}
+                link={asking.link}
+                onCancel={mailLinks.cancel}
+                onChoose={({ address }) => {
+                  mailLinks.choose(address);
+                }}
+                screen={pinned ?? windows.focused}
+                senders={mailLinks.senders}
+              />
+            )}
+          </PinnedDialog>
         )}
         {/*
         Last, over every panel, so the modal launcher and clipboard cannot take
@@ -1166,6 +1267,27 @@ const logInhibitorFailure = (error: unknown): void => {
 const logVirtualMonitorFailure = (error: unknown): void => {
   // biome-ignore lint/suspicious/noConsole: a key or terminal has no answer to show
   console.error("could not add or remove a virtual monitor", error);
+};
+
+/** The open overlay whose key `action` is, if any. */
+const openOverlay = (
+  { kind }: WindowAction,
+  {
+    clipboardOpen,
+    launcherOpen,
+  }: { clipboardOpen: boolean; launcherOpen: boolean },
+): Overlay | undefined => {
+  switch (kind) {
+    case WindowActionKind.LauncherToggled: {
+      return launcherOpen ? Overlay.Launcher : undefined;
+    }
+    case WindowActionKind.ClipboardToggled: {
+      return clipboardOpen ? Overlay.Clipboard : undefined;
+    }
+    default: {
+      return undefined;
+    }
+  }
 };
 
 /** The lock screen's bar on monitor `screen`. */
@@ -1299,10 +1421,12 @@ const launch = (
  *
  * @param pointing - whether a pointer event is the user's; see
  *   `usePointerWarp`.
+ * @param hover - follows the user's pointer into a window.
  */
 const stageActionsOf = (
   act: (action: WindowAction) => void,
   pointing: (at: Spot) => boolean,
+  hover: (id: string, at: Spot) => void,
 ) => ({
   onBarPress: (id: string) => {
     act(WindowAction.WindowBarPressed(id));
@@ -1378,7 +1502,7 @@ const stageActionsOf = (
   // `usePointerWarp`.
   onHover: (id: string, at: Spot) => {
     if (pointing(at)) {
-      act(WindowAction.WindowHovered(id));
+      hover(id, at);
     }
   },
   onIcon: (window: string, icon: string) => {

@@ -422,6 +422,8 @@ export const ScreenshotDialog = ({
         screen={screen}
         size="xl"
         title={marking === undefined ? "Take a screenshot" : "Mark up"}
+        // What to save could be on any screen.
+        wide
       >
         {asker !== undefined && (
           <p className={askerStyles}>{`${asker} asks`}</p>

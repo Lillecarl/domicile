@@ -2,20 +2,33 @@ import { Dialog as BaseDialog } from "@base-ui/react/dialog";
 import { XIcon } from "@phosphor-icons/react/dist/ssr/X";
 import type {
   ComponentProps,
+  FocusEvent,
   KeyboardEvent,
   ReactElement,
   ReactNode,
 } from "react";
-import { createContext, Fragment, useContext, useState } from "react";
+import {
+  createContext,
+  Fragment,
+  useContext,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { css, cva } from "../../styled-system/css";
 import { center, flex, hstack } from "../../styled-system/patterns";
 import { useEasedHeight } from "../_control/ease-height";
 import { Button } from "../Button/Button";
 import type { ExtendProps } from "../extend-props";
 import { useScreenRegion } from "../Screen/DisplayProvider";
+import type { Visit } from "./pin";
+import { pinned, UNPINNED } from "./pin";
 import { useSpringFrom } from "./useSpringFrom";
 import "../stylesheet";
 
+export type { Visit } from "./pin";
 export const { createHandle } = BaseDialog;
 
 /**
@@ -23,6 +36,17 @@ export const { createHandle } = BaseDialog;
  * window that asked for them.
  */
 export const DialogOrigin = createContext<Element | undefined>(undefined);
+
+/** How a dialog in a {@link PinnedDialog} is pinned; `undefined` outside one. */
+const DialogPin = createContext<
+  | {
+      /** Whether the user is working on another screen. */
+      away: boolean;
+      /** Brings the user back to the dialog, for a press on it. */
+      back: () => void;
+    }
+  | undefined
+>(undefined);
 
 /**
  * Where in the viewport the popup sits. Use `top` for launchers, command
@@ -90,6 +114,11 @@ type Props = ExtendProps<
      */
     titleHidden?: boolean | undefined;
     trigger?: ReactElement | undefined;
+    /**
+     * Whether to dim and block every screen, though the popup is on `screen`,
+     * such as for a pick that could be on any of them.
+     */
+    wide?: boolean | undefined;
   }
 >;
 
@@ -107,28 +136,48 @@ const ModalDialogComponent = ({
   title,
   titleHidden = false,
   trigger,
+  wide = false,
+  onOpenChange,
   ...rootProps
 }: Props) => {
   const region = useScreenRegion(screen);
+  const context = useContext(DialogPin);
+  // Pinned to its screen, it leaves the others to the user.
+  const pin = wide || region === undefined ? undefined : context;
+  const away = pin?.away === true;
+  const { popupFocused } = useFocusOnReturn(away);
   const openings = useOpenings(rootProps.open);
   const contextOrigin = useContext(DialogOrigin);
   const origin = ownOrigin ?? contextOrigin;
   const springFrom = useSpringFrom(origin);
   const attachPopup = useEasedHeight(springFrom);
   return (
-    <BaseDialog.Root {...rootProps}>
+    <BaseDialog.Root
+      {...rootProps}
+      {...(pin !== undefined && { modal: away ? false : "trap-focus" })}
+      onOpenChange={(open, details) => {
+        // Escape and focus on another screen are not for this dialog.
+        if (away && !open && !ANSWERS.has(details.reason)) {
+          details.cancel();
+        } else {
+          onOpenChange?.(open, details);
+        }
+      }}
+    >
       {trigger !== undefined && <BaseDialog.Trigger render={trigger} />}
       <BaseDialog.Portal className={portalStyles}>
         {/*
-        On the dialog's screen only: its blur costs as much in the gaps
-        between monitors as on them. base-ui's own clear backdrop covers the
-        page, so a press on another screen still closes the dialog.
+        On the dialog's screen only, unless it is wide: its blur costs as much
+        in the gaps between monitors as on them. base-ui's own clear backdrop
+        covers the page, so a press on another screen still closes the dialog,
+        unless it is pinned.
       */}
         <BaseDialog.Backdrop
           className={backdropStyles({ surface })}
           data-backdrop=""
           data-surface={surface}
-          style={region}
+          onPointerDown={pin?.back}
+          style={wide ? undefined : region}
         />
         {/*
         A hidden popup, since closing completes when the popup closes.
@@ -146,7 +195,9 @@ const ModalDialogComponent = ({
               data-size={size}
               data-surface={surface}
               finalFocus={returnFocus}
+              onFocus={popupFocused}
               onKeyDown={moveFooterFocus}
+              onPointerDown={pin?.back}
               ref={attachPopup}
             >
               {title !== undefined && titleHidden && (
@@ -199,6 +250,33 @@ const ModalDialogComponent = ({
   );
 };
 
+/** The ways to close a dialog that are the user's answer to it. */
+const ANSWERS: ReadonlySet<string> = new Set(["close-press", "none"]);
+
+/**
+ * Remembers what in the popup had the focus, and focuses it again when the
+ * user is no longer `away`.
+ */
+const useFocusOnReturn = (away: boolean) => {
+  const last = useRef<Element | undefined>(undefined);
+  useEffect(
+    () =>
+      away
+        ? () => {
+            if (last.current instanceof HTMLElement) {
+              last.current.focus({ preventScroll: true });
+            }
+          }
+        : undefined,
+    [away],
+  );
+  return {
+    popupFocused: (event: FocusEvent) => {
+      last.current = event.target;
+    },
+  };
+};
+
 /** Counts the times `open` turned on, so each opening can key fresh content. */
 const useOpenings = (open: boolean | undefined) => {
   const [seen, setSeen] = useState(open);
@@ -216,6 +294,73 @@ export const ModalDialog = Object.assign(ModalDialogComponent, {
   Close: BaseDialog.Close,
   CloseButton,
 });
+
+type PinnedProps = {
+  /** Draws the dialog, a {@link ModalDialog}, on `screen`. */
+  children: (screen: string | undefined) => ReactNode;
+  /** The screen with keyboard focus. */
+  focused: string | undefined;
+  /**
+   * Takes the keyboard for the dialog on `screen`, until the returned function
+   * is called. Released while the user is on another screen.
+   */
+  hold?: ((screen: string | undefined) => () => void) | undefined;
+  /** Called when the user goes to another screen. */
+  onAway?: (() => void) | undefined;
+  open: boolean;
+  /** The screen to open on, instead of `focused`. */
+  opensOn?: string | undefined;
+  /** The last screen the user went to on purpose. A new object is a new visit. */
+  visit?: Visit | undefined;
+  /** Whether the dialog is `wide`, so there is no other screen to go to. */
+  wide?: boolean | undefined;
+};
+
+/**
+ * Keeps a dialog on the screen it opened on, and leaves the other screens
+ * usable. A press or a key that goes to one of them gives it the keyboard,
+ * and going back to the dialog's screen returns it. A dialog whose screen is
+ * unplugged moves to the focused one.
+ */
+export const PinnedDialog = ({
+  children,
+  focused,
+  hold,
+  onAway,
+  open,
+  opensOn,
+  visit,
+  wide = false,
+}: PinnedProps) => {
+  const [pin, setPin] = useState(UNPINNED);
+  const gone =
+    useScreenRegion(pin.screen) === undefined && pin.screen !== undefined;
+  const next = pinned(pin, { focused, gone, open, opensOn, visit, wide });
+  if (next !== pin) {
+    setPin(next);
+  }
+  const { away, screen } = pin;
+  const held = open && pin.seen.open && !away;
+  useEffect(() => (held ? hold?.(screen) : undefined), [held, hold, screen]);
+  const left = useEffectEvent(() => {
+    onAway?.();
+  });
+  useEffect(() => {
+    if (away) {
+      left();
+    }
+  }, [away]);
+  const context = useMemo(
+    () => ({
+      away,
+      back: () => {
+        setPin((was) => (was.away ? { ...was, away: false } : was));
+      },
+    }),
+    [away],
+  );
+  return <DialogPin value={context}>{children(screen)}</DialogPin>;
+};
 
 // One layer per dialog, so a dialog opened over another, such as the
 // screenshot dialog over the launcher, dims all of it rather than drawing its

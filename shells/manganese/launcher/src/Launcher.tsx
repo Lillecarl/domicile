@@ -214,6 +214,7 @@ export const Launcher = memo(
         fromPrivate={fromPrivate}
         glances={glances}
         onLaunch={onLaunch}
+        open={open}
         opening={opening}
         opens={opens}
         preview={preview}
@@ -230,6 +231,8 @@ type QueryProps = {
   fromPrivate: boolean;
   glances: ReadonlyMap<string, AppGlance>;
   onLaunch: (launch: Launch) => void;
+  /** Whether it is open, rather than drawn while it closes. */
+  open: boolean;
   opens: (path: string) => Promise<boolean>;
   opening: FoundApps;
   preview: Preview;
@@ -249,6 +252,7 @@ const Query = ({
   fromPrivate,
   glances,
   onLaunch,
+  open,
   opening,
   opens,
   preview,
@@ -315,7 +319,9 @@ const Query = ({
     }
   };
 
-  useEffect(() => keepKeyboardIn(mounted(box)), []);
+  // Not while it closes, when the press that closed it may be going to a window
+  // on another screen.
+  useEffect(() => (open ? keepKeyboardIn(mounted(box)) : undefined), [open]);
   useEffect(() => scrollOnWheel(mounted(pane)), []);
 
   return (

@@ -4793,6 +4793,199 @@ describe("the overview", () => {
   });
 });
 
+describe("an overlay on one of two monitors", () => {
+  const ON_LEFT = { left: "0px", width: "1920px" };
+  const ON_RIGHT = { left: "1920px", width: "1280px" };
+
+  /** Two monitors, the keyboard on the left one's window. */
+  const renderTwo = async () => {
+    const rendered = await renderShell([LEFT, RIGHT]);
+    pointerAt(2000, 500);
+    clientAppears("away");
+    pointerAt(100, 500);
+    clientAppears("here");
+    return rendered;
+  };
+
+  /** The windows the desk last gave the keyboard to. */
+  const focusedApps = () =>
+    domicile.calls.flatMap(([call, appId]) =>
+      call === "focusApp" ? [appId] : [],
+    );
+
+  /** Moves the pointer into the window on the right monitor. */
+  const pointAway = (container: HTMLElement) => {
+    crossInto(appBox(container, "away"), 2200, 500);
+  };
+
+  /** Presses the window on the right monitor. */
+  const pressAway = (container: HTMLElement) => {
+    const app = appElement(container, "away");
+    const at = { button: 0, clientX: 2200, clientY: 500, pointerId: 1 };
+    fireEvent.pointerDown(app, at);
+    fireEvent.pointerUp(app, at);
+  };
+
+  /** Has an app without a window on the desk ask for the camera. */
+  const appAsks = async () => {
+    domicile.dispatch("portalrequests", {
+      data: JSON.stringify({
+        capturing: [],
+        items: [
+          {
+            app_id: "org.example.App",
+            body: {
+              body: "",
+              destructive: false,
+              subtitle: "",
+              title: "Use the camera?",
+            },
+            id: 1,
+            kind: "access",
+          },
+        ],
+        type: "portal_requests",
+      }),
+    });
+    await screen.findByRole("button", { name: "Allow" });
+  };
+
+  it("stays there as the pointer moves to the other", async () => {
+    const { container } = await renderTwo();
+    press("space");
+    expect(dialogBox()).toStrictEqual(ON_LEFT);
+
+    pointAway(container);
+    pointerAt(2000, 10);
+
+    expect(dialogBox()).toStrictEqual(ON_LEFT);
+  });
+
+  it("closes the launcher on a press on the other, which gets the keyboard", async () => {
+    const { container } = await renderTwo();
+    press("space");
+    domicile.calls.length = 0;
+
+    pointAway(container);
+    pressAway(container);
+
+    await waitForElementToBeRemoved(() => screen.queryByRole("dialog"));
+    expect(focusedApps()).toEqual(["away"]);
+  });
+
+  it("closes the clipboard on a press on a page on the other", async () => {
+    const { container } = await renderTwo();
+    pointerAt(2000, 10);
+    domicile.engineOpens("https://example.com");
+    pointerAt(100, 10);
+    press("v", true);
+    const page = container.querySelector<HTMLElement>("webview");
+    if (page === null) {
+      throw new Error("test: no browser window");
+    }
+
+    // The engine says so itself when the shell takes the keyboard back.
+    act(() => {
+      page.dispatchEvent(
+        new Event(WEBVIEW_GUEST_FOCUS_EVENT, { bubbles: true }),
+      );
+    });
+    expect(dialogBox()).toStrictEqual(ON_LEFT);
+
+    crossInto(page, 2200, 500);
+    act(() => {
+      page.dispatchEvent(
+        new Event(WEBVIEW_GUEST_FOCUS_EVENT, { bubbles: true }),
+      );
+    });
+    await waitForElementToBeRemoved(() => screen.queryByRole("dialog"));
+  });
+
+  it("moves to the other when its key is pressed with the pointer there", async () => {
+    const { container } = await renderTwo();
+    press("space");
+    const box = screen.getByRole("combobox", { name: /^Open an app/v });
+    await userEvent.type(box, "notes");
+    pointAway(container);
+
+    press("space");
+
+    expect(dialogBox()).toStrictEqual(ON_RIGHT);
+    expect(box).toHaveValue("notes");
+
+    press("space");
+    await waitForElementToBeRemoved(() => screen.queryByRole("dialog"));
+  });
+
+  it("gives the keyboard to the window under the pointer once dismissed", async () => {
+    const { container } = await renderTwo();
+    press("space");
+    pointAway(container);
+    domicile.calls.length = 0;
+
+    await userEvent.keyboard("{Escape}");
+
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    expect(focusedApps()).toEqual(["away"]);
+  });
+
+  it("opens what the launcher picks on its own monitor", async () => {
+    const { container } = await renderTwo();
+    press("space");
+    pointAway(container);
+
+    await userEvent.type(
+      screen.getByRole("combobox", { name: /^Open an app/v }),
+      "example.com{Enter}",
+    );
+    await launched();
+
+    const page = container.querySelector("webview")?.closest("[style]");
+    if (!(page instanceof HTMLElement)) {
+      throw new Error("test: no browser window");
+    }
+    expect(Number.parseFloat(page.style.insetInlineStart)).toBeLessThan(
+      RIGHT.x,
+    );
+  });
+
+  it("moves to the monitor that is left when its own is unplugged", async () => {
+    await renderTwo();
+    pointerAt(2000, 10);
+    press("space");
+    expect(dialogBox()).toStrictEqual(ON_RIGHT);
+
+    domicile.describes([LEFT]);
+
+    expect(dialogBox()).toStrictEqual(ON_LEFT);
+  });
+
+  it("keeps an app's dialog open, and gives the other monitor the keyboard when it is pressed", async () => {
+    const { container } = await renderTwo();
+    await appAsks();
+    domicile.calls.length = 0;
+
+    pointAway(container);
+    expect(focusedApps()).toEqual([]);
+
+    pressAway(container);
+    expect(focusedApps()).toEqual(["away"]);
+    expect(dialogBox()).toStrictEqual(ON_LEFT);
+
+    // Back over its monitor, the dialog has the keyboard again.
+    domicile.set({ focusedWindow: "away" });
+    domicile.calls.length = 0;
+    pointerAt(100, 10);
+    expect(
+      domicile.calls.findLast(
+        ([call]) => call === "focusApp" || call === "focusChrome",
+      ),
+    ).toEqual(["focusChrome"]);
+  });
+});
+
 describe("the launcher", () => {
   /**
    * The launcher's box, matched by name because a browser window's address

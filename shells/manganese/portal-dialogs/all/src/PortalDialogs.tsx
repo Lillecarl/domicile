@@ -38,7 +38,11 @@ import {
   PortalKind,
 } from "@domicile-desktop/sdk/portal";
 import { desktopFolders } from "@domicile-desktop/sdk-component-library/folders";
-import { DialogOrigin } from "@domicile-desktop/sdk-component-library/ModalDialog";
+import type { Visit } from "@domicile-desktop/sdk-component-library/ModalDialog";
+import {
+  DialogOrigin,
+  PinnedDialog,
+} from "@domicile-desktop/sdk-component-library/ModalDialog";
 import { useApps } from "@domicile-desktop/sdk-component-library/useApps";
 import { useLeavingRows } from "@domicile-desktop/sdk-component-library/useLeavingRows";
 import { usePortalRequests } from "@domicile-desktop/sdk-react/portals";
@@ -104,7 +108,8 @@ type Props = {
   /** The shell's own dialog for each kind it draws itself. */
   dialogs?: PortalDialogComponents | undefined;
   /**
-   * The display to show a dialog on when it has no parent window. Needs a
+   * The display to open a dialog on when it has no parent window, such as
+   * the one with keyboard focus. A dialog stays where it opened. Needs a
    * `DisplayProvider`; without it, a dialog is centered on the whole page.
    */
   screen?: string | undefined;
@@ -142,11 +147,19 @@ type Props = {
    */
   microphones?: readonly Microphone[] | undefined;
   /**
-   * Takes the keyboard off the windows while a dialog is up, until the
-   * returned function is called. Without it, the window that had the keyboard
-   * keeps it, and the engine sends it every key a dialog does not take.
+   * Takes the keyboard off the windows for a dialog on `screen`, until the
+   * returned function is called: once it is answered, or while the user is on
+   * another display (see `visit`). Without it, the window that had the
+   * keyboard keeps it, and the engine sends it every key a dialog does not
+   * take.
    */
-  holdKeyboard?: (() => () => void) | undefined;
+  holdKeyboard?: ((screen: string | undefined) => () => void) | undefined;
+  /**
+   * The last display the user went to on purpose, by a press or a key; a new
+   * object each time. A dialog on another one lets go of the keyboard until
+   * the user comes back.
+   */
+  visit?: Visit | undefined;
 };
 
 /**
@@ -173,6 +186,7 @@ export const PortalDialogs = memo(
     screenOf,
     shellChords = NONE,
     shownWindows = drawnOnPage,
+    visit,
   }: Props) => {
     const requests = usePortalRequests(domicile);
     const folders = useMemo(() => desktopFolders(domicile.files), [domicile]);
@@ -227,12 +241,6 @@ export const PortalDialogs = memo(
         }
       }
     }, [claims, onLeft, rows]);
-    const asking = drawn.length > 0;
-    useEffect(
-      () => (asking ? holdKeyboard?.() : undefined),
-      [asking, holdKeyboard],
-    );
-
     const recordings = sessions.filter(isRecording);
     return (
       <>
@@ -276,35 +284,46 @@ export const PortalDialogs = memo(
             key={shown.id}
             value={askingWindow(document, shown.parentAppId)}
           >
-            <Dialog
-              chosen={dialogs}
-              kind={shown.kind}
-              props={{
-                answer: shown.answer,
-                apps,
-                asker: apps(shown.appId).name,
-                browserWindows: (domicile.browser.windows ?? []).filter(
-                  ({ id }) => !closedBrowsers.includes(id),
-                ),
-                claim: claims.get(shown.id),
-                domicile,
-                folders,
-                microphones,
-                pageIcon: pageIconOnPage,
-                presence: {
-                  onOpenChangeComplete: (open) => {
-                    if (!open) {
-                      onLeft(shown.id);
-                    }
-                  },
-                  open: leaving === undefined,
-                },
-                request: shown,
-                screen: screenFor(shown, screen, screenOf),
-                shellChords,
-                shownWindows,
-              }}
-            />
+            <PinnedDialog
+              focused={screen}
+              hold={holdKeyboard}
+              open={leaving === undefined}
+              opensOn={screenFor(shown, screen, screenOf)}
+              visit={visit}
+              wide={shown.kind === PortalKind.Screenshot}
+            >
+              {(pinned) => (
+                <Dialog
+                  chosen={dialogs}
+                  kind={shown.kind}
+                  props={{
+                    answer: shown.answer,
+                    apps,
+                    asker: apps(shown.appId).name,
+                    browserWindows: (domicile.browser.windows ?? []).filter(
+                      ({ id }) => !closedBrowsers.includes(id),
+                    ),
+                    claim: claims.get(shown.id),
+                    domicile,
+                    folders,
+                    microphones,
+                    pageIcon: pageIconOnPage,
+                    presence: {
+                      onOpenChangeComplete: (open) => {
+                        if (!open) {
+                          onLeft(shown.id);
+                        }
+                      },
+                      open: leaving === undefined,
+                    },
+                    request: shown,
+                    screen: pinned,
+                    shellChords,
+                    shownWindows,
+                  }}
+                />
+              )}
+            </PinnedDialog>
           </DialogOrigin>
         ))}
       </>

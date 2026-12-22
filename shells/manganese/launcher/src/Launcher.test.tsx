@@ -215,7 +215,7 @@ const launcher = (
   previewed.length = 0;
   const launched: Launch[] = [];
   const dismissed: true[] = [];
-  const { unmount } = render(
+  const element = (open: boolean) => (
     <Launcher
       fromPrivate={fromPrivate}
       glances={glances}
@@ -226,7 +226,7 @@ const launcher = (
       onLaunch={(launch) => {
         launched.push(launch);
       }}
-      open
+      open={open}
       opening={{ apps, bookmarks }}
       opens={opensFile}
       preview={previewing}
@@ -235,15 +235,20 @@ const launcher = (
       search={searching(files, indexing)}
       searchApps={searchingApps(apps, bookmarks)}
       settle={settle}
-    />,
-    { wrapper: OnOneScreen },
+    />
   );
+  const { rerender, unmount } = render(element(true), {
+    wrapper: OnOneScreen,
+  });
   return {
     [Symbol.dispose]: unmount,
     box: () =>
       screen.getByRole("combobox", {
         name: "Open an app, a file, a URL, or search",
       }),
+    close: () => {
+      rerender(element(false));
+    },
     dismissed,
     launched,
     /** The rows' text, once the host has answered the current query. */
@@ -1156,6 +1161,18 @@ describe("Launcher", () => {
       );
 
       expect(panel.box()).toHaveFocus();
+    });
+
+    it("lets a page have the keyboard while it closes", () => {
+      using panel = launcher();
+      const box = panel.box();
+
+      panel.close();
+      box.blur();
+      document.dispatchEvent(new Event(WEBVIEW_GUEST_FOCUS_EVENT));
+
+      expect(box).toBeInTheDocument();
+      expect(box).not.toHaveFocus();
     });
 
     it("waits for the typing to settle before it asks", async () => {

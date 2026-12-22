@@ -72,6 +72,16 @@ Workspaces belong to the desktop, and screens show them, as in sway:
 - **Hovering does not raise.** A click raises.
 - **The screen under the pointer gets the keyboard**, even with no window on
   it (`src/screens/useScreenFollowsPointer.ts`).
+- **An overlay keeps the keyboard while the pointer wanders** to another
+  screen: the launcher, the clipboard and dialogs stay on the screen they
+  opened on (`shell/src/useOverlays.ts`).
+  - A press on another screen, or a key that moves the focus there, gives it
+    the keyboard. The launcher and clipboard close; a dialog waits, and gets
+    the keyboard back when the pointer returns to its screen.
+  - The launcher's or clipboard's key, pressed with the pointer on another
+    screen, moves it there.
+  - Unplugging its monitor moves it to the focused screen.
+  - The screenshot dialog covers every screen.
 - **`focus <direction>`** past the edge of a workspace or a fullscreen window
   moves to the next screen that way, then wraps.
 - **`move <direction>`** past the edge of a workspace moves the tiled window

@@ -15,13 +15,15 @@ const LEFT: Display = {
 const RIGHT: Display = { ...LEFT, name: "right", position: [1920, 0] };
 
 /** The keyboard on the left screen, and every action the hook took. */
-const followingFromLeft = () => {
+const followingFromLeft = () => followingFrom("left");
+
+const followingFrom = (focused: string | undefined) => {
   const acted: WindowAction[] = [];
   renderHook(() => {
     useScreenFollowsPointer({
       act: (action) => acted.push(action),
       displays: [LEFT, RIGHT],
-      focused: "left",
+      focused,
     });
   });
   return acted;
@@ -38,6 +40,14 @@ describe("useScreenFollowsPointer", () => {
     fireEvent.pointerMove(document.body, { clientX: 2000, clientY: 500 });
 
     expect(acted).toEqual([WindowAction.ScreenHovered("right")]);
+  });
+
+  it("says every screen the pointer is on with none focused", () => {
+    const acted = followingFrom(undefined);
+
+    fireEvent.pointerMove(document.body, { clientX: 100, clientY: 500 });
+
+    expect(acted).toEqual([WindowAction.ScreenHovered("left")]);
   });
 
   it("leaves the keyboard alone over a window that spills onto that screen", () => {

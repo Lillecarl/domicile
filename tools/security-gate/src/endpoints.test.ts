@@ -62,6 +62,9 @@ describe("endpointsIn", () => {
     expect(
       endpointsIn("a.css", "body { background: url(https://a.org/p.png); }"),
     ).toEqual(["https://a.org/p.png"]);
+    expect(endpointsIn("a.c", 'char* a = "https://a.org/c";')).toEqual([
+      "https://a.org/c",
+    ]);
     expect(endpointsIn("a.rs", 'const A: &str = "wss://a.org/s";')).toEqual([
       "wss://a.org/s",
     ]);

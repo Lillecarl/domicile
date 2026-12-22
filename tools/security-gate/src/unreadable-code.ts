@@ -12,6 +12,12 @@ const DOCS = new Bun.Glob("**/*.md");
 
 const SCRIPT = new Bun.Glob("**/*.{ts,tsx,js,jsx,mjs,cjs}");
 
+/**
+ * A grit condition's tag, which grit reads in any file its preprocessor
+ * takes, in a comment too. Its `expr` can be on a later line.
+ */
+export const GRIT_CONDITION = /<if\b/iu;
+
 /** A rule over added lines: a file gets one finding per rule, at its first match. */
 const LINE_RULES: readonly {
   readonly applies: (path: string) => boolean;
@@ -26,6 +32,12 @@ const LINE_RULES: readonly {
     pattern: /\beval\s*\(|\bnew\s+Function\s*\(|(?:^|[;&|(]\s*)eval\s/u,
     rule: "dynamic-code",
     why: "It runs code built at runtime, which no check can read.",
+  },
+  {
+    applies: (path) => path.startsWith("platform/core/engine/src/"),
+    pattern: GRIT_CONDITION,
+    rule: "dynamic-code",
+    why: "It holds a grit `<if expr=…>`, which grit runs as Python on the build host.",
   },
   {
     applies: (path) => SCRIPT.match(path),

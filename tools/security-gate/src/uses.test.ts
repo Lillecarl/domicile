@@ -186,6 +186,25 @@ describe(usesInFileOf, () => {
     ).toEqual([]);
   });
 
+  it("reads a C, Objective-C or C++ source or header as C++, whatever its name", () => {
+    for (const name of [
+      "x.c",
+      "x.hpp",
+      "x.cxx",
+      "x.m",
+      "x.C",
+      "x.H",
+      "x.inl",
+    ]) {
+      expect(
+        usesInFile(
+          `platform/core/engine/src/components/domicile/${name}`,
+          'int f(void) { return system("id"); }\n',
+        ).map(({ key }) => key),
+      ).toEqual(["programs"]);
+    }
+  });
+
   it("reads Rust, C++, GN and CSS, and not what bun and vite load as data", () => {
     expect(readsUses("a.css")).toBe(true);
     expect(usesInFile("a.css", "process.env.HOME")).toEqual([]);

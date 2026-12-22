@@ -117,6 +117,60 @@ describe("sensitivePathFindings", () => {
     ).toEqual(["platform/core/engine/src/electron/build/subprocess.py"]);
   });
 
+  it("flags an engine file no reader parses", () => {
+    const engine = "platform/core/engine/src";
+    const held = (paths: readonly string[]) =>
+      sensitivePathFindings(
+        paths.map((path) => ({ path: `${engine}/${path}` })),
+      ).map((finding) => finding.path.slice(engine.length + 1));
+    const unread = [
+      "components/domicile/x.S",
+      "components/domicile/x.o",
+      "components/domicile/x.lds",
+      "components/domicile/x.inc",
+      "components/domicile/x.tmpl",
+      "components/domicile/vector",
+      "components/domicile/x.RS",
+      "components/domicile/x.GNI",
+      "components/domicile/module.modulemap",
+      "third_party/blink/renderer/core/css/css_properties.json5",
+      "chrome/browser/resources/x.html",
+      "build/args/x.c",
+      "build/args/x.h",
+    ];
+    expect(held(unread)).toEqual(unread);
+    expect(
+      held([
+        "build/args/headless.gn",
+        "components/domicile/x.c",
+        "components/domicile/x.CC",
+        "components/domicile/x.h",
+        "components/domicile/BUILD.gn",
+        "components/domicile/x.mojom",
+        "components/domicile/README.md",
+        "third_party/blink/renderer/modules/domicile/x.idl",
+        "third_party/rust/x/v1/README.chromium",
+        "third_party/rust/x/v1/LICENSE",
+        "third_party/rust/x/v1/x.rs",
+        "electron/js2c/node_init.js",
+      ]),
+    ).toEqual([]);
+  });
+
+  it("flags an engine file outside the directories the engine adds to", () => {
+    const paths = [
+      "platform/core/engine/src/third_party/boringssl/src/include/openssl/asm_base.h",
+      "platform/core/engine/src/net/base/x.h",
+      "platform/core/engine/src/base/x.cc",
+      "platform/core/engine/src/build/config/x.gni",
+    ];
+    expect(
+      sensitivePathFindings(paths.map((path) => ({ path }))).map(
+        (finding) => finding.path,
+      ),
+    ).toEqual(paths);
+  });
+
   it("flags an engine file a system header's path could name", () => {
     expect(
       sensitivePathFindings([
@@ -125,7 +179,6 @@ describe("sensitivePathFindings", () => {
         { path: "platform/core/engine/src/stdlib.h" },
         { path: "platform/core/engine/src/atomic" },
         { path: "platform/core/engine/src/net/if.h" },
-        { path: "platform/core/engine/src/net/base/x.h" },
         { path: "platform/core/engine/src/chrome/browser/domicile/x.cc" },
         { path: "platform/core/engine/src/third_party/blink/x.h" },
       ]).map((finding) => finding.path),

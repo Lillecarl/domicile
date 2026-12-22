@@ -487,7 +487,8 @@ void F() { base::LaunchProcess(command_line, options); execvp(argv[0], argv); }`
       "#include <components/domicile/vector>",
       '#include_next "x.js"',
       '#import "x.idl"',
-      '#include "x.H"',
+      '#include "x.inc"',
+      '#include "x.S"',
     ]) {
       expect(shown(cppUses("a.cc", `${directive}\n`))).toContain(
         `native ${directive}`,
@@ -506,12 +507,77 @@ void F() { base::LaunchProcess(command_line, options); execvp(argv[0], argv); }`
             "#include <vector>",
             "#include <string_view>",
             '#include "a/b.cc"',
+            '#include "a/b.c"',
+            '#include "a/b.HPP"',
             '#include_next "y.h"',
             '#import "z.mm"',
           ].join("\n"),
         ),
       ),
     ).toEqual([]);
+  });
+
+  it("counts an embed, whatever it names and wherever it is", () => {
+    for (const text of [
+      'const char kX[] = {\n#embed "x.h"\n};\n',
+      "  #  embed <x.bin> limit(4)\n",
+      "#define X M(\\\n#embed H)\n",
+      'int f(int x) {\n  f(\n#embed "x.h"\n  );\n}\n',
+    ]) {
+      expect(shown(cppUses("a.cc", text)).join()).toMatch(
+        /native [^\n]*#\s*embed/u,
+      );
+    }
+  });
+
+  it("counts what C reads otherwise than C++ in a file C may compile", () => {
+    const guarded = (body: string) =>
+      `#ifndef X_H_\n#define X_H_\n${body}\n#endif\n`;
+    for (const [name, text] of [
+      // C reads `'000` as a character literal, which hides or shows a comment.
+      ["a.c", "#define IGN(x)\nint f(void) { IGN(1'0 /*') return 1; //*/)\n}"],
+      ["a.h", "int n = 1'000;"],
+      ["a.h", "int n = IGN(x.1'0);"],
+      // C reads `R` and then a plain string.
+      ["a.c", 'int f(void) { const char* s = R"(x)"; }'],
+      ["a.m", 'const char* s = [a b:R"(x)"];'],
+      ["a.h", '#define R\nconst char* s = "x";'],
+      ["a.h", "#define u8R"],
+      ["a.h", '#define S R"(x)"'],
+      ["a.h", 'int g(void) {\n  IGN(R"(") return 1; IGN(")")\n}'],
+      ["a.h", 'const char* s = f(R"(x)");'],
+      ["a.h", '#if X\nconst char* s = R"(x)";\n#endif'],
+      ["a.h", guarded('const char* s = R"(\n#endif\nint x;)";')],
+      ["a.h", guarded('const char* s = R"(\n/**/ %:endif\nint x;)";')],
+      ["a.h", 'IGN(\nconst char* s = R"(x)";'],
+      ["a.inl", 'void f() { auto s = R"(x)"; }'],
+      // A file only C++ compiles, which may hold any of these.
+      ["a.c", '#include "x.hpp"'],
+      ["a.h", "#include <x/y.HH>"],
+      ["a.h", '#import "x.mm"'],
+      ["a.h", 'int x = {\n#include "x.cc"\n};'],
+    ] as const) {
+      expect([text, shown(cppUses(name, text)).join()]).toEqual([
+        text,
+        expect.stringContaining("native"),
+      ]);
+    }
+  });
+
+  it("passes what C and C++ read alike, and what only C++ compiles", () => {
+    for (const [name, text] of [
+      ["a.cc", "int n = 1'000;"],
+      ["a.hpp", '#define R\nauto s = f(R"(x)");\n#include "x.hh"'],
+      ["a.h", '// See 0183\'s note, or R"(x)".\nint x;'],
+      ["a.h", "const char* s = \"5's R\";\nchar c = '5';"],
+      // `R"(` in an initializer is a syntax error to C, so C can't compile it.
+      [
+        "a.h",
+        '#ifndef X_H_\n#define X_H_\nnamespace a {\nconstexpr char16_t kS[] = uR"JS(a # b\n)JS";\n}\n#endif\n',
+      ],
+    ] as const) {
+      expect([text, shown(cppUses(name, text))]).toEqual([text, []]);
+    }
   });
 
   it("counts an unread include the grammar can't parse, by line", () => {
@@ -621,6 +687,28 @@ void F() { base::LaunchProcess(command_line, options); execvp(argv[0], argv); }`
       'native __attribute__((weakref("system")))',
       "native [[gnu::constructor]]",
       "env {}",
+    ]);
+  });
+
+  it("passes a function that opts out of tagging its allocations, and no other check", () => {
+    expect(
+      shown(
+        cppUses(
+          "a.c",
+          [
+            '#define P __attribute__((used, no_sanitize("alloc-token")))',
+            "P void* a(void);",
+            '__attribute__((no_sanitize("alloc-token"))) void* b(void) { return 0; }',
+            '#define Q __attribute__((no_sanitize("cfi")))',
+            '#define T __attribute__((no_sanitize("alloc-token", "cfi")))',
+            '#define S __attribute__((no_sanitize("alloc-token"), constructor))',
+          ].join("\n"),
+        ),
+      ),
+    ).toEqual([
+      'native __attribute__((no_sanitize("cfi")))',
+      'native __attribute__((no_sanitize("alloc-token", "cfi")))',
+      'native __attribute__((no_sanitize("alloc-token"), constructor))',
     ]);
   });
 
@@ -1087,6 +1175,28 @@ describe("cppUses and gnUses on renames the build makes", () => {
       "native uv_dlopen(p, &l)",
       'native PR_LoadLibrary("x")',
     ]);
+  });
+
+  it("holds a GN target that writes or copies a file the build may compile", () => {
+    const file = "platform/core/engine/src/components/domicile/BUILD.gn";
+    for (const [text, unread] of [
+      [
+        'generated_file("payload") {\n  outputs = [ "$target_gen_dir/x.cc" ]\n  contents = [ "int f();" ]\n}',
+        "int f();",
+      ],
+      ['copy("c") {\n  sources = [ "x.js" ]\n}', "x.js"],
+      ['copy\n("c") {\n  sources = [ "x.js" ]\n}', "x.js"],
+      ['copy("c")\n{\n  sources = [ "x.js" ]\n}', "x.js"],
+      ['copy_ex("c") {\n  sources = [ "x.js" ]\n}', "x.js"],
+      ['target("copy", "c") {\n  sources = [ "x.js" ]\n}', "x.js"],
+      ['process_version("v") {\n  sources = [ "x.js" ]\n}', "x.js"],
+      ['mine("v") {\n  template_file = "x.js"\n}', "x.js"],
+      ['mine("v") {\n  renaming_sources = [ "x.js" ]\n}', "x.js"],
+    ] as const) {
+      expect(shown(gnUses(file, text)).join()).toMatch(
+        new RegExp(`native [^\\n]*${unread.replace(/[()]/gu, ".")}`, "u"),
+      );
+    }
   });
 
   it("reads the host's environment, toolchains and every args file statement in GN", () => {

@@ -23,9 +23,13 @@ import {
   NOT_SHIPPED,
   packageOf,
 } from "./package-of";
+import { CPP } from "./use";
 
 /** The files read: code, and the markup and styles a page loads. */
-export const READ = /\.(?:ts|tsx|js|jsx|mjs|cjs|rs|cc|cpp|h|mm|css|html)$/u;
+export const READ = new RegExp(
+  `${CPP.source}|\\.(?:ts|tsx|js|jsx|mjs|cjs|rs|css|html)$`,
+  "iu",
+);
 
 const URL_LITERAL = /\b(?:https?|wss?):\/\/[^\s"'`<>()\\,]+/giu;
 /**

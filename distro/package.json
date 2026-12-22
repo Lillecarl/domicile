@@ -9,7 +9,15 @@
   "license": "MIT",
   "name": "@domicile-desktop/distro",
   "policy": {
-    "layer": "tool"
+    "layer": "tool",
+    "native": {
+      "dlopen(argv[i], RTLD_NOW | RTLD_LOCAL)": {
+        "files": {
+          "graphics-probe.c": 1
+        },
+        "why": "The graphics probe, run by the NixOS module's system build check, loads the system's graphics driver libraries it is given with Domicile's own glibc, so a driver that would not load fails the build with how to fix it."
+      }
+    }
   },
   "private": true,
   "scripts": {

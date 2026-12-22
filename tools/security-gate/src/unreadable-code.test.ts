@@ -24,6 +24,25 @@ describe("unreadableCodeFindings", () => {
     ).toEqual(["binary-file tools/payload.bin"]);
   });
 
+  it("flags a grit condition in the engine's tree, which grit runs as Python", () => {
+    expect(
+      flagged([
+        {
+          line: '// <if expr="().__class__">',
+          path: "platform/core/engine/src/ui/webui/resources/x.ts",
+        },
+        {
+          line: "// <if ",
+          path: "platform/core/engine/src/ui/webui/resources/y.ts",
+        },
+        { line: '<if expr="x">', path: "shells/x/src/a.ts" },
+      ]),
+    ).toEqual([
+      "dynamic-code platform/core/engine/src/ui/webui/resources/x.ts",
+      "dynamic-code platform/core/engine/src/ui/webui/resources/y.ts",
+    ]);
+  });
+
   it("flags code that is built at runtime or hidden in encodings", () => {
     expect(
       flagged([

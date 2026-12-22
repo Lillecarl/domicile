@@ -6,6 +6,7 @@ import { HOST_EXPOSERS } from "./host-exposers";
 import { hasDuplicateKey } from "./json-keys";
 import { isUncounted } from "./package-of";
 import { readPolicyChange, rootOfManifest } from "./policy-changes";
+import { CPP, RUST, SCRIPT } from "./use";
 
 /**
  * What kind of risk a held path carries, for `approve`'s summary: what a
@@ -106,8 +107,33 @@ export const sensitiveKindOf = (
   return SEVERITY.find((kind) => kinds.has(kind));
 };
 
+/** The engine's tree, which `build/apply.sh` copies over Chromium's. */
+const ENGINE_TREE = "platform/core/engine/src/";
+
+/**
+ * Where in its tree the engine's own files are: in no directory whose name a
+ * system header's path starts with, nor any where Chromium keeps assembly.
+ */
+const ENGINE_OWN =
+  /^platform\/core\/engine\/src\/(?:build\/args|cc\/domicile|chrome\/browser|components|content|electron|ipc\/domicile|third_party\/(?:blink|rust)|ui)\//u;
+
+/**
+ * A file in the engine's tree that a reader here parses, or an interface
+ * definition or notice that no build step runs or compiles as it stands. A
+ * Rust, GN or script file only by its reader's exact name, since one in
+ * another case still builds (`include!("x.RS")`) unread. Under `build/args/`
+ * only a GN file, as `import()` reads any name there as GN.
+ */
+const engineRead = (path: string): boolean =>
+  /\.gni?$/u.test(path) ||
+  (!path.startsWith(`${ENGINE_TREE}build/args/`) &&
+    (CPP.test(path) ||
+      RUST.test(path) ||
+      SCRIPT.test(path) ||
+      /\.(?:idl|mojom|md)$|\/(?:README\.chromium|LICENSE)$/u.test(path)));
+
 const SENSITIVE: readonly {
-  readonly glob: Bun.Glob;
+  readonly glob: { readonly match: (path: string) => boolean };
   readonly kind: SensitiveKind;
   /** Paths under `glob` it doesn't hold. */
   readonly unless?: Bun.Glob;
@@ -134,21 +160,23 @@ const SENSITIVE: readonly {
     why: "It is the security gate.",
   },
   {
-    // A Chromium top directory no system header shares, or one of `net/`'s
-    // subdirectories (`<net/if.h>` is libc's).
-    glob: new Bun.Glob(
-      "platform/core/engine/src/{!(ALLOWED),!(ALLOWED)/**,net/*}".replaceAll(
-        "ALLOWED",
-        "android_webview|apps|ash|base|build|buildtools|cc|chrome|chromeos|components|content|crypto|device|electron|extensions|gin|google_apis|gpu|headless|ipc|media|mojo|net|pdf|ppapi|printing|remoting|sandbox|services|skia|sql|storage|testing|third_party|tools|ui|url|v8",
-      ),
-    ),
+    glob: {
+      match: (path) => path.startsWith(ENGINE_TREE) && !ENGINE_OWN.test(path),
+    },
     kind: "build-config",
-    why: "A file in the engine's tree that a system header's path could name (`bits/socket.h`, `sys/x.h`, `stdlib.h`, `net/if.h`): Chromium's build searches its own tree before the system's, so it would stand in for libc's header, and for anything that header defines (`AF_UNIX`), in every file that includes it.",
+    why: "A file in the engine's tree outside the directories the engine adds to, so one that would replace Chromium's own, or stand in for a system header (`bits/socket.h`, `stdlib.h`, `net/if.h`), which Chromium's build looks for in its own tree first: for anything libc's defines (`AF_UNIX`), or a header an assembly file includes, whose instructions no reader reads.",
   },
   {
     glob: new Bun.Glob("platform/core/engine/src/**/*.py"),
     kind: "crux",
     why: "A Python file in the engine's tree, which an action runs (or imports beside the script it runs: Python looks in the script's own directory first) on crux at build time, and whose output is compiled into the engine.",
+  },
+  {
+    glob: {
+      match: (path) => path.startsWith(ENGINE_TREE) && !engineRead(path),
+    },
+    kind: "crux",
+    why: "A file in the engine's tree that no reader here parses, which a Chromium tool reads (a generator's template or data, a grit or siso file, a module map), or the compiler, assembler or linker (assembly, an object file, a linker script, an include file): it can run code at build time or land in the engine.",
   },
   {
     glob: new Bun.Glob("platform/sdk/core/codegen/generate-engine-layer.ts"),

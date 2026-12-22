@@ -69,9 +69,33 @@ describe("patchCodeFindings", () => {
   });
 
   it("holds any line added to Python, an unread file or the root .gn", () => {
-    for (const file of ["tools/grit/grit.py", "DEPS", ".gn"]) {
+    for (const file of [
+      "tools/grit/grit.py",
+      "DEPS",
+      ".gn",
+      "third_party/x/table.inc",
+      "base/x.S",
+    ]) {
       expect(held("", edit(file, "x = 1")).length).toBe(1);
     }
+  });
+
+  it("reads a C file as C++", () => {
+    expect(
+      held("", edit("base/probe.c", 'void P() { system("x"); }')).map(
+        ({ uses }) => uses.length,
+      ),
+    ).toEqual([1]);
+    expect(held("", edit("base/probe.c", "int x = 1;"))).toEqual([]);
+  });
+
+  it("holds a grit condition, which grit runs as Python", () => {
+    for (const line of ['// <if expr="is_linux">', "// <IF ", "/* <if"]) {
+      expect(held("", created("ui/webui/resources/x.ts", line)).length).toBe(1);
+    }
+    expect(held("", created("ui/webui/resources/x.ts", "// if (x)"))).toEqual(
+      [],
+    );
   });
 
   it("holds an executable or symlink mode", () => {

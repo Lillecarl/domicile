@@ -3,7 +3,21 @@
 /** The files each reader in ./uses parses, by language. */
 export const SCRIPT = /\.(?:ts|tsx|js|jsx|mjs|cjs|mts|cts)$/u;
 export const RUST = /\.rs$/u;
-export const CPP = /\.(?:cc|cpp|h|mm)$/u;
+/**
+ * C, C++ and Objective-C sources and headers, by every name gcc or clang
+ * compiles as one, in any case, and the names an implementation header
+ * conventionally has. A name other tools read as their own language (`.inc`
+ * and `.def`, which NASM reads, preprocessed `.i`) is none of these, so an
+ * include of one is a use, and one in the engine's tree is held.
+ */
+export const CPP =
+  /\.(?:c|cc|cp|cpp|cxx|c\+\+|h|hh|hp|hpp|hxx|h\+\+|inl|ipp|tcc|m|mm)$/iu;
+/**
+ * The names in `CPP` that only C++ code has. C may compile any other, or
+ * include it.
+ */
+export const CPP_ONLY =
+  /\.(?:cc|cp|cpp|cxx|c\+\+|hh|hp|hpp|hxx|h\+\+|ipp|tcc|mm)$/iu;
 /**
  * The C++ standard library's headers, which `#include <name>` names with no
  * extension. A file of one of these names on an include path is compiled in

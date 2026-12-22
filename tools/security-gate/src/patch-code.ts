@@ -20,6 +20,7 @@ import type { ChangedFile } from "./changed-file";
 import type { Finding } from "./finding";
 import { HIDDEN } from "./hidden-text";
 import { runCommand } from "./run-command";
+import { GRIT_CONDITION } from "./unreadable-code";
 import { CPP, GN, RUST, SCRIPT } from "./use";
 import { readerOf } from "./uses";
 
@@ -980,6 +981,13 @@ export const patchCodeFindings = (
         }
         const removed = dropped.filter((line) => unwraps(target, line));
         return removed.length === 0 ? [] : held(UNWRAPS, { removed, target });
+      }
+      const conditions = lines.filter((line) => GRIT_CONDITION.test(line));
+      if (conditions.length > 0) {
+        return held(
+          "It adds a grit `<if expr=…>` to a Chromium file, which grit runs as Python on the build host.",
+          { conditions, target },
+        );
       }
       let uses: string[];
       try {

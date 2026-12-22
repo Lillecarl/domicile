@@ -11,6 +11,7 @@ import type { LinePattern, Use } from "./use";
 import {
   COMPUTED,
   CPP,
+  CPP_ONLY,
   collapsed,
   GN,
   namesEnviron,
@@ -122,9 +123,15 @@ const SAFE_ATTRIBUTES = new Set([
   "noreturn",
   "unlikely",
   "unused",
+  "used",
   "visibility",
   "warn_unused_result",
 ]);
+/**
+ * Opts a function out of tagging its allocations. Any other `no_sanitize`
+ * (`"cfi"`) drops a check on what the function may do.
+ */
+const UNTAGGED_ALLOCATIONS = /^\s*no_sanitize\s*\(\s*"alloc-token"\s*\)\s*$/u;
 /** Where an attribute list starts: GNU's, Microsoft's or the standard's. */
 const ATTRIBUTE_START = /\b__attribute__\b|\b__declspec\b|\[\[/gu;
 /** C's array of the whole environment, by each name libc gives it. */
@@ -216,13 +223,15 @@ const unsafeAttributes = (text: string): { at: number; text: string }[] =>
       }
       items[items.length - 1] += char;
     }
-    const names = items.map(
-      (item) =>
-        /^\s*([\w:]+)/u
-          .exec(item)?.[1]
-          ?.replace(/^(?:gnu|__gnu__)::/u, "")
-          .replace(/^__(\w+)__$/u, "$1") ?? "",
-    );
+    const names = items
+      .filter((item) => !UNTAGGED_ALLOCATIONS.test(item))
+      .map(
+        (item) =>
+          /^\s*([\w:]+)/u
+            .exec(item)?.[1]
+            ?.replace(/^(?:gnu|__gnu__)::/u, "")
+            .replace(/^__(\w+)__$/u, "$1") ?? "",
+      );
     const closed = end < text.length;
     return closed &&
       names.every((name) => name === "" || SAFE_ATTRIBUTES.has(name))
@@ -254,20 +263,22 @@ const unparsedUses = (
   // `#include`, its path parsed apart (an include inside an initializer).
   ...[
     ...`${text}${following}`.matchAll(
-      /#[^\S\n]*(?:include_next|include|import)\b(?:[^\S\n]*(?:"([^"\n]*)"|<([^>\n]*)>))?/gu,
+      /#[^\S\n]*(?:include_next|include|import|embed)\b(?:[^\S\n]*(?:"([^"\n]*)"|<([^>\n]*)>))?/gu,
     ),
   ]
     .filter((match) => match.index < text.length)
     .flatMap((match): Use[] => {
       const header = match[1] ?? match[2];
       const clear =
-        header !== undefined &&
-        !includesNetwork(path, header, match[1] !== undefined);
+        embeds(match[0]) ||
+        (header !== undefined &&
+          !includesNetwork(path, header, match[1] !== undefined));
       return [
         ...(clear
           ? []
           : [{ at: offset + match.index, key: "network" as const }]),
         ...unreadInclude(
+          path,
           match[0],
           header,
           match[1] !== undefined,
@@ -290,19 +301,74 @@ const unparsedUses = (
  * `#include "x.txt"` compiles code no reader saw. Only a name the C++ reader
  * reads (`CPP`), or `<name>` for a standard library header (a file by that
  * name is read as C++ too), passes. A path a macro gives (`#include H`) can
- * be anything, so it counts.
+ * be anything, so it counts. So does an `#embed`, whose bytes nothing reads,
+ * and one from a file C may compile of a file only C++ does, which may hold
+ * what C reads otherwise (`cReadsOtherwise`).
  */
 const unreadInclude = (
+  path: string,
   directive: string,
   header: string | undefined,
   isQuoted: boolean,
   at: number,
 ): Use[] =>
   header !== undefined &&
+  !embeds(directive) &&
+  (CPP_ONLY.test(path) || !CPP_ONLY.test(header)) &&
   (CPP.test(header) ||
     (!isQuoted && !header.includes("/") && STANDARD_HEADER.test(header)))
     ? []
     : [{ at, entry: collapsed(directive), key: "native" }];
+
+/** Whether `directive` is an `#embed`. */
+const embeds = (directive: string): boolean => /^#\s*embed\b/u.test(directive);
+
+/**
+ * A digit separator, whose `'` C before C23 reads as a character literal's
+ * start, a raw string's prefix, which C reads as a name before a plain
+ * string, or a macro by a prefix's name, which lets C compile one.
+ */
+const C_READS_OTHERWISE =
+  /(?<!\w)\.?\d[\w.]*'(?=\w)|(?<!\w)(?:u8|u|U|L)?R"|^[ \t]*#[ \t]*(?:define|undef)[ \t]+(?:u8|u|U|L)?R\b/gmu;
+
+/**
+ * Where the file under `root` has what C lexes otherwise than C++ does, so
+ * that what C++ reads as a comment or a string can be code to C. `code` is
+ * its text with comments and literals blanked.
+ */
+const cReadsOtherwise = (root: Node, code: string): number[] => [
+  ...[...code.matchAll(C_READS_OTHERWISE)].map(({ index }) => index),
+  ...descendants(root, () => false)
+    .filter((node) => node.type === "raw_string_literal" && !stopsC(root, node))
+    .map((node) => node.startIndex),
+];
+
+/**
+ * Whether C can't compile a file holding the raw string `node`: it
+ * initializes a declaration (`x = R"(…`, a syntax error to C) that C can't
+ * skip, as one in no macro's arguments, no body and no `#if` but the include
+ * guard. A file that defines the guard's name skips it all, up to an
+ * `#endif`, so the string holds nothing C could read as a directive.
+ */
+const stopsC = (root: Node, node: Node): boolean => {
+  const declaration = node.parent?.parent;
+  return (
+    !root.hasError &&
+    !/^\s*(?:\/\*.*)?(?:#|%:|\?\?=)/mu.test(node.text) &&
+    node.parent?.type === "init_declarator" &&
+    declaration?.type === "declaration" &&
+    outermost(declaration)
+  );
+};
+
+/** Whether `node` is in nothing but namespaces and an include guard. */
+const outermost = (node: Node): boolean =>
+  node.parent === null ||
+  ((/^(?:translation_unit|namespace_definition|declaration_list)$/u.test(
+    node.parent.type,
+  ) ||
+    isIncludeGuard(node.parent)) &&
+    outermost(node.parent));
 
 /** The name a call's function has, without its object or namespace. */
 const calledName = (node: Node | null): string | undefined => {
@@ -1201,6 +1267,16 @@ export const cppUses = (path: string, source: string): Use[] => {
       key: "native",
     });
   }
+  if (!CPP_ONLY.test(path)) {
+    for (const at of cReadsOtherwise(root, code)) {
+      const end = text.indexOf("\n", at);
+      uses.push({
+        at,
+        entry: collapsed(text.slice(at, end === -1 ? undefined : end)),
+        key: "native",
+      });
+    }
+  }
   // `_Pragma("redefine_extname harmless getenv")`: a pragma no directive
   // line shows, which can rename any function to any other.
   for (const match of code.matchAll(/\b_Pragma\b/gu)) {
@@ -1349,6 +1425,7 @@ export const cppUses = (path: string, source: string): Use[] => {
       }
       uses.push(
         ...unreadInclude(
+          path,
           node.text,
           named ? header.text.slice(1, -1) : undefined,
           header?.type === "string_literal",
@@ -1357,26 +1434,29 @@ export const cppUses = (path: string, source: string): Use[] => {
       );
     } else if (
       node.type === "preproc_call" &&
-      /^#\s*(?:include|include_next|import)$/u.test(
+      /^#\s*(?:include|include_next|import|embed)$/u.test(
         node.childForFieldName("directive")?.text ?? "",
       )
     ) {
-      // `#include_next` and `#import`, which the grammar leaves as calls.
+      // `#include_next`, `#import` and `#embed`, which the grammar leaves as
+      // calls.
       const header = /^\s*(?:"([^"\n]*)"|<([^>\n]*)>)/u.exec(
         node.childForFieldName("argument")?.text ?? "",
       );
       if (
-        header === null ||
-        includesNetwork(
-          path,
-          header[1] ?? header[2] ?? "",
-          header[1] !== undefined,
-        )
+        !embeds(node.text) &&
+        (header === null ||
+          includesNetwork(
+            path,
+            header[1] ?? header[2] ?? "",
+            header[1] !== undefined,
+          ))
       ) {
         uses.push({ at: node.startIndex, key: "network" });
       }
       uses.push(
         ...unreadInclude(
+          path,
           node.text,
           header?.[1] ?? header?.[2],
           header?.[1] !== undefined,
@@ -1671,7 +1751,8 @@ const gnCode = (text: string): string =>
 /**
  * Where the value assigned at `start` in GN `code` ends: the first line end
  * outside brackets, strings and parentheses that no operator continues
- * (`args = [ … ] + rebase_path(outputs, "//x")` runs on past its `]`).
+ * (`args = [ … ] + rebase_path(outputs, "//x")` runs on past its `]`), nor
+ * a call's `(` or a block's `{` on the next line.
  */
 const gnValueEnd = (code: string, start: number): number => {
   let depth = 0;
@@ -1693,7 +1774,7 @@ const gnValueEnd = (code: string, start: number): number => {
       const after = code.slice(index).trimStart();
       if (
         !/[-+=|&!<>,]$/u.test(before) &&
-        !/^(?:[-+](?!=)|\|\||&&)/u.test(after)
+        !/^(?:[-+](?!=)|\|\||&&|[({])/u.test(after)
       ) {
         return index;
       }
@@ -1791,6 +1872,17 @@ const gnFlagSpans = (path: string, text: string): [number, number][] => {
     if (named === undefined || !GN.test(named)) {
       followLine(match.index);
     }
+  }
+  // A `generated_file` writes its `contents`, and a `copy` any file, under
+  // any name the build then compiles, so that code is read nowhere as code.
+  // So do `target("copy", …)`, whose type can be built, Chromium's
+  // `process_version` (a template filled in) and `copy_ex`, and what a
+  // template passes on to one.
+  for (const match of code.matchAll(
+    /(?<![\w$])(?:generated_file|copy|target|process_version|copy_ex)\s*\(|(?<![\w$])(?:template_file|renaming_sources|renaming_destinations|contents)\s*[-+]?=(?!=)/gu,
+  )) {
+    const start = code.lastIndexOf("\n", match.index) + 1;
+    follow(start, gnValueEnd(code, start));
   }
   // A toolchain's tools run any `command` they're given at build time.
   for (const match of code.matchAll(/(?<![\w$])(?:toolchain|tool)\s*\(/gu)) {

@@ -39,14 +39,13 @@ async function pinnedContents(file: string): Promise<Uint8Array | undefined> {
   }
 }
 
-const CODE =
-  /\.(?:ts|tsx|js|jsx|mjs|cjs|rs|cc|cpp|h|mm|gni)$|(?:^|\/)BUILD\.gn$/u;
+const CODE = /\.(?:ts|tsx|js|jsx|mjs|cjs|rs|gni)$|(?:^|\/)BUILD\.gn$/u;
 
 const repository = (
   await runCommand(["git", "rev-parse", "--show-toplevel"])
 ).trim();
 const { lines, roots } = await treeLines(
-  new RegExp(`${CODE.source}|${READ.source}`, "u"),
+  new RegExp(`${CODE.source}|${READ.source}`, "iu"),
 );
 const listed = await readPolicy(repository, roots);
 const wanted = policyMap(lines, await treeUses(), roots, listed);

@@ -941,6 +941,31 @@ const p = <p>R&D (beta), Tom &amp; Jerry</p>;`,
     ).toEqual(["env {}", "env {}", "env {}"]);
   });
 
+  it("reads a navigator taken off the window by key, and a worker's payment icons", () => {
+    expect(
+      read(
+        [
+          'const n = Reflect.get(self, "navigator");',
+          'Reflect.get(o, "navigator");',
+          'Reflect.get((0, window), ("clientInformation"));',
+          'const { "navigator": m } = self;',
+          'self.registration.paymentManager.instruments.set("k", { icons });',
+        ].join("\n"),
+        "module",
+      ),
+    ).toEqual([
+      'globals Reflect.get(self, "navigator")',
+      "network",
+      "network",
+      "globals 0, window",
+      "eval 0, window",
+      "exposesHost 0, window",
+      "network",
+      'globals { "navigator": m } = self',
+      "network",
+    ]);
+  });
+
   it("reads the SDK's browser under another name or handed on whole", () => {
     expect(
       read(

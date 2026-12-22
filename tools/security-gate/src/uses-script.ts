@@ -711,6 +711,8 @@ const NETWORK_MEMBERS = new Set([
   "sendBeacon",
   // Another `caches` (`bucket.caches()`), whose `add` fetches.
   "storageBuckets",
+  // A service worker's payment handler, whose instruments' icons are fetched.
+  "paymentManager",
 ]);
 /** Calls that only read an object's own members' descriptors. */
 const DESCRIBES = new Set([
@@ -5944,6 +5946,31 @@ export const scriptUses = (
   };
 
   /**
+   * Whether `call` takes a navigator off a window by key, the key and the
+   * window both its arguments: `Reflect.get(self, "navigator" as const)`, a
+   * key a `const` or a `+` names, or an array of keys.
+   */
+  const navigatorByKey = (call: Node): boolean => {
+    const args = children(call, "arguments").map((arg) => {
+      let bare = unwrap(arg);
+      // `(0, self)`.
+      while (bare?.type === "SequenceExpression") {
+        bare = unwrap(children(bare, "expressions").at(-1));
+      }
+      return bare;
+    });
+    return (
+      args.some((arg) => isWindow(arg)) &&
+      args.some((arg) =>
+        (arg?.type === "ArrayExpression"
+          ? children(arg, "elements")
+          : [arg]
+        ).some((key) => NAVIGATORS.has(stringOf(key) ?? "")),
+      )
+    );
+  };
+
+  /**
    * Whether a navigator at `place` is handed on: anything but a member read
    * off it (`navigator.userAgent`), a test or a `typeof`. Handed on, any of
    * its members can be read, `credentials` among them, by a name no reader
@@ -8054,6 +8081,10 @@ export const scriptUses = (
         call(node);
         loaded(node);
         invoked(node);
+        if (navigatorByKey(node)) {
+          // `Reflect.get(self, "navigator")`: a navigator handed on.
+          uses.push({ at: node.start, key: "network" });
+        }
         if (
           unwrap(child(node, "callee"))?.type === "MemberExpression" &&
           !partOfBuilt(place)
@@ -8514,8 +8545,7 @@ export const scriptUses = (
           uses.push({ at: node.start, entry: COMPUTED, key: "programs" });
         } else if (
           place.parent?.type === "ObjectPattern" &&
-          node.computed !== true &&
-          stringField(child(node, "key"), "name") === "browser"
+          keyName(node) === "browser"
         ) {
           // `({ browser: b }) => b.open(u)`: the SDK's browser, by any name,
           // from a desktop that can have any name.
@@ -8525,7 +8555,7 @@ export const scriptUses = (
           destructuresLoading(
             (node.computed === true
               ? stringOf(child(node, "key"))
-              : stringField(child(node, "key"), "name")) ?? "",
+              : keyName(node)) ?? "",
             place.grand,
           )
         ) {

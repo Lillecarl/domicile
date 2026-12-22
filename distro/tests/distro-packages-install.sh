@@ -65,6 +65,21 @@ ZYPPER_REFRESH='for try in $(seq 20); do
     echo "zypper refresh failed (try $try of 20); retrying in 60s"
     sleep 60
   done'
+# How dnf reads Fedora's mirrors, any of which can send damaged metadata or
+# crawl. Without zchunk it downloads each file whole and goes to another mirror
+# for one that fails its checksum; a file pieced together from chunks fails the
+# refresh instead. A mirror slower than `minrate` for 30s is dropped, where
+# dnf's own floor of 1000 B/s lets one run for hours.
+DNF_MIRRORS='--setopt=zchunk=False --setopt=minrate=50k'
+# Refreshes Fedora's repositories, up to 5 times from a clean cache.
+DNF_REFRESH='for try in $(seq 5); do
+    timeout -k 10 300 dnf makecache '"$DNF_MIRRORS"' && break
+    [ "$try" -lt 5 ] || exit 1
+    echo "dnf makecache failed (try $try of 5); retrying in 30s"
+    dnf clean all
+    sleep 30
+  done'
+DNF_INSTALL="timeout -k 10 900 dnf install -y $DNF_MIRRORS --setopt=install_weak_deps=False"
 # Points every Ubuntu pocket at azure.archive.ubuntu.com, the mirror GitHub's
 # runners use. archive.ubuntu.com's and security.ubuntu.com's servers disagree
 # for hours after a publish: an index from one names a package another lacks,
@@ -82,7 +97,7 @@ install_from_repo_of() {
     (fedora)
       echo 'rpm --import /repo/domicile.asc &&
         printf "[domicile]\nname=Domicile\nbaseurl=file:///repo/rpm/fedora\ngpgcheck=1\nrepo_gpgcheck=1\ngpgkey=file:///repo/domicile.asc\n" >/etc/yum.repos.d/domicile.repo &&
-        dnf install -y --setopt=install_weak_deps=False domicile' ;;
+        '"$DNF_REFRESH && $DNF_INSTALL"' domicile' ;;
     (opensuse)
       echo 'rpm --import /repo/domicile.asc &&
         zypper --non-interactive addrepo --gpgcheck file:///repo/rpm/opensuse domicile &&
@@ -105,7 +120,7 @@ install_of() {
       echo "$APT_INSTALL" ;;
     (ubuntu | ubuntu-22.04)
       echo "$ONE_UBUNTU_MIRROR && $APT_INSTALL" ;;
-    (fedora) echo 'dnf install -y --nogpgcheck --setopt=install_weak_deps=False "$1"' ;;
+    (fedora) echo "$DNF_REFRESH && $DNF_INSTALL"' --nogpgcheck "$1"' ;;
     (opensuse) echo "$ZYPPER_REFRESH"' && zypper --non-interactive --no-refresh install --no-recommends --allow-unsigned-rpm "$1"' ;;
     (arch) echo 'pacman -Syu --noconfirm && pacman -U --noconfirm "$1"' ;;
   esac
@@ -139,6 +154,10 @@ for distro in ${DOMICILE_DISTROS:-debian debian-12 ubuntu ubuntu-22.04 fedora op
       "$image" sh -c "$install && sh /distro-installed.sh" \
       sh "$package" 2>&1 | sed "s/^PASS: /PASS: $distro: /"; then
     echo "$distro: ok"
+  # `timeout`'s status, or that of the kill it falls back to.
+  elif case "${PIPESTATUS[0]}" in (124 | 137) ;; (*) false ;; esac; then
+    echo "FAIL: $distro: timed out; the last line above is how far it got"
+    FAILED=$((FAILED + 1))
   else
     echo "FAIL: $distro: the install or a check failed"
     FAILED=$((FAILED + 1))

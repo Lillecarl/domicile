@@ -40,7 +40,12 @@ export const FieldErrorPopover = ({ anchor, error }: Props) => {
           side="right"
           sideOffset={8}
         >
-          <BasePopover.Popup className={popupStyles}>
+          <BasePopover.Popup
+            className={popupStyles}
+            // Focus stays in the control, which the user may be typing in.
+            finalFocus={false}
+            initialFocus={false}
+          >
             <BasePopover.Arrow className={arrowStyles} />
             <BaseField.Error className={errorStyles} match={true}>
               {shownError}

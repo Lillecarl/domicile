@@ -20,6 +20,7 @@ import type { Options } from "@domicile-desktop/sdk/options";
 import type { Link } from "@domicile-desktop/sdk-vite/module-policies";
 import { policiesFile } from "@domicile-desktop/sdk-vite/module-policies";
 import type { Plugin, Rollup } from "vite";
+import { z } from "zod";
 
 /**
  * Moves the CSS assets vite extracted into the entry chunk as a `<style>`.
@@ -28,8 +29,19 @@ import type { Plugin, Rollup } from "vite";
  * exist at that point.
  */
 const cssInTheModule = (): Plugin => ({
+  config: () => ({
+    // One stylesheet for the whole shell. Split, a module loaded late would
+    // wait for a stylesheet of its own, which is no longer there.
+    build: { cssCodeSplit: false },
+    // The `<style>` is the document's, beside the module, so that is what the
+    // URLs in it resolve against.
+    experimental: {
+      renderBuiltUrl: (file, { hostType }) =>
+        hostType === "css" ? `./${file}` : undefined,
+    },
+  }),
   enforce: "post",
-  generateBundle: (_options, bundle) => {
+  generateBundle(_options, bundle) {
     const styles = Object.entries(bundle).flatMap(([name, output]) =>
       output.type === "asset" && name.endsWith(".css")
         ? [{ css: String(output.source), name }]
@@ -49,10 +61,34 @@ const cssInTheModule = (): Plugin => ({
       delete bundle[style.name];
     }
     // Prepend so the styles are in place before the shell reads its theme.
-    entry.code = `${installStyles(styles.map((style) => style.css).join("\n"))}\n${entry.code}`;
+    const install = `${installStyles(styles.map((style) => style.css).join("\n"))}\n`;
+    entry.code = `${install}${entry.code}`;
+    const map = Object.values(bundle).find(
+      ({ fileName }) => fileName === `${entry.fileName}.map`,
+    );
+    if (map?.type === "asset") {
+      delete bundle[map.fileName];
+      this.emitFile({
+        fileName: map.fileName,
+        source: movedDown(String(map.source), install.split("\n").length - 1),
+        type: "asset",
+      });
+    }
   },
   name: "domicile:css-in-the-module",
 });
+
+/** The source map `map`, for its module moved down by `lines`. */
+const movedDown = (map: string, lines: number): string => {
+  const { mappings, ...rest } = sourceMap.parse(JSON.parse(map));
+  return JSON.stringify({
+    ...rest,
+    mappings: `${";".repeat(lines)}${mappings}`,
+  });
+};
+
+/** The part of a source map read here: a `;` in `mappings` ends each line. */
+const sourceMap = z.looseObject({ mappings: z.string() });
 
 /** Code that adds `css` to the document as a `<style>`. */
 const installStyles = (css: string): string =>

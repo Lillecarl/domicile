@@ -59,6 +59,28 @@ describe(Menu, () => {
 
       expect(chose).toEqual(["hour"]);
     });
+
+    it("chooses an item by its mnemonic", async () => {
+      const chose: string[] = [];
+      render(
+        <Menu trigger={<Button>Edit</Button>}>
+          <Menu.Item
+            mnemonic={2}
+            onClick={() => {
+              chose.push("cut");
+            }}
+          >
+            Cut
+          </Menu.Item>
+        </Menu>,
+      );
+
+      await userEvent.click(screen.getByRole("button", { name: "Edit" }));
+      await screen.findByRole("menu");
+      await userEvent.keyboard("t");
+
+      expect(chose).toEqual(["cut"]);
+    });
   });
 
   it("holds a context menu's check, radio and submenu items", async () => {

@@ -110,14 +110,17 @@ const updates = async (socket: string) => {
 };
 
 describe("serve", () => {
-  it("serves the module the engine imports: the document's scripts, then the entry's exports", async () => {
+  // The entry is imported on its own: in one static graph, an entry that does
+  // not parse would keep Vite's client from running, and nothing would show
+  // the error or reload the page once it is fixed.
+  it("serves the module the engine imports: the document's scripts, then the entry's shell", async () => {
     const directory = project({
       "shell.ts": `export const Shell = () => {};`,
     });
     const socket = await served(directory, "shell.ts");
 
     expect(await fetched(socket, `/${DEV_MODULE}`)).toMatch(
-      /^import "\/@domicile\/preamble\.js";\nexport \* from "\/shell\.ts";/,
+      /^import "\/@domicile\/preamble\.js";\nexport const \{ HostShell, Shell \} = await import\("\/shell\.ts"\);/,
     );
     expect(await fetched(socket, "/@domicile/preamble.js")).toContain(
       'import "/@vite/client"',
@@ -262,6 +265,80 @@ describe("serve", () => {
       event: "echoed",
       type: "custom",
     });
+  });
+
+  // Vite's client sends a ping every 30 seconds, and each message waits for
+  // the one before it to be answered.
+  it("answers the pings Vite's client sends", async () => {
+    const socket = await served(
+      project({ "shell.ts": `export const Shell = () => {};` }),
+      "shell.ts",
+    );
+    const page = await updates(socket);
+
+    const sent = await ask(
+      socket,
+      `${HMR_PATH}?client=${page.client}`,
+      JSON.stringify({ type: "ping" }),
+    );
+    page.stop();
+
+    expect(sent.statusCode).toBe(204);
+  });
+
+  // `import.meta.hot.send("saved")`: JSON drops the undefined data.
+  it("takes a message with no data", async () => {
+    const socket = await served(
+      project({ "shell.ts": `export const Shell = () => {};` }),
+      "shell.ts",
+    );
+    const page = await updates(socket);
+
+    const sent = await ask(
+      socket,
+      `${HMR_PATH}?client=${page.client}`,
+      JSON.stringify({ event: "saved", type: "custom" }),
+    );
+    page.stop();
+
+    expect(sent.statusCode).toBe(204);
+  });
+
+  it("reloads the page on its open connection when the vite config changes", async () => {
+    const config = (said: string) => `export default {
+      plugins: [{
+        name: "echo",
+        configureServer(server) {
+          server.environments.client.hot.on("echo", (data, client) => {
+            client.send("echoed", ${JSON.stringify(said)} + data);
+          });
+        },
+      }],
+    };`;
+    const directory = project({
+      "shell.ts": `export const Shell = () => {};`,
+      "vite.config.mjs": config("old "),
+    });
+    const socket = await served(directory, "shell.ts", "vite.config.mjs");
+    const page = await updates(socket);
+    await page.next((line) => line.includes('"connected"'));
+
+    writeFileSync(path.join(directory, "vite.config.mjs"), config("new "));
+    await page.next((line) => line.includes('"full-reload"'));
+
+    const echoes: unknown[] = [];
+    for (const data of ["one", "two"]) {
+      await ask(
+        socket,
+        `${HMR_PATH}?client=${page.client}`,
+        JSON.stringify({ data, event: "echo", type: "custom" }),
+      );
+      echoes.push(
+        JSON.parse(await page.next((line) => line.includes('"echoed"'))).data,
+      );
+    }
+    page.stop();
+    expect(echoes).toEqual(["new one", "new two"]);
   });
 
   it("refuses a message from a page that is not connected", async () => {

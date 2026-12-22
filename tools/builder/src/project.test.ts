@@ -39,6 +39,27 @@ describe("missingPackages", () => {
     ).toEqual(["date-fns"]);
   });
 
+  // `bun add -d` puts a build tool here; adding it again would move it to
+  // another version, on every start.
+  it.each(["devDependencies", "optionalDependencies", "peerDependencies"])(
+    "counts what the project lists in its %s",
+    (group) => {
+      expect(
+        missingPackages(new Set(["zod"]), { [group]: { zod: "^4" } }),
+      ).toEqual([]);
+    },
+  );
+
+  // A project's vite config can give these a meaning.
+  it("never asks for an import that can't name a package", () => {
+    expect(
+      missingPackages(
+        new Set(["~", "@", "@/bar", "#theme", "virtual:uno.css", "https:"]),
+        undefined,
+      ),
+    ).toEqual([]);
+  });
+
   it("never asks for Domicile's own packages or React, which come from Domicile", () => {
     expect(
       missingPackages(

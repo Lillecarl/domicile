@@ -6,6 +6,7 @@ import {
   waitForElementToBeRemoved,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 
 import { Input } from "../Input/Input";
 
@@ -175,6 +176,29 @@ describe(Field, () => {
       // and the jest-dom failure message serializes the whole happy-dom
       // document, which takes seconds and times the test out under turbo.
       await waitForElementToBeRemoved(() => screen.queryByText("Too short"));
+    });
+
+    it("keeps the control focused as an error appears under the user's typing", async () => {
+      const Named = () => {
+        const [name, setName] = useState("");
+        return (
+          <Field error={name.length > 1 ? "Too long" : undefined} label="Name">
+            <Input
+              onChange={(event) => {
+                setName(event.target.value);
+              }}
+              value={name}
+            />
+          </Field>
+        );
+      };
+      render(<Named />);
+
+      await userEvent.type(screen.getByRole("textbox"), "abcd");
+
+      expect(await screen.findByText("Too long")).toBeInTheDocument();
+      expect(screen.getByRole("textbox")).toHaveValue("abcd");
+      expect(screen.getByRole("textbox")).toHaveFocus();
     });
 
     it.skipIf(runtimeSupportsValidationMessage() === false)(

@@ -113,6 +113,13 @@ import { defineConfig, type Plugin } from "vite";
 // Domicile's document has no <link> for a stylesheet, so the CSS Vite
 // extracts goes into the module as a <style>.
 const cssInTheModule = (): Plugin => ({
+  config: () => ({
+    build: { cssCodeSplit: false },
+    experimental: {
+      renderBuiltUrl: (file, { hostType }) =>
+        hostType === "css" ? `./${file}` : undefined,
+    },
+  }),
   enforce: "post",
   generateBundle(_options, bundle) {
     const css = Object.keys(bundle).filter((name) => name.endsWith(".css"));
@@ -180,6 +187,11 @@ it:
 - **`base: "./"`:** makes emitted URLs relative to Domicile's document.
 - **`cssInTheModule`:** Vite extracts imported CSS into a separate file for a
   `<link>`, and Domicile's document has none.
+  - **`cssCodeSplit: false`:** one stylesheet for the whole shell. Otherwise a
+    lazy `import()` waits for a stylesheet of its own, which is no longer
+    there, and fails.
+  - **`renderBuiltUrl`:** Vite writes a `url()` relative to the stylesheet's
+    file. In a `<style>` it resolves against the document instead.
 
 [`@domicile-desktop/sdk-vite`](/platform/sdk/vite/README.md)'s
 `shellBuild({ entry })` sets all of these but `base`.
@@ -280,8 +292,8 @@ domicile @domicile-desktop/manganese     # Domicile's own, prebuilt
   `"domicile": { "shell": "dist/shell.js" }` and is served as is. Otherwise it
   is built from its entry.
 - Builds are cached under `$XDG_CACHE_HOME/domicile/shells`, keyed on the
-  entry's local imports, the lockfile and Domicile's install. A cache hit
-  builds nothing.
+  entry's local imports, the files their CSS and `new URL(…, import.meta.url)`
+  name, the lockfile and Domicile's install. A cache hit builds nothing.
 - On first start, a build that takes over 500 ms runs behind a splash
   ([`shell-splash`](/shells/splash/README.md)). Nothing else runs in
   its place, so a desktop never shows a shell the user did not choose.

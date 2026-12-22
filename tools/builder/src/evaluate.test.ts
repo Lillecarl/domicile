@@ -48,9 +48,11 @@ describe("extractOptions", () => {
          });
          export const Shell = () => undefined;`,
     );
+    const built = path.join(desk, "shell.js");
+    writeFileSync(built, "const a = {}; export { a as options };");
     const out = path.join(desk, "options.json");
 
-    await extractOptions(entry, out, DOMICILE);
+    await extractOptions(entry, built, out, DOMICILE);
 
     expect(JSON.parse(readFileSync(out, "utf8"))).toEqual({
       clock: {
@@ -66,24 +68,30 @@ describe("extractOptions", () => {
     const desk = mkdtempSync(path.join(tmpdir(), "domicile-options-"));
     const entry = path.join(desk, "shell.ts");
     writeFileSync(entry, "export const Shell = () => undefined;");
+    const built = path.join(desk, "shell.js");
+    writeFileSync(built, "const a = () => {}; export { a as Shell };");
     const out = path.join(desk, "options.json");
 
-    await extractOptions(entry, out, DOMICILE);
+    await extractOptions(entry, built, out, DOMICILE);
 
     expect(existsSync(out)).toBe(false);
   }, 60_000);
 
-  it("runs no code of a shell that declares none, which may need a page", async () => {
+  // It may need a page, or import what only its vite config can resolve.
+  it("reads nothing of the source of a shell that declares none", async () => {
     const desk = mkdtempSync(path.join(tmpdir(), "domicile-options-"));
     const entry = path.join(desk, "shell.ts");
     writeFileSync(
       entry,
-      `document.head.append("styles");
+      `import "~/styles";
+       document.head.append("styles");
        export const Shell = () => undefined;`,
     );
+    const built = path.join(desk, "shell.js");
+    writeFileSync(built, "const a = () => {}; export { a as Shell };");
     const out = path.join(desk, "options.json");
 
-    await extractOptions(entry, out, DOMICILE);
+    await extractOptions(entry, built, out, DOMICILE);
 
     expect(existsSync(out)).toBe(false);
   }, 60_000);

@@ -20,8 +20,14 @@ type Props = ExtendProps<
 >;
 
 /** An on/off switch with its label, over base-ui's Switch. */
-export const Switch = ({ hideLabel = false, label, ...rootProps }: Props) => {
-  const id = useId();
+export const Switch = ({
+  hideLabel = false,
+  id: givenId,
+  label,
+  ...rootProps
+}: Props) => {
+  const ownId = useId();
+  const id = givenId ?? ownId;
   return hideLabel ? (
     <BaseSwitch.Root
       aria-label={label}

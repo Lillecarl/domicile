@@ -144,7 +144,12 @@ export const Textarea = ({
         multiline
         onClear={handleClear}
         rounded={rounded}
-        showClearButton={clearable === true && isEmpty === false}
+        showClearButton={
+          clearable === true &&
+          isEmpty === false &&
+          props.disabled !== true &&
+          props.readOnly !== true
+        }
         size={size}
         suffixButtons={suffixButtons}
         suffixIcon={suffixIcon}

@@ -42,24 +42,31 @@ const build = async (sandboxed: boolean) => {
   return { cache, code, files: await filesIn(cache), stderr };
 };
 
-/** Evaluates `config` with the Domicile installed in `libexec`, and returns the last step it reports. */
-const evaluated = async (libexec: string, config: string) => {
-  const child = Bun.spawn(
-    [
-      "bun",
-      join(ROOT, MAIN),
-      "--evaluate",
-      config,
-      "--domicile",
-      join(libexec, "workspace"),
-      "--cache",
-      join(libexec, "cache"),
-    ],
-    { cwd: ROOT, stdout: "pipe" },
-  );
+/** Runs the builder with `args`, its temporary files in `scratch`, and returns the last step it reports. */
+const lastStep = async (args: readonly string[], scratch = tmpdir()) => {
+  const child = Bun.spawn(["bun", join(ROOT, MAIN), ...args], {
+    cwd: ROOT,
+    env: { ...env, TMPDIR: scratch },
+    stdout: "pipe",
+  });
   const steps = await new Response(child.stdout).text();
   return JSON.parse(steps.trim().split("\n").at(-1) ?? "");
 };
+
+/** Builds `entry` into `cache`, and returns the last step the builder reports. */
+const built = (entry: string, cache: string, scratch?: string) =>
+  lastStep(["--entry", entry, "--domicile", ROOT, "--cache", cache], scratch);
+
+/** Evaluates `config` with the Domicile installed in `libexec`, and returns the last step it reports. */
+const evaluated = (libexec: string, config: string) =>
+  lastStep([
+    "--evaluate",
+    config,
+    "--domicile",
+    join(libexec, "workspace"),
+    "--cache",
+    join(libexec, "cache"),
+  ]);
 
 /** Each file under `directory`, by its path there, with its text. */
 const filesIn = async (directory: string) =>
@@ -81,6 +88,46 @@ describe("domicile-builder", () => {
     expect(sandboxed.stderr).not.toContain("domicile-sandbox:");
     expect(Object.keys(sandboxed.files).length).toBeGreaterThan(0);
     expect(sandboxed.files).toEqual(plain.files);
+  }, 60_000);
+
+  it("builds a shell by its vite config, and leaves its package.json as it is", async () => {
+    const desk = await mkdtemp(join(tmpdir(), "builder-desk-"));
+    const manifest = JSON.stringify({
+      devDependencies: { greeting: "file:./greeting" },
+      name: "desk",
+    });
+    await mkdir(join(desk, "greeting"));
+    await Promise.all(
+      Object.entries({
+        "greeting/index.js": `export const greeting = "hello";`,
+        "greeting/package.json": JSON.stringify({
+          main: "index.js",
+          name: "greeting",
+          version: "1.0.0",
+        }),
+        "name.ts": `export const name = "desk";`,
+        "note.txt": "a note",
+        "package.json": manifest,
+        "shell.ts": `import { greeting } from "greeting";
+          import note from "./note.txt?raw";
+          import { name } from "~/name";
+          export const Shell = (root) => root.append(greeting, note, name);`,
+        "vite.config.mjs": `export default {
+          resolve: { alias: { "~": import.meta.dirname } },
+        };`,
+      }).map(([file, text]) => writeFile(join(desk, file), text)),
+    );
+
+    const step = await built(
+      join(desk, "shell.ts"),
+      await mkdtemp(join(tmpdir(), "builder-cache-")),
+    );
+
+    expect(step).toMatchObject({ cached: false, step: "built" });
+    expect(await readFile(join(desk, "package.json"), "utf8")).toBe(manifest);
+    const module = await readFile(join(step.root, "shell.js"), "utf8");
+    expect(module).toContain("hello");
+    expect(module).toContain("a note");
   }, 60_000);
 
   it("builds again after an upgrade in place", async () => {
@@ -105,4 +152,43 @@ describe("domicile-builder", () => {
       step: "evaluated",
     });
   });
+
+  it("never serves a build that failed partway from its cache", async () => {
+    const desk = await mkdtemp(join(tmpdir(), "builder-desk-"));
+    const entry = join(desk, "shell.ts");
+    const cache = join(desk, "cache");
+    await writeFile(
+      entry,
+      `export const options = (() => { throw new Error("no options"); })();
+       export const Shell = () => undefined;`,
+    );
+    const failed = { step: "failed", why: "no options" };
+    expect(await built(entry, cache)).toEqual(failed);
+    expect(await built(entry, cache)).toEqual(failed);
+    expect(await readdir(cache)).toEqual([]);
+  }, 60_000);
+
+  it("leaves no temporary files", async () => {
+    const desk = await mkdtemp(join(tmpdir(), "builder-desk-"));
+    const config = join(desk, "domicile.ts");
+    const scratch = join(desk, "scratch");
+    await mkdir(scratch);
+    await writeFile(
+      config,
+      `export const displays = [];
+       export const options = {};
+       export const Shell = () => undefined;`,
+    );
+    const cache = join(desk, "cache");
+    expect(
+      await lastStep(
+        ["--evaluate", config, "--domicile", ROOT, "--cache", cache],
+        scratch,
+      ),
+    ).toMatchObject({ step: "evaluated" });
+    expect(await built(config, cache, scratch)).toMatchObject({
+      step: "built",
+    });
+    expect(await readdir(scratch)).toEqual([]);
+  }, 60_000);
 });

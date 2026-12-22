@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import type { ChangeEvent } from "react";
 import { useState } from "react";
 
+import { Field } from "../Field/Field";
 import type { AnyComponent } from "./AnyComponent";
 import { wrapperOf } from "./wrapperOf";
 
@@ -200,6 +201,31 @@ export const runControlSuite = ({ Component, defaultLabel }: Options) => {
       expect(control).toHaveValue("");
       expect(value).toBe("");
       expect(control).toHaveFocus();
+    });
+
+    it.each([{ disabled: true }, { readOnly: true }])(
+      "hides the clear button when the user can't edit: %p",
+      (props) => {
+        render(
+          <Component
+            aria-label={defaultLabel}
+            clearable
+            defaultValue="hello"
+            {...props}
+          />,
+        );
+        expect(screen.queryByRole("button", { name: "Clear" })).toBeNull();
+      },
+    );
+
+    it("keeps the value when its Field is disabled", async () => {
+      render(
+        <Field disabled label="Field">
+          <Component aria-label={defaultLabel} clearable defaultValue="hello" />
+        </Field>,
+      );
+      await userEvent.click(screen.getByRole("button", { name: "Clear" }));
+      expect(screen.getByRole("textbox")).toHaveValue("hello");
     });
   });
 };

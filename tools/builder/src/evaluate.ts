@@ -6,7 +6,7 @@
 // compositor does not run JavaScript, so Bun evaluates them here. See
 // `docs/WRITING-A-SHELL.md#options`.
 
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -33,24 +33,28 @@ export const evaluate = async (
 };
 
 /**
- * Write the `options` export of the shell `entry` to `out` as JSON. A shell
- * without one has no options, and nothing is written.
+ * Write the `options` export of the shell `entry`, built to `built`, to
+ * `out` as JSON. A shell without one has no options, and nothing is written.
  *
- * Only a shell that exports `options` is run: any other may need a page at
- * import, such as a library that adds styles to `document`.
+ * Only a shell whose build exports `options` is bundled and run: any other
+ * may import what only its vite config resolves, or need a page at import,
+ * such as a library that adds styles to `document`.
  */
 export const extractOptions = async (
   entry: string,
+  built: string,
   out: string,
   domicile: string,
 ): Promise<void> => {
-  const module = await bundled(entry, domicile);
   const { exports } = new Bun.Transpiler({ loader: "js" }).scan(
-    readFileSync(module, "utf8"),
+    readFileSync(built, "utf8"),
   );
   if (exports.includes("options")) {
-    const { options } = await import(module);
-    writeFileSync(out, `${JSON.stringify(options)}\n`);
+    await withBundler(async (bundled) => {
+      const module = await bundled(entry, domicile);
+      const { options } = await import(module);
+      writeFileSync(out, `${JSON.stringify(options)}\n`);
+    });
   }
 };
 
@@ -62,14 +66,36 @@ const exportsOf = async (
   entry: string,
   domicile: string,
 ): Promise<Record<string, unknown>> =>
-  await import(await bundled(entry, domicile));
+  await withBundler(
+    async (bundled) => await import(await bundled(entry, domicile)),
+  );
+
+/** Bundles a module for a Domicile install, and answers the file. */
+type Bundler = (
+  ...bundling: [entry: string, domicile: string]
+) => Promise<string>;
+
+/** Run `use` with a bundler whose files are removed once it is done. */
+const withBundler = async <T>(
+  use: (bundled: Bundler) => Promise<T>,
+): Promise<T> => {
+  const scratch = mkdtempSync(path.join(tmpdir(), "domicile-config-"));
+  try {
+    return await use((...bundling) => bundledInto(scratch, ...bundling));
+  } finally {
+    rmSync(scratch, { force: true, recursive: true });
+  }
+};
 
 /**
- * The module `entry`, bundled to one file so Domicile's packages and React
- * resolve as in a shell build and stylesheet imports are empty.
+ * The module `entry`, bundled to one file in `scratch` so Domicile's packages
+ * and React resolve as in a shell build and stylesheet imports are empty.
  */
-const bundled = async (entry: string, domicile: string): Promise<string> => {
-  const scratch = mkdtempSync(path.join(tmpdir(), "domicile-config-"));
+const bundledInto = async (
+  scratch: string,
+  entry: string,
+  domicile: string,
+): Promise<string> => {
   const manganese = manganeseIn(domicile);
   // The plugins are written out in the call, so the gate's entry for it
   // pins what they load.

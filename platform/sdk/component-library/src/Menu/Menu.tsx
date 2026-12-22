@@ -1,7 +1,7 @@
 import { Menu as BaseMenu } from "@base-ui/react/menu";
 import type { ReactElement, ReactNode } from "react";
 import { useRef } from "react";
-import { ContextMenu } from "../ContextMenu/ContextMenu";
+import { ContextMenu, chooseByMnemonic } from "../ContextMenu/ContextMenu";
 import { popupStyles, positionerStyles } from "../ContextMenu/menu-popup";
 import type { ExtendProps } from "../extend-props";
 import { usePopupBoundary } from "../PopupBoundary/PopupBoundary";
@@ -37,7 +37,9 @@ const MenuComponent = ({ children, trigger, ...rootProps }: Props) => {
           collisionBoundary={boundary}
           sideOffset={4}
         >
-          <BaseMenu.Popup className={popupStyles}>{children}</BaseMenu.Popup>
+          <BaseMenu.Popup className={popupStyles} onKeyDown={chooseByMnemonic}>
+            {children}
+          </BaseMenu.Popup>
         </BaseMenu.Positioner>
       </BaseMenu.Portal>
     </BaseMenu.Root>

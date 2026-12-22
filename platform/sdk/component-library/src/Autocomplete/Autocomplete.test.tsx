@@ -86,6 +86,18 @@ describe(Autocomplete, () => {
       expect(field?.className).toContain(css({ borderColor: "transparent" }));
     });
 
+    it("starts from its default value", () => {
+      render(
+        <Autocomplete
+          aria-label="Address"
+          defaultValue="example.com"
+          suggestions={SITES}
+        />,
+      );
+
+      expect(screen.getByRole("combobox")).toHaveValue("example.com");
+    });
+
     it("shows the value it is given and no list until the user types", () => {
       render(<Driven />);
 

@@ -39,6 +39,8 @@ type CommonProps<V> = Partial<ControlVariant> & {
    * address bar. Otherwise Enter takes a row the user never looked at.
    */
   autoHighlight?: boolean | undefined;
+  /** The text an uncontrolled field starts with. */
+  defaultValue?: string | undefined;
   disabled?: boolean | undefined;
   /** Shown in place of the list when `suggestions` is empty. */
   emptyMessage?: ReactNode | undefined;
@@ -83,6 +85,7 @@ type Props<V> = ExtendProps<
  */
 export const Autocomplete = <V,>({
   autoHighlight = false,
+  defaultValue,
   disabled,
   emptyMessage,
   filled = false,
@@ -106,6 +109,7 @@ export const Autocomplete = <V,>({
     <BaseAutocomplete.Root<Suggestion<V>>
       actionsRef={actions}
       autoHighlight={autoHighlight}
+      defaultValue={defaultValue}
       disabled={disabled}
       items={suggestions}
       itemToStringValue={(suggestion) => suggestion.text}

@@ -14,6 +14,13 @@ describe(Switch, () => {
     });
   });
 
+  it("labels the control by the id it is given", () => {
+    render(<Switch id="wifi" label="Wi-Fi" />);
+
+    const label = screen.getByText("Wi-Fi") as HTMLLabelElement;
+    expect(document.getElementById(label.htmlFor)).toBeInTheDocument();
+  });
+
   describe("with its label hidden", () => {
     it("is still named by it, beside a title that says the same", () => {
       render(<Switch checked hideLabel label="Bluetooth" />);

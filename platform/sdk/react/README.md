@@ -68,9 +68,8 @@ export const Shell = mount(Focused);
   - `./follow-devices`: `followDevices(domicile, subsystems, read, onValue)`
     reads `/sys` again whenever the kernel says a device of `subsystems`
     changed, and calls `onValue` when what it finds differs.
-  - `./watch-presence`: `watchPresence(read, onPresent)` looks for hardware
-    in `/sys` every 10 seconds; `isAbsent` says whether to hide for want of
-    it.
+  - `./watch-presence`: `isAbsent(present)` says whether to hide for want of
+    hardware that `followDevices` looked for.
   - The `system-*` packages' `/react` use these: `useBattery`,
     `useBluetooth`, `useNetwork`, `useAudio` and more.
 - `./fake-domicile`: `<FakeDomicile fake>` for tests. `fake` is a
@@ -80,7 +79,7 @@ export const Shell = mount(Focused);
 ## Dependencies
 
 - `@domicile-desktop/sdk` for the desktop's types and `FakeDomicileHost`.
-- `@cprussin/option-result` for the `Result`s of `watchPresence`,
+- `@cprussin/option-result` for the `Result`s of `followDevices`,
   `useRequests` and `useNamedIcons`.
 - `react` and `react-dom` are peers: the shell's own copies.
 

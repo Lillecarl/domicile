@@ -88,7 +88,7 @@ export const Shell: ShellModule = (root, domicile) => {
   const main = document.createElement("main");
   root.append(main);
   const show = () => {
-    const windows = (domicile.windows.list ?? []).filter(
+    const windows = domicile.windows.list.filter(
       (window) => window.parent === undefined,
     );
     main.replaceChildren(

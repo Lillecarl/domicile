@@ -22,7 +22,7 @@ const Battery = () => {
   useEffect(() => {
     files
       .readText("/sys/class/power_supply/BAT0/capacity")
-      .then((read) => setCharge(read.unwrapOr(undefined)));
+      .then((read) => setCharge(read.unwrapOr("?")));
   }, [files]);
   return <span>{charge}%</span>;
 };
@@ -31,11 +31,14 @@ const Battery = () => {
 <!-- tab: JavaScript -->
 
 ```js
-export const Shell = async (root, domicile) => {
-  const charge = await domicile.files.readText(
-    "/sys/class/power_supply/BAT0/capacity",
-  );
-  const changes = await domicile.processes.spawn(["pactl", "subscribe"]);
+export const Shell = (root, domicile) => {
+  const battery = document.createElement("span");
+  root.append(battery);
+  domicile.files
+    .readText("/sys/class/power_supply/BAT0/capacity")
+    .then((read) => {
+      battery.textContent = `${read.unwrapOr("?")}%`;
+    });
 };
 ```
 
@@ -43,6 +46,8 @@ export const Shell = async (root, domicile) => {
 
 - Each call resolves a `Result<T, SystemError>`. A process's output and a
   watch's changes are `ReadableStream`s. The SDK's types are the reference.
+- Don't make `Shell` itself `async`: the desktop is blank until its first
+  `await` settles, and an error after it reaches only the log.
 - `dbus.call()` and `dbus.match()` reach the session and system buses. A body is
   JSON read against its D-Bus signature; `domicile_host::dbus_json` documents
   the mapping.
@@ -60,10 +65,10 @@ export const Shell = async (root, domicile) => {
 - `capture.screenshot()` takes an interactive Screenshot portal screenshot as if the
   shell were the app: `<PortalDialogs />` draws the dialog, and the call
   resolves with `ScreenshotKept.Saved(path)`, `ScreenshotKept.Copied()` when
-  the user pressed Ctrl+C, or fails `canceled`.
+  the user pressed Ctrl+C, or fails `SystemErrorKind.Canceled`.
 - `capture.screenRecord()` records the screen: `<PortalDialogs />` draws the
   screen cast picker, then a toolbar until the user stops the recording.
-  Resolves with the WebM's path, or fails `canceled` when the picker is
+  Resolves with the WebM's path, or fails `Canceled` when the picker is
   dismissed or the recording discarded. See
   [PORTALS.md](PORTALS.md#screen-recording).
 - `capture.preview()` draws a window as it last drew itself, or a browser
@@ -104,7 +109,7 @@ export const Shell = async (root, domicile) => {
 - A reload starts every library from nothing: each reads its state again, so a
   readout is empty until its first reply.
 - A compositor restart keeps the page. A call it had open fails
-  `compositor_gone`, except a watch, D-Bus match or other stream: the SDK
+  `SystemErrorKind.CompositorGone`, except a watch, D-Bus match or other stream: the SDK
   sends it again for the next compositor. Changes in between are not heard: a
   watch's or match's `items` stream `Listened.Missed()` once the next
   compositor starts it, and a reader reads again. `system-battery`,

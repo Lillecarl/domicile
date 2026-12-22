@@ -56,8 +56,8 @@ Settings live in `~/.config/domicile/domicile.json` (or `.ts`/`.js`). Reference:
 
 ## Launch an app into it
 
-- Domicile prints `XDG_RUNTIME_DIR` and `WAYLAND_DISPLAY` at startup. Set both
-  to start any Wayland client on the desktop.
+- Domicile prints its `WAYLAND_DISPLAY` at startup, a socket in its
+  `XDG_RUNTIME_DIR`. Set it to start any Wayland client on the desktop.
 - `simple`: Alt+Enter opens a terminal. More:
   [shell-simple](/shells/simple/README.md#launch-an-app-into-it).
 - manganese has no launch binding by default. Add one that `exec`s your

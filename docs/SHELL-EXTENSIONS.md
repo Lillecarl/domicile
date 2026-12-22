@@ -88,10 +88,17 @@ the extension may clear its row's `popup` straight after.
 <!-- tab: React -->
 
 ```tsx
+import type { Extension } from "@domicile-desktop/sdk/extension";
 import { WEBVIEW_CLOSE_EVENT } from "@domicile-desktop/sdk/webview-element";
 
-const Popup = ({ extension, onClose }) => {
-  const viewRef = useRef<HTMLElement>(null);
+const Popup = ({
+  extension,
+  onClose,
+}: {
+  extension: Extension;
+  onClose: () => void;
+}) => {
+  const viewRef = useRef<HTMLWebViewElement>(null);
   useEffect(() => {
     const view = viewRef.current;
     view?.addEventListener(WEBVIEW_CLOSE_EVENT, onClose);

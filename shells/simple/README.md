@@ -48,11 +48,11 @@ To launch from outside, point a Wayland client at Domicile's display:
 
 ```sh
 nix shell nixpkgs#weston -c \
-  env XDG_RUNTIME_DIR=<as printed> WAYLAND_DISPLAY=<as printed> weston-flower
+  env WAYLAND_DISPLAY=<as printed> weston-flower
 ```
 
-- Domicile prints both values on startup: `apps on WAYLAND_DISPLAY=…, under
-  XDG_RUNTIME_DIR=…`.
+- Domicile prints it on startup: `Compositor up · WAYLAND_DISPLAY=…`. It is a
+  socket in Domicile's `XDG_RUNTIME_DIR`.
 - The display is never `wayland-0`. Domicile skips it so clients that ignore
   `WAYLAND_DISPLAY` don't connect by accident.
 - There is no built-in Xwayland. X11-only clients open on your own session,

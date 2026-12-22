@@ -57,26 +57,24 @@ as pausing media at two minutes:
 <!-- tab: React -->
 
 ```tsx
+import { eachOf } from "@domicile-desktop/sdk/streams";
+
 const useIdleAfter = (seconds: number) => {
   const { session } = useDomicile();
   const [idle, setIdle] = useState(false);
   useEffect(() => {
-    let stop = () => {};
-    session.idleAfter(seconds).then((watch) =>
+    const watching = session.idleAfter(seconds);
+    watching.then((watch) =>
       watch.match({
         Err: (error) => console.error("no idle watch", error),
-        Ok: async ({ items }) => {
-          const reader = items.getReader();
-          stop = () => reader.cancel();
-          for (;;) {
-            const { done, value } = await reader.read();
-            if (done) return;
-            setIdle(value);
-          }
-        },
+        Ok: ({ items }) => void eachOf(items, setIdle),
       }),
     );
-    return () => stop();
+    return () => {
+      watching.then((watch) =>
+        watch.match({ Err: () => {}, Ok: ({ stop }) => stop() }),
+      );
+    };
   }, [session, seconds]);
   return idle;
 };
@@ -85,18 +83,17 @@ const useIdleAfter = (seconds: number) => {
 <!-- tab: JavaScript -->
 
 ```js
-// Awaited: both arms return a promise.
-await (await domicile.session.idleAfter(120)).match({
-  Err: async (error) => {
-    console.error("no idle watch", error);
-  },
-  Ok: async ({ items }) => {
-    for await (const idle of items) {
+import { eachOf } from "@domicile-desktop/sdk/streams";
+
+const watch = await domicile.session.idleAfter(120);
+watch.match({
+  Err: (error) => console.error("no idle watch", error),
+  Ok: ({ items }) =>
+    void eachOf(items, (idle) => {
       if (idle) {
         pauseMedia();
       }
-    }
-  },
+    }),
 });
 ```
 
@@ -117,15 +114,15 @@ await (await domicile.session.idleAfter(120)).match({
 screens blank, to dim or count down:
 
 ```js
-await (await domicile.session.idleBeforeBlanking(30)).match({
-  Err: async (error) => {
-    console.error("no idle watch", error);
-  },
-  Ok: async ({ items }) => {
-    for await (const idle of items) {
+import { eachOf } from "@domicile-desktop/sdk/streams";
+
+const watch = await domicile.session.idleBeforeBlanking(30);
+watch.match({
+  Err: (error) => console.error("no idle watch", error),
+  Ok: ({ items }) =>
+    void eachOf(items, (idle) => {
       document.body.classList.toggle("dimmed", idle);
-    }
-  },
+    }),
 });
 ```
 
@@ -222,43 +219,39 @@ the page in devtools does not unlock the desktop.
   <!-- tab: React -->
 
   ```tsx
+  import { eachOf } from "@domicile-desktop/sdk/streams";
+
   useEffect(() => {
-    let stop = () => {};
-    session.unlockRefusals().then((refusals) =>
+    const listening = session.unlockRefusals();
+    listening.then((refusals) =>
       refusals.match({
         Err: (error) => console.error(error),
-        Ok: async ({ items }) => {
-          const reader = items.getReader();
-          stop = () => reader.cancel();
-          for (;;) {
-            const { done, value } = await reader.read();
-            if (done) return;
-            // value.refusal: WrongPassphrase, Unverifiable (the check could not
-            // run) or TooSoon (sent during the wait, so not checked).
-            setRefused(value);
-          }
-        },
+        // refusal: WrongPassphrase, Unverifiable (the check could not run) or
+        // TooSoon (sent during the wait, so not checked).
+        Ok: ({ items }) => void eachOf(items, setRefused),
       }),
     );
-    return () => stop();
+    return () => {
+      listening.then((refusals) =>
+        refusals.match({ Err: () => {}, Ok: ({ stop }) => stop() }),
+      );
+    };
   }, [session]);
   ```
 
   <!-- tab: JavaScript -->
 
   ```js
-  const hear = async (items) => {
-    for await (const { refusal, failures, retryInMs } of items) {
-      // refusal: WrongPassphrase, Unverifiable (the check could not run) or
-      // TooSoon (sent during the wait, so not checked).
-    }
-  };
+  import { eachOf } from "@domicile-desktop/sdk/streams";
 
-  (await domicile.session.unlockRefusals()).match({
+  const refusals = await domicile.session.unlockRefusals();
+  refusals.match({
     Err: (error) => console.error(error),
-    Ok: ({ items }) => {
-      hear(items).catch((error) => console.error(error));
-    },
+    Ok: ({ items }) =>
+      void eachOf(items, ({ refusal, failures, retryInMs }) => {
+        // refusal: WrongPassphrase, Unverifiable (the check could not run) or
+        // TooSoon (sent during the wait, so not checked).
+      }),
   });
   ```
 

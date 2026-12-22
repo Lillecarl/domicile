@@ -105,7 +105,7 @@ export const Shell = (root, domicile) => {
 
   const draw = () => {
     // Menus and tooltips have a parent. This shell leaves them out.
-    const windows = (domicile.windows.list ?? []).filter(
+    const windows = domicile.windows.list.filter(
       (window) => window.parent === undefined,
     );
     for (const [appId, app] of shown) {
@@ -192,8 +192,8 @@ up.
 
 - In a desktop session it opens in a window; from a console login it takes
   the screen.
-- It prints `XDG_RUNTIME_DIR` and `WAYLAND_DISPLAY`. Start an app with both
-  set and it opens on your shell.
+- It prints its `WAYLAND_DISPLAY`. Start an app from the same session with
+  that set and it opens on your shell.
 
 ![The quickstart shell: nvim and a film side by side](media/shell-quickstart.png)
 

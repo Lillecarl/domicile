@@ -7,7 +7,7 @@ export const Shell = (root, domicile) => {
 
   const draw = () => {
     // Menus and tooltips have a parent. This shell leaves them out.
-    const windows = (domicile.windows.list ?? []).filter(
+    const windows = domicile.windows.list.filter(
       (window) => window.parent === undefined,
     );
     for (const [appId, app] of shown) {

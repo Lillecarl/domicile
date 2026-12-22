@@ -16,9 +16,21 @@ mouse = UInput(
     },
     name="test mouse",
 )
+# A whole keyboard's first keys, as udev and the engine count a keyboard, so
+# libinput reads it with the touchpad, as it reads a real one, and hands out
+# Meta before the scroll that follows it. The engine reads a keyboard with
+# fewer keys apart, in no order with the touchpad.
 keyboard = UInput(
-    {e.EV_KEY: [e.KEY_A, e.KEY_LEFTSHIFT, e.KEY_LEFTMETA]},
+    {
+        e.EV_KEY: [
+            *range(e.KEY_ESC, e.KEY_D + 1), e.KEY_LEFTSHIFT, e.KEY_LEFTMETA,
+        ],
+    },
     name="test keyboard",
+    # Its own product, as a real keyboard has: a keyboard and a mouse that
+    # share one are taken for a single device posing as both.
+    vendor=0x1234,
+    product=0x0002,
 )
 KEYS = {"a": e.KEY_A, "shift": e.KEY_LEFTSHIFT}
 pad = UInput(

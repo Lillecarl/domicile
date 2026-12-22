@@ -38,6 +38,13 @@ def the_window_has_the_pointer():
     retry(entered, timeout=dt.timedelta(seconds=60))
 
 
+def libinput_reads_the_keyboard():
+    """Whether libinput reads the keyboard with the touchpad, so Meta comes
+    before the gesture made with it however late both are read."""
+    machine.succeed(
+        "grep -q 'libinput: .*test keyboard: device is a keyboard' /tmp/domicile.log")
+
+
 def a_swipe_scrolls_with_fingers_and_stops():
     say("swipe")
     # `wl_pointer.axis_source` finger is 1, and the horizontal axis
@@ -154,6 +161,7 @@ def meta_magnifies_the_desk_instead(gesture, events):
 machine.wait_for_unit("multi-user.target")
 try:
     the_window_has_the_pointer()
+    libinput_reads_the_keyboard()
     a_swipe_scrolls_with_fingers_and_stops()
     a_pinch_reaches_the_window()
     the_pointer_hides_while_typing_and_after_a_pause()

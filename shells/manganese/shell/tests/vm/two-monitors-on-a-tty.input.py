@@ -23,9 +23,20 @@ pointer = UInput(
     },
     name="test pointer",
 )
+# A whole keyboard's first keys, as udev and the engine count a keyboard, so
+# libinput reads it with the pad, as it reads a real one, and hands out Meta
+# before the pinch that follows it.
 keyboard = UInput(
-    {ecodes.EV_KEY: [ecodes.KEY_LEFTMETA]},
+    {
+        ecodes.EV_KEY: [
+            *range(ecodes.KEY_ESC, ecodes.KEY_D + 1), ecodes.KEY_LEFTMETA,
+        ],
+    },
     name="test keyboard",
+    # Its own product, as a real keyboard has: a keyboard and a mouse that
+    # share one are taken for a single device posing as both.
+    vendor=0x1234,
+    product=0x0002,
 )
 pad = UInput(
     {

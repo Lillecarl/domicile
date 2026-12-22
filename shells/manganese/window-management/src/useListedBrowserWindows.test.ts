@@ -69,4 +69,19 @@ describe("useAgentsOpenedWindows", () => {
 
     expect([...result.current]).toStrictEqual([browserWindowId("1")]);
   });
+
+  it("lists the windows their pages opened, and the ones those opened", () => {
+    const fake = new FakeDomicileHost();
+    fake.openBrowser("https://example.com", { agent: "agent-3" });
+    fake.openBrowser("https://example.org");
+    fake.openBrowser("https://example.com/popup", { opener: "1" });
+    fake.openBrowser("https://example.com/popup/2", { opener: "3" });
+    fake.openBrowser("https://example.org/popup", { opener: "2" });
+
+    const { result } = renderHook(() => useAgentsOpenedWindows(fake.domicile));
+
+    expect([...result.current]).toStrictEqual(
+      ["1", "3", "4"].map(browserWindowId),
+    );
+  });
 });

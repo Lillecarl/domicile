@@ -36,17 +36,30 @@ export const useCapturedWindows = (
 
 /**
  * The window ids of the browser windows an agent opened (`domicile open
- * --agent`), whichever seat holds them now.
+ * --agent`), and those the pages in them opened, whichever seat holds them now.
  */
 export const useAgentsOpenedWindows = (
   domicile: Pick<Domicile, "browser">,
-): ReadonlySet<string> =>
-  useListedWindows(domicile, ({ agent }) => agent !== undefined);
+): ReadonlySet<string> => useListedWindows(domicile, isFromAnAgent);
+
+/** Whether an agent opened `window`, or a page in a window that is from one. */
+const isFromAnAgent = (
+  { agent, opener }: BrowserWindow,
+  listed: readonly BrowserWindow[],
+): boolean => {
+  // A window lists after its opener, so the search ends.
+  const at = listed.findIndex(({ id }) => id === opener);
+  const openedBy = listed[at];
+  return (
+    agent !== undefined ||
+    (openedBy !== undefined && isFromAnAgent(openedBy, listed.slice(0, at)))
+  );
+};
 
 /** The window ids of the browser windows the engine lists that are `kept`. */
 const useListedWindows = (
   domicile: Pick<Domicile, "browser">,
-  kept: (window: BrowserWindow) => boolean,
+  kept: (window: BrowserWindow, listed: readonly BrowserWindow[]) => boolean,
 ): ReadonlySet<string> => {
   const subscribe = useCallback(
     (changed: () => void) => domicile.browser.on("change", changed),
@@ -55,7 +68,7 @@ const useListedWindows = (
   // A string, so the snapshot is the same while the list is.
   const listed = useSyncExternalStore(subscribe, () =>
     (domicile.browser.windows ?? [])
-      .filter(kept)
+      .filter((window, _at, listed) => kept(window, listed))
       .map(({ id }) => browserWindowId(id))
       .join("\n"),
   );

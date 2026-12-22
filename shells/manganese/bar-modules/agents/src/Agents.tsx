@@ -46,7 +46,14 @@ export type AgentsDesktop = {
  * each session can reach and did last, with buttons that change what it
  * reaches and stop it.
  */
-export const Agents = ({ domicile }: { domicile: AgentsDesktop }) => {
+export const Agents = ({
+  clock = Date.now,
+  domicile,
+}: {
+  /** The time now, in epoch milliseconds. */
+  clock?: () => number;
+  domicile: AgentsDesktop;
+}) => {
   const [agents, setAgents] = useState<readonly Agent[]>([]);
 
   useEffect(() => {
@@ -69,6 +76,7 @@ export const Agents = ({ domicile }: { domicile: AgentsDesktop }) => {
       change={(agent) => {
         domicile.portals.changeAgent(agent.id);
       }}
+      clock={clock}
       giveBack={domicile.seats.giveBack}
       stop={(agent) => {
         domicile.portals.stopCapturing(agent.id);
@@ -157,6 +165,8 @@ type Sessions = readonly [Agent, ...Agent[]];
 
 type Controls = {
   change: (agent: Agent) => void;
+  /** The time now, in epoch milliseconds. */
+  clock: () => number;
   /** Lets agents drive window `appId` again. */
   giveBack: (appId: string) => void;
   stop: (agent: Agent) => void;
@@ -236,10 +246,11 @@ const Panels = ({
 const Panel = ({
   agent,
   change,
+  clock,
   stop,
   ...using
 }: Controls & { agent: Agent }) => {
-  const now = useNow();
+  const now = useNow(clock);
   return (
     <div className={panelStyles}>
       <span className={headStyles}>
@@ -257,11 +268,12 @@ const Panel = ({
 const SessionsPanel = ({
   agents,
   change,
+  clock,
   stop,
   title,
   ...using
 }: Controls & { agents: Sessions; title: string }) => {
-  const now = useNow();
+  const now = useNow(clock);
   return (
     <div className={panelStyles}>
       <strong>{title}</strong>
@@ -456,17 +468,17 @@ export const ago = (time: number, now: number): string => {
   }
 };
 
-/** The time now, moving on every {@link TICK_MS}. */
-const useNow = (): number => {
-  const [now, setNow] = useState(Date.now);
+/** The time `clock` reads, moving on every {@link TICK_MS}. */
+const useNow = (clock: () => number): number => {
+  const [now, setNow] = useState(clock);
   useEffect(() => {
     const ticking = setInterval(() => {
-      setNow(Date.now());
+      setNow(clock());
     }, TICK_MS);
     return () => {
       clearInterval(ticking);
     };
-  }, []);
+  }, [clock]);
   return now;
 };
 

@@ -29,6 +29,8 @@ import type {
 const CONFIG_PATH = "/home/me/.config/domicile/domicile.json";
 const SHELL_PATH = "/home/me/.config/domicile/shell.ts";
 const UBLOCK = "ddkjiahejlhfcafbddmgiahcphecmpfh";
+/** The time the app reads as now, so "Last used today" can't cross midnight. */
+const NOW = Date.parse("2026-11-27T12:00:00Z");
 
 // Each test drives the whole app through user-event. CI runs every turbo task
 // at once, and under that load the first test, which pays the warm-up, and the
@@ -169,7 +171,13 @@ const renderApp = async (
     webAgents: structuredClone(webAgents),
   });
   const user = userEvent.setup();
-  render(<App extensions={hostExtensions(host.host)} host={host.host} />);
+  render(
+    <App
+      clock={() => NOW}
+      extensions={hostExtensions(host.host)}
+      host={host.host}
+    />,
+  );
   await user.click(await screen.findByRole("button", { name: page }));
   await screen.findByRole("heading", { level: 1, name: page });
   return { host, user };
@@ -1504,7 +1512,7 @@ describe(App, () => {
           session: 4,
         },
       ],
-      remembered: [{ agent: "Codex", lastUsedMs: Date.now() }],
+      remembered: [{ agent: "Codex", lastUsedMs: NOW }],
     };
 
     it("lists each agent connected now, then those remembered", async () => {
@@ -1577,7 +1585,7 @@ describe(App, () => {
   describe("agents on the web", () => {
     const ADDRESS = "https://desk.mcp.domicile-desktop.com/mcp";
     const WEB: WebAgents = {
-      signedIn: [{ client: "c1", lastUsedMs: Date.now(), name: "claude.ai" }],
+      signedIn: [{ client: "c1", lastUsedMs: NOW, name: "claude.ai" }],
       status: { address: ADDRESS, problem: undefined, ready: true },
     };
 

@@ -20,6 +20,8 @@ type Props = {
   report: Report;
   /** The config, for `agents.web`; `undefined` while it can't be read. */
   editor: ConfigEditor | undefined;
+  /** The time now, in epoch milliseconds. */
+  clock: () => number;
 };
 
 const LIST = new Intl.ListFormat("en", { type: "conjunction" });
@@ -31,6 +33,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  * connected and Forget for one remembered, which makes it ask again.
  */
 export const AgentsPage = ({
+  clock,
   description,
   editor,
   host,
@@ -42,6 +45,7 @@ export const AgentsPage = ({
   return (
     <Page description={description} title={title}>
       <FromTheWeb
+        clock={clock}
         editor={editor}
         report={report}
         retry={retry}
@@ -65,7 +69,7 @@ export const AgentsPage = ({
             <div>
               {rows(agents).map((row) => (
                 <SettingRow
-                  hint={said(row, Date.now())}
+                  hint={said(row, clock())}
                   key={row.agent}
                   title={row.agent}
                 >
@@ -110,12 +114,14 @@ export const AgentsPage = ({
  * relay: the desk's address to give them, and each one signed in.
  */
 const FromTheWeb = ({
+  clock,
   editor,
   report,
   retry,
   signOut,
   webAgents,
 }: {
+  clock: () => number;
   editor: ConfigEditor | undefined;
   report: Report;
   retry: () => void;
@@ -157,7 +163,7 @@ const FromTheWeb = ({
       )}
       {webAgents?.signedIn.map(({ client, lastUsedMs, name }) => (
         <SettingRow
-          hint={`Signed in · Last used ${lastUsed(lastUsedMs, Date.now())}`}
+          hint={`Signed in · Last used ${lastUsed(lastUsedMs, clock())}`}
           key={client}
           title={name}
         >

@@ -9,6 +9,10 @@ import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Agents } from "./Agents";
 
+/** The time the panel reads as now, so "just now" can't age while it runs. */
+const NOW = Date.parse("2026-11-27T12:00:00Z");
+const clock = () => NOW;
+
 /** A desktop that pushes `portal_requests` lines and records answers. */
 class FakeHost {
   readonly answers: [id: number, answer: unknown][] = [];
@@ -96,8 +100,8 @@ describe("Agents", () => {
       app_id: "",
       body: {
         actions: [
-          { at_ms: Date.now(), said: "Clicked in Notes" },
-          { at_ms: Date.now() - 2 * 60 * 1000, said: "Read Pull requests" },
+          { at_ms: NOW, said: "Clicked in Notes" },
+          { at_ms: NOW - 2 * 60 * 1000, said: "Read Pull requests" },
         ],
         agent: "Claude Code",
         reach: {
@@ -114,7 +118,7 @@ describe("Agents", () => {
 
     it("gets a pill of its own, named as it names itself", async () => {
       const host = new FakeHost();
-      render(<Agents domicile={sharing(host)} />);
+      render(<Agents clock={clock} domicile={sharing(host)} />);
       host.capture([SCREEN_CAST, CLAUDE]);
 
       const pill = await screen.findByRole("button", { name: "Claude Code" });
@@ -129,7 +133,7 @@ describe("Agents", () => {
 
     it("lists what it reaches and did last, changes it and stops it", async () => {
       const host = new FakeHost();
-      render(<Agents domicile={sharing(host)} />);
+      render(<Agents clock={clock} domicile={sharing(host)} />);
       host.capture([CLAUDE]);
       await userEvent.click(
         await screen.findByRole("button", { name: "Claude Code" }),
@@ -157,7 +161,7 @@ describe("Agents", () => {
       seats.appear("report", { title: "Expense report" });
       seats.appear("pulls", { title: "Pull requests" });
       seats.set({ seats: [seat({ holds: ["report", "pulls"] })] });
-      render(<Agents domicile={sharing(host, seats)} />);
+      render(<Agents clock={clock} domicile={sharing(host, seats)} />);
       host.capture([CLAUDE]);
       await userEvent.click(
         await screen.findByRole("button", { name: "Claude Code" }),
@@ -187,7 +191,7 @@ describe("Agents", () => {
       const seats = new FakeDomicileHost();
       seats.openBrowser("https://example.com/canvas");
       seats.set({ seats: [seat({ focused: "1", holds: ["1"] })] });
-      render(<Agents domicile={sharing(host, seats)} />);
+      render(<Agents clock={clock} domicile={sharing(host, seats)} />);
       host.capture([CLAUDE]);
       await userEvent.click(
         await screen.findByRole("button", { name: "Claude Code" }),
@@ -216,7 +220,7 @@ describe("Agents", () => {
       seats.set({
         seats: [seat({ focused: null, holds: [], taken: ["report"] })],
       });
-      render(<Agents domicile={sharing(host, seats)} />);
+      render(<Agents clock={clock} domicile={sharing(host, seats)} />);
       host.capture([CLAUDE]);
       await userEvent.click(
         await screen.findByRole("button", { name: "Claude Code · Paused" }),
@@ -243,7 +247,7 @@ describe("Agents", () => {
       const seats = new FakeDomicileHost();
       seats.appear("report", { title: "Expense report" });
       seats.set({ seats: [seat()] });
-      render(<Agents domicile={sharing(host, seats)} />);
+      render(<Agents clock={clock} domicile={sharing(host, seats)} />);
       host.capture([CLAUDE]);
       const pill = await screen.findByRole("button", { name: "Claude Code" });
       expect(pill).not.toHaveAttribute("data-paused");
@@ -263,7 +267,7 @@ describe("Agents", () => {
       const seats = new FakeDomicileHost();
       seats.appear("report", { title: "Expense report" });
       seats.set({ seats: [seat()] });
-      render(<Agents domicile={sharing(host, seats)} />);
+      render(<Agents clock={clock} domicile={sharing(host, seats)} />);
       host.capture([CLAUDE]);
       await screen.findByRole("button", { name: "Claude Code" });
 
@@ -279,7 +283,7 @@ describe("Agents", () => {
 
     it("lists nothing it uses before it uses a window", async () => {
       const host = new FakeHost();
-      render(<Agents domicile={sharing(host)} />);
+      render(<Agents clock={clock} domicile={sharing(host)} />);
       host.capture([CLAUDE]);
       await userEvent.click(
         await screen.findByRole("button", { name: "Claude Code" }),
@@ -293,7 +297,7 @@ describe("Agents", () => {
 
     it("says when it has full control", async () => {
       const host = new FakeHost();
-      render(<Agents domicile={sharing(host)} />);
+      render(<Agents clock={clock} domicile={sharing(host)} />);
       host.capture([
         {
           ...CLAUDE,
@@ -314,7 +318,7 @@ describe("Agents", () => {
     const session = (id: number, agent: string, title: string) => ({
       app_id: "",
       body: {
-        actions: [{ at_ms: Date.now(), said: `Read ${title}` }],
+        actions: [{ at_ms: NOW, said: `Read ${title}` }],
         agent,
         reach: {
           type: "windows",
@@ -327,7 +331,7 @@ describe("Agents", () => {
 
     it("share one pill, named by the agent and counted", async () => {
       const host = new FakeHost();
-      render(<Agents domicile={sharing(host)} />);
+      render(<Agents clock={clock} domicile={sharing(host)} />);
       host.capture([
         session(8, "Claude Code", "Notes"),
         session(9, "Claude Code", "Pull requests"),
@@ -348,7 +352,7 @@ describe("Agents", () => {
 
     it("name the pill Agents when the agents differ", async () => {
       const host = new FakeHost();
-      render(<Agents domicile={sharing(host)} />);
+      render(<Agents clock={clock} domicile={sharing(host)} />);
       host.capture([
         session(8, "Claude Code", "Notes"),
         session(9, "Codex", "~/src"),
@@ -361,7 +365,7 @@ describe("Agents", () => {
 
     it("list each session, with its own buttons and one to stop all", async () => {
       const host = new FakeHost();
-      render(<Agents domicile={sharing(host)} />);
+      render(<Agents clock={clock} domicile={sharing(host)} />);
       host.capture([
         session(8, "Claude Code", "Notes"),
         session(9, "Codex", "~/src"),

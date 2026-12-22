@@ -54,10 +54,12 @@ const TOAST_MS = 6000;
 type Props = {
   host: SettingsHost;
   extensions: Extensions;
+  /** The time now, in epoch milliseconds. */
+  clock?: () => number;
 };
 
 /** The Settings page: the sidebar and the page it picks. */
-export const App = ({ extensions, host }: Props) => {
+export const App = ({ clock = Date.now, extensions, host }: Props) => {
   const [toasts] = useState(createToastManager);
   // On the page its address names, by its hash or else its path, and on
   // another when the hash changes to name it.
@@ -137,6 +139,7 @@ export const App = ({ extensions, host }: Props) => {
           )}
           <TemporaryChangesProvider changes={changes}>
             <PageContent
+              clock={clock}
               description={description}
               editor={editor}
               extensions={extensions}
@@ -170,10 +173,13 @@ type PageContentProps = {
   report: Report;
   /** Opens another page. */
   onPage: (page: PageId) => void;
+  /** The time now, in epoch milliseconds. */
+  clock: () => number;
 };
 
 /** The page `page` names. */
 const PageContent = ({
+  clock,
   description,
   editor,
   extensions,
@@ -238,7 +244,13 @@ const PageContent = ({
       return <SiteDataPage {...named} host={host} report={report} />;
     case PageId.Agents:
       return (
-        <AgentsPage {...named} editor={editor} host={host} report={report} />
+        <AgentsPage
+          {...named}
+          clock={clock}
+          editor={editor}
+          host={host}
+          report={report}
+        />
       );
     case PageId.Troubleshooting:
       return <TroubleshootingPage {...named} host={host} report={report} />;

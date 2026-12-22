@@ -4670,6 +4670,11 @@ export const scriptUses = (
       // `const n = navigator`, `f(navigator)`, `(0, navigator)`.
       uses.push({ at: node.start, key: "network" });
     }
+    if (sdkBrowser(node) && navigatorHandedOn(place)) {
+      // The SDK's browser handed on whole (`f(browser)`, `const b = browser`,
+      // `[browser].forEach(…)`): whatever it reaches can call its `open`.
+      uses.push({ at: node.start, key: "network" });
+    }
     if (
       name === "Notification" &&
       global(name) &&
@@ -5955,12 +5960,35 @@ export const scriptUses = (
     !onlyTypeOf(place) &&
     !onlyTested(place);
 
-  /** Whether `node` is the SDK's `browser`: `browser` or any object's `browser`. */
-  const isBrowser = (node: Node | undefined): boolean => {
+  /** Whether `node` is the SDK's `browser`: `browser`, any object's `browser`, or a name bound to one. */
+  const isBrowser = (node: Node | undefined, depth = 0): boolean => {
     const bare = unwrap(node);
     return bare?.type === "Identifier"
-      ? nameOf(bare) === "browser"
+      ? nameOf(bare) === "browser" ||
+          // `import { browser as b } from "…"`, `const b = browser`.
+          importOf(bare)?.name === "browser" ||
+          (depth < 8 && isBrowser(file.constant(nameOf(bare)), depth + 1))
       : bare?.type === "MemberExpression" && memberName(bare) === "browser";
+  };
+
+  /**
+   * Whether `node` is surely the SDK's `browser`: a global `browser`, one
+   * imported (`import { browser as b }`) or any object's (`domicile.browser`),
+   * or a `const` bound to one. Not a local merely named `browser`.
+   */
+  const sdkBrowser = (node: Node | undefined, depth = 0): boolean => {
+    const bare = unwrap(node);
+    if (bare?.type !== "Identifier") {
+      return (
+        bare?.type === "MemberExpression" && memberName(bare) === "browser"
+      );
+    }
+    const name = nameOf(bare);
+    return (
+      (name === "browser" && !isLocal(bare)) ||
+      importOf(bare)?.name === "browser" ||
+      (depth < 8 && sdkBrowser(file.constant(name), depth + 1))
+    );
   };
 
   /** Whether `node`, a callee, is a window's `open`. */
@@ -6643,7 +6671,7 @@ export const scriptUses = (
         !flowed.has(bare) &&
         anyMethod(bare) &&
         (handsOnValue(place) || (sinkBearing(object) && valueUsed(place)))) ||
-      // Any object's `browser`, since the desktop can have any name, but
+      // Any object's `browser`, since the desktop can have any name, unless
       // only tested: `if (window.browser)`, `w.browser ? a : b`.
       (name === "browser" && !isMemberObject(place) && !onlyTested(place)) ||
       // An element's attribute nodes, whose `value` sets each attribute:
@@ -6943,6 +6971,7 @@ export const scriptUses = (
       property === "fetch" &&
       ((GLOBAL_OBJECTS.has(root) && global(root)) ||
         root === "browser" ||
+        isBrowser(object) ||
         root.endsWith(".browser"))
     ) {
       uses.push({ at: node.start, key: "network" });
@@ -7953,6 +7982,25 @@ export const scriptUses = (
               key: "exposesHost",
             });
           }
+        }
+        if (
+          module !== undefined &&
+          node.type === "ExportNamedDeclaration" &&
+          node.exportKind !== "type" &&
+          children(node, "specifiers").some((specifier) => {
+            const nameAt = (key: string) =>
+              stringField(child(specifier, key), "name") ??
+              stringField(child(specifier, key), "value");
+            return (
+              specifier?.exportKind !== "type" &&
+              nameAt("local") === "browser" &&
+              nameAt("exported") !== "browser"
+            );
+          })
+        ) {
+          // `export { browser as b } from "…"`: the SDK's browser handed on
+          // under a name its importers' reader won't know.
+          uses.push({ at: node.start, key: "network" });
         }
         if (!attributesReadData(children(node, "attributes"))) {
           uses.push({ at: node.start, entry: source(node), key: "loadsCode" });

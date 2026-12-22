@@ -941,6 +941,35 @@ const p = <p>R&D (beta), Tom &amp; Jerry</p>;`,
     ).toEqual(["env {}", "env {}", "env {}"]);
   });
 
+  it("reads the SDK's browser under another name or handed on whole", () => {
+    expect(
+      read(
+        [
+          'import { browser as b } from "@domicile-desktop/sdk";',
+          "b.open(u);",
+          "const c = b;",
+          "f(b);",
+          "[b].forEach((x) => x.open(u));",
+          "if (b) {}",
+          "b.windows;",
+          "const local = browserIdOf(id);",
+          "{ const browser = browserIdOf(id); f(browser); }",
+          "b.fetch(u);",
+          'export { browser as c2 } from "@domicile-desktop/sdk";',
+          'export { browser } from "@domicile-desktop/sdk";',
+        ].join("\n"),
+        "module",
+      ),
+    ).toEqual([
+      "network",
+      "network",
+      "network",
+      "network",
+      "network",
+      "network",
+    ]);
+  });
+
   it("reads the SDK's browser opening an address", () => {
     expect(
       read(

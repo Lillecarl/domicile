@@ -398,11 +398,12 @@
       "files": {
         "codegen/json-schema-writer.ts": 1,
         "src/desktop/browser.ts": 4,
+        "src/desktop/desktop.ts": 1,
         "src/desktop/effects.ts": 1,
         "src/desktop/subscribe.ts": 1,
         "src/fake-host.ts": 3
       },
-      "why": "Fetches the images a shader effect samples, from any URL the shell gives it, and browser.open, openPrivate and openApp hand the shell's address to the engine to open in a browser or app window (browser.ts: openBrowserWindow, openAppWindow, openPrivateBrowserWindow), where the page loads under the engine's own network rules. browser.ts's fetch hands the shell's request to the engine's fetchWithCookies, which fetches it with a browser profile's cookies. fake-host.ts, the tests' stand-in host, copies changed state onto its own state object, a write the reader can't pin; sets its own host field (this.host), which the reader reads as an address's host; and binds the event-target method its proxy is asked for, by the name asked. subscribe.ts calls the subscriber its caller gave for an event type, by the type's name. json-schema-writer.ts (codegen only) calls its writer's own map method, whose second argument the reader takes for a this."
+      "why": "Fetches the images a shader effect samples, from any URL the shell gives it, and browser.open, openPrivate and openApp hand the shell's address to the engine to open in a browser or app window (browser.ts: openBrowserWindow, openAppWindow, openPrivateBrowserWindow), where the page loads under the engine's own network rules. desktop.ts hands the browser browser.ts makes to the desktop object it returns. browser.ts's fetch hands the shell's request to the engine's fetchWithCookies, which fetches it with a browser profile's cookies. fake-host.ts, the tests' stand-in host, copies changed state onto its own state object, a write the reader can't pin; sets its own host field (this.host), which the reader reads as an address's host; and binds the event-target method its proxy is asked for, by the name asked. subscribe.ts calls the subscriber its caller gave for an event type, by the type's name. json-schema-writer.ts (codegen only) calls its writer's own map method, whose second argument the reader takes for a this."
     },
     "programs": {
       "cargo": {

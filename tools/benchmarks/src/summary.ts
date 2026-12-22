@@ -146,7 +146,6 @@ const runSchema = z.object({
   extensionFailures: z.array(z.string()).optional(),
   /** The VSCodium extensions its extension host activated. */
   extensions: z.array(z.string()).optional(),
-  finishedAt: z.string().optional(),
   /** Which apps' pages had the keyboard before and after the window. */
   focus: z
     .object({ after: z.array(z.string()), before: z.array(z.string()) })

@@ -1136,7 +1136,17 @@ pauses crux's timers and stops its cameras. The trusted holds check
 nothing out and run no Nix: only the workflow's own steps, with the
 runner's curl and jq. The holds end within a minute or
 two of the night's last step, which says it has ended, or about 5 minutes
-after its last word if that step never ran, however the night ends. A hold lasts at most 1430 minutes (no job on crux may run a day, or its build pool's clean-up takes its files for a dead job's). `hold crux` starts only once the night's job has, so it outlasts the night's 1380 (its end ends the night's quiet). Another hold that started long before the night could end before it: whatever then ran on its runner during a run shows in that run's record of other work below, and before each desktop's turn and after the last the night's job asks GitHub whether all four holds still run: if one has ended (or GitHub can't say, after three tries), the night stops there and isn't published. The Nix daemon builds for every runner, outside their services. So
+after its last word if that step never ran, however the night ends. A hold
+lasts at most 1430 minutes (no job on crux may run a day, or its build
+pool's clean-up takes its files for a dead job's). `hold crux` starts only
+once the night's job has, so it outlasts the night's 1380 (its end ends the
+night's quiet). Another hold that started long before the night could end
+before it: whatever then ran on its runner during a run shows in that run's
+record of other work below, and before each desktop's turn and after the
+last the night's job asks GitHub whether all four holds still run: if one
+has ended (or GitHub can't say, after three tries), the night stops there
+and isn't published. The Nix daemon builds for every runner, outside their
+services. So
 each run also records, over its window, each timed step and the whole run
 from before its boot to its result (`otherLoad`, the last as `run`), so
 work that fell only in a boot or a settle counts too:
@@ -1294,7 +1304,8 @@ in that time waits for them, an hour, and fails (stop `frigate`,
 it, and start them again by hand after: crux starts only what it
 stopped). Syncthing and Immich stop for a night the same way as the
 cameras, and the night waits for them too; one running at a stretch's
-start or end (`pausedRunning`) makes the night not one to publish. The heartbeat holds its night's run id, so each `hold` job
+start or end (`pausedRunning`) makes the night not one to publish. The
+heartbeat holds its night's run id, so each `hold` job
 lets go when its own night ends, and `hold crux` marks it ended;
 a night queued behind another waits two minutes past that before its own
 first beat, so crux's camera and timer checks see the first one end. One

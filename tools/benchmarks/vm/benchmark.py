@@ -2447,9 +2447,6 @@ try:
             "clocksource": machine.succeed(
                 "cat /sys/devices/system/clocksource/clocksource0/current_clocksource"
             ).strip(),
-            # Whether the guest's clock reads skip the system call: the
-            # sources it could use, and the kernel's word on the TSC and
-            # kvm-clock (a stable TSC lets the vDSO read kvm-clock).
             # Clock reads that left the vDSO for a system call, in one
             # `date`: 0 when the guest's clock source reads without one.
             "clockSyscalls": int(
@@ -2458,6 +2455,9 @@ try:
                     " && { grep -cE '^([0-9]+ +)?(clock_gettime|gettimeofday)' /tmp/clock-calls || true; }"
                 ).strip()
             ),
+            # Whether the guest's clock reads skip the system call: the
+            # sources it could use, and the kernel's word on the TSC and
+            # kvm-clock (a stable TSC lets the vDSO read kvm-clock).
             "clockDetail": {
                 "available": machine.succeed(
                     "cat /sys/devices/system/clocksource/clocksource0/available_clocksource"

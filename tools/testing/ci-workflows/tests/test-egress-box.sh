@@ -22,7 +22,7 @@ SCRIPT="$ROOT/.github/scripts/egress-box.sh"
 [ -x "$SCRIPT" ] || { echo "no $SCRIPT" >&2; exit 1; }
 
 PATH="$PATH:/usr/sbin:/sbin"
-for tool in bwrap curl dnsmasq ip jq nft setpriv tinyproxy; do
+for tool in bwrap curl dnsmasq ip jq nft setpriv tinyproxy unshare; do
   command -v "$tool" >/dev/null || {
     echo "SKIP: no $tool"
     exit 77
@@ -32,6 +32,17 @@ done
   echo "SKIP: needs root, or sudo without a password"
   exit 77
 }
+
+# In a network of its own: a link made or removed on the machine's fails what
+# a browser is loading at the time, such as another package's harness.
+if [ -z "${EGRESS_TEST_NETWORK:-}" ]; then
+  ENTER=(unshare --net -- sh -c 'ip link set lo up && exec "$@"' sh)
+  [ "$(id -u)" = 0 ] || ENTER=(
+    sudo -n -- env PATH="$PATH" "${ENTER[@]}"
+    setpriv --reuid "$(id -u)" --regid "$(id -g)" --init-groups
+  )
+  exec "${ENTER[@]}" env EGRESS_TEST_NETWORK=1 HOME="$HOME" PATH="$PATH" bash "$ROOT/tools/testing/ci-workflows/tests/test-egress-box.sh"
+fi
 
 WORK="$(mktemp -d)"
 SERVER=""

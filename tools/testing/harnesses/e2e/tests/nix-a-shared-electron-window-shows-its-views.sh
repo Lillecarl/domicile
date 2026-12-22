@@ -237,7 +237,14 @@ grep -aq "chrome agreed the protocol" "$LOG" || fail "FAIL: the desk never came 
 SOCK="$(ls "$XDG_RUNTIME_DIR"/domicile-ipc.*.sock 2>/dev/null | head -1)"
 [ -n "$SOCK" ] || fail "FAIL: the desk made no control socket in $XDG_RUNTIME_DIR"
 export DOMICILE_SOCK="$SOCK"
-ELECTRON_SOCK="$(ls "$XDG_RUNTIME_DIR"/domicile-*/electron.sock 2>/dev/null | head -1)"
+# The engine makes it once the shell's page is up, or after 60 s without one
+# (`kShellPatience`), which can be after the log line above.
+for _ in $(seq 1 180); do
+  ELECTRON_SOCK="$(ls "$XDG_RUNTIME_DIR"/domicile-*/electron.sock 2>/dev/null | head -1)"
+  [ -n "$ELECTRON_SOCK" ] && break
+  kill -0 "$DESK_PID" 2>/dev/null || fail "FAIL: the desk exited before it made its Electron socket"
+  sleep 0.5
+done
 [ -n "$ELECTRON_SOCK" ] || fail "FAIL: the desk made no Electron socket in $XDG_RUNTIME_DIR"
 export DOMICILE_ELECTRON_SOCK="$ELECTRON_SOCK"
 passed "the desk is up"

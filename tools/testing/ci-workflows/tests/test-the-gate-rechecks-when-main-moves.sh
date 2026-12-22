@@ -108,15 +108,31 @@ if grep -qE '^ +types: \[.*edited' "$TRIGGER"; then
 else
   fail "an edited title or base runs the gate" "the trigger doesn't run on edited"
 fi
-if has "$JUDGE" '[ "$base" != "$GITHUB_SHA" ]'; then
+if has "$JUDGE" '[ "$base" != "$(git rev-parse HEAD)" ]'; then
   ok "a run judges only against the main its rules came from"
 else
-  fail "a run judges only against the main its rules came from" "run doesn't compare the fetched base with GITHUB_SHA"
+  fail "a run judges only against the main its rules came from" "run doesn't compare the fetched base with its checkout"
+fi
+if has "$RUN" 'ref: ${{ github.event.repository.default_branch }}'; then
+  ok "a run that waited for its runner judges against main as it is by then"
+else
+  fail "a run that waited for its runner judges against main as it is by then" "run checks out the main its event named"
+fi
+
+if has "$RUN" 'git diff --quiet "$GITHUB_SHA" HEAD -- .github/workflows/security-gate.yml tools/security-gate/scripts/post.sh ||'; then
+  ok "but not once main changed the gate's own workflow or post, which the run takes from its event"
+else
+  fail "but not once main changed the gate's own workflow or post, which the run takes from its event" "run doesn't compare them"
+fi
+if has "$RUN" "!contains(github.event.comment.body, '-----BEGIN PGP SIGNATURE-----') && format('none-{0}', github.run_id) ||"; then
+  ok "a comment without a signature can't cancel the pull request's run"
+else
+  fail "a comment without a signature can't cancel the pull request's run" "it shares the run's concurrency group"
 fi
 
 FIND="$(job find)"
-if has "$FIND" "push"; then
-  fail "a push to main judges no pull request by itself" "find runs on push"
+if has "$FIND" "'push'" || has "$RUN" "'push'"; then
+  fail "a push to main judges no pull request by itself" "find or run runs on push"
 else
   ok "a push to main judges no pull request by itself"
 fi
@@ -124,6 +140,27 @@ fi
 # What a post checks is tools/security-gate/scripts/post.sh's, tested by
 # tools/security-gate/tests/test-post.sh.
 POST="$(job post)"
+NUMBER='${{ needs.find.outputs.number || github.event.issue.number || inputs.pull-request || github.event.workflow_run.pull_requests[0].number }}'
+if has "$FIND" "github.event.workflow_run.pull_requests[0].base.repo.id != github.event.repository.id" &&
+  has "$FIND" "|| github.event.workflow_run.pull_requests[1]" &&
+  has "$FIND" "github.event.workflow_run.head_repository.id != github.event.repository.id" &&
+  has "$FIND" "|| github.event.workflow_run.pull_requests[0].head.sha != github.event.workflow_run.head_sha" &&
+  has "$RUN" "|| ${NUMBER#??? }" && has "$RUN" "PR: $NUMBER"; then
+  ok "a push naming exactly one of this repository's pull requests is judged without looking it up"
+else
+  fail "a push naming exactly one of this repository's pull requests is judged without looking it up" "find or run reads another number"
+fi
+# `run` parses the pull request's code: one that broke it must not name another.
+if has "$POST" "PR: $NUMBER" && ! has "$RUN" "number: "; then
+  ok "post takes the pull request's number from the event, not from run"
+else
+  fail "post takes the pull request's number from the event, not from run" "run names the pull request post posts on"
+fi
+if has "$POST" "needs.run.result == 'success'"; then
+  ok "post posts nothing when run judged nothing, and runs when find was skipped"
+else
+  fail "post posts nothing when run judged nothing, and runs when find was skipped" "post doesn't need run's success itself"
+fi
 if has "$POST" "tools/security-gate/scripts/post.sh" && ! has "$POST" "--confirm-passes" &&
   has "$POST" "sparse-checkout: tools/security-gate/scripts/post.sh" &&
   has "$POST" "needs.run.outputs.base"; then

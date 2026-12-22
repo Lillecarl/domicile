@@ -88,6 +88,11 @@ expect "whose head moved as it was read, prints nothing" "" \
     DEFAULT_BRANCH=main KEY=k "$JUDGE" 7 2>/dev/null)"
 git -C "$WORK/github" -c user.name=t -c user.email=t@t commit -q --allow-empty -m "main moves"
 expect "once main moved on, prints nothing" "" "$(judge "$plain" "A change" "")"
+# A run can wait long enough for main to move before its checkout: its event
+# names the old tip, its rules are the new one's.
+git -C "$WORK/checkout" pull -q
+expect "from a checkout of the new main is judged, whatever main its event named" \
+  "$(git -C "$WORK/github" rev-parse HEAD)" "$(judge "$plain" "A change" "" | jq -r .base)"
 
 if [ "$FAILED" -gt 0 ]; then
   echo "$FAILED case(s) wrong"

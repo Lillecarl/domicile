@@ -85,7 +85,7 @@ post() { # line
     echo "$branch moved since #$number was checked; its next run checks it" >&2
     return 0
   }
-  # The same test as security-gate.yml's `find`: a comment that starts a run.
+  # The same test as security-gate.yml's `run`: a comment that starts a run.
   if [ "$state" = failure ] && [ "$confirm" = true ]; then
     pages="$(gh api --paginate "repos/$REPO/issues/$number/comments?per_page=100" \
       --jq "[.[] | select(.id > $comment and (.body | contains(\"-----BEGIN PGP SIGNATURE-----\")))] | length")" || return 1

@@ -41,11 +41,13 @@ expect "write-back passes over a skipped run" yes \
 expect "and still runs after a canceled or failed one" no \
   "$(has "$WRITEBACK" "conclusion == 'success'")"
 
-GATE="$(job_if "$ROOT/.github/workflows/security-gate.yml" find)"
+GATE="$(job_if "$ROOT/.github/workflows/security-gate.yml" run)"
 expect "the gate runs on a comment only when it holds a signature" yes \
   "$(has "$GATE" "|| (github.event.issue.pull_request && contains(github.event.comment.body, '-----BEGIN PGP SIGNATURE-----'))")"
 expect "and on no other comment" no \
   "$(has "$(sed "s/(github.event.issue.pull_request && contains(github.event.comment.body, '-----BEGIN PGP SIGNATURE-----'))//" <<<"$GATE")" "issue")"
+expect "nor looks up which pull request a comment is on" "github.event_name == 'workflow_run' &&" \
+  "$(job_if "$ROOT/.github/workflows/security-gate.yml" find | cut -d' ' -f1-4)"
 expect "the marker is the one approval.ts reads" yes \
   "$(has "$(cat "$ROOT/tools/security-gate/src/approval.ts")" "/-----BEGIN PGP SIGNATURE-----")"
 

@@ -258,6 +258,22 @@ touch the trackpad. Expect:
 
 Then plug in a monitor while the screens are dark. It must come up dark too.
 
+Then the first input after a wake, which a VM's instant modeset can't time.
+Focus a native terminal, then:
+
+```sh
+domicile set-log-level trace input
+domicile sleep-displays
+# After a few seconds, press a key to wake, then type and click in it.
+domicile logs > wake.txt
+domicile set-log-level --reset
+```
+
+- Expect `a key down` and `button 0x110 down` as you type and click after
+  `its screens wake`.
+- Late lines: the delay is in the engine or the kernel.
+- Lines on time and a slow terminal: the delay is after the compositor.
+
 ## Display manager session
 
 Import `nixosModules.default` and set:

@@ -1,5 +1,6 @@
 import datetime as dt
 import os
+import re
 import tempfile
 import time
 from PIL import Image, ImageChops
@@ -46,6 +47,73 @@ def move_the_pointer(dx):
     """Far enough to cross a whole monitor."""
     machine.succeed(f"for _ in $(seq 30); do echo '{dx} 0' >/run/pointer; done")
 
+def in_the_desk(command):
+    """`command`, as alice, in the environment the desk's apps get."""
+    return (
+        "su alice -c 'env $(tr \"\\0\" \"\\n\" "
+        "</proc/$(pgrep -u alice -o -f bin/domicile-compositor)/environ "
+        "| grep -E \"^(DOMICILE_|XDG_|DBUS_|PATH=|WAYLAND_)\") "
+        f"{command}'"
+    )
+
+MODESET = "grep -c 'the DRM thread confirmed the modeset' /tmp/domicile.log"
+
+def turn_the_monitors(command):
+    """Runs `command`, and returns as soon as the modeset it causes is done."""
+    done = int(machine.succeed(MODESET))
+    machine.succeed(command)
+    machine.succeed(
+        f"timeout 60 sh -c \"until [ \\$({MODESET}) -gt {done} ]; do sleep 0.02; done\"")
+
+def sleep_the_monitors(name):
+    turn_the_monitors(in_the_desk("domicile sleep-displays"))
+    retry(lambda _: share_of(1, BLUE, name) == 0, timeout=dt.timedelta(seconds=30))
+
+def the_blue_terminal_hears(act, expected):
+    """`act` reaches the blue terminal as `expected`, a regex."""
+    heard = len(machine.succeed("cat /tmp/heard-3366cc"))
+    act()
+    try:
+        retry(lambda _: re.fullmatch(
+            expected, machine.succeed("cat /tmp/heard-3366cc")[heard:]) is not None,
+            timeout=dt.timedelta(seconds=30))
+    except Exception:
+        got = machine.succeed("cat /tmp/heard-3366cc")[heard:]
+        raise AssertionError(f"the blue terminal heard {got!r}, not {expected!r}")
+
+def it_hears_the_key(key):
+    the_blue_terminal_hears(lambda: machine.send_key(key), key)
+
+def it_hears_a_click():
+    # The press and the release, as SGR mouse reports.
+    the_blue_terminal_hears(
+        lambda: machine.succeed("echo click >/run/pointer"),
+        r"\x1b\[<0;\d+;\d+M\x1b\[<0;\d+;\d+m")
+
+def a_window_hears_the_first_input_after_a_wake():
+    # From the right monitor's edge, back over the blue terminal.
+    move_the_pointer(100)
+    move_the_pointer(-10)
+    # Gives the shell time to move the keyboard to the pointer's screen.
+    time.sleep(2)
+    it_hears_the_key("a")
+    it_hears_a_click()
+
+    # The key goes first: a click gives the terminal the keyboard back.
+    sleep_the_monitors("asleep")
+    turn_the_monitors(in_the_desk("domicile wake-displays"))
+    it_hears_the_key("b")
+    it_hears_a_click()
+
+    # Woken by the mouse, and clicked first.
+    sleep_the_monitors("asleep-again")
+    # Input in the first second after `sleep-displays` wakes nothing
+    # (`display_sleep::GRACE`).
+    time.sleep(1.5)
+    turn_the_monitors("echo '1 0' >/run/pointer")
+    it_hears_a_click()
+    it_hears_the_key("c")
+
 def the_desk_spans_two_monitors():
     machine.wait_until_succeeds(
         "grep -q 'composites on the CPU' /tmp/domicile.log", timeout=WAIT)
@@ -82,6 +150,8 @@ def the_desk_spans_two_monitors():
     machine.send_key("meta_l-shift-q")
     retry(lambda _: share_of(1, BLUE, "blue-again") > 0.5, timeout=WAIT)
 
+    a_window_hears_the_first_input_after_a_wake()
+
     # With the pointer on the right monitor, whose window only
     # presents the desk the left one hosts, Meta+pinch magnifies
     # the desk there. A pinch went by the window holding the
@@ -113,6 +183,8 @@ except Exception:
         "grep -E 'display\\(s\\)|presenting the desk|toplevel created' /tmp/domicile.log "
         "| tail -8 | cut -c1-200 || true",
         "grep -vE '^\\[' /tmp/domicile.log | head -20 | cut -c1-200",
+        "grep -E 'screens wake|the modeset|keyboard focus' /tmp/domicile.log "
+        "| tail -12 | cut -c1-200 || true",
         "grep -iE 'input device|handed over|evdev|cursor' /tmp/domicile.log | tail -20 | cut -c1-200 || true",
     ]:
         print(f"$ {command}")

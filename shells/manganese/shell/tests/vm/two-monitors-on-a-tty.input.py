@@ -1,6 +1,7 @@
 # A relative mouse the test moves through `/run/pointer`, one `dx dy` per
-# line, or `meta pinch` for a two-finger spread on a multitouch pad with
-# Meta held. QEMU's PS/2 mouse reached the kernel with no events.
+# line, `click` for its left button, or `meta pinch` for a two-finger spread
+# on a multitouch pad with Meta held. QEMU's PS/2 mouse reached the kernel
+# with no events.
 import os
 import time
 
@@ -98,6 +99,11 @@ with open("/run/pointer") as moves:
     for move in moves:
         if move.split() == ["meta", "pinch"]:
             meta_pinch()
+            continue
+        if move.split() == ["click"]:
+            for pressed in [1, 0]:
+                pointer.write(ecodes.EV_KEY, ecodes.BTN_LEFT, pressed)
+                pointer.syn()
             continue
         dx, dy = (int(each) for each in move.split())
         pointer.write(ecodes.EV_REL, ecodes.REL_X, dx)

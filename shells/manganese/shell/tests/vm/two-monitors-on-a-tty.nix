@@ -3,7 +3,8 @@
 # asks of a lit panel: a bar and a wallpaper on each, keyboard focus
 # following the pointer across, `mod+2`, and an `exec` key opening its
 # window on the monitor with the keyboard. Also that a touchpad pinch
-# works off the monitor hosting the desk.
+# works off the monitor hosting the desk, and that a window hears the first
+# key and click after both monitors sleep and wake.
 #
 # Runs the pinned engine, as platform/core/engine/tests/vm/tty-on-a-card-with-no-3d.nix does.
 { pkgs, ttyDesktopTest, ... }:

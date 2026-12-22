@@ -43,6 +43,9 @@ permissions:
 
 jobs:
   guard:
+    # Not the "Version packages" pull request, pushed again after every merge:
+    # it changes versions and changelogs, and main runs this after it merges.
+    if: github.head_ref != 'changeset-release/main'
     # The dmabuf import needs a DRM render node, which `ubuntu-latest` lacks.
     #
     # It uses none of the Chromium checkout.

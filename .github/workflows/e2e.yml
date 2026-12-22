@@ -35,6 +35,9 @@ jobs:
   # Checks that need the pieces wired together: pixels through a real GLES
   # stack, and a real Wayland client through the compositor to the chrome.
   e2e:
+    # Not the "Version packages" pull request, pushed again after every merge:
+    # it changes versions and changelogs, and main runs this after it merges.
+    if: github.head_ref != 'changeset-release/main'
     runs-on: ubuntu-latest
     # Its checks on the real desk, built with Nix, are the harness's `test:nix`,
     # which nix-build.yml runs beside the desk it built.

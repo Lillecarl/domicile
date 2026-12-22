@@ -7,16 +7,22 @@ name: Distro packages
 # for a commit it promoted.
 #
 # On pull requests, only those that touch the packaging or the pins it reads.
-# The other workflows build the code itself.
+# Of the Nix files under `distro/`, `distro/build.sh` takes only the engine and
+# bun. The other workflows build the code itself.
 on:
   pull_request:
     paths:
       - distro/**
+      - "!distro/CHANGELOG.md"
+      - "!distro/nix/**"
+      - "!distro/tests/nix/**"
+      - "!distro/tests/nix-*.sh"
+      - distro/nix/bun.nix
+      - distro/nix/engine.nix
       - flake.nix
       - flake.lock
       - platform/core/engine/engine-*.nix
       - tools/testing/runner/**
-      - distro/**
       - .github/scripts/distro-packages-publish.sh
       - .github/workflows/distro-packages.yml
   workflow_call:
@@ -55,6 +61,9 @@ jobs:
   # In Debian 12, so the binaries need glibc 2.36 at most. The engine needs
   # 2.25.
   binaries:
+    # Not the "Version packages" pull request, pushed again after every merge:
+    # it changes versions and changelogs, and stable.yml runs this after it merges.
+    if: github.head_ref != 'changeset-release/main'
     runs-on: ubuntu-latest
     container: debian:bookworm@sha256:1d04200c2ece1d4d75a2a6f8e11ebce7d86a2ae28b34bb2c9cbb3ee9f4953e75 # bookworm
     timeout-minutes: 45

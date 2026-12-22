@@ -28,6 +28,9 @@ jobs:
   # The engine package's checks run one at a time and take about as long as
   # every other package together, so they get their own runner.
   test:
+    # Not the "Version packages" pull request, pushed again after every merge:
+    # it changes versions and changelogs, and main runs this after it merges.
+    if: github.head_ref != 'changeset-release/main'
     name: test (${{ matrix.shard }})
     runs-on: ubuntu-latest
     strategy:
@@ -105,7 +108,7 @@ jobs:
   # The check branch protection requires: green only when every shard is.
   build:
     needs: test
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && github.head_ref != 'changeset-release/main' }}
     runs-on: ubuntu-latest
     steps:
       - env:

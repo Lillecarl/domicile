@@ -22,6 +22,9 @@ permissions:
 
 jobs:
   build:
+    # Not the "Version packages" pull request, pushed again after every merge:
+    # it changes versions and changelogs, which nothing here builds.
+    if: github.head_ref != 'changeset-release/main'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:

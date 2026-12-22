@@ -71,6 +71,9 @@ jobs:
   # One job over `--workspace`, so CI runs the same checks as `test:rust`
   # does locally. That needs the compositor's libraries for every crate.
   workspace:
+    # Not the "Version packages" pull request, pushed again after every merge:
+    # it changes versions and changelogs, and main runs this after it merges.
+    if: github.head_ref != 'changeset-release/main'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:

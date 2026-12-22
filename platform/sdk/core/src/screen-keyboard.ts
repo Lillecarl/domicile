@@ -1,5 +1,5 @@
-// What an on-screen keyboard hears and types: `System.screenKeyboard`,
-// `System.typeOnScreen` and `System.tapOnScreen`. See
+// What an on-screen keyboard hears and types: `domicile.keyboard.screen`,
+// `domicile.keyboard.typeOnScreen` and `domicile.keyboard.tapOnScreen`. See
 // docs/architecture/TEXT-INPUT.md#on-screen-keyboard.
 
 import type { z } from "zod";

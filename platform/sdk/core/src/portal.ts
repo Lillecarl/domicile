@@ -466,7 +466,7 @@ export const CastSource = {
     appId: string;
     /**
      * Part of the window alone, in pixels of its frame as
-     * `System.previewWindow` draws it. All of it when unset.
+     * `domicile.capture.preview` draws it. All of it when unset.
      */
     area?: ShotRect | undefined;
   }) => ({ ...window, kind: CastSourceKind.Window as const }),
@@ -905,7 +905,7 @@ export const PortalAnswer = {
   }),
   /**
    * One of the request's windows, by {@link ShotWindow.id}; `copy` as above.
-   * `area` is part of it, in pixels of its frame as `System.previewWindow`
+   * `area` is part of it, in pixels of its frame as `domicile.capture.preview`
    * draws it; all of it when unset.
    */
   ScreenshotWindow: (
@@ -933,7 +933,7 @@ export enum CapturingKind {
   /** An application records windows, monitors or a region. */
   ScreenCast,
   /**
-   * The shell's own screen recording, which `System.screenRecord` started.
+   * The shell's own screen recording, which `domicile.capture.screenRecord` started.
    * Paused, resumed and discarded as well as stopped.
    */
   Recording,

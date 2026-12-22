@@ -45,8 +45,24 @@ export type Windows = {
   setBounds: (appId: string, box: Box) => void;
   /** Say the page renders each window's `frame` as its `<app frame>`. */
   syncFrames: () => void;
+  /**
+   * Replace the `xdg_toplevel` states set on window `appId`, such as
+   * `WindowState.Maximized`, and tell the client. They last until replaced,
+   * across reloads. Fails `SystemErrorKind.NotFound` for a window the compositor
+   * does not know. Allowed while the desktop is locked.
+   */
   setStates: System["setWindowStates"];
+  /**
+   * Hear what each client asks of its window: maximize, fullscreen, minimize, or
+   * a move or resize by its own title bar or border. The compositor grants none;
+   * grant a state with {@link Windows.setStates}. Allowed while the desktop is
+   * locked.
+   */
   requests: System["windowRequests"];
+  /**
+   * Hear each time a client rings the bell, such as a terminal's `\a`. The
+   * compositor makes no sound. Allowed while the desktop is locked.
+   */
   bells: System["bells"];
   on: On<WindowsListeners>;
 };

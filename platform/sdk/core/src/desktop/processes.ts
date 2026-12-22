@@ -5,9 +5,16 @@ import type { DomicileHost } from "../domicile-host";
 import type { System } from "./system-calls";
 
 export type Processes = {
-  /** Run `argv` with its streams, as a {@link System.spawn}. */
+  /**
+   * Run `argv` directly, with no shell, and talk to it over its streams.
+   * `argv[0]` is looked up on `PATH`. Fails when it can't start; how it ends is
+   * on the process.
+   */
   spawn: System["spawn"];
-  /** Run `argv` and collect its output as text once it ends. */
+  /**
+   * Run `argv` as {@link Processes.spawn} does, and collect its output as text
+   * once it ends. A program that fails is still an `Ok`: check its exit.
+   */
   run: System["run"];
   /**
    * Start `argv`, such as an application, and leave it running on its own.

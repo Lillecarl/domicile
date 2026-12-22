@@ -132,6 +132,7 @@ Every pull request passes a security gate that refuses code using more than its 
 - A cast that extends the desk onto a Google Cast TV keeps running: the SDK answers the second ScreenCast request Chrome's mirroring makes, whose refusal ended every such cast two seconds in. [Casting to TVs](CASTING-TO-TVS.md#google-cast-in-the-engine)
 - Screen capture works from the first login: OBS and other apps that ask for a cursor mode no longer get "Unavailable cursor mode" when the portal frontend started before the desktop. [Portals](PORTALS.md#key-decisions)
 - On a desktop that composites on the CPU, windows in XRGB, such as Qt apps and software-rendered GL, show their real colors instead of red and blue swapped. [Window compositing](architecture/WINDOW-COMPOSITING.md#wl_shm-clients-on-the-cpu)
+- Your editor shows docs for every call on `domicile`; `apps`, `files` and some of `windows` and `session` had none. [The SDK](/platform/sdk/core/README.md)
 - Presses and drags with Meta held always reach your shell's page, never a `<webview>`. [Elements](/platform/sdk/core/docs/ELEMENTS.md)
 - Processes the compositor starts run in their own session, so one prompting on the tty can no longer stop the desktop. [Shells reaching the system](SHELL-SYSTEM-ACCESS.md#page-api)
 - OBS and `wf-recorder` can record the screen, and window screenshots include subsurfaces, such as Firefox's content.

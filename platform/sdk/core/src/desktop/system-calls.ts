@@ -292,7 +292,7 @@ export type System = {
    */
   wakeDisplays: (display?: string) => Promise<Result<"set", SystemError>>;
   /**
-   * Hear each maximize and fullscreen request a client makes. The compositor
+   * Hear what each client asks of its window: a state, or a move or resize. The compositor
    * grants none; grant one with {@link System.setWindowStates}. Allowed while
    * the desktop is locked.
    */

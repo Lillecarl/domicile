@@ -1,7 +1,7 @@
 // The options a shell declares, their JSON form and the values a config gives
 // them. The shell exports the declaration as `options`; the builder writes it
 // to `options.json`, the Settings app draws a form from it, and the config's
-// `shell_options` holds the values. See `docs/architecture/SHELL-OPTIONS.md`.
+// `shell_options` holds the values. See `docs/WRITING-A-SHELL.md#options`.
 
 import { z } from "zod";
 

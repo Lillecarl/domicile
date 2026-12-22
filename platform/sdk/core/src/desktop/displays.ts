@@ -20,7 +20,7 @@ export type AdaptiveSync = "unsupported" | "off" | "on";
  * Whether a screen is driven in HDR10. `unsupported` when its panel takes no
  * PQ, its connector cannot scan out in 10 bits, or Domicile runs in a window.
  * `off` when it can and its display profile does not ask for it. See
- * docs/COLOR.md.
+ * docs/architecture/COLOR.md.
  */
 export type Hdr = "unsupported" | "off" | "on";
 

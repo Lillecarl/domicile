@@ -28,7 +28,7 @@ export type ShellCommandHelp = {
 export type ShellCommand = {
   /** The words after `send-shell`. */
   readonly words: readonly string[];
-  /** Its number, which `answerShellCommand` names. */
+  /** Its number, which `domicile.shell.answer` names. */
   readonly sent: number;
   /**
    * The window it acts on, by app id or a browser window's engine id as seats

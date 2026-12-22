@@ -297,7 +297,7 @@ export type ByteRange = {
   length?: number;
 };
 
-/** What {@link System.run} collected. */
+/** What `domicile.processes.run` collected. */
 export type Ran = Exit & { stdout: string; stderr: string };
 
 /** Where a screenshot from the shell's dialog went. */
@@ -321,7 +321,7 @@ export type ScreenshotKept = ReturnType<
 /** A watch's `items` hear the absolute path of each change. */
 export type Watch = Listening<Listened<string>>;
 
-/** A monitor for {@link System.addVirtualMonitor} to add. */
+/** A monitor for `domicile.displays.addVirtual` to add. */
 export type VirtualMonitorMode = {
   /** Its description, such as the TV it is cast to. */
   name: string;

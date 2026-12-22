@@ -501,10 +501,6 @@ export class FakeDomicileHost {
   }
 
   /**
-   * Browser window `id` shows its Electron app's popup menu `menu`, as the
-   * engine lists it (JSON), or null for none.
-   */
-  /**
    * Browser window `id`'s Electron app asks to be maximized, minimized or
    * fullscreen, as the engine lists it.
    */

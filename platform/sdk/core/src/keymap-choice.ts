@@ -1,5 +1,5 @@
-// The keymap `System.selectKeymap` switches to, and the keymaps
-// `System.keymaps` hears. See docs/SHELL-CONFIG.md.
+// The keymap `domicile.keyboard.selectKeymap` switches to, and the keymaps
+// `domicile.keyboard.keymaps` hears. See docs/SHELL-CONFIG.md.
 
 export enum KeymapChoiceKind {
   Next,

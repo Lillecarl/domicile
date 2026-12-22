@@ -1,4 +1,4 @@
-// A window `System.previewWindow` draws for a picker.
+// A window `domicile.capture.preview` draws for a picker.
 
 export enum PreviewedWindowKind {
   App,

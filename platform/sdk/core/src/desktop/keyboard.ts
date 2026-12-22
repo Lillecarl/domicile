@@ -79,13 +79,27 @@ export type Keyboard = {
    */
   switchShortcutsInhibitor: System["switchShortcutsInhibitor"];
   /**
-   * Be the desktop's on-screen keyboard: hear the editor it types into. See
-   * {@link System.screenKeyboard}.
+   * Be the desktop's on-screen keyboard: hear the editor it types into, at once
+   * and whenever the focused editor changes, `enabled: false` when none has the
+   * keyboard. While any page listens, the desktop's own input method holds the
+   * seat. Fails `SystemErrorKind.AlreadyExists` while another input method, such
+   * as fcitx5, does. Allowed while the desktop is locked. See
+   * docs/architecture/TEXT-INPUT.md#on-screen-keyboard.
    */
   screen: System["screenKeyboard"];
-  /** Type into the editor {@link Keyboard.screen} hears. */
+  /**
+   * Type into the editor {@link Keyboard.screen} hears: delete around the
+   * cursor, commit text, then show a preedit, together. Fails
+   * `SystemErrorKind.NotFound` when no page is the keyboard or no editor takes
+   * its text.
+   */
   typeOnScreen: System["typeOnScreen"];
-  /** Tap a key by its XKB keysym name, such as `Return`. */
+  /**
+   * Tap the key that types the XKB keysym named `key`, such as `Return` or
+   * `BackSpace`, for what is no text and for editors that take no input method,
+   * such as terminals. Fails `SystemErrorKind.Locked` while the desktop is
+   * locked.
+   */
   tapOnScreen: System["tapOnScreen"];
   on: On<KeyboardListeners>;
 };

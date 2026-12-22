@@ -1,5 +1,5 @@
 // Window states a shell sets and the requests clients make for them, as
-// `System.setWindowStates` and `System.windowRequests` carry them. See
+// `domicile.windows.setStates` and `domicile.windows.requests` carry them. See
 // docs/WRITING-A-SHELL.md.
 
 /**
@@ -45,7 +45,7 @@ export enum ResizeEdge {
 
 /**
  * What a client asked of window `appId`. The compositor grants nothing; the
- * shell does with `setWindowStates`.
+ * shell does with `domicile.windows.setStates`.
  */
 export const WindowRequest = {
   /** `display` names the display the client wants, if it named one. */

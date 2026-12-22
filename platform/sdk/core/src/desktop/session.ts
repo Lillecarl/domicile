@@ -18,13 +18,33 @@ export type Session = {
   /** Lock the desk now; answered with `lockchange` once it shut. */
   lock: () => void;
   /**
-   * Offer a passphrase at a locked desk; answered with `lockchange` only when
-   * it opened. Clear a lock screen on that event, never on its own check.
+   * Offer a passphrase at a locked desk; answered with `lockchange`, and
+   * `locked` still true when it was refused. Clear a lock screen only once
+   * `locked` is false, never on its own check.
    */
   unlock: (passphrase: string) => void;
+  /**
+   * Hear `true` once nobody has been at the desk for `seconds`, at least 1, and
+   * `false` on the next input. Idle inhibitors hold it off as they hold off
+   * blanking. Allowed while the desktop is locked.
+   */
   idleAfter: System["idleAfter"];
+  /**
+   * As {@link Session.idleAfter}, `seconds` before the screens blank, to dim or
+   * count down. Silent when the screens never blank, or blank sooner.
+   */
   idleBeforeBlanking: System["idleBeforeBlanking"];
+  /**
+   * Hear what holds the desktop awake, at once and on each change: the app IDs
+   * of the windows and applications whose idle inhibitors keep the screens from
+   * blanking, to name with `apps.names`. The shell's own hold through the portal
+   * is `"domicile"`. Allowed while the desktop is locked.
+   */
   idleHolds: System["idleHolds"];
+  /**
+   * Hear why each passphrase sent with {@link Session.unlock} did not open the
+   * desk. Every page listening hears every refusal.
+   */
   unlockRefusals: System["unlockRefusals"];
   on: On<SessionListeners>;
 };

@@ -133,9 +133,9 @@ percent-encoding = "2.3"
 schemars = "1"
 # Parses JavaScript shells to find their imports (see
 # `domicile_launch::shell_source`).
-oxc_allocator = "0.160"
-oxc_parser = "0.160"
-oxc_span = "0.160"
+oxc_allocator = "0.162"
+oxc_parser = "0.162"
+oxc_span = "0.162"
 
 # The installed binaries (`domicileBinaries` in `flake.nix`). Panics unwind:
 # `domicile`'s `Drop`s end the desktop's process groups and its graphical

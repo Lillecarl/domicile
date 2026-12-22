@@ -204,9 +204,7 @@ const AppTile = ({ app }: { app: DescribedApp }) =>
 
 /** How many applications the dialog offers, and how it asks. */
 type Offer =
-  | { kind: "none" }
-  | { kind: "one"; app: DescribedApp }
-  | { kind: "several" };
+  { kind: "none" } | { kind: "one"; app: DescribedApp } | { kind: "several" };
 
 /**
  * `none` once read and empty; `one` when someone asks and one application

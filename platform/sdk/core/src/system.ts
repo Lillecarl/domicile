@@ -288,8 +288,7 @@ export const Listened = {
 };
 
 export type Listened<T> =
-  | ReturnType<typeof Listened.Heard<T>>
-  | ReturnType<typeof Listened.Missed>;
+  ReturnType<typeof Listened.Heard<T>> | ReturnType<typeof Listened.Missed>;
 
 /** Part of a file: from `offset` (0 by default), `length` bytes or to the end. */
 export type ByteRange = {

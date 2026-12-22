@@ -25,10 +25,7 @@ import { appIdName } from "./app-id-name";
  * call on fails.
  */
 export type Node =
-  | string
-  | Uint8Array
-  | { linksTo: string }
-  | { fails: SystemErrorKind };
+  string | Uint8Array | { linksTo: string } | { fails: SystemErrorKind };
 
 /** What a spawned argv writes and how it ends. */
 export type Spawned = {

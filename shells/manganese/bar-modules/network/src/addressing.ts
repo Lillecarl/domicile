@@ -14,8 +14,7 @@ const ADDRESS: DetailOptions = { address: true, copyable: true };
 
 /** Each interface's addresses, by name; `undefined` until `ip` answers. */
 export type Addresses =
-  | Result<Map<string, Addressing>, SystemError>
-  | undefined;
+  Result<Map<string, Addressing>, SystemError> | undefined;
 
 /** The address and gateway rows for interface `name`, leaving out what is unknown. */
 export const addressRowsOf = (addresses: Addresses, name: string): Detail[] => {

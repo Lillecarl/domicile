@@ -59,10 +59,7 @@ const BOOKMARK = "electron application/bookmark";
 
 /** What a `ClipboardItem` holds of one type. */
 type ClipboardValue =
-  | string
-  | ClipboardBookmark
-  | Blob
-  | PromiseLike<Blob | string>;
+  string | ClipboardBookmark | Blob | PromiseLike<Blob | string>;
 
 /** Electron's `ClipboardItem`: one entry of the clipboard, by MIME type. */
 export class ClipboardItem {

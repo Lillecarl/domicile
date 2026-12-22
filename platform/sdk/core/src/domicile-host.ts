@@ -73,12 +73,7 @@ export type DomicileDownloadState = "in-progress" | "complete" | "failed";
  * asks to come to the front; "close" ends it and pauses the video.
  */
 export type DomicilePictureInPictureAction =
-  | "play"
-  | "pause"
-  | "previous-track"
-  | "next-track"
-  | "back-to-page"
-  | "close";
+  "play" | "pause" | "previous-track" | "next-track" | "back-to-page" | "close";
 
 /**
  * The desktop's light or dark theme.

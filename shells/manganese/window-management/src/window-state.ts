@@ -1447,8 +1447,7 @@ export const WindowAction = {
 };
 
 export type WindowAction =
-  | ReturnType<(typeof WindowAction)[keyof typeof WindowAction]>
-  | WindowActedOn;
+  ReturnType<(typeof WindowAction)[keyof typeof WindowAction]> | WindowActedOn;
 
 /**
  * A command on the focused window, {@link ON_A_WINDOW}, run on window `id`

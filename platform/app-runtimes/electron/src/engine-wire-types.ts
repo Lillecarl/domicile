@@ -7,10 +7,7 @@
 
 /** A cookie's SameSite, as Electron names it. */
 export type CookieSameSite =
-  | "unspecified"
-  | "no_restriction"
-  | "lax"
-  | "strict";
+  "unspecified" | "no_restriction" | "lax" | "strict";
 
 /** resolveHost's queryType. */
 export type DnsQueryType = "A" | "AAAA";
@@ -988,11 +985,7 @@ export type HostCacheUsage = "allowed" | "staleAllowed" | "disallowed";
 
 /** resolveHost's source. */
 export type HostResolverSource =
-  | "any"
-  | "system"
-  | "dns"
-  | "mdns"
-  | "localOnly";
+  "any" | "system" | "dns" | "mdns" | "localOnly";
 
 /** setImageAnimationPolicy's policy. */
 export type ImageAnimationPolicy = "animate" | "animate_once" | "no_animation";
@@ -1036,11 +1029,7 @@ export type MenuEntry = {
 
 /** What a menu entry is, as Electron's MenuItem type names it. */
 export type MenuItemType =
-  | "normal"
-  | "separator"
-  | "submenu"
-  | "checkbox"
-  | "radio";
+  "normal" | "separator" | "submenu" | "checkbox" | "radio";
 
 /** The kind of box dialog.showMessageBox asks for, which picks its icon. */
 export type MessageBoxType = "none" | "info" | "error" | "question" | "warning";
@@ -1064,8 +1053,7 @@ export type Node = {
 
 /** clearData's originMatchingMode. */
 export type OriginMatchingMode =
-  | "third-parties-included"
-  | "origin-in-all-contexts";
+  "third-parties-included" | "origin-in-all-contexts";
 
 /** A rectangle of a window's page, in its CSS pixels from its top left. */
 export type Rect = {
@@ -1080,9 +1068,7 @@ export type SecureDnsPolicy = "allow" | "disable";
 
 /** What webContents.stopFindInPage does with the match it found. */
 export type StopFindAction =
-  | "clear_selection"
-  | "keep_selection"
-  | "activate_selection";
+  "clear_selection" | "keep_selection" | "activate_selection";
 
 /** webContents.sendInputEvent's event. What a kind of event does not have is left out. */
 export type SyntheticInput = {

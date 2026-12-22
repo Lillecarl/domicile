@@ -90,10 +90,7 @@ export type FileChooserAnswer = {
 
 /** IPP's `orientation-requested`. */
 export type Orientation =
-  | "portrait"
-  | "landscape"
-  | "reverse_landscape"
-  | "reverse_portrait";
+  "portrait" | "landscape" | "reverse_landscape" | "reverse_portrait";
 
 /** Pages `first` to `last`, counted from 1, both included. */
 export type PageRange = {
@@ -256,9 +253,7 @@ export type ShotRect = {
 
 /** IPP's `sides`. */
 export type Sides =
-  | "one_sided"
-  | "two_sided_long_edge"
-  | "two_sided_short_edge";
+  "one_sided" | "two_sided_long_edge" | "two_sided_short_edge";
 
 /** Who draws a window. */
 export type WindowKind = "native" | "browser";

@@ -34,8 +34,7 @@ export type EngineDownloadState = IncomingDownloadUpdate["state"];
 const electronCanceled = "cancelled";
 
 type ElectronDownloadState =
-  | Exclude<EngineDownloadState, "canceled">
-  | typeof electronCanceled;
+  Exclude<EngineDownloadState, "canceled"> | typeof electronCanceled;
 
 const electronState = (state: EngineDownloadState): ElectronDownloadState => {
   switch (state) {

@@ -181,10 +181,7 @@ export type CursorThemeName = string | PerModeCursorThemes;
 
 /** How typing suppression selects touchpads and handles contacts. */
 export type DisableWhileTyping =
-  | "enabled"
-  | "disabled"
-  | "internal"
-  | "libinput";
+  "enabled" | "disabled" | "internal" | "libinput";
 
 /**
  * One display, described in the config rather than discovered.
@@ -319,10 +316,7 @@ export type DisplayPlacement = {
  * Renamed per variant because serde's kebab-case would write `rotate270`.
  */
 export type DisplayTransform =
-  | "normal"
-  | "rotate-90"
-  | "rotate-180"
-  | "rotate-270";
+  "normal" | "rotate-90" | "rotate-180" | "rotate-270";
 
 /**
  * Installed Electron apps that run on the desktop's engine instead of the

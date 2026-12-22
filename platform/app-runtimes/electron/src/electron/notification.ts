@@ -8,9 +8,7 @@ import { isAbsolute } from "node:path";
 
 /** A hint's D-Bus signature and value. */
 export type Hint =
-  | readonly ["s", string]
-  | readonly ["b", boolean]
-  | readonly ["y", number];
+  readonly ["s", string] | readonly ["b", boolean] | readonly ["y", number];
 
 /** One `Notify` call, as the spec orders its arguments. */
 export type NotifyCall = {

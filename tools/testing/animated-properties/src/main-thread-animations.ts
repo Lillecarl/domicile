@@ -3,6 +3,7 @@ import type {
   Expression,
   Node,
   ObjectExpression,
+  ObjectMethodProperty,
   ObjectProperty,
 } from "oxc-parser";
 import { parseSync } from "oxc-parser";
@@ -134,7 +135,9 @@ const propertiesOf = (root: Node): Visited[] => {
   return visited;
 };
 
-const keyName = (property: ObjectProperty): string | undefined => {
+const keyName = (
+  property: ObjectProperty | ObjectMethodProperty,
+): string | undefined => {
   const { key } = property;
   if (key.type === "Identifier") {
     return key.name;

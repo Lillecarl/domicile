@@ -22,13 +22,14 @@ import { useWindowPreview } from "./useWindowPreview";
  * Something a picker offers, and how its row shows it: `name` over
  * `detail`. `label` names it to a screen reader. `area` is where the frozen
  * desk shows it, if it does; `preview` is the window to draw when it does
- * not.
+ * not. `id` picks it, and is its own among everything offered.
  */
 export type Choice = {
   area: ShotRect | undefined;
   preview: PreviewedWindow | undefined;
   detail: string | undefined;
   icon: ReactNode;
+  id: string;
   label: string;
   name: string;
 };
@@ -60,9 +61,9 @@ type Props = {
   draggedPart?: ShotRect | undefined;
   /** Called with a part dragged over a window drawn alone. */
   onDragPart?: ((area: ShotRect) => void) | undefined;
-  onPick: (picked: number[]) => void;
-  /** The indexes, across every section, of the choices picked. */
-  picked: readonly number[];
+  onPick: (picked: string[]) => void;
+  /** The ids of the choices picked, the last one picked last. */
+  picked: readonly string[];
   /** Draws a window the desk does not show. */
   previewWindow: DrawPreview;
   sections: readonly ChoiceSection[];
@@ -92,16 +93,16 @@ export const SourcePicker = ({
   previewWindow,
   sections,
 }: Props) => {
-  const rows = numbered(sections, multiple);
+  const rows = rowsOf(sections, multiple);
   const choices = sections.flatMap((section) => section.choices);
   const last = dragged === undefined ? lastOf(choices, picked) : undefined;
   const hidden = last?.area === undefined ? last : undefined;
   const frame = useWindowPreview(hidden?.preview, previewWindow);
   const outlined: Outline[] =
     dragged === undefined
-      ? picked.flatMap((index) => {
-          const area = choices[index]?.area;
-          return area === undefined ? [] : [{ area, key: String(index) }];
+      ? picked.flatMap((id) => {
+          const area = choices.find((choice) => choice.id === id)?.area;
+          return area === undefined ? [] : [{ area, key: id }];
         })
       : [{ area: dragged, key: "dragged" }];
   return (
@@ -111,16 +112,14 @@ export const SourcePicker = ({
           <CheckboxGroup
             aria-label={label}
             className={listStyles}
-            onValueChange={(value) => {
-              onPick(value.map(Number));
-            }}
-            value={picked.map(String)}
+            onValueChange={onPick}
+            value={[...picked]}
           >
             {rows}
           </CheckboxGroup>
         ) : (
           // `null` is Base UI's "no radio checked".
-          <RadioGroup<number | null>
+          <RadioGroup<string | null>
             aria-label={label}
             className={listStyles}
             onValueChange={(value) => {
@@ -212,30 +211,20 @@ const Stage = ({
 /** The choice picked last, if any is. */
 const lastOf = (
   choices: readonly Choice[],
-  picked: readonly number[],
+  picked: readonly string[],
 ): Choice | undefined => {
-  const index = picked.at(-1);
-  return index === undefined ? undefined : choices[index];
+  const last = picked.at(-1);
+  return choices.find(({ id }) => id === last);
 };
 
-/** Each section's rows, numbered across the sections. */
-const numbered = (
+/** Each section's rows. */
+const rowsOf = (
   sections: readonly ChoiceSection[],
   multiple: boolean,
 ): ReactNode[] =>
-  sections.map((section, at) => {
-    const first = sections
-      .slice(0, at)
-      .reduce((count, { choices }) => count + choices.length, 0);
-    const rows = section.choices.map((choice, offset) => (
-      // Keyed by index: names repeat, as two untitled windows do, and the
-      // order is fixed.
-      <Row
-        choice={choice}
-        index={first + offset}
-        key={first + offset}
-        multiple={multiple}
-      />
+  sections.map((section) => {
+    const rows = section.choices.map((choice) => (
+      <Row choice={choice} key={choice.id} multiple={multiple} />
     ));
     return section.label === undefined
       ? rows
@@ -254,23 +243,15 @@ const numbered = (
         );
   });
 
-/** `choice`'s row, picking it as choice `index`. */
-const Row = ({
-  choice,
-  index,
-  multiple,
-}: {
-  choice: Choice;
-  index: number;
-  multiple: boolean;
-}) =>
+/** `choice`'s row, picking it by its id. */
+const Row = ({ choice, multiple }: { choice: Choice; multiple: boolean }) =>
   multiple ? (
     <CheckboxRow
       aria-label={choice.label}
       detail={choice.detail}
       icon={choice.icon}
       name={choice.name}
-      value={String(index)}
+      value={choice.id}
     />
   ) : (
     <RadioRow
@@ -278,7 +259,7 @@ const Row = ({
       detail={choice.detail}
       icon={choice.icon}
       name={choice.name}
-      value={index}
+      value={choice.id}
     />
   );
 

@@ -1500,6 +1500,51 @@ fn a_window_the_user_took_stays_theirs_after_they_leave_it() {
     );
 }
 
+/// The user working on in a window they took leaves the agent's input
+/// elsewhere alone: a click there, while the agent waits on the browser,
+/// refuses it nothing.
+#[test]
+fn the_users_next_click_in_a_window_they_took_stops_no_other_input() {
+    let compositor = Compositor::started_with(ONE_DISPLAY);
+    let mut desk = two_windows(&compositor);
+    let (_held, session) = an_agent_let_in(&compositor, &mut desk.chrome);
+    assert_eq!(
+        as_the_agent(&compositor, session, click_at(1100.0, 100.0)),
+        None
+    );
+    let other = desk.other.1.clone();
+    the_user_presses_in(&mut desk.chrome, &other);
+    told_seat(&mut desk.chrome, session, |seat| {
+        seat.taken == [other.clone()]
+    });
+
+    let socket = compositor.socket().to_path_buf();
+    let sent = std::thread::spawn(move || {
+        as_the_agent_on(
+            &socket,
+            session,
+            vec![EmulatedInput::PointTo { x: 900.0, y: 900.0 }],
+        )
+    });
+    let asked = desk
+        .chrome
+        .wait_for(|message| matches!(message, HostMessage::AgentInput { quiet: false, .. }))
+        .expect("the browser is asked");
+    let HostMessage::AgentInput { serial, .. } = asked else {
+        unreachable!("the wait matched on this variant")
+    };
+    the_user_presses_in(&mut desk.chrome, &other);
+    desk.chrome
+        .say(&ChromeMessage::AgentInputReached {
+            serial,
+            window: Some("7".to_string()),
+            refused: None,
+        })
+        .expect("the browser answers");
+
+    assert_eq!(sent.join().expect("the agent's call ends"), None);
+}
+
 /// The user focusing another window of the app an agent types in moves the
 /// agent's keyboard off it, but takes nothing: once the user moves on, the
 /// agent drives its window again.
@@ -1685,6 +1730,30 @@ fn a_window_an_agent_starts_is_held_by_it_from_the_start() {
         "the shell heard of the agent's window before it was held: {first:?}"
     );
 
+    assert_eq!(as_the_agent(&compositor, session, tap("a")), None);
+}
+
+/// A window an agent started takes its keyboard out of the browser's pages,
+/// so its next key goes to that window.
+#[test]
+fn a_window_an_agent_starts_takes_its_keyboard_from_the_pages() {
+    let compositor = Compositor::started_with(ONE_DISPLAY);
+    let mut desk = two_windows(&compositor);
+    let (_held, session) = an_agent_let_in(&compositor, &mut desk.chrome);
+    let refused = as_the_agent_over_pages(
+        &compositor,
+        &mut desk.chrome,
+        session,
+        click_at(900.0, 900.0),
+        2,
+        |_, _| Ok("7".to_string()),
+    );
+    assert_eq!(refused, None);
+    quietly_told(&mut desk.chrome);
+
+    assert_eq!(the_agent_starts(&compositor, session, "started"), None);
+
+    assert_eq!(quietly_told(&mut desk.chrome), AgentPageInput::Blur);
     assert_eq!(as_the_agent(&compositor, session, tap("a")), None);
 }
 

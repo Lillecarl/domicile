@@ -40,7 +40,7 @@ describe("applyShellTheme", () => {
           tabRail: "#222222",
         },
       },
-      { colors: { background: "#111111" } },
+      { colors: { background: { base: "#111111" } } },
       () => undefined,
     );
 
@@ -50,6 +50,7 @@ describe("applyShellTheme", () => {
     });
     expect(setUnder("[data-theme=light]")).toEqual({
       [property("colors.background")]: "#ffffff",
+      [property("colors.tabRail")]: "#222222",
     });
   });
 

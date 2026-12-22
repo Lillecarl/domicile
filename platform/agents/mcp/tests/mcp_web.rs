@@ -1,15 +1,17 @@
 //! Tests for the desk's side of the relay: an agent's TLS connection to the
 //! desk's address reaches the HTTP server on the desk, through the relay.
 
-use std::io::{Read, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::Arc;
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use domicile_mcp::web::{dial, serve, server_config, Certificates};
-use domicile_relay::Relay;
+use domicile_mcp::web::{
+    dial, reach, retry_now, serve, server_config, Certificates, Reach, WebStatus,
+};
+use domicile_relay::{Relay, RelaySays};
 use rustls::pki_types::ServerName;
 use rustls::{ClientConfig, ClientConnection, RootCertStore, StreamOwned};
 
@@ -159,4 +161,149 @@ fn quickest(mut exchange: impl FnMut()) -> Duration {
         })
         .min()
         .unwrap()
+}
+
+/// How long a test waits for something before failing.
+const PATIENCE: Duration = Duration::from_secs(10);
+
+/// The desk's address at [`answered`]'s relay.
+const HOST: &str = "desk.relay.example";
+
+/// Answers the desk that dials `relay` next, whatever its key. The relay hangs
+/// up when what this returns drops.
+fn answered(relay: &TcpListener) -> TcpStream {
+    let (mut stream, _) = relay.accept().unwrap();
+    let mut desk = BufReader::new(stream.try_clone().unwrap());
+    for says in [
+        RelaySays::Challenge {
+            challenge: "00".into(),
+        },
+        RelaySays::Welcome { host: HOST.into() },
+    ] {
+        desk.read_line(&mut String::new()).unwrap();
+        writeln!(stream, "{}", serde_json::to_string(&says).unwrap()).unwrap();
+    }
+    stream
+}
+
+/// Waits for the desk's status at `path` to be one `wanted` accepts.
+fn status_when(path: &std::path::Path, wanted: impl Fn(&WebStatus) -> bool) -> WebStatus {
+    let deadline = Instant::now() + PATIENCE;
+    loop {
+        let status = WebStatus::load(path);
+        match status {
+            Some(status) if wanted(&status) => return status,
+            _ => assert!(Instant::now() < deadline, "the status is {status:?}"),
+        }
+        thread::sleep(Duration::from_millis(10));
+    }
+}
+
+/// How to reach a desk that keeps its things in `home`, through `relay`. Its
+/// certificates come from an authority that hangs up on each request, which
+/// is counted.
+fn reaching(home: &std::path::Path, relay: &TcpListener) -> (Reach, Arc<AtomicU8>) {
+    let authority = TcpListener::bind("127.0.0.1:0").unwrap();
+    let directory = format!("http://{}/directory", authority.local_addr().unwrap());
+    let asked = Arc::new(AtomicU8::new(0));
+    let counted = Arc::clone(&asked);
+    thread::spawn(move || {
+        for stream in authority.incoming() {
+            drop(stream.unwrap());
+            counted.fetch_add(1, Ordering::SeqCst);
+        }
+    });
+    let reach = Reach {
+        relay: relay.local_addr().unwrap().to_string(),
+        state: Some(home.join("state/relay.json")),
+        directory,
+        local: local(),
+        clock: Arc::new(|| 2000),
+        status: Some(home.join("run/web-agents.json")),
+    };
+    (reach, asked)
+}
+
+#[test]
+fn a_desk_with_a_kept_certificate_is_ready_at_once_and_dials_again_when_the_relay_hangs_up() {
+    let home = tempfile::tempdir().unwrap();
+    let relay = TcpListener::bind("127.0.0.1:0").unwrap();
+    let (reaches, asked) = reaching(home.path(), &relay);
+    let state = reaches.state.clone().unwrap();
+    let status = reaches.status.clone().unwrap();
+    let made = rcgen::generate_simple_self_signed(vec![HOST.into()]).unwrap();
+    let kept = serde_json::json!({
+        "seed": "09".repeat(32),
+        "certificate": {
+            "host": HOST,
+            "chain_pem": made.cert.pem(),
+            "key_pem": made.signing_key.serialize_pem(),
+            "issued_ms": 1000,
+        },
+    });
+    std::fs::create_dir_all(state.parent().unwrap()).unwrap();
+    std::fs::write(&state, kept.to_string()).unwrap();
+
+    let desk = thread::spawn(move || reach(reaches).unwrap());
+    let control = answered(&relay);
+    assert_eq!(desk.join().unwrap(), HOST);
+    let reached = WebStatus {
+        address: Some(format!("https://{HOST}/mcp")),
+        ready: true,
+        problem: None,
+    };
+    assert_eq!(WebStatus::load(&status), Some(reached.clone()));
+
+    drop(control);
+    let lost = status_when(&status, |status| status.problem.is_some());
+    assert_eq!(
+        lost,
+        WebStatus {
+            problem: Some("Lost the relay; reconnecting".into()),
+            ..reached.clone()
+        }
+    );
+    let _control = answered(&relay);
+    assert_eq!(
+        status_when(&status, |status| status.problem.is_none()),
+        reached
+    );
+    assert_eq!(
+        asked.load(Ordering::SeqCst),
+        0,
+        "a certificate that is not due is not renewed"
+    );
+}
+
+#[test]
+fn a_desk_that_gets_no_certificate_says_so_keeps_its_key_and_tries_again_when_asked() {
+    let home = tempfile::tempdir().unwrap();
+    let relay = TcpListener::bind("127.0.0.1:0").unwrap();
+    let (reaches, asked) = reaching(home.path(), &relay);
+    let state = reaches.state.clone().unwrap();
+    let status = reaches.status.clone().unwrap();
+
+    let desk = thread::spawn(move || reach(reaches).unwrap());
+    let _control = answered(&relay);
+    desk.join().unwrap();
+
+    let failed = status_when(&status, |status| status.problem.is_some());
+    assert!(!failed.ready);
+    let problem = failed.problem.unwrap();
+    assert!(
+        problem.starts_with("Couldn't get a certificate, trying again in 2 minutes: "),
+        "{problem}"
+    );
+    // Its address is named for its key, so a restart must find the same one.
+    let kept: serde_json::Value = serde_json::from_slice(&std::fs::read(&state).unwrap()).unwrap();
+    assert_eq!(kept["seed"].as_str().unwrap().len(), 64);
+    assert!(kept["account"].is_string());
+
+    let before = asked.load(Ordering::SeqCst);
+    retry_now(&status).unwrap();
+    let deadline = Instant::now() + PATIENCE;
+    while asked.load(Ordering::SeqCst) == before {
+        assert!(Instant::now() < deadline, "it never asked again");
+        thread::sleep(Duration::from_millis(10));
+    }
 }

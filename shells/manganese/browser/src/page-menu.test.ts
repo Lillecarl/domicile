@@ -449,6 +449,71 @@ describe("choosePageCommand", () => {
     ]);
   });
 
+  it("goes through the history and reloads as the window's buttons do", () => {
+    const browsed: BrowserCommand[] = [];
+    const window = {
+      browse: (command: BrowserCommand) => {
+        browsed.push(command);
+      },
+      openWindow: () => undefined,
+    };
+    choosePageCommand({ command: PageMenuCommand.Back }, plain(), window);
+    choosePageCommand({ command: PageMenuCommand.Forward }, plain(), window);
+    choosePageCommand({ command: PageMenuCommand.Reload }, plain(), window);
+    expect(browsed).toEqual([
+      BrowserCommand.Back,
+      BrowserCommand.Forward,
+      BrowserCommand.Reload,
+    ]);
+  });
+
+  it("opens an image itself in a window, not the link around it", () => {
+    const opened: string[] = [];
+    choosePageCommand(
+      { command: PageMenuCommand.OpenMedia },
+      plain({
+        link: "https://example.com/page",
+        source: "https://example.com/cat.png",
+      }),
+      {
+        browse: () => undefined,
+        openWindow: (url) => {
+          opened.push(url);
+        },
+      },
+    );
+    expect(opened).toEqual(["https://example.com/cat.png"]);
+  });
+
+  it.each([
+    [PageMenuCommand.SaveLinkAs, "save-link-as"],
+    [PageMenuCommand.CopyLinkAddress, "copy-link-address"],
+    [PageMenuCommand.SaveMediaAs, "save-media-as"],
+    [PageMenuCommand.CopyImage, "copy-image"],
+    [PageMenuCommand.CopyMediaAddress, "copy-media-address"],
+    [PageMenuCommand.Undo, "undo"],
+    [PageMenuCommand.Redo, "redo"],
+    [PageMenuCommand.Cut, "cut"],
+    [PageMenuCommand.Copy, "copy"],
+    [PageMenuCommand.Paste, "paste"],
+    [PageMenuCommand.PasteAsPlainText, "paste-and-match-style"],
+    [PageMenuCommand.Delete, "delete"],
+    [PageMenuCommand.SelectAll, "select-all"],
+    [PageMenuCommand.Inspect, "inspect"],
+  ] as const)("hands %p to the browser as `%s`", (command, action) => {
+    const ran: string[] = [];
+    choosePageCommand(
+      { command },
+      plain({
+        run: (asked) => {
+          ran.push(asked);
+        },
+      }),
+      { browse: () => undefined, openWindow: () => undefined },
+    );
+    expect(ran).toEqual([action]);
+  });
+
   it("asks the browser for picture-in-picture", async () => {
     const ran = await new Promise<string>((resolve) => {
       choosePageCommand(

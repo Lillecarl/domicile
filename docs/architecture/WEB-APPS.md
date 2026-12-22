@@ -43,8 +43,9 @@ browser.openApp(url, { id: "gmail:me@example.com", reuse: AppReuse.Navigate })
   the app's own view, such as a mail beside Gmail's inbox list.
 
 - **An app window** is a browser window with `isApp` set. It shares the
-  profile, extensions and site permissions of every other window. Its visits
-  stay out of the history ([HISTORY.md](/docs/HISTORY.md)).
+  profile, extensions and site permissions of every other window, and asks for
+  a permission over its page. Its visits stay out of the history
+  ([HISTORY.md](/docs/HISTORY.md)).
 - **Its page's new windows** (`target="_blank"`, `window.open`) are browser
   windows, as a link out of a Chrome app opens in the browser.
 - **Settings and History** are app modules, which open in app windows too

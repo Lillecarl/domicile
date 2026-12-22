@@ -6,8 +6,11 @@ the desktop's engine instead of the Electron it bundles. Design:
 
 ## Usage
 
+`domicile open --electron` runs it, on the engine's own Node
+([`distro/electron-host`](/distro/electron-host)):
+
 ```sh
-bun platform/app-runtimes/electron/src/main.ts /usr/lib/claude-desktop/resources [app arguments…]
+electron-host /usr/lib/claude-desktop/resources [app arguments…]
 ```
 
 1. Mirrors the install's `resources/` under
@@ -21,10 +24,9 @@ bun platform/app-runtimes/electron/src/main.ts /usr/lib/claude-desktop/resources
 
 ## What the stand-in covers
 
-- `app`: name, version, `getAppPath`, `getPath`/`setPath` (`src/paths.ts`,
-  XDG directories), `whenReady`, `quit`, `exit`, `commandLine` switches.
-
-Anything else is missing, so an app that uses it fails loudly.
+Electron's main-process modules, one file each in `src/electron/`: windows and
+views, IPC, menus, dialogs, sessions, notifications, the tray and more. What is
+missing or differs: [ELECTRON-APPS.md](/docs/architecture/ELECTRON-APPS.md).
 
 ## Testing
 

@@ -176,7 +176,8 @@ const KeymapCard = ({ editor, index, keymap }: KeymapCardProps) => {
           <Button
             beforeIcon={<TrashIcon size={14} />}
             onClick={() => {
-              const [only, ...more] = written.filter((_, at) => at !== index);
+              const left = written.toSpliced(index, 1);
+              const [only, ...more] = left;
               if (only !== undefined && more.length === 0) {
                 // One keymap is the plain keyboard: nothing to switch to.
                 set(
@@ -186,7 +187,7 @@ const KeymapCard = ({ editor, index, keymap }: KeymapCardProps) => {
                   ),
                 );
               } else {
-                set(path, undefined);
+                set(["input", "keyboard", "keymaps"], left);
               }
             }}
             size="sm"

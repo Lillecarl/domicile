@@ -37,7 +37,7 @@ Browser address bars use the same rule.
 ## Sources
 
 - **Applications**: the compositor reads desktop entries and icons for
-  `@domicile-desktop/system-apps` (`domicile.apps`, `launcher/app-search.ts`).
+  `@domicile-desktop/system-apps` (`domicile.apps`, `src/app-search.ts`).
   Icons come from `theme.icon_theme`, then `hicolor`. Entries are read while the launcher is closed, so rows
   don't shift when it opens; typing searches that list.
 - **Bookmarks**: open as a page. The icon is the one the page named when last
@@ -47,11 +47,11 @@ Browser address bars use the same rule.
 
 ## Opening a file
 
-- **Enter** runs `xdg-open` on the file (`window-management/open-command.ts`).
+- **Enter** runs `xdg-open` on the file (`shells/manganese/window-management/src/open-command.ts`).
   In a desktop that is `domicile open`, which opens it as a terminal or an
   app would: see [docs/LAUNCHER.md](../../../../docs/LAUNCHER.md#opening-files).
 - **Shift+Enter** asks which to open it with, in the AppChooser portal's dialog
-  (`launcher/OpenWith.tsx`). Shift+Enter on any other row acts as Enter.
+  (`src/OpenWith.tsx`). Shift+Enter on any other row acts as Enter.
 - The dialog lists what `domicile.apps.openers(path)` offers, which the
   compositor reads with `domicile_xdg::opening`, as `domicile open` does.
   First is the app Enter would open it with, even a `NoDisplay` one, so the

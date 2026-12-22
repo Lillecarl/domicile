@@ -113,4 +113,51 @@ describe("PageProblem", () => {
 
     expect(answers).toStrictEqual(["reload"]);
   });
+
+  it("says a page ran out of memory, not that it crashed", () => {
+    show({ kind: "gone", reason: "oom" }, []);
+
+    expect(
+      screen.getByRole("heading", { name: "This page ran out of memory" }),
+    ).toBeTruthy();
+  });
+
+  it("puts Continue anyway behind Details for a page Safe Browsing stopped", async () => {
+    const answers: string[] = [];
+    show(failure("warning", { canProceed: true }), answers);
+
+    expect(
+      screen.getByRole("heading", { name: "example.invalid may not be safe" }),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: "Continue anyway" }),
+    ).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Details" }));
+    expect(
+      screen.getByText("Only continue if you trust this site."),
+    ).toBeTruthy();
+    await userEvent.click(
+      screen.getByRole("button", { name: "Continue anyway" }),
+    );
+
+    expect(answers).toStrictEqual(["proceed"]);
+  });
+
+  it.each([
+    ["ERR_CONNECTION_REFUSED", "example.invalid refused to connect."],
+    ["ERR_CONNECTION_TIMED_OUT", "example.invalid took too long to respond."],
+    ["ERR_TIMED_OUT", "example.invalid took too long to respond."],
+    [
+      "ERR_TOO_MANY_REDIRECTS",
+      "example.invalid sent the browser around in circles.",
+    ],
+    ["ERR_FILE_NOT_FOUND", "It may have been moved, renamed or deleted."],
+    ["ERR_BLOCKED_BY_CLIENT", "It can't be opened here."],
+    ["ERR_BLOCKED_BY_ADMINISTRATOR", "It can't be opened here."],
+    ["ERR_SOMETHING_NEW", "Something went wrong reaching it."],
+  ])("explains %s", (error, message) => {
+    show(failure("network", { error }), []);
+
+    expect(screen.getByText(message)).toBeTruthy();
+  });
 });

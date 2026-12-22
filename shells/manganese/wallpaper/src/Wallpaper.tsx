@@ -69,6 +69,9 @@ type Props = {
   theme: Theme;
 };
 
+/** No theme, before any photograph has loaded or is late. */
+const NEITHER: Readonly<Record<Theme, boolean>> = { dark: false, light: false };
+
 /** Each rotation's first step. */
 const STARTS: Readonly<Record<Theme, number>> = { dark: 0, light: 0 };
 
@@ -108,17 +111,24 @@ export const Wallpaper = ({
   const [settled, setSettled] = useState(true);
   // Whether a minute has passed since the last step.
   const [due, setDue] = useState(false);
-  // Whether the photograph from the repository shows: once the first
-  // photographs are late or one fails.
-  const [fallback, setFallback] = useState(false);
-  const showFallback = () => {
-    setFallback(true);
+  // Whether each theme's photograph from the repository shows: once its first
+  // photographs are late, or any photograph fails.
+  const [fallbacks, setFallbacks] = useState(NEITHER);
+  const showFallbacks = () => {
+    setFallbacks({ dark: true, light: true });
   };
-  // Whether a photograph has loaded, so none is late.
-  const [anyLoaded, setAnyLoaded] = useState(false);
-  const photoLoaded = () => {
-    setAnyLoaded(true);
+  // Whether each theme has loaded a photograph, so none of its is late.
+  const [loaded, setLoaded] = useState(NEITHER);
+  const photoLoaded = (of: Theme) => {
+    setLoaded((previous) => ({ ...previous, [of]: true }));
   };
+  // An effect event, so a photograph loading does not restart the delay.
+  const showLateFallbacks = useEffectEvent(() => {
+    setFallbacks((previous) => ({
+      dark: previous.dark || !loaded.dark,
+      light: previous.light || !loaded.light,
+    }));
+  });
   // An effect event, so a theme switch does not advance the hidden rotation.
   const advance = useEffectEvent(() => {
     setSteps((previous) => ({ ...previous, [theme]: previous[theme] + 1 }));
@@ -140,16 +150,13 @@ export const Wallpaper = ({
   }, [resting]);
 
   useEffect(() => {
-    if (anyLoaded) {
-      return;
-    }
     const timer = setTimeout(() => {
-      setFallback(true);
+      showLateFallbacks();
     }, FALLBACK_DELAY_MS);
     return () => {
       clearTimeout(timer);
     };
-  }, [anyLoaded]);
+  }, []);
 
   useEffect(() => {
     if (due && !held) {
@@ -175,9 +182,9 @@ export const Wallpaper = ({
         // The whole page until the host describes the screens, so the
         // desktop is not blank while it starts.
         <ScreenWallpaper
-          fallback={fallback}
+          fallbacks={fallbacks}
           files={files}
-          onPhotoError={showFallback}
+          onPhotoError={showFallbacks}
           onPhotoShown={photoLoaded}
           order={order}
           photos={photos}
@@ -192,10 +199,10 @@ export const Wallpaper = ({
       ) : (
         displays.map(({ name, size }) => (
           <ScreenWallpaper
-            fallback={fallback}
+            fallbacks={fallbacks}
             files={files}
             key={name}
-            onPhotoError={showFallback}
+            onPhotoError={showFallbacks}
             onPhotoShown={photoLoaded}
             order={order}
             photos={photos}
@@ -214,14 +221,14 @@ export const Wallpaper = ({
 };
 
 type RotationProps = {
-  /** Whether the photograph from the repository shows. */
-  fallback: boolean;
+  /** Whether each theme's photograph from the repository shows. */
+  fallbacks: Readonly<Record<Theme, boolean>>;
   /** Reads the photographs given by path. */
   files: FileCalls;
   /** Called when a photograph fails to load. */
   onPhotoError: () => void;
-  /** Called when a photograph has loaded. */
-  onPhotoShown: () => void;
+  /** Called when a photograph of a theme has loaded. */
+  onPhotoShown: (theme: Theme) => void;
   /** The order each pass shows the photographs in. */
   order: Order;
   /** Each theme's photographs. */
@@ -267,10 +274,10 @@ const ScreenWallpaper = ({
 
 /**
  * Both themes' photographs at their steps, over each theme's photograph from
- * the repository once `fallback`.
+ * the repository once its `fallbacks`.
  */
 const Rotation = ({
-  fallback,
+  fallbacks,
   files,
   onPhotoError,
   onPhotoShown,
@@ -295,7 +302,7 @@ const Rotation = ({
         <img
           alt=""
           className={layerStyles}
-          data-wallpaper={fallback ? Layer.Fallback : Layer.Waiting}
+          data-wallpaper={fallbacks[theme] ? Layer.Fallback : Layer.Waiting}
           src={WALLPAPER_FALLBACKS[theme]}
         />
         {mountedSteps(
@@ -310,7 +317,9 @@ const Rotation = ({
             key={step}
             layer={layerOf(step, steps[theme], settled || theme !== shown)}
             onError={onPhotoError}
-            onShown={onPhotoShown}
+            onShown={() => {
+              onPhotoShown(theme);
+            }}
             photo={photoAt(order, photos[theme], step)}
             sizes={sizes}
           />

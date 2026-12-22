@@ -86,6 +86,24 @@ describe(MarkupLayer, () => {
     ]);
   });
 
+  it("keeps the text typed when another place is clicked, and types there next", async () => {
+    const { drawn, surface } = layer(Tool.Text);
+    drag(surface, [5, 10], [5, 10]);
+    await userEvent.type(screen.getByRole("textbox", { name: "Text" }), "one");
+    drag(surface, [50, 25], [50, 25]);
+    expect(drawn).toStrictEqual([
+      Marks.Text([20, 40], "one", "red", TEXT_SIZE * 2),
+    ]);
+    await userEvent.type(
+      screen.getByRole("textbox", { name: "Text" }),
+      "two{Enter}",
+    );
+    expect(drawn).toStrictEqual([
+      Marks.Text([20, 40], "one", "red", TEXT_SIZE * 2),
+      Marks.Text([110, 70], "two", "red", TEXT_SIZE * 2),
+    ]);
+  });
+
   it("drops the text typed at Escape", async () => {
     const { drawn, surface } = layer(Tool.Text);
     drag(surface, [5, 10], [5, 10]);

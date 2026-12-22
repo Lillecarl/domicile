@@ -742,19 +742,21 @@ impl DomicileCompositor {
     pub fn the_person_acts_in(&mut self, surface: &WlSurface) {
         self.agent_seats.users_pointer_passes = None;
         // Any agent holding the window loses it until the user gives it back:
-        // one it typed or pointed in, or only used, by ref or before.
+        // one it typed or pointed in, or only used, by ref or before. One it
+        // lost already has no input there to stop.
         let users = self.window_of(surface);
         let holders: Vec<u32> = users.as_ref().map_or_else(Vec::new, |users| {
             self.agent_seats
                 .seats
                 .iter()
                 .filter(|(_, agent)| {
-                    agent.used.contains(users)
-                        || agent.typing_in.as_ref() == Some(users)
-                        || agent
-                            .pointing_at
-                            .as_deref()
-                            .is_some_and(|on| self.window_named(on) == *users)
+                    !agent.taken.contains(users)
+                        && (agent.used.contains(users)
+                            || agent.typing_in.as_ref() == Some(users)
+                            || agent
+                                .pointing_at
+                                .as_deref()
+                                .is_some_and(|on| self.window_named(on) == *users))
                 })
                 .map(|(session, _)| *session)
                 .collect()
@@ -1405,8 +1407,14 @@ impl DomicileCompositor {
         };
         self.taken_said_as(window, Some(said))?;
         self.someone_else_holds(session, &surface, true)?;
+        self.agents_keyboard_enters(session, window, surface);
+        Ok(())
+    }
+
+    /// Agent `session`'s keyboard goes into native window `window`, whose
+    /// surface is `surface`, and out of the browser's pages.
+    fn agents_keyboard_enters(&mut self, session: u32, window: &str, surface: WlSurface) {
         if self.agent_seats.mine(session).typing_in_pages {
-            // Out of the browser's pages, into a native window.
             self.agent_asks_the_browser(session, AgentPageInput::Blur, true);
             self.agent_seats.mine(session).typing_in_pages = false;
         }
@@ -1414,7 +1422,6 @@ impl DomicileCompositor {
         keyboard.set_focus(self, Some(surface), SERIAL_COUNTER.next_serial());
         self.agent_seats.mine(session).typing_in = Some(window.to_string());
         self.agent_seats.used(session, window.to_string());
-        Ok(())
     }
 
     /// Agent `session` acts on window `window` by ref: its seat holds it,
@@ -1510,10 +1517,7 @@ impl DomicileCompositor {
             return;
         }
         debug!(session, app_id, "a window an agent started is held by it");
-        let (keyboard, _) = self.agent_seats.mine(session).devices();
-        keyboard.set_focus(self, Some(surface.clone()), SERIAL_COUNTER.next_serial());
-        self.agent_seats.mine(session).typing_in = Some(app_id.to_string());
-        self.agent_seats.used(session, app_id.to_string());
+        self.agents_keyboard_enters(session, app_id, surface.clone());
         self.tell_the_chromes_the_seats(false);
     }
 

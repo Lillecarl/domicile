@@ -293,11 +293,15 @@ const conditionsOf = (
   );
 };
 
-/** `over` set over `under`, condition by condition. */
+/** `over` set over `under`, condition by condition; a string sets them all. */
 const merged = (under: ThemeValue, over: ThemeValue): ThemeValue => {
-  const below = expanded(under);
-  const above = expanded(over);
-  return { ...below, ...above, _light: { ...below._light, ...above._light } };
+  if (typeof over === "string") {
+    return over;
+  } else {
+    const below = expanded(under);
+    const above = expanded(over);
+    return { ...below, ...above, _light: { ...below._light, ...above._light } };
+  }
 };
 
 type Expanded = {
@@ -309,10 +313,13 @@ type Expanded = {
   };
 };
 
-/** `value` with a string for every condition, or the light theme, as `base`. */
+/**
+ * `value` with a string as each theme's `base`, which holds under high
+ * contrast too, and a string for the light theme as its `base`.
+ */
 const expanded = (value: ThemeValue): Expanded => {
   if (typeof value === "string") {
-    return { base: value };
+    return { _light: { base: value }, base: value };
   } else {
     const { _light, ...rest } = value;
     return _light === undefined

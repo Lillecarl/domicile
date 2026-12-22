@@ -288,9 +288,10 @@ A shell can be Rust, or any language that compiles to WebAssembly.
 - `FakeDomicileHost` (`./fake-host`), a desktop for your tests
 - types and event names for `<app>` and `<webview>`
 
-Versions are `0.0.0-alpha-<sha>`, one per `main` commit, under the `next`
-dist-tag; there is no semver release yet. Depend on the exact version whose `<sha>` matches the Domicile commit
-you run, as the example does.
+Each Domicile release publishes a semver version, under the `latest`
+dist-tag. Each `main` commit publishes `0.0.0-alpha-<sha>`, under `next`: if you
+run Domicile from a commit, depend on the exact version whose `<sha>` matches
+it.
 
 The desktop `Shell` is handed is the API; the SDK is its types plus helpers.
 The engine builds it from the SDK's own `src/desktop/` over the host its IDL

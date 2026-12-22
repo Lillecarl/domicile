@@ -35,6 +35,8 @@ export type Ticket = {
   parent: number | null;
   blocked: boolean;
   contents: Content[];
+  /** What a ticket waiting on the maintainer needs from them, from its body's "Needs from the maintainer:" line. */
+  ask?: string;
   /** Drawn for a closed sub-issue, which the pool doesn't list. */
   done?: boolean;
 };

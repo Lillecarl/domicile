@@ -2,8 +2,15 @@
 
 Checks that need a machine with a lit panel. No agent or CI runner here has
 one: `crux` has a GPU but no panel, and the container has no `/dev/dri`. Each
-check is one run with a log line to look for. Run with `--vmodule=drm*=1` to
-see the `configuring N display(s)` lines.
+check is one run with a log line to look for.
+
+Logs hold errors alone by default, so most of these lines need more:
+
+- `domicile set-log-level debug`, in a terminal on the desktop, for everything
+  after it. It holds across an engine or compositor restart.
+- For lines from the start, such as with several monitors, start the desktop
+  with
+  `RUST_LOG=warn,domicile_compositor=debug DOMICILE_ENGINE_ARGS='--log-level=0 --vmodule=drm*=1'`.
 
 ## Touchpad gestures
 
@@ -118,9 +125,9 @@ On a tty, set `theme.cursor_hide_after_ms = 1000` and
 - Hover kept while hidden: a link under the pointer stays underlined, and a
   tooltip stays open.
 
-If it shows when it should not, or stops hiding, run with
-`--log-level=0 --vmodule=*pointer_hiding*=1` (`domicile-launch` runs the engine
-at `--log-level=2`, which drops them). Each hide logs `hiding the pointer`. A hide
+If it shows when it should not, or stops hiding, start the desktop with
+`DOMICILE_ENGINE_ARGS='--log-level=0 --vmodule=*pointer_hiding*=1'`. Each hide
+logs `hiding the pointer`. A hide
 the cursor client did not apply logs `kept the pointer shown`. Each input that
 brings the pointer back logs its event name, device and flags. A held button
 that blocks hiding logs `no pause while buttons ... are held`.
@@ -137,7 +144,7 @@ such as GNOME Boxes after clicking into the guest. Expect:
   game stops turning.
 - Coming back to the window locks it again.
 
-With the compositor at `--log-level debug`, a lock logs `pointer constraint
+After `domicile set-log-level debug`, a lock logs `pointer constraint
 offered -> Host` then `pointer constrained`, and letting go logs `pointer let
 go`.
 

@@ -135,8 +135,8 @@ Each rule matches the window's app id and title, as regular expressions.
 
 ## Overview
 
-Meta+O, a four-finger pinch in or swipe up, or the button left of the workspaces in the
-bar shows each monitor's workspaces side by side, with their windows: the
+Meta tapped alone, Meta+O, a four-finger pinch in or swipe up, or the button left
+of the workspaces in the bar shows each monitor's workspaces side by side, with their windows: the
 ones that have windows, and the one shown.
 
 - Click a workspace to go there, or a window to go to it.

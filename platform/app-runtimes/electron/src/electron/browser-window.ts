@@ -92,6 +92,10 @@ type ZoomMode = (typeof ZOOM_MODES)[number];
 /** webContents.findInPage's options, as Electron's. */
 export type FindOptions = {
   readonly forward?: boolean | undefined;
+  /**
+   * Whether to start a new search, or go on to the last one's next match.
+   * Electron's docs give the default as false, but its code's is true.
+   */
   readonly findNext?: boolean | undefined;
   readonly matchCase?: boolean | undefined;
 };
@@ -872,14 +876,14 @@ export const createBrowserWindow = <Menu extends EventEmitter>(
      */
     readonly findInPage = (
       text: string,
-      { findNext = false, forward = true, matchCase = false }: FindOptions = {},
+      { findNext = true, forward = true, matchCase = false }: FindOptions = {},
     ) => {
       if (text === "") {
         throw new Error("Must provide a non-empty search content");
       }
       this.#lastFind += 1;
       this.#toPage({
-        find_next: findNext,
+        find_next: !findNext,
         forward,
         match_case: matchCase,
         request: this.#lastFind,

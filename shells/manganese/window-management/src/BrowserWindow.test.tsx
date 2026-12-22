@@ -20,9 +20,11 @@ import {
   WEBVIEW_PAGE_FAILURE_CHANGE_EVENT,
   WEBVIEW_PAGE_FULLSCREEN_CHANGE_EVENT,
   WEBVIEW_PERMISSION_REQUEST_EVENT,
+  WEBVIEW_PICKER_EVENT,
   WEBVIEW_PROMPT_EVENT,
   WEBVIEW_SIGN_IN_EVENT,
   WEBVIEW_SITE_PERMISSIONS_CHANGE_EVENT,
+  WEBVIEW_SITE_PRIVACY_CHANGE_EVENT,
   WEBVIEW_TARGET_URL_CHANGE_EVENT,
   WEBVIEW_ZOOM_CHANGE_EVENT,
   WEBVIEW_ZOOM_OUT_REQUEST_EVENT,
@@ -31,6 +33,7 @@ import {
   fakeDesktop,
   installedApp,
 } from "@domicile-desktop/system-apps/fake-desktop";
+import { spyOnConsoleError } from "@domicile-desktop/test-support/console-error";
 import { loadEmittedStylesheet } from "@domicile-desktop/test-support/emitted-stylesheet";
 import {
   onElement,
@@ -45,6 +48,7 @@ import {
   within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { ComponentProps } from "react";
 import { css } from "../styled-system/css";
 import { BrowserWindow } from "./BrowserWindow";
 import { CROSSING } from "./placement";
@@ -2118,9 +2122,15 @@ describe("BrowserWindow", () => {
 
   // The engine sends what was under a right click; the window draws the menu.
   describe("site permissions", () => {
-    const renderWindow = () =>
+    const renderWindow = (
+      kind: Pick<
+        ComponentProps<typeof BrowserWindow>,
+        "isApp" | "isPrivate" | "popupWindow"
+      > = {},
+    ) =>
       render(
         <BrowserWindow
+          {...kind}
           behindPanel={false}
           clickThrough={false}
           covered={false}
@@ -2144,11 +2154,13 @@ describe("BrowserWindow", () => {
         />,
       );
 
-    it("answers the page's request from the panel it opens", async () => {
-      const answers: string[] = [];
-      const { container } = renderWindow();
+    /** Fires a camera request from the page, recording its answers. */
+    const asksForTheCamera = (
+      element: HTMLWebViewElement,
+      answers: string[],
+    ): void => {
       fireEvent(
-        view(container),
+        element,
         Object.assign(
           new Event(WEBVIEW_PERMISSION_REQUEST_EVENT, { cancelable: true }),
           {
@@ -2162,12 +2174,65 @@ describe("BrowserWindow", () => {
           },
         ),
       );
+    };
 
+    it("answers the page's request from the panel it opens", async () => {
+      const answers: string[] = [];
+      const { container } = renderWindow();
+      asksForTheCamera(view(container), answers);
+
+      // One prompt: the panel's, and none over the page.
       await userEvent.click(
         await screen.findByRole("button", { name: "Allow" }),
       );
 
       expect(answers).toStrictEqual(["allow"]);
+    });
+
+    // With no address bar there is no panel, and the page waited forever.
+    it.each([
+      ["an app window", { isApp: true }],
+      ["an extension's popup window", { popupWindow: 7 }],
+    ])("answers the page's request over the page in %s", async (_, kind) => {
+      const answers: string[] = [];
+      const { container } = renderWindow(kind);
+      asksForTheCamera(view(container), answers);
+
+      const request = screen.getByRole("region", { name: "Request" });
+      expect(request).toHaveTextContent("example.com wants to use");
+      await userEvent.click(
+        within(request).getByRole("button", { name: "Allow" }),
+      );
+
+      expect(answers).toStrictEqual(["allow"]);
+      expect(screen.queryByRole("region", { name: "Request" })).toBeNull();
+    });
+
+    it("answers a fullscreen page's request over the page", async () => {
+      const answers: string[] = [];
+      const { container } = renderWindow();
+      Object.defineProperty(view(container), "pageFullscreen", { value: true });
+      fireEvent(
+        view(container),
+        new Event(WEBVIEW_PAGE_FULLSCREEN_CHANGE_EVENT),
+      );
+      asksForTheCamera(view(container), answers);
+
+      await userEvent.click(screen.getByRole("button", { name: "Allow" }));
+
+      expect(answers).toStrictEqual(["allow"]);
+    });
+
+    // An agent's screenshot and snapshot leave out what is marked.
+    it("marks a private page's request over the page as private", () => {
+      const { container } = renderWindow({ isPrivate: true, popupWindow: 7 });
+      asksForTheCamera(view(container), []);
+
+      expect(
+        screen
+          .getByRole("region", { name: "Request" })
+          .closest("[data-domicile-private]"),
+      ).not.toBeNull();
     });
 
     it("stores a setting on the page's site", async () => {
@@ -4126,5 +4191,357 @@ describe("an Electron app's window looks and input", () => {
       host.setLooks("1", { shape: null });
     });
     expect(pageBox(container).style.clipPath).toBe("");
+  });
+});
+
+describe("the address bar's controls and the page behind them", () => {
+  const BITWARDEN = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+
+  const PERSONAL = {
+    color: "#0d9488",
+    configSites: [],
+    enabledExtensions: [],
+    extensions: [BITWARDEN],
+    id: "personal",
+    isDefault: true,
+    isDefaultPrivate: false,
+    isPrivate: false,
+    lockedExtensions: [],
+    name: "Personal",
+    pinnedSites: [],
+  };
+
+  const WORK = {
+    ...PERSONAL,
+    extensions: [],
+    id: "work",
+    isDefault: false,
+    name: "Work",
+  };
+
+  const SECRET = {
+    ...PERSONAL,
+    extensions: [],
+    id: "secret",
+    isDefault: false,
+    isDefaultPrivate: true,
+    isPrivate: true,
+    name: "Secret",
+  };
+
+  /** Browser window `"1"` on a desk with three profiles. */
+  const onDesk = ({ isPrivate = false } = {}) => {
+    const host = new FakeDomicileHost();
+    host.set({ browserProfiles: [PERSONAL, WORK, SECRET] });
+    host.openBrowser("https://example.com", { isPrivate });
+    const { container } = render(
+      <BrowserWindow
+        behindPanel={false}
+        clickThrough={false}
+        covered={false}
+        depth={0}
+        domicile={host.domicile}
+        dragging={false}
+        focused
+        frame={FRAME}
+        fullscreen={false}
+        isPrivate={isPrivate}
+        motion="resting"
+        onDescription={noDescription}
+        onFocusRequest={() => undefined}
+        onIcon={noIcon}
+        onMotionEnded={nothingEnded}
+        onPageFullscreen={noFullscreen}
+        onReach={() => undefined}
+        rect={ON_SCREEN}
+        resizing={false}
+        url="https://example.com"
+        window="1"
+      />,
+    );
+    return { element: view(container), host };
+  };
+
+  /**
+   * The page reports its privacy, with two popups blocked. Returns what the
+   * window asks of it, or throws `refusal` when it has one.
+   */
+  const reportsPrivacy = (
+    element: HTMLWebViewElement,
+    refusal?: Error,
+  ): unknown[][] => {
+    const asked: unknown[][] = [];
+    const record =
+      (name: string) =>
+      (...args: unknown[]) => {
+        if (refusal === undefined) {
+          asked.push([name, ...args]);
+        } else {
+          throw refusal;
+        }
+      };
+    const reported = {
+      blockAdsAndTrackers: "standard",
+      blockAdsAndTrackersSetFor: "profile",
+      blockedCount: 3,
+      blockedPopups: () => [
+        { id: 7, reason: "noClick", url: "https://example.com/share" },
+        { id: 8, reason: "noClick", url: "https://example.com/chat" },
+      ],
+      openBlockedPopup: record("openBlockedPopup"),
+      privacyProtections: () => ({ blockPopups: "on" }),
+      privacyProtectionsSetFor: () => ({ blockPopups: "profile" }),
+      privacySite: "example.com",
+      reload: record("reload"),
+      setBlockAdsAndTrackers: record("setBlockAdsAndTrackers"),
+      setPrivacyProtection: record("setPrivacyProtection"),
+    };
+    for (const [name, value] of Object.entries(reported)) {
+      Object.defineProperty(element, name, { configurable: true, value });
+    }
+    fireEvent(element, new Event(WEBVIEW_SITE_PRIVACY_CHANGE_EVENT));
+    return asked;
+  };
+
+  const chooseStrict = async () => {
+    await userEvent.click(control("Protections"));
+    await userEvent.click(
+      screen.getByRole("combobox", { name: "Block ads and trackers" }),
+    );
+    await userEvent.click(
+      await screen.findByRole("option", { name: "Strict" }),
+    );
+  };
+
+  it("goes back and forward from its buttons", async () => {
+    const { element } = onDesk();
+    historyReaches(element, true, true);
+    const went: string[] = [];
+    element.goBack = () => {
+      went.push("back");
+    };
+    element.goForward = () => {
+      went.push("forward");
+    };
+
+    await userEvent.click(control("Back"));
+    await userEvent.click(control("Forward"));
+
+    expect(went).toStrictEqual(["back", "forward"]);
+  });
+
+  it("zooms out and back to normal from its buttons", async () => {
+    const { element } = onDesk();
+    const asked = zoomable(element, 1.25);
+
+    await userEvent.click(control("Zoom out"));
+    // The bar's percentage. The popup over the page also shows one, as text.
+    await userEvent.click(control("110%"));
+
+    expect(asked).toStrictEqual([1.1, 1]);
+  });
+
+  it("opens a popup the page had blocked", async () => {
+    const { element } = onDesk();
+    const asked = reportsPrivacy(element);
+
+    await userEvent.click(control("2 popups blocked"));
+    const [first] = screen.getAllByRole("button", { name: "Open" });
+    await userEvent.click(first as HTMLElement);
+
+    expect(asked).toStrictEqual([["openBlockedPopup", 7]]);
+  });
+
+  it("allows a site's popups from now on, opening the ones it blocked", async () => {
+    const { element } = onDesk();
+    const asked = reportsPrivacy(element);
+
+    await userEvent.click(control("2 popups blocked"));
+    await userEvent.click(control("Always allow on this site"));
+
+    expect(asked).toStrictEqual([
+      ["setPrivacyProtection", "blockPopups", false, "site"],
+      ["openBlockedPopup", 7],
+      ["openBlockedPopup", 8],
+    ]);
+  });
+
+  it("sets the page's ad blocking, then loads it again", async () => {
+    const { element } = onDesk();
+    const asked = reportsPrivacy(element);
+
+    await chooseStrict();
+
+    expect(asked).toStrictEqual([
+      ["setBlockAdsAndTrackers", "strict", "site"],
+      ["reload"],
+    ]);
+  });
+
+  it("opens a private window's links in its own profile", async () => {
+    const { element, host } = onDesk({ isPrivate: true });
+    asksForAMenu(element, { linkUrl: "https://example.com/next" });
+
+    await userEvent.click(
+      await screen.findByRole("menuitem", { name: /^Open link/u }),
+    );
+
+    expect(host.calls).toContainEqual([
+      "openBrowserWindow",
+      "https://example.com/next",
+      "",
+      "secret",
+    ]);
+  });
+
+  it("moves its page to another profile, opens it in one, and pins its site", async () => {
+    const { host } = onDesk();
+
+    await userEvent.click(control("Browser profile: Personal"));
+    await userEvent.click(
+      await screen.findByRole("button", {
+        name: "Open example.com in Work by default",
+      }),
+    );
+    // Still open: a pin leaves the menu up.
+    await userEvent.click(control("Open in a new Work window"));
+    await userEvent.click(control("Browser profile: Personal"));
+    await userEvent.click(control("Move this page to Work"));
+
+    expect(host.calls).toContainEqual([
+      "pinBrowserSite",
+      "example.com",
+      "work",
+    ]);
+    expect(host.calls).toContainEqual([
+      "openBrowserWindow",
+      "https://example.com",
+      "",
+      "work",
+    ]);
+    expect(host.calls).toContainEqual(["reopenBrowserWindow", "1", "work"]);
+    expect(control("Browser profile: Work")).toBeInTheDocument();
+  });
+
+  it("switches an extension in its page's profile", async () => {
+    const { host } = onDesk();
+    act(() => {
+      host.set({
+        installedExtensions: [
+          {
+            configured: [],
+            enabled: true,
+            fileAccess: null,
+            fromConfig: true,
+            icon: "data:image/png;base64,",
+            id: BITWARDEN,
+            name: "Bitwarden",
+            optionsUrl: null,
+            siteAccess: null,
+            sites: [],
+            userScripts: null,
+          },
+        ],
+      });
+    });
+
+    await userEvent.click(control("Browser profile: Personal"));
+    await userEvent.click(screen.getByRole("switch", { name: "Bitwarden" }));
+
+    expect(host.calls).toContainEqual([
+      "setBrowserProfileExtensionEnabled",
+      "personal",
+      BITWARDEN,
+      true,
+    ]);
+    expect(screen.getByRole("switch", { name: "Bitwarden" })).toBeChecked();
+  });
+
+  it("goes back from a warning, or past it", async () => {
+    const { element } = onDesk();
+    historyReaches(element, true, false);
+    const went: string[] = [];
+    Object.defineProperties(element, {
+      goBack: {
+        configurable: true,
+        value: () => {
+          went.push("back");
+        },
+      },
+      pageFailure: { configurable: true, value: "warning" },
+      pageFailureCanProceed: { configurable: true, value: true },
+      pageFailureError: { configurable: true, value: "ERR_BLOCKED" },
+      pageFailureHttpStatus: { configurable: true, value: 0 },
+      pageFailureUrl: { configurable: true, value: "https://example.com/" },
+      proceedPastWarning: {
+        configurable: true,
+        value: () => {
+          went.push("proceed");
+        },
+      },
+    });
+    fireEvent(element, new Event(WEBVIEW_PAGE_FAILURE_CHANGE_EVENT));
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Go back" }),
+    );
+    await userEvent.click(control("Details"));
+    await userEvent.click(control("Continue anyway"));
+
+    expect(went).toStrictEqual(["back", "proceed"]);
+  });
+
+  it("draws the page's own picker, and answers it", async () => {
+    const { element } = onDesk();
+    const answers: string[] = [];
+    fireEvent(
+      element,
+      Object.assign(new Event(WEBVIEW_PICKER_EVENT, { cancelable: true }), {
+        anchorHeight: 20,
+        anchorWidth: 80,
+        anchorX: 10,
+        anchorY: 40,
+        cancel: () => {
+          answers.push("cancel");
+        },
+        choose: (value: string) => {
+          answers.push(value);
+        },
+        kind: "list",
+        labels: ["", ""],
+        max: "",
+        min: "",
+        options: ["Blink", "Gecko"],
+        step: "",
+        value: "",
+      }),
+    );
+
+    await userEvent.click(await screen.findByRole("option", { name: "Gecko" }));
+
+    expect(answers).toStrictEqual(["Gecko"]);
+    expect(screen.queryByRole("option", { name: "Gecko" })).toBeNull();
+  });
+
+  // The page can leave its site while the panel is open.
+  it("stays up when the page refuses a protection, and says so", async () => {
+    const { element } = onDesk();
+    const refusal = new Error("no site");
+    reportsPrivacy(element, refusal);
+    Object.defineProperty(element, "reload", {
+      configurable: true,
+      value: () => undefined,
+    });
+    const errors = spyOnConsoleError();
+    try {
+      await chooseStrict();
+
+      expect(errors.mock.calls).toStrictEqual([
+        ["Couldn't set ad blocking to strict for this site", refusal],
+      ]);
+      expect(browser()).toBeInTheDocument();
+    } finally {
+      errors.mockRestore();
+    }
   });
 });

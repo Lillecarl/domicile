@@ -47,16 +47,26 @@ export const focusedWindowIn = (node: LayoutNode): string => {
  *
  * Throws if `id` is not in `root`.
  */
-export const shownOver = (root: LayoutNode, id: string): string => {
+export const shownOver = (root: LayoutNode, id: string): string =>
+  tabsOver(root, id).at(-1) ?? id;
+
+/**
+ * The focused window of the open tab in each tabbed or stacking container
+ * hiding `id`, innermost first. Focusing each in turn hides `id` again.
+ *
+ * Throws if `id` is not in `root`.
+ */
+export const tabsOver = (root: LayoutNode, id: string): readonly string[] => {
   const path = pathTo(root, id);
   if (path === undefined) {
     throw new Error(`layout tree: no window ${id} to show`);
   } else {
-    const hiding = ancestorsOf(root, path).findLast(
-      ({ container, index }) =>
-        showsOneChild(container.layout) && index !== container.focused,
-    );
-    return hiding === undefined ? id : focusedWindowIn(hiding.container);
+    return ancestorsOf(root, path)
+      .filter(
+        ({ container, index }) =>
+          showsOneChild(container.layout) && index !== container.focused,
+      )
+      .map(({ container }) => focusedWindowIn(container));
   }
 };
 

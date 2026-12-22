@@ -87,7 +87,7 @@ Every bar and the lock screen share one watch per system readout. See
 - **left**: launcher button, tray, workspaces
 - **center**: clock
 - **right**: sharing indicator (while recorded), agents (while one is in
-  control), Cast (while a TV is near or
+  control), an eye (while anything keeps the screens on), Cast (while a TV is near or
   cast to), downloads (while there are any), keymap (with several keymaps), quick settings, notification bell
 
 The theme selector, idle inhibitor, brightness, volume, Bluetooth, network and
@@ -294,13 +294,16 @@ button, and their controls in one panel, each labeled in words.
 
 ## Idle inhibitor
 
-- An eye: closed and dimmed while the screens blank and lock on idle, open on a
+- `IdleInhibitor` is an eye: closed and dimmed while the screens blank and lock on idle, open on a
   lit circle while they are kept on. Click to toggle.
 - Every bar shows the same inhibitor. It is disabled until the portal answers.
 - Held through the Inhibit portal's idle flag, since the shell has no Wayland
   surface ([IDLE.md](../../../../docs/IDLE.md#idle-inhibitors)).
 - A shell reload lets go of it, and the eye starts closed.
 - Not on the lock screen.
+- `KeptAwake` is in the default bar: an eye while anything keeps the screens
+  on. Click it for which apps and websites do, and your own hold with
+  **Turn off**.
 
 ## Keymap
 

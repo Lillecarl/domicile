@@ -39,6 +39,12 @@ domicile ./shell.tsx
   ([LAUNCHER.md](LAUNCHER.md)).
 - `inboxes`: Gmail and Google Messages in the notification drawer
   ([TOP-BAR.md](/shells/manganese/shell/docs/TOP-BAR.md#inboxes)).
+- `tab`, `tabRail`: the buttons on tabs and tab rails
+  ([WINDOW-MANAGEMENT.md](/shells/manganese/window-management/docs/WINDOW-MANAGEMENT.md#tab-controls)).
+- `theme`: colors, radii and other tokens
+  ([Theming](guidelines/STYLING.md#theming)).
+- `wallpapers`: each theme's pictures
+  ([WALLPAPER.md](/shells/manganese/wallpaper/docs/WALLPAPER.md)).
 
 The same `Shell` export in `~/.config/domicile/domicile.tsx` makes it your
 desktop ([SHELL-CONFIG.md](SHELL-CONFIG.md#a-config-module)).

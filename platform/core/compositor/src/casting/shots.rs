@@ -115,6 +115,20 @@ pub fn shot_size(
     )
 }
 
+/// `part` of a window's shot, `shot` pixels big, in the window's own frame,
+/// `frame` pixels big: every pixel of the frame that `part` covers some of.
+pub fn part_in_frame(part: Rect, shot: (u32, u32), frame: (u32, u32)) -> Rect {
+    let along = |start: i32, length: i32, shot: u32, frame: u32| {
+        let scale = f64::from(frame) / f64::from(shot);
+        let first = (f64::from(start) * scale).floor() as i32;
+        let end = (f64::from(start.saturating_add(length)) * scale).ceil() as i32;
+        (first, end - first)
+    };
+    let (x, width) = along(part.0, part.2, shot.0, frame.0);
+    let (y, height) = along(part.1, part.3, shot.1, frame.1);
+    (x, y, width, height)
+}
+
 /// The part of `shown`'s buffer that is the surface, with the whole buffer
 /// spelled out.
 pub fn sampled(shown: &Shown) -> Sampled {

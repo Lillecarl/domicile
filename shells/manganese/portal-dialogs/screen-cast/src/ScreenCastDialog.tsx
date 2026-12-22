@@ -119,6 +119,9 @@ type Props = SourceDialogProps & {
 /** Something the dialog offers to share. */
 type Offered = Choice & { source: CastSource };
 
+/** An area of the window whose choice is `id`, in its frame's pixels. */
+type Part = { area: ShotRect; id: string };
+
 /**
  * A source picker laid out as the screenshot picker is: the screens,
  * windows and browser windows an application may record in a list beside
@@ -162,24 +165,23 @@ export const ScreenCastDialog = ({
           },
         ]
       : [];
-  // The whole desk, first in the list, is picked as the dialog opens.
-  const [picked, setPicked] = useState<readonly number[]>(
-    whole.length > 0 ? [0] : [],
+  // The ids of what was picked, some of which may have closed since. The
+  // whole desk is picked as the dialog opens.
+  const [chosen, setChosen] = useState<readonly string[]>(
+    whole.map(({ id }) => id),
   );
   // An area of the desk shot dragged in place of the picks.
   const [dragged, setDragged] = useState<ShotRect | undefined>(undefined);
   // A part dragged over the window picked last, drawn alone as it is not on
-  // screen, by the window's index.
-  const [part, setPart] = useState<
-    { index: number; area: ShotRect } | undefined
-  >(undefined);
+  // screen, by the window's id as a choice.
+  const [chosenPart, setPart] = useState<Part | undefined>(undefined);
   const { dialog, picker, setPicking } = usePicking(presence);
   // The shell's own recording offers a microphone, the one picked last.
   const offersMicrophone = record && microphones.length > 0;
   // Kept as picked, and found among the microphones at each render: they
   // can be listed after the dialog opens.
-  const [chosen, setMicrophone] = useState(storedMicrophone);
-  const microphone = pickOf(chosen, microphones);
+  const [stored, setMicrophone] = useState(storedMicrophone);
+  const microphone = pickOf(stored, microphones);
   // Not remembered, so a recording never stops early by surprise.
   const [seconds, setSeconds] = useState<number | undefined>(undefined);
   /** Answer `sources`, with what was picked for a recording. */
@@ -243,6 +245,14 @@ export const ScreenCastDialog = ({
       : []),
   ];
   const offered = [...whole, ...screens, ...windows];
+  // A window that closes is no longer picked.
+  const picked = chosen.filter((id) =>
+    offered.some((choice) => choice.id === id),
+  );
+  const part =
+    chosenPart !== undefined && picked.includes(chosenPart.id)
+      ? chosenPart
+      : undefined;
   return (
     <>
       {picker !== undefined && (
@@ -292,10 +302,10 @@ export const ScreenCastDialog = ({
                 answerWith(
                   desk !== undefined && dragged !== undefined
                     ? [Source.Region(onDesk(desk, dragged))]
-                    : offered.flatMap(({ source }, index) =>
-                        picked.includes(index)
+                    : offered.flatMap(({ id, source }) =>
+                        picked.includes(id)
                           ? [
-                              part?.index === index
+                              part?.id === id
                                 ? partOf(source, part.area)
                                 : source,
                             ]
@@ -349,19 +359,19 @@ export const ScreenCastDialog = ({
             body.region
               ? (area) => {
                   setDragged(area);
-                  setPicked([]);
+                  setChosen([]);
                   setPart(undefined);
                 }
               : undefined
           }
           onDragPart={(area) => {
-            const index = picked.at(-1);
-            if (index !== undefined) {
-              setPart({ area, index });
+            const id = picked.at(-1);
+            if (id !== undefined) {
+              setPart({ area, id });
             }
           }}
-          onPick={(indices) => {
-            setPicked(indices);
+          onPick={(ids) => {
+            setChosen(ids);
             setDragged(undefined);
             setPart(undefined);
           }}
@@ -585,9 +595,9 @@ const partOf = (source: CastSource, area: ShotRect): CastSource => {
  */
 const caption = (
   offered: readonly Offered[],
-  picked: readonly number[],
+  picked: readonly string[],
   dragged: ShotRect | undefined,
-  part: { index: number; area: ShotRect } | undefined,
+  part: Part | undefined,
   region: boolean,
   record: boolean,
 ): string => {
@@ -600,7 +610,9 @@ const caption = (
       : `Pick what to ${verb}.`;
   } else if (part !== undefined) {
     return `A part of the window, ${done.toLowerCase()} as it draws itself.`;
-  } else if (picked.some((index) => offered[index]?.area === undefined)) {
+  } else if (
+    offered.some(({ area, id }) => area === undefined && picked.includes(id))
+  ) {
     return `Not on screen: ${done.toLowerCase()} as it draws itself. Drag over it to pick a part.`;
   } else {
     return `${done} live, as it changes.`;

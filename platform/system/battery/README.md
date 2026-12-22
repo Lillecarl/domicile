@@ -45,7 +45,8 @@ watched.match({
 [`@domicile-desktop/sdk-react`](../../sdk/react/README.md):
 
 - `useBattery()`: the reading, `undefined` until UPower answers.
-- `useHasBattery()`: whether `/sys` lists a battery, looked at every 10s.
+- `useHasBattery()`: whether `/sys` lists a battery, looked at again
+  when the kernel says one came or went.
 - `deskBattery(domicile)` and `deskBatteryHardware(domicile)`: the shared
   watches behind them, one per desktop, for components that take a watch.
 - `followBattery(domicile, onReading)` (`./follow-battery`): the watch as

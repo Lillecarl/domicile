@@ -65,7 +65,7 @@ const layer = (
   ].map((image) => image.getAttribute("src"));
 
 /** Finishes loading every photograph in `container`. */
-const loadPhotos = (container: HTMLElement) => {
+const loadPhotos = (container: Element) => {
   for (const image of container.querySelectorAll("img")) {
     fireEvent.load(image);
   }
@@ -595,6 +595,27 @@ describe("Wallpaper", () => {
           WALLPAPER_FALLBACKS[theme],
         ]);
       }
+      jest.useRealTimers();
+    });
+
+    it("shows under a late theme though the other theme's photograph loaded", () => {
+      jest.useFakeTimers();
+      const { container } = render(
+        <Wallpaper files={NO_FILES} order={inOrder} theme="light" />,
+        {
+          wrapper: OnOneScreen,
+        },
+      );
+      loadPhotos(rotation(container, "dark"));
+
+      act(() => {
+        jest.advanceTimersByTime(FALLBACK_DELAY_MS);
+      });
+
+      expect(layer(container, "light", "fallback")).toEqual([
+        WALLPAPER_FALLBACKS.light,
+      ]);
+      expect(layer(container, "dark", "fallback")).toEqual([]);
       jest.useRealTimers();
     });
 

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { Ok } from "@cprussin/option-result";
+import type { BrowserWindow } from "@domicile-desktop/sdk/desktop/browser";
 import type {
   FrozenDesk,
   PortalAnswer,
@@ -36,14 +37,16 @@ type Drawn = { crop: ShotRect; marks: readonly Mark[]; picture: string };
 
 /**
  * The dialog, the answers it gives and the marked-up shots it draws, each
- * drawn as `draw` answers.
+ * drawn as `draw` answers. It offers the browser windows `open` titles, which
+ * `show` changes.
  */
 const dialog = (
   draw: () => Promise<string> = () => Promise.resolve("bWFya2Vk"),
+  open: readonly string[] = [],
 ) => {
   const answers: PortalAnswer[] = [];
   const drawn: Drawn[] = [];
-  render(
+  const offering = (titles: readonly string[]) => (
     <ScreenshotDialog
       answer={(answer) => {
         answers.push(answer);
@@ -51,7 +54,7 @@ const dialog = (
       apps={() => ({ icon: undefined, name: "Kitty" })}
       asker={undefined}
       body={DESK}
-      browserWindows={[]}
+      browserWindows={titles.map(browserWindow)}
       drawMarkedUp={(picture, crop, marks) => {
         drawn.push({ crop, marks, picture });
         return draw();
@@ -61,10 +64,52 @@ const dialog = (
       previewWindow={() => Promise.resolve(Ok(PREVIEW))}
       screen={undefined}
       shownWindows={() => []}
-    />,
+    />
   );
-  return { answers, drawn };
+  const { rerender } = render(offering(open));
+  return {
+    answers,
+    drawn,
+    show: (titles: readonly string[]) => {
+      rerender(offering(titles));
+    },
+  };
 };
+
+/** Browser window `title`, whose id is its title. */
+const browserWindow = (title: string): BrowserWindow => ({
+  agent: undefined,
+  appId: "",
+  height: 0,
+  id: title,
+  ignoresPointer: false,
+  isApp: false,
+  isCaptured: false,
+  isDiscarded: false,
+  isHidden: false,
+  isPrivate: false,
+  menu: undefined,
+  menuBarAutoHide: false,
+  menuBarVisible: true,
+  messageBox: undefined,
+  opener: undefined,
+  parent: undefined,
+  partition: "",
+  popupMenu: undefined,
+  popupWindow: undefined,
+  profile: "default",
+  shape: undefined,
+  title,
+  toplevelId: undefined,
+  urgent: false,
+  url: "https://example.com",
+  wantsFullscreen: false,
+  wantsMaximized: false,
+  wantsMinimized: false,
+  width: 0,
+  x: 0,
+  y: 0,
+});
 
 /** `element` as if shown at `box` in the page, taking the pointer. */
 const placed = (
@@ -314,6 +359,27 @@ describe(ScreenshotDialog, () => {
       ]);
     });
 
+    it("leaves the area where it is when dragging in the text typed", async () => {
+      dialog();
+      await userEvent.click(
+        screen.getByRole("button", { name: "Select on screen" }),
+      );
+      drag(
+        screen.getByRole("application", { name: "Drag to select an area" }),
+        [10, 10],
+        [60, 40],
+      );
+      const area = screen.getByRole("group", { name: "Selected area" });
+      await userEvent.click(screen.getByRole("button", { name: "Text" }));
+      fireEvent.pointerDown(
+        placed(surface(), { height: 30, left: 10, top: 10, width: 50 }),
+        { button: 0, clientX: 20, clientY: 20 },
+      );
+      drag(screen.getByRole("textbox", { name: "Text" }), [25, 22], [45, 32]);
+
+      expect(area).toHaveStyle({ left: "10px", top: "10px" });
+    });
+
     it("saves the area as it is when nothing is drawn", async () => {
       const { answers, drawn } = dialog();
       await userEvent.click(
@@ -329,6 +395,72 @@ describe(ScreenshotDialog, () => {
       expect(drawn).toStrictEqual([]);
       expect(answers).toMatchObject([
         { area: { height: 60, width: 100, x: 20, y: 20 }, copy: false },
+      ]);
+    });
+  });
+
+  describe("when a browser window closes", () => {
+    it("still saves the window picked when one before it closes", async () => {
+      const { answers, show } = dialog(undefined, ["Mail", "Docs", "Bank"]);
+      await userEvent.click(
+        screen.getByRole("radio", { name: "Browser: Docs" }),
+      );
+      show(["Docs", "Bank"]);
+
+      expect(
+        screen.getByRole("radio", { name: "Browser: Docs" }),
+      ).toBeChecked();
+      await userEvent.click(screen.getByRole("button", { name: "Save" }));
+      expect(answers).toStrictEqual([
+        Answer.ScreenshotBrowserWindow("Docs", false),
+      ]);
+    });
+
+    it("saves and copies nothing once the window picked closes", async () => {
+      const { answers, show } = dialog(undefined, ["Docs", "Bank"]);
+      await userEvent.click(
+        screen.getByRole("radio", { name: "Browser: Docs" }),
+      );
+      fireEvent.load(await screen.findByRole("img", { name: "Browser: Docs" }));
+      const stage = screen.getByRole("figure");
+      drag(
+        placed(
+          screen.getByRole("group", {
+            name: "Drag to pick a part of the window",
+          }),
+          { height: 20, left: 0, top: 0, width: 30 },
+        ),
+        [1, 1],
+        [2, 2],
+      );
+      expect(stage).toHaveTextContent("A part of the window");
+      show(["Bank"]);
+
+      expect(stage).toHaveTextContent("Drag over the desk to pick an area.");
+      expect(
+        screen.queryByRole("radio", { checked: true }),
+      ).not.toBeInTheDocument();
+      for (const name of ["Mark up", "Copy", "Save"]) {
+        expect(screen.getByRole("button", { name })).toBeDisabled();
+      }
+      await userEvent.keyboard("{Control>}c{/Control}");
+      expect(answers).toStrictEqual([]);
+    });
+
+    it("goes back to picking once the window being marked up closes", async () => {
+      const { answers, show } = dialog(undefined, ["Docs", "Bank"]);
+      await userEvent.click(
+        screen.getByRole("radio", { name: "Browser: Docs" }),
+      );
+      await userEvent.click(screen.getByRole("button", { name: "Mark up" }));
+      show(["Bank"]);
+      await userEvent.click(
+        screen.getByRole("radio", { name: "Browser: Bank" }),
+      );
+      await userEvent.click(screen.getByRole("button", { name: "Save" }));
+
+      expect(answers).toStrictEqual([
+        Answer.ScreenshotBrowserWindow("Bank", false),
       ]);
     });
   });

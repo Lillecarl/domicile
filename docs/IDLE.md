@@ -220,7 +220,6 @@ journalctl -b --grep 'idle clock|holds this desktop'
 CI has no `/dev/dri`. On hardware, look for:
 
 ```
-nobody is at this desktop; its screens go dark soon
 nobody is at this desktop; its screens go dark connectors=2
 somebody is at this desktop again; its screens come back on
 ```

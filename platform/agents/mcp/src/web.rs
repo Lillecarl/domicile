@@ -488,7 +488,7 @@ fn waited(wait: Duration, retry: Option<&Path>, since: Option<std::time::SystemT
                 return;
             }
         }
-        thread::sleep(Duration::from_secs(1).min(wait - started.elapsed()));
+        thread::sleep(Duration::from_secs(1).min(wait.saturating_sub(started.elapsed())));
     }
 }
 
@@ -769,6 +769,9 @@ fn kept_certified(
             }
             Err(why) => {
                 let when = in_words(wait);
+                // Before the failure is told, so a retry asked for the moment it
+                // shows is not missed.
+                let since = retry.as_deref().and_then(touched);
                 crate::said::say(
                     Subsystem::Agents,
                     LogLevel::Error,
@@ -784,7 +787,6 @@ fn kept_certified(
                         ));
                     });
                 }
-                let since = retry.as_deref().and_then(touched);
                 waited(wait, retry.as_deref(), since);
                 wait = (wait * 2).min(MOST_RETRY_ISSUE);
                 if !certificates.ready() {
@@ -939,6 +941,16 @@ mod tests {
         retry_now(&status).expect("written again");
         waiting.join().expect("waiting does not panic");
         assert!(started.elapsed() < Duration::from_secs(10));
+    }
+
+    /// The time can run out between seeing some is left and taking the rest.
+    #[test]
+    fn a_wait_that_runs_out_while_checking_for_a_retry_ends() {
+        let state = tempfile::tempdir().expect("a temporary directory");
+        let retry = state.path().join("web-agents.retry");
+        for nanoseconds in 0..2000 {
+            waited(Duration::from_nanos(nanoseconds), Some(&retry), None);
+        }
     }
 
     #[test]

@@ -256,6 +256,33 @@ describe("SiteShield", () => {
 
     expect(calls).toStrictEqual(["settings"]);
   });
+
+  it("switches the kind of ad blocking for the site, and reloads", async () => {
+    const calls = renderShield(ON);
+    await openShield("Protections");
+
+    await userEvent.click(
+      screen.getByRole("combobox", { name: "Block ads and trackers" }),
+    );
+    await userEvent.click(
+      await screen.findByRole("option", { name: "Strict" }),
+    );
+
+    expect(calls).toStrictEqual(["strict site", "reload"]);
+  });
+
+  it("asks how long before Off in the ad blocking picker turns all of it off", async () => {
+    const calls = renderShield(ON);
+    await openShield("Protections");
+
+    await userEvent.click(
+      screen.getByRole("combobox", { name: "Block ads and trackers" }),
+    );
+    await userEvent.click(await screen.findByRole("option", { name: "Off" }));
+
+    expect(screen.getByText("Turn them off for how long?")).toBeDefined();
+    expect(calls).toStrictEqual([]);
+  });
 });
 
 describe("blockedText", () => {

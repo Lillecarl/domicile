@@ -126,8 +126,8 @@ pub struct Candidate {
     /// Where it is on the desktop, and its size, in logical pixels. `None`
     /// before the page has placed it.
     pub bounds: Option<Region>,
-    /// The part of a window picked, in its frame's pixels, or `None` for
-    /// all of it.
+    /// The part of a window picked, in the pixels of a shot of it alone, or
+    /// `None` for all of it.
     pub part: Option<Rect>,
     /// A window client's process, whose sound its cast carries. `None` for
     /// a monitor, or when the client's credentials are unknown.
@@ -175,7 +175,7 @@ pub enum Request {
     Start {
         stream: StreamId,
         source: Source,
-        /// Part of a window's frame, in its pixels; see [`Candidate::part`].
+        /// Part of a window; see [`Candidate::part`].
         part: Option<Rect>,
         /// The most pixels a monitor or region's frames have, or `None` for
         /// its full density.

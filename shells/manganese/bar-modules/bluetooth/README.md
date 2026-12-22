@@ -23,7 +23,7 @@ It takes no props. It reads `useDomicile()` and `useBar()`; BlueZ is watched onc
 
 `@domicile-desktop/manganese-bar-module-bluetooth/quick-settings` exports its parts
 for [`QuickSettings`](../../shell/docs/TOP-BAR.md#quick-settings):
-`BluetoothIndicator`, `BluetoothToggle` and `BluetoothDevices`.
+`BluetoothIndicator`, `BluetoothCard` and `BluetoothDevices`.
 
 ## Test
 

@@ -33,7 +33,7 @@ The page reads both itself through libraries, as it does the battery; see
 - Read, watched and set by
   [`@domicile-desktop/system-backlight`](/platform/system/backlight/README.md)
   on the shell's system calls, which has the rules.
-- `system-backlight/src/host-backlight.ts` wires it to the bar and logs failures to
+- `platform/system/backlight/src/host-backlight.ts` wires it to the bar and logs failures to
   the console.
 - Automatic brightness reads iio-sensor-proxy's ambient light through the same
   library (`watchAmbientLight`), only while the desktop runs it
@@ -48,7 +48,7 @@ The page reads both itself through libraries, as it does the battery; see
 - Holds `pactl -f json subscribe` open and rereads `pactl -f json info` and
   `list` once a burst of changes settles.
 - **Meters**: one `parec` per metered device or stream, only while a mixer
-  shows it. Mixers on several bars share it (`system-audio/src/shared-meters.ts`).
+  shows it. Mixers on several bars share it (`platform/system/audio/src/shared-meters.ts`).
   It stops when the last mixer showing it closes or the page goes away.
 - `pactl` and `parec` come from the compositor's `PATH`. The flake's wrapper
   adds PulseAudio's.

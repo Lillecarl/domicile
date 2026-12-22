@@ -311,11 +311,21 @@ const pressedKey = ({ code, key }: KeyLike): string => {
     return key.toUpperCase();
   } else if (/^[0-9]$/.test(key) || TYPED.has(key)) {
     return key;
+  } else if (key === "+") {
+    // As Plus names it: a German layout's + is a key of its own.
+    return "=";
   } else {
     const letterOrDigit = /^(?:Key|Digit)(.)$/.exec(code)?.[1];
     return letterOrDigit ?? PUNCTUATION[code] ?? key;
   }
 };
+
+/**
+ * The digit an event's key is marked with, when Shift types a symbol on it:
+ * a German layout's Shift+7 is `/`, and Ctrl+Shift+7 is still its shortcut.
+ */
+const shiftedDigit = ({ code, key, shiftKey }: KeyLike): string | undefined =>
+  shiftKey && !/^[0-9]$/.test(key) ? /^Digit(.)$/.exec(code)?.[1] : undefined;
 
 /** What of a `KeyboardEvent` an accelerator is matched against. */
 export type KeyLike = Pick<
@@ -332,7 +342,8 @@ export const pressesAccelerator = (
   accelerator.alt === event.altKey &&
   accelerator.shift === event.shiftKey &&
   accelerator.meta === event.metaKey &&
-  accelerator.key === pressedKey(event);
+  (accelerator.key === pressedKey(event) ||
+    accelerator.key === shiftedDigit(event));
 
 /**
  * The enabled entry in `entries`, or in the submenus of enabled ones, whose

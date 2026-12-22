@@ -2305,8 +2305,8 @@ def pool_settled():
     seconds, with `freeing` at 0 besides. Not in 5 minutes: something
     keeps writing, and the run fails. The wait is in no run's record of
     other work (the workflow checks the holds around each turn instead);
-    how long it took and its last readings go in the run's result
-    (`poolSettled`)."""
+    how long it took and how much the free space last moved go in the
+    run's result (`poolSettled`)."""
     pool = build_pool()
 
     def read():
@@ -2319,7 +2319,7 @@ def pool_settled():
         time.sleep(10)
         now, freeing = read()
         if freeing == 0 and abs(now - free) <= 64 << 20:
-            return {"seconds": round(time.monotonic() - started, 1), "freeBytes": now, "changedBytes": now - free}
+            return {"seconds": round(time.monotonic() - started, 1), "changedBytes": now - free}
         if time.monotonic() - started > 5 * 60:
             raise RuntimeError("crux's /build pool didn't settle in 5 minutes before the boot")
         free = now

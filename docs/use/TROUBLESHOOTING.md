@@ -33,8 +33,8 @@ The packages recommend these; on NixOS the module turns on UPower.
 
 ## The screen stays on
 
-Something is keeping it awake: a playing video, the eye in the
-[top bar](TOP-BAR.md), or a cast. See [IDLE.md](../IDLE.md#finding-what-keeps-a-desktop-awake).
+Something is keeping it awake: a playing video, **Keep awake** or a cast. Click
+the eye in the [top bar](TOP-BAR.md) to see what. More: [IDLE.md](../IDLE.md#finding-what-keeps-a-desktop-awake).
 
 ## The touchpad ignores me while I type
 
@@ -49,4 +49,6 @@ back, find where it fails, and report it.
 ## Still stuck
 
 [Open an issue](https://github.com/cprussin/domicile/issues) with what you
-saw, your distribution and your graphics card.
+saw, your distribution and your graphics card. Attach the logs: **Save logs**
+in **Settings**, **Troubleshooting**, or `domicile export-logs`. Web addresses
+and window titles are hidden in them.

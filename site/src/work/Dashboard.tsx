@@ -193,12 +193,21 @@ const Work = ({ pool }: { pool: Pool }) => {
             </div>
           ))}
           {b.waiting.map((t) => (
-            <span key={t.n}>
-              <a className={linkStyles} href={t.url}>
-                #{t.n}
-              </a>{" "}
-              {t.title}
-            </span>
+            <div className={signStyles} key={t.n}>
+              <span>
+                <a className={linkStyles} href={t.url}>
+                  #{t.n}
+                </a>{" "}
+                {t.title}
+              </span>
+              <span className={askStyles}>
+                {t.ask ? (
+                  <Inline text={`Needs: ${t.ask}`} />
+                ) : (
+                  "What it needs isn't written down; ask in its thread."
+                )}
+              </span>
+            </div>
           ))}
         </section>
       ) : (
@@ -589,6 +598,7 @@ const waitingHeadStyles = css({
   margin: 0,
 });
 const signStyles = css({ display: "grid", gap: 2 });
+const askStyles = css({ fontSize: "sm", fontWeight: "bold" });
 const panelStyles = css({
   backgroundColor: "card",
   border: "1px solid {colors.border}",

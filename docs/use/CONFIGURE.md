@@ -17,13 +17,16 @@ your config file.
 | Keyboard | [Layouts](#keyboard-layout) |
 | Displays | [Monitor profiles](MONITORS.md) |
 | Power & lock | [Blank and lock when away](LOCK-AND-IDLE.md) |
-| Privacy | [What apps are asked not to do](#privacy) |
+| Privacy | [What sites can learn about you](BROWSER.md#privacy), and [what apps are asked not to do](#privacy) |
 | Launcher | [Files left out of the search](LAUNCHER.md#leave-files-out) |
 | Startup | [Apps to start when you log in](#start-apps-when-you-log-in) |
 | Shell | Manganese's own options: the [clock](TOP-BAR.md#the-clock), [night light and brightness](MONITORS.md#night-light) |
 | Extensions | [Browser extensions](BROWSER.md#extensions) |
+| Profiles | [Browser profiles](BROWSER.md#profiles) |
+| Agents | [Agents](AGENTS.md) that can use the desktop |
 | Site permissions, Site data | [What sites may do and store](BROWSER.md#history-and-site-data) |
 | Code | The config file, in a text editor |
+| Troubleshooting | [Logs to send with a bug report](TROUBLESHOOTING.md#still-stuck) |
 
 ## The config file
 
@@ -111,7 +114,7 @@ first:
 <!-- /tabs -->
 
 With more than one keymap, the [top bar](TOP-BAR.md) shows which you are on.
-Click it to switch.
+Click it to pick another.
 
 ## Start apps when you log in
 

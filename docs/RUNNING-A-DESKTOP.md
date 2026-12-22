@@ -421,9 +421,6 @@ The repositories at `https://packages.domicile-desktop.com` hold the three
 newest releases, signed by the key at
 [`domicile.asc`](https://packages.domicile-desktop.com/domicile.asc).
 
-Until 1.0.0 they hold prereleases (`1.0.0~pre.<date>.<time>`; `1.0.0pre…` on
-Arch). They upgrade in place to 1.0.0.
-
 **Debian 13+, Ubuntu 24.04+** (`legacy` instead of `current` on Debian 12 and
 Ubuntu 22.04):
 

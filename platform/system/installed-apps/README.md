@@ -6,7 +6,7 @@ the [`Domicile`](../../sdk/core/README.md) a shell is handed. The compositor
 reads desktop entries, `mimeapps.list`, shared MIME info and icon themes
 (`domicile.apps`), with the readers `domicile open`, the tray and
 notifications use; this library searches, draws and names what it lists. Manganese's launcher
-uses it (`src/launcher/app-search.ts`), and the component library's
+uses it (`shells/manganese/launcher/src/app-search.ts`), and the component library's
 `AppChooser` and manganese's portal dialogs name applications with it.
 
 ## Usage

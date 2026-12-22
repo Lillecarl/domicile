@@ -400,10 +400,11 @@ describe(createBrowserWindow, () => {
 
     const first = window.webContents.findInPage("cat");
     const second = window.webContents.findInPage("cat", {
-      findNext: true,
+      findNext: false,
       forward: false,
       matchCase: true,
     });
+    window.webContents.findInPage("cat", { findNext: true });
     window.webContents.stopFindInPage("keepSelection");
     say({
       active_match_ordinal: 2,
@@ -430,6 +431,16 @@ describe(createBrowserWindow, () => {
         forward: false,
         match_case: true,
         request: 2,
+        text: "cat",
+        type: "find_in_page",
+        window: 1,
+      },
+      // Electron's findNext starts a search over; false goes on with it.
+      {
+        find_next: false,
+        forward: true,
+        match_case: false,
+        request: 3,
         text: "cat",
         type: "find_in_page",
         window: 1,

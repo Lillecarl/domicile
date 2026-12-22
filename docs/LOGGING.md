@@ -21,7 +21,7 @@ Turn more on with `domicile set-log-level` ([Levels](#levels)).
 Besides, the desktop says one line when it is up, on stdout:
 
 ```text
-domicile is up. domicile 1.3.0 · shell /desk/shell.js · config ~/.config/domicile/domicile.json · profile ~/.local/share/domicile/profile · platform drm · DOMICILE_SOCK=/run/user/1000/domicile-ipc.4242.sock
+domicile is up. domicile 1.3.0 · shell /desk/shell.js · config ~/.config/domicile/domicile.json · profile ~/.local/state/domicile/profile · platform drm · DOMICILE_SOCK=/run/user/1000/domicile-ipc.4242.sock
 ```
 
 `the engine composites on the CPU` joins it when the engine does. Scripts can
@@ -99,7 +99,6 @@ What each level adds:
 
 `trace input` says that a key went down, never which key or what was typed,
 so a log of it is safe to share.
-
 
 Turn the logs up while the desktop runs, for everything or for the subsystems
 you are looking into, with `domicile set-log-level`:

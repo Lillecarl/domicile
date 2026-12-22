@@ -4,6 +4,7 @@ import { FakeDomicileHost } from "@domicile-desktop/sdk/fake-host";
 import type { Display } from "@domicile-desktop/sdk-component-library/display-source";
 import { act, fireEvent, renderHook } from "@testing-library/react";
 
+import { Direction } from "./direction";
 import type { FloatingOptions } from "./floating/floating-rules";
 import { floatingRulesSchema } from "./floating/floating-rules";
 import { useWindows } from "./useWindows";
@@ -12,6 +13,7 @@ import {
   activeIdOf,
   currentHere,
   WindowAction,
+  windowActedOn,
   workspaceOn,
 } from "./window-state";
 import { windowsOn } from "./workspace";
@@ -37,6 +39,23 @@ const client = () => {
         fake.appear(appId, { title: appId });
       });
     },
+    /** Answers the system call the shell made of `call`. */
+    answers: (call: string, reply: object) =>
+      act(() => {
+        const id = fake.calls
+          .filter(([name]) => name === "callSystem")
+          .find(
+            ([, , request]) => JSON.parse(String(request)).call === call,
+          )?.[1];
+        if (id === undefined) {
+          throw new Error(`the shell made no ${call} call`);
+        } else {
+          fake.dispatch("system", {
+            data: JSON.stringify({ id, reply, type: "system_reply" }),
+          });
+          return Promise.resolve();
+        }
+      }),
     get closed() {
       return called("closeBrowserWindow");
     },
@@ -441,6 +460,55 @@ describe("the desk's browser windows", () => {
     expect(activeIdOf(result.current)).toBe(appWindowId("kitty"));
   });
 
+  describe("opened by the page of one an agent used", () => {
+    /** Kitty focused on workspace 1, and an agent's window on its own. */
+    const beside = (seat: { holds: string[]; taken: string[] }) => {
+      const view = desktop([LEFT]);
+      view.host.announces("kitty");
+      act(() => {
+        view.host.fake.set({
+          seats: [
+            {
+              askingFor: null,
+              askingWhy: null,
+              focused: null,
+              id: "agent-3",
+              name: "Claude Code",
+              pointerX: null,
+              pointerY: null,
+              ...seat,
+            },
+          ],
+        });
+      });
+      view.host.lists([{ ...EXAMPLE, agent: "agent-3" }]);
+      view.host.lists([
+        { ...EXAMPLE, agent: "agent-3" },
+        { ...EXAMPLE, id: "2", opener: "1" },
+      ]);
+      return view.result;
+    };
+
+    it("open for the agent holding it, off the user's workspace", () => {
+      const result = beside({ holds: ["1"], taken: [] });
+
+      expect(windowsOn(workspaceOn(result.current, "left"))).toEqual([
+        appWindowId("kitty"),
+      ]);
+      expect(activeIdOf(result.current)).toBe(appWindowId("kitty"));
+    });
+
+    it("open for the user once they took it over", () => {
+      const result = beside({ holds: [], taken: ["1"] });
+
+      expect(windowsOn(workspaceOn(result.current, "left"))).toEqual([
+        appWindowId("kitty"),
+        browserWindowId("2"),
+      ]);
+      expect(activeIdOf(result.current)).toBe(browserWindowId("2"));
+    });
+  });
+
   it("are drawn as the engine lists them", () => {
     // `domicile open`, a page's target="_blank" and the bar's `+` each
     // reach the shell as a window the engine opened and listed.
@@ -670,6 +738,63 @@ describe("a command", () => {
         .filter(([name]) => name === "closeApp")
         .map(([, appId]) => appId),
     ).toEqual(["kitty", "foot"]);
+  });
+
+  it("kills the window a command names, not the one being worked in", () => {
+    const { host, result } = desktop([LEFT, RIGHT]);
+    host.announces("kitty");
+    host.announces("foot");
+
+    act(() => {
+      result.current.act(
+        windowActedOn(appWindowId("kitty"), WindowAction.WindowKilled()),
+      );
+    });
+
+    expect(
+      host.fake.calls
+        .filter(([name]) => name === "closeApp")
+        .map(([, appId]) => appId),
+    ).toEqual(["kitty"]);
+  });
+
+  it("opens a browser window at a link dropped on a tab strip", () => {
+    const { host, result } = desktop([LEFT, RIGHT]);
+    host.announces("kitty");
+
+    act(() => {
+      result.current.act(
+        WindowAction.TabDropped(
+          { id: appWindowId("kitty"), up: 0 },
+          Direction.Right,
+          "https://dropped.example/",
+        ),
+      );
+    });
+
+    expect(host.opened).toEqual(["https://dropped.example/"]);
+  });
+
+  describe("the terminal key", () => {
+    /** Press it on a desk whose config names `argv`, if anything. */
+    const pressed = async (argv?: readonly string[]) => {
+      const { host, result } = desktop([LEFT, RIGHT]);
+      act(() => {
+        result.current.act(WindowAction.TerminalOpened());
+      });
+      await host.answers("desk_terminal", { argv, kind: "desk_terminal" });
+      return host.spawned;
+    };
+
+    it("launches the terminal the desk's config names", async () => {
+      expect(await pressed(["foot", "--server"])).toEqual([
+        ["foot", "--server"],
+      ]);
+    });
+
+    it("launches nothing when the config names none", async () => {
+      expect(await pressed()).toEqual([]);
+    });
   });
 
   it("asks the compositor to lock the desk", () => {

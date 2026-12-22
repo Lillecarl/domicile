@@ -15,6 +15,9 @@ you are using.
 - **The bell** at the right of the bar counts what came in since you last
   looked. Click it for every notification you haven't cleared, and
   **Clear all**.
+- **Pause**, in the bell's panel, stops them popping up for an hour, until
+  tomorrow, or until you resume. Urgent ones still do. The rest wait in the
+  bell.
 - Nothing pops up while the screen is locked, or while you
   [cast to a TV](MONITORS.md#cast-to-a-tv). They still wait in the bell.
 

@@ -46,10 +46,11 @@ nix run github:cprussin/domicile/main#site-preview
   since their exports point at `dist/`. The install filter includes the root
   (`./`) so turbo is installed.
 - Production branch: `site` (set in the Vercel project).
-- `git.deploymentEnabled` deploys only `site`. Even a skipped deployment
+- `git.deploymentEnabled` deploys only `site` and `main`, which serves
+  [work.domicile-desktop.com](https://work.domicile-desktop.com/work). Even a skipped deployment
   counts toward the Hobby plan's daily limit, so other branches make none.
-- `vercel-ignore.sh` skips every deployment but production, since each build
-  costs. It logs what it decided at the top of the build log.
+- `vercel-ignore.sh` skips every deployment but production and a `main` commit
+  that changes the site, since each build costs. It logs what it decided at the top of the build log.
 - Vercel also skips a `site` push that changes nothing under
   `site` or its dependencies. To deploy without a site change, use
   **Redeploy** on the latest production deployment.

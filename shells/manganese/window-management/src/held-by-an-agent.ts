@@ -1,3 +1,4 @@
+import type { BrowserWindow } from "@domicile-desktop/sdk/desktop/browser";
 import type { Seat } from "@domicile-desktop/sdk/desktop/seats";
 
 import { appIdOf, browserIdOf } from "./window";
@@ -15,4 +16,19 @@ export const heldByAnAgent = (
     named !== undefined &&
     (seats ?? []).some(({ holds }) => holds.includes(named))
   );
+};
+
+/**
+ * `listed` as its agent's window, when a page in a window an agent's seat holds
+ * opened it. Any other window is as it was listed.
+ */
+export const openedForAnAgent = (
+  seats: readonly Seat[] | undefined,
+  listed: BrowserWindow,
+): BrowserWindow => {
+  const seat =
+    listed.agent === undefined
+      ? seats?.find(({ holds }) => holds.some((id) => id === listed.opener))
+      : undefined;
+  return seat === undefined ? listed : { ...listed, agent: seat.id };
 };

@@ -42,10 +42,16 @@ export const MarkupLayer = ({
   const [dragged, setDragged] = useState<
     readonly [Point, ...Point[]] | undefined
   >(undefined);
-  // Where text is being typed, in the picture and as a share of the layer.
-  const [typing, setTyping] = useState<{ at: Point; share: Point } | undefined>(
-    undefined,
-  );
+  // The text being typed, and where, in the picture and as a share of the
+  // layer.
+  const [typing, setTyping] = useState<
+    { at: Point; share: Point; text: string } | undefined
+  >(undefined);
+  const keepText = () => {
+    if (typing !== undefined && typing.text.trim() !== "") {
+      onMark(Marks.Text(typing.at, typing.text, color, TEXT_SIZE * density));
+    }
+  };
   const ids = useId();
   const draft =
     dragged === undefined || tool === undefined || tool === Tool.Text
@@ -67,7 +73,8 @@ export const MarkupLayer = ({
             if (tool === Tool.Text) {
               // Keeps the press from moving focus off the field it places.
               event.preventDefault();
-              setTyping({ at: point, share: shareOf(point, crop) });
+              keepText();
+              setTyping({ at: point, share: shareOf(point, crop), text: "" });
             } else {
               event.currentTarget.setPointerCapture(event.pointerId);
               setDragged([point]);
@@ -104,13 +111,18 @@ export const MarkupLayer = ({
       </svg>
       {typing !== undefined && (
         <TextField
-          commit={(text) => {
+          drop={() => {
             setTyping(undefined);
-            if (text.trim() !== "") {
-              onMark(Marks.Text(typing.at, text, color, TEXT_SIZE * density));
-            }
+          }}
+          keep={() => {
+            setTyping(undefined);
+            keepText();
+          }}
+          onType={(text) => {
+            setTyping({ ...typing, text });
           }}
           share={typing.share}
+          text={typing.text}
         />
       )}
     </div>
@@ -119,17 +131,23 @@ export const MarkupLayer = ({
 
 /**
  * Where text is typed, at `share` of the layer. Enter or leaving it keeps the
- * text; Escape drops it. Keys stop here, so Escape or Ctrl+C does not also
- * close or copy the screenshot.
+ * text; Escape drops it. Keys and presses stop here, so Escape or Ctrl+C does
+ * not also close or copy the screenshot, and a drag that selects text does not
+ * move the area under it.
  */
 const TextField = ({
-  commit,
+  drop,
+  keep,
+  onType,
   share,
+  text,
 }: {
-  commit: (text: string) => void;
+  drop: () => void;
+  keep: () => void;
+  onType: (text: string) => void;
   share: Point;
+  text: string;
 }) => {
-  const [text, setText] = useState("");
   const field = useRef<HTMLInputElement>(null);
   // Placed by a click, which asked to type there.
   useEffect(() => {
@@ -139,19 +157,20 @@ const TextField = ({
     <input
       aria-label="Text"
       className={fieldStyles}
-      onBlur={() => {
-        commit(text);
-      }}
+      onBlur={keep}
       onChange={(event) => {
-        setText(event.currentTarget.value);
+        onType(event.currentTarget.value);
       }}
       onKeyDown={(event) => {
         event.stopPropagation();
         if (event.key === "Enter") {
-          commit(text);
+          keep();
         } else if (event.key === "Escape") {
-          commit("");
+          drop();
         }
+      }}
+      onPointerDown={(event) => {
+        event.stopPropagation();
       }}
       ref={field}
       style={{

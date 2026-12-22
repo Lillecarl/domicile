@@ -48,8 +48,8 @@ A photograph behind the whole desktop, changing every minute. Source:
     captions, borders, people, near-duplicates, and soft or grainy photos.
 - **Offline**: each theme has one photo in the repo
   (`src/fallback-*.jpg`) under its rotation. It fades in only once a
-  remote photo fails or 3s pass without the remote photos loading, so it does
-  not flash on start. A remote photo stays transparent until it loads.
+  remote photo fails or 3s pass without one of its theme's remote photos
+  loading, so it does not flash on start. A remote photo stays transparent until it loads.
 - **Retries**: a photo that fails to load retries after 1s, doubling the wait
   up to 60s, until it loads. The network can be down, or up with no internet,
   for any length of time.

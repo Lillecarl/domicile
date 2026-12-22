@@ -27,7 +27,7 @@ my-desktop/
   "type": "module",
   "scripts": { "build": "vite build" },
   "dependencies": {
-    "@domicile-desktop/sdk-react": "next",
+    "@domicile-desktop/sdk-react": "latest",
     "react": "^19",
     "react-dom": "^19"
   },
@@ -70,7 +70,7 @@ export const Shell = mount(Desktop);
   "type": "module",
   "scripts": { "build": "vite build" },
   "devDependencies": {
-    "@domicile-desktop/sdk": "next",
+    "@domicile-desktop/sdk": "latest",
     "vite": "^8.2.2"
   }
 }
@@ -198,10 +198,10 @@ Other rules:
   run time and there is no `node_modules`. Vite's browser build does this by
   default.
 - **Theme flash:** the screen stays black until `Shell` returns, and
-  `domicile.theme` can be `null` for a few milliseconds. Either paint in a
-  default theme and switch on the first `themechanged`, or paint in the last
-  theme you saw (manganese does this) and correct on the first
-  `themechanged`.
+  `domicile.theme.current` can be `undefined` for a few milliseconds. Either
+  paint in a default theme and switch on `theme.on("change")`, or paint in the
+  last theme you saw (manganese does this) and correct on the first
+  `change`.
 
 ## Scripts
 

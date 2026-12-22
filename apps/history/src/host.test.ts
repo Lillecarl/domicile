@@ -106,6 +106,16 @@ describe(spawnedHost, () => {
       await expect(asked).rejects.toThrow("profile is busy");
     });
 
+    it("keeps waiting for its reply when a config file changes", async () => {
+      const { asked, hosts } = await started((host) =>
+        host.visits("https://a.test/"),
+      );
+      hosts[0]?.answer({ type: "changed" });
+      hosts[0]?.answer({ id: 1, times: [10.5], type: "visits" });
+      expect(await asked).toEqual([10.5]);
+      expect(hosts[0]?.killed).toEqual([]);
+    });
+
     it("rejects a reply of the wrong type", async () => {
       const { asked, hosts } = await started((host) =>
         host.openUrl("https://a.test/"),

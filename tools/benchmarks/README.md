@@ -874,12 +874,14 @@ still differs, and which way it leans:
   names (that field is the one that would differ otherwise); the
   `summary.json` it writes there
   (the code is deterministic) matches the signed one, so a run left out
-  shows. A night is at most 5 runs per desktop: about 200 minutes a round for
-  six desktops, plus builds, the wait before each boot for ZFS's frees
-(seconds as a rule, at most 5 minutes), up to 3 hours' wait for the other runners to
-  free and up to 1 hour for crux's timed jobs to end, inside the 24 hours
-  a job's GitHub tokens last (a pool's scrub or trim under way fails the
-  night at once). The
+  shows. A night is at most 5 runs per desktop, about 235 minutes a round
+  for six desktops: about 20 of the 23 hours the job may take (its GitHub
+  tokens last 24). Builds and waits share the other 3, and the longest
+  waits don't fit in them: up to 3 hours for the other runners to free, 30
+  minutes for the heartbeat, 1 hour for crux's timed jobs to end, and 5
+  minutes before each of a round's 21 boots for ZFS's frees (each took 10
+  to 20 seconds on night 77). A night that runs out of time loses its
+  last runs, still uploads the rest, and isn't published. The
   signature proves what the workflow uploaded, not what crux (the
   author's own machine) measured. The raw readings behind the timed
   figures are in each run's JSON (`raw`) to derive them again: each
@@ -1134,7 +1136,7 @@ pauses crux's timers and stops its cameras. The trusted holds check
 nothing out and run no Nix: only the workflow's own steps, with the
 runner's curl and jq. The holds end within a minute or
 two of the night's last step, which says it has ended, or about 5 minutes
-after its last word if that step never ran, however the night ends. A hold lasts at most 1430 minutes (no job on crux may run a day, or its build pool's clean-up takes its files for a dead job's). `hold crux` starts only once the night's job has, so it outlasts the night's 1380 (its end ends the night's quiet). Another hold that started long before the night could end before it: whatever then ran on its runner during a run shows in that run's record of other work below, and before each desktop's turn the night's job asks GitHub whether all four holds still run: if one has ended (or GitHub can't say, after three tries), the night stops there and isn't published. The Nix daemon builds for every runner, outside their services. So
+after its last word if that step never ran, however the night ends. A hold lasts at most 1430 minutes (no job on crux may run a day, or its build pool's clean-up takes its files for a dead job's). `hold crux` starts only once the night's job has, so it outlasts the night's 1380 (its end ends the night's quiet). Another hold that started long before the night could end before it: whatever then ran on its runner during a run shows in that run's record of other work below, and before each desktop's turn and after the last the night's job asks GitHub whether all four holds still run: if one has ended (or GitHub can't say, after three tries), the night stops there and isn't published. The Nix daemon builds for every runner, outside their services. So
 each run also records, over its window, each timed step and the whole run
 from before its boot to its result (`otherLoad`, the last as `run`), so
 work that fell only in a boot or a settle counts too:
@@ -1257,9 +1259,9 @@ too); one that doesn't settle in 5 minutes fails. Frees slower than
 that, or under 64 MiB, can remain, as can ZFS's later upkeep of its
 space maps; whether the pool trims what it frees (`autotrim`) is
 recorded with the settings, below. The wait is in no run's record of
-other work (each run's `poolSettled` has its length and last
-readings); a hold that ended during it is caught by the check after
-the turn. The
+other work (each run's `poolSettled` has its length and how much
+the free space last moved); a hold that ended during it is caught by the check before
+the next turn, or after the last. The
 room before the night and after each run goes in the results
 (`room.txt`), and a run whose guest's kernel logged a disk error
 fails. Through the night every other runner is held (a hold that ends

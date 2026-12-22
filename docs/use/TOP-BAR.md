@@ -16,20 +16,33 @@ From left to right:
 - **Clock**, in the middle.
 - **Sharing**: a red pill while an app records or shares your screen. Click
   it to see who, and stop them.
+- **Agents**: while an [agent](AGENTS.md) is using the desktop.
+- **Eye**: while something keeps the screens on. Click it to see what.
 - **Cast**: while a TV is nearby. See [Casting](MONITORS.md#cast-to-a-tv).
-- **Keymap**: with more than one keyboard layout. Click to switch.
-- **Theme**: switches light and dark.
-- **Eye**: click to keep the screens on; it opens while they are kept on.
-- **Brightness**: a slider, and the night light. Scroll over it to step.
-- **Volume**: scroll to step, middle-click to mute, click for the mixer:
-  outputs, inputs, each app's sound and each card's profile.
-- **Bluetooth**: switch it, and connect, pair or forget devices.
-- **Network**: Wi-Fi networks to join, each connection's details, and your saved networks to forget or join automatically.
-  Joining a network with a sign-in page shows that page.
-- **Battery**: the level, red at 10%.
+- **Downloads**: while there are any.
+- **Keymap**: with more than one keyboard layout. Click to pick one.
+- **Quick settings**: network, Bluetooth, sound and battery icons in one
+  button. See [below](#quick-settings).
 - **Bell**: [notifications](NOTIFICATIONS.md).
 
-Items for hardware you don't have, such as a battery or Bluetooth, don't
+## Quick settings
+
+Click the button for the panel. Scroll over it to step the volume;
+middle-click to mute.
+
+- **Wi-Fi** and **Wired**: networks to join, each connection's details, and
+  your saved networks to forget or join automatically. Joining a network with
+  a sign-in page shows that page.
+- **Bluetooth**: switch it, and connect, pair or forget devices.
+- **Keep awake**: keeps the screens on and the desktop unlocked.
+- **Night light**: see [Night light](MONITORS.md#night-light).
+- **Dark mode**: switches light and dark.
+- **Brightness** and **volume** sliders. The arrow beside the volume opens the
+  mixer: outputs, inputs, each app's sound and each card's profile.
+- **Battery**: the level and the time left, red at 10%.
+- **Settings**: opens [the Settings app](CONFIGURE.md#the-settings-app).
+
+What your computer doesn't have, such as a battery or Bluetooth, doesn't
 show.
 
 ## The clock
@@ -53,7 +66,7 @@ The bar's items are set in a [config module](CONFIGURE.md#a-config-module),
 in three columns: `left`, `center` and `right`.
 
 To keep the default items and add one, start from `DEFAULT_BAR`. This puts
-the battery at the start of the right column:
+a battery item, with its percentage, at the start of the right column:
 
 ```tsx
 import { DEFAULT_BAR, runManganese } from "@domicile-desktop/manganese";

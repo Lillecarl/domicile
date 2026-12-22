@@ -517,6 +517,28 @@ describe(App, () => {
         });
       });
 
+      it("removes one of several keymaps from a read-only config", async () => {
+        const keymaps = [
+          { name: "dvp", xkb_variant: "dvp" },
+          { name: "us" },
+          { name: "de", xkb_layout: "de" },
+        ];
+        const { host, user } = await renderApp("Keyboard", {
+          config: { input: { keyboard: { keymaps } } },
+          writable: false,
+        });
+        await user.click(screen.getByRole("button", { name: "Remove us" }));
+        await waitFor(() => {
+          expect(host.state.overrides).toEqual([
+            {
+              path: ["input", "keyboard", "keymaps"],
+              value: [keymaps[0], keymaps[2]],
+              written: keymaps,
+            },
+          ]);
+        });
+      });
+
       it("goes back to one keyboard when one keymap is left", async () => {
         const { host, user } = await renderApp("Keyboard", { config: TWO });
         await user.click(screen.getByRole("button", { name: "Remove us" }));
@@ -974,6 +996,39 @@ describe(App, () => {
         expect(written(host.writes).output.profiles).toEqual([
           { displays: [{ display: "drm-1" }], name: "laptop" },
         ]);
+      });
+    });
+
+    describe("removing from a read-only config", () => {
+      const LAPTOP = { displays: [{ display: "drm-1" }], name: "laptop" };
+      const DESK = {
+        displays: [{ display: "drm-2" }, { display: "drm-3", scale: 2 }],
+        name: "desk",
+      };
+      const LEFT = { name: "left", size: [1920, 1080] };
+      const RIGHT = { name: "right", size: [2560, 1440] };
+      const output = { displays: [LEFT, RIGHT], profiles: [LAPTOP, DESK] };
+
+      it.each([
+        ["laptop", ["output", "profiles"], [DESK], output.profiles],
+        [
+          "drm-2",
+          ["output", "profiles", 1, "displays"],
+          [DESK.displays[1]],
+          DESK.displays,
+        ],
+        ["left", ["output", "displays"], [RIGHT], output.displays],
+      ])("sets the list without %s", async (name, path, value, written) => {
+        const { host, user } = await renderApp("Displays", {
+          config: { output },
+          writable: false,
+        });
+        await user.click(
+          screen.getByRole("button", { name: `Remove ${name}` }),
+        );
+        await waitFor(() => {
+          expect(host.state.overrides).toEqual([{ path, value, written }]);
+        });
       });
     });
   });

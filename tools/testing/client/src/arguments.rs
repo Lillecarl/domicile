@@ -108,6 +108,12 @@ pub struct Arguments {
     /// `popup`.
     pub repositioned_popup: bool,
 
+    /// How many popups to open in a loop, each naming the next as its parent
+    /// and the last naming the first. A protocol error, for checks that the
+    /// compositor refuses it. `--popup-over-itself` opens one and
+    /// `--popups-over-each-other` two.
+    pub popup_loop: Option<usize>,
+
     /// The page anchor to ask for (`domicile_toplevel_anchor_v1.set_anchor`),
     /// before the window's first commit.
     pub anchor: Option<String>,
@@ -379,6 +385,7 @@ pub fn arguments(args: impl IntoIterator<Item = OsString>) -> Result<Arguments, 
     let mut popup = None;
     let mut popup_grab = None;
     let mut repositioned_popup = None;
+    let mut popup_loop = None;
     let mut anchor = None;
     let mut sliding_menu = None;
     let mut grabbing_menu = None;
@@ -492,6 +499,12 @@ pub fn arguments(args: impl IntoIterator<Item = OsString>) -> Result<Arguments, 
             }
             "--repositioned-popup" => {
                 take(&mut repositioned_popup, &flag, true)?;
+            }
+            "--popup-over-itself" => {
+                take(&mut popup_loop, &flag, 1)?;
+            }
+            "--popups-over-each-other" => {
+                take(&mut popup_loop, &flag, 2)?;
             }
             "--anchor" => {
                 take(&mut anchor, &flag, value(&mut args, &flag)?)?;
@@ -608,6 +621,7 @@ pub fn arguments(args: impl IntoIterator<Item = OsString>) -> Result<Arguments, 
             || repositioned_popup.unwrap_or(false),
         popup_grab: popup_grab.unwrap_or(false),
         repositioned_popup: repositioned_popup.unwrap_or(false),
+        popup_loop,
         anchor,
         sliding_menu: sliding_menu.unwrap_or(false) || grabbing_menu.unwrap_or(false),
         menus_grab: grabbing_menu.unwrap_or(false),

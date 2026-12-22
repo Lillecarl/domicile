@@ -8,6 +8,7 @@ import {
   focusedParent,
   NOTHING_TILED,
   shownOver,
+  tabsOver,
   windowsOf,
   withFocusOn,
 } from "./tiling";
@@ -82,6 +83,7 @@ describe("shownOver", () => {
     );
 
     expect(shownOver(root, "c")).toBe("a");
+    expect(tabsOver(root, "c")).toEqual(["b", "a"]);
   });
 });
 

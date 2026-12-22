@@ -2479,6 +2479,8 @@ fn one_part(
             Err(Down::RendererUnavailable) => return PartAttempt::RendererUnavailable,
             Err(Down::Failed(why)) => {
                 launcher_log::error(&why);
+                // It exited, or still runs without having come up.
+                running.let_go_of(&part.to_string());
                 *replacing = Some(part);
                 return PartAttempt::Failed {
                     part,

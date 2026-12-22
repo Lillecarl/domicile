@@ -30,18 +30,12 @@ type WebSocketOptions<S> = {
 
 type BinaryType = "nodebuffer" | "arraybuffer" | "blob";
 
-/** Sets `socket`'s `binaryType` to `type`, as one of the three it takes. */
+/**
+ * Sets how `socket` hands over binary messages for an app that asked for
+ * `type`. Node's has no "nodebuffer", so `copyOf` makes the Buffers.
+ */
 const setBinaryType = (socket: globalThis.WebSocket, type: BinaryType) => {
-  switch (type) {
-    case "arraybuffer":
-      socket.binaryType = "arraybuffer";
-      break;
-    case "blob":
-      socket.binaryType = "blob";
-      break;
-    default:
-      socket.binaryType = "nodebuffer";
-  }
+  socket.binaryType = type === "blob" ? "blob" : "arraybuffer";
 };
 
 const CONNECTING = 0;
@@ -185,7 +179,7 @@ export const createWebSocket = <S extends SocketSession>(
       setBinaryType(socket, this.#binaryType);
       for (const type of FORWARDED) {
         socket.addEventListener(type, (event) => {
-          this.#emit(type, copyOf(event));
+          this.#emit(type, copyOf(event, this.#binaryType));
         });
       }
       this.#socket = socket;
@@ -220,10 +214,19 @@ const httpOrigin = (url: string) => new URL(httpUrl(url)).origin;
 const cookieHeader = (cookies: readonly Cookie[]) =>
   cookies.map(({ name, value }) => `${name}=${value}`).join("; ");
 
-/** An event of the inner socket, as one this socket can dispatch. */
-const copyOf = (event: Event): Event => {
+/**
+ * An event of the inner socket, as one this socket can dispatch, its binary
+ * data as `binaryType` asks.
+ */
+const copyOf = (event: Event, binaryType: BinaryType): Event => {
   if (event instanceof MessageEvent) {
-    return new MessageEvent("message", { data: event.data });
+    const data: unknown = event.data;
+    return new MessageEvent("message", {
+      data:
+        binaryType === "nodebuffer" && data instanceof ArrayBuffer
+          ? Buffer.from(data)
+          : data,
+    });
   } else if (event instanceof CloseEvent) {
     return new CloseEvent("close", {
       code: event.code,

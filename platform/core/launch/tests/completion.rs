@@ -1,5 +1,7 @@
 //! Tests for tab completion: `domicile completions --complete`.
 
+use std::collections::BTreeSet;
+
 use domicile_launch::commands::COMMANDS;
 use domicile_launch::completion::{complete, Completion, CompletionShell, Sources};
 use domicile_launch::shell_usage::{next_words, Word};
@@ -357,4 +359,38 @@ fn window_acts_take_a_window_flag_and_devtools_also_the_shell() {
         );
     }
     assert_eq!(values(completed(&["devtools"], "")), ["--view", "--window"]);
+}
+
+#[test]
+fn every_command_completes_the_flags_its_help_names() {
+    for command in COMMANDS {
+        let usages = command.usages();
+        let entries = command
+            .sections
+            .iter()
+            .flat_map(|section| section.entries)
+            .map(|(entry, _)| entry.to_string());
+        let named: BTreeSet<String> = usages
+            .iter()
+            .cloned()
+            .chain(entries)
+            .flat_map(|text| flags_in(&text))
+            .collect();
+
+        let offered: BTreeSet<String> = values(completed(&[command.name], "--"))
+            .iter()
+            .flat_map(|value| flags_in(value))
+            .collect();
+
+        assert_eq!(offered, named, "domicile {}", command.name);
+    }
+}
+
+/// The flags `text` names, such as `--json`, but for a bare `--` and
+/// `--complete`, which only the completion scripts say.
+fn flags_in(text: &str) -> Vec<String> {
+    text.split(|letter: char| !(letter.is_ascii_alphanumeric() || letter == '-'))
+        .filter(|word| word.starts_with("--") && !["--", "--complete"].contains(word))
+        .map(String::from)
+        .collect()
 }

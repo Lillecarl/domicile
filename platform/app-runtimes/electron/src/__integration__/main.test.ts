@@ -6,7 +6,7 @@ import {
   it,
   setDefaultTimeout,
 } from "bun:test";
-import { mkdtemp, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { env } from "node:process";
@@ -114,11 +114,30 @@ app.whenReady().then(() => {
 });
 `;
 
+// What Node does by default otherwise than Bun: caps a command's output, and
+// hands a WebSocket's binary messages over as Blobs.
+const NODE_JS = `
+const { app, clipboard, net } = require("electron");
+app.whenReady().then(() => {
+  const image = clipboard.readBuffer("image/png").length;
+  const socket = new net.WebSocket(process.argv[1]);
+  socket.onmessage = ({ data }) => {
+    console.log(JSON.stringify({ bytes: Buffer.isBuffer(data) ? [...data] : String(data), image }));
+    app.quit();
+  };
+}).catch((error) => {
+  console.error(error);
+  app.exit(1);
+});
+`;
+
 const run = async (
   resources: string,
   home: string,
   args: string[],
   engine: FakeEngine | undefined,
+  /** A directory of programs the host finds before the system's. */
+  programs?: string,
 ) => {
   const {
     DBUS_SESSION_BUS_ADDRESS: _theirBus,
@@ -137,6 +156,9 @@ const run = async (
           ? {}
           : { DBUS_SESSION_BUS_ADDRESS: desktopBus.address }),
         HOME: home,
+        ...(programs !== undefined && {
+          PATH: `${programs}:${inherited.PATH}`,
+        }),
         XDG_CACHE_HOME: join(home, ".cache"),
         XDG_CONFIG_HOME: join(home, ".config"),
       },
@@ -284,6 +306,50 @@ app.quit();
       exists: true,
       extension: 42,
     });
+  });
+
+  it("reads a clipboard image over 1 MiB, and a WebSocket's binary messages as Buffers", async () => {
+    const home = await mkdtemp(join(tmpdir(), "electron-host-main-"));
+    const resources = join(home, "install/resources");
+    await writeAsar(join(resources, "app.asar"), {
+      "main.js": { content: NODE_JS },
+      "package.json": {
+        content: `{"main":"main.js","name":"notes","version":"1.0.0"}`,
+      },
+    });
+    const programs = join(home, "programs");
+    await mkdir(programs);
+    await writeFile(
+      join(programs, "wl-paste"),
+      "#!/bin/sh\nexec head -c 2000000 /dev/zero\n",
+      { mode: 0o755 },
+    );
+    await using server = Bun.serve({
+      fetch: (request, bun) =>
+        bun.upgrade(request)
+          ? undefined
+          : new Response("not a websocket", { status: 400 }),
+      port: 0,
+      websocket: {
+        message: () => undefined,
+        open: (socket) => {
+          socket.send(new Uint8Array([1, 2, 3]));
+        },
+      },
+    });
+    engine = await startFakeEngine();
+    desktopBus = await startFakeDesktopBus({ colorScheme: 1, contrast: 0 });
+
+    const { code, stderr, stdout } = await run(
+      resources,
+      home,
+      [`ws://127.0.0.1:${server.port}/`],
+      engine,
+      programs,
+    );
+
+    expect({ code, stderr }).toEqual({ code: 0, stderr: "" });
+    expect(JSON.parse(stdout)).toEqual({ bytes: [1, 2, 3], image: 2_000_000 });
   });
 
   it("runs a utility process as VS Code's extension host runs, over a port its main sends it", async () => {

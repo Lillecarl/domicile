@@ -163,6 +163,9 @@ it does to a client. It asks the browser instead:
 - A URL an agent opens gets a new browser window. The engine lists it with
   `agent` set, so the shell opens it unfocused, and answers its id; `domicile`
   then puts the seat's keyboard in it, as `focus_window` does.
+- A window a page opens (`target="_blank"`, `window.open()`) is listed with
+  `opener` and no `agent`. Manganese opens it for the agent whose seat holds
+  the opener, and for the user once they took the opener over.
 
 ### Asking for a window
 

@@ -268,7 +268,7 @@ pub enum CliError {
     OwnTrackWithoutMicrophone,
     #[error(
         "screen-record {flag} takes {}:\n\n    \
-         domicile screen-record --window kD3m --area 0,0,800x600 --microphone default\n",
+         domicile screen-record --window kD3mQ7nW1zT5yB8vC2xF6hJ9pL4sR0gA --area 0,0,800x600 --microphone default\n",
         recording_value(flag)
     )]
     NotARecordingValue { flag: &'static str },

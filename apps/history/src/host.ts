@@ -39,7 +39,13 @@ export type HistoryHost = {
  * stdout. It starts on the first request, and again after it ends.
  */
 export const spawnedHost = (spawn: StartHost): HistoryHost => {
-  const { ask } = spawnedAppHost({ spawn });
+  const { ask } = spawnedAppHost({
+    onEvent: () => {
+      // The one event says a config file changed, and History shows none. A
+      // client with no handler ends the host on it, failing every request.
+    },
+    spawn,
+  });
 
   return {
     clearBrowsingData: async (request) => {

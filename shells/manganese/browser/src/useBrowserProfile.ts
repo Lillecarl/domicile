@@ -128,9 +128,10 @@ export const usePinnedSite = (
     subscribe,
     () => domicile.browser.profiles,
   );
-  // The engine's answer, for the address and profiles it was asked with.
+  // The engine's answer, for the address it was asked with. Kept while it is
+  // asked again as the profiles change: a pin is such a change, and dropping
+  // the pins would close the menu it was pressed in.
   const [routed, setRouted] = useState<{
-    profiles: typeof profiles;
     site: string | undefined;
     url: string;
   }>();
@@ -143,7 +144,7 @@ export const usePinnedSite = (
     domicile.browser.siteFor(url).then(
       (site) => {
         if (current) {
-          setRouted({ profiles, site, url });
+          setRouted({ site, url });
         }
       },
       // A page whose address the engine will not route opens in the default
@@ -158,8 +159,7 @@ export const usePinnedSite = (
     host === undefined ||
     profiles === undefined ||
     routed === undefined ||
-    routed.url !== url ||
-    routed.profiles !== profiles
+    routed.url !== url
   ) {
     return undefined;
   }

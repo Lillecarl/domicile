@@ -340,6 +340,34 @@ holds_line "Logout runs domicile log-out" \
 left="$(grep -rlE '@[a-z]+@' "$USR/share" 2>/dev/null)"
 expect "no placeholder is left unfilled" "" "$left"
 
+# ---- what each package ships -----------------------------------------------
+
+# Prints the staged files <packager>'s package holds: what each `contents`
+# entry of `distro/nfpm.yaml` that applies to it takes from the stage.
+shipped() { # packager
+  "$ROOT/distro/nfpm-config.sh" "$STAGE" debian 0 2.34 |
+    PACKAGER="$1" "$BUN" -e '
+      const { contents } = Bun.YAML.parse(await Bun.stdin.text());
+      for (const { packager, src, type } of contents) {
+        if (packager === undefined || packager === process.env.PACKAGER) {
+          console.log(`${type ?? "file"}\t${src}`);
+        }
+      }' |
+    while IFS=$'\t' read -r type src; do
+      case "$type" in
+        (tree) find "$src" ! -type d ;;
+        # Unquoted: an entry names one file or a glob.
+        (*) printf '%s\n' $src ;;
+      esac
+    done
+}
+echo "each package ships every staged file"
+for packager in deb rpm archlinux; do
+  expect "the $packager package does" "" "$(comm -23 \
+    <(find "$STAGE" ! -type d | LC_ALL=C sort) \
+    <(shipped "$packager" | LC_ALL=C sort -u) 2>&1)"
+done
+
 # ---- the flake's tree ------------------------------------------------------
 
 echo "the flake's tree: its store path as the prefix, its engine linked"

@@ -32,8 +32,9 @@ Leave a key out to never do it.
   `"ignore_pointer_motion": true` to `idle` in the config file. Moving the
   pointer doesn't count then. Keys, clicks, scrolling and touch screens do.
 - The two run on their own clocks, so the screen can lock before it blanks.
-- Videos that are playing keep the screens on. So does the eye in the
-  [top bar](TOP-BAR.md), until you click it again.
+- Videos that are playing keep the screens on. So does **Keep
+  awake** in [quick settings](TOP-BAR.md#quick-settings), until you turn it
+  off. An eye in the bar shows what keeps them on.
 
 ## If it won't unlock
 

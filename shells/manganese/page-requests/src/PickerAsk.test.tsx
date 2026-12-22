@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import type { WebViewPickerKind } from "@domicile-desktop/sdk/webview-element";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { patchElements } from "@domicile-desktop/test-support/patch-elements";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { matchingOptions, PickerAsk } from "./PickerAsk";
@@ -189,6 +190,54 @@ describe("PickerAsk", () => {
     });
   });
 
+  describe("a color picked by hand", () => {
+    const FIELD = { name: "Saturation and brightness" };
+
+    it("moves by the arrow keys, further with Shift, and stops at the edge", async () => {
+      const answers: string[] = [];
+      open(pickerFor(answers, "color", { value: "#ff0000" }));
+      act(() => {
+        screen.getByRole("slider", FIELD).focus();
+      });
+
+      // Already as bright as it goes, then a tenth and a fiftieth darker.
+      await userEvent.keyboard(
+        "{ArrowUp}{Shift>}{ArrowDown}{/Shift}{ArrowDown}",
+      );
+      await userEvent.click(screen.getByRole("button", { name: "Done" }));
+
+      // 88% of 255.
+      expect(answers).toStrictEqual(["choose #e00000"]);
+    });
+
+    it("follows the pointer only while it is held", () => {
+      const answers: string[] = [];
+      open(pickerFor(answers, "color", { value: "#ff0000" }));
+      const field = screen.getByRole("slider", FIELD);
+      field.getBoundingClientRect = () => new DOMRect(0, 0, 100, 100);
+
+      fireEvent.pointerMove(field, { clientX: 10, clientY: 90, pointerId: 1 });
+      expect(field).toHaveAttribute("aria-valuetext", "#ff0000");
+      fireEvent.pointerDown(field, { clientX: 50, clientY: 0, pointerId: 1 });
+      expect(field).toHaveAttribute("aria-valuetext", "#ff8080");
+      fireEvent.pointerMove(field, { clientX: 100, clientY: 0, pointerId: 1 });
+      expect(field).toHaveAttribute("aria-valuetext", "#ff0000");
+    });
+
+    it("keeps the shade as the hue moves, dropping a half-typed hex", async () => {
+      const answers: string[] = [];
+      open(pickerFor(answers, "color", { value: "#ff0000" }));
+      await userEvent.clear(screen.getByLabelText("Hex"));
+
+      fireEvent.change(screen.getByRole("slider", { name: "Hue" }), {
+        target: { value: "120" },
+      });
+      await userEvent.click(screen.getByRole("button", { name: "Done" }));
+
+      expect(answers).toStrictEqual(["choose #00ff00"]);
+    });
+  });
+
   describe("a list", () => {
     const options = [
       { label: "", value: "Blink" },
@@ -207,6 +256,20 @@ describe("PickerAsk", () => {
       ).toHaveLength(3);
     });
 
+    it("moves through the options with the arrow keys, stopping at each end", async () => {
+      const answers: string[] = [];
+      open(pickerFor(answers, "list", { options }));
+      act(() => {
+        screen.getByRole("option", { name: /Blink/ }).focus();
+      });
+
+      await userEvent.keyboard(
+        "{ArrowUp}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowUp}{Enter}",
+      );
+
+      expect(answers).toStrictEqual(["choose Gecko"]);
+    });
+
     it("picks an option", async () => {
       const answers: string[] = [];
       open(pickerFor(answers, "list", { options, value: "fire" }));
@@ -214,6 +277,44 @@ describe("PickerAsk", () => {
       await userEvent.click(screen.getByRole("option", { name: /Gecko/ }));
 
       expect(answers).toStrictEqual(["choose Gecko"]);
+    });
+  });
+
+  describe("where it hangs", () => {
+    /** Lay out the page at 400 by 300 and the picker at 200 by 100. */
+    const placedFor = (x: number, y: number, height = 20) => {
+      const restored = Object.entries({
+        clientHeight: 300,
+        clientWidth: 400,
+        offsetHeight: 100,
+        offsetWidth: 200,
+      }).map(([name, size]) =>
+        patchElements(name, () => ({ get: () => size })),
+      );
+      try {
+        open({
+          ...pickerFor([], "date"),
+          anchor: { height, width: 80, x, y },
+        });
+        const { style } = screen.getByRole("dialog");
+        return [style.insetInlineStart, style.insetBlockStart];
+      } finally {
+        for (const restore of restored) {
+          restore();
+        }
+      }
+    };
+
+    it("is above a control with no room below it", () => {
+      expect(placedFor(10, 250)).toStrictEqual(["10px", "146px"]);
+    });
+
+    it("is below one with no room either way", () => {
+      expect(placedFor(10, 50, 200)).toStrictEqual(["10px", "254px"]);
+    });
+
+    it("stays inside the page across", () => {
+      expect(placedFor(390, 50)).toStrictEqual(["200px", "74px"]);
     });
   });
 });

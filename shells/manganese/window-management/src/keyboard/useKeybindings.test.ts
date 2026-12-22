@@ -6,7 +6,7 @@ import { act, renderHook } from "@testing-library/react";
 
 import { Direction } from "../direction";
 import type { WindowAction as Action } from "../window-state";
-import { WindowAction } from "../window-state";
+import { WindowAction, windowActedOn } from "../window-state";
 import { MediaKey } from "./media-key";
 import { Query } from "./query";
 import { useKeybindings } from "./useKeybindings";
@@ -33,22 +33,66 @@ const KEYS: ShellKeybindings = {
   },
 };
 
-/** A fake host whose chord presses a test sends. */
+/** A fake host whose chord presses and `send-shell` commands a test sends. */
 const client = () => {
   const fake = new FakeDomicileHost();
+  /** The id of the system call the hook made, and what it asked. */
+  const called = (call: string): readonly { id: number; request: object }[] =>
+    fake.calls
+      .filter(([name]) => name === "callSystem")
+      .map(([, id, request]) => ({
+        id: Number(id),
+        request: JSON.parse(String(request)),
+      }))
+      .filter(({ request }) => request.call === call);
+  const says = (id: number, line: object) =>
+    act(() => {
+      fake.dispatch("system", { data: JSON.stringify({ id, ...line }) });
+      return Promise.resolve();
+    });
   return {
+    /** The hook's answers to the commands sent it. */
+    answers: () => called("answer_shell_command").map(({ request }) => request),
     domicile: fake.domicile,
     presses: (chord: string) => {
       act(() => {
         fake.dispatch("shortcut", { chord });
       });
     },
+    /** Send `command` as `domicile send-shell` does. */
+    sends: async (
+      command: string,
+      {
+        agent,
+        window,
+      }: { agent?: string | undefined; window?: string | undefined },
+    ) => {
+      const [hearing] = called("shell_commands");
+      if (hearing === undefined) {
+        throw new Error("the hook hears no commands");
+      } else {
+        await says(hearing.id, {
+          reply: { kind: "started" },
+          type: "system_reply",
+        });
+        await says(hearing.id, {
+          event: {
+            agent,
+            command: command.split(" "),
+            kind: "shell_command",
+            sent: 4,
+            window,
+          },
+          type: "system_event",
+        });
+      }
+    },
   };
 };
 
 /** Render the hook over a fake host. */
 const bound = (launcherOpen = false, overviewOpen = false) => {
-  const { domicile, presses } = client();
+  const { answers, domicile, presses, sends } = client();
   const acted: Action[] = [];
   const modes: string[] = [];
   const reported: string[] = [];
@@ -74,12 +118,21 @@ const bound = (launcherOpen = false, overviewOpen = false) => {
         report: (error) => {
           reported.push(error);
         },
-        windowNamed: () => undefined,
+        windowNamed: (name) => (name === "app-3" ? "app:app-3" : undefined),
       });
     },
     { initialProps: { mode: "default" } },
   );
-  return { acted, asked, modes, presses, reported, rerender };
+  return {
+    acted,
+    answers,
+    asked,
+    modes,
+    presses,
+    reported,
+    rerender,
+    sends,
+  };
 };
 
 describe("useKeybindings", () => {
@@ -167,5 +220,77 @@ describe("useKeybindings", () => {
 
     expect(acted).toStrictEqual([WindowAction.WindowGrown(Direction.Right)]);
     expect(modes).toStrictEqual([]);
+  });
+
+  describe("a command sent to a window", () => {
+    it("runs on that window, even over the launcher and the overview", async () => {
+      const { acted, answers, sends } = bound(true, true);
+
+      await sends("kill", { window: "app-3" });
+
+      expect(acted).toStrictEqual([
+        windowActedOn("app:app-3", WindowAction.WindowKilled()),
+      ]);
+      expect(answers()).toStrictEqual([
+        { call: "answer_shell_command", sent: 4 },
+      ]);
+    });
+
+    it.each([undefined, "agent-3"])(
+      "is refused for a window no workspace holds, sent by %p",
+      async (agent) => {
+        // Run on the focus instead, it would close the user's own window.
+        const { acted, answers, sends } = bound();
+
+        await sends("kill", { agent, window: "app-9" });
+
+        expect(acted).toStrictEqual([]);
+        expect(answers()).toStrictEqual([
+          {
+            call: "answer_shell_command",
+            refused: "manganese: no workspace holds window app-9",
+            sent: 4,
+          },
+        ]);
+      },
+    );
+  });
+
+  describe("an agent's command", () => {
+    it("picks the agent's own workspace, not the user's", async () => {
+      const { acted, sends } = bound();
+
+      await sends("workspace 7", { agent: "agent-3" });
+
+      expect(acted).toStrictEqual([
+        WindowAction.AgentWorkspaceChosen("agent-3", "7"),
+      ]);
+    });
+
+    it("runs on the window it names", async () => {
+      const { acted, sends } = bound();
+
+      await sends("floating toggle", { agent: "agent-3", window: "app-3" });
+
+      expect(acted).toStrictEqual([
+        windowActedOn("app:app-3", WindowAction.FloatToggled()),
+      ]);
+    });
+
+    it("never runs on the user's focus when it names no window", async () => {
+      const { acted, answers, sends } = bound();
+
+      await sends("kill", { agent: "agent-3" });
+
+      expect(acted).toStrictEqual([]);
+      expect(answers()).toStrictEqual([
+        {
+          call: "answer_shell_command",
+          refused:
+            "manganese: your seat's keyboard is in no window: name one with --window, or focus_window one first",
+          sent: 4,
+        },
+      ]);
+    });
   });
 });

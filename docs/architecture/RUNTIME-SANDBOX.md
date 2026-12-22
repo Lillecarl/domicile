@@ -8,8 +8,8 @@ which gets only what its policy lists.
 
 ## Where it runs
 
-Bun processes the distro starts: the builder, and the Electron app host with
-its file chooser, safe-storage and utility-process children.
+Processes the distro starts: the builder, on Bun, and the Electron app host,
+on Node, with its file chooser, safe-storage and utility-process children.
 
 - **Build time** (`distro/stage.sh`): `platform/core/sandbox/src/compile.ts`
   walks each entry's imports and writes its graph to
@@ -18,7 +18,7 @@ its file chooser, safe-storage and utility-process children.
   CommonJS wrapper), its package, and how each import resolves; and each
   package's grants. A graph per entry keeps each process to its own modules:
   an Electron app's processes don't hold the builder's Vite.
-- **Run time**: the distro wrappers start Bun with
+- **Run time**: the builder's wrapper starts Bun with
   `--preload=…/platform/core/sandbox/src/loader.ts`, kept in `BUN_OPTIONS` so
   children inherit it. The loader locks down the intrinsics and runs the entry
   from its graph, in its compartments. Bun's own load of the entry is

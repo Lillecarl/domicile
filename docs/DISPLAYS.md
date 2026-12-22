@@ -74,7 +74,7 @@ virtual monitor extends that desk (`screens::matched`).
   falls back to native. The modeset and the display list both use it, so the
   window still matches its CRTC.
 - An engine reporting no modes (one older than `moded_displays`, or a nested
-  desktop) cannot set one. There `mode` is a check, as it used to be: the
+  desktop) cannot set one. There `mode` is a check: the
   profile applies only while the monitor is at it.
 
 ## Which connectors light
@@ -377,7 +377,7 @@ Each monitor draws with its own gamma ramp. Two things set one:
   sets one monitor's whole ramp, so it can warm, dim or curve each monitor
   apart.
 
-Who owns a ramp (`domicile-compositor/src/gamma.rs`):
+Who owns a ramp (`platform/core/compositor/src/gamma.rs`):
 
 - A client holding a monitor owns its ramp. The night light doesn't apply
   there, so the two never multiply.
@@ -395,7 +395,7 @@ zwlr_gamma_control_v1.set_gamma            ─┴→  gamma::Ramps  →  domicil
 - `kelvin` is 1000 to 6500. 6500 is neutral: an identity ramp. An empty
   curve would leave the last ramp on the CRTC.
 - A new night light fades in from the one drawn
-  (`domicile-compositor/src/night_light.rs`), on ramps and color matrices
+  (`platform/core/compositor/src/night_light.rs`), on ramps and color matrices
   alike. The fade takes 2.5 s per whole step of the gain that changes most:
   about 1.5 s to switch on at 3000 K, a few frames for each 15 s step of a
   schedule's ease. The compositor sends a ramp or matrix every 16 ms during a

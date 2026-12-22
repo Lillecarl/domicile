@@ -47,6 +47,11 @@ done
 # One byte per start, so restarts are counted.
 [ -n "${DOMICILE_FAKE_STARTS:-}" ] && printf 'x' >>"$DOMICILE_FAKE_STARTS"
 [ -n "${DOMICILE_FAKE_ENGINE_DIES:-}" ] && exit 3
+# The Nth start dies before the broker socket exists.
+if [ -n "${DOMICILE_FAKE_ENGINE_DIES_STARTING:-}" ] &&
+   [ "$(wc -c <"$DOMICILE_FAKE_STARTS" | tr -d ' ')" = "$DOMICILE_FAKE_ENGINE_DIES_STARTING" ]; then
+  exit 3
+fi
 : >"$broker"
 # Dies one second after coming up, for the first N starts, then stays up. The
 # delay avoids a race with the supervisor's milestone poll. Recovering lets
@@ -214,6 +219,37 @@ else
   echo "FAIL: it exited $STATUS, so the desktop did not survive its engines."
   echo "      What it said:"
   sed 's/^/    /' "$ALONE"
+  FAILED=1
+fi
+
+# ---- a replacement engine that dies while starting -------------------------
+#
+# The second engine dies before its broker socket exists. The third starts
+# under the same compositor.
+
+echo "== an engine that dies while replacing another is replaced too =="
+REPLACED="$WORK/engine-replaced.log"
+ENGINES="$WORK/engine-replacements"
+COMPOSITORS="$WORK/compositors-under-replacements"
+: >"$ENGINES"
+: >"$COMPOSITORS"
+# 12s covers two backoffs (1s, 2s) plus the third engine staying up.
+run_domicile 12 "$REPLACED" \
+  DOMICILE_FAKE_ENGINE_DIES_AFTER_UP=1 \
+  DOMICILE_FAKE_ENGINE_DIES_STARTING=2 \
+  DOMICILE_FAKE_STARTS="$ENGINES" \
+  DOMICILE_FAKE_COMPOSITOR_STARTS="$COMPOSITORS"
+ENGINE_STARTS="$(wc -c <"$ENGINES" | tr -d ' ')"
+COMPOSITOR_STARTS="$(wc -c <"$COMPOSITORS" | tr -d ' ')"
+
+if [ "$ENGINE_STARTS" = 3 ] && [ "$COMPOSITOR_STARTS" = 1 ] && [ "$STATUS" = 124 ] &&
+   [ "$(grep -c "the engine exited (exit status: 3)" "$REPLACED")" = 1 ]; then
+  echo "PASS: the third engine came up under the one compositor"
+else
+  echo "FAIL: $ENGINE_STARTS engines and $COMPOSITOR_STARTS compositors, exit $STATUS (124"
+  echo "      means still up) — an engine that died while starting was not"
+  echo "      replaced. What it said:"
+  sed 's/^/    /' "$REPLACED"
   FAILED=1
 fi
 

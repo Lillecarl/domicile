@@ -34,6 +34,7 @@ import type { DomicileState } from "@domicile-desktop/sdk/fake-host";
 import { FakeDomicileHost } from "@domicile-desktop/sdk/fake-host";
 import { KeyAction } from "@domicile-desktop/sdk/key-action";
 import type { ShellKeybindings } from "@domicile-desktop/sdk/own-keybindings";
+import { SystemErrorKind } from "@domicile-desktop/sdk/system";
 import {
   WEBVIEW_CONTEXT_MENU_EVENT,
   WEBVIEW_DESCRIPTION_CHANGE_EVENT,
@@ -48,6 +49,7 @@ import {
   answerSystemCalls,
   THINKPAD_BACKLIGHT,
 } from "@domicile-desktop/system-backlight/fixture";
+import { spyOnConsoleError } from "@domicile-desktop/test-support/console-error";
 import { loadEmittedStylesheet } from "@domicile-desktop/test-support/emitted-stylesheet";
 import { patchElements } from "@domicile-desktop/test-support/patch-elements";
 import { restOn } from "@domicile-desktop/test-support/rest-on";
@@ -515,6 +517,23 @@ const pageHolds = (held: { meta?: boolean; shift?: boolean }): void => {
     metaKey: meta,
     shiftKey: held.shift ?? false,
   });
+};
+
+/** Answers the last system call that was `call`, as the compositor would. */
+const answer = (call: object, ...lines: object[]): void => {
+  const asked = domicile.calls.findLast(
+    ([method, , request]) =>
+      method === "callSystem" && request === JSON.stringify(call),
+  );
+  if (asked === undefined) {
+    throw new Error(`test: the shell never asked ${JSON.stringify(call)}`);
+  } else {
+    for (const line of lines) {
+      domicile.fake.dispatch("system", {
+        data: JSON.stringify({ id: asked[1], ...line }),
+      });
+    }
+  }
 };
 
 /** The visible windows, by app ID or window label. */
@@ -1719,6 +1738,22 @@ describe("Shell", () => {
       expect(
         screen.getByRole("button", { name: "Notifications, 1 unread" }),
       ).toBeVisible();
+    });
+
+    it("tells the app its notification was pressed", async () => {
+      await renderShell();
+      domicile.set({ notifications: [] });
+      domicile.set({ notifications: [arrived(7, "New message")] });
+
+      await userEvent.click(
+        await screen.findByRole("button", { name: "New message" }),
+      );
+
+      expect(domicile.calls).toContainEqual([
+        "invokeNotificationAction",
+        7,
+        "default",
+      ]);
     });
 
     it("lists them in the drawer the bell opens, and clears them all", async () => {
@@ -3172,19 +3207,6 @@ describe("Shell", () => {
 
     it("switches the keymap with `keymap`, and says which it switched to", async () => {
       await renderShell();
-      /** Answer the system call `call` as the compositor would. */
-      const answer = (call: object, ...lines: object[]) => {
-        const [, id] =
-          domicile.calls.findLast(
-            ([method, , request]) =>
-              method === "callSystem" && request === JSON.stringify(call),
-          ) ?? [];
-        for (const line of lines) {
-          domicile.fake.dispatch("system", {
-            data: JSON.stringify({ id, ...line }),
-          });
-        }
-      };
       const keymaps = (active: string) => ({
         event: {
           active,
@@ -3224,6 +3246,57 @@ describe("Shell", () => {
       expect(screen.getByRole("status")).toHaveTextContent(
         "KeymapusEnglish (US)",
       );
+    });
+
+    it("steps the brightness with `brightness`, and shows the level", async () => {
+      await renderingShell([LEFT], undefined, {
+        ...MANGANESE_KEYS,
+        keybindings: {
+          XF86MonBrightnessUp: KeyAction.SendShell(["brightness", "up"]),
+        },
+      });
+      await act(() => answerSystemCalls(domicile.fake, THINKPAD_BACKLIGHT));
+
+      domicile.dispatch("shortcut", { chord: "XF86MonBrightnessUp" });
+
+      expect(await screen.findByRole("status")).toHaveTextContent(
+        "Brightness65%",
+      );
+    });
+
+    it("gives a window's shortcuts back with `shortcuts-inhibitor`, saying why it could not", async () => {
+      await renderingShell([LEFT], undefined, {
+        ...MANGANESE_KEYS,
+        keybindings: {
+          "Meta+Escape": KeyAction.SendShell(["shortcuts-inhibitor", "toggle"]),
+        },
+      });
+      const errors = spyOnConsoleError();
+      try {
+        press("Escape");
+        await act(async () => {
+          answer(
+            { action: "toggle", call: "shortcuts_inhibitor" },
+            {
+              reply: {
+                error: { kind: "other", message: "no seat" },
+                kind: "failed",
+              },
+              type: "system_reply",
+            },
+          );
+          await Promise.resolve();
+        });
+
+        expect(errors.mock.calls).toStrictEqual([
+          [
+            "could not switch the shortcuts inhibitor",
+            { kind: SystemErrorKind.Other, message: "no seat" },
+          ],
+        ]);
+      } finally {
+        errors.mockRestore();
+      }
     });
 
     it("moves the focus with the direction keys", async () => {
@@ -4855,6 +4928,77 @@ describe("the launcher", () => {
       ["xdg-open", "./Notes/today.org"],
     ]);
     expect(launcherBox()).toBeNull();
+  });
+
+  it("opens a file with the app picked for it on Shift+Enter", async () => {
+    await renderShell();
+    press("space");
+    await homeHolds("todo.txt");
+    await typeIntoLauncher("todo{Shift>}{Enter}{/Shift}");
+    await launched();
+    await act(async () => {
+      answer(
+        { call: "openers", path: "todo.txt" },
+        {
+          reply: {
+            content_type: "text/plain",
+            kind: "openers",
+            openers: [
+              {
+                app: {
+                  command: ["editor"],
+                  id: "editor.desktop",
+                  keywords: [],
+                  mime_types: ["text/plain"],
+                  name: "Editor",
+                  no_display: false,
+                  terminal: false,
+                },
+                command: ["editor", "/home/me/todo.txt"],
+              },
+            ],
+          },
+          type: "system_reply",
+        },
+      );
+      await Promise.resolve();
+    });
+    await act(async () => {
+      answer(
+        { call: "default_apps", content_type: "text/plain" },
+        {
+          reply: { ids: ["editor.desktop"], kind: "default_apps" },
+          type: "system_reply",
+        },
+      );
+      // The icon theme, which this desk doesn't say.
+      answer(
+        {
+          body: '[["org.gnome.desktop.interface"]]',
+          bus: "session",
+          call: "dbus_call",
+          destination: "org.freedesktop.impl.portal.desktop.domicile",
+          interface: "org.freedesktop.impl.portal.Settings",
+          member: "ReadAll",
+          path: "/org/freedesktop/portal/desktop",
+          signature: "as",
+        },
+        {
+          reply: { body: "[{}]", kind: "returned", signature: "a{sa{sv}}" },
+          type: "system_reply",
+        },
+      );
+      // The app's name, which is its id here.
+      await answerOpening(domicile.fake);
+    });
+
+    await userEvent.click(await screen.findByRole("button", { name: "Open" }));
+
+    expect(domicile.calls).toContainEqual([
+      "spawn",
+      ["editor", "/home/me/todo.txt"],
+    ]);
+    expect(screen.queryByRole("dialog", { name: /todo\.txt/u })).toBeNull();
   });
 
   it("opens a typed URL in a browser window on the desktop", async () => {

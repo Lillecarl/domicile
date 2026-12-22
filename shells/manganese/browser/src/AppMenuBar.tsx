@@ -96,8 +96,10 @@ const Item = ({ item, onChoose }: ItemProps) => {
       );
     }
     case ToggleKind.Radio: {
+      // `null`, not `undefined`, which would leave the group to track its own
+      // choice instead of the app's.
       return (
-        <MenuBar.RadioGroup value={item.toggle.checked ? item.id : undefined}>
+        <MenuBar.RadioGroup value={item.toggle.checked ? item.id : null}>
           <MenuBar.RadioItem closeOnClick value={item.id} {...shared} />
         </MenuBar.RadioGroup>
       );

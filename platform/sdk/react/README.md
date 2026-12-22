@@ -49,6 +49,7 @@ export const Shell = mount(Focused);
   - `./displays`: `useDisplays`
   - `./appearance`: `useAppearance`
   - `./session`: `useIdle`, `useLocked`
+  - `./seats`: `useSeats`, the agents' seats
   - `./portals`: `useCapturing`, `useBoundShortcuts`, `usePortalWallpaper`
 - `./portals`: `usePortalRequests(domicile)`, the open portal requests,
   oldest first, each with its own `answer`, for a shell that draws its own
@@ -64,6 +65,9 @@ export const Shell = mount(Focused);
   - `./use-shared-watch`: `useSharedWatch(watch)`, and `useDeskWatch(desk)`
     for a `perDesktop` watch (from `@domicile-desktop/sdk/per-desktop`) of
     the desktop above.
+  - `./follow-devices`: `followDevices(domicile, subsystems, read, onValue)`
+    reads `/sys` again whenever the kernel says a device of `subsystems`
+    changed, and calls `onValue` when what it finds differs.
   - `./watch-presence`: `watchPresence(read, onPresent)` looks for hardware
     in `/sys` every 10 seconds; `isAbsent` says whether to hide for want of
     it.

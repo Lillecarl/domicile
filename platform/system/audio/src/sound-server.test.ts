@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test";
+import { afterEach, describe, expect, it, jest } from "bun:test";
 import { Err, Ok } from "@cprussin/option-result";
 
 import { Asked } from "./asked";
@@ -49,6 +49,13 @@ const until = async (holds: () => boolean): Promise<void> => {
 };
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Lets every read and ended process reach the watch, under fake timers. */
+const settle = async () => {
+  for (let turn = 0; turn < 50; turn += 1) {
+    await Promise.resolve();
+  }
+};
 
 const reads = (system: FakeSystem) =>
   system.ran.filter(([argv]) => argv.at(-1) === "list").length;
@@ -206,6 +213,37 @@ describe("watch without a sound server", () => {
     expect(waits[1]).toBeGreaterThanOrEqual(TIMING.reopenMs * 2);
     expect(waits[2]).toBeGreaterThanOrEqual(TIMING.reopenMs * 4);
     expect(waits[3]).toBeLessThan(TIMING.reopenMaxMs * 2);
+  });
+
+  describe("once there is one", () => {
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it("waits only reopenMs after a subscription that read it", async () => {
+      jest.useFakeTimers();
+      const refused = { code: 1, stderr: "Connection refused", stdout: "" };
+      const running = { now: false };
+      const { sound, system } = server((argv) =>
+        running.now ? pactl(argv) : refused,
+      );
+      const stop = sound.watch(() => undefined);
+      await system.spawnedAtLeast(1);
+      system.spawned[0]?.exit(1);
+      await settle();
+      running.now = true;
+      jest.advanceTimersByTime(TIMING.reopenMs);
+      await settle();
+      expect(system.spawned).toHaveLength(2);
+
+      system.spawned[1]?.exit(0);
+      await settle();
+      jest.advanceTimersByTime(TIMING.reopenMs);
+      await settle();
+      stop();
+
+      expect(system.spawned).toHaveLength(3);
+    });
   });
 });
 

@@ -52,12 +52,18 @@ export type ClosedWindow = ReturnType<
   (typeof ClosedWindow)[keyof typeof ClosedWindow]
 >;
 
+/**
+ * A window on its way back. `began` is its slot when the wait began, by
+ * which `ReopenExpired` finds the wait: `slot` changes when a swap moves its
+ * workspace's windows, and `open` as other waits end.
+ */
 export const Reopening = {
   /**
    * A client's window on its way: the next window with `desktopId` that is
    * not one of `open`, the windows of that app already open.
    */
   App: (desktopId: string, slot: Slot, open: readonly string[]) => ({
+    began: slot,
     desktopId,
     kind: ClosedKind.App as const,
     open,
@@ -65,6 +71,7 @@ export const Reopening = {
   }),
   /** A restored browser window, by the shell's id, once it is listed. */
   Browser: (id: string, slot: Slot) => ({
+    began: slot,
     id,
     kind: ClosedKind.Browser as const,
     slot,
@@ -134,10 +141,7 @@ export const reopenedIn = (
 export const passedOver = (reopening: Reopening, id: string): Reopening => {
   switch (reopening.kind) {
     case ClosedKind.App: {
-      return Reopening.App(reopening.desktopId, reopening.slot, [
-        ...reopening.open,
-        id,
-      ]);
+      return { ...reopening, open: [...reopening.open, id] };
     }
     case ClosedKind.Browser: {
       return reopening;

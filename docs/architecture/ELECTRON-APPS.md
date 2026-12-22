@@ -11,7 +11,7 @@ domicile open --electron claude-desktop.desktop [-- <its Exec>]
   ─▶ domicile       follows the entry's program, through wrapper scripts,
                     to the directory holding app.asar
        runs electron-host <resources> <the Exec's arguments>            node
-       exit 3: a page needs Node ─▶ a notification, then the Exec itself
+       a failure ─▶ a notification that says why
   ─▶ electron-host  require("electron") = the stand-in
        runs package.json's main
        new BrowserWindow() ─▶ {"type":"create_window",…}                Electron socket
@@ -355,7 +355,7 @@ names it to apps in `DOMICILE_ELECTRON_SOCK`.
     `fullscreenable: false`. Manganese fills the screen with a window whose
     app asks for fullscreen, as for a fullscreen page, and reports it; its
     windows tile, so none is maximized or minimized
-    (`manganese-browser/useAppWindowState.ts`).
+    (`shells/manganese/browser/src/useAppWindowState.ts`).
   - **Icon:** an Electron window is listed with its app's desktop id
     (`appId`), and Manganese draws the app's icon from its desktop entry for
     it, in its title bar and in the screenshot and screen cast pickers, over
@@ -1015,9 +1015,9 @@ Inspected 2026-11-13: every `.node` file's imports and every window's
 - [x] engine and `electron-host`: a page's console, preload errors, hangs, fullscreen, media, sound, icons, link, zoom, theme color, cursor and sizes reach its `webContents`; `before-input-event` and `before-mouse-event` hold input for the app, `input-event` and `sendInputEvent`; a page's own mute, user agent and menu shortcuts (`electron_page_reports.h`, patch 0267)
 - [x] engine, Manganese and `electron-host`: `BaseWindow`, `View` trees, `ImageView` and `setContentView`; `flashFrame`, `setIgnoreMouseEvents` and `setShape` (`flash_frame`, `set_ignore_mouse_events`, `set_shape`), listed with the window; `app-command` from the mouse's back and forward buttons (`app_command`); and `win.getMediaSourceId` for `getUserMedia`
 - [ ] engine: a message box before any window has a page, which Element shows when there's no keyring and hands itself back on
-- [ ] phase 2, engine: Electron's Node built into the engine, and the engine run as Node
+- [x] phase 2, engine: Electron's Node built into the engine, and the engine run as Node (patch 0339)
 - [x] phase 2, engine: Node in the pages of windows that ask for it (`guard-electron-node.sh`)
 - [ ] phase 2, engine: native modules in pages (Node's symbols are exported, patch 0340; loading one past the renderer's sandbox is untested)
-- [ ] phase 2, `electron-host`: the main process on the engine's Node
+- [x] phase 2, `electron-host`: the main process on the engine's Node
 - [ ] phase 2, engine: `<webview>` in Electron pages
 - [ ] phase 2: Joplin, Teams for Linux, Zulip and Signal on the engine, out of the quirks table

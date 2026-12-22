@@ -48,6 +48,7 @@ import {
   NOTHING_TILED,
   selects,
   shownOver,
+  tabsOver,
   windowsOf,
   withCommandsOn,
   withCommandsOnWindow,
@@ -185,6 +186,10 @@ export const pointedOn = (workspace: Workspace, id: string): string => {
     return shownOver(root, id);
   }
 };
+
+/** The open tabs hiding the window `id`, as {@link tabsOver} lists them. */
+export const hiding = (workspace: Workspace, id: string): readonly string[] =>
+  tabsOver(rootHolding(workspace, id), id);
 
 /**
  * Opens and focuses a window: into the focused floating group if there is

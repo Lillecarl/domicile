@@ -28,6 +28,9 @@ const PLAYER = "org.mpris.MediaPlayer2.Player";
 const BUS = "org.freedesktop.DBus";
 const BUS_PATH = "/org/freedesktop/DBus";
 
+/** How long a player has to answer before a reading leaves it out. */
+const ANSWER_MS = 2000;
+
 export type Status = "Playing" | "Paused" | "Stopped";
 
 /** A player and its track. Times are in microseconds, as MPRIS has them. */
@@ -64,7 +67,8 @@ export type MediaDesktop = { readonly dbus: Pick<Dbus, "call" | "match"> };
 type CallDesktop = { readonly dbus: Pick<Dbus, "call"> };
 
 /**
- * The names on the bus now, and each player's properties. `now` gives each
+ * The names on the bus now, and each player's properties, without players
+ * that quit or never answer, such as a suspended one. `now` gives each
  * reading's `readAt`.
  */
 export const readPlayers = async (
@@ -84,9 +88,10 @@ export const readPlayers = async (
       .parse(body)[0]
       .filter((name) => name.startsWith(PLAYERS))
       .sort();
-    const read = await Promise.all(
-      names.map((name) => readPlayer(domicile, name, now)),
+    const answers = await Promise.all(
+      names.map((name) => inTime(readPlayer(domicile, name, now))),
     );
+    const read = answers.filter((answer) => answer !== undefined);
     const [failure] = read.flatMap((player) =>
       player.match({
         Err: (error) => (quit(error) ? [] : [error]),
@@ -118,6 +123,19 @@ export const readPlayer = async (
       playerOf(name, rootProperties, properties, readAt),
     ),
   );
+};
+
+/** What `read` resolves with, or `undefined` once it takes too long. */
+const inTime = async <T>(read: Promise<T>): Promise<T | undefined> => {
+  const late = Promise.withResolvers<undefined>();
+  const timer = setTimeout(() => {
+    late.resolve(undefined);
+  }, ANSWER_MS);
+  try {
+    return await Promise.race([read, late.promise]);
+  } finally {
+    clearTimeout(timer);
+  }
 };
 
 /** The errors of a call to a player that quit after the listing. */

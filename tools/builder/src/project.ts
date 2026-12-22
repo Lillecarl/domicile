@@ -89,12 +89,14 @@ export const missingPackages = (
 
 /**
  * The build cache key: a hash of the user's files, the lockfile and the
- * Domicile install path.
+ * Domicile install: its path and its version. A package upgrade replaces the
+ * install at the same path.
  */
 export const cacheKey = (
   files: ReadonlyMap<string, string>,
   lockfile: string,
   domicile: string,
+  version: string,
 ): string => {
   const hash = new Bun.CryptoHasher("sha256");
   for (const [file, text] of [...files].sort(([a], [b]) =>
@@ -102,6 +104,6 @@ export const cacheKey = (
   )) {
     hash.update(`${file}\0${text}\0`);
   }
-  hash.update(`${lockfile}\0${domicile}`);
+  hash.update(`${lockfile}\0${domicile}\0${version}`);
   return hash.digest("hex");
 };

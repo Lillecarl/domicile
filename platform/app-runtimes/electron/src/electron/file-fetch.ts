@@ -79,10 +79,10 @@ export const fileResponse = async (
 
 /** Electron's `net.fetch`: `fetch`, with `file:` URLs read from disk. */
 export const fetchWithFiles = async (
-  input: string | Request,
+  input: string | URL | Request,
   init?: RequestInit,
 ): Promise<Response> => {
-  const url = typeof input === "string" ? input : input.url;
+  const url = input instanceof Request ? input.url : String(input);
   if (url.startsWith("file:")) {
     const answer = await fileResponse(fileURLToPath(url));
     if (answer === undefined) {

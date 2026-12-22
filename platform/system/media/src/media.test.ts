@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test";
+import { afterEach, describe, expect, it, jest } from "bun:test";
 import type { Result } from "@cprussin/option-result";
 import { Err, Ok } from "@cprussin/option-result";
 import type {
@@ -63,7 +63,9 @@ const names = (...listed: string[]): DbusBody => ({
 });
 
 /** What the session bus answers a call with. */
-type Answer = (call: DbusCall) => Result<DbusBody, SystemError>;
+type Answer = (
+  call: DbusCall,
+) => Result<DbusBody, SystemError> | Promise<Result<DbusBody, SystemError>>;
 
 /** mpv playing `title`, and nothing else on the bus. */
 const mpvPlays =
@@ -191,6 +193,16 @@ const reports = () => {
   };
 };
 
+/** Longer than a player is given to answer. */
+const SILENT_MS = 60_000;
+
+/** Lets every answered call reach the watch, under fake timers. */
+const settle = async () => {
+  for (let turn = 0; turn < 50; turn += 1) {
+    await Promise.resolve();
+  }
+};
+
 const titles = (report: Result<Player[], SystemError>) =>
   report.map((players) => players.map(({ title }) => title));
 
@@ -294,6 +306,40 @@ describe(watchPlayers, () => {
     watchPlayers(bus.domicile, heard.on);
 
     expect(await heard.next()).toEqual(Err(NO_REPLY));
+  });
+
+  describe("with a player that never answers", () => {
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it("leaves it out, and keeps reading the others", async () => {
+      jest.useFakeTimers();
+      const title = { current: "One" };
+      const bus = fakeBus({
+        current: (call) => {
+          if (call.member === "ListNames") {
+            return Ok(names(MPV, SPOTIFY));
+          }
+          return call.destination === SPOTIFY
+            ? new Promise(() => undefined)
+            : mpvPlays(title.current)(call);
+        },
+      });
+      const heard: Result<string[], SystemError>[] = [];
+      watchPlayers(bus.domicile, (report) => heard.push(titles(report)));
+      await settle();
+      jest.advanceTimersByTime(SILENT_MS);
+      await settle();
+
+      title.current = "Two";
+      bus.send(1, seeked);
+      await settle();
+      jest.advanceTimersByTime(SILENT_MS);
+      await settle();
+
+      expect(heard).toEqual([Ok(["One"]), Ok(["Two"])]);
+    });
   });
 
   it("reports a match that ends with an error", async () => {

@@ -46,6 +46,18 @@ describe("typedAddress", () => {
       );
     });
 
+    it.each([
+      ["vowel signs in Hindi", "हिन्दी.com"],
+      ["vowel signs in Thai", "ไทยดี.com"],
+      ["an accent typed as its own character", "cafe\u0301.com"],
+      ["a joiner in Sinhala", "ශ්\u200Dරී.com"],
+      ["a non-joiner in Persian", "نامه\u200Cای.com"],
+    ])("loads a host with %s", (_, host) => {
+      expect(typedAddress(host)).toStrictEqual(
+        TypedAddress.Site(`https://${host}`),
+      );
+    });
+
     it("loads localhost, which has no dot to recognize it by", () => {
       expect(typedAddress("localhost:5173")).toStrictEqual(
         TypedAddress.Site("https://localhost:5173"),

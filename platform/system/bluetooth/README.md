@@ -43,7 +43,7 @@ See [SHELL-SYSTEM-ACCESS.md](/docs/SHELL-SYSTEM-ACCESS.md).
 
 - `useBluetooth()`: BlueZ's state, `undefined` until it answers.
 - `useHasBluetooth()`: whether `/sys` lists Bluetooth hardware, looked at
-  every 10s.
+  again when the kernel says some came or went.
 - `deskBluetooth(domicile)` and `deskBluetoothHardware(domicile)`: the shared
   watches behind them, one per desktop.
 

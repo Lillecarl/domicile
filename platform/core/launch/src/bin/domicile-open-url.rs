@@ -13,7 +13,7 @@
 use std::process::ExitCode;
 
 use domicile_control::socket::{ask, this_desktop, PATIENCE};
-use domicile_control::Request;
+use domicile_control::{Request, Response};
 use domicile_launch::address::url_for;
 
 fn main() -> ExitCode {
@@ -40,7 +40,7 @@ fn browsed(target: &str) -> Result<(), String> {
         std::env::current_dir().map_err(|why| format!("cannot tell where this was run: {why}"))?;
     let socket = this_desktop().map_err(|why| why.to_string())?;
     let url = url_for(target, &here);
-    ask(
+    let answer = ask(
         &socket,
         &Request::OpenUrl {
             url,
@@ -49,6 +49,12 @@ fn browsed(target: &str) -> Result<(), String> {
         },
         Some(PATIENCE),
     )
-    .map(|_| ())
-    .map_err(|why| why.to_string())
+    .map_err(|why| why.to_string())?;
+    match answer {
+        Response::Opened => Ok(()),
+        Response::Refused { why } => Err(why),
+        other => Err(format!(
+            "the desktop answered open-url with {other:?}, which doesn't say it opened"
+        )),
+    }
 }

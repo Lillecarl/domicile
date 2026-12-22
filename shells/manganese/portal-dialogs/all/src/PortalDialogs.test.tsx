@@ -3442,6 +3442,26 @@ describe("screen cast", () => {
   });
 
   describe("browser windows", () => {
+    /**
+     * The dialogs over `windows`, and `list` to change them, drawing the
+     * dialogs again as the desktop does.
+     */
+    const listing = (windows: ReturnType<typeof browserWindow>[]) => {
+      const host = new FakeHost();
+      const dialogs = () => (
+        <PortalDialogs closedBrowsers={[]} domicile={host.domicile} />
+      );
+      host.fake.set({ browserWindows: windows });
+      const { rerender } = render(dialogs());
+      return {
+        host,
+        list: (listed: ReturnType<typeof browserWindow>[]) => {
+          host.fake.set({ browserWindows: listed });
+          rerender(dialogs());
+        },
+      };
+    };
+
     it("offers each browser window's page alone, shown or not, with its icon, and shares it", async () => {
       const host = new FakeHost();
       host.fake.set({
@@ -3479,6 +3499,74 @@ describe("screen cast", () => {
           {
             kind: "screen_cast",
             sources: [{ id: "8", title: "Docs", type: "browser_window" }],
+          },
+        ],
+      ]);
+    });
+
+    it("shares the window picked when one before it closes", async () => {
+      const docs = browserWindow("8", "Docs");
+      const bank = browserWindow("9", "Bank");
+      const { host, list } = listing([browserWindow("7", "Meet"), docs, bank]);
+      host.push([screenCast(false, WINDOWS, false, { browser_windows: true })]);
+      await userEvent.click(
+        screen.getByRole("radio", { name: "Browser: Docs" }),
+      );
+      list([docs, bank]);
+      await userEvent.click(screen.getByRole("button", { name: "Share" }));
+
+      expect(host.answers).toEqual([
+        [
+          5,
+          {
+            kind: "screen_cast",
+            sources: [{ id: "8", title: "Docs", type: "browser_window" }],
+          },
+        ],
+      ]);
+    });
+
+    it("shares nothing once the window picked closes", async () => {
+      const bank = browserWindow("9", "Bank");
+      const { host, list } = listing([browserWindow("8", "Docs"), bank]);
+      host.push([screenCast(false, WINDOWS, false, { browser_windows: true })]);
+      await userEvent.click(
+        screen.getByRole("radio", { name: "Browser: Docs" }),
+      );
+      list([bank]);
+
+      expect(
+        screen.queryByRole("radio", { checked: true }),
+      ).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Share" })).toBeDisabled();
+    });
+
+    it("shares only what is still open of several picked", async () => {
+      const docs = browserWindow("8", "Docs");
+      const bank = browserWindow("9", "Bank");
+      const { host, list } = listing([browserWindow("7", "Meet"), docs, bank]);
+      host.push([screenCast(true, WINDOWS, false, { browser_windows: true })]);
+      await userEvent.click(
+        screen.getByRole("checkbox", { name: "Browser: Docs" }),
+      );
+      await userEvent.click(
+        screen.getByRole("checkbox", { name: "Browser: Meet" }),
+      );
+      list([docs, bank]);
+      await userEvent.click(
+        screen.getByRole("checkbox", { name: "Firefox: Notes" }),
+      );
+      await userEvent.click(screen.getByRole("button", { name: "Share" }));
+
+      expect(host.answers).toEqual([
+        [
+          5,
+          {
+            kind: "screen_cast",
+            sources: [
+              { id: "app-3", type: "window" },
+              { id: "8", title: "Docs", type: "browser_window" },
+            ],
           },
         ],
       ]);
@@ -3623,6 +3711,45 @@ describe("screen cast", () => {
           },
         ],
       ]);
+    });
+
+    it("forgets a part dragged over a window that closes", async () => {
+      const host = new FakeHost();
+      host.fake.set({
+        browserWindows: [
+          browserWindow("1", "Meet"),
+          browserWindow("2", "Docs"),
+        ],
+      });
+      const domicile = host.with(previewing());
+      const dialogs = () => (
+        <PortalDialogs
+          closedBrowsers={[]}
+          domicile={domicile}
+          shownWindows={shown}
+        />
+      );
+      const { rerender } = render(dialogs());
+      host.push([withDesk()]);
+      await userEvent.click(
+        screen.getByRole("checkbox", { name: "Untitled window" }),
+      );
+      await userEvent.click(
+        screen.getByRole("checkbox", { name: "Browser: Docs" }),
+      );
+      loaded200x100(await screen.findByRole("img", { name: "Browser: Docs" }));
+      const preview = drawnAtHalfSize(
+        screen.getByRole("group", {
+          name: "Drag to pick a part of the window",
+        }),
+      );
+      fireEvent.pointerDown(preview, { clientX: 60, clientY: 30 });
+      fireEvent.pointerUp(preview, { clientX: 20, clientY: 45 });
+      expect(screen.getByRole("figure")).toHaveTextContent("A part of");
+      host.fake.set({ browserWindows: [browserWindow("1", "Meet")] });
+      rerender(dialogs());
+
+      expect(screen.getByRole("figure")).toHaveTextContent("Not on screen");
     });
 
     it("says when the source picked is not on screen", async () => {

@@ -56,8 +56,8 @@ meters.meter(new Map([[id, audio.meters.get(id)]]));
 [`@domicile-desktop/sdk-react`](../../sdk/react/README.md):
 
 - `useAudio()`: the devices and streams, `undefined` until `pactl` answers.
-- `useHasSoundCard()`: whether `/sys` lists a sound card, looked at every
-  10s.
+- `useHasSoundCard()`: whether `/sys` lists a sound card, looked at
+  again when the kernel says one came or went.
 - `deskSound(domicile)`: the shared `audio` watch and the `sound` requests,
   one per desktop. Its `meters` are shared among open mixers by id
   (`sharedMeters`), so a device shown twice is recorded once.

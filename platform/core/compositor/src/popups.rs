@@ -2,7 +2,10 @@
 //! screen, and dismissing them.
 
 use domicile_protocol::HostMessage;
-use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
+use smithay::reexports::{
+    wayland_protocols::xdg::shell::server::xdg_wm_base::{self, XdgWmBase},
+    wayland_server::{protocol::wl_surface::WlSurface, Resource},
+};
 use smithay::utils::{Logical, Point, Rectangle, Transform};
 use smithay::wayland::viewporter::ViewportCachedState;
 use smithay::wayland::{
@@ -17,6 +20,54 @@ use crate::viewport::{surface_size, Viewport};
 use crate::DomicileCompositor;
 
 impl DomicileCompositor {
+    /// Whether the new `popup`'s parent is `popup` itself or a popup opened
+    /// from it, which Smithay does not check.
+    pub fn is_over_itself(&self, popup: &PopupSurface) -> bool {
+        popup.get_parent_surface().is_some_and(|parent| {
+            self.menus_from(&parent)
+                .any(|under| under.wl_surface() == popup.wl_surface())
+        })
+    }
+
+    /// Disconnect `popup`'s client with `invalid_popup_parent`.
+    ///
+    /// Smithay keeps the popup until the client's objects are cleaned up, so
+    /// its parent is cleared for [`DomicileCompositor::menus_from`] to end.
+    pub fn refuse_its_parent(&self, popup: &PopupSurface) {
+        let surface = popup.wl_surface();
+        debug!(surface = ?surface.id(), "a popup is its own ancestor -> refused");
+        with_states(surface, |states| {
+            states
+                .data_map
+                .get::<XdgPopupSurfaceData>()
+                .expect("an xdg popup's surface has its role data")
+                .lock()
+                .unwrap()
+                .parent = None;
+        });
+        self.xdg_wm_base_of(surface).post_error(
+            xdg_wm_base::Error::InvalidPopupParent,
+            "a popup's parent is the popup itself or one opened from it",
+        );
+    }
+
+    /// The `xdg_wm_base` of the client that owns `surface`, an xdg surface.
+    /// Smithay does not expose the one a popup came from.
+    fn xdg_wm_base_of(&self, surface: &WlSurface) -> XdgWmBase {
+        let client = surface.client().expect("a request's client is connected");
+        let mut wm_base = None;
+        self.display_handle
+            .backend_handle()
+            .with_all_objects_for(client.id(), |object| {
+                if object.interface().name == XdgWmBase::interface().name {
+                    wm_base = Some(object);
+                }
+            })
+            .expect("a request's client is connected");
+        let wm_base = wm_base.expect("an xdg_wm_base outlives its xdg surfaces");
+        XdgWmBase::from_id(&self.display_handle, wm_base).expect("the object is an xdg_wm_base")
+    }
+
     /// Announce a window's popup on its first buffer commit.
     ///
     /// A popup that never draws needs no placement. Popups over the chrome's
@@ -237,33 +288,39 @@ impl DomicileCompositor {
     /// Where `surface` is relative to the window under its menus: the sum of
     /// their positions, or zero for a surface that is not a menu.
     fn menu_offset(&self, surface: &WlSurface) -> Point<i32, Logical> {
-        self.xdg_shell_state
-            .popup_surfaces()
-            .iter()
-            .find(|popup| popup.wl_surface() == surface)
-            .map_or_else(Point::default, |popup| {
-                let at = popup.with_pending_state(|state| state.geometry.loc);
-                popup
-                    .get_parent_surface()
-                    .map_or(at, |parent| at + self.menu_offset(&parent))
-            })
+        self.menus_from(surface)
+            .map(|menu| menu.with_pending_state(|state| state.geometry.loc))
+            .fold(Point::default(), |offset, at| offset + at)
     }
 
     /// The window a menu (or nested menu) was opened over, or `surface` itself
     /// if it is not a menu.
-    ///
-    /// Asks the shell, not `popups`, because a menu grabs the keyboard before
-    /// it has drawn.
     pub fn window_under_menus(&self, surface: &WlSurface) -> WlSurface {
-        self.xdg_shell_state
-            .popup_surfaces()
-            .iter()
-            .find(|popup| popup.wl_surface() == surface)
-            .and_then(|popup| popup.get_parent_surface())
-            .map_or_else(
-                || surface.clone(),
-                |parent| self.window_under_menus(&parent),
-            )
+        self.menus_from(surface).last().map_or_else(
+            || surface.clone(),
+            |menu| {
+                menu.get_parent_surface()
+                    .unwrap_or_else(|| menu.wl_surface().clone())
+            },
+        )
+    }
+
+    /// The menu `surface` is, then each menu under it, innermost first. Empty
+    /// if `surface` is not a menu.
+    ///
+    /// Ends because `new_popup` refuses a popup that is its own ancestor. Asks
+    /// the shell, not `popups`, because a menu grabs the keyboard before it
+    /// has drawn.
+    fn menus_from(&self, surface: &WlSurface) -> impl Iterator<Item = &PopupSurface> {
+        let menu_on = |surface: &WlSurface| {
+            self.xdg_shell_state
+                .popup_surfaces()
+                .iter()
+                .find(|popup| popup.wl_surface() == surface)
+        };
+        std::iter::successors(menu_on(surface), move |menu| {
+            menu_on(&menu.get_parent_surface()?)
+        })
     }
 }
 

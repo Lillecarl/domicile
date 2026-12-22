@@ -34,6 +34,14 @@ describe("fetchWithFiles", () => {
     );
   });
 
+  it("takes a URL object, as fetch does", async () => {
+    const file = await fetchWithFiles(pathToFileURL(script));
+    const other = await fetchWithFiles(new URL("data:text/plain,hi"));
+
+    expect(fileOf(file)).toBe(script);
+    expect(await other.text()).toBe("hi");
+  });
+
   it("leaves any other URL to fetch", async () => {
     const response = await fetchWithFiles("data:text/plain,hi");
 

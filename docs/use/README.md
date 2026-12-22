@@ -5,6 +5,7 @@ site: [domicile-desktop.com/docs](https://domicile-desktop.com/docs).
 
 **Get started**
 
+- [What it runs on](COMPATIBILITY.md)
 - [Install](INSTALL.md)
 - [First steps](FIRST-STEPS.md)
 - [Keys](KEYS.md)
@@ -32,6 +33,7 @@ site: [domicile-desktop.com/docs](https://domicile-desktop.com/docs).
 
 - [Troubleshooting](TROUBLESHOOTING.md)
 - [Every `domicile` command](../CLI.md)
+- [Release notes](RELEASE-NOTES.md)
 
 Pages that show a setting give it twice, in tabs: the Settings app, and the
 config file. On GitHub the two follow one another.

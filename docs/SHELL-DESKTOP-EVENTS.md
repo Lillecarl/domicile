@@ -13,7 +13,7 @@ pixels. Each display is a rectangle in it.
 ```tsx
 import { useDisplays } from "@domicile-desktop/sdk-react/displays";
 
-// DomicileDisplay: { name, x, y, width, height, scale, modeWidth, modeHeight, refreshMhz, transform }
+// Display: { name, x, y, width, height, scale, modeWidth, modeHeight, refreshMhz, transform, … }
 const Bars = () =>
   (useDisplays() ?? []).map((display) => ( // undefined until described
     <Bar display={display} key={display.name} />
@@ -23,7 +23,7 @@ const Bars = () =>
 <!-- tab: JavaScript -->
 
 ```js
-// DomicileDisplay: { name, x, y, width, height, scale, modeWidth, modeHeight, refreshMhz, transform }
+// Display: { name, x, y, width, height, scale, modeWidth, modeHeight, refreshMhz, transform, … }
 const show = () => layOut(domicile.displays.list); // undefined until described
 show();
 domicile.displays.on("change", show);
@@ -39,6 +39,8 @@ domicile.displays.on("change", show);
   3840×2160 mode and an 1800×3200 box.
 - `refreshMhz` is the rate the panel scans out at, in mHz (60000 for 60 Hz),
   or 0 when unknown, as when Domicile runs in a window.
+- `adaptiveSync` and `hdr` are `"on"`, `"off"` or `"unsupported"`.
+  `peakLuminance` and `sdrWhite` are in cd/m² ([DISPLAYS.md](DISPLAYS.md#hdr)).
 - Config: [SHELL-CONFIG.md](SHELL-CONFIG.md#displays),
   [`transform`](SHELL-CONFIG.md#transform).
 
@@ -130,7 +132,7 @@ domicile.tray.activate(id, "primary"); // or "secondary", "context"
   ([SYSTEM-TRAY.md](/docs/architecture/SYSTEM-TRAY.md)).
 - `itemIsMenu` is the item's `ItemIsMenu`: open its menu on the primary
   button instead of sending `"primary"`.
-- Manganese's: [`tray/Tray.tsx`](/shells/manganese/bar-modules/tray/src/Tray.tsx).
+- Manganese's: [`tray/src/Tray.tsx`](/shells/manganese/bar-modules/tray/src/Tray.tsx).
 
 ## Notifications
 

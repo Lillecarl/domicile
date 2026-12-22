@@ -44,7 +44,7 @@ const keepSubscribed = async (
   signal: AbortSignal,
 ) => {
   let said = false;
-  let waitMs = timing.reopenMs;
+  let retryMs = timing.reopenMs;
   while (!signal.aborted) {
     const ended = await subscribe(domicile, onAudio, timing, report, signal);
     if (!said) {
@@ -59,12 +59,12 @@ const keepSubscribed = async (
         Ok: () => false,
       });
     }
-    await sleep(waitMs, signal);
     // Each try without a server runs pactl three times, so the tries slow down.
-    waitMs = ended.match({
-      Err: () => Math.min(waitMs * 2, timing.reopenMaxMs),
-      Ok: () => timing.reopenMs,
-    });
+    const waitMs = ended.isOk() ? timing.reopenMs : retryMs;
+    retryMs = ended.isOk()
+      ? timing.reopenMs
+      : Math.min(retryMs * 2, timing.reopenMaxMs);
+    await sleep(waitMs, signal);
   }
 };
 

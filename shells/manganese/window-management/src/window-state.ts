@@ -64,6 +64,7 @@ import {
   fullscreenKept,
   fullscreenToggled,
   groupedOn,
+  hiding,
   holds,
   modeToggled,
   nodeArrived,
@@ -1573,9 +1574,22 @@ const swapped = (state: WindowState, from: string, to: string): WindowState => {
       return name;
     }
   };
+  // What goes to a workspace's windows goes where they went.
+  const moved = <Kept extends { readonly slot: Slot }>(kept: Kept): Kept => ({
+    ...kept,
+    slot: { ...kept.slot, workspace: other(kept.slot.workspace) },
+  });
   return {
     ...state,
+    agentWorkspaces: Object.fromEntries(
+      Object.entries(state.agentWorkspaces).map(([agent, name]) => [
+        agent,
+        other(name),
+      ]),
+    ),
+    closed: state.closed.map(moved),
     previous: across ? state.previous : other(state.previous),
+    reopening: state.reopening.map(moved),
     screens: across
       ? state.screens
       : state.screens.map((screen) => ({
@@ -1983,10 +1997,8 @@ const reduceAction = (
     case WindowActionKind.ReopenExpired: {
       return {
         ...state,
-        // By its slot, which a wait keeps when another's window is added to
-        // its `open` (`passedOver`).
         reopening: state.reopening.filter(
-          (kept) => kept.slot !== action.reopening.slot,
+          (kept) => kept.began !== action.reopening.began,
         ),
       };
     }
@@ -2216,33 +2228,22 @@ const stepWindow = (state: WindowState, direction: Direction): WindowState => {
   }
 };
 
-/**
- * `state` as a command on window `id` finds it: `id` focused on its own
- * workspace, alone, with that workspace shown. `undefined` for a window on
- * no workspace.
- */
-export const aimedAt = (
-  state: WindowState,
-  id: string,
-): WindowState | undefined =>
-  workspaceHolding(state, id) === undefined
-    ? undefined
-    : reachWindow(state, id, picked);
-
 // Runs `action`, a command on the focused window, on window `id` as if it had
 // the keyboard, then puts back what the user sees: each screen's workspace,
-// the focused screen, and each workspace's focus where its window is still
-// there.
+// the previous one, the focused screen, and where their windows are still
+// there, the open tabs that hid `id` and each workspace's focus. Does nothing
+// for a window on no workspace.
 const actedOn = (
   state: WindowState,
   id: string,
   action: WindowAction,
 ): WindowState => {
-  const aimed = aimedAt(state, id);
-  if (aimed === undefined) {
+  const on = workspaceHolding(state, id);
+  if (on === undefined) {
     return state;
   }
-  const acted = reduceAction(aimed, action);
+  const acted = reduceAction(reachWindow(state, id, picked), action);
+  const hidIt = hiding(on, id);
   const focusedBefore = new Map(
     state.workspaces.map((workspace) => [workspace.name, focusedOn(workspace)]),
   );
@@ -2250,6 +2251,7 @@ const actedOn = (
     ...acted,
     focused: state.focused,
     overviewAim: state.overviewAim,
+    previous: state.previous,
     screens: acted.screens.map((screen) => {
       const was = state.screens.find(({ name }) => name === screen.name);
       return was === undefined || was.current === screen.current
@@ -2258,11 +2260,16 @@ const actedOn = (
     }),
     workspaces: acted.workspaces.map((workspace) => {
       const was = focusedBefore.get(workspace.name);
-      return was === undefined ||
-        was === focusedOn(workspace) ||
-        !holds(workspace, was)
-        ? workspace
-        : reached(workspace, was);
+      return [
+        ...(workspace.name === on.name ? hidIt : []),
+        ...(was === undefined ? [] : [was]),
+      ].reduce(
+        (back, front) =>
+          front === focusedOn(back) || !holds(back, front)
+            ? back
+            : reached(back, front),
+        workspace,
+      );
     }),
   };
 };

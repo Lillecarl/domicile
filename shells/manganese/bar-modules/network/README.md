@@ -23,7 +23,7 @@ It takes no props. It reads `useDomicile()`; the network service is watched once
 
 `@domicile-desktop/manganese-bar-module-network/quick-settings` exports its parts
 for [`QuickSettings`](../../shell/docs/TOP-BAR.md#quick-settings):
-`NetworkIndicator`, `NetworkToggles` and `NetworkDetails`.
+`NetworkIndicator`, `NetworkCard` and `NetworkDetails`.
 
 ## Test
 

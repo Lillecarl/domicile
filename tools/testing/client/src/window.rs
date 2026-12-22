@@ -366,6 +366,8 @@ struct Client {
     wants_popup: bool,
     /// See [`crate::arguments::Arguments::popup_grab`].
     popup_grab: bool,
+    /// See [`crate::arguments::Arguments::popup_loop`].
+    popup_loop: Option<usize>,
     /// Whether the popup has yet to move. See
     /// [`crate::arguments::Arguments::repositioned_popup`].
     repositions: bool,
@@ -786,6 +788,7 @@ impl Client {
             title: asked.title.clone(),
             wants_popup: asked.popup,
             popup_grab: asked.popup_grab,
+            popup_loop: asked.popup_loop,
             repositions: asked.repositioned_popup,
             anchor: asked.anchor.clone(),
             sliding_menu: asked.sliding_menu,
@@ -1657,6 +1660,30 @@ fn open_popup(client: &mut Client, handle: &QueueHandle<Client>) {
     open_a_popup(client, handle, &window, false);
 }
 
+/// Open the popups of `--popup-over-itself` or `--popups-over-each-other`,
+/// once.
+fn open_a_popup_loop(client: &mut Client, handle: &QueueHandle<Client>) {
+    let Some(count) = client.popup_loop.take() else {
+        return;
+    };
+    let (Some(compositor), Some(wm_base)) = (
+        client.globals.compositor.as_ref(),
+        client.globals.wm_base.as_ref(),
+    ) else {
+        unreachable!("open() refuses a compositor without these");
+    };
+    let positioner = positioner(wm_base, handle, POPUP, false);
+    let looped: Vec<_> = (0..count)
+        .map(|_| {
+            let surface = compositor.create_surface(handle, PopupRole);
+            wm_base.get_xdg_surface(&surface, handle, PopupRole)
+        })
+        .collect();
+    for (xdg, parent) in looped.iter().zip(looped.iter().cycle().skip(1)) {
+        xdg.get_popup(Some(parent), &positioner, handle, PopupRole);
+    }
+}
+
 /// Open a `--sliding-menu` over the surface just pressed, the window or a
 /// menu.
 fn open_a_sliding_menu(client: &mut Client, handle: &QueueHandle<Client>) {
@@ -2374,6 +2401,7 @@ impl Dispatch<xdg_surface::XdgSurface, ()> for Client {
                 ring_the_bell(client);
                 // A popup needs a mapped parent.
                 open_popup(client, handle);
+                open_a_popup_loop(client, handle);
                 open_bubble(client, handle);
                 open_dialog(client, handle);
             }

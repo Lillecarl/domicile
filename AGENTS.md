@@ -241,6 +241,7 @@ not rules, and carry no authority level. Read the one for the area you work in.
 | [/docs/architecture/BROWSER-PROFILES.md](/docs/architecture/BROWSER-PROFILES.md) | Browser profiles: a Chrome profile per profile, sites mapped to profiles, moving a page between them. The plan. |
 | [/docs/architecture/AD-BLOCKING.md](/docs/architecture/AD-BLOCKING.md) | The engine's ad and tracker blocking: adblock-rust in front of every website request, the config's lists kept up to date, standard, strict and off per profile, and the plan for the address-bar shield and cosmetic filters. |
 | [/docs/architecture/MOTION.md](/docs/architecture/MOTION.md) | Shader effects for shells (SkSL as a `filter` function run in viz) and the motion pass over manganese: springs, interruptible motion, per-surface changes. The plan. |
+| [/docs/architecture/RUNTIME-SANDBOX.md](/docs/architecture/RUNTIME-SANDBOX.md) | Holding each JavaScript package to its `policy` while it runs, in SES compartments: the host powers it is given, what the loader refuses, and how the builder and Electron host run in it. |
 | [/docs/architecture/AGENT-SEATS.md](/docs/architecture/AGENT-SEATS.md) | A seat per agent: its own pointer, focus and clipboard, multiplexed onto each client's one `wl_seat`; the person wins a window both want. The plan. |
 
 [`/docs/KNOWN-GAPS.md`](/docs/KNOWN-GAPS.md) lists known gaps, each pointing at the doc
@@ -253,6 +254,9 @@ How to use, configure and debug Domicile. No authority level.
 | Doc | Covers |
 |---|---|
 | [/docs/HOW-IT-WORKS.md](/docs/HOW-IT-WORKS.md) | The site's conceptual entry point: why the browser engine is the compositor, `<app>`, `<webview>`, extensions, building a desktop, measured and unmeasured performance. |
+| [/docs/INSTALL.md](/docs/INSTALL.md) | Installing Domicile on each distribution. |
+| [/docs/CLI.md](/docs/CLI.md) | Every `domicile` command. A test holds it to the command table. |
+| [/docs/AGENTS.md](/docs/AGENTS.md) | Agents that drive the desktop through `domicile mcp`: what the user allows, connecting from the web, and the relay. |
 | [/docs/contributing/RELEASING.md](/docs/contributing/RELEASING.md) | Branches, per-package versions, cutting a release, its secrets. |
 | [/docs/media/README.md](/docs/media/README.md) | Docs screenshots and videos: scenes, their helpers, retaking them on `crux`. |
 | [/docs/RUNNING-A-DESKTOP.md](/docs/RUNNING-A-DESKTOP.md) | Running a desktop nested or on a tty, the pinned engine, launching clients, and the home-manager module. |
@@ -260,6 +264,9 @@ How to use, configure and debug Domicile. No authority level.
 | [/docs/HISTORY.md](/docs/HISTORY.md) | The History app: how visits are recorded, how every desktop installs and opens it, and Domicile's own launcher entries. |
 | [/docs/SETTINGS.md](/docs/SETTINGS.md) | The Settings app: what it can change, the host it spawns, and how it lists site permissions. |
 | [/docs/LAUNCHER.md](/docs/LAUNCHER.md) | Launcher config: `files.omit`, `applications.omit`, `X-Domicile-Preview`, bookmarks and their icons. |
+| [/docs/SHELL-QUICKSTART.md](/docs/SHELL-QUICKSTART.md) | A first shell in one file, in React, JavaScript or Rust. |
+| [/docs/SHELL-FROM-MANGANESE.md](/docs/SHELL-FROM-MANGANESE.md) | Building a desktop from manganese or its packages. |
+| [/docs/BUILD-AN-APP.md](/docs/BUILD-AN-APP.md) | Building an app module. |
 | [/docs/WRITING-A-SHELL.md](/docs/WRITING-A-SHELL.md) | Writing a shell outside this repo. Read before changing anything a shell can see (module name, document, SDK surface). Example: `examples/shells/minimal`. |
 | [/docs/SHELL-BROWSER-WINDOWS.md](/docs/SHELL-BROWSER-WINDOWS.md) | `<webview>` for shell authors: state properties and events, focus, keyboard, new windows, close requests, file pickers. |
 | [/docs/SHELL-EXTENSIONS.md](/docs/SHELL-EXTENSIONS.md) | Extensions for shell authors: the extensions list, `extensions.activate`, popups, the tab/window mapping. |

@@ -4,7 +4,10 @@ import { AddressBar } from "@domicile-desktop/manganese-browser/AddressBar";
 import { AppAddress } from "@domicile-desktop/manganese-browser/AppAddress";
 import { AppMenuBar } from "@domicile-desktop/manganese-browser/AppMenuBar";
 import { AppPopupMenu } from "@domicile-desktop/manganese-browser/AppPopupMenu";
-import { leftOrigin } from "@domicile-desktop/manganese-browser/app-origin";
+import {
+  leftOrigin,
+  siteOf,
+} from "@domicile-desktop/manganese-browser/app-origin";
 import {
   BrowserCommand,
   browserCommandFor,
@@ -56,6 +59,7 @@ import { DeviceAsk } from "@domicile-desktop/manganese-page-requests/DeviceAsk";
 import { ExternalAppAsk } from "@domicile-desktop/manganese-page-requests/ExternalAppAsk";
 import { IdentityAsk } from "@domicile-desktop/manganese-page-requests/IdentityAsk";
 import { PageDialog } from "@domicile-desktop/manganese-page-requests/PageDialog";
+import { PermissionAsk } from "@domicile-desktop/manganese-page-requests/PermissionAsk";
 import { PickerAsk } from "@domicile-desktop/manganese-page-requests/PickerAsk";
 import { PromptAsk } from "@domicile-desktop/manganese-page-requests/PromptAsk";
 import { SignInAsk } from "@domicile-desktop/manganese-page-requests/SignInAsk";
@@ -399,7 +403,8 @@ export const BrowserWindow = ({
   // The context menu the page asked for. The engine draws none.
   const [menu, dismissMenu] = usePageMenu(view);
   // The page's site's permissions, and the request it is waiting on. The
-  // engine draws no prompt; the address bar's site permissions panel does.
+  // engine draws no prompt; the address bar's site permissions panel does, or
+  // this window over the page when it has no address bar.
   const sitePermissions = useSitePermissions(view);
   // What the page blocks, for the address bar's protections button.
   const privacy = useSitePrivacy(view);
@@ -819,6 +824,10 @@ export const BrowserWindow = ({
   // A popup, an app or a fullscreen page has no address bar.
   const hasAddressBar = popupWindow === undefined && !isApp && !pageFullscreen;
 
+  // The permission request to ask over the page, with no address bar to ask
+  // it.
+  const askedOverPage = hasAddressBar ? undefined : permissionRequest;
+
   // Reports focus entering this window as a user reach.
   const reach = (event: FocusEvent) => {
     // Skips focus from `focusOwn` and an unclickable guest regaining focus,
@@ -1193,9 +1202,26 @@ export const BrowserWindow = ({
               onAnswer={appPopup.answer}
             />
           )}
-          {deviceRequest !== undefined && (
-            <div className={deviceAskStyles}>
-              <DeviceAsk request={deviceRequest} />
+          {(askedOverPage !== undefined || deviceRequest !== undefined) && (
+            <div
+              className={asksStyles}
+              // Both name the page's site, which an agent must not see of a
+              // private window.
+              data-domicile-private={isPrivate ? "" : undefined}
+            >
+              {askedOverPage !== undefined && (
+                <div className={askStyles}>
+                  <PermissionAsk
+                    asker={siteOf(askedOverPage.origin)}
+                    request={askedOverPage}
+                  />
+                </div>
+              )}
+              {deviceRequest !== undefined && (
+                <div className={askStyles}>
+                  <DeviceAsk request={deviceRequest} />
+                </div>
+              )}
             </div>
           )}
           {dialogRequest !== undefined && (
@@ -1326,10 +1352,10 @@ const pageStyles = flex({
   position: "relative",
 });
 
-// At the top of the page, where Chrome's chooser hangs from its address bar.
-const deviceAskStyles = css({
-  borderRadius: "lg",
-  boxShadow: "lifted",
+// At the top of the page, where Chrome's prompts hang from its address bar.
+const asksStyles = flex({
+  direction: "column",
+  gap: 2,
   inlineSize: 88,
   insetBlockStart: 2,
   insetInlineStart: "50%",
@@ -1337,6 +1363,9 @@ const deviceAskStyles = css({
   position: "absolute",
   transform: "translateX(-50%)",
 });
+
+// Lifted off the page.
+const askStyles = css({ borderRadius: "lg", boxShadow: "lifted" });
 
 // A `<webview>` is a replaced element with a 300x150 intrinsic size, so it
 // must be stretched. `min-block-size: 0` lets it shrink below that size so

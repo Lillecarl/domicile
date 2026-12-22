@@ -72,9 +72,6 @@ temp directory. The modules that spawn processes or bind sockets stay thin.
 |---|---|---|
 | `cli` | yes | arguments, and the error for each bad one |
 | `components` | yes | finds the engine and compositor from the binary's path or the environment; the builder, bundled shells and app modules when needed |
-| `app_host` | yes | `domicile-app-host`: what Domicile's apps spawn to read and write the files the desktop names and reach the engine's history, extensions and site settings |
-| `shell_options` | yes | the values in a config's `shell_options` that the shell's `options.json` refuses, for the app host |
-| `site_permissions` | yes | a site's permission and setting, as the engine, the control socket and the app host carry it |
 | `shell_path` | yes | name or path → module to load and the directory it is served from |
 | `shell_source` | yes | classifies a shell argument: module, entry to build, bundled shell, or package |
 | `build_progress` | yes | parses builder output into a terminal progress bar |

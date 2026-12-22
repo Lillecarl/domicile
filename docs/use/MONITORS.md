@@ -47,8 +47,7 @@ to it by name, then set its scale, position and rotation, or switch it off.
 
 <!-- /tabs -->
 
-To find your monitors' names, run `wayland-info` in a terminal on the
-desktop: each `wl_output` lists its `name` and `description`.
+To find your monitors' names, run `domicile list-displays`.
 
 Each monitor gets its own bar and shows its own workspace. Move windows
 across with Meta+Shift+arrows, or drag them.
@@ -57,9 +56,9 @@ More: [DISPLAYS.md](../DISPLAYS.md).
 
 ## Night light
 
-The night light warms the screens' color in the evening. Switch it from the
-brightness item in the [top bar](TOP-BAR.md); it then holds until the next
-change in its schedule.
+The night light warms the screens' color in the evening. Switch it in
+[quick settings](TOP-BAR.md#quick-settings); it then holds until the next change
+in its schedule.
 
 <!-- tab: Settings app -->
 

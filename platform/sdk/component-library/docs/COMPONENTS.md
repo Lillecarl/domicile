@@ -113,4 +113,4 @@ a global), either:
    The empty first render never paints, because layout effects run before
    paint.
 
-`Avatar/slowImageDecorator.tsx` shows option 2.
+`Avatar/slowImageDecorator.fixture.tsx` shows option 2.

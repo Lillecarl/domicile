@@ -63,17 +63,18 @@ describe("cacheKey", () => {
   ]);
 
   it("is the same for the same files, lockfile and Domicile", () => {
-    expect(cacheKey(files, "lock", "1")).toBe(
-      cacheKey(new Map([...files].reverse()), "lock", "1"),
+    expect(cacheKey(files, "lock", "/d", "1")).toBe(
+      cacheKey(new Map([...files].reverse()), "lock", "/d", "1"),
     );
   });
 
-  it("moves with any file, the lockfile, or Domicile", () => {
-    const key = cacheKey(files, "lock", "1");
+  it("moves with any file, the lockfile, or Domicile's path or version", () => {
+    const key = cacheKey(files, "lock", "/d", "1");
     expect(
-      cacheKey(new Map([...files, ["/desk/b.ts", "c"]]), "lock", "1"),
+      cacheKey(new Map([...files, ["/desk/b.ts", "c"]]), "lock", "/d", "1"),
     ).not.toBe(key);
-    expect(cacheKey(files, "lock2", "1")).not.toBe(key);
-    expect(cacheKey(files, "lock", "2")).not.toBe(key);
+    expect(cacheKey(files, "lock2", "/d", "1")).not.toBe(key);
+    expect(cacheKey(files, "lock", "/e", "1")).not.toBe(key);
+    expect(cacheKey(files, "lock", "/d", "2")).not.toBe(key);
   });
 });

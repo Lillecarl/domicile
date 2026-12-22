@@ -24,6 +24,8 @@ replaces them.
 | Meta+Space, Meta+D, Meta+T | Toggle the launcher, closing the overview. |
 | Meta+Shift+T | `reopen`: bring back the window closed last, where it was. |
 | Meta+O, Super tapped alone | Toggle the overview. Super held for a chord, a drag, a scroll or over 300 ms is no tap. |
+| `swipe:3:left/down/up/right` | Move focus that way. |
+| `swipe:4:left` / `swipe:4:right`, `edge:right` / `edge:left` | `workspace next_on_output` / `workspace prev_on_output`. `edge` is a touchscreen swipe in from that side. |
 | `pinch:4:inward` / `pinch:4:outward` | `overview show` / `overview hide`: open and close the overview. |
 | `swipe:4:up` / `swipe:4:down` | `layer up` / `layer down`: put the scratchpad away or else open the overview / close the overview or else pull the scratchpad down. |
 | `pinch:3:outward` | Toggle the launcher, closing the overview. |
@@ -58,10 +60,12 @@ can't. The rest use sway's names:
 | `focus mode_toggle` | Switch between floating and tiled windows. |
 | `move left/right/up/down` | Move the window, or the `focus parent` selection: along its tabs, then out of its group. A window alone in its group, or a selected group, joins the next group that way as a tab. |
 | `move scratchpad` / `scratchpad show` | Hide the window / show the oldest hidden one, or hide the shown one, so presses rotate through them. |
+| `scratchpad bring` / `scratchpad hide` | Bring out the oldest hidden window / hide the shown one. Neither toggles. |
 | `move container to workspace <name>` | Send the window, or the `focus parent` selection, to workspace `1`–`10`. |
 | `workspace <name>` | Go to workspace `1`–`10`, or back to the previous one if it is already shown. From an agent, the workspace becomes the agent's own: the windows it opens open there, and no screen changes. An agent that chose none gets the last empty workspace no screen shows. |
 | `workspace with_user` / `workspace own` | From an agent only: open its windows beside yours, on the workspace you're on, or back on its own. |
-| `split h` / `split v` | Move the window, or the `focus parent` selection, out of its tab group to the group's right / below it. |
+| `workspace next_on_output` / `workspace prev_on_output` | Go to the next / previous workspace on this screen. |
+| `split h` / `split v`, `splith` / `splitv` | Move the window, or the `focus parent` selection, out of its tab group to the group's right / below it. |
 | `layout stacking/tabbed/toggle split` | Set the container's layout. A split turned into tabs or a stack merges its groups; tabs turned into a split each get a group. A group already tabbed or stacking passes `layout tabbed` or `layout stacking` to the split around it. |
 | `fullscreen toggle [global]` | Fullscreen on this screen, or every screen. |
 | `floating toggle` | Float or tile the window. |
@@ -71,10 +75,12 @@ Manganese-only commands:
 | Command | Action |
 |---|---|
 | `lock` | Lock the desktop. |
+| `terminal` | Open the config's terminal. Nothing without one. |
 | `group` | Turn the focused tab into a group of its own, nested in its slot, so new windows open in it. Does nothing for a window alone in its group. |
 | `launcher` | Toggle the launcher. Closes the overview. |
 | `reopen` | Bring back the window closed last, on its workspace beside the window it was next to. A browser window comes back with its page, back and forward history and profile; an app's window relaunches the app, which restores its own state. Private windows, dialogs, popups and windows of apps that can't be relaunched are skipped. Remembers 25, and forgets them when the desktop restarts. |
 | `overview` | Toggle the overview: each screen's workspaces with windows, and the shown one, at once. Closes the launcher and clipboard. While it is open, `focus <way>` moves between its workspaces and `move <way>` swaps them; no other key's command runs but `lock`, `screenshot`, the volume and brightness commands, `launcher`, `clipboard`, `layer` and `overview` itself. |
+| `overview show` / `overview hide` | Open / close the overview. |
 | `layer up` / `layer down` | Step from the scratchpad to the desk to the overview: up runs `scratchpad hide` while a scratchpad window is out, else `overview show`; down runs `overview hide` while the overview is open, else `scratchpad bring`. Both run while the overview is open. |
 | `clipboard` | Toggle the clipboard history. |
 | `screenshot` | Take a screenshot, as Print does. |
@@ -85,8 +91,8 @@ Manganese-only commands:
 | `brightness up/down` | Step the brightness. |
 | `notifications` | Toggle the notification drawer, on the screen with the keyboard. Unbound by default. |
 | `notifications clear` | Clear every notification, as the drawer's "Clear all" does. Unbound by default. |
-| `idle-inhibitor` | Toggle keeping the screens on, as the bar's eye does. Unbound by default. |
-| `night-light` | Toggle the night light, as the brightness popover's switch does. Unbound by default. |
+| `idle-inhibitor` | Toggle keeping the screens on, as quick settings' **Keep awake** does. Unbound by default. |
+| `night-light` | Toggle the night light, as quick settings' **Night light** does. Unbound by default. |
 | `virtual-monitor add [<width>x<height>]` | Add a monitor with no connector, 1920x1080 by default, which the desk extends onto. Lasts until removed or the shell reloads. Unbound by default. |
 | `virtual-monitor remove` | Remove the newest virtual monitor `virtual-monitor add` added. Unbound by default. |
 | `keymap next` / `keymap <name>` | Switch every keyboard to the next of `input.keyboard.keymaps`, wrapping, or to the one named. Unbound by default. |
@@ -186,7 +192,9 @@ focus. Each press runs once. See
 
 - **`exec` takes an argv**, not a `sh -c` string. For pipes, `&&` or `$VAR`,
   use `exec("sh", "-c", "…")`.
-- **No per-window rules** (`for_window`). Every window opens tiled.
+- **No `for_window`.** Windows open tiled, except dialogs, windows of a fixed
+  size and those the `floating` option matches
+  ([WINDOW-MANAGEMENT.md](WINDOW-MANAGEMENT.md#opening-floating)).
 - **Every window is in a tab group.** A new window always opens as a tab, and
   `split h` / `split v` move a window out of its group instead of choosing
   where the next one opens.

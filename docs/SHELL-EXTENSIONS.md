@@ -172,7 +172,7 @@ domicile.extensions.on("commandPressed", ({ id, name, profile }) => {
 
 - An extension may have any key, Chrome's own shortcuts too, such as Ctrl+T.
   It gets each key its manifest suggests that is free when it is installed or
-  starts, unless the person cleared it. The desk's shortcuts (`grabShortcut`) come first, then extensions' keys, then
+  starts, unless the person cleared it. The desk's shortcuts (`keyboard.grab`) come first, then extensions' keys, then
   the page, then `domicile-guest-keydown`.
 - `extensions.reserveKeys(["Ctrl+T", "Ctrl+W"])` keeps keys your shell handles
   from extensions. A command bound to one has no keys. Nothing is reserved
@@ -207,13 +207,13 @@ The browser carries out some extension calls. Others fire an event on a
 
 | Extension call | What happens |
 |---|---|
-| `tabs.create({url})` | A browser window opens and appears in the next `browserwindowschanged` |
+| `tabs.create({url})` | A browser window opens and appears in `browser.windows` |
 | `windows.create({type: "popup", url})` | A browser window opens as that popup window's tab (below) |
 | `tabs.remove(id)` | That browser window closes. A view of your own fires `domicile-close` ([Close requests](SHELL-BROWSER-WINDOWS.md#close-requests)) |
 | `tabs.update(id, {active: true})`, `windows.update(id, {focused: true})` | `domicile-focus-request` (`WEBVIEW_FOCUS_REQUEST_EVENT`): raise that window |
 | `tabs.setZoom(id, factor)` | `domicile-zoom-change`: already applied |
 | `action.openPopup()` | `extensions.on("popup")`: open that popup ([A click](#a-click)) |
-| `sidePanel.open()` | A popup window showing the side panel, with no size (0 by 0), in `browserwindowschanged`: tile it; a second call sends `domicile-focus-request` for it. `sidePanel.close()` closes it |
+| `sidePanel.open()` | A popup window showing the side panel, with no size (0 by 0), in `browser.windows`: tile it; a second call sends `domicile-focus-request` for it. `sidePanel.close()` closes it |
 
 Tab groups (`tabs.group`, `tabs.ungroup`, `tabGroups.get`, `query` and
 `update`) are kept by the browser alone. A shell is not told of them yet.

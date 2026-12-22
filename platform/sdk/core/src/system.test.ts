@@ -1453,3 +1453,149 @@ describe("links", () => {
     ]);
   });
 });
+
+describe("the on-screen keyboard", () => {
+  it("streams the editor it types into until it is stopped", async () => {
+    const host = new FakeHost();
+    const listening = system(host).screenKeyboard();
+    host.reply(1, { kind: "started" });
+    const fields = started(await listening);
+    host.event(1, {
+      field: { enabled: false, hint: 0, purpose: 0 },
+      kind: "keyboard_field",
+    });
+    host.event(1, {
+      field: {
+        enabled: true,
+        // Hidden text and sensitive data.
+        hint: 0b1100_0000,
+        purpose: 8,
+        surrounding: { anchor: 1, cursor: 2, text: "hi" },
+      },
+      kind: "keyboard_field",
+    });
+    fields.stop();
+    host.end(1, { kind: "stopped" });
+
+    expect(host.calls).toStrictEqual([
+      [1, { call: "screen_keyboard" }],
+      [1, { call: "unwatch" }],
+    ]);
+    expect(await Array.fromAsync(fields.items)).toStrictEqual([
+      { enabled: false, hints: [], purpose: "normal", surrounding: undefined },
+      {
+        enabled: true,
+        hints: ["hidden_text", "sensitive_data"],
+        purpose: "password",
+        surrounding: { anchor: 1, cursor: 2, text: "hi" },
+      },
+    ]);
+  });
+
+  it("types and taps into it", async () => {
+    const host = new FakeHost();
+    const { tapOnScreen, typeOnScreen } = system(host);
+    const typing = typeOnScreen({
+      commit: "hello",
+      delete: [1, 0],
+      preedit: { cursorBegin: 2, cursorEnd: 3, text: "nih" },
+    });
+    const tapping = tapOnScreen("Return");
+    host.reply(1, { kind: "set" });
+    host.reply(2, { kind: "set" });
+
+    expect(host.calls).toStrictEqual([
+      [
+        1,
+        {
+          call: "screen_keyboard_input",
+          commit: "hello",
+          delete: [1, 0],
+          preedit: { cursor_begin: 2, cursor_end: 3, text: "nih" },
+        },
+      ],
+      [2, { call: "screen_keyboard_key", key: "Return" }],
+    ]);
+    expect(await typing).toStrictEqual(Ok("set"));
+    expect(await tapping).toStrictEqual(Ok("set"));
+  });
+});
+
+// The compositor's names for things, each as the SDK's own.
+describe("names on the wire", () => {
+  it.each([
+    ["permission_denied", SystemErrorKind.PermissionDenied],
+    ["already_exists", SystemErrorKind.AlreadyExists],
+    ["not_a_directory", SystemErrorKind.NotADirectory],
+    ["is_a_directory", SystemErrorKind.IsADirectory],
+    ["invalid_input", SystemErrorKind.InvalidInput],
+    ["locked", SystemErrorKind.Locked],
+    ["other", SystemErrorKind.Other],
+  ])("reads a call that failed with `%s`", async (kind, expected) => {
+    const host = new FakeHost();
+    const reading = system(host).readFile("note");
+    host.reply(1, { error: { kind, message: "why" }, kind: "failed" });
+
+    expect(await reading).toStrictEqual(
+      Err({ kind: expected, message: "why" }),
+    );
+  });
+
+  it.each([
+    ["top", ResizeEdge.Top],
+    ["bottom", ResizeEdge.Bottom],
+    ["left", ResizeEdge.Left],
+    ["right", ResizeEdge.Right],
+    ["top_left", ResizeEdge.TopLeft],
+    ["top_right", ResizeEdge.TopRight],
+    ["bottom_left", ResizeEdge.BottomLeft],
+    ["bottom_right", ResizeEdge.BottomRight],
+  ])("reads a resize by its `%s`", async (edges, expected) => {
+    const host = new FakeHost();
+    const listening = system(host).windowRequests();
+    host.reply(1, { kind: "started" });
+    const requests = started(await listening);
+    host.event(1, {
+      app_id: "term",
+      kind: "window_request",
+      request: { edges, kind: "resize" },
+    });
+    requests.stop();
+    host.end(1, { kind: "stopped" });
+
+    expect(await Array.fromAsync(requests.items)).toStrictEqual([
+      WindowRequest.Resize("term", expected),
+    ]);
+  });
+
+  it.each([
+    [Signal.Hup, "hup"],
+    [Signal.Int, "int"],
+    [Signal.Term, "term"],
+    [Signal.Kill, "kill"],
+    [Signal.Usr1, "usr1"],
+    [Signal.Usr2, "usr2"],
+  ])("sends signal %p as `%s`", async (signal, name) => {
+    const host = new FakeHost();
+    const spawning = system(host).spawn(["sleep", "100"]);
+    host.reply(1, { kind: "started" });
+    started(await spawning).kill(signal);
+
+    expect(host.calls.at(-1)).toStrictEqual([
+      1,
+      { call: "kill", signal: name },
+    ]);
+  });
+
+  // The compositor and the SDK ship together, so this is a bug in one.
+  it("throws on an answer to another call", () => {
+    const host = new FakeHost();
+    system(host)
+      .readFile("note")
+      .catch(() => undefined);
+
+    expect(() => {
+      host.reply(1, { kind: "set" });
+    }).toThrow("an unexpected system answer");
+  });
+});

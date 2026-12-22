@@ -184,19 +184,21 @@ export const ScreenshotDialog = ({
     })),
   ];
   const choices = [whole, ...screens, ...windows];
-  // The index of the choice picked, or the area dragged.
-  const [picked, setPicked] = useState<number | ShotRect>(0);
+  // The id of the choice picked, or the area dragged.
+  const [picked, setPicked] = useState<string | ShotRect>(whole.id);
+  // Nothing once a window picked closes.
+  const choice = choices.find(({ id }) => id === picked);
   // A part dragged over the window picked, drawn alone as it is not on
   // screen.
   const [part, setPart] = useState<ShotRect | undefined>(undefined);
   const pick =
-    typeof picked === "number"
-      ? partOf(pickAt(choices, picked).pick, part)
-      : Pick.Area(picked);
+    typeof picked === "string" ? partOf(choice?.pick, part) : Pick.Area(picked);
   // Whether the area is being selected on screen, over the frozen desk.
   const { dialog, picker, setPicking } = usePicking(presence);
-  // The pick being marked up in the dialog, and the marks on it.
-  const [marking, setMarking] = useState<Pick | undefined>(undefined);
+  // The pick being marked up in the dialog, and the marks on it. A window
+  // that closes goes back to picking.
+  const [markedUpPick, setMarking] = useState<Pick | undefined>(undefined);
+  const marking = samePick(pick, markedUpPick) ? markedUpPick : undefined;
   // The pick last marked up, whose marks stay until another is.
   const [lastMarked, setLastMarked] = useState<Pick | undefined>(undefined);
   const inDialog = useMarkup(Tool.Arrow, dialog.open && marking !== undefined);
@@ -258,7 +260,9 @@ export const ScreenshotDialog = ({
     }
   };
   const takePick = (copy: boolean) => {
-    take(answerOf(pick, copy), { markup: inDialog, pictured }, copy);
+    if (pick !== undefined) {
+      take(answerOf(pick, copy), { markup: inDialog, pictured }, copy);
+    }
   };
   useEffect(() => {
     const copy = (event: KeyboardEvent) => {
@@ -357,6 +361,7 @@ export const ScreenshotDialog = ({
                   Cancel
                 </Button>
                 <Button
+                  disabled={pick === undefined}
                   onClick={() => {
                     if (marking === undefined && !samePick(pick, lastMarked)) {
                       inDialog.clear();
@@ -390,6 +395,7 @@ export const ScreenshotDialog = ({
               </>
             )}
             <Button
+              disabled={pick === undefined}
               onClick={() => {
                 takePick(true);
               }}
@@ -398,6 +404,7 @@ export const ScreenshotDialog = ({
               Copy
             </Button>
             <Button
+              disabled={pick === undefined}
               onClick={() => {
                 takePick(false);
               }}
@@ -428,12 +435,11 @@ export const ScreenshotDialog = ({
         {marking === undefined ? (
           <SourcePicker
             caption={caption(
-              typeof picked === "number" &&
-                pickAt(choices, picked).area === undefined,
-              part,
+              choice !== undefined && choice.area === undefined,
+              choice === undefined ? undefined : part,
             )}
             desk={body}
-            dragged={typeof picked === "number" ? undefined : picked}
+            dragged={typeof picked === "string" ? undefined : picked}
             draggedPart={part}
             label="What to save"
             multiple={false}
@@ -442,15 +448,15 @@ export const ScreenshotDialog = ({
               setPart(undefined);
             }}
             onDragPart={setPart}
-            onPick={([index]) => {
-              if (index === undefined) {
+            onPick={([id]) => {
+              if (id === undefined) {
                 throw new Error("a screenshot pick of nothing");
               } else {
-                setPicked(index);
+                setPicked(id);
                 setPart(undefined);
               }
             }}
-            picked={typeof picked === "number" ? [picked] : []}
+            picked={choice === undefined ? [] : [choice.id]}
             previewWindow={previewWindow}
             sections={[
               { choices: [whole], label: undefined },
@@ -472,19 +478,14 @@ export const ScreenshotDialog = ({
 
 const askerStyles = css({ color: "muted", fontSize: "sm", margin: 0 });
 
-/** Choice `index` of `choices`, which the list's radios number. */
-const pickAt = (choices: readonly Picked[], index: number): Picked => {
-  const choice = choices[index];
-  if (choice === undefined) {
-    throw new Error(`no screenshot choice ${String(index)}`);
-  } else {
-    return choice;
-  }
-};
-
 /** `pick`, or `part` of it when it is a window and a part is dragged. */
-const partOf = (pick: Pick, part: ShotRect | undefined): Pick => {
-  switch (pick.kind) {
+const partOf = (
+  pick: Pick | undefined,
+  part: ShotRect | undefined,
+): Pick | undefined => {
+  switch (pick?.kind) {
+    case undefined:
+      return undefined;
     case PickKind.Area:
       return pick;
     case PickKind.Window:
@@ -611,5 +612,5 @@ const onDesk = (desk: FrozenDesk, area: ShotRect): Pictured => ({
 const densityOf = (desk: FrozenDesk): number => desk.width / desk.desk.size[0];
 
 /** Whether `a` and `b` keep the same thing, so marks on one fit the other. */
-const samePick = (a: Pick, b: Pick | undefined): boolean =>
+const samePick = (a: Pick | undefined, b: Pick | undefined): boolean =>
   JSON.stringify(a) === JSON.stringify(b);

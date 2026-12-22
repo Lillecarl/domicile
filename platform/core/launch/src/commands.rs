@@ -100,7 +100,7 @@ pub const RUN: Command = Command {
         "The config is `~/.config/domicile/domicile.{ts,tsx,js,mjs,json}` unless \
          `--config` names one.",
         "Every other command talks to the desktop running in this terminal's \
-         session, through `DOMICILE_CONTROL`, or works without one.",
+         session, through `DOMICILE_SOCK`, or works without one.",
     ],
     sections: &[
         Section {
@@ -124,7 +124,7 @@ pub const RUN: Command = Command {
             title: "Environment",
             entries: &[
                 (
-                    "DOMICILE_CONTROL",
+                    "DOMICILE_SOCK",
                     "The running desktop's control socket, set in its session",
                 ),
                 (
@@ -316,12 +316,14 @@ pub const COMMANDS: &[Command] = &[
                 (
                     "--electron",
                     "Run an installed Electron app on the desktop's engine. \
-                     `<command>` is its own, which runs it if the engine can't",
+                     `<command>` is what its launcher entry runs. One the \
+                     engine can't run shows a notification saying why",
                 ),
             ],
         }],
         examples: &[
             "domicile open ~/notes.org",
+            "domicile open domicile://settings",
             "domicile open --app --id mail --reuse focus https://mail.example",
             "domicile open --electron slack.desktop",
         ],
@@ -332,7 +334,7 @@ pub const COMMANDS: &[Command] = &[
         group: Group::Windows,
         takes: "<program> [<arg>...]",
         summary: "Start a program as the desktop does",
-        forms: &[],
+        forms: &["exec [--agent <session>] <program> [<arg>...]"],
         about: &[
             "Starts a program as the desktop starts apps: with the desktop's \
              environment, in its own scope, without a shell. A `<program>` with no \
@@ -355,7 +357,7 @@ pub const COMMANDS: &[Command] = &[
         forms: &[],
         about: &[
             "Prints each window: native windows in the order they opened, then \
-             browser and app windows. `focused` marks the native window with the \
+             browser and app windows. `focused` marks the window with the \
              keyboard, `urgent` one that asked for it, `private` a private \
              browser window, and `held by` the agent seat whose pointer or keyboard \
              is in it.",
@@ -625,8 +627,9 @@ pub const COMMANDS: &[Command] = &[
         summary: "Type text",
         forms: &[],
         about: &[
-            "Types `<text>` on the desk's keyboard, holding Shift where a character \
-             needs it. A line break presses Return.",
+            "Types `<text>` on the desk's keyboard, holding Shift or AltGr where a \
+             character needs it. A line break presses Return. Types nothing when \
+             no key types a character.",
         ],
         sections: &[ON_A_WINDOW],
         examples: &["domicile type 'hello, world'"],
@@ -869,7 +872,7 @@ pub const COMMANDS: &[Command] = &[
         }],
         examples: &[
             "domicile screen-record --display DP-1 --no-sound --seconds 30",
-            "domicile screen-record --window kD3m --microphone default",
+            "domicile screen-record --window <id> --microphone default",
         ],
         see_also: &["screenshot"],
     },
@@ -1045,7 +1048,7 @@ pub const COMMANDS: &[Command] = &[
              the agent can't ask for that window again for a minute.",
         ],
         sections: &[],
-        examples: &["domicile ask-for-window --agent 12 n3 'To fill in the shipping form.'"],
+        examples: &["domicile ask-for-window --agent 12 <id> 'To fill in the shipping form.'"],
         see_also: &["list-windows", "focus-window"],
     },
     Command {
@@ -1057,12 +1060,12 @@ pub const COMMANDS: &[Command] = &[
         about: &[
             "Marks window `<id>`, as `list-windows` prints it, as one agent \
              `<session>` uses, before it acts there by ref: the shell shows it \
-             as the agent's until the agent leaves or the window closes. Neither \
-             the agent's keyboard nor its pointer goes there, and the user's \
-             stay where they are.",
+             as the agent's until the agent leaves, the window closes, or the \
+             user keys or presses in it. Neither the agent's keyboard nor its \
+             pointer goes there, and the user's stay where they are.",
         ],
         sections: &[],
-        examples: &["domicile hold-window --agent 12 n3"],
+        examples: &["domicile hold-window --agent 12 <id>"],
         see_also: &["list-windows", "focus-window"],
     },
     Command {
@@ -1110,10 +1113,7 @@ pub const COMMANDS: &[Command] = &[
         group: Group::Agents,
         takes: "<method> [params]",
         summary: "Drive a page as an agent does",
-        forms: &[
-            "agent-pipe [--window <id>] [--view <view>] <method> [params]",
-            "agent-pipe --agent <session> [--window <id>] <method> [params]",
-        ],
+        forms: &["agent-pipe [options] <method> [params]"],
         about: &[
             "Sends a DevTools Protocol method, with its params as a JSON object, to \
              a browser window's page, or `--window shell` for the shell's page, \

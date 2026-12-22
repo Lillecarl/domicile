@@ -57,6 +57,9 @@ contents:
   - src: "@stage@/usr/share/zsh/site-functions/_domicile"
     dst: /usr/share/zsh/site-functions/_domicile
     packager: rpm
+  - src: "@stage@/usr/share/zsh/site-functions/_domicile"
+    dst: /usr/share/zsh/site-functions/_domicile
+    packager: archlinux
   - src: "@stage@/usr/share/fish/vendor_completions.d/domicile.fish"
     dst: /usr/share/fish/vendor_completions.d/domicile.fish
   - src: "@stage@/usr/share/nushell/vendor/autoload/domicile.nu"
@@ -69,6 +72,8 @@ contents:
     dst: /usr/share/xdg-desktop-portal/portals/
   - src: "@stage@/usr/share/xdg-desktop-portal/domicile-portals.conf"
     dst: /usr/share/xdg-desktop-portal/domicile-portals.conf
+  - src: "@stage@/usr/share/dbus-1/services/*"
+    dst: /usr/share/dbus-1/services/
   - src: "@stage@/usr/lib/systemd/user/*"
     dst: /usr/lib/systemd/user/
   - src: "@stage@/usr/lib/sysusers.d/*"

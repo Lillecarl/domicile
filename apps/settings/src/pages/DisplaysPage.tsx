@@ -11,6 +11,7 @@ import { css } from "../../styled-system/css";
 import { flex, grid } from "../../styled-system/patterns";
 import { AddRow } from "../AddRow";
 import type { ConfigPath } from "../config-document";
+import { listWithout } from "../config-document";
 import type { ConfigEditor, ConfigPageProps, Report } from "../config-editor";
 import type {
   Display,
@@ -164,9 +165,10 @@ const ProfileCard = ({
   profile,
   profiles,
 }: ProfileCardProps) => {
-  const { readOnly, set } = editor;
+  const { document, readOnly, set } = editor;
   const disabled = readOnly !== undefined;
-  const path = ["output", "profiles", index] as const;
+  const list = ["output", "profiles"] as const;
+  const path = [...list, index] as const;
   return (
     <Card title={`Profile: ${profile.name}`}>
       <SettingRow
@@ -203,8 +205,9 @@ const ProfileCard = ({
                 ({ hdr, names }) =>
                   hdr === "unsupported" && names.includes(placement.display),
               )}
+              index={at}
               key={`${at}-${placement.display}`}
-              path={[...path, "displays", at]}
+              list={[...path, "displays"]}
               placement={placement}
             />
           ))}
@@ -228,7 +231,10 @@ const ProfileCard = ({
           <Button
             beforeIcon={<TrashIcon size={14} />}
             onClick={() => {
-              set(profiles === 1 ? ["output", "profiles"] : path, undefined);
+              set(
+                list,
+                profiles === 1 ? undefined : listWithout(document, list, index),
+              );
             }}
             size="sm"
             variant="ghost"
@@ -245,8 +251,10 @@ type PlacementRowProps = {
   editor: ConfigEditor;
   /** Plugged in, and its panel or connector can't show HDR. */
   hdrUnsupported: boolean;
+  index: number;
+  /** The profile's list of monitors. */
+  list: ConfigPath;
   placement: Placement;
-  path: ConfigPath;
 };
 
 /** The grid's column headings; a narrow card labels each setting instead. */
@@ -268,10 +276,12 @@ const PLACEMENT_HEADINGS = [
 const PlacementRow = ({
   editor,
   hdrUnsupported,
-  path,
+  index,
+  list,
   placement,
 }: PlacementRowProps) => {
-  const { readOnly, set } = editor;
+  const { document, readOnly, set } = editor;
+  const path = [...list, index];
   const disabled = readOnly !== undefined;
   const name = placement.display;
   const nameId = useId();
@@ -361,7 +371,7 @@ const PlacementRow = ({
         <Button
           label={`Remove ${name}`}
           onClick={() => {
-            set(path, undefined);
+            set(list, listWithout(document, list, index));
           }}
           size="sm"
           variant="ghost"
@@ -403,8 +413,9 @@ const DescribedDisplay = ({
   editor,
   index,
 }: DescribedDisplayProps) => {
-  const { readOnly, set } = editor;
-  const path = ["output", "displays", index] as const;
+  const { document, readOnly, set } = editor;
+  const list = ["output", "displays"] as const;
+  const path = [...list, index] as const;
   const name = display.name;
   return (
     <div className={describedStyles}>
@@ -442,7 +453,7 @@ const DescribedDisplay = ({
         <Button
           label={`Remove ${name}`}
           onClick={() => {
-            set(path, undefined);
+            set(list, listWithout(document, list, index));
           }}
           size="sm"
           variant="ghost"

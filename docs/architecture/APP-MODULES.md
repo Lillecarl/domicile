@@ -116,7 +116,7 @@ The engine builds it with the SDK's layer over a `DomicileAppHost`, which has
 | `dbus_call`, `dbus_match`, `unwatch` | `set_window_states`, `window_requests` |
 | | `keymaps`, `select_keymap` |
 | | `screen_keyboard`, `screen_keyboard_input`, `screen_keyboard_key` |
-| | every other control channel member: input, focus, windows, lock, theme |
+| | every other system call and control channel member: input, focus, windows, lock, theme |
 
 - The engine dials the compositor's socket once per app document and says
   `app_hello` in place of `hello`. After a compositor restart it ends the

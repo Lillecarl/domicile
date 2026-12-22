@@ -33,6 +33,24 @@ export const valueAt = (document: ConfigDocument, path: ConfigPath): unknown =>
   }, document);
 
 /**
+ * The list at `path` as `document` has it, without its item at `index`. A
+ * temporary change removes an item by setting the list to this: the
+ * compositor takes no value at an index as a `null` item.
+ */
+export const listWithout = (
+  document: ConfigDocument,
+  path: ConfigPath,
+  index: number,
+): unknown[] => {
+  const list = valueAt(document, path);
+  if (Array.isArray(list)) {
+    return list.toSpliced(index, 1);
+  } else {
+    throw new Error(`${path.join(".")} is not a list`);
+  }
+};
+
+/**
  * A copy of `document` with `value` at `path`. `undefined` removes the key or
  * array item, and a section it leaves empty, so a value set back to its
  * default leaves no trace.

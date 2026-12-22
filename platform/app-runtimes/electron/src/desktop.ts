@@ -424,6 +424,8 @@ export const runCommandSync = (
       case "wl-paste":
         return spawnSync("wl-paste", [...args], {
           input: streams.input,
+          // Node's 1 MiB default is less than many images.
+          maxBuffer: Number.POSITIVE_INFINITY,
           stdio: [...streams.stdio],
         });
       case "xdg-mime":

@@ -72,16 +72,20 @@ const hasScheme = (typed: string): boolean =>
   /^[a-z][a-z\d+.-]*:\/\//i.test(typed) ||
   BARE_SCHEMES.some((scheme) => typed.toLowerCase().startsWith(`${scheme}:`));
 
-/** A hostname's characters. */
-const HOST = /^[\p{L}\p{N}._-]+$/u;
+/**
+ * A hostname's characters. Marks are the vowel signs and accents of scripts
+ * such as Hindi and Thai. Join controls, the zero-width joiner and non-joiner,
+ * shape letters in Sinhala and Persian.
+ */
+const HOST = /^[\p{L}\p{M}\p{N}\p{Join_Control}._-]+$/u;
 
 /**
  * Whether `typed` is a host, optionally with a port and path.
  *
  * `localhost` is special-cased as the one dotless hostname people type. The
- * host must be letters, digits, dots, hyphens and underscores. Anything else is
- * a search: a space means words, and a URL reads `@` as ending a login, so
- * `@prussin.net` would load prussin.net.
+ * host must be all {@link HOST} characters. Anything else is a search: a space
+ * means words, and a URL reads `@` as ending a login, so `@prussin.net` would
+ * load prussin.net.
  */
 const isHost = (typed: string): boolean => {
   const host = typed.split(/[/:?#]/)[0] ?? "";

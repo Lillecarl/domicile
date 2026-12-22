@@ -211,8 +211,7 @@ when the config names one:
   "Open with", and `domicile open` runs them for the types they open. Vim
   opening `a.txt` runs `kitty vim a.txt`.
 - Manganese opens it on Meta+Return.
-- Unset, those applications are left out, as before, and Meta+Return does
-  nothing.
+- Unset, those applications are left out, and Meta+Return does nothing.
 - The compositor passes it to every process it starts as `DOMICILE_TERMINAL`,
   a JSON array. That is how the launcher and `domicile open` see it.
 
@@ -560,6 +559,7 @@ Text fields in pages, web apps and Electron apps underline misspelled words.
   suggestions on the context menu event. See
   [SHELL-BROWSER-WINDOWS.md](SHELL-BROWSER-WINDOWS.md#the-keyboard).
 
+## Displays
 
 `output` has two ways to describe displays:
 

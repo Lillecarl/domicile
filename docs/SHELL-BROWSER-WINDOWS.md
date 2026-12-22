@@ -186,21 +186,19 @@ A browser profile is a set of sign-ins, site data and extensions, from the
 config's `browser.profiles`. See
 [BROWSER-PROFILES.md](architecture/BROWSER-PROFILES.md).
 
-- **`domicile.browserProfiles`** lists them, each with its `id`, `name`,
-  `color`, `isPrivate`, and whether it `isDefault` or `isDefaultPrivate`. It
-  changes with `browserprofileschanged`.
+- **`browser.profiles`** lists them, each with its `id`, `name`, `color`,
+  `isPrivate`, and whether it `isDefault` or `isDefaultPrivate`.
+  `browser.on("profilesChange")` fires when it changes.
 - Every browser window is listed with its `profile` id, a site's app window
-  (`openAppWindow`) included. An app module's or Electron app's window has
+  (`browser.openApp`) included. An app module's or Electron app's window has
   `null`.
-- **`domicile.openAppWindow(url, appId, reuse, profile)`** opens a new app
-  window in `profile`, or with `""` where its site goes.
-- **`domicile.openBrowserWindow(url, partition, profile)`** opens a window in
-  `profile`. `""` opens it where its site goes: the most specific of the
-  config's `browser.sites` that matches `url`, or the default profile.
-  **`domicile.browserProfileFor(url)`** resolves to that profile's id, and
-  **`domicile.browserSiteFor(url)`** to the `browser.sites` entry that
-  matched, or `""`.
-- **`domicile.pinBrowserSite(site, profile)`** opens a site in a profile from
+- **`browser.open(url, { profile })`** and
+  **`browser.openApp(url, { profile })`** open a window in `profile`. Without
+  one, it opens where its site goes: the most specific of the config's `browser.sites` and the pinned sites that
+  matches `url`, or the default profile. **`browser.profileFor(url)`** resolves
+  to that profile's id, and **`browser.siteFor(url)`** to the site that
+  matched, or `undefined`.
+- **`browser.pin(site, profile)`** opens a site in a profile from
   now on, as a profile menu's pin does. The engine keeps the pin across
   restarts and lists it in the profile's `pinnedSites`. The config wins: a
   site in its `browser.sites` is in the profile's `configSites` and the pin is
@@ -212,7 +210,7 @@ config's `browser.profiles`. See
   forward, the page moves there in place. A page you moved by hand stays
   while it stays on the same site. Redirects, a page's own script and pages
   with an opener stay where they are, so a sign-in finishes where it started.
-- **`domicile.reopenBrowserWindow(id, profile)`** moves window `id` to
+- **`browser.reopen(id, profile)`** moves window `id` to
   `profile`, for the user picking a profile. The page reloads there.
 - **A moved window keeps its id.** Its `<webview window>` shows the new page
   on its own, and the next list shows its new `profile`. The back and forward
@@ -339,8 +337,8 @@ stale state.
 | `zoom` | `domicile-zoom-change` | Zoom factor; 1 is 100% |
 | `favicon` | `domicile-favicon-change` | Icon URL, or `""` |
 | `description` | `domicile-description-change` | The page's `<meta name="description">`, trimmed, or `""` |
-| `targetUrl` | `domicile-target-url-change` | The link under the pointer, or `""`. The engine draws no status bubble; manganese's is `manganese-browser/LinkTarget.tsx` |
-| `tooltip`, `tooltipX`, `tooltipY` | `domicile-tooltip-change` | The tooltip under the pointer, such as a `title`, or `""`, and where the pointer was when it appeared, in the element's CSS pixels. A new one appears after Chrome's 500 ms delay. The engine draws no tooltip; manganese's is `manganese-browser/PageTooltip.tsx` |
+| `targetUrl` | `domicile-target-url-change` | The link under the pointer, or `""`. The engine draws no status bubble; manganese's is `shells/manganese/browser/src/LinkTarget.tsx` |
+| `tooltip`, `tooltipX`, `tooltipY` | `domicile-tooltip-change` | The tooltip under the pointer, such as a `title`, or `""`, and where the pointer was when it appeared, in the element's CSS pixels. A new one appears after Chrome's 500 ms delay. The engine draws no tooltip; manganese's is `shells/manganese/browser/src/PageTooltip.tsx` |
 | `findMatches`, `findActiveMatch` | `domicile-find-change` | Find-in-page results |
 | `contentWidth`, `contentHeight` | `domicile-content-size-change` | The size an `extensionpopup` view's page sized itself to |
 | `pageFullscreen` | `domicile-page-fullscreen-change` | Whether the page is fullscreen; see [Fullscreen](#fullscreen) |
@@ -502,11 +500,11 @@ Draw the context menu yourself:
 - Back, reload and "open in new window" (`browser.open`) need no menu
   action.
 - `view.inspect()` opens DevTools for the page in a new browser window. It
-  arrives in the next `browser_windows`, like any other window. DevTools draws
+  arrives in the next `browser.on("change")`, like any other window. DevTools draws
   its own context menus, so its window fires no `domicile-context-menu`.
 - An Electron app's windows and views fire no `domicile-context-menu`
   either: their app draws their menus, as on Electron.
-- Manganese's `manganese-browser/page-menu.ts` builds Chrome's menu from the event.
+- Manganese's `shells/manganese/browser/src/page-menu.ts` builds Chrome's menu from the event.
 
 Desktop chords from `bindKeys` still work while a guest has focus. They arrive
 as a `keyboard.on("shortcut")` event. `domicile.keyboard.grab` grabs a chord by name without
@@ -970,7 +968,7 @@ frame.addEventListener(WEBVIEW_FILE_CHOOSER_EVENT, (event) => {
   [Downloads](#downloads).
 - **A ready-made picker:** `@domicile-desktop/sdk-component-library/FilePicker`
   takes a `FileRequest`. Manganese builds one from the event in
-  `manganese-browser/file-request.ts`. It asks before a save
+  `shells/manganese/browser/src/file-request.ts`. It asks before a save
   replaces a file.
 
 ## Downloads
@@ -1081,7 +1079,9 @@ frame.addEventListener(WEBVIEW_PERMISSION_REQUEST_EVENT, (event) => {
     window, and `monitor` for a monitor or region.
 
 Manganese draws both in the address bar's site permissions panel
-(`manganese-browser/SitePermissions.tsx`).
+(`shells/manganese/browser/src/SitePermissions.tsx`). A window with no address
+bar, such as an app's, an extension's popup or a fullscreen page's, asks over
+the page instead.
 
 ## Ads and trackers
 
@@ -1194,7 +1194,7 @@ frame.addEventListener(WEBVIEW_DEVICE_REQUEST_EVENT, (event) => {
 - **`domicile-device-request-withdrawn`:** the browser dropped the request,
   for example on navigation. Stop showing it.
 
-Manganese draws it over the page (`manganese-page-requests/DeviceAsk.tsx`),
+Manganese draws it over the page (`shells/manganese/page-requests/src/DeviceAsk.tsx`),
 and above an extension's popup.
 
 ## Dialogs
@@ -1254,7 +1254,7 @@ frame.addEventListener(WEBVIEW_DIALOG_EVENT, (event) => {
   on navigation. Stop showing it.
 
 Manganese draws it over the page it pauses
-(`manganese-page-requests/PageDialog.tsx`), and over an extension's popup.
+(`shells/manganese/page-requests/src/PageDialog.tsx`), and over an extension's popup.
 
 ## Links for applications
 
@@ -1309,7 +1309,7 @@ frame.addEventListener(WEBVIEW_EXTERNAL_APP_EVENT, (event) => {
   and fires `domicile-external-app-withdrawn`.
 
 Manganese asks over the page, naming the application from its desktop entry
-(`manganese-page-requests/ExternalAppAsk.tsx`).
+(`shells/manganese/page-requests/src/ExternalAppAsk.tsx`).
 
 ## Sign-ins
 
@@ -1360,7 +1360,7 @@ frame.addEventListener(WEBVIEW_SIGN_IN_EVENT, (event) => {
   and fires `domicile-sign-in-withdrawn`, as does one the browser drops.
 - A sign-in also answers other requests for the same realm.
 
-Manganese asks over the page (`manganese-page-requests/SignInAsk.tsx`).
+Manganese asks over the page (`shells/manganese/page-requests/src/SignInAsk.tsx`).
 
 ## Other prompts
 
@@ -1418,7 +1418,7 @@ frame.addEventListener(WEBVIEW_PROMPT_EVENT, (event) => {
   and fires `domicile-prompt-withdrawn`, as does one the browser drops. An
   `unresponsive` prompt is withdrawn when the page responds again.
 
-Manganese asks over the page (`manganese-page-requests/PromptAsk.tsx`).
+Manganese asks over the page (`shells/manganese/page-requests/src/PromptAsk.tsx`).
 
 ## Pickers
 
@@ -1479,7 +1479,7 @@ frame.addEventListener(WEBVIEW_PICKER_EVENT, (event) => {
 - **One at a time.** A newer one replaces the open one, which is canceled and
   fires `domicile-picker-withdrawn`, as does one the page closes.
 
-Manganese draws them over the page (`manganese-page-requests/PickerAsk.tsx`).
+Manganese draws them over the page (`shells/manganese/page-requests/src/PickerAsk.tsx`).
 
 ## "Sign in with"
 
@@ -1542,7 +1542,7 @@ frame.addEventListener(WEBVIEW_IDENTITY_EVENT, (event) => {
   `domicile-identity-withdrawn`, as does one the browser drops.
 
 Manganese asks over the page after the site's button, and in the page's
-corner otherwise (`manganese-page-requests/IdentityAsk.tsx`).
+corner otherwise (`shells/manganese/page-requests/src/IdentityAsk.tsx`).
 
 ## Error, warning and crashed pages
 
@@ -1587,4 +1587,4 @@ frame.addEventListener(WEBVIEW_PAGE_FAILURE_CHANGE_EVENT, () => {
   (`domicile-render-process-change`); `reload()` brings it back.
 
 Manganese draws these over the page
-(`manganese-browser/src/PageProblem.tsx`).
+(`shells/manganese/browser/src/PageProblem.tsx`).

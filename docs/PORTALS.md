@@ -277,7 +277,7 @@ One request channel carries all dialogs. Each interface's backend builds on it.
     over the page, as a fraction of it (`desk_pointer`'s `windows`).
   - The compositor does not list browser windows. The dialog says
     `browser_windows` when windows may be picked, and the shell offers
-    `DomicileHost.browserWindows`. A pick of a closed window fails to start.
+    `domicile.browser.windows`. A pick of a closed window fails to start.
   - Restore tokens keep a browser window only while the compositor runs
     (persist mode 1): engine ids do not survive a restart.
   - The picker is laid out as the screenshot picker is (`SourcePicker`): screens

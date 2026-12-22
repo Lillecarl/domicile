@@ -1483,9 +1483,10 @@ fn keyed(named: &str, modifiers: u32) -> Option<(String, String, u32, Option<Str
     let shortcut = modifiers & !SHIFT != 0;
     let shifted = modifiers & SHIFT != 0;
     let (key, code, vk, text) =
-        if let Some(&(key, code, vk, text)) = KEYS.iter().find(|known| known.0 == named) {
+        if let Some(&(name, code, vk, text)) = KEYS.iter().find(|known| known.0 == named) {
             (
-                key.to_string(),
+                // Every other key's DOM name is its name here.
+                if name == "Space" { " " } else { name }.to_string(),
                 code.to_string(),
                 vk,
                 text.map(str::to_string),
@@ -1529,7 +1530,7 @@ fn chord(modifiers: u32, key: &str) -> String {
         .iter()
         .filter(|modifier| modifiers & modifier.1 != 0)
         .map(|modifier| modifier.0)
-        .chain([key])
+        .chain([if key == " " { "Space" } else { key }])
         .collect::<Vec<_>>()
         .join("+")
 }

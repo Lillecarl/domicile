@@ -118,7 +118,7 @@ export default defineConfig({
 ```
 
 ```sh
-bun add @domicile-desktop/sdk-react@next @domicile-desktop/sdk@next react react-dom
+bun add @domicile-desktop/sdk-react @domicile-desktop/sdk react react-dom
 bun add -d vite
 bunx --bun vite build
 domicile open --app ./dist/notes.js

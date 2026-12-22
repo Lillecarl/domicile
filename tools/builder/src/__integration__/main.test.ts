@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { mkdtemp, readdir, readFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { env } from "node:process";
@@ -42,6 +42,25 @@ const build = async (sandboxed: boolean) => {
   return { cache, code, files: await filesIn(cache), stderr };
 };
 
+/** Evaluates `config` with the Domicile installed in `libexec`, and returns the last step it reports. */
+const evaluated = async (libexec: string, config: string) => {
+  const child = Bun.spawn(
+    [
+      "bun",
+      join(ROOT, MAIN),
+      "--evaluate",
+      config,
+      "--domicile",
+      join(libexec, "workspace"),
+      "--cache",
+      join(libexec, "cache"),
+    ],
+    { cwd: ROOT, stdout: "pipe" },
+  );
+  const steps = await new Response(child.stdout).text();
+  return JSON.parse(steps.trim().split("\n").at(-1) ?? "");
+};
+
 /** Each file under `directory`, by its path there, with its text. */
 const filesIn = async (directory: string) =>
   Object.fromEntries(
@@ -63,4 +82,27 @@ describe("domicile-builder", () => {
     expect(Object.keys(sandboxed.files).length).toBeGreaterThan(0);
     expect(sandboxed.files).toEqual(plain.files);
   }, 60_000);
+
+  it("builds again after an upgrade in place", async () => {
+    const libexec = await mkdtemp(join(tmpdir(), "builder-install-"));
+    const config = join(libexec, "desk", "domicile.ts");
+    const version = join(libexec, "version");
+    await mkdir(join(libexec, "workspace"));
+    await mkdir(join(libexec, "desk"));
+    await writeFile(config, "export const displays = [];\n");
+    await writeFile(version, "domicile 1.3.1\ncommit   aaaa\n");
+    expect(await evaluated(libexec, config)).toMatchObject({
+      cached: false,
+      step: "evaluated",
+    });
+    expect(await evaluated(libexec, config)).toMatchObject({
+      cached: true,
+      step: "evaluated",
+    });
+    await writeFile(version, "domicile 1.3.1\ncommit   bbbb\n");
+    expect(await evaluated(libexec, config)).toMatchObject({
+      cached: false,
+      step: "evaluated",
+    });
+  });
 });

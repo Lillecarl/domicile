@@ -99,10 +99,12 @@ Every change to Domicile passes an automatic security gate that refuses code rea
 #### Electron apps
 
 - An app the desktop's browser can't run doesn't open, and a notification says why, instead of quietly starting on its own Chromium. A crash says so too.
-- Claude, Slack and other apps put the keyboard back where you were typing, and their shortcuts follow your keyboard layout.
+- Claude, Slack and other apps put the keyboard back where you were typing, and their shortcuts follow your keyboard layout, including Ctrl++ and Ctrl+Shift+7 on a German one.
 - Spelling suggestions, Cut, Copy and Paste, find, and zoom work.
+- Find next goes to the next match, instead of staying on the first.
 - Downloads keep their file names, and sharing an app's window in a call shows its content.
 - Apps reconnect after suspend, and apps that start at login open their window reliably.
+- An app's open menu shows its new choice when the app switches between options, such as light and dark.
 - Clicking an app's tray icon, such as Element's, shows its window right away instead of after half a second.
 - Claude desktop 18.19841.1 and later open again.
 - VSCodium picks up your login shell's environment.
@@ -112,6 +114,7 @@ Every change to Domicile passes an automatic security gate that refuses code rea
 
 - Two-finger scrolling and flicks move as far as in Chrome.
 - A window opened by a page uses that page's profile.
+- The profile menu stays open when you pin a site.
 - A pinned site's sign-in on another of its addresses, such as DocuSign's, stays in the site's profile.
 - Dragging an image into another window drops the image, not its link.
 - Ctrl+Shift+I and Ctrl+Shift+P work with Caps Lock on.
@@ -119,7 +122,9 @@ Every change to Domicile passes an automatic security gate that refuses code rea
 - Password managers such as Bitwarden offer a site's logins as soon as you click its login field.
 - Hidden tabs no longer flash the old theme when you show them.
 - Wi-Fi sign-in pages, as at a hotel, open even on slow networks.
+- A web app or extension window asks before a site uses your camera, microphone or location, instead of leaving the page waiting forever.
 - Sites that notify often, such as Google Messages, keep their permission to show notifications.
+- Agents can press a page's buttons and checkboxes with Space.
 
 #### Windows
 
@@ -137,9 +142,11 @@ Every change to Domicile passes an automatic security gate that refuses code rea
 - Sound and video start at once while casting to a TV, instead of waiting up to minutes.
 - Casting to a TV from Intel Haswell graphics, such as a Surface Pro 3, shows video instead of a blank screen.
 - Starting a new share no longer hangs every dialog.
+- Closing a browser window while you pick what to share or screenshot no longer picks a different window.
 - Sharing a background tab keeps a steady 60 frames a second without loading the computer.
 - Sharing a monitor sends no more frames a second than the monitor refreshes.
 - Paused recordings keep everything after you resume, and the file plays to the end.
+- Casting to a Miracast TV starts on Debian, Ubuntu, Fedora, openSUSE and Arch, whose packages left out the file that starts it.
 - Casting to a TV with the engine flag `--enable-native-gpu-memory-buffers` no longer restarts every 16 seconds.
 - On NixOS, the browser decodes video on your graphics card, and can encode casts there where the card's driver supports it.
 
@@ -159,7 +166,9 @@ Every change to Domicile passes an automatic security gate that refuses code rea
 - A bar panel you open right after clicking in a browser window no longer shuts as it opens.
 - Text files no app claims open in your text editor.
 - The desktop uses less CPU when no sound server is running.
+- After an update from your package manager, a desktop with its own config runs the new manganese at the next start, instead of keeping the old one until you edit the config.
 - If the browser crashes as the desktop starts, the desktop comes back instead of staying black.
+- If the browser crashes and its restart fails too, the desktop starts the browser again instead of restarting itself and closing your apps.
 - `domicile logs` no longer fills with two harmless engine messages, one of them logged many times a second during video calls.
 - `domicile logs` no longer shows a few more harmless engine messages, such as a site whose secure connection failed.
 - `domicile logs` no longer shows an error when you cancel a screenshot, or when your computer has no Wi-Fi Direct for casting.

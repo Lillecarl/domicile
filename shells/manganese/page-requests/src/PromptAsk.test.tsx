@@ -198,4 +198,52 @@ describe("PromptAsk", () => {
       expect(answers).toStrictEqual(["accept 0 "]);
     });
   });
+
+  it("offers another folder for one the browser won't open", async () => {
+    const answers: string[] = [];
+    ask(
+      requestFor(answers, "file-restricted", {
+        details: ["/etc"],
+        subject: "etc",
+      }),
+    );
+
+    expect(
+      screen.getByRole("alertdialog", { name: "Pick a different folder" }),
+    ).toHaveTextContent("It holds system files, so vscode.dev can't open it.");
+    await userEvent.click(screen.getByRole("button", { name: "Pick another" }));
+
+    expect(answers).toStrictEqual(["accept 0 "]);
+  });
+
+  it("warns before saving a file that can do harm", async () => {
+    const answers: string[] = [];
+    ask(requestFor(answers, "file-dangerous", { subject: "setup.sh" }));
+
+    expect(
+      screen.getByRole("alertdialog", { name: "Save setup.sh anyway?" }),
+    ).toHaveTextContent("This kind of file can harm your computer.");
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+    expect(answers).toStrictEqual(["dismiss"]);
+  });
+
+  it("lists what an extension turned off for wanting more would get", async () => {
+    const answers: string[] = [];
+    ask(
+      requestFor(answers, "extension-re-enable", {
+        details: ["Read your browsing history"],
+        subject: "Dark Reader",
+      }),
+    );
+
+    expect(
+      within(
+        screen.getByRole("alertdialog", { name: "Turn Dark Reader back on?" }),
+      ).getByText("Read your browsing history"),
+    ).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Turn on" }));
+
+    expect(answers).toStrictEqual(["accept 0 "]);
+  });
 });

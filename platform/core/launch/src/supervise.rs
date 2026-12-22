@@ -272,7 +272,7 @@ impl Running {
     /// Used to replace a dead engine, whose GPU and zygote processes may still
     /// hold the card. The entry must be removed, or [`Running::exited`] would
     /// report the old exit forever. An unknown name is a no-op.
-    pub fn let_go_of(&mut self, what: &'static str) {
+    pub fn let_go_of(&mut self, what: &str) {
         crate::launcher_log::debug(&format!("stopping the {what}'s processes"));
         for (held, child) in self.components.iter_mut().filter(|(held, _)| *held == what) {
             end_the_group(held, child);

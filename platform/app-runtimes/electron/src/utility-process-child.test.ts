@@ -33,7 +33,7 @@ const importsOf = (entry: string): Set<string> => {
 };
 
 describe("utility-process-child", () => {
-  it("loads no zod: under the runtime sandbox it costs each utility process about 11 MiB", () => {
+  it("loads no zod: under the runtime sandbox it costs each utility process about 12 MiB", () => {
     const files = [
       ...importsOf(join(import.meta.dir, "utility-process-child.ts")),
     ];

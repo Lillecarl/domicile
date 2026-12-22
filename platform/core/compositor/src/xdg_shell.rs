@@ -254,6 +254,10 @@ impl XdgShellHandler for DomicileCompositor {
     }
 
     fn new_popup(&mut self, surface: PopupSurface, positioner: PositionerState) {
+        if self.is_over_itself(&surface) {
+            self.refuse_its_parent(&surface);
+            return;
+        }
         // Configure immediately: a popup cannot attach a buffer until
         // configured, and an unconfigured menu hangs the client silently.
         let geometry = self.kept_on_screen(&surface, positioner);

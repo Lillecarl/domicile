@@ -245,6 +245,40 @@ describe(pressesAccelerator, () => {
     ).toBe(true);
   });
 
+  it("matches Plus where the layout types + on a key of its own", () => {
+    const zoomIn = acceleratorOf("CmdOrCtrl+Plus");
+    const germanPlus = keys({ code: "BracketRight", ctrlKey: true, key: "+" });
+
+    expect(zoomIn !== undefined && pressesAccelerator(zoomIn, germanPlus)).toBe(
+      true,
+    );
+  });
+
+  it("matches a digit whose Shift types a symbol, and that symbol", () => {
+    const seventh = acceleratorOf("CmdOrCtrl+Shift+7");
+    const comment = acceleratorOf("CmdOrCtrl+Shift+/");
+    const fourth = acceleratorOf("CmdOrCtrl+Shift+4");
+    const germanSeven = { code: "Digit7", ctrlKey: true, shiftKey: true };
+
+    expect(
+      seventh !== undefined &&
+        pressesAccelerator(seventh, keys({ ...germanSeven, key: "/" })),
+    ).toBe(true);
+    expect(
+      comment !== undefined &&
+        pressesAccelerator(comment, keys({ ...germanSeven, key: "/" })),
+    ).toBe(true);
+    // Programmer Dvorak types its digits with Shift, in another order.
+    expect(
+      seventh !== undefined &&
+        pressesAccelerator(seventh, keys({ ...germanSeven, key: "4" })),
+    ).toBe(false);
+    expect(
+      fourth !== undefined &&
+        pressesAccelerator(fourth, keys({ ...germanSeven, key: "4" })),
+    ).toBe(true);
+  });
+
   it("needs exactly its modifiers", () => {
     expect(
       newWindow !== undefined &&

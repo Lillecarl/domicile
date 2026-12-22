@@ -222,13 +222,13 @@ For your editor's types, install the packages beside it:
 <!-- tab: React -->
 
 ```sh
-bun add -d @domicile-desktop/sdk-react@next @domicile-desktop/sdk@next @types/react
+bun add -d @domicile-desktop/sdk-react @domicile-desktop/sdk @types/react
 ```
 
 <!-- tab: JavaScript -->
 
 ```sh
-bun add -d @domicile-desktop/sdk@next
+bun add -d @domicile-desktop/sdk
 ```
 
 Then put `// @ts-check` at the top of `shell.js` and

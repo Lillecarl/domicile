@@ -557,6 +557,15 @@ fn a_popup_that_moves_is_a_popup() {
 }
 
 #[test]
+fn a_client_can_be_asked_for_popups_whose_parents_loop() {
+    let count = |flag| given(&[flag]).expect("a looped popup").popup_loop;
+
+    assert_eq!(count("--popup-over-itself"), Some(1));
+    assert_eq!(count("--popups-over-each-other"), Some(2));
+    assert_eq!(given(&[]).expect("no arguments").popup_loop, None);
+}
+
+#[test]
 fn a_client_can_ask_for_a_page_anchor() {
     let asked = given(&["--anchor", "bar"]).expect("a window anchored in the page");
 

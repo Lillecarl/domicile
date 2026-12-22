@@ -2,7 +2,7 @@
 
 ## Light and dark
 
-Click the theme switch in the [top bar](TOP-BAR.md), or run
+Switch **Dark mode** in [quick settings](TOP-BAR.md#quick-settings), or run
 `domicile theme toggle`, to switch until you log out. To keep a theme:
 
 <!-- tab: Settings app -->

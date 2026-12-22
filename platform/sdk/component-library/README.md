@@ -19,6 +19,8 @@ Each export is `@domicile-desktop/sdk-component-library/<name>`.
 | Name | What it is |
 |---|---|
 | `Accordion` | Stack of sections that open and close. `surface="filled"` draws each as a tile. |
+| `Animated…Icon` | Phosphor icons that move, such as `AnimatedBellIcon`, on a change or while their control is pointed at. |
+| `AppChooser` | Picks the application to open a file or address with. |
 | `Autocomplete` | Text field with a suggestion list the caller supplies and ranks. |
 | `Avatar` | Avatar with an initials or gradient fallback. |
 | `Button` | Button or link, with variants and sizes. |
@@ -30,14 +32,19 @@ Each export is `@domicile-desktop/sdk-component-library/<name>`.
 | `EmptyState` | A panel or section with nothing to show: an icon in a soft circle, what is missing, a hint on what would fill it, and a button that would if there is one. |
 | `Field` | Label, control and validation message. |
 | `FilePicker` | Keyboard-first file picker over its positioned parent. |
+| `FluidItem` | Item that eases to its content's width as that changes. |
+| `folders` | `desktopFolders`: what `FilePicker` does to folders, through the desktop's files. |
 | `IconButton` | Round, quiet button that shows only an icon: a back arrow, a details arrow, a mute button. Drawn in `currentcolor`. |
 | `file-request` | `FileRequest` and `ChooserMode`: what `FilePicker` asks for and how it answers. |
 | `Input` | Text input with prefix icon, clear button and invalid state. |
 | `Kbd` | Keyboard key cap. |
+| `LevelToast` | Large toast showing a level, such as the volume, that fades after its last change. |
+| `ListFilter` | Search box that filters the list below it and moves its highlight. |
 | `list-walk` | Arrow-key movement of a highlight through a list while focus stays in an input. |
 | `LeavingRow` | List item that slides in as it arrives and out as it leaves, then the rows below rise over it, all by transform. `useLeavingRows` keeps removed items until they have left and gives each row its `motion`; `ListRow`'s `motion` takes it. |
 | `ListRow` | Row of a panel's `List`: icon, label over a detail, and something at the end. One button, or a `filled` tile holding its own buttons. `disclosure` folds what goes under it behind a toggle. |
 | `Loading` | What a panel waits for: a spinner over its words, what it searches for with rings spreading from it, or a spinner alone at a row's end. |
+| `MenuBar` | An app's menu bar. |
 | `ModalDialog` | Modal dialog with `title`, `footer` and `trigger` props. |
 | `useSpringFrom` | Hook: a ref for a popup that springs from an element, as `ModalDialog`'s does. |
 | `Notice` | Pill that briefly shows a change, such as a zoom level or volume, with an optional level meter. Key it per change. |
@@ -54,6 +61,7 @@ Each export is `@domicile-desktop/sdk-component-library/<name>`.
 | `Provider` | base-ui `DirectionProvider` wrapper. Every app roots its tree in it. |
 | `QuickTile` | Quick settings tile into the details of something nearly always on, such as Wi-Fi: one button with an arrow, or only its state without details. Its icon's circle is lit in the accent color while `lit`. |
 | `QuickToggle` | Quick settings switch for something turned on and off often: an icon in a circle, in the accent color while on, over its label. |
+| `ResultList` | Rows under a search box, with one highlight the keyboard and pointer move. `RowTile` frames a row's icon and `Marked` bolds what matched. |
 | `Screen` | Renders its children once per selected display. |
 | `DisplayProvider` | Supplies the host's displays to `Screen`. |
 | `display-source` | `Display` and `DisplaySource` types for `DisplayProvider`. |
@@ -73,7 +81,9 @@ Each export is `@domicile-desktop/sdk-component-library/<name>`.
 | `useApps` | Hook: names and icons of applications by app id, from their desktop entries. |
 | `usePictureUrl` | Hook: a URL an `<img>` can show for a file read through `domicile.files`. |
 | `usePortalWallpaper` | Hook: the pictures applications set through the Wallpaper portal, as paths. |
-| `theme-core`, `theme-source`, `standalone-theme-source` | Theme types and sources. Use the standalone source where there is no compositor, such as Storybook. |
+| `theme-core`, `theme-source`, `standalone-theme-source`, `media-theme-source` | Theme types and sources. Use the standalone source where there is no compositor, such as Storybook. |
+| `appearance`, `font` | Apply the config's token overrides and font to a page. `fonts/inter.css` ships Inter. |
+| `new-tab-click` | Click handlers that tell a click from a middle or Ctrl+click. |
 | `control-sizes` | `Size` type and `SIZES` array for sized controls. |
 | `spacing` | rem value of one spacing step, for runtime math. |
 | `pandacss-preset` | `domicilePreset`, extended by every package's `panda.config.ts`. |

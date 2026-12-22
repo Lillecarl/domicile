@@ -65,11 +65,27 @@ describe("stretched", () => {
     });
   });
 
-  it("moves the opposite edge when the dragged one is the workspace's", () => {
-    expect(
-      stretched(ROW, "a", Direction.Left, -100, AREA, 0).root,
-    ).toMatchObject({ fractions: [0.4, 0.6] });
-  });
+  it.each([
+    ["a", Direction.Left, Layout.SplitH, AREA.width],
+    ["b", Direction.Right, Layout.SplitH, AREA.width],
+    ["a", Direction.Up, Layout.SplitV, AREA.height],
+    ["b", Direction.Down, Layout.SplitV, AREA.height],
+  ])(
+    "moves the opposite edge of %s when its %p one, the one dragged, is the workspace's",
+    (id, edge, layout, length) => {
+      const pair = {
+        depth: 0,
+        root: LayoutNode.Container(layout, [
+          LayoutNode.Window("a"),
+          LayoutNode.Window("b"),
+        ]),
+      };
+
+      expect(
+        stretched(pair, id, edge, -length / 10, AREA, 0).root,
+      ).toMatchObject({ fractions: [0.4, 0.6] });
+    },
+  );
 
   it("leaves a window with no movable edge alone", () => {
     const alone = { depth: 1, root: LayoutNode.Window("a") };

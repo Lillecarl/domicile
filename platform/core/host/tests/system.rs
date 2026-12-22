@@ -438,6 +438,59 @@ mod processes {
         );
     }
 
+    /// `sleep` handles none of them, so each ends it.
+    #[test]
+    fn each_signal_is_the_one_sent() {
+        let home = tempfile::tempdir().unwrap();
+        let (system, heard) = system_in(home.path());
+
+        for (signal, number) in [
+            (Signal::Hup, libc::SIGHUP),
+            (Signal::Int, libc::SIGINT),
+            (Signal::Kill, libc::SIGKILL),
+            (Signal::Usr1, libc::SIGUSR1),
+            (Signal::Usr2, libc::SIGUSR2),
+        ] {
+            system.handle(1, spawn(&["sleep", "100"]));
+            assert_eq!(reply(&heard, 1), SystemReply::Started);
+            system.handle(1, SystemRequest::Kill { signal });
+
+            assert_eq!(
+                run_out(&heard, 1).2,
+                SystemEnd::Exited {
+                    code: None,
+                    signal: Some(number),
+                }
+            );
+        }
+    }
+
+    #[test]
+    fn stopping_a_process_as_a_watch_is_malformed_and_leaves_it_running() {
+        let home = tempfile::tempdir().unwrap();
+        let (system, heard) = system_in(home.path());
+        system.handle(1, spawn(&["sleep", "100"]));
+        assert_eq!(reply(&heard, 1), SystemReply::Started);
+
+        assert_eq!(system.handle(1, SystemRequest::Unwatch), Handled::Malformed);
+        assert_eq!(
+            system.handle(
+                1,
+                SystemRequest::Kill {
+                    signal: Signal::Term
+                }
+            ),
+            Handled::Done
+        );
+        assert_eq!(
+            run_out(&heard, 1).2,
+            SystemEnd::Exited {
+                code: None,
+                signal: Some(libc::SIGTERM),
+            }
+        );
+    }
+
     #[test]
     fn a_program_that_is_not_installed_is_not_found() {
         let home = tempfile::tempdir().unwrap();
@@ -1971,6 +2024,205 @@ mod idle_holds {
 }
 
 /// The keymaps, which the compositor lists and switches between.
+mod screen_keyboard {
+    use domicile_host::screen_keyboard::{ScreenKeyboard, Typed};
+    use domicile_protocol::{Preedit, SystemError, TextField};
+
+    use super::*;
+
+    fn refused(message: &str) -> SystemError {
+        SystemError {
+            kind: SystemErrorKind::AlreadyExists,
+            message: message.into(),
+        }
+    }
+
+    fn field(purpose: u32) -> TextField {
+        TextField {
+            enabled: true,
+            purpose,
+            ..TextField::default()
+        }
+    }
+
+    fn heard_field(heard: &Receiver<HostMessage>, id: u32) -> TextField {
+        match next(heard) {
+            HostMessage::SystemEvent {
+                id: from,
+                event: SystemEvent::KeyboardField { field },
+            } if from == id => field,
+            other => panic!("expected a field for {id}, heard {other:?}"),
+        }
+    }
+
+    /// A page of `keyboard`'s, what it hears, and each claim (`true`) and
+    /// release of the seat's input method, and what it types.
+    fn page(
+        keyboard: &ScreenKeyboard,
+    ) -> (
+        System,
+        Receiver<HostMessage>,
+        Receiver<bool>,
+        Receiver<Typed>,
+    ) {
+        let (claims, claimed) = channel();
+        let (types, typed) = channel();
+        let (system, heard) = system_in(&std::env::temp_dir());
+        let system = system.being_the_screen_keyboard_with(
+            keyboard.clone(),
+            move |on| {
+                // A test that has finished stops listening.
+                let _ = claims.send(on);
+                Ok(())
+            },
+            move |what| {
+                types.send(what).unwrap();
+                Ok(())
+            },
+        );
+        (system, heard, claimed, typed)
+    }
+
+    #[test]
+    fn a_page_holds_the_seat_and_hears_the_editor_at_once_and_each_change_until_it_stops() {
+        let keyboard = ScreenKeyboard::default();
+        let (system, heard, claimed, _typed) = page(&keyboard);
+
+        system.handle(7, SystemRequest::ScreenKeyboard);
+        assert_eq!(reply(&heard, 7), SystemReply::Started);
+        assert_eq!(heard_field(&heard, 7), TextField::default());
+        keyboard.tell(field(2));
+        assert_eq!(heard_field(&heard, 7), field(2));
+        system.handle(7, SystemRequest::Unwatch);
+
+        assert_eq!(
+            next(&heard),
+            HostMessage::SystemEnd {
+                id: 7,
+                end: SystemEnd::Stopped,
+            }
+        );
+        keyboard.tell(field(3));
+        assert!(heard.try_recv().is_err());
+        assert_eq!(claimed.try_iter().collect::<Vec<_>>(), vec![true, false]);
+    }
+
+    #[test]
+    fn a_seat_another_input_method_holds_is_refused() {
+        let (system, heard) = system_in(&std::env::temp_dir());
+        let system = system.being_the_screen_keyboard_with(
+            ScreenKeyboard::default(),
+            |_| Err(refused("another input method holds the seat")),
+            |_| Ok(()),
+        );
+
+        system.handle(7, SystemRequest::ScreenKeyboard);
+
+        assert_eq!(
+            reply(&heard, 7),
+            SystemReply::Failed {
+                error: refused("another input method holds the seat"),
+            }
+        );
+    }
+
+    /// The seat is given back, so the page can start again.
+    #[test]
+    fn a_break_ends_the_page_and_gives_the_seat_back() {
+        let keyboard = ScreenKeyboard::default();
+        let (system, heard, claimed, _typed) = page(&keyboard);
+        system.handle(7, SystemRequest::ScreenKeyboard);
+        assert_eq!(reply(&heard, 7), SystemReply::Started);
+        heard_field(&heard, 7);
+
+        keyboard.broke(refused("lost its connection"));
+
+        assert_eq!(
+            next(&heard),
+            HostMessage::SystemEnd {
+                id: 7,
+                end: SystemEnd::Failed {
+                    error: refused("lost its connection"),
+                },
+            }
+        );
+        assert_eq!(claimed.recv_timeout(PATIENCE), Ok(true));
+        assert_eq!(claimed.recv_timeout(PATIENCE), Ok(false));
+        system.handle(7, SystemRequest::ScreenKeyboard);
+        assert_eq!(reply(&heard, 7), SystemReply::Started);
+    }
+
+    #[test]
+    fn what_a_page_types_reaches_the_editor() {
+        let (system, heard, _claimed, typed) = page(&ScreenKeyboard::default());
+        let preedit = Preedit {
+            text: "ni".into(),
+            cursor_begin: 2,
+            cursor_end: 2,
+        };
+
+        system.handle(
+            1,
+            SystemRequest::ScreenKeyboardInput {
+                preedit: Some(preedit.clone()),
+                commit: Some("hello".into()),
+                delete: Some([1, 0]),
+            },
+        );
+        system.handle(
+            2,
+            SystemRequest::ScreenKeyboardKey {
+                key: "Return".into(),
+            },
+        );
+
+        assert_eq!(reply(&heard, 1), SystemReply::Set);
+        assert_eq!(reply(&heard, 2), SystemReply::Set);
+        assert_eq!(
+            typed.try_iter().collect::<Vec<_>>(),
+            vec![
+                Typed::Compose {
+                    preedit: Some(preedit),
+                    commit: Some("hello".into()),
+                    delete: Some([1, 0]),
+                },
+                Typed::Key {
+                    key: "Return".into(),
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn typing_that_is_refused_says_why() {
+        let (system, heard) = system_in(&std::env::temp_dir());
+        let system = system.being_the_screen_keyboard_with(
+            ScreenKeyboard::default(),
+            |_| Ok(()),
+            |_| Err(refused("no page is the keyboard")),
+        );
+
+        system.handle(1, SystemRequest::ScreenKeyboardKey { key: "a".into() });
+
+        assert_eq!(
+            reply(&heard, 1),
+            SystemReply::Failed {
+                error: refused("no page is the keyboard"),
+            }
+        );
+    }
+
+    #[test]
+    fn a_system_with_no_keyboard_says_so() {
+        let (system, heard) = system_in(&std::env::temp_dir());
+
+        system.handle(1, SystemRequest::ScreenKeyboard);
+        assert_eq!(failure(reply(&heard, 1)), SystemErrorKind::NotFound);
+        system.handle(2, SystemRequest::ScreenKeyboardKey { key: "a".into() });
+        assert_eq!(failure(reply(&heard, 2)), SystemErrorKind::NotFound);
+    }
+}
+
 mod keymaps {
     use domicile_host::keymaps::{Keymaps, Listed};
     use domicile_protocol::{KeymapChoice, ListedKeymap, SystemError};

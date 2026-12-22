@@ -18,7 +18,7 @@ import {
 import type { FloatingRules } from "./floating/floating-rules";
 import type { HandedDrag } from "./handed-drag";
 import { followPresses } from "./handed-drag";
-import { heldByAnAgent } from "./held-by-an-agent";
+import { heldByAnAgent, openedForAnAgent } from "./held-by-an-agent";
 import { pathArgument } from "./open-command";
 import type { ClosedWindow } from "./recently-closed";
 import { ClosedKind, REOPEN_WAIT_MS } from "./recently-closed";
@@ -244,11 +244,19 @@ export const useWindows = (
       dispatch(Action.FocusRequested(appWindowId(appId)));
     };
     // Every browser window, from the engine. After `domicile load-shell` it
-    // holds the previous shell's windows.
+    // holds the previous shell's windows. One a page opened is the agent's
+    // whose seat holds that page's window.
     const browserWindowsChanged = () => {
       const listedBrowsers = browser.windows;
       if (listedBrowsers !== undefined) {
-        dispatch(Action.BrowserWindowsListed(listedBrowsers, backgroundApps));
+        dispatch(
+          Action.BrowserWindowsListed(
+            listedBrowsers.map((opened) =>
+              openedForAnAgent(domicile.seats.list, opened),
+            ),
+            backgroundApps,
+          ),
+        );
       }
     };
     windowsChanged();

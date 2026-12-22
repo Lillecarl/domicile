@@ -103,7 +103,15 @@ const keyOf = (
     graph.files,
     readFile(path.join(project, "bun.lock")) ?? "",
     domicile,
+    readFile(versionFileOf(domicile)) ?? "",
   );
+
+/**
+ * What names the commit an install was built from, beside its workspace
+ * (`distro/stage.sh`). A checkout has none.
+ */
+const versionFileOf = (domicile: string): string =>
+  path.join(domicile, "..", "version");
 
 /** Install the dependencies `project` lists, if any. */
 const installed = (project: string): void => {

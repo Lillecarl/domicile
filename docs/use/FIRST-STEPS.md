@@ -13,15 +13,20 @@ You logged in to Domicile with manganese. Here is how to get around.
 - **The browser is built in.** Type a web address or a search into the
   launcher and it opens as a window, tiled beside your apps. See
   [Browsing](BROWSER.md).
-- **The top bar** shows your workspaces, the clock, sound, network, battery
+- **The top bar** shows your workspaces, the clock, quick settings
   and notifications. See [The top bar](TOP-BAR.md).
 - **Lock** with Meta+Shift+Return. Your password unlocks it.
 
 ## Open a terminal
 
-Manganese has no terminal key at first. Open one from the launcher: press
-Meta+Space, type its name, press Enter. To give it a key, see
-[Keys](KEYS.md#add-your-own).
+Open one from the launcher: press Meta+Space, type its name, press Enter.
+
+Meta+Return opens the terminal your config names. It does nothing until you
+name one in `~/.config/domicile/domicile.json`:
+
+```json
+{ "terminal": ["kitty"] }
+```
 
 ## Set it up
 

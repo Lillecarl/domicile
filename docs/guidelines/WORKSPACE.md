@@ -60,7 +60,7 @@ the machinery an out-of-tree shell uses, and
 [/docs/WRITING-A-SHELL.md](/docs/WRITING-A-SHELL.md) is the contract they
 observe. `examples/shells/minimal` is that document's worked example: it sits
 outside the bun workspace on purpose, and
-`scripts/test-out-of-tree-shell.sh` builds it against the *published* SDK
+`platform/sdk/core/tests/test-out-of-tree-shell.sh` builds it against the *published* SDK
 tarball somewhere outside the repo — the only check that can catch an
 `exports` entry pointing at a file `files` does not ship, or a `catalog:` that
 survived into a published manifest.

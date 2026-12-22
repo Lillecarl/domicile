@@ -107,7 +107,7 @@ describe("applyThemeOverrides", () => {
     expect(applied()).toEqual({
       [BASE]: { "--bg": "#000000", "--fg": "#eeeeee", "--md": "0" },
       [CONTRAST]: { "--fg": "#ffffff" },
-      [LIGHT]: { "--fg": "#111111" },
+      [LIGHT]: { "--bg": "#000000", "--fg": "#111111", "--md": "0" },
       [LIGHT_CONTRAST]: { "--fg": "#000000" },
     });
   });
@@ -129,17 +129,20 @@ describe("applyThemeOverrides", () => {
       { token },
     );
 
+    const mix = "color-mix(in oklab, var(--n950) 50%, var(--fg))";
     expect(applied()).toEqual({
-      [BASE]: {
-        "--bg": "color-mix(in oklab, var(--n950) 50%, var(--fg))",
-      },
+      [BASE]: { "--bg": mix },
+      [LIGHT]: { "--bg": mix },
     });
   });
 
   it("replaces the last call's overrides, and an empty theme clears them", () => {
     applyThemeOverrides({ colors: { background: "#000000" } }, { token });
     applyThemeOverrides({ colors: { foreground: "#ffffff" } }, { token });
-    expect(applied()).toEqual({ [BASE]: { "--fg": "#ffffff" } });
+    expect(applied()).toEqual({
+      [BASE]: { "--fg": "#ffffff" },
+      [LIGHT]: { "--fg": "#ffffff" },
+    });
 
     applyThemeOverrides({}, { token });
     expect(applied()).toEqual({});
@@ -151,7 +154,7 @@ describe("applyThemeOverrides", () => {
       { token },
     );
 
-    expect(Object.keys(applied())).toEqual([BASE]);
+    expect(Object.keys(applied())).toEqual([BASE, LIGHT]);
   });
 
   it("throws on a token the lookup has not, or a reference to one", () => {
@@ -199,13 +202,15 @@ describe("mergeThemeOverrides", () => {
         {
           colors: {
             background: { _light: "#ffffff", base: "#000000" },
+            chrome: { _light: "#ffffff", base: "#000000" },
             foreground: "#eeeeee",
           },
           radii: { md: "0" },
         },
         {
           colors: {
-            background: "#111111",
+            background: { base: "#111111" },
+            chrome: "#111111",
             foreground: { _light: { _contrastHigh: "#000000" } },
           },
         },
@@ -213,7 +218,11 @@ describe("mergeThemeOverrides", () => {
     ).toEqual({
       colors: {
         background: { _light: { base: "#ffffff" }, base: "#111111" },
-        foreground: { _light: { _contrastHigh: "#000000" }, base: "#eeeeee" },
+        chrome: "#111111",
+        foreground: {
+          _light: { _contrastHigh: "#000000", base: "#eeeeee" },
+          base: "#eeeeee",
+        },
       },
       radii: { md: "0" },
     });

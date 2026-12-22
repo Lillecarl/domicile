@@ -400,3 +400,45 @@ fn a_nested_menu_slides_back_onto_its_windows_screen() {
     // The menu under it already ends at the corner, so it covers that menu.
     assert_eq!(position, [0.0, 0.0]);
 }
+
+/// Run a client with `flag`, which makes a loop of popup parents, and check
+/// that it gets the protocol's error and the desktop goes on for the others.
+fn refuses_the_popup_loop(flag: &str) {
+    let compositor = Compositor::started_with(ONE_DISPLAY);
+    let mut chrome = compositor.chrome();
+    let mut looping = compositor.client_with("a client whose popups loop", &[flag]);
+    let _ = window_of(&mut chrome);
+
+    assert!(
+        !looping.wait_for_exit(),
+        "the client was disconnected:\n{}",
+        looping.trace()
+    );
+    // 3 is `xdg_wm_base.error.invalid_popup_parent`.
+    assert!(
+        looping.wait_for_trace("Protocol error 3 on object xdg_wm_base@", 1),
+        "the client was told why:\n{}\n{}",
+        looping.trace(),
+        compositor.complaint()
+    );
+
+    let _other = compositor.client_with("another client", &["--popup"]);
+    let window = window_of(&mut chrome);
+    let HostMessage::PopupPlaced { parent, .. } = popup_of(&mut chrome) else {
+        unreachable!("the wait matched on this variant")
+    };
+    assert_eq!(parent, window);
+}
+
+/// `xdg_surface.get_popup` naming the popup's own surface as its parent.
+#[test]
+fn a_popup_over_itself_is_refused() {
+    refuses_the_popup_loop("--popup-over-itself");
+}
+
+/// Two popups, the second naming the first as its parent and the first the
+/// second.
+#[test]
+fn a_popup_over_its_own_descendant_is_refused() {
+    refuses_the_popup_loop("--popups-over-each-other");
+}

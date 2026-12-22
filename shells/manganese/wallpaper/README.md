@@ -4,7 +4,11 @@ Manganese's wallpaper: rotating photos per theme, crossfaded.
 
 ## Exports
 
+- `@domicile-desktop/manganese-wallpaper/photos`
+- `@domicile-desktop/manganese-wallpaper/useAway`
+- `@domicile-desktop/manganese-wallpaper/useWallpapers`
 - `@domicile-desktop/manganese-wallpaper/Wallpaper`
+- `@domicile-desktop/manganese-wallpaper/wallpapers`
 
 ## More
 

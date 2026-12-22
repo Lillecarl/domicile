@@ -1692,6 +1692,29 @@ fn browser_key_presses_and_releases_a_named_key() {
     assert_eq!(replies[0]["result"]["isError"], true);
 }
 
+/// A page presses a focused button or checkbox on the DOM key `" "`.
+#[test]
+fn browser_key_presses_space_as_the_dom_names_it() {
+    let mut ran = Vec::new();
+    let replies = served(
+        &[call("browser_key", json!({"window": "w1", "key": "Space"}))],
+        page(&[], &mut ran),
+    );
+    let keys: Vec<&Value> = ran
+        .iter()
+        .filter(|(method, _)| method == "Input.dispatchKeyEvent")
+        .map(|(_, params)| params)
+        .collect();
+    assert_eq!(
+        keys,
+        [
+            &json!({"type": "keyDown", "key": " ", "code": "Space", "windowsVirtualKeyCode": 32, "text": " "}),
+            &json!({"type": "keyUp", "key": " ", "code": "Space", "windowsVirtualKeyCode": 32}),
+        ]
+    );
+    assert!(texts(&replies[0]).contains("pressed Space"), "{replies:?}");
+}
+
 #[test]
 fn browser_key_presses_a_chord_holding_its_modifiers() {
     let mut ran = Vec::new();

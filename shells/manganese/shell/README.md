@@ -21,7 +21,10 @@ your own.
 | Package | Holds |
 |---|---|
 | [`manganese-bar`](../bar/README.md) | The top bar and the context its items read |
-| `manganese-bar-module-*` | One bar item each: `launcher-button`, `tray`, `workspace-switcher`, `clock`, `mode`, `keymap`, `theme-switch`, `idle-inhibitor`, `brightness`, `volume`, `bluetooth`, `network`, `battery`, `notifications`, `sharing`, and `gmail`, which no default bar has. The hardware items also export their quick settings parts as `quick-settings` |
+| `manganese-bar-module-*` | One bar item each: `launcher-button`, `tray`, `workspace-switcher`, `clock`, `mode`, `keymap`, `theme-switch`, `idle-inhibitor`, `brightness`, `volume`, `bluetooth`, `network`, `battery`, `notifications`, `sharing`, `agents`, `cast`, `downloads`, and `gmail` and `google-messages`, which no default bar has. The hardware items also export their quick settings parts as `quick-settings` |
+| [`manganese-quick-settings`](../quick-settings/README.md) | The bar item that holds network, Bluetooth, sound, brightness and battery |
+| `manganese-inbox-*` | An inbox each for the notification drawer: `gmail`, `google-messages` |
+| [`manganese-portal-dialogs`](../portal-dialogs/all/README.md) | The dialogs apps ask for, such as file pickers |
 | [`manganese-window-management`](../window-management/README.md) | Tiling, floating, workspaces, keybindings and commands, window frames, title bars and tabs |
 | [`manganese-browser`](../browser/README.md) | A browser window's address bar, menus, find bar, zoom and site permissions |
 | [`manganese-launcher`](../launcher/README.md) | The launcher |
@@ -52,6 +55,10 @@ A config module exports `Shell = runManganese(options)` (see
 - **`keybindings`**: the key table. Defaults to `DEFAULT_KEYBINDINGS` from
   `@domicile-desktop/manganese-window-management/keyboard/commands`, sway's
   keys on Meta. See [KEYS.md](../window-management/docs/KEYS.md).
+- **`tab`**, **`tabRail`**: the controls on tabs and tab rails. See
+  [WINDOW-MANAGEMENT.md](../window-management/docs/WINDOW-MANAGEMENT.md#tab-controls).
+- **`wallpapers`**: each theme's pictures, `dark` and `light`. See
+  [WALLPAPER.md](../wallpaper/docs/WALLPAPER.md).
 - **`theme`**: overrides of the design tokens, such as
   `{ colors: { background: "#000000" } }`. See
   [Theming](/docs/guidelines/STYLING.md#theming).
@@ -62,6 +69,11 @@ in `src/options.ts`:
 
 - **`clock.format`**: `24h` (the default) or `12h`.
 - **`clock.seconds`**: whether the clock shows seconds. Default `true`.
+- **`effects.windows`**: shader effects, such as the blur of a workspace
+  switch. Default `true`.
+- **`wallpaper.rotate`**: change the wallpaper every minute. Default `true`.
+- **`windows.tabPictures`**: a picture of a hidden tab in its card. Default
+  `true`.
 - **`font`**: the face the desktop's text is drawn in, by the name it is
   installed under, such as `DejaVu Sans`. Default `Inter`, which manganese
   ships, so the desktop looks the same on every computer.

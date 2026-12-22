@@ -71,6 +71,12 @@ See [docs/ELEMENTS.md](docs/ELEMENTS.md) for `<app>` input and focus, and the
 | `./fake-host` | `FakeDomicileHost`: a desktop for a shell's tests. Hand its `domicile` to the shell. |
 | `./file-preview` | `previewFile(domicile, path)`: a launcher's preview of a path, read through `domicile.files`: a directory's entries, a song's tags and cover, or the start of a text file. |
 | `./dbusmenu` | `watchMenu(domicile, { bus, path })`: a tray item's `com.canonical.dbusmenu` menu, read again on each change, with `click` and `aboutToShow`. Hidden entries are left out; labels lose their mnemonic underscore, and `mnemonic` says where it was. `icon-data` comes as a PNG `data:` URL. See [SYSTEM-TRAY.md](/docs/architecture/SYSTEM-TRAY.md). |
+| `./app-menu`, `./message-box` | `appMenu` and `messageBox`: an Electron app window's menu bar and message box, read from the browser window into what a shell draws. See [SHELL-BROWSER-WINDOWS.md](/docs/SHELL-BROWSER-WINDOWS.md). |
+| `./cast`, `./miracast` | `casting(domicile)`: the TVs each backend finds and the casts the user started. `engineCast` and `miracastCast` are the backends. See [CASTING-TO-TVS.md](/docs/CASTING-TO-TVS.md). |
+| `./shell-command` | The types of the commands `domicile send-shell` sends, and how a shell lists and answers them. |
+| `./window-state` | The states a shell sets on a window, and what clients ask for. |
+| `./keymap-choice`, `./inhibitor-action`, `./screen-keyboard`, `./previewed-window` | What `keyboard`'s keymaps, shortcuts inhibitor and on-screen keyboard, and a picker's window previews, take and report. |
+| `./streams`, `./sysfs` | `eachOf` reads the desktop's streams; `sysfsEntries`, `sysfsLine` and `anyOf` read `/sys`. |
 | `./system` | The types of the compositor's system calls: `SystemError`, `FileType`, `Listening`, … The calls are the desktop's `files`, `processes`, `dbus` and the rest; the compositor refuses most while the desktop is locked. See [SHELL-SYSTEM-ACCESS.md](/docs/SHELL-SYSTEM-ACCESS.md). |
 | `./portal` | The types of application dialogs from `xdg-desktop-portal` (`PortalRequest`, `PortalAnswer`, …) and of running sessions that record the screen or control or capture input (`Capturing`). The desktop's `portals` lists and answers them, and pauses, resumes and discards the shell's own recording; `hideFromCaptures` leaves an element of the shell's out of every capture of the desk; `<PortalDialogs />` in `@domicile-desktop/manganese-portal-dialogs` draws them. See [PORTALS.md](/docs/PORTALS.md). |
 | `./global-shortcuts` | `fireGlobalShortcuts`: grab the chords applications hold through the GlobalShortcuts portal and report each press and release. `<PortalDialogs />` calls it. |
@@ -82,7 +88,8 @@ See [docs/ELEMENTS.md](docs/ELEMENTS.md) for `<app>` input and focus, and the
 | `./icon-theme` | `readIconTheme(domicile)`: the config's `theme.icon_theme`, read from the compositor's Settings portal, or `None` for `hicolor` only. `watchIconTheme` reads it and follows `SettingChanged`. Pass it to `domicile.apps.icons`, or to `@domicile-desktop/system-apps/app-icons`. |
 | `./extension`, `./tray`, `./notification`, `./theme`, `./display-transform` | Data types and Zod schemas for what the desktop holds. |
 
-Internal, not needed by shells: `./cursor-shape`.
+Internal, not needed by shells: `./cursor-shape`, `./policy-schema`,
+`./system-message`.
 
 The compositor's JSON socket protocol lives in
 [`@domicile-desktop/test-harness-e2e`](../../../tools/testing/harnesses/e2e/README.md); a page never

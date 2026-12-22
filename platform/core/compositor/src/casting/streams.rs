@@ -482,6 +482,17 @@ impl Streams {
         )
     }
 
+    /// `part` of window `app_id`, picked in the pixels of a shot of it alone,
+    /// in the pixels of the window's own frame, which its cast is in.
+    fn part_picked(&self, app_id: &str, part: Rect) -> Rect {
+        // A window that has shown no frame has no shot to scale from.
+        self.shown.get(app_id).map_or(part, |shown| {
+            let (shot, _) =
+                self.shot_size_of(app_id, shown, &|surface| self.shown.contains_key(surface));
+            shots::part_in_frame(part, shot, shots::sampled(shown).upright_size())
+        })
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn start(
         &mut self,
@@ -506,6 +517,10 @@ impl Streams {
                 listener(Event::Ended(why));
                 return;
             }
+        };
+        let part = match &shows {
+            Shows::Window(app_id) => part.map(|part| self.part_picked(app_id, part)),
+            Shows::BrowserWindow(_) | Shows::Desk { .. } => part,
         };
         let heard = heard(&shows, process, silent);
         let size = match (&shows, part) {
@@ -2768,6 +2783,54 @@ mod tests {
         assert_eq!(shown((90, 40, 30, 20), (0.0, 0.0)).0, (10, 10));
         // None of it is left: all of the window.
         assert_eq!(shown((200, 200, 30, 20), (0.0, 0.0)).0, (100, 50));
+    }
+
+    /// The preview a part is picked on is drawn at the density of the
+    /// window's densest subsurface, here two pixels to each of the window's
+    /// own, which are the cast's.
+    #[test]
+    fn a_window_part_is_the_one_picked_on_a_denser_preview() {
+        let (to_clients, heard) = channel();
+        let mut streams = Streams::new(channel().0, to_clients, None);
+        streams.shown("app-1", shown((200, 100), (1.0, 1.0)));
+        streams.shown("subsurface-1", shown((20, 20), (2.0, 2.0)));
+        streams.children("app-1", vec![small("subsurface-1")]);
+        let stream = StreamId::numbered(1);
+
+        streams.request(
+            Request::Start {
+                stream,
+                source: Source::Window("app-1".into()),
+                part: Some((101, 50, 200, 100)),
+                most_pixels: None,
+                cursor: CursorMode::Hidden,
+                consumer: Consumer::Client,
+                silent: true,
+                listener: Box::new(|_| {}),
+            },
+            || {
+                vec![Candidate {
+                    source: Source::Window("app-1".into()),
+                    title: String::new(),
+                    app_id: String::new(),
+                    bounds: None,
+                    part: None,
+                    process: None,
+                }]
+            },
+            None,
+            None,
+        );
+
+        // Rounded outward, so every pixel picked is in.
+        assert_eq!(streams.casts[&stream].part, Some((50, 25, 101, 50)));
+        assert!(matches!(
+            heard.try_recv(),
+            Ok(ToPipewire::Start {
+                size: (101, 50),
+                ..
+            })
+        ));
     }
 
     /// A turned window's part is cut from the right pixels of its buffer.

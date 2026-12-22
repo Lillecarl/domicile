@@ -68,8 +68,8 @@ Detail: [SHELL-BROWSER-WINDOWS.md](SHELL-BROWSER-WINDOWS.md).
 - To `chrome.tabs`, every `<webview>` on the desktop is a tab, on any
   workspace, and the desktop is one window. Asking for a tab
   (`tabs.update(id, { active: true })`) asks the shell to show it.
-- Some calls are refused, such as moving or grouping tabs. There are no
-  right-click menu items or extension shortcuts.
+- Extensions' right-click menu items and keyboard shortcuts work on pages.
+- Some calls are refused, such as moving tabs.
 - Example: [`examples/extensions/site-switcher`](/examples/extensions/site-switcher)
   lists every website on the desktop and switches to the one picked.
 

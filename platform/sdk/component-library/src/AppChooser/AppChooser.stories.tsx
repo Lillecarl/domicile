@@ -38,7 +38,9 @@ const meta = {
     choices: { control: "object", table: { category: "Contents" } },
     contentType: { control: "text", table: { category: "Contents" } },
     domicile: { control: false, table: { category: "Behavior" } },
+    filterable: { control: "boolean", table: { category: "Behavior" } },
     lastChoice: { control: "text", table: { category: "Behavior" } },
+    note: { control: "text", table: { category: "Contents" } },
     onCancel: { control: false, table: { category: "Events" } },
     onChoose: { control: false, table: { category: "Events" } },
     opened: { control: "text", table: { category: "Contents" } },
@@ -68,7 +70,9 @@ export const Default: Story = {
     choices: ["org.gnome.Evince", "firefox", "org.example.Unknown"],
     contentType: "application/pdf",
     domicile: installed,
+    filterable: false,
     lastChoice: undefined,
+    note: undefined,
     opened: "invoice.pdf",
     screen: undefined,
   },
@@ -80,6 +84,37 @@ export const Asked: Story = {
     ...Default.args,
     asker: "Mail",
     lastChoice: "org.gnome.Evince",
+  },
+};
+
+/** More applications than the list shows at once. */
+const APPS = [
+  "Archive Manager",
+  "Calculator",
+  "Document Viewer",
+  "Files",
+  "Firefox",
+  "Image Viewer",
+  "Music",
+  "Text Editor",
+  "Videos",
+];
+
+/** A file no application is set up for: every application, with a filter. */
+export const EveryApplication: Story = {
+  args: {
+    ...Default.args,
+    choices: APPS,
+    contentType: "application/x-krita",
+    domicile: fakeDesktop({}, undefined, undefined, {
+      icons: { firefox: `data:image/svg+xml;base64,${btoa(ICON)}` },
+      installed: APPS.map((name) =>
+        installedApp(`${name}.desktop`, name, { icon: name.toLowerCase() }),
+      ),
+    }),
+    filterable: true,
+    note: "No app is set up for .kra files. Pick any app to try.",
+    opened: "drawing.kra",
   },
 };
 

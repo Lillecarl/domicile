@@ -50,6 +50,7 @@ Browser address bars use the same rule.
 - **Enter** runs `xdg-open` on the file (`shells/manganese/window-management/src/open-command.ts`).
   In a desktop that is `domicile open`, which opens it as a terminal or an
   app would: see [docs/LAUNCHER.md](../../../../docs/LAUNCHER.md#opening-files).
+  When nothing opens it, Enter asks, as Shift+Enter does.
 - **Shift+Enter** asks which to open it with, in the AppChooser portal's dialog
   (`src/OpenWith.tsx`). Shift+Enter on any other row acts as Enter.
 - The dialog lists what `domicile.apps.openers(path)` offers, which the
@@ -62,7 +63,9 @@ Browser address bars use the same rule.
   shared-mime-info's `mime/globs2`, by name; a directory is
   `inode/directory`, and a file no glob matches is `text/plain` when it reads
   as text. A text file nothing opens by its type, such as a PEM key, offers
-  `text/plain`'s apps. `NoDisplay` entries are not offered otherwise.
+  `text/plain`'s apps. A file nothing opens offers every installed entry whose
+  `Exec` takes a file (`%f`, `%F`, `%u` or `%U`), by name; the dialog says so and adds a box to filter them.
+  `NoDisplay` entries are not offered otherwise.
   `Terminal` entries are offered, and run in the config's `terminal`, only
   when it names one ([SHELL-CONFIG.md](/docs/SHELL-CONFIG.md#terminal)).
 - URLs and searches open as a page.

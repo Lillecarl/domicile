@@ -1,10 +1,13 @@
 import type { AppsDesktop } from "@domicile-desktop/system-apps/apps-desktop";
 import type { DescribedApp } from "@domicile-desktop/system-apps/describe-apps";
 import { AppWindowIcon } from "@phosphor-icons/react/dist/ssr/AppWindow";
-import { useId, useState } from "react";
+import { MagnifyingGlassIcon } from "@phosphor-icons/react/dist/ssr/MagnifyingGlass";
+import { useId, useRef, useState } from "react";
 import { css } from "../../styled-system/css";
-import { flex, hstack } from "../../styled-system/patterns";
+import { center, flex, hstack } from "../../styled-system/patterns";
 import { Button } from "../Button/Button";
+import { EmptyState } from "../EmptyState/EmptyState";
+import { ListFilter } from "../ListFilter/ListFilter";
 import { keepInView, pageOf, stepOf, steppedTo } from "../list-walk";
 import { ModalDialog } from "../ModalDialog/ModalDialog";
 import { LogoTile, RowTile } from "../ResultList/RowTile";
@@ -14,6 +17,12 @@ import "../stylesheet";
 
 /** The one application's icon, beside the title. */
 const TITLE_ICON_SIZE = 32;
+
+/** The filter box's icon. */
+const FILTER_ICON_SIZE = 16;
+
+/** The filter box's accessible name and placeholder. */
+const PROMPT = "Filter apps";
 
 type Props = {
   /** The URI opened, shown on one line at the bottom. */
@@ -27,8 +36,12 @@ type Props = {
   choices: readonly string[];
   /** The type opened, whose defaults start picked; none when `undefined`. */
   contentType: string | undefined;
+  /** Whether a box over the list filters it by name, for a long list. */
+  filterable?: boolean | undefined;
   /** The application chosen last time, which starts picked. */
   lastChoice?: string | undefined;
+  /** A line over the list, such as why it offers these. */
+  note?: string | undefined;
   onCancel: () => void;
   /** Called with the ID of the application to open with. */
   onChoose: (id: string) => void;
@@ -54,7 +67,9 @@ export const AppChooser = ({
   asker,
   choices,
   contentType,
+  filterable = false,
   lastChoice,
+  note,
   onCancel,
   onChoose,
   onOpenChangeComplete,
@@ -66,17 +81,25 @@ export const AppChooser = ({
   const listId = useId();
   const described = useDescribedChoices(domicile, choices, contentType);
   const [picked, setPicked] = useState<string | undefined>();
-  const apps = described?.apps ?? [];
+  const [query, setQuery] = useState("");
+  const list = useRef<HTMLDivElement>(null);
+  const all = described?.apps ?? [];
+  const apps = all.filter(({ name }) =>
+    name.toLowerCase().includes(query.trim().toLowerCase()),
+  );
   const first =
     described === undefined
       ? undefined
       : preselected(choices, lastChoice, described.defaults);
   // A pick the caller has since taken away no longer counts.
-  const chosen =
+  const wanted =
     picked !== undefined && choices.includes(picked) ? picked : first;
+  // One the filter hides gives way to the first it leaves.
+  const chosen =
+    query === "" || apps.some(({ id }) => id === wanted) ? wanted : apps[0]?.id;
   const at = apps.findIndex(({ id }) => id === chosen);
-  const offer = offerOf(described === undefined, apps, asker);
-  const { text, title } = wording(offer, opened);
+  const offer = offerOf(described === undefined, all, asker);
+  const { text, title } = wording(offer, opened, note);
   const choose = (id: string | undefined) => {
     if (id !== undefined) {
       onChoose(id);
@@ -131,11 +154,47 @@ export const AppChooser = ({
       }
     >
       {text !== undefined && <p className={textStyles}>{text}</p>}
-      {offer.kind === "several" && (
+      {offer.kind === "several" && filterable && (
+        <div className={filterStyles}>
+          <ListFilter
+            aria-label={PROMPT}
+            autoFocus
+            count={apps.length}
+            highlighted={at === -1 ? undefined : at}
+            listId={listId}
+            onChange={(event) => {
+              setQuery(event.target.value);
+              // The old pick is of the previous list.
+              setPicked(undefined);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                choose(chosen);
+              }
+            }}
+            onStep={(to) => {
+              setPicked(apps[to]?.id);
+            }}
+            placeholder={PROMPT}
+            prefixIcon={<MagnifyingGlassIcon size={FILTER_ICON_SIZE} />}
+            scroller={list}
+            value={query}
+          />
+        </div>
+      )}
+      {offer.kind === "several" && query !== "" && apps.length === 0 && (
+        <div className={noneStyles}>
+          <EmptyState icon={MagnifyingGlassIcon} title="No apps match" />
+        </div>
+      )}
+      {offer.kind === "several" && (query === "" || apps.length > 0) && (
         <div
           aria-activedescendant={at === -1 ? undefined : optionId(listId, at)}
           aria-label="Applications"
           className={listStyles}
+          data-filtered={filterable ? "" : undefined}
+          id={listId}
           onKeyDown={(event) => {
             // The listbox is its own scroller.
             const step = stepOf(event, pageOf(event.currentTarget));
@@ -148,6 +207,7 @@ export const AppChooser = ({
               setPicked(next.id);
             }
           }}
+          ref={list}
           role="listbox"
           tabIndex={0}
         >
@@ -232,6 +292,7 @@ const offerOf = (
 const wording = (
   offer: Offer,
   opened: string,
+  note: string | undefined,
 ): { text: string | undefined; title: string } => {
   switch (offer.kind) {
     case "none": {
@@ -248,7 +309,7 @@ const wording = (
     }
     case "several": {
       return {
-        text: undefined,
+        text: note,
         title: `Choose an app to open ${opened}`,
       };
     }
@@ -258,6 +319,13 @@ const wording = (
 const titleStyles = hstack({ gap: 3 });
 
 const textStyles = css({ color: "muted", margin: 0 });
+
+const filterStyles = css({
+  "&:not(:first-child)": { marginBlockStart: 3 },
+});
+
+// As tall as the list it stands in for.
+const noneStyles = center({ blockSize: 80, marginBlockStart: 3 });
 
 // Who asks sits opposite the buttons, as in the access dialog.
 const askerStyles = css({
@@ -285,6 +353,8 @@ const listStyles = flex({
   _focusVisible: { outline: "none" },
   // Under the line of text, when there is one.
   "&:not(:first-child)": { marginBlockStart: 3 },
+  // As tall however few the filter leaves, so the dialog holds still.
+  "&[data-filtered]": { blockSize: 80 },
   direction: "column",
   gap: 0.5,
   maxBlockSize: 80,

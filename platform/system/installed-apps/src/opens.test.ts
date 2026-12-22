@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 
 import { fakeDesktop } from "./fake-desktop";
-import { nothingOpens, opens } from "./opens";
+import { nothingOpens, opens, pickAnyApp } from "./opens";
 
 /** A desktop whose `domicile open --which` answers `code` and `stdout`. */
 const desktop = (code: number, stdout: string) => {
@@ -65,6 +65,17 @@ describe(nothingOpens, () => {
     );
     expect(nothingOpens(".bashrc")).toBe(
       "No app on this computer can open this file.",
+    );
+  });
+});
+
+describe(pickAnyApp, () => {
+  it("names the kind of file no app is set up for", () => {
+    expect(pickAnyApp("Art/Drawing.KRA")).toBe(
+      "No app is set up for .kra files. Pick any app to try.",
+    );
+    expect(pickAnyApp("Makefile")).toBe(
+      "No app is set up for this file. Pick any app to try.",
     );
   });
 });

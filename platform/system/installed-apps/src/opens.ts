@@ -29,10 +29,21 @@ export const opens = async (
  * That no app opens the file `name`, for a shell to say so, naming the kind
  * of file by its extension.
  */
-export const nothingOpens = (name: string): string => {
+export const nothingOpens = (name: string): string =>
+  `No app on this computer can open ${kindOf(name)}.`;
+
+/**
+ * That no app is set up for the file `name`, over a list of every app, naming
+ * the kind of file by its extension.
+ */
+export const pickAnyApp = (name: string): string =>
+  `No app is set up for ${kindOf(name)}. Pick any app to try.`;
+
+/** The kind of file `name` is, as ".kra files", or "this file" without one. */
+const kindOf = (name: string): string => {
   const base = name.slice(name.lastIndexOf("/") + 1);
   const dot = base.lastIndexOf(".");
   return dot <= 0 || dot === base.length - 1
-    ? "No app on this computer can open this file."
-    : `No app on this computer can open ${base.slice(dot).toLowerCase()} files.`;
+    ? "this file"
+    : `${base.slice(dot).toLowerCase()} files`;
 };

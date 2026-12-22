@@ -984,17 +984,18 @@ describe("Launcher", () => {
     expect(fireEvent.keyDown(panel.box(), { key: "Enter" })).toBe(false);
   });
 
-  it("says when no app opens the file, and launches nothing", async () => {
+  it("asks what to open a file no app opens with, on Enter", async () => {
     using panel = launcher([...FILES, "Art/drawing.kra"]);
 
     await panel.user.type(panel.box(), "drawing");
     await panel.rows();
     await panel.user.keyboard("{Enter}");
 
-    expect(
-      await screen.findByText("No app on this computer can open .kra files."),
-    ).toBeVisible();
-    expect(panel.launched).toStrictEqual([]);
+    await waitFor(() => {
+      expect(panel.launched).toStrictEqual([
+        Launch.OpenedWith("Art/drawing.kra"),
+      ]);
+    });
   });
 
   it("still asks what to open a file no app opens with, on Shift+Enter", async () => {

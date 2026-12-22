@@ -137,7 +137,8 @@ pub fn hands_back(argv: &[String]) -> bool {
 pub struct Openers {
     /// The file's content type.
     pub content_type: String,
-    /// The applications that open it, the one to open it with first.
+    /// The applications that open it, the one to open it with first, or every
+    /// listed application that takes a file when none does.
     pub apps: Vec<Opener>,
 }
 
@@ -156,7 +157,9 @@ pub struct Opener {
 /// supertypes, nearest first: every type's `[Default Applications]` in
 /// order (see [`defaults`]), then, type by type, the rest whose `MimeType`
 /// names it, by name. When none opens the type and the file reads as text,
-/// those for `text/plain`. A `Terminal` entry needs the desk's terminal.
+/// those for `text/plain`. When none opens it either way, every listed
+/// application that takes a file, by name, less those that [`hands_back`]. A `Terminal` entry
+/// needs the desk's terminal.
 pub fn openers(path: &Path, places: &Places) -> io::Result<Openers> {
     let mime = content_type(path, &places.data_dirs)?;
     let entries: Vec<DesktopEntry> = installed(&places.application_dirs());
@@ -206,6 +209,15 @@ pub fn openers(path: &Path, places: &Places) -> io::Result<Openers> {
     if let Some(first) = first {
         apps.retain(|app| app.entry.id != first.entry.id);
         apps.insert(0, first);
+    }
+    if apps.is_empty() {
+        apps = entries
+            .iter()
+            .filter(|entry| !entry.no_display && entry.takes_file())
+            .filter_map(opener)
+            .filter(|app| !hands_back(&app.command))
+            .collect();
+        apps.sort_by_key(|app| app.entry.name.to_lowercase());
     }
     Ok(Openers {
         content_type: mime,

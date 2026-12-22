@@ -129,7 +129,8 @@ export type Openers = {
   contentType: string;
   /**
    * The one `domicile open` runs first, then each type's defaults and the
-   * rest that declare it, nearest type first.
+   * rest that declare it, nearest type first. Every listed application that
+   * takes a file, by name, when none opens it.
    */
   openers: Opener[];
 };

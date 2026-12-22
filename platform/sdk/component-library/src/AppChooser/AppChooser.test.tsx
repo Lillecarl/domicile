@@ -81,6 +81,71 @@ describe("AppChooser", () => {
     });
   });
 
+  describe("with a note and a filter", () => {
+    const filtering = (): Promise<string | undefined> =>
+      new Promise((resolve) => {
+        render(
+          <AppChooser
+            choices={["editor", "viewer"]}
+            contentType={undefined}
+            domicile={desktop()}
+            filterable
+            note="Pick any app to try."
+            onCancel={() => {
+              resolve(undefined);
+            }}
+            onChoose={resolve}
+            opened="drawing.kra"
+            screen={undefined}
+          />,
+        );
+      });
+    const box = () => screen.getByRole("combobox", { name: "Filter apps" });
+
+    it("says the note over the list", async () => {
+      const answer = filtering();
+      await screen.findByRole("option", { name: "Editor" });
+
+      expect(screen.getByRole("dialog")).toHaveTextContent(
+        "Pick any app to try.",
+      );
+      expect(box()).toHaveFocus();
+      await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+      expect(await answer).toBeUndefined();
+    });
+
+    it("lists the names with what is typed, whatever its case", async () => {
+      const answer = filtering();
+      await screen.findByRole("option", { name: "Editor" });
+      await userEvent.type(box(), "VIEW");
+
+      expect(
+        screen.getAllByRole("option").map(({ textContent }) => textContent),
+      ).toStrictEqual(["Viewer"]);
+      await userEvent.keyboard("{Enter}");
+      expect(await answer).toBe("viewer");
+    });
+
+    it("walks the list from the box", async () => {
+      const answer = filtering();
+      await screen.findByRole("option", { name: "Editor", selected: true });
+      await userEvent.type(box(), "{ArrowDown}{Enter}");
+
+      expect(await answer).toBe("viewer");
+    });
+
+    it("says when no name has what is typed, and opens nothing", async () => {
+      const answer = filtering();
+      await screen.findByRole("option", { name: "Editor" });
+      await userEvent.type(box(), "zzz{Enter}");
+
+      expect(screen.getByText("No apps match")).toBeVisible();
+      expect(screen.getByRole("button", { name: "Open" })).toBeDisabled();
+      await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+      expect(await answer).toBeUndefined();
+    });
+  });
+
   describe("with one application", () => {
     it("asks whether to open it, by name", async () => {
       const answer = chosen(["editor"], "Chromium");

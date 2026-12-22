@@ -69,8 +69,7 @@ other text. It is `domicile open`, which a terminal and `xdg-open` in apps
 run too. An application that runs in a terminal, such as vim, opens in the
 config's `terminal` ([SHELL-CONFIG.md](SHELL-CONFIG.md#terminal)), and is
 skipped when it names none. When no application opens it (`domicile open --which` names none),
-the launcher stays open and the file's row says so; Shift+Enter still asks
-what to open it with. Set one in
+Enter asks which of all your applications that take files to open it with. Set a default in
 `~/.config/domicile-mimeapps.list` to apply only in Domicile, or in
 `~/.config/mimeapps.list`:
 

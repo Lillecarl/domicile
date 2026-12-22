@@ -92,6 +92,7 @@ Every change to Domicile passes an automatic security gate that refuses code rea
 - Settings has fewer pages, in groups, and a search: press / and type what you want to change. [Configure](CONFIGURE.md)
 - Settings can change a config file it can't write, such as home-manager's, until the desktop restarts. [Configure](CONFIGURE.md)
 - The tray's menu groups icons into shown, hidden and turned off.
+- Enter in the launcher on a file no app opens asks which of your apps to open it with. [The launcher](LAUNCHER.md)
 - Closing tabs one after another keeps the next close button under the pointer, as in Chrome.
 - Codex can connect as a local server, which answers about 40 times faster than a ChatGPT connector. [Agents](AGENTS.md#codex)
 - Agents can't see your private windows, even in screenshots.

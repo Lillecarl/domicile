@@ -173,10 +173,40 @@ fn a_text_file_of_a_type_nothing_opens_offers_text_plains_apps() {
 }
 
 #[test]
-fn bytes_of_a_type_nothing_opens_offer_nothing() {
-    let desk = Desk::new("", &[("home/cert.pem", &[0x30, 0x82, 0x00])]);
+fn a_file_of_a_type_nothing_opens_offers_every_listed_app_that_takes_one_by_name() {
+    let hidden = format!("{}NoDisplay=true\n", app("Hidden", "hidden %f", ""));
+    let in_terminal = format!("{}Terminal=true\n", app("Pager", "pager %f", ""));
+    let desk = Desk::new(
+        "",
+        &[
+            ("share/applications/hidden.desktop", hidden.as_bytes()),
+            ("share/applications/pager.desktop", in_terminal.as_bytes()),
+            (
+                "share/applications/zz.desktop",
+                app("archiver", "archiver %f", "").as_bytes(),
+            ),
+            (
+                "share/applications/loop.desktop",
+                app("Loop", "xdg-open %f", "").as_bytes(),
+            ),
+            (
+                "share/applications/music.desktop",
+                app(
+                    "Music",
+                    "domicile open --app \"https://m.example/?a=%%20\"",
+                    "",
+                )
+                .as_bytes(),
+            ),
+            ("home/cert.pem", &[0x30, 0x82, 0x00]),
+        ],
+    );
 
-    assert_eq!(desk.ids("cert.pem"), Vec::<String>::new());
+    // Not Notes or the web app, whose commands have nowhere for a file.
+    assert_eq!(
+        desk.ids("cert.pem"),
+        ["zz.desktop", "editor.desktop", "viewer.desktop"]
+    );
 }
 
 #[test]

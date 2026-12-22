@@ -670,9 +670,14 @@ export const Desktop = ({
     setLauncherOrigin(undefined);
     if (picked !== undefined) {
       setPicked(undefined);
-      afterAFramePainted(() => {
+      if (picked.kind === LaunchKind.OpenedWith) {
+        // At once, so no window takes the keyboard before the dialog.
         launch(picked, act, setOpeningWith);
-      });
+      } else {
+        afterAFramePainted(() => {
+          launch(picked, act, setOpeningWith);
+        });
+      }
     }
   }, [act, picked]);
   const launcherDismissed = useCallback(() => {
@@ -947,6 +952,8 @@ export const Desktop = ({
               windows.launcherOpen ||
               windows.overviewOpen ||
               windows.clipboardOpen ||
+              picked?.kind === LaunchKind.OpenedWith ||
+              openingWith !== undefined ||
               opened !== undefined ||
               portal.url !== undefined ||
               notificationsOpen ||

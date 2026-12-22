@@ -1,6 +1,7 @@
 import type { Openers } from "@domicile-desktop/sdk/system";
 import { AppChooser } from "@domicile-desktop/sdk-component-library/AppChooser";
 import type { AppsDesktop } from "@domicile-desktop/system-apps/apps-desktop";
+import { opens, pickAnyApp } from "@domicile-desktop/system-apps/opens";
 import { useEffect, useState } from "react";
 
 type Props = {
@@ -15,7 +16,8 @@ type Props = {
 
 /**
  * Pick the application to open a file with, from those the desk offers (see
- * `domicile.apps.openers`). The one Enter opens it with starts picked.
+ * `domicile.apps.openers`). The one Enter opens it with starts picked. A file
+ * no application opens offers every one, and says so.
  */
 export const OpenWith = ({
   onClose,
@@ -25,40 +27,52 @@ export const OpenWith = ({
   domicile,
 }: Props) => {
   const found = useOpeners(domicile, path);
-  const offered = found?.openers ?? [];
+  // Nothing until read, since an empty list says no app opens it.
   return (
-    <AppChooser
-      choices={offered.map(({ app }) => withoutSuffix(app.id))}
-      contentType={found?.contentType}
-      domicile={domicile}
-      onCancel={onClose}
-      onChoose={(id) => {
-        const opener = offered.find(({ app }) => withoutSuffix(app.id) === id);
-        if (opener === undefined) {
-          throw new Error(`${id} was not offered to open ${path} with`);
-        } else {
-          onOpen(opener.command);
-        }
-      }}
-      opened={path.slice(path.lastIndexOf("/") + 1)}
-      screen={screen}
-    />
+    found !== undefined && (
+      <AppChooser
+        choices={found.openers.map(({ app }) => withoutSuffix(app.id))}
+        contentType={found.contentType}
+        domicile={domicile}
+        filterable={!found.claimed}
+        note={found.claimed ? undefined : pickAnyApp(path)}
+        onCancel={onClose}
+        onChoose={(id) => {
+          const opener = found.openers.find(
+            ({ app }) => withoutSuffix(app.id) === id,
+          );
+          if (opener === undefined) {
+            throw new Error(`${id} was not offered to open ${path} with`);
+          } else {
+            onOpen(opener.command);
+          }
+        }}
+        opened={path.slice(path.lastIndexOf("/") + 1)}
+        screen={screen}
+      />
+    )
   );
 };
+
+/** What opens a file, and whether Enter would open it with one of them. */
+type Offered = Openers & { claimed: boolean };
 
 /** What opens `path`, or `undefined` until read. */
 const useOpeners = (
   domicile: AppsDesktop,
   path: string,
-): Openers | undefined => {
-  const [found, setFound] = useState<Openers | undefined>();
+): Offered | undefined => {
+  const [found, setFound] = useState<Offered | undefined>();
 
   useEffect(() => {
     let current = true;
-    domicile.apps
-      .openers(path)
-      .then((result) => {
-        result.match({
+    // Together, so the note and the filter come with the list.
+    Promise.all([domicile.apps.openers(path), opens(domicile, path)])
+      .then(([openers, opened]) => {
+        const both = openers.andThen((read) =>
+          opened.map((claimed) => ({ ...read, claimed })),
+        );
+        both.match({
           Err: (error) => {
             throw new Error(
               `could not find what opens ${path}: ${error.message}`,

@@ -4961,7 +4961,8 @@ describe("the launcher", () => {
           type: "system_reply",
         },
       );
-      await Promise.resolve();
+      // What `domicile open --which` names, which the dialog asks too.
+      await answerOpening(domicile.fake);
     });
     await act(async () => {
       answer(
@@ -5101,6 +5102,23 @@ describe("the launcher", () => {
     press("space");
 
     expect(domicile.calls).toContainEqual(["focusApp", "one"]);
+  });
+
+  it("keeps the keyboard off the window while it asks what to open a file with", async () => {
+    await renderShell();
+    clientAppears("one");
+    domicile.set({ focusedWindow: "one" });
+    press("space");
+    domicile.set({ focusedWindow: null });
+    await homeHolds("Art/drawing.kra");
+    domicile.calls.length = 0;
+
+    // From the pick on, or what is typed next goes to the window.
+    await typeIntoLauncher("{Shift>}{Enter}{/Shift}");
+    await launched();
+
+    expect(launcherBox()).toBeNull();
+    expect(domicile.calls).not.toContainEqual(["focusApp", "one"]);
   });
 
   it("keeps the box focused over a browser window", async () => {

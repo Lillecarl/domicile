@@ -28,7 +28,8 @@ only sites and searches in that profile, previewed signed in as it is. See
 
 ## Files
 
-- Enter opens a file in its usual app. Shift+Enter asks which app to use.
+- Enter opens a file in its usual app. Shift+Enter asks which app to use. If no app
+  opens that kind of file, Enter asks too, and lists every app that takes files.
 - Folders, images, PDFs, music, videos and text files show a preview.
 - Hidden files (names starting with `.`) are left out.
 

@@ -15,12 +15,24 @@ const app = (name: string) =>
     mimeTypes: ["text/plain"],
   });
 
-/** A desktop with two text applications, the pager the default. */
+const DRAWING = "/home/me/Art/drawing.kra";
+
+/**
+ * A desktop with two text applications, the pager the default, and a drawing
+ * neither opens, which offers both.
+ */
 const desktop = () =>
-  fakeDesktop({}, undefined, undefined, {
+  fakeDesktop({}, opened, undefined, {
     defaults: { "text/plain": ["pager.desktop"] },
     installed: [app("Editor"), app("Pager")],
     openers: {
+      "Art/drawing.kra": {
+        contentType: "application/x-krita",
+        openers: [
+          { app: app("Editor"), command: ["editor", DRAWING] },
+          { app: app("Pager"), command: ["pager", DRAWING] },
+        ],
+      },
       "Notes/today.txt": {
         contentType: "text/plain",
         openers: [
@@ -31,8 +43,16 @@ const desktop = () =>
     },
   });
 
+/** What `domicile open --which` answers: the pager, but nothing for `.kra`. */
+const opened = (argv: readonly string[]) =>
+  argv.at(-1)?.endsWith(".kra") === true
+    ? { code: 1, stderr: "", stdout: "" }
+    : { code: 0, stderr: "", stdout: "pager.desktop\n" };
+
 /** What the dialog answered: an argv, or `undefined` when closed. */
-const answered = (): Promise<readonly string[] | undefined> =>
+const answered = (
+  path = "Notes/today.txt",
+): Promise<readonly string[] | undefined> =>
   new Promise((resolve) => {
     render(
       <OpenWith
@@ -41,7 +61,7 @@ const answered = (): Promise<readonly string[] | undefined> =>
           resolve(undefined);
         }}
         onOpen={resolve}
-        path="Notes/today.txt"
+        path={path}
         screen={undefined}
       />,
     );
@@ -66,6 +86,41 @@ describe("OpenWith", () => {
     );
 
     expect(await answer).toStrictEqual(["editor", "/home/me/Notes/today.txt"]);
+  });
+
+  it("says when no app is set up for the file, and filters every app", async () => {
+    const answer = answered("Art/drawing.kra");
+
+    expect(
+      await screen.findByText(
+        "No app is set up for .kra files. Pick any app to try.",
+      ),
+    ).toBeVisible();
+    await userEvent.type(
+      screen.getByRole("combobox", { name: "Filter apps" }),
+      "pag{Enter}",
+    );
+    expect(await answer).toStrictEqual(["pager", DRAWING]);
+  });
+
+  it("neither explains nor filters the apps that open the file", async () => {
+    const answer = answered();
+    await screen.findByRole("option", { name: "Pager" });
+
+    expect(screen.queryByText(/No app is set up/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(await answer).toBeUndefined();
+  });
+
+  it("shows nothing until it has read what opens the file", async () => {
+    const answer = answered();
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Cancel" }),
+    );
+    expect(await answer).toBeUndefined();
   });
 
   it("closes on Cancel", async () => {

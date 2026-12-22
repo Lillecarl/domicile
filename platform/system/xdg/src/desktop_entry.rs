@@ -112,6 +112,12 @@ impl DesktopEntry {
         self.in_terminal(terminal, placed(&self.exec, path, FILE_CODES))
     }
 
+    /// Whether its `Exec` has a place for a file, as an application that
+    /// opens files does and a web app or `domicile reboot` doesn't.
+    pub fn takes_file(&self) -> bool {
+        expanded(&self.exec, "", FILE_CODES).is_some_and(|(_, placed)| placed)
+    }
+
     /// Whether `MimeType` names `mime`.
     pub fn declares(&self, mime: &str) -> bool {
         self.mime_types.iter().any(|declared| declared == mime)

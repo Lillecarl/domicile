@@ -1,4 +1,11 @@
-import { useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import { useDomicile } from "@domicile-desktop/sdk-react/domicile-provider";
+import {
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 
 import type { Direction } from "../direction";
 import type { PressOn } from "../handed-drag";
@@ -45,6 +52,13 @@ const SECONDARY_BUTTON = 2;
  */
 const SLOP = 8;
 
+/**
+ * The chords that cancel a pulled move: Escape, and Escape with the Meta held
+ * for a drag from inside the window, since a chord matches its modifiers
+ * exactly.
+ */
+const CANCEL_CHORDS = ["Escape", "Meta+Escape"] as const;
+
 export type TileDrag = {
   /**
    * The running drag, if any, with the corner it resizes from (`undefined`
@@ -87,8 +101,9 @@ type Options = {
  *
  * A move retiles only on drop (see `aim.ts`), except a tab moving along its
  * strip, which moves at once. A resize drags the corner of the pointer's
- * quarter and updates the tree on each move. Listens on `window`, as
- * `useFloatDrag` explains.
+ * quarter and updates the tree on each move. Escape cancels a pulled move, as
+ * a canceled pointer does; it is grabbed, since a focused client or page would
+ * get it otherwise. Listens on `window`, as `useFloatDrag` explains.
  */
 export const useTileDrag = ({
   dragged,
@@ -102,12 +117,24 @@ export const useTileDrag = ({
   resizes,
   targets,
 }: Options): TileDrag => {
+  const { keyboard } = useDomicile();
   const running = useRef<Drag | undefined>(undefined);
   // The targets as drawn now: a tab moving along its strip moves the others.
   const targetsNow = useEffectEvent(() => targets);
   const [drag, setDrag] = useState<Held | undefined>(undefined);
 
   const held = drag !== undefined;
+  const pulled = drag?.pulled === true;
+
+  // Idempotent: one drag can get both a release and a cancel.
+  const ended = useEffectEvent((end: (drag: Drag) => void) => {
+    const started = running.current;
+    if (started !== undefined) {
+      running.current = undefined;
+      setDrag(undefined);
+      end(started);
+    }
+  });
 
   // Only while a drag runs, since every title bar has this hook. A layout
   // effect, so the listeners are up before the press's release can arrive.
@@ -122,15 +149,6 @@ export const useTileDrag = ({
             event.clientX,
             event.clientY,
           );
-        }
-      };
-      // Idempotent: one drag can get both a release and a cancel.
-      const ended = (end: (drag: Drag) => void) => {
-        const started = running.current;
-        if (started !== undefined) {
-          running.current = undefined;
-          setDrag(undefined);
-          end(started);
         }
       };
       const released = () => {
@@ -151,6 +169,27 @@ export const useTileDrag = ({
       return undefined;
     }
   }, [held]);
+
+  useEffect(() => {
+    if (pulled) {
+      for (const chord of CANCEL_CHORDS) {
+        keyboard.grab(chord, { whileInhibited: true });
+      }
+      const stop = keyboard.on("shortcut", ({ chord }) => {
+        if (CANCEL_CHORDS.some((cancel) => cancel === chord)) {
+          ended(undone);
+        }
+      });
+      return () => {
+        stop();
+        for (const chord of CANCEL_CHORDS) {
+          keyboard.ungrab(chord);
+        }
+      };
+    } else {
+      return undefined;
+    }
+  }, [keyboard, pulled]);
 
   return {
     drag,

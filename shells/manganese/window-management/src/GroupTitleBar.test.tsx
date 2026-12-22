@@ -1,5 +1,7 @@
 import { describe, expect, it, mock } from "bun:test";
+import { FakeDomicile } from "@domicile-desktop/sdk-react/fake-domicile";
 import { fireEvent, render } from "@testing-library/react";
+import type { ReactElement } from "react";
 
 import { Direction } from "./direction";
 import { GroupTitleBar } from "./GroupTitleBar";
@@ -98,10 +100,14 @@ const press = (element: HTMLElement): void => {
   });
 };
 
+/** Draws it on a desktop, which its drag takes Escape from. */
+const renderOnDesk = (element: ReactElement) =>
+  render(element, { wrapper: FakeDomicile });
+
 describe("GroupTitleBar", () => {
   it("shows its group's windows on a press", async () => {
     await new Promise<void>((resolve) => {
-      const { container } = render(
+      const { container } = renderOnDesk(
         <GroupTitleBar {...props} onPress={resolve} />,
       );
       press(tab(container));
@@ -110,7 +116,7 @@ describe("GroupTitleBar", () => {
 
   it("moves its group along its strip", () => {
     const onDropOn = mock((_aim: Aim) => undefined);
-    const { container } = render(
+    const { container } = renderOnDesk(
       <GroupTitleBar {...props} onDropOn={onDropOn} />,
     );
     press(tab(container));

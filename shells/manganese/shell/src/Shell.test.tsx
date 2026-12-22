@@ -2107,6 +2107,25 @@ describe("Shell", () => {
       expect(windowsOnScreen(container)).toHaveLength(1);
     });
 
+    it("puts a dragged tab back on Escape", async () => {
+      const { container } = await renderShell();
+      for (const id of ["one", "two", "three"]) {
+        clientAppears(id);
+      }
+      const y = TOP_BAR + TOP_GAP + TITLE_BAR / 2;
+
+      fireEvent.pointerDown(barFor(container, "app:one"), {
+        clientX: GAP + 100,
+        clientY: y,
+      });
+      fireEvent.pointerMove(document, { clientX: GAP + 600, clientY: y });
+      expect(tabOrder(container)).toEqual(["app:two", "app:three", "app:one"]);
+      domicile.dispatch("shortcut", { chord: "Escape" });
+      fireEvent.pointerUp(document, { clientX: GAP + 600, clientY: y });
+
+      expect(tabOrder(container)).toEqual(["app:one", "app:two", "app:three"]);
+    });
+
     describe("between a floating group and a tiled one", () => {
       /** The pointer at the middle of `id`'s tab. */
       const middleOf = (container: HTMLElement, id: string) => {

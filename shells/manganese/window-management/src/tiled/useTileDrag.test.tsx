@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, mock, spyOn } from "bun:test";
+import { FakeDomicileHost } from "@domicile-desktop/sdk/fake-host";
+import { FakeDomicile } from "@domicile-desktop/sdk-react/fake-domicile";
 import { act, fireEvent, renderHook } from "@testing-library/react";
+import type { ReactNode } from "react";
 
 import { Direction } from "../direction";
 import { Layout } from "../tree/node";
@@ -40,7 +43,21 @@ const cancel = (): void => {
   fireEvent.pointerCancel(document, { pointerId: 1 });
 };
 
+/** The key grabs and releases `fake` was asked for, in order. */
+const grabsOf = ({ calls }: FakeDomicileHost) =>
+  calls.filter(
+    ([method]) => method === "grabShortcut" || method === "ungrabShortcut",
+  );
+
+/** Hands a hook `fake`'s desktop. */
+const on =
+  (fake: FakeDomicileHost) =>
+  ({ children }: { children: ReactNode }) => (
+    <FakeDomicile fake={fake}>{children}</FakeDomicile>
+  );
+
 const dragging = (resizes = false) => {
+  const fake = new FakeDomicileHost();
   const calls = {
     onAim: mock((_aim: Aim | undefined) => undefined),
     onDrop: mock(() => undefined),
@@ -49,21 +66,28 @@ const dragging = (resizes = false) => {
     onPull: mock(() => undefined),
     onStretch: mock((_edge: Direction, _by: number) => undefined),
   };
-  const { result } = renderHook(() =>
-    useTileDrag({
-      dragged: { node: { id: DRAGGED.id, up: 0 }, windows: [DRAGGED.id] },
-      frame: DRAGGED.frame,
-      resizes,
-      targets: { floats: [], screens: [], tabs: [], windows: [DRAGGED, OTHER] },
-      ...calls,
-    }),
+  const { result } = renderHook(
+    () =>
+      useTileDrag({
+        dragged: { node: { id: DRAGGED.id, up: 0 }, windows: [DRAGGED.id] },
+        frame: DRAGGED.frame,
+        resizes,
+        targets: {
+          floats: [],
+          screens: [],
+          tabs: [],
+          windows: [DRAGGED, OTHER],
+        },
+        ...calls,
+      }),
+    { wrapper: on(fake) },
   );
   const grab = (x: number, y: number, button = 0) => {
     act(() => {
       result.current.onPointerDown(press(x, y, button));
     });
   };
-  return { calls, grab, result };
+  return { calls, fake, grab, result };
 };
 
 afterEach(() => {
@@ -196,6 +220,62 @@ describe("useTileDrag", () => {
       expect(calls.onAim).toHaveBeenLastCalledWith(undefined);
     });
 
+    // Meta is held for a drag from inside the window, and a chord matches its
+    // modifiers exactly.
+    it.each(["Escape", "Meta+Escape"])("drops nothing on %s", (chord) => {
+      const { calls, fake, grab } = dragging();
+      grab(100, 100);
+      act(() => {
+        moveTo(520, 200);
+      });
+      act(() => {
+        fake.dispatch("shortcut", { chord });
+      });
+      act(() => {
+        release();
+      });
+      expect(calls.onDropOn).not.toHaveBeenCalled();
+      expect(calls.onDrop).toHaveBeenCalledTimes(1);
+      expect(calls.onAim).toHaveBeenLastCalledWith(undefined);
+    });
+
+    it("goes on past any other chord", () => {
+      const { calls, fake, grab } = dragging();
+      grab(100, 100);
+      act(() => {
+        moveTo(520, 200);
+      });
+      act(() => {
+        fake.dispatch("shortcut", { chord: "Meta+Return" });
+      });
+      act(() => {
+        release();
+      });
+      expect(calls.onDropOn).toHaveBeenCalledWith(LEFT_OF_OTHER);
+    });
+
+    // Otherwise Escape is the focused window's. A window that holds the
+    // desk's shortcuts, as a VM viewer does, must not keep it from the drag.
+    it("takes Escape only while the window is pulled", () => {
+      const { fake, grab } = dragging();
+      grab(100, 100);
+      expect(grabsOf(fake)).toEqual([]);
+      act(() => {
+        moveTo(520, 200);
+      });
+      expect(grabsOf(fake)).toEqual([
+        ["grabShortcut", "Escape", true],
+        ["grabShortcut", "Meta+Escape", true],
+      ]);
+      act(() => {
+        release();
+      });
+      expect(grabsOf(fake).slice(2)).toEqual([
+        ["ungrabShortcut", "Escape"],
+        ["ungrabShortcut", "Meta+Escape"],
+      ]);
+    });
+
     it("drops only once when a release and a cancel both arrive", () => {
       const { calls, grab } = dragging();
       grab(100, 100);
@@ -230,6 +310,7 @@ describe("useTileDrag", () => {
     const draggingTab = () => {
       const onAim = mock((_aim: Aim | undefined) => undefined);
       const onDropOn = mock((_aim: Aim) => undefined);
+      const fake = new FakeDomicileHost();
       const { rerender, result } = renderHook(
         ({ targets }) =>
           useTileDrag({
@@ -244,12 +325,15 @@ describe("useTileDrag", () => {
             resizes: false,
             targets,
           }),
-        { initialProps: { targets: targetsOf(["a", "b"]) } },
+        {
+          initialProps: { targets: targetsOf(["a", "b"]) },
+          wrapper: on(fake),
+        },
       );
       act(() => {
         result.current.onPointerDown(press(100, 10));
       });
-      return { onAim, onDropOn, rerender };
+      return { fake, onAim, onDropOn, rerender };
     };
 
     it("moves it at once, with no drop indicator", () => {
@@ -275,6 +359,20 @@ describe("useTileDrag", () => {
       rerender({ targets: targetsOf(["b", "a"]) });
       act(() => {
         cancel();
+      });
+      expect(onDropOn).toHaveBeenLastCalledWith(
+        Aim.Strip({ id: "b", up: 0 }, Direction.Left, tabAt("b", 1).rect),
+      );
+    });
+
+    it("puts it back where it was on Escape", () => {
+      const { fake, onDropOn, rerender } = draggingTab();
+      act(() => {
+        moveTo(300, 10);
+      });
+      rerender({ targets: targetsOf(["b", "a"]) });
+      act(() => {
+        fake.dispatch("shortcut", { chord: "Escape" });
       });
       expect(onDropOn).toHaveBeenLastCalledWith(
         Aim.Strip({ id: "b", up: 0 }, Direction.Left, tabAt("b", 1).rect),

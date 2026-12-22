@@ -1,6 +1,8 @@
 import { describe, expect, it, mock } from "bun:test";
+import { FakeDomicile } from "@domicile-desktop/sdk-react/fake-domicile";
 import { loadEmittedStylesheet } from "@domicile-desktop/test-support/emitted-stylesheet";
 import { fireEvent, render } from "@testing-library/react";
+import type { ReactElement } from "react";
 import { Direction } from "./direction";
 import { scratchpadFloatFor } from "./floating/float";
 import { Aim } from "./tiled/aim";
@@ -87,10 +89,14 @@ const middleClick = (element: HTMLElement): void => {
   );
 };
 
+/** Draws it on a desktop, which its drag takes Escape from. */
+const renderOnDesk = (element: ReactElement) =>
+  render(element, { wrapper: FakeDomicile });
+
 describe("WindowTitleBar", () => {
   // It hangs from the screen's top edge.
   it("squares the top corners of a scratchpad window's bar", () => {
-    const { container } = render(
+    const { container } = renderOnDesk(
       <WindowTitleBar
         {...tabProps}
         float={scratchpadFloatFor(LayoutNode.Window("a"), FRAME)}
@@ -109,7 +115,7 @@ describe("WindowTitleBar", () => {
   describe("a middle click", () => {
     it("closes a tab", async () => {
       await new Promise<void>((resolve) => {
-        const { container } = render(
+        const { container } = renderOnDesk(
           <WindowTitleBar {...tabProps} onClose={resolve} />,
         );
         middleClick(bar(container));
@@ -118,7 +124,7 @@ describe("WindowTitleBar", () => {
 
     it("closes a window by its own bar", async () => {
       await new Promise<void>((resolve) => {
-        const { container } = render(
+        const { container } = renderOnDesk(
           <WindowTitleBar {...tabProps} onClose={resolve} tabbed={undefined} />,
         );
         middleClick(bar(container));
@@ -130,7 +136,7 @@ describe("WindowTitleBar", () => {
     it("picks its window up and drops it where it is aimed", () => {
       const onDropOn = mock((_aim: Aim) => undefined);
       const onAim = mock((_aim: Aim | undefined) => undefined);
-      const { container } = render(
+      const { container } = renderOnDesk(
         <WindowTitleBar {...tabProps} onAim={onAim} onDropOn={onDropOn} />,
       );
       fireEvent.pointerDown(bar(container), {
@@ -154,7 +160,7 @@ describe("WindowTitleBar", () => {
     });
 
     it("shows a grabbing pointer once the tab moves, not on a press", () => {
-      const { container } = render(<WindowTitleBar {...tabProps} />);
+      const { container } = renderOnDesk(<WindowTitleBar {...tabProps} />);
       const cursor = () => globalThis.getComputedStyle(bar(container)).cursor;
       fireEvent.pointerDown(bar(container), {
         button: 0,
@@ -174,7 +180,7 @@ describe("WindowTitleBar", () => {
 
     it("is not started by the middle button, which closes it instead", () => {
       const onGrab = mock(nothing);
-      const { container } = render(
+      const { container } = renderOnDesk(
         <WindowTitleBar {...tabProps} onGrab={onGrab} />,
       );
       fireEvent.pointerDown(bar(container), {
@@ -186,7 +192,7 @@ describe("WindowTitleBar", () => {
 
     it("picks up a tiled window by its own bar too", async () => {
       await new Promise<void>((resolve) => {
-        const { container } = render(
+        const { container } = renderOnDesk(
           <WindowTitleBar {...tabProps} onGrab={resolve} tabbed={undefined} />,
         );
         fireEvent.pointerDown(bar(container), { button: 0, pointerId: 1 });
@@ -195,7 +201,7 @@ describe("WindowTitleBar", () => {
 
     it("leaves a fullscreen window where it is", () => {
       const onGrab = mock(nothing);
-      const { container } = render(
+      const { container } = renderOnDesk(
         <WindowTitleBar
           {...tabProps}
           fullscreen
@@ -238,7 +244,7 @@ describe("WindowTitleBar", () => {
     const dragged = (float: ReturnType<typeof floatOf>) => {
       const onDropOn = mock((_aim: Aim) => undefined);
       const onMove = mock((_x: number, _y: number) => undefined);
-      const { container } = render(
+      const { container } = renderOnDesk(
         <WindowTitleBar
           {...tabProps}
           float={float}

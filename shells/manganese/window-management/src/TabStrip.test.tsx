@@ -1,6 +1,8 @@
 import { describe, expect, it } from "bun:test";
+import { FakeDomicile } from "@domicile-desktop/sdk-react/fake-domicile";
 import { loadEmittedStylesheet } from "@domicile-desktop/test-support/emitted-stylesheet";
 import { fireEvent, render, screen } from "@testing-library/react";
+import type { ReactElement } from "react";
 import { css } from "../styled-system/css";
 import { recordedSettles } from "./recorded-settles.fixture";
 import { SettleHandoffs } from "./SettleHandoffs";
@@ -97,11 +99,15 @@ const parentOf = (element: HTMLElement): HTMLElement => {
   }
 };
 
+/** Draws it on a desktop, which its drags take Escape from. */
+const renderOnDesk = (element: ReactElement) =>
+  render(element, { wrapper: FakeDomicile });
+
 describe("TabStrip", () => {
   // A float hanging off its screen would slide into view beside its
   // workspace.
   it("clips itself to its workspace while a switch slides it", () => {
-    const { container } = render(
+    const { container } = renderOnDesk(
       <SlidingScreen value={{ height: 1000, width: 1280, x: 0, y: 0 }}>
         <TabStrip {...stripProps} motion="leaving-to-start" />
       </SlidingScreen>,
@@ -114,7 +120,7 @@ describe("TabStrip", () => {
 
   // One box for the whole strip, so no seam shows between its tabs.
   it("draws the whole strip as one box at its group's depth", () => {
-    const { container } = render(<TabStrip {...stripProps} />);
+    const { container } = renderOnDesk(<TabStrip {...stripProps} />);
 
     expect(container.querySelectorAll("[data-strip]")).toHaveLength(1);
     expect(stripOf(container)).toHaveStyle({
@@ -129,7 +135,7 @@ describe("TabStrip", () => {
   // The window's top row is tucked under the strip's bottom row, which draws
   // its edge. The open tab covers it to join its window.
   it("draws the window's top edge along its bottom", () => {
-    const { container } = render(<TabStrip {...stripProps} />);
+    const { container } = renderOnDesk(<TabStrip {...stripProps} />);
 
     expect(stripOf(container).className).toContain(
       css({ borderBlockEndWidth: "1px" }),
@@ -140,17 +146,18 @@ describe("TabStrip", () => {
     const strong = css({ "--strip-edge": "{colors.tabEdgeNested}" });
 
     expect(
-      stripOf(render(<TabStrip {...stripProps} nested />).container).className,
+      stripOf(renderOnDesk(<TabStrip {...stripProps} nested />).container)
+        .className,
     ).toContain(strong);
     expect(
-      stripOf(render(<TabStrip {...stripProps} />).container).className,
+      stripOf(renderOnDesk(<TabStrip {...stripProps} />).container).className,
     ).not.toContain(strong);
   });
 
   // Focus follows the pointer onto the group's rail as onto its windows.
   it("reports where the pointer crossed into any part of it", () => {
     const crossed: (readonly [number, number])[] = [];
-    const { container } = render(
+    const { container } = renderOnDesk(
       <TabStrip
         {...stripProps}
         onHover={(at) => {
@@ -169,7 +176,7 @@ describe("TabStrip", () => {
 
   describe("moving with its group", () => {
     it("plays its group's motion about the group's middle", () => {
-      const { container } = render(
+      const { container } = renderOnDesk(
         <TabStrip {...stripProps} motion="closing" />,
       );
 
@@ -188,7 +195,7 @@ describe("TabStrip", () => {
       "stays put while its open window is %s",
       (motion) => {
         const { played, settler } = recordedSettles();
-        const { container, rerender } = render(
+        const { container, rerender } = renderOnDesk(
           <TabStrip {...stripProps} motion={motion} settler={settler} />,
         );
         rerender(
@@ -211,7 +218,7 @@ describe("TabStrip", () => {
 
     it("eases into a new box on the windows' timing", () => {
       const { played, settler } = recordedSettles();
-      const { rerender } = render(
+      const { rerender } = renderOnDesk(
         <TabStrip {...stripProps} settler={settler} />,
       );
 
@@ -261,7 +268,7 @@ describe("TabStrip", () => {
           />
         </SettleHandoffs>
       );
-      const { rerender } = render(strips("b"));
+      const { rerender } = renderOnDesk(strips("b"));
 
       rerender(strips("c"));
 
@@ -276,7 +283,7 @@ describe("TabStrip", () => {
     it("takes over at its new depth when its window changes group", () => {
       const { played, settler } = recordedSettles();
       const inner = { ...BOX, width: 500, y: 90 };
-      const { rerender } = render(
+      const { rerender } = renderOnDesk(
         <SettleHandoffs>
           <TabStrip
             {...stripProps}
@@ -333,7 +340,7 @@ describe("TabStrip", () => {
       "takes over from the strip of a group its window joins %s its tabs",
       (_, windows) => {
         const { played, settler } = recordedSettles();
-        const { rerender } = render(
+        const { rerender } = renderOnDesk(
           <SettleHandoffs>
             <TabStrip
               {...stripProps}
@@ -385,7 +392,7 @@ describe("TabStrip", () => {
     // A dragged float's strip would trail the pointer.
     it("follows its group exactly while the group is dragged", () => {
       const { played, settler } = recordedSettles();
-      const { rerender } = render(
+      const { rerender } = renderOnDesk(
         <TabStrip {...stripProps} dragging settler={settler} />,
       );
 
@@ -404,7 +411,7 @@ describe("TabStrip", () => {
     });
 
     it("takes no pointer or keyboard while its group leaves", () => {
-      const { container } = render(
+      const { container } = renderOnDesk(
         <TabStrip {...stripProps} motion="closing" />,
       );
 
@@ -415,7 +422,7 @@ describe("TabStrip", () => {
   describe("its end", () => {
     it("offers a new tab just past the last tab", async () => {
       const added = new Promise<void>((resolve) => {
-        const { container } = render(
+        const { container } = renderOnDesk(
           <TabStrip {...stripProps} onNewTab={resolve} />,
         );
         expect(partOf(container, "[data-after-tabs]")).toHaveStyle({
@@ -429,20 +436,22 @@ describe("TabStrip", () => {
     it("marks off the new-tab button from a hidden last tab", () => {
       expect(
         partOf(
-          render(<TabStrip {...stripProps} endDivided />).container,
+          renderOnDesk(<TabStrip {...stripProps} endDivided />).container,
           "[data-after-tabs]",
         ),
       ).toHaveAttribute("data-divided");
       expect(
         partOf(
-          render(<TabStrip {...stripProps} />).container,
+          renderOnDesk(<TabStrip {...stripProps} />).container,
           "[data-after-tabs]",
         ),
       ).not.toHaveAttribute("data-divided");
     });
 
     it("centers the new-tab button level with the group buttons", () => {
-      const { container, getByRole } = render(<TabStrip {...stripProps} />);
+      const { container, getByRole } = renderOnDesk(
+        <TabStrip {...stripProps} />,
+      );
       const newTab = globalThis.getComputedStyle(
         partOf(container, "[data-after-tabs]"),
       );
@@ -460,7 +469,7 @@ describe("TabStrip", () => {
     // As a tab in its slot; see `tabSlotStyles` in `TitleBar`.
     it("spaces the after-tabs controls from the last tab as tabs are spaced", () => {
       const { className } = partOf(
-        render(<TabStrip {...stripProps} />).container,
+        renderOnDesk(<TabStrip {...stripProps} />).container,
         "[data-after-tabs]",
       );
 
@@ -485,7 +494,7 @@ describe("TabStrip", () => {
     });
 
     it("holds the handle that drags the whole group", () => {
-      const { container } = render(<TabStrip {...stripProps} />);
+      const { container } = renderOnDesk(<TabStrip {...stripProps} />);
 
       expect(partOf(container, "[data-group-handle]")).toHaveStyle({
         inlineSize: "520px",
@@ -495,7 +504,7 @@ describe("TabStrip", () => {
 
     it("floats the whole group", async () => {
       await new Promise<void>((resolve) => {
-        const { getByRole } = render(
+        const { getByRole } = renderOnDesk(
           <TabStrip {...stripProps} onFloat={resolve} />,
         );
         fireEvent.click(getByRole("button", { name: "Float group" }));
@@ -504,7 +513,7 @@ describe("TabStrip", () => {
 
     it("fills the screen with the whole group", async () => {
       await new Promise<void>((resolve) => {
-        const { getByRole } = render(
+        const { getByRole } = renderOnDesk(
           <TabStrip {...stripProps} onFullscreen={resolve} />,
         );
         fireEvent.click(getByRole("button", { name: "Maximize group" }));
@@ -512,7 +521,7 @@ describe("TabStrip", () => {
     });
 
     it("offers to tile a floating group and give a fullscreen one back", () => {
-      const { queryByRole } = render(
+      const { queryByRole } = renderOnDesk(
         <TabStrip {...stripProps} float={FLOAT} fullscreen />,
       );
 
@@ -522,7 +531,7 @@ describe("TabStrip", () => {
 
     // Level with the tabs, which `tabInset` lifts off the strip's bottom line.
     it("sits its end controls level with the tabs whatever the tab inset", () => {
-      const { getByRole } = render(<TabStrip {...stripProps} />);
+      const { getByRole } = renderOnDesk(<TabStrip {...stripProps} />);
 
       expect(
         getByRole("button", { name: "Float group" }).parentElement?.className,
@@ -530,7 +539,7 @@ describe("TabStrip", () => {
     });
 
     it("shows the config's controls in place of manganese's", () => {
-      const { queryByRole } = render(
+      const { queryByRole } = renderOnDesk(
         <TitleControlsContext
           value={titleControlsOf(undefined, {
             afterTabs: [<Pin key="pin" />],
@@ -548,7 +557,7 @@ describe("TabStrip", () => {
 
     it("hands its controls the group they act on", async () => {
       await new Promise<void>((resolve) => {
-        const { getByRole } = render(
+        const { getByRole } = renderOnDesk(
           <TitleControlsContext
             value={titleControlsOf(undefined, { end: [<Pin key="pin" />] })}
           >
@@ -561,7 +570,7 @@ describe("TabStrip", () => {
 
     it("runs the command its new-tab button names, rather than open the launcher", async () => {
       const args = await new Promise<readonly string[]>((resolve) => {
-        const { getByRole } = render(
+        const { getByRole } = renderOnDesk(
           <TitleControlsContext
             value={titleControlsOf(undefined, {
               afterTabs: [
@@ -584,7 +593,7 @@ describe("TabStrip", () => {
 
     // A stack's bars span the strip.
     it("is not there in a stack", () => {
-      const { container, queryByRole } = render(
+      const { container, queryByRole } = renderOnDesk(
         <TabStrip {...stripProps} end={undefined} />,
       );
 

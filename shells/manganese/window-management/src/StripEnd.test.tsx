@@ -1,5 +1,7 @@
 import { describe, expect, it, mock } from "bun:test";
+import { FakeDomicile } from "@domicile-desktop/sdk-react/fake-domicile";
 import { fireEvent, render } from "@testing-library/react";
+import type { ReactElement } from "react";
 import { Direction } from "./direction";
 import { grabCursorStyles } from "./grab-cursor-styles";
 import { StripEnd } from "./StripEnd";
@@ -78,11 +80,15 @@ const dragTo = (container: HTMLElement, x: number, y: number): void => {
   fireEvent.pointerUp(document, { pointerId: 1 });
 };
 
+/** Draws it on a desktop, which its drag takes Escape from. */
+const renderOnDesk = (element: ReactElement) =>
+  render(element, { wrapper: FakeDomicile });
+
 describe("StripEnd", () => {
   describe("a tiled group", () => {
     it("is dropped where it is aimed", () => {
       const onDropOn = mock((_aim: Aim) => undefined);
-      const { container } = render(
+      const { container } = renderOnDesk(
         <StripEnd {...endProps} onDropOn={onDropOn} />,
       );
       dragTo(container, 900, 200);
@@ -92,7 +98,7 @@ describe("StripEnd", () => {
     });
 
     it("shows a grabbing pointer once the group moves, not on a press", () => {
-      const { container } = render(<StripEnd {...endProps} />);
+      const { container } = renderOnDesk(<StripEnd {...endProps} />);
       const grabbing = () =>
         endOf(container).className.includes(
           grabCursorStyles[GrabCursor.Grabbing],
@@ -115,7 +121,7 @@ describe("StripEnd", () => {
 
     it("is not dropped on a window inside it", () => {
       const onDropOn = mock((_aim: Aim) => undefined);
-      const { container } = render(
+      const { container } = renderOnDesk(
         <StripEnd {...endProps} onDropOn={onDropOn} />,
       );
       dragTo(container, 300, 200);
@@ -124,7 +130,9 @@ describe("StripEnd", () => {
 
     it("is not picked up by the middle button", () => {
       const onGrab = mock(nothing);
-      const { container } = render(<StripEnd {...endProps} onGrab={onGrab} />);
+      const { container } = renderOnDesk(
+        <StripEnd {...endProps} onGrab={onGrab} />,
+      );
       fireEvent.pointerDown(endOf(container), {
         button: MIDDLE_BUTTON,
         pointerId: 1,
@@ -135,7 +143,7 @@ describe("StripEnd", () => {
 
   it("does not pick up a fullscreen group", () => {
     const onGrab = mock(nothing);
-    const { container } = render(
+    const { container } = renderOnDesk(
       <StripEnd {...endProps} fullscreen onGrab={onGrab} />,
     );
     fireEvent.pointerDown(endOf(container), { button: 0, pointerId: 1 });
@@ -158,7 +166,7 @@ describe("StripEnd", () => {
     const droppedOnTab = (windows: readonly string[]) => {
       const onDropOn = mock((_aim: Aim) => undefined);
       const lone = windows.length === 1;
-      const { container } = render(
+      const { container } = renderOnDesk(
         <StripEnd
           {...endProps}
           float={{
@@ -200,7 +208,7 @@ describe("StripEnd", () => {
 
   it("moves a floating group's whole box", async () => {
     const moved = await new Promise<readonly number[]>((resolve) => {
-      const { container } = render(
+      const { container } = renderOnDesk(
         <StripEnd
           {...endProps}
           float={FLOAT}

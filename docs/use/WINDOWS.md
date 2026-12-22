@@ -41,6 +41,7 @@ fullscreen and close it. In a tabbed group the title bars are the tabs.
 - The **+** after a group's last tab opens the launcher, and what you open
   joins the group.
 - Drag a tab along its strip to reorder it, or off the strip to pull it out.
+  Press Escape while dragging to put it back.
 - Rest the pointer on a tab to see its whole name and its page's description.
   A background tab also shows a picture of its window. A page unloaded to save
   memory shows no picture, so resting on its tab does not load it. Once one

@@ -36,22 +36,25 @@ fn main() -> ExitCode {
         true => Some(Box::new(|said: &str| eprintln!("domicile-relay: {said}"))),
         false => None,
     };
+    // Held open, so secrets never wait on a free file descriptor.
+    let mut random = match std::fs::File::open("/dev/urandom") {
+        Ok(random) => random,
+        Err(why) => {
+            eprintln!("domicile-relay: could not open /dev/urandom: {why}");
+            return ExitCode::FAILURE;
+        }
+    };
     let relay = Relay::timed(
         &options.zone,
-        || {
+        move || {
             let mut bytes = [0; 32];
-            std::fs::File::open("/dev/urandom")
-                .and_then(|mut random| random.read_exact(&mut bytes))
+            random
+                .read_exact(&mut bytes)
                 .expect("/dev/urandom gives secrets");
             bytes
         },
         timings,
     );
-    match relay.serve(public, desks) {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(why) => {
-            eprintln!("domicile-relay: {why}");
-            ExitCode::FAILURE
-        }
-    }
+    relay.serve(public, desks);
+    ExitCode::SUCCESS
 }

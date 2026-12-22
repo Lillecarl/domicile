@@ -73,6 +73,8 @@ pub struct Host<'a> {
     /// Where `domicile mcp` keeps signed-in agents
     /// ([`domicile_mcp::SIGNED_IN_FILE`]), if anywhere.
     pub signed_in: Option<&'a Path>,
+    /// Milliseconds since the epoch.
+    pub clock: &'a dyn Fn() -> u64,
     /// Where Save logs writes ([`downloads`]), if anywhere.
     pub downloads: Option<&'a Path>,
     /// Opens a folder as `domicile open` does.
@@ -581,7 +583,7 @@ fn carry_out(request: AppRequest, host: &Host) -> Result<AppReply, String> {
             status: host.web_status.and_then(domicile_mcp::web::WebStatus::load),
             signed_in: host
                 .signed_in
-                .map(domicile_mcp::signed_in)
+                .map(|path| domicile_mcp::signed_in(path, (host.clock)()))
                 .unwrap_or_default(),
         }),
         AppRequest::DetailedLogging => match (host.ask)(&Request::LogLevels)? {

@@ -3,8 +3,8 @@
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::sync::atomic::{AtomicU8, Ordering};
-use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, AtomicU8, Ordering};
+use std::sync::{mpsc, Arc};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -304,6 +304,204 @@ fn a_desk_that_gets_no_certificate_says_so_keeps_its_key_and_tries_again_when_as
     let deadline = Instant::now() + PATIENCE;
     while asked.load(Ordering::SeqCst) == before {
         assert!(Instant::now() < deadline, "it never asked again");
+        thread::sleep(Duration::from_millis(10));
+    }
+}
+
+/// Days since the epoch as milliseconds.
+const fn days(days: u64) -> u64 {
+    days * 24 * 60 * 60 * 1000
+}
+
+/// Keeps a certificate for [`HOST`] at `state`, good from the epoch for
+/// `lasting` days.
+fn keep_certificate(state: &std::path::Path, lasting: i64) {
+    let key = rcgen::KeyPair::generate().unwrap();
+    let mut params = rcgen::CertificateParams::new(vec![HOST.into()]).unwrap();
+    params.not_before = rcgen::date_time_ymd(1970, 1, 1);
+    params.not_after = params.not_before + Duration::from_secs(lasting as u64 * 24 * 60 * 60);
+    let chain = params.self_signed(&key).unwrap().pem();
+    keep(state, &chain, &key.serialize_pem());
+}
+
+/// Keeps `chain` and its `key` at `state`, issued at the epoch for [`HOST`].
+fn keep(state: &std::path::Path, chain: &str, key: &str) {
+    let kept = serde_json::json!({
+        "seed": "09".repeat(32),
+        "certificate": {
+            "host": HOST,
+            "chain_pem": chain,
+            "key_pem": key,
+            "issued_ms": 0,
+        },
+    });
+    std::fs::create_dir_all(state.parent().unwrap()).unwrap();
+    std::fs::write(state, kept.to_string()).unwrap();
+}
+
+#[test]
+fn a_kept_certificate_due_renewal_works_until_it_expires() {
+    let home = tempfile::tempdir().unwrap();
+    let relay = TcpListener::bind("127.0.0.1:0").unwrap();
+    let (mut reaches, asked) = reaching(home.path(), &relay);
+    let status = reaches.status.clone().unwrap();
+    keep_certificate(reaches.state.as_ref().unwrap(), 90);
+    let now = Arc::new(AtomicU64::new(days(75)));
+    reaches.clock = Arc::new({
+        let now = Arc::clone(&now);
+        move || now.load(Ordering::SeqCst)
+    });
+
+    let desk = thread::spawn(move || reach(reaches).unwrap());
+    let _control = answered(&relay);
+    desk.join().unwrap();
+    assert!(WebStatus::load(&status).unwrap().ready);
+    let deadline = Instant::now() + PATIENCE;
+    while asked.load(Ordering::SeqCst) == 0 {
+        assert!(Instant::now() < deadline, "it never asked for a new one");
+        thread::sleep(Duration::from_millis(10));
+    }
+
+    now.store(days(91), Ordering::SeqCst);
+    // Asked until it shows, since nothing says when the desk starts to wait.
+    let expired = status_when(&status, |shown| {
+        retry_now(&status).unwrap();
+        !shown.ready
+    });
+    assert_eq!(expired.address, Some(format!("https://{HOST}/mcp")));
+    status_when(&status, |status| {
+        status
+            .problem
+            .as_ref()
+            .is_some_and(|problem| problem.starts_with("Couldn't get a certificate"))
+    });
+}
+
+#[test]
+fn a_kept_certificate_that_cannot_be_used_is_replaced() {
+    for key in ["not a key", ""] {
+        let home = tempfile::tempdir().unwrap();
+        let relay = TcpListener::bind("127.0.0.1:0").unwrap();
+        let (reaches, _) = reaching(home.path(), &relay);
+        let status = reaches.status.clone().unwrap();
+        let state = reaches.state.clone().unwrap();
+        let made = rcgen::generate_simple_self_signed(vec![HOST.into()]).unwrap();
+        let chain = match key {
+            "" => "not a certificate".to_string(),
+            _ => made.cert.pem(),
+        };
+        keep(&state, &chain, key);
+        let desk = thread::spawn(move || reach(reaches).unwrap());
+        let _control = answered(&relay);
+        desk.join().unwrap();
+        let failed = status_when(&status, |status| status.problem.is_some());
+        assert!(!failed.ready);
+    }
+}
+
+#[test]
+fn a_certificates_problem_shows_again_once_the_relay_is_back() {
+    let home = tempfile::tempdir().unwrap();
+    let relay = TcpListener::bind("127.0.0.1:0").unwrap();
+    let (reaches, _) = reaching(home.path(), &relay);
+    let status = reaches.status.clone().unwrap();
+    let desk = thread::spawn(move || reach(reaches).unwrap());
+    let control = answered(&relay);
+    desk.join().unwrap();
+    let failed = status_when(&status, |status| status.problem.is_some());
+
+    drop(control);
+    status_when(&status, |status| {
+        status.problem.as_deref() == Some("Lost the relay; reconnecting")
+    });
+    let _control = answered(&relay);
+    status_when(&status, |status| *status == failed);
+}
+
+#[test]
+fn trying_again_dials_a_relay_that_cannot_be_reached_at_once() {
+    let home = tempfile::tempdir().unwrap();
+    let relay = TcpListener::bind("127.0.0.1:0").unwrap();
+    let (reaches, _) = reaching(home.path(), &relay);
+    let status = reaches.status.clone().unwrap();
+    thread::spawn(move || reach(reaches));
+    // Hung up on four times, the desk waits eight seconds to dial again.
+    for _ in 0..4 {
+        drop(relay.accept().unwrap());
+    }
+    let (dialed, dials) = mpsc::channel();
+    thread::spawn(move || dialed.send(relay.accept().is_ok()));
+    // Asked until it dials, since nothing says when the desk starts to wait.
+    let asked = Instant::now();
+    while dials.try_recv().is_err() {
+        retry_now(&status).unwrap();
+        thread::sleep(Duration::from_millis(50));
+    }
+    assert!(
+        asked.elapsed() < Duration::from_secs(5),
+        "it dialed after {:?}",
+        asked.elapsed()
+    );
+}
+
+#[test]
+fn a_relay_that_takes_a_desks_call_and_says_nothing_is_given_up_on() {
+    let relay = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = relay.local_addr().unwrap().to_string();
+    let (dialed, ended) = mpsc::channel();
+    thread::spawn(move || dialed.send(dial(&address, &[9; 32]).is_err()));
+    let _silent = relay.accept().unwrap();
+    assert_eq!(ended.recv_timeout(2 * PATIENCE), Ok(true));
+}
+
+#[test]
+fn an_agent_that_goes_silent_in_its_handshake_is_hung_up_on() {
+    let (mut tls, _) = connected(local());
+    tls.conn.write_tls(&mut tls.sock).unwrap();
+    tls.sock.set_read_timeout(Some(2 * PATIENCE)).unwrap();
+    // The desk's side of the handshake, which the agent never answers.
+    let mut said = Vec::new();
+    tls.sock.read_to_end(&mut said).unwrap();
+    assert!(!said.is_empty());
+}
+
+#[test]
+fn an_agent_whose_connection_breaks_leaves_none_open_on_the_desk() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let (mut tls, _) = connected(listener.local_addr().unwrap());
+    tls.write_all(b"asks").unwrap();
+    let (mut asked, _) = listener.accept().unwrap();
+    asked.set_read_timeout(Some(PATIENCE)).unwrap();
+    asked.read_exact(&mut [0; 4]).unwrap();
+    tls.sock.write_all(b"this is no TLS record").unwrap();
+    assert_eq!(asked.read(&mut [0; 4]).unwrap(), 0);
+}
+
+/// Whether the kernel checks that the peer of the connection from local
+/// `port` is still there: its timer, in `/proc/net/tcp`, is keepalive's.
+fn kept_alive(port: u16) -> bool {
+    let table = std::fs::read_to_string("/proc/net/tcp").unwrap();
+    table.lines().any(|line| {
+        let fields: Vec<&str> = line.split_whitespace().collect();
+        fields[1].ends_with(&format!(":{port:04X}")) && fields[5].starts_with("02:")
+    })
+}
+
+#[test]
+fn a_connection_opened_for_an_agent_notices_its_network_going() {
+    let relay = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = relay.local_addr().unwrap().to_string();
+    let answering = thread::spawn(move || (answered(&relay), relay));
+    let dialed = dial(&address, &[9; 32]).unwrap();
+    let (mut control, relay) = answering.join().unwrap();
+    let config = server_config(Arc::new(Certificates::default()));
+    thread::spawn(move || serve(dialed, &address, &config, local()));
+    let open = RelaySays::Open { token: "00".into() };
+    writeln!(control, "{}", serde_json::to_string(&open).unwrap()).unwrap();
+    let (_opened, desk) = relay.accept().unwrap();
+    let deadline = Instant::now() + PATIENCE / 2;
+    while !kept_alive(desk.port()) {
+        assert!(Instant::now() < deadline, "nothing checks the connection");
         thread::sleep(Duration::from_millis(10));
     }
 }

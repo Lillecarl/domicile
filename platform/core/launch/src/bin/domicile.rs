@@ -1603,13 +1603,7 @@ fn agents_served_at(listener: std::net::TcpListener, base: String) -> Result<Exi
             },
         ),
         clock: Arc::new(milliseconds_now),
-        random: Box::new(|| {
-            let mut bytes = [0; 32];
-            std::fs::File::open("/dev/urandom")
-                .and_then(|mut random| std::io::Read::read_exact(&mut random, &mut bytes))
-                .expect("/dev/urandom gives secrets");
-            bytes
-        }),
+        random: Box::new(mcp::web::secret),
         sweep_every: std::time::Duration::from_secs(60),
         let_go_after: mcp::LET_GO_AFTER,
         debug: Box::new(|said: &str| {

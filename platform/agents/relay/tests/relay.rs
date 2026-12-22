@@ -318,3 +318,114 @@ fn a_timed_relay_says_when_each_side_of_a_connection_sent_but_not_what() {
     assert!(!line.contains("secret"), "{line}");
     assert!(!line.contains("127.0.0.1"), "{line}");
 }
+
+#[test]
+fn a_port_that_fails_to_accept_a_connection_takes_the_next() {
+    let public = TcpListener::bind("127.0.0.1:0").unwrap();
+    let desks = TcpListener::bind("127.0.0.1:0").unwrap();
+    let ports = (
+        public.local_addr().unwrap().port(),
+        desks.local_addr().unwrap().port(),
+    );
+    // Accepting fails whenever nobody is waiting.
+    public.set_nonblocking(true).unwrap();
+    desks.set_nonblocking(true).unwrap();
+    let relay = Relay::new(ZONE, || [1; 32]);
+    thread::spawn(move || relay.serve(public, desks));
+    thread::sleep(Duration::from_millis(50));
+
+    let (welcome, mut control) = dialed_in(ports.1, &key(1), &key(1));
+    assert!(matches!(welcome, Some(RelaySays::Welcome { .. })));
+    let host = format!("{}.{ZONE}", label(key(1).verifying_key().as_bytes()));
+    let mut client = TcpStream::connect(("127.0.0.1", ports.0)).unwrap();
+    client.write_all(&client_hello(&host)).unwrap();
+    assert!(matches!(control.hear(), Some(RelaySays::Open { .. })));
+}
+
+/// `domicile-relay` itself, ended when this drops.
+struct Running(std::process::Child);
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+/// Hangs up on `stream` and waits for the relay to let go of it.
+fn hung_up(mut stream: TcpStream) {
+    let _ = stream.shutdown(Shutdown::Write);
+    let _ = stream.read_to_end(&mut Vec::new());
+}
+
+/// `domicile-relay` on ports of its own, run by `sh` after `limited`, once it
+/// listens: (its process, public, desks).
+fn running(limited: &str) -> (Running, u16, u16) {
+    let free = || {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.local_addr().unwrap().port()
+    };
+    let (public, desks) = (free(), free());
+    let relay = Running(
+        std::process::Command::new("sh")
+            .arg("-c")
+            .arg(format!(
+                "{limited} exec '{}' --zone {ZONE} --public 127.0.0.1:{public} --desks 127.0.0.1:{desks}",
+                env!("CARGO_BIN_EXE_domicile-relay")
+            ))
+            .spawn()
+            .unwrap(),
+    );
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    while TcpStream::connect(("127.0.0.1", desks)).is_err() {
+        assert!(std::time::Instant::now() < deadline, "it never listened");
+        thread::sleep(Duration::from_millis(10));
+    }
+    (relay, public, desks)
+}
+
+#[test]
+fn a_relay_out_of_file_descriptors_serves_again_once_it_has_some() {
+    let (_relay, public, desks) = running("ulimit -n 24;");
+
+    // Each idle client holds one descriptor, so a desk dials in with every
+    // number of them left.
+    let mut idle = Vec::new();
+    for _ in 0..24 {
+        idle.push(TcpStream::connect(("127.0.0.1", public)).unwrap());
+        let mut desk = Line::to(desks);
+        desk.stream
+            .set_read_timeout(Some(Duration::from_millis(300)))
+            .unwrap();
+        desk.say(&DeskSays::Hello {
+            key: hex(key(1).verifying_key().as_bytes()),
+        });
+        let _ = desk.hear();
+        hung_up(desk.stream);
+    }
+    idle.into_iter().for_each(hung_up);
+
+    let (welcome, _control) = dialed_in(desks, &key(1), &key(1));
+    assert!(
+        matches!(welcome, Some(RelaySays::Welcome { .. })),
+        "{welcome:?}"
+    );
+}
+
+#[test]
+fn a_relay_out_of_threads_serves_again_once_it_has_some() {
+    // Each thread takes 64 MB of the 1 GB of addresses it may use, so a
+    // dozen or so are all it can start.
+    let (_relay, public, desks) =
+        running("export RUST_MIN_STACK=67108864 MALLOC_ARENA_MAX=1; ulimit -v 1048576;");
+    let idle: Vec<_> = (0..24)
+        .map(|_| TcpStream::connect(("127.0.0.1", public)).unwrap())
+        .collect();
+    idle.into_iter().for_each(hung_up);
+
+    let (welcome, _control) = dialed_in(desks, &key(1), &key(1));
+    assert!(
+        matches!(welcome, Some(RelaySays::Welcome { .. })),
+        "{welcome:?}"
+    );
+}

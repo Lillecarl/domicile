@@ -13,7 +13,7 @@
 //! lets its agent go. Every other path is the authorization server
 //! ([`super::oauth`]). See `docs/AGENTS.md`.
 
-use std::collections::HashMap;
+use std::collections::hash_map::{Entry, HashMap};
 use std::io::{self, Read};
 use std::net::TcpListener;
 use std::os::fd::AsRawFd;
@@ -24,6 +24,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use domicile_host::uri::percent_decoded;
+use domicile_protocol::{LogLevel, Subsystem};
 use serde_json::{json, Value};
 use tiny_http::{Header, Method, Request, Response, Server};
 
@@ -142,9 +143,17 @@ pub fn serve_http(
             Some(request) => {
                 let shared = Arc::clone(&shared);
                 let agent = Arc::clone(&agent);
-                thread::spawn(move || {
+                let started = thread::Builder::new().spawn(move || {
                     let _ = answered(request, &shared, &agent);
                 });
+                // Dropping the request answers it with a 500.
+                if let Err(why) = started {
+                    crate::said::say(
+                        Subsystem::Agents,
+                        LogLevel::Warn,
+                        &format!("could not answer an agent: {why}"),
+                    );
+                }
             }
             None => swept(&shared),
         }
@@ -206,28 +215,34 @@ fn answered(mut request: Request, shared: &Shared, agent: &Maker) -> io::Result<
         (Method::Get, "/.well-known/oauth-authorization-server") => {
             as_json(200, &shared.auth.lock().unwrap().metadata())
         }
-        (Method::Post, "/register") => match serde_json::from_slice(&body(&mut request)?) {
-            Ok(metadata) => match shared.auth.lock().unwrap().register(&metadata) {
-                Ok(registered) => as_json(201, &registered),
-                Err(refused) => as_json(400, &refused),
-            },
-            Err(why) => as_json(
-                400,
-                &json!({"error": "invalid_client_metadata", "error_description": why.to_string()}),
-            ),
-        },
+        (Method::Post, "/register") => {
+            match body(&mut request)?.as_deref().map(serde_json::from_slice) {
+                None => too_large(),
+                Some(Ok(metadata)) => match shared.auth.lock().unwrap().register(&metadata) {
+                    Ok(registered) => as_json(201, &registered),
+                    Err(refused) => as_json(400, &refused),
+                },
+                Some(Err(why)) => as_json(
+                    400,
+                    &json!({"error": "invalid_client_metadata", "error_description": why.to_string()}),
+                ),
+            }
+        }
         (Method::Get, "/authorize") => {
             authorize_page(shared.auth.lock().unwrap().authorize(&query), raw_query)
         }
-        (Method::Post, "/token") => {
-            let fields = form(&String::from_utf8_lossy(&body(&mut request)?));
-            match shared.auth.lock().unwrap().token(&fields) {
-                Ok(tokens) => {
-                    as_json(200, &tokens).with_header(header("Cache-Control", "no-store"))
+        (Method::Post, "/token") => match body(&mut request)? {
+            None => too_large(),
+            Some(fields) => {
+                let fields = form(&String::from_utf8_lossy(&fields));
+                match shared.auth.lock().unwrap().token(&fields) {
+                    Ok(tokens) => {
+                        as_json(200, &tokens).with_header(header("Cache-Control", "no-store"))
+                    }
+                    Err(refused) => as_json(400, &refused),
                 }
-                Err(refused) => as_json(400, &refused),
             }
-        }
+        },
         (method, "/mcp") => match signed_in(&request, shared) {
             Some(client) => mcp(method, &mut request, client, shared, agent)?,
             None => {
@@ -284,8 +299,13 @@ fn mcp(
     match method {
         Method::Post => {}
         Method::Delete => {
-            let ended = id.and_then(|id| shared.sessions.lock().unwrap().remove(&id));
-            return Ok(match ended {
+            let mut sessions = shared.sessions.lock().unwrap();
+            let own = id.filter(|id| {
+                sessions
+                    .get(id)
+                    .is_some_and(|session| session.client == client)
+            });
+            return Ok(match own.and_then(|id| sessions.remove(&id)) {
                 Some(_) => text(204, ""),
                 None => text(404, "No such session."),
             });
@@ -293,7 +313,10 @@ fn mcp(
         // No event stream: every answer comes back on its POST.
         _ => return Ok(text(405, "POST a message.").with_header(header("Allow", "POST, DELETE"))),
     }
-    let message: Value = match serde_json::from_slice(&body(request)?) {
+    let Some(sent) = body(request)? else {
+        return Ok(too_large());
+    };
+    let message: Value = match serde_json::from_slice(&sent) {
         Ok(message @ Value::Object(_)) => message,
         Ok(_) => return Ok(text(400, "Send one JSON-RPC message.")),
         Err(why) => {
@@ -307,7 +330,7 @@ fn mcp(
     let (id, asks) = match (id, starting) {
         (_, true) => {
             let id = base64url(&(shared.random.lock().unwrap())());
-            let asks = started(agent, shared.let_go_after);
+            let asks = started(agent, shared.let_go_after)?;
             shared.sessions.lock().unwrap().insert(
                 id.clone(),
                 Session {
@@ -322,10 +345,14 @@ fn mcp(
         }
         (Some(id), false) => {
             let mut sessions = shared.sessions.lock().unwrap();
-            match sessions.get_mut(&id) {
+            // Another client's session is as good as none.
+            match sessions
+                .get_mut(&id)
+                .filter(|session| session.client == client)
+            {
                 Some(session) => {
                     session.used_ms = now;
-                    let asks = joined(&message, session, shared, agent, now);
+                    let asks = joined(&message, session, shared, agent, now)?;
                     (id, asks)
                 }
                 None => return Ok(text(404, "No such session. Initialize again.")),
@@ -371,10 +398,10 @@ fn timed(message: &Value, took: Duration, bytes: usize) -> Option<String> {
 
 /// Starts a thread for a session or conversation, with an agent made on it
 /// that lets go of the desk after `let_go_after` with no message.
-fn started(agent: &Maker, let_go_after: Duration) -> Sender<Asked> {
+fn started(agent: &Maker, let_go_after: Duration) -> io::Result<Sender<Asked>> {
     let (asks, asked) = mpsc::channel::<Asked>();
     let agent = Arc::clone(agent);
-    thread::spawn(move || {
+    thread::Builder::new().spawn(move || {
         let mut agent = agent();
         // Ends when its session or conversation does, which drops the agent
         // and lets it go.
@@ -387,8 +414,8 @@ fn started(agent: &Maker, let_go_after: Duration) -> Sender<Asked> {
                 Ok(())
             },
         )
-    });
-    asks
+    })?;
+    Ok(asks)
 }
 
 /// Where `session`'s `message` goes: the agent of the conversation a tool
@@ -400,7 +427,7 @@ fn joined(
     shared: &Shared,
     agent: &Maker,
     now: u64,
-) -> Sender<Asked> {
+) -> io::Result<Sender<Asked>> {
     let calling = message["method"] == "tools/call";
     let meta = &message["params"]["_meta"];
     let named = meta[CONVERSATION]
@@ -423,20 +450,21 @@ fn joined(
         ));
     }
     let Some(named) = named else {
-        return session.asks.clone();
+        return Ok(session.asks.clone());
     };
     let mut conversations = shared.conversations.lock().unwrap();
-    let conversation = conversations
-        .entry((session.client.clone(), named.to_string()))
-        .or_insert_with(|| {
-            let asks = started(agent, shared.let_go_after);
+    let conversation = match conversations.entry((session.client.clone(), named.to_string())) {
+        Entry::Occupied(joining) => joining.into_mut(),
+        Entry::Vacant(new) => {
+            let asks = started(agent, shared.let_go_after)?;
             // Its answer was the session's, long since sent.
             let (unheard, _) = mpsc::channel();
             let _ = asks.send((session.initialize.clone(), unheard));
-            Conversation { asks, used_ms: now }
-        });
+            new.insert(Conversation { asks, used_ms: now })
+        }
+    };
     conversation.used_ms = now;
-    conversation.asks.clone()
+    Ok(conversation.asks.clone())
 }
 
 /// How often the waiting page looks again for the user's answer.
@@ -556,13 +584,18 @@ fn header_value(request: &Request, name: &str) -> Option<String> {
         .map(|header| header.value.as_str().to_string())
 }
 
-fn body(request: &mut Request) -> io::Result<Vec<u8>> {
+/// The request's body, or `None` if it is over [`MOST_BYTES`].
+fn body(request: &mut Request) -> io::Result<Option<Vec<u8>>> {
     let mut bytes = Vec::new();
     request
         .as_reader()
-        .take(MOST_BYTES)
+        .take(MOST_BYTES + 1)
         .read_to_end(&mut bytes)?;
-    Ok(bytes)
+    Ok((bytes.len() as u64 <= MOST_BYTES).then_some(bytes))
+}
+
+fn too_large() -> Response<io::Cursor<Vec<u8>>> {
+    text(413, "The request is too large.")
 }
 
 /// The fields of a query or form, decoded.

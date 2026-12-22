@@ -79,6 +79,12 @@ fn run() -> Result<(), String> {
         write: &|path, text| std::fs::write(path, text),
         web_status: web_status.as_deref(),
         signed_in: signed_in.as_deref(),
+        clock: &|| {
+            let since = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("the clock is past 1970");
+            u64::try_from(since.as_millis()).expect("the date fits")
+        },
         downloads: downloads.as_deref(),
         // `domicile open`, beside this binary, picks the folder's handler.
         open: &|folder| {

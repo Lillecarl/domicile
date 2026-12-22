@@ -160,6 +160,16 @@ Every change to Domicile passes an automatic security gate that refuses code rea
 - Remote desktop apps can share the clipboard when you allow it.
 - Keyboard and mouse sharing apps, such as Input Leap, can cross the right and bottom edges of your screen, and a key or button held as you cross no longer sticks.
 
+#### Agents on the web
+
+- Your desktop stays reachable when it restarts while its certificate is due renewal, and Settings says so if the certificate runs out.
+- Try again in Settings reconnects right away when the relay can't be reached, and a certificate problem stays on show after the relay comes back.
+- A relay that takes the connection but never answers no longer leaves your desktop unreachable until it restarts.
+- An agent you sign out stays signed out when another one connects.
+- Agents' broken connections close, instead of piling up as you move between networks.
+- Settings lists an agent only while it's signed in, not after 30 days unused.
+- The relay and your desktop limit how many connections and agents that never sign in they hold, and an agent's session is only its own.
+
 #### Desktop
 
 - `domicile inhibit-idle` stops its command when it's stopped, instead of leaving the command running.

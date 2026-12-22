@@ -6,8 +6,9 @@
 //! answer on the desk is what lets it in; what the agent may then reach, the
 //! user still decides on the desk at its first tool call. Codes are bound to
 //! a PKCE S256 challenge.
-//! Clients and refresh tokens are kept, refresh tokens only as hashes, so a
-//! client stays signed in when the server restarts. See `docs/AGENTS.md`.
+//! Clients that signed in and refresh tokens are kept, refresh tokens only as
+//! hashes, so a client stays signed in when the server restarts. See
+//! `docs/AGENTS.md`.
 
 use std::collections::HashMap;
 use std::fs;
@@ -42,6 +43,11 @@ pub const ASK_MS: u64 = 2 * 60 * 1000;
 /// How much longer than [`ASK_MS`] an ask is kept, so an answer the user
 /// gives as the dialog closes still counts.
 const ASK_SLACK_MS: u64 = 30 * 1000;
+/// The most clients kept that never signed in. One signs in within minutes of
+/// registering, so far fewer wait at once.
+const MOST_UNSIGNED: usize = 100;
+/// The most bytes a client's redirects take together.
+const MOST_REDIRECT_BYTES: usize = 8 * 1024;
 /// The longest name a client may give itself.
 const MOST_NAME_CHARS: usize = 40;
 
@@ -65,6 +71,13 @@ struct Refresh {
     hash: String,
     client: String,
     used_ms: u64,
+}
+
+impl Refresh {
+    /// Whether it still works at `now_ms`.
+    fn good(&self, now_ms: u64) -> bool {
+        now_ms.saturating_sub(self.used_ms) <= REFRESH_IDLE_MS
+    }
 }
 
 /// A sign-in the desk is asking the user about, named by `id`, a secret only
@@ -132,8 +145,9 @@ pub struct SignedIn {
     pub last_used_ms: u64,
 }
 
-/// The clients signed in, as kept at `path`, most recently used first.
-pub fn signed_in(path: &Path) -> Vec<SignedIn> {
+/// The clients signed in at `now_ms`, as kept at `path`, most recently used
+/// first.
+pub fn signed_in(path: &Path, now_ms: u64) -> Vec<SignedIn> {
     let saved = load(path);
     let mut signed_in: Vec<SignedIn> = saved
         .clients
@@ -142,7 +156,7 @@ pub fn signed_in(path: &Path) -> Vec<SignedIn> {
             let last_used_ms = saved
                 .refresh
                 .iter()
-                .filter(|refresh| refresh.client == client.id)
+                .filter(|refresh| refresh.client == client.id && refresh.good(now_ms))
                 .map(|refresh| refresh.used_ms)
                 .max()?;
             Some(SignedIn {
@@ -197,6 +211,8 @@ pub(super) struct Auth {
     issuer: String,
     path: Option<PathBuf>,
     saved: Saved,
+    /// Clients that registered and have yet to sign in, oldest first.
+    unsigned: Vec<Client>,
     codes: Vec<Code>,
     access: Vec<Access>,
     asked: Vec<Asked>,
@@ -225,6 +241,7 @@ impl Auth {
             issuer,
             path,
             saved,
+            unsigned: Vec::new(),
             codes: Vec::new(),
             access: Vec::new(),
             asked: Vec::new(),
@@ -281,6 +298,12 @@ impl Auth {
                 &format!("{uri} is neither https nor on this computer"),
             ));
         }
+        if redirect_uris.iter().map(String::len).sum::<usize>() > MOST_REDIRECT_BYTES {
+            return Err(refusal(
+                "invalid_redirect_uri",
+                &format!("redirect_uris are over {MOST_REDIRECT_BYTES} bytes"),
+            ));
+        }
         let name = metadata["client_name"]
             .as_str()
             .map(str::trim)
@@ -309,8 +332,17 @@ impl Auth {
             "response_types": ["code"],
             "token_endpoint_auth_method": "none",
         });
-        self.saved.clients.push(client);
-        self.save();
+        if self.unsigned.len() >= MOST_UNSIGNED {
+            // One the user is signing in stays.
+            let oldest = self.unsigned.iter().position(|client| {
+                !self.asked.iter().any(|asked| asked.client == client.id)
+                    && !self.codes.iter().any(|code| code.client == client.id)
+            });
+            if let Some(oldest) = oldest {
+                self.unsigned.remove(oldest);
+            }
+        }
+        self.unsigned.push(client);
         Ok(answer)
     }
 
@@ -467,13 +499,14 @@ impl Auth {
                 if challenge(field("code_verifier")) != code.challenge {
                     return Err(refusal("invalid_grant", "the code verifier does not match"));
                 }
+                if let Some(at) = self.unsigned.iter().position(|kept| kept.id == client) {
+                    self.saved.clients.push(self.unsigned.remove(at));
+                }
                 Ok(self.tokens(client, now))
             }
             "refresh_token" => {
                 let hash = hashed(field("refresh_token"));
-                self.saved
-                    .refresh
-                    .retain(|refresh| now.saturating_sub(refresh.used_ms) <= REFRESH_IDLE_MS);
+                self.saved.refresh.retain(|refresh| refresh.good(now));
                 let at = self
                     .saved
                     .refresh
@@ -526,7 +559,11 @@ impl Auth {
     }
 
     fn client(&self, id: &str) -> Option<&Client> {
-        self.saved.clients.iter().find(|client| client.id == id)
+        self.saved
+            .clients
+            .iter()
+            .chain(&self.unsigned)
+            .find(|client| client.id == id)
     }
 
     /// Four digits for the user to match between page and dialog.
@@ -620,11 +657,13 @@ fn refusal(error: &str, description: &str) -> Value {
 }
 
 /// Whether a client may be sent back to `uri`: over https, or to this
-/// computer, and with no user in its address, which would make the site the
-/// dialog names misleading.
+/// computer, with no user or backslash in its address, which would make the
+/// site the dialog names misleading, and in the characters a header holds.
 fn redirectable(uri: &str) -> bool {
     let loopback = ["http://localhost", "http://127.0.0.1", "http://[::1]"];
-    !authority(uri).contains('@')
+    uri.bytes()
+        .all(|byte| byte.is_ascii_graphic() && byte != b'\\')
+        && !authority(uri).contains('@')
         && (uri.starts_with("https://")
             || loopback.iter().any(|base| {
                 uri.strip_prefix(base)
@@ -838,6 +877,25 @@ mod tests {
             .auth
             .register(&json!({"redirect_uris": ["https://claude.ai@evil.example/back"]}))
             .is_err());
+        for uri in [
+            "https://desk.example/é",
+            "https://evil.example\\.claude.ai/back",
+        ] {
+            assert_eq!(
+                desk.auth
+                    .register(&json!({"redirect_uris": [uri]}))
+                    .unwrap_err()["error"],
+                "invalid_redirect_uri",
+                "{uri}"
+            );
+        }
+        let many = vec!["https://claude.ai/back"; MOST_REDIRECT_BYTES / 20];
+        assert_eq!(
+            desk.auth
+                .register(&json!({"redirect_uris": many}))
+                .unwrap_err()["error"],
+            "invalid_redirect_uri"
+        );
         for name in ["Claude\nAllow everything", &"Claude".repeat(10)] {
             assert_eq!(
                 desk.auth
@@ -1084,16 +1142,21 @@ mod tests {
         let tokens = desk.exchanged(&client, &code).unwrap();
         let access = tokens["access_token"].as_str().unwrap().to_string();
         assert_eq!(
-            signed_in(&path),
+            signed_in(&path, 1_000 + REFRESH_IDLE_MS),
             vec![SignedIn {
                 client: client.clone(),
                 name: "Claude".into(),
                 last_used_ms: 1_000,
             }]
         );
+        assert_eq!(
+            signed_in(&path, 1_001 + REFRESH_IDLE_MS),
+            Vec::new(),
+            "its refresh token ran out"
+        );
 
         sign_out(&path, &client).unwrap();
-        assert_eq!(signed_in(&path), Vec::new());
+        assert_eq!(signed_in(&path, 1_000), Vec::new());
         assert!(desk.auth.client_of(&access).is_none());
         let refreshing = params(&[
             ("grant_type", "refresh_token"),
@@ -1104,6 +1167,59 @@ mod tests {
             desk.auth.token(&refreshing).unwrap_err()["error"],
             "invalid_grant"
         );
+    }
+
+    #[test]
+    fn a_client_registering_leaves_one_signed_out_elsewhere_signed_out() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("signed-in.json");
+        let mut desk = desk(Some(path.clone()));
+        let client = desk.registered();
+        let code = desk.code(&client);
+        desk.exchanged(&client, &code).unwrap();
+
+        sign_out(&path, &client).unwrap();
+        desk.registered();
+        assert_eq!(signed_in(&path, 1_000), Vec::new());
+    }
+
+    #[test]
+    fn a_client_is_kept_only_once_it_signs_in() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("signed-in.json");
+        let mut desk = desk(Some(path.clone()));
+        let client = desk.registered();
+        assert!(!path.exists());
+        let code = desk.code(&client);
+        desk.exchanged(&client, &code).unwrap();
+        assert_eq!(load(&path).clients.len(), 1);
+    }
+
+    #[test]
+    fn the_oldest_clients_that_never_signed_in_are_dropped_past_the_most() {
+        let mut desk = desk(None);
+        let signed_in = desk.registered();
+        let code = desk.code(&signed_in);
+        desk.exchanged(&signed_in, &code).unwrap();
+        let oldest = desk.registered();
+        let answering = desk.registered();
+        let ask = desk.started(&asking(&answering));
+        for _ in 0..MOST_UNSIGNED {
+            desk.registered();
+        }
+
+        assert!(matches!(
+            desk.auth.authorize(&asking(&oldest)),
+            Authorized::Refused(_)
+        ));
+        desk.says(Said::Allowed);
+        let Authorized::Redirect(to) = desk.auth.authorize(&coming_back(&answering, &ask)) else {
+            panic!("a client the desk asked about was dropped");
+        };
+        desk.registered();
+        let code = query_of(&to)["code"].clone();
+        desk.exchanged(&answering, &code).unwrap();
+        desk.started(&asking(&signed_in));
     }
 
     #[test]

@@ -280,6 +280,10 @@ claude.ai ── TLS for <label>.<zone> ──▶ relay :443 ──── splice
   ClientHello, which is sent in the clear, asks the desk on its connection to
   open one back with a one-time token, and splices the two, the ClientHello
   first. A client for no desk, or for a name outside the zone, is hung up on.
+  So is a connection past the most the relay holds, one that doesn't open
+  within 10 seconds, and one silent for an hour. The limits are constants in
+  `platform/agents/relay/src/lib.rs`. There is none per address: many users'
+  agents connect from the same few.
   So the relay holds no key that decrypts what the agent and desk say; the
   desk holds the certificate for its address.
 - **Its operator could still get a certificate for an address,** since they
@@ -295,7 +299,7 @@ claude.ai ── TLS for <label>.<zone> ──▶ relay :443 ──── splice
   the certificate from Let's Encrypt with TLS-ALPN-01: the authority connects
   to the address through the relay, and the desk answers `acme-tls/1` with
   the challenge's certificate, so nothing about the zone's DNS is needed. It
-  renews after 60 days, retries hourly, dials again when the relay hangs up,
+  renews with a third of the certificate's life left, retries hourly, dials again when the relay hangs up,
   waiting up to five minutes, and sends a blank line every 30 seconds so a
   quiet connection isn't dropped. Each connection's TLS ends on the desk, and
   what's inside goes to the HTTP server on 127.0.0.1.

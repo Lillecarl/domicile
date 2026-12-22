@@ -988,6 +988,7 @@ impl Fake {
                 },
                 web_status: self.web_status.as_deref(),
                 signed_in: self.signed_in.as_deref(),
+                clock: &|| 10,
                 downloads: self.downloads.as_deref(),
                 open: &|folder| {
                     self.opened.borrow_mut().push(folder.to_path_buf());

@@ -16,6 +16,7 @@ mod changes;
 mod http;
 mod oauth;
 mod said;
+mod validity;
 pub mod web;
 
 use std::collections::HashMap;

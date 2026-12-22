@@ -484,6 +484,45 @@ fn an_idle_conversation_lets_its_agent_go() {
 }
 
 #[test]
+fn a_session_is_only_for_the_client_that_started_it() {
+    let desk = desk();
+    let token = desk.signed_in();
+    let session = desk.mcp(&token, None, &initialize()).headers["mcp-session-id"].clone();
+    let other = desk.signed_in();
+    let listing = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"});
+
+    assert_eq!(desk.mcp(&other, Some(&session), &listing).status, 404);
+    let bearer = format!("Bearer {other}");
+    let ended = desk.ask(
+        "DELETE",
+        "/mcp",
+        &[("Authorization", &bearer), ("Mcp-Session-Id", &session)],
+        "",
+    );
+    assert_eq!(ended.status, 404);
+    assert_eq!(desk.mcp(&token, Some(&session), &listing).status, 200);
+}
+
+#[test]
+fn a_request_too_large_is_told_so() {
+    let desk = desk();
+    let token = desk.signed_in();
+    let message = |bytes: usize| {
+        let mut message = initialize().to_string();
+        message.push_str(&" ".repeat(bytes - message.len()));
+        message
+    };
+    let bearer = format!("Bearer {token}");
+    let headers = [("Authorization", bearer.as_str())];
+    let most = desk.ask("POST", "/mcp", &headers, &message(1 << 20));
+    assert_eq!(most.status, 200);
+    for path in ["/mcp", "/register", "/token"] {
+        let refused = desk.ask("POST", path, &headers, &message((1 << 20) + 1));
+        assert_eq!(refused.status, 413, "{path}");
+    }
+}
+
+#[test]
 fn a_request_for_another_host_or_origin_is_refused() {
     let desk = desk();
     let rebound = desk.ask(

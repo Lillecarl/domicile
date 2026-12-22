@@ -10,6 +10,7 @@ import { PauseIcon } from "@phosphor-icons/react/dist/ssr/Pause";
 import { RobotIcon } from "@phosphor-icons/react/dist/ssr/Robot";
 import { SlidersHorizontalIcon } from "@phosphor-icons/react/dist/ssr/SlidersHorizontal";
 import { StopIcon } from "@phosphor-icons/react/dist/ssr/Stop";
+import { WarningIcon } from "@phosphor-icons/react/dist/ssr/Warning";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 
 import { css } from "../styled-system/css";
@@ -34,7 +35,7 @@ export type AgentsDesktop = {
   readonly browser: Pick<Browser, "on" | "windows">;
   readonly portals: Pick<
     Portals,
-    "capturing" | "changeAgent" | "on" | "stopCapturing"
+    "agentsFullControl" | "capturing" | "changeAgent" | "on" | "stopCapturing"
   >;
   readonly seats: Pick<Seats, "giveBack" | "list" | "on" | "takeOver">;
   readonly windows: Pick<Windows, "list" | "on">;
@@ -45,6 +46,10 @@ export type AgentsDesktop = {
  * such as Claude Code, named as the agent names itself. Its panel says what
  * each session can reach and did last, with buttons that change what it
  * reaches and stop it.
+ *
+ * On a desk started with `domicile --agents-full-control`, an outlined pill
+ * says so the whole time, with no agent in, and the violet pill wears a
+ * warning, so agents let in without asking are never let in unseen.
  */
 export const Agents = ({
   clock = Date.now,
@@ -55,6 +60,7 @@ export const Agents = ({
   domicile: AgentsDesktop;
 }) => {
   const [agents, setAgents] = useState<readonly Agent[]>([]);
+  const [fullControl, setFullControl] = useState(false);
 
   useEffect(() => {
     const { portals } = domicile;
@@ -62,6 +68,7 @@ export const Agents = ({
       setAgents(
         (portals.capturing ?? []).filter((session) => isAgent(session)),
       );
+      setFullControl(portals.agentsFullControl === true);
     };
     heard();
     return portals.on("change", heard);
@@ -69,14 +76,19 @@ export const Agents = ({
   const { uses } = useUses(domicile);
 
   const [first, ...rest] = agents;
-  // Nothing at all when none is in, so the bar closes the item.
-  return first === undefined ? undefined : (
+  if (first === undefined) {
+    // Nothing at all when none is in, so the bar closes the item, unless any
+    // agent would be let in without asking.
+    return fullControl ? <FullControlPill /> : undefined;
+  }
+  return (
     <Pill
       agents={[first, ...rest]}
       change={(agent) => {
         domicile.portals.changeAgent(agent.id);
       }}
       clock={clock}
+      fullControl={fullControl}
       giveBack={domicile.seats.giveBack}
       stop={(agent) => {
         domicile.portals.stopCapturing(agent.id);
@@ -181,7 +193,11 @@ type Controls = {
  * any window from an agent. The taken window's own banner says so and gives
  * it back, so the pill drops no notice over it.
  */
-const Pill = ({ agents, ...controls }: Controls & { agents: Sessions }) => {
+const Pill = ({
+  agents,
+  fullControl,
+  ...controls
+}: Controls & { agents: Sessions; fullControl: boolean }) => {
   const [first] = agents;
   const names = new Set(agents.map((agent) => agent.agent));
   const label = names.size === 1 ? first.agent : "Agents";
@@ -209,11 +225,7 @@ const Pill = ({ agents, ...controls }: Controls & { agents: Sessions }) => {
           data-paused={paused ? "" : undefined}
           type="button"
         >
-          {paused ? (
-            <PauseIcon aria-hidden size={15} weight="fill" />
-          ) : (
-            <RobotIcon aria-hidden size={15} weight="bold" />
-          )}
+          <PillIcon fullControl={fullControl} paused={paused} />
           {paused ? `${label} · Paused` : label}
           {several !== undefined && (
             <span className={countStyles}>{agents.length}</span>
@@ -221,7 +233,71 @@ const Pill = ({ agents, ...controls }: Controls & { agents: Sessions }) => {
         </button>
       }
     >
+      {fullControl && (
+        <p className={fullControlNoteStyles}>{FULL_CONTROL_NOTE}</p>
+      )}
       <Panels agents={agents} several={several} {...controls} />
+    </Popover>
+  );
+};
+
+/** What the violet pill's panel adds on a desk that lets agents in unasked. */
+const FULL_CONTROL_NOTE =
+  "Let in without asking: this desk gives agents full control.";
+
+/**
+ * A warning on a desk that lets agents in unasked, paused or not, beside
+ * pause while paused; else the robot.
+ */
+const PillIcon = ({
+  fullControl,
+  paused,
+}: {
+  fullControl: boolean;
+  paused: boolean;
+}) => (
+  <>
+    {fullControl && (
+      <WarningIcon aria-hidden data-full-control="" size={15} weight="fill" />
+    )}
+    {paused && <PauseIcon aria-hidden size={15} weight="fill" />}
+    {!(fullControl || paused) && (
+      <RobotIcon aria-hidden size={15} weight="bold" />
+    )}
+  </>
+);
+
+/**
+ * The outlined pill a desk started with `domicile --agents-full-control`
+ * shows while no agent is in, and its panel saying what that means.
+ */
+const FullControlPill = () => {
+  const [open, setOpen] = useState(false);
+  return (
+    <Popover
+      align="center"
+      onOpenChange={setOpen}
+      open={open}
+      side="bottom"
+      tone="overPhoto"
+      tooltip="Agents get full control without asking"
+      trigger={
+        <button className={fullControlTriggerStyles} type="button">
+          <WarningIcon aria-hidden size={15} weight="fill" />
+          Agents: full control
+        </button>
+      }
+    >
+      <div className={panelStyles}>
+        <span className={headStyles}>
+          <strong>Agents get full control without asking</strong>
+          <span className={detailStyles}>
+            This desk was started with --agents-full-control. Any agent that
+            connects can use every window and run any program, with no dialog.
+            Restart the desk without it to turn this off.
+          </span>
+        </span>
+      </div>
     </Popover>
   );
 };
@@ -484,6 +560,33 @@ const useNow = (clock: () => number): number => {
 
 // The agent's violet, so it reads apart from the red sharing pill and as
 // the same agent as its rings and pointer.
+// Outlined, not filled: no agent is in, but any would be let in unasked.
+const fullControlTriggerStyles = hstack({
+  _hover: {
+    backgroundColor: "color-mix(in oklab, {colors.agent} 25%, transparent)",
+  },
+  backgroundColor: "transparent",
+  blockSize: 6,
+  border: "1.5px solid {colors.agent}",
+  borderRadius: "lg",
+  color: "inherit",
+  cursor: "pointer",
+  flexShrink: 0,
+  fontSize: "sm",
+  fontWeight: "semibold",
+  gap: 1.5,
+  paddingInline: 2.5,
+  transition: "background-color {durations.fast} {easings.default}",
+  whiteSpace: "nowrap",
+});
+
+const fullControlNoteStyles = css({
+  color: "textSoft",
+  fontSize: "xs",
+  margin: 0,
+  paddingBlockStart: 1.5,
+});
+
 const triggerStyles = hstack({
   _hover: {
     backgroundColor: "color-mix(in oklab, {colors.agent} 85%, black)",

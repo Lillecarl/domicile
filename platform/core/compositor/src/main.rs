@@ -1027,17 +1027,46 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         .unwrap()
         .desktop
         .set_portal_requests(Vec::new(), Vec::new());
+    // `domicile --agents-full-control`, from the command line that started
+    // the desk: the shell is told before any chrome connects, so it is never
+    // on unseen. The first stop of an agent ends it, for this compositor and
+    // any that replaces it after a crash.
+    match &arguments.agents_full_control {
+        Some(ended) if ended.exists() => {
+            info!(
+                "agents ask again: an agent was stopped earlier this run (--agents-full-control)"
+            );
+        }
+        Some(ended) => {
+            warn!("agents have full control: every agent that asks is let in without the dialog (--agents-full-control)");
+            let ended = ended.clone();
+            hub.portals.agents().give_full_control(move || {
+                if let Err(why) = std::fs::write(&ended, "") {
+                    error!(path = %ended.display(), %why, "could not note that full control ended: a compositor that replaces this one will give it again");
+                }
+            });
+            // No chrome is connected yet to tell.
+            let _ = hub
+                .host
+                .lock()
+                .unwrap()
+                .desktop
+                .set_agents_full_control(true);
+        }
+        None => {}
+    }
     let publishing = Arc::clone(&hub);
     let asking = Arc::clone(&hub);
     let resolving = Arc::clone(&hub);
     hub.portals.listen(
         move |items, capturing| {
-            let told = publishing
-                .host
-                .lock()
-                .unwrap()
-                .desktop
-                .set_portal_requests(items, capturing);
+            // A stop that ends full control also ends the agent's session,
+            // which is told here, so the bar drops its pill with it.
+            let full_control = publishing.portals.agents().has_full_control();
+            let mut host = publishing.host.lock().unwrap();
+            let ended = host.desktop.set_agents_full_control(full_control);
+            let told = host.desktop.set_portal_requests(items, capturing).or(ended);
+            drop(host);
             if let Some(message) = told {
                 publishing.broadcast(message);
             }

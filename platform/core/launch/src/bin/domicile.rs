@@ -105,8 +105,8 @@ use domicile_launch::shell_path::{Shell, ShellFiles};
 use domicile_launch::shell_source::{shell_source, ShellSource};
 use domicile_launch::software_compositing::{self, on_the_cpu};
 use domicile_launch::spawn::{
-    composite_on_the_cpu, compositor, engine, let_the_engine_open_links, let_the_engine_take_input,
-    send_frames_in_memory, the_engine_takes_input, Runtime,
+    composite_on_the_cpu, compositor, engine, give_agents_full_control, let_the_engine_open_links,
+    let_the_engine_take_input, send_frames_in_memory, the_engine_takes_input, Runtime,
 };
 use domicile_launch::splash::{lay_out, tell, the_page_ends, Progress, ENDED};
 use domicile_launch::startup::{self, at_home, built_in, done, heading, row, up_line, Chosen};
@@ -227,7 +227,11 @@ fn run() -> Result<ExitCode, String> {
             }
             .to_string())
         }
-        Invocation::Run { shell, config } => desktop(shell.as_deref(), config.as_deref()),
+        Invocation::Run {
+            shell,
+            config,
+            agents_full_control,
+        } => desktop(shell.as_deref(), config.as_deref(), agents_full_control),
         Invocation::Ask { request } => asked(&request),
         Invocation::Load { shell } => asked(&shell_to_load(&shell)?),
         // Absolute here, since the engine does not share this working
@@ -2049,7 +2053,11 @@ fn subscribed(topics: Vec<WatchTopic>) -> Result<ExitCode, String> {
 /// to JSON by the builder, since the compositor runs no JavaScript. With no
 /// `shell`, the config's `Shell` export or `shell` key is used, relative to
 /// the config.
-fn desktop(shell: Option<&str>, flag: Option<&Path>) -> Result<ExitCode, String> {
+fn desktop(
+    shell: Option<&str>,
+    flag: Option<&Path>,
+    agents_full_control: bool,
+) -> Result<ExitCode, String> {
     let env = process_env;
     let config = config_file(flag, &env, &|path| path.exists());
     if let ConfigFile::Several(_) = config {
@@ -2140,6 +2148,12 @@ fn desktop(shell: Option<&str>, flag: Option<&Path>) -> Result<ExitCode, String>
         println!("{}", row(paint, "socket", &control.display().to_string()));
         println!();
     }
+    // Loud on every run that sets it, on the terminal or in the journal,
+    // since it lets any agent that connects use the whole computer without
+    // asking.
+    if agents_full_control {
+        launcher_log::warn(FULL_CONTROL_WARNING);
+    }
 
     // What the Settings app edits. A module config is evaluated to
     // `config.json` in the runtime directory, below. The shell's options are
@@ -2172,6 +2186,7 @@ fn desktop(shell: Option<&str>, flag: Option<&Path>) -> Result<ExitCode, String>
         session: runtime.join("session.json"),
         electron_entries: runtime.join("share"),
         launches: runtime.join("launches.json"),
+        agents_full_control_ended: runtime.join("agents-full-control-ended"),
     };
     shim(
         &places.shims,
@@ -2286,6 +2301,7 @@ fn desktop(shell: Option<&str>, flag: Option<&Path>) -> Result<ExitCode, String>
         places: &places,
         platform: &platform,
         on_the_cpu,
+        agents_full_control,
         policy: &policy,
         said: &said,
         serving: &serving,
@@ -2356,6 +2372,9 @@ struct Desktop<'a> {
     /// Whether the engine composites on the CPU. See
     /// `domicile_launch::software_compositing`.
     on_the_cpu: bool,
+    /// `--agents-full-control`: agents are let reach the whole desk without
+    /// the dialog.
+    agents_full_control: bool,
     /// The restart policy, shared by the engine, compositor and desktop. Each
     /// counts its own failures.
     policy: &'a Policy,
@@ -2528,6 +2547,9 @@ fn one_part(
 /// document, then tells the user manager about it.
 ///
 /// Only the compositor's stderr is captured; see `domicile_launch::heard`.
+/// What `--agents-full-control` warns as the desktop starts.
+const FULL_CONTROL_WARNING: &str = "agents have FULL CONTROL: --agents-full-control lets every agent that connects use your whole computer without asking";
+
 fn start_a_compositor(
     desktop: &Desktop,
     running: &mut Running,
@@ -2545,6 +2567,9 @@ fn start_a_compositor(
     );
     if desktop.on_the_cpu {
         send_frames_in_memory(&mut spawn);
+    }
+    if desktop.agents_full_control {
+        give_agents_full_control(&mut spawn, &desktop.places.agents_full_control_ended);
     }
     if the_engine_takes_input(desktop.platform) {
         let_the_engine_take_input(&mut spawn);

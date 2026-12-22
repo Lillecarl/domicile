@@ -36,11 +36,12 @@ class FakeHost {
     this.#listeners.delete(listener);
   }
 
-  capture(capturing: readonly object[]): void {
+  capture(capturing: readonly object[], more: object = {}): void {
     const data = JSON.stringify({
       capturing,
       items: [],
       type: "portal_requests",
+      ...more,
     });
     act(() => {
       for (const listener of this.#listeners) {
@@ -95,6 +96,29 @@ const SCREEN_CAST = {
 };
 
 describe("Agents", () => {
+  describe("full control", () => {
+    it("shows nothing with no agent in, on a desk that asks", () => {
+      const host = new FakeHost();
+      render(<Agents domicile={sharing(host)} />);
+      host.capture([]);
+
+      expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    });
+
+    it("shows an outlined pill the whole time, with no agent in", async () => {
+      const host = new FakeHost();
+      render(<Agents domicile={sharing(host)} />);
+      host.capture([], { agents_full_control: true });
+      await userEvent.click(
+        await screen.findByRole("button", { name: "Agents: full control" }),
+      );
+
+      expect(
+        await screen.findByText("Agents get full control without asking"),
+      ).toBeInTheDocument();
+    });
+  });
+
   describe("an agent", () => {
     const CLAUDE = {
       app_id: "",
@@ -115,6 +139,21 @@ describe("Agents", () => {
       id: 8,
       kind: "agent",
     };
+
+    it("wears a warning when agents have full control", async () => {
+      const host = new FakeHost();
+      render(<Agents domicile={sharing(host)} />);
+      host.capture([CLAUDE], { agents_full_control: true });
+      await userEvent.click(
+        await screen.findByRole("button", { name: "Claude Code" }),
+      );
+
+      expect(
+        await screen.findByText(
+          "Let in without asking: this desk gives agents full control.",
+        ),
+      ).toBeInTheDocument();
+    });
 
     it("gets a pill of its own, named as it names itself", async () => {
       const host = new FakeHost();
@@ -260,6 +299,26 @@ describe("Agents", () => {
 
       expect(pill).toHaveAttribute("data-paused");
       expect(pill).toHaveTextContent("Claude Code · Paused");
+    });
+
+    it("keeps its full control warning while paused", async () => {
+      const host = new FakeHost();
+      const seats = new FakeDomicileHost();
+      seats.appear("report", { title: "Expense report" });
+      seats.set({ seats: [seat()] });
+      render(<Agents domicile={sharing(host, seats)} />);
+      host.capture([CLAUDE], { agents_full_control: true });
+      const pill = await screen.findByRole("button", { name: "Claude Code" });
+      expect(pill.querySelector("[data-full-control]")).not.toBeNull();
+
+      act(() => {
+        seats.set({
+          seats: [seat({ focused: null, holds: [], taken: ["report"] })],
+        });
+      });
+
+      expect(pill).toHaveAttribute("data-paused");
+      expect(pill.querySelector("[data-full-control]")).not.toBeNull();
     });
 
     it("drops no notice when the user takes a window, which its banner tells", async () => {

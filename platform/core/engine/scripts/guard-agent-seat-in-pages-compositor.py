@@ -29,7 +29,8 @@ import guard_browser_profiles
 # keys are chosen on it, as the compositor chooses them on the desk's, and the
 # engine's own layout engine, headless, is a qwerty stub that refuses it, as a
 # nested engine's holds the host seat's keymap instead. Down and Return are
-# where qwerty has them, for guard-agent-popup.sh's <select>.
+# where qwerty has them, for guard-agent-popup.sh's <select>, as are Control, c
+# and v, for guard-agent-clipboard-in-view.sh.
 KEYMAP = """xkb_keymap {
   xkb_keycodes "guard" {
     minimum = 8;
@@ -38,6 +39,9 @@ KEYMAP = """xkb_keymap {
     <AB05> = 56;
     <DOWN> = 116;
     <RTRN> = 36;
+    <LCTL> = 37;
+    <AB03> = 54;
+    <AB04> = 55;
   };
   xkb_types "guard" {
     virtual_modifiers NumLock;
@@ -46,12 +50,17 @@ KEYMAP = """xkb_keymap {
       level_name[Level1] = "Any";
     };
   };
-  xkb_compatibility "guard" { };
+  xkb_compatibility "guard" {
+    interpret Control_L { action = SetMods(modifiers = Control); };
+  };
   xkb_symbols "guard" {
     key <AC01> { type = "ONE_LEVEL", [ b ] };
     key <AB05> { type = "ONE_LEVEL", [ a ] };
     key <DOWN> { type = "ONE_LEVEL", [ Down ] };
     key <RTRN> { type = "ONE_LEVEL", [ Return ] };
+    key <LCTL> { type = "ONE_LEVEL", [ Control_L ] };
+    key <AB03> { type = "ONE_LEVEL", [ c ] };
+    key <AB04> { type = "ONE_LEVEL", [ v ] };
   };
 };
 """

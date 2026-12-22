@@ -34,6 +34,7 @@ fn access() -> PortalRequest {
 #[test]
 fn a_request_carries_its_kind_beside_an_untyped_body() {
     let written = serde_json::to_string(&HostMessage::PortalRequests {
+        agents_full_control: false,
         items: vec![access()],
         capturing: Vec::new(),
         shortcuts: Vec::new(),
@@ -367,6 +368,7 @@ fn the_answers_to_input_grants_parse() {
 #[test]
 fn the_push_lists_what_is_being_controlled_beside_the_dialogs() {
     let written = serde_json::to_string(&HostMessage::PortalRequests {
+        agents_full_control: false,
         items: Vec::new(),
         capturing: vec![
             Capturing {
@@ -407,6 +409,7 @@ fn a_push_without_sessions_reads_as_none() {
     assert_eq!(
         serde_json::from_str::<HostMessage>(line).expect("it parses"),
         HostMessage::PortalRequests {
+            agents_full_control: false,
             items: Vec::new(),
             capturing: Vec::new(),
             shortcuts: Vec::new(),
@@ -470,6 +473,7 @@ fn a_shortcuts_review_carries_each_proposal_and_the_chords_others_hold() {
 #[test]
 fn bound_shortcuts_ride_beside_the_dialogs_and_are_absent_when_none() {
     let bound = HostMessage::PortalRequests {
+        agents_full_control: false,
         items: Vec::new(),
         capturing: Vec::new(),
         shortcuts: vec![BoundShortcut {
@@ -480,6 +484,7 @@ fn bound_shortcuts_ride_beside_the_dialogs_and_are_absent_when_none() {
         wallpaper: PortalWallpaper::default(),
     };
     let none = HostMessage::PortalRequests {
+        agents_full_control: false,
         items: Vec::new(),
         capturing: Vec::new(),
         shortcuts: Vec::new(),
@@ -582,6 +587,7 @@ fn a_wallpaper_preview_is_allowed_only_as_access() {
 #[test]
 fn the_requests_carry_the_wallpaper_portals_set() {
     let written = serde_json::to_string(&HostMessage::PortalRequests {
+        agents_full_control: false,
         items: vec![],
         capturing: vec![],
         shortcuts: vec![],
@@ -601,6 +607,7 @@ fn the_requests_carry_the_wallpaper_portals_set() {
 #[test]
 fn no_wallpaper_set_is_left_off_the_wire() {
     let written = serde_json::to_string(&HostMessage::PortalRequests {
+        agents_full_control: false,
         items: vec![],
         capturing: vec![],
         shortcuts: vec![],
@@ -1081,6 +1088,7 @@ fn a_frozen_desk_takes_only_its_own_answer_inside_the_frame() {
 fn a_screen_recording_is_listed_with_its_file_and_time() {
     assert_eq!(
         serde_json::to_string(&HostMessage::PortalRequests {
+            agents_full_control: false,
             items: Vec::new(),
             capturing: vec![Capturing {
                 id: 5,

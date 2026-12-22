@@ -1,0 +1,54 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 21 Dec 2026 00:00:00 +0000
+Subject: [PATCH] domicile: a ProduceSkia of a missing image names it and its
+ caller
+
+lyra's log had 68 "Trying to Produce a Skia representation from a
+non-existent mailbox" errors over two days, in bursts of up to 36 within
+a second, with no other line near them. Chromium names neither the
+mailbox nor the caller, so nothing says whether a page, viz or a capture
+asks for an image after it was destroyed. The error now names the
+mailbox, to set against the shared-image stub's "made image" and
+"destroying image" VLOGs (patch 0303), and the first in each process
+prints a stack trace of who asked.
+
+Verified: not built. This repository cannot build Chromium; the engine
+job builds it on `crux`.
+---
+ .../service/shared_image/shared_image_manager.cc   | 14 +++++++++++++-
+ 1 file changed, 13 insertions(+), 1 deletion(-)
+
+diff --git a/gpu/command_buffer/service/shared_image/shared_image_manager.cc b/gpu/command_buffer/service/shared_image/shared_image_manager.cc
+index 14acfa9..2bebf6b 100644
+--- a/gpu/command_buffer/service/shared_image/shared_image_manager.cc
++++ b/gpu/command_buffer/service/shared_image/shared_image_manager.cc
+@@ -13,6 +13,7 @@
+ #include <utility>
+ 
+ #include "base/debug/crash_logging.h"
++#include "base/debug/stack_trace.h"
+ #include "base/debug/dump_without_crashing.h"
+ #include "base/logging.h"
+ #include "base/memory/stack_allocated.h"
+@@ -275,8 +276,19 @@ std::unique_ptr<SkiaImageRepresentation> SharedImageManager::ProduceSkia(
+   AutoLock autolock(this);
+   auto* backing = GetBacking(mailbox);
+   if (!backing) {
++    // Domicile's engine fork: names the mailbox, to set against the stub's
++    // "made image" and "destroying image" lines (patch 0303), and, once per
++    // process, who asked, since Chromium does not say.
++    static bool said_who = false;
+     LOG(ERROR) << "SharedImageManager::ProduceSkia: Trying to Produce a "
+-                  "Skia representation from a non-existent mailbox.";
++                  "Skia representation from a non-existent mailbox "
++               << mailbox.ToDebugString() << ".";
++    if (!said_who) {
++      said_who = true;
++      LOG(ERROR) << "domicile: the first ProduceSkia of a non-existent "
++                    "mailbox came from:\n"
++                 << base::debug::StackTrace(12).ToString();
++    }
+     return nullptr;
+   }
+ 

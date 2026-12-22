@@ -137,7 +137,8 @@ void PointerHiding::Used() {
 void PointerHiding::Restart() {
   if (!settings_.after || buttons_ != 0) {
     if (settings_.after) {
-      VLOG(1) << "domicile: no pause while buttons 0x" << std::hex << buttons_
+      // Each event, so at the each-event level.
+      VLOG(4) << "domicile: no pause while buttons 0x" << std::hex << buttons_
               << " are held";
     }
     pause_.Stop();
@@ -150,8 +151,8 @@ void PointerHiding::Restart() {
 
 void PointerHiding::Hide() {
   // Every time, not once: aura shows the pointer itself on some mouse events
-  // this does not read, such as an enter.
-  VLOG(1) << "domicile: hiding the pointer";
+  // this does not read, such as an enter. Said once per change, though.
+  VLOG(hidden_ ? 4 : 1) << "domicile: hiding the pointer";
   hidden_ = true;
   pointer_->Hide();
 }

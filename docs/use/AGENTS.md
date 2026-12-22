@@ -61,6 +61,12 @@ let it in:
 
 Cancel to keep it out.
 
+On a machine you can't reach to answer, such as a remote one you develop on,
+start the desktop with `domicile --agents-full-control`. Every agent then
+gets full control without asking. The bar shows "Agents: full control" the
+whole time it's on. Stopping any agent turns it off until the desktop
+restarts, and stops every agent it let in.
+
 ## While it works
 
 A violet pill with the agent's name sits in the bar. With several sessions it

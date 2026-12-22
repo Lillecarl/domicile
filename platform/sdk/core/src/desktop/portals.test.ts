@@ -17,6 +17,16 @@ describe("portals", () => {
     expect(portals.capturing).toBeUndefined();
     expect(portals.boundShortcuts).toBeUndefined();
     expect(portals.wallpaper).toBeUndefined();
+    expect(portals.agentsFullControl).toBeUndefined();
+  });
+
+  it("reads whether agents have full control, off unless the push says so", () => {
+    const fake = new FakeDomicileHost();
+    const { portals } = desktop(fake.host);
+    push(fake, {});
+    expect(portals.agentsFullControl).toBe(false);
+    push(fake, { agents_full_control: true });
+    expect(portals.agentsFullControl).toBe(true);
   });
 
   it("reads each part of the latest push", () => {

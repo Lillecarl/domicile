@@ -72,6 +72,9 @@ pub struct Runtime {
     /// so the next one launches again those the crash took. See
     /// `domicile_compositor::launches`.
     pub launches: PathBuf,
+    /// Written when a stop ends `--agents-full-control`, so a compositor
+    /// started after a crash asks too. See [`give_agents_full_control`].
+    pub agents_full_control_ended: PathBuf,
 }
 
 /// The ozone platform that drives the display directly.
@@ -240,6 +243,15 @@ pub fn composite_on_the_cpu(engine: &mut Spawn) {
 pub fn send_frames_in_memory(compositor: &mut Spawn) {
     compositor.args.push("--software-compositing".into());
     compositor.args.push("yes".into());
+}
+
+/// Makes a [`compositor`] let every agent that asks reach the whole desk
+/// without the dialog: `domicile --agents-full-control`, for a desk nobody
+/// can answer it on, until `ended` exists: the first stop of an agent
+/// writes it.
+pub fn give_agents_full_control(compositor: &mut Spawn, ended: &Path) {
+    compositor.args.push("--agents-full-control".into());
+    compositor.args.push(ended.into());
 }
 
 /// Makes an [`engine`] open links for apps, such as `slack:`, as the

@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 
 use domicile_launch::shell_path::{Shell, ShellFiles};
 use domicile_launch::spawn::{
-    composite_on_the_cpu, compositor, engine, let_the_engine_open_links, let_the_engine_take_input,
-    send_frames_in_memory, the_engine_takes_input, Runtime,
+    composite_on_the_cpu, compositor, engine, give_agents_full_control, let_the_engine_open_links,
+    let_the_engine_take_input, send_frames_in_memory, the_engine_takes_input, Runtime,
 };
 
 /// A built shell, split as `shell_path` returns it: the directory the engine
@@ -35,6 +35,7 @@ fn runtime() -> Runtime {
         session: PathBuf::from("/run/d/session.json"),
         electron_entries: PathBuf::from("/run/d/share"),
         launches: PathBuf::from("/run/d/launches.json"),
+        agents_full_control_ended: PathBuf::from("/run/d/agents-full-control-ended"),
     }
 }
 
@@ -1008,6 +1009,29 @@ fn a_compositor_for_an_engine_on_the_cpu_sends_frames_in_memory() {
         .position(|arg| arg == "--software-compositing")
         .expect("the flag is passed");
     assert_eq!(args[at + 1], "yes");
+}
+
+#[test]
+fn a_compositor_gives_agents_full_control_only_when_asked() {
+    let mut spawned = compositor(
+        Path::new("/l/compositor"),
+        Path::new("/l/engine"),
+        Path::new("/l/open-url"),
+        Path::new("/l/data"),
+        &runtime(),
+        None,
+        false,
+        &|_| None,
+    );
+    assert!(!args_of(&spawned).contains(&"--agents-full-control".to_string()));
+    give_agents_full_control(&mut spawned, Path::new("/run/d/agents-full-control-ended"));
+
+    let args = args_of(&spawned);
+    let at = args
+        .iter()
+        .position(|arg| arg == "--agents-full-control")
+        .expect("the flag is passed");
+    assert_eq!(args[at + 1], "/run/d/agents-full-control-ended");
 }
 
 #[test]

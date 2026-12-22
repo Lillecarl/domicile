@@ -395,3 +395,24 @@ fn electron_entries_are_written_only_where_the_command_line_says() {
         Some(Path::new("/run/domicile/share"))
     );
 }
+
+/// Agents ask unless the launcher names where a stop notes the end of
+/// `--agents-full-control`.
+#[test]
+fn agents_full_control_names_the_file_a_stop_writes() {
+    assert_eq!(parse(the_required_two()).unwrap().agents_full_control, None);
+    let parsed = parse([
+        "--chrome-socket",
+        "/run/chrome.sock",
+        "--session",
+        "/run/session.json",
+        "--agents-full-control",
+        "/run/agents-full-control-ended",
+    ])
+    .expect("all of them are there");
+
+    assert_eq!(
+        parsed.agents_full_control,
+        Some(PathBuf::from("/run/agents-full-control-ended"))
+    );
+}

@@ -112,6 +112,28 @@ page waits on it, and `browser_choose_files` answers it with absolute paths
 or cancels it. The user's own press or key in that page sends its next
 chooser to the shell again.
 
+### Full control without asking
+
+A desk nobody can answer the dialog on, such as a remote machine a developer
+works on, starts with `domicile --agents-full-control`
+([CLI.md](CLI.md#domicile-shell)). Every agent that asks is then let in with
+full control, as a remembered one is, though none is remembered for it.
+
+- Only the command line that starts the desk sets it. No config key,
+  `domicile` command, MCP tool or agent can turn it on.
+- The launcher warns on the terminal or in the journal, and the compositor
+  logs each agent it lets in this way.
+- The shell is told with the portal requests (`agents_full_control`;
+  `domicile.portals.agentsFullControl` in the SDK). Manganese's bar shows an
+  outlined "Agents: full control" pill the whole time, and the violet pill
+  wears a warning while one is in, paused or not.
+- The first stop of any agent ends it for the rest of the run: every agent
+  asks again, under any name, since an agent names itself. Agents it let in
+  are stopped too, since the user never let them in. A compositor
+  restarted after a crash asks too (the stop writes a file in the runtime
+  directory). On a desk nobody answers, agents stay out until the desk
+  restarts.
+
 ### Agents that sign in
 
 An agent that connects to a URL, rather than running `domicile mcp` itself,

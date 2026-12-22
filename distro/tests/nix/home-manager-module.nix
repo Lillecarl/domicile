@@ -209,6 +209,8 @@ pkgs.runCommand "home-manager-module-evaluates" { nativeBuildInputs = [ pkgs.jq 
   # `--config`'s path is not a shell, so the configured shell is
   # still appended.
   saw "--config /tmp/x ${self.packages.${system}.simple}/shell.js" --config /tmp/x
+  # Nor is `--agents-full-control`.
+  saw "--agents-full-control ${self.packages.${system}.simple}/shell.js" --agents-full-control
 
   # `open` takes an address, so nothing is appended.
   saw "open https://example.com" open https://example.com

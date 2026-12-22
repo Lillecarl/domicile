@@ -201,7 +201,8 @@ an agent's apart:
 - A page an agent seat last pressed or keyed in, by DevTools or at a desk
   position, copies to and pastes from that seat's own in-memory clipboard
   (`AgentClipboards`, patch 0289). The user's press or key there gives the
-  page back the desktop's.
+  page back the desktop's. An Electron app's view is a page of its own, apart
+  from its window's.
 - `domicile mcp` sends its input methods with `devtools --agent <session>`,
   so the engine knows the seat. DevTools sent with no seat (`domicile
   devtools` by hand) copies to the desktop's.

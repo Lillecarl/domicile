@@ -739,6 +739,7 @@ export const portalWallpaperSchema = z.object({
  * [`PortalAnswer::Released`] when it is let go.
  */
 export const portalRequestsLineSchema = z.object({
+  agents_full_control: z.boolean().optional(),
   capturing: z.array(capturingSchema).prefault([]),
   items: z.array(portalRequestSchema),
   shortcuts: z.array(boundShortcutSchema).optional(),

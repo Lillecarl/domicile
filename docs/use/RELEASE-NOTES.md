@@ -172,7 +172,9 @@ Every change to Domicile passes an automatic security gate that refuses code rea
 - `domicile logs` no longer fills with two harmless engine messages, one of them logged many times a second during video calls.
 - `domicile logs` no longer shows a few more harmless engine messages, such as a site whose secure connection failed.
 - `domicile logs` no longer shows an error when you cancel a screenshot, or when your computer has no Wi-Fi Direct for casting.
+- Ads, players and other parts of a page that come from another site flash white less often as they change or close.
 - `domicile set-log-level debug` no longer floods `domicile logs` with Chromium's own debug lines, and a screenshot copied by a key binding no longer adds a line.
+- `domicile logs` no longer shows errors from a video call's connection dropping after a resume, or from a thread priority request for a thread that already ended.
 
 Special thanks to: [ploug](https://github.com/ploug), [mecattaf](https://github.com/mecattaf) & [Lillecarl](https://github.com/Lillecarl)
 
@@ -190,7 +192,7 @@ Slack, Element, Claude and other Electron apps run on the desktop's browser, wit
 
 ### Let agents use your desktop
 
-Claude Code, claude.ai, ChatGPT and other agents can use your desktop: full control, which warns plainly that it hands the agent your computer, or only the windows you pick. One pill in the bar lists every agent at work, and you can stop any of them at any time. An agent can also leave on its own when it's done.
+Claude Code, claude.ai, ChatGPT and other agents can use your desktop: full control, which warns plainly that it hands the agent your computer, or only the windows you pick. One pill in the bar lists every agent at work, and you can stop any of them at any time. On a remote machine you can't answer the dialog on, `domicile --agents-full-control` lets agents in without asking, and the bar says so the whole time. An agent can also leave on its own when it's done.
 
 [How to set it up](AGENTS.md)
 

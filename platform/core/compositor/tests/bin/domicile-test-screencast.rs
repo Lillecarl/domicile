@@ -282,7 +282,10 @@ fn capturing(chrome: &mut Chrome, wanted: impl Fn(&[Capturing]) -> bool) -> Resu
 fn next_push(chrome: &mut Chrome) -> Result<(Vec<PortalRequest>, Vec<Capturing>), String> {
     match chrome.wait_for(|message| matches!(message, HostMessage::PortalRequests { .. })) {
         Ok(HostMessage::PortalRequests {
-            items, capturing, ..
+            agents_full_control: false,
+            items,
+            capturing,
+            ..
         }) => Ok((items, capturing)),
         Ok(_) => unreachable!("matched above"),
         Err(why) => Err(format!("the portal state never came: {why}")),

@@ -51,6 +51,12 @@ pub struct Arguments {
     /// config's `electron.apps` get the desktop entries that run them on the
     /// engine. `None` writes none. See `domicile_host::electron_entries`.
     pub electron_entries: Option<PathBuf>,
+    /// `domicile --agents-full-control`: every agent that asks is let reach
+    /// the whole desk without the dialog, unless this file exists. The first
+    /// stop of an agent writes it, so the compositor that replaces this one
+    /// after a crash asks too. Only the launcher sets it, from the command
+    /// line that started the desk. `None` always asks.
+    pub agents_full_control: Option<PathBuf>,
 }
 
 /// A command line the compositor will not run.
@@ -88,6 +94,7 @@ pub fn arguments(args: impl IntoIterator<Item = OsString>) -> Result<Arguments, 
     let mut pam_confdir = None;
     let mut launches = None;
     let mut electron_entries = None;
+    let mut agents_full_control = None;
 
     let mut args = args.into_iter();
     let mut seen = Vec::new();
@@ -113,6 +120,7 @@ pub fn arguments(args: impl IntoIterator<Item = OsString>) -> Result<Arguments, 
             PAM_CONFDIR => &mut pam_confdir,
             LAUNCHES => &mut launches,
             ELECTRON_ENTRIES => &mut electron_entries,
+            AGENTS_FULL_CONTROL => &mut agents_full_control,
             _ => return Err(ArgumentError::Unknown { argument: flag }),
         };
         let value = match joined {
@@ -157,6 +165,7 @@ pub fn arguments(args: impl IntoIterator<Item = OsString>) -> Result<Arguments, 
         pam_confdir: pam_confdir.map(PathBuf::from),
         launches: launches.map(PathBuf::from),
         electron_entries: electron_entries.map(PathBuf::from),
+        agents_full_control: agents_full_control.map(PathBuf::from),
     })
 }
 
@@ -171,6 +180,7 @@ const ENGINE_TAKES_INPUT: &str = "--engine-takes-input";
 const PAM_CONFDIR: &str = "--pam-confdir";
 const LAUNCHES: &str = "--launches";
 const ELECTRON_ENTRIES: &str = "--electron-entries";
+const AGENTS_FULL_CONTROL: &str = "--agents-full-control";
 
 /// Parses the `yes` or `no` given to `--expect-a-page`.
 ///

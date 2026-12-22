@@ -1,0 +1,46 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 21 Dec 2026 00:00:00 +0000
+Subject: [PATCH] domicile: a page's WebRTC TCP socket that the network drops
+ is a warning
+
+After a resume, a page's WebRTC TCP connection reads ENETUNREACH (-101)
+until the network is back. The network service logged that, and that the
+socket was destroyed, as LOG(ERROR), so each call left four errors in the
+desktop's log, though the page is told the socket failed and reconnects.
+They are LOG(WARNING), shown once `domicile set-log-level` asks for them.
+See docs/guidelines/LOGGING.md.
+
+Verified: not built. This repository cannot build Chromium; the engine
+job builds it on `crux`.
+---
+ services/network/p2p/socket_tcp.cc | 9 +++++++--
+ 1 file changed, 7 insertions(+), 2 deletions(-)
+
+diff --git a/services/network/p2p/socket_tcp.cc b/services/network/p2p/socket_tcp.cc
+index 22ffad4..324f120 100644
+--- a/services/network/p2p/socket_tcp.cc
++++ b/services/network/p2p/socket_tcp.cc
+@@ -295,7 +295,9 @@ bool P2PSocketTcpBase::DoRead() {
+ 
+ void P2PSocketTcpBase::OnRead(int result) {
+   if (!HandleReadResult(result)) {
+-    LOG(ERROR) << "OnRead/HandleReadResult reports socket destroyed";
++    // Domicile's engine fork: a warning, not an error. HandleReadResult has
++    // said why, and the page is told the socket failed.
++    LOG(WARNING) << "OnRead/HandleReadResult reports socket destroyed";
+     return;
+   }
+   if (!DoRead()) {
+@@ -411,7 +413,10 @@ bool P2PSocketTcpBase::HandleWriteResult(int result) {
+ 
+ bool P2PSocketTcpBase::HandleReadResult(int result) {
+   if (result < 0) {
+-    LOG(ERROR) << "Error when reading from TCP socket: " << result;
++    // Domicile's engine fork: a warning, not an error. A page's WebRTC TCP
++    // connection fails whenever the network goes, as after a resume, and the
++    // page is told (OnError) and reconnects.
++    LOG(WARNING) << "Error when reading from TCP socket: " << result;
+     OnError();
+     return false;
+   } else if (result == 0) {

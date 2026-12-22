@@ -330,6 +330,7 @@
         "scripts/guard-extension-tab-partition.js": 1,
         "scripts/guard-extension-tray-extension/popup.js": 1,
         "scripts/guard-extension-tray.js": 1,
+        "scripts/guard-iframe-renderer-lingers.js": 1,
         "scripts/guard-notification-site-icon.js": 1,
         "scripts/guard-notification-window.js": 1,
         "scripts/guard-pdf-after-hiding.js": 1,

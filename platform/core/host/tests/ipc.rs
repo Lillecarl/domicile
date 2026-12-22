@@ -615,6 +615,7 @@ fn the_portal_requests_ride_with_the_handshake() {
     assert_eq!(
         told,
         Some(HostMessage::PortalRequests {
+            agents_full_control: false,
             items: vec![request.clone()],
             capturing: Vec::new(),
             shortcuts: Vec::new(),
@@ -644,6 +645,7 @@ fn the_portal_requests_ride_with_the_handshake() {
     }));
 
     assert!(out.contains(&HostMessage::PortalRequests {
+        agents_full_control: false,
         items: vec![request],
         capturing: vec![remote],
         shortcuts: Vec::new(),
@@ -665,6 +667,7 @@ fn bound_shortcuts_ride_with_the_dialogs_and_the_handshake() {
         chord: "Ctrl+Alt+t".into(),
     };
     let expected = HostMessage::PortalRequests {
+        agents_full_control: false,
         items: Vec::new(),
         capturing: Vec::new(),
         shortcuts: vec![bound.clone()],
@@ -716,6 +719,7 @@ fn a_portal_wallpaper_rides_with_the_requests() {
         lockscreen: None,
     };
     let told = HostMessage::PortalRequests {
+        agents_full_control: false,
         items: Vec::new(),
         capturing: Vec::new(),
         shortcuts: Vec::new(),
@@ -778,4 +782,27 @@ fn the_configs_appearance_rides_with_the_handshake() {
     }));
 
     assert!(out.contains(&HostMessage::Appearance(appearance)));
+}
+
+#[test]
+fn agents_full_control_ending_is_told_on_its_own() {
+    let mut session = Session::new();
+    let desktop = &mut session.host_mut().desktop;
+    assert_eq!(
+        desktop.set_agents_full_control(true),
+        None,
+        "nothing is told before the portal requests are set"
+    );
+    desktop.set_portal_requests(Vec::new(), Vec::new());
+    assert_eq!(desktop.set_agents_full_control(true), None, "unchanged");
+    assert_eq!(
+        desktop.set_agents_full_control(false),
+        Some(HostMessage::PortalRequests {
+            agents_full_control: false,
+            items: Vec::new(),
+            capturing: Vec::new(),
+            shortcuts: Vec::new(),
+            wallpaper: PortalWallpaper::default(),
+        })
+    );
 }

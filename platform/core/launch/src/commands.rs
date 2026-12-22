@@ -115,6 +115,7 @@ pub const RUN: Command = Command {
             title: "Options",
             entries: &[
                 ("--config <file>", "Run with this config"),
+                ("--agents-full-control", "Let every agent in, unasked"),
                 ("--json", "Print JSON for scripts"),
                 ("-h, --help", "Print help, or a command's help"),
                 ("--version", "Print the version, commit and engine"),

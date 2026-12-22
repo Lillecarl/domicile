@@ -1,0 +1,48 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 21 Dec 2026 00:00:00 +0000
+Subject: [PATCH] domicile: a shell's browser window names no window to
+ extensions
+
+On a desk the desk is chrome.windows' window, but the shell's browser
+window still had Chrome's window controller, visible to every
+extension. Its activation at startup reached windows.onFocusChanged
+with its id. Bitwarden keeps that id and skips tabs.onUpdated for tabs
+of any other window, so it refreshed a page's logins only on
+tabs.onActivated, before the page had a URL. A new page offered no
+logins until focus left it and came back.
+
+Hide every browser window from the tabs API on a desk. Its activation
+now sends WINDOW_ID_NONE, which Bitwarden ignores, and windows.onCreated
+and onRemoved skip it. guard-extension-focus-names-desk.sh checks it.
+---
+ .../extensions/browser_extension_window_controller.cc    | 9 +++++++++
+ 1 file changed, 9 insertions(+)
+
+diff --git a/chrome/browser/extensions/browser_extension_window_controller.cc b/chrome/browser/extensions/browser_extension_window_controller.cc
+index f035053..430e755 100644
+--- a/chrome/browser/extensions/browser_extension_window_controller.cc
++++ b/chrome/browser/extensions/browser_extension_window_controller.cc
+@@ -11,6 +11,7 @@
+ #include "base/feature_list.h"
+ #include "base/notimplemented.h"
+ #include "base/strings/stringprintf.h"
++#include "chrome/browser/extensions/domicile_desk_hooks.h"
+ #include "chrome/browser/extensions/extension_tab_util.h"
+ #include "chrome/browser/extensions/window_controller_list.h"
+ #include "chrome/browser/profiles/profile.h"
+@@ -194,6 +195,14 @@ bool BrowserExtensionWindowController::IsVisibleToTabsAPIForExtension(
+     return false;
+   }
+ 
++  // Domicile's engine fork: on a desk, the desk is the window, and a browser
++  // window shows a shell. Hidden, its activation names no window to
++  // windows.onFocusChanged. Named, it made Bitwarden take the shell for the
++  // focused window and skip every desk tab's tabs.onUpdated.
++  if (domicile_desk::WindowFor(profile()) != nullptr) {
++    return false;
++  }
++
+   return (window_type_ != api::tabs::WindowType::kDevtools) ||
+          allow_dev_tools_windows;
+ }

@@ -67,6 +67,7 @@ TOGETHER=(
   guard-webview-slide-screen-rects
   guard-extension-page
   guard-webview-crash
+  guard-iframe-renderer-lingers
   guard-webview-escape
   guard-webview-hidden-theme
   guard-webview-survives-load-shell
@@ -103,6 +104,8 @@ TOGETHER=(
   guard-agent-popup-unseen
   guard-agent-hidden-window
   guard-agent-clipboard
+  guard-agent-clipboard-in-view
+  guard-agent-clipboard-in-view-seat
   guard-shell-local-network
   guard-webview-notifications
   guard-webview-find
@@ -118,6 +121,7 @@ TOGETHER=(
   guard-webview-external-app
   guard-webview-active-tab
   guard-click-activates-tab
+  guard-extension-focus-names-desk
   guard-profile-routing
   guard-reopen-closed
   guard-app-module
@@ -217,6 +221,7 @@ LAST=(
 ONCE=(
   node-runs-on-the-engine
   native-modules-load-on-the-engine
+  guard-agent-clipboard-in-view
   guard-agent-devtools-shell
   guard-agent-private-areas
   guard-asks-promise
@@ -325,6 +330,8 @@ one() { # name, args...
       engine_guard_and_control_under_wayland guard-shell.sh manganese ;;
     guard-agent-popup-unseen)
       UNSEEN=1 engine_guard_and_control guard-agent-popup.sh ;;
+    guard-agent-clipboard-in-view-seat)
+      SEAT=1 engine_guard guard-agent-clipboard-in-view.sh ;;
     *)
       if listed "$name" "${ONCE[@]}" && listed "$name" "${UNDER_WAYLAND[@]}"; then
         engine_guard_under_wayland "$name.sh"

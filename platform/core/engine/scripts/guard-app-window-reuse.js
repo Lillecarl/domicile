@@ -62,7 +62,7 @@ export const HostShell = (_root, desktop) => {
       last = line;
       say(line);
     }
-    // Once its page has its title, so it has loaded its items.
+    // Once its page has its title, which a script after its items sets.
     if (!counted && chat[0]?.title === "chat") {
       counted = true;
       desktop.countBrowserWindowMatches(chat[0].id, "p.item").then(

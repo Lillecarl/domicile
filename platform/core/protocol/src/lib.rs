@@ -1492,6 +1492,11 @@ pub enum HostMessage {
         /// shell to draw.
         #[serde(default, skip_serializing_if = "PortalWallpaper::is_unset")]
         wallpaper: PortalWallpaper,
+        /// The desk was started with `domicile --agents-full-control`: every
+        /// agent that asks reaches the whole desk without the dialog. The
+        /// shell shows it the whole time, so it is never on unseen.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        agents_full_control: bool,
     },
 }
 

@@ -160,6 +160,28 @@ export const watchPortalWallpaper = (
   };
 };
 
+/**
+ * Call `listener` with whether the desk was started with
+ * `domicile --agents-full-control`, which lets every agent reach the whole
+ * desk without asking, on each push. Returns a function that stops
+ * listening.
+ */
+export const watchAgentsFullControl = (
+  host: PortalHost,
+  listener: (fullControl: boolean) => void,
+): (() => void) => {
+  const heard = (event: MessageEvent<string>) => {
+    const { agents_full_control } = requestsSchema.parse(
+      JSON.parse(event.data),
+    );
+    listener(agents_full_control === true);
+  };
+  host.addEventListener("portalrequests", heard);
+  return () => {
+    host.removeEventListener("portalrequests", heard);
+  };
+};
+
 /** Answer request `id`. The first answer to reach the compositor wins. */
 export const answerPortalRequest = (
   host: PortalHost,

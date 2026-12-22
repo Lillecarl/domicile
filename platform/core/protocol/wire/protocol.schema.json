@@ -5671,6 +5671,10 @@
           "description": "Every portal dialog not yet answered, oldest first.\n\nThe compositor is the `xdg-desktop-portal` backend; see\n`docs/PORTALS.md`. Pushed as the full list on any change\nand on connect, so a reloaded page still sees a pending dialog. The\nshell answers with [`ChromeMessage::AnswerPortalRequest`].\n\n`capturing` lists the sessions that record the screen or control or\ncapture input, so the shell can show each one and stop it with\n[`PortalAnswer::Stop`].\n`shortcuts` lists the chords applications hold through the\nGlobalShortcuts portal. The shell grabs each and sends\n[`PortalAnswer::Pressed`] under its id when it fires, and\n[`PortalAnswer::Released`] when it is let go.",
           "type": "object",
           "properties": {
+            "agents_full_control": {
+              "description": "The desk was started with `domicile --agents-full-control`: every\nagent that asks reaches the whole desk without the dialog. The\nshell shows it the whole time, so it is never on unseen.",
+              "type": "boolean"
+            },
             "capturing": {
               "type": "array",
               "default": [],

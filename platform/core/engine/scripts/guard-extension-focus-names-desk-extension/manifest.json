@@ -1,0 +1,13 @@
+{
+  "action": {
+    "default_title": "Domicile extension-focus-names-desk guard"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "description": "Follows Bitwarden's rules for which window is focused and which page loads it hears, for guard-extension-focus-names-desk.sh.",
+  "manifest_version": 3,
+  "name": "Domicile extension-focus-names-desk guard",
+  "permissions": ["tabs"],
+  "version": "1"
+}

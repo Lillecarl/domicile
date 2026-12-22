@@ -15,7 +15,6 @@
 #include "dbus/bus.h"
 #include "dbus/message.h"
 #include "dbus/object_path.h"
-#include "dbus/object_proxy.h"
 
 namespace domicile {
 
@@ -56,9 +55,14 @@ class RtkitThread {
     }
     std::unique_ptr<dbus::MethodCall> raise =
         RtkitRaise(process_id, thread_id, nice);
-    auto answer =
-        bus_->GetObjectProxy(kRtkit, dbus::ObjectPath(kRtkitPath))
-            ->CallMethodAndBlock(raise.get(), kTimeoutMs);
+    // Sent on the bus, not through an ObjectProxy, which logs every refusal
+    // as an error: rtkit refuses a thread that already ended with "No such
+    // file or directory", and the lines below say the rest.
+    if (!bus_->Connect() || !raise->SetDestination(kRtkit) ||
+        !raise->SetPath(dbus::ObjectPath(kRtkitPath))) {
+      return;
+    }
+    auto answer = bus_->SendWithReplyAndBlock(raise->raw_message(), kTimeoutMs);
     if (answer.has_value()) {
       return;
     }

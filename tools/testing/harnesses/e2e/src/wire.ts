@@ -3308,6 +3308,7 @@ export const hostMessageSchema = z.union([
     type: z.literal("system_end"),
   }),
   z.object({
+    agents_full_control: z.boolean().optional(),
     capturing: z.array(capturingSchema).prefault([]),
     items: z.array(portalRequestSchema),
     shortcuts: z.array(boundShortcutSchema).optional(),

@@ -211,14 +211,24 @@ struct Landed {
   std::string window;
 };
 
-// Notes who last pressed or keyed in browser window `window`'s page: agent
-// seat `agent`, or a person for nullopt. A file request the page makes next
-// goes to the agent only if an agent did, and its copies and pastes use that
-// agent's clipboard. See WebViewGuest::NoteAgentInput.
-void NoteInputIn(const std::string& window, std::optional<std::string> agent) {
-  content::WebContents* page = BrowserWindowContents(window);
-  WebViewGuest* guest =
-      page == nullptr ? nullptr : WebViewGuest::FromWebContents(page);
+// The guest `page` is in, walking out of inner pages such as the PDF viewer.
+WebViewGuest* GuestAround(content::WebContents* page) {
+  WebViewGuest* guest = nullptr;
+  for (content::WebContents* at = page; at != nullptr && guest == nullptr;
+       at = at->GetOuterWebContents()) {
+    guest = WebViewGuest::FromWebContents(at);
+  }
+  return guest;
+}
+
+// Notes who last pressed or keyed in `page`, which is null for input that
+// reached none: agent seat `agent`, or a person for nullopt. A file request the
+// page makes next goes to the agent only if an agent did, and its copies and
+// pastes use that agent's clipboard. Takes a page because an Electron app's
+// view has its own guest but its window's id (BrowserWindowOfPage). See
+// WebViewGuest::NoteAgentInput.
+void NoteInputIn(content::WebContents* page, std::optional<std::string> agent) {
+  WebViewGuest* guest = GuestAround(page);
   if (guest == nullptr) {
     return;
   }
@@ -268,8 +278,8 @@ class AgentSeatsInPages : public ui::EventObserver {
   // content's clipboard chooser: a frame in a browser window's page that an
   // agent seat last drove copies to and pastes from that seat's clipboard.
   ui::Clipboard* ClipboardFor(content::RenderFrameHost& frame) {
-    WebViewGuest* guest = WebViewGuest::FromWebContents(
-        content::WebContents::FromRenderFrameHost(&frame));
+    WebViewGuest* guest =
+        GuestAround(content::WebContents::FromRenderFrameHost(&frame));
     return guest == nullptr
                ? nullptr
                : clipboards_.ForPage(guest->agent_seat_driving());
@@ -416,17 +426,20 @@ class AgentSeatsInPages : public ui::EventObserver {
     return std::nullopt;
   }
 
-  // The browser window under the user's pointer, if any.
-  std::string UsersPointerWindow() {
+  // The browser window's page under the user's pointer, or null.
+  content::WebContents* UsersPointerPage() {
     content::WebContents* shell = DeskShellContents();
     if (shell == nullptr || !users_pointer_) {
-      return std::string();
+      return nullptr;
     }
     std::optional<content::DomicileWidgetAt> found =
         content::DomicileWidgetAtPoint(shell, *users_pointer_);
-    content::WebContents* page =
-        found ? WindowPageOf(found->widget, shell) : nullptr;
-    return page ? BrowserWindowOfPage(page) : std::string();
+    return found ? WindowPageOf(found->widget, shell) : nullptr;
+  }
+
+  // The browser window under the user's pointer, or empty.
+  std::string UsersPointerWindow() {
+    return BrowserWindowOfPage(UsersPointerPage());
   }
 
   // The modifiers the seat holds, as ui::EventFlags.
@@ -616,7 +629,7 @@ class AgentSeatsInPages : public ui::EventObserver {
     if (page != nullptr) {
       TypeIn(seat, page, window);
     }
-    NoteInputIn(window, input.seat);
+    NoteInputIn(WindowPageOf(widget, DeskShellContents()), input.seat);
     SendMouse(widget, blink::WebInputEvent::Type::kMouseDown, in_widget,
               button, seat.clicks, Modifiers(seat));
     return Window(window);
@@ -679,7 +692,7 @@ class AgentSeatsInPages : public ui::EventObserver {
       return {};
     }
     if (input.pressed) {
-      NoteInputIn(seat.typing_window, input.seat);
+      NoteInputIn(page, input.seat);
     }
     SendKey(page, input.code, input.pressed, Flags(seat));
     return Window(seat.typing_window);
@@ -928,11 +941,11 @@ class AgentSeatsInPages : public ui::EventObserver {
     switch (event.type()) {
       case ui::EventType::kMousePressed:
       case ui::EventType::kTouchPressed: {
-        // The user's own press takes the window's file requests back from
-        // any agent, whether or not an agent seat is here now.
-        const std::string window = UsersPointerWindow();
-        NoteInputIn(window, std::nullopt);
-        PersonUsed(PersonInput::kPressed, window);
+        // The user's own press takes the page's file requests and clipboard
+        // back from any agent, whether or not an agent seat is here now.
+        content::WebContents* page = UsersPointerPage();
+        NoteInputIn(page, std::nullopt);
+        PersonUsed(PersonInput::kPressed, BrowserWindowOfPage(page));
         return;
       }
       case ui::EventType::kMouseMoved:
@@ -947,7 +960,7 @@ class AgentSeatsInPages : public ui::EventObserver {
         content::WebContents* shell = DeskShellContents();
         content::WebContents* users = content::DomicileUsersFocusedPage(shell);
         if (users != nullptr && users != shell) {
-          NoteInputIn(BrowserWindowOfPage(users), std::nullopt);
+          NoteInputIn(users, std::nullopt);
         }
         return;
       }

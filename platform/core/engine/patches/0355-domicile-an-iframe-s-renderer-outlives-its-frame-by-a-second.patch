@@ -1,0 +1,69 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 22 Dec 2026 00:00:00 +0000
+Subject: [PATCH] domicile: an iframe's renderer outlives its frame by a second
+
+On Linux, Chromium ends a cross-site iframe's renderer as soon as the
+iframe navigates to another site or is removed. The images its last frame
+shows go with it, and viz may draw that frame again before the page's next
+one lands. It then draws the iframe white for a frame or a few, and logs
+"ProduceSkia: Trying to Produce a Skia representation from a non-existent
+mailbox" once an image and frame (cprussin/domicile#3445).
+
+Upstream keeps a removed subframe's renderer for ten seconds on macOS and
+Windows, to use it again, and never on Linux. Here it stays one second,
+whether the subframe was removed or navigated.
+
+A renderer that still runs may drop a frame's images as it closes the
+frame's compositor, before viz drew them once, so the line can still
+appear, less often.
+
+Verified: not built. scripts/guard-iframe-renderer-lingers.sh times both
+exits.
+---
+ .../renderer_host/render_frame_host_impl.cc    | 18 +++++++++++++++++-
+ 1 file changed, 17 insertions(+), 1 deletion(-)
+
+diff --git a/content/browser/renderer_host/render_frame_host_impl.cc b/content/browser/renderer_host/render_frame_host_impl.cc
+index 2ce59fe..cbeebbf 100644
+--- a/content/browser/renderer_host/render_frame_host_impl.cc
++++ b/content/browser/renderer_host/render_frame_host_impl.cc
+@@ -502,6 +502,12 @@ static_assert(kSubframeProcessShutdownDelay + kUnloadTimeout <
+               "keepalive timeout. This has security implications, see "
+               "https://crbug.com/1177674.");
+ 
++// Domicile's engine fork: how long a subframe's renderer outlives its frame on
++// Linux, where upstream ends it at once. The images the frame's last
++// CompositorFrame shows go with their renderer, and viz may draw that frame
++// again before the embedder's next one lands: it then draws it white.
++constexpr base::TimeDelta kSubframeRendererLinger = base::Seconds(1);
++
+ #if BUILDFLAG(IS_ANDROID)
+ const void* const kRenderFrameHostAndroidKey = &kRenderFrameHostAndroidKey;
+ #endif  // BUILDFLAG(IS_ANDROID)
+@@ -888,7 +894,8 @@ base::TimeDelta GetSubframeProcessShutdownDelay(
+     base::MemoryLimit memory_limit) {
+   static constexpr base::TimeDelta kZeroDelay;
+   if (!RenderProcessHostImpl::ShouldDelayProcessShutdown()) {
+-    return kZeroDelay;
++    // Domicile's engine fork: see the constant.
++    return kSubframeRendererLinger;
+   }
+ 
+   // Don't delay process shutdown under memory pressure. Does not cancel
+@@ -7279,6 +7286,15 @@ void RenderFrameHostImpl::Unload(RenderFrameProxyHost* proxy, bool is_loading) {
+   if (proxy) {
+     SetLifecycleState(LifecycleStateImpl::kRunningUnloadHandlers);
+     if (IsRenderFrameLive()) {
++      // Domicile's engine fork: a subframe that navigated to another renderer
++      // leaves its last frame on screen too, as one DeleteRenderFrame removes.
++      if (!is_main_frame()) {
++        std::ignore = GetProcess()
++                          ->DelayProcessShutdown(kSubframeRendererLinger,
++                                                 base::TimeDelta(),
++                                                 site_instance_->GetSiteInfo())
++                          .Release();
++      }
+       GetMojomFrameInRenderer()->Unload(
+           is_loading,
+           proxy->frame_tree_node()->current_replication_state().Clone(),

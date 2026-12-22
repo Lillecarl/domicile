@@ -20,6 +20,7 @@ import {
   pauseRecording,
   resumeRecording,
   stopCapturing,
+  watchAgentsFullControl,
   watchBoundShortcuts,
   watchCapturing,
   watchPortalRequests,
@@ -44,6 +45,12 @@ export type Portals = {
   readonly boundShortcuts: readonly BoundShortcut[] | undefined;
   /** The pictures applications set through the Wallpaper portal. */
   readonly wallpaper: PortalWallpaper | undefined;
+  /**
+   * Whether the desk was started with `domicile --agents-full-control`:
+   * every agent that asks reaches the whole desk without the dialog. A shell
+   * shows it the whole time it is on.
+   */
+  readonly agentsFullControl: boolean | undefined;
   /** Answer request `id`. The first answer to reach the compositor wins. */
   answer: (id: number, answer: PortalAnswer) => void;
   /** End capturing session `id`. */
@@ -93,6 +100,7 @@ export const portals = (
     capturing?: readonly Capturing[];
     boundShortcuts?: readonly BoundShortcut[];
     wallpaper?: PortalWallpaper;
+    agentsFullControl?: boolean;
   } = {};
   watchPortalRequests(host, (requests) => {
     latest.requests = requests;
@@ -106,8 +114,14 @@ export const portals = (
   watchPortalWallpaper(host, (wallpaper) => {
     latest.wallpaper = wallpaper;
   });
+  watchAgentsFullControl(host, (agentsFullControl) => {
+    latest.agentsFullControl = agentsFullControl;
+  });
   return {
     agents: () => calls.agents(),
+    get agentsFullControl() {
+      return latest.agentsFullControl;
+    },
     answer: (id, answer) => {
       answerPortalRequest(host, id, answer);
     },

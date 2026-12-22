@@ -24,7 +24,8 @@ fn a_shell_is_the_whole_command_line() {
         run(&["./my-desktop/dist/shell.js"]).unwrap(),
         Invocation::Run {
             config: None,
-            shell: Some("./my-desktop/dist/shell.js".to_string())
+            shell: Some("./my-desktop/dist/shell.js".to_string()),
+            agents_full_control: false,
         }
     );
 }
@@ -36,7 +37,8 @@ fn nothing_at_all_is_the_shell_the_config_names() {
         run(&[]),
         Ok(Invocation::Run {
             config: None,
-            shell: None
+            shell: None,
+            agents_full_control: false,
         })
     );
 }
@@ -1127,7 +1129,8 @@ fn a_shell_whose_name_is_a_verb_is_still_reachable_as_a_path() {
         run(&["./which-shell"]).unwrap(),
         Invocation::Run {
             config: None,
-            shell: Some("./which-shell".to_string())
+            shell: Some("./which-shell".to_string()),
+            agents_full_control: false,
         }
     );
 }
@@ -1139,7 +1142,8 @@ fn a_config_is_the_other_half_of_a_run() {
         run(&["./dist/shell.js", "--config", "/etc/domicile/desk.json"]).unwrap(),
         Invocation::Run {
             config: Some(PathBuf::from("/etc/domicile/desk.json")),
-            shell: Some("./dist/shell.js".to_string())
+            shell: Some("./dist/shell.js".to_string()),
+            agents_full_control: false,
         }
     );
 }
@@ -1151,7 +1155,8 @@ fn the_config_may_come_before_the_shell() {
         run(&["--config", "/etc/domicile/desk.json", "./dist/shell.js"]).unwrap(),
         Invocation::Run {
             config: Some(PathBuf::from("/etc/domicile/desk.json")),
-            shell: Some("./dist/shell.js".to_string())
+            shell: Some("./dist/shell.js".to_string()),
+            agents_full_control: false,
         }
     );
 }
@@ -1184,12 +1189,38 @@ fn two_configs_are_refused_and_the_second_is_named() {
 }
 
 #[test]
+fn agents_full_control_is_a_run_flag_before_or_after_the_shell() {
+    for args in [
+        &["--agents-full-control", "./dist/shell.js"][..],
+        &["./dist/shell.js", "--agents-full-control"][..],
+    ] {
+        assert_eq!(
+            run(args).unwrap(),
+            Invocation::Run {
+                config: None,
+                shell: Some("./dist/shell.js".to_string()),
+                agents_full_control: true,
+            }
+        );
+    }
+    assert_eq!(
+        run(&["--agents-full-control"]),
+        Ok(Invocation::Run {
+            config: None,
+            shell: None,
+            agents_full_control: true,
+        })
+    );
+}
+
+#[test]
 fn a_config_alone_is_a_run_on_the_shell_it_names() {
     assert_eq!(
         run(&["--config", "/a.json"]),
         Ok(Invocation::Run {
             config: Some(PathBuf::from("/a.json")),
-            shell: None
+            shell: None,
+            agents_full_control: false,
         })
     );
 }

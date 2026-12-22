@@ -249,7 +249,8 @@
   #   domicile load-shell ./other.js -- passed through
   #   domicile ./other.js            -- the typed shell wins
   #
-  # The scan skips the argument after `--config`.
+  # The scan skips the argument after `--config`, and `--agents-full-control`,
+  # which names no shell.
   launcher = pkgs.writeShellScript "domicile" ''
     for word in "$@"; do
       if [ -n "''${skip-}" ]; then
@@ -258,6 +259,7 @@
       fi
       case "$word" in
         --config) skip=1 ;;
+        --agents-full-control) ;;
         *) named_one=1 ;;
       esac
     done

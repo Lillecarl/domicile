@@ -202,6 +202,10 @@ const SWITCH: &[(&str, &str)] = &[
 const RUN: Takes = Takes {
     flags: &[
         Flag {
+            name: "--agents-full-control",
+            value: None,
+        },
+        Flag {
             name: "--config",
             value: Some(Value::File),
         },

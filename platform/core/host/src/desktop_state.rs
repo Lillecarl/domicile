@@ -74,6 +74,9 @@ pub struct DesktopState {
     /// The pictures set through the Wallpaper portal, which ride on the portal
     /// requests.
     portal_wallpaper: PortalWallpaper,
+    /// Whether agents are let reach the whole desk without asking, which
+    /// rides on the portal requests.
+    agents_full_control: bool,
     /// The input devices, in the engine's order.
     inputs: Vec<ListedInput>,
     /// Which monitors are off.
@@ -447,6 +450,19 @@ impl DesktopState {
         })
     }
 
+    /// Says, with the portal requests, whether every agent is let reach the
+    /// whole desk without asking: `domicile --agents-full-control`, until the
+    /// first stop of an agent. Returns the message to broadcast, or `None`
+    /// if it did not change or no portal requests are set yet.
+    pub fn set_agents_full_control(&mut self, full_control: bool) -> Option<HostMessage> {
+        (self.agents_full_control != full_control)
+            .then(|| {
+                self.agents_full_control = full_control;
+                self.describe_portal_requests()
+            })
+            .flatten()
+    }
+
     /// The portal requests message, or `None` if none were set.
     pub fn describe_portal_requests(&self) -> Option<HostMessage> {
         self.portal_requests
@@ -456,6 +472,7 @@ impl DesktopState {
                 capturing,
                 shortcuts: self.global_shortcuts.clone(),
                 wallpaper: self.portal_wallpaper.clone(),
+                agents_full_control: self.agents_full_control,
             })
     }
 }

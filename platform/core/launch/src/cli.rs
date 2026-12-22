@@ -344,6 +344,9 @@ pub enum Invocation {
         /// The shell, or `None` for the one the config names.
         shell: Option<String>,
         config: Option<PathBuf>,
+        /// `--agents-full-control`: every agent that asks is let reach the
+        /// whole desk without the dialog, for a desk nobody can answer it on.
+        agents_full_control: bool,
     },
     /// Send this request to the running desktop as it is.
     Ask { request: Request },
@@ -539,6 +542,7 @@ pub fn invocation(args: impl IntoIterator<Item = String>) -> Result<Invocation, 
         return Ok(Invocation::Run {
             shell: None,
             config: None,
+            agents_full_control: false,
         });
     };
     let mut args = args.peekable();
@@ -1243,9 +1247,12 @@ pub fn invocation(args: impl IntoIterator<Item = String>) -> Result<Invocation, 
     }
     let mut shell: Option<String> = None;
     let mut config: Option<PathBuf> = None;
+    let mut agents_full_control = false;
     let mut word = Some(first);
     while let Some(said) = word {
-        if said == CONFIG {
+        if said == AGENTS_FULL_CONTROL {
+            agents_full_control = true;
+        } else if said == CONFIG {
             // Read the path before checking for a duplicate, because the
             // error names it. `--config a --config` reports a missing path.
             if let Some(second) = args.next() {
@@ -1265,7 +1272,11 @@ pub fn invocation(args: impl IntoIterator<Item = String>) -> Result<Invocation, 
         }
         word = args.next();
     }
-    Ok(Invocation::Run { shell, config })
+    Ok(Invocation::Run {
+        shell,
+        config,
+        agents_full_control,
+    })
 }
 
 /// The words that ask for help, first or right after a verb.
@@ -1345,6 +1356,12 @@ const WHICH: &str = "--which";
 /// The config file flag. Matches the compositor's flag in `arguments.rs`,
 /// which receives it.
 const CONFIG: &str = "--config";
+
+/// The run flag that lets every agent reach the whole desk without asking.
+/// Only the command line that starts the desk takes it: no config key,
+/// request or agent can turn it on. Matches the compositor's flag in
+/// `arguments.rs`, which receives it.
+pub const AGENTS_FULL_CONTROL: &str = "--agents-full-control";
 
 /// A verb, and what it takes.
 ///

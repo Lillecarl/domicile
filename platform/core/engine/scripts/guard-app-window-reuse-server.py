@@ -3,8 +3,9 @@
 
   /mail?n=…   the page the guard opens over the command socket, titled
               `mail <n>`. Reports `loaded mail n=<n>`.
-  /chat       the page the shell opens itself, titled `chat`, with three
-              `p.item`s for the shell to count.
+  /chat       the page the shell opens itself, with three `p.item`s for
+              the shell to count. Titled `chat` only by a script after
+              them, so a title means they are parsed.
   /report?line=  prints `GUARD <line>` to stdout, which the guard reads.
 
 Served over HTTP because `crux` cannot reach arbitrary hosts.
@@ -36,13 +37,15 @@ CHAT = """<!doctype html>
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <title>chat</title>
   </head>
   <body>
     <p class="item">one</p>
     <p class="item">two</p>
     <p class="item">three</p>
     <p>not an item</p>
+    <script>
+      document.title = "chat";
+    </script>
   </body>
 </html>
 """

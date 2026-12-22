@@ -25,6 +25,12 @@ domicile ./shell.js --config ./desk.json  # with another config file
   packages ([SHELL-PACKAGING.md](SHELL-PACKAGING.md#distributing)).
 - In a Wayland session it opens in a window; from a console login it takes
   the screen.
+- `--agents-full-control` lets every agent that asks in with full control,
+  with no dialog, for a desk nobody can answer it on, such as a remote one.
+  It warns as the desktop starts, and the shell shows it the whole time
+  ([AGENTS.md](AGENTS.md#full-control-without-asking)). Stopping any agent
+  ends it until the desktop restarts, and stops every agent it let in. Only this command line sets it: no
+  config key, command or agent can.
 
 On a terminal it says what it chose, then each part as it comes up:
 

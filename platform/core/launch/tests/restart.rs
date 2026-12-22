@@ -606,6 +606,7 @@ fn runtime(directory: &std::path::Path) -> Runtime {
         session: directory.join("session.json"),
         electron_entries: directory.join("share"),
         launches: directory.join("launches.json"),
+        agents_full_control_ended: directory.join("agents-full-control-ended"),
     }
 }
 

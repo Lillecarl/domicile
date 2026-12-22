@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use domicile_protocol::{AccessDialog, PortalKind};
+use zbus::message::Header;
 use zbus::object_server::ObjectServer;
 use zbus::{OwnedObjectPath, OwnedVariant};
 
@@ -23,6 +24,7 @@ impl Access {
     async fn access_dialog(
         &self,
         #[zbus(object_server)] server: &ObjectServer,
+        #[zbus(header)] header: Header<'_>,
         handle: OwnedObjectPath,
         app_id: String,
         parent_window: String,
@@ -32,7 +34,16 @@ impl Access {
         options: HashMap<String, OwnedVariant>,
     ) -> (u32, HashMap<String, OwnedVariant>) {
         let kind = dialog(title, subtitle, body, options);
-        let answer = ask(&self.queue, server, handle, app_id, &parent_window, kind).await;
+        let answer = ask(
+            &self.queue,
+            server,
+            &header,
+            handle,
+            app_id,
+            &parent_window,
+            kind,
+        )
+        .await;
         (answer.response(), HashMap::new())
     }
 }

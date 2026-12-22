@@ -11,6 +11,7 @@ use std::sync::Mutex;
 
 use domicile_protocol::{CapturingKind, Devices, PortalAnswer, PortalKind, RemoteDesktopDialog};
 use zbus::fdo;
+use zbus::message::Header;
 use zbus::object_server::ObjectServer;
 use zbus::{OwnedObjectPath, OwnedVariant, Variant};
 
@@ -70,6 +71,7 @@ impl RemoteDesktop {
     async fn create_session(
         &self,
         #[zbus(object_server)] server: &ObjectServer,
+        #[zbus(header)] header: Header<'_>,
         _handle: OwnedObjectPath,
         session_handle: OwnedObjectPath,
         _app_id: String,
@@ -88,10 +90,16 @@ impl RemoteDesktop {
         let remotes = std::sync::Arc::clone(&self.remoting.remotes);
         let transfers = std::sync::Arc::clone(&self.remoting.transfers);
         let closing = session_handle.clone();
-        session::open(server, &session_handle, move || {
-            remotes.0.lock().unwrap().remove(&closing);
-            transfers.lock().unwrap().end(&closing);
-        })
+        session::open(
+            server,
+            &self.remoting.queue,
+            &header,
+            &session_handle,
+            move || {
+                remotes.0.lock().unwrap().remove(&closing);
+                transfers.lock().unwrap().end(&closing);
+            },
+        )
         .await?;
         Ok((0, HashMap::new()))
     }
@@ -116,9 +124,11 @@ impl RemoteDesktop {
 
     /// Ask the user, unless a restore token stands for an earlier answer, and
     /// start the session with what was granted.
+    #[allow(clippy::too_many_arguments)] // The spec's own signature.
     async fn start(
         &self,
         #[zbus(object_server)] server: &ObjectServer,
+        #[zbus(header)] header: Header<'_>,
         handle: OwnedObjectPath,
         session_handle: OwnedObjectPath,
         app_id: String,
@@ -146,6 +156,7 @@ impl RemoteDesktop {
                 match ask(
                     &self.remoting.queue,
                     server,
+                    &header,
                     handle,
                     app_id.clone(),
                     &parent_window,
@@ -338,7 +349,7 @@ impl RemoteDesktop {
         KEYBOARD | POINTER | TOUCHSCREEN
     }
 
-    #[zbus(property(emits_changed_signal = "const"))]
+    #[zbus(property(emits_changed_signal = "const"), name = "version")]
     fn version(&self) -> u32 {
         INTERFACE_VERSION
     }

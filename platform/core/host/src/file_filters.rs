@@ -17,13 +17,13 @@ const MIME_TYPE: u32 = 1;
 
 /// The extensions a filter's `patterns` accept.
 ///
-/// `Some(vec![])` accepts any file (`*`). `None` is a filter the picker cannot
+/// `Some(vec![])` accepts any file (`*`, or `*.*` as Qt and Wine write it). `None` is a filter the picker cannot
 /// match, such as `Makefile`: no pattern names an extension.
 pub fn extensions(patterns: &[(u32, String)], types: &MimeTypes) -> Option<Vec<String>> {
     let mut named: Vec<String> = Vec::new();
     for (kind, pattern) in patterns {
         let found = match *kind {
-            GLOB if pattern == "*" => return Some(Vec::new()),
+            GLOB if pattern == "*" || pattern == "*.*" => return Some(Vec::new()),
             GLOB => glob_extension(pattern).into_iter().collect(),
             MIME_TYPE => types.extensions_of(pattern),
             _ => Vec::new(),
@@ -165,6 +165,14 @@ mod tests {
     fn a_star_accepts_any_file() {
         assert_eq!(
             extensions(&[glob("*.png"), glob("*")], &MimeTypes::default()),
+            Some(vec![])
+        );
+    }
+
+    #[test]
+    fn a_dotted_star_accepts_any_file() {
+        assert_eq!(
+            extensions(&[glob("*.*")], &MimeTypes::default()),
             Some(vec![])
         );
     }

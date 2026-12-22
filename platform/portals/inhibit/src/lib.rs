@@ -17,11 +17,11 @@ use std::sync::{Arc, Mutex, OnceLock};
 use domicile_protocol::{Inhibited, Inhibition, PortalKind};
 use tracing::{debug, warn};
 use zbus::message::Header;
-use zbus::object_server::{ObjectServer, SignalEmitter};
+use zbus::object_server::{ObjectServer, ResponseDispatchNotifier, SignalEmitter};
 use zbus::{OwnedObjectPath, OwnedVariant, Variant};
 
 use domicile_portal::queue::Queue;
-use domicile_portal::session;
+use domicile_portal::{request, session, OBJECT_PATH};
 
 /// The idle flag, which the compositor's idle timer honors.
 const IDLE: u32 = 8;
@@ -43,9 +43,6 @@ pub struct Inhibitors {
     /// it.
     idle: Mutex<Vec<(OwnedObjectPath, String)>>,
     hold_idle: OnceLock<Box<dyn Fn(Vec<String>) + Send + Sync>>,
-    /// Every inhibitor's handle, and the bus name of the frontend that asked
-    /// for it: `None` off a bus, as in tests.
-    asked_by: Mutex<Vec<(OwnedObjectPath, Option<String>)>>,
     /// Sessions that hear `StateChanged`.
     monitors: Mutex<Vec<OwnedObjectPath>>,
 }
@@ -117,36 +114,38 @@ impl Inhibit {
         }
         let listed = inhibition(flags, reason)
             .map(|kind| self.queue.hold(app_id, &window, PortalKind::Inhibit(kind)));
-        let held = Held {
-            queue: Arc::clone(&self.queue),
-            inhibitors: Arc::clone(&self.inhibitors),
-            listed,
-            idle,
-        };
-        let asker = header.sender().map(ToString::to_string);
-        self.inhibitors
-            .asked_by
-            .lock()
-            .unwrap()
-            .push((handle.clone(), asker));
-        server.at(&handle, held).await?;
+        let queue = Arc::clone(&self.queue);
+        let inhibitors = Arc::clone(&self.inhibitors);
+        let holding = handle.clone();
+        request::hold(server, &self.queue, &header, &handle, move || {
+            if let Some(id) = listed {
+                queue.withdraw(id);
+            }
+            if idle {
+                inhibitors.idle_released(&holding);
+            }
+        })
+        .await?;
         Ok(())
     }
 
-    /// Send `session_handle` the session's state on each change, until it is
-    /// closed.
+    /// Send `session_handle` the session's state, now and on each change,
+    /// until it is closed.
+    #[allow(clippy::too_many_arguments)] // The spec's own signature.
     async fn create_monitor(
         &self,
         #[zbus(object_server)] server: &ObjectServer,
+        #[zbus(header)] header: Header<'_>,
+        #[zbus(signal_emitter)] emitter: SignalEmitter<'_>,
         handle: OwnedObjectPath,
         session_handle: OwnedObjectPath,
         app_id: String,
         window: String,
-    ) -> zbus::fdo::Result<u32> {
+    ) -> zbus::fdo::Result<ResponseDispatchNotifier<u32>> {
         debug!(%handle, %app_id, %window, "an application watches the session's state");
         let inhibitors = Arc::clone(&self.inhibitors);
         let closing = session_handle.clone();
-        session::open(server, &session_handle, move || {
+        session::open(server, &self.queue, &header, &session_handle, move || {
             inhibitors
                 .monitors
                 .lock()
@@ -158,8 +157,18 @@ impl Inhibit {
             .monitors
             .lock()
             .unwrap()
-            .push(session_handle);
-        Ok(0)
+            .push(session_handle.clone());
+        // The frontend drops a state for a session it has no answer for yet.
+        let connection = emitter.connection().clone();
+        Ok(ResponseDispatchNotifier::followed_by(
+            0,
+            emitter.connection(),
+            async move {
+                if let Err(why) = say_state(&connection, session_handle).await {
+                    tracing::error!(%why, "an application was not told the session's state");
+                }
+            },
+        ))
     }
 
     /// A monitor is ready for the session to end. The desk never asks, so
@@ -196,44 +205,34 @@ pub fn screensaver(
         zbus::block_on(Inhibit::state_changed(
             served.signal_emitter(),
             monitor,
-            HashMap::from([
-                ("screensaver-active", Variant::from(active)),
-                ("session-state", Variant::from(RUNNING)),
-            ]),
+            state(active),
         ))?;
     }
     Ok(())
 }
 
-/// Let go of every inhibitor `frontend`, a unique bus name, asked for.
-///
-/// Only the frontend that asked closes an inhibitor, so one that left the bus
-/// would hold it for good.
-pub fn frontend_gone(
-    server: &ObjectServer,
-    inhibitors: &Inhibitors,
-    frontend: &str,
-) -> zbus::Result<()> {
-    let left: Vec<OwnedObjectPath> = inhibitors
-        .asked_by
-        .lock()
-        .unwrap()
-        .iter()
-        .filter(|(_, asker)| asker.as_deref() == Some(frontend))
-        .map(|(handle, _)| handle.clone())
-        .collect();
-    for handle in left {
-        zbus::block_on(async {
-            let held = match server.interface::<_, Held>(&handle).await {
-                // Closed since it was listed, with the rest still to let go.
-                Err(zbus::Error::InterfaceNotFound) => return Ok(()),
-                held => held?,
-            };
-            let held = held.get().await;
-            held.let_go(server, &handle).await
-        })?;
-    }
-    Ok(())
+/// Tell `monitor` the state as it is.
+async fn say_state(connection: &zbus::Connection, monitor: OwnedObjectPath) -> zbus::Result<()> {
+    let served = connection
+        .object_server()
+        .interface::<_, Inhibit>(OBJECT_PATH)
+        .await?;
+    // Held until it is sent, so a change is sent after it.
+    let inhibit = served.get().await;
+    Inhibit::state_changed(
+        served.signal_emitter(),
+        monitor,
+        state(inhibit.screensaver_active),
+    )
+    .await
+}
+
+/// `StateChanged`'s state, with the screensaver `active`.
+fn state(active: bool) -> HashMap<&'static str, Variant<'static>> {
+    HashMap::from([
+        ("screensaver-active", Variant::from(active)),
+        ("session-state", Variant::from(RUNNING)),
+    ])
 }
 
 /// What `flags` asks a shell to show, or `None` for idle alone.
@@ -290,50 +289,15 @@ async fn process_of(connection: &zbus::Connection, handle: &OwnedObjectPath) -> 
     }
 }
 
-/// One inhibitor's `Request` object. Closing it lets go.
-struct Held {
-    queue: Arc<Queue>,
-    inhibitors: Arc<Inhibitors>,
-    /// Its id in the portal requests.
-    listed: Option<u32>,
-    idle: bool,
-}
-
-impl Held {
-    /// End the inhibitor held under `handle`.
-    async fn let_go(&self, server: &ObjectServer, handle: &OwnedObjectPath) -> zbus::Result<()> {
-        if let Some(id) = self.listed {
-            self.queue.withdraw(id);
-        }
-        if self.idle {
-            self.inhibitors.idle_released(handle);
-        }
-        self.inhibitors
-            .asked_by
-            .lock()
-            .unwrap()
-            .retain(|(held, _)| held != handle);
-        server.remove::<Held, _>(handle).await?;
-        Ok(())
-    }
-}
-
-#[zbus::interface(name = "org.freedesktop.impl.portal.Request")]
-impl Held {
-    async fn close(
-        &self,
-        #[zbus(object_server)] server: &ObjectServer,
-        #[zbus(signal_emitter)] emitter: SignalEmitter<'_>,
-    ) -> zbus::fdo::Result<()> {
-        self.let_go(server, &emitter.path().to_owned().into())
-            .await?;
-        Ok(())
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    use zbus::export::ordered_stream::OrderedStreamExt;
+    use zbus::message::Type;
+    use zbus::MessageStream;
+
+    use domicile_portal::testing::{connected, listened_queue, next, options, path};
 
     #[test]
     fn logout_user_switching_and_suspend_are_listed_and_idle_is_not() {
@@ -372,39 +336,107 @@ mod tests {
     }
 
     #[test]
-    fn an_inhibitor_closed_as_its_frontend_goes_does_not_keep_the_others() {
-        let (server, _client) = domicile_portal::testing::connected(|builder| builder);
-        let (queue, _published) = domicile_portal::testing::listened_queue();
-        let inhibitors = Arc::new(Inhibitors::default());
-        let closed = OwnedObjectPath::try_from("/request/1_7/closed").expect("a path");
-        let open = OwnedObjectPath::try_from("/request/1_7/open").expect("a path");
-        for handle in [&closed, &open] {
-            inhibitors
-                .asked_by
-                .lock()
-                .unwrap()
-                .push((handle.clone(), Some(":1.5".into())));
-        }
-        inhibitors.idle_held(open.clone(), "mpv".into());
-        let held = Held {
-            queue,
-            inhibitors: Arc::clone(&inhibitors),
-            listed: None,
-            idle: true,
-        };
-        zbus::block_on(server.object_server().at(&open, held)).expect("served");
-
-        frontend_gone(server.object_server(), &inhibitors, ":1.5").expect("let go of");
-
-        assert!(inhibitors.idle.lock().unwrap().is_empty());
-    }
-
-    #[test]
     fn a_handle_names_the_application_that_asked() {
         assert_eq!(
             asker("/org/freedesktop/portal/desktop/request/1_7/token"),
             Some(":1.7".to_string())
         );
         assert_eq!(asker("/org/freedesktop/portal/desktop/session/x"), None);
+    }
+
+    #[test]
+    fn inhibitors_end_with_the_frontend_that_took_them() {
+        let (queue, published) = listened_queue();
+        let inhibitors = Arc::new(Inhibitors::default());
+        let (told, idle) = std::sync::mpsc::channel();
+        inhibitors.hold_idle_through(move |by| told.send(by).expect("the test listens"));
+        let (server, client) = connected(|builder| {
+            builder.serve_at(
+                OBJECT_PATH,
+                Inhibit {
+                    queue: Arc::clone(&queue),
+                    inhibitors: Arc::clone(&inhibitors),
+                    screensaver_active: false,
+                },
+            )
+        });
+        let inhibit = |frontend: &str, handle: &str, app: &str| {
+            let message = zbus::Message::method_call(OBJECT_PATH, "Inhibit")
+                .interface("org.freedesktop.impl.portal.Inhibit")
+                .sender(frontend)
+                .build(&(path(handle), app, "", 4u32 | IDLE, options(vec![])))
+                .expect("a call");
+            zbus::block_on(client.send(&message)).expect("sent");
+            next(&published);
+        };
+        inhibit(":1.7", "/request/1_20/film", "mpv");
+        inhibit(":1.8", "/request/1_21/call", "slack");
+
+        zbus::block_on(queue.frontends.left(server.object_server(), ":1.7")).expect("let go");
+
+        let (listed, _) = next(&published);
+        assert_eq!(
+            listed
+                .iter()
+                .map(|request| request.app_id.as_str())
+                .collect::<Vec<_>>(),
+            ["slack"]
+        );
+        assert_eq!(idle.try_iter().last(), Some(vec!["slack".to_string()]));
+        let close = |handle: &str| {
+            zbus::block_on(client.call_method(
+                None::<&str>,
+                handle,
+                Some("org.freedesktop.impl.portal.Request"),
+                "Close",
+                &(),
+            ))
+        };
+        assert!(close("/request/1_20/film").is_err(), "its object is gone");
+        assert!(close("/request/1_21/call").is_ok());
+    }
+
+    #[test]
+    fn a_new_monitor_hears_the_state_after_its_session_is_answered() {
+        let (_server, client) = connected(|builder| {
+            builder.serve_at(
+                OBJECT_PATH,
+                Inhibit {
+                    queue: Arc::default(),
+                    inhibitors: Arc::default(),
+                    screensaver_active: true,
+                },
+            )
+        });
+        let mut heard = MessageStream::from(client.clone());
+        let (tell, told) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            while let Some(Ok(message)) = zbus::block_on(heard.next()) {
+                if tell.send(message).is_err() {
+                    break;
+                }
+            }
+        });
+        let next = || {
+            told.recv_timeout(std::time::Duration::from_secs(10))
+                .expect("a message")
+        };
+
+        zbus::block_on(client.call_method(
+            None::<&str>,
+            OBJECT_PATH,
+            Some("org.freedesktop.impl.portal.Inhibit"),
+            "CreateMonitor",
+            &(path("/r/1"), path("/s/1"), "org.example.App", ""),
+        ))
+        .expect("CreateMonitor answered");
+
+        // The frontend drops a state for a session it has no answer for yet.
+        assert_eq!(next().message_type(), Type::MethodReturn);
+        let (session, state): (OwnedObjectPath, HashMap<String, OwnedVariant>) =
+            next().body().deserialize().expect("a state");
+        assert_eq!(session.as_str(), "/s/1");
+        assert_eq!(state["screensaver-active"], OwnedVariant::from(true));
+        assert_eq!(state["session-state"], OwnedVariant::from(RUNNING));
     }
 }

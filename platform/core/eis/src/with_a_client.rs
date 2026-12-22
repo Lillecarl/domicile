@@ -15,7 +15,7 @@ use reis::event::{Connection, Device};
 use super::barriers::{placed, Zone};
 use super::recorded::{a_client, a_receiver, Got, Recorded, Saw, KEYSYM_A};
 use super::Compositor;
-use super::{serve, Capabilities, Captured, Captures, DeskInput, Eis, Emulated};
+use super::{serve, Capabilities, Capture, Captured, Captures, DeskInput, Eis, Emulated};
 use crate::{SeatInput, Seen};
 
 /// How long a test waits for the client or the server.
@@ -357,10 +357,13 @@ fn where_the_engine_takes_input_input_sent_without_a_socket_goes_to_it_too() {
     assert_eq!(served.compositor.injected, []);
 }
 
-#[test]
-fn a_capture_takes_the_input_that_crosses_a_barrier_until_released() {
-    let mut served = Served::new();
-    let (tell, told) = std::sync::mpsc::channel();
+/// A pointer and keyboard capture with one barrier, 7, on the desk's display,
+/// and what its client gets.
+fn capturing(
+    served: &mut Served,
+    barrier: [i32; 4],
+    heard: impl Fn(Captured) + Send + 'static,
+) -> (Receiver<Got>, Capture) {
     let (socket, capture) = served
         .eis
         .capture(
@@ -369,9 +372,7 @@ fn a_capture_takes_the_input_that_crosses_a_barrier_until_released() {
                 keyboard: true,
                 ..Capabilities::default()
             },
-            move |captured| {
-                let _ = tell.send(captured);
-            },
+            heard,
         )
         .unwrap();
     let got = a_receiver(socket);
@@ -383,10 +384,20 @@ fn a_capture_takes_the_input_that_crosses_a_barrier_until_released() {
             width: 1280,
             height: 800,
         }],
-        &[(7, [1279, 0, 1279, 799])],
+        &[(7, barrier)],
     );
     capture.barriers(barriers);
     capture.enable(true);
+    (got, capture)
+}
+
+#[test]
+fn a_capture_takes_the_input_that_crosses_a_barrier_until_released() {
+    let mut served = Served::new();
+    let (tell, told) = std::sync::mpsc::channel();
+    let (got, capture) = capturing(&mut served, [1280, 0, 1280, 799], move |captured| {
+        let _ = tell.send(captured);
+    });
 
     // Window 2 reaches the right edge.
     let pointing = |x, y| SeatInput::PointerMotion {
@@ -438,4 +449,31 @@ fn a_capture_takes_the_input_that_crosses_a_barrier_until_released() {
         served.compositor.injected.is_empty(),
         "the seat got nothing"
     );
+}
+
+#[test]
+fn what_was_held_when_a_capture_started_is_released_on_the_seat() {
+    let mut served = Served::new();
+    let (got, _capture) = capturing(&mut served, [0, 0, 1279, 0], |_| {});
+    let key = |keycode, pressed| SeatInput::Key { keycode, pressed };
+    let button = |button, pressed| SeatInput::PointerButton { button, pressed };
+    assert!(!served.diverted(key(42, true)));
+    assert!(!served.diverted(button(0x110, true)));
+    assert!(served.diverted(SeatInput::PointerMotion {
+        app_id: "2".into(),
+        x: 100.0,
+        y: 0.0,
+        moved: true,
+    }));
+    assert!(served.diverted(key(30, true)));
+    assert!(served.diverted(button(0x111, true)));
+
+    assert!(!served.diverted(key(42, false)));
+    assert!(!served.diverted(button(0x110, false)));
+    assert!(served.diverted(key(30, false)));
+    assert!(served.diverted(button(0x111, false)));
+
+    assert_eq!(served.heard(&got), Got::Emulating(1));
+    assert_eq!(served.heard(&got), Got::Key(30, true));
+    assert_eq!(served.heard(&got), Got::Key(30, false));
 }

@@ -33,6 +33,7 @@ use domicile_protocol::{
     PortalKind, ScreenCastDialog,
 };
 use tracing::{debug, info, warn};
+use zbus::message::Header;
 use zbus::object_server::ObjectServer;
 use zbus::{OwnedObjectPath, OwnedVariant, Variant};
 
@@ -241,6 +242,7 @@ impl ScreenCast {
     async fn create_session(
         &self,
         #[zbus(object_server)] server: &ObjectServer,
+        #[zbus(header)] header: Header<'_>,
         _handle: OwnedObjectPath,
         session_handle: OwnedObjectPath,
         _app_id: String,
@@ -257,7 +259,11 @@ impl ScreenCast {
             .lock()
             .unwrap()
             .insert(session_handle.clone(), CastSession::default());
-        match session::open(server, &session_handle, move || closing.close()).await {
+        match session::open(server, &self.queue, &header, &session_handle, move || {
+            closing.close()
+        })
+        .await
+        {
             Ok(_) => (0, HashMap::new()),
             Err(why) => {
                 tracing::error!(%why, %session_handle, "a screen cast session could not be opened");
@@ -294,9 +300,11 @@ impl ScreenCast {
 
     /// Ask what to share, or recall it from a restore token, and start a
     /// stream of each.
+    #[allow(clippy::too_many_arguments)] // The spec's own signature.
     async fn start(
         &self,
         #[zbus(connection)] connection: &zbus::Connection,
+        #[zbus(header)] header: Header<'_>,
         handle: OwnedObjectPath,
         session_handle: OwnedObjectPath,
         app_id: String,
@@ -382,6 +390,7 @@ impl ScreenCast {
                     match ask(
                         &self.queue,
                         connection.object_server(),
+                        &header,
                         handle,
                         app_id.clone(),
                         &parent_window,

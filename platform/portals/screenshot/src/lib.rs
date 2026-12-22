@@ -25,6 +25,7 @@ use domicile_protocol::{
     AccessDialog, DeskRect, DeskShot, FrozenDesk, PortalAnswer, PortalKind, PreviewedWindow,
     ShotRect, SystemError, SystemErrorKind, SHELL_APP_ID,
 };
+use zbus::message::Header;
 use zbus::object_server::ObjectServer;
 use zbus::{OwnedObjectPath, OwnedVariant, Variant};
 
@@ -96,9 +97,11 @@ impl Screenshot {
     /// A frontend that has not checked the `PermissionStore` itself
     /// (`permission_store_checked`) leaves it to the backend: a
     /// non-interactive screenshot then asks the user once per application.
+    #[allow(clippy::too_many_arguments)] // The spec's own signature.
     async fn screenshot(
         &self,
         #[zbus(object_server)] server: &ObjectServer,
+        #[zbus(header)] header: Header<'_>,
         #[zbus(connection)] connection: &zbus::Connection,
         handle: OwnedObjectPath,
         app_id: String,
@@ -109,8 +112,15 @@ impl Screenshot {
         let checked = flag(&options, "permission_store_checked");
         let taken = async {
             if !interactive && !checked {
-                self.permit(server, connection, &handle, &app_id, &parent_window)
-                    .await?;
+                self.permit(
+                    server,
+                    &header,
+                    connection,
+                    &handle,
+                    &app_id,
+                    &parent_window,
+                )
+                .await?;
             }
             let desk = self.desk().await?;
             let shot = if interactive {
@@ -118,6 +128,7 @@ impl Screenshot {
                 let answer = ask(
                     &self.queue,
                     server,
+                    &header,
                     handle,
                     app_id,
                     &parent_window,
@@ -163,6 +174,7 @@ impl Screenshot {
     async fn pick_color(
         &self,
         #[zbus(object_server)] server: &ObjectServer,
+        #[zbus(header)] header: Header<'_>,
         handle: OwnedObjectPath,
         app_id: String,
         parent_window: String,
@@ -171,7 +183,17 @@ impl Screenshot {
         let picked = async {
             let desk = self.desk().await?;
             let kind = PortalKind::PickColor(frozen(&desk));
-            match ask(&self.queue, server, handle, app_id, &parent_window, kind).await {
+            match ask(
+                &self.queue,
+                server,
+                &header,
+                handle,
+                app_id,
+                &parent_window,
+                kind,
+            )
+            .await
+            {
                 PortalAnswer::PickColor { x, y } => Ok(color_at(&desk.shot, x, y)),
                 answer => Err(answer.response().max(1)),
             }
@@ -206,6 +228,7 @@ impl Screenshot {
     async fn permit(
         &self,
         server: &ObjectServer,
+        header: &Header<'_>,
         connection: &zbus::Connection,
         handle: &OwnedObjectPath,
         app_id: &str,
@@ -217,6 +240,7 @@ impl Screenshot {
                 let answer = ask(
                     &self.queue,
                     server,
+                    header,
                     handle.clone(),
                     app_id.to_string(),
                     parent_window,

@@ -1,6 +1,6 @@
 //! Percent-encoding for the URIs the desktop hands out and reads.
 
-use percent_encoding::{percent_decode_str, utf8_percent_encode, AsciiSet, NON_ALPHANUMERIC};
+use percent_encoding::{percent_decode_str, percent_encode, AsciiSet, NON_ALPHANUMERIC};
 
 /// Escapes every byte but RFC 3986's unreserved characters: for a query value.
 pub const UNRESERVED: &AsciiSet = &NON_ALPHANUMERIC
@@ -15,14 +15,14 @@ pub const PATH: &AsciiSet = &UNRESERVED.remove(b'/');
 /// [`UNRESERVED`], keeping `@`: for a `mailto:` address.
 pub const ADDRESS: &AsciiSet = &UNRESERVED.remove(b'@');
 
-/// `path` as a `file://` URI.
-pub fn file_uri(path: &str) -> String {
-    format!("file://{}", percent_encoded(path, PATH))
+/// `path`, in UTF-8 or not, as a `file://` URI.
+pub fn file_uri(path: &(impl AsRef<[u8]> + ?Sized)) -> String {
+    format!("file://{}", percent_encode(path.as_ref(), PATH))
 }
 
 /// `text` with every byte in `escaped` percent-encoded.
 pub fn percent_encoded(text: &str, escaped: &'static AsciiSet) -> String {
-    utf8_percent_encode(text, escaped).to_string()
+    percent_encode(text.as_bytes(), escaped).to_string()
 }
 
 /// `text`'s bytes with each `%XX` replaced by its byte. A `%` not followed by

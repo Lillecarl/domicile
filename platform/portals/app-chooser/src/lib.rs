@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use domicile_protocol::{AppChooserDialog, PortalAnswer, PortalKind};
 use tracing::debug;
+use zbus::message::Header;
 use zbus::object_server::ObjectServer;
 use zbus::{OwnedObjectPath, OwnedVariant, Variant};
 
@@ -21,9 +22,11 @@ pub struct AppChooser {
 impl AppChooser {
     /// Ask, and answer with the portal's response and, on success, the
     /// `choice` and the application's `activation_token`.
+    #[allow(clippy::too_many_arguments)] // The spec's own signature.
     async fn choose_application(
         &self,
         #[zbus(object_server)] server: &ObjectServer,
+        #[zbus(header)] header: Header<'_>,
         handle: OwnedObjectPath,
         app_id: String,
         parent_window: String,
@@ -39,6 +42,7 @@ impl AppChooser {
         let answer = ask(
             &self.queue,
             server,
+            &header,
             handle,
             app_id,
             parent_window,
@@ -56,11 +60,15 @@ impl AppChooser {
         choices: Vec<String>,
     ) {
         let id = match server.interface::<_, Request>(&handle).await {
-            Ok(request) => request.get().await.id,
+            Ok(request) => request.get().await.dialog(),
             Err(why) => {
                 debug!(%why, %handle, "new choices for a dialog that is gone");
                 return;
             }
+        };
+        let Some(id) = id else {
+            debug!(%handle, "new choices for a dialog already closed");
+            return;
         };
         let revised = self.queue.revise(id, |kind| {
             if let PortalKind::AppChooser(dialog) = kind {

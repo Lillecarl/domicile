@@ -14,6 +14,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use domicile_protocol::{CapturingKind, Devices, InputCaptureDialog, PortalAnswer, PortalKind};
 use zbus::fdo;
+use zbus::message::Header;
 use zbus::object_server::ObjectServer;
 use zbus::{OwnedObjectPath, OwnedVariant, Variant};
 
@@ -169,9 +170,11 @@ impl InputCapture {
 impl InputCapture {
     /// Ask the user, and open the session with what can be captured of what
     /// it asked for.
+    #[allow(clippy::too_many_arguments)] // The spec's own signature.
     async fn create_session(
         &self,
         #[zbus(object_server)] server: &ObjectServer,
+        #[zbus(header)] header: Header<'_>,
         handle: OwnedObjectPath,
         session_handle: OwnedObjectPath,
         app_id: String,
@@ -188,6 +191,7 @@ impl InputCapture {
         match ask(
             &self.queue,
             server,
+            &header,
             handle,
             app_id.clone(),
             &parent_window,
@@ -196,7 +200,8 @@ impl InputCapture {
         .await
         {
             PortalAnswer::InputCapture => {
-                self.open(server, session_handle, app_id, devices).await?;
+                self.open(server, &header, session_handle, app_id, devices)
+                    .await?;
                 Ok((
                     0,
                     HashMap::from([("capabilities".to_string(), OwnedVariant::from(asked))]),
@@ -334,7 +339,7 @@ impl InputCapture {
         SUPPORTED
     }
 
-    #[zbus(property(emits_changed_signal = "const"))]
+    #[zbus(property(emits_changed_signal = "const"), name = "version")]
     fn version(&self) -> u32 {
         INTERFACE_VERSION
     }
@@ -345,6 +350,7 @@ impl InputCapture {
     async fn open(
         &self,
         server: &ObjectServer,
+        header: &Header<'_>,
         session_handle: OwnedObjectPath,
         app_id: String,
         devices: Devices,
@@ -368,7 +374,7 @@ impl InputCapture {
         );
         let inputs = Arc::clone(&self.inputs);
         let closing = session_handle.clone();
-        session::open(server, &session_handle, move || {
+        session::open(server, &self.queue, header, &session_handle, move || {
             inputs.0.lock().unwrap().remove(&closing);
         })
         .await?;
@@ -533,7 +539,7 @@ mod tests {
                 path(SESSION),
                 APP,
                 Results::new(),
-                vec![barrier(7, (1279, 0, 1279, 799)), barrier(8, (5, 5, 5, 9))],
+                vec![barrier(7, (1280, 0, 1280, 799)), barrier(8, (5, 5, 5, 9))],
                 zone_set,
             ),
         )

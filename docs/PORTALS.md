@@ -227,7 +227,7 @@ One request channel carries all dialogs. Each interface's backend builds on it.
 - **File filters become extensions.** The picker matches extensions, so the
   compositor turns each glob (`*.[pP][nN][gG]` is `png`) and MIME type (through
   shared-mime-info's `globs2`) into a list. A filter with no extension, such as
-  `Makefile`, is left out. The shell answers with paths and a filter index; the
+  `Makefile`, is left out; `*` and `*.*` match any file. The shell answers with paths and a filter index; the
   compositor answers the portal with `file://` URIs and the original filter.
 - **Dialogs name the app.** The frontend's `app_id`, and a ScreenCast
   window's Wayland `app_id`, resolve in the shell through
@@ -239,6 +239,12 @@ One request channel carries all dialogs. Each interface's backend builds on it.
   app").
 - **Account shows what is shared.** The compositor looks the user up before
   asking; the dialog shows the name and picture.
+- **Notification bodies are plain text.** A `markup-body` is shown without its
+  tags when there is no `body`.
+- **What a frontend holds ends with it.** One that leaves the bus closes none
+  of its requests and sessions, so the compositor ends them: dialogs,
+  inhibitors, casts, remote control, captures and shortcuts
+  (`domicile_portal::frontends`).
 - **AppChooser offers the frontend's `choices`.** The shell names them from
   their desktop entries and picks `last_choice`, else the first default
   `mimeapps.list` gives the type (`domicile-mimeapps.list` first). The
@@ -404,7 +410,9 @@ One request channel carries all dialogs. Each interface's backend builds on it.
   closes, so there is nothing to preview. Gtk's backend has none either.
 - **Print speaks IPP itself.** `domicile_portal_print::ipp` encodes the few message
   shapes CUPS needs, rather than adding the `ipp` crate and its HTTP stack. A
-  token's choice lives in memory until `Print` takes it.
+  token's choice lives in memory until `Print` takes it. Page ranges go to
+  CUPS only without a token: with one, the application has already printed
+  just those pages into its document, as GTK does.
 - **Save to PDF is a destination.** The dialog lists it after CUPS's
   printers, and alone when there are none. The shell's file picker chooses
   the file. GTK's settings say "Print to File" with that `output-uri`, and

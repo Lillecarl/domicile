@@ -155,6 +155,8 @@ Every change to Domicile passes an automatic security gate that refuses code rea
 - Casting to a Miracast TV starts on Debian, Ubuntu, Fedora, openSUSE and Arch, whose packages left out the file that starts it.
 - Casting to a TV with the engine flag `--enable-native-gpu-memory-buffers` no longer restarts every 16 seconds.
 - On NixOS, the browser decodes video on your graphics card, and can encode casts there where the card's driver supports it.
+- Remote desktop apps can share the clipboard when you allow it.
+- Keyboard and mouse sharing apps, such as Input Leap, can cross the right and bottom edges of your screen, and a key or button held as you cross no longer sticks.
 
 #### Desktop
 
@@ -171,6 +173,14 @@ Every change to Domicile passes an automatic security gate that refuses code rea
 - Bar panels stay on their own screen and resize smoothly.
 - A bar panel you open right after clicking in a browser window no longer shuts as it opens.
 - Text files no app claims open in your text editor.
+- Printing some of an app's pages prints those pages, instead of the wrong ones or none, and a document with a very long title prints.
+- File dialogs keep an app's "All files (*.*)" filter, start its options at their first choice, and save files whose names aren't UTF-8 under their own names.
+- Sandboxed apps' notifications show formatted text instead of an empty body, and can carry their own icons.
+- The screen blanks and locks again after the desktop portal service restarts while an app, such as a video player, kept it awake.
+- Dialogs, screen shares, remote control and app shortcuts end when the desktop portal service stops, instead of staying up until you log out.
+- One printer that doesn't answer no longer empties the print dialog's list.
+- An app's print, account or shortcuts dialog no longer appears or stays up after the app gave up on it.
+- An app can change your wallpaper after the last picture's copy was deleted.
 - The desktop uses less CPU when no sound server is running.
 - After an update from your package manager, a desktop with its own config runs the new manganese at the next start, instead of keeping the old one until you edit the config.
 - If the browser crashes as the desktop starts, the desktop comes back instead of staying black.

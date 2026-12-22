@@ -6,6 +6,7 @@
 //! answer. `domicile-compositor`'s `portals` serves them all on one bus name.
 //! See `docs/PORTALS.md`.
 
+pub mod frontends;
 pub mod queue;
 pub mod reply;
 pub mod request;

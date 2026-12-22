@@ -620,24 +620,17 @@ fn answer(
         }
     });
     let watching = connection.clone();
-    let inhibitors = Arc::clone(&backends.inhibitors);
+    let queue = Arc::clone(&backends.queue);
     thread::spawn(move || {
         for changed in std::iter::from_fn(|| zbus::block_on(frontends.next())) {
             let args = changed
                 .args()
                 .expect("the bus sends its own signal's arguments");
-            if let Some(gone) = args.old_owner().as_ref() {
-                let let_go = domicile_portal_inhibit::frontend_gone(
-                    watching.object_server(),
-                    &inhibitors,
-                    gone,
-                );
-                if let Err(why) = let_go {
-                    tracing::error!(
-                        %why,
-                        "an inhibitor the last portal frontend held could not be let go of, so \
-                         the screens may stay on"
-                    );
+            // A frontend that left closes none of what it held.
+            if let Some(left) = args.old_owner().as_ref() {
+                let ended = queue.frontends.left(watching.object_server(), left);
+                if let Err(why) = zbus::block_on(ended) {
+                    tracing::error!(%why, "what the last frontend held is still up");
                 }
             }
             if args.new_owner().is_some() {
@@ -1300,6 +1293,44 @@ mod tests {
 
         assert_eq!(asking.join().expect("the call returned"), 0);
         assert_eq!(next(&served.published), []);
+    }
+
+    #[test]
+    fn each_versioned_interface_says_its_version_under_the_specs_name() {
+        let served = served(true);
+        let version = |interface: &str| -> u32 {
+            let value: OwnedVariant = zbus::block_on(served.client.call_method(
+                None::<&str>,
+                OBJECT_PATH,
+                Some("org.freedesktop.DBus.Properties"),
+                "Get",
+                &(
+                    format!("org.freedesktop.impl.portal.{interface}"),
+                    "version",
+                ),
+            ))
+            .unwrap_or_else(|why| panic!("{interface} has no version: {why}"))
+            .body()
+            .deserialize()
+            .expect("a value");
+            u32::try_from(value).expect("a number")
+        };
+
+        let versions = [
+            "Clipboard",
+            "DynamicLauncher",
+            "GlobalShortcuts",
+            "InputCapture",
+            "Notification",
+            "RemoteDesktop",
+            "ScreenCast",
+            "Screenshot",
+            "Settings",
+            "Usb",
+        ]
+        .map(version);
+
+        assert!(versions.iter().all(|version| *version > 0), "{versions:?}");
     }
 
     #[test]

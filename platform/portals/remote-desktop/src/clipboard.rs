@@ -172,7 +172,7 @@ impl Clipboard {
         Ok(OwnedFd::from(read).into())
     }
 
-    #[zbus(property(emits_changed_signal = "const"))]
+    #[zbus(property(emits_changed_signal = "const"), name = "version")]
     fn version(&self) -> u32 {
         INTERFACE_VERSION
     }

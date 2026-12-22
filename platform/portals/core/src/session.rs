@@ -1,10 +1,13 @@
 //! `org.freedesktop.impl.portal.Session`: the frontend's handle on a
 //! session that outlives one dialog, such as a screen cast.
 
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
+use zbus::message::Header;
 use zbus::object_server::{ObjectServer, SignalEmitter};
 use zbus::OwnedObjectPath;
+
+use crate::queue::Queue;
 
 /// The `org.freedesktop.impl.portal.Session` version implemented.
 const INTERFACE_VERSION: u32 = 1;
@@ -29,13 +32,24 @@ impl Session {
     }
 }
 
-/// Export a session at `handle`. `closed` runs once, when the application
+/// Export a session at `handle`, which the call `header` heads opened, for as
+/// long as its frontend is on the bus. `closed` runs once, when the application
 /// closes it.
 pub async fn open(
     server: &ObjectServer,
+    queue: &Arc<Queue>,
+    header: &Header<'_>,
     handle: &OwnedObjectPath,
     closed: impl FnOnce() + Send + Sync + 'static,
 ) -> zbus::Result<bool> {
+    // Before the object is there to close.
+    queue.frontends.opened(header, handle);
+    let holding = Arc::clone(queue);
+    let held = handle.clone();
+    let closed = move || {
+        holding.frontends.closed(&held);
+        closed();
+    };
     server
         .at(
             handle,
@@ -93,7 +107,7 @@ impl Session {
     #[zbus(signal, name = "Closed")]
     async fn closed_signal(emitter: &SignalEmitter<'_>) -> zbus::Result<()>;
 
-    #[zbus(property(emits_changed_signal = "const"))]
+    #[zbus(property(emits_changed_signal = "const"), name = "version")]
     fn version(&self) -> u32 {
         INTERFACE_VERSION
     }
@@ -102,7 +116,7 @@ impl Session {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::mpsc::channel;
+    use std::sync::mpsc::{channel, Receiver};
     use std::thread;
     use std::time::Duration;
     use zbus::export::ordered_stream::OrderedStreamExt;
@@ -116,10 +130,10 @@ mod tests {
     /// Far longer than either side takes to answer.
     const ANSWER: Duration = Duration::from_secs(10);
 
-    #[test]
-    fn closing_a_session_ends_what_it_started_and_takes_it_down() {
-        // Any object starts the object server before the connection does.
-        let (server, client) = connected(|builder| {
+    /// A server with nothing but an object to start its object server, and its
+    /// client.
+    fn served() -> (zbus::Connection, zbus::Connection) {
+        connected(|builder| {
             builder.serve_at(
                 "/",
                 Settings {
@@ -127,13 +141,42 @@ mod tests {
                     appearance: Appearance::default(),
                 },
             )
-        });
+        })
+    }
+
+    /// Open a session at `handle`, for a call that names no sender.
+    fn opened(
+        server: &zbus::Connection,
+        handle: &OwnedObjectPath,
+        closed: impl FnOnce() + Send + Sync + 'static,
+    ) -> zbus::Result<bool> {
+        let call = zbus::Message::method_call(HANDLE, "CreateSession")
+            .build(&())
+            .expect("a call");
+        zbus::block_on(open(
+            server.object_server(),
+            &Arc::default(),
+            &call.header(),
+            handle,
+            closed,
+        ))
+    }
+
+    /// Open a session at [`HANDLE`], and hear it end.
+    fn opened_heard(server: &zbus::Connection) -> (OwnedObjectPath, Receiver<()>) {
         let (ended, heard) = channel();
         let handle = OwnedObjectPath::try_from(HANDLE).expect("a path");
-        zbus::block_on(open(server.object_server(), &handle, move || {
+        opened(server, &handle, move || {
             ended.send(()).expect("the test listens");
-        }))
+        })
         .expect("opened");
+        (handle, heard)
+    }
+
+    #[test]
+    fn closing_a_session_ends_what_it_started_and_takes_it_down() {
+        let (server, client) = served();
+        let (_, heard) = opened_heard(&server);
         let close = || {
             zbus::block_on(client.call_method(
                 None::<&str>,
@@ -152,24 +195,16 @@ mod tests {
 
     #[test]
     fn the_desktop_ending_a_session_the_application_is_closing_ends_both() {
-        let (server, client) = connected(|builder| {
-            builder.serve_at(
-                "/",
-                Settings {
-                    theme: Theme::Dark,
-                    appearance: Appearance::default(),
-                },
-            )
-        });
+        let (server, client) = served();
         let (entered, closing) = channel();
         let (go, held) = channel::<()>();
         let held = Mutex::new(held);
         let handle = OwnedObjectPath::try_from(HANDLE).expect("a path");
-        zbus::block_on(open(server.object_server(), &handle, move || {
+        opened(&server, &handle, move || {
             entered.send(()).expect("the test listens");
             // Held inside `Close` until the desktop's end is under way.
             held.lock().expect("unpoisoned").recv().ok();
-        }))
+        })
         .expect("opened");
         let (closed, close_answered) = channel();
         thread::spawn(move || {
@@ -209,21 +244,8 @@ mod tests {
 
     #[test]
     fn a_session_the_desktop_ends_tells_the_application() {
-        let (server, client) = connected(|builder| {
-            builder.serve_at(
-                "/",
-                Settings {
-                    theme: Theme::Dark,
-                    appearance: Appearance::default(),
-                },
-            )
-        });
-        let (ended, heard) = channel();
-        let handle = OwnedObjectPath::try_from(HANDLE).expect("a path");
-        zbus::block_on(open(server.object_server(), &handle, move || {
-            ended.send(()).expect("the test listens");
-        }))
-        .expect("opened");
+        let (server, client) = served();
+        let (handle, heard) = opened_heard(&server);
         let mut closed = zbus::block_on(zbus::MessageStream::for_match_rule(
             zbus::MatchRule::builder()
                 .msg_type(zbus::message::Type::Signal)
@@ -247,5 +269,26 @@ mod tests {
             signal.header().path().map(|path| path.as_str()),
             Some(HANDLE)
         );
+    }
+
+    #[test]
+    fn a_session_says_its_version_under_the_specs_name() {
+        let (server, client) = served();
+        let handle = OwnedObjectPath::try_from(HANDLE).expect("a path");
+        opened(&server, &handle, || {}).expect("opened");
+
+        let version: zbus::OwnedVariant = zbus::block_on(client.call_method(
+            None::<&str>,
+            HANDLE,
+            Some("org.freedesktop.DBus.Properties"),
+            "Get",
+            &("org.freedesktop.impl.portal.Session", "version"),
+        ))
+        .expect("Get answered")
+        .body()
+        .deserialize()
+        .expect("a value");
+
+        assert_eq!(u32::try_from(version), Ok(INTERFACE_VERSION));
     }
 }

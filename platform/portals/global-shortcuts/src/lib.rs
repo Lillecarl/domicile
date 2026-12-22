@@ -18,10 +18,11 @@ use std::time::Instant;
 use domicile_host::global_shortcuts::{self as held, Asked, Listed, NoSession, Saved};
 use domicile_protocol::{BoundShortcut, PortalAnswer, PortalKind, ShortcutsDialog};
 use tracing::{debug, warn};
+use zbus::message::Header;
 use zbus::object_server::{ObjectServer, SignalEmitter};
 use zbus::{ObjectPath, OwnedObjectPath, OwnedVariant, Variant};
 
-use domicile_portal::queue::{ask, ask_unbidden, Queue};
+use domicile_portal::queue::{ask, ask_noting, Queue};
 use domicile_portal::{session, OBJECT_PATH};
 
 /// The `org.freedesktop.impl.portal.GlobalShortcuts` version implemented.
@@ -42,6 +43,7 @@ impl GlobalShortcuts {
     async fn create_session(
         &self,
         #[zbus(object_server)] server: &ObjectServer,
+        #[zbus(header)] header: Header<'_>,
         _handle: OwnedObjectPath,
         session_handle: OwnedObjectPath,
         app_id: String,
@@ -50,8 +52,9 @@ impl GlobalShortcuts {
         let session = session_handle.to_string();
         let closing = Arc::clone(&self.shortcuts);
         let closed = session.clone();
-        let opened = session::open(server, &session_handle, move || {
-            closing.change(|held| held.close(&closed));
+        let queue = Arc::clone(&self.queue);
+        let opened = session::open(server, &self.queue, &header, &session_handle, move || {
+            closing.close(&queue, &closed);
         })
         .await;
         match opened {
@@ -72,9 +75,11 @@ impl GlobalShortcuts {
 
     /// Bind the chords the user chose for this app id before, or ask the
     /// shell to review them.
+    #[allow(clippy::too_many_arguments)] // The spec's own signature.
     async fn bind_shortcuts(
         &self,
         #[zbus(object_server)] server: &ObjectServer,
+        #[zbus(header)] header: Header<'_>,
         handle: OwnedObjectPath,
         session_handle: OwnedObjectPath,
         shortcuts: Vec<Shortcut>,
@@ -87,7 +92,16 @@ impl GlobalShortcuts {
             Ok(Binding::Restored(listed)) => (0, results(&listed)),
             Ok(Binding::Review { app_id, review }) => {
                 let kind = PortalKind::GlobalShortcuts(review);
-                let answer = ask(&self.queue, server, handle, app_id, &parent_window, kind).await;
+                let answer = ask(
+                    &self.queue,
+                    server,
+                    &header,
+                    handle,
+                    app_id,
+                    &parent_window,
+                    kind,
+                )
+                .await;
                 match self.shortcuts.chose(session, &asked, answer) {
                     Ok(listed) => (0, results(&listed)),
                     Err(response) => (response, HashMap::new()),
@@ -134,7 +148,10 @@ impl GlobalShortcuts {
         let signaling = connection.clone();
         zruntime::spawn(async move {
                     let kind = PortalKind::GlobalShortcuts(review);
-                    let answer = ask_unbidden(&queue, app_id, &parent_window, kind).await;
+                    let answer = ask_noting(&queue, app_id, &parent_window, kind, |id| {
+                        shortcuts.reviewing(&queue, &session, id);
+                    })
+                    .await;
                     if let Ok(listed) = shortcuts.chose(&session, &asked, answer) {
                         let emitter = SignalEmitter::new(&signaling, OBJECT_PATH)
                             .expect("the portal's own path");
@@ -177,7 +194,7 @@ impl GlobalShortcuts {
         shortcuts: Vec<Shortcut>,
     ) -> zbus::Result<()>;
 
-    #[zbus(property(emits_changed_signal = "const"))]
+    #[zbus(property(emits_changed_signal = "const"), name = "version")]
     fn version(&self) -> u32 {
         INTERFACE_VERSION
     }
@@ -187,6 +204,9 @@ impl GlobalShortcuts {
 /// presses.
 pub struct Shortcuts {
     held: Mutex<held::GlobalShortcuts>,
+    /// The dialogs `ConfigureShortcuts` put up, by session. The application
+    /// has no `Request` to close one with.
+    reviews: Mutex<Vec<(String, u32)>>,
     file: Option<PathBuf>,
     publish: OnceLock<Box<dyn Fn(Vec<BoundShortcut>) + Send + Sync>>,
     signals: Signals,
@@ -211,6 +231,7 @@ impl Shortcuts {
         };
         Shortcuts {
             held: Mutex::new(held::GlobalShortcuts::new(saved)),
+            reviews: Mutex::default(),
             file,
             publish: OnceLock::new(),
             signals: Signals {
@@ -254,6 +275,33 @@ impl Shortcuts {
         let held = self.held.lock().unwrap().let_go_of_everything();
         for (id, fired) in held {
             self.signals.send(id, Some(fired), Signal::Deactivated);
+        }
+    }
+
+    /// `session` closed: its chords go, and its reviews leave `queue`.
+    fn close(&self, queue: &Queue, session: &str) {
+        self.change(|held| held.close(session));
+        let mut closed = Vec::new();
+        self.reviews.lock().unwrap().retain(|(by, id)| {
+            let stays = by != session;
+            if !stays {
+                closed.push(*id);
+            }
+            stays
+        });
+        // One answered already stays answered.
+        for id in closed {
+            queue.withdraw(id);
+        }
+    }
+
+    /// Dialog `id` in `queue` reviews `session`, and goes with it.
+    fn reviewing(&self, queue: &Queue, session: &str, id: u32) {
+        self.reviews.lock().unwrap().push((session.into(), id));
+        // Noted first, so a session that closes meanwhile is seen here or
+        // sees it there.
+        if self.read(|held| held.app_id(session).is_err()) {
+            queue.withdraw(id);
         }
     }
 
@@ -803,5 +851,49 @@ mod tests {
             bind(&served.client).join().expect("answered"),
             (2, Vec::new())
         );
+    }
+
+    #[test]
+    fn a_review_goes_with_the_session_it_configures() {
+        let served = served(None);
+        create_session(&served.client);
+        bind_through_the_dialog(&served);
+        call(
+            &served.client,
+            OBJECT_PATH,
+            "ConfigureShortcuts",
+            &(path(SESSION), "", no_options()),
+        );
+        assert_eq!(next(&served.dialogs).len(), 1);
+
+        zbus::block_on(served.client.call_method(
+            None::<&str>,
+            SESSION,
+            Some("org.freedesktop.impl.portal.Session"),
+            "Close",
+            &(),
+        ))
+        .expect("closed");
+
+        assert_eq!(next(&served.dialogs), []);
+    }
+
+    #[test]
+    fn a_review_of_a_session_already_closed_never_stays_up() {
+        let served = served(None);
+
+        let answer = zbus::block_on(ask_noting(
+            &served.queue,
+            APP.into(),
+            "",
+            PortalKind::GlobalShortcuts(ShortcutsDialog {
+                shortcuts: Vec::new(),
+                taken: Vec::new(),
+            }),
+            |id| served.shortcuts.reviewing(&served.queue, SESSION, id),
+        ));
+
+        assert_eq!(answer, PortalAnswer::Refused);
+        assert_eq!(served.dialogs.try_iter().last(), Some(Vec::new()));
     }
 }

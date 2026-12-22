@@ -16,10 +16,11 @@ use domicile_protocol::{
     FileFilter, PortalAnswer, PortalKind,
 };
 use tracing::warn;
+use zbus::message::Header;
 use zbus::object_server::ObjectServer;
 use zbus::{OwnedObjectPath, OwnedVariant, Variant};
 
-use domicile_portal::queue::{ask, Queue};
+use domicile_portal::queue::{Call, Queue};
 
 /// A portal filter: its name and `(type, pattern)` pairs.
 type PortalFilter = (String, Vec<(u32, String)>);
@@ -36,94 +37,80 @@ pub struct FileChooser {
     pub home: String,
 }
 
+/// A call's options, or its results.
+type Values = HashMap<String, OwnedVariant>;
+
 #[zbus::interface(name = "org.freedesktop.impl.portal.FileChooser")]
 impl FileChooser {
     #[allow(clippy::too_many_arguments)] // The spec's own signature.
     async fn open_file(
         &self,
         #[zbus(object_server)] server: &ObjectServer,
+        #[zbus(header)] header: Header<'_>,
         handle: OwnedObjectPath,
         app_id: String,
         parent_window: String,
         title: String,
-        options: HashMap<String, OwnedVariant>,
-    ) -> (u32, HashMap<String, OwnedVariant>) {
-        self.choose(
-            server,
-            handle,
-            app_id,
-            &parent_window,
-            FileChooserMode::Open,
-            title,
-            options,
-        )
-        .await
+        options: Values,
+    ) -> (u32, Values) {
+        let mode = FileChooserMode::Open;
+        let call = Call::open(&self.queue, server, &header, handle).await;
+        self.choose(call, app_id, &parent_window, mode, title, options)
+            .await
     }
 
     #[allow(clippy::too_many_arguments)] // The spec's own signature.
     async fn save_file(
         &self,
         #[zbus(object_server)] server: &ObjectServer,
+        #[zbus(header)] header: Header<'_>,
         handle: OwnedObjectPath,
         app_id: String,
         parent_window: String,
         title: String,
-        options: HashMap<String, OwnedVariant>,
-    ) -> (u32, HashMap<String, OwnedVariant>) {
-        self.choose(
-            server,
-            handle,
-            app_id,
-            &parent_window,
-            FileChooserMode::Save,
-            title,
-            options,
-        )
-        .await
+        options: Values,
+    ) -> (u32, Values) {
+        let mode = FileChooserMode::Save;
+        let call = Call::open(&self.queue, server, &header, handle).await;
+        self.choose(call, app_id, &parent_window, mode, title, options)
+            .await
     }
 
     #[allow(clippy::too_many_arguments)] // The spec's own signature.
     async fn save_files(
         &self,
         #[zbus(object_server)] server: &ObjectServer,
+        #[zbus(header)] header: Header<'_>,
         handle: OwnedObjectPath,
         app_id: String,
         parent_window: String,
         title: String,
-        options: HashMap<String, OwnedVariant>,
-    ) -> (u32, HashMap<String, OwnedVariant>) {
-        self.choose(
-            server,
-            handle,
-            app_id,
-            &parent_window,
-            FileChooserMode::SaveFiles,
-            title,
-            options,
-        )
-        .await
+        options: Values,
+    ) -> (u32, Values) {
+        let mode = FileChooserMode::SaveFiles;
+        let call = Call::open(&self.queue, server, &header, handle).await;
+        self.choose(call, app_id, &parent_window, mode, title, options)
+            .await
     }
 }
 
 impl FileChooser {
-    #[allow(clippy::too_many_arguments)]
     async fn choose(
         &self,
-        server: &ObjectServer,
-        handle: OwnedObjectPath,
+        call: Call<'_>,
         app_id: String,
         parent_window: &str,
         mode: FileChooserMode,
         title: String,
-        options: HashMap<String, OwnedVariant>,
-    ) -> (u32, HashMap<String, OwnedVariant>) {
+        options: Values,
+    ) -> (u32, Values) {
         let types = MimeTypes::read(&self.data_dirs).unwrap_or_else(|why| {
             tracing::error!(%why, "MIME types are unreadable; file filters by type match nothing");
             MimeTypes::default()
         });
         let asked = Asked::new(mode, title, options, &types, &self.home);
         let kind = PortalKind::FileChooser(asked.dialog.clone());
-        let answer = ask(&self.queue, server, handle, app_id, parent_window, kind).await;
+        let answer = call.ask(app_id, parent_window, kind).await;
         asked.respond(answer)
     }
 }
@@ -133,6 +120,8 @@ struct Asked {
     dialog: FileChooserDialog,
     /// The portal's own filter for each of `dialog.filters`.
     filters: Vec<PortalFilter>,
+    /// The name each of `dialog.files` shows, as sent: it may not be UTF-8.
+    files: Vec<Vec<u8>>,
 }
 
 impl Asked {
@@ -182,8 +171,11 @@ impl Asked {
             .and_then(|value| Vec::try_from(value).ok())
             .unwrap_or_default();
         let files: Vec<Vec<u8>> = take("files")
-            .and_then(|value| Vec::try_from(value).ok())
-            .unwrap_or_default();
+            .and_then(|value| Vec::<Vec<u8>>::try_from(value).ok())
+            .unwrap_or_default()
+            .iter()
+            .map(|name| unterminated(name).to_vec())
+            .collect();
         let mut current_folder = path(take("current_folder"));
         let mut current_name = text(take("current_name"));
         if let Some(file) = path(take("current_file")) {
@@ -206,21 +198,25 @@ impl Asked {
                 current_folder,
                 home: home.to_string(),
                 current_name,
-                files: files.iter().map(|name| byte_string(name)).collect(),
+                files: files
+                    .iter()
+                    .map(|name| String::from_utf8_lossy(name).into_owned())
+                    .collect(),
                 choices: choices
                     .into_iter()
                     .map(|(id, label, options, initial)| FileChoice {
                         id,
                         label,
+                        initial: starting(initial, &options),
                         options: options
                             .into_iter()
                             .map(|(id, label)| FileChoiceOption { id, label })
                             .collect(),
-                        initial,
                     })
                     .collect(),
             },
             filters,
+            files,
         }
     }
 
@@ -248,20 +244,22 @@ impl Asked {
         if !chosen.paths.iter().all(|path| path.starts_with('/')) {
             return Err("a path is not absolute");
         }
-        let paths: Vec<String> = match self.dialog.mode {
+        let paths: Vec<Vec<u8>> = match self.dialog.mode {
             FileChooserMode::SaveFiles => chosen
                 .paths
                 .iter()
                 .flat_map(|folder| {
-                    self.dialog
-                        .files
+                    let folder = folder.trim_end_matches('/').as_bytes();
+                    self.files
                         .iter()
-                        .map(move |name| format!("{}/{name}", folder.trim_end_matches('/')))
+                        .map(move |name| [folder, b"/", name].concat())
                 })
                 .collect(),
-            FileChooserMode::Open | FileChooserMode::Save => chosen.paths,
+            FileChooserMode::Open | FileChooserMode::Save => {
+                chosen.paths.into_iter().map(String::into_bytes).collect()
+            }
         };
-        let uris: Vec<String> = paths.iter().map(|path| file_uri(path)).collect();
+        let uris: Vec<String> = paths.iter().map(file_uri).collect();
         let choices: Vec<(String, String)> = chosen.choices.into_iter().collect();
         let mut results = HashMap::from([
             ("uris".to_string(), owned(Variant::from(uris))),
@@ -281,9 +279,27 @@ impl Asked {
     }
 }
 
-/// A portal byte-string path or name, without its trailing NUL.
+/// The option a choice starts at: `initial`, or, when the application leaves
+/// it to the portal with an empty one, the first. A choice without options is
+/// a yes or no, and starts at no.
+fn starting(initial: String, options: &[(String, String)]) -> String {
+    if initial.is_empty() {
+        options
+            .first()
+            .map_or_else(|| "false".to_string(), |(id, _)| id.clone())
+    } else {
+        initial
+    }
+}
+
+/// A portal byte-string path as text.
 fn byte_string(bytes: &[u8]) -> String {
-    String::from_utf8_lossy(bytes.strip_suffix(b"\0").unwrap_or(bytes)).into_owned()
+    String::from_utf8_lossy(unterminated(bytes)).into_owned()
+}
+
+/// A portal byte string without its trailing NUL.
+fn unterminated(bytes: &[u8]) -> &[u8] {
+    bytes.strip_suffix(b"\0").unwrap_or(bytes)
 }
 
 /// `value` owned, for a reply. Fails only for a file descriptor, which no
@@ -545,5 +561,57 @@ mod tests {
 
         assert_eq!(asked.respond(chosen(&["a.png"])).0, 2);
         assert_eq!(asked.respond(unknown_filter).0, 2);
+    }
+
+    #[test]
+    fn save_files_keeps_a_name_that_is_not_utf_8() {
+        let asked = Asked::new(
+            FileChooserMode::SaveFiles,
+            "Save".into(),
+            options(vec![(
+                "files",
+                Variant::from(vec![b"caf\xe9 1.txt\0".to_vec()]),
+            )]),
+            &types(),
+            "/home/me",
+        );
+
+        let (_, results) = asked.respond(chosen(&["/tmp/out"]));
+
+        assert_eq!(asked.dialog.files, ["caf\u{fffd} 1.txt"]);
+        assert_eq!(uris(&results), ["file:///tmp/out/caf%E9%201.txt"]);
+    }
+
+    #[test]
+    fn a_choice_with_no_initial_option_starts_at_its_first() {
+        let choice = |id: &str, options: &[&str]| -> PortalChoice {
+            (
+                id.into(),
+                "Label".into(),
+                options
+                    .iter()
+                    .map(|option| (option.to_string(), "Label".to_string()))
+                    .collect(),
+                String::new(),
+            )
+        };
+
+        let asked = opened(vec![(
+            "choices",
+            Variant::from(vec![
+                choice("encoding", &["utf8", "latin1"]),
+                choice("readonly", &[]),
+            ]),
+        )]);
+
+        assert_eq!(
+            asked
+                .dialog
+                .choices
+                .iter()
+                .map(|choice| choice.initial.as_str())
+                .collect::<Vec<_>>(),
+            ["utf8", "false"]
+        );
     }
 }

@@ -82,7 +82,11 @@ impl Wallpapers {
                 .flatten()
                 .any(|kept| kept == old);
             if !kept {
-                fs::remove_file(old)?;
+                match fs::remove_file(old) {
+                    // Cleaned away by something else.
+                    Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+                    removed => removed?,
+                }
             }
         }
         self.chosen = chosen;
@@ -191,6 +195,27 @@ mod tests {
             .expect("it is set");
         assert!(!dir.join("both-1.jpg").exists());
         assert!(dir.join("background-2.png").exists());
+    }
+
+    #[test]
+    fn a_picture_is_set_when_the_old_copy_is_already_gone() {
+        let state = tempfile::tempdir().expect("a directory");
+        let dir = state.path().join("wallpaper");
+        let mut store = Wallpapers::load(dir.clone()).expect("it loads");
+        let sky = picture(state.path(), "sky.jpg", b"sky");
+        store
+            .set(WallpaperTarget::Both, &sky, 1)
+            .expect("it is set");
+        fs::remove_file(dir.join("both-1.jpg")).expect("the copy is cleaned away");
+
+        let chosen = store
+            .set(WallpaperTarget::Both, &sky, 2)
+            .expect("it is set");
+
+        assert_eq!(
+            chosen.background,
+            Some(dir.join("both-2.jpg").to_string_lossy().into_owned())
+        );
     }
 
     #[test]

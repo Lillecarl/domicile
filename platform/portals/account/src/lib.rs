@@ -8,17 +8,19 @@
 use std::collections::HashMap;
 use std::ffi::CStr;
 use std::future::Future;
+use std::path::Path;
 use std::pin::Pin;
 use std::sync::Arc;
 
 use domicile_protocol::{AccountDialog, PortalAnswer, PortalKind};
 use tracing::{debug, warn};
+use zbus::message::Header;
 use zbus::object_server::ObjectServer;
 use zbus::proxy::CacheProperties;
 use zbus::{OwnedObjectPath, OwnedVariant};
 
 use domicile_host::uri::file_uri;
-use domicile_portal::queue::{ask, Queue};
+use domicile_portal::queue::{Call, Queue};
 
 /// AccountsService's bus name.
 const ACCOUNTS: &str = "org.freedesktop.Accounts";
@@ -51,15 +53,18 @@ impl Account {
     async fn get_user_information(
         &self,
         #[zbus(object_server)] server: &ObjectServer,
+        #[zbus(header)] header: Header<'_>,
         handle: OwnedObjectPath,
         app_id: String,
         parent_window: String,
         mut options: HashMap<String, OwnedVariant>,
     ) -> (u32, HashMap<String, OwnedVariant>) {
+        let call = Call::open(&self.queue, server, &header, handle).await;
         let user = match (self.user)().await {
             Ok(user) => user,
             Err(why) => {
                 warn!(%why, "an application asked for the user's name, and they were not found");
+                call.end().await;
                 return (2, HashMap::new());
             }
         };
@@ -71,7 +76,7 @@ impl Account {
             name: user.name.clone(),
             image: user.image.clone(),
         });
-        match ask(&self.queue, server, handle, app_id, &parent_window, kind).await {
+        match call.ask(app_id, &parent_window, kind).await {
             PortalAnswer::Access => (0, results(user)),
             PortalAnswer::Canceled => (1, HashMap::new()),
             // The queue takes no other kind's answer; see `PortalKind::accepts`.
@@ -130,7 +135,8 @@ async fn from_accounts_service(connection: &zbus::Connection, uid: u32) -> zbus:
             real_name
         },
         id,
-        image: (!icon.is_empty()).then_some(icon),
+        // AccountsService names `~/.face` for a user who never set one.
+        image: Path::new(&icon).is_file().then_some(icon),
     })
 }
 
@@ -201,8 +207,13 @@ fn full_name(gecos: &str) -> Option<&str> {
 mod tests {
     use super::*;
     use std::process::Command;
+    use std::sync::mpsc::channel;
+    use std::sync::Mutex;
+    use std::thread;
 
+    use domicile_portal::reply::reply;
     use domicile_portal::testing as socket_pair;
+    use domicile_portal::OBJECT_PATH;
 
     #[test]
     fn a_full_name_is_the_first_part_of_the_gecos_field() {
@@ -240,6 +251,7 @@ mod tests {
 
     struct AccountsUser {
         real_name: String,
+        icon_file: String,
     }
 
     #[zbus::interface(name = "org.freedesktop.Accounts.User")]
@@ -256,40 +268,55 @@ mod tests {
 
         #[zbus(property)]
         fn icon_file(&self) -> String {
-            "/var/lib/AccountsService/icons/ada".into()
+            self.icon_file.clone()
         }
     }
 
-    fn accounts_service(real_name: &str) -> (zbus::Connection, zbus::Connection) {
-        let real_name = real_name.to_string();
+    /// A picture that exists, as far as anyone reads it here.
+    const PICTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml");
+
+    fn accounts_service(real_name: &str, icon_file: &str) -> (zbus::Connection, zbus::Connection) {
+        let user = AccountsUser {
+            real_name: real_name.into(),
+            icon_file: icon_file.into(),
+        };
         let (server, client) = socket_pair::connected(|builder| {
             builder
                 .serve_at("/org/freedesktop/Accounts", Accounts)
-                .serve_at(
-                    "/org/freedesktop/Accounts/User1000",
-                    AccountsUser { real_name },
-                )
+                .serve_at("/org/freedesktop/Accounts/User1000", user)
         });
         (server, client)
     }
 
     #[test]
     fn accounts_service_names_the_user_and_their_picture() {
-        let (_server, client) = accounts_service("Ada Lovelace");
+        let (_server, client) = accounts_service("Ada Lovelace", PICTURE);
 
         assert_eq!(
             zbus::block_on(from_accounts_service(&client, 1000)).expect("found"),
             User {
                 id: "ada".into(),
                 name: "Ada Lovelace".into(),
-                image: Some("/var/lib/AccountsService/icons/ada".into()),
+                image: Some(PICTURE.into()),
             }
         );
     }
 
     #[test]
+    fn a_picture_that_does_not_exist_is_none() {
+        let (_server, client) = accounts_service("Ada Lovelace", "/nonexistent/.face");
+
+        assert_eq!(
+            zbus::block_on(from_accounts_service(&client, 1000))
+                .expect("found")
+                .image,
+            None
+        );
+    }
+
+    #[test]
     fn a_user_with_no_full_name_goes_by_their_login_name() {
-        let (_server, client) = accounts_service("");
+        let (_server, client) = accounts_service("", PICTURE);
 
         assert_eq!(
             zbus::block_on(from_accounts_service(&client, 1000))
@@ -301,8 +328,62 @@ mod tests {
 
     #[test]
     fn a_user_accounts_service_does_not_know_is_an_error() {
-        let (_server, client) = accounts_service("Ada Lovelace");
+        let (_server, client) = accounts_service("Ada Lovelace", PICTURE);
 
         assert!(zbus::block_on(from_accounts_service(&client, 7)).is_err());
+    }
+
+    #[test]
+    fn a_call_closed_while_the_user_is_looked_up_shows_no_dialog() {
+        let (queue, published) = socket_pair::listened_queue();
+        let (found, looking) = reply();
+        let looking = Mutex::new(Some(looking));
+        let (look, looked) = channel();
+        let (_server, client) = socket_pair::connected(|builder| {
+            builder.serve_at(
+                OBJECT_PATH,
+                Account {
+                    queue,
+                    user: Box::new(move || {
+                        look.send(()).expect("the test listens");
+                        let looking = looking.lock().unwrap().take().expect("one call");
+                        Box::pin(async { looking.await.ok_or("nobody".into()) })
+                    }),
+                },
+            )
+        });
+        let calling = client.clone();
+        let asking = thread::spawn(move || {
+            let answer = socket_pair::call(
+                &calling,
+                "org.freedesktop.impl.portal.Account",
+                "GetUserInformation",
+                &(
+                    socket_pair::path("/r/1"),
+                    "org.example.App",
+                    "",
+                    socket_pair::options(vec![]),
+                ),
+            );
+            socket_pair::reply(answer.expect("answered")).0
+        });
+        looked.recv().expect("the backend looks the user up");
+
+        zbus::block_on(client.call_method(
+            None::<&str>,
+            "/r/1",
+            Some("org.freedesktop.impl.portal.Request"),
+            "Close",
+            &(),
+        ))
+        .expect("Close answered");
+        found.send(User {
+            id: "ada".into(),
+            name: "Ada Lovelace".into(),
+            image: None,
+        });
+
+        assert_eq!(asking.join().expect("answered"), 2);
+        assert!(published.try_iter().all(|(items, _)| items.is_empty()));
     }
 }

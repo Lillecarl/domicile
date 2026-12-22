@@ -15,11 +15,13 @@ use std::sync::{Arc, Mutex, OnceLock};
 use domicile_host::portals::{Portals, Unknown};
 use domicile_protocol::{Capturing, CapturingKind, PortalAnswer, PortalKind, PortalRequest};
 use tracing::{debug, warn};
+use zbus::message::Header;
 use zbus::object_server::ObjectServer;
 use zbus::OwnedObjectPath;
 
-use crate::reply::{reply, Replier};
-use crate::request::Request;
+use crate::frontends::Frontends;
+use crate::reply::{reply, Replier, Reply};
+use crate::request::{self, Stage};
 
 /// Who hears the queue change, whether anybody can answer, and which
 /// `<app>` a `parent_window` names.
@@ -42,6 +44,8 @@ type Resolve = dyn Fn(&str) -> Option<String> + Send + Sync;
 /// The pending requests and their listener.
 #[derive(Default)]
 pub struct Queue {
+    /// Who holds which `Request` and `Session` open.
+    pub frontends: Frontends,
     held: Mutex<Portals<Replier<PortalAnswer>, Controller>>,
     listener: OnceLock<Listener>,
 }
@@ -227,36 +231,101 @@ impl Drop for Listed {
 ///
 /// Exports the frontend's `handle` as a `Request` while the dialog is up, so
 /// the application can close it. [`PortalAnswer::Refused`] when nobody
-/// listens.
+/// listens. A call that first waits on something else opens a [`Call`]
+/// before it.
 pub async fn ask(
     queue: &Arc<Queue>,
     server: &ObjectServer,
+    header: &Header<'_>,
     handle: OwnedObjectPath,
     app_id: String,
     parent_window: &str,
     kind: PortalKind,
 ) -> PortalAnswer {
-    let (replier, answered) = reply();
-    match queue.submit(app_id, parent_window, kind, replier) {
-        Ok(id) => {
-            let request = Request {
-                id,
-                queue: Arc::clone(queue),
-            };
-            if let Err(why) = server.at(&handle, request).await {
-                warn!(%why, %handle, "a portal request cannot be closed by its application");
-            }
-            // Not before: a dialog the shell shows must have a `Request` for
-            // `Close` and `UpdateChoices` to find.
-            queue.publish();
-            let answer = answered.await.unwrap_or(PortalAnswer::Refused);
-            // Gone already when a `Close` raced the answer.
-            let _ = server.remove::<Request, _>(&handle).await;
-            answer
+    Call::open(queue, server, header, handle)
+        .await
+        .ask(app_id, parent_window, kind)
+        .await
+}
+
+/// A call that finds out what to ask before it asks. Its `Request` is up from
+/// the start, so an application that closes it meanwhile sees no dialog.
+/// Ends with [`Self::ask`] or [`Self::end`].
+pub struct Call<'a> {
+    queue: &'a Arc<Queue>,
+    server: &'a ObjectServer,
+    handle: OwnedObjectPath,
+    stage: Arc<Mutex<Stage>>,
+}
+
+impl<'a> Call<'a> {
+    /// The call `header` heads, exporting `handle` as its `Request`.
+    pub async fn open(
+        queue: &'a Arc<Queue>,
+        server: &'a ObjectServer,
+        header: &Header<'_>,
+        handle: OwnedObjectPath,
+    ) -> Call<'a> {
+        let stage = Arc::new(Mutex::new(Stage::Preparing));
+        let exported = request::export(server, queue, header, &handle, Arc::clone(&stage)).await;
+        if let Err(why) = exported {
+            warn!(%why, %handle, "a portal request cannot be closed by its application");
         }
-        Err(_) => {
-            debug!(%handle, "no shell is listening for portal dialogs; refused");
-            PortalAnswer::Refused
+        Call {
+            queue,
+            server,
+            handle,
+            stage,
+        }
+    }
+
+    /// Put a dialog of `kind` to the shell and wait for its answer. See
+    /// [`ask`].
+    pub async fn ask(self, app_id: String, parent_window: &str, kind: PortalKind) -> PortalAnswer {
+        let answer = match self.submit(app_id, parent_window, kind) {
+            Some(answered) => {
+                // Not before: a dialog the shell shows must have a `Request`
+                // for `Close` and `UpdateChoices` to find.
+                self.queue.publish();
+                answered.await.unwrap_or(PortalAnswer::Refused)
+            }
+            None => PortalAnswer::Refused,
+        };
+        self.end().await;
+        answer
+    }
+
+    /// Queue the dialog unpublished. `None` when nobody listens, or when the
+    /// application closed the call.
+    fn submit(
+        &self,
+        app_id: String,
+        parent_window: &str,
+        kind: PortalKind,
+    ) -> Option<Reply<PortalAnswer>> {
+        let mut stage = self.stage.lock().unwrap();
+        if matches!(*stage, Stage::Closed) {
+            debug!(handle = %self.handle, "a call closed before its dialog was up");
+            return None;
+        }
+        let (replier, answered) = reply();
+        match self.queue.submit(app_id, parent_window, kind, replier) {
+            Ok(id) => {
+                *stage = Stage::Asking(id);
+                Some(answered)
+            }
+            Err(_) => {
+                debug!(handle = %self.handle, "no shell is listening for portal dialogs; refused");
+                None
+            }
+        }
+    }
+
+    /// The call has its answer: its `Request` goes.
+    pub async fn end(self) {
+        self.queue.frontends.closed(&self.handle);
+        if let Err(why) = request::remove(self.server, &self.handle).await {
+            warn!(%why, handle = %self.handle, "a finished portal request is still up");
         }
     }
 }

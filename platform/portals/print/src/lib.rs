@@ -27,11 +27,12 @@ use crate::cups::{Cups, Offered};
 use crate::print_settings::{page_setup, settings as gtk_settings, Preset};
 use domicile_protocol::{PortalAnswer, PortalKind, PrintDialog, PrintOptions, Printer};
 use tracing::debug;
+use zbus::message::Header;
 use zbus::object_server::ObjectServer;
 use zbus::{OwnedFd, OwnedObjectPath, OwnedVariant, Variant};
 
 use domicile_host::uri::file_uri;
-use domicile_portal::queue::{ask, Queue};
+use domicile_portal::queue::{Call, Queue};
 use domicile_portal::reply::reply;
 
 /// The `Print` backend object.
@@ -72,6 +73,7 @@ impl Print {
     async fn prepare_print(
         &self,
         #[zbus(object_server)] server: &ObjectServer,
+        #[zbus(header)] header: Header<'_>,
         handle: OwnedObjectPath,
         app_id: String,
         parent_window: String,
@@ -80,6 +82,7 @@ impl Print {
         page_setup: HashMap<String, OwnedVariant>,
         options: HashMap<String, OwnedVariant>,
     ) -> (u32, HashMap<String, OwnedVariant>) {
+        let call = Call::open(&self.queue, server, &header, handle).await;
         let preset = Preset::read(&strings(&settings), &strings(&page_setup));
         let asked = Asked {
             app_id,
@@ -87,7 +90,7 @@ impl Print {
             title,
             options,
         };
-        match self.choose(server, handle, asked, &preset).await {
+        match self.choose(call, asked, &preset).await {
             Ok(chosen) => {
                 let results = HashMap::from([
                     ("settings", dictionary(settings, settings_of(&chosen))),
@@ -114,6 +117,7 @@ impl Print {
     async fn print(
         &self,
         #[zbus(object_server)] server: &ObjectServer,
+        #[zbus(header)] header: Header<'_>,
         handle: OwnedObjectPath,
         app_id: String,
         parent_window: String,
@@ -126,15 +130,24 @@ impl Print {
             .and_then(|token| u32::try_from(token).ok());
         let prepared = token.and_then(|token| self.prepared.lock().unwrap().take(token));
         let chosen = match prepared {
-            Some(chosen) => Ok(chosen),
+            // The application read the pages in `PreparePrint`'s settings and
+            // put only those in the document.
+            Some(chosen) => Ok(Chosen {
+                options: PrintOptions {
+                    pages: Vec::new(),
+                    ..chosen.options
+                },
+                ..chosen
+            }),
             None => {
+                let call = Call::open(&self.queue, server, &header, handle).await;
                 let asked = Asked {
                     app_id,
                     parent_window,
                     title: title.clone(),
                     options,
                 };
-                self.choose(server, handle, asked, &Preset::default()).await
+                self.choose(call, asked, &Preset::default()).await
             }
         };
         match chosen {
@@ -180,8 +193,7 @@ impl Print {
     /// dismissed it.
     async fn choose(
         &self,
-        server: &ObjectServer,
-        handle: OwnedObjectPath,
+        call: Call<'_>,
         mut asked: Asked,
         preset: &Preset,
     ) -> Result<Chosen, u32> {
@@ -208,16 +220,7 @@ impl Print {
             self.home.clone(),
         );
         let kind = PortalKind::Print(dialog);
-        match ask(
-            &self.queue,
-            server,
-            handle,
-            asked.app_id,
-            &asked.parent_window,
-            kind,
-        )
-        .await
-        {
+        match call.ask(asked.app_id, &asked.parent_window, kind).await {
             PortalAnswer::Print { printer, options } => Ok(Chosen {
                 destination: Destination::Printer(printer),
                 options,
@@ -387,7 +390,7 @@ mod tests {
 
     use crate::cups::Endpoint;
     use crate::ipp::{self, Attribute, Group, Message, Value};
-    use domicile_protocol::{PortalAnswer, PortalKind, PortalRequest, PrintDialog};
+    use domicile_protocol::{PageRange, PortalAnswer, PortalKind, PortalRequest, PrintDialog};
     use zbus::{ObjectPath, Variant};
 
     use domicile_portal::testing as socket_pair;
@@ -700,6 +703,55 @@ mod tests {
         assert!(served.published.try_recv().is_err(), "no second dialog");
     }
 
+    fn two_pages(dialog: &PrintDialog) -> PortalAnswer {
+        PortalAnswer::Print {
+            printer: "office".into(),
+            options: PrintOptions {
+                pages: vec![PageRange { first: 3, last: 4 }],
+                ..dialog.printers[0].initial.clone()
+            },
+        }
+    }
+
+    #[test]
+    fn a_prepared_job_leaves_its_pages_to_the_application() {
+        let (cups, jobs, _dir) = fake_cups(0);
+        let served = served(vec![cups]);
+        let preparing = prepare(&served, Results::new());
+        let dialog = asked(&served);
+        served.queue.answer(1, two_pages(&dialog));
+        let (_, results) = preparing.join().expect("the call returned");
+        assert_eq!(text(&dict(&results, "settings"), "page-ranges"), "2-3");
+        let token = u32::try_from(results.get("token").expect("a token")).expect("a u32");
+
+        // The application's document holds only the pages it was told.
+        let printing = print(
+            &served,
+            b"%PDF-1.7",
+            HashMap::from([("token".to_string(), OwnedVariant::from(token))]),
+        );
+
+        assert_eq!(printing.join().expect("the call returned").0, 0);
+        let (job, _) = jobs.recv().expect("CUPS took the job");
+        assert_eq!(job.values("page-ranges"), []);
+    }
+
+    #[test]
+    fn a_job_printed_without_a_token_has_its_pages_picked_by_cups() {
+        let (cups, jobs, _dir) = fake_cups(0);
+        let served = served(vec![cups]);
+        let printing = print(&served, b"%PDF-1.7", Results::new());
+        let dialog = asked(&served);
+        served.queue.answer(1, two_pages(&dialog));
+
+        assert_eq!(printing.join().expect("the call returned").0, 0);
+        let (job, _) = jobs.recv().expect("CUPS took the job");
+        assert_eq!(
+            job.values("page-ranges"),
+            [Value::Range { lower: 3, upper: 4 }]
+        );
+    }
+
     #[test]
     fn a_print_without_a_token_asks_first() {
         let (cups, jobs, _dir) = fake_cups(0);
@@ -822,5 +874,28 @@ mod tests {
             preparing.join().expect("the call returned"),
             (1, Results::new())
         );
+    }
+
+    #[test]
+    fn a_print_closed_while_cups_is_slow_shows_no_dialog() {
+        let dir = tempfile::tempdir().expect("a directory");
+        let socket = dir.path().join("cups.sock");
+        let cups = UnixListener::bind(&socket).expect("the socket bound");
+        let served = served(vec![Endpoint::Socket(socket)]);
+        let preparing = prepare(&served, strings(&[]));
+        let (asked, _) = cups.accept().expect("the backend asks CUPS");
+
+        zbus::block_on(served.client.call_method(
+            None::<&str>,
+            "/r/1",
+            Some("org.freedesktop.impl.portal.Request"),
+            "Close",
+            &(),
+        ))
+        .expect("Close answered");
+        drop(asked);
+
+        assert_eq!(preparing.join().expect("answered").0, 2);
+        assert!(served.published.try_iter().all(|items| items.is_empty()));
     }
 }

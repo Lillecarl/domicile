@@ -226,7 +226,7 @@ impl Settings {
         value: Variant<'_>,
     ) -> zbus::Result<()>;
 
-    #[zbus(property(emits_changed_signal = "const"))]
+    #[zbus(property(emits_changed_signal = "const"), name = "version")]
     fn version(&self) -> u32 {
         INTERFACE_VERSION
     }

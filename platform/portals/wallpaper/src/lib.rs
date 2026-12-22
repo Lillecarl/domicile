@@ -18,6 +18,7 @@ use domicile_protocol::{
     PortalAnswer, PortalKind, PortalWallpaper, WallpaperDialog, WallpaperTarget,
 };
 use tracing::debug;
+use zbus::message::Header;
 use zbus::object_server::ObjectServer;
 use zbus::{OwnedObjectPath, OwnedVariant};
 
@@ -34,9 +35,11 @@ impl Wallpaper {
     /// Set `uri`, after the shell's preview when asked. Response `2` for a
     /// picture that is not a local file or a `set-on` the spec does not name.
     #[zbus(name = "SetWallpaperURI")]
+    #[allow(clippy::too_many_arguments)] // The spec's own signature.
     async fn set_wallpaper_uri(
         &self,
         #[zbus(object_server)] server: &ObjectServer,
+        #[zbus(header)] header: Header<'_>,
         handle: OwnedObjectPath,
         app_id: String,
         parent_window: String,
@@ -52,7 +55,16 @@ impl Wallpaper {
                 path: asked.path.to_string_lossy().into_owned(),
                 set_on: asked.set_on,
             });
-            ask(&self.queue, server, handle, app_id, &parent_window, kind).await
+            ask(
+                &self.queue,
+                server,
+                &header,
+                handle,
+                app_id,
+                &parent_window,
+                kind,
+            )
+            .await
         } else {
             PortalAnswer::Access
         };

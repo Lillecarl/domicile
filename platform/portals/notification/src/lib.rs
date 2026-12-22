@@ -70,7 +70,7 @@ impl Notification {
         HashMap::new()
     }
 
-    #[zbus(property(emits_changed_signal = "const"))]
+    #[zbus(property(emits_changed_signal = "const"), name = "version")]
     fn version(&self) -> u32 {
         INTERFACE_VERSION
     }
@@ -110,7 +110,8 @@ fn parsed(mut sent: HashMap<String, OwnedVariant>) -> PortalNotification<OwnedVa
             .and_then(|value| String::try_from(value).ok())
     };
     let title = text("title").unwrap_or_default();
-    let body = text("body").unwrap_or_default();
+    let marked_up = text("markup-body").map(|markup| plain(&markup));
+    let body = text("body").or(marked_up).unwrap_or_default();
     let priority = match text("priority").as_deref() {
         Some("low") => Priority::Low,
         Some("high") => Priority::High,
@@ -141,6 +142,53 @@ fn parsed(mut sent: HashMap<String, OwnedVariant>) -> PortalNotification<OwnedVa
         default_action,
         buttons,
         display_hint,
+    }
+}
+
+/// The text of `markup`, which xdg-desktop-portal has already cut down to
+/// `<b>`, `<i>` and `<a>`: the shell draws bodies as plain text.
+fn plain(markup: &str) -> String {
+    let text: String = markup
+        .split('<')
+        .enumerate()
+        .map(|(index, part)| match (index, part.split_once('>')) {
+            // Before the first tag.
+            (0, _) | (_, None) => part,
+            (_, Some((_, after))) => after,
+        })
+        .collect();
+    text.split('&')
+        .enumerate()
+        .map(|(index, part)| {
+            let read = part
+                .split_once(';')
+                .and_then(|(name, after)| Some((entity(name)?, after)));
+            match (index, read) {
+                // Before the first `&`.
+                (0, _) => part.to_string(),
+                (_, Some((character, after))) => format!("{character}{after}"),
+                (_, None) => format!("&{part}"),
+            }
+        })
+        .collect()
+}
+
+/// The character `&name;` stands for in XML.
+fn entity(name: &str) -> Option<char> {
+    match name {
+        "amp" => Some('&'),
+        "lt" => Some('<'),
+        "gt" => Some('>'),
+        "quot" => Some('"'),
+        "apos" => Some('\''),
+        _ => {
+            let code = name.strip_prefix('#')?;
+            let code = match code.strip_prefix('x') {
+                Some(hex) => u32::from_str_radix(hex, 16),
+                None => code.parse(),
+            };
+            char::from_u32(code.ok()?)
+        }
     }
 }
 
@@ -297,5 +345,28 @@ mod tests {
 
         assert_eq!(bytes, Some(Icon::Bytes(b"\x89PNG".to_vec())));
         assert_eq!(from_file, Some(Icon::Bytes(b"\x89PNG".to_vec())));
+    }
+
+    #[test]
+    fn a_marked_up_body_is_read_as_plain_text() {
+        let read = parsed(sent(vec![(
+            "markup-body",
+            Variant::from(
+                "<b>Ada</b> &amp; <a href=\"https://example.com/?a=1&amp;b=2\">Bob</a>: \
+                 1 &lt; 2 &amp;lt; it&apos;s &quot;<i>on</i>&quot;&#x1f;",
+            ),
+        )]));
+
+        assert_eq!(read.body, "Ada & Bob: 1 < 2 &lt; it's \"on\"\u{1f}");
+    }
+
+    #[test]
+    fn a_plain_body_wins_over_a_marked_up_one() {
+        let read = parsed(sent(vec![
+            ("body", Variant::from("1 < 2 & 3")),
+            ("markup-body", Variant::from("<b>other</b>")),
+        ]));
+
+        assert_eq!(read.body, "1 < 2 & 3");
     }
 }

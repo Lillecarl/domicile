@@ -14,6 +14,8 @@ use domicile_protocol::{
     ColorMode, Media, Orientation, PrintOptions, PrintQuality, Printer, Sides,
 };
 
+use tracing::warn;
+
 use crate::ipp::{self, Attribute, Group, Malformed, Message, Value};
 use crate::print_media::{label, Paper};
 
@@ -144,7 +146,7 @@ impl Cups {
         Cups::new(endpoints, user)
     }
 
-    /// Every printer, with its options and defaults.
+    /// Every printer that says what it offers, with its options and defaults.
     pub fn printers(&self) -> Result<Offered, CupsError> {
         let name = || vec![requested(&["printer-name"])];
         let listed = self.exchange(GET_PRINTERS, None, name(), Vec::new(), &[])?;
@@ -158,14 +160,18 @@ impl Cups {
         };
         let mut printers = Vec::new();
         for listed in listed.groups(ipp::PRINTER) {
+            let name = printer(listed).name;
             let described = self.exchange(
                 GET_PRINTER_ATTRIBUTES,
-                Some(&printer(listed).name),
+                Some(&name),
                 vec![requested(&PRINTER_ATTRIBUTES)],
                 Vec::new(),
                 &[],
-            )?;
-            printers.extend(described.groups(ipp::PRINTER).map(printer));
+            );
+            match described {
+                Ok(described) => printers.extend(described.groups(ipp::PRINTER).map(printer)),
+                Err(why) => warn!(%why, printer = name, "a printer does not say what it offers"),
+            }
         }
         Ok(Offered { printers, default })
     }
@@ -181,7 +187,7 @@ impl Cups {
     ) -> Result<(), CupsError> {
         let operation = vec![
             Attribute::new("requesting-user-name", vec![Value::Name(self.user.clone())]),
-            Attribute::new("job-name", vec![Value::Name(title.into())]),
+            Attribute::new("job-name", vec![Value::Name(job_name(title).into())]),
             Attribute::new(
                 "document-format",
                 vec![Value::MimeType(document_format(document).into())],
@@ -422,6 +428,11 @@ fn job(options: &PrintOptions) -> Vec<Attribute> {
     .into_iter()
     .flatten()
     .collect()
+}
+
+/// `title` as a `job-name`, which IPP keeps to 255 bytes.
+fn job_name(title: &str) -> &str {
+    &title[..title.floor_char_boundary(255)]
 }
 
 /// The `document-format` of `document`, by its first bytes. CUPS detects
@@ -670,6 +681,13 @@ mod tests {
             job(&defaults),
             [Attribute::new("copies", vec![Value::Integer(1)])]
         );
+    }
+
+    #[test]
+    fn a_long_title_is_cut_to_what_ipp_takes() {
+        assert_eq!(job_name("Report"), "Report");
+        assert_eq!(job_name(&"a".repeat(300)), "a".repeat(255));
+        assert_eq!(job_name(&"é".repeat(200)), "é".repeat(127), "whole letters");
     }
 
     #[test]

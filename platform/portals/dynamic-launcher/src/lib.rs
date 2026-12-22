@@ -16,6 +16,7 @@ use std::sync::Arc;
 use domicile_host::launcher_icon::icon_url;
 use domicile_protocol::{LauncherDialog, LauncherType, PortalAnswer, PortalKind};
 use tracing::debug;
+use zbus::message::Header;
 use zbus::object_server::ObjectServer;
 use zbus::{OwnedObjectPath, OwnedVariant, Variant};
 
@@ -42,6 +43,7 @@ impl DynamicLauncher {
     async fn prepare_install(
         &self,
         #[zbus(object_server)] server: &ObjectServer,
+        #[zbus(header)] header: Header<'_>,
         handle: OwnedObjectPath,
         app_id: String,
         parent_window: String,
@@ -51,7 +53,17 @@ impl DynamicLauncher {
     ) -> (u32, HashMap<String, OwnedVariant>) {
         let (kind, modal) = asked(name, &icon_v, options);
         let parent_window = if modal { parent_window.as_str() } else { "" };
-        match ask(&self.queue, server, handle, app_id, parent_window, kind).await {
+        match ask(
+            &self.queue,
+            server,
+            &header,
+            handle,
+            app_id,
+            parent_window,
+            kind,
+        )
+        .await
+        {
             PortalAnswer::DynamicLauncher { name } => (
                 0,
                 HashMap::from([

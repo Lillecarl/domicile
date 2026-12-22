@@ -7,6 +7,8 @@
 //! reaches a barrier only over a window, and motion is the change between the
 //! points the engine reports, which stops at the screen's edge.
 
+use std::collections::HashSet;
+
 use domicile_scene::Point;
 use reis::eis;
 use reis::request::{Connection, Device};
@@ -28,6 +30,13 @@ pub enum Captured {
     },
 }
 
+/// A key or button the client was sent a press of.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+enum Held {
+    Key(u32),
+    Button(u32),
+}
+
 /// One capture's state on the loop.
 pub struct Capture {
     pub heard: Box<dyn Fn(Captured) + Send>,
@@ -35,6 +44,9 @@ pub struct Capture {
     pub enabled: bool,
     /// The pointer's last point while active.
     active: Option<Point>,
+    /// The keys and buttons pressed while active. The seat holds any other,
+    /// so it gets their releases.
+    held: HashSet<Held>,
     activations: u32,
 }
 
@@ -45,6 +57,7 @@ impl Capture {
             barriers: Vec::new(),
             enabled: false,
             active: None,
+            held: HashSet::new(),
             activations: 0,
         }
     }
@@ -91,12 +104,15 @@ impl Capture {
                 true
             }
             (true, Some(_), Seen::PointerButton { button, pressed }) => {
-                send(devices, Kind::Pointer, connection, |device| {
-                    if let Some(buttons) = device.interface::<eis::Button>() {
-                        buttons.button(button, button_state(pressed));
-                    }
-                });
-                true
+                let taken = self.takes(Held::Button(button), pressed);
+                if taken {
+                    send(devices, Kind::Pointer, connection, |device| {
+                        if let Some(buttons) = device.interface::<eis::Button>() {
+                            buttons.button(button, button_state(pressed));
+                        }
+                    });
+                }
+                taken
             }
             (
                 true,
@@ -125,16 +141,30 @@ impl Capture {
                 true
             }
             (true, Some(_), Seen::Key { keycode, pressed }) => {
-                send(devices, Kind::Keyboard, connection, |device| {
-                    if let Some(keyboard) = device.interface::<eis::Keyboard>() {
-                        keyboard.key(keycode, key_state(pressed));
-                    }
-                });
-                true
+                let taken = self.takes(Held::Key(keycode), pressed);
+                if taken {
+                    send(devices, Kind::Keyboard, connection, |device| {
+                        if let Some(keyboard) = device.interface::<eis::Keyboard>() {
+                            keyboard.key(keycode, key_state(pressed));
+                        }
+                    });
+                }
+                taken
             }
             (true, Some(_), Seen::Other) => true,
         };
         taken
+    }
+
+    /// Whether a press or release of `what` is the client's: every press, and
+    /// the release of one it was sent.
+    fn takes(&mut self, what: Held, pressed: bool) -> bool {
+        if pressed {
+            self.held.insert(what);
+            true
+        } else {
+            self.held.remove(&what)
+        }
     }
 
     /// Give the input back to the seat.
@@ -155,6 +185,7 @@ impl Capture {
     ) {
         self.activations += 1;
         self.active = Some(cursor);
+        self.held.clear();
         for (_, device) in devices {
             device.start_emulating(self.activations);
         }

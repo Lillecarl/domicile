@@ -12,6 +12,7 @@ use std::sync::Arc;
 
 use domicile_host::usb_names::{database_properties, names};
 use domicile_protocol::{PortalAnswer, PortalKind, UsbDevice, UsbDialog};
+use zbus::message::Header;
 use zbus::object_server::ObjectServer;
 use zbus::{OwnedObjectPath, OwnedVariant};
 
@@ -42,6 +43,7 @@ impl Usb {
     async fn acquire_devices(
         &self,
         #[zbus(object_server)] server: &ObjectServer,
+        #[zbus(header)] header: Header<'_>,
         handle: OwnedObjectPath,
         parent_window: String,
         app_id: String,
@@ -54,7 +56,17 @@ impl Usb {
                 .map(|(id, information, access)| device(id, information, access, &self.udev_data))
                 .collect(),
         });
-        match ask(&self.queue, server, handle, app_id, &parent_window, kind).await {
+        match ask(
+            &self.queue,
+            server,
+            &header,
+            handle,
+            app_id,
+            &parent_window,
+            kind,
+        )
+        .await
+        {
             PortalAnswer::Access => {
                 let granted: Vec<(String, HashMap<String, OwnedVariant>)> = devices
                     .into_iter()

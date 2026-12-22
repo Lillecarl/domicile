@@ -1,4 +1,4 @@
-//! RemoteDesktop and its Clipboard over a real session bus.
+//! RemoteDesktop and its Clipboard, and Inhibit, over a real session bus.
 //!
 //! A private `dbus-daemon` stands in for the session bus and the test for
 //! `xdg-desktop-portal`. The test chrome answers the dialog, a `reis` client
@@ -32,6 +32,11 @@ const ONE_DISPLAY: &str = r#"
 
 const BACKEND: &str = "org.freedesktop.impl.portal.desktop.domicile";
 const OBJECT_PATH: &str = "/org/freedesktop/portal/desktop";
+/// The name `xdg-desktop-portal` owns.
+const FRONTEND: &str = "org.freedesktop.portal.Desktop";
+const ACCESS: &str = "org.freedesktop.impl.portal.Access";
+/// The Inhibit portal's logout flag.
+const LOGOUT: u32 = 1;
 const REMOTE_DESKTOP: &str = "org.freedesktop.impl.portal.RemoteDesktop";
 const CLIPBOARD: &str = "org.freedesktop.impl.portal.Clipboard";
 const SESSION: &str = "/org/freedesktop/portal/desktop/session/1_9/remote";
@@ -326,4 +331,87 @@ fn a_remote_desktop_session_shares_the_clipboard_both_ways() {
     copying.wait().expect("wl-copy is reaped");
 
     assert_eq!(read, "copied here");
+}
+
+#[test]
+fn an_inhibitor_ends_when_the_frontend_that_took_it_leaves_the_bus() {
+    let bus = Bus::started();
+    let compositor = Compositor::started_on_a_bus(ONE_DISPLAY, &bus.address);
+    let mut chrome = compositor.chrome();
+    let frontend = bus.client_once(BACKEND);
+    zbus::block_on(frontend.request_name(FRONTEND)).expect("the name is free");
+    call(
+        &frontend,
+        "org.freedesktop.impl.portal.Inhibit",
+        "Inhibit",
+        &(
+            path("/org/freedesktop/portal/desktop/request/1_9/i"),
+            "org.example.Editor",
+            "",
+            LOGOUT,
+            Options::new(),
+        ),
+    );
+    chrome
+        .wait_for(|message| {
+            matches!(message, HostMessage::PortalRequests { items, .. } if !items.is_empty())
+        })
+        .expect("the inhibitor reaches the chrome");
+    // The empty list from before it.
+    chrome.pass_over_heard();
+
+    zbus::block_on(frontend.close()).expect("the frontend goes");
+
+    chrome
+        .wait_for(|message| {
+            matches!(message, HostMessage::PortalRequests { items, .. } if items.is_empty())
+        })
+        .expect("the inhibitor goes with it");
+}
+
+#[test]
+fn a_session_and_a_dialog_end_when_their_frontend_leaves_the_bus() {
+    let bus = Bus::started();
+    let compositor = Compositor::started_on_a_bus(ONE_DISPLAY, &bus.address);
+    let mut chrome = compositor.chrome();
+    let frontend = bus.client_once(BACKEND);
+    zbus::block_on(frontend.request_name(FRONTEND)).expect("the name is free");
+    granted(&frontend, &mut chrome);
+    // Never answered, so sent without waiting.
+    let access = zbus::Message::method_call(OBJECT_PATH, "AccessDialog")
+        .destination(BACKEND)
+        .interface(ACCESS)
+        .build(&(
+            path("/org/freedesktop/portal/desktop/request/1_9/a"),
+            "org.example.Camera",
+            "",
+            "Use the camera?",
+            "",
+            "",
+            Options::new(),
+        ))
+        .expect("a call");
+    zbus::block_on(frontend.send(&access)).expect("sent");
+    chrome
+        .wait_for(|message| {
+            matches!(
+                message,
+                HostMessage::PortalRequests { items, capturing, .. }
+                    if !items.is_empty() && !capturing.is_empty()
+            )
+        })
+        .expect("both reach the chrome");
+    chrome.pass_over_heard();
+
+    zbus::block_on(frontend.close()).expect("the frontend goes");
+
+    chrome
+        .wait_for(|message| {
+            matches!(
+                message,
+                HostMessage::PortalRequests { items, capturing, .. }
+                    if items.is_empty() && capturing.is_empty()
+            )
+        })
+        .expect("both go with it");
 }

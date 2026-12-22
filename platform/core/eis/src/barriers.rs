@@ -2,9 +2,10 @@
 //!
 //! A zone is one display, in desktop logical units. A barrier is a line an
 //! application places on an outer edge of the zones; the pointer reaching it
-//! starts a capture. As the portal specifies, a zone's right and bottom edges
-//! are its last column and row: a 1920x1080 display at 0,0 has its right
-//! barrier at x=1919.
+//! starts a capture. As the portal specifies, a barrier is on the left or top
+//! edge of its pixels, so a zone's right and bottom edges are one past its
+//! last column and row: a 1920x1080 display at 0,0 has its right barrier at
+//! x=1920. The pointer stops within the last pixel, and reaches it there.
 
 use domicile_scene::Point;
 
@@ -76,7 +77,7 @@ impl Barrier {
         let on_the_span = along >= f64::from(self.from) && along < f64::from(self.to) + 1.0;
         let there = match self.edge {
             Edge::Left | Edge::Top => across <= at,
-            Edge::Right | Edge::Bottom => across >= at,
+            Edge::Right | Edge::Bottom => across >= at - 1.0,
         };
         on_the_span && there
     }
@@ -103,16 +104,16 @@ fn on_an_edge(
     id: u32,
     (vertical, at, from, to): (bool, i32, i32, i32),
 ) -> Option<Barrier> {
-    let right = zone.x + zone.width as i32 - 1;
-    let bottom = zone.y + zone.height as i32 - 1;
+    let right = zone.x + zone.width as i32;
+    let bottom = zone.y + zone.height as i32;
     let (edge, span, beyond) = match vertical {
         true if at == zone.x => (Edge::Left, (zone.y, bottom), at - 1),
-        true if at == right => (Edge::Right, (zone.y, bottom), at + 1),
+        true if at == right => (Edge::Right, (zone.y, bottom), at),
         false if at == zone.y => (Edge::Top, (zone.x, right), at - 1),
-        false if at == bottom => (Edge::Bottom, (zone.x, right), at + 1),
+        false if at == bottom => (Edge::Bottom, (zone.x, right), at),
         _ => return None,
     };
-    let within = from >= span.0 && to <= span.1;
+    let within = from >= span.0 && to < span.1;
     let outer = (from..=to).all(|along| {
         let (x, y) = if vertical {
             (beyond, along)
@@ -156,11 +157,19 @@ mod tests {
 
     #[test]
     fn a_barrier_on_an_outer_edge_is_placed() {
-        let (placed, failed) = placed(&ZONES, &[(1, [3839, 0, 3839, 1079]), (2, [0, 0, 1919, 0])]);
+        let (placed, failed) = placed(
+            &ZONES,
+            &[
+                (1, [3840, 0, 3840, 1079]),
+                (2, [0, 0, 1919, 0]),
+                (3, [0, 1080, 1919, 1080]),
+                (4, [0, 0, 0, 1079]),
+            ],
+        );
 
         assert_eq!(
             placed.iter().map(|barrier| barrier.id).collect::<Vec<_>>(),
-            [1, 2]
+            [1, 2, 3, 4]
         );
         assert!(failed.is_empty());
     }
@@ -170,20 +179,21 @@ mod tests {
         let (placed, failed) = placed(
             &ZONES,
             &[
-                (1, [1919, 0, 1919, 1079]),
+                (1, [1920, 0, 1920, 1079]),
                 (2, [100, 100, 100, 200]),
                 (3, [0, 0, 10, 10]),
                 (4, [0, 0, 0, 2000]),
+                (5, [3839, 0, 3839, 1079]),
             ],
         );
 
         assert!(placed.is_empty());
-        assert_eq!(failed, [1, 2, 3, 4]);
+        assert_eq!(failed, [1, 2, 3, 4, 5]);
     }
 
     #[test]
     fn the_pointer_reaches_a_barrier_at_its_edge_along_its_span() {
-        let (placed, _) = placed(&ZONES, &[(1, [3839, 0, 3839, 539])]);
+        let (placed, _) = placed(&ZONES, &[(1, [3840, 0, 3840, 539])]);
         let right = placed[0];
 
         assert!(right.reached(Point::new(3839.5, 100.0)));

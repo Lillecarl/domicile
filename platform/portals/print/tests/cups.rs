@@ -13,14 +13,14 @@ use domicile_protocol::{PageRange, PrintOptions, Sides};
 type Heard = (Message, Vec<u8>);
 
 /// A server answering as CUPS with two printers, `office` the default, and
-/// the requests it heard. `status` is every answer's IPP status.
+/// the requests it heard. `status` is each answer's IPP status.
 struct FakeCups {
     cups: Cups,
     heard: Receiver<Heard>,
     _dir: tempfile::TempDir,
 }
 
-fn fake_cups(status: u16) -> FakeCups {
+fn fake_cups(status: impl Fn(&Message) -> u16 + Send + 'static) -> FakeCups {
     let dir = tempfile::tempdir().expect("a directory");
     let socket = dir.path().join("cups.sock");
     let listener = UnixListener::bind(&socket).expect("the socket bound");
@@ -29,7 +29,7 @@ fn fake_cups(status: u16) -> FakeCups {
         for stream in listener.incoming() {
             let mut stream = stream.expect("a connection");
             let (request, data) = read_request(&mut stream);
-            let answer = answered(&request, status);
+            let answer = answered(&request, status(&request));
             let _ = hear.send((request, data));
             let body = answer.encoded(&[]);
             // Chunked, as cupsd answers.
@@ -137,7 +137,7 @@ fn answered(request: &Message, status: u16) -> Message {
 
 #[test]
 fn the_printers_come_with_their_options_and_the_default() {
-    let fake = fake_cups(0x0000);
+    let fake = fake_cups(|_| 0x0000);
 
     let offered = fake.cups.printers().expect("CUPS answered");
 
@@ -153,8 +153,27 @@ fn the_printers_come_with_their_options_and_the_default() {
 }
 
 #[test]
+fn a_printer_that_will_not_describe_itself_hides_no_other() {
+    let office = [Value::Uri("ipp://localhost/printers/office".into())];
+    // `client-error-not-found`, as for a queue removed meanwhile.
+    let fake = fake_cups(move |request| match request.code {
+        0x000b if operation_value(request, "printer-uri") == office => 0x0406,
+        _ => 0x0000,
+    });
+
+    let offered = fake.cups.printers().expect("CUPS answered");
+
+    let names: Vec<_> = offered
+        .printers
+        .iter()
+        .map(|printer| printer.name.as_str())
+        .collect();
+    assert_eq!(names, ["label"]);
+}
+
+#[test]
 fn a_job_carries_its_options_and_document_to_the_printer() {
-    let fake = fake_cups(0x0000);
+    let fake = fake_cups(|_| 0x0000);
     let options = PrintOptions {
         media: Some("iso_a4_210x297mm".into()),
         copies: 2,
@@ -199,7 +218,7 @@ fn a_job_carries_its_options_and_document_to_the_printer() {
 
 #[test]
 fn a_job_cups_refuses_is_an_error() {
-    let fake = fake_cups(0x0400);
+    let fake = fake_cups(|_| 0x0400);
     let options = PrintOptions {
         media: None,
         copies: 1,

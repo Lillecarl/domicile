@@ -6,7 +6,8 @@
 #   - a listed host is reached.
 #   - an unlisted host fails the run and is named, though the command passed:
 #     through the proxy, by a DNS query, and by address over IPv4 and IPv6. So
-#     is a host whose name only starts or ends with a listed one's.
+#     is a host whose name only starts or ends with a listed one's, and one
+#     asked for in text that reads like the records' own.
 #   - the box holds nothing of the caller's: no environment, no home, no
 #     sockets under /run, no write outside itself, no way to become root.
 #   - what a command leaves in its tree and home is there for the next one.
@@ -68,6 +69,9 @@ names() { # what, the host it must name, then egress-box.sh's arguments
   fi
 }
 
+# Sends the proxy a request line curl wouldn't.
+ASK='proxy="${http_proxy#http://}"; exec 3<>"/dev/tcp/${proxy/://}"; printf "%s\r\n\r\n" "$1" >&3; cat <&3'
+
 echo "a command that reaches nothing"
 new_box
 passes "passes" -- true
@@ -87,7 +91,19 @@ until [ -s "$WORK/port" ]; do
 done
 PORT="$(cat "$WORK/port")"
 passes "is reached" 127.0.0.1 -- bash -c "[ \"\$(curl --noproxy '' -sS http://127.0.0.1:$PORT/)\" = reached ]"
+passes "is reached through the proxy, by a long address" 127.0.0.1 -- bash -c "curl --noproxy '' -sS http://127.0.0.1:$PORT/$(printf '%1200s' '' | tr ' ' a) | grep -q reached"
 passes "is no failure when only looked up" listed.invalid -- bash -c 'getent hosts listed.invalid || true'
+
+# The resolver looks names up in the domain of a machine's dotted name too.
+AS_ROOT=()
+[ "$(id -u)" = 0 ] || AS_ROOT=(sudo -n)
+if "${AS_ROOT[@]}" unshare --uts bash -c 'hostname machine.search.invalid && exec "$@"' named \
+  setpriv --reuid "$(id -u)" --regid "$(id -g)" --init-groups env HOME="$HOME" PATH="$PATH" \
+  "$SCRIPT" "$WORK/box" listed.invalid -- bash -c 'getent hosts listed.invalid || true' >"$WORK/out" 2>&1; then
+  ok "is no failure when only looked up from a machine with a dotted name"
+else
+  fail "is no failure when only looked up from a machine with a dotted name" "$(cat "$WORK/out")"
+fi
 
 echo "an unlisted host"
 names "through the proxy" one.invalid listed.invalid -- bash -c 'curl -sS https://one.invalid || true'
@@ -97,7 +113,36 @@ names "that ends with a listed one" xlisted.invalid listed.invalid -- bash -c 'c
 names "that starts with a listed one" listed.invalid.two.invalid listed.invalid -- bash -c 'curl -sS https://listed.invalid.two.invalid || true'
 names "that a listed one's dot could match" listedxinvalid listed.invalid -- bash -c 'curl -sS https://listedxinvalid || true'
 names "through the proxy, by a port it doesn't serve" one.invalid:8443 listed.invalid -- bash -c 'curl -sS https://one.invalid:8443 || true'
+names "in a request that reads like the proxy's record of another" one.invalid:8443 listed.invalid -- \
+  bash -c "$ASK" ask 'CONNECT one.invalid:8443 HTTP/1.1 Request (file descriptor 1): CONNECT listed.invalid:443 '
+names "in a request with a space too many" '?one.invalid:8443' listed.invalid -- bash -c "$ASK" ask 'CONNECT  one.invalid:8443 HTTP/1.1'
+names "in a request whose path ends as the served port does" 'one.invalid:8443?:443' listed.invalid -- \
+  bash -c "$ASK" ask 'CONNECT one.invalid:8443/:443 HTTP/1.1'
+names "in a request with a space too many, to a host named like the protocol" '?HTTP.invalid:8443' listed.invalid -- \
+  bash -c "$ASK" ask 'CONNECT  HTTP.invalid:8443 HTTP/1.1'
+names "in a request with no protocol" 'CONNECT?one.invalid:443' listed.invalid -- bash -c "$ASK" ask 'CONNECT one.invalid:443'
+names "in a request with a protocol the proxy doesn't know" one.invalid listed.invalid -- bash -c "$ASK" ask 'GET http://one.invalid/ HTTP/x'
+names "in a request that gives a listed one as its user" 'GET?http:??listed.invalid??one.invalid??HTTP?1.1' listed.invalid -- \
+  bash -c "$ASK" ask 'GET http://listed.invalid?@one.invalid/ HTTP/1.1'
+names "in a request that gives a listed one and a backslash as its user" 'GET?http:??listed.invalid??one.invalid??HTTP?1.1' listed.invalid -- \
+  bash -c "$ASK" ask 'GET http://listed.invalid\@one.invalid/ HTTP/1.1'
+names "in a request with a byte that is no character" 'GET?http:???one.invalid??HTTP?1.1' listed.invalid -- \
+  bash -c "$ASK" ask $'GET http://\xffone.invalid/ HTTP/1.1'
+# The proxy cuts a record at 800 bytes, some of them its prefix.
+for pad in {690..715}; do echo "CONNECT $(printf "%${pad}s" '' | tr ' ' a)@one.invalid:4430 HTTP/1.1"; done >"$WORK/box/tree/requests"
+box listed.invalid -- bash -c 'while read -r line; do bash -c "$0" ask "$line"; done <requests' "$ASK"
+if [ "$(grep -c '^  .*aaa' "$WORK/out")" = 26 ]; then
+  ok "in a request whose record is cut short"
+else
+  fail "in a request whose record is cut short" "$(cat "$WORK/out")"
+fi
 names "by a DNS query" two.invalid listed.invalid -- bash -c 'getent ahosts two.invalid || true'
+# The packet itself, because a C library can refuse to look such a name up.
+names "by a DNS query that reads like the record of another" 'two?query?a??listed.invalid' listed.invalid -- bash -c '
+  read -r _ resolver </etc/resolv.conf
+  exec 3<>"/dev/udp/$resolver/53"
+  printf "\0\1\1\0\0\1\0\0\0\0\0\0\23two query[a] listed\7invalid\0\0\1\0\1" >&3
+  head -c 1 <&3 >/dev/null'
 names "by an IPv4 address" 192.0.2.7 -- bash -c 'curl -sS --noproxy "*" -m 5 https://192.0.2.7 || true'
 names "by an IPv4 address, over UDP" 192.0.2.8 -- bash -c 'echo x >/dev/udp/192.0.2.8/53 || true'
 [ ! -e /proc/net/if_inet6 ] || names "by an IPv6 address" 2001:db8::7 -- bash -c 'curl -sS --noproxy "*" -m 5 "https://[2001:db8::7]" || true'
@@ -131,8 +176,6 @@ if box -- true; then fail "in use fails the run" "it passed"; else ok "in use fa
 kill "$OTHER"
 
 echo "the machine afterwards"
-AS_ROOT=()
-[ "$(id -u)" = 0 ] || AS_ROOT=(sudo -n)
 LEFT="$("${AS_ROOT[@]}" ip netns list; "${AS_ROOT[@]}" nft list tables; ip -o link; pgrep -a 'run-(dnsmasq|tinyproxy)')"
 if grep -qE "egress-box|run-" <<<"$LEFT"; then fail "holds nothing of the box's" "$LEFT"; else ok "holds nothing of the box's"; fi
 

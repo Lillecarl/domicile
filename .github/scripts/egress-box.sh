@@ -154,7 +154,9 @@ until (: <"/dev/tcp/$MACHINE4/$PORT") 2>/dev/null; do
   sleep 0.1
 done
 
-echo "nameserver $MACHINE4" >"$RECORDS/resolv.conf"
+# With no `search`, names are also looked up in the domain of a machine's
+# dotted name, which the command never asked for.
+printf 'nameserver %s\nsearch .\n' "$MACHINE4" >"$RECORDS/resolv.conf"
 mkdir -p "$BOX/tree" "$BOX/home" "$BOX/tmp"
 # `/home` is a fresh one, and each directory made in it is named here, because
 # bwrap gives the ones it makes itself to root alone.
@@ -208,12 +210,21 @@ as_root ip netns exec "$NAME" "$RECORDS/run-bwrap" \
   "$@" </dev/null || status=$?
 
 # What the box asked for is its own text, so all but a host's characters are `?`.
-# A listed host looked up without the proxy is no try at another.
+# It can also read like another line, so each pattern starts with the prefix a
+# line begins with. A listed host looked up without the proxy is no try at
+# another.
 tried="$({
-  sed -n 's/.*Proxying refused on filtered domain "\(.*\)".*/\1/p' "$RECORDS/proxy"
-  # A port but 443 is refused before the filter, which names no host.
-  sed -n 's/.*Request (file descriptor [0-9]*): CONNECT \([^ ]*\) .*/\1/p' "$RECORDS/proxy" | sed '/:443$/d'
-  as_root sed -n 's/.* query\[[^]]*\] \(.*\) from .*/\1/p' "$RECORDS/queries"
+  # Every request, not only what the filter refused: the proxy refuses some
+  # before it, and cuts long lines short. A plain one is named by its host, and
+  # any other by its text, which is no listed host's.
+  LC_ALL=C sed -nE '/^[^[]*\[[0-9]*\]: Request \(file descriptor [0-9]*\): /{
+    s///
+    s/^CONNECT ([A-Za-z0-9.-]+):443 .*/\1/
+    s,^[A-Z]+ http://([A-Za-z0-9.-]+)(:[0-9]+)?[ /].*,\1,
+    s/^CONNECT ( *[^ ]+) .*/\1/
+    p
+  }' "$RECORDS/proxy"
+  as_root sed -n 's/^[^[]*\[[0-9]*\]: query\[[^]]*\] \(.*\) from .*/\1/p' "$RECORDS/queries"
   for set in tried4 tried6; do
     as_root nft -j list set inet "$NAME" "$set" |
       jq -r '.nftables[].set?.elem // [] | .[] | .elem?.val? // .'

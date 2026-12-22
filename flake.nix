@@ -24,7 +24,7 @@
   outputs = { self, nixpkgs, bun2nix }:
     let
       system = "x86_64-linux";
-      pkgs = import nixpkgs { inherit system; overlays = [ (import ./distro/nix/bun.nix) ]; };
+      pkgs = import nixpkgs { inherit system; overlays = [ (import ./distro/nix/bun.nix) (import ./distro/nix/biome.nix) ]; };
 
       workspace = import ./distro/nix/workspace.nix { inherit pkgs; };
       engine = import ./distro/nix/engine.nix { inherit pkgs; };
@@ -240,7 +240,7 @@
           RUST_BACKTRACE = "1";
           FORCE_COLOR = 1;
           # biome resolves its platform binary from here instead of downloading
-          # one, so the nix-pinned version is the one turbo runs.
+          # one. It is the version `bun.lock` pins (distro/nix/biome.nix).
           BIOME_BINARY = pkgs.lib.getExe pkgs.biome;
           shellHook = ''
             echo "domicile dev shell (core) — cargo $(cargo --version 2>/dev/null | cut -d' ' -f2), bun $(bun --version 2>/dev/null)"

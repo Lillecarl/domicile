@@ -132,8 +132,31 @@ const SAFE_ATTRIBUTES = new Set([
  * (`"cfi"`) drops a check on what the function may do.
  */
 const UNTAGGED_ALLOCATIONS = /^\s*no_sanitize\s*\(\s*"alloc-token"\s*\)\s*$/u;
+/** An attribute, with at most plain strings or a number as its argument. */
+const PLAIN_ATTRIBUTE =
+  /^\s*([\w:]+)\s*(?:\(\s*(?:\d+\s*|(?:"(?:[^"\\\n]|\\.)*"\s*)+)?\)\s*)?$/u;
+/** A comment, a string or a character literal, where the search starts. */
+const COMMENT_OR_STRING =
+  /(?:\/\*[\s\S]*?\*\/|\/\/(?:\\\r?\n|[^\n])*|(?<!\w)(?:u8|[uUL])?R"([^()\\\s]{0,16})\([\s\S]*?\)\1"|(?<!(?<![\w.'])\.?\d[\w.']*)(?:u8|[uUL])?'(?:[^'\\\n]|\\.)+'|"(?:[^"\\\n]|\\.)*")/uy;
+/** The names an attribute the reader passes is made of. */
+const ATTRIBUTE_NAME = `(?:__)?(?:gnu|no_sanitize|${[...SAFE_ATTRIBUTES]
+  .flatMap((name) => name.split("::"))
+  .join("|")})(?:__)?`;
+/**
+ * A macro, or a macro's parameter, by the name of an attribute the reader
+ * passes, or of a part of one, which would make that attribute any other.
+ */
+const ATTRIBUTE_MACRO = new RegExp(
+  `^[^\\S\\n]*#[^\\S\\n]*define(?:\\s|\\\\\\r?\\n)+(?:\\w+\\([^)#]*\\b)?${ATTRIBUTE_NAME}\\b`,
+  "gmu",
+);
 /** Where an attribute list starts: GNU's, Microsoft's or the standard's. */
-const ATTRIBUTE_START = /\b__attribute__\b|\b__declspec\b|\[\[/gu;
+const ATTRIBUTE_START =
+  /\b__attribute(?:__)?\b|\b__declspec\b|\[(?:\s|\\\r?\n)*\[/gu;
+/** What the compiler skips between an attribute's name and its brackets. */
+const GAP = String.raw`(?:\s|\\\r?\n|/\*(?:(?!\*/)[\s\S])*\*/|//[^\n]*\n)*`;
+const ATTRIBUTE_OPENER = new RegExp(`^${GAP}\\(${GAP}\\(`, "u");
+const DECLSPEC_OPENER = new RegExp(`^${GAP}\\(`, "u");
 /** C's array of the whole environment, by each name libc gives it. */
 const ENVIRON = /^(?:\w+_)?_{0,2}environ$/u;
 
@@ -184,70 +207,100 @@ const FALLBACK: readonly LinePattern[] = [
 ];
 
 /**
- * Each attribute list in `text` that holds an attribute outside
- * `SAFE_ATTRIBUTES`, or that doesn't close where the reader can see it (a
- * macro holding only `__attribute__`, or `[[`), by where it starts.
+ * Whether the attribute list's entry `item` is empty or one the reader
+ * passes. Anything beside a plain name and argument may be a macro that adds
+ * another attribute.
  */
-const unsafeAttributes = (text: string): { at: number; text: string }[] =>
-  [...text.matchAll(ATTRIBUTE_START)].flatMap((match) => {
+const isSafeAttribute = (item: string): boolean =>
+  item.trim() === "" ||
+  UNTAGGED_ALLOCATIONS.test(item) ||
+  SAFE_ATTRIBUTES.has(
+    PLAIN_ATTRIBUTE.exec(item)?.[1]
+      ?.replace(/^(?:gnu|__gnu__)::/u, "")
+      .replace(/^__(\w+)__$/u, "$1") ?? "",
+  );
+
+/**
+ * Each attribute list in `text`, one inside another too (in a macro's body
+ * the outer may start in a string), that holds an attribute outside
+ * `SAFE_ATTRIBUTES`, or that doesn't close where the reader can see it (a
+ * macro holding only `__attribute__`, or `[[`), as a `native` use. `code` is
+ * `text` with what can't start a list blanked, and `offset` where it starts
+ * in its file.
+ */
+const attributeUses = (text: string, code: string, offset: number): Use[] => {
+  const uses: Use[] = [];
+  for (const match of code.matchAll(ATTRIBUTE_START)) {
     const start = match.index;
-    let open = start + match[0].length;
-    if (match[0] === "__attribute__") {
-      const rest = /^\s*\(\(/u.exec(text.slice(open));
-      if (rest === null) {
-        return [{ at: start, text: match[0] }];
-      }
-      open += rest[0].length;
-    } else if (match[0] === "__declspec") {
-      const rest = /^\s*\(/u.exec(text.slice(open));
-      if (rest === null) {
-        return [{ at: start, text: match[0] }];
-      }
-      open += rest[0].length;
+    const isDeclspec = match[0] === "__declspec";
+    const opener = match[0].startsWith("[")
+      ? ""
+      : (isDeclspec ? DECLSPEC_OPENER : ATTRIBUTE_OPENER).exec(
+          text.slice(start + match[0].length),
+        )?.[0];
+    let end =
+      opener === undefined
+        ? text.length
+        : start + match[0].length + opener.length;
+    let isSafe = false;
+    if (opener !== undefined) {
+      const list = attributeList(text, code, end);
+      isSafe = list.isSafe;
+      end = Math.min(list.end + (isDeclspec ? 1 : 2), text.length);
     }
-    // The list, to the bracket that closes it, in pieces at its commas.
-    let depth = 0;
-    let end = open;
-    const items: string[] = [""];
-    for (; end < text.length; end += 1) {
-      const char = text[end] ?? "";
-      if (depth === 0 && (char === ")" || char === "]")) {
-        break;
-      } else if (char === "(" || char === "[") {
-        depth += 1;
-      } else if (char === ")" || char === "]") {
-        depth -= 1;
-      } else if (char === "," && depth === 0) {
-        items.push("");
-        continue;
-      }
-      items[items.length - 1] += char;
+    if (!isSafe) {
+      uses.push({
+        at: offset + start,
+        entry: collapsed(text.slice(start, end)),
+        key: "native",
+      });
     }
-    const names = items
-      .filter((item) => !UNTAGGED_ALLOCATIONS.test(item))
-      .map(
-        (item) =>
-          /^\s*([\w:]+)/u
-            .exec(item)?.[1]
-            ?.replace(/^(?:gnu|__gnu__)::/u, "")
-            .replace(/^__(\w+)__$/u, "$1") ?? "",
-      );
-    const closed = end < text.length;
-    return closed &&
-      names.every((name) => name === "" || SAFE_ATTRIBUTES.has(name))
-      ? []
-      : [
-          {
-            at: start,
-            text: text.slice(start, Math.min(end + 2, text.length)),
-          },
-        ];
-  });
+  }
+  return uses;
+};
+
+/**
+ * The attribute list in `text` from `open`, right after its bracket: where
+ * its closing bracket is (the text's end if the reader can't tell), and
+ * whether it closes with only attributes the reader passes. A bracket or a
+ * comma in a comment or a literal is neither.
+ */
+const attributeList = (
+  text: string,
+  code: string,
+  open: number,
+): { end: number; isSafe: boolean } => {
+  let depth = 0;
+  let end = open;
+  const items: string[] = [""];
+  while (end < text.length) {
+    COMMENT_OR_STRING.lastIndex = end;
+    const [skipped = ""] = COMMENT_OR_STRING.exec(text) ?? [];
+    const char = text[end] ?? "";
+    if (depth === 0 && (char === ")" || char === "]")) {
+      // An `#if` in the list hides which bracket closes it.
+      return /^[ \t]*(?:#|%:|\?\?=)/mu.test(code.slice(open, end))
+        ? { end: text.length, isSafe: false }
+        : { end, isSafe: items.every(isSafeAttribute) };
+    } else if (char === "(" || char === "[") {
+      depth += 1;
+    } else if (char === ")" || char === "]") {
+      depth -= 1;
+    } else if (char === "," && depth === 0) {
+      items.push("");
+      end += 1;
+      continue;
+    }
+    items[items.length - 1] += skipped.startsWith("/") ? " " : skipped || char;
+    end += skipped.length || 1;
+  }
+  return { end, isSafe: false };
+};
 
 /**
  * Each use in `text`, C++ the grammar couldn't read or a macro's body,
- * starting at `offset`: by line patterns, and each attribute list the
- * reader can't pass.
+ * starting at `offset`: by line patterns, and each include the reader can't
+ * pass.
  */
 const unparsedUses = (
   path: string,
@@ -286,13 +339,6 @@ const unparsedUses = (
         ),
       ];
     }),
-  ...unsafeAttributes(text).map(
-    (attribute): Use => ({
-      at: offset + attribute.at,
-      entry: collapsed(attribute.text),
-      key: "native",
-    }),
-  ),
 ];
 
 /**
@@ -1061,11 +1107,19 @@ const literal = (node: Node | null | undefined): string | undefined =>
     : undefined;
 
 /** Each use in the C++ `text` of a file. */
-/** `text` with its comments and string and character literals blanked. */
-const outsideLiterals = (root: Node, text: string): string => {
-  const chars = [...text];
+/**
+ * `text` with its comments and string and character literals blanked, or its
+ * nodes of other `types`.
+ */
+const outsideLiterals = (
+  root: Node,
+  text: string,
+  types: ReadonlySet<string> = LITERALS,
+): string => {
+  // By code unit, as nodes count.
+  const chars = text.split("");
   for (const node of descendants(root, () => false).filter(({ type }) =>
-    LITERALS.has(type),
+    types.has(type),
   )) {
     for (let index = node.startIndex; index < node.endIndex; index += 1) {
       if (chars[index] !== "\n") {
@@ -1192,7 +1246,8 @@ export const cppUses = (path: string, source: string): Use[] => {
   // A form feed or vertical tab is whitespace to the preprocessor
   // (`#\finclude`), which the grammar doesn't take; a space reads the same
   // and keeps every offset.
-  const text = source.replace(/[\f\v]/gu, " ");
+  // A lone carriage return ends a line to the compiler (`// x\r#define …`).
+  const text = source.replace(/[\f\v]/gu, " ").replace(/\r(?!\n)/gu, "\n");
   const root = syntaxTree("cpp", text);
   const bindings = new Map<string, number>();
   const strings = new Map<string, string | undefined>();
@@ -1252,6 +1307,23 @@ export const cppUses = (path: string, source: string): Use[] => {
   // strings and comments. `<::` is `<` then `::`.
   const code = outsideLiterals(root, text);
   const lines = new Set<number>();
+  // A comment before the `#` (`/**/ #define`) hides the directive too. By
+  // logical line: a `#` on a macro body's next line isn't a directive.
+  for (const match of code.matchAll(
+    /(?<!\\\r?\n)^(?:[^\S\n]|\\\r?\n)*(?=#)/gmu,
+  )) {
+    const hash = match.index + match[0].length;
+    if (text.slice(match.index, hash) === match[0]) {
+      continue;
+    }
+    lines.add(text.lastIndexOf("\n", hash) + 1);
+    const end = text.indexOf("\n", hash);
+    uses.push({
+      at: match.index,
+      entry: collapsed(text.slice(match.index, end === -1 ? undefined : end)),
+      key: "native",
+    });
+  }
   for (const match of code.matchAll(
     /%:|<%|%>|<:(?!:[^:>])|:>|\?\?[=/'()!<>-]/gu,
   )) {
@@ -1276,6 +1348,24 @@ export const cppUses = (path: string, source: string): Use[] => {
         key: "native",
       });
     }
+  }
+  // Attributes by the text, as the grammar takes one in some places
+  // (`void* __attribute__((constructor)) f()`) for a call. A macro's body is
+  // read apart, below, so a list it leaves open doesn't run on.
+  uses.push(
+    ...attributeUses(
+      text,
+      outsideLiterals(root, code, new Set(["preproc_arg"])),
+      0,
+    ),
+  );
+  // `#define unused constructor`: `__attribute__((unused))` runs code.
+  for (const match of code.matchAll(ATTRIBUTE_MACRO)) {
+    uses.push({
+      at: match.index,
+      entry: collapsed(match[0]),
+      key: "native",
+    });
   }
   // `_Pragma("redefine_extname harmless getenv")`: a pragma no directive
   // line shows, which can rename any function to any other.
@@ -1384,7 +1474,10 @@ export const cppUses = (path: string, source: string): Use[] => {
       // statement (`if (x)`) opens a scope the reader can't see, where a name
       // it trusts as a local is declared, or one it trusts as a parameter is
       // declared again.
-      uses.push(...unparsedUses(path, node.text, node.startIndex));
+      uses.push(
+        ...unparsedUses(path, node.text, node.startIndex),
+        ...attributeUses(node.text, node.text, node.startIndex),
+      );
       if (
         leavesScopeOpen(node.text) ||
         node.text.includes("##") ||
@@ -1464,17 +1557,6 @@ export const cppUses = (path: string, source: string): Use[] => {
         ),
       );
     } else if (node.type === "gnu_asm_expression") {
-      uses.push({
-        at: node.startIndex,
-        entry: collapsed(node.text),
-        key: "native",
-      });
-    } else if (
-      (node.type === "attribute_specifier" ||
-        node.type === "attribute_declaration" ||
-        node.type === "ms_declspec_modifier") &&
-      unsafeAttributes(node.text).length > 0
-    ) {
       uses.push({
         at: node.startIndex,
         entry: collapsed(node.text),

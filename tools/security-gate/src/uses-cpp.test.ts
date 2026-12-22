@@ -712,6 +712,90 @@ void F() { base::LaunchProcess(command_line, options); execvp(argv[0], argv); }`
     ]);
   });
 
+  it.each([
+    "#define unused constructor",
+    "  # define __used__ constructor",
+    "#define no_sanitize(x) constructor",
+    "#define lifetimebound constructor",
+    "__attribute__((unused /* )) */, constructor)) void f() {}",
+    "__attribute__((/* a */ constructor)) void f() {}",
+    "__attribute__((unused // )),\n, constructor)) void f() {}",
+    '__attribute__((deprecated("))"), constructor)) void f() {}',
+    "__attribute__((unused COMMA constructor)) void f() {}",
+    "__attribute__((visibility(X))) void f() {}",
+    '#define P __attribute__((deprecated("]"), constructor))',
+    '[[deprecated("]]"), gnu::constructor]] void f() {}',
+    "__attribute__((unused // x\r, constructor\n)) void f() {}",
+    "// x\r#define unused constructor",
+    "__attribute__((unused // \\\n )) \n, constructor)) void f() {}",
+    "#define A(unused) __attribute__((unused))",
+    "#define A(x, used) __attribute__((used))",
+    "#define A(x, __visibility__...) x",
+    "#define \\\nunused constructor",
+    "#define /*\n*/ unused constructor",
+    "// 😀😀😀😀😀😀😀😀😀\n#define unused constructor",
+    "void* __attribute__((constructor)) f() { return 0; }",
+    "int& __attribute__((constructor)) f();",
+    "void (__attribute__((constructor)) f)() {}",
+    "__attribute((constructor)) void f() {}",
+    "#define P __attribute((constructor))",
+    "[ [gnu::constructor]] void f() {}",
+    "[/**/[gnu::constructor]] void f() {}",
+    "[ \\\n[gnu::constructor]] void f() {}",
+    "#define P [ [gnu::constructor]]",
+    '#define M S("[[deprecated(", __attribute__((constructor)), ")]]")',
+  ])("counts an attribute hidden from the reader: %s", (code) => {
+    expect(
+      shown(cppUses("a.cc", code)).filter((use) => use.startsWith("native")),
+    ).not.toEqual([]);
+  });
+
+  it.each([
+    "__attribute__((aligned(')' - 33), constructor)) void f() {}",
+    "[[gnu::aligned(']' - 77), gnu::constructor]] void f() {}",
+    '__attribute__((deprecated(R"(a"))b)"), constructor)) void f() {}',
+    '#define M S("[[") __attribute__((deprecated("]]"), constructor)) void f() {}',
+    "#if 0\n[[\n#endif\n__attribute__((deprecated,\n#if 0\n)))]]\n#endif\nconstructor)) void f() {}",
+    "__attribute__((aligned(sizeof')'), constructor)) void f() {}",
+    "__attribute__/**/((constructor)) void f() {}",
+    "__attribute__(/**/(constructor)) void f() {}",
+    "__attribute__ \\\n((constructor)) void f() {}",
+    "__attribute__\n#if 1\n((constructor))\n#endif\nvoid f() {}",
+    "__attribute__((unused,\n/**/#if 0\n)))\n/**/#endif\nconstructor)) void f() {}",
+    "__attribute__((unused,\n%:if 0\n)))\n%:endif\nconstructor)) void f() {}",
+  ])("shows the hidden attribute in its entry: %s", (code) => {
+    expect(shown(cppUses("a.cc", code)).join("\n")).toMatch(/construct/u);
+  });
+
+  it.each([
+    "/**/ #define G system",
+    "/* a\n */ #define G system",
+    "/*\n# */ #if 0\n#endif",
+    "/**/ \\\n#define G harmless",
+    '/**/ /**/#include "x.h"',
+  ])("counts a directive behind a comment: %s", (code) => {
+    expect(
+      shown(cppUses("a.cc", code)).filter((use) => use.startsWith("native")),
+    ).not.toEqual([]);
+  });
+
+  it.each([
+    '__attribute__((visibility("default"), unused)) void f() {}',
+    "__attribute__((__unused__ /* why */, )) void f() {}",
+    '[[deprecated("use g(), not f]")]] void f();',
+    "#define UNUSED __attribute__((unused))",
+    "#define unused_count 1",
+    "#define S(x) \\\n  /* c */ #x",
+    "/* a */\n#define COUNT 1 /* b */\n  # define OTHER 2",
+    "#define MAX(a, b) ((a) > (b) ? (a) : (b)) // unused",
+    '[[deprecated("use g() "\n  "instead")]] void f();',
+    '[[deprecated("é 😀")]] void f();',
+    "__declspec(noinline) void f();",
+    'const char* a = "[[gnu::constructor]]"; // __attribute__((constructor))',
+  ])("passes a plain attribute: %s", (code) => {
+    expect(shown(cppUses("a.cc", code))).toEqual([]);
+  });
+
   it("reads functions handed on as template arguments, and Chromium's loaders", () => {
     expect(
       shown(

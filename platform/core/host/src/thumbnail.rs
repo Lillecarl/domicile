@@ -11,12 +11,21 @@ use crate::data_url::data_url;
 /// few lines tall on a high-density screen.
 pub const LONGEST_SIDE: u32 = 256;
 
+/// Most pixels an image is decoded with. A screenshot of several 8K monitors
+/// fits; a header can ask for terabytes, and a failed allocation aborts.
+const MOST_PIXELS: u64 = 1 << 27;
+
 /// `png` shrunk to fit [`LONGEST_SIDE`], as a PNG `data:` URL, or `None` if
-/// `png` does not decode. A smaller image keeps its size.
+/// `png` does not decode or has more than [`MOST_PIXELS`]. A smaller image
+/// keeps its size.
 pub fn thumbnail(png: &[u8]) -> Option<String> {
     let mut decoder = png::Decoder::new(Cursor::new(png));
     decoder.set_transformations(png::Transformations::normalize_to_color8());
     let mut reader = decoder.read_info().ok()?;
+    let (width, height) = reader.info().size();
+    if u64::from(width) * u64::from(height) > MOST_PIXELS {
+        return None;
+    }
     let mut pixels = vec![0; reader.output_buffer_size()?];
     let frame = reader.next_frame(&mut pixels).ok()?;
     let rgba = rgba(&pixels[..frame.buffer_size()], frame.color_type);

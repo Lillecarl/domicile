@@ -2112,7 +2112,13 @@ mod screen_keyboard {
         let (system, heard) = system_in(&std::env::temp_dir());
         let system = system.being_the_screen_keyboard_with(
             ScreenKeyboard::default(),
-            |_| Err(refused("another input method holds the seat")),
+            |on| {
+                if on {
+                    Err(refused("another input method holds the seat"))
+                } else {
+                    Ok(())
+                }
+            },
             |_| Ok(()),
         );
 

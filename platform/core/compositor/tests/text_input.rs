@@ -731,6 +731,49 @@ fn a_page_field(text: &str) -> ChromeMessage {
     }
 }
 
+/// A page can put a NUL in its field, and the on-screen keyboard's page can
+/// type one. Wayland's strings hold none, so each is sent as a space.
+#[test]
+fn a_nul_in_a_pages_text_reaches_the_input_method_as_a_space() {
+    let compositor = Compositor::started_with(A_DESK);
+    let mut chrome = compositor.chrome();
+    the_screen_keyboard(&mut chrome, &compositor, 7);
+    chrome
+        .say(&a_page_field("a\0b"))
+        .expect("the chrome socket takes a field");
+    let field = keyboard_editor(&mut chrome, &compositor, 7);
+    assert_eq!(
+        field.surrounding.map(|surrounding| surrounding.text),
+        Some("a b".to_string()),
+    );
+
+    let typed = SystemRequest::ScreenKeyboardInput {
+        preedit: Some(Preedit {
+            text: "c\0d".to_string(),
+            cursor_begin: 3,
+            cursor_end: 3,
+        }),
+        commit: Some("e\0f".to_string()),
+        delete: None,
+    };
+    chrome
+        .say(&ChromeMessage::SystemRequest {
+            id: 8,
+            request: typed,
+        })
+        .expect("the chrome socket takes a system call");
+    let HostMessage::Composition {
+        preedit, commit, ..
+    } = composed(&mut chrome, &compositor)
+    else {
+        unreachable!("the wait matched on this variant")
+    };
+    assert_eq!(
+        (preedit.map(|preedit| preedit.text), commit),
+        (Some("c d".to_string()), Some("e f".to_string())),
+    );
+}
+
 /// The browser's next composition, waiting for it.
 fn composed(chrome: &mut test_chrome::Chrome, compositor: &Compositor) -> HostMessage {
     chrome

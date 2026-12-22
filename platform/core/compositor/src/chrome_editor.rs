@@ -230,7 +230,7 @@ impl StandIn {
         }
         if let Some(surrounding) = &field.surrounding {
             text_input.set_surrounding_text(
-                surrounding.text.clone(),
+                without_nul(&surrounding.text),
                 i32::try_from(surrounding.cursor).unwrap_or(i32::MAX),
                 i32::try_from(surrounding.anchor).unwrap_or(i32::MAX),
             );
@@ -244,6 +244,13 @@ impl StandIn {
         }
         text_input.commit();
     }
+}
+
+/// `text` as a Wayland request can carry it: `wayland-client` panics on a NUL,
+/// which a page can put in its text. Each becomes a space, one byte too, so
+/// offsets into `text` hold.
+pub fn without_nul(text: &str) -> String {
+    text.replace('\0', " ")
 }
 
 impl DomicileCompositor {

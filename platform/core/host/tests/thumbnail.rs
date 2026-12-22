@@ -74,6 +74,21 @@ fn a_small_image_keeps_its_size() {
     assert_eq!((width, height), (6, 2));
 }
 
+/// A header can claim terabytes in a few bytes.
+#[test]
+fn an_image_too_big_to_decode_has_no_thumbnail() {
+    let mut huge = Vec::new();
+    let mut encoder = png::Encoder::new(&mut huge, 1_000_000, 1_000_000);
+    encoder.set_color(png::ColorType::Rgba);
+    // The decoder reads on to the first of the image's data.
+    encoder
+        .write_header()
+        .and_then(|mut writer| writer.write_chunk(png::chunk::IDAT, &[]))
+        .expect("a header and no pixels");
+
+    assert_eq!(thumbnail(&huge), None);
+}
+
 /// Bytes that are not a PNG have no thumbnail.
 #[test]
 fn what_is_not_a_png_has_no_thumbnail() {

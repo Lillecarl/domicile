@@ -9,11 +9,18 @@
 
 use std::collections::BTreeMap;
 use std::io::Write as _;
+use std::net::Shutdown;
 use std::os::unix::net::UnixStream;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use domicile_host::ipc::to_line;
 use domicile_protocol::{HostMessage, WatchTopic};
+
+/// How long a write waits for a watcher whose socket is full, as when
+/// `domicile subscribe` is paused. The thread that writes to the watchers
+/// writes to the shell too, so the shell waits as long.
+const READS_WITHIN: Duration = Duration::from_millis(200);
 
 /// One watching connection.
 struct Watcher {
@@ -32,7 +39,15 @@ pub struct Watchers {
 impl Watchers {
     /// Start telling the connection on `writer` about `topics`. Hears nothing
     /// until the next [`Watchers::tell`], which hears every topic.
+    ///
+    /// Every write to the connection fails after [`READS_WITHIN`] from here
+    /// on.
     pub fn watch(&self, writer: Arc<Mutex<UnixStream>>, topics: &[WatchTopic]) {
+        writer
+            .lock()
+            .unwrap()
+            .set_write_timeout(Some(READS_WITHIN))
+            .expect("an open socket takes a timeout");
         let mut watchers = self.watchers.lock().unwrap();
         // A second `watch` on one connection adds to what it watches.
         let watcher = match watchers
@@ -62,8 +77,8 @@ impl Watchers {
     }
 
     /// Send each watcher every topic whose answer, from `answer`, differs
-    /// from the one it last heard. A watcher whose connection is gone is
-    /// dropped.
+    /// from the one it last heard. A watcher whose connection is gone, or
+    /// that stopped reading, is disconnected and dropped.
     ///
     /// `answer` is asked at most once per topic.
     pub fn tell(&self, answer: impl Fn(WatchTopic) -> HostMessage) {
@@ -84,6 +99,9 @@ impl Watchers {
                     .and_then(|()| stream.flush())
                     .is_err()
                 {
+                    // It may have been sent half a line. Fails only when the
+                    // connection is already gone.
+                    let _ = stream.shutdown(Shutdown::Both);
                     return false;
                 }
                 *heard = Some(now.clone());
@@ -95,8 +113,10 @@ impl Watchers {
 
 #[cfg(test)]
 mod tests {
-    use std::io::{BufRead as _, BufReader};
-    use std::time::Duration;
+    use std::io::{BufRead as _, BufReader, Read as _};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::mpsc::channel;
+    use std::thread;
 
     use domicile_protocol::HostMessage;
 
@@ -170,6 +190,35 @@ mod tests {
         watchers.tell(|_| windows(0));
 
         assert!(watchers.watchers.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_watcher_that_stops_reading_is_disconnected() {
+        let watchers = Arc::new(Watchers::default());
+        let (writer, mut reader) = connection();
+        // Held on, as the connection's reading thread holds the socket.
+        watchers.watch(writer.clone(), &[WatchTopic::Status]);
+        let (told, heard) = channel();
+        let telling = Arc::clone(&watchers);
+        thread::spawn(move || {
+            let asked = AtomicUsize::new(0);
+            while !telling.watchers.lock().unwrap().is_empty() {
+                telling.tell(|_| HostMessage::Keymap {
+                    keymap: "x".repeat(100_000 + asked.fetch_add(1, Ordering::Relaxed)),
+                });
+            }
+            told.send(()).unwrap();
+        });
+
+        heard
+            .recv_timeout(Duration::from_secs(10))
+            .expect("the writer goes on without it");
+
+        let mut unread = Vec::new();
+        reader
+            .read_to_end(&mut unread)
+            .expect("the connection ends after what was sent");
+        drop(writer);
     }
 
     #[test]

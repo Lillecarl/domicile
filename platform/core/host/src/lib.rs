@@ -57,6 +57,7 @@ pub mod screen_keyboard;
 pub mod screenshot;
 pub mod sessions;
 pub mod shell_commands;
+mod small_file;
 pub mod system;
 pub mod theme_turnover;
 pub mod thumbnail;

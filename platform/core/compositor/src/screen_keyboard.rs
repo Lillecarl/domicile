@@ -34,6 +34,7 @@ use wayland_protocols_misc::zwp_input_method_v2::client::{
     zwp_input_method_v2::{self, ZwpInputMethodV2},
 };
 
+use crate::chrome_editor::without_nul;
 use crate::clients::ClientState;
 use crate::{CalloopData, DomicileCompositor};
 
@@ -139,7 +140,7 @@ impl ScreenKeyboard {
             input_method.delete_surrounding_text(before, after);
         }
         if let Some(text) = commit {
-            input_method.commit_string(text);
+            input_method.commit_string(without_nul(&text));
         }
         if let Some(Preedit {
             text,
@@ -147,7 +148,7 @@ impl ScreenKeyboard {
             cursor_end,
         }) = preedit
         {
-            input_method.set_preedit_string(text, cursor_begin, cursor_end);
+            input_method.set_preedit_string(without_nul(&text), cursor_begin, cursor_end);
         }
         input_method.commit(*serial);
         self.flush();

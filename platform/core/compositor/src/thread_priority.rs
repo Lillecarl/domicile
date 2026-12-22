@@ -6,6 +6,7 @@
 
 use std::fs;
 use std::io;
+use std::thread;
 
 use domicile_host::priority::{nice, set_nice, Tid};
 use thiserror::Error;
@@ -40,13 +41,19 @@ pub struct Refused {
 ///
 /// A refusal is a warning: it is how a machine without the limits runs, and
 /// the desktop still works.
-pub fn raise_and_say(tid: Tid, thread: &str) {
+pub fn raise_and_say(tid: Tid, thread: &'static str) {
     let current = nice(tid).expect("a thread of this process has a nice value");
-    match raise(
+    raise(
         current,
         |nice| set_nice(tid, nice),
-        |nice| through_rtkit(&zbus::block_on(Connection::system())?, tid, nice),
-    ) {
+        move |nice| through_rtkit(&zbus::block_on(Connection::system())?, tid, nice),
+        move |raised| say(thread, current, raised),
+    );
+}
+
+/// Logs how raising `thread` from nice `current` went.
+fn say(thread: &str, current: i32, raised: Result<Raised, Refused>) {
+    match raised {
         Ok(Raised::Directly) => debug!(thread, nice = LATENCY_CRITICAL, "raised the thread"),
         Ok(Raised::ThroughRtkit) => debug!(
             thread,
@@ -75,21 +82,31 @@ pub fn raise_the_engine_thread() {
 }
 
 /// Raises a thread at nice `current` to [`LATENCY_CRITICAL`] with `set`,
-/// asking `rtkit` when `set` is refused, as it is without `RLIMIT_NICE`.
+/// asking `rtkit` when `set` is refused, as it is without `RLIMIT_NICE`, and
+/// tells `say` how it went.
+///
+/// `rtkit` runs on a thread of its own: the bus may have to start rtkit, and
+/// the Wayland thread must not wait for it.
 pub fn raise(
     current: i32,
     set: impl FnOnce(i32) -> io::Result<()>,
-    rtkit: impl FnOnce(i32) -> zbus::Result<()>,
-) -> Result<Raised, Refused> {
+    rtkit: impl FnOnce(i32) -> zbus::Result<()> + Send + 'static,
+    say: impl FnOnce(Result<Raised, Refused>) + Send + 'static,
+) {
     if current <= LATENCY_CRITICAL {
-        return Ok(Raised::AlreadyHigher);
+        say(Ok(Raised::AlreadyHigher));
+        return;
     }
     match set(LATENCY_CRITICAL) {
-        Ok(()) => Ok(Raised::Directly),
-        Err(direct) => match rtkit(LATENCY_CRITICAL) {
-            Ok(()) => Ok(Raised::ThroughRtkit),
-            Err(rtkit) => Err(Refused { direct, rtkit }),
-        },
+        Ok(()) => say(Ok(Raised::Directly)),
+        Err(direct) => {
+            thread::spawn(move || {
+                say(match rtkit(LATENCY_CRITICAL) {
+                    Ok(()) => Ok(Raised::ThroughRtkit),
+                    Err(rtkit) => Err(Refused { direct, rtkit }),
+                });
+            });
+        }
     }
 }
 
@@ -166,7 +183,7 @@ mod tests {
     use domicile_portal::testing as socket_pair;
     use std::sync::mpsc::{channel, Sender};
     use std::sync::Mutex;
-    use std::thread;
+    use std::time::Duration;
 
     fn refused() -> io::Result<()> {
         Err(io::Error::from_raw_os_error(libc::EACCES))
@@ -176,9 +193,22 @@ mod tests {
         panic!("not asked")
     }
 
+    /// What [`raise`] says of a thread at nice `current`.
+    fn raised(
+        current: i32,
+        set: impl FnOnce(i32) -> io::Result<()>,
+        rtkit: impl FnOnce(i32) -> zbus::Result<()> + Send + 'static,
+    ) -> Result<Raised, Refused> {
+        let (told, heard) = channel();
+        raise(current, set, rtkit, move |raised| {
+            told.send(raised).unwrap()
+        });
+        heard.recv().unwrap()
+    }
+
     #[test]
     fn a_thread_already_at_or_below_the_target_is_left_alone() {
-        let raised = raise(-10, |_| panic!("not set"), not_asked).unwrap();
+        let raised = raised(-10, |_| panic!("not set"), not_asked).unwrap();
 
         assert_eq!(raised, Raised::AlreadyHigher);
     }
@@ -186,7 +216,7 @@ mod tests {
     #[test]
     fn a_permitted_raise_sets_the_target_directly() {
         let set = Mutex::new(None);
-        let raised = raise(
+        let raised = raised(
             0,
             |nice| {
                 *set.lock().unwrap() = Some(nice);
@@ -204,26 +234,49 @@ mod tests {
 
     #[test]
     fn a_refused_raise_asks_rtkit_for_the_target() {
-        let asked = Mutex::new(None);
-        let raised = raise(
+        let (told, asked) = channel();
+        let raised = raised(
             0,
             |_| refused(),
-            |nice| {
-                *asked.lock().unwrap() = Some(nice);
+            move |nice| {
+                told.send(nice).unwrap();
                 Ok(())
             },
         )
         .unwrap();
 
         assert_eq!(
-            (raised, *asked.lock().unwrap()),
-            (Raised::ThroughRtkit, Some(LATENCY_CRITICAL))
+            (raised, asked.recv()),
+            (Raised::ThroughRtkit, Ok(LATENCY_CRITICAL))
         );
     }
 
     #[test]
+    fn a_raise_does_not_wait_for_rtkit() {
+        let (answer, answered) = channel::<()>();
+        let (told, returned) = channel();
+        thread::spawn(move || {
+            raise(
+                0,
+                |_| refused(),
+                move |_| {
+                    let _ = answered.recv();
+                    Ok(())
+                },
+                |_| {},
+            );
+            told.send(()).unwrap();
+        });
+
+        returned
+            .recv_timeout(Duration::from_secs(10))
+            .expect("it returns while rtkit has yet to answer");
+        drop(answer);
+    }
+
+    #[test]
     fn a_raise_rtkit_refuses_too_names_both_reasons() {
-        let said = raise(
+        let said = raised(
             0,
             |_| refused(),
             |_| Err(zbus::Error::Failure("no rtkit here".into())),

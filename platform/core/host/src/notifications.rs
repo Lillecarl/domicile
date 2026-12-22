@@ -7,16 +7,21 @@
 //! - Notifications stay until the user clears them or the application closes
 //!   them, because the shell keeps a drawer of recent ones. Expiry only hides
 //!   the toast.
-//! - Every picture becomes a `data:` URL so a page can draw it.
+//! - Every picture becomes a `data:` URL so a page can draw it. The files
+//!   among them are read before the history is locked; see
+//!   [`Notify::with_files_read`].
 
-use std::fs;
-use std::path::Path;
+use std::ffi::OsString;
+use std::os::unix::ffi::OsStringExt as _;
+use std::path::{Path, PathBuf};
 
 use domicile_protocol::{Notification, NotificationAction, Urgency};
 
 use crate::data_url::data_url;
 use crate::png::png;
+use crate::small_file::read_small;
 use crate::tray::TrayIcons;
+use crate::uri::percent_decoded;
 
 /// How many notifications are kept. Every change sends the whole list to every
 /// page, so the oldest is dropped past this.
@@ -63,6 +68,41 @@ pub struct Notify {
     pub sender: Option<String>,
     /// The process that bus name belongs to, as the bus knows it.
     pub pid: Option<u32>,
+}
+
+impl Notify {
+    /// Whether a picture is named by a file, for [`Self::with_files_read`].
+    pub fn names_a_file(&self) -> bool {
+        self.hints
+            .image_path
+            .iter()
+            .chain([&self.app_icon])
+            .any(|named| file_named(named).is_some())
+    }
+
+    /// With its picture as a `data:` URL: its pixels, else the first file it
+    /// names that `read` makes one of.
+    ///
+    /// [`Notifications::notify`] reads no named file, since the compositor
+    /// calls it under a lock and a file on a dead network mount never answers.
+    pub fn with_files_read(mut self, read: impl Fn(&Path) -> Option<String>) -> Self {
+        let hints = &mut self.hints;
+        let drawn = hints
+            .image_data
+            .take()
+            .as_ref()
+            .and_then(pixels)
+            .or_else(|| {
+                let path = hints.image_path.as_deref().and_then(file_named)?;
+                read(&path)
+            });
+        if drawn.is_some() {
+            hints.image_path = drawn;
+        } else {
+            self.app_icon = file_read_in(self.app_icon, read);
+        }
+        self
+    }
 }
 
 /// The application that sent a notification, for starting it again.
@@ -364,16 +404,16 @@ impl Notifications {
             .or_else(|| self.named(&notify.app_icon))
     }
 
-    /// A picture named by an image's `data:` URL, a path, a `file://` URI or
-    /// an icon's name.
+    /// A picture named by an image's `data:` URL or an icon's name. A file is
+    /// not read here; see [`Notify::with_files_read`].
     fn named(&mut self, named: &str) -> Option<String> {
-        let path = named.strip_prefix("file://").unwrap_or(named);
         if named.starts_with("data:") {
-            // Base64 takes 4 bytes for each 3.
-            (named.starts_with("data:image/") && named.len() as u64 <= LARGEST_FILE * 4 / 3)
+            let (kind, data) = named.split_once(',')?;
+            // Base64 takes 4 bytes for each 3, or for the 1 or 2 left over.
+            (kind.starts_with("data:image/") && data.len() as u64 <= LARGEST_FILE.div_ceil(3) * 4)
                 .then(|| named.to_string())
-        } else if Path::new(path).is_absolute() {
-            file(Path::new(path))
+        } else if file_named(named).is_some() {
+            None
         } else {
             self.icons.icon(named, "")
         }
@@ -422,16 +462,31 @@ fn pixels(image: &Image) -> Option<String> {
     })
 }
 
+/// The file `named` names by its path or a `file://` URI. A URI's escapes are
+/// decoded, and a stray `%` is kept: some senders put `file://` before a path
+/// and escape nothing.
+fn file_named(named: &str) -> Option<PathBuf> {
+    let path = match named.strip_prefix("file://") {
+        Some(uri) => OsString::from_vec(percent_decoded(uri)).into(),
+        None => PathBuf::from(named),
+    };
+    path.is_absolute().then_some(path)
+}
+
+/// `named`, or if it names a file that `read` reads, that file's `data:` URL.
+pub fn file_read_in(named: String, read: impl Fn(&Path) -> Option<String>) -> String {
+    file_named(&named)
+        .and_then(|path| read(&path))
+        .unwrap_or(named)
+}
+
 /// The file at `path` as a `data:` URL, or `None` if missing, too big or not a
 /// picture.
 ///
 /// The type comes from the content because the browser writes page icons to
 /// temporary files with no extension.
-fn file(path: &Path) -> Option<String> {
-    if fs::metadata(path).ok()?.len() > LARGEST_FILE {
-        return None;
-    }
-    let bytes = fs::read(path).ok()?;
+pub fn picture_file(path: &Path) -> Option<String> {
+    let bytes = read_small(path, LARGEST_FILE)?;
     sniffed(&bytes).map(|mime| data_url(mime, &bytes))
 }
 
@@ -457,7 +512,7 @@ fn sniffed(bytes: &[u8]) -> Option<&'static str> {
 mod tests {
     use super::*;
 
-    use std::path::PathBuf;
+    use std::fs;
 
     /// A data directory holding `files`, each a relative path and its bytes.
     fn data_dir(files: &[(&str, &[u8])]) -> tempfile::TempDir {
@@ -775,7 +830,9 @@ mod tests {
         use super::*;
 
         fn icon_of(notifications: &mut Notifications, sent: Notify) -> Option<String> {
-            let id = notifications.notify(sent, 0).id;
+            let id = notifications
+                .notify(sent.with_files_read(picture_file), 0)
+                .id;
             notifications
                 .items()
                 .into_iter()
@@ -876,6 +933,76 @@ mod tests {
                 assert_eq!(by_image_path, expected, "image-path {named}");
                 assert_eq!(by_app_icon, expected, "app_icon {named}");
             }
+        }
+
+        #[test]
+        fn a_file_uri_is_read_with_or_without_its_escapes() {
+            // Some senders put `file://` before a path and escape nothing.
+            let dir = data_dir(&[("a b/x.png", PNG_BYTES), ("100% x.png", PNG_BYTES)]);
+            let mut notifications = held(Vec::new());
+
+            for name in ["a%20b/x.png", "100% x.png"] {
+                let icon = icon_of(
+                    &mut notifications,
+                    Notify {
+                        app_icon: format!("file://{}/{name}", dir.path().display()),
+                        ..notify("")
+                    },
+                );
+
+                assert_eq!(icon, Some(data_url("image/png", PNG_BYTES)), "{name}");
+            }
+        }
+
+        #[test]
+        fn the_largest_file_read_is_drawn() {
+            let mut largest = PNG_BYTES.to_vec();
+            largest.resize(LARGEST_FILE as usize, 0);
+            let dir = data_dir(&[("largest", &largest)]);
+
+            let icon = icon_of(
+                &mut held(Vec::new()),
+                Notify {
+                    app_icon: dir.path().join("largest").display().to_string(),
+                    ..notify("")
+                },
+            );
+
+            assert_eq!(icon, Some(data_url("image/png", &largest)));
+        }
+
+        #[test]
+        fn a_file_is_not_read_for_a_notification_already_drawn() {
+            let drawn = Notify {
+                app_icon: "/mnt/gone/app.png".into(),
+                hints: Hints {
+                    image_data: Some(red(2, 2, 4)),
+                    image_path: Some("/mnt/gone/cover.png".into()),
+                    ..Hints::default()
+                },
+                ..notify("")
+            };
+
+            let read = drawn.with_files_read(|path| panic!("{path:?} was read"));
+
+            assert_eq!(read.hints.image_path, Some(red_png(2, 2)));
+        }
+
+        #[test]
+        fn a_file_not_read_yet_is_passed_over() {
+            // The history's holder keeps a lock, which no file may hold up.
+            let dir = data_dir(&[("cover.png", PNG_BYTES)]);
+            let mut notifications = held(Vec::new());
+
+            notifications.notify(
+                Notify {
+                    app_icon: dir.path().join("cover.png").display().to_string(),
+                    ..notify("")
+                },
+                0,
+            );
+
+            assert_eq!(notifications.items()[0].icon, None);
         }
 
         #[test]

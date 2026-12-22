@@ -86,7 +86,11 @@ impl ScreenKeyboard {
         // So two pages starting at once claim once.
         let claiming = self.claiming.lock().unwrap();
         if self.shared.lock().unwrap().pages == 0 {
-            claim(true)?;
+            claim(true).inspect_err(|_| {
+                // One the compositor did not answer in time is still queued,
+                // and takes the seat when served.
+                claim(false).expect("giving the seat back is never refused");
+            })?;
         }
         self.shared.lock().unwrap().pages += 1;
         drop(claiming);
@@ -150,18 +154,27 @@ mod tests {
     }
 
     #[test]
-    fn a_refused_claim_holds_nothing() {
+    fn a_failed_claim_holds_nothing_and_is_given_back() {
+        // A claim that timed out may still take the seat later.
         let keyboard = ScreenKeyboard::default();
-        let refuse: Claim = Arc::new(|_| {
-            Err(SystemError {
-                kind: SystemErrorKind::AlreadyExists,
-                message: "another input method holds the seat".into(),
-            })
+        let claims = Arc::new(Mutex::new(Vec::new()));
+        let recorded = Arc::clone(&claims);
+        let refuse: Claim = Arc::new(move |on| {
+            recorded.lock().unwrap().push(on);
+            if on {
+                Err(SystemError {
+                    kind: SystemErrorKind::Other,
+                    message: "the desktop did not answer in time".into(),
+                })
+            } else {
+                Ok(())
+            }
         });
         assert!(keyboard
             .listen(Arc::new(|_| {}), Arc::new(|_| {}), refuse)
             .is_err());
         assert!(!keyboard.held());
+        assert_eq!(*claims.lock().unwrap(), vec![true, false]);
     }
 
     #[test]

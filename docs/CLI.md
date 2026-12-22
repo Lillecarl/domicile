@@ -664,7 +664,8 @@ answers: `window_list` (with `windows`), `display_list` (`displays`),
 `input_list` (`inputs`) or `status` (the fields of `status --json`'s
 `status`). A line is sent only when it differs from the last for its topic.
 Most changes arrive at once; what holds the screens on or captures the
-desktop may take up to five seconds. It ends when the desktop does.
+desktop may take up to five seconds. It ends when the desktop does, or
+when nothing reads its output, as when it is paused, for a few hundred lines.
 
 ## `domicile load-extension <directory>`
 

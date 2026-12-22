@@ -19,28 +19,33 @@
 //! history through [`NotificationServer::add_from_portal`].
 //!
 //! `Notify` runs on the bus executor because it must return the id, and it
-//! waits only on the store lock and at most one icon read. Dismissals and
-//! presses go to a worker thread, which emits the signals.
+//! waits only on the store lock and, for a moment, on the picture files it
+//! names, which are read on another thread before it takes the lock: the
+//! Wayland thread takes that lock too. Dismissals and presses go to a worker
+//! thread, which emits the signals.
 //!
 //! Failure is not fatal, as with [`crate::tray`]: with no session bus, or
 //! another daemon holding the name, the desktop has no notifications and logs
 //! why once.
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use domicile_host::notifications::{Application, Hints, Image, Notifications, Notified, Notify};
+use domicile_host::notifications::{
+    file_read_in, picture_file, Application, Hints, Image, Notifications, Notified, Notify,
+};
 use domicile_host::portal_notifications::{
     Action, Button, Invoked, PortalNotification, PortalNotifications, Priority,
 };
 use domicile_host::tray::TrayIcons;
+use domicile_portal::reply::reply;
 use domicile_portal_notification::History;
 use domicile_protocol::Notification;
-use domicile_xdg::app_names::{app, application_dirs};
+use domicile_xdg::app_names::{app, application_dirs, App};
 use domicile_xdg::mime_apps::launch_command;
 use tracing::{debug, warn};
 use zbus::object_server::InterfaceRef;
@@ -360,6 +365,10 @@ impl History for NotificationServer {
         notification: PortalNotification<OwnedVariant>,
     ) {
         let app = app(&app_id, &self.store.applications);
+        let app = App {
+            icon: file_read_in(app.icon, &*self.store.read_picture),
+            ..app
+        };
         let notified = self.store.change(|held| {
             let notified = held.portal.add(
                 &mut held.notifications,
@@ -443,6 +452,35 @@ struct Store {
     portal_actions: OnceLock<PortalAction>,
     /// Set once the checked engine's warning was posted.
     warned_of_a_checked_engine: OnceLock<()>,
+    read_picture: ReadPicture,
+}
+
+/// Reads a picture file a notification names into a `data:` URL.
+type ReadPicture = Arc<dyn Fn(&Path) -> Option<String> + Send + Sync>;
+
+/// How long a notification waits for a picture file. A local one is read in
+/// milliseconds; one on a network mount whose server is gone never answers.
+const PICTURE_WITHIN: Duration = Duration::from_secs(1);
+
+/// The picture in the file at `path`, or `None` if there is none or it takes
+/// longer than [`PICTURE_WITHIN`].
+fn picture_file_in_time(path: &Path) -> Option<String> {
+    let reading = path.to_path_buf();
+    in_time(PICTURE_WITHIN, move || picture_file(&reading)).unwrap_or_else(|| {
+        warn!(path = %path.display(), "a notification's picture took too long to read");
+        None
+    })
+}
+
+/// What `read` answers, or `None` if it takes longer than `limit`. It runs on
+/// a thread of its own, which a read that never answers keeps.
+fn in_time<T: Send + 'static>(
+    limit: Duration,
+    read: impl FnOnce() -> T + Send + 'static,
+) -> Option<T> {
+    let (told, heard) = channel();
+    thread::spawn(move || told.send(read()));
+    heard.recv_timeout(limit).ok()
 }
 
 /// The history, and which of it the portal added.
@@ -477,6 +515,7 @@ impl Store {
             publish: OnceLock::new(),
             portal_actions: OnceLock::new(),
             warned_of_a_checked_engine: OnceLock::new(),
+            read_picture: Arc::new(picture_file_in_time),
         }
     }
 
@@ -489,6 +528,42 @@ impl Store {
             publish(held.notifications.items());
         }
         changed
+    }
+
+    /// Add `sent`, received over the bus at `now`. Only an evicted
+    /// notification that the bus sent too is answered as evicted.
+    ///
+    /// A `replaces_id` the portal's notification has counts as unknown, so it
+    /// gets a new id: a sender may hold one from before the compositor
+    /// restarted, and ids start over.
+    async fn notify(&self, sent: Notify, now: u64) -> Notified {
+        let mut sent = if sent.names_a_file() {
+            let (replier, reply) = reply();
+            let read = Arc::clone(&self.read_picture);
+            // Off the bus's executor, which has every other call to answer.
+            thread::spawn(move || replier.send(sent.with_files_read(&*read)));
+            reply.await.expect("the thread answers")
+        } else {
+            sent
+        };
+        self.change(|held| {
+            if held.portal.owns(sent.replaces_id) {
+                sent.replaces_id = 0;
+            }
+            let notified = held.notifications.notify(sent, now);
+            Notified {
+                evicted: notified
+                    .evicted
+                    .filter(|evicted| !held.portal.forget(*evicted)),
+                ..notified
+            }
+        })
+    }
+
+    /// An application on the bus closed `id`. Returns whether it was held and
+    /// came over the bus.
+    fn close(&self, id: u32) -> bool {
+        self.change(|held| !held.portal.owns(id) && held.notifications.close(id))
     }
 
     /// Clear `ids`. Returns the held ones the bus sent, in the order given.
@@ -538,17 +613,11 @@ impl Store {
 
     /// Press `action` on `id`.
     fn press(&self, id: u32, action: &str) -> Pressed {
-        self.change(|held| {
+        let pressed = self.change(|held| {
             if held.portal.owns(id) {
                 held.portal
                     .invoke(&mut held.notifications, id, action)
-                    .map_or(Pressed::NotOffered, |invoked| {
-                        if invoked.app_id == OWN_APP {
-                            Pressed::Launches(own_command(&invoked.action))
-                        } else {
-                            Pressed::Portal(invoked)
-                        }
-                    })
+                    .map_or(Pressed::NotOffered, Pressed::Portal)
             } else {
                 let application = held.notifications.application(id).cloned();
                 held.notifications
@@ -558,7 +627,13 @@ impl Store {
                         application,
                     })
             }
-        })
+        });
+        match pressed {
+            Pressed::Portal(invoked) if invoked.app_id == OWN_APP => {
+                own_command(&invoked.action).map_or(Pressed::NotOffered, Pressed::Launches)
+            }
+            pressed => pressed,
+        }
     }
 }
 
@@ -670,25 +745,18 @@ const HOW_TO_SWITCH: &str = "how-to-switch";
 const REPORT_A_BUG: &str = "report-a-bug";
 
 /// What pressing `action` on one of Domicile's own notifications runs.
-/// Domicile offers only the actions listed here, so any other is a bug.
-fn own_command(action: &str) -> Vec<String> {
-    match action {
-        HOW_TO_SWITCH => [
-            "domicile",
-            "open",
-            "https://domicile-desktop.com/docs/install",
-        ]
-        .map(String::from)
-        .to_vec(),
-        REPORT_A_BUG => [
-            "domicile",
-            "open",
-            "https://github.com/cprussin/domicile/issues",
-        ]
-        .map(String::from)
-        .to_vec(),
-        other => panic!("Domicile's own notifications offer no action {other:?}"),
-    }
+/// Domicile offers only the actions listed here. Any other came from an
+/// application the portal takes for Domicile, and runs nothing.
+fn own_command(action: &str) -> Option<Vec<String>> {
+    let opens = match action {
+        HOW_TO_SWITCH => "https://domicile-desktop.com/docs/install",
+        REPORT_A_BUG => "https://github.com/cprussin/domicile/issues",
+        other => {
+            warn!(action = %other, "a notification sent as Domicile's has an action it doesn't know");
+            return None;
+        }
+    };
+    Some(["domicile", "open", opens].map(String::from).to_vec())
 }
 
 /// How a press on a bus notification reaches its application.
@@ -916,15 +984,7 @@ impl Server {
                 None => None,
             },
         };
-        let notified = self.store.change(|held| {
-            let notified = held.notifications.notify(sent, now());
-            Notified {
-                evicted: notified
-                    .evicted
-                    .filter(|evicted| !held.portal.forget(*evicted)),
-                ..notified
-            }
-        });
+        let notified = self.store.notify(sent, now()).await;
         if let Some(evicted) = notified.evicted {
             if let Err(why) =
                 Self::notification_closed(&emitter, evicted, Reason::Expired as u32).await
@@ -942,7 +1002,7 @@ impl Server {
         #[zbus(signal_emitter)] emitter: SignalEmitter<'_>,
         id: u32,
     ) {
-        if self.store.change(|held| held.notifications.close(id)) {
+        if self.store.close(id) {
             if let Err(why) = Self::notification_closed(&emitter, id, Reason::Closed as u32).await {
                 tracing::error!(%why, "a notification's closing could not be said");
             }
@@ -1514,6 +1574,136 @@ mod tests {
         assert_eq!(server.store.dismiss(&[bus, bus + 1]), [bus]);
         assert_eq!(published.try_iter().last(), Some(Vec::new()));
         assert!(!server.store.held.lock().unwrap().portal.owns(bus + 1));
+    }
+
+    #[test]
+    fn a_bus_notification_does_not_replace_a_portal_one() {
+        // A script with a fixed id, or an application that outlived a
+        // compositor restart, names an id the portal's notification has.
+        let (server, _published) = unserved();
+        server.add_from_portal(
+            "org.example.App".into(),
+            "update".into(),
+            PortalNotification {
+                default_action: None,
+                ..from_the_portal("Update")
+            },
+        );
+        let portal = server.store.change(|held| held.notifications.items()[0].id);
+
+        let bus = zbus::block_on(server.store.notify(
+            Notify {
+                replaces_id: portal,
+                ..bus_notify("Volume")
+            },
+            0,
+        ))
+        .id;
+
+        assert_ne!(bus, portal);
+        assert!(!server.store.close(portal), "nor close it");
+        assert_eq!(server.store.seen_by(None, "org.example.App"), [portal]);
+        assert!(matches!(
+            server.store.press(bus, "default"),
+            Pressed::Bus { .. }
+        ));
+    }
+
+    #[test]
+    fn an_action_domicile_does_not_know_does_nothing() {
+        // An application the portal takes for Domicile sends its own actions.
+        let (server, _published) = unserved();
+        server.add_from_portal(OWN_APP.into(), "update".into(), from_the_portal("Update"));
+        let id = server.store.change(|held| held.notifications.items()[0].id);
+
+        assert!(matches!(
+            server.store.press(id, "default"),
+            Pressed::NotOffered
+        ));
+    }
+
+    /// A `Notify` naming the picture `image_path`, as its body.
+    type Body<'a> = (
+        &'a str,
+        u32,
+        &'a str,
+        &'a str,
+        &'a str,
+        Vec<&'a str>,
+        HashMap<&'a str, Variant<'a>>,
+        i32,
+    );
+
+    fn picturing<'a>(summary: &'a str, image_path: Option<&'a str>) -> Body<'a> {
+        let hints = image_path
+            .map(|path| ("image-path", Variant::from(path)))
+            .into_iter()
+            .collect();
+        ("app", 0, "", summary, "", Vec::new(), hints, -1)
+    }
+
+    #[test]
+    fn a_picture_that_is_slow_to_read_holds_up_only_its_own_notification() {
+        let (reading, started) = channel();
+        let (go_on, resumed) = channel::<()>();
+        let (reading, resumed) = (Mutex::new(reading), Mutex::new(resumed));
+        let store = Arc::new(Store {
+            read_picture: Arc::new(move |_| {
+                reading.lock().unwrap().send(()).unwrap();
+                resumed.lock().unwrap().recv().unwrap();
+                Some("data:image/png;base64,".into())
+            }),
+            ..Store::new(Vec::new(), None)
+        });
+        let (_server, client) = socket_pair::connected(|builder| {
+            builder.serve_at(
+                SERVER_PATH,
+                Server {
+                    store: Arc::clone(&store),
+                },
+            )
+        });
+        let (told, heard) = channel();
+        let notify = |summary: &'static str, image_path: Option<&'static str>| {
+            let (client, told) = (client.clone(), told.clone());
+            thread::spawn(move || {
+                zbus::block_on(client.call_method(
+                    None::<&str>,
+                    SERVER_PATH,
+                    Some(SERVER_NAME),
+                    "Notify",
+                    &picturing(summary, image_path),
+                ))
+                .expect("the server answers");
+                told.send(summary).unwrap();
+            });
+        };
+        notify("slow", Some("/mnt/music/cover.png"));
+        started.recv().expect("the picture is read");
+
+        let (seen, looked) = channel();
+        let looking = Arc::clone(&store);
+        thread::spawn(move || seen.send(looking.seen_by(None, "")));
+        looked
+            .recv_timeout(Duration::from_secs(10))
+            .expect("the desktop goes on");
+        notify("quick", None);
+        assert_eq!(heard.recv_timeout(Duration::from_secs(10)), Ok("quick"));
+
+        go_on.send(()).unwrap();
+        assert_eq!(heard.recv_timeout(Duration::from_secs(10)), Ok("slow"));
+        let icon = store.change(|held| held.notifications.items()[1].icon.clone());
+        assert_eq!(icon, Some("data:image/png;base64,".into()));
+    }
+
+    #[test]
+    fn a_picture_that_never_reads_is_given_up_on() {
+        let (_never, answered) = channel::<()>();
+
+        assert_eq!(
+            in_time(Duration::from_millis(1), move || answered.recv()),
+            None
+        );
     }
 
     #[test]

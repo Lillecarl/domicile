@@ -6,12 +6,12 @@
 //! under each data directory's `icons` (see [`icon_theme`]), then `pixmaps`.
 //! See <https://specifications.freedesktop.org/icon-theme-spec/latest/>.
 
-use std::fs;
 use std::path::{Path, PathBuf};
 
 use domicile_xdg::icon_theme;
 
 use crate::data_url::data_url;
+use crate::small_file::read_small;
 
 /// Extensions a page can draw, preferred first, and their MIME types.
 const KINDS: &[(&str, &str)] = &[("png", "image/png"), ("svg", "image/svg+xml")];
@@ -99,11 +99,8 @@ impl IconSearch {
 fn read(path: &Path) -> Option<NamedIcon> {
     let ext = path.extension()?.to_str()?;
     let (_, mime) = KINDS.iter().find(|(kind, _)| *kind == ext)?;
-    if fs::metadata(path).ok()?.len() > LARGEST {
-        return None;
-    }
     Some(NamedIcon {
-        url: data_url(mime, &fs::read(path).ok()?),
+        url: data_url(mime, &read_small(path, LARGEST)?),
         symbolic: path
             .file_stem()
             .is_some_and(|stem| stem.to_string_lossy().ends_with(SYMBOLIC)),

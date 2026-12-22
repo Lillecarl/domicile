@@ -72,15 +72,22 @@ const hasScheme = (typed: string): boolean =>
   /^[a-z][a-z\d+.-]*:\/\//i.test(typed) ||
   BARE_SCHEMES.some((scheme) => typed.toLowerCase().startsWith(`${scheme}:`));
 
+/** A hostname's characters. */
+const HOST = /^[\p{L}\p{N}._-]+$/u;
+
 /**
  * Whether `typed` is a host, optionally with a port and path.
  *
- * `localhost` is special-cased as the one dotless hostname people type.
+ * `localhost` is special-cased as the one dotless hostname people type. The
+ * host must be letters, digits, dots, hyphens and underscores. Anything else is
+ * a search: a space means words, and a URL reads `@` as ending a login, so
+ * `@prussin.net` would load prussin.net.
  */
 const isHost = (typed: string): boolean => {
   const host = typed.split(/[/:?#]/)[0] ?? "";
   const tld = host.split(".").at(-1) ?? "";
   return (
-    host === "localhost" || (host.includes(".") && TLDS.has(tld.toLowerCase()))
+    host === "localhost" ||
+    (HOST.test(host) && host.includes(".") && TLDS.has(tld.toLowerCase()))
   );
 };

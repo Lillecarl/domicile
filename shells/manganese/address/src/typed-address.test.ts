@@ -40,6 +40,12 @@ describe("typedAddress", () => {
       );
     });
 
+    it("loads a host with an underscore in a label", () => {
+      expect(typedAddress("my_site.example.com")).toStrictEqual(
+        TypedAddress.Site("https://my_site.example.com"),
+      );
+    });
+
     it("loads localhost, which has no dot to recognize it by", () => {
       expect(typedAddress("localhost:5173")).toStrictEqual(
         TypedAddress.Site("https://localhost:5173"),
@@ -63,6 +69,32 @@ describe("typedAddress", () => {
         TypedAddress.Search(
           "the sentence ends. Then another",
           "https://google.com/search?q=the%20sentence%20ends.%20Then%20another",
+        ),
+      );
+    });
+
+    it("searches for a line with an `@` in it rather than loading the host after it", () => {
+      // A URL reads text before `@` as a login, so loading `@prussin.net` or
+      // `connor@prussin.net` would open prussin.net and drop the `@`.
+      expect(typedAddress("@prussin.net")).toStrictEqual(
+        TypedAddress.Search(
+          "@prussin.net",
+          "https://google.com/search?q=%40prussin.net",
+        ),
+      );
+      expect(typedAddress("connor@prussin.net")).toStrictEqual(
+        TypedAddress.Search(
+          "connor@prussin.net",
+          "https://google.com/search?q=connor%40prussin.net",
+        ),
+      );
+    });
+
+    it("searches for words that end in a host", () => {
+      expect(typedAddress("what is example.com")).toStrictEqual(
+        TypedAddress.Search(
+          "what is example.com",
+          "https://google.com/search?q=what%20is%20example.com",
         ),
       );
     });

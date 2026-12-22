@@ -54,6 +54,12 @@ pkgs.testers.runNixOSTest {
       cores = 2;
       qemu.options = qemuOptions;
     };
+    # NixOS's test instrumentation picks `clocksource=acpi_pm`, a 24-bit
+    # counter that wraps every 4.7 s. A guest that the runner stalls for longer
+    # loses whole wraps or sees its clock go back, and then the desk draws
+    # nothing until the time it was waiting for comes round again. KVM's own
+    # clock doesn't wrap. The kernel takes the last value given.
+    boot.kernelParams = lib.mkAfter [ "clocksource=kvm-clock" ];
     users.users.alice = {
       isNormalUser = true;
       uid = 1000;

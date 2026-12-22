@@ -184,6 +184,11 @@ def meta_drag_moves(box):
 # Where the log stood when the last Meta drag began, to show what followed.
 drag_logged = None
 machine.wait_for_unit("multi-user.target")
+# On NixOS's default, `acpi_pm`, a stalled VM's clock can go back by seconds,
+# and the desk then draws nothing while the test waits.
+clock = machine.succeed(
+    "cat /sys/devices/system/clocksource/clocksource0/current_clocksource").strip()
+assert clock == "kvm-clock", f"the VM reads its time from {clock}"
 try:
     box = a_floating_browser_window()
     a_click_reaches_the_page(box)

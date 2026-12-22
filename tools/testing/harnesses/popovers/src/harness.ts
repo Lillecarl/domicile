@@ -5,9 +5,11 @@
 // opens or shuts or that falls behind its drawer, that moves when put in
 // another state and back, that shows a scrollbar while growing to a height
 // that fits, or whose page reports an error, such as a ResizeObserver loop.
+// Then opens each dialog whose contents change height, and fails one that cuts
+// off text or whose contents run over its footer or edge on the way.
 // See the package README.
 //
-//   bun src/harness.ts [--chromium <path>] [<crowd>...]
+//   bun src/harness.ts [--chromium <path>] [<crowd or dialog>...]
 
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
@@ -22,6 +24,10 @@ import type { Browser, Locator, Page } from "playwright";
 
 import type { Crowd } from "./crowd";
 import { CROWDS } from "./crowds";
+import { dialogProblems } from "./dialog-problems";
+import type { ResizingDialog } from "./dialogs";
+import { DIALOGS } from "./dialogs";
+import { squeezedButtons } from "./squeezed-buttons";
 
 /** A small laptop's screen, at the top left of the desk. */
 const SCREEN = { height: 600, width: 1024 };
@@ -51,8 +57,8 @@ const main = async () => {
     allowPositionals: true,
     options: { chromium: { type: "string" } },
   });
-  const crowds =
-    positionals.length === 0 ? CROWDS : positionals.map(crowdNamed);
+  const scenes =
+    positionals.length === 0 ? SCENES : positionals.map(sceneNamed);
   const browser = await launched({
     executablePath: values.chromium,
     harness: "test-harness-popovers",
@@ -65,8 +71,8 @@ const main = async () => {
   });
   const server = served(STORYBOOK);
   const verdicts: boolean[] = [];
-  for (const crowd of crowds) {
-    verdicts.push(await checked(browser, crowdUrl(server.url, crowd), crowd));
+  for (const scene of scenes) {
+    verdicts.push(await scene.check(browser, server.url));
   }
   await server.stop();
   await browser.close();
@@ -76,13 +82,69 @@ const main = async () => {
 /** Playwright's flag hiding scrollbars, left out so the harness sees them. */
 const SHOWN = ["--hide-scrollbars"];
 
-/** The crowd with `id`. Throws on one the harness does not know. */
-const crowdNamed = (id: string): Crowd =>
-  named("test-harness-popovers", "crowd", CROWDS, id);
+/** A crowd or dialog, and how its verdict is reached. */
+type Scene = {
+  check: (browser: Browser, storybook: URL) => Promise<boolean>;
+  id: string;
+};
+
+const SCENES: readonly Scene[] = [
+  ...CROWDS.map((crowd) => ({
+    check: (browser: Browser, storybook: URL) =>
+      checked(browser, crowdUrl(storybook, crowd), crowd),
+    id: crowd.id,
+  })),
+  ...DIALOGS.map((dialog) => ({
+    check: (browser: Browser, storybook: URL) =>
+      checkedDialog(browser, dialogUrl(storybook, dialog), dialog),
+    id: dialog.id,
+  })),
+];
+
+/** The crowd or dialog with `id`. Throws on one the harness does not know. */
+const sceneNamed = (id: string): Scene =>
+  named("test-harness-popovers", "crowd or dialog", SCENES, id);
 
 /** The story drawing `crowd`, alone in its frame. */
 const crowdUrl = (storybook: URL, crowd: Crowd): string =>
   storyUrl(storybook, "crowd--crowded", `crowd:${crowd.id}`);
+
+/** The story drawing `dialog`, alone in its frame. */
+const dialogUrl = (storybook: URL, dialog: ResizingDialog): string =>
+  storyUrl(storybook, "dialog--resizing", `dialog:${dialog.id}`);
+
+/** Presses each of `dialog`'s choices at `url` and prints its verdict. */
+const checkedDialog = async (
+  browser: Browser,
+  url: string,
+  dialog: ResizingDialog,
+): Promise<boolean> => {
+  const page = await browser.newPage({ viewport: SCREEN });
+  await page.goto(url);
+  const problems = await dialogProblems(page, dialog, settled);
+  await page.close();
+  return verdict(
+    dialog.id,
+    problems,
+    "holds its contents as its height changes",
+  );
+};
+
+/** Prints whether `id` passed, which `passes` describes, or its `problems`. */
+const verdict = (
+  id: string,
+  problems: readonly string[],
+  passes: string,
+): boolean => {
+  if (problems.length === 0) {
+    said(`PASS: ${id}: ${passes}`);
+  } else {
+    for (const problem of problems) {
+      said(`FAIL: ${id}: ${problem}`);
+    }
+  }
+  return problems.length === 0;
+};
 
 /** Opens `crowd`'s panel at `url` and prints its verdict. */
 const checked = async (
@@ -143,17 +205,11 @@ const checked = async (
   problems.push(
     ...errors.map((error) => `the page reports an error: ${error}`),
   );
-  if (problems.length === 0) {
-    said(
-      `PASS: ${crowd.id}: fits ${percent(SCREEN_SHARE)} of a ${describe(SCREEN)} screen beside a taller one, and scrolls${crowd.drawer === undefined ? "" : `; its ${crowd.drawer} drawer grows and shrinks`}${crowd.toggle === undefined ? "" : "; it holds still when toggled"}${crowd.arrive === undefined ? "" : "; a row arriving moves the rows below smoothly"}${crowd.shrink === undefined ? "" : `; it shrinks when pressing ${crowd.shrink}`}${crowd.grow === undefined ? "" : `; it grows without a scrollbar when pressing ${crowd.grow.join(", ")}`}`,
-    );
-    return true;
-  } else {
-    for (const problem of problems) {
-      said(`FAIL: ${crowd.id}: ${problem}`);
-    }
-    return false;
-  }
+  return verdict(
+    crowd.id,
+    problems,
+    `fits ${percent(SCREEN_SHARE)} of a ${describe(SCREEN)} screen beside a taller one, and scrolls${crowd.drawer === undefined ? "" : `; its ${crowd.drawer} drawer grows and shrinks`}${crowd.toggle === undefined ? "" : "; it holds still when toggled"}${crowd.arrive === undefined ? "" : "; a row arriving moves the rows below smoothly"}${crowd.shrink === undefined ? "" : `; it shrinks when pressing ${crowd.shrink}`}${crowd.grow === undefined ? "" : `; it grows without a scrollbar when pressing ${crowd.grow.join(", ")}`}`,
+  );
 };
 
 /** Presses each button or menu item named in `names`, in turn. */
@@ -310,31 +366,6 @@ const sidewaysProblems = (panel: Locator): Promise<string[]> =>
           `the panel scrolls sideways: <${element.tagName.toLowerCase()}> holds ${(element.scrollWidth - element.clientWidth).toString()}px more than its width`,
       ),
   );
-
-/**
- * Each button in `panel` whose label runs past its edges, such as one that
- * wraps, by its name. A pixel over is rounding, not a squeezed label.
- */
-const squeezedButtons = async (panel: Locator): Promise<string[]> => {
-  const squeezed = await panel
-    .getByRole("button")
-    .evaluateAll((buttons) =>
-      buttons
-        .filter(
-          (button) =>
-            button.scrollHeight > button.clientHeight + 1 ||
-            button.scrollWidth > button.clientWidth + 1,
-        )
-        .map(
-          (button) =>
-            button.getAttribute("aria-label") ??
-            (button as HTMLElement).innerText,
-        ),
-    );
-  return squeezed.map(
-    (name) => `the "${name}" button is too narrow for its label`,
-  );
-};
 
 /**
  * Why the drawer behind `panel`'s `name` disclosure doesn't grow and shrink,

@@ -3,7 +3,12 @@ import { useCallback } from "react";
 import { token } from "../../styled-system/tokens";
 
 /** Height properties whose transition in a popup's content moves its edge. */
-const HEIGHTS = new Set(["block-size", "height", "max-block-size"]);
+const HEIGHTS = new Set([
+  "block-size",
+  "grid-template-rows",
+  "height",
+  "max-block-size",
+]);
 
 /** `overflow-y` values that scroll. */
 const SCROLLS = new Set(["auto", "scroll"]);

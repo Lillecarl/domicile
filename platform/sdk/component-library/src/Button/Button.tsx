@@ -178,7 +178,8 @@ const iconOnlyStyles = css({
   transition: "scale {durations.faster} {easings.out}",
 });
 
-const labelStyles = css({ paddingInline: "0.25em" });
+// One line: the button's height is fixed, so a second would run out of it.
+const labelStyles = css({ paddingInline: "0.25em", whiteSpace: "nowrap" });
 
 const tinted = (color: ColorToken, text: ColorToken = "background") => ({
   backgroundColor: {

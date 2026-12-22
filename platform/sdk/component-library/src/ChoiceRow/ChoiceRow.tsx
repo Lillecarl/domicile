@@ -163,7 +163,7 @@ const detailStyles = css({
   "[data-tone=overPhoto] &": { color: "textSoft" },
   color: "muted",
   fontSize: "xs",
-  overflow: "hidden",
-  textOverflow: "ellipsis",
-  whiteSpace: "nowrap",
+  // Wraps rather than cutting off what explains the choice, even a long
+  // address.
+  overflowWrap: "anywhere",
 });

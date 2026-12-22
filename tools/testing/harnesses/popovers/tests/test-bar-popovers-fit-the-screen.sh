@@ -3,7 +3,8 @@
 # on a small screen, and fails on any that runs off it, covers the bar, stands
 # taller than 60% of it, doesn't scroll to its
 # last row, has a drawer whose height jumps or that the panel falls behind, or shows a scrollbar while growing
-# to a height that fits. DOMICILE_POPOVER_CHROMIUM names
+# to a height that fits. Also fails a dialog whose text is cut off or whose
+# contents run out of it as its height changes. DOMICILE_POPOVER_CHROMIUM names
 # a Chromium in place of Playwright's own. See the package README.
 set -euo pipefail
 cd "$(dirname "$0")/.."

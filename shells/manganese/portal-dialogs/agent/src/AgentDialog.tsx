@@ -23,6 +23,7 @@ import { AppWindowIcon } from "@phosphor-icons/react/dist/ssr/AppWindow";
 import { GlobeIcon } from "@phosphor-icons/react/dist/ssr/Globe";
 import { MonitorIcon } from "@phosphor-icons/react/dist/ssr/Monitor";
 import { WarningIcon } from "@phosphor-icons/react/dist/ssr/Warning";
+import type { ReactNode } from "react";
 import { useId, useState } from "react";
 import { css } from "../styled-system/css";
 import { flex } from "../styled-system/patterns";
@@ -90,15 +91,6 @@ export const AgentDialog = ({
       closeButton={false}
       footer={
         <>
-          {reach === "desk" && (
-            <span className={rememberStyles}>
-              <Switch
-                checked={remember}
-                label={`Remember for ${body.agent}`}
-                onCheckedChange={setRemember}
-              />
-            </span>
-          )}
           <Button
             onClick={() => {
               answer(Answer.Canceled());
@@ -155,30 +147,30 @@ export const AgentDialog = ({
             name="Full control"
             value="desk"
           />
-          <div
-            aria-hidden={reach !== "desk"}
-            className={warningRevealStyles}
-            data-shown={reach === "desk" ? "" : undefined}
-            inert={reach !== "desk"}
-          >
-            <div className={warningClipStyles}>
-              <div className={warningStyles} id={warning} role="note">
-                <WarningIcon aria-hidden className={warningIconStyles} />
-                <div>
-                  <strong className={warningTitleStyles}>
-                    {`This hands ${body.agent} your computer`}
-                  </strong>
-                  It can do anything you can, including:
-                  <ul className={warningListStyles}>
-                    <li>Run programs and read or change your files</li>
-                    <li>Run code in any page and in the desktop itself</li>
-                    <li>Act as you on sites you're signed in to</li>
-                  </ul>
-                  Only allow agents you trust.
-                </div>
+          <Reveal shown={reach === "desk"}>
+            <div className={warningStyles} id={warning} role="note">
+              <WarningIcon aria-hidden className={warningIconStyles} />
+              <div>
+                <strong className={warningTitleStyles}>
+                  {`This hands ${body.agent} your computer`}
+                </strong>
+                It can do anything you can, including:
+                <ul className={warningListStyles}>
+                  <li>Run programs and read or change your files</li>
+                  <li>Run code in any page and in the desktop itself</li>
+                  <li>Act as you on sites you're signed in to</li>
+                </ul>
+                Only allow agents you trust.
               </div>
             </div>
-          </div>
+            <div className={rememberStyles}>
+              <Switch
+                checked={remember}
+                label={`Remember for ${body.agent}`}
+                onCheckedChange={setRemember}
+              />
+            </div>
+          </Reveal>
           <RadioRow
             detail="It sees and uses only the windows you pick. Your pointer and keyboard stay yours."
             icon={<AppWindowIcon aria-hidden />}
@@ -186,34 +178,55 @@ export const AgentDialog = ({
             value="windows"
           />
         </ChoiceList>
+        <Reveal shown={reach === "windows"}>
+          <CheckboxGroup
+            aria-label="Windows it can use"
+            className={windowsStyles}
+            onValueChange={(value) => {
+              setChecked(value);
+            }}
+            value={[...checked]}
+          >
+            {body.windows.map((window) => (
+              <CheckboxRow
+                detail={kindOf(apps, window)}
+                icon={<Icon apps={apps} window={window} />}
+                key={window.id}
+                name={window.title === "" ? "Untitled window" : window.title}
+                value={window.id}
+              />
+            ))}
+            {body.windows.length === 0 && (
+              <EmptyState layout="inline" title="No windows are open" />
+            )}
+            <p className={noteStyles}>Private windows are never shared.</p>
+          </CheckboxGroup>
+        </Reveal>
       </div>
-      {reach === "windows" && (
-        <CheckboxGroup
-          aria-label="Windows it can use"
-          className={windowsStyles}
-          onValueChange={(value) => {
-            setChecked(value);
-          }}
-          value={[...checked]}
-        >
-          {body.windows.map((window) => (
-            <CheckboxRow
-              detail={kindOf(apps, window)}
-              icon={<Icon apps={apps} window={window} />}
-              key={window.id}
-              name={window.title === "" ? "Untitled window" : window.title}
-              value={window.id}
-            />
-          ))}
-          {body.windows.length === 0 && (
-            <EmptyState layout="inline" title="No windows are open" />
-          )}
-          <p className={noteStyles}>Private windows are never shared.</p>
-        </CheckboxGroup>
-      )}
     </ModalDialog>
   );
 };
+
+/**
+ * What a choice opens under it while picked. Both choices' ease together, so
+ * the dialog's height goes straight from one's to the other's.
+ */
+const Reveal = ({
+  children,
+  shown,
+}: {
+  children: ReactNode;
+  shown: boolean;
+}) => (
+  <div
+    aria-hidden={!shown}
+    className={revealStyles}
+    data-shown={shown ? "" : undefined}
+    inert={!shown}
+  >
+    <div className={revealRowStyles}>{children}</div>
+  </div>
+);
 
 /** The button that lets it in: plain words only for some windows. */
 const allowLabel = (reach: Reach, changing: boolean): string => {
@@ -249,35 +262,45 @@ const kindOf = (apps: (appId: string) => App, window: AgentWindow): string => {
 
 const textStyles = css({ color: "foreground", margin: 0 });
 
-// At the footer's start, away from its buttons.
-const rememberStyles = css({ fontSize: "sm", marginInlineEnd: "auto" });
+// In line with the warning above it.
+const rememberStyles = css({
+  fontSize: "sm",
+  marginInlineStart: 8,
+  paddingBlock: 1.5,
+});
 
-const choicesStyles = css({ marginBlockStart: 3 });
+const choicesStyles = flex({
+  direction: "column",
+  gap: 1,
+  marginBlockStart: 3,
+});
 
 // Nested under "Only these windows", in line with its text.
 const windowsStyles = flex({
   direction: "column",
   gap: 1,
-  marginBlockStart: 1,
   marginInlineStart: 8,
+  paddingBlockStart: 1,
 });
 
-// Opens under Full control while it is picked, its height easing between the
-// two grid rows' sizes.
-const warningRevealStyles = css({
+// Its height eases between the two grid rows' sizes. Clips here rather than on
+// its row, which part way is shorter than the grid and would leave a gap, and
+// only the height, so a focus ring still shows past the sides.
+const revealStyles = css({
   "&[data-shown]": { gridTemplateRows: "1fr", marginBlockStart: 0, opacity: 1 },
   display: "grid",
   gridTemplateRows: "0fr",
   // Closed, it cancels the list's gap above it.
   marginBlockStart: -1,
   opacity: 0,
-  // main-thread animation: opens once per pick, moving the rows below.
+  overflowY: "clip",
+  // main-thread animation: opens once per pick, moving what is below.
   transition:
     "grid-template-rows {durations.slow} {easings.outQuart}, margin-block-start {durations.slow} {easings.outQuart}, opacity {durations.slow} {easings.outQuart}",
 });
 
-// `minBlockSize: 0` lets the `0fr` row close past its content.
-const warningClipStyles = css({ minBlockSize: 0, overflow: "hidden" });
+// Lets the `0fr` row close past its content.
+const revealRowStyles = css({ minBlockSize: 0 });
 
 // In line with the row's text, under its icon.
 const warningStyles = flex({

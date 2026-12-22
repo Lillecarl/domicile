@@ -1,7 +1,8 @@
 # @domicile-desktop/test-harness-popovers
 
 Opens each bar popover crowded with rows on a small screen, in headless
-Chromium through Playwright, and fails on any that runs off the screen.
+Chromium through Playwright, and fails on any that runs off the screen. Also
+opens dialogs whose contents change height, and fails on any they run out of.
 
 - **The `Crowd` stories** draw a bar item with more rows than fit, on a
   1024x600 laptop screen at the top left of a desk that spans a 2560x1440
@@ -23,6 +24,10 @@ Chromium through Playwright, and fails on any that runs off the screen.
   details, and fails when any part of it shows a scrollbar on the way.
   Every crowd fails when its page reports an error, such as a
   ResizeObserver loop, which the engine logs as an error from the shell.
+- **The `Dialog` stories** draw a dialog whose contents change height. The
+  harness presses its choices and fails it when text is cut off, a button is
+  too narrow for its label, its height jumps, or, held part way, its contents
+  run over its footer or edge.
 - **`tests/test-a-stopped-harness-is-not-a-failure.sh`** stops a harness
   (`src/stopped-fixture.ts`) by SIGINT, SIGTERM and SIGHUP while a check waits
   on its page, and fails unless it dies of the signal, with its browser, rather
@@ -38,6 +43,11 @@ open it, its last row's text, any `toggle` that must not move it, any
 `shrink` button that takes rows out and any `grow` buttons that grow it to a
 height that fits.
 
+## Adding a dialog
+
+Write a scene in `src/scenes/` that draws it open, and add it to `DIALOGS` in
+`src/dialogs.ts` with the buttons or choices that change its height.
+
 ## Running
 
 ```sh
@@ -48,7 +58,7 @@ bun run turbo test:shell --filter=@domicile-desktop/test-harness-popovers
 From `tools/testing/harnesses/popovers`, after `bun run build:storybook`:
 
 ```sh
-bun src/harness.ts                 # every crowd
+bun src/harness.ts                 # every crowd and dialog
 bun src/harness.ts notifications   # one
 ```
 

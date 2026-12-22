@@ -345,6 +345,7 @@ const popupStyles = flex({
 const headerStyles = cva({
   base: flex.raw({
     align: "center",
+    flexShrink: 0,
     paddingBlockEnd: 1,
     paddingBlockStart: 4,
     paddingInlineStart: 5,
@@ -374,6 +375,8 @@ const closeStyles = css({
   position: "absolute",
 });
 
+// Takes the height the header and footer leave, clipping what doesn't fit while
+// the popup eases to its contents' height, so the footer stays at its bottom.
 // Without a title, the top padding clears the close button if there is one.
 // Without a footer, the bottom padding is larger. Values are literals so
 // Panda's static extractor can see them.
@@ -382,7 +385,10 @@ const bodyStyles = cva({
     alignItems: "stretch",
     display: "flex",
     flexDirection: "column",
+    flexGrow: 1,
     gap: 4,
+    minBlockSize: 0,
+    overflow: "clip",
     paddingInline: 5,
   },
   compoundVariants: [
@@ -406,6 +412,7 @@ const bodyStyles = cva({
 });
 
 const footerStyles = hstack({
+  flexShrink: 0,
   gap: 2,
   justify: "flex-end",
   paddingBlockEnd: 4,

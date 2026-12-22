@@ -13,6 +13,7 @@ import type {
   HotChannelClient,
   HotPayload,
   Plugin,
+  ResolvedConfig,
   ViteDevServer,
 } from "vite";
 import { createServer, DevEnvironment } from "vite";
@@ -373,6 +374,57 @@ const reactFrom = (domicile: string) =>
     ),
   }));
 
+/**
+ * Tells when Vite's optimizer is running rolldown, to scan the shell or to
+ * prebundle what it imports. `running` settles when that run has written its
+ * files.
+ */
+const optimizerRuns = () => {
+  let run: PromiseWithResolvers<void> | undefined;
+  return {
+    plugin: {
+      closeBundle: () => {
+        run?.resolve();
+        run = undefined;
+      },
+      name: "domicile:optimizer-runs",
+      options: () => {
+        run = Promise.withResolvers();
+      },
+    },
+    running: () => run?.promise,
+  };
+};
+
+/**
+ * The environment that serves the shell's page, with updates over `transport`.
+ *
+ * Its close waits for the optimizer first. Vite's close deletes the directory
+ * a prebundle is writing to, and the failed write is an unhandled rejection.
+ */
+const shellEnvironment = (
+  name: string,
+  config: ResolvedConfig,
+  transport: HotChannel,
+): DevEnvironment => {
+  const { plugin, running } = optimizerRuns();
+  const environment = new DevEnvironment(name, config, {
+    hot: true,
+    options: { optimizeDeps: { rolldownOptions: { plugins: [plugin] } } },
+    transport,
+  });
+  const close = environment.close.bind(environment);
+  environment.close = async () => {
+    // One run can start another. Nothing may be awaited between the last
+    // check and Vite's close, which stops new runs.
+    while (running() !== undefined) {
+      await running();
+    }
+    await close();
+  };
+  return environment;
+};
+
 /** A running dev server. */
 export type Serving = {
   readonly close: () => Promise<void>;
@@ -413,10 +465,7 @@ export const serve = async ({
       client: {
         dev: {
           createEnvironment: (name, resolved) =>
-            new DevEnvironment(name, resolved, {
-              hot: true,
-              transport: hmr.channel,
-            }),
+            shellEnvironment(name, resolved, hmr.channel),
         },
       },
     },

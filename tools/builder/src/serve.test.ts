@@ -312,6 +312,46 @@ describe("serve", () => {
     expect(preamble).toContain('import "/@vite/client"');
     expect(await fetched(socket, "/shell.tsx")).toContain("$RefreshReg$");
   });
+
+  // Vite's own close deletes the directory a running prebundle writes to,
+  // which can fail as an unhandled rejection. The plugin holds the prebundle
+  // long enough for that close to finish first.
+  it("closes once a running prebundle has finished", async () => {
+    const directory = project({
+      "shell.ts": `export const Shell = () => {};`,
+      "vite.config.mjs": `export default {
+        optimizeDeps: {
+          include: ["react"],
+          rolldownOptions: {
+            plugins: [{
+              name: "slow",
+              async generateBundle() {
+                process.emit("test:prebundling");
+                await new Promise((resolve) => setTimeout(resolve, 500));
+              },
+              writeBundle() {
+                process.emit("test:prebundled");
+              },
+            }],
+          },
+        },
+      };`,
+    });
+    const order: string[] = [];
+    process.once("test:prebundled", () => order.push("prebundled"));
+    const prebundling = new Promise<void>((resolve) => {
+      process.once("test:prebundling", () => {
+        resolve();
+      });
+    });
+    await served(directory, "shell.ts", "vite.config.mjs");
+    await prebundling;
+
+    await Promise.all(running.splice(0).map((serving) => serving.close()));
+    order.push("closed");
+
+    expect(order).toEqual(["prebundled", "closed"]);
+  });
 });
 
 describe("documentScripts", () => {

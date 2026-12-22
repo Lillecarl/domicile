@@ -1683,11 +1683,28 @@ export class Endowments {
     if (names.some(runsCode)) {
       this.#check({ kind: "programs", name: COMPUTED });
     }
-    // As setting one here: the program sends every request through it.
-    if (names.some((name) => PROXY_VARIABLE.test(name))) {
+    // As setting one here: the program sends every request through it. One
+    // passed through unchanged from the host's own environment (the proxy the
+    // user set, which the host already reaches) adds no reach.
+    if (Object.keys(copy).some((key) => this.#introducesProxy(copy, key))) {
       this.#check({ kind: "endpoint", name: COMPUTED });
     }
     return copy;
+  }
+
+  /**
+   * Whether `env[key]` gives a child a proxy the host's own environment doesn't
+   * already hold. A proxy variable the user set and the host already reaches,
+   * passed through unchanged, adds no reach; a value the key itself carries
+   * (`HTTPS_PROXY=…`, which the child reads as the variable's value) is never a
+   * clean pass-through.
+   */
+  #introducesProxy(env: Record<string, unknown>, key: string): boolean {
+    const name = seenName(key);
+    return (
+      PROXY_VARIABLE.test(name) &&
+      (key !== name || env[key] !== this.#host.env[name])
+    );
   }
 
   /** `Bun.spawn(argv, options)` or `Bun.spawn({ cmd, … })`, checked. */

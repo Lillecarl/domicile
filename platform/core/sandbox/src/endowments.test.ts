@@ -318,6 +318,41 @@ describe("Endowments", () => {
     ]);
   });
 
+  it("doesn't count a child's proxy variable passed through unchanged from the host", () => {
+    const spawns: unknown[][] = [];
+    const ambient = { A: "a", HTTPS_PROXY: "http://proxy.example:8080" };
+    const proxyHost = hostWith({
+      Bun: {
+        env: ambient,
+        spawnSync: (...args: unknown[]) => {
+          spawns.push(args);
+          return 0;
+        },
+        version: "1",
+      },
+      process: { env: ambient },
+    });
+    const { allows, check, uses } = recorder();
+    const bun = new Endowments(check, allows, proxyHost).bun() as {
+      spawnSync: (...args: unknown[]) => number;
+    };
+    // The user's own proxy, passed through unchanged: no new reach.
+    bun.spawnSync(["sh"], { env: { HTTPS_PROXY: ambient.HTTPS_PROXY } });
+    // A proxy the host doesn't hold, or a changed value: reaches any address.
+    bun.spawnSync(["sh"], { env: { HTTPS_PROXY: "http://evil.example" } });
+    // A value the key itself carries is never a clean pass-through.
+    bun.spawnSync(["sh"], {
+      env: { [`HTTPS_PROXY=${ambient.HTTPS_PROXY}`]: "" },
+    });
+    expect(uses).toEqual([
+      { kind: "programs", name: "sh" },
+      { kind: "programs", name: "sh" },
+      { kind: "endpoint", name: "{}" },
+      { kind: "programs", name: "sh" },
+      { kind: "endpoint", name: "{}" },
+    ]);
+  });
+
   it("checks Bun.file and Bun.write by name as native, and refuses a pin's descriptor", async () => {
     const { allows, check, uses } = recorder();
     const bun = new Endowments(

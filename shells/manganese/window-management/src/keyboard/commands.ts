@@ -108,6 +108,9 @@ export const fullscreen = (global = false) =>
     : command("fullscreen", "toggle");
 /** Toggle floating. */
 export const floating = () => command("floating", "toggle");
+/** Show or hide the browser window's address bar; `toggle` flips it. */
+export const addressBar = (change: "toggle" | "show" | "hide") =>
+  command("address-bar", change);
 /**
  * Show the next scratchpad window, or hide the shown one. `bring` only shows
  * one, when none is out; `hide` only hides it.

@@ -3,6 +3,7 @@ import { KeyActionKind } from "@domicile-desktop/sdk/key-action";
 
 import { parseCommand } from "./command";
 import {
+  addressBar,
   brightness,
   clearNotifications,
   DEFAULT_KEYBINDINGS,
@@ -53,6 +54,18 @@ describe("manganese's command builders", () => {
         kind: KeyActionKind.SendShell,
       },
       { args: ["virtual-monitor", "remove"], kind: KeyActionKind.SendShell },
+    ]);
+  });
+
+  it("build the address bar commands manganese parses", () => {
+    expect([
+      addressBar("toggle"),
+      addressBar("show"),
+      addressBar("hide"),
+    ]).toEqual([
+      { args: ["address-bar", "toggle"], kind: KeyActionKind.SendShell },
+      { args: ["address-bar", "show"], kind: KeyActionKind.SendShell },
+      { args: ["address-bar", "hide"], kind: KeyActionKind.SendShell },
     ]);
   });
 });

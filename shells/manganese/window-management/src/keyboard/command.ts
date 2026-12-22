@@ -5,8 +5,8 @@
 //   `overview`, `layer`, `clipboard`, `search-clipboard`, `screenshot`, `terminal`,
 //   `volume`, `mic`,
 //   `brightness`, `keymap`, `notifications`, `idle-inhibitor`,
-//   `night-light`, `virtual-monitor` and `resize grow <direction>` are
-//   manganese's own.
+//   `night-light`, `address-bar`, `virtual-monitor` and
+//   `resize grow <direction>` are manganese's own.
 // - `exec <argv…>` runs the argv directly, not through `sh -c` as sway does.
 // - An unknown command is a config error, so it returns an `Err`, not a throw.
 //
@@ -18,6 +18,7 @@ import { InhibitorAction } from "@domicile-desktop/sdk/inhibitor-action";
 import { KeymapChoice } from "@domicile-desktop/sdk/keymap-choice";
 import type { ShellCommandHelp } from "@domicile-desktop/sdk/shell-command";
 
+import { AddressBarChange } from "../address-bar-change";
 import { Axis, Direction } from "../direction";
 import { Layout } from "../tree/node";
 import type { WindowAction as Action } from "../window-state";
@@ -75,6 +76,13 @@ const COMMANDS: ReadonlyMap<string, Action> = new Map<string, Action>([
   ["idle-inhibitor", WindowAction.IdleInhibitorToggled()],
   // The brightness popover's switch; a toggle.
   ["night-light", WindowAction.NightLightToggled()],
+  // Manganese's: the bar on the same page, with no reload.
+  [
+    "address-bar toggle",
+    WindowAction.AddressBarSwitched(AddressBarChange.Toggle),
+  ],
+  ["address-bar show", WindowAction.AddressBarSwitched(AddressBarChange.Show)],
+  ["address-bar hide", WindowAction.AddressBarSwitched(AddressBarChange.Hide)],
   [
     "shortcuts-inhibitor activate",
     WindowAction.ShortcutsInhibitorSwitched(InhibitorAction.Activate),
@@ -222,6 +230,12 @@ export const COMMAND_HELP: readonly ShellCommandHelp[] = [
   {
     description: "Float or tile the window.",
     usage: "floating toggle",
+    window: true,
+  },
+  {
+    description:
+      "Show or hide a browser window's address bar, on the same page.",
+    usage: "address-bar toggle|show|hide",
     window: true,
   },
   {

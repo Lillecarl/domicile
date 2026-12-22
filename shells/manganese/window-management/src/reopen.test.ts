@@ -58,17 +58,18 @@ const foot = (id: string) => ({
 });
 
 describe("reopened", () => {
-  it("asks the engine for a browser window and waits for the new one", async () => {
+  it("asks the engine for a browser window and waits for the new one, its bar as it was", async () => {
+    const bar = { appStart: undefined, barHiddenAt: "https://docs.rs/" };
     const { asked, desktop, launch } = desktopWith([], "9");
 
     expect(
       await reopened(
         desktop,
-        ClosedWindow.Browser("2", SLOT),
+        ClosedWindow.Browser("2", SLOT, bar),
         () => [],
         launch,
       ),
-    ).toEqual(Reopening.Browser("browser:9", SLOT));
+    ).toEqual(Reopening.Browser("browser:9", SLOT, bar));
     expect(asked).toEqual(["2"]);
   });
 

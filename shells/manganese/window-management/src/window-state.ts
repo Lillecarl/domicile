@@ -11,6 +11,7 @@ import type { CursorShape } from "@domicile-desktop/sdk/cursor-shape";
 import type { BrowserWindow as ListedBrowserWindow } from "@domicile-desktop/sdk/desktop/browser";
 import type { InhibitorAction } from "@domicile-desktop/sdk/inhibitor-action";
 import type { KeymapChoice } from "@domicile-desktop/sdk/keymap-choice";
+import { AddressBarChange } from "./address-bar-change";
 import type { Direction } from "./direction";
 import { Axis } from "./direction";
 import type { Float } from "./floating/float";
@@ -19,6 +20,7 @@ import type { MediaKey } from "./keyboard/media-key";
 import type { Popup } from "./popup";
 import type { ClosedWindow, Reopening, Slot } from "./recently-closed";
 import {
+  ClosedKind,
   closedWindowOf,
   passedOver,
   remembered,
@@ -503,6 +505,7 @@ export const activeIsPrivate = (state: WindowState): boolean => {
 };
 
 export enum WindowActionKind {
+  AddressBarSwitched,
   AgentStaysWithUser,
   AgentWorkspaceChosen,
   AppAppeared,
@@ -607,6 +610,15 @@ export enum WindowActionKind {
 }
 
 export const WindowAction = {
+  /**
+   * `address-bar toggle|show|hide`: show or hide the focused browser
+   * window's address bar on the same page.
+   */
+  AddressBarSwitched: (change: AddressBarChange) => ({
+    change,
+    kind: WindowActionKind.AddressBarSwitched as const,
+  }),
+
   /**
    * Agent `agent` (a seat id) asked for the windows it opens to open beside
    * the user's, wherever they are (`withUser`), or back on a workspace of its
@@ -1530,6 +1542,7 @@ const SHUT_IN_OVERVIEW: ReadonlySet<WindowActionKind> = new Set([
  * instead: {@link WindowActedOn}.
  */
 export const ON_A_WINDOW: ReadonlySet<WindowActionKind> = new Set([
+  WindowActionKind.AddressBarSwitched,
   WindowActionKind.ContainerSplit,
   WindowActionKind.FloatToggled,
   WindowActionKind.FullscreenToggled,
@@ -1622,6 +1635,10 @@ const reduceAction = (
   action: WindowAction,
 ): WindowState => {
   switch (action.kind) {
+    case WindowActionKind.AddressBarSwitched: {
+      const id = activeIdOf(state);
+      return id === undefined ? state : barSwitched(state, id, action.change);
+    }
     case WindowActionKind.AgentStaysWithUser: {
       const others = state.agentsWithUser.filter(
         (agent) => agent !== action.agent,
@@ -2526,7 +2543,8 @@ const browserOf = ({
   );
 
 // Updates each browser window the shell has to its listed address and title,
-// keeping the icon and description its view reported.
+// keeping the icon and description its view reported, where an app window
+// opened and where its address bar was hidden.
 const pagesShown = (
   state: WindowState,
   listed: ReadonlyMap<string, BrowserRecord>,
@@ -2535,7 +2553,13 @@ const pagesShown = (
     const now = listed.get(drawn.id);
     return now === undefined || drawn.kind !== WindowKind.Browser
       ? drawn
-      : { ...now, description: drawn.description, icon: drawn.icon };
+      : {
+          ...now,
+          appStart: drawn.appStart,
+          barHiddenAt: drawn.barHiddenAt,
+          description: drawn.description,
+          icon: drawn.icon,
+        };
   });
 
 // Extension popup windows and pages' windows opened at a size (`window.open()`
@@ -2672,8 +2696,8 @@ const rememberedClosing = (
 
 // Puts each window `reopen` brought back that has opened where it closed
 // from, one wait at a time: the window one wait takes is no other's, so two
-// windows of one app reopened at once go back one each. The same object while
-// none has.
+// windows of one app reopened at once go back one each. A browser window gets
+// its address bar back as it was. The same object while none has.
 const placedReopened = (state: WindowState): WindowState => {
   const placed = state.reopening.flatMap((reopening) => {
     const id = reopenedIn(reopening, state.windows);
@@ -2684,17 +2708,44 @@ const placedReopened = (state: WindowState): WindowState => {
   return placed === undefined
     ? state
     : placedReopened(
-        putBack(
-          {
-            ...state,
-            reopening: state.reopening.flatMap((kept) =>
-              kept === placed.reopening ? [] : [passedOver(kept, placed.id)],
-            ),
-          },
+        barRestored(
+          putBack(
+            {
+              ...state,
+              reopening: state.reopening.flatMap((kept) =>
+                kept === placed.reopening ? [] : [passedOver(kept, placed.id)],
+              ),
+            },
+            placed.id,
+            placed.reopening.slot,
+          ),
           placed.id,
-          placed.reopening.slot,
+          placed.reopening,
         ),
       );
+};
+
+// Gives reopened window `id` the address bar it had when it closed. A restored
+// window is listed as a new one: an app window without its bar, any other with
+// one, and the origin taken from the page's address. A client's window has no
+// bar.
+const barRestored = (
+  state: WindowState,
+  id: string,
+  reopening: Reopening,
+): WindowState => {
+  switch (reopening.kind) {
+    case ClosedKind.App: {
+      return state;
+    }
+    case ClosedKind.Browser: {
+      return windowsChanged(state, (window) =>
+        window.id === id && window.kind === WindowKind.Browser
+          ? { ...window, ...reopening.bar }
+          : window,
+      );
+    }
+  }
 };
 
 // Moves window `id` to the workspace of `slot`, beside its neighbor there if
@@ -2931,6 +2982,46 @@ const describeBrowser = (
       ? { ...window, description }
       : window,
   );
+
+/**
+ * Shows or hides browser window `id`'s address bar. Hiding keeps the address
+ * whose origin the window keeps without a bar. A client's window and an
+ * extension popup have no bar, so they stay as they are.
+ */
+const barSwitched = (
+  state: WindowState,
+  id: string,
+  change: AddressBarChange,
+): WindowState =>
+  windowsChanged(state, (window) =>
+    window.id === id &&
+    window.kind === WindowKind.Browser &&
+    window.popupWindow === undefined
+      ? { ...window, barHiddenAt: barHiddenAfter(window, change) }
+      : window,
+  );
+
+/**
+ * Where a browser window's bar is hidden after `change`, or `undefined` when
+ * it is shown. An app window hides it at the address it opened at, wherever
+ * its page is, so hiding restores the app's origin. A browser window hides it
+ * at the address its page is at.
+ */
+const barHiddenAfter = (
+  { appStart, barHiddenAt, url }: BrowserRecord,
+  change: AddressBarChange,
+): string | undefined => {
+  const hideAt = appStart ?? url;
+  switch (change) {
+    case AddressBarChange.Hide:
+      // Hiding a hidden bar keeps the origin it was hidden at.
+      return barHiddenAt ?? hideAt;
+    case AddressBarChange.Show:
+      return undefined;
+    case AddressBarChange.Toggle:
+      return barHiddenAt === undefined ? hideAt : undefined;
+  }
+};
 
 /**
  * Applies `into` to every window record. Keeps each record whose fields

@@ -47,10 +47,10 @@ that names none: there is no default terminal.
 Build commands with the exported helpers (`focus`, `move`, `workspace`,
 `moveToWorkspace`, `grow`, `mode`, `exec`, `searchClipboard`, `volume`,
 `micMute`, `brightness`, `keymap`, `notifications`, `clearNotifications`,
-`idleInhibitor`, `nightLight`, `virtualMonitor`, `reopen`, …). `exec(...argv)` is
-Domicile's `KeyAction.Exec`, not a manganese command: Domicile starts the
-program, found on the desktop's `PATH`, and says so in a notification when it
-can't. The rest use sway's names:
+`idleInhibitor`, `nightLight`, `virtualMonitor`, `reopen`, `addressBar`, …).
+`exec(...argv)` is Domicile's `KeyAction.Exec`, not a manganese command:
+Domicile starts the program, found on the desktop's `PATH`, and says so in a
+notification when it can't. The rest use sway's names:
 
 | Command | Action |
 |---|---|
@@ -77,8 +77,9 @@ Manganese-only commands:
 | `lock` | Lock the desktop. |
 | `terminal` | Open the config's terminal. Nothing without one. |
 | `group` | Turn the focused tab into a group of its own, nested in its slot, so new windows open in it. Does nothing for a window alone in its group. |
+| `address-bar toggle/show/hide` | Show or hide the browser window's address bar on the same page, with no reload. An app window shows the full bar, and hiding it again restores the app's origin. A window whose bar is hidden shows a read-only address once its page leaves the origin it was hidden at, as an app window does. Does nothing on a client's window or an extension popup. Unbound by default. |
 | `launcher` | Toggle the launcher. Closes the overview. |
-| `reopen` | Bring back the window closed last, on its workspace beside the window it was next to. A browser window comes back with its page, back and forward history and profile; an app's window relaunches the app, which restores its own state. Private windows, dialogs, popups and windows of apps that can't be relaunched are skipped. Remembers 25, and forgets them when the desktop restarts. |
+| `reopen` | Bring back the window closed last, on its workspace beside the window it was next to. A browser window comes back with its page, back and forward history and profile, its address bar shown or hidden as it was; an app's window relaunches the app, which restores its own state. Private windows, dialogs, popups and windows of apps that can't be relaunched are skipped. Remembers 25, and forgets them when the desktop restarts. |
 | `overview` | Toggle the overview: each screen's workspaces with windows, and the shown one, at once. Closes the launcher and clipboard. While it is open, `focus <way>` moves between its workspaces and `move <way>` swaps them; no other key's command runs but `lock`, `screenshot`, the volume and brightness commands, `launcher`, `clipboard`, `layer` and `overview` itself. |
 | `overview show` / `overview hide` | Open / close the overview. |
 | `layer up` / `layer down` | Step from the scratchpad to the desk to the overview: up runs `scratchpad hide` while a scratchpad window is out, else `overview show`; down runs `overview hide` while the overview is open, else `scratchpad bring`. Both run while the overview is open. |
@@ -108,9 +109,10 @@ Manganese-only commands:
   window instead of the focused one, leaving the focus,
   the shown workspaces and the overview as they were: `move container to
   workspace <name>`, `move scratchpad`, `move <way>`, `split h/v`, `layout
-  …`, `group`, `floating toggle`, `fullscreen toggle`, `resize grow <way>` and
-  `kill`. A command that acts on the desk, such as `workspace 2`, is refused
-  on a window. An agent's command runs on the agent's window.
+  …`, `group`, `floating toggle`, `fullscreen toggle`, `resize grow <way>`,
+  `address-bar …` and `kill`. A command that acts on the desk, such as
+  `workspace 2`, is refused on a window. An agent's command runs on the
+  agent's window.
 - Two queries answer from a terminal with JSON, for scripts:
   `domicile send-shell get-workspaces` lists each workspace with its screen,
   whether it shows, whether it has the keyboard, and its windows;

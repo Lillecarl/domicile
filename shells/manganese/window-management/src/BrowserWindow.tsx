@@ -224,10 +224,12 @@ type Props = {
    */
   popupWindow?: number | undefined;
   /**
-   * Whether this is an app window (`domicile open --app`), drawn without an
-   * address bar. See docs/architecture/WEB-APPS.md.
+   * The address the page was at when the window's address bar was hidden, or
+   * `undefined` while it has one: an app window's start, or where the
+   * `address-bar` command hid it. Off that origin the window shows a
+   * read-only address. See docs/architecture/WEB-APPS.md.
    */
-  isApp?: boolean;
+  barHiddenAt?: string | undefined;
   /**
    * Whether the page is private. The address bar says so, and the page's new
    * windows are private too.
@@ -275,6 +277,7 @@ type Props = {
  * `shells/manganese/window-management/docs/FOCUS-INTERNALS.md`.
  */
 export const BrowserWindow = ({
+  barHiddenAt,
   behindPanel,
   clickThrough,
   covered,
@@ -285,7 +288,6 @@ export const BrowserWindow = ({
   focused,
   frame,
   fullscreen,
-  isApp = false,
   isPrivate = false,
   folders: foldersOf = desktopFolders,
   motion,
@@ -348,9 +350,6 @@ export const BrowserWindow = ({
   // The URL the shell last navigated to. The bar shows it until the page
   // reports its own URL.
   const [sent, setSent] = useState(url);
-  // The address an app window opened at, whose origin is the app's. Kept from
-  // mount because `url` follows the page.
-  const [start] = useState(url);
   // The page's actual URL and connection security, including navigations
   // the shell did not start (links, redirects, form posts).
   const shown = useShownPage(view);
@@ -821,8 +820,10 @@ export const BrowserWindow = ({
     withView(command);
   };
 
-  // A popup, an app or a fullscreen page has no address bar.
-  const hasAddressBar = popupWindow === undefined && !isApp && !pageFullscreen;
+  // A popup, a window whose bar is hidden or a fullscreen page has no address
+  // bar.
+  const hasAddressBar =
+    popupWindow === undefined && barHiddenAt === undefined && !pageFullscreen;
 
   // The permission request to ask over the page, with no address bar to ask
   // it.
@@ -1068,9 +1069,15 @@ export const BrowserWindow = ({
             open={openMenu}
           />
         )}
-        {isApp && !pageFullscreen && leftOrigin(start, address) && (
-          <AppAddress address={address} security={shown.security} />
-        )}
+        {barHiddenAt !== undefined &&
+          !pageFullscreen &&
+          leftOrigin(barHiddenAt, address) && (
+            <AppAddress
+              address={address}
+              isPrivate={isPrivate}
+              security={shown.security}
+            />
+          )}
         {/*
         Wraps the page so the find bar and file picker cover the page but not
         the address bar.

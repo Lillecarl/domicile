@@ -19,7 +19,8 @@ A new tab is a new window: it opens beside the one you were in, in the same
 group. Meta+W merges groups side by side into one group of tabs.
 
 Meta+Shift+T brings back the window you closed last, beside the window it was
-next to, with its back and forward history. Press it again for the one before.
+next to, with its back and forward history and its address bar shown or hidden
+as it was. Press it again for the one before.
 It brings back apps' windows too, by starting the app again. Private windows
 aren't kept.
 
@@ -110,6 +111,9 @@ listed in the launcher by name.
 - **Remove it** with `domicile uninstall-app <address>`.
 - **Open a site as an app once**, without adding it:
   `domicile open --app <address>`.
+- **Show its address bar**, to copy the address or go elsewhere, with a key
+  bound to `address-bar toggle`. The same key hides a browser window's bar.
+  [Keys](KEYS.md)
 - Links that leave the app's site open in a browser window.
 
 On NixOS, list them in your home configuration:

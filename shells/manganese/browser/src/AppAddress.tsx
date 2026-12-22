@@ -10,6 +10,8 @@ type Props = {
    * `useShownPage`).
    */
   address: string;
+  /** Whether the window is private, whose site agents must not see. */
+  isPrivate: boolean;
   /** The browser's security state for {@link Props.address}. */
   security: ConnectionSafety;
 };
@@ -19,8 +21,8 @@ type Props = {
  * origin, as Chrome does for an installed app. See
  * docs/architecture/WEB-APPS.md.
  */
-export const AppAddress = ({ address, security }: Props) => (
-  <div className={barStyles}>
+export const AppAddress = ({ address, isPrivate, security }: Props) => (
+  <div className={barStyles} data-domicile-private={isPrivate ? "" : undefined}>
     <ConnectionIndicator security={security} url={address} />
     <output aria-label="Address" className={siteStyles}>
       {siteOf(address)}

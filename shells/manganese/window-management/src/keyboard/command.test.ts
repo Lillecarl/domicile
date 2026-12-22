@@ -3,6 +3,7 @@ import { Err, Ok } from "@cprussin/option-result";
 import { InhibitorAction } from "@domicile-desktop/sdk/inhibitor-action";
 import { KeymapChoice } from "@domicile-desktop/sdk/keymap-choice";
 
+import { AddressBarChange } from "../address-bar-change";
 import { Axis, Direction } from "../direction";
 import { Layout } from "../tree/node";
 import type { WindowAction as Action } from "../window-state";
@@ -39,6 +40,14 @@ describe("parseCommand", () => {
     ["notifications clear", WindowAction.NotificationsCleared()],
     ["idle-inhibitor", WindowAction.IdleInhibitorToggled()],
     ["night-light", WindowAction.NightLightToggled()],
+    [
+      "address-bar toggle",
+      WindowAction.AddressBarSwitched(AddressBarChange.Toggle),
+    ],
+    [
+      "address-bar hide",
+      WindowAction.AddressBarSwitched(AddressBarChange.Hide),
+    ],
     [
       "shortcuts-inhibitor toggle",
       WindowAction.ShortcutsInhibitorSwitched(InhibitorAction.Toggle),
@@ -264,6 +273,7 @@ describe("COMMAND_HELP", () => {
       "notifications clear",
       "idle-inhibitor",
       "night-light",
+      "address-bar show",
       "shortcuts-inhibitor toggle",
       "volume mute",
       "mic mute",
@@ -297,6 +307,10 @@ describe("parseWindowCommand", () => {
   it.each<readonly [string, Action]>([
     ["move container to workspace 3", WindowAction.WindowSentToWorkspace("3")],
     ["floating toggle", WindowAction.FloatToggled()],
+    [
+      "address-bar toggle",
+      WindowAction.AddressBarSwitched(AddressBarChange.Toggle),
+    ],
     ["fullscreen toggle", WindowAction.FullscreenToggled(false)],
     ["kill", WindowAction.WindowKilled()],
     ["move left", WindowAction.WindowStepped(Direction.Left)],

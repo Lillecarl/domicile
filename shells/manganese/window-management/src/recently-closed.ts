@@ -1,7 +1,8 @@
 // The windows closed lately, newest first, for `reopen` to bring back: a
 // browser window with its history, which the engine keeps, and a client's
 // window by starting its app again. Each goes back to the workspace and the
-// slot it closed from.
+// slot it closed from, a browser window with its address bar shown or hidden
+// as it was.
 
 import type { Neighbor } from "./tree/neighbor";
 import { neighborOf } from "./tree/neighbor";
@@ -27,6 +28,19 @@ export type Slot = {
   neighbor: Neighbor | undefined;
 };
 
+/**
+ * A closed browser window's address bar, for the reopened one: its record's
+ * `appStart` and `barHiddenAt`. The engine lists only the address the page is
+ * restored at, which can be off the origin the bar was hidden at.
+ */
+export type BarAsClosed = {
+  appStart: string | undefined;
+  barHiddenAt: string | undefined;
+};
+
+/** A browser window's bar, shown. */
+const SHOWN: BarAsClosed = { appStart: undefined, barHiddenAt: undefined };
+
 /** Which kind of window a {@link ClosedWindow} or {@link Reopening} is. */
 export enum ClosedKind {
   App,
@@ -40,8 +54,12 @@ export const ClosedWindow = {
     kind: ClosedKind.App as const,
     slot,
   }),
-  /** A browser window, by the engine's id, which the engine restores. */
-  Browser: (windowId: string, slot: Slot) => ({
+  /**
+   * A browser window, by the engine's id, which the engine restores, and
+   * its address bar.
+   */
+  Browser: (windowId: string, slot: Slot, bar: BarAsClosed = SHOWN) => ({
+    bar,
     kind: ClosedKind.Browser as const,
     slot,
     windowId,
@@ -69,8 +87,12 @@ export const Reopening = {
     open,
     slot,
   }),
-  /** A restored browser window, by the shell's id, once it is listed. */
-  Browser: (id: string, slot: Slot) => ({
+  /**
+   * A restored browser window, by the shell's id, once it is listed. `bar`
+   * is its address bar as it was when it closed.
+   */
+  Browser: (id: string, slot: Slot, bar: BarAsClosed = SHOWN) => ({
+    bar,
     began: slot,
     id,
     kind: ClosedKind.Browser as const,
@@ -103,6 +125,7 @@ export const closedWindowOf = (
         : ClosedWindow.Browser(
             engineIdOf(window.id),
             slotOn(workspace, window.id),
+            { appStart: window.appStart, barHiddenAt: window.barHiddenAt },
           );
     }
   }

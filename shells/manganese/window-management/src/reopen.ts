@@ -37,7 +37,7 @@ export const reopened = async (
       const id = await desktop.browser.restoreClosed(closed.windowId);
       return id === undefined
         ? undefined
-        : Reopening.Browser(browserWindowId(id), closed.slot);
+        : Reopening.Browser(browserWindowId(id), closed.slot, closed.bar);
     }
     case ClosedKind.App: {
       const installed = (await desktop.apps.installed()).match({

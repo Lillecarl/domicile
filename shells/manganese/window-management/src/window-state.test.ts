@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
+import { AddressBarChange } from "./address-bar-change";
 import { Axis, Direction } from "./direction";
 import type { ClosedWindow as Closed } from "./recently-closed";
 import { ClosedKind, ClosedWindow, Reopening } from "./recently-closed";
@@ -470,6 +471,100 @@ describe("the browser windows the engine lists", () => {
     const state = reduce(desktop("editor"), WindowAction.WindowKilled());
 
     expect(state.windows).toHaveLength(1);
+  });
+});
+
+describe("the address bar a command shows or hides", () => {
+  const TOGGLE = WindowAction.AddressBarSwitched(AddressBarChange.Toggle);
+
+  it("hides a browser window's bar at the address its page is at, and shows it again", () => {
+    const hidden = reduce(
+      desktop("kitty"),
+      WindowAction.BrowserWindowsListed([listed("1", "https://docs.rs/")]),
+      TOGGLE,
+    );
+
+    expect(hidden.windows[1]).toMatchObject({
+      barHiddenAt: "https://docs.rs/",
+    });
+    expect(reduce(hidden, TOGGLE).windows[1]).toMatchObject({
+      barHiddenAt: undefined,
+    });
+  });
+
+  it("shows an app window's bar, and hides it at the address it opened at", () => {
+    const state = reduce(
+      desktop("kitty"),
+      WindowAction.BrowserWindowsListed([
+        { ...listed("1", "https://music.example/"), isApp: true },
+      ]),
+      WindowAction.BrowserWindowsListed([
+        { ...listed("1", "https://login.example/"), isApp: true },
+      ]),
+      WindowAction.AddressBarSwitched(AddressBarChange.Show),
+      WindowAction.AddressBarSwitched(AddressBarChange.Hide),
+    );
+
+    // Hiding restores the app's origin, so the window shows a read-only
+    // address until its page returns there.
+    expect(state.windows[1]).toMatchObject({
+      barHiddenAt: "https://music.example/",
+      url: "https://login.example/",
+    });
+  });
+
+  it("keeps an app window's origin when its hidden bar is hidden again", () => {
+    const state = reduce(
+      desktop("kitty"),
+      WindowAction.BrowserWindowsListed([
+        { ...listed("1", "https://music.example/"), isApp: true },
+      ]),
+      WindowAction.BrowserWindowsListed([
+        { ...listed("1", "https://login.example/"), isApp: true },
+      ]),
+      WindowAction.AddressBarSwitched(AddressBarChange.Hide),
+    );
+
+    expect(state.windows[1]).toMatchObject({
+      barHiddenAt: "https://music.example/",
+    });
+  });
+
+  it("keeps where the bar was hidden as the engine lists the page elsewhere", () => {
+    const state = reduce(
+      desktop("kitty"),
+      WindowAction.BrowserWindowsListed([listed("1", "https://docs.rs/")]),
+      TOGGLE,
+      WindowAction.BrowserWindowsListed([listed("1", "https://docs.rs/std")]),
+    );
+
+    expect(state.windows[1]).toMatchObject({
+      barHiddenAt: "https://docs.rs/",
+      url: "https://docs.rs/std",
+    });
+  });
+
+  it("leaves a client's window as it is", () => {
+    // A client draws its own window, so it has no bar to show or hide.
+    const before = desktop("kitty");
+
+    expect(reduce(before, TOGGLE)).toBe(before);
+  });
+
+  it("leaves an extension popup as it is", () => {
+    // A popup is drawn without a bar, and with no read-only address either.
+    const before = reduce(
+      desktop("kitty"),
+      WindowAction.BrowserWindowsListed([
+        listed("1", "chrome-extension://vault/popup/index.html", {
+          height: 630,
+          popupWindow: 7,
+          width: 380,
+        }),
+      ]),
+    );
+
+    expect(reduce(before, TOGGLE)).toBe(before);
   });
 });
 
@@ -3595,6 +3690,27 @@ describe("a command on a named window", () => {
     expect(activeIdOf(state)).toBe(APP("editor"));
   });
 
+  it("shows or hides the bar of the browser window it names, keeping the user's focus", () => {
+    const state = reduce(
+      desktop("kitty"),
+      WindowAction.BrowserWindowsListed([
+        listed("1", "https://docs.rs/"),
+        listed("2", "https://example.com/"),
+      ]),
+      WindowAction.WindowSelected(BROWSER("1")),
+      windowActedOn(
+        BROWSER("2"),
+        WindowAction.AddressBarSwitched(AddressBarChange.Hide),
+      ),
+    );
+
+    expect(state.windows.slice(1)).toMatchObject([
+      { barHiddenAt: undefined, id: BROWSER("1") },
+      { barHiddenAt: "https://example.com/", id: BROWSER("2") },
+    ]);
+    expect(activeIdOf(state)).toBe(BROWSER("1"));
+  });
+
   it("acts on a window on a hidden workspace without showing it", () => {
     // kitty on 1, foot on 3, which the user is on.
     const state = reduce(
@@ -3767,6 +3883,75 @@ describe("the windows closed lately", () => {
       BROWSER("3"),
     ]);
     expect(state.reopening).toEqual([]);
+  });
+
+  it("gives a reopened browser window its address bar as it was", () => {
+    const closed = reduce(
+      three(),
+      windowActedOn(
+        BROWSER("2"),
+        WindowAction.AddressBarSwitched(AddressBarChange.Hide),
+      ),
+      WindowAction.BrowserWindowsListed([listed("1", PAGE), listed("3", PAGE)]),
+      WindowAction.WorkspaceSelected("4"),
+    );
+    const slot = nextReopenedOf(closed)?.slot;
+    if (slot === undefined) {
+      throw new Error("nothing closed");
+    }
+
+    const state = reduce(
+      closed,
+      WindowAction.ReopenStarted(
+        Reopening.Browser(BROWSER("9"), slot, {
+          appStart: undefined,
+          barHiddenAt: "https://docs.rs/",
+        }),
+      ),
+      WindowAction.BrowserWindowsListed([
+        listed("1", PAGE),
+        listed("3", PAGE),
+        listed("9", PAGE),
+      ]),
+    );
+
+    expect(nextReopenedOf(closed)).toMatchObject({
+      bar: { barHiddenAt: PAGE },
+      windowId: "2",
+    });
+    expect(state.windows.find(({ id }) => id === BROWSER("9"))).toMatchObject({
+      // Where the bar was hidden, not the page's address: a page off that
+      // origin keeps its read-only address.
+      barHiddenAt: "https://docs.rs/",
+      url: PAGE,
+    });
+  });
+
+  it("gives a reopened app window the address bar the user showed", () => {
+    const slot = nextReopenedOf(closedTwo())?.slot;
+    if (slot === undefined) {
+      throw new Error("nothing closed");
+    }
+
+    const state = reduce(
+      closedTwo(),
+      WindowAction.ReopenStarted(
+        Reopening.Browser(BROWSER("9"), slot, {
+          appStart: "https://music.example/",
+          barHiddenAt: undefined,
+        }),
+      ),
+      WindowAction.BrowserWindowsListed([
+        listed("1", PAGE),
+        listed("3", PAGE),
+        { ...listed("9", PAGE), isApp: true },
+      ]),
+    );
+
+    expect(state.windows.find(({ id }) => id === BROWSER("9"))).toMatchObject({
+      appStart: "https://music.example/",
+      barHiddenAt: undefined,
+    });
   });
 
   it("puts back a window listed before the engine said which it was", () => {

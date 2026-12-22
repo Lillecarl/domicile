@@ -22,7 +22,8 @@ tag() { printf 'engine-proof-%s\n' "$1"; }
 
 case "${1:-}" in
   key)
-    git ls-tree -r --full-tree HEAD |
+    # Of HEAD, or of the revision given.
+    git ls-tree -r --full-tree "${2:-HEAD}" |
       awk -F'\t' '$2 != "platform/core/engine/engine-release.nix" && $2 !~ /\.md$/' |
       sha256sum | cut -c1-16
     ;;
@@ -65,7 +66,11 @@ case "${1:-}" in
            ':(exclude)platform/core/engine/build/update-engine-release.sh')
     files="$(git diff --name-only HEAD^ HEAD -- "${paths[@]}")" || exit 3
     [ "$files" = platform/core/engine/package.json ] || exit 1
-    git diff -U0 HEAD^ HEAD -- "$files" | grep -E '^[-+] ' | grep -qvE '^[-+] *"version": "[^"]*",?$' && exit 1
+    # Parsed, not diffed: a diff line can hide a change (a tab, a duplicate
+    # key, a `-diff` attribute).
+    old="$(git show "HEAD^:$files" | jq -S 'del(.version)')" || exit 3
+    new="$(git show "HEAD:$files" | jq -S 'del(.version)')" || exit 3
+    [ "$old" = "$new" ] || exit 1
     exit 0
     ;;
   gate)
@@ -78,12 +83,20 @@ case "${1:-}" in
     if [ "${GITHUB_EVENT_NAME:-}" != workflow_dispatch ]; then
       "$0" version-only
       case $? in
-        0) proved_by=0; echo "only the engine's version changed" ;;
+        # On a push, only when HEAD^ was proved too: else an engine commit
+        # still waiting on main, which this run replaces, would never run. A
+        # pull request's run replaces none of main's.
+        0) echo "only the engine's version changed"
+           if [ "${GITHUB_EVENT_NAME:-}" = pull_request ]; then
+             proved_by=0
+           else
+             "$0" has "$("$0" key HEAD^)"; proved_by=$?
+           fi ;;
         1) "$0" has "$key"; proved_by=$? ;;
         *) exit 3 ;;
       esac
       case $proved_by in
-        0) "${DOMICILE_PINNED_ENGINE_CHECK:-packages/test-ci-workflows/tests/test-the-pinned-engine-is-this-series.sh}" \
+        0) "${DOMICILE_PINNED_ENGINE_CHECK:-tools/testing/ci-workflows/tests/test-the-pinned-engine-is-this-series.sh}" \
              >/dev/null 2>&1 && proved=true ;;
         1) ;;
         *) exit 3 ;;

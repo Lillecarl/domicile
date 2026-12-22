@@ -122,12 +122,30 @@ sed -i 's/run-other-checks/run-checks/' platform/core/engine/package.json
 sed -i 's/"0.1.1"/"0.1.2"/' platform/core/engine/package.json
 echo pin2 >platform/core/engine/CHROMIUM_PIN; commit bump-and-pin
 expect "a version bump alongside an engine change runs" false "$(gate push true)"
+sed -i 's/"0.1.2"/"0.1.3"/' platform/core/engine/package.json; commit bump-after-unproved
+expect "a version bump after an unproved engine commit runs, so that commit does" false "$(gate push true)"
+expect "but a pull request's run of it is skipped: it replaces none of main's" true "$(gate pull_request true)"
+expect "a pull request's bump still needs engine-release.nix to name the series" false "$(gate pull_request false)"
+python3 - platform/core/engine/package.json <<'EOF2'
+import sys
+p = sys.argv[1]
+s = open(p).read().rstrip().rstrip("}")
+open(p, "w").write(s + '\t,"scripts": { "test:engine": "true" }\n}\n')
+EOF2
+sed -i 's/"0.1.3"/"0.1.4"/' platform/core/engine/package.json; commit tab-hidden-scripts
+expect "a scripts change hidden by a tab and a duplicate key runs" false "$(gate pull_request true)"
 
 git remote set-url origin "$WORK/nowhere.git"
 "$PROOF" has "$changed" 2>/dev/null
 rc=$?
 [ "$rc" -ne 0 ] && [ "$rc" -ne 1 ] && r=error || r="$rc"
 expect "an unreachable remote is an error, not an answer" error "$r"
+
+# The tests above stand a fake in for the pinned-engine check; the real one
+# must be where the gate looks, or no tree is ever proved.
+default="$(sed -n 's/.*DOMICILE_PINNED_ENGINE_CHECK:-\([^}]*\)}.*/\1/p' "$PROOF")"
+[ -n "$default" ] && [ -f "$ROOT/$default" ] && r=found || r="missing: $default"
+expect "the gate's pinned-engine check is where it looks" found "$r"
 
 [ "$FAILED" -eq 0 ] || { echo "$FAILED failed"; exit 1; }
 echo "all ok"

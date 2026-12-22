@@ -12,8 +12,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # Nothing in this group may skip: bun, Node and the harnesses' Chromium are
-  # set up below and turbo needs nothing else. On a pull request that changes the fork, the pinned-engine check fails
+  # Nothing in this group may skip: bun, Node, the harnesses' Chromium and the
+  # egress box's tools are set up below and turbo needs nothing else. On a pull request that changes the fork, the pinned-engine check fails
   # until `engine.yml` writes the new pin back, so the pull request is not
   # mergeable before its engine exists.
   DOMICILE_CHECK_STRICT: "1"
@@ -78,6 +78,9 @@ jobs:
           bun install --frozen-lockfile
           .github/scripts/apt-sources.sh
           tools/testing/harnesses/motion/node_modules/.bin/playwright install --with-deps chromium
+      # What egress-box.sh's test makes its box of.
+      - if: matrix.shard == 'rest'
+        run: .github/scripts/apt-install.sh bubblewrap dnsmasq-base iproute2 nftables tinyproxy
 
       # `TURBO_CACHE_DIR` points turbo at the restored cache. The
       # pull request's head and base let the pinned-engine check say whether a

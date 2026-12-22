@@ -132,8 +132,10 @@ Media queries take these when the CSS is built, so an override changes nothing.
 | `colors.onPhoto` | `white` |  |  |  |
 | `colors.onPhotoInverse` | `black` |  |  |  |
 | `colors.overviewTileHover` | `color-mix(in oklab, {colors.onPhoto} 40%, transparent)` |  |  |  |
+| `colors.page` | `{colors.background}` | `color-mix(in oklab, {colors.foreground} 5%, {colors.background})` |  |  |
 | `colors.panelOverPhoto` | `rgb(from black r g b / 75%)` |  |  |  |
 | `colors.private` | `{colors.violet.400}` | `{colors.violet.700}` |  |  |
+| `colors.raised` | `{colors.card}` | `{colors.background}` |  |  |
 | `colors.skeleton` | `color-mix(in oklab, {colors.foreground} 25%, {colors.background})` |  |  |  |
 | `colors.success` | `{colors.green.500}` | `{colors.green.700}` |  |  |
 | `colors.syntaxType` | `color-mix(in oklab, {colors.warning} 60%, {colors.danger})` |  |  |  |

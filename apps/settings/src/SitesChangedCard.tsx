@@ -1,5 +1,5 @@
 import { Button } from "@domicile-desktop/sdk-component-library/Button";
-import { Card } from "@domicile-desktop/sdk-component-library/Card";
+import { RowGroup } from "@domicile-desktop/sdk-component-library/RowGroup";
 
 import type { SitePrivacy, SitePrivacyChange, SiteProtection } from "./host";
 import { SITE_PROTECTIONS } from "./host";
@@ -27,7 +27,7 @@ export const SitesChangedCard = ({ failure, onSet, profile, sites }: Props) => {
     .filter((site) => site.profile === profile)
     .toSorted((a, b) => a.site.localeCompare(b.site));
   return failure === undefined && shown.length === 0 ? undefined : (
-    <Card title="Sites you changed">
+    <RowGroup title="Sites you changed">
       {failure !== undefined && (
         <Notice tone="danger">
           Couldn't list the sites:{" "}
@@ -55,7 +55,7 @@ export const SitesChangedCard = ({ failure, onSet, profile, sites }: Props) => {
           </SettingRow>
         );
       })}
-    </Card>
+    </RowGroup>
   );
 };
 

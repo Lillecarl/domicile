@@ -1,5 +1,5 @@
 import { Button } from "@domicile-desktop/sdk-component-library/Button";
-import { Card } from "@domicile-desktop/sdk-component-library/Card";
+import { RowGroup } from "@domicile-desktop/sdk-component-library/RowGroup";
 import { Select } from "@domicile-desktop/sdk-component-library/Select";
 import { Switch } from "@domicile-desktop/sdk-component-library/Switch";
 import { TrashIcon } from "@phosphor-icons/react/dist/ssr/Trash";
@@ -53,7 +53,6 @@ type DisplaysPageProps = ConfigPageProps & {
 
 /** `output`: the profiles that place monitors, and described displays. */
 export const DisplaysPage = ({
-  description,
   editor,
   host,
   report,
@@ -64,8 +63,8 @@ export const DisplaysPage = ({
   const { output } = settings;
   const disabled = readOnly !== undefined;
   return (
-    <Page description={description} readOnly={readOnly} title={title}>
-      <Card>
+    <Page readOnly={readOnly} title={title}>
+      <RowGroup>
         <SettingRow
           hint="For Domicile's own window when no displays are described below. 1 turns scaling off."
           path={["output", "max_scale"]}
@@ -80,7 +79,7 @@ export const DisplaysPage = ({
             value={output.max_scale}
           />
         </SettingRow>
-      </Card>
+      </RowGroup>
       {output.profiles.map((profile, index) => (
         <ProfileCard
           editor={editor}
@@ -92,7 +91,7 @@ export const DisplaysPage = ({
         />
       ))}
       {!disabled && (
-        <Card title="New profile">
+        <RowGroup title="New profile">
           <AddRow
             button="Add profile"
             label="New profile name"
@@ -104,9 +103,9 @@ export const DisplaysPage = ({
             }}
             placeholder="desk"
           />
-        </Card>
+        </RowGroup>
       )}
-      <Card title="Described displays">
+      <RowGroup title="Described displays">
         <p className={hintStyles}>
           For a nested desktop, which has no monitors to find. Sizes and
           positions are in logical pixels.
@@ -143,7 +142,7 @@ export const DisplaysPage = ({
             placeholder="left"
           />
         )}
-      </Card>
+      </RowGroup>
     </Page>
   );
 };
@@ -170,7 +169,7 @@ const ProfileCard = ({
   const list = ["output", "profiles"] as const;
   const path = [...list, index] as const;
   return (
-    <Card title={`Profile: ${profile.name}`}>
+    <RowGroup title={`Profile: ${profile.name}`}>
       <SettingRow
         hint="The first profile whose monitors are all plugged in applies."
         title="Name"
@@ -243,7 +242,7 @@ const ProfileCard = ({
           </Button>
         </div>
       )}
-    </Card>
+    </RowGroup>
   );
 };
 

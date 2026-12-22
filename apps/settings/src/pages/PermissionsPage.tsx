@@ -1,7 +1,7 @@
 import { Button } from "@domicile-desktop/sdk-component-library/Button";
-import { Card } from "@domicile-desktop/sdk-component-library/Card";
 import { Drilldown } from "@domicile-desktop/sdk-component-library/Drilldown";
 import { Input } from "@domicile-desktop/sdk-component-library/Input";
+import { RowGroup } from "@domicile-desktop/sdk-component-library/RowGroup";
 import { Select } from "@domicile-desktop/sdk-component-library/Select";
 import { Tabs } from "@domicile-desktop/sdk-component-library/Tabs";
 import { CaretRightIcon } from "@phosphor-icons/react/dist/ssr/CaretRight";
@@ -39,7 +39,8 @@ import { useSiteSettings } from "../useSiteSettings";
 
 type Props = {
   title: string;
-  description: string;
+  /** Goes back to the page that opened this one. */
+  onBack: () => void;
   host: SettingsHost;
   extensions: Extensions;
   report: Report;
@@ -51,9 +52,9 @@ type Props = {
  * microphone also pick the device a site gets when it names none.
  */
 export const PermissionsPage = ({
-  description,
   extensions,
   host,
+  onBack,
   report,
   title,
 }: Props) => {
@@ -61,7 +62,7 @@ export const PermissionsPage = ({
   const media = useMediaDevices(host, report);
   const names = useExtensionNames(extensions, report);
   return (
-    <Page description={description} title={title}>
+    <Page onBack={onBack} title={title}>
       {failure !== undefined && (
         <Notice tone="danger">
           Couldn't read site permissions:{" "}
@@ -71,6 +72,7 @@ export const PermissionsPage = ({
       {settings !== undefined && (
         <Tabs
           defaultValue="permission"
+          label="Show by"
           tabs={[
             {
               content: (
@@ -151,7 +153,7 @@ const ByPermission = ({
           setOpen(undefined);
         }}
       >
-        <Card>
+        <RowGroup>
           <ul className={listStyles}>
             {PERMISSIONS.map((permission) => (
               <Entry
@@ -167,7 +169,7 @@ const ByPermission = ({
               />
             ))}
           </ul>
-        </Card>
+        </RowGroup>
       </Drilldown>
     </div>
   );
@@ -196,7 +198,7 @@ const PermissionDetail = ({
   const listed = sitesWith(settings, permission, names);
   const kind = mediaKindOf(permission);
   return (
-    <Card>
+    <RowGroup>
       {kind !== undefined && devices !== undefined && (
         <DeviceRow
           devices={kind === "camera" ? devices.cameras : devices.microphones}
@@ -226,7 +228,7 @@ const PermissionDetail = ({
         }}
         report={report}
       />
-    </Card>
+    </RowGroup>
   );
 };
 
@@ -247,7 +249,7 @@ const BySite = ({ names, onRemove, onSet, settings }: BySiteProps) => {
             ? undefined
             : {
                 content: (
-                  <Card>
+                  <RowGroup>
                     <fieldset
                       aria-label={siteName(open, names)}
                       className={fieldsetStyles}
@@ -284,7 +286,7 @@ const BySite = ({ names, onRemove, onSet, settings }: BySiteProps) => {
                         Remove site
                       </Button>
                     </div>
-                  </Card>
+                  </RowGroup>
                 ),
                 title: siteName(open, names),
               }
@@ -293,7 +295,7 @@ const BySite = ({ names, onRemove, onSet, settings }: BySiteProps) => {
           setOpen(undefined);
         }}
       >
-        <Card>
+        <RowGroup>
           {listed.length === 0 ? (
             <p className={hintStyles}>
               No site has a setting of its own. Sites get one when you answer
@@ -313,7 +315,7 @@ const BySite = ({ names, onRemove, onSet, settings }: BySiteProps) => {
               ))}
             </ul>
           )}
-        </Card>
+        </RowGroup>
       </Drilldown>
     </div>
   );

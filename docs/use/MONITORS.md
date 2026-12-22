@@ -62,7 +62,7 @@ in its schedule.
 
 <!-- tab: Settings app -->
 
-Open **Settings**, then **Shell**. Set the night light's schedule (sunset to
+Open **Settings**, then **Appearance** and **Desktop options**. Set the night light's schedule (sunset to
 sunrise, your own hours, or off) and its warmth. Automatic brightness, which
 follows the room's light, is here too.
 

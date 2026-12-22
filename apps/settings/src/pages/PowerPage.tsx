@@ -1,4 +1,4 @@
-import { Card } from "@domicile-desktop/sdk-component-library/Card";
+import { RowGroup } from "@domicile-desktop/sdk-component-library/RowGroup";
 
 import type { ConfigEditor, ConfigPageProps } from "../config-editor";
 import { Page } from "../Page";
@@ -6,13 +6,13 @@ import { SettingRow } from "../SettingRow";
 import { TextSetting } from "../TextSetting";
 
 /** `idle` and `lock`: when the screens go dark, when the desktop locks, and how it unlocks. */
-export const PowerPage = ({ description, editor, title }: ConfigPageProps) => {
+export const PowerPage = ({ editor, title }: ConfigPageProps) => {
   const { readOnly, set, settings, temporary } = editor;
   const { idle, lock } = settings;
   const disabled = readOnly !== undefined;
   return (
-    <Page description={description} readOnly={readOnly} title={title}>
-      <Card>
+    <Page readOnly={readOnly} title={title}>
+      <RowGroup>
         <SettingRow
           hint="With no input for this long, the screens go dark. Empty is never."
           path={["idle", "blank_after_seconds"]}
@@ -27,8 +27,8 @@ export const PowerPage = ({ description, editor, title }: ConfigPageProps) => {
             width={28}
           />
         </SettingRow>
-      </Card>
-      <Card title="Lock">
+      </RowGroup>
+      <RowGroup title="Lock">
         <SettingRow
           hint="With no input for this long, the desktop locks, on its own clock from blanking. Empty is only when the shell asks."
           path={["idle", "lock_after_seconds"]}
@@ -66,7 +66,7 @@ export const PowerPage = ({ description, editor, title }: ConfigPageProps) => {
             value={lock.pam_service ?? ""}
           />
         </SettingRow>
-      </Card>
+      </RowGroup>
     </Page>
   );
 };

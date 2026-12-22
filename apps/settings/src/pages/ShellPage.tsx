@@ -1,39 +1,35 @@
-import type { Result } from "@cprussin/option-result";
-import { Err, Ok } from "@cprussin/option-result";
 import type { Option, Options } from "@domicile-desktop/sdk/options";
-import {
-  optionProblem,
-  optionsSchema,
-  readOption,
-} from "@domicile-desktop/sdk/options";
-import { Card } from "@domicile-desktop/sdk-component-library/Card";
+import { optionProblem, readOption } from "@domicile-desktop/sdk/options";
+import { RowGroup } from "@domicile-desktop/sdk-component-library/RowGroup";
 import { Select } from "@domicile-desktop/sdk-component-library/Select";
-import { z } from "zod";
 
 import { css } from "../../styled-system/css";
 import type { ConfigPath } from "../config-document";
-import { parseDocument, valueAt } from "../config-document";
+import { valueAt } from "../config-document";
 import type { ConfigEditor, ConfigPageProps } from "../config-editor";
 import { ListSetting } from "../ListSetting";
 import { Notice } from "../Notice";
 import { Page } from "../Page";
 import { SettingRow } from "../SettingRow";
 import { SwitchRow } from "../SwitchRow";
+import { groupTitle, readDeclaration } from "../shell-options";
 import { TextSetting } from "../TextSetting";
 
 type Props = ConfigPageProps & {
   /** The shell's `options.json`, or `undefined` if it declares none. */
   declared: string | undefined;
+  /** Goes back to the page that opened this one. */
+  onBack: () => void;
 };
 
 /**
  * `shell_options`: one control per option the shell declares, and a card per
  * group. See `docs/WRITING-A-SHELL.md#options`.
  */
-export const ShellPage = ({ declared, description, editor, title }: Props) => (
-  <Page description={description} readOnly={editor.readOnly} title={title}>
+export const ShellPage = ({ declared, editor, onBack, title }: Props) => (
+  <Page onBack={onBack} readOnly={editor.readOnly} title={title}>
     {declared === undefined ? (
-      <p className={hintStyles}>This shell declares no options.</p>
+      <p className={hintStyles}>This desktop has no options of its own.</p>
     ) : (
       readDeclaration(declared).match({
         Err: (why) => (
@@ -65,11 +61,11 @@ const OptionCards = ({ editor, options, path }: OptionCardsProps) => {
   const groups = entries.flatMap(([key, entry]) =>
     entry.kind === "group" ? [{ entry, key }] : [],
   );
-  const title = path.length === 0 ? undefined : path.map(inWords).join(" › ");
+  const title = path.length === 0 ? undefined : groupTitle(path);
   return (
     <>
       {own.length > 0 && (
-        <Card title={title}>
+        <RowGroup title={title}>
           {own.map(({ entry, key }) => (
             <OptionRow
               editor={editor}
@@ -78,7 +74,7 @@ const OptionCards = ({ editor, options, path }: OptionCardsProps) => {
               path={["shell_options", ...path, key]}
             />
           ))}
-        </Card>
+        </RowGroup>
       )}
       {groups.map(({ entry, key }) => (
         <OptionCards
@@ -203,19 +199,6 @@ const OptionRow = ({ editor, option, path }: OptionRowProps) => {
         </SettingRow>
       );
   }
-};
-
-/** The declaration in `text`, or why it is not one. */
-const readDeclaration = (text: string): Result<Options, string> =>
-  parseDocument(text).andThen((document) => {
-    const read = optionsSchema.safeParse(document);
-    return read.success ? Ok(read.data) : Err(z.prettifyError(read.error));
-  });
-
-/** A camelCase key as a title: `nightLight` is "Night light". */
-const inWords = (key: string): string => {
-  const words = key.replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase();
-  return `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
 };
 
 const hintStyles = css({ color: "muted", fontSize: "sm", margin: 0 });

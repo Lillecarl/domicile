@@ -9,7 +9,7 @@ const HALF_HOURS = Array.from(
 
 /**
  * manganese's options, set under `shell_options` in the config or on the
- * Settings app's Shell page. See `docs/WRITING-A-SHELL.md#options`.
+ * Settings app's Desktop options page. See `docs/WRITING-A-SHELL.md#options`.
  */
 export const options = defineOptions({
   brightness: {

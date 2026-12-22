@@ -1,28 +1,21 @@
 import { Tabs } from "@domicile-desktop/sdk-component-library/Tabs";
-import { useState } from "react";
+import { useId, useState } from "react";
 
 import { css } from "../../styled-system/css";
+import { stack } from "../../styled-system/patterns";
 import { CodeEditor } from "../CodeEditor";
 import type { Report } from "../config-editor";
 import type { HostFile, SettingsFiles, Target } from "../host";
-import { Page } from "../Page";
 
 type Props = {
-  title: string;
-  description: string;
   files: SettingsFiles;
-  write: (file: Target, text: string) => Promise<void>;
+  onWrite: (file: Target, text: string) => Promise<void>;
   report: Report;
 };
 
 /** The config and the shell as code, each in an editor. */
-export const CodePage = ({
-  description,
-  files,
-  report,
-  title,
-  write,
-}: Props) => {
+export const CodeGroup = ({ files, onWrite, report }: Props) => {
+  const headingId = useId();
   // Kept here so switching tabs keeps an unsaved edit.
   const [drafts, setDrafts] = useState<
     Readonly<Partial<Record<Target, string>>>
@@ -38,16 +31,20 @@ export const CodePage = ({
           setDrafts((current) => ({ ...current, [target]: draft }));
         }}
         onSave={(text) => {
-          write(target, text).then(() => {
+          onWrite(target, text).then(() => {
             setDrafts((current) => ({ ...current, [target]: undefined }));
           }, report("Couldn't save"));
         }}
       />
     );
   return (
-    <Page description={description} title={title}>
+    <section aria-labelledby={headingId} className={groupStyles}>
+      <h2 className={headingStyles} id={headingId}>
+        Edit as code
+      </h2>
       <Tabs
         defaultValue="config"
+        label="File"
         tabs={[
           {
             content: editor(
@@ -69,8 +66,17 @@ export const CodePage = ({
           },
         ]}
       />
-    </Page>
+    </section>
   );
 };
+
+const groupStyles = stack({ gap: 2.5 });
+
+const headingStyles = css({
+  fontSize: "md",
+  fontWeight: "semibold",
+  letterSpacing: "tight",
+  margin: 0,
+});
 
 const noneStyles = css({ color: "muted", fontSize: "sm", paddingBlock: 4 });

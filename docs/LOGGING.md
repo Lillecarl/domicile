@@ -51,7 +51,7 @@ runs on, web addresses and window titles hidden. See
 [`domicile logs`](CLI.md#domicile-logs---follow) and
 [`domicile export-logs`](CLI.md#domicile-export-logs---show-everything-file).
 
-Settings' Troubleshooting page does the same without a terminal: **Detailed
+Settings' Advanced page does the same without a terminal: **Detailed
 logging** turns on debug for every part until the desktop restarts, and **Save
 logs** saves the export to Downloads ([SETTINGS.md](SETTINGS.md)).
 

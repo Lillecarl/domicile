@@ -1,8 +1,10 @@
+import { Button } from "@domicile-desktop/sdk-component-library/Button";
 import {
   createToastManager,
   TextToaster,
   Toaster,
 } from "@domicile-desktop/sdk-component-library/Toaster";
+import { ArrowLeftIcon } from "@phosphor-icons/react/dist/ssr/ArrowLeft";
 import type { ComponentType, ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
@@ -14,6 +16,7 @@ import { readSettings } from "./config-schema";
 import type { ConfigState } from "./config-state";
 import { ConfigKind, configState, whyReadOnly } from "./config-state";
 import type { Extensions } from "./extensions";
+import { FoundSetting } from "./found-setting";
 import type {
   ConfigOverride,
   SettingsFiles,
@@ -23,28 +26,29 @@ import type {
 import { Notice } from "./Notice";
 import { Page } from "./Page";
 import { PAGES, PageId, pageAddressed, pageNamed } from "./pages";
+import { AdvancedPage } from "./pages/AdvancedPage";
 import { AgentsPage } from "./pages/AgentsPage";
 import { AppearancePage } from "./pages/AppearancePage";
-import { CodePage } from "./pages/CodePage";
+import { AppsPage } from "./pages/AppsPage";
 import { DisplaysPage } from "./pages/DisplaysPage";
 import { ExtensionsPage } from "./pages/ExtensionsPage";
 import { KeyboardPage } from "./pages/KeyboardPage";
-import { LauncherPage } from "./pages/LauncherPage";
 import { PermissionsPage } from "./pages/PermissionsPage";
 import { PowerPage } from "./pages/PowerPage";
 import { PrivacyPage } from "./pages/PrivacyPage";
 import { ProfilesPage } from "./pages/ProfilesPage";
 import { ShellPage } from "./pages/ShellPage";
 import { SiteDataPage } from "./pages/SiteDataPage";
-import { StartupPage } from "./pages/StartupPage";
-import { TroubleshootingPage } from "./pages/TroubleshootingPage";
+import { SearchResults } from "./SearchResults";
 import { Sidebar } from "./Sidebar";
+import { optionsIn, readDeclaration } from "./shell-options";
 import type { TemporaryChanges } from "./temporary-changes";
 import {
   TemporaryChangesProvider,
   useConfigOverrides,
   withOverrides,
 } from "./temporary-changes";
+import { useFocusAcrossPages } from "./useFocusAcrossPages";
 import { useSettingsFiles } from "./useSettingsFiles";
 import { writtenOver } from "./written-over";
 
@@ -58,28 +62,47 @@ type Props = {
   clock?: () => number;
 };
 
-/** The Settings page: the sidebar and the page it picks. */
+/** What is open: a page, and the setting on it that a search found. */
+export type Opened = {
+  page: PageId;
+  setting: string | undefined;
+};
+
+/**
+ * The Settings app: the sidebar, and the page it picks or what its search
+ * finds. In a narrow window the two take turns.
+ */
 export const App = ({ clock = Date.now, extensions, host }: Props) => {
   const [toasts] = useState(createToastManager);
   // On the page its address names, by its hash or else its path, and on
   // another when the hash changes to name it.
-  const [page, setPage] = useState(
-    () =>
-      pageAddressed({ hash: location.hash, pathname: location.pathname }) ??
-      PageId.Appearance,
-  );
+  const [opened, setOpened] = useState<Opened | undefined>(() => {
+    const page = pageAddressed({
+      hash: location.hash,
+      pathname: location.pathname,
+    });
+    return page === undefined ? undefined : { page, setting: undefined };
+  });
+  const page = opened?.page ?? PageId.Appearance;
+  const layout = useFocusAcrossPages(opened);
+  const [query, setQuery] = useState("");
+  const searching = query.trim() !== "";
+  const open = useCallback((next: PageId, setting?: string) => {
+    setOpened({ page: next, setting });
+    setQuery("");
+  }, []);
   useEffect(() => {
     const follow = () => {
       const named = pageNamed(location.hash);
       if (named !== undefined) {
-        setPage(named);
+        open(named);
       }
     };
     addEventListener("hashchange", follow);
     return () => {
       removeEventListener("hashchange", follow);
     };
-  }, []);
+  }, [open]);
   const { failure, files, write } = useSettingsFiles(host);
   const overrides = useConfigOverrides(host);
   const unreachable: unknown = failure ?? overrides.failure;
@@ -107,8 +130,17 @@ export const App = ({ clock = Date.now, extensions, host }: Props) => {
         : editorFor(state, write, overrides, report),
     [state, write, overrides, report],
   );
-  const shown = PAGES[page];
-  const { description, title } = shown;
+  const options = useMemo(
+    () =>
+      files?.options === undefined
+        ? []
+        : readDeclaration(files.options).match({
+            // The page of the shell's options says why.
+            Err: () => [],
+            Ok: (declared) => optionsIn(declared),
+          }),
+    [files],
+  );
   // A writable config shows them too: the shell's theme toggle and the
   // tray make them whatever the config is.
   const changes: TemporaryChanges | undefined =
@@ -117,43 +149,75 @@ export const App = ({ clock = Date.now, extensions, host }: Props) => {
       : {
           overrides: overrides.overrides,
           reset: overrides.reset,
-          sections: "sections" in shown ? shown.sections : [],
+          sections: PAGES[page].sections,
           setForNow: overrides.set,
           temporary: editor.temporary,
         };
 
   return (
     <Toaster.Provider toastManager={toasts}>
-      <div className={layoutStyles}>
-        <Sidebar onPage={setPage} page={page} />
-        <main className={mainStyles}>
-          {unreachable !== undefined && (
-            <div className={failureStyles}>
-              <Notice tone="danger">
-                Couldn't reach the desktop's settings:{" "}
-                {unreachable instanceof Error
-                  ? unreachable.message
-                  : String(unreachable)}
-              </Notice>
-            </div>
-          )}
-          <TemporaryChangesProvider changes={changes}>
-            <PageContent
-              clock={clock}
-              description={description}
-              editor={editor}
-              extensions={extensions}
-              files={files}
-              host={host}
-              onPage={setPage}
-              page={page}
-              report={report}
-              state={state}
-              title={title}
-              write={write}
+      <div className={windowStyles}>
+        <div className={layoutStyles} ref={layout}>
+          <div
+            className={paneStyles}
+            data-away={opened === undefined ? undefined : ""}
+          >
+            <Sidebar
+              onPage={open}
+              onQuery={setQuery}
+              page={searching ? undefined : page}
+              query={query}
             />
-          </TemporaryChangesProvider>
-        </main>
+          </div>
+          <main
+            className={mainStyles}
+            data-away={opened === undefined && !searching ? "" : undefined}
+          >
+            <div className={homeStyles}>
+              <Button
+                beforeIcon={<ArrowLeftIcon size={14} />}
+                onClick={() => {
+                  setOpened(undefined);
+                  setQuery("");
+                }}
+                size="sm"
+                variant="ghost"
+              >
+                All settings
+              </Button>
+            </div>
+            {unreachable !== undefined && (
+              <div className={failureStyles}>
+                <Notice tone="danger">
+                  Couldn't reach the desktop's settings:{" "}
+                  {unreachable instanceof Error
+                    ? unreachable.message
+                    : String(unreachable)}
+                </Notice>
+              </div>
+            )}
+            {searching ? (
+              <SearchResults onOpen={open} options={options} query={query} />
+            ) : (
+              <TemporaryChangesProvider changes={changes}>
+                <FoundSetting.Provider value={opened?.setting}>
+                  <PageContent
+                    clock={clock}
+                    editor={editor}
+                    extensions={extensions}
+                    files={files}
+                    host={host}
+                    onPage={open}
+                    onWrite={write}
+                    page={page}
+                    report={report}
+                    state={state}
+                  />
+                </FoundSetting.Provider>
+              </TemporaryChangesProvider>
+            )}
+          </main>
+        </div>
         <TextToaster label="Notifications" />
       </div>
     </Toaster.Provider>
@@ -162,14 +226,12 @@ export const App = ({ clock = Date.now, extensions, host }: Props) => {
 
 type PageContentProps = {
   page: PageId;
-  title: string;
-  description: string;
   host: SettingsHost;
   extensions: Extensions;
   files: SettingsFiles | undefined;
   state: ConfigState | undefined;
   editor: ConfigEditor | undefined;
-  write: (file: Target, text: string) => Promise<void>;
+  onWrite: (file: Target, text: string) => Promise<void>;
   report: Report;
   /** Opens another page. */
   onPage: (page: PageId) => void;
@@ -180,19 +242,24 @@ type PageContentProps = {
 /** The page `page` names. */
 const PageContent = ({
   clock,
-  description,
   editor,
   extensions,
   files,
   host,
   onPage,
+  onWrite,
   page,
   report,
   state,
-  title,
-  write,
 }: PageContentProps) => {
-  const named = { description, title };
+  const { parent, title } = PAGES[page];
+  const named = { title };
+  const opened = {
+    onBack: () => {
+      onPage(parent ?? page);
+    },
+    title,
+  };
   // A page of config settings, or its notice when the config can't be read.
   const configPageOf = (content: (editor: ConfigEditor) => ReactNode) =>
     editor === undefined ? (
@@ -234,14 +301,14 @@ const PageContent = ({
     case PageId.Permissions:
       return (
         <PermissionsPage
-          {...named}
+          {...opened}
           extensions={extensions}
           host={host}
           report={report}
         />
       );
     case PageId.SiteData:
-      return <SiteDataPage {...named} host={host} report={report} />;
+      return <SiteDataPage {...opened} host={host} report={report} />;
     case PageId.Agents:
       return (
         <AgentsPage
@@ -252,16 +319,20 @@ const PageContent = ({
           report={report}
         />
       );
-    case PageId.Troubleshooting:
-      return <TroubleshootingPage {...named} host={host} report={report} />;
-    case PageId.Code:
-      return files === undefined ? (
-        <Page {...named} />
-      ) : (
-        <CodePage {...named} files={files} report={report} write={write} />
+    case PageId.Advanced:
+      return (
+        <AdvancedPage
+          {...named}
+          files={files}
+          host={host}
+          onWrite={onWrite}
+          report={report}
+        />
       );
     case PageId.Appearance:
-      return configPage(AppearancePage);
+      return configPageOf((ready) => (
+        <AppearancePage {...named} editor={ready} onPage={onPage} />
+      ));
     case PageId.Keyboard:
       return configPage(KeyboardPage);
     case PageId.Displays:
@@ -272,30 +343,19 @@ const PageContent = ({
       return configPage(PowerPage);
     case PageId.Privacy:
       return configPageOf((ready) => (
-        <PrivacyPage {...named} editor={ready} host={host} report={report} />
-      ));
-    case PageId.Launcher:
-      return configPage(LauncherPage);
-    // Startup commands run once, as the desktop starts, so a change that
-    // lasts until it restarts would never run.
-    case PageId.Startup:
-      return configPageOf((ready) => (
-        <StartupPage
+        <PrivacyPage
           {...named}
-          editor={
-            ready.temporary
-              ? {
-                  ...ready,
-                  readOnly:
-                    "Startup commands run only as the desktop starts, so they change only in your config.",
-                }
-              : ready
-          }
+          editor={ready}
+          host={host}
+          onPage={onPage}
+          report={report}
         />
       ));
+    case PageId.Apps:
+      return configPage(AppsPage);
     case PageId.Shell:
       return configPageOf((ready) => (
-        <ShellPage {...named} declared={files?.options} editor={ready} />
+        <ShellPage {...opened} declared={files?.options} editor={ready} />
       ));
   }
 };
@@ -387,16 +447,45 @@ const changedEditor = (
   };
 };
 
-const layoutStyles = grid({
-  backgroundColor: "background",
+/** A window too narrow for the sidebar and a page beside it. */
+const NARROW = "@container (max-width: 42rem)";
+
+const windowStyles = css({
+  backgroundColor: "page",
   blockSize: "100%",
   color: "foreground",
+  containerType: "inline-size",
+});
+
+const layoutStyles = grid({
+  [NARROW]: { gridTemplateColumns: "minmax(0, 1fr)" },
+  blockSize: "100%",
   gap: 0,
   gridTemplateColumns: "{spacing.60} minmax(0, 1fr)",
   overflow: "hidden",
 });
 
-const mainStyles = css({ overflowY: "auto" });
+const paneStyles = css({
+  [NARROW]: {
+    "&[data-away]": { display: "none" },
+    borderInlineEnd: "none",
+  },
+  borderInlineEnd: "1px solid {colors.divider}",
+  minBlockSize: 0,
+});
+
+const mainStyles = css({
+  [NARROW]: { "&[data-away]": { display: "none" } },
+  overflowY: "auto",
+});
+
+// Only a narrow window needs a way back to the list.
+const homeStyles = css({
+  [NARROW]: { display: "block" },
+  display: "none",
+  paddingBlockStart: 3,
+  paddingInline: 3,
+});
 
 const failureStyles = vstack({
   alignItems: "stretch",

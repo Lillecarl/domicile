@@ -1,4 +1,6 @@
 import { Button } from "@domicile-desktop/sdk-component-library/Button";
+import { IconButton } from "@domicile-desktop/sdk-component-library/IconButton";
+import { ArrowLeftIcon } from "@phosphor-icons/react/dist/ssr/ArrowLeft";
 import type { ReactNode } from "react";
 
 import { css } from "../styled-system/css";
@@ -8,7 +10,10 @@ import { changesUnder, useTemporaryChanges } from "./temporary-changes";
 
 type Props = {
   title: string;
-  description: string;
+  /** A control for the whole page, beside its title. */
+  end?: ReactNode;
+  /** Goes back to the page that opened this one, if one did. */
+  onBack?: (() => void) | undefined;
   /** Why the page's settings cannot change, shown above them. */
   readOnly?: string | undefined;
   children?: ReactNode;
@@ -18,11 +23,19 @@ type Props = {
  * A page's heading, its read-only notice or what it changes only until the
  * desktop restarts, and its settings.
  */
-export const Page = ({ children, description, readOnly, title }: Props) => (
+export const Page = ({ children, end, onBack, readOnly, title }: Props) => (
   <article className={pageStyles}>
     <header className={headerStyles}>
-      <h1 className={titleStyles}>{title}</h1>
-      <p className={descriptionStyles}>{description}</p>
+      {onBack !== undefined && (
+        <IconButton label="Back" onClick={onBack}>
+          <ArrowLeftIcon size={16} />
+        </IconButton>
+      )}
+      {/* Takes focus when the control that opened the page is gone. */}
+      <h1 className={titleStyles} tabIndex={-1}>
+        {title}
+      </h1>
+      {end}
     </header>
     {readOnly === undefined ? (
       <TemporaryNotice />
@@ -81,27 +94,25 @@ const TemporaryNotice = () => {
 const pageStyles = flex({
   animation: "rise {durations.normal} {easings.out}",
   direction: "column",
-  gap: 5,
+  gap: 7,
   marginInline: "auto",
-  maxInlineSize: 200,
-  paddingBlock: 10,
-  paddingInline: 8,
+  maxInlineSize: 180,
+  paddingBlockEnd: 16,
+  paddingBlockStart: 9,
+  paddingInline: 6,
 });
 
-const headerStyles = flex({ direction: "column", gap: 1 });
+const headerStyles = flex({ align: "center", gap: 2, minBlockSize: 9 });
 
 const titleStyles = css({
   color: "foreground",
+  flexGrow: 1,
   fontSize: "2xl",
   fontWeight: "semibold",
   letterSpacing: "tight",
   margin: 0,
-});
-
-const descriptionStyles = css({
-  color: "muted",
-  fontSize: "sm",
-  margin: 0,
+  minInlineSize: 0,
+  outline: "none",
 });
 
 const temporaryStyles = flex({

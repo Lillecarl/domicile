@@ -89,6 +89,7 @@ Every change to Domicile passes an automatic security gate that refuses code rea
 
 - Resting the pointer on a background tab shows a picture of its page, and on a workspace number in the bar, the names of its windows. [Windows and workspaces](WINDOWS.md)
 - Choose your own buttons on tabs and tab rails in your config, such as a **+** that opens a terminal. [Windows](WINDOWS.md#change-a-tabs-buttons)
+- Settings has fewer pages, in groups, and a search: press / and type what you want to change. [Configure](CONFIGURE.md)
 - Settings can change a config file it can't write, such as home-manager's, until the desktop restarts. [Configure](CONFIGURE.md)
 - The tray's menu groups icons into shown, hidden and turned off.
 - Closing tabs one after another keeps the next close button under the pointer, as in Chrome.
@@ -226,7 +227,7 @@ Keep work and personal apart: each profile has its own sign-ins and extensions, 
 - Quick settings lights Wi-Fi, Wired and Bluetooth while connected. [The top bar](TOP-BAR.md) · [#2266](https://github.com/cprussin/domicile/pull/2266)
 - The tray's menu pins icons and switches extensions. [#2137](https://github.com/cprussin/domicile/pull/2137)
 - Tap Super, or swipe up with four fingers, for the overview. [Overview](WINDOWS.md#overview) · [#2065](https://github.com/cprussin/domicile/pull/2065) · [#2148](https://github.com/cprussin/domicile/pull/2148)
-- Keep one wallpaper instead of a new one every minute: Settings › Shell. [Wallpaper](APPEARANCE.md#wallpaper)
+- Keep one wallpaper instead of a new one every minute: Settings › Appearance › Desktop options. [Wallpaper](APPEARANCE.md#wallpaper)
 - The night light fades in and out. [Night light](MONITORS.md#night-light) · [#2181](https://github.com/cprussin/domicile/pull/2181)
 - Meta+W merges side-by-side windows into tabs. [Layout](KEYS.md#layout) · [#2093](https://github.com/cprussin/domicile/pull/2093)
 - Extensions can run in private windows. [Extensions](BROWSER.md#extensions) · [#2060](https://github.com/cprussin/domicile/pull/2060)
@@ -239,7 +240,7 @@ Keep work and personal apart: each profile has its own sign-ins and extensions, 
 - Key repeat settings. [#2024](https://github.com/cprussin/domicile/pull/2024)
 - Firefox animates with the desktop. [#2087](https://github.com/cprussin/domicile/pull/2087) · [#2089](https://github.com/cprussin/domicile/pull/2089)
 - Windows no longer freeze at their old size after you move or resize them on monitors of different sharpness.
-- Settings has a Troubleshooting page: turn on detailed logging, and save the logs to attach to a bug report.
+- Settings › Advanced turns on detailed logging and saves the logs to attach to a bug report.
 - Detailed logging says what each window, workspace, overview and scratchpad action did, so saved logs show how the desk got where it is.
 - Chromium 160. [#2023](https://github.com/cprussin/domicile/pull/2023)
 

@@ -42,7 +42,7 @@ apps that only speak X11. Their windows open like any other.
 
 <!-- tab: Settings app -->
 
-Open **Settings**, then **Startup**, and add the command
+Open **Settings**, then **Apps**, and add the command
 `xwayland-satellite :12`.
 
 <!-- tab: Config file -->

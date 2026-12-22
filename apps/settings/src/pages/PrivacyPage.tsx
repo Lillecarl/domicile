@@ -1,4 +1,4 @@
-import { Card } from "@domicile-desktop/sdk-component-library/Card";
+import { RowGroup } from "@domicile-desktop/sdk-component-library/RowGroup";
 import { Select } from "@domicile-desktop/sdk-component-library/Select";
 import { useState } from "react";
 
@@ -13,25 +13,13 @@ import {
 import { valueAt } from "../config-document";
 import type { ConfigPageProps, Report } from "../config-editor";
 import type { SettingsHost } from "../host";
+import { OpenRow } from "../OpenRow";
 import { Page } from "../Page";
+import { PAGES, PageId } from "../pages";
 import { SettingRow } from "../SettingRow";
 import { SitesChangedCard } from "../SitesChangedCard";
 import { SwitchRow } from "../SwitchRow";
 import { useSitePrivacy } from "../useSitePrivacy";
-
-/** Each `lockdown` switch, as a person reads it. */
-const SWITCHES = [
-  { key: "disable_camera", label: "Ask apps not to use the camera" },
-  { key: "disable_microphone", label: "Ask apps not to use the microphone" },
-  { key: "disable_location", label: "Ask apps not to use your location" },
-  { key: "disable_sound_output", label: "Ask apps not to play sound" },
-  { key: "disable_printing", label: "Ask apps not to print" },
-  { key: "disable_save_to_disk", label: "Ask apps not to save files" },
-  {
-    key: "disable_application_handlers",
-    label: "Ask apps not to open other apps",
-  },
-] as const;
 
 /** Each of a browser profile's `protections`, as a person reads it. */
 const PROTECTIONS = [
@@ -82,20 +70,15 @@ const AD_BLOCKING: { label: string; value: AdBlocking }[] = [
 type Props = ConfigPageProps & {
   host: SettingsHost;
   report: Report;
+  /** Opens another page. */
+  onPage: (page: PageId) => void;
 };
 
 /**
- * `lockdown`, what apps are asked not to do through the Lockdown portal, and
- * each browser profile's `protections`, what its pages keep from sites, with
+ * Each browser profile's `protections`, what its pages keep from sites, with
  * the sites whose protections the shield in a browser window changed.
  */
-export const PrivacyPage = ({
-  description,
-  editor,
-  host,
-  report,
-  title,
-}: Props) => {
+export const PrivacyPage = ({ editor, host, onPage, report, title }: Props) => {
   const { document, readOnly, set, settings } = editor;
   const sites = useSitePrivacy(host, report);
   const { browser } = settings;
@@ -107,28 +90,28 @@ export const PrivacyPage = ({
     throw new Error(`The config has no browser profile ${id}`);
   }
   return (
-    <Page description={description} readOnly={readOnly} title={title}>
-      <Card title="Website protections">
-        <SettingRow
-          hint="What its browser windows keep from the sites you visit."
-          title="Profile"
-        >
-          <Select
-            aria-label="Profile"
-            onValueChange={(each) => {
-              if (each !== null) {
-                setChosen(each);
-              }
-            }}
-            options={profileOrder(browser).map((each) => ({
-              label: browser.profiles[each]?.name ?? each,
-              value: each,
-            }))}
-            size="sm"
-            value={id}
-            width={36}
-          />
-        </SettingRow>
+    <Page
+      end={
+        <Select
+          aria-label="Profile"
+          onValueChange={(each) => {
+            if (each !== null) {
+              setChosen(each);
+            }
+          }}
+          options={profileOrder(browser).map((each) => ({
+            label: browser.profiles[each]?.name ?? each,
+            value: each,
+          }))}
+          size="sm"
+          value={id}
+          width={36}
+        />
+      }
+      readOnly={readOnly}
+      title={title}
+    >
+      <RowGroup title="Website protections">
         <SettingRow
           hint="Standard blocks ads and trackers that other sites put on a page. Strict also blocks the site's own, which can break some sites."
           title="Block ads and trackers"
@@ -209,27 +192,27 @@ export const PrivacyPage = ({
             path={["browser", "profiles", id, "protections", key]}
           />
         ))}
-      </Card>
+      </RowGroup>
       <SitesChangedCard
         failure={sites.failure}
         onSet={sites.set}
         profile={id}
         sites={sites.sites}
       />
-      <Card title="Apps">
-        {SWITCHES.map(({ key, label }) => (
-          <SwitchRow
-            checked={settings.lockdown[key]}
-            disabled={readOnly !== undefined}
-            key={key}
-            label={label}
-            onChange={(on) => {
-              set(["lockdown", key], on ? true : undefined);
-            }}
-            path={["lockdown", key]}
-          />
-        ))}
-      </Card>
+      <RowGroup title="What sites have">
+        <OpenRow
+          hint="What each site may use, such as the camera or your location."
+          onOpen={onPage}
+          page={PageId.Permissions}
+          title={PAGES[PageId.Permissions].title}
+        />
+        <OpenRow
+          hint="What each site stores on this computer, such as cookies."
+          onOpen={onPage}
+          page={PageId.SiteData}
+          title={PAGES[PageId.SiteData].title}
+        />
+      </RowGroup>
     </Page>
   );
 };

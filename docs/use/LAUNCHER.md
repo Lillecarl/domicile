@@ -44,8 +44,8 @@ text/plain=org.gnome.TextEditor.desktop
 
 <!-- tab: Settings app -->
 
-Open **Settings**, then **Launcher**. Add patterns under **Left out of the
-file search**.
+Open **Settings**, then **Apps**. Add patterns under **Launcher search
+leaves out**.
 
 <!-- tab: Config file -->
 

@@ -1,121 +1,57 @@
-import { CodeIcon } from "@phosphor-icons/react/dist/ssr/Code";
-import { CookieIcon } from "@phosphor-icons/react/dist/ssr/Cookie";
-import { GearSixIcon } from "@phosphor-icons/react/dist/ssr/GearSix";
-import { HandPalmIcon } from "@phosphor-icons/react/dist/ssr/HandPalm";
-import { KeyboardIcon } from "@phosphor-icons/react/dist/ssr/Keyboard";
-import { LifebuoyIcon } from "@phosphor-icons/react/dist/ssr/Lifebuoy";
-import { LockIcon } from "@phosphor-icons/react/dist/ssr/Lock";
-import { MagnifyingGlassIcon } from "@phosphor-icons/react/dist/ssr/MagnifyingGlass";
-import { MonitorIcon } from "@phosphor-icons/react/dist/ssr/Monitor";
-import { PaletteIcon } from "@phosphor-icons/react/dist/ssr/Palette";
-import { PuzzlePieceIcon } from "@phosphor-icons/react/dist/ssr/PuzzlePiece";
-import { RobotIcon } from "@phosphor-icons/react/dist/ssr/Robot";
-import { RocketLaunchIcon } from "@phosphor-icons/react/dist/ssr/RocketLaunch";
-import { ShieldCheckIcon } from "@phosphor-icons/react/dist/ssr/ShieldCheck";
-import { SlidersHorizontalIcon } from "@phosphor-icons/react/dist/ssr/SlidersHorizontal";
-import { UserCircleIcon } from "@phosphor-icons/react/dist/ssr/UserCircle";
-
-import { css } from "../styled-system/css";
 import { flex, hstack } from "../styled-system/patterns";
-import { PAGES, PageId } from "./pages";
+import { PageIcon } from "./PageIcon";
+import type { PageId } from "./pages";
+import { PAGES, SIDEBAR } from "./pages";
+import { SearchField } from "./SearchField";
 
 type Props = {
-  page: PageId;
+  /** The page shown, or `undefined` while a search is. */
+  page: PageId | undefined;
   onPage: (page: PageId) => void;
+  query: string;
+  onQuery: (query: string) => void;
 };
 
-/** The list of pages. */
-export const Sidebar = ({ onPage, page }: Props) => (
+/** The search field over the list of pages. */
+export const Sidebar = ({ onPage, onQuery, page, query }: Props) => (
   <nav aria-label="Settings" className={sidebarStyles}>
-    <div className={brandStyles}>
-      <span className={brandIconStyles}>
-        <GearSixIcon size={18} weight="bold" />
-      </span>
-      Settings
-    </div>
-    <ul className={listStyles}>
-      {PAGES.map(({ id, title }) => (
-        <li key={id}>
-          <button
-            aria-current={id === page ? "page" : undefined}
-            className={itemStyles}
-            onClick={() => {
-              onPage(id);
-            }}
-            type="button"
-          >
-            <PageIcon page={id} />
-            {title}
-          </button>
-        </li>
-      ))}
-    </ul>
+    <SearchField onQuery={onQuery} query={query} />
+    {SIDEBAR.map((pages) => (
+      <ul className={listStyles} key={pages.join(" ")}>
+        {pages.map((id) => (
+          <li key={id}>
+            <button
+              aria-current={isIn(page, id) ? "page" : undefined}
+              className={itemStyles}
+              data-lists={id}
+              onClick={() => {
+                onPage(id);
+              }}
+              type="button"
+            >
+              <PageIcon page={id} />
+              {PAGES[id].title}
+            </button>
+          </li>
+        ))}
+      </ul>
+    ))}
   </nav>
 );
 
-const PageIcon = ({ page }: { page: PageId }) => {
-  switch (page) {
-    case PageId.Appearance:
-      return <PaletteIcon size={18} />;
-    case PageId.Keyboard:
-      return <KeyboardIcon size={18} />;
-    case PageId.Displays:
-      return <MonitorIcon size={18} />;
-    case PageId.Power:
-      return <LockIcon size={18} />;
-    case PageId.Privacy:
-      return <ShieldCheckIcon size={18} />;
-    case PageId.Launcher:
-      return <MagnifyingGlassIcon size={18} />;
-    case PageId.Startup:
-      return <RocketLaunchIcon size={18} />;
-    case PageId.Shell:
-      return <SlidersHorizontalIcon size={18} />;
-    case PageId.Extensions:
-      return <PuzzlePieceIcon size={18} />;
-    case PageId.Profiles:
-      return <UserCircleIcon size={18} />;
-    case PageId.Agents:
-      return <RobotIcon size={18} />;
-    case PageId.Permissions:
-      return <HandPalmIcon size={18} />;
-    case PageId.SiteData:
-      return <CookieIcon size={18} />;
-    case PageId.Code:
-      return <CodeIcon size={18} />;
-    case PageId.Troubleshooting:
-      return <LifebuoyIcon size={18} />;
-  }
-};
+/** Whether `page` is `listed`, or a page it opens. */
+const isIn = (page: PageId | undefined, listed: PageId): boolean =>
+  page !== undefined && (page === listed || PAGES[page].parent === listed);
+
+/** As `App`'s: too narrow for a page beside the list. */
+const NARROW = "@container (max-width: 42rem)";
 
 const sidebarStyles = flex({
-  backgroundColor: "color-mix(in oklab, {colors.card} 60%, transparent)",
-  borderInlineEnd: "1px solid {colors.border}",
+  blockSize: "100%",
   direction: "column",
   gap: 4,
   overflowY: "auto",
-  paddingBlock: 5,
-  paddingInline: 3,
-});
-
-const brandStyles = hstack({
-  color: "foreground",
-  fontSize: "md",
-  fontWeight: "semibold",
-  gap: 2.5,
-  paddingInline: 2,
-});
-
-const brandIconStyles = css({
-  alignItems: "center",
-  backgroundImage:
-    "linear-gradient(135deg, color-mix(in oklab, {colors.accent} 70%, {colors.foreground}), {colors.accent})",
-  blockSize: 8,
-  borderRadius: "lg",
-  color: "background",
-  display: "inline-flex",
-  inlineSize: 8,
-  justifyContent: "center",
+  padding: 3,
 });
 
 const listStyles = flex({
@@ -126,28 +62,29 @@ const listStyles = flex({
   padding: 0,
 });
 
+// A narrow window lists the pages with none beside them, so marks none.
 const itemStyles = hstack({
+  [NARROW]: { "&[aria-current=page]": { backgroundColor: "transparent" } },
+  _focusVisible: {
+    outline: "{spacing.0.5} solid {colors.accent}",
+    outlineOffset: -0.5,
+  },
+  "& svg": { color: "muted", flexShrink: 0 },
   "&[aria-current=page]": {
-    backgroundColor: "color-mix(in oklab, {colors.accent} 16%, transparent)",
-    color: "foreground",
+    backgroundColor: "accentTint",
     fontWeight: "medium",
   },
   "&[aria-current=page] svg": { color: "accent" },
-  backgroundColor: {
-    _hover: "color-mix(in oklab, {colors.foreground} 6%, transparent)",
-    base: "transparent",
-  },
-  borderRadius: "md",
+  backgroundColor: { _hover: "fillSubtle", base: "transparent" },
+  blockSize: 8.5,
+  borderRadius: "lg",
   borderStyle: "none",
-  color: { _hover: "foreground", base: "muted" },
+  color: "foreground",
   cursor: "pointer",
-  fontFamily: "inherit",
-  fontSize: "sm",
+  font: "inherit",
+  fontSize: "ui",
   gap: 2.5,
   inlineSize: "100%",
-  paddingBlock: 2,
   paddingInline: 2.5,
   textAlign: "start",
-  transition:
-    "background-color {durations.fast} {easings.out}, color {durations.fast} {easings.out}",
 });

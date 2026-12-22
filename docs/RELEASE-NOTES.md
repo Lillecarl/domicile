@@ -40,7 +40,7 @@ Each browser profile's `protections` block ads, trackers, cookie banners and pop
 
 ### Theming
 
-`option.theme(label)` declares token overrides as a shell option, and `applyThemeOverrides` applies them at run time. The component library and manganese's tabs now take every color, corner and gap from tokens, so a theme changes all of them.
+`option.theme(label)` declares token overrides as a shell option, and `applyThemeOverrides` applies them at run time. The component library and manganese's tabs now take every color, corner and gap from tokens, so a theme changes all of them. `page` and `raised` color an app window's ground and the row groups on it, which `RowGroup` draws.
 
 [Theming](guidelines/STYLING.md#theming) · [Tab face tokens](/shells/manganese/window-management/docs/WINDOW-MANAGEMENT.md#tab-face-tokens)
 

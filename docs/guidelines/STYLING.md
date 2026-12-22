@@ -184,6 +184,7 @@ Stick to the **semantic** color tokens defined by the domicile preset:
 | `muted` / `textTertiary` | De-emphasized text |
 | `border` / `borderStrong` | Standard / emphasized borders |
 | `card` | Card / elevated surface backgrounds |
+| `page` / `raised` | An app window's ground / a `RowGroup` raised off it, lighter in either theme |
 | `accent` | Primary brand / focus / selection |
 | `accentTint` | A selected or focused item's wash: `accent` at 16% |
 | `danger` / `warning` / `success` | Status colors |

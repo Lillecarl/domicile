@@ -1,5 +1,5 @@
 import { Button } from "@domicile-desktop/sdk-component-library/Button";
-import { Card } from "@domicile-desktop/sdk-component-library/Card";
+import { RowGroup } from "@domicile-desktop/sdk-component-library/RowGroup";
 import { CopyIcon } from "@phosphor-icons/react/dist/ssr/Copy";
 import { useEffect, useState } from "react";
 
@@ -15,7 +15,6 @@ import { useWebAgents } from "../useWebAgents";
 
 type Props = {
   title: string;
-  description: string;
   host: SettingsHost;
   report: Report;
   /** The config, for `agents.web`; `undefined` while it can't be read. */
@@ -32,18 +31,11 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  * Each agent connected now or remembered: what it reaches, with Stop for one
  * connected and Forget for one remembered, which makes it ask again.
  */
-export const AgentsPage = ({
-  clock,
-  description,
-  editor,
-  host,
-  report,
-  title,
-}: Props) => {
+export const AgentsPage = ({ clock, editor, host, report, title }: Props) => {
   const { agents, failure, forget, stop } = useAgents(host, report);
   const { retry, signOut, webAgents } = useWebAgents(host, report);
   return (
-    <Page description={description} title={title}>
+    <Page title={title}>
       <FromTheWeb
         clock={clock}
         editor={editor}
@@ -59,7 +51,7 @@ export const AgentsPage = ({
         </Notice>
       )}
       {agents !== undefined && (
-        <Card>
+        <RowGroup>
           {rows(agents).length === 0 ? (
             <p className={hintStyles}>
               No agent is connected or remembered. An agent asks the first time
@@ -103,7 +95,7 @@ export const AgentsPage = ({
               ))}
             </div>
           )}
-        </Card>
+        </RowGroup>
       )}
     </Page>
   );
@@ -131,7 +123,7 @@ const FromTheWeb = ({
   const on = editor?.settings.agents.web ?? false;
   const address = on ? webAgents?.status?.address : undefined;
   return (
-    <Card>
+    <RowGroup>
       <SwitchRow
         checked={on}
         disabled={editor === undefined || editor.readOnly !== undefined}
@@ -179,7 +171,7 @@ const FromTheWeb = ({
           </Button>
         </SettingRow>
       ))}
-    </Card>
+    </RowGroup>
   );
 };
 

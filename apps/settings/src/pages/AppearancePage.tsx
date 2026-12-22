@@ -1,10 +1,12 @@
 import { Button } from "@domicile-desktop/sdk-component-library/Button";
-import { Card } from "@domicile-desktop/sdk-component-library/Card";
+import { RowGroup } from "@domicile-desktop/sdk-component-library/RowGroup";
 import { Select } from "@domicile-desktop/sdk-component-library/Select";
 
 import { ColorWell } from "../ColorWell";
 import type { ConfigPageProps } from "../config-editor";
+import { OpenRow } from "../OpenRow";
 import { Page } from "../Page";
+import { PAGES, PageId } from "../pages";
 import { SettingRow } from "../SettingRow";
 import { SwitchRow } from "../SwitchRow";
 import { TextSetting } from "../TextSetting";
@@ -22,18 +24,19 @@ const CONTRASTS = [
   { label: "High", value: "high" },
 ] as const;
 
+type Props = ConfigPageProps & {
+  /** Opens another page. */
+  onPage: (page: PageId) => void;
+};
+
 /** `theme`: mode, accent color, contrast, motion and icons. */
-export const AppearancePage = ({
-  description,
-  editor,
-  title,
-}: ConfigPageProps) => {
+export const AppearancePage = ({ editor, onPage, title }: Props) => {
   const { readOnly, report, set, settings } = editor;
   const { theme } = settings;
   const disabled = readOnly !== undefined;
   return (
-    <Page description={description} readOnly={readOnly} title={title}>
-      <Card>
+    <Page readOnly={readOnly} title={title}>
+      <RowGroup>
         <SettingRow
           hint="The shell and every window that follows the desktop's theme."
           path={["theme", "mode"]}
@@ -124,8 +127,8 @@ export const AppearancePage = ({
             value={theme.icon_theme ?? ""}
           />
         </SettingRow>
-      </Card>
-      <Card>
+      </RowGroup>
+      <RowGroup>
         <SwitchRow
           checked={theme.reduced_motion}
           disabled={disabled}
@@ -136,7 +139,15 @@ export const AppearancePage = ({
           }}
           path={["theme", "reduced_motion"]}
         />
-      </Card>
+      </RowGroup>
+      <RowGroup>
+        <OpenRow
+          hint="What this desktop lets you choose, such as its clock and wallpaper."
+          onOpen={onPage}
+          page={PageId.Shell}
+          title={PAGES[PageId.Shell].title}
+        />
+      </RowGroup>
     </Page>
   );
 };

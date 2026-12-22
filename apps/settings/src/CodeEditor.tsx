@@ -2,7 +2,7 @@ import { Button } from "@domicile-desktop/sdk-component-library/Button";
 import { ArrowCounterClockwiseIcon } from "@phosphor-icons/react/dist/ssr/ArrowCounterClockwise";
 import { FloppyDiskIcon } from "@phosphor-icons/react/dist/ssr/FloppyDisk";
 import type { KeyboardEvent } from "react";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 
 import { css } from "../styled-system/css";
 import { flex, hstack } from "../styled-system/patterns";
@@ -21,14 +21,17 @@ type Props = {
 
 /**
  * A plain text editor for one file: line numbers, Tab and Shift+Tab indent,
- * Enter keeps the line's indentation, and Ctrl+S saves. Read-only when the
- * file is.
+ * Enter keeps the line's indentation, and Ctrl+S saves. After Escape, Tab
+ * leaves it. Read-only when the file is.
  */
 export const CodeEditor = ({ draft, file, onDraft, onSave }: Props) => {
   const area = useRef<HTMLTextAreaElement>(null);
   const [selection, setSelection] = useState<
     { end: number; start: number } | undefined
   >(undefined);
+  // Whether Escape was the last key, so Tab moves on rather than indents.
+  const leaving = useRef(false);
+  const leaveId = useId();
   // The file's text when the draft started, to tell an edit elsewhere.
   const [base, setBase] = useState(file.text);
   const text = draft ?? file.text;
@@ -48,13 +51,17 @@ export const CodeEditor = ({ draft, file, onDraft, onSave }: Props) => {
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     const { selectionEnd, selectionStart, value } = event.currentTarget;
+    const leave = leaving.current && event.key === "Tab";
+    // Shift alone comes before Shift+Tab.
+    leaving.current =
+      event.key === "Escape" || (leaving.current && event.key === "Shift");
     const current = { end: selectionEnd, start: selectionStart, text: value };
     if ((event.ctrlKey || event.metaKey) && event.key === "s") {
       event.preventDefault();
       if (dirty && file.writable) {
         onSave(text);
       }
-    } else if (event.key === "Tab" && file.writable) {
+    } else if (event.key === "Tab" && file.writable && !leave) {
       event.preventDefault();
       apply(event.shiftKey ? outdent(current) : indent(current));
     } else if (event.key === "Enter" && file.writable) {
@@ -106,7 +113,13 @@ export const CodeEditor = ({ draft, file, onDraft, onSave }: Props) => {
         <pre aria-hidden className={gutterStyles}>
           {lineNumbers(text)}
         </pre>
+        {file.writable && (
+          <span className={leaveStyles} id={leaveId}>
+            Tab indents. To leave the editor, press Escape and then Tab.
+          </span>
+        )}
         <textarea
+          aria-describedby={file.writable ? leaveId : undefined}
           aria-label={file.path}
           autoCapitalize="off"
           autoComplete="off"
@@ -196,6 +209,8 @@ const gutterStyles = css({
   textAlign: "end",
   userSelect: "none",
 });
+
+const leaveStyles = css({ srOnly: true });
 
 const areaStyles = css({
   backgroundColor: "transparent",

@@ -114,6 +114,7 @@
     "./QuickTile": "./src/QuickTile/QuickTile.tsx",
     "./QuickToggle": "./src/QuickToggle/QuickToggle.tsx",
     "./ResultList": "./src/ResultList/ResultList.tsx",
+    "./RowGroup": "./src/RowGroup/RowGroup.tsx",
     "./RowTile": "./src/ResultList/RowTile.tsx",
     "./Screen": "./src/Screen/Screen.tsx",
     "./Select": "./src/Select/Select.tsx",

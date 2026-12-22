@@ -28,6 +28,5 @@ export type Report = (title: string) => (cause: unknown) => void;
 /** What every page of config settings takes. */
 export type ConfigPageProps = {
   title: string;
-  description: string;
   editor: ConfigEditor;
 };

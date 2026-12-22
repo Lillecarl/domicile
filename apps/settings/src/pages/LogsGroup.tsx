@@ -1,17 +1,14 @@
 import { Button } from "@domicile-desktop/sdk-component-library/Button";
-import { Card } from "@domicile-desktop/sdk-component-library/Card";
+import { RowGroup } from "@domicile-desktop/sdk-component-library/RowGroup";
 import { useEffect, useState } from "react";
 
 import type { Report } from "../config-editor";
 import type { ExportedLogs, SettingsHost } from "../host";
 import { Notice } from "../Notice";
-import { Page } from "../Page";
 import { SettingRow } from "../SettingRow";
 import { SwitchRow } from "../SwitchRow";
 
 type Props = {
-  title: string;
-  description: string;
   host: SettingsHost;
   report: Report;
 };
@@ -21,12 +18,7 @@ type Props = {
  * desktop restarts, and Save logs, which is `domicile export-logs` into
  * Downloads. See `docs/LOGGING.md`.
  */
-export const TroubleshootingPage = ({
-  description,
-  host,
-  report,
-  title,
-}: Props) => {
+export const LogsGroup = ({ host, report }: Props) => {
   const [detailed, setDetailed] = useState<boolean | undefined>(undefined);
   const [hide, setHide] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -49,23 +41,15 @@ export const TroubleshootingPage = ({
   };
 
   return (
-    <Page description={description} title={title}>
-      <Card>
-        <SwitchRow
-          checked={detailed ?? false}
-          disabled={detailed === undefined}
-          hint="Records much more about what the desktop does, to help track down a problem. Turns off when the desktop restarts."
-          label="Detailed logging"
-          onChange={(on) => {
-            host
-              .setDetailedLogging(on)
-              .then(
-                setDetailed,
-                report(`Couldn't turn detailed logging ${on ? "on" : "off"}`),
-              );
-          }}
-        />
-      </Card>
+    <RowGroup title="Help with a problem">
+      <SettingRow
+        hint="Saves what the desktop recorded since it started to a file in Downloads, to attach to a bug report."
+        title="Save logs"
+      >
+        <Button loading={saving} onClick={save} size="sm" variant="outline">
+          Save logs
+        </Button>
+      </SettingRow>
       {saved !== undefined && (
         <Notice>
           Saved {fileName(saved.path)} in Downloads.
@@ -81,24 +65,28 @@ export const TroubleshootingPage = ({
           </Button>
         </Notice>
       )}
-      <Card>
-        <SettingRow
-          hint="Saves what the desktop recorded since it started to a file in Downloads, to attach to a bug report."
-          title="Save logs"
-        >
-          <Button loading={saving} onClick={save} size="sm">
-            Save logs
-          </Button>
-        </SettingRow>
-        <SwitchRow
-          checked={hide}
-          disabled={false}
-          hint="They show what you were doing. Turn this off only if the problem is with a particular site or window."
-          label="Hide web addresses and window titles"
-          onChange={setHide}
-        />
-      </Card>
-    </Page>
+      <SwitchRow
+        checked={hide}
+        disabled={false}
+        hint="They show what you were doing. Turn this off only if the problem is with a particular site or window."
+        label="Hide web addresses and window titles"
+        onChange={setHide}
+      />
+      <SwitchRow
+        checked={detailed ?? false}
+        disabled={detailed === undefined}
+        hint="Records much more about what the desktop does, to help track down a problem. Turns off when the desktop restarts."
+        label="Detailed logging"
+        onChange={(on) => {
+          host
+            .setDetailedLogging(on)
+            .then(
+              setDetailed,
+              report(`Couldn't turn detailed logging ${on ? "on" : "off"}`),
+            );
+        }}
+      />
+    </RowGroup>
   );
 };
 

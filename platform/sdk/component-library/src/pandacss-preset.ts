@@ -534,6 +534,14 @@ export const domicilePreset = definePreset({
           onPhotoInverse: {
             value: "black",
           },
+          // The ground of an app's window, under its `raised` groups.
+          page: {
+            value: {
+              _light:
+                "color-mix(in oklab, {colors.foreground} 5%, {colors.background})",
+              base: "{colors.background}",
+            },
+          },
           // Dark enough that `textFaint` stays readable over white, which a
           // bright wallpaper or website can put behind it in either theme;
           // `pandacss-preset.test.ts` checks this.
@@ -547,6 +555,11 @@ export const domicilePreset = definePreset({
               _light: "{colors.violet.700}",
               base: "{colors.violet.400}",
             },
+          },
+          // A group of rows raised off a `page`: lighter than it in either
+          // theme.
+          raised: {
+            value: { _light: "{colors.background}", base: "{colors.card}" },
           },
           skeleton: {
             value:

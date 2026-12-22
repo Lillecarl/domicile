@@ -319,5 +319,5 @@ Sites are told the browser is Google Chrome, as some sign-ins require.
 
 - **History**, in the launcher, lists the pages you visited by day, with
   search and **Clear browsing data**.
-- Settings' **Site permissions** lists every site's permissions, and
+- Settings' **Site permissions**, under Privacy, lists every site's permissions, and
   **Site data** what each site stores, largest first, with **Remove**.

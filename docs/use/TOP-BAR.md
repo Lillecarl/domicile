@@ -49,7 +49,7 @@ show.
 
 <!-- tab: Settings app -->
 
-Open **Settings**, then **Shell**. Pick a 12- or 24-hour clock, and whether
+Open **Settings**, then **Appearance** and **Desktop options**. Pick a 12- or 24-hour clock, and whether
 it shows seconds.
 
 <!-- tab: Config file -->

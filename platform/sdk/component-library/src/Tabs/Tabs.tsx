@@ -25,6 +25,8 @@ type Props = Omit<
     typeof BaseTabs.Root,
     {
       tabs: readonly TabItem[];
+      /** Names the tab bar for screen readers. */
+      label?: string | undefined;
       size?: Size | undefined;
     }
   >,
@@ -37,9 +39,9 @@ type Props = Omit<
  * Other `Tabs.Root` props pass through. Inactive panels unmount, so their
  * content loses state.
  */
-export const Tabs = ({ tabs, size = "md", ...props }: Props) => (
+export const Tabs = ({ label, tabs, size = "md", ...props }: Props) => (
   <BaseTabs.Root className={rootStyles} {...props}>
-    <BaseTabs.List className={listStyles}>
+    <BaseTabs.List aria-label={label} className={listStyles}>
       {tabs.map((tab) => (
         <BaseTabs.Tab
           className={tabStyles({ size })}

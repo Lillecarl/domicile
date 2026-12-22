@@ -1,7 +1,7 @@
 import { Button } from "@domicile-desktop/sdk-component-library/Button";
-import { Card } from "@domicile-desktop/sdk-component-library/Card";
 import { IconButton } from "@domicile-desktop/sdk-component-library/IconButton";
 import { ModalDialog } from "@domicile-desktop/sdk-component-library/ModalDialog";
+import { RowGroup } from "@domicile-desktop/sdk-component-library/RowGroup";
 import { Select } from "@domicile-desktop/sdk-component-library/Select";
 import { Switch } from "@domicile-desktop/sdk-component-library/Switch";
 import { FolderOpenIcon } from "@phosphor-icons/react/dist/ssr/FolderOpen";
@@ -32,7 +32,6 @@ import { useInstalled } from "../useInstalled";
 
 type Props = {
   title: string;
-  description: string;
   /** The config, which installs and uninstalls; none when unreadable. */
   editor: ConfigEditor | undefined;
   /** Why the config cannot change, or `undefined` if it can. */
@@ -54,7 +53,6 @@ type Props = {
  * and the rest through the engine.
  */
 export const ExtensionsPage = ({
-  description,
   editor,
   extensions,
   host,
@@ -88,8 +86,8 @@ export const ExtensionsPage = ({
       }
     : undefined;
   return (
-    <Page description={description} readOnly={readOnly} title={title}>
-      <Card title="Installed">
+    <Page readOnly={readOnly} title={title}>
+      <RowGroup title="Installed">
         {failure !== undefined && (
           <Notice tone="danger">
             Couldn't list extensions:{" "}
@@ -137,8 +135,8 @@ export const ExtensionsPage = ({
             />
           ))}
         </ul>
-      </Card>
-      <Card title="Load an unpacked folder">
+      </RowGroup>
+      <RowGroup title="Load an unpacked folder">
         <p className={hintStyles}>
           Loads the extension in a folder on this computer, with every
           permission it asks for. It stays until you uninstall it.
@@ -182,10 +180,10 @@ export const ExtensionsPage = ({
             Load unpacked folder
           </Button>
         </div>
-      </Card>
+      </RowGroup>
       {editor !== undefined && (
         <>
-          <Card title="Unpacked folders in the config">
+          <RowGroup title="Unpacked folders in the config">
             <p className={hintStyles}>
               Folders the config loads on every start: an absolute path, or one
               under ~.
@@ -203,7 +201,7 @@ export const ExtensionsPage = ({
               }}
               placeholder="~/src/my-extension"
             />
-          </Card>
+          </RowGroup>
         </>
       )}
       {asking !== undefined && (

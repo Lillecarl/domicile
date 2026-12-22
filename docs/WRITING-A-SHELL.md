@@ -1067,7 +1067,7 @@ extensions) in one config file. The compositor reloads it on every change. See
 
 Options are settings a user changes without editing the shell's code. Declare
 them, and the user sets them under `shell_options` in the config or on the
-Settings app's **Shell** page ([SETTINGS.md](SETTINGS.md)).
+Settings app's **Desktop options** page, under Appearance ([SETTINGS.md](SETTINGS.md)).
 
 ```ts
 import { defineOptions, option } from "@domicile-desktop/sdk/options";

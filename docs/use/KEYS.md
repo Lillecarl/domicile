@@ -70,7 +70,7 @@ or Super key).
 ## Add your own
 
 Keys are set in a config module, `~/.config/domicile/domicile.tsx`, in place
-of `domicile.json`. Edit it in any editor, or on the Settings app's **Code**
+of `domicile.json`. Edit it in any editor, or on the Settings app's **Advanced**
 page; the desktop reloads it when you save. This one keeps the defaults and
 adds a music player on Meta+M:
 

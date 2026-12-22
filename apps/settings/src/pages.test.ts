@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
-import { PAGES, PageId, pageAddressed, pageName, pageNamed } from "./pages";
+import { PAGE_IDS, PageId, pageAddressed, pageName, pageNamed } from "./pages";
 
 describe(pageNamed, () => {
   it("finds a page by its name in the address", () => {
@@ -21,9 +21,16 @@ describe(pageNamed, () => {
   });
 
   it("finds every page by its own name", () => {
-    for (const page of PAGES) {
-      expect(pageNamed(`#${pageName(page.id)}`)).toBe(page.id);
+    for (const page of PAGE_IDS) {
+      expect(pageNamed(`#${pageName(page)}`)).toBe(page);
     }
+  });
+
+  it("finds the page that holds what a page of its own once did", () => {
+    expect(pageNamed("#launcher")).toBe(PageId.Apps);
+    expect(pageNamed("#startup")).toBe(PageId.Apps);
+    expect(pageNamed("#code")).toBe(PageId.Advanced);
+    expect(pageNamed("#troubleshooting")).toBe(PageId.Advanced);
   });
 });
 

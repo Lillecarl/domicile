@@ -50,5 +50,5 @@ back, find where it fails, and report it.
 
 [Open an issue](https://github.com/cprussin/domicile/issues) with what you
 saw, your distribution and your graphics card. Attach the logs: **Save logs**
-in **Settings**, **Troubleshooting**, or `domicile export-logs`. Web addresses
+in **Settings**, **Advanced**, or `domicile export-logs`. Web addresses
 and window titles are hidden in them.

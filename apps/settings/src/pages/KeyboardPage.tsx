@@ -1,5 +1,5 @@
 import { Button } from "@domicile-desktop/sdk-component-library/Button";
-import { Card } from "@domicile-desktop/sdk-component-library/Card";
+import { RowGroup } from "@domicile-desktop/sdk-component-library/RowGroup";
 import { ArrowUpIcon } from "@phosphor-icons/react/dist/ssr/ArrowUp";
 import { KeyboardIcon } from "@phosphor-icons/react/dist/ssr/Keyboard";
 import { TrashIcon } from "@phosphor-icons/react/dist/ssr/Trash";
@@ -53,35 +53,31 @@ type Xkb = Omit<Keymap, "name">;
  * `input.keyboard`: the xkb layout, or the keymaps the desktop switches
  * between.
  */
-export const KeyboardPage = ({
-  description,
-  editor,
-  title,
-}: ConfigPageProps) => {
+export const KeyboardPage = ({ editor, title }: ConfigPageProps) => {
   const { readOnly, report, set, settings } = editor;
   const { keyboard } = settings.input;
   const { keymaps } = keyboard;
   const disabled = readOnly !== undefined;
   return (
-    <Page description={description} readOnly={readOnly} title={title}>
+    <Page readOnly={readOnly} title={title}>
       {keymaps.length === 0 ? (
         <>
-          <Card>
+          <RowGroup>
             <XkbRows
               editor={editor}
               labelOf={(field) => field}
               path={["input", "keyboard"]}
               xkb={keyboard}
             />
-          </Card>
-          <Card title="Options">
+          </RowGroup>
+          <RowGroup title="Options">
             <OptionList
               addLabel="Add an option"
               editor={editor}
               path={["input", "keyboard"]}
               xkb={keyboard}
             />
-          </Card>
+          </RowGroup>
         </>
       ) : (
         keymaps.map((keymap, index) => (
@@ -94,7 +90,7 @@ export const KeyboardPage = ({
         ))
       )}
       {!disabled && (
-        <Card title="New keymap">
+        <RowGroup title="New keymap">
           <p className={hintStyles}>
             The desktop switches between keymaps with the `keymap` command or
             the bar's keymap item. The first is the one it starts on.
@@ -124,7 +120,7 @@ export const KeyboardPage = ({
             }}
             placeholder="us"
           />
-        </Card>
+        </RowGroup>
       )}
     </Page>
   );
@@ -148,7 +144,7 @@ const KeymapCard = ({ editor, index, keymap }: KeymapCardProps) => {
   const first = index === 0;
   const headingId = useId();
   return (
-    <Card aria-labelledby={headingId}>
+    <RowGroup aria-labelledby={headingId}>
       <div className={headerStyles}>
         <KeyboardIcon
           aria-hidden
@@ -234,7 +230,7 @@ const KeymapCard = ({ editor, index, keymap }: KeymapCardProps) => {
           />
         </SettingRow>
       </div>
-    </Card>
+    </RowGroup>
   );
 };
 

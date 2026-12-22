@@ -22,6 +22,11 @@ export default defineConfig({
   theme: {
     extend: {
       keyframes: {
+        // The row a search opened, marked as its page arrives.
+        flash: {
+          "0%, 40%": { backgroundColor: "{colors.accentTint}" },
+          "100%": { backgroundColor: "transparent" },
+        },
         // A page or panel arriving.
         rise: {
           "0%": { opacity: "0", transform: "translateY({spacing.1.5})" },

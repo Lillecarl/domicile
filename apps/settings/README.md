@@ -26,7 +26,10 @@ domicile open --app .vite/app/settings.js
 | `src/config-document.ts` | The config as JSON: read and set one value, keeping the rest. |
 | `src/config-schema.ts` | The config's sections with the compositor's defaults. |
 | `src/config-state.ts` | Whether the form can change the config, and why not. |
-| `src/pages/` | One component per page. |
+| `src/pages.ts` | The pages, the sidebar's groups, and the names old links use. |
+| `src/search.ts` | What search finds, and on which page. |
+| `src/shell-options.ts` | The shell's options, read from what it declares. |
+| `src/pages/` | One component per page, and the larger groups on them. |
 | `src/CodeEditor.tsx`, `src/editing.ts` | The text editor and its keys. |
 | `icons/` | The app icon and the launcher preview. |
 

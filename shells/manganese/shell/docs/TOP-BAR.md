@@ -329,7 +329,7 @@ button, and their controls in one panel, each labeled in words.
   next change (sunrise, or the custom end), or for good with no schedule.
   It is kept across reloads (`night-light:v1` in `localStorage`).
 - Automatic brightness and the schedule are options
-  ([README](../README.md#configure)), on the Settings app's Shell page.
+  ([README](../README.md#configure)), on the Settings app's Desktop options page.
 - The level never goes to zero. See [Host readouts](HOST-READOUTS.md#brightness).
 - The slider shows the level `/sys` reports. During a drag it stays under the
   pointer.

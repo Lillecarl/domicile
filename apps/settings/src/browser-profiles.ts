@@ -53,6 +53,19 @@ export const PROFILE_COLORS = [
   "#a78bfa",
 ] as const;
 
+/** What each of {@link PROFILE_COLORS} is called. */
+export const PROFILE_COLOR_NAMES: Readonly<
+  Record<(typeof PROFILE_COLORS)[number], string>
+> = {
+  "#0d9488": "Teal",
+  "#06b6d4": "Cyan",
+  "#65a30d": "Green",
+  "#2563eb": "Blue",
+  "#a78bfa": "Violet",
+  "#d97706": "Orange",
+  "#db2777": "Pink",
+};
+
 /**
  * Whether `site` can open in a profile: a site as `isSite` has it, or a host
  * and a path with no empty part, such as `github.com/acme`.

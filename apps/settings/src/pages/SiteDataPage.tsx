@@ -1,8 +1,8 @@
 import { Button } from "@domicile-desktop/sdk-component-library/Button";
-import { Card } from "@domicile-desktop/sdk-component-library/Card";
 import { EmptyState } from "@domicile-desktop/sdk-component-library/EmptyState";
 import { Input } from "@domicile-desktop/sdk-component-library/Input";
 import { ModalDialog } from "@domicile-desktop/sdk-component-library/ModalDialog";
+import { RowGroup } from "@domicile-desktop/sdk-component-library/RowGroup";
 import { DatabaseIcon } from "@phosphor-icons/react/dist/ssr/Database";
 import { MagnifyingGlassIcon } from "@phosphor-icons/react/dist/ssr/MagnifyingGlass";
 import { TrashIcon } from "@phosphor-icons/react/dist/ssr/Trash";
@@ -19,7 +19,8 @@ import { useSiteData } from "../useSiteData";
 
 type Props = {
   title: string;
-  description: string;
+  /** Goes back to the page that opened this one. */
+  onBack: () => void;
   host: SettingsHost;
   report: Report;
 };
@@ -28,7 +29,7 @@ type Props = {
  * Each site that stores data in browser windows, largest first, found by name
  * and removed after a confirmation.
  */
-export const SiteDataPage = ({ description, host, report, title }: Props) => {
+export const SiteDataPage = ({ host, onBack, report, title }: Props) => {
   const { clear, failure, sites } = useSiteData(host, report);
   const [search, setSearch] = useState("");
   // Kept after the dialog closes, so its title holds while it fades out.
@@ -36,7 +37,7 @@ export const SiteDataPage = ({ description, host, report, title }: Props) => {
   const [confirming, setConfirming] = useState(false);
   const shown = sites === undefined ? undefined : found(sites, search);
   return (
-    <Page description={description} title={title}>
+    <Page onBack={onBack} title={title}>
       {failure !== undefined && (
         <Notice tone="danger">
           Couldn't list site data:{" "}
@@ -44,7 +45,7 @@ export const SiteDataPage = ({ description, host, report, title }: Props) => {
         </Notice>
       )}
       {shown !== undefined && (
-        <Card>
+        <RowGroup>
           <Input
             aria-label="Search sites"
             onChange={(event) => {
@@ -92,7 +93,7 @@ export const SiteDataPage = ({ description, host, report, title }: Props) => {
               ))}
             </div>
           )}
-        </Card>
+        </RowGroup>
       )}
       {removing !== undefined && (
         <RemoveDialog

@@ -119,6 +119,7 @@ export const Lock = memo(
       <div
         className={sheetStyles}
         inert={!locked}
+        {...(locked ? MODAL : undefined)}
         // Keep focus in the field. The button still submits on click, and Tab has
         // nowhere else to go.
         onKeyDown={(event) => {
@@ -198,7 +199,14 @@ export const Lock = memo(
               </Button>
             </form>
             {locked && (
-              <RefusalNote now={now} refused={refused} wrong={wrong} />
+              <RefusalNote
+                // A new note per refusal, so each is said with its own wait,
+                // which is told before the refusal is counted.
+                key={refused?.retryAt ?? refusals}
+                now={now}
+                refused={refused}
+                wrong={wrong}
+              />
             )}
           </div>
         </div>
@@ -222,6 +230,9 @@ export const Lock = memo(
   },
 );
 
+/** Tells a screen reader that the desktop behind the sheet is off limits. */
+const MODAL = { "aria-label": "Locked", "aria-modal": true, role: "dialog" };
+
 /**
  * Why the last passphrase was refused, and the wait left. Its own component,
  * mounted only while locked, so the countdown's tick redraws only this.
@@ -236,10 +247,18 @@ const RefusalNote = ({
   wrong: boolean;
 }) => {
   const wait = secondsUntil(refused, useUptime(now));
+  // A screen reader says an alert again whenever its text changes, so it gets
+  // the whole wait once and the countdown is only drawn.
+  const [fullWait] = useState(wait);
   return wrong || wait > 0 ? (
-    <p className={refusalStyles} role="alert">
-      {refusalText(refused?.refusal, wait)}
-    </p>
+    <>
+      <p aria-hidden className={refusalStyles}>
+        {refusalText(refused?.refusal, wait)}
+      </p>
+      <p className={saidStyles} role="alert">
+        {refusalText(refused?.refusal, fullWait)}
+      </p>
+    </>
   ) : undefined;
 };
 
@@ -393,6 +412,8 @@ const contentStyles = vstack({
 const entryStyles = css({
   position: "relative",
 });
+
+const saidStyles = css({ srOnly: true });
 
 // A glass pane (see `ModalDialog`) around the field and button.
 //

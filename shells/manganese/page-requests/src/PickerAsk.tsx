@@ -10,7 +10,7 @@ import type {
   ReactNode,
   RefCallback,
 } from "react";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { css, cx } from "../styled-system/css";
 import type { Day, Hsv, Time } from "./picker-values";
@@ -37,7 +37,10 @@ import {
 import type { PickerRequest } from "./usePickerRequest";
 
 type Props = {
-  /** Gets the element to focus as the picker opens. */
+  /**
+   * Gets the element to focus as the picker opens, then the one the keyboard
+   * moves to, and `null` once the picker closes.
+   */
   ref?: RefCallback<HTMLElement> | undefined;
   request: PickerRequest;
   /** Today, for the calendar; a test passes a fixed one. */
@@ -57,6 +60,16 @@ export const GAP = 4;
 export const PickerAsk = ({ ref, request, today = todayHere() }: Props) => {
   const card = useRef<HTMLDivElement>(null);
   const { anchor } = request;
+
+  // The cells below report themselves but never `null`, since they come and go
+  // as the picker turns.
+  useEffect(
+    () => () => {
+      ref?.(null);
+    },
+    [ref],
+  );
+
   const [place, setPlace] = useState({
     left: anchor.x,
     top: anchor.y + anchor.height + GAP,
@@ -381,7 +394,9 @@ const CalendarPicker = ({
     }
   };
 
-  const moveMonth = (by: number) => {
+  const moveMonth = (by: number, button: HTMLButtonElement) => {
+    byButton.current = true;
+    focus?.(button);
     const first = { day: 1, month: cursor.month, year: cursor.year };
     const target = addDays(first, by > 0 ? 31 : -1);
     setCursor({
@@ -402,6 +417,7 @@ const CalendarPicker = ({
     if (move !== undefined) {
       event.preventDefault();
       moved.current = true;
+      byButton.current = false;
       setCursor(addDays(cursor, move));
     } else if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
@@ -413,9 +429,11 @@ const CalendarPicker = ({
   // grid. The caller places the first focus.
   const cursorCell = useRef<HTMLButtonElement | null>(null);
   const moved = useRef(false);
+  // Whether a header button turned the month last: the keyboard stays on it.
+  const byButton = useRef(false);
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs as the cursor moves, which the focused cell follows
   useLayoutEffect(() => {
-    if (moved.current) {
+    if (moved.current && !byButton.current) {
       cursorCell.current?.focus({ preventScroll: true });
     }
   }, [cursor]);
@@ -425,8 +443,8 @@ const CalendarPicker = ({
       <header className={monthHeaderStyles}>
         <IconButton
           label="Previous month"
-          onClick={() => {
-            moveMonth(-1);
+          onClick={(event) => {
+            moveMonth(-1, event.currentTarget);
           }}
           size="sm"
         >
@@ -437,8 +455,8 @@ const CalendarPicker = ({
         </h2>
         <IconButton
           label="Next month"
-          onClick={() => {
-            moveMonth(1);
+          onClick={(event) => {
+            moveMonth(1, event.currentTarget);
           }}
           size="sm"
         >
@@ -478,29 +496,40 @@ const CalendarPicker = ({
                     !weeks &&
                     chosen !== undefined &&
                     compareDays(day, chosen) === 0;
+                  const inWeek =
+                    weeks &&
+                    chosen !== undefined &&
+                    formatWeek(day) === formatWeek(chosen);
                   return (
                     <td key={formatDate(day)}>
                       <button
                         aria-current={
                           compareDays(day, today) === 0 ? "date" : undefined
                         }
+                        // Not `disabled`, which takes no focus and would stop
+                        // the arrow keys at the limits.
+                        aria-disabled={!isWithin(day, min, max)}
                         aria-label={`${monthName(day.year, day.month, "long")} ${day.day}, ${day.year}`}
-                        aria-pressed={isChosen}
+                        aria-pressed={isChosen || inWeek}
                         className={dayStyles}
                         data-chosen={isChosen ? "" : undefined}
                         data-outside={
                           day.month === cursor.month ? undefined : ""
                         }
-                        disabled={!isWithin(day, min, max)}
                         onClick={() => {
-                          setCursor(day);
-                          choose(day);
+                          if (isWithin(day, min, max)) {
+                            byButton.current = false;
+                            setCursor(day);
+                            choose(day);
+                          }
                         }}
                         onKeyDown={onKeyDown}
                         ref={(cell) => {
                           if (atCursor && cell !== null) {
                             cursorCell.current = cell;
-                            focus?.(cell);
+                            if (!byButton.current) {
+                              focus?.(cell);
+                            }
                           }
                         }}
                         tabIndex={atCursor ? 0 : -1}
@@ -554,18 +583,43 @@ const CalendarPicker = ({
 
 // ---- Month --------------------------------------------------------------
 
+/**
+ * The month to open at: `wanted`, or the nearest inside the limits, since a
+ * disabled month takes no focus.
+ */
+const startMonth = (
+  wanted: Day,
+  min: Day | undefined,
+  max: Day | undefined,
+): Day => {
+  if (min !== undefined && compareDays(wanted, min) < 0) {
+    return min;
+  } else if (max !== undefined && compareDays(wanted, max) > 0) {
+    return max;
+  } else {
+    return wanted;
+  }
+};
+
 const MonthPicker = ({ focus, request, today }: PartProps & { today: Day }) => {
   const picked = parseMonth(request.value);
   const min = parseMonth(request.min);
   const max = parseMonth(request.max);
-  const [year, setYear] = useState((picked ?? today).year);
+  const start = startMonth(picked ?? { ...today, day: 1 }, min, max);
+  const [year, setYear] = useState(start.year);
+  const turnYear = (by: number, button: HTMLButtonElement) => {
+    focus?.(button);
+    setYear(year + by);
+  };
+  // Only the first focus: the year's buttons keep the keyboard as they turn it.
+  const opened = useRef(false);
   return (
     <div className={columnStyles}>
       <header className={monthHeaderStyles}>
         <IconButton
           label="Previous year"
-          onClick={() => {
-            setYear(year - 1);
+          onClick={(event) => {
+            turnYear(-1, event.currentTarget);
           }}
           size="sm"
         >
@@ -576,8 +630,8 @@ const MonthPicker = ({ focus, request, today }: PartProps & { today: Day }) => {
         </h2>
         <IconButton
           label="Next year"
-          onClick={() => {
-            setYear(year + 1);
+          onClick={(event) => {
+            turnYear(1, event.currentTarget);
           }}
           size="sm"
         >
@@ -589,11 +643,7 @@ const MonthPicker = ({ focus, request, today }: PartProps & { today: Day }) => {
           const month = { day: 1, month: index + 1, year };
           const isChosen =
             picked !== undefined && compareDays(month, picked) === 0;
-          const atStart =
-            isChosen ||
-            (picked === undefined &&
-              index + 1 === today.month &&
-              year === today.year);
+          const atStart = compareDays(month, start) === 0;
           return (
             <button
               aria-pressed={isChosen}
@@ -604,7 +654,12 @@ const MonthPicker = ({ focus, request, today }: PartProps & { today: Day }) => {
               onClick={() => {
                 request.choose(formatMonth(month));
               }}
-              ref={atStart ? focus : undefined}
+              ref={(cell) => {
+                if (atStart && cell !== null && !opened.current) {
+                  opened.current = true;
+                  focus?.(cell);
+                }
+              }}
               type="button"
             >
               {monthName(year, index + 1, "short")}
@@ -680,7 +735,7 @@ const TimeColumn = ({
   values: number[];
 }) => (
   <div aria-label={label} className={timeColumnStyles} role="listbox">
-    {values.map((entry) => (
+    {values.map((entry, index) => (
       <button
         aria-selected={entry === value}
         className={dayStyles}
@@ -689,6 +744,25 @@ const TimeColumn = ({
         onClick={() => {
           onPick(entry);
         }}
+        onKeyDown={(event: KeyboardEvent<HTMLButtonElement>) => {
+          const last = values.length - 1;
+          const moves: Record<string, number> = {
+            ArrowDown: Math.min(index + 1, last),
+            ArrowUp: Math.max(index - 1, 0),
+            End: last,
+            Home: 0,
+          };
+          const to = moves[event.key];
+          const picked = to === undefined ? undefined : values[to];
+          if (to !== undefined && picked !== undefined) {
+            event.preventDefault();
+            onPick(picked);
+            const cell = event.currentTarget.parentElement?.children[to];
+            if (cell instanceof HTMLElement) {
+              cell.focus({ preventScroll: true });
+            }
+          }
+        }}
         ref={(cell) => {
           if (entry === value && cell !== null) {
             cell.scrollIntoView?.({ block: "center" });
@@ -696,6 +770,10 @@ const TimeColumn = ({
           }
         }}
         role="option"
+        // One Tab stop: the picked time, or the first when `step` skips it.
+        tabIndex={
+          entry === value || (index === 0 && !values.includes(value)) ? 0 : -1
+        }
         type="button"
       >
         {String(entry).padStart(2, "0")}

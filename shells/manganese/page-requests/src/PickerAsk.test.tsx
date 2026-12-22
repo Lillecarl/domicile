@@ -90,7 +90,28 @@ describe("PickerAsk", () => {
       expect(screen.getByRole("heading").textContent).toBe("December 2026");
       expect(
         screen.getByRole("button", { name: "December 11, 2026" }),
-      ).toHaveProperty("disabled", true);
+      ).toHaveAttribute("aria-disabled", "true");
+      await userEvent.click(
+        screen.getByRole("button", { name: "December 11, 2026" }),
+      );
+      expect(answers).toStrictEqual([]);
+    });
+
+    // A disabled button takes no focus, so the arrow keys would stop there.
+    it("walks past the limits without picking outside them", async () => {
+      const answers: string[] = [];
+      open(
+        pickerFor(answers, "date", { max: "2026-11-06", value: "2026-11-06" }),
+      );
+      screen.getByRole("button", { name: "November 6, 2026" }).focus();
+
+      await userEvent.keyboard("{ArrowRight}{Enter}");
+      expect(
+        screen.getByRole("button", { name: "November 7, 2026" }),
+      ).toHaveFocus();
+      await userEvent.keyboard("{ArrowLeft}{Enter}");
+
+      expect(answers).toStrictEqual(["choose 2026-11-06"]);
     });
 
     it("picks today", async () => {
@@ -124,6 +145,73 @@ describe("PickerAsk", () => {
     expect(answers).toStrictEqual(["choose 2026-W46"]);
   });
 
+  it("says which days are in the picked week", () => {
+    open(pickerFor([], "week", { value: "2026-W45" }));
+
+    expect(
+      screen
+        .getAllByRole("button", { pressed: true })
+        .map((day) => day.textContent),
+    ).toStrictEqual(["2", "3", "4", "5", "6", "7", "8"]);
+  });
+
+  describe("the element it asks to focus", () => {
+    /** Opens `request` with a caller that focuses what it is given. */
+    const focused = (request: PickerRequest) => {
+      const given: (HTMLElement | null)[] = [];
+      const ref = (element: HTMLElement | null) => {
+        given.push(element);
+        element?.focus();
+      };
+      const { unmount } = render(
+        <PickerAsk ref={ref} request={request} today={TODAY} />,
+      );
+      return { given, unmount };
+    };
+
+    it.each([
+      "color",
+      "date",
+      "datetime-local",
+      "list",
+      "month",
+      "time",
+      "week",
+    ] as const)("is given up when a %s picker closes", (kind) => {
+      const { given, unmount } = focused(
+        pickerFor([], kind, { options: [{ label: "", value: "#ffffff" }] }),
+      );
+      expect(given.at(-1)).toBe(document.activeElement as HTMLElement);
+      expect(document.activeElement).not.toBe(document.body);
+
+      unmount();
+
+      expect(given.at(-1)).toBeNull();
+    });
+
+    it.each([
+      ["date", "Next month"],
+      ["date", "Previous month"],
+      ["month", "Next year"],
+      ["month", "Previous year"],
+    ] as const)("stays on a %s picker's %s", async (kind, name) => {
+      const { given } = focused(pickerFor([], kind));
+      const turn = screen.getByRole("button", { name });
+
+      await userEvent.click(turn);
+      await userEvent.click(turn);
+
+      expect(turn).toHaveFocus();
+      expect(given.at(-1)).toBe(turn);
+    });
+
+    it("is a month inside the limits", () => {
+      focused(pickerFor([], "month", { min: "2026-12" }));
+
+      expect(screen.getByRole("button", { name: "Dec" })).toHaveFocus();
+    });
+  });
+
   it("picks a month", async () => {
     const answers: string[] = [];
     open(pickerFor(answers, "month", { value: "2026-11" }));
@@ -149,6 +237,37 @@ describe("PickerAsk", () => {
     await userEvent.click(screen.getByRole("button", { name: "Done" }));
 
     expect(answers).toStrictEqual(["choose 14:30"]);
+  });
+
+  it("steps through a time's hours and minutes with the arrow keys", async () => {
+    const answers: string[] = [];
+    open(pickerFor(answers, "time", { step: "900", value: "09:00" }));
+    act(() => {
+      screen.getByRole("option", { name: "09" }).focus();
+    });
+
+    // Up from 09, then to the minutes, past their end.
+    await userEvent.keyboard("{ArrowUp}{Tab}{End}{ArrowDown}{ArrowUp}");
+    expect(screen.getByRole("option", { name: "30" })).toHaveFocus();
+    await userEvent.tab();
+    await userEvent.tab();
+    await userEvent.keyboard("{Enter}");
+
+    expect(answers).toStrictEqual(["choose 08:30"]);
+  });
+
+  // `step` can leave the value between two minutes.
+  it("reaches the minutes when none is picked", async () => {
+    open(pickerFor([], "time", { step: "900", value: "09:07" }));
+    act(() => {
+      screen.getByRole("option", { name: "09" }).focus();
+    });
+
+    await userEvent.tab();
+
+    expect(document.activeElement?.closest("[aria-label=Minute]")).not.toBe(
+      null,
+    );
   });
 
   it("picks a date and a time together", async () => {

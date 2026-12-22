@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, jest } from "bun:test";
 import {
   OnOneScreen,
   SCREEN,
@@ -7,7 +7,7 @@ import { UnlockRefusal } from "@domicile-desktop/sdk/system";
 import { DisplayProvider } from "@domicile-desktop/sdk-component-library/DisplayProvider";
 import { Popover } from "@domicile-desktop/sdk-component-library/Popover";
 import { Slider } from "@domicile-desktop/sdk-component-library/Slider";
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { PropsWithChildren } from "react";
 import { css } from "../styled-system/css";
@@ -101,6 +101,15 @@ describe("Lock", () => {
             "opacity {durations.slow} {easings.in}, transform {durations.springs.snappy} {easings.springs.snappy}",
         },
       }),
+    );
+  });
+
+  it("tells a screen reader the desktop behind it is off limits", () => {
+    lock();
+
+    expect(screen.getByRole("dialog", { name: "Locked" })).toHaveAttribute(
+      "aria-modal",
+      "true",
     );
   });
 
@@ -255,7 +264,7 @@ describe("Lock", () => {
 
       await userEvent.click(screen.getByRole("button", { name: "Brightness" }));
 
-      expect(container).toContainElement(screen.getByRole("dialog"));
+      expect(container).toContainElement(screen.getByText("Level"));
     });
   });
 
@@ -541,6 +550,48 @@ describe("Lock", () => {
       expect(screen.getByRole("alert").textContent).toBe(
         "Wrong passphrase. Try again in 5 s",
       );
+    });
+
+    it("says the wait once, not on every second of it", () => {
+      jest.useFakeTimers();
+      try {
+        let time = NOW;
+        const drawn = (refusals: number, retryAt: number) => (
+          <Lock
+            checking={false}
+            locked
+            now={() => time}
+            onUnlock={() => undefined}
+            refusals={refusals}
+            refused={{ refusal: UnlockRefusal.WrongPassphrase, retryAt }}
+            screen={SCREEN}
+          />
+        );
+        const { rerender } = render(drawn(4, NOW + 5000), {
+          wrapper: OnOneScreen,
+        });
+
+        time += 1000;
+        act(() => {
+          jest.advanceTimersByTime(1000);
+        });
+
+        expect(
+          screen.getByText("Wrong passphrase. Try again in 4 s"),
+        ).toHaveAttribute("aria-hidden", "true");
+        expect(screen.getByRole("alert").textContent).toBe(
+          "Wrong passphrase. Try again in 5 s",
+        );
+
+        // The next refusal is news.
+        rerender(drawn(5, time + 9000));
+
+        expect(screen.getByRole("alert").textContent).toBe(
+          "Wrong passphrase. Try again in 9 s",
+        );
+      } finally {
+        jest.useRealTimers();
+      }
     });
 
     it("says it came too soon, and is not offered until the wait ends", async () => {

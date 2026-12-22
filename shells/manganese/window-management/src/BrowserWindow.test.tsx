@@ -3399,6 +3399,23 @@ describe("BrowserWindow", () => {
       expect(view(container)).toHaveFocus();
     });
 
+    it("says the count as it changes", async () => {
+      const { container } = renderWindow();
+      findable(view(container));
+      guestPresses(view(container), { ctrlKey: true, key: "f" });
+      // The testing library knows no role for `<search>`.
+      const status = within(
+        findBox().closest("search") as HTMLElement,
+      ).getByRole("status");
+      expect(status.textContent).toBe("");
+
+      await userEvent.type(findBox(), "a");
+      expect(status.textContent).toBe("No matches");
+      finds(view(container), 3, 2);
+
+      expect(status.textContent).toBe("2 of 3 matches");
+    });
+
     it("stops from its close button", async () => {
       const { container } = renderWindow();
       const calls = findable(view(container));
@@ -4668,6 +4685,35 @@ describe("the address bar's controls and the page behind them", () => {
 
     expect(answers).toStrictEqual(["Gecko"]);
     expect(screen.queryByRole("option", { name: "Gecko" })).toBeNull();
+  });
+
+  // The page gets the keyboard back, not the picker that is gone.
+  it("gives the page the keyboard after its date picker closes", async () => {
+    const { element } = onDesk();
+    fireEvent(
+      element,
+      Object.assign(new Event(WEBVIEW_PICKER_EVENT, { cancelable: true }), {
+        anchorHeight: 20,
+        anchorWidth: 80,
+        anchorX: 10,
+        anchorY: 40,
+        cancel: () => undefined,
+        choose: () => undefined,
+        kind: "date",
+        labels: [],
+        max: "",
+        min: "",
+        options: [],
+        step: "",
+        value: "2026-11-06",
+      }),
+    );
+    const day = await screen.findByRole("button", { name: "November 6, 2026" });
+    expect(day).toHaveFocus();
+
+    await userEvent.click(day);
+
+    expect(element).toHaveFocus();
   });
 
   // The page can leave its site while the panel is open.

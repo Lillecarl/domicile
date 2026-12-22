@@ -7,6 +7,7 @@ import { useState } from "react";
 
 import { css } from "../styled-system/css";
 import { hstack } from "../styled-system/patterns";
+import type { FindResult } from "./useFindResult";
 import { useFindResult } from "./useFindResult";
 
 /** The accessible name of the bar and its box. */
@@ -81,7 +82,7 @@ export const FindBar = ({ onClose, onFind, ref, view }: Props) => {
         spellCheck={false}
         suffixIcon={
           text === "" ? undefined : (
-            <span className={countStyles}>
+            <span aria-hidden className={countStyles}>
               {`${found.activeMatch.toString()}/${found.matches.toString()}`}
             </span>
           )
@@ -89,6 +90,10 @@ export const FindBar = ({ onClose, onFind, ref, view }: Props) => {
         type="search"
         value={text}
       />
+      {/* Always mounted: a screen reader misses a status that arrives full. */}
+      <span className={statusStyles} role="status">
+        {countWords(text, found)}
+      </span>
       <Button
         disabled={nothingToStep}
         label="Previous match"
@@ -125,6 +130,22 @@ export const FindBar = ({ onClose, onFind, ref, view }: Props) => {
     </search>
   );
 };
+
+/** The count in words, for a screen reader. */
+const countWords = (
+  text: string,
+  { activeMatch, matches }: FindResult,
+): string => {
+  if (text === "") {
+    return "";
+  } else {
+    return matches === 0
+      ? "No matches"
+      : `${activeMatch.toString()} of ${matches.toString()} matches`;
+  }
+};
+
+const statusStyles = css({ srOnly: true });
 
 // In the page's top inline-end corner, as in Chrome, styled like the zoom
 // indicator.

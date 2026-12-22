@@ -23,4 +23,19 @@ describe("PageModal", () => {
       }),
     );
   });
+
+  // Screen readers hide everything outside an `aria-modal` dialog, and only
+  // the page waits on this one.
+  it("does not claim the whole desktop", () => {
+    render(
+      <PageModal
+        footer={undefined}
+        onDismiss={() => undefined}
+        onSubmit={() => undefined}
+        title="Leave site?"
+      />,
+    );
+
+    expect(screen.getByRole("alertdialog")).not.toHaveAttribute("aria-modal");
+  });
 });

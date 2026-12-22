@@ -199,6 +199,9 @@ Every change to Domicile passes an automatic security gate that refuses code rea
 - After you edit a stylesheet, font or image that your config's CSS names, the desktop runs your change at the next start, instead of keeping the old build.
 - If the browser crashes as the desktop starts, the desktop comes back instead of staying black.
 - If the browser crashes and its restart fails too, the desktop starts the browser again instead of restarting itself and closing your apps.
+- After you pick a date or time on a page, typing goes to the page again.
+- In a page's time picker, the arrow keys, Home and End change the hour and minute, and Tab goes straight to the next column.
+- Screen readers hear how many matches a page search has, and a locked desktop's wait once instead of every second.
 - `domicile logs` no longer fills with two harmless engine messages, one of them logged many times a second during video calls.
 - `domicile logs` no longer shows a few more harmless engine messages, such as a site whose secure connection failed.
 - `domicile logs` no longer shows an error when you cancel a screenshot, or when your computer has no Wi-Fi Direct for casting.

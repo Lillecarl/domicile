@@ -24,7 +24,8 @@ type Props = {
 /**
  * A question over the page it is about, as Chrome's tab-modal dialogs are:
  * the rest of the desktop stays usable. Styled as the library's `ModalDialog`
- * popup. Enter submits and Escape dismisses.
+ * popup. Enter submits and Escape dismisses. Not `aria-modal`, which would
+ * hide the rest of the desktop from a screen reader.
  *
  * Takes no focus itself: the caller focuses an element in it as its own focus
  * rules allow.
@@ -46,7 +47,6 @@ export const PageModal = ({
       <form
         aria-describedby={message === undefined ? undefined : messageId}
         aria-labelledby={titleId}
-        aria-modal="true"
         className={popupStyles}
         onKeyDown={(event: KeyboardEvent) => {
           if (event.key === "Escape") {

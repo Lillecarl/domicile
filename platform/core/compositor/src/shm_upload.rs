@@ -270,7 +270,7 @@ pub(crate) mod tests {
     use smithay::backend::renderer::{Bind as _, ExportMem as _, ImportMem as _, Offscreen as _};
     use smithay::utils::{Buffer, Rectangle, Size};
 
-    use crate::dmabuf_import::headless_renderer;
+    use crate::dmabuf_import::test_renderer;
 
     use super::copy;
 
@@ -332,7 +332,7 @@ pub(crate) mod tests {
 
     #[test]
     fn the_buffer_holds_the_clients_pixels_the_right_way_up() {
-        let (mut renderer, _) = headless_renderer().expect("EGL: llvmpipe will do");
+        let mut renderer = test_renderer();
         let size = Size::from((2, 2));
         let texture = renderer
             .import_memory(&CORNERS, Fourcc::Argb8888, size, false)
@@ -349,7 +349,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_partial_copy_draws_its_area_and_keeps_the_rest() {
-        let (mut renderer, _) = headless_renderer().expect("EGL: llvmpipe will do");
+        let mut renderer = test_renderer();
         let size = Size::from((2, 2));
         let previous = renderer
             .import_memory(&CORNERS, Fourcc::Argb8888, size, false)
@@ -392,7 +392,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_10_bit_frame_keeps_its_10_bits() {
-        let (mut renderer, _) = headless_renderer().expect("EGL: llvmpipe will do");
+        let mut renderer = test_renderer();
         let size = Size::from((2, 2));
         let bytes: Vec<u8> = TEN_BIT
             .iter()
@@ -413,7 +413,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_frame_without_alpha_copied_into_its_alpha_twin_is_opaque() {
-        let (mut renderer, _) = headless_renderer().expect("EGL: llvmpipe will do");
+        let mut renderer = test_renderer();
         let size = Size::from((1, 1));
         // #3366CC in 10 bits, its padding zero as clients leave it.
         let pixel: u32 = (819 << 20) | (409 << 10) | 205;

@@ -88,7 +88,7 @@ mod tests {
     use crate::buffer_transform::Sampled;
     use crate::casting::gpu::{Layer, Snapshot};
     use crate::casting::negotiation::Pixel;
-    use crate::dmabuf_import::headless_renderer;
+    use crate::dmabuf_import::test_renderer;
 
     /// A 2x1 frame in `Argb8888` byte order: blue 1 on the left, 2 on the
     /// right.
@@ -124,7 +124,7 @@ mod tests {
 
     #[test]
     fn a_turned_frame_on_the_gpu_is_painted_upright() {
-        let (mut renderer, _) = headless_renderer().expect("EGL: llvmpipe will do");
+        let mut renderer = test_renderer();
         let snapshot = Snapshot::Texture(
             renderer
                 .import_memory(&SIDE_BY_SIDE, Fourcc::Argb8888, Size::from((2, 1)), false)
@@ -148,7 +148,7 @@ mod tests {
     /// second scaled down by half, is drawn together.
     #[test]
     fn layers_on_the_cpu_and_the_gpu_are_painted_side_by_side() {
-        let (mut renderer, _) = headless_renderer().expect("EGL: llvmpipe will do");
+        let mut renderer = test_renderer();
         let cpu = Snapshot::Pixels {
             bytes: SIDE_BY_SIDE.to_vec(),
             stride: 8,
@@ -189,7 +189,7 @@ mod tests {
     /// A subsurface's clear pixels show the window under them.
     #[test]
     fn layers_over_each_other_are_blended() {
-        let (mut renderer, _) = headless_renderer().expect("EGL: llvmpipe will do");
+        let mut renderer = test_renderer();
         let pixels = |bytes: [u8; 8]| Snapshot::Pixels {
             bytes: bytes.to_vec(),
             stride: 8,

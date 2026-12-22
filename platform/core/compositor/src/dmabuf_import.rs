@@ -87,6 +87,30 @@ pub fn headless_renderer() -> Result<(GlesRenderer, DmabufImporter), ImportError
     Ok((renderer, DmabufImporter { main_device, node }))
 }
 
+/// A renderer for a test, on a display that stays open until the process ends.
+///
+/// Smithay shares one display between every renderer on a device, and panics
+/// when one thread opens it while another closes it. The compositor opens it
+/// once; tests do so on many threads.
+#[cfg(test)]
+pub fn test_renderer() -> GlesRenderer {
+    keep_display_open();
+    let (renderer, _) = headless_renderer().expect("EGL: llvmpipe will do");
+    renderer
+}
+
+/// Opens the display tests render on, for the rest of the process.
+#[cfg(test)]
+fn keep_display_open() {
+    use std::sync::LazyLock;
+
+    static DISPLAY: LazyLock<EGLDisplay> = LazyLock::new(|| {
+        let (renderer, _) = headless_renderer().expect("EGL: llvmpipe will do");
+        renderer.egl_context().display().clone()
+    });
+    LazyLock::force(&DISPLAY);
+}
+
 /// An EGL display over libgbm on a render node in `dir`, with that node and its
 /// device number, or a surfaceless one with neither when no node has GBM.
 ///
@@ -271,9 +295,11 @@ mod tests {
 
     use smithay::backend::allocator::dmabuf::{Dmabuf, DmabufFlags};
     use smithay::backend::allocator::{Format, Fourcc, Modifier};
+    use smithay::backend::egl::{EGLDevice, EGLDisplay};
 
     use super::{
-        advertisable, gbm_or_surfaceless_display, headless_renderer, render_nodes, DmabufImporter,
+        advertisable, gbm_or_surfaceless_display, keep_display_open, render_nodes, test_renderer,
+        DmabufImporter,
     };
 
     fn format(code: Fourcc) -> Format {
@@ -333,6 +359,8 @@ mod tests {
     fn no_gbm_render_node_falls_back_to_surfaceless_egl() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("renderD128"), "").unwrap();
+        // Without EGL devices, the kept display is this one.
+        keep_display_open();
 
         let (_display, node, main_device) = gbm_or_surfaceless_display(dir.path()).unwrap();
 
@@ -388,7 +416,7 @@ mod tests {
     // would keep every buffer a client ever made.
     #[test]
     fn a_destroyed_buffer_is_let_go_by_the_next_import() {
-        let (mut renderer, _) = headless_renderer().expect("EGL: llvmpipe will do");
+        let mut renderer = test_renderer();
         let destroyed = dmabuf(c"domicile-destroyed-buffer");
         assert!(DmabufImporter::accepts(&mut renderer, &destroyed));
         drop(destroyed);
@@ -399,5 +427,25 @@ mod tests {
         ));
 
         assert_eq!(holds_on("domicile-destroyed-buffer"), 0);
+    }
+
+    #[test]
+    fn a_kept_display_opens_and_closes_on_many_threads_at_once() {
+        keep_display_open();
+
+        std::thread::scope(|scope| {
+            for _ in 0..4 {
+                scope.spawn(|| {
+                    for _ in 0..2000 {
+                        let device = EGLDevice::enumerate()
+                            .expect("EGL lists devices")
+                            .next()
+                            .expect("llvmpipe is a device");
+                        // SAFETY: the device comes from EGL's own enumeration.
+                        unsafe { EGLDisplay::new(device) }.expect("the display opens");
+                    }
+                });
+            }
+        });
     }
 }

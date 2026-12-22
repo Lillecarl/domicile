@@ -338,7 +338,7 @@ mod tests {
 
     use super::*;
     use crate::casting::cursor::arrow;
-    use crate::dmabuf_import::headless_renderer;
+    use crate::dmabuf_import::test_renderer;
 
     /// Four opaque pixels in `Argb8888` byte order, one color per corner, so
     /// a flip on either axis changes the result.
@@ -410,7 +410,7 @@ mod tests {
 
     #[test]
     fn a_texture_reads_back_the_right_way_up() {
-        let (mut renderer, _) = headless_renderer().expect("EGL: llvmpipe will do");
+        let mut renderer = test_renderer();
         let texture = renderer
             .import_memory(&CORNERS, Fourcc::Argb8888, Size::from((2, 2)), false)
             .expect("the pixels import");
@@ -425,7 +425,7 @@ mod tests {
     /// `GL_TEXTURE_EXTERNAL_OES` cannot, still reads back.
     #[test]
     fn a_texture_that_cannot_be_drawn_into_reads_back() {
-        let (mut renderer, _) = headless_renderer().expect("EGL: llvmpipe will do");
+        let mut renderer = test_renderer();
         // Luminance is not color-renderable in GLES.
         let id = renderer
             .with_context(|gl| {
@@ -468,7 +468,7 @@ mod tests {
     /// top row is the buffer's right column.
     #[test]
     fn a_turned_frame_is_drawn_upright() {
-        let (mut renderer, _) = headless_renderer().expect("EGL: llvmpipe will do");
+        let mut renderer = test_renderer();
         let snapshot = Snapshot::Pixels {
             bytes: CORNERS.to_vec(),
             stride: 8,
@@ -503,7 +503,7 @@ mod tests {
     /// where they are placed.
     #[test]
     fn a_layer_and_the_arrow_away_from_the_corner_are_drawn() {
-        let (mut renderer, _) = headless_renderer().expect("EGL: llvmpipe will do");
+        let mut renderer = test_renderer();
         let snapshot = Snapshot::Pixels {
             bytes: CORNERS.to_vec(),
             stride: 8,

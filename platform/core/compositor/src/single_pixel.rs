@@ -53,7 +53,7 @@ mod tests {
     use smithay::backend::allocator::Fourcc;
     use smithay::utils::Size;
 
-    use crate::dmabuf_import::headless_renderer;
+    use crate::dmabuf_import::test_renderer;
     use crate::shm_upload::tests::copied_back;
 
     use super::SinglePixel;
@@ -67,7 +67,7 @@ mod tests {
 
     #[test]
     fn a_translucent_color_reaches_the_gpu_buffer_as_it_is() {
-        let (mut renderer, _) = headless_renderer().expect("EGL: llvmpipe will do");
+        let mut renderer = test_renderer();
         // Premultiplied: half-transparent orange.
         let pixel = SinglePixel::from_rgba([0x80, 0x40, 0x00, 0x80]);
         let texture = pixel.import(&mut renderer).expect("the pixel imports");

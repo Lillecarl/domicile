@@ -14,10 +14,10 @@ const deploys = (branch: string) => {
   );
 };
 
-test("Vercel deploys site and no other branch", () => {
+test("Vercel deploys site, main (for /work) and no other branch", () => {
   expect(deploys("site")).toBe(true);
+  expect(deploys("main")).toBe(true);
   for (const branch of [
-    "main",
     "release",
     "stable",
     "claude/project-thread-cvi1pk",

@@ -156,7 +156,7 @@ const linkOf = async (
   );
 
 /** `Properties.GetAll` on one of wpa_supplicant's objects, parsed. */
-const properties = propertiesOn(SERVICE);
+const properties = propertiesOn({ destination: SERVICE });
 
 const rootSchema = z.object({ Interfaces: variant(z.array(z.string())) });
 

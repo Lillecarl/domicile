@@ -10,6 +10,10 @@
       "https://json-schema.org/draft/2020-12/schema": {
         "kind": "not-fetched",
         "why": "The $schema id of the JSON Schemas the control protocol and config publish. Never fetched."
+      },
+      "https://specifications.freedesktop.org/desktop-entry-spec/latest": {
+        "kind": "not-fetched",
+        "why": "A link in a type's description, in the control protocol's published schema. Never fetched."
       }
     },
     "layer": "platform"

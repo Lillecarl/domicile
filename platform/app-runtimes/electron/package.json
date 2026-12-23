@@ -354,14 +354,14 @@
           "src/electron/utility-process.ts": 1,
           "src/host-hand-offs.node-test.ts": 1,
           "src/host-node-args.node-test.ts": 1,
-          "src/run-app.ts": 1
+          "src/run-app.ts": 3
         },
-        "why": "Always this runtime's own executable (process.execPath: the engine's program, Node only with ELECTRON_RUN_AS_NODE, which each start here adds), started with the host's --import options as host-node-args.ts copied them at start (the sandbox's loader), never a program the app picks: src/run-app.ts starts the runtime again on relaunch; src/desktop.ts runs two of this package's own scripts, choose-file.ts (the file-chooser portal) and safe-storage-password.ts (the app's safeStorage password from the Secret Service); src/electron/utility-process.ts runs an app's utility-process script in it, as Electron does. A utility process also gets the execArgv the app passes to utilityProcess.fork, after the host's. host-hand-offs.ts serves the app Node's child_process (all of it, as the app has it on Electron) with a fork whose child gets ELECTRON_RUN_AS_NODE, as Electron's does (its execPath and execArgv are the app's to pass, as in Node). host-node-args.node-test.ts and host-hand-offs.node-test.ts start Node, and the latter forks a shell script standing in for it."
+        "why": "Always this runtime's own executable (process.execPath: the engine's program, Node only with ELECTRON_RUN_AS_NODE, which each start here adds), started with the host's --import options as host-node-args.ts copied them at start (the sandbox's loader), never a program the app picks: src/run-app.ts starts the runtime again on relaunch, and hands desktop.ts's command runner to the clipboard, shell and app modules, which run only the programs listed here by name; src/desktop.ts runs two of this package's own scripts, choose-file.ts (the file-chooser portal) and safe-storage-password.ts (the app's safeStorage password from the Secret Service); src/electron/utility-process.ts runs an app's utility-process script in it, as Electron does. A utility process also gets the execArgv the app passes to utilityProcess.fork, after the host's. host-hand-offs.ts serves the app Node's child_process (all of it, as the app has it on Electron) with a fork whose child gets ELECTRON_RUN_AS_NODE, as Electron's does (its execPath and execArgv are the app's to pass, as in Node). host-node-args.node-test.ts and host-hand-offs.node-test.ts start Node, and the latter forks a shell script standing in for it."
       },
       "domicile": {
         "files": {
           "src/desktop.ts": 3,
-          "src/run-app.ts": 1
+          "src/run-app.ts": 3
         },
         "why": "Asks the desktop to open links, inhibit idle and report displays, through the domicile command."
       },

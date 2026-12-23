@@ -36,6 +36,33 @@ fn f() {
     ]);
   });
 
+  it("counts a call to a function of ours that starts what it is given", () => {
+    expect(
+      read(`use crate::spawning::spawn_client as go;
+fn spawn_client(c: &[String]) { client_command(c); }
+fn f() {
+    go(&c);
+    crate::spawning::start_client(&c);
+    let s = held_command;
+    hub.send(ClientRequest::Spawn { command });
+    Spawn { args, program };
+    engine.program = "curl".into();
+    match r { ClientRequest::Spawn { command } => 1, Readout::Spawn { .. } => 2 };
+    Readout::Spawn { argv };
+    domicile_launch::compositor_socket::launch(&s, &c);
+    inhibit_idle(&c);
+    let r = trace::record(p, c, f);
+    s.send(&ChromeMessage::Exec { command });
+    ask(&Request::Launch { command });
+    launches.launched(pid, &c);
+    select! { _ = x => { start_client(&c) } };
+}`),
+    ).toEqual([
+      "native use crate::spawning::spawn_client as go;",
+      ...Array.from({ length: 14 }, () => "programs {}"),
+    ]);
+  });
+
   it("reads glib's and gio's environment and programs, re-exported too", () => {
     expect(
       read(`use gstreamer as gst;
@@ -48,7 +75,14 @@ fn f() {
     glib::spawn_future_local(async {});
     crate::spawning::spawn_client(c);
 }`),
-    ).toEqual(["env HOME", "env {}", "env {}", "programs {}", "programs {}"]);
+    ).toEqual([
+      "env HOME",
+      "env {}",
+      "env {}",
+      "programs {}",
+      "programs {}",
+      "programs {}",
+    ]);
   });
 
   it("reads a GStreamer pipeline or element made by name as native code", () => {
@@ -1209,5 +1243,121 @@ fn f() { ::test_client::run(); m!(test_client); }`,
     expect(read("tests/bin/a.rs", "fn main() { test_client::run(); }")).toEqual(
       [],
     );
+  });
+});
+
+describe("D-Bus", () => {
+  it("names a service that starts programs, wherever its name is written", () => {
+    expect(
+      read(`const SYSTEMD: &str = "org.freedesktop.systemd1";
+#[zbus::proxy(default_service = "org.freedesktop.systemd1", interface = "x.Y")]
+trait Manager {}
+fn f(bus: &zbus::Connection) {
+    bus.call_method(Some(SYSTEMD), "/x", Some("org.freedesktop.systemd1.Manager"), "StartUnit", &());
+    let _ = "org.freedesktop.portal.Desktop";
+}`),
+    ).toEqual([
+      "programs org.freedesktop.systemd1",
+      "programs org.freedesktop.systemd1",
+    ]);
+    expect(
+      read(
+        `fn f() { m!("org.freedesktop.${BACKSLASH}u{73}ystemd1"); let _ = "org.freedesktop.Flatpak"; }`,
+      ),
+    ).toEqual([
+      "programs org.freedesktop.systemd1",
+      "programs org.freedesktop.Flatpak",
+    ]);
+  });
+
+  it("reads a call to a service the file doesn't pin as any program", () => {
+    for (const call of [
+      'bus.call_method(Some(name), "/x", Some("a.B"), "M", &())',
+      'bus.call_method(name, "/x", Some("a.B"), "M", &())',
+      'bus.call_method(Some(concat!("org.", "x")), "/x", Some("a.B"), "M", &())',
+      'bus.call_method(Some(":1.1"), "/x", Some("a.B"), "M", &())',
+      'zbus::Connection::call_method(&bus, Some(name), "/x", Some("a.B"), "M", &())',
+      'zbus::Proxy::new(&bus, name, "/x", "a.B")',
+      'zbus::Proxy::new_owned(bus, name, "/x", "a.B")',
+      'zbus::blocking::Proxy::new(&bus, name, "/x", "a.B")',
+      'ManagerProxy::new(&bus, name, "/x")',
+      "ManagerProxy::builder(&bus).destination(name)",
+      "ManagerProxy::builder(&bus).destination::<&str>(name)",
+      'bus.call_method::<_, _, _, _, ()>(Some(name), "/x", Some("a.B"), "M", &())',
+      'zbus::Message::method_call("/x", "M").unwrap().destination(name)',
+    ]) {
+      expect(read(`fn f(name: &str) { ${call}; }`)).toEqual([
+        "programs D-Bus {}",
+      ]);
+    }
+  });
+
+  it("reads a proxy given a name of its own as one for any service", () => {
+    for (const item of [
+      '#[zbus::proxy(async_name = "Manager", interface = "a.B")] trait M {}',
+      '#[cfg_attr(all(), proxy(async_name = r#"Manager"#))] trait M {}',
+      '#[proxy(async_name /* c */ = /* d */ "Manager")] trait M {}',
+      "type Manager = Same<other::ManagerProxy<'static>>;",
+      "macro_rules! t { ($p:ty) => { type Units = $p; } }",
+      "impl<'a> ManagerProxy<'a> { fn to(c: C, n: String) -> Self { Self::new(c, n, p) } }",
+      "fn f() { let make = zbus::Proxy::new; make(c, n, p, i); }",
+      "type Manager<'a> = other::ManagerProxy<'a>;",
+      "use other::ManagerProxy as Manager;",
+    ]) {
+      expect(read(item)).toEqual(["programs D-Bus {}"]);
+    }
+    expect(read('fn f() { let async_name = "x"; }')).toEqual([]);
+  });
+
+  it("names the service zbus gives a proxy trait by the trait's name", () => {
+    expect(
+      read("#[zbus::proxy(assume_defaults = true)] trait PackageKit {}"),
+    ).toEqual(["programs org.freedesktop.PackageKit"]);
+  });
+
+  it("counts zbus's own method that sets what services start with", () => {
+    expect(
+      read(
+        "fn f(b: &zbus::fdo::DBusProxy) { b.update_activation_environment(v); }",
+      ),
+    ).toEqual(["programs UpdateActivationEnvironment"]);
+  });
+
+  it("passes a call to a pinned service, to none, or on a proxy", () => {
+    expect(
+      read(`const NM: &str = "org.freedesktop.NetworkManager";
+fn f(bus: &zbus::Connection, path: &str) {
+    bus.call_method(Some(NM), path, Some("a.B"), "M", &());
+    bus.call_method(None::<&str>, path, Some("a.B"), "M", &());
+    bus.call_method(None::<()>, path, None, "M", &());
+    proxy.call_method("M", &(path,));
+    zbus::Proxy::new(bus, "org.freedesktop.UPower", path, "a.B");
+    zbus::Proxy::new(bus, NM, path, "a.B");
+    zbus::fdo::DBusProxy::new(bus);
+    AProxy::builder(bus).destination(NM);
+}`),
+    ).toEqual([]);
+  });
+
+  it("reads a bus by its address as the network, unless it is a unix socket", () => {
+    expect(
+      read(`use zbus::connection::Builder;
+fn f(at: &str) {
+    zbus::connection::Builder::address("tcp:host=a.example,port=1");
+    Builder::address(at);
+    zbus::blocking::connection::Builder::address("unix:path=/run/x");
+    Builder::address(std::format!("unix:{at}").as_str());
+    Builder::address(format!("unix:{at}").as_str());
+    Builder::address(std::format!("{at}").as_str());
+}`),
+    ).toEqual([
+      "network",
+      "network",
+      "programs {}",
+      "network",
+      "programs {}",
+      "network",
+      "programs {}",
+    ]);
   });
 });

@@ -199,13 +199,17 @@
         "files": {
           "src/bin/domicile-xdg-email.rs": 1,
           "src/bin/domicile-xdg-open.rs": 1,
-          "src/bin/domicile.rs": 16,
+          "src/bin/domicile.rs": 24,
+          "src/cli.rs": 1,
           "src/components.rs": 1,
+          "src/compositor_socket.rs": 1,
           "src/electron_wrapper.rs": 6,
-          "src/idle_inhibit.rs": 1,
-          "src/supervise.rs": 2
+          "src/idle_inhibit.rs": 2,
+          "src/spawn.rs": 2,
+          "src/supervise.rs": 2,
+          "src/trace.rs": 2
         },
-        "why": "Programs named at run time, each from where the desktop's own setup says: the services and recorder the user's config names (domicile.rs's service and recorder, supervise.rs); the builder, Electron host and perfetto from components.rs's installed paths or their overrides (domicile.rs's builder runs and Electron host); the domicile command beside its own executable, for links, agents and MCP (domicile-xdg-open.rs, domicile-xdg-email.rs, components.rs, domicile.rs's agent and MCP runs); an Electron app's own command when it can't run on the engine, and the app's wrappers it follows (domicile.rs's fallback, electron_wrapper.rs); and the program a screen-awake hold runs (idle_inhibit.rs). Each start's environment comes from the user's config and the session (domicile.rs's envs, supervise.rs), and electron_wrapper.rs sets BASH_ENV, DOMICILE_ELECTRON_LAUNCH and DOMICILE_ELECTRON_RECORDER so an app's bash wrapper reports what it would run."
+        "why": "Programs named at run time, each from where the desktop's own setup says: the services and recorder the user's config names (domicile.rs's service and recorder, supervise.rs); the builder, Electron host and perfetto from components.rs's installed paths or their overrides (domicile.rs's builder runs and Electron host); the domicile command beside its own executable, for links, agents and MCP (domicile-xdg-open.rs, domicile-xdg-email.rs, components.rs, domicile.rs's agent and MCP runs); an Electron app's own command when it can't run on the engine, and the app's wrappers it follows (domicile.rs's fallback, electron_wrapper.rs); and the program a screen-awake hold runs (idle_inhibit.rs). Each start's environment comes from the user's config and the session (domicile.rs's envs, supervise.rs), and electron_wrapper.rs sets BASH_ENV, DOMICILE_ELECTRON_LAUNCH and DOMICILE_ELECTRON_RECORDER so an app's bash wrapper reports what it would run. spawn.rs names the engine and the compositor, and trace.rs perfetto's two programs, each by its installed path, for supervise.rs to start. cli.rs, domicile.rs and compositor_socket.rs pass on the command to run: what domicile exec or inhibit-idle was given, the app domicile open found for a file, and what an agent asks to launch."
       },
       "curl": {
         "files": {
@@ -226,11 +230,24 @@
         },
         "why": "Logs out (loginctl terminate-session with this login session) once the user says yes in the desktop's dialog."
       },
+      "org.freedesktop.systemd1": {
+        "files": {
+          "src/bin/domicile.rs": 1,
+          "src/graphical_session.rs": 2
+        },
+        "why": "graphical_session.rs sets, unsets and puts back the desktop's variables in the user's systemd, and restarts the portal frontend's one unit by its fixed name. domicile.rs only asks whether it answers (Ping)."
+      },
       "systemctl": {
         "files": {
           "src/bin/domicile.rs": 1
         },
         "why": "Powers off or reboots (systemctl poweroff -i, systemctl reboot -i) once the user says yes in the desktop's dialog; -i because the user just chose it."
+      },
+      "UpdateActivationEnvironment": {
+        "files": {
+          "src/graphical_session.rs": 1
+        },
+        "why": "graphical_session.rs puts back the session bus's own earlier values of the desktop's variables when the desktop ends."
       }
     }
   },

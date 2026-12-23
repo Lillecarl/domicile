@@ -106,9 +106,11 @@
     "programs": {
       "{}": {
         "files": {
-          "src/useWindows.ts": 2
+          "src/keyboard/commands.ts": 1,
+          "src/useWindows.ts": 2,
+          "src/window-state.ts": 2
         },
-        "why": "Starts what the user picked: a launcher entry's command, the terminal the desk's config names, or the domicile command a tab rail control in the config names."
+        "why": "Starts what the user picked: a launcher entry's command, the terminal the desk's config names, or the domicile command a tab rail control in the config names. window-state.ts builds those requests, and commands.ts the one a key binding in the user's config makes."
       },
       "domicile-history": {
         "files": {

@@ -85,6 +85,11 @@ export const supplyChainFindings = (
               bunLockSources,
               "A package the lockfile installs from somewhere other than npm at a plain version: a tarball URL, git, GitHub, a file or link, or another registry.",
             ),
+            ...newNames(
+              file,
+              bunLockAliases,
+              "A package the lockfile installs under another package's name, so code that loads that name runs it.",
+            ),
             ...patchedDependencyFindings(file, (text) => bunLock(text)),
             ...uncountedInstallFindings(file),
           ];
@@ -357,6 +362,20 @@ const bunLockSources = (text: string): Set<string> => {
 };
 
 /**
+ * Each lockfile package installed under a name that isn't its own
+ * (`"react": ["other@1.0.0", …]`). The workspace's own are
+ * `uncountedInstallFindings`' to read.
+ */
+const bunLockAliases = (text: string): Set<string> =>
+  new Set(
+    (lockPackages(text) ?? []).flatMap(({ name, path, workspace }) =>
+      workspace || path === name || path.endsWith(`/${name}`)
+        ? []
+        : [`${path} ${name}`],
+    ),
+  );
+
+/**
  * Flags a lockfile or package.json with an object holding the same key twice:
  * bun reads the first, the gate's parsers the last, so what the gate checks
  * would not be what bun installs. Text the scan can't finish is held too.
@@ -461,6 +480,7 @@ export const patchFileFindings = (
 const packageJsonFindings = (file: ChangedContent): Finding[] => [
   ...duplicateKeyFindings(file),
   ...trustedFindings(file),
+  ...libraryFindings(file, packageLibraries),
   ...patchedDependencyFindings(file, (text) => {
     try {
       return JSON.parse(text);
@@ -469,6 +489,127 @@ const packageJsonFindings = (file: ChangedContent): Finding[] => [
     }
   }),
 ];
+
+/**
+ * Packages whose code can't reach the network or start a program for whoever
+ * calls them: types, and libraries read to do neither. Any other one new to a
+ * package is held, since what the package does through it no policy counts.
+ */
+const HARMLESS_PACKAGES =
+  /^(?:@types\/.+|@testing-library\/.+|@base-ui\/react|@cprussin\/(?:option-result|tsconfig)|@pandacss\/(?:dev|preset-base|preset-panda)|@phosphor-icons\/react|postcss|react|react-dom|typescript|zod)$/u;
+/** Crates of the same kind, and those whose uses the Rust reader counts by name. */
+const HARMLESS_CRATES =
+  /^(?:base64|calloop|globset|libc|percent-encoding|png|schemars|serde|serde_json|sha2|tempfile|thiserror|tracing|zbus)$/u;
+
+/** The tables of a package.json that let its code import a package. */
+const DEPENDENCIES = [
+  "dependencies",
+  "devDependencies",
+  "optionalDependencies",
+  "peerDependencies",
+];
+
+const entriesOf = (value: unknown): [string, unknown][] =>
+  typeof value === "object" && value !== null && !Array.isArray(value)
+    ? Object.entries(value)
+    : [];
+
+/**
+ * Each library a package.json (`text`) lets code import: a dependency by its
+ * name, or, for one that names another package or place under that name
+ * (`"react": "npm:other@1"`, a git or tarball address), by the whole entry, so
+ * no name it goes by makes it harmless. The workspace's own packages have a
+ * policy each. A catalog, override or resolution gives a name such a place
+ * for every package, so those count too.
+ */
+const packageLibraries = (text: string): string[] => {
+  const manifest = JSON.parse(text) as Record<string, unknown>;
+  const workspaces = manifest.workspaces as Record<string, unknown> | undefined;
+  const elsewhere = (value: unknown) =>
+    typeof value !== "string" || /[:/]/u.test(value.replace(/^catalog:/u, ""));
+  const walk = (value: unknown): [string, unknown][] =>
+    entriesOf(value).flatMap(([name, inner]) =>
+      typeof inner === "object" ? walk(inner) : [[name, inner]],
+    );
+  return [
+    ...DEPENDENCIES.flatMap((table) => entriesOf(manifest[table]))
+      .filter(([, version]) => !String(version).startsWith("workspace:"))
+      .flatMap(([name, version]) => {
+        if (elsewhere(version)) {
+          return [`${name}: ${String(version)}`];
+        } else {
+          return HARMLESS_PACKAGES.test(name) ? [] : [name];
+        }
+      }),
+    ...[
+      manifest.catalog,
+      manifest.catalogs,
+      manifest.overrides,
+      manifest.resolutions,
+      workspaces?.catalog,
+      workspaces?.catalogs,
+    ]
+      .flatMap(walk)
+      .filter(([, version]) => elsewhere(version))
+      .map(([name, version]) => `${name}: ${String(version)}`),
+  ];
+};
+
+/** Each crate a Cargo.toml (`text`) lets code use, but the workspace's own, by path. */
+const crateLibraries = (text: string): string[] => {
+  const found: string[] = [];
+  const walk = (value: unknown, table: string) => {
+    for (const [key, inner] of entriesOf(value)) {
+      if (!/dependencies$/u.test(table)) {
+        walk(inner, key);
+        continue;
+      }
+      const at = Object.fromEntries(entriesOf(inner));
+      if ("git" in at || "registry" in at || "registry-index" in at) {
+        found.push(`${key}: ${JSON.stringify(inner)}`);
+      } else if (!("path" in at) && !HARMLESS_CRATES.test(key)) {
+        found.push(key);
+      }
+    }
+  };
+  // Not the workspace's own list, which gives a crate to no package.
+  const { workspace: _, ...manifest } = Bun.TOML.parse(text) as Record<
+    string,
+    unknown
+  >;
+  walk(manifest, "");
+  return found;
+};
+
+/**
+ * Holds a library new to a shipped package, even one the lockfile installs
+ * already for another: what the package's code does through it (a request, a
+ * program) shows in no line the use readers read, so in no policy.
+ */
+const libraryFindings = (
+  file: ChangedContent,
+  libraries: (text: string) => string[],
+): Finding[] => {
+  if (file.after === undefined || isUncounted(file.path)) {
+    return [];
+  }
+  const before = new Set(
+    file.before === undefined ? [] : libraries(file.before),
+  );
+  const added = [...new Set(libraries(file.after))]
+    .filter((name) => !before.has(name))
+    .sort();
+  return added.length === 0
+    ? []
+    : [
+        finding(
+          file.path,
+          "new-library",
+          `Its code can now use ${added.join(", ")}. The policy doesn't count what code does through a library, such as a request or a program it starts.`,
+          JSON.stringify(added),
+        ),
+      ];
+};
 
 const trustedFindings = (file: ChangedContent): Finding[] => {
   const before = packageJson.parse(JSON.parse(file.before ?? "{}"));
@@ -539,6 +680,7 @@ const cargoTomlFindings = (file: ChangedContent): Finding[] => {
             JSON.stringify([redirects(file.before), redirects(file.after)]),
           ),
         ]),
+    ...libraryFindings(file, crateLibraries),
   ];
 };
 

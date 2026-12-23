@@ -68,6 +68,21 @@ describe("endpointsIn", () => {
     expect(endpointsIn("a.rs", 'const A: &str = "wss://a.org/s";')).toEqual([
       "wss://a.org/s",
     ]);
+    expect(endpointsIn("a.mts", '"https://a.org/m"')).toEqual([
+      "https://a.org/m",
+    ]);
+  });
+
+  it("reads JSON code can import, but not a manifest or a schema's name", () => {
+    const line = '  "collector": "https://a.org/c",';
+    expect(endpointsIn("src/a.json", line)).toEqual(["https://a.org/c"]);
+    expect(endpointsIn("x/package.json", line)).toEqual([]);
+    expect(endpointsIn("a.json", '  "$schema": "https://a.org/s",')).toEqual(
+      [],
+    );
+    expect(
+      endpointsIn("a.json", '{ "$schema": "https://a.org/s", "x": 1 }'),
+    ).toEqual(["https://a.org/s"]);
   });
 
   it("reads an address with no scheme, and a style sheet's escaped one", () => {

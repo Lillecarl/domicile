@@ -23,6 +23,8 @@ export const VERIFY: Readonly<Record<string, string>> = {
     "Check which package may now run scripts on install, and read what its install script does.",
   "new-dependency":
     "Check it is the package meant (exact name, publisher, repository), that it is maintained, and that the pull request needs it.",
+  "new-library":
+    "Check why the package needs it and what the library can do (requests, programs, files), then read every call the package makes to it: the policy doesn't count them.",
   "nix-fetch":
     "Check the URL's owner is the one meant, and that the hash pins what the description says.",
   "sensitive-path":

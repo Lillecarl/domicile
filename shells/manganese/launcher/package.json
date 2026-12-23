@@ -53,7 +53,13 @@
   "license": "MIT",
   "name": "@domicile-desktop/manganese-launcher",
   "policy": {
-    "layer": "manganese"
+    "layer": "manganese",
+    "network": {
+      "files": {
+        "src/app-search.ts": 1
+      },
+      "why": "Fetches the page of each bookmark in the user's config and each web app they saved, and its icons, to show its icon in the launcher (app-search.ts), through system-apps' curl: http and https only, with no cookies."
+    }
   },
   "private": false,
   "publishConfig": {

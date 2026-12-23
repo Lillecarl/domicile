@@ -18,7 +18,7 @@ const LABEL = "Chromium Safe Storage";
 /** Calls `member` and answers its reply's body. */
 const call = async (
   bus: MessageBus,
-  destination: string,
+  service: { readonly destination: string },
   path: string,
   iface: string,
   member: string,
@@ -27,8 +27,8 @@ const call = async (
 ) => {
   const reply = await bus.call(
     new Message({
+      ...service,
       body,
-      destination,
       interface: iface,
       member,
       path,
@@ -41,7 +41,7 @@ const call = async (
 const busDaemon = (bus: MessageBus, member: string, body: unknown[]) =>
   call(
     bus,
-    "org.freedesktop.DBus",
+    { destination: "org.freedesktop.DBus" },
     "/org/freedesktop/DBus",
     "org.freedesktop.DBus",
     member,
@@ -91,7 +91,7 @@ const prompted = async (bus: MessageBus, path: string) => {
   try {
     await call(
       bus,
-      SECRETS,
+      { destination: SECRETS },
       path,
       "org.freedesktop.Secret.Prompt",
       "Prompt",
@@ -120,7 +120,7 @@ export const readSafeStoragePassword = async (
   const service = (member: string, signature: string, body: unknown[]) =>
     call(
       bus,
-      SECRETS,
+      { destination: SECRETS },
       SERVICE_PATH,
       "org.freedesktop.Secret.Service",
       member,
@@ -163,7 +163,7 @@ export const readSafeStoragePassword = async (
     const create = () =>
       call(
         bus,
-        SECRETS,
+        { destination: SECRETS },
         DEFAULT_COLLECTION,
         "org.freedesktop.Secret.Collection",
         "CreateItem",
@@ -204,7 +204,7 @@ export const readSafeStoragePassword = async (
   } finally {
     await call(
       bus,
-      SECRETS,
+      { destination: SECRETS },
       session,
       "org.freedesktop.Secret.Session",
       "Close",

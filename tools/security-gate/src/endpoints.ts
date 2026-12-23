@@ -27,7 +27,7 @@ import { CPP } from "./use";
 
 /** The files read: code, and the markup and styles a page loads. */
 export const READ = new RegExp(
-  `${CPP.source}|\\.(?:ts|tsx|js|jsx|mjs|cjs|rs|css|html)$`,
+  `${CPP.source}|\\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs|rs|css|html|json)$`,
   "iu",
 );
 
@@ -100,9 +100,18 @@ export const endpointOf = (url: string): string | undefined => {
 export const anyHost = (endpoint: string): boolean =>
   /^[a-z]+:\/\/[^/]*\{\}/u.test(endpoint);
 
+/**
+ * JSON whose addresses name documents, not places code reaches: manifests and
+ * tools' config, and a schema's name for itself.
+ */
+const MANIFEST = /(?:^|\/)(?:package|turbo|tsconfig[\w.-]*)\.json$/u;
+const SCHEMA_NAME = /^\s*"\$(?:schema|id)"\s*:\s*"[^"]*",?\s*$/u;
+
 /** The endpoints a line of a shipped file names. */
 export const endpointsIn = (path: string, line: string): string[] =>
   !READ.test(path) ||
+  MANIFEST.test(path) ||
+  (path.endsWith(".json") && SCHEMA_NAME.test(line)) ||
   NOT_DESKTOP.test(path) ||
   NOT_SHIPPED.test(path) ||
   isGenerated(path) ||

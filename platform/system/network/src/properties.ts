@@ -8,9 +8,9 @@ import type { z } from "zod";
 
 import type { NetworkDesktop } from "./network-state";
 
-/** Reads the properties of `service`'s objects on the system bus. */
+/** Reads the properties of a system bus service's (`on`'s) objects. */
 export const propertiesOn =
-  (service: string) =>
+  (on: { readonly destination: string }) =>
   <T extends NonNullable<unknown>>(
     domicile: NetworkDesktop,
     path: string,
@@ -19,6 +19,6 @@ export const propertiesOn =
   ): Promise<Result<T, SystemError>> =>
     allProperties(
       domicile.dbus,
-      { bus: Bus.System, destination: service, interface: interfaceName, path },
+      { ...on, bus: Bus.System, interface: interfaceName, path },
       schema,
     );

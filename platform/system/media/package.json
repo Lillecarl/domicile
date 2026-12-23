@@ -36,7 +36,15 @@
     "react": "catalog:"
   },
   "policy": {
-    "layer": "system"
+    "layer": "system",
+    "programs": {
+      "D-Bus {}": {
+        "files": {
+          "src/media.ts": 2
+        },
+        "why": "media.ts reads and controls a media player by its bus name, picked from the names on the bus that start with org.mpris.MediaPlayer2., with only the player's own interface and its properties."
+      }
+    }
   },
   "private": false,
   "publishConfig": {

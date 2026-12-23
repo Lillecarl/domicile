@@ -101,6 +101,14 @@
         "src/inbox-drawer.ts": 2
       },
       "why": "Opens an inbox the user picks in the inbox drawer in its app window (inbox-drawer.ts)."
+    },
+    "programs": {
+      "{}": {
+        "files": {
+          "src/Desktop.tsx": 3
+        },
+        "why": "Starts what the user picked: an app or command in the launcher, an app in Open With, or the domicile command a tab rail control in the config names."
+      }
     }
   },
   "private": false,

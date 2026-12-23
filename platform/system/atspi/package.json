@@ -6,7 +6,15 @@
   "license": "MIT",
   "name": "@domicile-desktop/atspi",
   "policy": {
-    "layer": "platform"
+    "layer": "platform",
+    "programs": {
+      "D-Bus {}": {
+        "files": {
+          "src/lib.rs": 1
+        },
+        "why": "Reads and acts on an app's accessibility elements by the app's own name on the accessibility bus, which only holds apps that offer them, not the session's services. The bus's address is refused unless it is a unix socket."
+      }
+    }
   },
   "private": true,
   "version": "0.0.0"

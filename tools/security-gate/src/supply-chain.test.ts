@@ -377,7 +377,7 @@ describe("supplyChainFindings", () => {
           path: "d/Cargo.toml",
         },
       ]),
-    ).toEqual(["crate-rename c/Cargo.toml"]);
+    ).toEqual(["crate-rename c/Cargo.toml", "new-library c/Cargo.toml"]);
   });
 
   it("flags a flake input that is new, comes from somewhere else or moves to another revision", () => {
@@ -611,6 +611,136 @@ describe("a [[bin]] built from an uncounted file", () => {
           `${bins}[[bin]]\nname = "a"\npath = "src/bin/a.rs"\n[[bin]]\nname = "b"\n`,
         ),
       ),
+    ).toEqual([]);
+  });
+});
+
+describe("a library new to a package", () => {
+  const manifest = (dependencies: object, field = "dependencies") =>
+    json({ name: "@d/x", [field]: dependencies });
+
+  it("flags one the package didn't have, in any field", () => {
+    for (const field of [
+      "dependencies",
+      "devDependencies",
+      "optionalDependencies",
+      "peerDependencies",
+    ]) {
+      expect(
+        flagged([
+          {
+            after: manifest({ "follow-redirects": "catalog:" }, field),
+            before: manifest({}),
+            path: "apps/x/package.json",
+          },
+        ]),
+      ).toEqual(["new-library apps/x/package.json"]);
+    }
+    expect(
+      flagged([
+        {
+          after: manifest({ react: "npm:follow-redirects@1.0.0" }),
+          before: manifest({ react: "catalog:" }),
+          path: "apps/x/package.json",
+        },
+      ]),
+    ).toEqual(["new-library apps/x/package.json"]);
+  });
+
+  it("passes one it had, the workspace's own, a harmless one, and a test's", () => {
+    expect(
+      flagged([
+        {
+          after: manifest({
+            "@d/y": "workspace:*",
+            "@types/ws": "catalog:",
+            react: "catalog:",
+            ws: "2.0.0",
+          }),
+          before: manifest({ ws: "1.0.0" }, "devDependencies"),
+          path: "apps/x/package.json",
+        },
+        {
+          after: manifest({ ws: "1.0.0" }),
+          path: "tools/testing/x/package.json",
+        },
+        { before: manifest({ ws: "1.0.0" }), path: "apps/y/package.json" },
+      ]),
+    ).toEqual([]);
+  });
+
+  it("flags a crate new to a crate, however it is written", () => {
+    for (const after of [
+      '[dependencies]\nsocket2 = "0.5"',
+      "[dependencies]\nsocket2.workspace = true",
+      "[dependencies.socket2]\nworkspace = true",
+      '[dev-dependencies]\nsocket2 = "0.5"',
+      '[build-dependencies]\nsocket2 = { git = "https://a.example/x" }',
+      "[target.'cfg(unix)'.dependencies]\nsocket2 = \"0.5\"",
+      '[dependencies]\nserde = { path = "../s", git = "https://a.example/s" }',
+    ]) {
+      expect(
+        flagged([
+          { after, before: "[dependencies]\n", path: "apps/x/Cargo.toml" },
+        ]),
+      ).toEqual(["new-library apps/x/Cargo.toml"]);
+    }
+    expect(
+      flagged([
+        {
+          after:
+            '[dependencies]\nserde.workspace = true\nd-y = { path = "../y" }\nzbus = "5"',
+          before: '[dependencies]\nzbus = "4"',
+          path: "apps/x/Cargo.toml",
+        },
+      ]),
+    ).toEqual([]);
+  });
+
+  it("flags a catalog or override that gives a name another package", () => {
+    for (const manifest of [
+      { workspaces: { catalog: { react: "npm:other@1.0.0" } } },
+      { overrides: { react: "npm:other@1.0.0" } },
+      { overrides: { a: { react: "https://a.example/r.tgz" } } },
+      { resolutions: { react: "github:a/react" } },
+    ]) {
+      expect(
+        flagged([
+          { after: json(manifest), before: "{}", path: "package.json" },
+        ]),
+      ).toEqual(["new-library package.json"]);
+    }
+    expect(
+      flagged([
+        {
+          after: json({ workspaces: { catalog: { react: "^19.0.0" } } }),
+          before: "{}",
+          path: "package.json",
+        },
+      ]),
+    ).toEqual([]);
+  });
+
+  it("flags a lockfile that installs a package under another's name", () => {
+    const lock = (entries: string) =>
+      `{ "workspaces": { "": {} }, "packages": { "ws": ["ws@1.0.0", "", {}, "s"], ${entries} } }`;
+    expect(
+      flagged([
+        {
+          after: lock('"react": ["ws@1.0.0", "", {}, "s"]'),
+          before: lock('"react": ["react@1.0.0", "", {}, "s"]'),
+          path: "bun.lock",
+        },
+      ]),
+    ).toEqual(["new-dependency bun.lock"]);
+    expect(
+      flagged([
+        {
+          after: lock('"a/react": ["react@2.0.0", "", {}, "s"]'),
+          before: lock('"react": ["react@1.0.0", "", {}, "s"]'),
+          path: "bun.lock",
+        },
+      ]),
     ).toEqual([]);
   });
 });

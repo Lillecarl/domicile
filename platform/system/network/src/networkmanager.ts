@@ -120,7 +120,7 @@ const linkOf = async (
 };
 
 /** `Properties.GetAll` on one of NetworkManager's objects, parsed. */
-const properties = propertiesOn(SERVICE);
+const properties = propertiesOn({ destination: SERVICE });
 
 /** NetworkManager's `NMConnectivityState`. */
 const connectivityOf = (value: 0 | 1 | 2 | 3 | 4): Connectivity => {

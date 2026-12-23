@@ -406,6 +406,13 @@
       "why": "Fetches the images a shader effect samples, from any URL the shell gives it, and browser.open, openPrivate and openApp hand the shell's address to the engine to open in a browser or app window (browser.ts: openBrowserWindow, openAppWindow, openPrivateBrowserWindow), where the page loads under the engine's own network rules. desktop.ts hands the browser browser.ts makes to the desktop object it returns. browser.ts's fetch hands the shell's request to the engine's fetchWithCookies, which fetches it with a browser profile's cookies. fake-host.ts, the tests' stand-in host, copies changed state onto its own state object, a write the reader can't pin; sets its own host field (this.host), which the reader reads as an address's host; and binds the event-target method its proxy is asked for, by the name asked. subscribe.ts calls the subscriber its caller gave for an event type, by the type's name. json-schema-writer.ts (codegen only) calls its writer's own map method, whose second argument the reader takes for a this."
     },
     "programs": {
+      "D-Bus {}": {
+        "files": {
+          "src/dbusmenu.ts": 1,
+          "src/desktop/system-calls.ts": 1
+        },
+        "why": "desktop/system-calls.ts passes on the D-Bus call a shell makes, to the service it names. dbusmenu.ts asks a tray icon's app for its menu and picks an entry, by the bus name the app registered, with only the menu's own interface (com.canonical.dbusmenu)."
+      },
       "cargo": {
         "files": {
           "codegen/generate-config.ts": 1
@@ -416,9 +423,11 @@
         "files": {
           "codegen/biome.ts": 1,
           "src/bind-keys.ts": 1,
-          "src/desktop/desktop.ts": 1
+          "src/desktop/desktop.ts": 1,
+          "src/desktop/processes.ts": 2,
+          "src/key-action.ts": 1
         },
-        "why": "The SDK's processes API and key bindings start the programs a shell names (desktop.ts, bind-keys.ts). Codegen only: codegen/biome.ts runs the workspace's own biome at node_modules/.bin/biome to format generated files."
+        "why": "The SDK's processes API and key bindings start the programs a shell names (desktop.ts, processes.ts, bind-keys.ts, key-action.ts). Codegen only: codegen/biome.ts runs the workspace's own biome at node_modules/.bin/biome to format generated files."
       }
     }
   },

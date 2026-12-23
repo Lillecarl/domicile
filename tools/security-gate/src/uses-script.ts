@@ -23,6 +23,7 @@ import {
 } from "../../../platform/core/sandbox/src/builtin-modules.ts";
 
 import { cssLoads, HOLE } from "./css-loads";
+import { ANY_SERVICE, serviceKey, servicesIn } from "./dbus-services";
 import { HOST_EXPOSER_CALLERS } from "./host-exposers";
 import { isUncounted } from "./package-of";
 import type { CodeList, Use } from "./use";
@@ -654,12 +655,19 @@ const BUN_NETWORK_ALIASES = new Set([
   "node-fetch",
 ]);
 /**
- * Whether importing `module` reaches the network: a network module, a name
+ * The repository's own modules that fetch any address for whoever imports
+ * them: their importer reaches the network, not only the package they are in.
+ */
+const WORKSPACE_NETWORK = new Set(["@domicile-desktop/system-apps/curl"]);
+/**
+ * Whether importing `module` reaches the network: one of the repository's
+ * own that fetches, a network module, a name
  * Bun aliases to one, or a path inside `ws`, `undici` or Next's compiled
  * copies of them (`ws/lib/websocket`, `next/dist/compiled/undici`).
  */
 const isNetworkModule = (module: string): boolean =>
   NETWORK_MODULES.has(module) ||
+  WORKSPACE_NETWORK.has(module) ||
   BUN_NETWORK_ALIASES.has(module) ||
   /^(?:ws|undici|next\/dist\/compiled)\//u.test(module);
 /**
@@ -755,6 +763,27 @@ const isNative = (module: string): boolean =>
   (module.startsWith("bun:") && module !== "bun:test");
 /** The SDK's `processes` methods that start a program. */
 const STARTS = new Set(["launch", "run", "spawn"]);
+/**
+ * Members that build a request to start the program their caller names: the
+ * SDK's `KeyAction.Exec` and manganese's window actions. A call counts where
+ * it is made, and so does the kind anywhere but a comparison.
+ */
+const START_REQUESTS = new Set(["AppLaunched", "Exec", "NewTabRun"]);
+/**
+ * The repository's own exports that start the program they are given, by the
+ * module that has them: whoever imports one, or hands it on, starts programs.
+ */
+const STARTERS: readonly { readonly module: RegExp; readonly names: RegExp }[] =
+  [
+    {
+      module: /(?:^\.|\/keyboard)\/commands(?:\.\w+)?$/u,
+      names: /^exec$/u,
+    },
+    {
+      module: /^\.{1,2}\/(?:.*\/)?desktop(?:\.\w+)?$/u,
+      names: /^runCommand(?:Sync)?$/u,
+    },
+  ];
 /**
  * String methods whose result depends only on the text and arguments, read
  * on pinned ones so a name made from a literal (`"xconstructor".slice(1)`)
@@ -2937,6 +2966,10 @@ export const scriptUses = (
       );
       return;
     }
+    if (node.type !== "TemplateLiteral" && node.type !== "BinaryExpression") {
+      // `["org", "freedesktop", "systemd1"].join(".")`.
+      services(node, text ?? "");
+    }
     if (
       text !== undefined &&
       (NETWORK_MEMBERS.has(text) || text === "showNotification") &&
@@ -3036,11 +3069,17 @@ export const scriptUses = (
 
   /** The program an argv `node` starts, or `{}`. */
   const programOf = (node: Node | undefined, depth = 0): string => {
-    const first = elementsOf(node)?.[0];
+    const [first, second] = elementsOf(node) ?? [];
     if (first?.type === "SpreadElement" && depth < 8) {
       return programOf(child(first, "argument"), depth + 1);
     }
-    return stringOf(first) ?? COMPUTED;
+    const program = stringOf(first) ?? COMPUTED;
+    // `domicile exec curl` starts curl.
+    return program === "domicile" &&
+      second !== undefined &&
+      ["exec", "inhibit-idle", undefined].includes(stringOf(second))
+      ? COMPUTED
+      : program;
   };
 
   /** A property's key as written, or undefined when it is built. */
@@ -3407,6 +3446,20 @@ export const scriptUses = (
     );
   };
 
+  /** Which of `STARTERS` a call's `callee` is, by its import or `all.exec`. */
+  const starterOf = (callee: Node | undefined) => {
+    const all = importOf(child(callee, "object"));
+    const from =
+      importOf(callee) ??
+      (all?.name === "*"
+        ? { name: callee && memberName(callee), source: all.source }
+        : undefined);
+    return STARTERS.find(
+      ({ module, names }) =>
+        module.test(from?.source ?? "") && names.test(from?.name ?? ""),
+    );
+  };
+
   /** Whether `node` is a desktop's `processes`: `processes` or `x.processes`. */
   const isProcesses = (node: Node | undefined): boolean => {
     const bare = unwrap(node);
@@ -3674,10 +3727,33 @@ export const scriptUses = (
       callee?.type === "MemberExpression" &&
       callee.computed !== true &&
       STARTS.has(stringField(child(callee, "property"), "name") ?? "") &&
-      isProcesses(child(callee, "object"))
+      (isProcesses(child(callee, "object")) ||
+        // The SDK's own `host.spawn(argv)`.
+        (memberName(callee) === "spawn" &&
+          (pathOf(unwrap(child(callee, "object"))) ?? []).at(-1) === "host"))
     ) {
       file.started.add(unwrap(child(callee, "object")));
       uses.push({ at: node.start, entry: programOf(first), key: "programs" });
+    } else if (starterOf(callee) !== undefined) {
+      // By its program too, so a second call isn't hidden by the import.
+      uses.push({
+        at: node.start,
+        entry:
+          first?.type === "ArrayExpression"
+            ? programOf(first)
+            : (stringOf(first) ?? COMPUTED),
+        key: "programs",
+      });
+    } else if (
+      callee?.type === "MemberExpression" &&
+      START_REQUESTS.has(memberName(callee) ?? "")
+    ) {
+      file.started.add(callee);
+      uses.push({
+        at: node.start,
+        entry: memberName(callee) === "NewTabRun" ? COMPUTED : programOf(first),
+        key: "programs",
+      });
     } else if (EVALUATORS.has(named ?? "") && global(named ?? "")) {
       uses.push({ at: node.start, entry: source(node), key: "eval" });
       file.counted.add(callee);
@@ -3846,6 +3922,27 @@ export const scriptUses = (
       // Shipped code running a test, fixture or the website's file, whose
       // uses but eval no policy counts.
       uses.push({ at: node.start, entry: source(node), key: "loadsCode" });
+    }
+    const starter = STARTERS.find((each) => each.module.test(module));
+    if (
+      starter !== undefined &&
+      // `* as all`, `export *` and `import()` hand on every name.
+      (!["ImportDeclaration", "ExportNamedDeclaration"].includes(node.type) ||
+        children(node, "specifiers").some(
+          (specifier) =>
+            specifier?.type === "ImportNamespaceSpecifier" ||
+            starter.names.test(
+              ["imported", "local"]
+                .map((key) => child(specifier, key))
+                .flatMap((name) => [
+                  stringField(name, "name"),
+                  stringField(name, "value"),
+                ])
+                .find((name) => name !== undefined) ?? "",
+            ),
+        ))
+    ) {
+      uses.push({ at: node.start, entry: COMPUTED, key: "programs" });
     }
     const options = child(node, "options");
     const attributes = children(node, "attributes");
@@ -6972,6 +7069,17 @@ export const scriptUses = (
     } else if (property === "processes" && !file.started.has(node)) {
       uses.push({ at: node.start, entry: COMPUTED, key: "programs" });
     } else if (
+      START_REQUESTS.has(property ?? "") &&
+      !file.started.has(node) &&
+      place.parent?.type !== "SwitchCase" &&
+      !(
+        place.parent?.type === "BinaryExpression" &&
+        /^[!=]==?$/u.test(stringField(place.parent, "operator") ?? "")
+      )
+    ) {
+      // `{ argv, kind: KeyActionKind.Exec }`: a request built by hand.
+      uses.push({ at: node.start, entry: COMPUTED, key: "programs" });
+    } else if (
       node.computed === true &&
       GLOBAL_OBJECTS.has(root) &&
       global(root) &&
@@ -7320,8 +7428,33 @@ export const scriptUses = (
     if (namesMemory(text)) {
       uses.push({ at: node.start, entry: source(node), key: "native" });
     }
+    services(node, text);
   };
 
+  /** The name of the member assignment `node` sets, if it sets one. */
+  const setsMember = (node: Node): string | undefined => {
+    const left = unwrap(child(node, "left"));
+    return left?.type === "MemberExpression" ? memberName(left) : undefined;
+  };
+
+  /** Counts each D-Bus service `text`, at `node`, names that starts programs or reaches the network. */
+  const services = (node: Node, text: string) => {
+    for (const name of servicesIn(text)) {
+      uses.push(
+        serviceKey(name) === "network"
+          ? { at: node.start, key: "network" }
+          : { at: node.start, entry: name, key: "programs" },
+      );
+    }
+  };
+
+  /**
+   * Counts a D-Bus call to a service the file doesn't pin: `destination` set
+   * to anything but a string it can read.
+   */
+  const anyService = (node: Node) => {
+    uses.push({ at: node.start, entry: ANY_SERVICE, key: "programs" });
+  };
   /**
    * A bundler plugin's `setup`: what it does with `build` runs as the
    * bundle's code (`build.module`, `build.config.footer`), so the whole
@@ -8143,6 +8276,10 @@ export const scriptUses = (
           // `readFile("/proc/self/environ")`: every variable, read as a file.
           uses.push({ at: node.start, entry: COMPUTED, key: "env" });
         }
+        if (node.type === "Literal") {
+          // A template's, and a chain's, are read by `procFile`.
+          services(node, written ?? "");
+        }
         if (
           (NETWORK_MEMBERS.has(written ?? "") ||
             written === "showNotification" ||
@@ -8268,6 +8405,12 @@ export const scriptUses = (
         }
         break;
       case "AssignmentExpression":
+        if (
+          setsMember(node) === "destination" &&
+          stringOf(child(node, "right")) === undefined
+        ) {
+          anyService(node);
+        }
         metaWrite(node);
         assigned(node);
         // `f = host[k]`, then `f(u)` or `run(f)`; `img.go = img[k]`, then
@@ -8481,6 +8624,13 @@ export const scriptUses = (
         }
         break;
       case "Property":
+        if (
+          place.parent?.type === "ObjectExpression" &&
+          (keyName(node) ?? stringOf(child(node, "key"))) === "destination" &&
+          stringOf(child(node, "value")) === undefined
+        ) {
+          anyService(node);
+        }
         if (place.parent?.type === "ObjectExpression") {
           // React's props however they're passed (`{...props}`,
           // `createElement(t, props)`, `cloneElement`): HTML they set.
@@ -8501,6 +8651,13 @@ export const scriptUses = (
           (keyName(node) ?? stringOf(child(node, "key"))) === "setup"
         ) {
           setup(node, child(node, "value"));
+        }
+        if (
+          place.parent?.type === "ObjectPattern" &&
+          START_REQUESTS.has(keyName(node) ?? "")
+        ) {
+          // `const { Exec } = KeyAction`.
+          uses.push({ at: node.start, entry: COMPUTED, key: "programs" });
         }
         if (
           place.parent?.type === "ObjectPattern" &&

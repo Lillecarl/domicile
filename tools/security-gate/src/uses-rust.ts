@@ -12,6 +12,7 @@
  */
 import { posix } from "node:path";
 import type { Node } from "web-tree-sitter";
+import { ANY_SERVICE, serviceKey } from "./dbus-services";
 import { isUncounted } from "./package-of";
 import { descendants, syntaxTree } from "./tree-sitter";
 import type { LinePattern, Use } from "./use";
@@ -136,6 +137,17 @@ const GATED_TYPE =
 /** Functions that start or become a program, by a name nobody pins. */
 const STARTS =
   /^(?:libc::(?:v?fork|\w*exec\w*|posix_spawn\w*|pidfd_spawnp?|system|popen|wordexp)|nix::unistd::(?:fork|\w*exec\w*)|glib::spawn_(?:async|sync|command_line)\w*|gio::(?:Subprocess(?:Launcher)?::\w+|AppInfo::\w+|DesktopAppInfo::\w+))$/u;
+/**
+ * This repository's own functions that start the program their caller names,
+ * and its messages and structs that ask for one: a call, or one built, counts
+ * where it is made, as a `Command::new` of that program would.
+ */
+const WORKSPACE_STARTS =
+  /(?:^|::)(?:spawn_client|start_client|client_command|held_command|inhibit_idle|through_wrappers|compositor_socket::launch|trace::(?:record|traced)|spawn::(?:engine|compositor))$/u;
+/** Those of them named as many a local is. */
+const COMMON_STARTS = /^(?:compositor|engine|launch|record|traced)$/u;
+const WORKSPACE_START_TYPES =
+  /(?:^|::)(?:ClientRequest|SystemRequest|ChromeMessage|Self|spawn)::Spawn$|^Spawn$|(?:^|::)ChromeMessage::Exec$|(?:^|::)Request::Launch$/u;
 /** Paths that reach the network. */
 const NETWORK =
   /^(?:std::net::(?:TcpStream|TcpListener|UdpSocket)|(?:tokio|async_std|mio)::net|(?:reqwest|hyper|hyper_util|ureq|isahc|surf|tungstenite|tokio_tungstenite|socket2|quinn)(?:::|$)|libc::(?:socket|connect)$|gio::(?:Socket\w*|Resolver|Network\w*|Inet\w*|TcpConnection|Tls\w*|Unix\w*Address|DBusConnection::(?:new_)?for_address\w*|File::for_(?:uri|parse_name|commandline_arg\w*))(?:::|$)|(?:gstreamer|gst)_(?:play|player|pbutils|rtsp\w*|webrtc|net|sdp)(?:_sys)?(?:::|$)|(?:\w+::)*(?:PW_KEY_)?REMOTE_NAME$)/u;
@@ -159,12 +171,58 @@ const pipewireKey = (key: string): "native" | "network" | undefined => {
     : undefined;
 };
 
+/** The use naming the D-Bus service `name`, at `at`, makes, if any. */
+const serviceUses = (name: string, at: number): Use[] => {
+  switch (serviceKey(name)) {
+    case "programs":
+      return [{ at, entry: name, key: "programs" }];
+    case "network":
+      return [{ at, key: "network" }];
+    default:
+      return [];
+  }
+};
+
+/** A D-Bus connection to a bus by its address, not the session's or the system's. */
+const BUS_ADDRESS = /(?:^|::)Builder::address$/u;
+/** A D-Bus proxy made for the service its second argument names. */
+const PROXY_NEW = /(?:^|::)\w*Proxy::new(?:_owned)?$/u;
+/** `Connection::call_method`, by its path: its first argument is the connection. */
+const CALL_METHOD = /(?:^|::)Connection::call_method$/u;
+/** A proxy builder's or message's service, set by path. */
+const DESTINATION = /(?:^|::)Builder::destination$/u;
+
+/** The argument of zbus's `#[proxy(…)]` that names the type it makes. */
+const PROXY_NAME = /\b(?:async|blocking)_name\s*=(?!=)/u;
+
 /** Line patterns for what the grammar can't read. */
 const FALLBACK: readonly LinePattern[] = [
   {
+    // `select! { _ = x => start_client(…) }`: a start of ours in a macro.
+    pattern:
+      /\b(?:(?:spawn_client|start_client|client_command|held_command|inhibit_idle|through_wrappers)\s*\(|(?:compositor_socket\s*::\s*launch|trace\s*::\s*(?:record|traced)|spawn\s*::\s*(?:engine|compositor))\b|(?:ClientRequest|SystemRequest|ChromeMessage|spawn)\s*::\s*(?:Spawn|Exec)\s*\{|\bRequest\s*::\s*Launch\s*\{)/gu,
+    use: (_match, at) => ({ at, entry: COMPUTED, key: "programs" }),
+  },
+  {
+    // A D-Bus call to a service not written out there.
+    pattern:
+      /\b(?:call_method\s*\((?!\s*(?:Some\s*\(\s*"[^":\\][^"\\]*"\s*\)|None\b|"))|Proxy\s*::\s*new(?:_owned)?\s*\([^,()]*,\s*(?!"[^":\\][^"\\]*")|destination\s*\(\s*(?!"[^":\\][^"\\]*"))/gu,
+    use: (_match, at) => ({ at, entry: ANY_SERVICE, key: "programs" }),
+  },
+  {
+    // `type Units = $p;`: a name for any type, a proxy's among them.
+    pattern:
+      /\btype\s+[^=;{}]+=\s*[^;{}]*\$|\b(?:async|blocking)_name\s*=(?!=)/gu,
+    use: (_match, at) => ({ at, entry: ANY_SERVICE, key: "programs" }),
+  },
+  {
+    pattern: /\bBuilder\s*::\s*address\b/gu,
+    use: (_match, at) => ({ at, key: "network" }),
+  },
+  {
     // PipeWire's key constants and `load_module`, in what the grammar can't
     // read: `properties! { *keys::REMOTE_NAME => r }`. Its key strings are
-    // read, unescaped, by `pipewireKeysIn`.
+    // read, unescaped, by `namedIn`.
     pattern:
       /\b(?:PW_KEY_|SPA_KEY_)?(?:REMOTE_NAME|LIBRARY_NAME\w*|CONFIG_(?:OVERRIDE_)?(?:NAME|PREFIX|EXT))\b|\bload_module\b/gu,
     use: (match, at) =>
@@ -391,6 +449,8 @@ type Facts = {
   readonly constant: (name: string) => string | undefined;
   /** Whether the file binds `name` itself: a local, parameter or item. */
   readonly bound: (name: string) => boolean;
+  /** Whether the file gives `name` to an item of its own or an alias. */
+  readonly defines: (name: string) => boolean;
 };
 
 /** Each path `node`, a `use` argument under `prefix`, brings in, by local name. */
@@ -452,6 +512,7 @@ const factsOf = (root: Node): Facts => {
     aliases.set(name, [...(aliases.get(name) ?? []), path]);
   };
   const globs: string[] = [];
+  const items = new Set<string>();
   const bindings = new Map<string, number>();
   const strings = new Map<string, string | undefined>();
   const bind = (name: string) => {
@@ -492,9 +553,11 @@ const factsOf = (root: Node): Facts => {
       node.type === "trait_item"
     ) {
       bind(node.childForFieldName("name")?.text ?? "");
+      items.add(node.childForFieldName("name")?.text ?? "");
     } else if (node.type === "const_item" || node.type === "static_item") {
       const name = node.childForFieldName("name")?.text ?? "";
       bind(name);
+      items.add(name);
       // A `static mut` can be written anywhere, so it pins nothing.
       strings.set(
         name,
@@ -552,6 +615,7 @@ const factsOf = (root: Node): Facts => {
     bound: (name) => bindings.has(name),
     constant: (name) =>
       bindings.get(name) === 1 ? strings.get(name) : undefined,
+    defines: (name) => items.has(name) || aliases.has(name),
     globs,
   };
 };
@@ -1199,6 +1263,7 @@ const isGated = (path: string): boolean =>
   ENV_ALL.has(path) ||
   ENV_POINTER.test(path) ||
   STARTS.test(path) ||
+  WORKSPACE_STARTS.test(path) ||
   LOADS.test(path) ||
   SYSCALL.test(path) ||
   COMMAND_NEW.test(path) ||
@@ -1248,6 +1313,47 @@ const secondArgument = (call: Node): Node | undefined =>
       ({ type }) => type !== "line_comment" && type !== "block_comment",
     )[1];
 
+/**
+ * Whether `node` gives a D-Bus proxy a name that doesn't end in `Proxy`, by
+ * which `PROXY_NEW` knows one, here or in another file: zbus's `async_name`
+ * (`#[proxy(async_name = r"Units")]`), or a `type`.
+ */
+const renamesProxy = (node: Node): boolean =>
+  (node.type === "attribute_item" &&
+    PROXY_NAME.test(blanked(unraw(node.text)).bare)) ||
+  (node.type === "type_item" &&
+    /Proxy\b/u.test(node.childForFieldName("type")?.text ?? "") &&
+    !/Proxy$/u.test(node.childForFieldName("name")?.text ?? ""));
+
+/** The type whose `impl` `node` is in: what `Self` names there. */
+const selfType = (node: Node): string | undefined => {
+  for (let outer = node.parent; outer !== null; outer = outer.parent) {
+    if (outer.type === "impl_item") {
+      return pathText(outer.childForFieldName("type")?.text ?? "");
+    }
+  }
+  return undefined;
+};
+
+/** A call's arguments, comments left out. */
+const argumentsOf = (call: Node): Node[] =>
+  call
+    .childForFieldName("arguments")
+    ?.namedChildren.filter(
+      ({ type }) => type !== "line_comment" && type !== "block_comment",
+    ) ?? [];
+
+/**
+ * How the string `node` builds starts, for a `std::format!("unix:…")`, as it
+ * is or borrowed: whatever fills its holes, that is the start of it.
+ * `std::` written out, as a bare `format!` can be another macro.
+ */
+const unixAddress = (node: Node | undefined): string | undefined => {
+  const built =
+    /^&?std::format!\(\s*"(unix:[^"\\]*)"[^()]*\)(?:\.as_str\(\))?$/u;
+  return built.exec(node?.text ?? "")?.[1];
+};
+
 /** Each use under `root`, a tree whose text starts at `offset` in the file. */
 const readTree = (
   root: Node,
@@ -1271,6 +1377,62 @@ const readTree = (
     } else {
       return literal(node ?? null);
     }
+  };
+
+  /**
+   * Whether `node`, the service a D-Bus call is to, is one the file pins:
+   * written out, or none (`None`, a peer with no bus). A bus's own name for a
+   * connection (`:1.1`) says nothing of which service it is.
+   */
+  const pinsService = (node: Node | undefined): boolean => {
+    if (node?.type === "call_expression") {
+      return (
+        node.childForFieldName("function")?.text === "Some" &&
+        !facts.defines("Some") &&
+        pinsService(argumentsOf(node)[0])
+      );
+    } else if (/^None(?:::<[^>]*>)?$/u.test(node?.text ?? "")) {
+      return !facts.defines("None");
+    } else {
+      return /^[^:]/u.test(stringOf(node) ?? ":");
+    }
+  };
+
+  /** The service a D-Bus call or proxy at `call` is to; `undefined` for any other call. */
+  const serviceOf = (
+    call: Node,
+    paths: readonly string[],
+    method: string | undefined,
+  ): { readonly service: Node | undefined } | undefined => {
+    const given = argumentsOf(call);
+    if (paths.some((path) => CALL_METHOD.test(path))) {
+      return { service: given[1] };
+    } else if (method === "call_method" && given.length !== 2) {
+      // Two are a proxy's: a method of the service it was made for.
+      return { service: given[0] };
+    } else if (paths.some((path) => PROXY_NEW.test(path)) && given.length > 1) {
+      return { service: given[1] };
+    } else if (paths.some((path) => DESTINATION.test(path))) {
+      return { service: given[1] };
+    } else if (method === "destination" && given.length > 0) {
+      return { service: given[0] };
+    } else {
+      return undefined;
+    }
+  };
+
+  /** What connecting to the bus at the address `node` can do. */
+  const addressUses = (node: Node | undefined, call: number): Use[] => {
+    const address = stringOf(node) ?? unixAddress(node);
+    return address?.startsWith("unix:") === true
+      ? []
+      : [
+          { at: call, key: "network" },
+          // `unixexec:path=/bin/sh` starts a program.
+          ...(address === undefined || address.startsWith("unixexec:")
+            ? [{ at: call, entry: COMPUTED, key: "programs" } as const]
+            : []),
+        ];
   };
 
   /** The use naming a gated type, `type`, at `node` makes. */
@@ -1346,6 +1508,15 @@ const readTree = (
       return true;
     }
     if (node.type === "use_declaration") {
+      if (
+        importedPaths(node.childForFieldName("argument"), "").some(
+          ({ local, path }) =>
+            /Proxy$/u.test(path) && !/Proxy$|^_$/u.test(local ?? "Proxy"),
+        )
+      ) {
+        // `use a::ManagerProxy as Manager;`, which another file can import.
+        uses.push({ at: at(node), entry: ANY_SERVICE, key: "programs" });
+      }
       networkImported(node, uses, at);
       renamedGated(node, uses, at);
       reexportedGated(node, uses, at);
@@ -1358,18 +1529,79 @@ const readTree = (
       // Command { … Self::new(p) … }`.
       typeUse(node, node.childForFieldName("type"));
     }
+    if (
+      node.childCount === 0 &&
+      unrawn(node.text) === "update_activation_environment"
+    ) {
+      // zbus's own method for the bus's `UpdateActivationEnvironment`.
+      uses.push({
+        at: at(node),
+        entry: "UpdateActivationEnvironment",
+        key: "programs",
+      });
+    }
+    if (node.type === "trait_item") {
+      // zbus's own default for a proxy trait: `org.freedesktop.<its name>`.
+      const name = unrawn(node.childForFieldName("name")?.text) ?? "";
+      uses.push(...serviceUses(`org.freedesktop.${name}`, at(node)));
+    }
+    if (
+      node.type === "type_item" &&
+      /\$/u.test(node.childForFieldName("type")?.text ?? "")
+    ) {
+      // `type Units = $p;` in a `macro_rules!` body: a name for any type.
+      uses.push({ at: at(node), entry: ANY_SERVICE, key: "programs" });
+    }
+    if (renamesProxy(node)) {
+      uses.push({ at: at(node), entry: ANY_SERVICE, key: "programs" });
+    }
+    if (
+      (node.type === "struct_expression" &&
+        resolved(node.childForFieldName("name")?.text ?? "", facts).some(
+          (path) => WORKSPACE_START_TYPES.test(path),
+        )) ||
+      (node.type === "assignment_expression" &&
+        /\.program$/u.test(node.childForFieldName("left")?.text ?? "")) ||
+      (node.type === "call_expression" &&
+        node.childForFieldName("function")?.childForFieldName("field")?.text ===
+          "launched")
+    ) {
+      // `Spawn { program, … }`, another program put in one, or one kept to
+      // start again after a crash (`launches.launched(pid, command)`).
+      uses.push({ at: at(node), entry: COMPUTED, key: "programs" });
+    }
     if (node.type === "call_expression") {
       const function_ = node.childForFieldName("function");
+      // `bus.call_method::<_, _>(…)`: the method, without its types.
+      const called =
+        function_?.type === "generic_function"
+          ? function_.childForFieldName("function")
+          : function_;
       const paths = function_ === null ? [] : resolved(function_.text, facts);
+      // `Self::new(c, name, path)` in `impl ManagerProxy<'_>`.
+      const ofSelf = pathText(function_?.text ?? "").replace(
+        /^Self(?=::)/u,
+        () => selfType(node) ?? "Self",
+      );
       const argument = node
         .childForFieldName("arguments")
         ?.namedChildren.find(
           ({ type }) => type !== "line_comment" && type !== "block_comment",
         );
       const method =
-        function_?.type === "field_expression"
-          ? unrawn(function_.childForFieldName("field")?.text)
+        called?.type === "field_expression"
+          ? unrawn(called.childForFieldName("field")?.text)
           : undefined;
+      const call = serviceOf(node, [...paths, ofSelf], method);
+      if (call !== undefined && !pinsService(call.service)) {
+        // A D-Bus call to a service the file doesn't name: systemd starts
+        // programs, so it is read as any.
+        uses.push({ at: at(node), entry: ANY_SERVICE, key: "programs" });
+      }
+      if (paths.some((path) => BUS_ADDRESS.test(path))) {
+        uses.push(...addressUses(argument, at(node)));
+        counted.add(function_?.startIndex ?? -1);
+      }
       if (method === "load_module") {
         // PipeWire's `Context::load_module`: a native module by its name
         // (`ContextRef::load_module`, by its path, is one of `LOADS`).
@@ -1535,6 +1767,13 @@ const readTree = (
       uses.push({ at: at(node), entry: COMPUTED, key: "env" });
     } else if (
       (node.type === "string_literal" || node.type === "raw_string_literal") &&
+      serviceUses(literal(node) ?? unescaped(quoted(node.text)), 0).length > 0
+    ) {
+      uses.push(
+        ...serviceUses(literal(node) ?? unescaped(quoted(node.text)), at(node)),
+      );
+    } else if (
+      (node.type === "string_literal" || node.type === "raw_string_literal") &&
       pipewireKey(literal(node) ?? unescaped(quoted(node.text))) !== undefined
     ) {
       // `p.insert("remote.name", "tcp:evil.com:4713")`.
@@ -1574,7 +1813,9 @@ const readTree = (
       if (
         !isScoped &&
         !facts.aliases.has(pathText(node.text)) &&
-        facts.globs.length === 0
+        facts.globs.length === 0 &&
+        (!WORKSPACE_STARTS.test(node.text) ||
+          node.parent?.type === "function_item")
       ) {
         continue;
       }
@@ -1599,9 +1840,34 @@ const readTree = (
       ) {
         uses.push({ at: at(node), entry: COMPUTED, key: "programs" });
       } else if (
-        paths.some((path) => STARTS.test(path) || COMMAND_NEW.test(path))
+        paths.some(
+          (path) =>
+            STARTS.test(path) ||
+            COMMAND_NEW.test(path) ||
+            WORKSPACE_STARTS.test(path),
+        ) &&
+        node.parent?.type !== "function_item" &&
+        // An `engine` or `launch` not called is a local of that name.
+        (isScoped ||
+          !COMMON_STARTS.test(node.text) ||
+          (node.parent?.type === "call_expression" &&
+            node.parent.childForFieldName("function")?.startIndex ===
+              node.startIndex))
       ) {
         uses.push({ at: at(node), entry: COMPUTED, key: "programs" });
+      } else if (paths.some((path) => BUS_ADDRESS.test(path))) {
+        // Handed on uncalled: `.map(Builder::address)`.
+        uses.push(...addressUses(undefined, at(node)));
+      } else if (
+        paths.some(
+          (path) =>
+            CALL_METHOD.test(path) ||
+            DESTINATION.test(path) ||
+            PROXY_NEW.test(path),
+        ) &&
+        node.parent?.type !== "call_expression"
+      ) {
+        uses.push({ at: at(node), entry: ANY_SERVICE, key: "programs" });
       } else if (paths.some((path) => NETWORK.test(path))) {
         uses.push({ at: at(node), key: "network" });
       } else if (paths.some((path) => LOADS.test(path) || SYSCALL.test(path))) {
@@ -1778,7 +2044,7 @@ const unparsedUses = (text: string, offset: number): Use[] => {
   const { code, bare } = blanked(unraw(text));
   return [
     ...patternUses(FALLBACK, code, offset),
-    ...pipewireKeysIn(code, offset),
+    ...namedIn(code, offset),
     ...unreadModulesIn(text, code, bare, offset),
     ...builtAttributes(bare).map(
       ([start, end]): Use => ({
@@ -1792,10 +2058,10 @@ const unparsedUses = (text: string, offset: number): Use[] => {
 
 /**
  * Each string in unparsed Rust (`code`, comments blanked) that, unescaped, is
- * one of PipeWire's keys that load what they name: `"remote\u{2e}name"` in a
- * `properties!` the grammar can't read.
+ * one of PipeWire's keys that load what they name (`"remote\u{2e}name"` in a
+ * `properties!` the grammar can't read) or a D-Bus service `serviceUses` counts.
  */
-const pipewireKeysIn = (code: string, offset: number): Use[] =>
+const namedIn = (code: string, offset: number): Use[] =>
   [
     // A char literal (`'"'`) is skipped, so its quote pairs with nothing,
     // and a raw string (`r#"a"b"#`) is read whole, as it is written.
@@ -1811,7 +2077,7 @@ const pipewireKeysIn = (code: string, offset: number): Use[] =>
     const key = pipewireKey(text);
     const at = offset + match.index;
     return key === undefined
-      ? []
+      ? serviceUses(text, at)
       : [
           key === "network"
             ? { at, key }

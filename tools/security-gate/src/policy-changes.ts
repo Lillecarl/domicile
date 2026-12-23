@@ -9,6 +9,7 @@
 import { z } from "zod";
 import type { AddedLine } from "./added-line";
 import type { ChangedContent } from "./changed-content";
+import { ANY_SERVICE, serviceKey } from "./dbus-services";
 import { endpointsIn as endpointsOnLine } from "./endpoints";
 import { inPackage, packageOf } from "./package-of";
 import { PACKAGE_POLICY } from "./package-policy";
@@ -211,14 +212,8 @@ const LIST_TITLES: Readonly<
   programs: {
     check:
       "Is the why true, and does the package need to start it? Check what it is given: nothing a page or the network controls may reach its arguments unchecked.",
-    may: (entry) =>
-      entry === COMPUTED
-        ? "May start programs it names at run time"
-        : `May start the program ${entry}`,
-    not: (entry) =>
-      entry === COMPUTED
-        ? "No longer starts programs it names at run time"
-        : `No longer starts the program ${entry}`,
+    may: (entry) => `May ${started(entry, "start", "call")}`,
+    not: (entry) => `No longer ${started(entry, "starts", "calls")}`,
   },
   reflection: {
     check:
@@ -226,6 +221,19 @@ const LIST_TITLES: Readonly<
     may: () => "May read a prototype, constructor or stack frame",
     not: () => "No longer reads this",
   },
+};
+
+/** What `entry` of `programs` is, as `starts` a program or `calls` a D-Bus service that may. */
+const started = (entry: string, starts: string, calls: string): string => {
+  if (entry === COMPUTED) {
+    return `${starts} programs it names at run time`;
+  } else if (entry === ANY_SERVICE) {
+    return `${calls} a D-Bus service it names at run time, which may start programs`;
+  } else if (serviceKey(entry) === "programs") {
+    return `${calls} ${entry} over D-Bus, which can start any program`;
+  } else {
+    return `${starts} the program ${entry}`;
+  }
 };
 
 /** The extra check for a name built at run time: it could be anything. */

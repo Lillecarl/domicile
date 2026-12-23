@@ -503,7 +503,7 @@ const call = (
   });
 
 /** `Properties.GetAll` on one of NetworkManager's objects, parsed. */
-const properties = propertiesOn(SERVICE);
+const properties = propertiesOn({ destination: SERVICE });
 
 /** An SSID's bytes, as text. */
 const ssid = z

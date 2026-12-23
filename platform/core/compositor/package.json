@@ -178,10 +178,31 @@
     "programs": {
       "{}": {
         "files": {
+          "src/chrome_connection.rs": 2,
+          "src/client_requests.rs": 1,
+          "src/main.rs": 5,
           "src/portals/recording.rs": 1,
-          "src/spawning.rs": 3
+          "src/spawning.rs": 6
         },
-        "why": "spawning.rs starts what the user launches (apps, the engine, helpers named in the desktop's config), each in the user's home. portals/recording.rs starts domicile-recorder from beside the compositor's own executable, never from PATH. spawning.rs also sets each start's environment from the desktop's config and the app's launch request."
+        "why": "spawning.rs starts what the user launches (apps, the engine, helpers named in the desktop's config), each in the user's home. portals/recording.rs starts domicile-recorder from beside the compositor's own executable, never from PATH. spawning.rs also sets each start's environment from the desktop's config and the app's launch request. spawning.rs also keeps each app's command, to start it again if the compositor crashes. The rest hand spawning.rs what to start: what the shell, a key, an agent or domicile exec asks for (chrome_connection.rs, client_requests.rs), and the config's startup commands, a notification's or portal's app, apps a crash took, and domicile's own relay (main.rs)."
+      },
+      "D-Bus {}": {
+        "files": {
+          "src/tray.rs": 3
+        },
+        "why": "tray.rs asks a tray icon's app for the icon and clicks it, by the bus name the app registered it under, with only the tray item's own interface (org.kde.StatusNotifierItem), which starts no program."
+      },
+      "org.freedesktop.systemd1": {
+        "files": {
+          "src/portals/mod.rs": 3
+        },
+        "why": "portals/mod.rs tells the user's systemd the same two variables, asks for the portal frontend's process, and restarts that one unit (xdg-desktop-portal.service, by its fixed name) when it started before the desktop."
+      },
+      "UpdateActivationEnvironment": {
+        "files": {
+          "src/portals/mod.rs": 1
+        },
+        "why": "portals/mod.rs tells the session bus this desktop's name and display (XDG_CURRENT_DESKTOP and WAYLAND_DISPLAY, nothing else), so the services it starts find the desktop."
       }
     }
   },

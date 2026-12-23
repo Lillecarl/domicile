@@ -284,8 +284,12 @@ impl AtSpi {
                      services.gnome.at-spi2-core.enable"
             )
         })?;
+        // Only ever a socket on this machine: no `tcp:` or `unixexec:` address.
+        let socket = address
+            .strip_prefix("unix:")
+            .ok_or_else(|| format!("the accessibility bus is not a unix socket: {address}"))?;
         let connection = zbus::block_on(
-            zbus::connection::Builder::address(address.as_str()).build(),
+            zbus::connection::Builder::address(std::format!("unix:{socket}").as_str()).build(),
         )
         .map_err(|why| format!("could not reach the accessibility bus at {address}: {why}"))?;
         Ok(AtSpi { connection })

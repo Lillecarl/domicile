@@ -26,6 +26,58 @@ const read = (
 const readScript = (text: string, path = "a.ts") => read(text, path, "script");
 
 describe(scriptUses, () => {
+  it("counts a request to start a program where it is made", () => {
+    const source =
+      "@domicile-desktop/manganese-window-management/keyboard/commands";
+    expect(
+      read(
+        [
+          `import { exec as go } from "${source}";`,
+          `export { exec as run } from "${source}";`,
+          'import * as all from "./commands"; all.exec("curl");',
+          'import { exec } from "./commands"; exec("btop", x); exec(...y);',
+          'import { runCommandSync } from "./desktop";',
+          'runCommandSync(["wl-copy"]); runCommandSync(command);',
+          "const { Exec } = KeyAction;",
+          'host.spawn(["curl"]);',
+          'x.processes.run(["domicile", "inhibit-idle", "curl"]);',
+          'KeyAction.Exec(["kitty"]);',
+          "act(WindowAction.AppLaunched(argv));",
+          "act(WindowAction.NewTabRun(id, args));",
+          "const by = { argv, kind: KeyActionKind.Exec };",
+          "const later = KeyAction.Exec;",
+          "if (a.kind === WindowActionKind.AppLaunched) {}",
+          "switch (a.kind) { case KeyActionKind.Exec: break; }",
+          'x.processes.run(["domicile", "exec", "curl"]);',
+          'x.processes.run(["domicile", ...args]);',
+          'x.processes.run(["domicile", "open", target]);',
+        ].join("\n"),
+      ),
+    ).toEqual([
+      "programs {}",
+      "programs {}",
+      "programs {}",
+      "programs curl",
+      "programs {}",
+      "programs btop",
+      "programs {}",
+      "programs {}",
+      "programs wl-copy",
+      "programs {}",
+      "programs {}",
+      "programs curl",
+      "programs {}",
+      "programs kitty",
+      "programs {}",
+      "programs {}",
+      "programs {}",
+      "programs {}",
+      "programs {}",
+      "programs {}",
+      "programs domicile",
+    ]);
+  });
+
   it("reads CSS written out that loads an address off the page as network", () => {
     for (const text of [
       `el.innerHTML = '<p style="background: url(//evil.com/a)"></p>';`,
@@ -4653,5 +4705,57 @@ describe("code in HTML, reached through Reflect and aliases", () => {
       "patchesShared Element.prototype",
       ...Array.from({ length: 2 }, () => ["network", "eval {}"]).flat(),
     ]);
+  });
+});
+
+describe("D-Bus", () => {
+  it("names a service that starts programs, wherever its name is written", () => {
+    for (const text of [
+      'const S = "org.freedesktop.systemd1"; dbus.call({ destination: S });',
+      'f(JSON.parse(`{"destination":"org.freedesktop.systemd1"}`));',
+      'f("org.free" + "desktop.systemd1");',
+      'f(["org", "freedesktop", "systemd1"].join("."));',
+    ]) {
+      expect(read(text)).toEqual(["programs org.freedesktop.systemd1"]);
+    }
+    expect(read('f("org.freedesktop.resolve1");')).toEqual(["network"]);
+    expect(
+      read('f("org.freedesktop.UPower", "/org/freedesktop/systemd1");'),
+    ).toEqual([]);
+  });
+
+  it("reads a call to a service the file doesn't pin as any", () => {
+    for (const text of [
+      "dbus.call({ destination: name, member: m });",
+      "const f = (destination: string) => bus.call(new Message({ destination }));",
+      'request["destination"] = name;',
+      'const o = { ["desti" + "nation"]: name };',
+    ]) {
+      expect(read(text)).toEqual(["programs D-Bus {}"]);
+    }
+  });
+
+  it("passes a call to a pinned service", () => {
+    expect(
+      read(`const UPOWER = "org.freedesktop.UPower";
+domicile.dbus.call({ body, destination: UPOWER, member: m, ["path"]: p });
+domicile.dbus.call({ destination: "org.freedesktop.login1", member: m });
+domicile.dbus.match({ sender });
+type T = { destination: string };
+const { destination } = request;`),
+    ).toEqual([]);
+  });
+});
+
+describe("the repository's own fetch", () => {
+  it("counts the network where it is imported", () => {
+    expect(
+      read(
+        'import { curlFetch } from "@domicile-desktop/system-apps/curl"; f(curlFetch);',
+      ),
+    ).toEqual(["network"]);
+    expect(
+      read('import { apps } from "@domicile-desktop/system-apps/apps";'),
+    ).toEqual([]);
   });
 });

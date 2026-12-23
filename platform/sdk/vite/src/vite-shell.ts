@@ -17,10 +17,11 @@ import {
 import path from "node:path";
 
 import type { Options } from "@domicile-desktop/sdk/options";
-import type { Link } from "@domicile-desktop/sdk-vite/module-policies";
-import { policiesFile } from "@domicile-desktop/sdk-vite/module-policies";
 import type { Plugin, Rollup } from "vite";
 import { z } from "zod";
+
+import type { Link } from "./module-policies";
+import { policiesFile } from "./module-policies";
 
 /**
  * Moves the CSS assets vite extracted into the entry chunk as a `<style>`.

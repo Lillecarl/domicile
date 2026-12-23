@@ -14,12 +14,17 @@
     "bun": ">=1.4.2"
   },
   "exports": {
-    ".": "./src/vite-shell.ts",
-    "./module-policies": "./src/module-policies.ts"
+    ".": {
+      "types": "./dist/vite-shell.d.ts",
+      "default": "./dist/vite-shell.js"
+    },
+    "./module-policies": {
+      "types": "./dist/module-policies.d.ts",
+      "default": "./dist/module-policies.js"
+    }
   },
   "files": [
-    "src/**",
-    "!src/**/*.test.ts"
+    "dist/**"
   ],
   "license": "MIT",
   "name": "@domicile-desktop/sdk-vite",
@@ -39,6 +44,7 @@
     "url": "git+https://github.com/cprussin/domicile.git"
   },
   "scripts": {
+    "build": "tsc -p tsconfig.build.json && bun ../core/codegen/node-imports.ts dist",
     "test:types": "tsc --noEmit",
     "test:unit": "bun test"
   },

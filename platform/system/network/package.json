@@ -101,7 +101,7 @@
     "url": "git+https://github.com/cprussin/domicile.git"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
+    "build": "tsc -p tsconfig.build.json && bun ../../sdk/core/codegen/node-imports.ts dist",
     "test:types": "tsc --noEmit",
     "test:unit": "bun test"
   },

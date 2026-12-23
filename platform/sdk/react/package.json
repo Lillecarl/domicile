@@ -139,7 +139,7 @@
     "directory": "platform/sdk/react"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
+    "build": "tsc -p tsconfig.build.json && bun ../core/codegen/node-imports.ts dist",
     "test:types": "tsc --noEmit",
     "test:unit": "bun test"
   },

@@ -3,7 +3,9 @@
 # `@domicile-desktop/*` package at `0.0.0-alpha-<sha>` for the `next`
 # dist-tag, with siblings at the same version, no `workspace:` or `catalog:`
 # ranges, and the working tree unchanged. A release packs each package at its
-# committed version for the `latest` dist-tag.
+# committed version for the `latest` dist-tag. Each packed JavaScript module
+# loads under Node, which resolves no import without its file's full name, and
+# type-checks under TypeScript's `nodenext`.
 #
 # Stamps versions into the checkout's manifests and bun.lock while it runs.
 # test-runner: alone
@@ -105,6 +107,57 @@ if [ -n "$battery" ]; then
   tar -tzf "$battery" | grep -q '^package/dist/battery.js$' &&
     ok "system-battery ships its built dist" ||
     fail "system-battery ships its built dist" "$(tar -tzf "$battery" | head)"
+fi
+
+echo "outside Bun and a bundler"
+AUTHOR="$OUT/author"
+mkdir -p "$AUTHOR/node_modules/@domicile-desktop"
+# Each package as npm would install it, with the workspace's copies of what it
+# needs from npm. The packages that ship TypeScript, not a `dist/`, are for a
+# bundler.
+: >"$AUTHOR/modules"
+while IFS= read -r package; do
+  name="$(jq -r .name "$ROOT/$package/package.json")"
+  unpacked="$OUT/unpacked/$(tr -d @ <<<"$name" | tr / -)-$version"
+  [ -d "$unpacked" ] || continue
+  cp -R "$unpacked" "$AUTHOR/node_modules/$name"
+  for dependency in $(jq -r '.dependencies + .peerDependencies | keys[] | select(startswith("@domicile-desktop/") | not)' "$unpacked/package.json"); do
+    installed="$ROOT/$package/node_modules/$dependency"
+    [ -e "$installed" ] || installed="$ROOT/node_modules/$dependency"
+    mkdir -p "$(dirname "$AUTHOR/node_modules/$dependency")"
+    ln -sfn "$(readlink -f "$installed")" "$AUTHOR/node_modules/$dependency"
+  done
+  jq -r '.name as $name | .exports | to_entries[]
+    | select((.value | objects | .default) // "" | startswith("./dist/"))
+    | $name + (.key | ltrimstr("."))' "$unpacked/package.json" >>"$AUTHOR/modules"
+done <<<"$listed"
+ln -s "$ROOT/platform/sdk/react/node_modules/@types" "$AUTHOR/node_modules/@types"
+[ "$(wc -l <"$AUTHOR/modules")" -gt 100 ] &&
+  ok "the SDK's modules are packed as JavaScript" ||
+  fail "the SDK's modules are packed as JavaScript" "$(cat "$AUTHOR/modules")"
+
+cat >"$AUTHOR/load.mjs" <<'JAVASCRIPT'
+import { readFileSync } from "node:fs";
+
+for (const name of readFileSync("modules", "utf8").trim().split("\n")) {
+  await import(name).catch((error) => {
+    console.log(`${name}: ${error.message}`);
+    process.exitCode = 1;
+  });
+}
+JAVASCRIPT
+if loaded="$(cd "$AUTHOR" && node load.mjs 2>&1)"; then
+  ok "every packed module loads under Node"
+else
+  fail "every packed module loads under Node" "$loaded"
+fi
+
+awk '{ printf "export type * as M%d from \"%s\";\n", NR, $0 }' "$AUTHOR/modules" >"$AUTHOR/author.mts"
+if checked="$(cd "$AUTHOR" && "$ROOT/platform/sdk/react/node_modules/.bin/tsc" --noEmit --strict --module nodenext \
+  --target esnext --lib esnext,dom,dom.iterable --jsx react-jsx --types bun author.mts 2>&1)"; then
+  ok "every packed module type-checks under nodenext"
+else
+  fail "every packed module type-checks under nodenext" "$checked"
 fi
 
 echo "a release"

@@ -19,12 +19,12 @@
   },
   "exports": {
     "./media": {
-      "default": "./dist/media.js",
-      "types": "./dist/media.d.ts"
+      "types": "./dist/media.d.ts",
+      "default": "./dist/media.js"
     },
     "./react": {
-      "default": "./dist/react.js",
-      "types": "./dist/react.d.ts"
+      "types": "./dist/react.d.ts",
+      "default": "./dist/react.js"
     }
   },
   "files": [
@@ -56,7 +56,7 @@
     "url": "git+https://github.com/cprussin/domicile.git"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
+    "build": "tsc -p tsconfig.build.json && bun ../../sdk/core/codegen/node-imports.ts dist",
     "test:types": "tsc --noEmit",
     "test:unit": "bun test"
   },

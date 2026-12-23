@@ -42,10 +42,10 @@ trap restore EXIT
 
 # What the tarballs hold that git does not: each library's `dist/` and the
 # Panda `styled-system/` the component library and manganese's packages
-# import. Manganese depends on every other package published here. Built
-# before the versions are stamped, which the builds do not read, so the
-# tools/testing/ci-workflows check that runs this finds them in turbo's cache.
-bun run turbo run build:publish --filter @domicile-desktop/manganese
+# import. Built before the versions are stamped, which the builds do not read,
+# so the tools/testing/ci-workflows check that runs this finds them in turbo's
+# cache.
+bun run turbo run build:publish "${PACKAGES[@]/#/--filter=./}"
 
 MANIFESTS=()
 for package in "${PACKAGES[@]}"; do

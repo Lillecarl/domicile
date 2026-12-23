@@ -259,11 +259,13 @@
       "includes": [
         "platform/sdk/core/package.json",
         "platform/sdk/react/package.json",
+        "platform/sdk/vite/package.json",
         "shells/manganese/shell/package.json",
         "platform/system/audio/package.json",
         "platform/system/backlight/package.json",
         "platform/system/battery/package.json",
         "platform/system/bluetooth/package.json",
+        "platform/system/media/package.json",
         "platform/system/network/package.json"
       ]
     },

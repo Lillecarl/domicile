@@ -5,6 +5,7 @@
   "commitBody": "Release-notes: none",
   "schedule": ["before 6am on monday"],
   "automerge": false,
+  "addLabels": ["full tests"],
   "minimumReleaseAge": "7 days",
   "nix": {
     "enabled": true

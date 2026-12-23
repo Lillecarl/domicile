@@ -122,6 +122,13 @@ when:
 A pull request that doesn't touch the engine never needs a rebase unless it
 conflicts.
 
+## Landing pull requests
+
+Keep pull requests small. When one is green, label it `ready to land` and run
+`.github/scripts/land-group.sh open`: small pull requests share one run of the
+full tests, which `main` requires. See
+[LANDING.md](/docs/contributing/LANDING.md).
+
 ## Post-edit audit (non-negotiable)
 
 After finishing edits — and before declaring a change done or opening a
@@ -257,6 +264,7 @@ How to use, configure and debug Domicile. No authority level.
 | [/docs/INSTALL.md](/docs/INSTALL.md) | Installing Domicile on each distribution. |
 | [/docs/CLI.md](/docs/CLI.md) | Every `domicile` command. A test holds it to the command table. |
 | [/docs/AGENTS.md](/docs/AGENTS.md) | Agents that drive the desktop through `domicile mcp`: what the user allows, connecting from the web, and the relay. |
+| [/docs/contributing/LANDING.md](/docs/contributing/LANDING.md) | Landing small pull requests in groups, the `ready to land` and `full tests` labels, and what lands by itself. |
 | [/docs/contributing/RELEASING.md](/docs/contributing/RELEASING.md) | Branches, per-package versions, cutting a release, its secrets. |
 | [/docs/media/README.md](/docs/media/README.md) | Docs screenshots and videos: scenes, their helpers, retaking them on `crux`. |
 | [/docs/RUNNING-A-DESKTOP.md](/docs/RUNNING-A-DESKTOP.md) | Running a desktop nested or on a tty, the pinned engine, launching clients, and the home-manager module. |

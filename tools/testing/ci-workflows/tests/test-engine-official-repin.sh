@@ -108,6 +108,12 @@ case "$method $url" in
     else
       answer 201 '{"number": 7, "node_id": "PR_7"}'
     fi ;;
+  ("POST "*/issues/*/labels)
+    if [ -n "${FAKE_LABEL_REFUSED:-}" ]; then
+      answer 403 '{"message": "Resource not accessible by integration"}'
+    else
+      answer 200 '[{"name": "full tests"}]'
+    fi ;;
   ("GET "*/pulls\?*) answer 200 '[{"number": 9, "node_id": "PR_9"}]' ;;
   ("POST "*/graphql)
     if [ -n "${FAKE_AUTOMERGE_REFUSED:-}" ]; then
@@ -155,6 +161,9 @@ contains "into main" '"base":"main"' "$calls"
 # GITHUB_TOKEN cannot open pull requests here, and ones it opens run no checks.
 expect "with the repository's own token, on every call" "Authorization: Bearer token" \
   "$(sort -u "$WORK/auth")"
+# The label nix-build.yml runs the check main requires on.
+contains "it asks for the full tests" \
+  'POST https://api.github.com/repos/owner/repo/issues/7/labels {"labels":["full tests"]}' "$calls"
 contains "and set to merge once its checks pass" \
   'POST https://api.github.com/graphql {"query":"mutation($id: ID!) { enablePullRequestAutoMerge(input: {pullRequestId: $id, mergeMethod: SQUASH}) { clientMutationId } }","variables":{"id":"PR_7"}}' \
   "$calls"
@@ -177,6 +186,10 @@ out="$(repin FAKE_IDENTITY=aaaa FAKE_FORBIDDEN=1)"
 expect "a pull request GitHub will not open is refused" refused "$(status "$out")"
 contains "with its status" 403 "$out"
 contains "and its reason" "Resource not accessible by integration" "$out"
+
+setup aaaa
+out="$(repin FAKE_IDENTITY=aaaa FAKE_LABEL_REFUSED=1)"
+expect "a label GitHub will not add is refused" refused "$(status "$out")"
 
 setup aaaa
 out="$(repin FAKE_IDENTITY=aaaa FAKE_AUTOMERGE_REFUSED=1)"

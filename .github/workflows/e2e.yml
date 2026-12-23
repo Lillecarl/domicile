@@ -1,7 +1,7 @@
 name: End to end
 
-# On a pull request, every change but the engine's patch series, as in
-# nix-build.yml: these checks never build it. Every push to main runs,
+# On a pull request, every change but the engine's patch series: these checks
+# never build it. Every push to main runs,
 # unfiltered. `tools/testing/ci-workflows/tests/test-engine-path-filter.sh`
 # asserts both.
 on:

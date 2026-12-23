@@ -12,8 +12,8 @@
 #     check goes red; the check just does not run.
 #
 # The exclusions are checked to be as narrow as they claim, and `nix-build.yml`
-# is checked to run on every pin file, since it is the only check that
-# resolves a repinned url and hash.
+# is checked to have no filter, since it is the only check that resolves a
+# repinned url and hash.
 #
 # GitHub filter rules: the last matching pattern wins, `!` negates, `*` stops
 # at `/` and `**` does not. No assertion depends on whether `a/**/b` matches
@@ -228,9 +228,20 @@ fi
 # --- what makes excluding the pin safe --------------------------------------
 
 # `nix build .#manganese .#simple` fetches the url and hash in
-# `engine-release.nix`. It is the only check that resolves a repin, so every
-# pin file must start it. e2e.yml shares its filter: neither builds the series.
-for flow in nix-build e2e; do
+# `engine-release.nix`. It is the only check that resolves a repin, and main
+# requires it, so no path may keep it from running.
+echo "nix-build.yml"
+for event in push pull_request; do
+  if grep -qE "^  $event:\$" "$NIX_BUILD" && [ -z "$(paths_for "$NIX_BUILD" "$event")" ]; then
+    ok "every $event runs nix-build.yml, unfiltered"
+  else
+    fail "every $event runs nix-build.yml, unfiltered" "its $event is filtered or gone"
+  fi
+done
+
+# Neither does e2e.yml build the series, so it skips a series-only head, and
+# runs on every pin file.
+for flow in e2e; do
   echo "$flow.yml"
   file="$WORKFLOWS/$flow.yml"
   [ -f "$file" ] || { fail "$flow.yml is in the tree" "no $file"; continue; }

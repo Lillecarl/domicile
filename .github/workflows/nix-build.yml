@@ -1,34 +1,26 @@
 name: Nix build
 
-# Build everything the flake produces.
+# Build everything the flake produces, and run the checks that need it: the
+# VM tests and each package's `test:nix`.
 #
-# On a pull request, every change but the engine's patch series (`patches/`,
-# and `src/` but the ABI headers the compositor is built against). Nothing
-# here builds the series: the desktops fetch the published engine that
-# `platform/core/engine/engine-release.nix` names, so a series-only head tests
-# the old engine again. Its write-back commit repins, and that head runs this.
+# On a pull request, only once it has the `full tests` label: this is the
+# longest check, and it runs once for a group of pull requests, right before
+# they land (docs/contributing/LANDING.md). main requires its check, `Full
+# tests`, so nothing lands without it.
 #
-# The repin is why the filter excludes no pin file. engine.yml ignores
-# `engine-release.nix`, because a repin cannot change what it builds; this
-# job covers it instead: `nix build .#manganese .#simple` fetches the url and
-# hash in that file, so a deleted tag or bad hash fails here in minutes.
-#
-# Every push to main runs, unfiltered: the backstop for a pull request over
-# GitHub's 300-file filter limit.
-# `tools/testing/ci-workflows/tests/test-engine-path-filter.sh` asserts all
-# of this.
+# No path filter: `nix build .#manganese .#simple` fetches the url and hash
+# in `platform/core/engine/engine-release.nix`, and is the only check of a
+# repin. `tools/testing/ci-workflows/tests/test-engine-path-filter.sh` asserts
+# this, and `test-full-tests-run-once-asked.sh` the label.
 on:
   pull_request:
-    paths:
-      - "**"
-      - "!platform/core/engine/patches/**"
-      - "!platform/core/engine/src/**"
-      - platform/core/engine/src/components/domicile/engine/**
+    types: [opened, synchronize, reopened, labeled]
   push:
     branches: [main]
 
+# A run that skips has a group of its own, so it cancels no run that tests.
 concurrency:
-  group: nix-build-${{ github.ref }}
+  group: nix-build-${{ (github.event_name == 'push' || (contains(github.event.pull_request.labels.*.name, 'full tests') && (github.event.action != 'labeled' || github.event.label.name == 'full tests'))) && github.ref || github.run_id }}
   cancel-in-progress: true
 
 env:
@@ -43,6 +35,19 @@ permissions:
 
 jobs:
   packages:
+    # Another name when it skips: GitHub counts a skipped job as a pass, which
+    # must not satisfy the check main requires. GitHub shows a skipped job's
+    # name as this expression.
+    name: >-
+      ${{ (github.event_name == 'push'
+      || (contains(github.event.pull_request.labels.*.name, 'full tests')
+          && (github.event.action != 'labeled' || github.event.label.name == 'full tests')))
+      && 'Full tests' || 'Full tests, once labeled' }}
+    # Not when another label is added: the push or this label already ran it.
+    if: >-
+      github.event_name == 'push'
+      || (contains(github.event.pull_request.labels.*.name, 'full tests')
+          && (github.event.action != 'labeled' || github.event.label.name == 'full tests'))
     runs-on: ubuntu-latest
     # Includes the VM tests in packages' `tests/vm/`.
     timeout-minutes: 60

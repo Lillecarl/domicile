@@ -3,7 +3,7 @@ name: Egress
 # Builds the pull request with no way out, and fails when the build tries to
 # reach a host .github/scripts/egress-build.sh doesn't list.
 #
-# On every change but the engine's patch series, as in nix-build.yml: nothing
+# On every change but the engine's patch series, as in e2e.yml: nothing
 # here builds it.
 on:
   pull_request:

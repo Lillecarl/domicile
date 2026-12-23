@@ -21,7 +21,8 @@ Each package has its own version, set by changesets
 1. A pull request adds a changeset naming what it changes.
 2. On main, `changesets.yml` keeps a "Version packages" pull request open
    that applies the pending changesets.
-3. Merging it sets the versions. `stable` picks them up with the next official
+3. Merging it sets the versions. Label it `full tests` first
+   ([LANDING.md](LANDING.md)). `stable` picks them up with the next official
    engine.
 
 `domicile` is the distribution packages' version. A change to the Rust

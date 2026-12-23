@@ -9,6 +9,7 @@ How to work on Domicile itself. To write a shell or an app on it, see
   checkout.
 - [COMPOSITOR-DEBUGGING.md](COMPOSITOR-DEBUGGING.md): the compositor's frame
   report, slow launches and rendering pitfalls.
+- [LANDING.md](LANDING.md): landing small pull requests in groups.
 - [RELEASING.md](RELEASING.md): branches, versions and cutting a release.
 - [HARDWARE-CHECKS.md](../HARDWARE-CHECKS.md): checks that need a lit panel.
 - [guidelines/](../guidelines/): code, tests, styling and writing.

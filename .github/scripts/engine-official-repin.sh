@@ -110,6 +110,9 @@ else
 fi
 number="$(printf '%s' "$pr" | jq -r '.number')"
 
+# main requires the check this label starts (nix-build.yml).
+api -X POST -d '{"labels":["full tests"]}' "$API/issues/$number/labels" >/dev/null
+
 # GraphQL answers 200 with its errors in the body.
 mutation='mutation($id: ID!) { enablePullRequestAutoMerge(input: {pullRequestId: $id, mergeMethod: SQUASH}) { clientMutationId } }'
 merge="$(printf '%s' "$pr" | jq -c --arg query "$mutation" '{query: $query, variables: {id: .node_id}}')"

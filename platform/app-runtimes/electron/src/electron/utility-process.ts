@@ -68,6 +68,7 @@ export class UtilityProcess extends EventEmitter {
 
   /** `gone` hears how the process went, when it didn't finish cleanly. */
   constructor(
+    resourcesPath: string,
     modulePath: string,
     args: string[],
     options: ForkOptions,
@@ -92,6 +93,7 @@ export class UtilityProcess extends EventEmitter {
         ...HOST_NODE_ARGS,
         ...(options.execArgv ?? []),
         childModule,
+        resourcesPath,
         modulePath,
         ...args,
       ],
@@ -222,11 +224,13 @@ const reasonOf = (
 
 /**
  * Electron's `utilityProcess`. `gone` hears each process that went other
- * than cleanly, for `app`'s `child-process-gone`.
+ * than cleanly, for `app`'s `child-process-gone`. `resourcesPath` is each
+ * one's `process.resourcesPath`.
  */
 export const createUtilityProcess = (
+  resourcesPath: string,
   gone: (details: ChildProcessGoneDetails) => void,
 ) => ({
   fork: (modulePath: string, args: string[] = [], options: ForkOptions = {}) =>
-    new UtilityProcess(modulePath, args, options, gone),
+    new UtilityProcess(resourcesPath, modulePath, args, options, gone),
 });

@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-// A utility process an app forked: `utility-process-child.ts <module>
-// [arguments…]`. Gives the module Electron's `process.parentPort`, over the
-// channel to the host, then runs it. See src/electron/utility-process.ts.
+// A utility process an app forked: `utility-process-child.ts
+// <resources path> <module> [arguments…]`. Gives the module Electron's
+// `process.parentPort`, over the channel to the host, then runs it. See
+// src/electron/utility-process.ts.
 
 import { EventEmitter } from "node:events";
 
@@ -69,13 +70,13 @@ process.on("message", (message: UtilityMessage) => {
 // kills it, and it goes with the host.
 process.on("disconnect", () => process.exit());
 
-const [modulePath, ...args] = process.argv.slice(2);
-if (modulePath === undefined) {
+const [resourcesPath, modulePath, ...args] = process.argv.slice(2);
+if (resourcesPath === undefined || modulePath === undefined) {
   throw new Error(
-    "usage: utility-process-child <module> [arguments…], as electron-host's utilityProcess.fork runs it",
+    "usage: utility-process-child <resources path> <module> [arguments…], as electron-host's utilityProcess.fork runs it",
   );
 } else {
-  addUtilityProcessMembers(parentPort);
+  addUtilityProcessMembers(resourcesPath, parentPort);
   // Electron's utility processes have no `net.WebSocket`.
   const electron = { net: createNet(appNetwork(), undefined) };
   serveModules(

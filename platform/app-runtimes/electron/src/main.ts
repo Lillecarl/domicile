@@ -11,6 +11,7 @@ import {
   addMainProcessMembers,
   appNetwork,
   keepProcessRunning,
+  runCommonJsMain,
   serveModules,
 } from "./host-hand-offs.ts";
 import { Priority, say } from "./journal.ts";
@@ -34,7 +35,11 @@ const main = async (argv: string[]) => {
   keepProcessRunning((text) => {
     say(Priority.Error, `electron-host: ${text}`);
   });
-  await import(pkg.main);
+  if (pkg.esm) {
+    await import(pkg.main);
+  } else {
+    runCommonJsMain(pkg.main);
+  }
   afterMain();
 };
 

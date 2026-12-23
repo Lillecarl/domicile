@@ -118,6 +118,8 @@ own type stripping runs the host's sources as they are.
 - Sets `process.type`, `process.versions.electron`, `process.resourcesPath`
   and `app.getPath()` as Electron does. `userData` is the app's existing
   directory (`~/.config/Claude`), so logins and settings carry over.
+- Loads a CommonJS main as the process's main module, so the app's
+  `require.main === module` and `process.mainModule` hold.
 - An exception or rejection nothing catches is logged as an error, and the
   app runs on, as on Electron. Node alone would exit. An app's own
   `uncaughtException` or `unhandledRejection` handler takes it instead.
@@ -125,7 +127,7 @@ own type stripping runs the host's sources as they are.
   native module in the apps inspected (below) is N-API.
 - `utilityProcess.fork()` is a child process of the same engine Node,
   started with the host's Node options, so the sandbox's loader too. Its module
-  gets `process.parentPort`, and `MessageChannelMain` ports sent with a
+  gets `process.parentPort` and `process.resourcesPath`, and `MessageChannelMain` ports sent with a
   message carry structured clones over the child's IPC channel. Messages
   wait until the module has loaded, so one sent right after `fork` is not
   lost. The child lives until it exits or the app kills it, and goes with the
@@ -133,8 +135,25 @@ own type stripping runs the host's sources as they are.
 - `child_process` is served to the app as a copy of Node's whose `fork`
   adds `ELECTRON_RUN_AS_NODE`, as Electron's does, so a fork of
   `process.execPath` is Node, not the browser.
-- SES lets a function's own `apply` and `call` be set (VS Code's
-  `Object.assign(fn, { apply, call })`), as it lets `bind` be.
+- `buffer` is served as Node's with `SlowBuffer`, which Electron's Node still
+  has and the engine's dropped (jsonwebtoken reads it).
+- `process._linkedBinding` answers Electron's `v8_util` and `features`
+  bindings, and @electron/remote's server is told that an accessor lockdown
+  made is the method it gives. Without that a page asks for a constructor's
+  constructor forever.
+- The app shares the host's intrinsics as lockdown froze them. What apps need
+  changed there is open, by a patch to SES
+  ([`patches/ses@2.3.0.patch`](../../patches/ses@2.3.0.patch)) or by
+  `host-hand-offs.ts`:
+  - A function's own `apply`, `call` and `bind`, and a string copy's
+    `replaceAll`, can be set.
+  - `JSON`, `Math` and `Reflect` are the app's own, to add to
+    (reflect-metadata).
+  - `RegExp` and `Date` are their values' `constructor`, and `Object` has no
+    symbol of SES's.
+
+  An app that changes another built-in fails to open (Beekeeper Studio,
+  Standard Notes, Logseq, Delta Chat).
 - **Quirks table:** per-app overrides inside the package, keyed by the
   app's `package.json` name
   ([`quirks.ts`](../../platform/app-runtimes/electron/src/quirks.ts)). Today it names

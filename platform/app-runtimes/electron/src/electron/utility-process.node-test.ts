@@ -15,7 +15,9 @@ const directory = await realpath(
   await mkdtemp(join(tmpdir(), "electron-host-utility-")),
 );
 // Run by Node, as the host is: Node's IPC carries what the ports send.
-const utilityProcess = createUtilityProcess((details) => gone.push(details));
+const utilityProcess = createUtilityProcess("/app/resources", (details) =>
+  gone.push(details),
+);
 after(() => rm(directory, { force: true, recursive: true }));
 
 /** Writes a utility process's module, as an app ships one. */
@@ -43,6 +45,7 @@ describe("utilityProcess.fork", () => {
         "says.js",
         `process.parentPort.postMessage({
           argv: process.argv.slice(2),
+          resources: process.resourcesPath,
           type: process.type,
         });`,
       ),
@@ -55,7 +58,11 @@ describe("utilityProcess.fork", () => {
 
     assert.deepEqual(spawned, []);
     assert.ok((child.pid ?? 0) > 0);
-    assert.deepEqual(message, { argv: ["--flag", "value"], type: "utility" });
+    assert.deepEqual(message, {
+      argv: ["--flag", "value"],
+      resources: "/app/resources",
+      type: "utility",
+    });
     child.kill();
   });
 

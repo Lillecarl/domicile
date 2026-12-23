@@ -516,9 +516,21 @@ const HIDDEN = "$h\u034f_";
  */
 const outsideFiles = new Set<string>();
 
-/** Adds `file` to `outsideFiles` when `parent`, which loads it natively, is one. */
-const loadedNatively = (parent: string | undefined, file: string) => {
-  if (parent !== undefined && outsideFiles.has(parent) && isAbsolute(file)) {
+/**
+ * Adds `file` to `outsideFiles` when `parent`, which loads it natively, is
+ * one, or it has none: only code outside every compartment loads a file as a
+ * process's main module (the Electron host's `runCommonJsMain`), but for
+ * `entryFile`, which Node does and the sandbox runs.
+ */
+const loadedNatively = (
+  parent: string | undefined,
+  file: string,
+  entryFile: string,
+) => {
+  if (
+    isAbsolute(file) &&
+    (parent === undefined ? file !== entryFile : outsideFiles.has(parent))
+  ) {
     outsideFiles.add(file);
   }
 };
@@ -554,7 +566,13 @@ const leaveToTheSandbox = (entryFile: string) => {
         const resolved = next(specifier, context);
         const file = pathOf(resolved.url);
         if (file !== undefined) {
-          loadedNatively(pathOf(context.parentURL), file);
+          loadedNatively(
+            context.parentURL === undefined
+              ? undefined
+              : (pathOf(context.parentURL) ?? context.parentURL),
+            file,
+            entryFile,
+          );
         }
         return resolved;
       },

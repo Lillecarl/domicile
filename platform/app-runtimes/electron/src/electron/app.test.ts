@@ -23,6 +23,7 @@ const make = (
     paths,
     pkg: {
       appId: "com.anthropic.Claude",
+      esm: false,
       main: "/cache/x/resources/app.asar/main.js",
       name: "@ant/desktop",
       productName: "Claude",

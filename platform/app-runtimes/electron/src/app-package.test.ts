@@ -21,6 +21,7 @@ describe(readAppPackage, () => {
     expect(await readAppPackage(app)).toEqual(
       Ok({
         appId: "com.anthropic.Claude",
+        esm: false,
         main: join(app, ".vite/build/index.pre.js"),
         name: "@ant/desktop",
         productName: "Claude",
@@ -35,12 +36,31 @@ describe(readAppPackage, () => {
     expect(await readAppPackage(app)).toEqual(
       Ok({
         appId: "notes",
+        esm: false,
         main: join(app, "index.js"),
         name: "notes",
         productName: "notes",
         version: "1.0.0",
       }),
     );
+  });
+
+  it("tells an ES module main as Electron does: by its extension, then the package's type", async () => {
+    const esm = async (manifest: object) => {
+      const app = await appWith(
+        JSON.stringify({ name: "notes", version: "1.0.0", ...manifest }),
+      );
+      return (await readAppPackage(app)).match({
+        Err: () => undefined,
+        Ok: (pkg) => pkg.esm,
+      });
+    };
+
+    expect(await esm({ main: "main.js", type: "module" })).toBe(true);
+    expect(await esm({ main: "main.mjs" })).toBe(true);
+    expect(await esm({ main: "main.cjs", type: "module" })).toBe(false);
+    expect(await esm({ main: "main.js", type: "commonjs" })).toBe(false);
+    expect(await esm({ main: "main.js", type: null })).toBe(false);
   });
 
   it("refuses a manifest with no name", async () => {

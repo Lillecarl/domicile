@@ -1573,7 +1573,13 @@ export class Membrane {
   }
 
   #ownIntrinsic(value: object): object {
-    if (typeof value !== "function" && value !== Reflect && value !== Atomics) {
+    // LANGUAGE's, not the globals: an Electron app's realm gets a Reflect of
+    // its own (host-hand-offs.ts), and this runs in that realm.
+    if (
+      typeof value !== "function" &&
+      value !== LANGUAGE.Reflect &&
+      value !== LANGUAGE.Atomics
+    ) {
       return value;
     }
     const known = this.#ownMethods.get(value);

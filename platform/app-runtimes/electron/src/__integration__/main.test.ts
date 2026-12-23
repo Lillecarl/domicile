@@ -57,6 +57,9 @@ const userDataMade = require("node:fs").existsSync(app.getPath("userData"));
 // Claude reads it as its main starts.
 const chrome = process.versions.chrome;
 app.whenReady().then(() => {
+  // Its own code holds whole authority: the sandbox refuses it neither.
+  Buffer.poolSize = 16384;
+  require("./tracing");
   const userAgent = app.userAgentFallback;
   const sessionUserAgent = session.defaultSession.getUserAgent();
   app.userAgentFallback = "Custom/1";
@@ -66,6 +69,7 @@ app.whenReady().then(() => {
     setUserAgent: session.defaultSession.getUserAgent(),
     appPath: app.getAppPath(),
     argv: process.argv.slice(1),
+    isMain: require.main === module && process.mainModule === module,
     chrome,
     dark: nativeTheme.shouldUseDarkColors,
     electron: process.versions.electron,
@@ -73,6 +77,7 @@ app.whenReady().then(() => {
     resourcesPath: process.resourcesPath,
     type: process.type,
     userData: app.getPath("userData"),
+    poolSize: Buffer.poolSize,
     userDataMade,
   }));
   app.quit();
@@ -229,6 +234,9 @@ describe("electron-host", () => {
       "package.json": {
         content: `{"main":"main.js","name":"notes","productName":"Notes","version":"1.2.3"}`,
       },
+      "tracing.js": {
+        content: `require("node:diagnostics_channel").subscribe("http.client.request.start", () => {});`,
+      },
     });
 
     engine = await startFakeEngine();
@@ -258,7 +266,9 @@ describe("electron-host", () => {
       chrome: "160.0.8155.0",
       dark: true,
       electron: "45.2.1",
+      isMain: true,
       name: "Notes",
+      poolSize: 16_384,
       sessionUserAgent: electronUserAgent,
       setUserAgent: "Custom/1",
       type: "browser",

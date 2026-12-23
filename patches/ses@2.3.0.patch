@@ -1,5 +1,29 @@
+diff --git a/src/enablements.js b/src/enablements.js
+index 08b6db7..811ec6b 100644
+--- a/src/enablements.js
++++ b/src/enablements.js
+@@ -98,6 +98,8 @@ export const moderateEnablements = {
+     ...minEnablements['%FunctionPrototype%'],
+     constructor: true, // set by "regenerator-runtime"
+     bind: true, // set by "underscore", "express"
++    apply: true, // set by "vscode" (`Object.assign(fn, { apply, call })`)
++    call: true, // set by "vscode"
+   },
+ 
+   '%ErrorPrototype%': {
+@@ -162,6 +164,10 @@ export const moderateEnablements = {
+ 
+   '%TypedArrayPrototype%': '*', // set by https://github.com/feross/buffer
+ 
++  '%StringPrototype%': {
++    replaceAll: true, // set by "node-inspect-extracted", on its copy
++  },
++
+   '%Generator%': {
+     constructor: true,
+     name: true,
 diff --git a/src/error/tame-error-constructor.js b/src/error/tame-error-constructor.js
-index 79ba96094162c6bebe23c64156b5ff04fd5d2656..f64915b4e562bf884769f29b163b43ceab371ebf 100644
+index 79ba960..f64915b 100644
 --- a/src/error/tame-error-constructor.js
 +++ b/src/error/tame-error-constructor.js
 @@ -71,6 +71,18 @@ export default function tameErrorConstructor(
@@ -21,24 +45,73 @@ index 79ba96094162c6bebe23c64156b5ff04fd5d2656..f64915b4e562bf884769f29b163b43ce
      return ResultError;
    };
    const InitialError = makeErrorConstructor({ powers: 'original' });
-diff --git a/src/enablements.js b/src/enablements.js
-index 0000000000000000000000000000000000000000..0000000000000000000000000000000000000000 100644
---- a/src/enablements.js
-+++ b/src/enablements.js
-@@ -98,6 +98,8 @@ export const moderateEnablements = {
-     ...minEnablements['%FunctionPrototype%'],
-     constructor: true, // set by "regenerator-runtime"
-     bind: true, // set by "underscore", "express"
-+    apply: true, // set by "vscode" (`Object.assign(fn, { apply, call })`)
-+    call: true, // set by "vscode"
-   },
+diff --git a/src/lockdown.js b/src/lockdown.js
+index 4abafce..1073881 100644
+--- a/src/lockdown.js
++++ b/src/lockdown.js
+@@ -390,7 +390,8 @@ export const repairIntrinsics = (options = {}) => {
+       'Cannot lockdown (repairIntrinsics) if a prior harden implementation has been used and installed. Check for libraries using @endo/harden before lockdown.',
+     );
+   }
+-  intrinsics.Object[symbolForHarden] = tamedHarden;
++  // Left off Object: Node's primordials, which readable-stream bundles, name
++  // every symbol on Object by its `Symbol.` text and fail on a registered one.
  
-   '%ErrorPrototype%': {
+   const hostIntrinsics = { __proto__: null };
+ 
+diff --git a/src/tame-date-constructor.js b/src/tame-date-constructor.js
+index 2dfbc14..4e1e2b2 100644
+--- a/src/tame-date-constructor.js
++++ b/src/tame-date-constructor.js
+@@ -12,17 +12,6 @@ export default function tameDateConstructor() {
+   const OriginalDate = Date;
+   const DatePrototype = OriginalDate.prototype;
+ 
+-  // Use concise methods to obtain named functions without constructors.
+-  const tamedMethods = {
+-    /**
+-     * `%SharedDate%.now()` throw a `TypeError` starting with "secure mode".
+-     * See https://github.com/endojs/endo/issues/910#issuecomment-1581855420
+-     */
+-    now() {
+-      throw TypeError('secure mode Calling %SharedDate%.now() throws');
+-    },
+-  };
+-
+   /**
+    * Tame the Date constructor.
+    * See https://github.com/endojs/endo/issues/910#issuecomment-1581855420
+@@ -97,7 +86,8 @@ export default function tameDateConstructor() {
+     return ResultDate;
+   };
+   const InitialDate = makeDateConstructor({ powers: 'original' });
+-  const SharedDate = makeDateConstructor({ powers: 'none' });
++  // One constructor, as for `RegExp`: every compartment is given the clock.
++  const SharedDate = InitialDate;
+ 
+   defineProperties(InitialDate, {
+     now: {
+@@ -107,15 +97,6 @@ export default function tameDateConstructor() {
+       configurable: true,
+     },
+   });
+-  defineProperties(SharedDate, {
+-    now: {
+-      value: tamedMethods.now,
+-      writable: true,
+-      enumerable: false,
+-      configurable: true,
+-    },
+-  });
+-
+   defineProperties(DatePrototype, {
+     constructor: { value: SharedDate },
+   });
 diff --git a/src/tame-regexp-constructor.js b/src/tame-regexp-constructor.js
-index 0000000000000000000000000000000000000000..0000000000000000000000000000000000000000 100644
+index cee05fd..c4c397d 100644
 --- a/src/tame-regexp-constructor.js
 +++ b/src/tame-regexp-constructor.js
-@@ -44,6 +44,18 @@ export default function tameRegExpConstructor(regExpTaming = 'safe') {
+@@ -44,11 +44,26 @@ export default function tameRegExpConstructor(regExpTaming = 'safe') {
          [speciesSymbol]: speciesDesc,
        });
      }
@@ -57,3 +130,12 @@ index 0000000000000000000000000000000000000000..00000000000000000000000000000000
      return ResultRegExp;
    };
  
+   const InitialRegExp = makeRegExpConstructor();
+-  const SharedRegExp = makeRegExpConstructor();
++  // One constructor when neither is tamed, so a value's `constructor` is its
++  // global, as ast-types looks it up.
++  const SharedRegExp =
++    regExpTaming === 'unsafe' ? InitialRegExp : makeRegExpConstructor();
+ 
+   if (regExpTaming !== 'unsafe') {
+     // @ts-expect-error Deleted properties must be optional

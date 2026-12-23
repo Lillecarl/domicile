@@ -447,6 +447,28 @@ void Promise.all([
     ).toEqual(RUNTIME === "node" ? [] : ["outside:c"]);
   });
 
+  it("checks what a Reflect handed to the host writes once an Electron app's realm has a Reflect of its own", async () => {
+    const root = await tree({
+      "app/main.ts": `
+const outside = String(process.argv[2]);
+import(outside).then(({ write }) => {
+  write(Reflect, URL.prototype);
+  console.log("written");
+});
+`,
+      "app/package.json": JSON.stringify({ name: "app", type: "module" }),
+      "outside.mjs": `
+globalThis.Reflect = Object.defineProperties({}, Object.getOwnPropertyDescriptors(Reflect));
+export const write = (reflect, target) => reflect.set(target, "viaReflect", 1);
+`,
+    });
+    const { stderr, stdout } = await runSandboxed(root, "app/main.ts", [
+      join(root, "outside.mjs"),
+    ]);
+    expect(stdout.trim()).toBe("written");
+    expect(stderr).toContain("patchesShared URL.prototype.viaReflect");
+  });
+
   it("fails as Bun would when the entry fails", async () => {
     const root = await tree({
       ...APP,
@@ -3492,6 +3514,69 @@ console.log(JSON.stringify({ dot: pattern.test("a.b"), other: pattern.test("axb"
     const { code, stderr, stdout } = await runSandboxed(root, "app/main.ts");
     expect({ code, stderr }).toEqual({ code: 0, stderr: "" });
     expect(JSON.parse(stdout)).toEqual({ dot: true, other: false });
+  });
+
+  it("adds no symbol to Object, whose keys Node's bundled streams read as text", async () => {
+    // readable-stream's primordials, in YouTube Music's main and Feishin's.
+    const root = await tree({
+      "app/main.ts": `
+console.log(JSON.stringify(Object.getOwnPropertySymbols(Object).map(String)));
+`,
+      "app/package.json": JSON.stringify({
+        name: "app",
+        policy: {},
+        type: "module",
+      }),
+    });
+    const { code, stderr, stdout } = await runSandboxed(root, "app/main.ts");
+    expect({ code, stderr }).toEqual({ code: 0, stderr: "" });
+    expect(JSON.parse(stdout)).toEqual([]);
+  });
+
+  it("makes each value with the constructor its global names", async () => {
+    // ast-types, in Bruno's main, finds a value's type by its constructor.
+    const root = await tree({
+      "app/main.ts": `
+console.log(JSON.stringify([
+  /./.constructor === RegExp,
+  new Date().constructor === Date,
+  Symbol("x").constructor === Symbol,
+]));
+`,
+      "app/package.json": JSON.stringify({
+        name: "app",
+        policy: {},
+        type: "module",
+      }),
+    });
+    const { code, stderr, stdout } = await runSandboxed(root, "app/main.ts");
+    expect({ code, stderr }).toEqual({ code: 0, stderr: "" });
+    expect(JSON.parse(stdout)).toEqual([true, true, true]);
+  });
+
+  it("lets a copy of a string method be replaced, as node-inspect-extracted does", async () => {
+    // In Feishin's main and YouTube Music's, through their Discord client.
+    const root = await tree({
+      "app/main.ts": `
+const copied: Record<string, unknown> = {};
+const found = Reflect.getOwnPropertyDescriptor(String.prototype, "replaceAll");
+Reflect.defineProperty(
+  copied,
+  "get" in (found ?? {}) ? "getReplaceAll" : "replaceAll",
+  found ?? {},
+);
+copied.replaceAll = copied.replaceAll || "mine";
+console.log("a-b-c".replaceAll("-", "+"));
+`,
+      "app/package.json": JSON.stringify({
+        name: "app",
+        policy: {},
+        type: "module",
+      }),
+    });
+    const { code, stderr, stdout } = await runSandboxed(root, "app/main.ts");
+    expect({ code, stderr }).toEqual({ code: 0, stderr: "" });
+    expect(stdout.trim()).toBe("a+b+c");
   });
 
   it("makes a host global when it's first read or set, then as the globals option would", async () => {

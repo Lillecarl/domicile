@@ -8,6 +8,7 @@
 import type { EventEmitter } from "node:events";
 import { registerHooks } from "node:module";
 import { runInThisContext } from "node:vm";
+
 import type { Network } from "./electron/network.ts";
 import { electronProcess } from "./electron/process.ts";
 import { HOST_NODE_ENV } from "./host-node-args.ts";
@@ -42,7 +43,100 @@ const CHILD_PROCESS = [
   "};",
   "module.exports = { ...childProcess, fork };",
 ].join("\n");
-const CHILD_PROCESS_NAMES = new Set(["child_process", "node:child_process"]);
+
+/**
+ * `buffer` as the app gets it: Node's, with the `SlowBuffer` Electron's Node
+ * still has and Node 25 dropped, as Node made it. jsonwebtoken's
+ * buffer-equal-constant-time reads its prototype as it loads. Made in the
+ * app's own module, as CHILD_PROCESS is.
+ */
+const BUFFER = [
+  'const buffer = process.getBuiltinModule("node:buffer");',
+  "function SlowBuffer(length) { return buffer.Buffer.allocUnsafeSlow(length); }",
+  "Object.setPrototypeOf(SlowBuffer.prototype, Uint8Array.prototype);",
+  "Object.setPrototypeOf(SlowBuffer, Uint8Array);",
+  "module.exports = Object.defineProperties({}, {",
+  "  ...Object.getOwnPropertyDescriptors(buffer),",
+  "  SlowBuffer: { configurable: true, enumerable: true, value: SlowBuffer, writable: true },",
+  "});",
+].join("\n");
+
+/**
+ * What the app's realm has, outside every compartment:
+ *
+ * - Electron's own `process._linkedBinding`, which only its internals and
+ *   @electron/remote use, in place of Node's, which has nothing linked:
+ *   `v8_util` keeps values on an object that its keys don't show, and
+ *   `features` says what this Electron has.
+ * - A `JSON`, `Math` and `Reflect` the app can add to, as reflect-metadata
+ *   does: lockdown froze the ones the compartments keep.
+ */
+const APP_REALM = [
+  // A block, whose names the app's scripts don't see.
+  "{",
+  "const hidden = new WeakMap();",
+  "const v8Util = {",
+  "  deleteHiddenValue: (object, key) => { hidden.get(object)?.delete(key); },",
+  "  getHiddenValue: (object, key) => hidden.get(object)?.get(key),",
+  "  setHiddenValue: (object, key, value) => {",
+  "    if (!hidden.has(object)) hidden.set(object, new Map());",
+  "    hidden.get(object).set(key, value);",
+  "  },",
+  "};",
+  "const features = {",
+  "  isDesktopCapturerEnabled: () => true,",
+  "  isViewApiEnabled: () => false,",
+  "};",
+  "process._linkedBinding = (name) => {",
+  '  if (name === "electron_common_v8_util") return v8Util;',
+  '  if (name === "electron_common_features") return features;',
+  "  throw new Error(`No such binding was linked: ${name}`);",
+  "};",
+  'for (const name of ["JSON", "Math", "Reflect"]) {',
+  "  const members = Object.getOwnPropertyDescriptors(globalThis[name]);",
+  "  Object.defineProperty(globalThis, name, {",
+  "    configurable: true, value: Object.defineProperties({}, members), writable: true,",
+  "  });",
+  "}",
+  "}",
+].join("\n");
+
+/** What only a module that carries @electron/remote's server says. */
+const REMOTE = "REMOTE_BROWSER_MEMBER_GET";
+
+/**
+ * Where @electron/remote's server, as published or minified in an app's
+ * bundle, tells whether member `name` of an object is a method.
+ */
+const REMOTE_METHOD =
+  /(?<![\w$.])(?:(?<plain>[\w$]+)\.get\s*===\s*(?:undefined|void 0)|void 0\s*===\s*(?<minified>[\w$]+)\.get)(?=\s*&&\s*(?:typeof [\w$]+\[[\w$]+\]\s*===?\s*\\?["']function\\?["']|\\?["']function\\?["']\s*===?\s*typeof [\w$]+\[[\w$]+\]))/g;
+
+/**
+ * `source` with @electron/remote's server taking an accessor lockdown made for
+ * the method it gives (`originalValue` is SES's mark on one). Lockdown makes
+ * `Function.prototype.constructor` one, and the page asks for a getter's value
+ * at once, not when it is used: the constructor's constructor, forever. What
+ * it adds has no quotes, as a bundle may hold the server in a string.
+ */
+const readingLockdown = (source: string) =>
+  source.replaceAll(
+    REMOTE_METHOD,
+    (test, plain?: string, minified?: string) => {
+      const descriptor = plain ?? minified ?? "";
+      return `(${test}||${descriptor}.get.originalValue!==void 0)`;
+    },
+  );
+
+/** A loaded module's source as bytes, copied only when it is text. */
+const bytesOf = (source: string | ArrayBuffer | NodeJS.TypedArray) => {
+  if (typeof source === "string") {
+    return Buffer.from(source);
+  } else {
+    return ArrayBuffer.isView(source)
+      ? Buffer.from(source.buffer, source.byteOffset, source.byteLength)
+      : Buffer.from(source);
+  }
+};
 
 /**
  * The `fetch` and `WebSocket` of the app's realm, as code outside every
@@ -56,6 +150,14 @@ const NETWORK = [
   "}))(globalThis)",
 ].join("\n");
 
+/**
+ * Loads a CommonJS file as the process's main module, as Electron loads an
+ * app's: `require.main` and `process.mainModule` are the module, which an app
+ * checks to know it was started and finds its own folder by.
+ */
+const COMMONJS_MAIN =
+  '(path) => { process.getBuiltinModule("node:module")._load(path, null, true); }';
+
 /** A served module's URL, by its format and name. */
 const SERVED_URL = /^domicile-electron:(commonjs|module)\/(.+)$/;
 
@@ -63,24 +165,39 @@ const SERVED_URL = /^domicile-electron:(commonjs|module)\/(.+)$/;
 const servedUrl = (format: "commonjs" | "module", name: string) =>
   `domicile-electron:${format}/${encodeURIComponent(name)}`;
 
-/** The module that makes CHILD_PROCESS, which its other names load. */
-const CHILD_PROCESS_URL = servedUrl("commonjs", "child_process");
+/** Node's modules the app gets with a member of Electron's, by their names. */
+const BUILTINS = new Map([
+  ["buffer", { member: "SlowBuffer", source: BUFFER }],
+  ["child_process", { member: "fork", source: CHILD_PROCESS }],
+]);
+
+/** Which of BUILTINS `name` is, with `node:` or without. */
+const builtinOf = (name: string) => {
+  const module = name.replace(/^node:/, "");
+  const built = BUILTINS.get(module);
+  return built && { ...built, module, url: servedUrl("commonjs", module) };
+};
 
 /**
- * `child_process` as `import` gets it: CHILD_PROCESS's module, so `require`
- * and `import` get one `fork`, with Node's own names, each its member (its
- * import of `node:child_process` goes to Node: see the resolve hook).
+ * One of BUILTINS as `import` gets it: its `require`d module, so both get one
+ * `member`, with Node's own names, each its member (its import of `node:` goes
+ * to Node: see the resolve hook).
  */
-const CHILD_PROCESS_ESM = [
-  `import served from ${JSON.stringify(CHILD_PROCESS_URL)};`,
-  'export * from "node:child_process";',
-  "export default served;",
-  "export const fork = served.fork;",
-].join("\n");
+const builtinEsm = ({
+  member,
+  module,
+  url,
+}: NonNullable<ReturnType<typeof builtinOf>>) =>
+  [
+    `import served from ${JSON.stringify(url)};`,
+    `export * from ${JSON.stringify(`node:${module}`)};`,
+    "export default served;",
+    `export const ${member} = served.${member};`,
+  ].join("\n");
 
 /**
  * Answers the app's `require` and `import` of each of `modules`' names with
- * its object, and of `child_process` with CHILD_PROCESS, as Electron's own
+ * its object, and of BUILTINS with theirs, as Electron's own
  * `electron` module and its built-ins are answered, through Node's module
  * hooks; `aliases` send a name to one of Node's own modules (`original-fs` to
  * `node:fs`). The app's own `module.registerHooks` chains after these.
@@ -94,33 +211,41 @@ export const serveModules = (
   Object.defineProperty(process, SERVED, {
     value: (name: string) => served.get(name),
   });
+  runInThisContext(APP_REALM);
   registerHooks({
     load: (url, context, next) => {
       const match = SERVED_URL.exec(url);
       const name = decodeURIComponent(match?.[2] ?? "");
       // Only what the resolve hook below sent here: any other URL is Node's.
-      if (
-        match === null ||
-        !(served.has(name) || CHILD_PROCESS_NAMES.has(name))
-      ) {
-        return next(url, context);
+      const builtin = builtinOf(name);
+      if (match === null || !(served.has(name) || builtin !== undefined)) {
+        const loaded = next(url, context);
+        const source = bytesOf(loaded.source ?? "");
+        // Searched as bytes, since most modules are none of this.
+        return loaded.format !== "json" && source.includes(REMOTE)
+          ? { ...loaded, source: readingLockdown(source.toString()) }
+          : loaded;
       }
       const format = match[1];
-      if (url === CHILD_PROCESS_URL) {
+      if (builtin !== undefined && url === builtin.url) {
         return {
           format: "commonjs",
           shortCircuit: true,
-          source: CHILD_PROCESS,
+          source: builtin.source,
         };
-      } else if (CHILD_PROCESS_NAMES.has(name)) {
+      } else if (builtin !== undefined) {
         return format === "commonjs"
           ? {
               format: "commonjs",
               shortCircuit: true,
-              // One module, whichever name asks: one `fork`.
-              source: `module.exports = require(${JSON.stringify(CHILD_PROCESS_URL)});`,
+              // One module, whichever name asks: one member.
+              source: `module.exports = require(${JSON.stringify(builtin.url)});`,
             }
-          : { format: "module", shortCircuit: true, source: CHILD_PROCESS_ESM };
+          : {
+              format: "module",
+              shortCircuit: true,
+              source: builtinEsm(builtin),
+            };
       }
       const value = `process[Symbol.for(${JSON.stringify(SERVED.description)})](${JSON.stringify(name)})`;
       // Each member its own export, by its name as a string, whatever it is.
@@ -152,13 +277,13 @@ export const serveModules = (
     resolve: (specifier, context, next) => {
       const alias = named.get(specifier);
       if (SERVED_URL.test(context.parentURL ?? "")) {
-        // A served module's own: CHILD_PROCESS_URL, or Node's child_process.
+        // A served module's own: one made here, or Node's own.
         return SERVED_URL.test(specifier)
           ? { shortCircuit: true, url: specifier }
           : next(specifier, context);
       } else if (alias !== undefined) {
         return next(alias, context);
-      } else if (served.has(specifier) || CHILD_PROCESS_NAMES.has(specifier)) {
+      } else if (served.has(specifier) || builtinOf(specifier) !== undefined) {
         return {
           shortCircuit: true,
           url: servedUrl(
@@ -180,6 +305,11 @@ export const serveModules = (
  */
 export const appNetwork = (): Network => runInThisContext(NETWORK);
 
+/** Runs the app's CommonJS main, the file `path`. */
+export const runCommonJsMain = (path: string): void => {
+  runInThisContext(COMMONJS_MAIN)(path);
+};
+
 /**
  * Adds Electron's main-process members (electron/process.ts: type,
  * resourcesPath and the like) to the app's `process`, as Electron's has them.
@@ -189,10 +319,14 @@ export const addMainProcessMembers = (resourcesPath: string): void => {
 };
 
 /**
- * Gives a utility process Electron's `process.parentPort` and `process.type`,
- * as Electron's own utility processes have them.
+ * Adds Electron's members to a utility process's `process`, with its
+ * `parentPort`, as Electron's own utility processes have them.
  */
-export const addUtilityProcessMembers = (parentPort: EventEmitter): void => {
+export const addUtilityProcessMembers = (
+  resourcesPath: string,
+  parentPort: EventEmitter,
+): void => {
+  addMainProcessMembers(resourcesPath);
   Object.assign(process, { parentPort, type: "utility" });
 };
 

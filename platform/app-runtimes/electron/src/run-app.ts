@@ -114,7 +114,7 @@ export type PreparedApp = {
   /** The `electron` module the app imports. */
   readonly electron: object;
   /** The app's package, whose `main` runs. */
-  readonly pkg: { readonly main: string };
+  readonly pkg: { readonly esm: boolean; readonly main: string };
   /** Readies the process for the app's main: its versions, argv and data directory. */
   readonly beforeMain: () => Promise<void>;
   /** Tells the desktop and the engine the app's main has run. */
@@ -475,7 +475,7 @@ export const prepareApp = async (
         menus: { click, model },
         name: app.getName,
       }),
-      utilityProcess: createUtilityProcess(appEvents.childProcessGone),
+      utilityProcess: createUtilityProcess(mirror, appEvents.childProcessGone),
       View,
       WebContentsView,
       WebSocket,

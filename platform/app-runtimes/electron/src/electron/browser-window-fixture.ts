@@ -32,6 +32,7 @@ export const setUp = ({ refuse }: { refuse?: (why: string) => never } = {}) => {
     }),
     pkg: {
       appId: "com.example.Notes",
+      esm: false,
       main: "/cache/x/resources/app.asar/main.js",
       name: "notes",
       productName: "Notes",

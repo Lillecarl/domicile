@@ -122,7 +122,7 @@ the detail, when there is one. Remove a gap when it's fixed.
 ## Security gate
 
 - **A gate pass can merge for a while after main moves.** Each push to main
-  marks every open pull request pending and judges it again, but until that
+  marks every open pull request pending, but until that
   pending lands, the pass judged against the old main stands: seconds after
   a push that starts its run, up to the 10-minute schedule after one that
   doesn't (an event GitHub dropped). A head that passed against an older
@@ -133,8 +133,8 @@ the detail, when there is one. Remove a gap when it's fixed.
   pull request whose commits, title or body skip CI, since those start no run.
   [tools/security-gate/README.md](/tools/security-gate/README.md#how-it-runs).
 - **Many open pull requests can hold every one of them pending.** A
-  recheck judges every open pull request with `GITHUB_TOKEN`, and dispatches
-  a run for each pass, and pull requests' own runs share that token's rate
+  recheck judges each one labeled to land or sign with `GITHUB_TOKEN`, and
+  dispatches a run for each pass, and pull requests' own runs share that token's rate
   limit. Enough pull requests spend it, so judging fails and every pull
   request stays pending until they stop. It fails closed: nothing stale
   passes. The sweep also reads at most the 1000 gate runs GitHub lists:

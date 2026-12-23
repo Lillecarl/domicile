@@ -42,7 +42,11 @@ bun run turbo test --filter=@domicile-desktop/test-security
   nothing that publishes may restore from it.
 - A verdict holds only against the main it was judged on: its policies and
   the merge base decide it. Each push to main marks every open pull request
-  pending and judges them all again in one job without the key, and a
+  pending. Those labeled `ready to land`, `full tests` or `ready to sign`,
+  or with auto-merge on, are judged again in one job without the key. Any
+  other stays pending until it is one of those, or a push or signature starts
+  a run of its own, so the runners aren't filled for pull requests nobody is
+  landing. If main moves under that run, it needs the label. A
   verdict is posted only if main is still where it was judged. That job's
   failures are posted, but each pass is judged again in a run of its own
   before it is: one pull request that broke the shared job could have
@@ -52,7 +56,7 @@ bun run turbo test --filter=@domicile-desktop/test-security
   it. The pull request stays pending meanwhile, never on an older pass.
   A schedule rechecks a tip of main no recheck
   marked (a dropped event, a recheck cut short), and once it is marked,
-  judges again a pull request left pending with no gate run coming, up to
+  judges again a landing pull request left pending with no gate run coming, up to
   three times ([scripts/recheck.sh](scripts/recheck.sh)). A pull request whose
   commits, title or body skip CI fails. A pass can still merge before its
   pending lands ([KNOWN-GAPS.md](/docs/KNOWN-GAPS.md#security-gate)).

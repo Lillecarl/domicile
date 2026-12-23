@@ -22,7 +22,8 @@ run-name: >-
 # environment, which only main may use, so a pull request's own workflow
 # cannot post the status.
 on:
-  # main moved: every open pull request is judged again (`recheck`).
+  # main moved: every open pull request is held, and those landing are judged
+  # again (`recheck`).
   push:
     branches: [main]
   # A push to main that started no run (`[skip ci]` in its message, an event
@@ -210,12 +211,12 @@ jobs:
             tools/security-gate/scripts/post.sh
 
   # main moved, so every open pull request's verdict is stale: it was judged
-  # against the old main's policies and merge base. Each is marked pending
-  # and judged again. Every open pull request, whatever its base: one moved
-  # off main and back would keep its pass. A pass can still merge in the
-  # seconds before the pending lands (docs/KNOWN-GAPS.md). Once main's tip is
-  # marked rechecked, each run sweeps up a pull request whose run ended
-  # without a verdict. See tools/security-gate/scripts/recheck.sh.
+  # against the old main's policies and merge base. Each is marked pending,
+  # and those about to land or be signed are judged again. Every open pull
+  # request, whatever its base: one moved off main and back would keep its
+  # pass. A pass can still merge in the seconds before the pending lands
+  # (docs/KNOWN-GAPS.md). Once main's tip is marked rechecked, each run sweeps
+  # up a landing pull request whose run ended without a verdict. See tools/security-gate/scripts/recheck.sh.
   #
   # A push to main cancels the recheck of an older main; a scheduled sweep
   # waits its turn.
@@ -257,11 +258,11 @@ jobs:
           MAIN: ${{ github.ref_name }}
         run: tools/security-gate/scripts/recheck.sh
 
-  # Judges every pull request `recheck` held, in one job without the gate's
+  # Judges the pull requests `recheck` left to judge, in one job without the gate's
   # key, as `run` judges one: a run per pull request would fill the runners
   # each time main moves. A pull request it can't judge stays pending, and
   # the sweep holds it again. Once main moves on, it stops: the recheck of
-  # the new tip judges them all, and nothing judged here could be posted.
+  # the new tip judges those landing, and nothing judged here could be posted.
   rejudge:
     needs: recheck
     if: ${{ !cancelled() && needs.recheck.outputs.pull-requests != '' }}

@@ -63,8 +63,14 @@ case "${args[*]}" in
   cat "$state/tip" 2>/dev/null || echo "$TIP"
   ;;
 api\ repos/o/r/statuses/*)
-  [ -e "$state/fail-status" ] && exit 1
+  [ "${args[1]##*/}" = "$(cat "$state/fail-status" 2>/dev/null)" ] && exit 1
   echo "status $GH_TOKEN ${args[1]##*/} ${fields[*]}" >>"$state/log"
+  # Read back as GitHub would give it: the newest first.
+  file="$state/statuses.${args[1]##*/}"
+  [ -e "$file" ] || echo '[]' >"$file"
+  posted="$(jq --arg now "$(date -u +%Y-%m-%dT%H:%M:%SZ)" '[($ARGS.positional | map(capture("^(?<key>[^=]+)=(?<value>.*)$")) | from_entries)
+    + {created_at: $now, updated_at: $now, creator: {login: "domicile-gate[bot]", type: "Bot"}}] + .' "$file" --args "${fields[@]}")"
+  echo "$posted" >"$file"
   ;;
 api\ repos/o/r/commits/*/statuses*)
   sha="${args[1]#repos/o/r/commits/}"
@@ -86,10 +92,16 @@ esac
 GH
 chmod +x "$WORK/bin/gh"
 
+# Each pull request as "<number> <sha> [label]": `full tests` unless another is
+# given, `-` for none, `auto-merge` for auto-merge on.
 pulls() {
   local out="$1"
   shift
-  printf '%s\n' "$@" | jq -R 'split(" ") | {number: (.[0] | tonumber), head: {sha: .[1]}}' | jq -s . >"$out"
+  printf '%s\n' "$@" | jq -R 'split(" ") | (.[2:] | join(" ")) as $label | {
+    number: (.[0] | tonumber), head: {sha: .[1]},
+    auto_merge: (if $label == "auto-merge" then {merge_method: "squash"} else null end),
+    labels: [{name: "bug"}, {name: (if $label == "" then "full tests" else $label end)}]
+  }' | jq -s . >"$out"
 }
 bot_status() { # <sha> <state> <description> <seconds ago> [creator] [judged base]
   jq -n --arg s "$2" --arg d "$3" --arg u "$(date -u -d "@$(($(date +%s) - $4))" +%Y-%m-%dT%H:%M:%SZ)" \
@@ -125,6 +137,17 @@ expect "and leaves each to be judged" "7 8" "$(judged)"
 expect "holds with the first try" 2 "$(grep -c 'state=pending description=main moved, so this is checked against it again (try 1)' "$STATE/log")"
 expect "marks the tip as rechecked" 1 "$(grep -c "status app $TIP context=security-gate-recheck state=success" "$STATE/log")"
 
+echo "only what is landing is judged again"
+fresh landing
+pulls "$STATE/open" "1 $A full tests" "2 $B ready to sign" "3 $C auto-merge" "4 $D -" "5 $E ready to land" "6 $F not full tests"
+expect "exits 0" 0 "$(run)"
+expect "every pull request is held, landing or not" \
+  "status app $A;status app $B;status app $C;status app $D;status app $E;status app $F;status app $TIP;" "$(lines)"
+expect "each as pending" 6 "$(grep -c 'context=security-gate state=pending' "$STATE/log")"
+expect "and one labeled for landing or signing, or with auto-merge on, is judged" "1 2 3 5" "$(judged)"
+expect "the others say what has them checked" 2 \
+  "$(grep -c 'description=main moved; checked again once it is labeled ready to land, full tests or ready to sign' "$STATE/log")"
+
 echo "pull requests that share a head"
 fresh shared
 pulls "$STATE/open" "7 $A" "8 $A" "9 $B"
@@ -136,7 +159,7 @@ expect "each of them" "7 8 9" "$(judged)"
 echo "a run for a main that moved on"
 fresh moved-on
 mark_tip
-pulls "$STATE/open" "7 $A" "8 $B"
+pulls "$STATE/open" "7 $A" "8 $B -"
 bot_status "$A" success "Approved" 600
 echo 3333333333333333333333333333333333333333 >"$STATE/tip"
 expect "exits 0" 0 "$(run)"
@@ -163,13 +186,19 @@ expect "but leaves what it held to be judged" "1 2 3 4 5" "$(judged)"
 echo "a pending that fails"
 fresh unheld
 pulls "$STATE/open" "7 $A"
-touch "$STATE/fail-status"
+echo "$A" >"$STATE/fail-status"
 expect "fails" 1 "$(run)"
+expect "and doesn't mark the tip" 0 "$(grep -c "status app $TIP" "$STATE/log")"
+
+fresh unheld-waiting
+pulls "$STATE/open" "7 $A -"
+echo "$A" >"$STATE/fail-status"
+expect "fails for one that isn't landing too" 1 "$(run)"
 expect "and doesn't mark the tip" 0 "$(grep -c "status app $TIP" "$STATE/log")"
 
 echo "a pull request list that isn't numbers and heads"
 fresh forged
-printf '[{"number":7,"head":{"sha":"x; rm -rf /"}}]' >"$STATE/open"
+printf '[{"number":7,"head":{"sha":"x; rm -rf /"},"labels":[],"auto_merge":null}]' >"$STATE/open"
 expect "fails" 1 "$(run)"
 expect "and posts nothing" "" "$(lines)"
 
@@ -199,6 +228,36 @@ expect "holds again only a pull request the gate left pending with no run coming
 expect "and leaves only it to be judged" "1" "$(judged)"
 expect "and counts the try" 1 "$(grep -c "status app $A context=security-gate state=pending description=main moved, so this is checked against it again (try 2)" "$STATE/log")"
 expect "and doesn't mark the tip again" 0 "$(grep -c "status app $TIP" "$STATE/log")"
+
+echo "the sweep and pull requests that aren't landing"
+fresh sweep-waiting
+mark_tip
+WAITING="main moved; checked again once it is labeled ready to land, full tests or ready to sign"
+pulls "$STATE/open" "1 $A -" "2 $B full tests" "3 $C -" "4 $D -"
+bot_status "$D" pending "main moved, so this is checked against it again" 600
+bot_status "$A" pending "$WAITING" 600
+bot_status "$B" pending "$WAITING" 600
+bot_status "$C" success "Approved" 600 domicile-gate[bot] 2222222222222222222222222222222222222222
+expect "exits 0" 0 "$(run)"
+expect "holds a stale pass, one labeled since and one main moved under, but leaves one waiting" \
+  "status app $B;status app $C;status app $D;" "$(lines)"
+expect "and judges the one labeled since and the one main moved under" "2 4" "$(judged)"
+expect "as the first try of the one labeled since" 1 "$(grep -c "status app $B .*(try 1)" "$STATE/log")"
+
+echo "the sweep and a head shared with one that isn't landing"
+fresh sweep-shared
+mark_tip
+pulls "$STATE/open" "8 $A -" "7 $A full tests"
+bot_status "$A" success "Approved" 600 domicile-gate[bot] 2222222222222222222222222222222222222222
+expect "exits 0" 0 "$(run)"
+expect "holds the head once" "status app $A;" "$(lines)"
+expect "and judges the one landing" "7" "$(judged)"
+fresh sweep-shared-landing-first
+mark_tip
+pulls "$STATE/open" "7 $A full tests" "8 $A -"
+bot_status "$A" success "Approved" 600 domicile-gate[bot] 2222222222222222222222222222222222222222
+expect "exits 0" 0 "$(run)"
+expect "and only it, whichever is listed first" "7" "$(judged)"
 
 echo "a pass judged on another main"
 fresh missed

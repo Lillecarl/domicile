@@ -6,7 +6,7 @@
 # base still its branch's tip, and the verdict only a state and a short
 # plain description.
 #
-# With --confirm-passes (the verdicts of `rejudge`, which judged every open
+# With --confirm-passes (the verdicts of `rejudge`, which judged each landing
 # pull request in one job), it posts only failures: one pull request that
 # broke that job could have written any other's verdict, so each pass is
 # judged again in a run of its own, dispatched here, and only that run
@@ -79,7 +79,7 @@ post() { # line
     branch="$DEFAULT_BRANCH"
   fi
   # A verdict holds only against the base it was judged on: once main
-  # moves, `recheck` judges the pull request again.
+  # moves, `recheck` holds the pull request, and judges it again if it is landing.
   tip="$(gh api "repos/$REPO/branches/$branch" --jq .commit.sha)" || return 1
   [ "$tip" = "$base" ] || {
     echo "$branch moved since #$number was checked; its next run checks it" >&2

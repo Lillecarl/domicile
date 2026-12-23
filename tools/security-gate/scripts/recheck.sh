@@ -10,9 +10,16 @@
 # coming for it, is held again, at most TRIES times, since a run can end
 # without a verdict (canceled, or stopped because main moved under it).
 #
-# Each pull request held is written to GITHUB_OUTPUT's `pull-requests`, for
-# `rejudge` to judge them all in one job: one run per pull request would
-# fill the runners every time main moves.
+# Only a pull request someone is about to land or sign is judged again: one
+# labeled `ready to land`, `full tests` or `ready to sign`, or with auto-merge
+# on. Any other stays pending, so it can't merge, until it is one of those
+# (the next sweep judges it), or a push or signature starts a run of its own;
+# if main moves under that run, it needs the label. Judging every open one
+# filled the runners every time main moved. Whoever can label can already
+# merge, and a label only has a pull request judged.
+#
+# Those to judge are written to GITHUB_OUTPUT's `pull-requests`, for
+# `rejudge` to judge them all in one job.
 #
 # Reads nothing from a pull request but its number, its head and the gate's
 # own statuses on it.
@@ -27,6 +34,7 @@ REPO="$GITHUB_REPOSITORY"
 URL="$GITHUB_SERVER_URL/$REPO/actions/runs/$GITHUB_RUN_ID"
 BOT='.creator.login == "domicile-gate[bot]" and .creator.type == "Bot"'
 MOVED="$MAIN moved, so this is checked against it again"
+WAITING="$MAIN moved; checked again once it is labeled ready to land, full tests or ready to sign"
 # How often a pull request left pending is judged, the first included.
 TRIES=3
 # Rounds of listing the open pull requests until a listing finds none new.
@@ -36,11 +44,13 @@ SETTLE_SECONDS=300
 
 app() { GH_TOKEN="$APP_TOKEN" gh "$@"; }
 
-# Each open pull request as "<number> <head>", whatever its base: one moved
-# off main and back would keep its pass.
+# Each open pull request as "<number> <head> <landing>", whatever its base:
+# one moved off main and back would keep its pass. <landing> is whether to
+# judge it again.
 open_pulls() {
   app api --paginate -X GET "repos/$REPO/pulls" -f state=open -f per_page=100 \
-    --jq '.[] | "\(.number) \(.head.sha)"'
+    --jq '.[] | "\(.number) \(.head.sha) \(.auto_merge != null
+      or any(.labels[]; .name == "ready to land" or .name == "full tests" or .name == "ready to sign"))"'
 }
 
 valid() { [[ "$1" =~ ^[0-9]+$ && "$2" =~ ^[0-9a-f]{40}$ ]]; }
@@ -56,17 +66,23 @@ hold() {
     -f description="$3" -f target_url="$URL" >/dev/null
 }
 
-# The pull requests held, for `rejudge`.
+# The pull requests for `rejudge`.
 declare -A JUDGE=()
-judge() {
-  JUDGE[$1]=1
+# Holds one whose verdict is stale, and leaves it to be judged if it is landing.
+stale() { # <number> <head> <landing>
+  if [ "$3" = true ]; then
+    JUDGE[$1]=1
+    hold "$1" "$2" "$MOVED (try 1)"
+  else
+    hold "$1" "$2" "$WAITING"
+  fi
 }
 
 # Every open pull request held. The list is paged by position, so a pull
 # request closed while it is read shifts the next page and one can be
 # missed: list again until a listing finds none not yet held.
 recheck() {
-  local failed=0 round listed number head
+  local failed=0 round listed number head landing
   local -A held=()
   local -a new
   for ((round = 1; round <= ROUNDS; round++)); do
@@ -75,21 +91,20 @@ recheck() {
       return 1
     }
     new=()
-    while read -r number head; do
+    while read -r number head landing; do
       [ -n "$number" ] || continue
       valid "$number" "$head" || {
         echo "::error::not a pull request: $number $head" >&2
         failed=1
         continue
       }
-      [ -n "${held[$number]:-}" ] || new+=("$number $head")
+      [ -n "${held[$number]:-}" ] || new+=("$number $head $landing")
     done <<<"$listed"
     [ "${#new[@]}" -gt 0 ] || break
     for entry in "${new[@]}"; do
-      read -r number head <<<"$entry"
-      hold "$number" "$head" "$MOVED (try 1)" || failed=1
+      read -r number head landing <<<"$entry"
+      stale "$number" "$head" "$landing" || failed=1
       held[$number]=1
-      judge "$number"
     done
   done
   if [ "$round" -gt "$ROUNDS" ]; then
@@ -102,7 +117,7 @@ recheck() {
   [ "$MARK" = true ] || return 0
   app api "repos/$REPO/statuses/$GITHUB_SHA" \
     -f context=security-gate-recheck -f state=success \
-    -f description="Every open pull request was judged again against this commit" \
+    -f description="Every open pull request was held for this commit" \
     -f target_url="$URL" >/dev/null
 }
 
@@ -116,10 +131,10 @@ active_runs() {
   done
 }
 
-# Each stale pass held, and each pull request the gate left pending, with no
-# run coming for it, held again.
+# Each stale pass held, and each landing pull request the gate left pending,
+# with no run coming for it, held again.
 sweep() {
-  local failed=0 listed runs runs_failed=0 number head latest state updated description target tries
+  local failed=0 listed runs runs_failed=0 number head landing latest state updated description target tries
   listed="$(open_pulls)" || return 1
   # Without the runs, no pending is judged again, but every stale pass is
   # still held: GITHUB_TOKEN's rate limit is the pull requests' to spend.
@@ -133,12 +148,17 @@ sweep() {
   if grep -qE '^[0-9]+ (push|schedule) ' <<<"$runs"; then
     runs_failed=1
   fi
-  while read -r number head; do
+  while read -r number head landing; do
     [ -n "$number" ] || continue
     valid "$number" "$head" || {
       failed=1
       continue
     }
+    # Another at this head was held just now, so its status is this run's.
+    if [ -n "${HEADS_HELD[$head]:-}" ]; then
+      [ "$landing" = false ] || JUDGE[$number]=1
+      continue
+    fi
     # The gate's own latest status: GitHub lists the newest first.
     latest="$(app api "repos/$REPO/commits/$head/statuses?per_page=100" --jq \
       "[.[] | select(.context == \"security-gate\" and $BOT)][0] // {} | [.state // \"\", .updated_at // \"\", .description // \"\", .target_url // \"\"] | @tsv")" || {
@@ -151,25 +171,28 @@ sweep() {
       # shifted under it) or which landed after it: judged again. `post`
       # stamps the base it was judged on.
       if [[ ! "$target" =~ [?\&]base=([0-9a-f]{40})$ || "${BASH_REMATCH[1]}" != "$GITHUB_SHA" ]]; then
-        hold "$number" "$head" "$MOVED (try 1)" || failed=1
-        judge "$number"
+        stale "$number" "$head" "$landing" || failed=1
       fi
       continue
     fi
     [ "$state" = pending ] && [ "$runs_failed" = 0 ] || continue
+    # One not landing is judged only if main moved under its own run (`post`
+    # put this back): a recheck holds it as waiting instead.
+    [ "$landing" = true ] || [[ "$description" == "$MOVED"* ]] || continue
     [ $(($(date +%s) - $(date -d "$updated" +%s))) -ge "$SETTLE_SECONDS" ] || continue
     # The run's title names the pull request or its head (`run-name`).
     if grep -qE "^[0-9]+ [a-z_]+ Security gate #$number\$" <<<"$runs" || grep -qF "$head" <<<"$runs"; then
       continue
     fi
     tries=1
+    [ "$description" != "$WAITING" ] || tries=0
     [[ "$description" =~ \(try\ ([0-9]+)\)$ ]] && tries="${BASH_REMATCH[1]}"
     if [ "$tries" -ge "$TRIES" ]; then
       echo "::warning::#$number is still pending after $tries tries; a push or an approval runs it again" >&2
       continue
     fi
     hold "$number" "$head" "$MOVED (try $((tries + 1)))" || failed=1
-    judge "$number"
+    JUDGE[$number]=1
   done <<<"$listed"
   [ "$failed" = 0 ]
 }

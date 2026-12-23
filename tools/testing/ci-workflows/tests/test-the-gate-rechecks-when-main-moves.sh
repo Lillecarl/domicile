@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Tests that a security gate pass never outlives the main it was judged
-# against. When main moves, every open pull request into it is marked pending
-# and judged again, and a verdict judged against an older main is not posted.
+# against. When main moves, every open pull request is marked pending, those
+# landing are judged again, and a verdict judged against an older main is not posted.
 # What the jobs' scripts do is tested beside them, in tools/security-gate/tests/.
 set -u
 

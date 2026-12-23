@@ -92,6 +92,12 @@
         },
         "why": "The fromDomicile plugin's filter: which imports it resolves. It only shapes which paths it answers."
       },
+      "import( \"data:text/javascript,export const load = (file) => import(file);\" )": {
+        "files": {
+          "src/import-outside.ts": 1
+        },
+        "why": "Loads the vite.config of the shell being built (the user's, or a downloaded package's author's), which names the tools it builds with and runs outside the sandbox. A one-line function, whose text is this entry's name, imports it. Vite may load no file itself."
+      },
       "import(await bundled(entry, domicile))": {
         "files": {
           "src/evaluate.ts": 1

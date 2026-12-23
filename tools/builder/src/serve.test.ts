@@ -304,26 +304,27 @@ describe("serve", () => {
     expect(sent.statusCode).toBe(204);
   });
 
-  it("reloads the page on its open connection when the vite config changes", async () => {
-    const config = (said: string) => `export default {
+  it("reloads the page on its open connection when an .env file changes", async () => {
+    const config = `export default {
       plugins: [{
         name: "echo",
         configureServer(server) {
           server.environments.client.hot.on("echo", (data, client) => {
-            client.send("echoed", ${JSON.stringify(said)} + data);
+            client.send("echoed", "heard " + data);
           });
         },
       }],
     };`;
     const directory = project({
+      ".env": "VITE_WOOD=oak",
       "shell.ts": `export const Shell = () => {};`,
-      "vite.config.mjs": config("old "),
+      "vite.config.mjs": config,
     });
     const socket = await served(directory, "shell.ts", "vite.config.mjs");
     const page = await updates(socket);
     await page.next((line) => line.includes('"connected"'));
 
-    writeFileSync(path.join(directory, "vite.config.mjs"), config("new "));
+    writeFileSync(path.join(directory, ".env"), "VITE_WOOD=ash");
     await page.next((line) => line.includes('"full-reload"'));
 
     const echoes: unknown[] = [];
@@ -338,7 +339,7 @@ describe("serve", () => {
       );
     }
     page.stop();
-    expect(echoes).toEqual(["new one", "new two"]);
+    expect(echoes).toEqual(["heard one", "heard two"]);
   });
 
   it("refuses a message from a page that is not connected", async () => {

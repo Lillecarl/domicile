@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { mkdir, mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, relative } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { env } from "node:process";
 
 import { sandboxedEnv } from "@domicile-desktop/sandbox/sandboxed-env";
@@ -11,15 +11,20 @@ const ROOT = join(import.meta.dir, "../../../..");
 
 const MAIN = "tools/builder/src/main.ts";
 
-/** Builds the vanilla example into a new cache, sandboxed as a Domicile install runs the builder, or as plain Bun runs it. */
-const build = async (sandboxed: boolean) => {
+const VANILLA = join(ROOT, "examples/shells/vanilla/shell.js");
+
+/** Runs the builder in the sandbox, as a Domicile install does. */
+const SANDBOX = sandboxedEnv(ROOT, [MAIN]);
+
+/** Builds `entry` into a new cache, in the sandbox or as plain Bun runs it. */
+const build = async (entry: string, sandboxed: boolean) => {
   const cache = await mkdtemp(join(tmpdir(), "builder-cache-"));
   const child = Bun.spawn(
     [
       "bun",
       join(ROOT, MAIN),
       "--entry",
-      join(ROOT, "examples/shells/vanilla/shell.js"),
+      entry,
       "--domicile",
       ROOT,
       "--cache",
@@ -29,17 +34,59 @@ const build = async (sandboxed: boolean) => {
       cwd: ROOT,
       env: {
         ...env,
-        ...(sandboxed ? await sandboxedEnv(ROOT, [MAIN]) : {}),
+        // Bun's tests set it. A user's desktop doesn't.
+        NODE_ENV: undefined,
+        ...(sandboxed ? await SANDBOX : {}),
       },
       stderr: "pipe",
       stdout: "pipe",
     },
   );
-  const [code, stderr] = await Promise.all([
+  const [code, stderr, steps] = await Promise.all([
     child.exited,
     new Response(child.stderr).text(),
+    new Response(child.stdout).text(),
   ]);
-  return { cache, code, files: await filesIn(cache), stderr };
+  return { code, files: await filesIn(cache), stderr, steps };
+};
+
+/**
+ * A shell of the user's, outside Domicile, whose vite config imports a plugin.
+ */
+const viteShell = async (files: Readonly<Record<string, string>>) => {
+  const directory = await mkdtemp(join(tmpdir(), "builder-shell-"));
+  for (const [name, text] of Object.entries({
+    "oak.js": `
+      export const oak = () => ({
+        name: "oak",
+        transform: {
+          filter: { code: "WOOD" },
+          handler: (code) => code.replace("WOOD", '"oak"'),
+        },
+      });`,
+    "shell.ts": `export const Shell = () => [WOOD, MODE];`,
+    ...files,
+  })) {
+    await mkdir(dirname(join(directory, name)), { recursive: true });
+    await writeFile(join(directory, name), text);
+  }
+  return join(directory, "shell.ts");
+};
+
+/** What `output` says up to the chunk that has `text`, or its end. */
+const until = async (
+  output: {
+    readonly read: () => Promise<{
+      done: boolean;
+      value?: Uint8Array | undefined;
+    }>;
+  },
+  text: string,
+  said = "",
+): Promise<string> => {
+  const { done, value } = await output.read();
+  const heard = said + new TextDecoder().decode(value);
+  return done || heard.includes(text) ? heard : until(output, text, heard);
 };
 
 /** Runs the builder with `args`, its temporary files in `scratch`, and returns the last step it reports. */
@@ -83,7 +130,10 @@ const filesIn = async (directory: string) =>
 
 describe("domicile-builder", () => {
   it("builds a shell in the sandbox as plain Bun does, using nothing its policies don't grant", async () => {
-    const [plain, sandboxed] = await Promise.all([build(false), build(true)]);
+    const [plain, sandboxed] = await Promise.all([
+      build(VANILLA, false),
+      build(VANILLA, true),
+    ]);
     expect(sandboxed.code).toBe(0);
     expect(sandboxed.stderr).not.toContain("domicile-sandbox:");
     expect(Object.keys(sandboxed.files).length).toBeGreaterThan(0);
@@ -128,6 +178,67 @@ describe("domicile-builder", () => {
     const module = await readFile(join(step.root, "shell.js"), "utf8");
     expect(module).toContain("hello");
     expect(module).toContain("a note");
+  }, 60_000);
+
+  it.each([
+    ["an ES module", `{ "type": "module" }`],
+    ["CommonJS by its package.json", "{}"],
+  ])(
+    "builds a shell with a vite config in the sandbox: %s",
+    async (_, manifest) => {
+      const { code, files, stderr, steps } = await build(
+        await viteShell({
+          "package.json": manifest,
+          "vite.config.ts": `
+          import { oak } from "./oak.js";
+          const define: Record<string, string> = {
+            MODE: JSON.stringify(process.env.NODE_ENV),
+          };
+          export default { define, plugins: [oak()] };`,
+        }),
+        true,
+      );
+      expect({ code, stderr, steps }).toMatchObject({ code: 0, stderr: "" });
+      expect(Object.values(files).join("\n")).toMatch(/oak.*production/);
+    },
+    60_000,
+  );
+
+  it("serves a shell with a vite config in the sandbox", async () => {
+    const entry = await viteShell({
+      "package.json": "{}",
+      "vite.config.ts": `
+        import { oak } from "./oak.js";
+        export default () => ({ plugins: [oak()] });`,
+    });
+    const directory = dirname(entry);
+    const socket = join(directory, "socket");
+    const child = Bun.spawn(
+      [
+        "bun",
+        join(ROOT, MAIN),
+        "--serve",
+        entry,
+        "--socket",
+        socket,
+        "--domicile",
+        ROOT,
+        "--cache",
+        join(directory, "cache"),
+      ],
+      {
+        cwd: ROOT,
+        env: { ...env, NODE_ENV: undefined, ...(await SANDBOX) },
+        stdout: "pipe",
+      },
+    );
+    const output = child.stdout.getReader();
+    const steps = await until(output, '"serving"');
+    expect(steps).toContain('"serving"');
+    const answer = await fetch("http://shell/shell.ts", { unix: socket });
+    expect(await answer.text()).toContain("oak");
+    child.kill();
+    await child.exited;
   }, 60_000);
 
   it("builds again after an upgrade in place", async () => {

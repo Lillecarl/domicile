@@ -20,6 +20,7 @@ import { createServer, DevEnvironment } from "vite";
 import { z } from "zod";
 
 import { fromDomicile, manganeseIn } from "./bundle";
+import { withViteConfig } from "./vite-config";
 
 /**
  * The module the engine's shell document imports. Only unreserved characters:
@@ -488,36 +489,39 @@ export const serve = async ({
   socket,
 }: Served): Promise<Serving> => {
   const hmr = requestChannels();
-  const vite = await createServer({
-    appType: "custom",
-    base: "/",
-    cacheDir: cache,
-    configFile: config ?? false,
-    environments: {
-      client: {
-        dev: {
-          createEnvironment: (name, resolved) =>
-            shellEnvironment(name, resolved, hmr.channel()),
+  const vite = await createServer(
+    await withViteConfig(config, "serve", {
+      appType: "custom",
+      base: "/",
+      cacheDir: cache,
+      environments: {
+        client: {
+          dev: {
+            createEnvironment: (name, resolved) =>
+              shellEnvironment(name, resolved, hmr.channel()),
+          },
         },
       },
-    },
-    // Scanned up front, so the first load does not stop to bundle a
-    // dependency it finds late.
-    optimizeDeps: { entries: [entry], holdUntilCrawlEnd: false },
-    plugins: [devModule(entry), fromDomicile(domicile), hmrOverRequests()],
-    // Plugins ask Vite to prebundle React by name, which it looks up from the
-    // project, where it may not be installed. It is Domicile's, as in a build.
-    resolve: { alias: reactFrom(domicile) },
-    root: project,
-    server: {
-      // Vite's host check stops DNS rebinding over TCP. Only this user can
-      // reach the socket, and the engine names the host `shell`.
-      allowedHosts: true,
-      fs: { allow: [project, path.dirname(entry), domicile] },
-      middlewareMode: true,
-      ws: false,
-    },
-  });
+      // Scanned up front, so the first load does not stop to bundle a
+      // dependency it finds late.
+      optimizeDeps: { entries: [entry], holdUntilCrawlEnd: false },
+      plugins: [devModule(entry), fromDomicile(domicile), hmrOverRequests()],
+      // Plugins ask Vite to prebundle React by name, which it looks up from the
+      // project, where it may not be installed. It is Domicile's, as in a build.
+      resolve: { alias: reactFrom(domicile) },
+      root: project,
+      server: {
+        // Vite's host check stops DNS rebinding over TCP. Only this user can
+        // reach the socket, and the engine names the host `shell`.
+        allowedHosts: true,
+        fs: { allow: [project, path.dirname(entry), domicile] },
+        // No port is opened, but Vite looks `localhost` up unless told a host.
+        host: "127.0.0.1",
+        middlewareMode: true,
+        ws: false,
+      },
+    }),
+  );
   const routes = hmrRoutes(hmr);
   const http = createHttpServer((request, response) => {
     routes(request, response, () => {

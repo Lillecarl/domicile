@@ -21,6 +21,10 @@ use gstreamer_check as gst_check;
 /// The test sources' frame rate.
 const FPS: u64 = 30;
 
+/// How many of the test sources' frames a still window shows each of its own
+/// for.
+const STILL: u64 = 15;
+
 /// A test recording's sources, `frames` frames long, and how many of them
 /// wait on its clock. `microphone` is whether there is one on its own track.
 fn test_sources(sound: bool, microphone: Option<bool>, frames: u64) -> (Sources, usize) {
@@ -87,6 +91,36 @@ impl Test {
             waits: frames * count as u64,
             released: Cell::new(0),
             last: frame_time(frames - 1),
+            ended: Cell::new(0),
+        }
+    }
+
+    /// A recording without sound of a still window: `frames` frames, a new
+    /// one every [`STILL`] of the test sources' frames.
+    fn of_a_still_window(file: &Path, frames: u64) -> Test {
+        gst::init().expect("GStreamer starts");
+        let clock = gst_check::TestClock::new();
+        let sources = Sources {
+            video: format!(
+                "videotestsrc num-buffers={frames} ! \
+                 video/x-raw,width=64,height=48,framerate={}/1 ! clocksync",
+                FPS / STILL
+            ),
+            sound: None,
+            microphone: None,
+        };
+        let recording = Recording::start_on(
+            &description(&sources, Encoder::Cpu, file),
+            clock.upcast_ref(),
+        )
+        .expect("the recording starts");
+        Test {
+            recording,
+            clock,
+            sources: 1,
+            waits: frames,
+            released: Cell::new(0),
+            last: frame_time((frames - 1) * STILL),
             ended: Cell::new(0),
         }
     }
@@ -318,8 +352,8 @@ fn assert_sound(tracks: &[gst::ClockTime], length: gst::ClockTime) {
 }
 
 /// The finished WebM at `file` has `length` of frames, from its start and
-/// without a gap.
-fn assert_recorded(file: &Path, length: gst::ClockTime) {
+/// without a gap, and the last frame left out before each of its `resumes`.
+fn assert_recorded(file: &Path, length: gst::ClockTime, resumes: u64) {
     let frames = frames_in(file);
     let gaps: Vec<_> = frames
         .windows(2)
@@ -327,7 +361,7 @@ fn assert_recorded(file: &Path, length: gst::ClockTime) {
         .filter(|pair| pair[1] - pair[0] > frame() * 3 / 2)
         .collect();
     assert!(gaps.is_empty(), "the file has gaps: {gaps:?}");
-    let expected = length.nseconds() / frame().nseconds();
+    let expected = length.nseconds() / frame().nseconds() + resumes;
     assert_eq!(
         frames.len() as u64,
         expected,
@@ -353,7 +387,35 @@ fn a_resumed_recording_records_on_and_leaves_the_pause_out() {
     test.recording.resume();
     test.stop();
 
-    assert_recorded(&file, paused_at + frame() * 10);
+    assert_recorded(&file, paused_at + frame() * 10, 1);
+}
+
+/// A cast sends a frame only when its window changes, so what changed while
+/// paused shows from the resume, not from the window's next change.
+#[test]
+fn a_resumed_recording_shows_what_changed_while_it_was_paused() {
+    let dir = tempfile::tempdir().expect("a temporary directory");
+    let file = dir.path().join("recording.webm");
+    let test = Test::of_a_still_window(&file, 5);
+
+    let paused_at = test.pass(10);
+    test.recording.pause();
+    // The frames at 15 and 30 are left out.
+    test.pass(25);
+    test.recording.resume();
+    test.stop();
+
+    // The frame at 0, the last left out at the resume, then those at 45 and
+    // 60, 25 earlier.
+    let shown: Vec<_> = frames_in(&file)
+        .into_iter()
+        .map(gst::ClockTime::mseconds)
+        .collect();
+    assert_eq!(
+        shown,
+        [gst::ClockTime::ZERO, paused_at, frame() * 20, frame() * 35]
+            .map(|at| (at + gst::ClockTime::from_useconds(500)).mseconds())
+    );
 }
 
 #[test]
@@ -366,7 +428,7 @@ fn a_recording_stopped_while_paused_is_finished() {
     test.recording.pause();
     test.stop();
 
-    assert_recorded(&file, paused_at);
+    assert_recorded(&file, paused_at, 0);
 }
 
 #[test]
@@ -377,7 +439,7 @@ fn a_recording_without_sound_is_video_alone() {
 
     test.stop();
 
-    assert_recorded(&file, frame() * 10);
+    assert_recorded(&file, frame() * 10, 0);
 }
 
 #[test]
@@ -392,7 +454,7 @@ fn a_microphone_is_mixed_into_the_sound_and_leaves_the_pause_out() {
     test.recording.resume();
     test.stop();
 
-    assert_recorded(&file, paused_at + frame() * 10);
+    assert_recorded(&file, paused_at + frame() * 10, 1);
     assert_sound(&sound_tracks_in(&file, 1), paused_at + frame() * 10);
 }
 
@@ -408,7 +470,7 @@ fn a_microphone_on_its_own_track_is_a_second_sound_track() {
     test.recording.resume();
     test.stop();
 
-    assert_recorded(&file, paused_at + frame() * 10);
+    assert_recorded(&file, paused_at + frame() * 10, 1);
     assert_sound(&sound_tracks_in(&file, 2), paused_at + frame() * 10);
 }
 

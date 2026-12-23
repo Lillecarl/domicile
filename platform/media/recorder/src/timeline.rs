@@ -5,7 +5,8 @@
 //! after a resume every frame waits out the pause before it moves, and the
 //! end of stream behind them never arrives. Instead, the video and the sound
 //! each drop what was captured while paused and move what comes after it
-//! back by the time paused. Times are the pipeline's running time, in
+//! back by the time paused. The last frame dropped goes in at the resume, since
+//! a cast sends no other until its source changes. Times are the pipeline's running time, in
 //! nanoseconds, which both streams' timestamps are in.
 
 /// The pauses so far.
@@ -47,6 +48,17 @@ impl Timeline {
             paused += end - start;
         }
         Some(pts - paused)
+    }
+
+    /// [`Timeline::place`] for a picture, which stays on screen until the
+    /// next one: one captured in a finished pause goes where it ended.
+    pub fn place_picture(&self, pts: u64) -> Option<u64> {
+        let shown = self
+            .pauses
+            .iter()
+            .find(|(start, end)| (*start..*end).contains(&pts))
+            .map_or(pts, |&(_, end)| end);
+        self.place(shown)
     }
 }
 
@@ -97,6 +109,19 @@ mod tests {
         assert_eq!(
             [timeline.place(9), timeline.place(15), timeline.place(30)],
             [Some(9), None, Some(10)]
+        );
+    }
+
+    #[test]
+    fn a_picture_captured_while_paused_shows_from_the_resume() {
+        let mut timeline = Timeline::default();
+        timeline.pause(10);
+
+        assert_eq!(timeline.place_picture(20), None);
+        timeline.resume(30);
+        assert_eq!(
+            [9, 20, 35].map(|pts| timeline.place_picture(pts)),
+            [Some(9), Some(10), Some(15)]
         );
     }
 

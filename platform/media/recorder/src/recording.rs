@@ -18,7 +18,11 @@ const WITHIN: Duration = Duration::from_secs(10);
 pub struct Recording {
     pipeline: gst::Element,
     timeline: Arc<Mutex<Timeline>>,
+    held: Held,
 }
+
+/// The last video frame left out while paused, which shows from the resume.
+type Held = Arc<Mutex<Option<gst::Buffer>>>;
 
 /// Why a recording failed.
 #[derive(Debug, thiserror::Error)]
@@ -56,10 +60,15 @@ impl Recording {
 
     fn launched(pipeline: gst::Element) -> Result<Recording, Failed> {
         let timeline = Arc::new(Mutex::new(Timeline::default()));
-        place_frames(&pipeline, Arc::clone(&timeline));
+        let held = Held::default();
+        place_frames(&pipeline, Arc::clone(&timeline), Arc::clone(&held));
         place_sound(&pipeline, SOUND, Arc::clone(&timeline));
         place_sound(&pipeline, MICROPHONE, Arc::clone(&timeline));
-        let recording = Recording { pipeline, timeline };
+        let recording = Recording {
+            pipeline,
+            timeline,
+            held,
+        };
         // On a thread of its own: a source can hold its start forever, as a
         // PipeWire stream does until the session manager links it. Its
         // state change then holds the pipeline's state lock, so a timed-out
@@ -94,8 +103,29 @@ impl Recording {
     }
 
     /// Records frames and sound again, right after those before the pause.
+    ///
+    /// The last frame left out goes in first: a cast sends no other until its
+    /// source changes.
+    #[expect(
+        clippy::print_stderr,
+        reason = "domicile-recorder has no log levels; the pipeline refused a frame"
+    )]
     pub fn resume(&self) {
+        let frames = element(&self.pipeline, FRAMES);
+        // Keeps the source's next frame behind the one held.
+        let sink = frames.static_pad("sink").expect("an identity has a sink");
+        let _source_waits = sink.stream_lock();
         self.timeline().resume(self.running_time());
+        let held = self
+            .held
+            .lock()
+            .expect("a probe does not panic holding the frame")
+            .take();
+        if let Some(frame) = held {
+            if let Err(why) = src(&frames).push(frame) {
+                eprintln!("domicile-recorder: the frame at the resume was not recorded: {why}");
+            }
+        }
     }
 
     fn timeline(&self) -> std::sync::MutexGuard<'_, Timeline> {
@@ -167,19 +197,27 @@ impl Recording {
 }
 
 /// Places each video frame on `timeline` on the way out of [`FRAMES`], and
-/// moves its timestamp after the last one's. See [`crate::stamps`].
+/// moves its timestamp after the last one's. See [`crate::stamps`]. The last
+/// one left out while paused is `held`.
 #[expect(
     clippy::print_stderr,
     reason = "domicile-recorder has no log levels; a frame out of order is a pipeline error"
 )]
-fn place_frames(pipeline: &gst::Element, timeline: Arc<Mutex<Timeline>>) {
+fn place_frames(pipeline: &gst::Element, timeline: Arc<Mutex<Timeline>>, held: Held) {
     let stamps = Mutex::new(Stamps::default());
     on_each_buffer(pipeline, FRAMES, move |buffer| {
         // An unstamped frame takes its place by the muxer's rules.
         let Some(pts) = buffer.pts() else {
             return gst::PadProbeReturn::Ok;
         };
-        let Some(placed) = place(&timeline, pts) else {
+        let placed = timeline
+            .lock()
+            .expect("a probe does not panic holding the timeline")
+            .place_picture(pts.nseconds());
+        let Some(placed) = placed else {
+            *held
+                .lock()
+                .expect("resuming does not panic holding the frame") = Some(buffer.clone());
             return gst::PadProbeReturn::Drop;
         };
         let next = stamps
@@ -239,19 +277,27 @@ fn on_each_buffer(
     name: &str,
     each: impl Fn(&mut gst::Buffer) -> gst::PadProbeReturn + Send + Sync + 'static,
 ) {
-    let element = pipeline
-        .downcast_ref::<gst::Bin>()
-        .and_then(|bin| bin.by_name(name))
-        .unwrap_or_else(|| panic!("the pipeline has its {name} element"));
-    let pad = element
-        .static_pad("src")
-        .expect("an identity has a src pad");
-    pad.add_probe(gst::PadProbeType::BUFFER, move |_, info| {
+    src(&element(pipeline, name)).add_probe(gst::PadProbeType::BUFFER, move |_, info| {
         let Some(gst::PadProbeData::Buffer(buffer)) = info.data.as_mut() else {
             unreachable!("a buffer probe sees buffers");
         };
         each(buffer)
     });
+}
+
+/// The element `name` of `pipeline`.
+fn element(pipeline: &gst::Element, name: &str) -> gst::Element {
+    pipeline
+        .downcast_ref::<gst::Bin>()
+        .and_then(|bin| bin.by_name(name))
+        .unwrap_or_else(|| panic!("the pipeline has its {name} element"))
+}
+
+/// The pad `identity`'s buffers leave by.
+fn src(identity: &gst::Element) -> gst::Pad {
+    identity
+        .static_pad("src")
+        .expect("an identity has a src pad")
 }
 
 /// Moves `buffer` to `at` nanoseconds.

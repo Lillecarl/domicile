@@ -762,14 +762,16 @@ export const sensitivePathFindings = (
     [file.oldPath, file.path]
       .filter((path) => path !== undefined)
       .flatMap((path) =>
-        sensitiveAt(path).map(({ why }) => ({
-          path,
-          rule: "sensitive-path",
-          why,
-        })),
-      )
-      // One finding per file, even when it moved between two sensitive paths.
-      .slice(0, 1),
+        sensitiveAt(path)
+          .map(({ why }) => ({
+            path,
+            rule: "sensitive-path",
+            why,
+          }))
+          // One finding a path. A file moved between two sensitive paths has
+          // one at each, so a signature covers what lands at the new one.
+          .slice(0, 1),
+      ),
   );
 
 /** The sensitive globs that hold `path`. */

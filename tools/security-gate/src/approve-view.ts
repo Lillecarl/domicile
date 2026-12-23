@@ -332,7 +332,7 @@ const coloredDiff = (diff: string, indent: string): string =>
     })
     .join("\n");
 
-/** Each changed file's diff, by its path, in `files`' order. */
+/** Each path's diff, by the paths `files` names, which git lists in byte order. */
 const diffsByPath = (
   diff: string,
   files: readonly ChangedFile[],
@@ -340,12 +340,17 @@ const diffsByPath = (
   const chunks = diff
     .split(/^(?=diff --git )/mu)
     .filter((chunk) => chunk !== "");
-  if (chunks.length !== files.length) {
+  const paths = files
+    .flatMap(({ oldPath, path }) =>
+      oldPath === undefined ? [path] : [oldPath, path],
+    )
+    .sort((a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b)));
+  if (chunks.length !== paths.length) {
     throw new Error(
-      `git diff showed ${chunks.length} files, but ${files.length} changed`,
+      `git diff showed ${chunks.length} files, but ${paths.length} changed`,
     );
   }
-  return new Map(files.map((file, index) => [file.path, chunks[index] ?? ""]));
+  return new Map(paths.map((path, index) => [path, chunks[index] ?? ""]));
 };
 
 /** Each name's versions in a lockfile's text. */
@@ -403,11 +408,33 @@ export const approveView = async ({
       "git",
       "diff",
       "--no-color",
-      "--find-renames",
+      "--no-renames",
       `${base}...${head}`,
     ]),
     files,
   );
+  // A moved file no finding names shows as what the move changed. One a
+  // finding names shows whole, as the signature covers it.
+  const named = new Set([...findings, ...refused].map(({ path }) => path));
+  for (const { oldPath, path } of files) {
+    if (oldPath !== undefined && !named.has(oldPath) && !named.has(path)) {
+      diffs.delete(oldPath);
+      diffs.set(
+        path,
+        await run([
+          "git",
+          "--literal-pathspecs",
+          "diff",
+          "--no-color",
+          "--find-renames",
+          `${base}...${head}`,
+          "--",
+          oldPath,
+          path,
+        ]),
+      );
+    }
+  }
   // A policy file whose changes read as sentences is shown by them.
   const described = new Set(changes.map(({ path }) => path));
   const isDescribed = (finding: ShownFinding) =>
@@ -576,16 +603,17 @@ export const approveView = async ({
     view += diff === undefined ? "" : `\n${coloredDiff(diff, "  ")}\n`;
   }
 
-  const rest = files.filter(({ path }) => !byPath.has(path));
+  // By the diffs' paths, so where a file shown whole moved from is here too.
+  const rest = [...diffs.keys()].filter((path) => !byPath.has(path));
   if (rest.length > 0) {
     view += section(`Everything else (${plural(rest.length, "file")})`);
     view += rest
       .map(
-        ({ path }) =>
+        (path) =>
           `  ${shownLine(path)}${described.has(path) ? `  ${dim("(its raw diff, policy included)")}` : ""}\n`,
       )
       .join("");
-    for (const { path } of rest) {
+    for (const path of rest) {
       view += `\n${coloredDiff(diffs.get(path) ?? "", "")}\n`;
     }
   }

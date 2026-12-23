@@ -95,9 +95,13 @@ describe("unreadableCodeFindings", () => {
     ).toEqual([]);
   });
 
-  it("flags a file name with a control character in it", () => {
+  it("flags a file name with a control character or undecodable bytes in it", () => {
     expect(flagged([{ line: "x", path: "odd\tname.ts" }])).toEqual([
       "unusual-name odd\tname.ts",
+    ]);
+    // Bytes that aren't UTF-8, as git's output decodes them.
+    expect(flagged([{ line: "x", path: "odd\ufffdname.ts" }])).toEqual([
+      "unusual-name odd\ufffdname.ts",
     ]);
   });
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
-import { describeChange, shown, wordDiff } from "./approve-view";
+import { approveView, describeChange, shown, wordDiff } from "./approve-view";
 
 // biome-ignore lint/suspicious/noControlCharactersInRegex: strips the view's colors
 const plain = (text: string): string => text.replace(/\u001b\[[0-9;]*m/gu, "");
@@ -14,6 +14,43 @@ describe("shown", () => {
     expect(shown("\u00ad\u{e0001}\u{e0041}\u2061\u206a\u0890")).toBe(
       "<U+00AD><U+E0001><U+E0041><U+2061><U+206A><U+0890>",
     );
+  });
+});
+
+describe("approveView", () => {
+  const view = async (rule?: string) => {
+    const text = await approveView({
+      base: "base",
+      changes: [],
+      files: [{ oldPath: "docs/a.md", path: "b.sh" }],
+      findings:
+        rule === undefined
+          ? []
+          : [{ path: "b.sh", rule, verify: "Read it.", why: "It runs code." }],
+      head: "head",
+      refused: [],
+      run: (args) =>
+        Promise.resolve(
+          args.includes("--no-renames")
+            ? "diff --git a/b.sh b/b.sh\n+landed\ndiff --git a/docs/a.md b/docs/a.md\n-landed\n"
+            : "diff --git a/docs/a.md b/b.sh\nrename to b.sh\n",
+        ),
+    });
+    return plain(text);
+  };
+
+  it("shows all of a moved file a finding names, not only that it moved", async () => {
+    const shownWhole = await view("dynamic-code");
+    expect(shownWhole).toContain("+landed");
+    expect(shownWhole).toContain("Everything else (1 file)");
+    expect(shownWhole).toContain("-landed");
+    expect(shownWhole).not.toContain("rename to");
+  });
+
+  it("shows any other moved file as what the move changed", async () => {
+    const shownMoved = await view();
+    expect(shownMoved).toContain("rename to b.sh");
+    expect(shownMoved).not.toContain("+landed");
   });
 });
 

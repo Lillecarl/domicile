@@ -11,6 +11,7 @@ describe("addedLines", () => {
         "-U0",
         "--no-prefix",
         "--no-color",
+        "--no-renames",
         "base...head",
       ]);
       return Promise.resolve(

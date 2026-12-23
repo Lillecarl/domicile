@@ -62,6 +62,9 @@ const LINE_RULES: readonly {
 // Control characters, which can make a name read as something it is not.
 // biome-ignore lint/suspicious/noControlCharactersInRegex: matching them is the point.
 const CONTROL = /[\u0000-\u001f\u007f]/u;
+// What a name's bytes decode to when they aren't UTF-8: the gate would look
+// for a file by another name, and find nothing to read.
+const UNDECODED = /\ufffd/u;
 
 /** Flags what a person or a check cannot read: binaries, runtime-built code, encoded payloads, minified lines and disguised names. */
 export const unreadableCodeFindings = ({
@@ -79,11 +82,11 @@ export const unreadableCodeFindings = ({
       why: "A binary file cannot be read in review.",
     }));
   const nameFindings = [...new Set([...binaries, ...added.map((a) => a.path)])]
-    .filter((path) => CONTROL.test(path))
+    .filter((path) => CONTROL.test(path) || UNDECODED.test(path))
     .map((path) => ({
       path,
       rule: "unusual-name",
-      why: "Its name holds a control character.",
+      why: "Its name holds a control character, or bytes that aren't UTF-8.",
     }));
   // Docs are read, not run; a command in them is shown to a person. A
   // generated file is made from its source instead (generated.ts).

@@ -31,6 +31,8 @@ const textAt = async (
 ): Promise<string | undefined> => {
   const listed = await run([
     "git",
+    // A name such as `:/x` is a pathspec that names another place.
+    "--literal-pathspecs",
     "ls-tree",
     "--name-only",
     "-z",

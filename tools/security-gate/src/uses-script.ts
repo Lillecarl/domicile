@@ -1798,6 +1798,9 @@ export type ScriptReading = {
   readonly uncountedPackages?: ReadonlySet<string>;
 };
 
+/** Thrown for text that doesn't parse as the script its name says it is. */
+export class UnparsedError extends Error {}
+
 /** Each use in the TS or JS `text` of the file at `path`. */
 export const scriptUses = (
   path: string,
@@ -1809,7 +1812,7 @@ export const scriptUses = (
   const { comments, errors, program } = parseSync(path, text);
   const failure = errors[0];
   if ((failure !== undefined && !partial) || !isNode(program)) {
-    throw new Error(
+    throw new UnparsedError(
       `${path} doesn't parse, so the gate can't read what it uses: ${failure?.message ?? "no program"}`,
     );
   }

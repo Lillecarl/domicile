@@ -23,4 +23,12 @@ describe("changedFiles", () => {
       { path: "gone.ts" },
     ]);
   });
+
+  it("reads a rename onto a path other rules read as a removal and an addition", async () => {
+    expect(
+      await changedFiles("base", "head", () =>
+        Promise.resolve("R100\0docs/a.json\0platform/a/package.json\0"),
+      ),
+    ).toEqual([{ path: "docs/a.json" }, { path: "platform/a/package.json" }]);
+  });
 });

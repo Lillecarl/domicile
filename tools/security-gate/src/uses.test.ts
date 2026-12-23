@@ -177,6 +177,13 @@ describe(usesInFileOf, () => {
     }
   });
 
+  it("throws on text it can't read to the end, rather than find nothing", () => {
+    const sum = Array.from({ length: 20_000 }, () => "+ 1").join("\n");
+    expect(() =>
+      usesInFile("pkg/src/boot", `fetch(url);\n0 ${sum};\n`),
+    ).toThrow("call stack");
+  });
+
   it("reads prose that names a macro as prose", () => {
     expect(
       usesInFile(

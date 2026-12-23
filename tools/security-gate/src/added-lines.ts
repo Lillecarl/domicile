@@ -1,7 +1,10 @@
 import type { AddedLine } from "./added-line";
 import { runCommand } from "./run-command";
 
-/** Every line `head` adds since its merge base with `base`. */
+/**
+ * Every line `head` adds since its merge base with `base`. A renamed file adds
+ * all of its lines: they may count at its new path and not at its old one.
+ */
 export const addedLines = async (
   base: string,
   head: string,
@@ -14,6 +17,7 @@ export const addedLines = async (
       "-U0",
       "--no-prefix",
       "--no-color",
+      "--no-renames",
       `${base}...${head}`,
     ]),
   );

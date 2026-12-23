@@ -17,7 +17,7 @@ import type { Use } from "./use";
 import { CPP, GN, isCodeList, RUST, SCRIPT, STANDARD_HEADER } from "./use";
 import { cppUses, gnUses } from "./uses-cpp";
 import { rustUses } from "./uses-rust";
-import { addressStays, scriptUses } from "./uses-script";
+import { addressStays, scriptUses, UnparsedError } from "./uses-script";
 
 /** A use, with the line it is on, as `approve` and the gate show it. */
 export type PlacedUse = Use & {
@@ -116,9 +116,9 @@ const anyNameUses = (
   }
   const extra = new Map<string, { count: number; use: Use }>();
   for (const loader of LOADERS) {
-    let read: Use[];
+    let run: string;
     try {
-      read = dialectUses(path, transpiled(text, loader), packages).uses;
+      run = transpiled(text, loader);
     } catch (error) {
       if (refusesMacros(error)) {
         // Bun runs a macro's module as it loads the file, and with macros
@@ -130,7 +130,13 @@ const anyNameUses = (
       }
       continue;
     }
-    for (const [name, { count, use }] of excess(uses, read)) {
+    const read = dialectUses(path, run, packages);
+    if (!read.clean) {
+      throw new Error(
+        `${path} is text bun runs and oxc can't parse, so the gate can't read what it uses: write it so it parses`,
+      );
+    }
+    for (const [name, { count, use }] of excess(uses, read.uses)) {
       if (count > (extra.get(name)?.count ?? 0)) {
         extra.set(name, { count, use });
       }
@@ -235,10 +241,12 @@ const dialectUses = (
     try {
       read = scriptUses(`${path}${as}`, text, reading);
       clean = true;
-    } catch {
+    } catch (error) {
+      onlyUnparsed(error);
       try {
         read = scriptUses(`${path}${as}`, text, { ...reading, partial: true });
-      } catch {
+      } catch (partialError) {
+        onlyUnparsed(partialError);
         continue;
       }
     }
@@ -247,6 +255,17 @@ const dialectUses = (
     }
   }
   return { clean, uses: [...uses.values()] };
+};
+
+/**
+ * Throws `error` again unless it says only that a dialect doesn't parse the
+ * text. Any other, such as the reader running out of stack on an expression
+ * thousands of operands long, leaves code that runs unread.
+ */
+const onlyUnparsed = (error: unknown): void => {
+  if (!(error instanceof UnparsedError)) {
+    throw error;
+  }
 };
 
 /** Whether any reader reads `path`: a script, Rust, C++ or GN file. */

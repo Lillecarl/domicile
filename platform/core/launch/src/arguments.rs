@@ -57,6 +57,10 @@ pub struct Arguments {
     /// after a crash asks too. Only the launcher sets it, from the command
     /// line that started the desk. `None` always asks.
     pub agents_full_control: Option<PathBuf>,
+    /// Whether stdin is the launcher's socket, which says if the desk starts
+    /// locked and hears each change. See [`crate::kept_lock`]. A compositor
+    /// started by hand has none, and starts unlocked.
+    pub lock_on_stdin: bool,
 }
 
 /// A command line the compositor will not run.
@@ -95,6 +99,7 @@ pub fn arguments(args: impl IntoIterator<Item = OsString>) -> Result<Arguments, 
     let mut launches = None;
     let mut electron_entries = None;
     let mut agents_full_control = None;
+    let mut lock_on_stdin = None;
 
     let mut args = args.into_iter();
     let mut seen = Vec::new();
@@ -121,6 +126,7 @@ pub fn arguments(args: impl IntoIterator<Item = OsString>) -> Result<Arguments, 
             LAUNCHES => &mut launches,
             ELECTRON_ENTRIES => &mut electron_entries,
             AGENTS_FULL_CONTROL => &mut agents_full_control,
+            LOCK_ON_STDIN => &mut lock_on_stdin,
             _ => return Err(ArgumentError::Unknown { argument: flag }),
         };
         let value = match joined {
@@ -166,6 +172,10 @@ pub fn arguments(args: impl IntoIterator<Item = OsString>) -> Result<Arguments, 
         launches: launches.map(PathBuf::from),
         electron_entries: electron_entries.map(PathBuf::from),
         agents_full_control: agents_full_control.map(PathBuf::from),
+        lock_on_stdin: match lock_on_stdin {
+            Some(value) => yes_or_no(LOCK_ON_STDIN, &value)?,
+            None => false,
+        },
     })
 }
 
@@ -181,6 +191,7 @@ const PAM_CONFDIR: &str = "--pam-confdir";
 const LAUNCHES: &str = "--launches";
 const ELECTRON_ENTRIES: &str = "--electron-entries";
 const AGENTS_FULL_CONTROL: &str = "--agents-full-control";
+const LOCK_ON_STDIN: &str = "--lock-on-stdin";
 
 /// Parses the `yes` or `no` given to `--expect-a-page`.
 ///

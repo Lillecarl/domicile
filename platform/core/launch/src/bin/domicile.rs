@@ -75,6 +75,7 @@ use domicile_launch::heard::Heard;
 use domicile_launch::help::{command_help, error, overview, version_lines, with_usage};
 use domicile_launch::idle_inhibit::{exit_code, inhibit_idle};
 use domicile_launch::install_app::{data_home, install_app, Fetched};
+use domicile_launch::kept_lock::KeptLock;
 use domicile_launch::launcher_log;
 use domicile_launch::listing::{
     agents_table, bindings_table, displays_table, inputs_table, log_levels_table,
@@ -2293,6 +2294,7 @@ fn desktop(
     // Held for the whole run. Dropping it ends the graphical session.
     let said = SaidSession::new(&platform);
     let sink = Arc::new(Sink::here());
+    let kept_lock = Mutex::new(KeptLock::open());
     let desktop = Desktop {
         browser: &browser,
         components: &components,
@@ -2306,6 +2308,7 @@ fn desktop(
         said: &said,
         serving: &serving,
         levels: &levels,
+        kept_lock: &kept_lock,
         sink: &sink,
         up: &up,
     };
@@ -2385,6 +2388,8 @@ struct Desktop<'a> {
     /// The log levels set this run, which a new engine or compositor starts
     /// at.
     levels: &'a Mutex<LogLevels>,
+    /// Whether the desk is locked, which a new compositor starts as.
+    kept_lock: &'a Mutex<KeptLock>,
     /// Where the components' stderr goes.
     sink: &'a Arc<Sink>,
     /// What a desktop says when it is up, off a terminal; see
@@ -2574,6 +2579,13 @@ fn start_a_compositor(
     if the_engine_takes_input(desktop.platform) {
         let_the_engine_take_input(&mut spawn);
     }
+    let kept_lock: Stdio = desktop
+        .kept_lock
+        .lock()
+        .expect("nothing panics holding the kept lock")
+        .lend()
+        .map_err(|why| format!("cannot keep the compositor's lock: {why}"))?
+        .into();
     let sink = Arc::clone(desktop.sink);
     let journal = sink.is_the_journal();
     let heard = Arc::clone(heard);
@@ -2590,12 +2602,13 @@ fn start_a_compositor(
     });
     match journal {
         // Its tracing goes straight to the journal.
-        true => running.start_heard("compositor", &spawn, stderr),
+        true => running.start_heard("compositor", &spawn, kept_lock, stderr),
         // Its tracing is formatted to stdout, and kept for `domicile logs` on
         // the way through.
         false => running.start_heard_whole(
             "compositor",
             &spawn,
+            kept_lock,
             stderr,
             Box::new(|line| {
                 recent_log::keep(recent_log::compositor_line(line, recent_log::now()));
@@ -2690,6 +2703,7 @@ fn start_an_engine(desktop: &Desktop, running: &mut Running) -> Result<(), Down>
         .start_heard(
             "engine",
             &spawn,
+            Stdio::inherit(),
             Box::new(move |line| {
                 if let Some(entry) = log.heard(line) {
                     sink.say(&entry, line, &mut std::io::stderr());

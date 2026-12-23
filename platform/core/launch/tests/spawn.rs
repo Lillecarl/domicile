@@ -464,6 +464,8 @@ fn the_compositor_is_a_producer_to_the_engine() {
             "/run/d/launches.json",
             "--electron-entries",
             "/run/d/share",
+            "--lock-on-stdin",
+            "yes",
         ]
     );
     // The engine's own directory, so `libdomicile_engine.so` is loadable.
@@ -951,6 +953,8 @@ fn the_compositor_is_given_the_config_it_was_started_with() {
             "/run/d/launches.json",
             "--electron-entries",
             "/run/d/share",
+            "--lock-on-stdin",
+            "yes",
             "--config",
             "/etc/domicile/desk.json",
         ]

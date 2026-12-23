@@ -5,6 +5,7 @@
 
 use std::ffi::OsString;
 use std::path::PathBuf;
+use std::process::Stdio;
 
 use domicile_launch::spawn::Spawn;
 use domicile_launch::supervise::Running;
@@ -143,6 +144,7 @@ fn a_heard_components_stderr_reaches_its_listener_line_by_line() {
         .start_heard(
             "engine",
             &sh("printf 'first\\nsecond\\n' >&2"),
+            Stdio::inherit(),
             Box::new(move |line: &str| listening.lock().unwrap().push(line.to_string())),
         )
         .expect("it starts");
@@ -167,6 +169,7 @@ fn a_heard_component_ends_even_when_something_it_started_keeps_its_stderr() {
         .start_heard(
             "engine",
             &sh("setsid sleep 30 & echo \"$!\" >&2; echo last >&2"),
+            Stdio::inherit(),
             Box::new(move |line: &str| listening.lock().unwrap().push(line.to_string())),
         )
         .expect("it starts");

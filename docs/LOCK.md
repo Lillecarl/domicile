@@ -147,7 +147,9 @@ Without the file the desktop does not lock: locked, nothing could unlock it.
 `Lock::shut` asks the verifier on every lock, so adding the file turns the
 lock on with no restart. The compositor says so at startup in an urgent
 notification from Domicile, "This screen won't lock", and logs each lock it
-skips. See [Failures fail closed](#failures-fail-closed).
+skips. A desktop that starts locked ([A crash while
+locked](#a-crash-while-locked)) stays locked instead, with no notification. See
+[Failures fail closed](#failures-fail-closed).
 
 Tests inject their own verifier: unit tests pass one to `Lock::held_by`, and
 `tests/running` starts the compositor with `--pam-confdir` pointing at a
@@ -193,7 +195,7 @@ the verifier.
   something other than `PAM_AUTH_ERR`.
 - Unlocking resets the count.
 - The count and wait are kept in memory only. Restarting the compositor resets
-  them.
+  them, but not the lock ([A crash while locked](#a-crash-while-locked)).
 
 | `refusal` | Meaning |
 |---|---|
@@ -204,6 +206,24 @@ the verifier.
 Each refusal carries `failures`, the refused passphrases since the last unlock,
 and `retry_in_ms`, the wait left.
 
+## A crash while locked
+
+The compositor that replaces a crashed one starts as the last one was left.
+
+- The launcher keeps the state, for the whole run (`domicile_launch::kept_lock`).
+  The compositor's stdin is a socket to it, given with `--lock-on-stdin yes`:
+  the first byte says how the desktop starts, and the compositor then says each
+  change.
+- The state is in no file, and no process the compositor starts gets the
+  socket. Clearing it takes the access to alter the compositor's own memory.
+- The compositor says `locked` before it locks, and `open` after it opens.
+- Anything unclear counts as locked: a byte that is not `open`, no byte, or a
+  socket something still holds.
+- It starts locked even if the PAM service has gone missing.
+- The lock is made before the chrome socket is bound, and a page hears `locked`
+  before any window.
+- A compositor started by hand has no launcher, and starts unlocked.
+
 ## Failures fail closed
 
 Only `PAM_AUTH_ERR` means a wrong passphrase. Any other PAM failure is
@@ -211,7 +231,7 @@ Only `PAM_AUTH_ERR` means a wrong passphrase. Any other PAM failure is
 
 | When | Missing | Result |
 |---|---|---|
-| Startup or reload | `/etc/pam.d/<service>` | An error names the file and what to declare, and a notification says the screen won't lock. The desktop starts |
+| Startup or reload | `/etc/pam.d/<service>` | An error names the file and what to declare, and a notification says the screen won't lock, unless it starts locked. The desktop starts |
 | Each lock | `/etc/pam.d/<service>` | The desktop stays unlocked (`warn` log). Adding the file lets the next lock happen |
 | Each attempt | `/etc/pam.d/<service>` | `Unverifiable`, naming the file: it went missing after the desktop locked. Adding the file fixes the next attempt, without a restart. Linux-PAM would otherwise fall back to its `other` service |
 | Startup | `libpam.so.0` or its `pam_start_confdir` | The compositor exits, naming the library |

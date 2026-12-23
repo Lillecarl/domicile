@@ -221,6 +221,7 @@ use domicile_host::keymaps::Listed;
 use domicile_host::{open_files, priority};
 use domicile_launch::arguments::arguments;
 use domicile_launch::handshake::{silence, Handshake, WAIT_FOR_A_PAGE};
+use domicile_launch::kept_lock::{LockKeeper, Starts};
 use domicile_launch::session::{publish, Session};
 use domicile_xdg::data_dirs::data_dirs;
 use smithay::backend::renderer::gles::GlesRenderer;
@@ -713,6 +714,11 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     // Parse arguments before binding anything. Another program writes them, so
     // an error is a bug and should not be buried in the startup log.
     let arguments = arguments(std::env::args_os().skip(1))?;
+    // Before anything starts a process, which would inherit stdin.
+    let kept_lock = match arguments.lock_on_stdin {
+        true => Some(LockKeeper::on_stdin()?),
+        false => None,
+    };
 
     // A config that will not load is fatal. Shells generate it, so a bad one
     // means a broken shell, and falling back to defaults would hide that.
@@ -1128,6 +1134,48 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             showing.broadcast(message);
         }
     });
+    // A machine without libpam, or a uid with no user, is fatal: a desktop
+    // that cannot lock fails open. A missing service is not; see
+    // `pam::Pam::undeclared`.
+    //
+    // Verdicts come back to this loop; see `heard_the_verdict`.
+    let pam_confdir = arguments
+        .pam_confdir
+        .clone()
+        .unwrap_or_else(|| PathBuf::from(pam::SERVICES));
+    let verifier = pam::for_the_desk(config.lock.service(), &pam_confdir)?;
+    let checks_passphrases = verifier.checks_passphrases();
+    let lock = Lock::held_by(Box::new(verifier), move |verdict| {
+        verdicts
+            .send(verdict)
+            .expect("the loop that hears a verdict outlives the lock that asked for one")
+    });
+    let lock = match kept_lock {
+        Some((keeper, starts)) => {
+            if let Starts::Unknown(why) = &starts {
+                error!(%why, "could not hear whether this desktop was locked, so it starts locked");
+            }
+            if starts.locked() {
+                info!("this desktop starts locked, as the last compositor left it");
+            }
+            lock.kept_by(keeper, starts.locked())
+        }
+        None => lock,
+    };
+    // Such a desk does not lock (see `Lock::shut`), unless it already is. Tell the person, not
+    // only the log.
+    if !checks_passphrases && !lock.locked() {
+        hub.notifications
+            .get()
+            .expect("the notification server is handed to the hub before the lock is made")
+            .warn_that_the_desk_does_not_lock();
+    }
+    // Give chrome connections the lock state (see `answer_on_the_connection`).
+    // Before any connects: a desk that starts locked refuses from the first.
+    hub.lock
+        .set(lock.seen())
+        .expect("the lock is handed to the hub once, at startup");
+
     // Bind here so a failure ends the run. Nothing can connect yet: the shell
     // waits for the session document, published much later.
     let chrome_listener = bind_chrome_socket(&arguments.chrome_socket)?;
@@ -1260,36 +1308,6 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             pnp_ids::Vendors::none()
         }
     };
-
-    // A machine without libpam, or a uid with no user, is fatal: a desktop
-    // that cannot lock fails open. A missing service is not; see
-    // `pam::Pam::undeclared`.
-    //
-    // Verdicts come back to this loop; see `heard_the_verdict`.
-    let pam_confdir = arguments
-        .pam_confdir
-        .clone()
-        .unwrap_or_else(|| PathBuf::from(pam::SERVICES));
-    let verifier = pam::for_the_desk(config.lock.service(), &pam_confdir)?;
-    // Such a desk does not lock (see `Lock::shut`). Tell the person, not
-    // only the log.
-    if !verifier.checks_passphrases() {
-        hub.notifications
-            .get()
-            .expect("the notification server is handed to the hub before the lock is made")
-            .warn_that_the_desk_does_not_lock();
-    }
-    let lock = Lock::held_by(Box::new(verifier), move |verdict| {
-        verdicts
-            .send(verdict)
-            .expect("the loop that hears a verdict outlives the lock that asked for one")
-    });
-    // Give chrome connections the lock state (see `answer_on_the_connection`).
-    // Safe to set after connections start: the desktop starts unlocked, and
-    // nothing can lock it before the event loop runs.
-    hub.lock
-        .set(lock.seen())
-        .expect("the lock is handed to the hub once, at startup");
 
     let dialed = engine.as_ref().and_then(EngineSession::browser_pid);
     let state = DomicileCompositor {
@@ -1438,7 +1456,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         // Started below, after the event loop's sources.
         index: None,
         locking: locking::Locking {
-            // Starts unlocked. Built once, never on reload; see the field.
+            // Built once, never on reload; see the field.
             lock,
             // Taken by `logind::listen`, below.
             sleep_inhibitor: None,
@@ -1554,6 +1572,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     // comes from `Idle::next_check`. Shares `arm_the_idle_clock` with reloads,
     // but a failure here is fatal since nothing is running yet.
     data.state.arm_the_idle_clock()?;
+    // A desk that starts locked, before any application asks.
+    data.state.tell_the_portal_about_the_screensaver();
 
     // Emulated input, served on this thread like the engine's, and handed to
     // the portals that take it.

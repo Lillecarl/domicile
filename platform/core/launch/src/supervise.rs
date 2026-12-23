@@ -144,14 +144,16 @@ fn end_the_group(what: &str, child: &mut Child) {
     }
 }
 
-/// Starts one component with the given stderr and stdout.
+/// Starts one component with the given stdin, stderr and stdout.
 fn started(
     what: &'static str,
     spawn: &Spawn,
+    stdin: Stdio,
     stderr: fn() -> Stdio,
     stdout: fn() -> Stdio,
 ) -> Result<Child, RunError> {
     let child = command(spawn)
+        .stdin(stdin)
         .stderr(stderr())
         .stdout(stdout())
         .spawn()
@@ -223,7 +225,13 @@ impl Running {
 
     /// Starts a component that inherits our stderr.
     pub fn start(&mut self, what: &'static str, spawn: &Spawn) -> Result<(), RunError> {
-        let child = started(what, spawn, Stdio::inherit, Stdio::inherit)?;
+        let child = started(
+            what,
+            spawn,
+            Stdio::inherit(),
+            Stdio::inherit,
+            Stdio::inherit,
+        )?;
         self.components.push((what, child));
         Ok(())
     }
@@ -235,9 +243,10 @@ impl Running {
         &mut self,
         what: &'static str,
         spawn: &Spawn,
+        stdin: Stdio,
         listener: Listener,
     ) -> Result<(), RunError> {
-        let mut child = started(what, spawn, Stdio::piped, Stdio::inherit)?;
+        let mut child = started(what, spawn, stdin, Stdio::piped, Stdio::inherit)?;
         let listening = child.stderr.take().expect("stderr was asked for a pipe");
         self.listeners.push(std::thread::spawn(move || {
             overhear(what, listening, listener)
@@ -252,10 +261,11 @@ impl Running {
         &mut self,
         what: &'static str,
         spawn: &Spawn,
+        stdin: Stdio,
         listener: Listener,
         stdout: Listener,
     ) -> Result<(), RunError> {
-        let mut child = started(what, spawn, Stdio::piped, Stdio::piped)?;
+        let mut child = started(what, spawn, stdin, Stdio::piped, Stdio::piped)?;
         let listening = child.stderr.take().expect("stderr was asked for a pipe");
         let out = child.stdout.take().expect("stdout was asked for a pipe");
         self.listeners.push(std::thread::spawn(move || {

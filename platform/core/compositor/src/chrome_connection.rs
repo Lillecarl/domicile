@@ -543,6 +543,14 @@ fn read_chrome_messages(
                     // Counted so the handshake watchdog can tell "no page came"
                     // from "a page came and its version was refused".
                     handshake.agreed();
+                    // Before joining, so the page knows a locked desk before it
+                    // hears of any window. The `ChromeHello` below says how the
+                    // desk is either way.
+                    if hub.the_desk_is_locked()
+                        && !write_responses(hub, writer, vec![crate::lock::announced(true)])
+                    {
+                        return;
+                    }
                     // Join only after the version is agreed: broadcasts use
                     // this build's protocol. A refused chrome gets only its
                     // `welcome`.
@@ -2363,6 +2371,62 @@ mod tests {
         );
     }
 
+    /// The page side of a connection to `hub`, and the thread serving it.
+    fn a_page_of(hub: &Arc<ChromeHub>) -> (UnixStream, thread::JoinHandle<()>) {
+        let (page, compositor) = UnixStream::pair().expect("a socket pair");
+        page.set_read_timeout(Some(Duration::from_secs(10)))
+            .expect("a read timeout");
+        let writer = Arc::new(Mutex::new(
+            compositor.try_clone().expect("the stream clones"),
+        ));
+        let hub = hub.clone();
+        let serving = thread::spawn(move || {
+            chrome_connection(hub, compositor, writer, Arc::new(Handshake::new()));
+        });
+        (page, serving)
+    }
+
+    /// A page hears that the desk is locked before the Wayland thread announces
+    /// it, so before any window, which only then can be broadcast to it.
+    #[test]
+    fn a_page_at_a_locked_desk_hears_so_before_it_hears_of_any_window() {
+        use std::io::{BufRead as _, Write as _};
+
+        let (request_tx, requests) = channel::<ClientRequest>();
+        let (hub, _outbound) = ChromeHub::new(
+            request_tx,
+            1,
+            OsString::from("wayland-1"),
+            0,
+            Portals::to_nobody(),
+        );
+        hold_every_state(&mut hub.host.lock().unwrap(), 1);
+        hub.lock
+            .set(crate::lock::Seen::a_locked_desk())
+            .expect("the hub has no lock yet");
+        // Held so the page cannot join the broadcasts, as when another chrome
+        // is being written to.
+        let joining = hub.chromes.lock().unwrap();
+        let (page, serving) = a_page_of(&hub);
+        writeln!(
+            &page,
+            "{{\"type\":\"hello\",\"protocol_version\":{},\"checked\":false}}",
+            domicile_protocol::PROTOCOL_VERSION
+        )
+        .expect("the page can write");
+        let mut heard = BufReader::new(page.try_clone().expect("the stream clones"));
+        let mut line = String::new();
+        heard.read_line(&mut line).expect("the page is written to");
+        assert_eq!(
+            serde_json::from_str::<HostMessage>(&line).unwrap(),
+            HostMessage::Locked { locked: true }
+        );
+        drop(joining);
+        drop((page, heard));
+        serving.join().expect("the connection thread ends at EOF");
+        drop(requests);
+    }
+
     /// An app's connection, as the engine opens one for an app document. See
     /// `docs/architecture/APP-MODULES.md`.
     mod apps {
@@ -2389,18 +2453,10 @@ mod tests {
                 0,
                 Portals::to_nobody(),
             );
-            let (page, compositor) = UnixStream::pair().expect("a socket pair");
-            page.set_read_timeout(Some(Duration::from_secs(10)))
-                .expect("a read timeout");
-            let writer = Arc::new(Mutex::new(
-                compositor.try_clone().expect("the stream clones"),
-            ));
-            let serving = {
-                let hub = hub.clone();
-                thread::spawn(move || {
-                    chrome_connection(hub, compositor, writer, Arc::new(Handshake::new()))
-                })
-            };
+            hub.lock
+                .set(crate::lock::Seen::an_open_desk())
+                .expect("the hub has no lock yet");
+            let (page, serving) = a_page_of(&hub);
             let version = domicile_protocol::PROTOCOL_VERSION;
             writeln!(
                 &page,

@@ -10,6 +10,7 @@
 
 mod running;
 
+use domicile_launch::kept_lock::KeptLock;
 use domicile_protocol::{
     ChromeMessage, HostMessage, Passphrase, SystemErrorKind, SystemEvent, SystemReply,
     SystemRequest, UnlockRefusal,
@@ -585,4 +586,142 @@ fn say_search(chrome: &mut test_chrome::Chrome, query: &str) {
             query: query.to_string(),
         })
         .expect("the chrome socket takes a search");
+}
+
+/// A compositor that crashes while locked is replaced by one that starts
+/// locked: the first page hears so before any window, its requests are refused,
+/// and only the passphrase opens it.
+#[test]
+fn a_desk_stays_locked_through_a_crash_until_the_passphrase() {
+    let mut kept = KeptLock::open();
+    let compositor = Compositor::started_by_a_launcher(A_DESK, &mut kept);
+    lock_the_desk(&compositor, &mut compositor.chrome());
+    compositor.crash();
+
+    let compositor = Compositor::started_by_a_launcher(A_DESK, &mut kept);
+    let mut client = compositor.client("app");
+    let mut chrome = compositor.chrome();
+    let first = chrome
+        .wait_for(|message| {
+            matches!(
+                message,
+                HostMessage::Locked { .. } | HostMessage::AppAppeared { .. }
+            )
+        })
+        .expect("a page that says hello is told how the desk is");
+    assert_eq!(first, HostMessage::Locked { locked: true });
+    let appeared = chrome
+        .wait_for(|message| matches!(message, HostMessage::AppAppeared { .. }))
+        .expect("a client that opened a window is announced to the chrome");
+    let HostMessage::AppAppeared { app_id, .. } = appeared else {
+        unreachable!("the wait matched on this variant")
+    };
+    chrome
+        .say(&ChromeMessage::FocusApp {
+            app_id: app_id.clone(),
+        })
+        .expect("the chrome socket takes a focus");
+    compositor.wait_for_log("keyboard focus -> client");
+    press_a(&mut chrome, &app_id);
+    compositor.wait_for_log("what the shell forwarded reaches no client");
+
+    chrome
+        .say(&ChromeMessage::Unlock {
+            passphrase: Passphrase::from(THE_PASSPHRASE),
+        })
+        .expect("the chrome socket takes an unlock");
+    chrome
+        .wait_for(|message| matches!(message, HostMessage::Locked { locked: false }))
+        .expect("the passphrase opens the desk");
+    press_a(&mut chrome, &app_id);
+    assert!(client.wait_for_trace(A_RELEASE_OF_IT, 1));
+    assert_eq!(
+        client.trace().matches(A_PRESS_OF_IT).count(),
+        1,
+        "the key forwarded at the locked desk was delivered too; it traced:\n{}",
+        client.trace()
+    );
+
+    // Unlocked again, so a crash now leaves it open.
+    compositor.crash();
+    let compositor = Compositor::started_by_a_launcher(A_DESK, &mut kept);
+    compositor
+        .chrome()
+        .wait_for(|message| matches!(message, HostMessage::Locked { locked: false }))
+        .expect("an unlocked desk starts open");
+}
+
+/// A desk that was locked never opens because its PAM service went missing,
+/// though one without the service does not lock.
+#[test]
+fn a_locked_desk_that_lost_its_service_starts_locked() {
+    let mut kept = KeptLock::open();
+    let compositor = Compositor::started_by_a_launcher(A_DESK, &mut kept);
+    lock_the_desk(&compositor, &mut compositor.chrome());
+    compositor.crash();
+
+    let compositor = Compositor::started_by_a_launcher_without_the_service(A_DESK, &mut kept);
+    let mut chrome = compositor.chrome();
+    chrome
+        .wait_for(|message| matches!(message, HostMessage::Locked { locked: true }))
+        .expect("the desk starts locked");
+    // Not told that the screen won't lock: it is locked.
+    let HostMessage::Notifications { items } = chrome
+        .wait_for(|message| matches!(message, HostMessage::Notifications { .. }))
+        .expect("the handshake carries the notifications")
+    else {
+        unreachable!("the wait matched on this variant")
+    };
+    assert!(
+        !items
+            .iter()
+            .any(|item| item.summary == "This screen won't lock"),
+        "{items:?}"
+    );
+}
+
+/// No app holds the launcher's socket, which would let it say the desk is
+/// open. One that did would keep the socket from ending, and the lock's state
+/// from being known.
+#[test]
+fn nothing_the_desk_starts_holds_the_kept_lock() {
+    let mut kept = KeptLock::open();
+    let compositor = Compositor::started_by_a_launcher(A_DESK, &mut kept);
+    let started = tempfile::tempdir().expect("a directory for the app");
+    let pid = started.path().join("pid");
+    let mut chrome = compositor.chrome();
+    chrome
+        .say(&ChromeMessage::Spawn {
+            command: vec![
+                "sh".to_string(),
+                "-c".to_string(),
+                format!("echo $$ > {}; exec sleep 30", pid.display()),
+            ],
+            from: None,
+        })
+        .expect("the chrome socket takes a spawn");
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    let pid = loop {
+        match std::fs::read_to_string(&pid) {
+            Ok(pid) if pid.ends_with('\n') => break pid.trim().to_string(),
+            _ if std::time::Instant::now() > deadline => panic!("the app never started"),
+            _ => std::thread::sleep(std::time::Duration::from_millis(10)),
+        }
+    };
+
+    // What starts with the compositor's stdin gets nothing either.
+    assert_eq!(
+        std::fs::read_link(format!("/proc/{}/fd/0", compositor.pid())).unwrap(),
+        std::path::Path::new("/dev/null")
+    );
+
+    compositor.crash();
+    let alive = std::path::Path::new("/proc").join(&pid).exists();
+    let locked = kept.locked();
+    let _ = std::process::Command::new("kill").arg(&pid).status();
+    assert!(
+        alive,
+        "the app went with the compositor, so this shows nothing"
+    );
+    assert!(!locked, "something still holds the socket");
 }

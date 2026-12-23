@@ -338,6 +338,9 @@ pub fn compositor(
         runtime.launches.clone().into(),
         "--electron-entries".into(),
         runtime.electron_entries.clone().into(),
+        // `supervise::Running` gives it the socket; see `crate::kept_lock`.
+        "--lock-on-stdin".into(),
+        "yes".into(),
     ];
     // Omit `--config` when there is none. The compositor uses defaults for a
     // missing flag but fails on a path it cannot load.

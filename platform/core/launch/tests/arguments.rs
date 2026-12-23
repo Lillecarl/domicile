@@ -416,3 +416,20 @@ fn agents_full_control_names_the_file_a_stop_writes() {
         Some(PathBuf::from("/run/agents-full-control-ended"))
     );
 }
+
+/// A compositor started by hand has no launcher to keep its lock.
+#[test]
+fn the_lock_is_kept_only_when_stdin_is_the_launchers() {
+    assert!(!parse(the_required_two()).unwrap().lock_on_stdin);
+    let parsed = parse([
+        "--chrome-socket",
+        "/run/chrome.sock",
+        "--session",
+        "/run/session.json",
+        "--lock-on-stdin",
+        "yes",
+    ])
+    .expect("all of them are there");
+
+    assert!(parsed.lock_on_stdin);
+}

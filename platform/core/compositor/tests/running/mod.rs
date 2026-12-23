@@ -17,6 +17,7 @@ use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use domicile_launch::kept_lock::KeptLock;
 use test_chrome::Chrome;
 
 /// How long a compositor gets to publish its session.
@@ -86,18 +87,36 @@ impl Compositor {
         home: Option<&std::path::Path>,
         env: &[(&str, &str)],
     ) -> Compositor {
-        Compositor::started(config, home, env, true, None)
+        Compositor::started(config, home, env, true, None, None)
     }
 
     /// The same, on a machine that declares no PAM service.
     pub fn started_where_pam_declares_nothing(config: &str) -> Compositor {
-        Compositor::started(config, None, &[], false, None)
+        Compositor::started(config, None, &[], false, None, None)
     }
 
     /// The same, able to open only `open_files` files until it raises its own
     /// limit.
     pub fn started_with_open_files(config: &str, open_files: libc::rlim_t) -> Compositor {
-        Compositor::started(config, None, &[], true, Some(open_files))
+        Compositor::started(config, None, &[], true, Some(open_files), None)
+    }
+
+    /// The same, started by a launcher that keeps the lock through a crash.
+    pub fn started_by_a_launcher(config: &str, kept_lock: &mut KeptLock) -> Compositor {
+        Compositor::started(config, None, &[], true, None, Some(kept_lock))
+    }
+
+    /// The same, on a machine that lost its PAM service.
+    pub fn started_by_a_launcher_without_the_service(
+        config: &str,
+        kept_lock: &mut KeptLock,
+    ) -> Compositor {
+        Compositor::started(config, None, &[], false, None, Some(kept_lock))
+    }
+
+    /// Kill the compositor, as a crash would.
+    pub fn crash(self) {
+        drop(self);
     }
 
     /// Every run reads PAM services from its own directory, never the
@@ -109,6 +128,7 @@ impl Compositor {
         env: &[(&str, &str)],
         declared: bool,
         open_files: Option<libc::rlim_t>,
+        kept_lock: Option<&mut KeptLock>,
     ) -> Compositor {
         let directory = tempfile::tempdir().expect("a runtime directory");
         let pam_confdir = directory.path().join("pam.d");
@@ -126,6 +146,11 @@ impl Compositor {
         let mut command = Command::new(env!("CARGO_BIN_EXE_domicile-compositor"));
         if let Some(open_files) = open_files {
             limiting_open_files(&mut command, open_files);
+        }
+        if let Some(kept_lock) = kept_lock {
+            command
+                .args(["--lock-on-stdin", "yes"])
+                .stdin(kept_lock.lend().expect("the lock is lent"));
         }
         let child = command
             .arg("--chrome-socket")

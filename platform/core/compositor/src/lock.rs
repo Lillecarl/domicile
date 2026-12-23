@@ -10,6 +10,9 @@
 //! lock screen and read the passphrase; [`refused`] drops what it forwards to
 //! clients.
 //!
+//! The launcher keeps the state through a compositor crash; see
+//! `domicile_launch::kept_lock`.
+//!
 //! The idle timeout ([`crate::idle`]) or `ChromeMessage::Lock` locks the
 //! desktop. See `docs/LOCK.md`.
 
@@ -19,6 +22,7 @@ use std::time::{Duration, Instant};
 
 use domicile_host::system::Reach;
 use domicile_host::unlock_refusals::Refused;
+use domicile_launch::kept_lock::LockKeeper;
 use domicile_protocol::{HostMessage, Passphrase, UnlockRefusal};
 
 use crate::chrome_connection::ConnectionRequest;
@@ -123,6 +127,9 @@ pub struct Lock {
     answer: Arc<dyn Fn(Verdict) + Send + Sync>,
     state: Arc<Mutex<State>>,
     backoff: Backoff,
+    /// Hears each change, so the compositor that replaces this one after a
+    /// crash starts as this one was. `None` when started by hand.
+    keeper: Option<LockKeeper>,
 }
 
 impl Lock {
@@ -139,7 +146,23 @@ impl Lock {
             answer: Arc::new(answer),
             state: Arc::new(Mutex::new(State::Open)),
             backoff: Backoff::default(),
+            keeper: None,
         }
+    }
+
+    /// Has the launcher keep the lock, starting as the last compositor left
+    /// it.
+    ///
+    /// A desk left locked starts locked even when its verifier cannot check a
+    /// passphrase now, unlike [`Lock::shut`]: a crash must never open it.
+    pub fn kept_by(mut self, keeper: LockKeeper, locked: bool) -> Lock {
+        self.keeper = Some(keeper);
+        if locked {
+            // Said again, for a launcher that could not be heard.
+            keep(&mut self.keeper, true);
+            *self.state.lock().unwrap() = State::Shut;
+        }
+        self
     }
 
     /// Replaces the verifier with the one a reloaded config names.
@@ -179,6 +202,8 @@ impl Lock {
         match *state {
             State::Open if !self.verifier.checks_passphrases() => false,
             State::Open => {
+                // Kept first: a crash in between leaves it locked.
+                keep(&mut self.keeper, true);
                 *state = State::Shut;
                 true
             }
@@ -237,6 +262,7 @@ impl Lock {
             State::Checking { overtaken } => match verdict {
                 Ok(true) if !overtaken => {
                     *state = State::Open;
+                    keep(&mut self.keeper, false);
                     self.backoff.opened();
                     Unlocking::Opened
                 }
@@ -275,6 +301,16 @@ impl Lock {
     }
 }
 
+/// Tell the launcher the desk is `locked`, or open.
+///
+/// It can fail only once the launcher is gone, and then nothing starts another
+/// compositor.
+fn keep(keeper: &mut Option<LockKeeper>, locked: bool) {
+    if let Some(Err(why)) = keeper.as_mut().map(|keeper| keeper.tell(locked)) {
+        tracing::error!(%why, locked, "could not tell the launcher whether this desktop is locked");
+    }
+}
+
 /// A read-only view of the lock state for chrome connection threads.
 ///
 /// Some requests are answered on the connection instead of the Wayland thread
@@ -291,6 +327,18 @@ pub struct Seen(Arc<Mutex<State>>);
 impl Seen {
     pub fn locked(&self) -> bool {
         self.0.lock().unwrap().locked()
+    }
+
+    /// A desk that is not locked, for a test with no lock of its own.
+    #[cfg(test)]
+    pub fn an_open_desk() -> Seen {
+        Seen(Arc::new(Mutex::new(State::Open)))
+    }
+
+    /// The same, locked.
+    #[cfg(test)]
+    pub fn a_locked_desk() -> Seen {
+        Seen(Arc::new(Mutex::new(State::Shut)))
     }
 }
 
@@ -496,12 +544,15 @@ pub fn announced(locked: bool) -> HostMessage {
 mod tests {
     use domicile_protocol::{HostMessage, Passphrase, PortalAnswer, Theme, TrayAction};
 
+    use std::io::{Read, Write};
+    use std::os::unix::net::UnixStream;
     use std::sync::mpsc;
     use std::sync::Mutex;
     use std::time::{Duration, Instant};
 
     use domicile_host::system::Reach;
     use domicile_host::unlock_refusals::Refused;
+    use domicile_launch::kept_lock::LockKeeper;
     use domicile_protocol::UnlockRefusal;
 
     use super::{
@@ -523,6 +574,19 @@ mod tests {
 
         fn checks_passphrases(&self) -> bool {
             true
+        }
+    }
+
+    /// The verifier of a machine without the lock's PAM service.
+    struct NoService;
+
+    impl Verifier for NoService {
+        fn opens_the_desk(&self, _: &Passphrase) -> Verdict {
+            Err(CouldNotCheck("no /etc/pam.d/domicile".into()))
+        }
+
+        fn checks_passphrases(&self) -> bool {
+            false
         }
     }
 
@@ -708,16 +772,7 @@ mod tests {
     fn a_desk_nothing_could_open_does_not_shut() {
         // A machine without the lock's PAM service, as in a `nix run` trial.
         // Locking would leave the desk shut for good.
-        struct Undeclared;
-        impl Verifier for Undeclared {
-            fn opens_the_desk(&self, _: &Passphrase) -> Verdict {
-                Err(CouldNotCheck("no /etc/pam.d/domicile".into()))
-            }
-            fn checks_passphrases(&self) -> bool {
-                false
-            }
-        }
-        let (mut lock, _) = held_by(Undeclared);
+        let (mut lock, _) = held_by(NoService);
 
         assert!(!lock.shut());
         assert!(!lock.locked());
@@ -1264,5 +1319,57 @@ mod tests {
         // since either alone would pass an inverted mapping.
         assert_eq!(announced(true), HostMessage::Locked { locked: true });
         assert_eq!(announced(false), HostMessage::Locked { locked: false });
+    }
+
+    /// A lock the launcher keeps, starting `locked`, and the launcher's end.
+    fn kept(
+        verifier: impl Verifier + 'static,
+        locked: bool,
+    ) -> (Lock, mpsc::Receiver<Verdict>, UnixStream) {
+        let (mut launcher, compositor) = UnixStream::pair().expect("a socket pair");
+        launcher.write_all(b"o").expect("the socket is open");
+        let (keeper, _) = LockKeeper::over(compositor);
+        let (lock, heard) = held_by(verifier);
+        (lock.kept_by(keeper, locked), heard, launcher)
+    }
+
+    /// Everything the launcher was told, once the lock is gone.
+    fn kept_as(lock: Lock, mut launcher: UnixStream) -> String {
+        drop(lock);
+        let mut said = String::new();
+        launcher.read_to_string(&mut said).expect("it is text");
+        said
+    }
+
+    #[test]
+    fn the_launcher_hears_each_lock_and_each_unlock_once() {
+        let (mut lock, heard, launcher) = kept(OnlyTheWord("friend"), false);
+        assert!(lock.shut());
+        assert!(!lock.shut());
+        offer(&mut lock, &heard, "wrong");
+        assert_eq!(offer(&mut lock, &heard, "friend"), Unlocking::Opened);
+        assert!(lock.shut());
+        assert_eq!(kept_as(lock, launcher), "lol");
+    }
+
+    #[test]
+    fn a_desk_that_cannot_lock_does_not_say_it_did() {
+        let (mut lock, _heard, launcher) = kept(NoService, false);
+        assert!(!lock.shut());
+        assert_eq!(kept_as(lock, launcher), "");
+    }
+
+    #[test]
+    fn a_desk_left_locked_starts_locked_even_with_nothing_to_check_against() {
+        let (lock, _heard, _launcher) = kept(NoService, true);
+        assert!(lock.locked());
+        assert!(lock.seen().locked());
+    }
+
+    #[test]
+    fn a_desk_left_locked_opens_to_the_passphrase() {
+        let (mut lock, heard, launcher) = kept(OnlyTheWord("friend"), true);
+        assert_eq!(offer(&mut lock, &heard, "friend"), Unlocking::Opened);
+        assert_eq!(kept_as(lock, launcher), "lo");
     }
 }

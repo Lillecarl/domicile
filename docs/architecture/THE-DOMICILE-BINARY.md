@@ -270,6 +270,8 @@ Compositor restart:
   The page hears the old compositor's windows close, its system calls end with
   `compositor_gone`, then `compositorreplaced`. See
   [ENGINE-FORK.md](ENGINE-FORK.md#a-compositor-restart).
+- A locked desktop stays locked. See
+  [LOCK.md](/docs/LOCK.md#a-crash-while-locked).
 - The shell and browser windows stay open. Wayland clients lose their display.
   Qt 6.6 and later reconnect (`QT_WAYLAND_RECONNECT=1`); the rest exit.
 - The compositor writes each client it launches for the shell (`spawn`, a

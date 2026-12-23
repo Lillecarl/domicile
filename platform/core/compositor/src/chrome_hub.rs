@@ -260,9 +260,9 @@ impl ChromeHub {
 
     /// Whether the desktop is locked, for chrome connection threads.
     ///
-    /// Unlocked until startup hands the hub the lock.
+    /// Startup hands the hub the lock before any chrome connects.
     pub fn the_desk_is_locked(&self) -> bool {
-        self.lock.get().is_some_and(Seen::locked)
+        self.lock.get().is_none_or(Seen::locked)
     }
 
     /// Forward an input event to the Wayland thread.

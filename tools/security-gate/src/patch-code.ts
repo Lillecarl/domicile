@@ -19,10 +19,13 @@ import type { ChangedContent } from "./changed-content";
 import type { ChangedFile } from "./changed-file";
 import type { Finding } from "./finding";
 import { HIDDEN } from "./hidden-text";
+import type { Lexed } from "./lexed-cpp";
+import { lexedTo } from "./lexed-cpp";
 import { runCommand } from "./run-command";
 import { GRIT_CONDITION } from "./unreadable-code";
 import { CPP, GN, RUST, SCRIPT } from "./use";
 import { readerOf } from "./uses";
+import { UNBALANCED_PLAIN as UNBALANCED_PLAIN_ENTRY } from "./uses-cpp";
 
 /** The languages the gate parses in a Chromium file. */
 const KNOWN_LANGUAGE = [SCRIPT, RUST, CPP, GN];
@@ -145,6 +148,12 @@ export type Run = {
   readonly lines: readonly string[];
 };
 
+/** A hunk's lines in order: context (` `), added (`+`) and removed (`-`). */
+export type Hunk = readonly {
+  readonly kind: " " | "+" | "-";
+  readonly text: string;
+}[];
+
 export type PatchedFile = {
   /** Every path the section names: before and after, and a rename's. */
   readonly paths: readonly string[];
@@ -165,6 +174,8 @@ export type PatchedFile = {
    * hunk by its context, wherever it is in the patch.
    */
   readonly runs: readonly Run[];
+  /** Each hunk, as `git apply` reads it. */
+  readonly hunks: readonly Hunk[];
   /**
    * Header lines that change more than text: a mode, a rename or copy, a
    * symlink, a binary file. None of them shows as an added line.
@@ -224,6 +235,7 @@ export const patchedFiles = (text: string): PatchedFile[] => {
     removed: string[];
     spliced: string[];
     runs: { before: string[]; lines: string[] }[];
+    hunks: { kind: " " | "+" | "-"; text: string }[][];
     headers: string[];
     hunked: boolean;
     git: boolean;
@@ -235,6 +247,7 @@ export const patchedFiles = (text: string): PatchedFile[] => {
       git,
       headers: [],
       hunked: false,
+      hunks: [],
       paths: new Set(),
       removed: [],
       runs: [],
@@ -330,6 +343,8 @@ export const patchedFiles = (text: string): PatchedFile[] => {
       let added = Number(hunk[3] ?? "1");
       let run: { before: string[]; lines: string[] } | undefined;
       const shown: string[] = [];
+      const lined: { kind: " " | "+" | "-"; text: string }[] = [];
+      file.hunks.push(lined);
       // The line above, as the file was: context or removed.
       let above: string | undefined;
       index += 1;
@@ -345,6 +360,7 @@ export const patchedFiles = (text: string): PatchedFile[] => {
           }
           run.lines.push(body.slice(1));
           shown.push(body.slice(1));
+          lined.push({ kind: "+", text: body.slice(1) });
           added -= 1;
         } else if (body.startsWith("-")) {
           file.removed.push(body.slice(1));
@@ -352,6 +368,7 @@ export const patchedFiles = (text: string): PatchedFile[] => {
             file.spliced.push(body.slice(1));
           }
           above = body.slice(1);
+          lined.push({ kind: "-", text: body.slice(1) });
           old -= 1;
         } else if (body.startsWith("\\")) {
           // "\ No newline at end of file" joins the line before it to the
@@ -363,6 +380,7 @@ export const patchedFiles = (text: string): PatchedFile[] => {
           run = undefined;
           shown.push(body.slice(1));
           above = body.slice(1);
+          lined.push({ kind: " ", text: body.slice(1) });
           old -= 1;
           added -= 1;
         }
@@ -400,7 +418,7 @@ export const patchedFiles = (text: string): PatchedFile[] => {
     index += 1;
   }
   return files.flatMap(
-    ({ paths, target, added, removed, spliced, runs, headers }) => {
+    ({ paths, target, added, removed, spliced, runs, hunks, headers }) => {
       if (target === undefined) {
         return [];
       }
@@ -416,6 +434,7 @@ export const patchedFiles = (text: string): PatchedFile[] => {
             paths.size > 1 && !renamed
               ? [...headers, `names ${[...paths].join(" ")}`]
               : headers,
+          hunks,
           paths: [...paths],
           removed,
           runs,
@@ -425,66 +444,6 @@ export const patchedFiles = (text: string): PatchedFile[] => {
       ];
     },
   );
-};
-
-/**
- * Where C or C++ lexing stands: in code, a `//` comment, a block comment, a
- * string or character literal, or a raw string with its delimiter.
- */
-type Lexed =
-  | { readonly in: "code" | "line" | "block" | '"' | "'" }
-  | { readonly in: "raw"; readonly delimiter: string };
-
-/** Where lexing `text` from `from` ends, with line splices joined first. */
-const lexedTo = (text: string, from: Lexed): Lexed => {
-  const code = text.replace(/\\\n/gu, "");
-  let state = from;
-  for (let at = 0; at < code.length; at++) {
-    const char = code[at];
-    const next = code[at + 1];
-    if (state.in === "line") {
-      state = char === "\n" ? { in: "code" } : state;
-    } else if (state.in === "block") {
-      if (char === "*" && next === "/") {
-        state = { in: "code" };
-        at++;
-      }
-    } else if (state.in === '"' || state.in === "'") {
-      if (char === "\\") {
-        at++;
-      } else if (char === state.in || char === "\n") {
-        state = { in: "code" };
-      }
-    } else if (state.in === "raw") {
-      const close = `)${state.delimiter}"`;
-      if (code.startsWith(close, at)) {
-        state = { in: "code" };
-        at += close.length - 1;
-      }
-    } else if (char === "/" && next === "/") {
-      state = { in: "line" };
-    } else if (char === "/" && next === "*") {
-      state = { in: "block" };
-      at++;
-    } else if (
-      char === "'" &&
-      /(?:^|[^\w.])\.?\d[\w.']*$/u.test(code.slice(0, at)) &&
-      /^\w/u.test(next ?? "")
-    ) {
-      // A digit separator (`1'000`), inside a number: still code.
-    } else if (char === '"' || char === "'") {
-      const raw = /(?:^|[^\w])(?:u8|u|U|L)?R$/u.test(code.slice(0, at))
-        ? /^"([^()\\\s"]{0,16})\(/u.exec(code.slice(at))
-        : null;
-      if (raw === null) {
-        state = { in: char };
-      } else {
-        state = { delimiter: raw[1] ?? "", in: "raw" };
-        at += raw[0].length - 1;
-      }
-    }
-  }
-  return state;
 };
 
 /**
@@ -722,7 +681,436 @@ const runUses = (
   return uses.reduce((all, found) => [...all, ...minus(found, all)], unseen);
 };
 
+/** How the C++ reader names brackets a text leaves open or closes. */
+const UNBALANCED = "native unbalanced brackets @ ";
+
+/** The same, where the text has no word a rule reads (`hidesInFragment`). */
+const UNBALANCED_PLAIN = `native ${UNBALANCED_PLAIN_ENTRY} @ `;
+
+/** A hunk's added and removed lines, as one entry. */
+const changedText = (hunk: Hunk): string =>
+  hunk
+    .filter(({ kind }) => kind !== " ")
+    .map(({ kind, text }) => `${kind}${text.trim()}`)
+    .join(" ");
+
+/**
+ * A directive's line, and its name: its `#` (or `%:`) may follow spaces and
+ * block comments, and spaces and block comments may follow it.
+ */
+const DIRECTIVE =
+  /^(?:\s|\/\*(?:[^*]|\*(?!\/))*\*\/)*(?:#|%:)(?:\s|\/\*(?:[^*]|\*(?!\/))*\*\/)*(\w*)/u;
+
+/**
+ * What a `{` a changed line adds opens, where it names a scope: a namespace,
+ * linkage, class or the like, a function (a lambda too), or a lone name (a
+ * macro, `NS {`). Moving a kept line from one such scope to another, or
+ * changing its parameters, changes what its names mean. A statement's block
+ * (`if (a) {`) names none.
+ */
+const scope = (head: string): string => {
+  const words = head
+    .replace(/\s+/gu, " ")
+    .replace(/ ?([^\w ]) ?/gu, "$1")
+    .trim()
+    // A label before it (`public:`, `case 1:`) names nothing.
+    .replace(/^(?:(?:case\b[^:]*|\w+):(?!:))+/u, "");
+  const named =
+    /^(?:template<.*>)?(?:(?:typedef|inline|export) )*(?:namespace|extern|class|struct|union|enum)\b/u.test(
+      words,
+    ) ||
+    (/^\w+$/u.test(words) && !/^(?:else|do|try)$/u.test(words));
+  if (named) {
+    return ` ${words}`;
+  }
+  return "";
+};
+
+/** A directive's text, without comments or spaces: what it tests. */
+const conditionOf = (line: string): string =>
+  line.replace(/\/\*(?:[^*]|\*(?!\/))*\*\/|\/\/.*$/gu, "").replace(/\s+/gu, "");
+
+/** Each closing bracket's opener. */
+const OPENER: Readonly<Record<string, string>> = {
+  ")": "(",
+  "]": "[",
+  "}": "{",
+};
+
+/**
+ * What one side of `hunk` (its context with its added or its removed lines),
+ * read from `from`, leaves open at each context line and at its end: the
+ * lexing state and the brackets. `undefined` where that can't be told (see
+ * `movesBrackets`).
+ */
+const bracketTrace = (
+  hunk: Hunk,
+  side: "+" | "-",
+  from: Lexed,
+  gated: (name: string) => boolean,
+): { trace: string[]; blocks: string[] } | undefined => {
+  let state = from;
+  let stack: string[] = [];
+  // A directive's own brackets, and whether it has a changed line.
+  let directive: { stack: string[]; changed: boolean } | undefined;
+  // Whether the line above goes on into this one.
+  let carried = false;
+  // Whether that line, so far, is only spaces and comments: a `#` the
+  // splice joins on to it starts a directive.
+  let blank = true;
+  // Whether a splice joins the line above on to this one.
+  let joined = false;
+  // Each context line's place, to name the brackets it opens: one a kept
+  // line opens is not one an added or removed line opens.
+  let kept = 0;
+  // The code since the last `;`, `{` or `}`, comments read as spaces: what
+  // a `{` opens.
+  let head = "";
+  // Each `#if` group open: the brackets open at its start and at its first
+  // branch's end, whether its branches leave different ones, and whether a
+  // changed line is in it.
+  const groups: {
+    start: string[];
+    first?: string[];
+    otherwise?: boolean;
+    touched: boolean;
+    branch: string;
+    differ: boolean;
+    changed: boolean;
+  }[] = [];
+  const trace: string[] = [];
+  // Branches of an `#if` are compared by their brackets alone: each names
+  // its own kept lines.
+  const shape = (brackets: readonly string[]) =>
+    brackets.map((entry) => entry[0]).join("");
+  const mark = () => `${JSON.stringify(state)} ${stack.join(",")}`;
+  // The code of each run of changed lines between kept lines.
+  const blocks: string[] = [];
+  let block = "";
+  // The end of the last changed code line, where it ends no statement.
+  let tail: string | undefined;
+  for (const current of hunk) {
+    const { kind, text } = current;
+    if (kind !== " " && kind !== side) {
+      continue;
+    }
+    const changed = kind !== " ";
+    if (!changed) {
+      blocks.push(block);
+      block = "";
+    }
+    const opener = changed ? "+" : String(kept++);
+    if (!carried) {
+      blank = true;
+    }
+    // A changed line a splice joins on to a logical line of only spaces and
+    // comments: it may be a directive the trace doesn't read as one.
+    if (changed && joined && blank) {
+      return undefined;
+    }
+    if (changed) {
+      for (const group of groups) {
+        group.changed = true;
+      }
+    } else if (!/^[\s)\]};,]*(?:\/\/.*)?$/u.test(text)) {
+      // A kept line of closers alone has no names to move.
+      // A kept line with a word a rule reads, with the `#if` branches it
+      // is in: a moved `#endif` can disable a shadow of libc's `system`.
+      const words =
+        text
+          .replace(/\/\*(?:[^*]|\*(?!\/))*\*\/|\/\/.*$/gu, " ")
+          .match(/\w+/gu) ?? [];
+      trace.push(
+        words.some(gated)
+          ? `${mark()} ${groups.map(({ branch }) => branch).join("|")}`
+          : mark(),
+      );
+      // An added statement head without its braces (`if (false)`) takes
+      // the next kept line as its body.
+      if (tail !== undefined && words.some(gated)) {
+        return undefined;
+      }
+      if (words.length > 0) {
+        tail = undefined;
+      }
+    }
+    // A directive may follow a block comment (`/**/ #ifdef`), even one the
+    // line above opens: a changed one there can't be judged.
+    if (
+      changed &&
+      state.in === "block" &&
+      text.includes("*/") &&
+      DIRECTIVE.test(text.slice(text.indexOf("*/") + 2))
+    ) {
+      return undefined;
+    }
+    if (directive === undefined && state.in === "code" && !carried) {
+      const found = DIRECTIVE.exec(text);
+      const name = found?.[1];
+      // A changed directive whose name a splice or comment cuts short.
+      if (
+        changed &&
+        found !== null &&
+        (name === "" || /^(?:\\|\/\*)/u.test(text.slice(found[0].length)))
+      ) {
+        return undefined;
+      }
+      // An include a changed line puts in a block the hunk opens: its names
+      // go in a scope the reader can't follow.
+      if (
+        changed &&
+        /^(?:include|include_next|import)$/u.test(name ?? "") &&
+        stack.some((entry) => entry.startsWith("{"))
+      ) {
+        return undefined;
+      }
+      if (name !== undefined) {
+        head = "";
+        directive = { changed: false, stack: [] };
+        if (/^if(?:n?def)?$/u.test(name)) {
+          groups.push({
+            branch: conditionOf(text),
+            changed,
+            differ: false,
+            start: [...stack],
+            touched: changed,
+          });
+        } else if (/^(?:elif(?:n?def)?|else|endif)$/u.test(name)) {
+          const group = groups.at(-1);
+          if (group === undefined) {
+            // Its `#if` is out of view: where it stands is compared.
+            trace.push(`#${name} ${conditionOf(text)} ${stack.join(",")}`);
+          } else {
+            // Each branch must leave what the first leaves.
+            group.differ ||=
+              group.first !== undefined && shape(stack) !== shape(group.first);
+            group.first ??= [...stack];
+            group.touched ||= changed;
+            if (name === "else") {
+              group.otherwise = true;
+            }
+            if (name === "endif") {
+              groups.pop();
+              // With no `#else`, no branch may be taken: each must leave
+              // what the group found.
+              group.differ ||=
+                group.otherwise !== true &&
+                shape(group.first) !== shape(group.start);
+              if (group.differ && group.changed) {
+                return undefined;
+              }
+              stack = [...group.first];
+            } else {
+              group.branch = conditionOf(text);
+              stack = [...group.start];
+            }
+          }
+        }
+      }
+    }
+    if (directive !== undefined) {
+      directive.changed ||= changed;
+    }
+    const brackets = directive?.stack ?? stack;
+    let line = " ";
+    for (let at = 0; at < text.length && state.in !== "line"; at++) {
+      const char = text[at] ?? "";
+      const wasCode = state.in === "code";
+      if (
+        state.in === "code" &&
+        !/\s/u.test(char) &&
+        !(char === "/" && "/*".includes(text[at + 1] ?? "-")) &&
+        !(char === "\\" && at === text.length - 1)
+      ) {
+        blank = false;
+      }
+      if (state.in !== "code" || "/'\"".includes(char)) {
+        // Comments and literals, as `lexedTo` reads them.
+        const step = lexedTo(text.slice(at, at + 2), state);
+        if (state.in === "code" && (char === '"' || char === "'")) {
+          const before = text.slice(0, at);
+          const raw =
+            char === '"' && /(?:^|[^\w])(?:u8|u|U|L)?R$/u.test(before)
+              ? /^"([^()\\\s"]{0,16})\(/u.exec(text.slice(at))
+              : null;
+          if (raw !== null) {
+            state = { delimiter: raw[1] ?? "", in: "raw" };
+            at += raw[0].length - 1;
+          } else if (
+            char === '"' ||
+            !/(?:^|[^\w.])\.?\d[\w.']*$/u.test(before) ||
+            !/^\w/u.test(text[at + 1] ?? "")
+          ) {
+            // Not a digit separator (`1'000`).
+            state = { in: char };
+          }
+        } else if (state.in === "code" && char === "/") {
+          if (step.in === "line" || step.in === "block") {
+            state = step;
+            at++;
+            // A comment is a space: `Fn/**/system` is two words.
+            line += " ";
+          }
+        } else if (state.in === "block") {
+          if (text.startsWith("*/", at)) {
+            state = { in: "code" };
+            at++;
+          }
+        } else if (state.in === "raw") {
+          const close = `)${state.delimiter}"`;
+          if (text.startsWith(close, at)) {
+            state = { in: "code" };
+            at += close.length - 1;
+          }
+        } else if (state.in === '"' || state.in === "'") {
+          if (char === "\\") {
+            at++;
+          } else if (char === state.in) {
+            state = { in: "code" };
+          }
+        }
+      } else if ("([{".includes(char)) {
+        brackets.push(`${char}${opener}${char === "{" ? scope(head) : ""}`);
+      } else if (char in OPENER) {
+        if (brackets.at(-1)?.[0] === OPENER[char]) {
+          brackets.pop();
+        } else {
+          // Whoever closes a bracket opened above the hunk closes the same.
+          brackets.push(char);
+        }
+      }
+      if (wasCode && state.in === "code") {
+        line += char;
+      }
+      if (state.in === "code") {
+        // A brace or `;` inside a parameter list (`= {}`) ends no head.
+        const open =
+          head.split("(").length -
+          head.split(")").length +
+          head.split("[").length -
+          head.split("]").length;
+        head = ";{}".includes(char) && open <= 0 ? "" : `${head}${char}`;
+      } else if (head.at(-1) !== " ") {
+        head = `${head} `;
+      }
+    }
+    if (changed) {
+      block += line;
+      // What the changed code ends in, where no statement ends there.
+      const end = line.trim();
+      if (directive === undefined && end !== "") {
+        tail = /[;{}:]$/u.test(end) ? undefined : end;
+      }
+    } else if (
+      groups.some(({ touched }) => touched) &&
+      (line.match(/\w+/gu) ?? []).some(gated)
+    ) {
+      // A kept line with a word a rule reads, in an `#if` a changed line
+      // opens or turns: a shadow of libc's `system` it disables, say.
+      return undefined;
+    }
+    const spliced = text.endsWith("\\");
+    // A changed line a splice joins on to a kept one (`#define X \`): the
+    // kept line is now part of it.
+    if (changed && spliced) {
+      const next = hunk[hunk.indexOf(current) + 1];
+      if (next !== undefined && next.kind === " ") {
+        return undefined;
+      }
+    }
+    if (
+      !spliced &&
+      (state.in === "line" || state.in === '"' || state.in === "'")
+    ) {
+      state = { in: "code" };
+    }
+    // A changed line that splices a logical line of only spaces and
+    // comments on to the next.
+    if (changed && spliced && blank) {
+      return undefined;
+    }
+    joined = spliced;
+    carried = spliced || state.in === "block" || state.in === "raw";
+    // A directive ends at a line end no splice, block comment or raw string
+    // carries on. A changed one may not leave a bracket open: its macro
+    // would open or close a scope wherever it is used.
+    if (directive !== undefined && !carried) {
+      if (directive.changed && directive.stack.length > 0) {
+        return undefined;
+      }
+      directive = undefined;
+      head = "";
+    }
+  }
+  // A group whose `#endif` is out of view: only its branches in view can be
+  // compared.
+  if (
+    groups.some(({ changed, differ }) => changed && differ) ||
+    directive?.changed === true
+  ) {
+    return undefined;
+  }
+  // A side with no lines ends its first line where it started: a `//`
+  // comment or a literal no splice carries on ends there.
+  if (state.in === "line" || state.in === '"' || state.in === "'") {
+    state = { in: "code" };
+  }
+  trace.push(mark());
+  blocks.push(block);
+  return { blocks, trace };
+};
+
+/**
+ * Whether a C or C++ hunk changes which brackets are open around a line it
+ * keeps, or at its end: its added lines put context, or the rest of the
+ * file, in another scope (`namespace n {` above an unchanged `#include`, a
+ * `}` that moves). Each side is read from every state the lines above the
+ * hunk can leave it in. Held too where that can't be told: a changed
+ * directive that leaves a bracket open, a changed `#if` group whose
+ * branches leave different ones, or whose `#if` or `#endif` is out of view.
+ */
+const movesBrackets = (
+  hunk: Hunk,
+  gated: (name: string) => boolean,
+): boolean => {
+  if (hunk.every(({ kind }) => kind === " ")) {
+    return false;
+  }
+  const text = hunk.map(({ text }) => text).join("\n");
+  // A block comment or raw string the lines above leave open only where a
+  // side closes one it didn't open (as `runUses` holds a run that does):
+  // `/*name=*/` closes its own.
+  const sides = (["+", "-"] as const).map((side) =>
+    hunk
+      .filter(({ kind }) => kind === " " || kind === side)
+      .map(({ text }) => text)
+      .join("\n"),
+  );
+  const closesAbove = sides.some((side) =>
+    [...side.matchAll(/\*\/|\)[^()\\\s"]{0,16}"/gu)].some((match) => {
+      const at = lexedTo(side.slice(0, match.index), { in: "code" }).in;
+      return at === "code" || (match[0] === "*/" && at !== "block");
+    }),
+  );
+  return startingStates(text, true)
+    .filter(({ in: at }) => closesAbove || (at !== "block" && at !== "raw"))
+    .some((from) => {
+      const added = bracketTrace(hunk, "+", from, gated);
+      const removed = bracketTrace(hunk, "-", from, gated);
+      if (added === undefined || removed === undefined) {
+        return true;
+      }
+      // A word a rule reads in removed code: a kept line that named it may
+      // now reach libc's (a parameter, local or macro that hid `system`).
+      const lost = removed.blocks.some((code) =>
+        (code.match(/\w+/gu) ?? []).some(gated),
+      );
+      return lost || added.trace.join("\n") !== removed.trace.join("\n");
+    });
+};
+
 /** Chromium's root build file: it sets which scripts GN may run, and how. */
+
 const ROOT_GN = ".gn";
 
 /** Each line of `lines` not in `less`, as many times as it is not there. */
@@ -818,6 +1206,7 @@ const byTarget = (
     removed: string[];
     spliced: string[];
     runs: Run[];
+    hunks: Hunk[];
     headers: string[];
     patches: Set<string>;
   }
@@ -829,6 +1218,7 @@ const byTarget = (
       removed: string[];
       spliced: string[];
       runs: Run[];
+      hunks: Hunk[];
       headers: string[];
       patches: Set<string>;
     }
@@ -838,6 +1228,7 @@ const byTarget = (
       const entry = targets.get(edit.target) ?? {
         added: [],
         headers: [],
+        hunks: [],
         patches: new Set<string>(),
         removed: [],
         runs: [],
@@ -847,6 +1238,7 @@ const byTarget = (
       entry.removed.push(...edit.removed);
       entry.spliced.push(...edit.spliced);
       entry.runs.push(...edit.runs);
+      entry.hunks.push(...edit.hunks);
       entry.headers.push(...edit.headers);
       entry.patches.add(file.path);
       targets.set(edit.target, entry);
@@ -1000,9 +1392,43 @@ export const patchCodeFindings = (
           if (edits === undefined) {
             return [];
           }
-          const joined = usesOf(read, target, edits.added);
-          const runs = edits.runs.flatMap((run) => runUses(read, target, run));
-          return [...joined, ...minus(runs, joined)];
+          if (!CPP.test(target)) {
+            const joined = usesOf(read, target, edits.added);
+            const runs = edits.runs.flatMap((run) =>
+              runUses(read, target, run),
+            );
+            return [...joined, ...minus(runs, joined)];
+          }
+          // A run is a piece of its file, whose brackets seldom balance on
+          // their own: they are judged by hunk, with its context, instead.
+          // One with a word a rule reads stays held: the grammar may give up
+          // on it, where only the fallback reads.
+          const pieces = (found: string[]) =>
+            found.filter((use) => !use.startsWith(UNBALANCED_PLAIN));
+          const joined = pieces(usesOf(read, target, edits.added));
+          const runs = pieces(
+            edits.runs.flatMap((run) => runUses(read, target, run)),
+          );
+          // Whether calling a name is a use, by name.
+          const gatedNames = new Map<string, boolean>();
+          const scopes = edits.hunks.flatMap((hunk) =>
+            movesBrackets(hunk, (name) => {
+              if (!/^[A-Za-z_]\w*$/u.test(name)) {
+                return false;
+              }
+              let found = gatedNames.get(name);
+              if (found === undefined) {
+                found =
+                  read(target, `void f() { ${name}(0); }`, new Set()).length >
+                  0;
+                gatedNames.set(name, found);
+              }
+              return found;
+            })
+              ? [`${UNBALANCED}${changedText(hunk)}`]
+              : [],
+          );
+          return [...joined, ...minus(runs, joined), ...scopes];
         };
         uses = minus(all(after), all(was));
       } catch {

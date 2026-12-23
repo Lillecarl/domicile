@@ -5,6 +5,7 @@
  * dependency on a network target is read from its lines.
  */
 import type { Node } from "web-tree-sitter";
+import { lexedTo } from "./lexed-cpp";
 import { includesNetwork, labelsNetwork } from "./network-code";
 import { descendants, syntaxTree } from "./tree-sitter";
 import type { LinePattern, Use } from "./use";
@@ -37,6 +38,13 @@ const STARTS =
  */
 const NETWORK_CALLS =
   /^_*(?:libc_)?(?:socket|getaddrinfo(?:_a)?|getnameinfo|gethostbyname2?(?:_r)?|gethostbyaddr(?:_r)?|res_n?(?:query|querydomain|search|send|mkquery)|i?r(?:cmd|resvport|exec|userok)(?:_af)?)$/u;
+/** What a file whose brackets don't balance counts as. */
+const UNBALANCED = "unbalanced brackets";
+/**
+ * The same, where nothing in the file is a word whose reading the unseen
+ * scopes could change (`hidesInFragment`).
+ */
+export const UNBALANCED_PLAIN = "unbalanced brackets around plain code";
 /** A socket's family that stays on this machine: a Unix socket. */
 const LOCAL_FAMILY = /^(?:AF|PF)_(?:UNIX|LOCAL)$/u;
 
@@ -415,6 +423,62 @@ const outermost = (node: Node): boolean =>
   ) ||
     isIncludeGuard(node.parent)) &&
     outermost(node.parent));
+/**
+ * Whether `text`, whose brackets don't balance, could hold a use the reader
+ * misses for it: the grammar gives up on part of such a text (an `ERROR`),
+ * where only `FALLBACK` reads, and takes the rest out of the scopes it is
+ * in. So any word a rule reads counts wherever it is, a macro where the
+ * grammar gives up, and an include after a bracket left open.
+ */
+const hidesInFragment = (root: Node, text: string): boolean => {
+  // Not a line that is all a `//` comment, however the lines above it read:
+  // a string or comment they leave open goes on past it.
+  const lines = text
+    .split("\n")
+    .filter(
+      (line, index, all) =>
+        !/^\s*\/\/(?!.*(?:\*\/|\)[^()\\\s"]{0,16}"))/u.test(line) ||
+        /\\\s*$/u.test(all[index - 1] ?? ""),
+    )
+    .join("\n");
+  // Escapes decoded too, which a string can spell a path with.
+  const read = `${lines}\n${unescaped(lines)}`;
+  return (
+    LAUNCH_SWITCHES.test(read) ||
+    (read.match(/\w+/gu) ?? []).some(
+      (word) =>
+        /^(?:extern|main|asm|__asm|__asm__)$/u.test(word) ||
+        ENVIRON.test(word) ||
+        readsEnv(word) ||
+        startsProgram(word) ||
+        loadsLibrary(word) ||
+        callsKernel(word) ||
+        NETWORK_CALLS.test(word) ||
+        CHROMIUM_LAUNCHERS.test(word) ||
+        NATIVE_LIBRARY.test(word),
+    ) ||
+    [...descendants(root, () => false)].some(
+      (node) => node.type === "ERROR" && /#\s*define\b/u.test(node.text),
+    ) ||
+    // Wherever in its line: a comment can come before it.
+    [...text.matchAll(/#[^\n#]*\b(?:include|import)/gu)].some((include) =>
+      leavesOpen(text.slice(0, include.index)),
+    )
+  );
+};
+
+/** Whether `text`, read from plain code, opens a brace it doesn't close. */
+const leavesOpen = (text: string): boolean => {
+  let depth = 0;
+  lexedTo(text, { in: "code" }, (char) => {
+    if (char === "{") {
+      depth += 1;
+    } else if (char === "}") {
+      depth = Math.max(0, depth - 1);
+    }
+  });
+  return depth > 0;
+};
 
 /** The name a call's function has, without its object or namespace. */
 const calledName = (node: Node | null): string | undefined => {
@@ -1414,7 +1478,11 @@ export const cppUses = (path: string, source: string): Use[] => {
     code.split("(").length !== code.split(")").length ||
     code.split("[").length !== code.split("]").length
   ) {
-    uses.push({ at: 0, entry: "unbalanced brackets", key: "native" });
+    uses.push({
+      at: 0,
+      entry: hidesInFragment(root, text) ? UNBALANCED : UNBALANCED_PLAIN,
+      key: "native",
+    });
   }
   // `#pragma push_macro("PF_LOCAL")` … `pop_macro`: a macro brought back to
   // an older definition, or to none, that no `#define` line shows.
@@ -1439,7 +1507,7 @@ export const cppUses = (path: string, source: string): Use[] => {
   // macros (`AF_UNIX`) from being defined at all. Or a keyword
   // (`#define int opener *`), which the reader takes for the language's.
   for (const match of code.matchAll(
-    /^[ \t]*#(?:[ \t]|\\\r?\n)*(?:define|undef)(?:[ \t]|\\\r?\n)+(?:_[_A-Z]\w*|(?:alignas|alignof|asm|auto|bool|char|char8_t|char16_t|char32_t|class|const|consteval|constexpr|constinit|const_cast|decltype|delete|double|dynamic_cast|enum|explicit|export|extern|false|float|friend|inline|int|long|mutable|namespace|new|noexcept|nullptr|operator|private|protected|public|register|reinterpret_cast|short|signed|sizeof|static|static_assert|static_cast|struct|template|this|thread_local|true|typedef|typeid|typename|union|unsigned|using|virtual|void|volatile|wchar_t)\b)/gmu,
+    /^[ \t]*#(?:[ \t]|\\\r?\n)*(?:define|undef)(?:[ \t]|\\\r?\n)+(?:_[_A-Z]\w*|(?:alignas|alignof|asm|auto|bool|case|catch|char|char8_t|char16_t|char32_t|class|const|consteval|constexpr|constinit|const_cast|decltype|default|delete|do|double|dynamic_cast|else|enum|explicit|export|extern|false|float|for|friend|if|inline|int|long|mutable|namespace|new|noexcept|nullptr|operator|private|protected|public|register|reinterpret_cast|short|signed|sizeof|static|static_assert|static_cast|struct|switch|template|this|thread_local|true|try|typedef|typeid|typename|union|unsigned|using|virtual|void|volatile|wchar_t|while)\b)/gmu,
   )) {
     uses.push({
       at: match.index,

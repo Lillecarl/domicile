@@ -384,9 +384,16 @@ void F() { base::LaunchProcess(command_line, options); execvp(argv[0], argv); }`
     for (const source of ["namespace m {\n", "}\n", "int f(int a,\n", "x]"]) {
       expect([source, shown(cppUses("a.h", source))]).toEqual([
         source,
-        ["native unbalanced brackets"],
+        ["native unbalanced brackets around plain code"],
       ]);
     }
+    // A word a rule reads could be one the grammar gives up on here.
+    expect(
+      shown(cppUses("a.h", "namespace m {\nextern int a;\n// main\n")),
+    ).toEqual(["native unbalanced brackets"]);
+    expect(shown(cppUses("a.h", "}\n// main\n"))).toEqual([
+      "native unbalanced brackets around plain code",
+    ]);
     expect(shown(cppUses("a.h", "char c = '{'; auto s = \"}(\";"))).toEqual([]);
   });
 

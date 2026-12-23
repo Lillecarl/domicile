@@ -35,6 +35,7 @@ let
   };
   engineParts = import ../platform/core/engine/nix/engine.nix { pkgs = enginePkgs; };
   built = engineParts.engine;
+  prepParts = import ./engine-prepared.nix { pkgs = enginePkgs; };
 
   # The recipe's buildPath with the files a release tarball holds, as one
   # directory in a tarball, which `distro/nix/engine.nix` unpacks.
@@ -120,4 +121,5 @@ in
     domicile
     ;
   inherit (engineParts) configured;
+  inherit (prepParts) prepared layerCheck;
 }

@@ -49,6 +49,19 @@ describe("the domicile preset", () => {
     expect(unreadableOn("base")).toStrictEqual([]);
   });
 
+  it("stacks the lock over dialogs over their backdrops in a built shell", () => {
+    // Its CSS minifier keeps six digits of a number.
+    const layers = at(
+      at(at(at(domicilePreset, "theme"), "extend"), "tokens"),
+      "zIndex",
+    );
+    const built = (layer: string) =>
+      Number(Number(at(at(layers, layer), "value")).toPrecision(6));
+
+    expect(built("modal")).toBeGreaterThan(built("modalBackdrop"));
+    expect(built("lock")).toBeGreaterThan(built("modal"));
+  });
+
   it("keeps a panel over the wallpaper dark in either theme", () => {
     // The panel is dark whatever the theme, so what is drawn on it takes the
     // dark theme's colors. Mixed colors are declared again so they mix the

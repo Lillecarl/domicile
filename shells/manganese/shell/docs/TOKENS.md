@@ -352,7 +352,7 @@ Media queries take these when the CSS is built, so an override changes nothing.
 
 | Token | Value |
 |---|---|
-| `zIndex.lock` | `2147483647` |
-| `zIndex.modal` | `2147483646` |
-| `zIndex.modalBackdrop` | `2147483645` |
+| `zIndex.lock` | `2147480000` |
+| `zIndex.modal` | `2147470000` |
+| `zIndex.modalBackdrop` | `2147460000` |
 | `zIndex.toast` | `199` |

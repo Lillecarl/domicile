@@ -713,13 +713,16 @@ export const domicilePreset = definePreset({
         spacing: quarterStepSpacing,
         zIndex: {
           // Above everything, so an open panel can't be used while locked and
-          // the veil blurs the whole desk. The highest z-index there is, since
-          // a shell stacks its windows at depths of its own.
-          lock: { value: "2147483647" },
+          // the veil blurs the whole desk. Near the highest z-index there is,
+          // since a shell stacks its windows at depths of its own.
+          //
+          // Six digits each, since a built shell's CSS keeps no more:
+          // 2147483647 and 2147483646 would both come out as 2147480000.
+          lock: { value: "2147480000" },
           // Popups and dialogs: over every window, a fullscreen one's
           // included, for the same reason.
-          modal: { value: "2147483646" },
-          modalBackdrop: { value: "2147483645" },
+          modal: { value: "2147470000" },
+          modalBackdrop: { value: "2147460000" },
           // Below windows a shell raises, such as a fullscreen one, and
           // below modals so it never covers a dialog.
           toast: { value: "199" },

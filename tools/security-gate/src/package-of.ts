@@ -10,8 +10,11 @@
 export const NOT_SHIPPED =
   /(?:\.(?:test|spec|stories|fixture|bench)\.[a-z]+$|(?:^|\/)(?:tests?|__tests__|benches|fixtures|examples|\.storybook)\/|^tools\/(?:testing|security-gate)\/|(?:^|\/)[a-z_]*unittest[a-z_]*\.cc$|_browsertest\.cc$)/u;
 
-/** The website: it runs on visitors' browsers and Vercel, never on a desktop. */
-export const NOT_DESKTOP = /^site\//u;
+/**
+ * The websites (the site and the work site): they run on visitors' browsers
+ * and Vercel, never on a desktop.
+ */
+export const NOT_DESKTOP = /^(?:site|work)\//u;
 
 /** Whether `path`'s uses, but eval, count for nothing: not shipped or not a desktop's. */
 export const isUncounted = (path: string): boolean =>

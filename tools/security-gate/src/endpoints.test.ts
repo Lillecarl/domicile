@@ -105,6 +105,8 @@ describe("endpointsIn", () => {
     expect(endpointsIn("a.test.ts", '"https://a.org"')).toEqual([]);
     expect(endpointsIn("tests/a.rs", '"https://a.org"')).toEqual([]);
     expect(endpointsIn("site/a.tsx", '"https://a.org"')).toEqual([]);
+    expect(endpointsIn("work/a.tsx", '"https://a.org"')).toEqual([]);
+    expect(endpointsIn("workspace/a.tsx", '"https://a.org"')).not.toEqual([]);
     expect(endpointsIn("a.md", "https://a.org")).toEqual([]);
     expect(endpointsIn("a.ts", "// https://a.org")).toEqual([]);
     expect(endpointsIn("a.ts", 'f("x"); // see https://a.org')).toEqual([]);

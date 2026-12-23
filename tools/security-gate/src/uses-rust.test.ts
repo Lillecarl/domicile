@@ -1016,6 +1016,7 @@ describe("rustUses on files whose uses count for nothing", () => {
       "a!(path\n/// tests/x.rs\n);",
       '#[test] include!("../tests/x.rs");',
       'include!("/proc/self/cwd/site/x.rs");',
+      'include!("/proc/self/cwd/work/x.rs");',
       '#[path = "/ci/site"] pub mod a { pub mod z; }',
       `${'#[path = "x"] mod a { '.repeat(40)}mod q;${" }".repeat(40)}`,
     ]) {
@@ -1064,8 +1065,10 @@ describe("rustUses on files whose uses count for nothing", () => {
       'm! { #[path = "../../../d.rs"] mod a { mod b { #[path = "../../../site/x.rs"] mod c; } } }',
       // Expanded in a module at the root, where `site/` is the checkout's.
       "macro_rules! m { () => { mod site { mod x; } } }",
+      "macro_rules! m { () => { mod work { mod x; } } }",
       "macro_rules! m { () => { mod tools { mod testing { mod x; } } } }",
       'macro_rules! m { () => { #[path = "site/x.rs"] mod x; } }',
+      'macro_rules! m { () => { #[path = "work/x.rs"] mod x; } }',
       // Expanded in a module in `tools/`, or by `include!` from deeper.
       "macro_rules! m { () => { pub mod testing { pub mod x; } } }",
       'macro_rules! m { () => { #[path = "security-gate/x.rs"] mod x; } }',

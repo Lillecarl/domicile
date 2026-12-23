@@ -852,12 +852,14 @@ const rustUnescaped = (text: string): string =>
 
 /**
  * A path the root's uncounted directories could be under, from wherever a
- * macro expands: `site/`, or `tools/`'s `testing/` and `security-gate/`.
+ * macro expands: `site/`, `work/`, or `tools/`'s `testing/` and
+ * `security-gate/`.
  */
-const UNDER_ANY_BASE = /(?:^|\/)(?:site|testing|security-gate)\//u;
+const UNDER_ANY_BASE = /(?:^|\/)(?:site|work|testing|security-gate)\//u;
 
 /** The directories `isUncounted` names from the root, under any root. */
-const ROOTED_ANYWHERE = /(?:^|\/)(?:site|tools\/(?:testing|security-gate))\//u;
+const ROOTED_ANYWHERE =
+  /(?:^|\/)(?:site|work|tools\/(?:testing|security-gate))\//u;
 
 /**
  * Each module or `include!` that compiles into `path`'s crate a file whose
@@ -1077,7 +1079,7 @@ const uncountedSources = (path: string, root: Node): Use[] => {
           chains === undefined ||
           name?.type !== "identifier" ||
           // `mod site { mod x; }`, expanded in a module at the root.
-          ["site", "tools", "testing"].includes(unrawn(name.text)) ||
+          ["site", "work", "tools", "testing"].includes(unrawn(name.text)) ||
           (end === ";"
             ? reaches(chains, [
                 `${unrawn(name.text)}.rs`,

@@ -105,7 +105,8 @@ all compartments share, so identity and `instanceof` hold across files.
   the graph, its loading already `loadsCode`, sets it unreported with its
   own code, not through native code that could be running a compartment's
   function. That file's own function runs with its authority even when a
-  package calls it (`.then(main.setPool)`).
+  package calls it (`.then(main.setPool)`). The `fs` packages get is
+  checked even there: such a file loads the real one.
 - A use the stack names no module for runs as whoever's code is innermost: a
   function with no frame of its own (native code, a proxy, the sandbox's
   traps, lockdown's setters) bound (`Reflect.set.bind(…)`) as the file that

@@ -713,7 +713,11 @@ class Sandbox {
       fs: nativeRequire("node:fs") as object,
       promises: nativeRequire("node:fs/promises") as object,
     };
-    this.#files = fileModules(files, (use) => this.checkOnStack(use));
+    // A file outside the graph loads the real `fs`: one that calls this one
+    // got it of a package, so its own authority is no answer to the check.
+    this.#files = fileModules(files, (use) => {
+      this.checkOnStack(use, { trustsOutside: false });
+    });
     // However a compartment reaches the real modules: a stream holds `fs`.
     this.#membrane.replace(files.fs, this.#files.fs);
     this.#membrane.replace(files.promises, this.#files.promises);
@@ -733,13 +737,14 @@ class Sandbox {
    * the graph's modules on the stack. For uses the host's own objects make
    * for whoever calls them: a write to a shared host object, which runs code
    * in every compartment that calls it, or a diagnostics channel subscribed
-   * to.
+   * to. A use a file outside the graph makes itself is let through, unless
+   * `trustsOutside` is false: what only a package can have handed it.
    */
-  checkOnStack(use: Use) {
+  checkOnStack(use: Use, { trustsOutside } = { trustsOutside: true }) {
     const place = this.placeOnStack();
     if (place !== undefined) {
       place.check(use);
-    } else if (!this.#outsideOnStack()) {
+    } else if (!trustsOutside || !this.#outsideOnStack()) {
       const who = "a file outside the graph";
       this.#report({ ...use, who });
       if (this.#host.refuses) {

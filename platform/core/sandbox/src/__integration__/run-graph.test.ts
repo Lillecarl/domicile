@@ -457,6 +457,50 @@ void Promise.all([
     expect(stderr).toContain("absent");
   });
 
+  it("checks the files a package's fs opens whoever calls it", async () => {
+    const root = await tree({
+      ...APP,
+      "app/main.ts": `
+import { readFileSync } from "node:fs";
+import * as files from "node:fs/promises";
+const run = async () => {
+  const { later } = await import(process.argv[2] as string);
+  const read = async (call: () => unknown) => {
+    try {
+      return String(await call()).length > 0;
+    } catch (error) {
+      return (error as Error).message;
+    }
+  };
+  console.log(JSON.stringify([
+    await read(() => later(readFileSync, "/proc/version")),
+    await read(() => later(readFileSync, "/proc/self/environ")),
+    await read(() => later(files.readFile, "/proc/self/environ")),
+  ]));
+};
+run();
+`,
+      "app/package.json": JSON.stringify({
+        name: "app",
+        policy: {
+          loadsCode: { "{}": { files: { "main.ts": 1 }, why: "" } },
+        },
+        type: "module",
+      }),
+      "outside.mjs": `export const later = (fn, path) => Promise.resolve(path).then((given) => fn(given));`,
+    });
+    const { stdout } = await runSandboxed(
+      root,
+      "app/main.ts",
+      [join(root, "outside.mjs")],
+      true,
+      { DOMICILE_SANDBOX_REPORT_ONLY: "0" },
+    );
+    const refused =
+      "domicile-sandbox: refused: a file outside the graph uses native /proc/self/environ, which its policy doesn't grant";
+    expect(JSON.parse(stdout)).toEqual([true, refused, refused]);
+  });
+
   it("makes an ES module once when several loads ask for it at the same time, or again after one failed", async () => {
     const root = await tree({
       ...APP,

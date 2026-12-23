@@ -503,6 +503,30 @@ void F() { base::LaunchProcess(command_line, options); execvp(argv[0], argv); }`
     }
   });
 
+  it("counts an include of code whose uses don't count, but not in such code", () => {
+    const directives = [
+      '#include "components/domicile/browser/tests/x.h"',
+      '#include "tests/x.h"',
+      '#include "x_unittest.cc"',
+      "#include <a/test/x.h>",
+      '#include_next "a/fixtures/x.h"',
+      '#import "x_browsertest.cc"',
+    ];
+    for (const directive of directives) {
+      expect(shown(cppUses("a/b.cc", `${directive}\n`))).toEqual([
+        `native ${directive}`,
+      ]);
+      // Where the grammar can't read around it.
+      expect(shown(cppUses("a/b.cc", `int x = {\n${directive}\n`))).toContain(
+        `native ${directive}`,
+      );
+      expect(shown(cppUses("a/b_unittest.cc", `${directive}\n`))).toEqual([]);
+    }
+    expect(shown(cppUses("a/b.cc", '#include "testing/latest.h"\n'))).toEqual(
+      [],
+    );
+  });
+
   it("passes an include of C++ or of a standard library header", () => {
     expect(
       shown(
@@ -822,6 +846,140 @@ void F() { base::LaunchProcess(command_line, options); execvp(argv[0], argv); }`
       "native base::ScopedNativeLibrary",
       "native base::LoadSystemLibrary(name)",
     ]);
+  });
+});
+
+describe("gnUses on code whose uses don't count", () => {
+  const file = "platform/core/engine/src/components/domicile/BUILD.gn";
+  const uses = (...lines: string[]) => shown(gnUses(file, lines.join("\n")));
+  const target = (kind: string, ...lines: string[]) =>
+    uses(`${kind}("x") {`, ...lines, "}");
+
+  it("counts it in a target that can ship, by path, label or escape", () => {
+    for (const name of [
+      "browser/x_unittest.cc",
+      "browser/tests/x.cc",
+      "//a/tests:x",
+      "//a/tests",
+      "../fixtures/x.cc",
+      "browser/$0x74ests/x.cc",
+    ]) {
+      expect(target("source_set", `  sources = [ "${name}" ]`)).toContain(
+        `native "${name}"`,
+      );
+    }
+    expect(uses('_names = [ "x_unittest.cc" ]')).toEqual([
+      'native "x_unittest.cc"',
+    ]);
+    expect(
+      uses(
+        'source_set("x_unittest") {',
+        '  sources = [ "$target_name.cc" ]',
+        "}",
+      ),
+    ).toEqual(['native source_set("x_unittest") {']);
+    expect(uses('_n = "x_unittest"', "source_set(_n) {", "}")).toEqual([
+      'native "x_unittest"',
+    ]);
+    expect(
+      uses('target_name = "x_unittest"', "source_set(target_name) {", "}"),
+    ).toEqual(['native "x_unittest"']);
+    // The name reaches `$target_name.cc` in a template of any file.
+    for (const kind of ["component", "my_template"]) {
+      expect(
+        uses("if (is_linux) {", `  ${kind}("x_unittest") {`, "  }", "}"),
+      ).toEqual([`native ${kind}("x_unittest") {`]);
+    }
+    expect(
+      target("my_template", '  sources = [ "x_unit$target_name.cc" ]'),
+    ).toContain('native "x_unit$target_name.cc"');
+  });
+
+  it("passes it in a target nothing shipped can depend on", () => {
+    const sources = '  sources = [ "x_unittest.cc" ]';
+    expect(target("source_set", "  testonly = true", sources)).toEqual([]);
+    expect(
+      target(
+        "source_set",
+        "  testonly = true",
+        "  if (is_linux) {",
+        '    sources += [ "y_unittest.cc" ]',
+        "  } else {",
+        '    sources += [ "z_unittest.cc" ]',
+        "  }",
+      ),
+    ).toEqual([]);
+    expect(
+      uses(
+        'import("//testing/test.gni")',
+        'test("x") {',
+        '  deps = [ "//a/test:y" ]',
+        "}",
+      ),
+    ).toEqual([]);
+    expect(
+      uses(
+        "if (!is_android) {",
+        '  source_set("x_unittests") {',
+        "    testonly = true",
+        "    if (a &&",
+        "        b) {",
+        "    " + sources,
+        "    }",
+        "    foreach(f, fs) {",
+        "    }",
+        "  }",
+        "}",
+      ),
+    ).toEqual([]);
+    expect(target("source_set", '  visibility = [ "//a/test:*" ]')).toEqual([]);
+  });
+
+  it("reads a file of many targets in one pass", () => {
+    const start = performance.now();
+    uses('group("a") {'.repeat(4000));
+    expect(performance.now() - start).toBeLessThan(5000);
+  });
+
+  it("counts it where testonly may not hold", () => {
+    const sources = '  sources = [ "x_unittest.cc" ]';
+    const counted = 'native "x_unittest.cc"';
+    for (const [kind, ...lines] of [
+      ["source_set", "  # testonly = true", sources],
+      ["source_set", "  testonly = true", "  testonly = false", sources],
+      ["source_set", "  if (a) {", "    testonly = true", "  }", sources],
+      ["source_set", "  testonly = true", '  group("y") {', sources, "  }"],
+      ["source_set", "  testonly = true", "    && false", sources],
+      ["source_set", "  testonly = true == false", sources],
+      ["source_set", "  testonly = true", "  # x", "    != true", sources],
+      ["my_template", "  testonly = true", sources],
+      ["template", "  testonly = true", sources],
+      // Not Chromium's `test`, which nothing here imports.
+      ["test", sources],
+    ] as const) {
+      expect(target(kind, ...lines)).toContain(counted);
+    }
+    expect(
+      uses(
+        'template("source_set") {',
+        "}",
+        'source_set("x") {',
+        "  testonly = true",
+        sources,
+        "}",
+      ),
+    ).toEqual(["native template(", counted]);
+    expect(
+      uses(
+        '_t = "group"',
+        "template(_t) {",
+        "}",
+        'group("x") {',
+        "  testonly = true",
+        sources,
+        "}",
+      ),
+    ).toEqual(["native template(", counted]);
   });
 });
 

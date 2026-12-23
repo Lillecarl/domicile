@@ -4,9 +4,12 @@
  * patterns, so a use there is never passed over. GN is a build file: a
  * dependency on a network target is read from its lines.
  */
+import { posix } from "node:path";
+
 import type { Node } from "web-tree-sitter";
 import { lexedTo } from "./lexed-cpp";
 import { includesNetwork, labelsNetwork } from "./network-code";
+import { isUncounted } from "./package-of";
 import { descendants, syntaxTree } from "./tree-sitter";
 import type { LinePattern, Use } from "./use";
 import {
@@ -357,7 +360,9 @@ const unparsedUses = (
  * name is read as C++ too), passes. A path a macro gives (`#include H`) can
  * be anything, so it counts. So does an `#embed`, whose bytes nothing reads,
  * and one from a file C may compile of a file only C++ does, which may hold
- * what C reads otherwise (`cReadsOtherwise`).
+ * what C reads otherwise (`cReadsOtherwise`). So does one from code that
+ * counts of code that doesn't (`isUncounted`: a test's), whose uses nothing
+ * lists.
  */
 const unreadInclude = (
   path: string,
@@ -369,6 +374,7 @@ const unreadInclude = (
   header !== undefined &&
   !embeds(directive) &&
   (CPP_ONLY.test(path) || !CPP_ONLY.test(header)) &&
+  (isUncounted(path) || !isUncounted(posix.normalize(header))) &&
   (CPP.test(header) ||
     (!isQuoted && !header.includes("/") && STANDARD_HEADER.test(header)))
     ? []
@@ -1924,7 +1930,7 @@ const gnValueEnd = (code: string, start: number): number => {
       const after = code.slice(index).trimStart();
       if (
         !/[-+=|&!<>,]$/u.test(before) &&
-        !/^(?:[-+](?!=)|\|\||&&|[({])/u.test(after)
+        !/^(?:[-+](?!=)|\|\||&&|[!=]=|[<>({[.])/u.test(after)
       ) {
         return index;
       }
@@ -2082,7 +2088,218 @@ export const gnUses = (path: string, text: string): Use[] => {
       ({ at }) => !spans.some(([from, to]) => at >= from && at < to),
     ),
     ...gnFlagUses(text, spans),
+    ...(isUncounted(path) ? [] : gnTestUses(text, spans)),
   ];
+};
+
+/**
+ * Whether a GN string's text names code whose uses don't count
+ * (`isUncounted`), as a path or a label, its `$0xNN` escapes decoded.
+ */
+export const namesUncounted = (text: string): boolean => {
+  const path = text
+    .replace(/\$0x([\da-fA-F]{2})/gu, (_, code: string) =>
+      String.fromCodePoint(Number.parseInt(code, 16)),
+    )
+    .replace(/^\/+/u, "")
+    .replaceAll(":", "/");
+  return isUncounted(path) || isUncounted(`${path}/`);
+};
+
+/**
+ * GN's own targets that build code, which take `testonly` as GN does (a
+ * template may drop it), and Chromium's `test`, which is always `testonly`.
+ */
+const GN_TARGETS =
+  "source_set|static_library|shared_library|loadable_module|executable|rust_library|group|action|action_foreach|copy|test";
+
+/** One of `GN_TARGETS` opened, up to its `{`. */
+const GN_TARGET = new RegExp(
+  `(?<![\\w$.])(${GN_TARGETS})\\s*\\(\\s*"[^"\\n]*"\\s*\\)\\s*\\{`,
+  "gu",
+);
+
+/**
+ * A template that may take the name of one of GN's own targets, and so
+ * replace it: by that name, or by one the file doesn't spell out.
+ */
+const GN_REPLACES = new RegExp(
+  `(?<![\\w$])template\\s*\\((?!\\s*"(?!(?:${GN_TARGETS})")\\w+"\\s*\\))`,
+  "gu",
+);
+
+/** Where any target, or call of a template, is opened, and its name. */
+const GN_BLOCK =
+  /(?<![\w$])[A-Za-z_]\w*\s*\(\s*"((?:[^"\\\n]|\\.)*)"\s*\)\s*\{/gu;
+
+/**
+ * A target's name filled in beside a letter, digit or dot, which can finish
+ * a test's name that neither part spells (`x_unit$target_name.cc`).
+ */
+const GN_JOINED_NAME =
+  /[A-Za-z0-9.]\$(?:\{target_name\}|target_name(?!\w))|\$\{target_name\}[A-Za-z0-9]/u;
+
+/**
+ * Each string in a GN file's `text` that names code whose uses don't count,
+ * as a `native` use, unless a target GN lets no shipped one depend on holds
+ * it (`testonly = true`): the build compiles what a shipped target names, and
+ * nothing read it. So does a target's name that would be such a file's as
+ * `$target_name.cc`, here or in a template it calls. A string any other
+ * variable or a `+` fills in counts as network already (`labelsNetwork`). A
+ * label pattern (`//a/test:*`, for `visibility`) names nothing to build.
+ */
+const gnTestUses = (
+  text: string,
+  spans: readonly (readonly [number, number])[],
+): Use[] => {
+  const code = gnCode(text);
+  const replacing = [...code.matchAll(GN_REPLACES)];
+  const blank = code.replace(
+    /"(?:[^"\\\n]|\\.)*"/gu,
+    (string) => `"${" ".repeat(string.length - 2)}"`,
+  );
+  const blocks = gnBlocks(blank);
+  // A name the file builds may be any string in it.
+  const isNamed =
+    !/(?<![\w$.])target_name\s*\+?=(?!=)/u.test(blank) &&
+    [...blocks.values()].every((block) => block.isNamed);
+  const passed = [
+    ...spans,
+    ...(replacing.length > 0 ? [] : gnTests(code, blank, blocks)),
+  ];
+  return [
+    ...replacing,
+    ...[
+      ...[...code.matchAll(/"((?:[^"\\\n]|\\.)*)"/gu)].filter(
+        ([, name = ""]) =>
+          !/[:/]\*$/u.test(name) &&
+          (namesUncounted(name) ||
+            GN_JOINED_NAME.test(name) ||
+            (!isNamed && namesUncounted(`${name}.cc`))),
+      ),
+      ...[...code.matchAll(GN_BLOCK)].filter(
+        ([, name = ""]) =>
+          !namesUncounted(name) && namesUncounted(`${name}.cc`),
+      ),
+    ].filter(({ index }) =>
+      passed.every(([from, to]) => index < from || index >= to),
+    ),
+  ].map(
+    (match): Use => ({
+      at: match.index,
+      entry: collapsed(match[0]),
+      key: "native",
+    }),
+  );
+};
+
+/**
+ * Where each target GN lets no shipped one depend on is in GN `code`: one of
+ * `GN_TARGETS`, in no block but an `if`'s, that is Chromium's `test` or sets
+ * `testonly = true` itself, names it nowhere else and opens no block but an
+ * `if`'s or a loop's.
+ */
+const gnTests = (
+  code: string,
+  blank: string,
+  blocks: ReadonlyMap<number, GnBlock>,
+): [number, number][] => {
+  const hasTest = /^import\("\/\/testing\/test\.gni"\)/mu.test(code);
+  return [...blank.matchAll(GN_TARGET)].flatMap((match): [number, number][] => {
+    const block = blocks.get(match.index + match[0].length - 1);
+    if (block?.end === undefined || !block.isInIf || block.opensOther) {
+      return [];
+    }
+    const isTest =
+      block.testonly.length === 0
+        ? match[1] === "test" && hasTest
+        : block.testonly.length === 1 &&
+          block.testonly[0] !== undefined &&
+          setsTrue(blank, block.testonly[0]);
+    return isTest ? [[match.index, block.end]] : [];
+  });
+};
+
+/** Whether GN `code` sets the variable that ends at `at` to `true` and nothing more. */
+const setsTrue = (code: string, at: number): boolean => {
+  const assign = /\s*=(?=\s*true(?!\w))/uy;
+  assign.lastIndex = at;
+  return (
+    assign.test(code) &&
+    code.slice(assign.lastIndex, gnValueEnd(code, assign.lastIndex)).trim() ===
+      "true"
+  );
+};
+
+type GnBlock = {
+  /** Where the `}` that closes it is, if one does. */
+  end?: number;
+  /** Whether it is in no block but an `if`'s. */
+  isInIf: boolean;
+  /** Whether the target it opens, if it does, has a name the file spells out there. */
+  isNamed: boolean;
+  /** What opens it: a call's name, or `if` for an `else`. */
+  kind: string;
+  /** Whether it opens a block, at any depth, but an `if`'s or a loop's. */
+  opensOther: boolean;
+  /** Where each `testonly` in it ends; undefined for one in a block it opens. */
+  testonly: (number | undefined)[];
+};
+
+/**
+ * Each block GN `code`, its strings blanked, opens, by where its `{` is, in
+ * one pass. None when a `}` closes nothing: what holds what isn't known.
+ */
+const gnBlocks = (code: string): ReadonlyMap<number, GnBlock> => {
+  const blocks = new Map<number, GnBlock>();
+  const open: GnBlock[] = [];
+  const calls: { at: number; name: string }[] = [];
+  let before = "";
+  let kind = "";
+  let isNamed = true;
+  for (const { 0: token, index } of code.matchAll(/\w+|[^\w\s]/gu)) {
+    const parent = open.at(-1);
+    if (token === "(") {
+      calls.push({ at: index + 1, name: /^\w/u.test(before) ? before : "" });
+    } else if (token === ")") {
+      const call = calls.pop();
+      kind = call?.name ?? "";
+      isNamed = /^\s*(?:"[^"]*"|target_name)\s*$/u.test(
+        code.slice(call?.at ?? index, index),
+      );
+    } else if (token === "testonly") {
+      parent?.testonly.push(index + token.length);
+    } else if (token === "{") {
+      if (before !== ")") {
+        kind = before === "else" ? "if" : "";
+        isNamed = true;
+      }
+      const block = {
+        isInIf: parent === undefined || (parent.kind === "if" && parent.isInIf),
+        isNamed: isNamed || ["", "foreach", "if", "template"].includes(kind),
+        kind,
+        opensOther: false,
+        testonly: [],
+      };
+      blocks.set(index, block);
+      open.push(block);
+    } else if (token === "}") {
+      const block = open.pop();
+      if (block === undefined) {
+        return new Map();
+      }
+      block.end = index;
+      const outer = open.at(-1);
+      if (outer !== undefined) {
+        outer.opensOther ||=
+          block.opensOther || !["foreach", "if"].includes(block.kind);
+        // Two say as much as more do: it isn't set once, in the block itself.
+        outer.testonly.push(...block.testonly.slice(0, 2).map(() => undefined));
+      }
+    }
+    before = token;
+  }
+  return blocks;
 };
 
 /**

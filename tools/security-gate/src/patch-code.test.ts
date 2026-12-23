@@ -376,6 +376,79 @@ describe("quoted names", () => {
   });
 });
 
+describe("a GN list that gains a test's code", () => {
+  const added = (context: readonly string[], ...lines: readonly string[]) =>
+    held(
+      "",
+      `diff --git a/ui/BUILD.gn b/ui/BUILD.gn\n--- a/ui/BUILD.gn\n+++ b/ui/BUILD.gn\n@@ -9,${context.length + 1} +9,${context.length + 1 + lines.length} @@\n${[...context.map((line) => ` ${line}`), ...lines.map((line) => `+${line}`)].join("\n")}\n   ]\n`,
+    ).length;
+
+  it("holds it, unless the list already names one above it", () => {
+    const test = '    "b_unittest.cc",';
+    expect(added(['    "a.cc",'], test)).toBe(1);
+    expect(added(['    "a_unittest.cc",'], test)).toBe(0);
+    expect(added(['    "a_unittest.cc",', '    "a.cc",'], test, test)).toBe(0);
+    expect(added(['    "a.cc",'], '    "c.cc",')).toBe(0);
+  });
+
+  it("holds what else a line that names one does", () => {
+    for (const [context, line] of [
+      ["//ui/test:x", "//net/test:y"],
+      ["//ui/test:x", "//$dir/tests/x.cc"],
+      ["--in=ui/test/b", "--wrap=../../evil/tests/run.sh"],
+      ["-I../../a/test/", "-include../../evil/tests/x.cc"],
+    ]) {
+      expect([line, added([`    "${context}",`], `    "${line}",`)]).toEqual([
+        line,
+        1,
+      ]);
+    }
+  });
+
+  it("holds a run that moves the lines around it to another list", () => {
+    const list = ['    "a_unittest.cc",'];
+    expect(added(list, "  ]", "}")).toBe(1);
+    expect(added(list, 'source_set("x") {', "  sources = [")).toBe(1);
+  });
+
+  it("holds a change that lets a test's target ship", () => {
+    const changed = (...lines: readonly string[]) =>
+      held(
+        "",
+        `diff --git a/ui/BUILD.gn b/ui/BUILD.gn\n--- a/ui/BUILD.gn\n+++ b/ui/BUILD.gn\n@@ -9,${2 + lines.filter((line) => line.startsWith("-")).length} +9,${2 + lines.filter((line) => line.startsWith("+")).length} @@\n   a = 1\n${lines.join("\n")}\n }\n`,
+      ).length;
+    expect(changed("-  testonly = true")).toBe(1);
+    expect(changed("+  testonly = false")).toBe(1);
+    expect(changed('-test("x") {', '+executable("x") {')).toBeGreaterThan(0);
+    for (const removed of ["test(target_name)", "test(", "chrome_test(_n)"]) {
+      expect(changed(`-${removed} {`, `+group(target_name) {`)).toBeGreaterThan(
+        0,
+      );
+    }
+    expect(changed('-chrome_test("x") {', '+group("x") {')).toBeGreaterThan(0);
+    expect(changed("+  testonly = true")).toBe(0);
+  });
+
+  it("holds it in another list than the one that names a test", () => {
+    expect(
+      added(
+        ['    "a_unittest.cc",'],
+        "  ]",
+        "}",
+        'source_set("evil") {',
+        "  sources = [",
+        '    "b_unittest.cc",',
+      ),
+    ).toBe(1);
+    expect(
+      added(
+        ["  sources = [", '    "a_unittest.cc",', "  ]", "  sources += ["],
+        '    "b_unittest.cc",',
+      ),
+    ).toBe(1);
+  });
+});
+
 describe("a diff --git header's names in any order", () => {
   it("holds a ---/+++ line that renames the section, wherever it is", () => {
     const git = "diff --git a/tools/grit/foo.cc b/tools/grit/foo.cc\n";
@@ -721,7 +794,6 @@ describe("a GN run read in its list", () => {
           '    "$root_gen_dir/x/v8_thing.cc",',
           '    "//ui/views",',
           '    ":foo",',
-          "  ]",
         ),
       ),
     ).toEqual([]);

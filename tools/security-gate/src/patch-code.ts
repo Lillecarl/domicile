@@ -25,7 +25,10 @@ import { runCommand } from "./run-command";
 import { GRIT_CONDITION } from "./unreadable-code";
 import { CPP, GN, RUST, SCRIPT } from "./use";
 import { readerOf } from "./uses";
-import { UNBALANCED_PLAIN as UNBALANCED_PLAIN_ENTRY } from "./uses-cpp";
+import {
+  namesUncounted,
+  UNBALANCED_PLAIN as UNBALANCED_PLAIN_ENTRY,
+} from "./uses-cpp";
 
 /** The languages the gate parses in a Chromium file. */
 const KNOWN_LANGUAGE = [SCRIPT, RUST, CPP, GN];
@@ -550,14 +553,101 @@ const gnRunUses = (
       }
     }
   }
+  const known = knownTests(run);
   return [
-    ...usesOf(read, target, run.lines),
-    ...joined,
+    ...minus(usesOf(read, target, run.lines), known),
+    ...minus(joined, known),
     ...(unseen.length > 0
       ? [`native: added inside a list or expression: ${unseen.join("\n")}`]
       : []),
+    ...(isBalanced(run.lines)
+      ? []
+      : [
+          `native: closes or leaves open what holds the lines around it: ${run.lines.join("\n")}`,
+        ]),
   ];
 };
+
+/** GN `line` without its strings and comment. */
+const gnBare = (line: string): string =>
+  line.replace(/"(?:[^"\\\n]|\\.)*"/gu, "").replace(/#.*/u, "");
+
+/**
+ * Whether GN `lines` close just the brackets they open: others move the lines
+ * around them into another list or target, maybe a test's into what ships.
+ */
+const isBalanced = (lines: readonly string[]): boolean => {
+  let depth = 0;
+  for (const char of lines.map(gnBare).join("")) {
+    if ("([{".includes(char)) {
+      depth += 1;
+    } else if (")]}".includes(char)) {
+      depth -= 1;
+      if (depth < 0) {
+        return false;
+      }
+    }
+  }
+  return depth === 0;
+};
+
+/** A GN list's line that is one string, and that string's text. */
+const GN_STRING_LINE = /^\s*"((?:[^"\\\n]|\\.)*)",?\s*$/u;
+
+/**
+ * The uses (as `usesOf` writes them) a GN run's lines have only by naming a
+ * test's code in a list whose lines above it, in the hunk, already do: a test
+ * target's `sources`, which its `testonly = true`, out of the hunk's view,
+ * keeps out of what ships. What could change that is held itself
+ * (`isBalanced`, `shipsTests`).
+ */
+const knownTests = ({ before, lines }: Run): string[] => {
+  // Whether each open bracket's lines above the run name a test's code,
+  // innermost last; first, what no shown bracket opens.
+  const tests: boolean[] = [false];
+  return [...before, ...lines].flatMap((line, index) => {
+    const name = GN_STRING_LINE.exec(line)?.[1];
+    const isTest = name !== undefined && namesUncounted(name);
+    if (isTest && index < before.length) {
+      tests[tests.length - 1] = true;
+    }
+    const isKnown = isTest && index >= before.length && tests.at(-1) === true;
+    for (const char of gnBare(line)) {
+      if ("([{".includes(char)) {
+        tests.push(false);
+      } else if (")]}".includes(char)) {
+        tests.pop();
+        if (tests.length === 0) {
+          tests.push(false);
+        }
+      }
+    }
+    const use = `native "${name}" @ ${line.trim()}`;
+    return isKnown ? [use] : [];
+  });
+};
+
+/**
+ * The lines by which a change to a Chromium GN file could let what ships
+ * depend on a test's target: any naming `testonly` it removes, or adds other
+ * than as `testonly = true`, and any it removes that opens a `test`, or a
+ * template's named as one.
+ */
+const shipsTests = (
+  removed: readonly string[],
+  added: readonly string[],
+): string[] => [
+  ...removed.filter((line) =>
+    /(?<!\w)testonly(?!\w)|(?<!\w)\w*test\w*\s*\(/u.test(
+      line.replace(/#.*/u, ""),
+    ),
+  ),
+  ...added.filter(
+    (line) =>
+      /(?<!\w)testonly(?!\w)/u.test(line.replace(/#.*/u, "")) &&
+      !/^\s*testonly\s*=\s*true\s*(?:#.*)?$/u.test(line),
+  ),
+];
 
 /**
  * The uses a run of added lines has, read from each state the lines its hunk
@@ -1315,8 +1405,32 @@ export const patchCodeFindings = (
           },
         ];
   });
+  const shipping = targets.flatMap(([target, after]): Finding[] => {
+    if (!GN.test(target)) {
+      return [];
+    }
+    const was = before.get(target);
+    const changed = shipsTests(
+      [
+        ...minus(after.removed, was?.removed ?? []),
+        ...minus(was?.added ?? [], after.added),
+      ],
+      minus(after.added, was?.added ?? []),
+    );
+    return changed.length === 0
+      ? []
+      : [
+          {
+            path: [...after.patches].sort()[0] ?? "",
+            rule: "engine-patch-code",
+            subject: JSON.stringify({ changed, target }),
+            why: "It changes which of Chromium's test targets what ships can depend on, whose code the gate doesn't count.",
+          },
+        ];
+  });
   return [
     ...unwrapping,
+    ...shipping,
     ...targets.flatMap(([target, after]) => {
       const was = before.get(target);
       const lines = minus(after.added, was?.added ?? []);
@@ -1393,7 +1507,10 @@ export const patchCodeFindings = (
             return [];
           }
           if (!CPP.test(target)) {
-            const joined = usesOf(read, target, edits.added);
+            const joined = minus(
+              usesOf(read, target, edits.added),
+              GN.test(target) ? edits.runs.flatMap(knownTests) : [],
+            );
             const runs = edits.runs.flatMap((run) =>
               runUses(read, target, run),
             );
@@ -1439,7 +1556,7 @@ export const patchCodeFindings = (
       }
       return uses.length > 0
         ? held(
-            "It adds code to Chromium that reads the environment, starts a program, runs code from a string or uses the network.",
+            "It adds code to Chromium that reads the environment, starts a program, runs code from a string, uses the network or builds code the gate doesn't count (a test's).",
             { target, uses },
           )
         : [];

@@ -109,7 +109,8 @@ any program.
 A file chooser an agent's click or key opens, such as an upload button's,
 goes to the agent, never to a picker in the user's shell. The act says the
 page waits on it, and `browser_choose_files` answers it with absolute paths
-or cancels it. The user's own press or key in that page sends its next
+or cancels it. Paths take the whole desktop: with only some windows, it only
+cancels. The user's own press or key in that page sends its next
 chooser to the shell again.
 
 ### Full control without asking

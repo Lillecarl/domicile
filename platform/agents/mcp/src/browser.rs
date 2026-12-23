@@ -152,7 +152,7 @@ pub(super) fn described(tool: Browser) -> (&'static str, Value, Vec<&'static str
             json!({
                 "window": window,
                 "view": view,
-                "paths": {"type": "array", "items": {"type": "string"}, "description": "Absolute paths: files to open, a folder, or where to save, as the chooser asks."},
+                "paths": {"type": "array", "items": {"type": "string"}, "description": "Absolute paths: files to open, a folder, or where to save, as the chooser asks. Refused when the user shared only some windows."},
                 "cancel": {"type": "boolean", "description": "true cancels the chooser instead."},
             }),
             vec![],

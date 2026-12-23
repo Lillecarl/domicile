@@ -2686,6 +2686,41 @@ fn with_only_some_windows_a_window_not_shared_is_refused() {
     }
 }
 
+/// A path is a file of the user's, not something in a window they shared.
+#[test]
+fn with_only_some_windows_a_chooser_takes_no_file_and_can_be_canceled() {
+    let replies = served_letting(
+        &[call(
+            "browser_choose_files",
+            json!({"window": "w1", "paths": ["/home/me/notes.txt"]}),
+        )],
+        never_run,
+        |_| Ok(reaching(two_windows()).0),
+    );
+    let text = replies[0]["result"]["content"][0]["text"].as_str().unwrap();
+    assert_eq!(replies[0]["result"]["isError"], true);
+    assert!(text.contains("only some windows"), "{text}");
+
+    let mut ran = Vec::new();
+    let replies = served_letting(
+        &[call(
+            "browser_choose_files",
+            json!({"window": "w1", "cancel": true}),
+        )],
+        |args: &[String]| {
+            ran.push(args.to_vec());
+            printed("{}")
+        },
+        |_| Ok(reaching(two_windows()).0),
+    );
+    assert_eq!(replies[0]["result"]["isError"], false, "{replies:?}");
+    assert!(
+        ran.iter()
+            .any(|args| args.iter().any(|arg| arg == r#"{"cancel":true}"#)),
+        "{ran:?}"
+    );
+}
+
 #[test]
 fn with_only_some_windows_list_windows_lists_only_those() {
     let replies = served_letting(

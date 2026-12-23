@@ -55,7 +55,8 @@ let it in:
   run code in any page and in the desktop itself, and act as you on sites
   you're signed in to. Only give it to agents you trust.
 - **Only these windows**: just the windows you check. The agent never moves
-  your pointer or types anywhere else.
+  your pointer or types anywhere else, and can't choose files to upload or
+  save.
 - **Remember**, with full control, lets it in from then on without
   asking.
 

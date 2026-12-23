@@ -36,6 +36,25 @@ on Node, with its file chooser, safe-storage and utility-process children.
 - A process whose entry has no graph (an Electron app's own scripts,
   `bun -e`) runs as Bun runs it.
 
+## Native programs
+
+Compartments hold JavaScript only. A native program that doesn't need the
+network, or to start programs, drops them with
+`domicile_drop_privileges::drop_privileges` once it has loaded its drivers and
+plugins. It installs a system call filter (seccomp) on every thread, which
+nothing takes off.
+
+- **Refused**, with `EPERM`: sockets other than Unix and netlink ones, running
+  a program, and the calls that reach either another way (`ptrace` and its
+  like, io_uring, another architecture's call numbers). A program that only
+  answers drops `connect` too, so it can't point a connection it holds at a new
+  address.
+- **Not limited**: files and Unix sockets, which are enough to have something
+  else start a program, such as the session bus. Nor `/proc/<pid>/mem` of the
+  user's other processes, where the kernel would allow `ptrace`.
+- **Not the compositor**: it starts the user's apps, which would inherit the
+  filter.
+
 ## Compartments
 
 - Each file of the tree's own packages has its own, with what its package's

@@ -1,0 +1,47 @@
+{
+  "description": "Lets a native program drop the network and starting programs, with a system call filter it can't take back",
+  "engines": {
+    "bun": ">=1.4.2"
+  },
+  "license": "MIT",
+  "name": "@domicile-desktop/drop-privileges",
+  "policy": {
+    "layer": "platform",
+    "native": {
+      "libc::prctl": {
+        "files": {
+          "src/lib.rs": 1
+        },
+        "why": "prctl(PR_SET_NO_NEW_PRIVS), which the kernel asks for before a filter. It only takes privileges away."
+      },
+      "libc::syscall( libc::SYS_seccomp, libc::SECCOMP_SET_MODE_FILTER, libc::SECCOMP_FILTER_FLAG_TSYNC, &raw const program, )": {
+        "files": {
+          "src/lib.rs": 1
+        },
+        "why": "Installs the system call filter. It only takes privileges away."
+      },
+      "libc::syscall(call, -1, -1, 0, 0, 0, 0)": {
+        "files": {
+          "tests/drops_the_network_and_programs.rs": 1
+        },
+        "why": "The test makes each call the filter should refuse, with arguments that do nothing."
+      },
+      "std::arch::asm!( \"xchg rbx, {family}\", \"int 0x80\", \"xchg rbx, {family}\", family = inout(reg) i64::from(libc::AF_INET) => _, inlateout(\"eax\") I386_SOCKET => answer, in(\"ecx\") libc::SOCK_STREAM, in(\"edx\") 0, out(\"r8\") _, out(\"r9\") _, out(\"r10\") _, out(\"r11\") _, )": {
+        "files": {
+          "tests/drops_the_network_and_programs.rs": 1
+        },
+        "why": "The test asks for a socket by i386's call number, which the filter should refuse."
+      }
+    },
+    "programs": {
+      "{}": {
+        "files": {
+          "src/filter.rs": 2
+        },
+        "why": "Names the calls that run a program, to refuse them. Nothing here makes one."
+      }
+    }
+  },
+  "private": true,
+  "version": "0.0.0"
+}

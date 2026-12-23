@@ -23,6 +23,7 @@ on:
       - platform/core/compositor/**
       - platform/core/config/**
       - platform/core/control/**
+      - platform/core/drop-privileges/**
       - platform/core/eis/**
       - platform/core/engine-abi/**
       - platform/core/host/**

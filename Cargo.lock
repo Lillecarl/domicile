@@ -729,6 +729,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "domicile-drop-privileges"
+version = "0.0.0"
+dependencies = [
+ "libc",
+ "thiserror",
+]
+
+[[package]]
 name = "domicile-eis"
 version = "0.0.0"
 dependencies = [

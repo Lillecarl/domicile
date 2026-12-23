@@ -118,6 +118,8 @@ engine or Smithay:
 - `domicile-log`: how a desk's processes say a line: as written on a
   terminal, with the priority journald reads on the journal or as native
   journal entries, at the levels `domicile set-log-level` sets.
+- `domicile-drop-privileges`: lets a native program drop the network and
+  starting programs. See [RUNTIME-SANDBOX.md](RUNTIME-SANDBOX.md#native-programs).
 - `domicile-launch`: the `domicile` binary. Decides which page to serve, which
   Ozone platform to use, where the components are and how to start them. The
   `[[bin]]` only does I/O; all decisions live in tested modules.

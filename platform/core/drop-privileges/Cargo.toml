@@ -1,0 +1,15 @@
+[package]
+name = "domicile-drop-privileges"
+description = "Lets a native program drop the network and starting programs, with a system call filter it can't take back"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+# prctl and seccomp, and the system calls' numbers.
+libc.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

@@ -200,6 +200,10 @@
         "@domicile-desktop/shell-splash": "workspace:*",
       },
     },
+    "platform/core/drop-privileges": {
+      "name": "@domicile-desktop/drop-privileges",
+      "version": "0.0.0",
+    },
     "platform/core/eis": {
       "name": "@domicile-desktop/eis",
       "version": "0.0.0",
@@ -2680,6 +2684,8 @@
     "@domicile-desktop/dev-shell": ["@domicile-desktop/dev-shell@workspace:tools/dev-shell"],
 
     "@domicile-desktop/distro": ["@domicile-desktop/distro@workspace:distro"],
+
+    "@domicile-desktop/drop-privileges": ["@domicile-desktop/drop-privileges@workspace:platform/core/drop-privileges"],
 
     "@domicile-desktop/eis": ["@domicile-desktop/eis@workspace:platform/core/eis"],
 

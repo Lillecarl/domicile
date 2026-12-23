@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-
+import { NETWORK } from "./network.fixture.ts";
 import type { PermissionMessage } from "./permissions.ts";
 import { createPermissions } from "./permissions.ts";
 import type { ProtocolRequest } from "./protocol.ts";
@@ -29,7 +29,7 @@ const setUp = () => {
   );
   const created: unknown[] = [];
   const sessions = createSessions(
-    createProtocols((r) => sent.push(r)),
+    createProtocols((r) => sent.push(r), NETWORK),
     createWebRequests(
       (m) => sent.push(m),
       () => undefined,
@@ -41,6 +41,7 @@ const setUp = () => {
       () => undefined,
     ),
     (session) => created.push(session),
+    NETWORK,
   );
   return { calls, created, sent, sessions };
 };
@@ -178,7 +179,7 @@ describe(createSessions, () => {
       () => "",
     );
     const sessions = createSessions(
-      createProtocols(() => undefined),
+      createProtocols(() => undefined, NETWORK),
       createWebRequests(
         () => undefined,
         () => undefined,
@@ -190,6 +191,7 @@ describe(createSessions, () => {
         () => undefined,
       ),
       (session) => seen.push(sessionPartition(session)),
+      NETWORK,
     );
 
     sessions.fromPartition("persist:a");

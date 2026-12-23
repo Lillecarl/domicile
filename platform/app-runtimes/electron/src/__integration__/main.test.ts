@@ -131,6 +131,39 @@ app.whenReady().then(() => {
 });
 `;
 
+// An app's own requests go wherever the app sends them: not to a host the
+// sandbox's policy names. `.invalid` never resolves (RFC 6761), so each fails
+// as the network fails it.
+const REACH_JS = `
+// The app's own fetch, which may call net.fetch, isn't what net.fetch sends with.
+globalThis.fetch = (...request) => require("electron").net.fetch(...request);
+const { app, net, session } = require("electron");
+const url = "http://host.invalid/";
+const failed = (made) => made.then(() => "answered", (error) => error.message);
+app.whenReady().then(async () => {
+  const requested = new Promise((resolve, reject) => {
+    const request = net.request(url);
+    request.on("response", resolve);
+    request.on("error", reject);
+    request.end();
+  });
+  const socket = new net.WebSocket("ws://host.invalid/");
+  const closed = new Promise((resolve) => {
+    socket.onclose = ({ code }) => resolve(code);
+  });
+  console.log(JSON.stringify({
+    fetch: await failed(net.fetch(url)),
+    request: await failed(requested),
+    session: await failed(session.defaultSession.fetch(url)),
+    socket: await closed,
+  }));
+  app.quit();
+}).catch((error) => {
+  console.error(error);
+  app.exit(1);
+});
+`;
+
 const run = async (
   resources: string,
   home: string,
@@ -350,6 +383,35 @@ app.quit();
 
     expect({ code, stderr }).toEqual({ code: 0, stderr: "" });
     expect(JSON.parse(stdout)).toEqual({ bytes: [1, 2, 3], image: 2_000_000 });
+  });
+
+  it("lets the app's own requests go to any address", async () => {
+    const home = await mkdtemp(join(tmpdir(), "electron-host-"));
+    const resources = join(home, "install/resources");
+    await writeAsar(join(resources, "app.asar"), {
+      "main.js": { content: REACH_JS },
+      "package.json": {
+        content: `{"main":"main.js","name":"notes","version":"1.0.0"}`,
+      },
+    });
+    engine = await startFakeEngine((request) =>
+      "method" in request &&
+      "call" in request &&
+      request.method === "cookies_get"
+        ? [{ call: request.call, result: [], type: "session_result" }]
+        : answerAsDefault(request),
+    );
+    desktopBus = await startFakeDesktopBus({ colorScheme: 1, contrast: 0 });
+
+    const { code, stderr, stdout } = await run(resources, home, [], engine);
+
+    expect({ code, stderr }).toEqual({ code: 0, stderr: "" });
+    expect(JSON.parse(stdout)).toEqual({
+      fetch: "fetch failed",
+      request: "fetch failed",
+      session: "fetch failed",
+      socket: 1006,
+    });
   });
 
   it("runs a utility process as VS Code's extension host runs, over a port its main sends it", async () => {

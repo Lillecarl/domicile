@@ -1,8 +1,10 @@
 // The stand-in for Electron's main-process `WebSocket` (also `net.WebSocket`):
-// The runtime's WebSocket, with Electron's options. With `useSessionCookies` the
+// The app's own WebSocket, with Electron's options. With `useSessionCookies` the
 // handshake carries the session's cookies, read before it starts, so the
 // socket connects a moment later. Cookies the handshake's answer sets are not
 // kept: the WebSocket API doesn't show the answer's headers.
+
+import type { Network } from "./network.ts";
 
 type Cookie = { readonly name: string; readonly value: string };
 
@@ -49,6 +51,7 @@ type Forwarded = (typeof FORWARDED)[number];
 /** Electron's `WebSocket` class, its sessions found in `sessions`. */
 export const createWebSocket = <S extends SocketSession>(
   sessions: Sessions<S>,
+  network: Network,
 ) =>
   class WebSocket extends EventTarget {
     static readonly CONNECTING = CONNECTING;
@@ -171,11 +174,7 @@ export const createWebSocket = <S extends SocketSession>(
       protocols: string | string[] | undefined,
       headers: Record<string, string>,
     ) {
-      // Node's (undici's) constructor takes the handshake's headers, as browsers' can't.
-      const socket = new globalThis.WebSocket(this.url, {
-        headers,
-        protocols,
-      } as unknown as string[]);
+      const socket = network.connect(this.url, { headers, protocols });
       setBinaryType(socket, this.#binaryType);
       for (const type of FORWARDED) {
         socket.addEventListener(type, (event) => {

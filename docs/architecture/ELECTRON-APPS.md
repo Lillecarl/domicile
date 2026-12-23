@@ -714,7 +714,11 @@ The host carries out the webContents members that act on the page with
   session's pages ([Page calls](#page-calls)), and of each it opens later
   (`src/electron/network-emulation.ts`). A session's service workers are
   not throttled.
-- **`WebSocket`** (and `net.WebSocket`) is the host's, with Electron's options:
+- **The app's own requests** (`net`, `session.fetch`, `WebSocket`, an `http`
+  protocol's answer) reach any address, so they go out with the `fetch` and
+  `WebSocket` of the app's realm, which `host-hand-offs.ts` hands the host as
+  it starts. The host's own reach only its policy's `fetched` endpoints.
+- **`WebSocket`** (and `net.WebSocket`) is the app's, with Electron's options:
   the handshake's headers and origin and, with `useSessionCookies`, the
   session's cookies (`src/electron/web-socket.ts`). Cookies the handshake's
   answer sets are not kept.

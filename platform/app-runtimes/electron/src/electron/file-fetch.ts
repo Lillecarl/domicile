@@ -6,6 +6,8 @@ import { stat } from "node:fs/promises";
 import { extname } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import type { Network } from "./network.ts";
+
 /** The files this module answered with, so protocol.ts hands the engine the path. */
 const files = new WeakMap<Response, string>();
 
@@ -77,8 +79,9 @@ export const fileResponse = async (
   return response;
 };
 
-/** Electron's `net.fetch`: `fetch`, with `file:` URLs read from disk. */
+/** Electron's `net.fetch`: the app's `fetch`, with `file:` URLs read from disk. */
 export const fetchWithFiles = async (
+  network: Network,
   input: string | URL | Request,
   init?: RequestInit,
 ): Promise<Response> => {
@@ -91,7 +94,7 @@ export const fetchWithFiles = async (
     }
     return answer;
   }
-  return await fetch(input, init);
+  return await network.fetch(input, init);
 };
 
 /** The file a response of `fileResponse` reads, while unchanged. */

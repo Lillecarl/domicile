@@ -1,11 +1,12 @@
 // The stand-in for Electron's `net`: requests from the main process, with
-// the host's `fetch`, which goes out as Electron's `net` does.
+// the app's `fetch`, which goes out as Electron's `net` does.
 
 import { lookup } from "node:dns/promises";
 import { EventEmitter } from "node:events";
 import { Readable } from "node:stream";
 
 import { fetchWithFiles } from "./file-fetch.ts";
+import type { Network } from "./network.ts";
 import { isOnline } from "./online.ts";
 
 type RequestOptions = {
@@ -74,7 +75,10 @@ const hostOf = (options: RequestOptions) => {
 };
 
 /** Electron's `ClientRequest`: write the body, `end`, then hear `response`. */
-export const clientRequest = (options: string | RequestOptions) => {
+export const clientRequest = (
+  network: Network,
+  options: string | RequestOptions,
+) => {
   const request = new EventEmitter();
   const url = urlOf(options);
   const opts = typeof options === "string" ? {} : options;
@@ -95,7 +99,7 @@ export const clientRequest = (options: string | RequestOptions) => {
     try {
       const method = opts.method ?? "GET";
       const go = () =>
-        fetch(url, {
+        network.fetch(url, {
           body: chunks.length === 0 ? undefined : Buffer.concat(chunks),
           headers,
           method,
@@ -253,13 +257,15 @@ const askToSignIn = async (
 const defaultPort = (protocol: string) => (protocol === "https:" ? 443 : 80);
 
 /** Electron's `net`, whose `WebSocket` is the host's (see web-socket.ts). */
-export const createNet = <W>(WebSocket: W) => ({
-  fetch: fetchWithFiles,
+export const createNet = <W>(network: Network, WebSocket: W) => ({
+  fetch: async (input: string | URL | Request, init?: RequestInit) =>
+    await fetchWithFiles(network, input, init),
   isOnline: () => isOnline(),
   get online() {
     return isOnline();
   },
-  request: clientRequest,
+  request: (options: string | RequestOptions) =>
+    clientRequest(network, options),
   resolveHost: async (host: string, _options?: unknown) => {
     const addresses = await lookup(host, { all: true });
     return {

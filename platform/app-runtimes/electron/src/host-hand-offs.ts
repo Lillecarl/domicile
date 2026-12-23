@@ -7,6 +7,8 @@
 
 import type { EventEmitter } from "node:events";
 import { registerHooks } from "node:module";
+import { runInThisContext } from "node:vm";
+import type { Network } from "./electron/network.ts";
 import { electronProcess } from "./electron/process.ts";
 import { HOST_NODE_ENV } from "./host-node-args.ts";
 import { keepRunningOnUncaughtErrors } from "./uncaught-errors.ts";
@@ -41,6 +43,18 @@ const CHILD_PROCESS = [
   "module.exports = { ...childProcess, fork };",
 ].join("\n");
 const CHILD_PROCESS_NAMES = new Set(["child_process", "node:child_process"]);
+
+/**
+ * The `fetch` and `WebSocket` of the app's realm, as code outside every
+ * compartment has them, so what goes out with them isn't checked against the
+ * host's policy.
+ */
+const NETWORK = [
+  "(({ fetch, WebSocket }) => ({",
+  "  connect: (url, options) => new WebSocket(url, options),",
+  "  fetch: (input, init) => fetch(input, init),",
+  "}))(globalThis)",
+].join("\n");
 
 /** A served module's URL, by its format and name. */
 const SERVED_URL = /^domicile-electron:(commonjs|module)\/(.+)$/;
@@ -158,6 +172,13 @@ export const serveModules = (
     },
   });
 };
+
+/**
+ * Hands the host NETWORK's, for the app's own requests, which go to any
+ * address. Called before the app's code runs, so what it puts in their place
+ * isn't what they are.
+ */
+export const appNetwork = (): Network => runInThisContext(NETWORK);
 
 /**
  * Adds Electron's main-process members (electron/process.ts: type,

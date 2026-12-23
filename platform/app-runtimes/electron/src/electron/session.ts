@@ -12,6 +12,7 @@ import type { IncomingPreconnect } from "../engine.ts";
 import type { DisplayMediaRequestHandler } from "./desktop-capturer.ts";
 import { setDisplayMediaRequestHandler } from "./desktop-capturer.ts";
 import { fetchWithFiles } from "./file-fetch.ts";
+import type { Network } from "./network.ts";
 import type { NetworkEmulationOptions } from "./network-emulation.ts";
 import { createNetworkEmulation } from "./network-emulation.ts";
 import type { PageMethod } from "./page-control.ts";
@@ -74,6 +75,7 @@ type PreloadScriptRegistration = {
 export class Session extends EventEmitter {
   readonly cookies: Cookies;
   readonly #calls: SessionCalls;
+  readonly #network: Network;
   readonly #permissions: Permissions;
 
   readonly protocol: Protocol;
@@ -85,6 +87,7 @@ export class Session extends EventEmitter {
     webRequest: WebRequest,
     calls: SessionCalls,
     permissions: Permissions,
+    network: Network,
   ) {
     super();
     this.protocol = protocol;
@@ -93,6 +96,7 @@ export class Session extends EventEmitter {
     sessionCalls.set(this, calls);
     this.cookies = calls.cookies;
     this.#calls = calls;
+    this.#network = network;
     this.#permissions = permissions;
     emulations.set(this, this.#emulation);
   }
@@ -206,7 +210,7 @@ export class Session extends EventEmitter {
         );
       }
     }
-    const response = await fetchWithFiles(request);
+    const response = await fetchWithFiles(this.#network, request);
     for (const line of response.headers.getSetCookie()) {
       await this.cookies.set(cookieFrom(request.url, line));
     }
@@ -466,6 +470,7 @@ export const createSessions = (
   calls: ReturnType<typeof createSessionCalls>,
   permissions: ReturnType<typeof createPermissions>,
   created: (session: Session) => void,
+  network: Network,
 ) => {
   const made = new Map<string, Session>();
   /** The engine's dictionaries loaded so far, which every session checks with. */
@@ -479,6 +484,7 @@ export const createSessions = (
         webRequests.forSession(partition),
         calls.forSession(partition),
         permissions.forSession(partition),
+        network,
       );
       made.set(partition, session);
       created(session);

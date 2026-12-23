@@ -46,6 +46,7 @@ import { nativeImage } from "./electron/native-image.ts";
 import type { Appearance } from "./electron/native-theme.ts";
 import { createNativeTheme } from "./electron/native-theme.ts";
 import { createNet } from "./electron/net.ts";
+import type { Network } from "./electron/network.ts";
 import { createNotification, readOnLook } from "./electron/notification.ts";
 import { createPermissions } from "./electron/permissions.ts";
 import type { DesktopStatus } from "./electron/power.ts";
@@ -124,10 +125,10 @@ export type PreparedApp = {
  * Starts the host for `electron-host <resources> [arguments…]` up to the
  * app's main.
  */
-export const prepareApp = async ([
-  resources,
-  ...args
-]: string[]): Promise<PreparedApp> => {
+export const prepareApp = async (
+  [resources, ...args]: string[],
+  network: Network,
+): Promise<PreparedApp> => {
   if (resources === undefined) {
     throw new Error("usage: electron-host <resources directory> [arguments…]");
   } else {
@@ -214,7 +215,7 @@ export const prepareApp = async ([
       fail(`the engine refused a request: ${why}`),
     );
     const { ipcMain, ...ipc } = createIpcMain();
-    const protocols = createProtocols(engine.send);
+    const protocols = createProtocols(engine.send, network);
     engine.events.on("protocol", (request) => {
       void protocols.answer(request);
     });
@@ -257,6 +258,7 @@ export const prepareApp = async ([
           }),
         );
       },
+      network,
     );
     const downloads = createDownloads(
       engine.send,
@@ -367,7 +369,7 @@ export const prepareApp = async ([
           menu as Parameters<typeof Menu.setApplicationMenu>[0],
         ),
     };
-    const WebSocket = createWebSocket(session);
+    const WebSocket = createWebSocket(session, network);
     const electron: Record<string, unknown> = {
       app,
       autoUpdater: createAutoUpdater(),
@@ -413,7 +415,7 @@ export const prepareApp = async ([
       }),
       nativeImage,
       nativeTheme,
-      net: createNet(WebSocket),
+      net: createNet(network, WebSocket),
       netLog: createNetLog(),
       powerMonitor: createPowerMonitor(
         desktopState.statuses,

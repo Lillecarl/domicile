@@ -9,7 +9,11 @@ import type { MessagePortMain } from "./electron/message-port-main.ts";
 import { createLinkedPorts } from "./electron/message-port-main.ts";
 import { createNet } from "./electron/net.ts";
 import type { UtilityMessage } from "./electron/utility-process.ts";
-import { addUtilityProcessMembers, serveModules } from "./host-hand-offs.ts";
+import {
+  addUtilityProcessMembers,
+  appNetwork,
+  serveModules,
+} from "./host-hand-offs.ts";
 
 const send = (message: UtilityMessage) => {
   process.send?.(message);
@@ -73,7 +77,7 @@ if (modulePath === undefined) {
 } else {
   addUtilityProcessMembers(parentPort);
   // Electron's utility processes have no `net.WebSocket`.
-  const electron = { net: createNet(undefined) };
+  const electron = { net: createNet(appNetwork(), undefined) };
   serveModules(
     {
       electron,

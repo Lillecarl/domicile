@@ -191,6 +191,9 @@ of what a policy names is checked against its grants:
     one checked. One whose agent, lookup, connection or default port the
     caller picks is `{}`. A `{}` in an endpoint stands for one host label or
     path segment.
+  - An Electron app's own requests aren't the host's: they go out with the
+    app's realm's `fetch` and `WebSocket`, unchecked, as the app could send
+    them itself (`host-hand-offs.ts`).
   - Sockets and other clients (`net`, `tls`, `dgram`, `dns`, `http2`,
     `_http_client`, `ws`, `undici`, `Bun.connect`, SQL, Redis, S3), and raw
     bytes written to a checked request's connection (`_writeRaw`),

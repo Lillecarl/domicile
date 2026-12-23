@@ -2,12 +2,13 @@ import { describe, expect, it } from "bun:test";
 import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { fetchWithFiles, fileOf } from "./file-fetch.ts";
+import { NETWORK } from "./network.fixture.ts";
 import type { ProtocolRequest } from "./protocol.ts";
 import { createProtocols } from "./protocol.ts";
 
 const setUp = () => {
   const sent: ProtocolRequest[] = [];
-  const protocols = createProtocols((request) => sent.push(request));
+  const protocols = createProtocols((request) => sent.push(request), NETWORK);
   return { protocols, sent };
 };
 
@@ -74,7 +75,7 @@ describe(createProtocols, () => {
     const folder = await mkdtemp(`${tmpdir()}/protocol-`);
     await Bun.write(`${folder}/main.js`, "export {};");
     protocols.forSession("").handle("app", async () => {
-      const fetched = await fetchWithFiles(`file://${folder}/main.js`);
+      const fetched = await fetchWithFiles(NETWORK, `file://${folder}/main.js`);
       fetched.headers.set("cross-origin-opener-policy", "same-origin");
       return fetched;
     });
@@ -471,35 +472,39 @@ describe("the protocol registrations before protocol.handle", () => {
   it("gives each kind of answer as a response", async () => {
     const { legacyResponse } = await import("./protocol.ts");
 
-    const text = await legacyResponse("string", {
+    const text = await legacyResponse(NETWORK, "string", {
       charset: "utf-8",
       data: "hi",
       mimeType: "text/plain",
     });
     expect(await text.text()).toBe("hi");
     expect(text.headers.get("content-type")).toBe("text/plain; charset=utf-8");
-    expect((await legacyResponse("buffer", Buffer.from("raw"))).status).toBe(
-      200,
+    expect(
+      (await legacyResponse(NETWORK, "buffer", Buffer.from("raw"))).status,
+    ).toBe(200);
+    expect((await legacyResponse(NETWORK, "file", { error: -6 })).status).toBe(
+      404,
     );
-    expect((await legacyResponse("file", { error: -6 })).status).toBe(404);
-    expect((await legacyResponse("file", "/no/such/file")).status).toBe(404);
+    expect(
+      (await legacyResponse(NETWORK, "file", "/no/such/file")).status,
+    ).toBe(404);
     const dir = await mkdtemp(`${tmpdir()}/legacy-file-`);
     await writeFile(`${dir}/index.html`, "<title>Element</title>");
     await writeFile(`${dir}/app.MJS`, "export {};");
     await writeFile(`${dir}/data.unknown`, "?");
-    const page = await legacyResponse("file", `${dir}/index.html`);
+    const page = await legacyResponse(NETWORK, "file", `${dir}/index.html`);
     expect(page.headers.get("content-type")).toBe("text/html;charset=utf-8");
     // The engine reads it, ranges and all, as a file net.fetch answered.
     expect(fileOf(page)).toBe(`${dir}/index.html`);
     expect(await page.text()).toBe("<title>Element</title>");
     expect(
-      (await legacyResponse("file", `${dir}/app.MJS`)).headers.get(
+      (await legacyResponse(NETWORK, "file", `${dir}/app.MJS`)).headers.get(
         "content-type",
       ),
     ).toBe("text/javascript;charset=utf-8");
-    const other = await legacyResponse("file", `${dir}/data.unknown`);
+    const other = await legacyResponse(NETWORK, "file", `${dir}/data.unknown`);
     expect(other.headers.get("content-type")).toBeNull();
     expect(await other.text()).toBe("?");
-    expect((await legacyResponse("file", dir)).status).toBe(404);
+    expect((await legacyResponse(NETWORK, "file", dir)).status).toBe(404);
   });
 });

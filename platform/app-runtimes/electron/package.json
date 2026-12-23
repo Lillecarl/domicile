@@ -163,6 +163,12 @@
         },
         "why": "Test only: reads a function's source text with Function.prototype.toString; nothing is run."
       },
+      "runInThisContext(NETWORK)": {
+        "files": {
+          "src/host-hand-offs.ts": 1
+        },
+        "why": "host-hand-offs.ts's appNetwork runs NETWORK, fixed text in the same file, outside every compartment: it makes two functions that call the app's realm's fetch and WebSocket. main.ts passes them through run-app.ts to Electron's net, session.fetch, WebSocket and http protocols (net.ts, session.ts, web-socket.ts and protocol.ts; net.ts and session.ts call fetch through file-fetch.ts), and utility-process-child.ts to net alone, so an app's own requests reach any address it names, redirects included, with no endpoint check, as an app's do in Electron. Every other request of the host's stays held to its policy's endpoints."
+      },
       "window.webContents.executeJavaScript(\"1\")": {
         "files": {
           "src/electron/browser-window.test.ts": 1
@@ -268,24 +274,22 @@
         "src/asar-fixture.ts": 2,
         "src/electron/browser-window.ts": 2,
         "src/electron/complete.ts": 9,
-        "src/electron/file-fetch.ts": 1,
         "src/electron/menu.ts": 1,
         "src/electron/native-image.ts": 1,
-        "src/electron/net.ts": 3,
-        "src/electron/protocol.ts": 1,
+        "src/electron/net.ts": 2,
         "src/electron/schemes.ts": 1,
         "src/electron/session.ts": 1,
         "src/electron/touch-bar.ts": 1,
         "src/electron/tray.ts": 3,
         "src/electron/web-request.ts": 2,
-        "src/electron/web-socket.ts": 2,
+        "src/electron/web-socket.ts": 1,
         "src/engine.ts": 1,
         "src/host-hand-offs.ts": 2,
         "src/png.ts": 1,
         "src/run-app.ts": 3,
         "src/wayland-bell.ts": 1
       },
-      "why": "src/electron/net.ts, session.ts, web-socket.ts, protocol.ts and file-fetch.ts (whose fetchWithFiles passes every URL but file: to fetch), and src/run-app.ts handing them WebSocket, are Electron's net, session.fetch and WebSocket APIs, which an app calls to reach its own servers (net.ts also resolves a host name with node:dns for net.resolveHost). src/engine.ts and src/wayland-bell.ts connect to local Unix sockets: the engine's and the compositor's. scripts/electron-surface.ts is a maintenance script that reads Electron's release list from npm. The rest are writes the reader counts because it can't pin their key or source, and none is to an element (the main process has no DOM): complete.ts defines stubs on Electron's modules and prototypes by name; asar-fixture.ts, schemes.ts, net.ts, web-request.ts and electron-surface.ts fill plain maps of files, schemes, headers and API members; png.ts and native-image.ts write pixels into typed arrays; browser-window.ts and touch-bar.ts copy options onto their own instance; tray.ts's D-Bus interfaces set their constructor arguments on their own fields; and run-app.ts sets process.versions.chrome and .electron and hands engine.browser (the engine's version details) to electronUserAgent. menu.ts calls the action for a menu item's role, looked up by the role's name in the runtime's own table of role handlers (dependencies.roles), which the reader can't pin. complete.ts's proxies also forward each member an app reads to the real module or object (Reflect.get(target, key)), by whatever name the app asked for. web-socket.ts calls the socket's own on* handler for an event, with the socket as this and the event as its only argument."
+      "why": "src/electron/net.ts, session.ts and web-socket.ts, and src/run-app.ts handing them WebSocket, are Electron's net, session.fetch and WebSocket APIs. Their requests go out with the app's realm's own fetch and WebSocket, to any address the app names (host-hand-offs.ts's appNetwork, see eval); net.ts also resolves a host name with node:dns for net.resolveHost. src/engine.ts and src/wayland-bell.ts connect to local Unix sockets: the engine's and the compositor's. scripts/electron-surface.ts is a maintenance script that reads Electron's release list from npm. The rest are writes the reader counts because it can't pin their key or source, and none is to an element (the main process has no DOM): complete.ts defines stubs on Electron's modules and prototypes by name; asar-fixture.ts, schemes.ts, net.ts, web-request.ts and electron-surface.ts fill plain maps of files, schemes, headers and API members; png.ts and native-image.ts write pixels into typed arrays; browser-window.ts and touch-bar.ts copy options onto their own instance; tray.ts's D-Bus interfaces set their constructor arguments on their own fields; and run-app.ts sets process.versions.chrome and .electron and hands engine.browser (the engine's version details) to electronUserAgent. menu.ts calls the action for a menu item's role, looked up by the role's name in the runtime's own table of role handlers (dependencies.roles), which the reader can't pin. complete.ts's proxies also forward each member an app reads to the real module or object (Reflect.get(target, key)), by whatever name the app asked for. web-socket.ts calls the socket's own on* handler for an event, with the socket as this and the event as its only argument."
     },
     "patchesShared": {
       "made.prototype": {

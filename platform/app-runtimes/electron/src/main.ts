@@ -9,6 +9,7 @@ import "./zod-without-eval.ts";
 
 import {
   addMainProcessMembers,
+  appNetwork,
   keepProcessRunning,
   serveModules,
 } from "./host-hand-offs.ts";
@@ -16,8 +17,10 @@ import { Priority, say } from "./journal.ts";
 import { fail, prepareApp } from "./run-app.ts";
 
 const main = async (argv: string[]) => {
-  const { afterMain, beforeMain, electron, mirror, pkg } =
-    await prepareApp(argv);
+  const { afterMain, beforeMain, electron, mirror, pkg } = await prepareApp(
+    argv,
+    appNetwork(),
+  );
   serveModules(
     {
       electron,

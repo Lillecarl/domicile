@@ -1,8 +1,9 @@
 import { afterAll, describe, expect, it } from "bun:test";
 
 import { createNet } from "./net.ts";
+import { NETWORK } from "./network.fixture.ts";
 
-const net = createNet(undefined);
+const net = createNet(NETWORK, undefined);
 
 const server = Bun.serve({
   fetch: async (request) =>

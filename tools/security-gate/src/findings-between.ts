@@ -35,9 +35,14 @@ import { readPolicyAt } from "./policy-file";
 import { fixFor, verifyFor } from "./rules";
 import { runCommand } from "./run-command";
 import {
+  ENGINE_INTERFACES,
+  engineLineFindings,
+  exposureFindings,
   isPolicyFile,
   policyFindings,
   sensitivePathFindings,
+  WORKSPACE_NIX,
+  workspaceNixFindings,
 } from "./sensitive-paths";
 import {
   patchFileFindings,
@@ -148,6 +153,23 @@ export const findingsBetween = async (
   return {
     held: [
       ...sensitivePathFindings(files),
+      ...workspaceNixFindings(
+        await changedContents(
+          from,
+          to,
+          files.filter(({ oldPath, path }) =>
+            [oldPath, path].includes(WORKSPACE_NIX),
+          ),
+        ),
+      ),
+      ...engineLineFindings(added),
+      ...exposureFindings(
+        await changedContents(
+          from,
+          to,
+          files.filter(({ path }) => ENGINE_INTERFACES.match(path)),
+        ),
+      ),
       ...policyFindings(
         await changedContents(
           from,

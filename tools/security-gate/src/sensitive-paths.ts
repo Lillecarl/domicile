@@ -1,4 +1,5 @@
 import { posix } from "node:path";
+import type { AddedLine } from "./added-line";
 import type { ChangedContent } from "./changed-content";
 import type { ChangedFile } from "./changed-file";
 import type { Finding } from "./finding";
@@ -18,8 +19,10 @@ export type SensitiveKind =
   | "ci"
   | "crux"
   | "enforcement"
+  | "engine-checks"
   | "host-power"
   | "package"
+  | "packaging"
   | "pipelines"
   | "signing-tools";
 
@@ -53,6 +56,12 @@ export const KINDS: Readonly<
     risk: "A weaker gate lets later malicious code in unsigned, and `approve` runs this code beside your GPG key.",
     title: "Security gate code",
   },
+  "engine-checks": {
+    check:
+      "a check removed, inverted, moved after what it guards, or given another way past it; a wider origin, scheme or permission; a switch that turns the sandbox or another protection off or opens the engine to others.",
+    risk: "It decides which pages and programs may use the desktop's power, such as running programs and reading files. The gate reads what code uses, not whether a check still holds.",
+    title: "Engine access checks",
+  },
   "host-power": {
     check:
       "where process, fs, Module or the host's globals go: any new place they reach, or a check around them taken out.",
@@ -64,6 +73,12 @@ export const KINDS: Readonly<
       "the policy's sentences in its own section below (or, for a policy that doesn't read, the whole diff), and any changed script, program or import alias.",
     risk: "It changes what a package may use, what CI runs, or where an import resolves.",
     title: "Package manifest",
+  },
+  packaging: {
+    check:
+      "network calls; programs started; anything that reads the environment or a key; new Exec, ExecStart or install-script lines; files or permissions a package adds.",
+    risk: "The release job runs it with the keys that sign and upload the packages, or it ships in them: package managers run install scripts as root, and desktops run its Exec lines as the user.",
+    title: "Packages people install",
   },
   pipelines: {
     check:
@@ -84,8 +99,10 @@ const SEVERITY: readonly SensitiveKind[] = [
   "signing-tools",
   "enforcement",
   "host-power",
+  "engine-checks",
   "ci",
   "crux",
+  "packaging",
   "build-config",
   "pipelines",
   "package",
@@ -242,6 +259,46 @@ const SENSITIVE: readonly {
     glob: new Bun.Glob("{distro/electron-host,distro/builder}"),
     kind: "build-config",
     why: "It starts the Electron host (on the engine's program, run as Node) or the builder with the sandbox's loader: a change here could run them on another binary or unsandboxed.",
+  },
+  {
+    glob: new Bun.Glob("distro/**"),
+    kind: "packaging",
+    // workspace.nix is held but for its hashes: see `workspaceNixFindings`.
+    unless: new Bun.Glob(
+      "distro/{**/*.{md,svg},tests/**,package.json,nix/workspace.nix}",
+    ),
+    why: "It builds, signs, uploads or installs Domicile's packages, or ships in them, and no reader here parses it: the release job runs it with the signing and upload keys, package managers run install scripts as root, and desktops run what its .desktop, .service and Nix module files start.",
+  },
+  {
+    glob: new Bun.Glob(
+      "platform/agents/relay/{Dockerfile,Dockerfile.dockerignore,fly.toml,package.nix}",
+    ),
+    kind: "packaging",
+    why: "It builds the relay that connects web agents to people's desktops, or says how it's served, and no reader here parses it.",
+  },
+  {
+    glob: new Bun.Glob(
+      `platform/core/engine/src/{${[
+        "chrome/browser/domicile/domicile_{agent_devtools,command_socket,electron_certificates,electron_page,electron_socket,permissions,shell_fetch}",
+        "components/domicile/browser/{browser_page_throttle,browser_pages,given_captures,shell_dev_server,shell_fetch,shell_origin,shell_url_loader_factory,site_permissions,web_view_url}",
+        "components/domicile/common/electron_schemes",
+        "content/browser/domicile/domicile_frame_sink_broker",
+      ].join(",")}}.{cc,h}`,
+    ),
+    kind: "engine-checks",
+    why: "It decides which pages and programs may use the desktop's power, and no reader can tell whether a check there still holds.",
+  },
+  {
+    glob: new Bun.Glob("platform/core/launch/completions/**"),
+    kind: "packaging",
+    why: "People's shells run it on Tab, and no reader here parses it.",
+  },
+  {
+    glob: new Bun.Glob(
+      "{tools/dev-shell/bin/**,.claude/**,**/.claude/**,.mcp.json,**/.mcp.json,.{vscode,idea,zed,devcontainer,husky}/**}",
+    ),
+    kind: "signing-tools",
+    why: "The dev shell, an editor or an agent runs it on your machine once you open the checkout: a hook, a task or a server it starts runs as you.",
   },
   {
     glob: new Bun.Glob("{.cargo/**,**/.cargo/**}"),
@@ -489,6 +546,213 @@ const grantFindings = (contents: readonly ChangedContent[]): Finding[] =>
             },
           ];
     });
+
+/** What `nix build` reads the workspace's dependencies by. */
+export const WORKSPACE_NIX = "distro/nix/workspace.nix";
+
+/** The hash of what a build fetched: nix refuses anything else there. */
+const OUTPUT_HASH = /^( *outputHash = ")sha256-[A-Za-z0-9+/]{43}=(";)$/gmu;
+
+/**
+ * Flags a change to {@link WORKSPACE_NIX} other than to its hashes, which
+ * most changes to a package.json or the lockfile refresh.
+ */
+export const workspaceNixFindings = (
+  contents: readonly ChangedContent[],
+): Finding[] =>
+  contents.flatMap(({ after, before, path }) => {
+    const unhashed = (text: string | undefined) =>
+      text?.replaceAll(OUTPUT_HASH, "$1$2");
+    return path === WORKSPACE_NIX && unhashed(before) === unhashed(after)
+      ? []
+      : [
+          {
+            path,
+            rule: "sensitive-path",
+            why: "It says how packages fetch and build the workspace, beyond its hashes.",
+          },
+        ];
+  });
+
+/** `OPENING_SWITCHES`, as Chromium's constants name them, after the `k`. */
+const SWITCH_CONSTANTS = [
+  String.raw`NoSandbox`,
+  String.raw`NoZygote\w*`,
+  String.raw`Disable\w*Sandbox`,
+  String.raw`SingleProcess`,
+  String.raw`InProcessGPU`,
+  String.raw`RemoteDebugging\w*`,
+  String.raw`RemoteAllowOrigins`,
+  String.raw`LoadExtension`,
+  String.raw`DisableExtensionsExcept`,
+  String.raw`DisableWebSecurity`,
+  String.raw`IgnoreCertificateErrors\w*`,
+  String.raw`AllowInsecureLocalhost`,
+  String.raw`SSLKeyLogFile`,
+  String.raw`HostResolverRules`,
+  String.raw`HostRules`,
+  String.raw`Proxy(?:Server|PacUrl)`,
+  String.raw`AllowFileAccess\w*`,
+  String.raw`AllowRunningInsecureContent`,
+  String.raw`DisableSiteIsolation\w*`,
+  String.raw`JavaScriptFlags`,
+  String.raw`UnsafelyTreatInsecure\w*`,
+  String.raw`UseFakeUIForMediaStream`,
+  String.raw`BrowserSubprocessPath`,
+  String.raw`EnableBlink(?:Test)?Features`,
+];
+
+/** `OPENING_SWITCHES`, as a command line spells them. */
+const SWITCH_NAMES = [
+  String.raw`no-sandbox`,
+  String.raw`no-zygote[a-z-]*`,
+  String.raw`disable-[a-z-]*sandbox`,
+  String.raw`single-process`,
+  String.raw`in-process-gpu`,
+  String.raw`remote-debugging-[a-z-]+`,
+  String.raw`remote-allow-origins`,
+  String.raw`load-extension`,
+  String.raw`disable-extensions-except`,
+  String.raw`disable-web-security`,
+  String.raw`ignore-certificate-errors[a-z-]*`,
+  String.raw`allow-insecure-localhost`,
+  String.raw`ssl-key-log-file`,
+  String.raw`host-(?:resolver-)?rules`,
+  String.raw`proxy-(?:server|pac-url)`,
+  String.raw`allow-file-access[a-z-]*`,
+  String.raw`allow-running-insecure-content`,
+  String.raw`disable-site-isolation[a-z-]*`,
+  String.raw`js-flags`,
+  String.raw`unsafely-treat-insecure[a-z-]*`,
+  String.raw`use-fake-ui-for-media-stream`,
+  String.raw`browser-subprocess-path`,
+  String.raw`enable-blink-(?:test-)?features`,
+];
+
+/**
+ * Chromium's switches that turn a protection off (the sandbox, the same
+ * origin policy, certificate checks), let another program drive the browser,
+ * load an extension or send its traffic elsewhere: by constant or by text.
+ */
+const OPENING_SWITCHES = new RegExp(
+  [
+    String.raw`\bk(?:${SWITCH_CONSTANTS.join("|")})\b`,
+    String.raw`["'\s](?:--)?(?:${SWITCH_NAMES.join("|")})(?=["'=\s])`,
+    String.raw`\b(?:IsolateOrigins|site-per-process)\b`,
+  ].join("|"),
+  "gu",
+);
+
+/**
+ * Chromium's calls that run a script in a page or send one to an address: no
+ * reader follows the text they are given, which may carry what the user sees
+ * out, or run as the page.
+ */
+const PAGE_DRIVERS =
+  /\b(?:ExecuteJavaScript\w*|(?:Request)?ExecuteScript\w*|JavaScriptExecuteRequest\w*|RequestExecuteV8Function|ExecuteMethod\w*|RunScriptAndReturnValue|ClassicScript|ScriptCompiler|Script::Compile|LoadJavaScriptURL|DispatchProtocolMessage|LoadURL\w*|LoadDataWithBaseURL\w*|LoadPostCommitErrorPage|OpenURL\w*|OpenExternal|NavigateToURL\w*|NavigateParams|StartNavigation|FrameLoadRequest|CreateNavigationEntry|AddSelectedTabWithURL|AddTabAt|ShowSingletonTab\w*|setHref|Navigate(?=\s*\())\b|::Navigate\b|location\(\)->(?:assign|replace)\b|->open\s*\(\s*isolate\b/gu;
+
+const ENGINE_LINES: readonly {
+  readonly names: RegExp;
+  readonly why: string;
+}[] = [
+  {
+    names: OPENING_SWITCHES,
+    why: "turns off one of Chromium's protections, or lets another program or place drive the browser",
+  },
+  {
+    names: PAGE_DRIVERS,
+    why: "runs a script in a page or opens an address, and no reader sees which",
+  },
+];
+
+/**
+ * Flags each file of the engine's code whose added lines name one of
+ * {@link ENGINE_LINES}, in its tree or in a patch: once a file, and with no
+ * subject, so an approval covers the file's whole change and not just the
+ * names in it.
+ */
+export const engineLineFindings = (added: readonly AddedLine[]): Finding[] => {
+  const named = new Map<string, Map<string, Set<string>>>();
+  for (const { line, path } of added) {
+    const isPatch = /^platform\/core\/engine\/patches\/.*\.patch$/u.test(path);
+    if (
+      (isPatch ? line.startsWith("+") : path.startsWith(ENGINE_TREE)) &&
+      // A comment counts too: a line can't tell whether it is in one.
+      !isUncounted(path)
+    ) {
+      // `"remote-" "debugging-port"` is one string to the compiler.
+      const code = line.replaceAll(/"\s*"/gu, "");
+      for (const { names, why } of ENGINE_LINES) {
+        for (const [name] of code.matchAll(names)) {
+          const whys = named.get(path) ?? new Map<string, Set<string>>();
+          named.set(path, whys);
+          whys.set(
+            why,
+            (whys.get(why) ?? new Set()).add(name.replace(/^["'\s]+/u, "")),
+          );
+        }
+      }
+    }
+  }
+  return [...named].map(([path, whys]) => ({
+    path,
+    rule: "sensitive-path",
+    why: [...whys]
+      .map(
+        ([why, names]) => `It names ${[...names].sort().join(", ")}: ${why}.`,
+      )
+      .join(" "),
+  }));
+};
+
+/** An interface definition in the engine's tree. */
+export const ENGINE_INTERFACES = new Bun.Glob(
+  "platform/core/engine/src/**/*.{idl,mojom}",
+);
+
+/**
+ * The attributes that say which pages reach an interface (Blink generates its
+ * checks from them), or which sandbox a service's process gets.
+ */
+const EXPOSURE =
+  /\b(?:Exposed|SecureContext|RuntimeEnabled|CrossOrigin\w*|IsolatedContext|InjectionMitigated|Global|TargetOfExposed|RuntimeFeature|ContextEnabled|CheckSecurity|ServiceSandbox|RequireContext|AllowedContext|EnableIf\w*)\b(?:\s*=\s*(?:\([^)]*\)|[\w.]+))?/gu;
+
+/**
+ * Flags an interface definition in the engine's tree whose attributes that
+ * say who reaches it change. No reader reads the rest of one: what implements
+ * it is C++, which one does.
+ */
+export const exposureFindings = (
+  contents: readonly ChangedContent[],
+): Finding[] =>
+  contents.flatMap(({ after, before, path }) => {
+    // Each such attribute with the head of what it's on (`interface Host`),
+    // so one moved to another member differs.
+    const exposures = (text: string) =>
+      JSON.stringify(
+        [
+          ...text
+            .replaceAll(/\/\/.*|\/\*[\s\S]*?\*\//gu, " ")
+            .matchAll(/\[([^\]]*)\]([^[;{(]*)/gu),
+        ].flatMap(([, attributes = "", head = ""]) =>
+          (attributes.match(EXPOSURE) ?? []).map((attribute) => [
+            attribute.replaceAll(/\s+/gu, ""),
+            head.trim().replaceAll(/\s+/gu, " "),
+          ]),
+        ),
+      );
+    const now = exposures(after ?? "");
+    return after === undefined || exposures(before ?? "") === now
+      ? []
+      : [
+          {
+            path,
+            rule: "sensitive-path",
+            subject: now,
+            why: "It changes which pages reach an engine interface, or which sandbox a service runs in.",
+          },
+        ];
+  });
 
 /** Flags every changed file, at its old or new path, that CI or the gate is built from. */
 export const sensitivePathFindings = (

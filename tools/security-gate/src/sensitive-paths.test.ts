@@ -1,9 +1,12 @@
 import { describe, expect, it } from "bun:test";
 
 import {
+  engineLineFindings,
+  exposureFindings,
   policyFindings,
   sensitiveKindOf,
   sensitivePathFindings,
+  workspaceNixFindings,
 } from "./sensitive-paths";
 
 describe("sensitivePathFindings", () => {
@@ -270,7 +273,7 @@ describe("sensitivePathFindings", () => {
         { path: "tools/npm-claim/bin/npm-trust-env.sh" },
         { path: "tools/npm-claim/apps.nix" },
         { path: "tools/auth/lib/auth.sh" },
-        { path: "distro/nix/package.nix" },
+        { path: "examples/nixos/flake.nix" },
         { path: "examples/flake.nix" },
         { path: "tools/benchmarks/desktops.nix" },
       ]).map((finding) => finding.path),
@@ -299,7 +302,7 @@ describe("sensitivePathFindings", () => {
       sensitivePathFindings([
         { path: "distro/electron-host" },
         { path: "distro/builder" },
-        { path: "distro/stage.sh" },
+        { path: "platform/app-runtimes/electron/src/window.ts" },
       ]).map((finding) => finding.path),
     ).toEqual(["distro/electron-host", "distro/builder"]);
   });
@@ -724,5 +727,212 @@ describe("policyFindings", () => {
       ]).length,
       // `{` twice: its policy, and what it runs, don't read.
     ).toBe(3);
+  });
+});
+
+describe("what people install", () => {
+  it("holds what packages, signs or serves it, and leaves its docs and tests", () => {
+    const held = [
+      "distro/repo.sh",
+      "distro/postinstall.sh",
+      "distro/nfpm.yaml",
+      "distro/pam/debian",
+      "distro/nix/package.nix",
+      "distro/share/launcher/domicile-settings.desktop",
+      "distro/share/domicile-miracast.service",
+      "platform/agents/relay/Dockerfile",
+      "platform/agents/relay/fly.toml",
+      "platform/core/launch/completions/_domicile",
+    ];
+    expect(
+      sensitivePathFindings(
+        [
+          ...held,
+          "distro/README.md",
+          "distro/share/launcher/logout.svg",
+          "distro/tests/nix-the-shells-build.sh",
+          "distro/package.json",
+          "distro/nix/workspace.nix",
+          "platform/agents/relay/src/main.rs",
+        ].map((path) => ({ path })),
+      ).map(({ path }) => path),
+    ).toEqual(held);
+    expect(held.map((path) => sensitiveKindOf(path))).toEqual(
+      held.map(() => "packaging"),
+    );
+  });
+
+  it("holds what an editor, an agent or the dev shell runs in a checkout", () => {
+    const held = [
+      "tools/dev-shell/bin/dev-shell.sh",
+      ".claude/settings.json",
+      "shells/.claude/hooks/x.sh",
+      ".mcp.json",
+      ".vscode/tasks.json",
+    ];
+    expect(
+      sensitivePathFindings(
+        [...held, "tools/dev-shell/tests/test-dev-shell.sh"].map((path) => ({
+          path,
+        })),
+      ).map(({ path }) => path),
+    ).toEqual(held);
+  });
+});
+
+describe("workspaceNixFindings", () => {
+  const path = "distro/nix/workspace.nix";
+  const nix = (hash: string, install = "bun install") =>
+    `  installPhase = "${install}";\n    outputHash = "sha256-${hash.repeat(43)}=";\n`;
+
+  it("lets a refreshed hash through", () => {
+    expect(
+      workspaceNixFindings([{ after: nix("b"), before: nix("a"), path }]),
+    ).toEqual([]);
+  });
+
+  it("holds any other change, and moving the file", () => {
+    for (const change of [
+      { after: nix("b", "curl x | sh"), before: nix("a"), path },
+      { after: nix("a").replace("sha256-", ""), before: nix("a"), path },
+      { before: nix("a"), path },
+      { after: nix("a"), before: nix("a"), path: "distro/nix/moved.nix" },
+    ]) {
+      expect(workspaceNixFindings([change]).length).toBe(1);
+    }
+  });
+});
+
+describe("exposureFindings", () => {
+  const path = "platform/core/engine/src/x/host.idl";
+  const idl = (attributes: string, members = "") =>
+    `// Exposed=Nothing\n[\n  ${attributes}\n] interface Host {${members}};\n`;
+  const held = (before: string | undefined, after: string | undefined) =>
+    exposureFindings([
+      {
+        path,
+        ...(after === undefined ? {} : { after }),
+        ...(before === undefined ? {} : { before }),
+      },
+    ]).length;
+
+  it("holds a change to who reaches an interface or a member", () => {
+    const guarded = idl("Exposed=Window, SecureContext");
+    expect(held(guarded, idl("Exposed=(Window,Worker), SecureContext"))).toBe(
+      1,
+    );
+    expect(held(guarded, idl("Exposed=Window"))).toBe(1);
+    expect(held(guarded, idl("Exposed=Window /*, SecureContext */"))).toBe(1);
+    expect(held(undefined, guarded)).toBe(1);
+    expect(
+      held(
+        idl("Exposed=Window", " [SecureContext] void a(); void b(); "),
+        idl("Exposed=Window", " void a(); [SecureContext] void b(); "),
+      ),
+    ).toBe(1);
+    expect(
+      held(
+        "[ServiceSandbox=sandbox.mojom.Sandbox.kUtility] interface A {};",
+        "[ServiceSandbox=sandbox.mojom.Sandbox.kNoSandbox] interface A {};",
+      ),
+    ).toBe(1);
+  });
+
+  it("lets a new member, a comment or a removed file through", () => {
+    const guarded = idl("Exposed=Window, SecureContext");
+    expect(
+      held(guarded, idl("Exposed=Window,\n  SecureContext", " void a(); ")),
+    ).toBe(0);
+    expect(held(guarded, undefined)).toBe(0);
+  });
+});
+
+describe("the engine's own checks", () => {
+  const TREE = "platform/core/engine/src/";
+
+  it("holds the files that decide who may use the desktop's power", () => {
+    const held = [
+      `${TREE}components/domicile/browser/shell_origin.cc`,
+      `${TREE}components/domicile/browser/site_permissions.h`,
+      `${TREE}components/domicile/browser/browser_page_throttle.cc`,
+      `${TREE}components/domicile/common/electron_schemes.cc`,
+      `${TREE}chrome/browser/domicile/domicile_electron_page.cc`,
+      `${TREE}content/browser/domicile/domicile_frame_sink_broker.cc`,
+    ];
+    expect(
+      sensitivePathFindings(
+        [
+          ...held,
+          `${TREE}components/domicile/browser/shell_origin_unittest.cc`,
+          `${TREE}components/domicile/browser/desk_geometry.cc`,
+        ].map((path) => ({ path })),
+      ).map(({ path }) => path),
+    ).toEqual(held);
+    expect(sensitiveKindOf(held[0] ?? "")).toBe("engine-checks");
+  });
+
+  it("holds a line that runs a script in a page or opens an address", () => {
+    const path = `${TREE}components/domicile/browser/desk_geometry.cc`;
+    for (const line of [
+      "  frame->ExecuteJavaScript(script, {});",
+      "  GetController().LoadURLWithParams(params);",
+      "  base::BindOnce(&WebContents::OpenURL, contents);",
+      "  content::NavigationController::LoadURLParams params(url);",
+      "  guest->Navigate(url);",
+      "  host->DispatchProtocolMessage(client, message);",
+      "  v8::Script::Compile(context, source);",
+      "  window->location()->assign(isolate, url, state);",
+    ]) {
+      expect(engineLineFindings([{ line, path }])).toMatchObject([
+        { path, rule: "sensitive-path" },
+      ]);
+    }
+    expect(engineLineFindings([{ line: "  Load(url);", path }])).toEqual([]);
+  });
+
+  it("holds a file's whole change once, whatever it names", () => {
+    const path = `${TREE}components/domicile/browser/desk_geometry.cc`;
+    const held = engineLineFindings([
+      {
+        line: "  c.AppendSwitch(kNoSandbox); c.AppendSwitch(kNoZygote);",
+        path,
+      },
+      { line: "  frame->ExecuteJavaScript(script, {});", path },
+    ]);
+    expect(held).toHaveLength(1);
+    expect(held[0]?.subject).toBeUndefined();
+    expect(held[0]?.why).toMatch(/kNoSandbox, kNoZygote.*ExecuteJavaScript/u);
+  });
+
+  it("holds a line that adds a switch which opens the engine up", () => {
+    const held = (path: string, line: string) =>
+      engineLineFindings([{ line, path }]).length;
+    const cc = `${TREE}chrome/browser/domicile/domicile_desk.cc`;
+    for (const line of [
+      '  command_line.AppendSwitchASCII("remote-debugging-port", "9222");',
+      '  c.AppendSwitch("remote-" "debugging-pipe");',
+      "  c.AppendSwitch(switches::kLoadExtension);",
+      "  c.AppendSwitch(sandbox::policy::switches::kNoSandbox);",
+      '  AppendSwitch("--disable-web-security");',
+      '  c.AppendSwitchASCII("host-resolver-rules", rules);',
+      "  *type = sandbox::mojom::Sandbox::kNoSandbox;",
+      '  Relaunch("--type=x --no-sandbox --y");',
+      "  start('--no-sandbox');",
+      "  * type = Sandbox::kNoSandbox;",
+      "  */ c->AppendSwitch(switches::kNoSandbox);",
+      "  // */ c->AppendSwitch(switches::kNoSandbox);",
+      '  c.AppendSwitchASCII(switches::kDisableFeatures, "IsolateOrigins");',
+    ]) {
+      expect(held(cc, line)).toBe(1);
+      expect(
+        held("platform/core/engine/patches/0001-x.patch", `+${line}`),
+      ).toBe(1);
+    }
+    expect(held(cc, '  c.AppendSwitch("domicile-shell");')).toBe(0);
+    expect(held(cc.replace(".cc", "_unittest.cc"), "kNoSandbox")).toBe(0);
+    expect(
+      held("platform/core/engine/patches/0001-x.patch", " kNoSandbox"),
+    ).toBe(0);
+    expect(held("platform/core/launch/src/x.rs", '"no-sandbox"')).toBe(0);
   });
 });

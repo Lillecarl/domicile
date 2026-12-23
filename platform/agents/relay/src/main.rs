@@ -4,6 +4,7 @@ use std::io::Read;
 use std::net::TcpListener;
 use std::process::ExitCode;
 
+use domicile_drop_privileges::{drop_privileges, Privilege};
 use domicile_relay::options::{options, USAGE};
 use domicile_relay::{Relay, Says};
 
@@ -28,6 +29,15 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    // Desks and clients come to the listeners. It opens no connection itself.
+    if let Err(why) = drop_privileges(&[
+        Privilege::Network,
+        Privilege::Connecting,
+        Privilege::Programs,
+    ]) {
+        eprintln!("domicile-relay: {why}");
+        return ExitCode::FAILURE;
+    }
     eprintln!(
         "domicile-relay: desks under {} on {}, dialing in on {}",
         options.zone, options.public, options.desks

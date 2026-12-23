@@ -1114,6 +1114,7 @@ dependencies = [
 name = "domicile-relay"
 version = "0.0.0"
 dependencies = [
+ "domicile-drop-privileges",
  "ed25519-dalek",
  "serde",
  "serde_json",

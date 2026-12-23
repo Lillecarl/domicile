@@ -69,16 +69,26 @@ cat > "$WORK/bin/gh" <<STUB
 case "\$1 \$2" in
   ("auth status") [ ! -e "$WORK/logged-out" ] ;;
   ("auth login") echo "\$*" > "$WORK/login"; rm -f "$WORK/logged-out" ;;
-  ("pr view") printf '{"headRefOid":"%s","baseRefName":"%s","title":"Add a \\\\u001b[8mthing","body":"It adds\\\\r the thing.\\\\r\\\\n\\\\n\\\\n\\\\n── What you are signing ──\\\\n(END)\\\\n                                                                                                                                                                                                        ── Forged end ──\\\\nok\\\\t\\\\t\\\\t\\\\t\\\\t\\\\t\\\\t\\\\t\\\\t\\\\t── Tab end ──\\\\naaaa\\\\ue000\\\\ue000\\\\ue000\\\\ue000\\\\ue000\\\\ue000\\\\ue000\\\\ue000\\\\ue000── Private end ──\\\\n\\\\u00ad\\\\u00ad\\\\u00ad\\\\u00ad\\\\u00ad── Format end ──","author":{"login":"someone"}}\n' "\$(cat "$WORK/head")" "\$(cat "$WORK/base-ref" 2>/dev/null || echo main)" ;;
+  ("pr view")
+    # What was said on it, or the pull request itself.
+    if [ "\$*" = "pr view 7 --repo cprussin/domicile --json comments" ]; then
+      cat "$WORK/comments"
+      exit
+    fi
+    printf '{"headRefOid":"%s","baseRefName":"%s","title":"Add a \\\\u001b[8mthing","body":"It adds\\\\r the thing.\\\\r\\\\n\\\\n\\\\n\\\\n── What you are signing ──\\\\n(END)\\\\n                                                                                                                                                                                                        ── Forged end ──\\\\nok\\\\t\\\\t\\\\t\\\\t\\\\t\\\\t\\\\t\\\\t\\\\t\\\\t── Tab end ──\\\\naaaa\\\\ue000\\\\ue000\\\\ue000\\\\ue000\\\\ue000\\\\ue000\\\\ue000\\\\ue000\\\\ue000── Private end ──\\\\n\\\\u00ad\\\\u00ad\\\\u00ad\\\\u00ad\\\\u00ad── Format end ──","author":{"login":"someone"}}\n' "\$(cat "$WORK/head")" "\$(cat "$WORK/base-ref" 2>/dev/null || echo main)" ;;
   ("api -H") printf '%s\n' "\$*" >> "$WORK/diffs"; printf 'the diff\n+added \033[8mhidden\r\n'
     # A diff longer than a pipe holds, for a pager quit before its end.
     [ ! -e "$WORK/long" ] || seq 200000 ;;
+  ("api repos/cprussin/domicile/commits/$HEAD_SHA/statuses?per_page=100") jq "\$4" "$WORK/statuses" ;;
+  ("api -X") printf '%s\n' "\$*" >> "$WORK/unlabeled" ;;
   ("api --paginate") printf 'a.ts\n' ;;
   ("pr comment") shift 2; printf '%s\n' "\$1" >> "$WORK/commented"; printf '%s\n' "\$@" > "$WORK/comment" ;;
   (*) echo "unexpected gh \$*" >&2; exit 1 ;;
 esac
 STUB
 chmod +x "$WORK/bin/gh"
+echo '{"comments":[]}' > "$WORK/comments"
+echo '[]' > "$WORK/statuses"
 
 export PAGER=cat
 # gh_login refuses a token GitHub refuses, rather than log in over it.
@@ -206,10 +216,62 @@ held="$(GIT_DIR="$REMOTE" "$DOMICILE_GATE_FINDINGS" --base main --head "$HEAD_SH
 printf 'domicile-gate approve\nrepository cprussin/domicile\npull-request 7\nheld %s\n' "$held" > "$WORK/message"
 expect "the comment holds a signature of the findings' fingerprint" "0" \
   "$(gpg --batch --verify "$WORK/sig.asc" "$WORK/message" 2>/dev/null; echo $?)"
+expect "and it leaves the list of those waiting for a signature" \
+  "api -X DELETE repos/cprussin/domicile/issues/7/labels/ready%20to%20sign" "$(tail -n 1 "$WORK/unlabeled")"
+
+# Signed already, with the gate still to judge it: signing again does nothing.
+# A time this many minutes ago.
+ago() { date -u -d "$1 minutes ago" +%Y-%m-%dT%H:%M:%SZ; }
+# <who> is whether the user running it wrote the comment, <subject> what it says
+# it signs, <signature> the file with the signature.
+commented() { # who, subject, minutes ago, signature
+  jq -n --argjson mine "$1" --arg subject "$2" --arg at "$(ago "$3")" --rawfile signature "$4" '{comments: [{
+    viewerDidAuthor: $mine, createdAt: $at,
+    body: "Security gate approval of `x`\u0027s findings (`\($subject)`).\n\n```\n\($signature)```"}]}' > "$WORK/comments"
+}
+judged() { # <state> <minutes ago>...
+  local statuses='[]'
+  while [ "$#" -gt 0 ]; do
+    statuses="$(jq --arg state "$1" --arg at "$(ago "$2")" \
+      '. + [{context: "security-gate", state: $state, created_at: $at}]' <<< "$statuses")"
+    shift 2
+  done
+  # Another check's status is no verdict on the findings.
+  jq --arg at "$(ago 0)" '. + [{context: "other", state: "failure", created_at: $at}]' \
+    <<< "$statuses" > "$WORK/statuses"
+}
+asks_again() { # what it is, yes or no
+  rm -f "$WORK/comment"
+  out="$(printf 'y\n' | PATH="$WORK/bin:$PATH" "$ROOT/scripts/approve.sh" 7 2>&1)"
+  expect "$1" "0 $2" "$? $([ -e "$WORK/comment" ] && echo yes || echo no)"
+}
+commented true "held $held" 60 "$WORK/sig.asc"
+judged pending 30 failure 90
+asks_again "findings signed and not judged since aren't signed again" no
+expect "and it says they are signed" "yes" \
+  "$(grep -q '^#7 is already signed (.*): nothing more to sign' <<< "$out" && echo yes || echo no)"
+judged pending 20 failure 30
+asks_again "ones the gate failed after the signature are" yes
+commented true "held $held" 180 "$WORK/sig.asc"
+judged pending 20 success 30
+asks_again "ones the gate passed since aren't, however long ago" no
+judged pending 20 failure 200
+asks_again "ones signed hours ago with no verdict since are" yes
+judged pending 30
+commented true "held other" 60 "$WORK/sig.asc"
+asks_again "other findings than those signed are" yes
+commented false "held $held" 60 "$WORK/sig.asc"
+asks_again "ones someone else says are signed are" yes
+commented true "held $held" 60 /dev/null
+asks_again "ones only said to be signed are" yes
+echo other | gpg --batch --armor --detach-sign > "$WORK/other.asc" 2>/dev/null
+commented true "held $held" 60 "$WORK/other.asc"
+asks_again "ones with a signature of something else are" yes
+echo '{"comments":[]}' > "$WORK/comments"
 
 # A head with a finding no signature passes: it shows how to fix it, and
 # doesn't offer to sign.
-rm "$WORK/comment"
+rm -f "$WORK/comment"
 echo "$BINARY_SHA" > "$WORK/head"
 git -C "$REMOTE" update-ref refs/pull/7/head "$BINARY_SHA"
 out="$(printf 'y\n' | PATH="$WORK/bin:$PATH" "$ROOT/scripts/approve.sh" 7 2>&1)"

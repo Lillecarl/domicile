@@ -136,7 +136,10 @@ tools/security-gate/scripts/approve.sh <pull request>...
 - Given several pull requests, it goes through them in order, each exactly as
   if approved alone (its own report, diff, prompt and signature), then lists
   which it signed. It fails unless it signed them all.
-
+- Findings you signed in the last two hours, or that the gate passed since,
+  aren't asked about again, unless it failed them: it says so, and the gate
+  checks the signature on its own. Signing
+  takes the `ready to sign` label off the pull request.
 - Shows, in order (`src/approve-view.ts`): the pull request's title and
   author, and its description, marked as the author's unverified words, each
   line folded to 72 columns behind a gutter it can't draw, blank runs as one

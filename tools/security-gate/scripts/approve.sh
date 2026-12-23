@@ -13,7 +13,8 @@
 # author's unverified words, then the risks the held files carry with facts
 # from their diffs, what the gate found and what to check for each finding,
 # and the diff being signed, with a link to it on GitHub. A push after this
-# voids the approval. DOMICILE_GATE_REPOSITORY overrides the repository,
+# voids the approval. Findings you signed in the last two hours, or that the
+# gate passed since, aren't asked about again. DOMICILE_GATE_REPOSITORY overrides the repository,
 # DOMICILE_GATE_KEY the key gpg signs with.
 set -euo pipefail
 
@@ -187,6 +188,42 @@ approve_one() {
       | .[] | "  \($bar) \(.)"' <<< "$pr_json"
   }
 
+  # What an approval signs: the gate checks a signature against the same text.
+  message() {
+    printf 'domicile-gate approve\nrepository %s\npull-request %s\n%s\n' "$repo" "$pr" "$subject"
+  }
+  # When you signed $subject, if the gate has passed this head since, or has yet
+  # to judge it and may still be about to: nothing otherwise. After two hours it
+  # asks again, as a run that got lost needs a new signature to start another.
+  # A request GitHub refuses leads to the prompt.
+  unjudged_signature() {
+    local comments statuses comment
+    comments="$(gh pr view "$pr" --repo "$repo" --json comments)" || return 1
+    statuses="$(gh api "repos/$repo/commits/$head/statuses?per_page=100" \
+      --jq '[.[] | select(.context == "security-gate") | {state, created_at}]')" || return 1
+    comment="$(jq -c --arg subject "(\`$subject\`)." --argjson statuses "$statuses" '
+      ([.comments[]
+        | select(.viewerDidAuthor and (.body | startswith("Security gate approval of ")))
+        | select(.body | split("\n")[0] | endswith($subject))] | max_by(.createdAt)) as $signed
+      | ([$statuses[] | select(.state != "pending")] | max_by(.created_at)) as $judged
+      | select($signed != null)
+      | (if $judged != null and $judged.created_at > $signed.createdAt then $judged.state
+         else "waiting" end) as $since
+      | select($since == "success" or
+          ($since == "waiting" and now - ($signed.createdAt | fromdateiso8601) < 7200))
+      | $signed' <<< "$comments")" || return 1
+    [ -n "$comment" ] || return 1
+    # The words alone could be anyone's who posts as you.
+    gpg --batch --verify \
+      <(jq -r .body <<< "$comment" | sed -n '/^-----BEGIN PGP SIGNATURE-----/,/^-----END PGP SIGNATURE-----/p') \
+      <(message) 2>/dev/null || return 1
+    jq -r .createdAt <<< "$comment"
+  }
+  # Takes it off the list of pull requests waiting for you, if it is on it.
+  not_waiting() {
+    gh api -X DELETE "repos/$repo/issues/$pr/labels/ready%20to%20sign" >/dev/null 2>&1 || true
+  }
+
   # Found before the pager, which runs in a subshell: the report's fingerprint
   # is what gets signed, and whether anything is refused decides whether there
   # is anything to sign.
@@ -202,6 +239,21 @@ approve_one() {
       echo "Not signing: #$pr doesn't merge cleanly into main. Merge main into it, then approve the new head." >&2
       exit 1
     fi
+  fi
+
+  # What the findings judged, by fingerprint, so a new head that leaves them as
+  # they are keeps this approval. Without a report, only this head.
+  if [ "$reported" = yes ]; then
+    subject="held $(jq -r .fingerprint <<< "$found")"
+  else
+    subject="head $head"
+  fi
+  # The gate can take a while to read a signature, and until then the pull
+  # request looks unsigned.
+  if [ "$refused" -eq 0 ] && signed_at="$(unjudged_signature)"; then
+    echo "#$pr is already signed ($signed_at): nothing more to sign, the gate checks it on its own."
+    not_waiting
+    exit 0
   fi
 
   echo "Pull request: https://github.com/$repo/pull/$pr"
@@ -267,15 +319,8 @@ approve_one() {
     exit 1
   }
 
-  # What the findings judged, by fingerprint, so a new head that leaves them as
-  # they are keeps this approval. Without a report, only this head.
-  if [ "$reported" = yes ]; then
-    subject="held $(jq -r .fingerprint <<< "$found")"
-  else
-    subject="head $head"
-  fi
   signature="$(
-    printf 'domicile-gate approve\nrepository %s\npull-request %s\n%s\n' "$repo" "$pr" "$subject" \
+    message \
       | gpg --armor --detach-sign ${DOMICILE_GATE_KEY:+--local-user "$DOMICILE_GATE_KEY"}
   )"
   gh pr comment "$pr" --repo "$repo" --body "Security gate approval of \`$head\`'s findings (\`$subject\`).
@@ -283,6 +328,7 @@ approve_one() {
 \`\`\`
 $signature
 \`\`\`"
+  not_waiting
 }
 
 exec_one=

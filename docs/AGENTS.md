@@ -308,9 +308,14 @@ claude.ai ── TLS for <label>.<zone> ──▶ relay :443 ──── splice
   (`platform/agents/relay/fly.toml`), deployed by `.github/workflows/relay.yml`
   each time main changes it. Set up once: `fly apps create domicile-relay`,
   `fly ips allocate-v4`, and the `publish` environment's secret
-  `FLY_API_TOKEN` from `fly tokens create deploy -a domicile-relay`. Anyone can run another: it needs
-  two plain TCP ports, a wildcard DNS name for the zone, and one process,
-  since a desk and the agents reaching it must meet on the same relay.
+  `FLY_API_TOKEN` from `fly tokens create deploy -a domicile-relay`. Desks
+  dial it on 7445, where fly.io ends TLS with a certificate the deploy asks
+  for; the zone's `_acme-challenge` CNAME is the one `fly certs setup` names.
+  7444 takes desks from before 1.4.0 in plain TCP.
+- **Anyone can run another.** It needs two ports, a wildcard DNS name for the
+  zone, and one process, since a desk and the agents reaching it must meet on
+  the same relay. It speaks plain TCP to desks, so TLS there needs something
+  in front of it.
 - **`--timings` says where an agent's call waits.** As each client's
   connection ends, the relay says on stderr when it reached each step (its
   hello, asking the desk, the desk opening) and when each burst of bytes went

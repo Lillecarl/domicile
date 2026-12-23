@@ -4,10 +4,12 @@
 #
 #   fly deploy . --config platform/agents/relay/fly.toml --dockerfile platform/agents/relay/Dockerfile
 #
-# Both ports are plain TCP, with no handlers, so fly.io passes the bytes
+# Agents' port is plain TCP, with no handlers, so fly.io passes the bytes
 # through untouched: TLS ends on the desk. Plain TCP needs a dedicated IPv4
-# (`fly ips allocate-v4`). Desks and the agents reaching them must meet on
-# the same relay, so it runs as one machine that never stops.
+# (`fly ips allocate-v4`). Desks dial 7445, where fly.io ends TLS with its
+# certificate for mcp.domicile-desktop.com, which the deploy asks for. Desks
+# and the agents reaching them must meet on the same relay, so it runs as one
+# machine that never stops.
 
 app = "domicile-relay"
 primary_region = "sjc"
@@ -28,13 +30,18 @@ primary_region = "sjc"
     soft_limit = 5000
     hard_limit = 10000
 
-# Desks dialing in, at mcp.domicile-desktop.com.
+# Desks dialing in, at mcp.domicile-desktop.com: 7445 over TLS, and 7444 in
+# plain TCP for desks from before 1.4.0.
 [[services]]
   internal_port = 7444
   protocol = "tcp"
   auto_stop_machines = "off"
   auto_start_machines = true
   min_machines_running = 1
+
+  [[services.ports]]
+    port = 7445
+    handlers = ["tls"]
 
   [[services.ports]]
     port = 7444

@@ -56,3 +56,16 @@ jobs:
       - run: flyctl scale count 1 --yes --config platform/agents/relay/fly.toml
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+      # The certificate desks check the relay by. The last command says which
+      # DNS records it needs, if it isn't issued yet.
+      - run: |
+          certificates=$(flyctl certs list)
+          if ! grep --fixed-strings "$HOST" <<< "$certificates"; then
+            flyctl certs add "$HOST"
+          fi
+          flyctl certs check "$HOST"
+          flyctl certs setup "$HOST"
+        env:
+          FLY_APP: domicile-relay
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+          HOST: mcp.domicile-desktop.com

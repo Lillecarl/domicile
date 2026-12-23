@@ -1194,6 +1194,10 @@ export class Endowments {
         return rewritten(host.get("WebSocket"), (args) =>
           this.#urlArgs(args, "WebSocket"),
         );
+      case "Worker":
+        return rewritten(host.get("Worker"), (args) =>
+          this.#workerArgs(args, "Worker"),
+        );
       case "addEventListener":
       case "dispatchEvent":
       case "removeEventListener":
@@ -1516,7 +1520,9 @@ export class Endowments {
           } else if (bare === "child_process" && SHELL_COMMANDS.has(member)) {
             return rewritten(value, (args) => this.#execArgs(args));
           } else if (bare === "worker_threads" && member === "Worker") {
-            return rewritten(value, (args) => this.#workerArgs(args, name));
+            return rewritten(value, (args) =>
+              this.#workerArgs(args, `${name}.Worker`),
+            );
           } else if (bare === "child_process" || bare === "cluster") {
             // `fork` and the like: a child that may inherit every variable.
             return guarded(
@@ -1586,13 +1592,14 @@ export class Endowments {
 
   /**
    * A `Worker`'s arguments, checked: `programs` `{}`, `env` `{}` (its
-   * `process.env` copies every variable) and `eval`, since a worker runs
-   * outside the sandbox, whatever file it starts.
+   * `process.env` copies every variable) and `eval` named `label`, since a
+   * worker runs outside the sandbox, whatever file it starts. Both the global
+   * `Worker` (Bun's) and `node:worker_threads`' reach it.
    */
-  #workerArgs(args: readonly unknown[], name: string): unknown[] {
+  #workerArgs(args: readonly unknown[], label: string): unknown[] {
     this.#check({ kind: "programs", name: COMPUTED });
     this.#check({ kind: "env", name: COMPUTED });
-    this.#check({ kind: "eval", name: `${name}.Worker` });
+    this.#check({ kind: "eval", name: label });
     return [...args];
   }
 

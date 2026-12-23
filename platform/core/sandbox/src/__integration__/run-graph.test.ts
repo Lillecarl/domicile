@@ -3637,6 +3637,62 @@ parentPort?.postMessage("file");
     ]);
   });
 
+  it("reports the global Worker as programs, env and eval, not eval alone", async () => {
+    // The global `Worker` is Bun's; Node starts workers through
+    // `node:worker_threads` alone, so it has no global to check.
+    if (RUNTIME !== "bun") {
+      return;
+    }
+    const root = await tree({
+      "app/main.ts": `
+const ran = (worker: Worker) =>
+  new Promise((resolve) => {
+    worker.addEventListener("message", (event: MessageEvent) => {
+      resolve(event.data);
+      worker.terminate();
+    });
+  });
+const run = async () =>
+  console.log(JSON.stringify({
+    message: await ran(new Worker(\`\${import.meta.dir}/worker.js\`)),
+  }));
+run();
+`,
+      "app/package.json": JSON.stringify({
+        name: "app",
+        policy: {},
+        type: "module",
+      }),
+      "app/worker.js": `postMessage("ran");`,
+    });
+    const reports = join(root, "reports.jsonl");
+    const { code, stderr, stdout } = await runSandboxed(
+      root,
+      "app/main.ts",
+      [],
+      true,
+      { DOMICILE_SANDBOX_REPORT: reports },
+    );
+    expect({ code, stderr: code === 0 ? "" : stderr }).toEqual({
+      code: 0,
+      stderr: "",
+    });
+    // Reported, not refused: the worker ran outside the sandbox.
+    expect(JSON.parse(stdout)).toEqual({ message: "ran" });
+    // A global Worker starts a program, copies every variable into its
+    // `process.env`, and runs a file the sandbox never compiled.
+    expect(
+      (await Bun.file(reports).text())
+        .trim()
+        .split("\n")
+        .map((line) => JSON.parse(line) as unknown),
+    ).toEqual([
+      { kind: "programs", name: "{}", who: "app/main.ts" },
+      { kind: "env", name: "{}", who: "app/main.ts" },
+      { kind: "eval", name: "Worker", who: "app/main.ts" },
+    ]);
+  });
+
   it("reports what a package does after it closes stderr", async () => {
     const root = await tree({
       "app/main.ts": `

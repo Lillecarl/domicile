@@ -122,12 +122,13 @@ recheck() {
 }
 
 # Each gate run queued, waiting or running but this one: its id, event and
-# title.
+# title. Only of the events that run main's copy of the workflow: a pull
+# request's own copy, on others, could name its run for another's.
 active_runs() {
   local status
   for status in queued requested waiting pending in_progress; do
     gh api --paginate "repos/$REPO/actions/workflows/security-gate.yml/runs?status=$status&per_page=100" \
-      --jq ".workflow_runs[] | select(.id != $GITHUB_RUN_ID) | \"\\(.id) \\(.event) \\(.display_title)\"" || return 1
+      --jq ".workflow_runs[] | select(.id != $GITHUB_RUN_ID and (.event | IN(\"push\", \"schedule\", \"workflow_run\", \"workflow_dispatch\", \"issue_comment\"))) | \"\\(.id) \\(.event) \\(.display_title)\"" || return 1
   done
 }
 

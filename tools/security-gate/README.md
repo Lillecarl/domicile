@@ -50,7 +50,8 @@ bun run turbo test --filter=@domicile-desktop/test-security
   verdict is posted only if main is still where it was judged. That job's
   failures are posted, but each pass is judged again in a run of its own
   before it is: one pull request that broke the shared job could have
-  written any other's verdict. Nor is a failure from that job once a
+  written any other's verdict. A run still waiting to judge it does that,
+  keeping its place in line. Nor is a failure from that job once a
   signature came after the comments it was judged on: that signature's own
   run posts, and a queued runner must not let the older failure land over
   it. The pull request stays pending meanwhile, never on an older pass.

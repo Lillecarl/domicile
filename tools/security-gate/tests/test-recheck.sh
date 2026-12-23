@@ -312,6 +312,17 @@ expect "exits 0" 0 "$(run)"
 expect "holds #1 again" "status app $A;" "$(lines)"
 expect "and judges it" "1" "$(judged)"
 
+echo "a run a pull request's own copy of the workflow named for another"
+for event in pull_request pull_request_review; do
+  fresh "forged-$event"
+  mark_tip
+  pulls "$STATE/open" "1 $A"
+  bot_status "$A" pending "main moved, so this is checked against it again (try 1)" 600
+  echo '{"workflow_runs":[{"id":20,"event":"'"$event"'","display_title":"Security gate #1"}]}' >"$STATE/runs.queued"
+  expect "exits 0" 0 "$(run)"
+  expect "on $event, doesn't stop #1 being judged" "1" "$(judged)"
+done
+
 echo "another recheck coming"
 fresh batch
 mark_tip

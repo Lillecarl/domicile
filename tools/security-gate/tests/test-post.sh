@@ -29,6 +29,8 @@ mkdir "$WORK/bin"
 # branch's tip: state/branch.<name>.<n> for the n-th read, else
 # state/branch.<name>. A head's gate statuses: state/count.<sha>. A pull
 # request's comments: state/comments.<n> (a JSON array), read through --jq.
+# The gate's queued runs: state/queued ("<id> <event> <title>" lines), unreadable if
+# it is a directory. A run's jobs: state/jobs.<id> ("<status> <name>" lines).
 cat >"$WORK/bin/gh" <<'GH'
 #!/usr/bin/env bash
 set -u
@@ -68,6 +70,18 @@ api\ repos/o/r/commits/*/statuses*)
 api\ repos/o/r/issues/*/comments*)
   n="${args[1]#repos/o/r/issues/}"
   jq "$filter" "$state/comments.${n%%/*}" 2>/dev/null || jq "$filter" <<<'[]'
+  ;;
+"api repos/o/r/actions/workflows/security-gate.yml/runs?status=queued&per_page=100")
+  [ -e "$state/queued" ] || exit 0
+  [ -f "$state/queued" ] || exit 1
+  jq -Rn '{workflow_runs: [inputs | capture("^(?<id>[0-9]+) (?<event>[a-z_]+) (?<display_title>.*)$")]}' "$state/queued" |
+    jq -r "$filter"
+  ;;
+api\ repos/o/r/actions/runs/*/jobs)
+  id="${args[1]#repos/o/r/actions/runs/}"
+  [ -f "$state/jobs.${id%%/*}" ] || exit 1
+  jq -Rn '{jobs: [inputs | capture("^(?<status>[a-z]+) (?<name>.*)$")]}' "$state/jobs.${id%%/*}" |
+    jq -r "$filter"
   ;;
 api\ repos/o/r/statuses/*)
   echo "status $GH_TOKEN ${args[1]##*/} ${fields[*]}" >>"$state/log"
@@ -234,6 +248,42 @@ expect "exits 0" 0 "$({
 expect "post only the failure, and have the pass judged in a run of its own" \
   "dispatch actions pull-request=7;status app $B context=security-gate state=failure description=1 finding needs a signed approval target_url=$RUN?base=$TIP;" \
   "$(logged)"
+
+JUDGES="Run the security gate"
+echo "a pass judged together, with a run of its own yet to judge it"
+for title in "#7" "$A"; do
+  fresh "queued-${title#\#}"
+  pull 7 "$A" main
+  echo "5 workflow_run Security gate $title" >"$STATE/queued"
+  printf 'completed find\nqueued %s\n' "$JUDGES" >"$STATE/jobs.5"
+  expect "exits 0" 0 "$(verdict 7 "$A" "$TIP" main success "Approved" | run --confirm-passes)"
+  expect "leaves it to that run, named by $title" "" "$(logged)"
+done
+
+# Each case: what is queued, then run 5's jobs.
+confirmed() { # name jobs runs...
+  local name="$1" jobs="$2"
+  shift 2
+  echo "a pass judged together, with $name"
+  fresh "confirmed-${name// /-}"
+  pull 7 "$A" main
+  printf '%s\n' "$@" >"$STATE/queued"
+  [ -z "$jobs" ] || echo "$jobs" >"$STATE/jobs.5"
+  expect "exits 0" 0 "$(verdict 7 "$A" "$TIP" main success "Approved" | run --confirm-passes)"
+  expect "is judged in a run of its own" "dispatch actions pull-request=7;" "$(logged)"
+}
+confirmed "a run that judged it and waits to post" "completed $JUDGES"$'\n'"queued post" "5 workflow_run Security gate #7"
+confirmed "a run that skips judging" "completed $JUDGES" "5 workflow_run Security gate #7"
+confirmed "a run whose jobs can't be read" "" "5 workflow_run Security gate #7"
+confirmed "a pull request's own copy of the gate queued" "queued $JUDGES" "5 pull_request Security gate #7"
+confirmed "only others' runs queued" "queued $JUDGES" "5 workflow_run Security gate" "5 workflow_run Security gate #77" "5 workflow_run Security gate $B"
+
+echo "a pass judged together, with the queued runs unreadable"
+fresh unlisted
+pull 7 "$A" main
+mkdir "$STATE/queued"
+expect "exits 0" 0 "$(verdict 7 "$A" "$TIP" main success "Approved" | run --confirm-passes)"
+expect "is judged in a run of its own" "dispatch actions pull-request=7;" "$(logged)"
 
 echo "a verdict that isn't one"
 fresh forged

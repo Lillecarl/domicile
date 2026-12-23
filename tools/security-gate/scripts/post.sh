@@ -10,7 +10,10 @@
 # pull request in one job), it posts only failures: one pull request that
 # broke that job could have written any other's verdict, so each pass is
 # judged again in a run of its own, dispatched here, and only that run
-# posts it.
+# posts it. One already queued for it judges it when it starts, on main as it
+# is then, so none is dispatched: that would cancel it and lose its place in
+# line. If it ends without a verdict (canceled, or the gate itself changed
+# since it was queued), `recheck`'s sweep judges it again.
 #
 # With --confirm-passes, a failure isn't posted either once a signature
 # came after the comments it was judged on (the newest comment it read,
@@ -36,6 +39,25 @@ app() { GH_TOKEN="$APP_TOKEN" gh "$@"; }
 status() { # head state description [target]
   app api "repos/$REPO/statuses/$1" -f context=security-gate -f state="$2" \
     -f description="$3" -f target_url="${4:-$RUN}" >/dev/null
+}
+
+# Whether a run for a pull request has yet to judge it. Its title names the
+# pull request or its head (security-gate.yml's `run-name`). GitHub calls a
+# run queued while any job of it waits, so its judging job must be the one
+# waiting: one waiting to post was judged on an older main, and one that
+# skips the job judges nothing. Only the
+# events that run main's copy of the workflow: a pull request's own copy, on
+# others, could name its run for another's. If any of this can't be read, none has.
+queued() { # number head
+  local runs id waits
+  runs="$(gh api --paginate "repos/$REPO/actions/workflows/security-gate.yml/runs?status=queued&per_page=100" \
+    --jq '.workflow_runs[] | select(.event | IN("workflow_dispatch", "workflow_run", "issue_comment")) | "\(.id) \(.display_title)"')" || return 1
+  for id in $(grep -xE "[0-9]+ Security gate (#$1|$2)" <<<"$runs" | cut -d' ' -f1); do
+    waits="$(gh api "repos/$REPO/actions/runs/$id/jobs" \
+      --jq 'any(.jobs[]; .name == "Run the security gate" and .status == "queued")')" || continue
+    [ "$waits" != true ] || return 0
+  done
+  return 1
 }
 
 # Posts one verdict, or dispatches its pull request's own run.
@@ -96,6 +118,10 @@ post() { # line
     }
   fi
   if [ "$state" = success ] && [ "$confirm" = true ]; then
+    if queued "$number" "$head"; then
+      echo "#$number has a run queued, which checks it" >&2
+      return 0
+    fi
     gh workflow run security-gate.yml --repo "$REPO" --ref "$DEFAULT_BRANCH" -f pull-request="$number"
     return
   fi

@@ -7,6 +7,9 @@
 # pages on different machines. `nix-store --realise --check` rebuilds each
 # output and fails if it differs. It needs the output in the store first, and a
 # substituted `.#simple` brings no build-time inputs, so fetch or build it first.
+#
+# Also checks neither pins a hash of its whole tree. Any manifest change would
+# move it, so two pull requests that each change one would always conflict.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -33,6 +36,10 @@ EOF
     echo "  was rechecked — the name changed, or the shells stopped using one" >&2
     exit 1
   }
+  if grep -q '"outputHash"' "$modules"; then
+    echo "$modules pins its output's hash, which each manifest change moves" >&2
+    exit 1
+  fi
   nix-store --realise "$modules" >/dev/null
   nix-store --realise --check "$modules"
 done

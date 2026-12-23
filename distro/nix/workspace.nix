@@ -1,6 +1,6 @@
-# The bun workspace, for derivations that build it: its modules, fetched as
-# fixed-output derivations because a build has no network, and `configure`,
-# which puts them in place.
+# The bun workspace, for derivations that build it: its modules, installed from
+# tarballs Nix fetched because a build has no network, and `configure`, which
+# puts them in place.
 { pkgs }:
 let
   root = ../..;
@@ -37,6 +37,56 @@ let
         ++ map (dir: dir + "/package.json") workspaceDirs);
   };
 
+  # The tarball of each npm package in `bun.lock`, laid out as npm's registry
+  # serves them. Nix checks each against the lockfile's own integrity hash, so
+  # there is no other hash to update when the lockfile changes.
+  tarballs =
+    let
+      inherit (pkgs) lib;
+
+      # Each package is one line, `"path": ["name@version", "registry", {info},
+      # "integrity"],`, with trailing commas that `fromJSON` refuses.
+      section = lib.last (lib.splitString "\n  \"packages\": {\n" (builtins.readFile (root + "/bun.lock")));
+      parse = line: builtins.fromJSON
+        "{${lib.removeSuffix "," (builtins.replaceStrings [ ", ]" ", }" ] [ " ]" " }" ] line)}}";
+      entries = lib.concatMap (line: lib.attrValues (parse line))
+        (lib.filter (lib.hasPrefix "    \"") (lib.splitString "\n" section));
+
+      # A workspace package's entry is only its name and path.
+      isFetched = entry: lib.length entry > 1;
+      # bun skips a package for another platform.
+      runsHere = entry:
+        let
+          info = lib.elemAt entry 2;
+          inherit (pkgs.stdenv.hostPlatform.node) arch platform;
+        in
+        lib.elem platform (lib.toList (info.os or platform))
+        && lib.elem arch (lib.toList (info.cpu or arch));
+
+      tarball = entry:
+        let
+          spec = lib.head entry;
+          parts = builtins.match "(.+)@([^@]+)" spec;
+          name = lib.head parts;
+          path = "${name}/-/${baseNameOf name}-${lib.last parts}.tgz";
+        in
+        if lib.elemAt entry 1 != "" then
+          throw "bun.lock takes ${spec} from outside npm's registry, which distro/nix/workspace.nix can't fetch"
+        else
+          lib.nameValuePair path (pkgs.fetchurl {
+            url = "https://registry.npmjs.org/${path}";
+            hash = lib.last entry;
+          });
+    in
+    pkgs.linkFarm "domicile-npm-tarballs" (lib.listToAttrs
+      (map tarball (lib.filter runsHere (lib.filter isFetched entries))));
+
+  # Points `bun install` at `tarballs`, served on the build's own loopback.
+  serveTarballs = ''
+    ${pkgs.lib.getExe pkgs.darkhttpd} ${tarballs} --addr 127.0.0.1 --port 4873 --daemon
+    export BUN_CONFIG_REGISTRY=http://127.0.0.1:4873/
+  '';
+
   # `distro/shell-workspace.sh` and the script it lists manifests with.
   shellWorkspaceScripts = pkgs.lib.fileset.toSource {
     root = ../.;
@@ -54,13 +104,8 @@ rec {
     ln -s ${pkgs.bun}/bin/bun "$out/bin/node"
   '';
 
-  # Everything `bun install` fetches, as one fixed-output derivation. Install
-  # scripts are skipped so the result is reproducible.
-  #
-  # Update `outputHash` whenever `bun.lock` changes (renovate-fixup.sh does on
-  # Renovate's pull requests). A stale hash fails only on a store that has not
-  # built this path before; elsewhere nix silently reuses the old modules. CI
-  # (`.github/workflows/nix-build.yml`) builds on a cold store and catches it.
+  # What `bun install` installs. Install scripts are skipped so the result is
+  # reproducible.
   nodeModules = pkgs.stdenv.mkDerivation {
     pname = "domicile-node-modules";
     version = "0.0.0";
@@ -70,6 +115,7 @@ rec {
     buildPhase = ''
       runHook preBuild
       export HOME="$TMPDIR"
+      ${serveTarballs}
       bun install --frozen-lockfile --ignore-scripts --no-progress
       runHook postBuild
     '';
@@ -79,7 +125,7 @@ rec {
     installPhase = ''
       runHook preInstall
       rm -rf node_modules/.cache
-      # Keep the output hash stable. `bun install` sometimes links an extra
+      # Keep the output reproducible. `bun install` sometimes links an extra
       # `.bin` entry inside its internal store (about one run in six).
       # Nothing uses those directories, so drop them.
       find node_modules/.bun -mindepth 3 -maxdepth 3 \
@@ -94,14 +140,10 @@ rec {
       runHook postInstall
     '';
     dontFixup = true;
-    outputHashMode = "recursive";
-    outputHashAlgo = "sha256";
-    outputHash = "sha256-3EfSNpA8yTPzd0qxOJtbtzIFRvsCkyWNhuaA77BSRRg=";
   };
 
   # The production modules the shell builder runs with, from
-  # `distro/shell-workspace.sh modules`. A fixed-output derivation like
-  # `nodeModules`, and its `outputHash` goes stale with the same changes.
+  # `distro/shell-workspace.sh modules`.
   shellModules = pkgs.stdenv.mkDerivation {
     pname = "domicile-shell-modules";
     version = "0.0.0";
@@ -112,6 +154,7 @@ rec {
     installPhase = ''
       runHook preInstall
       export HOME="$TMPDIR"
+      ${serveTarballs}
       bash ${shellWorkspaceScripts}/shell-workspace.sh modules ${pkgs.bun}/bin/bun "$PWD" "$out"
       rm -rf "$out/node_modules/.cache"
       # As in `nodeModules`.
@@ -120,9 +163,6 @@ rec {
       runHook postInstall
     '';
     dontFixup = true;
-    outputHashMode = "recursive";
-    outputHashAlgo = "sha256";
-    outputHash = "sha256-w0gvzIjLf7ZcxjlRggV1m6xBOCNfkO5ScJhwj6TnqO4=";
   };
 
   # Puts `nodeModules` in place in a checkout, as `bun install` would, so

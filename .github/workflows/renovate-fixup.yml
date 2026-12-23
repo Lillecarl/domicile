@@ -1,9 +1,9 @@
 name: Renovate fixup
 
 # Makes Renovate's pull requests mergeable: bun.lock from the pinned bun, the
-# SDK's generated files, the flake's node-modules hashes and a changeset
-# (.github/scripts/renovate-fixup.sh). Its push starts the checks again, and
-# Renovate automerges once they pass (renovate.json).
+# SDK's generated files and a changeset (.github/scripts/renovate-fixup.sh).
+# Its push starts the checks again, and Renovate automerges once they pass
+# (renovate.json).
 #
 # `pin-roll` stays red while a Chromium pin roll is open, so Renovate does not
 # merge during one. Renovate rebases the branch once the roll lands, which runs
@@ -33,19 +33,6 @@ jobs:
         with:
           fetch-depth: 0
           ref: ${{ github.head_ref }}
-      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31.11.5
-        with:
-          extra_nix_config: |
-            experimental-features = nix-command flakes
-            accept-flake-config = true
-            # A download from Domicile's cache sometimes stalls. Resume it after 30 s
-            # without data, not nix's default 300 (seen costing 5-10 min a run).
-            stalled-download-timeout = 30
-            download-attempts = 10
-            # A stalled download stays stalled across its retries (same offset, no
-            # bytes) though the file downloads fine elsewhere: over HTTP/2 a retry can
-            # share the connection that stalled. Over HTTP/1.1 it gets its own.
-            http2 = false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json

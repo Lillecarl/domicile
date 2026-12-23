@@ -12,7 +12,7 @@
   },
   "packageRules": [
     {
-      "description": "One weekly PR with every non-major update. renovate-fixup.yml regenerates bun.lock with the pinned bun, the SDK's generated files and the flake's node-modules hashes, and adds a changeset; Renovate merges it once every check passes, which waits out a Chromium pin roll. It rebases when main moves, so the checks rerun.",
+      "description": "One weekly PR with every non-major update. renovate-fixup.yml regenerates bun.lock with the pinned bun and the SDK's generated files, and adds a changeset; Renovate merges it once every check passes, which waits out a Chromium pin roll. It rebases when main moves, so the checks rerun.",
       "matchUpdateTypes": [
         "minor",
         "patch",

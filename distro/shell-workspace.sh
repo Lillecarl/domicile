@@ -9,7 +9,7 @@
 #
 # - `modules`: installs the production modules into <out> from <workspace>'s
 #   manifests and `bun.lock`. Reads no source, so the flake runs it in a
-#   fixed-output derivation.
+#   derivation that editing source does not rebuild.
 # - `files`: copies each shipped package's published files from <workspace>,
 #   built, into <out> after `modules`.
 set -euo pipefail
@@ -26,21 +26,16 @@ OUT="$4"
 ROOTS=(tools/builder shells/manganese/shell platform/app-runtimes/electron platform/core/sandbox)
 
 # Every manifest is copied because the frozen install checks the lockfile
-# against all of them. Each workspace package's version is set to 0.0.0, in its
-# manifest and in `bun.lock`, so the tree, a fixed-output derivation in
-# `distro/nix/workspace.nix`, does not change with a version bump. `files` copies the real
-# manifests over these.
+# against all of them.
 modules() {
   mkdir -p "$OUT"
-  cp "$WORKSPACE/package.json" "$WORKSPACE/bunfig.toml" "$OUT/"
+  cp "$WORKSPACE/package.json" "$WORKSPACE/bun.lock" "$WORKSPACE/bunfig.toml" "$OUT/"
   # The install checks every patch the manifest names, installed or not.
   cp -r "$WORKSPACE/patches" "$OUT/"
-  sed -E '0,/^  "packages": \{/ s/^(      "version": )"[^"]*"/\1"0.0.0"/' \
-    "$WORKSPACE/bun.lock" >"$OUT/bun.lock"
   bash "$(dirname "$0")/workspace-manifests.sh" "$BUN" "$WORKSPACE" |
     while IFS= read -r manifest; do
       mkdir -p "$OUT/$(dirname "$manifest")"
-      sed -E 's/^(  "version": )"[^"]*"/\1"0.0.0"/' "$WORKSPACE/$manifest" >"$OUT/$manifest"
+      cp "$WORKSPACE/$manifest" "$OUT/$manifest"
     done
   (cd "$OUT" && "$BUN" install --production --frozen-lockfile --ignore-scripts \
     --no-progress "${ROOTS[@]/#/--filter=./}")

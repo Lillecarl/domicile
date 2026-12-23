@@ -200,10 +200,6 @@
           module = "${dioxusShellExample}/shell.js";
         };
         relay = import ./platform/agents/relay/package.nix { inherit pkgs; };
-        # The fixed-output `bun install`s, so renovate-fixup.sh can read their
-        # hashes after a lockfile change.
-        node-modules = workspace.nodeModules;
-        shell-modules = workspace.shellModules;
         test-client = import ./platform/core/compositor/test-client.nix { inherit binaries; };
       };
 

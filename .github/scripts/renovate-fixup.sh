@@ -10,8 +10,6 @@
 #     from `packageManager`. Renovate's own bun writes a different lockfile.
 #   - regenerates the SDK's generated files, the engine layer among them,
 #     which bundle dependencies such as zod.
-#   - refreshes the flake's `node-modules` and `shell-modules` hashes, which
-#     follow bun.lock.
 #   - adds an empty changeset when the branch has none.
 #
 # It commits as domicile CI, which renovate.json lists in `gitIgnoredAuthors`,
@@ -29,24 +27,6 @@ BRANCH="$1"
 bun install --lockfile-only
 bun install --frozen-lockfile
 (cd platform/sdk/core && bun run generate)
-
-# Swaps each stale hash nix reports for the one it got. Any other nix failure
-# fails the job. A hash left unchanged names an output the binary cache may
-# hold, which nix substitutes rather than build, so it is rebuilt to check.
-for attr in node-modules shell-modules; do
-  if log="$(nix build --no-link ".#$attr" 2>&1 &&
-    nix build --no-link --rebuild ".#$attr" 2>&1)"; then
-    continue
-  fi
-  specified="$(printf '%s\n' "$log" | sed -n 's/^ *specified: *\(sha256-[^ ]*\)$/\1/p')"
-  got="$(printf '%s\n' "$log" | sed -n 's/^ *got: *\(sha256-[^ ]*\)$/\1/p')"
-  if [ -z "$specified" ] || [ -z "$got" ]; then
-    printf '%s\n' "$log" >&2
-    echo "nix build .#$attr failed for a reason other than a stale hash" >&2
-    exit 1
-  fi
-  sed -i "s|$specified|$got|" distro/nix/workspace.nix
-done
 
 # `renovate/all` gets `.changeset/renovate-all.md`, or one named for its tip
 # when main already holds that name (rewriting it would add nothing).

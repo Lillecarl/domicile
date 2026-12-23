@@ -3,6 +3,7 @@ import { FakeDomicileHost } from "@domicile-desktop/sdk/fake-host";
 import { KeyAction } from "@domicile-desktop/sdk/key-action";
 import type { ShellKeybindings } from "@domicile-desktop/sdk/own-keybindings";
 import { act, renderHook } from "@testing-library/react";
+import { useEffect, useState } from "react";
 
 import { Direction } from "../direction";
 import type { WindowAction as Action } from "../window-state";
@@ -142,6 +143,37 @@ describe("useKeybindings", () => {
     presses("Meta+l");
 
     expect(acted).toStrictEqual([WindowAction.FocusStepped(Direction.Right)]);
+  });
+
+  // The browser sends the next key to whichever window has the keyboard once
+  // the press is handled.
+  it("has run an action's effects by the time the press returns", () => {
+    const fake = new FakeDomicileHost();
+    const effects: string[] = [];
+    renderHook(() => {
+      const [focused, setFocused] = useState("none");
+      useEffect(() => {
+        effects.push(focused);
+      }, [focused]);
+      useKeybindings({
+        answer: () => "{}",
+        domicile: fake.domicile,
+        keybindings: KEYS,
+        launcherOpen: false,
+        mode: "default",
+        onAction: () => {
+          setFocused("right");
+        },
+        onModeChanged: () => undefined,
+        overviewOpen: false,
+        windowNamed: () => undefined,
+      });
+    });
+
+    act(() => {
+      fake.dispatch("shortcut", { chord: "Meta+l" });
+      expect(effects.at(-1)).toBe("right");
+    });
   });
 
   it("answers only the launcher's own key and Print while it is up", () => {

@@ -6,6 +6,7 @@ import type { Domicile } from "@domicile-desktop/sdk/desktop/desktop";
 import type { ShellKeybindings } from "@domicile-desktop/sdk/own-keybindings";
 import type { CommandRan } from "@domicile-desktop/sdk/shell-command";
 import { useEffect, useEffectEvent, useRef } from "react";
+import { flushSync } from "react-dom";
 import type { WindowAction } from "../window-state";
 import { WindowActionKind } from "../window-state";
 
@@ -80,6 +81,14 @@ export const useKeybindings = ({
 }: Options): void => {
   const binding = useRef<KeyBinding | undefined>(undefined);
 
+  // At once, effects and all: the browser sends the next key to whichever
+  // window has the keyboard when this returns, and an effect moves it.
+  const act = (action: WindowAction): void => {
+    flushSync(() => {
+      onAction(action);
+    });
+  };
+
   // A known command the launcher or overview holds back still counts as run:
   // it is the shell's to hold back. A query changes nothing, so it always
   // answers.
@@ -94,7 +103,7 @@ export const useKeybindings = ({
           (!launcherOpen || heardOverLauncher(action)) &&
           (!overviewOpen || HEARD_OVER_OVERVIEW.has(action.kind))
         ) {
-          onAction(action);
+          act(action);
         }
         return "ran" as const;
       });
@@ -109,7 +118,7 @@ export const useKeybindings = ({
       return id === undefined
         ? Err(`manganese: no workspace holds window ${window}`)
         : parseWindowCommand(args, id).map((action) => {
-            onAction(action);
+            act(action);
             return "ran" as const;
           });
     },
@@ -127,7 +136,7 @@ export const useKeybindings = ({
       return window !== undefined && id === undefined
         ? Err(`manganese: no workspace holds window ${window}`)
         : parseAgentCommand(args, agent, id).map((action) => {
-            onAction(action);
+            act(action);
             return "ran" as const;
           });
     },

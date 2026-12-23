@@ -13,6 +13,7 @@
     "@pandacss/dev": "catalog:",
     "@phosphor-icons/react": "catalog:",
     "react": "catalog:",
+    "react-dom": "catalog:",
     "zod": "catalog:"
   },
   "description": "Manganese's window management: sway's layout tree, tiling, floating, workspaces, keybindings, and the windows' frames, title bars and tabs.",

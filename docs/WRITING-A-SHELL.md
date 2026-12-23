@@ -957,6 +957,9 @@ bindKeys(
 
 <!-- /tabs -->
 
+- Move the keyboard before `onCommand` returns, as the next key goes to
+  whichever window has it then. In React, change state in `flushSync`, which
+  also runs the effects that focus.
 - A chord is modifiers (`Meta`, `Shift`, `Ctrl`, `Alt`) plus an xkb keysym
   name, joined by `+`.
 - The engine finds the key each keysym is on in the configured layout, so

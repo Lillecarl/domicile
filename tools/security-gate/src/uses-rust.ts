@@ -261,11 +261,12 @@ const FALLBACK: readonly LinePattern[] = [
   },
   {
     pattern:
-      /\bLibrary\s*>?\s*::\s*(?:new|open|this)\b(?:\s*\([^)\n]*\)?)?|\b(?:dlm?open|dlv?sym|syscall)\s*\([^)\n]*\)?/gu,
+      /\bLibrary\s*(?:::\s*<[^<>]*>\s*)?>?\s*::\s*(?:new|open|this)\b(?:\s*\([^)\n]*\)?)?|\b(?:dlm?open|dlv?sym|syscall)\s*\([^)\n]*\)?/gu,
     use: (match, at) => ({ at, entry: collapsed(match[0]), key: "native" }),
   },
   {
-    pattern: /\bCommand\s*>?\s*::\s*new\b(?:\s*\(\s*(?:"([^"\\]*)"\s*\))?)?/gu,
+    pattern:
+      /\bCommand\s*(?:::\s*<[^<>]*>\s*)?>?\s*::\s*new\b(?:\s*\(\s*(?:"([^"\\]*)"\s*\))?)?/gu,
     use: (match, at) => ({ at, entry: match[1] ?? COMPUTED, key: "programs" }),
   },
   {
@@ -332,6 +333,9 @@ const unparenthesized = (text: string): string => {
   return inner;
 };
 
+/** A qualified self type's `as`, after a space or a closing bracket. */
+const TOP_AS = /(?<=[\s)\]>])as(?=\s|::)/uy;
+
 /**
  * `text` with a leading qualified self type, `<T>::new`, `<(T)>::new` or
  * `<T as Tr>::new`, read as `T::new`: the function is `T`'s.
@@ -340,17 +344,36 @@ const qualifiedSelf = (text: string): string => {
   if (!text.startsWith("<")) {
     return text;
   }
+  // Literals blanked, offsets kept: a `'('` or `'>'` is no bracket.
+  const { bare } = blanked(text);
   let depth = 0;
+  // Brackets of a const argument or a tuple, whose `<` and `>` compare
+  // (`<C<{ 1 > 0 }> as T>::new`).
+  let nested = 0;
+  // Where the type's own `as` starts, not one inside a const argument.
+  let asAt: number | undefined;
   for (let index = 0; index < text.length; index += 1) {
-    if (text[index] === "<") {
+    const char = bare[index] ?? "";
+    if (depth === 1 && nested === 0 && asAt === undefined) {
+      TOP_AS.lastIndex = index;
+      if (TOP_AS.test(bare)) {
+        asAt = index;
+      }
+    }
+    if ("({[".includes(char)) {
+      nested += 1;
+    } else if (")}]".includes(char)) {
+      nested -= 1;
+    } else if (nested > 0) {
+      // Inside a bracket: not the type's own `<` or `>`.
+    } else if (char === "<") {
       depth += 1;
-    } else if (text[index] === ">" && text[index - 1] !== "-") {
+    } else if (char === ">" && bare[index - 1] !== "-") {
       depth -= 1;
       if (depth === 0) {
-        // A parenthesized type is that type: `<(Command)>::new`.
-        const inner = unparenthesized(
-          text.slice(1, index).split(/\s+as\s+/u)[0] ?? "",
-        );
+        // A parenthesized type is that type: `<(Command)>::new`, also
+        // `<(Command)as T>::new` and `<Command as::m::T>::new`.
+        const inner = unparenthesized(text.slice(1, asAt ?? index));
         return `${qualifiedSelf(inner)}${text.slice(index + 1)}`;
       }
     }

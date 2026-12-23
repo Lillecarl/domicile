@@ -234,6 +234,32 @@ fn f() {
     ]);
   });
 
+  it("reads a qualified self type past `as` with no space, and past a const argument's comparisons", () => {
+    expect(
+      read(`fn f() {
+    <(std::process::Command)as Default>::new("a");
+    <std::process::Command as T<{ 1 > 0 }>>::new("b");
+    <std::process::Command as T<{ 1 < 0 }>>::new("c");
+    <std::process::Command as T<'('>>::new("e");
+    <std::process::Command as T<'>'>>::new("f");
+    <(std::process::Command)as::m::T>::new("g");
+    <std::process::Command<{ (1)as usize }> as T>::new("h");
+    m!(=> Command::<>::new("d"));
+    m!(=> Library::<>::new(x));
+}`),
+    ).toEqual([
+      "programs a",
+      "programs b",
+      "programs c",
+      "programs e",
+      "programs f",
+      "programs g",
+      "programs h",
+      "programs d",
+      "native Library::<>::new(x)",
+    ]);
+  });
+
   it("reads a parenthesized type as that type", () => {
     expect(
       read(`type C = (std::process::Command);

@@ -105,8 +105,10 @@
     "shells/simple",
     "shells/splash",
     "site",
+    "site/kit",
     "tools/*",
     "tools/testing/*",
-    "tools/testing/harnesses/*"
+    "tools/testing/harnesses/*",
+    "work"
   ]
 }

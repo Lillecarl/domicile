@@ -1,10 +1,18 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import { css, cx } from "../../styled-system/css";
 import type { SortKey, Status, Ticket } from "./model";
-import { layout, STATUS_LABEL, statusOf, upstream } from "./model";
+import { isGroup, layout, STATUS_LABEL, statusOf, upstream } from "./model";
 
 type Props = {
   tickets: readonly Ticket[];
@@ -26,14 +34,22 @@ type Path = { a: number; b: number; d: string };
  * Tickets as a dependency graph: chains read left to right, arrows run from a
  * ticket to what waits on it, and hovering a ticket lights what it waits on.
  */
+/** Whether finished tickets and pieces are drawn; the counts include them either way. */
+export const ShowDone = createContext(false);
+
 export const Graph = ({
-  tickets,
+  tickets: all,
   sortKey,
   next,
   sagaOf,
   inSaga = false,
   empty,
 }: Props) => {
+  const showDone = useContext(ShowDone);
+  const tickets = useMemo(
+    () => (showDone ? all : all.filter((t) => statusOf(t) !== "done")),
+    [all, showDone],
+  );
   const { edges, groups } = useMemo(
     () => layout(tickets, sortKey),
     [tickets, sortKey],
@@ -54,7 +70,19 @@ export const Graph = ({
       el
         .querySelector<HTMLElement>(`[data-ticket="${String(n)}"]`)
         ?.getBoundingClientRect();
-    setSize({ h: el.scrollHeight, w: el.scrollWidth });
+    // The content's own extent: the svg's last size would keep the box from
+    // ever shrinking (and scroll it for nothing).
+    let w = 0;
+    let h = 0;
+    for (const child of el.children) {
+      if (child instanceof SVGElement) {
+        continue;
+      }
+      const r = child.getBoundingClientRect();
+      w = Math.max(w, r.right - at.left + el.scrollLeft);
+      h = Math.max(h, r.bottom - at.top + el.scrollTop);
+    }
+    setSize({ h, w });
     setPaths(
       edges.flatMap(([a, b]) => {
         const ra = spot(a);
@@ -182,6 +210,40 @@ const ICON: Record<Status, string> = {
 };
 
 /** One ticket: a status bar that says where it stands, its title and tags. */
+/** A group's pieces, done and not, with how many are done. */
+const Pieces = ({ ticket: t }: { ticket: Ticket }) => {
+  const showDone = useContext(ShowDone);
+  const done = t.subItems.filter((s) => !s.open).length;
+  return (
+    <div className={contentsStyles}>
+      <span className={contentsHeadStyles}>
+        {done} of {t.subItems.length} done
+      </span>
+      <span aria-hidden className={piecesBarStyles}>
+        <span
+          className={piecesFillStyles}
+          style={{ inlineSize: `${String((100 * done) / t.subItems.length)}%` }}
+        />
+      </span>
+      {t.subItems
+        .filter((s) => showDone || s.open)
+        .map((s) => (
+          <a
+            className={cx(contentStyles, s.open ? undefined : pieceDoneStyles)}
+            href={`https://github.com/cprussin/domicile/issues/${String(s.n)}`}
+            key={s.n}
+            title={s.title}
+          >
+            <span aria-hidden className={pieceMarkStyles}>
+              {s.open ? (s.status === "in progress" ? "▶" : "○") : "✓"}
+            </span>
+            <span>{s.title}</span>
+          </a>
+        ))}
+    </div>
+  );
+};
+
 export const TicketCard = ({
   ticket: t,
   next,
@@ -221,6 +283,15 @@ export const TicketCard = ({
       </a>
       <div className={tagsStyles}>
         <span className={numStyles}>#{t.n}</span>
+        {(t.prs ?? []).map((n) => (
+          <a
+            className={cx(tagStyles, prLinkStyles)}
+            href={`https://github.com/cprussin/domicile/pull/${String(n)}`}
+            key={`pr${String(n)}`}
+          >
+            PR #{n}
+          </a>
+        ))}
         {t.done ? undefined : (
           <>
             {t.p < 9 ? (
@@ -256,6 +327,7 @@ export const TicketCard = ({
           </>
         )}
       </div>
+      {isGroup(t) ? <Pieces ticket={t} /> : undefined}
       {contents.length > 0 ? (
         <div className={contentsStyles}>
           <span className={contentsHeadStyles}>
@@ -283,7 +355,13 @@ const graphStyles = css({
   gap: 7,
   gridTemplateColumns: "minmax(0, 1fr)",
   overflowX: "auto",
+  // Scroll only sideways, for a chain wider than the panel; the scrollbar
+  // sits thin along the panel's bottom edge.
+  overflowY: "hidden",
+  paddingBlockEnd: 1,
   position: "relative",
+  scrollbarColor: "{colors.border} transparent",
+  scrollbarWidth: "thin",
 });
 const svgStyles = css({
   insetBlockStart: 0,
@@ -313,9 +391,34 @@ const runStyles = css({
   gridTemplateColumns: "repeat(auto-fill, 15.25rem)",
   rowGap: 4,
 });
+const piecesBarStyles = css({
+  backgroundColor: "fillSubtle",
+  blockSize: 1,
+  borderRadius: "full",
+  display: "block",
+  overflow: "hidden",
+});
+const piecesFillStyles = css({
+  backgroundColor: "success",
+  blockSize: "100%",
+  display: "block",
+});
+const pieceMarkStyles = css({
+  color: "muted",
+  flexShrink: 0,
+  inlineSize: 3,
+  textAlign: "center",
+});
+const pieceDoneStyles = css({ color: "muted", textDecoration: "line-through" });
+const prLinkStyles = css({
+  _hover: { textDecoration: "underline" },
+  backgroundColor: soft("accent"),
+  color: "accent",
+});
 const emptyStyles = css({ color: "muted", fontSize: "sm", margin: 0 });
 
 const cardStyles = css({
+  alignContent: "start",
   backgroundColor: "card",
   border: "1px solid {colors.border}",
   borderRadius: "lg",

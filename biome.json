@@ -21,6 +21,7 @@
       "shells/**/*",
       "site/**/*",
       "tools/**/*",
+      "work/**/*",
       "package.json",
       "biome.json",
       "turbo.json",

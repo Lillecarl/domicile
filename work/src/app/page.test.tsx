@@ -3,12 +3,15 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import WorkPage, { metadata } from "./page";
 
-test("is its own canonical page", () => {
-  expect(metadata.alternates?.canonical).toBe("/work");
+test("is its own canonical page at the work host's root", () => {
+  expect(metadata.alternates?.canonical).toBe("/");
+  expect(String(metadata.metadataBase)).toBe(
+    "https://work.domicile-desktop.com/",
+  );
 });
 
 test("renders its heading before GitHub answers", () => {
   const html = renderToStaticMarkup(<WorkPage />);
-  expect(html).toContain("Work in progress");
+  expect(html).toContain("Domicile");
   expect(html).toContain("Loading from GitHub");
 });

@@ -11,7 +11,13 @@ export type Content = {
   state: "open" | "closed" | "merged";
   url: string;
 };
-export type SubItem = { n: number; title: string; open: boolean };
+export type SubItem = {
+  n: number;
+  title: string;
+  open: boolean;
+  /** The piece's pool status, when it is a pool item. */
+  status?: string;
+};
 
 export type Ticket = {
   n: number;
@@ -37,6 +43,8 @@ export type Ticket = {
   contents: Content[];
   /** What a ticket waiting on the maintainer needs from them, from its body's "Needs from the maintainer:" line. */
   ask?: string;
+  /** Open PRs that close it (the sync reads their "Closes #N"). */
+  prs?: number[];
   /** Drawn for a closed sub-issue, which the pool doesn't list. */
   done?: boolean;
 };
@@ -52,10 +60,16 @@ export type SignAsk = {
 };
 
 export type Pool = {
+  /** One command that signs every ready PR in `sign`, in merge order. */
+  signCmd?: string | null;
+  /** The data issue holding the rest of the items (pieces of split tickets). */
+  more?: number;
   synced: string;
   order: number[];
   items: Ticket[];
   sign?: SignAsk[];
+  /** Every PR to sign, in merge order (`sign` holds one combined entry for the old page). */
+  signs?: SignAsk[];
 };
 
 export const STATUSES = [
@@ -84,9 +98,21 @@ const IN_FLIGHT = new Set([
 ]);
 
 /** A ticket's status as drawn: a ready ticket with an open blocker is blocked. */
+/** A ticket split into pieces (sub-issues), each done or not; sagas are drawn as panels instead. */
+export const isGroup = (t: Ticket) =>
+  t.tracking && !t.saga && t.subItems.length > 0;
+
 export const statusOf = (t: Ticket): Status => {
   if (t.done) {
     return "done";
+  }
+  if (isGroup(t)) {
+    // A group is as far along as its pieces.
+    const done = t.subItems.filter((s) => !s.open).length;
+    return t.subItems.some((s) => s.open && s.status === "in progress") ||
+      done > 0
+      ? "in progress"
+      : "ready";
   }
   if (t.blocked && t.status === "ready") {
     return "blocked";

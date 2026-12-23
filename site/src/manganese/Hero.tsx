@@ -1,7 +1,7 @@
+import { CopyCommand } from "@domicile-desktop/site-kit/CopyCommand";
 import { css } from "../../styled-system/css";
 import { Hero as PageHero } from "../page/Hero";
 import { LinkButton } from "../page/LinkButton";
-import { CopyCommand } from "./CopyCommand";
 
 /** The manganese page's opening: what it is, and how to try it. */
 export const Hero = () => (

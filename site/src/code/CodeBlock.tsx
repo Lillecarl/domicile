@@ -1,5 +1,5 @@
+import { CopyButton } from "@domicile-desktop/site-kit/CopyButton";
 import { css, cva, cx } from "../../styled-system/css";
-import { CopyButton } from "./CopyButton";
 import { HighlightedLines } from "./HighlightedLines";
 import type { Language } from "./highlight";
 

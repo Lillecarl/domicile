@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 
 import { css } from "../../styled-system/css";
 import { flex } from "../../styled-system/patterns";
+import { WORK_URL } from "../work/hosts";
 import { COMMUNITY, CommunityIcon } from "./community";
 
 type Props = {
@@ -12,7 +13,7 @@ type Props = {
 
 /** Every page's policies, which Google's sign-in review looks for, and what's being built. */
 const POLICIES = [
-  { href: "/work", label: "Work in progress" },
+  { href: WORK_URL, label: "Work in progress" },
   { href: "/privacy", label: "Privacy" },
   { href: "/terms", label: "Terms" },
 ];

@@ -1,0 +1,39 @@
+{
+  "dependencies": {
+    "@domicile-desktop/sdk-component-library": "workspace:*",
+    "@domicile-desktop/site-kit": "workspace:*",
+    "next": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:"
+  },
+  "description": "work.domicile-desktop.com: what's being built in Domicile and the stable checklist, live from GitHub.",
+  "devDependencies": {
+    "@cprussin/tsconfig": "catalog:",
+    "@domicile-desktop/test-support": "workspace:*",
+    "@pandacss/dev": "catalog:",
+    "@types/bun": "catalog:",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "postcss": "catalog:",
+    "typescript": "catalog:"
+  },
+  "engines": {
+    "bun": ">=1.4.2"
+  },
+  "license": "MIT",
+  "name": "@domicile-desktop/work-site",
+  "policy": {
+    "layer": "app"
+  },
+  "private": true,
+  "scripts": {
+    "build:next": "next build",
+    "prepare": "panda codegen --log-level silent",
+    "start:dev": "next dev",
+    "test:types": "tsc --noEmit",
+    "test:unit": "bun test"
+  },
+  "type": "module",
+  "version": "0.0.0"
+}

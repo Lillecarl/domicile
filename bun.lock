@@ -1880,6 +1880,7 @@
         "@domicile-desktop/sdk": "workspace:*",
         "@domicile-desktop/sdk-component-library": "workspace:*",
         "@domicile-desktop/sdk-react": "workspace:*",
+        "@domicile-desktop/site-kit": "workspace:*",
         "@phosphor-icons/react": "catalog:",
         "@tailwindcss/browser": "catalog:",
         "@vercel/analytics": "catalog:",
@@ -1906,6 +1907,28 @@
         "@types/react": "catalog:",
         "@types/react-dom": "catalog:",
         "postcss": "catalog:",
+        "typescript": "catalog:",
+      },
+    },
+    "site/kit": {
+      "name": "@domicile-desktop/site-kit",
+      "version": "0.0.0",
+      "dependencies": {
+        "@domicile-desktop/sdk-component-library": "workspace:*",
+        "next": "catalog:",
+        "react": "catalog:",
+        "react-dom": "catalog:",
+      },
+      "devDependencies": {
+        "@cprussin/tsconfig": "catalog:",
+        "@domicile-desktop/test-support": "workspace:*",
+        "@pandacss/dev": "catalog:",
+        "@testing-library/react": "catalog:",
+        "@testing-library/user-event": "catalog:",
+        "@types/bun": "catalog:",
+        "@types/node": "catalog:",
+        "@types/react": "catalog:",
+        "@types/react-dom": "catalog:",
         "typescript": "catalog:",
       },
     },
@@ -2174,6 +2197,28 @@
       },
       "peerDependencies": {
         "react": "catalog:",
+      },
+    },
+    "work": {
+      "name": "@domicile-desktop/work-site",
+      "version": "0.0.0",
+      "dependencies": {
+        "@domicile-desktop/sdk-component-library": "workspace:*",
+        "@domicile-desktop/site-kit": "workspace:*",
+        "next": "catalog:",
+        "react": "catalog:",
+        "react-dom": "catalog:",
+      },
+      "devDependencies": {
+        "@cprussin/tsconfig": "catalog:",
+        "@domicile-desktop/test-support": "workspace:*",
+        "@pandacss/dev": "catalog:",
+        "@types/bun": "catalog:",
+        "@types/node": "catalog:",
+        "@types/react": "catalog:",
+        "@types/react-dom": "catalog:",
+        "postcss": "catalog:",
+        "typescript": "catalog:",
       },
     },
   },
@@ -2550,6 +2595,8 @@
 
     "@domicile-desktop/site": ["@domicile-desktop/site@workspace:site"],
 
+    "@domicile-desktop/site-kit": ["@domicile-desktop/site-kit@workspace:site/kit"],
+
     "@domicile-desktop/system-apps": ["@domicile-desktop/system-apps@workspace:platform/system/installed-apps"],
 
     "@domicile-desktop/system-audio": ["@domicile-desktop/system-audio@workspace:platform/system/audio"],
@@ -2595,6 +2642,8 @@
     "@domicile-desktop/test-spelling": ["@domicile-desktop/test-spelling@workspace:tools/testing/spelling"],
 
     "@domicile-desktop/test-support": ["@domicile-desktop/test-support@workspace:tools/testing/support"],
+
+    "@domicile-desktop/work-site": ["@domicile-desktop/work-site@workspace:work"],
 
     "@domicile-desktop/xdg": ["@domicile-desktop/xdg@workspace:platform/system/xdg"],
 

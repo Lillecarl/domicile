@@ -4,6 +4,7 @@
     "@domicile-desktop/sdk": "workspace:*",
     "@domicile-desktop/sdk-component-library": "workspace:*",
     "@domicile-desktop/sdk-react": "workspace:*",
+    "@domicile-desktop/site-kit": "workspace:*",
     "@phosphor-icons/react": "catalog:",
     "@tailwindcss/browser": "catalog:",
     "@vercel/analytics": "catalog:",

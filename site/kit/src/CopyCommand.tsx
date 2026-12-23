@@ -2,7 +2,7 @@
 
 import { css } from "../../styled-system/css";
 import { hstack } from "../../styled-system/patterns";
-import { CopyButton } from "../code/CopyButton";
+import { CopyButton } from "./CopyButton";
 
 /**
  * A shell command with a button that copies it. A `message`, such as a prompt

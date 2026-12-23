@@ -117,9 +117,8 @@ then run **Site** (`site.yml`) with its main commit(s):
 
 Pick only commits that describe what is released.
 
-One exception: **Work in progress** (`/work`) always shows main. Vercel builds
-`main` when it changes the site and serves it at work.domicile-desktop.com,
-which shows only `/work`; the site sends `/work` there (`site/src/work/hosts.ts`).
+**Work in progress** (work.domicile-desktop.com) is its own app, `work/`, with
+its own Vercel project, released from `main`; the site only links to it.
 
 ## Protection
 

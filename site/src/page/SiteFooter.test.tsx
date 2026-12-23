@@ -17,5 +17,5 @@ test("every footer links both chats", () => {
 
 test("every footer links the work in progress", () => {
   const html = renderToStaticMarkup(<SiteFooter links={[]}>Hi</SiteFooter>);
-  expect(html).toContain('href="/work"');
+  expect(html).toContain('href="https://work.domicile-desktop.com/"');
 });

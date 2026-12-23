@@ -220,6 +220,25 @@ expect "a branch that doesn't merge cleanly into main fails" \
   '{"description":"Does not merge cleanly into main: merge main into it","state":"failure"}' \
   "$(base="$conflicted" gate "$stale" '[[]]')"
 
+# What a file says as a package.json is new when it becomes one, or a shell's.
+branch renamed
+mkdir -p pkg
+echo '{"name":"x","scripts":{"build":"true"},"domicile":{"origins":["https://a.example"]}}' > pkg/notes.json
+notes="$(commit "notes no tool reads")"
+git mv pkg/notes.json pkg/package.json
+manifest="$(commit "now a manifest")"
+held_from() { # base head
+  bun "$ROOT/src/findings.ts" --checkout "$ROOT/../.." --base "$1" --head "$2" \
+    | jq -r '[.held[].subject] | join(" ")'
+}
+expect "a file renamed to package.json is held for its scripts and origins" \
+  '["scripts","bin","directories"] {"origins":["\"https://a.example\""]}' \
+  "$(held_from "$notes" "$manifest")"
+mkdir -p other && git mv pkg/package.json other/package.json
+elsewhere="$(commit "another shell's manifest")"
+expect "one moved to another directory is held for its origins" \
+  '{"origins":["\"https://a.example\""]}' "$(held_from "$manifest" "$elsewhere")"
+
 mv "$WORK/keys.asc" "$WORK/gone.asc"
 gate "$ci" "$comments" > /dev/null 2>&1
 expect "every key source down fails the gate" "1" "$?"

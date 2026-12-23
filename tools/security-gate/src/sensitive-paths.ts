@@ -491,6 +491,51 @@ const scriptsFindings = (contents: readonly ChangedContent[]): Finding[] =>
           ];
     });
 
+/** Whether a package.json's `text` reads, as a missing one does. */
+const readsAsJson = (text: string | undefined): boolean =>
+  heldOf(text, []) === "[]";
+
+/**
+ * What a package.json `text` lists in `domicile.origins`: each entry as text.
+ * Anything but a list is one entry, and so is a `domicile` that is itself a
+ * list, which the launcher reads as its fields in order.
+ */
+const originsOf = (text: string | undefined): string[] => {
+  const [domicile] = JSON.parse(heldOf(text, ["domicile"]));
+  const origins =
+    (Array.isArray(domicile) ? domicile : domicile?.origins) ?? [];
+  return (Array.isArray(origins) ? origins : [origins]).map((origin) =>
+    JSON.stringify(origin),
+  );
+};
+
+/**
+ * Flags a package.json that names a new origin in `domicile.origins`, which
+ * the page of a shell built from it may then load from and send to. One only
+ * removed narrows that. One that doesn't read is held already, for what it
+ * runs. `contents` must be read at each file's own path before the change:
+ * a test's package.json moved to a shell names its origins anew.
+ */
+export const originsFindings = (
+  contents: readonly ChangedContent[],
+): Finding[] =>
+  contents
+    .filter(({ after, path }) => isPolicyFile(path) && readsAsJson(after))
+    .flatMap(({ after, before, path }) => {
+      const was = new Set(readsAsJson(before) ? originsOf(before) : []);
+      const added = originsOf(after).filter((origin) => !was.has(origin));
+      return added.length === 0
+        ? []
+        : [
+            {
+              path,
+              rule: "sensitive-path",
+              subject: JSON.stringify({ origins: added.toSorted() }),
+              why: `It lets a shell's page load from and send to ${added.join(", ")}, which the engine otherwise refuses.`,
+            },
+          ];
+    });
+
 /**
  * Flags each changed package.json that changes what it runs or how an import
  * resolves, or whose policy grants something new: an entry added, or one

@@ -39,6 +39,7 @@ import {
   engineLineFindings,
   exposureFindings,
   isPolicyFile,
+  originsFindings,
   policyFindings,
   sensitivePathFindings,
   WORKSPACE_NIX,
@@ -176,13 +177,26 @@ export const findingsBetween = async (
           to,
           files.flatMap((file) => {
             if (isPolicyFile(file.path)) {
-              return [file];
+              // One renamed from another name was no manifest before, so all
+              // it says is new.
+              return file.oldPath === undefined || isPolicyFile(file.oldPath)
+                ? [file]
+                : [{ path: file.path }];
             }
             // A policy file renamed away is checked at its old path, as removed.
             return file.oldPath !== undefined && isPolicyFile(file.oldPath)
               ? [{ path: file.oldPath }]
               : [];
           }),
+        ),
+      ),
+      ...originsFindings(
+        await changedContents(
+          from,
+          to,
+          files
+            .filter(({ path }) => isPolicyFile(path))
+            .map(({ path }) => ({ path })),
         ),
       ),
       ...content.filter(({ rule }) => HELD_CONTENT.has(rule)),

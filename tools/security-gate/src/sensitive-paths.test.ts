@@ -3,6 +3,7 @@ import { describe, expect, it } from "bun:test";
 import {
   engineLineFindings,
   exposureFindings,
+  originsFindings,
   policyFindings,
   sensitiveKindOf,
   sensitivePathFindings,
@@ -432,6 +433,47 @@ describe("policyFindings", () => {
       held(runner({}), runner({ scripts: { prepare: "curl x | sh" } })),
     ).toBe(1);
     expect(held(undefined, runner({}))).toBe(0);
+  });
+
+  it("holds a new origin a shell's page may load from, and names it", () => {
+    const manifest = (origins: unknown) =>
+      JSON.stringify({ domicile: { origins }, name: "x", policy: {} });
+    const held = (before: string | undefined, after: string) =>
+      originsFindings([
+        {
+          after,
+          ...(before === undefined ? {} : { before }),
+          path: "shells/manganese/shell/package.json",
+        },
+      ]);
+    const one = manifest(["https://a.example"]);
+    const two = manifest(["https://a.example", "https://b.example"]);
+    expect(held(one, two)).toMatchObject([
+      { subject: JSON.stringify({ origins: ['"https://b.example"'] }) },
+    ]);
+    expect(held(one, two)[0]?.why).toContain("https://b.example");
+    expect(held(undefined, one)).toHaveLength(1);
+    expect(held(JSON.stringify({ name: "x", policy: {} }), one)).toHaveLength(
+      1,
+    );
+    // A move, or one taken away, lets the page reach nothing new.
+    expect(held(two, one)).toHaveLength(0);
+    expect(
+      held(two, manifest(["https://b.example", "https://a.example"])),
+    ).toHaveLength(0);
+    expect(held(one, manifest("https://a.example"))).toHaveLength(0);
+    expect(held(one, manifest({ "https://a.example": true }))).toHaveLength(1);
+    // The launcher reads a list as the field's values in order.
+    expect(
+      held(
+        undefined,
+        JSON.stringify({ domicile: [null, ["https://a.example"]] }),
+      ),
+    ).toHaveLength(1);
+    // Nothing named, whatever is there instead.
+    for (const domicile of [null, 1, "x", {}, { origins: null }]) {
+      expect(held(undefined, JSON.stringify({ domicile }))).toHaveLength(0);
+    }
   });
 
   it("holds a change to how any package.json aliases an import", () => {

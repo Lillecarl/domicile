@@ -16,6 +16,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use domicile_protocol::{Inhibited, Inhibition, PortalKind};
 use tracing::{debug, warn};
+use zbus::message::Header;
 use zbus::object_server::{ObjectServer, SignalEmitter};
 use zbus::{OwnedObjectPath, OwnedVariant, Variant};
 
@@ -42,6 +43,9 @@ pub struct Inhibitors {
     /// it.
     idle: Mutex<Vec<(OwnedObjectPath, String)>>,
     hold_idle: OnceLock<Box<dyn Fn(Vec<String>) + Send + Sync>>,
+    /// Every inhibitor's handle, and the bus name of the frontend that asked
+    /// for it: `None` off a bus, as in tests.
+    asked_by: Mutex<Vec<(OwnedObjectPath, Option<String>)>>,
     /// Sessions that hear `StateChanged`.
     monitors: Mutex<Vec<OwnedObjectPath>>,
 }
@@ -93,6 +97,7 @@ impl Inhibit {
         &self,
         #[zbus(object_server)] server: &ObjectServer,
         #[zbus(connection)] connection: &zbus::Connection,
+        #[zbus(header)] header: Header<'_>,
         handle: OwnedObjectPath,
         app_id: String,
         window: String,
@@ -118,6 +123,12 @@ impl Inhibit {
             listed,
             idle,
         };
+        let asker = header.sender().map(ToString::to_string);
+        self.inhibitors
+            .asked_by
+            .lock()
+            .unwrap()
+            .push((handle.clone(), asker));
         server.at(&handle, held).await?;
         Ok(())
     }
@@ -194,6 +205,37 @@ pub fn screensaver(
     Ok(())
 }
 
+/// Let go of every inhibitor `frontend`, a unique bus name, asked for.
+///
+/// Only the frontend that asked closes an inhibitor, so one that left the bus
+/// would hold it for good.
+pub fn frontend_gone(
+    server: &ObjectServer,
+    inhibitors: &Inhibitors,
+    frontend: &str,
+) -> zbus::Result<()> {
+    let left: Vec<OwnedObjectPath> = inhibitors
+        .asked_by
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|(_, asker)| asker.as_deref() == Some(frontend))
+        .map(|(handle, _)| handle.clone())
+        .collect();
+    for handle in left {
+        zbus::block_on(async {
+            let held = match server.interface::<_, Held>(&handle).await {
+                // Closed since it was listed, with the rest still to let go.
+                Err(zbus::Error::InterfaceNotFound) => return Ok(()),
+                held => held?,
+            };
+            let held = held.get().await;
+            held.let_go(server, &handle).await
+        })?;
+    }
+    Ok(())
+}
+
 /// What `flags` asks a shell to show, or `None` for idle alone.
 fn inhibition(flags: u32, reason: Option<String>) -> Option<Inhibition> {
     let what: Vec<Inhibited> = LISTED
@@ -257,6 +299,25 @@ struct Held {
     idle: bool,
 }
 
+impl Held {
+    /// End the inhibitor held under `handle`.
+    async fn let_go(&self, server: &ObjectServer, handle: &OwnedObjectPath) -> zbus::Result<()> {
+        if let Some(id) = self.listed {
+            self.queue.withdraw(id);
+        }
+        if self.idle {
+            self.inhibitors.idle_released(handle);
+        }
+        self.inhibitors
+            .asked_by
+            .lock()
+            .unwrap()
+            .retain(|(held, _)| held != handle);
+        server.remove::<Held, _>(handle).await?;
+        Ok(())
+    }
+}
+
 #[zbus::interface(name = "org.freedesktop.impl.portal.Request")]
 impl Held {
     async fn close(
@@ -264,14 +325,8 @@ impl Held {
         #[zbus(object_server)] server: &ObjectServer,
         #[zbus(signal_emitter)] emitter: SignalEmitter<'_>,
     ) -> zbus::fdo::Result<()> {
-        if let Some(id) = self.listed {
-            self.queue.withdraw(id);
-        }
-        if self.idle {
-            self.inhibitors
-                .idle_released(&emitter.path().to_owned().into());
-        }
-        server.remove::<Held, _>(emitter.path()).await?;
+        self.let_go(server, &emitter.path().to_owned().into())
+            .await?;
         Ok(())
     }
 }
@@ -314,6 +369,34 @@ mod tests {
                 vec![],
             ]
         );
+    }
+
+    #[test]
+    fn an_inhibitor_closed_as_its_frontend_goes_does_not_keep_the_others() {
+        let (server, _client) = domicile_portal::testing::connected(|builder| builder);
+        let (queue, _published) = domicile_portal::testing::listened_queue();
+        let inhibitors = Arc::new(Inhibitors::default());
+        let closed = OwnedObjectPath::try_from("/request/1_7/closed").expect("a path");
+        let open = OwnedObjectPath::try_from("/request/1_7/open").expect("a path");
+        for handle in [&closed, &open] {
+            inhibitors
+                .asked_by
+                .lock()
+                .unwrap()
+                .push((handle.clone(), Some(":1.5".into())));
+        }
+        inhibitors.idle_held(open.clone(), "mpv".into());
+        let held = Held {
+            queue,
+            inhibitors: Arc::clone(&inhibitors),
+            listed: None,
+            idle: true,
+        };
+        zbus::block_on(server.object_server().at(&open, held)).expect("served");
+
+        frontend_gone(server.object_server(), &inhibitors, ":1.5").expect("let go of");
+
+        assert!(inhibitors.idle.lock().unwrap().is_empty());
     }
 
     #[test]

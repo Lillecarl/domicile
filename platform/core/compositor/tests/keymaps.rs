@@ -37,6 +37,17 @@ const THREE_KEYMAPS: &str = r#"
 }
 "#;
 
+/// Dvorak, then a keymap xkb cannot compile: no rules file has this name.
+const A_KEYMAP_XKB_REFUSES: &str = r#"
+{
+  "output": { "displays": [{ "name": "left", "size": [1920, 1080] }] },
+  "input": { "keyboard": { "keymaps": [
+    { "name": "dvorak", "xkb_variant": "dvorak" },
+    { "name": "broken", "xkb_rules": "no-such-rules" }
+  ] } }
+}
+"#;
+
 /// A keyboard with no `keymaps`.
 const ONE_KEYMAP: &str = r#"
 {
@@ -189,6 +200,20 @@ fn a_reload_that_drops_the_active_keymap_goes_back_to_the_first() {
         heard_list(&mut chrome, 1),
         (vec!["dvorak".into()], "dvorak".into())
     );
+}
+
+/// A refused reload keeps the keymaps the desktop had, so switching picks one
+/// of those, which the config no longer names.
+#[test]
+fn a_reload_xkb_refuses_leaves_the_old_keymaps_to_switch_to() {
+    let compositor = Compositor::started_with(TWO_KEYMAPS);
+    let mut chrome = compositor.chrome();
+    listen(&mut chrome, 1);
+
+    compositor.reconfigure(A_KEYMAP_XKB_REFUSES);
+    compositor.wait_for_log("keeping the keymap the desktop is typing on");
+
+    assert_eq!(heard_after_next(&mut chrome), "us");
 }
 
 /// Listen for the keymaps under `id`, and return the names in the first

@@ -19,7 +19,8 @@ input, and locks the desktop after `idle.lock_after_seconds`
   so the shell draws its lock screen on every monitor first. A monitor the
   page is mirrored to can show its last frame when it lights again, and that
   frame must not be the unlocked desktop.
-- Releasing the last inhibitor after either timeout acts at once.
+- Releasing the last inhibitor after either timeout acts at once. After the
+  lock timeout it locks at once, and blanking waits its second.
 - **The engine reports all of its input** (`activity`). Only input to a
   client's window is forwarded, so without it a key typed into a browser
   window or the shell's page would not reset the clock, and the desk would
@@ -139,7 +140,7 @@ pause media at two minutes and dim before the screens blank.
 - an inhibitor taken while blanked relights the screens, with the same `ComeBack` edge
   as a keystroke;
 - when the last inhibitor goes away after the timeout has passed, the screens
-  blank at once.
+  blank at once, or a second after the desktop [locks](#two-clocks).
 
 An inhibitor holds only while its surface is a toplevel window
 (`crate::idle::holds`):
@@ -160,7 +161,8 @@ An inhibitor holds only while its surface is a toplevel window
 
 The Inhibit portal's idle flag (`8`) blocks blanking the same way while the
 application holds it. It names no surface, so it holds with no window showing
-(`Idle::held_by_applications`).
+(`Idle::held_by_applications`). It ends when xdg-desktop-portal closes it or
+leaves the bus.
 
 The compositor also serves `org.freedesktop.ScreenSaver` (`crate::screen_saver`):
 
@@ -249,8 +251,11 @@ monitor off at once. `SystemRequest::SleepDisplays` carries both.
 
 `sleep-displays <name>` turns one monitor off and leaves the rest lit.
 
-- **It sleeps through input.** Only a wake that names it, or names none,
-  lights it (`crate::display_sleep::DisplaySleep::sleeping`).
+- **It sleeps through input while another monitor is lit.** Only a wake that
+  names it, or names none, lights it
+  (`crate::display_sleep::DisplaySleep::sleeping`).
+- **With every monitor asleep by name, input lights them all**, a second after
+  the last was put to sleep. Unplugging the one still lit gets there too.
 - **It keeps its place.** `crate::display_sleep::asleep_in` sends it dark
   with its `desk`. The engine keeps a dark connector with a desk on the desk
   page (`DeskPlace::lit`), so its windows and workspace stay, and the shell's

@@ -1348,7 +1348,7 @@ fn an_override_with_no_matching_profile_makes_one_of_every_monitor() {
 }
 
 #[test]
-fn an_override_for_an_unplugged_monitor_waits_and_turning_every_one_off_is_refused() {
+fn an_override_for_an_unplugged_monitor_waits() {
     let config = Config::parse(ONE_DESK).expect("the config should parse");
     let monitors = [connected(LAPTOP, PANEL_MODE), connected(CENTER, DESK_MODE)];
     let unplugged = config
@@ -1366,16 +1366,43 @@ fn an_override_for_an_unplugged_monitor_waits_and_turning_every_one_off_is_refus
         unplugged.layout(&monitors).unwrap(),
         config.output.layout(&monitors).unwrap()
     );
+}
 
-    let off = |display: &str| DisplayOverride {
-        display: display.to_string(),
+/// A docked laptop's panel turned off lights when the dock goes.
+#[test]
+fn the_only_monitor_plugged_in_is_lit_though_an_override_turns_it_off() {
+    let config = Config::parse(ONE_DESK).expect("the config should parse");
+    let off = [DisplayOverride {
+        display: LAPTOP.to_string(),
         enabled: Some(false),
+        scale: Some(2.0),
         ..DisplayOverride::default()
+    }];
+    let lit = |monitors: &[Connected]| -> Vec<(String, f64)> {
+        config
+            .output
+            .overridden(monitors, &off)
+            .expect("the change should apply")
+            .layout(monitors)
+            .expect("representable")
+            .expect("a profile matches")
+            .placed()
+            .map(|placed| (placed.name.clone(), placed.scale))
+            .collect()
     };
-    assert!(config
-        .output
-        .overridden(&monitors, &[off(LAPTOP), off(CENTER)])
-        .is_err());
+    let laptop = connected(LAPTOP, PANEL_MODE);
+    let center = connected(CENTER, DESK_MODE);
+
+    assert_eq!(
+        lit(std::slice::from_ref(&laptop)),
+        [(LAPTOP.to_string(), 2.0)],
+        "the rest of the change still applies"
+    );
+    let docked: Vec<String> = lit(&[laptop, center])
+        .into_iter()
+        .map(|(name, _)| name)
+        .collect();
+    assert_eq!(docked, [CENTER], "and it is off again once docked");
 }
 
 #[test]

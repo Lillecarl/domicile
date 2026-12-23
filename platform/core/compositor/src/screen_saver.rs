@@ -109,6 +109,14 @@ impl Shared {
     fn changed(&self, holds: &Holds, change: Change) {
         (self.tell)(holds.holds(), change);
     }
+
+    /// Ends what the application `sender`, which left the bus, held.
+    fn let_go_of(&self, sender: &str) {
+        let mut holds = self.holds.lock().unwrap();
+        if holds.gone(sender) {
+            self.changed(&holds, Change::Gone);
+        }
+    }
 }
 
 /// Serves the screen saver, calling `tell` with every hold each time one
@@ -162,10 +170,7 @@ fn answer(shared: &Arc<Shared>, in_a_window: bool) -> zbus::Result<()> {
     let (told, gone) = channel::<String>();
     listen(left, told);
     for name in gone {
-        let mut holds = shared.holds.lock().unwrap();
-        if holds.gone(&name) {
-            shared.changed(&holds, Change::Gone);
-        }
+        shared.let_go_of(&name);
     }
     Ok(())
 }
@@ -204,13 +209,11 @@ impl ScreenSaver {
             .sender()
             .ok_or_else(|| zbus::fdo::Error::Failed("no sender".into()))?
             .to_owned();
-        let pid = match zbus::fdo::DBusProxy::new(connection).await {
-            Ok(bus) => bus
-                .get_connection_unix_process_id(sender.clone().into())
-                .await
-                .ok(),
-            Err(_) => None,
-        };
+        let bus = zbus::fdo::DBusProxy::new(connection).await?;
+        let pid = bus
+            .get_connection_unix_process_id(sender.clone().into())
+            .await
+            .ok();
         let app = if application.is_empty() {
             pid.and_then(|pid| std::fs::read_to_string(format!("/proc/{pid}/comm")).ok())
                 .map(|comm| comm.trim().to_string())
@@ -219,9 +222,17 @@ impl ScreenSaver {
             application
         };
         debug!(%app, %reason, "an application asked to keep the screens on");
-        let mut holds = self.shared.holds.lock().unwrap();
-        let cookie = holds.inhibit(sender.to_string(), Hold { app, pid });
-        self.shared.changed(&holds, Change::Asked);
+        let cookie = {
+            let mut holds = self.shared.holds.lock().unwrap();
+            let cookie = holds.inhibit(sender.to_string(), Hold { app, pid });
+            self.shared.changed(&holds, Change::Asked);
+            cookie
+        };
+        // `answer` hears an application leave, but one that left before the
+        // hold was listed had none to drop.
+        if !bus.name_has_owner(sender.clone().into()).await? {
+            self.shared.let_go_of(&sender);
+        }
         Ok(cookie)
     }
 

@@ -218,7 +218,7 @@ use domicile_config::{ConfigError, ConfigStore, Written};
 use domicile_eis::barriers::Zone;
 use domicile_host::clipboard::History;
 use domicile_host::keymaps::Listed;
-use domicile_host::priority;
+use domicile_host::{open_files, priority};
 use domicile_launch::arguments::arguments;
 use domicile_launch::handshake::{silence, Handshake, WAIT_FOR_A_PAGE};
 use domicile_launch::session::{publish, Session};
@@ -349,6 +349,9 @@ struct DomicileCompositor {
     /// A half-written save still parses. The watcher thread's coalescing
     /// handles that.
     config: ConfigStore,
+    /// The keymaps the desktop can type on, which `hub.keymaps` lists: the
+    /// config's, or the last ones xkb compiled when it refused the config's.
+    keymaps: Vec<domicile_config::Keymap>,
     /// The outputs' layout, and whether the config or the chrome controls it.
     screens: Screens,
     /// The engine's last report of the monitors. Empty until it sends one.
@@ -700,6 +703,8 @@ fn start_logging() -> Result<LogFilter, Box<dyn std::error::Error>> {
 
 fn run() -> Result<(), Box<dyn std::error::Error>> {
     let log_filter = start_logging()?;
+    // Before any client connects or any process starts.
+    open_files::raise()?;
 
     // Read before any thread is raised, so the processes the desktop starts
     // run at the priority it was started at.
@@ -1320,6 +1325,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         seat,
         outputs,
         config: ConfigStore::new(written),
+        keymaps,
         engine_displays: Vec::new(),
         display_overrides: Vec::new(),
         virtual_displays: Vec::new(),

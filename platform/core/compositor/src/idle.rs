@@ -213,15 +213,20 @@ impl<S: StillThere + PartialEq> Idle<S> {
     /// last one after the timeout locks at once. Called after every client
     /// dispatch, so it lists the desktop only once the timeout has passed.
     pub fn lock_due(&mut self, now: Instant, on_the_desktop: impl FnOnce() -> Vec<S>) -> bool {
-        let due = self.locked_at.is_none()
-            && self
-                .lock_after
-                .is_some_and(|lock_after| now.duration_since(self.stirred_at) >= lock_after)
-            && !self.held(&on_the_desktop());
+        let due = self.lock_to_come(now) && !self.held(&on_the_desktop());
         if due {
             self.locked_at = Some(now);
         }
         due
+    }
+
+    /// Whether the lock timeout has passed and [`Idle::lock_due`] has not
+    /// fired since the last input.
+    fn lock_to_come(&self, now: Instant) -> bool {
+        self.locked_at.is_none()
+            && self
+                .lock_after
+                .is_some_and(|lock_after| now.duration_since(self.stirred_at) >= lock_after)
     }
 
     /// Adds an inhibitor. `Some` only when this lights a dark desktop.
@@ -236,7 +241,7 @@ impl<S: StillThere + PartialEq> Idle<S> {
     }
 
     /// Removes one inhibitor on `inhibitor`'s surface. `Some` only when this
-    /// darkens the desktop.
+    /// darkens the desktop, which a lock to come puts off. See [`Idle::due`].
     ///
     /// An unknown inhibitor (taken while no timeout was set) changes nothing.
     pub fn uninhibited_by(
@@ -355,10 +360,19 @@ impl<S: StillThere + PartialEq> Idle<S> {
     /// timer. So an inhibitor added while dark relights at once, and removing
     /// the last one after the timeout darkens at once. See
     /// [`holds`].
+    ///
+    /// A lit desktop whose lock is due stays lit until [`Idle::lock_due`]
+    /// fires, so the lock screen is drawn first. A dark one stays dark through
+    /// its lock.
     fn due(&self, now: Instant, on_the_desktop: &[S]) -> Stage {
-        match self.darkens_at() {
-            Some(at) if now >= at && !self.held(on_the_desktop) => Stage::Dark,
-            _ => Stage::Lit,
+        let timed_out = match self.stage {
+            Stage::Dark => true,
+            Stage::Lit => !self.lock_to_come(now) && self.darkens_at().is_some_and(|at| now >= at),
+        };
+        if timed_out && !self.held(on_the_desktop) {
+            Stage::Dark
+        } else {
+            Stage::Lit
         }
     }
 
@@ -825,6 +839,46 @@ mod tests {
 
         idle.uninhibited_by(&film, start + AFTER * 2, &showing(1));
         assert!(idle.lock_due(start + AFTER * 2, || showing(1).to_vec()));
+    }
+
+    #[test]
+    fn a_film_ending_after_both_timeouts_locks_before_the_screens_go_dark() {
+        // The lock screen must be drawn before the monitors go off, as when
+        // the timer locks.
+        let start = Instant::now();
+        let mut idle = locking_desk(Some(AFTER), AFTER * 2, start);
+        let film = Inhibitor::on(1);
+        idle.inhibited_by(film.clone(), start, &showing(1));
+
+        let ended = start + AFTER * 3;
+        assert_eq!(idle.uninhibited_by(&film, ended, &showing(1)), None);
+        assert!(idle.lock_due(ended, || showing(1).to_vec()));
+        assert_eq!(idle.next_check(ended), LOCK_SCREEN_DRAWS_WITHIN);
+        assert_eq!(
+            idle.elapsed(ended + LOCK_SCREEN_DRAWS_WITHIN, &showing(1)),
+            Some(Blanking::GoDark)
+        );
+    }
+
+    #[test]
+    fn a_dark_desktop_stays_dark_as_it_locks() {
+        // A window closing settles the screens before and after the lock.
+        let start = Instant::now();
+        let lock_after = AFTER * 2;
+        let mut idle = locking_desk(Some(AFTER), lock_after, start);
+        idle.elapsed(start + AFTER, SHOWING_NOTHING);
+
+        let locks = start + lock_after;
+        assert_eq!(
+            idle.held_by_applications(false, locks, SHOWING_NOTHING),
+            None
+        );
+        assert!(idle.lock_due(locks, || SHOWING_NOTHING.to_vec()));
+        assert_eq!(
+            idle.held_by_applications(false, locks, SHOWING_NOTHING),
+            None
+        );
+        assert!(idle.dark());
     }
 
     #[test]

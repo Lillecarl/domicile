@@ -54,6 +54,7 @@ use crate::idle_watches::{IdleWatches, Mark};
 use crate::keymaps::Keymaps;
 use crate::links::Links;
 use crate::lock_screen_readouts::is_a_readout;
+use crate::open_files;
 use crate::priority;
 use crate::screen_keyboard::{self, Claim, ScreenKeyboard, Type, Typed};
 use crate::sessions;
@@ -944,6 +945,7 @@ impl System {
                 // a prompt on the compositor's tty can't stop the compositor.
                 sessions::in_its_own_session(&mut command);
                 priority::starting_at(&mut command, system.nice);
+                open_files::as_started_with(&mut command);
                 Ok(system.spawned(id, command.spawn()?)?)
             }),
             SystemRequest::DbusCall {

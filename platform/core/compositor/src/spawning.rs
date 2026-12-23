@@ -12,7 +12,7 @@ use std::os::fd::AsFd as _;
 use tracing::{debug, warn};
 
 use domicile_host::system::Environment;
-use domicile_host::{priority, sessions};
+use domicile_host::{open_files, priority, sessions};
 use domicile_xdg::desk_terminal;
 
 use crate::grepped;
@@ -181,6 +181,8 @@ fn is_executable(file: &Path) -> bool {
 ///   [`without_the_engine`].
 /// - It starts at nice value `nice`, not the raised Wayland thread's; see
 ///   [`thread_priority`].
+/// - It starts with the limit on open files the compositor started with; see
+///   [`open_files`].
 /// - It leads its own session with `/dev/null` for stdin, so it can't read
 ///   the compositor's tty or stop the compositor by prompting there; see
 ///   [`sessions`].
@@ -233,6 +235,7 @@ pub fn client_command(
     // Away from the compositor's tty; see `domicile_host::sessions`.
     sessions::in_its_own_session(&mut child).stdin(Stdio::null());
     priority::starting_at(&mut child, nice);
+    open_files::as_started_with(&mut child);
     Some(child)
 }
 

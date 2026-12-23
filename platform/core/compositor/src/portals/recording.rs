@@ -10,7 +10,7 @@ use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::Arc;
 use std::thread;
 
-use domicile_host::sessions;
+use domicile_host::{open_files, sessions};
 use domicile_portal_screencast::recording::{Encoder, Recorded, Recorder, StartRecorder};
 use tracing::debug;
 
@@ -107,6 +107,7 @@ fn recorder() -> Result<(PathBuf, Command), String> {
     let mut command = Command::new(&binary);
     // Away from the compositor's tty; see `domicile_host::sessions`.
     sessions::in_its_own_session(&mut command);
+    open_files::as_started_with(&mut command);
     Ok((binary, command))
 }
 

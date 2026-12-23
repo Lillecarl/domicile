@@ -11,7 +11,7 @@ use std::sync::mpsc;
 use domicile_config::{ConfigError, DisplayOverride, OutputConfig};
 use domicile_protocol::DisplayChange;
 
-use crate::screens::{every_display, overridden};
+use crate::screens::{every_display, name_of, overridden, Screens};
 use crate::DomicileCompositor;
 
 /// Where the Wayland thread tells a chrome connection thread whether a
@@ -93,6 +93,17 @@ pub fn changed(
     overrides
 }
 
+/// Whether `change` turns the monitor with engine id `monitor` off and
+/// `screens`, laid out with it, still light it: it is the last one lit. See
+/// [`OutputConfig::overridden`].
+fn keeps_lit(change: &DisplayChange, monitor: i64, screens: &Screens) -> bool {
+    change.enabled == Some(false)
+        && screens
+            .scanout()
+            .iter()
+            .any(|connector| connector.id == monitor && connector.enabled)
+}
+
 impl DomicileCompositor {
     /// The output settings the desktop is laid out by: the config's, with
     /// `domicile configure-display`'s changes over them.
@@ -133,6 +144,12 @@ impl DomicileCompositor {
             .ok_or_else(|| {
                 format!("no monitor {display} is plugged in; domicile list-displays lists them")
             })?;
+        let id = self
+            .engine_displays
+            .iter()
+            .find(|display| name_of(display) == monitor.name)
+            .expect("the monitors are the engine's displays")
+            .id;
         let before = self.display_overrides.clone();
         self.display_overrides = changed(before.clone(), &monitor.name, change);
         let laid_out = self.output_settings().and_then(|output| {
@@ -144,6 +161,13 @@ impl DomicileCompositor {
             )
         });
         match laid_out {
+            Ok(Some(screens)) if keeps_lit(change, id, &screens) => {
+                self.display_overrides = before;
+                Err(format!(
+                    "{display} is the last monitor lit; turning it off would leave no desktop to \
+                     put a window on"
+                ))
+            }
             Ok(Some(screens)) => {
                 let dh = self.display_handle.clone();
                 self.adopt_the_desktop(&dh, screens);
@@ -163,7 +187,67 @@ impl DomicileCompositor {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::engine::{AdaptiveSync, Display};
+    use crate::pnp_ids::Vendors;
     use domicile_protocol::DisplayTransform;
+
+    const PANEL: i64 = 1;
+    const EXTERNAL: i64 = 2;
+
+    fn monitor(id: i64) -> Display {
+        Display {
+            id,
+            description: String::new(),
+            connector: String::new(),
+            position: ((id as i32 - 1) * 1920, 0),
+            size: (1920, 1080),
+            physical_mm: (600, 340),
+            refresh_mhz: 60_000,
+            modes: Vec::new(),
+            adaptive_sync: AdaptiveSync::Unsupported,
+            hdr: Default::default(),
+        }
+    }
+
+    fn off() -> DisplayChange {
+        DisplayChange {
+            enabled: Some(false),
+            ..DisplayChange::default()
+        }
+    }
+
+    /// The desktop `overrides` make of `displays`.
+    fn laid_out(overrides: &[DisplayOverride], displays: &[Display]) -> Screens {
+        let vendors = Vendors::none();
+        let output = overridden(&OutputConfig::default(), overrides, displays, &vendors)
+            .expect("the changes should apply");
+        Screens::nested()
+            .replugged_into(displays, &output, &vendors, &[])
+            .expect("the profile should be applicable")
+            .expect("the changes make a profile")
+    }
+
+    #[test]
+    fn turning_off_the_last_lit_monitor_is_refused() {
+        let docked = [monitor(PANEL), monitor(EXTERNAL)];
+        let panel_off = changed(Vec::new(), "drm-1", &off());
+        assert!(!keeps_lit(&off(), PANEL, &laid_out(&panel_off, &docked)));
+
+        let both_off = changed(panel_off, "drm-2", &off());
+        assert!(keeps_lit(&off(), EXTERNAL, &laid_out(&both_off, &docked)));
+    }
+
+    #[test]
+    fn a_monitor_lit_as_the_only_one_can_be_changed() {
+        // Turned off while docked, so its override still says so.
+        let panel_off = changed(Vec::new(), "drm-1", &off());
+        let doubled = changed(panel_off, "drm-1", &scaled(2.0));
+        assert!(!keeps_lit(
+            &scaled(2.0),
+            PANEL,
+            &laid_out(&doubled, &[monitor(PANEL)])
+        ));
+    }
 
     fn scaled(scale: f64) -> DisplayChange {
         DisplayChange {

@@ -66,8 +66,7 @@ const A_PLAIN_KEYBOARD: &str = r#"
 
 /// A keyboard config that parses but xkb cannot compile.
 ///
-/// Uses missing rules because xkb reports those, while it silently falls back
-/// on an unknown layout.
+/// No xkb rules file has this name.
 const A_KEYBOARD_XKB_HAS_NEVER_HEARD_OF: &str = r#"
 {
   "output": { "displays": [{ "name": "left", "size": [1920, 1080] }] },
@@ -982,7 +981,7 @@ fn a_client_is_handed_a_read_only_keymap() {
 ///
 /// At startup the same failure is fatal. On reload, exiting would close every
 /// open window, so the desk keeps its last good keymap. The test checks the
-/// keymap a later chrome receives, not only the log.
+/// keymap a later client and chrome receive, not only the log.
 #[test]
 fn a_keymap_the_reload_cannot_compile_leaves_the_desktop_typing() {
     let compositor = Compositor::started_with(A_DVORAK_KEYBOARD);
@@ -990,6 +989,13 @@ fn a_keymap_the_reload_cannot_compile_leaves_the_desktop_typing() {
     compositor.reconfigure(A_KEYBOARD_XKB_HAS_NEVER_HEARD_OF);
 
     compositor.wait_for_log("keeping the keymap the desktop is typing on");
+    let mut client = compositor.client("after the bad edit");
+    assert!(
+        client.wait_for_trace("keymap(English (Dvorak)", 1),
+        "the compositor still serves clients, on the keymap it kept:\n{}\n{}",
+        client.trace(),
+        compositor.complaint()
+    );
     let mut chrome = compositor.chrome();
     let told = chrome
         .wait_for(|message| matches!(message, HostMessage::Keymap { .. }))

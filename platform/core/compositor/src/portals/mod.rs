@@ -620,10 +620,27 @@ fn answer(
         }
     });
     let watching = connection.clone();
+    let inhibitors = Arc::clone(&backends.inhibitors);
     thread::spawn(move || {
         for changed in std::iter::from_fn(|| zbus::block_on(frontends.next())) {
-            let owned = changed.args().is_ok_and(|args| args.new_owner().is_some());
-            if owned {
+            let args = changed
+                .args()
+                .expect("the bus sends its own signal's arguments");
+            if let Some(gone) = args.old_owner().as_ref() {
+                let let_go = domicile_portal_inhibit::frontend_gone(
+                    watching.object_server(),
+                    &inhibitors,
+                    gone,
+                );
+                if let Err(why) = let_go {
+                    tracing::error!(
+                        %why,
+                        "an inhibitor the last portal frontend held could not be let go of, so \
+                         the screens may stay on"
+                    );
+                }
+            }
+            if args.new_owner().is_some() {
                 restart_a_frontend_that_missed_this_backend(&watching, &restart_left);
             }
         }

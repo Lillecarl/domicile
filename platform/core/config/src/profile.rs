@@ -950,8 +950,9 @@ pub const CONFIGURED_PROFILE: &str = "domicile configure-display";
 /// profile names can still be configured.
 ///
 /// An override for a monitor that is not connected is kept for when it is,
-/// and changes nothing now. Errs when the result is not a valid profile, such
-/// as one that turns every monitor off.
+/// and changes nothing now. When the overrides would turn every monitor off, as
+/// when the only one left lit is unplugged, none of them turns one off. Errs
+/// when the result is not a valid profile.
 pub(crate) fn overridden(
     profiles: &[Profile],
     connected: &[Connected],
@@ -980,6 +981,32 @@ pub(crate) fn overridden(
             0
         }
     };
+    let displays = &profiles[matching].displays;
+    let changed = laid_over(displays, connected, overrides);
+    profiles[matching].displays = if changed.iter().any(|placement| placement.enabled) {
+        changed
+    } else {
+        let turning_none_off: Vec<DisplayOverride> = overrides
+            .iter()
+            .map(|change| DisplayOverride {
+                enabled: change.enabled.filter(|enabled| *enabled),
+                ..change.clone()
+            })
+            .collect();
+        laid_over(displays, connected, &turning_none_off)
+    };
+    validate(&profiles)?;
+    Ok(profiles)
+}
+
+/// `displays` with each of `overrides` applied to the connected monitor it
+/// names.
+fn laid_over(
+    displays: &[DisplayPlacement],
+    connected: &[Connected],
+    overrides: &[DisplayOverride],
+) -> Vec<DisplayPlacement> {
+    let mut displays = displays.to_vec();
     for change in overrides {
         let Some(monitor) = connected
             .iter()
@@ -987,7 +1014,7 @@ pub(crate) fn overridden(
         else {
             continue;
         };
-        for placement in &mut profiles[matching].displays {
+        for placement in &mut displays {
             if placement
                 .connected_in(connected)
                 .is_some_and(|placed| placed.name == monitor.name)
@@ -996,8 +1023,7 @@ pub(crate) fn overridden(
             }
         }
     }
-    validate(&profiles)?;
-    Ok(profiles)
+    displays
 }
 
 /// Displays are enabled by default.

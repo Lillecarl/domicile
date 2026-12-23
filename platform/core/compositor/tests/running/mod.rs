@@ -86,12 +86,18 @@ impl Compositor {
         home: Option<&std::path::Path>,
         env: &[(&str, &str)],
     ) -> Compositor {
-        Compositor::started(config, home, env, true)
+        Compositor::started(config, home, env, true, None)
     }
 
     /// The same, on a machine that declares no PAM service.
     pub fn started_where_pam_declares_nothing(config: &str) -> Compositor {
-        Compositor::started(config, None, &[], false)
+        Compositor::started(config, None, &[], false, None)
+    }
+
+    /// The same, able to open only `open_files` files until it raises its own
+    /// limit.
+    pub fn started_with_open_files(config: &str, open_files: libc::rlim_t) -> Compositor {
+        Compositor::started(config, None, &[], true, Some(open_files))
     }
 
     /// Every run reads PAM services from its own directory, never the
@@ -102,6 +108,7 @@ impl Compositor {
         home: Option<&std::path::Path>,
         env: &[(&str, &str)],
         declared: bool,
+        open_files: Option<libc::rlim_t>,
     ) -> Compositor {
         let directory = tempfile::tempdir().expect("a runtime directory");
         let pam_confdir = directory.path().join("pam.d");
@@ -116,7 +123,11 @@ impl Compositor {
         let empty_home = directory.path().join("home");
         std::fs::create_dir_all(&empty_home).expect("a home to index");
 
-        let child = Command::new(env!("CARGO_BIN_EXE_domicile-compositor"))
+        let mut command = Command::new(env!("CARGO_BIN_EXE_domicile-compositor"));
+        if let Some(open_files) = open_files {
+            limiting_open_files(&mut command, open_files);
+        }
+        let child = command
             .arg("--chrome-socket")
             .arg(&chrome_socket)
             .arg("--session")
@@ -426,6 +437,28 @@ impl Drop for Compositor {
     fn drop(&mut self) {
         let _ = self.child.kill();
         let _ = self.child.wait();
+    }
+}
+
+/// Starts `command` with a soft limit of `soft` open files, keeping the hard
+/// one.
+fn limiting_open_files(command: &mut Command, soft: libc::rlim_t) {
+    use std::os::unix::process::CommandExt;
+
+    // SAFETY: `getrlimit` and `setrlimit` only make system calls, on a struct
+    // of this closure's.
+    unsafe {
+        command.pre_exec(move || {
+            let mut limit = std::mem::zeroed::<libc::rlimit>();
+            if libc::getrlimit(libc::RLIMIT_NOFILE, &mut limit) != 0 {
+                return Err(std::io::Error::last_os_error());
+            }
+            limit.rlim_cur = soft;
+            match libc::setrlimit(libc::RLIMIT_NOFILE, &limit) {
+                0 => Ok(()),
+                _ => Err(std::io::Error::last_os_error()),
+            }
+        });
     }
 }
 

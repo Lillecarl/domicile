@@ -8,9 +8,15 @@
 
 mod running;
 
+use std::collections::HashMap;
+use std::process::Command;
+use std::time::{Duration, Instant};
+
 use domicile_protocol::{
     ActivityKind, ChromeMessage, HostMessage, SystemEvent, SystemReply, SystemRequest,
 };
+
+use zbus::{ObjectPath, Variant};
 
 use crate::running::bus::Bus;
 use crate::running::Compositor;
@@ -37,6 +43,14 @@ const A_DESK_THAT_BLANKS_LATER: &str = r#"
 {
   "output": { "displays": [{ "name": "left", "size": [1920, 1080] }] },
   "idle": { "blank_after_seconds": 30 }
+}
+"#;
+
+/// A desk that locks and blanks after the same eight seconds.
+const A_DESK_THAT_LOCKS_AND_BLANKS: &str = r#"
+{
+  "output": { "displays": [{ "name": "left", "size": [1920, 1080] }] },
+  "idle": { "blank_after_seconds": 8, "lock_after_seconds": 8 }
 }
 "#;
 
@@ -298,39 +312,89 @@ fn a_film_holds_the_screens_on_until_the_client_playing_it_is_gone() {
     compositor.wait_for_log("this desktop's screens go dark");
 }
 
+/// The shell hears an inhibitor light and darken the desk, as it hears input
+/// and the timeout do.
+#[test]
+fn the_shell_hears_a_film_bring_the_screens_back_and_let_them_go() {
+    let compositor = Compositor::started_with(A_DESK_THAT_BLANKS);
+    let mut chrome = compositor.chrome();
+    let dark = |message: &HostMessage| matches!(message, HostMessage::Idle { idle: true });
+    let lit = |message: &HostMessage| matches!(message, HostMessage::Idle { idle: false });
+    chrome.wait_for(dark).expect("the desk goes dark");
+    // Told on connecting, while the desk was lit.
+    chrome.pass_over_heard();
+
+    let film = compositor.client_with("film", &["--hold-the-screens-on"]);
+    chrome.wait_for(lit).expect("the film lights the desk");
+
+    drop(film);
+    chrome
+        .wait_for(dark)
+        .expect("the desk goes dark once the film is gone");
+}
+
+/// A film that ends after both timeouts locks the desk, and the screens go
+/// dark a second later, once the lock screen is drawn, rather than with the
+/// lock or at the idle timer's next check, up to eight seconds on.
+#[test]
+fn the_screens_go_dark_a_second_after_the_lock_a_films_end_brings() {
+    let compositor = Compositor::started_with(A_DESK_THAT_LOCKS_AND_BLANKS);
+    let mut chrome = compositor.chrome();
+    let film = compositor.client_with("film", &["--hold-the-screens-on"]);
+    chrome
+        .wait_for(|message| matches!(message, HostMessage::AppAppeared { .. }))
+        .expect("the film's window is announced to the chrome");
+    // Past the check the timer makes when the timeouts are up.
+    while seconds_idle(&mut chrome) < 9 {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+
+    drop(film);
+
+    chrome
+        .wait_for(|message| matches!(message, HostMessage::Locked { locked: true }))
+        .expect("the desk locks");
+    let locked = Instant::now();
+    chrome
+        .wait_for(|message| matches!(message, HostMessage::Idle { idle: true }))
+        .expect("the desk goes dark");
+    assert!(
+        locked.elapsed() < Duration::from_secs(5),
+        "the idle timer was not armed again for the lock"
+    );
+    compositor.wait_for_log("nobody is at this desktop; its screens go dark");
+}
+
+/// How long the desk has gone without input, in whole seconds.
+fn seconds_idle(chrome: &mut test_chrome::Chrome) -> u64 {
+    chrome
+        .say(&ChromeMessage::WhichIdleTime)
+        .expect("the chrome socket takes a query");
+    let heard = chrome
+        .wait_for(|message| matches!(message, HostMessage::IdleTime { .. }))
+        .expect("the page hears the idle time");
+    let HostMessage::IdleTime { seconds, .. } = heard else {
+        unreachable!("only an idle time was waited for")
+    };
+    seconds
+}
+
 /// A page listening hears the window holding the desktop awake by its app id,
 /// for the shell to name, and hears nothing holds once the client is gone.
 #[test]
 fn a_page_hears_which_application_holds_the_desktop_awake() {
     let compositor = Compositor::started_with(A_DESK_THAT_BLANKS);
     let mut chrome = compositor.chrome();
-    chrome
-        .say(&ChromeMessage::SystemRequest {
-            id: 1,
-            request: SystemRequest::IdleHolds,
-        })
-        .expect("the chrome socket takes a system call");
-    let holders = |holders: &[&str]| {
-        let holders: Vec<String> = holders.iter().map(|name| name.to_string()).collect();
-        move |message: &HostMessage| {
-            matches!(
-                message,
-                HostMessage::SystemEvent {
-                    id: 1,
-                    event: SystemEvent::IdleHolds { holders: heard },
-                } if *heard == holders
-            )
-        }
-    };
+    listen_for_holds(&mut chrome);
 
     let film = compositor.client_with("film", &["--hold-the-screens-on"]);
     chrome
-        .wait_for(holders(&["com.domicile_desktop.test-client"]))
+        .wait_for(held_by(&["com.domicile_desktop.test-client"]))
         .expect("the page hears the film hold the desktop awake");
 
     drop(film);
     chrome
-        .wait_for(holders(&[]))
+        .wait_for(held_by(&[]))
         .expect("the page hears nothing holds once the film is gone");
 }
 
@@ -478,6 +542,104 @@ fn a_page_hears_a_browser_window_hold_the_desktop_awake_as_the_browser() {
             )
         })
         .expect("the page hears a browser window hold the desktop awake");
+}
+
+/// An application that asks and leaves the bus without waiting holds nothing.
+/// `dbus-send` is one: it is gone before the compositor can ask who it is.
+#[test]
+fn an_application_that_asks_and_leaves_at_once_holds_nothing() {
+    let bus = Bus::started();
+    let compositor = Compositor::started_on_a_bus(A_DESK_THAT_BLANKS, &bus.address);
+    let mut chrome = compositor.chrome();
+    listen_for_holds(&mut chrome);
+    let staying = bus.client_once(SCREEN_SAVER);
+
+    let sent = Command::new("dbus-send")
+        .args(["--session", "--type=method_call"])
+        .arg(format!("--dest={SCREEN_SAVER}"))
+        .arg("/org/freedesktop/ScreenSaver")
+        .arg(format!("{SCREEN_SAVER}.Inhibit"))
+        .args(["string:a script", "string:a long job"])
+        .env("DBUS_SESSION_BUS_ADDRESS", &bus.address)
+        .status()
+        .expect("dbus-send runs; it is in `nix develop .#full`");
+    assert!(sent.success(), "{sent}");
+    chrome
+        .wait_for(held_by(&["a script"]))
+        .expect("the page hears the script hold the desktop awake");
+
+    // Asked after the script, so the script's hold is there or gone for good.
+    // This process dialed the chrome socket, so its hold is the browser's.
+    inhibit(&staying);
+    chrome
+        .wait_for(held_by(&["domicile-browser"]))
+        .expect("the page hears only the application still on the bus");
+}
+
+/// xdg-desktop-portal closes what applications hold, so when it goes, what it
+/// held goes too: the next one knows none of it.
+#[test]
+fn a_portal_frontend_that_goes_lets_go_of_what_it_held() {
+    const BACKEND: &str = "org.freedesktop.impl.portal.desktop.domicile";
+    let bus = Bus::started();
+    let compositor = Compositor::started_on_a_bus(A_DESK_THAT_BLANKS, &bus.address);
+    let mut chrome = compositor.chrome();
+    listen_for_holds(&mut chrome);
+
+    let frontend = bus.client_once(BACKEND);
+    zbus::block_on(frontend.request_name("org.freedesktop.portal.Desktop"))
+        .expect("the frontend takes its name");
+    zbus::block_on(frontend.call_method(
+        Some(BACKEND),
+        "/org/freedesktop/portal/desktop",
+        Some("org.freedesktop.impl.portal.Inhibit"),
+        "Inhibit",
+        &(
+            ObjectPath::try_from("/org/freedesktop/portal/desktop/request/1_7/i").expect("a path"),
+            "org.example.Player",
+            "",
+            8u32,
+            HashMap::<&str, Variant<'_>>::new(),
+        ),
+    ))
+    .expect("Inhibit answers");
+    chrome
+        .wait_for(held_by(&["org.example.Player"]))
+        .expect("the page hears the player hold the desktop awake");
+
+    drop(frontend);
+    chrome
+        .wait_for(held_by(&[]))
+        .expect("the page hears nothing holds once the frontend is gone");
+}
+
+/// Listens for what holds the desktop awake, under id 1, and hears that
+/// nothing does.
+fn listen_for_holds(chrome: &mut test_chrome::Chrome) {
+    chrome
+        .say(&ChromeMessage::SystemRequest {
+            id: 1,
+            request: SystemRequest::IdleHolds,
+        })
+        .expect("the chrome socket takes a system call");
+    chrome
+        .wait_for(held_by(&[]))
+        .expect("the page hears nothing holds yet");
+}
+
+/// Whether `message` tells [`listen_for_holds`] that `holders` hold the
+/// desktop awake.
+fn held_by(holders: &[&str]) -> impl Fn(&HostMessage) -> bool {
+    let holders: Vec<String> = holders.iter().map(|name| name.to_string()).collect();
+    move |message| {
+        matches!(
+            message,
+            HostMessage::SystemEvent {
+                id: 1,
+                event: SystemEvent::IdleHolds { holders: heard },
+            } if *heard == holders
+        )
+    }
 }
 
 /// Asks the screen saver to stay off, as Chromium does, returning the cookie.

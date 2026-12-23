@@ -300,6 +300,7 @@ impl DomicileCompositor {
             active: keymaps[at].name.clone(),
         });
         self.retype_the_desktop(&keymaps[at], compiled[at].clone());
+        self.keymaps = keymaps;
     }
 
     /// Tell every client's keyboard how held keys repeat. The engine hears it
@@ -353,16 +354,13 @@ impl DomicileCompositor {
             .active
     }
 
-    /// The live config's keymap named `name`.
+    /// The keymap listed as `name`.
     fn keymap_named(&self, name: &str) -> Keymap {
-        self.config
-            .current()
-            .input
-            .keyboard
-            .keymaps()
-            .into_iter()
+        self.keymaps
+            .iter()
             .find(|keymap| keymap.name == name)
-            .expect("the listed keymaps are the live config's")
+            .cloned()
+            .expect("the listed keymaps are the ones taken up")
     }
 
     /// Send `keymap`, compiled as `compiled`, to every consumer.

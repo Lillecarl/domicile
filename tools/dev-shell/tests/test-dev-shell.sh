@@ -125,6 +125,11 @@ expect "and that variable is still the one the script matches on" "yes" \
 expect "and it still says when a desktop is up" "yes" \
   "$(grep -qF '"domicile is up.' "$SUPERVISOR" && echo yes || echo no)"
 
+# Cargo's user config can name another target directory. The desktop would then
+# run whatever an older build left in this one.
+expect "the programs are built where the launch runs them from" "yes" \
+  "$(grep -qF -- "--target-dir $CHECKOUT/target" "$WORK/cargo.log" && echo yes || echo no)"
+
 # With no engine passed in, the flake's pinned engine runs.
 : >"$WORK/nix.log"
 fetched="$(launch "")"
@@ -342,6 +347,22 @@ chmod +x "$FIXTURE/bin/bunx" "$FIXTURE/bin/cargo" \
 expect "a shell rebuilt while the desktop runs is handed to that desktop" \
   "load-shell $FIXTURE/page/shell.js sock=/run/user/1000/domicile-ipc.4242.sock" \
   "$(head -1 "$FIXTURE/handed" 2>/dev/null)"
+
+# A stop that lands during the cargo build must end the run, not only its
+# watchers. The desktop would otherwise start afterwards.
+rm -f "$FIXTURE/up" "$FIXTURE/handed"
+cat >"$FIXTURE/bin/cargo" <<'STUB'
+#!/usr/bin/env bash
+kill -TERM "$PPID"
+STUB
+cat >"$FIXTURE/run.sh" <<RUN
+ROOT="$FIXTURE/checkout" SHELL_NAME=simple SHELL_DIR="$FIXTURE/shell"
+PAGE_DIR="$FIXTURE/page" DOMICILE_ENGINE="$FIXTURE/engine"
+$RUN
+RUN
+FIXTURE="$FIXTURE" PATH="$FIXTURE/bin:$PATH" bash "$FIXTURE/run.sh" >"$FIXTURE/stopped.log" 2>&1
+expect "a run told to stop says it was" "143" "$?"
+expect "and starts no desktop" "no" "$([ -e "$FIXTURE/up" ] && echo yes || echo no)"
 
 # A loop pointed at a missing module would poll forever without saying so.
 refuse_reload() { "$RELOAD" "$@" 2>&1 | head -1; }

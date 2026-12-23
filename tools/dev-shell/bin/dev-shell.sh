@@ -54,7 +54,10 @@ cleanup() {
   fi
   rm -rf "$WORK"
 }
-trap cleanup EXIT INT TERM
+trap cleanup EXIT INT
+# Ends the run, with the cleanup above. A trap that only cleaned up would let
+# the script go on to start the desktop.
+trap 'exit 143' TERM
 
 # Watch the shell only. A change to its dependencies needs a restart.
 #
@@ -93,9 +96,12 @@ if [ -z "$ENGINE" ]; then
   }
 fi
 
-# `domicile` builds nothing, so build the compositor and runner here.
+# `domicile` builds nothing, so build the compositor and runner here. The target
+# directory is named because Cargo's configuration can move it, and the paths
+# below are in this one.
 echo "building the compositor and the runner"
-cargo build -p domicile-launch --bin domicile \
+cargo build --target-dir "$ROOT/target" \
+            -p domicile-launch --bin domicile \
             -p domicile-compositor --bin domicile-compositor || exit 1
 
 # `DOMICILE_PAGE` must name the module file; a directory is refused.

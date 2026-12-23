@@ -66,14 +66,14 @@ built() { # glob
 }
 
 # Copies <package> to <destination>. Fails, saying so, when the repository holds
-# it already.
+# it already. A copy that fails ends the script: callers test the answer, which
+# turns `set -e` off in here. Its part has a name no index takes.
 add() { # package, destination
   if [ -e "$2" ]; then
     echo "repo.sh: the repository already has $(basename "$2"); keeping it" >&2
     return 1
   fi
-  mkdir -p "$(dirname "$2")"
-  cp "$1" "$2"
+  { mkdir -p "$(dirname "$2")" && cp "$1" "$2.part" && mv "$2.part" "$2"; } || exit 1
 }
 
 # Deletes all but the three newest packages in <directory> named <pattern>,
@@ -147,24 +147,21 @@ done
 
 echo "== pacman =="
 arch="$REPO/arch/x86_64"
-package="$arch/domicile-$ARCH_VERSION-1-x86_64.pkg.tar.zst"
-if add "$(built "domicile-$ARCH_VERSION-1-x86_64.pkg.tar.zst")" "$package"; then
-  gpg --batch --yes --local-user "$KEY" --detach-sign --output "$package.sig" "$package"
-  repo-add --quiet --sign --key "$KEY" "$arch/domicile.db.tar.gz" "$package"
-  prune "$arch" 'domicile-*-x86_64.pkg.tar.zst'
-  CHANGED=1
-fi
-if [ -n "$ROTATED" ]; then
-  for kept in "$arch"/domicile-*-x86_64.pkg.tar.zst; do
+package="domicile-$ARCH_VERSION-1-x86_64.pkg.tar.zst"
+add "$(built "$package")" "$arch/$package" || true
+prune "$arch" 'domicile-*-x86_64.pkg.tar.zst'
+for kept in "$arch"/domicile-*-x86_64.pkg.tar.zst; do
+  if [ -n "$ROTATED" ] || [ ! -f "$kept.sig" ]; then
     gpg --batch --yes --local-user "$KEY" --detach-sign --output "$kept.sig" "$kept"
-  done
-  # The database lists one version, with its signature: that one goes in
-  # again, which signs the database with the new key too.
-  listed="$(tar -tzf "$arch/domicile.db.tar.gz" | sed -n 's|^\(domicile-[^/]*\)/$|\1|p')"
-  repo-add --quiet --sign --key "$KEY" "$arch/domicile.db.tar.gz" "$arch/$listed-x86_64.pkg.tar.zst"
-  CHANGED=1
-fi
-if [ -n "${CHANGED:-}" ]; then
+  fi
+done
+# The database lists one version, with its signature: the newest kept. A rerun
+# finds that one kept but not listed when the release's upload stopped before
+# the indexes. A new key signs the database again too.
+newest="$(cd "$arch" && ls domicile-*-x86_64.pkg.tar.zst | sort -V | tail -1)"
+if [ -n "$ROTATED" ] ||
+  ! tar -tzf "$arch/domicile.db.tar.gz" "${newest%-x86_64.pkg.tar.zst}/" >/dev/null 2>&1; then
+  repo-add --quiet --sign --key "$KEY" "$arch/domicile.db.tar.gz" "$arch/$newest"
   # Object storage has no symlinks: `domicile.db` and the rest become copies.
   find "$arch" -maxdepth 1 -type l -exec sh -c 'cp --remove-destination "$(readlink -f "$1")" "$1"' sh {} \;
 fi

@@ -30,7 +30,9 @@ args=(-p domicile-compositor -p domicile-launch -p domicile-app-host -p domicile
 for program in "${PROGRAMS[@]}"; do
   args+=(--bin "$program")
 done
-cargo build --release --locked "${args[@]}"
+# Named because Cargo's configuration can move it, and the binaries are
+# installed from this one.
+cargo build --release --locked --target-dir target "${args[@]}"
 
 mkdir -p "$OUT"
 for program in "${PROGRAMS[@]}"; do

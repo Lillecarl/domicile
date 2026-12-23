@@ -193,4 +193,52 @@ verify rotated
 expect "every kept version is still there" "3 3 3" \
   "$(for d in rpm/fedora rpm/opensuse arch/x86_64; do ls "$REPO/$d" | grep -c '^domicile-.*\.\(rpm\|zst\)$'; done | paste -sd' ')"
 
+# The version the pacman database lists.
+listed() {
+  bsdtar -tf "$REPO/arch/x86_64/domicile.db.tar.gz" | sed -n 's|^domicile-\(.*\)-1/$|\1|p'
+}
+
+echo "a rerun finishes a release whose upload stopped before the indexes"
+# `release-repos.sh` uploads the packages first, then the indexes.
+cp -r "$REPO" "$WORK/finished"
+if out="$("$ROOT/distro/repo.sh" "$(packages 1.0.4 1.0.4)" "$WORK/finished" 2>&1)"; then
+  (cd "$WORK/finished" && find . \( -name '*.deb' -o -name '*.rpm' -o -name '*.pkg.tar.zst' -o -name '*.pkg.tar.zst.sig' \) \
+    -exec cp --parents {} "$REPO" \;)
+else
+  fail "repo.sh adds 1.0.4" "$out"
+fi
+if out="$("$ROOT/distro/repo.sh" "$(packages 1.0.4 rebuilt)" "$REPO" 2>&1)"; then
+  expect "pacman's database lists the release" "1.0.4" "$(listed)"
+else
+  fail "repo.sh runs again" "$out"
+fi
+
+echo "a rerun of a release the repositories no longer keep"
+if out="$("$ROOT/distro/repo.sh" "$(packages 1.0.1 1.0.1)" "$REPO" 2>&1)"; then
+  expect "leaves pacman's database at the newest" "1.0.4" "$(listed)"
+else
+  fail "repo.sh runs for 1.0.1" "$out"
+fi
+
+echo "a package that cannot be copied in"
+mkdir "$WORK/full-disk"
+# The real `cp`, but a .deb gets only its start.
+cat >"$WORK/full-disk/cp" <<SH
+#!/bin/sh
+case "\$1" in
+  *.deb) ;;
+  *) exec "$(command -v cp)" "\$@" ;;
+esac
+head -c 10 "\$1" >"\$2"
+echo "cp: error writing '\$2': No space left on device" >&2
+exit 1
+SH
+chmod +x "$WORK/full-disk/cp"
+if out="$(PATH="$WORK/full-disk:$PATH" "$ROOT/distro/repo.sh" "$(packages 1.0.5 1.0.5)" "$REPO" 2>&1)"; then
+  fail "stops repo.sh" "$out"
+else
+  ok "stops repo.sh"
+fi
+expect "and leaves no .deb cut short" "" "$(find "$REPO" -name '*1.0.5*.deb')"
+
 [ "$FAILED" -eq 0 ]

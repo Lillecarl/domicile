@@ -22,6 +22,7 @@ const ONE_DISPLAY: &str = r#"
 /// The evdev codes for `a` and `b`.
 const EVDEV_KEY_A: u32 = 30;
 const EVDEV_KEY_B: u32 = 48;
+const EVDEV_LEFT_SHIFT: u32 = 42;
 
 /// The evdev code for the left Alt key.
 const EVDEV_LEFT_ALT: u32 = 56;
@@ -176,6 +177,13 @@ fn click_at(x: f64, y: f64) -> Vec<EmulatedInput> {
             pressed: false,
         },
     ]
+}
+
+fn press(key: &str, pressed: bool) -> Vec<EmulatedInput> {
+    vec![EmulatedInput::Key {
+        key: key.to_string(),
+        pressed,
+    }]
 }
 
 fn tap(key: &str) -> Vec<EmulatedInput> {
@@ -570,6 +578,61 @@ fn an_agent_clicks_and_types_in_another_window_without_moving_the_user() {
         !traced.contains(&format!(", {EVDEV_KEY_A}, 1)"))
             && !traced.contains(&format!(", {BTN_LEFT}, 1)")),
         "the agent's input reached the user's window:\n{traced}"
+    );
+}
+
+/// The user and an agent hold the same key at once, each in their own window.
+#[test]
+fn an_agents_held_keys_are_not_the_users() {
+    let compositor = Compositor::started_with(ONE_DISPLAY);
+    let mut desk = two_windows(&compositor);
+    let (_held, session) = an_agent_let_in(&compositor, &mut desk.chrome);
+    let users = desk.users.1.clone();
+    let mut user = |keycode: u32, pressed: bool| {
+        desk.chrome
+            .say(&ChromeMessage::Key {
+                app_id: users.clone(),
+                keycode,
+                pressed,
+            })
+            .expect("the chrome forwards the user's key");
+    };
+    assert_eq!(
+        as_the_agent(&compositor, session, click_at(1100.0, 100.0)),
+        None
+    );
+
+    user(EVDEV_KEY_A, true);
+    user(EVDEV_KEY_B, true);
+    // What an agent holds comes up as its call ends. It lets go of `b` twice.
+    let held = [("Shift_L", true), ("b", true), ("b", false), ("b", false)]
+        .into_iter()
+        .flat_map(|(key, pressed)| press(key, pressed))
+        .collect();
+    assert_eq!(as_the_agent(&compositor, session, held), None);
+    user(EVDEV_KEY_B, false);
+    user(EVDEV_KEY_A, false);
+
+    let (other, users) = (&mut desk.other.0, &mut desk.users.0);
+    assert!(users.wait_for_trace(&format!(", {EVDEV_KEY_A}, 0)"), 1));
+    assert!(other.wait_for_trace(&format!(", {EVDEV_LEFT_SHIFT}, 0)"), 1));
+    let traces = [(&*users, EVDEV_KEY_A), (&*other, EVDEV_LEFT_SHIFT)];
+    for (window, own) in traces {
+        let trace = window.trace();
+        for keycode in [own, EVDEV_KEY_B] {
+            for state in [1, 0] {
+                assert_eq!(
+                    trace.matches(&format!(", {keycode}, {state})")).count(),
+                    1,
+                    "key {keycode} to state {state}; the window traced:\n{trace}"
+                );
+            }
+        }
+    }
+    assert!(
+        !users.trace().contains(&format!(", {EVDEV_LEFT_SHIFT}, 1)")),
+        "the agent's Shift is the user's too:\n{}",
+        users.trace()
     );
 }
 

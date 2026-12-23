@@ -4,7 +4,7 @@
 use smithay::backend::input::{ButtonState, KeyState};
 use smithay::delegate_cursor_shape;
 use smithay::input::{
-    keyboard::{FilterResult, Keycode},
+    keyboard::Keycode,
     pointer::{ButtonEvent, CursorIcon, CursorImageStatus, MotionEvent},
     Seat, SeatHandler, SeatState,
 };
@@ -14,9 +14,9 @@ use smithay::reexports::{
 };
 use smithay::utils::SERIAL_COUNTER;
 use smithay::wayland::{
-    compositor::with_states, selection::data_device::set_data_device_focus,
-    selection::primary_selection::set_primary_focus, shell::xdg::XdgToplevelSurfaceData,
-    tablet_manager::TabletSeatHandler,
+    compositor::with_states, input_method::InputMethodKeyboardGrab,
+    selection::data_device::set_data_device_focus, selection::primary_selection::set_primary_focus,
+    shell::xdg::XdgToplevelSurfaceData, tablet_manager::TabletSeatHandler,
 };
 use tracing::debug;
 
@@ -447,15 +447,36 @@ impl DomicileCompositor {
         };
         // wl keymaps use X keycodes (evdev + 8); callers speak evdev.
         let key: Keycode = (keycode + 8).into();
-        // Drop releases for keys the seat does not hold. With several monitors,
-        // every page forwards every release it hears, since the release may
-        // reach a different page than the press.
-        if !pressed && !keyboard.pressed_keys().contains(&key) {
+        // Drop releases for keys the seat does not hold, and presses for keys
+        // it does. With several monitors, every page forwards every release it
+        // hears, since the release may reach a different page than the press.
+        // xkb counts presses, so a modifier pressed twice outlives its release.
+        if pressed == keyboard.pressed_keys().contains(&key) {
             return;
         }
-        keyboard.input::<(), _>(self, key, state, serial, time, |_, _, _| {
-            FilterResult::Forward
-        });
+        let ((), modifiers_changed) = keyboard.input_intercept(self, key, state, |_, _, _| ());
+        let grab = keyboard
+            .with_grab(|_, grab| grab.downcast_ref::<InputMethodKeyboardGrab>().cloned())
+            .flatten();
+        if pressed {
+            if grab.is_none() {
+                self.keys_windows_heard.insert(key);
+            }
+        } else if self.keys_windows_heard.remove(&key) {
+            // The input method took the keyboard with the key down. The window
+            // that heard the press hears the release, or repeats the key.
+            if let Some(grab) = grab {
+                keyboard.unset_grab(self);
+                keyboard.input_forward(self, key, state, serial, time, modifiers_changed);
+                keyboard.set_grab(self, grab, serial);
+                // The input method was told the modifiers as it took the
+                // keyboard.
+                if !modifiers_changed {
+                    return;
+                }
+            }
+        }
+        keyboard.input_forward(self, key, state, serial, time, modifiers_changed);
     }
 
     /// Release every key the seat still has down.
@@ -479,19 +500,8 @@ impl DomicileCompositor {
                 "releasing the keys the seat had down"
             );
         }
-        let time = self.now_ms();
         for key in pressed {
-            let serial = SERIAL_COUNTER.next_serial();
-            keyboard.input::<(), _>(
-                self,
-                key,
-                KeyState::Released,
-                serial,
-                time,
-                // Always forwarded. The chrome matches its own chords before
-                // forwarding keys, so there is nothing to intercept here.
-                |_, _, _| FilterResult::<()>::Forward,
-            );
+            self.inject_key(key.raw() - 8, false);
         }
         self.tell_the_chromes_the_modifiers();
     }

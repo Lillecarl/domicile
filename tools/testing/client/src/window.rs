@@ -3427,10 +3427,22 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for Client {
         match event {
             // Copy on focus; see `Client::copy_what_was_asked_for`.
             wl_keyboard::Event::Enter {
-                serial, surface, ..
+                serial,
+                surface,
+                keys,
             } => {
                 // The window's surface, or a grabbing popup's.
                 crate::say!(keyboard.id(), "enter({})", surface.id());
+                // The keys already down, evdev codes, when there are any.
+                if !keys.is_empty() {
+                    let held: Vec<u32> = keys
+                        .as_chunks::<4>()
+                        .0
+                        .iter()
+                        .map(|key| u32::from_ne_bytes(*key))
+                        .collect();
+                    crate::say!(keyboard.id(), "held({held:?})");
+                }
                 client.entered_at = Some(serial);
                 client.copy_what_was_asked_for(connection, handle);
                 if let Some(summary) = client.notify.take() {

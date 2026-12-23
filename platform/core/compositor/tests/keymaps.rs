@@ -14,6 +14,10 @@ use smithay::input::keyboard::xkb;
 
 use crate::running::Compositor;
 
+/// `a` and left Shift, in evdev codes.
+const KEY_A: u32 = 30;
+const LEFT_SHIFT: u32 = 42;
+
 /// Dvorak, then plain US.
 const TWO_KEYMAPS: &str = r#"
 {
@@ -327,4 +331,59 @@ fn layout_name(keymap: &str) -> String {
     .expect("xkb reads the keymap the chrome was sent")
     .layout_get_name(0)
     .to_string()
+}
+
+/// A chord that switches keymaps is still held as the keymap changes.
+#[test]
+fn a_modifier_held_through_a_switch_comes_up() {
+    let compositor = Compositor::started_with(TWO_KEYMAPS);
+    let mut window = compositor.client("typing");
+    let mut chrome = compositor.chrome();
+    let HostMessage::AppAppeared { app_id, .. } = chrome
+        .wait_for(|message| matches!(message, HostMessage::AppAppeared { .. }))
+        .expect("the window is announced")
+    else {
+        unreachable!("the wait matched on the variant");
+    };
+    let key = |chrome: &mut test_chrome::Chrome, keycode: u32, pressed: bool| {
+        chrome
+            .say(&ChromeMessage::Key {
+                app_id: app_id.clone(),
+                keycode,
+                pressed,
+            })
+            .expect("the chrome socket takes a key");
+    };
+    chrome
+        .say(&ChromeMessage::FocusApp {
+            app_id: app_id.clone(),
+        })
+        .expect("the chrome socket takes a focus");
+
+    key(&mut chrome, LEFT_SHIFT, true);
+    key(&mut chrome, KEY_A, true);
+    assert!(window.wait_for_trace(&format!(", {KEY_A}, 1)"), 1));
+    assert_eq!(select(&mut chrome, 2, KeymapChoice::Next), SystemReply::Set);
+    assert!(window.wait_for_trace("keymap(", 2));
+    key(&mut chrome, KEY_A, false);
+    key(&mut chrome, LEFT_SHIFT, false);
+
+    assert!(
+        window.wait_for_trace(&format!(", {LEFT_SHIFT}, 0)"), 1),
+        "the release was lost in the switch:\n{}",
+        window.trace()
+    );
+    // The mask is sent after the key.
+    key(&mut chrome, KEY_A, true);
+    assert!(window.wait_for_trace(&format!(", {KEY_A}, 1)"), 2));
+    let trace = window.trace();
+    assert_eq!(trace.matches(&format!(", {KEY_A}, 0)")).count(), 1);
+    assert_eq!(
+        trace
+            .rsplit("modifiers(")
+            .next()
+            .and_then(|last| last.split(", ").nth(1)),
+        Some("0"),
+        "Shift is still held:\n{trace}"
+    );
 }

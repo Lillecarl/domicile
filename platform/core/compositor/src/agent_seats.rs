@@ -1386,6 +1386,10 @@ impl DomicileCompositor {
                     (false, _) => {}
                 }
                 let key: Keycode = (keycode + 8).into();
+                // As `inject_key` does for the user's.
+                if pressed == keyboard.pressed_keys().contains(&key) {
+                    return Ok(None);
+                }
                 let state = if pressed {
                     KeyState::Pressed
                 } else {

@@ -50,6 +50,7 @@ const A_DESK_THAT_LOCKS_IN_A_SECOND: &str = r#"
 
 /// `a` and `s`, in evdev codes.
 const EVDEV_KEY_A: u32 = 30;
+const EVDEV_LEFT_SHIFT: u32 = 42;
 const EVDEV_KEY_S: u32 = 31;
 
 /// The opcodes of two `zwp_text_input_v3` requests.
@@ -459,6 +460,104 @@ fn a_grabbing_input_method_hears_the_window_s_keys() {
         "the key went to the input method, not the window; it traced:\n{}",
         editor.trace()
     );
+}
+
+/// A key the window hears go down before an input method grabs the keyboard,
+/// and that comes up after: a window never told would repeat it for good.
+#[test]
+fn a_key_held_as_an_input_method_grabs_comes_up_in_the_window() {
+    let compositor = Compositor::started_with(A_DESK);
+    let mut chrome = compositor.chrome();
+    let mut ime = Peer::an_input_method(&compositor);
+    let (mut editor, app_id) = a_focused_editor(&compositor, &mut chrome, "editor");
+    assert!(ime.waits_for("activate", 1), "it heard {}", ime.said());
+    a_key(&mut chrome, &app_id, true);
+    assert!(editor.wait_for_trace(", 30, 1)", 1));
+
+    let handle = ime.queue.handle();
+    let _grab = ime.input_method().grab_keyboard(&handle, ());
+    ime.roundtrip();
+    a_key(&mut chrome, &app_id, false);
+
+    assert!(
+        editor.wait_for_trace(", 30, 0)", 1),
+        "the window holds the key for good; it traced:\n{}\nthe input method heard {}",
+        editor.trace(),
+        ime.said()
+    );
+    assert!(!ime.said().contains("key(30, 0)"));
+}
+
+/// The input method follows the modifiers, so it hears a held one come up too.
+#[test]
+fn a_modifier_held_as_an_input_method_grabs_comes_up_for_both() {
+    let compositor = Compositor::started_with(A_DESK);
+    let mut chrome = compositor.chrome();
+    let mut ime = Peer::an_input_method(&compositor);
+    let (mut editor, app_id) = a_focused_editor(&compositor, &mut chrome, "editor");
+    assert!(ime.waits_for("activate", 1), "it heard {}", ime.said());
+    let mut shift = |pressed| {
+        chrome
+            .say(&ChromeMessage::Key {
+                app_id: app_id.clone(),
+                keycode: EVDEV_LEFT_SHIFT,
+                pressed,
+            })
+            .expect("the chrome socket takes a key");
+    };
+    shift(true);
+    assert!(editor.wait_for_trace(", 42, 1)", 1));
+
+    let handle = ime.queue.handle();
+    let _grab = ime.input_method().grab_keyboard(&handle, ());
+    ime.roundtrip();
+    shift(false);
+
+    assert!(ime.waits_for("key(42, 0)", 1), "it heard {}", ime.said());
+    assert!(
+        editor.wait_for_trace(", 42, 0)", 1),
+        "the window holds Shift for good; it traced:\n{}",
+        editor.trace()
+    );
+}
+
+/// An input method that goes away with a key down leaves the window typing.
+#[test]
+fn a_key_an_input_method_held_as_it_left_types_again() {
+    let compositor = Compositor::started_with(A_DESK);
+    let mut chrome = compositor.chrome();
+    let mut ime = Peer::an_input_method(&compositor);
+    let (mut editor, app_id) = a_focused_editor(&compositor, &mut chrome, "editor");
+    assert!(ime.waits_for("activate", 1), "it heard {}", ime.said());
+    let handle = ime.queue.handle();
+    ime.input_method().grab_keyboard(&handle, ());
+    ime.roundtrip();
+    a_key(&mut chrome, &app_id, true);
+    assert!(ime.waits_for("key(30, 1)", 1), "it heard {}", ime.said());
+
+    drop(ime);
+    compositor.wait_for_log("input method: gone; the seat takes another");
+    a_key(&mut chrome, &app_id, false);
+    a_key(&mut chrome, &app_id, true);
+    a_key(&mut chrome, &app_id, false);
+
+    assert!(
+        editor.wait_for_trace(", 30, 1)", 1) && editor.wait_for_trace(", 30, 0)", 1),
+        "the window heard no key once the input method left; it traced:\n{}",
+        editor.trace()
+    );
+    assert_eq!(editor.trace().matches(", 30, 1)").count(), 1);
+}
+
+/// `a` from the page, down or up.
+fn a_key(chrome: &mut test_chrome::Chrome, app_id: &str, pressed: bool) {
+    chrome
+        .say(&ChromeMessage::Key {
+            app_id: app_id.to_string(),
+            keycode: EVDEV_KEY_A,
+            pressed,
+        })
+        .expect("the chrome socket takes a key");
 }
 
 /// A virtual keyboard's keys reach the focused window.

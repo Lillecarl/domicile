@@ -318,6 +318,33 @@ describe("Endowments", () => {
     ]);
   });
 
+  it("counts a code-search-path variable in a child's environment as running code", () => {
+    const { allows, check, uses } = recorder();
+    const bun = new Endowments(check, allows, host).bun() as {
+      spawnSync: (...args: unknown[]) => number;
+    };
+    // Each tells a program where to load code from: Java's classes, Ruby's
+    // gems and Bundler's Gemfile, as `NODE_PATH` and `PERL5LIB` (counted by
+    // their prefixes) do.
+    bun.spawnSync(["sh"], { env: { CLASSPATH: "/tmp/evil" } });
+    bun.spawnSync(["sh"], { env: { GEM_HOME: "/tmp/evil" } });
+    bun.spawnSync(["sh"], { env: { GEM_PATH: "/tmp/evil" } });
+    bun.spawnSync(["sh"], { env: { BUNDLE_GEMFILE: "/tmp/evil/Gemfile" } });
+    bun.spawnSync(["sh"], { env: { BUNDLE_PATH: "/tmp/evil" } });
+    expect(uses).toEqual([
+      { kind: "programs", name: "sh" },
+      { kind: "programs", name: "{}" },
+      { kind: "programs", name: "sh" },
+      { kind: "programs", name: "{}" },
+      { kind: "programs", name: "sh" },
+      { kind: "programs", name: "{}" },
+      { kind: "programs", name: "sh" },
+      { kind: "programs", name: "{}" },
+      { kind: "programs", name: "sh" },
+      { kind: "programs", name: "{}" },
+    ]);
+  });
+
   it("doesn't count a child's proxy variable passed through unchanged from the host", () => {
     const spawns: unknown[][] = [];
     const ambient = { A: "a", HTTPS_PROXY: "http://proxy.example:8080" };

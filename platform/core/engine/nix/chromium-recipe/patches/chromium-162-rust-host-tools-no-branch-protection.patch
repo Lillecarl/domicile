@@ -1,0 +1,35 @@
+--- a/build/config/linux/BUILD.gn
++++ b/build/config/linux/BUILD.gn
+@@ -5,6 +5,7 @@
+ import("//build/config/c++/c++.gni")
+ import("//build/config/linux/pkg_config.gni")
+ import("//build/config/ui.gni")
++import("//build/toolchain/toolchain.gni")
+ 
+ group("linux") {
+   visibility = [ "//:optimize_gn_gen" ]
+@@ -19,14 +20,22 @@
+     cflags = []
+     asmflags = []
+     rustflags = []
++    # Rust's host build tools link the toolchain's prebuilt std, which has no
++    # branch protection: rustc refuses to mix the two. They run only during
++    # the build, on an arm64 build host.
++    _rust_branch_protection = !toolchain_for_rust_host_build_tools
+     if (arm_control_flow_integrity == "standard") {
+       cflags += [ "-mbranch-protection=standard" ]
+       asmflags += [ "-mbranch-protection=standard" ]
+-      rustflags += [ "-Zbranch-protection=pac-ret,bti" ]
++      if (_rust_branch_protection) {
++        rustflags += [ "-Zbranch-protection=pac-ret,bti" ]
++      }
+     } else if (arm_control_flow_integrity == "pac") {
+       cflags += [ "-mbranch-protection=pac-ret" ]
+       asmflags += [ "-mbranch-protection=pac-ret" ]
+-      rustflags += [ "-Zbranch-protection=pac-ret" ]
++      if (_rust_branch_protection) {
++        rustflags += [ "-Zbranch-protection=pac-ret" ]
++      }
+     }
+   }
+ }

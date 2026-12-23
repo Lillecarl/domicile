@@ -92,10 +92,11 @@ jobs:
       # bus. libpipewire for casting, and libclang for the `pipewire` crate's
       # bindings. `pipewire`: the hidden-window cast test runs the daemon.
       # libgstreamer and its base and good plugins: the recorder links it, and
-      # its tests record test sources to WebM. libsane, whose fake scanner the
-      # scanner service's tests scan with.
+      # its tests record test sources to WebM. GStreamer's PipeWire plugin: it
+      # records from there. libsane, whose fake scanner the scanner service's
+      # tests scan with.
       - name: Install the libraries the compositor links and loads
-        run: .github/scripts/apt-install.sh libxkbcommon-dev libwayland-dev libegl1 libegl-mesa0 libgles2 libgl1-mesa-dri libgbm1 wl-clipboard grim dbus-daemon libpipewire-0.3-dev pipewire libclang-dev libgstreamer1.0-dev gstreamer1.0-plugins-base gstreamer1.0-plugins-good libsane1
+        run: .github/scripts/apt-install.sh libxkbcommon-dev libwayland-dev libegl1 libegl-mesa0 libgles2 libgl1-mesa-dri libgbm1 wl-clipboard grim dbus-daemon libpipewire-0.3-dev pipewire libclang-dev libgstreamer1.0-dev gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-pipewire libsane1
 
       # Bun is here only to run turbo.
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0

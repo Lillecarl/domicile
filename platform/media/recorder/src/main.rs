@@ -13,6 +13,7 @@ use std::process::ExitCode;
 use std::sync::mpsc;
 use std::time::Duration;
 
+use domicile_drop_privileges::{drop_privileges, Privilege};
 use domicile_recorder::args::{parse, Asked};
 use domicile_recorder::command::{self, started, Command};
 use domicile_recorder::pipeline::description;
@@ -43,6 +44,11 @@ fn main() -> ExitCode {
             return ExitCode::SUCCESS;
         }
     };
+    // Once GStreamer has started, which runs a helper to look over its plugins.
+    if let Err(why) = drop_privileges(&[Privilege::Network, Privilege::Programs]) {
+        eprintln!("domicile-recorder: the recording did not start: {why}");
+        return ExitCode::FAILURE;
+    }
     let recording = match Recording::start(&description(&args.sources, encoder, &args.file)) {
         Ok(recording) => recording,
         Err(why) => {

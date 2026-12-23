@@ -7,6 +7,8 @@ license.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+# Drops the network and starting programs.
+domicile-drop-privileges = { path = "../../core/drop-privileges" }
 # The pipeline: PipeWire in, AV1, VP9 or VP8 and Opus out, muxed into WebM. Links
 # libgstreamer, so the crate is left out of `default-members`.
 gstreamer = "0.25"

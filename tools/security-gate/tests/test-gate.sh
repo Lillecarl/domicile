@@ -236,8 +236,10 @@ expect "a file renamed to package.json is held for its scripts and origins" \
   "$(held_from "$notes" "$manifest")"
 mkdir -p other && git mv pkg/package.json other/package.json
 elsewhere="$(commit "another shell's manifest")"
-expect "one moved to another directory is held for its origins" \
-  '{"origins":["\"https://a.example\""]}' "$(held_from "$manifest" "$elsewhere")"
+# Its scripts count twice: removed at the old path and added at the new one.
+expect "one moved to another directory is held for its scripts and origins" \
+  '["scripts","bin","directories"] ["scripts","bin","directories"] {"origins":["\"https://a.example\""]}' \
+  "$(held_from "$manifest" "$elsewhere")"
 
 mv "$WORK/keys.asc" "$WORK/gone.asc"
 gate "$ci" "$comments" > /dev/null 2>&1

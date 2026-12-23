@@ -16,7 +16,7 @@ const DROPS_FOCUS = ["disabled", "hidden", "inert"];
  * which fires no event, so the hook watches the page for such changes. They
  * can happen anywhere on the page, without this window redrawing. It also
  * listens for `focusout`, which fires when a press lands on an unfocusable
- * element.
+ * element, and when focus heads for an element that then refuses it.
  *
  * App windows do not need this: the compositor tracks their keyboard focus (see
  * `AppWindow`).
@@ -45,6 +45,13 @@ export const useReclaimFocus = <Element extends HTMLElement>(
   // Only the selected window listens, since every window has this hook.
   useEffect(() => {
     if (focused) {
+      // After the change's task, not in a microtask, which could land
+      // mid-move as described below.
+      let pending: ReturnType<typeof setTimeout> | undefined;
+      const later = () => {
+        clearTimeout(pending);
+        pending = setTimeout(reclaim, 0);
+      };
       const dropped = (event: FocusEvent) => {
         // Check `relatedTarget`, not `document.activeElement`. During
         // `focusout`, and in microtasks queued from it, the active element is
@@ -54,15 +61,14 @@ export const useReclaimFocus = <Element extends HTMLElement>(
         // microtask lets the press finish before reclaiming.
         if (event.relatedTarget === null) {
           queueMicrotask(reclaim);
+        } else {
+          // The target can refuse focus, leaving it on nothing with no other
+          // event: the engine late in naming a hidden window's page when its
+          // guest took focus, after the shell had moved on (#3645).
+          later();
         }
       };
-      // After the change's task, not in a microtask, which could land
-      // mid-move as described above.
-      let pending: ReturnType<typeof setTimeout> | undefined;
-      const changed = new MutationObserver(() => {
-        clearTimeout(pending);
-        pending = setTimeout(reclaim, 0);
-      });
+      const changed = new MutationObserver(later);
       changed.observe(document.documentElement, {
         attributeFilter: DROPS_FOCUS,
         childList: true,

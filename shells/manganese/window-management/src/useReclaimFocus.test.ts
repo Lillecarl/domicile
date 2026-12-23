@@ -122,10 +122,37 @@ describe("useReclaimFocus", () => {
       view.dispatchEvent(
         new FocusEvent("focusout", { bubbles: true, relatedTarget: reaching }),
       );
+      reaching.focus();
     });
-    await settled();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
 
     expect(asked).toStrictEqual([view]);
+  });
+
+  // The engine names a guest's element late, once the shell has moved on: the
+  // previous window, hidden by then. Blink blurs the focused page, then the
+  // hidden element refuses focus, so focus is left on nothing and no
+  // `focusout` says so (#3645).
+  it("takes it back when the element focus heads for refuses it", async () => {
+    const view = page();
+    const hidden = page();
+    hidden.hidden = true;
+    const asked: Element[] = [];
+    renderHook(() => {
+      useReclaimFocus(view, true, (element) => {
+        asked.push(element);
+      });
+    });
+    expect(asked).toStrictEqual([view]);
+
+    act(() => {
+      view.dispatchEvent(
+        new FocusEvent("focusout", { bubbles: true, relatedTarget: hidden }),
+      );
+    });
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+
+    expect(asked).toStrictEqual([view, view]);
   });
 
   // Every window has the hook, so only the selected one listens.

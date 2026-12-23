@@ -21,7 +21,7 @@ namespace domicile {
 // extension's `tabs.update`). An app's host follows from its path, so an
 // unpinned guest on one would be any directory opened as an app.
 // The check reads the origin, not the scheme, so shell-minted blobs and
-// view-source: URLs are refused too.
+// view-source: URLs are refused too. So is a view-source: of a view-source:.
 bool MayShowInWebView(const GURL& url, std::string_view app_host);
 
 }  // namespace domicile

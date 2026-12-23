@@ -29,6 +29,7 @@ FIRST=(
   guard-shortcuts-inhibitor
   guard-client-window
   guard-client-window-in-memory
+  guard-client-window-after-a-gpu-restart
   guard-two-windows
   guard-buffer-transform
   guard-buffer-formats
@@ -324,6 +325,9 @@ one() { # name, args...
   case "$name" in
     guard-client-window-in-memory)
       SOFTWARE=1 engine_guard_and_control_under_wayland guard-client-window.sh ;;
+    guard-client-window-after-a-gpu-restart)
+      # No control: guard-client-window's shows the probe reads what is drawn.
+      GPU_RESTART=1 engine_guard_under_wayland guard-client-window.sh ;;
     guard-client-window-in-memory-on-headless)
       SOFTWARE=1 HEADLESS=1 engine_guard_and_control guard-client-window.sh ;;
     guard-shell-manganese)

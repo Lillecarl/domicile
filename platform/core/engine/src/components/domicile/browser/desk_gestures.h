@@ -42,6 +42,10 @@ struct GestureGrab {
 // bound pinch or edge swipe is not taken. The owner is picked at begin, so an
 // inhibitor that comes or goes mid-gesture changes nothing until it ends.
 //
+// One gesture is told at a time, though a touchscreen and a touchpad can each
+// have one. A second begin cuts the first off: its owner hears a canceled end,
+// and nobody hears its later phases.
+//
 // A swipe or hold of three or more fingers the shell did not grab goes to the
 // first channel that forwards them, which hands it to the compositor for the
 // native window under the pointer: what the shell leaves, the apps get. Fewer
@@ -107,8 +111,13 @@ class DeskGestures : public ui::NativeGestureSink {
     ChannelId channel = 0;
     // Whether the gesture is one nobody grabbed, told to `unbound`.
     bool unbound = false;
+    // The gesture's begin.
+    ui::NativeGesture begin;
   };
 
+  // The callback `owner` hears its gesture with.
+  const Performed& TellerOf(const Owner& owner) const
+      EXCLUSIVE_LOCKS_REQUIRED(lock_);
   // The first channel not inhibited grabbing the gesture `begin` begins.
   const Channel* Grabbing(const ui::NativeGesture& begin) const
       EXCLUSIVE_LOCKS_REQUIRED(lock_);

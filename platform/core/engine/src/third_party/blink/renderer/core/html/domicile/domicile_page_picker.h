@@ -7,6 +7,7 @@
 #include "base/functional/callback.h"
 #include "components/domicile/mojom/web_view_guest.mojom-blink.h"
 #include "third_party/blink/renderer/core/core_export.h"
+#include "third_party/blink/renderer/core/execution_context/execution_context_lifecycle_observer.h"
 #include "third_party/blink/renderer/core/html/forms/color_chooser.h"
 #include "third_party/blink/renderer/core/html/forms/date_time_chooser.h"
 #include "third_party/blink/renderer/platform/heap/garbage_collected.h"
@@ -29,7 +30,8 @@ struct DateTimeChooserParameters;
 // - Each picker binds a pipe of its own; closing it withdraws the shell's.
 // - A frame outside every guest has its pipe dropped, which reads as kept.
 class CORE_EXPORT DomicilePagePicker
-    : public GarbageCollected<DomicilePagePicker> {
+    : public GarbageCollected<DomicilePagePicker>,
+      public ExecutionContextLifecycleObserver {
  public:
   // Whether `frame`'s pickers are the shell's: every page but the shell's
   // own document, whose controls keep Chrome's.
@@ -49,7 +51,10 @@ class CORE_EXPORT DomicilePagePicker
   void Close();
   bool IsOpen() const { return remote_.is_bound(); }
 
-  void Trace(Visitor*) const;
+  // ExecutionContextLifecycleObserver:
+  void ContextDestroyed() override;
+
+  void Trace(Visitor*) const override;
 
  private:
   void Done(bool picked, const String& value);

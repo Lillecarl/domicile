@@ -11,8 +11,16 @@
 
 use std::collections::HashMap;
 use std::hash::Hash;
+use std::time::{Duration, Instant};
 
 use crate::engine::{BufferId, Request, SurfaceId};
+
+/// How long a refused buffer is refused again without asking the engine.
+///
+/// A client commits the buffer again every frame, and each ask costs the GPU
+/// process an import. Not forever, since a good buffer is refused too while
+/// the GPU process restarts.
+const REFUSED_FOR: Duration = Duration::from_secs(1);
 
 /// The imports, by surface and buffer `K`, and the frames `F` waiting on them.
 #[derive(Debug)]
@@ -20,6 +28,8 @@ pub struct Imports<K, F> {
     done: HashMap<(SurfaceId, K), BufferId>,
     importing: HashMap<Request, Importing<K>>,
     waiting: HashMap<SurfaceId, (K, F)>,
+    /// When the engine last refused each buffer.
+    refused: HashMap<(SurfaceId, K), Instant>,
     last_request: Request,
 }
 
@@ -96,6 +106,7 @@ impl<K, F> Default for Imports<K, F> {
             done: HashMap::new(),
             importing: HashMap::new(),
             waiting: HashMap::new(),
+            refused: HashMap::new(),
             last_request: 0,
         }
     }
@@ -105,6 +116,14 @@ impl<K: Clone + Eq + Hash, F> Imports<K, F> {
     /// Whether `key` is imported for `surface`.
     pub fn knows(&self, surface: SurfaceId, key: &K) -> bool {
         self.done.contains_key(&(surface, key.clone()))
+    }
+
+    /// Whether the engine refused `key` for `surface` too recently to ask
+    /// again. See [`REFUSED_FOR`].
+    pub fn refuses(&self, surface: SurfaceId, key: &K, now: Instant) -> bool {
+        self.refused
+            .get(&(surface, key.clone()))
+            .is_some_and(|at| now.saturating_duration_since(*at) < REFUSED_FOR)
     }
 
     /// Records an import that finished while the caller waited.
@@ -142,7 +161,12 @@ impl<K: Clone + Eq + Hash, F> Imports<K, F> {
 
     /// Records the engine's answer to `request`: the buffer's id, or `None` if
     /// it refused the buffer.
-    pub fn finished(&mut self, request: Request, buffer: Option<BufferId>) -> Finished<F> {
+    pub fn finished(
+        &mut self,
+        request: Request,
+        buffer: Option<BufferId>,
+        now: Instant,
+    ) -> Finished<F> {
         let importing = self
             .importing
             .remove(&request)
@@ -154,8 +178,14 @@ impl<K: Clone + Eq + Hash, F> Imports<K, F> {
             };
         };
         let surface = importing.surface;
-        if let Some(id) = buffer {
-            self.done.insert((surface, key.clone()), id);
+        match buffer {
+            Some(id) => {
+                self.refused.remove(&(surface, key.clone()));
+                self.done.insert((surface, key.clone()), id);
+            }
+            None => {
+                self.refused.insert((surface, key.clone()), now);
+            }
         }
         let waits = self
             .waiting
@@ -181,6 +211,7 @@ impl<K: Clone + Eq + Hash, F> Imports<K, F> {
                 importing.key = None;
             }
         }
+        self.refused.retain(|(_, key), _| !of(key));
         Forgotten {
             ids: self
                 .done
@@ -202,6 +233,7 @@ impl<K: Clone + Eq + Hash, F> Imports<K, F> {
                 importing.key = None;
             }
         }
+        self.refused.retain(|(of, _), _| *of != surface);
         Gone {
             ids: self
                 .done
@@ -217,6 +249,7 @@ impl<K: Clone + Eq + Hash, F> Imports<K, F> {
     pub fn clear(&mut self) -> Vec<(SurfaceId, F)> {
         self.done.clear();
         self.importing.clear();
+        self.refused.clear();
         self.waiting
             .drain()
             .map(|(surface, (_, frame))| (surface, frame))
@@ -271,7 +304,11 @@ mod tests {
         assert_eq!(imports.waiting_mut(OTHER), None, "another surface has none");
         assert_eq!(
             imports
-                .finished(request.expect("an import started"), Some(10))
+                .finished(
+                    request.expect("an import started"),
+                    Some(10),
+                    Instant::now()
+                )
                 .then,
             Some(Then::Submit {
                 surface: SURFACE,
@@ -294,7 +331,7 @@ mod tests {
             }
         );
         assert_eq!(
-            imports.finished(1, Some(10)),
+            imports.finished(1, Some(10), Instant::now()),
             Finished {
                 forget: None,
                 then: Some(Then::Submit {
@@ -327,7 +364,7 @@ mod tests {
             }
         );
         assert_eq!(
-            imports.finished(request, Some(10)).then,
+            imports.finished(request, Some(10), Instant::now()).then,
             Some(Then::Submit {
                 surface: SURFACE,
                 id: 10,
@@ -343,7 +380,7 @@ mod tests {
         let second = waits(&mut imports, OTHER, 'a', 2).expect("and another for the other surface");
 
         assert_eq!(
-            imports.finished(first, Some(10)).then,
+            imports.finished(first, Some(10), Instant::now()).then,
             Some(Then::Submit {
                 surface: SURFACE,
                 id: 10,
@@ -351,7 +388,7 @@ mod tests {
             })
         );
         assert_eq!(
-            imports.finished(second, Some(20)).then,
+            imports.finished(second, Some(20), Instant::now()).then,
             Some(Then::Submit {
                 surface: OTHER,
                 id: 20,
@@ -389,7 +426,10 @@ mod tests {
                 replaced: Some(1)
             }
         );
-        assert_eq!(imports.finished(request, Some(11)).then, None);
+        assert_eq!(
+            imports.finished(request, Some(11), Instant::now()).then,
+            None
+        );
         assert!(
             imports.knows(SURFACE, &'b'),
             "and the import is kept for next time"
@@ -397,19 +437,51 @@ mod tests {
     }
 
     #[test]
-    fn a_refused_buffer_hands_its_frame_back_and_is_tried_again_next_time() {
+    fn a_refused_buffer_hands_its_frame_back_and_is_tried_again_after_a_while() {
         let mut imports = Under::default();
         let request = waits(&mut imports, SURFACE, 'a', 1).expect("an import starts");
+        let refused_at = Instant::now();
 
         assert_eq!(
-            imports.finished(request, None).then,
+            imports.finished(request, None, refused_at).then,
             Some(Then::Refused {
                 surface: SURFACE,
                 frame: 1
             })
         );
         assert!(!imports.knows(SURFACE, &'a'));
+        assert!(imports.refuses(SURFACE, &'a', refused_at));
+        assert!(!imports.refuses(SURFACE, &'b', refused_at));
+        assert!(!imports.refuses(OTHER, &'a', refused_at));
+
+        let later = refused_at + REFUSED_FOR;
+        assert!(!imports.refuses(SURFACE, &'a', later));
         assert_eq!(waits(&mut imports, SURFACE, 'a', 2), Some(request + 1));
+    }
+
+    #[test]
+    fn a_refusal_goes_with_its_buffer_its_surface_or_the_engine() {
+        let now = Instant::now();
+        let refusing = || {
+            let mut imports = Under::default();
+            let request = waits(&mut imports, SURFACE, 'a', 1).expect("an import starts");
+            imports.finished(request, None, now);
+            assert!(imports.refuses(SURFACE, &'a', now));
+            imports
+        };
+
+        // A new buffer can take a destroyed one's key.
+        let mut imports = refusing();
+        imports.forget(|key| *key == 'a');
+        assert!(!imports.refuses(SURFACE, &'a', now));
+
+        let mut imports = refusing();
+        imports.surface_gone(SURFACE);
+        assert!(!imports.refuses(SURFACE, &'a', now));
+
+        let mut imports = refusing();
+        imports.clear();
+        assert!(!imports.refuses(SURFACE, &'a', now));
     }
 
     #[test]
@@ -437,7 +509,7 @@ mod tests {
             }
         );
         assert_eq!(
-            imports.finished(request, Some(11)),
+            imports.finished(request, Some(11), Instant::now()),
             Finished {
                 forget: Some((OTHER, 11)),
                 then: None
@@ -463,12 +535,12 @@ mod tests {
         };
 
         assert_eq!(
-            imports.finished(old, Some(10)).then,
+            imports.finished(old, Some(10), Instant::now()).then,
             None,
             "the old color's import does not show the frame drawn in the new"
         );
         assert_eq!(
-            imports.finished(new, Some(11)).then,
+            imports.finished(new, Some(11), Instant::now()).then,
             Some(Then::Submit {
                 surface: SURFACE,
                 id: 11,
@@ -500,7 +572,7 @@ mod tests {
         );
         assert!(imports.knows(OTHER, &'a'));
         assert_eq!(
-            imports.finished(request, Some(13)).forget,
+            imports.finished(request, Some(13), Instant::now()).forget,
             Some((SURFACE, 13))
         );
     }

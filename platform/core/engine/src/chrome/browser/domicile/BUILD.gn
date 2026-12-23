@@ -212,6 +212,7 @@ source_set("domicile") {
     "//components/domicile:shell_swap",
     "//components/domicile:shell_window_wait",
     "//components/domicile:shell_windows",
+    "//components/domicile:take_matching",
     # The config's spell checking, in every profile's prefs, and the context
     # menu's "Add to dictionary".
     "//chrome/browser/spellchecker",

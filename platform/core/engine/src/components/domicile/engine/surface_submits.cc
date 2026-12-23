@@ -7,8 +7,25 @@
 #include <utility>
 
 #include "base/check.h"
+#include "ui/gfx/geometry/rect.h"
 
 namespace domicile {
+namespace {
+
+// What changed in `submit` since the submit before `replaced`, which viz never
+// had. Empty, which is the whole box, when either changed all of it, or when
+// they fill it differently, so that their damage names different pixels.
+gfx::Rect DamageSinceBefore(const SurfaceSubmit& replaced,
+                            const SurfaceSubmit& submit) {
+  if (replaced.damage.IsEmpty() || submit.damage.IsEmpty() ||
+      replaced.box != submit.box || replaced.crop != submit.crop ||
+      replaced.transform != submit.transform) {
+    return gfx::Rect();
+  }
+  return gfx::UnionRects(replaced.damage, submit.damage);
+}
+
+}  // namespace
 
 SurfaceSubmit::SurfaceSubmit() = default;
 SurfaceSubmit::SurfaceSubmit(const SurfaceSubmit&) = default;
@@ -71,12 +88,16 @@ SurfaceBacklog::~SurfaceBacklog() = default;
 SurfaceBacklog::Offered SurfaceBacklog::Offer(const SurfaceSubmit& submit,
                                               size_t in_viz) {
   Offered offered;
-  if (in_viz < kMostInViz) {
-    offered.send = submit;
-    offered.replaced = std::exchange(held_, std::nullopt);
-    return offered;
+  offered.replaced = std::exchange(held_, std::nullopt);
+  SurfaceSubmit newest = submit;
+  if (offered.replaced.has_value()) {
+    newest.damage = DamageSinceBefore(*offered.replaced, submit);
   }
-  offered.replaced = std::exchange(held_, submit);
+  if (in_viz < kMostInViz) {
+    offered.send = newest;
+  } else {
+    held_ = newest;
+  }
   return offered;
 }
 

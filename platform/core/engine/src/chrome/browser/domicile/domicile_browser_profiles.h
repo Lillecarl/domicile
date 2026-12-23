@@ -67,8 +67,9 @@ namespace domicile {
 // config's starts at DefaultSwitch the first time it is installed there, and
 // one the user installed starts off, for the shell to ask which profiles it
 // goes on in. The user switches either from there. One the user uninstalls
-// from a profile leaves every profile, and their site and file access are
-// the same in every profile (ConfigureEverywhere).
+// from a profile leaves every profile, one not loaded yet as it loads
+// (RememberUninstall), and their site and file access are the same in every
+// profile (ConfigureEverywhere).
 //
 // One per process, as the desk is. UI thread only.
 class BrowserProfileRegistry final
@@ -217,8 +218,6 @@ class BrowserProfileRegistry final
     std::unique_ptr<ScopedProfileKeepAlive> keep_alive;
     // Its open private pages, for a private profile.
     std::unique_ptr<PrivatePages> private_pages;
-    // The off-the-record profile EndPrivate is destroying, until it is.
-    base::WeakPtr<Profile> ending;
   };
 
   BrowserProfileRegistry();
@@ -252,16 +251,17 @@ class BrowserProfileRegistry final
 
   // Installs into each profile whose extensions are ready every extension
   // the user installed in another (UserExtensionsMissing): from the Web
-  // Store, or from its unpacked directory.
+  // Store, or from its unpacked directory. First drops each the user
+  // uninstalled while one of them was not loaded.
   void MirrorUserExtensions();
   // An unpacked directory MirrorUserExtensions loaded into a profile ended
   // loading: `load` is the profile's path and the directory.
   void OnMirroredUnpackedLoaded(
       const std::pair<base::FilePath, std::string>& load,
       base::expected<std::string, std::string> loaded);
-  // Uninstalls extension `id` from every profile but `from`, where the user
-  // uninstalled it.
-  void UninstallEverywhere(Profile& from, const std::string& id);
+  // Uninstalls extension `id` from every profile whose extensions are ready
+  // but `from`, which is uninstalling it, if any.
+  void UninstallEverywhere(const Profile* from, const std::string& id);
   // The Chrome profiles that hold extensions and whose extension systems are
   // ready: the shell's and each loaded one's.
   std::vector<Profile*> ReadyExtensionProfiles();
@@ -345,8 +345,9 @@ class BrowserProfileRegistry final
   base::WeakPtrFactory<BrowserProfileRegistry> weak_factory_{this};
 };
 
-// Registers the prefs the sites the user pinned are kept in, and which
-// extensions a profile has switched to their DefaultSwitch.
+// Registers the prefs the sites the user pinned are kept in, which extensions
+// a profile has switched to their DefaultSwitch, and which the user
+// uninstalled.
 void RegisterBrowserProfilesPrefs(PrefRegistrySimple* registry);
 
 // Has the control channel hand the compositor's `browser_profiles` to

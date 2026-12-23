@@ -87,6 +87,7 @@ const runBootstrap = async (
       arch: "x64",
       argv: ["/engine/chrome", "--a-switch"],
       chromeVersion: "160.0.0.0",
+      contextId: "context",
       electronVersion: "45.2.1",
       frameToken: "token",
       resourcesPath: "/opt/app/resources",

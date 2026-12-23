@@ -22,8 +22,10 @@ guard-webview-page-picker.sh and guard-agent-file-chooser.sh.
              `GUARD edited name=<name>`, or `GUARD edit-refused <error>`.
 
   /color     a full-page `<input type="color">` set to black, suggesting
-             #1971c2 from a <datalist>. A press opens its picker. Logs
-             `GUARD color value=<value>` when it changes.
+             #1971c2 from a <datalist>. A press opens its picker. Its
+             `input` handler removes it, as an inline editor that closes on
+             input does, and a later task logs `GUARD color value=<value>`, so
+             a renderer that died over the removal logs nothing.
 
 Each page logs `GUARD <name>-loaded` and `GUARD guest-mousedown`, so a run can
 tell that a click reached the guest. Requests are logged to stderr.
@@ -150,8 +152,11 @@ COLOR_TARGET = (
 )
 COLOR_SCRIPT = """
       const color = document.getElementById("target");
-      color.addEventListener("change", () => {
-        say(`color value=${color.value}`);
+      color.addEventListener("input", () => {
+        color.remove();
+        setTimeout(() => {
+          say(`color value=${color.value}`);
+        }, 0);
       });
 """
 

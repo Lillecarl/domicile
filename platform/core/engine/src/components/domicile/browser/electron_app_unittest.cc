@@ -466,6 +466,15 @@ TEST_F(ElectronAppTest, ABadLineIsRefusedAndTheAppKeepsGoing) {
                           "{\"type\":\"window_opened\",\"window\":1}\n"}));
 }
 
+TEST_F(ElectronAppTest, APageCallWithNoWindowIsRefused) {
+  Hello();
+
+  app_->Take(R"({"type":"page_call","call":1})");
+
+  EXPECT_EQ(sent_, Lines{"{\"type\":\"refused\","
+                         "\"why\":\"page_call: has no `window`\"}\n"});
+}
+
 TEST_F(ElectronAppTest, AWindowOpensAsAnAppWindowOfTheApp) {
   Hello();
 

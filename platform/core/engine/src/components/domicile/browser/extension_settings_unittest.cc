@@ -5,6 +5,7 @@
 
 #include <optional>
 #include <string>
+#include <vector>
 
 #include "base/check.h"
 #include "base/json/json_reader.h"
@@ -75,6 +76,14 @@ TEST(ExtensionSettingsTest, SitesAreHostsChromeGrantsOnEveryScheme) {
   EXPECT_EQ(SitePattern("https://github.com"), std::nullopt);
   EXPECT_EQ(SitePattern("github.com/path"), std::nullopt);
   EXPECT_EQ(SitePattern("git hub.com"), std::nullopt);
+}
+
+TEST(ExtensionSettingsTest, LeavesOutGrantsItCannotName) {
+  // Read from Chrome's grants: an IPv6 address, a host with an underscore and
+  // file:///, which has no host.
+  EXPECT_EQ(
+      SitesWithPatterns({"", "*.example", "[::1]", "github.com", "my_host"}),
+      (std::vector<std::string>{"*.example", "github.com"}));
 }
 
 TEST(ExtensionSettingsTest, SitesAreHostsURLPatternCanParse) {

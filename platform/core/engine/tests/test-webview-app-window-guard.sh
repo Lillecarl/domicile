@@ -45,6 +45,7 @@ readings() { # $1 NEGATIVE, then NAME=value overrides
   OPENED_SENTINEL=1
   SAW_SENTINEL=1
   SAW_LAUNCHED=1
+  SAW_PRIVATE=1
   if [ "$NEGATIVE" = "1" ]; then
     WINDOW_APP=0
     SUBJECT_RECORDED=1
@@ -122,6 +123,11 @@ expect "a shell window not listed isApp is a failure" "fail" \
   "$(verdict 0 LAUNCHED_APP=0)"
 expect "and names BrowserWindowsService::OpenApp" "yes" \
   "$(blames "BrowserWindowsService::OpenApp" 0 LAUNCHED_APP=0)"
+
+expect "a private page that never loaded is a failure" "fail" \
+  "$(verdict 0 SAW_PRIVATE=0)"
+expect "and names WhenBrowserWindowCanOpen" "yes" \
+  "$(blames "WhenBrowserWindowCanOpen" 0 SAW_PRIVATE=0)"
 
 echo
 echo "the control — the subject opened as an ordinary window"

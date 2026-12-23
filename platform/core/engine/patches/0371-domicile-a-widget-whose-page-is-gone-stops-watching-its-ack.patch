@@ -1,0 +1,38 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 22 Dec 2026 00:00:00 +0000
+Subject: [PATCH] domicile: a widget whose page is gone stops watching its ack
+
+A popup's widget can outlive its page. Two seconds after a resize it
+never acked, the report named the page by a frame tree that was gone.
+Losing its delegate now ends the wait.
+---
+ content/browser/renderer_host/render_widget_host_impl.cc | 8 +++++---
+ 1 file changed, 5 insertions(+), 3 deletions(-)
+
+diff --git a/content/browser/renderer_host/render_widget_host_impl.cc b/content/browser/renderer_host/render_widget_host_impl.cc
+index 08a0113..9d3597f 100644
+--- a/content/browser/renderer_host/render_widget_host_impl.cc
++++ b/content/browser/renderer_host/render_widget_host_impl.cc
+@@ -1883,9 +1883,10 @@ void RenderWidgetHostImpl::DomicileStopWatchingAck() {
+ 
+ void RenderWidgetHostImpl::DomicileReportAckWait() {
+   // A hidden page draws nothing, so it can't ack until shown; WasShown
+-  // watches again.
+-  if (!visual_properties_ack_pending_ || !old_visual_properties_ ||
+-      is_hidden_) {
++  // watches again. Without a delegate the page is gone, and its frame tree with
++  // it, though a popup's widget outlives them.
++  if (!delegate_ || !visual_properties_ack_pending_ ||
++      !old_visual_properties_ || is_hidden_) {
+     return;
+   }
+   // A page that has never acked a size has never drawn: a new page waiting
+@@ -4801,6 +4802,7 @@ void RenderWidgetHostImpl::GotResponseToForceRedraw(int snapshot_id) {
+ 
+ void RenderWidgetHostImpl::DetachDelegate() {
+   delegate_ = nullptr;
++  DomicileStopWatchingAck();
+   GetRenderInputRouter()->GetLatencyTracker()->reset_delegate();
+ }
+ 

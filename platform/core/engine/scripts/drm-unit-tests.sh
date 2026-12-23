@@ -41,7 +41,7 @@ esac
 SUITES=(
   DrmScreenTest:49
   DrmModesetTest:41
-  DrmVtSwitcherTest:20
+  DrmVtSwitcherTest:25
   DrmSleepTest:2
   DrmFullscreenTest:4
   DrmInputDevicesTest:27
@@ -58,7 +58,7 @@ SUITES=(
   DrmPointerTargetsTest:6
   DrmDeskInputTest:6
   DrmCanvasTest:7
-  DrmNoGbmModesetTest:1
+  DrmNoGbmModesetTest:2
   GbmPixmapScanoutTest:3
   DrmFramebufferOpaqueTest:3
   ScrollAcceleratorTest:13
@@ -73,17 +73,17 @@ SUITES=(
   EvdevWarpTest:2
   WheelTicksTest:3
   AbsoluteMouseDeviceTest:2
-  AbsoluteMouseConverterTest:7
+  AbsoluteMouseConverterTest:8
   WaylandPointerTest:19
   WaylandPointerGesturesTest:2
   WaylandKeyboardWithoutKeymapTest:1
   HeadlessDeskTest:10
   HeadlessDeskInputTest:10
   HeadlessDeskCursorsTest:4
-  DrmColorCommitTest:3
+  DrmColorCommitTest:5
   DrmCursorHotspotTest:2
-  DrmPageFlipTimeoutTest:10
-  DrmDamageClipsTest:3
+  DrmPageFlipTimeoutTest:12
+  DrmDamageClipsTest:4
   DrmInputMethodTest:13
   DeskInputMethodTest:4
 )

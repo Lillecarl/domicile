@@ -37,6 +37,7 @@ under `src/`. Design: [ENGINE-FORK.md](/docs/architecture/ENGINE-FORK.md).
 | `components/domicile/engine/broker_socket.{h,cc}` | connects to the browser's broker socket: non-blocking, as mojo needs, close-on-exec so the compositor's children don't hold it, and waiting while a browser between two compositors listens again |
 | `components/domicile/engine/engine_event_queue.{h,cc}` | queue from mojo's thread to the compositor's thread; an eventfd tells the compositor when to drain it |
 | `components/domicile/engine/surface_frames.{h,cc}` | numbers a window's frames and matches viz's acks and presentation feedback to them, for `frame_done` and `presented` (or `presented_timed`) |
+| `components/domicile/engine/sink_remakes.{h,cc}` | how long a window waits before it makes its frame sink again after the GPU process went, longer each time while none lasts |
 | `components/domicile/engine/surface_holds.{h,cc}` | counts viz's holds on a window's buffers, so a buffer its client destroys stays imported until viz returns it |
 | `components/domicile/engine/surface_submits.{h,cc}` | holds a window's submits in order behind one whose acquire fence has not signaled, and its newest while viz has 16 frames to present (`SurfaceBacklog`) |
 | `components/domicile/engine/fence_waits.{h,cc}` | waits on the engine's thread for a window's acquire fences, so a fenced frame reaches viz only once its buffer is drawn |
@@ -115,6 +116,7 @@ and shader effects animating on the compositor.
   capturer), `display_capture_target_unittest.cc`,
   `browser_window_capture_target_unittest.cc`, `window_diff_unittest.cc`,
   `engine_event_queue_unittest.cc`, `surface_frames_unittest.cc`,
+  `sink_remakes_unittest.cc`,
   `surface_holds_unittest.cc`, `broker_socket_unittest.cc`,
   `surface_submits_unittest.cc`, `fence_waits_unittest.cc`,
   `synced_frame_unittest.cc`,

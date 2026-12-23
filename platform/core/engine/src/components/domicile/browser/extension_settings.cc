@@ -259,6 +259,17 @@ std::optional<std::string> SitePattern(std::string_view site) {
   return base::StrCat({"*://", base::ToLowerASCII(site), "/*"});
 }
 
+std::vector<std::string> SitesWithPatterns(
+    const std::vector<std::string>& sites) {
+  std::vector<std::string> named;
+  for (const std::string& site : sites) {
+    if (SitePattern(site).has_value()) {
+      named.push_back(site);
+    }
+  }
+  return named;
+}
+
 ExtensionSettingsMap ReconcileSettings(const ExtensionSettingsMap& wanted,
                                        const ExtensionSettingsMap& previous) {
   ExtensionSettingsMap changes = wanted;

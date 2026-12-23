@@ -20,6 +20,10 @@
 # engine is on ozone headless, as on a headless desktop, which has no other
 # path. See docs/architecture/A-HEADLESS-DESKTOP.md.
 #
+# GPU_RESTART=1 then kills the engine's GPU process, which takes viz and every
+# window's image with it, and checks that the window comes back in its color.
+# Until it does, the probe reads the page's own background.
+#
 # Processes, started in this order:
 #
 #   sway        nested compositor from under-wayland.sh; headless Ozone cannot
@@ -59,6 +63,7 @@ CLIENT_APP_ID="${CLIENT_APP_ID:-app-1}"
 NEGATIVE="${NEGATIVE:-0}"
 SOFTWARE="${SOFTWARE:-0}"
 HEADLESS="${HEADLESS:-0}"
+GPU_RESTART="${GPU_RESTART:-0}"
 # The control waits a multiple of its own guard's time. See lib-control-budget.sh.
 BUDGET=client-window
 [ "$SOFTWARE" = "1" ] && BUDGET=client-window-in-memory
@@ -85,6 +90,7 @@ STARTED=()
 WHICH=""
 [ "$SOFTWARE" = "1" ] && WHICH="-in-memory"
 [ "$HEADLESS" = "1" ] && WHICH="$WHICH-on-headless"
+[ "$GPU_RESTART" = "1" ] && WHICH="$WHICH-after-a-gpu-restart"
 [ "$NEGATIVE" = "1" ] && WHICH="$WHICH-negative"
 LOG_COPY="${LOG_COPY:-/tmp/domicile-client-window$WHICH-compositor.log}"
 ENGINE_LOG_COPY="${ENGINE_LOG_COPY:-/tmp/domicile-client-window$WHICH-engine.log}"
@@ -153,7 +159,8 @@ rm -rf "$PROFILE"; mkdir -p "$PROFILE"
   --domicile-broker-socket="$BROKER" \
   "${ENGINE_SWITCHES[@]}" \
   "domicile://shell/spike-page.html?app=$CLIENT_APP_ID" >"$ENGINE_LOG" 2>&1 &
-STARTED+=($!)
+ENGINE=$!
+STARTED+=("$ENGINE")
 
 for _ in $(seq 1 120); do [ -S "$BROKER" ] && break; sleep 0.5; done
 [ -S "$BROKER" ] || {
@@ -236,6 +243,46 @@ else
   STARTED+=($!)
 fi
 
+# Prints the pid of the GPU process among `$1`'s descendants.
+gpu_process_of() { # pid
+  local child
+  for child in $(cat "/proc/$1/task"/*/children 2>/dev/null); do
+    if tr '\0' ' ' <"/proc/$child/cmdline" 2>/dev/null |
+      grep -qF -- "--type=gpu-process"; then
+      echo "$child"
+      return 0
+    fi
+    gpu_process_of "$child" && return 0
+  done
+  return 1
+}
+
+# How many times the compositor has read the page back.
+draws() { grep -cE "engine drew #[0-9A-F]{8}" "$COMP_LOG"; }
+
+# Kills the engine's GPU process and waits for the client's color on the page
+# again. The client draws throughout, so the probe keeps reading.
+survives_a_gpu_restart() {
+  local gpu before drawn=""
+  gpu="$(gpu_process_of "$ENGINE")" || {
+    annotate "guard-client-window: the engine has no GPU process to kill"
+    return 1
+  }
+  echo "killing the GPU process, $gpu"
+  kill -9 "$gpu"
+  for _ in $(seq 1 100); do [ -d "/proc/$gpu" ] || break; sleep 0.1; done
+  # The next reading may have been taken before the kill, so it does not count.
+  before=$(($(draws) + 1))
+  for _ in $(seq 1 "${RESTART_LOOKS:-120}"); do
+    drawn=$(grep -oE "engine drew #[0-9A-F]{8}" "$COMP_LOG" |
+      tail -n "+$((before + 1))" | tail -1 | grep -oE "[0-9A-F]{8}$")
+    [ "${drawn#FF}" = "$COLOR" ] && return 0
+    sleep 1
+  done
+  annotate_from "guard-client-window: the GPU process restarted and the page shows ${drawn:+#}${drawn:-nothing}, not the client's #$COLOR" "$ENGINE_LOG"
+  return 1
+}
+
 # Poll the compositor's `engine drew` lines.
 #
 # The guard stops as soon as the client's color appears. The negative control
@@ -282,6 +329,11 @@ if [ "${DRAWN#FF}" = "$COLOR" ]; then
   if [ "$NEGATIVE" = "1" ]; then
     annotate "guard-client-window negative control: something drew when nothing should have"
     exit 1
+  fi
+  if [ "$GPU_RESTART" = "1" ]; then
+    survives_a_gpu_restart || exit 1
+    echo "PASS: the window came back after the GPU process restarted"
+    exit 0
   fi
   echo "PASS: a Wayland client's own window is on the page, in its own color"
   exit 0

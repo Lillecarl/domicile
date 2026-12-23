@@ -3,6 +3,7 @@
 
 #include "components/domicile/browser/system_call.h"
 
+#include <cstddef>
 #include <limits>
 #include <map>
 #include <optional>
@@ -18,6 +19,17 @@
 
 namespace domicile {
 namespace {
+
+// The compositor's JSON reader takes 127 nested containers, one less than the
+// depth given here to base's. A page's call goes one deeper, inside the line
+// around it. Deeper than that, the compositor could not answer it.
+constexpr size_t kCallMaxDepth = 127;
+constexpr size_t kConfigChangeMaxDepth = 128;
+
+// JavaScript strings may hold half of a surrogate pair, which JSON.stringify
+// escapes and only this reads, as U+FFFD.
+constexpr int kPageJson =
+    base::JSON_PARSE_RFC | base::JSON_REPLACE_INVALID_CHARACTERS;
 
 // Why a call the last compositor had is over. See docs/SHELL-SYSTEM-ACCESS.md.
 base::DictValue CompositorGone() {
@@ -40,7 +52,7 @@ std::optional<std::string> SystemRequestLine(uint32_t id,
     return std::nullopt;
   }
   std::optional<base::DictValue> call =
-      base::JSONReader::ReadDict(request, base::JSON_PARSE_RFC);
+      base::JSONReader::ReadDict(request, kPageJson, kCallMaxDepth);
   if (!call || !call->FindString("call")) {
     return std::nullopt;
   }
@@ -60,7 +72,7 @@ bool IsSystemAnswer(std::string_view type) {
 
 std::optional<std::string> ConfigChangeLine(std::string_view request) {
   std::optional<base::DictValue> change =
-      base::JSONReader::ReadDict(request, base::JSON_PARSE_RFC);
+      base::JSONReader::ReadDict(request, kPageJson, kConfigChangeMaxDepth);
   const std::string* type = change ? change->FindString("type") : nullptr;
   if (!type ||
       (*type != "set_config_override" && *type != "reset_config_overrides" &&

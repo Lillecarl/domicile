@@ -4,6 +4,7 @@
 #include "ui/ozone/platform/drm/domicile/drm_vt_switcher.h"
 
 #include <memory>
+#include <optional>
 #include <string>
 
 #include "dbus/message.h"
@@ -24,6 +25,14 @@ KeyEvent Pressed(KeyboardCode key, int flags) {
 }
 
 constexpr int kChord = EF_CONTROL_DOWN | EF_ALT_DOWN;
+
+constexpr VtState kStates[] = {
+    VtState::kForeground, VtState::kRelinquishing, VtState::kBackground,
+    VtState::kTaking, VtState::kForegroundWithoutDisplay};
+constexpr VtEvent kEvents[] = {
+    VtEvent::kSessionDeactivated, VtEvent::kRelinquishFinished,
+    VtEvent::kSessionActivated, VtEvent::kTakeFinished,
+    VtEvent::kGpuProcessReady};
 
 // An event source a test can dispatch through, as the evdev thread does.
 class TestEventSource : public PlatformEventSource {
@@ -57,6 +66,27 @@ std::unique_ptr<dbus::Response> SeatAnswer(const std::string& id,
   variant.CloseContainer(&seat);
   writer.CloseContainer(&variant);
   return answer;
+}
+
+// Builds logind's `PropertiesChanged` for `interface`, whose `property` became
+// `value`.
+std::unique_ptr<dbus::Signal> SessionChanged(const std::string& interface,
+                                             const std::string& property,
+                                             bool value) {
+  auto signal = std::make_unique<dbus::Signal>(
+      "org.freedesktop.DBus.Properties", "PropertiesChanged");
+  dbus::MessageWriter writer(signal.get());
+  writer.AppendString(interface);
+  dbus::MessageWriter changed(nullptr);
+  writer.OpenArray("{sv}", &changed);
+  dbus::MessageWriter entry(nullptr);
+  changed.OpenDictEntry(&entry);
+  entry.AppendString(property);
+  entry.AppendVariantOfBool(value);
+  changed.CloseContainer(&entry);
+  writer.CloseContainer(&changed);
+  writer.AppendArrayOfStrings({});
+  return signal;
 }
 
 // F<n> maps to console n, the number `Seat.SwitchTo` takes.
@@ -154,22 +184,20 @@ TEST(DrmVtSwitcherTest, ASessionComingBackTakesTheDisplayAndLightsIt) {
   EXPECT_EQ(answered.state, VtState::kForeground);
 }
 
-// Only a successful take relights. A relight elsewhere would commit over
-// another console's frame or modeset repeatedly.
+// Only a successful take while the session is in front, or a new GPU process
+// there, relights. A relight elsewhere would commit over another console's
+// frame or modeset repeatedly.
 TEST(DrmVtSwitcherTest, NothingButTheConsoleComingBackLightsTheScreens) {
-  constexpr VtState kStates[] = {
-      VtState::kForeground, VtState::kRelinquishing, VtState::kBackground,
-      VtState::kTaking, VtState::kForegroundWithoutDisplay};
-  constexpr VtEvent kEvents[] = {
-      VtEvent::kSessionDeactivated, VtEvent::kRelinquishFinished,
-      VtEvent::kSessionActivated, VtEvent::kTakeFinished};
-
   for (const VtState state : kStates) {
     for (const VtEvent event : kEvents) {
       for (const bool succeeded : {false, true}) {
-        const bool came_back = state == VtState::kTaking &&
-                               event == VtEvent::kTakeFinished && succeeded;
-        if (!came_back) {
+        const bool came_back =
+            (state == VtState::kTaking ||
+             state == VtState::kForegroundWithoutDisplay) &&
+            event == VtEvent::kTakeFinished && succeeded;
+        const bool new_gpu_process = state == VtState::kForeground &&
+                                     event == VtEvent::kGpuProcessReady;
+        if (!came_back && !new_gpu_process) {
           EXPECT_NE(StepVtSwitch(state, event, succeeded).action,
                     VtAction::kRelightDisplay);
         }
@@ -242,7 +270,58 @@ TEST(DrmVtSwitcherTest, ATakeThatLandsAfterTheSessionLeftGivesItStraightBack) {
   EXPECT_EQ(never.state, VtState::kBackground);
 }
 
-// Every `PropertiesChanged` rereads `Active`, so repeats must be no-ops.
+// Switching away, back, away and back while the first drop is pending. The
+// delegate refuses the second drop and the take at once, then the first drop
+// lands with nobody left to take the display again but its answer.
+TEST(DrmVtSwitcherTest, ADropThatLandsAfterARefusedTakeTakesTheDisplayBack) {
+  VtStep step =
+      StepVtSwitch(VtState::kForeground, VtEvent::kSessionDeactivated, false);
+  step = StepVtSwitch(step.state, VtEvent::kSessionActivated, false);
+  step = StepVtSwitch(step.state, VtEvent::kSessionDeactivated, false);
+  ASSERT_EQ(step.action, VtAction::kRelinquishDisplay);
+  step = StepVtSwitch(step.state, VtEvent::kRelinquishFinished, false);
+  step = StepVtSwitch(step.state, VtEvent::kSessionActivated, false);
+  ASSERT_EQ(step.action, VtAction::kTakeDisplay);
+  step = StepVtSwitch(step.state, VtEvent::kTakeFinished, false);
+  ASSERT_EQ(step.state, VtState::kForegroundWithoutDisplay);
+
+  step = StepVtSwitch(step.state, VtEvent::kRelinquishFinished, true);
+  EXPECT_EQ(step.action, VtAction::kTakeDisplay);
+  EXPECT_EQ(step.state, VtState::kTaking);
+}
+
+// Switching back, away and back while the first take is pending: the second
+// take is refused at once, and the first then succeeds.
+TEST(DrmVtSwitcherTest, ATakeThatLandsAfterARefusedOneLightsTheScreens) {
+  VtStep step =
+      StepVtSwitch(VtState::kBackground, VtEvent::kSessionActivated, false);
+  step = StepVtSwitch(step.state, VtEvent::kSessionDeactivated, false);
+  step = StepVtSwitch(step.state, VtEvent::kSessionActivated, false);
+  ASSERT_EQ(step.action, VtAction::kTakeDisplay);
+  step = StepVtSwitch(step.state, VtEvent::kTakeFinished, false);
+  ASSERT_EQ(step.state, VtState::kForegroundWithoutDisplay);
+
+  step = StepVtSwitch(step.state, VtEvent::kTakeFinished, true);
+  EXPECT_EQ(step.action, VtAction::kRelightDisplay);
+  EXPECT_EQ(step.state, VtState::kForeground);
+}
+
+// A new GPU process has no CRTC's mode, and the displays read as they did, so
+// nothing else asks for the modeset that gives it one. On another console it
+// waits for the take.
+TEST(DrmVtSwitcherTest, ANewGpuProcessLightsTheScreensOnlyInFront) {
+  const VtStep front =
+      StepVtSwitch(VtState::kForeground, VtEvent::kGpuProcessReady, false);
+  EXPECT_EQ(front.action, VtAction::kRelightDisplay);
+  EXPECT_EQ(front.state, VtState::kForeground);
+
+  const VtStep away =
+      StepVtSwitch(VtState::kBackground, VtEvent::kGpuProcessReady, false);
+  EXPECT_EQ(away.action, VtAction::kNothing);
+  EXPECT_EQ(away.state, VtState::kBackground);
+}
+
+// A `PropertiesChanged` without `Active` rereads it, so repeats must be no-ops.
 TEST(DrmVtSwitcherTest, BeingToldTheSameThingTwiceAsksForNothing) {
   const VtStep again = StepVtSwitch(VtState::kRelinquishing,
                                     VtEvent::kSessionDeactivated, false);
@@ -261,17 +340,13 @@ TEST(DrmVtSwitcherTest, BeingToldTheSameThingTwiceAsksForNothing) {
 
 // A delegate answer for a superseded request is ignored.
 TEST(DrmVtSwitcherTest, AnAnswerNobodyIsWaitingForChangesNothing) {
-  for (const VtState state :
-       {VtState::kBackground, VtState::kForegroundWithoutDisplay}) {
-    const VtStep relinquished =
-        StepVtSwitch(state, VtEvent::kRelinquishFinished, true);
-    EXPECT_EQ(relinquished.action, VtAction::kNothing);
-    EXPECT_EQ(relinquished.state, state);
-  }
+  const VtStep relinquished = StepVtSwitch(
+      VtState::kBackground, VtEvent::kRelinquishFinished, true);
+  EXPECT_EQ(relinquished.action, VtAction::kNothing);
+  EXPECT_EQ(relinquished.state, VtState::kBackground);
 
   for (const VtState state :
-       {VtState::kForeground, VtState::kForegroundWithoutDisplay,
-        VtState::kRelinquishing}) {
+       {VtState::kForeground, VtState::kRelinquishing}) {
     const VtStep taken = StepVtSwitch(state, VtEvent::kTakeFinished, true);
     EXPECT_EQ(taken.action, VtAction::kNothing);
     EXPECT_EQ(taken.state, state);
@@ -281,13 +356,6 @@ TEST(DrmVtSwitcherTest, AnAnswerNobodyIsWaitingForChangesNothing) {
 // Every (state, event) pair yields a valid state. Individual cells are tested
 // above.
 TEST(DrmVtSwitcherTest, EveryStateAnswersEveryEvent) {
-  constexpr VtState kStates[] = {
-      VtState::kForeground, VtState::kRelinquishing, VtState::kBackground,
-      VtState::kTaking, VtState::kForegroundWithoutDisplay};
-  constexpr VtEvent kEvents[] = {
-      VtEvent::kSessionDeactivated, VtEvent::kRelinquishFinished,
-      VtEvent::kSessionActivated, VtEvent::kTakeFinished};
-
   for (const VtState state : kStates) {
     for (const VtEvent event : kEvents) {
       for (const bool succeeded : {false, true}) {
@@ -304,10 +372,6 @@ TEST(DrmVtSwitcherTest, EveryStateAnswersEveryEvent) {
 // From any state, a deactivation and the delegate's answer never settle in a
 // foreground state, which would scan out over another console.
 TEST(DrmVtSwitcherTest, NoPathLeavesTheDisplayHeldInTheBackground) {
-  constexpr VtState kStates[] = {
-      VtState::kForeground, VtState::kRelinquishing, VtState::kBackground,
-      VtState::kTaking, VtState::kForegroundWithoutDisplay};
-
   for (const VtState start : kStates) {
     for (const bool delegate_says : {false, true}) {
       const VtStep told =
@@ -326,6 +390,27 @@ TEST(DrmVtSwitcherTest, NoPathLeavesTheDisplayHeldInTheBackground) {
       EXPECT_NE(settled.state, VtState::kForegroundWithoutDisplay);
     }
   }
+}
+
+// A switch away and back that this process handles late is still two changes,
+// so the signal's own value counts, not what `Active` is by then.
+TEST(DrmVtSwitcherTest, TheChangeCarriesActive) {
+  for (const bool active : {false, true}) {
+    const std::unique_ptr<dbus::Signal> changed =
+        SessionChanged("org.freedesktop.login1.Session", "Active", active);
+    EXPECT_EQ(ActiveInChange(changed.get()), active);
+  }
+}
+
+// These are read from logind instead.
+TEST(DrmVtSwitcherTest, AChangeOfAnythingElseCarriesNoActive) {
+  const std::unique_ptr<dbus::Signal> idle =
+      SessionChanged("org.freedesktop.login1.Session", "IdleHint", true);
+  EXPECT_EQ(ActiveInChange(idle.get()), std::nullopt);
+
+  const std::unique_ptr<dbus::Signal> elsewhere =
+      SessionChanged("org.freedesktop.login1.Seat", "Active", true);
+  EXPECT_EQ(ActiveInChange(elsewhere.get()), std::nullopt);
 }
 
 // The seat comes from the session, not `seat/self` (which logind rejects on a

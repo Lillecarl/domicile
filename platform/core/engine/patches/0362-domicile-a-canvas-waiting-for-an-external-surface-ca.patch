@@ -1,0 +1,41 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 22 Dec 2026 00:00:00 +0000
+Subject: [PATCH] domicile: a canvas waiting for an external surface can be
+ collected
+
+The canvas owns its ExternalSurfaceEmbedder, which owns the callback of a
+pending embedExternalSurface(). The callback held the canvas strongly, and
+the browser answers only once the surface's producer connects. A canvas
+removed while its producer never came kept itself and its document alive.
+
+The callback now holds the canvas weakly, as <app>'s does.
+---
+ .../blink/renderer/core/html/canvas/html_canvas_element.cc    | 6 +++++-
+ 1 file changed, 5 insertions(+), 1 deletion(-)
+
+diff --git a/third_party/blink/renderer/core/html/canvas/html_canvas_element.cc b/third_party/blink/renderer/core/html/canvas/html_canvas_element.cc
+index d593afc..d367c91 100644
+--- a/third_party/blink/renderer/core/html/canvas/html_canvas_element.cc
++++ b/third_party/blink/renderer/core/html/canvas/html_canvas_element.cc
+@@ -2213,6 +2213,8 @@ ScriptPromise<IDLUndefined> HTMLCanvasElement::embedExternalSurface(
+   auto* resolver =
+       MakeGarbageCollected<ScriptPromiseResolver<IDLUndefined>>(script_state);
+   auto promise = resolver->Promise();
++  // Collected unsettled when the canvas goes before the browser answers.
++  resolver->SuppressDetachCheck();
+ 
+   const bool reconfiguring = !!external_surface_embedder_;
+   if (!reconfiguring) {
+@@ -2225,8 +2227,10 @@ ScriptPromise<IDLUndefined> HTMLCanvasElement::embedExternalSurface(
+       ExternalSurfaceSize(), frame->LayoutZoomFactor(),
+       reconfiguring ? ExternalSurfaceEmbedder::Allocation::kReconfigure
+                     : ExternalSurfaceEmbedder::Allocation::kAdopt,
++      // Weak, as this owns the embedder, which owns this callback. The browser
++      // may never answer, and a strong one would keep a removed canvas alive.
+       BindOnce(&HTMLCanvasElement::OnExternalSurfaceEmbedded,
+-                    WrapPersistent(this), WrapPersistent(resolver)));
++                    WrapWeakPersistent(this), WrapPersistent(resolver)));
+   return promise;
+ }
+ 

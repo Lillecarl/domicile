@@ -9,6 +9,7 @@
 
 #include "testing/gtest/include/gtest/gtest.h"
 #include "ui/gfx/geometry/point_f.h"
+#include "ui/gfx/geometry/rect.h"
 #include "ui/gfx/geometry/size_f.h"
 
 namespace domicile {
@@ -18,6 +19,23 @@ SurfaceSubmit SubmitOf(uint64_t buffer) {
   SurfaceSubmit submit;
   submit.buffer = buffer;
   return submit;
+}
+
+// A submit of `buffer` that changed `damage` since the one before.
+SurfaceSubmit SubmitWithDamage(uint64_t buffer, const gfx::Rect& damage) {
+  SurfaceSubmit submit = SubmitOf(buffer);
+  submit.crop = gfx::Rect(0, 0, 800, 600);
+  submit.damage = damage;
+  submit.box = 1;
+  return submit;
+}
+
+// The damage `newer` is sent with after it replaces `held`.
+gfx::Rect DamageAfterReplacing(const SurfaceSubmit& held,
+                               const SurfaceSubmit& newer) {
+  SurfaceBacklog backlog;
+  backlog.Offer(held, SurfaceBacklog::kMostInViz);
+  return backlog.Offer(newer, 0).send->damage;
 }
 
 // A submit of `buffer` with one subsurface `y` logical pixels down.
@@ -149,6 +167,48 @@ TEST(SurfaceBacklogTest, ASubmitWithRoomGoesInPlaceOfAWaitingOne) {
   EXPECT_EQ(offered.send->buffer, 2u);
   EXPECT_EQ(offered.replaced->buffer, 1u);
   EXPECT_FALSE(backlog.Take(0).has_value());
+}
+
+// Viz never had the replaced submits, so what they changed is still to draw.
+TEST(SurfaceBacklogTest, ASubmitTakesOnTheDamageOfThoseItReplaces) {
+  SurfaceBacklog backlog;
+  backlog.Offer(SubmitWithDamage(1, gfx::Rect(0, 0, 10, 10)),
+                SurfaceBacklog::kMostInViz);
+  backlog.Offer(SubmitWithDamage(2, gfx::Rect(20, 0, 10, 10)),
+                SurfaceBacklog::kMostInViz);
+  const SurfaceBacklog::Offered offered =
+      backlog.Offer(SubmitWithDamage(3, gfx::Rect(0, 30, 10, 10)),
+                    SurfaceBacklog::kMostInViz);
+  // The second took on the first's.
+  EXPECT_EQ(offered.replaced->damage, gfx::Rect(0, 0, 30, 10));
+  EXPECT_EQ(backlog.Take(0)->damage, gfx::Rect(0, 0, 30, 40));
+
+  // The next one follows a frame viz has.
+  EXPECT_EQ(
+      backlog.Offer(SubmitWithDamage(4, gfx::Rect(1, 1, 2, 2)), 0).send->damage,
+      gfx::Rect(1, 1, 2, 2));
+}
+
+// Empty damage is the whole box.
+TEST(SurfaceBacklogTest, ASubmitThatFillsItsBoxAnewIsDamagedWhole) {
+  const SurfaceSubmit held = SubmitWithDamage(1, gfx::Rect(0, 0, 10, 10));
+  const SurfaceSubmit newer = SubmitWithDamage(2, gfx::Rect(20, 0, 10, 10));
+  EXPECT_EQ(DamageAfterReplacing(held, newer), gfx::Rect(0, 0, 30, 10));
+
+  EXPECT_TRUE(
+      DamageAfterReplacing(SubmitWithDamage(1, gfx::Rect()), newer).IsEmpty());
+  EXPECT_TRUE(
+      DamageAfterReplacing(held, SubmitWithDamage(2, gfx::Rect())).IsEmpty());
+
+  SurfaceSubmit resized = newer;
+  resized.box = 2;
+  EXPECT_TRUE(DamageAfterReplacing(held, resized).IsEmpty());
+  SurfaceSubmit cropped = newer;
+  cropped.crop = gfx::Rect(8, 8, 784, 584);
+  EXPECT_TRUE(DamageAfterReplacing(held, cropped).IsEmpty());
+  SurfaceSubmit turned = newer;
+  turned.transform = BufferTransform::kRotate180;
+  EXPECT_TRUE(DamageAfterReplacing(held, turned).IsEmpty());
 }
 
 }  // namespace

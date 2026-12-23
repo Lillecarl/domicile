@@ -211,7 +211,7 @@ class AdBlocker {
   // The paths of the lists a filter list's `text` includes (`!#include
   // filters-2024.txt`), as written, in the `!#if` branches that hold for
   // Domicile: a Chromium browser running uBlock Origin's scriptlets, on no
-  // phone. `text` must be UTF-8.
+  // phone. Each path once, and only the first 64. `text` must be UTF-8.
   static std::vector<std::string> IncludesIn(std::string_view text);
 
   // Where `list`'s `!#include path` is: beside `list` or below it, on its
@@ -240,8 +240,9 @@ class AdBlocker {
 
   // A filter list's `text` as the blocker reads it: only the `!#if`
   // branches that hold, and each `!#include` of a path in `included` replaced
-  // by that list's text, read the same way. Any other include, or one in an
-  // included list, is left a comment. Every text must be UTF-8.
+  // by that list's text, read the same way. Any other include, a repeated one,
+  // one that would make the text longer than 32 MiB, or one in an included
+  // list, is left a comment. Every text must be UTF-8.
   static std::string Assembled(
       std::string_view text,
       const std::map<std::string, std::string>& included);

@@ -1,0 +1,115 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 22 Dec 2026 00:00:00 +0000
+Subject: [PATCH] domicile: a refused flip keeps its damage and its colors
+
+A flip the kernel refuses while it holds one given up on is skipped and
+answered as shown, so viz never draws its damage again. The next flip
+named only its own damage, and a dock, which sends its monitor only what
+a flip says changed, kept showing what was there before. The first flip
+to go through after a lost one now names no damage, which means the
+whole plane.
+
+A commit takes its CRTCs' pending color changes with it. When the
+kernel refused the commit they were gone, and a night light or a color
+profile did not show until it next changed. They are now made pending
+again from the CRTC's own state.
+---
+ .../drm/gpu/hardware_display_controller.cc    |  9 ++++++++
+ .../hardware_display_plane_manager_atomic.cc  | 21 +++++++++++++++++++
+ .../hardware_display_plane_manager_atomic.h   |  3 +++
+ 3 files changed, 33 insertions(+)
+
+diff --git a/ui/ozone/platform/drm/gpu/hardware_display_controller.cc b/ui/ozone/platform/drm/gpu/hardware_display_controller.cc
+index bbec2ca..23b1183 100644
+--- a/ui/ozone/platform/drm/gpu/hardware_display_controller.cc
++++ b/ui/ozone/platform/drm/gpu/hardware_display_controller.cc
+@@ -257,6 +257,15 @@ void HardwareDisplayController::SchedulePageFlip(
+           }));
+   gfx::GpuFenceHandle release_fence;
+ 
++  // DOMICILE: frames skipped while the kernel held a lost flip were answered
++  // as shown, so nothing draws their damage again. The first flip to go through
++  // says the whole plane changed, which is what no damage means.
++  if (!lost_flip_at_.is_null()) {
++    for (DrmOverlayPlane& plane : plane_list) {
++      plane.damage_rect = gfx::Rect();
++    }
++  }
++
+   PageFlipResult result =
+       ScheduleOrTestPageFlip(plane_list, page_flip_request, &release_fence);
+ 
+diff --git a/ui/ozone/platform/drm/gpu/hardware_display_plane_manager_atomic.cc b/ui/ozone/platform/drm/gpu/hardware_display_plane_manager_atomic.cc
+index ec19fc0..d131aaa 100644
+--- a/ui/ozone/platform/drm/gpu/hardware_display_plane_manager_atomic.cc
++++ b/ui/ozone/platform/drm/gpu/hardware_display_plane_manager_atomic.cc
+@@ -291,6 +291,11 @@ bool HardwareDisplayPlaneManagerAtomic::Commit(CommitRequest commit_request,
+     else
+       PLOG(ERROR) << "Failed to commit properties for modeset.";
+ 
++    if (!is_testing && !pending_blobs.empty()) {
++      for (HardwareDisplayPlaneList* list : enable_planes_lists) {
++        KeepColorChanges(GetCrtcIdsOfPlanes(*list));
++      }
++    }
+     for (HardwareDisplayPlaneList* list : all_planes_lists)
+       ResetCurrentPlaneList(list);
+ 
+@@ -402,6 +407,9 @@ bool HardwareDisplayPlaneManagerAtomic::Commit(
+       if (!AddOutFencePtrProperties(atomic_property_set.get(),
+                                     crtcs, &out_fence_fds,
+                                     &out_fence_fd_receivers)) {
++        if (!test_only && !pending_blobs.empty()) {
++          KeepColorChanges(crtcs);
++        }
+         ResetCurrentPlaneList(plane_list);
+         return false;
+       }
+@@ -425,6 +433,9 @@ bool HardwareDisplayPlaneManagerAtomic::Commit(
+           ss << (plane != plane_list->old_plane_list.back() ? ", " : "]");
+         }
+         PLOG(ERROR) << ss.str();
++        if (!pending_blobs.empty()) {
++          KeepColorChanges(crtcs);
++        }
+       } else {
+         VPLOG(2) << "Failed to commit properties for MODE_ATOMIC_TEST_ONLY.";
+       }
+@@ -605,12 +616,22 @@ bool HardwareDisplayPlaneManagerAtomic::CommitPendingCrtcState(
+   if (!drm_->CommitProperties(property_set.get(), 0, 0, nullptr)) {
+     LOG(ERROR) << "Failed to commit properties for crtc="
+                << crtc_state.properties.id;
++    KeepColorChanges({crtc_state.properties.id});
+     result = false;
+   }
+ 
+   return result;
+ }
+ 
++void HardwareDisplayPlaneManagerAtomic::KeepColorChanges(
++    const std::vector<uint32_t>& crtc_ids) {
++  for (uint32_t crtc_id : crtc_ids) {
++    if (std::optional<int> index = LookupCrtcIndex(crtc_id)) {
++      UpdatePendingCrtcState(crtc_state_[*index]);
++    }
++  }
++}
++
+ bool HardwareDisplayPlaneManagerAtomic::HasPlaneOn(uint32_t crtc_id) const {
+   return std::ranges::any_of(planes_, [crtc_id](const auto& plane) {
+     return plane->owning_crtc() == crtc_id;
+diff --git a/ui/ozone/platform/drm/gpu/hardware_display_plane_manager_atomic.h b/ui/ozone/platform/drm/gpu/hardware_display_plane_manager_atomic.h
+index b798258..f71ab6c 100644
+--- a/ui/ozone/platform/drm/gpu/hardware_display_plane_manager_atomic.h
++++ b/ui/ozone/platform/drm/gpu/hardware_display_plane_manager_atomic.h
+@@ -68,6 +68,9 @@ class HardwareDisplayPlaneManagerAtomic : public HardwareDisplayPlaneManager {
+                          uint32_t connector_id,
+                          uint32_t crtc_id);
+   bool CommitPendingCrtcState(CrtcState& state) override;
++  // DOMICILE: a commit takes its CRTCs' pending color changes with it. When the
++  // kernel refuses the commit, this makes them pending again.
++  void KeepColorChanges(const std::vector<uint32_t>& crtc_ids);
+   // DOMICILE: whether a plane is assigned to `crtc_id`, so it page flips.
+   bool HasPlaneOn(uint32_t crtc_id) const;
+   bool AddOutFencePtrProperties(

@@ -59,11 +59,6 @@ namespace {
 // The sites the user pinned, in the shell's profile: profile ids by site.
 constexpr char kPinnedSitesPref[] = "domicile.browser_profiles.pinned_sites";
 
-// The config's extensions each Chrome profile has switched to its
-// DefaultSwitch, so the user's later switch is theirs to keep.
-constexpr char kSwitchedPref[] =
-    "domicile.browser_profiles.switched_extensions";
-
 // A profile's directory in the user data directory is this and its id.
 constexpr char kDirectoryPrefix[] = "domicile-";
 
@@ -151,6 +146,9 @@ void BrowserProfileRegistry::Configure(Profile& shell,
     }
     LOG(INFO) << "domicile: browser profile " << it->first
               << " is no longer in the desk's config; its pages close.";
+    // Its private pages close first, while their count is here, and the
+    // off-the-record profile with them: it would keep this one loaded.
+    EndPrivate(it->first);
     observations_.RemoveObservation(it->second.profile);
     it = loaded_.erase(it);
   }
@@ -261,14 +259,14 @@ Profile* BrowserProfileRegistry::ContextOf(Profile& shell,
   if (home == nullptr || !profile->is_private) {
     return home;
   }
-  Loaded& loaded = loaded_.at(id);
-  if (loaded.ending) {
+  if (home->HasPrimaryOTRProfile()) {
+    Profile* open = home->GetPrimaryOTRProfile(/*create_if_needed=*/false);
+    if (!open->ShutdownStarted()) {
+      return open;
+    }
     // Still waiting on its renderers. A page made in it would be destroyed
     // with it, so finish it now and start a new one.
-    ProfileDestroyer::DestroyOTRProfileImmediately(loaded.ending.get());
-  }
-  if (home->HasPrimaryOTRProfile()) {
-    return home->GetPrimaryOTRProfile(/*create_if_needed=*/false);
+    ProfileDestroyer::DestroyOTRProfileImmediately(open);
   }
   // A new one, made with Chrome's defaults: Configure only protects the
   // ones that are already open.
@@ -610,11 +608,7 @@ void BrowserProfileRegistry::SwitchExtension(Profile& profile,
   // the config does not set is the user's, which Chrome keeps; one the
   // config stops setting stays where the config left it. One installed
   // before switches existed keeps the switch the user gave it.
-  const bool first = !std::ranges::contains(
-      profile.GetPrefs()->GetList(kSwitchedPref), base::Value(id));
-  if (first) {
-    ScopedListPrefUpdate(profile.GetPrefs(), kSwitchedPref)->Append(id);
-  }
+  const bool first = RecordSwitch(*profile.GetPrefs(), id);
   const std::optional<bool> configured =
       std::ranges::contains(ConfigExtensionIds(), id) ? ConfigSwitch(as, id)
                                                       : std::nullopt;
@@ -670,10 +664,20 @@ std::vector<Profile*> BrowserProfileRegistry::ReadyExtensionProfiles() {
 }
 
 void BrowserProfileRegistry::MirrorUserExtensions() {
-  if (!extensions_.has_value()) {
+  if (!extensions_.has_value() || shell_ == nullptr) {
     // The config's extensions are not known yet, and the config's own are
-    // the config's to install.
+    // the config's to install. Or the desk is shutting down.
     return;
+  }
+  const std::vector<std::string> config_list = ConfigExtensionIds();
+  const std::set<std::string> config_ids(config_list.begin(),
+                                         config_list.end());
+  // Before listing any profile's: one that was not loaded when the user
+  // uninstalled an extension still has it, and would give it back.
+  for (const std::string& id : RememberedUninstalls(*shell_->GetPrefs())) {
+    if (!config_ids.contains(id)) {
+      UninstallEverywhere(/*from=*/nullptr, id);
+    }
   }
   const std::vector<Profile*> profiles = ReadyExtensionProfiles();
   std::vector<std::vector<UserExtension>> each;
@@ -686,9 +690,6 @@ void BrowserProfileRegistry::MirrorUserExtensions() {
       }
     }
   }
-  const std::vector<std::string> config_list = ConfigExtensionIds();
-  const std::set<std::string> config_ids(config_list.begin(),
-                                         config_list.end());
   for (Profile* profile : profiles) {
     std::set<std::string> installed;
     for (const auto& extension : extensions::ExtensionRegistry::Get(profile)
@@ -817,10 +818,10 @@ void BrowserProfileRegistry::ReloadUnpackedElsewhere(Profile& from,
   MirrorUserExtensions();
 }
 
-void BrowserProfileRegistry::UninstallEverywhere(Profile& from,
+void BrowserProfileRegistry::UninstallEverywhere(const Profile* from,
                                                  const std::string& id) {
   for (Profile* profile : ReadyExtensionProfiles()) {
-    if (profile == &from ||
+    if (profile == from ||
         extensions::ExtensionRegistry::Get(profile)->GetInstalledExtension(
             id) == nullptr) {
       continue;
@@ -1011,6 +1012,10 @@ void BrowserProfileRegistry::OnExtensionInstalled(
                        weak_factory_.GetWeakPtr(), profile->GetWeakPtr(),
                        extension->id()));
   }
+  if (!is_update && shell_ != nullptr) {
+    // Installed again, however it was, so no profile drops it.
+    ForgetUninstall(*shell_->GetPrefs(), extension->id());
+  }
   if (!is_update) {
     // One the user installed here goes into every other profile.
     MirrorUserExtensions();
@@ -1042,6 +1047,8 @@ void BrowserProfileRegistry::TakeUpTheShellsSettings(
   }
   ExtensionSettings settings = SettingsOf(*shell_, *there);
   settings.in_private.reset();
+  // One it can't name would refuse the rest.
+  settings.sites = SitesWithPatterns(settings.sites);
   // Only those this copy can use: a version apart may ask for less.
   const ExtensionSettings usable = SettingsOf(profile, extension);
   if (!usable.file_access.has_value()) {
@@ -1083,14 +1090,18 @@ void BrowserProfileRegistry::OnExtensionUninstalled(
     content::BrowserContext* context,
     const extensions::Extension* extension,
     extensions::UninstallReason reason) {
+  Profile& profile = *Profile::FromBrowserContext(context);
+  ForgetSwitch(*profile.GetPrefs(), extension->id());
   // One the user uninstalled leaves every profile. The config's own stay
-  // the config's: it installs them again.
-  if (reason == extensions::UNINSTALL_REASON_USER_INITIATED &&
+  // the config's: it installs them again. No shell profile means shutdown.
+  if (shell_ != nullptr &&
+      reason == extensions::UNINSTALL_REASON_USER_INITIATED &&
       !std::ranges::contains(ConfigExtensionIds(), extension->id())) {
-    for (auto& [profile, switches] : pending_switches_) {
+    for (auto& [id, switches] : pending_switches_) {
       switches.erase(extension->id());
     }
-    UninstallEverywhere(*Profile::FromBrowserContext(context), extension->id());
+    RememberUninstall(*shell_->GetPrefs(), extension->id());
+    UninstallEverywhere(&profile, extension->id());
   }
   ExtensionsChanged();
 }
@@ -1110,7 +1121,6 @@ void BrowserProfileRegistry::EndPrivate(const std::string& id) {
   // Null when it was destroyed first, which closed the last page.
   if (otr != nullptr) {
     LOG(INFO) << "domicile: ended private browsing in profile " << id << ".";
-    loaded->second.ending = otr->GetWeakPtr();
     ProfileDestroyer::DestroyOTRProfileWhenAppropriate(otr);
   }
 }
@@ -1130,7 +1140,7 @@ void BrowserProfileRegistry::OnProfileWillBeDestroyed(Profile* profile) {
 
 void RegisterBrowserProfilesPrefs(PrefRegistrySimple* registry) {
   registry->RegisterDictionaryPref(kPinnedSitesPref);
-  registry->RegisterListPref(kSwitchedPref);
+  RegisterExtensionRecordPrefs(registry);
   RegisterSitePrivacyPrefs(registry);
 }
 

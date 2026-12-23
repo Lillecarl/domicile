@@ -269,9 +269,9 @@ class CORE_EXPORT HTMLAppElement final
   // never, so a second ask would queue behind the first rather than replace it.
   bool embed_in_flight_ = false;
 
-  // Set when app-id or the box changed while a reply was outstanding: the
-  // answer in flight is for the wrong app or the wrong size, so re-ask once it
-  // lands.
+  // Set when the box changed while a reply was outstanding: the answer in
+  // flight is for the wrong size, so re-ask once it lands. A new app-id drops
+  // the request instead, as its answer may never land.
   bool embed_stale_ = false;
 
   // The app-id whose surface the layer shows, or null before one does. A

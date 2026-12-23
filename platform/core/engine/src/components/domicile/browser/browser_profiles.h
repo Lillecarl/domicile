@@ -17,6 +17,8 @@
 #include "ui/base/page_transition_types.h"
 
 class GURL;
+class PrefRegistrySimple;
+class PrefService;
 
 namespace domicile {
 
@@ -232,6 +234,30 @@ std::optional<bool> ConfigSwitch(const BrowserProfile& profile,
 // allowed. One the user installed starts off everywhere, for the shell to ask
 // which profiles it goes on in.
 bool DefaultSwitch(const BrowserProfile& profile);
+
+// Registers the prefs RecordSwitch and RememberUninstall keep.
+void RegisterExtensionRecordPrefs(PrefRegistrySimple* registry);
+
+// Records in `prefs`, a Chrome profile's, that extension `id` was switched
+// there, so a later switch is the user's to keep. Returns whether this is the
+// first time since it was installed (ForgetSwitch).
+bool RecordSwitch(PrefService& prefs, std::string_view id);
+
+// Extension `id` was uninstalled from the Chrome profile whose prefs `prefs`
+// are: installed again, it starts at its default.
+void ForgetSwitch(PrefService& prefs, std::string_view id);
+
+// Remembers in the shell's prefs that the user uninstalled extension `id`, for
+// the profiles not loaded then: each still has it on disk, and drops it once
+// it loads.
+void RememberUninstall(PrefService& prefs, std::string_view id);
+
+// The user installed extension `id` again, so no profile drops it.
+void ForgetUninstall(PrefService& prefs, std::string_view id);
+
+// The extensions RememberUninstall keeps, in the order the user uninstalled
+// them.
+std::vector<std::string> RememberedUninstalls(const PrefService& prefs);
 
 }  // namespace domicile
 

@@ -19,6 +19,7 @@
 #include "base/strings/strcat.h"
 #include "base/strings/string_util.h"
 #include "base/time/time.h"
+#include "base/uuid.h"
 #include "base/values.h"
 #include "build/build_config.h"
 #include "components/domicile/renderer/context_bridge.h"
@@ -153,6 +154,13 @@ constexpr char kBootstrap[] = R"JS(
       return each;
     }
   });
+  // An array of `args`, each on its own: in the page's world, a library may
+  // have given arrays a toJSON.
+  const argsToWire = (args) => {
+    let json = '';
+    for (const each of args) json += `,${toWire(each) ?? 'null'}`;
+    return `[${json.slice(1)}]`;
+  };
   const fromWire = (json) => JSON.parse(json, (key, each) =>
       each !== null && typeof each === 'object' && !Array.isArray(each) &&
           typeof each[BYTES] === 'string' && Object.keys(each).length === 1
@@ -160,12 +168,18 @@ constexpr char kBootstrap[] = R"JS(
           : each);
   // Tells the app's webContents what its preload threw, as preload-error.
   const preloadFailed = (error) => {
-    if (error instanceof Error) {
-      native.preloadFailed(String(error.name), String(error.message),
-                           String(error.stack ?? ''));
-    } else {
-      native.preloadFailed('Error', String(error), '');
+    let said;
+    try {
+      said = error instanceof Error
+          ? [String(error.name), String(error.message),
+             String(error.stack ?? '')]
+          : ['Error', String(error), ''];
+    } catch {
+      // Anything can be thrown, an object with no toString or a getter that
+      // throws among it.
+      said = ['Error', 'the preload threw a value that is not text', ''];
     }
+    native.preloadFailed(...said);
   };
   // Gives `self` Node's EventEmitter, as Electron's ipcRenderer and a
   // sandboxed preload's process have: listeners by event name, run with the
@@ -260,11 +274,11 @@ constexpr char kBootstrap[] = R"JS(
   };
   const ipcRenderer = emitter({
     send(channel, ...args) {
-      native.send(String(channel), toWire(args));
+      native.send(String(channel), argsToWire(args));
     },
     invoke(channel, ...args) {
       const key = String(channel);
-      const json = toWire(args);
+      const json = argsToWire(args);
       return new Promise((resolve, reject) => {
         const id = nextInvoke++;
         answers.set(id, { channel: key, resolve, reject });
@@ -272,7 +286,7 @@ constexpr char kBootstrap[] = R"JS(
       });
     },
     sendSync(channel, ...args) {
-      return fromWire(native.sendSync(String(channel), toWire(args)));
+      return fromWire(native.sendSync(String(channel), argsToWire(args)));
     },
     postMessage(channel, message, transfer = []) {
       const names = [];
@@ -447,7 +461,7 @@ constexpr char kBootstrap[] = R"JS(
     versions: { chrome: facts.chromeVersion, electron: facts.electronVersion },
     resourcesPath: facts.resourcesPath,
     // Electron's id for this world's context, unique to it.
-    contextId: globalThis.crypto.randomUUID(),
+    contextId: facts.contextId,
     crash: unsupported('process.crash'),
     hang: unsupported('process.hang'),
     getBlinkMemoryInfo: unsupported('process.getBlinkMemoryInfo'),
@@ -767,6 +781,13 @@ bool ElectronPreload::Run(ToRun to_run) {
   };
   v8::Local<v8::Value> bootstrap =
       execute(kBootstrap, "domicile-electron:///bootstrap.js");
+  if (!isolated && bootstrap.IsEmpty()) {
+    // A sandboxing Content-Security-Policy or the site's JavaScript setting
+    // stops everything in the page's own world, the preload with it.
+    LOG(WARNING) << "domicile: an Electron window's page may not run script, "
+                    "so it has no preload and no Node.js.";
+    return true;
+  }
   // The bootstrap is ours, so its failing is the engine's bug.
   CHECK(!bootstrap.IsEmpty() && bootstrap->IsFunction())
       << "domicile: the Electron preload's bootstrap did not compile";
@@ -833,6 +854,10 @@ bool ElectronPreload::Run(ToRun to_run) {
   fact("frameToken",
        gin::StringToV8(isolate, frame.GetLocalFrameToken().ToString()));
   fact("routingId", v8::Integer::New(isolate, routing_id_));
+  // Made here, as crypto.randomUUID is for secure pages only.
+  fact("contextId",
+       gin::StringToV8(isolate,
+                       base::Uuid::GenerateRandomV4().AsLowercaseString()));
   fact("electronVersion",
        gin::StringToV8(isolate, to_run.app->electron_version));
   fact("resourcesPath", gin::StringToV8(isolate, to_run.app->resources_path));

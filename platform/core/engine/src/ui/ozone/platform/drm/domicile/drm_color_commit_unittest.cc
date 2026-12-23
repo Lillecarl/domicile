@@ -68,19 +68,21 @@ class DrmColorCommitTest : public testing::Test {
   }
 
   // Puts a plane on the CRTC and commits it: a page flip, or with `test`,
-  // the test commit that checks one.
-  void Flip(bool test = false) {
+  // the test commit that checks one. The kernel takes it only with `taken`.
+  void Flip(bool test = false, bool taken = true) {
     DrmOverlayPlaneList planes;
     planes.push_back(DrmOverlayPlane::TestPlane(Buffer()));
     drm_->plane_manager()->BeginFrame(&state_);
     ASSERT_TRUE(drm_->plane_manager()->AssignOverlayPlanes(&state_, planes,
                                                            crtc_id_));
-    drm_->set_commit_expectation(true);
-    ASSERT_TRUE(drm_->plane_manager()->Commit(
-        &state_,
-        test ? nullptr
-             : base::MakeRefCounted<PageFlipRequest>(base::TimeDelta()),
-        /*release_fence=*/nullptr));
+    drm_->set_commit_expectation(taken);
+    ASSERT_EQ(drm_->plane_manager()->Commit(
+                  &state_,
+                  test ? nullptr
+                       : base::MakeRefCounted<PageFlipRequest>(
+                             base::TimeDelta()),
+                  /*release_fence=*/nullptr),
+              taken);
   }
 
   scoped_refptr<DrmFramebuffer> Buffer() {
@@ -118,6 +120,31 @@ TEST_F(DrmColorCommitTest, ATestCommitLeavesTheGammaForThePageFlip) {
   Flip(/*test=*/true);
   EXPECT_EQ(GammaLut(), 0u);
 
+  Flip();
+  EXPECT_NE(GammaLut(), 0u);
+}
+
+// The kernel refuses a flip now and then, while an older one is pending. The
+// change went with it, so the next flip carries it.
+TEST_F(DrmColorCommitTest, ARefusedPageFlipLeavesTheGammaForTheNext) {
+  Flip();
+  drm_->plane_manager()->SetGammaAdjustment(crtc_id_, Warm());
+
+  Flip(/*test=*/false, /*taken=*/false);
+  EXPECT_EQ(GammaLut(), 0u);
+
+  Flip();
+  EXPECT_NE(GammaLut(), 0u);
+}
+
+// A commit on another console's display is refused too, and the flip that
+// lights the CRTC again carries the change.
+TEST_F(DrmColorCommitTest, ARefusedGammaCommitGoesWithTheNextPageFlip) {
+  drm_->set_set_crtc_expectation(false);
+  drm_->plane_manager()->SetGammaAdjustment(crtc_id_, Warm());
+  EXPECT_EQ(GammaLut(), 0u);
+
+  drm_->set_set_crtc_expectation(true);
   Flip();
   EXPECT_NE(GammaLut(), 0u);
 }

@@ -13,6 +13,7 @@
 #include "base/json/json_reader.h"
 #include "base/types/expected.h"
 #include "base/values.h"
+#include "components/prefs/testing_pref_service.h"
 #include "testing/gtest/include/gtest/gtest.h"
 #include "url/gurl.h"
 
@@ -461,6 +462,35 @@ TEST(BrowserProfilesTest, AProfileGetsTheExtensionsTheUserInstalledInAnother) {
   // The config's own are the config's to install.
   EXPECT_EQ(UserExtensionsMissing(each, {}, {ublock.id}),
             (std::vector<UserExtension>{rabby, mine}));
+}
+
+// The shell asks where to turn on one the user installs, however many times
+// they do.
+TEST(BrowserProfilesTest, AnExtensionInstalledAgainIsSwitchedAsAtFirst) {
+  TestingPrefServiceSimple prefs;
+  RegisterExtensionRecordPrefs(prefs.registry());
+  EXPECT_TRUE(RecordSwitch(prefs, "rabby"));
+  EXPECT_TRUE(RecordSwitch(prefs, "ublock"));
+  EXPECT_FALSE(RecordSwitch(prefs, "rabby"));
+
+  ForgetSwitch(prefs, "rabby");
+  EXPECT_TRUE(RecordSwitch(prefs, "rabby"));
+  EXPECT_FALSE(RecordSwitch(prefs, "ublock"));
+}
+
+// A private profile loads with its first page, long after the uninstall.
+TEST(BrowserProfilesTest, AnUninstallIsRememberedUntilTheExtensionIsBack) {
+  TestingPrefServiceSimple prefs;
+  RegisterExtensionRecordPrefs(prefs.registry());
+  EXPECT_TRUE(RememberedUninstalls(prefs).empty());
+  RememberUninstall(prefs, "rabby");
+  RememberUninstall(prefs, "ublock");
+  RememberUninstall(prefs, "rabby");
+  EXPECT_EQ(RememberedUninstalls(prefs),
+            (std::vector<std::string>{"rabby", "ublock"}));
+
+  ForgetUninstall(prefs, "rabby");
+  EXPECT_EQ(RememberedUninstalls(prefs), std::vector<std::string>{"ublock"});
 }
 
 TEST(BrowserProfilesTest, OnlyNavigationsTheUserTookMoveAPage) {

@@ -93,8 +93,9 @@ rust::Box<ad_blocking::FilterEngine> EngineOf(
       ad_blocking::new_filter_set();
   for (const AdBlocker::List& list : lists) {
     // rust::Str throws on a string that is not UTF-8, which the caller
-    // checked: a list that is not is left out where it was read.
-    CHECK(base::IsStringUTF8(list.text));
+    // checked: a list that is not is left out where it was read. A user's rule
+    // may hold a noncharacter such as U+FFFE, which rust takes.
+    CHECK(base::IsStringUTF8AllowingNoncharacters(list.text));
     builder->add_list(
         Str(list.text),
         list.trusted ? AdBlocker::kTrustedPermission : uint8_t{0});
@@ -299,6 +300,11 @@ AdBlocker::Decision AdBlocker::Decide(const GURL& url,
                                       std::string_view method,
                                       bool block_first_party,
                                       bool hide_cookie_banners) const {
+  // The method is the renderer's text, and rust::Str aborts on what is not
+  // UTF-8.
+  if (!base::IsStringUTF8(method)) {
+    return Decision{};
+  }
   const bool third_party = IsThirdParty(url, page);
   const auto check = [&](const ad_blocking::FilterEngine& engine) {
     return engine.check(Str(url.spec()), Str(url.host()), Str(page.host()),
@@ -359,6 +365,10 @@ std::string AdBlocker::CspDirectives(const GURL& url,
                                      std::string_view type,
                                      std::string_view method,
                                      bool hide_cookie_banners) const {
+  // As in Decide.
+  if (!base::IsStringUTF8(method)) {
+    return std::string();
+  }
   const bool third_party = IsThirdParty(url, page);
   std::vector<std::string> policies;
   const auto add = [&](const ad_blocking::FilterEngine& engine) {

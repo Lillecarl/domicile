@@ -49,6 +49,10 @@ class SurfaceHolds {
   // if viz never had it. Nullopt while viz holds it.
   std::optional<std::vector<gpu::SyncToken>> Destroyed(uint64_t buffer);
 
+  // Viz went, with its reads. Returns every buffer it held, each now held
+  // once, for the caller to pass to Returned in viz's place.
+  std::vector<uint64_t> Lost();
+
  private:
   base::flat_map<uint64_t, int> held_;
   base::flat_set<uint64_t> destroyed_;

@@ -73,6 +73,38 @@ struct BlockedPopup {
   Reason reason = Reason::kNoClick;
 };
 
+// What popup blocking stopped on one page, oldest first: at most the last
+// kMost.
+class BlockedPopupList {
+ public:
+  static constexpr size_t kMost = 20;
+  // The longest URL listed. The page picks it, and every listed one goes to
+  // the shell with each report.
+  static constexpr size_t kLongestUrl = 8 * 1024;
+
+  BlockedPopupList();
+  BlockedPopupList(const BlockedPopupList&) = delete;
+  BlockedPopupList& operator=(const BlockedPopupList&) = delete;
+  ~BlockedPopupList();
+
+  // Lists one more, the oldest going past kMost. Whether it did: not one with
+  // a URL past kLongestUrl.
+  bool Add(const GURL& url,
+           const content::Referrer& referrer,
+           BlockedPopup::Reason reason);
+
+  // Takes popup `id` off the list, or none when it is not listed.
+  std::optional<BlockedPopup> Take(int id);
+
+  void Clear();
+
+  const std::vector<BlockedPopup>& popups() const { return popups_; }
+
+ private:
+  std::vector<BlockedPopup> popups_;
+  int next_id_ = 1;
+};
+
 // One page's ad blocking. UI thread only.
 class PagePrivacy : public content::WebContentsObserver,
                     public content::WebContentsUserData<PagePrivacy> {
@@ -99,14 +131,13 @@ class PagePrivacy : public content::WebContentsObserver,
   // Counts a request the blocker refused.
   void CountBlocked();
 
-  // What popup blocking stopped since the page was committed, oldest first:
-  // at most the last kMaxBlockedPopups.
+  // What popup blocking stopped since the page was committed, as
+  // BlockedPopupList keeps it.
   const std::vector<BlockedPopup>& blocked_popups() const {
-    return blocked_popups_;
+    return blocked_popups_.popups();
   }
-  static constexpr size_t kMaxBlockedPopups = 20;
 
-  // Lists one more, the oldest going past kMaxBlockedPopups.
+  // Lists one more, unless its URL is too long.
   void AddBlockedPopup(const GURL& url,
                        const content::Referrer& referrer,
                        BlockedPopup::Reason reason);
@@ -132,7 +163,8 @@ class PagePrivacy : public content::WebContentsObserver,
   void SetForWindow(PageProtection protection, std::optional<bool> on);
 
   // Runs `changed` when anything above changes: at once for a mode, whoever
-  // set it, or a new page, and at most every quarter second for the count.
+  // set it, or a new page, and at most every quarter second for the count and
+  // the blocked popups, which a page can add to without end.
   // One listener, the page's guest; another replaces it.
   void OnChanged(base::RepeatingClosure changed);
 
@@ -145,15 +177,16 @@ class PagePrivacy : public content::WebContentsObserver,
 
   PrefService& prefs() const;
   void Changed();
+  // Changed() within a quarter second, once for all until then.
+  void ChangedSoon();
 
   PrefChangeRegistrar watched_;
   std::optional<AdBlockingMode> window_;
   std::map<PageProtection, bool> window_protections_;
   int blocked_ = 0;
-  std::vector<BlockedPopup> blocked_popups_;
-  int next_popup_id_ = 1;
+  BlockedPopupList blocked_popups_;
   base::RepeatingClosure changed_;
-  base::OneShotTimer count_report_;
+  base::OneShotTimer report_;
 
   WEB_CONTENTS_USER_DATA_KEY_DECL();
 };

@@ -4,6 +4,7 @@
 #include "chrome/browser/domicile/domicile_tab_helpers.h"
 
 #include "base/check.h"
+#include "base/scoped_observation.h"
 #include "chrome/browser/domicile/domicile_ad_blocking.h"
 #include "chrome/browser/domicile/domicile_desk.h"
 #include "chrome/browser/domicile/domicile_device_details.h"
@@ -14,6 +15,8 @@
 #include "chrome/browser/extensions/tab_helper.h"
 #include "chrome/browser/favicon/favicon_utils.h"
 #include "chrome/browser/history/history_tab_helper.h"
+#include "chrome/browser/profiles/profile.h"
+#include "chrome/browser/profiles/profile_observer.h"
 #include "chrome/browser/sessions/session_tab_helper_factory.h"
 #include "chrome/browser/ui/prefs/prefs_tab_helper.h"
 #include "components/site_engagement/content/site_engagement_helper.h"
@@ -49,6 +52,37 @@ class SiteEngagement final
 
 WEB_CONTENTS_USER_DATA_KEY_IMPL(SiteEngagement);
 
+// Ends `guest`'s page with its profile. A browser profile can go while the
+// shell runs, and Chrome CHECKs that no page outlives one.
+class EndsWithProfile final
+    : public content::WebContentsUserData<EndsWithProfile>,
+      public ProfileObserver {
+ public:
+  ~EndsWithProfile() override = default;
+
+  // ProfileObserver:
+  void OnProfileWillBeDestroyed(Profile* profile) override {
+    observation_.Reset();
+    // Destroys this.
+    WebViewGuest::FromWebContents(&GetWebContents())->EndPage();
+  }
+
+ private:
+  friend class content::WebContentsUserData<EndsWithProfile>;
+
+  explicit EndsWithProfile(content::WebContents* guest)
+      : content::WebContentsUserData<EndsWithProfile>(*guest) {
+    observation_.Observe(
+        Profile::FromBrowserContext(guest->GetBrowserContext()));
+  }
+
+  base::ScopedObservation<Profile, ProfileObserver> observation_{this};
+
+  WEB_CONTENTS_USER_DATA_KEY_DECL();
+};
+
+WEB_CONTENTS_USER_DATA_KEY_IMPL(EndsWithProfile);
+
 void Attach(content::WebContents& guest, bool records_history) {
   // As Chrome's TabFeatures does. Without it a page's renderer preferences
   // are not its own profile's: a profile's Global Privacy Control and WebRTC
@@ -71,10 +105,15 @@ void Attach(content::WebContents& guest, bool records_history) {
   // And read the device's details.
   AttachDeviceDetailsHiding(guest);
 
-  // An action popup is not a tab, as in Chrome. Without a SessionTabHelper,
-  // tabs.getCurrent() returns nothing and it never becomes the active tab.
   WebViewGuest* web_view = WebViewGuest::FromWebContents(&guest);
   CHECK(web_view);
+  // A browser window's page is DeskWindows' to close with its profile.
+  if (web_view->window_id().empty()) {
+    EndsWithProfile::CreateForWebContents(&guest);
+  }
+
+  // An action popup is not a tab, as in Chrome. Without a SessionTabHelper,
+  // tabs.getCurrent() returns nothing and it never becomes the active tab.
   if (web_view->extension_popup()) {
     extensions::SetViewType(&guest,
                             extensions::mojom::ViewType::kExtensionPopup);

@@ -110,7 +110,9 @@ class SurfaceSubmits {
 // not when it draws, so a client can submit faster than viz draws. Viz aborts
 // with more than 25 frames waiting for presentation
 // (CompositorFrameSinkSupport::DidPresentCompositorFrame). A newer submit
-// replaces the held one: viz would show only the newest at its next draw.
+// replaces the held one: viz would show only the newest at its next draw. It
+// takes on the held one's damage, since each submit's damage is only what
+// changed since the one before.
 class SurfaceBacklog {
  public:
   // Below viz's 25, with room for the frames sent before a draw's report.

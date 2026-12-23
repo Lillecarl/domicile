@@ -1028,6 +1028,8 @@ source_set("screen_capture") {
     "browser/screen_capture.h",
     "browser/screen_choice.cc",
     "browser/screen_choice.h",
+    "browser/session_bus_hold.cc",
+    "browser/session_bus_hold.h",
   ]
 
   public_deps = [
@@ -1700,8 +1702,14 @@ source_set("browser_profiles") {
     "//url",
   ]
 
-  # Which hosts share a site (RouteNavigation).
-  deps = [ "//net" ]
+  deps = [
+    # Which extensions a profile has switched and the user has uninstalled
+    # (RecordSwitch, RememberUninstall).
+    "//components/prefs",
+
+    # Which hosts share a site (RouteNavigation).
+    "//net",
+  ]
 }
 
 # Each extension's chrome://extensions settings -- private windows, file
@@ -1853,6 +1861,12 @@ source_set("page_privacy") {
   ]
 
   deps = [ "//components/user_prefs" ]
+}
+
+# Destroys some of a list's elements with the list whole meanwhile, for the
+# desk's window lists. Its own target because that is where a test reaches it.
+source_set("take_matching") {
+  sources = [ "browser/take_matching.h" ]
 }
 
 # How a profile checks spelling: the config's `spellcheck`, in Chrome's prefs.
@@ -2214,10 +2228,13 @@ source_set("unit_tests") {
     "browser/memory_stall_unittest.cc",
     "browser/notification_window_unittest.cc",
     "browser/page_matches_unittest.cc",
+    "browser/page_privacy_unittest.cc",
     "browser/placeholder_stage_unittest.cc",
     "browser/picture_in_picture_videos_unittest.cc",
     "browser/pointer_hiding_unittest.cc",
     "browser/pointer_warp_unittest.cc",
+    "browser/parsed_line.cc",
+    "browser/parsed_line.h",
     "browser/portal_request_unittest.cc",
     "browser/private_pages_unittest.cc",
     "browser/render_process_unittest.cc",
@@ -2226,6 +2243,7 @@ source_set("unit_tests") {
     "browser/portal_file_chooser_unittest.cc",
     "browser/screen_capture_unittest.cc",
     "browser/screen_choice_unittest.cc",
+    "browser/session_bus_hold_unittest.cc",
     "browser/shell_source_unittest.cc",
     "browser/shell_url_loader_factory_unittest.cc",
     "browser/shell_fetch_unittest.cc",
@@ -2240,6 +2258,7 @@ source_set("unit_tests") {
     "browser/shortcut_registry_unittest.cc",
     "browser/site_permissions_unittest.cc",
     "browser/system_call_unittest.cc",
+    "browser/take_matching_unittest.cc",
     "browser/unfocused_web_views_unittest.cc",
     "browser/web_view_partition_unittest.cc",
     "browser/web_view_url_unittest.cc",
@@ -2267,6 +2286,9 @@ source_set("unit_tests") {
   # needs xkbcommon too, for the desk's engine.
   sources += [ "browser/keyboard_layout_unittest.cc" ]
   configs += [ "//ui/events/ozone/layout:xkbcommon" ]
+
+  # The session bus hold's tests connect over GLib's D-Bus.
+  configs += [ "//build/linux:gio_config" ]
 
   deps = [
     "//components/domicile/ad_blocking:unit_tests",
@@ -2334,6 +2356,7 @@ source_set("unit_tests") {
     ":line_framer",
     ":memory_stall",
     ":notification_window",
+    ":page_privacy",
     ":page_matches",
     ":picture_in_picture_videos",
     ":placeholder_stage",
@@ -2359,6 +2382,7 @@ source_set("unit_tests") {
     ":site_permissions",
     ":synced_frame",
     ":system_call",
+    ":take_matching",
     ":theme",
     ":unfocused_web_views",
     ":warp_landing",
@@ -2375,6 +2399,7 @@ source_set("unit_tests") {
     "//components/domicile/engine:event_queue_unit_tests",
     "//components/domicile/engine:fence_waits_unit_tests",
     "//components/domicile/engine:probe_wait_unit_tests",
+    "//components/domicile/engine:sink_remakes_unit_tests",
     "//components/domicile/engine:surface_alpha_unit_tests",
     "//components/domicile/engine:surface_crop_unit_tests",
     "//components/domicile/engine:surface_frames_unit_tests",

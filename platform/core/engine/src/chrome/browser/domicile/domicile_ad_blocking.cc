@@ -47,6 +47,7 @@
 #include "content/public/browser/web_contents_user_data.h"
 #include "crypto/hash.h"
 #include "mojo/public/cpp/bindings/associated_remote.h"
+#include "mojo/public/cpp/bindings/message.h"
 #include "mojo/public/cpp/bindings/pending_associated_remote.h"
 #include "mojo/public/cpp/bindings/receiver.h"
 #include "mojo/public/cpp/bindings/remote.h"
@@ -829,8 +830,12 @@ class AdBlockingLoader final : public network::mojom::URLLoader,
           update.modified_cors_exempt_headers);
       return StartOnTheNetwork();
     }
-    // Any other redirect is the network's, so its loader is up.
-    CHECK(network_loader_);
+    // Any other redirect is the network's, so its loader is up. A renderer
+    // that follows one it was not given has nothing to follow.
+    if (!network_loader_) {
+      loader_.ReportBadMessage("domicile: followed a redirect it was not sent");
+      return Done();
+    }
     network_loader_->FollowRedirect(std::move(update), new_url);
   }
 
@@ -1141,6 +1146,12 @@ class AdBlockingURLLoaderFactory final
       mojo::PendingRemote<network::mojom::URLLoaderClient> client,
       const net::MutableNetworkTrafficAnnotationTag& traffic_annotation)
       override {
+    // As the network service refuses it, but before the filter engine, which
+    // aborts on a method that is not UTF-8.
+    if (!net::HttpUtil::IsToken(request.method)) {
+      mojo::ReportBadMessage("domicile: a request's method is not a token");
+      return;
+    }
     if (!MayBeChecked(frame_, request)) {
       Start(std::move(loader), request_id, options, request, std::move(client),
             traffic_annotation);

@@ -5,10 +5,12 @@
 #define UI_EVENTS_OZONE_EVDEV_DOMICILE_ABSOLUTE_MOUSE_EVENT_CONVERTER_EVDEV_H_
 
 #include "base/component_export.h"
+#include "base/containers/flat_set.h"
 #include "base/containers/span.h"
 #include "base/files/file_path.h"
 #include "base/files/scoped_file.h"
 #include "base/memory/raw_ptr.h"
+#include "base/time/time.h"
 #include "ui/events/ozone/evdev/cursor_delegate_evdev.h"
 #include "ui/events/ozone/evdev/event_converter_evdev.h"
 #include "ui/events/ozone/evdev/event_device_info.h"
@@ -49,6 +51,7 @@ class COMPONENT_EXPORT(EVDEV) AbsoluteMouseEventConverterEvdev
   // EventConverterEvdev:
   void OnFileCanReadWithoutBlocking(int fd) override;
   bool HasMouse() const override;
+  void OnDisabled() override;
 
   void ProcessEvents(base::span<const input_event> inputs);
 
@@ -56,6 +59,9 @@ class COMPONENT_EXPORT(EVDEV) AbsoluteMouseEventConverterEvdev
   void ConvertAbsEvent(const input_event& input);
   void ConvertKeyEvent(const input_event& input);
   void ConvertRelEvent(const input_event& input);
+  void DispatchButton(unsigned int button,
+                      bool down,
+                      base::TimeTicks timestamp);
   void FlushEvents(const input_event& input);
   // Moves the pointer to the last reported position, if it changed.
   void Move(const input_event& input);
@@ -72,6 +78,8 @@ class COMPONENT_EXPORT(EVDEV) AbsoluteMouseEventConverterEvdev
   int x_ = 0;
   int y_ = 0;
   bool moved_ = false;
+  // The buttons held down, by evdev code.
+  base::flat_set<unsigned int> held_;
   // This frame's wheel in `MouseWheelEvent` units, 120 a notch with up and
   // left positive: from the notch axes, and from the high-resolution ones.
   gfx::Vector2d notches_;

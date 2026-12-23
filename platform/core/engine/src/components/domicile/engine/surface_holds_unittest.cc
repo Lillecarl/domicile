@@ -3,6 +3,7 @@
 
 #include "components/domicile/engine/surface_holds.h"
 
+#include <cstdint>
 #include <optional>
 #include <vector>
 
@@ -81,6 +82,33 @@ TEST(SurfaceHoldsTest, ADestroyedBufferWaitsForEveryHold) {
             SurfaceHolds::Return::kKeep);
   EXPECT_EQ(holds.Returned(1, /*count=*/1, ReadDoneAt(2)),
             SurfaceHolds::Return::kDestroy);
+}
+
+// The GPU process restarted, so viz returns nothing it held. Each buffer goes
+// back to its client once, however many frames showed it, and one its client
+// destroyed goes.
+TEST(SurfaceHoldsTest, BuffersVizWentWithAreEachReturnedOnce) {
+  SurfaceHolds holds;
+  holds.Sent(/*buffer=*/1);
+  holds.Sent(1);
+  holds.Sent(/*buffer=*/2);
+  holds.Destroyed(2);
+
+  EXPECT_EQ(holds.Lost(), std::vector<uint64_t>({1, 2}));
+
+  EXPECT_EQ(holds.Returned(1, /*count=*/1, {}), SurfaceHolds::Return::kRelease);
+  EXPECT_EQ(holds.Returned(2, /*count=*/1, {}), SurfaceHolds::Return::kDestroy);
+  EXPECT_TRUE(holds.Lost().empty());
+}
+
+// A read on the GPU process that went never lands, so the next one's image
+// does not wait for it.
+TEST(SurfaceHoldsTest, ABufferGoesWithoutAReadThatWentWithViz) {
+  SurfaceHolds holds;
+  holds.Sent(/*buffer=*/1);
+  holds.Returned(1, /*count=*/1, ReadDoneAt(7));
+  holds.Lost();
+  EXPECT_EQ(holds.Destroyed(1), std::vector<gpu::SyncToken>());
 }
 
 }  // namespace

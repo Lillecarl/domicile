@@ -3,6 +3,9 @@
 
 #include "components/domicile/engine/surface_frames.h"
 
+#include <cstdint>
+#include <vector>
+
 #include "testing/gtest/include/gtest/gtest.h"
 #include "ui/gfx/presentation_feedback.h"
 
@@ -34,11 +37,24 @@ TEST(SurfaceFramesTest, AcksMatchFramesInTheOrderTheyWereSent) {
 TEST(SurfaceFramesTest, ARedrawIsAckedInTurnButTakesNoNumber) {
   SurfaceFrames frames;
   frames.Sent(/*frame_token=*/1);
-  frames.Redrawn();
+  frames.Redrawn(/*frame_token=*/2);
   EXPECT_EQ(frames.Sent(/*frame_token=*/3), 2u);
   EXPECT_EQ(frames.Acked(), 1u);
   EXPECT_EQ(frames.Acked(), SurfaceFrames::kRedrawn);
   EXPECT_EQ(frames.Acked(), 2u);
+}
+
+// Viz holds a redraw as it does any frame, so a display that draws nothing for
+// a while must not be sent them without end.
+TEST(SurfaceFramesTest, ARedrawIsInVizUntilPresentedAndIsReportedToNoOne) {
+  SurfaceFrames frames;
+  frames.Sent(/*frame_token=*/1);
+  frames.Redrawn(/*frame_token=*/2);
+  EXPECT_EQ(frames.InViz(), 2u);
+  EXPECT_EQ(frames.Presented(1), 1u);
+  EXPECT_EQ(frames.InViz(), 1u);
+  EXPECT_FALSE(frames.Presented(2).has_value());
+  EXPECT_EQ(frames.InViz(), 0u);
 }
 
 TEST(SurfaceFramesTest, AFrameIsPresentedOnceByItsToken) {
@@ -80,6 +96,29 @@ TEST(SurfaceFramesTest, AFrameVizNeverReportedLeavesWhenANewerOneIsReported) {
   frames.Sent(/*frame_token=*/3);
   frames.Presented(2);
   EXPECT_EQ(frames.InViz(), 1u);
+}
+
+// The GPU process restarted. The compositor counts every submit, so each frame
+// viz had is answered once, and the next one starts with viz holding none.
+TEST(SurfaceFramesTest, FramesVizWentWithAreEachAnsweredOnce) {
+  SurfaceFrames frames;
+  frames.Sent(/*frame_token=*/1);
+  frames.Sent(/*frame_token=*/2);
+  frames.Sent(/*frame_token=*/3);
+  frames.Redrawn(/*frame_token=*/4);
+  frames.Acked();
+  frames.Acked();
+  frames.Presented(1);
+
+  const SurfaceFrames::Unanswered lost = frames.Lost();
+
+  EXPECT_EQ(lost.unacked, std::vector<uint64_t>({3}));
+  EXPECT_EQ(lost.unpresented, std::vector<uint64_t>({2, 3}));
+  EXPECT_EQ(frames.InViz(), 0u);
+  EXPECT_FALSE(frames.Acked().has_value());
+  EXPECT_TRUE(frames.Lost().unpresented.empty());
+  EXPECT_EQ(frames.Sent(/*frame_token=*/5), 4u);
+  EXPECT_EQ(frames.Acked(), 4u);
 }
 
 // The values are wp_presentation_feedback.kind's, so the compositor passes

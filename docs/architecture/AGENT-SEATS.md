@@ -208,7 +208,8 @@ an agent's apart:
   devtools` by hand) copies to the desktop's.
 - The compositor never sees an agent's browser copies. They end with its
   session (`agent_input` `gone`), and are not shared with its native windows'
-  selection.
+  selection. A page it left open has an empty clipboard until the user presses
+  or keys in it.
 
 ### File choosers
 

@@ -4,7 +4,12 @@
 #ifndef CHROME_BROWSER_DOMICILE_DOMICILE_AGENT_INPUT_H_
 #define CHROME_BROWSER_DOMICILE_DOMICILE_AGENT_INPUT_H_
 
+#include <optional>
+#include <string>
+
 namespace domicile {
+
+class WebViewGuest;
 
 // Agent seats in the browser's pages. See docs/architecture/AGENT-SEATS.md in
 // the Domicile repository.
@@ -41,6 +46,12 @@ namespace domicile {
 // Starts it: the control channel's sinks, content's drag taker, and the watch
 // on the user's input. Once, from StartDesk, on the UI thread.
 void StartAgentInput();
+
+// Notes that agent seat `seat`, or DevTools sent with none for nullopt, pressed
+// or keyed in `guest`'s page: see WebViewGuest::NoteAgentInput. The page's
+// copies and pastes use the seat's clipboard until its session ends. On the UI
+// thread.
+void NoteAgentDrove(WebViewGuest& guest, std::optional<std::string> seat);
 
 }  // namespace domicile
 

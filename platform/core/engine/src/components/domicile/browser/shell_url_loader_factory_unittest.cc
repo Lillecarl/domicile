@@ -3,11 +3,23 @@
 
 #include "components/domicile/browser/shell_url_loader_factory.h"
 
+#include <optional>
+#include <string>
+
 #include "base/files/file_path.h"
+#include "base/test/task_environment.h"
 #include "components/domicile/common/domicile_scheme.h"
+#include "mojo/public/cpp/bindings/pending_remote.h"
+#include "mojo/public/cpp/bindings/remote.h"
+#include "net/base/net_errors.h"
 #include "net/http/http_response_headers.h"
+#include "net/traffic_annotation/network_traffic_annotation.h"
+#include "services/network/public/cpp/resource_request.h"
 #include "services/network/public/mojom/fetch_api.mojom-shared.h"
+#include "services/network/public/mojom/url_loader.mojom.h"
+#include "services/network/public/mojom/url_loader_factory.mojom.h"
 #include "services/network/public/mojom/url_response_head.mojom.h"
+#include "services/network/test/test_url_loader_client.h"
 #include "testing/gtest/include/gtest/gtest.h"
 #include "url/gurl.h"
 #include "url/origin.h"
@@ -153,8 +165,8 @@ TEST(ShellURLLoaderFactoryTest, AnythingResolvedUnderHomeIsInsideIt) {
 }
 
 TEST(ShellURLLoaderFactoryTest, OnlyTheShellMayAskForHome) {
-  // Every frame uses this factory, including sites in a <webview>. A site that
-  // could load domicile://home/ in an <img> would learn which files exist.
+  // A page that could load domicile://home/ in an <img> would learn which files
+  // exist.
   //
   // Register the scheme as standard, as ChromeContentClient does in the
   // engine. Otherwise the shell's origin is opaque and the refusals below
@@ -342,9 +354,8 @@ TEST(ShellURLLoaderFactoryTest, AnOriginMayReadItsOwnFiles) {
 }
 
 TEST(ShellURLLoaderFactoryTest, NoOtherOriginMayReadTheShellsFiles) {
-  // The scheme supports the Fetch API and every frame uses this factory,
-  // including sites in a <webview>, so this is what keeps the shell's files
-  // from them.
+  // The scheme supports the Fetch API, so this is what keeps the shell's files
+  // from an app.
   url::ScopedSchemeRegistryForTests scheme_registry;
   url::AddStandardScheme(kDomicileScheme, url::SCHEME_WITH_HOST);
 
@@ -384,6 +395,76 @@ TEST(ShellURLLoaderFactoryTest, ANavigationIsLeftToTheNavigationsGates) {
   EXPECT_TRUE(ShellURLLoaderFactory::MayReadFiles(
       network::mojom::RequestMode::kNavigate, std::nullopt,
       GURL("domicile://shell/")));
+}
+
+// How the factory CreateForPage makes for `page` answers a request for `url`.
+// There is no shell root, so a request it allows fails as ERR_INVALID_URL.
+int AnswerTo(const char* page,
+             const std::string& url,
+             network::mojom::RequestMode mode,
+             const std::optional<url::Origin>& initiator) {
+  mojo::Remote<network::mojom::URLLoaderFactory> factory(
+      ShellURLLoaderFactory::CreateForPage(base::FilePath(),
+                                           url::Origin::Create(GURL(page))));
+  network::ResourceRequest request;
+  request.url = GURL(url);
+  request.mode = mode;
+  request.request_initiator = initiator;
+  mojo::PendingRemote<network::mojom::URLLoader> loader;
+  network::TestURLLoaderClient client;
+  factory->CreateLoaderAndStart(
+      loader.InitWithNewPipeAndPassReceiver(), /*request_id=*/0, /*options=*/0,
+      request, client.CreateRemote(),
+      net::MutableNetworkTrafficAnnotationTag(MISSING_TRAFFIC_ANNOTATION));
+  client.RunUntilComplete();
+  return client.completion_status().error_code;
+}
+
+TEST(ShellURLLoaderFactoryTest, APagesFactoryIgnoresWhoARequestSaysItIs) {
+  base::test::TaskEnvironment task_environment;
+  url::ScopedSchemeRegistryForTests scheme_registry;
+  url::AddStandardScheme(kDomicileScheme, url::SCHEME_WITH_HOST);
+
+  const url::Origin shell = url::Origin::Create(GURL("domicile://shell/"));
+  const std::string app = std::string("domicile://") + kAppHost + "/";
+  for (const char* page : {app.c_str(), "https://example.com/"}) {
+    EXPECT_EQ(AnswerTo(page, "domicile://home/notes.txt",
+                       network::mojom::RequestMode::kNoCors, shell),
+              net::ERR_ACCESS_DENIED)
+        << page;
+    EXPECT_EQ(AnswerTo(page, "domicile://shell/progress.json",
+                       network::mojom::RequestMode::kCors, shell),
+              net::ERR_ACCESS_DENIED)
+        << page;
+    EXPECT_EQ(AnswerTo(page, "domicile://shell/progress.json",
+                       network::mojom::RequestMode::kNavigate, std::nullopt),
+              net::ERR_ACCESS_DENIED)
+        << page;
+  }
+}
+
+TEST(ShellURLLoaderFactoryTest, APagesFactoryServesThePagesOwnOrigin) {
+  base::test::TaskEnvironment task_environment;
+  url::ScopedSchemeRegistryForTests scheme_registry;
+  url::AddStandardScheme(kDomicileScheme, url::SCHEME_WITH_HOST);
+
+  const url::Origin shell = url::Origin::Create(GURL("domicile://shell/"));
+  for (const network::mojom::RequestMode mode : kPageModes) {
+    EXPECT_EQ(AnswerTo("domicile://shell/", "domicile://shell/progress.json",
+                       mode, shell),
+              net::ERR_INVALID_URL)
+        << mode;
+    // Allowed, then refused as a dotfile.
+    EXPECT_EQ(AnswerTo("domicile://shell/", "domicile://home/.profile", mode,
+                       shell),
+              net::ERR_INVALID_URL)
+        << mode;
+    const std::string app = std::string("domicile://") + kAppHost + "/";
+    EXPECT_EQ(AnswerTo(app.c_str(), app + "notes.json", mode,
+                       url::Origin::Create(GURL(app))),
+              net::ERR_INVALID_URL)
+        << mode;
+  }
 }
 
 TEST(AppDocumentTest, NamesTheModuleItsAppIsIn) {

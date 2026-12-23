@@ -3,6 +3,7 @@
 
 #include "components/domicile/browser/electron_protocol.h"
 
+#include <cstddef>
 #include <optional>
 #include <string>
 #include <utility>
@@ -2106,6 +2107,33 @@ TEST(ElectronProtocolTest, AServiceWorkerChangeIsOneLine) {
             R"("source":"console-api","source_url":"https://a.test/sw.js",)"
             R"("type":"service_worker_console_message","version_id":2})"
             "\n");
+}
+
+// The event around it goes one deeper, and base's writer stops at 199.
+TEST(ElectronProtocolTest, APagesValueIsReadOnlyIfItsEventCanBeWritten) {
+  const auto nested = [](size_t depth) {
+    return std::string(depth, '[') + std::string(depth, ']');
+  };
+
+  const std::optional<base::Value> args = ElectronPageJson(nested(198));
+  ASSERT_TRUE(args.has_value());
+  EXPECT_EQ(ElectronIpcMessage(1, "a", args->GetList()),
+            base::StrCat({R"({"args":)", nested(198),
+                          R"(,"channel":"a","type":"ipc_message","window":1})",
+                          "\n"}));
+  EXPECT_FALSE(ElectronPageJson(nested(199)).has_value());
+}
+
+// What JSON.stringify writes of a string cut in the middle of an emoji, from
+// a page and from the app.
+TEST(ElectronProtocolTest, HalfASurrogatePairIsReplaced) {
+  EXPECT_EQ(ElectronPageJson(R"(["a\ud83d"])"),
+            base::Value(base::ListValue().Append("a\xEF\xBF\xBD")));
+
+  const auto request = ParseElectronRequest(
+      R"({"type":"set_title","window":1,"title":"a\ud83d"})");
+  ASSERT_TRUE(request.has_value()) << request.error().why;
+  EXPECT_EQ(std::get<ElectronSetTitle>(*request).title, "a\xEF\xBF\xBD");
 }
 
 }  // namespace

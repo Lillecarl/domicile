@@ -555,19 +555,20 @@ ElectronCursor ElectronCursorOf(const ui::Cursor& cursor) {
   ElectronCursor electron{.cursor = std::string(CursorName(cursor.type()))};
   if (cursor.type() == ui::mojom::CursorType::kCustom) {
     const SkBitmap& bitmap = cursor.custom_bitmap();
-    // A bitmap the renderer sent and content checked; it encodes.
+    // Content lets a renderer send an empty bitmap, which has no PNG.
     const std::optional<std::vector<uint8_t>> png =
         gfx::PNGCodec::EncodeBGRASkBitmap(bitmap,
                                           /*discard_transparency=*/false);
-    CHECK(png.has_value()) << "a page's custom cursor did not encode";
-    electron.custom = ElectronCursor::Custom{
-        .image = base::StrCat(
-            {"data:image/png;base64,", base::Base64Encode(*png)}),
-        .scale = cursor.image_scale_factor(),
-        .width = bitmap.width(),
-        .height = bitmap.height(),
-        .hotspot_x = cursor.custom_hotspot().x(),
-        .hotspot_y = cursor.custom_hotspot().y()};
+    if (png.has_value()) {
+      electron.custom = ElectronCursor::Custom{
+          .image = base::StrCat(
+              {"data:image/png;base64,", base::Base64Encode(*png)}),
+          .scale = cursor.image_scale_factor(),
+          .width = bitmap.width(),
+          .height = bitmap.height(),
+          .hotspot_x = cursor.custom_hotspot().x(),
+          .hotspot_y = cursor.custom_hotspot().y()};
+    }
   }
   return electron;
 }

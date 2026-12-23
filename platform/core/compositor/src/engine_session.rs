@@ -599,6 +599,10 @@ impl EngineSession {
         now: Instant,
     ) -> PutUp {
         let key = self.import_key(app_id, &frame.buffer);
+        // Logged when the engine refused it.
+        if self.imports.refuses(surface, &key, now) {
+            return PutUp::Refused(frame);
+        }
         let dmabuf = match (&frame.descriptor, self.imports.knows(surface, &key)) {
             (_, true) => None,
             // Mapping memory is quick, so a window in memory is imported while
@@ -829,7 +833,7 @@ impl EngineSession {
         now: Instant,
         dispatched: &mut Dispatched,
     ) {
-        let finished = self.imports.finished(request, buffer);
+        let finished = self.imports.finished(request, buffer, now);
         if let Some((surface, id)) = finished.forget {
             self.engine.forget(surface, id);
         }

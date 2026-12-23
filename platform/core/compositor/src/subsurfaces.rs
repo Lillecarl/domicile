@@ -35,26 +35,30 @@ pub struct Subsurface {
 
 impl DomicileCompositor {
     /// A commit of `surface`, before its frame goes up: start or stop
-    /// tracking it as a subsurface, forget the subsurfaces it no longer has,
-    /// and tell the engine its own subsurfaces. Returns whether those changed.
+    /// tracking it as a subsurface, forget the hidden subsurfaces, and tell the
+    /// engine its own subsurfaces. Returns whether those changed.
     ///
     /// Chromium hides a subsurface by destroying its `wl_subsurface` and
     /// keeping the surface, so a hidden one is noticed at the next commit of
-    /// it or its parent.
+    /// any surface. Any, as it may be under another parent by then, whose
+    /// frame must not embed it by the id it had under the old one.
     pub fn place_the_subsurfaces(&mut self, surface: &WlSurface) -> bool {
         let hidden: Vec<WlSurface> = self
             .subsurfaces
             .iter()
-            .filter(|tracked| {
-                (tracked.parent == *surface || tracked.surface == *surface)
-                    && get_parent(&tracked.surface).as_ref() != Some(&tracked.parent)
-            })
+            .filter(|tracked| get_parent(&tracked.surface).as_ref() != Some(&tracked.parent))
             .map(|tracked| tracked.surface.clone())
             .collect();
-        for gone in hidden {
-            let parent = self.subsurface_gone(&gone);
+        // All are forgotten before any parent is drawn: one may be the new
+        // parent of another.
+        let parents: Vec<WlSurface> = hidden
+            .iter()
+            .filter_map(|gone| self.forget_the_subsurface(gone))
+            .collect();
+        for parent in parents {
+            self.draw_without_its_subsurface(&parent);
             // `surface`'s own frame shows it without them.
-            if let Some(parent) = parent.filter(|parent| parent != surface) {
+            if parent != *surface {
                 self.cast_restacked(&parent);
             }
         }
@@ -93,7 +97,8 @@ impl DomicileCompositor {
     /// A destroyed subsurface goes at once: no commit will come to notice it.
     pub fn subsurface_destroyed(&mut self, surface: &WlSurface) {
         if self.is_a_subsurface(surface) {
-            if let Some(parent) = self.subsurface_gone(surface) {
+            if let Some(parent) = self.forget_the_subsurface(surface) {
+                self.draw_without_its_subsurface(&parent);
                 self.cast_restacked(&parent);
             }
         }
@@ -191,9 +196,9 @@ impl DomicileCompositor {
         Some(app_id)
     }
 
-    /// Stop tracking a hidden or destroyed subsurface, and draw its parent
-    /// without it. Returns the parent, whose casts are still to be drawn.
-    fn subsurface_gone(&mut self, surface: &WlSurface) -> Option<WlSurface> {
+    /// Stop tracking a hidden or destroyed subsurface. Returns its parent,
+    /// which is still to be drawn without it.
+    fn forget_the_subsurface(&mut self, surface: &WlSurface) -> Option<WlSurface> {
         let at = self
             .subsurfaces
             .iter()
@@ -205,10 +210,14 @@ impl DomicileCompositor {
         }
         debug!(app_id = %gone.app_id, "a subsurface went");
         self.forget_the_drawing(&gone.app_id);
-        if gone.parent.is_alive() && self.set_the_children(&gone.parent) {
-            self.redraw(&gone.parent);
-        }
         Some(gone.parent)
+    }
+
+    /// Draw `parent` without a subsurface it no longer has.
+    fn draw_without_its_subsurface(&mut self, parent: &WlSurface) {
+        if parent.is_alive() && self.set_the_children(parent) {
+            self.redraw(parent);
+        }
     }
 
     /// `surface`'s subsurfaces as its frames draw them, bottom to top. Those

@@ -233,7 +233,7 @@ void NoteInputIn(content::WebContents* page, std::optional<std::string> agent) {
     return;
   }
   if (agent.has_value()) {
-    guest->NoteAgentInput(std::move(agent));
+    NoteAgentDrove(*guest, std::move(agent));
   } else {
     guest->NotePersonInput();
   }
@@ -274,6 +274,9 @@ class AgentSeatsInPages : public ui::EventObserver {
                                         reached.refused));
     }
   }
+
+  // Agent seat `seat` drove a page, whose copies need its clipboard.
+  void MakeClipboardFor(const std::string& seat) { clipboards_.For(seat); }
 
   // content's clipboard chooser: a frame in a browser window's page that an
   // agent seat last drove copies to and pastes from that seat's clipboard.
@@ -1043,6 +1046,14 @@ class AgentSeatsInPages : public ui::EventObserver {
 };
 
 }  // namespace
+
+void NoteAgentDrove(WebViewGuest& guest, std::optional<std::string> seat) {
+  DCHECK_CURRENTLY_ON(content::BrowserThread::UI);
+  if (seat.has_value()) {
+    AgentSeatsInPages::Get().MakeClipboardFor(*seat);
+  }
+  guest.NoteAgentInput(std::move(seat));
+}
 
 void StartAgentInput() {
   DCHECK_CURRENTLY_ON(content::BrowserThread::UI);

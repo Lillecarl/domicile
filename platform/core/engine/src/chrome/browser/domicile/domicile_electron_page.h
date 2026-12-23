@@ -261,9 +261,10 @@ class ElectronPage final : public content::WebContentsObserver,
   content::RenderFrameHost& EditedFrame();
   // Keeps the focused frame as `last_focused_`, if one has focus.
   void NoteFocusedFrame();
-  // The page's arguments as a list, or nothing after reporting the renderer.
+  // The page's arguments as a list, or nothing when JsonFrom gives nothing, or
+  // after reporting the renderer when they are no list.
   std::optional<base::ListValue> ArgsFrom(const std::string& args_json);
-  // The page's JSON, or nothing after reporting the renderer.
+  // The page's JSON, or nothing after logging why (ElectronPageJson).
   std::optional<base::Value> JsonFrom(const std::string& json);
   // Whether `port` names a port the page made, after reporting the renderer
   // when it does not.

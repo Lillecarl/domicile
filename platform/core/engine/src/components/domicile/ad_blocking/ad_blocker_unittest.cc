@@ -10,6 +10,7 @@
 
 #include "base/base64.h"
 #include "base/no_destructor.h"
+#include "base/strings/string_number_conversions.h"
 #include "components/domicile/ad_blocking/domains.h"
 #include "testing/gmock/include/gmock/gmock.h"
 #include "testing/gtest/include/gtest/gtest.h"
@@ -492,6 +493,30 @@ TEST(AdBlockerCspTest, AddsTheListsAndTheUsersPolicies) {
             "script-src 'none',img-src 'self'");
 }
 
+TEST(AdBlockerDecideTest, LetsARequestWithAMethodThatIsNotUtf8Through) {
+  // A compromised renderer writes the method, and rust aborts on such text.
+  const std::unique_ptr<AdBlocker> blocker =
+      BuiltOf({"||ads.example^\n||ads.example^$csp=script-src 'none'\n"});
+  const GURL ad("https://ads.example/");
+  const GURL page("https://news.example/");
+  EXPECT_FALSE(blocker
+                   ->Decide(ad, page, "document", "\xff", kStrict,
+                            kCookieBannersShown)
+                   .blocks());
+  EXPECT_EQ(blocker->CspDirectives(ad, page, "document", "\xff",
+                                   kCookieBannersShown),
+            "");
+}
+
+TEST(AdBlockerDecideTest, TakesANoncharacterInTheUsersRules) {
+  const std::unique_ptr<AdBlocker> blocker = AdBlocker::Build(
+      {}, {"||a\xEF\xBF\xBE.example^", "||ads.example^"}, {}, {});
+  EXPECT_EQ(Decide(*blocker, "https://ads.example/a.js",
+                   "https://news.example/")
+                .kind,
+            Kind::kBlock);
+}
+
 TEST(AdBlockerCspTest, IsEmptyWithoutACspRule) {
   EXPECT_EQ(BuiltOf({"||ads.example^\n"})
                 ->CspDirectives(GURL("https://news.example/"),
@@ -530,6 +555,62 @@ TEST(AdBlockerIncludesTest, AreThoseInTheBranchesThatHold) {
             (std::vector<std::string>{"filters-2024.txt", "sub/chromium.txt"}));
   EXPECT_EQ(AdBlocker::IncludesIn("||ads.example^\n"),
             std::vector<std::string>{});
+}
+
+TEST(AdBlockerIncludesTest, AreReadOnceAndNotWithoutEnd) {
+  EXPECT_EQ(AdBlocker::IncludesIn("!#include a.txt\n"
+                                  "!#include b.txt\n"
+                                  "!#include a.txt\n"),
+            (std::vector<std::string>{"a.txt", "b.txt"}));
+  std::string many;
+  for (int i = 0; i < 1000; ++i) {
+    many += "!#include " + base::NumberToString(i) + ".txt\n";
+  }
+  EXPECT_EQ(AdBlocker::IncludesIn(many).size(), 64u);
+
+  EXPECT_EQ(AdBlocker::Assembled("!#include a.txt\n"
+                                 "!#include a.txt\n",
+                                 {{"a.txt", "||a.example^\n"}}),
+            "||a.example^\n"
+            "! !#include a.txt (not followed)\n");
+}
+
+TEST(AdBlockerIncludesTest, AreLeftOutPastTheMostAListComesTo) {
+  const std::string long_list(20 * 1024 * 1024, 'x');
+  const std::string assembled =
+      AdBlocker::Assembled("!#include a.txt\n"
+                           "!#include b.txt\n",
+                           {{"a.txt", long_list}, {"b.txt", long_list}});
+  EXPECT_LT(assembled.size(), 32u * 1024 * 1024);
+  EXPECT_TRUE(assembled.ends_with("! !#include b.txt (not followed)\n"));
+}
+
+TEST(AdBlockerIncludesTest, AConditionTooLongToReadIsFalse) {
+  // The parser recurses for each of these, and the list is the network's.
+  for (const char symbol : {'(', '!'}) {
+    EXPECT_EQ(AdBlocker::IncludesIn("!#if " + std::string(1'000'000, symbol) +
+                                    "env_chromium\n"
+                                    "!#include a.txt\n"
+                                    "!#else\n"
+                                    "!#include b.txt\n"
+                                    "!#endif\n"
+                                    "!#include c.txt\n"),
+              (std::vector<std::string>{"b.txt", "c.txt"}));
+  }
+}
+
+TEST(AdBlockerIncludesTest, AreThoseInNestedBranchesThatHold) {
+  EXPECT_EQ(AdBlocker::IncludesIn("!#if env_firefox\n"
+                                  "!#if env_chromium\n"
+                                  "!#include a.txt\n"
+                                  "!#else\n"
+                                  "!#include b.txt\n"
+                                  "!#endif\n"
+                                  "!#else\n"
+                                  "!#include c.txt\n"
+                                  "!#endif\n"
+                                  "!#include d.txt\n"),
+            (std::vector<std::string>{"c.txt", "d.txt"}));
 }
 
 TEST(AdBlockerIncludesTest, AreBesideTheList) {

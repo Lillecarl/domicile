@@ -12,6 +12,7 @@
 #include "base/logging.h"
 #include "base/task/single_thread_task_runner.h"
 #include "components/domicile/common/web_view_names.h"
+#include "mojo/public/cpp/bindings/callback_helpers.h"
 #include "third_party/blink/public/common/page/page_zoom.h"
 #include "third_party/blink/public/platform/browser_interface_broker_proxy.h"
 #include "third_party/blink/public/platform/task_type.h"
@@ -242,6 +243,7 @@ void HTMLWebViewElement::Trace(Visitor* visitor) const {
   visitor->Trace(host_);
   visitor->Trace(guest_);
   visitor->Trace(client_receiver_);
+  visitor->Trace(context_menu_);
   visitor->Trace(waiting_choosers_);
   visitor->Trace(permission_request_);
   visitor->Trace(device_request_);
@@ -292,11 +294,21 @@ void HTMLWebViewElement::DidNotifySubtreeInsertionsToDocument() {
 
 void HTMLWebViewElement::RemovedFrom(ContainerNode& insertion_point) {
   HTMLFrameElementBase::RemovedFrom(insertion_point);
-  if (insertion_point.isConnected()) {
-    host_.reset();
-    guest_.reset();
-    client_receiver_.reset();
+  if (insertion_point.isConnected() && !IsInAtomicMoveSubtree()) {
+    DropGuest();
+    // Silently, as no event may be dispatched here. Without a page there is no
+    // report to clear these, and the document's listener would stay.
+    target_url_ = g_empty_string;
+    tooltip_ = g_empty_string;
+    UpdatePointerListener();
   }
+}
+
+void HTMLWebViewElement::DropGuest() {
+  host_.reset();
+  guest_.reset();
+  client_receiver_.reset();
+  context_menu_ = nullptr;
 }
 
 void HTMLWebViewElement::AttachLayoutTree(AttachContext& context) {
@@ -523,6 +535,13 @@ void HTMLWebViewElement::goForwardInNewWindow() {
 
 namespace {
 
+// Runs when the guest's pipe closes before it answered, as when the element is
+// removed or shows another page.
+void RejectUnanswered(ScriptPromiseResolverBase* resolver) {
+  resolver->RejectWithDOMException(DOMExceptionCode::kInvalidStateError,
+                                   "The page went before it answered.");
+}
+
 HeapVector<Member<DomicileHistoryEntry>> HistoryListed(
     const Vector<domicile::mojom::blink::WebViewHistoryEntryPtr>& entries) {
   HeapVector<Member<DomicileHistoryEntry>> listed;
@@ -559,7 +578,9 @@ ScriptPromise<DomicileHistory> HTMLWebViewElement::history(
   auto* resolver = MakeGarbageCollected<ScriptPromiseResolver<DomicileHistory>>(
       script_state, exception_state.GetContext());
   auto promise = resolver->Promise();
-  guest_->ListHistory(BindOnce(&ResolveHistory, WrapPersistent(resolver)));
+  guest_->ListHistory(mojo::WrapCallbackWithDropHandler(
+      BindOnce(&ResolveHistory, WrapPersistent(resolver)),
+      BindOnce(&RejectUnanswered, WrapPersistent(resolver))));
   return promise;
 }
 
@@ -648,18 +669,25 @@ void HTMLWebViewElement::proceedPastWarning() {
   }
 }
 
-// Only the guest dispatches menus, so a guest exists here.
+bool HTMLWebViewElement::IsCurrentMenu(const DomicileContextMenuEvent& menu,
+                                       ExceptionState& exception_state) {
+  // A menu outlives its guest's pipe when the shell's document goes.
+  if (context_menu_.Get() == &menu && guest_.is_bound()) {
+    return true;
+  }
+  exception_state.ThrowDOMException(
+      DOMExceptionCode::kInvalidStateError,
+      "A newer context menu or page has replaced this one.");
+  return false;
+}
+
 void HTMLWebViewElement::RunContextMenuAction(
     const DomicileContextMenuEvent& menu,
     domicile::mojom::blink::WebViewContextMenuAction action,
     ExceptionState& exception_state) {
-  if (menu.id() != context_menu_id_) {
-    exception_state.ThrowDOMException(
-        DOMExceptionCode::kInvalidStateError,
-        "A newer context menu has replaced this one.");
+  if (!IsCurrentMenu(menu, exception_state)) {
     return;
   }
-  CHECK(guest_.is_bound());
   // The browser edits the frame the menu was over, whatever has focus; the
   // page takes the focus back from the shell's menu too, so typing goes on
   // there, as after Chrome's menu.
@@ -667,6 +695,10 @@ void HTMLWebViewElement::RunContextMenuAction(
     // Qualified: a frame owner's Focus(const FocusParams&) override hides the
     // no-argument overload.
     Element::Focus();
+    // The shell's focus listeners may have removed this or replaced the menu.
+    if (!IsCurrentMenu(menu, exception_state)) {
+      return;
+    }
   }
   guest_->RunContextMenuAction(menu.id(), action);
 }
@@ -675,15 +707,14 @@ void HTMLWebViewElement::ReplaceMisspelling(
     const DomicileContextMenuEvent& menu,
     const String& word,
     ExceptionState& exception_state) {
-  if (menu.id() != context_menu_id_) {
-    exception_state.ThrowDOMException(
-        DOMExceptionCode::kInvalidStateError,
-        "A newer context menu has replaced this one.");
+  if (!IsCurrentMenu(menu, exception_state)) {
     return;
   }
-  CHECK(guest_.is_bound());
   // An edit, so the page takes the focus back first, as RunContextMenuAction.
   Element::Focus();
+  if (!IsCurrentMenu(menu, exception_state)) {
+    return;
+  }
   guest_->ReplaceMisspelling(menu.id(), word);
 }
 
@@ -691,16 +722,15 @@ void HTMLWebViewElement::RunContextMenuExtensionItem(
     const DomicileContextMenuEvent& menu,
     int32_t item,
     ExceptionState& exception_state) {
-  if (menu.id() != context_menu_id_) {
-    exception_state.ThrowDOMException(
-        DOMExceptionCode::kInvalidStateError,
-        "A newer context menu has replaced this one.");
+  if (!IsCurrentMenu(menu, exception_state)) {
     return;
   }
-  CHECK(guest_.is_bound());
   // The extension may act on the focused field, so the page takes the focus
   // back from the shell's menu first.
   Element::Focus();
+  if (!IsCurrentMenu(menu, exception_state)) {
+    return;
+  }
   guest_->RunContextMenuExtensionItem(menu.id(), item);
 }
 
@@ -724,14 +754,13 @@ void HTMLWebViewElement::setSitePermission(const String& permission,
         "A setting must be \"ask\", \"allow\" or \"block\".");
     return;
   }
-  // Only a guest reports site permissions, so a guest exists past this.
-  if (site_permissions_.empty()) {
+  // The last page's permissions stay when it goes, so check for a guest too.
+  if (site_permissions_.empty() || !guest_.is_bound()) {
     exception_state.ThrowDOMException(
         DOMExceptionCode::kInvalidStateError,
         "This page has no site permissions.");
     return;
   }
-  CHECK(guest_.is_bound());
   guest_->SetSitePermission(*named, *stored);
 }
 
@@ -805,8 +834,9 @@ ScriptPromise<DomicileMediaDevices> HTMLWebViewElement::mediaDevices(
       MakeGarbageCollected<ScriptPromiseResolver<DomicileMediaDevices>>(
           script_state, exception_state.GetContext());
   auto promise = resolver->Promise();
-  guest_->ListMediaDevices(
-      BindOnce(&ResolveMediaDevices, WrapPersistent(resolver)));
+  guest_->ListMediaDevices(mojo::WrapCallbackWithDropHandler(
+      BindOnce(&ResolveMediaDevices, WrapPersistent(resolver)),
+      BindOnce(&RejectUnanswered, WrapPersistent(resolver))));
   return promise;
 }
 
@@ -832,7 +862,10 @@ ScriptPromise<IDLUndefined> HTMLWebViewElement::setMediaDevice(
       script_state, exception_state.GetContext());
   auto promise = resolver->Promise();
   guest_->SetMediaDevice(
-      *named, id, BindOnce(&SettleMediaDevice, WrapPersistent(resolver)));
+      *named, id,
+      mojo::WrapCallbackWithDropHandler(
+          BindOnce(&SettleMediaDevice, WrapPersistent(resolver)),
+          BindOnce(&RejectUnanswered, WrapPersistent(resolver))));
   return promise;
 }
 
@@ -854,8 +887,10 @@ ScriptPromise<IDLLong> HTMLWebViewElement::countMatches(
   auto* resolver = MakeGarbageCollected<ScriptPromiseResolver<IDLLong>>(
       script_state, exception_state.GetContext());
   auto promise = resolver->Promise();
-  guest_->CountMatches(selector,
-                       BindOnce(&SettleCount, WrapPersistent(resolver)));
+  guest_->CountMatches(
+      selector, mojo::WrapCallbackWithDropHandler(
+                    BindOnce(&SettleCount, WrapPersistent(resolver)),
+                    BindOnce(&RejectUnanswered, WrapPersistent(resolver))));
   return promise;
 }
 
@@ -877,8 +912,11 @@ ScriptPromise<IDLLong> HTMLWebViewElement::nextMatchCount(
   auto* resolver = MakeGarbageCollected<ScriptPromiseResolver<IDLLong>>(
       script_state, exception_state.GetContext());
   auto promise = resolver->Promise();
-  guest_->NextMatchCount(selector, count,
-                         BindOnce(&SettleCount, WrapPersistent(resolver)));
+  guest_->NextMatchCount(
+      selector, count,
+      mojo::WrapCallbackWithDropHandler(
+          BindOnce(&SettleCount, WrapPersistent(resolver)),
+          BindOnce(&RejectUnanswered, WrapPersistent(resolver))));
   return promise;
 }
 
@@ -899,8 +937,10 @@ ScriptPromise<IDLBoolean> HTMLWebViewElement::clickMatch(
   auto* resolver = MakeGarbageCollected<ScriptPromiseResolver<IDLBoolean>>(
       script_state, exception_state.GetContext());
   auto promise = resolver->Promise();
-  guest_->ClickMatch(selector,
-                     BindOnce(&SettleClick, WrapPersistent(resolver)));
+  guest_->ClickMatch(
+      selector, mojo::WrapCallbackWithDropHandler(
+                    BindOnce(&SettleClick, WrapPersistent(resolver)),
+                    BindOnce(&RejectUnanswered, WrapPersistent(resolver))));
   return promise;
 }
 
@@ -978,9 +1018,7 @@ void HTMLWebViewElement::Replaced(bool unloaded) {
   if (external_app_) {
     external_app_->DismissIfUnanswered();
   }
-  host_.reset();
-  guest_.reset();
-  client_receiver_.reset();
+  DropGuest();
   // The old page is attached to the placeholder frame, and stays there until
   // the frame goes, so the new page needs a new one. Removing the frame
   // detaches the old page, which the browser destroys. Inserting this element
@@ -988,6 +1026,12 @@ void HTMLWebViewElement::Replaced(bool unloaded) {
   // id now names the new page.
   DisconnectContentFrame();
   // The new page reports these only when set.
+  if (!target_url_.empty()) {
+    TargetUrlChanged(KURL());
+  }
+  if (!tooltip_.empty()) {
+    TooltipChanged(g_empty_string, 0, 0);
+  }
   if (page_fullscreen_) {
     PageFullscreenChanged(false);
   }
@@ -1005,7 +1049,11 @@ void HTMLWebViewElement::Replaced(bool unloaded) {
     SitePrivacyChanged(nullptr);
   }
   shows_when_rendered_ = unloaded && !IsRendered();
-  DidNotifySubtreeInsertionsToDocument();
+  // A listener for one of the events above may have removed this. It asks for
+  // the page when it is inserted again.
+  if (isConnected()) {
+    DidNotifySubtreeInsertionsToDocument();
+  }
 }
 
 void HTMLWebViewElement::ZoomChanged(double factor) {
@@ -1515,14 +1563,13 @@ void HTMLWebViewElement::setBlockAdsAndTrackers(
     exception_state.ThrowTypeError("It must be for \"site\" or \"window\".");
     return;
   }
-  // Only a guest reports a site, so a guest exists past this.
-  if (privacy_site_.empty()) {
+  // The last page's site stays when it goes, so check for a guest too.
+  if (privacy_site_.empty() || !guest_.is_bound()) {
     exception_state.ThrowDOMException(
         DOMExceptionCode::kInvalidStateError,
         "This page is not a website, which is never blocked.");
     return;
   }
-  CHECK(guest_.is_bound());
   if (scope == "site") {
     guest_->SetAdBlockingForSite(named);
   } else {
@@ -1571,14 +1618,13 @@ void HTMLWebViewElement::setPrivacyProtection(const String& protection,
     exception_state.ThrowTypeError("It must be for \"site\" or \"window\".");
     return;
   }
-  // Only a guest reports a site, so a guest exists past this.
-  if (privacy_site_.empty()) {
+  // The last page's site stays when it goes, so check for a guest too.
+  if (privacy_site_.empty() || !guest_.is_bound()) {
     exception_state.ThrowDOMException(
         DOMExceptionCode::kInvalidStateError,
         "This page is not a website, which has no protections.");
     return;
   }
-  CHECK(guest_.is_bound());
   if (scope == "site") {
     guest_->SetProtectionForSite(*named, on);
   } else {
@@ -1589,9 +1635,10 @@ void HTMLWebViewElement::setPrivacyProtection(const String& protection,
 // Stored before dispatch, so a handler can run the menu immediately.
 void HTMLWebViewElement::ContextMenuRequested(
     domicile::mojom::blink::WebViewContextMenuPtr menu) {
-  context_menu_id_ = menu->id;
-  DispatchEvent(*MakeGarbageCollected<DomicileContextMenuEvent>(
-      AtomicString(kContextMenuEvent), std::move(menu), *this));
+  auto* event = MakeGarbageCollected<DomicileContextMenuEvent>(
+      AtomicString(kContextMenuEvent), std::move(menu), *this);
+  context_menu_ = event;
+  DispatchEvent(*event);
 }
 
 // Bubbles, like the state events.

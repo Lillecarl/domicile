@@ -116,8 +116,13 @@ constexpr char kNodeInit[] = R"JS(
     // the base of its relative requires.
     let filename = path.join(options.appPath, 'index.html');
     if (world.location.protocol === 'file:') {
-      filename = path.normalize(
-          decodeURIComponent(world.location.pathname));
+      let pathname = world.location.pathname;
+      try {
+        pathname = decodeURIComponent(pathname);
+      } catch {
+        // A URL may hold a `%` that escapes nothing; the path is as written.
+      }
+      filename = path.normalize(pathname);
     }
     const page = new Module(filename, null);
     page.filename = filename;
@@ -149,15 +154,22 @@ constexpr char kNodeInit[] = R"JS(
   }
 
   if (!options.integration && !options.contextIsolated) {
-    // The preload had Node; the page, in the same world, doesn't.
-    process.once('loaded', () => {
+    // The preload had Node; the page, in the same world, doesn't. First, so
+    // that a listener of the preload's that throws leaves the page none, and
+    // one that puts a global back keeps it, as Electron documents.
+    process.prependOnceListener('loaded', () => {
       for (const name of ['process', 'Buffer', 'setImmediate',
                           'clearImmediate', 'global', 'root', 'GLOBAL']) {
         delete world[name];
       }
     });
   }
-  process.emit('loaded');
+  try {
+    process.emit('loaded');
+  } catch (error) {
+    // A listener of the preload's threw.
+    world.reportError(error);
+  }
 })
 )JS";
 
@@ -342,8 +354,8 @@ std::unique_ptr<ElectronNodeEnvironment> ElectronNodeEnvironment::Start(
               context, v8::Undefined(isolate),
               static_cast<int>(std::size(argv)), argv);
         });
-    // The preload's own exceptions are caught and reported there; this is
-    // Node's start or ours failing.
+    // The preload's own exceptions, and its listeners', are caught and
+    // reported there; this is Node's start or ours failing.
     CHECK(!loaded.IsEmpty())
         << "domicile: Node.js did not load in an Electron page: "
         << Describe(isolate, try_catch);

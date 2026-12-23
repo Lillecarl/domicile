@@ -8,6 +8,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -85,15 +86,28 @@ constexpr double kEmbeddedZoom = 1.25;
 // The DRM fourcc of the buffers tests import, and its viz format.
 constexpr uint32_t kArgb8888 = 0x34325241;
 constexpr gfx::Size kBufferSize(64, 48);
+// Rows of kBufferSize in ARGB8888 with 16 bytes of padding after each.
+constexpr uint32_t kPaddedStride = 4 * 64 + 16;
 
 // The browser's SharedImageInterface, recording the tokens it is told to wait
 // for.
 class TokenRecordingSharedImageInterface
     : public gpu::TestSharedImageInterface {
  public:
-  TokenRecordingSharedImageInterface();
+  // Runs the closure once the GPU passes the token.
+  using Signaler =
+      base::RepeatingCallback<void(const gpu::SyncToken&, base::OnceClosure)>;
+
+  explicit TokenRecordingSharedImageInterface(Signaler signal);
 
   void WaitSyncToken(const gpu::SyncToken& sync_token) override;
+  void DomicileSharedImageExists(
+      const gpu::SyncToken& sync_token,
+      const gpu::Mailbox& mailbox,
+      base::OnceCallback<void(bool)> callback) override;
+
+  // Makes the GPU refuse every buffer from now on.
+  void RefuseBuffers() { refuses_ = true; }
 
   // Every token waited for, in order.
   const std::vector<gpu::SyncToken>& waited() const { return waited_; }
@@ -101,11 +115,14 @@ class TokenRecordingSharedImageInterface
  private:
   ~TokenRecordingSharedImageInterface() override;
 
+  const Signaler signal_;
+  bool refuses_ = false;
   std::vector<gpu::SyncToken> waited_;
 };
 
-TokenRecordingSharedImageInterface::TokenRecordingSharedImageInterface() =
-    default;
+TokenRecordingSharedImageInterface::TokenRecordingSharedImageInterface(
+    Signaler signal)
+    : signal_(std::move(signal)) {}
 TokenRecordingSharedImageInterface::~TokenRecordingSharedImageInterface() =
     default;
 
@@ -113,6 +130,13 @@ void TokenRecordingSharedImageInterface::WaitSyncToken(
     const gpu::SyncToken& sync_token) {
   // TestSharedImageInterface's own is NOTREACHED.
   waited_.push_back(sync_token);
+}
+
+void TokenRecordingSharedImageInterface::DomicileSharedImageExists(
+    const gpu::SyncToken& sync_token,
+    const gpu::Mailbox& mailbox,
+    base::OnceCallback<void(bool)> callback) {
+  signal_.Run(sync_token, base::BindOnce(std::move(callback), !refuses_));
 }
 
 // The browser's SharedImageInterface while it composites in software,
@@ -487,6 +511,34 @@ class FrameSinkBrokerTest : public testing::Test {
                 ->mailbox()};
   }
 
+  // Imports `buffer_id` again and returns its SharedImage, or nullptr if it
+  // was refused.
+  scoped_refptr<gpu::ClientSharedImage> Reimport(
+      mojo::Remote<mojom::FrameSinkBroker>& remote,
+      const viz::FrameSinkId& frame_sink_id,
+      uint64_t buffer_id) {
+    base::test::TestFuture<std::optional<gpu::ExportedSharedImage>> future;
+    remote->ReimportBuffer(frame_sink_id, buffer_id, future.GetCallback());
+    std::optional<gpu::ExportedSharedImage> exported = future.Take();
+    if (!exported.has_value()) {
+      return nullptr;
+    }
+    return gpu::ClientSharedImage::ImportUnowned(std::move(exported).value());
+  }
+
+  // Asks for the image over `buffer_id` again with the GPU's answer held in
+  // `held_signals_`. `imported` hears of it.
+  void ReimportHeld(
+      mojo::Remote<mojom::FrameSinkBroker>& remote,
+      const viz::FrameSinkId& frame_sink_id,
+      uint64_t buffer_id,
+      base::test::TestFuture<std::optional<gpu::ExportedSharedImage>>&
+          imported) {
+    HoldSignals();
+    remote->ReimportBuffer(frame_sink_id, buffer_id, imported.GetCallback());
+    remote.FlushForTesting();
+  }
+
   // Imports a dmabuf of `fourcc` into `frame_sink_id` and returns its
   // SharedImage, or nullptr if the import was refused.
   scoped_refptr<gpu::ClientSharedImage> ImportAs(
@@ -520,6 +572,22 @@ class FrameSinkBrokerTest : public testing::Test {
                          kArgb8888, gfx::ColorSpace::CreateSRGB(),
                          future.GetCallback());
     return future.Take();
+  }
+
+  // ImportShm() of memory made for it, whose rows end in padding, and the id
+  // of that memory.
+  std::tuple<uint64_t,
+             std::optional<gpu::ExportedSharedImage>,
+             base::UnguessableToken>
+  ImportPaddedShm(mojo::Remote<mojom::FrameSinkBroker>& remote,
+                  const viz::FrameSinkId& frame_sink_id) {
+    base::UnsafeSharedMemoryRegion region =
+        base::UnsafeSharedMemoryRegion::Create(kPaddedStride *
+                                               kBufferSize.height());
+    const base::UnguessableToken guid = region.GetGUID();
+    auto [buffer_id, exported] =
+        ImportShm(remote, frame_sink_id, std::move(region), kPaddedStride);
+    return {buffer_id, std::move(exported), guid};
   }
 
   // Brokers a sink the browser holds, as a producer with only dmabufs asks
@@ -737,7 +805,9 @@ class FrameSinkBrokerTest : public testing::Test {
 
   base::test::SingleThreadTaskEnvironment task_environment_;
   scoped_refptr<TokenRecordingSharedImageInterface> sii_ =
-      base::MakeRefCounted<TokenRecordingSharedImageInterface>();
+      base::MakeRefCounted<TokenRecordingSharedImageInterface>(
+          base::BindRepeating(&FrameSinkBrokerTest::SignalSyncToken,
+                              base::Unretained(this)));
   raw_ptr<gpu::SharedImageInterface> gpu_ = nullptr;
   scoped_refptr<SoftwareSharedImageInterface> software_sii_ =
       base::MakeRefCounted<SoftwareSharedImageInterface>();
@@ -1440,6 +1510,53 @@ TEST_F(FrameSinkBrokerTest, AProducerEmbedsOneOfItsSinksInAnother) {
   EXPECT_TRUE(VizHasHierarchy(window, child));
 }
 
+// A producer can move a subsurface under one that was in it. Viz's host refuses
+// the cycle, and the browser outlives the producer's sinks going.
+TEST_F(FrameSinkBrokerTest, TwoSinksEmbeddedInEachOtherGoWithTheirProducer) {
+  mojo::Remote<mojom::FrameSinkBroker> remote;
+  broker()->Bind(remote.BindNewPipeAndPassReceiver());
+  testing::NiceMock<viz::MockCompositorFrameSinkClient> first_client;
+  mojo::Remote<viz::mojom::CompositorFrameSink> first_sink;
+  const viz::FrameSinkId first =
+      BrokerASink(remote, first_client, first_sink, mojo::NullRemote());
+  testing::NiceMock<viz::MockCompositorFrameSinkClient> second_client;
+  mojo::Remote<viz::mojom::CompositorFrameSink> second_sink;
+  const viz::FrameSinkId second =
+      BrokerASink(remote, second_client, second_sink, mojo::NullRemote());
+
+  remote->EmbedFrameSink(second, first, AllocateLocalSurfaceId(),
+                         kEmbeddedSize, kEmbeddedScale);
+  remote->EmbedFrameSink(first, second, AllocateLocalSurfaceId(),
+                         kEmbeddedSize, kEmbeddedScale);
+  remote.FlushForTesting();
+  RunUntilIdle();
+  EXPECT_TRUE(VizHasHierarchy(first, second));
+  EXPECT_FALSE(VizHasHierarchy(second, first));
+
+  remote.reset();
+  RunUntilIdle();
+
+  EXPECT_FALSE(VizHasHierarchy(first, second));
+}
+
+// A page's embed can arrive after its own frame sink went, as in a reload. The
+// reloaded page embeds the same window next.
+TEST_F(FrameSinkBrokerTest, AWindowEmbeddedInAPageThatWentIsEmbeddedAgain) {
+  const std::unique_ptr<Producer> producer = ConnectAProducer();
+  auto& [remote, sink_client, sink, frame_sink_id] = *producer;
+  constexpr viz::FrameSinkId kPageThatWent(1u, 2u);
+  broker()->Embed(page_, kTestApp, kPageThatWent, AllocateLocalSurfaceId(),
+                  kEmbeddedSize, kEmbeddedScale, kEmbeddedZoom,
+                  base::DoNothing());
+
+  broker()->Embed(page_, kTestApp, kPageFrameSinkId, AllocateLocalSurfaceId(),
+                  kEmbeddedSize, kEmbeddedScale, kEmbeddedZoom,
+                  base::DoNothing());
+  RunUntilIdle();
+
+  EXPECT_TRUE(VizHasHierarchy(kPageFrameSinkId, frame_sink_id));
+}
+
 TEST_F(FrameSinkBrokerTest, EmbeddingInASinkNeverBrokeredIsABadMessage) {
   mojo::Remote<mojom::FrameSinkBroker> remote;
   broker()->Bind(remote.BindNewPipeAndPassReceiver());
@@ -2044,6 +2161,181 @@ TEST_F(FrameSinkBrokerTest, AnImportIsRefusedIfTheGpuGoesBeforeItsImage) {
   auto [buffer_id, exported] = imported.Take();
   EXPECT_EQ(buffer_id, 0u);
   EXPECT_FALSE(exported.has_value());
+  EXPECT_EQ(sii_->shared_image_count(), 0u);
+}
+
+// The GPU process restarted: viz closed the producer's sink, and the next one
+// is asked for under the same id, so the page's embed still names it.
+TEST_F(FrameSinkBrokerTest, ASinkIsConnectedAgainUnderItsId) {
+  mojo::Remote<mojom::FrameSinkBroker> remote;
+  broker()->Bind(remote.BindNewPipeAndPassReceiver());
+  FakeSurfaceObserver observer;
+  viz::MockCompositorFrameSinkClient sink_client;
+  mojo::Remote<viz::mojom::CompositorFrameSink> sink;
+  const viz::FrameSinkId frame_sink_id =
+      BrokerASink(remote, sink_client, sink, observer.BindRemote());
+  broker()->Embed(page_, kTestApp, kPageFrameSinkId, AllocateLocalSurfaceId(),
+                  kBufferSize, /*scale=*/1.0, /*zoom=*/1.0, base::DoNothing());
+  sink.reset();
+  RunUntilIdle();
+
+  viz::MockCompositorFrameSinkClient next_client;
+  mojo::Remote<viz::mojom::CompositorFrameSink> next_sink;
+  remote->RemakeFrameSink(frame_sink_id, next_client.BindInterfaceRemote(),
+                          next_sink.BindNewPipeAndPassReceiver());
+  remote.FlushForTesting();
+  next_sink.FlushForTesting();
+
+  EXPECT_TRUE(next_sink.is_connected());
+  EXPECT_TRUE(VizHasFrameSink(frame_sink_id));
+  EXPECT_TRUE(VizHasHierarchy(kPageFrameSinkId, frame_sink_id));
+}
+
+// A FrameSinkId is guessable, so a producer connects only its own.
+TEST_F(FrameSinkBrokerTest, ConnectingASinkNeverBrokeredIsABadMessage) {
+  mojo::Remote<mojom::FrameSinkBroker> remote;
+  broker()->Bind(remote.BindNewPipeAndPassReceiver());
+  viz::MockCompositorFrameSinkClient sink_client;
+  mojo::Remote<viz::mojom::CompositorFrameSink> sink;
+  mojo::test::BadMessageObserver bad_message;
+
+  remote->RemakeFrameSink(viz::FrameSinkId(99, 99),
+                          sink_client.BindInterfaceRemote(),
+                          sink.BindNewPipeAndPassReceiver());
+
+  EXPECT_EQ(bad_message.WaitForBadMessage(),
+            "No brokered frame sink for FrameSinkId");
+}
+
+// Each window's image goes with the GPU process, and the producer has given
+// up its handle to it, so the browser makes the next one from its own.
+TEST_F(FrameSinkBrokerTest, ABufferIsImportedAgainUnderItsId) {
+  UseTheGpu();
+  const std::unique_ptr<Producer> producer = ConnectAProducer();
+  auto& [remote, sink_client, sink, frame_sink_id] = *producer;
+  const auto [buffer_id, mailbox] = ImportABuffer(remote, frame_sink_id);
+
+  const scoped_refptr<gpu::ClientSharedImage> again =
+      Reimport(remote, frame_sink_id, buffer_id);
+
+  ASSERT_TRUE(again);
+  EXPECT_NE(again->mailbox(), mailbox);
+  EXPECT_EQ(again->size(), kBufferSize);
+  EXPECT_TRUE(sii_->CheckSharedImageExists(again->mailbox()));
+  EXPECT_FALSE(sii_->CheckSharedImageExists(mailbox));
+
+  remote->DestroyBuffer(frame_sink_id, buffer_id, {});
+  remote.FlushForTesting();
+  EXPECT_FALSE(sii_->CheckSharedImageExists(again->mailbox()));
+}
+
+// The producer can hear that the GPU process went before the browser's own
+// channel does. The image asked of that channel is asked for again.
+TEST_F(FrameSinkBrokerTest, AnImportAgainOutlivesAChannelAlreadyGone) {
+  UseTheGpu();
+  const std::unique_ptr<Producer> producer = ConnectAProducer();
+  auto& [remote, sink_client, sink, frame_sink_id] = *producer;
+  const auto [buffer_id, mailbox] = ImportABuffer(remote, frame_sink_id);
+  base::test::TestFuture<std::optional<gpu::ExportedSharedImage>> imported;
+  ReimportHeld(remote, frame_sink_id, buffer_id, imported);
+  ASSERT_EQ(held_signals_.size(), 1u);
+
+  held_signals_.clear();
+  RunUntilIdle();
+
+  EXPECT_FALSE(imported.IsReady());
+  ASSERT_EQ(held_signals_.size(), 1u);
+  std::move(held_signals_[0].second).Run();
+  EXPECT_TRUE(imported.Take().has_value());
+}
+
+// A buffer the GPU refuses is dropped as one whose channel went is, so it is
+// asked for again only once.
+TEST_F(FrameSinkBrokerTest, AnImportAgainIsRefusedOnceTheNextChannelGoes) {
+  UseTheGpu();
+  const std::unique_ptr<Producer> producer = ConnectAProducer();
+  auto& [remote, sink_client, sink, frame_sink_id] = *producer;
+  const auto [buffer_id, mailbox] = ImportABuffer(remote, frame_sink_id);
+  base::test::TestFuture<std::optional<gpu::ExportedSharedImage>> imported;
+  ReimportHeld(remote, frame_sink_id, buffer_id, imported);
+
+  held_signals_.clear();
+  RunUntilIdle();
+  ASSERT_EQ(held_signals_.size(), 1u);
+  held_signals_.clear();
+
+  EXPECT_FALSE(imported.Take().has_value());
+  EXPECT_TRUE(held_signals_.empty());
+}
+
+// A client can make any number of buffers, and the browser can only open so
+// many files, so it keeps the handles of a window's first ones alone.
+TEST_F(FrameSinkBrokerTest, AWindowsBuffersPastItsShareAreNotImportedAgain) {
+  UseTheGpu();
+  const std::unique_ptr<Producer> producer = ConnectAProducer();
+  auto& [remote, sink_client, sink, frame_sink_id] = *producer;
+  // A dmabuf here has one plane, so one file descriptor.
+  const uint64_t first = ImportABuffer(remote, frame_sink_id).first;
+  for (size_t i = 1; i < KeptFds::kMostOfASink; ++i) {
+    ImportABuffer(remote, frame_sink_id);
+  }
+  const auto [past, mailbox] = ImportABuffer(remote, frame_sink_id);
+
+  EXPECT_TRUE(sii_->CheckSharedImageExists(mailbox));
+  EXPECT_TRUE(Reimport(remote, frame_sink_id, first));
+  EXPECT_FALSE(Reimport(remote, frame_sink_id, past));
+
+  // One that goes makes room for the next.
+  remote->DestroyBuffer(frame_sink_id, first, {});
+  const uint64_t next = ImportABuffer(remote, frame_sink_id).first;
+  EXPECT_TRUE(Reimport(remote, frame_sink_id, next));
+}
+
+// Every window's count together too, since a client can open many.
+TEST_F(FrameSinkBrokerTest, EveryWindowsKeptHandlesAreCountedTogether) {
+  KeptFds kept;
+  EXPECT_TRUE(kept.Take(KeptFds::kMost - 4));
+  EXPECT_FALSE(kept.Take(5));
+  EXPECT_TRUE(kept.Take(4));
+  EXPECT_FALSE(kept.Take(1));
+  kept.GiveBack(4);
+  EXPECT_TRUE(kept.Take(1));
+}
+
+// The GPU process fell back to software after it crashed too often: it draws
+// no dmabuf.
+TEST_F(FrameSinkBrokerTest, AnImportAgainIsRefusedWithNoGpu) {
+  UseTheGpu();
+  const std::unique_ptr<Producer> producer = ConnectAProducer();
+  auto& [remote, sink_client, sink, frame_sink_id] = *producer;
+  const auto [buffer_id, mailbox] = ImportABuffer(remote, frame_sink_id);
+  gpu_ = nullptr;
+
+  EXPECT_FALSE(Reimport(remote, frame_sink_id, buffer_id));
+}
+
+// The client destroyed the buffer while its next image was asked for.
+TEST_F(FrameSinkBrokerTest, ADestroyedBufferIsNotImportedAgain) {
+  UseTheGpu();
+  const std::unique_ptr<Producer> producer = ConnectAProducer();
+  auto& [remote, sink_client, sink, frame_sink_id] = *producer;
+  const auto [buffer_id, mailbox] = ImportABuffer(remote, frame_sink_id);
+  remote->DestroyBuffer(frame_sink_id, buffer_id, {});
+
+  EXPECT_FALSE(Reimport(remote, frame_sink_id, buffer_id));
+}
+
+// The GPU can refuse a buffer it cannot import, and its channel carries on. The
+// producer hears of it, and the browser keeps nothing of the buffer.
+TEST_F(FrameSinkBrokerTest, AnImportTheGpuRefusesIsRefusedAndForgotten) {
+  UseTheGpu();
+  sii_->RefuseBuffers();
+  const std::unique_ptr<Producer> producer = ConnectAProducer();
+  auto& [remote, sink_client, sink, frame_sink_id] = *producer;
+
+  EXPECT_FALSE(ImportAs(remote, frame_sink_id, kArgb8888));
+
+  EXPECT_EQ(sii_->shared_image_count(), 0u);
 }
 
 // Viz returns a buffer before its GPU is done reading it. The image goes only
@@ -2081,6 +2373,23 @@ TEST_F(FrameSinkBrokerTest, ABufferReadOnSeveralStreamsGoesAfterEveryRead) {
   EXPECT_EQ(sii_->waited(), read_done);
   EXPECT_EQ(sii_->MostRecentDestroyTokens(),
             std::vector<gpu::SyncToken>{sii_->MostRecentGeneratedToken()});
+}
+
+// The browser falls back to software after the GPU crashes too often, and a
+// window's buffers from before then still go with it.
+TEST_F(FrameSinkBrokerTest, ABufferReadOnSeveralStreamsGoesWithTheGpuGone) {
+  UseTheGpu();
+  const std::unique_ptr<Producer> producer = ConnectAProducer();
+  auto& [remote, sink_client, sink, frame_sink_id] = *producer;
+  const auto [buffer_id, mailbox] = ImportABuffer(remote, frame_sink_id);
+  gpu_ = nullptr;
+
+  remote->DestroyBuffer(frame_sink_id, buffer_id,
+                        {AGpuRead(7, 42), AGpuRead(8, 3)});
+  remote.FlushForTesting();
+
+  EXPECT_FALSE(sii_->CheckSharedImageExists(mailbox));
+  EXPECT_TRUE(sii_->waited().empty());
 }
 
 // Viz returns a buffer while a draw it already issued may still read it. The
@@ -2236,13 +2545,8 @@ TEST_F(FrameSinkBrokerTest, AWindowInSharedMemoryIsASoftwareImageOverIt) {
   CompositeInSoftware();
   const std::unique_ptr<Producer> producer = ConnectAProducer();
   auto& [remote, sink_client, sink, frame_sink_id] = *producer;
-  constexpr uint32_t kStride = 4 * 64 + 16;
-  base::UnsafeSharedMemoryRegion region =
-      base::UnsafeSharedMemoryRegion::Create(kStride * 48);
-  const base::UnguessableToken guid = region.GetGUID();
 
-  auto [buffer_id, exported] =
-      ImportShm(remote, frame_sink_id, std::move(region), kStride);
+  auto [buffer_id, exported, guid] = ImportPaddedShm(remote, frame_sink_id);
 
   EXPECT_NE(buffer_id, 0u);
   ASSERT_TRUE(exported.has_value());
@@ -2250,7 +2554,7 @@ TEST_F(FrameSinkBrokerTest, AWindowInSharedMemoryIsASoftwareImageOverIt) {
                   ->is_software());
   EXPECT_EQ(software_sii_->made_over(),
             (std::vector<std::pair<base::UnguessableToken, uint32_t>>{
-                {guid, kStride}}));
+                {guid, kPaddedStride}}));
 }
 
 // Viz composited on the GPU drops a software image, so the window would be
@@ -2267,6 +2571,23 @@ TEST_F(FrameSinkBrokerTest, AWindowInSharedMemoryIsRefusedOnTheGpu) {
   EXPECT_EQ(buffer_id, 0u);
   EXPECT_FALSE(exported.has_value());
   EXPECT_TRUE(software_sii_->made_over().empty());
+}
+
+// A window in shared memory comes back over the same memory, still uncopied.
+TEST_F(FrameSinkBrokerTest, AWindowInSharedMemoryIsImportedAgainOverIt) {
+  CompositeInSoftware();
+  const std::unique_ptr<Producer> producer = ConnectAProducer();
+  auto& [remote, sink_client, sink, frame_sink_id] = *producer;
+  auto [buffer_id, exported, guid] = ImportPaddedShm(remote, frame_sink_id);
+
+  const scoped_refptr<gpu::ClientSharedImage> again =
+      Reimport(remote, frame_sink_id, buffer_id);
+
+  ASSERT_TRUE(again);
+  EXPECT_TRUE(again->is_software());
+  EXPECT_EQ(software_sii_->made_over(),
+            (std::vector<std::pair<base::UnguessableToken, uint32_t>>{
+                {guid, kPaddedStride}, {guid, kPaddedStride}}));
 }
 
 }  // namespace domicile

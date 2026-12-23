@@ -203,6 +203,13 @@ void DomicileShell::Install(LocalDOMWindow& window) {
   if (Supplement<LocalDOMWindow>::From<DomicileShell>(window)) {
     return;
   }
+  // Only an HTML document has one. An SVG or XML file of the shell's, shown in
+  // a frame, runs no shell.
+  RenderBlockingResourceManager* manager =
+      window.document()->GetRenderBlockingResourceManager();
+  if (!manager) {
+    return;
+  }
   auto* shell = MakeGarbageCollected<DomicileShell>(window);
   ProvideTo(window, shell);
   shell->parsed_listener_ = MakeGarbageCollected<DocumentParsed>(
@@ -211,12 +218,7 @@ void DomicileShell::Install(LocalDOMWindow& window) {
                                       shell->parsed_listener_.Get());
   // Held until the shell has run, so the first frame is the shell's. Drawn
   // sooner, the page is empty and white while the module loads, and the view
-  // transition from the shell before (the splash) fades into that. The
-  // manager exists for every HTML document, and the engine serves the shell's
-  // as one.
-  RenderBlockingResourceManager* manager =
-      window.document()->GetRenderBlockingResourceManager();
-  CHECK(manager);
+  // transition from the shell before (the splash) fades into that.
   manager->AddPendingDomicileShell();
 }
 

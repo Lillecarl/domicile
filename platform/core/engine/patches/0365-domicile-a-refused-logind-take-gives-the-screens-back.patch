@@ -1,0 +1,74 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 22 Dec 2026 00:00:00 +0000
+Subject: [PATCH] domicile: a refused logind take gives the screens back
+
+The console switcher asked for the screens back only when logind handed
+the console over. Three cases left them black until the next switch:
+the GPU process restarting, a drop that landed after a refused take, and
+a take that landed after an older one was refused. The switcher now also
+hears of a new GPU process, and lights the screens for it when this
+desktop is in front.
+
+`TakeCard` says whether logind handed the card over inactive. A card
+taken on another console fails its first authentication because this
+session is not in front, not because the kernel refuses it, so the
+display manager now stops asking instead of retrying for the console.
+---
+ .../platform/drm/host/drm_display_host_manager.cc    | 12 ++++++++++--
+ ui/ozone/platform/drm/ozone_platform_drm.cc          |  2 +-
+ 2 files changed, 11 insertions(+), 3 deletions(-)
+
+diff --git a/ui/ozone/platform/drm/host/drm_display_host_manager.cc b/ui/ozone/platform/drm/host/drm_display_host_manager.cc
+index 6330ad2..41f8b68 100644
+--- a/ui/ozone/platform/drm/host/drm_display_host_manager.cc
++++ b/ui/ozone/platform/drm/host/drm_display_host_manager.cc
+@@ -12,6 +12,7 @@
+ 
+ #include <array>
+ #include <memory>
++#include <optional>
+ #include <string_view>
+ #include <utility>
+ 
+@@ -141,11 +142,12 @@ std::unique_ptr<DrmWrapper> OpenDrmDevice(const base::FilePath& dev_path,
+   while (!allow_unauthenticated || num_auth_attempts < kMaxAuthAttempts) {
+     // DOMICILE: logind opens the card and sets and drops DRM master on it
+     // as the console switches. See `domicile/drm_logind_session.h`.
+-    scoped_fd = logind->TakeCard(dev_path);
+-    if (!scoped_fd.is_valid()) {
++    std::optional<TakenDevice> taken = logind->TakeCard(dev_path);
++    if (!taken.has_value()) {
+       LOG(ERROR) << "Failed to take " << dev_path.value() << " from logind";
+       return nullptr;
+     }
++    scoped_fd = std::move(taken->descriptor);
+     const int fd = scoped_fd.get();
+ 
+     num_auth_attempts++;
+@@ -179,6 +181,12 @@ std::unique_ptr<DrmWrapper> OpenDrmDevice(const base::FilePath& dev_path,
+         is_authenticated = true;
+         break;
+       }
++      // DOMICILE: another console holds master, so no retry succeeds until the
++      // user comes back, and retrying blocks the UI thread. logind sets master
++      // on this descriptor then.
++      if (allow_unauthenticated && taken->inactive) {
++        break;
++      }
+       if (should_log_error) {
+         LOG(ERROR) << "Failed to authenticate: " << dev_path.value()
+                    << " with errno: " << drm_errno << " after "
+diff --git a/ui/ozone/platform/drm/ozone_platform_drm.cc b/ui/ozone/platform/drm/ozone_platform_drm.cc
+index dfb0499..fb6603f 100644
+--- a/ui/ozone/platform/drm/ozone_platform_drm.cc
++++ b/ui/ozone/platform/drm/ozone_platform_drm.cc
+@@ -156,7 +156,7 @@ class OzonePlatformDrm : public OzonePlatform {
+     // on the way back. See `domicile/drm_vt_switcher.h`.
+     vt_switcher_ = std::make_unique<DrmVtSwitcher>(
+         CreateNativeDisplayDelegate(), event_factory_ozone_.get(),
+-        modeset_.get());
++        modeset_.get(), host_drm_device_.get());
+ 
+     // And the machine this console is on, which can go to sleep under it. A
+     // suspend takes nothing away from this session -- logind pauses no device

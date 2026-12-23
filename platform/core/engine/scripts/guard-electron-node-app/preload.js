@@ -21,6 +21,11 @@
     type: process.type,
   });
 
+  // The page goes on, as after any uncaught exception.
+  process.once("loaded", () => {
+    throw new Error("thrown by a listener of the preload's");
+  });
+
   // What Node's loop throws, the app hears, since the page's console is out of
   // the guard's sight.
   process.on("uncaughtException", (error) => {

@@ -35,7 +35,8 @@
 #   isolated    window 2's preload had Node; its page has neither require nor
 #               process
 #   stripped    window 3's page, in the preload's world, lost Node's globals
-#               once the preload ran
+#               once the preload ran, though a listener of the preload's for
+#               process's "loaded" threw, which ends no page
 #   unnoded     the control: window 4 has no Node
 set -u
 

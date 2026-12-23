@@ -195,6 +195,44 @@ TEST(DeskGesturesTest, OneChannelForwardsAGesture) {
   EXPECT_TRUE(bound.empty());
 }
 
+// A touchscreen edge swipe and an unbound touchpad hold overlap: the hold's
+// begin cancels the edge swipe, and the edge swipe's later phases go nowhere.
+// The compositor, which hears unbound gestures, never hears an edge swipe.
+TEST(DeskGesturesTest, ASecondGestureCutsTheFirstOff) {
+  DeskGestures gestures;
+  std::vector<NativeGesture> bound;
+  std::vector<NativeGesture> unbound;
+  const auto into = [](std::vector<NativeGesture>* heard) {
+    return base::BindRepeating(
+        [](std::vector<NativeGesture>* heard, const NativeGesture& gesture) {
+          heard->push_back(gesture);
+        },
+        base::Unretained(heard));
+  };
+  const auto channel = gestures.AddChannel(into(&bound), into(&unbound));
+  gestures.Grab(channel, {NativeGestureKind::kEdge, 1, std::nullopt});
+
+  NativeGesture edge = Edge(ui::NativeGestureEdge::kLeft);
+  gestures.Take(edge);
+  gestures.Take(Hold(NativeGesturePhase::kBegin));
+  edge.phase = NativeGesturePhase::kUpdate;
+  gestures.Take(edge);
+  edge.phase = NativeGesturePhase::kEnd;
+  gestures.Take(edge);
+  gestures.Take(Hold(NativeGesturePhase::kEnd));
+
+  ASSERT_EQ(bound.size(), 2u);
+  EXPECT_EQ(bound[1].kind, NativeGestureKind::kEdge);
+  EXPECT_EQ(bound[1].phase, NativeGesturePhase::kEnd);
+  EXPECT_TRUE(bound[1].canceled);
+  ASSERT_EQ(unbound.size(), 2u);
+  EXPECT_EQ(unbound[0].kind, NativeGestureKind::kHold);
+  EXPECT_EQ(unbound[0].phase, NativeGesturePhase::kBegin);
+  EXPECT_EQ(unbound[1].kind, NativeGestureKind::kHold);
+  EXPECT_EQ(unbound[1].phase, NativeGesturePhase::kEnd);
+  EXPECT_FALSE(unbound[1].canceled);
+}
+
 // `edge:left` is a finger in from the left only; `edge` from any side.
 TEST(DeskGesturesTest, AnEdgeGrabTakesItsEdge) {
   DeskGestures gestures;

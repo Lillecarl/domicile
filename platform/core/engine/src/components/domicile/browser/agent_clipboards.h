@@ -31,11 +31,13 @@ class AgentClipboards {
 
   ~AgentClipboards();
 
-  // Agent seat `seat`'s clipboard ("agent-3"), made on first use.
+  // Agent seat `seat`'s clipboard ("agent-3"), made on first use. Call it when
+  // the seat drives a page, so ForPage finds it.
   ui::Clipboard* For(const std::string& seat);
 
   // The clipboard for a page an agent seat last drove, or null for the
-  // desktop's when no agent seat did.
+  // desktop's when no agent seat did. A page outlives the session that drove
+  // it, and then gets an empty one until a person presses or keys in it.
   ui::Clipboard* ForPage(const std::optional<std::string>& seat);
 
   // Agent seat `seat`'s session ended: its copies go with it.
@@ -43,6 +45,8 @@ class AgentClipboards {
 
  private:
   base::flat_map<std::string, std::unique_ptr<ui::Clipboard>> clipboards_;
+  // For every page whose agent's session ended, emptied each time one uses it.
+  std::unique_ptr<ui::Clipboard> ended_;
 };
 
 }  // namespace domicile

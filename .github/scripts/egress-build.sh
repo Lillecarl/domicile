@@ -20,7 +20,7 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 IN_BOX="$ROOT/.github/scripts/egress-box.sh"
 BOX="$(mktemp -d)"
 # A build can leave a directory nothing can be deleted from.
-trap 'chmod -R u+rwX "$BOX" && rm -rf "$BOX"' EXIT
+trap 'chmod -R u+rwX "$BOX" 2>/dev/null || true; rm -rf "$BOX"' EXIT
 
 # The tracked files alone, so nothing the checkout left behind goes in, and
 # nothing in the box can change the scripts running here.

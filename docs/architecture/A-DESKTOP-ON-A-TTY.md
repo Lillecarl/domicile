@@ -287,7 +287,9 @@ vkms) gives the GPU process no GL. The desktop is composited on the CPU instead.
 - **VMware:** patch 0170 drops the GPU blocklist's "VMware is buggy on Linux"
   entry, which put every VMware guest on the CPU. A guest with 3D on draws on
   the GPU, as GNOME does there.
-- **GPU process crashes:** Chromium's crash limit is on. After three crashes
+- **GPU process crashes:** native windows come back on the next GPU process
+  ([ENGINE-FORK.md](ENGINE-FORK.md#buffer-import)). Chromium's crash limit is
+  on. After three crashes
   the engine falls back to the CPU, which the compositor follows. If the CPU
   fails too, the engine exits as a renderer unavailable (see
   [THE-DOMICILE-BINARY.md](THE-DOMICILE-BINARY.md#crashes-are-recovered)).

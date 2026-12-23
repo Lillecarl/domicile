@@ -81,6 +81,8 @@ bool DeskGestures::Takes(const ui::NativeGesture& begin) {
 
 void DeskGestures::Take(const ui::NativeGesture& gesture) {
   Performed tell;
+  Performed tell_cut_off;
+  ui::NativeGesture cut_off;
   base::RepeatingClosure touched;
   {
     base::AutoLock held(lock_);
@@ -89,18 +91,22 @@ void DeskGestures::Take(const ui::NativeGesture& gesture) {
       touched = touched_;
     }
     if (gesture.phase == ui::NativeGesturePhase::kBegin) {
+      if (owner_) {
+        tell_cut_off = TellerOf(*owner_);
+        cut_off = owner_->begin;
+        cut_off.phase = ui::NativeGesturePhase::kEnd;
+        cut_off.canceled = true;
+      }
       owner_.reset();
       if (const Channel* grabbing = Grabbing(gesture)) {
-        owner_ = Owner{grabbing->id, false};
+        owner_ = Owner{grabbing->id, false, gesture};
       } else if (const Channel* forwarding = Forwarding(gesture)) {
-        owner_ = Owner{forwarding->id, true};
+        owner_ = Owner{forwarding->id, true, gesture};
       }
     }
-    if (owner_) {
-      auto found =
-          std::ranges::find(channels_, owner_->channel, &Channel::id);
-      CHECK(found != channels_.end());
-      tell = owner_->unbound ? found->unbound : found->performed;
+    // A phase of another kind is a cut-off gesture's.
+    if (owner_ && owner_->begin.kind == gesture.kind) {
+      tell = TellerOf(*owner_);
       if (gesture.phase == ui::NativeGesturePhase::kEnd) {
         owner_.reset();
       }
@@ -114,9 +120,19 @@ void DeskGestures::Take(const ui::NativeGesture& gesture) {
   if (!touched.is_null()) {
     touched.Run();
   }
+  if (!tell_cut_off.is_null()) {
+    tell_cut_off.Run(cut_off);
+  }
   if (!tell.is_null()) {
     tell.Run(gesture);
   }
+}
+
+const DeskGestures::Performed& DeskGestures::TellerOf(
+    const Owner& owner) const {
+  auto found = std::ranges::find(channels_, owner.channel, &Channel::id);
+  CHECK(found != channels_.end());
+  return owner.unbound ? found->unbound : found->performed;
 }
 
 const DeskGestures::Channel* DeskGestures::Grabbing(

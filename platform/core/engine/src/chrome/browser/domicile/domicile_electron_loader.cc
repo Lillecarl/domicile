@@ -3,10 +3,12 @@
 
 #include "chrome/browser/domicile/domicile_electron_loader.h"
 
+#include <cstddef>
 #include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -57,6 +59,11 @@
 
 namespace domicile {
 namespace {
+
+// The most of a request's body the app is given. The browser holds it whole and
+// sends it in base64 on one line, which the app's JavaScript reads as one
+// string: V8's hold half a gigabyte.
+constexpr size_t kMostRequestBody = 256 * 1024 * 1024;
 
 // A header value as a page's Headers reads it: bytes, each a character.
 // Header values need not be UTF-8, and the app reads them as JavaScript
@@ -140,6 +147,10 @@ class ElectronURLLoader final : public network::mojom::URLLoader,
   ~ElectronURLLoader() override = default;
 
   void Ask();
+
+  // Adds `bytes` to the request's body. False once that passes
+  // kMostRequestBody, which fails the request and deletes this.
+  [[nodiscard]] bool Append(std::string_view bytes);
 
   // mojo::DataPipeDrainer::Client, for a body in a data pipe:
   void OnDataAvailable(base::span<const uint8_t> data) override;
@@ -239,7 +250,9 @@ void ElectronURLLoader::ReadBody() {
     const network::DataElement& element = elements[next_element_++];
     switch (element.type()) {
       case network::DataElement::Tag::kBytes:
-        body_.append(element.As<network::DataElementBytes>().AsStringPiece());
+        if (!Append(element.As<network::DataElementBytes>().AsStringPiece())) {
+          return;
+        }
         break;
       case network::DataElement::Tag::kDataPipe: {
         // A Blob or a FormData with files: read it all, then go on.
@@ -275,8 +288,22 @@ void ElectronURLLoader::ReadBody() {
   Ask();
 }
 
+bool ElectronURLLoader::Append(std::string_view bytes) {
+  if (bytes.size() > kMostRequestBody - body_.size()) {
+    LOG(ERROR) << "domicile: an Electron protocol handler cannot be given a "
+                  "request body over "
+               << kMostRequestBody << " bytes; "
+               << request_.url.possibly_invalid_spec() << " fails.";
+    Complete(net::ERR_INSUFFICIENT_RESOURCES);
+    return false;
+  }
+  body_.append(bytes);
+  return true;
+}
+
 void ElectronURLLoader::OnDataAvailable(base::span<const uint8_t> data) {
-  body_.append(base::as_string_view(data));
+  // Its failing deletes this and the drainer, which allows for that.
+  std::ignore = Append(base::as_string_view(data));
 }
 
 void ElectronURLLoader::OnDataComplete() {
@@ -301,8 +328,9 @@ void ElectronURLLoader::Ask() {
 }
 
 void ElectronURLLoader::Respond(ElectronResponse response) {
-  net::HttpResponseHeaders::Builder builder(
-      net::HttpVersion(1, 1), base::NumberToString(response.status));
+  // The builder reads it in Build().
+  const std::string status = base::NumberToString(response.status);
+  net::HttpResponseHeaders::Builder builder(net::HttpVersion(1, 1), status);
   for (const auto& [name, value] : response.headers) {
     builder.AddHeader(name, value);
   }
@@ -411,17 +439,19 @@ void ElectronURLLoader::WriteNext() {
     return;
   }
   writing_ = true;
-  body_length_ += waiting_.front().size();
-  producer_->Write(
-      std::make_unique<mojo::StringDataSource>(
-          waiting_.front(), mojo::StringDataSource::AsyncWritingMode::
-                                STRING_STAYS_VALID_UNTIL_COMPLETION),
-      base::BindOnce(&ElectronURLLoader::Wrote, GetWeakPtr()));
+  const std::string piece = std::move(waiting_.front());
+  waiting_.pop_front();
+  body_length_ += piece.size();
+  // Copied, as another thread reads it, for a moment after this loader goes
+  // too.
+  producer_->Write(std::make_unique<mojo::StringDataSource>(
+                       piece, mojo::StringDataSource::AsyncWritingMode::
+                                  STRING_MAY_BE_INVALIDATED_BEFORE_COMPLETION),
+                   base::BindOnce(&ElectronURLLoader::Wrote, GetWeakPtr()));
 }
 
 void ElectronURLLoader::Wrote(MojoResult result) {
   writing_ = false;
-  waiting_.pop_front();
   if (result != MOJO_RESULT_OK) {
     // The page closed its end of the body: it wants no more.
     Complete(net::ERR_FAILED);

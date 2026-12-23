@@ -444,8 +444,11 @@ The host carries out the webContents members that act on the page with
   domains and the host's don't meet. Both are untrusted, with no local
   files, and follow the page only to a URL that isn't Chrome's, DevTools' or
   the shell's (`ElectronDevToolsMayAttachTo`), so a method takes the page
-  nowhere `loadURL` couldn't. A method may name a target the client attached
-  to by `session_id`. Events come as
+  nowhere `loadURL` couldn't. The `Browser` domain's methods but
+  `Browser.getVersion` are refused: they act on the desktop's browser, not only
+  the app, and some would end it. A method may
+  name a target the client attached to by `session_id`, with `flatten`;
+  `Target.sendMessageToTarget` is refused. Events come as
   `devtools_event {window, method, params, debugger?, session_id?}`, and the
   debugger's client going with its page as `debugger_detached {window,
   reason}`.
@@ -594,8 +597,8 @@ The host carries out the webContents members that act on the page with
   their own runs recorded them, register from the first start (`KNOWN` in
   `platform/core/launch/src/electron_schemes.rs`) to spare them that.
 - **Not yet:** a handler's redirect (the load fails loudly), a request body
-  that is a file or a stream, and requests from an Electron page's workers,
-  which go to the network.
+  that is a file, a stream or over 256 MB, and requests from an Electron
+  page's workers, which go to the network.
 - **`session.webRequest`**: `web_request_listen` names the events a
   session has listeners for. Each of its pages' network requests then meets
   them in Electron's order. `onBeforeRequest` may cancel or redirect,

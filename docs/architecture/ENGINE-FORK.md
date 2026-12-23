@@ -342,10 +342,11 @@ The browser imports each dmabuf. The producer submits its own frames.
    (`components/exo/buffer.cc`). That code needs `aura::Env`, which only the
    browser has.
 3. The browser returns a `gpu::ExportedSharedImage`: a mailbox, metadata and a
-   verified sync token. It answers only once its GPU channel passes the
-   image's creation token. The producer's frame reaches viz on another pipe,
-   and viz could draw it before the GPU had made the image, leaving the
-   window blank until it was replaced.
+   verified sync token. It answers only once the GPU process says it made the
+   image. The producer's frame reaches viz on another pipe, and viz could draw
+   it before the GPU had made the image, leaving the window blank until it was
+   replaced. A buffer the GPU refuses is answered as refused, and costs the
+   browser's GPU channel nothing else.
 4. The producer calls `gpu::ClientSharedImage::ImportUnowned`, builds its own
    `viz::TransferableResource` and submits its own `CompositorFrame`.
 5. Viz returns the resource through the producer's own sink. A draw viz
@@ -353,6 +354,14 @@ The browser imports each dmabuf. The producer submits its own frames.
    once viz's GPU passes the sync tokens it came back with (`WaitForReads`),
    then fires `released`. Released sooner, the compositor's next copy into it
    tears the frame that draw shows.
+6. A GPU process that dies takes every sink and image with it. When its sink
+   closes, the producer asks the broker for the sink again under the same
+   `FrameSinkId` (`RemakeFrameSink`), so the page's embed holds, and for each
+   buffer's image again (`ReimportBuffer`), then sends its last frame again.
+   It answers what viz had: each frame as done and discarded, each buffer as
+   released, but for the one on screen. While sinks keep closing, as when the
+   next GPU process has yet to start, it waits up to 250ms between them
+   (`SinkRemakes`).
 
 Decisions:
 
@@ -365,6 +374,11 @@ Decisions:
 - **The producer submits its own frames.** It holds `gpu::` and `viz::` types,
   but no GPU channel. A mailbox lets the producer sample an existing image. It
   cannot create new ones. This takes the browser off the per-frame path.
+- **The browser keeps each buffer's handle**, to import it again. That holds
+  open a descriptor per plane for the buffer's life; the browser raises its
+  descriptor limit and the compositor does not. It keeps up to 64 a window and
+  4096 in all (`KeptFds`): a buffer past those is drawn, but its window stays
+  blank after a GPU restart until its client draws in a new one.
 - `ImportBuffer` refuses a DRM fourcc it cannot map. Guessing swaps color
   channels (`ARGB8888` vs `ABGR8888`).
 - **A buffer's color is fixed at import.** Viz reads a resource's color space

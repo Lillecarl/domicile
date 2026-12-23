@@ -16,6 +16,7 @@
 #include "ui/events/keycodes/keyboard_codes_posix.h"
 #include "ui/events/types/event_type.h"
 #include "ui/ozone/platform/drm/domicile/drm_modeset.h"
+#include "ui/ozone/platform/drm/host/gpu_thread_adapter.h"
 
 namespace ui {
 
@@ -79,6 +80,37 @@ std::optional<dbus::ObjectPath> SeatOfSession(dbus::MessageReader* reader) {
                                  : std::optional<dbus::ObjectPath>(path);
 }
 
+std::optional<bool> ActiveInChange(dbus::Signal* signal) {
+  dbus::MessageReader reader(signal);
+  std::string interface;
+  dbus::MessageReader changed(nullptr);
+  if (!reader.PopString(&interface) || !reader.PopArray(&changed)) {
+    LOG(FATAL) << "logind sent a " << kPropertiesChanged
+               << " with no properties in it";
+  }
+  if (interface != kSessionInterface) {
+    return std::nullopt;
+  }
+  while (changed.HasMoreData()) {
+    dbus::MessageReader entry(nullptr);
+    std::string name;
+    if (!changed.PopDictEntry(&entry) || !entry.PopString(&name)) {
+      LOG(FATAL) << "logind sent a " << kPropertiesChanged
+                 << " with something that is not a property";
+    }
+    if (name != kActive) {
+      continue;
+    }
+    bool active = false;
+    if (!entry.PopVariantOfBool(&active)) {
+      LOG(FATAL) << "logind sent " << kActive << " with something that is "
+                                                 "not a boolean";
+    }
+    return active;
+  }
+  return std::nullopt;
+}
+
 VtStep StepVtSwitch(VtState state, VtEvent event, bool succeeded) {
   // A single return: returning from every enum case still triggers a
   // fall-off-the-end warning, which this tree treats as an error.
@@ -113,12 +145,15 @@ VtStep StepVtSwitch(VtState state, VtEvent event, bool succeeded) {
           step = {VtState::kBackground, VtAction::kNothing};
           break;
         case VtState::kForeground:
+        case VtState::kForegroundWithoutDisplay:
           // The session came back during the drop, so take the display back.
+          // Without the display, a take was refused because this drop was
+          // pending. After a failed drop the take answers that the display is
+          // held, which relights it.
           step = {VtState::kTaking, VtAction::kTakeDisplay};
           break;
         case VtState::kBackground:
         case VtState::kTaking:
-        case VtState::kForegroundWithoutDisplay:
           // Nobody is waiting on this answer.
           break;
       }
@@ -159,10 +194,29 @@ VtStep StepVtSwitch(VtState state, VtEvent event, bool succeeded) {
             step = {VtState::kRelinquishing, VtAction::kRelinquishDisplay};
           }
           break;
+        case VtState::kForegroundWithoutDisplay:
+          // A second take was refused because this one was pending.
+          if (succeeded) {
+            step = {VtState::kForeground, VtAction::kRelightDisplay};
+          }
+          break;
         case VtState::kForeground:
         case VtState::kRelinquishing:
-        case VtState::kForegroundWithoutDisplay:
           // Nobody is waiting on this answer.
+          break;
+      }
+      break;
+
+    case VtEvent::kGpuProcessReady:
+      switch (state) {
+        case VtState::kForeground:
+          step = {VtState::kForeground, VtAction::kRelightDisplay};
+          break;
+        case VtState::kRelinquishing:
+        case VtState::kBackground:
+        case VtState::kTaking:
+        case VtState::kForegroundWithoutDisplay:
+          // The take that brings the display back relights it.
           break;
       }
       break;
@@ -191,11 +245,13 @@ uint32_t DrmConsoleChordSink::DispatchEvent(const PlatformEvent&) {
 DrmVtSwitcher::DrmVtSwitcher(
     std::unique_ptr<display::NativeDisplayDelegate> delegate,
     PlatformEventSource* events,
-    DrmModeset* modeset)
+    DrmModeset* modeset,
+    GpuThreadAdapter* gpu)
     : delegate_(std::move(delegate)),
       events_(events),
       chord_sink_(events),
-      modeset_(modeset) {
+      modeset_(modeset),
+      gpu_(gpu) {
   dbus::Bus::Options options;
   options.bus_type = dbus::Bus::SYSTEM;
   options.connection_type = dbus::Bus::PRIVATE;
@@ -224,9 +280,11 @@ DrmVtSwitcher::DrmVtSwitcher(
                                      weak_factory_.GetWeakPtr()));
 
   events_->AddPlatformEventObserver(this);
+  gpu_->AddGpuThreadObserver(this);
 }
 
 DrmVtSwitcher::~DrmVtSwitcher() {
+  gpu_->RemoveGpuThreadObserver(this);
   events_->RemovePlatformEventObserver(this);
   session_ = nullptr;
   seat_ = nullptr;
@@ -258,6 +316,16 @@ void DrmVtSwitcher::WillProcessEvent(const PlatformEvent& event) {
 
 // Unused; required by the observer interface.
 void DrmVtSwitcher::DidProcessEvent(const PlatformEvent&) {}
+
+// Unused; required by the observer interface.
+void DrmVtSwitcher::OnGpuProcessLaunched() {}
+
+void DrmVtSwitcher::OnGpuThreadReady() {
+  Handle(VtEvent::kGpuProcessReady, false);
+}
+
+// Unused; required by the observer interface.
+void DrmVtSwitcher::OnGpuThreadRetired() {}
 
 void DrmVtSwitcher::OnSessionFound(dbus::Response* response) {
   if (!response) {
@@ -348,10 +416,16 @@ void DrmVtSwitcher::OnSubscribed(const std::string& interface,
   VLOG(1) << "the console follows logind; Ctrl+Alt+F<n> asks it to switch";
 }
 
-void DrmVtSwitcher::OnPropertiesChanged(dbus::Signal*) {
-  // Re-read `Active` instead of parsing the message: logind may report it in
-  // the changed dictionary or the invalidated list. Irrelevant changes cost a
-  // round trip and change no state.
+void DrmVtSwitcher::OnPropertiesChanged(dbus::Signal* signal) {
+  // The signal's own value, because `Active` may have changed again by the time
+  // this thread handles it: a switch away and back would read as no switch.
+  const std::optional<bool> active = ActiveInChange(signal);
+  if (active.has_value()) {
+    ActiveIs(*active);
+    return;
+  }
+  // logind may name `Active` in the invalidated list instead. Irrelevant
+  // changes cost a round trip and change no state.
   ReadActive();
 }
 
@@ -379,6 +453,10 @@ void DrmVtSwitcher::OnActive(dbus::Response* response) {
                                                    "not a boolean";
   }
 
+  ActiveIs(active);
+}
+
+void DrmVtSwitcher::ActiveIs(bool active) {
   Handle(active ? VtEvent::kSessionActivated : VtEvent::kSessionDeactivated,
          false);
 }

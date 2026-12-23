@@ -1,0 +1,34 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 22 Dec 2026 00:00:00 +0000
+Subject: [PATCH] domicile: a page's own tiling is not a monitor's too in the
+ raster queue
+
+The active tree's high resolution tiling is also a less dense monitor's
+when the page's raster scale changes by the ratio between the monitors,
+as when an animation from half scale to full ends. The queue then
+offered each of its tiles twice. The second raster to complete found the
+first had cleared the tile's images, and the CHECK there ended the
+renderer.
+---
+ cc/tiles/tiling_set_raster_queue_all.cc | 7 +++++--
+ 1 file changed, 5 insertions(+), 2 deletions(-)
+
+diff --git a/cc/tiles/tiling_set_raster_queue_all.cc b/cc/tiles/tiling_set_raster_queue_all.cc
+index 15eeb07..57cf766 100644
+--- a/cc/tiles/tiling_set_raster_queue_all.cc
++++ b/cc/tiles/tiling_set_raster_queue_all.cc
+@@ -85,8 +85,11 @@ std::unique_ptr<TilingSetRasterQueueAll> TilingSetRasterQueueAll::Create(
+     }
+   }
+ 
+-  // DOMICILE: one already rastered as the pending tree's high res is not
+-  // rastered twice.
++  // DOMICILE: one already rastered as a high res, this tree's or the pending
++  // tree's, is not rastered twice: a tile scheduled twice crashes the renderer
++  // when its second raster completes.
++  std::erase(domicile_display_tilings, high_res_tiling);
++  std::erase(domicile_display_tilings_not_required, high_res_tiling);
+   std::erase(domicile_display_tilings,
+              active_non_ideal_pending_high_res_tiling);
+   std::erase(domicile_display_tilings_not_required,

@@ -1,0 +1,35 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 22 Dec 2026 00:00:00 +0000
+Subject: [PATCH] domicile: a webview moved as its guest takes focus leaves no
+ stale focus
+
+SetFocusedFrame() focuses a <webview> before it records the guest's frame
+as focused, and the element's focus events run the shell's handlers in
+between. A handler that moves or removes the <webview> detaches the frame,
+and FrameDetached() does nothing because the frame is not focused yet. The
+detached frame was then recorded as the focused one, so until the next
+click document.hasFocus() was false and the shell heard no focus events.
+
+The page now has no focused frame in that case.
+---
+ third_party/blink/renderer/core/page/focus_controller.cc | 6 ++++++
+ 1 file changed, 6 insertions(+)
+
+diff --git a/third_party/blink/renderer/core/page/focus_controller.cc b/third_party/blink/renderer/core/page/focus_controller.cc
+index 07beaae..f13d50d 100644
+--- a/third_party/blink/renderer/core/page/focus_controller.cc
++++ b/third_party/blink/renderer/core/page/focus_controller.cc
+@@ -1932,6 +1932,12 @@ void FocusController::SetFocusedFrame(Frame* frame, bool notify_embedder) {
+       const bool focused = SetFocusedElement(owner, frame);
+       LOG(INFO) << "domicile: focused the <webview> the guest hangs off: "
+                 << focused;
++      // The shell's focus handlers may have moved or removed the <webview>,
++      // which detached the frame. FrameDetached ignored it, as it was not
++      // focused yet.
++      if (!frame->IsAttached()) {
++        frame = nullptr;
++      }
+     }
+   }
+ 

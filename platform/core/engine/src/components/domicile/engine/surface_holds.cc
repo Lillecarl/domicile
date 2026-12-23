@@ -44,6 +44,8 @@ std::optional<std::vector<gpu::SyncToken>> SurfaceHolds::Destroyed(
     uint64_t buffer) {
   if (held_.contains(buffer)) {
     destroyed_.insert(buffer);
+    // From an earlier return. The one still to come has its own.
+    read_done_.erase(buffer);
     return std::nullopt;
   }
   auto iter = read_done_.find(buffer);
@@ -53,6 +55,17 @@ std::optional<std::vector<gpu::SyncToken>> SurfaceHolds::Destroyed(
   std::vector<gpu::SyncToken> read_done = std::move(iter->second);
   read_done_.erase(iter);
   return read_done;
+}
+
+std::vector<uint64_t> SurfaceHolds::Lost() {
+  // Nothing on the next GPU process signals these.
+  read_done_.clear();
+  std::vector<uint64_t> lost;
+  for (auto& [buffer, count] : held_) {
+    count = 1;
+    lost.push_back(buffer);
+  }
+  return lost;
 }
 
 }  // namespace domicile

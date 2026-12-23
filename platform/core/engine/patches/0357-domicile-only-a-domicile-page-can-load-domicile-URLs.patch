@@ -1,0 +1,40 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 22 Dec 2026 00:00:00 +0000
+Subject: [PATCH] domicile: only a domicile page can load domicile URLs
+
+Every document's subresource factories held one for domicile:, and that
+factory believed the initiator each request named. A renderer writes
+its own requests, so a compromised website's could name the shell and
+read the files under the user's home.
+
+Only a domicile:// document or worker gets the factory now, and it is
+bound to that origin: the requests' own claims no longer count.
+---
+ chrome/browser/chrome_content_browser_client.cc | 13 ++++++++++---
+ 1 file changed, 10 insertions(+), 3 deletions(-)
+
+diff --git a/chrome/browser/chrome_content_browser_client.cc b/chrome/browser/chrome_content_browser_client.cc
+index 32ea2ea..396c436 100644
+--- a/chrome/browser/chrome_content_browser_client.cc
++++ b/chrome/browser/chrome_content_browser_client.cc
+@@ -7299,9 +7299,16 @@ void ChromeContentBrowserClient::
+   // The navigation twin returns one factory; this fills a map. Same job, two
+   // shapes -- and the shapes diverged upstream, which is exactly the kind of
+   // thing that makes writing one and forgetting the other easy.
+-  factories->emplace(
+-      domicile::kDomicileScheme,
+-      domicile::ShellURLLoaderFactory::Create(DomicileShellRoot()));
++  //
++  // Only for a domicile:// document or worker, whose origin the factory
++  // answers for: a renderer that holds one can write any initiator into its
++  // requests, and the user's home is behind it.
++  if (request_initiator_origin &&
++      request_initiator_origin->scheme() == domicile::kDomicileScheme) {
++    factories->emplace(domicile::kDomicileScheme,
++                       domicile::ShellURLLoaderFactory::CreateForPage(
++                           DomicileShellRoot(), *request_initiator_origin));
++  }
+   // And an Electron app window's page loads file: and the app's own schemes
+   // from the app. Its file: loader replaces content's, which reads any file.
+   domicile::AddElectronSubresourceLoaderFactories(render_process_id,

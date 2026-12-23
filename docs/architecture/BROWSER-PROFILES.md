@@ -107,7 +107,7 @@ every page and keep one state (one Bitwarden login).
   window, the Settings app's "load unpacked", or `domicile load-extension`.
   The others install it from the Web Store, or from its directory, and an
   unpacked one loaded again reloads in each. One the user uninstalls leaves
-  every profile. A profile whose config names its `extensions` has the config's
+  every profile, one not loaded yet as it loads. A profile whose config names its `extensions` has the config's
   switches set and locked; any other extension starts at its default the
   first time it is installed there and the user switches it from then on,
   which Chrome keeps. `extensions.settings` applies in every profile.

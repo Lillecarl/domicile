@@ -170,6 +170,47 @@ TEST(ElectronPageCallTest, AMethodMissingWhatItNeedsIsRefusedAsThatCall) {
   EXPECT_EQ(RefusalOf(R"({"type":"page_call","window":1,"call":0,)"
                       R"("method":"reload_ignoring_cache"})"),
             "\"call\" must be a whole number from 1");
+  // The app's own browser, not every window's.
+  for (const std::string_view method :
+       {"Browser.close", "Browser.crash", "Browser.crashGpuProcess",
+        "Browser.setPermission"}) {
+    EXPECT_EQ(RefusalOf(base::StrCat(
+                  {R"({"type":"page_call","window":1,"call":1,)",
+                   R"("method":"devtools","params":{},"devtools_method":")",
+                   method, R"("})"})),
+              base::StrCat({method, " would act on the desktop, not the app"}));
+  }
+  // One in a target's session acts on the desktop too.
+  EXPECT_EQ(RefusalOf(R"({"type":"page_call","window":1,"call":1,)"
+                      R"("method":"devtools","params":{},"session_id":"S",)"
+                      R"("devtools_method":"Browser.close"})"),
+            "Browser.close would act on the desktop, not the app");
+  // These carry a message of their own.
+  for (const std::string_view method :
+       {"Target.sendMessageToTarget", "Target.exposeDevToolsProtocol"}) {
+    EXPECT_EQ(
+        RefusalOf(base::StrCat(
+            {R"({"type":"page_call","window":1,"call":1,)",
+             R"("method":"devtools","params":{},"devtools_method":")", method,
+             R"("})"})),
+        base::StrCat({method,
+                      " is not supported; attach with \"flatten\" and pass a "
+                      "session id"}));
+  }
+  for (const std::string_view method :
+       {"Browser.getVersion", "Target.setAutoAttach"}) {
+    EXPECT_TRUE(ParseElectronRequest(
+                    base::StrCat(
+                        {R"({"type":"page_call","window":1,"call":1,)",
+                         R"("method":"devtools","params":{},)",
+                         R"("devtools_method":")", method, R"("})"}))
+                    .has_value())
+        << method;
+  }
+  // Nothing to answer it by without its window.
+  request = ParseElectronRequest(R"({"type":"page_call","call":1})");
+  ASSERT_FALSE(request.has_value());
+  EXPECT_FALSE(request.error().page_call.has_value());
 }
 
 TEST(ElectronPageCallTest, ResultsAndDevToolsEventsAreLines) {
@@ -193,6 +234,52 @@ TEST(ElectronPageCallTest, ResultsAndDevToolsEventsAreLines) {
   EXPECT_EQ(ElectronDebuggerDetached(3, "target closed"),
             "{\"reason\":\"target closed\",\"type\":\"debugger_detached\","
             "\"window\":3}\n");
+}
+
+TEST(ElectronPageCallTest, DevToolsAnswersAMethodOrSaysAnEvent) {
+  auto said = ElectronDevToolsSaid(R"({"id":7,"result":{"a":1}})", false);
+  ASSERT_TRUE(said.has_value());
+  const auto* answer = std::get_if<ElectronDevToolsAnswer>(&*said);
+  ASSERT_TRUE(answer);
+  EXPECT_EQ(answer->id, 7);
+  EXPECT_EQ(answer->result, base::Value(base::DictValue().Set("a", 1)));
+
+  said = ElectronDevToolsSaid(R"({"id":8,"error":{"message":"no"}})", false);
+  ASSERT_TRUE(said.has_value());
+  answer = std::get_if<ElectronDevToolsAnswer>(&*said);
+  ASSERT_TRUE(answer);
+  EXPECT_EQ(answer->id, 8);
+  EXPECT_EQ(answer->result, base::unexpected("no"));
+
+  said = ElectronDevToolsSaid(
+      R"({"method":"Page.x","params":{"a":1},"sessionId":"S"})", true);
+  ASSERT_TRUE(said.has_value());
+  const auto* event = std::get_if<ElectronDevToolsMessage>(&*said);
+  ASSERT_TRUE(event);
+  EXPECT_EQ(event->method, "Page.x");
+  EXPECT_EQ(event->params, base::DictValue().Set("a", 1));
+  EXPECT_TRUE(event->debugger);
+  EXPECT_EQ(event->session_id, "S");
+}
+
+// DevTools nests 300 deep, and base's JSON reader 199: a deep page's DOM.
+TEST(ElectronPageCallTest, ADevToolsMessageTooDeepToReadFailsItsMethod) {
+  const std::string deep =
+      base::StrCat({std::string(250, '['), std::string(250, ']'), "}"});
+
+  const auto said =
+      ElectronDevToolsSaid(base::StrCat({R"({"id":7,"result":)", deep}), false);
+
+  ASSERT_TRUE(said.has_value());
+  const auto* answer = std::get_if<ElectronDevToolsAnswer>(&*said);
+  ASSERT_TRUE(answer);
+  EXPECT_EQ(answer->id, 7);
+  EXPECT_EQ(answer->result,
+            base::unexpected("the DevTools answer nests too deep"));
+  EXPECT_FALSE(
+      ElectronDevToolsSaid(
+          base::StrCat({R"({"method":"DOM.x","params":)", deep}), false)
+          .has_value());
 }
 
 TEST(ElectronPageCallTest, DevToolsFollowsAPageOnlyWhereAnAppMayTakeIt) {

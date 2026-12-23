@@ -6,7 +6,6 @@
 #include <cstdint>
 #include <optional>
 #include <string>
-#include <string_view>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -18,8 +17,8 @@
 #include "base/functional/callback.h"
 #include "base/functional/callback_helpers.h"
 #include "base/i18n/language_tag.h"
-#include "base/json/json_reader.h"
 #include "base/json/json_writer.h"
+#include "base/logging.h"
 #include "base/memory/scoped_refptr.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_view_util.h"
@@ -145,39 +144,23 @@ class ElectronDevToolsClient final : public content::DevToolsAgentHostClient {
   // content::DevToolsAgentHostClient:
   void DispatchProtocolMessage(content::DevToolsAgentHost* host,
                                base::span<const uint8_t> message) override {
-    const std::string_view text = base::as_string_view(message);
-    std::optional<base::DictValue> parsed = base::JSONReader::ReadDict(
-        text, base::JSON_PARSE_RFC | base::JSON_REPLACE_INVALID_CHARACTERS);
-    // DevTools writes its own messages as JSON objects.
-    CHECK(parsed.has_value()) << "DevTools sent a message not a JSON object";
-    const std::optional<int> id = parsed->FindInt("id");
-    if (!id.has_value()) {
-      // An event, which DevTools always names; one with no parameters may
-      // leave them out.
-      std::string* method = parsed->FindString("method");
-      base::DictValue* params = parsed->FindDict("params");
-      const std::string* session = parsed->FindString("sessionId");
-      CHECK(method != nullptr) << "DevTools sent an event with no method";
-      events_.Run({.method = std::move(*method),
-                   .params = params ? std::move(*params) : base::DictValue(),
-                   .debugger = debugger_,
-                   .session_id = session ? *session : std::string()});
+    auto said = ElectronDevToolsSaid(base::as_string_view(message), debugger_);
+    if (!said.has_value()) {
+      LOG(WARNING) << "domicile: an Electron app's DevTools client dropped an "
+                      "event that nests too deep.";
       return;
     }
-    auto waiting = waiting_.find(*id);
+    if (auto* event = std::get_if<ElectronDevToolsMessage>(&*said)) {
+      events_.Run(std::move(*event));
+      return;
+    }
+    auto& answer = std::get<ElectronDevToolsAnswer>(*said);
+    auto waiting = waiting_.find(answer.id);
     // The client sends only the app's methods, each answered once.
     CHECK(waiting != waiting_.end());
     ElectronAnswer done = std::move(waiting->second);
     waiting_.erase(waiting);
-    if (const base::DictValue* error = parsed->FindDict("error")) {
-      const std::string* why = error->FindString("message");
-      std::move(done).Run(base::unexpected(
-          why ? *why : std::string("the DevTools method failed")));
-    } else {
-      base::DictValue* result = parsed->FindDict("result");
-      std::move(done).Run(
-          base::Value(result ? std::move(*result) : base::DictValue()));
-    }
+    std::move(done).Run(std::move(answer.result));
   }
 
   void AgentHostClosed(content::DevToolsAgentHost* host) override {

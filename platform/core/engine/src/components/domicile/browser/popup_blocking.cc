@@ -4,7 +4,7 @@
 #include "components/domicile/browser/popup_blocking.h"
 
 #include <memory>
-#include <string>
+#include <string_view>
 #include <utility>
 
 #include "base/functional/bind.h"
@@ -79,10 +79,11 @@ void Block(PagePrivacy& privacy,
            const GURL& url,
            const content::Referrer& referrer,
            BlockedPopup::Reason reason) {
-  // guard-popup-blocking.sh greps for this.
+  // guard-popup-blocking.sh greps for this. Cut short: the page picks the URL
+  // and how often it asks.
   LOG(INFO) << "domicile: popup blocking stopped "
-            << url.possibly_invalid_spec() << ": " << ReasonName(reason)
-            << ".";
+            << std::string_view(url.possibly_invalid_spec()).substr(0, 1024)
+            << ": " << ReasonName(reason) << ".";
   privacy.AddBlockedPopup(url, referrer, reason);
 }
 

@@ -79,12 +79,12 @@ class DrmLogindSession {
   ~DrmLogindSession();
 
   // Takes the card at `node`, `/dev/dri/cardN`, from logind, releasing it
-  // first when this session holds it. Invalid when logind refuses. Blocks;
+  // first when this session holds it. Nothing when logind refuses. Blocks;
   // callable from any thread.
   //
   // logind sets DRM master on the card while the session is active, drops it
   // when the console switches away and sets it again on the way back.
-  base::ScopedFD TakeCard(const base::FilePath& node);
+  std::optional<TakenDevice> TakeCard(const base::FilePath& node);
 
   // Gives the card at `node` back. Does not wait. Callable from any thread.
   void ReleaseCard(const base::FilePath& node);

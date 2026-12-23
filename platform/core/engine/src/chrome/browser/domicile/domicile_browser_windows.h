@@ -55,6 +55,14 @@ class ElectronPage;
 // browser_window_capture_target.h). Called once, from StartDesk.
 void StartBrowserWindows();
 
+// Runs `ready` once the browser profile a window at `url` opens in has loaded:
+// `profile`, or for an empty one the profile `url`'s site opens in. At once
+// when it has loaded, or there is no shell to own the window. Opening one
+// sooner blocks the UI thread on the disk.
+void WhenBrowserWindowCanOpen(const GURL& url,
+                              const std::string& profile,
+                              base::OnceClosure ready);
+
 // Opens a browser window at `url`, for `domicile open`: in browser profile
 // `profile`, or for an empty one the profile `url`'s site opens in. With an
 // `agent`, an agent seat's id (`agent-<session>`), the window is listed as

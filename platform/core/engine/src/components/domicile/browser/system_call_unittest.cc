@@ -3,25 +3,21 @@
 
 #include "components/domicile/browser/system_call.h"
 
-#include <optional>
+#include <cstddef>
 #include <string>
-#include <utility>
 #include <vector>
 
-#include "base/json/json_reader.h"
+#include "base/strings/strcat.h"
 #include "base/values.h"
+#include "components/domicile/browser/parsed_line.h"
 #include "testing/gtest/include/gtest/gtest.h"
 
 namespace domicile {
 namespace {
 
-// The line, parsed, so a test asserts on its fields rather than its spelling.
-base::DictValue Parsed(const std::optional<std::string>& line) {
-  EXPECT_TRUE(line.has_value());
-  std::optional<base::DictValue> parsed =
-      base::JSONReader::ReadDict(line.value_or("{}"), base::JSON_PARSE_RFC);
-  EXPECT_TRUE(parsed.has_value());
-  return parsed ? std::move(*parsed) : base::DictValue();
+// `depth` arrays, each in the one before, as JSON.
+std::string Nested(size_t depth) {
+  return std::string(depth, '[') + std::string(depth, ']');
 }
 
 TEST(SystemCallTest, ACallIsWrappedWithItsId) {
@@ -116,6 +112,34 @@ TEST(SystemCallTest, ARequestAndAConfigChangeAreAskedOfOneCompositor) {
   EXPECT_TRUE(IsAskedOfOneCompositor(R"({"type":"which_config_overrides"})"));
   EXPECT_FALSE(IsAskedOfOneCompositor(R"({"type":"focus_chrome"})"));
   EXPECT_FALSE(IsAskedOfOneCompositor("not json"));
+}
+
+// The compositor reads 127 nested containers, and base's writer 199.
+TEST(SystemCallTest, WhatNestsDeeperThanTheCompositorReadsIsRefused) {
+  const auto call = [](size_t depth) {
+    return base::StrCat({R"({"call":"x","v":)", Nested(depth - 1), "}"});
+  };
+  EXPECT_TRUE(SystemRequestLine(1, call(126)));
+  EXPECT_FALSE(SystemRequestLine(1, call(127)));
+  EXPECT_FALSE(SystemRequestLine(1, call(199)));
+
+  const auto change = [](size_t depth) {
+    return base::StrCat(
+        {R"({"type":"set_config_override","v":)", Nested(depth - 1), "}"});
+  };
+  EXPECT_TRUE(ConfigChangeLine(change(127)));
+  EXPECT_FALSE(ConfigChangeLine(change(128)));
+}
+
+// What JSON.stringify writes of a string cut in the middle of an emoji.
+TEST(SystemCallTest, HalfASurrogatePairIsReplaced) {
+  base::DictValue call =
+      Parsed(SystemRequestLine(1, R"({"call":"notify","text":"a\ud83d"})"));
+  EXPECT_EQ(*call.FindStringByDottedPath("request.text"), "a\xEF\xBF\xBD");
+
+  base::DictValue change = Parsed(
+      ConfigChangeLine(R"({"type":"set_config_override","value":"a\ud83d"})"));
+  EXPECT_EQ(*change.FindString("value"), "a\xEF\xBF\xBD");
 }
 
 }  // namespace

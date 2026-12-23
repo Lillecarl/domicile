@@ -463,6 +463,18 @@ interface FrameSinkBroker {
       string app_id)
       => (viz.mojom.FrameSinkId frame_sink_id);
 
+  // Connects a producer's sink to viz again, under the id it has, once its
+  // `receiver` closed with the GPU process. The embedder keeps showing it by
+  // that id, at the LocalSurfaceId its observer last heard.
+  //
+  // Viz has none of its frames and none of the images they showed, so the
+  // producer asks for those with ReimportBuffer and submits again. Until the
+  // browser starts the next GPU process, `receiver` closes again and the
+  // producer asks again.
+  RemakeFrameSink(viz.mojom.FrameSinkId frame_sink_id,
+                  pending_remote<viz.mojom.CompositorFrameSinkClient> client,
+                  pending_receiver<viz.mojom.CompositorFrameSink> receiver);
+
   // Embeds the producer's sink `child` in its sink `parent`, as a page's
   // <app> embeds a window: registers the hierarchy and tells `child`'s
   // observer `local_surface_id`. For a window's subsurfaces, which the
@@ -499,6 +511,15 @@ interface FrameSinkBroker {
                uint32 fourcc,
                gfx.mojom.ColorSpace color_space)
       => (uint64 buffer_id, gpu.mojom.ExportedSharedImage? exported);
+
+  // Makes the SharedImage of an imported buffer again, after the GPU process
+  // it was on went, and returns it as ImportBuffer does. The browser keeps the
+  // dmabuf or memory for this, and the buffer keeps its id.
+  //
+  // Null if the GPU process refused it, as one that fell back to software
+  // refuses a dmabuf, or if the buffer was destroyed.
+  ReimportBuffer(viz.mojom.FrameSinkId frame_sink_id, uint64 buffer_id)
+      => (gpu.mojom.ExportedSharedImage? exported);
 
   // Submits a frame showing `buffer_id` with `damage`.
   //

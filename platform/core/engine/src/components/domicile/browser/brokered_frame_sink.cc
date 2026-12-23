@@ -8,6 +8,8 @@
 #include <ostream>
 #include <utility>
 
+#include "base/check_op.h"
+#include "base/functional/bind.h"
 #include "base/logging.h"
 #include "base/time/time.h"
 #include "components/domicile/common/window_frame.h"
@@ -78,7 +80,27 @@ std::optional<ImportFormat> FormatFromFourcc(uint32_t fourcc) {
   }
 }
 
+// How many file descriptors `handle` holds.
+size_t FdsOf(const gfx::GpuMemoryBufferHandle& handle) {
+  return handle.type == gfx::NATIVE_PIXMAP
+             ? handle.native_pixmap_handle().planes.size()
+             : 1;
+}
+
 }  // namespace
+
+bool KeptFds::Take(size_t fds) {
+  if (fds > kMost - kept_) {
+    return false;
+  }
+  kept_ += fds;
+  return true;
+}
+
+void KeptFds::GiveBack(size_t fds) {
+  CHECK_LE(fds, kept_);
+  kept_ -= fds;
+}
 
 BrokeredFrameSink::ImportedBuffer::ImportedBuffer() = default;
 BrokeredFrameSink::ImportedBuffer::ImportedBuffer(ImportedBuffer&&) = default;
@@ -93,7 +115,8 @@ BrokeredFrameSink::BrokeredFrameSink(
     mojo::ReceiverId owner,
     const std::string& app_id,
     SharedImageInterfaceGetter get_shared_image_interface,
-    SharedImageInterfaceGetter get_software_shared_image_interface)
+    SharedImageInterfaceGetter get_software_shared_image_interface,
+    KeptFds& kept_fds)
     : host_frame_sink_manager_(host_frame_sink_manager),
       frame_sink_id_(frame_sink_id),
       app_id_(app_id),
@@ -101,7 +124,8 @@ BrokeredFrameSink::BrokeredFrameSink(
       owner_(owner),
       get_shared_image_interface_(std::move(get_shared_image_interface)),
       get_software_shared_image_interface_(
-          std::move(get_software_shared_image_interface)) {
+          std::move(get_software_shared_image_interface)),
+      kept_fds_(kept_fds) {
   host_frame_sink_manager_->RegisterFrameSinkId(
       frame_sink_id_, this, viz::ReportFirstSurfaceActivation::kNo);
   // Names the app in viz traces.
@@ -110,6 +134,7 @@ BrokeredFrameSink::BrokeredFrameSink(
 }
 
 BrokeredFrameSink::~BrokeredFrameSink() {
+  kept_fds_->GiveBack(fds_);
   if (parent_frame_sink_id_.is_valid()) {
     host_frame_sink_manager_->UnregisterFrameSinkHierarchy(
         parent_frame_sink_id_, frame_sink_id_);
@@ -151,9 +176,13 @@ void BrokeredFrameSink::Embed(const viz::FrameSinkId& parent_frame_sink_id,
     host_frame_sink_manager_->UnregisterFrameSinkHierarchy(
         parent_frame_sink_id_, frame_sink_id_);
   }
-  parent_frame_sink_id_ = parent_frame_sink_id;
-  host_frame_sink_manager_->RegisterFrameSinkHierarchy(parent_frame_sink_id_,
-                                                       frame_sink_id_);
+  // Refused for a parent that already went, or one embedded under this sink:
+  // unregistering an edge that was never made is fatal.
+  parent_frame_sink_id_ =
+      host_frame_sink_manager_->RegisterFrameSinkHierarchy(
+          parent_frame_sink_id, frame_sink_id_)
+          ? parent_frame_sink_id
+          : viz::FrameSinkId();
 
   local_surface_id_ = local_surface_id;
   size_ = size;
@@ -183,35 +212,80 @@ uint64_t BrokeredFrameSink::ImportBuffer(
     uint32_t fourcc,
     const gfx::ColorSpace& color_space,
     std::optional<gpu::ExportedSharedImage>* exported) {
-  const std::optional<ImportFormat> format = FormatFromFourcc(fourcc);
+  ImportedBuffer buffer;
+  buffer.on_gpu = handle.type != gfx::SHARED_MEMORY_BUFFER;
+  buffer.handle = std::move(handle);
+  buffer.size = size;
+  buffer.fourcc = fourcc;
+  buffer.color_space = color_space;
+  buffer.resource.id = next_resource_id_;
+  if (!MakeImage(next_buffer_id_, buffer)) {
+    return 0;
+  }
+  next_resource_id_ = viz::ResourceId(next_resource_id_.GetUnsafeValue() + 1);
+
+  // Exported unconditionally; it costs only a mailbox and a sync token. See
+  // ENGINE-FORK.md#buffer-import.
+  *exported = buffer.shared_image->Export();
+
+  const uint64_t buffer_id = next_buffer_id_++;
+  resource_to_buffer_[buffer.resource.id] = buffer_id;
+  KeepHandle(buffer_id, buffer);
+  buffers_[buffer_id] = std::move(buffer);
+  return buffer_id;
+}
+
+std::optional<gpu::ExportedSharedImage> BrokeredFrameSink::ReimportBuffer(
+    uint64_t buffer_id) {
+  auto iter = buffers_.find(buffer_id);
+  if (iter == buffers_.end() || iter->second.handle.is_null() ||
+      !MakeImage(buffer_id, iter->second)) {
+    return std::nullopt;
+  }
+  return iter->second.shared_image->Export();
+}
+
+void BrokeredFrameSink::KeepHandle(uint64_t buffer_id, ImportedBuffer& buffer) {
+  const size_t fds = FdsOf(buffer.handle);
+  if (fds > KeptFds::kMostOfASink - fds_ || !kept_fds_->Take(fds)) {
+    VLOG(1) << "domicile: app " << app_id_ << " has too many buffers to keep "
+            << "buffer " << buffer_id << "'s handle. The window shows it, but "
+            << "not after the GPU process restarts.";
+    buffer.handle = gfx::GpuMemoryBufferHandle();
+    return;
+  }
+  buffer.fds = fds;
+  fds_ += fds;
+}
+
+bool BrokeredFrameSink::MakeImage(uint64_t buffer_id, ImportedBuffer& buffer) {
+  const std::optional<ImportFormat> format = FormatFromFourcc(buffer.fourcc);
   if (!format) {
     LOG(ERROR) << "domicile: no SharedImageFormat for DRM fourcc 0x" << std::hex
-               << fourcc
+               << buffer.fourcc
                << ". The window would be drawn with its channels permuted, so "
                   "it is refused instead.";
-    return 0;
+    return false;
   }
 
   scoped_refptr<gpu::ClientSharedImage> shared_image;
   gpu::SharedImageInterface* sii = nullptr;
-  const bool handle_was_dmabuf = handle.type != gfx::SHARED_MEMORY_BUFFER;
-  if (!handle_was_dmabuf) {
+  if (!buffer.on_gpu) {
     sii = get_software_shared_image_interface_.Run();
     if (!sii) {
       LOG(ERROR) << "domicile: a window in shared memory, but the browser "
                     "composites on the GPU, where viz draws no software "
                     "image. The producer imports a dmabuf here.";
-      return 0;
+      return false;
     }
     // Viz reads the producer's memory itself: no copy on either side.
-    const uint32_t stride = handle.stride;
     shared_image = sii->DomicileCreateSharedImageForSoftwareCompositor(
-        {format->format, size, color_space,
+        {format->format, buffer.size, buffer.color_space,
          kTopLeft_GrSurfaceOrigin, format->alpha,
          gpu::SHARED_IMAGE_USAGE_CPU_WRITE_ONLY, "DomicileWindow"},
-        std::move(handle).region(), stride);
+        buffer.handle.Clone().region(), buffer.handle.stride);
     if (!shared_image) {
-      return 0;
+      return false;
     }
   } else {
     sii = get_shared_image_interface_.Run();
@@ -219,55 +293,60 @@ uint64_t BrokeredFrameSink::ImportBuffer(
       LOG(ERROR) << "domicile: no GPU to import a buffer into. The ozone "
                     "platform must be one that implements "
                     "CreateNativePixmapFromHandle — headless does not.";
-      return 0;
+      return false;
     }
     // The part of exo::Buffer this needs. Its caching, fences, protected
     // content and YUV handling are viz's job or not yet supported.
     shared_image = sii->CreateSharedImage(
-        {format->format, size, color_space,
+        {format->format, buffer.size, buffer.color_space,
          kTopLeft_GrSurfaceOrigin, format->alpha, kWindowUsage,
          "DomicileWindow"},
-        std::move(handle));
+        buffer.handle.Clone());
     if (!shared_image) {
       LOG(ERROR) << "domicile: the GPU refused the dmabuf";
-      return 0;
+      return false;
     }
   }
 
-  ImportedBuffer buffer;
-  buffer.size = size;
-  buffer.on_gpu = handle_was_dmabuf;
+  const viz::ResourceId resource_id = buffer.resource.id;
   buffer.resource = viz::TransferableResource::Make(
       shared_image, viz::TransferableResource::ResourceSource::kUI,
       sii->GenVerifiedSyncToken());
-  buffer.resource.id = next_resource_id_;
-  next_resource_id_ = viz::ResourceId(next_resource_id_.GetUnsafeValue() + 1);
-
-  // Exported unconditionally; it costs only a mailbox and a sync token. See
-  // ENGINE-FORK.md#buffer-import.
-  *exported = shared_image->Export();
+  buffer.resource.id = resource_id;
   buffer.shared_image = std::move(shared_image);
-
-  const uint64_t buffer_id = next_buffer_id_++;
   // Names the image the GPU process logs making ("made image") and viz may
   // log missing ("viz found no image"), so a blank window can be traced.
   VLOG(1) << "domicile: buffer " << buffer_id << " of app " << app_id_
           << " is image " << buffer.shared_image->mailbox().ToDebugString()
-          << (handle_was_dmabuf ? " on the GPU" : " in memory")
-          << ", made by "
+          << (buffer.on_gpu ? " on the GPU" : " in memory") << ", made by "
           << buffer.shared_image->creation_sync_token().ToDebugString();
-  resource_to_buffer_[buffer.resource.id] = buffer_id;
-  buffers_[buffer_id] = std::move(buffer);
-  return buffer_id;
+  return true;
 }
 
-std::optional<gpu::SyncToken> BrokeredFrameSink::GpuCreationToken(
-    uint64_t buffer_id) const {
+void BrokeredFrameSink::WhenMade(uint64_t buffer_id,
+                                 base::OnceClosure made) const {
   auto iter = buffers_.find(buffer_id);
-  if (iter == buffers_.end() || !iter->second.on_gpu) {
-    return std::nullopt;
+  if (iter == buffers_.end()) {
+    return;
   }
-  return iter->second.shared_image->creation_sync_token();
+  if (!iter->second.on_gpu) {
+    std::move(made).Run();
+    return;
+  }
+  gpu::SharedImageInterface* sii = get_shared_image_interface_.Run();
+  if (!sii) {
+    return;
+  }
+  const gpu::ClientSharedImage& image = *iter->second.shared_image;
+  sii->DomicileSharedImageExists(
+      image.creation_sync_token(), image.mailbox(),
+      base::BindOnce(
+          [](base::OnceClosure made, bool exists) {
+            if (exists) {
+              std::move(made).Run();
+            }
+          },
+          std::move(made)));
 }
 
 bool BrokeredFrameSink::SubmitBuffer(uint64_t buffer_id,
@@ -336,6 +415,8 @@ void BrokeredFrameSink::DestroyBuffer(
   iter->second.shared_image->UpdateDestructionSyncToken(
       AfterEvery(read_done));
   resource_to_buffer_.erase(iter->second.resource.id);
+  fds_ -= iter->second.fds;
+  kept_fds_->GiveBack(iter->second.fds);
   buffers_.erase(iter);
 }
 
@@ -350,8 +431,11 @@ gpu::SyncToken BrokeredFrameSink::AfterEvery(
       break;
   }
   gpu::SharedImageInterface* sii = get_shared_image_interface_.Run();
-  CHECK(sii) << "domicile: viz returned " << tokens.size()
-             << " GPU reads of a buffer, and there is no GPU";
+  if (!sii) {
+    // The browser fell back to software, and the image and its reads went with
+    // the GPU.
+    return gpu::SyncToken();
+  }
   for (const gpu::SyncToken& token : tokens) {
     sii->WaitSyncToken(token);
   }

@@ -14,6 +14,7 @@
 #include "base/time/time.h"
 #include "testing/gtest/include/gtest/gtest.h"
 #include "ui/gfx/geometry/point.h"
+#include "ui/gfx/geometry/rect.h"
 #include "ui/gfx/geometry/size.h"
 #include "ui/gfx/gpu_fence_handle.h"
 #include "ui/gfx/linux/gbm_buffer.h"
@@ -23,6 +24,7 @@
 #include "ui/ozone/platform/drm/gpu/crtc_commit_request.h"
 #include "ui/ozone/platform/drm/gpu/crtc_controller.h"
 #include "ui/ozone/platform/drm/gpu/drm_framebuffer.h"
+#include "ui/ozone/platform/drm/gpu/drm_gpu_util.h"
 #include "ui/ozone/platform/drm/gpu/drm_overlay_plane.h"
 #include "ui/ozone/platform/drm/gpu/fake_drm_device.h"
 #include "ui/ozone/platform/drm/gpu/hardware_display_controller.h"
@@ -51,6 +53,8 @@ class DrmPageFlipTimeoutTest : public testing::Test {
                                        /*planes_per_crtc=*/1);
     drm_->AddProperty(drm_->crtc_property(0).id,
                       {.id = kVrrEnabledPropId, .value = 0});
+    plane_id_ = drm_->plane_property(0).id;
+    drm_->AddProperty(plane_id_, {.id = kFbDamageClipsPropId, .value = 0});
     drm_->InitializeState(/*use_atomic=*/true);
     controller_ = std::make_unique<HardwareDisplayController>(
         std::make_unique<CrtcController>(drm_.get(),
@@ -86,9 +90,11 @@ class DrmPageFlipTimeoutTest : public testing::Test {
     }
   }
 
-  void Flip() {
+  // Page-flips a frame that changed `damage`.
+  void Flip(const gfx::Rect& damage = gfx::Rect(kModeSize)) {
     DrmOverlayPlaneList planes;
     planes.push_back(DrmOverlayPlane::TestPlane(Buffer()));
+    planes.back().damage_rect = damage;
     controller_->SchedulePageFlip(
         std::move(planes),
         base::BindOnce(
@@ -105,11 +111,22 @@ class DrmPageFlipTimeoutTest : public testing::Test {
             &presented_, &failed_, &flags_));
   }
 
+  // The FB_DAMAGE_CLIPS blob the plane holds. 0 says the whole plane changed.
+  uint64_t ClipBlob() {
+    DrmDevice::Property clips{};
+    ScopedDrmObjectPropertyPtr properties(
+        drm_->GetObjectProperties(plane_id_, DRM_MODE_OBJECT_PLANE));
+    EXPECT_TRUE(GetDrmPropertyForName(drm_.get(), properties.get(),
+                                      "FB_DAMAGE_CLIPS", &clips));
+    return clips.value;
+  }
+
   base::test::SingleThreadTaskEnvironment task_environment_{
       base::test::TaskEnvironment::TimeSource::MOCK_TIME,
       base::test::SingleThreadTaskEnvironment::MainThreadType::UI};
   scoped_refptr<FakeDrmDevice> drm_;
   std::unique_ptr<HardwareDisplayController> controller_;
+  uint32_t plane_id_ = 0;
   gfx::SwapResult last_swap_ = gfx::SwapResult::SWAP_FAILED;
   int presented_ = 0;
   int failed_ = 0;
@@ -159,6 +176,24 @@ TEST_F(DrmPageFlipTimeoutTest, ACommitRefusedAfterALostFlipIsSkipped) {
   EXPECT_EQ(failed_, 2);
 
   task_environment_.FastForwardBy(kWaitForModesetTimeout);
+}
+
+// A skipped frame is answered as shown, so its damage is never drawn again.
+// The next flip the kernel takes says the whole plane changed, or a dock keeps
+// showing what was there before.
+TEST_F(DrmPageFlipTimeoutTest, TheFlipAfterSkippedFramesChangesTheWholePlane) {
+  Flip();
+  task_environment_.FastForwardBy(kTimeout);
+  drm_->set_commit_expectation(false);
+  Flip(gfx::Rect(0, 0, 2, 2));
+
+  drm_->set_commit_expectation(true);
+  Flip(gfx::Rect(4, 2, 1, 1));
+  EXPECT_EQ(ClipBlob(), 0u);
+
+  drm_->RunCallbacks();
+  Flip(gfx::Rect(4, 2, 1, 1));
+  EXPECT_NE(ClipBlob(), 0u);
 }
 
 // Long after the kernel would have let the lost flip go, a refused commit is

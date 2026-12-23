@@ -17,10 +17,10 @@ stand_in_engine_checks() { # repo
   stand_in_script "$repo" check-latency guard-latency
   # Names the check, not the guard script: `run-checks.sh` runs five checks
   # through another guard's script, with `SOFTWARE=1`, `HEADLESS=1`,
-  # `UNSEEN=1`, `SEAT=1` or an argument.
+  # `UNSEEN=1`, `SEAT=1`, `GPU_RESTART=1` or an argument.
   cat >"$scripts/lib-engine-guard.sh" <<LIB
 require_engine_out() { :; }
-stand_in() { "$repo/stand-in.sh" "\${1%.sh}\${SOFTWARE:+-in-memory}\${HEADLESS:+-on-headless}\${UNSEEN:+-unseen}\${SEAT:+-seat}\${2:+-\$2}"; }
+stand_in() { "$repo/stand-in.sh" "\${1%.sh}\${SOFTWARE:+-in-memory}\${HEADLESS:+-on-headless}\${UNSEEN:+-unseen}\${SEAT:+-seat}\${GPU_RESTART:+-after-a-gpu-restart}\${2:+-\$2}"; }
 engine_guard() { stand_in "\$@"; }
 engine_guard_and_control() { stand_in "\$@"; }
 engine_guard_and_control_under_wayland() { stand_in "\$@"; }

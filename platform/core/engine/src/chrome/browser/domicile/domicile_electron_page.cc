@@ -7,13 +7,14 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
 #include "base/command_line.h"
 #include "base/containers/flat_map.h"
+#include "base/containers/flat_set.h"
 #include "base/functional/bind.h"
-#include "base/json/json_reader.h"
 #include "base/json/json_writer.h"
 #include "base/logging.h"
 #include "base/no_destructor.h"
@@ -61,6 +62,9 @@
 
 namespace domicile {
 namespace {
+
+// Why a page's message goes no further.
+constexpr char kUnreadable[] = "it is not JSON, or nests too deep";
 
 // An ElectronAnswer that answers the page: true and the result as JSON, or
 // false and why it failed.
@@ -828,10 +832,11 @@ void ElectronPage::ReadyToCommitNavigation(
 
 std::optional<base::ListValue> ElectronPage::ArgsFrom(
     const std::string& args_json) {
-  std::optional<base::Value> args =
-      base::JSONReader::Read(args_json, base::JSON_PARSE_RFC);
-  if (!args.has_value() || !args->is_list()) {
-    // The preload's bootstrap sends JSON.stringify of an array, always.
+  std::optional<base::Value> args = JsonFrom(args_json);
+  if (!args.has_value()) {
+    return std::nullopt;
+  } else if (!args->is_list()) {
+    // The preload's bootstrap sends an array, always.
     receiver_.ReportBadMessage("ElectronFrameHost: arguments not a JSON array");
     return std::nullopt;
   }
@@ -851,6 +856,7 @@ void ElectronPage::Invoke(const std::string& channel,
                           InvokeCallback callback) {
   std::optional<base::ListValue> args = ArgsFrom(args_json);
   if (!args.has_value()) {
+    std::move(callback).Run(false, kUnreadable);
     return;
   }
   // An app that goes before it answers drops the answer; the page's promise
@@ -866,6 +872,7 @@ void ElectronPage::SendSync(const std::string& channel,
                             SendSyncCallback callback) {
   std::optional<base::ListValue> args = ArgsFrom(args_json);
   if (!args.has_value()) {
+    std::move(callback).Run(false, kUnreadable);
     return;
   }
   // The page waits on this, so an app that goes must still answer it.
@@ -882,13 +889,17 @@ void ElectronPage::Post(const std::string& channel,
   if (!message.has_value()) {
     return;
   }
-  for (auto port = ports.begin(); port != ports.end(); ++port) {
-    if (!IsPagePort(*port)) {
-      return;
-    } else if (std::find(ports.begin(), port, *port) != port) {
-      receiver_.ReportBadMessage("ElectronFrameHost: a port posted twice");
+  for (const std::string& port : ports) {
+    if (!IsPagePort(port)) {
       return;
     }
+  }
+  // A set, as the page chooses how many: comparing each pair could hold the
+  // UI thread for minutes.
+  if (base::flat_set<std::string_view>(ports.begin(), ports.end()).size() !=
+      ports.size()) {
+    receiver_.ReportBadMessage("ElectronFrameHost: a port posted twice");
+    return;
   }
   calls_.posted.Run(channel, std::move(*message), ports);
 }
@@ -918,11 +929,11 @@ void ElectronPage::PreloadFailed(const std::string& name,
 }
 
 std::optional<base::Value> ElectronPage::JsonFrom(const std::string& json) {
-  std::optional<base::Value> value =
-      base::JSONReader::Read(json, base::JSON_PARSE_RFC);
+  std::optional<base::Value> value = ElectronPageJson(json);
   if (!value.has_value()) {
-    // The preload's bootstrap sends JSON.stringify's, always.
-    receiver_.ReportBadMessage("ElectronFrameHost: a message not JSON");
+    // An honest page's may nest too deep, so its renderer stays.
+    LOG(WARNING) << "domicile: an Electron page's message was dropped: "
+                 << kUnreadable;
   }
   return value;
 }

@@ -10,7 +10,7 @@ SCRIPT="$ROOT/.github/scripts/egress-build.sh"
 [ -x "$SCRIPT" ] || { echo "no $SCRIPT" >&2; exit 1; }
 
 WORK="$(mktemp -d)"
-trap 'chmod -R u+rwX "$WORK" && rm -rf "$WORK"' EXIT
+trap 'chmod -R u+rwX "$WORK" 2>/dev/null || true; rm -rf "$WORK"' EXIT
 
 mkdir -p "$WORK/repo/.github/scripts" "$WORK/tmp"
 cp "$SCRIPT" "$WORK/repo/.github/scripts/"
@@ -46,3 +46,23 @@ if [ -n "$(ls -A "$WORK/tmp")" ]; then
   exit 1
 fi
 echo "  ok    leaves nothing behind"
+
+# A chmod that opens what it can, then fails, as one does over a file it may
+# not change.
+mkdir "$WORK/bin"
+cat >"$WORK/bin/chmod" <<CHMOD
+#!/usr/bin/env bash
+"$(command -v chmod)" "\$@"
+[ "\$1" != -R ]
+CHMOD
+chmod 0755 "$WORK/bin" "$WORK/bin/chmod"
+if ! OUT="$("${AS[@]}" env HOME="$WORK" TMPDIR="$WORK/tmp" PATH="$WORK/bin:$PATH" "$WORK/repo/.github/scripts/egress-build.sh" 2>&1)"; then
+  echo "  FAIL  passes when only its cleanup's chmod fails" >&2
+  echo "$OUT" >&2
+  exit 1
+fi
+if [ -n "$(ls -A "$WORK/tmp")" ]; then
+  echo "  FAIL  leaves nothing behind when chmod fails" >&2
+  exit 1
+fi
+echo "  ok    leaves nothing behind when chmod fails"

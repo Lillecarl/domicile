@@ -48,7 +48,7 @@ domicile::mojom::blink::WebViewPickerPtr PickerFor(Kind kind,
 }
 
 // Holds `input` while the shell shows its <datalist>. Kept alive by the
-// answer's callback alone.
+// answer's callback alone, which the picker drops with the document.
 class DataListPicker final : public GarbageCollected<DataListPicker> {
  public:
   explicit DataListPicker(HTMLInputElement& input) : input_(&input) {}
@@ -89,7 +89,9 @@ bool DomicilePagePicker::IsShellsFor(const LocalFrame* frame) {
 }
 
 DomicilePagePicker::DomicilePagePicker(LocalFrame& frame)
-    : frame_(&frame), remote_(frame.DomWindow()) {}
+    : ExecutionContextLifecycleObserver(frame.DomWindow()),
+      frame_(&frame),
+      remote_(frame.DomWindow()) {}
 
 void DomicilePagePicker::Open(domicile::mojom::blink::WebViewPickerPtr picker,
                               const gfx::Rect& anchor,
@@ -122,6 +124,12 @@ void DomicilePagePicker::Close() {
   answered_.Reset();
 }
 
+// The answer can hold what holds this, as DataListPicker's does, so an
+// unanswered one would keep the document alive for good.
+void DomicilePagePicker::ContextDestroyed() {
+  Close();
+}
+
 void DomicilePagePicker::Done(bool picked, const String& value) {
   if (!remote_.is_bound()) {
     return;
@@ -135,6 +143,7 @@ void DomicilePagePicker::Done(bool picked, const String& value) {
 void DomicilePagePicker::Trace(Visitor* visitor) const {
   visitor->Trace(frame_);
   visitor->Trace(remote_);
+  ExecutionContextLifecycleObserver::Trace(visitor);
 }
 
 DomicileColorChooser::DomicileColorChooser(LocalFrame& frame,
@@ -168,6 +177,10 @@ void DomicileColorChooser::Answered(bool picked, const String& value) {
   if (picked && value.starts_with("#") &&
       Color::ParseHexColor(StringView(value, 1), color)) {
     client_->DidChooseColor(color);
+    // The page's `input` handler ends the chooser if it removes the input.
+    if (!client_) {
+      return;
+    }
   }
   ColorChooserClient* client = client_.Get();
   client_ = nullptr;
@@ -235,6 +248,10 @@ void DomicileDateTimeChooser::Answered(bool picked, const String& value) {
   }
   if (picked) {
     client_->DidChooseValue(value);
+    // The page's `input` handler ends the chooser if it removes the input.
+    if (!client_) {
+      return;
+    }
   }
   DateTimeChooserClient* client = client_.Get();
   client_ = nullptr;

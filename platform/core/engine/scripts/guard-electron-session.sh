@@ -3,7 +3,8 @@
 # and a cookie before its window opens, and the page loads as that agent
 # with that cookie; cookies.get then finds the cookie the page set too, and
 # clearStorageData leaves the page's next load with no cookies and no
-# localStorage; setCodeCachePath moves its code cache, and pages load on. See "Sessions" in docs/architecture/ELECTRON-APPS.md.
+# localStorage; setCodeCachePath moves its code cache, and pages load on. See
+# "Sessions" in docs/architecture/ELECTRON-APPS.md.
 #
 #   nix develop .#full --command \
 #     ./platform/core/engine/scripts/guard-electron-session.sh /build/chromium/src
@@ -16,8 +17,9 @@
 #   cookie   the server and the page both saw the cookie the app set
 #   got      cookies.get found the app's cookie and the one the page set
 #   cleared  after clearStorageData, the page's next load had no cookies and
-#            no localStorage
-#   moved    setCodeCachePath answered, and the page loaded again after it
+#            no localStorage, and clearData of the cookies alone answered
+#   moved    setCodeCachePath answered, for a session in memory too, which has
+#            no code cache, and the page loaded again after it
 set -u
 
 SCRIPTS="$(cd "$(dirname "$0")" && pwd)"
@@ -216,6 +218,12 @@ for attempt in range(1, 6):
         break
     time.sleep(0.2)
 
+# Cookies alone, as an app signing out asks: no other storage to clear.
+signed_out = call(6, "clear_data", data_types=["cookies"])
+
+# A session in memory has no code cache to move.
+in_memory = call(7, "set_code_cache_path", session="guard-memory",
+                 path="/tmp/domicile-electron-session-memory-code")
 # The partition's code cache started with it, so this one moves it.
 moved = call(5, "set_code_cache_path", path="/tmp/domicile-electron-session-code")
 send({"type": "load_url", "window": 1, "url": origin + "/index.html?moved"})
@@ -232,7 +240,9 @@ print("measured: %d %d %d %d %d %d" % (
     "app=1" in first[1] and len(seen) > 0 and "app=1" in seen[0][1],
     names == ["app", "page"],
     cleared is not None and "error" not in cleared and first[2] == "none" and
-    second[1] == "" and second[2] == "none",
+    second[1] == "" and second[2] == "none" and
+    signed_out is not None and "error" not in signed_out,
+    in_memory is not None and "error" not in in_memory and
     moved is not None and "error" not in moved and after_move[0] != ""),
     flush=True)
 server.shutdown()
@@ -273,12 +283,14 @@ GetElectronCookies, or ElectronCookieMatches dropped one"
   ;;
 "1 1 1 1 0 "*)
   FAILURE="THE PAGE KEPT ITS COOKIES OR localStorage AFTER clearStorageData: \\
-ClearElectronStorage must clear every storage of the session's partition"
+ClearElectronStorage must clear every storage of the session's partition -- or \
+clearData of its cookies alone never answered, which RunElectronNetworkCall runs"
   ;;
 "1 1 1 1 1 0")
   FAILURE="setCodeCachePath stopped the session or its page: \\
 SetDomicileCodeCachePath must move the partition's started code cache \\
-(GeneratedCodeCacheContext::DomicileMoveTo), not initialize it again"
+(GeneratedCodeCacheContext::DomicileMoveTo), not initialize it again, and leave \
+a partition in memory, which has none, as it is"
   ;;
 *)
   FAILURE="there is no measurement here this guard can place ($MEASURED)"

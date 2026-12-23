@@ -1353,31 +1353,30 @@ void ElectronApp::AnswerDownload(ElectronDownloadAnswer answer) {
 
 void ElectronApp::DownloadUpdated(int number,
                                   const ElectronDownloadProgress& progress) {
-  // A download canceled as the app goes updates after the app let it go.
-  auto found = downloads_.find(number);
-  if (found == downloads_.end()) {
-    return;
-  }
   // Electron's item says nothing before will-download is answered, nor
-  // after it is done.
-  Download& download = found->second;
-  if (download.decided || download.done) {
+  // after it is done. A download canceled as the app goes updates after the
+  // app let it go.
+  auto found = downloads_.find(number);
+  if (found == downloads_.end() || found->second.decided) {
     return;
   }
-  download.done = progress.done;
+  if (progress.done) {
+    downloads_.erase(found);
+  }
   send_.Run(ElectronDownloadUpdated(number, progress));
 }
 
 void ElectronApp::ControlDownload(const ElectronDownloadControlCall& call) {
-  auto found = downloads_.find(call.download);
-  if (found == downloads_.end()) {
+  if (call.download < 1 || call.download >= next_download_) {
     send_.Run(ElectronRefused(base::StrCat(
         {"no download is numbered ", base::NumberToString(call.download)})));
     return;
   }
   // A download that is done or gone ignores it, as Electron's does.
-  ElectronDownloadControl* control = found->second.control.get();
-  if (control == nullptr || found->second.done) {
+  auto found = downloads_.find(call.download);
+  ElectronDownloadControl* control =
+      found == downloads_.end() ? nullptr : found->second.control.get();
+  if (control == nullptr) {
     return;
   }
   switch (call.action) {

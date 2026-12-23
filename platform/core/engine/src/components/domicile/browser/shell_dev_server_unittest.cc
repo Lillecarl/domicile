@@ -231,6 +231,20 @@ TEST_F(ShellDevServerLoadTest, HandsOverEachPieceOfABodyThatKeepsComing) {
   EXPECT_EQ(Body(), "{\"type\":\"connected\"}\n{\"type\":\"update\"}\n");
 }
 
+TEST_F(ShellDevServerLoadTest, APageThatLeavesMidBodyEndsTheLoad) {
+  // The thread pool may still be writing the body when the cancel deletes the
+  // loader. ASan sees it if the body went too.
+  Load("domicile://shell/src/shell.ts");
+  Asked();
+  Answer("HTTP/1.1 200 OK\r\nContent-Type: text/javascript\r\n\r\n" +
+         std::string(32 * 1024, 'x'));
+  client_.RunUntilResponseReceived();
+  loader_.reset();
+  client_.RunUntilDisconnect();
+
+  EXPECT_FALSE(client_.has_received_completion());
+}
+
 TEST_F(ShellDevServerLoadTest, FailsWhenTheDevServerHangsUpWithoutAnswering) {
   Load("domicile://shell/src/shell.ts");
   Asked();

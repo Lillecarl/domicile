@@ -3,25 +3,16 @@
 
 #include "components/domicile/browser/portal_request.h"
 
-#include <optional>
+#include <cstddef>
 #include <string>
-#include <utility>
 
-#include "base/json/json_reader.h"
+#include "base/strings/strcat.h"
 #include "base/values.h"
+#include "components/domicile/browser/parsed_line.h"
 #include "testing/gtest/include/gtest/gtest.h"
 
 namespace domicile {
 namespace {
-
-// The line, parsed, so a test asserts on its fields rather than its spelling.
-base::DictValue Parsed(const std::optional<std::string>& line) {
-  EXPECT_TRUE(line.has_value());
-  std::optional<base::DictValue> parsed =
-      base::JSONReader::ReadDict(line.value_or("{}"), base::JSON_PARSE_RFC);
-  EXPECT_TRUE(parsed.has_value());
-  return parsed ? std::move(*parsed) : base::DictValue();
-}
 
 TEST(PortalRequestTest, AnAnswerIsWrappedWithItsId) {
   base::DictValue line =
@@ -50,6 +41,26 @@ TEST(PortalRequestTest, AnAnswerWithoutAKindIsRefused) {
   EXPECT_FALSE(PortalAnswerLine(1, R"({"no":"kind"})"));
   EXPECT_FALSE(PortalAnswerLine(1, R"({"kind":3})"));
   EXPECT_FALSE(PortalAnswerLine(0x80000000u, R"({"kind":"access"})"));
+}
+
+// The compositor reads 127 nested containers, the line's own among them.
+TEST(PortalRequestTest, AnAnswerDeeperThanTheCompositorReadsIsRefused) {
+  const auto answer = [](size_t depth) {
+    return base::StrCat({R"({"kind":"x","v":)", std::string(depth - 1, '['),
+                         std::string(depth - 1, ']'), "}"});
+  };
+
+  EXPECT_TRUE(PortalAnswerLine(1, answer(126)));
+  EXPECT_FALSE(PortalAnswerLine(1, answer(127)));
+  EXPECT_FALSE(PortalAnswerLine(1, answer(199)));
+}
+
+// What JSON.stringify writes of a string cut in the middle of an emoji.
+TEST(PortalRequestTest, HalfASurrogatePairIsReplaced) {
+  base::DictValue line =
+      Parsed(PortalAnswerLine(1, R"({"kind":"x","text":"a\ud83d"})"));
+
+  EXPECT_EQ(*line.FindStringByDottedPath("answer.text"), "a\xEF\xBF\xBD");
 }
 
 }  // namespace

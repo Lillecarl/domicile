@@ -528,7 +528,8 @@ void ControlChannel::CallSystem(uint32_t id, const std::string& request) {
   std::optional<std::string> line = SystemRequestLine(id, request);
   if (!line) {
     LOG(WARNING) << "domicile: a page's system call " << id
-                 << " is not a JSON object with a `call`; it was dropped.";
+                 << " is not a JSON object with a `call`, or nests too deep; "
+                    "it was dropped.";
     return;
   }
   calls_.Called(id);
@@ -542,7 +543,8 @@ void ControlChannel::AnswerPortalRequest(uint32_t id,
   std::optional<std::string> line = PortalAnswerLine(id, answer);
   if (!line) {
     LOG(WARNING) << "domicile: a page's answer to portal request " << id
-                 << " is not a JSON object with a `kind`; it was dropped.";
+                 << " is not a JSON object with a `kind`, or nests too deep; "
+                    "it was dropped.";
     return;
   }
   Send(*line);
@@ -554,8 +556,8 @@ void ControlChannel::ChangeConfig(const std::string& request) {
   std::optional<std::string> line = ConfigChangeLine(request);
   if (!line) {
     LOG(ERROR) << "domicile: a page's change to the config is not a JSON "
-                  "object whose `type` is a change to the config; it was "
-                  "dropped.";
+                  "object whose `type` is a change to the config, or nests too "
+                  "deep; it was dropped.";
     return;
   }
   ++config_changes_unanswered_;

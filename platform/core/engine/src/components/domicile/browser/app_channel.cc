@@ -125,7 +125,8 @@ void AppChannel::CallSystem(uint32_t id, const std::string& request) {
   std::optional<std::string> line = SystemRequestLine(id, request);
   if (!line) {
     LOG(WARNING) << "domicile: an app's system call " << id
-                 << " is not a JSON object with a `call`; it was dropped.";
+                 << " is not a JSON object with a `call`, or nests too deep; "
+                    "it was dropped.";
     return;
   }
   calls_.Called(id);

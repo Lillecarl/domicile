@@ -100,12 +100,13 @@ mod ffi {
         fn list_expires_hours(text: &str) -> u32;
         /// The paths of the lists `text` includes (`!#include
         /// filters-2024.txt`), in the `!#if` branches that hold for
-        /// Domicile, as written.
+        /// Domicile, as written: each once, and at most `MOST_INCLUDES`.
         fn list_includes(text: &str) -> Vec<String>;
         /// `text` with only the `!#if` branches that hold for Domicile, and
         /// each `!#include` of one of `paths` replaced by the matching one of
-        /// `texts`, read the same way. An include of any other path, or one
-        /// inside an included list, is left a comment: one level is followed.
+        /// `texts`, read the same way, once, while the whole stays within
+        /// `MOST_ASSEMBLED` bytes. An include of any other path, or one inside
+        /// an included list, is left a comment: one level is followed.
         fn assembled_list(text: &str, paths: &Vec<String>, texts: &Vec<String>) -> String;
         /// Gives the engine `scriptlets` for its `##+js(...)` rules to run,
         /// in place of any it had.
@@ -415,24 +416,46 @@ fn list_expires_hours(text: &str) -> u32 {
 /// know.
 const PREPROCESSOR_NAMES: [&str; 3] = ["env_chromium", "ext_ublock", "cap_user_stylesheet"];
 
+/// The most tokens of an `!#if` condition that are read. The parser recurses
+/// for each `!` and `(`, and a list from the network must not be able to run it
+/// out of stack.
+const MOST_TOKENS: usize = 100;
+
+/// The most lists one list includes. uBlock Origin's include fewer than ten.
+const MOST_INCLUDES: usize = 64;
+
+/// The most bytes a list and what it includes come to.
+const MOST_ASSEMBLED: usize = 32 * 1024 * 1024;
+
 /// `text`'s lines in the `!#if` branches that hold, without the directives.
 /// An `!#if` left open runs to the end, and a stray `!#else` or `!#endif` is
 /// dropped, as uBlock Origin's preparser does.
 fn holding_lines(text: &str) -> Vec<&str> {
     // Whether each open `!#if`'s current branch holds, innermost last.
     let mut open: Vec<bool> = Vec::new();
+    // How many of them do not.
+    let mut closed = 0;
     let mut lines = Vec::new();
     for line in text.lines() {
         let directive = line.trim();
         if let Some(condition) = directive.strip_prefix("!#if ") {
-            open.push(holds(condition));
+            let branch = holds(condition);
+            closed += usize::from(!branch);
+            open.push(branch);
         } else if directive == "!#else" {
             if let Some(branch) = open.last_mut() {
                 *branch = !*branch;
+                if *branch {
+                    closed -= 1;
+                } else {
+                    closed += 1;
+                }
             }
         } else if directive == "!#endif" {
-            open.pop();
-        } else if open.iter().all(|branch| *branch) {
+            if open.pop() == Some(false) {
+                closed -= 1;
+            }
+        } else if closed == 0 {
             lines.push(line);
         }
     }
@@ -450,7 +473,8 @@ enum Token<'a> {
     Name(&'a str),
 }
 
-/// The tokens of `condition`, or nothing if it holds anything else.
+/// The tokens of `condition`, or nothing if it holds anything else, or more
+/// than `MOST_TOKENS`.
 fn tokens_of(condition: &str) -> Option<Vec<Token<'_>>> {
     let mut tokens = Vec::new();
     let mut rest = condition.trim_start();
@@ -473,6 +497,9 @@ fn tokens_of(condition: &str) -> Option<Vec<Token<'_>>> {
             }
             (Token::Name(&rest[..length]), length)
         };
+        if tokens.len() == MOST_TOKENS {
+            return None;
+        }
         tokens.push(token);
         rest = rest[length..].trim_start();
     }
@@ -538,35 +565,51 @@ fn include_of(line: &str) -> Option<&str> {
 }
 
 fn list_includes(text: &str) -> Vec<String> {
-    holding_lines(text).into_iter().filter_map(include_of).map(str::to_owned).collect()
+    let mut paths: Vec<String> = Vec::new();
+    for path in holding_lines(text).into_iter().filter_map(include_of) {
+        if paths.len() == MOST_INCLUDES {
+            break;
+        }
+        if !paths.iter().any(|each| each == path) {
+            paths.push(path.to_owned());
+        }
+    }
+    paths
 }
 
 fn assembled_list(text: &str, paths: &Vec<String>, texts: &Vec<String>) -> String {
-    let mut assembled =
-        String::with_capacity(text.len() + texts.iter().map(String::len).sum::<usize>());
-    let mut push = |line: &str| {
-        assembled.push_str(line);
-        assembled.push('\n');
+    let mut assembled = String::with_capacity(text.len());
+    let push = |into: &mut String, line: &str| {
+        into.push_str(line);
+        into.push('\n');
     };
+    let mut inserted = vec![false; paths.len()];
     for line in holding_lines(text) {
         let Some(path) = include_of(line) else {
-            push(line);
+            push(&mut assembled, line);
             continue;
         };
         match paths.iter().position(|each| each == path) {
-            Some(index) => {
+            Some(index)
+                if !inserted[index]
+                    && assembled.len() + texts[index].len() <= MOST_ASSEMBLED =>
+            {
+                inserted[index] = true;
                 for included in holding_lines(&texts[index]) {
                     if include_of(included).is_some() {
-                        push(&format!(
-                            "! {} (not followed: included by an included list)",
-                            included.trim()
-                        ));
+                        push(
+                            &mut assembled,
+                            &format!(
+                                "! {} (not followed: included by an included list)",
+                                included.trim()
+                            ),
+                        );
                     } else {
-                        push(included);
+                        push(&mut assembled, included);
                     }
                 }
             }
-            None => push(&format!("! {} (not followed)", line.trim())),
+            _ => push(&mut assembled, &format!("! {} (not followed)", line.trim())),
         }
     }
     assembled

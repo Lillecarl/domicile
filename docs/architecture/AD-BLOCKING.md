@@ -281,8 +281,8 @@ its own: one for `$popup` (and `$all`), one for `$popunder`. A rule that
 changes a request, such as `$redirect` or `$csp`, names no popup. The user's
 rules are split the same way, and their exceptions lift the lists' rules.
 
-Each blocked popup is listed on the page's `PagePrivacy`, at most twenty, and
-cleared when the page changes. Its `<webview>` reports them with the rest
+Each blocked popup is listed on the page's `PagePrivacy`, at most twenty and
+none with a URL over 8 KiB, and cleared when the page changes. Its `<webview>` reports them with the rest
 (`blockedPopups()`), and `openBlockedPopup(id)` opens one after all: a window
 as the user opening a link in one, with no opener, or the page going where it
 tried to. Popup blocking is off on a page whose mode is `off`, in an Electron

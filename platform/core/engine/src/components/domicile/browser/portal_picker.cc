@@ -11,6 +11,7 @@
 #include "base/functional/bind.h"
 #include "base/logging.h"
 #include "components/dbus/thread_linux/dbus_thread_linux.h"
+#include "components/domicile/browser/session_bus_hold.h"
 #include "content/public/browser/desktop_capture.h"
 #include "dbus/bus.h"
 #include "dbus/message.h"
@@ -67,8 +68,10 @@ class PipeWirePicker final : public webrtc::BaseCapturerPipeWire,
 // So the picker's capturer, gone once the page is answered, took the
 // connection with it, and the capture that restores the pick came on a new
 // connection the token was not for: the shell asked again. The engine keeps
-// the shared connection open for as long as it runs.
+// the shared connection open for as long as the bus does.
 void KeepTheSharedSessionBus() {
+  // Whether the connection is held or being asked for. The next picker asks
+  // again after the bus goes, or fails to answer.
   static bool kept = false;
   if (kept) {
     return;
@@ -78,9 +81,11 @@ void KeepTheSharedSessionBus() {
       G_BUS_TYPE_SESSION, /*cancellable=*/nullptr,
       [](GObject*, GAsyncResult* result, gpointer) {
         GError* error = nullptr;
-        // Held, never released.
         GDBusConnection* const bus = g_bus_get_finish(result, &error);
-        if (!bus) {
+        if (bus) {
+          HoldSessionBus(bus, base::BindOnce([] { kept = false; }));
+        } else {
+          kept = false;
           LOG(ERROR) << "domicile: no session bus to keep for the portal's "
                         "restore tokens, so a page's share may be asked "
                         "twice: "

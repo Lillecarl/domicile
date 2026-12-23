@@ -20,6 +20,7 @@
 #include "content/public/browser/storage_partition.h"
 #include "content/public/browser/storage_partition_config.h"
 #include "content/public/browser/web_contents.h"
+#include "mojo/public/cpp/bindings/callback_helpers.h"
 #include "mojo/public/cpp/bindings/receiver.h"
 #include "net/cookies/canonical_cookie.h"
 #include "net/cookies/cookie_access_result.h"
@@ -324,9 +325,10 @@ void ClearElectronCache(const WebViewPartition& partition,
     std::move(done).Run();
     return;
   }
-  storage->GetNetworkContext()->ClearHttpCache(base::Time(), base::Time::Max(),
-                                               /*filter=*/nullptr,
-                                               std::move(done));
+  // Answered even when the network service goes first.
+  storage->GetNetworkContext()->ClearHttpCache(
+      base::Time(), base::Time::Max(), /*filter=*/nullptr,
+      mojo::WrapCallbackWithDefaultInvokeIfNotRun(std::move(done)));
 }
 
 }  // namespace domicile

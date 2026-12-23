@@ -93,7 +93,9 @@ wait_for_line() { # $1 tries, $2 pattern, $3 file
   return 1
 }
 
-# 0. The app's page, over http: content loads no file: URL in a guest.
+# 0. The app's page, over http: content loads no file: URL in a guest. From a
+# host that isn't this machine's by name, so the page is no secure context, as
+# a page on the user's network isn't.
 rm -f "$PAGE_LOG"
 python3 -u -m http.server 0 --bind 127.0.0.1 \
   --directory "$SCRIPTS/guard-electron-preload-app" >"$PAGE_LOG" 2>&1 &
@@ -103,7 +105,7 @@ wait_for_line 240 "Serving HTTP" "$PAGE_LOG" || {
   exit 1
 }
 PORT="$(sed -n 's/.*port \([0-9]*\).*/\1/p' "$PAGE_LOG" | head -1)"
-PAGE="http://127.0.0.1:$PORT/index.html"
+PAGE="http://guard.test:$PORT/index.html"
 
 # 1. The compositor's end of the control socket.
 rm -f "$SOCKET_LOG"
@@ -120,6 +122,7 @@ rm -f "$ENGINE_LOG"
 "$CHROMIUM/$OUT/chrome" \
   --ozone-platform=headless \
   --disable-gpu \
+  --host-resolver-rules="MAP guard.test 127.0.0.1" \
   --app="domicile://shell/" \
   --domicile-shell-root="$SCRIPTS" \
   --domicile-shell-module="guard-app-module.js" \

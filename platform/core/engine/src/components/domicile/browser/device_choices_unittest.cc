@@ -62,6 +62,16 @@ TEST(DeviceChoicesTest, AChosenIdIsTheDevicesCurrentIndex) {
   EXPECT_EQ(choices.IndicesOf({3}, /*multiple=*/false), (Indices{1}));
 }
 
+// The chooser acts on an answer in a later task, by when one unplugged has
+// moved the rest.
+TEST(DeviceChoicesTest, ARemovalAfterTheAnswerMovesItsIndex) {
+  DeviceChoices choices;
+  choices.Listed(3);
+  EXPECT_EQ(choices.IndicesOf({3}, /*multiple=*/false), (Indices{2}));
+  choices.Removed(1);
+  EXPECT_EQ(choices.IndicesOf({3}, /*multiple=*/false), (Indices{1}));
+}
+
 TEST(DeviceChoicesTest, SeveralChosenAreInListOrder) {
   DeviceChoices choices;
   choices.Listed(3);

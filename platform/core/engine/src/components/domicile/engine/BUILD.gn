@@ -172,6 +172,29 @@ source_set("surface_frames_unit_tests") {
   ]
 }
 
+# How long a surface waits before it makes its frame sink again, once the GPU
+# process went.
+source_set("sink_remakes") {
+  sources = [
+    "sink_remakes.cc",
+    "sink_remakes.h",
+  ]
+
+  public_deps = [ "//base" ]
+}
+
+source_set("sink_remakes_unit_tests") {
+  testonly = true
+
+  sources = [ "sink_remakes_unittest.cc" ]
+
+  deps = [
+    ":sink_remakes",
+    "//base",
+    "//testing/gtest",
+  ]
+}
+
 # Counts viz's holds on a window's buffers, so a buffer its client destroys stays
 # imported until viz is done drawing it.
 source_set("surface_holds") {
@@ -337,6 +360,7 @@ shared_library("domicile_engine") {
     ":fence_waits",
     ":probe_wait",
     ":process_allocator",
+    ":sink_remakes",
     ":surface_alpha",
     ":surface_crop",
     ":surface_frames",

@@ -12,6 +12,7 @@
 #include "base/logging.h"
 #include "base/memory/weak_ptr.h"
 #include "base/strings/utf_string_conversions.h"
+#include "base/task/bind_post_task.h"
 #include "chrome/browser/domicile/domicile_electron_page.h"
 #include "chrome/browser/ui/login/login_handler.h"
 #include "components/domicile/browser/electron_app.h"
@@ -83,11 +84,13 @@ class ShellLoginHandler : public LoginHandler {
       CancelAuth(/*notify_others=*/false);
       return;
     }
-    asked_ =
-        guest_->AskToSignIn(auth_info().challenger.GetURL(), auth_info().realm,
-                            auth_info().is_proxy, private_,
-                            base::BindOnce(&ShellLoginHandler::Answered,
-                                           weak_factory_.GetWeakPtr()));
+    // Posted: a request asked over another cancels that one before it is
+    // `asked_`, and the cancel can destroy this handler and the one asking.
+    asked_ = guest_->AskToSignIn(
+        auth_info().challenger.GetURL(), auth_info().realm,
+        auth_info().is_proxy, private_,
+        base::BindPostTaskToCurrentDefault(base::BindOnce(
+            &ShellLoginHandler::Answered, weak_factory_.GetWeakPtr())));
   }
 
   void CloseDialog() override {

@@ -339,7 +339,8 @@ class CORE_EXPORT HTMLWebViewElement final
   // Leaving the document removes the frame the page was attached to, and
   // content detaches the page. Drops every pipe to the browser, so it hides
   // the page and an element put back in the document (a move, as React's
-  // `insertBefore` does) asks for it again from its new frame.
+  // `insertBefore` does) asks for it again from its new frame. `moveBefore`
+  // keeps the frame, so it keeps the pipes.
   void RemovedFrom(ContainerNode& insertion_point) override;
 
   // Shows the window's unloaded page if this is rendered. See
@@ -358,6 +359,13 @@ class CORE_EXPORT HTMLWebViewElement final
   void NavigateGuest();
   // Tells the guest whether the element has `unseen`.
   void SendUnseen();
+
+  // Drops the pipes to the browser and the menu of the page behind them.
+  void DropGuest();
+
+  // Whether `menu` is the newest of the current page's. Throws
+  // InvalidStateError if not.
+  bool IsCurrentMenu(const DomicileContextMenuEvent& menu, ExceptionState&);
 
   // kIframe, not a new value: everything that switches on owner type should
   // treat this like an <iframe>, and a new value in this //content enum would
@@ -603,9 +611,9 @@ class CORE_EXPORT HTMLWebViewElement final
   int32_t page_failure_http_status_ = 0;
   bool page_failure_can_proceed_ = false;
 
-  // The newest context menu dispatched; the browser acts only on it. 0 before
-  // the first.
-  int32_t context_menu_id_ = 0;
+  // The newest context menu the current page dispatched; the browser acts only
+  // on it. The event rather than its id, as each guest counts ids from 1.
+  Member<DomicileContextMenuEvent> context_menu_;
 
   // File chooser events the shell has not answered yet.
   //

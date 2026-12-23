@@ -9,11 +9,25 @@
 #include <utility>
 
 #include "base/notreached.h"
+#include "base/values.h"
+#include "components/prefs/pref_registry_simple.h"
+#include "components/prefs/pref_service.h"
+#include "components/prefs/scoped_user_pref_update.h"
 #include "net/base/registry_controlled_domains/registry_controlled_domain.h"
 #include "url/gurl.h"
 
 namespace domicile {
 namespace {
+
+// The extensions a Chrome profile has switched to their DefaultSwitch, so the
+// user's later switch is theirs to keep.
+constexpr char kSwitchedPref[] =
+    "domicile.browser_profiles.switched_extensions";
+
+// The extensions the user uninstalled and has not installed since, in the
+// shell's profile.
+constexpr char kUninstalledPref[] =
+    "domicile.browser_profiles.uninstalled_extensions";
 
 bool IsProfileId(std::string_view id) {
   return !id.empty() && std::ranges::all_of(id, [](char c) {
@@ -305,6 +319,41 @@ std::optional<bool> ConfigSwitch(const BrowserProfile& profile,
 
 bool DefaultSwitch(const BrowserProfile& profile) {
   return !profile.is_private;
+}
+
+void RegisterExtensionRecordPrefs(PrefRegistrySimple* registry) {
+  registry->RegisterListPref(kSwitchedPref);
+  registry->RegisterListPref(kUninstalledPref);
+}
+
+bool RecordSwitch(PrefService& prefs, std::string_view id) {
+  if (prefs.GetList(kSwitchedPref).contains(id)) {
+    return false;
+  }
+  ScopedListPrefUpdate(prefs, kSwitchedPref)->Append(id);
+  return true;
+}
+
+void ForgetSwitch(PrefService& prefs, std::string_view id) {
+  ScopedListPrefUpdate(prefs, kSwitchedPref)->EraseValue(base::Value(id));
+}
+
+void RememberUninstall(PrefService& prefs, std::string_view id) {
+  if (!prefs.GetList(kUninstalledPref).contains(id)) {
+    ScopedListPrefUpdate(prefs, kUninstalledPref)->Append(id);
+  }
+}
+
+void ForgetUninstall(PrefService& prefs, std::string_view id) {
+  ScopedListPrefUpdate(prefs, kUninstalledPref)->EraseValue(base::Value(id));
+}
+
+std::vector<std::string> RememberedUninstalls(const PrefService& prefs) {
+  std::vector<std::string> ids;
+  for (const base::Value& id : prefs.GetList(kUninstalledPref)) {
+    ids.push_back(id.GetString());
+  }
+  return ids;
 }
 
 }  // namespace domicile

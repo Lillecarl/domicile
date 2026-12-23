@@ -101,6 +101,7 @@
     "gpu/command_buffer/service/shared_image",
     "gpu/config",
     "gpu/ipc/client",
+    "gpu/ipc/common",
     "gpu/ipc/service",
     "ipc",
     "media/audio/pulse",

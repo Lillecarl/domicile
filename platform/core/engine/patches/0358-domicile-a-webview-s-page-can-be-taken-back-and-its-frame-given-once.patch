@@ -1,0 +1,136 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 22 Dec 2026 00:00:00 +0000
+Subject: [PATCH] domicile: a webview's page can be taken back, and its frame
+ given once
+
+A guest attached to a page is owned by that page's WebContents, so
+nothing could destroy it before the page. A private window's guest has
+to go before its profile does. TakeInnerWebContents returns the guest,
+still attached and now unowned, for its embedder to destroy.
+
+A renderer names the frame a <webview> attaches to, and naming one
+twice failed a CHECK that takes down the browser. The second attach is
+refused instead, as an attach to a removed frame is.
+---
+ .../render_frame_host_manager.cc              |  8 ++++++-
+ .../browser/web_contents/web_contents_impl.cc | 21 +++++++++++++++++++
+ .../browser/web_contents/web_contents_impl.h  |  7 +++++++
+ content/public/browser/render_frame_host.h    |  1 +
+ content/public/browser/web_contents.h         |  7 +++++++
+ 5 files changed, 43 insertions(+), 1 deletion(-)
+
+diff --git a/content/browser/renderer_host/render_frame_host_manager.cc b/content/browser/renderer_host/render_frame_host_manager.cc
+index 6e8ebc1..a5c4c68 100644
+--- a/content/browser/renderer_host/render_frame_host_manager.cc
++++ b/content/browser/renderer_host/render_frame_host_manager.cc
+@@ -3884,8 +3884,14 @@ bool RenderFrameHostManager::InitializeMainRenderFrameForImmediateUse() {
+ void RenderFrameHostManager::PrepareForInnerDelegateAttach(
+     RenderFrameHost::PrepareForInnerWebContentsAttachCallback callback) {
+   CHECK(frame_tree_node_->parent());
++  // Domicile's engine fork: a renderer names the frame its <webview> attaches
++  // to, so it can name one twice.
++  if (is_attaching_inner_delegate()) {
++    GetUIThreadTaskRunner({})->PostTask(
++        FROM_HERE, base::BindOnce(std::move(callback), nullptr));
++    return;
++  }
+   attach_inner_delegate_callback_ = std::move(callback);
+-  CHECK_EQ(attach_to_inner_delegate_state_, AttachToInnerDelegateState::NONE);
+   attach_to_inner_delegate_state_ = AttachToInnerDelegateState::PREPARE_FRAME;
+ 
+   // TODO(crbug.com/40249634): Some of these may no longer be necessary
+diff --git a/content/browser/web_contents/web_contents_impl.cc b/content/browser/web_contents/web_contents_impl.cc
+index cd66abd..e63b7ca 100644
+--- a/content/browser/web_contents/web_contents_impl.cc
++++ b/content/browser/web_contents/web_contents_impl.cc
+@@ -1090,6 +1090,21 @@ bool WebContentsImpl::WebContentsTreeNode::IsUnownedInnerWebContents(
+   return std::ranges::contains(unowned_inner_web_contents_, inner_web_contents);
+ }
+ 
++std::unique_ptr<WebContents>
++WebContentsImpl::WebContentsTreeNode::TakeInnerWebContents(
++    WebContents* inner_web_contents) {
++  auto owned =
++      std::ranges::find(owned_inner_web_contents_, inner_web_contents,
++                        &std::unique_ptr<WebContents>::get);
++  CHECK(owned != owned_inner_web_contents_.end());
++  std::unique_ptr<WebContents> taken = std::move(*owned);
++  owned_inner_web_contents_.erase(owned);
++  taken->SetOwnerLocationForDebug(std::nullopt);
++  // ~WebContentsImpl detaches one that is unowned.
++  unowned_inner_web_contents_.push_back(taken.get());
++  return taken;
++}
++
+ void WebContentsImpl::WebContentsTreeNode::DetachUnownedInnerWebContents(
+     WebContentsImpl* inner_web_contents) {
+   std::erase(unowned_inner_web_contents_, inner_web_contents);
+@@ -3728,6 +3743,12 @@ void WebContentsImpl::DetachUnownedInnerWebContents(
+   DetachUnownedInnerWebContents(inner_web_contents);
+ }
+ 
++std::unique_ptr<WebContents> WebContentsImpl::TakeInnerWebContents(
++    base::PassKey<UnownedInnerWebContentsClient>,
++    WebContents* inner_web_contents) {
++  return node_.TakeInnerWebContents(inner_web_contents);
++}
++
+ void WebContentsImpl::DetachUnownedInnerWebContents(
+     WebContents* inner_web_contents) {
+   CHECK(base::FeatureList::IsEnabled(features::kAttachUnownedInnerWebContents));
+diff --git a/content/browser/web_contents/web_contents_impl.h b/content/browser/web_contents/web_contents_impl.h
+index 4def4da..07c06f2 100644
+--- a/content/browser/web_contents/web_contents_impl.h
++++ b/content/browser/web_contents/web_contents_impl.h
+@@ -528,6 +528,9 @@ class CONTENT_EXPORT WebContentsImpl
+   void DetachUnownedInnerWebContents(
+       base::PassKey<UnownedInnerWebContentsClient>,
+       WebContents* inner_web_contents) override;
++  std::unique_ptr<WebContents> TakeInnerWebContents(
++      base::PassKey<UnownedInnerWebContentsClient>,
++      WebContents* inner_web_contents) override;
+   void AttachGuestPage(std::unique_ptr<GuestPageHolder> guest_page,
+                        RenderFrameHost* outer_render_frame_host) override;
+   bool IsInnerWebContentsForGuest() override;
+@@ -1912,6 +1915,10 @@ class CONTENT_EXPORT WebContentsImpl
+     // `inner_web_contents` is not attached to this WebContentsTreeNode.
+     bool IsUnownedInnerWebContents(WebContents* inner_web_contents) const;
+ 
++    // Domicile's engine fork: see WebContents::TakeInnerWebContents().
++    std::unique_ptr<WebContents> TakeInnerWebContents(
++        WebContents* inner_web_contents);
++
+     WebContentsImpl* outer_web_contents() const { return outer_web_contents_; }
+     FrameTreeNodeId outer_contents_frame_tree_node_id() const {
+       return outer_contents_frame_tree_node_id_;
+diff --git a/content/public/browser/render_frame_host.h b/content/public/browser/render_frame_host.h
+index f55ee3f..3a92b2d 100644
+--- a/content/public/browser/render_frame_host.h
++++ b/content/public/browser/render_frame_host.h
+@@ -1057,6 +1057,7 @@ class CONTENT_EXPORT RenderFrameHost : public IPC::Listener {
+   //     remain on the page in response to beforeunload prompt.
+   //  2- Preparations happened successfully but the frame was somehow removed (
+   //     e.g. parent frame detached).
++  //  3- An attach to this frame was asked for already (Domicile's engine fork).
+   virtual void PrepareForInnerWebContentsAttach(
+       PrepareForInnerWebContentsAttachCallback callback) = 0;
+ 
+diff --git a/content/public/browser/web_contents.h b/content/public/browser/web_contents.h
+index 8290568..5d18093 100644
+--- a/content/public/browser/web_contents.h
++++ b/content/public/browser/web_contents.h
+@@ -1135,6 +1135,13 @@ class WebContents : public PageNavigator, public base::SupportsUserData {
+       base::PassKey<UnownedInnerWebContentsClient>,
+       WebContents* inner_web_contents) = 0;
+ 
++  // Domicile's engine fork. Takes back `inner_web_contents`, which
++  // AttachInnerWebContents() gave this outer WebContents. It stays attached,
++  // unowned, until the caller destroys it.
++  virtual std::unique_ptr<WebContents> TakeInnerWebContents(
++      base::PassKey<UnownedInnerWebContentsClient>,
++      WebContents* inner_web_contents) = 0;
++
+   // Attaches `guest_page` to the container frame `outer_render_frame_host`,
+   // which must be in a FrameTree for this WebContents. Note:
+   // `outer_render_frame_host` will be swapped out and destroyed during the

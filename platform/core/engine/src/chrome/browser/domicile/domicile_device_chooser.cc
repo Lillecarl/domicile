@@ -130,28 +130,32 @@ class ShellDeviceChooser
   // Runs as the shell's answer arrives, so a bad one is reported against the
   // message that carried it.
   void Answered(const std::optional<std::vector<int32_t>>& chosen) {
-    std::optional<std::vector<size_t>> indices;
+    std::vector<int32_t> ids;
     if (chosen.has_value()) {
-      indices =
-          choices_.IndicesOf(*chosen, controller_->AllowMultipleSelection());
-      if (!indices.has_value()) {
+      if (choices_.IndicesOf(*chosen, controller_->AllowMultipleSelection())
+              .has_value()) {
+        ids = *chosen;
+      } else {
         mojo::ReportBadMessage(kNotAnAnswer);
       }
     }
     base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
         FROM_HERE, base::BindOnce(&ShellDeviceChooser::Decide,
-                                  weak_factory_.GetWeakPtr(), indices));
+                                  weak_factory_.GetWeakPtr(), ids));
   }
 
-  // Picks `indices`, or cancels for nothing or none: a device picked as it
-  // was unplugged leaves none. Deletes this.
-  void Decide(const std::optional<std::vector<size_t>>& indices) {
-    const bool chosen = indices.has_value() && !indices->empty();
+  // Picks the devices `ids` name, or cancels for none: a device picked as it
+  // was unplugged leaves none. Their indices are read here, as a device
+  // unplugged since the answer moves them. Deletes this.
+  void Decide(const std::vector<int32_t>& ids) {
+    const std::vector<size_t> indices =
+        choices_.IndicesOf(ids, controller_->AllowMultipleSelection())
+            .value_or(std::vector<size_t>());
     LOG(INFO) << "domicile: a <webview>'s device request was answered with "
-              << (chosen ? indices->size() : 0) << " device(s).";
+              << indices.size() << " device(s).";
     std::unique_ptr<permissions::ChooserController> controller = Release();
-    if (chosen) {
-      controller->Select(*indices);
+    if (!indices.empty()) {
+      controller->Select(indices);
     } else {
       controller->Cancel();
     }

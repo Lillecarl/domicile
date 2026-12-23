@@ -24,6 +24,7 @@
 #include "base/containers/flat_map.h"
 #include "base/files/scoped_file.h"
 #include "base/functional/bind.h"
+#include "base/location.h"
 #include "base/logging.h"
 #include "base/message_loop/message_pump_type.h"
 #include "base/memory/platform_shared_memory_region.h"
@@ -38,6 +39,7 @@
 #include "base/task/single_thread_task_runner.h"
 #include "base/threading/thread.h"
 #include "base/time/time.h"
+#include "base/timer/timer.h"
 #include "components/domicile/common/synced_frame.h"
 #include "components/domicile/common/window_frame.h"
 #include "components/domicile/engine/broker_socket.h"
@@ -46,6 +48,7 @@
 #include "components/domicile/engine/fence_waits.h"
 #include "components/domicile/engine/domicile_engine_spike.h"
 #include "components/domicile/engine/probe_wait.h"
+#include "components/domicile/engine/sink_remakes.h"
 #include "components/domicile/engine/surface_alpha.h"
 #include "components/domicile/engine/surface_crop.h"
 #include "components/domicile/engine/surface_frames.h"
@@ -152,28 +155,20 @@ class Surface : public mojom::SurfaceObserver,
 
   ~Surface() override = default;
 
-  void Create(mojom::FrameSinkBroker* broker,
+  void Create(mojo::Remote<mojom::FrameSinkBroker>* connection,
               const std::string& app_id,
               base::OnceCallback<void(bool)> done) {
-    broker_ = broker;
+    connection_ = connection;
+    broker_ = connection->get();
+    app_id_ = app_id;
     mojo::PendingRemote<viz::mojom::CompositorFrameSinkClient> client;
     client_receiver_.Bind(client.InitWithNewPipeAndPassReceiver());
-    broker->CreateFrameSink(
+    broker_->CreateFrameSink(
         std::move(client), sink_.BindNewPipeAndPassReceiver(),
         observer_receiver_.BindNewPipeAndPassRemote(), app_id,
         base::BindOnce(&Surface::OnCreated, base::Unretained(this),
                        std::move(done)));
-    // Viz closes the sink on a frame it rejects, e.g. one whose size differs
-    // from its surface's. Nothing reconnects it, so every later frame of this
-    // window is lost; say so rather than freeze silently.
-    sink_.set_disconnect_with_reason_handler(base::BindOnce(
-        [](const std::string& app_id, uint32_t reason,
-           const std::string& description) {
-          LOG(ERROR) << "domicile: the frame sink for \"" << app_id
-                     << "\" closed (" << reason << ": " << description
-                     << "); its window will draw nothing more";
-        },
-        app_id));
+    WatchTheSink();
   }
 
   const viz::FrameSinkId& frame_sink_id() const { return frame_sink_id_; }
@@ -183,27 +178,29 @@ class Surface : public mojom::SurfaceObserver,
   const BufferColor& color() const { return color_; }
   void SetColor(BufferColor color) { color_ = std::move(color); }
 
-  // Wraps the browser's SharedImage as a resource for later Submit calls.
-  // `has_alpha` comes from FourccHasAlpha, and `hdr_metadata` is the color's
-  // the buffer was imported in.
+  // Which GPU process this surface's images are on, counted up each time it
+  // makes its sink again (Remake).
+  uint64_t gpu_process() const { return gpu_process_; }
+
+  // Takes a buffer the browser imported, for later Submit calls. `has_alpha`
+  // comes from FourccHasAlpha, and `hdr_metadata` is the color's the buffer
+  // was imported in.
+  //
+  // `gpu_process` is gpu_process() when the import was asked for. An image
+  // that went with its GPU process meanwhile is asked for again.
   void Adopt(uint64_t buffer_id,
              gpu::ExportedSharedImage exported,
              bool has_alpha,
-             const gfx::HDRMetadata& hdr_metadata) {
-    scoped_refptr<gpu::ClientSharedImage> shared_image =
-        gpu::ClientSharedImage::ImportUnowned(std::move(exported));
-    if (!shared_image) {
-      return;
+             const gfx::HDRMetadata& hdr_metadata,
+             uint64_t gpu_process) {
+    Adopted& buffer = buffers_[buffer_id];
+    buffer.has_alpha = has_alpha;
+    buffer.hdr_metadata = hdr_metadata;
+    if (gpu_process == gpu_process_) {
+      SetImage(buffer_id, std::move(exported));
+    } else {
+      Reimport(buffer_id);
     }
-    viz::TransferableResource resource = viz::TransferableResource::Make(
-        shared_image, viz::TransferableResource::ResourceSource::kUI,
-        shared_image->creation_sync_token());
-    resource.id = next_resource_id_;
-    resource.hdr_metadata = hdr_metadata;
-    next_resource_id_ = viz::ResourceId(next_resource_id_.GetUnsafeValue() + 1);
-    resource_to_buffer_[resource.id] = {buffer_id, shared_image};
-    buffers_[buffer_id] = {std::move(shared_image), std::move(resource),
-                           has_alpha};
   }
 
   // The client destroyed `buffer_id`. Its import goes once viz is done with
@@ -243,13 +240,15 @@ class Surface : public mojom::SurfaceObserver,
 
   // Sends the last frame again, to show the subsurfaces set since. A frame
   // still on its way keeps the subsurfaces of its own commit, so the redraw
-  // waits for it to go up and then goes, unless a newer submit shows them.
+  // waits for it to go up and then goes, unless a newer submit shows them. It
+  // also waits while viz is behind (SurfaceBacklog).
   void Redraw() {
-    if (!submits_.empty() || backlog_.holding()) {
+    if (!submits_.empty() || backlog_.holding() ||
+        InViz() >= SurfaceBacklog::kMostInViz) {
       redraw_owed_ = true;
       return;
     }
-    if (!last_sent_.has_value() || !buffers_.contains(last_sent_->buffer)) {
+    if (!last_sent_.has_value() || !HasImage(last_sent_->buffer)) {
       return;
     }
     SurfaceSubmit redrawn = *last_sent_;
@@ -257,10 +256,12 @@ class Surface : public mojom::SurfaceObserver,
     SubmitNow(redrawn, /*redraw=*/true);
   }
 
-  // Sends a redraw asked for while frames were on their way, once they all
-  // went up, if the last of them did not show the subsurfaces set since.
+  // Sends a redraw asked for while frames were on their way or viz was behind,
+  // once they all went up, if the last of them did not show the subsurfaces set
+  // since.
   void RedrawIfOwed() {
-    if (!redraw_owed_ || !submits_.empty() || backlog_.holding()) {
+    if (!redraw_owed_ || !submits_.empty() || backlog_.holding() ||
+        reimporting_ > 0) {
       return;
     }
     redraw_owed_ = false;
@@ -308,6 +309,180 @@ class Surface : public mojom::SurfaceObserver,
   }
 
  private:
+  void WatchTheSink() {
+    // Unretained: `sink_` is a member.
+    sink_.set_disconnect_with_reason_handler(
+        base::BindOnce(&Surface::OnSinkClosed, base::Unretained(this)));
+  }
+
+  // Viz closes the sink with a reason on a frame it rejects, e.g. one whose
+  // size differs from its surface's. A new sink would only be sent the same
+  // frame, so every later frame of this window is lost; say so rather than
+  // freeze silently. With no reason, viz went with its GPU process.
+  void OnSinkClosed(uint32_t reason, const std::string& description) {
+    if (reason != 0) {
+      LOG(ERROR) << "domicile: the frame sink for \"" << app_id_
+                 << "\" closed (" << reason << ": " << description
+                 << "); its window will draw nothing more";
+      return;
+    }
+    // With the browser gone too, the compositor makes its surfaces again on
+    // the next one. Without an id yet, OnCreated makes the sink again.
+    if (!connection_->is_connected() || !frame_sink_id_.is_valid()) {
+      return;
+    }
+    const base::TimeDelta wait = remakes_.Closed(base::TimeTicks::Now());
+    if (wait.is_zero()) {
+      Remake();
+      return;
+    }
+    // Unretained: the timer is a member.
+    remake_timer_.Start(FROM_HERE, wait,
+                        base::BindOnce(&Surface::RemakeIfConnected,
+                                       base::Unretained(this)));
+  }
+
+  void RemakeIfConnected() {
+    if (connection_->is_connected()) {
+      Remake();
+    }
+  }
+
+  // The GPU process went, and this surface's sink, images and frames in viz
+  // with it. Makes the sink again under the id the page already embeds, on the
+  // GPU process the browser starts next, and has the browser import each
+  // buffer again. Frames wait for those (Resume).
+  //
+  // The browser may hear of the loss after this does. The new sink then goes
+  // to the GPU process that went and closes too, which comes back here after a
+  // wait (SinkRemakes).
+  void Remake() {
+    VLOG(1) << "domicile: the GPU process went; making the frame sink for \""
+            << app_id_ << "\" again, with " << buffers_.size() << " buffers";
+    ++gpu_process_;
+    sink_.reset();
+    client_receiver_.reset();
+    broker_->RemakeFrameSink(frame_sink_id_,
+                             client_receiver_.BindNewPipeAndPassRemote(),
+                             sink_.BindNewPipeAndPassReceiver());
+    WatchTheSink();
+
+    // Nothing else answers what viz had, and a client waits for it.
+    const SurfaceFrames::Unanswered unanswered = frames_.Lost();
+    for (const uint64_t number : unanswered.unacked) {
+      queue_->Push({.type = EngineEvent::Type::kFrameDone,
+                    .surface = id_,
+                    .frame = number});
+    }
+    for (const uint64_t number : unanswered.unpresented) {
+      queue_->Push({.type = EngineEvent::Type::kPresented,
+                    .surface = id_,
+                    .frame = number,
+                    .flags = DOMICILE_PRESENTED_DISCARDED});
+    }
+    kept_.reset();
+    for (const uint64_t buffer : holds_.Lost()) {
+      if (last_sent_.has_value() && buffer == last_sent_->buffer) {
+        kept_ = buffer;
+      } else {
+        LetGo(buffer, /*count=*/1, {});
+      }
+    }
+
+    resource_to_buffer_.clear();
+    reimporting_ = 0;
+    for (auto& [id, buffer] : buffers_) {
+      buffer.has_image = false;
+      Reimport(id);
+    }
+    if (reimporting_ == 0) {
+      Resume();
+    }
+  }
+
+  // Asks the browser for `buffer`'s image on its GPU process of now. Frames
+  // wait for the answer.
+  void Reimport(uint64_t buffer) {
+    ++reimporting_;
+    broker_->ReimportBuffer(
+        frame_sink_id_, buffer,
+        base::BindOnce(
+            [](const SurfaceFinder& find, DomicileSurfaceId id,
+               uint64_t gpu_process, uint64_t buffer,
+               std::optional<gpu::ExportedSharedImage> exported) {
+              // The surface may have gone meanwhile.
+              if (Surface* surface = find.Run(id)) {
+                surface->OnReimported(gpu_process, buffer,
+                                      std::move(exported));
+              }
+            },
+            find_, id_, gpu_process_, buffer));
+  }
+
+  // `exported` is null if the GPU process refused the buffer, as one that
+  // fell back to the CPU does a dmabuf.
+  void OnReimported(uint64_t gpu_process,
+                    uint64_t buffer,
+                    std::optional<gpu::ExportedSharedImage> exported) {
+    if (gpu_process != gpu_process_) {
+      // That one went too, and Remake asked the next.
+      return;
+    }
+    --reimporting_;
+    // The client may have destroyed it meanwhile.
+    if (exported.has_value() && buffers_.contains(buffer)) {
+      SetImage(buffer, std::move(exported).value());
+    }
+    if (reimporting_ == 0) {
+      Resume();
+    }
+  }
+
+  // Every image is back, so frames go to viz again: the one that waited, or
+  // else the one viz last showed.
+  void Resume() {
+    const std::optional<SurfaceSubmit> held = backlog_.Take(InViz());
+    if (held.has_value()) {
+      SubmitNow(*held);
+    } else if (kept_.has_value()) {
+      if (HasImage(*kept_)) {
+        // A copy, since sending it sets `last_sent_`.
+        const SurfaceSubmit shown = *last_sent_;
+        SubmitNow(shown, /*redraw=*/true);
+      } else if (!buffers_.contains(*kept_)) {
+        // Its client destroyed it meanwhile.
+        LetGo(*std::exchange(kept_, std::nullopt), /*count=*/1, {});
+      }
+    }
+    RedrawIfOwed();
+  }
+
+  // Wraps the browser's SharedImage as the resource `buffer_id`'s frames show.
+  void SetImage(uint64_t buffer_id, gpu::ExportedSharedImage exported) {
+    Adopted& buffer = buffers_[buffer_id];
+    buffer.has_image = true;
+    buffer.shared_image =
+        gpu::ClientSharedImage::ImportUnowned(std::move(exported));
+    buffer.resource = viz::TransferableResource::Make(
+        buffer.shared_image, viz::TransferableResource::ResourceSource::kUI,
+        buffer.shared_image->creation_sync_token());
+    buffer.resource.id = next_resource_id_;
+    buffer.resource.hdr_metadata = buffer.hdr_metadata;
+    next_resource_id_ = viz::ResourceId(next_resource_id_.GetUnsafeValue() + 1);
+    resource_to_buffer_[buffer.resource.id] = {buffer_id, buffer.shared_image};
+  }
+
+  bool HasImage(uint64_t buffer) const {
+    auto iter = buffers_.find(buffer);
+    return iter != buffers_.end() && iter->second.has_image;
+  }
+
+  // Frames viz has, as SurfaceBacklog counts them: too many to take another
+  // while images are on their way back.
+  size_t InViz() const {
+    return reimporting_ > 0 ? SurfaceBacklog::kMostInViz : frames_.InViz();
+  }
+
   // `ticket`'s fence signaled.
   void Fenced(uint64_t ticket) { Send(submits_.Fenced(ticket)); }
 
@@ -327,7 +502,7 @@ class Surface : public mojom::SurfaceObserver,
   void Send(const std::vector<SurfaceSubmit>& ready) {
     for (const SurfaceSubmit& submit : ready) {
       const SurfaceBacklog::Offered offered =
-          backlog_.Offer(submit, frames_.InViz());
+          backlog_.Offer(submit, InViz());
       if (offered.replaced.has_value()) {
         // Viz never had it, so nothing else gives it back, unless the client
         // committed the same buffer again. Its callbacks wait for the next
@@ -373,7 +548,18 @@ class Surface : public mojom::SurfaceObserver,
   // A `redraw` sends the last frame again (Redraw), which the compositor did
   // not submit and so is answered to no one.
   void SubmitNow(const SurfaceSubmit& submit, bool redraw = false) {
+    if (kept_.has_value() && *kept_ != submit.buffer) {
+      // This frame takes its place.
+      LetGo(*std::exchange(kept_, std::nullopt), /*count=*/1, {});
+    }
     auto iter = buffers_.find(submit.buffer);
+    if (iter != buffers_.end() && !iter->second.has_image) {
+      // The GPU process of now refused it. Not answered: the client would
+      // draw as fast as it can into a window that shows nothing. The
+      // compositor answers it after a while.
+      Drop(submit.buffer, /*release=*/!kept_.has_value(), /*answer=*/false);
+      return;
+    }
     if (iter == buffers_.end() || boxes_.empty()) {
       Drop(submit.buffer, /*release=*/false, /*answer=*/true);
       return;
@@ -440,7 +626,7 @@ class Surface : public mojom::SurfaceObserver,
     // Kept alive and drawn: viz keeps only the surfaces a frame names.
     frame.metadata.referenced_surfaces = std::move(embedded);
     if (redraw) {
-      frames_.Redrawn();
+      frames_.Redrawn(frame.metadata.frame_token);
     } else {
       frames_.Sent(frame.metadata.frame_token);
     }
@@ -450,7 +636,12 @@ class Surface : public mojom::SurfaceObserver,
     sink_->SubmitCompositorFrame(
         AtSyncedFrame(shown.local_surface_id, submit.frame), std::move(frame),
         std::nullopt);
-    holds_.Sent(submit.buffer);
+    if (kept_.has_value()) {
+      // Viz takes over the hold kept for it.
+      kept_.reset();
+    } else {
+      holds_.Sent(submit.buffer);
+    }
     last_sent_ = submit;
   }
 
@@ -495,6 +686,10 @@ class Surface : public mojom::SurfaceObserver,
   void OnCreated(base::OnceCallback<void(bool)> done,
                  const viz::FrameSinkId& frame_sink_id) {
     frame_sink_id_ = frame_sink_id;
+    if (frame_sink_id_.is_valid() && !sink_.is_connected()) {
+      // The GPU process went before this reply.
+      Remake();
+    }
     std::move(done).Run(frame_sink_id.is_valid());
   }
 
@@ -549,11 +744,11 @@ class Surface : public mojom::SurfaceObserver,
       }
     }
     sink_->DidNotProduceFrame(viz::BeginFrameAck(args, /*has_damage=*/false));
-    const std::optional<SurfaceSubmit> held = backlog_.Take(frames_.InViz());
+    const std::optional<SurfaceSubmit> held = backlog_.Take(InViz());
     if (held.has_value()) {
       SubmitNow(*held);
-      RedrawIfOwed();
     }
+    RedrawIfOwed();
   }
   // Viz takes the next frame once it acks this one, so the compositor answers
   // the client's wl_surface.frame then.
@@ -621,21 +816,30 @@ class Surface : public mojom::SurfaceObserver,
       std::vector<gpu::SyncToken> read_done =
           iter->second.shared_image->EndExportAsVector(
               std::move(resource.shared_image_export_result));
-      switch (holds_.Returned(buffer, resource.count, read_done)) {
-        case SurfaceHolds::Return::kRelease:
-          queue_->Push({.type = EngineEvent::Type::kReturned,
-                        .surface = id_,
-                        .buffer = buffer});
-          ReleaseOnceRead(buffer, std::move(read_done));
-          break;
-        case SurfaceHolds::Return::kDestroy:
-          resource_to_buffer_.erase(iter);
-          broker_->DestroyBuffer(frame_sink_id_, buffer,
-                                 std::move(read_done));
-          break;
-        case SurfaceHolds::Return::kKeep:
-          break;
-      }
+      LetGo(buffer, resource.count, std::move(read_done));
+    }
+  }
+
+  // Viz let go of `count` holds on `buffer`, or went with them, and reads it
+  // no more once every one of `read_done` passes.
+  void LetGo(uint64_t buffer,
+             int count,
+             std::vector<gpu::SyncToken> read_done) {
+    switch (holds_.Returned(buffer, count, read_done)) {
+      case SurfaceHolds::Return::kRelease:
+        queue_->Push({.type = EngineEvent::Type::kReturned,
+                      .surface = id_,
+                      .buffer = buffer});
+        ReleaseOnceRead(buffer, std::move(read_done));
+        break;
+      case SurfaceHolds::Return::kDestroy:
+        base::EraseIf(resource_to_buffer_, [buffer](const auto& entry) {
+          return entry.second.buffer == buffer;
+        });
+        broker_->DestroyBuffer(frame_sink_id_, buffer, std::move(read_done));
+        break;
+      case SurfaceHolds::Return::kKeep:
+        break;
     }
   }
 
@@ -659,16 +863,22 @@ class Surface : public mojom::SurfaceObserver,
   }
 
   struct Adopted {
+    // False once the GPU process it was on went, until SetImage. The image and
+    // resource are then stale or empty.
+    bool has_image = false;
     scoped_refptr<gpu::ClientSharedImage> shared_image;
     viz::TransferableResource resource;
     bool has_alpha = false;
+    gfx::HDRMetadata hdr_metadata;
   };
 
   const DomicileSurfaceId id_;
   const raw_ptr<EngineEventQueue> queue_;
   const SurfaceFinder find_;
-  // The engine's broker, which outlives its surfaces.
+  // The engine's broker, which outlives its surfaces, and its proxy.
+  raw_ptr<mojo::Remote<mojom::FrameSinkBroker>> connection_ = nullptr;
   raw_ptr<mojom::FrameSinkBroker> broker_ = nullptr;
+  std::string app_id_;
 
   mojo::Receiver<mojom::SurfaceObserver> observer_receiver_{this};
   mojo::Remote<viz::mojom::CompositorFrameSink> sink_;
@@ -714,10 +924,23 @@ class Surface : public mojom::SurfaceObserver,
   // The subsurfaces its next submit embeds, bottom to top.
   std::vector<Subsurface> children_;
   bool opaque_ = false;
-  // A Redraw came while a frame was on its way (RedrawIfOwed).
+  // A Redraw came while a frame was on its way or viz was behind
+  // (RedrawIfOwed).
   bool redraw_owed_ = false;
-  // The last frame sent, for Redraw.
+  // The last frame sent, for Redraw and Resume.
   std::optional<SurfaceSubmit> last_sent_;
+
+  // See gpu_process().
+  uint64_t gpu_process_ = 0;
+  // When to make the sink again, and the wait for it.
+  SinkRemakes remakes_;
+  base::OneShotTimer remake_timer_;
+  // Images asked for again and not yet answered (Reimport).
+  size_t reimporting_ = 0;
+  // The buffer of the frame viz last showed, once the GPU process went. It is
+  // neither in viz nor back with its client: it goes up again (Resume), or a
+  // newer frame takes its place.
+  std::optional<uint64_t> kept_;
 
   // Where it is embedded as a subsurface: its parent's sink, and its size in
   // device pixels and scale there.
@@ -2216,7 +2439,7 @@ struct DomicileEngine {
     // this one. The same holds for every reply waited on below.
     base::RunLoop loop(base::RunLoop::Type::kNestableTasksAllowed);
     bool ok = false;
-    raw->Create(broker_.get(), app_id,
+    raw->Create(&broker_, app_id,
                 mojo::WrapCallbackWithDefaultInvokeIfNotRun(
                     base::BindOnce(
                         [](base::RunLoop* loop, bool* ok, bool result) {
@@ -2260,34 +2483,17 @@ struct DomicileEngine {
                             const gfx::Size& size,
                             uint32_t fourcc,
                             DomicileBufferId* imported) {
-    auto iter = surfaces_.find(surface);
-    if (iter == surfaces_.end() || !broker_ || handle.is_null()) {
-      return;
-    }
-
     base::RunLoop loop(base::RunLoop::Type::kNestableTasksAllowed);
-    domicile::Surface* raw = iter->second.get();
-    const domicile::BufferColor& color = raw->color();
-    broker_->ImportBuffer(
-        raw->frame_sink_id(), std::move(handle), size, fourcc,
-        color.color_space,
-        mojo::WrapCallbackWithDefaultInvokeIfNotRun(base::BindOnce(
-            [](base::RunLoop* loop, DomicileBufferId* imported,
-               domicile::Surface* surface, bool has_alpha,
-               gfx::HDRMetadata hdr_metadata, uint64_t id,
-               std::optional<gpu::ExportedSharedImage> exported) {
-              // Without the SharedImage there is nothing to submit, so treat
-              // the import as refused.
-              if (id != 0 && exported.has_value()) {
-                surface->Adopt(id, std::move(exported).value(), has_alpha,
-                               hdr_metadata);
-                *imported = id;
-              }
-              loop->Quit();
-            },
-            &loop, imported, raw, domicile::FourccHasAlpha(fourcc),
-            color.hdr_metadata), uint64_t{0},
-            std::optional<gpu::ExportedSharedImage>()));
+    AskToImport(surface, std::move(handle), size, fourcc,
+                mojo::WrapCallbackWithDefaultInvokeIfNotRun(
+                    base::BindOnce(
+                        [](base::RunLoop* loop, DomicileBufferId* imported,
+                           DomicileBufferId id) {
+                          *imported = id;
+                          loop->Quit();
+                        },
+                        &loop, imported),
+                    DomicileBufferId{0}));
     loop.Run();
   }
 
@@ -2297,10 +2503,32 @@ struct DomicileEngine {
                                  const gfx::Size& size,
                                  uint32_t fourcc,
                                  uint64_t request) {
+    AskToImport(surface, std::move(handle), size, fourcc,
+                base::BindOnce(
+                    [](domicile::EngineEventQueue* queue,
+                       DomicileSurfaceId surface, uint64_t request,
+                       DomicileBufferId id) {
+                      queue->Push(
+                          {.type = domicile::EngineEvent::Type::kImported,
+                           .surface = surface,
+                           .buffer = id,
+                           .request = request});
+                    },
+                    base::Unretained(&queue_), surface, request));
+  }
+
+  // Runs `done` with the id the browser imported `handle` under, or 0 if it
+  // refused. Drops it if the browser goes first.
+  //
+  // Unretained: the reply is dropped when TearDown resets `broker_`.
+  void AskToImport(DomicileSurfaceId surface,
+                   gfx::GpuMemoryBufferHandle handle,
+                   const gfx::Size& size,
+                   uint32_t fourcc,
+                   base::OnceCallback<void(DomicileBufferId)> done) {
     auto iter = surfaces_.find(surface);
     if (iter == surfaces_.end() || !broker_ || handle.is_null()) {
-      OnImported(surface, request, /*has_alpha=*/false, gfx::HDRMetadata(), 0,
-                 std::nullopt);
+      std::move(done).Run(0);
       return;
     }
     const domicile::BufferColor& color = iter->second->color();
@@ -2308,30 +2536,29 @@ struct DomicileEngine {
         iter->second->frame_sink_id(), std::move(handle), size, fourcc,
         color.color_space,
         base::BindOnce(&DomicileEngine::OnImported, base::Unretained(this),
-                       surface, request, domicile::FourccHasAlpha(fourcc),
-                       color.hdr_metadata));
+                       surface, domicile::FourccHasAlpha(fourcc),
+                       color.hdr_metadata, iter->second->gpu_process(),
+                       std::move(done)));
   }
 
   // The surface may have gone while the browser imported.
   void OnImported(DomicileSurfaceId surface,
-                  uint64_t request,
                   bool has_alpha,
                   const gfx::HDRMetadata& hdr_metadata,
+                  uint64_t gpu_process,
+                  base::OnceCallback<void(DomicileBufferId)> done,
                   uint64_t id,
                   std::optional<gpu::ExportedSharedImage> exported) {
-    DomicileBufferId imported = 0;
     auto iter = surfaces_.find(surface);
     // Without the SharedImage there is nothing to submit, so treat the import
     // as refused.
-    if (iter != surfaces_.end() && id != 0 && exported.has_value()) {
-      iter->second->Adopt(id, std::move(exported).value(), has_alpha,
-                          hdr_metadata);
-      imported = id;
+    if (iter == surfaces_.end() || id == 0 || !exported.has_value()) {
+      std::move(done).Run(0);
+      return;
     }
-    queue_.Push({.type = domicile::EngineEvent::Type::kImported,
-                 .surface = surface,
-                 .buffer = imported,
-                 .request = request});
+    iter->second->Adopt(id, std::move(exported).value(), has_alpha,
+                        hdr_metadata, gpu_process);
+    std::move(done).Run(id);
   }
 
   void SubmitBufferOnThread(DomicileSurfaceId surface,

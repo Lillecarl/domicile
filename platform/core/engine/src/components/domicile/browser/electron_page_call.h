@@ -4,6 +4,7 @@
 #ifndef COMPONENTS_DOMICILE_BROWSER_ELECTRON_PAGE_CALL_H_
 #define COMPONENTS_DOMICILE_BROWSER_ELECTRON_PAGE_CALL_H_
 
+#include <optional>
 #include <string>
 #include <string_view>
 #include <variant>
@@ -82,7 +83,8 @@ namespace domicile {
 //
 // Neither client is trusted, reads or writes local files, or follows the
 // page to a URL ElectronDevToolsMayAttachTo refuses, so a method takes the
-// page nowhere the app's loadURL couldn't.
+// page nowhere the app's loadURL couldn't. The two methods that crash the
+// engine itself, Browser.crash and Browser.crashGpuProcess, are refused.
 
 struct ElectronReloadIgnoringCache {
   friend bool operator==(const ElectronReloadIgnoringCache&,
@@ -275,6 +277,20 @@ struct ElectronDevToolsMessage {
   // From a target the client attached to; empty for the page.
   std::string session_id;
 };
+
+// A DevTools client's answer to its method `id`: the result, or why there is
+// none.
+struct ElectronDevToolsAnswer {
+  int id = 0;
+  base::expected<base::Value, std::string> result;
+};
+
+// What DevTools' message `json` says to a page's client, webContents.debugger's
+// when `debugger`. DevTools nests values deeper than base's JSON reader takes:
+// an answer that does is an error to its method, and an event that does is
+// nothing.
+std::optional<std::variant<ElectronDevToolsAnswer, ElectronDevToolsMessage>>
+ElectronDevToolsSaid(std::string_view json, bool debugger);
 
 // Event `event` of window `window`'s page's DevTools client.
 std::string ElectronDevToolsEvent(int window, ElectronDevToolsMessage event);

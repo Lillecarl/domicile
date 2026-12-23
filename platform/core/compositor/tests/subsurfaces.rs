@@ -210,3 +210,37 @@ fn a_hidden_subsurface_takes_the_pointer_no_more() {
         client.trace()
     );
 }
+
+/// A client may hide a subsurface and commit neither it nor its window. The
+/// next commit of any surface notices, so no commit can draw a window with a
+/// subsurface that has moved to another parent.
+#[test]
+fn a_hidden_subsurface_goes_at_the_next_commit_of_any_surface() {
+    let compositor = Compositor::started_with(ONE_DISPLAY);
+    let mut chrome = compositor.chrome();
+    // Draws every frame, so it goes on committing.
+    let _other = compositor.client("another window");
+    window_of(&mut chrome);
+    let mut client = compositor.client_with("a window with a bubble", &["--bubble-hidden-last"]);
+    let window = window_of(&mut chrome);
+    let bubble = bubble_surface(&mut client);
+    // Inside the bubble at each of its placements.
+    let at = (60.0, 50.0);
+    assert!(point_until(
+        &mut chrome,
+        &mut client,
+        &window,
+        at,
+        (&format!("{bubble}, "), 1),
+    ));
+    chrome
+        .say(&ChromeMessage::PointerButton {
+            app_id: window,
+            button: 0x110,
+            pressed: true,
+        })
+        .expect("the chrome can press");
+    assert!(client.wait_for_trace("hid()", 1), "{}", client.trace());
+
+    compositor.wait_for_log("a subsurface went");
+}

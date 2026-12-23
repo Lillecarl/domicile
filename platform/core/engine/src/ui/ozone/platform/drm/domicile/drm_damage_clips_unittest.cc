@@ -11,6 +11,7 @@
 #include "base/time/time.h"
 #include "testing/gtest/include/gtest/gtest.h"
 #include "ui/gfx/geometry/rect.h"
+#include "ui/gfx/geometry/rect_f.h"
 #include "ui/gfx/geometry/size.h"
 #include "ui/gfx/linux/gbm_buffer.h"
 #include "ui/gfx/linux/test/mock_gbm_device.h"
@@ -44,9 +45,19 @@ class DamageClipsCrtc {
 
   // Page-flips a frame that changed `damage`.
   void Flip(const gfx::Rect& damage) {
+    Flip(damage, gfx::Rect(kBufferSize), gfx::RectF(0, 0, 1, 1));
+  }
+
+  // Page-flips a frame that changed `damage` of the display, on a plane that
+  // shows `crop` of its buffer at `bounds`.
+  void Flip(const gfx::Rect& damage,
+            const gfx::Rect& bounds,
+            const gfx::RectF& crop) {
     DrmOverlayPlaneList planes;
     planes.push_back(DrmOverlayPlane::TestPlane(Buffer()));
     planes.back().damage_rect = damage;
+    planes.back().display_bounds = bounds;
+    planes.back().crop_rect = crop;
     drm_->plane_manager()->BeginFrame(&state_);
     ASSERT_TRUE(drm_->plane_manager()->AssignOverlayPlanes(&state_, planes,
                                                            crtc_id_));
@@ -130,6 +141,27 @@ TEST(DrmDamageClipsTest, AFlipWithNoDamageSendsNoClip) {
   crtc.Flip(gfx::Rect(1, 1, 1, 1));
   crtc.Flip(gfx::Rect());
 
+  EXPECT_EQ(crtc.ClipBlob(), 0u);
+}
+
+// A clip is in the buffer's pixels and damage is in the display's. The kernel
+// refuses a commit whose clip leaves the buffer.
+TEST(DrmDamageClipsTest, APlaneThatIsNotTheWholeBufferSendsNoClip) {
+  // A DrmDevice is deleted on the sequence it was made on.
+  base::test::SingleThreadTaskEnvironment task_environment;
+  DamageClipsCrtc crtc;
+
+  // Elsewhere on the display.
+  crtc.Flip(gfx::Rect(10, 10, 4, 4), gfx::Rect(10, 10, 4, 4),
+            gfx::RectF(0, 0, 1, 1));
+  EXPECT_EQ(crtc.ClipBlob(), 0u);
+  // Scaled.
+  crtc.Flip(gfx::Rect(0, 0, 8, 8), gfx::Rect(0, 0, 8, 8),
+            gfx::RectF(0, 0, 1, 1));
+  EXPECT_EQ(crtc.ClipBlob(), 0u);
+  // Cropped.
+  crtc.Flip(gfx::Rect(0, 0, 4, 4), gfx::Rect(0, 0, 4, 4),
+            gfx::RectF(0, 0, 0.5, 0.5));
   EXPECT_EQ(crtc.ClipBlob(), 0u);
 }
 

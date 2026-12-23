@@ -33,7 +33,12 @@ PAGE = """<!doctype html>
 <script type="module">
   const tell = (step, frame) => fetch(`/${step}?frame=${frame}`);
   const end = {
-    navigated: (iframe) => { iframe.src = `http://next.test:${location.port}/next`; },
+    // Waits for the next site's page, so its renderer is up before the next
+    // iframe is added, and is not taken for that iframe's.
+    navigated: (iframe) => new Promise((resolve) => {
+      iframe.onload = resolve;
+      iframe.src = `http://next.test:${location.port}/next`;
+    }),
     removed: (iframe) => { iframe.remove(); },
   };
   for (const [frame, take] of Object.entries(end)) {
@@ -44,7 +49,7 @@ PAGE = """<!doctype html>
     document.body.append(iframe);
     await loaded;
     await tell("ending", frame);
-    take(iframe);
+    await take(iframe);
   }
 </script>
 """

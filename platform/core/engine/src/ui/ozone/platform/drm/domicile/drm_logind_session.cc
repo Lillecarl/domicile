@@ -211,10 +211,11 @@ DrmLogindSession::~DrmLogindSession() {
   bus_thread_.Stop();
 }
 
-base::ScopedFD DrmLogindSession::TakeCard(const base::FilePath& node) {
+std::optional<TakenDevice> DrmLogindSession::TakeCard(
+    const base::FilePath& node) {
   const std::optional<DeviceNumber> number = NumberOfDevice(node);
   if (!number.has_value()) {
-    return base::ScopedFD();
+    return std::nullopt;
   }
 
   base::AutoLock hold(lock_);
@@ -229,7 +230,7 @@ base::ScopedFD DrmLogindSession::TakeCard(const base::FilePath& node) {
     if (!CallAndBlock(session_, release.get())) {
       LOG(ERROR) << "logind would not take back " << node.value()
                  << ", so it cannot hand it over again";
-      return base::ScopedFD();
+      return std::nullopt;
     }
   }
 
@@ -239,7 +240,7 @@ base::ScopedFD DrmLogindSession::TakeCard(const base::FilePath& node) {
   std::optional<TakenDevice> taken = ReadTakenDevice(response.get());
   if (!taken.has_value()) {
     LOG(ERROR) << "logind refused " << node.value();
-    return base::ScopedFD();
+    return std::nullopt;
   }
   cards_[node] = *number;
 
@@ -249,7 +250,7 @@ base::ScopedFD DrmLogindSession::TakeCard(const base::FilePath& node) {
   if (flags < 0 || HANDLE_EINTR(fcntl(taken->descriptor.get(), F_SETFL,
                                       flags & ~O_NONBLOCK)) < 0) {
     PLOG(ERROR) << "cannot make " << node.value() << " blocking";
-    return base::ScopedFD();
+    return std::nullopt;
   }
 
   // Not an error: logind sets master on the card when the session comes to
@@ -259,7 +260,7 @@ base::ScopedFD DrmLogindSession::TakeCard(const base::FilePath& node) {
           << (taken->inactive ? ", without DRM master: the session is not in "
                                 "front of the user"
                               : "");
-  return std::move(taken->descriptor);
+  return taken;
 }
 
 void DrmLogindSession::ReleaseCard(const base::FilePath& node) {

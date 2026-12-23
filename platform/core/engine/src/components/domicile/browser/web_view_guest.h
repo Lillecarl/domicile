@@ -746,6 +746,12 @@ class WebViewGuest : public mojom::WebViewGuest,
   void RequestClose();
   void RequestWindow(const GURL& url);
 
+  // Destroys the page of a shell's or an app's own <webview>, as its profile
+  // is about to go, and tells the element. The page must not outlive the
+  // profile, and its element would keep it. Destroys this if attached. A
+  // browser window's page is its DeskWindows' to destroy.
+  void EndPage();
+
   // The shell's closeBrowserWindow: closes this browser window once its page
   // agrees. Runs the page's `beforeunload`, which may ask the shell (see
   // RunBeforeUnloadDialog); BeforeUnloadFired closes on its answer. A page
@@ -1438,7 +1444,8 @@ class WebViewGuest : public mojom::WebViewGuest,
   // The tooltip to show: none while the pointer is outside the page, or once
   // the widget under it is gone.
   const std::string& TooltipNow() const;
-  // The widget under the pointer, or null once it or its view is gone.
+  // The widget under the pointer, or null once it, its view or the page's view
+  // is gone.
   content::RenderWidgetHost* PointerWidget() const;
   // The pointer in the page's coordinates. `pointer_` is in the widget under
   // it's, which for a frame in another process are the frame's own.
@@ -1573,8 +1580,8 @@ class WebViewGuest : public mojom::WebViewGuest,
   std::unique_ptr<content::WebContents> owned_guest_contents_;
   raw_ptr<content::WebContents> guest_contents_ = nullptr;
 
-  // The private context this page is in, or null for an ordinary page. The
-  // destructor reports the page closed to BrowserWindowHost.
+  // The private context this page is in, or null for an ordinary page or once
+  // the page is destroyed, which is reported to BrowserWindowHost.
   raw_ptr<content::BrowserContext> private_context_ = nullptr;
 
   // The <webview>'s document. An id, not a pointer, so it cannot dangle.

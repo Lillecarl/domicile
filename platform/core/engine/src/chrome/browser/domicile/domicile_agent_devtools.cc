@@ -28,6 +28,7 @@
 #include "base/time/time.h"
 #include "base/timer/timer.h"
 #include "base/types/expected.h"
+#include "chrome/browser/domicile/domicile_agent_input.h"
 #include "chrome/browser/domicile/domicile_browser_windows.h"
 #include "chrome/browser/domicile/domicile_devtools.h"
 #include "components/domicile/browser/file_choice.h"
@@ -379,7 +380,7 @@ void SendDevToolsNow(const std::string& window,
     // pastes it makes. Upstream's DevTools has the first for its own clients:
     // Page.setInterceptFileChooserDialog.
     if (WebViewGuest* guest = WebViewGuest::FromWebContents(page)) {
-      guest->NoteAgentInput(agent);
+      NoteAgentDrove(*guest, agent);
     }
   }
   // A window on a workspace nobody is looking at is hidden, and a hidden page

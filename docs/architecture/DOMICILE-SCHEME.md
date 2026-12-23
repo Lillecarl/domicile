@@ -28,10 +28,11 @@ and the binding.
 - Registered through `ContentClient::AddAdditionalSchemes`, and in each
   renderer as supporting the Fetch API, so a document `fetch()`es its own
   files (the splash reads `progress.json`).
-- Every frame's subresource factory serves the scheme, so the factory checks
-  who asks (`ShellURLLoaderFactory::MayReadFiles`). The shell's files go only
-  to `domicile://shell` and an app's only to its own origin, whether by
-  `fetch()`, `XMLHttpRequest` or `<img>`. Navigations are gated by the scheme
+- Only a `domicile://` document or worker gets a subresource factory for the
+  scheme, bound to its origin (`ShellURLLoaderFactory::CreateForPage`). A
+  renderer writes its own requests, so their initiator is not believed. The
+  shell's files go only to `domicile://shell` and an app's only to its own
+  origin, whether by `fetch()`, `XMLHttpRequest` or `<img>`. Navigations are gated by the scheme
   not being web-safe and by `MayShowInWebView`.
 - Loaded through `ContentBrowserClient::CreateNonNetworkNavigationURLLoaderFactory`
   (navigation), `RegisterNonNetworkSubresourceURLLoaderFactories`
@@ -96,9 +97,8 @@ The user's home directory, for launcher previews (an `<img>`, `<video>` or PDF
 of a file search found). Beyond the shell root's containment it refuses:
 
 - any path containing a dotfile (the file index uses the same rule)
-- any request whose initiator is not `domicile://shell`. The subresource
-  factory serves every frame, so without this a site in a `<webview>` could
-  probe which files exist. The shell may `fetch()` from home.
+- any request that is not from `domicile://shell`, so nothing else can probe
+  which files exist. The shell may `fetch()` from home.
 - every request while the desk is locked
 
 ## `domicile://app-<id>/`

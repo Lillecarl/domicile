@@ -1,0 +1,436 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 19 Dec 2026 00:00:00 +0000
+Subject: [PATCH] domicile: a buffer the GPU refuses costs the browser its
+ image alone
+
+The browser imports each window's dmabuf on its own GPU channel. When
+the GPU process could not import one, SharedImageStub stopped the
+channel, which destroyed every image on it: the browser's own and every
+other window's. One client with one bad buffer could blank the desktop,
+again on each commit.
+
+A browser's image that cannot be made from its buffer is now only
+missing. The stub remembers its mailbox until the browser destroys it,
+since destroying an unknown image also stops the channel. Renderers and
+the other clients still lose their channel.
+
+The lost channel was also how the browser heard of the refusal: the
+image's creation sync token never passed. It now passes, so
+GpuChannel.DomicileSharedImageExists answers whether the image is there
+once a token does, and SharedImageInterface carries it to the frame sink
+broker. Only the browser may ask.
+---
+ .../client/shared_image_interface.cc               |  7 ++++
+ gpu/command_buffer/client/shared_image_interface.h |  9 +++++
+ gpu/ipc/client/client_shared_image_interface.cc    |  7 ++++
+ gpu/ipc/client/client_shared_image_interface.h     |  4 ++
+ gpu/ipc/client/gpu_channel_host.cc                 | 10 +++++
+ gpu/ipc/client/gpu_channel_host.h                  |  5 +++
+ gpu/ipc/client/shared_image_interface_proxy.cc     | 10 +++++
+ gpu/ipc/client/shared_image_interface_proxy.h      |  5 +++
+ gpu/ipc/common/gpu_channel.mojom                   |  6 +++
+ gpu/ipc/common/mock_gpu_channel.h                  |  4 ++
+ gpu/ipc/service/gpu_channel.cc                     | 47 ++++++++++++++++++++++
+ gpu/ipc/service/gpu_channel_unittest.cc            | 38 +++++++++++++++++
+ gpu/ipc/service/shared_image_stub.cc               | 17 +++++++-
+ gpu/ipc/service/shared_image_stub.h                | 10 ++++-
+ 14 files changed, 175 insertions(+), 4 deletions(-)
+
+diff --git a/gpu/command_buffer/client/shared_image_interface.cc b/gpu/command_buffer/client/shared_image_interface.cc
+index 227f60f..bc1196a 100644
+--- a/gpu/command_buffer/client/shared_image_interface.cc
++++ b/gpu/command_buffer/client/shared_image_interface.cc
+@@ -192,6 +192,13 @@ void SharedImageInterface::SignalSyncToken(std::vector<SyncToken> sync_tokens,
+   NOTREACHED();
+ }
+ 
++void SharedImageInterface::DomicileSharedImageExists(
++    const SyncToken& sync_token,
++    const Mailbox& mailbox,
++    base::OnceCallback<void(bool)> callback) {
++  NOTREACHED();
++}
++
+ SharedImageInterfaceHolder::SharedImageInterfaceHolder(
+     SharedImageInterface* sii)
+     : sii_(sii) {}
+diff --git a/gpu/command_buffer/client/shared_image_interface.h b/gpu/command_buffer/client/shared_image_interface.h
+index cf34075..278b1fc 100644
+--- a/gpu/command_buffer/client/shared_image_interface.h
++++ b/gpu/command_buffer/client/shared_image_interface.h
+@@ -335,6 +335,15 @@ class GPU_COMMAND_BUFFER_CLIENT_EXPORT SharedImageInterface
+   virtual void SignalSyncToken(std::vector<SyncToken> sync_tokens,
+                                base::OnceClosure callback);
+ 
++  // DOMICILE: once `sync_token` passes, runs `callback` on the calling thread
++  // with whether the GPU has the image `mailbox`: it refuses a buffer it
++  // cannot import. Drops `callback` if the channel is lost first. Only
++  // ClientSharedImageInterface implements it.
++  virtual void DomicileSharedImageExists(
++      const SyncToken& sync_token,
++      const Mailbox& mailbox,
++      base::OnceCallback<void(bool)> callback);
++
+   // Informs that existing |mailbox| with the specified metadata can be passed
+   // to DestroySharedImage().
+   virtual scoped_refptr<ClientSharedImage> NotifyMailboxAdded(
+diff --git a/gpu/ipc/client/client_shared_image_interface.cc b/gpu/ipc/client/client_shared_image_interface.cc
+index df14dd1..a79f09b 100644
+--- a/gpu/ipc/client/client_shared_image_interface.cc
++++ b/gpu/ipc/client/client_shared_image_interface.cc
+@@ -423,4 +423,11 @@ void ClientSharedImageInterface::SignalSyncToken(
+   proxy_->SignalSyncToken(std::move(sync_tokens), std::move(callback));
+ }
+ 
++void ClientSharedImageInterface::DomicileSharedImageExists(
++    const SyncToken& sync_token,
++    const Mailbox& mailbox,
++    base::OnceCallback<void(bool)> callback) {
++  proxy_->DomicileSharedImageExists(sync_token, mailbox, std::move(callback));
++}
++
+ }  // namespace gpu
+diff --git a/gpu/ipc/client/client_shared_image_interface.h b/gpu/ipc/client/client_shared_image_interface.h
+index 5428d28..6725c66 100644
+--- a/gpu/ipc/client/client_shared_image_interface.h
++++ b/gpu/ipc/client/client_shared_image_interface.h
+@@ -133,6 +133,10 @@ class GPU_IPC_CLIENT_EXPORT ClientSharedImageInterface
+ 
+   void SignalSyncToken(std::vector<SyncToken> sync_tokens,
+                        base::OnceClosure callback) override;
++  void DomicileSharedImageExists(
++      const SyncToken& sync_token,
++      const Mailbox& mailbox,
++      base::OnceCallback<void(bool)> callback) override;
+ 
+   gpu::GpuChannelHost* gpu_channel() { return gpu_channel_.get(); }
+ 
+diff --git a/gpu/ipc/client/gpu_channel_host.cc b/gpu/ipc/client/gpu_channel_host.cc
+index d7aa39d..81be8b6 100644
+--- a/gpu/ipc/client/gpu_channel_host.cc
++++ b/gpu/ipc/client/gpu_channel_host.cc
+@@ -281,6 +281,16 @@ void GpuChannelHost::SignalSyncToken(std::vector<SyncToken> sync_tokens,
+   GetGpuChannel().SignalSyncToken(std::move(sync_tokens), std::move(callback));
+ }
+ 
++void GpuChannelHost::DomicileSharedImageExists(
++    const Mailbox& mailbox,
++    std::vector<SyncToken> sync_tokens,
++    base::OnceCallback<void(bool)> callback) {
++  AutoLock lock(deferred_message_lock_);
++  InternalFlush(UINT32_MAX);
++  GetGpuChannel().DomicileSharedImageExists(mailbox, std::move(sync_tokens),
++                                            std::move(callback));
++}
++
+ void GpuChannelHost::DelayedEnsureFlush(uint32_t deferred_message_id) {
+   AutoLock lock(deferred_message_lock_);
+   if (delayed_flush_deferred_message_id_) {
+diff --git a/gpu/ipc/client/gpu_channel_host.h b/gpu/ipc/client/gpu_channel_host.h
+index 765a62d..fc0e9a4 100644
+--- a/gpu/ipc/client/gpu_channel_host.h
++++ b/gpu/ipc/client/gpu_channel_host.h
+@@ -234,6 +234,11 @@ class GPU_IPC_CLIENT_EXPORT GpuChannelHost
+   void SignalSyncToken(std::vector<SyncToken> sync_tokens,
+                        base::OnceClosure callback);
+ 
++  // DOMICILE: see SharedImageInterface::DomicileSharedImageExists.
++  void DomicileSharedImageExists(const Mailbox& mailbox,
++                                 std::vector<SyncToken> sync_tokens,
++                                 base::OnceCallback<void(bool)> callback);
++
+   // Crashes the GPU process. This functionality is added here because
+   // of instability when creating a new tab just to navigate to
+   // chrome://gpucrash . This only works when running tests and is
+diff --git a/gpu/ipc/client/shared_image_interface_proxy.cc b/gpu/ipc/client/shared_image_interface_proxy.cc
+index a00212f..81da545 100644
+--- a/gpu/ipc/client/shared_image_interface_proxy.cc
++++ b/gpu/ipc/client/shared_image_interface_proxy.cc
+@@ -616,6 +616,16 @@ void SharedImageInterfaceProxy::SignalSyncToken(
+       std::move(callback));
+ }
+ 
++void SharedImageInterfaceProxy::DomicileSharedImageExists(
++    const SyncToken& sync_token,
++    const Mailbox& mailbox,
++    base::OnceCallback<void(bool)> callback) {
++  base::AutoLock lock(lock_);
++  host_->DomicileSharedImageExists(
++      mailbox, GenerateDependenciesFromSyncToken(sync_token, host_),
++      std::move(callback));
++}
++
+ SharedImageInterfaceProxy::SharedImageRefData::SharedImageRefData() = default;
+ SharedImageInterfaceProxy::SharedImageRefData::~SharedImageRefData() = default;
+ 
+diff --git a/gpu/ipc/client/shared_image_interface_proxy.h b/gpu/ipc/client/shared_image_interface_proxy.h
+index 5aa8605..111c35c 100644
+--- a/gpu/ipc/client/shared_image_interface_proxy.h
++++ b/gpu/ipc/client/shared_image_interface_proxy.h
+@@ -101,6 +101,11 @@ class SharedImageInterfaceProxy {
+   void SignalSyncToken(std::vector<SyncToken> sync_tokens,
+                        base::OnceClosure callback);
+ 
++  // DOMICILE: see SharedImageInterface::DomicileSharedImageExists.
++  void DomicileSharedImageExists(const SyncToken& sync_token,
++                                 const Mailbox& mailbox,
++                                 base::OnceCallback<void(bool)> callback);
++
+   SyncToken GenVerifiedSyncToken();
+   SyncToken GenUnverifiedSyncToken();
+   void VerifySyncToken(SyncToken& sync_token);
+diff --git a/gpu/ipc/common/gpu_channel.mojom b/gpu/ipc/common/gpu_channel.mojom
+index f826d21..268bd6d 100644
+--- a/gpu/ipc/common/gpu_channel.mojom
++++ b/gpu/ipc/common/gpu_channel.mojom
+@@ -226,6 +226,12 @@ interface GpuChannel {
+ 
+   // Signals the completion of an asynchronous wait for `sync_tokens`.
+   SignalSyncToken(array<SyncToken> sync_tokens) => ();
++
++  // DOMICILE: whether this channel has the shared image `mailbox`, once
++  // `sync_tokens` pass. The browser's channel outlives a buffer the GPU
++  // refuses, so its image's creation token passes with no image made.
++  DomicileSharedImageExists(Mailbox mailbox, array<SyncToken> sync_tokens)
++      => (bool exists);
+ };
+ 
+ // Interface used to issue commands to a specific CommandBuffer instance in the
+diff --git a/gpu/ipc/common/mock_gpu_channel.h b/gpu/ipc/common/mock_gpu_channel.h
+index 89803eb..d781ab5 100644
+--- a/gpu/ipc/common/mock_gpu_channel.h
++++ b/gpu/ipc/common/mock_gpu_channel.h
+@@ -83,6 +83,10 @@ class MockGpuChannel : public mojom::GpuChannel {
+ #endif  // BUILDFLAG(IS_WIN) || BUILDFLAG(IS_ANDROID)
+   MOCK_METHOD2(SignalSyncToken,
+                void(const std::vector<SyncToken>&, SignalSyncTokenCallback));
++  MOCK_METHOD3(DomicileSharedImageExists,
++               void(const Mailbox&,
++                    const std::vector<SyncToken>&,
++                    DomicileSharedImageExistsCallback));
+   MOCK_METHOD4(WaitForTokenInRange,
+                void(int32_t, int32_t, int32_t, WaitForTokenInRangeCallback));
+   MOCK_METHOD5(WaitForGetOffsetInRange,
+diff --git a/gpu/ipc/service/gpu_channel.cc b/gpu/ipc/service/gpu_channel.cc
+index a37d98e..0be1304 100644
+--- a/gpu/ipc/service/gpu_channel.cc
++++ b/gpu/ipc/service/gpu_channel.cc
+@@ -202,6 +202,10 @@ class GPU_IPC_SERVICE_EXPORT GpuChannelMessageFilter
+ #endif  // BUILDFLAG(IS_WIN) || BUILDFLAG(IS_ANDROID)
+   void SignalSyncToken(const std::vector<gpu::SyncToken>& sync_tokens,
+                        SignalSyncTokenCallback callback) override;
++  void DomicileSharedImageExists(
++      const gpu::Mailbox& mailbox,
++      const std::vector<gpu::SyncToken>& sync_tokens,
++      DomicileSharedImageExistsCallback callback) override;
+   void WaitForTokenInRange(int32_t routing_id,
+                            int32_t start,
+                            int32_t end,
+@@ -674,6 +678,49 @@ void GpuChannelMessageFilter::SignalSyncToken(
+                                            sync_tokens, SyncToken()));
+ }
+ 
++void GpuChannelMessageFilter::DomicileSharedImageExists(
++    const gpu::Mailbox& mailbox,
++    const std::vector<gpu::SyncToken>& sync_tokens,
++    DomicileSharedImageExistsCallback callback) {
++  base::AutoLock auto_lock(gpu_channel_lock_);
++  if (!gpu_channel_) {
++    std::move(callback).Run(false);
++    std::visit([](auto& receiver) { receiver.reset(); }, receiver_);
++    return;
++  }
++  // Only the browser asks.
++  if (gpu_channel_->client_type() != viz::mojom::GpuClientType::kBrowser) {
++    std::visit(
++        [](auto& receiver) {
++          receiver.ReportBadMessage(
++              "DomicileSharedImageExists is the browser's alone");
++        },
++        receiver_);
++    return;
++  }
++  int32_t routing_id =
++      static_cast<int32_t>(GpuChannelReservedRoutes::kSharedImageInterface);
++  auto it = route_sequences_.find(routing_id);
++  if (it == route_sequences_.end()) {
++    LOG(ERROR) << "Could not find SharedImageInterface route id!";
++    std::move(callback).Run(false);
++    return;
++  }
++
++  auto run_on_main = base::BindOnce(
++      [](base::WeakPtr<gpu::GpuChannel> channel, const gpu::Mailbox& mailbox,
++         DomicileSharedImageExistsCallback callback) {
++        std::move(callback).Run(
++            channel &&
++            channel->shared_image_stub()->factory()->HasSharedImage(mailbox));
++      },
++      gpu_channel_->AsWeakPtr(), mailbox,
++      base::BindPostTask(base::SequencedTaskRunner::GetCurrentDefault(),
++                         std::move(callback)));
++  scheduler_->ScheduleTask(Scheduler::Task(it->second, std::move(run_on_main),
++                                           sync_tokens, SyncToken()));
++}
++
+ void GpuChannelMessageFilter::WaitForTokenInRange(
+     int32_t routing_id,
+     int32_t start,
+diff --git a/gpu/ipc/service/gpu_channel_unittest.cc b/gpu/ipc/service/gpu_channel_unittest.cc
+index dbc2f04..eae033a 100644
+--- a/gpu/ipc/service/gpu_channel_unittest.cc
++++ b/gpu/ipc/service/gpu_channel_unittest.cc
+@@ -24,6 +24,7 @@
+ #include "gpu/command_buffer/common/shared_image_usage.h"
+ #include "gpu/command_buffer/service/scheduler.h"
+ #include "gpu/command_buffer/service/shared_context_state.h"
++#include "gpu/command_buffer/service/shared_image/shared_image_factory.h"
+ #include "gpu/config/gpu_feature_info.h"
+ #include "gpu/config/gpu_finch_features.h"
+ #include "gpu/config/gpu_info.h"
+@@ -42,6 +43,7 @@
+ #include "services/viz/privileged/mojom/gl/gpu_client_type.mojom.h"
+ #include "testing/gmock/include/gmock/gmock.h"
+ #include "ui/gfx/gpu_memory_buffer_handle.h"
++#include "ui/gfx/native_pixmap_handle.h"
+ #include "ui/gl/gl_context.h"
+ #include "ui/gl/gl_share_group.h"
+ #include "ui/gl/gl_surface.h"
+@@ -137,6 +139,42 @@ TEST_F(GpuChannelTest, CreateSharedImageWithNullBufferRejected) {
+   EXPECT_FALSE(channel_manager()->LookupChannel(kClientId));
+ }
+ 
++#if BUILDFLAG(IS_OZONE)
++// DOMICILE: the browser's channel also carries every other window's image, so
++// it outlives a buffer the GPU cannot import.
++TEST_F(GpuChannelTest, TheBrowsersChannelOutlivesABufferTheGpuRefuses) {
++  constexpr int32_t kClientId = 1;
++  GpuChannel* channel = CreateChannel(kClientId, /*is_gpu_host=*/true);
++  ASSERT_TRUE(channel);
++  SharedImageStub* stub = channel->shared_image_stub();
++  ASSERT_TRUE(stub);
++
++  const Mailbox mailbox = Mailbox::Generate();
++  auto params = mojom::CreateSharedImageWithBufferParams::New();
++  params->mailbox = mailbox;
++  params->si_info = mojom::SharedImageInfo::New();
++  params->si_info->meta.format = viz::SinglePlaneFormat::kBGRA_8888;
++  params->si_info->meta.size = gfx::Size(64, 64);
++  params->si_info->meta.color_space = gfx::ColorSpace::CreateSRGB();
++  params->si_info->meta.surface_origin = kTopLeft_GrSurfaceOrigin;
++  params->si_info->meta.alpha_type = kPremul_SkAlphaType;
++  params->si_info->meta.usage = SHARED_IMAGE_USAGE_DISPLAY_READ;
++  // No planes, so nothing can import it.
++  params->buffer_handle =
++      gfx::GpuMemoryBufferHandle(gfx::NativePixmapHandle());
++
++  stub->ExecuteDeferredRequest(
++      mojom::DeferredSharedImageRequest::NewCreateSharedImageWithBuffer(
++          std::move(params)));
++  ASSERT_TRUE(channel_manager()->LookupChannel(kClientId));
++  EXPECT_FALSE(stub->factory()->HasSharedImage(mailbox));
++
++  stub->ExecuteDeferredRequest(
++      mojom::DeferredSharedImageRequest::NewDestroySharedImage(mailbox));
++  EXPECT_TRUE(channel_manager()->LookupChannel(kClientId));
++}
++#endif  // BUILDFLAG(IS_OZONE)
++
+ mojom::CreateSharedImageParamsPtr MakeCreateSharedImageParams(
+     const Mailbox& mailbox) {
+   auto params = mojom::CreateSharedImageParams::New();
+diff --git a/gpu/ipc/service/shared_image_stub.cc b/gpu/ipc/service/shared_image_stub.cc
+index e5694e8..288b577 100644
+--- a/gpu/ipc/service/shared_image_stub.cc
++++ b/gpu/ipc/service/shared_image_stub.cc
+@@ -320,7 +320,12 @@ void SharedImageStub::OnCreateSharedImageWithBuffer(
+           params->mailbox,
+           SharedImageInfo(params->si_info->meta,
+                           GetLabel(params->si_info->debug_label)),
+-          std::move(buffer_handle), std::move(params->pool_id))) {
++          std::move(buffer_handle), std::move(params->pool_id),
++          // Domicile's engine fork: the browser imports windows' buffers, and
++          // one client's bad buffer must not take every image on its channel.
++          // It asks whether the image was made (DomicileSharedImageExists).
++          /*domicile_refusable=*/channel_->client_type() ==
++              viz::mojom::GpuClientType::kBrowser)) {
+     return;
+   }
+ }
+@@ -329,7 +334,8 @@ bool SharedImageStub::CreateSharedImage(
+     const Mailbox& mailbox,
+     const SharedImageInfo& info,
+     gfx::GpuMemoryBufferHandle handle,
+-    std::optional<SharedImagePoolId> pool_id) {
++    std::optional<SharedImagePoolId> pool_id,
++    bool domicile_refusable) {
+   TRACE_EVENT2("gpu", "SharedImageStub::CreateSharedImage", "width",
+                info.size.width(), "height", info.size.height());
+   if (!ValidateClientInfo(channel_->client_type(), info)) {
+@@ -350,6 +356,10 @@ bool SharedImageStub::CreateSharedImage(
+   if (!factory_->CreateSharedImage(mailbox, info, std::move(handle),
+                                    std::move(pool_id))) {
+     LOG(ERROR) << kSICreationFailureError;
++    if (domicile_refusable) {
++      refused_images_.insert(mailbox);
++      return false;
++    }
+     OnError();
+     return false;
+   }
+@@ -403,6 +413,9 @@ void SharedImageStub::OnDestroySharedImage(const Mailbox& mailbox) {
+   TRACE_EVENT0("gpu", "SharedImageStub::OnDestroySharedImage");
+   // Domicile's engine fork: when each image goes, to set against viz's draws.
+   VLOG(1) << "domicile: destroying image " << mailbox.ToDebugString();
++  if (refused_images_.erase(mailbox)) {
++    return;
++  }
+   bool needs_gl =
+       HasGLES2ReadOrWriteUsage(factory_->GetUsageForMailbox(mailbox));
+   if (!MakeContextCurrent(needs_gl)) {
+diff --git a/gpu/ipc/service/shared_image_stub.h b/gpu/ipc/service/shared_image_stub.h
+index e8564a2..3ef80c3 100644
+--- a/gpu/ipc/service/shared_image_stub.h
++++ b/gpu/ipc/service/shared_image_stub.h
+@@ -5,9 +5,11 @@
+ #ifndef GPU_IPC_SERVICE_SHARED_IMAGE_STUB_H_
+ #define GPU_IPC_SERVICE_SHARED_IMAGE_STUB_H_
+ 
++#include "base/containers/flat_set.h"
+ #include "base/memory/raw_ptr.h"
+ #include "base/memory/weak_ptr.h"
+ #include "build/build_config.h"
++#include "gpu/command_buffer/common/mailbox.h"
+ #include "gpu/command_buffer/common/shared_image_info.h"
+ #include "gpu/command_buffer/common/shared_image_usage.h"
+ #include "gpu/command_buffer/service/memory_tracking.h"
+@@ -31,7 +33,6 @@ struct GpuFenceHandle;
+ 
+ namespace gpu {
+ class SharedContextState;
+-struct Mailbox;
+ class GpuChannel;
+ class GpuChannelSharedImageInterface;
+ class SharedImageFactory;
+@@ -102,7 +103,8 @@ class GPU_IPC_SERVICE_EXPORT SharedImageStub {
+       const Mailbox& mailbox,
+       const SharedImageInfo& info,
+       gfx::GpuMemoryBufferHandle handle,
+-      std::optional<SharedImagePoolId> pool_id = std::nullopt);
++      std::optional<SharedImagePoolId> pool_id = std::nullopt,
++      bool domicile_refusable = false);
+ 
+   void OnUpdateSharedImage(const Mailbox& mailbox,
+                            gfx::GpuFenceHandle in_fence_handle);
+@@ -161,6 +163,10 @@ class GPU_IPC_SERVICE_EXPORT SharedImageStub {
+   absl::flat_hash_map<Mailbox, DXGITokenToFenceMap> registered_dxgi_fences_;
+ #endif
+ 
++  // DOMICILE: images never made, since the GPU refused the browser's buffer for
++  // them. Each stays until the browser destroys it.
++  base::flat_set<Mailbox> refused_images_;
++
+   base::WeakPtrFactory<SharedImageStub> weak_factory_{this};
+ };
+ 

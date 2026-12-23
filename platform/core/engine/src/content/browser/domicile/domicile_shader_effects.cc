@@ -136,13 +136,11 @@ class ShaderEffectsService final
   }
 
   void Unregister(uint32_t id) override {
-    if (!ids_.contains(id)) {
-      ReportBadMessageAndDeleteThis(
-          "domicile: a document unregisters only its own shader effects.");
-      return;
+    // An id not held here was lost while this message was on its way, as Lost
+    // goes on another pipe.
+    if (ids_.erase(id) > 0) {
+      UnregisterEffect(id);
     }
-    ids_.erase(id);
-    UnregisterEffect(id);
   }
 
   base::flat_set<uint32_t> ids_;

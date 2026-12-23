@@ -142,11 +142,12 @@ std::optional<std::string> WhyNot(Profile& profile,
   }
   for (const std::string& site : settings.sites) {
     // extension_settings.h's readers checked each is a host, by a rule
-    // meant to match URLPattern's. Refused rather than granted if they
-    // ever differ.
+    // meant to match URLPattern's, but a site read from another profile's
+    // grants is any Chrome holds. Refused rather than granted if they differ.
+    const std::optional<std::string> spelled = SitePattern(site);
     URLPattern pattern(kSiteSchemes);
-    if (pattern.Parse(*SitePattern(site)) !=
-        URLPattern::ParseResult::kSuccess) {
+    if (!spelled.has_value() ||
+        pattern.Parse(*spelled) != URLPattern::ParseResult::kSuccess) {
       return base::StrCat({site, " is not a site Chrome can grant"});
     }
   }
@@ -170,7 +171,7 @@ void SetSiteAccess(Profile& profile,
       modifier.SetWithholdHostPermissions(true);
       modifier.RemoveAllGrantedHostPermissions();
       for (const std::string& site : sites) {
-        // extension_settings.h's readers checked each site.
+        // WhyNot checked each site.
         URLPattern pattern(kSiteSchemes);
         CHECK_EQ(pattern.Parse(*SitePattern(site)),
                  URLPattern::ParseResult::kSuccess);

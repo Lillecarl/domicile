@@ -406,6 +406,10 @@ struct Client {
     bubble_without_input: bool,
     /// See [`crate::arguments::Arguments::redrawn_bubble`].
     redraws_bubble: bool,
+    /// See [`crate::arguments::Arguments::bubble_hidden_last`].
+    stops_once_the_bubble_hides: bool,
+    /// Set once `--bubble-hidden-last` hid the bubble. Stops drawing.
+    has_stopped: bool,
     /// Whether to open a dialog once the window is up. See
     /// [`crate::arguments::Arguments::dialog`].
     wants_dialog: bool,
@@ -802,6 +806,7 @@ impl Client {
             wants_bubble: asked.bubble
                 || asked.bubble_without_input
                 || asked.redrawn_bubble
+                || asked.bubble_hidden_last
                 || asked.scrolling_bubble
                 || asked.resized_bubble,
             bubble: None,
@@ -811,6 +816,8 @@ impl Client {
             stretched_bubble: asked.stretched_bubble,
             bubble_without_input: asked.bubble_without_input,
             redraws_bubble: asked.redrawn_bubble,
+            stops_once_the_bubble_hides: asked.bubble_hidden_last,
+            has_stopped: false,
             wants_dialog: asked.dialog,
             dialog: None,
             pointer_over: None,
@@ -2269,6 +2276,7 @@ fn hide_bubble(client: &mut Client) {
     if let Some(subsurface) = subsurface {
         crate::say!(subsurface.id(), "hid()");
         subsurface.destroy();
+        client.has_stopped = client.stops_once_the_bubble_hides;
     }
 }
 
@@ -2280,7 +2288,7 @@ fn hide_bubble(client: &mut Client) {
 fn draw_or_stop(client: &mut Client, handle: &QueueHandle<Client>) {
     // A frame callback requested before the toplevel was destroyed can still
     // arrive.
-    if !client.window_is_gone {
+    if !client.window_is_gone && !client.has_stopped {
         if let Err(err) = client.draw(handle) {
             eprintln!("test-client: {err}");
             std::process::exit(1);

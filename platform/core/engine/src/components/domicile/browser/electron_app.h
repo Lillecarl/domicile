@@ -777,14 +777,13 @@ class ElectronApp {
   // The pages' permission requests waiting on the app's handlers, by ask.
   std::map<int, base::OnceCallback<void(bool granted)>> permission_asks_;
   int next_permission_ask_ = 1;
-  // The pages' downloads, by the numbers the app knows them by.
+  // The pages' downloads the app has not heard are done, by the numbers it
+  // knows them by.
   struct Download {
     // Runs with the app's answer; null once it has.
     base::OnceCallback<void(ElectronDownloadAnswer)> decided;
     // Null once the download is gone.
     base::WeakPtr<ElectronDownloadControl> control;
-    // The app heard it is done.
-    bool done = false;
   };
   std::map<int, Download> downloads_;
   int next_download_ = 1;

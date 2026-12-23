@@ -14,7 +14,9 @@
 # <datalist> take the same path; the color one stands for them.
 #
 # The page (guard-webview-file-chooser-server.py's /color) is a full-page color
-# input set to black that suggests #1971c2. A press opens its picker.
+# input set to black that suggests #1971c2. A press opens its picker. The page
+# removes the input as it hears the color, which ends the picker under
+# DomicileColorChooser::Answered, and reports the color in a later task.
 #
 # Checks, in order:
 #
@@ -248,7 +250,8 @@ elif [ "$SAW_CHANGED" = "1" ]; then
 place of Chrome's, and the page took the color the shell picked"
 else
   FAILURE="the shell picked $PICK and the page never had it. \
-DomicileColorChooser did not parse the answer, or did not tell the input"
+DomicileColorChooser did not parse the answer or did not tell the input, or \
+the page's renderer died as its input handler removed the input"
 fi
 
 if [ -n "$PASSED" ]; then

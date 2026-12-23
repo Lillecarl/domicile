@@ -38,7 +38,7 @@ struct ExtensionMenuEntry {
   std::vector<ExtensionMenuEntry> submenu;
 };
 
-// `entries` as a JSON array.
+// `entries` as a JSON array. A submenu more than 16 deep is written empty.
 std::string ExtensionMenuAsJson(const std::vector<ExtensionMenuEntry>& entries);
 
 // One of an extension's chrome.commands.

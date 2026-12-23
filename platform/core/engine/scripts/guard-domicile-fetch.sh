@@ -5,11 +5,13 @@
 #   nix develop .#full --command \
 #     ./platform/core/engine/scripts/guard-domicile-fetch.sh /build/chromium/src
 #
-# The shell fetches a file beside it and one from domicile://home/ (patch
+# The shell first frames an SVG beside it, a document of its origin that runs no
+# shell, which it must survive (DomicileShell::Install). It then fetches a file
+# beside it and one from domicile://home/ (patch
 # 0126). It then shows a web page in a <webview>, which tries to read the same
 # two files with fetch(), a no-cors fetch() and XMLHttpRequest. The page must
-# read neither: the subresource factory serves every frame
-# (ShellURLLoaderFactory::MayReadFiles, MayReadHome). The shell reading both is
+# read neither: only a domicile:// page gets a factory for the scheme
+# (RegisterNonNetworkSubresourceURLLoaderFactories). The shell reading both is
 # the control, so a page reading nothing means the files are guarded rather
 # than unreachable.
 #
@@ -106,7 +108,7 @@ MEASURED="$SHELL_SAID $GUEST_SAID"
 
 case "$MEASURED" in
 '"GUARD shell own=read home=read" "GUARD guest '*'=read'*)
-  FAILURE="A WEB PAGE IN A <webview> READ A domicile:// FILE ($GUEST_SAID): ShellURLLoaderFactory must refuse it (MayReadFiles for the shell, MayReadHome for home)"
+  FAILURE="A WEB PAGE IN A <webview> READ A domicile:// FILE ($GUEST_SAID): only a domicile:// page may get a factory for the scheme (RegisterNonNetworkSubresourceURLLoaderFactories)"
   ;;
 '"GUARD shell own=read home=read" "GUARD guest '*)
   FAILURE=""
@@ -118,10 +120,10 @@ case "$MEASURED" in
   FAILURE="the shell could not fetch from domicile://home/ ($SHELL_SAID): MayReadHome refused the shell, or HOME did not reach the engine"
   ;;
 '"GUARD shell '*)
-  FAILURE="the control failed: the shell could not fetch its own file ($SHELL_SAID). Blink refuses fetch() on a scheme not registered as supporting the Fetch API (patch 0126), or MayReadFiles refused the shell's own origin"
+  FAILURE="the control failed: the shell could not fetch its own file ($SHELL_SAID). Blink refuses fetch() on a scheme not registered as supporting the Fetch API (patch 0126), or ShellURLLoaderFactory refused the shell's own origin"
   ;;
 *)
-  FAILURE="the shell never ran, or ran and never said so: DomicileShell did not run the module, or the module was refused"
+  FAILURE="the shell never ran, or ran and never said so: DomicileShell did not run the module, the module was refused, or framing an SVG of its own killed the shell"
   ;;
 esac
 

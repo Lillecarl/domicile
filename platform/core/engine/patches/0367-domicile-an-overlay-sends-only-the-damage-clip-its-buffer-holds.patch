@@ -1,0 +1,61 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 22 Dec 2026 00:00:00 +0000
+Subject: [PATCH] domicile: an overlay sends only the damage clip its buffer
+ holds
+
+FB_DAMAGE_CLIPS is in the framebuffer's pixels, and a plane's damage is
+in the display's. The kernel refuses a clip outside the framebuffer, so
+a buffer promoted to an overlay away from the display's origin failed
+its test commit wherever the driver has that property on overlay planes,
+and viz drew it itself. A plane that is not its whole buffer, unscaled,
+at the origin now sends no clip, which means the whole plane.
+
+An overlay is tested with a buffer from GBM, and a card with no 3D has
+none. The validator now says no there, as the other users of GBM do.
+---
+ ui/ozone/platform/drm/gpu/drm_overlay_validator.cc  |  4 ++++
+ .../gpu/hardware_display_plane_manager_atomic.cc    | 13 +++++++++++--
+ 2 files changed, 15 insertions(+), 2 deletions(-)
+
+diff --git a/ui/ozone/platform/drm/gpu/drm_overlay_validator.cc b/ui/ozone/platform/drm/gpu/drm_overlay_validator.cc
+index 897f304..3d7a146 100644
+--- a/ui/ozone/platform/drm/gpu/drm_overlay_validator.cc
++++ b/ui/ozone/platform/drm/gpu/drm_overlay_validator.cc
+@@ -59,6 +59,10 @@ scoped_refptr<DrmFramebuffer> GetBufferForPageFlipTest(
+ 
+   scoped_refptr<DrmDevice> drm_device =
+       drm_window->GetController()->GetDrmDevice();
++  // DOMICILE: a card with no 3D has no GBM, and so no buffer to test with.
++  if (!drm_device->gbm_device()) {
++    return nullptr;
++  }
+ 
+   std::unique_ptr<GbmBuffer> buffer =
+       is_0th_plane ? drm_device->gbm_device()->CreateBufferWithModifiers(
+diff --git a/ui/ozone/platform/drm/gpu/hardware_display_plane_manager_atomic.cc b/ui/ozone/platform/drm/gpu/hardware_display_plane_manager_atomic.cc
+index d131aaa..eeac9e1 100644
+--- a/ui/ozone/platform/drm/gpu/hardware_display_plane_manager_atomic.cc
++++ b/ui/ozone/platform/drm/gpu/hardware_display_plane_manager_atomic.cc
+@@ -552,10 +552,19 @@ bool HardwareDisplayPlaneManagerAtomic::SetPlaneData(
+     crtc_rect += {crtc_offset->x(), crtc_offset->y()};
+   }
+ 
++  // DOMICILE: a clip is in the framebuffer's pixels and damage is in the
++  // display's, and the kernel refuses a clip outside the framebuffer. They are
++  // the same pixels only on a plane that shows its whole buffer, unscaled, from
++  // the display's origin. Any other sends no clip: the whole plane changed.
++  const bool damage_is_in_buffer =
++      overlay.display_bounds == gfx::Rect(overlay.buffer->size()) &&
++      overlay.crop_rect == gfx::RectF(0, 0, 1, 1);
++
+   if (!atomic_plane->AssignPlaneProps(
+           drm_, crtc_id, framebuffer_id, crtc_rect, src_rect,
+-          overlay.damage_rect, overlay.plane_transform, overlay.color_space,
+-          fence_fd, overlay.buffer->framebuffer_pixel_format(),
++          damage_is_in_buffer ? overlay.damage_rect : gfx::Rect(),
++          overlay.plane_transform, overlay.color_space, fence_fd,
++          overlay.buffer->framebuffer_pixel_format(),
+           overlay.buffer->is_original_buffer())) {
+     return false;
+   }

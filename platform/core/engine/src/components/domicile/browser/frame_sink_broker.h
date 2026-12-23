@@ -15,6 +15,7 @@
 #include "base/functional/callback.h"
 #include "base/functional/callback_helpers.h"
 #include "base/memory/raw_ptr.h"
+#include "base/memory/weak_ptr.h"
 #include "base/unguessable_token.h"
 #include "components/domicile/browser/brokered_frame_sink.h"
 #include "components/domicile/browser/browser_window_capture_target.h"
@@ -118,12 +119,10 @@ class FrameSinkBroker : public mojom::FrameSinkBroker {
   // Wayland session that offers no render node: captures then come in shared
   // memory.
   using DmabufCaptureChecker = base::RepeatingCallback<bool()>;
-  // Runs the closure once the browser's GPU channel passes the sync token.
-  // Injected because the channel's context comes from //ui/aura. An import
-  // answers only once its SharedImage exists: the producer's frame reaches
-  // viz on another pipe than the one that made it, and viz drew a frame
-  // naming an image the GPU had not made yet, which left the window blank.
-  // Required whenever `get_shared_image_interface` returns an interface.
+  // Runs the closure once the browser's GPU channel passes the sync token,
+  // for the reads WaitForReads waits on. Injected because the channel's
+  // context comes from //ui/aura. Required whenever
+  // `get_shared_image_interface` returns an interface.
   using SyncTokenSignaler =
       base::RepeatingCallback<void(const gpu::SyncToken&, base::OnceClosure)>;
 
@@ -250,6 +249,10 @@ class FrameSinkBroker : public mojom::FrameSinkBroker {
       const std::string& app_id,
       CreateFrameSinkCallback callback) override;
   void DestroyFrameSink(const viz::FrameSinkId& frame_sink_id) override;
+  void RemakeFrameSink(
+      const viz::FrameSinkId& frame_sink_id,
+      mojo::PendingRemote<viz::mojom::CompositorFrameSinkClient> client,
+      mojo::PendingReceiver<viz::mojom::CompositorFrameSink> receiver) override;
   void EmbedFrameSink(const viz::FrameSinkId& child,
                       const viz::FrameSinkId& parent,
                       const viz::LocalSurfaceId& local_surface_id,
@@ -261,6 +264,9 @@ class FrameSinkBroker : public mojom::FrameSinkBroker {
                     uint32_t fourcc,
                     const gfx::ColorSpace& color_space,
                     ImportBufferCallback callback) override;
+  void ReimportBuffer(const viz::FrameSinkId& frame_sink_id,
+                      uint64_t buffer_id,
+                      ReimportBufferCallback callback) override;
   void SubmitBuffer(const viz::FrameSinkId& frame_sink_id,
                     uint64_t buffer_id,
                     const gfx::Rect& damage) override;
@@ -350,6 +356,27 @@ class FrameSinkBroker : public mojom::FrameSinkBroker {
   // The sink `frame_sink_id` names, if this producer owns one.
   BrokeredFrameSink* OwnedFrameSink(const viz::FrameSinkId& frame_sink_id);
 
+  // Destroys a buffer whose image was never made and answers its import as
+  // refused.
+  void RefuseImport(const viz::FrameSinkId& frame_sink_id,
+                    uint64_t buffer_id,
+                    ImportBufferCallback callback);
+
+  // Makes `buffer_id`'s image again. If the GPU channel goes before it is
+  // made, asks once more when `ask_again`, and otherwise answers null.
+  void Reimport(const viz::FrameSinkId& frame_sink_id,
+                uint64_t buffer_id,
+                bool ask_again,
+                ReimportBufferCallback callback);
+
+  // Runs `made` with `exported` once the GPU has made `buffer_id`'s image, or
+  // `lost` in a later task if the GPU channel goes first.
+  void AnswerOnceMade(const BrokeredFrameSink& frame_sink,
+                      uint64_t buffer_id,
+                      std::optional<gpu::ExportedSharedImage> exported,
+                      ReimportBufferCallback made,
+                      base::OnceClosure lost);
+
   // Records that `requester` last embedded `frame_sink_id`.
   void Embedded(uint64_t requester, const viz::FrameSinkId& frame_sink_id);
 
@@ -390,6 +417,8 @@ class FrameSinkBroker : public mojom::FrameSinkBroker {
   mojo::ReceiverSet<mojom::FrameSinkBroker> receivers_;
   base::RepeatingClosure producer_gone_;
 
+  // Before the sinks, which give theirs back as they go.
+  KeptFds kept_fds_;
   base::flat_map<viz::FrameSinkId, std::unique_ptr<BrokeredFrameSink>>
       frame_sink_map_;
 
@@ -448,6 +477,8 @@ class FrameSinkBroker : public mojom::FrameSinkBroker {
   mojo::RemoteSet<mojom::InputDeviceListObserver> input_device_observers_;
   // The last input device list. See OnInputDevicesChanged.
   std::vector<mojom::ListedInputDevicePtr> input_devices_;
+
+  base::WeakPtrFactory<FrameSinkBroker> weak_factory_{this};
 };
 
 }  // namespace domicile

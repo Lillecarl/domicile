@@ -13,10 +13,15 @@
 namespace domicile {
 
 bool MayShowInWebView(const GURL& url, std::string_view app_host) {
-  if (url.SchemeIs(url::kViewSourceScheme)) {
-    return MayShowInWebView(GURL(url.GetContent()), app_host);
+  // Unwrapped once: each level of a long nested one copies the rest of it, and
+  // no page has the source of a source.
+  const GURL page = url.SchemeIs(url::kViewSourceScheme)
+                        ? GURL(url.GetContent())
+                        : url;
+  if (page.SchemeIs(url::kViewSourceScheme)) {
+    return false;
   }
-  const url::Origin origin = url::Origin::Create(url);
+  const url::Origin origin = url::Origin::Create(page);
   return origin.scheme() != kDomicileScheme ||
          (!app_host.empty() && origin.host() == app_host);
 }

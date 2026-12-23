@@ -296,11 +296,21 @@ void OpenUrlOnceTheShellHasAPage(const GURL& url,
   CHECK_CURRENTLY_ON(content::BrowserThread::UI);
   if (!has_a_page) {
     std::move(opened).Run(std::nullopt);
-  } else if (app.has_value()) {
-    std::move(opened).Run(OpenAppWindow(url, app->id, app->reuse, profile));
-  } else {
-    std::move(opened).Run(OpenBrowserWindow(url, profile, agent));
+    return;
   }
+  // The shell may go while the profile loads, which opens nothing.
+  WhenBrowserWindowCanOpen(
+      url, profile,
+      base::BindOnce(
+          [](const GURL& url, const std::optional<AppLaunch>& app,
+             const std::string& profile, const std::string& agent,
+             UrlOpened opened) {
+            std::move(opened).Run(
+                app.has_value()
+                    ? OpenAppWindow(url, app->id, app->reuse, profile)
+                    : OpenBrowserWindow(url, profile, agent));
+          },
+          url, std::move(app), profile, agent, std::move(opened)));
 }
 
 // Opens the window once the shell window shows a page, which owns it.

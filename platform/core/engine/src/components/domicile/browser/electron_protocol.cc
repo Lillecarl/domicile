@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstddef>
 #include <optional>
 #include <set>
 #include <string>
@@ -32,10 +33,20 @@
 namespace domicile {
 namespace {
 
+// A JavaScript string may hold half of a surrogate pair, which JSON.stringify
+// escapes and only this reads, as U+FFFD.
+constexpr int kScriptJson =
+    base::JSON_PARSE_RFC | base::JSON_REPLACE_INVALID_CHARACTERS;
+
+// base's reader and writer both stop one container short of 200. A page's
+// value goes one deeper in the event that carries it, so it is read one short
+// of that.
+constexpr size_t kPageMaxDepth = 199;
+
 std::string Line(base::DictValue event) {
   std::string line;
   // Events hold strings, small integers and values that came from JSON, the
-  // page's or the app's, so a write failure is a bug.
+  // page's (ElectronPageJson) or the app's, so a write failure is a bug.
   CHECK(base::JSONWriter::Write(event, &line));
   line.push_back('\n');
   return line;
@@ -1099,6 +1110,10 @@ Read Convert(electron_wire::RequestWebRequestAnswer line) {
 
 }  // namespace
 
+std::optional<base::Value> ElectronPageJson(std::string_view json) {
+  return base::JSONReader::Read(json, kScriptJson, kPageMaxDepth);
+}
+
 bool IsElectronEnginePage(const GURL& url) {
   return url.IsAboutBlank() || url.SchemeIs(url::kDataScheme);
 }
@@ -1106,7 +1121,7 @@ bool IsElectronEnginePage(const GURL& url) {
 base::expected<ElectronRequest, ElectronRefusal> ParseElectronRequest(
     std::string_view line) {
   std::optional<base::DictValue> request =
-      base::JSONReader::ReadDict(line, base::JSON_PARSE_RFC);
+      base::JSONReader::ReadDict(line, kScriptJson);
   if (!request.has_value()) {
     return Refuse("a request must be a JSON object");
   }
@@ -1142,10 +1157,12 @@ base::expected<ElectronRequest, ElectronRefusal> ParseElectronRequest(
                            IsLineOf<electron_wire::RequestProtocolResponse,
                                     electron_wire::RequestProtocolData,
                                     electron_wire::RequestProtocolEnd>(*type)),
-          .call = named("call",
-                        IsLineOf<electron_wire::RequestSessionCall>(*type)),
+          .call =
+              named("call", IsLineOf<electron_wire::RequestSessionCall>(*type)),
+          // A page call is answered by its window too.
           .page_call = named(
-              "call", IsLineOf<electron_wire::RequestPageCall>(*type))});
+              "call", window.has_value() &&
+                          IsLineOf<electron_wire::RequestPageCall>(*type))});
     }
     return std::visit(
         [](auto& read_line) { return Convert(std::move(read_line)); }, *read);

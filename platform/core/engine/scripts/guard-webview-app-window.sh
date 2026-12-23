@@ -18,7 +18,9 @@
 # Visits are recorded in order, so once the sentinel is in the history the
 # subject would be too, had it been recorded. The shell also opens a page of
 # its own with `openAppWindow`, which BrowserWindowsService::OpenApp opens as
-# `open_url` does.
+# `open_url` does. Last, `open_url` names the private profile, which nothing has
+# loaded yet: the window must wait for it, not load it on the UI thread, which
+# a DCHECK stops.
 #
 # Asserts, in order (each only meaningful if the previous holds):
 #
@@ -32,6 +34,7 @@
 #   the subject is not                  the claim
 #   the shell's window is listed        the shell's call reached the browser
 #   it is listed `isApp`                the claim for openAppWindow
+#   the private page loaded             a profile not loaded yet can be opened
 #
 # NEGATIVE=1 opens the subject as an ordinary window, and the shell's with
 # `openBrowserWindow`. The subject must be recorded and neither listed
@@ -109,13 +112,16 @@ wait_for_line() { # $1 tries, $2 pattern, $3 file
 }
 
 # Sends `open_url` for $1 to the engine's command socket and prints its answer.
-# $2 is `true` for an app window.
+# $2 is `true` for an app window, $3 the browser profile when one is named.
 open_url() {
-  python3 - "$COMMAND" "$1" "$2" <<'EOF' 2>&1
+  python3 - "$COMMAND" "$1" "$2" "${3:-}" <<'EOF' 2>&1
 import json, socket, sys
 
 path, url, app = sys.argv[1], sys.argv[2], sys.argv[3] == "true"
-line = json.dumps({"type": "open_url", "version": 1, "url": url, "app": app})
+command = {"type": "open_url", "version": 1, "url": url, "app": app}
+if sys.argv[4]:
+    command["profile"] = sys.argv[4]
+line = json.dumps(command)
 try:
     connection = socket.socket(socket.AF_UNIX)
     connection.settimeout(10)
@@ -172,6 +178,9 @@ wait_for_line "$TRIES" "GUARD loaded as=subject" "$HTTP_LOG"
 SENTINEL_ANSWER="$(open_url "$SITE/sentinel" false)"
 echo "the engine answered the sentinel: $SENTINEL_ANSWER"
 wait_for_line "$TRIES" "sentinel=1" "$HTTP_LOG"
+PRIVATE_ANSWER="$(open_url "$SITE/private" false private)"
+echo "the engine answered the private page: $PRIVATE_ANSWER"
+wait_for_line "$TRIES" "GUARD loaded as=private" "$HTTP_LOG"
 
 saw() { # $1 pattern, $2 log
   grep -qF -- "$1" "$2" && echo 1 || echo 0
@@ -197,12 +206,14 @@ SAW_SENTINEL=$(saw "sentinel=1" "$HTTP_LOG")
 SUBJECT_RECORDED=$(saw "subject=1" "$HTTP_LOG")
 SAW_LAUNCHED=$(saw " url=$SITE/launched" "$ENGINE_LOG")
 LAUNCHED_APP=$(saw "app=true url=$SITE/launched" "$ENGINE_LOG")
+SAW_PRIVATE=$(saw "GUARD loaded as=private" "$HTTP_LOG")
 
 echo
 echo "shell=$SAW_SHELL crash=$SAW_CRASH"
 echo "subject: opened=$OPENED_SUBJECT listed=$SAW_WINDOW app=$WINDOW_APP loaded=$SAW_SUBJECT recorded=$SUBJECT_RECORDED"
 echo "sentinel: opened=$OPENED_SENTINEL recorded=$SAW_SENTINEL"
 echo "launched: listed=$SAW_LAUNCHED app=$LAUNCHED_APP"
+echo "private: loaded=$SAW_PRIVATE"
 echo
 
 # The verdict. `platform/core/engine/tests/test-webview-app-window-guard.sh` runs this block
@@ -263,6 +274,10 @@ elif [ "$LAUNCHED_APP" != "$WANT_APP" ]; then
   FAILURE="the window the shell opened itself has the wrong isApp (wanted \
 $WANT_APP), so a shell's launcher would open apps as browser windows or the \
 reverse. That is BrowserWindowsService::OpenApp"
+elif [ "$SAW_PRIVATE" != "1" ]; then
+  FAILURE="the page opened in the private profile never loaded. That is \
+WhenBrowserWindowCanOpen or BrowserProfileRegistry::WhenLoaded. The engine's \
+answer is printed above"
 elif [ "$NEGATIVE" = "1" ]; then
   PASSED="the control is sharp: the subject opened as an ordinary window is \
 recorded and not listed as an app, and so is the shell's openBrowserWindow"

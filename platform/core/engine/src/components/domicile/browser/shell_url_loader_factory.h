@@ -40,10 +40,18 @@ class ShellURLLoaderFactory : public network::SelfDeletingURLLoaderFactory {
   static mojo::PendingRemote<network::mojom::URLLoaderFactory> Create(
       const base::FilePath& shell_root);
 
+  // The same for the subresources of a document or worker at `page`, whose
+  // renderer holds the factory. `page` is who asks, whatever a request says: a
+  // compromised renderer writes any initiator and mode it likes.
+  static mojo::PendingRemote<network::mojom::URLLoaderFactory> CreateForPage(
+      const base::FilePath& shell_root,
+      const url::Origin& page);
+
   ShellURLLoaderFactory(
       mojo::PendingReceiver<network::mojom::URLLoaderFactory> factory_receiver,
       const base::FilePath& shell_root,
       const base::FilePath& home,
+      const std::optional<url::Origin>& page,
       base::SelfDeletingPassKey key);
 
   ShellURLLoaderFactory(const ShellURLLoaderFactory&) = delete;
@@ -87,16 +95,15 @@ class ShellURLLoaderFactory : public network::SelfDeletingURLLoaderFactory {
                               base::FilePath* out_path);
 
   // Whether a request from `initiator` may read the home: only the shell
-  // origin, and never while the desk is locked. Every frame, including sites
-  // in a <webview>, uses this factory, and a site could probe which files
-  // exist from load errors.
+  // origin, and never while the desk is locked. An app could otherwise probe
+  // which files exist from load errors.
   static bool MayReadHome(const std::optional<url::Origin>& initiator,
                           bool desk_locked);
 
   // Whether a request may read the shell's or an app's files: a navigation,
   // which the navigation's own checks gate, or a request from that same
-  // origin. The scheme supports the Fetch API and every frame uses this
-  // factory, so without this any page could read them.
+  // origin. The scheme supports the Fetch API, so without this an app could
+  // read the shell's files.
   static bool MayReadFiles(network::mojom::RequestMode mode,
                            const std::optional<url::Origin>& initiator,
                            const GURL& url);
@@ -143,6 +150,8 @@ class ShellURLLoaderFactory : public network::SelfDeletingURLLoaderFactory {
 
   const base::FilePath shell_root_;
   const base::FilePath home_;
+  // The page this serves, or nullopt for the browser's own loads.
+  const std::optional<url::Origin> page_;
 };
 
 }  // namespace domicile

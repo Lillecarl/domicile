@@ -162,6 +162,10 @@ pub struct Arguments {
     /// frame, as a subsurface playing a video does.
     pub redrawn_bubble: bool,
 
+    /// Whether to open a `--bubble` whose window stops drawing once the bubble
+    /// is hidden, so no commit of either follows.
+    pub bubble_hidden_last: bool,
+
     /// Whether to scroll a stripe down the window, a step each frame, with a
     /// sync `wl_subsurface` bubble moved onto it in the same commit, as a page
     /// scrolls under an anchored popup.
@@ -396,6 +400,7 @@ pub fn arguments(args: impl IntoIterator<Item = OsString>) -> Result<Arguments, 
     let mut bubble = None;
     let mut bubble_without_input = None;
     let mut redrawn_bubble = None;
+    let mut bubble_hidden_last = None;
     let mut scrolling_bubble = None;
     let mut late_bubble = None;
     let mut resized_bubble = None;
@@ -542,6 +547,9 @@ pub fn arguments(args: impl IntoIterator<Item = OsString>) -> Result<Arguments, 
             "--redrawn-bubble" => {
                 take(&mut redrawn_bubble, &flag, true)?;
             }
+            "--bubble-hidden-last" => {
+                take(&mut bubble_hidden_last, &flag, true)?;
+            }
             "--scrolling-bubble" => {
                 take(&mut scrolling_bubble, &flag, true)?;
             }
@@ -632,6 +640,7 @@ pub fn arguments(args: impl IntoIterator<Item = OsString>) -> Result<Arguments, 
         bubble: bubble.unwrap_or(false),
         bubble_without_input: bubble_without_input.unwrap_or(false),
         redrawn_bubble: redrawn_bubble.unwrap_or(false),
+        bubble_hidden_last: bubble_hidden_last.unwrap_or(false),
         scrolling_bubble: scrolling_bubble.unwrap_or(false),
         late_bubble: late_bubble.unwrap_or(false),
         resized_bubble: resized_bubble.unwrap_or(false),

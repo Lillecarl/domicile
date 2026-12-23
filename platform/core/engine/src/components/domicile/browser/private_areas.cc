@@ -4,10 +4,16 @@
 #include "components/domicile/browser/private_areas.h"
 
 #include <string>
+#include <utility>
 #include <vector>
 
+#include "base/functional/bind.h"
+#include "base/functional/callback.h"
 #include "base/json/json_writer.h"
+#include "base/location.h"
+#include "base/memory/ref_counted.h"
 #include "base/strings/strcat.h"
+#include "base/task/sequenced_task_runner.h"
 #include "ui/gfx/geometry/rect_conversions.h"
 #include "ui/gfx/geometry/rect_f.h"
 
@@ -40,6 +46,22 @@ base::expected<std::vector<gfx::Rect>, std::string> MarkedPrivateAreas(
         sides[3].GetDouble())));
   }
   return areas;
+}
+
+base::OnceCallback<void(base::Value)> OrNoneAfter(
+    base::TimeDelta patience,
+    base::OnceCallback<void(base::Value)> said) {
+  using Said = base::RefCountedData<base::OnceCallback<void(base::Value)>>;
+  base::RepeatingCallback<void(base::Value)> first = base::BindRepeating(
+      [](const scoped_refptr<Said>& said, base::Value value) {
+        if (said->data) {
+          std::move(said->data).Run(std::move(value));
+        }
+      },
+      base::MakeRefCounted<Said>(std::move(said)));
+  base::SequencedTaskRunner::GetCurrentDefault()->PostDelayedTask(
+      FROM_HERE, base::BindOnce(first, base::Value()), patience);
+  return first;
 }
 
 }  // namespace domicile

@@ -1,0 +1,65 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 19 Dec 2026 00:00:00 +0000
+Subject: [PATCH] domicile: import a client's dmabuf whose first plane has an
+ offset
+
+GbmDevice refused any handle whose first plane does not start at the
+top of its fd. A Wayland client may send one, such as a frame cut from a
+larger allocation, and the compositor offers it to the browser. The
+refusal cost the window its frame, and the browser's GPU channel with
+it.
+
+Every plane's offset is already handed to gbm_bo_import, which takes
+one, and the Vulkan and DRM importers read each plane's own. The check is
+now that the plane ends inside its memory.
+---
+ ui/gfx/linux/gbm_wrapper.cc | 20 ++++++++++++++++----
+ 1 file changed, 16 insertions(+), 4 deletions(-)
+
+diff --git a/ui/gfx/linux/gbm_wrapper.cc b/ui/gfx/linux/gbm_wrapper.cc
+index 473619b..1ecb81f 100644
+--- a/ui/gfx/linux/gbm_wrapper.cc
++++ b/ui/gfx/linux/gbm_wrapper.cc
+@@ -7,6 +7,7 @@
+ #include <drm_fourcc.h>
+ #include <gbm.h>
+ #include <sys/mman.h>
++#include <unistd.h>
+ 
+ #include <memory>
+ #include <optional>
+@@ -19,6 +20,7 @@
+ #include "base/logging.h"
+ #include "base/memory/raw_ptr.h"
+ #include "base/metrics/histogram_functions.h"
++#include "base/numerics/checked_math.h"
+ #include "base/numerics/safe_conversions.h"
+ #include "base/posix/eintr_wrapper.h"
+ #include "base/synchronization/lock.h"
+@@ -447,11 +449,21 @@ class Device final : public ui::GbmDevice {
+       LOG(ERROR) << "Importing handle with no planes";
+       return nullptr;
+     }
++    // Domicile's engine fork: a client's first plane may start partway into
++    // its memory, so check that it ends inside it.
+     if (handle.planes[0].offset != 0u) {
+-      LOG(ERROR) << "Unsupported handle: expected an offset of 0 for the first "
+-                    "plane; got "
+-                 << handle.planes[0].offset;
+-      return nullptr;
++      const gfx::NativePixmapPlane& plane = handle.planes[0];
++      const off_t memory = lseek(plane.fd.get(), 0, SEEK_END);
++      base::CheckedNumeric<uint64_t> end = plane.stride;
++      end *= size.height();
++      end += plane.offset;
++      if (memory < 0 || !end.IsValid() ||
++          end.ValueOrDie() > static_cast<uint64_t>(memory)) {
++        LOG(ERROR) << "Unsupported handle: its first plane starts at "
++                   << plane.offset << " and ends past its memory's " << memory
++                   << " bytes";
++        return nullptr;
++      }
+     }
+ 
+     int gbm_flags = 0;

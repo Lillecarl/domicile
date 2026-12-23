@@ -95,7 +95,7 @@ class DevServerURLLoader final : public network::mojom::URLLoader {
   void ReadMore();
   void OnRead(int result);
   // Hands the page `bytes` of the body, then reads on.
-  void WriteBody(std::string bytes);
+  void WriteBody(std::string_view bytes);
   void OnWroteBody(MojoResult result);
   // Ends the request with `error` and deletes this.
   void Complete(int error);
@@ -109,8 +109,7 @@ class DevServerURLLoader final : public network::mojom::URLLoader {
   scoped_refptr<net::DrainableIOBuffer> write_buffer_;
   scoped_refptr<net::IOBufferWithSize> read_buffer_;
 
-  // What arrived before the head ended, then the piece of the body being
-  // written to the page.
+  // What arrived before the head ended.
   std::string received_;
   std::unique_ptr<mojo::DataPipeProducer> producer_;
 
@@ -218,7 +217,7 @@ void DevServerURLLoader::OnRead(int result) {
   const std::string_view bytes(read_buffer_->data(),
                                static_cast<size_t>(result));
   if (producer_) {
-    WriteBody(std::string(bytes));
+    WriteBody(bytes);
     return;
   }
 
@@ -244,31 +243,30 @@ void DevServerURLLoader::OnRead(int result) {
     return;
   }
   producer_ = std::make_unique<mojo::DataPipeProducer>(std::move(producer));
-  std::string body = received_.substr((*parsed)->length);
+  const std::string body = received_.substr((*parsed)->length);
   received_.clear();
   client_->OnReceiveResponse(std::move((*parsed)->head), std::move(consumer),
                              std::nullopt);
-  WriteBody(std::move(body));
+  WriteBody(body);
 }
 
-void DevServerURLLoader::WriteBody(std::string bytes) {
+void DevServerURLLoader::WriteBody(std::string_view bytes) {
   if (bytes.empty()) {
     ReadMore();
     return;
   }
-  // Held until written, and nothing more is read until then, so a page that
-  // reads slowly slows the server rather than growing a buffer.
-  received_ = std::move(bytes);
+  // Nothing more is read until this is written, so a page that reads slowly
+  // slows the server rather than growing a buffer. Copied: another thread
+  // writes it, and may still be at it when the page's cancel deletes this.
   producer_->Write(
       std::make_unique<mojo::StringDataSource>(
-          received_, mojo::StringDataSource::AsyncWritingMode::
-                         STRING_STAYS_VALID_UNTIL_COMPLETION),
+          bytes, mojo::StringDataSource::AsyncWritingMode::
+                     STRING_MAY_BE_INVALIDATED_BEFORE_COMPLETION),
       base::BindOnce(&DevServerURLLoader::OnWroteBody,
                      weak_factory_.GetWeakPtr()));
 }
 
 void DevServerURLLoader::OnWroteBody(MojoResult result) {
-  received_.clear();
   if (result != MOJO_RESULT_OK) {
     // The page closed its end of the body: it wants no more.
     Complete(net::ERR_FAILED);

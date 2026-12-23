@@ -22,10 +22,12 @@
 #include "ui/events/platform/platform_event_dispatcher.h"
 #include "ui/events/platform/platform_event_observer.h"
 #include "ui/events/platform/platform_event_source.h"
+#include "ui/ozone/platform/drm/host/gpu_thread_observer.h"
 
 namespace ui {
 
 class DrmModeset;
+class GpuThreadAdapter;
 
 // Returns the console a `Ctrl+Alt+F<n>` press asks for, or nothing.
 //
@@ -44,6 +46,10 @@ std::optional<uint32_t> VtForChord(const KeyEvent& event);
 // it is rejected here rather than failing later in `SwitchTo`.
 std::optional<dbus::ObjectPath> SeatOfSession(dbus::MessageReader* reader);
 
+// Returns the session's `Active` from a `PropertiesChanged` signal, or nothing
+// when the signal does not carry its value.
+std::optional<bool> ActiveInChange(dbus::Signal* signal);
+
 // An input to the switch state machine.
 enum class VtEvent {
   // The session's `Active` went false. logind has already switched away, so
@@ -55,6 +61,8 @@ enum class VtEvent {
   kSessionActivated,
   // `NativeDisplayDelegate::TakeDisplayControl` answered.
   kTakeFinished,
+  // A GPU process is ready: the first, or one replacing a dead one.
+  kGpuProcessReady,
 };
 
 // Whether the switcher holds the display.
@@ -102,13 +110,16 @@ struct VtStep {
 // `Active` can flip twice before the delegate answers once, so each answer
 // is read against the current state. A take that finishes after the session
 // left drops the display again; a drop that finishes after it returned takes
-// it again.
+// it again. The delegate refuses a request made while another is pending, so
+// a refused take can come before the pending request's own answer.
 //
 // `succeeded` is read only for `kTakeFinished`. A failed drop changes
 // nothing, since logind switches regardless and the next take recovers.
 //
-// Only a successful take relights. A modeset from any other state would
-// commit over another console's frame.
+// A successful take relights, as does a new GPU process while the session is
+// in front: it knows no CRTC's mode, and the connectors read the same as
+// before. A modeset from any other state would commit over another console's
+// frame.
 VtStep StepVtSwitch(VtState state, VtEvent event, bool succeeded);
 
 // Keeps `Ctrl+Alt+F<n>` from every window, so a page or client never sees the
@@ -150,13 +161,14 @@ class DrmConsoleChordSink : public PlatformEventDispatcher {
 // logind drops and sets DRM master on the card itself (`DrmLogindSession`).
 // The display follows `Active`: the GPU process stops drawing when the
 // session leaves and draws again once master is back.
-class DrmVtSwitcher : public PlatformEventObserver {
+class DrmVtSwitcher : public PlatformEventObserver, public GpuThreadObserver {
  public:
-  // `events` and `modeset` must outlive this. `OzonePlatformDrm` creates both
-  // before this switcher.
+  // `events`, `modeset` and `gpu` must outlive this. `OzonePlatformDrm`
+  // creates them before this switcher.
   DrmVtSwitcher(std::unique_ptr<display::NativeDisplayDelegate> delegate,
                 PlatformEventSource* events,
-                DrmModeset* modeset);
+                DrmModeset* modeset,
+                GpuThreadAdapter* gpu);
 
   DrmVtSwitcher(const DrmVtSwitcher&) = delete;
   DrmVtSwitcher& operator=(const DrmVtSwitcher&) = delete;
@@ -167,6 +179,11 @@ class DrmVtSwitcher : public PlatformEventObserver {
   void WillProcessEvent(const PlatformEvent& event) override;
   void DidProcessEvent(const PlatformEvent& event) override;
 
+  // GpuThreadObserver:
+  void OnGpuProcessLaunched() override;
+  void OnGpuThreadReady() override;
+  void OnGpuThreadRetired() override;
+
  private:
   // Handles logind's `GetSessionByPID` reply.
   void OnSessionFound(dbus::Response* response);
@@ -175,14 +192,15 @@ class DrmVtSwitcher : public PlatformEventObserver {
   void OnSeatFound(dbus::Response* response);
   // Asks logind to switch to `console`.
   void SwitchTo(uint32_t console);
-  // Rereads `Active` on any change, since logind may report it in either the
-  // changed dictionary or the invalidated list.
+  // Takes `Active` from the signal, or reads it when the signal does not carry
+  // it.
   void OnPropertiesChanged(dbus::Signal* signal);
   void OnSubscribed(const std::string& interface,
                     const std::string& signal,
                     bool connected);
   void ReadActive();
   void OnActive(dbus::Response* response);
+  void ActiveIs(bool active);
 
   // Steps the state machine and performs the resulting action.
   void Handle(VtEvent event, bool succeeded);
@@ -192,6 +210,7 @@ class DrmVtSwitcher : public PlatformEventObserver {
   raw_ptr<PlatformEventSource> events_;
   DrmConsoleChordSink chord_sink_;
   const raw_ptr<DrmModeset> modeset_;  // Not owned; outlives this.
+  const raw_ptr<GpuThreadAdapter> gpu_;  // Not owned; outlives this.
   scoped_refptr<dbus::Bus> bus_;
   raw_ptr<dbus::ObjectProxy> session_ = nullptr;
   // Null until logind reports the seat, two round trips after construction.

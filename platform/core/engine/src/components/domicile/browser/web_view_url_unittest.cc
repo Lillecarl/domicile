@@ -49,6 +49,12 @@ TEST_F(WebViewUrlTest, NoAddressInsideADomicileOneMayBeShown) {
   EXPECT_TRUE(MayShowInWebView(GURL("view-source:https://example.com/"), kNoApp));
 }
 
+TEST_F(WebViewUrlTest, NoSourceOfASourceMayBeShown) {
+  // An extension's tabs.update can nest it without end.
+  EXPECT_FALSE(MayShowInWebView(
+      GURL("view-source:view-source:https://example.com/"), kNoApp));
+}
+
 TEST_F(WebViewUrlTest, AnAppsWindowMayShowItsApp) {
   // `run_app` pins the window it opens to the app. See
   // docs/architecture/APP-MODULES.md.

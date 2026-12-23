@@ -28,7 +28,13 @@ const char* TypeName(ExtensionMenuEntry::Type type) {
   }
 }
 
-base::ListValue AsList(const std::vector<ExtensionMenuEntry>& entries) {
+// How many submenus deep a menu is written. An extension may nest them
+// without end, and JSON may not; the app menus' limit too.
+constexpr int kDeepest = 16;
+
+// `entries`, which are `depth` submenus deep.
+base::ListValue AsList(const std::vector<ExtensionMenuEntry>& entries,
+                       int depth) {
   base::ListValue list;
   for (const ExtensionMenuEntry& entry : entries) {
     base::DictValue row;
@@ -42,7 +48,8 @@ base::ListValue AsList(const std::vector<ExtensionMenuEntry>& entries) {
       row.Set("icon", entry.icon);
     }
     if (entry.type == ExtensionMenuEntry::Type::kSubmenu) {
-      row.Set("submenu", AsList(entry.submenu));
+      row.Set("submenu", depth < kDeepest ? AsList(entry.submenu, depth + 1)
+                                          : base::ListValue());
     }
     list.Append(std::move(row));
   }
@@ -76,7 +83,7 @@ ExtensionCommands::~ExtensionCommands() = default;
 
 std::string ExtensionMenuAsJson(
     const std::vector<ExtensionMenuEntry>& entries) {
-  return Written(AsList(entries));
+  return Written(AsList(entries, 0));
 }
 
 std::string ExtensionCommandsAsJson(

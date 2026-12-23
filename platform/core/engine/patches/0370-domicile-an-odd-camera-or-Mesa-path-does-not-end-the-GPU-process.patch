@@ -1,0 +1,73 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 22 Dec 2026 00:00:00 +0000
+Subject: [PATCH] domicile: an odd camera or Mesa path does not end the GPU
+ process
+
+The camera's MJPEG path (0347) decodes at the size the JPEG names. A
+camera that sends an odd size reached a CHECK in the VA-API decoder. It
+now refuses the JPEG, and the capture decodes it on the CPU.
+
+GBM_BACKENDS_PATH and LIBGL_DRIVERS_PATH may name a directory that is
+relative or goes through `..`. BrokerFilePermission CHECKs that it is
+given neither, so no GPU process started. Such a directory is now
+skipped and logged. Its drivers are loaded before the sandbox all the
+same.
+---
+ content/common/gpu_pre_sandbox_hook_linux.cc | 12 ++++++++++++
+ media/gpu/vaapi/vaapi_jpeg_decoder.cc        | 12 +++++++++---
+ 2 files changed, 21 insertions(+), 3 deletions(-)
+
+diff --git a/content/common/gpu_pre_sandbox_hook_linux.cc b/content/common/gpu_pre_sandbox_hook_linux.cc
+index db56824..cedf46e 100644
+--- a/content/common/gpu_pre_sandbox_hook_linux.cc
++++ b/content/common/gpu_pre_sandbox_hook_linux.cc
+@@ -10,6 +10,7 @@
+ #include <stdlib.h>
+ #include <sys/stat.h>
+ 
++#include <algorithm>
+ #include <array>
+ #include <memory>
+ #include <sstream>
+@@ -567,6 +568,17 @@ void AddDomicileMesaGpuPermissions(
+   library_dirs.insert(library_dirs.end(), dirs.drivers.begin(),
+                       dirs.drivers.end());
+   for (const std::string& dir : library_dirs) {
++    // BrokerFilePermission crashes on a path that is relative or steps through
++    // `.` or `..`, and matches paths as strings, so such a directory cannot be
++    // granted. LoadDomicileMesaDrivers has already loaded its drivers.
++    const base::FilePath path(dir);
++    const std::vector<std::string> steps = path.GetComponents();
++    if (!path.IsAbsolute() || std::ranges::contains(steps, ".") ||
++        std::ranges::contains(steps, "..")) {
++      LOG(ERROR) << "domicile: the GPU sandbox cannot open Mesa's directory "
++                 << dir << ", because it is not a plain absolute path";
++      continue;
++    }
+     permissions->push_back(BrokerFilePermission::ReadOnlyRecursive(dir));
+   }
+ 
+diff --git a/media/gpu/vaapi/vaapi_jpeg_decoder.cc b/media/gpu/vaapi/vaapi_jpeg_decoder.cc
+index cb92f34..19c9a62 100644
+--- a/media/gpu/vaapi/vaapi_jpeg_decoder.cc
++++ b/media/gpu/vaapi/vaapi_jpeg_decoder.cc
+@@ -310,9 +310,15 @@ std::unique_ptr<ScopedVAImage> VaapiJpegDecoder::GetImage(
+   // disable support for odd dimensions since the VAImage path is only expected
+   // to be used in camera captures (and we don't expect JPEGs with odd
+   // dimensions in that path).
+-  CHECK((scoped_va_context_and_surface_->size().width() & 1) == 0 &&
+-        (scoped_va_context_and_surface_->size().height() & 1) == 0)
+-      << "Getting images with odd dimensions is not supported";
++  // DOMICILE: the camera chooses its JPEGs' size, so refuse an odd one rather
++  // than crash the GPU process. The capture then decodes it on the CPU.
++  const gfx::Size& size = scoped_va_context_and_surface_->size();
++  if (size.width() % 2 != 0 || size.height() % 2 != 0) {
++    VLOGF(1) << "Getting images with odd dimensions is not supported: "
++             << size.ToString();
++    *status = VaapiImageDecodeStatus::kUnsupportedImage;
++    return nullptr;
++  }
+   auto scoped_image = vaapi_wrapper_->CreateVaImage(
+       scoped_va_context_and_surface_->id(), image_format,
+       scoped_va_context_and_surface_->size());

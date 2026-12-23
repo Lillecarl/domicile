@@ -4,9 +4,9 @@
 #
 # Blink refuses fetch() on a scheme outside its Fetch API set before any loader
 # sees the request, so the splash's fetch("progress.json") failed and it never
-# left "Getting ready". Registering the scheme lets every page reach
-# `ShellURLLoaderFactory`, which every frame uses, so the factory must refuse
-# other origins.
+# left "Getting ready". Registering the scheme lets a domicile:// page reach
+# `ShellURLLoaderFactory`, so the factory must refuse other origins, and only a
+# domicile:// page may be given one.
 #
 # Reads `src/` and the patches, not a Chromium tree, so it runs in the shell
 # group. `guard-domicile-fetch.sh` checks the same on a built engine.
@@ -49,6 +49,14 @@ if grep -q 'MayReadFiles(request.mode, request.request_initiator' "$FACTORY"; th
 else
   fail "the factory serves the shell's and an app's files only to their origin" \
     "CreateLoaderAndStart does not call MayReadFiles, so any page fetch()es the shell's files"
+fi
+
+if in_patches "domicile::ShellURLLoaderFactory::CreateForPage(" &&
+  in_patches "request_initiator_origin->scheme() == domicile::kDomicileScheme"; then
+  ok "only a domicile:// page gets a factory, bound to its origin"
+else
+  fail "only a domicile:// page gets a factory, bound to its origin" \
+    "RegisterNonNetworkSubresourceURLLoaderFactories hands the factory to other pages, whose renderers can write any initiator"
 fi
 
 if grep -qx '  guard-domicile-fetch' "$ROOT/platform/core/engine/scripts/run-checks.sh"; then

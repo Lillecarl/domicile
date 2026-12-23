@@ -23,8 +23,8 @@ namespace domicile {
 // this writes the line around it.
 
 // The `system_request` line for the page's call `id`, or nothing when
-// `request` is not a JSON object with a string `call`, or `id` is above
-// 2^31 - 1.
+// `request` is not a JSON object with a string `call`, nests deeper than the
+// compositor reads, or `id` is above 2^31 - 1.
 std::optional<std::string> SystemRequestLine(uint32_t id,
                                              std::string_view request);
 
@@ -35,9 +35,9 @@ bool IsSystemAnswer(std::string_view type);
 // A page's temporary change to the desk's config, the line the compositor
 // takes: `request` itself when it is a JSON object whose `type` is
 // `set_config_override`, `reset_config_overrides` or
-// `which_config_overrides`, and nothing otherwise. The compositor checks the
-// rest and answers with a `config_overrides` line. See
-// docs/SETTINGS.md#temporary-changes.
+// `which_config_overrides` and it nests no deeper than the compositor reads,
+// and nothing otherwise. The compositor checks the rest and answers with a
+// `config_overrides` line. See docs/SETTINGS.md#temporary-changes.
 std::optional<std::string> ConfigChangeLine(std::string_view request);
 
 // Whether a compositor line of this `type` answers a ConfigChangeLine, and so

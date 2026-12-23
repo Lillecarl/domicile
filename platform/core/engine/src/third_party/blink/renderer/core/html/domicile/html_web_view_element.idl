@@ -25,7 +25,7 @@
 
   // The pages either side of the current one, for a back or forward menu
   // like Chrome's. Rejects with InvalidStateError before the element has a
-  // page.
+  // page, and when the page went first.
   [CallWith=ScriptState, RaisesException]
   Promise<DomicileHistory> history();
 
@@ -177,7 +177,8 @@
 
   // Stores `setting` ("ask", "allow" or "block") for `permission` on the
   // page's site. Throws TypeError for an unknown permission or setting, and
-  // InvalidStateError when `sitePermissions()` is empty.
+  // InvalidStateError when `sitePermissions()` is empty or the element has no
+  // page.
   [RaisesException] undefined setSitePermission(DOMString permission,
                                                 DOMString setting);
 
@@ -201,7 +202,7 @@
   // over its site's. `mode` is "standard", "strict" or "off", or null to go
   // back to the site's or the profile's. Applies from the next request, so
   // reload to see it. Throws TypeError for an unknown mode or scope, and
-  // InvalidStateError when `privacySite` is empty.
+  // InvalidStateError when `privacySite` is empty or the element has no page.
   [RaisesException] undefined setBlockAdsAndTrackers(DOMString? mode,
                                                      DOMString scope);
 
@@ -217,7 +218,7 @@
   // As setBlockAdsAndTrackers, for one of privacyProtections(): `on` true or
   // false, or null to go back to the site's or the profile's. Throws
   // TypeError for an unknown protection or scope, and InvalidStateError when
-  // `privacySite` is empty.
+  // `privacySite` is empty or the element has no page.
   [RaisesException] undefined setPrivacyProtection(DOMString protection,
                                                    boolean? on,
                                                    DOMString scope);
@@ -236,14 +237,16 @@
 
   // The cameras and microphones, each most preferred first: a page that names
   // no device gets the first. The preference is the profile's, not the
-  // site's. Rejects with InvalidStateError before the element has a page.
+  // site's. Rejects with InvalidStateError before the element has a page, and
+  // when the page went first.
   [CallWith=ScriptState, RaisesException]
   Promise<DomicileMediaDevices> mediaDevices();
 
   // Gives the device `id` to pages that ask for a `kind` ("camera" or
   // "microphone") without naming one. Rejects with TypeError for another
   // kind, NotFoundError when no connected device of that kind has the id, and
-  // InvalidStateError before the element has a page.
+  // InvalidStateError before the element has a page, and when the page went
+  // first.
   [CallWith=ScriptState, RaisesException]
   Promise<undefined> setMediaDevice(DOMString kind, DOMString id);
 

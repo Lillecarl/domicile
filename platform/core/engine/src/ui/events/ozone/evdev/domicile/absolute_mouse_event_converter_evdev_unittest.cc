@@ -242,6 +242,20 @@ TEST_F(AbsoluteMouseConverterTest, EveryButtonIsAMouseButton) {
             EventPointerType::kMouse);
 }
 
+// Disabled, as when it is unplugged, it reads nothing more, so what is held is
+// let go. What was let go already is not let go twice.
+TEST_F(AbsoluteMouseConverterTest, DisablingLetsGoOfAHeldButton) {
+  converter_.SetEnabled(true);
+  Process({Event(EV_KEY, BTN_LEFT, 1), Event(EV_KEY, BTN_RIGHT, 1), Sync(),
+           Event(EV_KEY, BTN_RIGHT, 0), Sync()});
+  dispatcher_.buttons.clear();
+
+  converter_.SetEnabled(false);
+  ASSERT_EQ(dispatcher_.buttons.size(), 1u);
+  EXPECT_EQ(dispatcher_.buttons[0].button, static_cast<unsigned>(BTN_LEFT));
+  EXPECT_FALSE(dispatcher_.buttons[0].down);
+}
+
 // A device may report the position and the press in one frame. The pointer
 // moves there first, so the press lands where it was made.
 TEST_F(AbsoluteMouseConverterTest, APressInTheFrameOfAMoveLandsAtTheMove) {

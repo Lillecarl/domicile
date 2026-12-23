@@ -87,6 +87,11 @@ base::DictValue ExtensionSettingsValue(const ExtensionSettingsMap& settings);
 // and the Settings app check the same rule.
 std::optional<std::string> SitePattern(std::string_view site);
 
+// Those of `sites` that SitePattern takes. Chrome can hold a grant it can't
+// name, such as one for `[::1]` or a file.
+std::vector<std::string> SitesWithPatterns(
+    const std::vector<std::string>& sites);
+
 // What to set so a profile holds `wanted`, the config's settings, when it
 // held `previous`: every setting in `wanted`, plus Chrome's default for each
 // one `previous` named and `wanted` no longer does. A setting the config

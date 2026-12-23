@@ -83,8 +83,8 @@ evdev ──▶ EventFactoryEvdev ──▶ TouchEdgeSwipes ──▶ EdgeSwipe 
 - **A finger the shell did not take is replayed whole.** The page sees the
   same press and moves it would have, only late, so a scroll that starts at
   the edge still scrolls.
-- **One gesture at a time.** `DeskGestures` follows one owner, so an edge
-  swipe during a touchpad gesture cuts in on it.
+- **One gesture at a time.** `DeskGestures` follows one owner. The gesture that
+  begins second cuts in, and the first ends canceled.
 
 Two-finger scrolling already reaches clients as finger `wl_pointer.axis` with
 axis stops (patch `0174`), which is what Chrome's history swipe reads.

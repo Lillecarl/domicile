@@ -21,7 +21,11 @@
 #
 #   the shell page ran            or nothing was set up
 #   the page loaded               a window was opened and navigated
-#   the shell moved the box       every move ran, then the shell settled
+#   the shell moved the box       every move ran, then the shell settled. A
+#                                 nextMatchCount() asked before each move must
+#                                 reject, and a <webview> out of the document
+#                                 must refuse a setting, or the shell goes no
+#                                 further
 #   attached after every move     the browser attached the window once at
 #                                 first and once per move
 #   visible at the end            the page's last state is `visible`
@@ -184,9 +188,11 @@ did not load, or it threw, and the engine log has its console"
 ('opened browser window' in the log) or the list never reached the shell"
   ;;
 "moved 1 1 0 "* | "still 1 1 0 "*)
-  FAILURE="the shell never finished its moves, because its <webview> never \
-reported a page: the window was not attached at first (AttachToElement, \
-AttachWindowTo, ReportEverything)"
+  FAILURE="the shell never finished its moves. Its <webview> never reported \
+a page, so the window was not attached at first (AttachToElement, \
+AttachWindowTo, ReportEverything), or a nextMatchCount() asked before a move \
+never rejected (RejectUnanswered in html_web_view_element.cc), or a setting on the removed \
+<webview> did not throw"
   ;;
 "moved 1 1 1 0 "*)
   FAILURE="A MOVED <webview> NEVER GOT ITS WINDOW BACK: the browser did not \

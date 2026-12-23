@@ -4,6 +4,7 @@
 #include "components/domicile/browser/extension_menu.h"
 
 #include <optional>
+#include <utility>
 #include <vector>
 
 #include "base/json/json_reader.h"
@@ -49,6 +50,28 @@ TEST(ExtensionMenuTest, AnEntryCarriesItsStateAndOnlyASubmenuHasEntries) {
                  "enabled": true, "visible": true, "checked": true}
               ]
             }])"));
+}
+
+// JSON nests only so deep, and an extension's submenus without end.
+TEST(ExtensionMenuTest, ASubmenuPastTheSixteenthIsEmpty) {
+  ExtensionMenuEntry entry;
+  entry.type = Type::kSubmenu;
+  for (int depth = 0; depth < 100; ++depth) {
+    ExtensionMenuEntry outer;
+    outer.type = Type::kSubmenu;
+    outer.submenu.push_back(std::move(entry));
+    entry = std::move(outer);
+  }
+
+  const base::Value menu = base::test::ParseJson(ExtensionMenuAsJson({entry}));
+  int submenus = 0;
+  const base::ListValue* entries = &menu.GetList();
+  while (!entries->empty()) {
+    entries = (*entries)[0].GetDict().FindList("submenu");
+    ASSERT_TRUE(entries);
+    ++submenus;
+  }
+  EXPECT_EQ(submenus, 17);
 }
 
 TEST(ExtensionMenuTest, ACommandWithNoKeysSaysNone) {

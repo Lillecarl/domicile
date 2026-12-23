@@ -55,6 +55,7 @@
 #include "components/domicile/browser/context_menu.h"
 #include "components/domicile/browser/notification_window.h"
 #include "components/domicile/browser/private_areas.h"
+#include "components/domicile/browser/take_matching.h"
 #include "components/domicile/browser/web_view_guest.h"
 #include "components/domicile/browser/web_view_partition.h"
 #include "components/domicile/common/domicile_scheme.h"
@@ -1611,19 +1612,27 @@ class DeskWindows final : public base::SupportsUserData::Data,
     if (profile != profile_.get()) {
       // Only that profile's windows, which would otherwise outlive it.
       page_profiles_.RemoveObservation(profile);
-      std::erase_if(windows_, [profile](const Window& window) {
-        return window.guest->contents().GetBrowserContext() == profile;
-      });
-      std::erase_if(closing_, [profile](const Closing& closing) {
-        return closing.guest->contents().GetBrowserContext() == profile;
-      });
+      {
+        // Out of the lists first, as in Reap: a page's end lists the windows
+        // again, or closes one.
+        const std::vector<Window> windows =
+            TakeMatching(windows_, [profile](const Window& window) {
+              return window.guest->contents().GetBrowserContext() == profile;
+            });
+        const std::vector<Closing> closing =
+            TakeMatching(closing_, [profile](const Closing& closing) {
+              return closing.guest->contents().GetBrowserContext() == profile;
+            });
+      }
       Changed();
       return;
     }
     profile_observation_.Reset();
     page_profiles_.RemoveAllObservations();
-    windows_.clear();
-    closing_.clear();
+    {
+      const std::vector<Window> windows = std::exchange(windows_, {});
+      const std::vector<Closing> closing = std::exchange(closing_, {});
+    }
     ListBrowserWindows(this, {});
   }
 
@@ -1909,11 +1918,22 @@ class BrowserWindowsService final
                mojom::AppReuse reuse,
                const std::string& profile) override {
     // No profile is the one its site opens in, as for Open.
-    windows_->OpenApp(
-        url, app_id, reuse,
-        profile.empty()
-            ? ProfileForUrl(BrowserProfileRegistry::Get().profiles(), url)
-            : profile);
+    BrowserProfileRegistry& registry = BrowserProfileRegistry::Get();
+    const std::string id =
+        profile.empty() ? ProfileForUrl(registry.profiles(), url) : profile;
+    registry.WhenLoaded(
+        *Profile::FromBrowserContext(render_frame_host().GetBrowserContext())
+             ->GetOriginalProfile(),
+        id,
+        base::BindOnce(&BrowserWindowsService::OpenAppLoaded,
+                       weak_factory_.GetWeakPtr(), url, app_id, reuse, id));
+  }
+
+  void OpenAppLoaded(const GURL& url,
+                     const std::string& app_id,
+                     mojom::AppReuse reuse,
+                     const std::string& profile) {
+    windows_->OpenApp(url, app_id, reuse, profile);
   }
 
   void CountMatches(const std::string& id,
@@ -2185,6 +2205,22 @@ void StartBrowserWindows() {
   WebViewGuest::SetBrowserWindowHost(host.get());
   SetBrowserWindowCaptureTargetFinder(base::BindRepeating(&CaptureTargetOf));
   SetNotificationWindowFinder(base::BindRepeating(&NotificationWindowOf));
+}
+
+void WhenBrowserWindowCanOpen(const GURL& url,
+                              const std::string& profile,
+                              base::OnceClosure ready) {
+  content::WebContents* shell = ShellContentsIn(nullptr);
+  if (shell == nullptr) {
+    std::move(ready).Run();
+    return;
+  }
+  BrowserProfileRegistry& registry = BrowserProfileRegistry::Get();
+  registry.WhenLoaded(
+      *Profile::FromBrowserContext(shell->GetBrowserContext())
+           ->GetOriginalProfile(),
+      profile.empty() ? ProfileForUrl(registry.profiles(), url) : profile,
+      std::move(ready));
 }
 
 std::optional<std::string> OpenBrowserWindow(const GURL& url,
@@ -2554,6 +2590,9 @@ namespace {
 constexpr int32_t kChromeInternalWorld =
     content::ISOLATED_WORLD_ID_CONTENT_END + 1;
 
+// How long the shell's page has to say what it marks private.
+constexpr base::TimeDelta kPrivateAreasPatience = base::Seconds(10);
+
 }  // namespace
 
 void FindShellPrivateAreas(
@@ -2593,29 +2632,30 @@ void FindShellPrivateAreas(
   VLOG(1) << "domicile: " << areas.size()
           << " widgets of private pages are drawn; asking the shell what "
              "else it marks private";
-  // A shell page that goes before it answers leaves nothing to answer for:
-  // refused, so a screenshot that asked is not taken.
+  // A shell page that goes before it answers, or hangs, is refused, so a
+  // screenshot that asked is not taken.
+  base::OnceCallback<void(base::Value)> answer = base::BindOnce(
+      [](std::vector<gfx::Rect> areas,
+         base::OnceCallback<void(
+             base::expected<std::vector<gfx::Rect>, std::string>)> found,
+         base::Value said) {
+        base::expected<std::vector<gfx::Rect>, std::string> marked =
+            MarkedPrivateAreas(said);
+        if (!marked.has_value()) {
+          LOG(WARNING) << "domicile: " << marked.error();
+          std::move(found).Run(base::unexpected(marked.error()));
+          return;
+        }
+        VLOG(1) << "domicile: the shell marks " << marked->size()
+                << " areas private";
+        areas.insert(areas.end(), marked->begin(), marked->end());
+        std::move(found).Run(std::move(areas));
+      },
+      std::move(areas), std::move(found));
   shell->GetPrimaryMainFrame()->ExecuteJavaScriptInIsolatedWorld(
       kMarkedPrivateScript,
       mojo::WrapCallbackWithDefaultInvokeIfNotRun(
-          base::BindOnce(
-              [](std::vector<gfx::Rect> areas,
-                 base::OnceCallback<void(base::expected<std::vector<gfx::Rect>,
-                                                        std::string>)> found,
-                 base::Value said) {
-                base::expected<std::vector<gfx::Rect>, std::string> marked =
-                    MarkedPrivateAreas(said);
-                if (!marked.has_value()) {
-                  LOG(WARNING) << "domicile: " << marked.error();
-                  std::move(found).Run(base::unexpected(marked.error()));
-                  return;
-                }
-                VLOG(1) << "domicile: the shell marks " << marked->size()
-                        << " areas private";
-                areas.insert(areas.end(), marked->begin(), marked->end());
-                std::move(found).Run(std::move(areas));
-              },
-              std::move(areas), std::move(found)),
+          OrNoneAfter(kPrivateAreasPatience, std::move(answer)),
           base::Value()),
       kChromeInternalWorld);
 }

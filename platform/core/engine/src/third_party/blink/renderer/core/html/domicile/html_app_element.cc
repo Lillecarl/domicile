@@ -161,6 +161,16 @@ void HTMLAppElement::ParseAttribute(
     CancelTouches();
     // Re-embed into the existing layer so the element keeps its box and its
     // place in the layer tree.
+    if (embed_in_flight_ && params.old_value != params.new_value) {
+      // The browser may hold the old window's embed for good, as that window
+      // may never connect. A new pipe drops it and has heard no report.
+      external_surface_embedder_.reset();
+      embed_in_flight_ = false;
+      shown_reported_ = true;
+      Embed();
+      ScheduleShownReport();
+      return;
+    }
     Embed();
     return;
   }
@@ -345,7 +355,7 @@ void HTMLAppElement::OnEmbedded(
   }
   embedded_app_id_ = surface_id ? app_id : g_null_atom;
   if (embed_stale_) {
-    // app-id or the box changed while the request was in flight.
+    // The box changed while the request was in flight.
     Embed();
   }
 }

@@ -1,0 +1,126 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 22 Dec 2026 00:00:00 +0000
+Subject: [PATCH] domicile: a nested desktop holds one shortcuts inhibitor a
+ window
+
+A nested desktop's windows each hold a shortcuts inhibitor while they
+are mapped (0038). `navigator.keyboard.lock()` in a fullscreen page made
+a second for the same surface and seat, a protocol error the host
+compositor ends the connection for. The lock now adds none there: the
+window's own already does what it asks for.
+---
+ .../platform/wayland/common/wayland_switches.cc   | 11 +++++++++++
+ .../platform/wayland/common/wayland_switches.h    |  2 ++
+ .../platform/wayland/host/wayland_keyboard.cc     | 10 ++++++++++
+ .../wayland/host/wayland_toplevel_window.cc       | 15 ++-------------
+ 4 files changed, 25 insertions(+), 13 deletions(-)
+
+diff --git a/ui/ozone/platform/wayland/common/wayland_switches.cc b/ui/ozone/platform/wayland/common/wayland_switches.cc
+index b8d58ac..c79e729 100644
+--- a/ui/ozone/platform/wayland/common/wayland_switches.cc
++++ b/ui/ozone/platform/wayland/common/wayland_switches.cc
+@@ -21,4 +21,15 @@ const char kWaylandTextInputVersion[] = "wayland-text-input-version";
+ // See https://crbug.com/1220274
+ const char kUseWaylandExplicitGrab[] = "use-wayland-explicit-grab";
+ 
++// Domicile: the launcher passes this when, and only when, this engine is a
++// window inside somebody else's Wayland session; see
++// platform/core/launch/src/spawn.rs for why the decision is made out there
++// rather than inferred from the ozone platform in here.
++//
++// Spelled again rather than shared with the fork's other switches in
++// components/domicile/common/domicile_scheme.h: //components sits on top of
++// //ui, so an ozone platform that included that header would invert the
++// dependency. One more string literal is the cheaper of the two prices.
++const char kDomicileInhibitHostShortcuts[] = "domicile-inhibit-host-shortcuts";
++
+ }  // namespace switches
+diff --git a/ui/ozone/platform/wayland/common/wayland_switches.h b/ui/ozone/platform/wayland/common/wayland_switches.h
+index 3c5668d..2aeace6 100644
+--- a/ui/ozone/platform/wayland/common/wayland_switches.h
++++ b/ui/ozone/platform/wayland/common/wayland_switches.h
+@@ -15,6 +15,8 @@ extern const char kWaylandTextInputVersion[];
+ 
+ extern const char kUseWaylandExplicitGrab[];
+ 
++extern const char kDomicileInhibitHostShortcuts[];
++
+ }  // namespace switches
+ 
+ #endif  // UI_OZONE_PLATFORM_WAYLAND_COMMON_WAYLAND_SWITCHES_H_
+diff --git a/ui/ozone/platform/wayland/host/wayland_keyboard.cc b/ui/ozone/platform/wayland/host/wayland_keyboard.cc
+index 56c122b..767468a 100644
+--- a/ui/ozone/platform/wayland/host/wayland_keyboard.cc
++++ b/ui/ozone/platform/wayland/host/wayland_keyboard.cc
+@@ -14,6 +14,7 @@
+ #include <string_view>
+ #include <utility>
+ 
++#include "base/command_line.h"
+ #include "base/compiler_specific.h"
+ #include "base/containers/span.h"
+ #include "base/files/scoped_file.h"
+@@ -34,6 +35,7 @@
+ #include "ui/events/ozone/layout/keyboard_layout_engine.h"
+ #include "ui/events/ozone/layout/keyboard_layout_engine_manager.h"
+ #include "ui/events/types/event_type.h"
++#include "ui/ozone/platform/wayland/common/wayland_switches.h"
+ #include "ui/ozone/platform/wayland/common/wayland_util.h"
+ #include "ui/ozone/platform/wayland/host/wayland_connection.h"
+ #include "ui/ozone/platform/wayland/host/wayland_seat.h"
+@@ -232,6 +234,14 @@ std::unique_ptr<PlatformKeyboardHook> WaylandKeyboard::CreateKeyboardHook(
+     // [1] https://gitlab.freedesktop.org/wayland/wayland-protocols/-/issues/131
+     return nullptr;
+   }
++  // Domicile: each toplevel already holds an inhibitor for as long as it is
++  // mapped (WaylandToplevelWindow::InhibitHostKeyboardShortcuts), and a second
++  // for the same surface and seat is a protocol error that ends the connection.
++  if (base::CommandLine::ForCurrentProcess()->HasSwitch(
++          switches::kDomicileInhibitHostShortcuts)) {
++    return std::make_unique<WaylandKeyboardHook>(
++        wl::Object<zwp_keyboard_shortcuts_inhibitor_v1>());
++  }
+   return std::make_unique<WaylandKeyboardHook>(
+       CreateShortcutsInhibitor(window));
+ }
+diff --git a/ui/ozone/platform/wayland/host/wayland_toplevel_window.cc b/ui/ozone/platform/wayland/host/wayland_toplevel_window.cc
+index 06f01ef..bc983b5 100644
+--- a/ui/ozone/platform/wayland/host/wayland_toplevel_window.cc
++++ b/ui/ozone/platform/wayland/host/wayland_toplevel_window.cc
+@@ -27,6 +27,7 @@
+ #include "ui/gfx/geometry/insets.h"
+ #include "ui/gfx/geometry/rect.h"
+ #include "ui/ozone/common/features.h"
++#include "ui/ozone/platform/wayland/common/wayland_switches.h"
+ #include "ui/ozone/platform/wayland/host/dump_util.h"
+ #include "ui/ozone/platform/wayland/host/gtk_shell1.h"
+ #include "ui/ozone/platform/wayland/host/org_kde_kwin_appmenu.h"
+@@ -57,18 +58,6 @@ namespace ui {
+ 
+ namespace {
+ 
+-// Domicile: the launcher passes this when, and only when, this engine is a
+-// window inside somebody else's Wayland session; see
+-// platform/core/launch/src/spawn.rs for why the decision is made out there
+-// rather than inferred from the ozone platform in here.
+-//
+-// Spelled again rather than shared with the fork's other switches in
+-// components/domicile/common/domicile_scheme.h: //components sits on top of
+-// //ui, so an ozone platform that included that header would invert the
+-// dependency. One more string literal is the cheaper of the two prices.
+-constexpr char kInhibitHostShortcutsSwitch[] =
+-    "domicile-inhibit-host-shortcuts";
+-
+ bool ShouldSetBounds(PlatformWindowState state) {
+   return state == PlatformWindowState::kNormal;
+ }
+@@ -1713,7 +1702,7 @@ void WaylandToplevelWindow::SetUpShellIntegration() {
+ // never defined or called anywhere in the tree.)
+ void WaylandToplevelWindow::InhibitHostKeyboardShortcuts() {
+   if (!base::CommandLine::ForCurrentProcess()->HasSwitch(
+-          kInhibitHostShortcutsSwitch)) {
++          switches::kDomicileInhibitHostShortcuts)) {
+     return;
+   }
+ 

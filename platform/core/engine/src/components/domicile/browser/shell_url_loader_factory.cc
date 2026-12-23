@@ -3,6 +3,7 @@
 
 #include "components/domicile/browser/shell_url_loader_factory.h"
 
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -376,10 +377,12 @@ ShellURLLoaderFactory::ShellURLLoaderFactory(
     mojo::PendingReceiver<network::mojom::URLLoaderFactory> factory_receiver,
     const base::FilePath& shell_root,
     const base::FilePath& home,
+    const std::optional<url::Origin>& page,
     base::SelfDeletingPassKey key)
     : network::SelfDeletingURLLoaderFactory(std::move(factory_receiver), key),
       shell_root_(shell_root),
-      home_(home) {}
+      home_(home),
+      page_(page) {}
 
 ShellURLLoaderFactory::~ShellURLLoaderFactory() = default;
 
@@ -392,9 +395,19 @@ void ShellURLLoaderFactory::CreateLoaderAndStart(
     const net::MutableNetworkTrafficAnnotationTag& traffic_annotation) {
   const std::string host(request.url.host());
   const bool home = host == kDomicileHomeHost;
-  // Home has its own rule, MayReadHome, below.
-  if (!home && !MayReadFiles(request.mode, request.request_initiator,
-                             request.url)) {
+  bool allowed;
+  if (home) {
+    allowed = MayReadHome(page_ ? page_ : request.request_initiator,
+                          DeskLock::IsLocked());
+  } else if (page_) {
+    // A page's navigations do not come here, so a request that says it is one
+    // is no exception.
+    allowed = page_->IsSameOriginWith(request.url);
+  } else {
+    allowed =
+        MayReadFiles(request.mode, request.request_initiator, request.url);
+  }
+  if (!allowed) {
     mojo::Remote<network::mojom::URLLoaderClient>(std::move(client))
         ->OnComplete(
             network::URLLoaderCompletionStatus(net::ERR_ACCESS_DENIED));
@@ -425,10 +438,9 @@ void ShellURLLoaderFactory::CreateLoaderAndStart(
   }
 
   base::FilePath path;
-  const bool resolved =
-      home ? MayReadHome(request.request_initiator, DeskLock::IsLocked()) &&
-                 ResolveHomePath(home_, request.url, &path)
-           : ResolveShellPath(shell_root_, request.url, &path);
+  const bool resolved = home
+                            ? ResolveHomePath(home_, request.url, &path)
+                            : ResolveShellPath(shell_root_, request.url, &path);
   if (!resolved) {
     mojo::Remote<network::mojom::URLLoaderClient> client_remote(
         std::move(client));
@@ -448,7 +460,18 @@ ShellURLLoaderFactory::Create(const base::FilePath& shell_root) {
   mojo::PendingRemote<network::mojom::URLLoaderFactory> pending_remote;
   base::MakeSelfDeleting<ShellURLLoaderFactory>(
       pending_remote.InitWithNewPipeAndPassReceiver(), shell_root,
-      base::GetHomeDir());
+      base::GetHomeDir(), /*page=*/std::nullopt);
+  return pending_remote;
+}
+
+// static
+mojo::PendingRemote<network::mojom::URLLoaderFactory>
+ShellURLLoaderFactory::CreateForPage(const base::FilePath& shell_root,
+                                     const url::Origin& page) {
+  mojo::PendingRemote<network::mojom::URLLoaderFactory> pending_remote;
+  base::MakeSelfDeleting<ShellURLLoaderFactory>(
+      pending_remote.InitWithNewPipeAndPassReceiver(), shell_root,
+      base::GetHomeDir(), page);
   return pending_remote;
 }
 

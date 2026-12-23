@@ -7,6 +7,8 @@
                  `loaded as=sentinel`.
   /launched      the page the shell opens itself with openAppWindow. Reports
                  `loaded as=launched`.
+  /private       the page opened in the private profile. Reports
+                 `loaded as=private`.
   /report?line=  prints `GUARD <line>` to stdout, which the guard reads. The
                  guard's extension reports the history here too.
 
@@ -19,7 +21,7 @@ import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-PAGES = ("/subject", "/sentinel", "/launched")
+PAGES = ("/subject", "/sentinel", "/launched", "/private")
 REPORT = "/report"
 
 PAGE = """<!doctype html>
@@ -49,7 +51,7 @@ class Pages(BaseHTTPRequestHandler):
         elif url.path in PAGES:
             body = PAGE % {"name": url.path[1:]}
         else:
-            self.send_error(404, "this server has four paths and that is none of them")
+            self.send_error(404, "this server has five paths and that is none of them")
             return
 
         encoded = body.encode("utf-8")

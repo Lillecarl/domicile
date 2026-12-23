@@ -111,5 +111,41 @@ TEST_F(DomicileMonitorTwinActivationTest,
   }
 }
 
+// A page that animates from half scale to full, seen on a monitor half as
+// dense, draws that monitor from the scale the active tree still draws the page
+// at. That one tiling is both the page's and a monitor's, and a tile offered
+// for each would be rastered twice, which crashes the renderer.
+TEST_F(DomicileMonitorTwinActivationTest, ThePagesOwnTilingIsOfferedOnce) {
+  const gfx::Size bounds(1000, 1000);
+  scoped_refptr<FakeRasterSource> source =
+      FakeRasterSource::CreateFilled(bounds);
+  SetupTrees(source, source);
+
+  active_layer()->HighResTiling()->set_resolution(NON_IDEAL_RESOLUTION);
+  PictureLayerTiling* active_page = AddHalfScaleTiling(active_layer());
+  active_page->set_resolution(HIGH_RESOLUTION);
+  PictureLayerTiling* monitor = AddHalfScaleTiling(pending_layer());
+  monitor->SetDomicileDisplay(0.5f, std::nullopt);
+  Prioritize(active_layer(), bounds);
+  Prioritize(pending_layer(), bounds);
+  ASSERT_FALSE(active_page->AllTilesForTesting().empty());
+
+  std::set<const Tile*> offered;
+  for (std::unique_ptr<TilingSetRasterQueueAll> queue =
+           TilingSetRasterQueueAll::Create(
+               active_layer()->picture_layer_tiling_set(), true);
+       queue && !queue->IsEmpty(); queue->Pop()) {
+    const Tile* tile = queue->Top().tile();
+    EXPECT_TRUE(offered.insert(tile).second)
+        << "tile " << tile->id() << " at " << tile->content_rect().ToString()
+        << " is offered twice";
+  }
+  for (const Tile* tile : active_page->AllTilesForTesting()) {
+    EXPECT_TRUE(offered.contains(tile))
+        << "tile " << tile->id() << " at " << tile->content_rect().ToString()
+        << " is never offered";
+  }
+}
+
 }  // namespace
 }  // namespace cc

@@ -9,9 +9,11 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "base/check.h"
+#include "base/json/json_reader.h"
 #include "base/json/json_writer.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
@@ -115,6 +117,21 @@ Method Of(electron_wire::RequestPageCallPrinters) {
 }
 
 Method Of(electron_wire::RequestPageCallDevtools line) {
+  // In Electron the browser is the app. Here it is the desktop, which these
+  // could close, crash or change for every window.
+  if (line.devtools_method.starts_with("Browser.") &&
+      line.devtools_method != "Browser.getVersion") {
+    return base::unexpected(base::StrCat(
+        {line.devtools_method, " would act on the desktop, not the app"}));
+  }
+  // A method names a target the client attached to by `session_id`, rather than
+  // go to it in a message these carry.
+  if (line.devtools_method == "Target.sendMessageToTarget" ||
+      line.devtools_method == "Target.exposeDevToolsProtocol") {
+    return base::unexpected(base::StrCat(
+        {line.devtools_method,
+         " is not supported; attach with \"flatten\" and pass a session id"}));
+  }
   return ElectronDevToolsMethod{
       .method = std::move(line.devtools_method),
       .params = std::move(line.params),
@@ -128,6 +145,21 @@ Method Of(electron_wire::RequestPageCallDebuggerAttach) {
 
 Method Of(electron_wire::RequestPageCallDebuggerDetach) {
   return ElectronDetachDebugger{};
+}
+
+// The number of the method `json`, a DevTools message, answers, read from its
+// start, where DevTools writes it; none for an event.
+std::optional<int> AnsweredId(std::string_view json) {
+  constexpr std::string_view kStart = R"({"id":)";
+  if (!json.starts_with(kStart)) {
+    return std::nullopt;
+  }
+  json.remove_prefix(kStart.size());
+  int id = 0;
+  if (!base::StringToInt(json.substr(0, json.find(',')), &id)) {
+    return std::nullopt;
+  }
+  return id;
 }
 
 std::string Line(base::DictValue event) {
@@ -165,6 +197,45 @@ std::string ElectronPageResult(
   event.result.reset();
   event.error = "the result can't be carried to the app";
   return Line(electron_wire::WriteLine(event));
+}
+
+std::optional<std::variant<ElectronDevToolsAnswer, ElectronDevToolsMessage>>
+ElectronDevToolsSaid(std::string_view json, bool debugger) {
+  std::optional<base::DictValue> parsed = base::JSONReader::ReadDict(
+      json, base::JSON_PARSE_RFC | base::JSON_REPLACE_INVALID_CHARACTERS);
+  if (!parsed.has_value()) {
+    const std::optional<int> id = AnsweredId(json);
+    if (!id.has_value()) {
+      return std::nullopt;
+    }
+    return ElectronDevToolsAnswer{
+        .id = *id,
+        .result = base::unexpected("the DevTools answer nests too deep")};
+  }
+  if (const std::optional<int> id = parsed->FindInt("id")) {
+    if (const base::DictValue* error = parsed->FindDict("error")) {
+      const std::string* why = error->FindString("message");
+      return ElectronDevToolsAnswer{
+          .id = *id,
+          .result = base::unexpected(
+              why ? *why : std::string("the DevTools method failed"))};
+    }
+    base::DictValue* result = parsed->FindDict("result");
+    return ElectronDevToolsAnswer{
+        .id = *id,
+        .result = base::Value(result ? std::move(*result) : base::DictValue())};
+  }
+  // An event, which DevTools always names; one with no parameters may leave
+  // them out.
+  std::string* method = parsed->FindString("method");
+  base::DictValue* params = parsed->FindDict("params");
+  const std::string* session = parsed->FindString("sessionId");
+  CHECK(method != nullptr) << "DevTools sent an event with no method";
+  return ElectronDevToolsMessage{
+      .method = std::move(*method),
+      .params = params ? std::move(*params) : base::DictValue(),
+      .debugger = debugger,
+      .session_id = session ? *session : std::string()};
 }
 
 std::string ElectronDevToolsEvent(int window, ElectronDevToolsMessage event) {

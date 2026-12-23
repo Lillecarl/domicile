@@ -12,7 +12,9 @@
 //   GUARD shell-loaded   this module ran
 //   GUARD attached       the <webview> says which page it shows, so the window
 //                        is attached
-//   GUARD moved          the box moved
+//   GUARD moved          the box moved, and a nextMatchCount() asked before the
+//                        move rejected, as its page's pipe went, and the
+//                        <webview> refused a setting while out of the document
 //   GUARD settled        `?settle=` ms after the last move, or after attached
 //                        with no moves
 //
@@ -62,19 +64,53 @@ export const HostShell = (_root, desktop) => {
   box.style.inset = "0";
   document.body.append(box);
 
+  // A view out of the document has no page, so it must refuse the setting; the
+  // page's site is still on the element.
+  const refusesASetting = (view) => {
+    try {
+      view.setBlockAdsAndTrackers("off", "window");
+    } catch (error) {
+      if (error.name === "InvalidStateError") {
+        return;
+      } else {
+        throw error;
+      }
+    }
+    throw new Error("a <webview> with no page took a setting");
+  };
+
   // Moves the box `left` more times, `settle` ms apart, then says settled.
-  const move = (left) => {
+  const move = (view, left) => {
     setTimeout(() => {
       if (left === 0) {
         say("settled");
       } else {
-        if (box.nextSibling === null) {
+        // Nothing matches, so only the move settles it.
+        const unanswered = view.nextMatchCount("domicile-no-such-element", 0);
+        const last = box.nextSibling === null;
+        box.remove();
+        refusesASetting(view);
+        if (last) {
           document.body.insertBefore(box, other);
         } else {
           document.body.append(box);
         }
-        say("moved");
-        move(left - 1);
+        unanswered
+          .then(
+            (count) => {
+              throw new Error(`a page with no match counted ${count}`);
+            },
+            (error) => {
+              if (error.name !== "InvalidStateError") {
+                throw error;
+              }
+              say("moved");
+              move(view, left - 1);
+            },
+          )
+          .catch((error) => {
+            console.error("guard-webview-moved: a move went wrong", error);
+          });
       }
     }, settle);
   };
@@ -92,7 +128,7 @@ export const HostShell = (_root, desktop) => {
       if (!attached) {
         attached = true;
         say("attached");
-        move(moves);
+        move(view, moves);
       }
     });
     box.append(view);

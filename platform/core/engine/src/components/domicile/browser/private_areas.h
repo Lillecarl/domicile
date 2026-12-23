@@ -7,6 +7,8 @@
 #include <string>
 #include <vector>
 
+#include "base/functional/callback_forward.h"
+#include "base/time/time.h"
 #include "base/types/expected.h"
 #include "base/values.h"
 #include "ui/gfx/geometry/rect.h"
@@ -161,6 +163,13 @@ inline constexpr char16_t kMarkedPrivateScript[] = uR"JS((() => {
 // is not what the script returns.
 base::expected<std::vector<gfx::Rect>, std::string> MarkedPrivateAreas(
     const base::Value& said);
+
+// A callback that runs `said` with the first of what it is given and, after
+// `patience`, none. A shell page that hangs never answers the script, and the
+// command socket serves one request at a time.
+base::OnceCallback<void(base::Value)> OrNoneAfter(
+    base::TimeDelta patience,
+    base::OnceCallback<void(base::Value)> said);
 
 }  // namespace domicile
 

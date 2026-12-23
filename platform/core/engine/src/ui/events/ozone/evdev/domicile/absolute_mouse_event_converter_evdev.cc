@@ -12,6 +12,7 @@
 #include "base/compiler_specific.h"
 #include "base/logging.h"
 #include "base/trace_event/trace_event.h"
+#include "ui/events/base_event_utils.h"
 #include "ui/events/event.h"
 #include "ui/events/event_constants.h"
 #include "ui/events/ozone/evdev/device_event_dispatcher_evdev.h"
@@ -75,6 +76,15 @@ bool AbsoluteMouseEventConverterEvdev::HasMouse() const {
   return true;
 }
 
+void AbsoluteMouseEventConverterEvdev::OnDisabled() {
+  // Nothing is read while disabled, or after an unplug, so a release would be
+  // missed and the button held forever.
+  const base::TimeTicks now = EventTimeForNow();
+  for (const unsigned int button : std::exchange(held_, {})) {
+    DispatchButton(button, /*down=*/false, now);
+  }
+}
+
 void AbsoluteMouseEventConverterEvdev::ProcessEvents(
     base::span<const input_event> inputs) {
   for (const input_event& input : inputs) {
@@ -120,11 +130,23 @@ void AbsoluteMouseEventConverterEvdev::ConvertKeyEvent(
   }
   // A position in the same frame is where the press was made.
   Move(input);
+  const bool down = input.value == 1;
+  if (down) {
+    held_.insert(input.code);
+  } else {
+    held_.erase(input.code);
+  }
+  DispatchButton(input.code, down, TimeTicksFromInputEvent(input));
+}
+
+void AbsoluteMouseEventConverterEvdev::DispatchButton(
+    unsigned int button,
+    bool down,
+    base::TimeTicks timestamp) {
   dispatcher_->DispatchMouseButtonEvent(MouseButtonEventParams(
-      input_device_.id, EF_NONE, cursor_->GetLocation(), input.code,
-      input.value == 1, MouseButtonMapType::kMouse,
-      PointerDetails(EventPointerType::kMouse),
-      TimeTicksFromInputEvent(input)));
+      input_device_.id, EF_NONE, cursor_->GetLocation(), button, down,
+      MouseButtonMapType::kMouse, PointerDetails(EventPointerType::kMouse),
+      timestamp));
 }
 
 void AbsoluteMouseEventConverterEvdev::ConvertRelEvent(

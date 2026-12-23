@@ -171,5 +171,14 @@ TEST(ElectronInputTest, ACustomCursorCarriesItsPictureAndHotspot) {
   EXPECT_EQ(cursor.custom->hotspot_y, 2);
 }
 
+// A renderer may send one, though Blink sends none.
+TEST(ElectronInputTest, AnEmptyCustomCursorHasNoPicture) {
+  const ElectronCursor cursor = ElectronCursorOf(ui::Cursor::NewCustom(
+      SkBitmap(), gfx::Point(), /*image_scale_factor=*/1));
+
+  EXPECT_EQ(cursor.cursor, "custom");
+  EXPECT_FALSE(cursor.custom.has_value());
+}
+
 }  // namespace
 }  // namespace domicile

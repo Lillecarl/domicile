@@ -22,7 +22,9 @@
 #include "base/scoped_observation.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/utf_string_conversions.h"
+#include "base/task/bind_post_task.h"
 #include "base/time/time.h"
+#include "base/types/expected.h"
 #include "base/unguessable_token.h"
 #include "chrome/browser/domicile/domicile_browser_windows.h"
 #include "chrome/browser/domicile/domicile_electron_storage.h"
@@ -37,7 +39,7 @@
 #include "content/public/browser/service_worker_running_info.h"
 #include "content/public/browser/storage_partition.h"
 #include "content/public/browser/storage_partition_config.h"
-#include "content/public/browser/web_contents.h"
+#include "mojo/public/cpp/bindings/callback_helpers.h"
 #include "mojo/public/cpp/bindings/receiver.h"
 #include "mojo/public/cpp/bindings/remote.h"
 #include "net/base/address_family.h"
@@ -200,31 +202,40 @@ void ClearData(const WebViewPartition& partition,
   const uint32_t cookies =
       mask & content::StoragePartition::REMOVE_DATA_MASK_COOKIES;
   const bool cache = Clears(clear, "cache");
-  // Storage, cookies, the HTTP cache and code caches.
+  // Storage, cookies, the HTTP cache and code caches. What follows runs in a
+  // task of its own: a partition replacing its network context finishes the
+  // cookies while it has none, and asking it for one there makes a second.
   base::RepeatingClosure each = base::BarrierClosure(
       2 + (cache ? 2 : 0),
-      base::BindOnce(
-          [](network::mojom::NetworkContext* network, bool close, Done done) {
-            if (!close) {
+      base::BindPostTaskToCurrentDefault(base::BindOnce(
+          [](const WebViewPartition& partition, bool close, Done done) {
+            // Asked for again, as the network service may have restarted.
+            content::StoragePartition* storage = StorageOf(partition);
+            if (!close || storage == nullptr) {
               Cleared(std::move(done));
               return;
             }
             // Clearing cookies or the cache leaves connections that carry
             // what was cleared: Electron closes them unless asked not to.
-            network->CloseAllConnections(
+            storage->GetNetworkContext()->CloseAllConnections(
                 base::BindOnce(&Cleared, std::move(done)));
           },
-          base::Unretained(storage->GetNetworkContext()),
+          partition,
           !clear.avoid_closing_connections && (cookies != 0 || cache),
-          std::move(done)));
+          std::move(done))));
 
   std::unique_ptr<content::BrowsingDataFilterBuilder> origins =
       OriginFilterOf(clear);
-  storage->ClearData(mask & ~cookies, origins.get(),
-                     /*storage_key_policy_matcher=*/base::NullCallback(),
-                     network::mojom::CookieDeletionFilter::New(),
-                     /*perform_storage_cleanup=*/false, base::Time(),
-                     base::Time::Max(), each);
+  // ClearData takes no empty mask, as cookies or downloads alone leave.
+  if (const uint32_t rest = mask & ~cookies; rest != 0) {
+    storage->ClearData(rest, origins.get(),
+                       /*storage_key_policy_matcher=*/base::NullCallback(),
+                       network::mojom::CookieDeletionFilter::New(),
+                       /*perform_storage_cleanup=*/false, base::Time(),
+                       base::Time::Max(), each);
+  } else {
+    each.Run();
+  }
   if (cookies != 0) {
     std::unique_ptr<content::BrowsingDataFilterBuilder> sites =
         CookieFilterOf(clear);
@@ -248,9 +259,8 @@ void ClearData(const WebViewPartition& partition,
                              each);
   }
   if (Clears(clear, "downloads")) {
-    // The shell's profile holds the partition, so the shell is up.
-    RemoveDownloads(*DeskShellContents()->GetBrowserContext(),
-                    storage->GetConfig(),
+    // StorageOf found the partition in this context.
+    RemoveDownloads(*DeskShellContext(), storage->GetConfig(),
                     origins ? origins->BuildUrlFilter()
                             : base::RepeatingCallback<bool(const GURL&)>());
   }
@@ -545,6 +555,11 @@ class ServiceWorkerWatch final : public ElectronServiceWorkerWatch,
 void RunElectronNetworkCall(const WebViewPartition& partition,
                             const ElectronNetworkCall& call,
                             Done done) {
+  // The network service drops the calls it had when it stops.
+  done = mojo::WrapCallbackWithDefaultInvokeIfNotRun(
+      std::move(done),
+      base::expected<base::Value, std::string>(
+          base::unexpected("the network service stopped before it answered")));
   if (const auto* clear = std::get_if<ElectronClearData>(&call)) {
     ClearData(partition, *clear, std::move(done));
     return;

@@ -873,8 +873,8 @@ void WebViewGuest::CreateAndAttach(
 void WebViewGuest::Attach(std::unique_ptr<WebViewGuest> guest,
                           content::RenderFrameHost* outer_contents_frame) {
   // Null if beforeunload refused or the frame was detached. Returning destroys
-  // `guest` and its WebContents.
-  if (outer_contents_frame == nullptr) {
+  // `guest` and its WebContents, which EndPage may have destroyed already.
+  if (outer_contents_frame == nullptr || !guest->owned_guest_contents_) {
     return;
   }
 
@@ -1177,15 +1177,11 @@ WebViewGuest::WebViewGuest(content::WebContents& shell,
 }
 
 // Destroys a browser window's WebContents first, while members still exist for
-// content's teardown callbacks. Member order would destroy it last. A private
-// page is reported closed after, so private browsing never ends under it.
+// content's teardown callbacks. Member order would destroy it last.
 WebViewGuest::~WebViewGuest() {
   owned_guest_contents_.reset();
   // A guest whose page outlives it, or never had one.
   UnfocusedWebViews::Get().Untrack(this);
-  if (private_context_) {
-    Host().PrivatePageClosed(*private_context_);
-  }
 }
 
 // static
@@ -1563,14 +1559,17 @@ void WebViewGuest::BindPagePicker(
 
 void WebViewGuest::Pick(mojom::WebViewPickerPtr picker,
                         PickCallback callback) {
-  // The anchor arrives in the frame's local root's DIPs. The frame and its view
-  // can go before its message is read.
+  // The frame can go, or its page be left, before its message is read. Such a
+  // page has nothing to pick for, and the page in its place may have no view.
   content::RenderFrameHost* frame =
       content::RenderFrameHost::FromID(page_pickers_.current_context());
-  if (frame && frame->GetView()) {
-    picker->anchor.set_origin(
-        InPage(*frame->GetView(), picker->anchor.origin()));
+  if (!frame || !frame->IsActive() || !frame->GetView()) {
+    std::move(callback).Run(/*picked=*/false, std::string());
+    return;
   }
+  // The anchor arrives in the frame's local root's DIPs.
+  picker->anchor.set_origin(
+      InPage(*frame->GetView(), picker->anchor.origin()));
   open_picker_ = page_pickers_.current_receiver();
   // Logged before asking; the picker guard greps for it.
   LOG(INFO) << "domicile: a <webview>'s page needs a " << picker->kind
@@ -2805,8 +2804,12 @@ const std::string& WebViewGuest::TooltipNow() const {
 content::RenderWidgetHost* WebViewGuest::PointerWidget() const {
   content::RenderWidgetHost* widget =
       content::RenderWidgetHost::FromID(pointer_process_, pointer_routing_);
-  // A crashed frame keeps its widget and loses its view.
-  return widget != nullptr && widget->GetView() != nullptr ? widget : nullptr;
+  // A crashed frame keeps its widget and loses its view. So does the page, and
+  // a widget of the page before it can still be there.
+  return widget != nullptr && widget->GetView() != nullptr &&
+                 guest_contents_->GetPrimaryMainFrame()->GetView() != nullptr
+             ? widget
+             : nullptr;
 }
 
 void WebViewGuest::SendTooltip() {
@@ -4105,6 +4108,25 @@ void WebViewGuest::RequestClose() {
   Close();
 }
 
+void WebViewGuest::EndPage() {
+  CHECK(window_id_.empty());
+  LOG(INFO) << "domicile: a <webview>'s page closes with its profile.";
+  client_->CloseRequested();
+  if (self_owned_) {
+    // Destroys the page, and this in WebContentsDestroyed.
+    std::unique_ptr<content::WebContents> page =
+        guest_contents_->GetOuterWebContents()->TakeInnerWebContents(
+            content::UnownedInnerWebContentsClient::GetPassKey(),
+            guest_contents_);
+    return;
+  }
+  // Not attached yet: Attach drops this. Nothing may reach it meanwhile.
+  receiver_.reset();
+  owned_guest_contents_.reset();
+  favicon_reads_.InvalidateWeakPtrs();
+  weak_factory_.InvalidateWeakPtrs();
+}
+
 void WebViewGuest::RequestWindow(const GURL& url) {
   // An extension's tab or options page, or DevTools': the asker is only the
   // desk's active tab, so its partition, an app's when an app has the focus,
@@ -4217,6 +4239,10 @@ void WebViewGuest::WebContentsDestroyed() {
   settings_observation_.Reset();
   download_manager_observation_.Reset();
   guest_contents_ = nullptr;
+  if (private_context_) {
+    // The host ends the profile on a later task, not under this page.
+    Host().PrivatePageClosed(*std::exchange(private_context_, nullptr));
+  }
   if (self_owned_) {
     delete this;
   }

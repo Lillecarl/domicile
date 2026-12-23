@@ -1360,6 +1360,10 @@ base::expected<WebViewPartition, std::string> ElectronSessionPartition(
     const WebViewPartition& app,
     std::string_view session);
 
+// `json`, a page's own through its preload, or nothing when it is not JSON or
+// nests too deep for the event that carries it to be written.
+std::optional<base::Value> ElectronPageJson(std::string_view json);
+
 // Whether `url` is a page the engine makes itself, about:blank or a data:
 // URL, which an app window opens as in Electron: a BaseWindow's own page and
 // an ImageView's are.

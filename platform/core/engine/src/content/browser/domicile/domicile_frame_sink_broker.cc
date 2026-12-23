@@ -90,20 +90,18 @@ gpu::SharedImageInterface* GetSharedImageInterface() {
   return context_provider->SharedImageInterface();
 }
 
-// Runs `done` once the GPU channel GetSharedImageInterface's images are made
-// on passes `sync_token`. The same channel carries the images' creation, so
-// the wait is ordered after it. Drops `done` if the context is gone or lost
-// first.
+// Runs `done` once the browser's GPU channel passes `sync_token`. Drops `done`
+// if the context is gone or lost first.
 void SignalSyncToken(const gpu::SyncToken& sync_token,
                      base::OnceClosure done) {
   ui::ContextFactory* context_factory =
       aura::Env::GetInstance()->context_factory();
-  CHECK(context_factory) << "domicile: a GPU import without a context factory";
+  CHECK(context_factory) << "domicile: a GPU read without a context factory";
   scoped_refptr<viz::RasterContextProvider> context_provider =
       context_factory->SharedMainThreadRasterContextProvider();
   if (!context_provider) {
-    LOG(ERROR) << "domicile: the GPU context went before an imported buffer "
-                  "was made; the import is refused";
+    LOG(ERROR) << "domicile: the GPU context went before viz's read of a "
+                  "buffer landed; the buffer is free";
     return;
   }
   context_provider->ContextSupport()->SignalSyncToken(sync_token,

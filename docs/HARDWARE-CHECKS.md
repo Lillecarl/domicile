@@ -169,7 +169,9 @@ pointer grab. Put its window across two monitors if it fits. Expect:
 pkill -f 'chrome.*--type=gpu-process'
 ```
 
-Expect the screen back within seconds and no `logind refused` line.
+Start a desktop with a terminal and an idle native window open first. Expect
+the screen back within seconds with both windows on it, the idle one too, and
+no `logind refused` line.
 
 ## Dead compositor
 

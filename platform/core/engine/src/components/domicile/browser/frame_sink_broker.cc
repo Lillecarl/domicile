@@ -16,6 +16,7 @@
 #include "base/functional/bind.h"
 #include "base/functional/callback_helpers.h"
 #include "base/logging.h"
+#include "base/task/bind_post_task.h"
 #include "components/domicile/browser/brokered_frame_sink.h"
 #include "mojo/public/cpp/bindings/callback_helpers.h"
 #include "mojo/public/cpp/bindings/clone_traits.h"
@@ -243,7 +244,8 @@ void FrameSinkBroker::CreateFrameSink(
       get_shared_image_interface_ ? get_shared_image_interface_ : none,
       get_software_shared_image_interface_
           ? get_software_shared_image_interface_
-          : none);
+          : none,
+      kept_fds_);
   frame_sink->CreateCompositorFrameSink(std::move(client), std::move(receiver));
   BrokeredFrameSink* raw_frame_sink = frame_sink.get();
   frame_sink_map_[frame_sink_id] = std::move(frame_sink);
@@ -282,6 +284,19 @@ void FrameSinkBroker::DestroyFrameSink(const viz::FrameSinkId& frame_sink_id) {
     return;
   }
   EraseFrameSink(iter, mojom::FrameSinkEnd::kClosed);
+}
+
+void FrameSinkBroker::RemakeFrameSink(
+    const viz::FrameSinkId& frame_sink_id,
+    mojo::PendingRemote<viz::mojom::CompositorFrameSinkClient> client,
+    mojo::PendingReceiver<viz::mojom::CompositorFrameSink> receiver) {
+  BrokeredFrameSink* frame_sink = OwnedFrameSink(frame_sink_id);
+  if (!frame_sink) {
+    return;
+  }
+  VLOG(1) << "domicile: connecting app " << frame_sink->app_id() << " ("
+          << frame_sink_id.ToString() << ") to viz again";
+  frame_sink->CreateCompositorFrameSink(std::move(client), std::move(receiver));
 }
 
 void FrameSinkBroker::EmbedFrameSink(const viz::FrameSinkId& child,
@@ -346,28 +361,82 @@ void FrameSinkBroker::ImportBuffer(const viz::FrameSinkId& frame_sink_id,
           << frame_sink->app_id() << " (" << frame_sink_id.ToString()
           << "): " << size.ToString() << ", fourcc " << fourcc << ", "
           << color_space.ToString();
-  const std::optional<gpu::SyncToken> created =
-      frame_sink->GpuCreationToken(buffer_id);
-  if (!created.has_value()) {
-    std::move(callback).Run(buffer_id, std::move(exported));
+  // The GPU refused the buffer, or its channel went first and the image may
+  // never have been made. The producer hears of no buffer to destroy.
+  auto [made, refused] = base::SplitOnceCallback(std::move(callback));
+  AnswerOnceMade(
+      *frame_sink, buffer_id, std::move(exported),
+      base::BindOnce(std::move(made), buffer_id),
+      base::BindOnce(&FrameSinkBroker::RefuseImport,
+                     weak_factory_.GetWeakPtr(), frame_sink_id, buffer_id,
+                     std::move(refused)));
+}
+
+void FrameSinkBroker::RefuseImport(const viz::FrameSinkId& frame_sink_id,
+                                   uint64_t buffer_id,
+                                   ImportBufferCallback callback) {
+  auto iter = frame_sink_map_.find(frame_sink_id);
+  if (iter != frame_sink_map_.end()) {
+    iter->second->DestroyBuffer(buffer_id, {});
+  }
+  std::move(callback).Run(0, std::nullopt);
+}
+
+void FrameSinkBroker::ReimportBuffer(const viz::FrameSinkId& frame_sink_id,
+                                     uint64_t buffer_id,
+                                     ReimportBufferCallback callback) {
+  if (!OwnedFrameSink(frame_sink_id)) {
+    std::move(callback).Run(std::nullopt);
     return;
   }
-  CHECK(signal_sync_token_)
-      << "domicile: the embedder gave the broker a GPU but no way to wait "
-         "for it";
-  // A GPU channel lost first drops the closure: the import is then refused,
-  // since the image may never have been made.
-  signal_sync_token_.Run(
-      *created,
-      base::BindOnce(
-          [](ImportBufferCallback callback, uint64_t buffer_id,
-             std::optional<gpu::ExportedSharedImage> exported) {
-            std::move(callback).Run(buffer_id, std::move(exported));
-          },
-          mojo::WrapCallbackWithDefaultInvokeIfNotRun(
-              std::move(callback), uint64_t{0},
-              std::optional<gpu::ExportedSharedImage>()),
-          buffer_id, std::move(exported)));
+  Reimport(frame_sink_id, buffer_id, /*ask_again=*/true, std::move(callback));
+}
+
+void FrameSinkBroker::Reimport(const viz::FrameSinkId& frame_sink_id,
+                               uint64_t buffer_id,
+                               bool ask_again,
+                               ReimportBufferCallback callback) {
+  auto iter = frame_sink_map_.find(frame_sink_id);
+  if (iter == frame_sink_map_.end()) {
+    std::move(callback).Run(std::nullopt);
+    return;
+  }
+  BrokeredFrameSink& frame_sink = *iter->second;
+  std::optional<gpu::ExportedSharedImage> exported =
+      frame_sink.ReimportBuffer(buffer_id);
+  VLOG(1) << "domicile: imported buffer " << buffer_id << " of app "
+          << frame_sink.app_id() << " again: "
+          << (exported.has_value() ? "made" : "refused");
+  if (!exported.has_value()) {
+    std::move(callback).Run(std::nullopt);
+    return;
+  }
+  auto [made, dropped] = base::SplitOnceCallback(std::move(callback));
+  // The producer may hear that the GPU process went before this process's own
+  // channel does, and the image is then asked of the channel that went. Asked
+  // again only once: a buffer the GPU refuses is dropped the same way.
+  base::OnceClosure lost =
+      ask_again
+          ? base::BindOnce(&FrameSinkBroker::Reimport,
+                           weak_factory_.GetWeakPtr(), frame_sink_id, buffer_id,
+                           /*ask_again=*/false, std::move(dropped))
+          : base::BindOnce(std::move(dropped), std::nullopt);
+  AnswerOnceMade(frame_sink, buffer_id, std::move(exported), std::move(made),
+                 std::move(lost));
+}
+
+void FrameSinkBroker::AnswerOnceMade(
+    const BrokeredFrameSink& frame_sink,
+    uint64_t buffer_id,
+    std::optional<gpu::ExportedSharedImage> exported,
+    ReimportBufferCallback made,
+    base::OnceClosure lost) {
+  // Refused in a later task, since the drop can come from inside the GPU
+  // channel's teardown.
+  frame_sink.WhenMade(
+      buffer_id, mojo::WrapCallbackWithDropHandler(
+                     base::BindOnce(std::move(made), std::move(exported)),
+                     base::BindPostTaskToCurrentDefault(std::move(lost))));
 }
 
 void FrameSinkBroker::SubmitBuffer(const viz::FrameSinkId& frame_sink_id,

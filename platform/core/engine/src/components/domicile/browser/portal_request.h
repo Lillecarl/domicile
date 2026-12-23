@@ -16,7 +16,8 @@ namespace domicile {
 // docs/PORTALS.md.
 
 // The `answer_portal_request` line for request `id`, or nothing when `answer`
-// is not a JSON object with a string `kind`, or `id` is above 2^31 - 1.
+// is not a JSON object with a string `kind`, nests deeper than the compositor
+// reads, or `id` is above 2^31 - 1.
 std::optional<std::string> PortalAnswerLine(uint32_t id,
                                             std::string_view answer);
 

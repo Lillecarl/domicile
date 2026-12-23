@@ -18,9 +18,9 @@
 namespace domicile {
 namespace {
 
-// How often a page's count is reported at most: a page that loads a hundred
-// ads sends a few messages, not a hundred.
-constexpr base::TimeDelta kCountEvery = base::Milliseconds(250);
+// How often what a page's requests and popups change is reported at most: a
+// page that loads a hundred ads sends a few messages, not a hundred.
+constexpr base::TimeDelta kReportEvery = base::Milliseconds(250);
 
 }  // namespace
 
@@ -28,6 +28,41 @@ BlockedPopup::BlockedPopup() = default;
 BlockedPopup::BlockedPopup(const BlockedPopup&) = default;
 BlockedPopup& BlockedPopup::operator=(const BlockedPopup&) = default;
 BlockedPopup::~BlockedPopup() = default;
+
+BlockedPopupList::BlockedPopupList() = default;
+BlockedPopupList::~BlockedPopupList() = default;
+
+bool BlockedPopupList::Add(const GURL& url,
+                           const content::Referrer& referrer,
+                           BlockedPopup::Reason reason) {
+  if (url.possibly_invalid_spec().size() > kLongestUrl) {
+    return false;
+  }
+  BlockedPopup popup;
+  popup.id = next_id_++;
+  popup.url = url;
+  popup.referrer = referrer;
+  popup.reason = reason;
+  popups_.push_back(std::move(popup));
+  if (popups_.size() > kMost) {
+    popups_.erase(popups_.begin());
+  }
+  return true;
+}
+
+std::optional<BlockedPopup> BlockedPopupList::Take(int id) {
+  const auto found = std::ranges::find(popups_, id, &BlockedPopup::id);
+  if (found == popups_.end()) {
+    return std::nullopt;
+  }
+  BlockedPopup popup = *found;
+  popups_.erase(found);
+  return popup;
+}
+
+void BlockedPopupList::Clear() {
+  popups_.clear();
+}
 
 PagePrivacy::PagePrivacy(content::WebContents* contents)
     : content::WebContentsObserver(contents),
@@ -135,36 +170,22 @@ void PagePrivacy::SetForWindow(PageProtection protection,
 
 void PagePrivacy::CountBlocked() {
   ++blocked_;
-  if (!count_report_.IsRunning()) {
-    count_report_.Start(FROM_HERE, kCountEvery,
-                        base::BindOnce(&PagePrivacy::Changed,
-                                       base::Unretained(this)));
-  }
+  ChangedSoon();
 }
 
 void PagePrivacy::AddBlockedPopup(const GURL& url,
                                   const content::Referrer& referrer,
                                   BlockedPopup::Reason reason) {
-  BlockedPopup popup;
-  popup.id = next_popup_id_++;
-  popup.url = url;
-  popup.referrer = referrer;
-  popup.reason = reason;
-  blocked_popups_.push_back(std::move(popup));
-  if (blocked_popups_.size() > kMaxBlockedPopups) {
-    blocked_popups_.erase(blocked_popups_.begin());
+  if (blocked_popups_.Add(url, referrer, reason)) {
+    ChangedSoon();
   }
-  Changed();
 }
 
 std::optional<BlockedPopup> PagePrivacy::TakeBlockedPopup(int id) {
-  const auto found = std::ranges::find(blocked_popups_, id, &BlockedPopup::id);
-  if (found == blocked_popups_.end()) {
-    return std::nullopt;
+  std::optional<BlockedPopup> popup = blocked_popups_.Take(id);
+  if (popup.has_value()) {
+    Changed();
   }
-  BlockedPopup popup = *found;
-  blocked_popups_.erase(found);
-  Changed();
   return popup;
 }
 
@@ -179,9 +200,17 @@ void PagePrivacy::OnChanged(base::RepeatingClosure changed) {
 
 void PagePrivacy::PrimaryPageChanged(content::Page& page) {
   blocked_ = 0;
-  blocked_popups_.clear();
-  count_report_.Stop();
+  blocked_popups_.Clear();
+  report_.Stop();
   Changed();
+}
+
+void PagePrivacy::ChangedSoon() {
+  if (!report_.IsRunning()) {
+    report_.Start(FROM_HERE, kReportEvery,
+                  base::BindOnce(&PagePrivacy::Changed,
+                                 base::Unretained(this)));
+  }
 }
 
 void PagePrivacy::Changed() {

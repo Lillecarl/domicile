@@ -13,6 +13,10 @@
 #   `mirror+file:/etc/apt/apt-mirrors.txt`, which lists Azure first and
 #   archive.ubuntu.com next; deleting the Azure line makes apt use the next
 #   one. Packages fetched before the switch stay in apt's cache.
+# - Each attempt first finishes what the last one's timeout cut short: apt
+#   refuses to run while dpkg is interrupted. `dpkg --configure -a` fails on a
+#   package whose dependencies are not there yet, which `--fix-broken` then
+#   installs.
 # - `--no-install-recommends`: recommends pull in large packages (weston's pull
 #   in ffmpeg) that slow mirrors time out on.
 # - `declare -f` carries the function into `bash -c`, because `timeout` cannot
@@ -28,12 +32,13 @@ set -euo pipefail
 "$(dirname "$0")/apt-sources.sh"
 
 install() {
-  sudo apt-get update && sudo apt-get install -y --no-install-recommends "$@"
+  sudo dpkg --configure -a || echo "dpkg left packages for apt to fix" >&2
+  sudo apt-get update && sudo apt-get install -y --fix-broken --no-install-recommends "$@"
 }
 
 for attempt in 1 2 3; do
   if [ "$attempt" -gt 1 ]; then
-    sudo sed -i '/azure\.archive\.ubuntu\.com/d' /etc/apt/apt-mirrors.txt
+    sudo sed -i '/azure\.archive\.ubuntu\.com/d' "${DOMICILE_APT_ETC:-/etc/apt}/apt-mirrors.txt"
   fi
   if timeout --kill-after=10 300 \
        bash -c "$(declare -f install); install $*"; then

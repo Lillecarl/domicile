@@ -488,14 +488,26 @@ let
 
   chromiumDeps = lib.mapAttrs (
     path: args:
-    fetchFromGitiles (
-      removeAttrs args [ "recompress" ]
-      // lib.optionalAttrs args.recompress or false {
+    if args.recompress or false then
+      # domicile: the bytes fetchFromGitiles' recompress makes, without its
+      # tree in $out. fetchzip moves the unpacked tree into $out, a copy
+      # across the sandbox's mounts, and the tar after it then took 344 s
+      # for the 526k files of `src` on an aws-arm-big builder, against 13 s
+      # in $TMPDIR (2026-12-23). The same tree, the same tar and fetchzip's
+      # closing `chmod 755` give the same hash and store path.
+      fetchurl {
         name = "source.tar.zstd";
-        downloadToTemp = false;
+        url = "${args.url}/+archive/${args.rev}.tar.gz";
+        inherit (args) hash;
+        recursiveHash = true;
+        downloadToTemp = true;
         passthru.unpack = true;
         nativeBuildInputs = [ zstd ];
         postFetch = ''
+          unpackDir="$TMPDIR/unpack"
+          mkdir "$unpackDir"
+          tar -xzf "$downloadedFile" -C "$unpackDir"
+          chmod -R +w "$unpackDir"
           tar \
             --use-compress-program="zstd -T$NIX_BUILD_CORES" \
             --sort=name \
@@ -503,12 +515,13 @@ let
             --owner=root --group=root \
             --numeric-owner --mode=go=rX,u+rw,a-s \
             --remove-files \
-            --directory="$out" \
-            -cf "$TMPDIR/source.zstd" .
-          mv "$TMPDIR/source.zstd" "$out"
+            --directory="$unpackDir" \
+            -cf "$out" .
+          chmod 755 "$out"
         '';
       }
-    )
+    else
+      fetchFromGitiles (removeAttrs args [ "recompress" ])
   ) upstream-info.DEPS;
 
   unpackPhaseSnippet = lib.concatStrings (

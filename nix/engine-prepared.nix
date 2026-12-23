@@ -100,11 +100,20 @@ let
     outputs = [ "out" ];
     configurePhase = (splitConfigure old.configurePhase).prepare;
     dontBuild = true;
-    # Not mv: $out is on another filesystem, so mv copies, then fails to
-    # delete under the read-only node_modules the recipe copies from the store.
+    # The tree is unpacked in $out, not copied there. A copy is 17 GB of new
+    # inodes: a reflink on XFS keeps none of the page cache unpack and patch
+    # filled, so the store's first read of the output (reference scan, NAR
+    # hash) reads 1.08 M files cold, 691 s on aws-arm-big's EBS volume.
+    preUnpack = (old.preUnpack or "") + ''
+      mkdir "$out"
+      cd "$out"
+    '';
     installPhase = ''
-      cd "$NIX_BUILD_TOP"
-      cp -a "$sourceRoot" "$out"
+      cd "$out"
+      mv "$sourceRoot" .prepared-tree
+      shopt -s dotglob
+      mv .prepared-tree/* .
+      rmdir .prepared-tree
     '';
     dontFixup = true;
     postFixup = "";

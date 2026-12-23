@@ -1192,6 +1192,13 @@ export class Endowments {
         return this.#fetch(host.get("fetch"), "fetch");
       case "process":
         return this.process();
+      case "EventSource":
+        return rewritten(host.get("EventSource"), (args) => {
+          // It follows redirects itself, so its first address isn't its last.
+          this.#check({ kind: "network", name: "EventSource" });
+          this.#check({ kind: "endpoint", name: COMPUTED });
+          return [...args];
+        });
       case "WebSocket":
         return rewritten(host.get("WebSocket"), (args) =>
           this.#urlArgs(args, "WebSocket"),

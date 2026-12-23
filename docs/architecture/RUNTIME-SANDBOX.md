@@ -185,8 +185,9 @@ of what a policy names is checked against its grants:
     `fetched` endpoints of the file, checked on the copy they send: the URL,
     a proxy, `unix`, `socketPath`. A URL is checked as the URL parser reads it.
     `fetch` follows redirects itself, to http and https only, checking each
-    address first. An S3 URL or `s3` option (and `Bun.file`'s) is `{}`, and
-    reads `env` `{}`. An `http` request with no agent gets the
+    address first. An `EventSource` follows them unchecked, so it is `{}`,
+    which no grant covers. An S3 URL or `s3` option (and `Bun.file`'s) is
+    `{}`, and reads `env` `{}`. An `http` request with no agent gets the
     module's default agent as it was at startup, and its port is set to the
     one checked. One whose agent, lookup, connection or default port the
     caller picks is `{}`. A `{}` in an endpoint stands for one host label or

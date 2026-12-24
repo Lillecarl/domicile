@@ -1,6 +1,8 @@
 import { describe, expect, it } from "bun:test";
 import type { Result } from "@cprussin/option-result";
 import { Err, Ok } from "@cprussin/option-result";
+import { WORKSPACES } from "@domicile-desktop/manganese-window-management/window-state";
+import type { Display } from "@domicile-desktop/sdk/desktop/displays";
 import type {
   SystemError,
   VirtualMonitor,
@@ -38,7 +40,7 @@ const fakeDesk = () => {
       }),
     );
   };
-  return { added, addVirtual, ends, removed };
+  return { added, addVirtual, ends, list: undefined, removed };
 };
 
 describe("virtualMonitors", () => {
@@ -59,6 +61,19 @@ describe("virtualMonitors", () => {
         width: 2560,
       },
     ]);
+  });
+
+  it("adds none once every workspace has a monitor", async () => {
+    const desk = fakeDesk();
+    const list = WORKSPACES.map((name) => ({ name }) as Display);
+
+    const refused = await virtualMonitors({ ...desk, list }).add({
+      height: 1080,
+      width: 1920,
+    });
+
+    expect(refused).toStrictEqual(Err("every workspace has a monitor already"));
+    expect(desk.added).toEqual([]);
   });
 
   it("removes the newest it added, then the one before", async () => {

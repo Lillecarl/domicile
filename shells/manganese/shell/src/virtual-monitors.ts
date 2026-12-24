@@ -4,6 +4,7 @@
 
 import type { Result } from "@cprussin/option-result";
 import { Err, Ok } from "@cprussin/option-result";
+import { WORKSPACES } from "@domicile-desktop/manganese-window-management/window-state";
 import type { Displays } from "@domicile-desktop/sdk/desktop/displays";
 import { perDesktop } from "@domicile-desktop/sdk/per-desktop";
 import type { SystemError, VirtualMonitor } from "@domicile-desktop/sdk/system";
@@ -12,8 +13,11 @@ import type { SystemError, VirtualMonitor } from "@domicile-desktop/sdk/system";
 export type MonitorSize = { readonly width: number; readonly height: number };
 
 export type VirtualMonitors = {
-  /** Adds one of `size` at 60Hz; `Ok` names its output. */
-  add: (size: MonitorSize) => Promise<Result<string, SystemError>>;
+  /**
+   * Adds one of `size` at 60Hz; `Ok` names its output. Refused once every
+   * workspace has a monitor.
+   */
+  add: (size: MonitorSize) => Promise<Result<string, SystemError | string>>;
   /** Removes the newest still here; `Ok` names its output. */
   remove: () => Result<string, string>;
 };
@@ -25,7 +29,7 @@ const REFRESH_MHZ = 60_000;
 
 /** The virtual monitors added through `displays`. */
 export const virtualMonitors = (
-  displays: Pick<Displays, "addVirtual">,
+  displays: Pick<Displays, "addVirtual" | "list">,
 ): VirtualMonitors => {
   const added: VirtualMonitor[] = [];
   const forget = (monitor: VirtualMonitor) => {
@@ -36,18 +40,22 @@ export const virtualMonitors = (
   };
   return {
     add: async (size) => {
-      const result = await displays.addVirtual({
-        ...size,
-        name: NAME,
-        refreshMhz: REFRESH_MHZ,
-      });
-      return result.map((monitor) => {
-        added.push(monitor);
-        void monitor.ended.then(() => {
-          forget(monitor);
+      if ((displays.list?.length ?? 0) >= WORKSPACES.length) {
+        return Err("every workspace has a monitor already");
+      } else {
+        const result = await displays.addVirtual({
+          ...size,
+          name: NAME,
+          refreshMhz: REFRESH_MHZ,
         });
-        return monitor.output;
-      });
+        return result.map((monitor) => {
+          added.push(monitor);
+          void monitor.ended.then(() => {
+            forget(monitor);
+          });
+          return monitor.output;
+        });
+      }
     },
     remove: () => {
       const monitor = added.pop();

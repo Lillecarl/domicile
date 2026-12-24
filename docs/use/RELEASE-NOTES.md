@@ -311,6 +311,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - A floating window comes back in view when you move to a smaller screen, and stays floating after its app was fullscreen.
 - The pointer no longer jumps as you drag onto a video or preview inside a native app's window.
 - Drag a window by its app's own title bar with a finger.
+- A video that leaves fullscreen in a fullscreen tab group leaves the group fullscreen.
 
 #### Sharing and recording
 
@@ -548,6 +549,7 @@ Special thanks to: [ploug](https://github.com/ploug), [mecattaf](https://github.
 - GTK apps start with your icon theme and font.
 - A sandboxed editor can save the file it opened.
 - In Scanner, what the scanner's button scans stays set when you choose a preset, and Split facing pages works for a book lying sideways.
+- `domicile virtual-monitor add` is refused when no workspace is left for it, instead of ending the desktop.
 
 ## 1.3.0
 

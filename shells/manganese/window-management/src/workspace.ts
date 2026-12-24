@@ -77,6 +77,11 @@ export type Fullscreen = NodeRef & {
    * fullscreen ends it. See {@link pageFullscreened}.
    */
   byPage?: true;
+  /**
+   * The fullscreen group the window's page or client went fullscreen in, which
+   * its leaving goes back to. See {@link pageFullscreened}.
+   */
+  inGroup?: NodeRef & { global: boolean };
   /** Whether it covers every screen rather than the one it is on. */
   global: boolean;
 };
@@ -769,7 +774,8 @@ const filledBy = (workspace: Workspace, fullscreen: Fullscreen): Workspace => ({
  * Window `id`'s page or client entered or left fullscreen, as a video's
  * fullscreen button does. The window fills its screen while its page or
  * client is fullscreen, without its bar. A window the user made fullscreen
- * stays so, with its bar, when its page or client leaves.
+ * stays so, with its bar, when its page or client leaves, and so does a
+ * fullscreen group the window is in.
  */
 export const pageFullscreened = (
   workspace: Workspace,
@@ -786,6 +792,10 @@ export const pageFullscreened = (
           global: false,
           id,
           up: 0,
+          ...(was !== undefined &&
+            windowsUnder(workspace, was).includes(id) && {
+              inGroup: was,
+            }),
         })
       : workspace;
   } else if (fullscreen === (was.bare === true)) {
@@ -793,7 +803,14 @@ export const pageFullscreened = (
   } else if (fullscreen) {
     return { ...workspace, fullscreen: { ...was, bare: true } };
   } else if (was.byPage === true) {
-    return { ...workspace, fullscreen: undefined };
+    const { inGroup } = was;
+    return {
+      ...workspace,
+      fullscreen:
+        inGroup !== undefined && names(workspace, inGroup)
+          ? inGroup
+          : undefined,
+    };
   } else {
     const { bare: _, ...barred } = was;
     return { ...workspace, fullscreen: barred };
@@ -1210,6 +1227,11 @@ const sameNode = (workspace: Workspace, a: NodeRef, b: NodeRef): boolean => {
     pathToRef(root, a).join() === pathToRef(root, b).join()
   );
 };
+
+/** Whether `ref` still names a node, as its windows come and go. */
+const names = (workspace: Workspace, { id, up }: NodeRef): boolean =>
+  holds(workspace, id) &&
+  (pathTo(rootHolding(workspace, id), id)?.length ?? 0) >= up;
 
 /** The root of the tiling or float the window `id` is in. */
 const rootHolding = (workspace: Workspace, id: string): LayoutNode => {

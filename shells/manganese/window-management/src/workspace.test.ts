@@ -612,6 +612,27 @@ describe("pageFullscreened", () => {
     });
   });
 
+  it("goes back to the fullscreen group the page is in when it leaves", () => {
+    const group = fullscreenToggled(parentFocused(grouped()), false);
+    const page = pageFullscreened(group, "c", true);
+
+    expect(page.fullscreen).toMatchObject({ bare: true, id: "c", up: 0 });
+    expect(pageFullscreened(page, "c", false).fullscreen).toEqual(
+      group.fullscreen,
+    );
+  });
+
+  it("leaves nothing fullscreen for a group gone since", () => {
+    const group = fullscreenToggled(parentFocused(grouped()), false);
+    const page = pageFullscreened(group, "c", true);
+    const alone = {
+      ...page,
+      tiling: { depth: 0, root: Node.Window("c") },
+    };
+
+    expect(pageFullscreened(alone, "c", false).fullscreen).toBeUndefined();
+  });
+
   it("keeps another window fullscreen when a page leaves", () => {
     const full = pageFullscreened(tiling("a", "b"), "a", true);
 

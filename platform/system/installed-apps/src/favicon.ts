@@ -71,6 +71,9 @@ const firstPicture = async (
   fetchPage: Fetch,
 ): Promise<Result<Option<string>, SystemError>> => {
   for (const url of urls) {
+    if (isInline(url)) {
+      return Ok(Some(url));
+    }
     const found = (await fetchPage(url)).map((page) =>
       page.andThen((answer) => picture(answer)),
     );
@@ -80,6 +83,10 @@ const firstPicture = async (
   }
   return Ok(None());
 };
+
+/** Whether `url` is itself a picture, small enough to draw. */
+const isInline = (url: string): boolean =>
+  url.startsWith("data:image/") && url.length <= LARGEST;
 
 const isHtml = ({ contentType }: Page): boolean => {
   const type = contentType?.toLowerCase() ?? "";
@@ -95,36 +102,46 @@ const sameSite = (asked: URL, landed: URL): boolean =>
   landed.hostname.endsWith(`.${asked.hostname}`);
 
 /** The icons `page` links, resolved against it, best first. */
-const iconLinks = (page: Page): string[] =>
-  [
-    ...new DOMParser()
-      .parseFromString(new TextDecoder().decode(page.body), "text/html")
-      .querySelectorAll("link"),
-  ]
-    .flatMap((link) => {
-      const rels = (link.getAttribute("rel") ?? "").toLowerCase().split(/\s+/);
-      const touch = rels.includes("apple-touch-icon");
-      const href = link.getAttribute("href");
-      if (
-        (rels.includes("icon") || touch) &&
-        href !== null &&
-        URL.canParse(href, page.url)
-      ) {
-        const url = new URL(href, page.url);
-        const drawn =
-          link.getAttribute("type")?.toLowerCase() === "image/svg+xml" ||
-          url.pathname.toLowerCase().endsWith(".svg");
-        const size =
-          largestSize(link.getAttribute("sizes") ?? "") ??
-          (touch ? TOUCH_ICON_SIZE : UNSIZED);
-        return [{ drawn, size, url: url.href }];
-      } else {
-        return [];
-      }
-    })
-    // Stable, so page order holds among equal icons.
-    .toSorted((a, b) => Number(b.drawn) - Number(a.drawn) || b.size - a.size)
-    .map(({ url }) => url);
+const iconLinks = (page: Page): string[] => {
+  const html = new DOMParser().parseFromString(
+    new TextDecoder().decode(page.body),
+    "text/html",
+  );
+  const from = html.querySelector("base[href]")?.getAttribute("href") ?? "";
+  const base = URL.canParse(from, page.url)
+    ? new URL(from, page.url).href
+    : page.url;
+  return (
+    [...html.querySelectorAll("link")]
+      .flatMap((link) => {
+        const rels = (link.getAttribute("rel") ?? "")
+          .toLowerCase()
+          .split(/\s+/);
+        const touch = rels.includes("apple-touch-icon");
+        const href = link.getAttribute("href");
+        if (
+          (rels.includes("icon") || touch) &&
+          href !== null &&
+          URL.canParse(href, base)
+        ) {
+          const url = new URL(href, base);
+          const drawn =
+            url.href.startsWith("data:image/svg+xml") ||
+            link.getAttribute("type")?.toLowerCase() === "image/svg+xml" ||
+            url.pathname.toLowerCase().endsWith(".svg");
+          const size =
+            largestSize(link.getAttribute("sizes") ?? "") ??
+            (touch ? TOUCH_ICON_SIZE : UNSIZED);
+          return [{ drawn, size, url: url.href }];
+        } else {
+          return [];
+        }
+      })
+      // Stable, so page order holds among equal icons.
+      .toSorted((a, b) => Number(b.drawn) - Number(a.drawn) || b.size - a.size)
+      .map(({ url }) => url)
+  );
+};
 
 /** The largest size in a `sizes` attribute; `any` is largest. */
 const largestSize = (sizes: string): number | undefined => {

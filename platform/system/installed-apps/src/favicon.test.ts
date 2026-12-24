@@ -119,6 +119,40 @@ describe("favicon", () => {
     );
   });
 
+  it("draws the icon the page carries in its link", async () => {
+    const drawing = "data:image/svg+xml,%3Csvg%20xmlns=%22x%22/%3E";
+    const fetch = web({
+      "https://inline.example/": at(
+        "https://inline.example/",
+        "text/html",
+        `<link rel="icon" href="${drawing}">`,
+      ),
+    });
+
+    expect(await favicon("https://inline.example/", fetch)).toStrictEqual(
+      icon(drawing),
+    );
+  });
+
+  it("reads the page's links against its base", async () => {
+    const fetch = web({
+      "https://app.example/assets/fav.ico": at(
+        "https://app.example/assets/fav.ico",
+        "image/x-icon",
+        "ico",
+      ),
+      "https://app.example/deep/page": at(
+        "https://app.example/deep/page",
+        "text/html",
+        '<base href="/assets/"><link rel="icon" href="fav.ico">',
+      ),
+    });
+
+    expect(await favicon("https://app.example/deep/page", fetch)).toStrictEqual(
+      icon("data:image/x-icon;base64,aWNv"),
+    );
+  });
+
   it("asks a site that links no icon for its favicon.ico", async () => {
     const fetch = web({
       "https://c.example/app": at(

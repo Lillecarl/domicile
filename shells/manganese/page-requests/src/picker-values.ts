@@ -143,6 +143,9 @@ export const formatWeek = (day: Day): string => {
   return `${pad(year, 4)}-W${pad(week)}`;
 };
 
+/** The Monday of `day`'s week. */
+export const mondayOf = (day: Day): Day => addDays(day, 1 - isoWeekday(day));
+
 /**
  * The weeks of `month` for a calendar, Sunday first, each seven days; days of
  * the months around it fill the first and last weeks.
@@ -173,6 +176,27 @@ export const isWithin = (
 ): boolean =>
   (min === undefined || compareDays(day, min) >= 0) &&
   (max === undefined || compareDays(day, max) <= 0);
+
+/**
+ * Whether `time` is within the bounds, either of which may be missing. A `min`
+ * after `max` spans midnight, as a time input reads it.
+ */
+export const isTimeWithin = (
+  time: Time,
+  min: Time | undefined,
+  max: Time | undefined,
+): boolean => {
+  const [at, from, to] = [
+    minutesOf(time),
+    min === undefined ? 0 : minutesOf(min),
+    max === undefined ? DAY_MINUTES : minutesOf(max),
+  ];
+  return from <= to ? at >= from && at <= to : at >= from || at <= to;
+};
+
+const DAY_MINUTES = 24 * 60;
+
+const minutesOf = ({ hour, minute }: Time): number => hour * 60 + minute;
 
 /** `"#1971c2"`, lowercased, or `undefined` for anything else. */
 export const parseHex = (value: string): string | undefined => {

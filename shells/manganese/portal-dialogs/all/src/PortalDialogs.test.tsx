@@ -3882,6 +3882,7 @@ describe("screen cast", () => {
         }),
       );
       fireEvent.pointerDown(preview, { clientX: 60, clientY: 30 });
+      fireEvent.pointerMove(preview, { clientX: 20, clientY: 45 });
       fireEvent.pointerUp(preview, { clientX: 20, clientY: 45 });
       expect(screen.getByRole("figure")).toHaveTextContent("A part of");
       host.fake.set({ browser: { windows: [browserWindow("1", "Meet")] } });

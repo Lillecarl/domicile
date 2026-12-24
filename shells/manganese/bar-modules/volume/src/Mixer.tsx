@@ -7,6 +7,7 @@ import { Select } from "@domicile-desktop/sdk-component-library/Select";
 import type {
   Audio,
   AudioCard,
+  AudioChoice,
   AudioDevice,
   AudioStream,
 } from "@domicile-desktop/system-audio/audio";
@@ -474,7 +475,9 @@ const Cards = ({ cards, server }: CardsProps) =>
             ask(server.setProfile(card.id, profile));
           }
         }}
-        options={card.profiles.map(modeOption)}
+        options={card.profiles.map((profile) =>
+          modeOption(profile, card.profiles),
+        )}
         size="sm"
         surface="filled"
         value={card.profile ?? null}
@@ -482,15 +485,24 @@ const Cards = ({ cards, server }: CardsProps) =>
     </PanelSection>
   ));
 
-/** A card's mode as an option, marked when unavailable. */
+/**
+ * One of a card's `modes` as an option, marked when unavailable. Modes that
+ * would read the same, such as one for each Bluetooth codec, keep the sound
+ * server's name.
+ */
 const modeOption = (
-  profile: AudioCard["profiles"][number],
-): SelectOption<string> => ({
-  label: profile.available
-    ? profileName(profile)
-    : `${profileName(profile)} (unavailable)`,
-  value: profile.name,
-});
+  mode: AudioChoice,
+  modes: readonly AudioChoice[],
+): SelectOption<string> => {
+  const name = profileName(mode);
+  const isUnique =
+    modes.filter((other) => profileName(other) === name).length === 1;
+  const label = isUnique ? name : mode.description;
+  return {
+    label: mode.available ? label : `${label} (unavailable)`,
+    value: mode.name,
+  };
+};
 
 // Sections a step apart.
 const mainStyles = flex({

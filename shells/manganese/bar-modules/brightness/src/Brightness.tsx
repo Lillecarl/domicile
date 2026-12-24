@@ -1,4 +1,5 @@
 import type { Result } from "@cprussin/option-result";
+import { useWheelSteps } from "@domicile-desktop/manganese-bar/use-wheel-steps";
 import type { SystemError } from "@domicile-desktop/sdk/system";
 import { Popover } from "@domicile-desktop/sdk-component-library/Popover";
 import { Switch } from "@domicile-desktop/sdk-component-library/Switch";
@@ -10,14 +11,13 @@ import type { SharedBacklight } from "@domicile-desktop/system-backlight/shared-
 import { LightbulbIcon } from "@phosphor-icons/react/dist/ssr/Lightbulb";
 import { LightbulbFilamentIcon } from "@phosphor-icons/react/dist/ssr/LightbulbFilament";
 import { SunHorizonIcon } from "@phosphor-icons/react/dist/ssr/SunHorizon";
-import type { WheelEvent } from "react";
 import { css } from "../styled-system/css";
 import { barButton } from "../styled-system/patterns";
 import { BrightnessSlider } from "./BrightnessSlider";
 import type { NightLight } from "./night-light";
 import { useBrightness } from "./useBrightness";
 
-/** How far one wheel notch over the icon moves the brightness. */
+/** How far one wheel step over the icon moves the brightness. */
 const WHEEL_STEP = 0.05;
 
 type Props = {
@@ -42,6 +42,11 @@ export const Brightness = ({ backlight, hardware, nightLight }: Props) => {
   const control = useBrightness(backlight);
   const present = useSharedWatch(hardware);
   const nightLightOn = useSharedWatch(nightLight.on) ?? false;
+  const turn = useWheelSteps((direction) => {
+    if (control !== undefined) {
+      control.ask(stepped(control.shown, direction));
+    }
+  });
 
   if (control === undefined) {
     return isAbsent(present) ? (
@@ -92,8 +97,8 @@ export const Brightness = ({ backlight, hardware, nightLight }: Props) => {
             aria-label={`Brightness ${percent}%`}
             className={triggerStyles}
             data-intensity={intensityOf(control.shown)}
-            onWheel={(event) => {
-              control.ask(stepped(control.shown, event));
+            onWheel={({ deltaY }) => {
+              turn(deltaY);
             }}
             type="button"
           >
@@ -171,8 +176,9 @@ const Bulb = ({ level }: { level: number }) => {
   }
 };
 
-/** One wheel notch from `level`, rounded to a percent and clamped to 0–1. */
-const stepped = (level: number, event: WheelEvent) => {
-  const step = event.deltaY < 0 ? WHEEL_STEP : -WHEEL_STEP;
-  return Math.min(1, Math.max(0, Math.round((level + step) * 100) / 100));
-};
+/** One wheel step from `level`, rounded to a percent and clamped to 0–1. */
+const stepped = (level: number, direction: -1 | 1) =>
+  Math.min(
+    1,
+    Math.max(0, Math.round((level + direction * WHEEL_STEP) * 100) / 100),
+  );

@@ -31,7 +31,7 @@ import { LockIcon } from "@phosphor-icons/react/dist/ssr/Lock";
 import { PushPinIcon } from "@phosphor-icons/react/dist/ssr/PushPin";
 import { PuzzlePieceIcon } from "@phosphor-icons/react/dist/ssr/PuzzlePiece";
 import type { ReactNode } from "react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { css } from "../styled-system/css";
 import { center } from "../styled-system/patterns";
@@ -454,6 +454,7 @@ const AppRow = ({
   watch,
 }: AppRowProps) => {
   const menu = useItemMenu(domicile, item, watch, icons);
+  const picture = useRef<HTMLSpanElement>(null);
   return (
     <ListRow
       // The menu beside the row's button, so its clicks don't bubble into it.
@@ -465,16 +466,25 @@ const AppRow = ({
       }
       endOnHover
       icon={
-        item.icon === undefined ? (
-          <span className={letterStyles}>{item.title.slice(0, 1)}</span>
-        ) : (
-          <img alt="" className={iconStyles} src={item.icon} />
-        )
+        <span className={pictureStyles} ref={picture}>
+          {item.icon === undefined ? (
+            <span className={letterStyles}>{item.title.slice(0, 1)}</span>
+          ) : (
+            <img alt="" className={iconStyles} src={item.icon} />
+          )}
+        </span>
       }
       label={item.title}
       onPress={() => {
-        onClose();
-        domicile.tray.activate(item.id, "primary");
+        if (item.itemIsMenu) {
+          const { bottom, left } = (
+            picture.current as HTMLSpanElement
+          ).getBoundingClientRect();
+          menu.show({ x: left, y: bottom });
+        } else {
+          onClose();
+          domicile.tray.activate(item.id, "primary");
+        }
       }}
       onSecondaryPress={menu.show}
     />
@@ -789,6 +799,8 @@ const ExtensionMore = ({
 const lockIcon = <LockIcon aria-label={SET_IN_CONFIG} role="img" />;
 
 // Chrome's 16px toolbar icon size, as the tray's icons.
+const pictureStyles = css({ display: "flex" });
+
 const iconStyles = css({ blockSize: 4, inlineSize: 4, objectFit: "contain" });
 
 // The same box as an icon, for an application without one.

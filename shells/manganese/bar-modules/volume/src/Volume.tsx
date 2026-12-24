@@ -1,4 +1,5 @@
 import type { Result } from "@cprussin/option-result";
+import { useWheelSteps } from "@domicile-desktop/manganese-bar/use-wheel-steps";
 import type { SystemError } from "@domicile-desktop/sdk/system";
 import { AnimatedSpeakerIcon } from "@domicile-desktop/sdk-component-library/AnimatedSpeakerIcon";
 import { Drilldown } from "@domicile-desktop/sdk-component-library/Drilldown";
@@ -51,6 +52,12 @@ export const Volume = ({
 }: Props) => {
   const audio = useSharedWatch(watch);
   const present = useSharedWatch(hardware);
+  const output = audio?.outputs.find((device) => device.default);
+  const turn = useWheelSteps((direction) => {
+    if (output !== undefined) {
+      ask(server.setVolume(output.id, stepped(output, direction)));
+    }
+  });
 
   if (audio === undefined) {
     return isAbsent(present) ? undefined : (
@@ -69,7 +76,6 @@ export const Volume = ({
       />
     );
   } else {
-    const output = audio.outputs.find((device) => device.default);
     return (
       <Popover
         align="center"
@@ -84,10 +90,8 @@ export const Volume = ({
                 ask(server.setMuted(output.id, !output.muted));
               }
             }}
-            onWheel={(event) => {
-              if (output !== undefined) {
-                ask(server.setVolume(output.id, stepped(output, event)));
-              }
+            onWheel={({ deltaY }) => {
+              turn(deltaY);
             }}
             type="button"
           >

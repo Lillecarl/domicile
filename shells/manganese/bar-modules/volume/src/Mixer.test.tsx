@@ -294,6 +294,31 @@ describe("Mixer", () => {
   });
 
   describe("cards", () => {
+    it("keeps the sound server's names for modes that would read the same", async () => {
+      const codec = (name: string) => ({
+        available: true,
+        description: `High Fidelity Playback (${name})`,
+        name: `a2dp-sink-${name}`,
+      });
+      mixer(heldSound(), {
+        ...laptop,
+        cards: laptop.cards.map((card) => ({
+          ...card,
+          profiles: [codec("sbc"), codec("aac"), ...card.profiles],
+        })),
+      });
+      await userEvent.click(
+        screen.getByRole("button", { name: "Sound card modes" }),
+      );
+
+      expect(await options("Built-in Audio")).toStrictEqual([
+        "High Fidelity Playback (sbc)",
+        "High Fidelity Playback (aac)",
+        "Stereo sound only",
+        "Off",
+      ]);
+    });
+
     it("switches a card's mode from its page", async () => {
       const sound = heldSound();
       mixer(sound);

@@ -537,6 +537,8 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 Special thanks to: [ploug](https://github.com/ploug), [mecattaf](https://github.com/mecattaf), [Lillecarl](https://github.com/Lillecarl) & [yanbab](https://github.com/yanbab)
 - Clicks work while the theme changes. They used to do nothing until the change finished, about a second and a half.
 - A phone tethered over USB shows as connected in the bar.
+- The wheel over the volume or brightness icon moves it one step a notch, and a touchpad moves it as far as you scroll.
+- Apps that offer only a menu, such as some VPN clients, open it from the tray menu.
 
 ## 1.3.0
 

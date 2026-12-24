@@ -742,6 +742,7 @@
       "version": "2.0.3",
       "dependencies": {
         "@cprussin/option-result": "catalog:",
+        "@domicile-desktop/manganese-bar": "workspace:*",
         "@domicile-desktop/sdk": "workspace:*",
         "@domicile-desktop/sdk-component-library": "workspace:*",
         "@domicile-desktop/sdk-react": "workspace:*",
@@ -753,7 +754,6 @@
       },
       "devDependencies": {
         "@cprussin/tsconfig": "catalog:",
-        "@domicile-desktop/manganese-bar": "workspace:*",
         "@domicile-desktop/test-support": "workspace:*",
         "@pandacss/preset-panda": "catalog:",
         "@testing-library/react": "catalog:",

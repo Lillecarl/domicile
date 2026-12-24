@@ -160,6 +160,19 @@ describe("Volume", () => {
       ]);
     });
 
+    it("turns no more than the wheel, and not with a sideways scroll", () => {
+      const sound = heldSound();
+      shown(sound);
+      const button = screen.getByRole("button", { name: "Volume 50%" });
+
+      fireEvent.wheel(button, { deltaX: 100, deltaY: 0 });
+      for (const deltaY of [-10, -10, -10, -10, -10]) {
+        fireEvent.wheel(button, { deltaY });
+      }
+
+      expect(sound.asked).toEqual([["setVolume", "output:speakers", 0.55]]);
+    });
+
     it("turns the default output with the wheel", () => {
       const sound = heldSound();
       shown(sound);

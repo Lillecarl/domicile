@@ -117,6 +117,10 @@ export const PickColorDialog = ({
               setAt(moved(at, step, body));
             }
           }}
+          // A tap sends no move first.
+          onPointerDown={(event) => {
+            setAt(pointAt(event));
+          }}
           onPointerMove={(event) => {
             setAt(pointAt(event));
           }}

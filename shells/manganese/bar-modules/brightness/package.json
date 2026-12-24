@@ -1,6 +1,7 @@
 {
   "dependencies": {
     "@cprussin/option-result": "catalog:",
+    "@domicile-desktop/manganese-bar": "workspace:*",
     "@domicile-desktop/sdk": "workspace:*",
     "@domicile-desktop/sdk-component-library": "workspace:*",
     "@domicile-desktop/sdk-react": "workspace:*",
@@ -13,7 +14,6 @@
   "description": "A manganese bar item: the screen brightness, its slider and the night light, with automatic brightness.",
   "devDependencies": {
     "@cprussin/tsconfig": "catalog:",
-    "@domicile-desktop/manganese-bar": "workspace:*",
     "@domicile-desktop/test-support": "workspace:*",
     "@pandacss/preset-panda": "catalog:",
     "@testing-library/react": "catalog:",

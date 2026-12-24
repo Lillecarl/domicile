@@ -26,7 +26,9 @@ import {
   hexToHsv,
   hourName,
   hsvToHex,
+  isTimeWithin,
   isWithin,
+  mondayOf,
   parseDate,
   parseDateTime,
   parseHex,
@@ -384,8 +386,12 @@ const CalendarPicker = ({
   const withTime = request.kind === "datetime-local";
   const weeks = request.kind === "week";
 
+  // A week's limits are its Mondays, and its other days are in it.
+  const isOffered = (day: Day) =>
+    isWithin(weeks ? mondayOf(day) : day, min, max);
+
   const choose = (day: Day) => {
-    if (!isWithin(day, min, max)) {
+    if (!isOffered(day)) {
       return;
     } else if (withTime) {
       setChosen(day);
@@ -509,7 +515,7 @@ const CalendarPicker = ({
                         }
                         // Not `disabled`, which takes no focus and would stop
                         // the arrow keys at the limits.
-                        aria-disabled={!isWithin(day, min, max)}
+                        aria-disabled={!isOffered(day)}
                         aria-label={`${monthName(day.year, day.month, "long")} ${day.day}, ${day.year}`}
                         aria-pressed={isChosen || inWeek}
                         className={dayStyles}
@@ -518,7 +524,7 @@ const CalendarPicker = ({
                           day.month === cursor.month ? undefined : ""
                         }
                         onClick={() => {
-                          if (isWithin(day, min, max)) {
+                          if (isOffered(day)) {
                             byButton.current = false;
                             setCursor(day);
                             choose(day);
@@ -567,7 +573,7 @@ const CalendarPicker = ({
       ) : (
         <Footer onCancel={request.cancel}>
           <Button
-            disabled={!isWithin(today, min, max)}
+            disabled={!isOffered(today)}
             onClick={() => {
               choose(today);
             }}
@@ -692,11 +698,14 @@ const minutesFor = (step: string): number[] => {
 
 const TimeColumns = ({
   focus,
+  isOffered = () => true,
   onChange,
   step,
   time,
 }: {
   focus?: Props["ref"];
+  /** Whether a time is inside the limits; all are when unset. */
+  isOffered?: (time: Time) => boolean;
   onChange: (time: Time) => void;
   step: string;
   time: Time;
@@ -704,6 +713,9 @@ const TimeColumns = ({
   <div className={timeStyles}>
     <TimeColumn
       focus={focus}
+      isOffered={(hour) =>
+        minutesFor(step).some((minute) => isOffered({ hour, minute }))
+      }
       label="Hour"
       name={hourName}
       onPick={(hour) => {
@@ -713,6 +725,7 @@ const TimeColumns = ({
       values={HOURS}
     />
     <TimeColumn
+      isOffered={(minute) => isOffered({ ...time, minute })}
       label="Minute"
       name={minuteName}
       onPick={(minute) => {
@@ -728,6 +741,7 @@ const minuteName = (minute: number) => String(minute).padStart(2, "0");
 
 const TimeColumn = ({
   focus,
+  isOffered,
   label,
   name,
   onPick,
@@ -735,6 +749,7 @@ const TimeColumn = ({
   values,
 }: {
   focus?: Props["ref"] | undefined;
+  isOffered: (value: number) => boolean;
   label: string;
   name: (value: number) => string;
   onPick: (value: number) => void;
@@ -744,12 +759,16 @@ const TimeColumn = ({
   <div aria-label={label} className={timeColumnStyles} role="listbox">
     {values.map((entry, index) => (
       <button
+        // Not `disabled`, as for a day.
+        aria-disabled={!isOffered(entry)}
         aria-selected={entry === value}
         className={dayStyles}
         data-chosen={entry === value ? "" : undefined}
         key={entry}
         onClick={() => {
-          onPick(entry);
+          if (isOffered(entry)) {
+            onPick(entry);
+          }
         }}
         onKeyDown={(event: KeyboardEvent<HTMLButtonElement>) => {
           const last = values.length - 1;
@@ -793,16 +812,21 @@ const TimePicker = ({ focus, request }: PartProps) => {
   const [time, setTime] = useState<Time>(
     parseTime(request.value) ?? { hour: 12, minute: 0 },
   );
+  const min = parseTime(request.min);
+  const max = parseTime(request.max);
+  const isOffered = (wanted: Time) => isTimeWithin(wanted, min, max);
   return (
     <div className={columnStyles}>
       <TimeColumns
         focus={focus}
+        isOffered={isOffered}
         onChange={setTime}
         step={request.step}
         time={time}
       />
       <Footer onCancel={request.cancel}>
         <Button
+          disabled={!isOffered(time)}
           onClick={() => {
             request.choose(formatTime(time));
           }}

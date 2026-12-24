@@ -370,6 +370,7 @@ const Dragged = ({
   style: CSSProperties;
 }) => {
   const [dragFrom, setDragFrom] = useState<FramePoint | undefined>(undefined);
+  const [dragged, setDragged] = useState(false);
   const pointAt = (event: PointerEvent<HTMLDivElement>) =>
     framePoint(
       { x: event.clientX, y: event.clientY },
@@ -382,20 +383,27 @@ const Dragged = ({
       className={deskStyles}
       data-draggable=""
       onPointerDown={(event) => {
-        // Keeps the pointer off the box too, so its release ends the drag
-        // and moves past the edge drag to that edge.
-        event.currentTarget.setPointerCapture(event.pointerId);
-        const from = pointAt(event);
-        setDragFrom(from);
-        onDrag(draggedArea(from, from));
+        if (event.button === 0) {
+          // Keeps the pointer off the box too, so its release ends the drag
+          // and moves past the edge drag to that edge.
+          event.currentTarget.setPointerCapture(event.pointerId);
+          setDragFrom(pointAt(event));
+        }
       }}
       onPointerMove={(event) => {
-        if (dragFrom !== undefined) {
-          onDrag(draggedArea(dragFrom, pointAt(event)));
+        // A click that drags nothing picks nothing.
+        const to = pointAt(event);
+        if (
+          dragFrom !== undefined &&
+          (dragged || to.x !== dragFrom.x || to.y !== dragFrom.y)
+        ) {
+          setDragged(true);
+          onDrag(draggedArea(dragFrom, to));
         }
       }}
       onPointerUp={() => {
         setDragFrom(undefined);
+        setDragged(false);
       }}
       role="group"
       style={style}

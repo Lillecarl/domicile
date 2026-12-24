@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import type { WebViewPickerKind } from "@domicile-desktop/sdk/webview-element";
 import { patchElements } from "@domicile-desktop/test-support/patch-elements";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { matchingOptions, PickerAsk } from "./PickerAsk";
 import { hourName } from "./picker-values";
@@ -145,6 +145,21 @@ describe("PickerAsk", () => {
     expect(answers).toStrictEqual(["choose 2026-W46"]);
   });
 
+  it("offers every day of the last week a page allows, and none after", async () => {
+    const answers: string[] = [];
+    open(pickerFor(answers, "week", { max: "2026-W45" }));
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "November 9, 2026" }),
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: "November 7, 2026" }),
+    );
+    await userEvent.click(screen.getByRole("button", { name: "This week" }));
+
+    expect(answers).toStrictEqual(["choose 2026-W45", "choose 2026-W45"]);
+  });
+
   it("says which days are in the picked week", () => {
     open(pickerFor([], "week", { value: "2026-W45" }));
 
@@ -220,6 +235,42 @@ describe("PickerAsk", () => {
     await userEvent.click(screen.getByRole("button", { name: "Mar" }));
 
     expect(answers).toStrictEqual(["choose 2027-03"]);
+  });
+
+  describe("a time's limits", () => {
+    /** The hours offered between `min` and `max`. */
+    const hours = (min: string, max: string) => {
+      open(pickerFor([], "time", { max, min, value: "12:00" }));
+      return within(screen.getByRole("listbox", { name: "Hour" }))
+        .getAllByRole("option")
+        .filter((option) => option.getAttribute("aria-disabled") !== "true")
+        .map((option) => option.textContent);
+    };
+
+    it("offers only the hours between them", () => {
+      expect(hours("09:30", "11:00")).toStrictEqual(
+        [9, 10, 11].map((hour) => hourName(hour)),
+      );
+    });
+
+    it("spans midnight when the earliest is after the latest", () => {
+      expect(hours("22:00", "01:00")).toStrictEqual(
+        [0, 1, 22, 23].map((hour) => hourName(hour)),
+      );
+    });
+
+    it("takes no time outside them", async () => {
+      const answers: string[] = [];
+      open(pickerFor(answers, "time", { min: "09:30", value: "10:00" }));
+      const hour = within(screen.getByRole("listbox", { name: "Hour" }));
+
+      await userEvent.click(hour.getByRole("option", { name: hourName(3) }));
+      await userEvent.click(screen.getByRole("button", { name: "Done" }));
+      await userEvent.click(hour.getByRole("option", { name: hourName(9) }));
+
+      expect(answers).toStrictEqual(["choose 10:00"]);
+      expect(screen.getByRole("button", { name: "Done" })).toBeDisabled();
+    });
   });
 
   it("picks a time in the input's steps", async () => {

@@ -194,6 +194,7 @@ type Options = {
   changed?: readonly string[];
   extensions?: readonly Extension[];
   installed?: readonly InstalledExtension[];
+  items?: readonly TrayItem[];
   /** The tray's order of icon keys. */
   order?: readonly string[];
   /** `null` for none: the engine has not listed profiles. */
@@ -209,6 +210,7 @@ const renderMenu = ({
   installed = [darkReader, switchedOff],
   order = [],
   profile = home,
+  items = [sync, network],
   refuse = false,
   unpinned = new Set(),
 }: Options = {}) =>
@@ -218,7 +220,7 @@ const renderMenu = ({
       extensions={extensions}
       icons={() => Promise.resolve(Ok(() => Promise.resolve(Ok(None()))))}
       installed={installed}
-      items={[sync, network]}
+      items={items}
       onActivate={(id) => calls.push(["onActivate", id])}
       onOpen={(popup) => calls.push(["onOpen", popup])}
       onPin={(key) => calls.push(["onPin", key])}
@@ -344,6 +346,19 @@ describe(TrayIconsMenu, () => {
       ["extensions.activate", DARK],
       ["onOpen", { id: DARK, popup: darkAction.popup, profile: "default" }],
     ]);
+  });
+
+  it("opens the menu of an app that is only a menu, and stays open under it", async () => {
+    const calls: unknown[][] = [];
+    renderMenu({ calls, items: [{ ...network, itemIsMenu: true }] });
+    await openMenu();
+
+    await userEvent.click(screen.getByRole("button", { name: "Network" }));
+    await userEvent.click(
+      await screen.findByRole("menuitem", { name: "Open" }),
+    );
+
+    expect(calls).toStrictEqual([["menu.click", 1]]);
   });
 
   it("sends an app's right click anywhere on its row, as its icon would", async () => {

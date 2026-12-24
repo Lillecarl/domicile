@@ -26,7 +26,8 @@
     "./bar-layout": "./src/bar-layout.ts",
     "./panda-preset": "./src/panda-preset.ts",
     "./panel-keyboard": "./src/panel-keyboard.ts",
-    "./TopBar": "./src/TopBar.tsx"
+    "./TopBar": "./src/TopBar.tsx",
+    "./use-wheel-steps": "./src/use-wheel-steps.ts"
   },
   "files": [
     "src/**",

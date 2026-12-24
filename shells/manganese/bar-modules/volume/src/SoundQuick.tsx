@@ -1,4 +1,5 @@
 import type { Result } from "@cprussin/option-result";
+import { useWheelSteps } from "@domicile-desktop/manganese-bar/use-wheel-steps";
 import type { SystemError } from "@domicile-desktop/sdk/system";
 import { AnimatedSpeakerIcon } from "@domicile-desktop/sdk-component-library/AnimatedSpeakerIcon";
 import { IconButton } from "@domicile-desktop/sdk-component-library/IconButton";
@@ -66,16 +67,19 @@ export const useSoundGestures = (
   const output = useSharedWatch(watch)?.outputs.find(
     (device) => device.default,
   );
+  const turn = useWheelSteps((direction) => {
+    if (output !== undefined) {
+      ask(server.setVolume(output.id, stepped(output, direction)));
+    }
+  });
   return {
     onAuxClick: (event: MouseEvent) => {
       if (event.button === 1 && output !== undefined) {
         ask(server.setMuted(output.id, !output.muted));
       }
     },
-    onWheel: (event: WheelEvent) => {
-      if (output !== undefined) {
-        ask(server.setVolume(output.id, stepped(output, event)));
-      }
+    onWheel: ({ deltaY }: WheelEvent) => {
+      turn(deltaY);
     },
   };
 };

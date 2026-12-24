@@ -1433,6 +1433,75 @@ fn a_browser_snapshot_is_the_pages_accessibility_tree_with_refs() {
     );
 }
 
+/// A page that shows a card form in a frame of its own site, and an ad in a
+/// frame of another.
+fn page_with_frames(args: &[String]) -> io::Result<Ran> {
+    if args[0] == "list-windows" {
+        return page(&[], &mut Vec::new())(args);
+    }
+    let params: Value = serde_json::from_str(&args[4]).unwrap();
+    let answer = match (args[3].as_str(), params["frameId"].as_str()) {
+        ("Accessibility.getFullAXTree", None) => json!({"nodes": [
+            {"nodeId": "1", "ignored": false, "role": {"value": "RootWebArea"}, "name": {"value": "Shop"}, "childIds": ["2", "3"], "backendDOMNodeId": 1},
+            {"nodeId": "2", "parentId": "1", "ignored": false, "role": {"value": "Iframe"}, "name": {"value": "Card"}, "childIds": [], "backendDOMNodeId": 7},
+            {"nodeId": "3", "parentId": "1", "ignored": false, "role": {"value": "Iframe"}, "name": {"value": "Ad"}, "childIds": [], "backendDOMNodeId": 8}
+        ]}),
+        ("Accessibility.getFullAXTree", Some("CARD")) => json!({"nodes": [
+            {"nodeId": "1", "ignored": false, "role": {"value": "RootWebArea"}, "childIds": ["2"], "backendDOMNodeId": 20},
+            {"nodeId": "2", "parentId": "1", "ignored": false, "role": {"value": "button"}, "name": {"value": "Pay"}, "childIds": ["3"], "backendDOMNodeId": 21},
+            {"nodeId": "3", "parentId": "2", "ignored": false, "role": {"value": "StaticText"}, "name": {"value": "Pay"}, "childIds": [], "backendDOMNodeId": 22}
+        ]}),
+        ("DOMSnapshot.captureSnapshot", None) => json!({
+            "strings": ["SHOP", "CARD"],
+            "documents": [
+                {
+                    "frameId": 0,
+                    "nodes": {"backendNodeId": [1, 7, 8], "contentDocumentIndex": {"index": [1], "value": [1]}},
+                    "layout": {"nodeIndex": [], "styles": []},
+                },
+                {
+                    "frameId": 1,
+                    "nodes": {"backendNodeId": [20, 21]},
+                    "layout": {"nodeIndex": [], "styles": []},
+                },
+            ],
+        }),
+        (method, None) => unasked(method),
+        (method, frame) => panic!("{method} of frame {frame:?}"),
+    };
+    printed(&format!("{answer}\n"))
+}
+
+#[test]
+fn a_browser_snapshot_reads_the_pages_frames_and_says_which_it_cant() {
+    let replies = served(
+        &[call("browser_snapshot", json!({"window": "w1"}))],
+        page_with_frames,
+    );
+    assert_eq!(
+        replies[0]["result"]["content"][0]["text"],
+        "- RootWebArea \"Shop\" [ref=1]\n  \
+         - Iframe \"Card\" [ref=7]\n    \
+         - RootWebArea [ref=20]\n      \
+         - button \"Pay\" [ref=21]\n  \
+         - Iframe \"Ad\" [ref=8]\n    \
+         - StaticText \"(a frame from another site, which can't be read: see a screenshot)\"\n"
+    );
+}
+
+#[test]
+fn browser_text_and_find_read_the_pages_frames() {
+    let replies = served(
+        &[
+            call("browser_text", json!({"window": "w1"})),
+            call("browser_find", json!({"window": "w1", "query": "pay"})),
+        ],
+        page_with_frames,
+    );
+    assert!(texts(&replies[0]).contains("Pay\n"), "{replies:?}");
+    assert!(texts(&replies[1]).contains("[ref=21]"), "{replies:?}");
+}
+
 #[test]
 fn a_browser_click_scrolls_the_element_into_view_and_clicks_its_middle() {
     let mut ran = Vec::new();

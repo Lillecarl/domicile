@@ -482,6 +482,130 @@ macro_rules! sent {
     };
 }
 
+/// [`whole_tree`]'s tree, answering why when it can't be read, as [`sent`]
+/// does.
+macro_rules! read_tree {
+    ($page:expr) => {
+        match whole_tree($page)? {
+            Ok(tree) => tree,
+            Err(why) => return Ok(Err(why)),
+        }
+    };
+}
+
+/// What stands in a frame that can't be read, such as one from another site,
+/// which runs in a process of its own.
+const UNREAD_FRAME: &str = "(a frame from another site, which can't be read: see a screenshot)";
+
+/// The page or view's accessibility tree, each frame's document within the
+/// element that shows it. DevTools answers for one document at a time.
+fn whole_tree<D: FnMut(&[String]) -> io::Result<Ran>>(
+    page: &mut Page<'_, D>,
+) -> io::Result<Result<Value, String>> {
+    let mut tree = sent!(page, "Accessibility.getFullAXTree", json!({}));
+    let Some(nodes) = tree["nodes"].as_array_mut() else {
+        return Ok(Ok(tree));
+    };
+    let shows_frame = |node: &Value| {
+        node["role"]["value"]
+            .as_str()
+            .is_some_and(|role| role.starts_with("Iframe"))
+            && node["childIds"].as_array().is_none_or(Vec::is_empty)
+    };
+    if !nodes.iter().any(shows_frame) {
+        return Ok(Ok(tree));
+    }
+    let snapshot = sent!(
+        page,
+        "DOMSnapshot.captureSnapshot",
+        json!({"computedStyles": []})
+    );
+    let frames = frames_of(&snapshot);
+    // A frame's own frames are added to the end as it is read.
+    let mut at = 0;
+    while at < nodes.len() {
+        if shows_frame(&nodes[at]) {
+            let within = frame_nodes(page, &nodes[at], at, &frames)?;
+            nodes[at]["childIds"] = json!([within[0]["nodeId"]]);
+            nodes.extend(within);
+        }
+        at += 1;
+    }
+    Ok(Ok(tree))
+}
+
+/// The nodes of the document that `shower`, node `at` of its page's tree,
+/// shows, root first, or one that says it can't be read. Their ids are told
+/// apart from other documents' by `at`.
+fn frame_nodes<D: FnMut(&[String]) -> io::Result<Ran>>(
+    page: &mut Page<'_, D>,
+    shower: &Value,
+    at: usize,
+    frames: &HashMap<u64, String>,
+) -> io::Result<Vec<Value>> {
+    let frame = shower["backendDOMNodeId"]
+        .as_u64()
+        .and_then(|element| frames.get(&element));
+    // One that went away since the snapshot answers an error.
+    let read = match frame {
+        Some(frame) => page
+            .send("Accessibility.getFullAXTree", json!({"frameId": frame}))?
+            .ok(),
+        None => None,
+    };
+    let told_apart = |id: &Value| json!(format!("{at}/{}", id.as_str().unwrap_or("")));
+    let mut nodes = match read.as_ref().and_then(|tree| tree["nodes"].as_array()) {
+        Some(nodes) if !nodes.is_empty() => nodes.clone(),
+        _ => vec![json!({
+            "nodeId": "",
+            "ignored": false,
+            "role": {"value": "StaticText"},
+            "name": {"value": UNREAD_FRAME},
+            "childIds": [],
+        })],
+    };
+    for node in &mut nodes {
+        node["nodeId"] = told_apart(&node["nodeId"]);
+        if node["parentId"].is_string() {
+            node["parentId"] = told_apart(&node["parentId"]);
+        }
+        for child in node["childIds"].as_array_mut().into_iter().flatten() {
+            *child = told_apart(child);
+        }
+    }
+    nodes[0]["parentId"] = shower["nodeId"].clone();
+    Ok(nodes)
+}
+
+/// The id of the frame each element of DOMSnapshot.captureSnapshot's answer
+/// shows, by the element's backend node id. A frame in another process has
+/// none.
+fn frames_of(snapshot: &Value) -> HashMap<u64, String> {
+    let documents = snapshot["documents"]
+        .as_array()
+        .map_or(&[][..], Vec::as_slice);
+    let place = |index: &Value| usize::try_from(index.as_u64()?).ok();
+    documents
+        .iter()
+        .flat_map(|document| {
+            let shown = &document["nodes"]["contentDocumentIndex"];
+            let elements = shown["index"].as_array().into_iter().flatten();
+            elements
+                .zip(shown["value"].as_array().into_iter().flatten())
+                .filter_map(move |(element, within)| {
+                    let element = document["nodes"]["backendNodeId"]
+                        .get(place(element)?)?
+                        .as_u64()?;
+                    let frame = place(&documents.get(place(within)?)?["frameId"])?;
+                    Some((
+                        element,
+                        snapshot["strings"].get(frame)?.as_str()?.to_string(),
+                    ))
+                })
+        })
+        .collect()
+}
+
 /// The file chooser the page or view waits on for the agent, said for the
 /// agent, or nothing when none waits. The shell's own page asks no agent.
 fn waiting_chooser<D: FnMut(&[String]) -> io::Result<Ran>>(
@@ -612,7 +736,7 @@ fn outline_of<D: FnMut(&[String]) -> io::Result<Ran>>(
         Ok(note) => note,
         Err(why) => return Ok(Err(why)),
     };
-    let tree = sent!(page, "Accessibility.getFullAXTree", json!({}));
+    let tree = read_tree!(page);
     // The shell's page holds no views, and is no window list-windows lists.
     // It shows private windows' titles, which it marks: read after the tree,
     // so every element the tree has is in the DOM read.
@@ -638,7 +762,7 @@ fn outline_of<D: FnMut(&[String]) -> io::Result<Ran>>(
     };
     for view in views {
         page.view = Some(view.id.clone());
-        let tree = sent!(page, "Accessibility.getFullAXTree", json!({}));
+        let tree = read_tree!(page);
         let [x, y] = view.position;
         let [width, height] = view.size;
         lines.push_str(&format!(
@@ -695,7 +819,7 @@ fn read<D: FnMut(&[String]) -> io::Result<Ran>>(
         Ok(note) => note,
         Err(why) => return Ok(Err(why)),
     };
-    let tree = sent!(page, "Accessibility.getFullAXTree", json!({}));
+    let tree = read_tree!(page);
     // Read after the tree, as in outline_of.
     let marks = if page.window == SHELL {
         match marks_of(page)? {
@@ -985,7 +1109,7 @@ fn in_a_keyed_field<D: FnMut(&[String]) -> io::Result<Ran>>(
             "Accessibility.getPartialAXTree",
             json!({"backendNodeId": element, "fetchRelatives": true})
         ),
-        None => sent!(page, "Accessibility.getFullAXTree", json!({})),
+        None => read_tree!(page),
     };
     let Some(nodes) = tree["nodes"].as_array() else {
         return Ok(Err(format!(
@@ -2433,7 +2557,7 @@ fn text_of<D: FnMut(&[String]) -> io::Result<Ran>>(
         Ok(note) => note,
         Err(why) => return Ok(Err(why)),
     };
-    let tree = sent!(page, "Accessibility.getFullAXTree", json!({}));
+    let tree = read_tree!(page);
     // A view's title is no window's.
     if page.view.is_none() {
         page.title = tree["nodes"][0]["name"]["value"]

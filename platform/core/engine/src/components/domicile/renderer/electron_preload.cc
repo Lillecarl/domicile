@@ -1352,7 +1352,7 @@ void ElectronPreload::RunScripts(
           mojo::WrapCallbackWithDefaultInvokeIfNotRun(
               std::move(done), std::optional<base::Value>())),
       blink::BackForwardCacheAware::kAllow,
-      blink::mojom::WantResultOption::kWantResult,
+      blink::mojom::WantResultOption::kWantResultUndefinedIsNone,
       blink::mojom::PromiseResultOption::kAwait, blink::WebString());
 }
 

@@ -42,7 +42,9 @@
 #                over http with "web_security" false; the control, window 5,
 #                without it, was refused the answer
 #   shared       window 6's preload, with "context_isolation" false, ran in its
-#                page's own world, with a require the page doesn't get
+#                page's own world, with a require the page doesn't get, and
+#                its page's script that gave undefined answered without an
+#                error, as one that threw didn't (patch 0423)
 set -u
 
 SCRIPTS="$(cd "$(dirname "$0")" && pwd)"
@@ -287,7 +289,14 @@ send({"type": "execute_javascript", "window": 6, "call": 1,
       "code": "`${window.left} ${typeof require}`", "user_gesture": False})
 shared = hear_until(lambda e: e.get("type") == "javascript_result" and
                     e.get("window") == 6)
-print("shared: %s, %s" % (here, shared), flush=True)
+# One that gives undefined ran, unlike one that threw (patch 0423).
+given = {}
+for call, code in ((2, "undefined"), (3, "throw 1")):
+    send({"type": "execute_javascript", "window": 6, "call": call,
+          "code": code, "user_gesture": False})
+    given[call] = hear_until(lambda e: e.get("type") == "javascript_result" and
+                             e.get("call") == call)
+print("shared: %s, %s, %s" % (here, shared, given), flush=True)
 
 print("measured: %d %d %d %d %d %d %d %d %d %d %d %d" % (
     ready is not None and ready["type"] == "ready",
@@ -316,7 +325,9 @@ print("measured: %d %d %d %d %d %d %d %d %d %d %d %d" % (
     from_file == "reads worked read" and unheld == "reads worked read" and
     held == "reads worked refused",
     here is not None and here.get("args") == ["function"] and
-    shared is not None and shared.get("result") == "left undefined"),
+    shared is not None and shared.get("result") == "left undefined" and
+    given[2] is not None and "error" not in given[2] and
+    given[3] is not None and "error" in given[3]),
     flush=True)
 PY
 

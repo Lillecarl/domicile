@@ -1,0 +1,56 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 00:00:00 +0000
+Subject: [PATCH] domicile: a script that gives undefined is told from one that
+ threw
+
+Blink answers both with no value. An Electron app's executeJavaScript resolves
+for the first and rejects for the second, so its scripts can ask for an
+undefined result as a none value.
+---
+ .../blink/public/mojom/script/script_evaluation_params.mojom        | 4 ++++
+ third_party/blink/renderer/core/frame/pausable_script_executor.cc   | 6 ++++++
+ 2 files changed, 10 insertions(+)
+
+diff --git a/third_party/blink/public/mojom/script/script_evaluation_params.mojom b/third_party/blink/public/mojom/script/script_evaluation_params.mojom
+index 7d3cf72..b0db3a7 100644
+--- a/third_party/blink/public/mojom/script/script_evaluation_params.mojom
++++ b/third_party/blink/public/mojom/script/script_evaluation_params.mojom
+@@ -21,6 +21,10 @@ enum WantResultOption {
+ 
+   // Same as above, with date and regexp allowed in V8ValueConverter.
+   kWantResultDateAndRegExpAllowed,
++
++  // Domicile's engine fork: as `kWantResult`, but an undefined result is a none
++  // value, so that no value at all says the script threw.
++  kWantResultUndefinedIsNone,
+ };
+ 
+ enum PromiseResultOption {
+diff --git a/third_party/blink/renderer/core/frame/pausable_script_executor.cc b/third_party/blink/renderer/core/frame/pausable_script_executor.cc
+index b47588d..15f7342 100644
+--- a/third_party/blink/renderer/core/frame/pausable_script_executor.cc
++++ b/third_party/blink/renderer/core/frame/pausable_script_executor.cc
+@@ -423,6 +423,7 @@ void PausableScriptExecutor::HandleResults(
+     switch (want_result_option_) {
+       case mojom::blink::WantResultOption::kWantResult:
+       case mojom::blink::WantResultOption::kWantResultDateAndRegExpAllowed:
++      case mojom::blink::WantResultOption::kWantResultUndefinedIsNone:
+         if (!results.empty() && !results.back().IsEmpty()) {
+           v8::Context::Scope context_scope(script_state_->GetContext());
+           std::unique_ptr<WebV8ValueConverter> converter =
+@@ -435,6 +436,11 @@ void PausableScriptExecutor::HandleResults(
+           if (std::unique_ptr<base::Value> new_value = converter->FromV8Value(
+                   results.back(), script_state_->GetContext())) {
+             value = std::move(*new_value);
++          } else if (want_result_option_ ==
++                         mojom::blink::WantResultOption::
++                             kWantResultUndefinedIsNone &&
++                     results.back()->IsUndefined()) {
++            value = base::Value();
+           }
+         }
+         break;
+-- 
+2.51.0
+

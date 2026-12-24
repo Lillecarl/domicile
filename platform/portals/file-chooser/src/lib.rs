@@ -241,7 +241,8 @@ impl Asked {
         }
     }
 
-    /// `uris`, `choices` and `current_filter` for what the shell chose.
+    /// `uris`, `choices` and `current_filter` for what the shell chose, and
+    /// that a file opened may be written: a sandboxed editor saves to it.
     fn results(
         &self,
         chosen: FileChooserAnswer,
@@ -265,6 +266,9 @@ impl Asked {
             ("uris".to_string(), owned(Variant::from(uris))),
             ("choices".to_string(), owned(Variant::from(choices))),
         ]);
+        if self.dialog.mode == FileChooserMode::Open {
+            results.insert("writable".to_string(), OwnedVariant::from(true));
+        }
         if let Some(index) = chosen.current_filter {
             let filter = self
                 .filters
@@ -606,6 +610,7 @@ mod tests {
 
         assert_eq!(response, 0);
         assert_eq!(uris(&results), ["file:///home/me/a%20b%231.png"]);
+        assert_eq!(results.get("writable"), Some(&OwnedVariant::from(true)));
         assert_eq!(
             Vec::<(String, String)>::try_from(results["choices"].try_clone().expect("cloned"))
                 .expect("a(ss)"),

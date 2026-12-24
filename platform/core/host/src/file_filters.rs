@@ -2,12 +2,14 @@
 //!
 //! The portal sends each filter as patterns: a glob (`*.png`, often written
 //! `*.[pP][nN][gG]`) or a MIME type (`image/png`, `image/*`). A MIME type
-//! becomes its extensions through shared-mime-info's `globs2`. See
+//! becomes its extensions, and its subtypes', through shared-mime-info. See
 //! `docs/PORTALS.md`.
 
 use std::collections::BTreeMap;
 use std::io;
 use std::path::PathBuf;
+
+use domicile_xdg::shared_mime_info::Related;
 
 /// A portal pattern's type for a glob.
 const GLOB: u32 = 0;
@@ -37,17 +39,23 @@ pub fn extensions(patterns: &[(u32, String)], types: &MimeTypes) -> Option<Vec<S
     (!named.is_empty()).then_some(named)
 }
 
-/// The `*.ext` globs shared-mime-info lists per MIME type.
+/// The `*.ext` globs shared-mime-info lists per MIME type, and how the types
+/// relate.
 #[derive(Debug, Default)]
 pub struct MimeTypes {
     extensions: BTreeMap<String, Vec<String>>,
+    related: Related,
 }
 
 impl MimeTypes {
-    /// Reads `mime/globs2` from each data directory. A directory without one
-    /// adds nothing; any other read error is returned.
+    /// Reads `mime/globs2`, `mime/aliases` and `mime/subclasses` from each data
+    /// directory. A directory without one adds nothing; any other read error is
+    /// returned.
     pub fn read(data_dirs: &[PathBuf]) -> io::Result<Self> {
-        let mut types = MimeTypes::default();
+        let mut types = MimeTypes {
+            related: Related::read(data_dirs)?,
+            ..MimeTypes::default()
+        };
         for dir in data_dirs {
             match std::fs::read_to_string(dir.join("mime/globs2")) {
                 Ok(globs2) => types.add(&globs2),
@@ -81,7 +89,8 @@ impl MimeTypes {
         }
     }
 
-    /// The extensions of `mime_type`, or of every subtype for `type/*`.
+    /// The extensions of `mime_type` and then of its subtypes, as GTK matches,
+    /// or of every type for `type/*`.
     fn extensions_of(&self, mime_type: &str) -> Vec<String> {
         match mime_type.strip_suffix("/*") {
             Some(major) => self
@@ -90,7 +99,21 @@ impl MimeTypes {
                 .filter(|(listed, _)| listed.split('/').next() == Some(major))
                 .flat_map(|(_, extensions)| extensions.iter().cloned())
                 .collect(),
-            None => self.extensions.get(mime_type).cloned().unwrap_or_default(),
+            None => {
+                let named = self.related.canonical(mime_type);
+                let own = self.extensions.get(named).into_iter();
+                let subtypes = self
+                    .extensions
+                    .iter()
+                    .filter(|(listed, _)| {
+                        self.related
+                            .supertypes(listed)
+                            .iter()
+                            .any(|parent| parent == named)
+                    })
+                    .map(|(_, extensions)| extensions);
+                own.chain(subtypes).flatten().cloned().collect()
+            }
         }
     }
 }
@@ -210,6 +233,37 @@ mod tests {
             ),
             None
         );
+    }
+
+    #[test]
+    fn a_mime_type_names_its_subtypes_extensions_and_an_alias_its_types() {
+        let dir = tempfile::tempdir().expect("a temporary directory");
+        let mime_dir = dir.path().join("mime");
+        std::fs::create_dir_all(&mime_dir).expect("made");
+        std::fs::write(
+            mime_dir.join("globs2"),
+            "50:text/plain:*.txt\n50:text/markdown:*.md\n50:application/json:*.json\n\
+             50:application/pdf:*.pdf\n",
+        )
+        .expect("globs2");
+        std::fs::write(
+            mime_dir.join("subclasses"),
+            "application/json text/javascript\n",
+        )
+        .expect("subclasses");
+        std::fs::write(
+            mime_dir.join("aliases"),
+            "application/x-pdf application/pdf\n",
+        )
+        .expect("aliases");
+        let types = MimeTypes::read(&[dir.path().to_path_buf()]).expect("read");
+
+        let named = |pattern: &str| extensions(&[mime(pattern)], &types).expect("some");
+
+        // Every `text/*` type is text, and so is what a subclass of one is.
+        assert_eq!(named("text/plain"), ["txt", "json", "md"]);
+        assert_eq!(named("text/markdown"), ["md"]);
+        assert_eq!(named("application/x-pdf"), ["pdf"]);
     }
 
     #[test]

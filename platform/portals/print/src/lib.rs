@@ -99,7 +99,7 @@ impl Print {
                     ),
                     (
                         "page-setup",
-                        dictionary(page_setup, page_setup_of(&chosen.options)),
+                        page_setup_answered(page_setup, &chosen.options),
                     ),
                 ]);
                 let token = self.prepared.lock().unwrap().keep(chosen);
@@ -373,6 +373,19 @@ fn page_setup_of(options: &PrintOptions) -> Vec<(&'static str, Variant<'static>)
         .unwrap_or_default()
 }
 
+/// The application's `given` page setup on the paper of `options`. GTK reads
+/// `PPDName` before `Name`, so the paper it named goes with it.
+fn page_setup_answered(
+    mut given: HashMap<String, OwnedVariant>,
+    options: &PrintOptions,
+) -> OwnedVariant {
+    let chosen = page_setup_of(options);
+    if !chosen.is_empty() {
+        given.remove("PPDName");
+    }
+    dictionary(given, chosen)
+}
+
 /// The application's `given` dictionary with `chosen` laid over it, so keys
 /// this does not know go back as they came.
 fn dictionary(
@@ -582,7 +595,7 @@ mod tests {
                     "",
                     "Report",
                     settings,
-                    strings(&[]),
+                    strings(&[("PPDName", "Letter")]),
                     strings(&[("accept_label", "Print it")]),
                 ),
             ))
@@ -697,7 +710,12 @@ mod tests {
         assert_eq!(text(&settings, "n-copies"), "2");
         assert_eq!(text(&settings, "printer"), "office");
         assert_eq!(text(&settings, "app-own-key"), "kept");
-        assert_eq!(text(&dict(&results, "page-setup"), "Name"), "iso_a4");
+        let page_setup = dict(&results, "page-setup");
+        assert_eq!(text(&page_setup, "Name"), "iso_a4");
+        assert!(
+            !page_setup.contains_key("PPDName"),
+            "the application's own paper, which GTK would read first"
+        );
         let token = u32::try_from(results.get("token").expect("a token")).expect("a u32");
         assert_eq!(
             served.published.recv_timeout(Duration::from_secs(10)),

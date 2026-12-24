@@ -1210,7 +1210,9 @@ fn asked_again(
 }
 
 /// `stop_using_desktop`'s result: drops the grant, which ends the agent's
-/// `domicile agent` and its place in the bar, and what it read through it.
+/// `domicile agent` and its place in the bar, and what it read through it. One
+/// the user stopped or refused is kept, so it is still refused until it is
+/// told to ask again.
 fn let_go(session: &mut Session) -> Value {
     let name = &session.name;
     session.view = None;
@@ -1220,7 +1222,14 @@ fn let_go(session: &mut Session) -> Value {
     } else {
         said(true, format!("{name} was not using this desktop."))
     };
-    session.grant = None;
+    let refused = match &session.grant {
+        Some(Ok(grant)) => (grant.stopped)(),
+        Some(Err(_)) => true,
+        None => false,
+    };
+    if !refused {
+        session.grant = None;
+    }
     said
 }
 

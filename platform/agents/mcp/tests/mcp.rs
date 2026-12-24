@@ -3028,6 +3028,39 @@ fn stop_using_desktop_lets_go_of_the_grant_and_the_next_call_asks_again() {
     assert_eq!(asked.get(), 2);
 }
 
+#[test]
+fn stop_using_desktop_does_not_undo_a_refusal_or_a_stop() {
+    for refuses in [true, false] {
+        let asked = Rc::new(Cell::new(0));
+        let asking = Rc::clone(&asked);
+        let replies = served_letting(
+            &[
+                call("status", json!({})),
+                call("stop_using_desktop", json!({})),
+                call("status", json!({})),
+            ],
+            |_| printed("{}"),
+            move |_| {
+                asking.set(asking.get() + 1);
+                if refuses {
+                    Err(NotLetIn::Refused("the user did not let it in".to_string()))
+                } else {
+                    Ok(Grant {
+                        session: 7,
+                        reach: Box::new(|| AgentReach::Desk),
+                        stopped: Box::new(|| true),
+                        locked: Box::new(|| Ok(false)),
+                        gone: Box::new(|| false),
+                        did: Box::new(|_| {}),
+                    })
+                }
+            },
+        );
+        assert_eq!(replies[2]["result"]["isError"], true, "{}", replies[2]);
+        assert_eq!(asked.get(), 1, "the user was asked again");
+    }
+}
+
 /// Sets its flag when dropped, from any thread.
 struct EndsShared(Arc<AtomicBool>);
 

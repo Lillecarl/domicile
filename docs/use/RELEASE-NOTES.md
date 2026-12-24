@@ -545,6 +545,8 @@ Special thanks to: [ploug](https://github.com/ploug), [mecattaf](https://github.
 - Apps that offer only a menu, such as some VPN clients, open it from the tray menu.
 - The launcher finds a file again after an editor saves it.
 - After you copy a file, the clipboard history no longer marks the copy before it as the current one.
+- GTK apps start with your icon theme and font.
+- A sandboxed editor can save the file it opened.
 
 ## 1.3.0
 

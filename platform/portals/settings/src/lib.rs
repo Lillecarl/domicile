@@ -76,14 +76,17 @@ pub fn color_scheme(theme: Theme) -> u32 {
 /// Whether a `ReadAll` for `requested` includes `namespace`.
 ///
 /// Matches whole dotted components by prefix, so `org.freedesktop` matches
-/// `org.freedesktop.appearance` and `org.freedesktop.appear` does not. An
-/// empty list matches everything.
+/// `org.freedesktop.appearance` and `org.freedesktop.appear` does not. A name
+/// may end in `.*`, as GTK's does. An empty list, or an empty name in one,
+/// matches everything.
 fn wants(namespace: &str, requested: &[String]) -> bool {
     requested.is_empty()
-        || requested.iter().any(|prefix| {
-            namespace == prefix
+        || requested.iter().any(|asked| {
+            let prefix = asked.strip_suffix(".*").unwrap_or(asked);
+            prefix.is_empty()
+                || namespace == prefix
                 || namespace
-                    .strip_prefix(prefix.as_str())
+                    .strip_prefix(prefix)
                     .is_some_and(|rest| rest.starts_with('.'))
         })
 }
@@ -886,6 +889,16 @@ mod tests {
     fn a_question_naming_a_prefix_of_it_wants_it() {
         // The spec matches dotted-name prefixes.
         assert!(wants(NAMESPACE, &["org.freedesktop".to_string()]));
+    }
+
+    #[test]
+    fn a_glob_and_an_empty_name_want_it() {
+        assert!(wants(
+            "org.gnome.desktop.interface",
+            &["org.gnome.*".to_string()]
+        ));
+        assert!(!wants(NAMESPACE, &["org.gnome.*".to_string()]));
+        assert!(wants(NAMESPACE, &[String::new()]));
     }
 
     #[test]

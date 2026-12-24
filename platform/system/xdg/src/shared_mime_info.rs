@@ -87,20 +87,59 @@ pub fn aliases(mime: &str, data_dirs: &[PathBuf]) -> io::Result<Vec<String>> {
 /// their own. Missing files are skipped; unreadable ones are an error. Every
 /// `text/*` type is also a `text/plain`.
 pub fn supertypes(mime: &str, data_dirs: &[PathBuf]) -> io::Result<Vec<String>> {
-    let subclasses = pairs(data_dirs, "mime/subclasses")?;
-    let mut seen = vec![mime.to_string()];
-    let mut level = vec![mime.to_string()];
-    while !level.is_empty() {
-        let mut next = Vec::new();
-        for parent in level.iter().flat_map(|child| parents(&subclasses, child)) {
-            if !seen.contains(&parent) {
-                seen.push(parent.clone());
-                next.push(parent);
-            }
-        }
-        level = next;
+    Ok(Related {
+        aliases: Vec::new(),
+        subclasses: pairs(data_dirs, "mime/subclasses")?,
     }
-    Ok(seen.split_off(1))
+    .supertypes(mime))
+}
+
+/// How shared-mime-info's types relate, read once to ask about many.
+#[derive(Debug, Default)]
+pub struct Related {
+    /// Each alias and the type it names.
+    aliases: Vec<(String, String)>,
+    /// Each type and a parent of it.
+    subclasses: Vec<(String, String)>,
+}
+
+impl Related {
+    /// Reads `mime/aliases` and `mime/subclasses` under `data_dirs`. Missing
+    /// files are skipped; unreadable ones are an error.
+    pub fn read(data_dirs: &[PathBuf]) -> io::Result<Self> {
+        Ok(Related {
+            aliases: pairs(data_dirs, "mime/aliases")?,
+            subclasses: pairs(data_dirs, "mime/subclasses")?,
+        })
+    }
+
+    /// The type `mime` is an alias of, or `mime` itself.
+    pub fn canonical<'a>(&'a self, mime: &'a str) -> &'a str {
+        self.aliases
+            .iter()
+            .find(|(alias, _)| alias == mime)
+            .map_or(mime, |(_, canonical)| canonical)
+    }
+
+    /// See [`supertypes`].
+    pub fn supertypes(&self, mime: &str) -> Vec<String> {
+        let mut seen = vec![mime.to_string()];
+        let mut level = vec![mime.to_string()];
+        while !level.is_empty() {
+            let mut next = Vec::new();
+            for parent in level
+                .iter()
+                .flat_map(|child| parents(&self.subclasses, child))
+            {
+                if !seen.contains(&parent) {
+                    seen.push(parent.clone());
+                    next.push(parent);
+                }
+            }
+            level = next;
+        }
+        seen.split_off(1)
+    }
 }
 
 /// The text of `name` under each of `data_dirs` that has one.

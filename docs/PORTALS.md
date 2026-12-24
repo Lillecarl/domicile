@@ -245,7 +245,7 @@ One request channel carries all dialogs. Each interface's backend builds on it.
   capture that dialog. Anything asked after the capture waits for it.
 - **File filters become extensions.** The picker matches extensions, so the
   compositor turns each glob (`*.[pP][nN][gG]` is `png`) and MIME type (through
-  shared-mime-info's `globs2`) into a list. A filter with no extension, such as
+  shared-mime-info, its subtypes included) into a list. A filter with no extension, such as
   `Makefile`, is left out; `*` and `*.*` match any file. The shell answers with paths and a filter index; the
   compositor answers the portal with `file://` URIs and the original filter.
 - **Dialogs name the app.** The frontend's `app_id`, and a ScreenCast

@@ -7,7 +7,7 @@ use std::os::unix::net::UnixStream;
 use bus::{at, states, Bus};
 use domicile_atspi::{
     act_on, lists, outline, role, state, tree, window, Accessible, Act, AtSpi, Described, Element,
-    Listed, Unlisted, Unreadable, MOST,
+    Listed, NoWindow, Unlisted, Unreadable, MOST,
 };
 
 /// A text editor, process 4242 on bus `:1.7`, with two windows, and another
@@ -83,6 +83,46 @@ fn a_window_is_found_beside_one_that_has_gone() {
     let mut bus = editor();
     bus.described.remove(&at(":1.7", "/w/2"));
     assert_eq!(window(&mut bus, 4242, "notes.txt"), Ok(at(":1.7", "/w/1")));
+}
+
+/// [`editor`], with the process each app is on the bus by in a Flatpak
+/// sandbox: its D-Bus proxy, not the process 500 that shows its window.
+fn sandboxed(editor_in: &str, other_in: &str) -> Bus {
+    let mut bus = editor();
+    bus.instances = [(500, "77"), (4242, editor_in), (7, other_in)]
+        .map(|(pid, instance)| (pid, instance.to_string()))
+        .into();
+    bus
+}
+
+#[test]
+fn a_flatpak_window_is_its_own_sandboxs() {
+    let mut bus = sandboxed("77", "88");
+    let notes = at(":1.7", "/w/1");
+    assert_eq!(window(&mut bus, 500, "notes.txt"), Ok(notes));
+    let save = at(":1.7", "/w/1/save");
+    assert_eq!(act_on(&mut bus, 500, &save, &Act::Click), Ok(()));
+    assert_eq!(bus.acted, [(save, Act::Click)]);
+}
+
+#[test]
+fn a_flatpak_window_is_never_another_sandboxs_or_an_unsandboxed_apps() {
+    let mut bus = sandboxed("88", "99");
+    let nothing = Err(NoWindow::NothingShown { pid: 500 });
+    assert_eq!(window(&mut bus, 500, "notes.txt"), nothing);
+    bus.instances.retain(|pid, _| *pid == 500);
+    assert_eq!(window(&mut bus, 500, "notes.txt"), nothing);
+    bus.instances.clear();
+    assert_eq!(window(&mut bus, 500, "notes.txt"), nothing);
+}
+
+#[test]
+fn a_flatpak_window_two_of_its_processes_may_show_is_unclear() {
+    let mut bus = sandboxed("77", "77");
+    assert!(matches!(
+        window(&mut bus, 500, "notes.txt"),
+        Err(NoWindow::Unclear(_))
+    ));
 }
 
 #[test]
@@ -169,6 +209,9 @@ impl Accessible for Endless {
         unreachable!("only its outline is read")
     }
     fn process(&mut self, _: &str) -> Result<u32, String> {
+        unreachable!("only its outline is read")
+    }
+    fn instance(&mut self, _: u32) -> Option<String> {
         unreachable!("only its outline is read")
     }
     fn children(&mut self, element: &Element) -> Result<Vec<Element>, Unreadable> {

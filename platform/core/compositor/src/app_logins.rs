@@ -168,6 +168,9 @@ mod tests {
         fn process(&mut self, _: &str) -> Result<u32, String> {
             Ok(7)
         }
+        fn instance(&mut self, _: u32) -> Option<String> {
+            unreachable!("its process is the window's")
+        }
         fn children(&mut self, _: &Element) -> Result<Vec<Element>, Unreadable> {
             Ok(self.windows.iter().map(|path| at(path)).collect())
         }

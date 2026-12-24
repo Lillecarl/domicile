@@ -242,3 +242,21 @@ fn a_login_never_goes_to_another_process() {
     );
     assert_eq!(bus.acted, []);
 }
+
+/// Two windows of one Flatpak app are in a sandbox each, 77 and 88.
+#[test]
+fn a_login_never_goes_to_another_flatpak_sandbox() {
+    let (mut bus, _) = form(&[("/pass", "password text", (10, 80), &[])]);
+    bus.instances = [(4242, "77"), (500, "77"), (600, "88")]
+        .map(|(pid, instance)| (pid, instance.to_string()))
+        .into();
+    let pass = at(":1.7", "/pass");
+    let refused = fill(&mut bus, 600, None, Some((&pass, "s3cret")));
+    assert_eq!(
+        refused,
+        Err(":1.7/pass belongs to process 4242, not this window's 600".to_string())
+    );
+    assert_eq!(bus.acted, []);
+    fill(&mut bus, 500, None, Some((&pass, "s3cret"))).unwrap();
+    assert_eq!(bus.acted, [(pass, Act::SetText("s3cret".to_string()))]);
+}

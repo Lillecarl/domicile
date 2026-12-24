@@ -17,9 +17,10 @@ Ctrl+Shift+L for Bitwarden. They do the same in apps as in web pages.
 
 Press Escape to close the panel. Your password manager's keys work in it too.
 
-It works in browser windows, and in GTK, Qt and Electron apps. Apps that don't
-share their form with the desktop say "No login fields here". The first time in
-a Qt app, restart the app if it says so.
+It works in browser windows, and in GTK, Qt and Electron apps, also those
+installed with Flatpak. Apps that don't share their form with the desktop say
+"No login fields here". The first time in a Qt app, restart the app if it says
+so.
 
 ## Save a login for an app
 

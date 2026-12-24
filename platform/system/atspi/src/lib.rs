@@ -2,17 +2,20 @@
 //! its AT-SPI accessibility tree, and its elements acted on, so an agent can
 //! drive an app without pixels, hidden or not.
 //!
-//! A window is matched to the accessible application by its process, then to
-//! one of that application's windows by title. Elements are named by a ref,
-//! their bus name and object path joined (`:1.42/org/a11y/atspi/accessible/7`),
-//! which an act checks still belongs to the same process.
+//! A window is matched to the accessible application by its process, or by the
+//! Flatpak sandbox both are in, then to one of that application's windows by
+//! title. Elements are named by a ref, their bus name and object path joined
+//! (`:1.42/org/a11y/atspi/accessible/7`), which an act checks still belongs to
+//! the same process or sandbox.
 
 use std::collections::HashSet;
 use std::rc::Rc;
 use std::time::Duration;
 
+mod flatpak;
 pub mod login;
 
+use flatpak::instance_of;
 use login::Place;
 
 use serde::Serialize;
@@ -159,6 +162,9 @@ pub trait Accessible {
     fn applications(&mut self) -> Result<Vec<Element>, String>;
     /// The process that owns `bus`.
     fn process(&mut self, bus: &str) -> Result<u32, String>;
+    /// The id of the Flatpak sandbox process `pid` is in, or `None` for one
+    /// in none or that can't be read.
+    fn instance(&mut self, pid: u32) -> Option<String>;
     fn children(&mut self, element: &Element) -> Result<Vec<Element>, Unreadable>;
     fn describe(&mut self, element: &Element) -> Result<Described, Unreadable>;
     /// Where `element` is in its window.
@@ -190,12 +196,14 @@ const GROUPING: [&str; 6] = [
 const LONGEST: usize = 200;
 
 /// The window of process `pid` titled `title`: the one top-level element of
-/// its application that has that name, or its only one. A top-level element that
+/// its application, or of its Flatpak sandbox's, that has that name, or its
+/// only one. A top-level element that
 /// can't be read, as a tooltip that has gone, is passed over.
 pub fn window(bus: &mut impl Accessible, pid: u32, title: &str) -> Result<Element, NoWindow> {
     let mut windows = Vec::new();
     for application in bus.applications().map_err(NoWindow::Unclear)? {
-        if bus.process(&application.bus).ok() != Some(pid) {
+        let owner = bus.process(&application.bus);
+        if !owner.is_ok_and(|owner| speaks_for(bus, owner, pid)) {
             continue;
         }
         let children = bus
@@ -228,6 +236,18 @@ pub fn window(bus: &mut impl Accessible, pid: u32, title: &str) -> Result<Elemen
                 .join(", ")
         ))),
     }
+}
+
+/// Whether what process `owner` has on the bus may be process `pid`'s.
+///
+/// A Flatpak app is on the bus by its sandbox's proxy, so any process of the
+/// same running sandbox is as good as `pid`. An app can't change which sandbox
+/// it is in, unlike the name and id it gives itself.
+fn speaks_for(bus: &mut impl Accessible, owner: u32, pid: u32) -> bool {
+    owner == pid
+        || bus
+            .instance(pid)
+            .is_some_and(|instance| bus.instance(owner) == Some(instance))
 }
 
 /// `root`'s tree as an indented outline, one element a line: its role, name,
@@ -453,7 +473,8 @@ fn shortened(text: &str) -> String {
     }
 }
 
-/// Carries out `act` on `element`, which must belong to process `pid`.
+/// Carries out `act` on `element`, which must belong to process `pid` or its
+/// Flatpak sandbox.
 pub fn act_on(
     bus: &mut impl Accessible,
     pid: u32,
@@ -461,7 +482,7 @@ pub fn act_on(
     act: &Act,
 ) -> Result<(), String> {
     let owner = bus.process(&element.bus)?;
-    if owner != pid {
+    if !speaks_for(bus, owner, pid) {
         return Err(format!(
             "{} belongs to process {owner}, not this window's {pid}",
             element.reference()
@@ -608,6 +629,10 @@ impl Accessible for AtSpi {
         ))
         .and_then(|reply| reply.body().deserialize())
         .map_err(|why| format!("which process owns {bus}: {why}"))
+    }
+
+    fn instance(&mut self, pid: u32) -> Option<String> {
+        instance_of(pid)
     }
 
     fn children(&mut self, element: &Element) -> Result<Vec<Element>, Unreadable> {

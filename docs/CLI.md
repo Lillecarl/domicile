@@ -233,8 +233,9 @@ $ domicile accessibility --window kD3mQ7nW1zT5yB8vC2xF6hJ9pL4sR0gA
   - text [ref=:1.7/org/a11y/atspi/accessible/13] text="hello" focused
 ```
 
-- The window is found by its process and title, so an app that does not
-  support accessibility, or one sandboxed in another process, is refused.
+- The window is found by its process and title, or by its Flatpak sandbox and
+  title, so an app that does not support accessibility is refused, and so is
+  one another kind of sandbox puts in another process.
 - Elements that are not visible are left out, with what is under them, and a
   password's text is never printed. Past 1,500 elements the outline is cut.
 - `--json` prints one JSON object instead, for scripts: `elements`, each with

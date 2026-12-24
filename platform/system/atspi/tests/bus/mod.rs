@@ -10,6 +10,8 @@ use domicile_atspi::{state, Accessible, Act, Described, Element, Unreadable};
 pub struct Bus {
     pub applications: Vec<Element>,
     pub processes: HashMap<String, u32>,
+    /// The Flatpak sandbox each process is in. None for one left out.
+    pub instances: HashMap<u32, String>,
     pub children: HashMap<Element, Vec<Element>>,
     pub described: HashMap<Element, Described>,
     /// Where each element is. The top left for one left out.
@@ -30,6 +32,9 @@ impl Accessible for Bus {
             .get(bus)
             .copied()
             .ok_or_else(|| format!("no {bus}"))
+    }
+    fn instance(&mut self, pid: u32) -> Option<String> {
+        self.instances.get(&pid).cloned()
     }
     fn children(&mut self, element: &Element) -> Result<Vec<Element>, Unreadable> {
         match self.unlisted.get(element) {

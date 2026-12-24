@@ -19,6 +19,9 @@ the detail, when there is one. Remove a gap when it's fixed.
   motion, since only libinput on a console reports both.
 - **On a console, a keyboard's Num Lock light stays dark** while Num Lock is
   on. It starts off.
+- **Without a systemd user manager, a Flatpak app's window is not read:**
+  `domicile accessibility`, agents and filling in a login match it by the
+  systemd scope Flatpak starts it in. [CLI.md](/docs/CLI.md).
 - **A chrome repaint damages the whole output.**
 - **Windows under a fullscreen window keep drawing,** so manganese can animate
   the fullscreen window back to its box.

@@ -259,6 +259,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - A "Sign in with" popup, or another window a page opens, no longer crashes the browser when it is dark or goes fullscreen right away. [#4250](https://github.com/cprussin/domicile/issues/4250)
 - Typing in a site's prompt replaces the text it starts with.
 - The time picker counts hours the way the site's field does, and no longer scrolls sideways.
+- Your password manager's own keys fill in the login of a Flatpak app too. [Passwords](PASSWORDS.md)
 
 #### Windows
 

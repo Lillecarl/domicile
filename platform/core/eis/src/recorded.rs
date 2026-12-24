@@ -19,6 +19,9 @@ use crate::{SeatInput, Seen};
 /// `a`, which this compositor's keyboard types with `KEY_A`.
 pub const KEYSYM_A: u32 = 0x61;
 
+/// `A`, which the same key types with Shift held.
+pub const KEYSYM_CAPITAL_A: u32 = 0x41;
+
 /// How long [`in_the_background`] serves.
 const SERVING: Duration = Duration::from_secs(30);
 
@@ -79,7 +82,15 @@ impl Compositor for Recorded {
     }
 
     fn keycode(&self, keysym: u32) -> Option<u32> {
-        (keysym == KEYSYM_A).then_some(30)
+        (keysym == KEYSYM_A || keysym == KEYSYM_CAPITAL_A).then_some(30)
+    }
+
+    fn modifiers(&self, keysym: u32) -> Vec<u32> {
+        if keysym == KEYSYM_CAPITAL_A {
+            vec![42]
+        } else {
+            Vec::new()
+        }
     }
 
     fn engine_takes_input(&self) -> bool {

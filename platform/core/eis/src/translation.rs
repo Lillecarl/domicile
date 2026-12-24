@@ -135,6 +135,11 @@ pub struct Input {
 }
 
 impl Input {
+    /// Whether the key with evdev code `keycode` is down.
+    pub fn holds(&self, keycode: u32) -> bool {
+        self.keys.contains(&keycode)
+    }
+
     /// The requests for one event.
     pub fn translate(&mut self, emulated: Emulated, desk: &Desk) -> Vec<SeatInput> {
         match emulated {

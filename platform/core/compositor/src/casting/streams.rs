@@ -1106,13 +1106,14 @@ impl Streams {
     }
 
     /// The monitors changed. Monitor and region streams follow: a gone
-    /// monitor ends its streams, and a new size is negotiated again.
+    /// monitor ends its streams, and a new size is negotiated again. A region
+    /// stays on the monitor it is mostly on, wherever that goes on the desk.
     pub fn screens(
         &mut self,
         screens: Vec<Screen>,
         mut capturer: Option<&mut (dyn Capturer + 'static)>,
     ) {
-        self.screens = screens;
+        let before = std::mem::replace(&mut self.screens, screens);
         self.reframe_shots(capturer.as_deref_mut());
         let desk: Vec<StreamId> = self
             .casts
@@ -1139,7 +1140,13 @@ impl Streams {
                         continue;
                     }
                 },
-                None => target,
+                None => match region::followed(target, &before, &self.screens) {
+                    Some(target) => target,
+                    None => {
+                        self.end(stream, Ended::SourceGone, capturer.as_deref_mut());
+                        continue;
+                    }
+                },
             };
             match self.desk(
                 stream,
@@ -3056,6 +3063,64 @@ mod tests {
         assert_eq!(part.at((1501.0 / 1001.0, 1.5)), part.rect);
         assert_eq!(part.at((3.0, 3.0)), (2002, 100, 1600, 80));
         assert_eq!(part.at((1.0, 1.0)), (667, 33, 534, 27));
+    }
+
+    /// A region shared from a monitor stays on it when another monitor is
+    /// plugged in to its left, and ends when it is unplugged.
+    #[test]
+    fn a_region_cast_stays_on_its_monitor() {
+        let (to_clients, heard) = channel();
+        let mut streams = Streams::new(channel().0, to_clients, None);
+        let mut engine = Engine::default();
+        let monitor = |name: &str, display, x| Screen {
+            name: name.into(),
+            display,
+            desk: (x, 0, 100, 100),
+            scale: 1.0,
+            framerate: 60,
+        };
+        streams.screens(vec![monitor("drm-1", 1, 0)], None);
+        let stream = StreamId::numbered(1);
+        streams.request(
+            Request::Start {
+                stream,
+                source: Source::Region(Region {
+                    position: (10, 20),
+                    size: (30, 40),
+                }),
+                part: None,
+                most_pixels: None,
+                cursor: CursorMode::Hidden,
+                consumer: Consumer::Client,
+                silent: true,
+                listener: Box::new(|_| {}),
+            },
+            Vec::new,
+            None,
+            Some(&mut engine),
+        );
+        heard.try_recv().expect("started");
+
+        streams.screens(
+            vec![monitor("drm-2", 2, 0), monitor("drm-1", 1, 100)],
+            Some(&mut engine),
+        );
+        assert!(matches!(
+            streams.casts[&stream].shows,
+            Shows::Desk {
+                target: (110, 20, 30, 40),
+                ..
+            }
+        ));
+
+        streams.screens(vec![monitor("drm-2", 2, 0)], Some(&mut engine));
+        assert!(matches!(
+            heard.try_recv(),
+            Ok(ToPipewire::End {
+                why: Ended::SourceGone,
+                ..
+            })
+        ));
     }
 
     /// A turned window's part is cut from the right pixels of its buffer.

@@ -24,6 +24,7 @@ use domicile_protocol::{ChromeMessage, CursorShape, HostMessage, KeyModifiers};
 
 use crate::chrome_hub::broadcast_focus_decision;
 use crate::client_requests::ClientRequest;
+use crate::keymap::Keyboard;
 use crate::modifiers::Modifiers;
 use crate::{CalloopData, DomicileCompositor};
 use domicile_eis as eis;
@@ -158,6 +159,18 @@ impl eis::Compositor for CalloopData {
 
     fn keycode(&self, keysym: u32) -> Option<u32> {
         self.state.keycode_of(keysym)
+    }
+
+    fn modifiers(&self, keysym: u32) -> Vec<u32> {
+        let host = self.state.hub.host.lock().unwrap();
+        let name = smithay::input::keyboard::xkb::keysym_get_name(keysym.into());
+        match host.desktop.describe_keymap() {
+            Some(HostMessage::Keymap { keymap }) => Keyboard::from_text(&keymap)
+                .expect("the compositor wrote this keymap, so xkb reads it back")
+                .modifiers(&name)
+                .unwrap_or_default(),
+            _ => Vec::new(),
+        }
     }
 
     fn engine_takes_input(&self) -> bool {

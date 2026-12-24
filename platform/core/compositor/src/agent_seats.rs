@@ -509,15 +509,14 @@ impl DomicileCompositor {
         quiet: bool,
     ) -> Option<u64> {
         let serial = self.agent_seats.next_serial();
-        // Windows the user took from this agent, and windows other agents
+        // Windows the user took from any agent, and windows other agents
         // hold.
-        // An agent with no seat yet has taken nothing.
         let mut barred: Vec<String> = self
             .agent_seats
             .seats
-            .get(&session)
-            .map(|agent| agent.taken.iter().cloned().collect())
-            .unwrap_or_default();
+            .values()
+            .flat_map(|agent| agent.taken.iter().cloned())
+            .collect();
         for (other, agent) in &self.agent_seats.seats {
             if *other == session {
                 continue;
@@ -1426,7 +1425,20 @@ impl DomicileCompositor {
         };
         self.taken_said_as(window, Some(said))?;
         self.someone_else_holds(session, &surface, true)?;
-        self.agents_keyboard_enters(session, window, surface);
+        // A menu open over the window has its keyboard already, and would
+        // close as it goes to the window.
+        let agent = self.agent_seats.mine(session);
+        let menu = agent
+            .menus
+            .last()
+            .filter(|_| !agent.typing_in_pages)
+            .cloned();
+        if menu.and_then(|menu| self.window_under(&menu)).as_deref() == Some(window) {
+            self.agent_seats.mine(session).typing_in = Some(window.to_string());
+            self.agent_seats.used(session, window.to_string());
+        } else {
+            self.agents_keyboard_enters(session, window, surface);
+        }
         Ok(())
     }
 
@@ -1437,7 +1449,13 @@ impl DomicileCompositor {
             self.agent_asks_the_browser(session, AgentPageInput::Blur, true);
             self.agent_seats.mine(session).typing_in_pages = false;
         }
-        let (keyboard, _) = self.agent_seats.mine(session).devices();
+        let agent = self.agent_seats.mine(session);
+        // Its menus close, as a menu does when its window loses the keyboard:
+        // one that went later would take the keyboard back.
+        for menu in std::mem::take(&mut agent.menus).iter().rev() {
+            menu.send_popup_done();
+        }
+        let (keyboard, _) = agent.devices();
         keyboard.set_focus(self, Some(surface), SERIAL_COUNTER.next_serial());
         self.agent_seats.mine(session).typing_in = Some(window.to_string());
         self.agent_seats.used(session, window.to_string());

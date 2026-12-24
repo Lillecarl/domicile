@@ -297,7 +297,7 @@ impl RemoteDesktop {
         let keysym = u32::try_from(keysym)
             .map_err(|_| fdo::Error::InvalidArgs(format!("no keysym {keysym}")))?;
         self.granted(&session_handle, KEYBOARD, |started| {
-            started.emulator.keysym(keysym, state == 1)
+            started.emulator.typed_keysym(keysym, state == 1)
         })
     }
 

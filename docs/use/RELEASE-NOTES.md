@@ -342,6 +342,8 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - Keyboard and mouse sharing apps, such as Input Leap, can cross the right and bottom edges of your screen, and a key or button held as you cross no longer sticks.
 - Dragging something to a screen edge shared with another computer no longer drops it on the window there.
 - When an app shares several windows and one closes, the bar stops listing the closed one.
+- A shared part of a screen stays on its monitor when you plug in another, and a shared part of a window stays the part you picked.
+- Remote control apps type capitals and symbols.
 
 #### Agents on the web
 

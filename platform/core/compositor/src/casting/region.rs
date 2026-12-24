@@ -150,6 +150,29 @@ fn frame_scale(logical: (i32, i32), content: Rect) -> (f64, f64) {
     )
 }
 
+/// Where `target` goes as the monitors change from `before` to `now`: with
+/// the monitor it was mostly on, of those still there, or `None` when it was
+/// on none of them.
+pub fn followed(target: Rect, before: &[Screen], now: &[Screen]) -> Option<Rect> {
+    before
+        .iter()
+        .filter_map(|was| {
+            let on = intersection(target, was.desk)?;
+            let is = now.iter().find(|screen| screen.name == was.name)?;
+            let area = i64::from(on.2) * i64::from(on.3);
+            Some((area, was.desk, is.desk))
+        })
+        .max_by_key(|(area, _, _)| *area)
+        .map(|(_, was, is)| {
+            (
+                target.0.saturating_add(is.0.saturating_sub(was.0)),
+                target.1.saturating_add(is.1.saturating_sub(was.1)),
+                target.2,
+                target.3,
+            )
+        })
+}
+
 /// The overlap of `a` and `b`, or `None` if they do not overlap.
 pub fn intersection(a: Rect, b: Rect) -> Option<Rect> {
     let left = a.0.max(b.0);

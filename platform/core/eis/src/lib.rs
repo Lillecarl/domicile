@@ -63,6 +63,10 @@ pub trait Compositor {
     /// The evdev key that types `keysym` on the desk's keyboard, if any.
     fn keycode(&self, keysym: u32) -> Option<u32>;
 
+    /// The evdev keys to hold so [`Compositor::keycode`]'s key types `keysym`,
+    /// such as Shift for `A`: none when it needs none, or nothing types it.
+    fn modifiers(&self, keysym: u32) -> Vec<u32>;
+
     /// Whether emulated input goes to the engine, which hands it to the
     /// shell's window, instead of down the seat's path. Only a headless
     /// desk's does.
@@ -169,6 +173,8 @@ enum Order {
         id: u64,
         keysym: u32,
         pressed: bool,
+        /// Whether to hold the modifiers it needs as well.
+        typed: bool,
     },
     /// See [`Eis::displays_changed`].
     Displays,
@@ -194,6 +200,8 @@ pub fn serve<D: Compositor + 'static>(
     let captures = Captures(Rc::clone(&served));
     // Each emulator's input, created by its first event.
     let mut emulated: HashMap<u64, Input> = HashMap::new();
+    // The keys each emulator's keysyms hold down, by keycode.
+    let mut held: HashMap<(u64, u32), HeldKeysym> = HashMap::new();
     let loop_handle = handle.clone();
     handle
         .insert_source(heard, move |event, _, compositor| {
@@ -218,6 +226,7 @@ pub fn serve<D: Compositor + 'static>(
                         capturing(&served, id, |capture, devices| capture.deactivate(devices));
                     }
                     Order::Revoke { id } => {
+                        held.retain(|(emulator, _), _| *emulator != id);
                         if let Some(mut input) = emulated.remove(&id) {
                             let_go(&mut input, compositor);
                         }
@@ -236,14 +245,56 @@ pub fn serve<D: Compositor + 'static>(
                         id,
                         keysym,
                         pressed,
-                    } => match compositor.keycode(keysym) {
-                        Some(keycode) => send(
-                            emulated.entry(id).or_default(),
-                            Emulated::Key { keycode, pressed },
-                            compositor,
-                        ),
-                        None => debug!(keysym, "no key on this keyboard types an emulated keysym"),
-                    },
+                        typed,
+                    } => {
+                        let types = compositor.keycode(keysym);
+                        let input = emulated.entry(id).or_default();
+                        if pressed {
+                            match types {
+                                Some(keycode) => {
+                                    let modifiers: Vec<u32> = if typed {
+                                        let needed = compositor.modifiers(keysym);
+                                        needed
+                                            .into_iter()
+                                            .filter(|key| !input.holds(*key))
+                                            .collect()
+                                    } else {
+                                        Vec::new()
+                                    };
+                                    for &keycode in modifiers.iter().chain([&keycode]) {
+                                        send(input, Emulated::Key { keycode, pressed }, compositor);
+                                    }
+                                    let key = held.entry((id, keycode)).or_default();
+                                    key.keysym = keysym;
+                                    key.modifiers.extend(modifiers);
+                                }
+                                None => {
+                                    debug!(
+                                        keysym,
+                                        "no key on this keyboard types an emulated keysym"
+                                    );
+                                }
+                            }
+                        } else {
+                            // The key that went down for it: the keymap may
+                            // have changed since. A client that pressed `A` and
+                            // let go of its Shift releases `a`, the same key.
+                            let went_down = held
+                                .iter()
+                                .find(|((emulator, _), key)| {
+                                    *emulator == id && key.keysym == keysym
+                                })
+                                .map(|((_, keycode), _)| *keycode);
+                            if let Some(keycode) = went_down.or(types) {
+                                let key = held.remove(&(id, keycode)).unwrap_or_default();
+                                for &keycode in
+                                    [&keycode].into_iter().chain(key.modifiers.iter().rev())
+                                {
+                                    send(input, Emulated::Key { keycode, pressed }, compositor);
+                                }
+                            }
+                        }
+                    }
                 }
             }
         })
@@ -255,6 +306,15 @@ pub fn serve<D: Compositor + 'static>(
         },
         captures,
     ))
+}
+
+/// A key an emulator's keysym holds down.
+#[derive(Default)]
+struct HeldKeysym {
+    /// The last keysym that pressed it.
+    keysym: u32,
+    /// The modifiers held down with it, to type that keysym.
+    modifiers: Vec<u32>,
 }
 
 /// Run `change` on capture `id`'s state, if it is still open.
@@ -431,6 +491,18 @@ impl Emulator {
             id: self.id,
             keysym,
             pressed,
+            typed: false,
+        });
+    }
+
+    /// As [`Emulator::keysym`], but holds the Shift or AltGr the key needs to
+    /// type `keysym` while it is down, so `A` is not `a`.
+    pub fn typed_keysym(&self, keysym: u32, pressed: bool) {
+        self.order(Order::Keysym {
+            id: self.id,
+            keysym,
+            pressed,
+            typed: true,
         });
     }
 

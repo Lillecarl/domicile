@@ -729,6 +729,88 @@ fn a_menu_an_agent_opens_takes_the_agents_keyboard_and_pointer() {
     );
 }
 
+/// A menu stays open, with the agent's keyboard, when the agent names its
+/// window again, as it does with each key it sends.
+#[test]
+fn an_agents_menu_stays_as_the_agent_names_its_window() {
+    let compositor = Compositor::started_with(ONE_DISPLAY);
+    let mut desk = two_windows_with(&compositor, &["--grabbing-menu"]);
+    let (_held, session) = an_agent_let_in(&compositor, &mut desk.chrome);
+    assert_eq!(
+        as_the_agent(&compositor, session, click_at(1100.0, 100.0)),
+        None
+    );
+    let menu = menu_surface(&mut desk.other.0);
+    assert!(desk.other.0.wait_for_trace(&format!("enter({menu})"), 1));
+
+    let window = desk.other.1.clone();
+    let mut named = vec![EmulatedInput::Focus { window }];
+    named.extend(tap("b"));
+    assert_eq!(as_the_agent(&compositor, session, named), None);
+
+    assert!(desk
+        .other
+        .0
+        .wait_for_trace(&format!(", {EVDEV_KEY_B}, 1)"), 1));
+    let trace = desk.other.0.trace();
+    assert!(
+        !trace.contains(".popup_done()"),
+        "the menu closed:\n{trace}"
+    );
+}
+
+/// A menu an agent left open closes when the agent goes to another window,
+/// and takes nothing from it.
+#[test]
+fn an_agents_menu_closes_as_its_keyboard_goes_to_another_window() {
+    let compositor = Compositor::started_with(ONE_DISPLAY);
+    let mut desk = two_windows_with(&compositor, &["--grabbing-menu"]);
+    let mut third = compositor.client("third");
+    let appeared = desk
+        .chrome
+        .wait_for(|message| {
+            matches!(message, HostMessage::AppAppeared { title: Some(t), .. } if t == "third")
+        })
+        .expect("the third window opens");
+    let HostMessage::AppAppeared {
+        app_id: third_window,
+        ..
+    } = appeared
+    else {
+        unreachable!("the wait matched on this variant")
+    };
+    let (_held, session) = an_agent_let_in(&compositor, &mut desk.chrome);
+    assert_eq!(
+        as_the_agent(&compositor, session, click_at(1100.0, 100.0)),
+        None
+    );
+    let menu = menu_surface(&mut desk.other.0);
+    assert!(desk.other.0.wait_for_trace(&format!("enter({menu})"), 1));
+
+    assert_eq!(
+        as_the_agent(
+            &compositor,
+            session,
+            vec![EmulatedInput::Focus {
+                window: third_window
+            }]
+        ),
+        None
+    );
+
+    assert!(
+        desk.other.0.wait_for_trace(".popup_done()", 1),
+        "the menu stayed open:\n{}",
+        desk.other.0.trace()
+    );
+    assert_eq!(as_the_agent(&compositor, session, tap("b")), None);
+    assert!(
+        third.wait_for_trace(&format!(", {EVDEV_KEY_B}, 1)"), 1),
+        "the agent's key went elsewhere:\n{}",
+        third.trace()
+    );
+}
+
 /// The user's keyboard passing over a window an agent drives, as Alt-Tab's
 /// does, takes nothing: a modifier held on the way, the focus on it and off
 /// again. The agent types there all along.
@@ -2112,6 +2194,20 @@ fn the_user_takes_a_browser_window_from_an_agent() {
         },
     );
     assert_eq!(barred, vec!["7".to_string()]);
+    // It is the user's from every agent, not only the one they took it from.
+    let (_also_held, another) = an_agent_let_in(&compositor, &mut desk.chrome);
+    as_the_agent_over_pages(
+        &compositor,
+        &mut desk.chrome,
+        another,
+        vec![EmulatedInput::PointTo { x: 700.0, y: 700.0 }],
+        1,
+        |_, told| {
+            barred = told.to_vec();
+            Ok("9".to_string())
+        },
+    );
+    assert!(barred.contains(&"7".to_string()), "{barred:?}");
 }
 
 /// The user's press or key in a browser window the agent only used, its

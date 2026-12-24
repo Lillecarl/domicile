@@ -14,7 +14,7 @@ use reis::enumflags2::BitFlags;
 use reis::event::{Connection, Device, DeviceCapability};
 
 use super::barriers::{placed, Zone};
-use super::recorded::{a_client, a_receiver, Got, Recorded, Saw, KEYSYM_A};
+use super::recorded::{a_client, a_receiver, Got, Recorded, Saw, KEYSYM_A, KEYSYM_CAPITAL_A};
 use super::Compositor;
 use super::{serve, Capabilities, Capture, Captured, Captures, DeskInput, Display, Eis, Emulated};
 use crate::{SeatInput, Seen};
@@ -377,6 +377,61 @@ fn input_sent_without_a_socket_takes_the_same_path_and_is_let_go_of() {
                 pressed: false,
             },
             SeatInput::PointerLeave,
+        ]
+    );
+}
+
+#[test]
+fn a_typed_keysym_holds_the_modifiers_its_key_needs() {
+    let mut served = Served::new();
+    let emulator = served.eis.emulate();
+    let key = |keycode, pressed| SeatInput::Key { keycode, pressed };
+
+    emulator.typed_keysym(KEYSYM_CAPITAL_A, true);
+    emulator.typed_keysym(KEYSYM_CAPITAL_A, false);
+    // A Shift the client holds itself is its own to let go of.
+    emulator.send(Emulated::Key {
+        keycode: 42,
+        pressed: true,
+    });
+    emulator.typed_keysym(KEYSYM_CAPITAL_A, true);
+    emulator.typed_keysym(KEYSYM_CAPITAL_A, false);
+    served.until(|injected| injected.len() >= 7);
+
+    assert_eq!(
+        served.compositor.injected,
+        [
+            key(42, true),
+            key(30, true),
+            key(30, false),
+            key(42, false),
+            key(42, true),
+            key(30, true),
+            key(30, false),
+        ]
+    );
+}
+
+/// A client whose own Shift comes up first lets go of `a`, having pressed `A`.
+#[test]
+fn a_typed_keysyms_modifiers_come_up_with_its_key_whatever_it_types_by_then() {
+    let mut served = Served::new();
+    let emulator = served.eis.emulate();
+    let key = |keycode, pressed| SeatInput::Key { keycode, pressed };
+
+    emulator.typed_keysym(KEYSYM_CAPITAL_A, true);
+    emulator.typed_keysym(KEYSYM_A, false);
+    emulator.typed_keysym(KEYSYM_A, true);
+    served.until(|injected| injected.len() >= 5);
+
+    assert_eq!(
+        served.compositor.injected,
+        [
+            key(42, true),
+            key(30, true),
+            key(30, false),
+            key(42, false),
+            key(30, true),
         ]
     );
 }

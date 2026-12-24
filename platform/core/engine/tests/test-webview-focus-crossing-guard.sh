@@ -37,6 +37,10 @@ verdict() { # $1 NEGATIVE, then NAME=value overrides
     RAN=4
     CROSSED=4
     TOOK=4
+    INSIDE=4
+    KEPT=4
+    AGAIN=4
+    STAYED=4
     NEGATIVE="$1"
     shift
     for override in "$@"; do
@@ -57,12 +61,23 @@ expect "the field taking the keyboard every round passes" "pass" "$(verdict 0)"
 expect "a round without it fails" "fail" "$(verdict 0 TOOK=3)"
 expect "a press after the shell was free fails" "fail" "$(verdict 0 CROSSED=3)"
 expect "rounds that never ran fail" "fail" "$(verdict 0 RAN=2)"
-expect "the control passes when no field took it" "pass" "$(verdict 1 TOOK=0)"
-expect "the control fails when a field took it" "fail" "$(verdict 1 TOOK=1)"
+expect "presses on the page that never came fail" "fail" "$(verdict 0 INSIDE=2)"
+expect "a press on the page that kept the keyboard fails" "fail" \
+  "$(verdict 0 KEPT=3)"
+expect "a pressed page that lost the keyboard fails" "fail" \
+  "$(verdict 0 STAYED=3)"
+expect "presses on a page focused again that never came fail" "fail" \
+  "$(verdict 0 AGAIN=2)"
+expect "the control passes when no field took it" "pass" \
+  "$(verdict 1 TOOK=0 KEPT=0)"
+expect "the control fails when a field took it" "fail" \
+  "$(verdict 1 TOOK=1 KEPT=0)"
+expect "the control fails when a field kept it" "fail" \
+  "$(verdict 1 TOOK=0 KEPT=1)"
 expect "the control fails when its press came late" "fail" \
-  "$(verdict 1 TOOK=0 CROSSED=0)"
+  "$(verdict 1 TOOK=0 KEPT=0 CROSSED=0)"
 expect "the control fails when its rounds never ran" "fail" \
-  "$(verdict 1 TOOK=0 RAN=0)"
+  "$(verdict 1 TOOK=0 KEPT=0 RAN=0)"
 
 echo
 if [ "$FAILED" -eq 0 ]; then

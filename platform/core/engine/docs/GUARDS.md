@@ -191,7 +191,7 @@ Headless.
 | `guard-webview-click.sh` | a click in a browser window fires an event in the shell's document |
 | `guard-webview-focus-stays-in-shell.sh` | a click on the shell after a click in a browser window keeps the focus in the shell; the page does not take it back from a panel the click opened |
 | `guard-webview-focus-not-echoed.sh` | the shell focusing one browser window, then another in the same task, keeps focus on the second: the browser does not echo the first focus back (patch 0376). Control: the shell focuses the first again itself, which is reported |
-| `guard-webview-focus-crossing.sh` | a busy shell a press lands on, which gives the focus back to a browser window before it hears the browser gave it the focus, can still focus its own field (patch 0403). Control: the shell never focuses the field, which is not reported as having the keyboard |
+| `guard-webview-focus-crossing.sh` | a busy shell a press lands on, which gives the focus back to a browser window before it hears the browser gave it the focus, can still focus its own field (patch 0403), and a field focused inside the event that says a pressed page took the focus has it after, while a page focused there keeps it (patch 0420). Control: the shell never focuses the field, which is not reported as having the keyboard |
 | `guard-webview-activate.sh` | a page brought to the front (`Page.bringToFront`, the same `Activate()` as a notification click's `client.focus()`) fires `domicile-focus-request` |
 | `guard-webview-routed-link.sh` | a middle click on a link opens a browser window through `OpenURLFromTab` |
 | `guard-webview-target-url.sh` | the link under the pointer reaches the shell as `targetUrl`, clears when the pointer leaves the page, and returns when it comes back |

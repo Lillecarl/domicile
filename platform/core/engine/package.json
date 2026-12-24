@@ -59,7 +59,7 @@
           "scripts/guard-shell-script-src.js": 1,
           "scripts/guard-webview-undrawn-popup.js": 1
         },
-        "why": "Guard fixture only: the script-src guard sets markup with an onerror handler, to check the shell's CSP blocks inline handlers."
+        "why": "Guard fixture only: the script-src guard sets markup with an onerror handler, to check the shell's CSP blocks inline handlers. The undrawn-popup guard names no script: it sets only \"window\" or \"src\" on an element."
       },
       "document.createElement(\"script\")": {
         "files": {
@@ -389,7 +389,7 @@
         "scripts/guard-webview-external-app.js": 1,
         "scripts/guard-webview-file-chooser.js": 1,
         "scripts/guard-webview-find.js": 1,
-        "scripts/guard-webview-focus-crossing.js": 1,
+        "scripts/guard-webview-focus-crossing.js": 4,
         "scripts/guard-webview-focus-not-echoed.js": 1,
         "scripts/guard-webview-framing.js": 1,
         "scripts/guard-webview-frozen.js": 1,

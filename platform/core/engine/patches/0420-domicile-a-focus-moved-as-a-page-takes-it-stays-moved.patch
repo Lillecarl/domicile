@@ -1,0 +1,93 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 00:00:00 +0000
+Subject: [PATCH] domicile: a focus moved as a page takes it stays moved
+
+SetFocusedFrame() runs the shell's handlers for a <webview>'s focus before
+it records the guest's frame as focused. A handler that focuses a field got
+the element but not the frame, as a second SetFocusedFrame() does nothing
+during the first. The field was then the active element without the focus, and
+focusing it again did nothing.
+
+The frame the handler asked for last now has the focus, and the browser is
+told. A <webview> that refuses the focus still leaves its guest with it.
+
+guard-webview-focus-crossing.sh covers it.
+---
+ third_party/blink/renderer/core/page/focus_controller.cc | 32 ++++++++++++++++++++++++++++----
+ third_party/blink/renderer/core/page/focus_controller.h  |  3 +++
+ 2 files changed, 31 insertions(+), 4 deletions(-)
+
+diff --git a/third_party/blink/renderer/core/page/focus_controller.cc b/third_party/blink/renderer/core/page/focus_controller.cc
+index 2ffb06d..f95698d 100644
+--- a/third_party/blink/renderer/core/page/focus_controller.cc
++++ b/third_party/blink/renderer/core/page/focus_controller.cc
+@@ -1850,6 +1850,9 @@ const ContainerNode* FocusController::ReadingFlowContainerOrDisplayContents(
+ 
+ void FocusController::SetFocusedFrame(Frame* frame, bool notify_embedder) {
+   DCHECK(!frame || frame->GetPage() == page_);
++  if (frame) {
++    last_requested_frame_ = frame;
++  }
+   if (focused_frame_ == frame || (is_changing_focused_frame_ && frame)) {
+     return;
+   }
+@@ -1935,12 +1938,32 @@ void FocusController::SetFocusedFrame(Frame* frame, bool notify_embedder) {
+       const bool focused = SetFocusedElement(owner, frame);
+       LOG(INFO) << "domicile: focused the <webview> the guest hangs off: "
+                 << focused;
+-      // The shell's focus handlers may have moved or removed the <webview>,
+-      // which detached the frame. FrameDetached ignored it, as it was not
+-      // focused yet.
+-      if (!frame->IsAttached()) {
++      // A handler of the shell's may have focused something else meanwhile. Its
++      // own call here did nothing, as this one was under way, so finish with
++      // what it chose and tell the browser, which gave the guest the focus. A
++      // <webview> that only refused the focus leaves the guest as the choice.
++      // So does one a handler focused again: that asks for its document's frame
++      // on the way and stops there, as the element already has the focus.
++      Document& document = owner->GetDocument();
++      const bool still_on_owner = document.FocusedElement() == owner &&
++                                  last_requested_frame_ == document.GetFrame();
++      if (last_requested_frame_ != frame && !still_on_owner) {
++        frame = last_requested_frame_;
++        notify_embedder = true;
++      }
++      // The handlers may have moved or removed the <webview>, which detached
++      // the frame. FrameDetached ignored it, as it was not focused yet.
++      if (frame && !frame->IsAttached()) {
+         frame = nullptr;
+       }
++      // The focus never left the frame the handler chose, so no blur.
++      if (frame == focused_frame_) {
++        is_changing_focused_frame_ = false;
++        if (notify_embedder && frame) {
++          frame->DidFocus();
++        }
++        return;
++      }
+     }
+   }
+ 
+@@ -2745,6 +2768,7 @@ int FocusController::AdjustedTabIndex(const Element& element) {
+ void FocusController::Trace(Visitor* visitor) const {
+   visitor->Trace(page_);
+   visitor->Trace(focused_frame_);
++  visitor->Trace(last_requested_frame_);
+   visitor->Trace(focus_changed_observers_);
+ }
+ 
+diff --git a/third_party/blink/renderer/core/page/focus_controller.h b/third_party/blink/renderer/core/page/focus_controller.h
+index b4afc33..a59d2eb 100644
+--- a/third_party/blink/renderer/core/page/focus_controller.h
++++ b/third_party/blink/renderer/core/page/focus_controller.h
+@@ -170,6 +170,9 @@ class CORE_EXPORT FocusController final
+ 
+   Member<Page> page_;
+   Member<Frame> focused_frame_;
++  // Domicile: the frame SetFocusedFrame() was last asked for, also when the
++  // call did nothing because it came from a handler that another one ran.
++  WeakMember<Frame> last_requested_frame_;
+   bool is_active_;
+   bool is_focused_;
+   bool is_changing_focused_frame_;

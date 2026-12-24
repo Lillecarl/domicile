@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Guard: the shell can take the keyboard back from a browser window after its
-# own focus request crossed one of the browser's.
+# own focus request crossed one of the browser's, and as the window takes it.
 #
 #   nix develop .#full --command \
 #     ./platform/core/engine/scripts/guard-webview-focus-crossing.sh /build/chromium/src
@@ -12,13 +12,20 @@
 # browser. Without patch 0403 the shell then thinks it has the focus itself, so
 # focusing a field asks the browser for nothing and typing stays in the page.
 #
+# Then, each round, a press gives the page the keyboard and the shell focuses
+# its field from inside the event that says so. Without patch 0420 the field
+# looks focused and the page keeps the keyboard. A shell that focuses the
+# pressed page itself there must leave it the keyboard.
+#
 # Assertions:
 #
 #   every round ran, with the press made while the shell was busy
-#   the shell's field took the keyboard in every round (the claim)
+#   the shell's field took the keyboard in every round (the first claim)
+#   and has it after every press it was focused inside of (the second)
+#   a page focused inside of its own press kept the keyboard
 #
 # NEGATIVE=1 is the control: the shell never focuses the field, so no round may
-# report that it took the keyboard.
+# report that it has the keyboard.
 set -u
 
 SCRIPTS="$(cd "$(dirname "$0")" && pwd)"
@@ -129,50 +136,67 @@ DEBUG_PORT="$(devtools_port "$PROFILE" "$TRIES")" || {
 
 rm -f "$CLICK_LOG"
 WAIT=$TRIES # For the first round, which comes after the page loads.
-for round in $(seq 1 "$ROUNDS"); do
-  wait_for_line "$WAIT" "GUARD busy $round" "$ENGINE_LOG" ||
-    echo "the shell never said round $round had started" >&2
-  WAIT=20
-  # In the shell's half, below the field.
-  python3 "$SCRIPTS/guard-webview-click-mouse.py" \
-    --port "$DEBUG_PORT" --x 200 --y 400 >>"$CLICK_LOG" 2>&1 ||
-    echo "round $round's press could not be made; see $CLICK_LOG" >&2
-done
+press_every_round() { # $1 the line that starts a round, $2 where to press
+  for round in $(seq 1 "$ROUNDS"); do
+    wait_for_line "$WAIT" "GUARD $1 $round" "$ENGINE_LOG" ||
+      echo "the shell never said $1 round $round had started" >&2
+    WAIT=20
+    python3 "$SCRIPTS/guard-webview-click-mouse.py" \
+      --port "$DEBUG_PORT" --x "$2" --y 400 >>"$CLICK_LOG" 2>&1 ||
+      echo "$1 round $round's press could not be made; see $CLICK_LOG" >&2
+  done
+}
+press_every_round busy 200 # The shell's half, below the field.
+press_every_round aim 700  # The page's half.
+press_every_round aim-again 700
 wait_for_line 60 "GUARD done" "$ENGINE_LOG" ||
   echo "the rounds never finished" >&2
 
 RAN="$(count "GUARD round ")"
 CROSSED="$(count "crossed=true")"
 TOOK="$(count "took=true")"
+INSIDE="$(count "GUARD inside ")"
+KEPT="$(count "kept=true")"
+AGAIN="$(count "GUARD again ")"
+STAYED="$(count "stayed=true")"
 
 echo
-echo "rounds=$ROUNDS ran=$RAN crossed=$CROSSED took=$TOOK"
+echo "rounds=$ROUNDS ran=$RAN crossed=$CROSSED took=$TOOK inside=$INSIDE kept=$KEPT again=$AGAIN stayed=$STAYED"
 echo
 
 # `platform/core/engine/tests/test-webview-focus-crossing-guard.sh` tests
 # this block.
 FAILURE=""
 PASSED=""
-if [ "$RAN" != "$ROUNDS" ]; then
-  FAILURE="only $RAN of $ROUNDS rounds ran: the page never loaded, or the \
-shell's module stopped"
+if [ "$RAN" != "$ROUNDS" ] || [ "$INSIDE" != "$ROUNDS" ] ||
+  [ "$AGAIN" != "$ROUNDS" ]; then
+  FAILURE="only $RAN, $INSIDE and $AGAIN of $ROUNDS rounds ran: the page never \
+loaded, or the shell's module stopped"
 elif [ "$CROSSED" != "$ROUNDS" ]; then
   FAILURE="the press came while the shell was busy in only $CROSSED of \
 $ROUNDS rounds, so nothing crossed in the others"
 elif [ "$NEGATIVE" = "1" ]; then
-  if [ "$TOOK" -eq 0 ]; then
+  if [ "$TOOK" -eq 0 ] && [ "$KEPT" -eq 0 ]; then
     PASSED="the control is sharp: a field the shell never focused is not \
 reported as having the keyboard"
   else
-    FAILURE="the control's field was reported to have the keyboard in $TOOK \
-rounds without being focused, so a clean positive run would mean nothing"
+    FAILURE="the control's field was reported to have the keyboard in \
+$((TOOK + KEPT)) rounds without being focused, so a clean positive run would mean nothing"
   fi
 elif [ "$TOOK" != "$ROUNDS" ]; then
   FAILURE="the shell's field did not take the keyboard in $((ROUNDS - TOOK)) \
 of $ROUNDS rounds: the shell followed a focus message older than its own \
 request (Frame::FocusImpl)"
+elif [ "$KEPT" != "$ROUNDS" ]; then
+  FAILURE="the shell's field, focused as the page took the focus, did not have \
+the keyboard after $((ROUNDS - KEPT)) of $ROUNDS presses: the page's focus was \
+finished over it (FocusController::SetFocusedFrame)"
+elif [ "$STAYED" != "$ROUNDS" ]; then
+  FAILURE="a pressed page the shell also focused lost the keyboard after \
+$((ROUNDS - STAYED)) of $ROUNDS presses (FocusController::SetFocusedFrame)"
 else
-  PASSED="in all $ROUNDS rounds the shell's field took the keyboard"
+  PASSED="in all $ROUNDS rounds of each kind what the shell focused has the \
+keyboard"
 fi
 
 if [ -n "$FAILURE" ]; then

@@ -6,6 +6,10 @@
 // message arrives after the shell's own. The field must still be able to take the
 // keyboard after that.
 //
+// Then a press lands on the page, and the shell focuses the field from inside
+// the event that says the page took the focus. The field must have it after.
+// A shell that focuses the pressed page itself there must leave it focused.
+//
 // Console lines (the engine writes them to its log):
 //
 //   GUARD shell-loaded          the module ran
@@ -13,10 +17,16 @@
 //   GUARD round n crossed=… took=…
 //                               `crossed`: the press landed while the shell was
 //                               busy. `took`: the field took the keyboard after
+//   GUARD aim n                 press on the page now
+//   GUARD inside n kept=…       `kept`: the field has the keyboard after a press
+//                               on the page it was focused inside of
+//   GUARD aim-again n           press on the page now
+//   GUARD again n stayed=…      `stayed`: the pressed page has the keyboard,
+//                               though the shell focused it inside the event
 //   GUARD done                  every round ran
 //
 // ?asks=no is the control: the shell never asks for the field's focus, so no
-// round may report that it took the keyboard.
+// round may report that it has the keyboard.
 
 export const HostShell = () => {
   /** Reads a required query parameter. */
@@ -46,29 +56,35 @@ export const HostShell = () => {
   field.style.insetBlockStart = "0";
   field.style.insetInlineStart = "0";
 
-  const view = document.createElement("webview");
-  view.style.position = "absolute";
-  view.style.insetBlock = "0";
-  view.style.insetInlineStart = "50%";
-  // A replaced element: sized explicitly, or it takes 300x150.
-  view.style.inlineSize = "50%";
-  view.style.blockSize = "100%";
-  view.style.border = "0";
+  const page = (start, size) => {
+    const element = document.createElement("webview");
+    element.style.position = "absolute";
+    element.style.insetBlock = "0";
+    element.style.insetInlineStart = start;
+    // A replaced element: sized explicitly, or it takes 300x150.
+    element.style.inlineSize = size;
+    element.style.blockSize = "100%";
+    element.style.border = "0";
+    return element;
+  };
+  const view = page("50%", "50%");
+  // Has the focus before the presses that `again` reports.
+  const other = page("30%", "20%");
 
   const sleep = (ms) =>
     new Promise((resolve) => {
       setTimeout(resolve, ms);
     });
 
-  const loaded = () =>
+  const loaded = (element) =>
     new Promise((resolve) => {
       const check = () => {
-        if (view.url !== "" && !view.loading) {
-          view.removeEventListener("domicile-loading-change", check);
+        if (element.url !== "" && !element.loading) {
+          element.removeEventListener("domicile-loading-change", check);
           resolve();
         }
       };
-      view.addEventListener("domicile-loading-change", check);
+      element.addEventListener("domicile-loading-change", check);
       check();
     });
 
@@ -94,8 +110,27 @@ export const HostShell = () => {
       );
     });
 
+  /** Resolves once the page has said it took the focus, or never did. */
+  const pageTookFocus = (inside) =>
+    new Promise((resolve) => {
+      const timeout = setTimeout(resolve, PRESS_MS);
+      view.addEventListener(
+        "domicile-guest-focus",
+        () => {
+          inside();
+          clearTimeout(timeout);
+          resolve();
+        },
+        { once: true },
+      );
+    });
+
+  /** Whether the field has the keyboard. */
+  const hasKeyboard = () =>
+    document.activeElement === field && document.hasFocus();
+
   const run = async () => {
-    await loaded();
+    await Promise.all([loaded(view), loaded(other)]);
     // The first frames, so the page can take focus and a press can be aimed.
     await sleep(1000);
     for (let round = 1; round <= rounds; round++) {
@@ -114,8 +149,34 @@ export const HostShell = () => {
         field.focus();
       }
       await sleep(500);
-      const took = document.activeElement === field && document.hasFocus();
-      say(`round ${round} crossed=${crossed} took=${took}`);
+      say(`round ${round} crossed=${crossed} took=${hasKeyboard()}`);
+    }
+    for (let round = 1; round <= rounds; round++) {
+      view.focus();
+      field.focus();
+      field.blur();
+      await sleep(500);
+      const taken = pageTookFocus(() => {
+        if (asks) {
+          field.focus();
+        }
+      });
+      say(`aim ${round}`);
+      await taken;
+      await sleep(500);
+      say(`inside ${round} kept=${hasKeyboard()}`);
+    }
+    for (let round = 1; round <= rounds; round++) {
+      other.focus();
+      await sleep(500);
+      const taken = pageTookFocus(() => {
+        view.focus();
+      });
+      say(`aim-again ${round}`);
+      await taken;
+      await sleep(500);
+      const stayed = document.activeElement === view && !document.hasFocus();
+      say(`again ${round} stayed=${stayed}`);
     }
     say("done");
   };
@@ -123,8 +184,9 @@ export const HostShell = () => {
   document.body.style.margin = "0";
   document.body.style.blockSize = "100vh";
   // `src` last: it requests a guest, which needs the element in the document.
-  document.body.append(field, view);
+  document.body.append(field, view, other);
   view.setAttribute("src", source);
+  other.setAttribute("src", source);
   say("shell-loaded");
   run().catch((error) => {
     say(`failed ${error}`);

@@ -18,7 +18,7 @@ export const BuiltOnDomicile = () => (
             desktop that looks nothing like this one.
           </p>
         </div>
-        <LinkButton href="/#possible" size="lg">
+        <LinkButton href="/#build" size="lg">
           See what else is possible →
         </LinkButton>
       </div>

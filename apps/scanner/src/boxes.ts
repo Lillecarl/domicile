@@ -4,6 +4,7 @@
 import type { Region, Size } from "./driver";
 import { paperSize } from "./paper";
 import type { FoundArea } from "./scanner-service";
+import type { Turns } from "./scanner-wire-types";
 import type { Paper } from "./settings";
 
 export type Box = Region & {
@@ -88,17 +89,31 @@ export const areaWithin = (box: Box, region: Region): FoundArea => ({
   y: (box.y - region.y) / region.height,
 });
 
-/** `box` cut down its middle, for the two pages of an open book. */
-export const facingPages = (box: Box): [Box, Box] => {
+/**
+ * `box` cut in two, for the pages of an open book, in the order they are read
+ * once turned by `turns`.
+ */
+export const facingPages = (box: Box, turns: Turns): [Box, Box] => {
+  const sideways = turns === "left" || turns === "right";
   const middle = middleOf(box);
   const half = (side: -1 | 1): Box => {
-    const { x, y } = turned({ x: (side * box.width) / 4, y: 0 }, box.angle);
+    const { x, y } = turned(
+      sideways
+        ? { x: 0, y: (side * box.height) / 4 }
+        : { x: (side * box.width) / 4, y: 0 },
+      box.angle,
+    );
     return aboutMiddle(
-      { ...box, width: box.width / 2 },
+      sideways
+        ? { ...box, height: box.height / 2 }
+        : { ...box, width: box.width / 2 },
       { x: middle.x + x, y: middle.y + y },
     );
   };
-  return [half(-1), half(1)];
+  // A turn to the right puts the bottom on the left; half a turn, the right.
+  return turns === "right" || turns === "half"
+    ? [half(1), half(-1)]
+    : [half(-1), half(1)];
 };
 
 /** The box a drag from `from` to `to` draws, or `undefined` when tiny. */

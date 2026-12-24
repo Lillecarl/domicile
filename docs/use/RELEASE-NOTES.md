@@ -547,6 +547,7 @@ Special thanks to: [ploug](https://github.com/ploug), [mecattaf](https://github.
 - After you copy a file, the clipboard history no longer marks the copy before it as the current one.
 - GTK apps start with your icon theme and font.
 - A sandboxed editor can save the file it opened.
+- In Scanner, what the scanner's button scans stays set when you choose a preset, and Split facing pages works for a book lying sideways.
 
 ## 1.3.0
 

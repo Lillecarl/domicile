@@ -15,9 +15,17 @@ import type { Choice, OptionRow } from "./option-row";
 import { Control, Section } from "./option-row";
 import type { ScannerOption } from "./scanner-service";
 import type { Value } from "./scanner-wire-types";
-import type { Settings } from "./settings";
+import type { ScanButton, Settings } from "./settings";
+import { scanButtonSchema } from "./settings";
+
+/** What the scanner's own button scans, whatever the preset. */
+export type ScanButtonSetting = {
+  on: ScanButton;
+  onChange: (on: ScanButton) => void;
+};
 
 export type Context = {
+  button: ScanButtonSetting;
   options: readonly ScannerOption[];
   settings: Settings;
   /** Changes some of the settings. */
@@ -389,7 +397,7 @@ const lookRows = ({ change, settings }: Context): OptionRow[] => {
 };
 
 const advancedRows = (context: Context): OptionRow[] => {
-  const { change, options, settings } = context;
+  const { button, change, options, settings } = context;
   return [
     ...profileRows(context),
     {
@@ -416,9 +424,13 @@ const advancedRows = (context: Context): OptionRow[] => {
       words: "preview-in-gray monochrome",
     },
     ...when(buttonsOf(options).length > 0, {
-      control: Control.Pick(
-        setterFor(settings, change).choice("button", BUTTON),
-      ),
+      control: Control.Pick({
+        choices: BUTTON,
+        onChange: (id) => {
+          button.onChange(scanButtonSchema.parse(id));
+        },
+        value: button.on,
+      }),
       fold: "Scanner",
       id: "button",
       section: Section.Advanced,
@@ -785,7 +797,7 @@ const NEXT: readonly Choice[] = [
   { id: "20", label: "After 20 seconds" },
 ];
 
-const BUTTON: Choices<"button"> = [
+const BUTTON: readonly { id: ScanButton; label: string }[] = [
   { id: "chosen", label: "Use the chosen preset" },
   { id: "document", label: "Always Document" },
   { id: "photos", label: "Always Photos" },

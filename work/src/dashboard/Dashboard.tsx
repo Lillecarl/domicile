@@ -20,8 +20,8 @@ import {
   statusOf,
 } from "./model";
 import { poll } from "./poll";
-import type { Check, VerifyList } from "./verify";
-import { parseVerify, splitCheck } from "./verify";
+import type { Check, Ticks, VerifyList } from "./verify";
+import { notYetIn, parseVerify, splitCheck, tickKey } from "./verify";
 
 /**
  * The least time between an open page's reads of GitHub. Signed-out reads get
@@ -792,7 +792,11 @@ const tick = async (
 
 const Verify = ({ lists, me }: { lists: VerifyList[]; me: Me }) => {
   // Ticks saved here but not yet in GitHub's (cached) answer.
-  const [saved, setSaved] = useState<Record<string, boolean>>({});
+  const [saved, setSaved] = useState<Ticks>({});
+  const waiting = notYetIn(saved, lists);
+  if (waiting !== saved) {
+    setSaved(waiting);
+  }
   const [error, setError] = useState<string>();
   // One tick at a time: each rewrites the whole issue body.
   const queue = useRef<Promise<unknown>>(Promise.resolve());
@@ -810,14 +814,14 @@ const Verify = ({ lists, me }: { lists: VerifyList[]; me: Me }) => {
       ...l,
       checks: l.checks.map((c) => ({
         ...c,
-        done: saved[`${String(l.n)}:${c.text}`] ?? c.done,
+        done: waiting[tickKey(l.n, c.text)] ?? c.done,
       })),
     }));
   if (shown.length === 0) {
     return <p className={mutedStyles}>No checklist yet.</p>;
   }
   const onTick = (n: number) => (c: Check) => {
-    const key = `${String(n)}:${c.text}`;
+    const key = tickKey(n, c.text);
     setSaved((s) => ({ ...s, [key]: !c.done }));
     setError(undefined);
     queue.current = queue.current

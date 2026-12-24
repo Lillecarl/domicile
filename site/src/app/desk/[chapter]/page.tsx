@@ -30,6 +30,8 @@ const ChapterPage = async ({ params }: { params: Promise<Params> }) => {
   const { chapter } = await params;
   return (
     <Accent product="domicile">
+      {/* A site that refuses a frame, as GitHub does, opens beside the desk. */}
+      <base target="_blank" />
       <main>{chapterNamed(chapter).render("window")}</main>
       <TourKeys />
     </Accent>

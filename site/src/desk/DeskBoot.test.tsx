@@ -1,5 +1,5 @@
-import { afterEach, expect, test } from "bun:test";
-import { render } from "@testing-library/react";
+import { afterEach, expect, spyOn, test } from "bun:test";
+import { render, screen } from "@testing-library/react";
 
 import { DeskBoot } from "./DeskBoot";
 
@@ -51,5 +51,34 @@ test("takes the splash away in a frame: no desk inside a desk", () => {
       configurable: true,
       value: undefined,
     });
+  }
+});
+
+test("shows the page in a browser that keeps nothing for it", () => {
+  const matches = spyOn(window, "matchMedia").mockReturnValue({
+    matches: false,
+  } as MediaQueryList);
+  matches.mockReturnValueOnce({ matches: true } as MediaQueryList);
+  const storage = window.localStorage;
+  Object.defineProperty(window, "localStorage", {
+    configurable: true,
+    get: () => {
+      throw new DOMException("refused", "SecurityError");
+    },
+  });
+  try {
+    render(
+      <main>
+        <p>The plain page</p>
+        <DeskBoot chapters={[]} />
+      </main>,
+    );
+    expect(screen.getByText("The plain page")).toBeInTheDocument();
+  } finally {
+    Object.defineProperty(window, "localStorage", {
+      configurable: true,
+      value: storage,
+    });
+    matches.mockRestore();
   }
 });

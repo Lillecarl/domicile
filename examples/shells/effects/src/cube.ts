@@ -52,6 +52,13 @@ export const turnTo = (angle: number, face: number): number => {
   return shown + 360 * Math.round((angle - shown) / 360);
 };
 
+/** The window opened last on `workspace`, of `shown` in the order they opened. */
+export const newestOn = (
+  workspace: number,
+  shown: ReadonlyMap<string, { workspace: number }>,
+): string | undefined =>
+  [...shown].findLast(([, window]) => window.workspace === workspace)?.[0];
+
 /** The `light` of workspace `face` with the cube turned `angle` degrees. */
 export const faceLight = (face: number, angle: number): number =>
   Math.max(Math.cos(((face * 90 + angle) * Math.PI) / 180), 0);

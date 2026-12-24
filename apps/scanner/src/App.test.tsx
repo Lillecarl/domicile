@@ -5,7 +5,7 @@ import { pagesOf } from "./documents";
 import type { User } from "./fake-app";
 import { press, renderApp } from "./fake-app";
 import { SCANNED } from "./fake-arrange";
-import { scannerOption } from "./fake-scanner";
+import { scannerOption, testScanner } from "./fake-scanner";
 import { Scanned } from "./scanner-service";
 
 const preview = async (user: User) => {
@@ -393,6 +393,32 @@ describe(App, () => {
       expect(
         screen.getByRole("heading", { name: "Document" }),
       ).toBeInTheDocument();
+    });
+
+    it("keeps what the scanner's button scans, whatever the preset", async () => {
+      const options = [
+        ...testScanner(),
+        scannerOption("scan", {
+          kind: "switch",
+          option: 99,
+          settable: false,
+          value: { on: false, type: "switch" },
+        }),
+      ];
+      const { store, user } = renderApp({
+        open: () => Promise.resolve(options),
+        refresh: () => Promise.resolve(options),
+      });
+      await press(user, /^Advanced/);
+      const what = () =>
+        screen.getByRole("combobox", { name: "Scan button on the scanner" });
+      await user.click(what());
+      await user.click(
+        await screen.findByRole("option", { name: "Always Photos" }),
+      );
+      await press(user, /^Photos/);
+      expect(what()).toHaveTextContent("Always Photos");
+      expect(store.button.read()).toBe("photos");
     });
 
     it("puts a preset back as it was", async () => {

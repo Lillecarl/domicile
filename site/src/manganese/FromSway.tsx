@@ -30,7 +30,7 @@ const COLUMNS: readonly Column[] = [
         text: "Meta+Space opens the launcher. Meta+Tab switches between floating and tiled",
       },
       {
-        text: "Meta+Shift+Tab floats a window, and nothing is on Meta+Return until you bind it",
+        text: "Meta+Shift+Tab floats a window, and Meta+Return opens the terminal your config names",
       },
       {
         text: "No sway config file. Settings live in domicile.json, and keys in a domicile.tsx config module",

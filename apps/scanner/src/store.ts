@@ -10,6 +10,8 @@ import type { Preset } from "./presets";
 import { presetSchema } from "./presets";
 import type { Device } from "./scanner-service";
 import { deviceSchema } from "./scanner-wire-schemas";
+import type { ScanButton } from "./settings";
+import { scanButtonSchema } from "./settings";
 
 /** The part of `localStorage` used. */
 export type Storage = Pick<
@@ -31,6 +33,8 @@ export type Store = {
   unsaved: Slot<Documents> | undefined;
   /** Whether documents not saved are kept at all. */
   keepUnsaved: Slot<boolean>;
+  /** What the scanner's own button scans, whatever the preset. */
+  button: Slot<ScanButton>;
   /** The film stocks the user saved. */
   films: Slot<Film[]>;
   /** The presets the user saved. */
@@ -40,6 +44,7 @@ export type Store = {
 type Slot<Value> = { read: () => Value; write: (value: Value) => void };
 
 export const storeIn = (storage: Storage, isFirstWindow: boolean): Store => ({
+  button: slot(storage, "button", scanButtonSchema, "chosen"),
   fax: slot(storage, "fax", z.string(), "sendfax -n -d {number}"),
   films: slot(storage, "films", z.array(filmSchema), []),
   folder: slot(storage, "folder", z.string(), undefined),

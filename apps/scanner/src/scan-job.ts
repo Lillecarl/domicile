@@ -208,7 +208,13 @@ export const scanPages = async (job: ScanJob): Promise<Ran> => {
         boxes.length > 0
           ? boxes
           : await boxesFoundOn(service, settings, { dpi, page: raw, region });
-      for (const box of settings.facing ? cut.flatMap(facingPages) : cut) {
+      const { facing, turns } = settings;
+      const pages = facing
+        ? cut.flatMap((box) =>
+            facingPages(box, turns === "text" ? "none" : turns),
+          )
+        : cut;
+      for (const box of pages) {
         const { blank, page } = await service.develop(
           raw.path,
           recipeFor(settings, dpi, areaWithin(box, region)),

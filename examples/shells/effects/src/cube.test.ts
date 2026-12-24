@@ -1,6 +1,12 @@
 import { describe, expect, it } from "bun:test";
 
-import { cubeTransform, faceLight, faceTransform, turnTo } from "./cube";
+import {
+  cubeTransform,
+  faceLight,
+  faceTransform,
+  newestOn,
+  turnTo,
+} from "./cube";
 
 describe("the workspace cube", () => {
   describe("faces", () => {
@@ -43,5 +49,17 @@ describe("the workspace cube", () => {
     it("is none on a face turned away", () => {
       expect(faceLight(3, -90)).toBe(0);
     });
+  });
+});
+
+describe(newestOn, () => {
+  it("is the window opened last on the workspace, or none", () => {
+    const shown = new Map([
+      ["mail", { workspace: 0 }],
+      ["web", { workspace: 0 }],
+      ["code", { workspace: 2 }],
+    ]);
+    expect(newestOn(0, shown)).toBe("web");
+    expect(newestOn(1, shown)).toBeUndefined();
   });
 });

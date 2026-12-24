@@ -66,6 +66,28 @@ export const parseVerify = (issue: Issue): VerifyList | undefined => {
   };
 };
 
+/** Ticks saved here, by {@link tickKey}. */
+export type Ticks = Readonly<Record<string, boolean>>;
+
+/** What names a check among every list's. */
+export const tickKey = (list: number, check: string) =>
+  `${String(list)}:${check}`;
+
+/** `saved` without the ticks that `lists` has now, or `saved` if it has none. */
+export const notYetIn = (saved: Ticks, lists: readonly VerifyList[]): Ticks => {
+  const answered = new Map(
+    lists.flatMap(({ checks, n }) =>
+      checks.map(({ done, text }) => [tickKey(n, text), done] as const),
+    ),
+  );
+  const left = Object.entries(saved).filter(
+    ([key, done]) => answered.get(key) !== done,
+  );
+  return left.length === Object.keys(saved).length
+    ? saved
+    : Object.fromEntries(left);
+};
+
 /** A check's bold lead and the rest. */
 export const splitCheck = (text: string) => {
   const m = /^\*\*(.+?)\*\*\s*(.*)$/s.exec(text);

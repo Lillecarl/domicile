@@ -7,7 +7,7 @@ import type { Preset } from "./presets";
 import { DOCUMENT_PRESET, PHOTOS_PRESET } from "./presets";
 import { ScanView } from "./ScanView";
 import type { Device, ScannerOption, ScannerService } from "./scanner-service";
-import type { Settings } from "./settings";
+import type { ScanButton } from "./settings";
 import { findHeading, useKeptFocus } from "./useKeptFocus";
 import { useScanButton } from "./useScanButton";
 import { BusyKind, useScanSession } from "./useScanSession";
@@ -84,17 +84,16 @@ export const Workspace = ({
     });
   };
 
-  const { button } = session.settings;
   useScanButton({
     onFailure: (error) => {
       session.fail(error, "Can't read the scanner's button");
     },
     onPress: () => {
-      start(BUTTON_PRESETS[button]);
+      start(BUTTON_PRESETS[scan.button.on]);
     },
     refresh: session.refresh,
     watching:
-      button !== "nothing" &&
+      scan.button.on !== "nothing" &&
       session.busy.kind === BusyKind.Idle &&
       buttonsOf(session.options).length > 0,
   });
@@ -146,7 +145,7 @@ export const Workspace = ({
 };
 
 /** The preset the scanner's button scans by, or `undefined` for the chosen. */
-const BUTTON_PRESETS: Record<Settings["button"], Preset | undefined> = {
+const BUTTON_PRESETS: Record<ScanButton, Preset | undefined> = {
   chosen: undefined,
   document: DOCUMENT_PRESET,
   nothing: undefined,

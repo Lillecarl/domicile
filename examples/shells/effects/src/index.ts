@@ -20,6 +20,7 @@ import {
   cubeTransform,
   faceLight,
   faceTransform,
+  newestOn,
   turnTo,
 } from "./cube";
 import { domicileShader } from "./filter";
@@ -36,9 +37,12 @@ type Desk = {
   angle: number;
   close: CloseEffect;
   registered: Registered | undefined;
-  readonly shown: Map<string, Element>;
+  readonly shown: Map<string, Shown>;
   workspace: number;
 };
+
+/** A window on the cube. */
+type Shown = { app: Element; workspace: number };
 
 const WORKSPACES = 4;
 const SIDE: CubeSide = "outside";
@@ -132,6 +136,13 @@ export const Shell: ShellModule = (root, domicile) => {
     desk.angle = to;
     desk.workspace = workspace;
     cube.style.transform = cubeTransform(to, innerWidth, SIDE);
+    // Keys and `kill` go to a window that shows.
+    const next = newestOn(workspace, desk.shown);
+    if (next === undefined) {
+      domicile.windows.focusShell();
+    } else {
+      domicile.windows.focus(next);
+    }
     if (!domicile.appearance.reducedMotion) {
       const timing = { duration: TURN, easing: TURN_EASING };
       cube.animate(
@@ -160,7 +171,7 @@ export const Shell: ShellModule = (root, domicile) => {
     const windows = domicile.windows.list.filter(
       (window) => window.parent === undefined,
     );
-    for (const [appId, app] of desk.shown) {
+    for (const [appId, { app }] of desk.shown) {
       if (!windows.some((window) => window.appId === appId)) {
         desk.shown.delete(appId);
         closed(app, desk.close, desk.registered, domicile);
@@ -171,7 +182,7 @@ export const Shell: ShellModule = (root, domicile) => {
         const app = document.createElement("app");
         app.setAttribute("app-id", appId);
         faceOf(faces, desk.workspace).append(app);
-        desk.shown.set(appId, app);
+        desk.shown.set(appId, { app, workspace: desk.workspace });
       }
     }
   };

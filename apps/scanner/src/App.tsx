@@ -56,6 +56,7 @@ export const App = ({
   const [unsaved] = useState(() => store.unsaved?.read() ?? []);
   const arrange = useArrange(unsaved);
   const { documents, unsaved: left } = arrange;
+  const [button, setButton] = useState(() => store.button.read());
   const [keepsUnsaved, setKeepsUnsaved] = useState(() =>
     store.keepUnsaved.read(),
   );
@@ -131,6 +132,13 @@ export const App = ({
       {scanners.kind === ScannersKind.Open ? (
         <Workspace
           {...arranged}
+          button={{
+            on: button,
+            onChange: (on) => {
+              store.button.write(on);
+              setButton(on);
+            },
+          }}
           device={scanners.device}
           films={films}
           key={scanners.device.name}

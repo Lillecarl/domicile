@@ -11,6 +11,7 @@ import { DOCUMENT } from "./settings";
 
 const context = (over: Partial<Context> = {}): Context => ({
   addFilm: mock(),
+  button: { on: "chosen", onChange: mock() },
   change: mock(),
   chooseProfile: mock(),
   films: [],

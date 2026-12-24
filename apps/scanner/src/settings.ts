@@ -53,13 +53,21 @@ const saveSchema = z.object({
   title: z.string(),
 });
 
+/** What the scanner's own button scans. */
+export const scanButtonSchema = z.enum([
+  "chosen",
+  "document",
+  "photos",
+  "nothing",
+]);
+
+export type ScanButton = z.infer<typeof scanButtonSchema>;
+
 /** Kept in presets, so what a field is called there must not change. */
 export const settingsSchema = z.object({
   blackBelow: z.number(),
   bothSides: z.boolean(),
   brightness: z.number(),
-  /** What the scanner's own button scans. */
-  button: z.enum(["chosen", "document", "photos", "nothing"]).default("chosen"),
   colors: z.enum(["color", "gray", "black_and_white"]),
   contrast: z.number(),
   /** Keeps 16 bits a color. */
@@ -165,7 +173,6 @@ export const DOCUMENT: Settings = {
   blackBelow: 55,
   bothSides: false,
   brightness: 0,
-  button: "chosen",
   colors: "color",
   contrast: 0,
   deep: false,

@@ -268,7 +268,7 @@ One request channel carries all dialogs. Each interface's backend builds on it.
   their desktop entries and picks `last_choice`, else the first default
   `mimeapps.list` gives the type (`domicile-mimeapps.list` first). The
   compositor checks the answer is one of the current choices. With one
-  choice the dialog asks "Open <app>?", as a browser does. With none, no
+  choice the dialog asks `Open <app>?`, as a browser does. With none, no
   installed desktop entry lists the type in `MimeType` (for a link,
   `x-scheme-handler/<scheme>`), and the dialog says no app can open it.
 - **The compositor owns PipeWire.** A window source is the client's buffer,
@@ -494,7 +494,7 @@ One request channel carries all dialogs. Each interface's backend builds on it.
 - **A cast to a TV answers its own request.** A ScreenCast request a cast
   started is claimed with `claimCastRequest` (`@domicile-desktop/sdk/cast`):
   extending the desk answers it with the TV's virtual monitor and shows
-  nothing; otherwise the picker is titled "Cast to <TV>". See
+  nothing; otherwise the picker is titled `Cast to <TV>`. See
   [CASTING-TO-TVS.md](CASTING-TO-TVS.md).
 - **The wallpaper rides the same push.** `PortalRequests` carries `wallpaper`:
   the background and lock-screen pictures applications set, as paths the shell

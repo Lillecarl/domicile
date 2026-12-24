@@ -29,11 +29,11 @@ export const DeskBoot = ({ chapters }: Props) => {
   const here = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const asked = new URLSearchParams(window.location.search).get("desktop");
-    const picked = pickedDesktop(asked, window.localStorage.getItem(PICKED));
-    window.localStorage.setItem(PICKED, picked);
+    const picked = pickedDesktop(asked, kept(PICKED));
+    keep(() => window.localStorage.setItem(PICKED, picked));
     if (asked !== null) {
       // Asking for a desktop asks for the desk, even after leaving it.
-      window.localStorage.removeItem(PLAIN);
+      keep(() => window.localStorage.removeItem(PLAIN));
       // Asked once: a reload, such as leaving the desk, mustn't ask again.
       const url = new URL(window.location.href);
       url.searchParams.delete("desktop");
@@ -44,7 +44,7 @@ export const DeskBoot = ({ chapters }: Props) => {
       // A desk window showing the homepage gets the plain page.
       (window.frameElement ?? undefined) === undefined &&
       window.matchMedia(ROOMY).matches &&
-      window.localStorage.getItem(PLAIN) === null &&
+      kept(PLAIN) === null &&
       !new URLSearchParams(window.location.search).has("plain");
     setShown(roomy);
     if (!roomy) {
@@ -69,19 +69,22 @@ export const DeskBoot = ({ chapters }: Props) => {
       }
     }
   }, [shown]);
+  const fail = useCallback(() => {
+    // A desktop that didn't boot isn't tried again: Manganese runs next time.
+    keep(() => window.localStorage.removeItem(PICKED));
+    window.location.replace(`${window.location.pathname}?plain`);
+  }, []);
   // Manganese takes over the document (its global styles, the theme on
   // `<html>`) and can't be unmounted, so the plain page comes back by reload.
   const leave = useCallback(() => {
-    window.localStorage.setItem(PLAIN, "");
-    window.location.reload();
-  }, []);
-  const fail = useCallback(() => {
-    // A desktop that didn't boot isn't tried again: Manganese runs next time.
-    window.localStorage.removeItem(PICKED);
-    window.location.replace(`${window.location.pathname}?plain`);
-  }, []);
+    if (keep(() => window.localStorage.setItem(PLAIN, ""))) {
+      window.location.reload();
+    } else {
+      fail();
+    }
+  }, [fail]);
   const enter = () => {
-    window.localStorage.removeItem(PLAIN);
+    keep(() => window.localStorage.removeItem(PLAIN));
     // The splash covers the windows opening.
     delete document.documentElement.dataset.desk;
     setShown(true);
@@ -106,6 +109,25 @@ export const DeskBoot = ({ chapters }: Props) => {
       )}
     </div>
   );
+};
+
+/** What is kept under `key`: nothing in a browser told to keep nothing. */
+const kept = (key: string): string | null => {
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+};
+
+/** Whether `change` was kept: a browser told to keep nothing refuses it. */
+const keep = (change: () => void): boolean => {
+  try {
+    change();
+    return true;
+  } catch {
+    return false;
+  }
 };
 
 const enterStyles = css({

@@ -23,6 +23,7 @@ import type { Picking } from "./LevelsControl";
 import { LevelsControl } from "./LevelsControl";
 import { bytesText, scanBytes, sizeText } from "./measure";
 import { Section } from "./option-row";
+import type { ScanButtonSetting } from "./options";
 import { optionRows } from "./options";
 import { PresetList } from "./PresetList";
 import type { PageFiles } from "./page-files";
@@ -67,6 +68,8 @@ type Props = {
   onOwnPresets: (presets: Preset[]) => void;
   /** The pages scanned so far. */
   arrange: Arrange;
+  /** What the scanner's own button scans. */
+  button: ScanButtonSetting;
   keepUnsaved: KeepUnsaved;
   /** Leaves for the pages scanned. */
   onArrange: () => void;
@@ -77,6 +80,7 @@ type Props = {
 /** Ready to scan: what to scan, the glass, and how to scan it. */
 export const ScanView = ({
   arrange,
+  button,
   chooseCardData,
   chooseProfile,
   copy,
@@ -150,6 +154,7 @@ export const ScanView = ({
   const rows = [
     ...optionRows({
       addFilm: film.start,
+      button,
       change: session.change,
       chooseProfile: () => {
         chooseProfile().then(

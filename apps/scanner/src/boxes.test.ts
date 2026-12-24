@@ -87,18 +87,32 @@ describe(areaWithin, () => {
 
 describe(facingPages, () => {
   it("cuts a book down its middle", () => {
-    expect(facingPages(BOX)).toEqual([
+    expect(facingPages(BOX, "none")).toEqual([
       { ...BOX, width: 25 },
       { ...BOX, width: 25, x: 45 },
     ]);
   });
 
   it("cuts a crooked book along its own middle", () => {
-    const [left, right] = facingPages({ ...BOX, angle: 90 });
+    const [left, right] = facingPages({ ...BOX, angle: 90 }, "none");
     // A quarter turn clockwise puts the left page above the right.
     expect(left.y + left.height / 2).toBeCloseTo(67.5);
     expect(right.y + right.height / 2).toBeCloseTo(92.5);
     expect(left.x + left.width / 2).toBeCloseTo(45);
+  });
+
+  it("cuts a book lying sideways between its pages, left page first", () => {
+    const [top, bottom] = [
+      { ...BOX, height: 50 },
+      { ...BOX, height: 50, y: BOX.y + 50 },
+    ];
+    expect(facingPages(BOX, "right")).toEqual([bottom, top]);
+    expect(facingPages(BOX, "left")).toEqual([top, bottom]);
+  });
+
+  it("puts the left page first in a book lying upside down", () => {
+    const [left, right] = facingPages(BOX, "none");
+    expect(facingPages(BOX, "half")).toEqual([right, left]);
   });
 });
 

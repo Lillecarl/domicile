@@ -264,6 +264,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - The time picker counts hours the way the site's field does, and no longer scrolls sideways.
 - Your password manager's own keys fill in the login of a Flatpak app too. [Passwords](PASSWORDS.md)
 - After the desktop recovers from a crash, sites know their old notifications are gone.
+- History keeps the pages from the last seconds before you log out or shut down.
 
 #### Windows
 

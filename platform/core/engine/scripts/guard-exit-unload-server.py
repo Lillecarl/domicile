@@ -2,10 +2,12 @@
 """The pages guard-exit-unload.sh shows in browser windows.
 
 `/lock` holds a lock in localStorage and gives it up in `pagehide`. `/hung`
-never returns from its own. They log to the console, which the engine writes to
-its log:
+never returns from its own. Once `/release` is asked for, `/lock` moves to
+`/late` without loading it, which is a visit for the history. They log to the
+console, which the engine writes to its log:
 
   GUARD lock-was=held|free   the lock as `/lock` found it, then takes it
+  GUARD late-visit           `/lock` moved to `/late`
   GUARD hung-loaded          `/hung` ran
   GUARD hung-hiding          `/hung` is in its `pagehide`
 
@@ -14,6 +16,7 @@ Served over HTTP, not as a `data:` URL, which has no localStorage.
 
 import argparse
 import sys
+import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PAGE = """<!doctype html>
@@ -36,6 +39,10 @@ PAGES = {
       addEventListener("pagehide", () => {
         localStorage.removeItem("lock");
       });
+      fetch("/released").then(() => {
+        history.pushState(null, "", "/late");
+        console.log("GUARD late-visit");
+      });
     """,
     "/hung": """
       addEventListener("pagehide", () => {
@@ -47,10 +54,22 @@ PAGES = {
 }
 
 
+RELEASED = threading.Event()
+
+
 class Pages(BaseHTTPRequestHandler):
-    """Answers each of PAGES, and everything else with a 404."""
+    """Answers each of PAGES, `/release`, `/released` once that was asked for,
+    and everything else with a 404."""
 
     def do_GET(self):  # noqa: N802 - the name is BaseHTTPRequestHandler's
+        if self.path in ("/release", "/released"):
+            if self.path == "/release":
+                RELEASED.set()
+            RELEASED.wait()
+            self.send_response(204)
+            self.end_headers()
+            return
+
         script = PAGES.get(self.path)
         if script is None:
             self.send_error(404, "this server has " + " and ".join(PAGES))

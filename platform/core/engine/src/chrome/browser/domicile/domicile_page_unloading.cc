@@ -11,13 +11,17 @@
 #include "base/functional/callback_helpers.h"
 #include "base/logging.h"
 #include "base/no_destructor.h"
+#include "base/task/bind_post_task.h"
 #include "base/time/time.h"
 #include "base/timer/timer.h"
 #include "chrome/browser/browser_process.h"
 #include "chrome/browser/domicile/domicile_browser_windows.h"
+#include "chrome/browser/history/history_service_factory.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/profiles/profile_manager.h"
 #include "components/domicile/browser/shell_death.h"
+#include "components/history/core/browser/history_backend.h"
+#include "components/history/core/browser/history_service.h"
 #include "components/services/storage/public/mojom/local_storage_control.mojom.h"
 #include "components/services/storage/public/mojom/storage_usage_info.mojom.h"
 #include "content/public/browser/browser_thread.h"
@@ -42,6 +46,19 @@ std::vector<content::StoragePartition*> LoadedPartitions() {
   return partitions;
 }
 
+// The history of each loaded profile that has used it.
+std::vector<history::HistoryService*> LoadedHistories() {
+  std::vector<history::HistoryService*> histories;
+  for (Profile* profile :
+       g_browser_process->profile_manager()->GetLoadedProfiles()) {
+    if (history::HistoryService* history =
+            HistoryServiceFactory::GetForProfileWithoutCreating(profile)) {
+      histories.push_back(history);
+    }
+  }
+  return histories;
+}
+
 class PageUnloading {
  public:
   explicit PageUnloading(base::OnceClosure done) : done_(std::move(done)) {}
@@ -51,15 +68,16 @@ class PageUnloading {
                  base::BindOnce(&PageUnloading::RunOutOfTime,
                                 base::Unretained(this)));
     UnloadBrowserWindowsForExit(
-        base::BindOnce(&PageUnloading::WriteStorage, base::Unretained(this)));
+        base::BindOnce(&PageUnloading::Write, base::Unretained(this)));
   }
 
  private:
-  void WriteStorage() {
+  void Write() {
     const std::vector<content::StoragePartition*> partitions =
         LoadedPartitions();
+    const std::vector<history::HistoryService*> histories = LoadedHistories();
     const base::RepeatingClosure written = base::BarrierClosure(
-        partitions.size(),
+        partitions.size() + histories.size(),
         base::BindOnce(&PageUnloading::Finish, base::Unretained(this)));
     for (content::StoragePartition* partition : partitions) {
       partition->Flush();
@@ -68,6 +86,16 @@ class PageUnloading {
       partition->GetLocalStorageControl()->GetUsage(
           base::IgnoreArgs<std::vector<storage::mojom::StorageUsageInfoPtr>>(
               written));
+    }
+    // It writes what it has every 10 s, and nothing at a session's end.
+    for (history::HistoryService* history : histories) {
+      history->ScheduleDBTaskForUI(base::BindOnce(
+          [](base::OnceClosure persisted, history::HistoryBackend* backend,
+             history::URLDatabase*) {
+            backend->PersistState();
+            std::move(persisted).Run();
+          },
+          base::BindPostTaskToCurrentDefault(written)));
     }
   }
 

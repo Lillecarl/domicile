@@ -57,6 +57,7 @@
     "components/component_updater",
     "components/dbus/thread_linux",
     "components/embedder_support",
+    "components/history/core/browser",
     "components/input",
     "components/media_effects/test",
     "components/network_time",

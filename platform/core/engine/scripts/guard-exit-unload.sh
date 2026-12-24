@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Checks that a browser window's page unloads when SIGTERM ends the engine, and
-# that one which never returns holds the exit up only so long.
+# Checks that a browser window's page unloads when SIGTERM ends the engine, that
+# one which never returns holds the exit up only so long, and that the history
+# has the page visited just before.
 #
 #   nix develop .#full --command \
 #     ./platform/core/engine/scripts/guard-exit-unload.sh /build/chromium/src
@@ -11,11 +12,15 @@
 # `pagehide`, and the second's says whether it found the lock. A second page
 # hangs in its `pagehide`.
 #
+# Chromium writes its history every 10 s, and SessionEnding() skips it. The
+# first page moves to `/late` a second before the end. The database must lack
+# that visit then, and have it once the engine is gone (patch 0425).
+#
 # It also checks that no window closed: one that did would not open again in
 # the next session.
 #
 # Control: NEGATIVE=1 ends the first engine with SIGKILL. The lock must be
-# held, which proves the guard can find one.
+# held and the visit lost, which proves the guard can find both.
 #
 # Headless, with no compositor or client.
 set -u
@@ -51,7 +56,8 @@ SECOND_LOG="${ENGINE_LOG%.log}-second.log"
 HTTP_LOG="${HTTP_LOG:-/tmp/domicile-exit-unload$WHICH-http.log}"
 FOR_SECONDS="${FOR_SECONDS:-60}"
 # Longer than Chromium waits before it writes a localStorage change, so the
-# control's lock is on disk when it is killed.
+# control's lock is on disk when it is killed. And longer than between two
+# writes of the history, so none is due when `/late` is visited.
 HOLD_SECONDS="${HOLD_SECONDS:-12}"
 # The launcher's `TO_STOP`, after which it kills the engine.
 TO_EXIT_SECONDS="${TO_EXIT_SECONDS:-15}"
@@ -121,9 +127,35 @@ start() { # $1 log
   wait_for_line $((FOR_SECONDS * 4)) '"GUARD hung-loaded"' "$1"
 }
 
+# Whether the history on disk has the visit to /late: 1, 0, or `unread`. Reads a
+# copy, as the engine keeps the database locked, with its journal.
+late_on_disk() {
+  local copy
+  copy="$(mktemp -d)"
+  cp "$PROFILE/Default/History"* "$copy" 2>/dev/null
+  python3 - "$copy/History" <<'PY' || echo unread
+import pathlib, sqlite3, sys
+
+database = pathlib.Path(sys.argv[1])
+if not database.is_file():
+    sys.exit("there is no history at %s" % database)
+visits = sqlite3.connect(database).execute(
+    "SELECT COUNT(*) FROM visits JOIN urls ON urls.id = visits.url"
+    " WHERE urls.url LIKE '%/late'"
+)
+print(min(visits.fetchone()[0], 1))
+PY
+  rm -rf "$copy"
+}
+
 rm -f "$FIRST_LOG" "$SECOND_LOG"
 start "$FIRST_LOG"
 sleep "$HOLD_SECONDS"
+python3 -c 'import sys, urllib.request; urllib.request.urlopen(sys.argv[1])' \
+  "http://127.0.0.1:$PORT/release"
+wait_for_line 40 '"GUARD late-visit"' "$FIRST_LOG"
+sleep 1
+LATE_BEFORE="$(late_on_disk)"
 SIGNAL=TERM
 [ "$NEGATIVE" = "1" ] && SIGNAL=KILL
 kill "-$SIGNAL" "$ENGINE"
@@ -134,6 +166,7 @@ wait "$ENGINE"
 STATUS=$?
 kill "$WATCHDOG" 2>/dev/null
 ENGINE=""
+LATE_AFTER="$(late_on_disk)"
 
 start "$SECOND_LOG"
 
@@ -146,13 +179,15 @@ saw() { # $1 log, $2 fixed string
 }
 SAW_SHELL="$(saw "$FIRST_LOG" '"GUARD shell-loaded"')"
 SAW_HUNG="$(saw "$FIRST_LOG" '"GUARD hung-loaded"')"
+SAW_LATE="$(saw "$FIRST_LOG" '"GUARD late-visit"')"
 SAW_HIDING="$(saw "$FIRST_LOG" '"GUARD hung-hiding"')"
 CLOSED="$(saw "$FIRST_LOG" 'domicile: closed browser window')"
 FIRST="$(lock_was "$FIRST_LOG")"
 SECOND="$(lock_was "$SECOND_LOG")"
 
-echo "lock at the first start: ${FIRST:-none}; at the second: ${SECOND:-none}; exit status: $STATUS; a window closed: $CLOSED"
+echo "lock at the first start: ${FIRST:-none}; at the second: ${SECOND:-none}; exit status: $STATUS; a window closed: $CLOSED; the late visit on disk before the end: $LATE_BEFORE, after: $LATE_AFTER"
 
+# platform/core/engine/tests/test-exit-unload-guard.sh runs this block directly.
 PASSED=""
 FAILURE=""
 if [ "$SAW_SHELL" != "1" ]; then
@@ -161,12 +196,19 @@ elif [ "$FIRST" != "free" ] || [ "$SAW_HUNG" != "1" ]; then
   FAILURE="the first engine's pages never loaded, or its profile was not new"
 elif [ -z "$SECOND" ]; then
   FAILURE="the second engine's page never loaded"
+elif [ "$SAW_LATE" != "1" ] || [ "$LATE_BEFORE" != "0" ]; then
+  FAILURE="the page never moved to /late, or the history had it before the end \
+($LATE_BEFORE), so what it has after says nothing"
 elif [ "$NEGATIVE" = "1" ]; then
-  if [ "$SECOND" = "held" ]; then
-    PASSED="the control is sharp: a page SIGKILL ended left its lock"
-  else
+  if [ "$SECOND" != "held" ]; then
     FAILURE="THE CONTROL FOUND NO LOCK: localStorage was not written before \
 SIGKILL, so the claim's free lock says nothing"
+  elif [ "$LATE_AFTER" != "0" ]; then
+    FAILURE="THE CONTROL FOUND THE LATE VISIT ($LATE_AFTER): the history has it \
+without an exit that writes it, so the claim's says nothing"
+  else
+    PASSED="the control is sharp: a page SIGKILL ended left its lock, and its \
+last visit was lost"
   fi
 elif [ "$STATUS" != "0" ]; then
   FAILURE="SIGTERM did not end the engine (exit status $STATUS, 137 if it was \
@@ -178,12 +220,16 @@ up says nothing"
 elif [ "$SECOND" != "free" ]; then
   FAILURE="THE PAGE KEPT ITS LOCK: its pagehide never ran (patch 0278, \
 LetPagesUnload), or what it wrote was not flushed"
+elif [ "$LATE_AFTER" != "1" ]; then
+  FAILURE="THE HISTORY LOST THE LAST PAGE ($LATE_AFTER): the exit did not write \
+it (PageUnloading::Write, patch 0425)"
 elif [ "$CLOSED" != "0" ]; then
   FAILURE="the exit closed a window, which the next session will not open \
 (WebViewGuest::CloseContents)"
 else
   PASSED="SIGTERM lets a page unload and write its storage, a page that never \
-returns does not hold it up, and no window closes"
+returns does not hold it up, the history has the last page, and no window \
+closes"
 fi
 
 if [ -n "$PASSED" ]; then

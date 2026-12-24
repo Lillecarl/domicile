@@ -1,0 +1,47 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 00:00:00 +0000
+Subject: [PATCH] domicile: the history can be written at the end of a session
+
+HistoryBackend commits every 10 s and as it closes. SIGTERM and logind's
+shutdown signal end the browser without closing it, so the pages of the last
+10 s were lost.
+
+HistoryBackend::PersistState() commits at once, and is built for iOS alone. It
+is built for Linux too now, for LetPagesUnload().
+
+guard-exit-unload.sh covers it.
+---
+ components/history/core/browser/history_backend.cc | 2 +-
+ components/history/core/browser/history_backend.h  | 3 ++-
+ 2 files changed, 3 insertions(+), 2 deletions(-)
+
+diff --git a/components/history/core/browser/history_backend.cc b/components/history/core/browser/history_backend.cc
+index ca74e5e..665b17e 100644
+--- a/components/history/core/browser/history_backend.cc
++++ b/components/history/core/browser/history_backend.cc
+@@ -495,7 +495,7 @@ void HistoryBackend::Closing() {
+   posted_history_db_task_.Cancel();
+ }
+ 
+-#if BUILDFLAG(IS_IOS)
++#if BUILDFLAG(IS_IOS) || BUILDFLAG(IS_LINUX)
+ void HistoryBackend::PersistState() {
+   TRACE_EVENT0("browser", "HistoryBackend::PersistState");
+   Commit();
+diff --git a/components/history/core/browser/history_backend.h b/components/history/core/browser/history_backend.h
+index 5854768..3b2a482 100644
+--- a/components/history/core/browser/history_backend.h
++++ b/components/history/core/browser/history_backend.h
+@@ -255,9 +255,10 @@ class HistoryBackend : public base::RefCountedThreadSafe<HistoryBackend>,
+   // actually be deleted.
+   void Closing();
+ 
+-#if BUILDFLAG(IS_IOS)
++#if BUILDFLAG(IS_IOS) || BUILDFLAG(IS_LINUX)
+   // Persists any in-flight state, without actually shutting down the history
+   // system. This is intended for use when the application is backgrounded.
++  // Domicile: and on Linux, when the session ends (domicile_page_unloading.cc).
+   void PersistState();
+ #endif
+ 

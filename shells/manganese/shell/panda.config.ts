@@ -26,14 +26,14 @@ export default defineConfig({
     "html, body, #root": {
       blockSize: "100%",
     },
-    // With the theme wipe effect on, the new theme comes in behind a soft
-    // edge rather than the preset's hard clip, the same way and on the same
+    // With the theme wipe effect on, the old theme goes behind a soft edge
+    // rather than the preset's hard clip, the same way and on the same
     // timing. See `SHADER_EFFECTS`.
-    "html[data-theme-flip-to='dark'][data-shader-effects~=theme-wipe]::view-transition-new(root)":
+    "html[data-theme-flip-to='dark'][data-shader-effects~=theme-wipe]::view-transition-old(root)":
       {
         animationName: "themeSoftWipeFromTop",
       },
-    "html[data-theme-flip-to='light'][data-shader-effects~=theme-wipe]::view-transition-new(root)":
+    "html[data-theme-flip-to='light'][data-shader-effects~=theme-wipe]::view-transition-old(root)":
       {
         animationName: "themeSoftWipeFromBottom",
       },

@@ -532,6 +532,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - The network icon works when iwd or wpa_supplicant starts after you log in, instead of saying the network is unavailable until you lock the screen.
 
 Special thanks to: [ploug](https://github.com/ploug), [mecattaf](https://github.com/mecattaf), [Lillecarl](https://github.com/Lillecarl) & [yanbab](https://github.com/yanbab)
+- Clicks work while the theme changes. They used to do nothing until the change finished, about a second and a half.
 
 ## 1.3.0
 

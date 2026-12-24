@@ -231,6 +231,43 @@ describe(ThemeProvider, () => {
       });
     });
 
+    it("names the wipe's direction only once the old frame is captured", async () => {
+      // The preset leaves the page out of the transition while the direction
+      // is set. Set before the capture, there would be no old frame to wipe
+      // away. Set after it, the page is live under the wipe and takes clicks.
+      const direction = () =>
+        document.documentElement.getAttribute("data-theme-flip-to");
+      const start = document.startViewTransition.bind(document);
+      const seen: (string | null)[] = [];
+      Object.assign(document, {
+        startViewTransition: (update: () => void) => {
+          seen.push(direction());
+          const transition = start(update);
+          seen.push(direction());
+          return transition;
+        },
+      });
+      const turning = renderTurning();
+
+      await userEvent.click(screen.getByTestId("theme"));
+      await waitFor(() => {
+        expect(seen).toStrictEqual([null, "light"]);
+      });
+
+      wipe.start?.(true);
+      await waitFor(() => {
+        expect(turning.done).toBeDefined();
+      });
+      turning.done?.();
+      await act(async () => {
+        wipe.end?.();
+        await Promise.resolve();
+      });
+      await waitFor(() => {
+        expect(direction()).toBeNull();
+      });
+    });
+
     it("says it is flipping from the request until the wipe ends", async () => {
       // The wallpaper holds its rotation meanwhile, so no crossfade plays
       // under the wipe.

@@ -124,40 +124,43 @@ export const domicilePreset = definePreset({
   },
   // biome-ignore assist/source/useSortedKeys: Theme-toggle-wipe rules are kept grouped under their shared explanatory comment instead of being scattered alphabetically.
   globalCss: {
-    // Theme change wipe: a view transition clips the new theme in over the
-    // old. This avoids a global color `transition` that would override
+    // Theme change wipe: a view transition clips the old theme away over the
+    // new. This avoids a global color `transition` that would override
     // element transitions. `data-theme-flip-to` on `<html>` sets the
     // direction: dark from the top, light from the bottom.
     //
+    // Only the old theme is a captured frame. Under it the page is live and
+    // takes the pointer: Chromium sends every press on a captured page to its
+    // root. `flipThemeWithAnimation` sets the attribute after the old frame's
+    // capture, so `none` leaves out only the new one.
+    //
     // Scoped to the wipe, so other view transitions, such as `load_shell`'s
     // handover from the splash, keep the browser's crossfade.
-    "html[data-theme-flip-to]::view-transition-old(root)": {
-      // Disable the default fade-out so only the wipe plays.
-      animationName: "none",
+    "html[data-theme-flip-to]": {
+      viewTransitionName: "none",
     },
-    "html[data-theme-flip-to]::view-transition-new(root)": {
+    "html[data-theme-flip-to]::view-transition": {
+      pointerEvents: "none",
+    },
+    "html[data-theme-flip-to]::view-transition-old(root)": {
       animationDuration: "{durations.wipe}",
       animationTimingFunction: "{easings.outQuart}",
-      // The default `plus-lighter` blend leaves a bright seam at the clip
-      // edge.
-      mixBlendMode: "normal",
     },
-    "html[data-theme-flip-to='dark']::view-transition-new(root)": {
+    "html[data-theme-flip-to='dark']::view-transition-old(root)": {
       animationName: "themeSwipeFromTop",
     },
-    "html[data-theme-flip-to='light']::view-transition-new(root)": {
+    "html[data-theme-flip-to='light']::view-transition-old(root)": {
       animationName: "themeSwipeFromBottom",
     },
     // Held at the start, so only the old frame shows, while windows repaint
     // behind it (`flipThemeWithAnimation`). Scoped to the wipe, so a hold can
     // never freeze another transition, such as the splash handover, partway.
-    "html[data-theme-flip-to][data-theme-holding]::view-transition-new(root)": {
+    "html[data-theme-flip-to][data-theme-holding]::view-transition-old(root)": {
       animationPlayState: "paused",
     },
-    // Disable element transitions during a theme change. Otherwise they are
-    // mid-flight when the new snapshot is captured, so the snapshot shows the
-    // old colors and the elements snap at the end. `!important` beats more
-    // specific `transition` rules.
+    // Disable element transitions during a theme change. Otherwise the page
+    // under the wipe is still easing from the old colors as the wipe uncovers
+    // it. `!important` beats more specific `transition` rules.
     "[data-theme-flipping] *, [data-theme-flipping] *::before, [data-theme-flipping] *::after":
       {
         transition: "none !important",
@@ -280,12 +283,12 @@ export const domicilePreset = definePreset({
           "100%": { transform: "rotate(360deg)" },
         },
         themeSwipeFromBottom: {
-          "0%": { clipPath: "inset(100% 0 0 0)" },
-          "100%": { clipPath: "inset(0 0 0 0)" },
+          "0%": { clipPath: "inset(0 0 0 0)" },
+          "100%": { clipPath: "inset(0 0 100% 0)" },
         },
         themeSwipeFromTop: {
-          "0%": { clipPath: "inset(0 0 100% 0)" },
-          "100%": { clipPath: "inset(0 0 0 0)" },
+          "0%": { clipPath: "inset(0 0 0 0)" },
+          "100%": { clipPath: "inset(100% 0 0 0)" },
         },
         // The countdown bar in `Toaster`.
         toastCountdown: {

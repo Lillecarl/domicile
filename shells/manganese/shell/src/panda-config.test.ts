@@ -16,8 +16,8 @@ describe("manganese's panda config", () => {
     ).toStrictEqual([]);
   });
 
-  // The preset's wipe clips the new theme in along a hard line. With the
-  // effect on, it comes in behind a soft edge instead, the same way.
+  // The preset's wipe clips the old theme away along a hard line. With the
+  // effect on, it goes behind a soft edge instead, the same way.
   it("wipes the theme in behind a soft edge while the theme wipe may draw", () => {
     const wipe = (downward: number) => ({
       "0%": {
@@ -29,9 +29,9 @@ describe("manganese's panda config", () => {
     });
 
     expect(config.globalCss).toMatchObject({
-      "html[data-theme-flip-to='dark'][data-shader-effects~=theme-wipe]::view-transition-new(root)":
+      "html[data-theme-flip-to='dark'][data-shader-effects~=theme-wipe]::view-transition-old(root)":
         { animationName: "themeSoftWipeFromTop" },
-      "html[data-theme-flip-to='light'][data-shader-effects~=theme-wipe]::view-transition-new(root)":
+      "html[data-theme-flip-to='light'][data-shader-effects~=theme-wipe]::view-transition-old(root)":
         { animationName: "themeSoftWipeFromBottom" },
     });
     // Panda's `defineConfig` keeps literal types; compare the values.
@@ -40,6 +40,13 @@ describe("manganese's panda config", () => {
       themeSoftWipeFromBottom: wipe(0),
       themeSoftWipeFromTop: wipe(1),
     });
+  });
+
+  it("keeps the old theme ahead of the soft edge and clears it behind", () => {
+    // The effect draws on the old theme's frame, over the page in the new one.
+    expect(SHADER_EFFECTS["theme-wipe"].sksl).toContain(
+      "content.eval(p) * half(smoothstep(front - soft, front, along))",
+    );
   });
 
   it("passes the theme wipe as many numbers as it takes", () => {

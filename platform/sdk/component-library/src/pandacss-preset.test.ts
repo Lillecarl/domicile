@@ -158,9 +158,26 @@ describe("the domicile preset", () => {
     expect(
       at(
         at(domicilePreset, "globalCss"),
-        "html[data-theme-flip-to][data-theme-holding]::view-transition-new(root)",
+        "html[data-theme-flip-to][data-theme-holding]::view-transition-old(root)",
       ),
     ).toStrictEqual({ animationPlayState: "paused" });
+  });
+
+  it("wipes the old theme away over a page that takes clicks", () => {
+    // Chromium sends every click on a captured page to its root. So only the
+    // old frame is captured, and nothing over the page takes the pointer.
+    const globalCss = at(domicilePreset, "globalCss");
+    expect(at(globalCss, "html[data-theme-flip-to]")).toStrictEqual({
+      viewTransitionName: "none",
+    });
+    expect(
+      at(globalCss, "html[data-theme-flip-to]::view-transition"),
+    ).toStrictEqual({ pointerEvents: "none" });
+    expect(
+      Object.keys(domicilePreset.globalCss ?? {}).filter((selector) =>
+        selector.includes("::view-transition-new(root)"),
+      ),
+    ).toStrictEqual([]);
   });
 
   it("lands a staggered change at once under reduced motion", () => {
@@ -179,9 +196,6 @@ describe("the domicile preset", () => {
     const globalCss = at(domicilePreset, "globalCss");
     expect(at(globalCss, "::view-transition-old(root)")).toBeUndefined();
     expect(at(globalCss, "::view-transition-new(root)")).toBeUndefined();
-    expect(
-      at(globalCss, "html[data-theme-flip-to]::view-transition-old(root)"),
-    ).toStrictEqual({ animationName: "none" });
   });
 
   it("draws an outline only where focus can show it", () => {

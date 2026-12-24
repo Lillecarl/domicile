@@ -115,14 +115,18 @@ export const flipThemeWithAnimation = ({
       startRise();
     } else {
       // Wipe. In the preset, `data-theme-flipping` disables element
-      // transitions so they don't leak into the snapshots, and
+      // transitions so they don't show under the wipe, and
       // `data-theme-flip-to` sets the wipe direction.
       root.setAttribute("data-theme-flipping", "");
-      root.setAttribute("data-theme-flip-to", next);
       // `data-theme-holding` pauses the wipe at its start, so only the old
       // frame shows.
       root.setAttribute(HOLDING_ATTRIBUTE, "");
-      const transition = document.startViewTransition(applyNextTheme);
+      const transition = document.startViewTransition(() => {
+        // Set once the old frame is captured: it leaves the page out of the
+        // transition, so the page takes clicks under the wipe.
+        root.setAttribute("data-theme-flip-to", next);
+        applyNextTheme();
+      });
       // Turn the windows once the old frame is on screen. Until `ready`, the
       // screen shows the page's live frame, with `<app>` windows in it, and
       // the update callback runs before the capture has been drawn.

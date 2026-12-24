@@ -6,9 +6,9 @@ import type { ShaderEffect } from "@domicile-desktop/sdk/desktop/effects";
 import { FROST } from "@domicile-desktop/sdk-component-library/ModalDialog/frost";
 
 /**
- * Brings the new theme in behind a soft edge as the theme wipe plays (see
+ * Takes the old theme away behind a soft edge as the theme wipe plays (see
  * `panda.config.ts`). `progress` runs 0 (old theme) to 1 (new theme);
- * `downward` is 1 to come in from the top and 0 from the bottom.
+ * `downward` is 1 to go from the top and 0 from the bottom.
  */
 const THEME_WIPE = `uniform shader content;
 uniform float2 size;
@@ -20,7 +20,7 @@ half4 main(float2 p) {
   float along = downward > 0.5 ? p.y : size.y - p.y;
   // Past the far edge by the soft band at 1, so the band leaves the screen.
   float front = progress * (size.y + soft);
-  return content.eval(p) * half(1.0 - smoothstep(front - soft, front, along));
+  return content.eval(p) * half(smoothstep(front - soft, front, along));
 }
 `;
 

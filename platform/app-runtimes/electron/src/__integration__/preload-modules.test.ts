@@ -321,6 +321,30 @@ describe("a page's own scripts and files", () => {
   });
 });
 
+describe("what a preload sends and gets", () => {
+  it("keeps the kinds of bytes and regular expressions a structured clone does", async () => {
+    // The app's process, answering with what it got.
+    const { electron } = await runBootstrap(null, {
+      sendSync: (_channel: unknown, args: string) => {
+        const [first] = allFromWire(JSON.parse(args) as unknown[]);
+        return JSON.stringify(toWire(first));
+      },
+    });
+    const { sendSync } = electron.ipcRenderer as {
+      sendSync: (channel: string, value: unknown) => unknown;
+    };
+    const values = [
+      new Uint8Array([1, 255]),
+      new Float32Array([1.5, -2]),
+      new Uint16Array([1, 256]).buffer,
+      new DataView(new ArrayBuffer(3), 1),
+      /no+pe/gi,
+    ];
+
+    expect(sendSync("echo", values)).toEqual(values);
+  });
+});
+
 describe("electron in a page with Node", () => {
   const Shell = z.custom<Record<string, (...args: unknown[]) => unknown>>(
     (value) => typeof value === "object",

@@ -24,6 +24,7 @@
 #include "v8/include/v8-object.h"
 #include "v8/include/v8-primitive.h"
 #include "v8/include/v8-promise.h"
+#include "v8/include/v8-regexp.h"
 #include "v8/include/v8-typed-array.h"
 #include "v8/include/v8-value.h"
 
@@ -231,6 +232,40 @@ v8::MaybeLocal<v8::Value> CopyError(v8::Isolate* isolate,
   return v8::Exception::Error(text);
 }
 
+// All of `bytes`, seen as the kind of view `original` is.
+v8::Local<v8::Value> ViewLike(v8::Local<v8::ArrayBufferView> original,
+                              v8::Local<v8::ArrayBuffer> bytes) {
+  if (original->IsDataView()) {
+    return v8::DataView::New(bytes, 0, bytes->ByteLength());
+  }
+  const size_t length = original.As<v8::TypedArray>()->Length();
+  if (original->IsUint8ClampedArray()) {
+    return v8::Uint8ClampedArray::New(bytes, 0, length);
+  } else if (original->IsInt8Array()) {
+    return v8::Int8Array::New(bytes, 0, length);
+  } else if (original->IsUint16Array()) {
+    return v8::Uint16Array::New(bytes, 0, length);
+  } else if (original->IsInt16Array()) {
+    return v8::Int16Array::New(bytes, 0, length);
+  } else if (original->IsUint32Array()) {
+    return v8::Uint32Array::New(bytes, 0, length);
+  } else if (original->IsInt32Array()) {
+    return v8::Int32Array::New(bytes, 0, length);
+  } else if (original->IsFloat16Array()) {
+    return v8::Float16Array::New(bytes, 0, length);
+  } else if (original->IsFloat32Array()) {
+    return v8::Float32Array::New(bytes, 0, length);
+  } else if (original->IsFloat64Array()) {
+    return v8::Float64Array::New(bytes, 0, length);
+  } else if (original->IsBigInt64Array()) {
+    return v8::BigInt64Array::New(bytes, 0, length);
+  } else if (original->IsBigUint64Array()) {
+    return v8::BigUint64Array::New(bytes, 0, length);
+  } else {
+    return v8::Uint8Array::New(bytes, 0, length);
+  }
+}
+
 v8::MaybeLocal<v8::Value> CopyBytes(v8::Isolate* isolate,
                                     v8::Local<v8::Context> to,
                                     v8::Local<v8::Value> original) {
@@ -247,14 +282,75 @@ v8::MaybeLocal<v8::Value> CopyBytes(v8::Isolate* isolate,
                   store->ByteLength(), static_cast<uint8_t*>(store->Data()));
     }
   }
-  const size_t length = store->ByteLength();
   v8::Context::Scope scope(to);
   v8::Local<v8::ArrayBuffer> copy =
       v8::ArrayBuffer::New(isolate, std::move(store));
   if (original->IsArrayBuffer()) {
     return copy;
   }
-  return v8::Uint8Array::New(copy, 0, length);
+  return ViewLike(original.As<v8::ArrayBufferView>(), copy);
+}
+
+v8::MaybeLocal<v8::Value> CopyMap(v8::Isolate* isolate,
+                                  v8::Local<v8::Context> from,
+                                  v8::Local<v8::Context> to,
+                                  v8::Local<v8::Map> original,
+                                  int depth) {
+  // Each key, then its value.
+  const v8::Local<v8::Array> entries = original->AsArray();
+  v8::Local<v8::Map> copy;
+  {
+    v8::Context::Scope scope(to);
+    copy = v8::Map::New(isolate);
+  }
+  for (uint32_t i = 0; i < entries->Length(); i += 2) {
+    v8::Local<v8::Value> key;
+    v8::Local<v8::Value> value;
+    v8::Local<v8::Value> copied_key;
+    v8::Local<v8::Value> copied_value;
+    if (!entries->Get(from, i).ToLocal(&key) ||
+        !entries->Get(from, i + 1).ToLocal(&value) ||
+        !Copy(isolate, from, to, key, depth + 1).ToLocal(&copied_key) ||
+        !Copy(isolate, from, to, value, depth + 1).ToLocal(&copied_value) ||
+        copy->Set(to, copied_key, copied_value).IsEmpty()) {
+      return {};
+    }
+  }
+  return copy;
+}
+
+v8::MaybeLocal<v8::Value> CopySet(v8::Isolate* isolate,
+                                  v8::Local<v8::Context> from,
+                                  v8::Local<v8::Context> to,
+                                  v8::Local<v8::Set> original,
+                                  int depth) {
+  const v8::Local<v8::Array> values = original->AsArray();
+  v8::Local<v8::Set> copy;
+  {
+    v8::Context::Scope scope(to);
+    copy = v8::Set::New(isolate);
+  }
+  for (uint32_t i = 0; i < values->Length(); ++i) {
+    v8::Local<v8::Value> value;
+    v8::Local<v8::Value> copied;
+    if (!values->Get(from, i).ToLocal(&value) ||
+        !Copy(isolate, from, to, value, depth + 1).ToLocal(&copied) ||
+        copy->Add(to, copied).IsEmpty()) {
+      return {};
+    }
+  }
+  return copy;
+}
+
+v8::MaybeLocal<v8::Value> CopyRegExp(v8::Local<v8::Context> to,
+                                     v8::Local<v8::RegExp> original) {
+  v8::Context::Scope scope(to);
+  v8::Local<v8::RegExp> copy;
+  if (!v8::RegExp::New(to, original->GetSource(), original->GetFlags())
+           .ToLocal(&copy)) {
+    return {};
+  }
+  return copy;
 }
 
 v8::MaybeLocal<v8::Value> CopyArray(v8::Isolate* isolate,
@@ -347,6 +443,12 @@ v8::MaybeLocal<v8::Value> Copy(v8::Isolate* isolate,
   } else if (value->IsDate()) {
     v8::Context::Scope scope(to);
     return v8::Date::New(to, value.As<v8::Date>()->ValueOf());
+  } else if (value->IsMap()) {
+    return CopyMap(isolate, from, to, value.As<v8::Map>(), depth);
+  } else if (value->IsSet()) {
+    return CopySet(isolate, from, to, value.As<v8::Set>(), depth);
+  } else if (value->IsRegExp()) {
+    return CopyRegExp(to, value.As<v8::RegExp>());
   } else if (value->IsArray()) {
     return CopyArray(isolate, from, to, value.As<v8::Array>(), depth);
   } else if (blink::WebBlob blob = BlobOf(isolate, value.As<v8::Object>());

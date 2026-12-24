@@ -163,11 +163,37 @@ TEST_F(ContextBridgeTest, PromisesSettleInThePage) {
 TEST_F(ContextBridgeTest, CopiesBytes) {
   v8::HandleScope handle_scope(isolate());
   Expose("({bytes: new Uint16Array([1, 256]), buffer: new ArrayBuffer(3)})");
-  EXPECT_EQ(InPage("api.bytes instanceof Uint8Array && api.bytes.join()"),
-            "1,0,0,1");
+  EXPECT_EQ(InPage("api.bytes instanceof Uint16Array && api.bytes.join()"),
+            "1,256");
   EXPECT_EQ(InPage("api.buffer instanceof ArrayBuffer && "
                    "api.buffer.byteLength"),
             "3");
+}
+
+TEST_F(ContextBridgeTest, CopiesEveryKindOfView) {
+  v8::HandleScope handle_scope(isolate());
+  Expose(
+      "[Int8Array, Uint8Array, Uint8ClampedArray, Int16Array, Uint16Array, "
+      "Int32Array, Uint32Array, Float32Array, Float64Array, BigInt64Array, "
+      "BigUint64Array, DataView].map((View) => "
+      "new View(new Uint8Array([9, 9, 9, 9, 9, 9, 9, 9, 1, 0, 0, 0, 0, 0, 0, "
+      "0]).buffer, 8))");
+  EXPECT_EQ(InPage("api.every((view) => view instanceof globalThis["
+                   "view[Symbol.toStringTag]] && view.byteLength === 8 && "
+                   "new Uint8Array(view.buffer)[0] === 1)"),
+            "true");
+}
+
+TEST_F(ContextBridgeTest, CopiesMapsSetsAndRegularExpressions) {
+  v8::HandleScope handle_scope(isolate());
+  Expose("({map: new Map([['a', {n: 1}]]), set: new Set([1, 2]), "
+         "pattern: /a+/gi})");
+  EXPECT_EQ(InPage("api.map instanceof Map && "
+                   "api.map.get('a') instanceof Object && api.map.get('a').n"),
+            "1");
+  EXPECT_EQ(InPage("api.set instanceof Set && [...api.set].join()"), "1,2");
+  EXPECT_EQ(InPage("api.pattern instanceof RegExp && String(api.pattern)"),
+            "/a+/gi");
 }
 
 TEST_F(ContextBridgeTest, RefusesACycle) {

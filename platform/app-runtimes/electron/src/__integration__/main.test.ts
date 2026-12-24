@@ -645,7 +645,9 @@ app.on("ready", () => { throw new Error("the listener failed"); });
             ],
           },
           stdout: { $domicileBytes: "AAA=" },
-          view: { $domicileBytes: "AAA=" },
+          view: {
+            $domicileValue: ["view", ["DataView", { $domicileBytes: "AAA=" }]],
+          },
         },
       ],
       channel: "output",

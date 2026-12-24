@@ -1,6 +1,6 @@
 // IPC's values as the engine carries them between the app and its pages:
 // JSON, with what Electron's structured clone carries and JSON doesn't as an
-// object of one key. Each run of bytes is BYTES, holding them in base64, since
+// object of one key. A Uint8Array is BYTES, holding its bytes in base64, since
 // VS Code's IPC is nothing but bytes; every other kind is VALUE, holding its
 // name and its parts. The engine's preload bootstrap (electron_preload.cc)
 // does the same on the page's side.
@@ -12,10 +12,7 @@ const BYTES = "$domicileBytes";
 /** The one key of any other value JSON lacks. */
 const VALUE = "$domicileValue";
 
-/**
- * `value` as it goes to a page, which gets each Buffer, typed array, DataView
- * or ArrayBuffer in it as a Uint8Array.
- */
+/** `value` as it goes to a page, which gets each Buffer in it as a Uint8Array. */
 export const toWire = (value: unknown): unknown =>
   JSON.parse(JSON.stringify([tagged(value)]))[0];
 
@@ -24,7 +21,7 @@ export const allToWire = (values: readonly unknown[]): unknown[] =>
   values.map(toWire);
 
 /**
- * `value` as a page sent it, each run of bytes in it a Buffer, as Electron's
+ * `value` as a page sent it, each Uint8Array in it a Buffer, as Electron's
  * main process gets a page's bytes.
  */
 export const fromWire = (value: unknown): unknown => {
@@ -89,15 +86,21 @@ const taggedObject = (value: object): unknown => {
   // buffer, as execa's output is, reaches the host as a proxy, which only a
   // check outside the sandbox sees through.
   if (types.isArrayBuffer(value)) {
-    return { [BYTES]: Buffer.from(value).toString("base64") };
-  } else if (types.isTypedArray(value) || types.isDataView(value)) {
     return {
+      [VALUE]: ["buffer", { [BYTES]: Buffer.from(value).toString("base64") }],
+    };
+  } else if (types.isTypedArray(value) || types.isDataView(value)) {
+    const bytes = {
       [BYTES]: Buffer.from(
         value.buffer,
         value.byteOffset,
         value.byteLength,
       ).toString("base64"),
     };
+    const kind = value[Symbol.toStringTag];
+    return kind === "Uint8Array" ? bytes : { [VALUE]: ["view", [kind, bytes]] };
+  } else if (types.isRegExp(value)) {
+    return { [VALUE]: ["regexp", [value.source, value.flags]] };
   } else if (Array.isArray(value)) {
     return value.map(tagged);
   } else if (types.isDate(value)) {
@@ -158,6 +161,59 @@ const textOf = (parts: unknown): string => {
   return parts;
 };
 
+/** The bytes `read` holds, in an ArrayBuffer of their own. */
+const bufferOf = (read: unknown): ArrayBuffer => {
+  if (!Buffer.isBuffer(read)) {
+    throw new Error("a page sent bytes that aren't base64");
+  }
+  return new Uint8Array(read).buffer;
+};
+
+/** `bytes` seen as `kind`: what a structured clone keeps, but Uint8Array. */
+const viewOf = (kind: unknown, bytes: ArrayBuffer): ArrayBufferView => {
+  switch (kind) {
+    case "BigInt64Array": {
+      return new BigInt64Array(bytes);
+    }
+    case "BigUint64Array": {
+      return new BigUint64Array(bytes);
+    }
+    case "DataView": {
+      return new DataView(bytes);
+    }
+    case "Float16Array": {
+      return new globalThis.Float16Array(bytes);
+    }
+    case "Float32Array": {
+      return new Float32Array(bytes);
+    }
+    case "Float64Array": {
+      return new Float64Array(bytes);
+    }
+    case "Int16Array": {
+      return new Int16Array(bytes);
+    }
+    case "Int32Array": {
+      return new Int32Array(bytes);
+    }
+    case "Int8Array": {
+      return new Int8Array(bytes);
+    }
+    case "Uint16Array": {
+      return new Uint16Array(bytes);
+    }
+    case "Uint32Array": {
+      return new Uint32Array(bytes);
+    }
+    case "Uint8ClampedArray": {
+      return new Uint8ClampedArray(bytes);
+    }
+    default: {
+      throw new Error(`a page sent bytes of a kind IPC lacks: ${String(kind)}`);
+    }
+  }
+};
+
 /** The value whose name and parts, already read, `held` is. */
 const untagged = (held: readonly unknown[]): unknown => {
   const [kind, parts] = held;
@@ -179,6 +235,17 @@ const untagged = (held: readonly unknown[]): unknown => {
     }
     case "set": {
       return new Set(parts as unknown[]);
+    }
+    case "buffer": {
+      return bufferOf(parts);
+    }
+    case "view": {
+      const [name, bytes] = parts as [unknown, unknown];
+      return viewOf(name, bufferOf(bytes));
+    }
+    case "regexp": {
+      const [source, flags] = parts as [string, string];
+      return new RegExp(source, flags);
     }
     case "error": {
       const { message, name, stack } = parts as Record<string, string>;

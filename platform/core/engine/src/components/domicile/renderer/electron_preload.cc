@@ -129,10 +129,9 @@ constexpr char kBootstrap[] = R"JS(
   const report = (error) => queueMicrotask(() => { throw error; });
   // IPC's values as the browser carries them: JSON, with what Electron's
   // structured clone carries and JSON doesn't as an object of one key, as
-  // electron-host's wire-values.ts has it. Each run of bytes (an ArrayBuffer,
-  // a typed array, a Buffer) is BYTES, holding it in base64, and arrives as a
-  // Uint8Array: VS Code's whole IPC is bytes. Every other kind is VALUE,
-  // holding its name and its parts.
+  // electron-host's wire-values.ts has it. A Uint8Array, a Buffer too, is
+  // BYTES, holding it in base64: VS Code's whole IPC is bytes. Every other kind
+  // is VALUE, holding its name and its parts.
   const BYTES = '$domicileBytes';
   const VALUE = '$domicileValue';
   const toBase64 = (bytes) => {
@@ -155,12 +154,18 @@ constexpr char kBootstrap[] = R"JS(
     // As it was before any toJSON of its own.
     const raw = this[key];
     if (raw instanceof ArrayBuffer) {
-      return { [BYTES]: toBase64(new Uint8Array(raw)) };
+      return { [VALUE]: ['buffer', new Uint8Array(raw)] };
+    } else if (raw instanceof Uint8Array) {
+      return { [BYTES]: toBase64(raw) };
     } else if (ArrayBuffer.isView(raw)) {
       return {
-        [BYTES]: toBase64(
-            new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength)),
+        [VALUE]: ['view', [
+          raw[Symbol.toStringTag],
+          new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength),
+        ]],
       };
+    } else if (raw instanceof RegExp) {
+      return { [VALUE]: ['regexp', [raw.source, raw.flags]] };
     } else if (raw === undefined) {
       // JSON leaves an object's out, and has no other place for one.
       return key === '' || Array.isArray(this)
@@ -194,8 +199,14 @@ constexpr char kBootstrap[] = R"JS(
   const errors = new Map([
     EvalError, RangeError, ReferenceError, SyntaxError, TypeError, URIError,
   ].map((kind) => [kind.name, kind]));
+  const views = new Map([
+    BigInt64Array, BigUint64Array, DataView, Float16Array, Float32Array,
+    Float64Array, Int16Array, Int32Array, Int8Array, Uint16Array, Uint32Array,
+    Uint8ClampedArray,
+  ].map((View) => [View.name, View]));
   const untagged = new Map([
     ['bigint', BigInt],
+    ['buffer', (bytes) => bytes.buffer],
     ['date', (time) => new Date(time ?? NaN)],
     ['error', ({ message, name, stack }) => {
       const error = new (errors.get(name) ?? Error)(message);
@@ -204,8 +215,10 @@ constexpr char kBootstrap[] = R"JS(
     }],
     ['map', (entries) => new Map(entries)],
     ['number', Number],
+    ['regexp', ([source, flags]) => new RegExp(source, flags)],
     ['set', (values) => new Set(values)],
     ['undefined', () => UNDEFINED],
+    ['view', ([name, bytes]) => new (views.get(name))(bytes.buffer)],
   ]);
   const fromTag = (each) => {
     if (typeof each[BYTES] === 'string') return fromBase64(each[BYTES]);

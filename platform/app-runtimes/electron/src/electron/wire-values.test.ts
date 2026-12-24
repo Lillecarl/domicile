@@ -37,21 +37,24 @@ describe(toWire, () => {
     ]);
   });
 
-  it("carries every kind of bytes as base64", () => {
+  it("carries every kind of bytes as base64, naming what isn't a Uint8Array", () => {
     const backing = new Uint8Array([9, 1, 2, 255, 9]).buffer;
+    const bytes = { $domicileBytes: "AQL/" };
 
     expect(
       toWire([
         Buffer.from([1, 2, 255]),
         new Uint8Array(backing, 1, 3),
         new DataView(backing, 1, 3),
+        new Int8Array(backing, 1, 3),
         backing.slice(1, 4),
       ]),
     ).toEqual([
-      { $domicileBytes: "AQL/" },
-      { $domicileBytes: "AQL/" },
-      { $domicileBytes: "AQL/" },
-      { $domicileBytes: "AQL/" },
+      bytes,
+      bytes,
+      { $domicileValue: ["view", ["DataView", bytes]] },
+      { $domicileValue: ["view", ["Int8Array", bytes]] },
+      { $domicileValue: ["buffer", bytes] },
     ]);
   });
 });
@@ -87,6 +90,22 @@ describe(fromWire, () => {
     ]);
   });
 
+  it("round-trips each kind of bytes and a regular expression", () => {
+    const values = [
+      new Float32Array([1.5, -2]),
+      new BigInt64Array([-5n]),
+      new Uint8ClampedArray([7]),
+      new Uint16Array([1, 256]).buffer,
+      /no+pe/giu,
+    ];
+
+    const got = allFromWire(allToWire(values));
+
+    expect(got).toEqual(values);
+    const view = fromWire(toWire(new DataView(new ArrayBuffer(4), 1, 2)));
+    expect(view).toEqual(new DataView(new ArrayBuffer(2)));
+  });
+
   it("gives an invalid Date back as one", () => {
     const got = fromWire(toWire(new Date(Number.NaN)));
 
@@ -113,6 +132,9 @@ describe(fromWire, () => {
       { $domicileValue: ["bigint", "q"] },
       { $domicileValue: ["bigint", 5] },
       { $domicileValue: ["toString", {}] },
+      { $domicileValue: ["buffer", 5] },
+      { $domicileValue: ["view", ["Function", "code"]] },
+      { $domicileValue: ["regexp", ["("]] },
     ];
 
     expect(allFromWire(values)).toEqual(values);

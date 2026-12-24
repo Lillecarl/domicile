@@ -67,6 +67,12 @@
         },
         "why": "Guard fixture only: the script-src guard adds an inline script and one from the shell root, to check the shell's CSP blocks the first and runs the second."
       },
+      "require(\"node:vm\")": {
+        "files": {
+          "scripts/guard-electron-node-app/preload.js": 1
+        },
+        "why": "Guard fixture only: runs one fixed string (6 * 7) in a node:vm context of the test Electron app's page, to check such a context compiles strings."
+      },
       "webFrame.executeJavaScript(code)": {
         "files": {
           "scripts/guard-electron-preload-app/preload.js": 1

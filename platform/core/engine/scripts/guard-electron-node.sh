@@ -25,7 +25,8 @@
 #               throws: Node's process, the app's
 #               environment, Electron's versions, the app's own module by a
 #               relative require, `electron` with its shell and clipboard,
-#               and the bindings @electron/remote reads
+#               the bindings @electron/remote reads, and a `vm` context that
+#               compiles a string
 #
 # and, from the engine's log, that each Node page committed in a renderer
 # of its own, started for Node, and the sandboxed page in none of those. The
@@ -264,7 +265,7 @@ print("measured: %d %d %d %d %d %d %d %d %d" % (
     preload_1 == {"chrome": "string", "electron": "45.2.1", "env": "yes",
                   "helper": 42, "isolated": False, "linked": True,
                   "modules": "function function", "node": "string",
-                  "session": True, "type": "renderer"},
+                  "session": True, "type": "renderer", "vm": 42},
     page_1 == {"dirname": "string", "evals": False,
                "events": "function", "helper": 42,
                "joined": "a/b", "main": "object", "process": "object",
@@ -335,7 +336,7 @@ one: the renderer must start for Node (ElectronPage::AppendRendererSwitches), \
 ElectronPreload::Run start ElectronNodeEnvironment, and its kNodeInit set \
 process, its linked bindings, the app's env and require(\"electron\") (with \
 the bootstrap's shell and clipboard, electron_preload.cc) before loading the \
-preload -- the app's log has what the preload said, the engine's any Node error"
+preload; or a string in a vm context stopped the renderer (patch 0413) -- the app's log has what the preload said, the engine's any Node error"
   ;;
 "1 1 0 "*)
   FAILURE="window 1's page did not get Node's require with nodeIntegration and \

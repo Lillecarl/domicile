@@ -267,8 +267,20 @@ void StartNodeOnce() {
       {.initialize_import_meta = &node::InitializeImportMetaIfNodeModule,
        .import_dynamically = &node::ImportModuleDynamicallyIfNodeCode,
        .compiles_wasm_past_csp = [](v8::Local<v8::Context> context) {
-         return node::GetCurrentEnvironment(context) != nullptr;
-       }});
+         // Node's own answer is no only for a `vm` context told so.
+         return node::GetCurrentEnvironment(context) != nullptr &&
+                node::AllowWasmCodeGenerationCallback(context, {});
+       },
+       .compile_strings_outside_documents =
+           [](v8::Local<v8::Context> context, v8::Local<v8::Value> source,
+              bool is_code_like) {
+             // Any other context is a page's that has gone, whose policy went
+             // with it.
+             return node::GetCurrentEnvironment(context) != nullptr
+                        ? node::ModifyCodeGenerationFromStrings(
+                              context, source, is_code_like)
+                        : v8::ModifyCodeGenerationFromStringsResult();
+           }});
 }
 
 std::string Describe(v8::Isolate* isolate, const v8::TryCatch& try_catch) {

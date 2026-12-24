@@ -7,10 +7,11 @@ A page of an Electron app has Blink's modules and Node's in one V8 isolate,
 whose hooks for import.meta and import() are one each. These two functions
 do what Node's own hooks do for Node's modules and code, and say when a
 module or code isn't Node's, so the embedder can ask Blink instead.
+Node's answer about compiling a string is given to the embedder too.
 ---
  src/module_wrap.cc | 51 ++++++++++++++++++++++++++++++++++++++++++++++
- src/node.h         | 17 ++++++++++++++++
- 2 files changed, 68 insertions(+)
+ src/node.h         | 23 +++++++++++++++++++++
+ 2 files changed, 74 insertions(+)
 
 diff --git a/src/module_wrap.cc b/src/module_wrap.cc
 index 7045f5d..14c703a 100644
@@ -75,10 +76,10 @@ index 7045f5d..14c703a 100644
  
  NODE_BINDING_CONTEXT_AWARE_INTERNAL(
 diff --git a/src/node.h b/src/node.h
-index 70e2b41..98f3141 100644
+index 70e2b41..e0eb07e 100644
 --- a/src/node.h
 +++ b/src/node.h
-@@ -926,6 +926,23 @@ NODE_EXTERN void SetAbortHandler(AbortHandler handler);
+@@ -926,6 +926,29 @@ NODE_EXTERN void SetAbortHandler(AbortHandler handler);
  // This may return nullptr if context is not associated with a Node instance.
  NODE_EXTERN Environment* GetCurrentEnvironment(v8::Local<v8::Context> context);
  NODE_EXTERN IsolateData* GetEnvironmentIsolateData(Environment* env);
@@ -99,6 +100,12 @@ index 70e2b41..98f3141 100644
 +    v8::ModuleImportPhase phase,
 +    v8::Local<v8::FixedArray> import_attributes,
 +    v8::MaybeLocal<v8::Promise>* promise);
++// Domicile: what Node answers V8 about compiling a string in one of its
++// contexts, for the same embedder, which sets that hook itself too.
++NODE_EXTERN v8::ModifyCodeGenerationFromStringsResult
++ModifyCodeGenerationFromStrings(v8::Local<v8::Context> context,
++                                v8::Local<v8::Value> source,
++                                bool is_code_like);
  NODE_EXTERN ArrayBufferAllocator* GetArrayBufferAllocator(IsolateData* data);
  // This is mostly useful for Environment* instances that were created through
  // a snapshot and have a main context that was read from that snapshot.

@@ -17,17 +17,19 @@ Node.js in an Electron app's page (0236) shares the page's V8 isolate.
 - Blink held Node's WebAssembly to the page's Content Security Policy, which
   Electron doesn't: Session's did not compile. An embedder can now say which
   contexts compile it whatever the policy says. Strings stay under the policy.
+- Blink stopped the renderer on a CHECK as a string was compiled in one of
+  Node's `vm` contexts, which no document has. An embedder now answers there.
 ---
- .../blink/public/web/web_v8_features.h        | 32 ++++++++++++++++++
- .../bindings/core/v8/v8_initializer.cc        | 33 ++++++++++++++++---
- .../renderer/core/exported/web_v8_features.cc | 25 ++++++++++++++
- 3 files changed, 85 insertions(+), 5 deletions(-)
+ third_party/blink/public/web/web_v8_features.h     | 38 +++++++++++++++++++
+ .../renderer/bindings/core/v8/v8_initializer.cc    | 44 +++++++++++++++++++---
+ .../renderer/core/exported/web_v8_features.cc      | 25 ++++++++++++
+ 3 files changed, 101 insertions(+), 6 deletions(-)
 
 diff --git a/third_party/blink/public/web/web_v8_features.h b/third_party/blink/public/web/web_v8_features.h
-index bcf89b0..2abf44e 100644
+index bcf89b0..4474230 100644
 --- a/third_party/blink/public/web/web_v8_features.h
 +++ b/third_party/blink/public/web/web_v8_features.h
-@@ -5,14 +5,36 @@
+@@ -5,14 +5,42 @@
  #ifndef THIRD_PARTY_BLINK_PUBLIC_WEB_WEB_V8_FEATURES_H_
  #define THIRD_PARTY_BLINK_PUBLIC_WEB_WEB_V8_FEATURES_H_
  
@@ -59,12 +61,18 @@ index bcf89b0..2abf44e 100644
 +  // Whether a context compiles WebAssembly whatever its page's Content Security
 +  // Policy says. False for one that isn't the embedder's.
 +  bool (*compiles_wasm_past_csp)(v8::Local<v8::Context>);
++  // V8's question about a string, in a context that no document has, such as
++  // one of Node's `vm`.
++  v8::ModifyCodeGenerationFromStringsResult (
++      *compile_strings_outside_documents)(v8::Local<v8::Context>,
++                                          v8::Local<v8::Value> source,
++                                          bool is_code_like);
 +};
 +
  // WebV8Features is used in conjunction with IDL interface features which
  // specify a [ContextEnabled] extended attribute. Such features may be enabled
  // for arbitrary main-world V8 contexts by using these methods during
-@@ -74,6 +96,16 @@ class BLINK_EXPORT WebV8Features {
+@@ -74,6 +102,16 @@ class BLINK_EXPORT WebV8Features {
    // Whether `WebV8Features` is supported for the given v8 context.
    static bool IsSupported(v8::Local<v8::Context>);
  
@@ -82,7 +90,7 @@ index bcf89b0..2abf44e 100644
    WebV8Features() = delete;
  };
 diff --git a/third_party/blink/renderer/bindings/core/v8/v8_initializer.cc b/third_party/blink/renderer/bindings/core/v8/v8_initializer.cc
-index 447c007..3290485 100644
+index 447c007..21e0a36 100644
 --- a/third_party/blink/renderer/bindings/core/v8/v8_initializer.cc
 +++ b/third_party/blink/renderer/bindings/core/v8/v8_initializer.cc
 @@ -41,6 +41,7 @@
@@ -93,7 +101,34 @@ index 447c007..3290485 100644
  #include "third_party/blink/renderer/bindings/core/v8/binding_security.h"
  #include "third_party/blink/renderer/bindings/core/v8/capture_source_location.h"
  #include "third_party/blink/renderer/bindings/core/v8/isolated_world_csp.h"
-@@ -536,11 +537,16 @@ bool V8Initializer::WasmCodeGenerationCheckCallback(
+@@ -476,6 +477,14 @@ V8Initializer::CodeGenerationCheckCallbackInMainThread(
+     v8::Local<v8::Context> context,
+     v8::Local<v8::Value> source,
+     bool is_code_like) {
++  // Domicile: a context the embedder made has no document, so no policy.
++  if (!ToExecutionContext(context)) {
++    if (const WebModuleHost* host = WebV8Features::ModuleHost()) {
++      return host->compile_strings_outside_documents(context, source,
++                                                     is_code_like);
++    }
++  }
++
+   // The code generation callback should only be installed on "normal" JS
+   // contexts, which in turn should always have an associated ExecutionContext.
+   // See also: Discussion on crrev.com/c/7207201.
+@@ -523,8 +532,10 @@ bool V8Initializer::WasmCodeGenerationCheckCallback(
+     v8::Local<v8::Context> context,
+     v8::Local<v8::String> source) {
+   ExecutionContext* execution_context = ToExecutionContext(context);
++  const WebModuleHost* host = WebV8Features::ModuleHost();
+   if (!execution_context) {
+-    return false;
++    // Domicile: a context the embedder made has no document, so no policy.
++    return host && host->compiles_wasm_past_csp(context);
+   }
+   DOMWrapperWorld& world =
+       DOMWrapperWorld::World(execution_context->GetIsolate(), context);
+@@ -536,11 +547,15 @@ bool V8Initializer::WasmCodeGenerationCheckCallback(
    }
    ContentSecurityPolicy* policy =
        execution_context->GetContentSecurityPolicyForWorld(&world);
@@ -104,7 +139,6 @@ index 447c007..3290485 100644
 -                                   ContentSecurityPolicy::kMaxSampleLength))) {
 +  // Domicile: Node.js code in an Electron app's page, as Electron runs it.
 +  // Strings stay under the policy there, as in Electron.
-+  const WebModuleHost* host = WebV8Features::ModuleHost();
 +  if (!(host && host->compiles_wasm_past_csp(context)) &&
 +      (!policy ||
 +       !policy->AllowWasmCodeGeneration(
@@ -115,7 +149,7 @@ index 447c007..3290485 100644
      return false;
    }
  
-@@ -672,6 +678,17 @@ v8::MaybeLocal<v8::Promise> HostImportModuleWithPhaseDynamically(
+@@ -672,6 +687,17 @@ v8::MaybeLocal<v8::Promise> HostImportModuleWithPhaseDynamically(
      v8::Local<v8::String> v8_specifier,
      v8::ModuleImportPhase import_phase,
      v8::Local<v8::FixedArray> v8_import_attributes) {
@@ -133,7 +167,7 @@ index 447c007..3290485 100644
    v8::Isolate* isolate = v8::Isolate::GetCurrent();
    ScriptState* script_state = ScriptState::From(isolate, context);
  
-@@ -766,6 +783,12 @@ v8::MaybeLocal<v8::Promise> HostImportModuleDynamically(
+@@ -766,6 +792,12 @@ v8::MaybeLocal<v8::Promise> HostImportModuleDynamically(
  void HostGetImportMetaProperties(v8::Local<v8::Context> context,
                                   v8::Local<v8::Module> module,
                                   v8::Local<v8::Object> meta) {

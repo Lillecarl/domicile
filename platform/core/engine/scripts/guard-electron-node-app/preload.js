@@ -7,6 +7,7 @@
   const { clipboard, contextBridge, ipcRenderer, shell } = require("electron");
   const { readFile, watch } = require("node:fs");
   const { setImmediate, setTimeout } = require("node:timers");
+  const { runInNewContext } = require("node:vm");
   const { answer } = require("./helper.js");
 
   // What @electron/remote reads of Electron's own Node as it loads.
@@ -32,6 +33,8 @@
     node: typeof process.versions.node,
     session: globalThis.guardSession === true,
     type: process.type,
+    // A context of Node's own, which has no page to ask.
+    vm: runInNewContext("eval('6 * 7')"),
   });
 
   // The page goes on, as after any uncaught exception.

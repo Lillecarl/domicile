@@ -103,6 +103,7 @@ TOGETHER=(
   guard-webview-focus-not-echoed
   guard-webview-focus-crossing
   guard-notification-server-late
+  guard-notification-server-restart
   guard-webview-fullscreen
   guard-webview-moved
   guard-webview-changes-site
@@ -277,6 +278,7 @@ ONCE=(
   guard-held-moments
   guard-hidden-elements
   guard-mobile-user-agent
+  guard-notification-server-restart
   guard-pdf-scaled-text
   guard-pdf-after-hiding
   guard-pdf-zoom

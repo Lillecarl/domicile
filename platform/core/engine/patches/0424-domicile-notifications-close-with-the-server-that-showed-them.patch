@@ -1,0 +1,125 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 00:00:00 +0000
+Subject: [PATCH] domicile: notifications close with the server that showed them
+
+The notification server is the compositor, which the browser outlives. The
+bridge's calls and signals follow the name to the next one, but it kept every
+notification of the last: nothing closes those, so a page never heard `close`,
+and registration.getNotifications() went on giving them.
+
+Once connected to a server, the bridge watches its name's owner. When that
+changes it forgets each notification a server had shown and tells its page
+that it closed.
+
+guard-notification-server-restart.sh covers it.
+---
+ chrome/browser/notifications/notification_platform_bridge_linux.cc | 60 +++++++++++++++++++++++++++++++++++++++++++++-
+ 1 file changed, 59 insertions(+), 1 deletion(-)
+
+diff --git a/chrome/browser/notifications/notification_platform_bridge_linux.cc b/chrome/browser/notifications/notification_platform_bridge_linux.cc
+index f1c686e..1232c37 100644
+--- a/chrome/browser/notifications/notification_platform_bridge_linux.cc
++++ b/chrome/browser/notifications/notification_platform_bridge_linux.cc
+@@ -714,6 +714,11 @@ class NotificationPlatformBridgeLinuxImpl : public NotificationPlatformBridge {
+                                           server_owner_changed_callback_);
+     }
+     server_owner_changed_callback_.Reset();
++    if (bus_ && !server_restarted_callback_.is_null()) {
++      bus_->UnlistenForServiceOwnerChange(kFreedesktopNotificationsName,
++                                          server_restarted_callback_);
++    }
++    server_restarted_callback_.Reset();
+     bus_.reset();
+ #if defined(USE_GSETTINGS)
+     gsettings_factory_.Reset();
+@@ -1652,6 +1657,9 @@ class NotificationPlatformBridgeLinuxImpl : public NotificationPlatformBridge {
+       return;
+     }
+     data->notify_request_id = 0;
++    // Domicile's engine fork: an update of a shown one can fail as its server
++    // goes, which OnServerRestarted() left to this.
++    const bool was_shown = data->dbus_id != 0;
+     data->dbus_id = dbus_id;
+     if (data->queued) {
+       data->queued = false;
+@@ -1660,7 +1668,10 @@ class NotificationPlatformBridgeLinuxImpl : public NotificationPlatformBridge {
+     }
+     if (!data->dbus_id) {
+       // There was some sort of error with creating the notification.
+-      notifications_.erase(data);
++      const auto gone = notifications_.extract(data);
++      if (was_shown) {
++        TellPageItClosed(*gone.mapped());
++      }
+     }
+   }
+ 
+@@ -1960,6 +1971,7 @@ class NotificationPlatformBridgeLinuxImpl : public NotificationPlatformBridge {
+     }
+     on_connected_callbacks_.clear();
+     if (success) {
++      WatchForServerRestarts();
+       available_callbacks_.Notify();
+     } else {
+       ResetConnection();
+@@ -1967,6 +1979,49 @@ class NotificationPlatformBridgeLinuxImpl : public NotificationPlatformBridge {
+     }
+   }
+ 
++  // Domicile's engine fork: the server is the compositor, which the browser
++  // outlives. The calls and signals follow the name to the next one, but the
++  // notifications went with the last.
++  void WatchForServerRestarts() {
++    CHECK_CURRENTLY_ON(content::BrowserThread::UI, base::NotFatalUntil::M161);
++    if (using_portal_ || !server_restarted_callback_.is_null()) {
++      return;
++    }
++    server_restarted_callback_ = base::BindRepeating(
++        &NotificationPlatformBridgeLinuxImpl::OnServerRestarted,
++        bridge_weak_factory_.GetWeakPtr());
++    bus_->ListenForServiceOwnerChange(kFreedesktopNotificationsName,
++                                      server_restarted_callback_);
++  }
++
++  // Forgets each notification the last server showed, and tells its page that
++  // it closed. One whose "Notify" is in flight is left to OnNotifyResponse():
++  // the next server may be the one that answers.
++  void OnServerRestarted(const std::string& owner) {
++    CHECK_CURRENTLY_ON(content::BrowserThread::UI, base::NotFatalUntil::M161);
++    std::vector<std::unique_ptr<NotificationData>> gone;
++    for (auto it = notifications_.begin(); it != notifications_.end();) {
++      if (it->first->dbus_id && !it->first->notify_request_id) {
++        gone.push_back(std::move(it->second));
++        it = notifications_.erase(it);
++      } else {
++        ++it;
++      }
++    }
++    for (const std::unique_ptr<NotificationData>& data : gone) {
++      TellPageItClosed(*data);
++    }
++  }
++
++  void TellPageItClosed(const NotificationData& data) {
++    ForwardNotificationOperation(NotificationOperation::kClose,
++                                 data.notification_type, data.origin_url,
++                                 data.notification_id,
++                                 /*action_index=*/std::nullopt,
++                                 /*by_user=*/false, /*reply=*/std::nullopt,
++                                 data.profile_id, data.is_incognito);
++  }
++
+   // Sets up the connection again once a notification server appears, e.g.
+   // when the server starts after the browser.
+   void WatchForServer() {
+@@ -2052,6 +2107,9 @@ class NotificationPlatformBridgeLinuxImpl : public NotificationPlatformBridge {
+   // attempt.
+   dbus::Bus::ServiceOwnerChangeCallback server_owner_changed_callback_;
+ 
++  // Domicile's engine fork: set once connected to a notification server.
++  dbus::Bus::ServiceOwnerChangeCallback server_restarted_callback_;
++
+   // Notification servers very rarely have the 'body-images'
+   // capability, so try to avoid an image copy if possible.
+   std::optional<bool> body_images_supported_;

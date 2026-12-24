@@ -309,6 +309,8 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - Dialogs have an even edge and round corners on every side.
 - `focus` stays among the windows you can see: within a fullscreen group, and with a lone window on each screen.
 - A floating window comes back in view when you move to a smaller screen, and stays floating after its app was fullscreen.
+- The pointer no longer jumps as you drag onto a video or preview inside a native app's window.
+- Drag a window by its app's own title bar with a finger.
 
 #### Sharing and recording
 

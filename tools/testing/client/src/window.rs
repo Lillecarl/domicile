@@ -420,6 +420,8 @@ struct Client {
     dialog: Option<Dialog>,
     /// The surface the pointer is over, so a press can be told apart.
     pointer_over: Option<wl_surface::WlSurface>,
+    /// See [`crate::arguments::Arguments::window_geometry`].
+    window_geometry: Option<(i32, i32, i32, i32)>,
     /// See [`crate::arguments::Arguments::min_size`].
     min_size: Option<(i32, i32)>,
     max_size: Option<(i32, i32)>,
@@ -841,6 +843,7 @@ impl Client {
             wants_dialog: asked.dialog,
             dialog: None,
             pointer_over: None,
+            window_geometry: asked.window_geometry,
             min_size: asked.min_size,
             max_size: asked.max_size,
             translucent: asked.translucent,
@@ -1035,6 +1038,9 @@ impl Client {
         crate::say!(toplevel.id(), "set_title(\"{}\")", self.title);
         // Chromes identify windows by app id; the title is for people.
         toplevel.set_app_id("com.domicile_desktop.test-client".to_string());
+        if let Some((x, y, width, height)) = self.window_geometry {
+            xdg.set_window_geometry(x, y, width, height);
+        }
         if let Some((width, height)) = self.min_size {
             toplevel.set_min_size(width, height);
         }
@@ -2604,6 +2610,23 @@ impl Dispatch<xdg_toplevel::XdgToplevel, ()> for Client {
         _: &Connection,
         _: &QueueHandle<Client>,
     ) {
+        if let xdg_toplevel::Event::WmCapabilities { ref capabilities } = event {
+            let can = |capability: xdg_toplevel::WmCapabilities| {
+                capabilities
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .any(|each| u32::from_ne_bytes(*each) == capability as u32)
+            };
+            crate::say!(
+                toplevel.id(),
+                "wm_capabilities(window_menu: {}, maximize: {}, fullscreen: {}, minimize: {})",
+                can(xdg_toplevel::WmCapabilities::WindowMenu),
+                can(xdg_toplevel::WmCapabilities::Maximize),
+                can(xdg_toplevel::WmCapabilities::Fullscreen),
+                can(xdg_toplevel::WmCapabilities::Minimize)
+            );
+        }
         // Traced even when not followed, so checks can tell "no configure"
         // from "configure ignored".
         if let xdg_toplevel::Event::Configure {
@@ -4119,6 +4142,9 @@ impl Dispatch<wl_touch::WlTouch, ()> for Client {
             } => {
                 crate::say!(touch.id(), "down({time}, {}, {id}, {x}, {y})", surface.id());
                 drag_out(client, connection, handle, serial);
+                if let Some(drag) = client.ask_to_drag {
+                    ask_to_drag(client, drag, serial);
+                }
             }
             Event::Motion { time, id, x, y } => {
                 crate::say!(touch.id(), "touch_motion({time}, {id}, {x}, {y})");

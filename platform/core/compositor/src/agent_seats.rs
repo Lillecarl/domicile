@@ -1301,10 +1301,10 @@ impl DomicileCompositor {
                     with_states(&surface, window_geometry),
                     (x, y),
                 );
-                let (surface, (x, y)) = self.input_target(surface, (x, y));
+                let (surface, origin) = self.input_origin(&surface, (x, y));
                 pointer.motion(
                     self,
-                    Some((surface, (0.0, 0.0).into())),
+                    Some((surface, origin.into())),
                     &MotionEvent {
                         location: (x, y).into(),
                         serial,

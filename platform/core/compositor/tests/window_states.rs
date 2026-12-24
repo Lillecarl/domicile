@@ -8,6 +8,7 @@ mod running;
 
 use std::time::Duration;
 
+use domicile_protocol::touch::Touch;
 use domicile_protocol::{
     ChromeMessage, HostMessage, ResizeEdges, SystemErrorKind, SystemEvent, SystemReply,
     SystemRequest, WindowRequest, WindowState,
@@ -329,6 +330,57 @@ fn a_press_that_asks_to_move_is_handed_to_the_shell() {
     assert!(
         !released_after_leave(&client.trace()),
         "the release reached the client after its press was handed on; it traced:\n{}",
+        client.trace()
+    );
+}
+
+/// A finger on a client's own title bar moves the window as a press does: its
+/// touch is canceled and the shell hears the request.
+#[test]
+fn a_finger_that_asks_to_move_is_handed_to_the_shell() {
+    let compositor = Compositor::started_with(ONE_DISPLAY);
+    let mut chrome = compositor.chrome();
+    listen(&mut chrome, 7);
+    let mut client = compositor.client_with("app", &["--ask-to-drag", "move"]);
+    let app_id = appeared(&mut chrome);
+
+    chrome
+        .say(&ChromeMessage::Touch {
+            app_id: app_id.clone(),
+            touch: Touch::Down {
+                id: 0,
+                time: 0,
+                x: 10.0,
+                y: 10.0,
+            },
+        })
+        .expect("the chrome can touch");
+
+    assert_eq!(
+        requested(&mut chrome, 7),
+        SystemEvent::WindowRequest {
+            app_id,
+            request: WindowRequest::Move,
+        }
+    );
+    assert!(
+        client.wait_for_trace(".cancel()", 1),
+        "the client's touch never ended; it traced:\n{}",
+        client.trace()
+    );
+}
+
+/// The desktop has no window menu to show, so a client keeps its own.
+#[test]
+fn a_window_is_told_what_the_desktop_can_do_with_it() {
+    let compositor = Compositor::started_with(ONE_DISPLAY);
+    let mut client = compositor.client("app");
+    assert!(
+        client.wait_for_trace(
+            "wm_capabilities(window_menu: false, maximize: true, fullscreen: true, minimize: true)",
+            1
+        ),
+        "the client traced:\n{}",
         client.trace()
     );
 }

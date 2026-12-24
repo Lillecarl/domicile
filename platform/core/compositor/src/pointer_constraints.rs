@@ -11,7 +11,8 @@
 //! same way, so Escape and a focus change are the shell's to decide.
 //!
 //! The offer carries the constraint's region, the part of the window it holds,
-//! as rectangles of the surface; the page keeps a confined pointer inside it.
+//! as rectangles of the window's box; the page keeps a confined pointer inside
+//! it.
 //!
 //! Smithay says nothing when a client destroys its constraint or changes its
 //! region, so the offer is checked again at each pointer motion, which keeps
@@ -22,13 +23,15 @@ use smithay::delegate_pointer_constraints;
 use smithay::input::pointer::PointerHandle;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::utils::{Logical, Point, Rectangle};
-use smithay::wayland::compositor::RegionAttributes;
+use smithay::wayland::compositor::{with_states, RegionAttributes};
 use smithay::wayland::pointer_constraints::{
     with_pointer_constraint, PointerConstraint as Constraint, PointerConstraintsHandler,
 };
 use tracing::debug;
 
 use crate::opaque_region::MOST_RECTS;
+use crate::surface_commit::window_geometry;
+use crate::window_geometry::surface_point;
 use crate::DomicileCompositor;
 
 /// The constraint offered to the page: on which window, and which kind.
@@ -91,9 +94,21 @@ fn offered_region(region: &RegionAttributes) -> Option<Vec<SurfaceRect>> {
     few.then(|| region_rects(region))
 }
 
+/// `rects` moved by `by`, to the nearest whole unit.
+fn moved(rects: Vec<SurfaceRect>, by: (f64, f64)) -> Vec<SurfaceRect> {
+    rects
+        .into_iter()
+        .map(|rect| SurfaceRect {
+            x: rect.x.saturating_add(by.0.round() as i32),
+            y: rect.y.saturating_add(by.1.round() as i32),
+            ..rect
+        })
+        .collect()
+}
+
 impl DomicileCompositor {
     /// The constraint the client asked for on `surface`, if any, and its
-    /// region: `None` for the whole window.
+    /// region on the surface: `None` for the whole window.
     fn constraint_on(
         &self,
         surface: &WlSurface,
@@ -129,12 +144,19 @@ impl DomicileCompositor {
     pub(crate) fn offer_pointer_constraint(&mut self) {
         let wanted = match (self.pointer.app.clone(), self.pointer.surface.clone()) {
             (Some(app_id), Some(surface)) => {
+                // The page's box is the window geometry, not the surface.
+                let shadow = self
+                    .surface_for(&app_id)
+                    .map(|window| surface_point(with_states(&window, window_geometry), (0.0, 0.0)))
+                    .unwrap_or_default();
+                let origin = self.pointer.origin;
+                let by = (origin.0 - shadow.0, origin.1 - shadow.1);
                 self.constraint_on(&surface)
                     .map(|(constraint, region)| Offered {
                         app_id,
                         surface,
                         constraint,
-                        region,
+                        region: region.map(|rects| moved(rects, by)),
                     })
             }
             _ => None,

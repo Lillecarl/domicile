@@ -120,7 +120,7 @@ impl DomicileCompositor {
     }
 
     /// As [`DomicileCompositor::input_target`], but with where the target's
-    /// top left is on `surface`, as a touch focus takes it.
+    /// top left is on `surface`, as a pointer or touch focus takes it.
     pub fn input_origin(&self, surface: &WlSurface, at: (f64, f64)) -> (WlSurface, (f64, f64)) {
         self.hit(surface, at, None)
             .unwrap_or_else(|| (surface.clone(), (0.0, 0.0)))

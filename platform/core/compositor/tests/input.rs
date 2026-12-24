@@ -892,6 +892,41 @@ fn a_confinement_is_offered_with_its_region() {
         .expect("the confinement is offered with its region");
 }
 
+/// A page draws a window without its shadow, so a region is told from the
+/// window's own corner.
+#[test]
+fn a_confinement_of_a_window_with_a_shadow_is_where_the_page_draws_it() {
+    let compositor = Compositor::started_with(ONE_DISPLAY);
+    let mut chrome = compositor.chrome();
+    let _client = compositor.client_with(
+        "app",
+        &[
+            "--window-geometry",
+            "100x80+8+8",
+            "--constrain-pointer",
+            "confine",
+            "--constrain-region",
+            "40x30+10+20",
+        ],
+    );
+    let app = an_app_under_the_pointer(&mut chrome);
+    chrome
+        .wait_for(|message| {
+            *message
+                == HostMessage::AppPointerConstraint {
+                    app_id: app.clone(),
+                    constraint: Some(PointerConstraint::Confine),
+                    region: Some(vec![SurfaceRect {
+                        x: 2,
+                        y: 12,
+                        width: 40,
+                        height: 30,
+                    }]),
+                }
+        })
+        .expect("the confinement is offered where the page draws it");
+}
+
 /// Wait for the one window to appear and move the pointer over it.
 fn an_app_under_the_pointer(chrome: &mut test_chrome::Chrome) -> String {
     let appeared = chrome

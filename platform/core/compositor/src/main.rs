@@ -31,6 +31,7 @@ use smithay::reexports::{
         timer::{TimeoutAction, Timer},
         EventLoop, Interest, LoopHandle, Mode, PostAction, RegistrationToken,
     },
+    wayland_protocols::xdg::shell::server::xdg_toplevel::WmCapabilities,
     wayland_protocols_misc::server_decoration::server::org_kde_kwin_server_decoration_manager::Mode as KdeDefaultMode,
     wayland_server::{
         protocol::{wl_callback::WlCallback, wl_output::WlOutput, wl_surface::WlSurface},
@@ -1365,7 +1366,15 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let dialed = engine.as_ref().and_then(EngineSession::browser_pid);
     let state = DomicileCompositor {
         compositor_state: CompositorState::new::<DomicileCompositor>(&dh),
-        xdg_shell_state: XdgShellState::new::<DomicileCompositor>(&dh),
+        xdg_shell_state: XdgShellState::new_with_capabilities::<DomicileCompositor>(
+            &dh,
+            // No window menu: nothing answers `show_window_menu`.
+            [
+                WmCapabilities::Maximize,
+                WmCapabilities::Fullscreen,
+                WmCapabilities::Minimize,
+            ],
+        ),
         xdg_activation_state: XdgActivationState::new::<DomicileCompositor>(&dh),
         _kept: KeptGlobals {
             _xdg_decoration: XdgDecorationState::new::<DomicileCompositor>(&dh),

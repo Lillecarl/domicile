@@ -213,6 +213,9 @@ pub struct Arguments {
     ///
     /// See [`crate::window::POPUP`] for its size and color.
     pub dialog: bool,
+    /// The part of its surface the client says is its window, as
+    /// `(x, y, width, height)`: the rest is a shadow it draws.
+    pub window_geometry: Option<(i32, i32, i32, i32)>,
     /// Size limits for `xdg_toplevel.set_min_size` and `set_max_size`, in
     /// surface pixels. `0` on an axis means no limit.
     pub min_size: Option<(i32, i32)>,
@@ -375,8 +378,8 @@ pub enum ArgumentError {
     #[error("--constrain-pointer wants lock or confine, not {value}")]
     NotAConstraint { value: String },
 
-    #[error("--constrain-region wants WIDTHxHEIGHT+X+Y, not {value}")]
-    NotARegion { value: String },
+    #[error("{flag} wants WIDTHxHEIGHT+X+Y, not {value}")]
+    NotARegion { flag: String, value: String },
 
     #[error(
         "--format wants abgr2101010, xbgr2101010, abgr16161616f or xbgr16161616f, not {value}"
@@ -428,6 +431,7 @@ pub fn arguments(args: impl IntoIterator<Item = OsString>) -> Result<Arguments, 
     let mut resized_bubble = None;
     let mut stretched_bubble = None;
     let mut dialog = None;
+    let mut window_geometry = None;
     let mut min_size = None;
     let mut max_size = None;
     let mut resize_to = None;
@@ -599,6 +603,9 @@ pub fn arguments(args: impl IntoIterator<Item = OsString>) -> Result<Arguments, 
             "--dialog" => {
                 take(&mut dialog, &flag, true)?;
             }
+            "--window-geometry" => {
+                take(&mut window_geometry, &flag, region(&mut args, &flag)?)?;
+            }
             "--min-size" => {
                 take(&mut min_size, &flag, size(&mut args, &flag)?)?;
             }
@@ -684,6 +691,7 @@ pub fn arguments(args: impl IntoIterator<Item = OsString>) -> Result<Arguments, 
         resized_bubble: resized_bubble.unwrap_or(false),
         stretched_bubble: stretched_bubble.unwrap_or(false),
         dialog: dialog.unwrap_or(false),
+        window_geometry,
         min_size,
         max_size,
         resize_to,
@@ -758,7 +766,10 @@ fn region(
             height.parse().ok()?,
         ))
     })();
-    parsed.ok_or(ArgumentError::NotARegion { value: stated })
+    parsed.ok_or_else(|| ArgumentError::NotARegion {
+        flag: flag.to_string(),
+        value: stated,
+    })
 }
 
 /// The `wl_output.transform` named after a flag: `normal`, `90`, `180`, `270`,

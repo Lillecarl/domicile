@@ -44,6 +44,8 @@ fn bubble_surface(client: &mut Client) -> String {
         .to_string()
 }
 
+const BTN_LEFT: u32 = 0x110;
+
 /// A point on the window inside the grown bubble, 5 and 6 from its corner,
 /// and outside the bubble as first placed.
 fn in_the_grown_bubble() -> (f64, f64) {
@@ -231,6 +233,14 @@ fn a_hidden_subsurface_takes_the_pointer_no_more() {
         })
         .expect("the chrome can press");
     assert!(client.wait_for_trace("hid()", 1), "{}", client.trace());
+    // Held, the button would keep the pointer on the bubble.
+    chrome
+        .say(&ChromeMessage::PointerButton {
+            app_id: window.clone(),
+            button: BTN_LEFT,
+            pressed: false,
+        })
+        .expect("the chrome can release");
 
     let window_point = format!(", {}, {})", at.0, at.1);
     let before = client.trace().matches(&window_point).count();
@@ -282,6 +292,56 @@ fn a_hidden_subsurface_goes_at_the_next_commit_of_any_surface() {
     assert!(
         client.wait_for_trace(&format!("{bubble}.leave("), 1),
         "a hidden subsurface never left its screen:\n{}",
+        client.trace()
+    );
+}
+
+/// A button held on the window keeps it told where the pointer is on it, over
+/// a subsurface too.
+#[test]
+fn a_press_dragged_onto_a_subsurface_goes_on_at_the_windows_own_points() {
+    let compositor = Compositor::started_with(ONE_DISPLAY);
+    let mut chrome = compositor.chrome();
+    let mut client = compositor.client_with("a window with a bubble", &["--bubble"]);
+    let window = window_of(&mut chrome);
+    let bubble = bubble_surface(&mut client);
+    let (x, y) = in_the_grown_bubble();
+    assert!(point_until(
+        &mut chrome,
+        &mut client,
+        &window,
+        (x, y),
+        (&format!("{bubble}, 5, 6)"), 1),
+    ));
+    let beside = (3.0, 4.0);
+    assert!(point_until(
+        &mut chrome,
+        &mut client,
+        &window,
+        beside,
+        (", 3, 4)", 1),
+    ));
+
+    chrome
+        .say(&ChromeMessage::PointerButton {
+            app_id: window.clone(),
+            button: BTN_LEFT,
+            pressed: true,
+        })
+        .expect("the chrome can press");
+    let own_point = format!(", {x}, {y})");
+    let before = client.trace().matches(&own_point).count();
+    let dragged = point_until(
+        &mut chrome,
+        &mut client,
+        &window,
+        (x, y),
+        (&own_point, before + 1),
+    );
+
+    assert!(
+        dragged,
+        "the window was never told its own point under the bubble:\n{}",
         client.trace()
     );
 }

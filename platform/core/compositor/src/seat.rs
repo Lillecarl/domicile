@@ -43,8 +43,12 @@ pub struct Pointer {
     pub cursor_surface: Option<WlSurface>,
     /// The surface of `app` the pointer is over: the window, or a
     /// subsurface of it that takes input. See
-    /// [`DomicileCompositor::input_target`].
+    /// [`DomicileCompositor::input_origin`].
     pub surface: Option<WlSurface>,
+    /// Where `surface`'s top left is on its window. The seat's pointer is
+    /// located on the window, so a press that drags off a subsurface goes on
+    /// at the subsurface's own points.
+    pub origin: (f64, f64),
     /// Pointer buttons the seat was told are down, in the order pressed.
     ///
     /// Smithay keeps this list too but does not expose it. See
@@ -616,7 +620,7 @@ impl DomicileCompositor {
         debug!(buttons = ?self.pointer.held_buttons, "a press elsewhere -> releasing lost presses");
         self.release_held_buttons();
         // The grab kept the pointer on the holder, so enter the window the
-        // press is over. The location is already local to it; see
+        // press is over. The location is already on it; see
         // `ClientRequest::PointerMotion`.
         self.put_the_pointer_over(target);
     }
@@ -656,15 +660,15 @@ impl DomicileCompositor {
         }
     }
 
-    /// Move the pointer over `surface`, or off every window, without changing
-    /// its location.
+    /// Move the pointer over `surface`, the one it is over, or off every
+    /// window, without changing its location.
     fn put_the_pointer_over(&mut self, surface: Option<WlSurface>) {
         let pointer = self.seat.get_pointer().unwrap();
         let (serial, time) = (SERIAL_COUNTER.next_serial(), self.now_ms());
         let location = pointer.current_location();
         pointer.motion(
             self,
-            surface.map(|surface| (surface, (0.0, 0.0).into())),
+            surface.map(|surface| (surface, self.pointer.origin.into())),
             &MotionEvent {
                 location,
                 serial,

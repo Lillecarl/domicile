@@ -593,7 +593,7 @@ impl DomicileCompositor {
                     with_states(&surface, window_geometry),
                     (x, y),
                 );
-                let (surface, (x, y)) = self.input_target(surface, (x, y));
+                let (surface, origin) = self.input_origin(&surface, (x, y));
                 if self.lent_to_an_agent(&app_id) {
                     // The user's pointer passes over a window they handed an
                     // agent, so the agent's pointer keeps it, until they
@@ -613,6 +613,7 @@ impl DomicileCompositor {
                 // the focus moves to another surface.
                 self.pointer.app = Some(app_id);
                 self.pointer.surface = Some(surface.clone());
+                self.pointer.origin = origin;
                 self.offer_pointer_constraint();
                 if self.pointer_locked_over(&surface) {
                     // The page holds the pointer still for a lock; only
@@ -621,11 +622,12 @@ impl DomicileCompositor {
                 }
                 let pointer = self.seat.get_pointer().unwrap();
                 let (serial, time) = (SERIAL_COUNTER.next_serial(), self.now_ms());
-                // The chrome sends surface-local coords, so anchor the focus at
-                // the origin and treat the location as already surface-local.
+                // Located on the window, with the focus at its place there: a
+                // held button keeps the pressed surface's place, whichever
+                // surface the pointer is over now.
                 pointer.motion(
                     self,
-                    Some((surface, (0.0, 0.0).into())),
+                    Some((surface, origin.into())),
                     &MotionEvent {
                         location: (x, y).into(),
                         serial,

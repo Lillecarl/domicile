@@ -572,7 +572,18 @@ impl DomicileCompositor {
     /// the element forwarding it, and the client gets the pointer back with no
     /// button down. Either way the release is dropped; see
     /// `ClientRequest::PointerButton`.
+    ///
+    /// A finger down counts as a press, and is told it was canceled.
     fn hand_the_press_to_the_shell(&mut self, surface: &ToplevelSurface, serial: Serial) -> bool {
+        let touch = self.seat.get_touch().unwrap();
+        let touched_by_this_client = touch
+            .grab_start_data()
+            .and_then(|grab| grab.focus)
+            .is_some_and(|(focus, _)| focus.id().same_client_as(&surface.wl_surface().id()));
+        if touch.has_grab(serial) && touched_by_this_client {
+            self.cancel_touches();
+            return true;
+        }
         let pointer = self.seat.get_pointer().unwrap();
         let held_by_this_client = pointer
             .grab_start_data()

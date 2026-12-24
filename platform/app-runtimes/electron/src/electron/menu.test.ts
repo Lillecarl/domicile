@@ -233,6 +233,25 @@ describe("a click", () => {
     expect(heard).toEqual(["Open", null]);
   });
 
+  it("moves a group's check when the app checks another of its radios", () => {
+    const { Menu } = setUp();
+    const menu = Menu.buildFromTemplate([
+      { label: "Available", type: "radio" },
+      { label: "Away", type: "radio" },
+      { type: "separator" },
+      { checked: true, label: "Other group", type: "radio" },
+    ]);
+    const checked = () => menu.items.map((item) => item.checked);
+
+    // A group with none picked starts on its first.
+    expect(checked()).toEqual([true, false, false, true]);
+    const [, away] = menu.items;
+    if (away !== undefined) {
+      away.checked = true;
+    }
+    expect(checked()).toEqual([false, true, false, true]);
+  });
+
   it("toggles a checkbox and picks one radio of its group, before the click", () => {
     const { click, Menu, model } = setUp();
     const seen: boolean[] = [];

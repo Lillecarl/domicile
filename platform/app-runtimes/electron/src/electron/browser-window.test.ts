@@ -765,6 +765,24 @@ describe(createBrowserWindow, () => {
     expect(taken.getTitle()).toBe("Page");
   });
 
+  it("tells the page's title from the window's, and its webContents of each", () => {
+    const { BrowserWindow, say } = setUp();
+    const window = new BrowserWindow();
+    const titles: unknown[] = [];
+    window.webContents.on(
+      "page-title-updated",
+      (_event: unknown, title: string, explicit: boolean) =>
+        titles.push([title, explicit]),
+    );
+
+    say({ title: "Page", type: "title_changed", window: 1 });
+    window.setTitle("Mine");
+
+    expect(titles).toEqual([["Page", true]]);
+    expect(window.getTitle()).toBe("Mine");
+    expect(window.webContents.getTitle()).toBe("Page");
+  });
+
   it("asks the engine to close an open window, and lets a close listener keep it", () => {
     const { BrowserWindow, sent } = setUp();
     const kept = new BrowserWindow();

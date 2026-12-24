@@ -42,6 +42,8 @@ export const onBattery = (root = POWER_SUPPLY) => {
   return names.some(
     (name) =>
       read(name, "type") === "Battery" &&
+      // A wireless mouse's or headset's own battery.
+      read(name, "scope") !== "Device" &&
       read(name, "status") === "Discharging",
   );
 };

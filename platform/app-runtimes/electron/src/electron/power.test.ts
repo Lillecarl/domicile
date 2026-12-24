@@ -216,6 +216,17 @@ describe("powerMonitor", () => {
         }),
       ),
     ).toBe(false);
+    expect(
+      onBattery(
+        supplies({
+          hidpp_battery_0: {
+            scope: "Device",
+            status: "Discharging",
+            type: "Battery",
+          },
+        }),
+      ),
+    ).toBe(false);
     expect(onBattery(join(tmpdir(), "no-such-power-supply"))).toBe(false);
   });
 });

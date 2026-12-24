@@ -801,7 +801,8 @@ export const createBrowserWindow = <Menu extends EventEmitter>(
       );
     };
 
-    readonly getTitle = () => this.owner.getTitle();
+    /** Its page's own title, whatever its window shows. */
+    readonly getTitle = () => this.owner.pageTitle;
     /** A window's page, or a view's. */
     readonly getType = () => {
       if (this.owner.embedder === undefined) {
@@ -1237,6 +1238,8 @@ export const createBrowserWindow = <Menu extends EventEmitter>(
     origin = "null";
     /** Its page's session. */
     readonly session: Session;
+    /** Its page's title, as the engine last said. */
+    pageTitle = "";
     #title: string;
     /** The window's title, its page's unless set. */
     protected get title(): string {
@@ -1677,6 +1680,7 @@ export const createBrowserWindow = <Menu extends EventEmitter>(
           break;
         }
         case "title_changed": {
+          this.pageTitle = event.title;
           this.titled(event.title);
           break;
         }
@@ -1942,7 +1946,7 @@ export const createBrowserWindow = <Menu extends EventEmitter>(
     /** The page's title changed to `title`. */
     protected titled(title: string) {
       this.#title = title;
-      this.webContents.emit("page-title-updated", eventObject(), title, false);
+      this.webContents.emit("page-title-updated", eventObject(), title, true);
     }
 
     /** The shell gave the page a size. */
@@ -3420,10 +3424,11 @@ export const createBrowserWindow = <Menu extends EventEmitter>(
         return;
       }
       const titleEvent = eventObject();
-      this.emit("page-title-updated", titleEvent, title, false);
+      this.emit("page-title-updated", titleEvent, title, true);
       if (!titleEvent.defaultPrevented) {
         this.setTitle(title);
       }
+      this.webContents.emit("page-title-updated", eventObject(), title, true);
     }
 
     protected override followed(

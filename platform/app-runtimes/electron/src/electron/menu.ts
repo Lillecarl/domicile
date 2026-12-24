@@ -602,6 +602,15 @@ export const createMenu = <Window>(dependencies: MenuDependencies<Window>) => {
       for (const item of placed(items)) {
         menu.append(item);
       }
+      // A group of radios starts on its first, as Electron's.
+      for (const item of menu.items) {
+        if (
+          item.type === "radio" &&
+          !radioGroup(menu, item).some(({ checked }) => checked)
+        ) {
+          item.checked = true;
+        }
+      }
       return menu;
     },
     getApplicationMenu: () => applicationMenu,

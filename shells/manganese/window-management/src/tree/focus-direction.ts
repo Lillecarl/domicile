@@ -79,14 +79,17 @@ export const enteredFrom = (
  * Where the focus moves, or `undefined` if no container runs that way.
  *
  * Tries a neighbor at each level, innermost first, before wrapping the
- * innermost container, as sway does.
+ * innermost container of several, as sway does.
  */
 const crossing = (
   root: LayoutNode,
   path: Path,
   direction: Direction,
 ): Path | undefined => {
-  const innermost = alongOf(root, path, direction)[0];
+  // One child, as a lone window's tab group has, has nowhere to wrap to.
+  const innermost = alongOf(root, path, direction).find(
+    ({ container }) => container.children.length > 1,
+  );
   return (
     neighboring(root, path, direction) ??
     (innermost === undefined
@@ -130,18 +133,6 @@ const neighbor = (
   return next >= 0 && next < container.children.length ? next : undefined;
 };
 
-/**
- * The child the focus wraps to at a container's end.
- *
- * `undefined` for a single child, so a no-op key press does not re-render.
- */
-const wrapped = (
-  { container }: Ancestor,
-  direction: Direction,
-): number | undefined => {
-  if (container.children.length < 2) {
-    return undefined;
-  } else {
-    return isForward(direction) ? 0 : container.children.length - 1;
-  }
-};
+/** The child the focus wraps to at a container's end. */
+const wrapped = ({ container }: Ancestor, direction: Direction): number =>
+  isForward(direction) ? 0 : container.children.length - 1;

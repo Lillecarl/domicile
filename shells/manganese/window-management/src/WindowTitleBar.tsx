@@ -217,13 +217,16 @@ const dragOf = (
   onContextMenu?: (event: { preventDefault: () => void }) => void;
   onPointerDown?: (event: ReactPointerEvent<HTMLElement>) => void;
 } => {
-  if (float !== undefined && !(isTab && windowsIn(float.root).length > 1)) {
+  if (fullscreen) {
+    return {};
+  } else if (
+    float !== undefined &&
+    !(isTab && windowsIn(float.root).length > 1)
+  ) {
     return {
       onContextMenu: floatDrag.onContextMenu,
       onPointerDown: onPrimary(floatDrag.onPointerDown),
     };
-  } else if (fullscreen) {
-    return {};
   } else {
     return { onPointerDown: onPrimary(tileDrag.onPointerDown) };
   }

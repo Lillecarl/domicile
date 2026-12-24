@@ -205,7 +205,10 @@ const follow = (drag: Drag, ended: () => void): (() => void) => {
       ended();
       if (aim !== undefined) {
         drag.aimer?.onAim(undefined);
-        drag.aimer?.onDropOn(aim);
+        // A canceled drag leaves the window where it is.
+        if (event.type !== "pointercancel") {
+          drag.aimer?.onDropOn(aim);
+        }
       }
       drag.onDrop();
     }

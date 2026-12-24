@@ -3150,6 +3150,130 @@ describe("a tiled window dragged across screens", () => {
   });
 });
 
+describe("focus around a fullscreen window", () => {
+  it("never goes to a window behind it", () => {
+    const state = reduce(
+      desktop("kitty", "editor"),
+      WindowAction.ScreensDescribed(sideBySide("left")),
+      WindowAction.LayoutSet(Layout.SplitH),
+      WindowAction.FullscreenToggled(false),
+      WindowAction.FocusStepped(Direction.Left),
+    );
+
+    expect(activeIdOf(state)).toBe(APP("editor"));
+  });
+
+  it("walks a fullscreen group's tabs before the next screen", () => {
+    const state = reduce(
+      desktop("kitty", "editor"),
+      WindowAction.ScreensDescribed(sideBySide("left", "right")),
+      WindowAction.GroupFullscreened({ id: APP("editor"), up: 1 }),
+      WindowAction.FocusStepped(Direction.Left),
+    );
+    expect(activeIdOf(state)).toBe(APP("kitty"));
+
+    const back = reduce(state, WindowAction.FocusStepped(Direction.Right));
+    expect(back.focused).toBe("left");
+    expect(activeIdOf(back)).toBe(APP("editor"));
+
+    expect(
+      reduce(back, WindowAction.FocusStepped(Direction.Right)).focused,
+    ).toBe("right");
+  });
+});
+
+describe("a float whose screen changed", () => {
+  const LAPTOP = {
+    box: { height: 1200, width: 1920, x: 0, y: 0 },
+    name: "laptop",
+  };
+  const MONITOR = {
+    box: { height: 2160, width: 3840, x: 1920, y: 0 },
+    name: "monitor",
+  };
+  const FLOATED = WindowAction.WindowMoved(APP("kitty"), 1920 + 2400, 1300);
+  const floating = (...screens: readonly (typeof LAPTOP)[]) =>
+    reduce(
+      desktop(),
+      WindowAction.ScreensDescribed(screens),
+      WindowAction.WorkspaceSelected("2"),
+      WindowAction.AppAppearedFloating("kitty", "kitty", [400, 300], false),
+      FLOATED,
+    );
+  const cornerOf = (state: WindowState) => {
+    const [float] = workspaceNamed(state, "2").floats;
+    return [float?.x, float?.y];
+  };
+
+  it("is on the screen its workspace shows on after an unplug", () => {
+    const state = reduce(
+      floating(LAPTOP, MONITOR),
+      WindowAction.ScreensDescribed([LAPTOP]),
+      WindowAction.WorkspaceSelected("2"),
+    );
+
+    expect(currentOn(state, "laptop")).toBe("2");
+    expect(cornerOf(state)).toEqual([1518, expect.any(Number)]);
+    expect(cornerOf(state)[1]).toBeLessThan(1200);
+  });
+
+  it("is on its screen after it shrinks", () => {
+    const state = reduce(
+      floating(LAPTOP, MONITOR),
+      WindowAction.ScreensDescribed([
+        LAPTOP,
+        { ...MONITOR, box: { ...MONITOR.box, height: 1080, width: 1920 } },
+      ]),
+    );
+
+    expect(cornerOf(state)[0]).toBe(1518);
+  });
+
+  it("stays put when it is still on it", () => {
+    const state = reduce(
+      floating(LAPTOP, MONITOR),
+      WindowAction.ScreensDescribed([
+        LAPTOP,
+        { ...MONITOR, box: { ...MONITOR.box, width: 2560 } },
+      ]),
+    );
+
+    expect(cornerOf(state)).toEqual([2400, 1300]);
+  });
+});
+
+describe("a float asking to be fullscreen on another screen", () => {
+  it("is still a float there after", () => {
+    const state = reduce(
+      desktop(),
+      WindowAction.ScreensDescribed(sideBySide("left", "right")),
+      WindowAction.AppAppearedFloating("player", "mpv", [400, 300], false),
+      WindowAction.PageFullscreened(APP("player"), true, "right"),
+      WindowAction.PageFullscreened(APP("player"), false),
+    );
+
+    expect(state.focused).toBe("right");
+    expect(
+      workspaceOn(state, "right").floats.map(({ root }) => windowsIn(root)),
+    ).toEqual([[APP("player")]]);
+  });
+});
+
+describe("back and forth over a workspace another screen shows", () => {
+  it("goes back to the one the keyboard was on", () => {
+    const state = reduce(
+      desktop(),
+      WindowAction.ScreensDescribed(sideBySide("left", "right")),
+      WindowAction.WorkspaceSelected("3"),
+      WindowAction.WorkspaceSelected("2"),
+      WindowAction.WorkspaceSelected("2"),
+    );
+
+    expect(state.focused).toBe("left");
+    expect(currentOn(state, "left")).toBe("3");
+  });
+});
+
 describe("the buttons on a tab group's strip", () => {
   /** Kitty and the editor tabbed on the left screen; a terminal on the right. */
   const twoScreens = () =>

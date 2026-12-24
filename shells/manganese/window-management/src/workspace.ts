@@ -539,31 +539,48 @@ export const modeToggled = (workspace: Workspace): Workspace => {
   }
 };
 
-/** `focus <direction>` within the tiling or the focused floating group. */
+/**
+ * `focus <direction>` within the tiling or the focused floating group, or
+ * within what is fullscreen, which hides the rest but the floats over it.
+ */
 export const focusStepped = (
   workspace: Workspace,
   direction: Direction,
-): Workspace => inLayer(workspace, (tiling) => focusMoved(tiling, direction));
+): Workspace => {
+  const full = fullscreenOn(workspace);
+  const { floatFocus } = workspace;
+  const float =
+    floatFocus === undefined ? undefined : floatOn(workspace, floatFocus);
+  if (
+    full === undefined ||
+    (float !== undefined && showsOverFullscreen(workspace, float))
+  ) {
+    return inLayer(workspace, (tiling) => focusMoved(tiling, direction));
+  } else {
+    const id = focusedIdOf(focusMoved(full.tiling, direction));
+    return id === undefined ? workspace : reached(workspace, id);
+  }
+};
 
 /**
  * Whether `focus <direction>` leaves this workspace for the next screen (see
  * `tree/focus-direction.ts`).
  *
- * Always from a fullscreen window, never from a global fullscreen one, and
- * never from a float (as in sway).
+ * From a fullscreen window or the edge of a fullscreen group, never from a
+ * global fullscreen one, and never from a float (as in sway).
  */
 export const focusLeaves = (
   workspace: Workspace,
   direction: Direction,
 ): boolean => {
-  const { fullscreen } = workspace;
-  if (fullscreen === undefined) {
+  const full = fullscreenOn(workspace);
+  if (full === undefined) {
     return (
       workspace.floatFocus === undefined &&
       leavesBy(workspace.tiling, direction)
     );
   } else {
-    return !fullscreen.global;
+    return !full.global && leavesBy(full.tiling, direction);
   }
 };
 
@@ -892,6 +909,29 @@ export const floatLanded = (workspace: Workspace, float: Float): Workspace =>
     },
     focusedWindowIn(float.root),
   );
+
+/**
+ * Every float whose top left corner is off a screen of `box`'s size moved back
+ * onto it, with as much of the float as fits. The same object when none is.
+ */
+export const floatsKeptOn = (
+  workspace: Workspace,
+  { height, width }: Rect,
+): Workspace =>
+  workspace.floats.some(({ x, y }) => x >= width || y >= height)
+    ? {
+        ...workspace,
+        floats: workspace.floats.map((float) =>
+          float.x >= width || float.y >= height
+            ? movedTo(
+                float,
+                Math.max(0, Math.min(float.x, width - float.width)),
+                Math.max(0, Math.min(float.y, height - float.height)),
+              )
+            : float,
+        ),
+      }
+    : workspace;
 
 /** A floating window resized by dragging a corner. */
 export const floatSized = (

@@ -29,6 +29,7 @@ import {
   nodeDropped,
   nodeLifted,
   opened,
+  openedCentered,
   pageFullscreened,
   parentFocused,
   reached,
@@ -419,6 +420,19 @@ describe("the keyed commands", () => {
     expect(focusedOn(focusStepped(tiling("a", "b"), Direction.Left))).toBe("a");
   });
 
+  it("keeps the focus in a dialog over a fullscreen window", () => {
+    const dialog = openedCentered(
+      fullscreenToggled(tiling("a", "b"), false),
+      "dialog",
+      SCREEN,
+      200,
+      100,
+      false,
+    );
+
+    expect(focusedOn(focusStepped(dialog, Direction.Left))).toBe("dialog");
+  });
+
   it("moves a tiled window through the tree", () => {
     const workspace = windowMoved(tiling("a", "b"), Direction.Left);
 
@@ -440,7 +454,10 @@ describe("the keyed commands", () => {
       (floated.floats[0]?.width ?? 0) + FLOAT_STEP,
     );
     expect(
-      windowGrown(tiling("a", "b"), Direction.Right).tiling.root,
+      windowGrown(
+        containerLaidOut(tiling("a", "b"), Layout.SplitH),
+        Direction.Right,
+      ).tiling.root,
     ).toMatchObject({ fractions: [0.48, 0.52] });
   });
 

@@ -282,6 +282,20 @@ describe("WindowTitleBar", () => {
       expect(onGrab).not.toHaveBeenCalled();
     });
 
+    it("leaves a fullscreen float where it is", () => {
+      const onGrab = mock(nothing);
+      const { container } = renderOnDesk(
+        <WindowTitleBar
+          {...tabProps}
+          float={floatOf("a")}
+          fullscreen
+          onGrab={onGrab}
+        />,
+      );
+      fireEvent.pointerDown(bar(container), { button: 0, pointerId: 1 });
+      expect(onGrab).not.toHaveBeenCalled();
+    });
+
     // As in a browser: the strip's empty end moves the group.
     it("pulls the tab out of a group of several", () => {
       const { onDropOn, onMove } = dragged(floatOf("a", "b"));

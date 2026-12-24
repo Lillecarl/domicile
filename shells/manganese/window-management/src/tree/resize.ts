@@ -3,7 +3,7 @@
 
 import type { Direction } from "../direction";
 import { axisOf as axisOfDirection, isForward } from "../direction";
-import { axisOf } from "./node";
+import { axisOf, showsOneChild } from "./node";
 import type { Ancestor } from "./path";
 import { ancestorsOf, replacedAt } from "./path";
 import type { Tiling } from "./tiling";
@@ -29,7 +29,8 @@ export const SMALLEST = 0.05;
  * The tiling with the focused window resized one step in `direction`.
  *
  * Right and down grow it; left and up shrink it, as in sway's resize mode. The
- * resize applies to the nearest ancestor laid out along `direction`'s axis.
+ * resize applies to the nearest ancestor laid out along `direction`'s axis, past
+ * a tab group or stack, whose windows share one box.
  */
 export const resized = (tiling: Tiling, direction: Direction): Tiling => {
   const { root } = tiling;
@@ -39,6 +40,7 @@ export const resized = (tiling: Tiling, direction: Direction): Tiling => {
     const along = ancestorsOf(root, focusPathOf(root, tiling.depth)).find(
       (ancestor) =>
         axisOf(ancestor.container.layout) === axisOfDirection(direction) &&
+        !showsOneChild(ancestor.container.layout) &&
         ancestor.container.children.length > 1,
     );
     const fractions =

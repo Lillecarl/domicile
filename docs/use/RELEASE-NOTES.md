@@ -307,6 +307,8 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - A dialog bigger than your screen opens small enough to fit it, so its buttons are in reach.
 - Dialogs are sharp: they open at the size their app drew, not two pixels narrower.
 - Dialogs have an even edge and round corners on every side.
+- `focus` stays among the windows you can see: within a fullscreen group, and with a lone window on each screen.
+- A floating window comes back in view when you move to a smaller screen, and stays floating after its app was fullscreen.
 
 #### Sharing and recording
 

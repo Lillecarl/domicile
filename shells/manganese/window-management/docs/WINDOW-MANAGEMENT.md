@@ -90,8 +90,9 @@ Workspaces belong to the desktop, and screens show them, as in sway:
     screen, moves it there.
   - Unplugging its monitor moves it to the focused screen.
   - The screenshot dialog covers every screen.
-- **`focus <direction>`** past the edge of a workspace or a fullscreen window
-  moves to the next screen that way, then wraps.
+- **`focus <direction>`** past the edge of a workspace, or of a fullscreen
+  window or group, moves to the next screen that way, then wraps. It never goes
+  behind a fullscreen window.
 - **`move <direction>`** past the edge of a workspace moves the tiled window
   (or `focus parent` selection) to the next screen that way, as in sway. It
   enters that screen's tiling on the near side, and focus follows it. Floats

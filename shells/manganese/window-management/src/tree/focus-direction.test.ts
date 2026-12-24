@@ -53,6 +53,18 @@ describe("focusMoved", () => {
     expect(moved(ROW, "a", Direction.Left)).toBe("c");
   });
 
+  it("wraps between lone windows, each a tab group of one", () => {
+    const groups = {
+      depth: 2,
+      root: LayoutNode.Container(Layout.SplitH, [
+        LayoutNode.Container(Layout.Tabbed, [LayoutNode.Window("a")]),
+        LayoutNode.Container(Layout.Tabbed, [LayoutNode.Window("b")]),
+      ]),
+    };
+
+    expect(moved(groups, "b", Direction.Right)).toBe("a");
+  });
+
   it("leaves the focus where it is when nothing runs that way", () => {
     expect(moved(ROW, "b", Direction.Down)).toBe("b");
   });

@@ -2,6 +2,7 @@ import { describe, expect, it, mock } from "bun:test";
 import { act, fireEvent, renderHook } from "@testing-library/react";
 
 import { Direction } from "../direction";
+import { Aim } from "../tiled/aim";
 import { LayoutNode } from "../tree/node";
 import type { Float } from "./float";
 import { useFloatDrag } from "./useFloatDrag";
@@ -16,6 +17,14 @@ const FLOAT: Float = {
   x: 10,
   y: 20,
 };
+
+/** A tab the window would go beside. */
+const TAB = Aim.Tab(
+  { id: "w2", up: 0 },
+  Direction.Left,
+  { height: 30, width: 4, x: 60, y: 20 },
+  0,
+);
 
 /** A press with only the pointer-event fields the hook reads. */
 const press = (x = 0, y = 0, button = 0) =>
@@ -48,9 +57,10 @@ const cancel = (): void => {
   fireEvent.pointerCancel(document, { pointerId: 1 });
 };
 
-const dragging = (resizes = false) => {
+const dragging = (resizes = false, aim?: Aim) => {
   const calls = {
     onDrop: mock(() => undefined),
+    onDropOn: mock((_aim: Aim) => undefined),
     onGrab: mock(() => undefined),
     onMove: mock((_x: number, _y: number) => undefined),
     onPull: mock(() => undefined),
@@ -58,7 +68,16 @@ const dragging = (resizes = false) => {
   };
   const { rerender, result, unmount } = renderHook(
     (props: { resizes: boolean }) =>
-      useFloatDrag({ float: FLOAT, ...calls, ...props }),
+      useFloatDrag({
+        aimer: {
+          at: () => aim,
+          onAim: () => undefined,
+          onDropOn: calls.onDropOn,
+        },
+        float: FLOAT,
+        ...calls,
+        ...props,
+      }),
     { initialProps: { resizes } },
   );
   const grab = (x = 0, y = 0) => {
@@ -289,6 +308,19 @@ describe("useFloatDrag", () => {
       act(() => {
         cancel();
       });
+      expect(calls.onDrop).toHaveBeenCalledTimes(1);
+    });
+
+    it("puts a canceled drag beside no tab", () => {
+      const { calls, grab } = dragging(false, TAB);
+      grab();
+      act(() => {
+        moveTo(70, 30);
+      });
+      act(() => {
+        cancel();
+      });
+      expect(calls.onDropOn).not.toHaveBeenCalled();
       expect(calls.onDrop).toHaveBeenCalledTimes(1);
     });
 

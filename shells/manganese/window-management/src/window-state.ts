@@ -66,6 +66,7 @@ import {
   floatMoved,
   floatOn,
   floatSized,
+  floatsKeptOn,
   floatToggled,
   focusedOn,
   focusLeaves,
@@ -3239,16 +3240,16 @@ const showWorkspace = (state: WindowState, name: string): WindowState => {
     // Same object, which `reachWindow` passes on for `AppWindow`.
     return state;
   } else if (shown === undefined) {
-    return {
+    return floatsOnScreens({
       ...state,
       focused: home,
       previous: currentHere(state),
       screens: state.screens.map((screen) =>
         screen.name === home ? { ...screen, current: name } : screen,
       ),
-    };
+    });
   } else {
-    return { ...state, focused: shown };
+    return { ...state, focused: shown, previous: currentHere(state) };
   }
 };
 
@@ -3463,7 +3464,7 @@ const describeScreens = (
   const screens = kept.map(({ name }) =>
     screenNamed({ ...state, screens: numbered }, name),
   );
-  return {
+  return floatsOnScreens({
     ...state,
     focused: focusedAmong(numbered, state.focused),
     // `rehomed` leaves one that another screen shows with that screen.
@@ -3483,7 +3484,7 @@ const describeScreens = (
           { current, name, workspaces: workspacesOn(state, name) },
         ]),
     ]),
-  };
+  });
 };
 
 /**
@@ -3502,6 +3503,22 @@ const withWorkspaces = (
   ].slice(0, WORKSPACES.length);
   return described.filter((screen) => fitting.includes(screen));
 };
+
+/**
+ * The state with every float on the screen that shows it, which can be smaller
+ * than the one it was put on. A screen not described yet has no size to fit.
+ */
+const floatsOnScreens = (state: WindowState): WindowState => ({
+  ...state,
+  workspaces: state.workspaces.map((workspace) => {
+    const box = state.screens.find(
+      ({ current }) => current === workspace.name,
+    )?.box;
+    return box === undefined || box.width === 0
+      ? workspace
+      : floatsKeptOn(workspace, box);
+  }),
+});
 
 /**
  * The workspace screen `name` shows after the desk is re-described, once
@@ -3693,7 +3710,36 @@ const onRequestedScreen = (
   ) {
     return state;
   } else {
+    return sentToScreen(state, id, display);
+  }
+};
+
+/**
+ * Window `id` moved to `display`, a float as it is and a tiled window or a tab
+ * of a floating group tiled.
+ */
+const sentToScreen = (
+  state: WindowState,
+  id: string,
+  display: string,
+): WindowState => {
+  const from = workspaceHolding(state, id);
+  const float = from === undefined ? undefined : floatOn(from, id);
+  if (
+    from === undefined ||
+    float === undefined ||
+    windowsIn(float.root).length > 1
+  ) {
     return dropOnScreen(state, { id, up: 0 }, display);
+  } else {
+    return onWorkspace(
+      onWorkspace({ ...state, focused: display }, from.name, (workspace) =>
+        floatLifted(workspace, id),
+      ),
+      currentOn(state, display),
+      (workspace) =>
+        floatsKeptOn(floatLanded(workspace, float), boxOf(state, display)),
+    );
   }
 };
 

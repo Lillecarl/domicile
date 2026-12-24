@@ -60,7 +60,7 @@
 
   // Node's module loader answers import(), not the page's.
   import("./module.mjs").then(
-    ({ here }) => ipcRenderer.send("imported", here),
+    ({ here, names }) => ipcRenderer.send("imported", { here, names }),
     (error) => ipcRenderer.send("imported", String(error)),
   );
 

@@ -47,7 +47,8 @@
 #               again: ending the old document's Node, a file watch of its
 #               open, leaves the renderer up
 #   imported    window 1's preload imports a module of the app's, which reads
-#               its import.meta: Node answers both, not the page's loader
+#               its import.meta and imports electron's names: Node answers
+#               all three, not the page's loader
 set -u
 
 SCRIPTS="$(cd "$(dirname "$0")" && pwd)"
@@ -279,7 +280,8 @@ print("measured: %d %d %d %d %d %d %d %d %d" % (
                "require": "undefined"},
     control is not None,
     reloaded is not None and reloaded == preload_1,
-    imported == "file://%s/module.mjs" % app_dir), flush=True)
+    imported == {"here": "file://%s/module.mjs" % app_dir,
+                 "names": "object object"}), flush=True)
 PY
 
 MEASURED="$(sed -n 's/^measured: //p' "$APP_LOG")"

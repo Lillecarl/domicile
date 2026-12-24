@@ -63,6 +63,13 @@ constexpr char kNodeInit[] = R"JS(
     if (electronIds.has(request)) return electron;
     return Reflect.apply(load, this, [request, parent, isMain]);
   };
+  // Node's module loader answers an import of them with this one, whose names
+  // it exports (fix_expose_the_built-in_electron_module_via_the_esm_loader).
+  const electronModule = new Module('electron', null);
+  electronModule.filename = 'electron';
+  electronModule.loaded = true;
+  electronModule.exports = electron;
+  Module._cache.electron = electronModule;
 
   // A preload keeps process, global and Buffer after the page's world loses
   // them, as Electron wraps every module (Electron's

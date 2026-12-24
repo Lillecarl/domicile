@@ -1,0 +1,110 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 00:00:00 +0000
+Subject: [PATCH] domicile: a frame for a display that is off is acked at once
+
+viz acks a frame as its display next draws. A display that has gone invisible
+draws nothing, so a page's frame that arrived just after was never acked. The
+page then draws nothing more, so its next tree never activates, and its main
+thread waits on that tree's commit. Hiding the page, which would free it, is
+a message to that same main thread.
+
+A display that is invisible holds no frame's ack back now, and one going
+invisible sends those it held.
+
+InvisibleDisplayAckTest covers it.
+---
+ components/viz/service/display/display.cc                |  6 ++++++
+ components/viz/service/display/display_damage_tracker.cc | 13 +++++++++++--
+ components/viz/service/display/display_damage_tracker.h  |  6 ++++++
+ 3 files changed, 23 insertions(+), 2 deletions(-)
+
+diff --git a/components/viz/service/display/display.cc b/components/viz/service/display/display.cc
+index 3565da8..5558941 100644
+--- a/components/viz/service/display/display.cc
++++ b/components/viz/service/display/display.cc
+@@ -352,6 +352,8 @@ void Display::Initialize(DisplayClient* client,
+ 
+   damage_tracker_ = std::make_unique<DisplayDamageTracker>(surface_manager_,
+                                                            aggregator_.get());
++  damage_tracker_->SetDisplayVisible(visibility_ !=
++                                     mojom::DisplayVisibility::kInvisible);
+   occlusion_culler_ = std::make_unique<OcclusionCuller>(
+       overlay_processor_.get(), resource_provider_.get(),
+       settings_.occlusion_culler_settings);
+@@ -407,6 +409,10 @@ void Display::SetVisible(mojom::DisplayVisibility visibility) {
+     scheduler_->SetVisible(visibility_ == mojom::DisplayVisibility::kVisible);
+   }
+ 
++  if (damage_tracker_) {
++    damage_tracker_->SetDisplayVisible(has_buffers);
++  }
++
+   if (had_buffers != has_buffers) {
+     // This may schedule tasks to e.g. destroy buffers when back buffers are
+     // released, as in SkiaRenderer::DidChangeHasBackBuffers()
+diff --git a/components/viz/service/display/display_damage_tracker.cc b/components/viz/service/display/display_damage_tracker.cc
+index 12c03f0..61a4b37 100644
+--- a/components/viz/service/display/display_damage_tracker.cc
++++ b/components/viz/service/display/display_damage_tracker.cc
+@@ -296,8 +296,9 @@ bool DisplayDamageTracker::OnSurfaceDamaged(
+ 
+     if (surface_id == root_surface_id_)
+       display_damaged = true;
+-    if (display_damaged)
++    if (display_damaged && display_visible_) {
+       surfaces_to_ack_on_next_draw_.push_back(surface_id);
++    }
+   }
+ 
+   if (surface_id == root_surface_id_)
+@@ -306,7 +307,8 @@ bool DisplayDamageTracker::OnSurfaceDamaged(
+   ProcessSurfaceDamage(surface_id, ack, display_damaged, handle_interaction,
+                        latency_info);
+ 
+-  return display_damaged;
++  // The caller acks a frame that no display is going to draw.
++  return display_damaged && display_visible_;
+ }
+ 
+ bool DisplayDamageTracker::CheckBeginFrameSourceId(uint64_t source_id) {
+@@ -343,6 +345,13 @@ void DisplayDamageTracker::UpdateRootFrameMissing() {
+   SetRootFrameMissing(!surface || !surface->HasActiveFrame());
+ }
+ 
++void DisplayDamageTracker::SetDisplayVisible(bool visible) {
++  display_visible_ = visible;
++  if (!display_visible_) {
++    RunDrawCallbacks();
++  }
++}
++
+ void DisplayDamageTracker::RunDrawCallbacks() {
+   for (const auto& surface_id : surfaces_to_ack_on_next_draw_) {
+     Surface* surface = surface_manager_->GetSurfaceForId(surface_id);
+diff --git a/components/viz/service/display/display_damage_tracker.h b/components/viz/service/display/display_damage_tracker.h
+index 1ce8df5..c240e1a 100644
+--- a/components/viz/service/display/display_damage_tracker.h
++++ b/components/viz/service/display/display_damage_tracker.h
+@@ -62,6 +62,11 @@ class VIZ_SERVICE_EXPORT DisplayDamageTracker : public SurfaceObserver {
+   // Mark root surface as damaged.
+   void SetRootSurfaceDamaged();
+ 
++  // Whether the display draws. One that does not holds no frame's ack back for
++  // its next draw: a client that is not acked draws nothing more, and its main
++  // thread can be waiting for that draw to hear that it is hidden.
++  void SetDisplayVisible(bool visible);
++
+   // Send Surface Acks to damaged surfaces after draw.
+   void RunDrawCallbacks();
+ 
+@@ -153,6 +158,7 @@ class VIZ_SERVICE_EXPORT DisplayDamageTracker : public SurfaceObserver {
+ 
+   std::optional<uint64_t> begin_frame_source_id_;
+   bool root_frame_missing_ = true;
++  bool display_visible_ = true;
+ 
+   bool expecting_root_surface_damage_because_of_resize_ = false;
+ 
+-- 
+2.43.0

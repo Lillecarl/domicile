@@ -52,6 +52,7 @@ source_set("unit_tests") {
 
   sources = [
     "hidden_from_captures_unittest.cc",
+    "invisible_display_ack_unittest.cc",
     "shader_effects_unittest.cc",
   ]
 
@@ -62,9 +63,13 @@ source_set("unit_tests") {
     "//base/test:test_support",
     "//cc/paint",
     "//components/viz/common",
+    "//components/viz/service",
+    "//components/viz/test:test_support",
+    "//gpu/command_buffer/service",
     "//mojo/public/cpp/test_support:test_utils",
     "//services/viz/public/mojom",
     "//skia",
+    "//testing/gmock",
     "//testing/gtest",
     "//ui/gfx/geometry",
     "//ui/gfx/geometry:geometry_skia",

@@ -150,6 +150,9 @@ impl SelectionHandler for DomicileCompositor {
             .map(|offered| read_as(&offered.mime_types()))
             .unwrap_or_default();
         if target == SelectionTarget::Clipboard {
+            if source.is_some() && self.selections.copying[at(Clipboard::Copy)].is_empty() {
+                self.the_clipboard_moved_on();
+            }
             let offered = source
                 .as_ref()
                 .map(SelectionSource::mime_types)
@@ -443,6 +446,13 @@ impl DomicileCompositor {
                     .as_deref()
                     .unwrap_or(&Contents::default()),
             );
+        }
+    }
+
+    /// Tell the history a copy it does not keep is on the clipboard.
+    fn the_clipboard_moved_on(&mut self) {
+        if self.selections.history.moves_on() {
+            self.tell_the_chromes_the_clipboard();
         }
     }
 

@@ -102,6 +102,7 @@ fn a_copy_too_big_to_keep_is_refused_and_evicts_nothing() {
     history.record(Contents::text("x".repeat(LONGEST_COPY + 1)));
 
     assert_eq!(previews(&history), vec!["small"]);
+    assert_eq!(current(&history), vec![false]);
 }
 
 /// The shell opens the address on the clipboard from its preview, and one to
@@ -519,4 +520,18 @@ fn copying_the_newest_row_again_after_a_clear_makes_it_current() {
     history.remove(history.entries()[0].id);
     history.restore(address);
     assert_eq!(current(&history), vec![true]);
+}
+
+/// After a copy that is not kept, removing the newest row must not empty the
+/// clipboard of that copy.
+#[test]
+fn a_row_under_a_copy_that_is_not_kept_is_an_earlier_one() {
+    let mut history = History::default();
+    history.record(Contents::text("address"));
+    let address = history.entries()[0].id;
+
+    assert!(history.moves_on());
+    assert!(!history.moves_on());
+    assert_eq!(current(&history), vec![false]);
+    assert_eq!(history.remove(address), Some(Removed::Earlier));
 }

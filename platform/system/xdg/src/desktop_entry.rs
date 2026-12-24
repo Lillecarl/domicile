@@ -12,6 +12,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::desk_terminal::wrapped;
+use crate::opening::DESKTOP;
 
 /// The group keys are read from.
 const GROUP: &str = "[Desktop Entry]";
@@ -54,7 +55,8 @@ pub struct DesktopEntry {
     /// `Path`: the folder it starts in. An application started anywhere else
     /// may not find its files, as many games and Wine programs don't.
     pub folder: Option<String>,
-    /// `NoDisplay`: not to be listed, though it still opens files.
+    /// Not to be listed, though it still opens files: `NoDisplay`, or an
+    /// `OnlyShowIn` or `NotShowIn` that leaves this desktop out.
     pub no_display: bool,
 }
 
@@ -77,6 +79,9 @@ impl DesktopEntry {
                 })
                 .unwrap_or_default()
         };
+        let left_out = (keys.contains_key("OnlyShowIn")
+            && !list("OnlyShowIn").iter().any(|desktop| desktop == DESKTOP))
+            || list("NotShowIn").iter().any(|desktop| desktop == DESKTOP);
         if keys.get("Type") != Some(&"Application") || flag("Hidden") {
             return None;
         }
@@ -93,7 +98,7 @@ impl DesktopEntry {
             mime_types: list("MimeType"),
             terminal: flag("Terminal"),
             folder: text("Path"),
-            no_display: flag("NoDisplay"),
+            no_display: flag("NoDisplay") || left_out,
         })
     }
 

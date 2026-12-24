@@ -81,10 +81,16 @@ fn an_empty_name_or_start_url_is_as_good_as_none() {
 
 #[test]
 fn an_app_without_a_start_url_starts_on_the_page_that_linked_it() {
-    assert_eq!(
-        web_app(r#"{ "name": "Music" }"#, MANIFEST, PAGE).map(|app| app.start_url),
-        Ok(PAGE.to_string())
-    );
+    for manifest in [
+        r#"{ "name": "Music" }"#,
+        r#"{ "name": "Music", "start_url": "" }"#,
+    ] {
+        assert_eq!(
+            web_app(manifest, MANIFEST, PAGE).map(|app| app.start_url),
+            Ok(PAGE.to_string()),
+            "{manifest}"
+        );
+    }
 }
 
 #[test]

@@ -231,3 +231,50 @@ fn the_written_value_stays_under_an_override() {
         Value::Null
     );
 }
+
+/// The path of the first display's scale in the first display profile.
+fn first_scale() -> Vec<ConfigKey> {
+    let name = |key: &str| ConfigKey::Name(key.to_string());
+    vec![
+        name("output"),
+        name("profiles"),
+        ConfigKey::Index(0),
+        name("displays"),
+        ConfigKey::Index(0),
+        name("scale"),
+    ]
+}
+
+/// A config of display profiles, one for each of `connectors`.
+fn docked(connectors: &[&str]) -> String {
+    let profiles: Vec<Value> = connectors
+        .iter()
+        .map(|connector| {
+            json!({
+                "name": connector,
+                "displays": [{ "display": connector }],
+            })
+        })
+        .collect();
+    json!({ "output": { "profiles": profiles } }).to_string()
+}
+
+#[test]
+fn a_change_in_a_list_does_not_move_to_the_entry_that_took_its_place() {
+    let mut store = store(&docked(&["DP-1"]));
+    store.set_override(first_scale(), json!(1.5)).unwrap();
+    store
+        .reload_from_str(&docked(&["HDMI-A-1", "DP-1"]))
+        .unwrap();
+    assert!(store.overrides().is_empty(), "{:?}", store.overrides());
+}
+
+#[test]
+fn a_change_in_a_list_stays_on_an_entry_the_reload_left_alone() {
+    let mut store = store(&docked(&["DP-1"]));
+    store.set_override(first_scale(), json!(1.5)).unwrap();
+    store
+        .reload_from_str(&docked(&["DP-1", "HDMI-A-1"]))
+        .unwrap();
+    assert_eq!(store.overrides().len(), 1);
+}

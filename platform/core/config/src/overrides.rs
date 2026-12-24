@@ -30,6 +30,15 @@ pub(crate) fn value_at<'a>(written: &'a Value, path: &[ConfigKey]) -> Option<&'a
     })
 }
 
+/// The entry of the outermost list that `path` steps into, or `None` where it
+/// steps into none. An index alone does not say which entry is meant once the
+/// list changes.
+pub(crate) fn entry_of<'a>(written: &'a Value, path: &[ConfigKey]) -> Option<&'a Value> {
+    path.iter()
+        .position(|key| matches!(key, ConfigKey::Index(_)))
+        .and_then(|index| value_at(written, &path[..=index]))
+}
+
 /// Whether `path` reaches no further than one past the end of each list it
 /// steps into in `config`, so a change can add to a list but not pad it.
 /// Says which step goes too far.

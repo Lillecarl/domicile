@@ -539,6 +539,8 @@ Special thanks to: [ploug](https://github.com/ploug), [mecattaf](https://github.
 - A phone tethered over USB shows as connected in the bar.
 - The wheel over the volume or brightness icon moves it one step a notch, and a touchpad moves it as far as you scroll.
 - Apps that offer only a menu, such as some VPN clients, open it from the tray menu.
+- The launcher finds a file again after an editor saves it.
+- After you copy a file, the clipboard history no longer marks the copy before it as the current one.
 
 ## 1.3.0
 

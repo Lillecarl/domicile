@@ -60,3 +60,14 @@ fn an_origin_is_the_scheme_and_host() {
         })
     );
 }
+
+#[test]
+fn a_dot_at_the_root_is_the_root() {
+    for reference in [".", "..", "./", "../"] {
+        assert_eq!(
+            resolved("https://music.example/manifest.json", reference),
+            Ok("https://music.example/".to_string()),
+            "{reference}"
+        );
+    }
+}

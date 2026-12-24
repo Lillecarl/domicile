@@ -23,7 +23,8 @@ pub enum Change {
 /// Paths that `omitted` matches, or that sit under one it matches, are
 /// skipped (see [`crate::home_walk`]).
 ///
-/// A paired rename yields `Vanished` then `Appeared`. Callers must apply them
+/// A paired rename yields `Vanished` then `Appeared`, each only for a side
+/// that is not skipped. Callers must apply them
 /// in order, or a file renamed onto itself would end up removed.
 pub fn changes(event: &Event, home: &Path, omitted: &impl Fn(&str) -> bool) -> Vec<Change> {
     match event.kind {
@@ -35,12 +36,12 @@ pub fn changes(event: &Event, home: &Path, omitted: &impl Fn(&str) -> bool) -> V
             .collect(),
         // A paired rename: old path, then new path.
         EventKind::Modify(ModifyKind::Name(RenameMode::Both)) => {
-            let mut named = offerable(&event.paths, home, omitted);
-            named
-                .next()
+            // By position, before the omitted ones are dropped: a save that
+            // renames a hidden file over another names only the new one.
+            let (old, new) = event.paths.split_at(event.paths.len().min(1));
+            offerable(old, home, omitted)
                 .map(Change::Vanished)
-                .into_iter()
-                .chain(named.next().map(Change::Appeared))
+                .chain(offerable(new, home, omitted).map(Change::Appeared))
                 .collect()
         }
         // Unpaired halves, such as a `mv` out of the watched home.

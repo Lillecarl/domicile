@@ -155,7 +155,8 @@ lays each change over the config until the desktop restarts.
 - A change says "Changed from your config" on its row, with **Reset**. The
   page's note counts its changes, with **Reset all**.
 - A change ends when the desktop stops, when it is reset, or when the file
-  changes what it has at that setting. The file always wins.
+  changes what it has at that setting, or the monitor or other list entry it is in.
+  The file always wins.
 - A change the config would refuse is refused, with the compositor's reason.
   If the file's next version and the changes no longer make a valid config,
   every change ends.

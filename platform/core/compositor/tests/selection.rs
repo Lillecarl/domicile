@@ -407,3 +407,31 @@ fn finished(mut child: Child, patience: Duration) -> Finished {
         stderr,
     }
 }
+
+/// A copy with no text or image in it, such as a file, is not a row, and the
+/// row before it is no longer what is on the clipboard.
+#[test]
+fn a_copy_that_is_no_row_leaves_none_current() {
+    let compositor = Compositor::started_with(ONE_DISPLAY);
+    let mut chrome = compositor.chrome();
+    let mut client = Raw::connected(&compositor);
+    client.copy("text/plain;charset=utf-8");
+    client
+        .paste()
+        .write_all(b"earlier")
+        .expect("the first copy is handed over");
+    let mut current = |now: bool| {
+        chrome.wait_for(|message| {
+            matches!(message, HostMessage::Clipboard { entries }
+                if entries.first().is_some_and(
+                    |entry| entry.preview == "earlier" && entry.current == now))
+        })
+    };
+    current(true).expect("the first copy is on the clipboard");
+
+    let replaced = client.heard("copy replaced");
+    client.copy("application/x-a-file");
+    client.waits_for("copy replaced", replaced + 1);
+
+    current(false).expect("the row is told to be an earlier copy");
+}

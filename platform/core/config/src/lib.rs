@@ -1975,8 +1975,9 @@ impl ConfigStore {
     }
 
     /// Takes up a reloaded file. A temporary change whose setting the file
-    /// changed ends, as does one past the end of a list the file shortened,
-    /// and every one when together they no longer make a valid config.
+    /// changed ends, as does one inside a list's entry that is no longer the
+    /// same, one past the end of a list the file shortened, and every one
+    /// when together they no longer make a valid config.
     fn apply(&mut self, result: Result<Written, ConfigError>) -> Result<(), ConfigError> {
         match result {
             Ok(written) => {
@@ -1986,12 +1987,14 @@ impl ConfigStore {
                 let kept = self.overrides.iter().fold(Vec::new(), |mut kept, change| {
                     let alike = overrides::value_at(&self.written, &change.path)
                         == overrides::value_at(&written.value, &change.path);
+                    let same_entry = overrides::entry_of(&self.written, &change.path)
+                        == overrides::entry_of(&written.value, &change.path);
                     let reached = overrides::within_reach(
                         &overrides::overridden(&written.value, &kept),
                         &change.path,
                     )
                     .is_ok();
-                    if alike && reached {
+                    if alike && same_entry && reached {
                         kept.push(change.clone());
                     }
                     kept

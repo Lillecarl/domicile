@@ -102,6 +102,6 @@ fn without_dots(path: &str) -> String {
         }
     }
     // A path ending in a dot segment names a directory.
-    let directory = matches!(segments.last(), Some(&".") | Some(&".."));
+    let directory = !kept.is_empty() && matches!(segments.last(), Some(&".") | Some(&".."));
     format!("/{}{}", kept.join("/"), if directory { "/" } else { "" })
 }

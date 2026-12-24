@@ -339,3 +339,13 @@ fn symlinks_to_entries_and_to_directories_of_them_are_followed() {
         ]
     );
 }
+
+#[test]
+fn an_entry_for_another_desktop_is_not_displayed() {
+    let displayed = |line: &str| !parsed(&format!("{}{line}\n", entry("A", "a"))).no_display;
+
+    assert!(!displayed("OnlyShowIn=GNOME;KDE;"));
+    assert!(displayed("OnlyShowIn=GNOME;domicile;"));
+    assert!(!displayed("NotShowIn=domicile;"));
+    assert!(displayed("NotShowIn=KDE;"));
+}

@@ -132,3 +132,24 @@ fn read(event: &Event) -> Vec<Change> {
 fn under(path: &str) -> PathBuf {
     Path::new(HOME).join(path)
 }
+
+#[test]
+fn a_file_renamed_from_a_skipped_name_appears_and_to_one_vanishes() {
+    // How an editor saves: it writes a hidden file, then renames it over the
+    // one being saved.
+    let hidden = |path: &str| path.starts_with('.');
+    let renamed = |from: &str, to: &str| {
+        Event::new(EventKind::Modify(ModifyKind::Name(RenameMode::Both)))
+            .add_path(under(from))
+            .add_path(under(to))
+    };
+
+    assert_eq!(
+        changes(&renamed(".draft.tmp", "plan.org"), Path::new(HOME), &hidden),
+        vec![Change::Appeared("plan.org".to_string())]
+    );
+    assert_eq!(
+        changes(&renamed("plan.org", ".plan.org"), Path::new(HOME), &hidden),
+        vec![Change::Vanished("plan.org".to_string())]
+    );
+}

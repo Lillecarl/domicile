@@ -295,11 +295,16 @@ impl History {
     /// a drag, so a repeat of the newest entry returns `false`.
     pub fn record(&mut self, contents: Contents) -> bool {
         if contents.is_empty() || contents.too_big() {
-            // It is on the clipboard all the same, so no entry is.
-            !std::mem::replace(&mut self.cleared, true) && !self.entries.is_empty()
+            self.moves_on()
         } else {
             self.remember(contents)
         }
+    }
+
+    /// Notes that the clipboard now holds something this does not keep, such as
+    /// a file, so no entry is current. Returns whether that changed the list.
+    pub fn moves_on(&mut self) -> bool {
+        !std::mem::replace(&mut self.cleared, true) && !self.entries.is_empty()
     }
 
     /// Every entry, as sent to a chrome.

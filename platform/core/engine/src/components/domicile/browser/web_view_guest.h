@@ -1401,6 +1401,9 @@ class WebViewGuest : public mojom::WebViewGuest,
   // Reads the page's description once its head is parsed. See
   // DescriptionChanged in the mojom.
   void DOMContentLoaded(content::RenderFrameHost* render_frame_host) override;
+  void DidStopLoading() override;
+  void PrimaryMainFrameRenderProcessGone(
+      base::TerminationStatus status) override;
 
   // Reads the page's description again: a single-page app changes it with the
   // title.

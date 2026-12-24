@@ -3256,6 +3256,18 @@ void WebViewGuest::DOMContentLoaded(
   }
 }
 
+void WebViewGuest::DidStopLoading() {
+  // The load was stopped, or never reached the form's page.
+  if (!login_page_frame_.is_bound()) {
+    AnswerLogin(nullptr);
+  }
+}
+
+void WebViewGuest::PrimaryMainFrameRenderProcessGone(
+    base::TerminationStatus status) {
+  AnswerLogin(nullptr);
+}
+
 void WebViewGuest::TitleWasSetForMainFrame(
     content::RenderFrameHost* render_frame_host) {
   if (render_frame_host == guest_contents_->GetPrimaryMainFrame()) {

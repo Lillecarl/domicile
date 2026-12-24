@@ -4,6 +4,7 @@
 #ifndef CHROME_BROWSER_DOMICILE_DOMICILE_ELECTRON_PAGE_H_
 #define CHROME_BROWSER_DOMICILE_DOMICILE_ELECTRON_PAGE_H_
 
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -20,7 +21,6 @@
 #include "content/public/browser/weak_document_ptr.h"
 #include "content/public/browser/web_contents_observer.h"
 #include "content/public/browser/web_contents_user_data.h"
-#include "mojo/public/cpp/bindings/associated_receiver.h"
 #include "mojo/public/cpp/bindings/associated_remote.h"
 #include "ui/gfx/geometry/point.h"
 #include "ui/gfx/geometry/rect.h"
@@ -61,8 +61,7 @@ class WebViewGuest;
 // components/domicile/renderer/electron_preload.h.
 class ElectronPage final : public content::WebContentsObserver,
                            public content::WebContentsUserData<ElectronPage>,
-                           public content::DownloadManager::Observer,
-                           public mojom::ElectronFrameHost {
+                           public content::DownloadManager::Observer {
  public:
   ElectronPage(const ElectronPage&) = delete;
   ElectronPage& operator=(const ElectronPage&) = delete;
@@ -254,26 +253,9 @@ class ElectronPage final : public content::WebContentsObserver,
                          download::DownloadItem* item) override;
   void ManagerGoingDown(content::DownloadManager* manager) override;
 
-  // mojom::ElectronFrameHost:
-  void Send(const std::string& channel, const std::string& args_json) override;
-  void Invoke(const std::string& channel,
-              const std::string& args_json,
-              InvokeCallback callback) override;
-  void SendSync(const std::string& channel,
-                const std::string& args_json,
-                SendSyncCallback callback) override;
-  void Post(const std::string& channel,
-            const std::string& message_json,
-            const std::vector<std::string>& ports) override;
-  void PostToPort(const std::string& port,
-                  const std::string& data_json) override;
-  void PortClosed(const std::string& port) override;
-  void PreloadFailed(const std::string& name,
-                     const std::string& message,
-                     const std::string& stack) override;
-
  private:
   friend class content::WebContentsUserData<ElectronPage>;
+  class Document;
 
   ElectronPage(content::WebContents* contents,
                std::string preload,
@@ -303,6 +285,23 @@ class ElectronPage final : public content::WebContentsObserver,
   // does not.
   bool IsPort(const std::string& port);
 
+  // What a document sends the app, from its Document.
+  void Send(const std::string& channel, const std::string& args_json);
+  void Invoke(const std::string& channel,
+              const std::string& args_json,
+              mojom::ElectronFrameHost::InvokeCallback callback);
+  void SendSync(const std::string& channel,
+                const std::string& args_json,
+                mojom::ElectronFrameHost::SendSyncCallback callback);
+  void Post(const std::string& channel,
+            const std::string& message_json,
+            const std::vector<std::string>& ports);
+  void PostToPort(const std::string& port, const std::string& data_json);
+  void PortClosed(const std::string& port);
+  void PreloadFailed(const std::string& name,
+                     const std::string& message,
+                     const std::string& stack);
+
   // Whether a document has a preload, or Node, and so hears IPC.
   bool HasPreload() const;
 
@@ -327,7 +326,10 @@ class ElectronPage final : public content::WebContentsObserver,
   // The document that last committed, or is about to: its preload, IPC and
   // the app's scripts.
   mojo::AssociatedRemote<mojom::ElectronFrame> frame_;
-  mojo::AssociatedReceiver<mojom::ElectronFrameHost> receiver_{this};
+  // Null for a document the preload does not run in.
+  std::unique_ptr<Document> document_;
+  // The document it replaced, until that one's renderer lets go of it.
+  std::unique_ptr<Document> leaving_;
   // The size last told to the app, so a resize that changes nothing says
   // nothing.
   // Sends the page's view size to the app if it changed. `heard` names what

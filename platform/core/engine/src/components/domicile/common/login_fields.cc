@@ -39,7 +39,10 @@ std::optional<LoginFields> FindLoginFields(
   }
   std::optional<size_t> username;
   for (size_t i = 0; i < fields.size(); ++i) {
-    if (!fields[i].password && Order(fields[i]) < Order(fields[*password]) &&
+    const bool together = !fields[*password].form.has_value() ||
+                          fields[i].form == fields[*password].form;
+    if (!fields[i].password && together &&
+        Order(fields[i]) < Order(fields[*password]) &&
         (!username.has_value() ||
          Order(fields[i]) > Order(fields[*username]))) {
       username = i;

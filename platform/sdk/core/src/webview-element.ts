@@ -1318,7 +1318,7 @@ declare global {
     /**
      * The login form in the page's focused frame, or its main one with none
      * focused: the focused password field, else the topmost, and the nearest
-     * field above it, or a focused field on its own. Resolves `null` when it
+     * field above it in its form, or a focused field on its own. Resolves `null` when it
      * shows none, or is another site's frame with no https address. Rejects with an `InvalidStateError` before the view has a
      * page.
      */

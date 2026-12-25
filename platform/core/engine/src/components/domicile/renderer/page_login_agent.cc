@@ -3,6 +3,7 @@
 
 #include "components/domicile/renderer/page_login_agent.h"
 
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -22,6 +23,7 @@
 #include "third_party/blink/public/platform/web_string.h"
 #include "third_party/blink/public/web/web_document.h"
 #include "third_party/blink/public/web/web_element.h"
+#include "third_party/blink/public/web/web_form_element.h"
 #include "third_party/blink/public/web/web_input_element.h"
 #include "third_party/blink/public/web/web_local_frame.h"
 #include "third_party/blink/public/web/web_script_execution_callback.h"
@@ -51,14 +53,22 @@ std::optional<LoginInputs> FindInputs(content::RenderFrame& frame) {
         input.IsReadOnly() || !input.IsFocusable()) {
       continue;
     }
+    // A page's search box is no part of its login.
+    if (input.FormControlType() ==
+        blink::mojom::FormControlType::kInputSearch) {
+      continue;
+    }
     const gfx::Rect bounds = input.BoundsInWidget();
     if (bounds.IsEmpty()) {
       continue;
     }
+    const blink::WebFormElement form = input.Form();
     inputs.push_back(input);
     fields.push_back({
         .x = bounds.x(),
         .y = bounds.y(),
+        .form = form.IsNull() ? std::nullopt
+                              : std::make_optional(form.GetDomNodeId()),
         .password = input.FormControlType() ==
                     blink::mojom::FormControlType::kInputPassword,
         .focused = document.FocusedElement() == input,

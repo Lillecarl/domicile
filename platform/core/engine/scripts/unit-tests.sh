@@ -70,11 +70,11 @@ FILTER='PinchMetadataTest.*:ScrollMetadataTest.*:FrameSinkBrokerTest.*:WindowDif
 # ElectronLineSocket 4, WaitingBytes 1, LostBus 1, FaviconBitmap 2,
 # MessageBoxes 5, PacedReport 4, OtherThreadsAreExiting 3, DebugPipeRules 23,
 # CssSelectors 14, PageElements 10, NewestSender 3, PageTargets 4,
-# ShellContentSecurityPolicy 5, EngineFlags 7, LoginFields 5, LoginPage 4,
+# ShellContentSecurityPolicy 5, EngineFlags 7, LoginFields 7, LoginPage 4,
 # HistoryImport 4, FileAccessAsks 3, DeskDownloads 3, PointerButtons 4,
 # DeskScroll 4, InvisibleDisplayAck 4.
 #
-# 1762, and it was 1743 — cases for the engine fixes of 1.4.0. The counts above
+# 1764, and it was 1743 — cases for the engine fixes of 1.4.0. The counts above
 # add up to 7 more, which the floor never took in. Before that
 # 1743, and it was 1739 — one pinch for a whole Meta+scroll is the DeskScroll
 # suite. Before that
@@ -545,7 +545,7 @@ FILTER='PinchMetadataTest.*:ScrollMetadataTest.*:FrameSinkBrokerTest.*:WindowDif
 # so the floor sat 12 below the truth and a whole suite could have stopped
 # linking with room to spare. That is the failure this exists to catch, so the
 # number is the real one.
-FLOOR=1762
+FLOOR=1764
 
 # From inside the out directory, because this is a component build and the
 # binary loads its own .so files from beside it.

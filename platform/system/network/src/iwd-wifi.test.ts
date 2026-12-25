@@ -297,6 +297,33 @@ describe("watchIwdWifi", () => {
     );
   });
 
+  it("reads a connection that has received nothing yet", async () => {
+    const replies = recorded(true);
+    replies.set(
+      `${DEVICE} GetDiagnostics`,
+      Ok({ body: [{ Frequency: v("u", 5180) }], signature: "a{sv}" }),
+    );
+    const bus = iwdBus(replies);
+    const seen = reports<Option<Wifi>>();
+
+    watchIwdWifi(bus.domicile, seen.on);
+
+    expect(await seen.next()).toStrictEqual(
+      Ok(
+        Some({
+          ...CONNECTED,
+          connection: {
+            bitrate: undefined,
+            frequency: 5180,
+            ip: undefined,
+            ssid: "Home",
+            strength: 44 / 60,
+          },
+        }),
+      ),
+    );
+  });
+
   it("leaves out a network iwd ordered after it listed its objects", async () => {
     const replies = recorded(true);
     replies.set(

@@ -30,4 +30,14 @@ describe("fileRow", () => {
       path: "Notes/2026",
     });
   });
+
+  it("names the root and home, which have no segment", () => {
+    expect(fileRow("/")).toStrictEqual({
+      directory: undefined,
+      isDirectory: true,
+      name: "/",
+      path: "/",
+    });
+    expect(fileRow("").name).toBe("~");
+  });
 });

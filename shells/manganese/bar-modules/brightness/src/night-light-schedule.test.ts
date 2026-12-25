@@ -47,6 +47,15 @@ describe("strengthAt", () => {
     expect(strength("2026-11-11T15:00Z")).toBe(0);
   });
 
+  it("stays warm past midnight in Samoa, a day ahead of its longitude", () => {
+    // Samoa's clock is 13 hours ahead of the UTC one tests run on, which 15
+    // degrees an hour make up for.
+    const sun = Schedule.Sun([-13.8, -171.8 - 13 * 15], LATE);
+    const now = at("2026-11-11T02:00");
+
+    expect(strengthAt(now, nightsAround(now, sun))).toBe(1);
+  });
+
   it("keeps to the hours without a sunset", () => {
     const sun = Schedule.Sun(TROMSO, LATE);
     const strength = (text: string) =>

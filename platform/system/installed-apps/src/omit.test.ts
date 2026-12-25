@@ -24,6 +24,15 @@ describe("omitting", () => {
     expect(omits("kde-c.desktop")).toBe(false);
   });
 
+  it("reads `[!…]` as any character outside the set, and `^` as itself", () => {
+    const omits = omitting(["[!f]oo.desktop", "[^x]"]);
+
+    expect(omits("boo.desktop")).toBe(true);
+    expect(omits("foo.desktop")).toBe(false);
+    expect(omits("^")).toBe(true);
+    expect(omits("a")).toBe(false);
+  });
+
   it("refuses a pattern with an unclosed class", () => {
     expect(() => omitting(["[ab"])).toThrow("`[ab` is not a glob");
   });

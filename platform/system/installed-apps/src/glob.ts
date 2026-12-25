@@ -2,7 +2,7 @@
 
 /**
  * `pattern` as an anchored regular expression: `*` matches any run, `?` one
- * character and `[…]` one of a set. Throws on a pattern that is not a glob.
+ * character, `[…]` one of a set and `[!…]` one outside it. Throws on a pattern that is not a glob.
  */
 export const globOf = (pattern: string): RegExp => {
   const parts = pattern.match(/\[[^\]]*\]|\*|\?|\[|[^*?[]+/g) ?? [];
@@ -22,12 +22,22 @@ export const globOf = (pattern: string): RegExp => {
             );
           }
           default: {
-            // A `[…]` set reads the same as a regular expression's.
-            return part.startsWith("[") ? part : RegExp.escape(part);
+            return part.startsWith("[") ? setOf(part) : RegExp.escape(part);
           }
         }
       })
       .join("")}$`,
     "s",
   );
+};
+
+/** A glob's `[…]` as a regular expression's, which negates with `^`. */
+const setOf = (part: string): string => {
+  if (part.startsWith("[!")) {
+    return `[^${part.slice(2)}`;
+  } else if (part.startsWith("[^")) {
+    return `[\\^${part.slice(2)}`;
+  } else {
+    return part;
+  }
 };

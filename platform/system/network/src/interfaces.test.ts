@@ -103,7 +103,7 @@ describe(readInterfaces, () => {
 
   it("takes a port whose driver doesn't say as up, such as a phone's", async () => {
     const { domicile: system } = fakeSysfs({
-      usb0: { ...ETHERNET, operstate: "unknown\n" },
+      usb0: { ...ETHERNET, carrier: "1\n", operstate: "unknown\n" },
     });
 
     const [phone] = okOf(await readInterfaces(system));
@@ -134,6 +134,19 @@ describe(readInterfaces, () => {
     expect(
       okOf(await readInterfaces(system)).map(({ name }) => name),
     ).toStrictEqual(["wlan0"]);
+  });
+
+  it("reads the carrier of a driver that never sets its state", async () => {
+    const tethered = { ...ETHERNET, operstate: "unknown\n" };
+    const { domicile: system } = fakeSysfs({
+      usb0: { ...tethered, carrier: "1\n" },
+      usb1: { ...tethered, carrier: "0\n" },
+    });
+
+    expect(okOf(await readInterfaces(system)).map(({ up }) => up)).toEqual([
+      true,
+      false,
+    ]);
   });
 
   it("fails when the kernel cannot be read", async () => {

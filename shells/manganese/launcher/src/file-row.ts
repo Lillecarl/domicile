@@ -11,7 +11,7 @@ export type FileRow = {
   /** The parent directory, or `undefined` at the top of home. */
   directory: string | undefined;
   isDirectory: boolean;
-  /** The last segment. */
+  /** The last segment, `/` for the root and `~` for home. */
   name: string;
   /** The path without the trailing slash, for opening. */
   path: string;
@@ -19,12 +19,26 @@ export type FileRow = {
 
 export const fileRow = (found: string): FileRow => {
   const isDirectory = found.endsWith("/");
-  const path = isDirectory ? found.slice(0, -1) : found;
+  const path = isDirectory && found !== "/" ? found.slice(0, -1) : found;
   const cut = path.lastIndexOf("/");
   return {
-    directory: cut === -1 ? undefined : path.slice(0, cut),
+    directory: cut === -1 || path === "/" ? undefined : path.slice(0, cut),
     isDirectory,
-    name: path.slice(cut + 1),
+    name: nameOf(path, cut),
     path,
   };
+};
+
+const nameOf = (path: string, cut: number): string => {
+  switch (path) {
+    case "": {
+      return "~";
+    }
+    case "/": {
+      return "/";
+    }
+    default: {
+      return path.slice(cut + 1);
+    }
+  }
 };

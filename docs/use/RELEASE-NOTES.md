@@ -536,6 +536,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 
 Special thanks to: [ploug](https://github.com/ploug), [mecattaf](https://github.com/mecattaf), [Lillecarl](https://github.com/Lillecarl) & [yanbab](https://github.com/yanbab)
 - Clicks work while the theme changes. They used to do nothing until the change finished, about a second and a half.
+- A phone tethered over USB shows as connected in the bar.
 
 ## 1.3.0
 

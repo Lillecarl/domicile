@@ -171,12 +171,7 @@ const hardwareOf = async (
   const at = `${NET}/${name}`;
   const wireless = await exists(domicile, `${at}/wireless`);
   const address = await line(domicile, `${at}/address`);
-  const state = await line(domicile, `${at}/operstate`);
-  // A driver that never sets the state, such as a tethered phone's, leaves it
-  // `unknown` while running. A port turned off reads `down`.
-  const up = state.map(
-    (operstate) => operstate === "up" || operstate === "unknown",
-  );
+  const up = await linkedOf(domicile, at);
   const speed =
     up.unwrapOr(false) && !wireless.unwrapOr(true)
       ? await speedOf(domicile, at)
@@ -193,6 +188,22 @@ const hardwareOf = async (
     ),
   );
 };
+
+/**
+ * Whether the interface can be used. A driver that never sets its state, as
+ * many USB ones don't, reads `unknown`: then its carrier tells.
+ */
+const linkedOf = async (
+  domicile: InterfaceDesktop,
+  at: string,
+): Promise<Result<boolean, SystemError>> =>
+  (await line(domicile, `${at}/operstate`)).match({
+    Err: (error) => Promise.resolve(Err(error)),
+    Ok: async (state) =>
+      state === "unknown"
+        ? (await line(domicile, `${at}/carrier`)).map((read) => read === "1")
+        : Ok(state === "up"),
+  });
 
 /** Whether `path` exists. Nothing does under a file, such as `bonding_masters`. */
 const exists = async (

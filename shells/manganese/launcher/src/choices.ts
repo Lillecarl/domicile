@@ -530,5 +530,5 @@ const nameOf = (
 const typedPath = (typed: string, found: readonly string[]): Choice[] => {
   const path = typed.startsWith("~/") ? typed.slice(2) : typed;
   const isFound = found.some((each) => fileRow(each).path === path);
-  return /^(?:[/.]|~\/)/.test(typed) && !isFound ? [Choice.File(path)] : [];
+  return /^(?:\.{0,2}|~)\//.test(typed) && !isFound ? [Choice.File(path)] : [];
 };

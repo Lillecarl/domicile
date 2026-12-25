@@ -426,6 +426,14 @@ describe("choicesFor", () => {
     });
   });
 
+  it("searches for words that start with a dot", () => {
+    for (const words of [".net 8 release date", "..."]) {
+      expect(choicesFor(words, [], [], [], [], [])).toStrictEqual(
+        searches(words),
+      );
+    }
+  });
+
   it("offers a path spelled like one, whether or not the host found it", () => {
     // The host only searches home, so a path-like query gets its own row, on
     // top: it can't be a hostname or a search.

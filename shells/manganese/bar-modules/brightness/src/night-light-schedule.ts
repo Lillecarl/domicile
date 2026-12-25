@@ -34,9 +34,12 @@ export type Night = { readonly start: Date; readonly end: Date };
 /** How long the light takes to warm, and to cool again. */
 const EASE_MS = 30 * 60_000;
 
-/** The nights that begin yesterday, today and tomorrow, in local time. */
+/**
+ * The nights that begin from two days ago to tomorrow, in local time. West of
+ * the date line but ahead of UTC, as in Samoa, a day's sunset falls a day late.
+ */
 export const nightsAround = (now: Date, schedule: Schedule): Night[] =>
-  [-1, 0, 1].map((offset) =>
+  [-2, -1, 0, 1].map((offset) =>
     nightOf(
       now.getFullYear(),
       now.getMonth(),

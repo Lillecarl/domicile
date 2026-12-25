@@ -282,6 +282,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - What a site sends as you leave it follows that site's ad blocking setting, not the next site's.
 - Ads are blocked as soon as a new computer gets online. If you joined Wi-Fi after you logged in, blocking could stay off for an hour.
 - A blocked ad's picture or frame no longer leaves an empty box on the page.
+- A site you give a browser profile in your configuration opens there even if you write it with capitals (`GitHub.com`) or accents (`example.com/café`).
 
 #### Windows
 

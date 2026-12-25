@@ -9,6 +9,7 @@
 #include <utility>
 
 #include "base/notreached.h"
+#include "base/strings/string_util.h"
 #include "base/values.h"
 #include "components/prefs/pref_registry_simple.h"
 #include "components/prefs/pref_service.h"
@@ -76,6 +77,22 @@ BrowserProfile ProfileOf(const wire::BrowserProfile& profile) {
           .block_ads_and_trackers =
               AdBlockingModeOf(protections.block_ads_and_trackers),
       }};
+}
+
+// `site`, a key of the config's sites, as SiteMatch compares it with a GURL:
+// its host in lowercase and its path escaped. The config takes a host in any
+// case, and a path as a person writes it.
+std::string AsUrlsHaveIt(const std::string& site) {
+  const size_t slash = site.find('/');
+  std::string key = base::ToLowerASCII(site.substr(0, slash));
+  if (slash != std::string::npos) {
+    const std::string path = site.substr(slash);
+    // With a query or a fragment it is no path, and matches nothing.
+    key += path.find_first_of("?#") == std::string::npos
+               ? std::string(GURL("https://site.example" + path).path())
+               : path;
+  }
+  return key;
 }
 
 // Whether `profiles` agrees with itself, as the config checks.
@@ -165,7 +182,15 @@ std::optional<BrowserProfiles> BrowserProfilesOf(
   for (const wire::BrowserProfile& profile : line.profiles) {
     profiles.profiles.push_back(ProfileOf(profile));
   }
-  profiles.sites = {line.sites.begin(), line.sites.end()};
+  for (const auto& [site, profile] : line.sites) {
+    const std::string key = AsUrlsHaveIt(site);
+    if (key == site) {
+      profiles.sites.insert_or_assign(key, profile);
+    } else {
+      // A site written as addresses have it wins over another spelling of it.
+      profiles.sites.emplace(key, profile);
+    }
+  }
   profiles.block_lists = line.block_lists;
   profiles.block_rules = line.block_rules;
   profiles.cookie_banner_lists = line.cookie_banner_lists;

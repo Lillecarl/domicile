@@ -73,7 +73,8 @@ every page and keep one state (one Bitwarden login).
 - **`default_private_profile`**: where "new private window" opens. Always
   private.
 - **`sites`**: a map, so a site has one profile. Keys are a host, `*.host`, or
-  a host and path prefix. The most specific match wins. A site never maps to
+  a host and path prefix: the host in any case, and the path as written or
+  percent-encoded. The most specific match wins. A site never maps to
   `default_profile`; the config is refused if one does.
 - **Unset `browser`**: one default profile, `default`, and one private one,
   `private`.

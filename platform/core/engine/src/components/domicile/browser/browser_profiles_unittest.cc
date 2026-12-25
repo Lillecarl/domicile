@@ -308,6 +308,23 @@ TEST(BrowserProfilesTest, TheMostSpecificSiteWins) {
             "personal");
 }
 
+TEST(BrowserProfilesTest, ASiteMatchesHoweverTheConfigSpellsIt) {
+  const BrowserProfiles profiles = WithSites(
+      R"({"GitHub.com":"work","*.Acme.com":"work",)"
+      R"("example.com/caf\u00e9":"work","NEWS.example":"work",)"
+      R"("news.example":"incognito","example.com/a?b":"work"})");
+  const auto profile_for = [&profiles](const char* url) {
+    return ProfileForUrl(profiles, GURL(url));
+  };
+
+  EXPECT_EQ(profile_for("https://github.com/"), "work");
+  EXPECT_EQ(profile_for("https://mail.acme.com/"), "work");
+  EXPECT_EQ(profile_for("https://example.com/caf\u00e9"), "work");
+  // Of two spellings of a site, the one addresses have wins.
+  EXPECT_EQ(profile_for("https://news.example/"), "incognito");
+  EXPECT_EQ(profile_for("https://example.com/a"), "personal");
+}
+
 TEST(BrowserProfilesTest, ASiteForAnAddressIsTheEntryThatRoutesIt) {
   const BrowserProfiles profiles =
       WithSites(R"({"*.acme.com":"work","github.com/acme":"work"})");

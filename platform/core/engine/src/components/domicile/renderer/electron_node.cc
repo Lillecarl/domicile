@@ -58,9 +58,12 @@ constexpr char kNodeInit[] = R"JS(
   // is each of its other names, as in Electron.
   const electronIds = new Set(['electron', 'electron/common', 'electron/main',
                                'electron/renderer', 'electron/utility']);
+  // A copy: the bootstrap's is frozen, and pages set members on Electron's, as
+  // Obsidian sets `electron.remote`.
+  const pageElectron = { ...electron };
   const load = Module._load;
   Module._load = function (request, parent, isMain) {
-    if (electronIds.has(request)) return electron;
+    if (electronIds.has(request)) return pageElectron;
     return Reflect.apply(load, this, [request, parent, isMain]);
   };
   // Node's module loader answers an import of them with this one, whose names
@@ -68,7 +71,7 @@ constexpr char kNodeInit[] = R"JS(
   const electronModule = new Module('electron', null);
   electronModule.filename = 'electron';
   electronModule.loaded = true;
-  electronModule.exports = electron;
+  electronModule.exports = pageElectron;
   Module._cache.electron = electronModule;
 
   // A preload keeps process, global and Buffer after the page's world loses

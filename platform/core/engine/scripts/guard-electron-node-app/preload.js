@@ -16,8 +16,12 @@
   const marked = {};
   v8Util.setHiddenValue(marked, "guard", "hidden");
 
+  // An app's page sets members on `electron`, as Obsidian sets `remote`.
+  require("electron").remote = "the app's";
+
   // What Node in this page is, for the app to check.
   ipcRenderer.send("preload", {
+    added: require("electron/renderer").remote,
     chrome: typeof process.versions.chrome,
     electron: process.versions.electron,
     // biome-ignore lint/style/noProcessEnv: the app's environment, which the guard gave the page

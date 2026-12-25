@@ -2,6 +2,7 @@
 // compositor runs. See docs/architecture/NOTIFICATIONS.md.
 
 import type { Dbus } from "@domicile-desktop/sdk/desktop/dbus";
+import type { Session } from "@domicile-desktop/sdk/desktop/session";
 import { logger } from "@domicile-desktop/sdk/logger";
 import type {
   DbusSignal,
@@ -16,6 +17,8 @@ import { inboxAddress } from "./addresses";
 import type { Mail, MailNews } from "./gmail-api";
 import type { MailBrowser } from "./open-mail";
 import { openMail } from "./open-mail";
+import type { Shown } from "./stored-notices";
+import { storedNotices, storeNotices } from "./stored-notices";
 
 const log = logger("gmail");
 
@@ -33,10 +36,14 @@ const MOST_APART = 3;
 /** The most senders a notification for many messages names. */
 const MOST_NAMED = 3;
 
-/** What notifies: the bus, and the browser a press opens Gmail in. */
+/**
+ * What notifies: the bus, the browser a press opens Gmail in, and the lock,
+ * which refuses the bus.
+ */
 export type NoticeDesk = {
   readonly dbus: Pick<Dbus, "call" | "match">;
   readonly browser: MailBrowser;
+  readonly session: Pick<Session, "locked" | "on">;
 };
 
 /** The account mail arrived for. */
@@ -64,21 +71,34 @@ export const mailNotices = (
   icons: Favicons,
   open: typeof openMail = openMail,
 ) => {
-  // Each notification still up, by id.
-  const shown = new Map<number, Shown>();
+  // Each notification still up, by id, those from before a reload too.
+  const shown = storedNotices();
   const presses: { listening: Promise<void> | undefined } = {
     listening: undefined,
   };
-  return async (
-    account: MailAccount,
-    { arrived, read }: MailNews,
-  ): Promise<void> => {
+  const listening = (): Promise<void> => {
     presses.listening ??= listen(desk, shown, open).catch((error: unknown) => {
       // Forgotten, so the next news listens again: a locked desk refuses it.
       presses.listening = undefined;
       throw error;
     });
-    await presses.listening;
+    return presses.listening;
+  };
+  // At a locked desk, once it opens: a press may come before the next news.
+  const hearEarlier = () => {
+    if (shown.size > 0 && desk.session.locked !== true) {
+      listening().catch((error: unknown) => {
+        log.error("Could not hear presses of earlier mail", error);
+      });
+    }
+  };
+  desk.session.on("lockchange", hearEarlier);
+  hearEarlier();
+  return async (
+    account: MailAccount,
+    { arrived, read }: MailNews,
+  ): Promise<void> => {
+    await listening();
     const site = inboxAddress(account.email);
     if (arrived.length > 0) {
       await icons.lookFor([site]);
@@ -93,29 +113,20 @@ export const mailNotices = (
         thread: notice.thread,
         unread: notice.messages,
       });
+      storeNotices(shown);
     }
     for (const [id, notified] of shown) {
       const left = notified.unread.filter((message) => !read.includes(message));
       if (left.length === 0) {
         shown.delete(id);
+        storeNotices(shown);
         await close(desk, id);
-      } else {
+      } else if (left.length < notified.unread.length) {
         shown.set(id, { ...notified, unread: left });
+        storeNotices(shown);
       }
     }
   };
-};
-
-/**
- * One notification still up: its account, the thread a press opens, and its
- * unread messages.
- */
-type Shown = {
-  email: string;
-  profile: string | undefined;
-  /** The thread a press opens; the inbox for `undefined`. */
-  thread: string | undefined;
-  unread: readonly string[];
 };
 
 type Notice = {
@@ -251,6 +262,7 @@ const follow = async (
         const pressed = shown.get(id);
         if (pressed !== undefined) {
           shown.delete(id);
+          storeNotices(shown);
           waiting.get(pressed.email)?.();
           waiting.set(
             pressed.email,
@@ -262,6 +274,7 @@ const follow = async (
       case ListenedKind.Missed: {
         // A new compositor numbers its notifications from scratch.
         shown.clear();
+        storeNotices(shown);
         break;
       }
     }

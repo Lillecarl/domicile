@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test";
+import { afterEach, describe, expect, it } from "bun:test";
 import { Err, None, Ok, Some } from "@cprussin/option-result";
 import { FakeDesktop } from "@domicile-desktop/sdk/fake-desktop";
 import type {
@@ -64,13 +64,16 @@ const pressed = (id: number) => ({
  */
 const desk = (...replies: Parameters<typeof heldBus>[0]) => {
   const bus = heldBus(replies);
+  const fake = new FakeDesktop();
   const opened = Promise.withResolvers<[string, string | undefined]>();
   return {
     bus,
     desk: {
-      browser: new FakeDesktop().domicile.browser,
+      browser: fake.domicile.browser,
       dbus: bus.dbus,
+      session: fake.domicile.session,
     },
+    fake,
     open: (_: unknown, email: string, thread: string | undefined) => {
       opened.resolve([email, thread]);
       return () => undefined;
@@ -78,6 +81,10 @@ const desk = (...replies: Parameters<typeof heldBus>[0]) => {
     opened: opened.promise,
   };
 };
+
+afterEach(() => {
+  globalThis.localStorage.clear();
+});
 
 describe("mailNotices", () => {
   it("notifies of a message: the account, its sender and its subject", async () => {
@@ -221,6 +228,59 @@ describe("mailNotices", () => {
     await bus.send(pressed(8));
 
     expect(await opened).toStrictEqual([EMAIL, "a2"]);
+  });
+
+  it("opens a message notified before the shell reloaded", async () => {
+    const before = desk(notified(7));
+    await mailNotices(before.desk, NO_ICON)(ACCOUNT, arrived([mail(1)]));
+
+    const after = desk();
+    mailNotices(after.desk, NO_ICON, after.open);
+    await after.bus.send(pressed(7));
+
+    expect(await after.opened).toStrictEqual([EMAIL, "a1"]);
+  });
+
+  it("opens a message notified before the shell reloaded at a locked desk", async () => {
+    const before = desk(notified(7));
+    await mailNotices(before.desk, NO_ICON)(ACCOUNT, arrived([mail(1)]));
+
+    const after = desk();
+    after.fake.set({ session: { locked: true } });
+    const heard: string[] = [];
+    mailNotices(
+      {
+        ...after.desk,
+        dbus: {
+          ...after.bus.dbus,
+          match: (match) => {
+            heard.push(after.desk.session.locked === true ? "locked" : "open");
+            return after.bus.dbus.match(match);
+          },
+        },
+      },
+      NO_ICON,
+      after.open,
+    );
+    expect(heard).toStrictEqual([]);
+
+    after.fake.set({ session: { locked: false } });
+    after.fake.set({ session: { locked: true } });
+    after.fake.set({ session: { locked: false } });
+    await after.bus.send(pressed(7));
+
+    expect(await after.opened).toStrictEqual([EMAIL, "a1"]);
+    expect(heard).toStrictEqual(["open"]);
+  });
+
+  it("closes a notification from before the shell reloaded once its message is read", async () => {
+    const before = desk(notified(7));
+    await mailNotices(before.desk, NO_ICON)(ACCOUNT, arrived([mail(1)]));
+
+    const after = desk(CLOSED);
+    await mailNotices(after.desk, NO_ICON)(ACCOUNT, read("m1"));
+
+    expect(closes(after.bus.calls)).toStrictEqual([[7]]);
   });
 
   it("listens for presses again after a refusal, as while locked", async () => {

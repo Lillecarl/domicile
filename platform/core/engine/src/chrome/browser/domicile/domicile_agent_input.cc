@@ -329,7 +329,7 @@ class AgentSeatsInPages : public ui::EventObserver {
     if (!tell_) {
       for (auto& [id, seat] : seats_) {
         LetGoOfAll(seat);
-        DropFileRequestsOf(id);
+        LeavePagesOf(id);
       }
       seats_.clear();
       clipboards_.AllGone();
@@ -379,19 +379,22 @@ class AgentSeatsInPages : public ui::EventObserver {
         LetGoOfAll(seat);
         seats_.erase(input.seat);
         clipboards_.Gone(input.seat);
-        DropFileRequestsOf(input.seat);
+        LeavePagesOf(input.seat);
         return {};
     }
     NOTREACHED();
   }
 
-  // Cancels the file requests held for seat `id`, which nobody answers now.
-  static void DropFileRequestsOf(const std::string& id) {
+  // Seat `id` is gone from the pages it last drove. Cancels the file requests
+  // held for it, which nobody answers now, and takes back the page focus its
+  // DevTools input gave them, which no seat's keyboard holds.
+  static void LeavePagesOf(const std::string& id) {
     for (const BrowserWindowState& window : BrowserWindowStates()) {
-      WebViewGuest* guest =
-          WebViewGuest::FromWebContents(BrowserWindowContents(window.id));
+      content::WebContents* page = BrowserWindowContents(window.id);
+      WebViewGuest* guest = WebViewGuest::FromWebContents(page);
       if (guest->agent_seat_driving() == id) {
         guest->DropAgentFileRequest();
+        content::DomicileSetAgentPageFocus(page, false);
       }
     }
   }

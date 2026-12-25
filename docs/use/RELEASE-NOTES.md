@@ -556,6 +556,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - The desktop goes on working while the screens sleep, so `domicile` commands are still answered then. [Locking and sleep](LOCK-AND-IDLE.md)
 - Adaptive sync stays on after the computer sleeps while you are on another console.
 - A Playwright script driving your browser windows can copy and paste.
+- A page an agent worked in knows it is out of focus once the agent leaves, so a chat no longer marks new messages read.
 
 Special thanks to: [ploug](https://github.com/ploug), [mecattaf](https://github.com/mecattaf), [Lillecarl](https://github.com/Lillecarl) & [yanbab](https://github.com/yanbab)
 - Clicks work while the theme changes. They used to do nothing until the change finished, about a second and a half.

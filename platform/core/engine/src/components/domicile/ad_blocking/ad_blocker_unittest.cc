@@ -859,14 +859,21 @@ TEST_F(AdBlockerTest, APopunderRuleNamesTheOpenerLeavingForAnAd) {
 }
 
 TEST(AdBlockRequestTypeTest, NamesWhatARequestFetchesAsFiltersDo) {
-  EXPECT_EQ(AdBlockRequestType(RequestDestination::kScript), "script");
-  EXPECT_EQ(AdBlockRequestType(RequestDestination::kServiceWorker), "script");
-  EXPECT_EQ(AdBlockRequestType(RequestDestination::kImage), "image");
-  EXPECT_EQ(AdBlockRequestType(RequestDestination::kStyle), "stylesheet");
-  EXPECT_EQ(AdBlockRequestType(RequestDestination::kIframe), "subdocument");
-  EXPECT_EQ(AdBlockRequestType(RequestDestination::kVideo), "media");
-  EXPECT_EQ(AdBlockRequestType(RequestDestination::kEmpty), "xmlhttprequest");
-  EXPECT_EQ(AdBlockRequestType(RequestDestination::kManifest), "other");
+  EXPECT_EQ(AdBlockRequestType(RequestDestination::kScript, false), "script");
+  EXPECT_EQ(AdBlockRequestType(RequestDestination::kServiceWorker, false),
+            "script");
+  EXPECT_EQ(AdBlockRequestType(RequestDestination::kImage, false), "image");
+  EXPECT_EQ(AdBlockRequestType(RequestDestination::kStyle, false), "stylesheet");
+  EXPECT_EQ(AdBlockRequestType(RequestDestination::kIframe, false),
+            "subdocument");
+  EXPECT_EQ(AdBlockRequestType(RequestDestination::kVideo, false), "media");
+  EXPECT_EQ(AdBlockRequestType(RequestDestination::kEmpty, false),
+            "xmlhttprequest");
+  EXPECT_EQ(AdBlockRequestType(RequestDestination::kManifest, false), "other");
+}
+
+TEST(AdBlockRequestTypeTest, ABeaconIsAPing) {
+  EXPECT_EQ(AdBlockRequestType(RequestDestination::kEmpty, true), "ping");
 }
 
 }  // namespace

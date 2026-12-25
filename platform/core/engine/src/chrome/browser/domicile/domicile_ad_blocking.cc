@@ -8,6 +8,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -85,6 +86,7 @@
 #include "services/network/public/mojom/url_loader_factory.mojom.h"
 #include "services/network/public/mojom/url_response_head.mojom.h"
 #include "third_party/blink/public/common/associated_interfaces/associated_interface_provider.h"
+#include "third_party/blink/public/mojom/loader/resource_load_info.mojom-shared.h"
 #include "url/gurl.h"
 #include "url/origin.h"
 
@@ -735,6 +737,14 @@ bool MayBeChecked(content::GlobalRenderFrameHostId frame_id,
   return page.SchemeIsHTTPOrHTTPS();
 }
 
+// `request`'s type, as filter options name it.
+std::string_view TypeOf(const network::ResourceRequest& request) {
+  return AdBlockRequestType(
+      request.destination,
+      request.resource_type ==
+          static_cast<int>(blink::mojom::ResourceType::kPing));
+}
+
 bool IsDocument(const network::ResourceRequest& request) {
   using network::mojom::RequestDestination;
   return request.destination == RequestDestination::kDocument ||
@@ -862,8 +872,8 @@ class AdBlockingLoader final : public network::mojom::URLLoader,
     if (blocker != nullptr && IsDocument(request_) && head->headers) {
       const std::string directives =
           blocker->CspDirectives(request_.url, PageOf(request_),
-                                 AdBlockRequestType(request_.destination),
-                                 request_.method, checked_.cookie_banners);
+                                 TypeOf(request_), request_.method,
+                                 checked_.cookie_banners);
       if (!directives.empty()) {
         VLOG(1) << "domicile: ad blocking: adding the policy " << directives
                 << " to " << request_.url.possibly_invalid_spec();
@@ -926,7 +936,7 @@ class AdBlockingLoader final : public network::mojom::URLLoader,
         !(request.url.SchemeIsHTTPOrHTTPS() || request.url.SchemeIsWSOrWSS())) {
       return {};
     }
-    const std::string_view type = AdBlockRequestType(request.destination);
+    const std::string_view type = TypeOf(request);
     AdBlocker::Decision decision = blocker->Decide(
         request.url, checked_.page, type, request.method,
         checked_.mode == AdBlockingMode::kStrict, checked_.cookie_banners);

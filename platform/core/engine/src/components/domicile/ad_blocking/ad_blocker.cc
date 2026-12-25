@@ -108,11 +108,11 @@ rust::Box<ad_blocking::FilterEngine> EngineOf(
 
 }  // namespace
 
-std::string_view AdBlockRequestType(RequestDestination destination) {
+std::string_view AdBlockRequestType(RequestDestination destination,
+                                    bool is_ping) {
   switch (destination) {
     case RequestDestination::kEmpty:
-      // fetch() and XMLHttpRequest, and sendBeacon.
-      return "xmlhttprequest";
+      return is_ping ? "ping" : "xmlhttprequest";
     case RequestDestination::kDocument:
       return "document";
     case RequestDestination::kFrame:

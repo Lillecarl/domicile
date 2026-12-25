@@ -1904,6 +1904,7 @@ void WebViewGuest::MoveHistoryFrom(WebViewGuest& source,
             ? std::clamp(current + move.offset, 0, count - 1)
             : current;
     history.Restore(selected, content::RestoreType::kRestored, &entries);
+    moved_page_unloaded_ = move.kind == PageMove::Kind::kNavigate;
   }
 
   if (move.kind == PageMove::Kind::kNavigate) {
@@ -1919,6 +1920,20 @@ void WebViewGuest::MoveHistoryFrom(WebViewGuest& source,
   }
   LOG(INFO) << "domicile: browser window " << window_id_
             << " took its old page's history.";
+}
+
+void WebViewGuest::LoadMovedPage() {
+  content::NavigationController& history = guest_contents_->GetController();
+  // Another navigation is on its way, and comes here too if it shows no page.
+  if (!moved_page_unloaded_ || history.GetPendingEntry() != nullptr) {
+    return;
+  }
+  moved_page_unloaded_ = false;
+  LOG(INFO) << "domicile: browser window " << window_id_
+            << " loads its old page again, as what it moved for is no page.";
+  // The move's own load cleared what Restore set.
+  history.SetNeedsReload();
+  history.LoadIfNecessary();
 }
 
 void WebViewGuest::Replaced(bool unloaded) {
@@ -3292,6 +3307,16 @@ security_interstitials::SecurityInterstitialPage* WarningOf(
 
 void WebViewGuest::DidFinishNavigation(
     content::NavigationHandle* navigation_handle) {
+  if (navigation_handle->IsInPrimaryMainFrame() && moved_page_unloaded_) {
+    if (navigation_handle->HasCommitted()) {
+      moved_page_unloaded_ = false;
+    } else {
+      // Posted: the navigation lets go of its pending entry after this.
+      base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
+          FROM_HERE, base::BindOnce(&WebViewGuest::LoadMovedPage,
+                                    weak_factory_.GetWeakPtr()));
+    }
+  }
   if (!navigation_handle->IsInPrimaryMainFrame() ||
       !navigation_handle->HasCommitted() ||
       navigation_handle->IsSameDocument()) {

@@ -270,6 +270,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - An agent that copies a link from a page's menu leaves your clipboard alone.
 - Switching off, removing or reloading an extension closes its windows, which stayed open and did nothing.
 - Extensions that block pop-ups or group tabs by where they came from hear which page opened a window.
+- A link to a file on a site that opens in another browser profile no longer blanks the page you were on. The page loads again once the download starts.
 - After the desktop recovers from a crash, sites know their old notifications are gone.
 - History keeps the pages from the last seconds before you log out or shut down.
 - Websites take a file or text you drop on them even if you stop moving first.

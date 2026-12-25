@@ -147,6 +147,8 @@ and `chrome.tabs.create` behave the same.
 same window id, so the shell keeps its place and group. The window's
 `<webview>` is told to ask for it again, and shows the new page.
 
+- When the link that moved the window is a download, or shows no page for
+  another reason, the old page loads again in the target profile.
 - The back and forward list moves as URLs and titles. Page state, form input
   and POST bodies do not; the page reloads.
 - Routing moves pages the same way.

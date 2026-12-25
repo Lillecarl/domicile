@@ -1556,6 +1556,10 @@ class WebViewGuest : public mojom::WebViewGuest,
   void DescriptionRead(content::WeakDocumentPtr document,
                        base::Value description);
 
+  // Loads the page MoveHistoryFrom left unloaded, once the address the window
+  // moved for turned out to be a download or no page at all.
+  void LoadMovedPage();
+
   // Sends the page's description to the element if it changed.
   void ReportDescription(const std::string& description);
 
@@ -1745,6 +1749,9 @@ class WebViewGuest : public mojom::WebViewGuest,
   GURL reported_url_;
   mojom::WebViewSecurity reported_security_ = mojom::WebViewSecurity::kNeutral;
   double reported_zoom_ = 1.0;
+  // Whether MoveHistoryFrom put the old page in the history without loading it,
+  // and no page has loaded since. See LoadMovedPage.
+  bool moved_page_unloaded_ = false;
   GURL reported_favicon_;
   // The icon the page links, which `reported_favicon_` holds as a `data:` URL.
   // See ReportLinkedFavicon.

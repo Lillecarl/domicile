@@ -378,6 +378,7 @@ source_set("domicile") {
     # command socket.
     "//chrome/browser/browsing_data:constants",
     "//components/domicile:history_import",
+    "//components/favicon/content",
     "//components/favicon/core",
     "//components/favicon_base",
     "//components/history/core/browser",

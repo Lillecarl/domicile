@@ -28,7 +28,11 @@
 #include "chrome/common/extensions/api/windows.h"
 #include "components/domicile/browser/desk_tabs.h"
 #include "components/domicile/browser/web_view_guest.h"
+#include "components/favicon/content/content_favicon_driver.h"
+#include "components/favicon/core/favicon_driver.h"
+#include "components/favicon/core/favicon_driver_observer.h"
 #include "components/sessions/content/session_tab_helper.h"
+#include "content/public/browser/favicon_status.h"
 #include "content/public/browser/navigation_controller.h"
 #include "content/public/browser/navigation_entry.h"
 #include "content/public/browser/render_frame_host.h"
@@ -45,6 +49,7 @@
 #include "extensions/common/mojom/context_type.mojom.h"
 #include "ui/base/mojom/window_show_state.mojom.h"
 #include "ui/gfx/geometry/rect.h"
+#include "ui/gfx/image/image.h"
 #include "url/gurl.h"
 #include "url/origin.h"
 #include "url/scheme_host_port.h"
@@ -59,6 +64,7 @@ constexpr char kDeskUserDataKey[] = "domicile_desk";
 
 // chrome.tabs keys missing from tabs_constants. TabsEventRouter also defines
 // them locally.
+constexpr char kAudibleKey[] = "audible";
 constexpr char kMutedInfoKey[] = "mutedInfo";
 constexpr char kTabIdKey[] = "tabId";
 constexpr char kGroupIdKey[] = "groupId";
@@ -247,7 +253,8 @@ void BroadcastTabMove(Profile* profile,
 
 // Observes one guest as a tab, like TabsEventRouter::TabEntry, plus focus and
 // zoom from its element.
-class DomicileWindowController::Tab : public content::WebContentsObserver {
+class DomicileWindowController::Tab : public content::WebContentsObserver,
+                                      public favicon::FaviconDriverObserver {
  public:
   Tab(DomicileWindowController& window, content::WebContents& guest, int tab_id)
       : content::WebContentsObserver(&guest), window_(window), tab_id_(tab_id) {
@@ -258,6 +265,11 @@ class DomicileWindowController::Tab : public content::WebContentsObserver {
         base::BindRepeating(&Tab::OnFocused, base::Unretained(this)));
     zoomed_ = web_view->AddZoomChangedCallback(
         base::BindRepeating(&Tab::OnZoomed, base::Unretained(this)));
+    // A private page has none: it keeps no icons.
+    if (auto* icons =
+            favicon::ContentFaviconDriver::FromWebContents(&guest)) {
+      icons_.Observe(icons);
+    }
   }
 
   // The tab moved to `window`.
@@ -286,6 +298,24 @@ class DomicileWindowController::Tab : public content::WebContentsObserver {
 
   void DidUpdateAudioMutingState(bool muted) override {
     window_->Updated(tab_id_, {kMutedInfoKey});
+  }
+
+  void OnAudioStateChanged(bool audible) override {
+    window_->Updated(tab_id_, {kAudibleKey});
+  }
+
+  // favicon::FaviconDriverObserver, as TabsEventRouter's:
+  void OnFaviconUpdated(favicon::FaviconDriver* icons,
+                        NotificationIconType type,
+                        const GURL& icon_url,
+                        bool icon_url_changed,
+                        const gfx::Image& image) override {
+    content::NavigationEntry* entry =
+        web_contents()->GetController().GetVisibleEntry();
+    if (type == NON_TOUCH_16_DIP && icon_url_changed && entry != nullptr &&
+        entry->GetFavicon().valid) {
+      window_->Updated(tab_id_, {extensions::tabs_constants::kFaviconUrlKey});
+    }
   }
 
   // The browser gave the page the user's focus (patch 0315 tells a guest's
@@ -332,6 +362,9 @@ class DomicileWindowController::Tab : public content::WebContentsObserver {
   bool complete_waiting_on_load_ = false;
   base::CallbackListSubscription focused_;
   base::CallbackListSubscription zoomed_;
+  base::ScopedObservation<favicon::FaviconDriver,
+                          favicon::FaviconDriverObserver>
+      icons_{this};
 };
 
 extensions::api::tabs::ZoomSettings DeskZoomSettings(

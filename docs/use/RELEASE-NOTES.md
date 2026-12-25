@@ -277,6 +277,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - An extension that closes tabs no longer hangs when there are none to close.
 - An extension allowed in private windows can close the ones it opened, and open its popup over a private page.
 - Extensions that follow which window you are in, such as time trackers, hear you change windows.
+- Extensions that list your tabs show each page's icon and which are playing sound as they change.
 
 #### Windows
 

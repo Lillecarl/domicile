@@ -27,7 +27,12 @@ const ports = createLinkedPorts(
   (request) => {
     send(
       request.type === "post"
-        ? { data: request.data, kind: "post", port: request.port }
+        ? {
+            data: request.data,
+            kind: "post",
+            port: request.port,
+            ports: request.ports ?? [],
+          }
         : { kind: "close", port: request.port },
     );
   },
@@ -63,7 +68,7 @@ process.on("message", (message: UtilityMessage) => {
       break;
     }
     case "post": {
-      ports.message(message.port, message.data);
+      ports.message(message.port, message.data, message.ports);
       break;
     }
     case "close": {

@@ -10,7 +10,7 @@ import { types } from "node:util";
 /** The one key of a run of bytes on the wire. */
 const BYTES = "$domicileBytes";
 /** The one key of any other value JSON lacks. */
-const VALUE = "$domicileValue";
+export const VALUE = "$domicileValue";
 
 /** `value` as it goes to a page, which gets each Buffer in it as a Uint8Array. */
 export const toWire = (value: unknown): unknown =>
@@ -53,6 +53,19 @@ export const fromWire = (value: unknown): unknown => {
     return value;
   }
 };
+
+/**
+ * A port's message as it goes to a page, with the names of `ports` when it
+ * has any. Where the data holds one of them it holds `["port", its index]`,
+ * which only the pages' side makes and reads.
+ */
+export const portMessageToWire = (
+  data: unknown,
+  ports: readonly string[],
+): unknown =>
+  ports.length === 0
+    ? toWire(data)
+    : { [VALUE]: ["message", [toWire(data), ports]] };
 
 /** `values`, each as a page sent it. */
 export const allFromWire = (values: readonly unknown[]): unknown[] =>

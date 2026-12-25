@@ -21,7 +21,8 @@
 #   synced       ipcRenderer.sendSync returned the app's reply to the page
 #   delivered    the app's ipc_send reached the page's ipcRenderer listener
 #   ported       a port the app posted, and one the preload posted, each
-#                carried a message to the preload and its answer back
+#                carried a message to the preload and its answer back, and
+#                one sent through the app's came back through it
 #   unpreloaded  the control: window 2, opened without a preload, has no API
 #   shaped       the preload's electron module has Electron's webFrame (its own
 #                top, by frameToken; insertCSS and removeInsertedCSS),
@@ -247,6 +248,16 @@ send({"type": "ipc_post", "window": 1, "channel": "port", "message": None,
       "ports": ["m1"]})
 send({"type": "port_post", "window": 1, "port": "m1", "data": 1})
 from_mine = hear_until(on_port("m1"))
+# A port through that port, which the data holds too, and back.
+def through(data, names):
+    return {"$domicileValue": ["message", [data, names]]}
+
+FIRST_PORT = {"$domicileValue": ["port", 0]}
+if from_mine is not None:
+    heard.remove(from_mine)
+send({"type": "port_post", "window": 1, "port": "m1",
+      "data": through({"port": FIRST_PORT}, ["m2"])})
+returned = hear_until(on_port("m1"))
 # The preload's port: it posted one as the page started.
 posted = hear_until(lambda e: e.get("type") == "ipc_post" and
                     e.get("window") == 1 and e.get("channel") == "mine")
@@ -307,6 +318,9 @@ print("measured: %d %d %d %d %d %d %d %d %d %d %d %d" % (
     synced is not None and synced.get("args") == [9],
     pinged is not None,
     from_mine is not None and from_mine.get("data") == 2 and
+    returned is not None and returned["data"] in [
+        through({"back": FIRST_PORT, "same": True}, ["r%d" % n])
+        for n in range(1, 9)] and
     posted is not None and posted.get("message") == "a port" and
     from_theirs is not None and from_theirs.get("data") == 50,
     control is not None,

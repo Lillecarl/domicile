@@ -21,7 +21,13 @@ export type UtilityMessage =
       readonly data: unknown;
       readonly ports?: readonly string[];
     }
-  | { readonly kind: "post"; readonly port: string; readonly data: unknown }
+  /** A port's message, with the names of ports sent with it. */
+  | {
+      readonly kind: "post";
+      readonly port: string;
+      readonly data: unknown;
+      readonly ports?: readonly string[];
+    }
   | { readonly kind: "close"; readonly port: string }
   /** The child listens: a message sent before then would be lost. */
   | { readonly kind: "ready" };
@@ -80,7 +86,12 @@ export class UtilityProcess extends EventEmitter {
       (request) => {
         this.#send(
           request.type === "post"
-            ? { data: request.data, kind: "post", port: request.port }
+            ? {
+                data: request.data,
+                kind: "post",
+                port: request.port,
+                ports: request.ports ?? [],
+              }
             : { kind: "close", port: request.port },
         );
       },
@@ -115,7 +126,7 @@ export class UtilityProcess extends EventEmitter {
           break;
         }
         case "post": {
-          this.#ports.message(message.port, message.data);
+          this.#ports.message(message.port, message.data, message.ports);
           break;
         }
         case "close": {

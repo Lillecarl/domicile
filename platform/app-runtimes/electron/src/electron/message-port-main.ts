@@ -4,7 +4,7 @@
 
 import { EventEmitter } from "node:events";
 import type { ElectronRequest } from "../engine-wire-types.ts";
-import { toWire } from "./wire-values.ts";
+import { portMessageToWire } from "./wire-values.ts";
 
 /** What the host asks the engine for a port shared with a page. */
 export type PortRequest = Extract<
@@ -12,16 +12,22 @@ export type PortRequest = Extract<
   { type: "port_post" | "port_close" }
 >;
 
+/** A message on a port, with the ports sent with it. */
+type Message = {
+  readonly data: unknown;
+  readonly ports: readonly MessagePortMain[];
+};
+
 /** Where a port's messages go: the other end, here or in a page. */
 type Peer = {
-  readonly post: (data: unknown) => void;
+  readonly post: (message: Message) => void;
   readonly close: () => void;
 };
 
 /** What this module, and only it, does to a port. */
 type Control = {
   /** A message from the other end. */
-  readonly deliver: (data: unknown) => void;
+  readonly deliver: (message: Message) => void;
   /** The other end closed. */
   readonly end: () => void;
   readonly link: (peer: Peer) => void;
@@ -39,7 +45,7 @@ type Control = {
 
 /** Where what comes from a port's other end goes, once it went elsewhere. */
 type Receiver = {
-  readonly deliver: (data: unknown) => void;
+  readonly deliver: (message: Message) => void;
   readonly end: () => void;
 };
 
@@ -55,20 +61,20 @@ export class MessagePortMain extends EventEmitter<{
 }> {
   #peer: Peer | undefined = undefined;
   #started = false;
-  #waiting: unknown[] = [];
+  #waiting: Message[] = [];
 
   constructor() {
     super();
     let partner: MessagePortMain | undefined;
     let redirected: Receiver | undefined;
     controls.set(this, {
-      deliver: (data) => {
+      deliver: (message) => {
         if (redirected !== undefined) {
-          redirected.deliver(data);
+          redirected.deliver(message);
         } else if (this.#started) {
-          this.emit("message", { data, ports: [] });
+          this.#hear(message);
         } else {
-          this.#waiting.push(data);
+          this.#waiting.push(message);
         }
       },
       end: () => {
@@ -92,23 +98,33 @@ export class MessagePortMain extends EventEmitter<{
         const peer = this.#peer;
         this.#peer = undefined;
         redirected = to;
-        for (const data of this.#waiting.splice(0)) {
-          to.deliver(data);
+        for (const message of this.#waiting.splice(0)) {
+          to.deliver(message);
         }
         return peer;
       },
     });
   }
 
-  /** Sends `message` to the other end. On a closed port it goes nowhere, as on the web. */
-  readonly postMessage = (message: unknown) => {
-    this.#peer?.post(message);
+  /**
+   * Sends `message` to the other end, with `transfer`'s ports. On a closed
+   * port it goes nowhere, as on the web.
+   */
+  readonly postMessage = (
+    message: unknown,
+    transfer: readonly MessagePortMain[] = [],
+  ) => {
+    this.#peer?.post({ data: message, ports: transfer });
   };
+
+  #hear({ data, ports }: Message) {
+    this.emit("message", { data, ports: [...ports] });
+  }
 
   readonly start = () => {
     this.#started = true;
-    for (const data of this.#waiting.splice(0)) {
-      this.emit("message", { data, ports: [] });
+    for (const message of this.#waiting.splice(0)) {
+      this.#hear(message);
     }
   };
 
@@ -133,7 +149,13 @@ export class MessageChannelMain {
 
 /** What linked ports ask the other side for, by port name. */
 export type LinkedPortRequest =
-  | { readonly type: "post"; readonly port: string; readonly data: unknown }
+  | {
+      readonly type: "post";
+      readonly port: string;
+      readonly data: unknown;
+      /** The names of the ports sent with it, if any. */
+      readonly ports?: readonly string[];
+    }
   | { readonly type: "close"; readonly port: string };
 
 /**
@@ -154,11 +176,51 @@ export const createLinkedPorts = (
         linked.delete(port);
         send({ port, type: "close" });
       },
-      post: (data) => {
-        send({ data, port, type: "post" });
+      post: ({ data, ports }) => {
+        if (ports.length === 0) {
+          send({ data, port, type: "post" });
+        } else {
+          give(ports, (names) => {
+            send({ data, port, ports: names, type: "post" });
+          });
+        }
       },
     });
   };
+
+  const give = (
+    given: readonly MessagePortMain[],
+    carry: (names: string[]) => void,
+  ) => {
+    if (given.some((port) => !controls.has(port))) {
+      throw new TypeError("only a MessagePortMain goes elsewhere");
+    } else if (
+      new Set(given).size !== given.length ||
+      given.some((port) => sent.has(port))
+    ) {
+      throw new Error(
+        "a MessagePortMain goes elsewhere once, from its MessageChannelMain",
+      );
+    }
+    const moved = given.map((port) => transfer(port));
+    carry(
+      moved.map(({ local }) => {
+        const port = name();
+        attach(port, local);
+        return port;
+      }),
+    );
+    for (const { linked } of moved) {
+      linked();
+    }
+  };
+
+  const take = (names: readonly string[]) =>
+    names.map((port) => {
+      const local = new MessagePortMain();
+      attach(port, local);
+      return local;
+    });
 
   return {
     /** The other side closed its end of port `port`. */
@@ -175,32 +237,7 @@ export const createLinkedPorts = (
      * them there; what waited for them goes after it, once the other side
      * knows the names. Refuses, moving none, if any went elsewhere before.
      */
-    give: (
-      given: readonly MessagePortMain[],
-      carry: (names: string[]) => void,
-    ) => {
-      if (given.some((port) => !controls.has(port))) {
-        throw new TypeError("only a MessagePortMain goes elsewhere");
-      } else if (
-        new Set(given).size !== given.length ||
-        given.some((port) => sent.has(port))
-      ) {
-        throw new Error(
-          "a MessagePortMain goes elsewhere once, from its MessageChannelMain",
-        );
-      }
-      const moved = given.map((port) => transfer(port));
-      carry(
-        moved.map(({ local }) => {
-          const port = name();
-          attach(port, local);
-          return port;
-        }),
-      );
-      for (const { linked } of moved) {
-        linked();
-      }
-    },
+    give,
     /** The other side went, and every port it had. */
     gone: () => {
       const ended = [...linked.values()];
@@ -209,22 +246,17 @@ export const createLinkedPorts = (
         control(local).end();
       }
     },
-    /** A message from the other side on port `port`. */
-    message: (port: string, data: unknown) => {
+    /** A message from the other side on port `port`, with the ports `names`. */
+    message: (port: string, data: unknown, names: readonly string[] = []) => {
       // The other side may send on a port closed here before it heard: the
       // message has nowhere to go, as on the web.
       const local = linked.get(port);
       if (local !== undefined) {
-        control(local).deliver(data);
+        control(local).deliver({ data, ports: take(names) });
       }
     },
     /** The ports the other side sent with a message, each linked to its end. */
-    take: (names: readonly string[]) =>
-      names.map((port) => {
-        const local = new MessagePortMain();
-        attach(port, local);
-        return local;
-      }),
+    take,
   };
 };
 
@@ -245,7 +277,7 @@ export const createPagePorts = (send: (request: PortRequest) => void) => {
           send(
             request.type === "post"
               ? {
-                  data: toWire(request.data),
+                  data: portMessageToWire(request.data, request.ports ?? []),
                   port: request.port,
                   type: "port_post",
                   window,
@@ -283,8 +315,12 @@ export const createPagePorts = (send: (request: PortRequest) => void) => {
       windows.delete(window);
     },
     /** A message from the page on port `port`. */
-    message: (window: number, port: string, data: unknown) => {
-      windows.get(window)?.message(port, data);
+    message: (
+      window: number,
+      port: string,
+      { data, ports }: { data: unknown; ports: readonly string[] },
+    ) => {
+      windows.get(window)?.message(port, data, ports);
     },
     /** The ports a page sent with a message, each linked to its end there. */
     take: (window: number, names: readonly string[]) => of(window).take(names),
@@ -300,8 +336,8 @@ const entangle = (from: MessagePortMain, to: MessagePortMain) => {
       control(to).pair(undefined);
       control(to).end();
     },
-    post: (data) => {
-      control(to).deliver(structuredClone(data));
+    post: ({ data, ports }) => {
+      control(to).deliver({ data: structuredClone(data), ports });
     },
   });
 };
@@ -329,7 +365,7 @@ const transfer = (port: MessagePortMain) => {
     // What the partner sent before `port` went goes with it, as in Electron.
     const linked = () => {
       control(port).redirect({
-        deliver: (data) => partner.postMessage(data),
+        deliver: ({ data, ports }) => partner.postMessage(data, ports),
         end: () => undefined,
       });
     };
@@ -348,13 +384,13 @@ const relayed = (port: MessagePortMain) => {
   const relay = new MessagePortMain();
   const linked = () => {
     const other = control(port).redirect({
-      deliver: (data) => relay.postMessage(data),
+      deliver: ({ data, ports }) => relay.postMessage(data, ports),
       end: () => relay.close(),
     });
     if (other === undefined) {
       relay.close();
     } else {
-      relay.on("message", ({ data }) => other.post(data));
+      relay.on("message", (message) => other.post(message));
       relay.once("close", () => other.close());
       relay.start();
     }

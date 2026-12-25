@@ -48,6 +48,7 @@ import type {
 import { createPageControl } from "./page-control.ts";
 import { isPageEvent, PageEvents } from "./page-events.ts";
 import { createPageSaves } from "./page-saves.ts";
+import { portMessageFromWire } from "./port-message-from-wire.ts";
 import type { createRendererModules } from "./renderer-modules.ts";
 import type { createSessions, Session } from "./session.ts";
 import {
@@ -1728,7 +1729,7 @@ export const createBrowserWindow = <Menu extends EventEmitter>(
           break;
         }
         case "port_message": {
-          ports.message(this.id, event.port, fromWire(event.data));
+          ports.message(this.id, event.port, portMessageFromWire(event.data));
           break;
         }
         case "port_closed": {

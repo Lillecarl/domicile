@@ -150,7 +150,10 @@ constexpr char kBootstrap[] = R"JS(
     }
     return bytes;
   };
-  const toWire = (value) => JSON.stringify(value, function (key, each) {
+  // A port sent with the value, one of `sent`, is VALUE too, holding its place
+  // among them.
+  const toWire = (value, sent = []) => JSON.stringify(value, function (
+      key, each) {
     // As it was before any toJSON of its own.
     const raw = this[key];
     if (raw instanceof ArrayBuffer) {
@@ -184,6 +187,8 @@ constexpr char kBootstrap[] = R"JS(
     } else if (raw instanceof Error) {
       const { message, name, stack } = raw;
       return { [VALUE]: ['error', { message, name, stack }] };
+    } else if (sent.includes(raw)) {
+      return { [VALUE]: ['port', sent.indexOf(raw)] };
     } else {
       return each;
     }
@@ -220,10 +225,11 @@ constexpr char kBootstrap[] = R"JS(
     ['undefined', () => UNDEFINED],
     ['view', ([name, bytes]) => new (views.get(name))(bytes.buffer)],
   ]);
-  const fromTag = (each) => {
+  const fromTag = (each, given) => {
     if (typeof each[BYTES] === 'string') return fromBase64(each[BYTES]);
     if (!Array.isArray(each[VALUE])) return each;
     const [kind, parts] = each[VALUE];
+    if (kind === 'port') return given[parts] ?? each;
     try {
       return untagged.get(kind)(parts);
     } catch {
@@ -234,7 +240,7 @@ constexpr char kBootstrap[] = R"JS(
   // JSON.parse drops what its reviver gives undefined for, so an undefined is
   // this until its holder is whole.
   const UNDEFINED = {};
-  const fromWire = (json) => {
+  const fromWire = (json, given = []) => {
     const read = JSON.parse(json, (key, each) => {
       if (each === null || typeof each !== 'object') return each;
       if (Array.isArray(each)) {
@@ -243,7 +249,7 @@ constexpr char kBootstrap[] = R"JS(
         }
         return each;
       }
-      return Object.keys(each).length === 1 ? fromTag(each) : each;
+      return Object.keys(each).length === 1 ? fromTag(each, given) : each;
     });
     return read === UNDEFINED ? undefined : read;
   };
@@ -384,10 +390,31 @@ constexpr char kBootstrap[] = R"JS(
   // pipe to it: what arrives there goes to the app, and the app's to it.
   const ports = new Map();
   let nextPort = 1;
+  // The names of `sent`, ports going to the app, each relayed from here on.
+  const give = (sent) => sent.map((port) => {
+    const name = `r${nextPort++}`;
+    relay(name, port);
+    return name;
+  });
+  // The ports the app gave under `names`.
+  const take = (names) => names.map((name) => {
+    const pipe = new MessageChannel();
+    relay(name, pipe.port1);
+    return pipe.port2;
+  });
+  // A message with ports of its own is VALUE, holding its data and their
+  // names, as electron-host's wire-values.ts has it.
+  const WITH_PORTS = /^\s*\{\s*"\$domicileValue"\s*:\s*\[\s*"message"/;
   const relay = (name, port) => {
     ports.set(name, port);
-    port.onmessage = (event) => {
-      native.portPost(name, toWire(event.data) ?? 'null');
+    port.onmessage = ({ data, ports: sent }) => {
+      const json = toWire(data, sent) ?? 'null';
+      native.portPost(
+          name,
+          sent.length === 0
+              ? json
+              : `{"${VALUE}":["message",[${json},` +
+                `${JSON.stringify(give(sent))}]]}`);
     };
     port.addEventListener('close', () => {
       if (ports.get(name) === port) {
@@ -427,18 +454,13 @@ constexpr char kBootstrap[] = R"JS(
           native.sendSync(channelOf(channel), argsToWire(args)));
     },
     postMessage(channel, message, transfer = []) {
-      const names = [];
       for (const port of transfer) {
         if (!(port instanceof MessagePort)) {
           throw new TypeError('ipcRenderer.postMessage transfers only ' +
                               'MessagePorts');
         }
       }
-      for (const port of transfer) {
-        const name = `r${nextPort++}`;
-        relay(name, port);
-        names.push(name);
-      }
+      const names = give([...transfer]);
       native.post(String(channel), toWire(message) ?? 'null', names);
     },
     sendToHost: unsupported('ipcRenderer.sendToHost'),
@@ -1106,17 +1128,20 @@ constexpr char kBootstrap[] = R"JS(
            fromWire(json));
     },
     deliverPost(channel, json, joined) {
-      const names = joined === '' ? [] : joined.split(',');
-      const given = names.map((name) => {
-        const pipe = new MessageChannel();
-        relay(name, pipe.port1);
-        return pipe.port2;
-      });
+      const given = take(joined === '' ? [] : joined.split(','));
       emit(channel, { sender: ipcRenderer, senderId: 0, ports: given },
            [fromWire(json)]);
     },
     toPort(name, json) {
-      ports.get(name)?.postMessage(fromWire(json));
+      const port = ports.get(name);
+      if (!port) return;
+      if (WITH_PORTS.test(json)) {
+        const [, [data, names]] = JSON.parse(json)[VALUE];
+        const given = take(names);
+        port.postMessage(fromWire(JSON.stringify(data), given), given);
+      } else {
+        port.postMessage(fromWire(json));
+      }
     },
     closePort(name) {
       const port = ports.get(name);

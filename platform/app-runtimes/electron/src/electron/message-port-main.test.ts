@@ -45,6 +45,18 @@ describe(MessageChannelMain, () => {
     expect(await message).toEqual({ n: 1 });
   });
 
+  it("carries ports with a message, as Electron's do", () => {
+    const { port1, port2 } = new MessageChannelMain();
+    const inner = new MessageChannelMain();
+    const heard: unknown[] = [];
+    port2.on("message", ({ data, ports }) => heard.push(data, ...ports));
+    port2.start();
+
+    port1.postMessage("a port", [inner.port1]);
+
+    expect(heard).toEqual(["a port", inner.port1]);
+  });
+
   it("tells the other end when one closes, and carries nothing after", () => {
     const { port1, port2 } = new MessageChannelMain();
     const heard: string[] = [];
@@ -116,9 +128,9 @@ describe(createPagePorts, () => {
     const { port1, port2 } = new MessageChannelMain();
     give(2, [port1]);
     // What the window sends before the other end has gone anywhere waits.
-    ports.message(2, "m1", "early");
+    ports.message(2, "m1", { data: "early", ports: [] });
     give(3, [port2]);
-    ports.message(3, "m2", "back");
+    ports.message(3, "m2", { data: "back", ports: [] });
     ports.closed(2, "m1");
 
     // Each after the message that names its port there.
@@ -167,7 +179,7 @@ describe(createPagePorts, () => {
     give(2, [port1]);
     give(3, [port2]);
     port2.start();
-    ports.message(2, "m1", "to the other window");
+    ports.message(2, "m1", { data: "to the other window", ports: [] });
     port2.postMessage("from the app");
     port2.close();
 
@@ -183,8 +195,8 @@ describe(createPagePorts, () => {
     const { give, ports, sent } = pagePorts();
     const { port1, port2 } = new MessageChannelMain();
     expect(give(2, [port1, port2])).toEqual(["m1", "m2"]);
-    ports.message(2, "m1", "one");
-    ports.message(2, "m2", "two");
+    ports.message(2, "m1", { data: "one", ports: [] });
+    ports.message(2, "m2", { data: "two", ports: [] });
 
     expect(sent).toEqual([
       { ports: ["m1", "m2"], type: "carry", window: 2 },
@@ -199,9 +211,9 @@ describe(createPagePorts, () => {
     if (port === undefined) {
       throw new Error("no port taken");
     } else {
-      ports.message(2, "r1", "first");
+      ports.message(2, "r1", { data: "first", ports: [] });
       give(3, [port]);
-      ports.message(3, "m1", "reply");
+      ports.message(3, "m1", { data: "reply", ports: [] });
 
       expect(sent).toEqual([
         { ports: ["m1"], type: "carry", window: 3 },
@@ -209,6 +221,38 @@ describe(createPagePorts, () => {
         { data: "reply", port: "r1", type: "port_post", window: 2 },
       ]);
     }
+  });
+
+  it("relays a port a page sent through another, and what comes on it", () => {
+    // As AFFiNE's window opens its worker's storage: both hold an end of the
+    // app's channel, and the window sends the worker a port of its own.
+    const { give, ports, sent } = pagePorts();
+    const { port1, port2 } = new MessageChannelMain();
+    give(2, [port1]);
+    give(3, [port2]);
+
+    ports.message(2, "m1", {
+      data: { port: { $domicileValue: ["port", 0] } },
+      ports: ["r1"],
+    });
+    ports.message(3, "m3", { data: "from the worker", ports: [] });
+    ports.message(2, "r1", { data: "from the window", ports: [] });
+
+    expect(sent.slice(2)).toEqual([
+      {
+        data: {
+          $domicileValue: [
+            "message",
+            [{ port: { $domicileValue: ["port", 0] } }, ["m3"]],
+          ],
+        },
+        port: "m2",
+        type: "port_post",
+        window: 3,
+      },
+      { data: "from the worker", port: "r1", type: "port_post", window: 2 },
+      { data: "from the window", port: "m3", type: "port_post", window: 3 },
+    ]);
   });
 
   it("sends what the app posted before giving a port with it", () => {
@@ -266,7 +310,7 @@ describe(createPagePorts, () => {
     const message = nextMessage(port1);
     port1.start();
 
-    ports.message(2, "m1", "hi");
+    ports.message(2, "m1", { data: "hi", ports: [] });
     ports.closed(2, "m1");
 
     expect(await message).toBe("hi");
@@ -283,7 +327,7 @@ describe(createPagePorts, () => {
       const message = nextMessage(port);
       port.start();
       port.postMessage(5);
-      ports.message(2, "r1", 50);
+      ports.message(2, "r1", { data: 50, ports: [] });
 
       expect(await message).toBe(50);
       expect(sent).toEqual([
@@ -337,6 +381,25 @@ describe(createLinkedPorts, () => {
       { ports: ["u1"], type: "carry" },
       { data: { bytes, gap: undefined }, port: "u1", type: "post" },
       { port: "u1", type: "close" },
+    ]);
+  });
+
+  it("names the ports sent with a message, and takes those the other side names", () => {
+    const { give, ports, sent } = linkedPorts();
+    const { port1, port2 } = new MessageChannelMain();
+    const inner = new MessageChannelMain();
+    const heard: MessagePortMain[] = [];
+    port1.on("message", (event) => heard.push(...event.ports));
+    port1.start();
+    give([port2]);
+
+    port1.postMessage("a port", [inner.port2]);
+    ports.message("u1", "one back", ["c1"]);
+    heard[0]?.postMessage("on it");
+
+    expect(sent.slice(1)).toEqual([
+      { data: "a port", port: "u1", ports: ["u2"], type: "post" },
+      { data: "on it", port: "c1", type: "post" },
     ]);
   });
 

@@ -620,6 +620,10 @@ the host with no part of the engine's own.
   and `webPreferences.partition` name one, `persist:` keeps it on disk as in
   Electron, and none reaches another app's storage or the profile's.
   `open_window` names the window's session.
+- **`webRequest`'s `details.frame`** is the frame that asked, which the engine
+  names with each event: the page's main frame, or a stand-in for another,
+  so an app can keep what it adds to its own page's requests from an
+  embedded one's.
 - **`protocol.handle`** (and the older `register*Protocol`) sends a session's
   requests for a scheme to the app: `handle_protocol` names the session and
   scheme, the engine sends each request as `protocol_request`, and the app

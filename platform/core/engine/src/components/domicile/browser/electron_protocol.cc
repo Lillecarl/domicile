@@ -1249,9 +1249,12 @@ std::string ElectronWebRequest(ElectronWebRequestEvent event,
       .ask = ask,
       .error = details.error,
       .event = event,
+      .frame = {.process = details.frame.process,
+                .routing = details.frame.routing},
       .from_cache = details.from_cache ? std::optional(true) : std::nullopt,
       .id = details.id,
       .ip = details.ip,
+      .main_frame = details.main_frame,
       .method = details.method,
       .redirect_url = details.redirect_url.has_value()
                           ? std::optional(details.redirect_url->spec())

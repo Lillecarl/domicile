@@ -1408,6 +1408,10 @@
             "event": {
               "$ref": "#/$defs/WebRequestEvent"
             },
+            "frame": {
+              "$ref": "#/$defs/Frame",
+              "description": "The frame that asked."
+            },
             "from_cache": {
               "description": "Whether the response came from the cache. Left out when not.",
               "type": "boolean"
@@ -1420,6 +1424,10 @@
             "ip": {
               "description": "The server's address, when the engine knows it.",
               "type": "string"
+            },
+            "main_frame": {
+              "description": "Whether that is the page's main frame.",
+              "type": "boolean"
             },
             "method": {
               "description": "Its method.",
@@ -1506,7 +1514,9 @@
             "url",
             "method",
             "resource_type",
-            "referrer"
+            "referrer",
+            "frame",
+            "main_frame"
           ],
           "type": "object"
         },

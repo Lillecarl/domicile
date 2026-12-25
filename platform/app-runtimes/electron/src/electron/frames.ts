@@ -95,6 +95,15 @@ export const createFrames = <Main extends IdentifiedFrame>(main: Main) => {
     }
   };
   return {
+    /**
+     * The frame that asked for something. A request can end after a
+     * navigation took its frame away, so it says nothing new of the page's.
+     */
+    asked: (wire: WireFrame, isMain: boolean): Main | SubFrame<Main> =>
+      isMain
+        ? main
+        : (others.get(`${wire.process}:${wire.routing}`) ??
+          new SubFrame(wire.process, wire.routing, main)),
     /** A new document in the main frame: the old one's frames are gone. */
     clear: () => {
       for (const other of others.values()) {

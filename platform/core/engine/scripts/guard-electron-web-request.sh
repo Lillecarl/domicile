@@ -21,7 +21,8 @@
 #   sent        the server saw the header onBeforeSendHeaders added
 #   received    the page read the header onHeadersReceived added
 #   told        onCompleted heard /echo, from window 1, as an xhr; and
-#               onBeforeRequest heard the page itself as its mainFrame
+#               onBeforeRequest heard the page itself as its mainFrame, and
+#               what a frame in it asked for as that frame's, not the page's
 set -u
 
 SCRIPTS="$(cd "$(dirname "$0")" && pwd)"
@@ -133,7 +134,12 @@ class Server(http.server.BaseHTTPRequestHandler):
             seen_headers.append(self.headers.get("x-guard", "none"))
             self.answer(self.headers.get("x-guard", "none").encode(),
                         "text/plain")
-        elif self.path in ("/landed", "/plain", "/blocked", "/moved"):
+        elif self.path == "/framed":
+            self.answer(b"<script>fetch('/from-frame').then(() => "
+                        b"parent.postMessage('framed', '*'))</script>",
+                        "text/html")
+        elif self.path in ("/landed", "/plain", "/blocked", "/moved",
+                           "/from-frame"):
             self.answer(self.path[1:].encode(), "text/plain")
         else:
             self.send_error(404)
@@ -219,10 +225,14 @@ done = hear_until(lambda e: e.get("type") == "title_changed" and
 
 # "done|<echo>|<blocked>|<moved>|<plain's x-from-app>"
 words = (done or {}).get("title", "").split("|") + ["", "", "", ""]
-def event_of(name, url, resource_type):
+def event_of(name, url, resource_type, main_frame=True):
     return any(e.get("type") == "web_request" and e.get("event") == name and
                e.get("url") == origin + url and e.get("window") == 1 and
-               e.get("resource_type") == resource_type for e in heard)
+               e.get("resource_type") == resource_type and
+               e.get("main_frame") == main_frame for e in heard)
+def frame_of(url):
+    return next((e["frame"] for e in heard if e.get("type") == "web_request"
+                 and e.get("url") == origin + url), None)
 print("measured: %d %d %d %d %d %d" % (
     ready is not None and ready["type"] == "ready",
     words[2] == "blocked",
@@ -230,7 +240,10 @@ print("measured: %d %d %d %d %d %d" % (
     words[1] == "from-app" and seen_headers == ["from-app"],
     words[4] == "yes",
     event_of("completed", "/echo", "xhr") and
-    event_of("before_request", "/index.html", "mainFrame")),
+    event_of("before_request", "/index.html", "mainFrame") and
+    event_of("before_request", "/framed", "subFrame", main_frame=False) and
+    event_of("before_request", "/from-frame", "xhr", main_frame=False) and
+    frame_of("/from-frame") != frame_of("/echo")),
     flush=True)
 server.shutdown()
 PY
@@ -249,7 +262,8 @@ case "$MEASURED" in
 "1 1 1 1 1 1")
   PASSED="the app's webRequest listeners canceled one request, redirected \
 another, added a header the server saw and one the page read, and heard \
-each request's events, the page's own as its mainFrame"
+each request's events, the page's own as its mainFrame and an embedded \
+frame's as that frame's"
   ;;
 "0 "*)
   FAILURE="the Electron socket did not take the app's hello -- \
@@ -285,8 +299,10 @@ headers before the page has them"
   ;;
 "1 1 1 1 1 0")
   FAILURE="the app never heard /echo complete from window 1 as an xhr, or \
-the page itself as its mainFrame: ElectronWebRequestLoader::Details and \
-Tell, ElectronApp::SendWebRequest's window number, or ResourceTypeOf"
+the page itself as its mainFrame, or heard an embedded frame's request as \
+the page's own: ElectronWebRequestLoader::Details and Tell, \
+ElectronApp::SendWebRequest's window number, ResourceTypeOf, or the frame \
+ProxyElectronNetworkLoads names"
   ;;
 *)
   FAILURE="there is no measurement here this guard can place ($MEASURED)"

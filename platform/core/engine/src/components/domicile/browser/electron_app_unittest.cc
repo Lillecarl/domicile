@@ -1861,8 +1861,9 @@ TEST_F(ElectronAppTest, AWaitingRequestIsAnsweredByTheApp) {
   app_->Take(R"({"type":"web_request_answer","ask":1,)"
              R"("redirect_url":"https://b.test/"})");
 
-  EXPECT_EQ(sent_, Lines{R"({"ask":1,"event":"before_request","id":4,)"
-                         R"("method":"GET","referrer":"",)"
+  EXPECT_EQ(sent_, Lines{R"({"ask":1,"event":"before_request",)"
+                         R"("frame":{"process":0,"routing":0},"id":4,)"
+                         R"("main_frame":false,"method":"GET","referrer":"",)"
                          R"("resource_type":"mainFrame","session":"",)"
                          R"("type":"web_request","url":"https://a.test/",)"
                          R"("window":1})"
@@ -1880,7 +1881,9 @@ TEST_F(ElectronAppTest, ARequestNoWindowMadeNamesNone) {
                                           std::nullopt,
                                           Details("https://a.test/"));
 
-  EXPECT_EQ(sent_, Lines{R"({"event":"completed","id":4,"method":"GET",)"
+  EXPECT_EQ(sent_, Lines{R"({"event":"completed",)"
+                         R"("frame":{"process":0,"routing":0},"id":4,)"
+                         R"("main_frame":false,"method":"GET",)"
                          R"("referrer":"","resource_type":"mainFrame",)"
                          R"("session":"","type":"web_request",)"
                          R"("url":"https://a.test/"})"

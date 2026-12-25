@@ -2,7 +2,8 @@
 <title>served</title>
 <!-- Served by the guard's own server at http://127.0.0.1/. The app's
      webRequest listeners add a header to /echo's request, cancel /blocked,
-     redirect /moved to /landed and add a header to /plain's response. The
+     redirect /moved to /landed and add a header to /plain's response. /framed
+     fetches /from-frame in a frame of its own, and says when it has. The
      title says everything at once, as the desk may report only its last. -->
 <script>
   const text = (path) =>
@@ -10,6 +11,9 @@
       (response) => response.text(),
       () => "failed",
     );
+  const framed = new Promise((resolve) => {
+    addEventListener("message", resolve, { once: true });
+  });
   Promise.all([
     text("/echo"),
     fetch("/blocked").then(
@@ -21,7 +25,9 @@
       (response) => response.headers.get("x-from-app") ?? "none",
       () => "failed",
     ),
-  ]).then((words) => {
+  ]).then(async (words) => {
+    await framed;
     document.title = ["done", ...words].join("|");
   });
 </script>
+<iframe src="/framed" title="framed"></iframe>

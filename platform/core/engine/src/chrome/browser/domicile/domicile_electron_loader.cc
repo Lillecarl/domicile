@@ -32,6 +32,7 @@
 #include "components/domicile/browser/web_view_guest.h"
 #include "content/public/browser/file_url_loader.h"
 #include "content/public/browser/render_frame_host.h"
+#include "content/public/browser/render_process_host.h"
 #include "content/public/browser/web_contents.h"
 #include "mojo/public/cpp/bindings/receiver.h"
 #include "mojo/public/cpp/bindings/remote.h"
@@ -523,10 +524,14 @@ class ElectronURLLoaderFactory final
       base::WeakPtr<ElectronSession> session,
       mojo::PendingRemote<network::mojom::URLLoaderFactory> network,
       std::optional<std::string> window,
+      ElectronFrame frame,
+      bool main_frame,
       base::SelfDeletingPassKey key)
       : network::SelfDeletingURLLoaderFactory(std::move(receiver), key),
         session_(std::move(session)),
-        window_(std::move(window)) {
+        window_(std::move(window)),
+        frame_(frame),
+        main_frame_(main_frame) {
     if (network) {
       network_.Bind(std::move(network));
     }
@@ -548,9 +553,10 @@ class ElectronURLLoaderFactory final
     } else if (network_ && session_ && session_->ListensForWebRequests()) {
       mojo::PendingRemote<network::mojom::URLLoaderFactory> network;
       network_->Clone(network.InitWithNewPipeAndPassReceiver());
-      StartElectronWebRequest(session_, window_, std::move(network), request_id,
-                              options, request, std::move(loader),
-                              std::move(client), traffic_annotation);
+      StartElectronWebRequest(session_, window_, frame_, main_frame_,
+                              std::move(network), request_id, options, request,
+                              std::move(loader), std::move(client),
+                              traffic_annotation);
     } else if (network_) {
       network_->CreateLoaderAndStart(std::move(loader), request_id, options,
                                      request, std::move(client),
@@ -569,9 +575,11 @@ class ElectronURLLoaderFactory final
 
   const base::WeakPtr<ElectronSession> session_;
   mojo::Remote<network::mojom::URLLoaderFactory> network_;
-  // The desk window whose page loads through this, for webRequest's
-  // listeners.
+  // The desk window whose page loads through this, and its frame that does,
+  // for webRequest's listeners: only what fronts the network has them.
   const std::optional<std::string> window_;
+  const ElectronFrame frame_;
+  const bool main_frame_;
 };
 
 mojo::PendingRemote<network::mojom::URLLoaderFactory> MakeFactory(
@@ -579,7 +587,8 @@ mojo::PendingRemote<network::mojom::URLLoaderFactory> MakeFactory(
   mojo::PendingRemote<network::mojom::URLLoaderFactory> remote;
   base::MakeSelfDeleting<ElectronURLLoaderFactory>(
       remote.InitWithNewPipeAndPassReceiver(), std::move(session),
-      mojo::PendingRemote<network::mojom::URLLoaderFactory>(), std::nullopt);
+      mojo::PendingRemote<network::mojom::URLLoaderFactory>(), std::nullopt,
+      ElectronFrame(), /*main_frame=*/false);
   return remote;
 }
 
@@ -639,7 +648,12 @@ void ProxyElectronNetworkLoads(content::RenderFrameHost* frame,
   auto [receiver, network] = builder.Append();
   base::MakeSelfDeleting<ElectronURLLoaderFactory>(
       std::move(receiver), std::move(session), std::move(network),
-      guest ? std::optional(guest->window_id()) : std::nullopt);
+      guest ? std::optional(guest->window_id()) : std::nullopt,
+      ElectronFrame{.process = frame->GetProcess()->GetDeprecatedID(),
+                    .routing = frame->GetRoutingID()},
+      // A frame just made for a navigation is a main frame too, before it has
+      // the page.
+      frame->GetParentOrOuterDocument() == nullptr);
 }
 
 bool MayElectronPageLoad(content::WebContents* guest, const GURL& url) {

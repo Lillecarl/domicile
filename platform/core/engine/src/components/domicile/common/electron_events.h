@@ -614,12 +614,16 @@ struct EventWebRequest {
   // onErrorOccurred's error, as Electron names it: net::ERR_ABORTED.
   std::optional<std::string> error;
   WebRequestEvent event;
+  // The frame that asked.
+  Frame frame;
   // Whether the response came from the cache. Left out when not.
   std::optional<bool> from_cache;
   // The same for each of one request's events, redirects included.
   int32_t id = 0;
   // The server's address, when the engine knows it.
   std::optional<std::string> ip;
+  // Whether that is the page's main frame.
+  bool main_frame = false;
   // Its method.
   std::string method;
   // onBeforeRedirect's redirectURL.

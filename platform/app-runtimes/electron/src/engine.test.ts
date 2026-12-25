@@ -144,7 +144,9 @@ describe(connectEngine, () => {
     const event = {
       ask: 2,
       event: "before_request",
+      frame: { process: 4, routing: 1 },
       id: 7,
+      main_frame: true,
       method: "GET",
       referrer: "",
       resource_type: "mainFrame",

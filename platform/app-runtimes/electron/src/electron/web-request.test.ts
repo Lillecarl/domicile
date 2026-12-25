@@ -1,13 +1,27 @@
 import { describe, expect, it } from "bun:test";
 
+import { createFrames, SubFrame } from "./frames.ts";
 import type { IncomingWebRequest, WebRequestMessage } from "./web-request.ts";
 import { createWebRequests, matchesUrlPattern } from "./web-request.ts";
+
+/** Window 1's page, whose main frame is routing 1 of process 4. */
+const page = {
+  frames: createFrames({
+    identify: () => {
+      throw new Error("a request names no new main frame");
+    },
+    parent: null,
+    processId: 4,
+    routingId: 1,
+  }),
+  id: 1,
+};
 
 const setUp = () => {
   const sent: WebRequestMessage[] = [];
   const webRequests = createWebRequests(
     (message) => sent.push(message),
-    (window) => (window === 1 ? { id: 1 } : undefined),
+    (window) => (window === 1 ? page : undefined),
   );
   return { sent, webRequests };
 };
@@ -17,7 +31,9 @@ const incoming = (
   more: Partial<IncomingWebRequest> = {},
 ): IncomingWebRequest => ({
   event,
+  frame: { process: 4, routing: 1 },
   id: 4,
+  main_frame: true,
   method: "GET",
   referrer: "",
   resource_type: "mainFrame",
@@ -73,7 +89,7 @@ describe(createWebRequests, () => {
         referrer: "",
         resourceType: "mainFrame",
         url: "https://a.test/",
-        webContents: { id: 1 },
+        webContents: page,
         webContentsId: 1,
       }),
     ]);
@@ -242,6 +258,44 @@ describe(createWebRequests, () => {
     ]);
     expect(heard[0]).not.toHaveProperty("webContentsId");
     expect(sent).toEqual([]);
+  });
+
+  it("tells the page's own frame from one embedded in it, or none", () => {
+    // OpenCode adds its server's sign-in to its page's requests alone.
+    const { webRequests } = setUp();
+    const heard: unknown[] = [];
+    webRequests.forSession("").onSendHeaders(({ frame }) => heard.push(frame));
+
+    webRequests.hear(incoming("send_headers"));
+    webRequests.hear(
+      incoming("send_headers", {
+        frame: { process: 5, routing: 2 },
+        main_frame: false,
+      }),
+    );
+    webRequests.hear(incoming("send_headers", { window: 2 }));
+
+    expect(heard).toEqual([
+      expect.objectContaining({ parent: null, routingId: 1 }),
+      expect.any(SubFrame),
+      null,
+    ]);
+    expect(heard[1]).not.toHaveProperty("parent", null);
+  });
+
+  it("keeps no frame of a request that ends after its page went", () => {
+    const { webRequests } = setUp();
+    const heard: unknown[] = [];
+    webRequests.forSession("").onSendHeaders(({ frame }) => heard.push(frame));
+    const late = incoming("send_headers", {
+      frame: { process: 6, routing: 3 },
+      main_frame: false,
+    });
+
+    webRequests.hear(late);
+    webRequests.hear(late);
+
+    expect(heard[1]).not.toBe(heard[0]);
   });
 
   it("cancels the request of a listener that throws, and throws on", () => {

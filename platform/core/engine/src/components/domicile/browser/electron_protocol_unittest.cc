@@ -1342,8 +1342,12 @@ TEST(ElectronProtocolTest, AWebRequestEventIsOneLine) {
                     .method = "GET",
                     .resource_type = "mainFrame",
                     .referrer = "",
+                    .frame = ElectronFrame{.process = 4, .routing = 1},
+                    .main_frame = true,
                     .request_headers = ElectronHeaders{{"a", "1"}}}),
-            R"({"ask":3,"event":"before_send_headers","id":7,"method":"GET",)"
+            R"({"ask":3,"event":"before_send_headers",)"
+            R"("frame":{"process":4,"routing":1},"id":7,"main_frame":true,)"
+            R"("method":"GET",)"
             R"("referrer":"","request_headers":[["a","1"]],)"
             R"("resource_type":"mainFrame","session":"persist:x",)"
             R"("type":"web_request","url":"https://a.test/","window":1})"
@@ -1356,13 +1360,16 @@ TEST(ElectronProtocolTest, AWebRequestEventIsOneLine) {
                                    .method = "GET",
                                    .resource_type = "script",
                                    .referrer = "https://a.test/",
+                                   .frame = ElectronFrame{.process = 4,
+                                                          .routing = 2},
                                    .status_code = 404,
                                    .status_line = "HTTP/1.1 404 Not Found",
                                    .error = "net::ERR_ABORTED",
                                    .from_cache = true,
                                    .ip = "192.0.2.1"}),
             R"({"error":"net::ERR_ABORTED","event":"error_occurred",)"
-            R"("from_cache":true,"id":8,"ip":"192.0.2.1","method":"GET",)"
+            R"("frame":{"process":4,"routing":2},"from_cache":true,"id":8,)"
+            R"("ip":"192.0.2.1","main_frame":false,"method":"GET",)"
             R"("referrer":"https://a.test/","resource_type":"script",)"
             R"("session":"","status_code":404,)"
             R"("status_line":"HTTP/1.1 404 Not Found","type":"web_request",)"

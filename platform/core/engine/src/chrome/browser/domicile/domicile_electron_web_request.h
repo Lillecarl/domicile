@@ -22,6 +22,7 @@ struct ResourceRequest;
 namespace domicile {
 
 class ElectronSession;
+struct ElectronFrame;
 
 // Starts `request`, an Electron app window's page's network load, through
 // its session's webRequest listeners (session.webRequest), as Electron
@@ -29,7 +30,8 @@ class ElectronSession;
 // replace its headers, onHeadersReceived may cancel it or replace the
 // response's headers, and the rest hear how it went. It loads through
 // `network`, a clone of the page's network loader. `window` is the desk
-// window whose page made it, when one did. See "Requests" in
+// window whose page made it, when one did, from its frame `frame`, the
+// page's main one when `main_frame`. See "Requests" in
 // docs/architecture/ELECTRON-APPS.md.
 //
 // The listeners see the headers the page sent, not those the network
@@ -37,6 +39,8 @@ class ElectronSession;
 void StartElectronWebRequest(
     base::WeakPtr<ElectronSession> session,
     std::optional<std::string> window,
+    ElectronFrame frame,
+    bool main_frame,
     mojo::PendingRemote<network::mojom::URLLoaderFactory> network,
     int32_t request_id,
     uint32_t options,

@@ -678,6 +678,7 @@ base::DictValue FieldsOf(const EventWebRequest& value) {
     dict.Set("error", ValueOf(*value.error));
   }
   dict.Set("event", ValueOf(value.event));
+  dict.Set("frame", ValueOf(value.frame));
   if (value.from_cache) {
     dict.Set("from_cache", ValueOf(*value.from_cache));
   }
@@ -685,6 +686,7 @@ base::DictValue FieldsOf(const EventWebRequest& value) {
   if (value.ip) {
     dict.Set("ip", ValueOf(*value.ip));
   }
+  dict.Set("main_frame", ValueOf(value.main_frame));
   dict.Set("method", ValueOf(value.method));
   if (value.redirect_url) {
     dict.Set("redirect_url", ValueOf(*value.redirect_url));

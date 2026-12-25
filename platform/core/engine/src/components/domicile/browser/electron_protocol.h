@@ -952,6 +952,15 @@ struct ElectronWebRequestAnswer {
                          const ElectronWebRequestAnswer&) = default;
 };
 
+// A frame of a window's page, by Chromium's ids, as Electron's events name
+// one: its renderer's process id and its routing id.
+struct ElectronFrame {
+  int process = 0;
+  int routing = 0;
+
+  friend bool operator==(const ElectronFrame&, const ElectronFrame&) = default;
+};
+
 // A request as session.webRequest's listeners see it. What an event does not
 // know yet is left out.
 struct ElectronWebRequestDetails {
@@ -962,6 +971,9 @@ struct ElectronWebRequestDetails {
   // Electron's resourceType: "mainFrame", "subFrame", "script", "xhr"...
   std::string resource_type;
   std::string referrer;
+  // The frame whose page asked, and whether it is the page's main frame.
+  ElectronFrame frame;
+  bool main_frame = false;
   std::optional<ElectronHeaders> request_headers;
   std::optional<ElectronHeaders> response_headers;
   std::optional<int> status_code;
@@ -1110,15 +1122,6 @@ struct ElectronWindowOpenDetails {
 struct ElectronWindowOpenAnswer {
   int ask = 0;
   std::optional<ElectronOpenWindow> open;
-};
-
-// A frame of a window's page, by Chromium's ids, as Electron's events name
-// one: its renderer's process id and its routing id.
-struct ElectronFrame {
-  int process = 0;
-  int routing = 0;
-
-  friend bool operator==(const ElectronFrame&, const ElectronFrame&) = default;
 };
 
 // A navigation in a frame of a window's page, as Electron's navigation events

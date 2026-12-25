@@ -3,6 +3,7 @@
 // See "Requests" in docs/architecture/ELECTRON-APPS.md.
 
 import type { z } from "zod";
+import type { WireFrame } from "../engine.ts";
 import type { electronEventSchema } from "../engine-wire-schemas.ts";
 import type { ElectronRequest, WebRequestEvent } from "../engine-wire-types.ts";
 
@@ -26,6 +27,14 @@ export type WebRequestMessage = Extract<
   { readonly type: "web_request_listen" | "web_request_answer" }
 >;
 
+/** The page a request came from: its id, and its frames by the engine's. */
+type Asker = {
+  readonly id: number;
+  readonly frames: {
+    readonly asked: (wire: WireFrame, isMain: boolean) => unknown;
+  };
+};
+
 /** An event of a page's request, as the engine sends it. */
 export type IncomingWebRequest = Omit<
   Extract<z.infer<typeof electronEventSchema>, { type: "web_request" }>,
@@ -46,6 +55,8 @@ export type WebRequestDetails = {
   method: string;
   webContentsId?: number;
   webContents?: unknown;
+  /** The page's frame that asked, or null once its window went. */
+  frame: unknown;
   resourceType: string;
   referrer: string;
   timestamp: number;
@@ -106,7 +117,7 @@ type Listening = {
  */
 export const createWebRequests = (
   send: (message: WebRequestMessage) => void,
-  webContentsOf: (window: number) => { readonly id: number } | undefined,
+  webContentsOf: (window: number) => Asker | undefined,
 ) => {
   const sessions = new Map<string, Map<EventName, Listening>>();
 
@@ -188,11 +199,15 @@ export const createWebRequests = (
 
 const detailsOf = (
   incoming: IncomingWebRequest,
-  webContentsOf: (window: number) => { readonly id: number } | undefined,
+  webContentsOf: (window: number) => Asker | undefined,
 ): WebRequestDetails => {
   const webContents =
     incoming.window === undefined ? undefined : webContentsOf(incoming.window);
   return {
+    // Apps give only their own page a server's sign-in by this, as OpenCode
+    // does, so an embedded frame never passes for the page.
+    frame:
+      webContents?.frames.asked(incoming.frame, incoming.main_frame) ?? null,
     id: incoming.id,
     method: incoming.method,
     referrer: incoming.referrer,

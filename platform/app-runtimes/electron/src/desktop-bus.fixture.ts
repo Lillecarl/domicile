@@ -410,6 +410,11 @@ export const startFakeDesktopBus = async (
     notifications: notifications.sent,
     /** Each item registered with the tray, in order. */
     registered,
+    /** Takes the tray off the bus and back, as a compositor restart does. */
+    restartTray: async () => {
+      await bus.releaseName("org.kde.StatusNotifierWatcher");
+      await bus.requestName("org.kde.StatusNotifierWatcher", 0);
+    },
     /** The Secret Service's items. */
     secrets,
   };

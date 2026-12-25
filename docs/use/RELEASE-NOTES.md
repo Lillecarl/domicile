@@ -212,6 +212,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - After a download from Claude, the next Save dialog opens in the folder you last saved to.
 - Claude no longer shows "This page crashed" over its window about a minute after it opens.
 - Claude still fits its window when you resize it more than a minute after it opens.
+- Tray icons come back after the desktop recovers from a crash.
 
 #### Browser
 

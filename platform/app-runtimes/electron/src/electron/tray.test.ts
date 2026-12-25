@@ -296,6 +296,19 @@ describe("Tray", () => {
     tray.destroy();
   });
 
+  it("registers again once the tray comes back", async () => {
+    const { Tray } = setUp();
+    const registering = registeredItem();
+    const tray = new Tray(RED_BLUE);
+    const first = await registering;
+
+    const again = registeredItem();
+    await desktopBus.restartTray();
+
+    expect(await again).toEqual(first);
+    tray.destroy();
+  });
+
   it("takes its icon down when destroyed", async () => {
     const { Tray } = setUp();
     const registering = registeredItem();

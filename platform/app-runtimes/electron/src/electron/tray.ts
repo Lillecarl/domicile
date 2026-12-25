@@ -8,7 +8,12 @@
 import { EventEmitter } from "node:events";
 
 import type { MessageBus } from "dbus-next";
-import { interface as dbusInterface, Message, Variant } from "dbus-next";
+import {
+  interface as dbusInterface,
+  Message,
+  MessageType,
+  Variant,
+} from "dbus-next";
 
 import type { MenuEntry } from "./menu.ts";
 import type { NativeImage } from "./native-image.ts";
@@ -456,7 +461,7 @@ export const createTray = <Menu extends WatchedMenu>(
       bus.export(ITEM_PATH, this.#item);
       bus.export(MENU_PATH, this.#dbusMenu);
       // A desktop with no tray is Domicile's bug, not the app's: let it show.
-      void register(bus);
+      void keepRegistered(bus);
     }
 
     readonly setImage = (image: NativeImage | string) => {
@@ -552,6 +557,44 @@ export const createTray = <Menu extends WatchedMenu>(
 
 const imageOf = (image: NativeImage | string) =>
   typeof image === "string" ? nativeImage.createFromPath(image) : image;
+
+/** The bus itself, which says when the tray leaves and comes back. */
+const DAEMON = "org.freedesktop.DBus";
+
+/**
+ * Registers the item on `bus` with the tray, and with each tray that takes
+ * over from it: one started again after a crash knows no items.
+ */
+const keepRegistered = async (bus: MessageBus) => {
+  bus.on("message", ({ body, member, sender, type }: Message) => {
+    if (
+      type === MessageType.SIGNAL &&
+      sender === DAEMON &&
+      member === "NameOwnerChanged"
+    ) {
+      const [name, , owner] = body as [string, string, string];
+      if (name === WATCHER && owner !== "") {
+        void register(bus);
+      }
+    }
+  });
+  // Both sent at once, so nothing is left to send if the app destroys the tray.
+  await Promise.all([
+    bus.call(
+      new Message({
+        body: [
+          `type='signal',sender='${DAEMON}',member='NameOwnerChanged',arg0='${WATCHER}'`,
+        ],
+        destination: DAEMON,
+        interface: DAEMON,
+        member: "AddMatch",
+        path: "/org/freedesktop/DBus",
+        signature: "s",
+      }),
+    ),
+    register(bus),
+  ]);
+};
 
 /** Registers the item at `/StatusNotifierItem` on `bus` with the tray. */
 const register = async (bus: MessageBus) => {

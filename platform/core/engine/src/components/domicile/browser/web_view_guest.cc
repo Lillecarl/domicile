@@ -77,6 +77,7 @@
 #include "content/public/browser/document_service.h"
 #include "components/download/public/common/download_item.h"
 #include "content/public/browser/domicile_agent_input.h"
+#include "content/public/browser/domicile_clipboard.h"
 #include "content/public/browser/download_item_utils.h"
 #include "content/public/browser/favicon_status.h"
 #include "content/public/browser/host_zoom_map.h"
@@ -123,8 +124,6 @@
 #include "third_party/blink/public/mojom/media/capture_handle_config.mojom.h"
 #include "third_party/blink/public/mojom/window_features/window_features.mojom.h"
 #include "third_party/skia/include/core/SkBitmap.h"
-#include "ui/base/clipboard/clipboard_buffer.h"
-#include "ui/base/clipboard/scoped_clipboard_writer.h"
 #include "ui/base/mojom/window_open_disposition.mojom-shared.h"
 #include "ui/base/page_transition_types.h"
 #include "ui/gfx/geometry/point_conversions.h"
@@ -2363,7 +2362,7 @@ void WebViewGuest::RunContextMenuAction(
       return;
     // Chrome also copies the unfiltered URL.
     case mojom::WebViewContextMenuAction::kCopyLinkAddress:
-      CopyAddress(params.unfiltered_link_url);
+      CopyAddress(*frame, params.unfiltered_link_url);
       return;
     case mojom::WebViewContextMenuAction::kSaveLinkAs:
       SaveFrom(*frame, params.link_url, params, /*is_subresource=*/true);
@@ -2374,7 +2373,7 @@ void WebViewGuest::RunContextMenuAction(
       frame->CopyImageAt(params.x, params.y);
       return;
     case mojom::WebViewContextMenuAction::kCopyMediaAddress:
-      CopyAddress(params.src_url);
+      CopyAddress(*frame, params.src_url);
       return;
     // As in Chrome's ExecSaveAs: the renderer saves a canvas, or an image whose
     // URL was too large to send. Anything else is downloaded again.
@@ -2760,9 +2759,9 @@ void WebViewGuest::SetMediaDevice(mojom::WebViewMediaDeviceKind kind,
       weak_factory_.GetWeakPtr(), kind, id, std::move(callback)));
 }
 
-void WebViewGuest::CopyAddress(const GURL& url) {
-  ui::ScopedClipboardWriter writer(ui::ClipboardBuffer::kCopyPaste);
-  writer.WriteText(base::UTF8ToUTF16(url.spec()));
+void WebViewGuest::CopyAddress(content::RenderFrameHost& frame,
+                               const GURL& url) {
+  content::DomicileCopyTextFrom(frame, base::UTF8ToUTF16(url.spec()));
 }
 
 void WebViewGuest::SaveFrom(content::RenderFrameHost& frame,

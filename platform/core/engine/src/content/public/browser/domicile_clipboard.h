@@ -4,6 +4,8 @@
 #ifndef CONTENT_PUBLIC_BROWSER_DOMICILE_CLIPBOARD_H_
 #define CONTENT_PUBLIC_BROWSER_DOMICILE_CLIPBOARD_H_
 
+#include <string>
+
 #include "base/functional/callback.h"
 #include "content/common/content_export.h"
 
@@ -26,6 +28,12 @@ using DomicileClipboardChooser =
 // Process-wide, set once by //chrome, UI thread.
 CONTENT_EXPORT void SetDomicileClipboardChooser(
     DomicileClipboardChooser chooser);
+
+// Copies `text` where `frame` copies to: an agent's clipboard, or the
+// desktop's. For a copy the browser makes, such as a context menu's "Copy link
+// address"; a frame's own go there through ClipboardHostImpl.
+CONTENT_EXPORT void DomicileCopyTextFrom(RenderFrameHost& frame,
+                                         const std::u16string& text);
 
 }  // namespace content
 

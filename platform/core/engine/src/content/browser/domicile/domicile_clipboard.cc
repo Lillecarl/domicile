@@ -9,6 +9,9 @@
 #include "base/no_destructor.h"
 #include "content/public/browser/browser_thread.h"
 #include "content/public/browser/domicile_clipboard.h"
+#include "ui/base/clipboard/clipboard.h"
+#include "ui/base/clipboard/clipboard_buffer.h"
+#include "ui/base/clipboard/scoped_clipboard_writer.h"
 
 namespace content {
 
@@ -30,6 +33,14 @@ void SetDomicileClipboardChooser(DomicileClipboardChooser chooser) {
 ui::Clipboard* DomicileClipboardFor(RenderFrameHost& frame) {
   DCHECK_CURRENTLY_ON(BrowserThread::UI);
   return Chooser().is_null() ? nullptr : Chooser().Run(frame);
+}
+
+void DomicileCopyTextFrom(RenderFrameHost& frame, const std::u16string& text) {
+  ui::Clipboard* const agents = DomicileClipboardFor(frame);
+  const ui::ScopedClipboardRedirect redirect(
+      agents ? agents : ui::Clipboard::GetForCurrentThread());
+  ui::ScopedClipboardWriter writer(ui::ClipboardBuffer::kCopyPaste);
+  writer.WriteText(text);
 }
 
 }  // namespace content

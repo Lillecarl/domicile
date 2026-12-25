@@ -267,6 +267,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - A site's Open and Save pickers start in your home folder, not the one above it.
 - Fill in a login on sites that build their sign-in form from web components.
 - Filling in a login on a page that asks only for your password no longer types your username in the site's search box.
+- An agent that copies a link from a page's menu leaves your clipboard alone.
 - After the desktop recovers from a crash, sites know their old notifications are gone.
 - History keeps the pages from the last seconds before you log out or shut down.
 - Websites take a file or text you drop on them even if you stop moving first.

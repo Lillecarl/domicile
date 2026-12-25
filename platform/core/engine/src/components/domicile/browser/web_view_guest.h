@@ -1488,7 +1488,7 @@ class WebViewGuest : public mojom::WebViewGuest,
                    FilesAnswered answered);
 
   // Copies `url` as text, like Chrome's "copy link address".
-  void CopyAddress(const GURL& url);
+  void CopyAddress(content::RenderFrameHost& frame, const GURL& url);
 
   // Downloads `url` from `frame`'s page; the shell picks the location.
   void SaveFrom(content::RenderFrameHost& frame,

@@ -657,6 +657,12 @@ describe("fullscreenKept", () => {
     expect(groupOf(after)).toEqual(["b", "c"]);
   });
 
+  it("goes back to the group when the page's window closes", () => {
+    const before = pageFullscreened(full(), "c", true);
+
+    expect(groupOf(fullscreenKept(before, closed(before, "c")))).toEqual(["b"]);
+  });
+
   it("keeps a fullscreen window as long as it is there", () => {
     const before = fullscreenToggled(tiling("a", "b"), false);
 

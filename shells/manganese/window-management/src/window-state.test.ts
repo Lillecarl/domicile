@@ -41,7 +41,12 @@ import {
   workspacesOn,
 } from "./window-state";
 import type { Workspace } from "./workspace";
-import { commandedWindowsOn, pointedOn, windowsOn } from "./workspace";
+import {
+  commandedWindowsOn,
+  fullscreenOn,
+  pointedOn,
+  windowsOn,
+} from "./workspace";
 
 const reduce = (
   state: WindowState,
@@ -3179,6 +3184,44 @@ describe("focus around a fullscreen window", () => {
     expect(
       reduce(back, WindowAction.FocusStepped(Direction.Right)).focused,
     ).toBe("right");
+  });
+});
+
+describe("a video in a fullscreen group", () => {
+  /** The windows full screen on workspace 1. */
+  const fullscreenIn = (state: WindowState): readonly string[] => {
+    const root = fullscreenOn(workspaceNamed(state, "1"))?.tiling.root;
+    return root === undefined ? [] : windowsIn(root);
+  };
+
+  it("goes back to all of the group after a split inside it", () => {
+    const state = reduce(
+      desktop("kitty", "editor"),
+      WindowAction.GroupFullscreened({ id: APP("editor"), up: 1 }),
+      WindowAction.PageFullscreened(APP("editor"), true),
+      WindowAction.ContainerSplit(Axis.Horizontal),
+      WindowAction.PageFullscreened(APP("editor"), false),
+    );
+
+    expect(fullscreenIn(state)).toEqual([APP("kitty"), APP("editor")]);
+  });
+
+  it("goes back to no window outside the group after a close in it", () => {
+    const state = reduce(
+      desktop("chat", "kitty"),
+      WindowAction.ContainerSplit(Axis.Horizontal),
+      WindowAction.AppAppeared("editor", "editor"),
+      WindowAction.ContainerSplit(Axis.Vertical),
+      WindowAction.GroupFullscreened({ id: APP("editor"), up: 2 }),
+      WindowAction.PageFullscreened(APP("editor"), true),
+    );
+    const after = reduce(
+      state,
+      WindowAction.AppClosed("kitty"),
+      WindowAction.PageFullscreened(APP("editor"), false),
+    );
+
+    expect(fullscreenIn(after)).toEqual([APP("editor")]);
   });
 });
 

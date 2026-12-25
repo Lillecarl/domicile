@@ -142,13 +142,24 @@ export const groupedOn = (workspace: Workspace): Workspace => {
         fullscreen === undefined
           ? undefined
           : {
-              ...fullscreen,
-              ...groupedRef(rootHolding(workspace, fullscreen.id), fullscreen),
+              ...groupedNode(workspace, fullscreen),
+              ...(fullscreen.inGroup !== undefined && {
+                inGroup: groupedNode(workspace, fullscreen.inGroup),
+              }),
             },
       tiling,
     };
   }
 };
+
+/** `node` of `workspace`, as {@link groupedRef} names it once grouped. */
+const groupedNode = <Node extends NodeRef>(
+  workspace: Workspace,
+  node: Node,
+): Node => ({
+  ...node,
+  ...groupedRef(rootHolding(workspace, node.id), node),
+});
 
 /** Every window on the workspace: the tiled ones, then the floating ones. */
 export const windowsOn = (workspace: Workspace): readonly string[] => [
@@ -886,9 +897,31 @@ export const fullscreenKept = (
   const kept =
     was === undefined || after.fullscreen !== was
       ? after.fullscreen
-      : keptFrom(before, after, was);
+      : fullscreenFrom(before, after, was);
   // The same object when nothing changed, so React skips re-rendering.
   return kept === after.fullscreen ? after : { ...after, fullscreen: kept };
+};
+
+/**
+ * `was` of `before` as it stands in `after`, with the group a page is
+ * fullscreen in. The group is fullscreen itself once the page's window goes.
+ */
+const fullscreenFrom = (
+  before: Workspace,
+  after: Workspace,
+  was: Fullscreen,
+): Fullscreen | undefined => {
+  const kept = keptFrom(before, after, was);
+  if (was.inGroup === undefined) {
+    return kept;
+  } else {
+    const inGroup = keptFrom(before, after, was.inGroup);
+    if (kept === undefined || inGroup === undefined) {
+      return inGroup;
+    } else {
+      return inGroup === was.inGroup ? kept : { ...kept, inGroup };
+    }
+  }
 };
 
 /** A floating window dragged to a new corner of the desktop. */

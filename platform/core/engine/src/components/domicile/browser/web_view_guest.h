@@ -1589,8 +1589,9 @@ class WebViewGuest : public mojom::WebViewGuest,
   void FullscreenChecked(content::WeakDocumentPtr document, base::Value held);
 
   // Opens a browser window at `target_url`, with no opener, for a middle click
-  // or an extension. Never opens an empty window.
-  void ReportNewWindow(const GURL& target_url);
+  // or an extension. Never opens an empty window. Returns its page, or null
+  // when none opened.
+  WebViewGuest* ReportNewWindow(const GURL& target_url);
 
   // Reports back/forward availability to the element if it changed.
   // Opens a browser window that takes `step` through a copy of this guest's

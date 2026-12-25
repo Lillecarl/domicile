@@ -1,0 +1,32 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 00:00:00 +0000
+Subject: [PATCH] domicile: an extension hears which page opened a window
+
+webNavigation.onCreatedNavigationTarget waits for the new tab to join a tab
+strip. A <webview> joins none, so the event never came. Send it at once for a
+tab the desk already lists.
+---
+ .../web_navigation/web_navigation_tab_observer.cc          | 6 ++++++
+ 1 file changed, 6 insertions(+)
+
+diff --git a/chrome/browser/extensions/api/web_navigation/web_navigation_tab_observer.cc b/chrome/browser/extensions/api/web_navigation/web_navigation_tab_observer.cc
+index 2ac969d..08a7735 100644
+--- a/chrome/browser/extensions/api/web_navigation/web_navigation_tab_observer.cc
++++ b/chrome/browser/extensions/api/web_navigation/web_navigation_tab_observer.cc
+@@ -223,6 +223,12 @@ void WebNavigationTabObserver::DidOpenRequestedURL(
+   if (new_contents) {
+     new_contents_is_present_in_tabstrip = ExtensionTabUtil::GetTabListInterface(
+         *new_contents, &ignored_tab_list_interface, &ignored_tab_index);
++    // Domicile's engine fork: a <webview> is in no tab strip, so no insertion
++    // would send the event later. It is a tab of its desk by now.
++    new_contents_is_present_in_tabstrip |= ExtensionTabUtil::GetTabById(
++        ExtensionTabUtil::GetTabId(new_contents),
++        new_contents->GetBrowserContext(), /*include_incognito=*/false,
++        /*contents=*/nullptr);
+   }
+   router->RecordNewWebContents(
+       web_contents(), source_render_frame_host->GetProcess()->GetDeprecatedID(),
+-- 
+2.43.0
+

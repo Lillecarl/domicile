@@ -4296,10 +4296,16 @@ content::WebContents* WebViewGuest::OpenURLFromTab(
             RequestFor(params.url, std::string(), params.disposition,
                        blink::mojom::WindowFeatures(), params.referrer.url),
             nullptr);
-      } else {
-        ReportNewWindow(params.url);
+        return nullptr;
       }
-      return nullptr;
+      // Returned so extensions hear which page opened it
+      // (webNavigation.onCreatedNavigationTarget), unless its site is another
+      // browser profile's, whose extensions know nothing of this page.
+      WebViewGuest* opened = ReportNewWindow(params.url);
+      return opened != nullptr && opened->contents().GetBrowserContext() ==
+                                      guest_contents_->GetBrowserContext()
+                 ? &opened->contents()
+                 : nullptr;
     }
 
     default: {
@@ -4319,19 +4325,19 @@ content::WebContents* WebViewGuest::OpenURLFromTab(
   }
 }
 
-void WebViewGuest::ReportNewWindow(const GURL& target_url) {
+WebViewGuest* WebViewGuest::ReportNewWindow(const GURL& target_url) {
   // Nothing could write into a blank window with no opener, so refuse it
   // instead of opening one.
   if (!target_url.is_valid()) {
     LOG(WARNING) << "domicile: a <webview>'s page asked for a window with no "
                     "address to open; refused, and no window is opened.";
-    return;
+    return nullptr;
   }
 
   LOG(INFO) << "domicile: opened a browser window at "
             << target_url.possibly_invalid_spec() << " with no opener.";
 
-  OpenWindowAt(target_url);
+  return OpenWindowAt(target_url);
 }
 
 void WebViewGuest::CloseContents(content::WebContents* source) {

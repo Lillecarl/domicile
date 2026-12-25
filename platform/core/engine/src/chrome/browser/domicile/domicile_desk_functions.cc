@@ -1314,9 +1314,7 @@ class DeskWindowsRemoveFunction : public ExtensionFunction {
     std::optional<windows::Remove::Params> params =
         windows::Remove::Params::Create(args());
     EXTENSION_FUNCTION_VALIDATE(params);
-    DomicileWindowController* desk = DeskOf(*this);
-    DomicileWindowController* window =
-        desk == nullptr ? nullptr : desk->WindowWithId(params->window_id);
+    DomicileWindowController* window = WindowNamed(*this, params->window_id);
     if (window == nullptr) {
       return RespondNow(Error(WindowNotFound(params->window_id)));
     }
@@ -1325,7 +1323,10 @@ class DeskWindowsRemoveFunction : public ExtensionFunction {
     }
     // Not awaited, as in tabs.remove: windows.onRemoved reports it.
     if (window->GetTabCount() == 0) {
-      desk->CloseWindow(params->window_id);
+      DomicileWindowController* desk =
+          DomicileWindowController::Find(window->profile());
+      CHECK(desk);
+      desk->CloseWindow(window->GetWindowId());
     } else {
       for (int i = 0; i < window->GetTabCount(); ++i) {
         GuestOf(*window->GetWebContentsAt(i)).RequestClose();
@@ -1359,10 +1360,10 @@ class DeskActionOpenPopupFunction : public ExtensionFunction {
       }
     }
 
-    // The current window is the desk's current one, as Chrome's is the active
-    // browser window rather than the caller's. A named one may be a private
-    // desk, for an extension allowed there.
-    DomicileWindowController* desk = DeskOf(*this);
+    // The current window is the last focused desk's, as Chrome's is the active
+    // browser window rather than the caller's. It or a named one may be on a
+    // private desk, for an extension allowed there.
+    DomicileWindowController* desk = LastFocusedDeskOf(*this);
     if (desk == nullptr) {
       return RespondNow(Error(kNoActiveWindowFound));
     }

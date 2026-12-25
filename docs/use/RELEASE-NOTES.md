@@ -270,6 +270,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - Websites take a file or text you drop on them even if you stop moving first.
 - Picking an address from the suggestions of an email field that takes several adds it, instead of replacing the ones there.
 - An extension that closes tabs no longer hangs when there are none to close.
+- An extension allowed in private windows can close the ones it opened, and open its popup over a private page.
 
 #### Windows
 

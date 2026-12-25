@@ -20,6 +20,7 @@
 #include "base/time/time.h"
 #include "base/timer/timer.h"
 #include "components/domicile/ad_blocking/ad_blocker.h"
+#include "services/network/public/cpp/network_connection_tracker.h"
 
 class GURL;
 
@@ -44,7 +45,9 @@ namespace domicile {
 //   no profile's cookies, and kept in the user data directory's
 //   `domicile-block-lists`. A start reads what it kept, so blocking is up
 //   before the network is, and fetches again a list kept for as long as its
-//   `! Expires:` says, or a day when it says nothing, checking every hour.
+//   `! Expires:` says, or a day when it says nothing, checking every hour and
+//   each time the network comes up. One with no kept copy that can't be
+//   fetched is tried again after a minute, then two, four and so on.
 // - A path is read at each change of the config and each rebuild.
 // - No list's text is held between builds: each rebuild reads them again.
 // - A list that cannot be read, or is not UTF-8 text, is left out, and an
@@ -58,7 +61,8 @@ namespace domicile {
 // after a fetch keeps the old blocker until the new one is up.
 //
 // One per process. UI thread only.
-class AdBlocking {
+class AdBlocking
+    : public network::NetworkConnectionTracker::NetworkConnectionObserver {
  public:
   static AdBlocking& Get();
 
@@ -90,7 +94,11 @@ class AdBlocking {
  private:
   friend class base::NoDestructor<AdBlocking>;
   AdBlocking();
-  ~AdBlocking();
+  ~AdBlocking() override;
+
+  // network::NetworkConnectionTracker::NetworkConnectionObserver:
+  void OnConnectionChanged(
+      net::NetworkChangeNotifier::ConnectionType type) override;
 
   // What a read of the config's lists found: each list's text, by list, and
   // when each `https:` one was kept.
@@ -142,6 +150,8 @@ class AdBlocking {
                       const std::string& path,
                       std::unique_ptr<network::SimpleURLLoader> loader,
                       std::optional<std::string> body);
+  // `list` could not be fetched: tries again soon if no copy of it is kept.
+  void FetchFailed(const std::string& list);
   // Every include of `list` is in, or left out: keeps it with them, unless
   // one failed.
   void Included(const std::string& list);
@@ -194,6 +204,10 @@ class AdBlocking {
   bool block_in_electron_apps_ = false;
   std::unique_ptr<AdBlocker> blocker_;
   base::RepeatingTimer refresh_;
+  // Fetches again what FetchFailed says, after `retry_after_`, which doubles
+  // each time until the network changes: a list may be gone for good.
+  base::OneShotTimer retry_;
+  base::TimeDelta retry_after_;
   base::WeakPtrFactory<AdBlocking> weak_factory_{this};
 };
 

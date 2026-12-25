@@ -112,7 +112,9 @@ profile's cookies, and kept in the user data directory's
 `domicile-block-lists`, by the sha256 of its address. A start builds from
 what it kept, so blocking is up before the network is, then fetches any list
 kept longer than its `! Expires:` says (`AdBlocker::ListExpiry`; EasyList's
-is 4 days), or a day when it names none; a timer checks every hour. No
+is 4 days), or a day when it names none; a timer checks every hour, and so does
+each change of the network that leaves one. A list with no kept copy that can't
+be fetched is tried again after a minute, then two, four and so on. No
 list's text stays in memory between builds: each build, at a change of the
 config or after a fetch, reads the paths and the kept copies again, so the
 engine holds only the built blocker. A fetched list that can't be written

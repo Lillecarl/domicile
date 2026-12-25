@@ -43,6 +43,7 @@
 #include "content/public/browser/browser_thread.h"
 #include "content/public/browser/global_routing_id.h"
 #include "content/public/browser/navigation_handle.h"
+#include "content/public/browser/network_service_instance.h"
 #include "content/public/browser/render_frame_host.h"
 #include "content/public/browser/storage_partition.h"
 #include "content/public/browser/web_contents.h"
@@ -120,6 +121,9 @@ constexpr net::NetworkTrafficAnnotationTag kTrafficAnnotation =
 // `! Expires:` says nothing, and how often that is checked.
 constexpr base::TimeDelta kKeepFor = base::Days(1);
 constexpr base::TimeDelta kCheckEvery = base::Hours(1);
+
+// How soon a list with no copy to block with is first tried again.
+constexpr base::TimeDelta kRetryUnkeptAfter = base::Minutes(1);
 // The most `DownloadToString` takes (5 MB): it CHECKs the bound. EasyList,
 // EasyPrivacy and uBlock Origin's filters are each 1 to 2 MB. A larger list
 // fails its fetch, which `Fetched` logs.
@@ -202,7 +206,8 @@ AdBlocking::AdBlocking()
     // compositor's `browser_profiles` name, and its shell can load a page
     // before they arrive: that page's requests wait for them.
     : ready_(!base::CommandLine::ForCurrentProcess()->HasSwitch(
-          kDomicileControlSocketSwitch)) {
+          kDomicileControlSocketSwitch)),
+      retry_after_(kRetryUnkeptAfter) {
   base::FilePath user_data;
   CHECK(base::PathService::Get(chrome::DIR_USER_DATA, &user_data));
   kept_dir_ = user_data.AppendASCII("domicile-block-lists");
@@ -265,6 +270,9 @@ void AdBlocking::Configure(std::vector<std::string> lists,
     refresh_.Start(FROM_HERE, kCheckEvery,
                    base::BindRepeating(&AdBlocking::FetchStale,
                                        base::Unretained(this)));
+    // Leaky, as this is never destroyed.
+    content::GetNetworkConnectionTracker()->AddLeakyNetworkConnectionObserver(
+        this);
   }
 }
 
@@ -504,6 +512,28 @@ void AdBlocking::FetchStale() {
   }
 }
 
+void AdBlocking::OnConnectionChanged(
+    net::NetworkChangeNotifier::ConnectionType type) {
+  // A desktop starts before its network does.
+  if (type != net::NetworkChangeNotifier::CONNECTION_NONE) {
+    retry_.Stop();
+    retry_after_ = kRetryUnkeptAfter;
+    FetchStale();
+  }
+}
+
+void AdBlocking::FetchFailed(const std::string& list) {
+  // With no network, OnConnectionChanged fetches it once there is one.
+  if (Names(list) && !kept_.contains(list) && !retry_.IsRunning() &&
+      !content::GetNetworkConnectionTracker()->IsOffline()) {
+    // Unretained: this is never destroyed.
+    retry_.Start(FROM_HERE, retry_after_,
+                 base::BindOnce(&AdBlocking::FetchStale,
+                                base::Unretained(this)));
+    retry_after_ = std::min(retry_after_ * 2, kCheckEvery);
+  }
+}
+
 void AdBlocking::StartFetch(const GURL& url, FetchDone done) {
   auto request = std::make_unique<network::ResourceRequest>();
   request->url = url;
@@ -530,6 +560,7 @@ void AdBlocking::Fetched(const std::string& list,
     LOG(WARNING) << "domicile: block list " << list << " could not be fetched ("
                  << net::ErrorToShortString(loader->NetError())
                  << "); trying again within " << kCheckEvery;
+    FetchFailed(list);
     return;
   }
   if (list == scriptlets_ && !MatchesPin(*body, scriptlets_pin_)) {
@@ -610,6 +641,7 @@ void AdBlocking::Included(const std::string& list) {
                  << " is not updated, as a list it includes could not be "
                     "fetched; trying again within "
                  << kCheckEvery;
+    FetchFailed(list);
     return;
   }
   if (!Names(list)) {

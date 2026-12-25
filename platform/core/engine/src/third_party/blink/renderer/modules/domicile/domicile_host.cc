@@ -3724,6 +3724,11 @@ void DomicileHost::System(const String& message) {
 void DomicileHost::CompositorReplaced() {
   ReportDevicePixelRatio();
   ReportDesktopSize();
+  // The last compositor may have gone with the question. One asked while there
+  // was none is asked twice, and the second answer settles nothing.
+  if (file_search_) {
+    channel_->SearchFiles(file_search_query_);
+  }
   DispatchEvent(*Event::Create(domicile_event_names::Compositorreplaced()));
 }
 

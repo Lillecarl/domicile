@@ -18,9 +18,10 @@ selection. Source: `src/`.
 
 ## Why
 
-A Wayland selection lives in the client that copied it. Closing that client
-empties the clipboard. When you pick a row, the compositor serves the paste,
-so the copy outlives the client that copied it.
+A Wayland selection lives in the client that copied it, and goes when that
+client closes. The compositor then serves its own copy, so what you copied
+still pastes. It serves a row you pick the same way. A client that clears the
+clipboard before it closes leaves it empty.
 
 ## How it works
 

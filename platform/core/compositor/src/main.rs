@@ -1403,6 +1403,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             holding: [None, None],
             replaced: [0, 0],
             transfers: Transfers::default(),
+            copier: selections::Copier::default(),
+            client_left: Arc::default(),
         },
         page_drag: page_drag::PageDrag::default(),
         window_drag: window_drag::WindowDrag::default(),
@@ -1570,7 +1572,12 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     handle.insert_source(
         Accepting::new(source, Maker::Compositor),
         move |stream, _, data: &mut CalloopData| {
-            accept_app_client(data.display.handle(), stream, None);
+            accept_app_client(
+                data.display.handle(),
+                stream,
+                None,
+                Arc::clone(&data.state.selections.client_left),
+            );
         },
     )?;
     handle.insert_source(chrome_source, move |stream, _, data: &mut CalloopData| {
@@ -1860,6 +1867,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         // Before the flush, which delivers the request to the copying client.
         // See `read_what_was_copied`.
         data.state.read_what_was_copied();
+        data.state.outlive_the_copier();
         data.state.keep_the_browser_composing();
         let _ = data.display.flush_clients();
         if stop.load(Ordering::SeqCst) {

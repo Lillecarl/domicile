@@ -121,6 +121,80 @@ fn a_clipboard_manager_copies_into_the_history_and_pastes_from_it() {
     );
 }
 
+/// A copy still pastes after the app it came from closes, without picking its
+/// row again: the shell shows it as what is on the clipboard.
+#[test]
+fn a_copy_outlives_the_app_it_came_from() {
+    let compositor = Compositor::started_with(ONE_DISPLAY);
+    let mut chrome = compositor.chrome();
+
+    let mut copying = compositor
+        .command("wl-copy")
+        .args(["--foreground", "--", "kept after the app closed"])
+        .spawn()
+        .expect("wl-copy starts; it is in `nix develop .#full`");
+    chrome
+        .wait_for(|message| {
+            matches!(message, HostMessage::Clipboard { entries }
+            if entries.first().is_some_and(|entry| {
+                entry.preview == "kept after the app closed" && entry.current
+            }))
+        })
+        .expect("the copy tops the shell's history");
+    copying.kill().expect("the app closes");
+    copying.wait().expect("the app is reaped");
+
+    assert_eq!(paste(&compositor), "kept after the app closed");
+}
+
+/// A copy marked as a password goes with its app.
+#[test]
+fn a_password_does_not_outlive_its_app() {
+    let compositor = Compositor::started_with(ONE_DISPLAY);
+    let mut chrome = compositor.chrome();
+    let mut client = Raw::connected(&compositor);
+    client.copy(&["text/plain;charset=utf-8", "x-kde-passwordManagerHint"]);
+    client
+        .paste()
+        .write_all(b"a password")
+        .expect("the copy is handed over");
+    chrome
+        .wait_for(|message| {
+            matches!(message, HostMessage::Clipboard { entries }
+                if entries.first().is_some_and(|entry| entry.preview == "a password"))
+        })
+        .expect("the copy tops the shell's history");
+    drop(client);
+
+    assert!(pastes_nothing(&compositor));
+}
+
+/// An app that clears the clipboard before it closes, as a password manager
+/// does, leaves nothing to paste.
+#[test]
+fn a_cleared_clipboard_stays_empty_once_its_app_closes() {
+    let compositor = Compositor::started_with(ONE_DISPLAY);
+    let mut chrome = compositor.chrome();
+    let mut client = Raw::connected(&compositor);
+    client.copy(&["text/plain;charset=utf-8"]);
+    client
+        .paste()
+        .write_all(b"cleared again")
+        .expect("the copy is handed over");
+    chrome
+        .wait_for(|message| {
+            matches!(message, HostMessage::Clipboard { entries }
+                if entries.first().is_some_and(|entry| entry.preview == "cleared again"))
+        })
+        .expect("the copy tops the shell's history");
+
+    client.clear_the_clipboard();
+    client.roundtrip();
+    drop(client);
+
+    assert!(pastes_nothing(&compositor));
+}
+
 /// A restored row becomes the first row, so the shell marks it as what is on
 /// the clipboard now.
 #[test]
@@ -173,7 +247,7 @@ fn a_copy_read_late_does_not_replace_a_newer_one() {
     let compositor = Compositor::started_with(ONE_DISPLAY);
     let mut chrome = compositor.chrome();
     let mut client = Raw::connected(&compositor);
-    client.copy("text/plain;charset=utf-8");
+    client.copy(&["text/plain;charset=utf-8"]);
     client
         .paste()
         .write_all(b"picked")
@@ -188,7 +262,7 @@ fn a_copy_read_late_does_not_replace_a_newer_one() {
         unreachable!("the wait matched on this variant")
     };
 
-    client.copy("text/plain;charset=utf-8");
+    client.copy(&["text/plain;charset=utf-8"]);
     let mut late = client.paste();
     let replaced = client.heard("copy replaced");
     chrome
@@ -242,19 +316,7 @@ fn removing_the_current_copy_empties_the_clipboard() {
     // `wl-copy` exits when its selection is cleared.
     let copied = finished(copying, Duration::from_secs(10));
     assert!(copied.status.success(), "wl-copy failed: {}", copied.stderr);
-    let pasting = compositor
-        .command("wl-paste")
-        .arg("--no-newline")
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .expect("wl-paste starts; it is in `nix develop .#full`");
-    let pasted = finished(pasting, Duration::from_secs(10));
-    assert!(
-        !pasted.status.success() && pasted.stdout.is_empty(),
-        "wl-paste read {:?} from a clipboard that was emptied",
-        pasted.stdout
-    );
+    assert!(pastes_nothing(&compositor));
 }
 
 /// A copied image reaches the history as a row named for its size, and a
@@ -366,6 +428,19 @@ fn paste(compositor: &Compositor) -> String {
     said.stdout
 }
 
+/// Whether `wl-paste` finds the clipboard empty.
+fn pastes_nothing(compositor: &Compositor) -> bool {
+    let pasting = compositor
+        .command("wl-paste")
+        .arg("--no-newline")
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("wl-paste starts; it is in `nix develop .#full`");
+    let pasted = finished(pasting, Duration::from_secs(10));
+    !pasted.status.success() && pasted.stdout.is_empty()
+}
+
 /// A finished process's status and output.
 struct Finished {
     status: std::process::ExitStatus,
@@ -415,7 +490,7 @@ fn a_copy_that_is_no_row_leaves_none_current() {
     let compositor = Compositor::started_with(ONE_DISPLAY);
     let mut chrome = compositor.chrome();
     let mut client = Raw::connected(&compositor);
-    client.copy("text/plain;charset=utf-8");
+    client.copy(&["text/plain;charset=utf-8"]);
     client
         .paste()
         .write_all(b"earlier")
@@ -430,7 +505,7 @@ fn a_copy_that_is_no_row_leaves_none_current() {
     current(true).expect("the first copy is on the clipboard");
 
     let replaced = client.heard("copy replaced");
-    client.copy("application/x-a-file");
+    client.copy(&["application/x-a-file"]);
     client.waits_for("copy replaced", replaced + 1);
 
     current(false).expect("the row is told to be an earlier copy");

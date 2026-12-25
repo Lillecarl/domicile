@@ -2,15 +2,19 @@
 //! browser and portals, served back to all of them, and the clipboard history.
 //! Transfers are `crate::clipboard`'s.
 
+use std::io;
 use std::os::fd::OwnedFd;
+use std::os::unix::net::UnixStream;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use smithay::input::Seat;
+use smithay::reexports::wayland_server::Resource as _;
 use smithay::wayland::{
     selection::data_device::{
         clear_data_device_selection, current_data_device_selection_userdata,
-        request_data_device_client_selection, set_data_device_selection, DataDeviceHandler,
-        DataDeviceState,
+        request_data_device_client_selection, set_data_device_focus, set_data_device_selection,
+        DataDeviceHandler, DataDeviceState, SelectionRequestError,
     },
     selection::ext_data_control::{
         DataControlHandler as ExtDataControlHandler, DataControlState as ExtDataControlState,
@@ -34,6 +38,7 @@ use domicile_host::clipboard::{image_mime, text_mime, Contents, History, LONGEST
 use domicile_protocol::HostMessage;
 
 use crate::client_requests::ClientRequest;
+use crate::clients::ClientState;
 use crate::clipboard;
 use crate::engine::Clipboard;
 use crate::portals::Selection;
@@ -96,6 +101,32 @@ pub struct Selections {
     pub replaced: [u64; 2],
     /// The copies being read and written.
     pub transfers: Transfers,
+    /// Who holds the seat's clipboard.
+    pub copier: Copier,
+    /// Set when a client disconnects, for
+    /// [`DomicileCompositor::outlive_the_copier`].
+    pub client_left: Arc<AtomicBool>,
+}
+
+/// Who holds the seat's clipboard, so a copy outlives the client it came from.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Copier {
+    /// Nobody, the compositor for the browser, the shell or a portal, or a
+    /// client whose copy goes with it: one that [`is_secret`].
+    #[default]
+    NoClient,
+    /// A client, whose copy is not read, or not yet.
+    Unread,
+    /// A client, whose copy [`Selections::holding`] has.
+    Read,
+}
+
+/// The type an app adds to a copy that is a password, to keep it from lasting.
+const SECRET: &str = "x-kde-passwordManagerHint";
+
+/// Whether an app that offers `mime_types` says its copy is a password.
+fn is_secret(mime_types: &[String]) -> bool {
+    mime_types.iter().any(|offered| offered == SECRET)
 }
 
 /// Both clipboards, in slot order.
@@ -142,6 +173,12 @@ impl SelectionHandler for DomicileCompositor {
         // gone right after handing its copy over.
         if source.is_some() {
             self.selections.replaced[at(clipboard_of(target))] += 1;
+        }
+        if target == SelectionTarget::Clipboard {
+            self.selections.copier = match &source {
+                Some(offered) if !is_secret(&offered.mime_types()) => Copier::Unread,
+                _ => Copier::NoClient,
+            };
         }
         // Neither it nor one with no text or image (a file) is read; the
         // previous copy stays.
@@ -272,6 +309,7 @@ impl DomicileCompositor {
                     mime_types.clone(),
                     Holder::Portal(session.clone()),
                 );
+                self.selections.copier = Copier::NoClient;
                 // Read like a client's copy, for the history and the browser.
                 self.selections.holding[at(Clipboard::Copy)] = None;
                 self.selections.replaced[at(Clipboard::Copy)] += 1;
@@ -368,6 +406,9 @@ impl DomicileCompositor {
 
     /// Replace what `clipboard` holds.
     fn hold(&mut self, clipboard: Clipboard, contents: Option<Arc<Contents>>) {
+        if clipboard == Clipboard::Copy {
+            self.selections.copier = Copier::NoClient;
+        }
         self.selections.replaced[at(clipboard)] += 1;
         self.selections.holding[at(clipboard)] = contents;
     }
@@ -377,8 +418,19 @@ impl DomicileCompositor {
     /// meanwhile.
     pub fn read_a_copy(&mut self, clipboard: Clipboard, contents: Contents, replaced: u64) {
         if self.selections.replaced[at(clipboard)] == replaced {
+            let copier = self.selections.copier;
             self.took_a_copy(clipboard, contents);
             self.tell_the_engine_a_clipboard(clipboard);
+            match (clipboard, copier) {
+                (Clipboard::Copy, Copier::Unread) => {
+                    self.selections.copier = Copier::Read;
+                    // The client may have gone while its copy was read.
+                    self.selections.client_left.store(true, Ordering::Relaxed);
+                }
+                // It was cleared meanwhile.
+                (Clipboard::Copy, copier) => self.selections.copier = copier,
+                (Clipboard::Primary, _) => {}
+            }
         } else {
             debug!(
                 ?clipboard,
@@ -454,6 +506,55 @@ impl DomicileCompositor {
         if self.selections.history.moves_on() {
             self.tell_the_chromes_the_clipboard();
         }
+    }
+
+    /// Serve the clipboard's copy once the client it came from has gone, so it
+    /// still pastes. A client that cleared the clipboard first leaves it empty.
+    pub fn outlive_the_copier(&mut self) {
+        let left = self.selections.client_left.swap(false, Ordering::Relaxed);
+        if left && self.selections.copier == Copier::Read {
+            match self.nobody_holds_the_clipboard() {
+                Ok(true) => {
+                    let contents = self.selections.holding[at(Clipboard::Copy)]
+                        .clone()
+                        .expect("a copy read from a client is held");
+                    debug!("the client the clipboard came from has gone -> serving its copy");
+                    self.hold_on_the_clipboard(contents);
+                }
+                Ok(false) => {}
+                Err(err) => tracing::error!(
+                    %err,
+                    "could not tell whether the clipboard's client has gone, so its copy may \
+                     not paste"
+                ),
+            }
+        }
+    }
+
+    /// Whether nobody has a live selection on the seat's clipboard.
+    ///
+    /// Smithay drops a dead client's selection when the clipboard's focus
+    /// moves, so this moves it to a client of its own and back.
+    fn nobody_holds_the_clipboard(&self) -> io::Result<bool> {
+        let (_ours, theirs) = UnixStream::pair()?;
+        let stand_in = self
+            .display_handle
+            .clone()
+            .insert_client(theirs, Arc::new(ClientState::chrome()))?;
+        let focused = self
+            .seat
+            .get_keyboard()
+            .and_then(|keyboard| keyboard.current_focus())
+            .and_then(|surface| surface.client());
+        set_data_device_focus(&self.display_handle, &self.seat, Some(stand_in));
+        set_data_device_focus(&self.display_handle, &self.seat, focused);
+        let (_, unread) = clipboard::pipe()?;
+        // Asks for a type nobody offers, so a client that holds it hears
+        // nothing.
+        Ok(matches!(
+            request_data_device_client_selection(&self.seat, String::new(), unread),
+            Err(SelectionRequestError::NoSelection)
+        ))
     }
 
     /// Read what a client or a portal session copied, now that the seat holds

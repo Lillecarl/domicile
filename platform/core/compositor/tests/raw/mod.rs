@@ -337,7 +337,7 @@ impl Raw {
     }
 
     /// Offers `mime` as the clipboard, with no window focused.
-    pub fn copy(&self, mime: &str) {
+    pub fn copy(&self, mimes: &[&str]) {
         let handle = self.queue.handle();
         let manager = self
             .heard
@@ -345,10 +345,23 @@ impl Raw {
             .as_ref()
             .expect("ext_data_control_manager_v1");
         let source = manager.create_data_source(&handle, ());
-        source.offer(mime.to_string());
+        for mime in mimes {
+            source.offer((*mime).to_string());
+        }
         manager
             .get_data_device(self.heard.seat.as_ref().expect("wl_seat"), &handle, ())
             .set_selection(Some(&source));
+    }
+
+    /// Empties the clipboard, with no window focused.
+    pub fn clear_the_clipboard(&self) {
+        let handle = self.queue.handle();
+        self.heard
+            .data_control
+            .as_ref()
+            .expect("ext_data_control_manager_v1")
+            .get_data_device(self.heard.seat.as_ref().expect("wl_seat"), &handle, ())
+            .set_selection(None);
     }
 
     /// The pipe the compositor asked for this client's copy in, once it asks.

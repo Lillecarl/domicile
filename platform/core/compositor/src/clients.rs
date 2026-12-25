@@ -2,6 +2,7 @@
 //! sees.
 
 use std::os::unix::net::UnixStream;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use smithay::delegate_security_context;
@@ -35,12 +36,16 @@ pub struct ClientState {
     /// The process that connected, read from the socket on arrival. `None`
     /// for the chrome, which owns no window.
     owner: Option<Owner>,
+    /// Set when this client disconnects; see
+    /// [`Selections::client_left`](crate::selections::Selections::client_left).
+    left: Arc<AtomicBool>,
 }
 
 impl ClientState {
-    fn app(owner: Owner) -> Self {
+    fn app(owner: Owner, left: Arc<AtomicBool>) -> Self {
         ClientState {
             owner: Some(owner),
+            left,
             ..ClientState::default()
         }
     }
@@ -64,7 +69,9 @@ impl ClientState {
 
 impl ClientData for ClientState {
     fn initialized(&self, _client_id: ClientId) {}
-    fn disconnected(&self, _client_id: ClientId, _reason: DisconnectReason) {}
+    fn disconnected(&self, _client_id: ClientId, _reason: DisconnectReason) {
+        self.left.store(true, Ordering::Relaxed);
+    }
 }
 
 /// Whether `client` may see privileged globals: data control, screen capture
@@ -79,8 +86,13 @@ pub fn sees_privileged_globals(client: &Client) -> bool {
 }
 
 /// Accepts an app client on `stream`, from `sandbox` if it came through a
-/// security context's listener.
-pub fn accept_app_client(mut display: DisplayHandle, stream: UnixStream, sandbox: Option<Sandbox>) {
+/// security context's listener. `left` is set when it disconnects.
+pub fn accept_app_client(
+    mut display: DisplayHandle,
+    stream: UnixStream,
+    sandbox: Option<Sandbox>,
+    left: Arc<AtomicBool>,
+) {
     // Before `insert_client`, which takes the stream.
     let owner = match peer_owner(&stream) {
         Ok(owner) => Owner { sandbox, ..owner },
@@ -93,7 +105,7 @@ pub fn accept_app_client(mut display: DisplayHandle, stream: UnixStream, sandbox
     };
     // Pairs with `spawning client` to time a launch.
     debug!(pid = owner.pid, "{}", grepped::ARRIVED);
-    if let Err(err) = display.insert_client(stream, Arc::new(ClientState::app(owner))) {
+    if let Err(err) = display.insert_client(stream, Arc::new(ClientState::app(owner, left))) {
         // The kernel limits what one user may watch. The stream is dropped, so
         // the client sees its connection close.
         tracing::error!(%err, "a client's connection would not be watched; refusing it");
@@ -135,7 +147,12 @@ impl SecurityContextHandler for DomicileCompositor {
         let listening = self.loop_handle.insert_source(
             Accepting::new(source, Maker::Sandbox),
             move |stream, _, data: &mut CalloopData| {
-                accept_app_client(data.display.handle(), stream, Some(sandbox.clone()));
+                accept_app_client(
+                    data.display.handle(),
+                    stream,
+                    Some(sandbox.clone()),
+                    Arc::clone(&data.state.selections.client_left),
+                );
             },
         );
         if let Err(err) = listening {

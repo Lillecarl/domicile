@@ -145,7 +145,8 @@ class DrmModeset : public display::NativeDisplayObserver {
   // After a resume or a VT switch back, the CRTCs are reset or programmed by
   // another process, but the connectors report the same as before, so
   // `ModesetParamsThatChange` would skip the modeset. This clears the last
-  // confirmation so the next reading gets through. Called by `DrmSleep` and
+  // confirmation so the next reading gets through, and asks again for the
+  // adaptive sync a modeset was refused with. Called by `DrmSleep` and
   // `DrmVtSwitcher`.
   void Relight();
 
@@ -188,7 +189,7 @@ class DrmModeset : public display::NativeDisplayObserver {
   // `ModesetParamsThatChange`.
   std::vector<display::DisplayConfigurationParams> confirmed_;
   // The connectors a refused modeset asked for adaptive sync on. Not asked
-  // for it again until unplugged; see `ModesetParamsFromSnapshots`.
+  // for it again until unplugged or relit; see `ModesetParamsFromSnapshots`.
   base::flat_set<int64_t> adaptive_sync_refused_;
   // The compositor's last layout; empty until it sends one.
   std::vector<DomicileDisplayLayout> layout_;

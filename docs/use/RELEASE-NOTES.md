@@ -549,6 +549,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - A Gmail notification still opens its mail, and still clears once you read it, after the desktop's shell reloads. [Inboxes](NOTIFICATIONS.md#inboxes)
 - The network icon works when iwd or wpa_supplicant starts after you log in, instead of saying the network is unavailable until you lock the screen.
 - The desktop goes on working while the screens sleep, so `domicile` commands are still answered then. [Locking and sleep](LOCK-AND-IDLE.md)
+- Adaptive sync stays on after the computer sleeps while you are on another console.
 
 Special thanks to: [ploug](https://github.com/ploug), [mecattaf](https://github.com/mecattaf), [Lillecarl](https://github.com/Lillecarl) & [yanbab](https://github.com/yanbab)
 - Clicks work while the theme changes. They used to do nothing until the change finished, about a second and a half.

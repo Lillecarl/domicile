@@ -1168,6 +1168,25 @@ TEST(DrmModesetTest, ARefusedModesetWithAdaptiveSyncIsAskedAgainWithout) {
       << "a panel that refused it is not asked again while plugged in";
 }
 
+// On another console every modeset is refused, whatever it asks for. Coming
+// back relights the screens, which asks for adaptive sync again.
+TEST(DrmModesetTest, RelightingAsksForAdaptiveSyncAgain) {
+  std::vector<std::unique_ptr<display::DisplaySnapshot>> snapshots;
+  snapshots.push_back(AnAdaptivePanel());
+  Driven drm(std::move(snapshots));
+  drm.modeset->SetLayout({{.id = 5, .enabled = true, .adaptive_sync = true}});
+  drm.fake->Answer(true);
+
+  // A resume while another console is in front.
+  drm.modeset->Relight();
+  drm.fake->Answer(false);
+  ASSERT_FALSE(drm.fake->last_ask()[0].enable_vrr);
+  drm.fake->Answer(false);
+
+  drm.modeset->Relight();
+  EXPECT_TRUE(drm.fake->last_ask()[0].enable_vrr);
+}
+
 // A refusal of a modeset that asked for no adaptive sync is not about it.
 TEST(DrmModesetTest, ARefusedModesetWithoutAdaptiveSyncIsNotRetried) {
   std::vector<std::unique_ptr<display::DisplaySnapshot>> snapshots;

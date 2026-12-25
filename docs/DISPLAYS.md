@@ -302,7 +302,8 @@ default.
   and the EDID gives a minimum rate. Chromium's DRM platform then sets the
   CRTC's `VRR_ENABLED` in the modeset commit.
 - A modeset that asked for it and was refused is asked again without it, as
-  sway does. That monitor is not asked again until it is unplugged
+  sway does. That monitor is not asked again until it is unplugged, or until
+  the machine resumes or its console comes back
   (`DrmModeset::adaptive_sync_refused_`).
 - What a display reports is what the hardware says, read off the CRTC when
   the displays are read, not what was asked for. A modeset that turns it on

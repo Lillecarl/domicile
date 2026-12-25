@@ -209,6 +209,9 @@ void DrmModeset::Relight() {
   // The confirmation from before a resume or VT switch no longer describes
   // the hardware. See the header.
   confirmed_.clear();
+  // Nor does a refusal: on another console every modeset is refused, whatever
+  // it asks for.
+  adaptive_sync_refused_.clear();
   Read();
 }
 

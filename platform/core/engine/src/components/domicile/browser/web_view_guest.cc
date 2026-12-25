@@ -28,6 +28,7 @@
 #include "base/memory/self_deleting.h"
 #include "base/no_destructor.h"
 #include "base/notreached.h"
+#include "base/numerics/safe_conversions.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/string_util.h"
@@ -219,7 +220,12 @@ blink::mojom::StreamDevicesSetPtr BrowserWindowTab(
   const content::WebContentsMediaCaptureId tab(
       page.GetProcess()->GetDeprecatedID(), page.GetRoutingID(),
       /*disable_local_echo=*/mute);
-  return TabCapture(tab, CaptureHandleFor(*capturer, origin, captured), audio);
+  // As Chrome's own tab capture (desktop_capture_devices_util.cc).
+  const int zoom_percent = base::ClampRound(
+      100 * blink::ZoomLevelToZoomFactor(
+                content::HostZoomMap::GetZoomLevel(&captured)));
+  return TabCapture(tab, CaptureHandleFor(*capturer, origin, captured),
+                    zoom_percent, audio);
 }
 
 // The answer for `capturer`'s `getDisplayMedia()` of browser window `window`

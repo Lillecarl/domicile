@@ -88,7 +88,7 @@ class ScreenChoiceTest : public testing::Test {
               *asked = window;
               return window == "7"
                          ? TabCapture(content::WebContentsMediaCaptureId(3, 4),
-                                      /*handle=*/nullptr,
+                                      /*handle=*/nullptr, /*zoom_percent=*/100,
                                       /*audio=*/false)
                          : StreamDevicesSetPtr();
             },

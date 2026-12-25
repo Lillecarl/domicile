@@ -78,10 +78,13 @@ blink::mojom::StreamDevicesSetPtr PortalScreenCapture(
 // The answer to a page's `getDisplayMedia()` once the user picked a browser
 // window: its page, captured as Chrome captures a tab, so the page gets the
 // tab's sound, `cropTo()` and the captured page's `handle`. The page's
-// `suppressLocalAudioPlayback` is `tab.disable_local_echo`.
+// `suppressLocalAudioPlayback` is `tab.disable_local_echo`. `zoom_percent` is
+// the captured page's zoom, which the page reads as its CaptureController's
+// first `zoomLevel`.
 blink::mojom::StreamDevicesSetPtr TabCapture(
     const content::WebContentsMediaCaptureId& tab,
     media::mojom::CaptureHandlePtr handle,
+    int zoom_percent,
     bool audio);
 
 // The tab `answer` captures, as TabCapture made it, or nothing for any other

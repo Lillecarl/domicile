@@ -91,6 +91,7 @@ blink::mojom::StreamDevicesSetPtr PortalScreenCapture(
 blink::mojom::StreamDevicesSetPtr TabCapture(
     const content::WebContentsMediaCaptureId& tab,
     media::mojom::CaptureHandlePtr handle,
+    int zoom_percent,
     bool audio) {
   const content::DesktopMediaID page(content::DesktopMediaID::TYPE_WEB_CONTENTS,
                                      content::DesktopMediaID::kNullId, tab);
@@ -101,7 +102,7 @@ blink::mojom::StreamDevicesSetPtr TabCapture(
   device.display_media_info = media::mojom::DisplayMediaInformation::New(
       media::mojom::DisplayCaptureSurfaceType::BROWSER,
       /*logical_surface=*/true, media::mojom::CursorCaptureType::MOTION,
-      std::move(handle), /*initial_zoom_level=*/100);
+      std::move(handle), zoom_percent);
 
   std::optional<blink::MediaStreamDevice> sound;
   if (audio) {

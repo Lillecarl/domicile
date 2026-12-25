@@ -123,7 +123,7 @@ TEST(ScreenCaptureTest, ABrowserWindowIsATabWithTheTabsSound) {
   tab.disable_local_echo = true;
 
   const blink::mojom::StreamDevicesSetPtr answer =
-      TabCapture(tab, /*handle=*/nullptr, /*audio=*/true);
+      TabCapture(tab, /*handle=*/nullptr, /*zoom_percent=*/150, /*audio=*/true);
 
   const blink::mojom::StreamDevices& devices = *answer->stream_devices[0];
   EXPECT_EQ(content::DesktopMediaID::Parse(devices.video_device->id),
@@ -131,6 +131,7 @@ TEST(ScreenCaptureTest, ABrowserWindowIsATabWithTheTabsSound) {
                                     content::DesktopMediaID::kNullId, tab));
   EXPECT_EQ(devices.video_device->display_media_info->display_surface,
             media::mojom::DisplayCaptureSurfaceType::BROWSER);
+  EXPECT_EQ(devices.video_device->display_media_info->initial_zoom_level, 150);
   ASSERT_TRUE(devices.audio_device.has_value());
   EXPECT_EQ(devices.audio_device->type, MediaStreamType::DISPLAY_AUDIO_CAPTURE);
   // Muted while captured, as the page asked.
@@ -140,7 +141,8 @@ TEST(ScreenCaptureTest, ABrowserWindowIsATabWithTheTabsSound) {
 TEST(ScreenCaptureTest, OnlyABrowserWindowsAnswerCapturesATab) {
   const content::WebContentsMediaCaptureId tab(3, 4);
 
-  EXPECT_EQ(CapturedTab(*TabCapture(tab, /*handle=*/nullptr, /*audio=*/true)),
+  EXPECT_EQ(CapturedTab(*TabCapture(tab, /*handle=*/nullptr,
+                                    /*zoom_percent=*/100, /*audio=*/true)),
             tab);
   EXPECT_EQ(CapturedTab(*PortalScreenCapture(7, PortalPick{.source_type = 2},
                                              /*audio=*/false)),

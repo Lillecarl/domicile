@@ -272,6 +272,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - Extensions that block pop-ups or group tabs by where they came from hear which page opened a window.
 - A link to a file on a site that opens in another browser profile no longer blanks the page you were on. The page loads again once the download starts.
 - A site whose best icon is missing or broken shows its next best one instead of none.
+- A web call shows the right zoom for a browser window you share zoomed.
 - After the desktop recovers from a crash, sites know their old notifications are gone.
 - History keeps the pages from the last seconds before you log out or shut down.
 - Websites take a file or text you drop on them even if you stop moving first.

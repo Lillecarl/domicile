@@ -6,6 +6,7 @@
 #include <utility>
 
 #include "third_party/blink/public/mojom/choosers/color_chooser.mojom-blink.h"
+#include "third_party/blink/public/mojom/forms/form_control_type.mojom-blink.h"
 #include "third_party/blink/public/platform/browser_interface_broker_proxy.h"
 #include "third_party/blink/renderer/core/frame/local_dom_window.h"
 #include "third_party/blink/renderer/core/frame/local_frame.h"
@@ -22,6 +23,7 @@
 #include "third_party/blink/renderer/platform/graphics/color.h"
 #include "third_party/blink/renderer/platform/runtime_enabled_features.h"
 #include "third_party/blink/renderer/platform/wtf/functional.h"
+#include "third_party/blink/renderer/platform/wtf/text/strcat.h"
 #include "ui/gfx/geometry/rect_conversions.h"
 
 namespace blink {
@@ -47,6 +49,21 @@ domicile::mojom::blink::WebViewPickerPtr PickerFor(Kind kind,
   return picker;
 }
 
+// What `input` holds once `value` is picked from its <datalist>. In a field of
+// several addresses it takes the place of the one being typed, after the last
+// comma, as in Chromium's `AutofillAgent::AcceptDataListSuggestion`.
+String WithPicked(const HTMLInputElement& input, const String& value) {
+  if (!input.Multiple() ||
+      input.FormControlType() != mojom::blink::FormControlType::kInputEmail) {
+    return value;
+  }
+  const String before = input.Value();
+  const String::size_type comma = before.rfind(',');
+  return comma == String::npos
+             ? value
+             : StrCat({StringView(before, 0, comma + 1), value});
+}
+
 // Holds `input` while the shell shows its <datalist>. Kept alive by the
 // answer's callback alone, which the picker drops with the document.
 class DataListPicker final : public GarbageCollected<DataListPicker> {
@@ -69,7 +86,7 @@ class DataListPicker final : public GarbageCollected<DataListPicker> {
   void Answered(bool picked, const String& value) {
     // As typing it would: the page hears `input` and `change`.
     if (picked && input_->isConnected()) {
-      input_->SetValue(value,
+      input_->SetValue(WithPicked(*input_, value),
                        TextFieldEventBehavior::kDispatchInputAndChangeEvent);
     }
   }

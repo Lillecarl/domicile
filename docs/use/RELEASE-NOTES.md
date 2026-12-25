@@ -268,6 +268,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - After the desktop recovers from a crash, sites know their old notifications are gone.
 - History keeps the pages from the last seconds before you log out or shut down.
 - Websites take a file or text you drop on them even if you stop moving first.
+- Picking an address from the suggestions of an email field that takes several adds it, instead of replacing the ones there.
 
 #### Windows
 

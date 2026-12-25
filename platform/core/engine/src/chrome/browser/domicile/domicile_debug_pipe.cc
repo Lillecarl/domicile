@@ -30,6 +30,7 @@
 #include "base/types/expected.h"
 #include "base/values.h"
 #include "chrome/browser/domicile/domicile_agent_devtools.h"
+#include "chrome/browser/domicile/domicile_agent_input.h"
 #include "chrome/browser/domicile/domicile_browser_windows.h"
 #include "chrome/browser/domicile/domicile_devtools.h"
 #include "components/domicile/browser/debug_pipe_rules.h"
@@ -490,7 +491,7 @@ class DebuggedDesk : public content::DevToolsAgentHostClient {
       // A file chooser this sets off is the script's, and so are the copies
       // and pastes it makes.
       if (WebViewGuest* guest = WebViewGuest::FromWebContents(page)) {
-        guest->NoteAgentInput(pipe_.agent);
+        NoteAgentDrove(*guest, pipe_.agent);
       }
     }
     Session& session = *sessions_.at(message.session);

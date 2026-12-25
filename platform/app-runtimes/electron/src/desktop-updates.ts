@@ -41,3 +41,40 @@ export const hearDesktopUpdates = async (
     }
   }
 };
+
+/**
+ * How long after an output ends the desktop is asked again: a second, doubling
+ * up to half a minute while nothing answers.
+ */
+const FIRST_RETRY_MS = 1000;
+const LAST_RETRY_MS = 30_000;
+
+/**
+ * Hands `listeners` each update in `subscribe`'s output, and subscribes again
+ * when it ends, as it does when the compositor restarts. `wait` sleeps.
+ */
+export const followDesktopUpdates = async (
+  subscribe: () => AsyncIterable<Uint8Array>,
+  listeners: DesktopListeners,
+  wait: (milliseconds: number) => Promise<void> = asleep,
+) => {
+  let retry = FIRST_RETRY_MS;
+  const answers = async function* () {
+    for await (const chunk of subscribe()) {
+      retry = FIRST_RETRY_MS;
+      yield chunk;
+    }
+  };
+  for (;;) {
+    await hearDesktopUpdates(answers(), listeners);
+    const pause = retry;
+    retry = Math.min(retry * 2, LAST_RETRY_MS);
+    await wait(pause);
+  }
+};
+
+/** Sleeps without keeping the app running. */
+const asleep = (milliseconds: number) =>
+  new Promise<void>((resolve) => {
+    setTimeout(resolve, milliseconds).unref();
+  });

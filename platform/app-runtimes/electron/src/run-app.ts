@@ -23,7 +23,7 @@ import {
   runCommandSync,
   subscribeDisplaysAndStatus,
 } from "./desktop.ts";
-import { hearDesktopUpdates } from "./desktop-updates.ts";
+import { followDesktopUpdates } from "./desktop-updates.ts";
 import { createApp } from "./electron/app.ts";
 import { createAutoUpdater } from "./electron/auto-updater.ts";
 import { createBrowserWindow } from "./electron/browser-window.ts";
@@ -644,7 +644,7 @@ const idleSeconds = (): number => {
 
 /**
  * `domicile subscribe displays status`, started the first time a module asks
- * for either, and handed to every module that asked.
+ * for either, and again when it ends, and handed to every module that asked.
  */
 const subscribeDesktop = () => {
   const displays: ((listed: readonly ListedDisplay[]) => void)[] = [];
@@ -655,23 +655,14 @@ const subscribeDesktop = () => {
       return;
     }
     started = true;
-    let child: ReturnType<typeof subscribeDisplaysAndStatus>;
-    try {
-      child = subscribeDisplaysAndStatus();
-    } catch (error) {
+    followDesktopUpdates(() => subscribeDisplaysAndStatus().stdout, {
+      displays,
+      statuses,
+    }).catch((error: unknown) => {
       warn(
         `can't follow the desktop's displays and lock with domicile subscribe: ${error instanceof Error ? error.message : String(error)}`,
       );
-      return;
-    }
-    child.unref();
-    hearDesktopUpdates(child.stdout, { displays, statuses }).catch(
-      (error: unknown) => {
-        warn(
-          `stopped following the desktop's displays and lock: ${String(error)}`,
-        );
-      },
-    );
+    });
   };
   return {
     displays: (hear: (listed: readonly ListedDisplay[]) => void) => {

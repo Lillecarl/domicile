@@ -667,11 +667,18 @@ struct CheckedIn {
   bool cookie_banners = false;
 };
 
+// The committed address of the page `frame` is in. That is the frame's own top
+// document, not its window's: a page runs `pagehide`, where many send their
+// last beacon, after the window shows the page that replaced it. A <webview>'s
+// embedder is the shell, which GetOutermostMainFrame doesn't reach.
+const GURL& PageOfFrame(content::RenderFrameHost& frame) {
+  return frame.GetOutermostMainFrame()->GetLastCommittedURL();
+}
+
 // What `request`, from the frame `frame_id`, is checked in: nothing when it
 // is not checked, as when no blocker is up, the page is not a website's or
 // its mode is Off. A frame tree's own navigation (kDocument) is checked in
-// the mode of the page it goes to; any other request in the committed
-// page's.
+// the mode of the page it goes to; any other request in its frame's page's.
 std::optional<CheckedIn> CheckedInFor(content::GlobalRenderFrameHostId frame_id,
                                       const network::ResourceRequest& request) {
   if (AdBlocking::Get().blocker() == nullptr ||
@@ -686,11 +693,7 @@ std::optional<CheckedIn> CheckedInFor(content::GlobalRenderFrameHostId frame_id,
       content::WebContents::FromRenderFrameHost(frame);
   const bool navigation =
       request.destination == network::mojom::RequestDestination::kDocument;
-  // The page is the guest's own top document: a <webview>'s embedder is the
-  // shell, not the site.
-  const GURL page =
-      navigation ? request.url
-                 : contents->GetPrimaryMainFrame()->GetLastCommittedURL();
+  const GURL page = navigation ? request.url : PageOfFrame(*frame);
   // Checked when its loader starts, as an app may take a window over later.
   if (ElectronPage::SessionOf(*contents)) {
     // An app's page is in no profile, so has no mode of its own.
@@ -704,10 +707,9 @@ std::optional<CheckedIn> CheckedInFor(content::GlobalRenderFrameHostId frame_id,
   const PagePrivacy& privacy = *PagePrivacy::FromWebContents(contents);
   CheckedIn checked = {
       .page = page,
-      .mode = navigation ? privacy.ModeFor(page) : privacy.mode(),
+      .mode = privacy.ModeFor(page),
       .cookie_banners =
-          navigation ? privacy.IsOnFor(PageProtection::kHideCookieBanners, page)
-                     : privacy.IsOn(PageProtection::kHideCookieBanners)};
+          privacy.IsOnFor(PageProtection::kHideCookieBanners, page)};
   if (!checked.page.SchemeIsHTTPOrHTTPS() ||
       checked.mode == AdBlockingMode::kOff) {
     return std::nullopt;
@@ -731,9 +733,7 @@ bool MayBeChecked(content::GlobalRenderFrameHostId frame_id,
   const GURL page =
       request.destination == network::mojom::RequestDestination::kDocument
           ? request.url
-          : content::WebContents::FromRenderFrameHost(frame)
-                ->GetPrimaryMainFrame()
-                ->GetLastCommittedURL();
+          : PageOfFrame(*frame);
   return page.SchemeIsHTTPOrHTTPS();
 }
 
@@ -1096,8 +1096,9 @@ class AdBlockingLoader final : public network::mojom::URLLoader,
     Done();
   }
 
-  // One more blocked on the page, for its shell's count. An Electron app's
-  // page has no shield to count for.
+  // One more blocked on the page, for its shell's count, which a page the
+  // window left is no part of. An Electron app's page has no shield to count
+  // for.
   void Counted() {
     content::RenderFrameHost* frame = content::RenderFrameHost::FromID(frame_);
     if (frame == nullptr) {
@@ -1105,7 +1106,8 @@ class AdBlockingLoader final : public network::mojom::URLLoader,
     }
     content::WebContents* contents =
         content::WebContents::FromRenderFrameHost(frame);
-    if (ElectronPage::SessionOf(*contents)) {
+    if (ElectronPage::SessionOf(*contents) ||
+        frame->GetOutermostMainFrame() != contents->GetPrimaryMainFrame()) {
       return;
     }
     PagePrivacy::CreateForWebContents(contents);

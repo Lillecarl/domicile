@@ -279,6 +279,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - Extensions that follow which window you are in, such as time trackers, hear you change windows.
 - Extensions that list your tabs show each page's icon and which are playing sound as they change.
 - Trackers a page reports to in the background, as you click or leave, are blocked as the lists say.
+- What a site sends as you leave it follows that site's ad blocking setting, not the next site's.
 
 #### Windows
 

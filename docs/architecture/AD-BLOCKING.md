@@ -146,7 +146,8 @@ one is up.
 ## What is checked
 
 Every request a frame of a website's page makes: subresources, frames,
-fetches and WebSockets, whose page is the frame's tab's main page. Not:
+fetches and WebSockets, whose page is the frame's own top document: what a page
+sends as it is left is checked as its own, not as the next page's. Not:
 
 - a navigation of the page itself (`document`), which the user asked for,
   though its response gets the lists' `$csp`;

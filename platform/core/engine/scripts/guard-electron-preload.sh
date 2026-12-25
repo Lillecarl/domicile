@@ -34,7 +34,7 @@
 #                document-start and document-end; require gives events,
 #                timers and url, Buffer and setImmediate are there,
 #                executeJavaScript and contextBridge.executeInMainWorld run
-#                in the page's world, a Blob crosses
+#                in the page's world, a Blob and an element cross
 #                contextBridge, and a Date, Error, Map, Set, undefined and NaN
 #                cross IPC as themselves
 #   bytes        a Uint8Array the preload sent reached the app as bytes, and
@@ -326,7 +326,7 @@ print("measured: %d %d %d %d %d %d %d %d %d %d %d %d" % (
     from_theirs is not None and from_theirs.get("data") == 50,
     control is not None,
     shaped is not None and shaped.get("args") == [{
-        "argv": True, "blob": True, "crash": "kept",
+        "argv": True, "blob": True, "crash": "kept", "element": True,
         "electron": "45.2.1", "executed": "2 undefined undefined",
         "kinds": True, "modules": True,
         "pathless": True, "ran": "objectundefined",
@@ -424,7 +424,7 @@ Preload's app), process.argv without the window's \
 process not saying loaded, document-start and document-end (the bootstrap's \
 emitter, ElectronPreload::RunAtDocumentEnd from RunScriptsAtDocumentEnd in \
 patch 0218), or no events, timers, url, Buffer or setImmediate, \
-executeJavaScript (RunPreloadScripts), a Blob lost in contextBridge (BlobOf), \
+executeJavaScript (RunPreloadScripts), a Blob or an element lost in contextBridge (BlobOf, ElementOf), \
 or toWire and fromWire losing a Date, Error, Map or undefined -- \
 the app's log has what the preload saw"
   ;;

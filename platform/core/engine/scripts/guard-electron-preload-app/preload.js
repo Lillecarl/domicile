@@ -93,6 +93,7 @@
     ask: (n) => ipcRenderer.invoke("double", n),
     askNow: (n) => ipcRenderer.sendSync("triple", n),
     blob: () => new Blob(["crossed"]),
+    body: () => document.body,
     emitted,
     heard: () => [...heard],
     onPing: (callback) =>

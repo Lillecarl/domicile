@@ -38,6 +38,8 @@
           ...window.guard.shaped,
           // A Blob arrives as this world's own.
           blob: blob instanceof Blob && (await blob.text()) === "crossed",
+          // An element as this world's own for the same one.
+          element: window.guard.body() === document.body,
           heard: window.guard.heard(),
           // executeJavaScript runs in the page's world, not the preload's.
           ran: await window.guard.run("typeof window.guard + window.secret"),

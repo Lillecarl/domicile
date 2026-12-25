@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "third_party/blink/public/web/web_blob.h"
+#include "third_party/blink/public/web/web_element.h"
 #include "v8/include/v8-array-buffer.h"
 #include "v8/include/v8-container.h"
 #include "v8/include/v8-context.h"
@@ -403,6 +404,13 @@ blink::WebBlob BlobOf(v8::Isolate* isolate, v8::Local<v8::Object> value) {
                                : blink::WebBlob();
 }
 
+// The page's element `value` is, or a null one. It crosses as the other world's
+// object for the same element, as Electron gives it.
+blink::WebElement ElementOf(v8::Isolate* isolate, v8::Local<v8::Object> value) {
+  return value->IsApiWrapper() ? blink::WebElement::FromV8Value(isolate, value)
+                               : blink::WebElement();
+}
+
 v8::MaybeLocal<v8::Value> CopyObject(v8::Isolate* isolate,
                                      v8::Local<v8::Context> from,
                                      v8::Local<v8::Context> to,
@@ -478,6 +486,11 @@ v8::MaybeLocal<v8::Value> Copy(v8::Isolate* isolate,
              !blob.IsNull()) {
     v8::Context::Scope scope(to);
     return blob.ToV8Value(isolate);
+  } else if (blink::WebElement element =
+                 ElementOf(isolate, value.As<v8::Object>());
+             !element.IsNull()) {
+    v8::Context::Scope scope(to);
+    return element.ToV8Value(isolate);
   } else {
     return CopyObject(isolate, from, to, value.As<v8::Object>(), depth);
   }

@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <iterator>
 #include <memory>
 #include <string_view>
 #include <tuple>
@@ -35,10 +36,13 @@ namespace {
 // Deep enough for any real API; a cycle reaches it quickly.
 constexpr int kMaxDepth = 1000;
 
+// `parent` is the object `value` was read from, which is `this` for a function:
+// undefined when it was read from none.
 v8::MaybeLocal<v8::Value> Copy(v8::Isolate* isolate,
                                v8::Local<v8::Context> from,
                                v8::Local<v8::Context> to,
                                v8::Local<v8::Value> value,
+                               v8::Local<v8::Value> parent,
                                int depth);
 
 v8::Local<v8::String> Text(v8::Isolate* isolate, std::string_view text) {
@@ -68,7 +72,8 @@ v8::MaybeLocal<v8::Value> CopyForCall(v8::Isolate* isolate,
   {
     v8::TryCatch try_catch(isolate);
     v8::Local<v8::Value> copied;
-    if (Copy(isolate, from, to, value, 0).ToLocal(&copied)) {
+    if (Copy(isolate, from, to, value, v8::Undefined(isolate), 0)
+            .ToLocal(&copied)) {
       return copied;
     }
     if (!try_catch.CanContinue()) {
@@ -83,13 +88,16 @@ v8::MaybeLocal<v8::Value> CopyForCall(v8::Isolate* isolate,
   return {};
 }
 
-// A wrapped function's body: calls the original, the callback's data, in its
-// own world.
+// A wrapped function's body: calls the original in its own world. The
+// callback's data is the original and its `this`.
 void CallOriginal(const v8::FunctionCallbackInfo<v8::Value>& info) {
   v8::Isolate* isolate = info.GetIsolate();
   // An API function runs in the context it was made in: the caller's world.
   v8::Local<v8::Context> caller = isolate->GetCurrentContext();
-  v8::Local<v8::Function> original = info.Data().As<v8::Function>();
+  v8::Local<v8::Array> data = info.Data().As<v8::Array>();
+  v8::Local<v8::Function> original =
+      data->Get(caller, 0).ToLocalChecked().As<v8::Function>();
+  v8::Local<v8::Value> receiver = data->Get(caller, 1).ToLocalChecked();
   v8::Local<v8::Context> home;
   if (!original->GetCreationContext(isolate).ToLocal(&home)) {
     Throw(isolate, caller, v8::Exception::Error,
@@ -112,8 +120,8 @@ void CallOriginal(const v8::FunctionCallbackInfo<v8::Value>& info) {
     v8::TryCatch try_catch(isolate);
     v8::Context::Scope scope(home);
     if (!original
-             ->Call(isolate, home, v8::Undefined(isolate),
-                    static_cast<int>(arguments.size()), arguments.data())
+             ->Call(isolate, home, receiver, static_cast<int>(arguments.size()),
+                    arguments.data())
              .ToLocal(&result)) {
       if (!try_catch.HasCaught() || !try_catch.CanContinue()) {
         // Terminating: there is nothing to copy back.
@@ -150,7 +158,8 @@ void Settle(const v8::FunctionCallbackInfo<v8::Value>& info, bool fulfilled) {
   v8::Local<v8::Value> settled;
   {
     v8::TryCatch try_catch(isolate);
-    if (!Copy(isolate, home, there, info[0], 0).ToLocal(&settled)) {
+    if (!Copy(isolate, home, there, info[0], v8::Undefined(isolate), 0)
+             .ToLocal(&settled)) {
       if (!try_catch.CanContinue()) {
         try_catch.ReThrow();
         return;
@@ -159,7 +168,8 @@ void Settle(const v8::FunctionCallbackInfo<v8::Value>& info, bool fulfilled) {
       settled = try_catch.Exception();
       fulfilled = false;
       v8::Local<v8::Value> why;
-      if (!Copy(isolate, home, there, settled, 0).ToLocal(&why)) {
+      if (!Copy(isolate, home, there, settled, v8::Undefined(isolate), 0)
+               .ToLocal(&why)) {
         return;
       }
       settled = why;
@@ -184,11 +194,14 @@ void Rejected(const v8::FunctionCallbackInfo<v8::Value>& info) {
 
 v8::MaybeLocal<v8::Function> CopyFunction(v8::Isolate* isolate,
                                           v8::Local<v8::Context> to,
-                                          v8::Local<v8::Function> original) {
+                                          v8::Local<v8::Function> original,
+                                          v8::Local<v8::Value> parent) {
   v8::Context::Scope scope(to);
+  v8::Local<v8::Value> data[] = {original, parent};
   v8::Local<v8::Function> wrapper;
-  if (!v8::Function::New(to, &CallOriginal, original, /*length=*/0,
-                         v8::ConstructorBehavior::kThrow)
+  if (!v8::Function::New(to, &CallOriginal,
+                         v8::Array::New(isolate, data, std::size(data)),
+                         /*length=*/0, v8::ConstructorBehavior::kThrow)
            .ToLocal(&wrapper)) {
     return {};
   }
@@ -311,8 +324,10 @@ v8::MaybeLocal<v8::Value> CopyMap(v8::Isolate* isolate,
     v8::Local<v8::Value> copied_value;
     if (!entries->Get(from, i).ToLocal(&key) ||
         !entries->Get(from, i + 1).ToLocal(&value) ||
-        !Copy(isolate, from, to, key, depth + 1).ToLocal(&copied_key) ||
-        !Copy(isolate, from, to, value, depth + 1).ToLocal(&copied_value) ||
+        !Copy(isolate, from, to, key, v8::Undefined(isolate), depth + 1)
+             .ToLocal(&copied_key) ||
+        !Copy(isolate, from, to, value, v8::Undefined(isolate), depth + 1)
+             .ToLocal(&copied_value) ||
         copy->Set(to, copied_key, copied_value).IsEmpty()) {
       return {};
     }
@@ -335,7 +350,8 @@ v8::MaybeLocal<v8::Value> CopySet(v8::Isolate* isolate,
     v8::Local<v8::Value> value;
     v8::Local<v8::Value> copied;
     if (!values->Get(from, i).ToLocal(&value) ||
-        !Copy(isolate, from, to, value, depth + 1).ToLocal(&copied) ||
+        !Copy(isolate, from, to, value, v8::Undefined(isolate), depth + 1)
+             .ToLocal(&copied) ||
         copy->Add(to, copied).IsEmpty()) {
       return {};
     }
@@ -369,7 +385,8 @@ v8::MaybeLocal<v8::Value> CopyArray(v8::Isolate* isolate,
     v8::Local<v8::Value> element;
     v8::Local<v8::Value> copied;
     if (!original->Get(from, i).ToLocal(&element) ||
-        !Copy(isolate, from, to, element, depth + 1).ToLocal(&copied) ||
+        !Copy(isolate, from, to, element, original, depth + 1)
+             .ToLocal(&copied) ||
         copy->CreateDataProperty(to, i, copied).IsNothing()) {
       return {};
     }
@@ -411,7 +428,7 @@ v8::MaybeLocal<v8::Value> CopyObject(v8::Isolate* isolate,
     v8::Local<v8::Value> copied;
     if (!keys->Get(from, i).ToLocal(&key) ||
         !original->Get(from, key).ToLocal(&field) ||
-        !Copy(isolate, from, to, field, depth + 1).ToLocal(&copied) ||
+        !Copy(isolate, from, to, field, original, depth + 1).ToLocal(&copied) ||
         copy->CreateDataProperty(to, key.As<v8::Name>(), copied).IsNothing()) {
       return {};
     }
@@ -423,6 +440,7 @@ v8::MaybeLocal<v8::Value> Copy(v8::Isolate* isolate,
                                v8::Local<v8::Context> from,
                                v8::Local<v8::Context> to,
                                v8::Local<v8::Value> value,
+                               v8::Local<v8::Value> parent,
                                int depth) {
   if (depth > kMaxDepth) {
     Throw(isolate, to, v8::Exception::RangeError,
@@ -435,7 +453,8 @@ v8::MaybeLocal<v8::Value> Copy(v8::Isolate* isolate,
     return value;
   } else if (value->IsFunction()) {
     v8::Local<v8::Function> wrapper;
-    return CopyFunction(isolate, to, value.As<v8::Function>()).ToLocal(&wrapper)
+    return CopyFunction(isolate, to, value.As<v8::Function>(), parent)
+                   .ToLocal(&wrapper)
                ? v8::MaybeLocal<v8::Value>(wrapper)
                : v8::MaybeLocal<v8::Value>();
   } else if (value->IsPromise()) {
@@ -470,7 +489,7 @@ v8::MaybeLocal<v8::Value> CopyAcrossWorlds(v8::Isolate* isolate,
                                            v8::Local<v8::Context> from,
                                            v8::Local<v8::Context> to,
                                            v8::Local<v8::Value> value) {
-  return Copy(isolate, from, to, value, 0);
+  return Copy(isolate, from, to, value, v8::Undefined(isolate), 0);
 }
 
 bool ExposeAcrossWorlds(v8::Isolate* isolate,
@@ -490,7 +509,8 @@ bool ExposeAcrossWorlds(v8::Isolate* isolate,
     return false;
   }
   v8::Local<v8::Value> copied;
-  if (!Copy(isolate, from, to, value, 0).ToLocal(&copied)) {
+  if (!Copy(isolate, from, to, value, v8::Undefined(isolate), 0)
+           .ToLocal(&copied)) {
     return false;
   }
   return global
@@ -525,7 +545,8 @@ v8::MaybeLocal<v8::Function> FunctionOfWorld(v8::Isolate* isolate,
           "makes one: not a method, nor one of the engine's");
     return {};
   }
-  return CopyFunction(isolate, from, made.As<v8::Function>());
+  return CopyFunction(isolate, from, made.As<v8::Function>(),
+                      v8::Undefined(isolate));
 }
 
 }  // namespace domicile

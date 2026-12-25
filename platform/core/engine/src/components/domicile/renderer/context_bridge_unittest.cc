@@ -130,6 +130,16 @@ TEST_F(ContextBridgeTest, FunctionsRunInThePreload) {
             "true");
 }
 
+TEST_F(ContextBridgeTest, AMethodKeepsItsObject) {
+  v8::HandleScope handle_scope(isolate());
+  Expose(
+      "({data: [1, 2, 3], size() { return this.data.length; }, "
+      "nested: {n: 7, get() { 'use strict'; return this.n; }}})");
+  EXPECT_EQ(InPage("const size = api.size; "
+                   "[api.size(), size(), api.nested.get()].join()"),
+            "3,3,7");
+}
+
 TEST_F(ContextBridgeTest, CallbacksRunInThePage) {
   v8::HandleScope handle_scope(isolate());
   Expose("({call: (callback) => callback(world)})");

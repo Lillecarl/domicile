@@ -1,6 +1,5 @@
 [
   "clipboard absent",
-  "contextBridge.executeInMainWorld unsupported",
   "contextBridge.exposeInIsolatedWorld unsupported",
   "ipcRenderer.sendToHost unsupported",
   "nativeImage.createEmpty unsupported",

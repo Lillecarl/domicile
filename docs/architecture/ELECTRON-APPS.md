@@ -572,6 +572,8 @@ The host carries out the webContents members that act on the page with
   objects, arrays, dates, errors and bytes are copied, functions and promises
   are wrapped so they run and settle in their own world
   ([`context_bridge.h`](../../platform/core/engine/src/components/domicile/renderer/context_bridge.h)).
+  `executeInMainWorld` runs a function's own text in the page, on copies of its
+  arguments.
 - **IPC** runs page ─▶ engine ─▶ Electron socket ─▶ host and back: `send`,
   `invoke`/`handle`, `postMessage` with ports, and `sendSync`. `sendSync`
   blocks only the calling page, on a sync Mojo call that the browser process

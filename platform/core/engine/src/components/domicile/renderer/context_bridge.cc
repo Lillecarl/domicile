@@ -25,6 +25,7 @@
 #include "v8/include/v8-primitive.h"
 #include "v8/include/v8-promise.h"
 #include "v8/include/v8-regexp.h"
+#include "v8/include/v8-script.h"
 #include "v8/include/v8-typed-array.h"
 #include "v8/include/v8-value.h"
 
@@ -181,9 +182,9 @@ void Rejected(const v8::FunctionCallbackInfo<v8::Value>& info) {
   Settle(info, /*fulfilled=*/false);
 }
 
-v8::MaybeLocal<v8::Value> CopyFunction(v8::Isolate* isolate,
-                                       v8::Local<v8::Context> to,
-                                       v8::Local<v8::Function> original) {
+v8::MaybeLocal<v8::Function> CopyFunction(v8::Isolate* isolate,
+                                          v8::Local<v8::Context> to,
+                                          v8::Local<v8::Function> original) {
   v8::Context::Scope scope(to);
   v8::Local<v8::Function> wrapper;
   if (!v8::Function::New(to, &CallOriginal, original, /*length=*/0,
@@ -433,7 +434,10 @@ v8::MaybeLocal<v8::Value> Copy(v8::Isolate* isolate,
     // Primitives belong to no world.
     return value;
   } else if (value->IsFunction()) {
-    return CopyFunction(isolate, to, value.As<v8::Function>());
+    v8::Local<v8::Function> wrapper;
+    return CopyFunction(isolate, to, value.As<v8::Function>()).ToLocal(&wrapper)
+               ? v8::MaybeLocal<v8::Value>(wrapper)
+               : v8::MaybeLocal<v8::Value>();
   } else if (value->IsPromise()) {
     return CopyPromise(isolate, from, to, value.As<v8::Promise>());
   } else if (value->IsNativeError()) {
@@ -494,6 +498,34 @@ bool ExposeAcrossWorlds(v8::Isolate* isolate,
           to, name, copied,
           static_cast<v8::PropertyAttribute>(v8::ReadOnly | v8::DontDelete))
       .FromMaybe(false);
+}
+
+v8::MaybeLocal<v8::Function> FunctionOfWorld(v8::Isolate* isolate,
+                                             v8::Local<v8::Context> from,
+                                             v8::Local<v8::Context> to,
+                                             std::string_view source) {
+  v8::Local<v8::Value> made;
+  {
+    v8::TryCatch try_catch(isolate);
+    v8::Context::Scope scope(to);
+    v8::Local<v8::Script> script;
+    if (!v8::Script::Compile(to, Text(isolate, source)).ToLocal(&script) ||
+        !script->Run(to).ToLocal(&made)) {
+      if (!try_catch.CanContinue()) {
+        // Terminating: nothing more may run.
+        try_catch.ReThrow();
+        return {};
+      }
+      made = v8::Undefined(isolate);
+    }
+  }
+  if (!made->IsFunction()) {
+    Throw(isolate, from, v8::Exception::TypeError,
+          "contextBridge.executeInMainWorld takes a function whose own text "
+          "makes one: not a method, nor one of the engine's");
+    return {};
+  }
+  return CopyFunction(isolate, from, made.As<v8::Function>());
 }
 
 }  // namespace domicile

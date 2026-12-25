@@ -48,6 +48,11 @@
     argv: process.argv.includes("--guard-argument=1"),
     crash: crashReporter.getParameters().guard,
     electron: process.versions.electron,
+    // In the page's world, on a copy of its argument.
+    executed: contextBridge.executeInMainWorld({
+      args: [{ n: 1 }],
+      func: ({ n }) => `${n + 1} ${typeof window.secret} ${typeof require}`,
+    }),
     kinds:
       echoed.at instanceof Date &&
       echoed.at.getTime() === 5 &&

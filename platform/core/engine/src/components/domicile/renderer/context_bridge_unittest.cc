@@ -6,10 +6,12 @@
 #include <string>
 #include <string_view>
 
+#include "gin/converter.h"
 #include "gin/test/v8_test.h"
 #include "testing/gtest/include/gtest/gtest.h"
 #include "v8/include/v8-context.h"
 #include "v8/include/v8-exception.h"
+#include "v8/include/v8-function.h"
 #include "v8/include/v8-isolate.h"
 #include "v8/include/v8-local-handle.h"
 #include "v8/include/v8-object.h"
@@ -228,6 +230,44 @@ TEST_F(ContextBridgeTest, AFunctionIsNotAConstructor) {
   Expose("({make: function () { return 1; }})");
   EXPECT_EQ(InPage("try { new api.make(); 'made' } catch (e) { e.name }"),
             "TypeError");
+}
+
+TEST_F(ContextBridgeTest, AFunctionsTextRunsInThePage) {
+  v8::HandleScope handle_scope(isolate());
+  v8::Local<v8::Function> function;
+  ASSERT_TRUE(FunctionOfWorld(isolate(), preload(), page(),
+                              "((given) => { globalThis.left = given.n + "
+                              "world; return { world, given }; })")
+                  .ToLocal(&function));
+  v8::Context::Scope scope(preload());
+  ASSERT_TRUE(preload()
+                  ->Global()
+                  ->Set(preload(), gin::StringToV8(isolate(), "run"), function)
+                  .FromJust());
+  EXPECT_EQ(*v8::String::Utf8Value(
+                isolate(),
+                Run(preload(),
+                    "const { world: ran, given } = run({ n: 1 }); ran + ' ' + "
+                    "given.n + ' ' + (Object.getPrototypeOf(given) === "
+                    "Object.prototype)")),
+            std::string("page 1 true"));
+  EXPECT_EQ(InPage("left"), "1page");
+}
+
+TEST_F(ContextBridgeTest, TextThatIsNoFunctionThrowsThePreloadsError) {
+  v8::HandleScope handle_scope(isolate());
+  for (std::string_view source : {"(method() {})", "(7)"}) {
+    v8::TryCatch try_catch(isolate());
+    EXPECT_TRUE(
+        FunctionOfWorld(isolate(), preload(), page(), source).IsEmpty());
+    ASSERT_TRUE(try_catch.HasCaught());
+    v8::Local<v8::Context> made_in;
+    ASSERT_TRUE(try_catch.Exception()
+                    .As<v8::Object>()
+                    ->GetCreationContext(isolate())
+                    .ToLocal(&made_in));
+    EXPECT_EQ(made_in, preload());
+  }
 }
 
 }  // namespace

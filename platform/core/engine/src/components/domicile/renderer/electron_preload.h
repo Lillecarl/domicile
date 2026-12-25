@@ -152,6 +152,7 @@ class ElectronPreload final
   static void Send(const v8::FunctionCallbackInfo<v8::Value>& info);
   static void Invoke(const v8::FunctionCallbackInfo<v8::Value>& info);
   static void Expose(const v8::FunctionCallbackInfo<v8::Value>& info);
+  static void FunctionOfPage(const v8::FunctionCallbackInfo<v8::Value>& info);
   static void SendSync(const v8::FunctionCallbackInfo<v8::Value>& info);
   static void Post(const v8::FunctionCallbackInfo<v8::Value>& info);
   static void PortPost(const v8::FunctionCallbackInfo<v8::Value>& info);

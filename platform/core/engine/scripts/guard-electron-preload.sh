@@ -33,7 +33,8 @@
 #                process is an EventEmitter that says loaded,
 #                document-start and document-end; require gives events,
 #                timers and url, Buffer and setImmediate are there,
-#                executeJavaScript runs in the page's world, a Blob crosses
+#                executeJavaScript and contextBridge.executeInMainWorld run
+#                in the page's world, a Blob crosses
 #                contextBridge, and a Date, Error, Map, Set, undefined and NaN
 #                cross IPC as themselves
 #   bytes        a Uint8Array the preload sent reached the app as bytes, and
@@ -326,7 +327,8 @@ print("measured: %d %d %d %d %d %d %d %d %d %d %d %d" % (
     control is not None,
     shaped is not None and shaped.get("args") == [{
         "argv": True, "blob": True, "crash": "kept",
-        "electron": "45.2.1", "kinds": True, "modules": True,
+        "electron": "45.2.1", "executed": "2 undefined undefined",
+        "kinds": True, "modules": True,
         "pathless": True, "ran": "objectundefined",
         "mainFrame": True, "resources": "/opt/guard/resources",
         "routingId": True, "token": True,

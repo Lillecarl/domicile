@@ -465,16 +465,33 @@ constexpr char kBootstrap[] = R"JS(
     },
     sendToHost: unsupported('ipcRenderer.sendToHost'),
   });
+  const checkIsolated = () => {
+    if (!contextIsolated) {
+      throw new Error('contextBridge API can only be used when ' +
+                      'contextIsolation is enabled');
+    }
+  };
   const contextBridge = {
     exposeInMainWorld(key, api) {
-      if (!contextIsolated) {
-        throw new Error('contextBridge API can only be used when ' +
-                        'contextIsolation is enabled');
-      }
+      checkIsolated();
       native.expose(String(key), api);
     },
     exposeInIsolatedWorld: unsupported('contextBridge.exposeInIsolatedWorld'),
-    executeInMainWorld: unsupported('contextBridge.executeInMainWorld'),
+    // Runs `func`'s own text in the page's world, on copies of `args`, and
+    // answers with a copy of what it gives.
+    executeInMainWorld({ func, args = [] }) {
+      checkIsolated();
+      if (typeof func !== 'function') {
+        throw new TypeError(
+            "contextBridge.executeInMainWorld's func must be a function");
+      }
+      if (!Array.isArray(args)) {
+        throw new TypeError(
+            "contextBridge.executeInMainWorld's args must be an array");
+      }
+      return native.functionOfPage(
+          `(${Function.prototype.toString.call(func)})`)(...args);
+    },
   };
   // Runs `scripts` in Electron's world `world`, answering with what the last
   // gives, on `callback` too when the app passed one.
@@ -1450,6 +1467,7 @@ bool ElectronPreload::Run(ToRun to_run) {
   add("send", &ElectronPreload::Send);
   add("invoke", &ElectronPreload::Invoke);
   add("expose", &ElectronPreload::Expose);
+  add("functionOfPage", &ElectronPreload::FunctionOfPage);
   add("sendSync", &ElectronPreload::SendSync);
   add("post", &ElectronPreload::Post);
   add("portPost", &ElectronPreload::PortPost);
@@ -1898,6 +1916,28 @@ void ElectronPreload::Expose(const v8::FunctionCallbackInfo<v8::Value>& info) {
       self->render_frame()->GetWebFrame()->MainWorldScriptContext();
   // On failure the exception is pending, for the preload to see.
   std::ignore = ExposeAcrossWorlds(isolate, world, page, key, info[1]);
+}
+
+// static
+void ElectronPreload::FunctionOfPage(
+    const v8::FunctionCallbackInfo<v8::Value>& info) {
+  v8::Isolate* isolate = info.GetIsolate();
+  ElectronPreload* self = Of(isolate);
+  std::string source;
+  CHECK(gin::ConvertFromV8(isolate, info[0], &source));
+  if (self == nullptr) {
+    isolate->ThrowException(v8::Exception::Error(gin::StringToV8(
+        isolate, "this window's page is gone, so no function runs in it")));
+    return;
+  }
+  v8::Local<v8::Context> world = isolate->GetCurrentContext();
+  v8::Local<v8::Context> page =
+      self->render_frame()->GetWebFrame()->MainWorldScriptContext();
+  // On failure the exception is pending, for the preload to see.
+  v8::Local<v8::Function> function;
+  if (FunctionOfWorld(isolate, world, page, source).ToLocal(&function)) {
+    info.GetReturnValue().Set(function);
+  }
 }
 
 }  // namespace domicile

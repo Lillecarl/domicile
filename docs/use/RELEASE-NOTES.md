@@ -208,7 +208,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - Electron apps that request a page with `agent: false`, as some do to see whether their own server has started, no longer fail.
 - More apps open, such as VSCodium, Signal, Joplin, Teams for Linux, Zulip, Wire, Session, WebCord, Headlamp, WebTorrent and r2modman.
 - Signal, Joplin, Ente, Legcord and other popular apps open on their first run, without a restart of the desktop.
-- Obsidian and AFFiNE open.
+- Obsidian, AFFiNE and Rambox open.
 - More apps open, such as Joplin, Teams for Linux, Zulip, Wire, Session, WebCord and Headlamp.
 - Pages some older apps build themselves show as pages, with their accents, instead of as their source.
 - After a download from Claude, the next Save dialog opens in the folder you last saved to.

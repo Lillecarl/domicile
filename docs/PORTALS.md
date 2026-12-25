@@ -483,7 +483,8 @@ One request channel carries all dialogs. Each interface's backend builds on it.
   each running session (id, app, what it holds). A screen cast names its
   sources for people: a window with its app id, a monitor with its make and
   model, and a region as the monitor it covers exactly, as `desk` when it
-  covers every monitor, else with the monitor it is mostly on. The shell
+  covers every monitor, else with the monitor it is mostly on. A source whose
+  stream ends leaves the list while the others go on. The shell
   stops one by answering its id with `stop`. `<PortalDialogs />` draws the indicator;
   `omitScreenCasts` leaves screen casts to a shell that shows them itself, as
   manganese's bar does.

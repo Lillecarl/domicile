@@ -157,6 +157,8 @@ struct CastSession {
     streams: Vec<StreamId>,
     /// The id the shell's indicator lists the capture under.
     capture: Option<u32>,
+    /// What each stream `Start` answered with shows on that list.
+    shown: Vec<(StreamId, Captured)>,
     /// The restore token a running `Start` restores with.
     restoring: Option<String>,
 }
@@ -445,13 +447,15 @@ impl ScreenCast {
                 picks.insert(*node, pick(*stream, candidate, silent));
             }
         }
+        let shown: Vec<(StreamId, Captured)> = streams
+            .iter()
+            .zip(&picked)
+            .map(|((stream, _), candidate)| (*stream, captured(candidate, &screens)))
+            .collect();
         let capture = self.queue.begin(
             app_id.clone(),
             CapturingKind::ScreenCast {
-                sources: picked
-                    .iter()
-                    .map(|candidate| captured(candidate, &screens))
-                    .collect(),
+                sources: shown.iter().map(|(_, source)| source.clone()).collect(),
             },
             {
                 let casting = self.casting.clone();
@@ -463,7 +467,7 @@ impl ScreenCast {
                 }
             },
         );
-        if !ending.captured(capture) {
+        if !ending.captured(capture, shown) {
             // Ended perhaps before its pick was noted.
             for (stream, _) in &streams {
                 ending.forget(*stream);
@@ -800,27 +804,53 @@ impl Ending {
             .retain(|_, pick| pick.stream != stream);
     }
 
-    /// The session's streams are listed as `capture`. `false`, with the
-    /// capture ended, when the session ended meanwhile.
-    fn captured(&self, capture: u32) -> bool {
-        let listed = match self.sessions.lock().unwrap().get_mut(&self.handle) {
+    /// The session's streams are listed as `capture`, showing `shown`.
+    /// `false`, with the capture ended, when the session ended meanwhile.
+    fn captured(&self, capture: u32, shown: Vec<(StreamId, Captured)>) -> bool {
+        let one_ended = match self.sessions.lock().unwrap().get_mut(&self.handle) {
             Some(session) => {
                 session.capture = Some(capture);
-                true
+                let one_ended = session.streams.len() < shown.len();
+                session.shown = shown;
+                Some(one_ended)
             }
-            None => false,
+            None => None,
         };
-        if !listed {
-            self.queue.end(capture);
+        match one_ended {
+            Some(true) => self.relist(capture),
+            Some(false) => {}
+            None => self.queue.end(capture),
         }
-        listed
+        one_ended.is_some()
+    }
+
+    /// List `capture` with the sources of the streams still running.
+    fn relist(&self, capture: u32) {
+        // Read as the listing changes, so of two streams ending at once the
+        // later change lists neither. Nothing asks the queue for anything
+        // while it holds the sessions.
+        let relisted = self.queue.revise_session(capture, |kind| {
+            if let Some(session) = self.sessions.lock().unwrap().get(&self.handle) {
+                *kind = CapturingKind::ScreenCast {
+                    sources: session
+                        .shown
+                        .iter()
+                        .filter(|(stream, _)| session.streams.contains(stream))
+                        .map(|(_, source)| source.clone())
+                        .collect(),
+                };
+            }
+        });
+        if relisted.is_err() {
+            debug!(capture, "a screen cast ended before its list could change");
+        }
     }
 
     /// `stream` ended. Runs on the Wayland or PipeWire thread, so the session
     /// is closed on the bus's executor.
     fn ended(&self, stream: StreamId) {
         self.forget(stream);
-        let capture = {
+        let (capture, over) = {
             let mut sessions = self.sessions.lock().unwrap();
             let Some(session) = sessions.get_mut(&self.handle) else {
                 return;
@@ -829,13 +859,19 @@ impl Ending {
                 return;
             }
             session.streams.retain(|other| *other != stream);
-            if !session.streams.is_empty() {
-                return;
+            let over = session.streams.is_empty();
+            let capture = session.capture;
+            if over {
+                sessions.remove(&self.handle);
             }
-            sessions
-                .remove(&self.handle)
-                .and_then(|session| session.capture)
+            (capture, over)
         };
+        if !over {
+            if let Some(capture) = capture {
+                self.relist(capture);
+            }
+            return;
+        }
         if let Some(capture) = capture {
             self.queue.end(capture);
         }
@@ -1298,6 +1334,8 @@ fn fresh_token() -> String {
 mod tests {
     use super::*;
     use domicile_portal::testing::options;
+    use std::cell::RefCell;
+    use std::rc::Rc;
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::mpsc::{channel, Receiver, Sender};
     use std::thread;
@@ -1331,6 +1369,8 @@ mod tests {
         hold: Arc<AtomicBool>,
         /// Set, the next listing says it was asked for, and waits.
         gate: Gate,
+        /// Ends the stream of a source, as when its window closes.
+        gone: calloop::channel::Sender<Source>,
         _server: zbus::Connection,
     }
 
@@ -1357,7 +1397,7 @@ mod tests {
         );
         let hold = Arc::new(AtomicBool::new(false));
         let gate = Gate::default();
-        let (casting, casts) = wayland_thread(Arc::clone(&hold), Arc::clone(&gate));
+        let (casting, casts, gone) = wayland_thread(Arc::clone(&hold), Arc::clone(&gate));
         let backend = ScreenCast::new(Arc::clone(&queue), casting, grants, shoot);
         let picks = backend.picks();
         let (server, client) = connected(|builder| {
@@ -1372,6 +1412,7 @@ mod tests {
             casts,
             hold,
             gate,
+            gone,
             _server: server,
         }
     }
@@ -1380,13 +1421,40 @@ mod tests {
     /// stream ready at once unless `hold` is set, holds a listing at `gate`
     /// if it is set, and reports what it starts
     /// and stops. A stop is reported once its stream's listener has heard
-    /// it ended, so a test that hears it sees the end handled.
-    fn wayland_thread(hold: Arc<AtomicBool>, gate: Gate) -> (Casting, Receiver<String>) {
+    /// it ended, so a test that hears it sees the end handled. A source sent
+    /// back ends its stream, reported the same way.
+    fn wayland_thread(
+        hold: Arc<AtomicBool>,
+        gate: Gate,
+    ) -> (Casting, Receiver<String>, calloop::channel::Sender<Source>) {
         let (requests, heard) = calloop_channel::<Request>();
+        let (gone, going) = calloop_channel::<Source>();
         let (told, casts) = channel();
         thread::spawn(move || {
             let mut event_loop = EventLoop::<bool>::try_new().expect("a loop");
-            let mut listeners = HashMap::new();
+            let listeners = Rc::new(RefCell::new(HashMap::<
+                StreamId,
+                (Source, domicile_casting::Listener),
+            >::new()));
+            event_loop
+                .handle()
+                .insert_source(going, {
+                    let listeners = Rc::clone(&listeners);
+                    let told = told.clone();
+                    move |event, _, _| {
+                        if let Heard::Msg(gone) = event {
+                            let (_, mut listener) = listeners
+                                .borrow_mut()
+                                .extract_if(|_, (source, _)| *source == gone)
+                                .map(|(_, listening)| listening)
+                                .next()
+                                .expect("the source is cast");
+                            listener(Event::Ended(Ended::SourceGone));
+                            let _ = told.send("gone".to_string());
+                        }
+                    }
+                })
+                .expect("a channel source");
             event_loop
                 .handle()
                 .insert_source(heard, move |event, _, open| match event {
@@ -1415,10 +1483,11 @@ mod tests {
                                 sound: None,
                             });
                         }
-                        listeners.insert(stream, listener);
+                        listeners.borrow_mut().insert(stream, (source, listener));
                     }
                     Heard::Msg(Request::Stop { stream }) => {
-                        if let Some(mut listener) = listeners.remove(&stream) {
+                        let stopped = listeners.borrow_mut().remove(&stream);
+                        if let Some((_, mut listener)) = stopped {
                             listener(Event::Ended(Ended::Stopped));
                         }
                         let _ = told.send("stop".to_string());
@@ -1442,7 +1511,7 @@ mod tests {
                     .expect("dispatched");
             }
         });
-        (Casting::new(requests), casts)
+        (Casting::new(requests), casts, gone)
     }
 
     fn windows() -> Vec<Candidate> {
@@ -2447,6 +2516,45 @@ mod tests {
                 .try_iter()
                 .all(|(items, _)| items.is_empty()),
             "no dialog was shown"
+        );
+    }
+
+    #[test]
+    fn a_window_that_closes_leaves_the_list_of_what_is_shared() {
+        let served = served(Grants::default());
+        select(
+            &served.client,
+            vec![
+                ("types", Variant::from(2u32)),
+                ("multiple", Variant::from(true)),
+            ],
+        );
+        pick(
+            &served,
+            ["app-3", "app-4"]
+                .map(|id| CastPick::Window {
+                    id: id.into(),
+                    area: None,
+                })
+                .into(),
+        );
+        assert_eq!(captured(&served).len(), 2);
+        heard(&served.casts);
+        heard(&served.casts);
+
+        served
+            .gone
+            .send(Source::Window("app-3".into()))
+            .expect("the Wayland thread runs");
+        assert_eq!(heard(&served.casts), "gone");
+
+        assert_eq!(
+            captured(&served),
+            [Captured::Window {
+                id: "app-4".into(),
+                title: "Todo".into(),
+                app_id: String::new(),
+            }]
         );
     }
 

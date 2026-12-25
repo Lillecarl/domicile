@@ -334,6 +334,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - What you copied on the far side of a remote desktop app still pastes in native apps after you disconnect.
 - Keyboard and mouse sharing apps, such as Input Leap, can cross the right and bottom edges of your screen, and a key or button held as you cross no longer sticks.
 - Dragging something to a screen edge shared with another computer no longer drops it on the window there.
+- When an app shares several windows and one closes, the bar stops listing the closed one.
 
 #### Agents on the web
 

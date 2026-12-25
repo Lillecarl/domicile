@@ -20,8 +20,9 @@ selection. Source: `src/`.
 
 A Wayland selection lives in the client that copied it, and goes when that
 client closes. The compositor then serves its own copy, so what you copied
-still pastes. It serves a row you pick the same way. A client that clears the
-clipboard before it closes leaves it empty.
+still pastes. It serves a row you pick the same way. When a client clears the
+clipboard, as a password manager does after a while, nothing pastes, and the
+copy stays as a row.
 
 ## How it works
 
@@ -34,8 +35,8 @@ clipboard before it closes leaves it empty.
   address. The full copy stays in the compositor; `copyClipboardEntry` and
   `removeClipboardEntry` take the id.
   This limits how much of a copied secret reaches the page.
-- `current` marks the row on the clipboard: the newest, unless it was removed
-  or a later copy was too big to keep.
+- `current` marks the row on the clipboard: the newest, unless it was removed,
+  a client cleared the clipboard, or a later copy was too big to keep.
   Removing it clears the seat's selection, so Wayland clients, portal sessions
   and the browser paste nothing.
 - Text and images. A copy keeps its text and one image (PNG if offered, else

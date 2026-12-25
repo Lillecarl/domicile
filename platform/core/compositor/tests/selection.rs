@@ -195,6 +195,67 @@ fn a_cleared_clipboard_stays_empty_once_its_app_closes() {
     assert!(pastes_nothing(&compositor));
 }
 
+/// An app that clears the clipboard, as a password manager does after a while,
+/// leaves its row to be picked again.
+#[test]
+fn a_cleared_clipboard_has_no_current_row() {
+    let compositor = Compositor::started_with(ONE_DISPLAY);
+    let mut chrome = compositor.chrome();
+    let mut client = Raw::connected(&compositor);
+    client.copy(&["text/plain;charset=utf-8"]);
+    client
+        .paste()
+        .write_all(b"cleared later")
+        .expect("the copy is handed over");
+    chrome
+        .wait_for(|message| shows_row(message, "cleared later", true))
+        .expect("the copy tops the shell's history");
+
+    client.clear_the_clipboard();
+    client.roundtrip();
+
+    chrome
+        .wait_for(|message| shows_row(message, "cleared later", false))
+        .expect("the row stays, and is not what the clipboard holds");
+}
+
+/// A copy handed over only after its app cleared the clipboard is a row, but
+/// not what the clipboard holds.
+#[test]
+fn a_copy_read_after_a_clear_is_not_current() {
+    let compositor = Compositor::started_with(ONE_DISPLAY);
+    let mut chrome = compositor.chrome();
+    let mut client = Raw::connected(&compositor);
+    client.copy(&["text/plain;charset=utf-8"]);
+    let mut handing_over = client.paste();
+    client.clear_the_clipboard();
+    client.roundtrip();
+
+    handing_over
+        .write_all(b"handed over late")
+        .expect("the copy is handed over");
+    drop(handing_over);
+
+    let rows = chrome
+        .wait_for(
+            |message| matches!(message, HostMessage::Clipboard { entries } if !entries.is_empty()),
+        )
+        .expect("the copy is a row");
+    assert!(
+        shows_row(&rows, "handed over late", false),
+        "the clipboard was cleared, so no row is current: {rows:?}"
+    );
+}
+
+/// Whether `message` says the first row is `preview`, and whether that is what
+/// the clipboard holds.
+fn shows_row(message: &HostMessage, preview: &str, current: bool) -> bool {
+    matches!(message, HostMessage::Clipboard { entries }
+        if entries
+            .first()
+            .is_some_and(|entry| entry.preview == preview && entry.current == current))
+}
+
 /// A restored row becomes the first row, so the shell marks it as what is on
 /// the clipboard now.
 #[test]

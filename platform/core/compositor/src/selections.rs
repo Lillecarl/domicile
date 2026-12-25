@@ -115,6 +115,8 @@ pub enum Copier {
     /// client whose copy goes with it: one that [`is_secret`].
     #[default]
     NoClient,
+    /// Nobody, since a client cleared it.
+    Cleared,
     /// A client, whose copy is not read, or not yet.
     Unread,
     /// A client, whose copy [`Selections::holding`] has.
@@ -175,13 +177,15 @@ impl SelectionHandler for DomicileCompositor {
             self.selections.replaced[at(clipboard_of(target))] += 1;
         }
         if target == SelectionTarget::Clipboard {
-            self.selections.copier = match &source {
-                Some(offered) if !is_secret(&offered.mime_types()) => Copier::Unread,
-                _ => Copier::NoClient,
-            };
+            match &source {
+                None => self.a_client_cleared_the_clipboard(),
+                Some(offered) if is_secret(&offered.mime_types()) => {
+                    self.selections.copier = Copier::NoClient;
+                }
+                Some(_) => self.selections.copier = Copier::Unread,
+            }
         }
-        // Neither it nor one with no text or image (a file) is read; the
-        // previous copy stays.
+        // Neither it nor one with no text or image (a file) is read.
         self.selections.copying[at(clipboard_of(target))] = source
             .as_ref()
             .map(|offered| read_as(&offered.mime_types()))
@@ -419,17 +423,21 @@ impl DomicileCompositor {
     pub fn read_a_copy(&mut self, clipboard: Clipboard, contents: Contents, replaced: u64) {
         if self.selections.replaced[at(clipboard)] == replaced {
             let copier = self.selections.copier;
-            self.took_a_copy(clipboard, contents);
-            self.tell_the_engine_a_clipboard(clipboard);
-            match (clipboard, copier) {
-                (Clipboard::Copy, Copier::Unread) => {
-                    self.selections.copier = Copier::Read;
-                    // The client may have gone while its copy was read.
-                    self.selections.client_left.store(true, Ordering::Relaxed);
+            if (clipboard, copier) == (Clipboard::Copy, Copier::Cleared) {
+                self.record_a_cleared_copy(contents);
+            } else {
+                self.took_a_copy(clipboard, contents);
+                self.tell_the_engine_a_clipboard(clipboard);
+                match (clipboard, copier) {
+                    (Clipboard::Copy, Copier::Unread) => {
+                        self.selections.copier = Copier::Read;
+                        // The client may have gone while its copy was read.
+                        self.selections.client_left.store(true, Ordering::Relaxed);
+                    }
+                    // A portal session's.
+                    (Clipboard::Copy, copier) => self.selections.copier = copier,
+                    (Clipboard::Primary, _) => {}
                 }
-                // It was cleared meanwhile.
-                (Clipboard::Copy, copier) => self.selections.copier = copier,
-                (Clipboard::Primary, _) => {}
             }
         } else {
             debug!(
@@ -474,6 +482,26 @@ impl DomicileCompositor {
         clear_data_device_selection(&self.display_handle, &self.seat);
         self.hub.portals.selection_changed(Vec::new(), None);
         self.tell_the_engine_a_clipboard(Clipboard::Copy);
+    }
+
+    /// Stop holding the copy a client cleared from the clipboard, as a password
+    /// manager does after a while, so the browser doesn't paste it either. Its
+    /// row stays, to be picked again.
+    fn a_client_cleared_the_clipboard(&mut self) {
+        self.selections.copier = Copier::Cleared;
+        self.selections.holding[at(Clipboard::Copy)] = None;
+        self.the_clipboard_moved_on();
+        self.tell_the_engine_a_clipboard(Clipboard::Copy);
+    }
+
+    /// Record a copy its client cleared while it was read: a row, but not what
+    /// the clipboard holds.
+    fn record_a_cleared_copy(&mut self, contents: Contents) {
+        let recorded = self.selections.history.record(contents);
+        self.selections.history.moves_on();
+        if recorded {
+            self.tell_the_chromes_the_clipboard();
+        }
     }
 
     /// Tell a newly connected browser what is on both clipboards, so earlier

@@ -491,6 +491,19 @@ fn no_row_is_current_after_a_copy_too_big_to_keep() {
     assert_eq!(history.remove(address), Some(Removed::Earlier));
 }
 
+/// An app that empties the clipboard leaves its copy's row, to be picked again.
+#[test]
+fn a_row_outlives_the_clipboard_being_emptied() {
+    let mut history = History::default();
+    history.record(Contents::text("address"));
+
+    assert!(history.moves_on());
+    assert_eq!(previews(&history), vec!["address"]);
+    assert_eq!(current(&history), vec![false]);
+
+    assert!(!history.moves_on());
+}
+
 /// A row already gone removes nothing.
 #[test]
 fn removing_a_row_that_is_gone_changes_nothing() {

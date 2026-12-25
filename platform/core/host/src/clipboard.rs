@@ -266,8 +266,8 @@ pub struct History {
     /// Total entries ever taken, which is also the last id issued. Never
     /// reset, so a stale id never names a different row.
     taken: u32,
-    /// Whether no entry is what the clipboard holds: the newest was removed,
-    /// which emptied it, or the last copy was not kept.
+    /// Whether no entry is what the clipboard holds: it was emptied, by removing
+    /// the newest entry or by an app, or the last copy was not kept.
     cleared: bool,
 }
 
@@ -302,7 +302,7 @@ impl History {
     }
 
     /// Notes that the clipboard now holds something this does not keep, such as
-    /// a file, so no entry is current. Returns whether that changed the list.
+    /// a file, or nothing, so no entry is current. Returns whether that changed the list.
     pub fn moves_on(&mut self) -> bool {
         !std::mem::replace(&mut self.cleared, true) && !self.entries.is_empty()
     }

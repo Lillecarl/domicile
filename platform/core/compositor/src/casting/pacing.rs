@@ -76,14 +76,18 @@ impl<B: Copy + PartialEq> Pacing<B> {
     /// The source committed a frame damaged in `rects`. Returns the buffer the
     /// frame waits in, or `None` when every buffer is with the consumer.
     pub fn damaged(&mut self, rects: &[Rect]) -> Option<B> {
-        self.damage.extend_from_slice(rects);
-        if self.damage.len() > MOST_RECTS {
-            self.damage = vec![bounding_box(&self.damage)];
-        }
+        self.damage_more(rects);
         if self.waiting.is_none() {
             self.waiting = self.lent.pop_front();
         }
         self.waiting
+    }
+
+    fn damage_more(&mut self, rects: &[Rect]) {
+        self.damage.extend_from_slice(rects);
+        if self.damage.len() > MOST_RECTS {
+            self.damage = vec![bounding_box(&self.damage)];
+        }
     }
 
     /// Whether damage waits for a buffer.
@@ -101,6 +105,13 @@ impl<B: Copy + PartialEq> Pacing<B> {
         self.waiting
             .and(self.last_sent)
             .map(|sent| sent + self.interval)
+    }
+
+    /// The source is damaged in `rects`, which no frame can show yet: they are
+    /// owed, and a buffer that waits goes back.
+    pub fn owe(&mut self, rects: &[Rect]) {
+        self.damage_more(rects);
+        self.put_back();
     }
 
     /// The frame that waits cannot be drawn yet: its buffer goes back to the

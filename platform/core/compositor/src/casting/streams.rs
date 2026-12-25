@@ -11,6 +11,10 @@
 //! - Damage that found no buffer is owed. It is filled when a buffer is lent,
 //!   so a source that stops drawing still reaches the consumer. A stream's
 //!   first frame is owed this way.
+//! - A frame the GPU draws into shared memory is read without waiting: its
+//!   fence is handed out by [`Streams::take_fences`], [`Streams::landed`]
+//!   passes it to the [`copier`](crate::casting::copier), and it is sent once
+//!   copied. A stream with [`reads::MOST`] under way owes its next frame.
 //! - Pointer motion damages the pointer's old and new places, for streams
 //!   that show the pointer.
 //! - A shot of the desk (see [`shots`](crate::casting::shots)) shows every
@@ -28,8 +32,8 @@ use domicile_protocol::{PointerOverWindow, ShotWindow};
 use pipewire as pw;
 use smithay::backend::allocator::dmabuf::Dmabuf;
 use smithay::backend::allocator::Buffer as _;
-use smithay::backend::renderer::gles::GlesRenderer;
-use smithay::backend::renderer::ImportDma as _;
+use smithay::backend::renderer::gles::{GlesMapping, GlesRenderer};
+use smithay::backend::renderer::{ImportDma as _, Renderer as _};
 use smithay::reexports::calloop::channel::Sender;
 use smithay::reexports::wayland_server::protocol::wl_buffer::WlBuffer;
 use smithay::utils::Transform;
@@ -38,12 +42,15 @@ use tracing::debug;
 use crate::buffer_transform::Sampled;
 use crate::casting::captured::{self, Kept};
 use crate::casting::captures::{Capturer, Captures, Frame};
+use crate::casting::copier::Copier;
 use crate::casting::cursor::{arrow, at_density, embed, plan, Plan, Sprite};
-use crate::casting::gpu::{self, FillError, Layer, Snapshot};
+use crate::casting::gpu::{self, FillError, Landed, Layer, Snapshot};
+use crate::casting::memory::Mapping;
 use crate::casting::negotiation::{offer, shm_layout, Pixel, MAX_FRAMERATE, PIXELS};
 use crate::casting::pacing::{within, Due, Pacing};
-use crate::casting::paint::paint;
+use crate::casting::paint::{on_the_gpu, paint};
 use crate::casting::producer::{self, BufferId, StreamFormat, Target, ToPipewire, ToWayland};
+use crate::casting::reads::{self, ReadId, Reads};
 use crate::casting::region::{self, damage_in_stream, in_frame, Layout, Screen};
 use crate::casting::shots::{self, compose, desk_of, monitors, Shown};
 use crate::engine::{BrowserView, BrowserWindow, CaptureId, CapturedFrame};
@@ -151,6 +158,23 @@ pub struct Streams {
     /// The pages browser window streams show, by their capture.
     pages: HashMap<CaptureId, Page>,
     sprite: Sprite,
+    /// The frames being read off the GPU.
+    reads: Reads<Landing>,
+    /// The fences of the reads just started. See [`Streams::take_fences`].
+    fences: Vec<(ReadId, OwnedFd)>,
+    /// Started on the first read.
+    copier: Option<Copier<Landed>>,
+    /// The engine's frames casts are done with, each given back once the read
+    /// that may still sample it lands.
+    releases: Vec<(ReadId, CaptureId, u64)>,
+}
+
+/// Where a frame being read off the GPU goes.
+struct Landing {
+    /// What the GPU reads it into.
+    from: GlesMapping,
+    /// The stream buffer it is then copied into.
+    to: Arc<Mapping>,
 }
 
 /// A shot of one browser window alone: its page, with the views it holds
@@ -327,6 +351,13 @@ struct View<'a> {
 enum Outcome {
     Nothing,
     Send(ToPipewire),
+    /// The GPU is reading the frame, which goes out once copied. `fence`
+    /// signals once it is read; there is none on a driver without them.
+    Reading {
+        frame: reads::Frame,
+        landing: Landing,
+        fence: Option<OwnedFd>,
+    },
     Starved,
     Resize((u32, u32)),
     Failed(FillError),
@@ -361,6 +392,10 @@ impl Streams {
             views: HashMap::new(),
             pages: HashMap::new(),
             sprite: arrow(),
+            reads: Reads::default(),
+            fences: Vec::new(),
+            copier: None,
+            releases: Vec::new(),
         }
     }
 
@@ -1204,7 +1239,7 @@ impl Streams {
     pub fn news(
         &mut self,
         news: ToWayland,
-        renderer: Option<&mut GlesRenderer>,
+        mut renderer: Option<&mut GlesRenderer>,
         capturer: Option<&mut (dyn Capturer + 'static)>,
         now: Instant,
     ) -> Option<Instant> {
@@ -1223,6 +1258,7 @@ impl Streams {
                     cast.format = Some(format);
                     cast.pacing = Some(pacing);
                     cast.targets.clear();
+                    self.reads.forget_stream(stream);
                 }
             }
             ToWayland::Added {
@@ -1235,12 +1271,28 @@ impl Streams {
                 }
             }
             ToWayland::Removed { stream, buffer } => {
+                let unseen = self.reads.forget(stream, buffer);
                 if let Some(cast) = self.casts.get_mut(&stream) {
                     cast.targets.remove(&buffer);
                     if let Some(pacing) = cast.pacing.as_mut() {
                         pacing.forget(buffer);
+                        if let Some(damage) = &unseen {
+                            pacing.owe(damage);
+                        }
                     }
                 }
+                if unseen.is_some() {
+                    self.offer(stream, Vec::new(), renderer, now);
+                }
+            }
+            ToWayland::Copied(read) => {
+                if let Some(frame) = self.reads.copied(read) {
+                    let stream = frame.stream;
+                    self.send(frame.filled(None));
+                    // Fill what waited for this read, if anything.
+                    self.offer(stream, Vec::new(), renderer.as_deref_mut(), now);
+                }
+                self.free_what_was_read(renderer);
             }
             ToWayland::Lent { stream, buffer } => {
                 if let Some(pacing) = self.casts.get_mut(&stream).and_then(|c| c.pacing.as_mut()) {
@@ -1271,6 +1323,8 @@ impl Streams {
             }
             ToWayland::Ended { stream } => {
                 self.clients.remove(&stream);
+                self.reads.forget_stream(stream);
+                self.free_what_was_read(renderer);
                 match self.casts.remove(&stream).map(|cast| cast.shows) {
                     Some(Shows::Window(_)) => self.forget_what_is_not_cast(),
                     Some(Shows::Desk { .. }) => {
@@ -1295,6 +1349,17 @@ impl Streams {
             }
         }
         self.next_due()
+    }
+
+    /// Frees the pixel buffers of the frames read, once none is being read.
+    /// The renderer otherwise keeps them until it next draws, which may be the
+    /// next cast.
+    fn free_what_was_read(&self, renderer: Option<&mut GlesRenderer>) {
+        if let (true, Some(renderer)) = (self.reads.is_empty(), renderer) {
+            if let Err(why) = renderer.cleanup_texture_cache() {
+                tracing::error!(%why, "the frames read for casts were not freed");
+            }
+        }
     }
 
     /// Forgets the frames of the surfaces in no cast window.
@@ -1507,8 +1572,12 @@ impl Streams {
         };
         let content = frame.content;
         let damage = frame.damage.unwrap_or(content);
-        self.captures
+        let before = self
+            .captures
             .keep(capture, id, Frame { snapshot, content }, kept, capturer);
+        if let Some(before) = before {
+            self.let_go(capture, before, capturer);
+        }
         self.develop(renderer.as_deref_mut(), capturer);
         let Some(logical) = self
             .screens
@@ -1605,7 +1674,7 @@ impl Streams {
             Kept::Sampled => Some(id),
         };
         if let Some(before) = std::mem::replace(&mut view.held, held) {
-            capturer.release(capture, before);
+            self.let_go(capture, before, capturer);
         }
         self.redraw_page(page, renderer, now);
     }
@@ -1690,7 +1759,7 @@ impl Streams {
             Kept::Sampled => Some(id),
         };
         if let Some(before) = std::mem::replace(&mut page.held, held) {
-            capturer.release(capture, before);
+            self.let_go(capture, before, capturer);
         }
         self.offer(stream, damage.into_iter().collect(), renderer, now);
     }
@@ -1760,6 +1829,7 @@ impl Streams {
     pub fn engine_replaced(&mut self) {
         self.captures = Captures::default();
         self.pages.clear();
+        self.releases.clear();
         for shooting in self.shooting.drain(..) {
             (shooting.developed)(Err("the engine was replaced".into()));
         }
@@ -2154,15 +2224,110 @@ impl Streams {
             None => (view, damage),
         };
         let sprite = at_density(&self.sprite, density(&cast.shows, &self.shots));
-        match step(stream, cast, &view, damage, &sprite, renderer, now) {
+        let reads = self.reads.of(stream);
+        match step(
+            stream,
+            cast,
+            &view,
+            damage,
+            &sprite,
+            reads,
+            renderer.as_deref_mut(),
+            now,
+        ) {
             Outcome::Nothing => {}
             Outcome::Send(filled) => self.send(filled),
+            Outcome::Reading {
+                frame,
+                landing,
+                fence,
+            } => {
+                let read = self.reads.started(frame, landing);
+                match fence {
+                    Some(fence) => self.fences.push((read, fence)),
+                    None => {
+                        self.copy_landed(read, renderer.expect("a read was started on it"));
+                    }
+                }
+            }
             Outcome::Starved => self.send(ToPipewire::Starved { stream }),
             Outcome::Resize(size) => {
                 debug!(?stream, ?size, "a cast source changed size");
                 self.send(ToPipewire::Resize { stream, size });
             }
             Outcome::Failed(why) => self.fail(stream, &why),
+        }
+    }
+
+    /// The fences of the reads started since this was last called. The caller
+    /// calls [`Streams::landed`] with each read once its fence signals.
+    pub fn take_fences(&mut self) -> Vec<(ReadId, OwnedFd)> {
+        std::mem::take(&mut self.fences)
+    }
+
+    /// The GPU finished `read`. Has it copied, and gives back the frames of
+    /// the engine's it sampled. Returns when to call [`Streams::tick`], if a
+    /// filled frame waits.
+    pub fn landed(
+        &mut self,
+        read: ReadId,
+        renderer: &mut GlesRenderer,
+        capturer: Option<&mut (dyn Capturer + 'static)>,
+    ) -> Option<Instant> {
+        self.copy_landed(read, renderer);
+        let landed: Vec<_> = self
+            .releases
+            .extract_if(.., |(read, ..)| self.reads.has_landed(*read))
+            .collect();
+        if let Some(capturer) = capturer {
+            for (_, capture, frame) in landed {
+                // Stopping a capture released its frames.
+                if self.is_running(capture) {
+                    capturer.release(capture, frame);
+                }
+            }
+        }
+        self.next_due()
+    }
+
+    /// Gives `frame` of `capture` back to the engine, which draws over it,
+    /// once the GPU is done reading it.
+    fn let_go(&mut self, capture: CaptureId, frame: u64, capturer: &mut dyn Capturer) {
+        match self.reads.on_the_gpu() {
+            Some(read) => self.releases.push((read, capture, frame)),
+            None => capturer.release(capture, frame),
+        }
+    }
+
+    /// Whether a cast or shot of the desk, or a browser window's, draws from
+    /// `capture`.
+    fn is_running(&self, capture: CaptureId) -> bool {
+        self.captures.display_of(capture).is_some()
+            || self.pages.contains_key(&capture)
+            || self.page_holding(capture).is_some()
+    }
+
+    /// Has `read` copied, and every one before it, which landed too.
+    fn copy_landed(&mut self, read: ReadId, renderer: &mut GlesRenderer) {
+        for (read, stream, landing) in self.reads.landed(read) {
+            match Landed::map(renderer, landing.from) {
+                Ok(pixels) => {
+                    let news = &self.news;
+                    self.copier
+                        .get_or_insert_with(|| {
+                            let news = news.clone();
+                            Copier::new(move |read| {
+                                // Fails only at exit, once the loop is gone.
+                                let _ = news.send(ToWayland::Copied(read));
+                            })
+                        })
+                        .copy(read, pixels, landing.to);
+                }
+                Err(why) => {
+                    self.reads.forget_stream(stream);
+                    self.fail(stream, &why);
+                }
+            }
         }
     }
 
@@ -2504,12 +2669,17 @@ fn cut(view: View<'_>, part: Rect) -> (View<'_>, Rect) {
 /// Damages `cast`, and fills and sends a buffer from `view` if one is lent and
 /// the frame is due. A frame that is not due yet waits for [`Streams::tick`],
 /// and is filled once, with the newest view, when it is sent.
+///
+/// `reads` of the stream's frames are being read off the GPU. A frame that
+/// must wait for them is owed.
+#[allow(clippy::too_many_arguments)] // What a frame is made of, and when.
 fn step(
     stream: StreamId,
     cast: &mut Cast,
     view: &View,
     damage: Vec<Rect>,
     sprite: &Sprite,
+    reads: usize,
     renderer: Option<&mut GlesRenderer>,
     now: Instant,
 ) -> Outcome {
@@ -2528,6 +2698,12 @@ fn step(
     if damage.is_empty() && !pacing.owed() && !pacing.waits() {
         return Outcome::Nothing;
     }
+    let is_read = format.modifier.is_none() && on_the_gpu(&view.layers, renderer.is_some());
+    // A frame painted here would overtake the ones being read.
+    if reads >= reads::MOST || (reads > 0 && !is_read) {
+        pacing.owe(&damage);
+        return Outcome::Nothing;
+    }
     if pacing.damaged(&damage).is_none() {
         return Outcome::Starved;
     }
@@ -2540,23 +2716,35 @@ fn step(
         .expect("PipeWire adds a buffer before lending it");
     // A hidden pointer is off every source, as it is off the screen.
     let cursor = plan(cast.cursor, view.pointer.filter(|_| !sprite.is_hidden()));
-    let fence = match fill(target, format, &view.layers, cursor, sprite, renderer) {
-        Ok(fence) => fence,
-        Err(why) => return Outcome::Failed(why),
-    };
-    let sprite = matches!(cursor, Plan::Metadata { at: Some(_) }).then(|| Arc::new(sprite.clone()));
-    Outcome::Send(ToPipewire::Filled {
+    let frame = reads::Frame {
         stream,
         buffer,
         damage,
         cursor,
-        sprite,
-        fence,
-    })
+        sprite: matches!(cursor, Plan::Metadata { at: Some(_) }).then(|| Arc::new(sprite.clone())),
+    };
+    match fill(target, format, &view.layers, cursor, sprite, renderer) {
+        Ok(Fill::Drawn(fence)) => Outcome::Send(frame.filled(fence)),
+        Ok(Fill::Reading(landing, fence)) => Outcome::Reading {
+            frame,
+            landing,
+            fence,
+        },
+        Err(why) => Outcome::Failed(why),
+    }
 }
 
-/// Writes `layers` into `target`. A dmabuf target returns the fence the
-/// PipeWire thread waits on before queueing.
+/// How a buffer is being filled.
+enum Fill {
+    /// It holds the frame once the fence, if any, signals.
+    Drawn(Option<OwnedFd>),
+    /// The GPU is reading the frame, until the fence, if any, signals. It
+    /// must then be copied.
+    Reading(Landing, Option<OwnedFd>),
+}
+
+/// Writes `layers` into `target`, or starts to. The PipeWire thread waits on
+/// a dmabuf's fence before queueing it.
 fn fill(
     target: &Target,
     format: StreamFormat,
@@ -2564,18 +2752,29 @@ fn fill(
     cursor: Plan,
     sprite: &Sprite,
     renderer: Option<&mut GlesRenderer>,
-) -> Result<Option<OwnedFd>, FillError> {
+) -> Result<Fill, FillError> {
     match target {
+        Target::Shm(mapping) if on_the_gpu(layers, renderer.is_some()) => {
+            let (from, fence) = gpu::start_reading(
+                renderer.ok_or(FillError::NoGpu)?,
+                layers,
+                format.size,
+                cursor,
+                sprite,
+            )?;
+            let to = mapping.clone();
+            Ok(Fill::Reading(Landing { from, to }, fence))
+        }
         Target::Shm(mapping) => {
             let (stride, _) = shm_layout(format.size);
             let stride = stride as usize;
             // SAFETY: the buffer is lent to this thread until it is sent.
             let bytes = unsafe { mapping.bytes() };
-            paint(layers, bytes, stride, format.pixel, renderer)?;
+            paint(layers, bytes, stride, format.pixel, None)?;
             if let Plan::Embed { at } = cursor {
                 embed(bytes, stride, format.size, sprite, at);
             }
-            Ok(None)
+            Ok(Fill::Drawn(None))
         }
         Target::Dmabuf(dmabuf) => gpu::draw(
             renderer.ok_or(FillError::NoGpu)?,
@@ -2584,7 +2783,8 @@ fn fill(
             (dmabuf.width(), dmabuf.height()),
             cursor,
             sprite,
-        ),
+        )
+        .map(Fill::Drawn),
     }
 }
 
@@ -2620,22 +2820,26 @@ mod tests {
 
     use domicile_protocol::{PointerOverWindow, ShotWindow};
 
+    use smithay::backend::renderer::gles::{ffi, GlesRenderer};
+    use smithay::backend::renderer::ImportMem as _;
     use smithay::utils::Transform;
 
     use super::{
         compose, cut, damage_in_view, density, heard, most_framerate, view, Cast, Committed,
-        EnginePointer, Layout, Part, Remapped, Shot, Shows, Streams,
+        EnginePointer, Landing, Layout, Page, Part, Remapped, Shot, Shows, Streams,
     };
     use crate::buffer_transform::Sampled;
     use crate::casting::captures::Capturer;
-    use crate::casting::cursor::Sprite;
-    use crate::casting::gpu::{FillError, Snapshot};
+    use crate::casting::cursor::{Plan, Sprite};
+    use crate::casting::gpu::{self, FillError, Layer, Snapshot};
     use crate::casting::memory::Mapping;
     use crate::casting::negotiation::{Pixel, MAX_FRAMERATE};
     use crate::casting::producer::{BufferId, StreamFormat, Target, ToPipewire, ToWayland};
+    use crate::casting::reads::{self, ReadId};
     use crate::casting::region;
     use crate::casting::region::Screen;
     use crate::casting::shots::Shown;
+    use crate::dmabuf_import::test_renderer;
     use crate::engine::{
         BrowserView, BrowserWindow, CaptureId, CapturedFrame, CapturedPixels, SharedFd,
     };
@@ -5019,5 +5223,361 @@ mod tests {
             part: None,
             unstarted: None,
         }
+    }
+
+    /// A client's cast of window "app-1", 2x1 frames on the GPU into shared
+    /// memory.
+    struct Read {
+        /// Before the renderer, whose memory the copying thread reads.
+        streams: Streams,
+        renderer: GlesRenderer,
+        /// What the copying thread tells the Wayland thread.
+        copies: Channel<ToWayland>,
+        heard: Channel<ToPipewire>,
+        mappings: Vec<Arc<Mapping>>,
+        now: Instant,
+    }
+
+    const READ: StreamId = StreamId::numbered(1);
+
+    /// All of a [`Read`]'s frame.
+    const ALL: Rect = (0, 0, 2, 1);
+
+    impl Read {
+        /// With `buffers` lent, and nothing drawn.
+        fn lent(buffers: usize) -> Self {
+            let (news, copies) = channel();
+            let (to_clients, heard) = channel();
+            let mut streams = Streams::new(news, to_clients, None);
+            streams.clients.insert(READ);
+            streams.casts.insert(
+                READ,
+                Cast {
+                    shows: Shows::Window("app-1".into()),
+                    cursor: CursorMode::Hidden,
+                    format: None,
+                    pacing: None,
+                    framerate: 1000,
+                    targets: HashMap::new(),
+                    filling: false,
+                    asked: (2, 1),
+                    part: None,
+                    unstarted: None,
+                },
+            );
+            let mappings: Vec<_> = (0..buffers)
+                .map(|_| Arc::new(Mapping::new(c"test", 8).expect("a memfd")))
+                .collect();
+            let now = Instant::now();
+            lend_and_fill(
+                &mut streams,
+                &mut Engine::default(),
+                READ,
+                (2, 1),
+                1000,
+                &mappings,
+                now,
+            );
+            Self {
+                renderer: test_renderer(),
+                streams,
+                copies,
+                heard,
+                mappings,
+                now,
+            }
+        }
+
+        /// A frame of `blue`, on the GPU.
+        fn texture(&mut self, blue: u8) -> Snapshot {
+            Snapshot::Texture(
+                self.renderer
+                    .import_memory(
+                        &[blue, 0, 0, 255, blue, 0, 0, 255],
+                        Fourcc::Argb8888,
+                        (2, 1).into(),
+                        false,
+                    )
+                    .expect("the pixels import"),
+            )
+        }
+
+        /// The window commits `snapshot` once its next frame is due.
+        fn commit(&mut self, snapshot: Snapshot) {
+            self.now += Duration::from_secs(1);
+            let renderer = Some(&mut self.renderer);
+            self.streams
+                .kept(commit("app-1", (2, 1)), Ok(snapshot), renderer, self.now);
+        }
+
+        /// The window commits a frame of `blue` on the GPU.
+        fn draw(&mut self, blue: u8) {
+            let texture = self.texture(blue);
+            self.commit(texture);
+        }
+
+        fn news(&mut self, news: ToWayland) {
+            self.streams
+                .news(news, Some(&mut self.renderer), None, self.now);
+        }
+
+        /// Starts reading a frame of blue 5 into `buffer`, as on a driver
+        /// with fences, which the test one is without.
+        fn start(&mut self, buffer: BufferId) -> ReadId {
+            let snapshot = self.texture(5);
+            let layer = Layer {
+                snapshot: &snapshot,
+                from: ALL,
+                to: ALL,
+                transform: Transform::Normal,
+            };
+            let (from, _) = gpu::start_reading(
+                &mut self.renderer,
+                &[layer],
+                (2, 1),
+                Plan::Nothing,
+                &Sprite::hidden(),
+            )
+            .expect("the GPU reads");
+            let frame = reads::Frame {
+                stream: READ,
+                buffer,
+                damage: vec![ALL],
+                cursor: Plan::Nothing,
+                sprite: None,
+            };
+            let to = self.mappings[buffer.0 as usize].clone();
+            self.streams.reads.started(frame, Landing { from, to })
+        }
+
+        /// The Wayland thread hears of the next copy.
+        fn hear_a_copy(&mut self) {
+            let copied = self.copies.recv().expect("a copy ends");
+            self.news(copied);
+        }
+
+        /// The buffers the client was sent since this was last called, the
+        /// blue in each, and its damage.
+        fn sent(&self) -> Vec<(u32, u8, Vec<Rect>)> {
+            std::iter::from_fn(|| self.heard.try_recv().ok())
+                .filter_map(|request| match request {
+                    ToPipewire::Filled { buffer, damage, .. } => {
+                        // SAFETY: filled, so nothing writes it.
+                        let blue = unsafe { self.mappings[buffer.0 as usize].bytes() }[4];
+                        Some((buffer.0, blue, damage))
+                    }
+                    _ => None,
+                })
+                .collect()
+        }
+
+        /// How many buffers the renderer holds in the GPU's memory.
+        fn held(&mut self) -> usize {
+            self.renderer
+                .with_context(|gl| {
+                    (1..100)
+                        // SAFETY: the context is current.
+                        .filter(|&id| unsafe { gl.IsBuffer(id) } == ffi::TRUE)
+                        .count()
+                })
+                .expect("the context is current")
+        }
+    }
+
+    #[test]
+    fn a_frame_on_the_gpu_is_sent_once_it_is_copied() {
+        let mut read = Read::lent(1);
+
+        read.draw(7);
+        assert_eq!(read.sent(), [], "while it is copied");
+        read.hear_a_copy();
+
+        assert_eq!(read.sent(), [(0, 7, vec![ALL, ALL])]);
+    }
+
+    /// Two frames are read at once. Those that come meanwhile are one frame,
+    /// the newest, once there is room, and wake nothing until then.
+    #[test]
+    fn a_frame_that_finds_two_being_read_waits_for_one() {
+        let mut read = Read::lent(3);
+        for blue in [1, 2, 3, 4] {
+            read.draw(blue);
+        }
+        assert_eq!(read.streams.next_due(), None);
+
+        read.hear_a_copy();
+        read.hear_a_copy();
+        read.hear_a_copy();
+
+        assert_eq!(
+            read.sent(),
+            [
+                (0, 1, vec![ALL, ALL]),
+                (1, 2, vec![ALL]),
+                (2, 4, vec![ALL, ALL])
+            ]
+        );
+    }
+
+    /// A window that goes from the GPU to shared memory is painted on the
+    /// spot, which must not put its new frame before the old one.
+    #[test]
+    fn a_painted_frame_waits_for_the_one_being_read() {
+        let mut read = Read::lent(2);
+        read.draw(1);
+        read.commit(Snapshot::Pixels {
+            bytes: vec![2; 8],
+            stride: 8,
+            alpha: true,
+            size: (2, 1),
+        });
+        assert_eq!(read.sent(), []);
+
+        read.hear_a_copy();
+
+        assert_eq!(read.sent(), [(0, 1, vec![ALL, ALL]), (1, 2, vec![ALL])]);
+    }
+
+    /// A client may destroy the buffer it captures into while its frame is
+    /// copied. The frame is not sent, and the next buffer gets what it showed.
+    #[test]
+    fn a_buffer_destroyed_while_its_frame_is_copied_is_let_go() {
+        let mut read = Read::lent(1);
+        read.draw(7);
+
+        read.news(ToWayland::Removed {
+            stream: READ,
+            buffer: BufferId(0),
+        });
+        read.hear_a_copy();
+        assert_eq!(read.sent(), []);
+
+        let mapping = Arc::new(Mapping::new(c"test", 8).expect("a memfd"));
+        read.mappings.push(mapping.clone());
+        let (stream, buffer) = (READ, BufferId(1));
+        read.now += Duration::from_secs(1);
+        read.news(ToWayland::Added {
+            stream,
+            buffer,
+            target: Target::Shm(mapping),
+        });
+        read.news(ToWayland::Lent { stream, buffer });
+        read.hear_a_copy();
+        assert_eq!(read.sent(), [(1, 7, vec![ALL, ALL])]);
+    }
+
+    /// A window that closes ends its cast, which may be while its last frame
+    /// is copied. The GPU gets that frame's memory back.
+    #[test]
+    fn a_cast_that_ends_while_its_frame_is_copied_leaves_nothing() {
+        let mut read = Read::lent(1);
+        let before = read.held();
+        read.draw(7);
+
+        read.news(ToWayland::Ended { stream: READ });
+        read.hear_a_copy();
+
+        assert_eq!(read.sent(), []);
+        assert_eq!(read.held(), before);
+    }
+
+    /// As above, while the GPU still reads the frame. Its fence signals later.
+    #[test]
+    fn a_cast_that_ends_before_the_gpu_reads_its_frame_leaves_nothing() {
+        let mut read = Read::lent(1);
+        let before = read.held();
+        let id = read.start(BufferId(0));
+
+        read.news(ToWayland::Ended { stream: READ });
+        read.streams.landed(id, &mut read.renderer, None);
+
+        assert!(read.streams.copier.is_none(), "nothing to copy");
+        assert_eq!(read.held(), before);
+    }
+
+    /// The fence of a later frame says every one before it landed too.
+    #[test]
+    fn frames_that_land_together_are_copied_in_order() {
+        let mut read = Read::lent(2);
+        read.start(BufferId(0));
+        let second = read.start(BufferId(1));
+
+        read.streams.landed(second, &mut read.renderer, None);
+        read.hear_a_copy();
+        read.hear_a_copy();
+
+        assert_eq!(read.sent(), [(0, 5, vec![ALL]), (1, 5, vec![ALL])]);
+    }
+
+    /// A cast of part of a window keeps its damage in the part's pixels.
+    #[test]
+    fn a_buffer_removed_from_a_cast_of_part_of_a_window_owes_its_frame() {
+        let mut read = Read::lent(2);
+        let cast = read.streams.casts.get_mut(&READ).expect("the cast");
+        cast.part = Some(Part {
+            rect: (2, 0, 2, 1),
+            pixels_a_point: (2.0, 2.0),
+        });
+        let snapshot = Snapshot::Texture(
+            read.renderer
+                .import_memory(&[7; 16], Fourcc::Argb8888, (4, 1).into(), false)
+                .expect("the pixels import"),
+        );
+        read.now += Duration::from_secs(1);
+        read.streams.kept(
+            commit("app-1", (4, 1)),
+            Ok(snapshot),
+            Some(&mut read.renderer),
+            read.now,
+        );
+
+        read.now += Duration::from_secs(1);
+        read.news(ToWayland::Removed {
+            stream: READ,
+            buffer: BufferId(0),
+        });
+        read.hear_a_copy();
+        read.hear_a_copy();
+
+        assert_eq!(read.sent(), [(1, 7, vec![ALL, ALL])]);
+    }
+
+    /// The engine draws over a frame it gets back, so it waits for the read
+    /// that samples it. A stopped capture's frames went back as it stopped.
+    #[test]
+    fn a_sampled_frame_goes_back_to_the_engine_once_its_read_lands() {
+        let mut read = Read::lent(1);
+        let mut engine = Engine::default();
+        let (page, stopped) = (BROWSER_WINDOW, BROWSER_WINDOW + 1);
+        read.streams.pages.insert(page, Page::default());
+        read.streams.let_go(page, 1, &mut engine);
+        assert_eq!(engine.released, [(page, 1)], "nothing is read");
+        let id = read.start(BufferId(0));
+        read.streams.let_go(page, 2, &mut engine);
+        read.streams.let_go(stopped, 3, &mut engine);
+        assert_eq!(engine.released, [(page, 1)]);
+
+        read.streams
+            .landed(id, &mut read.renderer, Some(&mut engine));
+
+        assert_eq!(engine.released, [(page, 1), (page, 2)]);
+    }
+
+    /// A paused cast still sends the frame it was reading, and what changed
+    /// meanwhile once it goes on.
+    #[test]
+    fn a_cast_paused_while_its_frame_is_copied_goes_on() {
+        let mut read = Read::lent(2);
+        let stream = READ;
+        read.draw(1);
+        read.news(ToWayland::Filling { stream, on: false });
+        read.draw(2);
+        read.hear_a_copy();
+        assert_eq!(read.sent(), [(0, 1, vec![ALL, ALL])]);
+
+        read.news(ToWayland::Filling { stream, on: true });
+        read.hear_a_copy();
+
+        assert_eq!(read.sent(), [(1, 2, vec![ALL])]);
     }
 }

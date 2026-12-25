@@ -134,9 +134,9 @@ impl Captures {
         self.running.get(&display)?.frame.as_ref()
     }
 
-    /// Keeps `frame` of `capture` as its display's newest, and gives back
-    /// the buffer the engine no longer needs to hold. A stale capture's frame
-    /// goes straight back.
+    /// Keeps `frame` of `capture` as its display's newest. A stale capture's
+    /// frame, or a copied one, goes straight back. Returns the frame sampled
+    /// in place until now, for the caller to give back.
     pub fn keep(
         &mut self,
         capture: CaptureId,
@@ -144,14 +144,14 @@ impl Captures {
         frame: Frame,
         kept: Kept,
         capturer: &mut dyn Capturer,
-    ) {
+    ) -> Option<u64> {
         let Some(running) = self
             .running
             .values_mut()
             .find(|running| running.capture == capture)
         else {
             capturer.release(capture, id);
-            return;
+            return None;
         };
         running.frame = Some(frame);
         let held = match kept {
@@ -161,9 +161,7 @@ impl Captures {
             }
             Kept::Sampled => Some(id),
         };
-        if let Some(before) = std::mem::replace(&mut running.held, held) {
-            capturer.release(capture, before);
-        }
+        std::mem::replace(&mut running.held, held)
     }
 
     /// The engine ended `capture`. Returns the streams that showed it.
@@ -336,16 +334,18 @@ mod tests {
     }
 
     #[test]
-    fn a_copied_frame_goes_back_at_once_and_a_sampled_one_when_replaced() {
+    fn a_copied_frame_goes_back_at_once_and_a_sampled_one_is_returned_when_replaced() {
         let (mut captures, mut engine) = (Captures::default(), FakeCapturer::default());
         captures.show(FIRST, &[(1, SIZE, 60)], &mut engine).unwrap();
 
         captures.keep(1, 10, frame(), Kept::Copied, &mut engine);
         captures.keep(1, 11, frame(), Kept::Sampled, &mut engine);
         assert_eq!(engine.asked[1..], [Asked::Release(1, 10)]);
-        captures.keep(1, 12, frame(), Kept::Sampled, &mut engine);
 
-        assert_eq!(engine.asked[2..], [Asked::Release(1, 11)]);
+        let before = captures.keep(1, 12, frame(), Kept::Sampled, &mut engine);
+
+        assert_eq!(before, Some(11), "for the caller to give back");
+        assert_eq!(engine.asked.len(), 2);
         assert!(captures.frame(1).is_some());
     }
 

@@ -270,6 +270,7 @@ Every pull request passes a security gate that refuses code using more than its 
 - `fillLogin()` fills a username only in the password's own form, so it no longer types it in a page's search box. [Elements](/platform/sdk/core/docs/ELEMENTS.md)
 - A picture-in-picture video's `position` is where the video is when you read it, not where it was when its page last reported.
 - A window whose states your shell never sets fills its `<app>` box. A video player no longer stretches its film over it. [Window states](WRITING-A-SHELL.md#window-states)
+- Sharing or recording a large monitor with an app that can't take frames on the GPU no longer holds up the desktop: the compositor reads and copies those frames beside its main thread.
 
 Special thanks to: [ploug](https://github.com/ploug), [mecattaf](https://github.com/mecattaf), [Lillecarl](https://github.com/Lillecarl), [yanbab](https://github.com/yanbab) & [gettbitgirl](https://github.com/gettbitgirl)
 

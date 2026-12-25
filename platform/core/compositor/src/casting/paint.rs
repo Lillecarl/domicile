@@ -24,10 +24,7 @@ pub fn paint(
     pixel: Pixel,
     renderer: Option<&mut GlesRenderer>,
 ) -> Result<(), FillError> {
-    let on_the_gpu = layers
-        .iter()
-        .any(|layer| matches!(layer.snapshot, Snapshot::Texture(_)));
-    if on_the_gpu || (renderer.is_some() && overlap(layers)) {
+    if on_the_gpu(layers, renderer.is_some()) {
         let size = layers.iter().fold((0, 0), |(width, height), layer| {
             (
                 width.max((layer.to.0 + layer.to.2) as u32),
@@ -67,6 +64,15 @@ pub fn paint(
         );
     }
     Ok(())
+}
+
+/// Whether the GPU draws `layers`, which `has_renderer` says there is one for.
+/// Layers on the GPU need one either way.
+pub fn on_the_gpu(layers: &[Layer], has_renderer: bool) -> bool {
+    layers
+        .iter()
+        .any(|layer| matches!(layer.snapshot, Snapshot::Texture(_)))
+        || (has_renderer && overlap(layers))
 }
 
 /// Whether any layer is drawn over another.

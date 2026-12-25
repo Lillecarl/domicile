@@ -8,8 +8,9 @@ use base64::Engine;
 use smithay::backend::renderer::gles::GlesRenderer;
 use smithay::reexports::{
     calloop::{
+        generic::Generic,
         timer::{TimeoutAction, Timer},
-        RegistrationToken,
+        Interest, Mode, PostAction, RegistrationToken,
     },
     wayland_server::{
         protocol::{wl_buffer, wl_surface::WlSurface},
@@ -323,9 +324,10 @@ impl DomicileCompositor {
         self.cast_the_monitor_if_asked();
     }
 
-    /// Wakes the loop when a paced cast frame is due, unless a wake is armed
-    /// for then or sooner.
+    /// Wakes the loop when a frame being read off the GPU lands, and when a
+    /// paced cast frame is due, unless a wake is armed for then or sooner.
     fn arm_the_cast_deadline(&mut self, due: Option<Instant>) {
+        self.watch_the_cast_reads();
         let Some(due) = due else {
             return;
         };
@@ -350,6 +352,27 @@ impl DomicileCompositor {
             // fail.
             .expect("the compositor's own loop takes a timer");
         self.compositor_casts.deadline = Some((due, armed));
+    }
+
+    /// Wakes the loop as each read the casts just started lands.
+    fn watch_the_cast_reads(&mut self) {
+        for (read, fence) in self.casting.take_fences() {
+            self.loop_handle
+                .insert_source(
+                    Generic::new(fence, Interest::READ, Mode::OneShot),
+                    move |_, _, data: &mut CalloopData| {
+                        let state = &mut data.state;
+                        let renderer =
+                            renderer(&mut state.graphics).expect("a read was started on it");
+                        let capturer =
+                            capturer(&mut state.engine, &mut state.compositor_casts.test_pattern);
+                        let due = state.casting.landed(read, renderer, capturer);
+                        state.arm_the_cast_deadline(due);
+                        Ok(PostAction::Remove)
+                    },
+                )
+                .expect("the compositor's loop takes a fence");
+        }
     }
 
     /// Starts the `DOMICILE_CAST_WINDOW` cast once a window takes its title.

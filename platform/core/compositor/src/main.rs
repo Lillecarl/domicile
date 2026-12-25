@@ -416,6 +416,11 @@ struct DomicileCompositor {
     /// gave us no renderer, in which case the global was never advertised.
     #[allow(dead_code)]
     dmabuf_global: Option<DmabufGlobal>,
+    /// Window, monitor and region streams. See [`crate::casting`].
+    ///
+    /// Above `gpu`, so it drops first: a frame being copied off the GPU is
+    /// mapped until the renderer goes.
+    casting: casting::Streams,
     /// What the graphics driver offers clients, and the renderer their buffers
     /// are imported on. `None` when the driver did not load at startup.
     graphics: Option<Graphics>,
@@ -589,8 +594,6 @@ struct DomicileCompositor {
     locking: locking::Locking,
     /// The theme change in progress. See [`crate::theme_turnover`].
     theme_turnover: theme_turnover::ThemeTurnover,
-    /// Window, monitor and region streams. See [`crate::casting`].
-    casting: casting::Streams,
     /// The casts Wayland capture clients take. See [`crate::screencopy`].
     screencopy: screencopy::ScreenCopy,
     /// The windows, as capture tools list them.

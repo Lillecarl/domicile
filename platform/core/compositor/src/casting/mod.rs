@@ -4,7 +4,7 @@
 //! stream of a `Source`, reports the stream's PipeWire node, and reports when
 //! it ends. This module answers its requests.
 //!
-//! Three threads take part:
+//! Four threads take part:
 //!
 //! - The caller's, which may be any. `Casting` only queues requests.
 //! - The Wayland thread, which owns the windows and the engine. It routes
@@ -14,8 +14,11 @@
 //! - The PipeWire thread, which owns the streams, their buffers and the
 //!   negotiation (see [`producer`]). It lends empty buffers to the Wayland
 //!   thread and queues the ones it fills.
+//! - The copying thread (see [`copier`]), which copies a frame the GPU drew
+//!   into a shared memory buffer. The Wayland thread asks the GPU to read it,
+//!   and hands it on once the read's fence signals (see [`reads`]).
 //!
-//! Neither thread waits on the other: both directions are queues. See
+//! No thread waits on another: every direction is a queue. See
 //! `docs/PORTALS.md`.
 //!
 //! A monitor or region is filled from the engine's display captures; see
@@ -26,6 +29,7 @@
 mod audio;
 mod captured;
 mod captures;
+mod copier;
 mod cursor;
 mod gpu;
 mod lifecycle;
@@ -35,6 +39,7 @@ mod pacing;
 mod paint;
 mod params;
 mod producer;
+mod reads;
 mod region;
 mod shm_copy;
 mod shots;

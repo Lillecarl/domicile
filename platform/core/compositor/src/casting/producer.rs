@@ -42,6 +42,7 @@ use crate::casting::negotiation::{settle, shm_layout, Offered, Pixel, Settled};
 use crate::casting::params::{
     audio_ports, buffers, enum_formats, fixated, metas, read_format, Memory,
 };
+use crate::casting::reads::ReadId;
 use crate::gbm::Gbm;
 use crate::uploads::Shape;
 use domicile_casting::CursorMode;
@@ -113,7 +114,7 @@ impl ToPipewire {
     }
 }
 
-/// News for the Wayland thread.
+/// News for the Wayland thread, from the PipeWire and copying threads.
 pub enum ToWayland {
     /// The stream's buffers hold `format`. Frames of another size are dropped.
     Format {
@@ -149,6 +150,8 @@ pub enum ToWayland {
     Ended {
         stream: StreamId,
     },
+    /// The copying thread copied this read into its buffer.
+    Copied(ReadId),
 }
 
 /// The most a fence wait holds the PipeWire thread. A GPU that takes longer

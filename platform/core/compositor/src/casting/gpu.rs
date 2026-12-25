@@ -5,9 +5,13 @@
 //! kept on the CPU, so a desktop without EGL still casts them.
 
 use std::os::fd::OwnedFd;
+use std::ptr::NonNull;
 
 use smithay::backend::allocator::Fourcc;
-use smithay::backend::renderer::gles::{GlesError, GlesRenderer, GlesTexture};
+use smithay::backend::egl::fence::EGLFence;
+use smithay::backend::renderer::gles::{
+    Capability, GlesError, GlesMapping, GlesRenderer, GlesTexture,
+};
 use smithay::backend::renderer::{
     Bind, Color32F, ExportMem as _, Frame, ImportDma as _, ImportMem as _, ImportMemWl as _,
     Offscreen as _, Renderer as _, Texture as _,
@@ -188,12 +192,8 @@ pub fn snapshot(
 /// Draws `layers` into a frame `size` big and reads it into `target`, rows
 /// `stride` bytes apart.
 ///
-/// Waits for the GPU. Taken only for a frame on the GPU cast to a consumer
-/// that refused dmabufs, or a screenshot.
-///
-/// Draws into a buffer of its own: a dmabuf GLES imports as
-/// `GL_TEXTURE_EXTERNAL_OES` cannot back the framebuffer a read needs, and
-/// Smithay does not say which ones it imported that way.
+/// Waits for the GPU and copies here, for a screenshot. A stream's frame goes
+/// through [`start_reading`].
 pub fn read_drawn(
     renderer: &mut GlesRenderer,
     layers: &[Layer],
@@ -201,26 +201,101 @@ pub fn read_drawn(
     target: &mut [u8],
     stride: usize,
 ) -> Result<(), FillError> {
-    let whole = Rectangle::from_size(Size::from((size.0 as i32, size.1 as i32)));
-    let drawn: GlesTexture = renderer.create_buffer(Fourcc::Argb8888, whole.size)?;
-    // The read below waits for the draw, so its fence is not needed.
-    draw(
-        renderer,
-        layers,
-        &drawn,
-        size,
-        Plan::Nothing,
-        &Sprite::hidden(),
-    )?;
-    // Rows come back top first: `draw` drew upright into a buffer that is
-    // not y-inverted.
-    let mapping = renderer.copy_texture(&drawn, whole, Fourcc::Argb8888)?;
-    let pixels = renderer.map_texture(&mapping)?;
+    let landing = read(renderer, layers, size, Plan::Nothing, &Sprite::hidden())?;
+    let pixels = renderer.map_texture(&landing)?;
     let row = size.0 as usize * 4;
     for (y, from) in pixels.chunks_exact(row).enumerate() {
         target[y * stride..y * stride + row].copy_from_slice(from);
     }
     Ok(())
+}
+
+/// Asks the GPU to draw `layers`, and the pointer if `cursor` embeds it, into
+/// a frame `size` big and read it, without waiting.
+///
+/// Returns what the frame lands in, and the fence that signals once it has,
+/// when [`Landed::map`] will not wait. `None` when the driver makes none, and
+/// mapping waits instead.
+pub fn start_reading(
+    renderer: &mut GlesRenderer,
+    layers: &[Layer],
+    size: (u32, u32),
+    cursor: Plan,
+    sprite: &Sprite,
+) -> Result<(GlesMapping, Option<OwnedFd>), FillError> {
+    let landing = read(renderer, layers, size, cursor, sprite)?;
+    let display = renderer.egl_context().display().clone();
+    let fences = renderer.capabilities().contains(&Capability::ExportFence)
+        && EGLFence::supports_importing(&display);
+    if !fences {
+        return Ok((landing, None));
+    }
+    // The fence `draw` returns covers the draw, not the read after it.
+    let fence = renderer.with_context(|gl| {
+        let fence = EGLFence::create(&display)?;
+        // A fence has no fd until its commands are flushed.
+        // SAFETY: the context is current.
+        unsafe { gl.Flush() };
+        fence.export()
+    })?;
+    if let Err(why) = &fence {
+        tracing::error!(%why, "no fence for a cast frame; waiting for the GPU instead");
+    }
+    Ok((landing, fence.ok()))
+}
+
+/// Draws `layers` and the pointer into a frame `size` big, and reads it into
+/// a pixel buffer, packed rows top first.
+///
+/// Draws into a texture of its own: a dmabuf GLES imports as
+/// `GL_TEXTURE_EXTERNAL_OES` cannot back the framebuffer a read needs, and
+/// Smithay does not say which ones it imported that way.
+fn read(
+    renderer: &mut GlesRenderer,
+    layers: &[Layer],
+    size: (u32, u32),
+    cursor: Plan,
+    sprite: &Sprite,
+) -> Result<GlesMapping, FillError> {
+    let whole = Rectangle::from_size(Size::from((size.0 as i32, size.1 as i32)));
+    let drawn: GlesTexture = renderer.create_buffer(Fourcc::Argb8888, whole.size)?;
+    // The read waits for the draw on the GPU, so its fence is not needed.
+    draw(renderer, layers, &drawn, size, cursor, sprite)?;
+    // Rows come back top first: `draw` drew upright into a texture that is
+    // not y-inverted.
+    Ok(renderer.copy_texture(&drawn, whole, Fourcc::Argb8888)?)
+}
+
+/// A frame read off the GPU, mapped for any thread to copy from.
+///
+/// The renderer unmaps it at its next frame after this drops, so the renderer
+/// must outlive it.
+pub struct Landed {
+    pixels: NonNull<[u8]>,
+    /// Keeps `pixels` mapped.
+    _mapping: GlesMapping,
+}
+
+// SAFETY: the pixels are only read, and stay mapped until `_mapping` drops,
+// which only sends the renderer a message.
+unsafe impl Send for Landed {}
+
+impl Landed {
+    /// Maps `landing`, waiting for the GPU if its fence has not signaled.
+    pub fn map(renderer: &mut GlesRenderer, landing: GlesMapping) -> Result<Self, FillError> {
+        let pixels = NonNull::from(renderer.map_texture(&landing)?);
+        Ok(Self {
+            pixels,
+            _mapping: landing,
+        })
+    }
+}
+
+impl AsRef<[u8]> for Landed {
+    fn as_ref(&self) -> &[u8] {
+        // SAFETY: mapped for as long as `self` lives.
+        unsafe { self.pixels.as_ref() }
+    }
 }
 
 /// Draws `layers` over `target`, `size` big and cleared, and the pointer if
@@ -349,6 +424,16 @@ mod tests {
         255, 255, 255, 255, // bottom right: white
     ];
 
+    /// [`CORNERS`], kept on the CPU.
+    fn corners() -> Snapshot {
+        Snapshot::Pixels {
+            bytes: CORNERS.to_vec(),
+            stride: 8,
+            alpha: true,
+            size: (2, 2),
+        }
+    }
+
     /// All of a `size` buffer drawn over `to`, cut to `part`: what is sampled
     /// and where it is drawn.
     fn cut(size: (u32, u32), to: Rect, part: Rect) -> Option<(Rect, Rect)> {
@@ -469,12 +554,7 @@ mod tests {
     #[test]
     fn a_turned_frame_is_drawn_upright() {
         let mut renderer = test_renderer();
-        let snapshot = Snapshot::Pixels {
-            bytes: CORNERS.to_vec(),
-            stride: 8,
-            alpha: true,
-            size: (2, 2),
-        };
+        let snapshot = corners();
         let turned = Sampled {
             crop: (0, 0, 2, 2),
             transform: Transform::_90,
@@ -504,12 +584,7 @@ mod tests {
     #[test]
     fn a_layer_and_the_arrow_away_from_the_corner_are_drawn() {
         let mut renderer = test_renderer();
-        let snapshot = Snapshot::Pixels {
-            bytes: CORNERS.to_vec(),
-            stride: 8,
-            alpha: true,
-            size: (2, 2),
-        };
+        let snapshot = corners();
         let layer = Layer {
             snapshot: &snapshot,
             from: (0, 0, 2, 2),
@@ -537,5 +612,36 @@ mod tests {
         // The arrow's tip is black, and white below its outline.
         assert_eq!(pixel(20, 10), [0, 0, 0, 255]);
         assert_eq!(pixel(21, 12), [255, 255, 255, 255]);
+    }
+
+    /// A stream's frame is read whole: clear where no layer is, with the
+    /// pointer over it.
+    #[test]
+    fn a_frame_read_for_a_stream_has_the_pointer_and_is_clear_past_its_layers() {
+        let mut renderer = test_renderer();
+        let snapshot = corners();
+        let layer = Layer {
+            snapshot: &snapshot,
+            from: (0, 0, 2, 2),
+            to: (0, 0, 2, 2),
+            transform: Transform::Normal,
+        };
+
+        let (landing, _) = start_reading(
+            &mut renderer,
+            &[layer],
+            (32, 32),
+            Plan::Embed { at: (20, 10) },
+            &arrow(),
+        )
+        .expect("the GPU reads");
+        let landed = Landed::map(&mut renderer, landing).expect("it maps");
+
+        let pixels = landed.as_ref();
+        assert_eq!(pixels.len(), 32 * 32 * 4);
+        let pixel = |x: usize, y: usize| &pixels[(y * 32 + x) * 4..][..4];
+        assert_eq!(pixel(1, 0), &CORNERS[4..8], "the layer");
+        assert_eq!(pixel(20, 10), [0, 0, 0, 255], "the pointer's tip");
+        assert_eq!(pixel(31, 31), [0; 4], "no layer");
     }
 }

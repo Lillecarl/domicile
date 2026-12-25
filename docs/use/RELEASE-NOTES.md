@@ -274,6 +274,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - Picking an address from the suggestions of an email field that takes several adds it, instead of replacing the ones there.
 - An extension that closes tabs no longer hangs when there are none to close.
 - An extension allowed in private windows can close the ones it opened, and open its popup over a private page.
+- Extensions that follow which window you are in, such as time trackers, hear you change windows.
 
 #### Windows
 

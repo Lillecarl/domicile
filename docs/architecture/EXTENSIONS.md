@@ -221,6 +221,8 @@ one more window:
   the ordinary desk (patch 0206, `CurrentWindowFor`).
 - The tray's active tab is a private page only for an extension allowed in
   private windows.
+- `windows.onFocusChanged` names the window whose tab took focus. An extension
+  that can't see a private window hears `WINDOW_ID_NONE` for it.
 
 ### The tray
 

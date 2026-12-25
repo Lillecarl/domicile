@@ -272,6 +272,10 @@ class DomicileWindowController final : public extensions::WindowController,
   // that changes the current window, or when another desk had the focus.
   void TookFocus(DomicileWindowController& window);
 
+  // A profile's own desk only: fires windows.onFocusChanged for `window`, on it
+  // or on its private profile's desk, unless that is the last one it named.
+  void BroadcastFocus(DomicileWindowController& window);
+
   // Desk window only: tells observers, and for a private profile's desk the
   // profile's desk's observers, that the active tab may have changed. Not in
   // the middle of MoveTab, which does once the tab is in its new window.
@@ -328,6 +332,9 @@ class DomicileWindowController final : public extensions::WindowController,
   int last_focused_ = -1;
   int last_focused_normal_ = -1;
   int new_tabs_join_ = -1;
+  // A profile's own desk only: the window windows.onFocusChanged last named, on
+  // it or on its private profile's desk, or -1.
+  int told_focused_ = -1;
   // Desk window only: whether MoveTab is moving a tab.
   bool moving_tab_ = false;
   // When one of this desk's windows last took focus, in a count shared by

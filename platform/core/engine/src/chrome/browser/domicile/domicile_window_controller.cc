@@ -34,6 +34,7 @@
 #include "content/public/browser/web_contents_observer.h"
 #include "extensions/browser/event_router.h"
 #include "extensions/browser/extension_event_histogram_value.h"
+#include "extensions/browser/extension_util.h"
 #include "extensions/common/constants.h"
 #include "extensions/common/event_args.h"
 #include "extensions/common/mojom/context_type.mojom.h"
@@ -121,6 +122,31 @@ bool WillDispatchWindowEvent(
   } else {
     filtering->window_exposed_by_default = true;
   }
+  return true;
+}
+
+// Builds windows.onFocusChanged's argument as WindowsEventRouter's
+// WillDispatchWindowFocusedEvent does, for window `window_id`: an
+// extension that can't see a private window hears that focus left the browser.
+bool WillDispatchFocusChanged(
+    int window_id,
+    const std::string& window_type,
+    bool in_private,
+    content::BrowserContext* context,
+    extensions::mojom::ContextType target_context,
+    const extensions::Extension* extension,
+    const base::DictValue* listener_filter,
+    std::optional<base::ListValue>& event_args_out,
+    extensions::mojom::EventFilteringInfoPtr& filtering,
+    bool* dispatch_separate_event_out) {
+  WillDispatchWindowEvent(window_type, context, target_context, extension,
+                          listener_filter, event_args_out, filtering,
+                          dispatch_separate_event_out);
+  const bool hidden =
+      context->IsOffTheRecord() != in_private &&
+      !extensions::util::CanCrossIncognito(extension, context);
+  event_args_out.emplace();
+  event_args_out->Append(hidden ? extension_misc::kUnknownWindowId : window_id);
   return true;
 }
 
@@ -509,13 +535,18 @@ void DomicileWindowController::MoveTab(int tab_id,
   if (focused) {
     last_focused_normal_ = to_id;
   }
-  if (active && last_focused_ == from_id) {
+  const bool last = active && last_focused_ == from_id;
+  if (last) {
     last_focused_ = to_id;
   }
   {
     base::AutoReset<bool> moving(&moving_tab_, true);
     std::unique_ptr<Tab> tab = from->Detach(tab_id);
     to.Attach(tab_id, std::move(tab), index, focused);
+  }
+  // The focus came along, so no page takes it again.
+  if (last && focused_at_ != 0 && focused_at_ == FocusCount()) {
+    For(profile()->GetOriginalProfile()).BroadcastFocus(to);
   }
   NotifyActiveTabChanged();
   if (!from->IsDesk() && from->GetTabCount() == 0) {
@@ -649,11 +680,30 @@ void DomicileWindowController::TookFocus(DomicileWindowController& window) {
   }
   VLOG(1) << "domicile: extension window " << GetWindowId()
           << " took focus, last focused " << last_focused_;
+  For(profile()->GetOriginalProfile()).BroadcastFocus(window);
   // From another desk: a profile's desk and its private profile's take turns
   // as the active tab's, as this desk's normal windows do.
   if (!was_last || current != &CurrentWindow()) {
     NotifyActiveTabChanged();
   }
+}
+
+void DomicileWindowController::BroadcastFocus(
+    DomicileWindowController& window) {
+  CHECK(IsDesk());
+  if (told_focused_ == window.GetWindowId()) {
+    return;
+  }
+  told_focused_ = window.GetWindowId();
+  // No profile to keep it to, as in WindowsEventRouter: a private window's
+  // focus is news to an extension that can't see it too.
+  auto event = std::make_unique<extensions::Event>(
+      extensions::events::WINDOWS_ON_FOCUS_CHANGED,
+      extensions::api::windows::OnFocusChanged::kEventName, nullptr);
+  event->will_dispatch_callback = base::BindRepeating(
+      &WillDispatchFocusChanged, window.GetWindowId(),
+      window.GetWindowTypeText(), window.profile()->IsOffTheRecord());
+  Broadcast(profile(), std::move(event));
 }
 
 void DomicileWindowController::NotifyActiveTabChanged() {

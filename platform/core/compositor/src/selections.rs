@@ -111,8 +111,7 @@ pub struct Selections {
 /// Who holds the seat's clipboard, so a copy outlives the client it came from.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Copier {
-    /// Nobody, the compositor for the browser, the shell or a portal, or a
-    /// client whose copy goes with it: one that [`is_secret`].
+    /// Nobody, or the compositor for the browser, the shell or a portal.
     #[default]
     NoClient,
     /// Nobody, since a client cleared it.
@@ -121,6 +120,9 @@ pub enum Copier {
     Unread,
     /// A client, whose copy [`Selections::holding`] has.
     Read,
+    /// A client or a portal session, whose copy [`is_secret`]: no row, and
+    /// gone with its client.
+    Secret,
 }
 
 /// The type an app adds to a copy that is a password, to keep it from lasting.
@@ -180,7 +182,7 @@ impl SelectionHandler for DomicileCompositor {
             match &source {
                 None => self.a_client_cleared_the_clipboard(),
                 Some(offered) if is_secret(&offered.mime_types()) => {
-                    self.selections.copier = Copier::NoClient;
+                    self.selections.copier = Copier::Secret;
                 }
                 Some(_) => self.selections.copier = Copier::Unread,
             }
@@ -192,6 +194,9 @@ impl SelectionHandler for DomicileCompositor {
             .unwrap_or_default();
         if target == SelectionTarget::Clipboard {
             if source.is_some() && self.selections.copying[at(Clipboard::Copy)].is_empty() {
+                // Browser windows don't paste the copy before it.
+                self.selections.holding[at(Clipboard::Copy)] = None;
+                self.tell_the_engine_a_clipboard(Clipboard::Copy);
                 self.the_clipboard_moved_on();
             }
             let offered = source
@@ -313,7 +318,11 @@ impl DomicileCompositor {
                     mime_types.clone(),
                     Holder::Portal(session.clone()),
                 );
-                self.selections.copier = Copier::NoClient;
+                self.selections.copier = if is_secret(&mime_types) {
+                    Copier::Secret
+                } else {
+                    Copier::NoClient
+                };
                 // Read like a client's copy, for the history and the browser.
                 self.selections.holding[at(Clipboard::Copy)] = None;
                 self.selections.replaced[at(Clipboard::Copy)] += 1;
@@ -348,14 +357,19 @@ impl DomicileCompositor {
     }
 
     /// Serve what `session` copied, now that its application can't. A copy
-    /// that was not read goes with the session.
+    /// that was not read goes with the session, and so does a password.
     fn outlive_the_portal_session(&mut self, session: &OwnedObjectPath) {
         let offered = current_data_device_selection_userdata(&self.seat)
             .is_some_and(|held| matches!(&*held, Holder::Portal(holder) if holder == session));
         if offered {
             match self.selections.holding[at(Clipboard::Copy)].clone() {
-                Some(contents) => self.hold_on_the_clipboard(contents),
-                None => self.empty_the_clipboard(),
+                Some(contents) if self.selections.copier != Copier::Secret => {
+                    self.hold_on_the_clipboard(contents);
+                }
+                _ => {
+                    debug!("a portal session has gone, and its copy with it");
+                    self.empty_the_clipboard();
+                }
             }
         }
     }
@@ -425,6 +439,8 @@ impl DomicileCompositor {
             let copier = self.selections.copier;
             if (clipboard, copier) == (Clipboard::Copy, Copier::Cleared) {
                 self.record_a_cleared_copy(contents);
+            } else if (clipboard, copier) == (Clipboard::Copy, Copier::Secret) {
+                self.hold_a_secret(contents);
             } else {
                 self.took_a_copy(clipboard, contents);
                 self.tell_the_engine_a_clipboard(clipboard);
@@ -488,9 +504,22 @@ impl DomicileCompositor {
     /// manager does after a while, so the browser doesn't paste it either. Its
     /// row stays, to be picked again.
     fn a_client_cleared_the_clipboard(&mut self) {
+        if self.selections.copier == Copier::Secret {
+            // Drops it when it is still being read, or it would become a row.
+            self.selections.replaced[at(Clipboard::Copy)] += 1;
+        }
         self.selections.copier = Copier::Cleared;
         self.selections.holding[at(Clipboard::Copy)] = None;
         self.the_clipboard_moved_on();
+        self.tell_the_engine_a_clipboard(Clipboard::Copy);
+    }
+
+    /// Hold a client's copy that [`is_secret`], for the browser to paste. The
+    /// history, which the shell shows, doesn't get it.
+    fn hold_a_secret(&mut self, contents: Contents) {
+        self.the_clipboard_moved_on();
+        self.hold(Clipboard::Copy, Some(contents.into()));
+        self.selections.copier = Copier::Secret;
         self.tell_the_engine_a_clipboard(Clipboard::Copy);
     }
 
@@ -537,23 +566,31 @@ impl DomicileCompositor {
     }
 
     /// Serve the clipboard's copy once the client it came from has gone, so it
-    /// still pastes. A client that cleared the clipboard first leaves it empty.
+    /// still pastes, unless it [`is_secret`]: that one is dropped, so browser
+    /// windows don't paste it either. A client that cleared the clipboard first
+    /// leaves it empty.
     pub fn outlive_the_copier(&mut self) {
         let left = self.selections.client_left.swap(false, Ordering::Relaxed);
-        if left && self.selections.copier == Copier::Read {
-            match self.nobody_holds_the_clipboard() {
-                Ok(true) => {
+        let copier = self.selections.copier;
+        if left && matches!(copier, Copier::Read | Copier::Secret) {
+            match (self.nobody_holds_the_clipboard(), copier) {
+                (Ok(true), Copier::Secret) => {
+                    debug!("the client a password came from has gone -> dropping it");
+                    self.a_client_cleared_the_clipboard();
+                    self.hub.portals.selection_changed(Vec::new(), None);
+                }
+                (Ok(true), _) => {
                     let contents = self.selections.holding[at(Clipboard::Copy)]
                         .clone()
                         .expect("a copy read from a client is held");
                     debug!("the client the clipboard came from has gone -> serving its copy");
                     self.hold_on_the_clipboard(contents);
                 }
-                Ok(false) => {}
-                Err(err) => tracing::error!(
+                (Ok(false), _) => {}
+                (Err(err), _) => tracing::error!(
                     %err,
                     "could not tell whether the clipboard's client has gone, so its copy may \
-                     not paste"
+                     not paste, or a password may stay"
                 ),
             }
         }

@@ -815,6 +815,45 @@ fn a_global_shortcut_held_as_the_page_starts_again_ends() {
 }
 
 #[test]
+fn a_password_from_a_remote_desktop_session_is_no_row() {
+    let bus = Bus::started();
+    let compositor = Compositor::started_on_a_bus(ONE_DISPLAY, &bus.address);
+    let mut chrome = compositor.chrome();
+    let connection = bus.client_once(BACKEND);
+    granted(&connection, &mut chrome, KEYBOARD_ONLY);
+    write_each_paste(&bus, &connection, b"from afar");
+    let copy = |types: Vec<&str>| {
+        let offer = HashMap::from([("mime_types", Variant::from(types))]);
+        call(
+            &connection,
+            CLIPBOARD,
+            "SetSelection",
+            &(path(SESSION), offer),
+        );
+    };
+    let current = |message: &HostMessage, wanted: bool| {
+        matches!(message, HostMessage::Clipboard { entries }
+            if entries.len() == 1 && entries.iter().all(|entry| entry.current == wanted))
+    };
+    copy(vec![TEXT]);
+    chrome
+        .wait_for(|message| current(message, true))
+        .expect("the copy is a row");
+
+    copy(vec![TEXT, "x-kde-passwordManagerHint"]);
+
+    chrome
+        .wait_for(|message| current(message, false))
+        .expect("the password took the clipboard, and is no row");
+
+    close(&connection);
+
+    // Browser windows paste what the compositor holds, and no engine runs here
+    // to ask.
+    compositor.wait_for_log("a portal session has gone, and its copy with it");
+}
+
+#[test]
 fn an_inhibitor_ends_when_the_frontend_that_took_it_leaves_the_bus() {
     let bus = Bus::started();
     let compositor = Compositor::started_on_a_bus(ONE_DISPLAY, &bus.address);

@@ -39,6 +39,8 @@ copy stays as a row.
   a client cleared the clipboard, or a later copy was too big to keep.
   Removing it clears the seat's selection, so Wayland clients, portal sessions
   and the browser paste nothing.
+- A copy its app marks as a password (`x-kde-passwordManagerHint`) is held for
+  pasting only: it is no row, and goes when its app does.
 - Text and images. A copy keeps its text and one image (PNG if offered, else
   the first `image/` type). An image-only row reads `Image, 1920 × 1080`, or
   `Image (image/webp)` when it is not a PNG. Its `image` is true, and a PNG's

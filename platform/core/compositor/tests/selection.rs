@@ -147,26 +147,42 @@ fn a_copy_outlives_the_app_it_came_from() {
     assert_eq!(paste(&compositor), "kept after the app closed");
 }
 
-/// A copy marked as a password goes with its app.
+/// A copy marked as a password is no row, and goes with its app.
 #[test]
-fn a_password_does_not_outlive_its_app() {
+fn a_password_is_no_row_and_does_not_outlive_its_app() {
     let compositor = Compositor::started_with(ONE_DISPLAY);
     let mut chrome = compositor.chrome();
     let mut client = Raw::connected(&compositor);
+    client.copy(&["text/plain;charset=utf-8"]);
+    client
+        .paste()
+        .write_all(b"a name")
+        .expect("the copy is handed over");
+    chrome
+        .wait_for(|message| shows_row(message, "a name", true))
+        .expect("the copy tops the shell's history");
+
     client.copy(&["text/plain;charset=utf-8", "x-kde-passwordManagerHint"]);
     client
         .paste()
         .write_all(b"a password")
         .expect("the copy is handed over");
+
     chrome
         .wait_for(|message| {
-            matches!(message, HostMessage::Clipboard { entries }
-                if entries.first().is_some_and(|entry| entry.preview == "a password"))
+            assert!(
+                !shows_row(message, "a password", true),
+                "the shell is never told the password"
+            );
+            shows_row(message, "a name", false)
         })
-        .expect("the copy tops the shell's history");
+        .expect("the row before it is not what the clipboard holds");
     drop(client);
 
     assert!(pastes_nothing(&compositor));
+    // Browser windows paste what the compositor holds, and no engine runs here
+    // to ask.
+    compositor.wait_for_log("the client a password came from has gone -> dropping it");
 }
 
 /// An app that clears the clipboard before it closes, as a password manager

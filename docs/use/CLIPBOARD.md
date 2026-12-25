@@ -13,6 +13,7 @@ Meta+Shift+V shows what you copied, newest first. Pick one to paste it next.
 - A copy stays after the app you copied from closes.
 - It is kept in memory only, and forgotten when you log out.
 - Highlighted text that you did not copy stays out of it.
+- A password stays out of it when the app you copied it from marks it as one.
 - Meta+Shift+Space opens what you copied: the address, or a search for the
   text.
 

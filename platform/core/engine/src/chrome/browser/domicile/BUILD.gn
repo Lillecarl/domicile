@@ -261,6 +261,8 @@ source_set("domicile") {
     # Electron sessions' clearData removes their downloads.
     "//components/download/public/common:public",
     "//crypto",
+    # Which files a media page plays, whose own load is canceled.
+    "//media",
     "//net",
     # The certificates an Electron app is asked about, and their chains.
     "//third_party/boringssl",

@@ -50,6 +50,7 @@
 #include "content/public/common/content_switches.h"
 #include "content/public/common/result_codes.h"
 #include "content/public/common/stop_find_action.h"
+#include "media/base/mime_util.h"
 #include "mojo/public/cpp/bindings/associated_receiver.h"
 #include "mojo/public/cpp/bindings/callback_helpers.h"
 #include "mojo/public/cpp/bindings/message.h"
@@ -606,6 +607,12 @@ void ElectronPage::DidFinishNavigation(content::NavigationHandle* navigation) {
 void ElectronPage::DidFailLoad(content::RenderFrameHost* frame,
                                const GURL& url,
                                int error_code) {
+  // Blink cancels a media page's own load, as its player asks for the file
+  // itself: no failure, as in Electron.
+  if (error_code == net::ERR_ABORTED &&
+      media::IsSupportedMediaMimeType(web_contents()->GetContentsMimeType())) {
+    return;
+  }
   if (frame->GetPage().IsPrimary()) {
     calls_.load_failed.Run(ElectronLoadFailure{
         .url = url,

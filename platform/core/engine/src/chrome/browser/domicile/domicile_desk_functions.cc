@@ -895,6 +895,9 @@ class DeskTabsRemoveFunction : public ExtensionFunction {
       }
       found.push_back(tab);
     }
+    if (found.empty()) {
+      return RespondNow(NoArguments());
+    }
     // Responds once every tab is gone, as Chrome's does: a tabs.query after
     // it lists none of them. Retained until then.
     remaining_ = found.size();

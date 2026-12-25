@@ -72,6 +72,8 @@ enters a gap, because pointer crossing follows `desk`.
 - A frame in the page (a `<webview>`'s page) gets the monitor it overlaps
   most as `current()`, at S (`FrameScreenInfos`, patch `0151`). Video players
   size fullscreen video to `screen`, so the desk box would crop it.
+- `getScreenDetails()` leaves out the entry of the monitor that is `current()`
+  (`PageScreens`, patch `0422`), so each monitor is one screen.
 
 ### Input
 

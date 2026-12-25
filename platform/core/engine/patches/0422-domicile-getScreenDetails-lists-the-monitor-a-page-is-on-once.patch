@@ -1,0 +1,58 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 00:00:00 +0000
+Subject: [PATCH] domicile: getScreenDetails lists the monitor a page is on
+ once
+
+A page's ScreenInfos have its current screen and an entry for every monitor,
+which its tiles are rastered from (patch 0072). ScreenDetails listed them all,
+so the monitor the page is on was there twice. It lists
+domicile::PageScreens of them.
+---
+ third_party/blink/renderer/modules/screen_details/BUILD.gn         | 5 ++++-
+ .../blink/renderer/modules/screen_details/screen_details.cc        | 7 ++++++-
+ 2 files changed, 10 insertions(+), 2 deletions(-)
+
+diff --git a/third_party/blink/renderer/modules/screen_details/BUILD.gn b/third_party/blink/renderer/modules/screen_details/BUILD.gn
+index 94deae1..bb6ed51 100644
+--- a/third_party/blink/renderer/modules/screen_details/BUILD.gn
++++ b/third_party/blink/renderer/modules/screen_details/BUILD.gn
+@@ -19,5 +19,8 @@ blink_modules_sources("screen_details") {
+     "//ui/display/mojom:mojom_blink",
+   ]
+ 
+-  deps = [ "//third_party/blink/renderer/modules/permissions" ]
++  deps = [
++    "//components/domicile:page_screens",
++    "//third_party/blink/renderer/modules/permissions",
++  ]
+ }
+diff --git a/third_party/blink/renderer/modules/screen_details/screen_details.cc b/third_party/blink/renderer/modules/screen_details/screen_details.cc
+index ccc5ec2..a8bde32 100644
+--- a/third_party/blink/renderer/modules/screen_details/screen_details.cc
++++ b/third_party/blink/renderer/modules/screen_details/screen_details.cc
+@@ -6,6 +6,7 @@
+ 
+ #include <algorithm>
+ 
++#include "components/domicile/common/page_screens.h"
+ #include "third_party/blink/renderer/core/dom/events/event.h"
+ #include "third_party/blink/renderer/core/frame/local_dom_window.h"
+ #include "third_party/blink/renderer/core/frame/local_frame.h"
+@@ -66,8 +67,12 @@ void ScreenDetails::UpdateScreenInfos(LocalDOMWindow* window,
+ }
+ 
+ void ScreenDetails::UpdateScreenInfosImpl(LocalDOMWindow* window,
+-                                          const display::ScreenInfos& new_infos,
++                                          const display::ScreenInfos& told,
+                                           bool dispatch_events) {
++  // DOMICILE: a page's screens list the monitor it is on twice. See
++  // components/domicile/common/page_screens.h.
++  const display::ScreenInfos new_infos = domicile::PageScreens(told);
++
+   // Expect that all updates contain a non-zero set of screens.
+   DCHECK(!new_infos.screen_infos.empty());
+ 
+-- 
+2.51.0
+

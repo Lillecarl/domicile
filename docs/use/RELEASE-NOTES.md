@@ -287,6 +287,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - A blocked ad's picture or frame no longer leaves an empty box on the page.
 - A site you give a browser profile in your configuration opens there even if you write it with capitals (`GitHub.com`) or accents (`example.com/café`).
 - A floating video shows the right time after you unlock, instead of the time it was locked at.
+- A site you let see your monitors no longer counts the one it is on twice, so "present on another screen" is offered only when there is another.
 
 #### Windows
 

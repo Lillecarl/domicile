@@ -428,6 +428,16 @@ source_set("pointer_buttons") {
   sources = [ "common/pointer_buttons.h" ]
 }
 
+# The screens getScreenDetails() lists. Header only, for :held_chords' reason.
+source_set("page_screens") {
+  sources = [ "common/page_screens.h" ]
+
+  public_deps = [
+    "//cc/domicile:display_regions",
+    "//ui/display",
+  ]
+}
+
 # Where a video in picture-in-picture is as it plays on. Header only, so Blink
 # reads it and its tests need no Blink.
 source_set("playhead") {
@@ -2772,6 +2782,7 @@ source_set("unit_tests") {
     "common/locale_fallback_unittest.cc",
     "common/login_fields_unittest.cc",
     "common/native_gesture_sequence_unittest.cc",
+    "common/page_screens_unittest.cc",
     "common/pinch_metadata_unittest.cc",
     "common/pointer_buttons_unittest.cc",
     "common/playhead_unittest.cc",
@@ -2911,6 +2922,7 @@ source_set("unit_tests") {
     ":unfocused_web_views",
     ":waiting_bytes",
     ":pointer_buttons",
+    ":page_screens",
     ":playhead",
     ":warp_landing",
     ":web_view_names",

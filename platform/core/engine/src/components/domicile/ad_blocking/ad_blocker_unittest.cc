@@ -872,6 +872,13 @@ TEST(AdBlockRequestTypeTest, NamesWhatARequestFetchesAsFiltersDo) {
   EXPECT_EQ(AdBlockRequestType(RequestDestination::kManifest, false), "other");
 }
 
+TEST(AdBlockRequestTypeTest, ABlockedPictureOrFrameCollapses) {
+  EXPECT_TRUE(CollapsesWhenBlocked(RequestDestination::kImage));
+  EXPECT_TRUE(CollapsesWhenBlocked(RequestDestination::kIframe));
+  EXPECT_FALSE(CollapsesWhenBlocked(RequestDestination::kScript));
+  EXPECT_FALSE(CollapsesWhenBlocked(RequestDestination::kDocument));
+}
+
 TEST(AdBlockRequestTypeTest, ABeaconIsAPing) {
   EXPECT_EQ(AdBlockRequestType(RequestDestination::kEmpty, true), "ping");
 }

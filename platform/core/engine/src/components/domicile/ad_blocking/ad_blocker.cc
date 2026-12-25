@@ -146,6 +146,12 @@ std::string_view AdBlockRequestType(RequestDestination destination,
   }
 }
 
+bool CollapsesWhenBlocked(RequestDestination destination) {
+  return destination == RequestDestination::kImage ||
+         destination == RequestDestination::kIframe ||
+         destination == RequestDestination::kFrame;
+}
+
 struct AdBlocker::Engines {
   rust::Box<ad_blocking::FilterEngine> lists;
   rust::Box<ad_blocking::FilterEngine> rules;

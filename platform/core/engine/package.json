@@ -443,7 +443,7 @@
         "scripts/spike-css-page.js": 3,
         "scripts/spike-resize-page.js": 1,
         "src/chrome/browser/domicile/BUILD.gn": 3,
-        "src/chrome/browser/domicile/domicile_ad_blocking.cc": 31,
+        "src/chrome/browser/domicile/domicile_ad_blocking.cc": 32,
         "src/chrome/browser/domicile/domicile_ad_blocking.h": 1,
         "src/chrome/browser/domicile/domicile_command_socket.cc": 3,
         "src/chrome/browser/domicile/domicile_debug_pipe.cc": 4,

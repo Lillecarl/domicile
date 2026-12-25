@@ -24,6 +24,10 @@ namespace domicile {
 std::string_view AdBlockRequestType(network::mojom::RequestDestination,
                                     bool is_ping);
 
+// Whether an element whose blocked request fetched this leaves the page's
+// layout: a picture or a frame, as Chrome's declarativeNetRequest has it.
+bool CollapsesWhenBlocked(network::mojom::RequestDestination);
+
 // Blocks ads and trackers as Brave does, with Brave's filter engine
 // (adblock-rust) over filter lists in Adblock Plus and uBlock Origin syntax.
 // See docs/architecture/AD-BLOCKING.md.

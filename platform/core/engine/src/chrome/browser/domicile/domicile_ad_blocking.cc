@@ -1121,10 +1121,13 @@ class AdBlockingLoader final : public network::mojom::URLLoader,
   }
 
   void Fail(int error) {
+    network::URLLoaderCompletionStatus status(error);
     if (error == net::ERR_BLOCKED_BY_CLIENT) {
       Counted();
+      status.should_collapse_initiator =
+          CollapsesWhenBlocked(request_.destination);
     }
-    client_->OnComplete(network::URLLoaderCompletionStatus(error));
+    client_->OnComplete(status);
     Done();
   }
 

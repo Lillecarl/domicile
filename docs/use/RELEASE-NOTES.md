@@ -281,6 +281,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - Trackers a page reports to in the background, as you click or leave, are blocked as the lists say.
 - What a site sends as you leave it follows that site's ad blocking setting, not the next site's.
 - Ads are blocked as soon as a new computer gets online. If you joined Wi-Fi after you logged in, blocking could stay off for an hour.
+- A blocked ad's picture or frame no longer leaves an empty box on the page.
 
 #### Windows
 

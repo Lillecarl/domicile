@@ -159,7 +159,8 @@ sends as it is left is checked as its own, not as the next page's. Not:
 - a request that isn't `http(s)` or `ws(s)`.
 
 A blocked request fails with `ERR_BLOCKED_BY_CLIENT`, which a page sees as a
-network error. `--vmodule=domicile_ad_blocking=1` logs each one.
+network error. A blocked picture or frame takes no room on the page, as with
+`declarativeNetRequest`. `--vmodule=domicile_ad_blocking=1` logs each one.
 
 Each checked request goes through an `AdBlockingLoader`, which acts on
 `AdBlocker::Decide`:

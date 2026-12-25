@@ -369,7 +369,7 @@ fn run() -> Result<ExitCode, String> {
         Invocation::List { listing, json } => listed(listing, json),
         Invocation::Subscribe { topics } => subscribed(topics),
         Invocation::InhibitIdle { command } => {
-            let status = inhibit_idle(&command)?;
+            let status = inhibit_idle(&command, |said| eprintln!("domicile: {said}"))?;
             Ok(ExitCode::from(exit_code(status)))
         }
         Invocation::Mcp { http: None } => agents_served(),

@@ -523,6 +523,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - Notifications show over the overview, and you can press them there.
 - A long label on a notification's button is cut short instead of running over the next one.
 - Settings says so when you open a page it doesn't have, such as `domicile-settings nope`. [Settings](../SETTINGS.md)
+- `domicile inhibit-idle`, and Electron apps that keep the screens on, still do after the desktop recovers from a crash.
 - A Gmail notification still opens its mail, and still clears once you read it, after the desktop's shell reloads. [Inboxes](NOTIFICATIONS.md#inboxes)
 
 Special thanks to: [ploug](https://github.com/ploug), [mecattaf](https://github.com/mecattaf), [Lillecarl](https://github.com/Lillecarl) & [yanbab](https://github.com/yanbab)

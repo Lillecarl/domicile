@@ -194,5 +194,18 @@ TEST_F(AppChannelTest, EndsTheCallsWhenTooMuchIsQueued) {
                          R"("type":"system_request"})");
 }
 
+// A connection the compositor has no room for is not taken for one that hung
+// up, which would be tried again at once, without end.
+TEST_F(AppChannelTest, WaitsWhileTheCompositorHasNoRoom) {
+  EXPECT_EQ(Heard(), R"({"protocol_version":1,"type":"app_hello"})");
+  FullQueue full(dir_.GetPath().Append("control").value());
+  compositor_.HangUp();
+  base::RunLoop().RunUntilIdle();
+
+  full.Drain(server_);
+  compositor_.Accept(server_);
+  EXPECT_EQ(Heard(), R"({"protocol_version":1,"type":"app_hello"})");
+}
+
 }  // namespace
 }  // namespace domicile

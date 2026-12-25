@@ -3,13 +3,19 @@
 
 #include "components/domicile/browser/socket_peer_unittest_util.h"
 
+#include <errno.h>
+#include <sys/socket.h>
+
 #include <cstddef>
 #include <utility>
 
+#include "base/check.h"
 #include "base/memory/scoped_refptr.h"
 #include "base/test/test_future.h"
 #include "net/base/io_buffer.h"
 #include "net/base/net_errors.h"
+#include "net/base/sockaddr_storage.h"
+#include "net/base/sockaddr_util_posix.h"
 #include "net/socket/stream_socket.h"
 #include "net/socket/unix_domain_server_socket_posix.h"
 #include "net/traffic_annotation/network_traffic_annotation.h"
@@ -73,6 +79,28 @@ std::string SocketPeer::ReadLine() {
 
 void SocketPeer::HangUp() {
   connection_.reset();
+}
+
+FullQueue::FullQueue(const std::string& path) {
+  net::SockaddrStorage address;
+  CHECK(net::FillUnixAddress(path, /*use_abstract_namespace=*/false, &address));
+  for (;;) {
+    base::ScopedFD waiting(
+        socket(AF_UNIX, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0));
+    if (connect(waiting.get(), address.addr(), address.addr_len) != 0) {
+      PCHECK(errno == EAGAIN);
+      return;
+    }
+    waiting_.push_back(std::move(waiting));
+  }
+}
+
+FullQueue::~FullQueue() = default;
+
+void FullQueue::Drain(net::UnixDomainServerSocket& server) {
+  for (; !waiting_.empty(); waiting_.pop_back()) {
+    SocketPeer().Accept(server);
+  }
 }
 
 }  // namespace domicile

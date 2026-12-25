@@ -72,6 +72,10 @@ void AppChannel::Connect() {
 }
 
 void AppChannel::OnConnect(int result) {
+  // As ControlChannel's.
+  if (result == net::OK && !socket_->IsConnected()) {
+    result = net::ERR_CONNECTION_REFUSED;
+  }
   if (result != net::OK) {
     socket_.reset();
     if (base::TimeTicks::Now() < give_up_at_) {

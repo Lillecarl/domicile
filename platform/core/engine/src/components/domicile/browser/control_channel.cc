@@ -300,7 +300,10 @@ void ControlChannel::Connect() {
 }
 
 void ControlChannel::OnConnect(int result) {
-  if (result != net::OK) {
+  // connect() fails with EAGAIN while the compositor's queue is full. //net
+  // waits for that socket, finds it writable and says it connected. Read as a
+  // connection that hung up, it would be tried again at once, without end.
+  if (result != net::OK || !socket_->IsConnected()) {
     OnConnectFailed();
     return;
   }

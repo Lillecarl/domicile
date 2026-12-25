@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "base/files/scoped_file.h"
 #include "components/domicile/browser/line_framer.h"
 
 namespace net {
@@ -43,6 +44,22 @@ class SocketPeer {
   std::unique_ptr<net::StreamSocket> connection_;
   LineFramer framer_;
   std::vector<std::string> lines_;
+};
+
+// Connections that fill the queue of the server listening at `path`, so it
+// takes no more until Drain().
+class FullQueue {
+ public:
+  explicit FullQueue(const std::string& path);
+  FullQueue(const FullQueue&) = delete;
+  FullQueue& operator=(const FullQueue&) = delete;
+  ~FullQueue();
+
+  // Has `server` accept each and drop it.
+  void Drain(net::UnixDomainServerSocket& server);
+
+ private:
+  std::vector<base::ScopedFD> waiting_;
 };
 
 }  // namespace domicile

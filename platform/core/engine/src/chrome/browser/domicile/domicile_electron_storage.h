@@ -56,6 +56,10 @@ void ClearElectronStorage(const WebViewPartition& partition,
                           base::OnceClosure done);
 void ClearElectronCache(const WebViewPartition& partition,
                         base::OnceClosure done);
+// Ends the session as Electron's ends with its app: one in memory loses all it
+// holds, and one on disk its session cookies. The partition is the shell's
+// context's, which would keep both until the browser ends.
+void EndElectronSession(const WebViewPartition& partition);
 
 }  // namespace domicile
 

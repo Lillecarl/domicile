@@ -540,6 +540,9 @@ class ElectronDesk {
   // The HTTP cache.
   virtual void ClearCache(const WebViewPartition& partition,
                           base::OnceClosure done) = 0;
+  // Ends the session as its app goes: one in memory keeps nothing, and one on
+  // disk loses its session cookies.
+  virtual void EndSession(const WebViewPartition& partition) = 0;
   // A call on the session's network or the rest of its storage
   // (electron_network_calls.h): its result, or why it failed.
   virtual void RunNetworkCall(
@@ -811,7 +814,8 @@ class ElectronApp {
   };
   std::map<int, Invoke> invokes_;
   int next_invoke_ = 1;
-  // The app's sessions, by Electron partition, "" its own.
+  // The sessions the app has used, by Electron partition, "" its own. Each
+  // ends with the app.
   std::map<std::string, std::unique_ptr<ElectronSession>> sessions_;
   // The sessions whose cookies the app watches (cookies_watch), by partition.
   std::map<std::string, std::unique_ptr<ElectronCookieWatch>> cookie_watches_;

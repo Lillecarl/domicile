@@ -13,6 +13,7 @@
 
 #include "base/check_op.h"
 #include "base/functional/bind.h"
+#include "base/functional/callback_helpers.h"
 #include "base/notreached.h"
 #include "base/time/time.h"
 #include "chrome/browser/domicile/domicile_browser_windows.h"
@@ -329,6 +330,23 @@ void ClearElectronCache(const WebViewPartition& partition,
   storage->GetNetworkContext()->ClearHttpCache(
       base::Time(), base::Time::Max(), /*filter=*/nullptr,
       mojo::WrapCallbackWithDefaultInvokeIfNotRun(std::move(done)));
+}
+
+void EndElectronSession(const WebViewPartition& partition) {
+  if (!partition.persist) {
+    ClearElectronStorage(partition, ElectronClearStorage(), base::DoNothing());
+    ClearElectronCache(partition, base::DoNothing());
+    return;
+  }
+  content::StoragePartition* storage = StorageOf(partition);
+  if (storage == nullptr) {
+    return;
+  }
+  auto filter = network::mojom::CookieDeletionFilter::New();
+  filter->session_control =
+      network::mojom::CookieDeletionSessionControl::SESSION_COOKIES;
+  storage->GetCookieManagerForBrowserProcess()->DeleteCookies(
+      std::move(filter), base::DoNothing());
 }
 
 }  // namespace domicile

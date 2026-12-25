@@ -242,6 +242,13 @@ ElectronApp::~ElectronApp() {
   for (auto& [number, answered] : std::exchange(unload_asks_, {})) {
     std::move(answered).Run(true);
   }
+  // Last, once no window is left to use one.
+  for (const auto& [name, session] : sessions_) {
+    base::expected<WebViewPartition, std::string> partition =
+        ElectronSessionPartition(hello_->partition, name);
+    CHECK(partition.has_value()) << partition.error();
+    desk_->EndSession(*partition);
+  }
 }
 
 void ElectronApp::Take(std::string_view line) {
@@ -814,6 +821,8 @@ void ElectronApp::RunSessionCall(ElectronSessionCall call) {
         ElectronSessionResult(call.call, base::unexpected(partition.error())));
     return;
   }
+  // The call may be all that uses the session, which ends with the app.
+  SessionNamed(call.session);
   const int number = call.call;
   auto done = base::BindOnce(&ElectronApp::SessionCallDone,
                              weak_factory_.GetWeakPtr(), number);

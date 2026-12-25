@@ -307,6 +307,10 @@ class FakeDesk final : public ElectronDesk {
     calls.push_back("clear cache in " + partition.name);
     std::move(done).Run();
   }
+  void EndSession(const WebViewPartition& partition) override {
+    calls.push_back("end session " + partition.name +
+                    (partition.persist ? "" : " in memory"));
+  }
   void RunNetworkCall(
       const WebViewPartition& partition,
       const ElectronNetworkCall& call,
@@ -629,7 +633,23 @@ TEST_F(ElectronAppTest, AnAppThatGoesClosesItsWindows) {
 
   app_.reset();
 
-  EXPECT_EQ(desk_.calls, (Lines{"close 10", "close 11"}));
+  EXPECT_EQ(desk_.calls,
+            (Lines{"close 10", "close 11", "end session electron-claude"}));
+}
+
+TEST_F(ElectronAppTest, AnAppThatGoesEndsItsSessions) {
+  Hello();
+  app_->Take(R"({"type":"open_window","window":1,"url":"https://a.test/",)"
+             R"("session":"private"})");
+  app_->Take(R"({"type":"session_call","call":1,"session":"persist:kept",)"
+             R"("method":"clear_cache"})");
+  desk_.calls.clear();
+
+  app_.reset();
+
+  EXPECT_EQ(desk_.calls,
+            (Lines{"close 10", "end session electron-claude:kept",
+                   "end session electron-claude:private in memory"}));
 }
 
 TEST_F(ElectronAppTest, AWindowsPreloadReachesTheDesk) {
@@ -2639,9 +2659,9 @@ TEST_F(ElectronAppTest, AnAppThatGoesClosesTheWindowsItWasAskedAbout) {
 
   app_.reset();
 
-  EXPECT_EQ(desk_.calls, (Lines{"close 10", "destroy held popup"}));
+  EXPECT_EQ(desk_.calls, (Lines{"close 10", "destroy held popup",
+                                "end session electron-claude"}));
 }
-
 
 TEST_F(ElectronAppTest, APageRequestReachesItsWindowsPage) {
   Hello();

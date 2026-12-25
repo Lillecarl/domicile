@@ -288,6 +288,9 @@ class ChromeElectronDesk final : public ElectronDesk {
                   base::OnceClosure done) override {
     ClearElectronCache(partition, std::move(done));
   }
+  void EndSession(const WebViewPartition& partition) override {
+    EndElectronSession(partition);
+  }
   void RunNetworkCall(
       const WebViewPartition& partition,
       const ElectronNetworkCall& call,

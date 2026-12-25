@@ -428,6 +428,14 @@ source_set("pointer_buttons") {
   sources = [ "common/pointer_buttons.h" ]
 }
 
+# Where a video in picture-in-picture is as it plays on. Header only, so Blink
+# reads it and its tests need no Blink.
+source_set("playhead") {
+  sources = [ "common/playhead.h" ]
+
+  public_deps = [ "//base" ]
+}
+
 # Which pointer move is the shell's own warp landing. Header only, for
 # :held_chords' reason.
 source_set("warp_landing") {
@@ -2766,6 +2774,7 @@ source_set("unit_tests") {
     "common/native_gesture_sequence_unittest.cc",
     "common/pinch_metadata_unittest.cc",
     "common/pointer_buttons_unittest.cc",
+    "common/playhead_unittest.cc",
     "common/scroll_metadata_unittest.cc",
     "common/synced_frame_unittest.cc",
     "common/theme_unittest.cc",
@@ -2902,6 +2911,7 @@ source_set("unit_tests") {
     ":unfocused_web_views",
     ":waiting_bytes",
     ":pointer_buttons",
+    ":playhead",
     ":warp_landing",
     ":web_view_names",
     ":web_view_partition",

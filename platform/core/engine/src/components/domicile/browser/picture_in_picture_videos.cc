@@ -72,15 +72,17 @@ void PictureInPictureVideos::Listing::SetControls(bool can_play,
 
 void PictureInPictureVideos::Listing::SetPosition(double duration,
                                                   double position,
-                                                  double rate) {
+                                                  double rate,
+                                                  base::TimeTicks at) {
   Video* video = videos_->Find(id_);
   CHECK(video);
   if (video->listed.duration != duration ||
       video->listed.position != position ||
-      video->listed.playback_rate != rate) {
+      video->listed.playback_rate != rate || video->listed.position_at != at) {
     video->listed.duration = duration;
     video->listed.position = position;
     video->listed.playback_rate = rate;
+    video->listed.position_at = at;
     videos_->Changed();
   }
 }

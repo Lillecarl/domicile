@@ -12,6 +12,7 @@
 #include "base/functional/callback_helpers.h"
 #include "base/run_loop.h"
 #include "base/test/task_environment.h"
+#include "base/time/time.h"
 #include "base/unguessable_token.h"
 #include "components/domicile/mojom/picture_in_picture.mojom.h"
 #include "components/viz/common/surfaces/frame_sink_id.h"
@@ -170,8 +171,9 @@ TEST_F(PictureInPictureVideosTest, AShellHearsWhereTheVideoIs) {
   shell->SetClient(client.receiver.BindNewPipeAndPassRemote());
   RunUntilIdle();
 
-  listing->SetPosition(/*duration=*/270, /*position=*/102, /*rate=*/1);
-  listing->SetPosition(/*duration=*/270, /*position=*/102, /*rate=*/1);
+  const base::TimeTicks at = base::TimeTicks() + base::Hours(1);
+  listing->SetPosition(/*duration=*/270, /*position=*/102, /*rate=*/1, at);
+  listing->SetPosition(/*duration=*/270, /*position=*/102, /*rate=*/1, at);
   RunUntilIdle();
 
   ASSERT_EQ(client.heard.size(), 2u);
@@ -179,6 +181,7 @@ TEST_F(PictureInPictureVideosTest, AShellHearsWhereTheVideoIs) {
   EXPECT_EQ(video.duration, 270);
   EXPECT_EQ(video.position, 102);
   EXPECT_EQ(video.playback_rate, 1);
+  EXPECT_EQ(video.position_at, at);
 }
 
 TEST_F(PictureInPictureVideosTest, AShellHearsWhereTheVideoCameFromAtOnce) {

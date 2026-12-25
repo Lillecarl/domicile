@@ -266,6 +266,7 @@ Every pull request passes a security gate that refuses code using more than its 
 - A `focus()` your shell calls while a `<webview>` or window takes the focus stays: the page's own focus no longer takes it back. [Focus](WRITING-A-SHELL.md#a-click-on-a-window)
 - `loginForm()` and `fillLogin()` find a sign-in form built from web components. [Elements](/platform/sdk/core/docs/ELEMENTS.md)
 - `fillLogin()` fills a username only in the password's own form, so it no longer types it in a page's search box. [Elements](/platform/sdk/core/docs/ELEMENTS.md)
+- A picture-in-picture video's `position` is where the video is when you read it, not where it was when its page last reported.
 
 Special thanks to: [ploug](https://github.com/ploug), [mecattaf](https://github.com/mecattaf), [Lillecarl](https://github.com/Lillecarl) & [yanbab](https://github.com/yanbab)
 

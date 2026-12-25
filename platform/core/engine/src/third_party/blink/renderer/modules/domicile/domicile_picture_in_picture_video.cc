@@ -16,13 +16,14 @@ DomicilePictureInPictureVideo::DomicilePictureInPictureVideo(
       source_(video.source.IsEmpty()
                   ? nullptr
                   : DOMRectReadOnly::FromRectF(gfx::RectF(video.source))),
-      playing_(video.playing),
       can_play_(video.can_play),
       can_previous_track_(video.can_previous_track),
       can_next_track_(video.can_next_track),
-      duration_(video.duration),
-      position_(video.position),
-      playback_rate_(video.playback_rate) {}
+      playhead_{.duration = video.duration,
+                .position = video.position,
+                .rate = video.playback_rate,
+                .playing = video.playing,
+                .at = video.position_at} {}
 
 DomicilePictureInPictureVideo::~DomicilePictureInPictureVideo() = default;
 

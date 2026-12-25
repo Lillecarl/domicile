@@ -16,6 +16,7 @@
 #include "base/functional/callback_helpers.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/weak_ptr.h"
+#include "base/time/time.h"
 #include "components/domicile/mojom/picture_in_picture.mojom.h"
 #include "components/viz/common/surfaces/frame_sink_id.h"
 #include "components/viz/common/surfaces/surface_id.h"
@@ -64,8 +65,12 @@ class PictureInPictureVideos : public mojom::PictureInPictureVideos {
     void SetControls(bool can_play,
                      bool can_previous_track,
                      bool can_next_track);
-    // Its length and position in seconds, and its playback rate.
-    void SetPosition(double duration, double position, double rate);
+    // Its length and position in seconds, its playback rate, and when it was
+    // at `position`.
+    void SetPosition(double duration,
+                     double position,
+                     double rate,
+                     base::TimeTicks at);
     // The surface the video's player draws to now.
     void SetSurface(const viz::SurfaceId& surface_id);
 

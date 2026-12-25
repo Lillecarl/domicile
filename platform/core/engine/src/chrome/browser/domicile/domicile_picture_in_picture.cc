@@ -89,7 +89,7 @@ class ShellVideoOverlayWindow : public content::VideoOverlayWindow,
     listing_->SetSize(natural_size_);
     listing_->SetPlaying(playing_);
     listing_->SetControls(can_play_, can_previous_track_, can_next_track_);
-    listing_->SetPosition(duration_, position_, rate_);
+    listing_->SetPosition(duration_, position_, rate_, position_at_);
     listing_->SetSurface(surface_id_);
   }
   void Hide() override { listing_.reset(); }
@@ -146,10 +146,11 @@ class ShellVideoOverlayWindow : public content::VideoOverlayWindow,
     // A live stream's length is infinite, which the shell shows as none.
     const base::TimeDelta duration = position.duration();
     duration_ = duration.is_inf() ? 0 : duration.InSecondsF();
-    position_ = position.GetPosition().InSecondsF();
+    position_at_ = base::TimeTicks::Now();
+    position_ = position.GetPositionAtTime(position_at_).InSecondsF();
     rate_ = position.playback_rate();
     if (listing_) {
-      listing_->SetPosition(duration_, position_, rate_);
+      listing_->SetPosition(duration_, position_, rate_, position_at_);
     }
   }
   void SetSourceTitle(const std::u16string& source_title) override {}
@@ -212,6 +213,8 @@ class ShellVideoOverlayWindow : public content::VideoOverlayWindow,
   double duration_ = 0;
   double position_ = 0;
   double rate_ = 0;
+  // When the video was at `position_`.
+  base::TimeTicks position_at_;
   viz::SurfaceId surface_id_;
 
   // Where the shell last said it shows the video; empty before it said.

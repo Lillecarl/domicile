@@ -1992,9 +1992,9 @@ export type DomicilePictureInPictureVideo = {
   readonly canPreviousTrack: boolean;
   readonly canNextTrack: boolean;
   /**
-   * Where the video is, as its page last said: its length and position in
-   * seconds, and how fast the position moves while it plays. A `duration` of
-   * 0 is unknown, or a live stream: there is no progress to show.
+   * Where the video is: its length and position in seconds, and how fast the
+   * position moves while it plays. `position` is where it is as it is read. A
+   * `duration` of 0 is unknown, or a live stream: there is no progress to show.
    */
   readonly duration: number;
   readonly position: number;

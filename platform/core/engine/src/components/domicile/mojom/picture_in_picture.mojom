@@ -3,6 +3,7 @@
 
 module domicile.mojom;
 
+import "mojo/public/mojom/base/time.mojom";
 import "services/viz/public/mojom/compositing/frame_sink_id.mojom";
 import "services/viz/public/mojom/compositing/surface_id.mojom";
 import "ui/gfx/geometry/mojom/geometry.mojom";
@@ -48,6 +49,9 @@ struct PictureInPictureVideo {
   double duration;
   double position;
   double playback_rate;
+  // When it was at `position`. The page says again only when it changes course,
+  // so a shell that reads the list later moves the position on.
+  mojo_base.mojom.TimeTicks position_at;
 };
 
 // What the shell's controls ask of a video.

@@ -45,6 +45,7 @@
 #include "components/domicile/browser/desk_lock.h"
 #include "components/domicile/browser/extension_tray_entry.h"
 #include "components/domicile/browser/favicon_bitmap.h"
+#include "components/domicile/browser/favicon_candidates.h"
 #include "components/domicile/browser/file_choice.h"
 #include "components/domicile/browser/frame_edits.h"
 #include "components/domicile/browser/history_menu.h"
@@ -3157,85 +3158,50 @@ void WebViewGuest::ReportLoadProgress(double progress) {
   }
 }
 
-namespace {
-
-// The assumed size of an icon whose link gives none: 180 px for a touch icon,
-// 16 px otherwise.
-int AssumedSize(const blink::mojom::FaviconURL& icon) {
-  return icon.icon_type == blink::mojom::FaviconIconType::kFavicon ? 16 : 180;
-}
-
-// Picks the best icon for a launcher: SVG first, then the largest, then the
-// first. Matches the compositor's ranking in `domicile_host::favicons`.
-GURL BestFavicon(const std::vector<blink::mojom::FaviconURLPtr>& candidates) {
-  const blink::mojom::FaviconURL* best = nullptr;
-  bool best_drawn = false;
-  int best_size = 0;
-  for (const blink::mojom::FaviconURLPtr& icon : candidates) {
-    if (icon->icon_type == blink::mojom::FaviconIconType::kInvalid ||
-        !icon->icon_url.is_valid()) {
-      continue;
-    }
-    const bool drawn =
-        base::EndsWith(icon->icon_url.path(), ".svg",
-                       base::CompareCase::INSENSITIVE_ASCII);
-    int size = 0;
-    for (const gfx::Size& stated : icon->icon_sizes) {
-      size = std::max(size, std::max(stated.width(), stated.height()));
-    }
-    if (size == 0) {
-      size = AssumedSize(*icon);
-    }
-    if (!best || drawn > best_drawn ||
-        (drawn == best_drawn && size > best_size)) {
-      best = icon.get();
-      best_drawn = drawn;
-      best_size = size;
-    }
-  }
-  return best ? best->icon_url : GURL();
-}
-
-}  // namespace
-
 void WebViewGuest::DidUpdateFaviconURL(
     content::RenderFrameHost* render_frame_host,
     const std::vector<blink::mojom::FaviconURLPtr>& candidates,
     blink::mojom::FaviconUpdateReason reason) {
   // Report only changes; scripts touching any head link trigger this.
-  const GURL icon = BestFavicon(candidates);
-  if (icon != linked_favicon_) {
-    linked_favicon_ = icon;
+  std::vector<GURL> icons = FaviconsBestFirst(candidates);
+  if (icons != linked_favicons_) {
+    linked_favicons_ = std::move(icons);
     favicon_reports_.Changed();
   }
 }
 
 void WebViewGuest::ReportLinkedFavicon() {
-  CHECK(guest_contents_);
-  const GURL& icon = linked_favicon_;
   favicon_reads_.InvalidateWeakPtrs();
-  if (icon.is_empty()) {
-    ReportFavicon(icon);
+  ReadFavicon(linked_favicons_);
+}
+
+void WebViewGuest::ReadFavicon(std::vector<GURL> icons) {
+  CHECK(guest_contents_);
+  if (icons.empty()) {
+    ReportFavicon(GURL());
   } else {
     // The guest's page may load it. The shell loads only from the origins it
     // names, and an extension's resources only when they are web accessible.
+    const GURL best = icons.front();
+    icons.erase(icons.begin());
     guest_contents_->DownloadImage(
-        icon, /*is_favicon=*/true,
+        best, /*is_favicon=*/true,
         /*preferred_size=*/gfx::Size(kFaviconPixels, kFaviconPixels),
         /*max_bitmap_size=*/kFaviconPixels, /*bypass_cache=*/false,
         base::BindOnce(&WebViewGuest::FaviconRead,
-                       favicon_reads_.GetWeakPtr()));
+                       favicon_reads_.GetWeakPtr(), std::move(icons)));
   }
 }
 
-void WebViewGuest::FaviconRead(int id,
+void WebViewGuest::FaviconRead(std::vector<GURL> others,
+                               int id,
                                int http_status_code,
                                const GURL& image_url,
                                const std::vector<SkBitmap>& bitmaps,
                                const std::vector<gfx::Size>& sizes) {
   const SkBitmap* largest = LargestFavicon(bitmaps);
   if (largest == nullptr) {
-    ReportFavicon(GURL());
+    ReadFavicon(std::move(others));
   } else {
     scoped_refptr<base::RefCountedMemory> png =
         gfx::Image::CreateFrom1xBitmap(*largest).As1xPNGBytes();
@@ -3416,7 +3382,7 @@ void WebViewGuest::PrimaryPageChanged(content::Page& page) {
   login_frame_.reset();
   // A login form's page was replaced: its ask, if one waits, is over.
   login_page_frame_.reset();
-  linked_favicon_ = GURL();
+  linked_favicons_.clear();
   ReportFavicon(GURL());
   ReportDescription(std::string());
   ReportSitePermissions();

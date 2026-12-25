@@ -993,6 +993,24 @@ source_set("favicon_bitmap") {
   ]
 }
 
+# Which of the icons a page links to try, in order. Its own target for the
+# reason :favicon_bitmap is one.
+source_set("favicon_candidates") {
+  sources = [
+    "browser/favicon_candidates.cc",
+    "browser/favicon_candidates.h",
+  ]
+
+  public_deps = [
+    "//third_party/blink/public/mojom:mojom_platform",
+    "//url",
+  ]
+  deps = [
+    "//base",
+    "//ui/gfx/geometry",
+  ]
+}
+
 source_set("web_view_guest") {
   sources = [
     "browser/page_element_picker.cc",
@@ -1017,6 +1035,7 @@ source_set("web_view_guest") {
     # Favicons as data: URLs, for the history menus.
     ":extension_tray_entry",
     ":favicon_bitmap",
+    ":favicon_candidates",
     ":file_choice",
     ":frame_edits",
     # What the shell let the page capture (CheckMediaAccessPermission).
@@ -2672,6 +2691,7 @@ source_set("unit_tests") {
     "browser/socket_peer_unittest_util.h",
     "browser/spellcheck_settings_unittest.cc",
     "browser/favicon_bitmap_unittest.cc",
+    "browser/favicon_candidates_unittest.cc",
     "browser/file_choice_unittest.cc",
     "browser/frame_sink_broker_unittest.cc",
     "browser/given_captures_unittest.cc",
@@ -2819,6 +2839,7 @@ source_set("unit_tests") {
     ":extension_settings",
     ":extension_tray_entry",
     ":favicon_bitmap",
+    ":favicon_candidates",
     ":file_choice",
     ":force_dark",
     ":host_lines",

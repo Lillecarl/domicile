@@ -1563,13 +1563,19 @@ class WebViewGuest : public mojom::WebViewGuest,
   // Sends the page's description to the element if it changed.
   void ReportDescription(const std::string& description);
 
-  // Reads the page's best linked icon in the guest, whose page may load it, at
-  // most kFaviconPixels a side, and sends it as a PNG `data:` URL.
+  // Sends the best of `linked_favicons_` that loads, as a PNG `data:` URL, or
+  // no icon when none does.
   void ReportLinkedFavicon();
 
-  // Sends the largest of `bitmaps`, the icon ReportLinkedFavicon read, as a
-  // PNG `data:` URL, or no icon when the guest could not read one.
-  void FaviconRead(int id,
+  // Reads the first of `icons` in the guest, whose page may load it, at most
+  // kFaviconPixels a side.
+  void ReadFavicon(std::vector<GURL> icons);
+
+  // Sends the largest of `bitmaps`, the icon ReadFavicon read, or reads the
+  // first of `others` when the guest could not read it. `others` is a copy: the
+  // page can change its links meanwhile.
+  void FaviconRead(std::vector<GURL> others,
+                   int id,
                    int http_status_code,
                    const GURL& image_url,
                    const std::vector<SkBitmap>& bitmaps,
@@ -1753,9 +1759,9 @@ class WebViewGuest : public mojom::WebViewGuest,
   // and no page has loaded since. See LoadMovedPage.
   bool moved_page_unloaded_ = false;
   GURL reported_favicon_;
-  // The icon the page links, which `reported_favicon_` holds as a `data:` URL.
-  // See ReportLinkedFavicon.
-  GURL linked_favicon_;
+  // The icons the page links, best first. `reported_favicon_` holds one of them
+  // as a `data:` URL. See ReportLinkedFavicon.
+  std::vector<GURL> linked_favicons_;
   std::string reported_description_;
   // Unretained: both are members, so neither runs after this is gone.
   PacedReport favicon_reports_{

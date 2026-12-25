@@ -10,6 +10,7 @@
 
 #include "base/containers/flat_set.h"
 #include "base/functional/bind.h"
+#include "components/domicile/renderer/shadow_tree_matches.h"
 #include "content/public/renderer/render_frame.h"
 #include "third_party/blink/public/common/associated_interfaces/associated_interface_registry.h"
 #include "third_party/blink/public/platform/web_string.h"
@@ -60,34 +61,6 @@ struct Press {
   gfx::Rect box;
 };
 
-// Every element kTargets matches in `document`, and in its open and closed
-// shadow trees, which a selector does not cross.
-std::vector<blink::WebElement> Matches(const blink::WebDocument& document) {
-  const blink::WebElement root = document.DocumentElement();
-  if (root.IsNull()) {
-    return {};
-  }
-  // The flat tree is walked below, which needs the layout up to date.
-  root.VisibleBoundsInWidget();
-  const blink::WebString selector = blink::WebString::FromUtf8(kTargets);
-  std::vector<blink::WebElement> matches = document.QuerySelectorAll(selector);
-  for (blink::WebNode node = root; !node.IsNull();
-       node = node.NextInFlatTree(root)) {
-    const blink::WebElement element = node.DynamicTo<blink::WebElement>();
-    if (element.IsNull()) {
-      continue;
-    }
-    const blink::WebNode shadow = element.OpenOrClosedShadowRoot();
-    if (shadow.IsNull()) {
-      continue;
-    }
-    for (const blink::WebElement& match : shadow.QuerySelectorAll(selector)) {
-      matches.push_back(match);
-    }
-  }
-  return matches;
-}
-
 // The boxes of `element` that show, each clipped to what shows of it: one a
 // line for a link that wraps.
 std::vector<gfx::Rect> ShownBoxes(blink::WebElement& element) {
@@ -129,7 +102,8 @@ struct Candidates {
 
 Candidates CandidatesIn(const blink::WebDocument& document) {
   Candidates candidates;
-  candidates.elements = Matches(document);
+  candidates.elements =
+      MatchesInShadowTrees(document, blink::WebString::FromUtf8(kTargets));
   std::erase_if(candidates.elements, &LabelsAShownControl);
   std::vector<int> ids;
   ids.reserve(candidates.elements.size());

@@ -13,6 +13,7 @@
 #include "components/domicile/browser/login_page.h"
 #include "components/domicile/browser/page_matches.h"
 #include "components/domicile/common/login_fields.h"
+#include "components/domicile/renderer/shadow_tree_matches.h"
 #include "content/public/renderer/render_frame.h"
 #include "mojo/public/cpp/bindings/callback_helpers.h"
 #include "third_party/blink/public/common/associated_interfaces/associated_interface_registry.h"
@@ -42,7 +43,7 @@ std::optional<LoginInputs> FindInputs(content::RenderFrame& frame) {
   std::vector<blink::WebInputElement> inputs;
   std::vector<ShownField> fields;
   for (const blink::WebElement& element :
-       document.QuerySelectorAll(blink::WebString::FromUtf8("input"))) {
+       MatchesInShadowTrees(document, blink::WebString::FromUtf8("input"))) {
     // Null for an element that is no HTML input, such as an SVG's.
     const auto input = element.DynamicTo<blink::WebInputElement>();
     // Focusable leaves out the hidden, which hold a page's other steps.

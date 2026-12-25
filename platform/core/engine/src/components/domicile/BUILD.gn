@@ -1403,6 +1403,7 @@ source_set("page_login_agent") {
     ":login_fields",
     ":login_page",
     ":page_matches",
+    ":shadow_tree_matches",
     "//base",
     "//third_party/blink/public:blink",
     "//third_party/blink/public/common",
@@ -1547,6 +1548,18 @@ source_set("page_targets") {
   ]
 }
 
+# What a selector matches in a document and its shadow trees, in the renderer.
+source_set("shadow_tree_matches") {
+  sources = [
+    "renderer/shadow_tree_matches.cc",
+    "renderer/shadow_tree_matches.h",
+  ]
+
+  public_deps = [ "//third_party/blink/public:blink" ]
+
+  deps = [ "//ui/gfx/geometry" ]
+}
+
 # A frame's own share of them, in the renderer. See
 # renderer/page_targets_agent.h.
 source_set("page_targets_agent") {
@@ -1562,6 +1575,7 @@ source_set("page_targets_agent") {
   ]
 
   deps = [
+    ":shadow_tree_matches",
     "//base",
     "//third_party/blink/public:blink",
     "//third_party/blink/public/common",

@@ -22,7 +22,7 @@ const stop = watchNetwork(domicile, (network) => {
 
 - `watchNetwork` watches the first service on the system bus, by
   `NameHasOwner`: NetworkManager, then iwd, then wpa_supplicant. With none, it
-  watches NetworkManager. It does not switch if another starts later.
+  watches NetworkManager. It looks again when one of them starts.
 - To force one, call its watch, which takes the same arguments:
 
 | Export | Service | Reads |

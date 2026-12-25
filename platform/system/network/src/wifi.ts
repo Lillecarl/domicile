@@ -8,8 +8,6 @@ import { Err, None, Ok, Some } from "@cprussin/option-result";
 import { logger } from "@domicile-desktop/sdk/logger";
 import { eachOf } from "@domicile-desktop/sdk/streams";
 import type { SystemError } from "@domicile-desktop/sdk/system";
-import { Bus, ListenedKind } from "@domicile-desktop/sdk/system";
-import { z } from "zod";
 
 import { hasOwner } from "./has-owner";
 import {
@@ -21,6 +19,7 @@ import {
   setIwdWifiEnabled,
   watchIwdWifi,
 } from "./iwd-wifi";
+import { NAME_OWNERS, startedOneOf } from "./name-owners";
 import {
   connectNetworkManagerWifi,
   disconnectNetworkManagerWifi,
@@ -57,6 +56,8 @@ const BACKENDS: readonly (readonly [string, WifiBackend])[] = [
   ["org.freedesktop.NetworkManager", WifiBackend.NetworkManager],
   ["net.connman.iwd", WifiBackend.Iwd],
 ];
+
+const NAMES = BACKENDS.map(([name]) => name);
 
 /**
  * Calls `onWifi` with the Wi-Fi device now and after each change, and returns
@@ -112,10 +113,7 @@ export const watchWifi = (
           // One may have started before this listened.
           await begin(true);
           await eachOf(owners.items, (heard) => {
-            if (
-              watch.stop === owners.stop &&
-              (heard.kind === ListenedKind.Missed || started(heard.item.body))
-            ) {
+            if (watch.stop === owners.stop && startedOneOf(NAMES, heard)) {
               begin(true).catch(logFailure);
             }
           });
@@ -131,22 +129,6 @@ export const watchWifi = (
 
 const logFailure = (error: unknown) => {
   log.error("Failed to find a Wi-Fi service", error);
-};
-
-const NAME_OWNERS = {
-  bus: Bus.System,
-  interface: "org.freedesktop.DBus",
-  member: "NameOwnerChanged",
-  path: "/org/freedesktop/DBus",
-  sender: "org.freedesktop.DBus",
-};
-
-/** Whether a `NameOwnerChanged` says one of the backends started. */
-const started = (body: unknown): boolean => {
-  const [changed, , owner] = z
-    .tuple([z.string(), z.string(), z.string()])
-    .parse(body);
-  return owner !== "" && BACKENDS.some(([name]) => name === changed);
 };
 
 /** Turn the radio on or off. */

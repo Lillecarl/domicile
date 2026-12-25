@@ -525,6 +525,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - Settings says so when you open a page it doesn't have, such as `domicile-settings nope`. [Settings](../SETTINGS.md)
 - `domicile inhibit-idle`, and Electron apps that keep the screens on, still do after the desktop recovers from a crash.
 - A Gmail notification still opens its mail, and still clears once you read it, after the desktop's shell reloads. [Inboxes](NOTIFICATIONS.md#inboxes)
+- The network icon works when iwd or wpa_supplicant starts after you log in, instead of saying the network is unavailable until you lock the screen.
 
 Special thanks to: [ploug](https://github.com/ploug), [mecattaf](https://github.com/mecattaf), [Lillecarl](https://github.com/Lillecarl) & [yanbab](https://github.com/yanbab)
 

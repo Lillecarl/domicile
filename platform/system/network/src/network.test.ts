@@ -48,6 +48,29 @@ describe("watchNetwork", () => {
     expect(asked(bus.calls)).toStrictEqual(names);
   });
 
+  it.each([
+    ["iwd, started after it", [], IWD, NETWORK_MANAGER],
+    ["NetworkManager, started after iwd", [IWD], NETWORK_MANAGER, IWD],
+  ])("watches %s", async (_name, first, started, before) => {
+    const owned: string[] = [...first];
+    const bus = busWith(owned);
+    const seen = reports();
+    const stop = watchNetwork(bus.domicile, seen.on);
+    await seen.next();
+
+    owned.push(started);
+    bus.owners.change("org.example.Other", ":1.4");
+    bus.owners.change(started, ":1.5");
+
+    await seen.next();
+    expect(bus.matches.map(({ sender }) => sender)).toStrictEqual([
+      before,
+      started,
+    ]);
+    expect(bus.stopped).toBe(1);
+    stop();
+  });
+
   it("asks the bus without starting a service", async () => {
     const bus = busWith([NETWORK_MANAGER]);
     const seen = reports();

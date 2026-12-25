@@ -111,6 +111,12 @@ const nameOwners = () => {
   };
 };
 
+/** One match being listened to, for a test to send to and to end. */
+type Heard = {
+  controller: ReadableStreamDefaultController<Listened<DbusSignal>>;
+  ended: (how: Result<"stopped", SystemError>) => void;
+};
+
 /**
  * The system bus as a library sees it: `answer` replies to each call, and the
  * test sends signals to the match. A match fails with `refused` when it is
@@ -125,21 +131,41 @@ export const fakeBus = (
   const calls: DbusCall[] = [];
   const matches: DbusMatch[] = [];
   const owners = nameOwners();
-  const signals =
-    Promise.withResolvers<
-      ReadableStreamDefaultController<Listened<DbusSignal>>
-    >();
-  const ended = Promise.withResolvers<Result<"stopped", SystemError>>();
-  const items = new ReadableStream<Listened<DbusSignal>>({
-    start: (controller) => {
-      signals.resolve(controller);
-    },
-  });
-  const state = { stopped: 0 };
+  /** The match last listened to, once there is one. */
+  const heard = Promise.withResolvers<Heard>();
+  const state = { latest: heard.promise, stopped: 0 };
+  /** Listens afresh, for each match has its own signals. */
+  const listen = (): Listening<Listened<DbusSignal>> => {
+    const ended = Promise.withResolvers<Result<"stopped", SystemError>>();
+    const items = new ReadableStream<Listened<DbusSignal>>({
+      start: (controller) => {
+        const opened = { controller, ended: ended.resolve };
+        heard.resolve(opened);
+        state.latest = Promise.resolve(opened);
+      },
+    });
+    const { latest } = state;
+    return {
+      ended: ended.promise,
+      items,
+      stop: () => {
+        state.stopped += 1;
+        latest
+          .then(({ controller }) => {
+            controller.close();
+            ended.resolve(Ok("stopped"));
+          })
+          .catch(() => {
+            /* the test fails on the missing report instead */
+          });
+      },
+    };
+  };
   return {
     break: async (error: SystemError) => {
-      (await signals.promise).close();
-      ended.resolve(Err(error));
+      const { controller, ended } = await state.latest;
+      controller.close();
+      ended(Err(error));
     },
     calls,
     domicile: {
@@ -157,21 +183,7 @@ export const fakeBus = (
           matches.push(match);
           return Promise.resolve(
             refused === undefined
-              ? Ok<Listening<Listened<DbusSignal>>, SystemError>({
-                  ended: ended.promise,
-                  items,
-                  stop: () => {
-                    state.stopped += 1;
-                    signals.promise
-                      .then((controller) => {
-                        controller.close();
-                        ended.resolve(Ok("stopped"));
-                      })
-                      .catch(() => {
-                        /* the test fails on the missing report instead */
-                      });
-                  },
-                })
+              ? Ok<Listening<Listened<DbusSignal>>, SystemError>(listen())
               : Err<Listening<Listened<DbusSignal>>, SystemError>(refused),
           );
         },
@@ -180,11 +192,11 @@ export const fakeBus = (
     matches,
     /** Says the compositor restarted under the match. */
     miss: async () => {
-      (await signals.promise).enqueue(Listened.Missed());
+      (await state.latest).controller.enqueue(Listened.Missed());
     },
     owners,
     send: async (signal: DbusSignal) => {
-      (await signals.promise).enqueue(Listened.Heard(signal));
+      (await state.latest).controller.enqueue(Listened.Heard(signal));
     },
     get stopped() {
       return state.stopped;

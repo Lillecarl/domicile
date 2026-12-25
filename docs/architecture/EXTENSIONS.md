@@ -224,6 +224,10 @@ one more window:
 - `windows.onFocusChanged` names the window whose tab took focus. An extension
   that can't see a private window hears `WINDOW_ID_NONE` for it.
 
+An extension that is switched off, removed or reloaded takes its pages with it,
+as in Chrome: the desk closes its options pages, popup windows and side panels,
+private ones too. One that crashed keeps them.
+
 ### The tray
 
 `components/domicile/mojom/extension_tray.mojom` carries action state from the

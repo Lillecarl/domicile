@@ -27,6 +27,7 @@
 #include "components/domicile/browser/desk_tabs.h"
 #include "components/sessions/core/session_id.h"
 #include "extensions/browser/extension_event_histogram_value.h"
+#include "extensions/browser/extension_registry_observer.h"
 #include "ui/base/base_window.h"
 
 class GURL;
@@ -36,6 +37,10 @@ namespace content {
 class BrowserContext;
 class WebContents;
 }  // namespace content
+
+namespace extensions {
+class ExtensionRegistry;
+}  // namespace extensions
 
 namespace domicile {
 
@@ -91,7 +96,8 @@ extensions::api::tabs::ZoomSettings DeskZoomSettings(
 // off-the-record profile clears its user data only once half destroyed.
 class DomicileWindowController final : public extensions::WindowController,
                                        public base::SupportsUserData::Data,
-                                       public ProfileObserver {
+                                       public ProfileObserver,
+                                       public extensions::ExtensionRegistryObserver {
  public:
   // `profile`'s desk, created on first use.
   static DomicileWindowController& For(Profile* profile);
@@ -265,6 +271,13 @@ class DomicileWindowController final : public extensions::WindowController,
   // ProfileObserver, for a private profile's desk: deletes it.
   void OnProfileWillBeDestroyed(Profile* profile) override;
 
+  // extensions::ExtensionRegistryObserver, for a profile's own desk: closes the
+  // unloaded extension's pages on it and on its private profile's desk.
+  void OnExtensionUnloaded(content::BrowserContext* context,
+                           const extensions::Extension* extension,
+                           extensions::UnloadedExtensionReason reason) override;
+  void OnShutdown(extensions::ExtensionRegistry* registry) override;
+
   // The desk this window is on: itself for a desk's own.
   DomicileWindowController& Desk();
 
@@ -343,6 +356,10 @@ class DomicileWindowController final : public extensions::WindowController,
   uint64_t focused_at_ = 0;
   // A private profile's desk only: its profile, until it is destroyed.
   base::ScopedObservation<Profile, ProfileObserver> private_profile_{this};
+  // A profile's own desk only.
+  base::ScopedObservation<extensions::ExtensionRegistry,
+                          extensions::ExtensionRegistryObserver>
+      extensions_{this};
 };
 
 }  // namespace domicile

@@ -15,6 +15,7 @@
 #include "base/memory/ptr_util.h"
 #include "base/memory/raw_ref.h"
 #include "base/memory/scoped_refptr.h"
+#include "base/memory/weak_ptr.h"
 #include "base/no_destructor.h"
 #include "base/values.h"
 #include "chrome/browser/extensions/api/tabs/tabs_api.h"
@@ -30,17 +31,23 @@
 #include "components/sessions/content/session_tab_helper.h"
 #include "content/public/browser/navigation_controller.h"
 #include "content/public/browser/navigation_entry.h"
+#include "content/public/browser/render_frame_host.h"
 #include "content/public/browser/web_contents.h"
 #include "content/public/browser/web_contents_observer.h"
 #include "extensions/browser/event_router.h"
 #include "extensions/browser/extension_event_histogram_value.h"
+#include "extensions/browser/extension_registry.h"
 #include "extensions/browser/extension_util.h"
+#include "extensions/browser/unloaded_extension_reason.h"
 #include "extensions/common/constants.h"
 #include "extensions/common/event_args.h"
+#include "extensions/common/extension.h"
 #include "extensions/common/mojom/context_type.mojom.h"
 #include "ui/base/mojom/window_show_state.mojom.h"
 #include "ui/gfx/geometry/rect.h"
 #include "url/gurl.h"
+#include "url/origin.h"
+#include "url/scheme_host_port.h"
 
 namespace domicile {
 namespace {
@@ -345,6 +352,8 @@ DomicileWindowController& DomicileWindowController::For(Profile* profile) {
   DomicileWindowController& desk = *made;
   if (profile->IsOffTheRecord()) {
     desk.private_profile_.Observe(profile);
+  } else {
+    desk.extensions_.Observe(extensions::ExtensionRegistry::Get(profile));
   }
   profile->SetUserData(kDeskUserDataKey, std::move(made));
   return desk;
@@ -354,6 +363,46 @@ void DomicileWindowController::OnProfileWillBeDestroyed(Profile* profile) {
   private_profile_.Reset();
   // Deletes this.
   profile->RemoveUserData(kDeskUserDataKey);
+}
+
+// As ExtensionBrowserWindowHelper does for a browser's tabs: a page left open
+// would fail every chrome.* call. A crashed extension's stay, to be reloaded.
+void DomicileWindowController::OnExtensionUnloaded(
+    content::BrowserContext* context,
+    const extensions::Extension* extension,
+    extensions::UnloadedExtensionReason reason) {
+  if (reason == extensions::UnloadedExtensionReason::TERMINATE ||
+      reason == extensions::UnloadedExtensionReason::PROFILE_SHUTDOWN) {
+    return;
+  }
+  // Collected first: a window goes with its last tab.
+  std::vector<base::WeakPtr<content::WebContents>> pages;
+  for (DomicileWindowController* desk :
+       Visible(profile(), /*include_private=*/true)) {
+    for (DomicileWindowController* window : desk->Windows()) {
+      for (const auto& [tab_id, tab] : window->by_id_) {
+        // The precursor's too, for a sandboxed page the extension opened.
+        const url::SchemeHostPort& from = tab->web_contents()
+                                              ->GetPrimaryMainFrame()
+                                              ->GetLastCommittedOrigin()
+                                              .GetTupleOrPrecursorTupleIfOpaque();
+        if (from.scheme() == extensions::kExtensionScheme &&
+            from.host() == extension->id()) {
+          pages.push_back(tab->web_contents()->GetWeakPtr());
+        }
+      }
+    }
+  }
+  for (const base::WeakPtr<content::WebContents>& page : pages) {
+    if (page) {
+      WebViewGuest::FromWebContents(page.get())->RequestClose();
+    }
+  }
+}
+
+void DomicileWindowController::OnShutdown(
+    extensions::ExtensionRegistry* registry) {
+  extensions_.Reset();
 }
 
 // static

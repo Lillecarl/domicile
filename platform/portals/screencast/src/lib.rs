@@ -363,7 +363,7 @@ impl ScreenCast {
         // canceled after the pick's answer, not before (see
         // `AFTER_THE_PICK`).
         let mut picker_up = None;
-        let (picked, silent) = match self.recalled(&selected, &open, &monitors) {
+        let (picked, silent) = match self.recalled(&app_id, &selected, &open, &monitors) {
             Some(picked) => (picked, false),
             None if same_share(
                 selected.types,
@@ -446,7 +446,7 @@ impl ScreenCast {
             }
         }
         let capture = self.queue.begin(
-            app_id,
+            app_id.clone(),
             CapturingKind::ScreenCast {
                 sources: picked
                     .iter()
@@ -480,7 +480,7 @@ impl ScreenCast {
                     .collect::<Vec<_>>(),
             )),
         )]);
-        if let Some(token) = self.remember(&selected, &picked, &monitors) {
+        if let Some(token) = self.remember(&app_id, &selected, &picked, &monitors) {
             results.insert(
                 "persist_mode".to_string(),
                 owned(Variant::from(selected.persist.mode())),
@@ -543,13 +543,14 @@ impl ScreenCast {
     /// `monitors` every monitor, which a region is kept on.
     fn recalled(
         &self,
+        app_id: &str,
         selected: &Selected,
         open: &[Candidate],
         monitors: &[Placed],
     ) -> Option<Vec<Candidate>> {
         let token = selected.restore.as_deref()?;
         let grants = self.grants.lock().unwrap();
-        let shared = grants.recall(token)?;
+        let shared = grants.recall(app_id, token)?;
         let there: Vec<Open> = open
             .iter()
             .filter_map(|candidate| match &candidate.source {
@@ -645,6 +646,7 @@ impl ScreenCast {
     /// region is kept on the monitor of `monitors` it is mostly on.
     fn remember(
         &self,
+        app_id: &str,
         selected: &Selected,
         picked: &[Candidate],
         monitors: &[Placed],
@@ -680,6 +682,7 @@ impl ScreenCast {
             return None;
         };
         let granted = self.grants.lock().unwrap().grant(
+            app_id,
             selected.persist,
             selected.restore.as_deref(),
             shared,

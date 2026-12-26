@@ -162,14 +162,63 @@ pub fn mostly_on(position: (i32, i32), size: (i32, i32), monitors: &[Placed]) ->
         .max_by_key(|monitor| overlap(monitor))
 }
 
+/// The grantee a pre-app-scoping saved token is loaded under. It holds a NUL,
+/// which no frontend-resolved app id can, so a legacy token matches no
+/// application and the user is asked again. See [`CastGrant`].
+const UNSCOPED_LEGACY_GRANTEE: &str = "\0unscoped-legacy-token";
+
+/// A token's grant: the application it was handed to, and the sources that
+/// application may cast again.
+///
+/// The app id binds a token to its grantee. A token is a secret the frontend
+/// hands one application; binding it means that a token which leaks to another
+/// application (through a log, a shared config, or IPC) does not let that
+/// application restore the grant and cast the first one's sources without the
+/// user being asked. This mirrors [`domicile_portal::restore`], which the
+/// RemoteDesktop portal already scopes the same way.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct CastGrant {
+    /// The frontend-resolved app id the token was granted to.
+    pub app_id: String,
+    pub sources: Vec<Shared>,
+}
+
+impl<'de> Deserialize<'de> for CastGrant {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Stored {
+            /// The current format, binding a token to its grantee.
+            Scoped {
+                app_id: String,
+                sources: Vec<Shared>,
+            },
+            /// The format from before tokens were app-scoped: a bare list of
+            /// sources, with no grantee recorded. Loaded under a sentinel
+            /// grantee that no frontend-resolved app id can equal (it holds a
+            /// NUL), so such a token matches no application and the user is
+            /// asked to grant again rather than a leaked old token restoring
+            /// silently. Fail closed.
+            Unscoped(Vec<Shared>),
+        }
+        Ok(match Stored::deserialize(deserializer)? {
+            Stored::Scoped { app_id, sources } => CastGrant { app_id, sources },
+            Stored::Unscoped(sources) => CastGrant {
+                app_id: UNSCOPED_LEGACY_GRANTEE.to_string(),
+                sources,
+            },
+        })
+    }
+}
+
 /// The tokens handed out.
 #[derive(Debug, Default)]
 pub struct Grants {
     /// Where [`Persist::Saved`] tokens are written. `None` keeps them in
     /// memory.
     file: Option<PathBuf>,
-    running: HashMap<String, Vec<Shared>>,
-    saved: HashMap<String, Vec<Shared>>,
+    running: HashMap<String, CastGrant>,
+    saved: HashMap<String, CastGrant>,
 }
 
 impl Grants {
@@ -187,24 +236,42 @@ impl Grants {
         })
     }
 
-    /// The sources `token` names, if it is one of ours.
-    pub fn recall(&self, token: &str) -> Option<&[Shared]> {
+    /// The sources `token` names, if it is one of ours and was granted to
+    /// `app_id`. A token granted to another application restores nothing, so a
+    /// token that leaks to a different application does not let it cast the
+    /// grantee's sources without the user being asked again.
+    pub fn recall(&self, app_id: &str, token: &str) -> Option<&[Shared]> {
         self.running
             .get(token)
             .or_else(|| self.saved.get(token))
-            .map(Vec::as_slice)
+            .filter(|grant| grant.app_id == app_id)
+            .map(|grant| grant.sources.as_slice())
     }
 
-    /// Grant `sources` for `persist`, replacing `restored`, the token the
-    /// application came back with. Returns the token to hand out: `restored`
-    /// again when there was one, else `fresh()`. `None` for [`Persist::No`].
+    /// Grant `sources` to `app_id` for `persist`, replacing `restored`, the
+    /// token the application came back with. Returns the token to hand out:
+    /// `restored` again when there was one of this application's, else
+    /// `fresh()`. `None` for [`Persist::No`].
+    ///
+    /// A `restored` token is reused only when it belongs to `app_id`. A token
+    /// from another application (one that leaked) is ignored: a fresh token is
+    /// minted, so another application's token is never overwritten or taken
+    /// over by presenting it here.
     pub fn grant(
         &mut self,
+        app_id: &str,
         persist: Persist,
         restored: Option<&str>,
         sources: Vec<Shared>,
         fresh: impl FnOnce() -> String,
     ) -> io::Result<Option<String>> {
+        let ours = |token: &str| {
+            self.running
+                .get(token)
+                .or_else(|| self.saved.get(token))
+                .is_some_and(|grant| grant.app_id == app_id)
+        };
+        let restored = restored.filter(|token| ours(token));
         let was_saved = restored.is_some_and(|token| self.saved.contains_key(token));
         if let Some(token) = restored {
             self.running.remove(token);
@@ -216,12 +283,16 @@ impl Grants {
                 Some(restored.map_or_else(fresh, str::to_string))
             }
         };
+        let grant = CastGrant {
+            app_id: app_id.to_string(),
+            sources,
+        };
         match (persist, &token) {
             (Persist::WhileRunning, Some(token)) => {
-                self.running.insert(token.clone(), sources);
+                self.running.insert(token.clone(), grant);
             }
             (Persist::Saved, Some(token)) => {
-                self.saved.insert(token.clone(), sources);
+                self.saved.insert(token.clone(), grant);
             }
             _ => {}
         }
@@ -523,11 +594,11 @@ mod tests {
         ];
         Grants::load(file.clone())
             .expect("no file yet")
-            .grant(Persist::Saved, None, kept.clone(), || "t1".into())
+            .grant("app.a", Persist::Saved, None, kept.clone(), || "t1".into())
             .expect("written");
 
         assert_eq!(
-            Grants::load(file).expect("read").recall("t1"),
+            Grants::load(file).expect("read").recall("app.a", "t1"),
             Some(&kept[..])
         );
     }
@@ -538,7 +609,8 @@ mod tests {
 
         assert_eq!(
             grants
-                .grant(Persist::No, None, vec![shared("a", "b")], || "t".into())
+                .grant("app.a", Persist::No, None, vec![shared("a", "b")], || "t"
+                    .into())
                 .expect("nothing to write"),
             None
         );
@@ -551,15 +623,24 @@ mod tests {
         let mut grants = Grants::load(file.clone()).expect("no file yet");
 
         let token = grants
-            .grant(Persist::WhileRunning, None, vec![shared("a", "b")], || {
-                "t1".into()
-            })
+            .grant(
+                "app.a",
+                Persist::WhileRunning,
+                None,
+                vec![shared("a", "b")],
+                || "t1".into(),
+            )
             .expect("written");
 
         assert_eq!(token.as_deref(), Some("t1"));
-        assert_eq!(grants.recall("t1"), Some(&[shared("a", "b")][..]));
+        assert_eq!(grants.recall("app.a", "t1"), Some(&[shared("a", "b")][..]));
         assert!(!file.exists());
-        assert_eq!(Grants::load(file).expect("no file yet").recall("t1"), None);
+        assert_eq!(
+            Grants::load(file)
+                .expect("no file yet")
+                .recall("app.a", "t1"),
+            None
+        );
     }
 
     #[test]
@@ -568,13 +649,130 @@ mod tests {
         let file = directory.path().join("domicile/screen-cast-grants.v2.json");
         let mut grants = Grants::load(file.clone()).expect("no file yet");
         grants
-            .grant(Persist::Saved, None, vec![shared("a", "b")], || "t1".into())
+            .grant(
+                "app.a",
+                Persist::Saved,
+                None,
+                vec![shared("a", "b")],
+                || "t1".into(),
+            )
             .expect("written");
 
         assert_eq!(
-            Grants::load(file).expect("read").recall("t1"),
+            Grants::load(file).expect("read").recall("app.a", "t1"),
             Some(&[shared("a", "b")][..])
         );
+    }
+
+    #[test]
+    fn a_token_is_recalled_only_by_the_application_it_was_granted_to() {
+        // A token is a secret one application holds. If it leaks to another
+        // application, that application must not be able to cast the grantee's
+        // sources by presenting the token: the grant is bound to its grantee,
+        // so a token from app.a recalls nothing for app.b, and the user is
+        // asked again instead. (The sibling RemoteDesktop portal scopes its
+        // restore tokens the same way; see `domicile_portal::restore::take`.)
+        let directory = tempfile::tempdir().expect("a directory");
+        let file = directory.path().join("domicile/screen-cast-grants.v2.json");
+
+        // Granted to app.a, saved to disk.
+        Grants::load(file.clone())
+            .expect("no file yet")
+            .grant(
+                "app.a",
+                Persist::Saved,
+                None,
+                vec![shared("a", "b")],
+                || "leaked".into(),
+            )
+            .expect("written");
+
+        let grants = Grants::load(file).expect("read");
+        // app.b, holding the leaked token, recalls nothing.
+        assert_eq!(grants.recall("app.b", "leaked"), None);
+        // app.a, the grantee, still recalls its own grant.
+        assert_eq!(
+            grants.recall("app.a", "leaked"),
+            Some(&[shared("a", "b")][..])
+        );
+    }
+
+    #[test]
+    fn a_running_token_is_also_scoped_to_its_application() {
+        // The same binding holds for a while-running (mode 1) grant, which
+        // never touches disk.
+        let mut grants = Grants::default();
+        grants
+            .grant(
+                "app.a",
+                Persist::WhileRunning,
+                None,
+                vec![shared("a", "b")],
+                || "leaked".into(),
+            )
+            .expect("kept in memory");
+
+        assert_eq!(grants.recall("app.b", "leaked"), None);
+        assert_eq!(
+            grants.recall("app.a", "leaked"),
+            Some(&[shared("a", "b")][..])
+        );
+    }
+
+    #[test]
+    fn presenting_another_applications_token_does_not_take_it_over() {
+        // An application that presents a token it does not own as `restored`
+        // gets a fresh token and leaves the real grantee's token untouched,
+        // so it can neither overwrite nor steal another application's grant.
+        let mut grants = Grants::default();
+        grants
+            .grant(
+                "app.a",
+                Persist::WhileRunning,
+                None,
+                vec![shared("a", "b")],
+                || "leaked".into(),
+            )
+            .expect("kept");
+
+        let minted = grants
+            .grant(
+                "app.b",
+                Persist::WhileRunning,
+                Some("leaked"),
+                vec![shared("b", "evil")],
+                || "fresh".into(),
+            )
+            .expect("kept");
+
+        // app.b did not reuse app.a's token; it got a fresh one.
+        assert_eq!(minted.as_deref(), Some("fresh"));
+        // app.a's grant is intact and still only app.a's.
+        assert_eq!(
+            grants.recall("app.a", "leaked"),
+            Some(&[shared("a", "b")][..])
+        );
+        assert_eq!(grants.recall("app.b", "leaked"), None);
+    }
+
+    #[test]
+    fn a_token_saved_before_tokens_were_app_scoped_asks_again() {
+        // Old saved files stored a bare list of sources, with no grantee.
+        // After the upgrade such a token matches no application, so the user
+        // is asked to grant again rather than the old token restoring
+        // silently. Fail closed.
+        let directory = tempfile::tempdir().expect("a directory");
+        let file = directory.path().join("domicile/screen-cast-grants.v2.json");
+        // The pre-upgrade on-disk format: token -> bare list of sources.
+        let legacy = HashMap::from([("old".to_string(), vec![shared("a", "b")])]);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(&file, serde_json::to_vec(&legacy).unwrap()).unwrap();
+
+        let grants = Grants::load(file).expect("legacy file loads");
+        // No application restores it — not a real app id, and not the empty
+        // app id an unsandboxed caller carries either.
+        assert_eq!(grants.recall("app.a", "old"), None);
+        assert_eq!(grants.recall("", "old"), None);
     }
 
     #[test]
@@ -583,30 +781,44 @@ mod tests {
         let file = directory.path().join("grants.json");
         let mut grants = Grants::load(file.clone()).expect("no file yet");
         grants
-            .grant(Persist::Saved, None, vec![shared("a", "old")], || {
-                "t1".into()
-            })
+            .grant(
+                "app.a",
+                Persist::Saved,
+                None,
+                vec![shared("a", "old")],
+                || "t1".into(),
+            )
             .expect("written");
 
         let again = grants
-            .grant(Persist::Saved, Some("t1"), vec![shared("a", "new")], || {
-                unreachable!("the restored token is reused")
-            })
+            .grant(
+                "app.a",
+                Persist::Saved,
+                Some("t1"),
+                vec![shared("a", "new")],
+                || unreachable!("the restored token is reused"),
+            )
             .expect("written");
 
         assert_eq!(again.as_deref(), Some("t1"));
         assert_eq!(
-            Grants::load(file.clone()).expect("read").recall("t1"),
+            Grants::load(file.clone())
+                .expect("read")
+                .recall("app.a", "t1"),
             Some(&[shared("a", "new")][..])
         );
 
         grants
-            .grant(Persist::No, Some("t1"), vec![shared("a", "new")], || {
-                "t2".into()
-            })
+            .grant(
+                "app.a",
+                Persist::No,
+                Some("t1"),
+                vec![shared("a", "new")],
+                || "t2".into(),
+            )
             .expect("written");
         assert_eq!(
-            Grants::load(file).expect("read").recall("t1"),
+            Grants::load(file).expect("read").recall("app.a", "t1"),
             None,
             "revoked"
         );

@@ -14,6 +14,8 @@
 //                                      with whether the event bubbles
 //   GUARD made-up <type>               input this page made: an event it built,
 //                                      or the user's own sent again
+//   GUARD wheel-held <id>              a wheel came as part of a frame
+//   GUARD wheel-between-frames <id>    a wheel came on its own
 //   GUARD pressed <tag>                the control only: a press reached this
 //                                      document, on what
 //
@@ -133,6 +135,26 @@ export const HostShell = (_root, desktop) => {
     );
   };
   const early = { capture: true, passive: true };
+  // Blink runs a wheel it held just before the frame's animation callbacks, in
+  // the frame's own task, so one asked for here runs ahead of a posted message.
+  const sayWhetherHeld = (event) => {
+    if (!event.isTrusted) {
+      return;
+    }
+    const appId = event.target.getAttribute?.("app-id") ?? "";
+    const { port1, port2 } = new MessageChannel();
+    const frame = requestAnimationFrame(() => {
+      port1.close();
+      console.log(`GUARD wheel-held ${appId}`);
+    });
+    port1.addEventListener("message", () => {
+      cancelAnimationFrame(frame);
+      port1.close();
+      console.log(`GUARD wheel-between-frames ${appId}`);
+    });
+    port1.start();
+    port2.postMessage(null);
+  };
   const heardMadeUp = (event) => {
     if (!event.isTrusted) {
       console.log(`GUARD made-up ${event.type}`);
@@ -156,6 +178,7 @@ export const HostShell = (_root, desktop) => {
   document.addEventListener("pointerup", saw, early);
   document.addEventListener("mousedown", saw, early);
   document.addEventListener("wheel", saw, early);
+  document.addEventListener("wheel", sayWhetherHeld, early);
   if (KIND === "div") {
     document.addEventListener("pointerdown", (event) => {
       console.log(`GUARD pressed ${event.target.localName}`);

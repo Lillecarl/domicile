@@ -28,6 +28,8 @@ The sequence, in the shell's CSS pixels:
     release  left at 700,600
     press    left at 720,520  inside `menu`, which the page then removes, and
                               release it
+    move     to 450,150       inside `term`
+    wheel    10px down, 20 times
 """
 
 import argparse
@@ -99,6 +101,8 @@ SEQUENCE = (
     + [mouse("mouseReleased", OFF_EVERY_WINDOW, button="left", buttons=0, clickCount=1)]
     + [mouse("mouseMoved", INSIDE_MENU)]
     + press(INSIDE_MENU)
+    + [mouse("mouseMoved", INSIDE_TERM)]
+    + [mouse("mouseWheel", INSIDE_TERM, deltaX=0, deltaY=10)] * 20
 )
 
 

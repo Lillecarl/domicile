@@ -330,6 +330,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 
 - Text in apps such as Brave and Firefox is sharper on a screen with a scale such as 1.5.
 - Meta+two-finger scroll zooms the screen smoothly, instead of springing back as you go.
+- Scrolling in apps such as Brave and Firefox follows your fingers with less delay.
 - An agent already using your desktop can't do anything on it while it's locked. It could still list your windows, change the theme and open pages. [Agents](AGENTS.md)
 - `domicile agent` on a locked desktop says it's locked, instead of that the desktop isn't answering.
 - A `domicile` command piped into one that stops reading, such as `domicile logs | head -1`, ends quietly instead of with a crash message.

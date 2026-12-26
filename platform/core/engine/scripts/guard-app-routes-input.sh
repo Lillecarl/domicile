@@ -54,6 +54,12 @@
 #   focus_app       term            a press that removes `menu`: its client
 #                                    never hears it, and the release, on the
 #                                    page, does not end the engine (#3968)
+#   pointer_motion  term 100,50
+#   pointer_axis    term 0,10 / 0,120, 20 times
+#
+# and most of those 20 wheels reached the page between frames, not held for its
+# next one, so the client can scroll as smoothly as it would on any desktop. The
+# first may be held: it is what starts the scroll.
 #
 # and the page heard `domicile-focus-requested`, cancelable and bubbling, for
 # `term` four times, and `domicile-key-delivered`, bubbling, for `term` twice:
@@ -280,7 +286,8 @@ wanted = [
     # The page removes `menu` as it asks, so nothing holds the press.
     "pointer_motion menu 20.0,20.0",
     "focus_app term",
-]
+    "pointer_motion term 100.0,50.0",
+] + ["pointer_axis term 0,10/0,120"] * 20
 asked = page.count('"GUARD focus-requested term bubbles=true cancelable=true"')
 if '"GUARD keydown KeyA"' not in page:
     print("the page never heard the key (%s), so the harness delivered no key event and the key lines decide nothing" % page)
@@ -292,6 +299,8 @@ elif re.findall(r'"GUARD made-up (\w+)"', page) != MADE_UP:
     print("the page made up other than %s (%s), so what the compositor was not sent says nothing about it" % (MADE_UP, page))
 elif heard != wanted:
     print("the compositor was sent %s where %s was owed" % (heard, wanted))
+elif page.count('"GUARD wheel-between-frames') < 10:
+    print("the page held %d of the 21 wheels over term for its next frame, so the client scrolls late and once a frame" % page.count('"GUARD wheel-held'))
 PY
 ) || FAILURE="${FAILURE:-the check of what the compositor heard crashed; its traceback is above}"
 

@@ -30,6 +30,7 @@
 #include "third_party/blink/renderer/core/events/pointer_event.h"
 #include "third_party/blink/renderer/core/events/wheel_event.h"
 #include "third_party/blink/renderer/core/execution_context/execution_context.h"
+#include "third_party/blink/renderer/core/frame/event_handler_registry.h"
 #include "third_party/blink/renderer/core/frame/local_frame.h"
 #include "third_party/blink/renderer/core/html/domicile/layout_app_surface.h"
 #include "third_party/blink/renderer/core/html_names.h"
@@ -201,6 +202,7 @@ void HTMLAppElement::RemovedFrom(ContainerNode& insertion_point) {
   CancelPinch();
   CancelTouches();
   CancelDrag();
+  SetScrolling(false);
   // Keep the embedder: a moved element shows the same window. A new embedder
   // would wait for the producer to reconnect, which a running client never
   // does.
@@ -526,6 +528,7 @@ void HTMLAppElement::ForwardInput(AppInputClient& client,
       if (native.momentum_phase != blink::WebMouseWheelEvent::kPhaseNone) {
         return;
       }
+      SetScrolling(!native.axis_stop_x && !native.axis_stop_y);
       const bool is_wheel =
           native.native_scroll_source == ui::NativeScrollSource::kWheel ||
           native.native_scroll_source == ui::NativeScrollSource::kWheelTilt;
@@ -593,7 +596,38 @@ void HTMLAppElement::ForwardInput(AppInputClient& client,
     // pointer moving into a descendant, and this element renders none. Moving
     // from one window straight to another tells the one left before the one
     // arrived at.
+    SetScrolling(false);
     client.AppPointerLeave(app_id);
+  }
+}
+
+// Passes wheels to the client as they arrive while it scrolls. Blink otherwise
+// merges wheels and pointer moves until the page's next frame, so the client,
+// which draws frames of its own, gets a scroll late and once a frame.
+//
+// Off once the pointer moves: a 1000 Hz mouse sends sixteen moves a frame, and
+// passing each on costs most of a core.
+void HTMLAppElement::SetScrolling(bool scrolling) {
+  // A page's own listener may have taken this out of the document.
+  scrolling = scrolling && InAPage();
+  if (scrolling == scrolling_) {
+    return;
+  }
+  scrolling_ = scrolling;
+  LocalFrame* frame = GetDocument().GetFrame();
+  if (!frame) {
+    // The registry dropped this element with the document's frame.
+    return;
+  }
+  // The page has one switch for this. The registry keeps it on while any
+  // element wants it.
+  EventHandlerRegistry& registry = frame->GetEventHandlerRegistry();
+  constexpr auto kLowLatency =
+      EventHandlerRegistry::kTouchStartOrMoveEventBlockingLowLatency;
+  if (scrolling) {
+    registry.DidAddEventHandler(*this, kLowLatency);
+  } else {
+    registry.DidRemoveEventHandler(*this, kLowLatency);
   }
 }
 
@@ -739,6 +773,7 @@ void HTMLAppElement::ForwardMotion(AppInputClient& client,
     const bool moved = event.movementX() != 0 || event.movementY() != 0;
     client.AppPointerMotion(app_id, point, size, moved);
     if (moved) {
+      SetScrolling(false);
       // A pinch's wheel event carries no motion of its own device.
       const auto* pointer = DynamicTo<PointerEvent>(event);
       client.AppPointerRelative(

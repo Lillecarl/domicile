@@ -262,6 +262,11 @@ class CORE_EXPORT HTMLAppElement final
   std::optional<ui::NativePinch> active_pinch_;
   String pinch_app_id_;
 
+  // Whether a scroll over this window is under way, whose wheels Blink then
+  // passes on as they arrive rather than once a frame.
+  void SetScrolling(bool scrolling);
+  bool scrolling_ = false;
+
   void ForwardMotion(AppInputClient& client,
                      const String& app_id,
                      const MouseEvent& event);

@@ -47,7 +47,7 @@ check "a pinch begun with Meta goes to the desk" + \
   "RouteTouchpadGestureEvent does not look for Meta"
 check "Meta+scroll magnifies the desk" + \
   components/input/render_widget_host_input_event_router.cc \
-  "ZoomDeskBy(root_view, *event," \
+  "if (ZoomDeskByScroll(root_view, *event, latency)) {" \
   "RouteMouseWheelEvent does not turn Meta+scroll into a desk pinch"
 check "libinput pinches carry the keyboard's modifiers" + \
   ui/events/ozone/evdev/event_factory_evdev.cc \

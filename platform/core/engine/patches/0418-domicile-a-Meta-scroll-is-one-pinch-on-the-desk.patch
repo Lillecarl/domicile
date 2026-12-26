@@ -1,0 +1,219 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 00:00:00 +0000
+Subject: [PATCH] domicile: a Meta+scroll is one pinch on the desk
+
+Meta+scroll sent the desk a whole pinch for each scroll event. Chromium
+animates a page back to 1x when a touchpad pinch ends below 1.05x
+(cc's Viewport::PinchEnd), so the desk zoomed back between events.
+
+- `DeskScroll` (`ui/events/domicile/desk_scroll.h`) keeps one pinch open
+  from a scroll's first event to its last.
+- Whose the scroll is, the desk's or the page's, is set by Meta as it
+  begins, as a pinch's is.
+- Another pinch that begins during the scroll ends the scroll's, and a
+  scroll that begins during a Meta+pinch ends the pinch's. The desk's
+  page never has two open.
+- The end goes to the page that got the begin, across a shell reload.
+
+Verified: not built. This repository cannot build Chromium; the engine
+job builds it on `crux`.
+---
+ .../render_widget_host_input_event_router.cc      | 89 ++++++++++++++++-----
+ .../input/render_widget_host_input_event_router.h | 23 ++++--
+ ui/events/BUILD.gn                                |  1 +
+ 3 files changed, 85 insertions(+), 28 deletions(-)
+
+diff --git a/components/input/render_widget_host_input_event_router.cc b/components/input/render_widget_host_input_event_router.cc
+index c46aee9..b7ac2ee 100644
+--- a/components/input/render_widget_host_input_event_router.cc
++++ b/components/input/render_widget_host_input_event_router.cc
+@@ -9,6 +9,7 @@
+ #include <deque>
+ #include <memory>
+ #include <optional>
++#include <utility>
+ #include <vector>
+ 
+ #include "base/check_deref.h"
+@@ -417,6 +418,11 @@ void RenderWidgetHostInputEventRouter::OnRenderWidgetHostViewInputDestroyed(
+     wheel_target_ = nullptr;
+   }
+ 
++  if (view == desk_scroll_root_) {
++    desk_scroll_root_ = nullptr;
++    desk_scroll_ = ui::DeskScroll();
++  }
++
+   if (view == mouse_capture_target_) {
+     mouse_capture_target_ = nullptr;
+   }
+@@ -873,40 +879,75 @@ void RenderWidgetHostInputEventRouter::RouteMouseWheelEvent(
+       cursor_manager->UpdateCursorPosition(event->PositionInWidget());
+     }
+   }
+-  // domicile: Meta+scroll magnifies the desk, the outermost page, around the
+-  // pointer, as Meta+pinch does. No page or app sees it. Momentum after the
+-  // fingers lift is dropped, so the zoom stops with them.
+-  if (event->GetModifiers() & blink::WebInputEvent::kMetaKey) {
+-    if (event->momentum_phase == blink::WebMouseWheelEvent::kPhaseNone &&
+-        event->delta_y != 0) {
+-      ZoomDeskBy(root_view, *event,
+-                 std::exp2(event->delta_y / kDeskZoomPixelsPerDoubling),
+-                 latency);
+-    }
++  if (ZoomDeskByScroll(root_view, *event, latency)) {
+     return;
+   }
+   event_targeter_->FindTargetAndDispatch(root_view, *event, latency);
+ }
+ 
+-void RenderWidgetHostInputEventRouter::ZoomDeskBy(
++bool RenderWidgetHostInputEventRouter::ZoomDeskByScroll(
+     RenderWidgetHostViewInput* root_view,
+     const blink::WebMouseWheelEvent& wheel,
+-    float scale,
+     const ui::LatencyInfo& latency) {
+-  auto pinch = [&](blink::WebInputEvent::Type type) {
+-    blink::WebGestureEvent event(type, wheel.GetModifiers(),
+-                                 wheel.TimeStamp(),
++  ui::DeskScroll::Phase phase = ui::DeskScroll::Phase::kChanged;
++  if (wheel.phase == blink::WebMouseWheelEvent::kPhaseBegan) {
++    phase = ui::DeskScroll::Phase::kBegan;
++  } else if (wheel.phase == blink::WebMouseWheelEvent::kPhaseEnded ||
++             wheel.phase == blink::WebMouseWheelEvent::kPhaseCancelled) {
++    phase = ui::DeskScroll::Phase::kEnded;
++  }
++  const ui::DeskScroll::Answer answer = desk_scroll_.Scroll(
++      phase, (wheel.GetModifiers() & blink::WebInputEvent::kMetaKey) != 0,
++      wheel.delta_y != 0);
++  blink::WebGestureEvent pinch(
++      blink::WebInputEvent::Type::kGesturePinchUpdate, wheel.GetModifiers(),
++      wheel.TimeStamp(), blink::WebGestureDevice::kTouchpad);
++  pinch.SetPositionInWidget(wheel.PositionInWidget());
++  pinch.SetPositionInScreen(wheel.PositionInScreen());
++  pinch.data.pinch_update.scale =
++      std::exp2(wheel.delta_y / kDeskZoomPixelsPerDoubling);
++  SendDeskScrollSteps(root_view, answer.steps, pinch, latency);
++  return answer.is_desks;
++}
++
++void RenderWidgetHostInputEventRouter::SendDeskScrollSteps(
++    RenderWidgetHostViewInput* root_view,
++    const std::vector<ui::DeskScroll::Step>& steps,
++    const blink::WebGestureEvent& event,
++    const ui::LatencyInfo& latency) {
++  const auto send = [&](RenderWidgetHostViewInput* view,
++                        blink::WebInputEvent::Type type) {
++    blink::WebGestureEvent pinch(type, event.GetModifiers(), event.TimeStamp(),
+                                  blink::WebGestureDevice::kTouchpad);
+-    event.SetPositionInWidget(wheel.PositionInWidget());
+-    event.SetPositionInScreen(wheel.PositionInScreen());
++    pinch.SetPositionInWidget(event.PositionInWidget());
++    pinch.SetPositionInScreen(event.PositionInScreen());
+     if (type == blink::WebInputEvent::Type::kGesturePinchUpdate) {
+-      event.data.pinch_update.scale = scale;
++      pinch.data.pinch_update.scale = event.data.pinch_update.scale;
+     }
+-    root_view->ProcessGestureEvent(event, latency);
++    view->ProcessGestureEvent(pinch, latency);
+   };
+-  pinch(blink::WebInputEvent::Type::kGesturePinchBegin);
+-  pinch(blink::WebInputEvent::Type::kGesturePinchUpdate);
+-  pinch(blink::WebInputEvent::Type::kGesturePinchEnd);
++  for (const ui::DeskScroll::Step step : steps) {
++    switch (step) {
++      case ui::DeskScroll::Step::kBegin:
++        // The desk takes one pinch at a time. The rest of a touchpad pinch in
++        // progress has no target.
++        if (desk_pinch_) {
++          desk_pinch_ = false;
++          send(root_view, blink::WebInputEvent::Type::kGesturePinchEnd);
++        }
++        desk_scroll_root_ = root_view;
++        send(root_view, blink::WebInputEvent::Type::kGesturePinchBegin);
++        break;
++      case ui::DeskScroll::Step::kUpdate:
++        send(root_view, blink::WebInputEvent::Type::kGesturePinchUpdate);
++        break;
++      case ui::DeskScroll::Step::kEnd:
++        // To the page that got the begin: a reload may have replaced the root.
++        send(std::exchange(desk_scroll_root_, nullptr),
++             blink::WebInputEvent::Type::kGesturePinchEnd);
++        break;
++    }
++  }
+ }
+ 
+ // TODO(crbug.com/346629231): Temporary for debugging.
+@@ -2077,6 +2118,10 @@ void RenderWidgetHostInputEventRouter::RouteTouchpadGestureEvent(
+   // testing and the synthetic ctrl+wheel, so no page or app sees it. A pinch
+   // without Meta goes to the window under the pointer.
+   if (event->GetType() == blink::WebInputEvent::Type::kGesturePinchBegin) {
++    if (desk_scroll_.Interrupt()) {
++      SendDeskScrollSteps(root_view, {ui::DeskScroll::Step::kEnd}, *event,
++                          latency);
++    }
+     desk_pinch_ = event->GetModifiers() & blink::WebInputEvent::kMetaKey;
+   }
+   if (desk_pinch_ &&
+diff --git a/components/input/render_widget_host_input_event_router.h b/components/input/render_widget_host_input_event_router.h
+index 9a97be0..1e5ddcb 100644
+--- a/components/input/render_widget_host_input_event_router.h
++++ b/components/input/render_widget_host_input_event_router.h
+@@ -25,6 +25,7 @@
+ #include "components/viz/common/surfaces/surface_id.h"
+ #include "third_party/blink/public/mojom/input/input_event_result.mojom-shared.h"
+ #include "ui/base/mojom/menu_source_type.mojom-forward.h"
++#include "ui/events/domicile/desk_scroll.h"
+ #include "ui/gfx/geometry/transform.h"
+ #include "ui/gfx/geometry/vector2d_conversions.h"
+ #include "ui/gfx/mojom/delegated_ink_point_renderer.mojom.h"
+@@ -316,12 +317,18 @@ class COMPONENT_EXPORT(INPUT) RenderWidgetHostInputEventRouter final
+   // domicile: whether `event` belongs to a press that goes to the desk. See
+   // `desk_press_`.
+   bool IsDeskPress(const blink::WebMouseEvent& event) const;
+-  // domicile: magnifies `root_view`'s page by `scale` around `wheel`'s
+-  // position, as one touchpad pinch, for Meta+scroll.
+-  void ZoomDeskBy(RenderWidgetHostViewInput* root_view,
+-                  const blink::WebMouseWheelEvent& wheel,
+-                  float scale,
+-                  const ui::LatencyInfo& latency);
++  // domicile: a scroll begun with Meta held magnifies `root_view`'s page, the
++  // desk, around the pointer. Returns whether `wheel` is the desk's, and so
++  // reaches no page or app.
++  bool ZoomDeskByScroll(RenderWidgetHostViewInput* root_view,
++                        const blink::WebMouseWheelEvent& wheel,
++                        const ui::LatencyInfo& latency);
++  // domicile: sends `root_view` each of `steps` as a pinch at `event`'s place
++  // and time, and with its scale for an update.
++  void SendDeskScrollSteps(RenderWidgetHostViewInput* root_view,
++                           const std::vector<ui::DeskScroll::Step>& steps,
++                           const blink::WebGestureEvent& event,
++                           const ui::LatencyInfo& latency);
+   // domicile: how far Meta+scroll scrolls, in pixels, to double the desk's
+   // magnification.
+   static constexpr float kDeskZoomPixelsPerDoubling = 300.0f;
+@@ -464,6 +471,10 @@ class COMPONENT_EXPORT(INPUT) RenderWidgetHostInputEventRouter final
+   // domicile: whether the touchpad pinch in progress began with Meta held,
+   // and so magnifies the desk.
+   bool desk_pinch_ = false;
++  // domicile: the wheel or two-finger scroll in progress, and the page it
++  // magnifies.
++  ui::DeskScroll desk_scroll_;
++  raw_ptr<RenderWidgetHostViewInput> desk_scroll_root_ = nullptr;
+   // domicile: whether the mouse press in progress began with Meta held, and
+   // so goes to the desk, the outermost page, with its drag and release. The
+   // shell takes Meta+drag to move and resize windows, and draws the grab that
+diff --git a/ui/events/BUILD.gn b/ui/events/BUILD.gn
+index a53c10c..a28922f 100644
+--- a/ui/events/BUILD.gn
++++ b/ui/events/BUILD.gn
+@@ -273,6 +273,7 @@ component("events") {
+   ]
+ 
+   sources = [
++    "domicile/desk_scroll.h",
+     "domicile/edge_swipe.cc",
+     "domicile/edge_swipe.h",
+     "domicile/native_gesture_sink.cc",

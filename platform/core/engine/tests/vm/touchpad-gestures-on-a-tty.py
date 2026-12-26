@@ -144,6 +144,21 @@ def the_screen_changed():
     return machine.execute("cmp -s /tmp/screen.png /tmp/before.png")[0] != 0
 
 
+def a_slow_meta_scroll_keeps_its_zoom():
+    """The desk starts at 1x and stays magnified once the fingers lift."""
+    say("move 1 1")
+    the_screen()
+    say("meta slow scroll")
+    try:
+        retry(lambda _: the_screen_changed(), timeout=dt.timedelta(seconds=30))
+    except Exception:
+        raise AssertionError("a slow Meta+scroll never magnified the desk")
+    machine.wait_until_succeeds("grep -q 'meta slow scroll' /tmp/input.log", timeout=WAIT)
+    # Past Chromium's 200 ms back to 1x.
+    machine.sleep(3)
+    assert the_screen_changed(), "the desk went back to 1x after a slow Meta+scroll"
+
+
 def meta_magnifies_the_desk_instead(gesture, events):
     """Meta+`gesture` over the window magnifies the desk, and the
     window gets none of its `events`."""
@@ -165,6 +180,7 @@ try:
     a_swipe_scrolls_with_fingers_and_stops()
     a_pinch_reaches_the_window()
     the_pointer_hides_while_typing_and_after_a_pause()
+    a_slow_meta_scroll_keeps_its_zoom()
     meta_magnifies_the_desk_instead("pinch", r"pinch_begin\(")
     meta_magnifies_the_desk_instead("scroll", r"\baxis\(")
 except Exception:

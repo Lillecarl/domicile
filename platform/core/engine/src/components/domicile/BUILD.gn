@@ -2720,6 +2720,7 @@ source_set("unit_tests") {
     "browser/web_view_url_unittest.cc",
     "browser/will_navigate_unittest.cc",
     "common/cursor_shape_unittest.cc",
+    "common/desk_scroll_unittest.cc",
     "common/display_transform_unittest.cc",
     "common/edge_swipe_unittest.cc",
     "common/focus_asks_unittest.cc",

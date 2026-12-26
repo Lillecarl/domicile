@@ -1,7 +1,7 @@
 # A mouse to put the pointer over the window, a keyboard, and a multitouch
 # pad libinput takes for a touchpad. The test writes a command per line to
 # `/run/input`: `move DX DY`, `key a`, `key shift`, `swipe`, `pinch`,
-# `meta pinch` or `meta scroll`.
+# `meta pinch`, `meta scroll` or `meta slow scroll`.
 import os
 import time
 
@@ -139,6 +139,16 @@ def scroll():
     ])
 
 
+def slow_scroll():
+    """Side by side, 15 mm apart, 12 mm up, 0.15 mm a frame: each frame
+    alone magnifies the desk by less than the 1.05x under which Chromium
+    animates back to 1x at a pinch's end."""
+    two_fingers([
+        [(1700, 1800 - 6 * step), (2300, 1800 - 6 * step)]
+        for step in range(80)
+    ])
+
+
 def with_meta(gesture):
     """`gesture` with the left Meta key held."""
     keyboard.write(e.EV_KEY, e.KEY_LEFTMETA, 1)
@@ -182,3 +192,6 @@ while True:
                 case ["meta", "scroll"]:
                     with_meta(scroll)
                     log_gesture("meta scroll")
+                case ["meta", "slow", "scroll"]:
+                    with_meta(slow_scroll)
+                    log_gesture("meta slow scroll")

@@ -1363,7 +1363,30 @@ const summarizeWith = (runs: readonly Run[], baseline: Baseline): Row[] =>
         workload: first.workload,
       };
     })
-    .toArray();
+    .toArray()
+    .toSorted(inWorkloadOrder(runs));
+
+/**
+ * Rows by desktop in the order `runs` first names them, and each desktop's
+ * workloads in workloadsOf's order, which adds apps step by step: rest, web,
+ * then chat, then the editor.
+ */
+const inWorkloadOrder = (runs: readonly Run[]) => {
+  const desktops = [...new Set(runs.map((run) => run.desktop))];
+  const rank = (row: { desktop: string; workload: string }) => {
+    const order = workloadsOf(row.desktop);
+    const at = order.indexOf(row.workload);
+    return [desktops.indexOf(row.desktop), at === -1 ? order.length : at];
+  };
+  return (
+    a: { desktop: string; workload: string },
+    b: { desktop: string; workload: string },
+  ): number => {
+    const [desktopA = 0, workloadA = 0] = rank(a);
+    const [desktopB = 0, workloadB = 0] = rank(b);
+    return desktopA - desktopB || workloadA - workloadB;
+  };
+};
 
 /** Whether two runs' ranges share any value: then they don't tell apart. */
 const overlaps = (a: Spread, b: Spread): boolean =>

@@ -79,6 +79,27 @@ describe("parseRun", () => {
 });
 
 describe("summarize", () => {
+  test("keeps desktops as they came and adds apps step by step", () => {
+    const rows = summarize(
+      [
+        ["domicile", "chat-web-and-editor"],
+        ["sway", "web"],
+        ["domicile", "web"],
+        ["sway", "rest"],
+        ["domicile", "rest"],
+        ["domicile", "chat-and-web"],
+      ].map(([desktop = "", workload = ""]) => run(desktop, workload, 4096)),
+    );
+    expect(rows.map((row) => `${row.desktop} ${row.workload}`)).toEqual([
+      "domicile rest",
+      "domicile web",
+      "domicile chat-and-web",
+      "domicile chat-web-and-editor",
+      "sway rest",
+      "sway web",
+    ]);
+  });
+
   test("takes CPU as cores busy over the window", () => {
     const [row] = summarize([run("sway", "rest", 4096)]);
     // 250 of 1000 ticks busy on 4 cores is one core.

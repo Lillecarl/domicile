@@ -113,6 +113,12 @@ struct Session {
     /// Each window's outline, by id, as the agent last read it, to answer
     /// an act with what it changed.
     read: HashMap<String, String>,
+    /// For a window-limited agent, the origin each shared browser window
+    /// showed when the agent first reached it, read live from `list-windows`:
+    /// `Some(origin)` pins the window to that site, `None` marks one that
+    /// showed no `scheme://host` then (an unheld window). Captured once per
+    /// window so the pin can't drift as the agent navigates.
+    sites: HashMap<String, Option<String>>,
 }
 
 impl Session {
@@ -183,6 +189,7 @@ impl<'a> Agent<'a> {
                 titles: HashMap::new(),
                 view: None,
                 read: HashMap::new(),
+                sites: HashMap::new(),
             },
             domicile: Box::new(domicile),
             admit: Box::new(admit),
@@ -367,6 +374,7 @@ fn forget(session: &mut Session) {
     session.view = None;
     session.read.clear();
     session.titles.clear();
+    session.sites.clear();
 }
 
 /// `initialize`'s result: the client's protocol version when this server
@@ -846,6 +854,11 @@ fn guarded(
         if let Err(why) = within(tool, arguments, windows, &name) {
             return alone(said(false, why));
         }
+        if let Err(why) =
+            on_the_shared_site(tool, arguments, windows, &mut session.sites, domicile)?
+        {
+            return alone(said(false, why));
+        }
         for window in windows {
             session
                 .titles
@@ -864,6 +877,13 @@ fn guarded(
         &mut session.titles,
         quiet,
     )?;
+    if answered["isError"] == json!(false) {
+        if let AgentReach::Windows { .. } = &reach {
+            if let Err(why) = still_on_the_shared_site(tool, arguments, &session.sites, domicile)? {
+                answered = said(false, why);
+            }
+        }
+    }
     if answered["isError"] == json!(false) {
         if tool_is_listing_windows(tool) {
             answered = listed_windows(answered, &reach, &mut session.titles);
@@ -995,6 +1015,18 @@ fn batched(
         std::thread::sleep(changes::SETTLE);
     }
     for (window, browser, pressed) in acted {
+        // A browser window a window-limited agent pinned may have left its
+        // site since the step's own check — the act set off a navigation that
+        // the settle above let finish. Withhold the whole consolidated read,
+        // so off-site content can't come back through the batch.
+        if browser {
+            if let Some(pinned) = session.sites.get(&window).cloned().flatten() {
+                if let Err(note) = off_the_shared_site(&window, &pinned, domicile)? {
+                    content.push(json!({"type": "text", "text": format!("In {window}: {note}")}));
+                    continue;
+                }
+            }
+        }
         let mut notes = String::new();
         for view in pressed {
             let place = view.as_ref().map(|view| format!("In view {view}: "));
@@ -1186,6 +1218,139 @@ fn within(
         // The tool says what it lacks.
         None => Ok(()),
     }
+}
+
+/// The origin browser window `id` shows now, read afresh through
+/// `list-windows`, or `None` when it is gone, shows no `scheme://host`, or the
+/// desk's window list can't be read. A window whose origin can't be read is
+/// left unpinned, like a native one — `list-windows` is the desk's own
+/// trusted output, never the agent's, so this can't be used to slip a pin.
+fn window_origin(
+    id: &str,
+    domicile: &mut impl FnMut(&[String]) -> io::Result<Ran>,
+) -> io::Result<Option<String>> {
+    let ran = domicile(&["list-windows".to_string(), "--json".to_string()])?;
+    if !ran.success {
+        return Ok(None);
+    }
+    let Ok(windows) = serde_json::from_str::<Vec<domicile_protocol::ListedWindow>>(&ran.stdout)
+    else {
+        return Ok(None);
+    };
+    Ok(windows
+        .into_iter()
+        .find(|window| window.id == id)
+        .and_then(|window| window.url)
+        .and_then(|url| domicile_protocol::pinned_origin(&url)))
+}
+
+/// Why a browser tool a window-limited agent names can't run, or `Ok` when
+/// it stays on the site the window was shared on. `browser_eval` is a
+/// full-control power: a script could start a cross-site request or
+/// navigation, so it is refused on a shared window. Every other browser tool
+/// pins the window, the first time the agent reaches it, to the origin it
+/// shows then (read live, and remembered in `sites` so it can't drift): the
+/// window may be navigated only within that origin, and read or acted on only
+/// while it is still there — read afresh so a navigation that finished since
+/// is seen. A window that showed no `scheme://host` when first reached (a
+/// native one, or a browser one on `about:blank`) is left unheld.
+fn on_the_shared_site(
+    tool: Tool,
+    arguments: &Map<String, Value>,
+    windows: &[domicile_protocol::AgentWindow],
+    sites: &mut HashMap<String, Option<String>>,
+    domicile: &mut impl FnMut(&[String]) -> io::Result<Ran>,
+) -> io::Result<Result<(), String>> {
+    let Tool::Browser(browser) = tool else {
+        return Ok(Ok(()));
+    };
+    if browser == Browser::Evaluate {
+        return Ok(Err(
+            "browser_eval needs full control, so it can't run on a window you were shared. \
+             Read the window with browser_text, browser_snapshot or browser_find; to run \
+             scripts, ask the user for full control with ask_to_use_desktop."
+                .to_string(),
+        ));
+    }
+    let Some(id) = arguments.get("window").and_then(Value::as_str) else {
+        return Ok(Ok(()));
+    };
+    if !windows.iter().any(|shared| shared.id == id) {
+        return Ok(Ok(()));
+    }
+    if !sites.contains_key(id) {
+        let origin = window_origin(id, domicile)?;
+        sites.insert(id.to_string(), origin);
+    }
+    let Some(pinned) = sites[id].clone() else {
+        return Ok(Ok(()));
+    };
+    if browser == Browser::Navigate {
+        let target = arguments
+            .get("url")
+            .and_then(Value::as_str)
+            .and_then(domicile_protocol::pinned_origin);
+        return Ok(match target.as_deref() {
+            Some(origin) if origin == pinned => Ok(()),
+            _ => Err(went_off_site(id, &pinned)),
+        });
+    }
+    off_the_shared_site(id, &pinned, domicile)
+}
+
+/// Why a read or an act can't run because window `id` left the origin it was
+/// shared on, `pinned`, or `Ok` when it is still there.
+fn off_the_shared_site(
+    id: &str,
+    pinned: &str,
+    domicile: &mut impl FnMut(&[String]) -> io::Result<Ran>,
+) -> io::Result<Result<(), String>> {
+    Ok(match window_origin(id, domicile)?.as_deref() {
+        Some(origin) if origin == pinned => Ok(()),
+        _ => Err(left_the_site(id, pinned)),
+    })
+}
+
+/// Why a browser tool's result is withheld because the window it read or
+/// acted on is no longer on the origin it was pinned to — a navigation that
+/// finished between the check and the result — or `Ok` when it stayed. Reads
+/// the pin captured by [`on_the_shared_site`] earlier in the same call, so an
+/// unheld or never-pinned window passes.
+fn still_on_the_shared_site(
+    tool: Tool,
+    arguments: &Map<String, Value>,
+    sites: &HashMap<String, Option<String>>,
+    domicile: &mut impl FnMut(&[String]) -> io::Result<Ran>,
+) -> io::Result<Result<(), String>> {
+    let Tool::Browser(_) = tool else {
+        return Ok(Ok(()));
+    };
+    let Some(id) = arguments.get("window").and_then(Value::as_str) else {
+        return Ok(Ok(()));
+    };
+    let Some(Some(pinned)) = sites.get(id) else {
+        return Ok(Ok(()));
+    };
+    off_the_shared_site(id, pinned, domicile)
+}
+
+/// Why a window-limited agent can't take a shared window to `pinned`'s
+/// neighbor.
+fn went_off_site(id: &str, pinned: &str) -> String {
+    format!(
+        "The user shared window {id} on {pinned}. A window you were shared stays on the site \
+         they shared it on, so it can't go to another site. Ask the user to share it again \
+         there, or ask for full control with ask_to_use_desktop."
+    )
+}
+
+/// Why a window-limited agent can't use a shared window that left `pinned`.
+fn left_the_site(id: &str, pinned: &str) -> String {
+    format!(
+        "Window {id} is no longer on {pinned}, the site the user shared it on, so you can't use \
+         it there. Ask the user to share it again, or ask for full control with \
+         ask_to_use_desktop."
+    )
 }
 
 /// `list_windows`'s answer with only the windows `reach` reaches, a private

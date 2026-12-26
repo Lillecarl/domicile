@@ -1954,6 +1954,41 @@ pub struct AgentWindow {
     pub app: Option<String>,
 }
 
+/// A browser address's origin — `scheme://host[:port]`, lowercased, with a
+/// default port (`80` for `http`, `443` for `https`) dropped — or `None`
+/// when it names no `scheme://host`, as `about:blank` and `data:` URLs do
+/// not. A window-limited agent is held to the origin its shared window
+/// showed when the agent first reached it, and reaches the window only while
+/// it stays on that origin.
+#[must_use]
+pub fn pinned_origin(url: &str) -> Option<String> {
+    let (scheme, rest) = url.split_once("://")?;
+    let scheme = scheme.to_ascii_lowercase();
+    let authority = rest
+        .split(['/', '?', '#'])
+        .next()
+        .expect("split always yields one part");
+    let host_port = authority.rsplit('@').next().expect("rsplit yields one");
+    if host_port.is_empty() {
+        return None;
+    }
+    let (host, port) = match host_port.rsplit_once(':') {
+        Some((host, port)) if port.chars().all(|digit| digit.is_ascii_digit()) => {
+            (host, Some(port))
+        }
+        _ => (host_port, None),
+    };
+    let host = host.to_ascii_lowercase();
+    let default = matches!(
+        (scheme.as_str(), port),
+        ("http", Some("80")) | ("https", Some("443"))
+    );
+    match port {
+        Some(port) if !default => Some(format!("{scheme}://{host}:{port}")),
+        _ => Some(format!("{scheme}://{host}")),
+    }
+}
+
 /// What an agent may reach.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -4572,6 +4607,58 @@ pub fn wire_schema() -> schemars::Schema {
         "oneOf": [host, chrome],
         "$defs": definitions,
     })
+}
+
+#[cfg(test)]
+mod pinned_origins {
+    use super::pinned_origin;
+
+    #[test]
+    fn keeps_scheme_host_and_a_nondefault_port() {
+        assert_eq!(
+            pinned_origin("https://mail.example.com:8443/inbox?a=1#x").as_deref(),
+            Some("https://mail.example.com:8443")
+        );
+    }
+
+    #[test]
+    fn drops_a_default_port_and_lowercases_scheme_and_host() {
+        assert_eq!(
+            pinned_origin("HTTPS://Example.COM:443/").as_deref(),
+            Some("https://example.com")
+        );
+        assert_eq!(
+            pinned_origin("http://Example.com:80").as_deref(),
+            Some("http://example.com")
+        );
+    }
+
+    #[test]
+    fn a_subdomain_or_scheme_or_port_is_a_different_origin() {
+        let base = pinned_origin("https://example.com/").unwrap();
+        assert_ne!(pinned_origin("https://app.example.com/").unwrap(), base);
+        assert_ne!(pinned_origin("http://example.com/").unwrap(), base);
+        assert_ne!(pinned_origin("https://example.com:8443/").unwrap(), base);
+    }
+
+    #[test]
+    fn strips_userinfo_so_it_cannot_spoof_the_host() {
+        assert_eq!(
+            pinned_origin("https://example.com@evil.test/").as_deref(),
+            Some("https://evil.test")
+        );
+        assert_eq!(
+            pinned_origin("https://example.com.evil.test/").as_deref(),
+            Some("https://example.com.evil.test")
+        );
+    }
+
+    #[test]
+    fn a_url_with_no_scheme_host_has_none() {
+        assert_eq!(pinned_origin("about:blank"), None);
+        assert_eq!(pinned_origin("data:text/html,hi"), None);
+        assert_eq!(pinned_origin("https:///just-a-path"), None);
+    }
 }
 
 #[cfg(test)]

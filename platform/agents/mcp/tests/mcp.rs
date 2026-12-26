@@ -2544,6 +2544,54 @@ fn shared(id: &str, kind: WindowKind, title: &str) -> AgentWindow {
     }
 }
 
+/// A grant of a single shared browser window `w1`. The agent is pinned to
+/// whatever origin `w1` shows when it first reaches it, read live, so the
+/// stub's `list-windows` address decides the pin — not the grant.
+fn one_shared_browser_window() -> AgentReach {
+    AgentReach::Windows {
+        windows: vec![shared("w1", WindowKind::Browser, "Pull requests")],
+    }
+}
+
+/// `list-windows` JSON for the one browser window `w1` at `url`.
+fn one_window_at(url: &str) -> String {
+    format!(
+        "[{{\"id\": \"w1\", \"kind\": \"browser\", \"title\": \"Pull requests\", \"app\": null, \"pid\": null, \"size\": null, \"focused\": false, \"urgent\": false, \"url\": \"{url}\", \"private\": false, \"engine_id\": \"1\", \"views\": []}}]\n"
+    )
+}
+
+/// Stands in for `domicile` on a browser window `w1`: `list-windows` reports
+/// `w1` at `url`, and `agent-pipe` answers each method from `answers`. When
+/// `flip` is `Some((method, moved))`, answering `method` moves `w1` to
+/// `moved` for every later `list-windows` — a page that navigates mid-call.
+fn pinned_page<'a>(
+    url: &'a Cell<&'a str>,
+    answers: &'a [(&'a str, Value)],
+    flip: Option<(&'a str, &'a str)>,
+) -> impl FnMut(&[String]) -> io::Result<Ran> + 'a {
+    move |args| {
+        if args == ["list-windows", "--json"] {
+            return printed(&one_window_at(url.get()));
+        }
+        if args[0] == "focus-window" || args[0] == "hold-window" {
+            return printed("");
+        }
+        let args = for_the_agent(args);
+        assert_eq!(args[..3], ["agent-pipe", "--window", "w1"]);
+        let _params: Value = serde_json::from_str(&args[4]).unwrap();
+        let answer = answers
+            .iter()
+            .find(|(method, _)| *method == args[3])
+            .map_or_else(|| unasked(&args[3]), |(_, answer)| answer.clone());
+        if let Some((method, moved)) = flip {
+            if args[3] == method {
+                url.set(moved);
+            }
+        }
+        printed(&format!("{answer}\n"))
+    }
+}
+
 /// Only the browser window `w1` ("Pull requests") and the native window
 /// `n1` ("Notes").
 fn two_windows() -> AgentReach {
@@ -3173,6 +3221,188 @@ fn with_only_some_windows_a_window_not_shared_is_refused() {
         let text = replies[0]["result"]["content"][0]["text"].as_str().unwrap();
         assert!(text.contains("did not share window"), "{name}: {text}");
     }
+}
+
+/// Running scripts is a full-control power; a shared window can be read but
+/// not scripted, since a script could reach off the site it was shared on.
+#[test]
+fn with_only_some_windows_browser_eval_is_refused() {
+    let replies = served_letting(
+        &[call(
+            "browser_eval",
+            json!({"window": "w1", "expression": "1"}),
+        )],
+        never_run,
+        |_| Ok(reaching(one_shared_browser_window()).0),
+    );
+    assert_eq!(replies[0]["result"]["isError"], true);
+    let text = replies[0]["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(text.contains("full control"), "{text}");
+}
+
+/// A shared window stays on the site it showed when the agent first reached
+/// it: navigating it to another origin is refused, but moving within the
+/// origin is allowed.
+#[test]
+fn a_shared_window_is_navigated_only_within_its_origin() {
+    let url = Cell::new("https://example.com/pulls");
+    let off = served_letting(
+        &[call(
+            "browser_navigate",
+            json!({"window": "w1", "url": "https://other.test/"}),
+        )],
+        pinned_page(&url, &[("Page.navigate", json!({}))], None),
+        |_| Ok(reaching(one_shared_browser_window()).0),
+    );
+    assert_eq!(off[0]["result"]["isError"], true);
+    assert!(
+        off[0]["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("shared it on"),
+        "{off:?}"
+    );
+
+    let url = Cell::new("https://example.com/pulls");
+    let on = served_letting(
+        &[call(
+            "browser_navigate",
+            json!({"window": "w1", "url": "https://example.com/issues"}),
+        )],
+        pinned_page(&url, &[("Page.navigate", json!({}))], None),
+        |_| Ok(reaching(one_shared_browser_window()).0),
+    );
+    assert_eq!(on[0]["result"]["isError"], false, "{on:?}");
+}
+
+/// The pin, taken when the agent first reaches the window, lasts the whole
+/// session: a later call cannot carry the window off that origin.
+#[test]
+fn a_shared_window_stays_pinned_across_calls() {
+    let url = Cell::new("https://example.com/pulls");
+    let tree = json!({"nodes": [
+        {"nodeId": "1", "ignored": false, "role": {"value": "RootWebArea"}, "name": {"value": "Pull requests"}, "childIds": [], "backendDOMNodeId": 1}
+    ]});
+    let replies = served_letting(
+        &[
+            call("browser_snapshot", json!({"window": "w1"})),
+            call(
+                "browser_navigate",
+                json!({"window": "w1", "url": "https://other.test/"}),
+            ),
+        ],
+        pinned_page(&url, &[("Accessibility.getFullAXTree", tree)], None),
+        |_| Ok(reaching(one_shared_browser_window()).0),
+    );
+    assert_eq!(replies[0]["result"]["isError"], false, "{replies:?}");
+    assert_eq!(replies[1]["result"]["isError"], true, "{replies:?}");
+    assert!(
+        replies[1]["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("shared it on"),
+        "{replies:?}"
+    );
+}
+
+/// A read on a shared window still on its site works as before.
+#[test]
+fn a_shared_window_still_on_its_site_is_read() {
+    let url = Cell::new("https://example.com/pulls");
+    let tree = json!({"nodes": [
+        {"nodeId": "1", "ignored": false, "role": {"value": "RootWebArea"}, "name": {"value": "Pull requests"}, "childIds": [], "backendDOMNodeId": 1}
+    ]});
+    let replies = served_letting(
+        &[call("browser_snapshot", json!({"window": "w1"}))],
+        pinned_page(&url, &[("Accessibility.getFullAXTree", tree)], None),
+        |_| Ok(reaching(one_shared_browser_window()).0),
+    );
+    assert_eq!(replies[0]["result"]["isError"], false, "{replies:?}");
+}
+
+/// A navigation that finishes between the site check and the read: the page
+/// is on the site when the read starts and off it when the read returns, so
+/// its contents are withheld.
+#[test]
+fn a_read_whose_page_left_the_site_mid_call_is_withheld() {
+    let url = Cell::new("https://example.com/pulls");
+    let tree = json!({"nodes": [
+        {"nodeId": "1", "ignored": false, "role": {"value": "RootWebArea"}, "name": {"value": "secret"}, "childIds": [], "backendDOMNodeId": 1}
+    ]});
+    let replies = served_letting(
+        &[call("browser_snapshot", json!({"window": "w1"}))],
+        // On the site until the read is answered, off it by the post-check.
+        pinned_page(
+            &url,
+            &[("Accessibility.getFullAXTree", tree)],
+            Some(("Accessibility.getFullAXTree", "https://other.test/")),
+        ),
+        |_| Ok(reaching(one_shared_browser_window()).0),
+    );
+    assert_eq!(replies[0]["result"]["isError"], true, "{replies:?}");
+    let text = replies[0]["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(text.contains("shared it on"), "{text}");
+    assert!(!text.contains("secret"), "the off-site page leaked: {text}");
+}
+
+/// A batch reads each window it acted on once at the end, after the pages
+/// settle. If an act in the batch took a shared window off its site, that
+/// final read is withheld too — off-site content can't come back through the
+/// batch's consolidated read, which the per-step checks don't cover.
+#[test]
+fn a_batch_whose_act_leaves_the_site_withholds_the_final_read() {
+    // `list-windows` shows the pinned site through the step and its own
+    // post-check, then the act's navigation commits (as the batch settles)
+    // and the window reads off-site for the consolidated read.
+    let clicked = Cell::new(false);
+    let lists_after_click = Cell::new(0u32);
+    let tree = json!({"nodes": [
+        {"nodeId": "1", "ignored": false, "role": {"value": "RootWebArea"}, "name": {"value": "secret"}, "childIds": [], "backendDOMNodeId": 1}
+    ]});
+    let replies = served_letting(
+        &[call(
+            "batch",
+            json!({"steps": [
+                {"tool": "browser_click", "arguments": {"window": "w1", "ref": "12"}},
+            ]}),
+        )],
+        |args| {
+            if args == ["list-windows", "--json"] {
+                let off = if clicked.get() {
+                    let seen = lists_after_click.get() + 1;
+                    lists_after_click.set(seen);
+                    seen >= 2
+                } else {
+                    false
+                };
+                let url = if off {
+                    "https://other.test/"
+                } else {
+                    "https://example.com/pulls"
+                };
+                return printed(&one_window_at(url));
+            }
+            if args[0] == "focus-window" || args[0] == "hold-window" {
+                return printed("");
+            }
+            let args = for_the_agent(args);
+            if args[3] == "Input.dispatchMouseEvent" {
+                clicked.set(true);
+            }
+            let answer = match args[3].as_str() {
+                "DOM.getContentQuads" => json!({"quads": [[10, 20, 110, 20, 110, 40, 10, 40]]}),
+                "Domicile.loading" => json!({"loading": false}),
+                "Accessibility.getFullAXTree" => tree.clone(),
+                _ => json!({}),
+            };
+            printed(&format!("{answer}\n"))
+        },
+        |_| Ok(reaching(one_shared_browser_window()).0),
+    );
+    let text = texts(&replies[0]);
+    assert!(text.contains("clicked element 12"), "{text}");
+    assert!(text.contains("shared it on"), "{text}");
+    assert!(!text.contains("secret"), "the off-site page leaked: {text}");
 }
 
 /// A path is a file of the user's, not something in a window they shared.

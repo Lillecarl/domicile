@@ -24,6 +24,7 @@ use crate::shm_upload::{render_modifiers, shm_shape, upload_fourcc, CopyError};
 use crate::single_pixel::SinglePixel;
 use crate::surface_commit::{committed_buffer, CommittedBuffer, Mapping};
 use crate::uploads::{Shape, Stale, UploadId, Uploads};
+use crate::window_geometry::Configured;
 use crate::DomicileCompositor;
 use crate::{advertise_dmabuf, casting, engine_damage, gbm, shm_upload};
 
@@ -223,8 +224,8 @@ impl DomicileCompositor {
     }
 
     /// Show `app_id`'s frame again as `mapping` maps its buffer, at the box
-    /// `at_box` names, for a commit that attached no buffer and answers a
-    /// configure of `configured` size. See [`EngineSession::remap`].
+    /// `at_box` names, for a commit that attached no buffer and answers
+    /// `configured`. See [`EngineSession::remap`].
     ///
     /// Returns the frame the engine will report, or `None` if the engine shows
     /// nothing new.
@@ -232,7 +233,7 @@ impl DomicileCompositor {
         &mut self,
         app_id: &str,
         mapping: &Mapping,
-        configured: Option<(i32, i32)>,
+        configured: Configured,
         at_box: u64,
     ) -> Option<Paced> {
         let session = self.engine.as_mut()?;

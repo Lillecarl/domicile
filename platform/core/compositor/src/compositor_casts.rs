@@ -27,6 +27,7 @@ use crate::client_damage::Region;
 use crate::engine_session::EngineSession;
 use crate::graphics::{Gpu, Graphics};
 use crate::surface_commit::{committed_buffer, Mapping};
+use crate::window_geometry::Configured;
 use crate::{casting, engine};
 use crate::{CalloopData, DomicileCompositor};
 
@@ -218,14 +219,14 @@ impl DomicileCompositor {
     }
 
     /// Tells the casts a surface's last buffer, `size` pixels big, is mapped
-    /// by `mapping` since a commit that attached none and answers a configure
-    /// of `configured` size.
+    /// by `mapping` since a commit that attached none and answers
+    /// `configured`.
     pub fn cast_remapped(
         &mut self,
         app_id: &str,
         size: (u32, u32),
         mapping: &Mapping,
-        configured: Option<(i32, i32)>,
+        configured: Configured,
     ) {
         let renderer = renderer(&mut self.graphics);
         let due = self.casting.remapped(

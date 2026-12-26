@@ -32,6 +32,10 @@ The page and the compositor share only a `viz::SurfaceId`.
 - **The page sees no window pixels.** It lays out an `<app>`, and the
   element's layout box becomes the client's `xdg_toplevel.configure`. A shell
   cannot screenshot a window or draw anything derived from its contents.
+- **A client is configured in whole logical units.** At a fractional scale its
+  buffer can be a pixel larger than the box. The compositor asks for a size
+  that covers the box (`scale.rs`) and crops the extra pixel
+  (`window_geometry.rs`), so the window shows unscaled.
 - **The compositor sees no page layout.** It knows which app a surface belongs
   to, but not where it sits, what covers it, or what CSS applies.
 - **The Wayland connection belongs to the engine.** Shell JavaScript cannot add

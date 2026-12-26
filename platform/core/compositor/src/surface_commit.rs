@@ -60,7 +60,7 @@ use crate::scale::logical_size;
 use crate::single_pixel::SinglePixel;
 use crate::subsurfaces::stacked;
 use crate::viewport::{source_pixels, surface_size, Viewport};
-use crate::window_geometry::window_size;
+use crate::window_geometry::{window_size, Configured};
 use crate::DomicileCompositor;
 
 /// What the compositor needs to know about a client's latest commit: source,
@@ -91,11 +91,11 @@ pub struct Mapping {
 
 impl Mapping {
     /// What the engine samples of a `buffer`-pixel buffer, for a commit that
-    /// answers a configure of `configured` size.
+    /// answers `configured`.
     ///
     /// Measured on the upright buffer, then mapped back into the buffer's own
     /// pixels.
-    pub fn sampled(&self, buffer: (u32, u32), configured: Option<(i32, i32)>) -> Sampled {
+    pub fn sampled(&self, buffer: (u32, u32), configured: Configured) -> Sampled {
         let size = upright_size(buffer, self.buffer_transform);
         let crop = crop_in_buffer(
             crate::window_geometry::crop(
@@ -127,12 +127,9 @@ impl Mapping {
 
 /// What a commit answers. See [`crate::configure_answers`].
 struct Answered {
-    /// The size of the configure, which bounds the crop.
-    configured: Option<(i32, i32)>,
-    /// The engine's box at that size.
+    configured: Configured,
+    /// The engine's box for that configure.
     at_box: u64,
-    /// That box's size in device pixels, if known.
-    box_size: Option<(u32, u32)>,
 }
 
 /// A window's last buffer, for a commit that attaches none.
@@ -462,9 +459,7 @@ impl DomicileCompositor {
 
         let remapped = match (remaps, &committer) {
             (Some(size), Committer::App(app_id)) => {
-                let Answered {
-                    configured, at_box, ..
-                } = self.answered_box(surface, app_id, &role);
+                let Answered { configured, at_box } = self.answered_box(surface, app_id, &role);
                 let remapped = self.remap_frame(app_id, &mapping, configured, at_box);
                 self.cast_remapped(app_id, size, &mapping, configured);
                 remapped
@@ -486,11 +481,7 @@ impl DomicileCompositor {
                 .map(|keyed| started.duration_since(keyed));
             let (engine_holds, shown) = match &committer {
                 Committer::App(app_id) => {
-                    let Answered {
-                        configured,
-                        at_box,
-                        box_size,
-                    } = self.answered_box(surface, app_id, &role);
+                    let Answered { configured, at_box } = self.answered_box(surface, app_id, &role);
                     let sampled = buffer_size.map_or(
                         Sampled {
                             crop: (0, 0, 0, 0),
@@ -510,7 +501,7 @@ impl DomicileCompositor {
                         sampled,
                         pixels_a_point,
                         at_box,
-                        box_size,
+                        box_size: configured.box_size,
                         damage: exact_damage(damage, buffer_transform),
                     };
                     // Before the submit, which numbers this commit's frame.
@@ -647,24 +638,27 @@ impl DomicileCompositor {
                     },
                 );
                 Answered {
-                    configured: toplevel.current_state().size.map(|size| (size.w, size.h)),
+                    configured: Configured {
+                        size: toplevel.current_state().size.map(|size| (size.w, size.h)),
+                        box_size,
+                    },
                     at_box,
-                    box_size,
                 }
             }
             // The positioner's size, which the shell places.
             Role::Popup(popup) => Answered {
-                configured: popup.with_pending_state(|state| {
-                    Some((state.geometry.size.w, state.geometry.size.h))
-                }),
+                configured: Configured {
+                    size: popup.with_pending_state(|state| {
+                        Some((state.geometry.size.w, state.geometry.size.h))
+                    }),
+                    box_size: None,
+                },
                 at_box: NEWEST_BOX,
-                box_size: None,
             },
             // Sized by its own buffer.
             Role::Subsurface | Role::Candidates => Answered {
-                configured: None,
+                configured: Configured::default(),
                 at_box: NEWEST_BOX,
-                box_size: None,
             },
         }
     }
@@ -912,6 +906,7 @@ mod tests {
 
     use super::{answers_keystroke, Committer, Mapping};
     use crate::viewport::Viewport;
+    use crate::window_geometry::Configured;
     #[test]
     fn a_source_only_viewport_is_sampled_unscaled_at_any_buffer_scale() {
         // A 1536-wide buffer cropped to 636 must fill a 636-wide box 1:1.
@@ -924,16 +919,18 @@ mod tests {
             }),
             geometry: None,
         };
+        let configured = Configured {
+            size: Some((636, 754)),
+            box_size: None,
+        };
 
         assert_eq!(
-            mapping(1, (0.0, 0.0))
-                .sampled((1536, 754), Some((636, 754)))
-                .crop,
+            mapping(1, (0.0, 0.0)).sampled((1536, 754), configured).crop,
             (0, 0, 636, 754)
         );
         assert_eq!(
             mapping(2, (8.0, 4.0))
-                .sampled((1536, 1536), Some((636, 754)))
+                .sampled((1536, 1536), configured)
                 .crop,
             (16, 8, 1272, 1508),
             "a source is in logical units, so scale 2 doubles it"

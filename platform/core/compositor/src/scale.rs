@@ -33,14 +33,25 @@ pub fn output_scale(ratio: f64, max: u32) -> i32 {
 /// applies the output scale itself), so the box is divided by `ratio`.
 /// Otherwise the client lays out `ratio` times too much content, too small.
 ///
+/// The nearest size, or one more where a client drawing the nearest at `ratio`
+/// would leave the box a pixel short: `window_geometry::crop` cuts a pixel too
+/// many off, but a missing one would stretch the window and blur it. A client
+/// rounds its buffer, as `wp_fractional_scale_v1` asks.
+///
 /// `ratio` comes from the chrome as JSON and is untrusted: anything not
-/// positive and finite is treated as 1. The result is rounded and at least 1,
-/// because a client configured to zero draws nothing.
+/// positive and finite is treated as 1. The result is at least 1, because a
+/// client configured to zero draws nothing.
 pub fn logical_box(device: (u32, u32), ratio: f64) -> (u32, u32) {
     if !ratio.is_finite() || ratio <= 0.0 {
         return device;
     }
-    let logical = |pixels: u32| ((f64::from(pixels) / ratio).round() as u32).max(1);
+    // Forgives the noise in a ratio the engine sends as a 32-bit float.
+    const NOISE: f64 = 1e-4;
+    let logical = |pixels: u32| {
+        let nearest = (f64::from(pixels) / ratio).round();
+        let covering = ((f64::from(pixels) - 0.5) / ratio - NOISE).ceil();
+        (nearest.max(covering) as u32).max(1)
+    };
     (logical(device.0), logical(device.1))
 }
 
@@ -142,6 +153,25 @@ mod tests {
         // lays out 1.2x too many columns, each 1.2x too small.
         assert_eq!(logical_box((1792, 1826), 1.2), (1493, 1522));
         assert_eq!(logical_box((766, 467), 1.2), (638, 389));
+    }
+
+    /// `wp_fractional_scale_v1`: a buffer is the size times the scale, rounded
+    /// half away from zero.
+    #[test]
+    fn a_client_drawing_the_logical_box_always_covers_the_box() {
+        for ratio in [1.0, 1.1, 1.2, 1.25, 1.4, 1.5, 1.75, 2.0, 2.25, 3.0] {
+            for noise in [0.0, f64::from(ratio as f32) - ratio] {
+                for pixels in 1..4000 {
+                    let (logical, _) = logical_box((pixels, 1), ratio + noise);
+                    let drawn = (f64::from(logical) * ratio).round() as u32;
+                    let over = i64::from(drawn) - i64::from(pixels);
+                    assert!(
+                        (0..ratio.ceil() as i64).contains(&over),
+                        "{pixels} at {ratio}: a client told {logical} draws {drawn}"
+                    );
+                }
+            }
+        }
     }
 
     #[test]

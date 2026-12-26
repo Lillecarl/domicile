@@ -29,7 +29,7 @@ index dd59efd..bc9ef2c 100644
        "//components/headless/console_message_logger",
        "//components/javascript_dialogs",
 diff --git a/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc b/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
-index 08bc90c..9a23393 100644
+index 5353f08..3ee19fb 100644
 --- a/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
 +++ b/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
 @@ -67,6 +67,7 @@
@@ -40,7 +40,7 @@ index 08bc90c..9a23393 100644
  #include "components/find_in_page/find_tab_helper.h"
  #include "components/headless/console_message_logger/headless_console_message_logger.h"
  #include "components/javascript_dialogs/tab_modal_dialog_manager.h"
-@@ -541,6 +542,10 @@ bool BrowserWebContentsDelegate::CanDragEnter(
+@@ -542,6 +543,10 @@ bool BrowserWebContentsDelegate::CanDragEnter(
      return false;
    }
  #endif
@@ -51,6 +51,3 @@ index 08bc90c..9a23393 100644
    return true;
  }
  
--- 
-2.50.1
-

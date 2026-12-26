@@ -33,10 +33,10 @@ one CRTC's window and shown on the rest
  10 files changed, 101 insertions(+), 3 deletions(-)
 
 diff --git a/chrome/browser/ui/views/frame/layout/browser_view_app_layout_impl.cc b/chrome/browser/ui/views/frame/layout/browser_view_app_layout_impl.cc
-index a6efac4..9eb0014 100644
+index 5fd7b73..eb756a3 100644
 --- a/chrome/browser/ui/views/frame/layout/browser_view_app_layout_impl.cc
 +++ b/chrome/browser/ui/views/frame/layout/browser_view_app_layout_impl.cc
-@@ -18,6 +18,7 @@
+@@ -21,6 +21,7 @@
  #include "chrome/browser/ui/views/infobars/infobar_container_view.h"
  #include "chrome/browser/ui/views/web_apps/frame_toolbar/web_app_frame_toolbar_view.h"
  #include "chrome/browser/ui/web_applications/app_browser_controller.h"
@@ -44,7 +44,7 @@ index a6efac4..9eb0014 100644
  #include "ui/gfx/geometry/rect.h"
  #include "ui/gfx/text_constants.h"
  #include "ui/views/controls/label.h"
-@@ -192,6 +193,13 @@ BrowserViewAppLayoutImpl::CalculateProposedLayout(
+@@ -205,6 +206,13 @@ BrowserViewAppLayoutImpl::CalculateProposedLayout(
                                 views().browser_view));
    gfx::Rect contents_bounds = params.visual_client_area;
    contents_bounds.set_height(std::max(contents_bounds.height(), 1));
@@ -59,10 +59,10 @@ index a6efac4..9eb0014 100644
  
    // If certain views were not laid out, make sure they're hidden to avoid
 diff --git a/content/browser/BUILD.gn b/content/browser/BUILD.gn
-index 63aebd9..522b75d 100644
+index 08af16f..e07115d 100644
 --- a/content/browser/BUILD.gn
 +++ b/content/browser/BUILD.gn
-@@ -978,6 +978,8 @@ source_set("browser") {
+@@ -977,6 +977,8 @@ source_set("browser") {
      "dom_storage/dom_storage_context_wrapper.h",
      "dom_storage/session_storage_namespace_handle_impl.cc",
      "dom_storage/session_storage_namespace_handle_impl.h",
@@ -99,7 +99,7 @@ index a36e3dd..21b8c5e 100644
      gfx::NativeView native_view = GetNativeView();
      const auto& display = native_view
 diff --git a/content/public/browser/BUILD.gn b/content/public/browser/BUILD.gn
-index a8d1652..eb100e9 100644
+index b7e7d94..b48ba89 100644
 --- a/content/public/browser/BUILD.gn
 +++ b/content/public/browser/BUILD.gn
 @@ -168,6 +168,7 @@ source_set("browser_sources") {
@@ -279,7 +279,7 @@ index f8ab219..e10c14b 100644
    // not have -- `Clipboard::Create` falls back to `ClipboardNonBacked`, an
    // in-process store nothing outside the browser can reach, so a copy made in
 diff --git a/ui/ozone/public/ozone_platform.h b/ui/ozone/public/ozone_platform.h
-index 895741b..f07dc5b 100644
+index f26e15f..20c9bbf 100644
 --- a/ui/ozone/public/ozone_platform.h
 +++ b/ui/ozone/public/ozone_platform.h
 @@ -382,6 +382,11 @@ class COMPONENT_EXPORT(OZONE) OzonePlatform {

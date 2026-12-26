@@ -24,10 +24,10 @@ job builds it on `crux`. guard-notification-site-icon.sh covers it.
  2 files changed, 102 insertions(+), 11 deletions(-)
 
 diff --git a/chrome/browser/notifications/BUILD.gn b/chrome/browser/notifications/BUILD.gn
-index 190a3c0..e7e60f7 100644
+index d43cbf7..b7325ba 100644
 --- a/chrome/browser/notifications/BUILD.gn
 +++ b/chrome/browser/notifications/BUILD.gn
-@@ -347,6 +347,12 @@ source_set("impl") {
+@@ -346,6 +346,12 @@ source_set("impl") {
          # Domicile's engine fork: which browser window a page's
          # notification came from.
          "//components/domicile:notification_window",
@@ -41,7 +41,7 @@ index 190a3c0..e7e60f7 100644
  
        if (use_glib && use_gio) {
 diff --git a/chrome/browser/notifications/notification_platform_bridge_linux.cc b/chrome/browser/notifications/notification_platform_bridge_linux.cc
-index c61623c..a8f0679 100644
+index 5ef87e2..f1c686e 100644
 --- a/chrome/browser/notifications/notification_platform_bridge_linux.cc
 +++ b/chrome/browser/notifications/notification_platform_bridge_linux.cc
 @@ -45,6 +45,7 @@
@@ -70,7 +70,7 @@ index c61623c..a8f0679 100644
  #include "components/url_formatter/elide_url.h"
  #include "content/public/browser/browser_task_traits.h"
  #include "content/public/browser/browser_thread.h"
-@@ -178,6 +183,10 @@ const int kMaxImageHeight = 100;
+@@ -177,6 +182,10 @@ const int kMaxImageHeight = 100;
  // be rejected by the portal.
  const int kMaxPortalIconSize = 128;
  
@@ -81,7 +81,7 @@ index c61623c..a8f0679 100644
  // Notification on-screen time, in milliseconds.
  const int32_t kExpireTimeout = 25000;
  
-@@ -607,17 +616,41 @@ class NotificationPlatformBridgeLinuxImpl : public NotificationPlatformBridge {
+@@ -606,17 +615,41 @@ class NotificationPlatformBridgeLinuxImpl : public NotificationPlatformBridge {
                profile->GetOriginalProfile()->GetPath());
      }
  
@@ -134,7 +134,7 @@ index c61623c..a8f0679 100644
    }
  
    void Close(Profile* profile, const std::string& notification_id) override {
-@@ -1058,6 +1091,55 @@ class NotificationPlatformBridgeLinuxImpl : public NotificationPlatformBridge {
+@@ -1057,6 +1090,55 @@ class NotificationPlatformBridgeLinuxImpl : public NotificationPlatformBridge {
                            COULD_NOT_CONNECT_TO_SIGNALS));
    }
  
@@ -190,7 +190,7 @@ index c61623c..a8f0679 100644
    void OnFilesWrittenForDisplay(
        NotificationHandler::Type notification_type,
        const std::string& profile_id,
-@@ -2025,6 +2107,9 @@ class NotificationPlatformBridgeLinuxImpl : public NotificationPlatformBridge {
+@@ -2012,6 +2094,9 @@ class NotificationPlatformBridgeLinuxImpl : public NotificationPlatformBridge {
    ScopedGSignal show_banners_signal_;
  #endif
  

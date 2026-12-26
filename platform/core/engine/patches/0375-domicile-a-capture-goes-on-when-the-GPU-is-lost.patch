@@ -15,8 +15,8 @@ once it hears of the fallback, which can be after the capturer asks.
 
 Verified: both files type-check. Not built or run.
 ---
- .../frame_sinks/video_capture/frame_sink_video_capturer_impl.cc  | 7 +++++++
- .../viz/service/main/viz_compositor_thread_runner_impl.cc        | 9 +++++++--
+ .../video_capture/frame_sink_video_capturer_impl.cc      | 7 +++++++
+ .../service/main/viz_compositor_thread_runner_impl.cc    | 9 +++++++--
  2 files changed, 14 insertions(+), 2 deletions(-)
 
 diff --git a/components/viz/service/frame_sinks/video_capture/frame_sink_video_capturer_impl.cc b/components/viz/service/frame_sinks/video_capture/frame_sink_video_capturer_impl.cc

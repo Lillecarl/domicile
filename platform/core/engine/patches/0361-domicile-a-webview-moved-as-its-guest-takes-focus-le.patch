@@ -17,10 +17,10 @@ The page now has no focused frame in that case.
  1 file changed, 6 insertions(+)
 
 diff --git a/third_party/blink/renderer/core/page/focus_controller.cc b/third_party/blink/renderer/core/page/focus_controller.cc
-index 07beaae..f13d50d 100644
+index 6ea6407..92ba8f1 100644
 --- a/third_party/blink/renderer/core/page/focus_controller.cc
 +++ b/third_party/blink/renderer/core/page/focus_controller.cc
-@@ -1932,6 +1932,12 @@ void FocusController::SetFocusedFrame(Frame* frame, bool notify_embedder) {
+@@ -1937,6 +1937,12 @@ void FocusController::SetFocusedFrame(Frame* frame, bool notify_embedder) {
        const bool focused = SetFocusedElement(owner, frame);
        LOG(INFO) << "domicile: focused the <webview> the guest hangs off: "
                  << focused;

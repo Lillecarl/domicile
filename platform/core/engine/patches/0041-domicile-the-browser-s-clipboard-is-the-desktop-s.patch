@@ -144,7 +144,7 @@ index 410ebdc..e44d0c5 100644
    // And after event_factory_ozone_ for the same kind of reason: it observes
    // that event source for as long as it lives. And after modeset_, which it
 diff --git a/ui/ozone/public/ozone_platform.h b/ui/ozone/public/ozone_platform.h
-index 5b80181..2baad4e 100644
+index 57e661e..5302d93 100644
 --- a/ui/ozone/public/ozone_platform.h
 +++ b/ui/ozone/public/ozone_platform.h
 @@ -19,6 +19,7 @@

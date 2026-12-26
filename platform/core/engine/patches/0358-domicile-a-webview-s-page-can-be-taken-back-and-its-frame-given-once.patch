@@ -21,10 +21,10 @@ refused instead, as an attach to a removed frame is.
  5 files changed, 43 insertions(+), 1 deletion(-)
 
 diff --git a/content/browser/renderer_host/render_frame_host_manager.cc b/content/browser/renderer_host/render_frame_host_manager.cc
-index 6e8ebc1..a5c4c68 100644
+index df554c9..37865d1 100644
 --- a/content/browser/renderer_host/render_frame_host_manager.cc
 +++ b/content/browser/renderer_host/render_frame_host_manager.cc
-@@ -3884,8 +3884,14 @@ bool RenderFrameHostManager::InitializeMainRenderFrameForImmediateUse() {
+@@ -3896,8 +3896,14 @@ bool RenderFrameHostManager::InitializeMainRenderFrameForImmediateUse() {
  void RenderFrameHostManager::PrepareForInnerDelegateAttach(
      RenderFrameHost::PrepareForInnerWebContentsAttachCallback callback) {
    CHECK(frame_tree_node_->parent());
@@ -41,10 +41,10 @@ index 6e8ebc1..a5c4c68 100644
  
    // TODO(crbug.com/40249634): Some of these may no longer be necessary
 diff --git a/content/browser/web_contents/web_contents_impl.cc b/content/browser/web_contents/web_contents_impl.cc
-index cd66abd..e63b7ca 100644
+index a637966..ffd847f 100644
 --- a/content/browser/web_contents/web_contents_impl.cc
 +++ b/content/browser/web_contents/web_contents_impl.cc
-@@ -1090,6 +1090,21 @@ bool WebContentsImpl::WebContentsTreeNode::IsUnownedInnerWebContents(
+@@ -1092,6 +1092,21 @@ bool WebContentsImpl::WebContentsTreeNode::IsUnownedInnerWebContents(
    return std::ranges::contains(unowned_inner_web_contents_, inner_web_contents);
  }
  
@@ -66,7 +66,7 @@ index cd66abd..e63b7ca 100644
  void WebContentsImpl::WebContentsTreeNode::DetachUnownedInnerWebContents(
      WebContentsImpl* inner_web_contents) {
    std::erase(unowned_inner_web_contents_, inner_web_contents);
-@@ -3728,6 +3743,12 @@ void WebContentsImpl::DetachUnownedInnerWebContents(
+@@ -3730,6 +3745,12 @@ void WebContentsImpl::DetachUnownedInnerWebContents(
    DetachUnownedInnerWebContents(inner_web_contents);
  }
  
@@ -80,7 +80,7 @@ index cd66abd..e63b7ca 100644
      WebContents* inner_web_contents) {
    CHECK(base::FeatureList::IsEnabled(features::kAttachUnownedInnerWebContents));
 diff --git a/content/browser/web_contents/web_contents_impl.h b/content/browser/web_contents/web_contents_impl.h
-index 4def4da..07c06f2 100644
+index 02dbf99..a2b8da6 100644
 --- a/content/browser/web_contents/web_contents_impl.h
 +++ b/content/browser/web_contents/web_contents_impl.h
 @@ -528,6 +528,9 @@ class CONTENT_EXPORT WebContentsImpl
@@ -105,10 +105,10 @@ index 4def4da..07c06f2 100644
      FrameTreeNodeId outer_contents_frame_tree_node_id() const {
        return outer_contents_frame_tree_node_id_;
 diff --git a/content/public/browser/render_frame_host.h b/content/public/browser/render_frame_host.h
-index f55ee3f..3a92b2d 100644
+index e62e4d5..66eba88 100644
 --- a/content/public/browser/render_frame_host.h
 +++ b/content/public/browser/render_frame_host.h
-@@ -1057,6 +1057,7 @@ class CONTENT_EXPORT RenderFrameHost : public IPC::Listener {
+@@ -1066,6 +1066,7 @@ class CONTENT_EXPORT RenderFrameHost : public IPC::Listener {
    //     remain on the page in response to beforeunload prompt.
    //  2- Preparations happened successfully but the frame was somehow removed (
    //     e.g. parent frame detached).
@@ -117,10 +117,10 @@ index f55ee3f..3a92b2d 100644
        PrepareForInnerWebContentsAttachCallback callback) = 0;
  
 diff --git a/content/public/browser/web_contents.h b/content/public/browser/web_contents.h
-index 8290568..5d18093 100644
+index 2b8a5d5..62c1f83 100644
 --- a/content/public/browser/web_contents.h
 +++ b/content/public/browser/web_contents.h
-@@ -1135,6 +1135,13 @@ class WebContents : public PageNavigator, public base::SupportsUserData {
+@@ -1144,6 +1144,13 @@ class WebContents : public PageNavigator, public base::SupportsUserData {
        base::PassKey<UnownedInnerWebContentsClient>,
        WebContents* inner_web_contents) = 0;
  

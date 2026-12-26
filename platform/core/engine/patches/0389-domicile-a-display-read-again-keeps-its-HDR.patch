@@ -15,9 +15,9 @@ not 0, which the kernel leaves at 0 for a blob property. Both now read the
 connector's value at the time. A tiled display's other connectors are set
 too when the first needs nothing.
 ---
- ui/ozone/platform/drm/gpu/drm_display.cc           | 56 +++++++++++++++-------
- ui/ozone/platform/drm/gpu/drm_display.h            |  9 +++-
- .../platform/drm/gpu/drm_gpu_display_manager.cc    |  6 ++-
+ ui/ozone/platform/drm/gpu/drm_display.cc      | 56 +++++++++++++------
+ ui/ozone/platform/drm/gpu/drm_display.h       |  9 ++-
+ .../drm/gpu/drm_gpu_display_manager.cc        |  6 +-
  3 files changed, 52 insertions(+), 19 deletions(-)
 
 diff --git a/ui/ozone/platform/drm/gpu/drm_display.cc b/ui/ozone/platform/drm/gpu/drm_display.cc

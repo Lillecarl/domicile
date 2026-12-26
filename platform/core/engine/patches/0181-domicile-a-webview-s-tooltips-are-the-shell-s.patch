@@ -57,10 +57,10 @@ index d5ffd0a..75153a0 100644
    // Get the offset for the current touch sequence. e.g. visible top controls or
    // side UI will result in a nonzero offset being added to touch events.
 diff --git a/content/browser/renderer_host/render_widget_host_impl.cc b/content/browser/renderer_host/render_widget_host_impl.cc
-index 9eaad14..657c506 100644
+index 90da1b7..19c6a54 100644
 --- a/content/browser/renderer_host/render_widget_host_impl.cc
 +++ b/content/browser/renderer_host/render_widget_host_impl.cc
-@@ -3421,6 +3421,11 @@ void RenderWidgetHostImpl::UpdateTooltipUnderCursor(
+@@ -3445,6 +3445,11 @@ void RenderWidgetHostImpl::UpdateTooltipUnderCursor(
      return;
    }
  
@@ -73,10 +73,10 @@ index 9eaad14..657c506 100644
        GetWrappedTooltipText(tooltip_text, text_direction_hint));
  }
 diff --git a/content/browser/web_contents/web_contents_impl.cc b/content/browser/web_contents/web_contents_impl.cc
-index ea2efc7..c10fc2b 100644
+index cbdd71a..084037d 100644
 --- a/content/browser/web_contents/web_contents_impl.cc
 +++ b/content/browser/web_contents/web_contents_impl.cc
-@@ -5682,6 +5682,11 @@ bool WebContentsImpl::IsFullscreen() {
+@@ -5691,6 +5691,11 @@ bool WebContentsImpl::IsFullscreen() {
    return delegate_ && delegate_->IsFullscreenForTabOrPending(this);
  }
  
@@ -89,7 +89,7 @@ index ea2efc7..c10fc2b 100644
    if (WasDiscarded()) {
      return false;
 diff --git a/content/browser/web_contents/web_contents_impl.h b/content/browser/web_contents/web_contents_impl.h
-index be72b41..5f79bcf 100644
+index 879fab6..7141a33 100644
 --- a/content/browser/web_contents/web_contents_impl.h
 +++ b/content/browser/web_contents/web_contents_impl.h
 @@ -1180,6 +1180,8 @@ class CONTENT_EXPORT WebContentsImpl
@@ -102,7 +102,7 @@ index be72b41..5f79bcf 100644
    void RenderWidgetWasResized(RenderWidgetHostImpl* render_widget_host,
                                bool width_changed) override;
 diff --git a/content/public/browser/web_contents_delegate.cc b/content/public/browser/web_contents_delegate.cc
-index 9056a5a..0f4b08e 100644
+index 9e05d59..8d09cf2 100644
 --- a/content/public/browser/web_contents_delegate.cc
 +++ b/content/public/browser/web_contents_delegate.cc
 @@ -216,6 +216,12 @@ bool WebContentsDelegate::IsFullscreenForTabOrPending(
@@ -119,7 +119,7 @@ index 9056a5a..0f4b08e 100644
      const WebContents* web_contents) const {
    FullscreenState state;
 diff --git a/content/public/browser/web_contents_delegate.h b/content/public/browser/web_contents_delegate.h
-index 6c080b1..8fb0513 100644
+index 301e304..f86c557 100644
 --- a/content/public/browser/web_contents_delegate.h
 +++ b/content/public/browser/web_contents_delegate.h
 @@ -584,6 +584,13 @@ class CONTENT_EXPORT WebContentsDelegate {

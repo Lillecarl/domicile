@@ -25,10 +25,10 @@ guard-shell-oom-score.sh check it.
  2 files changed, 22 insertions(+)
 
 diff --git a/chrome/browser/ui/BUILD.gn b/chrome/browser/ui/BUILD.gn
-index 15e1f88..2a3fcde 100644
+index 19832df..9a2d622 100644
 --- a/chrome/browser/ui/BUILD.gn
 +++ b/chrome/browser/ui/BUILD.gn
-@@ -2264,6 +2264,8 @@ if (toolkit_views) {
+@@ -2269,6 +2269,8 @@ if (toolkit_views) {
        "//chrome/common",
        # Domicile: the shell's page losing its renderer ends the engine.
        "//components/domicile:shell_death",

@@ -15,10 +15,10 @@ bound to that origin: the requests' own claims no longer count.
  1 file changed, 10 insertions(+), 3 deletions(-)
 
 diff --git a/chrome/browser/chrome_content_browser_client.cc b/chrome/browser/chrome_content_browser_client.cc
-index 32ea2ea..396c436 100644
+index 8a5d2cb..c2cb34a 100644
 --- a/chrome/browser/chrome_content_browser_client.cc
 +++ b/chrome/browser/chrome_content_browser_client.cc
-@@ -7299,9 +7299,16 @@ void ChromeContentBrowserClient::
+@@ -7315,9 +7315,16 @@ void ChromeContentBrowserClient::
    // The navigation twin returns one factory; this fills a map. Same job, two
    // shapes -- and the shapes diverged upstream, which is exactly the kind of
    // thing that makes writing one and forgetting the other easy.

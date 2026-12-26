@@ -16,28 +16,28 @@ DidFocusFrame now has an answer. While one is on its way, whatever focus the
 browser sends was sent before it heard the request, so the renderer drops
 it. The answer comes back behind those messages, and later ones count again.
 ---
- content/browser/renderer_host/render_frame_host_impl.cc   |  5 +++++
- content/browser/renderer_host/render_frame_host_impl.h    |  6 +++++-
- content/browser/renderer_host/render_frame_proxy_host.cc  |  5 +++++
- content/browser/renderer_host/render_frame_proxy_host.h   |  6 +++++-
- third_party/blink/public/mojom/frame/frame.mojom          |  5 ++++-
- third_party/blink/public/mojom/frame/remote_frame.mojom   |  5 ++++-
- third_party/blink/renderer/core/frame/frame.cc            |  7 +++++++
- third_party/blink/renderer/core/frame/local_frame.cc      |  3 ++-
- third_party/blink/renderer/core/frame/remote_frame.cc     |  4 +++-
- third_party/blink/renderer/core/page/focus_controller.cc  | 15 +++++++++++++++
- third_party/blink/renderer/core/page/focus_controller.h   | 12 ++++++++++++
- .../blink/renderer/core/testing/fake_local_frame_host.cc  |  4 +++-
- .../blink/renderer/core/testing/fake_local_frame_host.h   |  2 +-
- .../blink/renderer/core/testing/fake_remote_frame_host.cc |  4 +++-
- .../blink/renderer/core/testing/fake_remote_frame_host.h  |  2 +-
+ .../renderer_host/render_frame_host_impl.cc       |  5 +++++
+ .../renderer_host/render_frame_host_impl.h        |  6 +++++-
+ .../renderer_host/render_frame_proxy_host.cc      |  5 +++++
+ .../renderer_host/render_frame_proxy_host.h       |  6 +++++-
+ third_party/blink/public/mojom/frame/frame.mojom  |  5 ++++-
+ .../blink/public/mojom/frame/remote_frame.mojom   |  5 ++++-
+ third_party/blink/renderer/core/frame/frame.cc    |  7 +++++++
+ .../blink/renderer/core/frame/local_frame.cc      |  3 ++-
+ .../blink/renderer/core/frame/remote_frame.cc     |  4 +++-
+ .../blink/renderer/core/page/focus_controller.cc  | 15 +++++++++++++++
+ .../blink/renderer/core/page/focus_controller.h   | 12 ++++++++++++
+ .../core/testing/fake_local_frame_host.cc         |  4 +++-
+ .../renderer/core/testing/fake_local_frame_host.h |  2 +-
+ .../core/testing/fake_remote_frame_host.cc        |  4 +++-
+ .../core/testing/fake_remote_frame_host.h         |  2 +-
  15 files changed, 75 insertions(+), 10 deletions(-)
 
 diff --git a/content/browser/renderer_host/render_frame_host_impl.cc b/content/browser/renderer_host/render_frame_host_impl.cc
-index cbeebbf..5476f95 100644
+index da76128..4ef01d1 100644
 --- a/content/browser/renderer_host/render_frame_host_impl.cc
 +++ b/content/browser/renderer_host/render_frame_host_impl.cc
-@@ -6739,6 +6739,11 @@ bool RenderFrameHostImpl::VerifyFencedFrameFocusChange(
+@@ -6727,6 +6727,11 @@ bool RenderFrameHostImpl::VerifyFencedFrameFocusChange(
    return false;
  }
  
@@ -50,10 +50,10 @@ index cbeebbf..5476f95 100644
    TRACE_EVENT("navigation", "RenderFrameHostImpl::DidFocusFrame",
                ChromeTrackEvent::kRenderFrameHost, *this,
 diff --git a/content/browser/renderer_host/render_frame_host_impl.h b/content/browser/renderer_host/render_frame_host_impl.h
-index e403ba8..2eb4d2c 100644
+index ac37821..7574de4 100644
 --- a/content/browser/renderer_host/render_frame_host_impl.h
 +++ b/content/browser/renderer_host/render_frame_host_impl.h
-@@ -1364,6 +1364,10 @@ class CONTENT_EXPORT RenderFrameHostImpl
+@@ -1368,6 +1368,10 @@ class CONTENT_EXPORT RenderFrameHostImpl
    // cross-process window.focus() calls.
    void SetFocusedFrame();
  
@@ -64,7 +64,7 @@ index e403ba8..2eb4d2c 100644
    // Continues sequential focus navigation in this frame. |source_proxy|
    // represents the frame that requested a focus change. It must be in the same
    // process as this or |nullptr|.
-@@ -2437,7 +2441,7 @@ class CONTENT_EXPORT RenderFrameHostImpl
+@@ -2442,7 +2446,7 @@ class CONTENT_EXPORT RenderFrameHostImpl
    void SetVirtualKeyboardMode(ui::mojom::VirtualKeyboardMode mode) override;
    void VisibilityChanged(blink::mojom::FrameVisibility) override;
    void DidFailLoadWithError(const GURL& url, int32_t error_code) override;
@@ -74,10 +74,10 @@ index e403ba8..2eb4d2c 100644
    void EnforceInsecureRequestPolicy(
        blink::mojom::InsecureRequestPolicy policy) override;
 diff --git a/content/browser/renderer_host/render_frame_proxy_host.cc b/content/browser/renderer_host/render_frame_proxy_host.cc
-index 7bc4939..ed11ed4 100644
+index 4be6f38..b207b2a 100644
 --- a/content/browser/renderer_host/render_frame_proxy_host.cc
 +++ b/content/browser/renderer_host/render_frame_proxy_host.cc
-@@ -561,6 +561,11 @@ void RenderFrameProxyHost::ChildProcessGone() {
+@@ -563,6 +563,11 @@ void RenderFrameProxyHost::ChildProcessGone() {
    GetAssociatedRemoteFrame()->ChildProcessGone();
  }
  
@@ -90,7 +90,7 @@ index 7bc4939..ed11ed4 100644
    TRACE_EVENT("navigation", "RenderFrameProxyHost::DidFocusFrame",
                ChromeTrackEvent::kFrameTreeNodeInfo, *frame_tree_node_,
 diff --git a/content/browser/renderer_host/render_frame_proxy_host.h b/content/browser/renderer_host/render_frame_proxy_host.h
-index 6b9645d..7ed031d 100644
+index 043879f..9aa41ba 100644
 --- a/content/browser/renderer_host/render_frame_proxy_host.h
 +++ b/content/browser/renderer_host/render_frame_proxy_host.h
 @@ -183,6 +183,10 @@ class CONTENT_EXPORT RenderFrameProxyHost
@@ -114,10 +114,10 @@ index 6b9645d..7ed031d 100644
    void CapturePaintPreviewOfCrossProcessSubframe(
        const gfx::Rect& clip_rect,
 diff --git a/third_party/blink/public/mojom/frame/frame.mojom b/third_party/blink/public/mojom/frame/frame.mojom
-index adf3b56..adca758 100644
+index acb6101..5a546f2 100644
 --- a/third_party/blink/public/mojom/frame/frame.mojom
 +++ b/third_party/blink/public/mojom/frame/frame.mojom
-@@ -370,7 +370,10 @@ interface LocalFrameHost {
+@@ -371,7 +371,10 @@ interface LocalFrameHost {
    DidFailLoadWithError(url.mojom.Url url, int32 error_code);
  
    // Sent by the renderer when the associated frame becomes focused.
@@ -130,10 +130,10 @@ index adf3b56..adca758 100644
    // Called to notify the browser process counterpart of this local frame that
    // |window.focus()| on a page has been invoked in the renderer process.
 diff --git a/third_party/blink/public/mojom/frame/remote_frame.mojom b/third_party/blink/public/mojom/frame/remote_frame.mojom
-index 850cc99..0a2d6d7 100644
+index f118e85..373a8e9 100644
 --- a/third_party/blink/public/mojom/frame/remote_frame.mojom
 +++ b/third_party/blink/public/mojom/frame/remote_frame.mojom
-@@ -214,7 +214,10 @@ interface RemoteFrameHost {
+@@ -201,7 +201,10 @@ interface RemoteFrameHost {
    VisibilityChanged(blink.mojom.FrameVisibility visibility);
  
    // Sent by the renderer when the frame becomes focused.
@@ -146,10 +146,10 @@ index 850cc99..0a2d6d7 100644
    // Use to notify a parent remote frame that a local child frame has finished
    // loading. This will be forwarded to the renderer hosting the parent's local
 diff --git a/third_party/blink/renderer/core/frame/frame.cc b/third_party/blink/renderer/core/frame/frame.cc
-index e95a5a7..86b089b 100644
+index abb6973..fead7ae 100644
 --- a/third_party/blink/renderer/core/frame/frame.cc
 +++ b/third_party/blink/renderer/core/frame/frame.cc
-@@ -590,6 +590,13 @@ void Frame::FocusImpl() {
+@@ -594,6 +594,13 @@ void Frame::FocusImpl() {
    // cross-process frames so |notify_embedder| is false to avoid sending
    // DidFocus updates from FocusController to the browser process,
    // which already knows the latest focused frame.
@@ -164,10 +164,10 @@ index e95a5a7..86b089b 100644
        this, false /* notify_embedder */);
  }
 diff --git a/third_party/blink/renderer/core/frame/local_frame.cc b/third_party/blink/renderer/core/frame/local_frame.cc
-index 6badc41..3b43198 100644
+index 8e479b2..33bf8e4 100644
 --- a/third_party/blink/renderer/core/frame/local_frame.cc
 +++ b/third_party/blink/renderer/core/frame/local_frame.cc
-@@ -1651,7 +1651,8 @@ void LocalFrame::RemovedSuddenTerminationDisablerListener(
+@@ -1652,7 +1652,8 @@ void LocalFrame::RemovedSuddenTerminationDisablerListener(
  }
  
  void LocalFrame::DidFocus() {
@@ -178,7 +178,7 @@ index 6badc41..3b43198 100644
  
  void LocalFrame::DidChangeThemeColor(bool update_theme_color_cache) {
 diff --git a/third_party/blink/renderer/core/frame/remote_frame.cc b/third_party/blink/renderer/core/frame/remote_frame.cc
-index 3db34bf..01f34a9 100644
+index f978bac..f432ef0 100644
 --- a/third_party/blink/renderer/core/frame/remote_frame.cc
 +++ b/third_party/blink/renderer/core/frame/remote_frame.cc
 @@ -64,6 +64,7 @@
@@ -189,7 +189,7 @@ index 3db34bf..01f34a9 100644
  #include "third_party/blink/renderer/core/page/page.h"
  #include "third_party/blink/renderer/core/paint/paint_layer.h"
  #include "third_party/blink/renderer/core/probe/core_probes.h"
-@@ -534,7 +535,8 @@ void RemoteFrame::DidStopLoading() {
+@@ -538,7 +539,8 @@ void RemoteFrame::DidStopLoading() {
  }
  
  void RemoteFrame::DidFocus() {
@@ -200,7 +200,7 @@ index 3db34bf..01f34a9 100644
  
  void RemoteFrame::SetView(RemoteFrameView* view) {
 diff --git a/third_party/blink/renderer/core/page/focus_controller.cc b/third_party/blink/renderer/core/page/focus_controller.cc
-index f13d50d..54c28f2 100644
+index 92ba8f1..2ffb06d 100644
 --- a/third_party/blink/renderer/core/page/focus_controller.cc
 +++ b/third_party/blink/renderer/core/page/focus_controller.cc
 @@ -34,6 +34,7 @@
@@ -222,7 +222,7 @@ index f13d50d..54c28f2 100644
  
  namespace blink {
  
-@@ -2006,6 +2009,18 @@ void FocusController::SetFocusedFrame(Frame* frame, bool notify_embedder) {
+@@ -2011,6 +2014,18 @@ void FocusController::SetFocusedFrame(Frame* frame, bool notify_embedder) {
    NotifyFocusChangedObservers();
  }
  

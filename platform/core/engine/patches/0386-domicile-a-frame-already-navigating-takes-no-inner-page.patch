@@ -9,13 +9,13 @@ after its page could navigate the frame. The attach is then refused, as it
 is when beforeunload stops it, rather than NOTREACHED().
 ---
  content/browser/renderer_host/render_frame_host_manager.cc | 6 +++++-
- 1 file changed, 5 insertions(+), 1 deletions(-)
+ 1 file changed, 5 insertions(+), 1 deletion(-)
 
 diff --git a/content/browser/renderer_host/render_frame_host_manager.cc b/content/browser/renderer_host/render_frame_host_manager.cc
-index a5c4c68..e9d10c3 100644
+index 37865d1..0033051 100644
 --- a/content/browser/renderer_host/render_frame_host_manager.cc
 +++ b/content/browser/renderer_host/render_frame_host_manager.cc
-@@ -6623,7 +6623,11 @@
+@@ -6635,7 +6635,11 @@ void RenderFrameHostManager::CreateNewFrameForInnerDelegateAttachIfNecessary() {
    if (current_frame_host()->HasPendingCommitNavigation() ||
        frame_tree_node_->navigation_request() ||
        speculative_render_frame_host_) {

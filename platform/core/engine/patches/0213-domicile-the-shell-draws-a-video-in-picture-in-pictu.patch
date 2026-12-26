@@ -26,7 +26,7 @@ job builds it on `crux`.
  4 files changed, 30 insertions(+), 10 deletions(-)
 
 diff --git a/chrome/browser/chrome_browser_interface_binders.cc b/chrome/browser/chrome_browser_interface_binders.cc
-index e243695..03cbfe7 100644
+index f67f312..8f5952b 100644
 --- a/chrome/browser/chrome_browser_interface_binders.cc
 +++ b/chrome/browser/chrome_browser_interface_binders.cc
 @@ -10,6 +10,7 @@
@@ -37,7 +37,7 @@ index e243695..03cbfe7 100644
  #include "chrome/browser/domicile/domicile_pointer_warp.h"
  #include "chrome/browser/domicile/domicile_shell_fetch.h"
  #include "chrome/browser/domicile/domicile_tab_helpers.h"
-@@ -760,6 +761,23 @@ void PopulateChromeFrameBinders(
+@@ -743,6 +744,23 @@ void PopulateChromeFrameBinders(
          domicile::BindDownloads(frame, std::move(receiver));
        }));
  
@@ -62,7 +62,7 @@ index e243695..03cbfe7 100644
    //
    // Gated at BIND time like the browser windows, and for their reason: a page
 diff --git a/chrome/browser/chrome_content_browser_client.cc b/chrome/browser/chrome_content_browser_client.cc
-index 1ee1f3b..cb54972 100644
+index f5973db..b67c730 100644
 --- a/chrome/browser/chrome_content_browser_client.cc
 +++ b/chrome/browser/chrome_content_browser_client.cc
 @@ -5,6 +5,7 @@
@@ -73,7 +73,7 @@ index 1ee1f3b..cb54972 100644
  #include "components/domicile/browser/force_dark.h"
  #include "components/domicile/browser/shell_source.h"
  #include "components/domicile/browser/shell_url_loader_factory.h"
-@@ -5321,15 +5322,9 @@ void ChromeContentBrowserClient::OverrideWebPreferences(
+@@ -5331,15 +5332,9 @@ void ChromeContentBrowserClient::OverrideWebPreferences(
        web_prefs->preferred_color_scheme ==
            blink::mojom::PreferredColorScheme::kDark);
  
@@ -92,7 +92,7 @@ index 1ee1f3b..cb54972 100644
    web_prefs->payment_request_enabled = false;
  
    web_prefs->root_scrollbar_theme_color =
-@@ -8080,7 +8075,9 @@ bool ChromeContentBrowserClient::HandleExternalProtocol(
+@@ -8096,7 +8091,9 @@ bool ChromeContentBrowserClient::HandleExternalProtocol(
  std::unique_ptr<content::VideoOverlayWindow>
  ChromeContentBrowserClient::CreateWindowForVideoPictureInPicture(
      content::VideoPictureInPictureWindowController* controller) {
@@ -104,10 +104,10 @@ index 1ee1f3b..cb54972 100644
  
  base::ScopedClosureRunner
 diff --git a/third_party/blink/renderer/bindings/generated_in_modules.gni b/third_party/blink/renderer/bindings/generated_in_modules.gni
-index 3025522..9a33de2 100644
+index dee1cd5..b5acce2 100644
 --- a/third_party/blink/renderer/bindings/generated_in_modules.gni
 +++ b/third_party/blink/renderer/bindings/generated_in_modules.gni
-@@ -1570,6 +1570,8 @@ generated_enumeration_sources_in_modules = [
+@@ -1574,6 +1574,8 @@ generated_enumeration_sources_in_modules = [
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_cursor_shape.h",
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_download_state.cc",
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_download_state.h",
@@ -116,7 +116,7 @@ index 3025522..9a33de2 100644
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_theme.cc",
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_theme.h",
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_tray_action.cc",
-@@ -2369,6 +2371,8 @@ generated_interface_sources_in_modules = [
+@@ -2373,6 +2375,8 @@ generated_interface_sources_in_modules = [
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_download.h",
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_display.cc",
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_display.h",

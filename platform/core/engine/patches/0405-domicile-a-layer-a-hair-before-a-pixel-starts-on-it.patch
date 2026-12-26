@@ -22,7 +22,7 @@ diff --git a/cc/trees/draw_property_utils.cc b/cc/trees/draw_property_utils.cc
 index 2fe5afc..6ae62cf 100644
 --- a/cc/trees/draw_property_utils.cc
 +++ b/cc/trees/draw_property_utils.cc
-@@ -1849,7 +1849,11 @@
+@@ -1849,7 +1849,11 @@ std::optional<gfx::Vector2dF> PixelAlignmentOffset(
      return std::nullopt;
    }
  
@@ -35,5 +35,3 @@ index 2fe5afc..6ae62cf 100644
    gfx::Vector2dF screen_translation = screen_space_transform.To2dTranslation();
    float screen_subpixel_x = subpixel(screen_translation.x());
    float screen_subpixel_y = subpixel(screen_translation.y());
--- 
-2.55.0

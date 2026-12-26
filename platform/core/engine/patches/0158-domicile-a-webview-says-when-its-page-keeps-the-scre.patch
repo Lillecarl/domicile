@@ -15,15 +15,15 @@ element, which reports it as `wakeLock`.
 Verified: not built. This repository cannot build Chromium; the engine
 job builds it on `crux`. guard-webview-wake-lock.sh checks it.
 ---
- .../wake_lock/wake_lock_service_impl.cc       | 120 +++++++++++++++++-
+ .../wake_lock/wake_lock_service_impl.cc       | 121 +++++++++++++++++-
  .../public/browser/web_contents_delegate.h    |   5 +
- 2 files changed, 122 insertions(+), 3 deletions(-)
+ 2 files changed, 122 insertions(+), 4 deletions(-)
 
 diff --git a/content/browser/wake_lock/wake_lock_service_impl.cc b/content/browser/wake_lock/wake_lock_service_impl.cc
-index cdf986a..95fb882 100644
+index 3eb2192..95fb882 100644
 --- a/content/browser/wake_lock/wake_lock_service_impl.cc
 +++ b/content/browser/wake_lock/wake_lock_service_impl.cc
-@@ -4,13 +4,122 @@
+@@ -4,14 +4,122 @@
  
  #include "content/browser/wake_lock/wake_lock_service_impl.h"
  
@@ -34,6 +34,7 @@ index cdf986a..95fb882 100644
 +#include "base/memory/weak_ptr.h"
  #include "content/public/browser/render_frame_host.h"
  #include "content/public/browser/web_contents.h"
+-#include "services/device/public/mojom/wake_lock.mojom-shared.h"
 +#include "content/public/browser/web_contents_delegate.h"
 +#include "content/public/browser/web_contents_user_data.h"
 +#include "mojo/public/cpp/bindings/pending_remote.h"
@@ -146,7 +147,7 @@ index cdf986a..95fb882 100644
  // static
  void WakeLockServiceImpl::Create(
      RenderFrameHost* render_frame_host,
-@@ -39,15 +148,20 @@ void WakeLockServiceImpl::GetWakeLock(
+@@ -40,15 +148,20 @@ void WakeLockServiceImpl::GetWakeLock(
      return;
    }
  
@@ -171,7 +172,7 @@ index cdf986a..95fb882 100644
  
  WakeLockServiceImpl::WakeLockServiceImpl(
 diff --git a/content/public/browser/web_contents_delegate.h b/content/public/browser/web_contents_delegate.h
-index fd94c3c..6c080b1 100644
+index 0f7de26..301e304 100644
 --- a/content/public/browser/web_contents_delegate.h
 +++ b/content/public/browser/web_contents_delegate.h
 @@ -579,6 +579,11 @@ class CONTENT_EXPORT WebContentsDelegate {

@@ -14,7 +14,7 @@ the waits themselves.
  1 file changed, 15 insertions(+), 5 deletions(-)
 
 diff --git a/third_party/blink/renderer/core/frame/remote_frame.cc b/third_party/blink/renderer/core/frame/remote_frame.cc
-index 63de88a..3db34bf 100644
+index f301a87..f978bac 100644
 --- a/third_party/blink/renderer/core/frame/remote_frame.cc
 +++ b/third_party/blink/renderer/core/frame/remote_frame.cc
 @@ -8,6 +8,7 @@
@@ -25,7 +25,7 @@ index 63de88a..3db34bf 100644
  #include "base/no_destructor.h"
  #include "base/timer/elapsed_timer.h"
  #include "base/trace_event/trace_event.h"
-@@ -1138,11 +1139,20 @@ bool RemoteFrame::SynchronizeVisualProperties(
+@@ -1142,11 +1143,20 @@ bool RemoteFrame::SynchronizeVisualProperties(
    // shows at once too. A page paused on a dialog draws nothing until
    // answered, and each wait held the shell for the whole deadline.
    HTMLFrameOwnerElement* owner = DeprecatedLocalOwner();

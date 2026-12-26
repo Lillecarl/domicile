@@ -23,10 +23,10 @@ Not built here; the engine job builds it on crux.
  2 files changed, 43 insertions(+)
 
 diff --git a/chrome/browser/download/BUILD.gn b/chrome/browser/download/BUILD.gn
-index 5c31e28..d7ea2e2 100644
+index 1f4bfe3..c76ee33 100644
 --- a/chrome/browser/download/BUILD.gn
 +++ b/chrome/browser/download/BUILD.gn
-@@ -217,6 +217,7 @@ source_set("impl") {
+@@ -220,6 +220,7 @@ source_set("impl") {
      "//chrome/common:non_code_constants",
      "//components/application_locale_storage",
      "//components/background_fetch",
@@ -35,7 +35,7 @@ index 5c31e28..d7ea2e2 100644
      "//components/download/content/factory",
      "//components/enterprise/common/proto:connectors_proto_gen",
 diff --git a/chrome/browser/download/chrome_download_manager_delegate.cc b/chrome/browser/download/chrome_download_manager_delegate.cc
-index b91ddeb..cf67b27 100644
+index c723e9e..5d828aa 100644
 --- a/chrome/browser/download/chrome_download_manager_delegate.cc
 +++ b/chrome/browser/download/chrome_download_manager_delegate.cc
 @@ -4,6 +4,7 @@

@@ -31,7 +31,7 @@ job builds it on `crux`.
  11 files changed, 69 insertions(+), 4 deletions(-)
 
 diff --git a/third_party/blink/common/input/web_coalesced_input_event_mojom_traits.cc b/third_party/blink/common/input/web_coalesced_input_event_mojom_traits.cc
-index 70feec3..a6080f7 100644
+index f2289dc..1400cae 100644
 --- a/third_party/blink/common/input/web_coalesced_input_event_mojom_traits.cc
 +++ b/third_party/blink/common/input/web_coalesced_input_event_mojom_traits.cc
 @@ -60,8 +60,9 @@ blink::mojom::PointerDataPtr PointerDataFromPointerProperties(
@@ -210,7 +210,7 @@ index 3b24fbe..b4ce177 100644
  
  void PointerEventFactory::SetLastPosition(int pointer_id,
 diff --git a/ui/events/BUILD.gn b/ui/events/BUILD.gn
-index 7fe3be4..4e44626 100644
+index 84f8e5e..a53c10c 100644
 --- a/ui/events/BUILD.gn
 +++ b/ui/events/BUILD.gn
 @@ -278,6 +278,7 @@ component("events") {

@@ -273,7 +273,7 @@ index d6162f4..606af1d 100644
  
   private:
 diff --git a/components/viz/service/display/skia_renderer.cc b/components/viz/service/display/skia_renderer.cc
-index ad12a7f..e217eb8 100644
+index 8b30571..4ac00d2 100644
 --- a/components/viz/service/display/skia_renderer.cc
 +++ b/components/viz/service/display/skia_renderer.cc
 @@ -2123,6 +2123,11 @@ std::optional<const DrawQuad*> SkiaRenderer::CanPassBeDrawnDirectly(
@@ -344,10 +344,10 @@ index 3a4a5b9..1c5e450 100644
          if (aggregated_quad->backdrop_filters.HasFilterOfType(
                  cc::FilterOperation::SHADER)) {
 diff --git a/services/viz/privileged/mojom/compositing/frame_sink_manager.mojom b/services/viz/privileged/mojom/compositing/frame_sink_manager.mojom
-index b6adee1..5e856d3 100644
+index c5285e7..9f64e7f 100644
 --- a/services/viz/privileged/mojom/compositing/frame_sink_manager.mojom
 +++ b/services/viz/privileged/mojom/compositing/frame_sink_manager.mojom
-@@ -298,15 +298,42 @@ interface FrameSinkManager {
+@@ -305,15 +305,42 @@ interface FrameSinkManager {
  // `filter: domicile-shader()` runs. See
  // //components/viz/service/display/domicile/shader_effects.h.
  interface DomicileShaderEffects {
@@ -457,7 +457,7 @@ index cb64375..0587b1b 100644
 +  array<float> shader_arrays;
  };
 diff --git a/third_party/blink/renderer/bindings/generated_in_modules.gni b/third_party/blink/renderer/bindings/generated_in_modules.gni
-index 330e2f9..84a8f1b 100644
+index 996a310..841e431 100644
 --- a/third_party/blink/renderer/bindings/generated_in_modules.gni
 +++ b/third_party/blink/renderer/bindings/generated_in_modules.gni
 @@ -284,6 +284,10 @@ generated_dictionary_sources_in_modules = [
@@ -563,7 +563,7 @@ index 77b9771..ebc1bf2 100644
            break;
          case CSSPropertyID::kBackdropFilter:
 diff --git a/third_party/blink/renderer/core/paint/paint_layer.cc b/third_party/blink/renderer/core/paint/paint_layer.cc
-index 130cd28..504970d 100644
+index e5bb8ed..6082d7d 100644
 --- a/third_party/blink/renderer/core/paint/paint_layer.cc
 +++ b/third_party/blink/renderer/core/paint/paint_layer.cc
 @@ -54,6 +54,7 @@
@@ -574,7 +574,7 @@ index 130cd28..504970d 100644
  #include "third_party/blink/renderer/core/css/properties/longhands.h"
  #include "third_party/blink/renderer/core/css/style_request.h"
  #include "third_party/blink/renderer/core/dom/document.h"
-@@ -2634,6 +2635,8 @@ void PaintLayer::UpdateCompositorFilterOperationsForFilter(
+@@ -2651,6 +2652,8 @@ void PaintLayer::UpdateCompositorFilterOperationsForFilter(
    if (auto* resource_info = ResourceInfo()) {
      resource_info->SetReferenceFilters(std::move(reference_filters));
    }
@@ -583,7 +583,7 @@ index 130cd28..504970d 100644
  }
  
  void PaintLayer::UpdateCompositorFilterOperationsForBackdropFilter(
-@@ -2677,6 +2680,7 @@ void PaintLayer::UpdateCompositorFilterOperationsForBackdropFilter(
+@@ -2694,6 +2697,7 @@ void PaintLayer::UpdateCompositorFilterOperationsForBackdropFilter(
                            style.UsedColorScheme(),
                            GetLayoutObject().IsInCanvasSubtree())
            .BuildFilterOperations(filter_operations, /*contains_backdrop=*/true);

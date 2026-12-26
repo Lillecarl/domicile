@@ -42,5 +42,3 @@ index a2c566f..8206bc9 100644
    // Evict tiles outside the new tiling rect.
    int after_eventually_right = tiling_data_.num_tiles_x() - 1;
    int after_eventually_bottom = tiling_data_.num_tiles_y() - 1;
--- 
-2.55.0

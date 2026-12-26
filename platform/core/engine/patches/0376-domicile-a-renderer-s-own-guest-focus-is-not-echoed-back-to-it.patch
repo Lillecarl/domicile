@@ -27,10 +27,10 @@ still told to every outer renderer.
  4 files changed, 20 insertions(+), 8 deletions(-)
 
 diff --git a/content/browser/renderer_host/frame_tree.cc b/content/browser/renderer_host/frame_tree.cc
-index bcfa2f9..4d0fb4d 100644
+index 5bf892d..58207ad 100644
 --- a/content/browser/renderer_host/frame_tree.cc
 +++ b/content/browser/renderer_host/frame_tree.cc
-@@ -1258,7 +1258,7 @@ base::SafeRef<FrameTree> FrameTree::GetSafeRef() {
+@@ -1260,7 +1260,7 @@ base::SafeRef<FrameTree> FrameTree::GetSafeRef() {
    return weak_ptr_factory_.GetSafeRef();
  }
  
@@ -39,7 +39,7 @@ index bcfa2f9..4d0fb4d 100644
    OPTIONAL_TRACE_EVENT0("content", "FrameTree::FocusOuterFrameTrees");
  
    FrameTree* frame_tree_to_focus = this;
-@@ -1278,7 +1278,9 @@ void FrameTree::FocusOuterFrameTrees() {
+@@ -1280,7 +1280,9 @@ void FrameTree::FocusOuterFrameTrees() {
      // (that renderer was not notified) and drop the event.
      if (auto* proxy_to_outer_delegate = frame_tree_to_focus->root()
                                              ->render_manager()
@@ -51,10 +51,10 @@ index bcfa2f9..4d0fb4d 100644
      }
      frame_tree_to_focus = &outer_node->frame_tree();
 diff --git a/content/browser/renderer_host/frame_tree.h b/content/browser/renderer_host/frame_tree.h
-index 03b9d32..6f8e3c6 100644
+index 437c451..26d06ec 100644
 --- a/content/browser/renderer_host/frame_tree.h
 +++ b/content/browser/renderer_host/frame_tree.h
-@@ -651,7 +651,11 @@ class CONTENT_EXPORT FrameTree {
+@@ -655,7 +655,11 @@ class CONTENT_EXPORT FrameTree {
  
    // Walks up the FrameTree chain and focuses the FrameTreeNode where
    // each inner FrameTree is attached.
@@ -68,10 +68,10 @@ index 03b9d32..6f8e3c6 100644
    // Discards the frame tree. The root frame is transitioned to an empty
    // document in blink and BFCache entries are cleared. The tree is configured
 diff --git a/content/browser/web_contents/web_contents_impl.cc b/content/browser/web_contents/web_contents_impl.cc
-index e63b7ca..c53efb3 100644
+index ffd847f..d65f523 100644
 --- a/content/browser/web_contents/web_contents_impl.cc
 +++ b/content/browser/web_contents/web_contents_impl.cc
-@@ -11716,7 +11716,8 @@ void WebContentsImpl::SetAsFocusedWebContentsIfNecessary() {
+@@ -11711,7 +11711,8 @@ void WebContentsImpl::SetAsFocusedWebContentsIfNecessary() {
    SetFocusedFrameTree(&GetPrimaryFrameTree());
  }
  
@@ -81,7 +81,7 @@ index e63b7ca..c53efb3 100644
    OPTIONAL_TRACE_EVENT0("content", "WebContentsImpl::SetFocusedFrameTree");
    DCHECK(frame_tree_to_focus);
  
-@@ -11732,7 +11733,7 @@ void WebContentsImpl::SetFocusedFrameTree(FrameTree* frame_tree_to_focus) {
+@@ -11727,7 +11728,7 @@ void WebContentsImpl::SetFocusedFrameTree(FrameTree* frame_tree_to_focus) {
    }
  
    if (GetOuterWebContents()) {
@@ -90,7 +90,7 @@ index e63b7ca..c53efb3 100644
      return;
    }
  
-@@ -11763,7 +11764,7 @@ void WebContentsImpl::SetFocusedFrameTree(FrameTree* frame_tree_to_focus) {
+@@ -11758,7 +11759,7 @@ void WebContentsImpl::SetFocusedFrameTree(FrameTree* frame_tree_to_focus) {
      // `frame_tree_to_focus`.
      frame_tree_to_focus->SetFocusedFrame(frame_tree_to_focus->root(), nullptr);
    }
@@ -99,7 +99,7 @@ index e63b7ca..c53efb3 100644
  
    RenderWidgetHostImpl* domicile_widget =
        frame_tree_to_focus->root()->current_frame_host()->GetRenderWidgetHost();
-@@ -11855,7 +11856,7 @@ void WebContentsImpl::SetFocusedFrame(FrameTreeNode* node,
+@@ -11850,7 +11851,7 @@ void WebContentsImpl::SetFocusedFrame(FrameTreeNode* node,
        // inner WebContents, so it must have an outer WebContents. Otherwise, we
        // have an inconsistent state.
        CHECK(GetOuterWebContents());
@@ -109,7 +109,7 @@ index e63b7ca..c53efb3 100644
    } else if ((!GetOuterWebContents() && !surface_embed_connector_) ||
               GetFocusedWebContents() == this) {
 diff --git a/content/browser/web_contents/web_contents_impl.h b/content/browser/web_contents/web_contents_impl.h
-index 07c06f2..72583e6 100644
+index a2b8da6..f8c122b 100644
 --- a/content/browser/web_contents/web_contents_impl.h
 +++ b/content/browser/web_contents/web_contents_impl.h
 @@ -1545,7 +1545,12 @@ class CONTENT_EXPORT WebContentsImpl

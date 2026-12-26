@@ -37,10 +37,10 @@ Claude-Session: https://claude.ai/code/session_011frZauaqzJEB21JbKkZ1iZ
  4 files changed, 40 insertions(+), 4 deletions(-)
 
 diff --git a/components/viz/common/features.cc b/components/viz/common/features.cc
-index 0032ee2..dcbbbcd 100644
+index 76da88f..e0fa8ac 100644
 --- a/components/viz/common/features.cc
 +++ b/components/viz/common/features.cc
-@@ -257,12 +257,11 @@ BASE_FEATURE(kForceMacVSyncTimerForDebugging,
+@@ -256,12 +256,11 @@ BASE_FEATURE(kForceMacVSyncTimerForDebugging,
               base::FEATURE_DISABLED_BY_DEFAULT);
  #endif
  
@@ -57,10 +57,10 @@ index 0032ee2..dcbbbcd 100644
  // if enabled, Any CompositorFrameSink of type video that defines a preferred
  // framerate that is below the display framerate will throttle OnBeginFrame
 diff --git a/third_party/blink/renderer/core/frame/remote_frame.cc b/third_party/blink/renderer/core/frame/remote_frame.cc
-index fbebfe5..f4b8dc5 100644
+index 02bef55..4ebd100 100644
 --- a/third_party/blink/renderer/core/frame/remote_frame.cc
 +++ b/third_party/blink/renderer/core/frame/remote_frame.cc
-@@ -616,6 +616,13 @@ void RemoteFrame::SetInsecureRequestPolicy(
+@@ -620,6 +620,13 @@ void RemoteFrame::SetInsecureRequestPolicy(
  void RemoteFrame::FrameRectsChanged(const gfx::Size& local_frame_size,
                                      const gfx::Rect& rect_in_local_root) {
    pending_visual_properties_.rect_in_local_root = rect_in_local_root;
@@ -75,10 +75,10 @@ index fbebfe5..f4b8dc5 100644
    SynchronizeVisualProperties();
  }
 diff --git a/third_party/blink/renderer/core/frame/remote_frame_view.cc b/third_party/blink/renderer/core/frame/remote_frame_view.cc
-index 3de8088..1ee8e0a 100644
+index 26217c8..65cd096 100644
 --- a/third_party/blink/renderer/core/frame/remote_frame_view.cc
 +++ b/third_party/blink/renderer/core/frame/remote_frame_view.cc
-@@ -292,6 +292,19 @@ void RemoteFrameView::UpdateCompositingRect() {
+@@ -297,6 +297,19 @@ void RemoteFrameView::UpdateCompositingRect() {
    }
  }
  
@@ -98,7 +98,7 @@ index 3de8088..1ee8e0a 100644
  void RemoteFrameView::UpdateCompositingScaleFactor() {
    float previous_scale_factor = compositing_scale_factor_;
  
-@@ -340,6 +353,16 @@ void RemoteFrameView::UpdateCompositingScaleFactor() {
+@@ -345,6 +358,16 @@ void RemoteFrameView::UpdateCompositingScaleFactor() {
        std::clamp(compositing_scale_factor_, kMinCompositingScaleFactor,
                   kMaxCompositingScaleFactor);
  

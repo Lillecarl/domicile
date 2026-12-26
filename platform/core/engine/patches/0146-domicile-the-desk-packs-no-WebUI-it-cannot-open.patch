@@ -64,7 +64,7 @@ index 56f9c3f..1e22af1 100644
  
  #if BUILDFLAG(ENABLE_ON_DEVICE_TRANSLATION) && !BUILDFLAG(IS_CHROMEOS)
 diff --git a/chrome/chrome_paks.gni b/chrome/chrome_paks.gni
-index 07d63cf..8f593b2 100644
+index be5d10c..373dbc8 100644
 --- a/chrome/chrome_paks.gni
 +++ b/chrome/chrome_paks.gni
 @@ -176,14 +176,7 @@ template("chrome_extra_paks") {
@@ -83,7 +83,7 @@ index 07d63cf..8f593b2 100644
      }
  
      # side_panel/shared is not NTP-specific; see chrome/browser/resources.
-@@ -268,31 +261,20 @@ template("chrome_extra_paks") {
+@@ -267,31 +260,20 @@ template("chrome_extra_paks") {
          "$root_gen_dir/chrome/key_value_pair_viewer_shared_resources.pak",
          "$root_gen_dir/chrome/lens_shared_resources.pak",
          "$root_gen_dir/chrome/lens_untrusted_resources.pak",

@@ -22,7 +22,7 @@ window with a client attached.
  2 files changed, 12 insertions(+)
 
 diff --git a/content/browser/devtools/render_frame_devtools_agent_host.cc b/content/browser/devtools/render_frame_devtools_agent_host.cc
-index c936a85..6b3c3df 100644
+index 794d8cb..657b689 100644
 --- a/content/browser/devtools/render_frame_devtools_agent_host.cc
 +++ b/content/browser/devtools/render_frame_devtools_agent_host.cc
 @@ -721,6 +721,17 @@ void RenderFrameDevToolsAgentHost::DidStartNavigation(
@@ -55,6 +55,3 @@ index cd95276..edf4f16 100644
    void RenderFrameHostChanged(RenderFrameHost* old_host,
                                RenderFrameHost* new_host) override;
    void RenderFrameHostStateChanged(
--- 
-2.51.0
-

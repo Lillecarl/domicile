@@ -319,7 +319,7 @@ index 9620d9f..465c59f 100644
  
  const PrioritizedTile& TilingSetRasterQueueRequired::Top() const {
 diff --git a/cc/tiles/tiling_set_raster_queue_required.h b/cc/tiles/tiling_set_raster_queue_required.h
-index e817720..5b41726 100644
+index e817720..3102c4b 100644
 --- a/cc/tiles/tiling_set_raster_queue_required.h
 +++ b/cc/tiles/tiling_set_raster_queue_required.h
 @@ -6,7 +6,9 @@
@@ -355,7 +355,7 @@ index e817720..5b41726 100644
    TilingIterator iterator_;
    RasterTilePriorityQueue::Type type_;
 +  // DOMICILE: those not yet iterated.
-+  std::vector<raw_ptr<PictureLayerTiling, UnprotectedInRelease>>
++  std::vector<raw_ptr<PictureLayerTiling>>
 +      domicile_display_tilings_;
  };
  

@@ -70,7 +70,7 @@ index c5786a0..549a624 100644
    // just ahead of `now`. Ticking now would name that vsync before it happens,
    // a frame time in the future. Wait for it instead.
 diff --git a/components/viz/service/BUILD.gn b/components/viz/service/BUILD.gn
-index d2c153b..013fffa 100644
+index 2c38569..974f854 100644
 --- a/components/viz/service/BUILD.gn
 +++ b/components/viz/service/BUILD.gn
 @@ -297,6 +297,9 @@ viz_component("service") {
@@ -84,10 +84,10 @@ index d2c153b..013fffa 100644
      "//gpu/config",
      "//gpu/ipc/client",
 diff --git a/components/viz/service/frame_sinks/compositor_frame_sink_support.cc b/components/viz/service/frame_sinks/compositor_frame_sink_support.cc
-index d09b071..b781ab7 100644
+index f42f65d..e1dabb6 100644
 --- a/components/viz/service/frame_sinks/compositor_frame_sink_support.cc
 +++ b/components/viz/service/frame_sinks/compositor_frame_sink_support.cc
-@@ -45,6 +45,7 @@
+@@ -47,6 +47,7 @@
  #include "components/viz/common/surfaces/video_capture_target.h"
  #include "components/viz/common/viz_utils.h"
  #include "components/viz/service/display/display.h"
@@ -95,7 +95,7 @@ index d09b071..b781ab7 100644
  #include "components/viz/service/frame_sinks/frame_counter.h"
  #include "components/viz/service/frame_sinks/frame_sink_bundle_impl.h"
  #include "components/viz/service/frame_sinks/frame_sink_manager_impl.h"
-@@ -256,6 +257,15 @@ void CompositorFrameSinkSupport::SetBeginFrameSource(
+@@ -258,6 +259,15 @@ void CompositorFrameSinkSupport::SetBeginFrameSource(
  
    auto* old_source = begin_frame_source_.get();
    begin_frame_source_ = begin_frame_source;
@@ -111,7 +111,7 @@ index d09b071..b781ab7 100644
  
    FrameSinkBundleImpl* bundle = nullptr;
    if (bundle_id_) {
-@@ -644,8 +654,16 @@ void CompositorFrameSinkSupport::SetNeedsBeginFrame(bool needs_begin_frame) {
+@@ -646,8 +656,16 @@ void CompositorFrameSinkSupport::SetNeedsBeginFrame(bool needs_begin_frame) {
    if (needs_begin_frame && !client_needs_begin_frame_) {
      domicile_wanted_since_ = base::TimeTicks::Now();
      domicile_offered_since_sent_ = 0;
@@ -129,7 +129,7 @@ index d09b071..b781ab7 100644
      domicile_starved_timer_.Stop();
      domicile_reported_starved_ = false;
    }
-@@ -653,10 +671,17 @@ void CompositorFrameSinkSupport::SetNeedsBeginFrame(bool needs_begin_frame) {
+@@ -655,10 +673,17 @@ void CompositorFrameSinkSupport::SetNeedsBeginFrame(bool needs_begin_frame) {
    UpdateNeedsBeginFramesInternal();
  }
  
@@ -150,7 +150,7 @@ index d09b071..b781ab7 100644
        base::BindOnce(&CompositorFrameSinkSupport::DomicileCheckStarved,
                       base::Unretained(this)));
  }
-@@ -666,10 +691,10 @@ void CompositorFrameSinkSupport::DomicileCheckStarved() {
+@@ -668,10 +693,10 @@ void CompositorFrameSinkSupport::DomicileCheckStarved() {
      return;
    }
    const base::TimeTicks now = base::TimeTicks::Now();
@@ -165,7 +165,7 @@ index d09b071..b781ab7 100644
      return;
    }
    if (!domicile_reported_starved_) {
-@@ -685,7 +710,8 @@ void CompositorFrameSinkSupport::DomicileCheckStarved() {
+@@ -687,7 +712,8 @@ void CompositorFrameSinkSupport::DomicileCheckStarved() {
                 << (now - domicile_wanted_since_).InSecondsF()
                 << " s and got none for " << (now - since).InSecondsF()
                 << " s: begin frame source "
@@ -175,7 +175,7 @@ index d09b071..b781ab7 100644
                 << (domicile_source_paused_ ? "yes" : "no") << "), observing it "
                 << (added_frame_observer_ ? "yes" : "no") << ", bundled "
                 << (bundle_id_.has_value() ? "yes" : "no")
-@@ -703,7 +729,7 @@ void CompositorFrameSinkSupport::DomicileCheckStarved() {
+@@ -705,7 +731,7 @@ void CompositorFrameSinkSupport::DomicileCheckStarved() {
                 << ", client " << (client_ ? "bound" : "none")
                 << ", last sent " << last_sent << ".";
    }
@@ -184,7 +184,7 @@ index d09b071..b781ab7 100644
  }
  
  void CompositorFrameSinkSupport::SetWantsAnimateOnlyBeginFrames() {
-@@ -1307,6 +1333,13 @@ void CompositorFrameSinkSupport::OnBeginFrame(const BeginFrameArgs& args) {
+@@ -1309,6 +1335,13 @@ void CompositorFrameSinkSupport::OnBeginFrame(const BeginFrameArgs& args) {
        client_->OnBeginFrame(adjusted_args, frame_timing_details_,
                              std::vector<ReturnedResource>());
        frame_timing_details_.clear();
@@ -199,10 +199,10 @@ index d09b071..b781ab7 100644
        domicile_offered_since_sent_ = 0;
        domicile_reported_starved_ = false;
 diff --git a/components/viz/service/frame_sinks/compositor_frame_sink_support.h b/components/viz/service/frame_sinks/compositor_frame_sink_support.h
-index 127402c..4e48b03 100644
+index 15cf7ad..defd99a 100644
 --- a/components/viz/service/frame_sinks/compositor_frame_sink_support.h
 +++ b/components/viz/service/frame_sinks/compositor_frame_sink_support.h
-@@ -320,10 +320,13 @@ class VIZ_SERVICE_EXPORT CompositorFrameSinkSupport
+@@ -327,10 +327,13 @@ class VIZ_SERVICE_EXPORT CompositorFrameSinkSupport
    bool WantsAnimateOnlyBeginFrames() const override;
  
    void UpdateNeedsBeginFramesInternal();
@@ -219,7 +219,7 @@ index 127402c..4e48b03 100644
    void StartObservingBeginFrameSource();
    void StopObservingBeginFrameSource();
  
-@@ -454,6 +457,8 @@ class VIZ_SERVICE_EXPORT CompositorFrameSinkSupport
+@@ -461,6 +464,8 @@ class VIZ_SERVICE_EXPORT CompositorFrameSinkSupport
    // and the page looks frozen. These say why viz sent none.
    base::OneShotTimer domicile_starved_timer_;
    base::TimeTicks domicile_wanted_since_;

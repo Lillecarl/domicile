@@ -45,10 +45,10 @@ index 399a5b4..a41dfc4 100644
    // Get the offset for the current touch sequence. e.g. visible top controls or
    // side UI will result in a nonzero offset being added to touch events.
 diff --git a/content/browser/renderer_host/render_widget_host_impl.cc b/content/browser/renderer_host/render_widget_host_impl.cc
-index c4d7a01..da72c29 100644
+index e7e97a2..ae80845 100644
 --- a/content/browser/renderer_host/render_widget_host_impl.cc
 +++ b/content/browser/renderer_host/render_widget_host_impl.cc
-@@ -2061,6 +2061,8 @@ void RenderWidgetHostImpl::ForwardMouseEventWithLatencyInfo(
+@@ -2085,6 +2085,8 @@ void RenderWidgetHostImpl::ForwardMouseEventWithLatencyInfo(
    // Protect against delegate handling possibly destroying `this`.
    const auto weak_this = weak_factory_.GetWeakPtr();
    // `!IsIgnoringWebInputEvents()` implies `delegate_` is non-null.
@@ -58,10 +58,10 @@ index c4d7a01..da72c29 100644
      return;
    }
 diff --git a/content/browser/web_contents/web_contents_impl.cc b/content/browser/web_contents/web_contents_impl.cc
-index c030795..2ae9626 100644
+index 7d7c5c4..de03216 100644
 --- a/content/browser/web_contents/web_contents_impl.cc
 +++ b/content/browser/web_contents/web_contents_impl.cc
-@@ -5700,6 +5700,12 @@ void WebContentsImpl::DomicileCursorChanged(RenderWidgetHostImpl* widget,
+@@ -5709,6 +5709,12 @@ void WebContentsImpl::DomicileCursorChanged(RenderWidgetHostImpl* widget,
    }
  }
  
@@ -75,7 +75,7 @@ index c030795..2ae9626 100644
    if (WasDiscarded()) {
      return false;
 diff --git a/content/browser/web_contents/web_contents_impl.h b/content/browser/web_contents/web_contents_impl.h
-index 811c7c2..222528d 100644
+index 02190a1..62a3478 100644
 --- a/content/browser/web_contents/web_contents_impl.h
 +++ b/content/browser/web_contents/web_contents_impl.h
 @@ -1187,6 +1187,7 @@ class CONTENT_EXPORT WebContentsImpl
@@ -87,7 +87,7 @@ index 811c7c2..222528d 100644
    void RenderWidgetWasResized(RenderWidgetHostImpl* render_widget_host,
                                bool width_changed) override;
 diff --git a/content/public/browser/web_contents_delegate.h b/content/public/browser/web_contents_delegate.h
-index 085786c..bf408f7 100644
+index 0c700af..7035e33 100644
 --- a/content/public/browser/web_contents_delegate.h
 +++ b/content/public/browser/web_contents_delegate.h
 @@ -607,6 +607,11 @@ class CONTENT_EXPORT WebContentsDelegate {

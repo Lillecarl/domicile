@@ -16,10 +16,10 @@ frame it is embedded in; the registry tells only that page.
  1 file changed, 5 insertions(+), 1 deletion(-)
 
 diff --git a/chrome/browser/chrome_browser_interface_binders.cc b/chrome/browser/chrome_browser_interface_binders.cc
-index 12602d1..97daf23 100644
+index 0e2fe71..a3b52bb 100644
 --- a/chrome/browser/chrome_browser_interface_binders.cc
 +++ b/chrome/browser/chrome_browser_interface_binders.cc
-@@ -640,7 +640,11 @@ void PopulateChromeFrameBinders(
+@@ -623,7 +623,11 @@ void PopulateChromeFrameBinders(
                      base::BindRepeating(
                          &domicile::InstallExtensionsInto,
                          Profile::FromBrowserContext(frame->GetBrowserContext())

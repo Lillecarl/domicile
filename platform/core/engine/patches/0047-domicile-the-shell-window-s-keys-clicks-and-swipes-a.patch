@@ -29,10 +29,10 @@ windows are <webview> guests, whose delegate is WebViewGuest.
  2 files changed, 22 insertions(+), 17 deletions(-)
 
 diff --git a/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc b/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
-index fe25dc7..30d585d 100644
+index 48e8745..8296ba3 100644
 --- a/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
 +++ b/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
-@@ -387,23 +387,29 @@ content::KeyboardEventProcessingResult
+@@ -388,23 +388,29 @@ content::KeyboardEventProcessingResult
  BrowserWebContentsDelegate::PreHandleKeyboardEvent(
      content::WebContents* source,
      const input::NativeWebKeyboardEvent& event) {
@@ -74,7 +74,7 @@ index fe25dc7..30d585d 100644
  }
  
  void BrowserWebContentsDelegate::RequestPointerLock(
-@@ -467,11 +473,8 @@ void BrowserWebContentsDelegate::SetTopControlsGestureScrollInProgress(
+@@ -468,11 +474,8 @@ void BrowserWebContentsDelegate::SetTopControlsGestureScrollInProgress(
  }
  
  bool BrowserWebContentsDelegate::CanOverscrollContent() {
@@ -87,7 +87,7 @@ index fe25dc7..30d585d 100644
  }
  
  bool BrowserWebContentsDelegate::ShouldPreserveAbortedURLs(
-@@ -927,7 +930,7 @@ void BrowserWebContentsDelegate::ContentsMouseEvent(
+@@ -933,7 +936,7 @@ void BrowserWebContentsDelegate::ContentsMouseEvent(
  }
  
  void BrowserWebContentsDelegate::ContentsZoomChange(bool zoom_in) {

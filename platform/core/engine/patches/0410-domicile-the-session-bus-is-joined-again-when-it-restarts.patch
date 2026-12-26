@@ -16,13 +16,13 @@ second tray icon's, move too.
 The system bus still ends the browser: logind's hold on the screens and input
 goes with it.
 ---
- .../dbus/thread_linux/dbus_thread_linux.cc      |   3 +
- .../dbus/thread_linux/dbus_thread_linux.h       |   3 +
- dbus/bus.cc                                     | 176 +++++++++++++++++--
- dbus/bus.h                                      |  60 ++++++-
- dbus/object_proxy.cc                            |  46 ++++-
- dbus/object_proxy.h                             |   4 +
- 6 files changed, 273 insertions(+), 19 deletions(-)
+ .../dbus/thread_linux/dbus_thread_linux.cc    |   3 +
+ .../dbus/thread_linux/dbus_thread_linux.h     |   3 +
+ dbus/bus.cc                                   | 176 ++++++++++++++++--
+ dbus/bus.h                                    |  60 +++++-
+ dbus/object_proxy.cc                          |  40 +++-
+ dbus/object_proxy.h                           |   4 +
+ 6 files changed, 268 insertions(+), 18 deletions(-)
 
 diff --git a/components/dbus/thread_linux/dbus_thread_linux.cc b/components/dbus/thread_linux/dbus_thread_linux.cc
 index 16d6e8d..dcda82e 100644
@@ -453,10 +453,10 @@ index e403bcd..69154c0 100644
  
  }  // namespace dbus
 diff --git a/dbus/object_proxy.cc b/dbus/object_proxy.cc
-index ba54b3d..cbf8bf8 100644
+index 3ddbe43..6521a4a 100644
 --- a/dbus/object_proxy.cc
 +++ b/dbus/object_proxy.cc
-@@ -278,6 +278,7 @@ void ObjectProxy::WaitForServiceToBeAvailable(
+@@ -272,6 +272,7 @@ void ObjectProxy::WaitForServiceToBeAvailable(
  
  void ObjectProxy::Detach() {
    bus_->AssertOnDBusThread();
@@ -464,7 +464,7 @@ index ba54b3d..cbf8bf8 100644
  
    if (bus_->IsConnected())
      bus_->RemoveFilterFunction(&ObjectProxy::HandleMessageThunk, this);
-@@ -296,12 +297,34 @@ void ObjectProxy::Detach() {
+@@ -292,11 +293,33 @@ void ObjectProxy::Detach() {
      base::ScopedBlockingCall scoped_blocking_call(
          FROM_HERE, base::BlockingType::MAY_BLOCK);
  
@@ -472,7 +472,6 @@ index ba54b3d..cbf8bf8 100644
      dbus_pending_call_cancel(pending_call);
      dbus_pending_call_unref(pending_call);
    }
-   pending_calls_.clear();
  }
  
 +void ObjectProxy::OnRejoined() {
@@ -496,10 +495,10 @@ index ba54b3d..cbf8bf8 100644
 +  }
 +}
 +
- void ObjectProxy::StartAsyncMethodCall(int timeout_ms,
-                                        DBusMessage* request_message,
-                                        ReplyCallbackHolder callback_holder) {
-@@ -336,8 +359,9 @@ void ObjectProxy::StartAsyncMethodCall(int timeout_ms,
+ void ObjectProxy::CallMethodInternal(
+     MethodCall* method_call,
+     int timeout_ms,
+@@ -356,8 +379,9 @@ void ObjectProxy::StartAsyncMethodCall(
      return;
    }
  
@@ -507,57 +506,47 @@ index ba54b3d..cbf8bf8 100644
 -      base::OnceCallback<void(DBusPendingCall * pending_call)>;
 +  using PendingCallback = Bus::PendingCallback;
 +  auto* const on_complete = new PendingCallback(base::BindOnce(
-+      &ObjectProxy::OnPendingCallIsComplete, this, std::move(callback_holder)));
++      &ObjectProxy::OnPendingCallIsComplete, this, std::move(callback)));
    // This returns false only when unable to allocate memory.
    const bool success = dbus_pending_call_set_notify(
        dbus_pending_call,
-@@ -345,11 +369,11 @@ void ObjectProxy::StartAsyncMethodCall(int timeout_ms,
+@@ -365,11 +389,11 @@ void ObjectProxy::StartAsyncMethodCall(
          std::move(*static_cast<PendingCallback*>(user_data)).Run(pending_call);
        },
        // PendingCallback instance is owned by libdbus.
 -      new PendingCallback(base::BindOnce(&ObjectProxy::OnPendingCallIsComplete,
--                                         this, std::move(callback_holder))),
+-                                         this, std::move(callback))),
 +      on_complete,
        [](void* user_data) { delete static_cast<PendingCallback*>(user_data); });
    CHECK(success) << "Unable to allocate memory";
    pending_calls_.insert(dbus_pending_call);
 +  bus_->AwaitReply(dbus_pending_call, on_complete);
+ }
  
-   // It's now safe to unref the request message.
-   dbus_message_unref(request_message);
-@@ -361,13 +385,21 @@ void ObjectProxy::OnPendingCallIsComplete(ReplyCallbackHolder callback_holder,
-   base::ScopedBlockingCall scoped_blocking_call(FROM_HERE,
-                                                 base::BlockingType::MAY_BLOCK);
- 
--  DBusMessage* response_message = dbus_pending_call_steal_reply(pending_call);
-+  // Domicile: a call whose connection was lost never completes, and is answered
-+  // as one that couldn't be sent is.
-+  DBusMessage* response_message =
-+      dbus_pending_call_get_completed(pending_call)
-+          ? dbus_pending_call_steal_reply(pending_call)
-+          : nullptr;
- 
-   // Either |response| or |error_response| takes ownership of the
+ void ObjectProxy::OnPendingCallIsComplete(
+@@ -383,8 +407,12 @@ void ObjectProxy::OnPendingCallIsComplete(
    // |response_message|.
    std::unique_ptr<Response> response;
    std::unique_ptr<ErrorResponse> error_response;
--  if (dbus_message_get_type(response_message) == DBUS_MESSAGE_TYPE_ERROR) {
-+  if (!response_message) {
-+    // Neither.
-+  } else if (dbus_message_get_type(response_message) ==
-+             DBUS_MESSAGE_TYPE_ERROR) {
-     error_response = ErrorResponse::FromRawMessage(response_message);
-   } else {
-     response = Response::FromRawMessage(response_message);
-@@ -405,6 +437,7 @@ void ObjectProxy::OnPendingCallIsComplete(ReplyCallbackHolder callback_holder,
- 
-   // Remove the pending call from the set.
++  // Domicile: a call whose connection was lost never completes, and is answered
++  // as one that couldn't be sent is.
+   if (DBusMessage* response_message =
+-          dbus_pending_call_steal_reply(pending_call)) {
++          dbus_pending_call_get_completed(pending_call)
++              ? dbus_pending_call_steal_reply(pending_call)
++              : nullptr) {
+     if (dbus_message_get_type(response_message) == DBUS_MESSAGE_TYPE_ERROR) {
+       error_response = ErrorResponse::FromRawMessage(response_message);
+     } else {
+@@ -395,6 +423,7 @@ void ObjectProxy::OnPendingCallIsComplete(
+   // Remove and unref `pending_call` before invoking `callback` so any
+   // re-entrant `Detach()` cannot cancel/unref this completed call again.
    pending_calls_.erase(pending_call);
 +  bus_->StopAwaitingReply(pending_call);
    dbus_pending_call_unref(pending_call);
- }
  
-@@ -423,6 +456,7 @@ bool ObjectProxy::ConnectToNameOwnerChangedSignal() {
+   std::move(callback).Run(std::move(response), std::move(error_response));
+@@ -479,6 +508,7 @@ bool ObjectProxy::ConnectToNameOwnerChangedSignal() {
      return false;
  
    bus_->AddFilterFunction(&ObjectProxy::HandleMessageThunk, this);
@@ -566,10 +555,10 @@ index ba54b3d..cbf8bf8 100644
    // Add a match_rule listening NameOwnerChanged for the well-known name
    // |service_name_|.
 diff --git a/dbus/object_proxy.h b/dbus/object_proxy.h
-index 52d6958..5cbdf1c 100644
+index 7bfd6cf..90942ae 100644
 --- a/dbus/object_proxy.h
 +++ b/dbus/object_proxy.h
-@@ -203,6 +203,10 @@ class CHROME_DBUS_EXPORT ObjectProxy
+@@ -240,6 +240,10 @@ class CHROME_DBUS_EXPORT ObjectProxy
    // BLOCKING CALL.
    virtual void Detach();
  
@@ -580,5 +569,3 @@ index 52d6958..5cbdf1c 100644
    const ObjectPath& object_path() const { return object_path_; }
  
   protected:
--- 
-2.43.0

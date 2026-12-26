@@ -10,13 +10,13 @@ its frames skip the webRequest proxy, which declarativeNetRequest shares.
 chrome.downloads leaves out its downloads, and those of any <webview> with a
 partition of its own.
 ---
- chrome/browser/chrome_content_browser_client.cc       | 14 +++++++++++---
- chrome/browser/extensions/BUILD.gn                    |  1 +
- .../browser/extensions/api/downloads/downloads_api.cc | 19 ++++++++++++++++++-
+ .../browser/chrome_content_browser_client.cc  | 14 +++++++++++---
+ chrome/browser/extensions/BUILD.gn            |  1 +
+ .../extensions/api/downloads/downloads_api.cc | 19 ++++++++++++++++++-
  3 files changed, 30 insertions(+), 4 deletions(-)
 
 diff --git a/chrome/browser/chrome_content_browser_client.cc b/chrome/browser/chrome_content_browser_client.cc
-index 396c436..7a2256c 100644
+index c2cb34a..2cfc3cb 100644
 --- a/chrome/browser/chrome_content_browser_client.cc
 +++ b/chrome/browser/chrome_content_browser_client.cc
 @@ -10,6 +10,7 @@
@@ -27,7 +27,7 @@ index 396c436..7a2256c 100644
  #include "components/domicile/browser/force_dark.h"
  #include "components/domicile/browser/popup_blocking.h"
  #include "components/domicile/browser/shell_origin.h"
-@@ -7454,7 +7455,9 @@ void ChromeContentBrowserClient::WillCreateURLLoaderFactory(
+@@ -7470,7 +7471,9 @@ void ChromeContentBrowserClient::WillCreateURLLoaderFactory(
  
    // NOTE: Some unit test environments do not initialize
    // BrowserContextKeyedAPI factories for e.g. WebRequest.
@@ -38,7 +38,7 @@ index 396c436..7a2256c 100644
      bool use_proxy_for_web_request =
          web_request_api->MaybeProxyURLLoaderFactory(
              browser_context, frame, render_process_id, type,
-@@ -7624,7 +7627,8 @@ bool ChromeContentBrowserClient::WillInterceptWebSocket(
+@@ -7640,7 +7643,8 @@ bool ChromeContentBrowserClient::WillInterceptWebSocket(
      content::RenderFrameHost* frame,
      content::BrowserContext* browser_context) {
  #if BUILDFLAG(ENABLE_EXTENSIONS_CORE)
@@ -48,7 +48,7 @@ index 396c436..7a2256c 100644
      return false;
    }
    const auto* web_request_api =
-@@ -7706,7 +7710,11 @@ void ChromeContentBrowserClient::WillCreateWebTransport(
+@@ -7722,7 +7726,11 @@ void ChromeContentBrowserClient::WillCreateWebTransport(
            browser_context);
    // NOTE: Some unit test environments do not initialize BrowserContextKeyedAPI
    // factories like WebRequestAPI.
@@ -62,7 +62,7 @@ index 396c436..7a2256c 100644
      return;
    }
 diff --git a/chrome/browser/extensions/BUILD.gn b/chrome/browser/extensions/BUILD.gn
-index 4d7fe83..bcd4d8a 100644
+index 48a91fc..263cd3d 100644
 --- a/chrome/browser/extensions/BUILD.gn
 +++ b/chrome/browser/extensions/BUILD.gn
 @@ -626,6 +626,7 @@ source_set("extensions") {
@@ -120,5 +120,3 @@ index baa0dcc..21136b3 100644
  }
  
  // Set |manager| to the on-record DownloadManager, and |incognito_manager| to
--- 
-2.43.0

@@ -314,6 +314,3 @@ index 9f5a031..7f83a51 100644
           !options.allow_threads_during_sandbox_init);
    if (has_threads && !options.allow_threads_during_sandbox_init) {
      std::string error_message =
--- 
-2.51.0
-

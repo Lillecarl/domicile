@@ -20,10 +20,10 @@ job builds it on `crux`.
  2 files changed, 11 insertions(+), 2 deletions(-)
 
 diff --git a/chrome/browser/performance_manager/BUILD.gn b/chrome/browser/performance_manager/BUILD.gn
-index ed1c81e..e4bbd05 100644
+index 1c4124d..102388c 100644
 --- a/chrome/browser/performance_manager/BUILD.gn
 +++ b/chrome/browser/performance_manager/BUILD.gn
-@@ -173,6 +173,7 @@ source_set("impl") {
+@@ -179,6 +179,7 @@ source_set("impl") {
      "//chrome/browser/ui/browser_window",
      "//chrome/common:buildflags",
      "//chrome/common:chrome_features",

@@ -30,10 +30,10 @@ needs of //ui and //content:
  8 files changed, 93 insertions(+), 25 deletions(-)
 
 diff --git a/content/browser/BUILD.gn b/content/browser/BUILD.gn
-index 7d78f1a..225cf46 100644
+index 30fb760..420f025 100644
 --- a/content/browser/BUILD.gn
 +++ b/content/browser/BUILD.gn
-@@ -980,6 +980,8 @@ source_set("browser") {
+@@ -979,6 +979,8 @@ source_set("browser") {
      "dom_storage/session_storage_namespace_handle_impl.h",
      "domicile/domicile_agent_input.cc",
      "domicile/domicile_agent_input.h",
@@ -315,7 +315,7 @@ index 7b7a2b2..1c214b0 100644
      // Whether this context may use the Files app's `fs/*` DataTransfer custom
      // types: write them, and read all clipboard formats alongside files where
 diff --git a/content/public/browser/BUILD.gn b/content/public/browser/BUILD.gn
-index d02fd70..72c6a89 100644
+index 75a920a..0f915fb 100644
 --- a/content/public/browser/BUILD.gn
 +++ b/content/public/browser/BUILD.gn
 @@ -169,6 +169,7 @@ source_set("browser_sources") {

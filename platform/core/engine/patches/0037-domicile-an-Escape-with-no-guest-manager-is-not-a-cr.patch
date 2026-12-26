@@ -19,11 +19,6 @@ answers null, and this is the one of the class's four methods that does
 not check before dereferencing it. `CancelGuestDialogs` and
 `AreAnyGuestsCurrentlyAudible` both do.
 
-`GetFullPageGuest` is the same omission on the same object, reached from
-`WebContentsImpl::SaveFrameWithHeaders` rather than from a keystroke, so
-it is closed here too rather than left for whoever asks a browser window
-to save a page.
-
 NOTHING IS LOST BY RETURNING EARLY. The loop body this skips rejects a
 pointer-lock request on each guest, and a guest in this fork cannot hold
 one: `WebViewGuest` does not override `RequestPointerLock`, so
@@ -38,16 +33,16 @@ Upstream's bug rather than the fork's, and written to be filed:
 WRITTEN BY HAND, AGAINST THE SERIES RATHER THAN IN A CHECKOUT, but with
 both blobs computed rather than zeroed: no other patch in the series
 touches this file, so its pre-image is the pin's and the post-image is
-the pin's file with these six lines in it.
+the pin's file with these three lines in it.
 ---
- content/browser/browser_plugin/browser_plugin_embedder.cc | 6 ++++++
- 1 file changed, 6 insertions(+)
+ content/browser/browser_plugin/browser_plugin_embedder.cc | 3 +++
+ 1 file changed, 3 insertions(+)
 
 diff --git a/content/browser/browser_plugin/browser_plugin_embedder.cc b/content/browser/browser_plugin/browser_plugin_embedder.cc
-index dba1fc6..bb5a5d2 100644
+index d6dc5b4..fb931b7 100644
 --- a/content/browser/browser_plugin/browser_plugin_embedder.cc
 +++ b/content/browser/browser_plugin/browser_plugin_embedder.cc
-@@ -50,6 +50,9 @@ bool BrowserPluginEmbedder::HandleKeyboardEvent(
+@@ -48,6 +48,9 @@ bool BrowserPluginEmbedder::HandleKeyboardEvent(
      return false;
    }
  
@@ -57,13 +52,3 @@ index dba1fc6..bb5a5d2 100644
    GetBrowserPluginGuestManager()->ForEachGuest(
        web_contents_, [](WebContents* guest) {
          guest->GotResponseToPointerLockRequest(
-@@ -63,6 +66,9 @@ bool BrowserPluginEmbedder::HandleKeyboardEvent(
- }
- 
- BrowserPluginGuest* BrowserPluginEmbedder::GetFullPageGuest() {
-+  if (!GetBrowserPluginGuestManager())
-+    return nullptr;
-+
-   WebContentsImpl* guest_contents = static_cast<WebContentsImpl*>(
-       GetBrowserPluginGuestManager()->GetFullPageGuest(web_contents_));
-   if (!guest_contents)

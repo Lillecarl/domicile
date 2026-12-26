@@ -112,7 +112,7 @@ index 0272b64..6790d8d 100644
  
  }  // namespace viz
 diff --git a/components/viz/service/frame_sinks/compositor_frame_sink_support.cc b/components/viz/service/frame_sinks/compositor_frame_sink_support.cc
-index ec49b97..dbea4b4 100644
+index 48ffed5..2cfbdb6 100644
 --- a/components/viz/service/frame_sinks/compositor_frame_sink_support.cc
 +++ b/components/viz/service/frame_sinks/compositor_frame_sink_support.cc
 @@ -18,6 +18,7 @@
@@ -123,7 +123,7 @@ index ec49b97..dbea4b4 100644
  #include "base/memory/raw_ptr.h"
  #include "base/metrics/histogram_functions.h"
  #include "base/system/sys_info.h"
-@@ -1492,6 +1493,11 @@ bool CompositorFrameSinkSupport::ShouldSendBeginFrame(
+@@ -1494,6 +1495,11 @@ bool CompositorFrameSinkSupport::ShouldSendBeginFrame(
      BeginFrameId frame_id,
      base::TimeTicks frame_time,
      base::TimeDelta vsync_interval) {
@@ -135,7 +135,7 @@ index ec49b97..dbea4b4 100644
    // Don't send the same BeginFrameId to a client twice. This could otherwise
    // happen if the client removes and then immediately re-adds a
    // BeginFrameObserver before the next BeginFrame arrives. See
-@@ -1557,6 +1563,16 @@ bool CompositorFrameSinkSupport::ShouldSendBeginFrame(
+@@ -1560,6 +1566,16 @@ bool CompositorFrameSinkSupport::ShouldSendBeginFrame(
  
    // Stop sending BeginFrames to clients that are totally unresponsive.
    if (begin_frame_tracker_.ShouldStopBeginFrame()) {
@@ -153,10 +153,10 @@ index ec49b97..dbea4b4 100644
    }
  
 diff --git a/components/viz/service/frame_sinks/compositor_frame_sink_support.h b/components/viz/service/frame_sinks/compositor_frame_sink_support.h
-index f143822..c1317e5 100644
+index 8c2a725..dfa4824 100644
 --- a/components/viz/service/frame_sinks/compositor_frame_sink_support.h
 +++ b/components/viz/service/frame_sinks/compositor_frame_sink_support.h
-@@ -443,6 +443,8 @@ class VIZ_SERVICE_EXPORT CompositorFrameSinkSupport
+@@ -450,6 +450,8 @@ class VIZ_SERVICE_EXPORT CompositorFrameSinkSupport
    uint32_t trace_sequence_ = 0;
  
    BeginFrameTracker begin_frame_tracker_;

@@ -227,10 +227,10 @@ index e3dc6dc..572e759 100644
    // And after event_factory_ozone_ for the same kind of reason: it observes
    // that event source for as long as it lives. And after modeset_, which it
 diff --git a/ui/ozone/public/ozone_platform.cc b/ui/ozone/public/ozone_platform.cc
-index 59ce74d..eb4ddb3 100644
+index 7df9182..909b813 100644
 --- a/ui/ozone/public/ozone_platform.cc
 +++ b/ui/ozone/public/ozone_platform.cc
-@@ -130,6 +130,11 @@ PlatformClipboard* OzonePlatform::GetPlatformClipboard() {
+@@ -125,6 +125,11 @@ PlatformClipboard* OzonePlatform::GetPlatformClipboard() {
    return nullptr;
  }
  
@@ -243,7 +243,7 @@ index 59ce74d..eb4ddb3 100644
    return nullptr;
  }
 diff --git a/ui/ozone/public/ozone_platform.h b/ui/ozone/public/ozone_platform.h
-index 08f70b3..9d260db 100644
+index cde9122..7bad119 100644
 --- a/ui/ozone/public/ozone_platform.h
 +++ b/ui/ozone/public/ozone_platform.h
 @@ -414,6 +414,11 @@ class COMPONENT_EXPORT(OZONE) OzonePlatform {

@@ -43,7 +43,7 @@ Edits seven files Chromium owns, five of them Blink's. The design doc's
  7 files changed, 129 insertions(+), 1 deletion(-)
 
 diff --git a/content/browser/BUILD.gn b/content/browser/BUILD.gn
-index c0474aa..63aebd9 100644
+index 8f1f88e..08af16f 100644
 --- a/content/browser/BUILD.gn
 +++ b/content/browser/BUILD.gn
 @@ -163,8 +163,9 @@ source_set("browser") {
@@ -57,7 +57,7 @@ index c0474aa..63aebd9 100644
      "//components/download/public/common:public",
      "//components/embedder_support",
      "//components/embedder_support:user_agent",
-@@ -979,6 +980,8 @@ source_set("browser") {
+@@ -978,6 +979,8 @@ source_set("browser") {
      "dom_storage/session_storage_namespace_handle_impl.h",
      "domicile/domicile_frame_sink_broker.cc",
      "domicile/domicile_frame_sink_broker.h",
@@ -67,7 +67,7 @@ index c0474aa..63aebd9 100644
      "download/download_manager_impl.cc",
      "download/download_manager_impl.h",
 diff --git a/content/browser/renderer_host/render_process_host_impl_receiver_bindings.cc b/content/browser/renderer_host/render_process_host_impl_receiver_bindings.cc
-index c9f7e60..09dae81 100644
+index 57bd3df..ed34ece 100644
 --- a/content/browser/renderer_host/render_process_host_impl_receiver_bindings.cc
 +++ b/content/browser/renderer_host/render_process_host_impl_receiver_bindings.cc
 @@ -16,6 +16,7 @@
@@ -78,7 +78,7 @@ index c9f7e60..09dae81 100644
  #include "content/browser/field_trial_recorder.h"
  #include "content/browser/file_system/file_system_manager_impl.h"
  #include "content/browser/gpu/gpu_data_manager_impl.h"
-@@ -178,6 +179,14 @@ void RenderProcessHostImpl::RegisterMojoInterfaces() {
+@@ -179,6 +180,14 @@ void RenderProcessHostImpl::RegisterMojoInterfaces() {
            &RenderProcessHostImpl::CreateEmbeddedFrameSinkProvider,
            instance_weak_factory_.GetWeakPtr()));
  
@@ -264,10 +264,10 @@ index 30b9f85..9e5ee58 100644
  
  // https://html.spec.whatwg.org/C/#blobcallback
 diff --git a/third_party/blink/renderer/platform/BUILD.gn b/third_party/blink/renderer/platform/BUILD.gn
-index 509d9d5..de04cd8 100644
+index c655097..c0d80ba 100644
 --- a/third_party/blink/renderer/platform/BUILD.gn
 +++ b/third_party/blink/renderer/platform/BUILD.gn
-@@ -310,6 +310,8 @@ group("blink_platform_public_deps") {
+@@ -313,6 +313,8 @@ group("blink_platform_public_deps") {
      "//gpu/command_buffer/common",
      "//gpu/command_buffer/common:gles2_utils",
      "//net",
@@ -276,7 +276,7 @@ index 509d9d5..de04cd8 100644
      "//services/device/public/mojom:generic_sensor_blink",
      "//services/device/public/mojom:mojom_blink",
      "//services/network/public/cpp",
-@@ -1063,6 +1065,8 @@ component("platform") {
+@@ -1066,6 +1068,8 @@ component("platform") {
      "graphics/draw_looper_builder.h",
      "graphics/exported_canvas_resource.cc",
      "graphics/exported_canvas_resource.h",
@@ -286,10 +286,10 @@ index 509d9d5..de04cd8 100644
      "graphics/filters/distant_light_source.h",
      "graphics/filters/fe_blend.cc",
 diff --git a/third_party/blink/renderer/platform/runtime_enabled_features.json5 b/third_party/blink/renderer/platform/runtime_enabled_features.json5
-index 3079b53..3e28e24 100644
+index 90770fa..1fa3c6f 100644
 --- a/third_party/blink/renderer/platform/runtime_enabled_features.json5
 +++ b/third_party/blink/renderer/platform/runtime_enabled_features.json5
-@@ -2951,6 +2951,16 @@
+@@ -2985,6 +2985,16 @@
        name: "DocumentPolicyJSProfilingMode",
        status: "experimental",
      },

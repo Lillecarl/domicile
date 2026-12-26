@@ -210,7 +210,7 @@ index 0d8a21c..a84ee16 100644
      if (window_manager_) {
        window_manager_->set_desk_host(host);
 diff --git a/ui/ozone/public/ozone_platform.h b/ui/ozone/public/ozone_platform.h
-index 4c00b1b..956c0dc 100644
+index 3f3fba6..591699a 100644
 --- a/ui/ozone/public/ozone_platform.h
 +++ b/ui/ozone/public/ozone_platform.h
 @@ -515,6 +515,13 @@ class COMPONENT_EXPORT(OZONE) OzonePlatform {

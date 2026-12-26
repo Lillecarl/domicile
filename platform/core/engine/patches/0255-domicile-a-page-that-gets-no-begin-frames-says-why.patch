@@ -271,7 +271,7 @@ index e35e915..7c85fda 100644
        const {
      return smoothness_priority_expiration_notifier_;
 diff --git a/components/viz/service/frame_sinks/compositor_frame_sink_support.cc b/components/viz/service/frame_sinks/compositor_frame_sink_support.cc
-index dbea4b4..d09b071 100644
+index 2cfbdb6..f42f65d 100644
 --- a/components/viz/service/frame_sinks/compositor_frame_sink_support.cc
 +++ b/components/viz/service/frame_sinks/compositor_frame_sink_support.cc
 @@ -21,6 +21,7 @@
@@ -282,7 +282,7 @@ index dbea4b4..d09b071 100644
  #include "base/system/sys_info.h"
  #include "base/task/common/task_annotator.h"
  #include "base/task/sequenced_task_runner.h"
-@@ -78,9 +79,17 @@ namespace {
+@@ -80,9 +81,17 @@ namespace {
  BASE_FEATURE(kCleanupOrphanedReservedResourceIds,
               base::FEATURE_ENABLED_BY_DEFAULT);
  
@@ -301,7 +301,7 @@ index dbea4b4..d09b071 100644
    return should_send;
  }
  
-@@ -632,10 +641,71 @@ void CompositorFrameSinkSupport::EvictLastActiveSurface() {
+@@ -634,10 +643,71 @@ void CompositorFrameSinkSupport::EvictLastActiveSurface() {
  }
  
  void CompositorFrameSinkSupport::SetNeedsBeginFrame(bool needs_begin_frame) {
@@ -373,7 +373,7 @@ index dbea4b4..d09b071 100644
  void CompositorFrameSinkSupport::SetWantsAnimateOnlyBeginFrames() {
    wants_animate_only_begin_frames_ = true;
  }
-@@ -1201,6 +1271,9 @@ void CompositorFrameSinkSupport::OnBeginFrame(const BeginFrameArgs& args) {
+@@ -1203,6 +1273,9 @@ void CompositorFrameSinkSupport::OnBeginFrame(const BeginFrameArgs& args) {
        ShouldSendBeginFrame(args.frame_id, adjusted_args.frame_time,
                             args.interval) &&
        (client_ || layer_context_);
@@ -383,7 +383,7 @@ index dbea4b4..d09b071 100644
    if (should_send_begin_frame) {
      if (last_activated_surface_id_.is_valid()) {
        surface_manager_->SurfaceDamageExpected(last_activated_surface_id_,
-@@ -1234,6 +1307,9 @@ void CompositorFrameSinkSupport::OnBeginFrame(const BeginFrameArgs& args) {
+@@ -1236,6 +1309,9 @@ void CompositorFrameSinkSupport::OnBeginFrame(const BeginFrameArgs& args) {
        client_->OnBeginFrame(adjusted_args, frame_timing_details_,
                              std::vector<ReturnedResource>());
        frame_timing_details_.clear();
@@ -393,7 +393,7 @@ index dbea4b4..d09b071 100644
      }
  
      begin_frame_tracker_.SentBeginFrame(adjusted_args);
-@@ -1257,6 +1333,7 @@ const BeginFrameArgs& CompositorFrameSinkSupport::LastUsedBeginFrameArgs()
+@@ -1259,6 +1335,7 @@ const BeginFrameArgs& CompositorFrameSinkSupport::LastUsedBeginFrameArgs()
  }
  
  void CompositorFrameSinkSupport::OnBeginFrameSourcePausedChanged(bool paused) {
@@ -402,7 +402,7 @@ index dbea4b4..d09b071 100644
      client_->OnBeginFramePausedChanged(paused);
    }
 diff --git a/components/viz/service/frame_sinks/compositor_frame_sink_support.h b/components/viz/service/frame_sinks/compositor_frame_sink_support.h
-index c1317e5..127402c 100644
+index dfa4824..15cf7ad 100644
 --- a/components/viz/service/frame_sinks/compositor_frame_sink_support.h
 +++ b/components/viz/service/frame_sinks/compositor_frame_sink_support.h
 @@ -18,6 +18,7 @@
@@ -413,7 +413,7 @@ index c1317e5..127402c 100644
  #include "components/viz/common/frame_sinks/begin_frame_source.h"
  #include "components/viz/common/frame_timing_details_map.h"
  #include "components/viz/common/quads/compositor_frame.h"
-@@ -319,6 +320,10 @@ class VIZ_SERVICE_EXPORT CompositorFrameSinkSupport
+@@ -326,6 +327,10 @@ class VIZ_SERVICE_EXPORT CompositorFrameSinkSupport
    bool WantsAnimateOnlyBeginFrames() const override;
  
    void UpdateNeedsBeginFramesInternal();
@@ -424,7 +424,7 @@ index c1317e5..127402c 100644
    void StartObservingBeginFrameSource();
    void StopObservingBeginFrameSource();
  
-@@ -445,6 +450,15 @@ class VIZ_SERVICE_EXPORT CompositorFrameSinkSupport
+@@ -452,6 +457,15 @@ class VIZ_SERVICE_EXPORT CompositorFrameSinkSupport
    BeginFrameTracker begin_frame_tracker_;
    // Domicile: whether the current stop for an unresponsive client is logged.
    bool domicile_reported_stop_ = false;

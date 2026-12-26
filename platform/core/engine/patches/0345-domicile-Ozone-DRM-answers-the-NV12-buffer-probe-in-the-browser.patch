@@ -39,10 +39,10 @@ boundaries, as the Surface Pro 3 this was found on does.
  7 files changed, 107 insertions(+)
 
 diff --git a/components/viz/service/gl/gpu_service_impl.cc b/components/viz/service/gl/gpu_service_impl.cc
-index 0c84cb6..cc99054 100644
+index 132913d..aec99ed 100644
 --- a/components/viz/service/gl/gpu_service_impl.cc
 +++ b/components/viz/service/gl/gpu_service_impl.cc
-@@ -1355,6 +1355,14 @@ bool GpuServiceImpl::IsGMBNV12Supported() {
+@@ -1379,6 +1379,14 @@ bool GpuServiceImpl::IsGMBNV12Supported() {
    // Determine whether it's possible to create an NV12 NativePixmap with
    // GPU_READ_CPU_READ_WRITE usage (the relevant usage for the clients of this
    // method).
@@ -226,7 +226,7 @@ index 4dc5c40..dfb0499 100644
      // Ozone drm can operate in two modes configured at runtime.
      //   1. single-process mode where host and viz components
 diff --git a/ui/ozone/public/ozone_platform.cc b/ui/ozone/public/ozone_platform.cc
-index 2679e9d..72944a3 100644
+index 5e8aad3..cf3101b 100644
 --- a/ui/ozone/public/ozone_platform.cc
 +++ b/ui/ozone/public/ozone_platform.cc
 @@ -5,6 +5,7 @@
@@ -237,7 +237,7 @@ index 2679e9d..72944a3 100644
  #include <utility>
  
  #include "base/check_op.h"
-@@ -192,6 +193,11 @@ bool OzonePlatform::IsNativePixmapConfigSupported(
+@@ -187,6 +188,11 @@ bool OzonePlatform::IsNativePixmapConfigSupported(
    return false;
  }
  
@@ -250,7 +250,7 @@ index 2679e9d..72944a3 100644
    return GetPlatformProperties().custom_frame_pref_default;
  }
 diff --git a/ui/ozone/public/ozone_platform.h b/ui/ozone/public/ozone_platform.h
-index a14143d..783eceb 100644
+index 8137801..c15a2b7 100644
 --- a/ui/ozone/public/ozone_platform.h
 +++ b/ui/ozone/public/ozone_platform.h
 @@ -333,6 +333,12 @@ class COMPONENT_EXPORT(OZONE) OzonePlatform {

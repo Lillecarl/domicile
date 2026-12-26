@@ -21,7 +21,7 @@ VLOG patterns, leaking the old ones as `--vmodule` does in tests.
  9 files changed, 38 insertions(+)
 
 diff --git a/base/logging.cc b/base/logging.cc
-index 0b7a6bb..1ad376a 100644
+index dd3c5b1..f2bffa9 100644
 --- a/base/logging.cc
 +++ b/base/logging.cc
 @@ -530,6 +530,15 @@ int GetMinLogLevel() {
@@ -56,10 +56,10 @@ index cef71db..71be43b 100644
  BASE_EXPORT bool ShouldCreateLogMessage(int severity);
  
 diff --git a/content/browser/BUILD.gn b/content/browser/BUILD.gn
-index 522b75d..8f30563 100644
+index e07115d..8a46e38 100644
 --- a/content/browser/BUILD.gn
 +++ b/content/browser/BUILD.gn
-@@ -982,6 +982,8 @@ source_set("browser") {
+@@ -981,6 +981,8 @@ source_set("browser") {
      "domicile/domicile_desk.h",
      "domicile/domicile_frame_sink_broker.cc",
      "domicile/domicile_frame_sink_broker.h",
@@ -89,7 +89,7 @@ index dd5da3d..3290ff2 100644
        mojo_invitation_->AttachMessagePipe(
            kChildProcessHostRemoteAttachmentName)));
 diff --git a/content/browser/renderer_host/render_process_host_impl.cc b/content/browser/renderer_host/render_process_host_impl.cc
-index abb3727..96630f8 100644
+index dc57469..4e7fbd1 100644
 --- a/content/browser/renderer_host/render_process_host_impl.cc
 +++ b/content/browser/renderer_host/render_process_host_impl.cc
 @@ -112,6 +112,7 @@
@@ -100,7 +100,7 @@ index abb3727..96630f8 100644
  #include "content/browser/field_trial_recorder.h"
  #include "content/browser/field_trial_synchronizer.h"
  #include "content/browser/file_system/file_system_manager_impl.h"
-@@ -2326,6 +2327,7 @@ void RenderProcessHostImpl::InitializeChannelProxy() {
+@@ -2331,6 +2332,7 @@ void RenderProcessHostImpl::InitializeChannelProxy() {
        mojo_invitation_.AttachMessagePipe(kChildProcessReceiverAttachmentName),
        /*version=*/0);
    child_process_.Bind(std::move(child_pending_remote));
@@ -108,7 +108,7 @@ index abb3727..96630f8 100644
  
    // We'll bind this receiver to |io_thread_host_impl_| when it is created.
    child_host_pending_receiver_ = mojo::PendingReceiver<mojom::ChildProcessHost>(
-@@ -2684,6 +2686,11 @@ void RenderProcessHostImpl::SetBatterySaverMode(
+@@ -2689,6 +2691,11 @@ void RenderProcessHostImpl::SetBatterySaverMode(
    child_process_->SetBatterySaverMode(battery_saver_mode_enabled);
  }
  
@@ -121,7 +121,7 @@ index abb3727..96630f8 100644
  void RenderProcessHostImpl::CreateOOPVideoDecoder(
      mojo::PendingReceiver<media::mojom::VideoDecoder> receiver) {
 diff --git a/content/browser/renderer_host/render_process_host_impl.h b/content/browser/renderer_host/render_process_host_impl.h
-index e66761b..5c829c4 100644
+index 799c46f..b802744 100644
 --- a/content/browser/renderer_host/render_process_host_impl.h
 +++ b/content/browser/renderer_host/render_process_host_impl.h
 @@ -385,6 +385,8 @@ class CONTENT_EXPORT RenderProcessHostImpl
@@ -165,7 +165,7 @@ index 049049b..cf7a623 100644
 +  SetLogLevels(int32 min_level, string vmodule);
  };
 diff --git a/content/public/browser/BUILD.gn b/content/public/browser/BUILD.gn
-index eb100e9..947e5c6 100644
+index b48ba89..7c028f9 100644
 --- a/content/public/browser/BUILD.gn
 +++ b/content/public/browser/BUILD.gn
 @@ -169,6 +169,7 @@ source_set("browser_sources") {

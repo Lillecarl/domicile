@@ -100,10 +100,10 @@ index 465d416..73b16dd 100644
  }  // namespace content
  
 diff --git a/content/browser/renderer_host/render_frame_host_impl.cc b/content/browser/renderer_host/render_frame_host_impl.cc
-index 5476f95..1d39b1c 100644
+index 4ef01d1..59b5c7c 100644
 --- a/content/browser/renderer_host/render_frame_host_impl.cc
 +++ b/content/browser/renderer_host/render_frame_host_impl.cc
-@@ -5524,8 +5524,12 @@ void RenderFrameHostImpl::DidAddMessageToConsole(
+@@ -5533,8 +5533,12 @@ void RenderFrameHostImpl::DidAddMessageToConsole(
    const bool is_off_the_record =
        GetSiteInstance()->GetBrowserContext()->IsOffTheRecord();
  

@@ -152,10 +152,10 @@ index 0000000..8cccbe0
 +   // If the local frame root is an OOPIF itself, then we use the root's
 +   // intersection rect. This represents a conservative maximum for the area
 diff --git a/third_party/blink/renderer/core/frame/remote_frame.cc b/third_party/blink/renderer/core/frame/remote_frame.cc
-index a59ac64..fbebfe5 100644
+index f4b0e5e..02bef55 100644
 --- a/third_party/blink/renderer/core/frame/remote_frame.cc
 +++ b/third_party/blink/renderer/core/frame/remote_frame.cc
-@@ -1068,7 +1068,17 @@ bool RemoteFrame::SynchronizeVisualProperties(
+@@ -1072,7 +1072,17 @@ bool RemoteFrame::SynchronizeVisualProperties(
          view_->GetCompositingScaleFactor();
    }
  
@@ -174,7 +174,7 @@ index a59ac64..fbebfe5 100644
        !sent_visual_properties_ ||
        sent_visual_properties_->auto_resize_enabled !=
            pending_visual_properties_.auto_resize_enabled ||
-@@ -1078,8 +1088,6 @@ bool RemoteFrame::SynchronizeVisualProperties(
+@@ -1082,8 +1092,6 @@ bool RemoteFrame::SynchronizeVisualProperties(
            pending_visual_properties_.max_size_for_auto_resize ||
        sent_visual_properties_->local_frame_size !=
            pending_visual_properties_.local_frame_size ||
@@ -183,7 +183,7 @@ index a59ac64..fbebfe5 100644
        sent_visual_properties_->screen_infos !=
            pending_visual_properties_.screen_infos ||
        sent_visual_properties_->zoom_level !=
-@@ -1088,8 +1096,6 @@ bool RemoteFrame::SynchronizeVisualProperties(
+@@ -1092,8 +1100,6 @@ bool RemoteFrame::SynchronizeVisualProperties(
            pending_visual_properties_.css_zoom_factor ||
        sent_visual_properties_->page_scale_factor !=
            pending_visual_properties_.page_scale_factor ||
@@ -192,7 +192,7 @@ index a59ac64..fbebfe5 100644
        sent_visual_properties_->cursor_accessibility_scale_factor !=
            pending_visual_properties_.cursor_accessibility_scale_factor ||
        sent_visual_properties_->is_pinch_gesture_active !=
-@@ -1100,6 +1106,7 @@ bool RemoteFrame::SynchronizeVisualProperties(
+@@ -1104,6 +1110,7 @@ bool RemoteFrame::SynchronizeVisualProperties(
            pending_visual_properties_.compositor_viewport ||
        sent_visual_properties_->root_widget_viewport_segments !=
            pending_visual_properties_.root_widget_viewport_segments;
@@ -200,7 +200,7 @@ index a59ac64..fbebfe5 100644
    if (synchronized_props_changed)
      parent_local_surface_id_allocator_->GenerateId();
    pending_visual_properties_.local_surface_id = GetLocalSurfaceId();
-@@ -1110,15 +1117,20 @@ bool RemoteFrame::SynchronizeVisualProperties(
+@@ -1114,15 +1121,20 @@ bool RemoteFrame::SynchronizeVisualProperties(
    DCHECK(surface_id.is_valid());
    DCHECK(!remote_process_gone_);
  
@@ -227,10 +227,10 @@ index a59ac64..fbebfe5 100644
    bool rect_changed = !sent_visual_properties_ ||
                        sent_visual_properties_->rect_in_local_root !=
 diff --git a/third_party/blink/renderer/core/frame/remote_frame_view.cc b/third_party/blink/renderer/core/frame/remote_frame_view.cc
-index d5bbd9a..ba4bf4c 100644
+index fe1cc96..976f812 100644
 --- a/third_party/blink/renderer/core/frame/remote_frame_view.cc
 +++ b/third_party/blink/renderer/core/frame/remote_frame_view.cc
-@@ -19,6 +19,7 @@
+@@ -20,6 +20,7 @@
  #include "third_party/blink/renderer/core/frame/local_frame_view.h"
  #include "third_party/blink/renderer/core/frame/remote_frame.h"
  #include "third_party/blink/renderer/core/frame/remote_frame_client.h"
@@ -238,7 +238,7 @@ index d5bbd9a..ba4bf4c 100644
  #include "third_party/blink/renderer/core/html/html_frame_owner_element.h"
  #include "third_party/blink/renderer/core/layout/layout_embedded_content.h"
  #include "third_party/blink/renderer/core/layout/layout_view.h"
-@@ -178,6 +179,15 @@ gfx::Rect RemoteFrameView::ComputeCompositingRect() const {
+@@ -183,6 +184,15 @@ gfx::Rect RemoteFrameView::ComputeCompositingRect() const {
    LayoutEmbeddedContent* owner_layout_object =
        remote_frame_->OwnerLayoutObject();
  

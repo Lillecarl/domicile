@@ -31,7 +31,7 @@ job builds it on `crux`.
  4 files changed, 63 insertions(+), 22 deletions(-)
 
 diff --git a/content/browser/web_contents/web_contents_view_aura.cc b/content/browser/web_contents/web_contents_view_aura.cc
-index aa8163c..3fb4463 100644
+index 8373e88..ba66c75 100644
 --- a/content/browser/web_contents/web_contents_view_aura.cc
 +++ b/content/browser/web_contents/web_contents_view_aura.cc
 @@ -749,6 +749,20 @@ void WebContentsViewAura::SetDelegateForTesting(
@@ -124,10 +124,10 @@ index aa8163c..3fb4463 100644
      return;
    }
 diff --git a/content/browser/web_contents/web_contents_view_aura.h b/content/browser/web_contents/web_contents_view_aura.h
-index cb193f0..5b61d57 100644
+index a50fe4c..04cf37d 100644
 --- a/content/browser/web_contents/web_contents_view_aura.h
 +++ b/content/browser/web_contents/web_contents_view_aura.h
-@@ -272,6 +272,11 @@ class CONTENT_EXPORT WebContentsViewAura
+@@ -276,6 +276,11 @@ class CONTENT_EXPORT WebContentsViewAura
    void PrepareDropData(DropData* drop_data,
                         const ui::OSExchangeData& data) const;
  

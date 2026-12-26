@@ -169,7 +169,7 @@ index a3f50bc..9be70ef 100644
      window_manager_ = std::make_unique<DrmWindowHostManager>();
      cursor_ = std::make_unique<DrmCursor>(window_manager_.get());
 diff --git a/ui/ozone/public/ozone_platform.h b/ui/ozone/public/ozone_platform.h
-index c9646ca..4b7f0cc 100644
+index 0f01eb4..b12c167 100644
 --- a/ui/ozone/public/ozone_platform.h
 +++ b/ui/ozone/public/ozone_platform.h
 @@ -224,6 +224,26 @@ class COMPONENT_EXPORT(OZONE) OzonePlatform {

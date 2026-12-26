@@ -71,10 +71,10 @@ index 76b2059..9917004 100644
    RenderWidgetHostViewBase* parent_view = GetParentViewInput();
    if (!parent_view || !parent_view->IsRenderWidgetHostViewChildFrame()) {
 diff --git a/content/browser/web_contents/web_contents_impl.cc b/content/browser/web_contents/web_contents_impl.cc
-index 2ae9626..2536c80 100644
+index de03216..a774f71 100644
 --- a/content/browser/web_contents/web_contents_impl.cc
 +++ b/content/browser/web_contents/web_contents_impl.cc
-@@ -725,6 +725,49 @@ HostZoomMapImpl* HostZoomMapForRenderFrameHost(const RenderFrameHost* rfh) {
+@@ -727,6 +727,49 @@ HostZoomMapImpl* HostZoomMapForRenderFrameHost(const RenderFrameHost* rfh) {
        HostZoomMap::Get(rfh->GetSiteInstance()));
  }
  
@@ -124,7 +124,7 @@ index 2ae9626..2536c80 100644
  }  // namespace
  
  // This is a small helper class created while a JavaScript dialog is showing
-@@ -13605,6 +13648,15 @@ void WebContentsImpl::HandleColorRelatedStateChanges() {
+@@ -13603,6 +13646,15 @@ void WebContentsImpl::HandleColorRelatedStateChanges() {
        }
      });
    }
@@ -141,10 +141,10 @@ index 2ae9626..2536c80 100644
  
  void WebContentsImpl::OnNativeThemeUpdated(ui::NativeTheme* observed_theme) {
 diff --git a/third_party/blink/renderer/platform/widget/widget_base.cc b/third_party/blink/renderer/platform/widget/widget_base.cc
-index 5b54dcf..a2bd47a 100644
+index 1a21424..ea67068 100644
 --- a/third_party/blink/renderer/platform/widget/widget_base.cc
 +++ b/third_party/blink/renderer/platform/widget/widget_base.cc
-@@ -1626,6 +1626,10 @@ void WidgetBase::SetHidden(bool hidden) {
+@@ -1597,6 +1597,10 @@ void WidgetBase::SetHidden(bool hidden) {
    // The status has changed.  Tell the RenderThread about it and ensure
    // throttled acks are released in case frame production ceases.
    is_hidden_ = hidden;

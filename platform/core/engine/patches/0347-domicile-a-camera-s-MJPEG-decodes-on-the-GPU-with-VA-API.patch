@@ -227,10 +227,10 @@ index 8114049..a576820 100644
        mojo::PendingReceiver<cros::mojom::CameraAppDeviceBridge>) override {}
  #endif  // BUILDFLAG(IS_CHROMEOS)
 diff --git a/components/viz/service/BUILD.gn b/components/viz/service/BUILD.gn
-index 013fffa..fc17e3e 100644
+index 974f854..4e1d280 100644
 --- a/components/viz/service/BUILD.gn
 +++ b/components/viz/service/BUILD.gn
-@@ -537,6 +537,11 @@ viz_component("service") {
+@@ -538,6 +538,11 @@ viz_component("service") {
      deps += [ "//media/gpu/vaapi" ]
    }
  
@@ -243,10 +243,10 @@ index 013fffa..fc17e3e 100644
      deps += [ "//gpu/vulkan" ]
  
 diff --git a/components/viz/service/gl/gpu_service_impl.cc b/components/viz/service/gl/gpu_service_impl.cc
-index cc99054..1fddd78 100644
+index aec99ed..55cb865 100644
 --- a/components/viz/service/gl/gpu_service_impl.cc
 +++ b/components/viz/service/gl/gpu_service_impl.cc
-@@ -92,10 +92,13 @@
+@@ -94,10 +94,13 @@
  #include "media/base/android/media_codec_util.h"
  #endif
  
@@ -262,7 +262,7 @@ index cc99054..1fddd78 100644
  #endif  // BUILDFLAG(IS_CHROMEOS)
  
  #if BUILDFLAG(IS_WIN)
-@@ -148,12 +151,12 @@ constexpr base::TimeDelta kBackgroundStatelessMetricDelay = base::Seconds(30);
+@@ -150,12 +153,12 @@ constexpr base::TimeDelta kBackgroundStatelessMetricDelay = base::Seconds(30);
  #endif
  
  bool IsAcceleratedJpegDecodeSupported() {
@@ -277,7 +277,7 @@ index cc99054..1fddd78 100644
  }
  
  void RunGetPeakGpuMemoryUsageCallbackOnMainThread(
-@@ -612,7 +615,7 @@ void GpuServiceImpl::SetPriorityChangedCallback(
+@@ -620,7 +623,7 @@ void GpuServiceImpl::SetPriorityChangedCallback(
    priority_changed_callback_ = std::move(callback);
  }
  
@@ -286,7 +286,7 @@ index cc99054..1fddd78 100644
  void GpuServiceImpl::CreateJpegDecodeAccelerator(
      mojo::PendingReceiver<chromeos_camera::mojom::MjpegDecodeAccelerator>
          jda_receiver) {
-@@ -623,7 +626,9 @@ void GpuServiceImpl::CreateJpegDecodeAccelerator(
+@@ -631,7 +634,9 @@ void GpuServiceImpl::CreateJpegDecodeAccelerator(
            &GpuServiceImpl::SetMjpegDecodeAcceleratorBeginFrameCB,
            base::Unretained(this)));
  }
@@ -297,7 +297,7 @@ index cc99054..1fddd78 100644
      mojo::PendingReceiver<chromeos_camera::mojom::JpegEncodeAccelerator>
          jea_receiver) {
 diff --git a/components/viz/service/gl/gpu_service_impl.h b/components/viz/service/gl/gpu_service_impl.h
-index 6cc1cd8..e904399 100644
+index ea19c6b..269bc3d 100644
 --- a/components/viz/service/gl/gpu_service_impl.h
 +++ b/components/viz/service/gl/gpu_service_impl.h
 @@ -41,6 +41,7 @@
@@ -379,10 +379,10 @@ index 7312159..1549c34 100644
        mojo::PendingReceiver<chromeos_camera::mojom::JpegEncodeAccelerator>
            jea_receiver) override;
 diff --git a/content/browser/BUILD.gn b/content/browser/BUILD.gn
-index 225cf46..8a993ed 100644
+index 420f025..aae2b47 100644
 --- a/content/browser/BUILD.gn
 +++ b/content/browser/BUILD.gn
-@@ -2628,12 +2628,18 @@ source_set("browser") {
+@@ -2629,12 +2629,18 @@ source_set("browser") {
      ]
    }
  
@@ -562,7 +562,7 @@ index 27ba448..5a3667d 100644
  
    base::WeakPtr<RefCountedVideoSourceProvider> weak_service_connection_;
 diff --git a/content/public/browser/BUILD.gn b/content/public/browser/BUILD.gn
-index 72c6a89..bf1249e 100644
+index 0f915fb..662eb3c 100644
 --- a/content/public/browser/BUILD.gn
 +++ b/content/public/browser/BUILD.gn
 @@ -6,6 +6,7 @@ import("//build/config/ui.gni")
@@ -573,7 +573,7 @@ index 72c6a89..bf1249e 100644
  import("//media/media_options.gni")
  import("//third_party/blink/public/public_features.gni")
  import("//third_party/protobuf/proto_library.gni")
-@@ -750,9 +751,13 @@ source_set("browser_sources") {
+@@ -759,9 +760,13 @@ source_set("browser_sources") {
      public_deps += [ "//media/mojo/mojom" ]
    }
  
@@ -589,10 +589,10 @@ index 72c6a89..bf1249e 100644
        "tts_controller_delegate_chromeos.cc",
        "tts_controller_delegate_chromeos.h",
 diff --git a/media/base/media_switches.cc b/media/base/media_switches.cc
-index 1b25d20..c7bdde3 100644
+index e66409a..70b5564 100644
 --- a/media/base/media_switches.cc
 +++ b/media/base/media_switches.cc
-@@ -1543,6 +1543,10 @@ BASE_FEATURE(kFuchsiaMediacodecVideoEncoder, base::FEATURE_DISABLED_BY_DEFAULT);
+@@ -1491,6 +1491,10 @@ BASE_FEATURE(kFuchsiaMediacodecVideoEncoder, base::FEATURE_DISABLED_BY_DEFAULT);
  #endif  // BUILDFLAG(IS_FUCHSIA)
  
  #if BUILDFLAG(IS_LINUX)
@@ -603,7 +603,7 @@ index 1b25d20..c7bdde3 100644
  // Enable vaapi/v4l2 video decoding on linux. This is already enabled by default
  // on chromeos, but needs an experiment on linux.
  BASE_FEATURE(kAcceleratedVideoDecodeLinux,
-@@ -2063,6 +2067,8 @@ bool IsVideoCaptureAcceleratedJpegDecodingEnabled() {
+@@ -2011,6 +2015,8 @@ bool IsVideoCaptureAcceleratedJpegDecodingEnabled() {
    }
  #if BUILDFLAG(IS_CHROMEOS)
    return true;
@@ -613,10 +613,10 @@ index 1b25d20..c7bdde3 100644
    return false;
  #endif
 diff --git a/media/base/media_switches.h b/media/base/media_switches.h
-index 996d8ad..654a078 100644
+index e70b43e..167389f 100644
 --- a/media/base/media_switches.h
 +++ b/media/base/media_switches.h
-@@ -460,6 +460,7 @@ MEDIA_EXPORT BASE_DECLARE_FEATURE(kFuchsiaMediacodecVideoEncoder);
+@@ -447,6 +447,7 @@ MEDIA_EXPORT BASE_DECLARE_FEATURE(kFuchsiaMediacodecVideoEncoder);
  #endif  // BUILDFLAG(IS_FUCHSIA)
  
  #if BUILDFLAG(IS_LINUX)

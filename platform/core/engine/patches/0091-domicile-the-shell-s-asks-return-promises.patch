@@ -19,7 +19,7 @@ job builds it on `crux`.
  2 files changed, 9 insertions(+)
 
 diff --git a/third_party/blink/renderer/bindings/generated_in_modules.gni b/third_party/blink/renderer/bindings/generated_in_modules.gni
-index 2bd6728..d582865 100644
+index cc0479b..b2265d1 100644
 --- a/third_party/blink/renderer/bindings/generated_in_modules.gni
 +++ b/third_party/blink/renderer/bindings/generated_in_modules.gni
 @@ -289,6 +289,12 @@ generated_dictionary_sources_in_modules = [

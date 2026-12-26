@@ -20,7 +20,7 @@ job builds it on `crux`.
  1 file changed, 12 deletions(-)
 
 diff --git a/gpu/config/software_rendering_list.json b/gpu/config/software_rendering_list.json
-index dd6c5cf..ce31f1e 100644
+index 59c126d..9dfecf5 100644
 --- a/gpu/config/software_rendering_list.json
 +++ b/gpu/config/software_rendering_list.json
 @@ -1347,18 +1347,6 @@

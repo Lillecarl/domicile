@@ -3,4 +3,4 @@
 "domicile": patch
 ---
 
-The engine is built on Chromium 162.0.8230.0.
+The engine is built on Chromium 162.0.8242.0.

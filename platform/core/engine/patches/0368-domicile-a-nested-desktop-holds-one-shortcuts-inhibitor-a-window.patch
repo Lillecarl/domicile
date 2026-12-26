@@ -85,7 +85,7 @@ index 56c122b..767468a 100644
        CreateShortcutsInhibitor(window));
  }
 diff --git a/ui/ozone/platform/wayland/host/wayland_toplevel_window.cc b/ui/ozone/platform/wayland/host/wayland_toplevel_window.cc
-index 06f01ef..bc983b5 100644
+index 1bebd7d..1b50866 100644
 --- a/ui/ozone/platform/wayland/host/wayland_toplevel_window.cc
 +++ b/ui/ozone/platform/wayland/host/wayland_toplevel_window.cc
 @@ -27,6 +27,7 @@
@@ -115,7 +115,7 @@ index 06f01ef..bc983b5 100644
  bool ShouldSetBounds(PlatformWindowState state) {
    return state == PlatformWindowState::kNormal;
  }
-@@ -1713,7 +1702,7 @@ void WaylandToplevelWindow::SetUpShellIntegration() {
+@@ -1730,7 +1719,7 @@ void WaylandToplevelWindow::SetUpShellIntegration() {
  // never defined or called anywhere in the tree.)
  void WaylandToplevelWindow::InhibitHostKeyboardShortcuts() {
    if (!base::CommandLine::ForCurrentProcess()->HasSwitch(

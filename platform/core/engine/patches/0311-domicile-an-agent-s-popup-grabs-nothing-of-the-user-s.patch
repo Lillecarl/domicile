@@ -104,7 +104,7 @@ index cd6b006..051bc12 100644
    // `OnBoundsChanged()`:
    //
 diff --git a/content/browser/web_contents/web_contents_impl.cc b/content/browser/web_contents/web_contents_impl.cc
-index 2536c80..6f0cdfe 100644
+index a774f71..8e7bc3c 100644
 --- a/content/browser/web_contents/web_contents_impl.cc
 +++ b/content/browser/web_contents/web_contents_impl.cc
 @@ -86,6 +86,7 @@
@@ -115,7 +115,7 @@ index 2536c80..6f0cdfe 100644
  #include "content/browser/download/mhtml_generation_manager.h"
  #include "content/browser/download/save_package.h"
  #include "content/browser/find_request_manager.h"
-@@ -6615,9 +6616,16 @@ void WebContentsImpl::ShowCreatedWidget(ChildProcessId process_id,
+@@ -6624,9 +6625,16 @@ void WebContentsImpl::ShowCreatedWidget(ChildProcessId process_id,
    // focused frame when focus moves to another frame tree (e.g. from a
    // <webview> guest to its embedder), so also check that the creator's frame
    // tree is the focused one. See https://crbug.com/573982579.

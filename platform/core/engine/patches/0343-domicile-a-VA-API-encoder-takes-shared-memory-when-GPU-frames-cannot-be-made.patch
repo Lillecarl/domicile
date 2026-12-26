@@ -119,7 +119,7 @@ index 79422ab..2a2af98 100644
    scoped_refptr<ReadOnlyRegionPool> input_pool_;
    scoped_refptr<base::UnsafeSharedMemoryPool> output_pool_;
 diff --git a/media/video/video_encode_accelerator_adapter_test.cc b/media/video/video_encode_accelerator_adapter_test.cc
-index 57b0e60..5c58a6a 100644
+index 57b0e60..b082e86 100644
 --- a/media/video/video_encode_accelerator_adapter_test.cc
 +++ b/media/video/video_encode_accelerator_adapter_test.cc
 @@ -359,6 +359,37 @@ TEST_F(VideoEncodeAcceleratorAdapterTest, InitializeAfterFirstFrame) {
@@ -142,7 +142,7 @@ index 57b0e60..5c58a6a 100644
 +  vea()->SetEncodingCallback(base::BindLambdaForTesting(
 +      [&](BitstreamBuffer&, bool keyframe, scoped_refptr<VideoFrame> frame) {
 +        EXPECT_FALSE(frame->HasMappableSharedImage());
-+        EXPECT_TRUE(frame->IsMappable());
++        EXPECT_TRUE(frame->HasDirectCpuAccess());
 +        return BitstreamBufferMetadata(1, keyframe, frame->timestamp());
 +      }));
 +  adapter()->Initialize(profile_, options, /*info_cb=*/base::DoNothing(),

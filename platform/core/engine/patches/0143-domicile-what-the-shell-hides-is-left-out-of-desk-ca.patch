@@ -29,7 +29,7 @@ job builds it on `crux`.
  4 files changed, 58 insertions(+)
 
 diff --git a/components/viz/service/BUILD.gn b/components/viz/service/BUILD.gn
-index e0bbabe..3ac73a9 100644
+index b78f6e0..dadac4e 100644
 --- a/components/viz/service/BUILD.gn
 +++ b/components/viz/service/BUILD.gn
 @@ -294,6 +294,9 @@ viz_component("service") {

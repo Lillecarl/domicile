@@ -18,9 +18,9 @@ Node.js in an Electron app's page (0236) shares the page's V8 isolate.
   Electron doesn't: Session's did not compile. An embedder can now say which
   contexts compile it whatever the policy says. Strings stay under the policy.
 ---
- third_party/blink/public/web/web_v8_features.h     | 32 +++++++++++++++++++++
- .../renderer/bindings/core/v8/v8_initializer.cc    | 33 ++++++++++++++++++----
- .../renderer/core/exported/web_v8_features.cc      | 25 ++++++++++++++++
+ .../blink/public/web/web_v8_features.h        | 32 ++++++++++++++++++
+ .../bindings/core/v8/v8_initializer.cc        | 33 ++++++++++++++++---
+ .../renderer/core/exported/web_v8_features.cc | 25 ++++++++++++++
  3 files changed, 85 insertions(+), 5 deletions(-)
 
 diff --git a/third_party/blink/public/web/web_v8_features.h b/third_party/blink/public/web/web_v8_features.h
@@ -82,11 +82,11 @@ index bcf89b0..2abf44e 100644
    WebV8Features() = delete;
  };
 diff --git a/third_party/blink/renderer/bindings/core/v8/v8_initializer.cc b/third_party/blink/renderer/bindings/core/v8/v8_initializer.cc
-index d7ab1df..f817ab9 100644
+index 447c007..3290485 100644
 --- a/third_party/blink/renderer/bindings/core/v8/v8_initializer.cc
 +++ b/third_party/blink/renderer/bindings/core/v8/v8_initializer.cc
-@@ -40,6 +40,7 @@
- #include "services/metrics/public/cpp/ukm_builders.h"
+@@ -41,6 +41,7 @@
+ #include "third_party/blink/public/common/performance/time_clamper.h"
  #include "third_party/blink/public/common/switches.h"
  #include "third_party/blink/public/platform/platform.h"
 +#include "third_party/blink/public/web/web_v8_features.h"

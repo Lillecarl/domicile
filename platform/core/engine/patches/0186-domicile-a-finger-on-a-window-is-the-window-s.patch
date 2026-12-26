@@ -18,7 +18,7 @@ job builds it on `crux`.
  1 file changed, 5 insertions(+), 1 deletion(-)
 
 diff --git a/third_party/blink/renderer/core/html/resources/html.css b/third_party/blink/renderer/core/html/resources/html.css
-index 28893d4..6eb2e0c 100644
+index 97e6ca0..9ea9afb 100644
 --- a/third_party/blink/renderer/core/html/resources/html.css
 +++ b/third_party/blink/renderer/core/html/resources/html.css
 @@ -2025,7 +2025,11 @@ iframe {

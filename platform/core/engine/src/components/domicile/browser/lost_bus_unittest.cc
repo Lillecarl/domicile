@@ -1,7 +1,7 @@
 // Copyright 2026 Connor Prussin
 // SPDX-License-Identifier: MIT
 
-// Patch 0395: a call on a D-Bus connection that is lost fails.
+// A call on a D-Bus connection that is lost fails.
 
 #include <dbus/dbus.h>
 #include <poll.h>

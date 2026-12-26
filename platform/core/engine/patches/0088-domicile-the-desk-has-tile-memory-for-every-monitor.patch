@@ -157,10 +157,10 @@ index a0878f6..7bb0c53 100644
    TileManager tile_manager_;
  
 diff --git a/third_party/blink/renderer/platform/widget/widget_base.cc b/third_party/blink/renderer/platform/widget/widget_base.cc
-index 67dedc2..a7a6aec 100644
+index 09b75e6..940300b 100644
 --- a/third_party/blink/renderer/platform/widget/widget_base.cc
 +++ b/third_party/blink/renderer/platform/widget/widget_base.cc
-@@ -14,6 +14,8 @@
+@@ -15,6 +15,8 @@
  #include "base/logging.h"
  #include "base/metrics/histogram_functions.h"
  #include "base/metrics/histogram_macros.h"
@@ -169,7 +169,7 @@ index 67dedc2..a7a6aec 100644
  #include "base/task/common/task_annotator.h"
  #include "base/time/time.h"
  #include "base/trace_event/trace_event.h"
-@@ -2039,6 +2041,19 @@ void WidgetBase::UpdateDomicileDisplayRegions() {
+@@ -2010,6 +2012,19 @@ void WidgetBase::UpdateDomicileDisplayRegions() {
    }
    LayerTreeHost()->SetDomicileDisplayRegions(cc::DomicileDisplayRegionsOf(
        displays, widget_screen_rect_.origin(), GetOriginalDeviceScaleFactor()));

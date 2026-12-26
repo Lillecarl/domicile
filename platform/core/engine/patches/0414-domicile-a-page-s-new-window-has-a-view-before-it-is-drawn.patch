@@ -18,10 +18,10 @@ guard-webview-undrawn-popup.sh covers it.
  1 file changed, 6 insertions(+)
 
 diff --git a/content/browser/web_contents/web_contents_impl.cc b/content/browser/web_contents/web_contents_impl.cc
-index 059565e..2b8aae5 100644
+index d71db03..e19ab87 100644
 --- a/content/browser/web_contents/web_contents_impl.cc
 +++ b/content/browser/web_contents/web_contents_impl.cc
-@@ -6257,6 +6257,12 @@ FrameTree* WebContentsImpl::CreateNewWindow(
+@@ -6266,6 +6266,12 @@ FrameTree* WebContentsImpl::CreateNewWindow(
            return nullptr;
          }
        }

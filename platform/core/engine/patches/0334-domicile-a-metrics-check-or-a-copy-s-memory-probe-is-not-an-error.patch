@@ -178,10 +178,10 @@ index 281d85d..00bf2cf 100644
    }
  
 diff --git a/gpu/command_buffer/service/shared_image/compound_image_backing.cc b/gpu/command_buffer/service/shared_image/compound_image_backing.cc
-index 3b33eec..c03a260 100644
+index b7cd2a8..cd0d532 100644
 --- a/gpu/command_buffer/service/shared_image/compound_image_backing.cc
 +++ b/gpu/command_buffer/service/shared_image/compound_image_backing.cc
-@@ -2059,6 +2059,15 @@ SharedImageBacking* CompoundImageBacking::GetOrAllocateBacking(
+@@ -2094,6 +2094,15 @@ SharedImageBacking* CompoundImageBacking::GetOrAllocateBacking(
      }
    }
  

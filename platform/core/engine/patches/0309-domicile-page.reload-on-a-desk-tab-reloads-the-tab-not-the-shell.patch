@@ -21,7 +21,7 @@ same frame. The shell and every outermost page keep upstream's frame.
  1 file changed, 17 insertions(+), 4 deletions(-)
 
 diff --git a/content/browser/devtools/protocol/page_handler.cc b/content/browser/devtools/protocol/page_handler.cc
-index 07464bb..8e5a13c 100644
+index 77e8c16..df11f6c 100644
 --- a/content/browser/devtools/protocol/page_handler.cc
 +++ b/content/browser/devtools/protocol/page_handler.cc
 @@ -835,6 +835,20 @@ Response PageHandler::RemoveScriptToEvaluateOnLoad(
@@ -64,7 +64,7 @@ index 07464bb..8e5a13c 100644
      PostReloadResponse(
          std::move(callback),
          Response::ServerError("Reload target is no longer attached"));
-@@ -3264,7 +3277,7 @@ void PageHandler::ReadyToCommitNavigation(
+@@ -3255,7 +3268,7 @@ void PageHandler::ReadyToCommitNavigation(
    // consume the pending script.
    if (!host_ ||
        navigation_request->frame_tree_node() !=

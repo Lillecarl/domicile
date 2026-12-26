@@ -365,10 +365,10 @@ index a4d8847..f3898d5 100644
      return drm_device_connector_.get();
    }
 diff --git a/ui/ozone/public/ozone_platform.cc b/ui/ozone/public/ozone_platform.cc
-index eb4ddb3..02ffd96 100644
+index 909b813..aa363a6 100644
 --- a/ui/ozone/public/ozone_platform.cc
 +++ b/ui/ozone/public/ozone_platform.cc
-@@ -135,6 +135,10 @@ base::flat_map<int64_t, std::string> OzonePlatform::GetDomicileConnectors()
+@@ -130,6 +130,10 @@ base::flat_map<int64_t, std::string> OzonePlatform::GetDomicileConnectors()
    return {};
  }
  
@@ -380,7 +380,7 @@ index eb4ddb3..02ffd96 100644
    return nullptr;
  }
 diff --git a/ui/ozone/public/ozone_platform.h b/ui/ozone/public/ozone_platform.h
-index bfb757f..9a4304a 100644
+index 36347b9..54d97b2 100644
 --- a/ui/ozone/public/ozone_platform.h
 +++ b/ui/ozone/public/ozone_platform.h
 @@ -8,6 +8,7 @@

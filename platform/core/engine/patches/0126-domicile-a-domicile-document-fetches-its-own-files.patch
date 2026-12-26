@@ -23,7 +23,7 @@ job builds it on `crux`.
  2 files changed, 10 insertions(+)
 
 diff --git a/chrome/renderer/BUILD.gn b/chrome/renderer/BUILD.gn
-index e7ecdd5..eb2eebd 100644
+index 5e33be8..66629b2 100644
 --- a/chrome/renderer/BUILD.gn
 +++ b/chrome/renderer/BUILD.gn
 @@ -150,6 +150,7 @@ static_library("renderer") {
@@ -35,7 +35,7 @@ index e7ecdd5..eb2eebd 100644
      "//components/facilitated_payments/core/features",
      "//components/feed:feature_list",
 diff --git a/chrome/renderer/chrome_content_renderer_client.cc b/chrome/renderer/chrome_content_renderer_client.cc
-index e246cd3..6112fab 100644
+index e4c9c7d..ab9863f 100644
 --- a/chrome/renderer/chrome_content_renderer_client.cc
 +++ b/chrome/renderer/chrome_content_renderer_client.cc
 @@ -4,6 +4,8 @@
@@ -47,7 +47,7 @@ index e246cd3..6112fab 100644
  #include <functional>
  #include <memory>
  #include <optional>
-@@ -654,6 +656,13 @@ void ChromeContentRendererClient::RenderThreadStarted() {
+@@ -653,6 +655,13 @@ void ChromeContentRendererClient::RenderThreadStarted() {
    WebSecurityPolicy::RegisterURLSchemeAsSupportingFetchAPI(
        WebString::FromAscii(chrome::kChromeExperimentalSiteTokenProviderScheme));
  

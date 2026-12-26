@@ -23,7 +23,7 @@ job builds it on `crux`. guard-notification-server-late.sh covers it.
  1 file changed, 41 insertions(+), 3 deletions(-)
 
 diff --git a/chrome/browser/notifications/notification_platform_bridge_linux.cc b/chrome/browser/notifications/notification_platform_bridge_linux.cc
-index 1008abe..3e35a6b 100644
+index 780ae9c..d8197d6 100644
 --- a/chrome/browser/notifications/notification_platform_bridge_linux.cc
 +++ b/chrome/browser/notifications/notification_platform_bridge_linux.cc
 @@ -49,6 +49,7 @@
@@ -46,7 +46,7 @@ index 1008abe..3e35a6b 100644
  // DBus name / path / interface for portal notifications.
  const char kPortalDesktopName[] = "org.freedesktop.portal.Desktop";
  const char kPortalDesktopPath[] = "/org/freedesktop/portal/desktop";
-@@ -500,12 +506,23 @@ class NotificationPlatformBridgeLinuxImpl : public NotificationPlatformBridge {
+@@ -499,12 +505,23 @@ class NotificationPlatformBridgeLinuxImpl : public NotificationPlatformBridge {
    }
  
    // Sets up the D-Bus connection.
@@ -73,7 +73,7 @@ index 1008abe..3e35a6b 100644
    }
  
    // Makes the "Notify" call to D-Bus.
-@@ -687,6 +704,8 @@ class NotificationPlatformBridgeLinuxImpl : public NotificationPlatformBridge {
+@@ -686,6 +703,8 @@ class NotificationPlatformBridgeLinuxImpl : public NotificationPlatformBridge {
      portal_version_ = kPortalMinVersion;
      capabilities_.clear();
      server_name_.clear();
@@ -82,7 +82,7 @@ index 1008abe..3e35a6b 100644
      gnome_show_banners_.reset();
  #if defined(USE_GSETTINGS)
      show_banners_signal_.Reset();
-@@ -779,6 +798,20 @@ class NotificationPlatformBridgeLinuxImpl : public NotificationPlatformBridge {
+@@ -778,6 +797,20 @@ class NotificationPlatformBridgeLinuxImpl : public NotificationPlatformBridge {
      CleanUp();
    }
  
@@ -103,7 +103,7 @@ index 1008abe..3e35a6b 100644
    void OnServiceStarted(std::optional<bool> service_started) {
      CHECK_CURRENTLY_ON(content::BrowserThread::UI, base::NotFatalUntil::M161);
      server_started_ = service_started.value_or(false);
-@@ -1929,6 +1962,11 @@ class NotificationPlatformBridgeLinuxImpl : public NotificationPlatformBridge {
+@@ -1916,6 +1949,11 @@ class NotificationPlatformBridgeLinuxImpl : public NotificationPlatformBridge {
    scoped_refptr<dbus::Bus> bus_;
    raw_ptr<dbus::ObjectProxy> notification_proxy_ = nullptr;
  

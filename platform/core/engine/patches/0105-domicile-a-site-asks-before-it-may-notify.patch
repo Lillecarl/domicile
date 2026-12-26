@@ -52,10 +52,10 @@ index 8ab42e5..db7285c 100644
    for (auto& chrome_extra_part : chrome_extra_parts_) {
      chrome_extra_part->PostProfileInit(profile, is_initial_profile);
 diff --git a/chrome/browser/notifications/BUILD.gn b/chrome/browser/notifications/BUILD.gn
-index 1a3784a..16e1bdb 100644
+index ac24bc1..ab55c36 100644
 --- a/chrome/browser/notifications/BUILD.gn
 +++ b/chrome/browser/notifications/BUILD.gn
-@@ -208,6 +208,10 @@ source_set("impl") {
+@@ -204,6 +204,10 @@ source_set("impl") {
      "//chrome/browser/updates/announcement_notification",
      "//components/content_settings/browser",
      "//components/content_settings/core/browser",
@@ -94,10 +94,10 @@ index 3cd761b..f212274 100644
    // Extensions can declare the "notifications" permission in their manifest
    // that also grant permission to use the Web Notification API.
 diff --git a/chrome/browser/notifications/notification_platform_bridge_linux.cc b/chrome/browser/notifications/notification_platform_bridge_linux.cc
-index 21710d2..1008abe 100644
+index 2f6c14b..780ae9c 100644
 --- a/chrome/browser/notifications/notification_platform_bridge_linux.cc
 +++ b/chrome/browser/notifications/notification_platform_bridge_linux.cc
-@@ -355,7 +355,11 @@ bool ShouldMarkPersistentNotificationsAsCritical(
+@@ -354,7 +354,11 @@ bool ShouldMarkPersistentNotificationsAsCritical(
    // For this reason, mark a notification that should not time out as
    // critical unless on KDE Plasma or Raspberry Pi (wf-panel-pi), which follow
    // the notification spec.

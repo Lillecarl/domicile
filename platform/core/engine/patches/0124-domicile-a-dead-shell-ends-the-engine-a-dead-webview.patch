@@ -26,10 +26,10 @@ guard-shell-crash.sh crash each kind of page.
  3 files changed, 16 insertions(+)
 
 diff --git a/chrome/browser/ui/BUILD.gn b/chrome/browser/ui/BUILD.gn
-index 20c9e36..15e1f88 100644
+index 314bd05..19832df 100644
 --- a/chrome/browser/ui/BUILD.gn
 +++ b/chrome/browser/ui/BUILD.gn
-@@ -2262,6 +2262,8 @@ if (toolkit_views) {
+@@ -2267,6 +2267,8 @@ if (toolkit_views) {
        "//chrome/browser/ui/views/frame:browser_view_header",
        "//chrome/browser/ui/views/frame:contents_web_view",
        "//chrome/common",
@@ -64,7 +64,7 @@ index c168da7..e15d7cb 100644
      // If the renderer was terminated to prevent an browser OOM crash, discard
      // the tab instead of showing a sad tab, unless the tab is visible. The tab
 diff --git a/third_party/blink/renderer/core/frame/remote_frame.cc b/third_party/blink/renderer/core/frame/remote_frame.cc
-index 95192a7..9906143 100644
+index 17ad89d..1ea700c 100644
 --- a/third_party/blink/renderer/core/frame/remote_frame.cc
 +++ b/third_party/blink/renderer/core/frame/remote_frame.cc
 @@ -50,6 +50,7 @@
@@ -75,7 +75,7 @@ index 95192a7..9906143 100644
  #include "third_party/blink/renderer/core/html/fenced_frame/html_fenced_frame_element.h"
  #include "third_party/blink/renderer/core/html/html_frame_owner_element.h"
  #include "third_party/blink/renderer/core/inspector/console_message.h"
-@@ -1005,6 +1006,12 @@ void RemoteFrame::ChildProcessGone() {
+@@ -1009,6 +1010,12 @@ void RemoteFrame::ChildProcessGone() {
    remote_process_gone_ = true;
    compositing_helper_->ChildFrameGone(
        ancestor_widget_->GetOriginalDeviceScaleFactor());

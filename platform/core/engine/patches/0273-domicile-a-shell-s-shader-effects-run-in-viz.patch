@@ -384,7 +384,7 @@ index ad87ee0..a8d7af5 100644
      "gpu_client.h",
      "gpu_client_delegate.h",
 diff --git a/components/viz/host/host_frame_sink_manager.cc b/components/viz/host/host_frame_sink_manager.cc
-index 59e9656..bd158f7 100644
+index ae30c57..7912540 100644
 --- a/components/viz/host/host_frame_sink_manager.cc
 +++ b/components/viz/host/host_frame_sink_manager.cc
 @@ -43,6 +43,7 @@ void HostFrameSinkManager::SetLocalManager(
@@ -404,7 +404,7 @@ index 59e9656..bd158f7 100644
    if (connection_was_lost_) {
      RegisterAfterConnectionLoss();
      connection_was_lost_ = false;
-@@ -565,6 +568,10 @@ void HostFrameSinkManager::OnConnectionLost() {
+@@ -605,6 +608,10 @@ void HostFrameSinkManager::OnConnectionLost() {
  
    frame_sink_invalidate_callbacks_.clear();
  
@@ -416,7 +416,7 @@ index 59e9656..bd158f7 100644
      connection_lost_callback_.Run();
    }
 diff --git a/components/viz/host/host_frame_sink_manager.h b/components/viz/host/host_frame_sink_manager.h
-index 96e55e2..ea2fbf3 100644
+index 9aff406..535486a 100644
 --- a/components/viz/host/host_frame_sink_manager.h
 +++ b/components/viz/host/host_frame_sink_manager.h
 @@ -32,6 +32,7 @@
@@ -439,7 +439,7 @@ index 96e55e2..ea2fbf3 100644
    void SetViewTransitionResourcesCapturedCallback(
        const blink::ViewTransitionToken& token,
        base::OnceClosure callback);
-@@ -536,6 +542,8 @@ class VIZ_HOST_EXPORT HostFrameSinkManager
+@@ -547,6 +553,8 @@ class VIZ_HOST_EXPORT HostFrameSinkManager
                   ScreenshotDestinationReadyCallback>
        screenshot_destinations_;
  
@@ -449,7 +449,7 @@ index 96e55e2..ea2fbf3 100644
  };
  
 diff --git a/components/viz/service/BUILD.gn b/components/viz/service/BUILD.gn
-index 3ac73a9..d2c153b 100644
+index dadac4e..2c38569 100644
 --- a/components/viz/service/BUILD.gn
 +++ b/components/viz/service/BUILD.gn
 @@ -340,6 +340,10 @@ viz_component("service") {
@@ -464,7 +464,7 @@ index 3ac73a9..d2c153b 100644
      "//ui/base/prediction",
      "//ui/gfx",
 diff --git a/components/viz/service/display/skia_renderer.cc b/components/viz/service/display/skia_renderer.cc
-index 27fd8f6..ad12a7f 100644
+index 20112d2..8b30571 100644
 --- a/components/viz/service/display/skia_renderer.cc
 +++ b/components/viz/service/display/skia_renderer.cc
 @@ -58,6 +58,7 @@
@@ -606,10 +606,10 @@ index d88178d..d3889ac 100644
    // the display if they're damaged.
    base::flat_map<FrameSinkId, std::vector<SurfaceRange>> damage_ranges_;
 diff --git a/components/viz/service/frame_sinks/frame_sink_manager_impl.cc b/components/viz/service/frame_sinks/frame_sink_manager_impl.cc
-index 5606efb..bf55466 100644
+index d413986..287c3fb 100644
 --- a/components/viz/service/frame_sinks/frame_sink_manager_impl.cc
 +++ b/components/viz/service/frame_sinks/frame_sink_manager_impl.cc
-@@ -1641,6 +1641,13 @@ void FrameSinkManagerImpl::RequestInputBack() {
+@@ -1681,6 +1681,13 @@ void FrameSinkManagerImpl::RequestInputBack() {
                        "success", success);
  }
  
@@ -624,10 +624,10 @@ index 5606efb..bf55466 100644
    if (root_begin_frame_source_ && gpu_service_) {
      if (toggle) {
 diff --git a/components/viz/service/frame_sinks/frame_sink_manager_impl.h b/components/viz/service/frame_sinks/frame_sink_manager_impl.h
-index f0cb893..83d21b1 100644
+index 45e138f..7199f32 100644
 --- a/components/viz/service/frame_sinks/frame_sink_manager_impl.h
 +++ b/components/viz/service/frame_sinks/frame_sink_manager_impl.h
-@@ -235,6 +235,9 @@ class VIZ_SERVICE_EXPORT FrameSinkManagerImpl
+@@ -237,6 +237,9 @@ class VIZ_SERVICE_EXPORT FrameSinkManagerImpl
        bool blocked,
        const std::vector<FrameSinkId>& render_input_routers) override;
    void RequestInputBack() override;
@@ -638,7 +638,7 @@ index f0cb893..83d21b1 100644
    // mojom::FrameSinksMetricsTracker implementation:
    void StartFrameCounting(base::TimeTicks start_time,
 diff --git a/components/viz/service/surfaces/surface_manager.h b/components/viz/service/surfaces/surface_manager.h
-index 7599536..2bf2cb4 100644
+index 7945e03..f84fa40 100644
 --- a/components/viz/service/surfaces/surface_manager.h
 +++ b/components/viz/service/surfaces/surface_manager.h
 @@ -31,6 +31,7 @@
@@ -661,7 +661,7 @@ index 7599536..2bf2cb4 100644
    // Creates a Surface for the given SurfaceClient. The surface will be
    // destroyed when MarkSurfaceForDestruction is called, all of its destruction
    // dependencies are satisfied, and it is not reachable from the root surface.
-@@ -398,6 +404,8 @@ class VIZ_SERVICE_EXPORT SurfaceManager {
+@@ -400,6 +406,8 @@ class VIZ_SERVICE_EXPORT SurfaceManager {
  
    std::optional<uint64_t>
        cooldown_frames_for_ack_on_activation_during_interaction_;
@@ -671,10 +671,10 @@ index 7599536..2bf2cb4 100644
  
  }  // namespace viz
 diff --git a/components/viz/test/test_frame_sink_manager.h b/components/viz/test/test_frame_sink_manager.h
-index e7906c1..3b816b4 100644
+index bbbad5a..5a33d88 100644
 --- a/components/viz/test/test_frame_sink_manager.h
 +++ b/components/viz/test/test_frame_sink_manager.h
-@@ -112,6 +112,10 @@ class TestFrameSinkManagerImpl : public mojom::FrameSinkManager {
+@@ -114,6 +114,10 @@ class TestFrameSinkManagerImpl : public mojom::FrameSinkManager {
        bool blocked,
        const std::vector<FrameSinkId>& render_input_routers) override {}
    void RequestInputBack() override {}
@@ -686,10 +686,10 @@ index e7906c1..3b816b4 100644
    mojo::Receiver<mojom::FrameSinkManager> receiver_{this};
    mojo::Remote<mojom::FrameSinkManagerClient> client_;
 diff --git a/content/browser/BUILD.gn b/content/browser/BUILD.gn
-index 338341a..90eda46 100644
+index ba9f670..856f8e7 100644
 --- a/content/browser/BUILD.gn
 +++ b/content/browser/BUILD.gn
-@@ -985,6 +985,8 @@ source_set("browser") {
+@@ -984,6 +984,8 @@ source_set("browser") {
      "domicile/domicile_frame_sink_broker.h",
      "domicile/domicile_log_levels.cc",
      "domicile/domicile_log_levels.h",
@@ -699,7 +699,7 @@ index 338341a..90eda46 100644
      "domicile/domicile_spike_probe.h",
      "download/download_item_utils.cc",
 diff --git a/content/browser/browser_interface_binders.cc b/content/browser/browser_interface_binders.cc
-index efe98aa..968fd26 100644
+index 4af3c11..3fb8897 100644
 --- a/content/browser/browser_interface_binders.cc
 +++ b/content/browser/browser_interface_binders.cc
 @@ -37,6 +37,7 @@
@@ -710,7 +710,7 @@ index efe98aa..968fd26 100644
  #include "content/browser/eye_dropper_chooser_impl.h"
  #include "content/browser/handwriting/handwriting_recognition_service_factory.h"
  #include "content/browser/haptics/haptics_service_impl.h"
-@@ -1691,6 +1692,10 @@ void PopulateBinderMapWithContext(
+@@ -1735,6 +1736,10 @@ void PopulateBinderMapWithContext(
    map->Add<domicile::mojom::ExternalSurfaceProvider>(
        &BindDomicileExternalSurfaceProvider);
  
@@ -722,10 +722,10 @@ index efe98aa..968fd26 100644
    GetContentClient()->browser()->RegisterBrowserInterfaceBindersForFrame(host,
                                                                           map);
 diff --git a/services/viz/privileged/mojom/compositing/frame_sink_manager.mojom b/services/viz/privileged/mojom/compositing/frame_sink_manager.mojom
-index 92c4897..b6adee1 100644
+index 29fb57d..c5285e7 100644
 --- a/services/viz/privileged/mojom/compositing/frame_sink_manager.mojom
 +++ b/services/viz/privileged/mojom/compositing/frame_sink_manager.mojom
-@@ -286,6 +286,32 @@ interface FrameSinkManager {
+@@ -293,6 +293,32 @@ interface FrameSinkManager {
    // from the VizCompositorThread. Safe to call even if the VizCompositorThread
    // is not currently handling input, the request is a no-op in that case.
    RequestInputBack();
@@ -846,7 +846,7 @@ index 52c097e..011a49f 100644
                     cc::FilterOperation* out);
  };
 diff --git a/services/viz/public/cpp/compositing/mojom_traits_unittest.cc b/services/viz/public/cpp/compositing/mojom_traits_unittest.cc
-index a95ddd9..d08ec70 100644
+index 3ba49de..5fc58f6 100644
 --- a/services/viz/public/cpp/compositing/mojom_traits_unittest.cc
 +++ b/services/viz/public/cpp/compositing/mojom_traits_unittest.cc
 @@ -297,6 +297,10 @@ void ExpectEqual(const cc::FilterOperation& input,
@@ -885,10 +885,10 @@ index 0084c90..cb64375 100644
 +  array<float> shader_arguments;
  };
 diff --git a/third_party/blink/renderer/core/animation/css_filter_list_interpolation_type.cc b/third_party/blink/renderer/core/animation/css_filter_list_interpolation_type.cc
-index 8124103..eb910db 100644
+index 6a27edf..d88c652 100644
 --- a/third_party/blink/renderer/core/animation/css_filter_list_interpolation_type.cc
 +++ b/third_party/blink/renderer/core/animation/css_filter_list_interpolation_type.cc
-@@ -220,8 +220,9 @@ PairwiseInterpolationValue CSSFilterListInterpolationType::MaybeMergeSingles(
+@@ -219,8 +219,9 @@ PairwiseInterpolationValue CSSFilterListInterpolationType::MaybeMergeSingles(
    wtf_size_t end_length = end_interpolable_list.length();
  
    for (wtf_size_t i = 0; i < start_length && i < end_length; i++) {
@@ -900,7 +900,7 @@ index 8124103..eb910db 100644
        return nullptr;
      }
    }
-@@ -249,10 +250,10 @@ PairwiseInterpolationValue CSSFilterListInterpolationType::MaybeMergeSingles(
+@@ -248,10 +249,10 @@ PairwiseInterpolationValue CSSFilterListInterpolationType::MaybeMergeSingles(
        extended_interpolable_list->Set(
            i, std::move(shorter_interpolable_list.GetMutable(i)));
      } else {
@@ -913,7 +913,7 @@ index 8124103..eb910db 100644
      }
    }
    shorter.interpolable_value = std::move(extended_interpolable_list);
-@@ -361,8 +362,9 @@ CSSFilterListInterpolationType::PerformAccumulativeComposition(
+@@ -360,8 +361,9 @@ CSSFilterListInterpolationType::PerformAccumulativeComposition(
  
    // If any of the types don't match, fallback to replace behavior.
    for (wtf_size_t i = 0; i < underlying_length && i < length; i++) {
@@ -1114,7 +1114,7 @@ index 42a1145..f8c6ea9 100644
    "resolver/font_builder.h",
    "resolver/font_style_resolver.cc",
 diff --git a/third_party/blink/renderer/core/css/css_value_keywords.json5 b/third_party/blink/renderer/core/css/css_value_keywords.json5
-index 48c5f46..1c9357b 100644
+index fa32aeb..d3e5223 100644
 --- a/third_party/blink/renderer/core/css/css_value_keywords.json5
 +++ b/third_party/blink/renderer/core/css/css_value_keywords.json5
 @@ -2171,5 +2171,8 @@
@@ -1127,10 +1127,10 @@ index 48c5f46..1c9357b 100644
    ],
  }
 diff --git a/third_party/blink/renderer/core/css/properties/computed_style_utils.cc b/third_party/blink/renderer/core/css/properties/computed_style_utils.cc
-index b04ac68..69a4c3f 100644
+index 008e82a..53e827d 100644
 --- a/third_party/blink/renderer/core/css/properties/computed_style_utils.cc
 +++ b/third_party/blink/renderer/core/css/properties/computed_style_utils.cc
-@@ -80,6 +80,7 @@
+@@ -81,6 +81,7 @@
  #include "third_party/blink/renderer/core/page/scrolling/sticky_position_scrolling_constraints.h"
  #include "third_party/blink/renderer/core/style/computed_style_constants.h"
  #include "third_party/blink/renderer/core/style/counter_directives.h"
@@ -1138,7 +1138,7 @@ index b04ac68..69a4c3f 100644
  #include "third_party/blink/renderer/core/style/position_area.h"
  #include "third_party/blink/renderer/core/style/style_intrinsic_length.h"
  #include "third_party/blink/renderer/core/style/style_svg_resource.h"
-@@ -4084,6 +4085,20 @@ CSSValue* ComputedStyleUtils::ValueForFilter(
+@@ -4117,6 +4118,20 @@ CSSValue* ComputedStyleUtils::ValueForFilter(
                                  CSSValuePhase::kComputedValue));
          break;
        }
@@ -1160,7 +1160,7 @@ index b04ac68..69a4c3f 100644
          NOTREACHED();
      }
 diff --git a/third_party/blink/renderer/core/css/properties/css_parsing_utils.cc b/third_party/blink/renderer/core/css/properties/css_parsing_utils.cc
-index 7c770a0..98df84c 100644
+index 204ff18..8f4db61 100644
 --- a/third_party/blink/renderer/core/css/properties/css_parsing_utils.cc
 +++ b/third_party/blink/renderer/core/css/properties/css_parsing_utils.cc
 @@ -824,10 +824,51 @@ bool ShouldClampFilterFunctionArgument(CSSValueID filter_type) {
@@ -1279,7 +1279,7 @@ index 76c197b..30b5531 100644
  
    switch (style.StyleType()) {
 diff --git a/third_party/blink/renderer/core/paint/filter_effect_builder.cc b/third_party/blink/renderer/core/paint/filter_effect_builder.cc
-index e866eb8..756d394 100644
+index 1509654..f052e9f 100644
 --- a/third_party/blink/renderer/core/paint/filter_effect_builder.cc
 +++ b/third_party/blink/renderer/core/paint/filter_effect_builder.cc
 @@ -29,6 +29,7 @@

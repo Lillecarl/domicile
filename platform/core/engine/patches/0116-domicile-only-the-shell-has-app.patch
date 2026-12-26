@@ -34,7 +34,7 @@ job builds it on `crux`.
  6 files changed, 30 insertions(+), 33 deletions(-)
 
 diff --git a/content/browser/browser_interface_binders.cc b/content/browser/browser_interface_binders.cc
-index c14a70c..efe98aa 100644
+index 7643cce..4af3c11 100644
 --- a/content/browser/browser_interface_binders.cc
 +++ b/content/browser/browser_interface_binders.cc
 @@ -36,6 +36,7 @@
@@ -45,7 +45,7 @@ index c14a70c..efe98aa 100644
  #include "content/browser/eye_dropper_chooser_impl.h"
  #include "content/browser/handwriting/handwriting_recognition_service_factory.h"
  #include "content/browser/haptics/haptics_service_impl.h"
-@@ -1685,6 +1686,11 @@ void PopulateBinderMapWithContext(
+@@ -1729,6 +1730,11 @@ void PopulateBinderMapWithContext(
    map->Add<optimization_guide::mojom::ModelBroker>(
        &EmptyBinderForFrame<optimization_guide::mojom::ModelBroker>);
  
@@ -58,7 +58,7 @@ index c14a70c..efe98aa 100644
    GetContentClient()->browser()->RegisterBrowserInterfaceBindersForFrame(host,
                                                                           map);
 diff --git a/content/browser/renderer_host/render_process_host_impl_receiver_bindings.cc b/content/browser/renderer_host/render_process_host_impl_receiver_bindings.cc
-index f75c696..c9f7e60 100644
+index 92eb79e..57bd3df 100644
 --- a/content/browser/renderer_host/render_process_host_impl_receiver_bindings.cc
 +++ b/content/browser/renderer_host/render_process_host_impl_receiver_bindings.cc
 @@ -8,7 +8,6 @@
@@ -77,7 +77,7 @@ index f75c696..c9f7e60 100644
  #include "content/browser/field_trial_recorder.h"
  #include "content/browser/file_system/file_system_manager_impl.h"
  #include "content/browser/gpu/gpu_data_manager_impl.h"
-@@ -180,16 +178,6 @@ void RenderProcessHostImpl::RegisterMojoInterfaces() {
+@@ -181,16 +179,6 @@ void RenderProcessHostImpl::RegisterMojoInterfaces() {
            &RenderProcessHostImpl::CreateEmbeddedFrameSinkProvider,
            instance_weak_factory_.GetWeakPtr()));
  
@@ -146,10 +146,10 @@ index fd10b64..c8ca640 100644
      {
        name: "xmp",
 diff --git a/third_party/blink/renderer/platform/runtime_enabled_features.json5 b/third_party/blink/renderer/platform/runtime_enabled_features.json5
-index 44d1c26..ddacb9b 100644
+index 63c34af..62c2bdc 100644
 --- a/third_party/blink/renderer/platform/runtime_enabled_features.json5
 +++ b/third_party/blink/renderer/platform/runtime_enabled_features.json5
-@@ -2951,33 +2951,29 @@
+@@ -2985,33 +2985,29 @@
        name: "DocumentPolicyJSProfilingMode",
        status: "experimental",
      },

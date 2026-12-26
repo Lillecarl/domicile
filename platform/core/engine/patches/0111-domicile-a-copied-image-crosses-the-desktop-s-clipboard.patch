@@ -36,7 +36,7 @@ index eef14dd..e3dc6dc 100644
  
    void SetDomicileCopiedCallback(DomicileCopied copied) override {
 diff --git a/ui/ozone/public/ozone_platform.h b/ui/ozone/public/ozone_platform.h
-index f07dc5b..08f70b3 100644
+index 20c9bbf..cde9122 100644
 --- a/ui/ozone/public/ozone_platform.h
 +++ b/ui/ozone/public/ozone_platform.h
 @@ -13,6 +13,7 @@

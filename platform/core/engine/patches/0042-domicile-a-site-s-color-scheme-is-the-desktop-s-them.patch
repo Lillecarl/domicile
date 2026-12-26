@@ -17,10 +17,10 @@ thread and the control channel is read on the IO thread.
  2 files changed, 13 insertions(+), 3 deletions(-)
 
 diff --git a/chrome/browser/BUILD.gn b/chrome/browser/BUILD.gn
-index e11e644..0c01261 100644
+index 0c7f1c2..c5fb919 100644
 --- a/chrome/browser/BUILD.gn
 +++ b/chrome/browser/BUILD.gn
-@@ -2755,9 +2755,11 @@ source_set("browser") {
+@@ -2758,9 +2758,11 @@ source_set("browser") {
      "//components/domain_reliability",
  
      # Domicile's engine fork: serving the shell over domicile://, the
@@ -35,7 +35,7 @@ index e11e644..0c01261 100644
      "//components/domicile:keyboard_layout",
      "//components/domicile:shell_scheme",
 diff --git a/chrome/browser/chrome_browser_interface_binders.cc b/chrome/browser/chrome_browser_interface_binders.cc
-index bb23f6d..8752b8d 100644
+index 526b0e4..f218c7e 100644
 --- a/chrome/browser/chrome_browser_interface_binders.cc
 +++ b/chrome/browser/chrome_browser_interface_binders.cc
 @@ -6,6 +6,7 @@
@@ -46,7 +46,7 @@ index bb23f6d..8752b8d 100644
  #include "components/domicile/browser/control_channel.h"
  #include "components/domicile/browser/keyboard_layout.h"
  #include "components/domicile/browser/web_view_guest.h"
-@@ -617,7 +618,14 @@ void PopulateChromeFrameBinders(
+@@ -600,7 +601,14 @@ void PopulateChromeFrameBinders(
                  base::BindPostTask(
                      content::GetUIThreadTaskRunner({}),
                      base::BindRepeating(&domicile::WarpPointerIn,

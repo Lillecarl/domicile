@@ -37,7 +37,7 @@ each hunk applies to was rebuilt from the pin and the patches before it.
  8 files changed, 31 insertions(+), 17 deletions(-)
 
 diff --git a/chrome/browser/chrome_browser_interface_binders.cc b/chrome/browser/chrome_browser_interface_binders.cc
-index 97daf23..0e25eac 100644
+index a3b52bb..b62c1fe 100644
 --- a/chrome/browser/chrome_browser_interface_binders.cc
 +++ b/chrome/browser/chrome_browser_interface_binders.cc
 @@ -6,6 +6,7 @@
@@ -48,7 +48,7 @@ index 97daf23..0e25eac 100644
  #include "chrome/browser/domicile/domicile_extension_tray.h"
  #include "chrome/browser/domicile/domicile_pointer_warp.h"
  #include "chrome/browser/domicile/domicile_tab_helpers.h"
-@@ -696,6 +697,23 @@ void PopulateChromeFrameBinders(
+@@ -679,6 +680,23 @@ void PopulateChromeFrameBinders(
          domicile::BindExtensionTray(frame, std::move(receiver));
        }));
  
@@ -113,10 +113,10 @@ index 5ae9532..d23b9ab 100644
  // Runs the audio service in a separate process.
  BASE_FEATURE(kAudioServiceOutOfProcess,
 diff --git a/third_party/blink/renderer/bindings/generated_in_core.gni b/third_party/blink/renderer/bindings/generated_in_core.gni
-index 74c48bb..3c821f0 100644
+index 09cc813..7b05b2a 100644
 --- a/third_party/blink/renderer/bindings/generated_in_core.gni
 +++ b/third_party/blink/renderer/bindings/generated_in_core.gni
-@@ -1220,10 +1220,6 @@ generated_interface_sources_in_core = [
+@@ -1224,10 +1224,6 @@ generated_interface_sources_in_core = [
    "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_html_web_view_element.h",
    "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_domicile_file_chooser_event.cc",
    "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_domicile_file_chooser_event.h",
@@ -128,7 +128,7 @@ index 74c48bb..3c821f0 100644
    "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_html_geolocation_element.h",
    "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_html_head_element.cc",
 diff --git a/third_party/blink/renderer/bindings/generated_in_modules.gni b/third_party/blink/renderer/bindings/generated_in_modules.gni
-index f239d58..7eaf217 100644
+index 8d86c3f..6dd3405 100644
 --- a/third_party/blink/renderer/bindings/generated_in_modules.gni
 +++ b/third_party/blink/renderer/bindings/generated_in_modules.gni
 @@ -305,8 +305,6 @@ generated_dictionary_sources_in_modules = [
@@ -140,7 +140,7 @@ index f239d58..7eaf217 100644
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_notifications_event_init.cc",
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_notifications_event_init.h",
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_locked_event_init.cc",
-@@ -2404,6 +2402,8 @@ generated_interface_sources_in_modules = [
+@@ -2408,6 +2406,8 @@ generated_interface_sources_in_modules = [
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_desktop_entry.h",
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_bookmark.cc",
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_bookmark.h",
@@ -149,7 +149,7 @@ index f239d58..7eaf217 100644
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_modifiers_event.cc",
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_modifiers_event.h",
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_display.cc",
-@@ -2432,8 +2432,6 @@ generated_interface_sources_in_modules = [
+@@ -2436,8 +2436,6 @@ generated_interface_sources_in_modules = [
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_tray_event.h",
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_tray_item.cc",
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_tray_item.h",
@@ -159,7 +159,7 @@ index f239d58..7eaf217 100644
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_notification.h",
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_notification_action.cc",
 diff --git a/third_party/blink/renderer/bindings/idl_in_core.gni b/third_party/blink/renderer/bindings/idl_in_core.gni
-index 3216e65..01057f2 100644
+index a237625..e870d63 100644
 --- a/third_party/blink/renderer/bindings/idl_in_core.gni
 +++ b/third_party/blink/renderer/bindings/idl_in_core.gni
 @@ -461,8 +461,6 @@ static_idl_files_in_core = [
@@ -193,7 +193,7 @@ index c3a0b9c..f8ec48d 100644
    "//third_party/blink/renderer/modules/domicile/domicile_notification_action.idl",
    "//third_party/blink/renderer/modules/domicile/domicile_notifications_event.idl",
 diff --git a/third_party/blink/renderer/core/html/build.gni b/third_party/blink/renderer/core/html/build.gni
-index aa12eff..cfd2b81 100644
+index 3f8909c..ee226fa 100644
 --- a/third_party/blink/renderer/core/html/build.gni
 +++ b/third_party/blink/renderer/core/html/build.gni
 @@ -98,10 +98,6 @@ blink_core_sources_html = [

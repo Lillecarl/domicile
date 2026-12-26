@@ -12,10 +12,10 @@ app the user was signing in to. A frame that shows one skips that.
  1 file changed, 7 insertions(+)
 
 diff --git a/chrome/browser/chrome_content_browser_client.cc b/chrome/browser/chrome_content_browser_client.cc
-index 9069844..4153020 100644
+index 5373ade..8a22399 100644
 --- a/chrome/browser/chrome_content_browser_client.cc
 +++ b/chrome/browser/chrome_content_browser_client.cc
-@@ -9602,6 +9602,13 @@ void ChromeContentBrowserClient::OnKeepaliveTimerFired(
+@@ -9635,6 +9635,13 @@ void ChromeContentBrowserClient::OnKeepaliveTimerFired(
  
  bool ChromeContentBrowserClient::ShouldPreconnectNavigation(
      content::RenderFrameHost* render_frame_host) {
@@ -28,4 +28,4 @@ index 9069844..4153020 100644
 +  }
    content::BrowserContext* browser_context =
        render_frame_host->GetBrowserContext();
- #if BUILDFLAG(ENABLE_EXTENSIONS_CORE)
+   if (prefetch::IsSomePreloadingEnabled(

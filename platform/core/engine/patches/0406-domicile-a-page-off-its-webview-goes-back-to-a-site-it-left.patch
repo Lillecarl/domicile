@@ -23,10 +23,10 @@ guard-webview-changes-site.sh covers it.
  1 file changed, 10 insertions(+)
 
 diff --git a/content/browser/web_contents/web_contents_impl.cc b/content/browser/web_contents/web_contents_impl.cc
-index 433f46e..7f678ea 100644
+index 4d7970c..900be77 100644
 --- a/content/browser/web_contents/web_contents_impl.cc
 +++ b/content/browser/web_contents/web_contents_impl.cc
-@@ -3779,6 +3779,16 @@ void WebContentsImpl::DetachUnownedInnerWebContents(
+@@ -3781,6 +3781,16 @@ void WebContentsImpl::DetachUnownedInnerWebContents(
        rvh->GetWidget()->GetView()->DestroyOrDefer();
      }
    }
@@ -43,5 +43,3 @@ index 433f46e..7f678ea 100644
  
    // Destroy WebContentsViewChildFrame.
    inner_web_contents_impl->render_view_host_delegate_view_ = nullptr;
--- 
-2.43.0

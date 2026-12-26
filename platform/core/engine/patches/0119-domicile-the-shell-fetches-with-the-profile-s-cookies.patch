@@ -20,7 +20,7 @@ job builds it on `crux`.
  3 files changed, 23 insertions(+)
 
 diff --git a/chrome/browser/chrome_browser_interface_binders.cc b/chrome/browser/chrome_browser_interface_binders.cc
-index 64dab95..8011c1f 100644
+index e8ea92d..70d62ba 100644
 --- a/chrome/browser/chrome_browser_interface_binders.cc
 +++ b/chrome/browser/chrome_browser_interface_binders.cc
 @@ -9,6 +9,7 @@
@@ -31,7 +31,7 @@ index 64dab95..8011c1f 100644
  #include "chrome/browser/domicile/domicile_tab_helpers.h"
  #include "components/domicile/browser/app_channel.h"
  #include "components/domicile/browser/app_roots.h"
-@@ -712,6 +713,22 @@ void PopulateChromeFrameBinders(
+@@ -695,6 +696,22 @@ void PopulateChromeFrameBinders(
          domicile::BindBrowserWindows(frame, std::move(receiver));
        }));
  
@@ -55,7 +55,7 @@ index 64dab95..8011c1f 100644
    // calls only. See docs/architecture/APP-MODULES.md.
    //
 diff --git a/third_party/blink/renderer/bindings/generated_in_modules.gni b/third_party/blink/renderer/bindings/generated_in_modules.gni
-index 97eb7fb..46be1fd 100644
+index 35cc2e8..9d23ae8 100644
 --- a/third_party/blink/renderer/bindings/generated_in_modules.gni
 +++ b/third_party/blink/renderer/bindings/generated_in_modules.gni
 @@ -274,6 +274,10 @@ generated_dictionary_sources_in_modules = [

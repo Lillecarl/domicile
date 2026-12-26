@@ -17,14 +17,14 @@ DomicileHost.browserWindowHintTargets() resolves with.
 Verified: not built. This repository cannot build Chromium; the engine
 job builds it on `crux`.
 ---
- chrome/renderer/BUILD.gn                                     | 1 +
- chrome/renderer/chrome_content_renderer_client.cc            | 6 ++++++
- third_party/blink/renderer/bindings/generated_in_modules.gni | 2 ++
- third_party/blink/renderer/bindings/idl_in_modules.gni       | 1 +
+ chrome/renderer/BUILD.gn                                    | 1 +
+ chrome/renderer/chrome_content_renderer_client.cc           | 6 ++++++
+ .../blink/renderer/bindings/generated_in_modules.gni        | 2 ++
+ third_party/blink/renderer/bindings/idl_in_modules.gni      | 1 +
  4 files changed, 10 insertions(+)
 
 diff --git a/chrome/renderer/BUILD.gn b/chrome/renderer/BUILD.gn
-index 019f246..507dbac 100644
+index ef4fbb8..c6973ec 100644
 --- a/chrome/renderer/BUILD.gn
 +++ b/chrome/renderer/BUILD.gn
 @@ -158,6 +158,7 @@ static_library("renderer") {
@@ -36,7 +36,7 @@ index 019f246..507dbac 100644
      "//components/facilitated_payments/core/features",
      "//components/feed:feature_list",
 diff --git a/chrome/renderer/chrome_content_renderer_client.cc b/chrome/renderer/chrome_content_renderer_client.cc
-index 1aa5916..6fac640 100644
+index d76af72..a69b835 100644
 --- a/chrome/renderer/chrome_content_renderer_client.cc
 +++ b/chrome/renderer/chrome_content_renderer_client.cc
 @@ -12,6 +12,7 @@
@@ -47,7 +47,7 @@ index 1aa5916..6fac640 100644
  
  #include <functional>
  #include <memory>
-@@ -753,6 +754,11 @@ void ChromeContentRendererClient::RenderFrameCreated(
+@@ -752,6 +753,11 @@ void ChromeContentRendererClient::RenderFrameCreated(
    // components/domicile/renderer/page_elements_agent.h.
    domicile::PageElementsAgent::Attach(render_frame);
  
@@ -60,7 +60,7 @@ index 1aa5916..6fac640 100644
        std::make_unique<ChromeContentSettingsAgentDelegate>(render_frame);
  #if BUILDFLAG(ENABLE_EXTENSIONS_CORE)
 diff --git a/third_party/blink/renderer/bindings/generated_in_modules.gni b/third_party/blink/renderer/bindings/generated_in_modules.gni
-index 40e49cf..62a2a0c 100644
+index 2269aab..72f8f62 100644
 --- a/third_party/blink/renderer/bindings/generated_in_modules.gni
 +++ b/third_party/blink/renderer/bindings/generated_in_modules.gni
 @@ -280,6 +280,8 @@ generated_dictionary_sources_in_modules = [

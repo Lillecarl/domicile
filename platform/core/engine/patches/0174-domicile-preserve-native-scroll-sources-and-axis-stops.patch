@@ -25,7 +25,7 @@ Subject: [PATCH] domicile: preserve native scroll distances, sources and stops
  18 files changed, 294 insertions(+), 48 deletions(-)
 
 diff --git a/third_party/blink/common/input/web_coalesced_input_event_mojom_traits.cc b/third_party/blink/common/input/web_coalesced_input_event_mojom_traits.cc
-index 0cd4983..d7c132d 100644
+index ad7ac46..724770f 100644
 --- a/third_party/blink/common/input/web_coalesced_input_event_mojom_traits.cc
 +++ b/third_party/blink/common/input/web_coalesced_input_event_mojom_traits.cc
 @@ -5,6 +5,7 @@
@@ -36,7 +36,7 @@ index 0cd4983..d7c132d 100644
  #include <memory>
  
  #include "base/strings/string_util.h"
-@@ -357,6 +358,25 @@ bool StructTraits<blink::mojom::EventDataView,
+@@ -354,6 +355,25 @@ bool StructTraits<blink::mojom::EventDataView,
              static_cast<blink::WebMouseWheelEvent*>(mouse_event);
          blink::mojom::WheelDataPtr& wheel_data =
              pointer_data->mouse_data->wheel_data;
@@ -62,7 +62,7 @@ index 0cd4983..d7c132d 100644
          wheel_event->delta_x = wheel_data->delta_x;
          wheel_event->delta_y = wheel_data->delta_y;
          wheel_event->wheel_ticks_x = wheel_data->wheel_ticks_x;
-@@ -438,7 +458,12 @@ StructTraits<blink::mojom::EventDataView,
+@@ -435,7 +455,12 @@ StructTraits<blink::mojom::EventDataView,
      const blink::WebMouseWheelEvent* wheel_event =
          static_cast<const blink::WebMouseWheelEvent*>(mouse_event);
      wheel_data = blink::mojom::WheelData::New(
@@ -180,7 +180,7 @@ index 3c3ddfd..ea0aa44 100644
      return WebInputEventResult::kNotHandled;
    }
 diff --git a/ui/events/BUILD.gn b/ui/events/BUILD.gn
-index 14e230c..a112c55 100644
+index 4650dd5..025df4e 100644
 --- a/ui/events/BUILD.gn
 +++ b/ui/events/BUILD.gn
 @@ -273,6 +273,7 @@ component("events") {

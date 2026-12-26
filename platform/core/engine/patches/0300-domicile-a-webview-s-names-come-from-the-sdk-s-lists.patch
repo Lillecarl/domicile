@@ -17,7 +17,7 @@ job builds it on `crux`.
  1 file changed, 9 insertions(+)
 
 diff --git a/third_party/blink/renderer/core/BUILD.gn b/third_party/blink/renderer/core/BUILD.gn
-index 784c25b..aa33837 100644
+index 9f92464..566ff47 100644
 --- a/third_party/blink/renderer/core/BUILD.gn
 +++ b/third_party/blink/renderer/core/BUILD.gn
 @@ -416,6 +416,15 @@ component("core") {

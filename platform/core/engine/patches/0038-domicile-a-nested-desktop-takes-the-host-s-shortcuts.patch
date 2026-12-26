@@ -78,7 +78,7 @@ each post-image is the pin's file with these lines in it.
  2 files changed, 93 insertions(+)
 
 diff --git a/ui/ozone/platform/wayland/host/wayland_toplevel_window.cc b/ui/ozone/platform/wayland/host/wayland_toplevel_window.cc
-index 7cd157c..06f01ef 100644
+index 154c72d..1bebd7d 100644
 --- a/ui/ozone/platform/wayland/host/wayland_toplevel_window.cc
 +++ b/ui/ozone/platform/wayland/host/wayland_toplevel_window.cc
 @@ -10,6 +10,7 @@
@@ -126,7 +126,7 @@ index 7cd157c..06f01ef 100644
  
    WaylandWindow::Hide();
    if (!weak_this) {
-@@ -1654,6 +1671,70 @@ void WaylandToplevelWindow::SetUpShellIntegration() {
+@@ -1671,6 +1688,70 @@ void WaylandToplevelWindow::SetUpShellIntegration() {
    CHECK(xdg_toplevel_, base::NotFatalUntil::M163);
    TryAnnounceAppmenu();
    TryAnnounceGtkApplicationDBusProperties();

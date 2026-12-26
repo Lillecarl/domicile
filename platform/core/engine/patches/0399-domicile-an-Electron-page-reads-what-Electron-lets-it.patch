@@ -14,10 +14,10 @@ WebContents and does nothing for any other page.
  1 file changed, 8 insertions(+)
 
 diff --git a/chrome/browser/chrome_content_browser_client.cc b/chrome/browser/chrome_content_browser_client.cc
-index 7a2256c..c1fe348 100644
+index 2cfc3cb..5066f92 100644
 --- a/chrome/browser/chrome_content_browser_client.cc
 +++ b/chrome/browser/chrome_content_browser_client.cc
-@@ -2439,6 +2439,10 @@ void ChromeContentBrowserClient::OverrideURLLoaderFactoryParams(
+@@ -2438,6 +2438,10 @@ void ChromeContentBrowserClient::OverrideURLLoaderFactoryParams(
      bool is_for_isolated_world,
      bool is_for_service_worker,
      network::mojom::URLLoaderFactoryParams* factory_params) {
@@ -28,7 +28,7 @@ index 7a2256c..c1fe348 100644
  #if BUILDFLAG(ENABLE_EXTENSIONS_CORE)
    if (ChromeContentBrowserClientExtensionsPart::AreExtensionsDisabledForProfile(
            browser_context)) {
-@@ -5414,6 +5418,10 @@ void ChromeContentBrowserClient::OverrideWebPreferences(
+@@ -5424,6 +5428,10 @@ void ChromeContentBrowserClient::OverrideWebPreferences(
    // reads for it.
    web_prefs->payment_request_enabled = false;
  

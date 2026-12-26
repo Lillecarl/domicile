@@ -34,10 +34,10 @@ Claude-Session: https://claude.ai/code/session_01LWjcAMc838V45Foqsa1RET
  3 files changed, 30 insertions(+), 5 deletions(-)
 
 diff --git a/third_party/blink/renderer/core/frame/remote_frame.cc b/third_party/blink/renderer/core/frame/remote_frame.cc
-index f4b8dc5..63de88a 100644
+index 4ebd100..f301a87 100644
 --- a/third_party/blink/renderer/core/frame/remote_frame.cc
 +++ b/third_party/blink/renderer/core/frame/remote_frame.cc
-@@ -616,12 +616,17 @@ void RemoteFrame::SetInsecureRequestPolicy(
+@@ -620,12 +620,17 @@ void RemoteFrame::SetInsecureRequestPolicy(
  void RemoteFrame::FrameRectsChanged(const gfx::Size& local_frame_size,
                                      const gfx::Rect& rect_in_local_root) {
    pending_visual_properties_.rect_in_local_root = rect_in_local_root;
@@ -61,10 +61,10 @@ index f4b8dc5..63de88a 100644
    pending_visual_properties_.local_frame_size = local_frame_size;
    SynchronizeVisualProperties();
 diff --git a/third_party/blink/renderer/core/frame/remote_frame_view.cc b/third_party/blink/renderer/core/frame/remote_frame_view.cc
-index 9b2542c..625a804 100644
+index 946978a..0c87bdd 100644
 --- a/third_party/blink/renderer/core/frame/remote_frame_view.cc
 +++ b/third_party/blink/renderer/core/frame/remote_frame_view.cc
-@@ -144,6 +144,19 @@ void RemoteFrameView::UpdateViewportIntersectionsForSubtree(
+@@ -149,6 +149,19 @@ void RemoteFrameView::UpdateViewportIntersectionsForSubtree(
      IntersectionObservation::ComputeFlags parent_flags,
      ComputeIntersectionsContext&) {
    UpdateViewportIntersection(parent_flags, needs_occlusion_tracking_);

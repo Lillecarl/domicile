@@ -12,7 +12,7 @@ for SIGTERM.
  1 file changed, 8 insertions(+), 1 deletion(-)
 
 diff --git a/chrome/browser/chrome_browser_main_linux.cc b/chrome/browser/chrome_browser_main_linux.cc
-index 4994943..896da3b 100644
+index 1020f61..1d5bdda 100644
 --- a/chrome/browser/chrome_browser_main_linux.cc
 +++ b/chrome/browser/chrome_browser_main_linux.cc
 @@ -17,6 +17,7 @@
@@ -23,7 +23,7 @@ index 4994943..896da3b 100644
  #include "chrome/browser/lifetime/application_lifetime_desktop.h"
  #include "components/password_manager/core/browser/password_manager_switches.h"
  #include "content/public/browser/browser_thread.h"
-@@ -100,7 +101,13 @@ void ChromeBrowserMainPartsLinux::PostCr
+@@ -91,7 +92,13 @@ void ChromeBrowserMainPartsLinux::PostCreateMainMessageLoop() {
  #if BUILDFLAG(USE_DBUS)
    bluez::BluezDBusManager::Initialize(
        dbus_thread_linux::GetSharedSystemBus().get());

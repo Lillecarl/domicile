@@ -29,7 +29,7 @@ job builds it on `crux`.
  3 files changed, 81 insertions(+), 1 deletion(-)
 
 diff --git a/base/threading/platform_thread.h b/base/threading/platform_thread.h
-index a9198b1..c3164c8 100644
+index e944fe4..aea64a7 100644
 --- a/base/threading/platform_thread.h
 +++ b/base/threading/platform_thread.h
 @@ -366,6 +366,15 @@ class BASE_EXPORT PlatformThreadLinux : public PlatformThreadBase {

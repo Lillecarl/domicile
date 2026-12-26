@@ -148,7 +148,7 @@ index 3498448..fce7fec 100644
    raw_ptr<RenderWidgetHostViewInput> bubbling_gesture_scroll_origin_ = nullptr;
    // Used to target wheel events for the duration of a scroll.
 diff --git a/content/browser/renderer_host/cross_process_frame_connector.cc b/content/browser/renderer_host/cross_process_frame_connector.cc
-index c44d97b..35011c4 100644
+index 7fee915..fe8736c 100644
 --- a/content/browser/renderer_host/cross_process_frame_connector.cc
 +++ b/content/browser/renderer_host/cross_process_frame_connector.cc
 @@ -13,6 +13,7 @@
@@ -159,7 +159,7 @@ index c44d97b..35011c4 100644
  #include "content/browser/renderer_host/render_frame_host_delegate.h"
  #include "content/browser/renderer_host/render_frame_host_manager.h"
  #include "content/browser/renderer_host/render_frame_proxy_host.h"
-@@ -480,6 +481,18 @@ bool CrossProcessFrameConnector::EvictIfInBackForwardCache(uint64_t reason) {
+@@ -492,6 +493,18 @@ bool CrossProcessFrameConnector::EvictIfInBackForwardCache(uint64_t reason) {
  
  input::RenderWidgetHostViewInput*
  CrossProcessFrameConnector::GetPinchZoomTarget() {

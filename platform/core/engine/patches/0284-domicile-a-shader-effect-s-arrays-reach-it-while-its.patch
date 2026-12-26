@@ -38,7 +38,7 @@ Verified: not built. This repository cannot build Chromium; the engine job build
  6 files changed, 128 insertions(+), 4 deletions(-)
 
 diff --git a/third_party/blink/renderer/core/paint/paint_property_tree_builder.cc b/third_party/blink/renderer/core/paint/paint_property_tree_builder.cc
-index c1cd173..bd90760 100644
+index 8244a92..f08175e 100644
 --- a/third_party/blink/renderer/core/paint/paint_property_tree_builder.cc
 +++ b/third_party/blink/renderer/core/paint/paint_property_tree_builder.cc
 @@ -1309,6 +1309,35 @@ static void DirectlyUpdateCcOpacity(const LayoutObject& object,

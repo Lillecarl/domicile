@@ -31,10 +31,10 @@ job builds it on `crux`.
  6 files changed, 49 insertions(+)
 
 diff --git a/chrome/browser/BUILD.gn b/chrome/browser/BUILD.gn
-index 03c45d4..d6afb86 100644
+index 21047a1..61ee8b4 100644
 --- a/chrome/browser/BUILD.gn
 +++ b/chrome/browser/BUILD.gn
-@@ -2770,6 +2770,7 @@ source_set("browser") {
+@@ -2773,6 +2773,7 @@ source_set("browser") {
      "//components/domicile:color_scheme",
      "//components/domicile:control_channel",
      "//components/domicile:desktop_prefs",
@@ -43,7 +43,7 @@ index 03c45d4..d6afb86 100644
      "//components/domicile:keyboard_layout",
      "//components/domicile:shell_origin",
 diff --git a/chrome/browser/chrome_content_browser_client.cc b/chrome/browser/chrome_content_browser_client.cc
-index f3e5546..9313233 100644
+index a6cec76..f5d6ed7 100644
 --- a/chrome/browser/chrome_content_browser_client.cc
 +++ b/chrome/browser/chrome_content_browser_client.cc
 @@ -11,6 +11,7 @@
@@ -54,7 +54,7 @@ index f3e5546..9313233 100644
  
  #include <algorithm>
  #include <iterator>
-@@ -3331,6 +3332,16 @@ void ChromeContentBrowserClient::AppendExtraCommandLineSwitches(
+@@ -3339,6 +3340,16 @@ void ChromeContentBrowserClient::AppendExtraCommandLineSwitches(
    command_line->CopySwitchesFrom(browser_command_line,
                                   kDinosaurEasterEggSwitches);
  
@@ -125,7 +125,7 @@ index d8b20ad..3782712 100644
    schemes->referrer_schemes.push_back(content::kAndroidAppScheme);
    schemes->referrer_schemes.push_back(web_distiller::kWebDistillerScheme);
 diff --git a/chrome/renderer/BUILD.gn b/chrome/renderer/BUILD.gn
-index cbb7230..d0346d1 100644
+index abf49d2..1181d1d 100644
 --- a/chrome/renderer/BUILD.gn
 +++ b/chrome/renderer/BUILD.gn
 @@ -152,6 +152,7 @@ static_library("renderer") {
@@ -137,7 +137,7 @@ index cbb7230..d0346d1 100644
      "//components/facilitated_payments/core/features",
      "//components/feed:feature_list",
 diff --git a/chrome/renderer/chrome_content_renderer_client.cc b/chrome/renderer/chrome_content_renderer_client.cc
-index e742394..21ff188 100644
+index 0cd0fdf..a12307e 100644
 --- a/chrome/renderer/chrome_content_renderer_client.cc
 +++ b/chrome/renderer/chrome_content_renderer_client.cc
 @@ -5,6 +5,7 @@
@@ -148,7 +148,7 @@ index e742394..21ff188 100644
  #include "components/domicile/renderer/electron_preload.h"
  
  #include <functional>
-@@ -664,6 +665,17 @@ void ChromeContentRendererClient::RenderThreadStarted() {
+@@ -663,6 +664,17 @@ void ChromeContentRendererClient::RenderThreadStarted() {
    WebSecurityPolicy::RegisterURLSchemeAsSupportingFetchAPI(
        WebString::FromAscii(domicile::kDomicileScheme));
  

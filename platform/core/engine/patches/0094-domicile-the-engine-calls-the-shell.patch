@@ -34,10 +34,10 @@ index fddded3..49a1db4 100644
    "//third_party/blink/renderer/modules/eyedropper/color_selection_result.idl",
    "//third_party/blink/renderer/modules/eyedropper/eye_dropper.idl",
 diff --git a/third_party/blink/renderer/modules/modules_initializer.cc b/third_party/blink/renderer/modules/modules_initializer.cc
-index 8d3cec4..bef1d53 100644
+index 9d610bc..5388fb1 100644
 --- a/third_party/blink/renderer/modules/modules_initializer.cc
 +++ b/third_party/blink/renderer/modules/modules_initializer.cc
-@@ -60,6 +60,7 @@
+@@ -61,6 +61,7 @@
  #include "third_party/blink/renderer/modules/dictation/dictation_agent_impl.h"
  #include "third_party/blink/renderer/modules/document_metadata/document_metadata_server.h"
  #include "third_party/blink/renderer/modules/document_picture_in_picture/picture_in_picture_controller_impl.h"
@@ -45,7 +45,7 @@ index 8d3cec4..bef1d53 100644
  #include "third_party/blink/renderer/modules/encryptedmedia/html_media_element_encrypted_media.h"
  #include "third_party/blink/renderer/modules/event_interface_modules_names.h"
  #include "third_party/blink/renderer/modules/event_modules_factory.h"
-@@ -340,6 +341,7 @@ void ModulesInitializer::OnClearWindowObjectInMainWorld(
+@@ -349,6 +350,7 @@ void ModulesInitializer::OnClearWindowObjectInMainWorld(
      // presentation receiver.
      Presentation::presentation(*window.navigator());
    }

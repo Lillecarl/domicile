@@ -137,7 +137,7 @@ index 5ceb119..09b128d 100644
    }
  
 diff --git a/third_party/blink/common/input/web_coalesced_input_event_mojom_traits.cc b/third_party/blink/common/input/web_coalesced_input_event_mojom_traits.cc
-index d7c132d..70feec3 100644
+index 724770f..f2289dc 100644
 --- a/third_party/blink/common/input/web_coalesced_input_event_mojom_traits.cc
 +++ b/third_party/blink/common/input/web_coalesced_input_event_mojom_traits.cc
 @@ -20,6 +20,39 @@
@@ -180,7 +180,7 @@ index d7c132d..70feec3 100644
  blink::mojom::PointerDataPtr PointerDataFromPointerProperties(
      const blink::WebPointerProperties& pointer,
      blink::mojom::MouseDataPtr mouse_data) {
-@@ -136,6 +169,13 @@ bool StructTraits<blink::mojom::EventDataView,
+@@ -133,6 +166,13 @@ bool StructTraits<blink::mojom::EventDataView,
  
      blink::WebGestureEvent* gesture_event =
          static_cast<blink::WebGestureEvent*>(input_event.get());
@@ -194,7 +194,7 @@ index d7c132d..70feec3 100644
      gesture_event->SetPositionInWidget(gesture_data->widget_position);
      gesture_event->SetPositionInScreen(gesture_data->screen_position);
      gesture_event->is_source_touch_event_set_blocking =
-@@ -358,6 +398,13 @@ bool StructTraits<blink::mojom::EventDataView,
+@@ -355,6 +395,13 @@ bool StructTraits<blink::mojom::EventDataView,
              static_cast<blink::WebMouseWheelEvent*>(mouse_event);
          blink::mojom::WheelDataPtr& wheel_data =
              pointer_data->mouse_data->wheel_data;
@@ -208,7 +208,7 @@ index d7c132d..70feec3 100644
          if (wheel_data->native_scroll_source >
              static_cast<uint8_t>(ui::NativeScrollSource::kWheelTilt)) {
            return false;
-@@ -458,6 +505,7 @@ StructTraits<blink::mojom::EventDataView,
+@@ -455,6 +502,7 @@ StructTraits<blink::mojom::EventDataView,
      const blink::WebMouseWheelEvent* wheel_event =
          static_cast<const blink::WebMouseWheelEvent*>(mouse_event);
      wheel_data = blink::mojom::WheelData::New(
@@ -216,7 +216,7 @@ index d7c132d..70feec3 100644
          static_cast<uint8_t>(wheel_event->native_scroll_source),
          wheel_event->axis_stop_x, wheel_event->axis_stop_y,
          wheel_event->has_native_axis_distance,
-@@ -487,6 +535,8 @@ StructTraits<blink::mojom::EventDataView,
+@@ -484,6 +532,8 @@ StructTraits<blink::mojom::EventDataView,
    const blink::WebGestureEvent* gesture_event =
        static_cast<const blink::WebGestureEvent*>(event->EventPointer());
    auto gesture_data = blink::mojom::GestureData::New();

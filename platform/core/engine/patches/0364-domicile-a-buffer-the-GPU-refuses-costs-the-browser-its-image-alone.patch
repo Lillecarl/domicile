@@ -21,20 +21,20 @@ GpuChannel.DomicileSharedImageExists answers whether the image is there
 once a token does, and SharedImageInterface carries it to the frame sink
 broker. Only the browser may ask.
 ---
- .../client/shared_image_interface.cc               |  7 ++++
- gpu/command_buffer/client/shared_image_interface.h |  9 +++++
- gpu/ipc/client/client_shared_image_interface.cc    |  7 ++++
- gpu/ipc/client/client_shared_image_interface.h     |  4 ++
- gpu/ipc/client/gpu_channel_host.cc                 | 10 +++++
- gpu/ipc/client/gpu_channel_host.h                  |  5 +++
- gpu/ipc/client/shared_image_interface_proxy.cc     | 10 +++++
- gpu/ipc/client/shared_image_interface_proxy.h      |  5 +++
- gpu/ipc/common/gpu_channel.mojom                   |  6 +++
- gpu/ipc/common/mock_gpu_channel.h                  |  4 ++
- gpu/ipc/service/gpu_channel.cc                     | 47 ++++++++++++++++++++++
- gpu/ipc/service/gpu_channel_unittest.cc            | 38 +++++++++++++++++
- gpu/ipc/service/shared_image_stub.cc               | 17 +++++++-
- gpu/ipc/service/shared_image_stub.h                | 10 ++++-
+ .../client/shared_image_interface.cc          |  7 +++
+ .../client/shared_image_interface.h           |  9 ++++
+ .../client/client_shared_image_interface.cc   |  7 +++
+ .../client/client_shared_image_interface.h    |  4 ++
+ gpu/ipc/client/gpu_channel_host.cc            | 10 ++++
+ gpu/ipc/client/gpu_channel_host.h             |  5 ++
+ .../client/shared_image_interface_proxy.cc    | 10 ++++
+ gpu/ipc/client/shared_image_interface_proxy.h |  5 ++
+ gpu/ipc/common/gpu_channel.mojom              |  6 +++
+ gpu/ipc/common/mock_gpu_channel.h             |  4 ++
+ gpu/ipc/service/gpu_channel.cc                | 47 +++++++++++++++++++
+ gpu/ipc/service/gpu_channel_unittest.cc       | 38 +++++++++++++++
+ gpu/ipc/service/shared_image_stub.cc          | 17 ++++++-
+ gpu/ipc/service/shared_image_stub.h           | 10 +++-
  14 files changed, 175 insertions(+), 4 deletions(-)
 
 diff --git a/gpu/command_buffer/client/shared_image_interface.cc b/gpu/command_buffer/client/shared_image_interface.cc

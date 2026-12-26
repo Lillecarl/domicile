@@ -28,7 +28,7 @@ debugger stays attached as the tab navigates.
  1 file changed, 33 insertions(+), 6 deletions(-)
 
 diff --git a/chrome/browser/extensions/api/debugger/debugger_api.cc b/chrome/browser/extensions/api/debugger/debugger_api.cc
-index 9faf65e..ca67170 100644
+index a7f938a..ef3adec 100644
 --- a/chrome/browser/extensions/api/debugger/debugger_api.cc
 +++ b/chrome/browser/extensions/api/debugger/debugger_api.cc
 @@ -31,6 +31,7 @@

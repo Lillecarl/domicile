@@ -15,9 +15,9 @@ leaves those kinds to Chrome.
 Verified: not built. This repository cannot build Chromium; the engine
 job builds it on `crux`.
 ---
-  components/permissions/permission_manager.cc        | 18 ++++++++++++++++++
-  components/permissions/permission_request_manager.h | 18 ++++++++++++++++++
-  2 files changed, 36 insertions(+)
+ components/permissions/permission_manager.cc   | 18 ++++++++++++++++++
+ .../permissions/permission_request_manager.h   | 18 ++++++++++++++++++
+ 2 files changed, 36 insertions(+)
 
 diff --git a/components/permissions/permission_manager.cc b/components/permissions/permission_manager.cc
 index 4c6ee67..65d9abd 100644

@@ -31,10 +31,10 @@ scripts/guard-webview-frozen.sh checks the page's visibility.
  2 files changed, 18 insertions(+), 2 deletions(-)
 
 diff --git a/third_party/blink/renderer/core/frame/remote_frame_view.cc b/third_party/blink/renderer/core/frame/remote_frame_view.cc
-index 625a804..8b7e8a9 100644
+index 0c87bdd..6f286f3 100644
 --- a/third_party/blink/renderer/core/frame/remote_frame_view.cc
 +++ b/third_party/blink/renderer/core/frame/remote_frame_view.cc
-@@ -534,12 +534,21 @@ void RemoteFrameView::VisibilityForThrottlingChanged() {
+@@ -539,12 +539,21 @@ void RemoteFrameView::VisibilityForThrottlingChanged() {
  
  void RemoteFrameView::VisibilityChanged(
      blink::mojom::FrameVisibility visibility) {
@@ -58,7 +58,7 @@ index 625a804..8b7e8a9 100644
      held_visibility_ = visibility;
      if (!held_visibility_timer_.IsActive()) {
        held_visibility_timer_.StartOneShot(kWebViewHideDelay, FROM_HERE);
-@@ -550,6 +559,11 @@ void RemoteFrameView::VisibilityChanged(
+@@ -555,6 +564,11 @@ void RemoteFrameView::VisibilityChanged(
    SendVisibility(visibility);
  }
  

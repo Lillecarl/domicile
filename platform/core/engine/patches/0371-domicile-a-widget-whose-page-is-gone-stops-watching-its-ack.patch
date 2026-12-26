@@ -11,10 +11,10 @@ Losing its delegate now ends the wait.
  1 file changed, 5 insertions(+), 3 deletions(-)
 
 diff --git a/content/browser/renderer_host/render_widget_host_impl.cc b/content/browser/renderer_host/render_widget_host_impl.cc
-index 08a0113..9d3597f 100644
+index 70c1d88..9af0195 100644
 --- a/content/browser/renderer_host/render_widget_host_impl.cc
 +++ b/content/browser/renderer_host/render_widget_host_impl.cc
-@@ -1883,9 +1883,10 @@ void RenderWidgetHostImpl::DomicileStopWatchingAck() {
+@@ -1907,9 +1907,10 @@ void RenderWidgetHostImpl::DomicileStopWatchingAck() {
  
  void RenderWidgetHostImpl::DomicileReportAckWait() {
    // A hidden page draws nothing, so it can't ack until shown; WasShown
@@ -28,7 +28,7 @@ index 08a0113..9d3597f 100644
      return;
    }
    // A page that has never acked a size has never drawn: a new page waiting
-@@ -4801,6 +4802,7 @@ void RenderWidgetHostImpl::GotResponseToForceRedraw(int snapshot_id) {
+@@ -4830,6 +4831,7 @@ void RenderWidgetHostImpl::GotResponseToForceRedraw(int snapshot_id) {
  
  void RenderWidgetHostImpl::DetachDelegate() {
    delegate_ = nullptr;

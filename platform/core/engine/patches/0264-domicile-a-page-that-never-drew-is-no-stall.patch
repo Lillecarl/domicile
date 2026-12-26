@@ -70,10 +70,10 @@ index 6732c93..418b0b5 100644
        active_tree()->local_surface_id_from_parent();
    const base::TimeTicks now = base::TimeTicks::Now();
 diff --git a/content/browser/renderer_host/render_widget_host_impl.cc b/content/browser/renderer_host/render_widget_host_impl.cc
-index f077e84..84370b1 100644
+index 23cca22..df58adb 100644
 --- a/content/browser/renderer_host/render_widget_host_impl.cc
 +++ b/content/browser/renderer_host/render_widget_host_impl.cc
-@@ -1881,6 +1881,16 @@ void RenderWidgetHostImpl::DomicileReportAckWait() {
+@@ -1905,6 +1905,16 @@ void RenderWidgetHostImpl::DomicileReportAckWait() {
        is_hidden_) {
      return;
    }

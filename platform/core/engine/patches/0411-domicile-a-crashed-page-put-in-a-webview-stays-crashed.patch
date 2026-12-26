@@ -22,10 +22,10 @@ guard-webview-crash-redrawn.sh covers it.
  1 file changed, 12 insertions(+), 1 deletion(-)
 
 diff --git a/content/browser/web_contents/web_contents_impl.cc b/content/browser/web_contents/web_contents_impl.cc
-index 7f678ea..059565e 100644
+index 900be77..d71db03 100644
 --- a/content/browser/web_contents/web_contents_impl.cc
 +++ b/content/browser/web_contents/web_contents_impl.cc
-@@ -3662,6 +3662,12 @@ void WebContentsImpl::AttachInnerWebContentsImpl(
+@@ -3664,6 +3664,12 @@ void WebContentsImpl::AttachInnerWebContentsImpl(
        }
      }
  
@@ -38,7 +38,7 @@ index 7f678ea..059565e 100644
      // When the WebContents being initialized has not already navigated, the
      // browser side Render{View,Frame}Host must be initialized and the
      // RenderWidgetHostView created. This is needed because the usual
-@@ -4146,7 +4152,12 @@ void WebContentsImpl::ReattachToOuterWebContentsFrame() {
+@@ -4148,7 +4154,12 @@ void WebContentsImpl::ReattachToOuterWebContentsFrame() {
    DCHECK(node_.outer_web_contents());
    auto* render_manager = GetRenderManager();
    auto* child_rwhv = render_manager->GetRenderWidgetHostView();
@@ -52,6 +52,3 @@ index 7f678ea..059565e 100644
    DCHECK(child_rwhv->IsRenderWidgetHostViewChildFrame());
    render_manager->SetRWHViewForInnerFrameTree(
        static_cast<RenderWidgetHostViewChildFrame*>(child_rwhv));
--- 
-2.43.0
-

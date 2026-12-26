@@ -18,7 +18,7 @@ job builds it on `crux`.
  3 files changed, 21 insertions(+)
 
 diff --git a/chrome/browser/chrome_browser_interface_binders.cc b/chrome/browser/chrome_browser_interface_binders.cc
-index 446efc7..58ff0b9 100644
+index c70f98b..41aaaf6 100644
 --- a/chrome/browser/chrome_browser_interface_binders.cc
 +++ b/chrome/browser/chrome_browser_interface_binders.cc
 @@ -8,6 +8,7 @@
@@ -29,7 +29,7 @@ index 446efc7..58ff0b9 100644
  #include "chrome/browser/domicile/domicile_extension_tray.h"
  #include "chrome/browser/domicile/domicile_pointer_warp.h"
  #include "chrome/browser/domicile/domicile_shell_fetch.h"
-@@ -744,6 +745,21 @@ void PopulateChromeFrameBinders(
+@@ -727,6 +728,21 @@ void PopulateChromeFrameBinders(
          domicile::BindCastSinks(frame, std::move(receiver));
        }));
  
@@ -52,10 +52,10 @@ index 446efc7..58ff0b9 100644
    //
    // Gated at BIND time like the browser windows, and for their reason: a page
 diff --git a/third_party/blink/renderer/bindings/generated_in_modules.gni b/third_party/blink/renderer/bindings/generated_in_modules.gni
-index acf27b7..5108619 100644
+index 02c5d0b..5228c6e 100644
 --- a/third_party/blink/renderer/bindings/generated_in_modules.gni
 +++ b/third_party/blink/renderer/bindings/generated_in_modules.gni
-@@ -1566,6 +1566,8 @@ generated_enumeration_sources_in_modules = [
+@@ -1570,6 +1570,8 @@ generated_enumeration_sources_in_modules = [
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_distance_model_type.h",
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_cursor_shape.cc",
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_cursor_shape.h",
@@ -64,7 +64,7 @@ index acf27b7..5108619 100644
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_theme.cc",
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_theme.h",
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_tray_action.cc",
-@@ -2359,6 +2361,8 @@ generated_interface_sources_in_modules = [
+@@ -2363,6 +2365,8 @@ generated_interface_sources_in_modules = [
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_browser_window.h",
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_cast_sink.cc",
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_cast_sink.h",

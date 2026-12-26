@@ -183,6 +183,15 @@ type Props = {
   /** Whether the shell considers this window focused. */
   focused: boolean;
   /**
+   * Whether the desk is locked. While locked the lock screen owns the
+   * keyboard, so a focused window never holds it (see `holdsKeyboard`): a
+   * guest left focused would take the keys the compositor routes to the lock
+   * screen. Distinct from {@link Props.behindPanel}, which a window may hold
+   * the keyboard behind (a page opened from an extension's popup). Defaults
+   * to unlocked.
+   */
+  locked?: boolean | undefined;
+  /**
    * The box spanning the title bar and contents; the transform origin (see
    * {@link scaledAbout}). `undefined` when {@link Props.rect} is.
    */
@@ -321,6 +330,7 @@ export const BrowserWindow = ({
   heldByAnAgent = false,
   isPrivate = false,
   folders: foldersOf = desktopFolders,
+  locked = false,
   motion,
   onDescription,
   onFocusRequest,
@@ -341,9 +351,13 @@ export const BrowserWindow = ({
   window,
 }: Props) => {
   // A leaving window still draws as focused but stops taking the keyboard,
-  // which has moved to the next window.
+  // which has moved to the next window. A locked desk stops it too: the lock
+  // screen owns the keyboard, so the window must neither take the keyboard nor
+  // keep a focused guest, which would catch the keys meant for the lock
+  // screen. This releases focus off a guest as the desk locks (see the
+  // `releaseFocus` effect) and refuses every path that would give it back.
   const leaving = isLeaving(motion);
-  const holdsKeyboard = focused && !leaving;
+  const holdsKeyboard = focused && !leaving && !locked;
   // Whether nothing can click the page, so its guest taking focus is the
   // engine's doing rather than the user's.
   const unclickable = covered || behindPanel;

@@ -105,6 +105,12 @@ type Props = {
    * and holds the keyboard.
    */
   behindPanel: boolean;
+  /**
+   * Whether the desk is locked. Passed to each window so none holds the
+   * keyboard while the lock screen owns it. Distinct from `behindPanel`: a
+   * window may hold the keyboard behind a panel, never behind the lock.
+   */
+  locked: boolean;
   domicile: Domicile;
   /** The floating window being dragged, if any. */
   draggingId: string | undefined;
@@ -237,6 +243,7 @@ export const Stage = memo(
     draggingId,
     focusedId,
     handed,
+    locked,
     modifiers: { meta, shift },
     onBarPress,
     onClose,
@@ -599,6 +606,7 @@ export const Stage = memo(
                     hasKeyboard={window.id === focusedId}
                     heldByAnAgent={heldByAnAgent(seats, window.id)}
                     key={window.id}
+                    locked={locked}
                     motion={motion}
                     onDescription={onDescription}
                     onFocusRequest={onFocusRequest}
@@ -1123,6 +1131,8 @@ const NO_POPUPS: readonly WindowPopup[] = [];
 
 type WindowContentsProps = {
   behindPanel: boolean;
+  /** Whether the desk is locked, so this window holds no keyboard. */
+  locked: boolean;
   clickThrough: boolean;
   /** See `DrawnWindow.crossing`. */
   crossing: boolean;
@@ -1190,6 +1200,7 @@ const WindowContents = memo(
     fullscreen,
     hasKeyboard,
     heldByAnAgent,
+    locked,
     motion,
     onDescription,
     onFocusRequest,
@@ -1319,6 +1330,7 @@ const WindowContents = memo(
               fullscreen={fullscreen}
               heldByAnAgent={heldByAnAgent}
               isPrivate={window.isPrivate}
+              locked={locked}
               motion={motion}
               onDescription={onDescription}
               onFocusRequest={asked}

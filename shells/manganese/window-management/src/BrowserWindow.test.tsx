@@ -1360,6 +1360,80 @@ describe("BrowserWindow", () => {
       expect(calls).toStrictEqual(["focusShell"]);
     });
 
+    // The compositor routes keys to the lock screen while locked. A focused
+    // window that still took the keyboard would focus its guest, which would
+    // then catch the keys meant for the passphrase field. The engine refuses a
+    // locked desk's keys to a guest too (guard-locked-keys-stay-off-a-webview);
+    // this is the shell half.
+    it("gives up the keyboard while the desk is locked", () => {
+      const calls: string[] = [];
+      render(
+        <BrowserWindow
+          behindPanel={false}
+          clickThrough={false}
+          covered={false}
+          depth={0}
+          domicile={recordingDomicile(calls)}
+          dragging={false}
+          focused
+          frame={FRAME}
+          fullscreen={false}
+          locked
+          motion="resting"
+          onDescription={noDescription}
+          onFocusRequest={() => undefined}
+          onIcon={noIcon}
+          onMotionEnded={nothingEnded}
+          onPageFullscreen={noFullscreen}
+          onReach={() => undefined}
+          onSearchPages={() => undefined}
+          rect={ON_SCREEN}
+          resizing={false}
+          url="https://example.com"
+          window="1"
+        />,
+      );
+      expect(calls).toStrictEqual([]);
+    });
+
+    // A guest focused before the lock would keep the keyboard the lock screen
+    // needs, so the window blurs it as the desk locks.
+    it("releases a focused guest when the desk locks", () => {
+      const windowProps = {
+        behindPanel: false,
+        clickThrough: false,
+        covered: false,
+        depth: 0,
+        domicile: silentDomicile,
+        dragging: false,
+        focused: true,
+        frame: FRAME,
+        fullscreen: false,
+        motion: "resting",
+        onDescription: noDescription,
+        onFocusRequest: () => undefined,
+        onIcon: noIcon,
+        onMotionEnded: nothingEnded,
+        onPageFullscreen: noFullscreen,
+        onReach: () => undefined,
+        onSearchPages: () => undefined,
+        rect: ON_SCREEN,
+        resizing: false,
+        url: "https://example.com",
+        window: "1",
+      } as const;
+      const { container, rerender } = render(
+        <BrowserWindow {...windowProps} locked={false} />,
+      );
+      const guest = view(container);
+      guest.focus();
+      expect(document.activeElement).toBe(guest);
+
+      rerender(<BrowserWindow {...windowProps} locked />);
+
+      expect(document.activeElement).not.toBe(guest);
+    });
+
     it("says nothing while the user is working somewhere else", () => {
       const calls: string[] = [];
       render(

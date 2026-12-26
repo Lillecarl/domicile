@@ -1174,6 +1174,7 @@ export const Desktop = ({
             draggingId={windows.draggingId}
             focusedId={windows.focusedId}
             handed={windows.handed}
+            locked={lock.locked}
             modifiers={modifiers}
             {...stageActions}
             overview={sight}

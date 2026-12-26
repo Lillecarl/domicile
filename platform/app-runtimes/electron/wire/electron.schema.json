@@ -349,6 +349,10 @@
             "frame_name": {
               "type": "string"
             },
+            "keeps_opener": {
+              "description": "The new window's page keeps a handle on its opener (window.opener): false for noopener, noreferrer, a target=\"_blank\" link and a middle click.",
+              "type": "boolean"
+            },
             "referrer": {
               "type": "string"
             },
@@ -373,6 +377,7 @@
             "frame_name",
             "features",
             "disposition",
+            "keeps_opener",
             "referrer"
           ],
           "type": "object"
@@ -1548,6 +1553,39 @@
             "session",
             "permission",
             "requesting_url"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "A page checked a permission (navigator.permissions.query, Notification.permission, a device list's labels) in a session with a permission check handler: the app's answers for these origins, permission_check_answers, are what the next check reads. The engine answered this one from what it had.",
+          "properties": {
+            "embedding_origin": {
+              "description": "The origin of the page's main frame.",
+              "type": "string"
+            },
+            "requesting_origin": {
+              "description": "The origin of the frame that checked.",
+              "type": "string"
+            },
+            "session": {
+              "description": "The session, by its Electron partition: \"\" for the app's own.",
+              "type": "string"
+            },
+            "type": {
+              "const": "permission_check",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window whose page checked.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "type",
+            "session",
+            "requesting_origin",
+            "embedding_origin"
           ],
           "type": "object"
         },
@@ -3750,6 +3788,58 @@
             }
           },
           "required": ["type", "ask", "granted"],
+          "type": "object"
+        },
+        {
+          "description": "The session's permission check handler is set, or cleared when `handle` is false: its pages' permission checks read the app's answers, or Chrome's. Either way the answers the engine kept for the session go.",
+          "properties": {
+            "handle": {
+              "description": "Whether the app answers the session's permission checks.",
+              "type": "boolean"
+            },
+            "session": {
+              "description": "The session, by its Electron partition: \"\" for the app's own.",
+              "type": "string"
+            },
+            "type": {
+              "const": "permission_check_handler",
+              "type": "string"
+            }
+          },
+          "required": ["type", "session", "handle"],
+          "type": "object"
+        },
+        {
+          "description": "The check handler's answers for a frame of `requesting_origin` in a page of `embedding_origin`: every permission it granted, by Electron's name (\"media:audio\" and \"media:video\" for media's kinds). One it left out is denied.",
+          "properties": {
+            "embedding_origin": {
+              "type": "string"
+            },
+            "granted": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "requesting_origin": {
+              "type": "string"
+            },
+            "session": {
+              "description": "The session, by its Electron partition: \"\" for the app's own.",
+              "type": "string"
+            },
+            "type": {
+              "const": "permission_check_answers",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "session",
+            "requesting_origin",
+            "embedding_origin",
+            "granted"
+          ],
           "type": "object"
         },
         {

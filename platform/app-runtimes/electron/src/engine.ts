@@ -14,7 +14,10 @@ import type {
   IncomingDownloadUpdate,
   IncomingWillDownload,
 } from "./electron/downloads.ts";
-import type { IncomingPermissionRequest } from "./electron/permissions.ts";
+import type {
+  IncomingPermissionCheck,
+  IncomingPermissionRequest,
+} from "./electron/permissions.ts";
 import type { IncomingRequest } from "./electron/protocol.ts";
 import type { RegisteredScheme } from "./electron/schemes.ts";
 import type { ServiceWorkerEvent } from "./electron/service-workers.ts";
@@ -134,6 +137,7 @@ export type Engine = {
     cookieChanged: [change: CookieChanged];
     /** A page's permission request, for its session's handler. */
     permissionRequest: [request: IncomingPermissionRequest];
+    permissionCheck: [check: IncomingPermissionCheck];
     /** A page's download, for its session's will-download. */
     willDownload: [download: IncomingWillDownload];
     /** How one of the app's downloads goes. */
@@ -225,6 +229,8 @@ export const connectEngine = (
         events.emit("cookieChanged", parsed.data);
       } else if (parsed.data.type === "permission_request") {
         events.emit("permissionRequest", parsed.data);
+      } else if (parsed.data.type === "permission_check") {
+        events.emit("permissionCheck", parsed.data);
       } else if (parsed.data.type === "preconnect") {
         events.emit("preconnect", parsed.data);
       } else if (parsed.data.type === "spellcheck_dictionary_initialized") {

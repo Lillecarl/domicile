@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 
 import type {
+  IncomingPermissionCheck,
   IncomingPermissionRequest,
   PermissionMessage,
 } from "./permissions.ts";
@@ -8,14 +9,23 @@ import { createPermissions } from "./permissions.ts";
 
 const setUp = () => {
   const sent: PermissionMessage[] = [];
-  const warned: string[] = [];
   const permissions = createPermissions(
     (message) => sent.push(message),
     (window) => (window === 1 ? { id: 1 } : undefined),
-    (warning) => warned.push(warning),
+    (window) => (window === 1 ? "persist:a" : undefined),
   );
-  return { permissions, sent, warned };
+  return { permissions, sent };
 };
+
+const check = (
+  more: Partial<IncomingPermissionCheck> = {},
+): IncomingPermissionCheck => ({
+  embedding_origin: "https://a.test",
+  requesting_origin: "https://b.test",
+  session: "persist:a",
+  window: 1,
+  ...more,
+});
 
 const incoming = (
   more: Partial<IncomingPermissionRequest> = {},
@@ -164,17 +174,131 @@ describe(createPermissions, () => {
     ]);
   });
 
-  it("warns once that a check handler is not consulted", () => {
-    const { permissions, sent, warned } = setUp();
-    const session = permissions.forSession("");
+  it("tells the engine when a session's check handler comes and goes", () => {
+    const { permissions, sent } = setUp();
+    const session = permissions.forSession("persist:a");
 
     session.setPermissionCheckHandler(() => true);
-    session.setPermissionCheckHandler(() => false);
     session.setPermissionCheckHandler(null);
 
+    expect(sent).toEqual([
+      { handle: true, session: "persist:a", type: "permission_check_handler" },
+      { handle: false, session: "persist:a", type: "permission_check_handler" },
+    ]);
+  });
+
+  it("asks the check handler about every check and sends what it granted", () => {
+    const { permissions, sent } = setUp();
+    const heard: unknown[] = [];
+    permissions
+      .forSession("persist:a")
+      .setPermissionCheckHandler((webContents, permission, origin, details) => {
+        heard.push([webContents, permission, origin, details]);
+        return (
+          permission === "notifications" ||
+          (permission === "media" && details.mediaType === "audio")
+        );
+      });
+    sent.length = 0;
+
+    permissions.heardCheck(check());
+
+    expect(sent).toEqual([
+      {
+        embedding_origin: "https://a.test",
+        granted: ["media:audio", "notifications"],
+        requesting_origin: "https://b.test",
+        session: "persist:a",
+        type: "permission_check_answers",
+      },
+    ]);
+    // Origins as URLs, as Electron gives them.
+    const details = {
+      embeddingOrigin: "https://a.test/",
+      isMainFrame: false,
+      requestingUrl: "https://b.test/",
+    };
+    expect(heard).toContainEqual([
+      { id: 1 },
+      "notifications",
+      "https://b.test/",
+      details,
+    ]);
+    expect(heard).toContainEqual([
+      { id: 1 },
+      "media",
+      "https://b.test/",
+      { ...details, mediaType: "video", securityOrigin: "https://b.test/" },
+    ]);
+    expect(heard).toHaveLength(12);
+  });
+
+  it("answers nothing for an opaque origin, which the engine would refuse", () => {
+    const { permissions, sent } = setUp();
+    permissions.forSession("persist:a").setPermissionCheckHandler(() => true);
+    sent.length = 0;
+
+    permissions.heardCheck(check({ requesting_origin: "null" }));
+    permissions.heardCheck(check({ embedding_origin: "null" }));
+
     expect(sent).toEqual([]);
-    expect(warned).toEqual([
-      "setPermissionCheckHandler is not supported on Domicile's engine yet: permission checks answer from what this app's request handler and the user granted before",
+  });
+
+  it("answers nothing for a session whose check handler went", () => {
+    const { permissions, sent } = setUp();
+    const session = permissions.forSession("persist:a");
+    session.setPermissionCheckHandler(() => true);
+    session.setPermissionCheckHandler(null);
+    sent.length = 0;
+
+    permissions.heardCheck(check());
+
+    expect(sent).toEqual([]);
+  });
+
+  it("denies a check whose handler throws, answers the rest, and lets the throw go", () => {
+    const { permissions, sent } = setUp();
+    permissions
+      .forSession("persist:a")
+      .setPermissionCheckHandler((_, permission) => {
+        if (permission === "geolocation") {
+          throw new Error("the app's bug");
+        }
+        return permission === "midi";
+      });
+    sent.length = 0;
+
+    expect(() => permissions.heardCheck(check())).toThrow("the app's bug");
+    expect(sent).toEqual([
+      expect.objectContaining({
+        granted: ["midi"],
+        type: "permission_check_answers",
+      }),
+    ]);
+  });
+
+  it("answers a page's origin before it loads, when its session has a check handler", () => {
+    const { permissions, sent } = setUp();
+    permissions.navigating(1, "https://a.test/x");
+    expect(sent).toEqual([]);
+    permissions
+      .forSession("persist:a")
+      .setPermissionCheckHandler((_, permission) => permission === "midi");
+    sent.length = 0;
+
+    permissions.navigating(1, "https://a.test:443/x");
+    // An origin a URL can't name waits for the page's check.
+    permissions.navigating(1, "app://own/index.html");
+    permissions.navigating(2, "https://a.test/x");
+
+    expect(sent).toEqual([
+      {
+        embedding_origin: "https://a.test",
+        granted: ["midi"],
+        requesting_origin: "https://a.test",
+        session: "persist:a",
+        type: "permission_check_answers",
+      },
     ]);
   });
 });

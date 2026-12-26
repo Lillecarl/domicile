@@ -1,0 +1,86 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 00:00:00 +0000
+Subject: [PATCH] domicile: an Electron app's check handler answers its pages'
+ checks
+
+Electron's session.setPermissionCheckHandler answers a page's permission
+checks (navigator.permissions.query, Notification.permission). The page's
+PermissionRequestManager now says what the app answered, and
+domicile_permissions.cc answers for an Electron window's page from what its
+app's handler said. Status reads ask it, before Chrome's override; some
+requests read status first (getUserMedia), so domicile_permissions.cc
+leaves those kinds to Chrome.
+
+Verified: not built. This repository cannot build Chromium; the engine
+job builds it on `crux`.
+---
+  components/permissions/permission_manager.cc        | 18 ++++++++++++++++++
+  components/permissions/permission_request_manager.h | 18 ++++++++++++++++++
+  2 files changed, 36 insertions(+)
+
+diff --git a/components/permissions/permission_manager.cc b/components/permissions/permission_manager.cc
+index 4c6ee67..65d9abd 100644
+--- a/components/permissions/permission_manager.cc
++++ b/components/permissions/permission_manager.cc
+@@ -974,6 +974,24 @@ content::PermissionResult PermissionManager::GetPermissionStatusInternal(
+       PermissionUtil::PermissionTypeToContentSettingsType(
+           blink::PermissionDescriptorToPermissionType(permission_descriptor));
+ 
++  // DOMICILE: an Electron app's permission check handler answers its pages'
++  // checks, as Electron's does. Requests read this too (getUserMedia checks
++  // first), so the app answers only kinds no request reads; see
++  // //chrome/browser/domicile/domicile_permissions.cc.
++  if (render_frame_host) {
++    const PermissionRequestManager* manager =
++        PermissionRequestManager::FromWebContents(
++            content::WebContents::FromRenderFrameHost(render_frame_host));
++    if (manager) {
++      if (const std::optional<bool> granted = manager->CheckedByApp(
++              content_settings_type, *render_frame_host, requesting_origin)) {
++        return content::PermissionResult(
++            *granted ? PermissionStatus::GRANTED : PermissionStatus::DENIED,
++            content::PermissionStatusSource::UNSPECIFIED);
++      }
++    }
++  }
++
+   if (auto override_result = GetPermissionResultOverride(
+           render_frame_host, requesting_origin, content_settings_type)) {
+     content::PermissionResult result = *override_result;
+diff --git a/components/permissions/permission_request_manager.h b/components/permissions/permission_request_manager.h
+index 3887cd8..7ae1b72 100644
+--- a/components/permissions/permission_request_manager.h
++++ b/components/permissions/permission_request_manager.h
+@@ -297,6 +297,22 @@ class PermissionRequestManager
+   }
+   bool MayNotify() const { return may_notify_ && may_notify_.Run(); }
+ 
++  // DOMICILE: what an Electron app's permission check handler answers for
++  // `frame`'s check of `type` for `requesting_origin`, or nothing for Chrome
++  // to answer: a page in a session without a handler, or one the handler
++  // hasn't answered yet. See //chrome/browser/domicile/domicile_permissions.h.
++  using AppCheck = base::RepeatingCallback<std::optional<bool>(
++      ContentSettingsType type,
++      content::RenderFrameHost& frame,
++      const GURL& requesting_origin)>;
++  void set_app_check(AppCheck app_check) { app_check_ = std::move(app_check); }
++  std::optional<bool> CheckedByApp(ContentSettingsType type,
++                                   content::RenderFrameHost& frame,
++                                   const GURL& requesting_origin) const {
++    return app_check_ ? app_check_.Run(type, frame, requesting_origin)
++                      : std::nullopt;
++  }
++
+   void set_current_request_first_display_time_for_testing(base::Time time) {
+     current_request_first_display_time_ = time;
+   }
+@@ -584,6 +600,8 @@ class PermissionRequestManager
+ 
+   // DOMICILE: see set_may_notify().
+   base::RepeatingCallback<bool()> may_notify_;
++  // DOMICILE: see set_app_check().
++  AppCheck app_check_;
+ 
+   // The UI surface for an active permission prompt if we're displaying one.
+   // On Desktop, we destroy this upon tab switching, while on Android we keep

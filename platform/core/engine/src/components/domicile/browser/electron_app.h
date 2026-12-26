@@ -10,6 +10,7 @@
 #include <set>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "base/functional/callback.h"
@@ -264,6 +265,19 @@ class ElectronSession {
                      ElectronPermissionDetails details,
                      base::OnceCallback<void(bool granted)> answered);
 
+  // Whether the app has a permission check handler in this session.
+  bool HandlesPermissionChecks() const { return handles_permission_checks_; }
+  // What the app's check handler said of `name`, a permission by Electron's
+  // name, for a frame of `requesting_origin` in desk window `window`'s page
+  // of `embedding_origin`, both serialized: nothing when it has not answered
+  // for those origins yet. Electron asks its handler on every check, which
+  // the engine can't wait for, so this also asks the app again, once at a
+  // time for those origins, and a later check reads its newer answer.
+  std::optional<bool> CheckPermission(const std::string& window,
+                                      std::string_view name,
+                                      const std::string& requesting_origin,
+                                      const std::string& embedding_origin);
+
   // Asks the app's will-download where `details`, a download desk window
   // `window`'s page started, goes, and gives the app `control` of it.
   // `decided` runs once, with the app's answer or, when the app goes first,
@@ -316,6 +330,13 @@ class ElectronSession {
   std::set<std::string> schemes_;
   std::set<ElectronWebRequestEvent> web_request_events_;
   bool handles_permissions_ = false;
+  bool handles_permission_checks_ = false;
+  // The check handler's answers, by (requesting, embedding) origin: the
+  // permissions it granted.
+  using CheckOrigins = std::pair<std::string, std::string>;
+  std::map<CheckOrigins, std::set<std::string>> check_answers_;
+  // The origins the app is being asked about.
+  std::set<CheckOrigins> checks_asked_;
   std::string user_agent_;
   base::WeakPtrFactory<ElectronSession> weak_factory_{this};
 };
@@ -626,6 +647,8 @@ class ElectronApp {
                           const ElectronPermissionDetails& details,
                           base::OnceCallback<void(bool granted)> answered);
   void AnswerPermission(const ElectronPermissionAnswer& answer);
+  void HandlePermissionChecks(const ElectronPermissionCheckHandler& handler);
+  void AnswerPermissionChecks(ElectronPermissionCheckAnswers answers);
   int StartDownloadAsk(
       const std::string& session,
       const std::string& window,

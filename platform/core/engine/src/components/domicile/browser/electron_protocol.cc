@@ -18,6 +18,7 @@
 #include "base/check_op.h"
 #include "base/json/json_reader.h"
 #include "base/json/json_writer.h"
+#include "base/no_destructor.h"
 #include "base/notreached.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
@@ -28,6 +29,7 @@
 #include "base/values.h"
 #include "net/http/http_util.h"
 #include "url/gurl.h"
+#include "url/origin.h"
 #include "url/url_constants.h"
 
 namespace domicile {
@@ -826,6 +828,55 @@ Read Convert(electron_wire::RequestPermissionAnswer line) {
   return ElectronPermissionAnswer{.ask = line.ask, .granted = line.granted};
 }
 
+// The permissions a check handler is asked about, by Electron's names but
+// media's kinds apart, as electron-host's permissions.ts asks them.
+const std::set<std::string_view>& ElectronPermissionCheckNames() {
+  static const base::NoDestructor<std::set<std::string_view>> names(
+      std::set<std::string_view>{
+          "clipboard-read", "clipboard-sanitized-write", "geolocation",
+          "idle-detection", "media:audio", "media:video", "midi", "midiSysex",
+          "notifications", "storage-access", "top-level-storage-access",
+          "window-management"});
+  return *names;
+}
+
+// `text` as a serialized origin a page can have, or nothing.
+std::optional<std::string> CheckedOrigin(const std::string& text) {
+  const url::Origin origin = url::Origin::Create(GURL(text));
+  if (origin.opaque()) {
+    return std::nullopt;
+  }
+  return origin.Serialize();
+}
+
+Read Convert(electron_wire::RequestPermissionCheckHandler line) {
+  return ElectronPermissionCheckHandler{.session = std::move(line.session),
+                                        .handle = line.handle};
+}
+
+Read Convert(electron_wire::RequestPermissionCheckAnswers line) {
+  const std::optional<std::string> requesting =
+      CheckedOrigin(line.requesting_origin);
+  const std::optional<std::string> embedding =
+      CheckedOrigin(line.embedding_origin);
+  if (!requesting.has_value() || !embedding.has_value()) {
+    return Refuse(
+        "\"requesting_origin\" and \"embedding_origin\" must be origins");
+  }
+  std::set<std::string> granted;
+  for (std::string& name : line.granted) {
+    if (!ElectronPermissionCheckNames().contains(name)) {
+      return Refuse(
+          base::StrCat({"no permission check is named \"", name, "\""}));
+    }
+    granted.insert(std::move(name));
+  }
+  return ElectronPermissionCheckAnswers{.session = std::move(line.session),
+                                        .requesting_origin = *requesting,
+                                        .embedding_origin = *embedding,
+                                        .granted = std::move(granted)};
+}
+
 constexpr std::string_view kNotDownload =
     "\"download\" must be a whole number from 1";
 
@@ -1223,12 +1274,14 @@ std::string ElectronWebRequest(ElectronWebRequestEvent event,
 
 std::string ElectronWindowOpen(int ask,
                                ElectronWindow window,
-                               const ElectronWindowOpenDetails& details) {
+                               const ElectronWindowOpenDetails& details,
+                               bool keeps_opener) {
   return LineOf(electron_wire::EventWindowOpen{
       .ask = ask,
       .disposition = details.disposition,
       .features = details.features,
       .frame_name = details.frame_name,
+      .keeps_opener = keeps_opener,
       .referrer = details.referrer.possibly_invalid_spec(),
       .url = details.url.possibly_invalid_spec(),
       .window = window});
@@ -1340,6 +1393,17 @@ std::string ElectronPermissionRequest(
                          : std::optional(details.media_types),
       .permission = details.permission,
       .requesting_url = details.requesting_url.spec(),
+      .session = std::string(session),
+      .window = window});
+}
+
+std::string ElectronPermissionCheck(std::optional<ElectronWindow> window,
+                                    std::string_view session,
+                                    std::string_view requesting_origin,
+                                    std::string_view embedding_origin) {
+  return LineOf(electron_wire::EventPermissionCheck{
+      .embedding_origin = std::string(embedding_origin),
+      .requesting_origin = std::string(requesting_origin),
       .session = std::string(session),
       .window = window});
 }

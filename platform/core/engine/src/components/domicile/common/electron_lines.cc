@@ -174,6 +174,8 @@ bool ReadFields(const base::DictValue& dict, RequestWebRequestListen& out, Path&
 bool ReadFields(const base::DictValue& dict, RequestWebRequestAnswer& out, Path& at);
 bool ReadFields(const base::DictValue& dict, RequestPermissionHandler& out, Path& at);
 bool ReadFields(const base::DictValue& dict, RequestPermissionAnswer& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestPermissionCheckHandler& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestPermissionCheckAnswers& out, Path& at);
 bool ReadFields(const base::DictValue& dict, RequestDownloadAnswer& out, Path& at);
 bool Named(std::string_view name, DownloadAction& out);
 bool Read(const base::Value& value, DownloadAction& out, Path& at);
@@ -1041,6 +1043,18 @@ bool ReadFields(const base::DictValue& dict, RequestPermissionHandler& out, Path
 bool ReadFields(const base::DictValue& dict, RequestPermissionAnswer& out, Path& at) {
   return Required(dict, "ask", out.ask, at) &&
          Required(dict, "granted", out.granted, at);
+}
+
+bool ReadFields(const base::DictValue& dict, RequestPermissionCheckHandler& out, Path& at) {
+  return Required(dict, "handle", out.handle, at) &&
+         Required(dict, "session", out.session, at);
+}
+
+bool ReadFields(const base::DictValue& dict, RequestPermissionCheckAnswers& out, Path& at) {
+  return Required(dict, "embedding_origin", out.embedding_origin, at) &&
+         Required(dict, "granted", out.granted, at) &&
+         Required(dict, "requesting_origin", out.requesting_origin, at) &&
+         Required(dict, "session", out.session, at);
 }
 
 bool ReadFields(const base::DictValue& dict, RequestDownloadAnswer& out, Path& at) {
@@ -2038,6 +2052,12 @@ bool ReadFields(const base::DictValue& dict, Request& out, Path& at) {
   if (*tag == "permission_answer") {
     return ReadFields(dict, out.emplace<RequestPermissionAnswer>(), at);
   }
+  if (*tag == "permission_check_handler") {
+    return ReadFields(dict, out.emplace<RequestPermissionCheckHandler>(), at);
+  }
+  if (*tag == "permission_check_answers") {
+    return ReadFields(dict, out.emplace<RequestPermissionCheckAnswers>(), at);
+  }
   if (*tag == "download_answer") {
     return ReadFields(dict, out.emplace<RequestDownloadAnswer>(), at);
   }
@@ -2409,6 +2429,8 @@ bool ReadsRequest(std::string_view type) {
          type == "web_request_answer" ||
          type == "permission_handler" ||
          type == "permission_answer" ||
+         type == "permission_check_handler" ||
+         type == "permission_check_answers" ||
          type == "download_answer" ||
          type == "download_control" ||
          type == "session_call" ||

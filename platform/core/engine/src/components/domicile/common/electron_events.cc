@@ -137,6 +137,7 @@ base::DictValue FieldsOf(const EventProtocolCanceled& value);
 base::DictValue FieldsOf(const EventProtocolTaken& value);
 base::DictValue FieldsOf(const EventWebRequest& value);
 base::DictValue FieldsOf(const EventPermissionRequest& value);
+base::DictValue FieldsOf(const EventPermissionCheck& value);
 base::DictValue FieldsOf(const EventWillDownload& value);
 base::DictValue FieldsOf(const EventDownloadUpdated& value);
 base::DictValue FieldsOf(const EventPageResult& value);
@@ -260,6 +261,7 @@ base::DictValue FieldsOf(const EventWindowOpen& value) {
   dict.Set("disposition", ValueOf(value.disposition));
   dict.Set("features", ValueOf(value.features));
   dict.Set("frame_name", ValueOf(value.frame_name));
+  dict.Set("keeps_opener", ValueOf(value.keeps_opener));
   dict.Set("referrer", ValueOf(value.referrer));
   dict.Set("url", ValueOf(value.url));
   dict.Set("window", ValueOf(value.window));
@@ -717,6 +719,17 @@ base::DictValue FieldsOf(const EventPermissionRequest& value) {
   }
   dict.Set("permission", ValueOf(value.permission));
   dict.Set("requesting_url", ValueOf(value.requesting_url));
+  dict.Set("session", ValueOf(value.session));
+  if (value.window) {
+    dict.Set("window", ValueOf(*value.window));
+  }
+  return dict;
+}
+
+base::DictValue FieldsOf(const EventPermissionCheck& value) {
+  base::DictValue dict;
+  dict.Set("embedding_origin", ValueOf(value.embedding_origin));
+  dict.Set("requesting_origin", ValueOf(value.requesting_origin));
   dict.Set("session", ValueOf(value.session));
   if (value.window) {
     dict.Set("window", ValueOf(*value.window));
@@ -1443,6 +1456,12 @@ base::DictValue WriteLine(const EventWebRequest& line) {
 base::DictValue WriteLine(const EventPermissionRequest& line) {
   base::DictValue dict = FieldsOf(line);
   dict.Set("type", "permission_request");
+  return dict;
+}
+
+base::DictValue WriteLine(const EventPermissionCheck& line) {
+  base::DictValue dict = FieldsOf(line);
+  dict.Set("type", "permission_check");
   return dict;
 }
 

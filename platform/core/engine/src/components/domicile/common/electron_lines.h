@@ -790,6 +790,34 @@ struct RequestPermissionAnswer {
                          const RequestPermissionAnswer&) = default;
 };
 
+// The session's permission check handler is set, or cleared when `handle` is
+// false: its pages' permission checks read the app's answers, or Chrome's.
+// Either way the answers the engine kept for the session go.
+struct RequestPermissionCheckHandler {
+  // Whether the app answers the session's permission checks.
+  bool handle = false;
+  // The session, by its Electron partition: "" for the app's own.
+  std::string session;
+
+  friend bool operator==(const RequestPermissionCheckHandler&,
+                         const RequestPermissionCheckHandler&) = default;
+};
+
+// The check handler's answers for a frame of `requesting_origin` in a page of
+// `embedding_origin`: every permission it granted, by Electron's name
+// ("media:audio" and "media:video" for media's kinds). One it left out is
+// denied.
+struct RequestPermissionCheckAnswers {
+  std::string embedding_origin;
+  std::vector<std::string> granted;
+  std::string requesting_origin;
+  // The session, by its Electron partition: "" for the app's own.
+  std::string session;
+
+  friend bool operator==(const RequestPermissionCheckAnswers&,
+                         const RequestPermissionCheckAnswers&) = default;
+};
+
 // The app's answer to a will_download: save it at `path`, cancel it, or, with
 // neither, ask the user where.
 struct RequestDownloadAnswer {
@@ -1638,6 +1666,8 @@ using Request = std::variant<
     RequestWebRequestAnswer,
     RequestPermissionHandler,
     RequestPermissionAnswer,
+    RequestPermissionCheckHandler,
+    RequestPermissionCheckAnswers,
     RequestDownloadAnswer,
     RequestDownloadControl,
     RequestSessionCall,
@@ -1819,6 +1849,12 @@ inline constexpr std::string_view kTypeOf<RequestPermissionHandler> =
 template <>
 inline constexpr std::string_view kTypeOf<RequestPermissionAnswer> =
     "permission_answer";
+template <>
+inline constexpr std::string_view kTypeOf<RequestPermissionCheckHandler> =
+    "permission_check_handler";
+template <>
+inline constexpr std::string_view kTypeOf<RequestPermissionCheckAnswers> =
+    "permission_check_answers";
 template <>
 inline constexpr std::string_view kTypeOf<RequestDownloadAnswer> =
     "download_answer";

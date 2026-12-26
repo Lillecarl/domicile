@@ -492,13 +492,16 @@ The host carries out the webContents members that act on the page with
   changes while a document shows can reset them until the next one.
 - **Captures** of a page that doesn't show (a hidden window, or a view no
   showing window holds) are empty, as such a page draws no frame.
+- **Opener:** a page window.open made has `opener`, its opener window's main
+  frame (`window_open`'s `keeps_opener`; the engine names no subframe), until
+  that window closes. A noopener window, a link's and a middle click's have
+  `null`, as do the app's own.
 - **Offscreen:** a window with `webPreferences.offscreen` is
   [unsupported](#unsupported-apps), as the engine draws a page only while the
   shell shows it. Every page is on screen, so `isOffscreen`, `isPainting`
   and the frame rate answer as Electron's do for one that is.
 - **Not yet:** `print` (Chrome says nothing when its dialog is done),
-  `savePage` as HTML (a download), `clone`, `startDrag`, `opener` (the engine
-  doesn't say which new windows keep theirs), the synchronous
+  `savePage` as HTML (a download), `clone`, `startDrag`, the synchronous
   `isBeingCaptured`, `getAllSharedWorkers` and DevTools target ids, which
   the engine doesn't report to the host, and `webContents.getMediaSourceId`,
   which names a page rather than its window (`win.getMediaSourceId` does
@@ -712,8 +715,20 @@ the host with no part of the engine's own.
   handler as each one shows. A service worker's are still refused.
   An app that goes while a request waits denies it
   ([`domicile_permissions.h`](../../platform/core/engine/src/chrome/browser/domicile/domicile_permissions.h)).
-  Not yet: `setPermissionCheckHandler`, which Electron calls synchronously;
-  checks answer from what Chrome kept.
+- **Permission checks** (`permission_check_handler`): while a session has a
+  `setPermissionCheckHandler`, its pages' checks (`navigator.permissions`,
+  `Notification.permission`, device labels) read the handler's answers
+  instead of Chrome's settings, by (requesting, embedding) origin (patch
+  0416). Electron calls the handler synchronously; the engine can't wait, so
+  it answers from the last `permission_check_answers {session, origins,
+  granted}` and sends `permission_check` to refresh, one at a time per
+  origin pair: a changed answer is seen one check late. The host asks the
+  handler about every check name at once, and also when a window's page
+  starts loading, so its first checks usually hit. Before any answer, and
+  for an opaque origin, Chrome answers. Camera and microphone status stays
+  Chrome's (getUserMedia reads it before asking the request handler); only
+  device labels ask the check handler. The handler's `requestingUrl` is the
+  origin's root, and `isMainFrame` means the two origins match.
 - **Downloads** go where the session's `will-download` says. The engine
   marks each download an app's page starts as the app's, so it reaches the
   app after its page closes (Slack downloads from a hidden window it closes at

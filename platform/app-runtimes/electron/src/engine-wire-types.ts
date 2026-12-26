@@ -430,6 +430,21 @@ export type ElectronRequest =
       type: "permission_answer";
     }
   | {
+      /** Whether the app answers the session's permission checks. */
+      handle: boolean;
+      /** The session, by its Electron partition: "" for the app's own. */
+      session: string;
+      type: "permission_check_handler";
+    }
+  | {
+      embedding_origin: string;
+      granted: readonly string[];
+      requesting_origin: string;
+      /** The session, by its Electron partition: "" for the app's own. */
+      session: string;
+      type: "permission_check_answers";
+    }
+  | {
       /** Cancel the download. */
       cancel?: boolean | undefined;
       /** The will_download's download, from 1. */

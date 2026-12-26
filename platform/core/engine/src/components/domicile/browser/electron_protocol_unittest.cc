@@ -1403,6 +1403,55 @@ TEST(ElectronProtocolTest, APermissionAnswerGrantsOrDenies) {
             "permission_answer: has no `granted`");
 }
 
+TEST(ElectronProtocolTest, APermissionCheckHandlerIsSetOrCleared) {
+  const auto set = ParseElectronRequest(
+      R"({"type":"permission_check_handler","session":"persist:x",)"
+      R"("handle":true})");
+
+  ASSERT_TRUE(set.has_value()) << set.error().why;
+  EXPECT_EQ(
+      std::get<ElectronPermissionCheckHandler>(*set),
+      (ElectronPermissionCheckHandler{.session = "persist:x", .handle = true}));
+  EXPECT_EQ(WhyRefused(R"({"type":"permission_check_handler","session":""})"),
+            "permission_check_handler: has no `handle`");
+}
+
+TEST(ElectronProtocolTest, PermissionCheckAnswersNameOriginsAndGrants) {
+  const auto answers = ParseElectronRequest(
+      R"({"type":"permission_check_answers","session":"",)"
+      R"("requesting_origin":"https://b.test:443",)"
+      R"("embedding_origin":"https://a.test",)"
+      R"("granted":["notifications","media:audio","notifications"]})");
+
+  ASSERT_TRUE(answers.has_value()) << answers.error().why;
+  // Origins as a page's are serialized; a name twice is one grant.
+  EXPECT_EQ(std::get<ElectronPermissionCheckAnswers>(*answers),
+            (ElectronPermissionCheckAnswers{
+                .session = "",
+                .requesting_origin = "https://b.test",
+                .embedding_origin = "https://a.test",
+                .granted = {"media:audio", "notifications"}}));
+  EXPECT_EQ(WhyRefused(R"({"type":"permission_check_answers","session":"",)"
+                       R"("requesting_origin":"https://a.test",)"
+                       R"("embedding_origin":"https://a.test",)"
+                       R"("granted":["camera"]})"),
+            "no permission check is named \"camera\"");
+  EXPECT_EQ(WhyRefused(R"({"type":"permission_check_answers","session":"",)"
+                       R"("requesting_origin":"null",)"
+                       R"("embedding_origin":"https://a.test",)"
+                       R"("granted":[]})"),
+            "\"requesting_origin\" and \"embedding_origin\" must be origins");
+}
+
+TEST(ElectronProtocolTest, APermissionCheckIsOneLine) {
+  EXPECT_EQ(ElectronPermissionCheck(1, "persist:x", "https://b.test",
+                                    "https://a.test"),
+            R"({"embedding_origin":"https://a.test",)"
+            R"("requesting_origin":"https://b.test","session":"persist:x",)"
+            R"("type":"permission_check","window":1})"
+            "\n");
+}
+
 TEST(ElectronProtocolTest, AWindowOpenIsOneLine) {
   EXPECT_EQ(ElectronWindowOpen(
                 7, 1,
@@ -1410,10 +1459,12 @@ TEST(ElectronProtocolTest, AWindowOpenIsOneLine) {
                                           .frame_name = "",
                                           .features = "width=500,height=600",
                                           .disposition = "foreground-tab",
-                                          .referrer = GURL()}),
+                                          .referrer = GURL()},
+                /*keeps_opener=*/true),
             R"({"ask":7,"disposition":"foreground-tab",)"
             R"("features":"width=500,height=600","frame_name":"",)"
-            R"("referrer":"","type":"window_open","url":"https://b.test/",)"
+            R"("keeps_opener":true,"referrer":"","type":"window_open",)"
+            R"("url":"https://b.test/",)"
             R"("window":1})"
             "\n");
 }

@@ -985,6 +985,30 @@ struct ElectronPermissionHandler {
                          const ElectronPermissionHandler&) = default;
 };
 
+// Session `session` has a permission check handler, or no longer has one.
+// While it has one, its pages' permission checks read what the handler last
+// answered (ElectronPermissionCheckAnswers) instead of Chrome's settings.
+struct ElectronPermissionCheckHandler {
+  std::string session;
+  bool handle = false;
+
+  friend bool operator==(const ElectronPermissionCheckHandler&,
+                         const ElectronPermissionCheckHandler&) = default;
+};
+
+// The check handler's answers for a frame of `requesting_origin` in a page of
+// `embedding_origin`, both serialized: every permission it granted, by
+// Electron's name, media's kinds apart ("media:audio"). The rest it denied.
+struct ElectronPermissionCheckAnswers {
+  std::string session;
+  std::string requesting_origin;
+  std::string embedding_origin;
+  std::set<std::string> granted;
+
+  friend bool operator==(const ElectronPermissionCheckAnswers&,
+                         const ElectronPermissionCheckAnswers&) = default;
+};
+
 // The handler's answer to permission request `ask`.
 struct ElectronPermissionAnswer {
   int ask = 0;
@@ -1333,6 +1357,8 @@ using ElectronRequest = std::variant<ElectronHello,
                                      ElectronSessionCall,
                                      ElectronPermissionHandler,
                                      ElectronPermissionAnswer,
+                                     ElectronPermissionCheckHandler,
+                                     ElectronPermissionCheckAnswers,
                                      ElectronDownloadAnswer,
                                      ElectronDownloadControlCall,
                                      ElectronWindowOpenAnswer,
@@ -1491,10 +1517,12 @@ std::string ElectronWebRequest(ElectronWebRequestEvent event,
                                std::string_view session,
                                const ElectronWebRequestDetails& details);
 // Window `window`'s page asked for a window, `details`: ask `ask` waits for
-// window_open_answer.
+// window_open_answer. `keeps_opener` is false for a window its opener keeps
+// no handle on (noopener, a target="_blank" link, a middle click).
 std::string ElectronWindowOpen(int ask,
                                ElectronWindow window,
-                               const ElectronWindowOpenDetails& details);
+                               const ElectronWindowOpenDetails& details,
+                               bool keeps_opener);
 // A navigation started in a frame of `window`'s page: did-start-navigation.
 std::string ElectronNavigationStarted(ElectronWindow window,
                                       const ElectronNavigation& navigation);
@@ -1531,6 +1559,13 @@ std::string ElectronPermissionRequest(int ask,
                                       std::optional<ElectronWindow> window,
                                       std::string_view session,
                                       const ElectronPermissionDetails& details);
+// A page of session `session`, window `window`'s, checked a permission: the
+// app's check handler answers for `requesting_origin` in `embedding_origin`
+// with permission_check_answers.
+std::string ElectronPermissionCheck(std::optional<ElectronWindow> window,
+                                    std::string_view session,
+                                    std::string_view requesting_origin,
+                                    std::string_view embedding_origin);
 // Download `download` in session `session`, started by window `window`'s
 // page when it was one; it waits for download_answer.
 std::string ElectronWillDownload(int download,

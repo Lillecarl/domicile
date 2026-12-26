@@ -5,6 +5,9 @@
 //! valid, since the compositor ends a client at its first protocol error; the
 //! rest is odd values, dead objects and broken bytes.
 
+// Each test file compiles its own copy and uses only some of it.
+#![allow(dead_code)]
+
 mod wire;
 
 use std::os::fd::OwnedFd;

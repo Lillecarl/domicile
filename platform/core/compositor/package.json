@@ -186,6 +186,12 @@
         },
         "why": "spawning.rs starts what the user launches (apps, the engine, helpers named in the desktop's config), each in the user's home. portals/recording.rs starts domicile-recorder from beside the compositor's own executable, never from PATH. spawning.rs also sets each start's environment from the desktop's config and the app's launch request. spawning.rs also keeps each app's command, to start it again if the compositor crashes. The rest hand spawning.rs what to start: what the shell, a key, an agent or domicile exec asks for (chrome_connection.rs, client_requests.rs), and the config's startup commands, a notification's or portal's app, apps a crash took, and domicile's own relay (main.rs)."
       },
+      "/proc/self/exe": {
+        "files": {
+          "src/graphics.rs": 1
+        },
+        "why": "graphics.rs starts the compositor's own program again at startup, with one fixed flag. That process loads the graphics driver, writes what it can do to a pipe and ends, so the desktop doesn't keep the driver's memory."
+      },
       "D-Bus {}": {
         "files": {
           "src/tray.rs": 3

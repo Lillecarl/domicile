@@ -80,6 +80,7 @@ The new Scanner app finds each page or photo on the glass, straightens it and sh
 
 - When memory runs low, tabs and windows you can't see unload, and reload where you left off when you return.
 - The desktop starts faster and takes less memory.
+- A desktop with only browser windows open takes about 15 MB less memory: the compositor loads the graphics driver when a native window or a screen capture first needs it.
 - Switching workspaces stays smooth with busy pages open, and does less work the more browser windows you have.
 - A virtual monitor, such as one you extend onto a TV, draws at its own refresh rate instead of 60 frames a second.
 - Electron apps on the desktop's browser start faster.

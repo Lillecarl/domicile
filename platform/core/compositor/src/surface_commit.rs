@@ -53,6 +53,7 @@ use crate::engine::NEWEST_BOX;
 use crate::engine_damage;
 use crate::frame_pacing::Paced;
 use crate::frame_publishing::{Commit, Published};
+use crate::graphics::Graphics;
 use crate::opaque_region::declared_opaque;
 use crate::popups::commits_a_buffer;
 use crate::scale::logical_size;
@@ -701,11 +702,13 @@ impl DmabufHandler for DomicileCompositor {
         dmabuf: Dmabuf,
         notifier: ImportNotifier,
     ) {
-        let gpu = self
-            .gpu
+        self.need_the_gpu();
+        let accepted = self
+            .graphics
             .as_mut()
-            .expect("the dmabuf global is only advertised alongside a renderer");
-        if DmabufImporter::accepts(gpu.renderer(), &dmabuf) {
+            .and_then(Graphics::gpu)
+            .is_some_and(|gpu| DmabufImporter::accepts(gpu.renderer(), &dmabuf));
+        if accepted {
             if let Err(err) = notifier.successful::<DomicileCompositor>() {
                 tracing::debug!(?err, "client went away before its dmabuf was acknowledged");
             }

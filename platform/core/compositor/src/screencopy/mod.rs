@@ -219,7 +219,7 @@ impl DomicileCompositor {
 
     /// The node casts allocate dmabufs on, for clients to allocate on too.
     fn render_device(&self) -> Option<u64> {
-        self.gpu.as_ref()?.importer.main_device()
+        self.graphics.as_ref()?.abilities().main_device
     }
 
     /// Keeps `stream`, a client's cast, which `taker` takes.

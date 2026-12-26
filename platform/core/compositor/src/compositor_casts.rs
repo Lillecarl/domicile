@@ -5,6 +5,7 @@ use std::time::Instant;
 
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
+use smithay::backend::renderer::gles::GlesRenderer;
 use smithay::reexports::{
     calloop::{
         timer::{TimeoutAction, Timer},
@@ -24,9 +25,10 @@ use tracing::{debug, info, warn};
 use crate::buffer_transform::Sampled;
 use crate::client_damage::Region;
 use crate::engine_session::EngineSession;
+use crate::graphics::{Gpu, Graphics};
 use crate::surface_commit::{committed_buffer, Mapping};
 use crate::{casting, engine};
-use crate::{CalloopData, DomicileCompositor, Gpu};
+use crate::{CalloopData, DomicileCompositor};
 
 /// The casts the environment asked for at startup, and when the next paced
 /// cast frame is sent.
@@ -49,7 +51,8 @@ impl DomicileCompositor {
     /// A cast request, from any thread.
     pub fn cast_requested(&mut self, request: domicile_casting::Request) {
         let open = self.cast_candidates();
-        let renderer = self.gpu.as_mut().map(Gpu::renderer);
+        self.need_the_gpu();
+        let renderer = renderer(&mut self.graphics);
         let capturer = capturer(&mut self.engine, &mut self.compositor_casts.test_pattern);
         self.casting.request(request, || open, renderer, capturer);
         self.follow_the_casts();
@@ -98,7 +101,7 @@ impl DomicileCompositor {
     /// News from the PipeWire thread.
     pub fn cast_news(&mut self, news: casting::ToWayland) {
         let ended = matches!(news, casting::ToWayland::Ended { .. });
-        let renderer = self.gpu.as_mut().map(Gpu::renderer);
+        let renderer = renderer(&mut self.graphics);
         let capturer = capturer(&mut self.engine, &mut self.compositor_casts.test_pattern);
         let due = self.casting.news(news, renderer, capturer, Instant::now());
         self.arm_the_cast_deadline(due);
@@ -136,7 +139,7 @@ impl DomicileCompositor {
 
     /// The pointer moved over `at`'s window box, or left every window.
     pub fn cast_pointer(&mut self, at: Option<(String, (f64, f64))>) {
-        let renderer = self.gpu.as_mut().map(Gpu::renderer);
+        let renderer = renderer(&mut self.graphics);
         let due = self.casting.pointer_in_window(at, renderer, Instant::now());
         self.arm_the_cast_deadline(due);
         self.pointers_moved();
@@ -149,7 +152,7 @@ impl DomicileCompositor {
         at: Option<(f64, f64)>,
         windows: Vec<domicile_protocol::PointerOverWindow>,
     ) {
-        let renderer = self.gpu.as_mut().map(Gpu::renderer);
+        let renderer = renderer(&mut self.graphics);
         let due = self
             .casting
             .pointer_on_desk(at, windows, renderer, Instant::now());
@@ -173,7 +176,7 @@ impl DomicileCompositor {
                 sprite
             }
         };
-        let renderer = self.gpu.as_mut().map(Gpu::renderer);
+        let renderer = renderer(&mut self.graphics);
         let due = self.casting.pointer_image(sprite, renderer, Instant::now());
         self.arm_the_cast_deadline(due);
         self.pointers_moved();
@@ -192,7 +195,7 @@ impl DomicileCompositor {
         // A buffer of no known kind has no size, and is not read.
         let sampled =
             committed_buffer(buffer).map_or(sampled, |committed| sampled.of(committed.size()));
-        let renderer = self.gpu.as_mut().map(Gpu::renderer);
+        let renderer = renderer(&mut self.graphics);
         let due = self.casting.committed(
             casting::Committed {
                 app_id,
@@ -224,7 +227,7 @@ impl DomicileCompositor {
         mapping: &Mapping,
         configured: Option<(i32, i32)>,
     ) {
-        let renderer = self.gpu.as_mut().map(Gpu::renderer);
+        let renderer = renderer(&mut self.graphics);
         let due = self.casting.remapped(
             app_id,
             size,
@@ -242,7 +245,7 @@ impl DomicileCompositor {
     /// frame of its own has drawn them.
     pub fn cast_restacked(&mut self, surface: &WlSurface) {
         if let Some(app_id) = self.app_id_of(surface) {
-            let renderer = self.gpu.as_mut().map(Gpu::renderer);
+            let renderer = renderer(&mut self.graphics);
             let due = self.casting.restacked(&app_id, renderer, Instant::now());
             self.arm_the_cast_deadline(due);
         }
@@ -256,7 +259,7 @@ impl DomicileCompositor {
         frame: u64,
         captured: Result<engine::CapturedFrame, String>,
     ) {
-        let renderer = self.gpu.as_mut().map(Gpu::renderer);
+        let renderer = renderer(&mut self.graphics);
         let Some(session) = self.engine.as_mut() else {
             return;
         };
@@ -268,7 +271,7 @@ impl DomicileCompositor {
 
     /// The engine listed its browser windows, whose views their casts follow.
     pub fn cast_browser_windows(&mut self, windows: &[engine::BrowserWindow]) {
-        let renderer = self.gpu.as_mut().map(Gpu::renderer);
+        let renderer = renderer(&mut self.graphics);
         let capturer = capturer(&mut self.engine, &mut self.compositor_casts.test_pattern);
         let due = self
             .casting
@@ -278,7 +281,7 @@ impl DomicileCompositor {
 
     /// The engine stopped a capture.
     pub fn cast_capture_ended(&mut self, capture: engine::CaptureId, why: Option<String>) {
-        let renderer = self.gpu.as_mut().map(Gpu::renderer);
+        let renderer = renderer(&mut self.graphics);
         let capturer = capturer(&mut self.engine, &mut self.compositor_casts.test_pattern);
         let due = self
             .casting
@@ -294,7 +297,7 @@ impl DomicileCompositor {
             _ => return,
         };
         for (capture, frame, captured) in frames {
-            let renderer = self.gpu.as_mut().map(Gpu::renderer);
+            let renderer = renderer(&mut self.graphics);
             let pattern = self
                 .compositor_casts
                 .test_pattern
@@ -337,7 +340,7 @@ impl DomicileCompositor {
             .insert_source(Timer::from_deadline(due), |_, _, data: &mut CalloopData| {
                 let state = &mut data.state;
                 state.compositor_casts.deadline = None;
-                let renderer = state.gpu.as_mut().map(Gpu::renderer);
+                let renderer = renderer(&mut state.graphics);
                 let due = state.casting.tick(renderer, Instant::now());
                 state.arm_the_cast_deadline(due);
                 TimeoutAction::Drop
@@ -411,6 +414,11 @@ impl DomicileCompositor {
 /// Whether a wake is armed for `due`, given the one `armed`.
 fn rearms(armed: Option<Instant>, due: Instant) -> bool {
     armed.is_none_or(|armed| due < armed)
+}
+
+/// The renderer that draws casts, open since the first was asked for.
+fn renderer(graphics: &mut Option<Graphics>) -> Option<&mut GlesRenderer> {
+    graphics.as_mut().and_then(Graphics::gpu).map(Gpu::renderer)
 }
 
 /// What captures the displays for monitor and region casts: the engine,

@@ -10,6 +10,7 @@
 use std::os::fd::OwnedFd;
 use std::sync::Mutex;
 
+use smithay::backend::allocator::format::FormatSet;
 use smithay::backend::allocator::Modifier;
 use smithay::backend::renderer::gles::{GlesError, GlesRenderer, GlesTexture};
 use smithay::backend::renderer::sync::SyncPoint;
@@ -164,22 +165,15 @@ pub fn shm_shape(buffer: &wl_buffer::WlBuffer) -> Option<Shape> {
     .flatten()
 }
 
-/// The modifiers the renderer can both render to and sample from for
-/// `fourcc`. The browser samples the buffer on the same GPU.
+/// The modifiers of `drawn` (see [`drawn_formats`]) for `fourcc`. The browser
+/// samples the buffer on the same GPU.
 ///
 /// Empty when the driver lists only the implicit modifier, which lets libgbm
 /// pick the layout.
-pub fn render_modifiers(renderer: &GlesRenderer, fourcc: u32) -> Vec<u64> {
-    let context = renderer.egl_context();
-    let sampled = context.dmabuf_texture_formats();
-    context
-        .dmabuf_render_formats()
+pub fn render_modifiers(drawn: &FormatSet, fourcc: u32) -> Vec<u64> {
+    drawn
         .iter()
-        .filter(|format| {
-            format.code as u32 == fourcc
-                && format.modifier != Modifier::Invalid
-                && sampled.contains(format)
-        })
+        .filter(|format| format.code as u32 == fourcc && format.modifier != Modifier::Invalid)
         .map(|format| u64::from(format.modifier))
         .collect()
 }
@@ -187,29 +181,31 @@ pub fn render_modifiers(renderer: &GlesRenderer, fourcc: u32) -> Vec<u64> {
 /// The `wl_shm` formats to offer beyond the two every compositor offers:
 /// those the engine imports, the renderer reads from memory, and the GPU can
 /// copy into a buffer of: see [`upload_fourcc`].
-pub fn shm_formats(renderer: &GlesRenderer) -> Vec<wl_shm::Format> {
-    let drawn = drawn_formats(renderer);
-    offered(renderer.shm_formats(), |fourcc| drawn.contains(&fourcc))
+pub fn shm_formats(renderer: &GlesRenderer, drawn: &FormatSet) -> Vec<wl_shm::Format> {
+    offered(renderer.shm_formats(), |fourcc| draws(drawn, fourcc))
 }
 
 /// The fourcc of the GPU buffer a `fourcc` frame is copied into: see
 /// [`drawn_as`]. `fourcc` itself when the GPU draws neither, so allocating
 /// that buffer fails and says so.
-pub fn upload_fourcc(renderer: &GlesRenderer, fourcc: u32) -> u32 {
-    let drawn = drawn_formats(renderer);
-    drawn_as(fourcc, |fourcc| drawn.contains(&fourcc)).unwrap_or(fourcc)
+pub fn upload_fourcc(drawn: &FormatSet, fourcc: u32) -> u32 {
+    drawn_as(fourcc, |fourcc| draws(drawn, fourcc)).unwrap_or(fourcc)
 }
 
-/// The fourccs the GPU can both draw into and sample.
-fn drawn_formats(renderer: &GlesRenderer) -> Vec<u32> {
+/// The formats the GPU can both draw into and sample.
+pub fn drawn_formats(renderer: &GlesRenderer) -> FormatSet {
     let context = renderer.egl_context();
     let sampled = context.dmabuf_texture_formats();
     context
         .dmabuf_render_formats()
         .iter()
         .filter(|format| sampled.contains(format))
-        .map(|format| format.code as u32)
+        .copied()
         .collect()
+}
+
+fn draws(drawn: &FormatSet, fourcc: u32) -> bool {
+    drawn.iter().any(|format| format.code as u32 == fourcc)
 }
 
 /// The fourcc a `fourcc` frame is copied into: its own when the engine

@@ -197,6 +197,12 @@ impl EGLNativeDisplay for GbmDisplay {
 }
 
 impl DmabufImporter {
+    /// One on `node`, whose `dev_t` is `main_device`.
+    #[cfg(test)]
+    pub fn on(node: Option<PathBuf>, main_device: Option<u64>) -> Self {
+        Self { main_device, node }
+    }
+
     /// The `dev_t` of the DRM node clients should allocate on, if any.
     ///
     /// Sent in `zwp_linux_dmabuf_v1` feedback. Domicile advertises no

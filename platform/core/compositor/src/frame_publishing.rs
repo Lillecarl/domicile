@@ -421,14 +421,14 @@ impl DomicileCompositor {
                     .disable_global::<DomicileCompositor>(&self.display_handle, global);
             }
             Some(DmabufChange::Advertise) => {
-                let gpu = self
-                    .gpu
-                    .as_mut()
+                let graphics = self
+                    .graphics
+                    .as_ref()
                     .expect("the dmabuf global is only advertised alongside a renderer");
                 self.dmabuf_global = Some(advertise_dmabuf(
                     &mut self.dmabuf_state,
                     &self.display_handle,
-                    gpu,
+                    graphics.abilities(),
                 ));
             }
             None => {}
@@ -613,15 +613,18 @@ impl DomicileCompositor {
             .engine
             .as_ref()
             .is_some_and(EngineSession::takes_fences);
-        let gpu = self.gpu.as_mut().ok_or(ShmRefused::NoRenderer)?;
+        self.need_the_gpu();
+        let graphics = self.graphics.as_mut().ok_or(ShmRefused::NoRenderer)?;
+        let formats = graphics.abilities().drawn();
+        let gpu = graphics.gpu().ok_or(ShmRefused::NoRenderer)?;
         let gbm = gpu.gbm.as_ref().ok_or(ShmRefused::NoAllocator)?;
         let source = Source::of(commit.buffer).ok_or(ShmRefused::Unreadable)?;
         let shape = source.shape();
         let drawn = Shape {
-            fourcc: upload_fourcc(&gpu.renderer, shape.fourcc),
+            fourcc: upload_fourcc(&formats, shape.fourcc),
             ..shape
         };
-        let modifiers = render_modifiers(&gpu.renderer, drawn.fourcc);
+        let modifiers = render_modifiers(&formats, drawn.fourcc);
         let taken = self.uploads.take(
             app_id,
             drawn,

@@ -121,6 +121,7 @@ mod frame_report;
 mod gamma;
 mod gamma_control;
 mod gbm;
+mod graphics;
 mod held_frames;
 mod idle;
 mod input_trace;
@@ -200,7 +201,7 @@ use crate::dev_switches::dev_switch;
 use crate::engine_session::EngineSession;
 use crate::frame_callbacks::FrameCallbacks;
 use crate::frame_publishing::Upload;
-use crate::gbm::Gbm;
+use crate::graphics::{Abilities, Asking, Gpu, Graphics};
 use crate::held_frames::HeldFrames;
 use crate::log_levels::LogFilter;
 use crate::presentations::Presentations;
@@ -216,7 +217,6 @@ use crate::config_adoption::{
     hand_over_the_browser_profiles, hand_over_the_extensions, hand_over_the_shell_config,
 };
 use crate::configure_answers::ConfigureAnswers;
-use crate::dmabuf_import::{headless_renderer, DmabufImporter};
 use crate::drive_walks::Mounts;
 use crate::engine_pump::poll_the_engine;
 use crate::file_indexing::{keep_the_index, kept_at, Heard, Kept};
@@ -244,7 +244,6 @@ use domicile_launch::kept_lock::{LockKeeper, Starts};
 use domicile_launch::session::{publish, Session};
 use domicile_protocol::WindowRequest;
 use domicile_xdg::data_dirs::data_dirs;
-use smithay::backend::renderer::gles::GlesRenderer;
 
 /// Log messages that tests and operators search for by text.
 ///
@@ -296,21 +295,6 @@ mod grepped {
     /// A dropped request sends no message, so this line is the only sign of
     /// it. Waited on by `tests/focus.rs`.
     pub const FOCUS_REQUEST_DROPPED: &str = "focus request from before the keyboard last moved";
-}
-
-/// The renderer that imports client dmabufs and reads back shm buffers.
-struct Gpu {
-    renderer: Box<GlesRenderer>,
-    importer: DmabufImporter,
-    /// Allocates the buffers shm frames are copied into. `None` leaves shm
-    /// clients blank; startup logs this once.
-    gbm: Option<Gbm>,
-}
-
-impl Gpu {
-    fn renderer(&mut self) -> &mut GlesRenderer {
-        &mut self.renderer
-    }
 }
 
 /// State threaded through the calloop event loop.
@@ -430,11 +414,9 @@ struct DomicileCompositor {
     /// gave us no renderer, in which case the global was never advertised.
     #[allow(dead_code)]
     dmabuf_global: Option<DmabufGlobal>,
-    /// The renderer client buffers are imported on.
-    ///
-    /// Present exactly when the dmabuf global is, so a committed dmabuf always
-    /// has somewhere to go.
-    gpu: Option<Gpu>,
+    /// What the graphics driver offers clients, and the renderer their buffers
+    /// are imported on. `None` when the driver did not load at startup.
+    graphics: Option<Graphics>,
 
     /// State shared with the chrome connection threads.
     hub: Arc<ChromeHub>,
@@ -625,6 +607,27 @@ impl DomicileCompositor {
     fn now_ms(&self) -> u32 {
         self.start.elapsed().as_millis() as u32
     }
+
+    /// Opens the GPU if nothing has needed it before. One that loaded at
+    /// startup and does not now is a bug, so the person is told.
+    fn need_the_gpu(&mut self) {
+        let Some(Err(err)) = self
+            .graphics
+            .as_mut()
+            .map(|graphics| graphics.need(Gpu::open))
+        else {
+            return;
+        };
+        error!(
+            ?err,
+            "the graphics driver loaded at startup but not now, so no app window can be shown"
+        );
+        self.hub
+            .notifications
+            .get()
+            .expect("the notification server is handed to the hub before any client connects")
+            .warn_that_the_renderer_failed();
+    }
 }
 
 /// Advertise `zwp_linux_dmabuf_v1`, with feedback when the DRM node is known.
@@ -635,21 +638,18 @@ impl DomicileCompositor {
 fn advertise_dmabuf(
     state: &mut DmabufState,
     display: &DisplayHandle,
-    gpu: &mut Gpu,
+    abilities: &Abilities,
 ) -> DmabufGlobal {
-    let formats: Vec<_> = DmabufImporter::formats(gpu.renderer())
-        .into_iter()
-        .collect();
-    let feedback =
-        gpu.importer.main_device().and_then(|device| {
-            match DmabufFeedbackBuilder::new(device, formats.clone()).build() {
-                Ok(feedback) => Some(feedback),
-                Err(err) => {
-                    tracing::error!(%err, "cannot build dmabuf feedback; falling back to v3");
-                    None
-                }
+    let formats = abilities.dmabufs();
+    let feedback = abilities.main_device.and_then(|device| {
+        match DmabufFeedbackBuilder::new(device, formats.clone()).build() {
+            Ok(feedback) => Some(feedback),
+            Err(err) => {
+                tracing::error!(%err, "cannot build dmabuf feedback; falling back to v3");
+                None
             }
-        });
+        }
+    });
     debug!(
         count = formats.len(),
         feedback = feedback.is_some(),
@@ -660,26 +660,6 @@ fn advertise_dmabuf(
             state.create_global_with_default_feedback::<DomicileCompositor>(display, &feedback)
         }
         None => state.create_global::<DomicileCompositor>(display, formats),
-    }
-}
-
-/// The libgbm device on the renderer's GPU, for copying shm frames.
-///
-/// `None` is logged once here, since it blanks every shm window.
-fn shm_allocator(importer: &DmabufImporter) -> Option<Gbm> {
-    let Some(node) = importer.node() else {
-        error!(
-            "EGL renders on no DRM node — a software rasterizer — so there is no GPU to copy \
-             shared-memory clients' frames onto; their windows will be blank"
-        );
-        return None;
-    };
-    match Gbm::open(node) {
-        Ok(gbm) => Some(gbm),
-        Err(err) => {
-            error!(%err, "shared-memory clients' windows will be blank");
-            None
-        }
     }
 }
 
@@ -698,6 +678,16 @@ fn main() -> ExitCode {
     if let Some(asked) = console_check::asked_for(std::env::args_os().skip(1)) {
         return console_check::check(&asked);
     }
+    // This process only answers the compositor, on its stdout.
+    if graphics::asked_for(std::env::args_os().skip(1)) {
+        return match start_logging(std::io::stderr) {
+            Ok(_) => graphics::answer(),
+            Err(why) => {
+                eprintln!("domicile-compositor: {why}");
+                ExitCode::FAILURE
+            }
+        };
+    }
     match run() {
         Ok(()) => ExitCode::SUCCESS,
         Err(why) => {
@@ -710,14 +700,17 @@ fn main() -> ExitCode {
 /// Starts tracing, at `RUST_LOG`'s levels or `INFO`, and returns the filter
 /// `domicile set-log-level` reloads.
 ///
-/// When stdout is the journal, each event is an entry under
+/// When `stream`, its stdout, is the journal, each event is an entry under
 /// `domicile-compositor` with its level as the priority, so `journalctl -p err`
 /// finds the compositor's errors. Otherwise events are formatted to stdout,
 /// colored only on a terminal: in a file, escape codes break searches like
 /// `grep pid=1234`.
-fn start_logging() -> Result<LogFilter, Box<dyn std::error::Error>> {
-    use std::io::IsTerminal;
-    use std::os::fd::AsFd;
+fn start_logging<S>(
+    stream: impl Fn() -> S + Send + Sync + 'static,
+) -> Result<LogFilter, Box<dyn std::error::Error>>
+where
+    S: std::io::Write + std::io::IsTerminal + std::os::fd::AsFd + 'static,
+{
     use tracing_subscriber::layer::SubscriberExt;
     use tracing_subscriber::util::SubscriberInitExt;
 
@@ -729,8 +722,8 @@ fn start_logging() -> Result<LogFilter, Box<dyn std::error::Error>> {
         &starting,
         &domicile_protocol::LogLevels::default(),
     )?);
-    let stdout = std::io::stdout();
-    let journal = domicile_log::journal::is_the_journal(stdout.as_fd());
+    let journal = domicile_log::journal::is_the_journal(stream().as_fd());
+    let colored = stream().is_terminal();
     tracing_subscriber::registry()
         .with(filter)
         .with(
@@ -743,13 +736,17 @@ fn start_logging() -> Result<LogFilter, Box<dyn std::error::Error>> {
                     )
                 }),
         )
-        .with((!journal).then(|| tracing_subscriber::fmt::layer().with_ansi(stdout.is_terminal())))
+        .with((!journal).then(|| {
+            tracing_subscriber::fmt::layer()
+                .with_ansi(colored)
+                .with_writer(stream)
+        }))
         .init();
     Ok(LogFilter::new(starting, handle))
 }
 
 fn run() -> Result<(), Box<dyn std::error::Error>> {
-    let log_filter = start_logging()?;
+    let log_filter = start_logging(std::io::stdout)?;
     // Before any client connects or any process starts.
     open_files::raise()?;
 
@@ -765,6 +762,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         true => Some(LockKeeper::on_stdin()?),
         false => None,
     };
+    let abilities_asked = Asking::start();
 
     // The last config that worked stands in for one that will not load.
     // Without one, that is fatal unless the launcher takes it on itself to
@@ -1274,15 +1272,11 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     // the graphics driver did not load, as when the driver needs a newer glibc
     // than Domicile's. That is a bug, so it is an error and the person is told.
     // The dmabuf global is not advertised.
-    let mut gpu = match headless_renderer() {
-        Ok((renderer, importer)) => Some(Gpu {
-            gbm: shm_allocator(&importer),
-            importer,
-            renderer: Box::new(renderer),
-        }),
+    let graphics = match abilities_asked.and_then(Asking::answer) {
+        Ok(abilities) => Some(Graphics::new(abilities)),
         Err(err) => {
             tracing::error!(
-                ?err,
+                %err,
                 "no EGL renderer, so no app window can be shown; the graphics driver's own \
                  error is above"
             );
@@ -1293,34 +1287,35 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             None
         }
     };
+    let abilities = graphics.as_ref().map(Graphics::abilities);
 
     // Casts allocate dmabufs on the render node, through their own libgbm.
-    let casting_gpu = gpu.as_ref().and_then(|gpu| {
-        gpu.gbm.as_ref()?;
-        let node = gpu.importer.node()?.to_path_buf();
-        Some(casting::Gpu::new(node, |fourcc| {
-            render_modifiers(&gpu.renderer, fourcc)
-        }))
-    });
+    let casting_gpu = abilities
+        .filter(|abilities| abilities.allocates)
+        .and_then(|abilities| {
+            let node = abilities.node.clone()?;
+            let drawn = abilities.drawn();
+            Some(casting::Gpu::new(node, |fourcc| {
+                render_modifiers(&drawn, fourcc)
+            }))
+        });
     // News from the PipeWire thread.
     let (cast_news, heard_cast_news) = channel::<casting::ToWayland>();
     // Requests for the casts Wayland capture clients take.
     let (screen_copy_requests, heard_screen_copy_requests) = channel::<casting::ToPipewire>();
 
     // An engine on the CPU shows only 8-bit frames from memory.
-    let shm_formats = gpu
-        .as_ref()
+    let shm_formats = abilities
         .filter(|_| !arguments.software_compositing)
-        .map(|gpu| shm_upload::shm_formats(&gpu.renderer))
+        .map(Abilities::shm)
         .unwrap_or_default();
 
     let mut dmabuf_state = DmabufState::new();
     // An engine on the CPU shows no dmabuf, so clients are offered only
     // `wl_shm`. Mesa then draws GL clients in memory too.
-    let dmabuf_global = gpu
-        .as_mut()
+    let dmabuf_global = abilities
         .filter(|_| !arguments.software_compositing)
-        .map(|gpu| advertise_dmabuf(&mut dmabuf_state, &dh, gpu));
+        .map(|abilities| advertise_dmabuf(&mut dmabuf_state, &dh, abilities));
 
     // Load the engine if asked. Failure is fatal and names the library:
     // `dlopen` only keeps `cargo build` from needing Chromium, not a license to
@@ -1413,7 +1408,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         screen_keyboard: None,
         dmabuf_state,
         dmabuf_global,
-        gpu,
+        graphics,
         hub,
         scope_clients: arguments.scope_clients,
         launched: launched.clone(),

@@ -97,6 +97,7 @@ const MODULES: [(Subsystem, &[&str]); 13] = [
             "dmabuf_descriptor",
             "dmabuf_import",
             "gbm",
+            "graphics",
             "shm_upload",
             "single_pixel",
             "uploads",

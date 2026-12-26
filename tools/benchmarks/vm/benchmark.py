@@ -2456,7 +2456,7 @@ try:
                 for mib, path in (
                     line.split("\t", 1)
                     for line in machine.succeed(
-                        "du -sm /nix/store/*-* | sort -rn | head -n 60"
+                        "du -sm /nix/store/*-* | sort -rn | sed -n 1,60p"
                     ).splitlines()
                     if "\t" in line
                 )

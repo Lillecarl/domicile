@@ -137,6 +137,40 @@ const MAPS_CODE = /^(?:map_exec|make_exec)$/u;
 /** libc's raw system call: what it does is its first argument's number. */
 const SYSCALL = /^libc::syscall$/u;
 
+/**
+ * libc functions that only read state, poll, act on the caller's own file
+ * descriptors, process, threads, memory or terminal, look up a time, a user
+ * or the host, or operate on a socket another `libc::socket`/`connect` the
+ * reader already counts for `network` had to make: nothing a policy must
+ * grant. Every OTHER call written as `libc::<name>` is an unknown native
+ * call, held by default (see `LIBC_CALL`), so a new sensitive one — `setuid`,
+ * `chroot`, `mount`, `unshare`, `prctl`, `kill`, `memfd_create`, … — is
+ * caught with no name added to any blocklist.
+ */
+const HARMLESS_LIBC =
+  /^libc::(?:get(?:uid|euid|gid|egid|pid|ppid|tid|sid|pgrp|pgid|priority|rlimit|groups|resuid|resgid|hostname|domainname|sockname|peername|sockopt|random|pwuid_r|pwnam_r|grgid_r|grnam_r|loadavg|pagesize|dtablesize|cwd)|e?poll|p?poll|select|epoll_(?:wait|pwait|ctl|create1?)|fcntl|ioctl|dup2?3?|flock|f?access(?:at)?|pipe2?|close|read|write|pread|pwrite|readv|writev|lseek|isatty|ttyname_r|fstat(?:at|fs|vfs)?|l?stat|statfs|statvfs|fstatvfs|clock_get(?:time|res)|clock_nanosleep|gettimeofday|time|localtime_r|gmtime_r|mktime|nanosleep|getrandom|m?alloc|calloc|realloc|free|__errno_location|major|minor|makedev|tc(?:get|set)(?:attr|pgrp)|tcflush|tcflow|tcdrain|cf(?:get|set)[io]speed|cfmakeraw|sig(?:empty|fill|add|del)set|sigismember|pthread_sigmask|sigprocmask|signal|sigaction|bind|listen|accept4?|getsockname|getpeername|getsockopt|setsockopt|recv(?:from|msg)?|sendmsg|shutdown|munmap|mremap|msync|madvise|sysconf|uname|if_(?:nametoindex|indextoname)|strerror(?:_r)?|wait(?:id|pid|4)?)$/u;
+/** Any `libc::<fn>`: the held-by-default root for a call `HARMLESS_LIBC` leaves. */
+const LIBC_CALL = /^libc::[a-z]\w*$/u;
+/**
+ * rustix's typed wrappers that change privilege, namespaces or mounts, or
+ * signal another process: the sensitive siblings of its `net`, `mm` and
+ * `runtime` modules, which NETWORK and MEMORY already count. rustix is in the
+ * lockfile, so these reach the tree with no new-library hold to stop them.
+ */
+const RUSTIX_NATIVE =
+  /^rustix::(?:mount::|system::(?:reboot|sethostname|setdomainname)\b|thread::(?:unshare|move_into_(?:link|thread)_name_space|set_(?:uid|gid|groups|thread_uid|thread_gid|name))\b|process::(?:chroot|set_uid|set_gid|set_groups|setsid|set_rlimit|pivot_root|membarrier|kill_(?:process|process_group|current_process_group))\b)/u;
+/**
+ * The same sensitive family through the `nix` wrapper crate, held even though
+ * `nix` is not in the lockfile today (so adding it is already a held
+ * new-library change): a transitive path to it, or a later direct one,
+ * can't then reach these unsigned. `nix::unistd::fork`/`exec*` are programs
+ * through STARTS; `nix::sys::ptrace`/`mman::mprotect` are native through
+ * MEMORY; these are the privilege, namespace, mount, module, signal and
+ * machine-control siblings.
+ */
+const NIX_NATIVE =
+  /^nix::(?:unistd::(?:set(?:re|res|e)?[ug]id|setgroups|initgroups|chroot|pivot_root|setsid|setpgid|daemon|acct|set(?:host|domain)name)|sched::(?:unshare|setns|clone3?)|mount(?:::|$)|sys::(?:reboot(?:::|$)|prctl(?:::|$)|personality(?:::|$)|signal::(?:kill|killpg|tgkill)|memfd::memfd_create|capabilities::))\b/u;
+
 /** A `Command`'s `envs`, called by its path (`Command::envs(&mut c, …)`). */
 const COMMAND_ENVS = /(?:^|::)process::Command::envs$/u;
 /** A `Command`'s `env` or `env_remove`, called by its path. */
@@ -1972,6 +2006,64 @@ const readTree = (
           [LOADS, SYSCALL, MEMORY, MAPS].some((gated) => gated.test(path)),
         )
       ) {
+        uses.push({ at: at(node), entry: collapsed(node.text), key: "native" });
+      } else if (
+        // A VALUE path, not a type: `scoped_type_identifier`/`type_identifier`
+        // (a `libc::stat` annotation, a `libc::rlimit {…}` literal, a
+        // turbofish) are left alone. A path WRITTEN qualified (`libc::setuid`,
+        // `c::chroot`, `rustix::process::set_uid`) is held wherever it is a
+        // value — a call OR a handed-on function pointer (`let g =
+        // libc::setuid`, `apply(libc::chroot)`) — since it names the item
+        // explicitly. A BARE name (reached by a `use` import or a glob) is
+        // held only AT A CALL, so a bare variable read (`read(fd, b, n)`'s
+        // `fd`) isn't mistaken for a glob-imported libc item.
+        (node.type === "scoped_identifier" || node.type === "identifier") &&
+        (pathText(node.text).includes("::") ||
+          (node.parent?.type === "call_expression" &&
+            node.parent.childForFieldName("function")?.startIndex ===
+              node.startIndex)) &&
+        // `aliased`, not `resolved`: the name as written or through a real
+        // `use`/`extern crate` alias, PLUS a bare unbound call brought in by
+        // the file's own `use libc::*` glob (expanded to `libc::<name>`, which
+        // `HARMLESS_LIBC` then filters). NOT the worst-case `libc::<tail>`
+        // paths `crateRelative` invents for every crate-relative name, which
+        // would flag every ordinary call. The globs expanded here are `libc`
+        // and every gated rustix/nix module. For a SPECIFIC-function module
+        // (process, thread, system, unistd, signal, …) RUSTIX_NATIVE/NIX_NATIVE
+        // match only the named sensitive functions, so a bare `getpid`/helper
+        // reached through such a glob stays silent. For a WHOLE-MODULE gated
+        // rule (`rustix::mount`, `nix::mount`, `nix::sys::{reboot,prctl,
+        // personality,capabilities}`) the rule matches the module prefix, so
+        // every bare call under its glob is held — fail-safe, since a wildcard
+        // import of an all-dangerous module is itself the thing worth a
+        // signature. A known-dangerous name through an opaque glob of our own
+        // module is still caught by the blocklists above via that worst-casing.
+        [
+          ...aliased(node.text, facts),
+          ...(pathText(node.text).includes("::") ||
+          facts.bound(pathText(node.text))
+            ? []
+            : facts.globs
+                .filter(
+                  (glob) =>
+                    glob === "libc" ||
+                    glob.startsWith("rustix::") ||
+                    glob.startsWith("nix::"),
+                )
+                .map((glob) => `${glob}::${pathText(node.text)}`)),
+        ].some(
+          (path) =>
+            RUSTIX_NATIVE.test(path) ||
+            NIX_NATIVE.test(path) ||
+            (LIBC_CALL.test(path) && !HARMLESS_LIBC.test(path)),
+        )
+      ) {
+        // An unknown native call: `libc::<name>(…)` the rules above don't
+        // classify and `HARMLESS_LIBC` doesn't clear, or a sensitive rustix
+        // wrapper. Held so a new privilege, namespace, mount, module-load or
+        // signal call can't ship unsigned without being added to a blocklist
+        // first. Only at a call, so a type (`libc::stat`) or constant
+        // (`libc::SIGTERM`) of the same spelling is untouched.
         uses.push({ at: at(node), entry: collapsed(node.text), key: "native" });
       }
     }

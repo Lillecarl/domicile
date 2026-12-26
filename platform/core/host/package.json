@@ -7,6 +7,38 @@
   "name": "@domicile-desktop/host",
   "policy": {
     "layer": "platform",
+    "native": {
+      "libc::kill": {
+        "files": {
+          "src/system.rs": 2
+        },
+        "why": "Sends a signal only to a process this package itself started — the engine it launched, its own children, or a test's own child. Signals nothing it did not launch."
+      },
+      "libc::mkfifo": {
+        "files": {
+          "src/test_pipe.rs": 1
+        },
+        "why": "Test fixture makes a named pipe, under a test-owned path, that nobody writes to, so tests need not wait on one."
+      },
+      "libc::setpriority": {
+        "files": {
+          "src/priority.rs": 1
+        },
+        "why": "Lowers the niceness of this package's own process only."
+      },
+      "libc::setrlimit": {
+        "files": {
+          "src/open_files.rs": 1
+        },
+        "why": "Raises this process's own RLIMIT_NOFILE so it can hold the open files a desktop needs. Changes only its own limit."
+      },
+      "libc::setsid": {
+        "files": {
+          "src/sessions.rs": 1
+        },
+        "why": "Starts a child in its own session (in the child's pre_exec, or in a test), so a hosted app cannot signal the desktop's session. Affects only that child."
+      }
+    },
     "network": {
       "files": {
         "src/device_changes.rs": 1

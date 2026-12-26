@@ -1472,4 +1472,138 @@ fn f(at: &str) {
       "programs {}",
     ]);
   });
+
+  it("holds an unknown libc call, so a new privilege or namespace call needs no blocklist entry", () => {
+    expect(
+      read(`fn f() {
+    unsafe {
+        libc::setuid(0);
+        libc::chroot(c"/".as_ptr());
+        libc::mount(a, b, c, 0, d);
+        libc::unshare(libc::CLONE_NEWUSER);
+        libc::setns(fd, 0);
+        libc::capset(&h, &d);
+        libc::reboot(0);
+        libc::init_module(img, len, args);
+        libc::kill(pid, libc::SIGKILL);
+        libc::memfd_create(c"x".as_ptr(), 0);
+        libc::pidfd_send_signal(fd, 9, std::ptr::null(), 0);
+    }
+}`),
+    ).toEqual([
+      "native libc::setuid",
+      "native libc::chroot",
+      "native libc::mount",
+      "native libc::unshare",
+      "native libc::setns",
+      "native libc::capset",
+      "native libc::reboot",
+      "native libc::init_module",
+      "native libc::kill",
+      "native libc::memfd_create",
+      "native libc::pidfd_send_signal",
+    ]);
+  });
+
+  it("leaves a harmless libc call, and a libc type or constant, silent", () => {
+    expect(
+      read(`fn f() {
+    unsafe {
+        let _ = libc::getpid();
+        let _ = libc::geteuid();
+        libc::fstat(fd, &mut st);
+        libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut ts);
+        libc::poll(fds, n, 0);
+        let _: libc::stat = std::mem::zeroed();
+        let _ = libc::SIGTERM;
+        let _ = libc::O_RDONLY;
+    }
+}`),
+    ).toEqual([]);
+  });
+
+  it("holds rustix's privilege, namespace and mount wrappers, not its benign modules", () => {
+    expect(
+      read(`fn f() {
+    rustix::process::chroot("/").unwrap();
+    rustix::process::set_uid(uid).unwrap();
+    rustix::thread::unshare(flags).unwrap();
+    rustix::mount::mount(a, b, c, d, e).unwrap();
+    rustix::fs::open(p, flags, mode).unwrap();
+    let _ = rustix::process::getpid();
+}`),
+    ).toEqual([
+      "native rustix::process::chroot",
+      "native rustix::process::set_uid",
+      "native rustix::thread::unshare",
+      "native rustix::mount::mount",
+    ]);
+  });
+
+  it("holds a raw syscall that sends a signal through a pidfd, by its number", () => {
+    expect(
+      read(`fn f() {
+    unsafe {
+        libc::syscall(libc::SYS_pidfd_send_signal, fd, 9, p, 0);
+        libc::syscall(libc::SYS_pidfd_open, pid, 0);
+    }
+}`),
+    ).toEqual([
+      "native libc::syscall(libc::SYS_pidfd_send_signal, fd, 9, p, 0)",
+    ]);
+  });
+
+  it("holds a sensitive call brought in by a `use libc::*` glob, not a harmless or shadowed one", () => {
+    expect(
+      read(`use libc::*;
+fn chroot() {}
+fn f() {
+    unsafe {
+        setuid(0);
+        let _ = getpid();
+        read(fd, b, n);
+    }
+    chroot();
+}`),
+    ).toEqual(["native setuid"]);
+  });
+
+  it("holds a sensitive libc function handed on as a pointer, not a type or constant", () => {
+    expect(
+      read(`fn f() {
+    let privs = libc::setuid;
+    apply(libc::chroot);
+    let _: libc::stat = unsafe { std::mem::zeroed() };
+    let _r = libc::rlimit { rlim_cur: 0, rlim_max: 0 };
+    let _s = libc::SIGTERM;
+    unsafe { privs(0); }
+}`),
+    ).toEqual(["native libc::setuid", "native libc::chroot"]);
+  });
+
+  it("holds only named sensitive functions under a specific-function module glob, not benign names", () => {
+    expect(
+      read(`use rustix::process::*;
+fn f() {
+    set_uid(u).unwrap();
+    let _ = getpid();
+}`),
+    ).toEqual(["native set_uid"]);
+  });
+
+  it("holds every bare call under a whole-module gated glob (mount, reboot, …), fail-safe", () => {
+    expect(
+      read(`use rustix::mount::*;
+fn f() {
+    mount(a, b, c, d, e).unwrap();
+}`),
+    ).toEqual(["native mount"]);
+    expect(
+      read(`use nix::sys::reboot::*;
+fn f() {
+    reboot(RebootMode::RB_POWER_OFF).unwrap();
+    set_cad_enabled(false).unwrap();
+}`),
+    ).toEqual(["native reboot", "native set_cad_enabled"]);
+  });
 });

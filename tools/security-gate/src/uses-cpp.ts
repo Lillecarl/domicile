@@ -41,6 +41,26 @@ const STARTS =
  */
 const NETWORK_CALLS =
   /^_*(?:libc_)?(?:socket|getaddrinfo(?:_a)?|getnameinfo|gethostbyname2?(?:_r)?|gethostbyaddr(?:_r)?|res_n?(?:query|querydomain|search|send|mkquery)|i?r(?:cmd|resvport|exec|userok)(?:_af)?)$/u;
+/**
+ * libc's sensitive calls: changing privilege, user, group or capabilities,
+ * entering or making namespaces, mounting, loading or unloading a kernel
+ * module, making memory executable or reaching another process's, signaling
+ * another process, or controlling the machine. Held as native wherever an
+ * engine patch or engine source adds one, since the browser process has no
+ * SES membrane around it; the analog of Rust's held-by-default libc call,
+ * done as a curated list because Chromium calls thousands of functions and a
+ * blanket rule there would be unworkable. Matched under libc's own prefixes
+ * (`__setuid`, `__libc_mount`), and only as a free function (see the call
+ * site), so a C++ method of the same name (`message->clone()`) is untouched.
+ */
+const SENSITIVE_CALLS =
+  /^(?:set(?:re|res|e)?[ug]id|setfs[ug]id|setgroups|initgroups|unshare|setns|chroot|pivot_root|mount|umount2?|mount_setattr|open_tree|fs(?:open|config|mount)|move_mount|clone3?|capset|cap_set_proc|prctl|(?:init|finit|delete|create)_module|memfd_create|p?key?_?mprotect|mprotect|pkey_mprotect|ptrace|process_vm_(?:readv|writev)|kill|killpg|t(?:g)?kill|pidfd_(?:send_signal|getfd)|reboot|swap(?:on|off)|set(?:host|domain)name|acct|settimeofday|clock_settime|adjtimex|clock_adjtime|bpf|perf_event_open|kexec_(?:file_)?load|keyctl|add_key|request_key|iopl|ioperm|personality|seccomp|mknodat?)$/u;
+/** Whether a call's `function` node is a free function, not a method. */
+const isFreeCall = (fn: Node | null): boolean =>
+  fn?.type === "identifier" ||
+  (fn?.type === "qualified_identifier" &&
+    calledNode(fn)?.type === "identifier");
+
 /** What a file whose brackets don't balance counts as. */
 const UNBALANCED = "unbalanced brackets";
 /**
@@ -1777,6 +1797,19 @@ export const cppUses = (path: string, source: string): Use[] => {
                 key,
               },
         );
+      } else if (
+        SENSITIVE_CALLS.test(name.replace(/^_*(?:libc_)?/u, "")) &&
+        isFreeCall(node.childForFieldName("function"))
+      ) {
+        // A sensitive libc call added to the engine: privilege, namespace,
+        // mount, module-load, executable-memory, cross-process or
+        // machine-control. Held so it can't reach the browser process
+        // unsigned. The whole call is the entry, so a reviewer sees it.
+        uses.push({
+          at: node.startIndex,
+          entry: collapsed(node.text),
+          key: "native",
+        });
       } else if (
         NETWORK_CALLS.test(name) &&
         // libc's free function (`socket(…)`, `::socket(…)`, `n::socket(…)`

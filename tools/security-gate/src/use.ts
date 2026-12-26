@@ -81,7 +81,9 @@ export const syscallUse = (
   if (/^(?:socket|socketcall)$/u.test(name)) {
     return "network";
   }
-  return /^(?:pidfd_open|pidfd_send_signal|getpid|getppid|gettid)$/u.test(name)
+  // pidfd_open only makes a handle; pidfd_send_signal SENDS a signal through
+  // one (like `kill`), so it is native, held like any other signal call.
+  return /^(?:pidfd_open|getpid|getppid|gettid)$/u.test(name)
     ? undefined
     : "native";
 };

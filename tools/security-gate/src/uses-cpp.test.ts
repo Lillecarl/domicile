@@ -1551,4 +1551,38 @@ describe("raw system calls", () => {
       "native syscall(SYS_pidfd_open, p)",
     ]);
   });
+
+  it("holds a sensitive libc call added to the engine, but not a method of the same name", () => {
+    expect(
+      shown(
+        cppUses(
+          "a.cc",
+          [
+            "void f(Message* m) {",
+            "  setuid(0);",
+            '  ::chroot("/");',
+            "  mount(a, b, c, 0, d);",
+            "  unshare(CLONE_NEWUSER);",
+            "  prctl(PR_SET_NAME, x);",
+            "  kill(pid, 9);",
+            '  memfd_create("x", 0);',
+            "  mprotect(p, n, PROT_EXEC);",
+            "  m->clone();",
+            "  obj.kill();",
+            "  int r = read(fd, buf, n);",
+            "}",
+          ].join("\n"),
+        ),
+      ),
+    ).toEqual([
+      "native setuid(0)",
+      'native ::chroot("/")',
+      "native mount(a, b, c, 0, d)",
+      "native unshare(CLONE_NEWUSER)",
+      "native prctl(PR_SET_NAME, x)",
+      "native kill(pid, 9)",
+      'native memfd_create("x", 0)',
+      "native mprotect(p, n, PROT_EXEC)",
+    ]);
+  });
 });

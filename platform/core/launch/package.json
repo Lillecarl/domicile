@@ -188,6 +188,73 @@
       }
     },
     "layer": "platform",
+    "native": {
+      "libc::kill": {
+        "files": {
+          "src/bin/domicile.rs": 1,
+          "src/electron_wrapper.rs": 2,
+          "src/supervise.rs": 1,
+          "tests/broken_by_a_flag.rs": 1,
+          "tests/freeze.rs": 1,
+          "tests/guarded_console.rs": 1,
+          "tests/hangup.rs": 1,
+          "tests/idle_inhibit_command.rs": 1,
+          "tests/interrupt.rs": 1,
+          "tests/last_config.rs": 1,
+          "tests/orphans.rs": 1
+        },
+        "why": "Sends a signal only to a process this package itself started — the engine it launched, its own children, or a test's own child. Signals nothing it did not launch."
+      },
+      "libc::killpg": {
+        "files": {
+          "src/supervise.rs": 1
+        },
+        "why": "Signals the supervisor's own child process group on shutdown. Reaches only groups it created."
+      },
+      "libc::open": {
+        "files": {
+          "src/supervise.rs": 1
+        },
+        "why": "Opens /dev/null (a fixed path, O_WRONLY|O_CLOEXEC) to detach a child's stdio. Opens no other path."
+      },
+      "libc::openpty": {
+        "files": {
+          "tests/console_lock.rs": 1,
+          "tests/guarded_console.rs": 1
+        },
+        "why": "Test harness opens a pseudo-terminal pair it owns, to drive the guarded-console tests."
+      },
+      "libc::prctl": {
+        "files": {
+          "src/supervise.rs": 1
+        },
+        "why": "prctl(PR_SET_PDEATHSIG) so a child dies with its parent. Sets only this process's own parent-death signal."
+      },
+      "libc::setpgid": {
+        "files": {
+          "src/supervise.rs": 2
+        },
+        "why": "Puts a child the supervisor started into its own process group, so it can be signaled as a group. Affects only its own children."
+      },
+      "libc::setsid": {
+        "files": {
+          "tests/guarded_console.rs": 1
+        },
+        "why": "Starts a child in its own session (in the child's pre_exec, or in a test), so a hosted app cannot signal the desktop's session. Affects only that child."
+      },
+      "libc::syscall( libc::SYS_pidfd_send_signal, pid_fd.as_raw_fd(), signal, std::ptr::null::<libc::siginfo_t>(), 0, )": {
+        "files": {
+          "src/freeze.rs": 1
+        },
+        "why": "syscall(SYS_pidfd_send_signal) sends a signal through a pidfd to a child this supervisor/freezer started, the same own-children signaling as libc::kill but via a pidfd so a reused pid can't be hit. Signals no process it did not launch."
+      },
+      "libc::syscall( libc::SYS_pidfd_send_signal, self.0.as_raw_fd(), signal, std::ptr::null::<libc::siginfo_t>(), 0, )": {
+        "files": {
+          "src/supervise.rs": 1
+        },
+        "why": "syscall(SYS_pidfd_send_signal) sends a signal through a pidfd to a child this supervisor/freezer started, the same own-children signaling as libc::kill but via a pidfd so a reused pid can't be hit. Signals no process it did not launch."
+      }
+    },
     "network": {
       "files": {
         "src/bin/domicile.rs": 3

@@ -168,6 +168,42 @@
         },
         "why": "Loads the system's libpam.so.0 by its fixed name to check the lock screen's passphrase, so PAM isn't a build dependency."
       },
+      "libc::kill": {
+        "files": {
+          "src/chrome_connection.rs": 1,
+          "tests/running/mod.rs": 1
+        },
+        "why": "Sends a signal only to a process this package itself started — the engine it launched, its own children, or a test's own child. Signals nothing it did not launch."
+      },
+      "libc::memfd_create": {
+        "files": {
+          "src/casting/memory.rs": 1,
+          "src/casting/test_memfd.rs": 1,
+          "src/casting/test_pattern.rs": 1,
+          "tests/raw/mod.rs": 1,
+          "tests/screencopy.rs": 1,
+          "tests/text_input.rs": 1
+        },
+        "why": "Creates anonymous in-memory file descriptors for screencast shared-memory buffers and test fixtures. Opens no path on disk."
+      },
+      "libc::prctl": {
+        "files": {
+          "src/web_agents.rs": 1
+        },
+        "why": "prctl(PR_SET_PDEATHSIG) so a child dies with its parent. Sets only this process's own parent-death signal."
+      },
+      "libc::prlimit": {
+        "files": {
+          "tests/running/mod.rs": 2
+        },
+        "why": "Test harness reads and sets its own process's RLIMIT, to check behavior under a low open-file limit."
+      },
+      "libc::setrlimit": {
+        "files": {
+          "tests/running/mod.rs": 1
+        },
+        "why": "Raises this process's own RLIMIT_NOFILE so it can hold the open files a desktop needs. Changes only its own limit."
+      },
       "libloading::Library::new(\"libEGL.so.1\")": {
         "files": {
           "src/dmabuf_import.rs": 1

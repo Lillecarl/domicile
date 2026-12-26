@@ -98,9 +98,10 @@ manifest() { # directory, package, fields
   put "$WORKSPACE/$1/package.json" \
     "{\"name\":\"@domicile-desktop/$2\",\"version\":\"0.0.0\"${3:-}}"
 }
-# Packs `$VENDOR/<name>/package` into `$VENDOR/<name>.tgz`.
-vendor() { # name
-  put "$VENDOR/$1/package/package.json" "{\"name\":\"$1\",\"version\":\"1.0.0\"}"
+# Packs `$VENDOR/<name>/package` into `$VENDOR/<name>.tgz`. `fields` go in its
+# manifest.
+vendor() { # name, fields
+  put "$VENDOR/$1/package/package.json" "{\"name\":\"$1\",\"version\":\"1.0.0\"${2:-}}"
   put "$VENDOR/$1/package/index.js" "$1"
   tar -C "$VENDOR/$1" -czf "$VENDOR/$1.tgz" package
 }
@@ -110,8 +111,15 @@ put "$WORKSPACE/bunfig.toml" '[install]'
 mkdir -p "$WORKSPACE/patches"
 put "$VENDOR/vite/package/index.js.map" '{}'
 put "$VENDOR/vite/package/README.md" vite
-put "$VENDOR/vite/package/LICENSE" MIT
-vendor vite
+put "$VENDOR/vite/package/LICENSE.md" MIT
+put "$VENDOR/vite/package/CHANGELOG.md" vite
+put "$VENDOR/vite/package/index.d.ts" vite
+# A package only `esbuild` uses, and one `vite` uses too.
+vendor only-esbuild
+vendor shared
+vendor esbuild ",\"dependencies\":{\"only-esbuild\":\"$VENDOR/only-esbuild.tgz\",\"shared\":\"$VENDOR/shared.tgz\"}"
+vendor vite ",\"dependencies\":{\"esbuild\":\"$VENDOR/esbuild.tgz\",\"shared\":\"$VENDOR/shared.tgz\"}"
+vendor @pandacss/dev
 vendor typescript
 vendor lightningcss-linux-x64-musl
 
@@ -125,9 +133,10 @@ put "$WORKSPACE/tools/builder/src/main.test.ts" test
 manifest platform/sdk/core sdk ',"files":["dist/**"]'
 put "$WORKSPACE/platform/sdk/core/src/index.ts" sdk
 put "$WORKSPACE/platform/sdk/core/dist/index.js" sdk
+put "$WORKSPACE/platform/sdk/core/dist/index.d.ts" sdk
 manifest tools/testing/support test-support
 put "$WORKSPACE/tools/testing/support/src/preload.ts" test-support
-manifest shells/manganese/shell manganese ',"files":["src/**"],"dependencies":{"@domicile-desktop/sdk":"workspace:*"}'
+manifest shells/manganese/shell manganese ',"files":["src/**"],"dependencies":{"@domicile-desktop/sdk":"workspace:*","@pandacss/dev":"'"$VENDOR"'/@pandacss/dev.tgz"}'
 put "$WORKSPACE/shells/manganese/shell/src/index.tsx" manganese
 manifest platform/app-runtimes/electron app-host-electron ',"type":"module","files":["src/**","!src/**/*.test.ts"]'
 # Prints its runtime and arguments; `--spawn` starts node instead, as the host
@@ -266,17 +275,22 @@ absent() { # what, path under the shipped packages
 }
 present "the packages manganese uses" shells/manganese/shell/node_modules/@domicile-desktop/sdk/dist/index.js
 present "and the builder's production dependencies" tools/builder/node_modules/vite/index.js
-present "with their licenses" tools/builder/node_modules/vite/LICENSE
+present "with their licenses" tools/builder/node_modules/vite/LICENSE.md
 absent "without its development dependencies" tools/builder/node_modules/typescript
 absent "or the musl builds of native modules" tools/builder/node_modules/lightningcss-linux-x64-musl
 absent "or the workspace packages only they use" tools/testing/support/src
+absent "or Panda, which has already written the packages' CSS" shells/manganese/shell/node_modules/@pandacss/dev
+expect "or a module only an unused one needs" "shared@ vite@" \
+  "$(find "$SHIPPED/node_modules/.bun" -mindepth 1 -maxdepth 1 -not -name node_modules -printf '%f\n' |
+    sed 's/\(.\)@.*/\1@/' | sort | xargs)"
 absent "only the files a package publishes" platform/sdk/core/src
+absent "without types" platform/sdk/core/dist/index.d.ts
 absent "without tests" tools/builder/src/main.test.ts
 absent "without electron-host's tests" platform/app-runtimes/electron/src/main.test.ts
 absent "without the shells' builds" shells/manganese/shell/.vite
 absent "without the crates" platform/core/launch
-expect "without source maps or readmes" "" \
-  "$(find "$LIBEXEC/workspace" -name '*.map' -o -name 'README*')"
+expect "without the modules' source maps, types or prose" "" \
+  "$(find "$LIBEXEC/workspace/node_modules" -name '*.map' -o -name '*.d.ts' -o -name '*.md' -not -name 'LICENSE*')"
 expect "every package carries the commit's version" "0.0.0-alpha-0123456789ab" \
   "$(versions "$SHIPPED")"
 

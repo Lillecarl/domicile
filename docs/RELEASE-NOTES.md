@@ -62,6 +62,7 @@ A `<webview>` reports what it blocked and turns blocking and page protections of
 - Pages animate at the display's full refresh rate on GPUs without vblank interrupts, such as in VMs.
 - Chrome's on-device model service and Gemini extensions no longer run, saving about 100 MB of memory, and about 30 MB for each extension in each profile.
 - Electron apps' host runs on the engine's own Node instead of Bun, as Electron's main process does, opening VSCodium's window about 0.25 s sooner. [Electron apps](architecture/ELECTRON-APPS.md)
+- An install takes about 160 MiB less space: the tools that build Domicile's own shells stay out of it. Building your shell with `domicile` works as before.
 - `fonts/inter.css` loads Inter as one face, so text in a new weight or size sets up one font, not seven.
 - File reads and writes and process input and output encode and decode base64 natively instead of one byte at a time, so moving megabytes no longer stalls a shell's main thread.
 

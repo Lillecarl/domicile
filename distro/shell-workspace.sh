@@ -8,8 +8,8 @@
 #   distro/shell-workspace.sh files <bun> <workspace> <out>
 #
 # - `modules`: installs the production modules into <out> from <workspace>'s
-#   manifests and `bun.lock`. Reads no source, so the flake runs it in a
-#   derivation that editing source does not rebuild.
+#   manifests and `bun.lock`, without what nothing here runs. Reads no source,
+#   so the flake runs it in a derivation that editing source does not rebuild.
 # - `files`: copies each shipped package's published files from <workspace>,
 #   built, into <out> after `modules`.
 set -euo pipefail
@@ -39,17 +39,77 @@ modules() {
     done
   (cd "$OUT" && "$BUN" install --production --frozen-lockfile --ignore-scripts \
     --no-progress "${ROOTS[@]/#/--filter=./}")
-  find "$OUT/node_modules" -type f \( -name '*.map' -o -iname 'README*' \) -delete
   # bun installs native modules for both C libraries; the packages need glibc.
   rm -rf "$OUT"/node_modules/.bun/*-musl@*
+  drop_unused_modules
+  drop_unused_files
 }
 
-# Each package's published files: what `bun pm pack` would pack. Then drops
-# the links left dangling by `modules`.
+# Modules the lockfile names and nothing here runs:
+# - Panda and its presets: every package ships the CSS it wrote.
+# - Types.
+# - esbuild and yaml, which Vite only uses if asked: the sandbox stops esbuild,
+#   and the builder refuses the `postcss.config` that yaml is for.
+# - usocket, native code that D-Bus does without and no install compiles.
+UNUSED_MODULES=(@pandacss/* @types/* esbuild yaml usocket)
+
+# Unlinks UNUSED_MODULES from the packages that name them, then removes each
+# module no package reaches any more.
+drop_unused_modules() {
+  local store name module link
+  store="$(cd "$OUT/node_modules/.bun" && pwd -P)"
+  for name in "${UNUSED_MODULES[@]}"; do
+    find "$OUT" -type l -path "*/node_modules/$name" -delete
+  done
+
+  local -A reached=()
+  local -a queue=()
+  mapfile -t queue < <(find "$OUT" -path "$OUT/node_modules" -prune -o \
+    -type l -path '*/node_modules/*' -not -path '*/.bin/*' -print)
+  while [ "${#queue[@]}" -gt 0 ]; do
+    link="${queue[-1]}"
+    unset 'queue[-1]'
+    module="$(readlink -m "$link")"
+    case "$module" in
+      "$store"/*) module="${module#"$store"/}" module="${module%%/*}" ;;
+      *) continue ;;
+    esac
+    # A link may name a module for another platform, which isn't installed.
+    [ -z "${reached[$module]:-}" ] && [ -d "$store/$module" ] || continue
+    reached[$module]=1
+    mapfile -t -O "${#queue[@]}" queue < <(
+      find "$store/$module/node_modules" -maxdepth 2 -type l -not -path '*/.bin/*'
+    )
+  done
+
+  for module in "$store"/*; do
+    module="${module##*/}"
+    # `node_modules` links every module, for one that imports what it doesn't
+    # name.
+    [ "$module" = node_modules ] || [ -n "${reached[$module]:-}" ] ||
+      rm -rf "${store:?}/$module"
+  done
+  find "$store" -xtype l -delete
+}
+
+# Files nothing loads: source maps, types, prose other than licenses, zod's
+# sources, and the builds of Phosphor's icons other than the one the packages
+# import (docs/guidelines/ICONS.md).
+drop_unused_files() {
+  local modules="$OUT/node_modules/.bun"
+  find "$modules" -type f \( -name '*.map' -o -name '*.d.ts' -o -name '*.d.mts' \
+    -o -name '*.d.cts' -o -iname 'README*' -o -name '*.md' \) \
+    -not -iname 'LICEN[CS]E*' -not -iname 'NOTICE*' -not -iname 'COPYING*' -delete
+  rm -rf "$modules"/zod@*/node_modules/zod/src \
+    "$modules"/@phosphor-icons+react@*/node_modules/@phosphor-icons/react/dist/{csr,index.*}
+}
+
+# Each package's published files, what `bun pm pack` would pack, but the types,
+# which no build here reads. Then drops the links left dangling by `modules`.
 files() {
   for package in "${ROOTS[@]}" $(linked); do
     (cd "$WORKSPACE/$package" && "$BUN" pm pack --dry-run --ignore-scripts) |
-      sed -n 's/^packed [^ ]* //p' |
+      sed -n -e '/\.d\.ts$/d' -e 's/^packed [^ ]* //p' |
       while IFS= read -r file; do
         install -D -m 644 "$WORKSPACE/$package/$file" "$OUT/$package/$file"
       done

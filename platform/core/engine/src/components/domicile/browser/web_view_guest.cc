@@ -42,6 +42,7 @@
 #include "components/domicile/browser/context_menu.h"
 #include "components/domicile/browser/desk_downloads.h"
 #include "components/domicile/browser/desk_faults.h"
+#include "components/domicile/browser/desk_lock.h"
 #include "components/domicile/browser/extension_tray_entry.h"
 #include "components/domicile/browser/favicon_bitmap.h"
 #include "components/domicile/browser/file_choice.h"
@@ -2100,6 +2101,13 @@ WebViewGuest::GetGuestDelegateWeakPtr() {
 content::KeyboardEventProcessingResult WebViewGuest::PreHandleKeyboardEvent(
     content::WebContents* source,
     const input::NativeWebKeyboardEvent& event) {
+  // A locked desk's keys are the lock screen's: a page gets none, as in
+  // DomicileHost::ForwardKeyDown. The desk's own chords and the modifiers still
+  // reach the shell, which may lock on a chord and must hear it let go.
+  const bool locked = DeskLock::IsLocked();
+  const auto rest = locked ? content::KeyboardEventProcessingResult::HANDLED
+                           : content::KeyboardEventProcessingResult::NOT_HANDLED;
+
   const int modifiers = event.GetModifiers();
   const Modifiers held{
       (modifiers & blink::WebInputEvent::kAltKey) != 0,
@@ -2118,7 +2126,7 @@ content::KeyboardEventProcessingResult WebViewGuest::PreHandleKeyboardEvent(
   const int evdev = ui::KeycodeConverter::DomCodeToEvdevCode(
       static_cast<ui::DomCode>(event.dom_code));
   if (evdev == 0) {
-    return content::KeyboardEventProcessingResult::NOT_HANDLED;
+    return rest;
   }
   const Chord chord{static_cast<uint32_t>(evdev), held.alt, held.ctrl,
                     held.shift, held.meta};
@@ -2139,7 +2147,7 @@ content::KeyboardEventProcessingResult WebViewGuest::PreHandleKeyboardEvent(
   if (event.GetType() == blink::WebInputEvent::Type::kKeyUp) {
     ShortcutRegistry::Get().Release(
         chord, ui::KeycodeConverter::IsDomKeyForModifier(key), page);
-    return content::KeyboardEventProcessingResult::NOT_HANDLED;
+    return rest;
   }
 
   // Chords match on the first press only: no auto-repeats.
@@ -2148,18 +2156,19 @@ content::KeyboardEventProcessingResult WebViewGuest::PreHandleKeyboardEvent(
       event.GetType() == blink::WebInputEvent::Type::kKeyDown;
   // An Electron app has no extensions.
   base::OnceClosure run_extension_command;
-  if (pressed && !app_page_ && (held.alt || held.ctrl || held.meta)) {
+  if (pressed && !locked && !app_page_ &&
+      (held.alt || held.ctrl || held.meta)) {
     run_extension_command = ExtensionKeys().Run(*guest_contents_, event);
   }
   if (!pressed || (modifiers & blink::WebInputEvent::kIsAutoRepeat) != 0) {
     return run_extension_command
                ? content::KeyboardEventProcessingResult::HANDLED
-               : content::KeyboardEventProcessingResult::NOT_HANDLED;
+               : rest;
   }
 
   // Escape leaves page fullscreen before the page sees it, as in Chrome, so a
   // page cannot keep the user in.
-  if (page_fullscreen_ && key == ui::DomKey::ESCAPE) {
+  if (!locked && page_fullscreen_ && key == ui::DomKey::ESCAPE) {
     guest_contents_->ExitFullscreen(/*will_cause_resize=*/true);
     return content::KeyboardEventProcessingResult::HANDLED;
   }
@@ -2168,6 +2177,11 @@ content::KeyboardEventProcessingResult WebViewGuest::PreHandleKeyboardEvent(
   // desktop shortcut.
   if (ShortcutRegistry::Get().Press(chord, page)) {
     return content::KeyboardEventProcessingResult::HANDLED;
+  }
+  if (locked) {
+    LOG(ERROR) << "domicile: the desk is locked; the key is refused to the "
+                  "focused guest";
+    return rest;
   }
   // Before the page, as in Chrome, so a page's own use of the keys does not
   // keep them from the extension.

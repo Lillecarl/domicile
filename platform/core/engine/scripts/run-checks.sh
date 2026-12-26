@@ -170,6 +170,7 @@ TOGETHER=(
   guard-electron-spellcheck
   guard-webview-will-navigate
   guard-locked-keys-stay-on-the-page
+  guard-locked-keys-stay-off-a-webview
   guard-extension-menu
   guard-extension-commands
   guard-webview-partition

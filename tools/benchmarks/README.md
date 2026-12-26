@@ -255,6 +255,8 @@ Each run also takes measures once (`measures`, titled in `src/summary.ts`):
   VSCodium without the Electron they bundle (`lib.withoutElectron`) and no
   Chromium, since its engine is the browser and runs both apps: a Domicile
   user who installs `pkgs.slack` as it is gets Slack's Electron too.
+  The run also keeps its 60 biggest store paths (`storeTop`), each by
+  itself, to show what fills it; not a table.
 - **Biggest programs**: the 12 holding the most memory (PSS), read once
   shortly after the window ends (after its last checks, about 15 to 30
   seconds on), before the end screenshot, each by its median over

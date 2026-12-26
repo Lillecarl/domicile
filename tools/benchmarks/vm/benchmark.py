@@ -2447,6 +2447,20 @@ try:
             # Everything the VM has: the desktop and the same apps on each.
             # After the window: the scan fills the kernel's caches.
             MEASURED["storeMib"] = int(machine.succeed("du -sm /nix/store").split()[0])
+            # What fills it: the 60 biggest store paths, each by itself (du
+            # counts a file hard-linked into two paths in the first only).
+            # Names and sizes only, no file in them: what each desktop
+            # installs is public anyway.
+            store_top = [
+                {"mib": int(mib), "path": path}
+                for mib, path in (
+                    line.split("\t", 1)
+                    for line in machine.succeed(
+                        "du -sm /nix/store/*-* | sort -rn | head -n 60"
+                    ).splitlines()
+                    if "\t" in line
+                )
+            ]
         result = {
             "cores": int(machine.succeed("nproc").strip()),
             # What ran it and when: runs of different desktops are compared
@@ -2518,6 +2532,7 @@ try:
             if DESKTOP["gpu"]
             else None,
             "raw": RAW,
+            **({"storeTop": store_top} if WORKLOAD == "rest" else {}),
             "window": WINDOW,
             "harness": HARNESS,
             "harnessProcesses": HARNESS_PROCESSES,

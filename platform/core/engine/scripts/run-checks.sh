@@ -227,6 +227,7 @@ TOGETHER=(
   guard-browser-brand
   guard-engine-flags
   guard-mobile-user-agent
+  guard-app-box-keeps-its-size
 )
 
 # Run one at a time, after the rest. Latency measures time, so it runs alone.

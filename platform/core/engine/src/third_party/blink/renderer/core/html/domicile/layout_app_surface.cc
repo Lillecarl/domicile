@@ -17,12 +17,18 @@ void LayoutAppSurface::UpdateAfterLayout() {
   NOT_DESTROYED();
   LayoutReplaced::UpdateAfterLayout();
 
-  // Pixel-snapped to match the layer bounds in PaintReplaced(). A mismatch
-  // would scale the window. The element ignores an unchanged size and zoom.
+  // The element ignores an unchanged size and zoom.
   if (auto* app = DynamicTo<HTMLAppElement>(GetNode())) {
-    app->SurfaceBoxChanged(ToPixelSnappedRect(ReplacedContentRect()).size(),
-                           CssZoom());
+    app->SurfaceBoxChanged(BoxSize(), CssZoom());
   }
+}
+
+// Snapped without the element's place on the page. Snapping the edges where
+// they land gives a box a pixel more or less at some places, so a window would
+// stretch, and blur, as it moves.
+gfx::Size LayoutAppSurface::BoxSize() const {
+  NOT_DESTROYED();
+  return ToPixelSnappedRect(ReplacedContentRect()).size();
 }
 
 // The effective zoom holds the page's own density and page zoom too (zoom for
@@ -55,9 +61,9 @@ void LayoutAppSurface::PaintReplaced(const PaintInfo& paint_info,
 
   PhysicalRect paint_rect = ReplacedContentRect();
   paint_rect.Move(paint_offset);
-  gfx::Rect pixel_snapped_rect = ToPixelSnappedRect(paint_rect);
 
-  layer->SetBounds(pixel_snapped_rect.size());
+  // The size the client draws at, so its pixels land on the display's own.
+  layer->SetBounds(BoxSize());
   layer->SetIsDrawable(true);
   // Hit-testable for the page. Domicile routes input to clients itself, so viz
   // does not need to.
@@ -67,7 +73,7 @@ void LayoutAppSurface::PaintReplaced(const PaintInfo& paint_info,
   // opacity, filter and blend apply to it like any other layer.
   RecordForeignLayer(paint_info.context, *this,
                      DisplayItem::kForeignLayerAppSurface, layer,
-                     pixel_snapped_rect.origin());
+                     ToPixelSnappedRect(paint_rect).origin());
 }
 
 }  // namespace blink

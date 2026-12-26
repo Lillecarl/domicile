@@ -6,6 +6,7 @@
 
 #include "third_party/blink/renderer/core/core_export.h"
 #include "third_party/blink/renderer/core/layout/layout_replaced.h"
+#include "ui/gfx/geometry/size.h"
 
 namespace blink {
 
@@ -26,6 +27,9 @@ class CORE_EXPORT LayoutAppSurface final : public LayoutReplaced {
 
  private:
   void UpdateAfterLayout() override;
+  // The size the client is configured at and its layer is drawn at, in device
+  // pixels.
+  gfx::Size BoxSize() const;
   // This element's CSS `zoom`, without the page's density and page zoom.
   double CssZoom() const;
   PhysicalNaturalSizingInfo GetNaturalDimensions() const override;

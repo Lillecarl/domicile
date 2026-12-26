@@ -42,7 +42,7 @@ const hasExpression = (value: string): boolean => value.includes("${{");
 // scripts read, never one a shell, a tool, the loader or the runner reads.
 // Add a name here only after checking that nothing but our scripts reads it.
 const DATA_ENV = new Set(
-  `API APP_TOKEN ARTIFACT AUR_SSH_KEY BASE BENCH_HOST BENCH_SLACK_COOKIE BENCH_SLACK_WORKSPACE BRANCH
+  `ACTION API APP_TOKEN ARTIFACT AUR_SSH_KEY BASE BENCH_HOST BENCH_SLACK_COOKIE BENCH_SLACK_WORKSPACE BRANCH
   CARD_OWNER CHECK CHROMIUM CRUX_SANDBOX COMMIT COMMITS DEFAULT_BRANCH DESCRIPTION DESKTOP
   DESKTOPS
   DOCS_MEDIA_R2_BUCKET DOMICILE_BUILDS_TOKEN DOMICILE_BUILD_SHA
@@ -50,8 +50,8 @@ const DATA_ENV = new Set(
   DOMICILE_COMPILE_SLOT_STILL_WANTED DOMICILE_DISTROS DOMICILE_DISTRO_REPO
   DOMICILE_ENGINE_OUT DOMICILE_ENGINE_TAG DOMICILE_GUARD_CONTROL
   DOMICILE_PRERELEASE DOMICILE_PR_BASE_SHA DOMICILE_PR_HEAD_SHA
-  DOMICILE_PUBLISH_DRY_RUN DOMICILE_R2_BUCKET DOMICILE_RELEASE
-  DOMICILE_RELEASE_DRY_RUN DOMICILE_REPO_URL DOMICILE_SIGNING_KEY
+  DOMICILE_R2_BUCKET DOMICILE_RELEASE
+  DOMICILE_RELEASE_DRY_RUN DOMICILE_RELEASE_TOKEN DOMICILE_REPO_URL DOMICILE_SIGNING_KEY
   DOMICILE_TREE_STILL_WANTED DOMICILE_WRITEBACK_OUT DOMICILE_WRITEBACK_TOKEN
   FILTER FLY_API_TOKEN GH_TOKEN GITHUB_TOKEN HEAD HEAD_REF HEAD_SHA JOBS KEEP
   KEY LOCK_OWNER MAIN MEDIA NIX_CACHE_SIGNING_KEY NUMBER OWNER PR PULL_REQUESTS R2_ACCESS_KEY_ID
@@ -253,6 +253,25 @@ const ANYWHERE = new Set([
   "continue-on-error",
 ]);
 
+// A workflow's triggers. Only a called workflow's outputs take expressions:
+// data for the caller, checked where the caller uses it, as a job's are.
+const triggers = (file: string, value: unknown): void => {
+  const call = isObject(value) ? value.workflow_call : undefined;
+  if (!isObject(value) || !isObject(call) || !isObject(call.outputs)) {
+    forbid(file, ["on"], value);
+    return;
+  }
+  const { outputs, ...rest } = call;
+  forbid(file, ["on"], { ...value, workflow_call: rest });
+  for (const [name, output] of Object.entries(outputs)) {
+    const at = ["on", "workflow_call", "outputs", name];
+    if (hasExpression(name)) {
+      flag(file, at);
+    }
+    flatMapping(file, at, output, (key) => key === "value");
+  }
+};
+
 const step = (file: string, path: string[], value: unknown): void => {
   if (!isObject(value)) {
     forbid(file, path, value);
@@ -352,6 +371,8 @@ for (const file of readdirSync(dir).filter(
       allowValues(file, [key], item);
     } else if (key === "env") {
       env(file, [key], item);
+    } else if (key === "on") {
+      triggers(file, item);
     } else if (key === "jobs" && isObject(item)) {
       for (const [name, entry] of Object.entries(item)) {
         if (hasExpression(name)) {

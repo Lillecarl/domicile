@@ -43,6 +43,10 @@ on:
         description: Version the packages as a prerelease of what changesets gave them
         type: boolean
         default: false
+    outputs:
+      packages:
+        description: The id of the artifact that holds the packages
+        value: ${{ jobs.packages.outputs.packages }}
   # No `workflow_dispatch`: a dispatch from main passes `publish`'s branch rule
   # and would then run any commit's scripts with domicile-ci's key. To
   # publish again after a failure, re-run stable.yml's failed jobs.
@@ -60,7 +64,12 @@ permissions:
 jobs:
   # In Debian 12, so the binaries need glibc 2.36 at most. The engine needs
   # 2.25.
+  #
+  # Each artifact is downloaded by id: any job of the caller's run can upload
+  # one of the same name.
   binaries:
+    outputs:
+      binaries: ${{ steps.upload.outputs.artifact-id }}
     # Not the "Version packages" pull request, pushed again after every merge:
     # it changes versions and changelogs, and stable.yml runs this after it merges.
     if: github.head_ref != 'changeset-release/main'
@@ -86,12 +95,16 @@ jobs:
         if: github.event_name == 'pull_request'
       - run: distro/binaries.sh binaries
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: upload
         with:
           name: binaries
           path: binaries/
 
   packages:
     needs: binaries
+    outputs:
+      packages: ${{ steps.packages.outputs.artifact-id }}
+      repo: ${{ steps.repo.outputs.artifact-id }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -104,7 +117,7 @@ jobs:
             experimental-features = nix-command flakes
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: binaries
+          artifact-ids: ${{ needs.binaries.outputs.binaries }}
           path: binaries/
       - run: distro/build.sh binaries distro-out
         env:
@@ -118,12 +131,14 @@ jobs:
           nix shell --inputs-from . "${tools[@]}" --command sh -c \
             'DOMICILE_SIGNING_KEY="$(distro/repo-test-key.sh)" distro/repo.sh distro-out distro-repo'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: repo
         with:
           name: repo
           path: distro-repo/
           compression-level: 0
       # Already compressed.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: packages
         with:
           name: packages
           path: distro-out/
@@ -146,7 +161,7 @@ jobs:
           ref: ${{ inputs.ref }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: repo
+          artifact-ids: ${{ needs.packages.outputs.repo }}
           path: distro-repo/
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         # The Actions cache on a pull request only: any job on main can write
@@ -160,7 +175,7 @@ jobs:
           DOMICILE_DISTROS: ${{ matrix.distro }}
 
   publish:
-    needs: installs
+    needs: [packages, installs]
     if: github.event_name != 'pull_request' && inputs.publish
     runs-on: ubuntu-latest
     # domicile-ci's key is only in `publish`, which only main may use.
@@ -171,7 +186,7 @@ jobs:
           ref: ${{ inputs.ref }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: packages
+          artifact-ids: ${{ needs.packages.outputs.packages }}
           path: distro-out/
       - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         id: builds

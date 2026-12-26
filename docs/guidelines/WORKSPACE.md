@@ -69,7 +69,8 @@ Every package that is not `private` (the SDK, its Vite, React and component
 libraries, manganese and its parts, and the `system-*` libraries) is published
 to npm. Each merge to main publishes `0.0.0-alpha-<sha>` under the `next`
 dist-tag (`publish-packages.yml`) with npm trusted publishing, so there is no
-token and each version has provenance. A release, `publish-packages.yml`
+token and each version has provenance. One job builds the packages and holds
+no key; another publishes them and runs no dependency's code. A release, `publish-packages.yml`
 dispatched with `release`, publishes each package's own version under
 `latest`. The published
 copies serve editors and third-party shells; a shell `domicile` builds always

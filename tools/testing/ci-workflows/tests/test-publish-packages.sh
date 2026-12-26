@@ -36,8 +36,8 @@ listed="$(grep -v '^\(#\|$\)' "$ROOT/.github/scripts/published-packages" | sort)
   ok "every public package is in published-packages, and nothing else" ||
   fail "every public package is in published-packages, and nothing else" "$(diff <(echo "$public") <(echo "$listed"))"
 
-if ! DOMICILE_PUBLISH_DRY_RUN="$OUT" "$PUBLISH" >"$OUT/log" 2>&1; then
-  fail "the dry run succeeds" "$(tail -20 "$OUT/log")"
+if ! { "$PUBLISH" pack "$OUT" && "$PUBLISH" unpack "$OUT"; } >"$OUT/log" 2>&1; then
+  fail "packing succeeds" "$(tail -20 "$OUT/log")"
 fi
 grep -q "under the next dist-tag" "$OUT/log" &&
   ok "publishes under next, leaving latest to releases" ||
@@ -175,8 +175,9 @@ fi
 echo "a release"
 RELEASE="$OUT/release"
 mkdir -p "$RELEASE"
-if ! DOMICILE_RELEASE=1 DOMICILE_PUBLISH_DRY_RUN="$RELEASE" "$PUBLISH" >"$OUT/release.log" 2>&1; then
-  fail "the release dry run succeeds" "$(tail -20 "$OUT/release.log")"
+export DOMICILE_RELEASE=1
+if ! { "$PUBLISH" pack "$RELEASE" && "$PUBLISH" unpack "$RELEASE"; } >"$OUT/release.log" 2>&1; then
+  fail "packing a release succeeds" "$(tail -20 "$OUT/release.log")"
 fi
 grep -q "under the latest dist-tag" "$OUT/release.log" &&
   ok "publishes under latest" ||

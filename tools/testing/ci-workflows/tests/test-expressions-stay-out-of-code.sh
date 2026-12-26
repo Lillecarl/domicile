@@ -30,6 +30,23 @@ expect "this repository's workflows keep expressions out of code" "exit 0" \
 # shellcheck disable=SC2016
 {
   fixture <<'YML'
+on:
+  workflow_call:
+    inputs:
+      a:
+        default: ${{ github.ref }}
+    outputs:
+      b:
+        description: ${{ github.ref }}
+        value: ${{ jobs.c.outputs.d }}
+jobs: {}
+YML
+  expect "it allows an expression in a called workflow's output value, and nowhere else in its triggers" \
+    "w.yml on.workflow_call.inputs.a.default
+w.yml on.workflow_call.outputs.b.description
+exit 0" "$(check "$WORK/wf")"
+
+  fixture <<'YML'
 on: workflow_dispatch
 run-name: ${{ inputs.x }}
 concurrency:

@@ -54,8 +54,8 @@ expect "a release's npm publish shares it, a dry run's waits on nothing" \
   "\${{ inputs.dry_run && format('publish-packages-npm-dry-run-{0}', github.run_id) || 'publish-packages-npm' }} false" \
   "$(field '.release | "\(.group) \(.["cancel-in-progress"])"')"
 expect "a push's alpha is skipped while a release is in flight" \
-  "release-in-flight \${{ !inputs.release && needs.release-in-flight.outputs.run == '' }}" \
-  "$(field '"\(.publish.needs) \(.publish.if)"')"
+  "release-in-flight,pack \${{ !inputs.release && needs.release-in-flight.outputs.run == '' }}" \
+  "$(field '"\(.publish.needs | join(",")) \(.publish.if)"')"
 expect "which release-in-flight.sh decides" \
   "\${{ !inputs.release }} \${{ steps.find.outputs.run }}" "$(field '"\(.inFlight.if) \(.inFlight.run)"')"
 # Job and run groups share one namespace: a job in its own run's group waits

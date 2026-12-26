@@ -57,7 +57,8 @@ Run **Publish packages** (`publish-packages.yml`) with `release` checked:
    ships the code `stable` has, theirs included.
 2. Builds the distribution packages at their versions and installs each in
    its distribution (`distro-packages.yml`).
-3. Publishes to npm under `latest`.
+3. Builds the npm packages in a job with no keys (`release-pack`), then
+   publishes them under `latest` from one that runs nothing from npm.
 4. Adds the packages to the signed apt, rpm and pacman repositories on R2
    (`release-repos.sh`, `distro/repo.sh`).
 5. Commits `domicile-bin` to the AUR (`release-aur.sh`, `distro/aur.sh`).

@@ -3,13 +3,12 @@
 # `<package>@<version>` tag for each package version not tagged yet, and one
 # `release-<time>` tag.
 #
-# Uses real `git` against a local remote, and the workspace's changesets.
+# Uses real `git` against a local remote.
 set -u
 
 ROOT="$(cd "$(dirname "$0")/../../../.." && pwd)"
 TAG="$ROOT/.github/scripts/release-tag.sh"
 [ -x "$TAG" ] || { echo "no $TAG" >&2; exit 1; }
-[ -x "$ROOT/node_modules/.bin/changeset" ] || { echo "no changeset; run bun install" >&2; exit 1; }
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
@@ -32,16 +31,14 @@ git -C "$REPO" config user.email ci@domicile.invalid
 git -C "$REPO" config user.name "domicile CI"
 git -C "$REPO" config push.negotiate false
 git -C "$REPO" remote add origin "$WORK/remote"
-mkdir -p "$REPO/.github/scripts" "$REPO/.changeset"
+mkdir -p "$REPO/.github/scripts" "$REPO/distro"
 cp "$TAG" "$REPO/.github/scripts/"
-cp "$ROOT/package.json" "$ROOT/bun.lock" "$REPO/"
-cp "$ROOT/.changeset/config.json" "$REPO/.changeset/"
+cp "$ROOT/distro/workspace-manifests.sh" "$REPO/distro/"
+cp "$ROOT/package.json" "$REPO/"
 for manifest in $("$ROOT/distro/workspace-manifests.sh" bun "$ROOT"); do
   mkdir -p "$REPO/$(dirname "$manifest")"
   jq '.version = "1.0.0"' "$ROOT/$manifest" >"$REPO/$manifest"
 done
-ln -s "$ROOT/node_modules" "$REPO/node_modules"
-echo node_modules >"$REPO/.gitignore"
 git -C "$REPO" add -A
 git -C "$REPO" commit -qm "1.0.0"
 git -C "$REPO" push -q origin HEAD:main

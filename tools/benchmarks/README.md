@@ -1189,7 +1189,7 @@ between, all added together, did; nor where sessions on crux
 used more than 10% of a core plus a second; nor where a session used the
 card at all (more than one sample's worth: crux's gpu-usage totals
 `user.slice`'s part of the rest of the card apart). Over a timed step (a
-launch, the key test: a few seconds) the fixed parts of those allowances,
+launch, a few seconds; the key test, about 20 s) the fixed parts of those allowances,
 and of the always-on services' below, shrink to 40%, to 0.2 s and 0.4 s,
 and the always-on services are held against the higher of their median
 over the night's timed steps and over its windows (a 20 s key test runs

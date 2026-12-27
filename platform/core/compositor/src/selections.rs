@@ -6,7 +6,7 @@ use std::io;
 use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use smithay::input::Seat;
 use smithay::reexports::wayland_server::Resource as _;
@@ -293,7 +293,22 @@ fn read_offers(asked: Vec<(String, OwnedFd)>) -> Contents {
             }
         }
     }
-    Contents::from_offers(offers)
+    let mimes: Vec<String> = offers.iter().map(|(mime, _)| mime.clone()).collect();
+    if image_mime(&mimes).is_some() {
+        alone(|| Contents::from_offers(offers))
+    } else {
+        Contents::from_offers(offers)
+    }
+}
+
+/// What `work` answers, run while no other copy's runs: shrinking the largest
+/// image takes about a gigabyte, and applications may copy many at once. Only
+/// for a transfer's thread, since the compositor's must not wait.
+fn alone<T>(work: impl FnOnce() -> T) -> T {
+    static WORKING: Mutex<()> = Mutex::new(());
+    // It guards no data, so work that panicked left nothing half done.
+    let _alone = WORKING.lock().unwrap_or_else(PoisonError::into_inner);
+    work()
 }
 
 /// The slot index for `clipboard` in per-clipboard arrays.
@@ -722,11 +737,14 @@ mod tests {
     use std::fs::File;
     use std::io::Write;
     use std::os::fd::OwnedFd;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::mpsc::channel;
     use std::thread;
+    use std::time::Duration;
 
     use domicile_host::clipboard::{Contents, LONGEST_COPY, LONGEST_PASTE};
 
-    use super::{at, clipboard_of, read_offers, Clipboard, SelectionTarget, BOTH};
+    use super::{alone, at, clipboard_of, read_offers, Clipboard, SelectionTarget, BOTH};
 
     /// A client writing `bytes` as `mime`, and the end to read.
     fn offer(mime: &str, bytes: Vec<u8>) -> (String, OwnedFd) {
@@ -734,6 +752,37 @@ mod tests {
         // The reader may hang up on a copy that is too long.
         thread::spawn(move || drop(File::from(theirs).write_all(&bytes)));
         (mime.into(), ours)
+    }
+
+    #[test]
+    fn work_alone_never_overlaps() {
+        let working = AtomicUsize::new(0);
+
+        thread::scope(|scope| {
+            for _ in 0..2 {
+                scope.spawn(|| {
+                    alone(|| {
+                        assert_eq!(working.fetch_add(1, Ordering::SeqCst), 0);
+                        // Long enough for the other to start, were it let in.
+                        thread::sleep(Duration::from_millis(50));
+                        working.fetch_sub(1, Ordering::SeqCst);
+                    })
+                });
+            }
+        });
+    }
+
+    #[test]
+    fn text_is_read_while_an_image_is_shrunk() {
+        let (told, heard) = channel();
+
+        alone(|| {
+            thread::spawn(move || told.send(read_offers(vec![offer("text/plain", b"a".to_vec())])));
+            assert_eq!(
+                heard.recv_timeout(Duration::from_secs(10)),
+                Ok(Contents::text("a"))
+            );
+        });
     }
 
     /// The history skips long text; the browser still pastes it.

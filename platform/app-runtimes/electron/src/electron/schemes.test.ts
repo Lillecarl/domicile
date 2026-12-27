@@ -100,12 +100,49 @@ describe(createSchemeRegistration, () => {
     );
     expect(() =>
       register([
-        { privileges: { secure: true, standard: true }, scheme: "app" },
+        {
+          privileges: {
+            allowServiceWorkers: true,
+            secure: true,
+            standard: true,
+          },
+          scheme: "app",
+        },
       ]),
     ).toThrow(Refused);
 
     expect(kept()).toEqual({
-      claude: [{ privileges: ["standard", "secure"], scheme: "app" }],
+      claude: [
+        {
+          privileges: ["standard", "secure", "allowServiceWorkers"],
+          scheme: "app",
+        },
+      ],
+    });
+  });
+
+  // The record of an app that ran before the engine granted them.
+  it("opens an app that lacks only service workers, and keeps them", () => {
+    const { kept, register } = setUp([
+      { privileges: ["standard"], scheme: "vscode-webview" },
+    ]);
+
+    expect(() =>
+      register([
+        {
+          privileges: { allowServiceWorkers: true, standard: true },
+          scheme: "vscode-webview",
+        },
+      ]),
+    ).not.toThrow();
+
+    expect(kept()).toEqual({
+      claude: [
+        {
+          privileges: ["standard", "allowServiceWorkers"],
+          scheme: "vscode-webview",
+        },
+      ],
     });
   });
 

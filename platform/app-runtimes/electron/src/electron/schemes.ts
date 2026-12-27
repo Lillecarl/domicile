@@ -25,8 +25,8 @@ export type RegisteredScheme = {
 
 /**
  * The privileges the engine grants, by Electron's names. Electron's
- * `stream`, `codeCache` and `allowServiceWorkers` aren't granted yet, so an
- * app asking for them is not held back for them.
+ * `stream` and `codeCache` aren't granted yet, so an app asking for them is
+ * not held back for them.
  */
 const GRANTED = [
   "standard",
@@ -34,6 +34,7 @@ const GRANTED = [
   "bypassCSP",
   "corsEnabled",
   "supportFetchAPI",
+  "allowServiceWorkers",
 ] as const;
 
 /**
@@ -88,13 +89,19 @@ const record = z.record(
 );
 
 /**
+ * The granted privileges an app opens without, as it did before the engine
+ * granted them: a scheme that lacks only these is kept for the next start.
+ */
+const OPENS_WITHOUT = new Set(["allowServiceWorkers"]);
+
+/**
  * Electron's `protocol.registerSchemesAsPrivileged` for the app `app`, its
  * package name, on an engine that registered `registered`.
  *
  * A scheme the engine lacks, or lacks a privilege of, is added to the record
  * at `recordPath`, and `refuse` gives up on the app, which doesn't open until
- * the desktop starts again. A scheme no app may register
- * is refused without being kept.
+ * the desktop starts again, unless all it lacks is {@link OPENS_WITHOUT}. A
+ * scheme no app may register is refused without being kept.
  */
 export const createSchemeRegistration = ({
   app,
@@ -107,17 +114,24 @@ export const createSchemeRegistration = ({
   readonly refuse: (why: string) => never;
   readonly registered: readonly RegisteredScheme[];
 }) => {
-  const engineHas = (scheme: CustomScheme) => {
+  /** What `scheme` asks for that the engine didn't give it, if it has it. */
+  const lacks = (scheme: CustomScheme): string[] | undefined => {
     const found = registered.find(({ scheme: name }) => name === scheme.scheme);
-    return (
-      found !== undefined &&
-      asked(scheme).every((privilege) => found.privileges.includes(privilege))
-    );
+    return found === undefined
+      ? undefined
+      : asked(scheme).filter(
+          (privilege) => !found.privileges.includes(privilege),
+        );
   };
 
   return (schemes: CustomScheme[]) => {
     const missing = schemes.filter(
-      (scheme) => !SHARED.has(scheme.scheme) && !engineHas(scheme),
+      (scheme) => !SHARED.has(scheme.scheme) && lacks(scheme)?.length !== 0,
+    );
+    const needed = missing.filter(
+      (scheme) =>
+        lacks(scheme)?.every((privilege) => OPENS_WITHOUT.has(privilege)) !==
+        true,
     );
     const unregistrable = missing.find(({ scheme }) => !registrable(scheme));
     if (unregistrable !== undefined) {
@@ -126,9 +140,11 @@ export const createSchemeRegistration = ({
       );
     } else if (missing.length > 0) {
       keep(recordPath, app, missing);
-      refuse(
-        `this app registers ${missing.map(({ scheme }) => `${scheme}:`).join(", ")}, which Domicile's engine registers only as the desktop starts. It's kept for the next start: restart the desktop to open this app`,
-      );
+      if (needed.length > 0) {
+        refuse(
+          `this app registers ${needed.map(({ scheme }) => `${scheme}:`).join(", ")}, which Domicile's engine registers only as the desktop starts. It's kept for the next start: restart the desktop to open this app`,
+        );
+      }
     }
   };
 };

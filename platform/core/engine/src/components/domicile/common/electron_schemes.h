@@ -44,6 +44,8 @@ struct ElectronScheme {
   bool cors_enabled = false;
   // Its pages may fetch().
   bool supports_fetch = false;
+  // Its pages may have service workers.
+  bool allows_service_workers = false;
 
   friend bool operator==(const ElectronScheme&,
                          const ElectronScheme&) = default;
@@ -51,8 +53,8 @@ struct ElectronScheme {
 
 // The schemes in a --domicile-electron-schemes value, or why it is wrong. A
 // scheme an app may not register (http, https, file, or one that is not an
-// app's to handle) is wrong, as is one named twice. Electron's stream,
-// codeCache and allowServiceWorkers are known but not granted yet.
+// app's to handle) is wrong, as is one named twice. Electron's stream
+// and codeCache are known but not granted yet.
 base::expected<std::vector<ElectronScheme>, std::string> ParseElectronSchemes(
     std::string_view value);
 

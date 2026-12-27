@@ -4,15 +4,17 @@
      once, as the desk may report only its last: this page's origin, whether
      it is a secure context, what fetch() of its own data.txt read, whether
      a picture from this machine loaded without a Local Network Access
-     prompt, and the origin of a scheme nobody registered. -->
+     prompt, what it read through its service worker, and the origin of a
+     scheme nobody registered. -->
 <script>
-  const done = ([fetched, picture]) => {
+  const done = ([fetched, picture, worker]) => {
     document.title = [
       "done",
       location.origin,
       String(window.isSecureContext),
       fetched,
       picture,
+      worker,
       new URL("plain://app/x").origin,
     ].join("|");
   };
@@ -25,5 +27,22 @@
     image.onerror = () => resolve("blocked");
     image.src = new URLSearchParams(location.search).get("picture");
   });
-  Promise.all([fetched, picture]).then(done);
+  // The worker claims the page once it is active. update() has the browser
+  // fetch its script again.
+  const read = async () => {
+    const claimed = new Promise((resolve) => {
+      navigator.serviceWorker.addEventListener("controllerchange", resolve);
+    });
+    const registration = await navigator.serviceWorker.register("worker.js");
+    await claimed;
+    await registration.update();
+    return (await fetch("through-the-worker.txt")).text();
+  };
+  const worker = Promise.race([
+    read().catch((error) => "failed " + error),
+    new Promise((resolve) => {
+      setTimeout(resolve, 30_000, "no answer");
+    }),
+  ]);
+  Promise.all([fetched, picture, worker]).then(done);
 </script>

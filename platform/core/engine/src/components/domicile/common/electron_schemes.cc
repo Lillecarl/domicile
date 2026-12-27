@@ -34,8 +34,9 @@ base::expected<void, std::string> Grant(std::string_view privilege,
     scheme.cors_enabled = true;
   } else if (privilege == "supportFetchAPI") {
     scheme.supports_fetch = true;
-  } else if (privilege != "stream" && privilege != "codeCache" &&
-             privilege != "allowServiceWorkers") {
+  } else if (privilege == "allowServiceWorkers") {
+    scheme.allows_service_workers = true;
+  } else if (privilege != "stream" && privilege != "codeCache") {
     return base::unexpected(
         base::StrCat({privilege, " is not an Electron scheme privilege"}));
   }
@@ -140,6 +141,9 @@ std::vector<std::string> ElectronSchemePrivileges(
   }
   if (scheme.supports_fetch) {
     privileges.push_back("supportFetchAPI");
+  }
+  if (scheme.allows_service_workers) {
+    privileges.push_back("allowServiceWorkers");
   }
   return privileges;
 }

@@ -35,7 +35,8 @@ TEST(ElectronSchemesTest, AnAppHandlesTheWebsSchemesAndItsOwn) {
 TEST(ElectronSchemesTest, ParsesEachSchemeWithItsPrivileges) {
   EXPECT_EQ(ParseElectronSchemes(
                 "app:standard,secure;cowork-artifact:standard,secure,"
-                "supportFetchAPI,corsEnabled,bypassCSP;claude-media:"),
+                "supportFetchAPI,corsEnabled,bypassCSP,allowServiceWorkers;"
+                "claude-media:"),
             (std::vector<ElectronScheme>{
                 {.scheme = "app", .standard = true, .secure = true},
                 {.scheme = "cowork-artifact",
@@ -43,7 +44,8 @@ TEST(ElectronSchemesTest, ParsesEachSchemeWithItsPrivileges) {
                  .secure = true,
                  .bypass_csp = true,
                  .cors_enabled = true,
-                 .supports_fetch = true},
+                 .supports_fetch = true,
+                 .allows_service_workers = true},
                 {.scheme = "claude-media"},
             }));
 }
@@ -54,8 +56,7 @@ TEST(ElectronSchemesTest, NothingIsNoSchemes) {
 
 TEST(ElectronSchemesTest, KnowsThePrivilegesItDoesNotGrant) {
   // Electron's own names for them, which the engine does not grant yet.
-  EXPECT_EQ(ParseElectronSchemes("app:standard,stream,codeCache,"
-                                 "allowServiceWorkers"),
+  EXPECT_EQ(ParseElectronSchemes("app:standard,stream,codeCache"),
             (std::vector<ElectronScheme>{{.scheme = "app", .standard = true}}));
 }
 
@@ -69,14 +70,17 @@ TEST(ElectronSchemesTest, RefusesWhatNoAppMayRegister) {
 }
 
 TEST(ElectronSchemesTest, PrivilegesHaveElectronsNames) {
-  EXPECT_EQ(ElectronSchemePrivileges(ElectronScheme{.scheme = "app",
-                                                    .standard = true,
-                                                    .secure = true,
-                                                    .bypass_csp = true,
-                                                    .cors_enabled = true,
-                                                    .supports_fetch = true}),
-            (std::vector<std::string>{"standard", "secure", "bypassCSP",
-                                      "corsEnabled", "supportFetchAPI"}));
+  EXPECT_EQ(
+      ElectronSchemePrivileges(ElectronScheme{.scheme = "app",
+                                              .standard = true,
+                                              .secure = true,
+                                              .bypass_csp = true,
+                                              .cors_enabled = true,
+                                              .supports_fetch = true,
+                                              .allows_service_workers = true}),
+      (std::vector<std::string>{"standard", "secure", "bypassCSP",
+                                "corsEnabled", "supportFetchAPI",
+                                "allowServiceWorkers"}));
   EXPECT_EQ(ElectronSchemePrivileges(ElectronScheme{.scheme = "app"}),
             std::vector<std::string>{});
 }

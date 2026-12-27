@@ -91,6 +91,7 @@
     "content/browser/picture_in_picture",
     "content/browser/renderer_host",
     "content/browser/renderer_host/media",
+    "content/browser/service_worker",
     "content/browser/wake_lock",
     "content/browser/web_contents",
     "content/browser/webauth",

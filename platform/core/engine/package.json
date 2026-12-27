@@ -348,6 +348,7 @@
         "scripts/guard-browser-protections.js": 1,
         "scripts/guard-debug-pipe.js": 1,
         "scripts/guard-domicile-fetch.js": 3,
+        "scripts/guard-electron-schemes-app/worker.js": 2,
         "scripts/guard-exit-unload.js": 1,
         "scripts/guard-extension-installer.js": 1,
         "scripts/guard-extension-open-popup.js": 1,

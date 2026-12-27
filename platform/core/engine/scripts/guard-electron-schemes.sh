@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Electron apps' own schemes, registered as the engine starts: started with
-# --domicile-electron-schemes naming guard: as standard, secure and
-# supporting fetch(), the engine says so in its answer to hello, and a page
-# the app serves at guard://app/ has the origin guard://app, is a secure
-# context, fetch()es its own files, and loads a picture from this machine with
-# no Local Network Access prompt. A scheme nobody registered has no origin.
+# --domicile-electron-schemes naming guard: as standard, secure, supporting
+# fetch() and allowing service workers, the engine says so in its answer to
+# hello, and a page the app serves at guard://app/ has the origin guard://app,
+# is a secure context, fetch()es its own files, loads a picture from this
+# machine with no Local Network Access prompt, and has a service worker.
+# A scheme nobody registered has no origin.
 # See "Requests" in docs/architecture/ELECTRON-APPS.md.
 #
 #   nix develop .#full --command \
@@ -24,6 +25,9 @@
 #             Network Access holds nothing. Headless Chrome denies every
 #             prompt, so a held request is a broken picture.
 #             guard-shell-local-network.sh's control shows LNA is live.
+#   worker    the page read a file through its service worker, whose script, an
+#             update check of it, the script it imports and what it read itself
+#             all came from the app (allowServiceWorkers, patch 0428)
 #   preloaded a window at bare://app/, registered as standard alone and so
 #             not a secure context, still ran its preload
 #   control   a URL in plain:, which nobody registered, has no origin
@@ -107,7 +111,7 @@ rm -f "$ENGINE_LOG"
   --domicile-control-socket="$CONTROL" \
   --domicile-command-socket="$COMMAND" \
   --domicile-electron-socket="$ELECTRON" \
-  --domicile-electron-schemes="guard:standard,secure,supportFetchAPI;bare:standard" \
+  --domicile-electron-schemes="guard:standard,secure,supportFetchAPI,allowServiceWorkers;bare:standard" \
   --no-sandbox --password-store=basic --no-first-run --disable-component-update \
   --user-data-dir="$PROFILE" \
   --enable-logging=stderr --log-level=0 \
@@ -172,6 +176,9 @@ def answer(event):
         respond(number, BARE.encode(), "text/html")
     elif url == "guard://app/data.txt":
         respond(number, b"fetched", "text/plain")
+    elif url in ("guard://app/worker.js", "guard://app/worker-part.js"):
+        with open(root + url.removeprefix("guard://app"), "rb") as script:
+            respond(number, script.read(), "text/javascript")
     else:
         send({"type": "protocol_response", "request": number,
               "error": "nothing here"})
@@ -206,7 +213,7 @@ try:
     connection.connect(path)
 except OSError as failure:
     print("no socket: %s" % failure, flush=True)
-    print("measured: 0 0 0 0 0 0 0", flush=True)
+    print("measured: 0 0 0 0 0 0 0 0", flush=True)
     sys.exit(0)
 reader = connection.makefile("r", encoding="utf-8")
 
@@ -229,44 +236,47 @@ bare = hear_until(lambda e: e.get("type") == "title_changed" and
                   e.get("title", "").startswith("bare|"))
 
 # "done|<origin>|<secure context>|<what fetch read>|<the picture>|
-#  <plain:'s origin>"
-words = (done or {}).get("title", "").split("|") + ["", "", "", "", ""]
+#  <service worker>|<plain:'s origin>"
+words = (done or {}).get("title", "").split("|") + ["", "", "", "", "", ""]
 listed = (ready or {}).get("schemes") == [
     {"scheme": "guard",
-     "privileges": ["standard", "secure", "supportFetchAPI"]},
+     "privileges": ["standard", "secure", "supportFetchAPI",
+                    "allowServiceWorkers"]},
     {"scheme": "bare", "privileges": ["standard"]}]
-print("measured: %d %d %d %d %d %d %d" % (
+print("measured: %d %d %d %d %d %d %d %d" % (
     ready is not None and ready["type"] == "ready" and listed,
     words[1] == "guard://app",
     words[2] == "true",
     words[3] == "fetched",
     words[4] == "loaded",
+    words[5] == "the worker fetched",
     (bare or {}).get("title") == "bare|false|object",
-    done is not None and words[5] == "null"),
+    done is not None and words[6] == "null"),
     flush=True)
 PY
 
 MEASURED="$(sed -n 's/^measured: //p' "$APP_LOG")"
 echo
 echo "measured: $MEASURED"
-echo "  (ready origin secure fetched local preloaded control)"
+echo "  (ready origin secure fetched local worker preloaded control)"
 
 # Which end to blame. `platform/core/engine/tests/test-electron-schemes-guard.sh`
 # runs this block directly. MEASURED is "<ready> <origin> <secure> <fetched>
-# <local> <preloaded> <control>".
+# <local> <worker> <preloaded> <control>".
 FAILURE=""
 PASSED=""
 case "$MEASURED" in
-"1 1 1 1 1 1 1")
+"1 1 1 1 1 1 1 1")
   PASSED="the engine registered guard: as it started, said so to the app, \
 and the app's page at guard://app/ had that origin, was a secure context, \
-fetch()ed its own files and loaded a picture from this machine, and one at \
-bare://app/, no secure context, ran its preload, while plain:, which nobody registered, had no origin"
+fetch()ed its own files, loaded a picture from this machine and read through a \
+service worker, and one at bare://app/, no secure context, ran its preload, \
+while plain:, which nobody registered, had no origin"
   ;;
 "0 "*)
   FAILURE="the Electron socket did not take the app's hello, or its ready \
-did not name guard: with standard, secure and supportFetchAPI, then bare: \
-with standard: \
+did not name guard: with standard, secure, supportFetchAPI and \
+allowServiceWorkers, then bare: with standard: \
 ElectronSchemesIn must read --domicile-electron-schemes \
 (components/domicile/common/electron_schemes.h) and ElectronReady must name \
 what it read -- guard-electron-socket.sh is the guard for the socket itself"
@@ -297,11 +307,20 @@ an app's own scheme loopback (patch 0238), as it does the shell's -- or the \
 picture server was never asked; the app's log says which"
   ;;
 "1 1 1 1 1 0 "*)
+  FAILURE="THE PAGE AT guard://app/ HAD NO SERVICE WORKER to load through: \
+guard: must allow them in the browser and the page's renderer \
+(ChromeContentClient::AddAdditionalSchemes, service_worker_schemes) and in \
+Blink (ChromeContentRendererClient::RenderThreadStarted), and the browser must \
+fetch the worker's script from the app \
+(ServiceWorkerContextWrapper::GetLoaderFactoryForBrowserInitiatedRequest, \
+patch 0428) -- the app's log has what it heard, the title why it failed"
+  ;;
+"1 1 1 1 1 1 0 "*)
   FAILURE="A WINDOW THAT IS NO SECURE CONTEXT RAN NO PRELOAD: bare:, \
 registered as standard alone, has none of what a page gets only in a secure \
 context (crypto.randomUUID), so electron_preload.cc must use none of it"
   ;;
-"1 1 1 1 1 1 0")
+"1 1 1 1 1 1 1 0")
   FAILURE="PLAIN:, WHICH NOBODY REGISTERED, HAD AN ORIGIN: the engine \
 registers schemes nobody named, so this guard measures nothing"
   ;;

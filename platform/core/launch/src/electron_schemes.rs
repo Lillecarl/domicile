@@ -18,12 +18,13 @@ const SWITCH: &str = "--domicile-electron-schemes=";
 
 /// The privileges the engine grants, by Electron's names, in the order the
 /// switch names them.
-const GRANTED: [&str; 5] = [
+const GRANTED: [&str; 6] = [
     "standard",
     "secure",
     "bypassCSP",
     "corsEnabled",
     "supportFetchAPI",
+    "allowServiceWorkers",
 ];
 
 /// Schemes the engine or the web gives a meaning. Matches
@@ -138,7 +139,7 @@ pub const KNOWN: &str = r#"{
     { "scheme": "vscode-file", "privileges": ["standard", "secure", "corsEnabled", "supportFetchAPI"] },
     { "scheme": "vscode-managed-remote-resource", "privileges": ["secure", "corsEnabled", "supportFetchAPI"] },
     { "scheme": "vscode-remote-resource", "privileges": ["secure", "corsEnabled", "supportFetchAPI"] },
-    { "scheme": "vscode-webview", "privileges": ["standard", "secure", "corsEnabled", "supportFetchAPI"] }
+    { "scheme": "vscode-webview", "privileges": ["standard", "secure", "corsEnabled", "supportFetchAPI", "allowServiceWorkers"] }
   ],
   "trilium": [
     { "scheme": "trilium-app", "privileges": ["standard", "secure", "corsEnabled", "supportFetchAPI"] }

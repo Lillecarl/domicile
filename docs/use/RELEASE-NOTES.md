@@ -219,6 +219,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - KopiaUI and other Electron apps open though a script of theirs is missing, and Camunda Modeler opens.
 - Electron apps that make their own kind of window, such as Aonsoku, open.
 - An Electron app whose icon can't be read, such as Antares, opens without it, as on other desktops.
+- VS Code and VSCodium show their Markdown preview and their extensions' panels. Restart the desktop once after you first open VS Code.
 - An app's background workers run in more apps, such as those that ship packed in one file.
 - An app hears why one of its pages stopped, such as running out of memory, and `domicile logs` says so too.
 

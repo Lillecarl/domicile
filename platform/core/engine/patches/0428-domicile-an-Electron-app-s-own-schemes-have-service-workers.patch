@@ -1,0 +1,90 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: gettbit <gettbitgirl@proton.me>
+Date: Sun, 27 Dec 2026 00:00:00 +0000
+Subject: [PATCH] domicile: an Electron app's own schemes have service workers
+
+VS Code and its forks serve their webviews' files through a service worker in
+their own scheme, which they register with allowServiceWorkers.
+
+- Content and Blink take the schemes that may have one from the switch, as a
+  process starts, as they do the other privileges.
+- The browser fetches a worker's script, to register it or check it for an
+  update, from the app whose storage it is for: DomicileWillFetchWorkerScript
+  (patch 0427) is asked for each fetch.
+
+Verified: not built. guard-electron-schemes.sh asserts it at the next engine
+build.
+---
+ chrome/common/chrome_content_client.cc             |    3 +++
+ chrome/renderer/chrome_content_renderer_client.cc  |    9 +++++++--
+ .../service_worker_context_wrapper.cc              |   14 ++++++++++++++
+ 3 files changed, 24 insertions(+), 2 deletions(-)
+
+diff --git a/chrome/common/chrome_content_client.cc b/chrome/common/chrome_content_client.cc
+index 3782712..38bf246 100644
+--- a/chrome/common/chrome_content_client.cc
++++ b/chrome/common/chrome_content_client.cc
+@@ -241,6 +241,9 @@ void ChromeContentClient::AddAdditionalSchemes(Schemes* schemes) {
+     if (scheme.cors_enabled) {
+       schemes->cors_enabled_schemes.push_back(scheme.scheme);
+     }
++    if (scheme.allows_service_workers) {
++      schemes->service_worker_schemes.push_back(scheme.scheme);
++    }
+   }
+ 
+ #if BUILDFLAG(IS_ANDROID)
+diff --git a/chrome/renderer/chrome_content_renderer_client.cc b/chrome/renderer/chrome_content_renderer_client.cc
+index 1947555..a655b52 100644
+--- a/chrome/renderer/chrome_content_renderer_client.cc
++++ b/chrome/renderer/chrome_content_renderer_client.cc
+@@ -672,14 +672,19 @@ void ChromeContentRendererClient::RenderThreadStarted() {
+       WebString::FromAscii(domicile::kDomicileScheme));
+ 
+   // Domicile's engine fork. An Electron app's own scheme that it registered
+-  // with supportFetchAPI; ChromeContentClient::AddAdditionalSchemes grants
+-  // the rest. See components/domicile/common/electron_schemes.h.
++  // with supportFetchAPI or allowServiceWorkers;
++  // ChromeContentClient::AddAdditionalSchemes grants the rest. See
++  // components/domicile/common/electron_schemes.h.
+   for (const domicile::ElectronScheme& scheme : domicile::ElectronSchemesIn(
+            *base::CommandLine::ForCurrentProcess())) {
+     if (scheme.supports_fetch) {
+       WebSecurityPolicy::RegisterURLSchemeAsSupportingFetchAPI(
+           WebString::FromAscii(scheme.scheme));
+     }
++    if (scheme.allows_service_workers) {
++      WebSecurityPolicy::RegisterURLSchemeAsAllowingServiceWorkers(
++          WebString::FromAscii(scheme.scheme));
++    }
+   }
+ 
+   // This doesn't work in single-process mode.
+diff --git a/content/browser/service_worker/service_worker_context_wrapper.cc b/content/browser/service_worker/service_worker_context_wrapper.cc
+index ac0873f..a47df8c 100644
+--- a/content/browser/service_worker/service_worker_context_wrapper.cc
++++ b/content/browser/service_worker/service_worker_context_wrapper.cc
+@@ -2096,6 +2096,20 @@ ServiceWorkerContextWrapper::GetLoaderFactoryForBrowserInitiatedRequest(
+   static_cast<blink::PendingURLLoaderFactoryBundle*>(
+       loader_factory_bundle_info.get())
+       ->set_bypass_redirect_checks(bypass_redirect_checks);
++
++  // Domicile's engine fork. An Electron app serves its own schemes. Asked for
++  // each fetch, as the app handles them while this runs, and the bundle cloned
++  // above is made once.
++  ContentBrowserClient::NonNetworkURLLoaderFactoryMap app_factories;
++  GetContentClient()->browser()->DomicileWillFetchWorkerScript(
++      *storage_partition_, &app_factories);
++  for (auto& [scheme, factory] : app_factories) {
++    static_cast<blink::PendingURLLoaderFactoryBundle*>(
++        loader_factory_bundle_info.get())
++        ->pending_scheme_specific_factories()
++        .insert_or_assign(scheme, std::move(factory));
++  }
++
+   return network::SharedURLLoaderFactory::Create(
+       std::move(loader_factory_bundle_info));
+ }
+-- 
+2.51.0
+

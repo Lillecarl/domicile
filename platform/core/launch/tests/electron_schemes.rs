@@ -80,6 +80,12 @@ fn known_apps_schemes_register_before_their_first_run() {
         "{switch}"
     );
     assert!(
+        switch.contains(
+            "vscode-webview:standard,secure,corsEnabled,supportFetchAPI,allowServiceWorkers"
+        ),
+        "{switch}"
+    );
+    assert!(
         switch.contains("app:standard,secure,corsEnabled,supportFetchAPI"),
         "{switch}"
     );

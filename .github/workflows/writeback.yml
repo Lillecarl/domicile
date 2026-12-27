@@ -90,6 +90,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # writeback-engine.sh merges the run's commit into main's past ones.
+          fetch-depth: 0
           persist-credentials: false
       # The newest by id: a re-run attempt leaves its own beside an older one.
       - name: Find the engine
@@ -113,7 +115,10 @@ jobs:
       - name: Check what it says
         id: check
         if: steps.find.outputs.id != ''
-        run: .github/scripts/writeback-engine.sh check "$RUNNER_TEMP/engine"
+        env:
+          # From GitHub, not from the run's files.
+          RAN: ${{ github.event.workflow_run.head_sha }}
+        run: .github/scripts/writeback-engine.sh check "$RUNNER_TEMP/engine" "$RAN"
       - name: The release the engine job built
         if: steps.check.outputs.artifact != ''
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0

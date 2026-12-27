@@ -2,7 +2,7 @@
 # Publishes the engine a run of engine.yml built, and pins it on the pull
 # request's branch.
 #
-#   .github/scripts/writeback-engine.sh check <dir>
+#   .github/scripts/writeback-engine.sh check <dir> <run-commit>
 #   .github/scripts/writeback-engine.sh publish <dir> <stage> <commit>
 #   .github/scripts/writeback-engine.sh pin <dir> <branch> <run-commit>
 #
@@ -14,6 +14,11 @@
 #   artifact   the packaged release's artifact id; empty when the series is
 #              already published
 #   sha256     that release's hash; empty with `artifact`
+#
+# `check` also holds `identity` and `pin` to <run-commit>'s own files, which it
+# reads from GitHub as data. So a run can't publish or pin its engine as
+# another series'. A pull request's run builds its merge into the main of that
+# time, so it may name any such merge's instead. Needs main's whole history.
 #
 # `publish` puts the tarball in <stage> on its release, once it has that hash.
 # engine-release-publish.sh never replaces a published series.
@@ -54,9 +59,40 @@ sha256="$(field sha256 '([0-9a-f]{64})?')"
   exit 1
 }
 
+# The series and the Chromium pin a commit or tree holds, as `identity pin`.
+series() { # tree-ish
+  printf '%s %s\n' "$(.github/scripts/engine-series-stamp.sh identity "$1")" \
+    "$(git show "$1:platform/core/engine/CHROMIUM_PIN" | grep -v '^#' | tr -d '[:space:]')"
+}
+
+# Whether a commit not on main, merged into main as it was at some point since
+# they parted, holds the series and pin `handed`. Newest first: a run is recent.
+merged_series() { # commit, handed
+  local base main tree engine seen=" "
+  base="$(git merge-base origin/main "$1")" || return 1
+  [ "$base" != "$(git rev-parse "$1^{commit}")" ] || return 1
+  for main in $(git rev-list --first-parent "$base..origin/main" -- platform/core/engine); do
+    # A conflict: GitHub ran no such merge.
+    tree="$(git merge-tree --write-tree --no-messages "$main" "$1")" || continue
+    engine="$(git rev-parse "$tree:platform/core/engine")"
+    [[ "$seen" != *" $engine "* ]] || continue
+    seen+="$engine "
+    [ "$(series "$tree")" != "$2" ] || return 0
+  done
+  return 1
+}
+
 case "$ACTION" in
   check)
-    [ "$#" -eq 2 ] || usage
+    [ "$#" -eq 3 ] || usage
+    ran="$3"
+    git fetch -q --no-tags origin "+refs/heads/main:refs/remotes/origin/main" "$ran"
+    handed="$identity $pin"
+    own="$(series "$ran")"
+    [ "$handed" = "$own" ] || merged_series "$ran" "$handed" || {
+      echo "::error::the run handed over series ${identity:0:12} on Chromium ${pin:0:12}, but ${ran:0:12} holds ${own:0:12} on ${own: -40:12}, and no merge of it into main holds the other" >&2
+      exit 1
+    }
     echo "artifact=$artifact" >>"${GITHUB_OUTPUT:?}"
     ;;
   publish)

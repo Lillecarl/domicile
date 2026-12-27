@@ -54,6 +54,10 @@ How CI publishes prebuilt engines and how the flake picks one.
 - A release is tagged `engine-s<identity>`.
 - The identity is a content hash of `CHROMIUM_PIN`, `patches/` and `src/`, the
   same value `engine-series-stamp.sh` uses.
+- `writeback.yml` works it out again from the commit a run built, with main's
+  `engine-series-stamp.sh`, and refuses an engine handed over as another
+  series. So a new input to the identity lands on main before the first engine
+  that needs it.
 - Commits that do not change the fork share a release and need no repin.
 - The official build's tag is `engine-official-s<identity>`. Both builds name
   their tarball `domicile-engine-s<identity>-linux-x64.tar.zst`.

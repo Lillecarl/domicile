@@ -317,6 +317,28 @@ echo "adblock 0.13.6 adblock-v0_13 0000" >"$FAKE/platform/core/engine/crates/CRA
 expect "changing the crates is a different series" ok \
   "$([ "$(stamp identity)" != "$out" ] && echo ok || echo "it did not move")"
 
+# writeback-engine.sh asks about a commit that is not checked out.
+out="$(stamp identity)"
+git -C "$FAKE" init -q
+git -C "$FAKE" config user.email ci@domicile.invalid
+git -C "$FAKE" config user.name "domicile CI"
+# The attributes below would have `git add` warn of line endings.
+git -C "$FAKE" config core.safecrlf false
+printf 'platform/core/engine/patches/* text eol=crlf\n' >"$FAKE/.gitattributes"
+git -C "$FAKE" add -A
+git -C "$FAKE" commit -qm "the series"
+expect "a commit's series is its files', whatever its attributes say" "$out" "$(stamp identity HEAD)"
+echo "a later edit" >>"$FAKE/platform/core/engine/patches/0001-first.patch"
+expect "and not the checkout's" "$out" "$(stamp identity HEAD)"
+expect "which it leaves alone" " M platform/core/engine/patches/0001-first.patch" \
+  "$(git -C "$FAKE" status --porcelain)"
+ln -s 0001-first.patch "$FAKE/platform/core/engine/patches/0003-link.patch"
+git -C "$FAKE" add -A
+git -C "$FAKE" commit -qm "a link"
+out="$(stamp identity HEAD 2>&1)" && status=0 || status=$?
+expect "a link in a commit's series is refused" 1 "$status"
+contains "and named" "0003-link.patch" "$out"
+
 if [ "$FAILED" -gt 0 ]; then
   echo "$FAILED failed"
   exit 1

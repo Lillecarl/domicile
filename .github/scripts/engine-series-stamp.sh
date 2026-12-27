@@ -4,13 +4,14 @@
 #
 #   .github/scripts/engine-series-stamp.sh carries  <chromium/src>
 #   .github/scripts/engine-series-stamp.sh record   <chromium/src>
-#   .github/scripts/engine-series-stamp.sh identity
+#   .github/scripts/engine-series-stamp.sh identity [<commit>]
 #
 # - `carries` writes `carries=true|false` to $GITHUB_OUTPUT and exits 0. Any
 #   doubt answers `false`, which costs only a normal reset and apply.
 # - `record` writes the stamp after `apply.sh`.
 # - `identity` prints the series hash. `engine-release-publish.sh` tags releases
-#   with it.
+#   with it. With <commit>, it hashes that commit's files, as data: the
+#   checkout is untouched and nothing of the commit runs.
 #
 # Resetting and reapplying gives every patched file a new mtime, which forces a
 # long rebuild even when nothing changed. That is the cost this avoids.
@@ -31,7 +32,7 @@ set -euo pipefail
 
 usage() {
   echo "usage: $(basename "$0") <carries|record> <chromium/src>" >&2
-  echo "       $(basename "$0") identity" >&2
+  echo "       $(basename "$0") identity [<commit>]" >&2
   exit 2
 }
 
@@ -48,13 +49,10 @@ esac
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 PACKAGE="$ROOT/platform/core/engine"
 SERIES="$PACKAGE/src"
-PATCHES="$PACKAGE/patches"
-# Electron's Node and its patches, which engine-node.sh puts in.
-NODE="$PACKAGE/node"
-# The crates engine-crates.sh fetches.
-CRATES="$PACKAGE/crates"
-# The engine's patches to nested deps, which engine-deps.sh puts in.
-DEPS="$PACKAGE/deps"
+# What a build of the engine reads beside the pin: its patches, the files laid
+# in, Electron's Node (engine-node.sh), the crates (engine-crates.sh) and the
+# patches to nested deps (engine-deps.sh).
+INPUTS=(patches src node crates deps)
 
 # Outside `src/`, as in engine-sync.sh. Tests override it because they have no
 # /build.
@@ -63,14 +61,15 @@ STAMP="${DOMICILE_SERIES_STAMP:-$(dirname "$CHROMIUM")/.domicile-series-stamp}"
 # Hash of every input that determines the tree, by content. The reset-then-apply
 # rewrites unchanged files, so mtimes are useless. `sort` makes the order
 # stable. The pin is included so a repin changes the identity.
-series_identity() {
+series_identity() { # package
+  local dir
   {
-    printf 'pin %s\n' "$(pin)"
+    printf 'pin %s\n' "$(pin "$1")"
     # A `while read` loop instead of `xargs`, which may not be on the runner's
     # PATH.
-    for dir in "$PATCHES" "$SERIES" "$NODE" "$CRATES" "$DEPS"; do
-      [ -d "$dir" ] || continue
-      (cd "$dir" && find . -type f | LC_ALL=C sort |
+    for dir in "${INPUTS[@]}"; do
+      [ -d "$1/$dir" ] || continue
+      (cd "$1/$dir" && find . -type f | LC_ALL=C sort |
         while IFS= read -r entry; do
           [ -n "$entry" ] || continue
           sha256sum "$entry"
@@ -79,7 +78,31 @@ series_identity() {
   } | sha256sum | cut -d' ' -f1
 }
 
-pin() { grep -v '^#' "$PACKAGE/CHROMIUM_PIN" | tr -d '[:space:]'; }
+pin() { grep -v '^#' "$1/CHROMIUM_PIN" | tr -d '[:space:]'; }
+
+# `series_identity` of a commit. The identity counts regular files alone, so a
+# link, which a build would follow, is refused.
+commit_identity() { # commit
+  local at=platform/core/engine work paths links
+  work="$(mktemp -d)"
+  # shellcheck disable=SC2064 # $work is local, and gone when the trap runs
+  trap "rm -rf '$work'" EXIT
+  export GIT_INDEX_FILE="$work/index"
+  git -C "$ROOT" read-tree "$1"
+  paths=("$at/CHROMIUM_PIN" "${INPUTS[@]/#/$at/}")
+  links="$(git -C "$ROOT" ls-files -s -- "${paths[@]}" | grep -v '^100' || [ $? -eq 1 ])"
+  [ -z "$links" ] || {
+    echo "::error::the engine's series in $1 holds what is not a plain file:" >&2
+    printf '%s\n' "$links" >&2
+    exit 1
+  }
+  # Without the commit's own attributes, which could rewrite what is hashed.
+  git -C "$ROOT" ls-files -z -- "${paths[@]}" |
+    git -C "$ROOT" --attr-source="$(git -C "$ROOT" hash-object -t tree /dev/null)" \
+      checkout-index --prefix="$work/" -z --stdin
+  unset GIT_INDEX_FILE
+  series_identity "$work/$at"
+}
 
 # Files `apply.sh` copies into the checkout, relative to it. Must match
 # engine-reset.sh's `series_files`.
@@ -199,7 +222,7 @@ case "$action" in
       stamped_identity="$(sed -n '1p' "$STAMP")"
       stamped_head="$(sed -n '2p' "$STAMP")"
 
-      if [ "$stamped_identity" != "$(series_identity)" ]; then
+      if [ "$stamped_identity" != "$(series_identity "$PACKAGE")" ]; then
         reason="the series moved since this checkout last took it"
       elif [ "$stamped_head" != "$(head_now)" ]; then
         reason="the checkout is at $(head_now), and the series was applied over $stamped_head"
@@ -213,7 +236,7 @@ case "$action" in
     fi
 
     if [ "$verdict" = true ]; then
-      echo "the checkout already carries this series over $(pin); the reset, the apply and the compile have nothing to do"
+      echo "the checkout already carries this series over $(pin "$PACKAGE"); the reset, the apply and the compile have nothing to do"
     else
       echo "the checkout does not carry this series: $reason"
       echo "Resetting and applying, which is what every run did before this stamp existed."
@@ -246,8 +269,8 @@ case "$action" in
     fi
 
     # One write, so an interrupted run leaves no partial file.
-    printf '%s\n%s\n' "$(series_identity)" "$(head_now)" >"$STAMP"
-    echo "wrote down the series this checkout carries, over $(pin)"
+    printf '%s\n%s\n' "$(series_identity "$PACKAGE")" "$(head_now)" >"$STAMP"
+    echo "wrote down the series this checkout carries, over $(pin "$PACKAGE")"
     ;;
 
   identity)
@@ -255,7 +278,11 @@ case "$action" in
     # that do not touch the fork share an engine. The tag must use the same
     # hash as the stamp; a second implementation could drift and skip a needed
     # repin (#411).
-    series_identity
+    if [ -n "${2:-}" ]; then
+      commit_identity "$2"
+    else
+      series_identity "$PACKAGE"
+    fi
     ;;
 
   *) usage ;;

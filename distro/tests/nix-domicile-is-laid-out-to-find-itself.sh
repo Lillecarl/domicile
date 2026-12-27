@@ -39,6 +39,14 @@ grep -qE '^domicile [^|]+\|commit +[0-9a-f]{40}(-dirty)?\|engine +s[0-9a-f]{12},
   echo "domicile --version does not name the version, commit and engine: $version" >&2
   exit 1
 }
+# The programs are copied out of their own derivation. A reference back to it
+# installs every one of them twice.
+again="$(nix-store --query --references "$out" | grep -e '-domicile-binaries-' || true)"
+[ -z "$again" ] || {
+  echo "$out refers to $again, so the programs are installed twice:" >&2
+  grep -rlF "$again" "$out" >&2
+  exit 1
+}
 # `electron-host` runs `main.ts` from the workspace beside it.
 [ -x "$out/libexec/domicile/electron-host" ] &&
   [ -f "$out/libexec/domicile/workspace/platform/app-runtimes/electron/src/main.ts" ] || {

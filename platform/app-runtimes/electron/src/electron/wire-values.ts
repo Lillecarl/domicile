@@ -55,17 +55,15 @@ export const fromWire = (value: unknown): unknown => {
 };
 
 /**
- * A port's message as it goes to a page, with the names of `ports` when it
- * has any. Where the data holds one of them it holds `["port", its index]`,
- * which only the pages' side makes and reads.
+ * A port's message as it goes to a page: its data and the names of `ports`,
+ * apart even when there are none, so data can't pass for names. Where the data
+ * holds a port it holds `["port", its index]`, which only the pages' side
+ * makes and reads.
  */
 export const portMessageToWire = (
   data: unknown,
   ports: readonly string[],
-): unknown =>
-  ports.length === 0
-    ? toWire(data)
-    : { [VALUE]: ["message", [toWire(data), ports]] };
+): unknown => ({ [VALUE]: ["message", [toWire(data), ports]] });
 
 /** `values`, each as a page sent it. */
 export const allFromWire = (values: readonly unknown[]): unknown[] =>

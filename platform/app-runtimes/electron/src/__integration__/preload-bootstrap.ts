@@ -42,6 +42,9 @@ const Calls = z.object({
   settle: z.custom<(id: number, ok: boolean, answer: string) => void>(
     (value) => typeof value === "function",
   ),
+  toPort: z.custom<(port: string, json: string) => void>(
+    (value) => typeof value === "function",
+  ),
 });
 
 /**

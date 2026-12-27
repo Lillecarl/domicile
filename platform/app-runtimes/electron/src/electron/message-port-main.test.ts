@@ -19,6 +19,11 @@ const nextMessage = (port: MessagePortMain) =>
 /** The message that names given ports to a page, as the app sends it. */
 type Carried = { type: "carry"; window: number; ports: string[] };
 
+/** `data` as it goes to a page on a port, with the ports `names`. */
+const carried = (data: unknown, names: readonly string[] = []) => ({
+  $domicileValue: ["message", [data, names]],
+});
+
 const pagePorts = () => {
   const sent: (PortRequest | Carried)[] = [];
   const ports = createPagePorts((request) => sent.push(request));
@@ -84,7 +89,7 @@ describe(createPagePorts, () => {
     expect(sent).toEqual([
       { ports: ["m1"], type: "carry", window: 2 },
       {
-        data: { a: [1, { $domicileValue: ["undefined"] }] },
+        data: carried({ a: [1, { $domicileValue: ["undefined"] }] }),
         port: "m1",
         type: "port_post",
         window: 2,
@@ -103,7 +108,7 @@ describe(createPagePorts, () => {
     expect(sent).toEqual([
       { ports: ["m1"], type: "carry", window: 2 },
       {
-        data: { bytes: { $domicileBytes: "AQL/" } },
+        data: carried({ bytes: { $domicileBytes: "AQL/" } }),
         port: "m1",
         type: "port_post",
         window: 2,
@@ -137,8 +142,8 @@ describe(createPagePorts, () => {
     expect(sent).toEqual([
       { ports: ["m1"], type: "carry", window: 2 },
       { ports: ["m2"], type: "carry", window: 3 },
-      { data: "early", port: "m2", type: "port_post", window: 3 },
-      { data: "back", port: "m1", type: "port_post", window: 2 },
+      { data: carried("early"), port: "m2", type: "port_post", window: 3 },
+      { data: carried("back"), port: "m1", type: "port_post", window: 2 },
       { port: "m2", type: "port_close", window: 3 },
     ]);
   });
@@ -187,7 +192,12 @@ describe(createPagePorts, () => {
     expect(sent).toEqual([
       { ports: ["m1"], type: "carry", window: 2 },
       { ports: ["m2"], type: "carry", window: 3 },
-      { data: "to the other window", port: "m2", type: "port_post", window: 3 },
+      {
+        data: carried("to the other window"),
+        port: "m2",
+        type: "port_post",
+        window: 3,
+      },
     ]);
   });
 
@@ -200,8 +210,8 @@ describe(createPagePorts, () => {
 
     expect(sent).toEqual([
       { ports: ["m1", "m2"], type: "carry", window: 2 },
-      { data: "one", port: "m2", type: "port_post", window: 2 },
-      { data: "two", port: "m1", type: "port_post", window: 2 },
+      { data: carried("one"), port: "m2", type: "port_post", window: 2 },
+      { data: carried("two"), port: "m1", type: "port_post", window: 2 },
     ]);
   });
 
@@ -217,8 +227,8 @@ describe(createPagePorts, () => {
 
       expect(sent).toEqual([
         { ports: ["m1"], type: "carry", window: 3 },
-        { data: "first", port: "m1", type: "port_post", window: 3 },
-        { data: "reply", port: "r1", type: "port_post", window: 2 },
+        { data: carried("first"), port: "m1", type: "port_post", window: 3 },
+        { data: carried("reply"), port: "r1", type: "port_post", window: 2 },
       ]);
     }
   });
@@ -240,18 +250,23 @@ describe(createPagePorts, () => {
 
     expect(sent.slice(2)).toEqual([
       {
-        data: {
-          $domicileValue: [
-            "message",
-            [{ port: { $domicileValue: ["port", 0] } }, ["m3"]],
-          ],
-        },
+        data: carried({ port: { $domicileValue: ["port", 0] } }, ["m3"]),
         port: "m2",
         type: "port_post",
         window: 3,
       },
-      { data: "from the worker", port: "r1", type: "port_post", window: 2 },
-      { data: "from the window", port: "m3", type: "port_post", window: 3 },
+      {
+        data: carried("from the worker"),
+        port: "r1",
+        type: "port_post",
+        window: 2,
+      },
+      {
+        data: carried("from the window"),
+        port: "m3",
+        type: "port_post",
+        window: 3,
+      },
     ]);
   });
 
@@ -263,7 +278,7 @@ describe(createPagePorts, () => {
 
     expect(sent).toEqual([
       { ports: ["m1"], type: "carry", window: 2 },
-      { data: "before", port: "m1", type: "port_post", window: 2 },
+      { data: carried("before"), port: "m1", type: "port_post", window: 2 },
     ]);
   });
 
@@ -331,7 +346,7 @@ describe(createPagePorts, () => {
 
       expect(await message).toBe(50);
       expect(sent).toEqual([
-        { data: 5, port: "r1", type: "port_post", window: 2 },
+        { data: carried(5), port: "r1", type: "port_post", window: 2 },
       ]);
     }
   });

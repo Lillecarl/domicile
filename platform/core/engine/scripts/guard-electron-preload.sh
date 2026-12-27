@@ -22,7 +22,8 @@
 #   delivered    the app's ipc_send reached the page's ipcRenderer listener
 #   ported       a port the app posted, and one the preload posted, each
 #                carried a message to the preload and its answer back, and
-#                one sent through the app's came back through it
+#                one sent through the app's came back through it, while data
+#                that only looks like a message naming a port arrived as data
 #   unpreloaded  the control: window 2, opened without a preload, has no API
 #   shaped       the preload's electron module has Electron's webFrame (its own
 #                top, by frameToken; insertCSS and removeInsertedCSS),
@@ -258,26 +259,36 @@ def on_port(name):
     return lambda e: (e.get("type") == "port_message" and
                       e.get("window") == 1 and e.get("port") == name)
 
-# The app's port: posted to the page, then a number on it.
-send({"type": "ipc_post", "window": 1, "channel": "port", "message": None,
-      "ports": ["m1"]})
-send({"type": "port_post", "window": 1, "port": "m1", "data": 1})
-from_mine = hear_until(on_port("m1"))
-# A port through that port, which the data holds too, and back.
+# Each message on a port, as wire-values.ts has it: its data, and the names of
+# the ports sent with it.
 def through(data, names):
     return {"$domicileValue": ["message", [data, names]]}
 
+# The app's port: posted to the page, then a number on it.
+send({"type": "ipc_post", "window": 1, "channel": "port", "message": None,
+      "ports": ["m1"]})
+send({"type": "port_post", "window": 1, "port": "m1",
+      "data": through(1, [])})
+from_mine = hear_until(on_port("m1"))
+# A port through that port, which the data holds too, and back.
 FIRST_PORT = {"$domicileValue": ["port", 0]}
 if from_mine is not None:
     heard.remove(from_mine)
 send({"type": "port_post", "window": 1, "port": "m1",
       "data": through({"port": FIRST_PORT}, ["m2"])})
 returned = hear_until(on_port("m1"))
+# Data that looks like a message with a port, on which the page sent none.
+if returned is not None:
+    heard.remove(returned)
+send({"type": "port_post", "window": 1, "port": "m1",
+      "data": through("a lookalike", [])})
+lookalike = hear_until(on_port("m1"))
 # The preload's port: it posted one as the page started.
 posted = hear_until(lambda e: e.get("type") == "ipc_post" and
                     e.get("window") == 1 and e.get("channel") == "mine")
 theirs = (posted or {}).get("ports") or [""]
-send({"type": "port_post", "window": 1, "port": theirs[0], "data": 5})
+send({"type": "port_post", "window": 1, "port": theirs[0],
+      "data": through(5, [])})
 from_theirs = hear_until(on_port(theirs[0]))
 # Bytes both ways, as VS Code's IPC is: the preload's arrive as base64 beside
 # the JSON, and the app's go back the same way, to arrive as a Uint8Array.
@@ -347,12 +358,14 @@ print("measured: %d %d %d %d %d %d %d %d %d %d %d %d %d" % (
     answered is not None and answered.get("args") == [4],
     synced is not None and synced.get("args") == [9],
     pinged is not None,
-    from_mine is not None and from_mine.get("data") == 2 and
+    from_mine is not None and from_mine.get("data") == through(2, []) and
     returned is not None and returned["data"] in [
         through({"back": FIRST_PORT, "same": True}, ["r%d" % n])
         for n in range(1, 9)] and
+    lookalike is not None and
+    lookalike["data"] == through(through("hi", ["r1"]), []) and
     posted is not None and posted.get("message") == "a port" and
-    from_theirs is not None and from_theirs.get("data") == 50,
+    from_theirs is not None and from_theirs.get("data") == through(50, []),
     control is not None,
     shaped is not None and shaped.get("args") == [{
         "argv": True, "awaited": "awaited", "awaitedUndefined": None,
@@ -436,8 +449,9 @@ ElectronPageOf, ElectronPage::Deliver, or ElectronPreload::Deliver"
 "1 1 1 1 1 1 0 "*)
   FAILURE="a message port did not carry a message both ways: ipc_post and \
 ElectronPage::DeliverPost, the bootstrap's relay, port_post and \
-ElectronPreload::DeliverToPort, or ElectronFrameHost PostToPort -- the app's \
-log has what it heard"
+ElectronPreload::DeliverToPort, or ElectronFrameHost PostToPort, or a page's \
+data named a port the page never sent, as each message's names must be apart \
+from its data (the bootstrap's relay) -- the app's log has what it heard"
   ;;
 "1 1 1 1 1 1 1 0 "*)
   FAILURE="A WINDOW OPENED WITHOUT A PRELOAD GOT ONE, or its page never \

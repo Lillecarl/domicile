@@ -105,11 +105,14 @@
   });
 
   // A port the app hands over: each number on it comes back one more, and a
-  // port sent through it goes back through it, still what the data holds.
+  // port sent through it goes back through it, still what the data holds. Asked
+  // for a lookalike, it sends data in the form that names a port.
   ipcRenderer.on("port", (event) => {
     const [port] = event.ports;
     port.onmessage = ({ data, ports: [through] }) => {
-      if (through === undefined) {
+      if (data === "a lookalike") {
+        port.postMessage({ $domicileValue: ["message", ["hi", ["r1"]]] });
+      } else if (through === undefined) {
         port.postMessage(data + 1);
       } else {
         port.postMessage({ back: data.port, same: data.port === through }, [

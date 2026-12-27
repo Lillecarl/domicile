@@ -16,11 +16,6 @@ type PortMessage = { readonly data: unknown; readonly ports: string[] };
 
 /** A port's message as a page sent it. */
 export const portMessageFromWire = (value: unknown): PortMessage => {
-  const sent = portMessage.safeParse(value);
-  if (sent.success) {
-    const [, [data, ports]] = sent.data[VALUE];
-    return { data: fromWire(data), ports };
-  } else {
-    return { data: fromWire(value), ports: [] };
-  }
+  const [, [data, ports]] = portMessage.parse(value)[VALUE];
+  return { data: fromWire(data), ports };
 };

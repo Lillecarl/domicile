@@ -1709,7 +1709,12 @@ describe(createBrowserWindow, () => {
         type: "ipc_post",
         window: 1,
       },
-      { data: 2, port: "m1", type: "port_post", window: 1 },
+      {
+        data: { $domicileValue: ["message", [2, []]] },
+        port: "m1",
+        type: "port_post",
+        window: 1,
+      },
     ]);
   });
 
@@ -1736,7 +1741,12 @@ describe(createBrowserWindow, () => {
     port?.on("message", (event: { data: unknown }) => heard.push(event.data));
     port?.on("close", () => heard.push("closed"));
     port?.start();
-    say({ data: 50, port: "r1", type: "port_message", window: 1 });
+    say({
+      data: { $domicileValue: ["message", [50, []]] },
+      port: "r1",
+      type: "port_message",
+      window: 1,
+    });
     say({ type: "page_gone", window: 1 });
 
     expect(message).toBe("a port");

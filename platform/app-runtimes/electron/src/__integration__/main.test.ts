@@ -651,7 +651,12 @@ process.parentPort.on("message", ({ data, ports: [port] }) => {
             type: "ipc_post",
             window,
           },
-          { data: sent, port: "r1", type: "port_message", window },
+          {
+            data: { $domicileValue: ["message", [sent, []]] },
+            port: "r1",
+            type: "port_message",
+            window,
+          },
         ];
       } else if (request.type === "execute_javascript") {
         return [{ call, result, type: "javascript_result", window }];

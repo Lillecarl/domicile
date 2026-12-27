@@ -402,19 +402,18 @@ constexpr char kBootstrap[] = R"JS(
     relay(name, pipe.port1);
     return pipe.port2;
   });
-  // A message with ports of its own is VALUE, holding its data and their
-  // names, as electron-host's wire-values.ts has it.
-  const WITH_PORTS = /^\s*\{\s*"\$domicileValue"\s*:\s*\[\s*"message"/;
+  // A message on a port is VALUE, holding its data and the names of the ports
+  // sent with it, as electron-host's wire-values.ts has it. Always, even with
+  // no ports: a page's data can look like any wire form, so names are read
+  // only from this layer.
   const relay = (name, port) => {
     ports.set(name, port);
     port.onmessage = ({ data, ports: sent }) => {
       const json = toWire(data, sent) ?? 'null';
       native.portPost(
           name,
-          sent.length === 0
-              ? json
-              : `{"${VALUE}":["message",[${json},` +
-                `${JSON.stringify(give(sent))}]]}`);
+          `{"${VALUE}":["message",[${json},` +
+              `${JSON.stringify(give(sent))}]]}`);
     };
     port.addEventListener('close', () => {
       if (ports.get(name) === port) {
@@ -1138,13 +1137,9 @@ constexpr char kBootstrap[] = R"JS(
     toPort(name, json) {
       const port = ports.get(name);
       if (!port) return;
-      if (WITH_PORTS.test(json)) {
-        const [, [data, names]] = JSON.parse(json)[VALUE];
-        const given = take(names);
-        port.postMessage(fromWire(JSON.stringify(data), given), given);
-      } else {
-        port.postMessage(fromWire(json));
-      }
+      const [, [data, names]] = JSON.parse(json)[VALUE];
+      const given = take(names);
+      port.postMessage(fromWire(JSON.stringify(data), given), given);
     },
     closePort(name) {
       const port = ports.get(name);

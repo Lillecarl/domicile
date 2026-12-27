@@ -608,8 +608,9 @@ The host carries out the webContents members that act on the page with
   its window), the host relays between the two. What a port's other end
   sent before it went follows the message that names the port there.
   A port sent through a port, as AFFiNE's window sends its worker one, is
-  relayed the same way: the message carries the names of the ports sent with
-  it, and marks where its data holds them.
+  relayed the same way: every message on a port carries its data and, apart
+  from it, the names of the ports sent with it, and marks where its data holds
+  them.
 
 ### `<webview>`
 

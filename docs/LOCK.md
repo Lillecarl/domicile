@@ -78,12 +78,17 @@ library sends; the libraries' tests and the allowlist's both check it.
 | `system-battery` | UPower `DisplayDevice` `GetAll` of `org.freedesktop.UPower.Device`; a match on its `PropertiesChanged` with every field set |
 | `system-backlight` | logind `Session.SetBrightness("backlight", device, level)` on `session/auto`; iio-sensor-proxy's `GetAll`, `ClaimLight` and a match on its `PropertiesChanged`, for automatic brightness |
 | `system-audio` | `pactl -f json info`, `list` and `subscribe`; `pactl -- set-sink-volume NAME N` and `set-sink-mute NAME 0\|1` |
+| A phone shell's sound in a call | `pactl -- set-card-profile NAME PROFILE`, where `PROFILE` is `HiFi (Earpiece, Mic)` or `HiFi (Mic, Speaker)` |
 | `system-bluetooth` | BlueZ `GetManagedObjects` on `/`: adapters' power, connected devices and their batteries; a match on every BlueZ signal |
 | `system-media` | On the session bus: `ListNames` and a match on `NameOwnerChanged`, to find MPRIS players; a player's `GetAll` of `org.mpris.MediaPlayer2` and `.Player`; its `PlayPause`, `Next` and `Previous`; a match on `/org/mpris/MediaPlayer2` from any sender |
+| A phone shell's PIN pad | feedbackd `TriggerFeedback("org.domicile.Lock", "button-pressed", {}, -1)` on the session bus: one key's tap |
 
 - System bus calls go to one named service each. Session bus calls go to the
-  bus itself or to a name under `org.mpris.MediaPlayer2.`, a well-formed bus
-  name of at most 255 bytes.
+  bus itself, to a name under `org.mpris.MediaPlayer2.`, a well-formed bus
+  name of at most 255 bytes, or to feedbackd for the one key tap above.
+- Left out of feedbackd: every other event, other app names, hints, a
+  repeating event (timeout 0) and `EndFeedback`. A locked phone may buzz
+  once per call, which a hand on the PIN pad does anyway.
 - `system-battery`, `system-backlight` and `system-bluetooth` also match
   `NameOwnerChanged` on the system bus, to see their service stop and start.
   A locked shell so hears which programs join that bus, though not what they
@@ -97,11 +102,90 @@ library sends; the libraries' tests and the allowlist's both check it.
 - `argv[0]` is looked up on the compositor's `PATH`, like every spawn. The lock
   trusts whatever `pactl` that `PATH` finds.
 - Left out: inputs (unmuting a microphone would let a locked desktop record),
-  `parec` meters, and every other `pactl` command. `system-audio` also runs
+  every other card profile, `parec` meters, and every other `pactl` command. `system-audio` also runs
   `pactl list`, for the names `pactl` can't write as JSON; while locked it
   keeps those it read before.
 - Left out of BlueZ: power, scanning, pairing and connecting. Someone at a
   locked desktop must not pair a device.
+
+## Polkit rules
+
+A machine's owner can let the lock screen make a D-Bus call, or hear a D-Bus
+match, that is not a readout. The compositor asks polkit about the action
+`org.domicile.lock.dbus-call` or `org.domicile.lock.dbus-match`, and goes on
+only when a rule answers `YES`. Only root writes polkit's rules, so neither the
+shell nor the user's config can add one. `domicile_host::lock_policy` asks.
+
+On NixOS:
+
+```nix
+programs.domicile.lockRules = {
+  users = ["alice"];
+  script = builtins.readFile ./lock.rules;
+};
+```
+
+```js
+// lock.rules
+polkit.addRule(function(action, subject) {
+  if (action.id == "org.domicile.lock.dbus-call" &&
+      action.lookup("bus") == "system" &&
+      action.lookup("destination") == "net.example.Light" &&
+      action.lookup("interface") == "net.example.Light1" &&
+      action.lookup("member") == "Set" &&
+      JSON.parse(action.lookup("body"))[0] === false) {
+    return polkit.Result.YES; // turn it off, but not on
+  }
+});
+```
+
+Elsewhere, install `distro/polkit/org.domicile.lock.policy` in
+`/usr/share/polkit-1/actions` with `@owners@` replaced, and the rule in
+`/etc/polkit-1/rules.d`. Without the `.policy` file, polkit doesn't know the
+actions and all of it stays refused.
+
+`distro/polkit/` has rules for a phone. Each is off until the machine's owner
+turns it on, in `programs.domicile.lockRules.phone` on NixOS:
+
+| File | Option | The lock screen may |
+|---|---|---|
+| `phone-calls.rules` | `calls` | see, answer and end a modem's calls |
+| `phone-call-audio.rules` | `callAudio` | choose where a call plays; not mute or unmute |
+| `phone-sensors.rules` | `sensors` | feel an ear at the screen |
+| `phone-feedback.rules` | `feedbackApps`, the app ids that may | ring for a call, buzz for a cable |
+
+Elsewhere, replace `@apps@` in `phone-feedback.rules` with those app ids,
+separated by spaces.
+
+- **What a rule reads** of a call with `action.lookup()`: `bus` (`system` or
+  `session`), `destination`, `path`, `interface`, `member`, `signature`, and
+  `body`, the arguments as a JSON array. Of a match: `bus`, `sender`, and
+  `path`, `interface` and `member`, each `undefined` when the match leaves it
+  open. Anything else it asks for itself, with `polkit.spawn` of a program such
+  as `busctl`. That runs as polkitd's user, on the system bus.
+- **A match lasts until the lock screen stops it,** locked or not. So a rule
+  can't allow one only during a phone call.
+- **A rule is as safe as its author makes it.** Whoever is at the locked screen
+  may get any call it allows. Name the destination, the interface and the
+  member, and check the body. On the session bus, any program of the user's can
+  own a name.
+- **Refused:** `NO`, an answer that wants a password, a rule that throws, no
+  polkit, and no answer in 2 seconds.
+- **One question at a time,** since polkitd runs one rule at a time for the
+  whole machine. The same question asked again while it waits is put once.
+  polkitd ends a rule after 15 seconds, and until then every call asked about
+  is refused. The passphrase and the readouts never wait for a rule. What must
+  work whatever the rules do, such as an emergency call, or comes with each
+  key, such as the PIN pad's tap, belongs in the readouts.
+- **Never asked about,** so no rule can allow them: logind, systemd, polkit, the
+  bus itself, portals, Flatpak, the Secret Service and KWallet, by service or
+  by interface, their properties included; unique names (`:1.42`); a match with
+  no `sender`, which hears every service; app modules; and anything but D-Bus. A
+  lock screen that starts a program needs a readout.
+- **Don't log the whole `action`.** `polkit.log("" + action)` writes the call's
+  arguments, such as a SIM's PIN, to the journal. Domicile and polkit log none.
+- **What a rule allows is logged** at any log levels: a call's destination or a
+  match's sender, with its path, interface and member.
 
 ## Ordering
 
@@ -305,6 +389,9 @@ this desktop does not hear logind, so it does not lock before the machine sleeps
 this desktop does not hear its logind session, so `loginctl lock-session` does not lock it
 this desktop is locked; what the shell forwarded reaches no client
 this desktop is locked; what the shell asked for is not done
+this desktop is locked; a polkit rule allowed the lock screen's D-Bus call
+this desktop is locked; a polkit rule allowed the lock screen's D-Bus match
+this desktop is locked; polkit's rules did not allow what the lock screen asked
 checking a passphrase; the desk stays locked meanwhile
 a passphrase this desktop did not take; it stays locked
 a passphrase offered during the wait after refused ones; it was not checked

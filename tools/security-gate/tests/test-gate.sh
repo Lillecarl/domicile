@@ -9,6 +9,10 @@ WORK="$(mktemp -d)"
 export GNUPGHOME="$WORK/gnupg"
 trap 'gpgconf --kill all; rm -rf "$WORK"' EXIT
 mkdir -m 700 "$GNUPGHOME"
+# No config of the runner's, which may sign commits with a key $GNUPGHOME lacks.
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
+# The dev shell sets it, and bun then colors the `error:` looked for below.
+unset FORCE_COLOR
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 
 FAILED=0

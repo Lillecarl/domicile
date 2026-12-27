@@ -1,9 +1,31 @@
 # The Rust programs `distro/programs` lists, built by `distro/binaries.sh` as
 # for the distribution packages, then made to run from the store.
 { pkgs }:
+let
+  inherit (pkgs.stdenv) buildPlatform hostPlatform;
+  rust = pkgs.rust.envVars;
+  build = buildPlatform.rust.cargoEnvVarTarget;
+  host = hostPlatform.rust.cargoEnvVarTarget;
+in
 pkgs.rustPlatform.buildRustPackage {
   pname = "domicile-binaries";
   version = "0.0.0";
+
+  # For another platform: what nixpkgs' cargoBuildHook passes cargo, which the
+  # buildPhase below replaces. Without it cargo builds for this machine, and
+  # links build scripts with a `cc` the cross stdenv does not have. As env, not
+  # on the command line, so it reaches nix/local-build.nix's runner job too.
+  env = pkgs.lib.optionalAttrs (buildPlatform.config != hostPlatform.config) {
+    CARGO_BUILD_TARGET = rust.rustHostPlatformSpec;
+    "CC_${build}" = rust.ccForBuild;
+    "CXX_${build}" = rust.cxxForBuild;
+    "CARGO_TARGET_${build}_LINKER" = rust.ccForBuild;
+    HOST_CC = rust.ccForBuild;
+    HOST_CXX = rust.cxxForBuild;
+    "CC_${host}" = rust.ccForHost;
+    "CXX_${host}" = rust.cxxForHost;
+    "CARGO_TARGET_${host}_LINKER" = rust.ccForHost;
+  };
   # Include everything cargo can reach, not only `.rs` files: `include_str!`
   # reads shaders. A narrower filter breaks with only "file missing".
   src = import ./rust-source.nix {

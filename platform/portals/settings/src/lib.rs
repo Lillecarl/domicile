@@ -38,6 +38,9 @@ const CURSOR_SIZE: &str = "cursor-size";
 const FONT_NAME: &str = "font-name";
 const MONOSPACE_FONT_NAME: &str = "monospace-font-name";
 
+/// How large GTK draws text, as a factor, in [`INTERFACE`].
+const TEXT_SCALING_FACTOR: &str = "text-scaling-factor";
+
 /// GNOME's animation switch in [`INTERFACE`], the inverse of `reduced-motion`.
 const ENABLE_ANIMATIONS: &str = "enable-animations";
 
@@ -139,6 +142,7 @@ pub struct Appearance {
     pub cursor_hide_when_typing: bool,
     pub font_name: Option<String>,
     pub monospace_font_name: Option<String>,
+    pub text_scale_percent: Option<u16>,
 }
 
 impl From<&ThemeConfig> for Appearance {
@@ -154,6 +158,7 @@ impl From<&ThemeConfig> for Appearance {
             cursor_hide_when_typing: theme.cursor_hide_when_typing,
             font_name: theme.font_name.clone(),
             monospace_font_name: theme.monospace_font_name.clone(),
+            text_scale_percent: theme.text_scale_percent,
         }
     }
 }
@@ -436,7 +441,7 @@ fn gnome_looks(theme: Theme, appearance: &Appearance) -> [Setting; 2] {
 fn named(
     theme: Theme,
     appearance: &Appearance,
-) -> [(&'static str, Option<OwnedVariant>, OwnedVariant); 5] {
+) -> [(&'static str, Option<OwnedVariant>, OwnedVariant); 6] {
     let text = |name: &str| {
         OwnedVariant::try_from(Variant::from(name)).expect("a string holds no file descriptors")
     };
@@ -460,6 +465,13 @@ fn named(
             MONOSPACE_FONT_NAME,
             &appearance.monospace_font_name,
             DEFAULT_MONOSPACE_FONT_NAME,
+        ),
+        (
+            TEXT_SCALING_FACTOR,
+            appearance
+                .text_scale_percent
+                .map(|percent| OwnedVariant::from(f64::from(percent) / 100.0)),
+            OwnedVariant::from(1.0),
         ),
     ]
 }
@@ -781,6 +793,29 @@ mod tests {
     }
 
     #[test]
+    fn the_text_size_is_gnomes_scaling_factor() {
+        let larger = Appearance {
+            text_scale_percent: Some(130),
+            ..Appearance::default()
+        };
+        let settings = Settings {
+            theme: Theme::Dark,
+            appearance: larger.clone(),
+            overrides: ThemeOverrides::default(),
+        };
+
+        // GNOME's schema types the factor `d`.
+        assert_eq!(
+            settings.read_one(INTERFACE, TEXT_SCALING_FACTOR),
+            Ok(OwnedVariant::from(1.3))
+        );
+        assert_eq!(
+            moved(Theme::Dark, &larger, Theme::Dark, &Appearance::default()),
+            [(INTERFACE, TEXT_SCALING_FACTOR, OwnedVariant::from(1.0))]
+        );
+    }
+
+    #[test]
     fn a_cursor_theme_per_mode_follows_the_theme() {
         let appearance = Appearance {
             cursor_theme: Some(CursorThemeName::PerMode(PerModeCursorThemes {
@@ -816,7 +851,13 @@ mod tests {
             overrides: ThemeOverrides::default(),
         };
 
-        for key in [CURSOR_THEME, CURSOR_SIZE, FONT_NAME, MONOSPACE_FONT_NAME] {
+        for key in [
+            CURSOR_THEME,
+            CURSOR_SIZE,
+            FONT_NAME,
+            MONOSPACE_FONT_NAME,
+            TEXT_SCALING_FACTOR,
+        ] {
             assert!(settings.read_one(INTERFACE, key).is_err(), "{key}");
         }
     }

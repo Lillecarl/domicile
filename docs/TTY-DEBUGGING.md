@@ -109,7 +109,8 @@ Usual causes:
   10 s wait. Its frames are skipped until then.
 - A commit that fails after a modeset, or 15 s after the flip was given up
   on, is a real failure: that monitor stops drawing, and upstream's
-  `PageFlipWatchdog` restarts the GPU process unless a modeset comes first.
+  `PageFlipWatchdog` restarts the GPU process unless a modeset or a flip that
+  the kernel takes comes first (patch `0432`).
 
 ### Scanout and render cards can differ
 

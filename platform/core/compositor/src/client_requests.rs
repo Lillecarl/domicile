@@ -153,6 +153,10 @@ pub enum ClientRequest {
         keycode: u32,
         pressed: bool,
     },
+    /// A key a screen reader hears. See [`crate::screen_reader_keys`].
+    ScreenReaderKey {
+        key: domicile_protocol::ScreenReaderKey,
+    },
     KeyboardFocus {
         app_id: Option<String>,
     },
@@ -744,6 +748,7 @@ impl DomicileCompositor {
                 self.key_for_the_input_method(keycode, pressed);
                 self.tell_the_chromes_the_modifiers();
             }
+            ClientRequest::ScreenReaderKey { key } => self.screen_reader_keys.heard(key),
             ClientRequest::KeyboardFocus { app_id } => {
                 // A menu over the target window keeps the keyboard. Focus
                 // anywhere else dismisses it, like a click elsewhere.
@@ -770,6 +775,8 @@ impl DomicileCompositor {
                         // would take focus back.
                         debug!(app_id = %id, "keyboard focus -> a window with no surface; the chrome keeps it");
                     }
+                } else {
+                    debug!("keyboard focus -> the chrome");
                 }
                 // Fall back to the chrome, so the keyboard always has a holder.
                 let surface = requested.or_else(|| {
@@ -911,6 +918,7 @@ impl DomicileCompositor {
                 self.release_captured_input();
                 self.hub.portals.let_go_of_held_shortcuts();
                 self.tell_the_browser_if_composing();
+                self.screen_reader_keys.tell_the_browser();
                 // The new page has reported no boxes, so it has hidden
                 // nothing. One that never reports them would otherwise leave
                 // windows suspended for good.
@@ -919,6 +927,10 @@ impl DomicileCompositor {
                 // [`crate::which_engine`]. Rejoin before announcing windows, so
                 // each has a frame sink again.
                 self.rejoin_the_engine(served_by);
+                // Before the windows, so the page hears an agent's window held
+                // as it hears of it, as at its first frame
+                // (`agents_window_appeared`).
+                self.tell_the_chromes_the_seats(true);
                 // Catch up the new page on state it would otherwise only learn
                 // on the next change.
                 announce_open_apps(&self.hub);
@@ -930,7 +942,6 @@ impl DomicileCompositor {
                 // An empty clipboard is a valid message, so the normal
                 // broadcast works.
                 self.tell_the_chromes_the_clipboard();
-                self.tell_the_chromes_the_seats(true);
                 // A shell that reloaded while the screens were dark would
                 // otherwise assume someone is present.
                 self.tell_a_new_chrome_whether_anybody_is_here();

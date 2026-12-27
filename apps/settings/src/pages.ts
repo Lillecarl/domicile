@@ -41,6 +41,7 @@ export const PAGES: Readonly<Record<PageId, PageInfo>> = {
       ["theme", "icon_theme"],
       ["theme", "font_name"],
       ["theme", "monospace_font_name"],
+      ["theme", "text_scale_percent"],
       ["theme", "reduced_motion"],
     ],
     title: "Appearance",

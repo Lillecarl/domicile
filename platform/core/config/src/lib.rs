@@ -786,6 +786,10 @@ pub struct ThemeConfig {
     /// The fixed-width font as a Pango description, such as `Iosevka 12`.
     /// Unset leaves clients their own.
     pub monospace_font_name: Option<String>,
+    /// How large clients draw text, in percent of its own size. Unset leaves
+    /// clients their own. Below 50 and above 300 are refused.
+    #[schemars(range(min = 50, max = 300))]
+    pub text_scale_percent: Option<u16>,
     /// Host names of sites the browser draws dark while the theme is dark,
     /// for sites with no dark theme of their own. A host covers its
     /// subdomains.
@@ -815,6 +819,14 @@ impl ThemeConfig {
         {
             return Err(ConfigError::Validation(format!(
                 "theme.force_dark {site:?} is not a host name, such as \"mail.google.com\""
+            )));
+        }
+        if let Some(percent) = self
+            .text_scale_percent
+            .filter(|percent| !(50..=300).contains(percent))
+        {
+            return Err(ConfigError::Validation(format!(
+                "theme.text_scale_percent {percent} is not between 50 and 300"
             )));
         }
         match (not_a_directory, self.cursor_size) {
@@ -1515,6 +1527,21 @@ fn under_home(path: PathBuf, home: Option<&Path>) -> Result<PathBuf, ConfigError
     }
 }
 
+/// What a screen reader, such as Orca, may do. See
+/// `docs/SHELL-CONFIG.md#accessibility`.
+// `PartialEq` lets a reload detect a change; see the compositor's
+// `Restatement`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct AccessibilityConfig {
+    /// Whether a screen reader hears every key and takes those of its own
+    /// commands, such as Insert+T. It hears passwords too, though nothing
+    /// while the desktop is locked, and so could another program that poses as
+    /// the reader while none runs. Off by default. A reader asks as it starts,
+    /// so start it again after turning this on.
+    pub screen_reader_keys: bool,
+}
+
 /// Agents that drive the desktop, such as Claude Code. See
 /// `docs/AGENTS.md`.
 // `PartialEq` lets a reload detect a change; see the compositor's
@@ -1636,6 +1663,7 @@ impl SpellcheckConfig {
 #[derive(Debug, Clone, Default, Deserialize, Serialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct Config {
+    pub accessibility: AccessibilityConfig,
     pub agents: AgentsConfig,
     pub browser: BrowserConfig,
     pub electron: ElectronConfig,

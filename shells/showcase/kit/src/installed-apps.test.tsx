@@ -17,6 +17,7 @@ const installed = (name: string, noDisplay = false): InstalledApp => ({
   mimeTypes: [],
   name,
   noDisplay,
+  origin: undefined,
   preview: undefined,
   terminal: false,
   windowClass: undefined,

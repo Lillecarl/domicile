@@ -49,7 +49,8 @@ With React, `mount(App)` from `@domicile-desktop/sdk-react/mount` is a `main`;
 ### Origin
 
 - `domicile://app-<id>/`, where `<id>` is the first 32 hex digits of the
-  SHA-256 of the root's canonical path.
+  SHA-256 of the root's path, as the launcher gives it: the module's canonical
+  directory, or a kept link below.
 - One origin per root: an app's storage (`localStorage`, IndexedDB, cookies)
   is its own, and two copies of an app in different directories do not share
   it.
@@ -57,6 +58,21 @@ With React, `mount(App)` from `@domicile-desktop/sdk-react/mount` is a `main`;
   `$XDG_STATE_HOME/domicile/app-modules/<name>`, a link to the installed one.
   Their storage outlives an update that installs them in another directory, as
   every one does with Nix.
+- `domicile open --app --name <name> <module>` gives any app module such a
+  root, `$XDG_STATE_HOME/domicile/app-roots/<name>`. A name is 1 to 64 of
+  `a-z`, `0-9`, `.`, `_` and `-`, starting with a letter or digit. Each launch
+  points the link at the module's directory:
+  - an open window then loads its later files from the new version, as an own
+    app's does;
+  - two modules run under one name share one origin, its grants and storage;
+  - the name, not the code, holds the grants. An entry whose `Exec` passes a
+    file to `--name` (`%f`, `%u`) would run any file it opens with them, so
+    such an entry takes no field code.
+- A shell reads each app's origin in `apps.installed()`: `origin` on an entry
+  whose command is `domicile open --app` with an absolute module, a named one,
+  or an own app's address. `domicile_host::app_origins` holds the rule and the
+  flag reading `domicile open` uses; the engine's `AppHostFor` holds the hash
+  too, and a test pins the two together.
 - `domicile://shell/` and `domicile://home/` keep their meaning. Any other
   host is refused. `domicile open` runs `domicile://settings/` and
   `domicile://history/` as Domicile's own apps
@@ -120,7 +136,7 @@ The engine builds it with the SDK's layer over a `DomicileAppHost`, which has
 | An app may | An app may not |
 |---|---|
 | `read_file`, `write_file`, `create_dir`, `read_dir`, `stat`, `watch`, `watch_devices` | `screenshot`, `shell_commands`, `send_shell` |
-| `spawn` and its `stdin`, `close_stdin`, `kill` | `idle_after`, `idle_before_blanking`, `unlock_refusals` |
+| `spawn` and its `stdin`, `close_stdin`, `resize_terminal`, `kill` | `idle_after`, `idle_before_blanking`, `unlock_refusals` |
 | `dbus_call`, `dbus_match`, `unwatch` | `set_window_states`, `window_requests` |
 | | `keymaps`, `select_keymap` |
 | | `screen_keyboard`, `screen_keyboard_input`, `screen_keyboard_key` |

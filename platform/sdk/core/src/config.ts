@@ -13,6 +13,7 @@
 export type Config = {
   /** Where editors find this file's JSON Schema. Domicile ignores it. */
   $schema?: string | null;
+  accessibility?: AccessibilityConfig;
   agents?: AgentsConfig;
   browser?: BrowserConfig;
   electron?: ElectronConfig;
@@ -52,6 +53,21 @@ export type AccelProfile = "adaptive" | "flat";
 
 /** An sRGB color, written `"#rrggbb"`. */
 export type AccentColor = string;
+
+/**
+ * What a screen reader, such as Orca, may do. See
+ * `docs/SHELL-CONFIG.md#accessibility`.
+ */
+export type AccessibilityConfig = {
+  /**
+   * Whether a screen reader hears every key and takes those of its own
+   * commands, such as Insert+T. It hears passwords too, though nothing
+   * while the desktop is locked, and so could another program that poses as
+   * the reader while none runs. Off by default. A reader asks as it starts,
+   * so start it again after turning this on.
+   */
+  screen_reader_keys?: boolean;
+};
 
 /**
  * How a profile's pages block ads and trackers. See
@@ -768,6 +784,11 @@ export type ThemeConfig = {
   monospace_font_name?: string | null;
   /** Asks clients to keep animation to a minimum. */
   reduced_motion?: boolean;
+  /**
+   * How large clients draw text, in percent of its own size. Unset leaves
+   * clients their own. Below 50 and above 300 are refused.
+   */
+  text_scale_percent?: number | null;
 };
 
 /** Settings applied to every touchpad on a tty, including newly attached ones. */

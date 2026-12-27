@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 
+#include "base/time/time.h"
 #include "cc/domicile/display_regions.h"
 #include "testing/gtest/include/gtest/gtest.h"
 #include "ui/display/display.h"
@@ -127,6 +128,8 @@ TEST(DeskGeometryTest, TheFirstLitLayoutAfterABlankShowsTheShell) {
             ShellSleep::kNothing);
 }
 
+constexpr base::TimeTicks kStart = base::TimeTicks() + base::Hours(1);
+
 // A shell page that writes down what is done to it, as `ShellSleeper` sees it.
 class FakePage : public SleepingShellPage {
  public:
@@ -158,8 +161,8 @@ TEST(DeskGeometryTest, APageThatHadTheKeyboardHasItAfterABlank) {
   // it opens.
   FakePage page(1, /*focused=*/true);
   ShellSleeper sleeper;
-  sleeper.Reconcile(/*blank=*/true, {&page});
-  sleeper.Reconcile(/*blank=*/false, {&page});
+  sleeper.Reconcile(/*blank=*/true, kStart, {&page});
+  sleeper.Reconcile(/*blank=*/false, kStart, {&page});
   EXPECT_EQ(page.done(), "hide show focus ");
   EXPECT_TRUE(page.HasFocus());
 }
@@ -167,8 +170,8 @@ TEST(DeskGeometryTest, APageThatHadTheKeyboardHasItAfterABlank) {
 TEST(DeskGeometryTest, APageWithoutTheKeyboardIsNotGivenItAfterABlank) {
   FakePage page(1, /*focused=*/false);
   ShellSleeper sleeper;
-  sleeper.Reconcile(/*blank=*/true, {&page});
-  sleeper.Reconcile(/*blank=*/false, {&page});
+  sleeper.Reconcile(/*blank=*/true, kStart, {&page});
+  sleeper.Reconcile(/*blank=*/false, kStart, {&page});
   EXPECT_EQ(page.done(), "hide show ");
 }
 
@@ -177,9 +180,9 @@ TEST(DeskGeometryTest, ABlankRemembersTheKeyboardThroughEveryReconcile) {
   // then.
   FakePage page(1, /*focused=*/true);
   ShellSleeper sleeper;
-  sleeper.Reconcile(/*blank=*/true, {&page});
-  sleeper.Reconcile(/*blank=*/true, {&page});
-  sleeper.Reconcile(/*blank=*/false, {&page});
+  sleeper.Reconcile(/*blank=*/true, kStart, {&page});
+  sleeper.Reconcile(/*blank=*/true, kStart, {&page});
+  sleeper.Reconcile(/*blank=*/false, kStart, {&page});
   EXPECT_EQ(page.done(), "hide hide show focus ");
 }
 
@@ -188,17 +191,40 @@ TEST(DeskGeometryTest, OnlyTheFirstWakeGivesTheKeyboardBack) {
   // layout.
   FakePage page(1, /*focused=*/true);
   ShellSleeper sleeper;
-  sleeper.Reconcile(/*blank=*/true, {&page});
-  sleeper.Reconcile(/*blank=*/false, {&page});
-  sleeper.Reconcile(/*blank=*/false, {&page});
+  sleeper.Reconcile(/*blank=*/true, kStart, {&page});
+  sleeper.Reconcile(/*blank=*/false, kStart, {&page});
+  sleeper.Reconcile(/*blank=*/false, kStart, {&page});
   EXPECT_EQ(page.done(), "hide show focus ");
 }
 
 TEST(DeskGeometryTest, ALitDeskLeavesThePagesAlone) {
   FakePage page(1, /*focused=*/true);
   ShellSleeper sleeper;
-  sleeper.Reconcile(/*blank=*/false, {&page});
+  sleeper.Reconcile(/*blank=*/false, kStart, {&page});
   EXPECT_EQ(page.done(), "");
+}
+
+TEST(DeskGeometryTest, ADeskThatLocksInABlankDrawsItsLockScreenThen) {
+  FakePage page(1, /*focused=*/true);
+  ShellSleeper sleeper;
+  sleeper.Reconcile(/*blank=*/true, kStart, {&page});
+  sleeper.Locked(kStart);
+  sleeper.Reconcile(/*blank=*/true, kStart, {&page});
+  EXPECT_EQ(page.done(), "hide show focus ");
+  sleeper.Reconcile(/*blank=*/true, kStart + kLockScreenDrawsWithin, {&page});
+  EXPECT_EQ(page.done(), "hide show focus hide ");
+  sleeper.Reconcile(/*blank=*/false, kStart + base::Minutes(1), {&page});
+  EXPECT_EQ(page.done(), "hide show focus hide show focus ");
+}
+
+TEST(DeskGeometryTest, ABlankRightAfterALockWaitsForTheLockScreen) {
+  FakePage page(1, /*focused=*/true);
+  ShellSleeper sleeper;
+  sleeper.Locked(kStart);
+  sleeper.Reconcile(/*blank=*/true, kStart, {&page});
+  EXPECT_EQ(page.done(), "");
+  sleeper.Reconcile(/*blank=*/true, kStart + kLockScreenDrawsWithin, {&page});
+  EXPECT_EQ(page.done(), "hide ");
 }
 
 TEST(DeskGeometryTest, NoDisplaysIsNoDesk) {

@@ -321,6 +321,10 @@ fn takes(verb: &str) -> Option<Takes> {
                     value: Some(Value::Free),
                 },
                 Flag {
+                    name: "--name",
+                    value: Some(Value::Free),
+                },
+                Flag {
                     name: "--reuse",
                     value: Some(Value::OneOf(&[
                         ("new", "Open another window"),
@@ -387,6 +391,8 @@ fn takes(verb: &str) -> Option<Takes> {
                 ("double-click", "Click the left button twice"),
                 ("right-click", "Click the right button"),
                 ("middle-click", "Click the middle button"),
+                ("back-click", "Click the side button that goes back"),
+                ("forward-click", "Click the side button that goes forward"),
             ]),
         ]),
         "drag" => agent_then(&[Value::Free, Value::Free]),

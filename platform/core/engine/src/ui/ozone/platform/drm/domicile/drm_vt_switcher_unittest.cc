@@ -11,6 +11,7 @@
 #include "dbus/message.h"
 #include "dbus/object_path.h"
 #include "testing/gtest/include/gtest/gtest.h"
+#include "ui/events/domicile/screen_reader_keys.h"
 #include "ui/events/event.h"
 #include "ui/events/event_constants.h"
 #include "ui/events/keycodes/keyboard_codes_posix.h"
@@ -139,6 +140,21 @@ TEST(DrmVtSwitcherTest, NoWindowSeesTheChord) {
 
   KeyEvent chord = Pressed(VKEY_F2, kChord);
   events.Dispatch(&chord);
+
+  EXPECT_EQ(window.dispatched, 0);
+  events.RemovePlatformEventDispatcher(&window);
+}
+
+// A key a screen reader took reaches no window.
+TEST(DrmVtSwitcherTest, NoWindowSeesAScreenReadersKey) {
+  TestEventSource events;
+  DrmConsoleChordSink sink(&events);
+  CountingWindow window;
+  events.AddPlatformEventDispatcher(&window);
+
+  KeyEvent taken = Pressed(VKEY_T, EF_NONE);
+  ScreenReaderKeys::MarkTaken(taken);
+  events.Dispatch(&taken);
 
   EXPECT_EQ(window.dispatched, 0);
   events.RemovePlatformEventDispatcher(&window);

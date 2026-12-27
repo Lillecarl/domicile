@@ -64,6 +64,31 @@ const DeviceCapabilities kQemuUsbTablet = {
     std::size(kQemuUsbTabletAbsAxes),
 };
 
+// QEMU 11.1's `virtio-tablet-pci`, as Linux 7.4 describes it: the USB tablet's
+// axes, buttons and wheel, and `BTN_TOUCH` besides.
+const DeviceCapabilities kQemuVirtioTablet = {
+    /* path */
+    "/sys/devices/pci0000:00/0000:00:07.0/virtio6/input/input2/event1",
+    /* name */ "QEMU Virtio Tablet",
+    /* phys */ "virtio6/input0",
+    /* uniq */ "",
+    /* bustype */ "0006",
+    /* vendor */ "0627",
+    /* product */ "0003",
+    /* version */ "0002",
+    /* prop */ "0",
+    /* ev */ "f",
+    /* key */ "30400 1f0000 0 0 0 0",
+    /* rel */ "100",
+    /* abs */ "3",
+    /* msc */ "0",
+    /* sw */ "0",
+    /* led */ "0",
+    /* ff */ "0",
+    kQemuUsbTabletAbsAxes,
+    std::size(kQemuUsbTabletAbsAxes),
+};
+
 std::unique_ptr<EventDeviceInfo> Info(const DeviceCapabilities& capabilities) {
   auto info = std::make_unique<EventDeviceInfo>();
   CHECK(CapabilitiesToDeviceInfo(capabilities, info.get()));
@@ -71,14 +96,18 @@ std::unique_ptr<EventDeviceInfo> Info(const DeviceCapabilities& capabilities) {
 }
 
 TEST(AbsoluteMouseDeviceTest, AQemuTabletIsAnAbsoluteMouse) {
-  const std::unique_ptr<EventDeviceInfo> info = Info(kQemuUsbTablet);
+  for (const DeviceCapabilities* capabilities :
+       {&kQemuUsbTablet, &kQemuVirtioTablet}) {
+    SCOPED_TRACE(capabilities->name);
+    const std::unique_ptr<EventDeviceInfo> info = Info(*capabilities);
 
-  EXPECT_TRUE(info->HasAbsoluteMouse());
-  EXPECT_FALSE(info->HasTouchscreen());
-  EXPECT_FALSE(info->HasTouchpad());
-  EXPECT_FALSE(info->HasTablet());
-  // `HasMouse` is a relative mouse, which libinput takes.
-  EXPECT_FALSE(info->HasMouse());
+    EXPECT_TRUE(info->HasAbsoluteMouse());
+    EXPECT_FALSE(info->HasTouchscreen());
+    EXPECT_FALSE(info->HasTouchpad());
+    EXPECT_FALSE(info->HasTablet());
+    // `HasMouse` is a relative mouse, which libinput takes.
+    EXPECT_FALSE(info->HasMouse());
+  }
 }
 
 // The Elo clicks with `BTN_LEFT` alone: a touch is one button. A pen, a

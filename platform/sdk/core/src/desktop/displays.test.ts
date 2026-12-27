@@ -147,6 +147,23 @@ describe("sleep and wake", () => {
       ["callSystem", { call: "wake_displays", display: "DP-1" }],
     ]);
   });
+
+  it("asks the compositor whether every monitor sleeps", async () => {
+    const fake = new FakeDomicileHost();
+    desktop(fake.host)
+      .displays.asleep()
+      .catch(() => {
+        /* never answered */
+      });
+    await Promise.resolve();
+
+    expect(
+      fake.calls.map(([method, , request]) => [
+        method,
+        JSON.parse(String(request)),
+      ]),
+    ).toStrictEqual([["callSystem", { call: "displays_asleep" }]]);
+  });
 });
 
 describe("setColorTemperature", () => {

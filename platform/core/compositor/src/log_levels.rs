@@ -4,6 +4,7 @@
 //! The filter is reloaded in place ([`LogFilter`]), so the levels change
 //! without a restart. See `docs/LOGGING.md`.
 
+use domicile_host::lock_policy::ALLOWED_WHILE_LOCKED;
 use domicile_protocol::{LogLevels, Subsystem};
 use tracing_subscriber::filter::ParseError;
 use tracing_subscriber::{reload, EnvFilter, Registry};
@@ -26,6 +27,7 @@ const MODULES: [(Subsystem, &[&str]); 13] = [
             "emulated_input",
             "pointer_constraints",
             "relative_pointer",
+            "screen_reader_keys",
             "shortcuts_inhibit",
             "text_input",
             "screen_keyboard",
@@ -197,7 +199,7 @@ const TARGETS: [(Subsystem, &str); 9] = [
 ];
 
 /// Targets whose warnings show at any levels: what must never happen unseen.
-const NOTICES: [&str; 1] = [domicile_agents::UNASKED];
+const NOTICES: [&str; 2] = [domicile_agents::UNASKED, ALLOWED_WHILE_LOCKED];
 
 /// The filter [`directives`] and [`NOTICES`] make.
 pub fn filter(starting: &str, levels: &LogLevels) -> Result<EnvFilter, ParseError> {
@@ -320,18 +322,20 @@ mod tests {
     }
 
     #[test]
-    fn an_agent_let_in_unasked_shows_at_the_starting_levels() {
+    fn the_notices_show_at_the_starting_levels() {
         use tracing_subscriber::layer::SubscriberExt;
 
         let filter = filter("error", &LogLevels::default()).expect("a filter");
-        let (notice, others) =
+        let (unasked, allowed, others) =
             tracing::subscriber::with_default(Registry::default().with(filter), || {
                 (
                     tracing::enabled!(target: domicile_agents::UNASKED, tracing::Level::WARN),
+                    tracing::enabled!(target: ALLOWED_WHILE_LOCKED, tracing::Level::WARN),
                     tracing::enabled!(target: "domicile_agents", tracing::Level::WARN),
                 )
             });
-        assert!(notice);
+        assert!(unasked);
+        assert!(allowed);
         assert!(!others);
     }
 

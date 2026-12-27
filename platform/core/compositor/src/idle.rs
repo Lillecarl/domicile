@@ -537,6 +537,7 @@ pub fn somebody_is_here(
         | ClientRequest::DeskPointer { .. }
         | ClientRequest::TextInput { .. }
         | ClientRequest::KeyForInputMethod { .. }
+        | ClientRequest::ScreenReaderKey { .. }
         // A page's pointer changing under a still hand, or the same input.
         | ClientRequest::DeskCursor { .. }
         // An application, not a person.

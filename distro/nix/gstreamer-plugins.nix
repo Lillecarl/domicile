@@ -45,7 +45,7 @@ pkgs.runCommand "domicile-gstreamer-plugins" {
   nativeBuildInputs = [ pkgs.patchelf pkgs.removeReferencesTo pkgs.gst_all_1.gstreamer ];
   meta = {
     description = "The GStreamer plugins Domicile casts and records with";
-    platforms = [ "x86_64-linux" ];
+    platforms = lib.platforms.linux;
   };
 } ''
   plugins="$out/lib/gstreamer-1.0"

@@ -11,7 +11,6 @@
 #include <tuple>
 #include <utility>
 #include <vector>
-
 #include "base/check.h"
 #include "base/check_op.h"
 #include "base/files/file_util.h"
@@ -23,11 +22,13 @@
 #include "base/memory/unsafe_shared_memory_region.h"
 #include "base/run_loop.h"
 #include "base/strings/string_number_conversions.h"
+#include "base/test/bind.h"
 #include "base/test/task_environment.h"
 #include "base/test/test_future.h"
 #include "base/unguessable_token.h"
 #include "components/domicile/browser/browser_window_capture_target.h"
 #include "components/domicile/browser/external_surface_provider.h"
+#include "components/domicile/browser/shortcut_registry.h"
 #include "components/viz/common/frame_sinks/begin_frame_args.h"
 #include "components/viz/common/resources/shared_image_format.h"
 #include "components/viz/common/surfaces/frame_sink_id.h"
@@ -668,7 +669,7 @@ class FrameSinkBrokerTest : public testing::Test {
         base::BindRepeating(&FrameSinkBrokerTest::SignalSyncToken,
                             base::Unretained(this)),
         kMaxFds);
-    page_ = broker_->NewEmbedRequester();
+    page_ = broker_->NewEmbedRequester(Page());
   }
 
   // Fake for the browser's windows: display 7's window is the page's, unless
@@ -971,7 +972,7 @@ TEST_F(FrameSinkBrokerTest, ARendererEmbedsUnderItsOwnFrameSink) {
   ExternalSurfaceProvider provider(broker());
   mojo::Remote<mojom::ExternalSurfaceProvider> page;
   provider.Bind(page.BindNewPipeAndPassReceiver(),
-                kPageFrameSinkId.client_id());
+                kPageFrameSinkId.client_id(), Page());
 
   base::test::TestFuture<const std::optional<viz::FrameSinkId>&> embedded;
   page->Embed(kTestApp, kPageFrameSinkId, AllocateLocalSurfaceId(),
@@ -987,7 +988,7 @@ TEST_F(FrameSinkBrokerTest, ARendererNamingAnotherRenderersFrameSinkIsBad) {
   ExternalSurfaceProvider provider(broker());
   mojo::Remote<mojom::ExternalSurfaceProvider> page;
   provider.Bind(page.BindNewPipeAndPassReceiver(),
-                kPageFrameSinkId.client_id() + 1);
+                kPageFrameSinkId.client_id() + 1, Page());
 
   mojo::test::BadMessageObserver bad_message;
   page->Embed(kTestApp, kPageFrameSinkId, AllocateLocalSurfaceId(),
@@ -1004,7 +1005,7 @@ TEST_F(FrameSinkBrokerTest, ARendererSendingANonsenseZoomIsBad) {
   ExternalSurfaceProvider provider(broker());
   mojo::Remote<mojom::ExternalSurfaceProvider> page;
   provider.Bind(page.BindNewPipeAndPassReceiver(),
-                kPageFrameSinkId.client_id());
+                kPageFrameSinkId.client_id(), Page());
 
   mojo::test::BadMessageObserver bad_message;
   page->Embed(kTestApp, kPageFrameSinkId, AllocateLocalSurfaceId(),
@@ -1035,7 +1036,7 @@ TEST_F(FrameSinkBrokerTest, ARendererHearsWhenItsProducerDisconnects) {
   ExternalSurfaceProvider provider(broker());
   mojo::Remote<mojom::ExternalSurfaceProvider> page;
   provider.Bind(page.BindNewPipeAndPassReceiver(),
-                kPageFrameSinkId.client_id());
+                kPageFrameSinkId.client_id(), Page());
   base::test::TestFuture<mojom::FrameSinkEnd> lost;
   page->WaitForEnd(lost_id, lost.GetCallback());
   base::test::TestFuture<mojom::FrameSinkEnd> kept;
@@ -1208,10 +1209,10 @@ TEST_F(FrameSinkBrokerTest, AWaitingEmbedIsDroppedWithItsPage) {
   ExternalSurfaceProvider provider(broker());
   mojo::Remote<mojom::ExternalSurfaceProvider> gone_page;
   provider.Bind(gone_page.BindNewPipeAndPassReceiver(),
-                kPageFrameSinkId.client_id());
+                kPageFrameSinkId.client_id(), Page());
   mojo::Remote<mojom::ExternalSurfaceProvider> kept_page;
   provider.Bind(kept_page.BindNewPipeAndPassReceiver(),
-                kPageFrameSinkId.client_id());
+                kPageFrameSinkId.client_id(), Page());
 
   gone_page->Embed(kTestApp, kPageFrameSinkId, AllocateLocalSurfaceId(),
                    kEmbeddedSize, kEmbeddedScale, kEmbeddedZoom,
@@ -1249,7 +1250,7 @@ TEST_F(FrameSinkBrokerTest, AProducerHearsWhenNoElementShowsItsSurface) {
   BrokerASink(remote, sink_client, sink, observer.BindRemote());
   RunUntilIdle();
 
-  const uint64_t other_page = broker()->NewEmbedRequester();
+  const uint64_t other_page = broker()->NewEmbedRequester(Page());
   broker()->Embed(page_, kTestApp, kPageFrameSinkId, AllocateLocalSurfaceId(),
                   kEmbeddedSize, kEmbeddedScale, kEmbeddedZoom,
                   base::DoNothing());
@@ -1278,7 +1279,7 @@ TEST_F(FrameSinkBrokerTest, AnElementThatGoesNoLongerShowsItsSurface) {
   ExternalSurfaceProvider provider(broker());
   mojo::Remote<mojom::ExternalSurfaceProvider> page;
   provider.Bind(page.BindNewPipeAndPassReceiver(),
-                kPageFrameSinkId.client_id());
+                kPageFrameSinkId.client_id(), Page());
   page->Embed(kTestApp, kPageFrameSinkId, AllocateLocalSurfaceId(),
               kEmbeddedSize, kEmbeddedScale, kEmbeddedZoom, base::DoNothing());
   RunUntilIdle();
@@ -1299,13 +1300,101 @@ TEST_F(FrameSinkBrokerTest, APageSaysItsElementLeftThePage) {
   ExternalSurfaceProvider provider(broker());
   mojo::Remote<mojom::ExternalSurfaceProvider> page;
   provider.Bind(page.BindNewPipeAndPassReceiver(),
-                kPageFrameSinkId.client_id());
+                kPageFrameSinkId.client_id(), Page());
   page->Embed(kTestApp, kPageFrameSinkId, AllocateLocalSurfaceId(),
               kEmbeddedSize, kEmbeddedScale, kEmbeddedZoom, base::DoNothing());
   page->SetShown(false);
   RunUntilIdle();
 
   EXPECT_THAT(observer.shown_, testing::ElementsAre(false));
+}
+
+// The desk's focus owner hears when a page shows a window nowhere any more, so
+// no key goes to a window nobody sees. Another page that still shows it does
+// not count.
+TEST_F(FrameSinkBrokerTest, APageSaysWhenItShowsAWindowNowhere) {
+  mojo::Remote<mojom::FrameSinkBroker> remote;
+  broker()->Bind(remote.BindNewPipeAndPassReceiver());
+  FakeSurfaceObserver observer;
+  viz::MockCompositorFrameSinkClient sink_client;
+  mojo::Remote<viz::mojom::CompositorFrameSink> sink;
+  BrokerASink(remote, sink_client, sink, observer.BindRemote());
+  RunUntilIdle();
+  std::vector<std::pair<Page, std::string>> left;
+  broker()->SetLeftPageCallback(base::BindLambdaForTesting(
+      [&left](const Page& page, const std::string& app_id) {
+        left.emplace_back(page, app_id);
+      }));
+
+  const Page shell{.process = 7, .frame = 1};
+  const Page other{.process = 8, .frame = 1};
+  const uint64_t first = broker()->NewEmbedRequester(shell);
+  const uint64_t second = broker()->NewEmbedRequester(shell);
+  const uint64_t elsewhere = broker()->NewEmbedRequester(other);
+  for (uint64_t requester : {first, second, elsewhere}) {
+    broker()->Embed(requester, kTestApp, kPageFrameSinkId,
+                    AllocateLocalSurfaceId(), kEmbeddedSize, kEmbeddedScale,
+                    kEmbeddedZoom, base::DoNothing());
+  }
+  broker()->SetShown(first, false);
+  // The second element still shows it.
+  EXPECT_THAT(left, testing::IsEmpty());
+
+  broker()->SetShown(second, false);
+  EXPECT_THAT(left, testing::ElementsAre(
+                        testing::Pair(shell, std::string(kTestApp))));
+
+  broker()->SetShown(second, true);
+  broker()->DropEmbeds(second);
+  EXPECT_THAT(left, testing::ElementsAre(
+                        testing::Pair(shell, std::string(kTestApp)),
+                        testing::Pair(shell, std::string(kTestApp))));
+}
+
+// An element whose window has no sink yet still shows that window: the
+// compositor can give a window the keys before its client draws.
+TEST_F(FrameSinkBrokerTest, APageSaysWhenItShowsAWindowWithNoSinkNowhere) {
+  std::vector<std::pair<Page, std::string>> left;
+  broker()->SetLeftPageCallback(base::BindLambdaForTesting(
+      [&left](const Page& page, const std::string& app_id) {
+        left.emplace_back(page, app_id);
+      }));
+  const Page shell{.process = 7, .frame = 1};
+  const uint64_t element = broker()->NewEmbedRequester(shell);
+  broker()->Embed(element, kTestApp, kPageFrameSinkId,
+                  AllocateLocalSurfaceId(), kEmbeddedSize, kEmbeddedScale,
+                  kEmbeddedZoom, base::DoNothing());
+  broker()->SetShown(element, false);
+
+  EXPECT_THAT(left, testing::ElementsAre(
+                        testing::Pair(shell, std::string(kTestApp))));
+}
+
+// A page's elements are bound with the shell frame they are in.
+TEST_F(FrameSinkBrokerTest, AnElementSaysWhichPageItLeft) {
+  mojo::Remote<mojom::FrameSinkBroker> remote;
+  broker()->Bind(remote.BindNewPipeAndPassReceiver());
+  FakeSurfaceObserver observer;
+  viz::MockCompositorFrameSinkClient sink_client;
+  mojo::Remote<viz::mojom::CompositorFrameSink> sink;
+  BrokerASink(remote, sink_client, sink, observer.BindRemote());
+  std::vector<std::pair<Page, std::string>> left;
+  broker()->SetLeftPageCallback(base::BindLambdaForTesting(
+      [&left](const Page& page, const std::string& app_id) {
+        left.emplace_back(page, app_id);
+      }));
+  const Page shell{.process = 7, .frame = 1};
+  ExternalSurfaceProvider provider(broker());
+  mojo::Remote<mojom::ExternalSurfaceProvider> page;
+  provider.Bind(page.BindNewPipeAndPassReceiver(),
+                kPageFrameSinkId.client_id(), shell);
+  page->Embed(kTestApp, kPageFrameSinkId, AllocateLocalSurfaceId(),
+              kEmbeddedSize, kEmbeddedScale, kEmbeddedZoom, base::DoNothing());
+  page->SetShown(false);
+  RunUntilIdle();
+
+  EXPECT_THAT(left, testing::ElementsAre(
+                        testing::Pair(shell, std::string(kTestApp))));
 }
 
 // The producer learns the embedder's LocalSurfaceId, since only the embedder

@@ -19,6 +19,7 @@ use domicile_protocol::{
     RecordedSource, Theme, TrayItem, WindowKind,
 };
 
+pub mod app_origins;
 pub mod bells;
 pub mod cast_grants;
 pub mod clipboard;
@@ -26,6 +27,7 @@ pub mod data_url;
 pub mod dbus_json;
 mod desk_apps;
 pub mod device_changes;
+pub mod displays_asleep;
 pub mod electron_entries;
 pub mod fanout;
 pub mod file_changes;
@@ -45,6 +47,7 @@ pub mod ipc;
 pub mod keymaps;
 pub mod launcher_icon;
 pub mod links;
+pub mod lock_policy;
 mod lock_screen_readouts;
 pub mod named_icons;
 pub mod notifications;
@@ -60,6 +63,7 @@ pub mod sessions;
 pub mod shell_commands;
 pub mod system;
 pub mod system_keyboard;
+pub mod terminals;
 #[cfg(test)]
 mod test_pipe;
 pub mod theme_turnover;

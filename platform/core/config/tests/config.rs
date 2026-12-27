@@ -577,6 +577,29 @@ fn a_desk_that_states_its_look_gets_it() {
 }
 
 #[test]
+fn a_desk_that_states_its_text_size_gets_it() {
+    for percent in [50, 130, 300] {
+        let config = Config::parse(&format!(
+            r#"{{ "theme": {{ "text_scale_percent": {percent} }} }}"#
+        ))
+        .unwrap();
+        assert_eq!(config.theme.text_scale_percent, Some(percent));
+    }
+    assert_eq!(Config::parse("{}").unwrap().theme.text_scale_percent, None);
+}
+
+#[test]
+fn rejects_a_text_size_nobody_can_read() {
+    for percent in [0, 49, 301] {
+        let err = Config::parse(&format!(
+            r#"{{ "theme": {{ "text_scale_percent": {percent} }} }}"#
+        ))
+        .unwrap_err();
+        assert!(matches!(err, ConfigError::Validation(_)), "got {err:?}");
+    }
+}
+
+#[test]
 fn a_desk_that_states_its_cursor_and_fonts_gets_them() {
     let theme = Config::parse(
         r#"

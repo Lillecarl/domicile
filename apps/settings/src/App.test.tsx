@@ -1339,6 +1339,21 @@ describe(App, () => {
       });
     });
 
+    it("sets how large apps draw text, and shows a size of the config's own", async () => {
+      const { host, user } = await renderApp("Appearance", {
+        config: { theme: { text_scale_percent: 110 } },
+      });
+      expect(
+        screen.getByRole("combobox", { name: "Text size" }),
+      ).toHaveTextContent("110%");
+      await choose(user, "Text size", "130%");
+      await waitFor(() => {
+        expect(written(host.writes)).toEqual({
+          theme: { text_scale_percent: 130 },
+        });
+      });
+    });
+
     describe("the touchpad and mouse", () => {
       it("changes one mode's pointer theme and keeps the other's", async () => {
         const { host, user } = await renderApp("Touchpad & mouse", {
@@ -1442,13 +1457,17 @@ describe(App, () => {
         }
       });
 
-      it("shows a pointer size of the config's own", async () => {
-        await renderApp("Touchpad & mouse", {
+      it("shows a pointer size of the config's own, and changes it", async () => {
+        const { host, user } = await renderApp("Touchpad & mouse", {
           config: { theme: { cursor_size: 30 } },
         });
         expect(
           screen.getByRole("combobox", { name: "Pointer size" }),
         ).toHaveTextContent("30 pixels");
+        await choose(user, "Pointer size", "Large");
+        await waitFor(() => {
+          expect(written(host.writes).theme).toEqual({ cursor_size: 36 });
+        });
       });
     });
 

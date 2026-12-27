@@ -14,7 +14,7 @@
   },
   "private": true,
   "scripts": {
-    "clones:baseline": "cd ../../.. && jscpd --config tools/testing/duplication/jscpd.json --baseline tools/testing/duplication/clones-baseline.json --update-baseline --reporters silent . && biome check --write tools/testing/duplication/clones-baseline.json",
+    "clones:baseline": "cd ../../.. && \"${JSCPD_BINARY:-jscpd}\" --config tools/testing/duplication/jscpd.json --baseline tools/testing/duplication/clones-baseline.json --update-baseline --reporters silent . && biome check --write tools/testing/duplication/clones-baseline.json",
     "test:shell": "test-runner tests/*.sh"
   },
   "type": "module",

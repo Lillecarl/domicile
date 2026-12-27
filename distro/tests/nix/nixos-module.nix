@@ -19,6 +19,31 @@ let
     hardware.graphics.enable = true;
   };
   machine = machineWith { };
+  ruled = machineWith { programs.domicile.lockRules.users = [ "alice" "bob" ]; };
+  lockPolicies = machine: builtins.filter
+    (package: package.name == "org.domicile.lock.policy")
+    machine.config.environment.systemPackages;
+  phone = machineWith {
+    programs.domicile.lockRules = {
+      users = [ "alice" ];
+      phone = {
+        calls = true;
+        callAudio = true;
+        sensors = true;
+        feedbackApps = [ "net.example.Phone" "net.example.Lock" ];
+      };
+    };
+  };
+  # The lock rules' files that polkit finds on the system profile.
+  lockRulesOf = machine: builtins.filter
+    (package: pkgs.lib.hasPrefix "50-domicile-" package.name)
+    machine.config.environment.systemPackages;
+  rulesDirectory = pkgs.symlinkJoin {
+    name = "lock-rules";
+    paths = lockRulesOf phone;
+  };
+  failedAssertions = machine: builtins.filter (one: !one.assertion) machine.config.assertions;
+  nobodys = machineWith { programs.domicile.lockRules.phone.calls = true; };
   # The check that Domicile loads the system's driver, with that
   # driver `graphics`.
   loadsDriver = graphics: pkgs.lib.findFirst
@@ -105,6 +130,41 @@ pkgs.runCommand "nixos-module-evaluates" { } ''
   # declare it, and without it a locked desk opens to nothing.
   [ ${pkgs.lib.boolToString (machine.config.security.pam.services ? domicile)} = true ] || {
     echo "the module declared no domicile PAM service" >&2
+    exit 1
+  }
+
+  # polkit's rules get a say at the lock screen only on a machine that
+  # names the users who may ask, and polkit takes each of them.
+  [ ${toString (builtins.length (lockPolicies machine))} = 0 ] || {
+    echo "the module installs the lock's polkit action unasked" >&2
+    exit 1
+  }
+  [ "$(grep -cF '>unix-user:alice unix-user:bob</annotate>' \
+    ${builtins.head (lockPolicies ruled)}/share/polkit-1/actions/org.domicile.lock.policy)" = 2 ] || {
+    echo "the lock's polkit actions do not each name its users as owners" >&2
+    exit 1
+  }
+
+  # The phone's rules: none unasked, each asked for as its own file, and
+  # refused without a user whose desktop asks them.
+  [ ${toString (builtins.length (lockRulesOf ruled))} = 0 ] || {
+    echo "the module installs a phone's lock rules unasked" >&2
+    exit 1
+  }
+  for rule in calls call-audio sensors feedback; do
+    [ -f "${rulesDirectory}/share/polkit-1/rules.d/50-domicile-phone-$rule.rules" ] || {
+      echo "the module does not install the lock rule phone-$rule" >&2
+      exit 1
+    }
+  done
+  grep -qF '"net.example.Phone net.example.Lock".split' \
+    ${rulesDirectory}/share/polkit-1/rules.d/50-domicile-phone-feedback.rules || {
+    echo "the feedback rule does not name its apps" >&2
+    exit 1
+  }
+  [ ${toString (builtins.length (failedAssertions phone))} = 0 ] &&
+    [ ${toString (builtins.length (failedAssertions nobodys))} = 1 ] || {
+    echo "lock rules that nobody's desktop asks are not refused" >&2
     exit 1
   }
 

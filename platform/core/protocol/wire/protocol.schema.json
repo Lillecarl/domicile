@@ -2992,6 +2992,23 @@
           ]
         },
         {
+          "description": "A key a screen reader hears, which asked for it in\n[`HostMessage::ScreenReaderGrabs`]. From the browser process, which\nreads the keyboard; never a page's. See `docs/SHELL-CONFIG.md`.",
+          "type": "object",
+          "properties": {
+            "key": {
+              "$ref": "#/$defs/ScreenReaderKey"
+            },
+            "type": {
+              "type": "string",
+              "const": "screen_reader_key"
+            }
+          },
+          "required": [
+            "type",
+            "key"
+          ]
+        },
+        {
           "description": "The page renders `<app frame>`, so the compositor may sync frames\n([`HostMessage::PopupPlaced`]'s `frames`) until the next `Hello`.\n\nWithout it, a page that sets `frame` some other way, such as always 0,\nwould show a synced window's old frame. See\n`docs/architecture/WINDOW-COMPOSITING.md#synced-frames`.",
           "type": "object",
           "properties": {
@@ -3383,6 +3400,11 @@
         "name",
         "size"
       ]
+    },
+    "Delta": {
+      "description": "A distance in logical pixels. Always finite: a message with any other\ndistance does not parse.",
+      "type": "number",
+      "format": "double"
     },
     "DeskRect": {
       "description": "A rectangle of the desktop, in logical pixels.",
@@ -4390,6 +4412,10 @@
           "description": "A Wayland toplevel drew its first frame; the chrome decides where to\nmount its `<app id=\"…\">` element.\n\nSent at the first buffer commit, so it carries everything the client\nset before drawing. Later changes follow in their own messages.",
           "type": "object",
           "properties": {
+            "already_open": {
+              "description": "The window was open before the chrome said `hello`: the chrome\nhears of it again, as a page that started again does, and not of\na window that opened. A shell that focuses new windows leaves it\nalone.",
+              "type": "boolean"
+            },
             "app_id": {
               "type": "string"
             },
@@ -4437,6 +4463,13 @@
             "toplevel_id": {
               "description": "The window's identifier on `ext-foreign-toplevel-list-v1`, which a\ncapture tool such as `grim -T` takes to name it. Fixed for the\nwindow's life.",
               "type": "string"
+            },
+            "transient_for": {
+              "description": "The window this one is a dialog for, when the client set one\nbefore drawing (`xdg_toplevel.set_parent`). Here and not in a\n[`HostMessage::AppTransientFor`] after this message: a chrome hears\neach message on its own, and would place the dialog before it\nheard of the parent.",
+              "type": [
+                "string",
+                "null"
+              ]
             },
             "type": {
               "type": "string",
@@ -4772,7 +4805,7 @@
           ]
         },
         {
-          "description": "The window a toplevel is a dialog for (`xdg_toplevel.set_parent`), or\n`None` for none, sent whenever it changes.\n\nSent right after [`HostMessage::AppAppeared`] when set before the first\nframe. When the parent closes, its children take its own parent, as\nxdg-shell says.",
+          "description": "The window a toplevel is a dialog for (`xdg_toplevel.set_parent`), or\n`None` for none, sent whenever it changes.\n\nOne set before the first frame comes in [`HostMessage::AppAppeared`]\ninstead. When the parent closes, its children take its own parent, as\nxdg-shell says.",
           "type": "object",
           "properties": {
             "app_id": {
@@ -5300,6 +5333,54 @@
           "required": [
             "type",
             "composing"
+          ]
+        },
+        {
+          "description": "The keys a screen reader hears and takes: every one it hears is sent\nback as [`ChromeMessage::ScreenReaderKey`], and one it takes reaches no\nwindow and no shortcut. Read by the browser process and never forwarded\nto the page. Sent on every change, and empty while there is no reader,\nthe config's `accessibility.screen_reader_keys` is off, or the desk is\nlocked.",
+          "type": "object",
+          "properties": {
+            "grabbed": {
+              "description": "Takes every key.",
+              "type": "boolean"
+            },
+            "keystrokes": {
+              "description": "An XKB keysym, and the exact XKB modifier mask it is taken with.",
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "uint32",
+                  "minimum": 0
+                },
+                "maxItems": 2,
+                "minItems": 2
+              }
+            },
+            "modifiers": {
+              "description": "XKB keysyms. Each is taken, and so is every key pressed while one\nis held.",
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "uint32",
+                "minimum": 0
+              }
+            },
+            "type": {
+              "type": "string",
+              "const": "screen_reader_grabs"
+            },
+            "watched": {
+              "description": "Hears every key.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "type",
+            "watched",
+            "grabbed",
+            "modifiers",
+            "keystrokes"
           ]
         },
         {
@@ -6088,6 +6169,13 @@
         "no_display": {
           "description": "`NoDisplay`: not for a launcher to list, though it opens files.",
           "type": "boolean"
+        },
+        "origin": {
+          "description": "The `domicile://` origin of the app module it runs, the origin its\npermissions are granted to. None for any other app. See\n`docs/architecture/APP-MODULES.md`.",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "preview": {
           "description": "`X-Domicile-Preview`, in the same form as `icon`.",
@@ -6901,11 +6989,25 @@
     },
     "PointerButton": {
       "description": "A pointer button.",
-      "type": "string",
-      "enum": [
-        "left",
-        "right",
-        "middle"
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "left",
+            "right",
+            "middle"
+          ]
+        },
+        {
+          "description": "The side button a browser goes back with.",
+          "type": "string",
+          "const": "back"
+        },
+        {
+          "description": "The side button a browser goes forward with.",
+          "type": "string",
+          "const": "forward"
+        }
       ]
     },
     "PointerConstraint": {
@@ -6920,6 +7022,73 @@
           "description": "Keep the pointer inside the window.",
           "type": "string",
           "const": "confine"
+        }
+      ]
+    },
+    "PointerInput": {
+      "description": "One event of a [`SystemRequest::ScreenPointerInput`].",
+      "oneOf": [
+        {
+          "description": "Move the pointer by `dx`, `dy` logical pixels. The desk applies no\nacceleration: the page sends the motion it wants.",
+          "type": "object",
+          "properties": {
+            "dx": {
+              "$ref": "#/$defs/Delta"
+            },
+            "dy": {
+              "$ref": "#/$defs/Delta"
+            },
+            "kind": {
+              "type": "string",
+              "const": "move"
+            }
+          },
+          "required": [
+            "kind",
+            "dx",
+            "dy"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "button": {
+              "$ref": "#/$defs/PointerButton"
+            },
+            "kind": {
+              "type": "string",
+              "const": "button"
+            },
+            "pressed": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "kind",
+            "button",
+            "pressed"
+          ]
+        },
+        {
+          "description": "Smooth scrolling, in logical pixels; positive is down and right.",
+          "type": "object",
+          "properties": {
+            "dx": {
+              "$ref": "#/$defs/Delta"
+            },
+            "dy": {
+              "$ref": "#/$defs/Delta"
+            },
+            "kind": {
+              "type": "string",
+              "const": "scroll"
+            }
+          },
+          "required": [
+            "kind",
+            "dx",
+            "dy"
+          ]
         }
       ]
     },
@@ -7052,7 +7221,7 @@
           ]
         },
         {
-          "description": "The user picked these sources in a [`PortalKind::ScreenCast`], and,\nfor the shell's own recording, a microphone to record beside them and\nhow many seconds to record before it stops itself, pauses left out.\nAn application's cast takes neither.\n\nA `silent` cast carries no sound, whatever its sources play: a shell\nsends the picture of a desk whose sound plays elsewhere, such as on a\nroom's speaker beside the TV. The shell's own recording is never\nsilent.",
+          "description": "The user picked these sources in a [`PortalKind::ScreenCast`], and,\nfor the shell's own recording, a microphone to record beside them and\nhow many seconds to record before it stops itself, pauses left out.\nAn application's cast takes neither.\n\nA `silent` cast carries no sound, whatever its sources play: a shell\nsends the picture of a desk whose sound plays elsewhere, such as on a\nroom's speaker beside the TV. The shell's own recording still has its\nmicrophone then.",
           "type": "object",
           "properties": {
             "kind": {
@@ -8262,6 +8431,47 @@
         "browser_windows"
       ]
     },
+    "ScreenReaderKey": {
+      "description": "A key as a screen reader hears it: the arguments of\n`org.freedesktop.a11y.KeyboardMonitor`'s `KeyEvent`.",
+      "type": "object",
+      "properties": {
+        "keycode": {
+          "description": "An XKB keycode: the evdev code plus 8.",
+          "type": "integer",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0
+        },
+        "keysym": {
+          "description": "An XKB keysym.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "released": {
+          "type": "boolean"
+        },
+        "state": {
+          "description": "The XKB modifier mask before this key changed it.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "unichar": {
+          "description": "The character it types, or 0.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "released",
+        "state",
+        "keysym",
+        "unichar",
+        "keycode"
+      ]
+    },
     "ScriptedRecording": {
       "description": "A [`SystemRequest::ScreenRecord`] made with no picker: what the picker\nwould answer, and whether to leave the sound out.",
       "type": "object",
@@ -8991,6 +9201,23 @@
           "required": [
             "kind",
             "holders"
+          ]
+        },
+        {
+          "description": "Whether every monitor sleeps on demand. Idle blanking is\n[`HostMessage::Idle`].",
+          "type": "object",
+          "properties": {
+            "asleep": {
+              "type": "boolean"
+            },
+            "kind": {
+              "type": "string",
+              "const": "displays_asleep"
+            }
+          },
+          "required": [
+            "kind",
+            "asleep"
           ]
         },
         {
@@ -9770,7 +9997,7 @@
           ]
         },
         {
-          "description": "Run a program. Answered with [`SystemReply::Started`], then its output\nas [`SystemEvent::Output`], then [`SystemEnd::Exited`].\n\n`argv[0]` is looked up on the compositor's `PATH`; there is no shell.\n`cwd` defaults to the home and `env` adds to the compositor's\nenvironment. Without `stdin` the program reads `/dev/null`.",
+          "description": "Run a program. Answered with [`SystemReply::Started`], then its output\nas [`SystemEvent::Output`], then [`SystemEnd::Exited`].\n\n`argv[0]` is looked up on the compositor's `PATH`; there is no shell.\n`cwd` defaults to the home and `env` adds to the compositor's\nenvironment. Without `stdin` the program reads `/dev/null`.\n\nWith `terminal`, the program runs on a new pseudo-terminal of that\nsize, as its controlling terminal: it reads and writes the terminal,\n`stdin` or not, and all it writes is [`Stream::Stdout`].\n[`SystemRequest::ResizeTerminal`] changes the size. The program's exit\nends the call even while a process it left behind holds the terminal.",
           "type": "object",
           "properties": {
             "argv": {
@@ -9800,6 +10027,16 @@
             "stdin": {
               "type": "boolean",
               "default": false
+            },
+            "terminal": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/TerminalSize"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           },
           "required": [
@@ -9808,7 +10045,7 @@
           ]
         },
         {
-          "description": "Write to the standard input of the process with this id.",
+          "description": "Write to the standard input of the process with this id: its terminal,\nwhen it has one.",
           "type": "object",
           "properties": {
             "call": {
@@ -9825,7 +10062,7 @@
           ]
         },
         {
-          "description": "Close the standard input of the process with this id.",
+          "description": "Close the standard input of the process with this id. A process on a\nterminal keeps it, and only stops hearing writes.",
           "type": "object",
           "properties": {
             "call": {
@@ -9835,6 +10072,23 @@
           },
           "required": [
             "call"
+          ]
+        },
+        {
+          "description": "Set the size of the terminal of the process with this id. Its\nforeground process group gets `SIGWINCH`.",
+          "type": "object",
+          "properties": {
+            "call": {
+              "type": "string",
+              "const": "resize_terminal"
+            },
+            "size": {
+              "$ref": "#/$defs/TerminalSize"
+            }
+          },
+          "required": [
+            "call",
+            "size"
           ]
         },
         {
@@ -9896,7 +10150,7 @@
           ]
         },
         {
-          "description": "Report the signals matching every field given. Answered with\n[`SystemReply::Started`], then a [`SystemEvent::Signal`] per signal.\n[`SystemRequest::Unwatch`] ends it.",
+          "description": "Report the signals matching every field given, those sent to the\ncaller of a [`SystemRequest::DbusCall`] alone included. Answered with\n[`SystemReply::Started`], then a [`SystemEvent::Signal`] per signal.\n[`SystemRequest::Unwatch`] ends it.",
           "type": "object",
           "properties": {
             "bus": {
@@ -10387,6 +10641,39 @@
           ]
         },
         {
+          "description": "Lend the page the user's pointer, as a touchpad it draws does: each\n[`SystemRequest::ScreenPointerInput`] with this id moves it, presses\nits buttons or scrolls, as one more pointing device would. Answered\nwith [`SystemReply::Started`]. [`SystemRequest::Unwatch`] ends it, as\ndoes the page going away, and the pointer lets go of every button it\nheld. Refused while the desktop is locked. See\n`docs/architecture/SCREEN-POINTER.md`.",
+          "type": "object",
+          "properties": {
+            "call": {
+              "type": "string",
+              "const": "screen_pointer"
+            }
+          },
+          "required": [
+            "call"
+          ]
+        },
+        {
+          "description": "Send `input` through the pointer this id lent, in order. No reply.\nDropped while the desktop is locked.",
+          "type": "object",
+          "properties": {
+            "call": {
+              "type": "string",
+              "const": "screen_pointer_input"
+            },
+            "input": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/PointerInput"
+              }
+            }
+          },
+          "required": [
+            "call",
+            "input"
+          ]
+        },
+        {
           "description": "Let the agent `agent` see and use the desk, as the user allows in a\n[`PortalKind::Agent`] dialog. Answered with [`SystemReply::Agent`]\nonce allowed, or [`SystemErrorKind::Canceled`] when the user cancels\nor does not answer within a minute. Listed as a\n[`CapturingKind::Agent`] until [`SystemRequest::Unwatch`] or the\ncaller going away. When the shell stops it, ends with\n[`SystemEnd::Stopped`]. `domicile agent` sends this. With `debugging`\nit is for a script `domicile debug-pipe` serves: refused while the\nconfig's `agents.debugging` is off, and stopped when it turns off.\n\n`sign_in` names the one sign-in an agent that signs in comes by. Such\nan agent is remembered by it as well as by name, so another that signs\nin under the same name is asked about. An agent on this computer has\nnone.",
           "type": "object",
           "properties": {
@@ -10498,6 +10785,19 @@
             "call": {
               "type": "string",
               "const": "idle_holds"
+            }
+          },
+          "required": [
+            "call"
+          ]
+        },
+        {
+          "description": "Report whether every monitor sleeps on demand, after\n[`SystemRequest::SleepDisplays`]. Answered with\n[`SystemReply::Started`], then a [`SystemEvent::DisplaysAsleep`] at\nonce and on each change: input past the first second or\n[`SystemRequest::WakeDisplays`] lights them. [`SystemRequest::Unwatch`]\nends it. See `docs/IDLE.md#sleeping-on-demand`.",
+          "type": "object",
+          "properties": {
+            "call": {
+              "type": "string",
+              "const": "displays_asleep"
             }
           },
           "required": [
@@ -10689,6 +10989,28 @@
       "required": [
         "chord",
         "app_id"
+      ]
+    },
+    "TerminalSize": {
+      "description": "A terminal's size in character cells, for [`SystemRequest::Spawn`].",
+      "type": "object",
+      "properties": {
+        "cols": {
+          "type": "integer",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0
+        },
+        "rows": {
+          "type": "integer",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0
+        }
+      },
+      "required": [
+        "cols",
+        "rows"
       ]
     },
     "TextField": {

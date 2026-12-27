@@ -191,6 +191,21 @@ pub struct PointerOverWindow {
     pub at: (f64, f64),
 }
 
+/// A key as a screen reader hears it: the arguments of
+/// `org.freedesktop.a11y.KeyboardMonitor`'s `KeyEvent`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ScreenReaderKey {
+    pub released: bool,
+    /// The XKB modifier mask before this key changed it.
+    pub state: u32,
+    /// An XKB keysym.
+    pub keysym: u32,
+    /// The character it types, or 0.
+    pub unichar: u32,
+    /// An XKB keycode: the evdev code plus 8.
+    pub keycode: u16,
+}
+
 /// The browser's focused text field, in [`ChromeMessage::TextInput`].
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct TextField {
@@ -794,6 +809,11 @@ pub enum ChromeMessage {
     /// evdev code.
     KeyForInputMethod { keycode: u32, pressed: bool },
 
+    /// A key a screen reader hears, which asked for it in
+    /// [`HostMessage::ScreenReaderGrabs`]. From the browser process, which
+    /// reads the keyboard; never a page's. See `docs/SHELL-CONFIG.md`.
+    ScreenReaderKey { key: ScreenReaderKey },
+
     /// The page renders `<app frame>`, so the compositor may sync frames
     /// ([`HostMessage::PopupPlaced`]'s `frames`) until the next `Hello`.
     ///
@@ -958,6 +978,19 @@ pub enum HostMessage {
         /// `docs/architecture/WINDOW-COMPOSITING.md#synced-frames`.
         #[serde(default, skip_serializing_if = "is_frame_zero")]
         frame: u32,
+        /// The window this one is a dialog for, when the client set one
+        /// before drawing (`xdg_toplevel.set_parent`). Here and not in a
+        /// [`HostMessage::AppTransientFor`] after this message: a chrome hears
+        /// each message on its own, and would place the dialog before it
+        /// heard of the parent.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        transient_for: Option<String>,
+        /// The window was open before the chrome said `hello`: the chrome
+        /// hears of it again, as a page that started again does, and not of
+        /// a window that opened. A shell that focuses new windows leaves it
+        /// alone.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        already_open: bool,
     },
 
     /// Each browser window's identifier on `ext-foreign-toplevel-list-v1`, by
@@ -1078,8 +1111,8 @@ pub enum HostMessage {
     /// The window a toplevel is a dialog for (`xdg_toplevel.set_parent`), or
     /// `None` for none, sent whenever it changes.
     ///
-    /// Sent right after [`HostMessage::AppAppeared`] when set before the first
-    /// frame. When the parent closes, its children take its own parent, as
+    /// One set before the first frame comes in [`HostMessage::AppAppeared`]
+    /// instead. When the parent closes, its children take its own parent, as
     /// xdg-shell says.
     AppTransientFor {
         app_id: String,
@@ -1265,6 +1298,24 @@ pub enum HostMessage {
     /// Read by the browser process and never forwarded to the page. Sent on
     /// every change. See `docs/architecture/TEXT-INPUT.md`.
     InputMethod { composing: bool },
+
+    /// The keys a screen reader hears and takes: every one it hears is sent
+    /// back as [`ChromeMessage::ScreenReaderKey`], and one it takes reaches no
+    /// window and no shortcut. Read by the browser process and never forwarded
+    /// to the page. Sent on every change, and empty while there is no reader,
+    /// the config's `accessibility.screen_reader_keys` is off, or the desk is
+    /// locked.
+    ScreenReaderGrabs {
+        /// Hears every key.
+        watched: bool,
+        /// Takes every key.
+        grabbed: bool,
+        /// XKB keysyms. Each is taken, and so is every key pressed while one
+        /// is held.
+        modifiers: Vec<u32>,
+        /// An XKB keysym, and the exact XKB modifier mask it is taken with.
+        keystrokes: Vec<[u32; 2]>,
+    },
 
     /// What the input method did to the browser's focused field, applied
     /// together: delete around the cursor, then commit, then show the preedit
@@ -2282,6 +2333,54 @@ pub enum EmulatedInput {
     Hold { window: String },
 }
 
+/// One event of a [`SystemRequest::ScreenPointerInput`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum PointerInput {
+    /// Move the pointer by `dx`, `dy` logical pixels. The desk applies no
+    /// acceleration: the page sends the motion it wants.
+    Move { dx: Delta, dy: Delta },
+    Button {
+        button: PointerButton,
+        pressed: bool,
+    },
+    /// Smooth scrolling, in logical pixels; positive is down and right.
+    Scroll { dx: Delta, dy: Delta },
+}
+
+/// A distance in logical pixels. Always finite: a message with any other
+/// distance does not parse.
+#[derive(Debug, Clone, Copy, PartialEq, PartialOrd, Serialize, Deserialize, JsonSchema)]
+#[serde(try_from = "f64", into = "f64")]
+pub struct Delta(f64);
+
+impl Delta {
+    pub fn get(self) -> f64 {
+        self.0
+    }
+}
+
+// Sound: a `Delta` is never NaN.
+impl Eq for Delta {}
+
+impl TryFrom<f64> for Delta {
+    type Error = String;
+
+    fn try_from(delta: f64) -> Result<Self, Self::Error> {
+        if delta.is_finite() {
+            Ok(Delta(delta))
+        } else {
+            Err(format!("a distance must be finite, not {delta}"))
+        }
+    }
+}
+
+impl From<Delta> for f64 {
+    fn from(delta: Delta) -> f64 {
+        delta.0
+    }
+}
+
 /// A pointer button.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -2289,6 +2388,10 @@ pub enum PointerButton {
     Left,
     Right,
     Middle,
+    /// The side button a browser goes back with.
+    Back,
+    /// The side button a browser goes forward with.
+    Forward,
 }
 
 /// A rectangle of the desktop, in logical pixels.
@@ -2646,8 +2749,8 @@ pub enum PortalAnswer {
     ///
     /// A `silent` cast carries no sound, whatever its sources play: a shell
     /// sends the picture of a desk whose sound plays elsewhere, such as on a
-    /// room's speaker beside the TV. The shell's own recording is never
-    /// silent.
+    /// room's speaker beside the TV. The shell's own recording still has its
+    /// microphone then.
     ScreenCast {
         sources: Vec<CastPick>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2929,6 +3032,12 @@ pub enum SystemRequest {
     /// `argv[0]` is looked up on the compositor's `PATH`; there is no shell.
     /// `cwd` defaults to the home and `env` adds to the compositor's
     /// environment. Without `stdin` the program reads `/dev/null`.
+    ///
+    /// With `terminal`, the program runs on a new pseudo-terminal of that
+    /// size, as its controlling terminal: it reads and writes the terminal,
+    /// `stdin` or not, and all it writes is [`Stream::Stdout`].
+    /// [`SystemRequest::ResizeTerminal`] changes the size. The program's exit
+    /// ends the call even while a process it left behind holds the terminal.
     Spawn {
         argv: Vec<String>,
         #[serde(default)]
@@ -2937,11 +3046,18 @@ pub enum SystemRequest {
         env: BTreeMap<String, String>,
         #[serde(default)]
         stdin: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        terminal: Option<TerminalSize>,
     },
-    /// Write to the standard input of the process with this id.
+    /// Write to the standard input of the process with this id: its terminal,
+    /// when it has one.
     Stdin { data: String },
-    /// Close the standard input of the process with this id.
+    /// Close the standard input of the process with this id. A process on a
+    /// terminal keeps it, and only stops hearing writes.
     CloseStdin,
+    /// Set the size of the terminal of the process with this id. Its
+    /// foreground process group gets `SIGWINCH`.
+    ResizeTerminal { size: TerminalSize },
     /// Signal the process with this id.
     Kill { signal: Signal },
     /// Call a D-Bus method. Answered with [`SystemReply::Returned`], or
@@ -2959,7 +3075,8 @@ pub enum SystemRequest {
         signature: String,
         body: String,
     },
-    /// Report the signals matching every field given. Answered with
+    /// Report the signals matching every field given, those sent to the
+    /// caller of a [`SystemRequest::DbusCall`] alone included. Answered with
     /// [`SystemReply::Started`], then a [`SystemEvent::Signal`] per signal.
     /// [`SystemRequest::Unwatch`] ends it.
     DbusMatch {
@@ -3156,6 +3273,17 @@ pub enum SystemRequest {
         #[serde(default)]
         scale: Scale,
     },
+    /// Lend the page the user's pointer, as a touchpad it draws does: each
+    /// [`SystemRequest::ScreenPointerInput`] with this id moves it, presses
+    /// its buttons or scrolls, as one more pointing device would. Answered
+    /// with [`SystemReply::Started`]. [`SystemRequest::Unwatch`] ends it, as
+    /// does the page going away, and the pointer lets go of every button it
+    /// held. Refused while the desktop is locked. See
+    /// `docs/architecture/SCREEN-POINTER.md`.
+    ScreenPointer,
+    /// Send `input` through the pointer this id lent, in order. No reply.
+    /// Dropped while the desktop is locked.
+    ScreenPointerInput { input: Vec<PointerInput> },
     /// Let the agent `agent` see and use the desk, as the user allows in a
     /// [`PortalKind::Agent`] dialog. Answered with [`SystemReply::Agent`]
     /// once allowed, or [`SystemErrorKind::Canceled`] when the user cancels
@@ -3199,6 +3327,13 @@ pub enum SystemRequest {
     /// [`SystemReply::Started`], then a [`SystemEvent::IdleHolds`] at once and
     /// on each change. [`SystemRequest::Unwatch`] ends it. See `docs/IDLE.md`.
     IdleHolds,
+    /// Report whether every monitor sleeps on demand, after
+    /// [`SystemRequest::SleepDisplays`]. Answered with
+    /// [`SystemReply::Started`], then a [`SystemEvent::DisplaysAsleep`] at
+    /// once and on each change: input past the first second or
+    /// [`SystemRequest::WakeDisplays`] lights them. [`SystemRequest::Unwatch`]
+    /// ends it. See `docs/IDLE.md#sleeping-on-demand`.
+    DisplaysAsleep,
     /// Switch every keyboard to `keymap`, one of `input.keyboard`'s keymaps.
     /// Answered with [`SystemReply::Set`], or [`SystemErrorKind::NotFound`]
     /// for a name the config does not have. Lasts until the desktop restarts.
@@ -3383,6 +3518,13 @@ pub enum Signal {
     Usr2,
 }
 
+/// A terminal's size in character cells, for [`SystemRequest::Spawn`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct TerminalSize {
+    pub cols: u16,
+    pub rows: u16,
+}
+
 /// The answer to a [`SystemRequest`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -3509,6 +3651,11 @@ pub struct InstalledApp {
     pub no_display: bool,
     /// The argv that starts it, in the desk's terminal for a `terminal` one.
     pub command: Vec<String>,
+    /// The `domicile://` origin of the app module it runs, the origin its
+    /// permissions are granted to. None for any other app. See
+    /// `docs/architecture/APP-MODULES.md`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<String>,
 }
 
 /// An application as its desktop entry names and draws it.
@@ -3638,6 +3785,9 @@ pub enum SystemEvent {
     /// window's app id for a Wayland inhibitor, the application for a portal
     /// one, for the shell to name. Empty when nothing does.
     IdleHolds { holders: Vec<String> },
+    /// Whether every monitor sleeps on demand. Idle blanking is
+    /// [`HostMessage::Idle`].
+    DisplaysAsleep { asleep: bool },
     /// The editor an on-screen keyboard types into: its purpose, hints,
     /// surrounding text and cursor, or `enabled: false` when none has focus.
     KeyboardField { field: TextField },

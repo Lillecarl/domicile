@@ -1,0 +1,47 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: domicile CI <ci@domicile.invalid>
+Date: Thu, 31 Dec 2026 00:00:00 +0000
+Subject: [PATCH] domicile: a display that flips again ends the crash timer
+
+A commit that the kernel refuses starts a 15 s timer that ends the GPU
+process, and only a modeset stopped it. On ChromeOS a modeset follows. Here
+a desktop drawn on the CPU turns with none: a frame drawn as the display
+turned can still have the old shape, the kernel refuses it, and the frames
+after it are fine. The GPU process ended itself 15 s later all the same, and
+the screen went dark until it was back.
+
+A flip that the kernel takes stops the timer now. A display that takes no
+flip still ends the process.
+---
+ ui/ozone/platform/drm/gpu/page_flip_watchdog.cc | 7 +++++++
+ ui/ozone/platform/drm/gpu/page_flip_watchdog.h  | 1 +
+ 2 files changed, 8 insertions(+)
+
+diff --git a/ui/ozone/platform/drm/gpu/page_flip_watchdog.cc b/ui/ozone/platform/drm/gpu/page_flip_watchdog.cc
+--- a/ui/ozone/platform/drm/gpu/page_flip_watchdog.cc
++++ b/ui/ozone/platform/drm/gpu/page_flip_watchdog.cc
+@@ -36,6 +36,13 @@
+ 
+ void PageFlipWatchdog::OnSuccessfulPageFlip() {
+   page_flip_status_tracker_.SaveToBuffer(true);
++  // DOMICILE: a flip the kernel took says that the display works again.
++  if (crash_gpu_timer_.IsRunning()) {
++    crash_gpu_timer_.Stop();
++    failed_page_flip_counter_ = 0;
++    LOG(WARNING) << "domicile: the display flips again after a refused page "
++                    "flip; the GPU process lives on";
++  }
+ }
+ 
+ void PageFlipWatchdog::CrashOnFailedPlaneAssignment() {
+diff --git a/ui/ozone/platform/drm/gpu/page_flip_watchdog.h b/ui/ozone/platform/drm/gpu/page_flip_watchdog.h
+--- a/ui/ozone/platform/drm/gpu/page_flip_watchdog.h
++++ b/ui/ozone/platform/drm/gpu/page_flip_watchdog.h
+@@ -72,6 +72,7 @@
+   // Notify the watchdog that a successful page flip submission has happened.
+   // Ratio of successful and unsuccessful flips are used to determine whether to
+   // start the crash timer in |MaybeArmForFailedPlaneAssignment|.
++  // DOMICILE: also stops the crash timer of an earlier failed commit.
+   void OnSuccessfulPageFlip();
+ 
+   // Called when OzoneDRM can't assign planes for a frame. This may start the

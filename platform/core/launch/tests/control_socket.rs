@@ -70,6 +70,14 @@ fn a_socket_a_dead_desktop_left_behind_is_not_found() {
 }
 
 #[test]
+fn a_desktop_too_busy_to_answer_is_still_found() {
+    // The kernel takes the connection for the desktop, which reads it later.
+    let (scratch, path) = scratch();
+    let _busy = UnixListener::bind(&path).expect("a desktop that does not get to its socket");
+    assert_eq!(advertised(None, scratch.path().to_str()), Ok(path));
+}
+
+#[test]
 fn a_client_outside_every_desktop_is_told_so_rather_than_guessed_for() {
     let (scratch, path) = scratch();
     drop(UnixListener::bind(&path).expect("a desktop that is no longer running"));

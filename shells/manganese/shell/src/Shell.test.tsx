@@ -459,6 +459,7 @@ const EDITOR: InstalledApp = {
   mimeTypes: ["text/plain"],
   name: "Editor",
   noDisplay: false,
+  origin: undefined,
   preview: undefined,
   terminal: false,
   windowClass: undefined,

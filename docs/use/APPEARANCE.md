@@ -112,7 +112,8 @@ each mode, and `cursor_hide_after_ms`:
     "cursor_hide_after_ms": 3000,
     "cursor_hide_when_typing": true,
     "font_name": "Inter 11",
-    "monospace_font_name": "Iosevka 12"
+    "monospace_font_name": "Iosevka 12",
+    "text_scale_percent": 125
   }
 }
 ```
@@ -120,7 +121,7 @@ each mode, and `cursor_hide_after_ms`:
 - A cursor theme can be one name, or one per theme as above.
 - Install icon and cursor themes the usual way, so they are under an `icons`
   folder, such as `~/.local/share/icons`.
-- Fonts apply to apps that follow the system's font.
+- Fonts and the text size apply to apps that follow the system's.
 - `cursor_hide_after_ms` hides the pointer after that long without moving it,
   and `cursor_hide_when_typing: true` hides it while you type. Moving it shows
   it again.

@@ -75,6 +75,7 @@ fn what_the_desktop_starts_keeps_the_limit_the_desktop_was_started_with() {
                 cwd: None,
                 env: Default::default(),
                 stdin: false,
+                terminal: None,
             },
         })
         .expect("the chrome socket takes a system call");

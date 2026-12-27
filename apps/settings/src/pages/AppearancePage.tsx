@@ -41,6 +41,22 @@ const FONTS = [
   },
 ] as const;
 
+const TEXT_SIZES = [
+  { label: "Each app's own", value: "" },
+  ...[85, 100, 115, 130, 150, 175, 200].map((percent) => ({
+    label: `${percent.toString()}%`,
+    value: percent.toString(),
+  })),
+];
+
+/** The sizes offered, with a size the config file sets to another number. */
+const textSizesWith = (percent: number | undefined) => {
+  const own = percent?.toString() ?? "";
+  return TEXT_SIZES.some(({ value }) => value === own)
+    ? TEXT_SIZES
+    : [...TEXT_SIZES, { label: `${own}%`, value: own }];
+};
+
 type Props = OptionsPageProps & {
   host: SettingsHost;
   report: Report;
@@ -168,6 +184,30 @@ export const AppearancePage = ({
             />
           </SettingRow>
         ))}
+        <SettingRow
+          hint="How large apps that follow it draw text."
+          path={["theme", "text_scale_percent"]}
+          title="Text size"
+        >
+          <Select
+            aria-label="Text size"
+            disabled={disabled}
+            onValueChange={(chosen) => {
+              // Base UI passes null when the list drops the config's own
+              // size, which nobody chose.
+              if (chosen !== null) {
+                set(
+                  ["theme", "text_scale_percent"],
+                  chosen === "" ? undefined : Number(chosen),
+                );
+              }
+            }}
+            options={textSizesWith(theme.text_scale_percent)}
+            size="sm"
+            value={theme.text_scale_percent?.toString() ?? ""}
+            width={36}
+          />
+        </SettingRow>
       </RowGroup>
       <RowGroup>
         <SwitchRow

@@ -23,6 +23,9 @@ class KeyboardLayoutEngine;
 //
 // - The pointer starts at the desk's origin. Buttons held turn a move into a
 //   drag, and every event carries the buttons and modifiers held.
+// - A motion moves the pointer from wherever it is. Nothing holds it on the
+//   desk: the platform knows no monitors, and a point the compositor sends
+//   is already on one.
 // - A key is looked up in `layout`, which the compositor's keymap sets, so
 //   the desk types what its keyboard config says.
 // - One wheel detent is 15 pixels, as the compositor scrolls a window by.

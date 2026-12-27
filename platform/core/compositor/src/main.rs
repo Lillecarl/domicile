@@ -165,6 +165,7 @@ mod relative_pointer;
 mod restatement;
 mod scale;
 mod screen_keyboard;
+mod screen_reader_keys;
 mod screen_saver;
 mod screencopy;
 mod screens;
@@ -589,6 +590,8 @@ struct DomicileCompositor {
     /// Idle blanking, the screens' sleep and what holds the desktop awake. See
     /// [`crate::blanking`].
     blanking: blanking::Idling,
+    /// A screen reader's keys, while `accessibility.screen_reader_keys` is set.
+    screen_reader_keys: crate::screen_reader_keys::ScreenReaderKeys,
     /// `domicile mcp --relay`, while `agents.web` is set.
     web_agents: crate::web_agents::WebAgents,
     /// Sends reloads to the file index thread. `None` without a home to index.
@@ -1181,6 +1184,12 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     hub.portals.when_agents_are_in(move |any| {
         using.send_request(ClientRequest::AgentsAreIn { any });
     });
+    // A screen reader's keys, which the engine reads. Served once the state is
+    // whole, and only if the config says so.
+    let telling = Arc::clone(&hub);
+    let screen_reader_keys = screen_reader_keys::ScreenReaderKeys::new(in_a_window, move |grabs| {
+        telling.broadcast(grabs)
+    });
     // Browsers' screen wake locks, to the same clock.
     let waking = Arc::clone(&hub);
     screen_saver::serve(in_a_window, move |by, change| {
@@ -1520,6 +1529,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             // Armed when a page watches.
             watch_clock: None,
         },
+        screen_reader_keys,
         web_agents: crate::web_agents::WebAgents::new({
             let display = socket_name.clone();
             std::sync::Arc::new(move || {
@@ -1859,6 +1869,9 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             launched.startup_ran();
         }
     }
+    data.state
+        .screen_reader_keys
+        .set(config.accessibility.screen_reader_keys);
     data.state.web_agents.set(config.agents.web);
     data.state
         .hub

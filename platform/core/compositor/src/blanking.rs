@@ -262,6 +262,7 @@ impl DomicileCompositor {
     pub fn state_the_connectors(&mut self) {
         // Every blanking edge passes here.
         self.hold_frames_in_the_dark();
+        self.tell_the_shells_whether_the_displays_sleep();
         self.tell_the_portal_about_the_screensaver();
         self.hub.host.lock().unwrap().desktop.describe_darkness(
             self.every_screen_is_dark(),
@@ -312,6 +313,18 @@ impl DomicileCompositor {
             self.start_trickling();
         }
         self.beat_if_cast_held();
+    }
+
+    /// Tell the shells whether every monitor sleeps on demand, when that
+    /// changes. See `domicile_host::displays_asleep`.
+    fn tell_the_shells_whether_the_displays_sleep(&mut self) {
+        let asleep = self
+            .blanking
+            .display_sleep
+            .sleeps_every(in_use(&self.engine_displays, self.screens.scanout()));
+        if let Some(telling) = self.hub.displays_asleep.set(asleep) {
+            self.hub.outbound.telling(telling);
+        }
     }
 
     /// Whether this desktop's screens are off because nobody is here.

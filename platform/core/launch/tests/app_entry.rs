@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use domicile_launch::app_entry::{app_entry, at_a_kept_address, AppEntry};
+use domicile_launch::app_entry::{app_entry, at_a_kept_address, kept_at, AppEntry};
 
 #[test]
 fn an_entry_is_served_from_its_own_directory() {
@@ -69,4 +69,26 @@ fn an_own_app_keeps_its_root_when_an_update_moves_it() {
         std::fs::read_to_string(new.root.join(&new.module)).unwrap(),
         "1.4.1"
     );
+}
+
+/// A named module keeps one root across updates: the link moves, the root
+/// the engine names its origin after does not.
+#[test]
+fn a_named_entry_keeps_its_root_when_the_module_moves() {
+    let dir = tempfile::tempdir().unwrap();
+    for version in ["v1", "v2"] {
+        std::fs::create_dir(dir.path().join(version)).unwrap();
+        std::fs::write(dir.path().join(version).join("camera.js"), "").unwrap();
+    }
+    let root = domicile_host::app_origins::named_root(dir.path(), "camera").unwrap();
+
+    for version in ["v1", "v2"] {
+        let entry = app_entry(&dir.path().join(version).join("camera.js"), dir.path()).unwrap();
+        let kept = kept_at(entry, &root).unwrap();
+        assert_eq!(kept.root, root);
+        assert_eq!(
+            std::fs::read_link(&root).unwrap(),
+            dir.path().canonicalize().unwrap().join(version)
+        );
+    }
 }

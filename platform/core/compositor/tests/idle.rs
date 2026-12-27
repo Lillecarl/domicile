@@ -185,6 +185,7 @@ fn a_desk_that_blanks_without_a_lock_timeout_stays_unlocked() {
                 cwd: None,
                 env: Default::default(),
                 stdin: false,
+                terminal: None,
             },
         })
         .expect("the chrome socket takes a system call");
@@ -680,6 +681,81 @@ fn a_portal_frontend_that_goes_lets_go_of_what_it_held() {
     chrome
         .wait_for(held_by(&[]))
         .expect("the page hears nothing holds once the frontend is gone");
+}
+
+/// A page hears the screens sleep on demand, and wake on a key once the first
+/// second is over or on a wake, so a lock screen knows when they light.
+#[test]
+fn a_page_hears_the_displays_sleep_and_a_key_or_a_wake_light_them() {
+    let compositor = Compositor::started_with(NOBODY_MENTIONED_IDLE);
+    let mut chrome = compositor.chrome();
+    let call = |chrome: &mut test_chrome::Chrome, id, request| {
+        chrome
+            .say(&ChromeMessage::SystemRequest { id, request })
+            .expect("the chrome socket takes a system call");
+    };
+    call(&mut chrome, 1, SystemRequest::DisplaysAsleep);
+    chrome
+        .wait_for(displays_asleep(1, false))
+        .expect("the page hears the displays are lit");
+
+    call(
+        &mut chrome,
+        2,
+        SystemRequest::SleepDisplays { display: None },
+    );
+    chrome
+        .wait_for(displays_asleep(1, true))
+        .expect("the page hears the displays sleep");
+    call(&mut chrome, 3, SystemRequest::DisplaysAsleep);
+    chrome
+        .wait_for(displays_asleep(3, true))
+        .expect("a page that starts listening while they sleep hears so at once");
+
+    // Past the compositor's `display_sleep::GRACE` of one second, counted
+    // from the sleep, which came before the page heard it.
+    std::thread::sleep(Duration::from_millis(1500));
+    chrome
+        .say(&ChromeMessage::Key {
+            app_id: "nothing".into(),
+            keycode: 30,
+            pressed: true,
+            modifiers: None,
+        })
+        .expect("the chrome socket takes a key");
+    chrome
+        .wait_for(displays_asleep(1, false))
+        .expect("the page hears the key light the displays");
+
+    call(
+        &mut chrome,
+        4,
+        SystemRequest::SleepDisplays { display: None },
+    );
+    chrome
+        .wait_for(displays_asleep(1, true))
+        .expect("the page hears the displays sleep again");
+    call(
+        &mut chrome,
+        5,
+        SystemRequest::WakeDisplays { display: None },
+    );
+    chrome
+        .wait_for(displays_asleep(1, false))
+        .expect("the page hears a wake light the displays within the first second");
+}
+
+/// Whether `message` tells watch `id` the displays are `asleep`.
+fn displays_asleep(id: u32, asleep: bool) -> impl Fn(&HostMessage) -> bool {
+    move |message| {
+        matches!(
+            message,
+            HostMessage::SystemEvent {
+                id: heard,
+                event: SystemEvent::DisplaysAsleep { asleep: heard_asleep },
+            } if *heard == id && *heard_asleep == asleep
+        )
+    }
 }
 
 /// Listens for what holds the desktop awake, under id 1, and hears that

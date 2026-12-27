@@ -26,6 +26,11 @@ export const SETTINGS: readonly Setting[] = [
   },
   {
     page: PageId.Appearance,
+    title: "Text size",
+    words: "font bigger larger smaller accessibility",
+  },
+  {
+    page: PageId.Appearance,
     title: "Reduce motion",
     words: "animation accessibility",
   },

@@ -628,6 +628,18 @@ in {
             };
           };
 
+          # Applied on reload; the reader itself must start again after it.
+          accessibility.screen_reader_keys = lib.mkOption {
+            description = ''
+              Whether a screen reader, such as Orca, hears every key and takes
+              those of its own commands, such as Insert+T. It hears passwords
+              too, though nothing while the desktop is locked, and so could
+              another program that poses as the reader while none runs.
+            '';
+            type = lib.types.bool;
+            default = false;
+          };
+
           # Agents on the web, such as claude.ai, reach the desk through
           # Domicile's relay while this is set: the compositor runs
           # `domicile mcp --relay`. Applied on reload.
@@ -803,6 +815,13 @@ in {
             type = lib.types.nullOr lib.types.str;
             default = null;
             example = "Iosevka 12";
+          };
+
+          theme.text_scale_percent = lib.mkOption {
+            description = "How large applications draw text, in percent of its own size, through the settings portal. `null`, the default, leaves each application its own.";
+            type = lib.types.nullOr (lib.types.ints.between 50 300);
+            default = null;
+            example = 125;
           };
 
           theme.force_dark = lib.mkOption {

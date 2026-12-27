@@ -468,6 +468,8 @@ pub fn refused(asked: Asked) -> Option<Refusal> {
             // so the lock page's field can still be typed in.
             | ClientRequest::TextInput { .. }
             | ClientRequest::KeyForInputMethod { .. }
+            // `screen_reader_keys` drops it: a reader hears nothing typed here.
+            | ClientRequest::ScreenReaderKey { .. }
             // The same: the on-screen keyboard's text is dropped while locked.
             | ClientRequest::ClaimScreenKeyboard { .. }
             | ClientRequest::TypeOnScreen { .. }

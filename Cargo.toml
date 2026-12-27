@@ -144,6 +144,8 @@ png = "0.18"
 base64 = "0.23"
 # File URIs, `mailto:` links and OAuth queries (see `domicile_host::uri`).
 percent-encoding = "2.3"
+# App origins, as the engine names them (see `domicile_host::app_origins`).
+sha2 = "0.10"
 # The config's JSON Schema, from which the SDK's config types are generated.
 schemars = "1"
 # Parses JavaScript shells to find their imports (see

@@ -57,6 +57,7 @@
 #include "services/network/public/mojom/url_loader.mojom.h"
 #include "services/network/public/mojom/url_loader_factory.mojom.h"
 #include "services/network/public/mojom/url_response_head.mojom.h"
+#include "third_party/blink/public/common/web_preferences/web_preferences.h"
 #include "url/url_constants.h"
 
 namespace domicile {
@@ -616,14 +617,18 @@ void AddElectronSubresourceLoaderFactories(
     int render_process_id,
     int render_frame_id,
     content::ContentBrowserClient::NonNetworkURLLoaderFactoryMap* factories) {
-  base::WeakPtr<ElectronSession> session =
-      SessionOf(content::WebContents::FromRenderFrameHost(
-          content::RenderFrameHost::FromID(render_process_id,
-                                           render_frame_id)));
+  content::WebContents* contents = content::WebContents::FromRenderFrameHost(
+      content::RenderFrameHost::FromID(render_process_id, render_frame_id));
+  base::WeakPtr<ElectronSession> session = SessionOf(contents);
   if (!session) {
     return;
   }
-  for (const std::string& scheme : session->LocalSchemes()) {
+  // Content gives a file: loader only to a document of file: origin. Without
+  // webSecurity any document loads files, as in Electron.
+  const bool reads_files =
+      factories->contains(url::kFileScheme) ||
+      !contents->GetOrCreateWebPreferences().web_security_enabled;
+  for (const std::string& scheme : session->LocalSchemes(reads_files)) {
     // Replaces content's file: loader, which reads any file.
     (*factories)[scheme] = MakeFactory(session);
   }

@@ -60,11 +60,13 @@ bool ElectronSession::Handles(std::string_view scheme) const {
   return schemes_.contains(std::string(scheme));
 }
 
-std::vector<std::string> ElectronSession::LocalSchemes() const {
+std::vector<std::string> ElectronSession::LocalSchemes(bool reads_files) const {
   std::vector<std::string> local;
-  std::ranges::copy_if(
-      schemes_, std::back_inserter(local),
-      [](const std::string& scheme) { return !IsNetworkScheme(scheme); });
+  std::ranges::copy_if(schemes_, std::back_inserter(local),
+                       [&](const std::string& scheme) {
+                         return !IsNetworkScheme(scheme) &&
+                                (reads_files || scheme != url::kFileScheme);
+                       });
   return local;
 }
 

@@ -226,8 +226,9 @@ class ElectronSession {
   // Whether the app handles `scheme`'s requests in this session.
   bool Handles(std::string_view scheme) const;
   // The schemes it handles that the network does not: file: and the app's
-  // own, which a document needs a loader for before it asks.
-  std::vector<std::string> LocalSchemes() const;
+  // own, which a document needs a loader for before it asks. file: only for a
+  // document that `reads_files`.
+  std::vector<std::string> LocalSchemes(bool reads_files) const;
   // Asks the app's handler for `fetch`, a request in a scheme it handles.
   // Returns the request's number.
   int Fetch(ElectronFetch fetch, std::unique_ptr<ElectronResponder> responder);

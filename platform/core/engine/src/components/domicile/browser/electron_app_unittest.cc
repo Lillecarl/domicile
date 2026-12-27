@@ -1655,9 +1655,23 @@ TEST_F(ElectronAppTest, ASessionHandlesWhatTheAppHandlesThere) {
   EXPECT_TRUE(own.Handles("file"));
   EXPECT_FALSE(own.Handles("app"));
   EXPECT_FALSE(own.Handles("http"));
-  EXPECT_EQ(own.LocalSchemes(), std::vector<std::string>{"file"});
+  EXPECT_EQ(own.LocalSchemes(/*reads_files=*/true),
+            std::vector<std::string>{"file"});
   EXPECT_FALSE(other.Handles("https"));
-  EXPECT_TRUE(other.LocalSchemes().empty());
+  EXPECT_TRUE(other.LocalSchemes(/*reads_files=*/true).empty());
+}
+
+TEST_F(ElectronAppTest, OnlyADocumentThatReadsFilesLoadsThem) {
+  Hello();
+  app_->Take(kOpenOwn);
+  app_->Take(R"({"type":"handle_protocol","session":"","scheme":"file"})");
+  app_->Take(R"({"type":"handle_protocol","session":"","scheme":"app"})");
+
+  const ElectronSession& session = *desk_.sessions.at("10");
+  EXPECT_THAT(session.LocalSchemes(/*reads_files=*/true),
+              testing::UnorderedElementsAre("app", "file"));
+  EXPECT_THAT(session.LocalSchemes(/*reads_files=*/false),
+              testing::ElementsAre("app"));
 }
 
 TEST_F(ElectronAppTest, AFetchIsAnsweredByTheAppsResponse) {

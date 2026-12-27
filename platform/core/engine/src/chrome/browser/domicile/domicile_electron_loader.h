@@ -38,7 +38,8 @@ ElectronNavigationLoaderFactory(const std::string& scheme,
 // Adds loaders for the schemes, besides http and https, that the session of
 // frame `render_frame_id`'s page handles. Its file: loader replaces
 // content's, which reads any file: the app decides what file: serves, as
-// in Electron.
+// in Electron. Only a document of file: origin, or any in a page without
+// webSecurity, gets it.
 void AddElectronSubresourceLoaderFactories(
     int render_process_id,
     int render_frame_id,

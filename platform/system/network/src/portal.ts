@@ -57,11 +57,12 @@ export const checkPortal = async (domicile: {
 /**
  * The sign-in address in curl's `<status> <redirect>`, or `None` for `204` and
  * for an error, such as a filter's `403`, which offers no sign-in. `511` is
- * the error that asks for one.
+ * the error that asks for one. The network picks the redirect, so one to
+ * anything but a web page, such as a `file:`, is not followed.
  */
 const signInOf = (written: string): Option<string> => {
   const [status = "", redirect = ""] = written.split(" ");
   return status === "511" || (/^[23]/.test(status) && status !== "204")
-    ? Some(redirect === "" ? PORTAL_PROBE : redirect)
+    ? Some(/^https?:\/\//i.test(redirect) ? redirect : PORTAL_PROBE)
     : None();
 };

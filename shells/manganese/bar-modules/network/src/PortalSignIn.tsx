@@ -14,7 +14,9 @@ type Props = {
 
 /**
  * A captive portal's sign-in page, in a dialog over the desk. The desk closes
- * it once the portal lets it through.
+ * it once the portal lets it through. The page is private, in storage of its
+ * own: the network can answer as any `http:` site, so it must not get the
+ * cookies of the user's profile or private windows.
  */
 export const PortalSignIn = ({ onDismiss, screen, url }: Props) => (
   <ModalDialog
@@ -28,7 +30,12 @@ export const PortalSignIn = ({ onDismiss, screen, url }: Props) => (
     size="xl"
     title="Sign in to the network"
   >
-    <webview className={viewStyles} src={url} />
+    <webview
+      className={viewStyles}
+      partition="network-sign-in"
+      private=""
+      src={url}
+    />
   </ModalDialog>
 );
 

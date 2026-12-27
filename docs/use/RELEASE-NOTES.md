@@ -237,6 +237,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - Wi-Fi sign-in pages, as at a hotel, open even on slow networks.
 - The Wi-Fi sign-in page opens when you rejoin a network while the desktop is locked, with NetworkManager.
 - A network that blocks the sign-in check, as some offices' do, no longer opens a sign-in page each time you join it.
+- The Wi-Fi sign-in page opens privately, without your browser's cookies. A network that remembered your sign-in may ask again.
 - A web app or extension window asks before a site uses your camera, microphone or location, instead of leaving the page waiting forever.
 - Sites that notify often, such as Google Messages, keep their permission to show notifications.
 - Agents can press a page's buttons and checkboxes with Space.

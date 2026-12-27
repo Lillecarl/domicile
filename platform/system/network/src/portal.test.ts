@@ -47,6 +47,22 @@ describe("checkPortal", () => {
     ).toStrictEqual(Ok(Some("http://10.0.0.1/login?orig=gstatic")));
   });
 
+  it.each([
+    "file:///etc/passwd",
+    "chrome://settings/",
+    "javascript:alert(1)",
+    "data:text/html,hi",
+    "nonsense",
+  ])(
+    "signs in at the probe when a portal redirects to %s",
+    async (redirect) => {
+      // The network picks the redirect, and only a web page signs in to one.
+      expect(
+        await checkPortal({ processes: curl(0, `302 ${redirect}`) }),
+      ).toStrictEqual(Ok(Some(PORTAL_PROBE)));
+    },
+  );
+
   it("signs in at the probe when a portal answers it with a page", async () => {
     expect(await checkPortal({ processes: curl(0, "200 ") })).toStrictEqual(
       Ok(Some(PORTAL_PROBE)),

@@ -21,6 +21,20 @@ describe("PortalSignIn", () => {
     );
   });
 
+  it("keeps the page away from the user's cookies", () => {
+    render(
+      <PortalSignIn
+        onDismiss={() => undefined}
+        screen={undefined}
+        url="http://10.0.0.1/login"
+      />,
+    );
+    const view = screen.getByRole("dialog").querySelector("webview");
+    expect(view?.hasAttribute("private")).toBe(true);
+    // Apart from the user's private windows too.
+    expect(view?.getAttribute("partition")).toBe("network-sign-in");
+  });
+
   it("shows nothing without a page", () => {
     render(
       <PortalSignIn

@@ -905,7 +905,8 @@ const measureSpreads = (
   );
 };
 
-/** Groups runs by desktop and workload, in the order each first appears. */
+/** Groups runs by desktop and workload: desktops as they first appear,
+ * each one's workloads as apps are added (`workloadsOf`). */
 export const summarize = (runs: readonly Run[]): Row[] => {
   const baseline = alwaysOnBaseline(runs);
   return summarizeWith(runs, baseline);
@@ -2164,18 +2165,36 @@ const otherCpu = (load: Load): number =>
 /** The stretch from before a run's boot to its result. */
 const WHOLE_RUN = "the whole run";
 
+/** From how long a timed step is held to the windows' rate too. */
+const LONG_STEP_SECONDS = 10;
+
+/** Whether a stretch is held to the windows' always-on rate. */
+const atWindowsRate = (
+  night: Baseline,
+  stretch: string,
+  seconds: number,
+): boolean =>
+  stretch === "the window" ||
+  stretch === WHOLE_RUN ||
+  (seconds >= LONG_STEP_SECONDS && (night.cpu ?? 0) > (night.cpuSteps ?? 0));
+
 /** The night's usual always-on CPU for a stretch like this one. */
-const usualCpu = (night: Baseline, stretch: string): number | undefined => {
+const usualCpu = (
+  night: Baseline,
+  stretch: string,
+  seconds: number,
+): number | undefined => {
   if (stretch === "the window" || stretch === WHOLE_RUN) {
     return night.cpu;
   }
-  // A step at the services' steady rate over the windows is no burst: the
-  // steps' median runs lower (most are launches of a few seconds), and a
+  // A long step at the services' steady rate over the windows is no burst:
+  // the steps' median runs lower (most are launches of a few seconds), and a
   // 20 s step at the windows' rate passed it (the 12-25 1-run's key test:
   // 3.9-4.2 s in 19-21 s on four desktops, Domicile's 3.6 s just under).
-  return night.cpuSteps === undefined || night.cpu === undefined
-    ? night.cpuSteps
-    : Math.max(night.cpuSteps, night.cpu);
+  // A launch keeps the steps' own, tighter rate.
+  return atWindowsRate(night, stretch, seconds) && night.cpu !== undefined
+    ? night.cpu
+    : night.cpuSteps;
 };
 
 /** The fixed part of a stretch's allowances: smaller for a timed step
@@ -2247,12 +2266,13 @@ const otherLoad = (run: Run, night: Baseline): string[] =>
           (line) =>
             `run ${String(run.run)}, ${stretch}: a pool was busy (${line})`,
         ),
-        ...(usualCpu(night, stretch) !== undefined &&
+        ...(usualCpu(night, stretch, load.seconds) !== undefined &&
         load.alwaysOnCpuSeconds >
           otherFixed(stretch) +
-            ((usualCpu(night, stretch) ?? 0) + ALWAYS_ON_EXTRA) * load.seconds
+            ((usualCpu(night, stretch, load.seconds) ?? 0) + ALWAYS_ON_EXTRA) *
+              load.seconds
           ? [
-              `run ${String(run.run)}, ${stretch}: crux's always-on services used ${load.alwaysOnCpuSeconds.toFixed(2)} s of CPU in ${load.seconds.toFixed(1)} s, against ${((usualCpu(night, stretch) ?? 0) * 100).toFixed(1)}% of a core over the night's ${stretch === "the window" || stretch === WHOLE_RUN || (night.cpu ?? 0) > (night.cpuSteps ?? 0) ? "windows" : "timed steps"}`,
+              `run ${String(run.run)}, ${stretch}: crux's always-on services used ${load.alwaysOnCpuSeconds.toFixed(2)} s of CPU in ${load.seconds.toFixed(1)} s, against ${((usualCpu(night, stretch, load.seconds) ?? 0) * 100).toFixed(1)}% of a core over the night's ${atWindowsRate(night, stretch, load.seconds) ? "windows" : "timed steps"}`,
             ]
           : []),
         ...(

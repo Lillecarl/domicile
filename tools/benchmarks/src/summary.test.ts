@@ -1140,7 +1140,7 @@ describe("Electron host warnings", () => {
     expect(reasons).not.toContain("run 1, the window");
   });
 
-  test("holds a long timed step to the always-on services' rate over the windows, not only the steps'", () => {
+  test("holds a long timed step to the always-on services' rate over the windows, and a launch to the steps'", () => {
     // The services run at 18% of a core over each window; most steps are
     // short launches that see 13%; the key test is 20 s at 20%, its usual
     // rate, and one run's is a real burst at 60%.
@@ -1168,7 +1168,8 @@ describe("Electron host warnings", () => {
           otherLoad: {
             steps: {
               "launch browser": load(0.26, 2),
-              "launch slack": load(0.39, 3),
+              // Run 2's is over the steps' rate, under the windows'.
+              "launch slack": load(index === 1 ? 0.8 : 0.39, 3),
               "launch slack again": load(0.26, 2),
               "smoothness and keys": load(keys, 20),
             },
@@ -1179,6 +1180,9 @@ describe("Electron host warnings", () => {
       ),
     ).join("\n");
     expect(reasons).not.toContain("run 1, smoothness and keys");
+    expect(reasons).toContain(
+      "run 2, launch slack: crux's always-on services used 0.80 s of CPU in 3.0 s, against 13.0% of a core over the night's timed steps",
+    );
     expect(reasons).toContain(
       "run 3, smoothness and keys: crux's always-on services used 12.00 s of CPU in 20.0 s",
     );

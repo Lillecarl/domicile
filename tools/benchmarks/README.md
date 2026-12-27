@@ -255,8 +255,9 @@ Each run also takes measures once (`measures`, titled in `src/summary.ts`):
   VSCodium without the Electron they bundle (`lib.withoutElectron`) and no
   Chromium, since its engine is the browser and runs both apps: a Domicile
   user who installs `pkgs.slack` as it is gets Slack's Electron too.
-  The run also keeps its 60 biggest store paths (`storeTop`), each by
-  itself, to show what fills it; not a table.
+  The run also keeps its 60 biggest store paths (`storeTop`), to show
+  what fills it (a file hard-linked into two counts in the first); not a
+  table.
 - **Biggest programs**: the 12 holding the most memory (PSS), read once
   shortly after the window ends (after its last checks, about 15 to 30
   seconds on), before the end screenshot, each by its median over
@@ -550,7 +551,7 @@ still differs, and which way it leans:
   by the compositor too, and the browser's pages open in the running
   engine.
 - **Versions**, which way unmeasured: Domicile's engine is its own Chromium
-  fork, on a newer Chromium than nixpkgs' (on 2026-12-24, 162.0.8230.0, a
+  fork, on a newer Chromium than nixpkgs' (on 2026-12-26, 162.0.8242.0, a
   trunk build, against 159; see `platform/core/engine/CHROMIUM_VERSION`), and
   Slack and VSCodium run on it, while elsewhere they run on the Electron
   they bundle. The summary's Browsers column gives each app's Chromium, as
@@ -688,6 +689,10 @@ still differs, and which way it leans:
   keyboard itself, where elsewhere the compositor hands each key to the
   app, and the compositor's work after the frame callback, a hop the
   others pay, isn't in it. Both lean toward Domicile.
+- **No native window on Domicile**, leaning toward Domicile: every app here
+  runs in the engine, so Domicile's compositor never loads its graphics
+  driver (it loads it for the first native Wayland window), about 20-35 MiB
+  a desk with one native app, a terminal say, pays back.
 - **One network stack on Domicile**: Slack, the browser and the editor share
   the engine's network service there, its DNS cache, connection pools and
   HTTP/2 connection reuse; elsewhere each app has its own. That can lower

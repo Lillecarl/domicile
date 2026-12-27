@@ -80,7 +80,7 @@ blames "a page opened again" "1 1 1 1 1 0 1 1 1 1 1" "mark"
 blames "a tab that did not go back" "1 1 1 1 1 1 0 0 0 0 0" "tabs.move"
 blames "a shell not told it went back" "1 1 1 1 1 1 1 0 1 1 1" \
   "ListMovedBrowserWindow"
-blames "an emptied window left open" "1 1 1 1 1 1 1 1 0 1 1" "never closed"
+blames "an emptied window left open" "1 1 1 1 1 1 1 1 0 1 1" "windows.onRemoved"
 blames "a move into a popup window" "1 1 1 1 1 1 1 1 1 0 1" "control"
 blames "a capture left waiting" "1 1 1 1 1 1 1 1 1 1 0" \
   "CopyDomicileViewAfterRedraw"

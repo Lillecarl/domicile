@@ -168,6 +168,9 @@ sleep 1
 saw() { # $1 fixed string
   grep -qF -- "$1" "$ENGINE_LOG" 2>/dev/null && echo 1 || echo 0
 }
+once() { # $1 fixed string
+  [ "$(grep -cF -- "$1" "$ENGINE_LOG" 2>/dev/null)" = 1 ] && echo 1 || echo 0
+}
 both() { # $1 $2 readings
   [ "$1" = 1 ] && [ "$2" = 1 ] && echo 1 || echo 0
 }
@@ -182,7 +185,7 @@ SHOWN=0
 MOVED=0
 [ -n "$MADE" ] && [ "$MADE" != "$DESK" ] &&
   MOVED=$(saw "\"GUARD moved window=$MADE type=normal tabs=$TAB\"")
-HEARD=$(both "$(saw "\"GUARD heard created window=$MADE\"")" \
+HEARD=$(both "$(once "\"GUARD heard created window=$MADE\"")" \
   "$(both "$(saw "\"GUARD heard detached tab=$TAB window=$DESK\"")" \
     "$(saw "\"GUARD heard attached tab=$TAB window=$MADE\"")")")
 TOLD=$(saw "\"GUARD listed extension=$MADE\"")
@@ -191,7 +194,7 @@ BACK=$(saw "\"GUARD back window=$DESK\"")
 LAST="$(grep -F '"GUARD listed extension=' "$ENGINE_LOG" | tail -1)"
 UNTOLD=0
 [ "$TOLD" = 1 ] && [[ "$LAST" == *'extension=null"'* ]] && UNTOLD=1
-CLOSED=$(saw "\"GUARD heard removed window=$MADE\"")
+CLOSED=$(once "\"GUARD heard removed window=$MADE\"")
 REFUSED=$(both \
   "$(saw '"GUARD refused Tabs can only be moved to and from normal windows."')" \
   "$(saw "\"GUARD stayed window=$DESK\"")")
@@ -232,8 +235,9 @@ holding the tab: it was refused (a 'GUARD failed' line above has the error; \
 DeskOpensWindow, WhyTabStays), or DomicileWindowController::MoveTab"
   ;;
 "1 1 1 0 "*)
-  FAILURE="the tab moved and an event is missing: windows.onCreated \
-(OpenWindow), or tabs.onDetached and tabs.onAttached (MoveTab)"
+  FAILURE="the tab moved and an event is missing, or windows.onCreated came \
+twice: Chrome's WindowsEventRouter sends that one, and MoveTab sends \
+tabs.onDetached and tabs.onAttached"
   ;;
 "1 1 1 1 0 "*)
   FAILURE="the tab moved and the shell's list never had it in the \
@@ -252,8 +256,9 @@ DeskTabsMoveFunction"
 extension's window: ListMovedBrowserWindow"
   ;;
 "1 1 1 1 1 1 1 1 0 "*)
-  FAILURE="the extension's window was emptied and never closed: MoveTab \
-closes one, with windows.onRemoved"
+  FAILURE="the extension's window was emptied and windows.onRemoved did not \
+come once: MoveTab closes the window, and Chrome's WindowsEventRouter sends \
+the event"
   ;;
 "1 1 1 1 1 1 1 1 1 0 "*)
   FAILURE="the control failed: a move into a popup window was not refused in \

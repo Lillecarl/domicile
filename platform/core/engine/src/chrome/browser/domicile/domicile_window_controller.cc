@@ -113,9 +113,8 @@ content::WebContents* TabAtDispatch(content::BrowserContext* context,
   return nullptr;
 }
 
-// Sets the windows.onCreated/onRemoved filter as WindowsEventRouter's
-// WillDispatchWindowEvent does. WindowsEventRouter skips controllers with no
-// Browser, so the desk dispatches these events itself.
+// Sets a windows event's filter as WindowsEventRouter's WillDispatchWindowEvent
+// does.
 bool WillDispatchWindowEvent(
     const std::string& window_type,
     content::BrowserContext* context,
@@ -558,7 +557,6 @@ DomicileWindowController& DomicileWindowController::OpenWindow(
   VLOG(1) << "domicile: extension " << window.GetWindowTypeText() << " window "
           << window.GetWindowId() << " opens over window " << GetWindowId();
   opened_.emplace(window.GetWindowId(), std::move(made));
-  BroadcastWindowEvent(window, /*created=*/true);
   return window;
 }
 
@@ -587,7 +585,6 @@ void DomicileWindowController::CloseWindow(int window_id) {
     last_focused_normal_ = GetWindowId();
     NotifyActiveTabChanged();
   }
-  BroadcastWindowEvent(*window, /*created=*/false);
   // Tell windows.create callers that the tab will never arrive.
   while (!window->waiting_for_tab_.empty()) {
     base::OnceCallback<void(content::WebContents*)> gained =
@@ -805,30 +802,6 @@ void DomicileWindowController::NotifyActiveTabChanged() {
       }
     }
   }
-}
-
-void DomicileWindowController::BroadcastWindowEvent(
-    DomicileWindowController& window,
-    bool created) {
-  auto args = base::MakeRefCounted<extensions::EventArgs>();
-  // Unpopulated, as WindowsEventRouter sends it, so no per-listener
-  // scrubbing is needed.
-  if (created) {
-    args->data.Append(window.CreateWindowValueForExtension(
-        nullptr, kDontPopulateTabs,
-        extensions::mojom::ContextType::kUnspecified));
-  } else {
-    args->data.Append(window.GetWindowId());
-  }
-  auto event = std::make_unique<extensions::Event>(
-      created ? extensions::events::WINDOWS_ON_CREATED
-              : extensions::events::WINDOWS_ON_REMOVED,
-      created ? extensions::api::windows::OnCreated::kEventName
-              : extensions::api::windows::OnRemoved::kEventName,
-      std::move(args), profile());
-  event->will_dispatch_callback =
-      base::BindRepeating(&WillDispatchWindowEvent, window.GetWindowTypeText());
-  Broadcast(profile(), std::move(event));
 }
 
 content::WebContents* DomicileWindowController::TabWithId(int tab_id) const {

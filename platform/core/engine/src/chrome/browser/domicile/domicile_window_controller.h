@@ -136,16 +136,15 @@ class DomicileWindowController final : public extensions::WindowController,
 
   // The members down to IsPopup() are for the desk's own window only.
   //
-  // Creates a window with no tab and fires chrome.windows.onCreated. The
-  // caller opens a browser window as a popup's tab, or moves a tab into a
-  // normal window.
+  // Creates a window with no tab. The caller opens a browser window as a
+  // popup's tab, or moves a tab into a normal window.
   DomicileWindowController& OpenWindow(DeskWindowType type);
 
   // The popup window `window_id` if it is still waiting for its tab, or null.
   DomicileWindowController* PopupAwaitingTab(int window_id) const;
 
-  // Closes the tabless window `window_id`, which an extension opened, fires
-  // chrome.windows.onRemoved, and runs its WhenNextTab callbacks with null.
+  // Closes the tabless window `window_id`, which an extension opened, and runs
+  // its WhenNextTab callbacks with null.
   void CloseWindow(int window_id);
 
   // Moves tab `tab_id` to index `index` of `to`, another of Windows(); neither
@@ -293,9 +292,6 @@ class DomicileWindowController final : public extensions::WindowController,
   // profile's desk's observers, that the active tab may have changed. Not in
   // the middle of MoveTab, which does once the tab is in its new window.
   void NotifyActiveTabChanged();
-
-  // Fires windows.onCreated or onRemoved for `window`.
-  void BroadcastWindowEvent(DomicileWindowController& window, bool created);
 
   // MoveTab's two halves. Detach fires what the window the tab leaves reports,
   // and Attach what the one it joins does.

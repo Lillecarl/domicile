@@ -7,6 +7,7 @@ import { CopyCommand } from "@domicile-desktop/site-kit/CopyCommand";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { css, cx } from "../../styled-system/css";
+import { ThemeSwitch } from "../theme/ThemeSwitch";
 import { loadPool, loadVerify } from "./data";
 import { Graph, ShowDone } from "./Graph";
 import { Inline } from "./Inline";
@@ -152,7 +153,7 @@ const TAB_LABEL: Record<(typeof TABS)[number], string> = {
   work: "Work",
 };
 
-/** The sticky bar: home, tabs, when the pool last synced, sign-in. */
+/** The sticky bar: home, tabs, when the pool last synced, theme, sign-in. */
 const Header = ({
   me,
   onTab,
@@ -204,6 +205,7 @@ const Header = ({
             {release.total} done
           </a>
         ) : undefined}
+        <ThemeSwitch />
         {me.login === null ? (
           me.available ? (
             <a className={signInStyles} href="/api/auth/login">

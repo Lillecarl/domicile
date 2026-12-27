@@ -350,6 +350,10 @@ export const TicketCard = ({
 export const soft = (token: string) =>
   `color-mix(in srgb, {colors.${token}} 16%, transparent)`;
 
+/** Text on `soft`: the plain color is too faint there in the light theme. */
+const onSoft = (token: string) =>
+  `color-mix(in oklab, {colors.${token}} 75%, {colors.foreground})`;
+
 const graphStyles = css({
   display: "grid",
   gap: 7,
@@ -413,13 +417,13 @@ const pieceDoneStyles = css({ color: "muted", textDecoration: "line-through" });
 const prLinkStyles = css({
   _hover: { textDecoration: "underline" },
   backgroundColor: soft("accent"),
-  color: "accent",
+  color: onSoft("accent"),
 });
 const emptyStyles = css({ color: "muted", fontSize: "sm", margin: 0 });
 
 const cardStyles = css({
   alignContent: "start",
-  backgroundColor: "card",
+  backgroundColor: "raised",
   border: "1px solid {colors.border}",
   borderRadius: "lg",
   display: "grid",
@@ -456,16 +460,19 @@ const barStyles = css({
 });
 const barStatus: Record<Status, string> = {
   blocked: css({ backgroundColor: "fillSubtle", color: "muted" }),
-  done: css({ backgroundColor: soft("success"), color: "success" }),
-  "in progress": css({ backgroundColor: soft("accent"), color: "accent" }),
-  ready: css({ backgroundColor: soft("success"), color: "success" }),
+  done: css({ backgroundColor: soft("success"), color: onSoft("success") }),
+  "in progress": css({
+    backgroundColor: soft("accent"),
+    color: onSoft("accent"),
+  }),
+  ready: css({ backgroundColor: soft("success"), color: onSoft("success") }),
   "waiting on maintainer": css({
     backgroundColor: soft("danger"),
-    color: "danger",
+    color: onSoft("danger"),
   }),
   "waiting on others": css({
     backgroundColor: soft("warning"),
-    color: "warning",
+    color: onSoft("warning"),
   }),
 };
 const nextTagStyles = css({
@@ -513,12 +520,12 @@ const tagStyles = css({
 const prioStyles: Record<number, string> = {
   1: css({
     backgroundColor: soft("danger"),
-    color: "danger",
+    color: onSoft("danger"),
     fontWeight: "bold",
   }),
   2: css({
     backgroundColor: soft("warning"),
-    color: "warning",
+    color: onSoft("warning"),
     fontWeight: "bold",
   }),
   3: css({ fontWeight: "bold" }),
@@ -527,7 +534,10 @@ const outlineStyles = css({
   backgroundColor: "transparent",
   border: "1px solid {colors.border}",
 });
-const batchStyles = css({ backgroundColor: soft("accent"), color: "accent" });
+const batchStyles = css({
+  backgroundColor: soft("accent"),
+  color: onSoft("accent"),
+});
 const sagaStyles = css({
   backgroundColor: "transparent",
   border: `1px solid ${soft("accent")}`,

@@ -2475,6 +2475,8 @@
         "@cprussin/tsconfig": "catalog:",
         "@domicile-desktop/test-support": "workspace:*",
         "@pandacss/dev": "catalog:",
+        "@testing-library/react": "catalog:",
+        "@testing-library/user-event": "catalog:",
         "@types/bun": "catalog:",
         "@types/node": "catalog:",
         "@types/react": "catalog:",

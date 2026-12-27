@@ -11,3 +11,5 @@ labeled `verify stable`), read live from GitHub.
   the project's Production environment. Without them the page links each list
   to GitHub.
 - Tabs link as `#everything` and `#verify`.
+- The header picks the theme: System (the default), Light or Dark, remembered in
+  the browser.

@@ -1,0 +1,17 @@
+// Lets a lock screen feel an ear at the screen during a call, through
+// iio-sensor-proxy, and give back the accelerometer the desktop claimed.
+// What a rule reads: docs/LOCK.md#polkit-rules.
+polkit.addRule(function (action) {
+  var members = ["ClaimProximity", "ReleaseProximity", "ReleaseAccelerometer"];
+  if (
+    action.id == "org.domicile.lock.dbus-call" &&
+    action.lookup("bus") === "system" &&
+    action.lookup("destination") === "net.hadess.SensorProxy" &&
+    action.lookup("path") === "/net/hadess/SensorProxy" &&
+    action.lookup("interface") === "net.hadess.SensorProxy" &&
+    members.indexOf(action.lookup("member")) >= 0 &&
+    action.lookup("body") === "[]"
+  ) {
+    return polkit.Result.YES;
+  }
+});

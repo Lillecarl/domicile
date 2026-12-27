@@ -10,6 +10,8 @@
 use std::io;
 use std::path::Path;
 
+use crate::app_origins::command_origin;
+
 use domicile_protocol::{AppName, FoundIcon, InstalledApp, Opener, SystemReply};
 use domicile_xdg::app_names;
 use domicile_xdg::desktop_entry::{installed, DesktopEntry};
@@ -19,17 +21,18 @@ use domicile_xdg::opening::{openers, Places};
 use crate::named_icons::IconSearch;
 
 /// Every application on the desk at `places` that has a command to run.
-pub fn apps(places: &Places) -> SystemReply {
+/// Domicile's own apps keep their roots under `state`.
+pub fn apps(places: &Places, state: Option<&Path>) -> SystemReply {
     SystemReply::Apps {
         apps: installed(&places.application_dirs())
             .iter()
-            .filter_map(|entry| installed_app(entry, places))
+            .filter_map(|entry| installed_app(entry, places, state))
             .collect(),
     }
 }
 
 /// What opens the file or folder at the absolute `path`.
-pub fn opening(path: &Path, places: &Places) -> io::Result<SystemReply> {
+pub fn opening(path: &Path, places: &Places, state: Option<&Path>) -> io::Result<SystemReply> {
     let found = openers(path, places)?;
     Ok(SystemReply::Openers {
         content_type: found.content_type,
@@ -38,7 +41,7 @@ pub fn opening(path: &Path, places: &Places) -> io::Result<SystemReply> {
             .into_iter()
             .filter_map(|opener| {
                 Some(Opener {
-                    app: installed_app(&opener.entry, places)?,
+                    app: installed_app(&opener.entry, places, state)?,
                     command: opener.command,
                 })
             })
@@ -106,9 +109,15 @@ pub fn desk_terminal(places: &Places) -> SystemReply {
 
 /// `entry` as the wire says it, or `None` when it has no command to run:
 /// an unreadable `Exec`, or a `Terminal` entry on a desk with no terminal.
-fn installed_app(entry: &DesktopEntry, places: &Places) -> Option<InstalledApp> {
+fn installed_app(
+    entry: &DesktopEntry,
+    places: &Places,
+    state: Option<&Path>,
+) -> Option<InstalledApp> {
+    let command = entry.command(places.terminal.as_deref())?;
     Some(InstalledApp {
-        command: entry.command(places.terminal.as_deref())?,
+        origin: command_origin(&command, state),
+        command,
         id: entry.id.clone(),
         name: entry.name.clone(),
         generic_name: entry.generic_name.clone(),

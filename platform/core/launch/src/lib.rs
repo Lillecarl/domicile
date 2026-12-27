@@ -105,6 +105,7 @@ pub mod profile_path;
 pub mod recent_log;
 pub mod redact;
 pub mod restart;
+pub mod run_dir;
 pub mod serving;
 pub mod session;
 pub mod settings_files;

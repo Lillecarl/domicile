@@ -305,6 +305,11 @@ pub const COMMANDS: &[Command] = &[
                 ),
                 ("--id <id>", "With `--app`, make a site's window app `<id>`'s"),
                 (
+                    "--name <name>",
+                    "With `--app`, run an app module from a root kept under \
+                     `<name>`, so its origin, permissions and storage outlive an update",
+                ),
+                (
                     "--reuse new|focus|navigate",
                     "With `--id`, bring app `<id>`'s open window to the front, \
                      or also load the address in it, instead of opening another",
@@ -577,7 +582,10 @@ pub const COMMANDS: &[Command] = &[
         group: Group::Input,
         takes: "<x>,<y> [click]",
         summary: "Move the pointer, then click",
-        forms: &["pointer <x>,<y> [click|double-click|right-click|middle-click]"],
+        forms: &[
+            "pointer <x>,<y> [click|double-click|right-click|middle-click]",
+            "pointer <x>,<y> back-click|forward-click",
+        ],
         about: &[
             "Moves the pointer to `<x>,<y>`, in logical pixels from the desk's \
              top-left corner, then clicks there.",

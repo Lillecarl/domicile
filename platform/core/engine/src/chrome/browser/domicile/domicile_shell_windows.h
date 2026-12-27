@@ -19,6 +19,11 @@ namespace domicile {
 // profile and URL.
 void StartShellWindows();
 
+// Tells the shell's windows that the desk locked: they draw the lock screen
+// even on dark displays. See `ShellSleeper`. UI thread; does nothing before
+// `StartShellWindows` or in a nested run.
+void ShellWindowsLocked();
+
 }  // namespace domicile
 
 #endif  // CHROME_BROWSER_DOMICILE_DOMICILE_SHELL_WINDOWS_H_

@@ -1,0 +1,33 @@
+Crubit reports rustfmt's stderr and exit status when rustfmt fails. It
+panicked on the write to rustfmt's stdin instead, so a rustfmt that exits
+early (on code it cannot parse) left only "Failed to write to rustfmt
+stdin" and hid the reason.
+
+--- a/common/token_stream_printer.rs	2026-12-21 03:57:01.674942045 +0100
++++ b/common/token_stream_printer.rs	2026-12-21 03:57:01.797942700 +0100
+@@ -545,15 +545,22 @@
+     let handle = std::thread::spawn(move || {
+         stdin
+             .write_all(input.as_bytes())
+-            .unwrap_or_else(|_| panic!("Failed to write to {exe_name_string} stdin"));
++            .map_err(|e| format!("Failed to write to {exe_name_string} stdin: {e}"))
+     });
+     let output =
+         child.wait_with_output().unwrap_or_else(|_| panic!("Failed to read {exe_name} stdout"));
+ 
+-    handle.join().unwrap();
++    let written = handle.join().unwrap();
+ 
+     if !output.status.success() {
+-        bail!("{exe_name} reported an error: {}", String::from_utf8_lossy(&output.stderr));
++        bail!(
++            "{exe_name} reported an error ({}): {}",
++            output.status,
++            String::from_utf8_lossy(&output.stderr)
++        );
++    }
++    if let Err(e) = written {
++        bail!("{e}");
+     }
+ 
+     Ok(String::from_utf8_lossy(&output.stdout).to_string())

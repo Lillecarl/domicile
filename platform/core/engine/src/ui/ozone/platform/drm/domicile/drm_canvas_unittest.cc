@@ -222,6 +222,12 @@ TEST_F(DrmCanvasTest, AResizeAllocatesAtTheNewSize) {
   EXPECT_EQ(seen_.flips[0].framebuffer, seen_.framebuffers[2]);
 }
 
+// A frame of a turned display in the size its window has upright is one the
+// kernel refuses to scan out.
+TEST_F(DrmCanvasTest, VizTurnsTheFrameOfATurnedDisplay) {
+  EXPECT_TRUE(canvas_.TakesTurnedFrames());
+}
+
 // Viz paces painting at the mode's refresh, not 60 Hz, and phases it to the
 // vsyncs the flips land on.
 TEST_F(DrmCanvasTest, VizTicksAtTheModesRefreshOnTheFlipsVsyncs) {

@@ -51,10 +51,16 @@ ShellSleeper::ShellSleeper() = default;
 
 ShellSleeper::~ShellSleeper() = default;
 
+void ShellSleeper::Locked(base::TimeTicks now) {
+  awake_until_ = now + kLockScreenDrawsWithin;
+}
+
 void ShellSleeper::Reconcile(bool blank,
+                             base::TimeTicks now,
                              const std::vector<SleepingShellPage*>& pages) {
-  const ShellSleep step = ShellSleepFor(blank, asleep_);
-  asleep_ = blank;
+  const bool sleeps = blank && now >= awake_until_;
+  const ShellSleep step = ShellSleepFor(sleeps, asleep_);
+  asleep_ = sleeps;
   switch (step) {
     case ShellSleep::kNothing:
       return;

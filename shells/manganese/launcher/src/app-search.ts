@@ -146,6 +146,7 @@ const webAppEntry = (app: WebApp): InstalledApp => ({
   mimeTypes: [],
   name: app.name,
   noDisplay: false,
+  origin: undefined,
   preview: undefined,
   terminal: false,
   windowClass: undefined,

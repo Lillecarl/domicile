@@ -34,7 +34,10 @@ done
 # installed from this one.
 cargo build --release --locked --target-dir target "${args[@]}"
 
+# Cargo puts a build for another platform (`CARGO_BUILD_TARGET`) under its
+# triple.
+release="target/${CARGO_BUILD_TARGET:+$CARGO_BUILD_TARGET/}release"
 mkdir -p "$OUT"
 for program in "${PROGRAMS[@]}"; do
-  install -m 755 "target/release/$program" "$OUT/$program"
+  install -m 755 "$release/$program" "$OUT/$program"
 done

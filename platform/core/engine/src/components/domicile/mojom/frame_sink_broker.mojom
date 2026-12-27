@@ -240,6 +240,8 @@ enum DeskInputKind {
   kScroll,
   // Key `code`, an evdev code, went down or up.
   kKey,
+  // The pointer moved by `x`, `y` from wherever it is, as a mouse's motion.
+  kMotion,
 };
 
 struct DeskInput {

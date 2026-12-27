@@ -90,7 +90,7 @@ SUITES=(
   DrmCursorHotspotTest:2
   DrmPageFlipTimeoutTest:12
   DrmDamageClipsTest:5
-  DrmInputMethodTest:16
+  DrmInputMethodTest:17
   DeskInputMethodTest:5
 )
 

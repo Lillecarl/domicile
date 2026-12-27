@@ -245,6 +245,7 @@ describe("apps", () => {
     mimeTypes: ["text/plain"],
     name: "Editor",
     noDisplay: false,
+    origin: undefined,
     preview: undefined,
     terminal: false,
     windowClass: undefined,
@@ -257,6 +258,15 @@ describe("apps", () => {
 
     expect(host.calls).toStrictEqual([[1, { call: "apps" }]]);
     expect(await listing).toStrictEqual(Ok([editor]));
+  });
+
+  it("says the origin of an app module", async () => {
+    const host = new FakeHost();
+    const listing = system(host).apps();
+    const origin = "domicile://app-3f34b27d8967e876d882c16c62df92be";
+    host.reply(1, { apps: [{ ...EDITOR, origin }], kind: "apps" });
+
+    expect(await listing).toStrictEqual(Ok([{ ...editor, origin }]));
   });
 
   it("names what opens a file and the command each opens it with", async () => {
@@ -431,6 +441,40 @@ describe("processes", () => {
       [1, { call: "kill", signal: "term" }],
       [1, { call: "kill", signal: "kill" }],
     ]);
+  });
+
+  it("runs a process on a terminal and resizes it in whole cells", async () => {
+    const host = new FakeHost();
+    const spawning = system(host).terminal(["bash", "-l"], {
+      env: { TERM: "xterm-256color" },
+      size: { cols: 80.6, rows: 24 },
+    });
+    host.reply(1, { kind: "started" });
+    const process = started(await spawning);
+    process.write("ls\r");
+    process.resize({ cols: 120, rows: 0 });
+    process.kill(Signal.Hup);
+    host.event(1, { data: base64("$ "), kind: "output", stream: "stdout" });
+    host.end(1, { code: 0, kind: "exited", signal: null });
+
+    expect(host.calls).toStrictEqual([
+      [
+        1,
+        {
+          argv: ["bash", "-l"],
+          call: "spawn",
+          env: { TERM: "xterm-256color" },
+          terminal: { cols: 80, rows: 24 },
+        },
+      ],
+      [1, { call: "stdin", data: base64("ls\r") }],
+      [1, { call: "resize_terminal", size: { cols: 120, rows: 1 } }],
+      [1, { call: "kill", signal: "hup" }],
+    ]);
+    expect(await read(process.output)).toBe("$ ");
+    expect(await process.exited).toStrictEqual(
+      Ok({ code: 0, signal: undefined }),
+    );
   });
 
   it("fails to start a program that is not installed", async () => {
@@ -1181,6 +1225,23 @@ describe("display power", () => {
     expect(host.calls).toStrictEqual([[1, { call: "wake_displays" }]]);
     expect(await waking).toStrictEqual(Ok("set"));
   });
+
+  it("streams whether every monitor sleeps, at once and on each change", async () => {
+    const host = new FakeHost();
+    const listening = system(host).displaysAsleep();
+    host.reply(1, { kind: "started" });
+    const asleep = started(await listening);
+    host.event(1, { asleep: true, kind: "displays_asleep" });
+    host.event(1, { asleep: false, kind: "displays_asleep" });
+    asleep.stop();
+    host.end(1, { kind: "stopped" });
+
+    expect(host.calls).toStrictEqual([
+      [1, { call: "displays_asleep" }],
+      [1, { call: "unwatch" }],
+    ]);
+    expect(await Array.fromAsync(asleep.items)).toStrictEqual([true, false]);
+  });
 });
 
 describe("window states", () => {
@@ -1388,6 +1449,83 @@ describe("virtual monitors", () => {
         kind: SystemErrorKind.CompositorGone,
         message: "the compositor exited",
       }),
+    );
+  });
+});
+
+describe("a lent pointer", () => {
+  it("moves, clicks and scrolls until the shell gives it back", async () => {
+    const host = new FakeHost();
+    const lending = system(host).lendPointer();
+    host.reply(1, { kind: "started" });
+    const lent = started(await lending);
+    lent.move(2.5, -1);
+    lent.press("left");
+    lent.release("left");
+    lent.scroll(0, 40);
+    lent.giveBack();
+    host.end(1, { kind: "stopped" });
+
+    expect(host.calls).toStrictEqual([
+      [1, { call: "screen_pointer" }],
+      [
+        1,
+        {
+          call: "screen_pointer_input",
+          input: [{ dx: 2.5, dy: -1, kind: "move" }],
+        },
+      ],
+      [
+        1,
+        {
+          call: "screen_pointer_input",
+          input: [{ button: "left", kind: "button", pressed: true }],
+        },
+      ],
+      [
+        1,
+        {
+          call: "screen_pointer_input",
+          input: [{ button: "left", kind: "button", pressed: false }],
+        },
+      ],
+      [
+        1,
+        {
+          call: "screen_pointer_input",
+          input: [{ dx: 0, dy: 40, kind: "scroll" }],
+        },
+      ],
+      [1, { call: "unwatch" }],
+    ]);
+    expect(await lent.ended).toStrictEqual(Ok("given back"));
+  });
+
+  it("throws on a distance that is not finite, sending nothing", async () => {
+    const host = new FakeHost();
+    const lending = system(host).lendPointer();
+    host.reply(1, { kind: "started" });
+    const lent = started(await lending);
+
+    expect(() => {
+      lent.move(Number.NaN, 0);
+    }).toThrow(RangeError);
+    expect(() => {
+      lent.scroll(0, Number.POSITIVE_INFINITY);
+    }).toThrow(RangeError);
+    expect(host.calls).toStrictEqual([[1, { call: "screen_pointer" }]]);
+  });
+
+  it("says why the desk lends none", async () => {
+    const host = new FakeHost();
+    const lending = system(host).lendPointer();
+    host.reply(1, {
+      error: { kind: "locked", message: "the desktop is locked" },
+      kind: "failed",
+    });
+
+    expect(await lending).toStrictEqual(
+      Err({ kind: SystemErrorKind.Locked, message: "the desktop is locked" }),
     );
   });
 });

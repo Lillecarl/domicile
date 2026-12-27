@@ -124,12 +124,12 @@ pub fn for_the_shell(queue: &Queue, recordings: &Recordings) -> Result<PathBuf, 
             sources,
             microphone,
             seconds,
-            silent: false,
+            silent,
         } => match chosen(&sources, &open, &selected) {
             Some(picked) => (
                 picked,
                 How {
-                    sound: true,
+                    sound: !silent,
                     microphone,
                     at_most: seconds.map(|seconds| Duration::from_secs(seconds.into())),
                 },
@@ -844,6 +844,38 @@ mod tests {
                 Recorded {
                     video: 42,
                     sound: Some("domicile-sound-desk".into()),
+                    microphone: Some(microphone),
+                    file: recording.folder.path().join("Screen recording.webm"),
+                }
+            )
+        );
+    }
+
+    #[test]
+    fn a_silent_pick_is_recorded_with_its_microphone_alone() {
+        let recording = recording(false);
+        let microphone = RecordMicrophone {
+            node: None,
+            own_track: false,
+        };
+        recording.queue.answer(
+            recording.asked().id,
+            PortalAnswer::ScreenCast {
+                sources: vec![monitor()],
+                microphone: Some(microphone.clone()),
+                seconds: None,
+                silent: true,
+            },
+        );
+
+        recording.did();
+        assert_eq!(
+            recording.did(),
+            format!(
+                "record {:?}",
+                Recorded {
+                    video: 42,
+                    sound: None,
                     microphone: Some(microphone),
                     file: recording.folder.path().join("Screen recording.webm"),
                 }

@@ -93,6 +93,9 @@ class DrmCanvas : public SurfaceOzoneCanvas {
   void OnSwapBuffers(SwapBuffersCallback swap_ack_callback,
                      gfx::FrameData data) override;
   int MaxFramesPending() const override;
+  // The buffers are the CRTC's, and no plane here turns them: a frame for a
+  // display on its side comes turned, in the panel's size.
+  bool TakesTurnedFrames() const override;
 
   // The last vsync a flip landed on and the mode's refresh interval, once a
   // flip has landed. A flip off the vsync grid (a driver without vblank

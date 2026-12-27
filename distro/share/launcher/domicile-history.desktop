@@ -2,7 +2,7 @@
 Type=Application
 Name=History
 Comment=Browse, search and clear the pages browser windows visited
-Exec=@bin@/domicile-history
+Exec=@bin@/domicile open --app domicile://history/
 Icon=@icon@
 X-Domicile-Preview=@preview@
 Terminal=false

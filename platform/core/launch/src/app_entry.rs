@@ -3,41 +3,10 @@
 //! `docs/architecture/APP-MODULES.md`.
 
 use std::os::unix::fs::symlink;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
-/// An app module, resolved.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct AppEntry {
-    /// The directory served at the app's address. Canonical, because the
-    /// engine names the app's origin after it: one directory is one app.
-    /// [`at_a_kept_address`] gives Domicile's own apps a link instead.
-    pub root: PathBuf,
-    /// The module's file name under `root`.
-    pub module: PathBuf,
-}
-
-/// Resolves `entry` against `cwd`, following links. The desktop does not share
-/// this working directory.
-pub fn app_entry(entry: &Path, cwd: &Path) -> Result<AppEntry, String> {
-    let file = cwd
-        .join(entry)
-        .canonicalize()
-        .map_err(|why| format!("cannot find the app module {}: {why}", entry.display()))?;
-    if !file.is_file() {
-        return Err(format!(
-            "{} is not a file. An app is the JavaScript module whose main export \
-             Domicile calls.",
-            entry.display()
-        ));
-    }
-    match (file.parent(), file.file_name()) {
-        (Some(root), Some(module)) => Ok(AppEntry {
-            root: root.to_path_buf(),
-            module: PathBuf::from(module),
-        }),
-        _ => unreachable!("a canonical file has a directory and a name"),
-    }
-}
+use domicile_host::app_origins::kept_root;
+pub use domicile_host::app_origins::{app_entry, AppEntry};
 
 /// `entry`, of Domicile's own app `name`, at a root that stays the same when an
 /// update installs the app elsewhere, as every one does with Nix: a link in
@@ -46,19 +15,31 @@ pub fn app_entry(entry: &Path, cwd: &Path) -> Result<AppEntry, String> {
 /// The engine names the app's origin after its root, so without it an update
 /// loses what the app stored, such as the Scanner's unsaved pages.
 pub fn at_a_kept_address(entry: AppEntry, name: &str, state: &Path) -> Result<AppEntry, String> {
-    let links = state.join("app-modules");
-    let link = links.join(name);
-    if !std::fs::read_link(&link).is_ok_and(|to| to == entry.root) {
+    kept_at(entry, &kept_root(state, name))
+}
+
+/// `entry` at the root `link`, a link to the directory it is in, made or
+/// re-pointed here. The engine names the app's origin after `link`.
+pub fn kept_at(entry: AppEntry, link: &Path) -> Result<AppEntry, String> {
+    if !std::fs::read_link(link).is_ok_and(|to| to == entry.root) {
+        let (Some(links), Some(name)) = (link.parent(), link.file_name()) else {
+            return Err(format!("{} cannot be a link", link.display()));
+        };
         // Made beside it and renamed over it, so an open window's files are
-        // always there.
-        let beside = links.join(format!(".{name}.{}", std::process::id()));
-        std::fs::create_dir_all(&links)
+        // always there. One a crashed run left at this name goes first.
+        let beside = links.join(format!(
+            ".{}.{}",
+            name.to_string_lossy(),
+            std::process::id()
+        ));
+        let _ = std::fs::remove_file(&beside);
+        std::fs::create_dir_all(links)
             .and_then(|()| symlink(&entry.root, &beside))
-            .and_then(|()| std::fs::rename(&beside, &link))
+            .and_then(|()| std::fs::rename(&beside, link))
             .map_err(|why| format!("cannot link {}: {why}", link.display()))?;
     }
     Ok(AppEntry {
-        root: link,
+        root: link.to_path_buf(),
         ..entry
     })
 }

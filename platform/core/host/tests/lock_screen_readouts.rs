@@ -96,6 +96,7 @@ fn spawn(argv: &[&str], env: &[(&str, &str)]) -> SystemRequest {
             .map(|(name, value)| (name.to_string(), value.to_string()))
             .collect::<BTreeMap<_, _>>(),
         stdin: false,
+        terminal: None,
     }
 }
 
@@ -370,8 +371,26 @@ mod audio {
             &["--", "set-sink-mute", "", "1"],
             &["--", "set-source-mute", "alsa_input.pci", "0"],
             &["--", "set-default-sink", "alsa_output.pci"],
+            &["--", "set-card-profile", "alsa_card.sound", "off"],
+            &["--", "set-card-profile", "alsa_card.sound", "pro-audio"],
+            &[
+                "--",
+                "set-card-profile",
+                "alsa_card.sound",
+                "Voice Call (Earpiece, Mic)",
+            ],
+            &["--", "set-card-profile", "", "HiFi (Mic, Speaker)"],
+            &["set-card-profile", "alsa_card.sound", "HiFi (Mic, Speaker)"],
         ] {
             assert_eq!(reach(&pactl(args)), Reach::Acts, "{args:?}");
+        }
+    }
+
+    #[test]
+    fn a_call_moves_between_the_earpiece_and_the_loudspeaker() {
+        for profile in ["HiFi (Earpiece, Mic)", "HiFi (Mic, Speaker)"] {
+            let request = pactl(&["--", "set-card-profile", "alsa_card.sound", profile]);
+            assert_eq!(reach(&request), Reach::Readout, "{profile}");
         }
     }
 

@@ -85,6 +85,10 @@ Blanking uses the same path as any layout change,
   until a monitor lights. A sleeping CRTC sends no vblanks, but viz keeps a
   timer of BeginFrames: without this the page drew and flipped for nobody,
   28 frames a second on an Arc A380 with every screen off (2026-12-01).
+- **A lock wakes the page for a second**, in a blank too
+  (`ShellSleeper::Locked`). A display lights with the last frame it was given,
+  before the page draws another, so a page asleep since before the lock showed
+  the unlocked desk for a moment on each wake.
 - **Windows stop drawing through a blank.** While every screen is dark
   (blanked, slept at once, or each slept by name), each
   window's frame callbacks wait as a hidden window's do and trickle out once
@@ -259,6 +263,11 @@ monitor off at once. `SystemRequest::SleepDisplays` carries both.
 - **It needs no idle timeout**, and holds through idle inhibitors: somebody
   asked for it.
 - **It does not tell the shell** (`HostMessage::Idle`) and does not lock.
+- **A shell watches it** with `SystemRequest::DisplaysAsleep`
+  (`displays.asleep()`). Each `SystemEvent::DisplaysAsleep` says whether
+  every monitor sleeps on demand, at once and on each change: input past the
+  first second, a wake, or a monitor plugged in while every one sleeps by
+  name ends it. Set in `state_the_connectors`, which every edge passes.
 - **A locked desktop allows both** (`Reach::Powers`).
 - A monitor plugged in while asleep stays off, as while blanked.
 

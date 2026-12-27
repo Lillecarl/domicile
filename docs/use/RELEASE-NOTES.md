@@ -371,6 +371,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - A floating video shows the right time after you unlock, instead of the time it was locked at.
 - A site you let see your monitors no longer counts the one it is on twice, so "present on another screen" is offered only when there is another.
 - Clearing the address bar lists the pages you visited in that window, instead of nothing until you press Down.
+- Clicking a browser window's Reload or Back button keeps the focus in its page, instead of leaving no window with the focus.
 
 #### Windows
 
@@ -433,6 +434,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - The pointer no longer jumps as you drag onto a video or preview inside a native app's window.
 - Drag a window by its app's own title bar with a finger.
 - A video that leaves fullscreen in a fullscreen tab group leaves the group fullscreen.
+- Clicking a taskbar entry and then, at once, another window leaves your typing in the window you clicked last, even on a busy desktop.
 
 #### Sharing and recording
 
@@ -540,6 +542,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - Playing a song or scrolling a PDF in the launcher's preview, or removing a copy from the clipboard history, leaves you typing in the search box.
 - The lock screen's passphrase field keeps focus, also after you close the lid, switch monitors or click a window as it locks.
 - You can type a key an app holds as a shortcut, such as push-to-talk on a plain letter, on the lock screen.
+- What you type at the lock screen goes only to the lock screen, never to a browser window's page behind it, and clicking its background or a button keeps your typing in the passphrase field.
 - A locked desktop that crashes comes back locked, and with your own wallpaper once you unlock.
 - If the system's login service fails or restarts, the desktop still locks before your computer sleeps.
 - Locking while you hold a mouse button lets go of it, so nothing goes on being dragged, a window by its title bar included.

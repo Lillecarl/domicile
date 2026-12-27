@@ -9,6 +9,7 @@
 #include <optional>
 #include <vector>
 
+#include "base/time/time.h"
 #include "ui/display/display.h"
 #include "ui/display/screen_info.h"
 #include "ui/display/screen_infos.h"
@@ -91,8 +92,17 @@ class SleepingShellPage {
   virtual void Focus() = 0;
 };
 
+// How long the shell's pages stay awake after the desk locks, through a blank
+// too. As long as the compositor waits between its idle lock and blanking,
+// `LOCK_SCREEN_DRAWS_WITHIN` in lock.rs.
+inline constexpr base::TimeDelta kLockScreenDrawsWithin = base::Seconds(1);
+
 // Hides the shell's pages through a blank and shows them after it, as
 // `ShellSleepFor` says.
+//
+// A desk that locks in a blank draws its lock screen in the dark. A display
+// lights with the last frame it was given, before the page can draw another,
+// and a page asleep since before the lock left the unlocked desk there.
 //
 // A page that had the keyboard when the blank began has it again on waking.
 // Hiding a page hides its view's window, aura moves the focus off a hidden
@@ -106,11 +116,18 @@ class ShellSleeper {
   ShellSleeper& operator=(const ShellSleeper&) = delete;
   ~ShellSleeper();
 
-  // Hides or shows `pages` for a reconcile, by whether its layout is a
-  // `blank`.
-  void Reconcile(bool blank, const std::vector<SleepingShellPage*>& pages);
+  // Keeps the pages awake for `kLockScreenDrawsWithin` from `now`. The caller
+  // reconciles at once and again after that time.
+  void Locked(base::TimeTicks now);
+
+  // Hides or shows `pages` for a reconcile at `now`, by whether its layout is
+  // a `blank`.
+  void Reconcile(bool blank,
+                 base::TimeTicks now,
+                 const std::vector<SleepingShellPage*>& pages);
 
  private:
+  base::TimeTicks awake_until_;
   bool asleep_ = false;
   // The pages that had the keyboard when the blank hid them.
   std::vector<uintptr_t> focused_;

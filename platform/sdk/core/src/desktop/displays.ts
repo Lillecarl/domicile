@@ -73,6 +73,13 @@ export type Displays = {
    */
   sleep: System["sleepDisplays"];
   /**
+   * Hear whether every monitor sleeps after {@link Displays.sleep}: `true`
+   * while they sleep, `false` once input more than a second later or
+   * {@link Displays.wake} lights them. Heard at once, then on each change.
+   * Allowed while the desktop is locked.
+   */
+  asleep: System["displaysAsleep"];
+  /**
    * Light the monitors again, after {@link Displays.sleep} or idle blanking,
    * or only `display`.
    */
@@ -90,6 +97,7 @@ export const displays = (
   calls: Pick<
     System,
     | "addVirtualMonitor"
+    | "displaysAsleep"
     | "setColorTemperature"
     | "sleepDisplays"
     | "wakeDisplays"
@@ -100,6 +108,7 @@ export const displays = (
   );
   return {
     addVirtual: (mode) => calls.addVirtualMonitor(mode),
+    asleep: () => calls.displaysAsleep(),
     get list() {
       return listOf(host.displays);
     },

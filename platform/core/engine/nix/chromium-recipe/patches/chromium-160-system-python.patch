@@ -1,0 +1,26 @@
+The python3 on PATH, nixpkgs' with Chromium's modules, instead of the
+hermetic one in third_party/cpython3, which a Nix build has none of. `-ES`
+would drop the modules that interpreter finds through its site directory.
+
+--- a/.gn
++++ b/.gn
+@@ -11,16 +11,9 @@
+ # The location of the build configuration file.
+ buildconfig = "//build/config/BUILDCONFIG.gn"
+
+-# The hermetic Python interpreter to use by default.
+-# Ignore PYTHON* env vars and disable site/site-packages to ensure actions are
+-# reproducible.
+-# LINT.IfChange(script_executable)
+-script_executable = [
+-  "//third_party/cpython3/host/bin/python3",
+-  "-ES",
+-]
+-
+-# LINT.ThenChange(//build/config/siso/platform.star:python_bin)
++# The python interpreter to use by default. On Windows, this will look
++# for python3.exe and python3.bat.
++script_executable = "python3"
+
+ # These arguments override the default values for items in a declare_args
+ # block. "gn args" in turn can override these.

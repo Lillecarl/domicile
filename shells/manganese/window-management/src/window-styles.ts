@@ -80,7 +80,8 @@ export const placedIn = (rect: Rect): CSSProperties => ({
 
 /**
  * The border that makes a window's edge visible. Focus is shown by `FocusGlow`,
- * not by this border's color.
+ * not by this border's color. `EDGE` in `rect.ts` is its width; keep the two
+ * the same.
  */
 // Longhands, not `border`: the frame overrides one side, and a shorthand and
 // longhand on one element race on Panda's emit order.

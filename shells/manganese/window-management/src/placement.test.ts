@@ -173,7 +173,12 @@ describe("placementsOf", () => {
       WindowAction.AppAppearedFloating("huddle", "Huddle", [400, 300], true),
     );
     const [float] = workspaceHere(state).floats;
-    const box = { height: 300, width: 400, x: float?.x, y: float?.y };
+    const box = {
+      height: float?.height,
+      width: float?.width,
+      x: float?.x,
+      y: float?.y,
+    };
 
     expect(placementFor(state, "huddle")).toMatchObject({
       bare: true,

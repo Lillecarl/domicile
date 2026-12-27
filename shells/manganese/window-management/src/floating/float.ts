@@ -7,7 +7,7 @@
 import type { Direction } from "../direction";
 import { Axis, axisOf, isForward } from "../direction";
 import type { Rect } from "../rect";
-import { SURFACE_TUCK, TITLE_BAR } from "../rect";
+import { EDGE, SURFACE_TUCK, TITLE_BAR } from "../rect";
 import type { LayoutNode } from "../tree/node";
 import { NodeKind, windowsIn } from "../tree/node";
 import type { Tiling } from "../tree/tiling";
@@ -191,13 +191,34 @@ export const floatHolds = (float: Float, id: string): boolean =>
  */
 const SMALLEST = { height: 120, width: 240 };
 
-/** How much of a float's height is not its client's. See `surfaceOf`. */
-const barOver = (float: Float): number =>
-  isBare(float) ? 0 : TITLE_BAR - SURFACE_TUCK;
+/** How much of a float's width is not its client's: the edge down each side. */
+const FRAME_ACROSS = 2 * EDGE;
+
+/**
+ * How much of a float's height is not its client's: the edge under it, and the
+ * bar over it unless it is bare. See `surfaceOf`.
+ */
+const frameDown = (bare: boolean): number =>
+  bare ? EDGE : TITLE_BAR - SURFACE_TUCK + EDGE;
+
+/** The size of a float whose client draws `width` by `height`. */
+export const sizeAround = (
+  [width, height]: readonly [width: number, height: number],
+  bare: boolean,
+): [width: number, height: number] => [
+  width + FRAME_ACROSS,
+  height + frameDown(bare),
+];
+
+/** A client's limit on one axis with `frame` around it, if it has one. */
+const limitAround = (
+  limit: number | undefined,
+  frame: number,
+): number | undefined => (limit === undefined ? undefined : limit + frame);
 
 /**
  * The box with its contents clamped to the client's `min` and `max` size,
- * plus the title bar unless it is bare.
+ * plus the frame around them.
  *
  * Without this, the client's frame would not fill the box. An edge unchanged
  * since `before` stays put, so a window resized from the left stops at its
@@ -212,14 +233,14 @@ export const limitedTo = (
   const across = spanLimited(
     { size: float.width, start: float.x },
     before === undefined ? undefined : { size: before.width, start: before.x },
-    minWidth,
-    maxWidth,
+    limitAround(minWidth, FRAME_ACROSS),
+    limitAround(maxWidth, FRAME_ACROSS),
   );
   const down = spanLimited(
     { size: float.height, start: float.y },
     before === undefined ? undefined : { size: before.height, start: before.y },
-    minHeight === undefined ? undefined : minHeight + barOver(float),
-    maxHeight === undefined ? undefined : maxHeight + barOver(float),
+    limitAround(minHeight, frameDown(isBare(float))),
+    limitAround(maxHeight, frameDown(isBare(float))),
   );
   return across.size === float.width &&
     across.start === float.x &&

@@ -42,6 +42,12 @@ export const surfaceOf = (rect: Rect): Rect => ({
   y: rect.y + TITLE_BAR - SURFACE_TUCK,
 });
 
+/**
+ * How wide the line around a window is, in CSS pixels, down each side and along
+ * the bottom of its contents. The bar draws the top. `edgeStyles` draws it.
+ */
+export const EDGE = 1;
+
 /** `rect` reaching {@link SURFACE_TUCK} up under the bar above it. */
 export const tuckedUnderBar = (rect: Rect): Rect => ({
   ...rect,

@@ -15,6 +15,7 @@ import { act, fireEvent, renderHook } from "@testing-library/react";
 import { Direction } from "./direction";
 import type { FloatingOptions } from "./floating/floating-rules";
 import { floatingRulesSchema } from "./floating/floating-rules";
+import { EDGE } from "./rect";
 import { useWindows } from "./useWindows";
 import { appWindowId, browserWindowId } from "./window";
 import {
@@ -148,7 +149,7 @@ describe("the desktop", () => {
 
     expect(
       workspaceOn(result.current, "left").floats.map(({ width }) => width),
-    ).toEqual([400]);
+    ).toEqual([400 + 2 * EDGE]);
   });
 
   it("follows the keyboard where the host says it is", () => {

@@ -4,7 +4,7 @@ import { AddressBarChange } from "./address-bar-change";
 import { Axis, Direction } from "./direction";
 import type { ClosedWindow as Closed } from "./recently-closed";
 import { ClosedKind, ClosedWindow, Reopening } from "./recently-closed";
-import { SURFACE_TUCK, TITLE_BAR } from "./rect";
+import { EDGE, SURFACE_TUCK, TITLE_BAR } from "./rect";
 import { Beside } from "./tree/drop";
 import {
   Layout,
@@ -760,13 +760,13 @@ describe("the clients that open floating", () => {
 
     expect(activeIdOf(state)).toBe(APP("pin"));
     expect(windowsOf(workspaceHere(state).tiling)).toEqual([APP("kitty")]);
-    // The title bar goes on top of the size the client drew.
-    const height = 300 + TITLE_BAR - SURFACE_TUCK;
+    // The title bar and the window's edges go around the size the client drew.
+    const height = 300 + TITLE_BAR - SURFACE_TUCK + EDGE;
     expect(floatOf(state)).toMatchObject({
       bare: false,
       height,
-      width: 400,
-      x: 760,
+      width: 400 + 2 * EDGE,
+      x: 760 - EDGE,
       y: Math.round((1080 - height) / 2),
     });
   });
@@ -788,7 +788,7 @@ describe("the clients that open floating", () => {
     });
   });
 
-  it("opens one that draws its own frame at that size alone, limits and all", () => {
+  it("opens one that draws its own frame with no bar, limits and all", () => {
     const state = reduce(
       desktop("kitty"),
       WindowAction.ScreensDescribed(sideBySide("left")),
@@ -799,9 +799,9 @@ describe("the clients that open floating", () => {
 
     expect(floatOf(state)).toMatchObject({
       bare: true,
-      height: 300,
-      width: 400,
-      x: 760,
+      height: 300 + EDGE,
+      width: 400 + 2 * EDGE,
+      x: 760 - EDGE,
       y: 390,
     });
   });
@@ -3899,7 +3899,7 @@ describe("a client's limits on its size", () => {
   it("float a window no smaller than its client will draw", () => {
     // Bitwarden's 680x500 minimum exceeds the default float size when no screen
     // is described. Smaller, its frame would be cut off at the box's edge. Its
-    // bar comes on top.
+    // bar and edges come around it.
     const state = reduce(
       desktop("vault"),
       WindowAction.AppMinSize("vault", [680, 500]),
@@ -3908,8 +3908,8 @@ describe("a client's limits on its size", () => {
 
     // The client's surface tucks under the bar. See `surfaceOf`.
     expect(floatOf(state)).toMatchObject({
-      height: 500 + TITLE_BAR - SURFACE_TUCK,
-      width: 680,
+      height: 500 + TITLE_BAR - SURFACE_TUCK + EDGE,
+      width: 680 + 2 * EDGE,
     });
   });
 
@@ -3935,7 +3935,7 @@ describe("a client's limits on its size", () => {
       WindowAction.AppMinSize("vault", [680, undefined]),
     );
 
-    expect(floatOf(state).width).toBe(680);
+    expect(floatOf(state).width).toBe(680 + 2 * EDGE);
   });
 
   it("stop a float being dragged past the largest its client will draw", () => {
@@ -3956,7 +3956,12 @@ describe("a client's limits on its size", () => {
       }),
     );
 
-    expect(floatOf(state)).toMatchObject({ height: 900, width: 700, x, y });
+    expect(floatOf(state)).toMatchObject({
+      height: 900,
+      width: 700 + 2 * EDGE,
+      x,
+      y,
+    });
   });
 
   it("keep the edge nobody dragged where it was", () => {
@@ -3980,7 +3985,8 @@ describe("a client's limits on its size", () => {
       }),
     );
 
-    expect(floatOf(state)).toMatchObject({ width: 680, x: right - 680 });
+    const width = 680 + 2 * EDGE;
+    expect(floatOf(state)).toMatchObject({ width, x: right - width });
   });
 
   it("keep that edge there when the pointer is between whole pixels", () => {
@@ -3998,8 +4004,8 @@ describe("a client's limits on its size", () => {
       WindowAction.WindowResized(APP("vault"), { ...box, width, x }),
     );
 
-    expect(floatOf(state).width).toBe(700);
-    expect(floatOf(state).x).toBeCloseTo(302.4);
+    expect(floatOf(state).width).toBe(700 + 2 * EDGE);
+    expect(floatOf(state).x).toBeCloseTo(302.4 - 2 * EDGE);
   });
 });
 
@@ -4849,7 +4855,9 @@ describe("the windows closed lately", () => {
 
     expect(currentHere(state)).toBe("1");
     expect(windowsOf(workspaceHere(state).tiling)).toEqual([APP("1")]);
-    expect(workspaceHere(state).floats).toMatchObject([{ width: 400 }]);
+    expect(workspaceHere(state).floats).toMatchObject([
+      { width: 400 + 2 * EDGE },
+    ]);
     expect(activeIdOf(state)).toBe(APP("3"));
   });
 

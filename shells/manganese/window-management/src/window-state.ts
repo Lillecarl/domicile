@@ -20,6 +20,7 @@ import {
   floatHolds,
   limitedTo,
   movedTo,
+  sizeAround,
 } from "./floating/float";
 import type { MediaKey } from "./keyboard/media-key";
 import { treeLoaded } from "./load-tree";
@@ -33,7 +34,6 @@ import {
   reopenedIn,
 } from "./recently-closed";
 import type { Rect } from "./rect";
-import { SURFACE_TUCK, TITLE_BAR } from "./rect";
 import type { SavedTree } from "./saved-tree";
 import { readingOrder } from "./screens/reading-order";
 import type { PlacedScreen } from "./screens/screen-toward";
@@ -2582,7 +2582,7 @@ const openFloatingApp = (
     appId,
     bare,
     opener,
-    size: [width, height],
+    size,
     title,
   }: ReturnType<typeof WindowAction.AppAppearedFloating>,
   on: string,
@@ -2597,8 +2597,7 @@ const openFloatingApp = (
             workspace,
             window.id,
             screenFor(state, on),
-            width,
-            bare ? height : height + TITLE_BAR - SURFACE_TUCK,
+            ...sizeAround(size, bare),
             bare,
           ),
       )

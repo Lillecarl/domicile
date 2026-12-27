@@ -4195,8 +4195,9 @@ describe("Shell", () => {
       domicile.appear("pin", { dialog: true, height: 300, width: 400 });
 
       expect(boxOf(appBox(container, "pin"))).toMatchObject({
-        height: "300px",
-        width: "400px",
+        // Its 400 by 300, and the edge around it.
+        height: "301px",
+        width: "402px",
       });
       expect(barFor(container, "app:pin")).toBeDefined();
     });
@@ -4211,8 +4212,9 @@ describe("Shell", () => {
       });
 
       expect(boxOf(appBox(container, "huddle"))).toMatchObject({
-        height: "300px",
-        width: "400px",
+        // Its 400 by 300, and the edge around it.
+        height: "301px",
+        width: "402px",
       });
       expect(() => barFor(container, "app:huddle")).toThrow("no title bar");
     });
@@ -4249,8 +4251,9 @@ describe("Shell", () => {
       press("Tab", true);
 
       expect(boxOf(appBox(container, "vault"))).toMatchObject({
-        height: "350px",
-        width: "1300px",
+        // The client's 1300 by 350, and the edge around it.
+        height: "351px",
+        width: "1302px",
       });
     });
 

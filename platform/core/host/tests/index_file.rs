@@ -137,3 +137,16 @@ fn a_write_over_an_index_that_is_being_read_leaves_one_or_the_other() {
     assert_eq!(left, vec!["file-index".to_string()]);
     assert_eq!(read(&path), Ok(vec!["Notes".to_string()]));
 }
+
+#[test]
+fn a_name_that_holds_a_line_break_is_left_out_of_the_file() {
+    // One line would read back as two paths, `/y` among them, and the whole
+    // file would be refused at each boot.
+    let kept = tempfile::tempdir().expect("a directory to write in");
+    let path = kept.path().join("file-index");
+    let files = ["src", "x\n/y", "z\r"].map(str::to_string);
+
+    write(&path, &files).expect("it writes");
+
+    assert_eq!(read(&path), Ok(vec!["src".to_string()]));
+}

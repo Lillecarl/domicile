@@ -760,6 +760,14 @@ describe("FilePicker", () => {
       expect(await answered).toBeUndefined();
     });
 
+    it.each([".", ".."])("saves nothing named %s", async (suggestedName) => {
+      const answered = picker(ChooserMode.Save, { suggestedName });
+      await rows();
+
+      expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+      await cancel(answered);
+    });
+
     it("saves nothing over a folder", async () => {
       const answered = picker(ChooserMode.Save, { suggestedName: "Pictures" });
       await rows();

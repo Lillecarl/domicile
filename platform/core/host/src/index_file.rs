@@ -82,10 +82,16 @@ pub fn write(path: &Path, files: &[String]) -> io::Result<()> {
     fs::rename(&beside, path)
 }
 
-/// The file contents.
+/// The file contents. Leaves out a path that holds a line break, which would
+/// read back as something else. The walk at the next boot finds it again.
 fn lines(files: &[String]) -> String {
     std::iter::once(HEADER)
-        .chain(files.iter().map(String::as_str))
+        .chain(
+            files
+                .iter()
+                .map(String::as_str)
+                .filter(|path| !path.contains(['\n', '\r'])),
+        )
         .fold(String::new(), |mut text, line| {
             text.push_str(line);
             text.push('\n');

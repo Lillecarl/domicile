@@ -17,7 +17,7 @@ const MOST_PIXELS: u64 = 1 << 27;
 
 /// `png` shrunk to fit [`LONGEST_SIDE`], as a PNG `data:` URL, or `None` if
 /// `png` does not decode or has more than [`MOST_PIXELS`]. A smaller image
-/// keeps its size.
+/// keeps its size. The largest takes about a gigabyte.
 pub fn thumbnail(png: &[u8]) -> Option<String> {
     let mut decoder = png::Decoder::new(Cursor::new(png));
     decoder.set_transformations(png::Transformations::normalize_to_color8());

@@ -6,7 +6,8 @@
 //! `docs/PORTALS.md`.
 
 use std::fs;
-use std::io;
+use std::io::{self, Read as _};
+use std::os::unix::fs::{OpenOptionsExt as _, PermissionsExt as _};
 use std::path::{Path, PathBuf};
 
 use domicile_protocol::{PortalWallpaper, WallpaperTarget};
@@ -15,6 +16,9 @@ use crate::uri::strictly_percent_decoded;
 
 /// The record of what is set, in the store's directory.
 const RECORD: &str = "wallpaper.json";
+
+/// The most bytes a picture may have. An uncompressed 8K one has 133 MB.
+const LARGEST: u64 = 256 * 1024 * 1024;
 
 /// The pictures set, and where their copies live.
 #[derive(Debug)]
@@ -57,11 +61,15 @@ impl Wallpapers {
         stamp: u64,
     ) -> io::Result<&PortalWallpaper> {
         // Asked before opening, since opening a pipe waits for its writer.
-        if !fs::metadata(picture)?.is_file() {
+        let asked = fs::metadata(picture)?;
+        if !asked.is_file() {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
                 format!("{} is not a file", picture.display()),
             ));
+        }
+        if asked.len() > LARGEST {
+            return Err(too_large(picture));
         }
         fs::create_dir_all(&self.dir)?;
         let name = match picture.extension() {
@@ -69,7 +77,7 @@ impl Wallpapers {
             None => format!("{}-{stamp}", slot(target)),
         };
         let copy = self.dir.join(name);
-        fs::copy(picture, &copy)?;
+        copy_within(picture, &copy, LARGEST)?;
         let copy = Some(copy.to_string_lossy().into_owned());
         let mut chosen = self.chosen.clone();
         match target {
@@ -91,6 +99,35 @@ impl Wallpapers {
         }
         Ok(&self.chosen)
     }
+}
+
+/// Copies `picture` to `copy`. One with more than `largest` bytes leaves no
+/// copy, even if it grew while it was read.
+fn copy_within(picture: &Path, copy: &Path, largest: u64) -> io::Result<()> {
+    let read = fs::File::open(picture)?;
+    let permissions = read.metadata()?.permissions();
+    // As private as the picture from the start, whatever the umask.
+    let mut written = fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .mode(permissions.mode())
+        .open(copy)?;
+    written.set_permissions(permissions)?;
+    let copied = io::copy(&mut read.take(largest + 1), &mut written)?;
+    if copied > largest {
+        fs::remove_file(copy)?;
+        Err(too_large(picture))
+    } else {
+        Ok(())
+    }
+}
+
+fn too_large(picture: &Path) -> io::Error {
+    io::Error::new(
+        io::ErrorKind::FileTooLarge,
+        format!("{} has more than {LARGEST} bytes", picture.display()),
+    )
 }
 
 /// Removes the copy at `path`. One already gone is removed: both targets may
@@ -204,6 +241,41 @@ mod tests {
             heard.recv_timeout(Duration::from_secs(10)),
             Ok(Some(io::ErrorKind::InvalidInput))
         );
+    }
+
+    #[test]
+    fn a_picture_past_the_largest_is_not_copied() {
+        let state = tempfile::tempdir().expect("a directory");
+        let dir = state.path().join("wallpaper");
+        let sky = picture(state.path(), "sky.jpg", b"");
+        fs::File::options()
+            .write(true)
+            .open(&sky)
+            .and_then(|file| file.set_len(LARGEST + 1))
+            .expect("it grows");
+        let mut store = Wallpapers::load(dir.clone()).expect("it loads");
+
+        let refused = store
+            .set(WallpaperTarget::Background, &sky, 7)
+            .map_err(|why| why.kind())
+            .err();
+
+        assert_eq!(refused, Some(io::ErrorKind::FileTooLarge));
+        assert!(!dir.exists(), "nothing is copied");
+    }
+
+    #[test]
+    fn a_picture_that_grows_past_the_largest_leaves_no_copy() {
+        let state = tempfile::tempdir().expect("a directory");
+        let sky = picture(state.path(), "sky.jpg", b"four");
+        let copy = state.path().join("copy.jpg");
+
+        let refused = copy_within(&sky, &copy, 3).map_err(|why| why.kind());
+
+        assert_eq!(refused, Err(io::ErrorKind::FileTooLarge));
+        assert!(!copy.exists());
+        copy_within(&sky, &copy, 4).expect("it fits");
+        assert_eq!(fs::read(&copy).expect("it is there"), b"four");
     }
 
     #[test]

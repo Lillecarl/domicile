@@ -1458,6 +1458,8 @@ const answerOf = ({
     case ChooserMode.Save: {
       return !listed ||
         name === "" ||
+        name === "." ||
+        name === ".." ||
         name.includes("/") ||
         clash === Clash.Folder
         ? undefined

@@ -42,6 +42,8 @@ run_block() { # $1 NEGATIVE, then NAME=value overrides
     MOVED=1
     UNFRAMED=1
     HEARD_LATE=0
+    SHADOWED=1
+    HEARD_SHADOW=1
     REFUSED_HTTP=1
     REPLACED=1
     REMOVED=1
@@ -100,6 +102,12 @@ expect "filling the page around a frame that went is a failure" "fail" \
 expect "a page hearing a login for another is a failure" "fail" \
   "$(verdict 0 HEARD_LATE=1)"
 expect "and names FillLogin" "yes" "$(blames "WebViewGuest::FillLogin" 0 MOVED=0)"
+expect "a username in a shadow tree not filled is a failure" "fail" \
+  "$(verdict 0 SHADOWED=0)"
+expect "one the page never heard is a failure" "fail" \
+  "$(verdict 0 HEARD_SHADOW=0)"
+expect "and names what reads the form" "yes" \
+  "$(blames "FindInputs" 0 SHADOWED=0)"
 
 echo
 echo "the engine's login form"

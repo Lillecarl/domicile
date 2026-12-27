@@ -14,6 +14,10 @@
 //   GUARD unframed found=… filled=… whether the found form was the focused
 //                                   frame's, and what fillLogin() answered
 //                                   once the page removed that frame
+//   GUARD shadow username=… filled=…
+//                                   whether a form whose username is in a
+//                                   shadow tree was found with it, and what
+//                                   fillLogin() answered
 //   GUARD bad-address name=…        what askForLogin() threw for http
 //   GUARD replaced login=…          what an ask answered once a newer one
 //                                   took its place
@@ -37,9 +41,15 @@ export const HostShell = () => {
   const src = query.get("src");
   const elsewhere = query.get("elsewhere");
   const framed = query.get("framed");
-  if (src === null || elsewhere === null || framed === null) {
+  const shadow = query.get("shadow");
+  if (
+    src === null ||
+    elsewhere === null ||
+    framed === null ||
+    shadow === null
+  ) {
     throw new Error(
-      "guard-webview-login: ?src=, &elsewhere= and &framed= are required",
+      "guard-webview-login: ?src=, &elsewhere=, &framed= and &shadow= are required",
     );
   } else {
     const viewOf = (url) => {
@@ -112,6 +122,12 @@ export const HostShell = () => {
       await page.nextMatchCount("iframe", 1);
       say(
         `unframed found=${inFrame?.password === true && !inFrame.username} filled=${await page.fillLogin({ password: "late" })}.`,
+      );
+
+      await show(shadow);
+      const inShadow = await page.loginForm();
+      say(
+        `shadow username=${inShadow?.username} filled=${await page.fillLogin({ password: "shadowed", username: "shadowed" })}`,
       );
 
       try {

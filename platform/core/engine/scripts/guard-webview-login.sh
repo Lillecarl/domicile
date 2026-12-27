@@ -7,7 +7,8 @@
 #
 # - `loginForm()` finds the username and password of the page at /login, whose
 #   http address it must not name, and `fillLogin()` fills only those two,
-#   which the page hears.
+#   which the page hears. A username in a component's shadow tree is found by
+#   the form around the component.
 # - A login is filled only in the document its form was found in: not in another
 #   site's page the view went to, nor in the page around a frame that is gone.
 # - `askForLogin()` refuses an http address, answers null once a newer ask
@@ -106,13 +107,14 @@ SUBJECT="http://127.0.0.1:$PORT/login"
 # Another site to the browser, from the same server.
 ELSEWHERE="http://localhost:$PORT/login"
 FRAMED="http://127.0.0.1:$PORT/login-framed"
+SHADOW="http://127.0.0.1:$PORT/login-shadow"
 
 # 2. The engine, showing the shell module as a domicile:// document.
 rm -f "$ENGINE_LOG" "$NET_LOG"
 "$CHROMIUM/$OUT/chrome" \
   --ozone-platform=headless \
   --disable-gpu \
-  --app="domicile://shell/?src=$SUBJECT&elsewhere=$ELSEWHERE&framed=$FRAMED" \
+  --app="domicile://shell/?src=$SUBJECT&elsewhere=$ELSEWHERE&framed=$FRAMED&shadow=$SHADOW" \
   --host-resolver-rules="MAP localhost 127.0.0.1" \
   --domicile-shell-root="$SCRIPTS" \
   --domicile-shell-module="guard-webview-login.js" \
@@ -161,6 +163,8 @@ HEARD_OTHERS=$(($(heard search) + $(heard step) + $(heard remark)))
 MOVED=$(saw "GUARD moved found=true filled=false.")
 UNFRAMED=$(saw "GUARD unframed found=true filled=false.")
 HEARD_LATE=$(grep -c "GUARD page-heard [a-z]* [a-z]*=late" "$ENGINE_LOG")
+SHADOWED=$(saw "GUARD shadow username=true filled=true")
+HEARD_SHADOW=$(saw "GUARD page-heard input user=shadowed")
 REFUSED_HTTP=$(saw "GUARD bad-address name=TypeError")
 REPLACED=$(saw "GUARD replaced login=null")
 REMOVED=$(saw "GUARD removed loginForm=InvalidStateError \
@@ -179,6 +183,7 @@ echo "the page heard username=$HEARD_USERNAME password=$HEARD_PASSWORD \
 others=$HEARD_OTHERS (want 0)"
 echo "refused on another site=$MOVED after its frame went=$UNFRAMED \
 heard late=$HEARD_LATE (want 0)"
+echo "filled across a shadow tree=$SHADOWED heard=$HEARD_SHADOW"
 echo "http refused=$REFUSED_HTTP replaced=$REPLACED removed=$REMOVED asked=$ASKED \
 unanswered=$UNANSWERED"
 echo "visits of the form=${LOGIN_VISITS:-?} (want 0) of the page=${SITE_VISITS:-?}"
@@ -207,6 +212,9 @@ elif [ "$MOVED" != "1" ] || [ "$UNFRAMED" != "1" ] ||
   FAILURE="fillLogin() filled a document its form was not found in, or the \
 harness could not show one: WebViewGuest::FillLogin, whose connection \
 PrimaryPageChanged and PageLoginAgent::DidCreateNewDocument end"
+elif [ "$SHADOWED" != "1" ] || [ "$HEARD_SHADOW" != "1" ]; then
+  FAILURE="fillLogin() did not fill a username in a shadow tree whose password \
+is outside it: FindInputs in page_login_agent.cc read the two as two forms"
 elif [ "$REFUSED_HTTP" != "1" ]; then
   FAILURE="askForLogin() took an http address: \
 HTMLWebViewElement::askForLogin must throw a TypeError"

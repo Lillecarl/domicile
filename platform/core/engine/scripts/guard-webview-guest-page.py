@@ -29,7 +29,8 @@ at 300,40, is a frame of the same process, as big.
 At /login it serves a login form, with fields a password manager must leave
 alone, that says what each field hears and holds, for guard-webview-login.sh.
 At /login-framed it is the same, with a password field in a focused frame that
-the button removes.
+the button removes. At /login-shadow the username is in a component's shadow
+tree and the password beside it, in one form.
 
 With --cert and --key it serves https, for the untrusted certificate guard.
 """
@@ -91,6 +92,38 @@ LOGIN_FRAMED_PAGE = LOGIN_PAGE.replace(
     </script>
   </body>""",
 )
+
+# A form whose username alone is in a shadow tree, under a search field that is
+# in no form.
+LOGIN_SHADOW = "/login-shadow"
+LOGIN_SHADOW_PAGE = """<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>a login form of components</title>
+  </head>
+  <body>
+    <p><input name="search" /></p>
+    <form>
+      <p id="user"></p>
+      <p><input name="secret" type="password" /></p>
+    </form>
+    <script>
+      const shadow = document
+        .querySelector("#user")
+        .attachShadow({ mode: "open" });
+      shadow.innerHTML = '<input name="user" />';
+      for (const root of [document, shadow]) {
+        for (const field of root.querySelectorAll("input")) {
+          field.addEventListener("input", () => {
+            console.log(`GUARD page-heard input ${field.name}=${field.value}`);
+          });
+        }
+      }
+    </script>
+  </body>
+</html>
+"""
 
 PAGE = """<!doctype html>
 <html lang="en">
@@ -181,15 +214,20 @@ PAGE = """<!doctype html>
 
 class ShowsWhatItWasGiven(BaseHTTPRequestHandler):
     """Answers PATH, GROWS and PICK with the page, LOGIN with the login form,
-    LOGIN_FRAMED with it and its frame, and everything else with a 404."""
+    LOGIN_FRAMED with it and its frame, LOGIN_SHADOW with the one of
+    components, and everything else with a 404."""
 
     def do_GET(self):  # noqa: N802 - the name is BaseHTTPRequestHandler's
-        served = (PATH, GROWS, PICK, LOGIN, LOGIN_FRAMED)
+        served = (PATH, GROWS, PICK, LOGIN, LOGIN_FRAMED, LOGIN_SHADOW)
         if self.path not in served:
             self.send_error(404, "this server has " + ", ".join(served))
             return
 
-        login_pages = {LOGIN: LOGIN_PAGE, LOGIN_FRAMED: LOGIN_FRAMED_PAGE}
+        login_pages = {
+            LOGIN: LOGIN_PAGE,
+            LOGIN_FRAMED: LOGIN_FRAMED_PAGE,
+            LOGIN_SHADOW: LOGIN_SHADOW_PAGE,
+        }
         body = login_pages.get(self.path, PAGE).encode("utf-8")
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")

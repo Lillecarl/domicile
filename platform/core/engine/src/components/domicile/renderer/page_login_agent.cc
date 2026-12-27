@@ -62,7 +62,8 @@ std::optional<LoginInputs> FindInputs(content::RenderFrame& frame) {
     if (bounds.IsEmpty()) {
       continue;
     }
-    const blink::WebFormElement form = input.Form();
+    // The outermost form around it, across shadow trees: Form() stops at one.
+    const blink::WebFormElement form = input.GetOwningFormForAutofill();
     inputs.push_back(input);
     fields.push_back({
         .x = bounds.x(),

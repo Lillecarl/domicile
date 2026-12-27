@@ -252,6 +252,118 @@ it("has @electron/remote tell a page that a lockdown accessor is the method it g
   });
 });
 
+/** VS Code's interceptor of an ESM `import` of `vscode`, not minified. */
+const VSCODE_ESM_UNMINIFIED = `
+import * as mod from "node:module";
+class EsmVscodeInterceptor {
+  static _createDataUri(source) {
+    return "data:text/javascript;base64," + Buffer.from(source).toString("base64");
+  }
+  static _loaderScript = \`
+    let lookup;
+    export const initialize = async (context) => {
+      let requestIds = 0;
+      const { port } = context;
+      const pendingRequests = new Map();
+      port.onmessage = (event) => {
+        const { id, url } = event.data;
+        pendingRequests.get(id)?.(url);
+      };
+      lookup = (url) => {
+        const myId = requestIds++;
+        return new Promise((resolve) => {
+          pendingRequests.set(myId, resolve);
+          port.postMessage({ id: myId, url });
+        });
+      };
+    };
+    export const resolve = async (specifier, context, nextResolve) => {
+      if (specifier !== "vscode" || !context.parentURL) {
+        return nextResolve(specifier, context);
+      }
+      const otherUrl = await lookup(context.parentURL);
+      return { url: otherUrl, shortCircuit: true };
+    };
+  \`;
+  static _vscodeImportFnName = "_VSCODE_IMPORT_VSCODE_API";
+  install(value) {
+    const api = { answer: value };
+    globalThis[EsmVscodeInterceptor._vscodeImportFnName] = () => api;
+    const { port2, port1 } = new MessageChannel();
+    port1.onmessage = (event) => {
+      const { id } = event.data;
+      const source = \`const api = globalThis.\${EsmVscodeInterceptor._vscodeImportFnName}(); export const answer = api.answer;\`;
+      port1.postMessage({ id, url: EsmVscodeInterceptor._createDataUri(source) });
+    };
+    mod.register(
+      EsmVscodeInterceptor._createDataUri(EsmVscodeInterceptor._loaderScript),
+      {
+        parentURL: import.meta.url,
+        data: { port: port2 },
+        transferList: [port2],
+      },
+    );
+    return () => {
+      port1.close();
+      port2.close();
+    };
+  }
+}
+export const install = (value) => new EsmVscodeInterceptor().install(value);
+`;
+
+/**
+ * The same as esbuild minifies extensionHostProcess.js, with a port named as
+ * it names some: ending in `$`.
+ */
+const VSCODE_ESM_MINIFIED = `import*as Wte from"node:module";class Au{static _createDataUri(t){return\`data:text/javascript;base64,\${Buffer.from(t).toString("base64")}\`}static{this._loaderScript="export const resolve=async(s,c,n)=>n(s,c);"}static{this._vscodeImportFnName="_VSCODE_IMPORT_VSCODE_API"}_installInterceptor(v){const api={answer:v};globalThis[Au._vscodeImportFnName]=()=>api;const{port1:n,port2:s$}=new MessageChannel;const o=n;o.onmessage=a=>{const{id:l}=a.data;const A=Au._createDataUri(\`const x=globalThis.\${Au._vscodeImportFnName}();export const answer=x.answer;\`);n.postMessage({id:l,url:A})},Wte.register(Au._createDataUri(Au._loaderScript),{parentURL:import.meta.url,data:{port:s$},transferList:[s$]});return()=>{n.close(),s$.close()}}}export const install=v=>new Au()._installInterceptor(v);`;
+
+it("answers an ESM import of vscode as VS Code's interceptor does, without waiting on its worker", async () => {
+  const folder = await mkdtemp(join(tmpdir(), "served-vscode-esm-"));
+  await writeFile(join(folder, "unminified.mjs"), VSCODE_ESM_UNMINIFIED);
+  await writeFile(join(folder, "minified.mjs"), VSCODE_ESM_MINIFIED);
+  await writeFile(
+    join(folder, "mentioned.mjs"),
+    `export const name = "_VSCODE_IMPORT_VSCODE_API";`,
+  );
+  await writeFile(
+    join(folder, "ext-a.mjs"),
+    `import { answer } from "vscode"; export const result = answer;`,
+  );
+  await writeFile(
+    join(folder, "ext-b.mjs"),
+    `import { answer } from "vscode"; export const result = answer;`,
+  );
+  await writeFile(join(folder, "ext-c.mjs"), `import "vscode";`);
+  const script = join(folder, "app.mjs");
+  await writeFile(
+    script,
+    `const { serveModules } = await import(${JSON.stringify(join(import.meta.dirname, "host-hand-offs.ts"))});
+    serveModules({}, {});
+    const { install: installUnminified } = await import("./unminified.mjs");
+    const disposeUnminified = installUnminified("unminified");
+    const first = (await import("./ext-a.mjs")).result;
+    disposeUnminified();
+    const { install: installMinified } = await import("./minified.mjs");
+    const disposeMinified = installMinified("minified");
+    const second = (await import("./ext-b.mjs")).result;
+    disposeMinified();
+    const mentioned = (await import("./mentioned.mjs")).name;
+    const closed = await import("./ext-c.mjs").catch((error) => error.code);
+    console.log(JSON.stringify({ closed, first, mentioned, second }));`,
+  );
+  const ran = runAsNode(script);
+  await rm(folder, { force: true, recursive: true });
+
+  assert.equal(ran.stderr, "");
+  assert.deepEqual(JSON.parse(ran.stdout), {
+    closed: "ERR_MODULE_NOT_FOUND",
+    first: "unminified",
+    mentioned: "_VSCODE_IMPORT_VSCODE_API",
+    second: "minified",
+  });
+});
+
 const runAsNode = (script: string) =>
   spawnSync(process.execPath, ["--no-warnings", script], {
     encoding: "utf8",

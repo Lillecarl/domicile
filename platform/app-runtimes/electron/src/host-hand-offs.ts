@@ -127,6 +127,77 @@ const readingLockdown = (source: string) =>
     },
   );
 
+/** What only a module that carries VS Code's ESM `vscode` interceptor says. */
+const VSCODE_ESM = "_VSCODE_IMPORT_VSCODE_API";
+
+/**
+ * Where VS Code's interceptor registers its loader for an ESM `import` of
+ * `vscode`, as compiled or minified.
+ */
+const VSCODE_ESM_REGISTER =
+  /(?<mod>[\w$]+)\.register\(\s*[\w$]+\._createDataUri\(\s*[\w$]+\._loaderScript\s*\)\s*,\s*\{\s*parentURL\s*:\s*import\.meta\.url\s*,\s*data\s*:\s*\{\s*port\s*:\s*(?<port>[\w$]+)\s*,?\s*\}\s*,\s*transferList\s*:\s*\[\s*\k<port>\s*,?\s*\]\s*,?\s*\}\s*,?\s*\)/g;
+
+/**
+ * Stands in for the interceptor's `MessageChannel`: its second port registers
+ * a resolve hook that asks the first port's `onmessage` at once, until either
+ * port closes. On one line, so the app's own lines keep their numbers.
+ */
+const VSCODE_ESM_CHANNEL = [
+  "(() => {",
+  "let answer, hooks;",
+  "const close = () => { hooks?.deregister(); hooks = undefined; };",
+  "const port1 = { close, onmessage: null, postMessage: (message) => { answer = message; } };",
+  "const resolve = (specifier, context, next) => {",
+  'if (specifier !== "vscode" || !context.parentURL) return next(specifier, context);',
+  "answer = undefined;",
+  "port1.onmessage({ data: { id: 0, url: context.parentURL } });",
+  'if (answer === undefined) throw new Error("VS Code did not answer an import of vscode");',
+  "return { shortCircuit: true, url: answer.url };",
+  "};",
+  "const registerWith = (module) => { hooks = module.registerHooks({ resolve }); };",
+  "return { port1, port2: { close, registerWith } };",
+  "})()",
+].join(" ");
+
+/**
+ * `source` with VS Code's interceptor answering an ESM `import` of `vscode` in
+ * the thread that asks. As written, its loader runs in Node's hooks worker and
+ * asks the main thread over a `MessageChannel`. Node 26 holds the main thread
+ * until an `import()` is resolved, so neither ever answers.
+ */
+const answeringVscodeAtOnce = (source: string) =>
+  [...source.matchAll(VSCODE_ESM_REGISTER)].reduce(
+    (text, [, , port = ""]) =>
+      text.replaceAll(
+        channelTo(port),
+        (_match, ports: string) => `${ports}${VSCODE_ESM_CHANNEL}`,
+      ),
+    source.replaceAll(VSCODE_ESM_REGISTER, "$<port>.registerWith($<mod>)"),
+  );
+
+/** Where a `MessageChannel` is made whose second port is named `port`. */
+const channelTo = (port: string) => {
+  const name = port.replaceAll("$", String.raw`\$`);
+  return new RegExp(
+    String.raw`(\{[^{}]*(?<![\w$])port2${port === "port2" ? "" : String.raw`\s*:\s*${name}`}\s*(?=[,}])[^{}]*\}\s*=\s*)new MessageChannel(?:\(\s*\))?`,
+    "g",
+  );
+};
+
+/**
+ * `source` with what an app's module can't do on this host rewritten, or
+ * undefined for the many with nothing to rewrite, searched as bytes.
+ */
+const adapted = (source: Buffer) => {
+  const rewrites = [
+    ...(source.includes(REMOTE) ? [readingLockdown] : []),
+    ...(source.includes(VSCODE_ESM) ? [answeringVscodeAtOnce] : []),
+  ];
+  return rewrites.length === 0
+    ? undefined
+    : rewrites.reduce((text, rewrite) => rewrite(text), source.toString());
+};
+
 /** A loaded module's source as bytes, copied only when it is text. */
 const bytesOf = (source: string | ArrayBuffer | NodeJS.TypedArray) => {
   if (typeof source === "string") {
@@ -220,11 +291,11 @@ export const serveModules = (
       const builtin = builtinOf(name);
       if (match === null || !(served.has(name) || builtin !== undefined)) {
         const loaded = next(url, context);
-        const source = bytesOf(loaded.source ?? "");
-        // Searched as bytes, since most modules are none of this.
-        return loaded.format !== "json" && source.includes(REMOTE)
-          ? { ...loaded, source: readingLockdown(source.toString()) }
-          : loaded;
+        const source =
+          loaded.format === "json"
+            ? undefined
+            : adapted(bytesOf(loaded.source ?? ""));
+        return source === undefined ? loaded : { ...loaded, source };
       }
       const format = match[1];
       if (builtin !== undefined && url === builtin.url) {

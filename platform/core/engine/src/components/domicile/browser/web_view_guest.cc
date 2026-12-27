@@ -1292,7 +1292,7 @@ void WebViewGuest::ChooseDownloadPath(
   // Wrapped so a pipe closing unanswered still answers //chrome, which holds
   // the download until then.
   AskForFiles(mojom::WebViewFileChooserMode::kSave, {},
-              suggested_path.BaseName().AsUTF8Unsafe(),
+              SuggestedName(suggested_path),
               StartFolder(suggested_path),
               base::BindOnce(&DownloadPathChosen, std::move(chosen)));
 }
@@ -1303,7 +1303,7 @@ void WebViewGuest::ChooseFiles(
     const base::FilePath& suggested_path,
     base::OnceCallback<void(std::optional<std::vector<base::FilePath>>)>
         chosen) {
-  AskForFiles(mode, accept, suggested_path.BaseName().AsUTF8Unsafe(),
+  AskForFiles(mode, accept, SuggestedName(suggested_path),
               StartFolder(suggested_path),
               base::BindOnce(&DialogFilesChosen, mode, std::move(chosen)));
 }
@@ -2797,7 +2797,7 @@ void WebViewGuest::RunFileChooser(
   // chooser instead of leaving the page waiting.
   AskForFiles(AsWebViewFileChooserMode(params.mode),
               AcceptedExtensions(params.accept_types),
-              params.default_file_name.BaseName().AsUTF8Unsafe(),
+              SuggestedName(params.default_file_name),
               StartFolder(params.default_file_name),
               base::BindOnce(&FilesChosen, std::move(listener), params.mode));
 }

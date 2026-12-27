@@ -25,8 +25,17 @@ std::optional<base::FilePath> ResolvedPath(const base::FilePath& home,
 }
 
 std::string StartFolder(const base::FilePath& suggested) {
-  return suggested.IsAbsolute() ? suggested.DirName().AsUTF8Unsafe()
-                                : std::string();
+  if (!suggested.IsAbsolute()) {
+    return std::string();
+  }
+  return (suggested.EndsWithSeparator() ? suggested.StripTrailingSeparators()
+                                        : suggested.DirName())
+      .AsUTF8Unsafe();
+}
+
+std::string SuggestedName(const base::FilePath& suggested) {
+  return suggested.EndsWithSeparator() ? std::string()
+                                       : suggested.BaseName().AsUTF8Unsafe();
 }
 
 bool IsAnswerFor(mojom::WebViewFileChooserMode mode, size_t count) {

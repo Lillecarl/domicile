@@ -61,6 +61,20 @@ TEST(FileChoiceTest, ABareNameNamesNoFolder) {
   EXPECT_EQ(StartFolder(base::FilePath()), "");
 }
 
+TEST(FileChoiceTest, AFolderAloneStartsInItAndSuggestsNoName) {
+  // How Chrome's pickers pass a folder: a trailing separator.
+  const base::FilePath folder("/home/someone/");
+  EXPECT_EQ(StartFolder(folder), "/home/someone");
+  EXPECT_EQ(SuggestedName(folder), "");
+}
+
+TEST(FileChoiceTest, AFileSuggestsItsName) {
+  EXPECT_EQ(SuggestedName(base::FilePath("/home/someone/report.pdf")),
+            "report.pdf");
+  EXPECT_EQ(SuggestedName(base::FilePath("report.pdf")), "report.pdf");
+  EXPECT_EQ(SuggestedName(base::FilePath()), "");
+}
+
 TEST(FileChoiceTest, NoPathClimbs) {
   // The element rejects these, so one arriving here is untrusted.
   EXPECT_EQ(ResolvedPath(base::FilePath(kHome), "../other/secret"),

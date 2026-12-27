@@ -35,8 +35,12 @@ std::optional<base::FilePath> ResolvedPath(const base::FilePath& home,
 // `suggested` names none and the picker starts in the home.
 //
 // Chrome suggests a download's path in the download folder, which follows
-// XDG_DOWNLOAD_DIR, and a browser dialog's under its own default.
+// XDG_DOWNLOAD_DIR, and a browser dialog's under its own default. A dialog that
+// suggests a folder and no file ends it with a separator.
 std::string StartFolder(const base::FilePath& suggested);
+
+// The file name `suggested` offers, or empty when it is a folder.
+std::string SuggestedName(const base::FilePath& suggested);
 
 // Whether `count` paths answer what `mode` asked: one, except for
 // kOpenMultiple, which takes at least one.

@@ -16,7 +16,13 @@ import { createSessions } from "./session.ts";
 import { createSessionCalls } from "./session-calls.ts";
 import { createWebRequests } from "./web-request.ts";
 
-export const setUp = ({ refuse }: { refuse?: (why: string) => never } = {}) => {
+export const setUp = ({
+  readPreload = (path) => `source of ${path}`,
+  refuse,
+}: {
+  readPreload?: (path: string) => string;
+  refuse?: (why: string) => never;
+} = {}) => {
   const sent: EngineRequest[] = [];
   const events: Engine["events"] = new EventEmitter();
   const exits: number[] = [];
@@ -116,7 +122,7 @@ export const setUp = ({ refuse }: { refuse?: (why: string) => never } = {}) => {
       },
       model: menus.model,
     },
-    (path) => `source of ${path}`,
+    readPreload,
     refuse,
     () => ({ env: { HOME: "/home/me" } }),
   );

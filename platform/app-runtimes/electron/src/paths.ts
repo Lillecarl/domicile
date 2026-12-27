@@ -1,9 +1,11 @@
 // The directories `app.getPath()` names, as Electron finds them on Linux.
 
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 export type PathName =
   | "appData"
+  | "assets"
+  | "cache"
   | "desktop"
   | "documents"
   | "downloads"
@@ -13,7 +15,9 @@ export type PathName =
   | "music"
   | "pictures"
   | "temp"
+  | "userCache"
   | "userData"
+  | "userDesktop"
   | "videos";
 
 export type PathsInput = {
@@ -34,11 +38,15 @@ export const electronPaths = (
   input: PathsInput,
 ): Readonly<Record<PathName, string>> => {
   const appData = input.env.XDG_CONFIG_HOME ?? join(input.home, ".config");
+  const cache = input.env.XDG_CACHE_HOME ?? join(input.home, ".cache");
   const userData = join(appData, input.productName);
   const folders = userFolders(input.userDirs, input.home);
+  const desktop = folders.DESKTOP ?? join(input.home, "Desktop");
   return {
     appData,
-    desktop: folders.DESKTOP ?? join(input.home, "Desktop"),
+    assets: dirname(input.execPath),
+    cache,
+    desktop,
     documents: folders.DOCUMENTS ?? join(input.home, "Documents"),
     downloads: folders.DOWNLOAD ?? join(input.home, "Downloads"),
     exe: input.execPath,
@@ -47,7 +55,9 @@ export const electronPaths = (
     music: folders.MUSIC ?? join(input.home, "Music"),
     pictures: folders.PICTURES ?? join(input.home, "Pictures"),
     temp: input.temp,
+    userCache: join(cache, input.productName),
     userData,
+    userDesktop: desktop,
     videos: folders.VIDEOS ?? join(input.home, "Videos"),
   };
 };

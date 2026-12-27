@@ -1164,6 +1164,27 @@ describe(createBrowserWindow, () => {
     ]);
   });
 
+  it("opens a window whose preload can't be read, with one that says so in the page", () => {
+    const { BrowserWindow, sent } = setUp({
+      readPreload: () => {
+        throw new Error(
+          "ENOENT: no such file or directory, open '/app/gone.js'",
+        );
+      },
+    });
+
+    void new BrowserWindow({
+      webPreferences: { preload: "/app/gone.js" },
+    }).loadURL("https://notes.test/");
+
+    expect(sent).toMatchObject([
+      {
+        preload: `throw new Error("ENOENT: no such file or directory, open '/app/gone.js'");`,
+        type: "open_window",
+      },
+    ]);
+  });
+
   it("runs its session's frame preloads before its own, each as a preload of its own", () => {
     const { BrowserWindow, sent, sessions } = setUp();
     sessions.defaultSession.setPreloads(["/app/session.js"]);

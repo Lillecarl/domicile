@@ -3530,21 +3530,30 @@ export type BrowserView = InstanceType<Windows["BrowserView"]>;
 /**
  * A sandboxed page's preload: its own, or with its session's frame preloads
  * first, each in a function of its own as the engine runs one preload, and
- * each one's throw reported without stopping the next, as in Electron.
+ * each one's throw reported without stopping the next, as in Electron. The
+ * window opens without one that can't be read, which throws why in the page:
+ * its console and `preload-error` say it, as in Electron.
  */
 const preloadSource = (
   readPreload: (path: string) => string,
   sessionPreloads: readonly string[],
   own: string | undefined,
 ) => {
+  const sourceOf = (path: string) => {
+    try {
+      return readPreload(path);
+    } catch (error) {
+      return `throw new Error(${JSON.stringify((error as Error).message)});`;
+    }
+  };
   const paths = [...sessionPreloads, ...(own === undefined ? [] : [own])];
   if (sessionPreloads.length === 0) {
-    return own === undefined ? undefined : readPreload(own);
+    return own === undefined ? undefined : sourceOf(own);
   } else {
     return paths
       .map(
         (path) =>
-          `try {\n(function (require, process, module, exports, global) {${readPreload(path)}\n}).call(this, require, process, module, exports, global);\n} catch (error) {\nsetTimeout(() => {\nthrow error;\n});\n}\n`,
+          `try {\n(function (require, process, module, exports, global) {${sourceOf(path)}\n}).call(this, require, process, module, exports, global);\n} catch (error) {\nsetTimeout(() => {\nthrow error;\n});\n}\n`,
       )
       .join("");
   }

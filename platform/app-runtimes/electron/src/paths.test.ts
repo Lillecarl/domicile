@@ -17,16 +17,19 @@ describe(electronPaths, () => {
 
     expect(paths).toMatchObject({
       appData: "/home/me/.config",
+      assets: "/usr/libexec/domicile",
+      cache: "/home/me/.cache",
       exe: "/usr/libexec/domicile/bun",
       home,
       temp: "/tmp",
+      userCache: "/home/me/.cache/Claude",
       userData: "/home/me/.config/Claude",
     });
   });
 
-  it("follows XDG_CONFIG_HOME", () => {
+  it("follows XDG_CACHE_HOME and XDG_CONFIG_HOME", () => {
     const paths = electronPaths({
-      env: { XDG_CONFIG_HOME: "/data/config" },
+      env: { XDG_CACHE_HOME: "/data/cache", XDG_CONFIG_HOME: "/data/config" },
       execPath: "/bin/bun",
       home,
       productName: "Claude",
@@ -34,6 +37,7 @@ describe(electronPaths, () => {
       userDirs: undefined,
     });
 
+    expect(paths.userCache).toBe("/data/cache/Claude");
     expect(paths.userData).toBe("/data/config/Claude");
   });
 
@@ -53,6 +57,7 @@ describe(electronPaths, () => {
       downloads: "/home/me/Incoming",
       music: "/srv/music",
       pictures: "/home/me/Pictures",
+      userDesktop: "/home/me/Desktop",
       videos: "/home/me/Videos",
     });
   });

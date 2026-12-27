@@ -6,6 +6,7 @@
 #include <utility>
 
 #include "base/check.h"
+#include "base/location.h"
 #include "ui/base/dragdrop/drag_drop_types.h"
 #include "ui/events/event.h"
 #include "ui/events/event_constants.h"
@@ -62,27 +63,41 @@ DeskDrag::~DeskDrag() = default;
 
 void DeskDrag::Move(const gfx::PointF& at, int modifiers) {
   CHECK(!ended_);
+  last_at_ = at;
+  last_modifiers_ = modifiers;
   if (!entered_) {
     entered_ = true;
+    base::WeakPtr<DeskDrag> alive = weak_factory_.GetWeakPtr();
     target_->OnDragEnter(at, operations_, modifiers);
     target_->OnDragDataAvailable(std::move(data_));
+    if (!alive || ended_) {
+      return;
+    }
   }
-  operation_ = ui::PreferredDragOperation(
-      target_->OnDragMotion(at, operations_, modifiers));
+  still_.Start(FROM_HERE, kRepeat, this, &DeskDrag::Repeat);
+  Tell();
 }
 
 ui::mojom::DragOperation DeskDrag::Release(int modifiers) {
   CHECK(!ended_);
-  ended_ = true;
+  still_.Stop();
   if (!entered_) {
+    ended_ = true;
     return ui::mojom::DragOperation::kNone;
   }
-  if (operation_ == ui::mojom::DragOperation::kNone) {
+  last_modifiers_ = modifiers;
+  if (!Tell()) {
+    return ui::mojom::DragOperation::kNone;
+  }
+  ended_ = true;
+  // The target can destroy this as it drops.
+  const ui::mojom::DragOperation operation = operation_;
+  if (operation == ui::mojom::DragOperation::kNone) {
     target_->OnDragLeave();
   } else {
     target_->OnDragDrop(modifiers);
   }
-  return operation_;
+  return operation;
 }
 
 void DeskDrag::Cancel() {
@@ -90,9 +105,31 @@ void DeskDrag::Cancel() {
     return;
   }
   ended_ = true;
+  still_.Stop();
   operation_ = ui::mojom::DragOperation::kNone;
   if (entered_) {
     target_->OnDragLeave();
+  }
+}
+
+void DeskDrag::OnRepeated(base::RepeatingClosure repeated) {
+  repeated_ = std::move(repeated);
+}
+
+bool DeskDrag::Tell() {
+  base::WeakPtr<DeskDrag> alive = weak_factory_.GetWeakPtr();
+  const int answer =
+      target_->OnDragMotion(last_at_, operations_, last_modifiers_);
+  if (!alive || ended_) {
+    return false;
+  }
+  operation_ = ui::PreferredDragOperation(answer);
+  return true;
+}
+
+void DeskDrag::Repeat() {
+  if (Tell() && repeated_) {
+    repeated_.Run();
   }
 }
 

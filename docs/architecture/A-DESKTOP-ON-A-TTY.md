@@ -194,6 +194,9 @@ and upstream answers a drag without one with `kNone` before it starts.
   touch and key event. Moves and the release of the pointer that started the
   drag go to the window's drop handler (`DesktopDragDropClientOzone`) through
   `DeskDrag`. Other fingers and mouse buttons do nothing.
+- While that pointer is still, `DeskDrag` sends its last move again every 50
+  ms, and once more on release. A page that accepts in `dragover` hears none
+  from the move that enters an element, and its answer arrives late.
 - A touch drag cancels its finger on the page it started on, which hears no
   release.
 - Escape or a cancel of the dragging touch cancels.

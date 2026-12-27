@@ -7,7 +7,11 @@
 #include <memory>
 #include <optional>
 
+#include "base/functional/callback.h"
 #include "base/memory/raw_ref.h"
+#include "base/memory/weak_ptr.h"
+#include "base/time/time.h"
+#include "base/timer/timer.h"
 #include "ui/base/dragdrop/mojom/drag_drop_types.mojom.h"
 #include "ui/base/dragdrop/os_exchange_data.h"
 #include "ui/events/pointer_details.h"
@@ -34,11 +38,19 @@ DeskDragStep DeskDragStepFor(const ui::Event& event,
 // it the desk's events.
 //
 // - The first move enters `target` and hands it a copy of the data.
+// - While the pointer is still, `target` hears the last move again every
+//   `kRepeat`, as from X11. A page needs it: the move that enters an element
+//   sends it only `dragenter`, and one that answers `dragover` alone takes
+//   nothing until the next. Its answer also arrives late, for the move after.
 // - A release drops on `target` if it took an operation, and leaves it if not.
+//   It asks once more first, for an answer that arrived since the last move.
 // - A cancel leaves `target`. Canceling an ended drag does nothing:
 //   `DesktopDragDropClientOzone` cancels after a drop nobody performed.
 class DeskDrag {
  public:
+  // Short enough that a drop right after the pointer stops is not lost.
+  static constexpr base::TimeDelta kRepeat = base::Milliseconds(50);
+
   // `operations` is the source's `ui::DragDropTypes` bitmask.
   DeskDrag(ui::WmDropHandler& target,
            const ui::OSExchangeData& data,
@@ -58,18 +70,33 @@ class DeskDrag {
 
   void Cancel();
 
+  // Runs `repeated` each time a still pointer's move was told again, when
+  // `operation()` may have changed.
+  void OnRepeated(base::RepeatingClosure repeated);
+
   // What the target last said it would take.
   ui::mojom::DragOperation operation() const { return operation_; }
 
   bool ended() const { return ended_; }
 
  private:
+  // Tells `target_` the pointer is at `last_at_` and takes its answer. Runs
+  // event handlers, which can end the drag or destroy this: false if they did.
+  bool Tell();
+  void Repeat();
+
   const raw_ref<ui::WmDropHandler> target_;
   std::unique_ptr<ui::OSExchangeData> data_;
   const int operations_;
   bool entered_ = false;
   bool ended_ = false;
   ui::mojom::DragOperation operation_ = ui::mojom::DragOperation::kNone;
+  gfx::PointF last_at_;
+  int last_modifiers_ = 0;
+  base::RepeatingClosure repeated_;
+  base::RepeatingTimer still_;
+
+  base::WeakPtrFactory<DeskDrag> weak_factory_{this};
 };
 
 }  // namespace views

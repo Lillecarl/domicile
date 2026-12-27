@@ -59,6 +59,7 @@ source_set("unit_tests") {
     ":cursor_color_scheme",
     ":desk_drag",
     "//base",
+    "//base/test:test_support",
     "//skia",
     "//testing/gtest",
     "//ui/base/cursor",

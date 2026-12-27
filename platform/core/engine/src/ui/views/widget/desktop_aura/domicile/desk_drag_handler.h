@@ -42,6 +42,8 @@ namespace views {
 // - Each move and the release of the pointer that started the drag go to the
 //   desk window's `ui::WmDropHandler` (`DesktopDragDropClientOzone`) through
 //   `DeskDrag`.
+// - While that pointer is still, its last move goes again, so the cursor and a
+//   drop go by what the page answers late.
 // - Escape, or a cancel of the dragging touch, cancels.
 // - The page a touch drag starts on hears that touch canceled, since it hears
 //   no release.
@@ -87,9 +89,10 @@ class DeskDragHandler : public ui::WmDragHandler,
   void TakeFinger(ui::PointerId finger);
   // Moves the drag, its image, and the cursor with what the target takes.
   void Move(const gfx::PointF& at, int modifiers);
+  void ShowOperation();
   void Release(int modifiers);
   void Cancel();
-  // Stops listening and lets `StartDrag` return.
+  // Stops listening and lets `StartDrag` return. Does nothing once it has.
   void End();
   void PlaceImage();
 

@@ -6,6 +6,7 @@
 #include <utility>
 
 #include "base/check.h"
+#include "base/functional/bind.h"
 #include "base/memory/weak_ptr.h"
 #include "base/run_loop.h"
 #include "base/time/time.h"
@@ -34,9 +35,7 @@ DeskDragHandler::DeskDragHandler(aura::Window* root,
 DeskDragHandler::~DeskDragHandler() {
   // The desk window can close in the middle of a drag. `StartDrag` sees the
   // weak pointer gone and returns.
-  if (drag_ && !drag_->ended()) {
-    End();
-  }
+  End();
 }
 
 bool DeskDragHandler::StartDrag(const ui::OSExchangeData& data,
@@ -68,6 +67,9 @@ bool DeskDragHandler::StartDrag(const ui::OSExchangeData& data,
   }
 
   drag_ = std::make_unique<DeskDrag>(*target, data, operations);
+  // `drag_` is this one's own, so it can't outlive it.
+  drag_->OnRepeated(base::BindRepeating(&DeskDragHandler::ShowOperation,
+                                        base::Unretained(this)));
   location_delegate_ = location_delegate;
   shown_operation_.reset();
   last_at_.reset();
@@ -150,9 +152,17 @@ void DeskDragHandler::TakeFinger(ui::PointerId finger) {
 }
 
 void DeskDragHandler::Move(const gfx::PointF& at, int modifiers) {
+  base::WeakPtr<DeskDragHandler> alive = weak_factory_.GetWeakPtr();
   drag_->Move(at, modifiers);
+  if (!alive || drag_->ended()) {
+    return;
+  }
   last_at_ = at;
   PlaceImage();
+  ShowOperation();
+}
+
+void DeskDragHandler::ShowOperation() {
   const ui::mojom::DragOperation operation = drag_->operation();
   if (location_delegate_ && shown_operation_ != operation) {
     shown_operation_ = operation;
@@ -161,17 +171,26 @@ void DeskDragHandler::Move(const gfx::PointF& at, int modifiers) {
 }
 
 void DeskDragHandler::Release(int modifiers) {
+  base::WeakPtr<DeskDragHandler> alive = weak_factory_.GetWeakPtr();
   drag_->Release(modifiers);
-  End();
+  if (alive) {
+    End();
+  }
 }
 
 void DeskDragHandler::Cancel() {
   canceled_ = true;
+  base::WeakPtr<DeskDragHandler> alive = weak_factory_.GetWeakPtr();
   drag_->Cancel();
-  End();
+  if (alive) {
+    End();
+  }
 }
 
 void DeskDragHandler::End() {
+  if (!quit_) {
+    return;
+  }
   aura::Env::GetInstance()->RemovePreTargetHandler(this);
   std::move(quit_).Run();
 }

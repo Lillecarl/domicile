@@ -47,6 +47,28 @@ describe("NotificationToasts", () => {
     expect(pressed).toEqual([[7, "default"]]);
   });
 
+  it("goes over the depth it is given, or stays at its own", () => {
+    const toasts = (over?: number) => (
+      <NotificationToasts
+        manager={createToastManager()}
+        now={0}
+        onAction={() => undefined}
+        onReply={() => undefined}
+        over={over}
+        screen={SCREEN}
+        shown
+      />
+    );
+    const { container, rerender } = render(toasts(4001), {
+      wrapper: OnOneScreen,
+    });
+    const layer = () => container.querySelector<HTMLElement>("[data-toasts]");
+
+    expect(layer()?.style.zIndex).toBe("4002");
+    rerender(toasts());
+    expect(layer()?.style.zIndex).toBe("");
+  });
+
   it("replies from a toast", async () => {
     const manager = createToastManager();
     const replied: (readonly unknown[])[] = [];

@@ -22,6 +22,11 @@ type Props = {
   onAction: (id: number, key: string) => void;
   /** Send `text` from `id`'s reply field. */
   onReply: (id: number, text: string) => void;
+  /**
+   * The depth to show them over, such as the overview's, which would otherwise
+   * cover them and take their clicks. Their usual depth if not given.
+   */
+  over?: number | undefined;
   /** The screen to toast on: the one with the keyboard. */
   screen: string;
   /**
@@ -39,12 +44,18 @@ type Props = {
  * drawer. Pressing one takes its action.
  */
 export const NotificationToasts = memo(
-  ({ manager, now, onAction, onReply, screen, shown }: Props) => {
+  ({ manager, now, onAction, onReply, over, screen, shown }: Props) => {
     const region = useScreenRegion(screen);
     return (
       <Toaster.Provider limit={MOST_SHOWN} toastManager={manager}>
         {shown && (
-          <div className={screenStyles} style={region}>
+          <div
+            className={screenStyles}
+            data-toasts=""
+            style={
+              over === undefined ? region : { ...region, zIndex: over + 1 }
+            }
+          >
             <div
               className={regionStyles}
               style={{ insetBlockStart: `${TOP_BAR}px` }}

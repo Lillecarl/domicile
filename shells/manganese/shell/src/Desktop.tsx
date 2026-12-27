@@ -81,7 +81,10 @@ import { useModifiers } from "@domicile-desktop/manganese-window-management/keyb
 import { listedIdsOf } from "@domicile-desktop/manganese-window-management/listed-ids";
 import { openTree } from "@domicile-desktop/manganese-window-management/load-tree";
 import { OverviewBackdrop } from "@domicile-desktop/manganese-window-management/overview/OverviewBackdrop";
-import { OverviewPicker } from "@domicile-desktop/manganese-window-management/overview/OverviewPicker";
+import {
+  OVERVIEW_TOP,
+  OverviewPicker,
+} from "@domicile-desktop/manganese-window-management/overview/OverviewPicker";
 import { screenOverviewsOf } from "@domicile-desktop/manganese-window-management/overview/overview";
 import { sightOf } from "@domicile-desktop/manganese-window-management/overview/sight";
 import { steeredInOverview } from "@domicile-desktop/manganese-window-management/overview/steering";
@@ -1310,8 +1313,8 @@ export const Desktop = ({
           <Dictation dictation={dictation} screen={windows.focused} />
         )}
         {/*
-        Over the windows and under every panel, so a toast never covers the
-        launcher. On the screen with the keyboard. Hidden while locked or
+        Over the windows and the overview, and under every panel, so a toast
+        never covers the launcher. On the screen with the keyboard. Hidden while locked or
         casting so notifications are not shown on the lock screen or a TV.
       */}
         <NotificationToasts
@@ -1319,6 +1322,7 @@ export const Desktop = ({
           now={now}
           onAction={pressNotification}
           onReply={notifications.reply}
+          over={windows.overviewOpen ? OVERVIEW_TOP : undefined}
           screen={windows.focused}
           shown={!(lock.locked || casting)}
         />

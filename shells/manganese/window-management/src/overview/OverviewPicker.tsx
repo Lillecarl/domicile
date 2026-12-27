@@ -74,7 +74,7 @@ const Rings = ({ aim, cards, overviews }: Props) => {
       aria-hidden
       className={ringsStyles}
       data-overview-rings=""
-      style={{ zIndex: PICKER + 1 }}
+      style={{ zIndex: OVERVIEW_TOP }}
     >
       {overviews
         .flatMap(({ screen, tiles }) =>
@@ -147,6 +147,9 @@ const DRAG_SLOP = 6;
 
 /** Over every window, under the lock screen and the desktop's panels. */
 const PICKER = 4000;
+
+/** The depth of the overview's rings, the highest thing in it. */
+export const OVERVIEW_TOP = PICKER + 1;
 
 /** A window being dragged: where it was pressed, and where it is now. */
 type Drag = OverviewWindow & { from: Spot; pointerId: number; to: Spot };

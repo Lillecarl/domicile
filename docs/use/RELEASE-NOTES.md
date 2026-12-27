@@ -515,6 +515,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - Escape in the launcher stops a file that was about to open.
 - The brightness keys work on screens with ten steps or fewer.
 - The launcher's hint no longer has its letters cut off at the bottom.
+- Notifications show over the overview, and you can press them there.
 
 Special thanks to: [ploug](https://github.com/ploug), [mecattaf](https://github.com/mecattaf), [Lillecarl](https://github.com/Lillecarl) & [yanbab](https://github.com/yanbab)
 

@@ -4,6 +4,7 @@
 #include "components/domicile/browser/favicon_candidates.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <functional>
 #include <utility>
 
@@ -14,6 +15,10 @@
 namespace domicile {
 
 namespace {
+
+// The most icons listed: a page may link any number, and dropping the repeats
+// takes the square of it, on the UI thread.
+constexpr size_t kMostIcons = 32;
 
 // How good `icon` is: whether it is an SVG, then its longest side. An icon
 // whose link gives no size counts as 180 px for a touch icon, 16 px otherwise.
@@ -43,6 +48,9 @@ std::vector<GURL> FaviconsBestFirst(
   }
   std::ranges::stable_sort(ranked, std::greater<>(),
                            [](const auto& icon) { return icon.first; });
+  if (ranked.size() > kMostIcons) {
+    ranked.resize(kMostIcons);
+  }
   std::vector<GURL> best_first;
   for (const auto& [rank, url] : ranked) {
     if (!std::ranges::contains(best_first, url)) {

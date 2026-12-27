@@ -72,9 +72,11 @@ FILTER='PinchMetadataTest.*:ScrollMetadataTest.*:FrameSinkBrokerTest.*:WindowDif
 # CssSelectors 14, PageElements 10, NewestSender 3, PageTargets 4,
 # ShellContentSecurityPolicy 5, EngineFlags 7, LoginFields 7, LoginPage 4,
 # HistoryImport 4, FileAccessAsks 3, DeskDownloads 3, PointerButtons 4,
-# DeskScroll 4, FaviconCandidates 2, InvisibleDisplayAck 4, PageScreens 2,
+# DeskScroll 4, FaviconCandidates 3, InvisibleDisplayAck 4, PageScreens 2,
 # Playhead 4.
 #
+# 1782, and it was 1781 — a page with too many icons is one more
+# FaviconCandidates case. Before that
 # 1781, and it was 1779 — a replaced page named as its own sender is one
 # ElectronProtocol and one ElectronApp case. Before that
 # 1779, and it was 1743 — cases for the engine fixes of 1.4.0. The counts above
@@ -548,7 +550,7 @@ FILTER='PinchMetadataTest.*:ScrollMetadataTest.*:FrameSinkBrokerTest.*:WindowDif
 # so the floor sat 12 below the truth and a whole suite could have stopped
 # linking with room to spare. That is the failure this exists to catch, so the
 # number is the real one.
-FLOOR=1781
+FLOOR=1782
 
 # From inside the out directory, because this is a component build and the
 # binary loads its own .so files from beside it.

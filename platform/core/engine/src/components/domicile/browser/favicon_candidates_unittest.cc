@@ -3,9 +3,11 @@
 
 #include "components/domicile/browser/favicon_candidates.h"
 
+#include <string>
 #include <utility>
 #include <vector>
 
+#include "base/strings/string_number_conversions.h"
 #include "testing/gmock/include/gmock/gmock.h"
 #include "testing/gtest/include/gtest/gtest.h"
 #include "third_party/blink/public/mojom/favicon/favicon_url.mojom.h"
@@ -18,6 +20,7 @@ namespace {
 using blink::mojom::FaviconIconType;
 using testing::ElementsAre;
 using testing::IsEmpty;
+using testing::SizeIs;
 
 blink::mojom::FaviconURLPtr Icon(
     const char* url,
@@ -58,6 +61,21 @@ TEST(FaviconCandidatesTest, AnIconIsListedOnceAndOnlyIfItCanLoad) {
   EXPECT_THAT(FaviconsBestFirst(linked),
               ElementsAre(GURL("https://site.example/a.png")));
   EXPECT_THAT(FaviconsBestFirst({}), IsEmpty());
+}
+
+TEST(FaviconCandidatesTest, OnlyTheBest32OfAPagesIconsAreListed) {
+  std::vector<blink::mojom::FaviconURLPtr> linked;
+  for (int i = 1; i <= 40; ++i) {
+    const std::string url =
+        "https://site.example/" + base::NumberToString(i) + ".png";
+    linked.push_back(Icon(url.c_str(), {{i, i}}));
+  }
+
+  const std::vector<GURL> best_first = FaviconsBestFirst(linked);
+
+  ASSERT_THAT(best_first, SizeIs(32));
+  EXPECT_EQ(best_first.front(), GURL("https://site.example/40.png"));
+  EXPECT_EQ(best_first.back(), GURL("https://site.example/9.png"));
 }
 
 }  // namespace

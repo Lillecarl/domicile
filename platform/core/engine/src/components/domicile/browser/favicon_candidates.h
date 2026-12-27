@@ -12,7 +12,7 @@
 namespace domicile {
 
 // The addresses of the icons a page links, each once, best for a launcher
-// first: SVG, then the largest, then the first linked. Matches the
+// first: SVG, then the largest, then the first linked. At most 32. Matches the
 // compositor's ranking in `domicile_host::favicons`.
 std::vector<GURL> FaviconsBestFirst(
     const std::vector<blink::mojom::FaviconURLPtr>& linked);

@@ -238,6 +238,7 @@ Every pull request passes a security gate that refuses code using more than its 
 - `Drilldown` moves focus into the detail it opens and back to what opened it, instead of dropping it.
 - Pages get `pagehide` and `unload` at logout, poweroff and reboot, so apps can save their work.
 - Electron apps' `webContents.focus()` and logind sleep and shutdown signals work. [Electron apps](architecture/ELECTRON-APPS.md)
+- The frames an Electron app's `frame-created` gives take listeners, as `frame.once("dom-ready", …)`, instead of throwing. [Electron apps](architecture/ELECTRON-APPS.md)
 - An app module's page that the shell lets use a camera or microphone sees each device's id and name in `enumerateDevices()`, so it can switch cameras.
 - A monitor unplugged on a tty leaves the display list before any other change, so your shell never sees a monitor with no name in its place.
 - Removing several virtual monitors at once no longer crashes the compositor.

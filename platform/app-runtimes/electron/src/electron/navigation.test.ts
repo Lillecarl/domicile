@@ -168,6 +168,13 @@ describe("a page's navigations", () => {
     expect(frame?.processId).toBe(5);
     expect(frame?.top).toBe(window.webContents.mainFrame);
     expect(() =>
+      (
+        frame as unknown as {
+          once: (event: string, listener: () => void) => void;
+        }
+      ).once("dom-ready", () => undefined),
+    ).not.toThrow();
+    expect(() =>
       (frame as unknown as { send: (channel: string) => void }).send("a"),
     ).toThrow("runs the app's scripts and IPC only in a page's main frame");
 

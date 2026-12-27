@@ -3,6 +3,8 @@
 // scripts and IPC only in a page's main frame, so the others say who they are
 // and where they are, and nothing more.
 
+import { EventEmitter } from "node:events";
+
 import type { WireFrame } from "../engine.ts";
 
 /** What a page's main frame needs to stand for the engine's main frame. */
@@ -13,7 +15,7 @@ export type IdentifiedFrame = {
 };
 
 /** A frame of a page but its main frame, as Electron's events give one. */
-export class SubFrame<Top> {
+export class SubFrame<Top> extends EventEmitter {
   #url = "";
   /** Its document's origin, as the engine committed it. */
   #origin = "null";
@@ -25,6 +27,7 @@ export class SubFrame<Top> {
   readonly top: Top;
 
   constructor(processId: number, routingId: number, top: Top) {
+    super();
     this.processId = processId;
     this.routingId = routingId;
     this.top = top;

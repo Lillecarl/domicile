@@ -514,6 +514,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - Asking for another file's apps from the launcher shows that file's apps, not the last one's.
 - Escape in the launcher stops a file that was about to open.
 - The brightness keys work on screens with ten steps or fewer.
+- The launcher's hint no longer has its letters cut off at the bottom.
 
 Special thanks to: [ploug](https://github.com/ploug), [mecattaf](https://github.com/mecattaf), [Lillecarl](https://github.com/Lillecarl) & [yanbab](https://github.com/yanbab)
 

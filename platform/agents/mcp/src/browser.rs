@@ -1131,7 +1131,8 @@ fn in_a_keyed_field<D: FnMut(&[String]) -> io::Result<Ran>>(
         Some(element) => nodes
             .iter()
             .find(|node| node["backendDOMNodeId"].as_u64() == Some(element)),
-        None => nodes.iter().find(focused),
+        // The document a focused element is in counts as focused, and comes first.
+        None => nodes.iter().rfind(focused),
     };
     // Up through its parents, since the focus is in one of the field's parts.
     let keyed = std::iter::successors(at, |node| {

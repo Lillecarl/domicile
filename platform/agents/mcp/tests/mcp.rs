@@ -1978,9 +1978,11 @@ fn browser_type_focuses_the_element_then_inserts_the_text() {
 
 #[test]
 fn browser_type_into_a_time_field_presses_a_key_for_each_character() {
-    // The time input, and the focus in its hour.
+    // The time input, and the focus in its hour. The document has it too.
     let field = json!({"nodes": [
-        {"nodeId": "5", "ignored": false, "role": {"value": "InputTime"}, "childIds": ["6"], "backendDOMNodeId": 30},
+        {"nodeId": "1", "ignored": false, "role": {"value": "RootWebArea"}, "childIds": ["5"], "backendDOMNodeId": 1,
+         "properties": [{"name": "focused", "value": {"value": true}}]},
+        {"nodeId": "5", "parentId": "1", "ignored": false, "role": {"value": "InputTime"}, "childIds": ["6"], "backendDOMNodeId": 30},
         {"nodeId": "6", "ignored": false, "role": {"value": "SpinButton"}, "name": {"value": "Hours"}, "parentId": "5",
          "properties": [{"name": "focused", "value": {"value": true}}], "childIds": [], "backendDOMNodeId": 31}
     ]});
@@ -2020,6 +2022,37 @@ fn browser_type_into_a_time_field_presses_a_key_for_each_character() {
             "{arguments}"
         );
     }
+}
+
+#[test]
+fn browser_type_presses_keys_in_a_date_field_focused_in_a_frame() {
+    let mut methods = Vec::new();
+    let replies = served(
+        &[call("browser_type", json!({"window": "w1", "text": "1"}))],
+        |args: &[String]| {
+            if args[0] != "agent-pipe" {
+                return page(&[], &mut Vec::new())(args);
+            }
+            let args = for_the_agent(args);
+            methods.push(args[3].clone());
+            let params: Value = serde_json::from_str(&args[4]).unwrap();
+            if args[3] == "Accessibility.getFullAXTree" && params["frameId"] == "CARD" {
+                let focused = json!([{"name": "focused", "value": {"value": true}}]);
+                let tree = json!({"nodes": [
+                    {"nodeId": "1", "ignored": false, "role": {"value": "RootWebArea"}, "childIds": ["2"], "backendDOMNodeId": 20, "properties": focused},
+                    {"nodeId": "2", "parentId": "1", "ignored": false, "role": {"value": "Date"}, "childIds": ["3"], "backendDOMNodeId": 21},
+                    {"nodeId": "3", "parentId": "2", "ignored": false, "role": {"value": "spinbutton"}, "childIds": [], "backendDOMNodeId": 22, "properties": focused}
+                ]});
+                return printed(&format!("{tree}\n"));
+            }
+            page_with_frames(&args)
+        },
+    );
+    assert!(
+        texts(&replies[0]).starts_with("typed, a key for each character\n"),
+        "{replies:?}"
+    );
+    assert!(!methods.iter().any(|method| method == "Input.insertText"));
 }
 
 #[test]

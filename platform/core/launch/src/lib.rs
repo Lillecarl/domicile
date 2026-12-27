@@ -123,5 +123,6 @@ pub mod trace;
 pub mod uninstall_app;
 pub mod unsaved_capture;
 pub mod version;
+pub mod vulkan_drivers;
 pub mod web_address;
 pub mod web_app;

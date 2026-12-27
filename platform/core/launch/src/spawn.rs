@@ -248,6 +248,14 @@ pub fn draw_with_the_vendor(engine: &mut Spawn, vendor: &Path) {
         .push((crate::egl_vendor::VARIABLE.to_string(), vendor.into()));
 }
 
+/// Makes an [`engine`] load no Vulkan driver whose manifest's name matches
+/// `skipped`. See [`crate::vulkan_drivers`].
+pub fn skip_the_vulkan_drivers(engine: &mut Spawn, skipped: &str) {
+    engine
+        .env
+        .push((crate::vulkan_drivers::VARIABLE.to_string(), skipped.into()));
+}
+
 /// Makes an [`engine`] on drm composite on the CPU, for a card with no 3D.
 /// See [`crate::software_compositing`].
 pub fn composite_on_the_cpu(engine: &mut Spawn) {

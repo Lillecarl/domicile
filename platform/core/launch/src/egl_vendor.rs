@@ -48,16 +48,20 @@ pub fn picked(
     if named.is_some_and(|value| !value.is_empty()) {
         return Ok(None);
     }
+    Ok(match monitors_are_beside_nvidia(sys_class_drm)? {
+        true => mesa_behind_nvidia(dirs.filter(|dirs| !dirs.is_empty()).unwrap_or(VENDOR_DIRS)),
+        false => None,
+    })
+}
+
+/// Whether there is an NVIDIA card, the monitors are on cards Mesa draws on,
+/// and none is on the NVIDIA one. `sys_class_drm` is `/sys/class/drm`.
+pub(crate) fn monitors_are_beside_nvidia(sys_class_drm: &Path) -> io::Result<bool> {
     let cards = cards(sys_class_drm)?;
     let shown_on = shown_on(&cards);
     let on_mesas = shown_on.iter().any(|card| MESA.contains(&&*card.driver));
     let on_nvidias = shown_on.iter().any(|card| card.driver == NVIDIA);
-    Ok(
-        match cards.iter().any(|card| card.driver == NVIDIA) && on_mesas && !on_nvidias {
-            true => mesa_behind_nvidia(dirs.filter(|dirs| !dirs.is_empty()).unwrap_or(VENDOR_DIRS)),
-            false => None,
-        },
-    )
+    Ok(cards.iter().any(|card| card.driver == NVIDIA) && on_mesas && !on_nvidias)
 }
 
 struct Card {

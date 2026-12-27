@@ -40,6 +40,8 @@ pub fn process_env(name: &str) -> Option<String> {
         // these names.
         "__EGL_VENDOR_LIBRARY_DIRS" => std::env::var("__EGL_VENDOR_LIBRARY_DIRS"),
         "__EGL_VENDOR_LIBRARY_FILENAMES" => std::env::var("__EGL_VENDOR_LIBRARY_FILENAMES"),
+        // vulkan_drivers::VARIABLE, which a test below holds to this name.
+        "VK_LOADER_DRIVERS_DISABLE" => std::env::var("VK_LOADER_DRIVERS_DISABLE"),
         other => return domicile_xdg::base_dirs::process_env(other),
     };
     value.ok()
@@ -70,6 +72,12 @@ mod tests {
         );
         let _ = process_env(crate::egl_vendor::VARIABLE);
         let _ = process_env(crate::egl_vendor::DIRS_VARIABLE);
+    }
+
+    #[test]
+    fn reads_the_vulkan_drivers_variable_by_its_name() {
+        assert_eq!(crate::vulkan_drivers::VARIABLE, "VK_LOADER_DRIVERS_DISABLE");
+        let _ = process_env(crate::vulkan_drivers::VARIABLE);
     }
 
     #[test]

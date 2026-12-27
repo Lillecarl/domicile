@@ -144,5 +144,10 @@ launcher names Mesa's EGL to the engine and the compositor, not to apps
 (`egl_vendor.rs` in `platform/core/launch`).
 
 - `__EGL_VENDOR_LIBRARY_FILENAMES=<manifest>` picks another. Apps get it too.
+- The engine also skips NVIDIA's Vulkan driver there (`vulkan_drivers.rs`).
+  Chromium asks every Vulkan driver for its cards two minutes after it starts,
+  and NVIDIA's drops the thread's EGL context as it fails, which crashes the
+  GPU process. `DOMICILE_ENGINE_ARGS=--collect-dawn-info-eagerly` asks at once.
+  `VK_LOADER_DRIVERS_DISABLE=<names>` picks others to skip. Apps get it too.
 - It is decided as the desktop starts. A monitor plugged into the NVIDIA card's
   port later doesn't change it.

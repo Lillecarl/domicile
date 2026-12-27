@@ -173,6 +173,12 @@
         },
         "why": "Gives an Electron app's host the login name and shell a login would, from the passwd entry, when the session left them unset: Bun's os.userInfo() reads them from here where Node reads the entry."
       },
+      "VK_LOADER_DRIVERS_DISABLE": {
+        "files": {
+          "src/environment.rs": 1
+        },
+        "why": "Whether the user picked the Vulkan drivers to skip, which the engine then keeps, on a laptop with two graphics cards (vulkan_drivers.rs)."
+      },
       "WAYLAND_DISPLAY": {
         "files": {
           "src/environment.rs": 1

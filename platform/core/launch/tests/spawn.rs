@@ -8,7 +8,7 @@ use domicile_launch::spawn::{
     composite_on_the_cpu, compositor, draw_alone_with_the_vendor, draw_with_the_vendor, engine,
     give_agents_full_control, let_the_config_come_later, let_the_config_not_load,
     let_the_engine_open_links, let_the_engine_take_input, send_frames_in_memory,
-    the_engine_takes_input, Runtime,
+    skip_the_vulkan_drivers, the_engine_takes_input, Runtime,
 };
 
 /// A built shell, split as `shell_path` returns it: the directory the engine
@@ -1185,4 +1185,15 @@ fn the_engine_and_the_compositor_draw_with_the_picked_egl_vendor() {
         .position(|arg| arg == "--egl-vendor-for-itself")
         .expect("the flag is passed");
     assert_eq!(args[at + 1], "yes");
+}
+
+#[test]
+fn the_engine_skips_the_vulkan_drivers_it_is_told_to() {
+    let mut engine = engine(Path::new("/l/engine"), &shell(), "drm", &runtime(), None);
+    skip_the_vulkan_drivers(&mut engine, "*nvidia*");
+
+    assert_eq!(
+        env_of(&engine, "VK_LOADER_DRIVERS_DISABLE"),
+        Some("*nvidia*".to_owned())
+    );
 }

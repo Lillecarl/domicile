@@ -126,7 +126,7 @@ use domicile_launch::spawn::{
     composite_on_the_cpu, compositor, draw_alone_with_the_vendor, draw_with_the_vendor, engine,
     give_agents_full_control, let_the_config_come_later, let_the_config_not_load,
     let_the_engine_open_links, let_the_engine_take_input, send_frames_in_memory,
-    the_engine_takes_input, Runtime,
+    skip_the_vulkan_drivers, the_engine_takes_input, Runtime,
 };
 use domicile_launch::splash::{lay_out, tell, the_page_ends, Progress, ENDED};
 use domicile_launch::startup::{self, at_home, built_in, done, heading, row, up_line, Chosen};
@@ -138,6 +138,7 @@ use domicile_launch::trace::{self, producer_socket};
 use domicile_launch::uninstall_app::uninstall_app;
 use domicile_launch::unsaved_capture::unsaved;
 use domicile_launch::version::engine as engine_version;
+use domicile_launch::vulkan_drivers;
 use domicile_log::journal::{self, stderr_is_the_journal};
 use domicile_mcp as mcp;
 use domicile_protocol::{
@@ -2437,6 +2438,14 @@ fn desktop(
         .map_err(|why| format!("cannot list the graphics cards in /sys/class/drm: {why}"))?,
         _ => None,
     };
+    let skipped_vulkan_drivers = match platform.as_str() {
+        "drm" if !on_the_cpu => vulkan_drivers::skipped(
+            env(vulkan_drivers::VARIABLE).as_deref(),
+            Path::new("/sys/class/drm"),
+        )
+        .map_err(|why| format!("cannot list the graphics cards in /sys/class/drm: {why}"))?,
+        _ => None,
+    };
     let version = build(&binary);
     let version = version.as_deref();
 
@@ -2687,6 +2696,7 @@ fn desktop(
         platform: &platform,
         on_the_cpu,
         egl_vendor: egl_vendor.as_deref(),
+        skipped_vulkan_drivers,
         agents_full_control,
         policy: &policy,
         said: &said,
@@ -2772,6 +2782,9 @@ struct Desktop<'a> {
     /// The manifest of the EGL vendor the desktop draws with, when libglvnd
     /// would pick the wrong one. See `domicile_launch::egl_vendor`.
     egl_vendor: Option<&'a Path>,
+    /// The Vulkan drivers the engine must not load. See
+    /// `domicile_launch::vulkan_drivers`.
+    skipped_vulkan_drivers: Option<&'static str>,
     /// `--agents-full-control`: agents are let reach the whole desk without
     /// the dialog.
     agents_full_control: bool,
@@ -3287,6 +3300,9 @@ fn start_an_engine(desktop: &Desktop, running: &mut Running) -> Result<(), Down>
     }
     if let Some(vendor) = desktop.egl_vendor {
         draw_with_the_vendor(&mut spawn, vendor);
+    }
+    if let Some(skipped) = desktop.skipped_vulkan_drivers {
+        skip_the_vulkan_drivers(&mut spawn, skipped);
     }
     if desktop.starts.without_flags() {
         spawn.args.push(WITHOUT_FLAGS.into());

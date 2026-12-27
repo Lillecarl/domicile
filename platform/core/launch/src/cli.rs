@@ -17,6 +17,7 @@ use domicile_protocol::{
 
 use crate::power::Power;
 use domicile_control::{AppReuse, Request, Switch, ThemeChange};
+use domicile_host::app_origins;
 use domicile_host::system::DisplayPower;
 
 /// An invalid `domicile` command line.
@@ -134,7 +135,7 @@ pub enum CliError {
     NotAnAgentSession { said: String },
     #[error(
         "{said} is not something pointer does: click, double-click, \
-         right-click or middle-click. To hold the button while moving, use \
+         right-click, middle-click, back-click or forward-click. To hold the button while moving, use \
          drag."
     )]
     NotAPointerAction { said: String },
@@ -388,6 +389,9 @@ pub enum Invocation {
         /// The browser profile a new window opens in, or with none its
         /// site's.
         profile: Option<String>,
+        /// The name an app module keeps its root under, so its origin,
+        /// grants and storage outlive an update.
+        name: Option<String>,
     },
     /// Print the desktop file id of the application [`Invocation::Open`]
     /// would run for this, or nothing for a web address. The launcher lists
@@ -711,9 +715,19 @@ fn parsed(args: impl IntoIterator<Item = String>) -> Result<Invocation, CliError
             Verb::Opening => {
                 let first = args.next();
                 let flag = first.clone().filter(|word| word == APP || word == WHICH);
-                let (id, reuse, profile) = match flag.as_deref() {
+                let OpenAppFlags {
+                    id,
+                    reuse,
+                    profile,
+                    name,
+                } = match flag.as_deref() {
                     Some(APP) => app_flags(&mut args)?,
-                    _ => (None, AppReuse::New, None),
+                    _ => OpenAppFlags {
+                        id: None,
+                        reuse: AppReuse::New,
+                        profile: None,
+                        name: None,
+                    },
                 };
                 let target = if flag.is_some() { args.next() } else { first };
                 match (target, args.next()) {
@@ -725,6 +739,7 @@ fn parsed(args: impl IntoIterator<Item = String>) -> Result<Invocation, CliError
                             id,
                             reuse,
                             profile,
+                            name,
                         },
                         Some(_) => Invocation::Opener { target },
                         None => Invocation::Open {
@@ -1385,41 +1400,41 @@ const ELECTRON: &str = "--electron";
 /// `open`'s flag naming the browser profile a web address opens in.
 const PROFILE: &str = "--profile";
 
-/// `open --app`'s flag naming the app a site's window belongs to.
-const ID: &str = "--id";
-
-/// `open --app`'s flag saying what to do when the app's window is open.
-const REUSE: &str = "--reuse";
-
-/// `open --app`'s `--id`, `--reuse` and `--profile`, in any order, before the
-/// target.
+/// `open --app`'s `--id`, `--reuse`, `--profile` and `--name`, in any order,
+/// before the target. The host lists apps with the same reading
+/// (`domicile_host::app_origins::app_flags`).
 fn app_flags(
     args: &mut std::iter::Peekable<impl Iterator<Item = String>>,
-) -> Result<(Option<String>, AppReuse, Option<String>), CliError> {
-    let mut id = None;
-    let mut reuse = AppReuse::New;
-    let mut profile = None;
-    while let Some(flag) = args.next_if(|word| word == ID || word == REUSE || word == PROFILE) {
-        let value = args
-            .next()
-            .ok_or_else(|| CliError::FlagWithoutValue { flag: flag.clone() })?;
-        if flag == ID {
-            id = Some(value);
-        } else if flag == PROFILE {
-            profile = Some(value);
-        } else {
-            reuse = match value.as_str() {
-                "new" => AppReuse::New,
-                "focus" => AppReuse::Focus,
-                "navigate" => AppReuse::Navigate,
-                _ => return Err(CliError::UnknownReuse { given: value }),
-            };
+) -> Result<OpenAppFlags, CliError> {
+    let flags = app_origins::app_flags(args)
+        .map_err(|missing| CliError::FlagWithoutValue { flag: missing.flag })?;
+    let reuse = match flags.reuse.as_deref() {
+        None | Some("new") => AppReuse::New,
+        Some("focus") => AppReuse::Focus,
+        Some("navigate") => AppReuse::Navigate,
+        Some(given) => {
+            return Err(CliError::UnknownReuse {
+                given: given.to_string(),
+            })
         }
-    }
-    if reuse != AppReuse::New && id.is_none() {
+    };
+    if reuse != AppReuse::New && flags.id.is_none() {
         return Err(CliError::ReuseWithoutId);
     }
-    Ok((id, reuse, profile))
+    Ok(OpenAppFlags {
+        id: flags.id,
+        reuse,
+        profile: flags.profile,
+        name: flags.name,
+    })
+}
+
+/// [`app_flags`], read.
+struct OpenAppFlags {
+    id: Option<String>,
+    reuse: AppReuse,
+    profile: Option<String>,
+    name: Option<String>,
 }
 
 /// Where `domicile mcp --http` serves.
@@ -1712,6 +1727,8 @@ fn pointer_action(word: &str) -> Option<Vec<EmulatedInput>> {
         "double-click" => Some([click(PointerButton::Left), click(PointerButton::Left)].concat()),
         "right-click" => Some(click(PointerButton::Right)),
         "middle-click" => Some(click(PointerButton::Middle)),
+        "back-click" => Some(click(PointerButton::Back)),
+        "forward-click" => Some(click(PointerButton::Forward)),
         _ => None,
     }
 }

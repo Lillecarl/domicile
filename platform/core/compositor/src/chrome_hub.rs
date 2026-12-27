@@ -9,10 +9,12 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Instant;
 
 use domicile_host::bells::Bells;
+use domicile_host::displays_asleep::DisplaysAsleep;
 use domicile_host::idle_holds::IdleHolds;
 use domicile_host::idle_watches::IdleWatches;
 use domicile_host::ipc::{apply_chrome_message, to_line};
 use domicile_host::keymaps::Keymaps;
+use domicile_host::lock_policy::LockPolicy;
 use domicile_host::screen_keyboard::ScreenKeyboard;
 use domicile_host::shell_commands::ShellCommands;
 use domicile_host::unlock_refusals::UnlockRefusals;
@@ -73,6 +75,9 @@ pub struct ChromeHub {
     pub offered: Mutex<Option<Arc<Offered>>>,
     /// The lock state, for [`answer_on_the_connection`]. Set once at startup.
     pub lock: OnceLock<Seen>,
+    /// polkit's rules on what the lock screen may do. One for every
+    /// connection, since polkitd answers one question at a time.
+    pub lock_policy: Arc<LockPolicy>,
     /// The log filter `domicile set-log-level` reloads. Set once at startup.
     pub log_filter: OnceLock<LogFilter>,
     /// The desktop portal: tells clients the theme, and takes the shell's
@@ -102,6 +107,9 @@ pub struct ChromeHub {
     /// What holds the desktop awake, shared by every connection's `System`.
     /// Set by the compositor's idle clock.
     pub idle_holds: IdleHolds,
+    /// Whether every monitor sleeps on demand, shared by every connection's
+    /// `System`. Set by [`crate::display_sleep`]'s edges.
+    pub displays_asleep: DisplaysAsleep,
     /// The pages listening for the lock's refusals, shared by every
     /// connection's `System`. See [`crate::lock`].
     pub unlock_refusals: UnlockRefusals,
@@ -215,6 +223,7 @@ impl ChromeHub {
             child_nice,
             offered: Mutex::new(None),
             lock: OnceLock::new(),
+            lock_policy: Arc::new(LockPolicy::of_this_machine()),
             log_filter: OnceLock::new(),
             portals,
             tray: OnceLock::new(),
@@ -223,6 +232,7 @@ impl ChromeHub {
             shell_commands: ShellCommands::default().reading_bindings_with(key_names::check),
             idle_watches,
             idle_holds: IdleHolds::default(),
+            displays_asleep: DisplaysAsleep::default(),
             unlock_refusals: UnlockRefusals::default(),
             screen_keyboard: ScreenKeyboard::default(),
             foreign_input_method: AtomicBool::new(false),
@@ -430,7 +440,7 @@ pub fn serve_outbound(hub: Arc<ChromeHub>, outbound: OutboundReceiver) {
                 continue;
             }
         };
-        crate::protocol_trace::trace("every shell", &message);
+        crate::protocol_trace::trace("host -> every shell", &message);
         // Encoded once; every chrome gets the same line.
         let line = to_line(&message);
         let mut chromes = hub.chromes.lock().unwrap();

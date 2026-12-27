@@ -134,8 +134,9 @@ struct VtStep {
 VtStep StepVtSwitch(VtState state, VtEvent event, bool succeeded);
 
 // Keeps `Ctrl+Alt+F<n>` from every window, so a page or client never sees the
-// console chord. `DrmVtSwitcher` still switches on it: observers see an event
-// before any dispatcher does.
+// console chord, and each key a screen reader took (`ScreenReaderKeys`).
+// `DrmVtSwitcher` still switches on the chord, taken or not, and the idle clock
+// still hears the key: observers see an event whatever a dispatcher does.
 //
 // Dispatchers are asked in the order they were added, so this works only if
 // it is added before any `DrmWindowHost`. `DrmVtSwitcher` owns one and is

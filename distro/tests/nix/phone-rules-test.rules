@@ -1,0 +1,168 @@
+// What the lock's phone rules must allow, and what is close to it but refused.
+// Run by `phone-rules.nix`, which defines `rules`. It is no `.js` file, since
+// Biome formats those to a JavaScript newer than polkit's.
+var PROPERTIES = "org.freedesktop.DBus.Properties";
+var MODEM_MANAGER = "org.freedesktop.ModemManager1";
+var ROOT = "/org/freedesktop/ModemManager1";
+var VOICE = MODEM_MANAGER + ".Modem.Voice";
+var CALL = MODEM_MANAGER + ".Call";
+var A_MODEM = ROOT + "/Modem/0";
+var A_CALL = ROOT + "/Call/12";
+var AUDIO = "org.mobian_project.CallAudio";
+var AUDIO_PATH = "/org/mobian_project/CallAudio";
+var FEEDBACK = "org.sigxcpu.Feedback";
+var SENSORS = "net.hadess.SensorProxy";
+var PHONE = "net.example.Phone";
+
+var failed = 0;
+
+function asked(id, details) {
+  return rules.some(function (rule) {
+    return (
+      rule({
+        id: id,
+        lookup: function (name) {
+          return details[name];
+        },
+      }) === "yes"
+    );
+  });
+}
+
+function check(wanted, what, id, details) {
+  if (asked(id, details) !== wanted) {
+    failed++;
+    print("FAIL: " + (wanted ? "refused: " : "allowed: ") + what);
+  }
+}
+
+// A call: its bus, destination, path, interface, member, signature and body.
+function call(wanted, bus, destination, path, iface, member, signature, body) {
+  var details = {
+    bus: bus,
+    destination: destination,
+    path: path,
+    interface: iface,
+    member: member,
+    signature: signature || "",
+    body: JSON.stringify(body || []),
+  };
+  check(wanted, JSON.stringify(details), "org.domicile.lock.dbus-call", details);
+}
+
+function match(wanted, details) {
+  check(wanted, JSON.stringify(details), "org.domicile.lock.dbus-match", details);
+}
+
+function modem(wanted, path, iface, member, signature, body) {
+  call(wanted, "system", MODEM_MANAGER, path, iface, member, signature, body);
+}
+
+function audio(wanted, member, signature, body) {
+  call(wanted, "session", AUDIO, AUDIO_PATH, AUDIO, member, signature, body);
+}
+
+function feedback(wanted, member, signature, body) {
+  call(wanted, "session", FEEDBACK, "/org/sigxcpu/Feedback", FEEDBACK, member, signature, body);
+}
+
+function sensors(wanted, member) {
+  call(wanted, "system", SENSORS, "/net/hadess/SensorProxy", SENSORS, member);
+}
+
+// A call is seen, answered, held and ended.
+modem(true, ROOT, "org.freedesktop.DBus.ObjectManager", "GetManagedObjects");
+modem(true, A_MODEM, VOICE, "ListCalls");
+modem(true, A_MODEM, VOICE, "HoldAndAccept");
+modem(true, A_CALL, CALL, "Accept");
+modem(true, A_CALL, CALL, "Hangup");
+modem(true, A_CALL, PROPERTIES, "GetAll", "s", [CALL]);
+
+// None is dialed, no tone is sent, no text read, and the modem stays as it is.
+modem(false, A_MODEM, VOICE, "CreateCall", "a{sv}", [{}]);
+modem(false, A_CALL, CALL, "Start");
+modem(false, A_CALL, CALL, "SendDtmf", "s", ["1"]);
+modem(false, A_MODEM, MODEM_MANAGER + ".Modem.Messaging", "List");
+modem(false, A_MODEM, MODEM_MANAGER + ".Modem", "Enable", "b", [false]);
+modem(false, A_CALL, PROPERTIES, "GetAll", "s", [MODEM_MANAGER + ".Sms"]);
+modem(false, A_CALL, PROPERTIES, "GetAll", "s", [CALL, CALL]);
+modem(false, A_CALL, PROPERTIES, "GetAll", "s", []);
+modem(false, A_CALL, PROPERTIES, "Set", "ssv", [CALL]);
+
+// A path is one that ModemManager numbers.
+modem(false, A_CALL + "/1", CALL, "Accept");
+modem(false, A_CALL + "x", CALL, "Accept");
+modem(false, A_CALL + "\n", CALL, "Accept");
+modem(false, "/x" + A_CALL, CALL, "Accept");
+modem(false, ROOT + "/Call/", CALL, "Accept");
+modem(false, A_MODEM, CALL, "Accept");
+
+// An interface and a member are each their own, not one name cut elsewhere.
+modem(false, A_MODEM, MODEM_MANAGER + ".Modem", "Voice.ListCalls");
+modem(false, A_CALL, MODEM_MANAGER, "Call.Accept");
+call(false, "session", AUDIO, AUDIO_PATH, "org.mobian_project", "CallAudio.SelectMode", "u", [1]);
+
+// A service is asked on its own bus.
+call(false, "session", MODEM_MANAGER, A_CALL, CALL, "Accept");
+call(false, "system", AUDIO, AUDIO_PATH, AUDIO, "SelectMode", "u", [1]);
+
+// A call's sound is routed, and the microphone stays as it is.
+audio(true, "SelectMode", "u", [0]);
+audio(true, "SelectMode", "u", [1]);
+audio(false, "SelectMode", "u", [2]);
+audio(true, "EnableSpeaker", "b", [true]);
+audio(true, "EnableSpeaker", "b", [false]);
+audio(false, "MuteMic", "b", [true]);
+audio(false, "MuteMic", "b", [false]);
+call(true, "session", AUDIO, AUDIO_PATH, PROPERTIES, "GetAll", "s", [AUDIO]);
+call(false, "session", AUDIO, AUDIO_PATH, PROPERTIES, "Set", "ssv", [AUDIO]);
+
+// An ear at the screen is felt, and nothing else claimed.
+sensors(true, "ClaimProximity");
+sensors(true, "ReleaseProximity");
+sensors(true, "ReleaseAccelerometer");
+sensors(false, "ClaimAccelerometer");
+
+// The phone rings for a call, buzzes for a second one and for a cable.
+var QUIET = { profile: { signature: "s", value: "quiet" } };
+var FULL = { profile: { signature: "s", value: "full" } };
+var A_FILE = { "sound-file": { signature: "s", value: "/a" } };
+var TRIGGER = "ssa{sv}i";
+feedback(true, "TriggerFeedback", TRIGGER, [PHONE, "phone-incoming-call", {}, 0]);
+feedback(true, "TriggerFeedback", TRIGGER, [PHONE, "phone-incoming-call", QUIET, -1]);
+feedback(true, "TriggerFeedback", TRIGGER, [PHONE, "power-plug", {}, -1]);
+feedback(true, "TriggerFeedback", TRIGGER, ["net.example.Lock", "power-unplug", {}, -1]);
+feedback(true, "EndFeedback", "u", [7]);
+feedback(false, "TriggerFeedback", TRIGGER, [PHONE, "phone-incoming-call", QUIET, 0]);
+feedback(false, "TriggerFeedback", TRIGGER, [PHONE, "phone-incoming-call", FULL, -1]);
+feedback(false, "TriggerFeedback", TRIGGER, [PHONE, "phone-incoming-call", A_FILE, -1]);
+feedback(false, "TriggerFeedback", TRIGGER, [PHONE, "power-plug", {}, 0]);
+feedback(false, "TriggerFeedback", TRIGGER, [PHONE, "power-plug", {}, -1, 1]);
+feedback(false, "TriggerFeedback", TRIGGER, [PHONE, "alarm-clock-elapsed", {}, -1]);
+feedback(false, "TriggerFeedback", TRIGGER, ["net.example.Other", "power-plug", {}, -1]);
+
+// It hears calls, and where they play.
+match(true, { bus: "system", sender: MODEM_MANAGER });
+match(false, { bus: "session", sender: MODEM_MANAGER });
+match(false, { bus: "system", sender: "org.bluez" });
+match(true, {
+  bus: "session",
+  sender: AUDIO,
+  path: AUDIO_PATH,
+  interface: PROPERTIES,
+  member: "PropertiesChanged",
+});
+match(false, { bus: "session", sender: AUDIO });
+
+// It answers for the lock's two actions only.
+check(false, "another action", "org.freedesktop.login1.power-off", {
+  bus: "system",
+  sender: MODEM_MANAGER,
+});
+
+if (rules.length !== 4) {
+  throw new Error("polkit reads " + rules.length + " of the 4 rules");
+}
+if (failed > 0) {
+  throw new Error(failed + " answers are wrong");
+}

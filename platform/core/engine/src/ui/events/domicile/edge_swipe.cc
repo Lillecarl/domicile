@@ -13,6 +13,25 @@
 
 namespace ui {
 
+DisplayTouch AsSeen(const DisplayTouch& touch, int quarter_turns) {
+  const float width = touch.display.width();
+  const float height = touch.display.height();
+  const float x = touch.location.x() - touch.display.x();
+  const float y = touch.location.y() - touch.display.y();
+  switch (quarter_turns) {
+    case 0:
+      return {.location = {x, y}, .display = {0, 0, width, height}};
+    case 1:
+      return {.location = {y, width - x}, .display = {0, 0, height, width}};
+    case 2:
+      return {.location = {width - x, height - y},
+              .display = {0, 0, width, height}};
+    case 3:
+      return {.location = {height - y, x}, .display = {0, 0, height, width}};
+  }
+  NOTREACHED();
+}
+
 EdgeSwipe::EdgeSwipe() = default;
 EdgeSwipe::~EdgeSwipe() = default;
 

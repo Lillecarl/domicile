@@ -172,7 +172,7 @@ An edit applies to the running desktop, and windows stay open:
 | `theme.accent_color`, `contrast`, `reduced_motion` | Shell and windows that read the settings portal follow |
 | `theme.cursor_theme`, `cursor_size` | The pointer on a tty is redrawn; windows that read the settings portal follow |
 | `theme.cursor_hide_after_ms`, `cursor_hide_when_typing` | The pointer is shown, and hides by the new settings |
-| `theme.font_name`, `monospace_font_name` | Windows that read the settings portal follow |
+| `theme.font_name`, `monospace_font_name`, `text_scale_percent` | Windows that read the settings portal follow |
 | `theme.force_dark` | Those sites are drawn dark from their next load |
 | `theme.icon_theme` | Shell and windows that read the settings portal follow; tray icons redrawn and later notifications drawn in it; manganese on the next menu or launcher opening, and title bars when a new app id appears |
 | `spellcheck` | Text fields check spelling in the new languages, or stop |
@@ -180,6 +180,7 @@ An edit applies to the running desktop, and windows stay open:
 | `electron.apps` | Starting a newly listed app runs it on the engine; apps already running stay as they are |
 | `extensions` | Extensions installed or removed ([EXTENSIONS.md](/docs/architecture/EXTENSIONS.md)) |
 | `browser` | Profiles, sites, protections and block lists updated ([BROWSER-PROFILES.md](/docs/architecture/BROWSER-PROFILES.md)) |
+| `accessibility.screen_reader_keys` | A screen reader that starts from then on hears keys; off, none does |
 | `agents.web` | Agents on the web connect, or are cut off ([AGENTS.md](AGENTS.md#agents-on-the-web)) |
 | `shell_options` | The shell reads its new options |
 | `lockdown` | Applications told through the Lockdown portal |
@@ -403,6 +404,25 @@ display the pointer is on.
   an EDID description.
 - Details: [DISPLAYS.md](DISPLAYS.md#tablets-and-touchscreens).
 
+## Accessibility
+
+```json
+{ "accessibility": { "screen_reader_keys": true } }
+```
+
+`accessibility.screen_reader_keys` lets a screen reader such as Orca hear every
+key and take those of its own commands, such as Insert+T. Without it the reader
+speaks, and its commands do nothing. Defaults to `false`, because what hears
+every key hears passwords too, and another program can pose as the reader while
+none runs.
+
+- Start the reader again after turning it on: it asks for keys as it starts.
+- A reader hears and takes nothing while the desktop is locked.
+- A key the reader uses with its commands, such as Caps Lock, does what it
+  always does when pressed twice in a row.
+- It works for a desktop on a console, not for one in another desktop's window,
+  where the host's own reader has the keys.
+
 ## Agents
 
 ```json
@@ -501,6 +521,7 @@ Applications read the rest through the settings portal
 | `theme.cursor_size` | logical pixels, at least `1` | unset: each application's own |
 | `theme.font_name` | a Pango font description, such as `"Inter 11"` | unset: each application's own |
 | `theme.monospace_font_name` | a Pango font description, such as `"Iosevka 12"` | unset: each application's own |
+| `theme.text_scale_percent` | percent, `50` to `300`, such as `125` | unset: each application's own |
 
 `icon_theme`:
 
@@ -514,14 +535,16 @@ Applications read the rest through the settings portal
 - Portal dialogs draw applications in it: `describeApps` reads it each time
   a dialog's applications change.
 
-`cursor_theme`, `cursor_size`, `font_name`, `monospace_font_name`:
+`cursor_theme`, `cursor_size`, `font_name`, `monospace_font_name`,
+`text_scale_percent`:
 
 - A per-mode `cursor_theme` switches with `mode`, including on the shell's
   toggle.
 - Served as `org.gnome.desktop.interface`'s `cursor-theme`, `cursor-size`,
-  `font-name` and `monospace-font-name`. Unset leaves each to the next portal
-  backend; a reload that unsets one signals the toolkit default: `default`,
-  `24`, `Sans 10`, `Monospace 10`.
+  `font-name`, `monospace-font-name` and `text-scaling-factor`, a factor: `125`
+  is `1.25`. Unset leaves each to the next portal backend; a reload that unsets
+  one signals the toolkit default: `default`, `24`, `Sans 10`, `Monospace 10`,
+  `1.0`.
 
 The engine draws every pointer on a tty, including a window's, from
 `cursor_theme` at `cursor_size`:

@@ -205,6 +205,27 @@ struct HostLineInputMethod {
                          const HostLineInputMethod&) = default;
 };
 
+// The keys a screen reader hears and takes: every one it hears is sent
+// back as [`ChromeMessage::ScreenReaderKey`], and one it takes reaches no
+// window and no shortcut. Read by the browser process and never forwarded
+// to the page. Sent on every change, and empty while there is no reader,
+// the config's `accessibility.screen_reader_keys` is off, or the desk is
+// locked.
+struct HostLineScreenReaderGrabs {
+  // Takes every key.
+  bool grabbed = false;
+  // An XKB keysym, and the exact XKB modifier mask it is taken with.
+  std::vector<std::array<uint32_t, 2>> keystrokes;
+  // XKB keysyms. Each is taken, and so is every key pressed while one
+  // is held.
+  std::vector<uint32_t> modifiers;
+  // Hears every key.
+  bool watched = false;
+
+  friend bool operator==(const HostLineScreenReaderGrabs&,
+                         const HostLineScreenReaderGrabs&) = default;
+};
+
 // The pointer moved to `x`, `y` on the desk, in the shell page's CSS
 // pixels. While a button is down the page it was pressed in keeps the
 // pointer, and a drag that page started goes over the pages under it.
@@ -448,6 +469,11 @@ struct Owner {
 // Sent at the first buffer commit, so it carries everything the client
 // set before drawing. Later changes follow in their own messages.
 struct HostLineAppAppeared {
+  // The window was open before the chrome said `hello`: the chrome
+  // hears of it again, as a page that started again does, and not of
+  // a window that opened. A shell that focuses new windows leaves it
+  // alone.
+  std::optional<bool> already_open;
   std::string app_id;
   // The client asked to draw its own frame (client-side decorations).
   // The compositor still answers "server side"; a shell can leave its
@@ -474,6 +500,12 @@ struct HostLineAppAppeared {
   // capture tool such as `grim -T` takes to name it. Fixed for the
   // window's life.
   std::string toplevel_id;
+  // The window this one is a dialog for, when the client set one
+  // before drawing (`xdg_toplevel.set_parent`). Here and not in a
+  // [`HostMessage::AppTransientFor`] after this message: a chrome hears
+  // each message on its own, and would place the dialog before it
+  // heard of the parent.
+  std::optional<std::string> transient_for;
 
   friend bool operator==(const HostLineAppAppeared&,
                          const HostLineAppAppeared&) = default;
@@ -563,8 +595,8 @@ struct HostLineAppResized {
 // The window a toplevel is a dialog for (`xdg_toplevel.set_parent`), or
 // `None` for none, sent whenever it changes.
 //
-// Sent right after [`HostMessage::AppAppeared`] when set before the first
-// frame. When the parent closes, its children take its own parent, as
+// One set before the first frame comes in [`HostMessage::AppAppeared`]
+// instead. When the parent closes, its children take its own parent, as
 // xdg-shell says.
 struct HostLineAppTransientFor {
   std::string app_id;
@@ -1236,6 +1268,7 @@ using HostLine = std::variant<
     HostLineForceDark,
     HostLineSpellcheck,
     HostLineInputMethod,
+    HostLineScreenReaderGrabs,
     HostLineAgentInput,
     HostLineComposition,
     HostLineKeyPassed,
@@ -1314,6 +1347,9 @@ inline constexpr std::string_view kTypeOf<HostLineSpellcheck> =
 template <>
 inline constexpr std::string_view kTypeOf<HostLineInputMethod> =
     "input_method";
+template <>
+inline constexpr std::string_view kTypeOf<HostLineScreenReaderGrabs> =
+    "screen_reader_grabs";
 template <>
 inline constexpr std::string_view kTypeOf<HostLineAgentInput> =
     "agent_input";

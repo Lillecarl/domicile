@@ -9,9 +9,11 @@ use std::thread;
 use std::time::Instant;
 
 use domicile_host::ipc::{apply_chrome_message, parse_chrome, to_line};
+use domicile_host::lock_policy::{may_be_asked_about, LockPolicy, ALLOWED_WHILE_LOCKED};
 use domicile_host::screen_keyboard::Typed;
 use domicile_host::system::{
-    locked_out, reach, refused_to_an_app, AgentTold, Agents, AskingAgent, Handled, LetIn, System,
+    locked_out, reach, refused_to_an_app, AgentTold, Agents, AskingAgent, Handled, LetIn,
+    PointerLease, System,
 };
 use domicile_launch::handshake::Handshake;
 use domicile_protocol::{
@@ -28,10 +30,10 @@ use crate::chrome_hub::{broadcast_focus_request, Chrome, ChromeHub};
 use crate::client_requests::ClientRequest;
 use crate::config_overrides::ConfigChange;
 use crate::configured_displays::Answer;
-use crate::emulated_input::{steps, Step};
+use crate::emulated_input::{steps, LentPointer, Step};
 use crate::grepped;
 use crate::keymap::Keyboard;
-use crate::lock::Asked;
+use crate::lock::{Asked, Refusal};
 use crate::locking::say_what_the_lock_refused;
 use crate::peer_process::peer_pid;
 use crate::scale::output_scale;
@@ -81,7 +83,7 @@ fn write_responses(
     let mut writer = writer.lock().unwrap();
     for message in responses {
         let message = freshened(hub, message);
-        crate::protocol_trace::trace("the shell that asked", &message);
+        crate::protocol_trace::trace("host -> the shell that asked", &message);
         if writer.write_all(to_line(&message).as_bytes()).is_err() {
             return false;
         }
@@ -345,7 +347,7 @@ fn read_chrome_messages(
             move |message| {
                 // A failed write means the page is gone; this connection's
                 // reader then ends and drops `system`.
-                crate::protocol_trace::trace("the shell that asked", &message);
+                crate::protocol_trace::trace("host -> the shell that asked", &message);
                 let mut writer = writer.lock().unwrap();
                 let _ = writer.write_all(to_line(&message).as_bytes());
                 let _ = writer.flush();
@@ -394,6 +396,22 @@ fn read_chrome_messages(
     })
     .sharing_window_requests(hub.window_requests.clone())
     .sharing_bells(hub.bells.clone())
+    .lending_the_pointer_with({
+        let hub = hub.clone();
+        move || {
+            if hub.the_desk_is_locked() {
+                return Err(SystemError {
+                    kind: SystemErrorKind::Locked,
+                    message: "the desktop is locked".into(),
+                });
+            }
+            let eis = hub.eis.get().ok_or_else(|| SystemError {
+                kind: SystemErrorKind::Other,
+                message: "the desktop takes no input yet".into(),
+            })?;
+            Ok(Box::new(LentPointer(eis.lend_the_pointer())) as Box<dyn PointerLease>)
+        }
+    })
     .adding_virtual_monitors_with({
         let hub = hub.clone();
         move |wanted| {
@@ -403,6 +421,7 @@ fn read_chrome_messages(
         }
     })
     .sharing_idle_holds(hub.idle_holds.clone())
+    .sharing_displays_asleep(hub.displays_asleep.clone())
     .sharing_keymaps(hub.keymaps.clone())
     .being_the_screen_keyboard_with(
         hub.screen_keyboard.clone(),
@@ -497,6 +516,7 @@ fn read_chrome_messages(
             Ok(())
         }
     });
+    let system = Arc::new(system);
     let mut ready = false;
     // Whether this connection is in the broadcast list. Separate from `ready`
     // because a socket can send `hello` twice, and the writer must not be added
@@ -511,16 +531,9 @@ fn read_chrome_messages(
     for line in reader.lines() {
         let Ok(line) = line else { break };
         let said = parse_chrome(line.trim());
-        // Log every frame verbatim, except `unlock`, which carries the
-        // passphrase. That one is logged parsed, and its `Debug` redacts the
-        // passphrase (`domicile_protocol::Passphrase`).
-        //
-        // A frame that fails to parse is still logged verbatim. A passphrase
-        // only reaches that path if `unlock` itself is misspelled or malformed.
-        if matches!(said, Ok(ChromeMessage::Unlock { .. })) {
-            tracing::trace!("chrome -> host chrome_msg=an unlock, whose passphrase is not printed");
-        } else {
-            tracing::trace!(chrome_msg = %line.trim(), "chrome -> host");
+        // One that does not parse is reported below.
+        if let Ok(message) = &said {
+            crate::protocol_trace::trace("chrome -> host", message);
         }
         if app {
             if !write_responses(hub, writer, answer_an_app(hub, &system, line.trim(), said)) {
@@ -804,12 +817,14 @@ fn read_chrome_messages(
                     ended
                 });
                 match aimed(hub, request) {
-                    Ok(request) => call_the_system(hub, &system, id, request, move || {
-                        if let Some(ended) = handed {
-                            // Only ever ends by the sender dropping.
-                            let _ = ended.recv();
-                        }
-                    }),
+                    Ok(request) => {
+                        call_the_system(hub, &system, Caller::Shell, id, request, move || {
+                            if let Some(ended) = handed {
+                                // Only ever ends by the sender dropping.
+                                let _ = ended.recv();
+                            }
+                        })
+                    }
                     Err(message) => vec![HostMessage::SystemReply {
                         id,
                         reply: SystemReply::Failed {
@@ -1060,6 +1075,10 @@ fn read_chrome_messages(
                 hub.send_request(ClientRequest::KeyForInputMethod { keycode, pressed });
                 Vec::new()
             }
+            Ok(ChromeMessage::ScreenReaderKey { key }) => {
+                hub.send_request(ClientRequest::ScreenReaderKey { key });
+                Vec::new()
+            }
             Ok(ChromeMessage::Activity { input, kind }) => {
                 hub.send_request(ClientRequest::Activity { input, kind });
                 Vec::new()
@@ -1121,8 +1140,7 @@ fn read_chrome_messages(
             Err(err) => {
                 // Log the error, which names the field, but not the frame. The
                 // frame may hold keycodes or argv, and drifting
-                // `pointer_motion` would log 60 lines a second. The frame is
-                // already logged at trace above.
+                // `pointer_motion` would log 60 lines a second.
                 error!(%err, "{}", grepped::UNPARSEABLE);
                 system
                     .refuse_unreadable(line.trim(), &err)
@@ -1610,14 +1628,14 @@ fn config_overrides(hub: &ChromeHub, change: Result<ConfigChange, String>) -> Ve
 /// nothing.
 fn answer_an_app(
     hub: &ChromeHub,
-    system: &System,
+    system: &Arc<System>,
     line: &str,
     said: Result<ChromeMessage, serde_json::Error>,
 ) -> Vec<HostMessage> {
     match said {
         Ok(ChromeMessage::SystemRequest { id, request }) => match refused_to_an_app(id, &request) {
             Some(refusal) => vec![refusal],
-            None => call_the_system(hub, system, id, request, || {}),
+            None => call_the_system(hub, system, Caller::App, id, request, || {}),
         },
         Ok(_) => {
             warn!("an app sent a message only a shell may send; dropped");
@@ -1673,28 +1691,75 @@ fn aimed(hub: &ChromeHub, request: SystemRequest) -> Result<SystemRequest, Strin
     Ok(SystemRequest::SendShell { command, agent })
 }
 
-/// Run a system call for the page, unless the desktop is locked. A D-Bus call
+/// Who makes a system call.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Caller {
+    /// The shell, which draws the lock screen.
+    Shell,
+    /// An app module's page.
+    App,
+}
+
+/// What becomes of a system call.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Judgment {
+    Runs,
+    /// The desktop is locked, and polkit's rules decide.
+    AsksPolkit,
+    Refused(Refusal),
+}
+
+/// Whether `caller`'s `request` runs. A rule speaks only for the lock screen,
+/// so an app is never asked about.
+fn judged(locked: bool, caller: Caller, request: &SystemRequest) -> Judgment {
+    if !locked {
+        return Judgment::Runs;
+    }
+    match (crate::lock::refused(Asked::System(reach(request))), caller) {
+        (None, _) => Judgment::Runs,
+        (Some(_), Caller::Shell) if may_be_asked_about(request) => Judgment::AsksPolkit,
+        (Some(refusal), _) => Judgment::Refused(refusal),
+    }
+}
+
+/// Run a system call for `caller`, unless the lock refuses it. A D-Bus call
 /// is made once `first` returns. See [`System::handle_after`].
 ///
 /// Answers go straight to the page from `system`'s threads. The only response
 /// returned here is a refusal. See `docs/SHELL-SYSTEM-ACCESS.md`.
 fn call_the_system(
     hub: &ChromeHub,
-    system: &System,
+    system: &Arc<System>,
+    caller: Caller,
     id: u32,
     request: SystemRequest,
     first: impl FnOnce() + Send + 'static,
 ) -> Vec<HostMessage> {
-    let refusal = if hub.the_desk_is_locked() {
-        crate::lock::refused(Asked::System(reach(&request)))
-    } else {
-        None
+    let handled = match judged(hub.the_desk_is_locked(), caller, &request) {
+        Judgment::Refused(refusal) => {
+            say_what_the_lock_refused(refusal);
+            return locked_out(id, &request).into_iter().collect();
+        }
+        Judgment::Runs => system.handle_after(id, request, move || {
+            first();
+            Ok(())
+        }),
+        Judgment::AsksPolkit => {
+            let (policy, asked) = (hub.lock_policy.clone(), request.clone());
+            let allowed = move || {
+                first();
+                allowed_by(&policy, &asked)
+            };
+            match request {
+                SystemRequest::DbusMatch { .. } => {
+                    started_once_allowed(system, id, request, allowed);
+                    Handled::Done
+                }
+                _ => system.handle_after(id, request, allowed),
+            }
+        }
     };
-    if let Some(refusal) = refusal {
-        say_what_the_lock_refused(refusal);
-        return locked_out(id, &request).into_iter().collect();
-    }
-    match system.handle_after(id, request, first) {
+    match handled {
         Handled::Done => {}
         Handled::NothingRunning => debug!(id, "a system call drove an id that has ended"),
         Handled::Malformed => error!(
@@ -1703,6 +1768,72 @@ fn call_the_system(
         ),
     }
     Vec::new()
+}
+
+/// Start `request` once `allowed`, or tell the page why not.
+///
+/// [`System::handle_after`] starts a match on the caller's thread, which reads
+/// the passphrase, so another one waits. A page that leaves meanwhile, as when
+/// the shell reloads, takes `system` with it, and nothing starts.
+fn started_once_allowed(
+    system: &Arc<System>,
+    id: u32,
+    request: SystemRequest,
+    allowed: impl FnOnce() -> Result<(), SystemError> + Send + 'static,
+) {
+    let page = Arc::downgrade(system);
+    thread::spawn(move || {
+        let allowed = allowed();
+        if let Some(system) = page.upgrade() {
+            system.handle_after(id, request, || allowed);
+        }
+    });
+}
+
+/// Whether polkit's rules allow `request` at a locked desktop. Waits for
+/// polkit.
+///
+/// What a rule allows is logged at any levels, so the desktop's owner can see
+/// what the lock screen did. It is in the message, since `journalctl` prints no
+/// fields.
+fn allowed_by(policy: &LockPolicy, request: &SystemRequest) -> Result<(), SystemError> {
+    policy
+        .allows(request)
+        .inspect(|()| match request {
+            SystemRequest::DbusCall {
+                destination,
+                path,
+                interface,
+                member,
+                ..
+            } => warn!(
+                target: ALLOWED_WHILE_LOCKED,
+                "this desktop is locked; a polkit rule allowed the lock screen's D-Bus call: \
+                 {interface}.{member} of {destination} at {path}"
+            ),
+            SystemRequest::DbusMatch {
+                sender: Some(sender),
+                path,
+                interface,
+                member,
+                ..
+            } => warn!(
+                target: ALLOWED_WHILE_LOCKED,
+                "this desktop is locked; a polkit rule allowed the lock screen's D-Bus match: \
+                 {}.{} of {sender} at {}",
+                interface.as_deref().unwrap_or("*"),
+                member.as_deref().unwrap_or("*"),
+                path.as_deref().unwrap_or("any path"),
+            ),
+            _ => unreachable!("polkit is asked only about a D-Bus call, or a match of a sender"),
+        })
+        .map_err(|why| {
+            debug!(%why, "this desktop is locked; polkit's rules did not allow what the lock screen asked");
+            SystemError {
+                kind: SystemErrorKind::Locked,
+                message: "the desktop is locked".into(),
+            }
+        })
 }
 
 /// Answer a connection request.
@@ -1778,18 +1909,18 @@ mod tests {
 
     use domicile_host::ipc::to_line;
     use domicile_launch::handshake::Handshake;
-    use domicile_protocol::{HostMessage, Passphrase};
+    use domicile_protocol::{Bus, HostMessage, Passphrase, SystemRequest};
     use smithay::reexports::calloop::channel::channel;
 
     use super::{
-        answer_on_the_connection, chrome_connection, freshened, screen_key_taps, write_responses,
-        ConnectionRequest,
+        answer_on_the_connection, chrome_connection, freshened, judged, screen_key_taps,
+        write_responses, Caller, ConnectionRequest, Judgment,
     };
     use crate::chrome_hub::fixture::{hub_with_an_app, queued};
     use crate::chrome_hub::{Chrome, ChromeHub};
     use crate::client_requests::ClientRequest;
     use crate::file_indexing::Offered;
-    use crate::lock::{Lock, Offer, Unlocking, Verdict, Verifier};
+    use crate::lock::{Lock, Offer, Refusal, Unlocking, Verdict, Verifier};
     use crate::portals::Portals;
 
     #[test]
@@ -1813,6 +1944,102 @@ mod tests {
                     pressed: false
                 },
             ]
+        );
+    }
+
+    /// A system call as the lock judges it: unlocked, then locked, from the
+    /// shell and from an app.
+    fn judgments(request: &SystemRequest) -> [Judgment; 4] {
+        [
+            judged(false, Caller::Shell, request),
+            judged(false, Caller::App, request),
+            judged(true, Caller::Shell, request),
+            judged(true, Caller::App, request),
+        ]
+    }
+
+    fn system_bus_call(
+        destination: &str,
+        path: &str,
+        interface: &str,
+        body: &str,
+    ) -> SystemRequest {
+        SystemRequest::DbusCall {
+            bus: Bus::System,
+            destination: destination.into(),
+            path: path.into(),
+            interface: interface.into(),
+            member: "GetAll".into(),
+            signature: "s".into(),
+            body: body.into(),
+        }
+    }
+
+    #[test]
+    fn polkit_is_asked_only_about_the_lock_screens_other_calls() {
+        assert_eq!(
+            judgments(&system_bus_call(
+                "net.example.Light",
+                "/net/example/Light",
+                "net.example.Light1",
+                r#"["on"]"#,
+            )),
+            [
+                Judgment::Runs,
+                Judgment::Runs,
+                Judgment::AsksPolkit,
+                Judgment::Refused(Refusal::Command),
+            ]
+        );
+    }
+
+    #[test]
+    fn polkit_is_asked_about_the_lock_screens_other_matches() {
+        let matching = |sender: Option<&str>| SystemRequest::DbusMatch {
+            bus: Bus::System,
+            sender: sender.map(Into::into),
+            path: None,
+            interface: None,
+            member: None,
+        };
+        assert_eq!(
+            judgments(&matching(Some("net.example.Light"))),
+            [
+                Judgment::Runs,
+                Judgment::Runs,
+                Judgment::AsksPolkit,
+                Judgment::Refused(Refusal::Command),
+            ]
+        );
+        assert_eq!(
+            judgments(&matching(None))[2],
+            Judgment::Refused(Refusal::Command)
+        );
+    }
+
+    #[test]
+    fn a_readout_runs_without_asking_polkit() {
+        assert_eq!(
+            judgments(&system_bus_call(
+                "org.freedesktop.UPower",
+                "/org/freedesktop/UPower/devices/DisplayDevice",
+                "org.freedesktop.DBus.Properties",
+                r#"["org.freedesktop.UPower.Device"]"#,
+            )),
+            [Judgment::Runs; 4]
+        );
+    }
+
+    #[test]
+    fn what_no_rule_can_allow_is_refused_without_asking_polkit() {
+        assert_eq!(
+            judgments(&system_bus_call(
+                "org.freedesktop.systemd1",
+                "/org/freedesktop/systemd1",
+                "org.freedesktop.systemd1.Manager",
+                r#"["on"]"#,
+            ))[2],
+            Judgment::Refused(Refusal::Command)
         );
     }
 
@@ -2615,5 +2842,99 @@ mod tests {
                 "nothing an app sends reaches the Wayland thread"
             );
         }
+    }
+}
+
+/// A match that waits for polkit.
+#[cfg(test)]
+mod waiting_matches {
+    use std::sync::mpsc::{channel, Receiver};
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    use domicile_host::system::System;
+    use domicile_protocol::{
+        Bus, HostMessage, SystemError, SystemErrorKind, SystemReply, SystemRequest,
+    };
+
+    use super::started_once_allowed;
+
+    const PATIENCE: Duration = Duration::from_secs(10);
+
+    /// A system that tells `heard` what its page would hear, and `joined` each
+    /// bus it tries to join: none is there.
+    fn a_page() -> (Arc<System>, Receiver<HostMessage>, Receiver<Bus>) {
+        let (tell, heard) = channel();
+        let (join, joined) = channel();
+        let system = System::new("/".into(), Vec::new(), 0, move |message| {
+            let _ = tell.send(message);
+        })
+        .connecting_with(move |bus| {
+            let _ = join.send(bus);
+            Err(zbus::Error::Failure("no bus".into()))
+        });
+        (Arc::new(system), heard, joined)
+    }
+
+    fn a_match() -> SystemRequest {
+        SystemRequest::DbusMatch {
+            bus: Bus::System,
+            sender: Some("net.example.Light".into()),
+            path: None,
+            interface: None,
+            member: None,
+        }
+    }
+
+    #[test]
+    fn a_match_joins_its_bus_only_once_it_is_allowed() {
+        let (system, heard, joined) = a_page();
+        let (decide, decided) = channel();
+
+        started_once_allowed(&system, 1, a_match(), move || {
+            decided.recv().expect("the test decides")
+        });
+        assert!(joined.try_recv().is_err());
+        decide.send(Ok(())).unwrap();
+
+        assert_eq!(joined.recv_timeout(PATIENCE), Ok(Bus::System));
+        assert!(heard.recv_timeout(PATIENCE).is_ok());
+    }
+
+    #[test]
+    fn a_match_that_is_not_allowed_joins_no_bus() {
+        let (system, heard, joined) = a_page();
+        let locked = SystemError {
+            kind: SystemErrorKind::Locked,
+            message: "the desktop is locked".into(),
+        };
+        let error = locked.clone();
+
+        started_once_allowed(&system, 1, a_match(), || Err(locked));
+
+        assert_eq!(
+            heard.recv_timeout(PATIENCE),
+            Ok(HostMessage::SystemReply {
+                id: 1,
+                reply: SystemReply::Failed { error },
+            })
+        );
+        assert!(joined.try_recv().is_err());
+    }
+
+    #[test]
+    fn a_match_starts_nothing_for_a_page_that_left() {
+        let (system, heard, joined) = a_page();
+        let (decide, decided) = channel();
+        started_once_allowed(&system, 1, a_match(), move || {
+            decided.recv().expect("the test decides")
+        });
+
+        drop(system);
+        decide.send(Ok(())).unwrap();
+
+        // Both channels close with the last of the system.
+        assert_eq!(heard.iter().count(), 0);
+        assert_eq!(joined.iter().count(), 0);
     }
 }

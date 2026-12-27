@@ -21,6 +21,8 @@
 #include "base/memory/raw_ptr.h"
 #include "base/no_destructor.h"
 #include "base/task/sequenced_task_runner.h"
+#include "base/time/time.h"
+#include "base/timer/timer.h"
 #include "chrome/browser/domicile/domicile_cursor_display.h"
 #include "chrome/browser/domicile/domicile_desk_presenters.h"
 #include "chrome/browser/ui/browser_window/public/browser_collection.h"
@@ -291,6 +293,16 @@ class ShellWindows : public display::DisplayObserver {
 
   ~ShellWindows() override = default;
 
+  void Locked() {
+    sleeper_.Locked(base::TimeTicks::Now());
+    ReconcileSoon();
+    // The second reconciliation puts the pages of a dark desk back to sleep.
+    // Safe: this is a NoDestructor.
+    lock_drawn_.Start(FROM_HERE, kLockScreenDrawsWithin,
+                      base::BindOnce(&ShellWindows::ReconcileSoon,
+                                     base::Unretained(this)));
+  }
+
   // display::DisplayObserver:
   void OnDisplayAdded(const display::Display&) override { ReconcileSoon(); }
 
@@ -442,7 +454,7 @@ class ShellWindows : public display::DisplayObserver {
     for (ShellWindowPage& page : pages) {
       sleeping.push_back(&page);
     }
-    sleeper_.Reconcile(blank, sleeping);
+    sleeper_.Reconcile(blank, base::TimeTicks::Now(), sleeping);
   }
 
   // Fits each of `held` that is on one of `all` to that display's rectangle.
@@ -721,10 +733,14 @@ class ShellWindows : public display::DisplayObserver {
   std::vector<DeskPlace> places_kept_;
   // Hides the shell's pages through a blank. See `Sleep`.
   ShellSleeper sleeper_;
+  base::OneShotTimer lock_drawn_;
   DeskPresenters presenters_;
   std::vector<std::unique_ptr<ShellPageWatch>> watches_;
   base::CallbackListSubscription desk_laid_out_;
 };
+
+// Null until `StartShellWindows`, and in a nested run.
+ShellWindows* g_shell_windows = nullptr;
 
 }  // namespace
 
@@ -736,6 +752,14 @@ void StartShellWindows() {
   }
   // Lives for the life of the browser.
   static base::NoDestructor<ShellWindows> windows;
+  g_shell_windows = windows.get();
+}
+
+void ShellWindowsLocked() {
+  CHECK_CURRENTLY_ON(content::BrowserThread::UI);
+  if (g_shell_windows != nullptr) {
+    g_shell_windows->Locked();
+  }
 }
 
 }  // namespace domicile

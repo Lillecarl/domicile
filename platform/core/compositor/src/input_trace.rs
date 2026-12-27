@@ -26,6 +26,9 @@ pub fn described(request: &ClientRequest) -> Option<String> {
         ClientRequest::KeyForInputMethod { pressed, .. } => {
             write!(said, "a key {} for the input method", press(pressed))
         }
+        ClientRequest::ScreenReaderKey { key } => {
+            write!(said, "a key {} for the screen reader", press(&!key.released))
+        }
         ClientRequest::TextInput { .. } => write!(said, "a text field changed"),
         ClientRequest::KeyboardFocus { app_id } => match app_id {
             Some(app_id) => write!(said, "keyboard focus to {app_id}"),

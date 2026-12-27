@@ -1,9 +1,9 @@
-//! Every message the desktop sends a shell, for `domicile set-log-level trace
-//! shell`.
+//! Every message between the desktop and a shell, for `domicile set-log-level
+//! trace shell`.
 //!
 //! Each line names the message and the ids in it: which window, display or
-//! request. Never what a field says: titles, notification text and clipboard
-//! entries stay out of the log.
+//! request. Never what a field says: keys, passphrases, titles, notification
+//! text and clipboard entries stay out of the log.
 
 use serde::Serialize;
 use serde_json::Value;
@@ -42,16 +42,16 @@ const KEPT: [&str; 26] = [
 /// The longest a kept array is before it is cut.
 const LONGEST_ARRAY: usize = 8;
 
-/// Logs `message` at trace, as `to` says where it went.
-pub fn trace(to: &str, message: &impl Serialize) {
+/// Logs `message` at trace, as `way` says who sent it to whom.
+pub fn trace(way: &str, message: &impl Serialize) {
     if tracing::enabled!(tracing::Level::TRACE) {
-        tracing::trace!("host -> {to} {}", summarized(message));
+        tracing::trace!("{way} {}", summarized(message));
     }
 }
 
 /// `message`'s type and the [`KEPT`] fields in it.
 pub fn summarized(message: &impl Serialize) -> String {
-    let value = serde_json::to_value(message).expect("a host message is plain data");
+    let value = serde_json::to_value(message).expect("a protocol message is plain data");
     let Value::Object(fields) = value else {
         return "a message with no type".to_string();
     };

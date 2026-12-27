@@ -10,7 +10,7 @@ pkgs.runCommand "domicile-xdg-utils" {
   disallowedRequisites = [ pkgs.perl ];
   meta = {
     description = "xdg-utils without what needs Perl";
-    platforms = [ "x86_64-linux" ];
+    platforms = pkgs.lib.platforms.linux;
   };
 } ''
   mkdir -p "$out/bin"

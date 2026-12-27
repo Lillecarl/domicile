@@ -77,6 +77,7 @@ fn shell(script: &str) -> SystemRequest {
         cwd: None,
         env: Default::default(),
         stdin: false,
+        terminal: None,
     }
 }
 

@@ -1,0 +1,45 @@
+// Lets a lock screen choose where a modem's call plays, through callaudiod.
+// Not MuteMic. callaudiod opens the microphone itself as it leaves the call
+// mode, which a call that ends on a locked phone must do.
+// What a rule reads: docs/LOCK.md#polkit-rules.
+polkit.addRule(function (action) {
+  var CALL_AUDIO = "org.mobian_project.CallAudio";
+  var PROPERTIES = "org.freedesktop.DBus.Properties";
+
+  if (action.lookup("bus") !== "session") return;
+  if (action.lookup("path") !== "/org/mobian_project/CallAudio") return;
+  var iface = action.lookup("interface");
+  var member = action.lookup("member");
+
+  if (action.id == "org.domicile.lock.dbus-match") {
+    if (
+      action.lookup("sender") === CALL_AUDIO &&
+      iface === PROPERTIES &&
+      member === "PropertiesChanged"
+    ) {
+      return polkit.Result.YES;
+    }
+    return;
+  }
+
+  if (action.id != "org.domicile.lock.dbus-call") return;
+  if (action.lookup("destination") !== CALL_AUDIO) return;
+
+  var body = action.lookup("body");
+  if (iface === CALL_AUDIO) {
+    // 0 is the normal mode, 1 a call's.
+    if (member === "SelectMode" && (body === "[0]" || body === "[1]")) {
+      return polkit.Result.YES;
+    }
+    if (member === "EnableSpeaker" && (body === "[true]" || body === "[false]")) {
+      return polkit.Result.YES;
+    }
+  }
+  if (
+    iface === PROPERTIES &&
+    member === "GetAll" &&
+    body === JSON.stringify([CALL_AUDIO])
+  ) {
+    return polkit.Result.YES;
+  }
+});

@@ -177,6 +177,10 @@ int DrmCanvas::MaxFramesPending() const {
   return 1;
 }
 
+bool DrmCanvas::TakesTurnedFrames() const {
+  return true;
+}
+
 void DrmCanvas::AllocateBuffers() {
   const gfx::Size size(frame_.width(), frame_.height());
   for (size_t index = 0; index < buffers_.size(); ++index) {

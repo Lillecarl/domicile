@@ -136,7 +136,8 @@ sent.match({
   `virtual-monitor add` command adds one from a key or a terminal.
 - `displays.sleep()` turns every monitor off until input or
   `displays.wake()`, or one by name until it is woken; see
-  [IDLE.md](IDLE.md#sleeping-on-demand).
+  [IDLE.md](IDLE.md#sleeping-on-demand). `displays.asleep()` streams
+  whether every monitor sleeps, at once and on each change.
 - `keyboard.keymaps()` streams the config's keymaps and the active one;
   `keyboard.selectKeymap()` switches to another
   ([SHELL-CONFIG.md](SHELL-CONFIG.md#keyboard)).
@@ -160,6 +161,11 @@ sent.match({
 - A spawned program leads its own session, with no controlling terminal, so
   one that prompts on a terminal, as `git` does, fails rather than stopping
   the compositor. `kill` reaches everything it started.
+- `processes.terminal(argv, { size })` runs a program on a pseudo-terminal of
+  its own instead, as its controlling terminal: what a terminal emulator runs.
+  It writes everything to one `output` stream, `write` types on the terminal,
+  and `resize` sets its size in cells. `exited` settles when the program
+  exits, even while a job it left in the background holds the terminal.
 - A reload starts every library from nothing: each reads its state again, so a
   readout is empty until its first reply.
 - A compositor restart keeps the page. A call it had open fails
@@ -170,6 +176,8 @@ sent.match({
   `system-bluetooth`, `system-media`, `system-network`, `system-backlight`, the
   tray menu and the icon theme do. `system-audio` resubscribes.
   See [ENGINE-FORK.md](architecture/ENGINE-FORK.md#a-compositor-restart).
+- A match also hears the signals a service sends to the page's own calls alone, as
+  iio-sensor-proxy does to a client that claimed a sensor.
 - A D-Bus daemon's restart keeps a match too: it joins the next daemon, and its
   `items` stream `Listened.Missed()` then.
 - A service that crashes sends no signal of its own. `matchService`, from
@@ -254,11 +262,12 @@ recorded output.
 - Page to compositor: `system_request { id, request }`. `request` starts a
   call (`read_file`, `write_file`, `create_dir`, `read_dir`, `stat`, `apps`, `openers`, `default_apps`, `app_names`, `icons`, `desk_terminal`, `watch`, `watch_devices`, `spawn`,
   `dbus_call`, `dbus_match`, `screenshot`, `screen_record`, `preview_window`, `login_form`, `fill_login`, `shell_commands`, `answer_shell_command`, `complete_shell`, `send_shell`, `claim_links`, `open_link`,
-  `idle_after`, `idle_before_blanking`, `idle_holds`, `unlock_refusals`, `set_window_states`, `window_requests`, `bells`, `shortcuts_inhibitor`,
+  `idle_after`, `idle_before_blanking`, `idle_holds`, `displays_asleep`, `unlock_refusals`, `set_window_states`, `window_requests`, `bells`, `shortcuts_inhibitor`,
   `virtual_monitor`, `resize_virtual_monitor`, `sleep_displays`, `wake_displays`, `agent`, `agents`, `stop_agent`, `forget_agent`, `keymaps`, `select_keymap`, `screen_keyboard`, `screen_keyboard_input`, `screen_keyboard_key`, `set_color_temperature`)
   or
   drives one running under the same `id` (`unwatch`, `stdin`, `close_stdin`,
-  `kill`, `agent_did`). `agent` is `domicile agent`'s, and its session gets an `agent_reach` event when the user changes it; see [AGENTS.md](AGENTS.md). `read_file` takes an
+  `resize_terminal`, `kill`, `agent_did`). `spawn` takes an optional
+  `terminal: { cols, rows }`. `agent` is `domicile agent`'s, and its session gets an `agent_reach` event when the user changes it; see [AGENTS.md](AGENTS.md). `read_file` takes an
   optional byte range, `offset` and `length`.
 - Compositor to page: one `system_reply` per call that starts something
   (`failed` included), then for a watch or process any number of
@@ -300,10 +309,12 @@ that trust from reaching anything else.
       and skip, matched field by field, so a lock screen shows the battery,
       Bluetooth and what plays, and sets the brightness and volume
       ([LOCK.md](LOCK.md#lock-screen-readouts))
+    - a D-Bus call or match that a polkit rule of the machine's allows
+      ([LOCK.md](LOCK.md#polkit-rules))
     - `shell_commands`, `answer_shell_command` and `window_requests`, so a page reloaded while
       locked hears them after unlock
     - `idle_after` and `idle_before_blanking`, so a lock screen can dim
-    - `idle_holds`, like `idle_after`
+    - `idle_holds` and `displays_asleep`, like `idle_after`
     - `unlock_refusals`, which a lock screen needs while locked
     - `set_window_states`, like `windows.setBounds`
     - `keymaps` and `select_keymap`, so a lock screen shows and switches the
@@ -312,7 +323,8 @@ that trust from reaching anything else.
       like `select_keymap`; their text reaches no editor and their keys are
       refused while locked
     - `set_color_temperature`, so the night light keeps its schedule
-  - `stdin` is dropped; `unwatch`, `close_stdin` and `kill` are allowed
+  - `stdin` and `resize_terminal` are dropped; `unwatch`, `close_stdin` and
+    `kill` are allowed
   - processes and watches started before the lock keep running
 - **Lifetime:** a page's processes, watches, matches and virtual monitors end
   when its connection closes, so a reload or `domicile load-shell` leaks

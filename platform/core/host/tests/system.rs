@@ -12,7 +12,7 @@ use domicile_host::priority;
 use domicile_host::system::{locked_out, reach, refused_to_an_app, Handled, Reach, System};
 use domicile_protocol::{
     Bus, FileType, FilledPassword, HostMessage, PreviewedWindow, Signal, Stream, SystemEnd,
-    SystemErrorKind, SystemEvent, SystemReply, SystemRequest,
+    SystemErrorKind, SystemEvent, SystemReply, SystemRequest, TerminalSize,
 };
 
 /// How long a test waits for the next message before failing.
@@ -90,6 +90,7 @@ fn spawn(argv: &[&str]) -> SystemRequest {
         cwd: None,
         env: BTreeMap::new(),
         stdin: false,
+        terminal: None,
     }
 }
 
@@ -340,6 +341,7 @@ mod processes {
                 cwd: None,
                 env: BTreeMap::from([("GREETING".into(), "hello".into())]),
                 stdin: false,
+                terminal: None,
             },
         );
 
@@ -409,6 +411,7 @@ mod processes {
                 cwd: None,
                 env: BTreeMap::from([("PAGE_WINS".into(), "page".into())]),
                 stdin: false,
+                terminal: None,
             },
         );
 
@@ -428,6 +431,7 @@ mod processes {
                 cwd: None,
                 env: BTreeMap::new(),
                 stdin: true,
+                terminal: None,
             },
         );
         assert_eq!(reply(&heard, 1), SystemReply::Started);
@@ -440,6 +444,126 @@ mod processes {
         system.handle(1, SystemRequest::CloseStdin);
 
         assert_eq!(run_out(&heard, 1), ("hi".into(), "".into(), exited(0)));
+    }
+
+    #[test]
+    fn a_process_on_a_terminal_reads_its_size_and_hears_a_resize() {
+        let home = tempfile::tempdir().unwrap();
+        let (system, heard) = system_in(home.path());
+
+        system.handle(
+            1,
+            SystemRequest::Spawn {
+                argv: vec![
+                    "sh".into(),
+                    "-c".into(),
+                    "stty -echo; stty size; read _; stty size >&2".into(),
+                ],
+                cwd: None,
+                env: BTreeMap::new(),
+                stdin: false,
+                terminal: Some(TerminalSize { cols: 91, rows: 17 }),
+            },
+        );
+        assert_eq!(reply(&heard, 1), SystemReply::Started);
+        // Echo is off and the first size out before the resize and the line.
+        match next(&heard) {
+            HostMessage::SystemEvent {
+                id: 1,
+                event:
+                    SystemEvent::Output {
+                        stream: Stream::Stdout,
+                        data,
+                    },
+            } => assert_eq!(STANDARD.decode(&data).unwrap(), b"17 91\r\n"),
+            other => panic!("expected the first size, heard {other:?}"),
+        }
+        system.handle(
+            1,
+            SystemRequest::ResizeTerminal {
+                size: TerminalSize {
+                    cols: 120,
+                    rows: 40,
+                },
+            },
+        );
+        system.handle(
+            1,
+            SystemRequest::Stdin {
+                data: "Z28K".into(),
+            },
+        );
+
+        // Everything is the terminal's, stderr too, and it writes CR LF.
+        assert_eq!(
+            run_out(&heard, 1),
+            ("40 120\r\n".into(), "".into(), exited(0))
+        );
+    }
+
+    #[test]
+    fn a_process_on_a_terminal_hears_a_hang_up_when_its_page_goes() {
+        let home = tempfile::tempdir().unwrap();
+        let (system, heard) = system_in(home.path());
+        let mark = home.path().join("hung-up");
+
+        system.handle(
+            1,
+            SystemRequest::Spawn {
+                argv: vec![
+                    "sh".into(),
+                    "-c".into(),
+                    "trap 'echo hup > \"$MARK\"; exit 0' HUP; echo ready; \
+                     while :; do sleep 0.1; done"
+                        .into(),
+                ],
+                cwd: None,
+                env: BTreeMap::from([("MARK".into(), mark.display().to_string())]),
+                stdin: false,
+                terminal: Some(TerminalSize { cols: 80, rows: 24 }),
+            },
+        );
+        assert_eq!(reply(&heard, 1), SystemReply::Started);
+        assert!(matches!(
+            next(&heard),
+            HostMessage::SystemEvent {
+                event: SystemEvent::Output { .. },
+                ..
+            }
+        ));
+        drop(system);
+
+        // The trap runs in the child, which says nothing when it is done.
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !mark.exists() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert_eq!(std::fs::read_to_string(&mark).unwrap(), "hup\n");
+    }
+
+    #[test]
+    fn a_resize_of_a_process_without_a_terminal_is_malformed() {
+        let home = tempfile::tempdir().unwrap();
+        let (system, heard) = system_in(home.path());
+
+        system.handle(1, spawn(&["sleep", "100"]));
+        assert_eq!(reply(&heard, 1), SystemReply::Started);
+        assert_eq!(
+            system.handle(
+                1,
+                SystemRequest::ResizeTerminal {
+                    size: TerminalSize { cols: 1, rows: 1 },
+                },
+            ),
+            Handled::Malformed
+        );
+        system.handle(
+            1,
+            SystemRequest::Kill {
+                signal: Signal::Kill,
+            },
+        );
+        run_out(&heard, 1);
     }
 
     #[test]
@@ -2389,6 +2513,64 @@ mod idle_holds {
     }
 }
 
+/// Whether every monitor sleeps on demand, which the compositor says.
+mod displays_asleep {
+    use domicile_host::displays_asleep::DisplaysAsleep;
+
+    use super::*;
+
+    fn heard_asleep(heard: &Receiver<HostMessage>, id: u32) -> bool {
+        match next(heard) {
+            HostMessage::SystemEvent {
+                id: from,
+                event: SystemEvent::DisplaysAsleep { asleep },
+            } if from == id => asleep,
+            other => panic!("expected whether the displays sleep for {id}, heard {other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_page_listening_hears_whether_they_sleep_at_once_and_each_change() {
+        let displays = DisplaysAsleep::default();
+        displays.set(true).expect("a change")();
+        let (system, heard) = system_in(&std::env::temp_dir());
+        let page = system.sharing_displays_asleep(displays.clone());
+
+        page.handle(7, SystemRequest::DisplaysAsleep);
+        assert_eq!(reply(&heard, 7), SystemReply::Started);
+        assert!(
+            heard_asleep(&heard, 7),
+            "a page that starts listening while they sleep hears so at once"
+        );
+
+        displays.set(false).expect("a change")();
+        assert!(!heard_asleep(&heard, 7));
+
+        assert!(
+            displays.set(false).is_none(),
+            "an unchanged state is not told again"
+        );
+        page.handle(7, SystemRequest::Unwatch);
+        assert_eq!(
+            next(&heard),
+            HostMessage::SystemEnd {
+                id: 7,
+                end: SystemEnd::Stopped,
+            }
+        );
+        displays.set(true).expect("a change")();
+        assert!(heard.recv_timeout(Duration::from_millis(100)).is_err());
+    }
+
+    /// A locked desk is often left with its screens off, and its lock screen
+    /// listens to know when they light.
+    #[test]
+    fn hearing_whether_they_sleep_listens_and_is_refused_to_an_app() {
+        assert_eq!(reach(&SystemRequest::DisplaysAsleep), Reach::Listens);
+        assert!(refused_to_an_app(4, &SystemRequest::DisplaysAsleep).is_some());
+    }
+}
+
 /// The keymaps, which the compositor lists and switches between.
 mod screen_keyboard {
     use domicile_host::screen_keyboard::{ScreenKeyboard, Typed};
@@ -3129,6 +3311,7 @@ mod dbus {
     use std::os::unix::net::UnixStream;
     use std::sync::{Arc, Mutex};
 
+    use domicile_protocol::SystemError;
     use zbus::connection::Builder;
     use zbus::Connection;
 
@@ -3145,6 +3328,19 @@ mod dbus {
 
         fn fail(&self) -> zbus::fdo::Result<()> {
             Err(zbus::fdo::Error::Failed("on purpose".into()))
+        }
+    }
+
+    /// The bus itself, which says who has a name.
+    struct Names;
+
+    #[zbus::interface(name = "org.freedesktop.DBus")]
+    impl Names {
+        fn get_name_owner(&self, name: &str) -> String {
+            match name {
+                "com.domicile_desktop.Test" => ":1.5".into(),
+                _ => ":1.6".into(),
+            }
         }
     }
 
@@ -3174,6 +3370,7 @@ mod dbus {
                     .server(zbus::Guid::generate())
                     .p2p()
                     .serve_at("/test", Greeter)
+                    .serve_at("/org/freedesktop/DBus", Names)
                     .build(),
             )
         });
@@ -3221,6 +3418,7 @@ mod dbus {
 
         system.handle_after(1, call("Greet", "su", r#"["ada", 1]"#), move || {
             let _ = gone.recv();
+            Ok(())
         });
         system.handle(2, call("Greet", "su", r#"["bob", 1]"#));
         let overtaken = reply(&heard, 2);
@@ -3239,6 +3437,22 @@ mod dbus {
                 },
             )
         );
+    }
+
+    #[test]
+    fn a_call_refused_by_what_comes_first_reaches_no_bus() {
+        let home = tempfile::tempdir().unwrap();
+        let (system, heard, services) = connected(home.path());
+
+        system.handle_after(1, call("Greet", "su", r#"["ada", 1]"#), || {
+            Err(SystemError {
+                kind: SystemErrorKind::Locked,
+                message: "the desktop is locked".into(),
+            })
+        });
+
+        assert_eq!(failure(reply(&heard, 1)), SystemErrorKind::Locked);
+        assert!(services.lock().unwrap().is_empty());
     }
 
     #[test]
@@ -3359,6 +3573,95 @@ mod dbus {
                 end: SystemEnd::Stopped
             }
         );
+    }
+
+    /// What a service sends to the caller of a method alone, as iio-sensor-proxy
+    /// does to a client that claimed a sensor.
+    fn addressed(service: &Connection, member: &str) {
+        let signal = zbus::Message::signal("/test", "com.domicile_desktop.Test", member)
+            .sender(":1.5")
+            .destination(":1.7")
+            .build(&(7u32,))
+            .expect("a signal");
+        zbus::block_on(service.send(&signal)).expect("it is sent");
+    }
+
+    fn pinged(sender: Option<&str>) -> SystemRequest {
+        SystemRequest::DbusMatch {
+            bus: Bus::Session,
+            sender: sender.map(Into::into),
+            path: None,
+            interface: Some("com.domicile_desktop.Test".into()),
+            member: Some("Pinged".into()),
+        }
+    }
+
+    #[test]
+    fn a_match_hears_what_is_sent_to_the_connection_of_the_calls() {
+        let home = tempfile::tempdir().unwrap();
+        let (system, heard, services) = connected(home.path());
+        system.handle(1, pinged(None));
+        assert_eq!(reply(&heard, 1), SystemReply::Started);
+        system.handle(2, call("Greet", "su", r#"["ada", 1]"#));
+        reply(&heard, 2);
+        let called = services.lock().unwrap().last().cloned().expect("a service");
+
+        addressed(&called, "Ignored");
+        addressed(&called, "Pinged");
+
+        let HostMessage::SystemEvent {
+            id: 1,
+            event: SystemEvent::Signal { member, body, .. },
+        } = next(&heard)
+        else {
+            panic!("expected the signal");
+        };
+        assert_eq!((member.as_str(), body.as_str()), ("Pinged", "[7]"));
+    }
+
+    /// Any program on the bus can send to a connection.
+    #[test]
+    fn a_match_hears_only_its_sender_on_the_connection_of_the_calls() {
+        let home = tempfile::tempdir().unwrap();
+        let (system, heard, services) = connected(home.path());
+        system.handle(1, pinged(Some("com.domicile_desktop.Test")));
+        system.handle(2, pinged(Some("com.domicile_desktop.Other")));
+        assert_eq!(reply(&heard, 1), SystemReply::Started);
+        assert_eq!(reply(&heard, 2), SystemReply::Started);
+        system.handle(3, call("Greet", "su", r#"["ada", 1]"#));
+        reply(&heard, 3);
+        let called = services.lock().unwrap().last().cloned().expect("a service");
+
+        addressed(&called, "Pinged");
+        addressed(&called, "Pinged");
+
+        for _ in 0..2 {
+            assert!(matches!(
+                next(&heard),
+                HostMessage::SystemEvent { id: 1, .. }
+            ));
+        }
+        assert!(heard.try_recv().is_err());
+    }
+
+    #[test]
+    fn dropping_the_system_closes_the_connection_of_the_calls() {
+        let home = tempfile::tempdir().unwrap();
+        let (system, heard, services) = connected(home.path());
+        system.handle(1, call("Greet", "su", r#"["ada", 1]"#));
+        reply(&heard, 1);
+        let called = services.lock().unwrap().last().cloned().expect("a service");
+
+        drop(system);
+
+        let (closed, heard_closed) = channel();
+        std::thread::spawn(move || {
+            zbus::block_on(called.closed());
+            let _ = closed.send(());
+        });
+        heard_closed
+            .recv_timeout(PATIENCE)
+            .expect("the calls' connection closes with the system");
     }
 
     /// The bus restarts under it, as when `dbus` does.
@@ -3497,6 +3800,166 @@ mod dbus {
             Reach::Acts
         );
         assert!(locked_out(1, &call("Greet", "", "[]")).is_some());
+    }
+}
+
+/// The user's pointer, lent to a page that draws a touchpad.
+mod lent_pointer {
+    use std::sync::mpsc::Sender;
+
+    use domicile_host::system::PointerLease;
+    use domicile_protocol::{Delta, PointerButton, PointerInput, SystemEnd};
+
+    use super::*;
+
+    fn by(dx: f64, dy: f64) -> PointerInput {
+        PointerInput::Move {
+            dx: Delta::try_from(dx).unwrap(),
+            dy: Delta::try_from(dy).unwrap(),
+        }
+    }
+
+    /// Says on `sent` what it is sent, and on `gone` when it drops, as the
+    /// compositor lets go of its buttons.
+    struct Lease {
+        sent: Sender<Vec<PointerInput>>,
+        gone: Sender<()>,
+    }
+
+    impl PointerLease for Lease {
+        fn send(&self, input: &[PointerInput]) {
+            self.sent.send(input.to_vec()).unwrap();
+        }
+    }
+
+    impl Drop for Lease {
+        fn drop(&mut self) {
+            // A test that ends with the pointer lent has stopped listening.
+            let _ = self.gone.send(());
+        }
+    }
+
+    struct Lent {
+        sent: Receiver<Vec<PointerInput>>,
+        gone: Receiver<()>,
+    }
+
+    fn lending(system: System) -> (System, Lent) {
+        let (sent_one, sent) = channel();
+        let (dropped, gone) = channel();
+        let system = system.lending_the_pointer_with(move || {
+            Ok(Box::new(Lease {
+                sent: sent_one.clone(),
+                gone: dropped.clone(),
+            }))
+        });
+        (system, Lent { sent, gone })
+    }
+
+    #[test]
+    fn a_page_moves_and_clicks_the_pointer_until_it_stops() {
+        let (system, heard) = system_in(&std::env::temp_dir());
+        let (system, lent) = lending(system);
+
+        system.handle(1, SystemRequest::ScreenPointer);
+        assert_eq!(reply(&heard, 1), SystemReply::Started);
+
+        let click = [
+            by(12.5, -3.0),
+            PointerInput::Button {
+                button: PointerButton::Left,
+                pressed: true,
+            },
+            PointerInput::Button {
+                button: PointerButton::Left,
+                pressed: false,
+            },
+        ];
+        assert_eq!(
+            system.handle(
+                1,
+                SystemRequest::ScreenPointerInput {
+                    input: click.to_vec()
+                }
+            ),
+            Handled::Done
+        );
+        assert_eq!(lent.sent.recv().unwrap(), click.to_vec());
+        assert!(lent.gone.try_recv().is_err(), "lent while it runs");
+
+        system.handle(1, SystemRequest::Unwatch);
+
+        assert_eq!(
+            next(&heard),
+            HostMessage::SystemEnd {
+                id: 1,
+                end: SystemEnd::Stopped,
+            }
+        );
+        lent.gone.recv().unwrap();
+    }
+
+    #[test]
+    fn a_page_that_goes_away_gives_the_pointer_back() {
+        let (system, heard) = system_in(&std::env::temp_dir());
+        let (system, lent) = lending(system);
+        system.handle(1, SystemRequest::ScreenPointer);
+        reply(&heard, 1);
+
+        drop(system);
+
+        lent.gone.recv().unwrap();
+    }
+
+    #[test]
+    fn input_with_no_pointer_lent_reaches_nothing() {
+        let (system, _heard) = system_in(&std::env::temp_dir());
+        let (system, lent) = lending(system);
+
+        assert_eq!(
+            system.handle(
+                1,
+                SystemRequest::ScreenPointerInput {
+                    input: vec![by(1.0, 1.0)]
+                }
+            ),
+            Handled::NothingRunning
+        );
+        assert!(lent.sent.try_recv().is_err());
+    }
+
+    #[test]
+    fn a_desktop_that_lends_no_pointer_says_so() {
+        let (system, heard) = system_in(&std::env::temp_dir());
+
+        system.handle(1, SystemRequest::ScreenPointer);
+
+        let SystemReply::Failed { error } = reply(&heard, 1) else {
+            panic!("lent a pointer it has not got");
+        };
+        assert_eq!(error.message, "this desktop lends no pointer");
+    }
+
+    /// It clicks whatever is under the pointer, so the lock refuses it and
+    /// an app never gets it.
+    #[test]
+    fn the_pointer_acts_and_is_the_shells_alone() {
+        let input = SystemRequest::ScreenPointerInput {
+            input: vec![by(1.0, 0.0)],
+        };
+        assert_eq!(reach(&SystemRequest::ScreenPointer), Reach::Acts);
+        assert_eq!(reach(&input), Reach::Acts);
+        let Some(HostMessage::SystemReply {
+            reply: SystemReply::Failed { error },
+            ..
+        }) = locked_out(1, &SystemRequest::ScreenPointer)
+        else {
+            panic!("lent while locked");
+        };
+        assert_eq!(error.kind, SystemErrorKind::Locked);
+        assert_eq!(locked_out(1, &input), None, "dropped, not answered");
+        assert!(refused_to_an_app(1, &SystemRequest::ScreenPointer).is_some());
+        assert!(refused_to_an_app(1, &input).is_some());
     }
 }
 
@@ -4144,6 +4607,7 @@ mod agents {
 mod desk_apps {
     use super::*;
 
+    use domicile_host::app_origins::{kept_root, origin};
     use domicile_host::data_url::data_url;
     use domicile_protocol::{AppName, FoundIcon, InstalledApp, Opener};
 
@@ -4172,6 +4636,7 @@ mod desk_apps {
                 ("XDG_DATA_DIRS".into(), under("system")),
                 ("XDG_CONFIG_HOME".into(), under("config")),
                 ("XDG_CONFIG_DIRS".into(), under("system-config")),
+                ("XDG_STATE_HOME".into(), under("state")),
                 ("DOMICILE_TERMINAL".into(), terminal.map(Into::into)),
             ],
             ours(),
@@ -4219,6 +4684,7 @@ mod desk_apps {
                         terminal: false,
                         no_display: false,
                         command: words(&["editor"]),
+                        origin: None,
                     },
                     InstalledApp {
                         id: "vim.desktop".into(),
@@ -4233,6 +4699,7 @@ mod desk_apps {
                         terminal: true,
                         no_display: false,
                         command: words(&["kitty", "--", "vim"]),
+                        origin: None,
                     },
                 ]
             }
@@ -4252,6 +4719,54 @@ mod desk_apps {
         system.handle(1, SystemRequest::Apps);
 
         assert_eq!(reply(&heard, 1), SystemReply::Apps { apps: Vec::new() });
+    }
+
+    /// The shell grants permissions to an app module by its origin, which it
+    /// cannot work out from the command alone.
+    #[test]
+    fn an_app_module_is_listed_with_its_origin() {
+        let (home, system, heard) = desk(&[("notes/notes.js", "")], None);
+        let module = home.path().join("notes/notes.js");
+        let applications = home.path().join("data/applications");
+        std::fs::create_dir_all(&applications).unwrap();
+        for (file, name, exec) in [
+            (
+                "notes.desktop",
+                "Notes",
+                format!("/bin/domicile open --app {}", module.display()),
+            ),
+            (
+                "scanner.desktop",
+                "Scanner",
+                "/bin/domicile open --app domicile://scanner/".into(),
+            ),
+            ("editor.desktop", "Editor", "editor".into()),
+        ] {
+            std::fs::write(applications.join(file), entry(name, &exec, "")).unwrap();
+        }
+
+        system.handle(1, SystemRequest::Apps);
+
+        let SystemReply::Apps { apps } = reply(&heard, 1) else {
+            panic!("expected apps");
+        };
+        let state = home.path().join("state/domicile");
+        assert_eq!(
+            apps.into_iter()
+                .map(|app| (app.id, app.origin))
+                .collect::<Vec<_>>(),
+            vec![
+                ("editor.desktop".to_string(), None),
+                (
+                    "notes.desktop".to_string(),
+                    Some(origin(&home.path().canonicalize().unwrap().join("notes"))),
+                ),
+                (
+                    "scanner.desktop".to_string(),
+                    Some(origin(&kept_root(&state, "scanner"))),
+                ),
+            ]
+        );
     }
 
     #[test]

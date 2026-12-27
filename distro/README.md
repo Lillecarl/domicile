@@ -10,6 +10,8 @@ How Domicile is packaged, and the tests of it.
 - `nix/`: the flake's `.#domicile`, which is `stage.sh`'s tree built with
   `binaries.sh` and `build-workspace.sh`, and the NixOS and Home Manager
   modules.
+- `polkit/`: the lock's polkit actions, and rules for a phone's lock screen
+  ([LOCK.md](../docs/LOCK.md#polkit-rules)).
 - `tests/`, `lib/`: checks of the above and of the flake.
 
 ## Test

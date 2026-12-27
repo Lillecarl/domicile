@@ -59,7 +59,8 @@ pub enum NotInADesktop {
     },
 }
 
-/// How long a desktop found in the runtime directory has to answer.
+/// How long a desktop found in the runtime directory has to answer before it
+/// counts as busy.
 const FOUND_WITHIN: Duration = Duration::from_millis(500);
 
 /// The socket this process's environment advertises in [`VARIABLE`], read
@@ -78,7 +79,7 @@ pub fn this_desktop() -> Result<PathBuf, NotInADesktop> {
 }
 
 /// The control socket path from [`VARIABLE`], or else the one desktop
-/// answering in `runtime_dir`, the caller's `XDG_RUNTIME_DIR`, or its
+/// running in `runtime_dir`, the caller's `XDG_RUNTIME_DIR`, or its
 /// user's own runtime directory when it has none.
 ///
 /// The search lets a program started outside the desktop's environment, such
@@ -88,12 +89,12 @@ pub fn advertised(said: Option<&str>, runtime_dir: Option<&str>) -> Result<PathB
     if let Some(said) = said {
         return Ok(PathBuf::from(said));
     }
-    let mut answering = running_desktops(runtime_dir)?;
-    match answering.len() {
+    let mut running = running_desktops(runtime_dir)?;
+    match running.len() {
         0 => Err(NotInADesktop::Nowhere),
-        1 => Ok(answering.remove(0)),
+        1 => Ok(running.remove(0)),
         _ => Err(NotInADesktop::Several {
-            sockets: answering
+            sockets: running
                 .iter()
                 .map(|path| path.display().to_string())
                 .collect(),
@@ -101,9 +102,10 @@ pub fn advertised(said: Option<&str>, runtime_dir: Option<&str>) -> Result<PathB
     }
 }
 
-/// The control sockets of the desktops answering in `runtime_dir`, or its
+/// The control sockets of the desktops running in `runtime_dir`, or its
 /// user's own runtime directory when it is `None`, sorted.
-/// A socket a dead desktop left behind is not among them.
+/// A socket a dead desktop left behind is not among them. A desktop too busy
+/// to answer is: leaving it out would say that none runs, or pick another.
 pub fn running_desktops(runtime_dir: Option<&str>) -> Result<Vec<PathBuf>, NotInADesktop> {
     let base = searched(runtime_dir, Path::new(USERS_RUNTIME_DIRS), user());
     let unreadable = |why: std::io::Error| NotInADesktop::Unreadable {
@@ -116,15 +118,15 @@ pub fn running_desktops(runtime_dir: Option<&str>) -> Result<Vec<PathBuf>, NotIn
         Err(why) if why.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
         Err(why) => return Err(unreadable(why)),
     };
-    let mut answering = Vec::new();
+    let mut running = Vec::new();
     for entry in entries {
         let path = entry.map_err(unreadable)?.path();
-        if is_control_socket_name(&path) && answers(&path) {
-            answering.push(path);
+        if is_control_socket_name(&path) && runs(&path) {
+            running.push(path);
         }
     }
-    answering.sort();
-    Ok(answering)
+    running.sort();
+    Ok(running)
 }
 
 /// Where logind makes each user's runtime directory, named by uid.
@@ -157,6 +159,15 @@ fn user() -> u32 {
 /// Whether a desktop answers at `path`, within [`FOUND_WITHIN`].
 pub fn answers(path: &Path) -> bool {
     ask(path, &Request::WhichShell, Some(FOUND_WITHIN)).is_ok()
+}
+
+/// Whether a desktop has `path` open, also when it is too slow to answer
+/// within [`FOUND_WITHIN`].
+fn runs(path: &Path) -> bool {
+    matches!(
+        ask(path, &Request::WhichShell, Some(FOUND_WITHIN)),
+        Ok(_) | Err(AskError::NoAnswer { .. })
+    )
 }
 
 /// Whether `path` is named as [`address`] names a control socket.

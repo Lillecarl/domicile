@@ -801,7 +801,7 @@ fn answer(
                 Pressed::Bus {
                     closes,
                     application,
-                } => match reach(application.as_ref(), windowed, |name| {
+                } => match reach(application.as_ref(), windowed, &action, |name| {
                     owned(&connection, name)
                 }) {
                     Reached::Heard => pressed_on_the_bus(&server, id, &action, &token, closes),
@@ -898,20 +898,30 @@ enum Reached<'a> {
     HeardAndStarted(&'a str),
 }
 
-/// How a press on a notification from `application` reaches it. `windowed`
-/// says whether it has a window, `owned` whether a bus name is on
-/// the bus. One that names no desktop entry can only hear it.
-fn reach(
-    application: Option<&Application>,
+/// The action the spec names for a press on the notification itself.
+const DEFAULT_ACTION: &str = "default";
+
+/// How a press of `action` on a notification from `application` reaches it.
+/// `windowed` says whether it has a window, `owned` whether a bus name is on
+/// the bus. One that names no desktop entry can only hear it. Only the
+/// default action asks for a window: a button such as a stopwatch's Pause
+/// goes to the bus alone, because starting the desktop entry brings the
+/// application to the front, and a windowless sender (Waydroid's session)
+/// then shows its app over whatever the user was doing.
+fn reach<'a>(
+    application: Option<&'a Application>,
     windowed: bool,
+    action: &str,
     owned: impl Fn(&str) -> bool,
-) -> Reached<'_> {
+) -> Reached<'a> {
     match application {
         None => Reached::Heard,
         Some(application) => match (owned(&application.bus_name), windowed) {
             (false, _) => Reached::Started(&application.desktop_entry),
-            (true, false) => Reached::HeardAndStarted(&application.desktop_entry),
-            (true, true) => Reached::Heard,
+            (true, false) if action == DEFAULT_ACTION => {
+                Reached::HeardAndStarted(&application.desktop_entry)
+            }
+            (true, _) => Reached::Heard,
         },
     }
 }
@@ -1228,16 +1238,19 @@ mod tests {
             desktop_entry: "org.example.Chat".into(),
         };
         assert_eq!(
-            reach(Some(&chat), false, |_| false),
+            reach(Some(&chat), false, DEFAULT_ACTION, |_| false),
             Reached::Started("org.example.Chat")
         );
         // Still running: it hears the press and raises its own window.
         assert_eq!(
-            reach(Some(&chat), true, |name| name == ":1.42"),
+            reach(Some(&chat), true, DEFAULT_ACTION, |name| name == ":1.42"),
             Reached::Heard
         );
         // Nothing to start.
-        assert_eq!(reach(None, false, |_| false), Reached::Heard);
+        assert_eq!(
+            reach(None, false, DEFAULT_ACTION, |_| false),
+            Reached::Heard
+        );
     }
 
     #[test]
@@ -1298,8 +1311,35 @@ mod tests {
             desktop_entry: "org.example.Chat".into(),
         };
         assert_eq!(
-            reach(Some(&chat), false, |name| name == ":1.42"),
+            reach(Some(&chat), false, DEFAULT_ACTION, |name| name == ":1.42"),
             Reached::HeardAndStarted("org.example.Chat")
+        );
+    }
+
+    #[test]
+    fn a_button_on_a_running_application_with_no_window_goes_to_the_bus_alone() {
+        // Waydroid's session sends Android's notifications and has no window.
+        // Starting its desktop entry for a stopwatch's Pause brought the clock
+        // app to the front, and Android then withdrew the stopwatch card.
+        let clock = Application {
+            bus_name: ":1.42".into(),
+            desktop_entry: "waydroid.com.android.deskclock".into(),
+        };
+        assert_eq!(
+            reach(Some(&clock), false, "4", |name| name == ":1.42"),
+            Reached::Heard
+        );
+    }
+
+    #[test]
+    fn a_button_on_an_application_that_quit_still_starts_it() {
+        let clock = Application {
+            bus_name: ":1.42".into(),
+            desktop_entry: "waydroid.com.android.deskclock".into(),
+        };
+        assert_eq!(
+            reach(Some(&clock), false, "4", |_| false),
+            Reached::Started("waydroid.com.android.deskclock")
         );
     }
 

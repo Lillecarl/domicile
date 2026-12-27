@@ -57,6 +57,18 @@
           "src/system.rs": 2
         },
         "why": "system.rs makes the D-Bus calls a shell asks for through the dbus API, to the service the shell names. Nothing limits which at run time yet: the gate reads the service each shell's own code names."
+      },
+      "org.freedesktop.Flatpak": {
+        "files": {
+          "src/lock_policy.rs": 1
+        },
+        "why": "lock_policy.rs names it to refuse it: no polkit rule can let a locked desktop call it. It makes no call to it."
+      },
+      "org.freedesktop.systemd1": {
+        "files": {
+          "src/lock_policy.rs": 1
+        },
+        "why": "lock_policy.rs names it to refuse it: no polkit rule can let a locked desktop call it. It makes no call to it."
       }
     }
   },

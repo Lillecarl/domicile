@@ -7,7 +7,8 @@
 //! shell commands ([`System::sharing_shell_commands`]), the pages that open
 //! links ([`System::sharing_links`]), idle watches
 //! ([`System::sharing_idle_watches`]), idle holds
-//! ([`System::sharing_idle_holds`]) and window requests
+//! ([`System::sharing_idle_holds`]), whether the monitors sleep
+//! ([`System::sharing_displays_asleep`]) and window requests
 //! ([`System::sharing_window_requests`]) between connections, sends the
 //! refusals ([`System::sharing_unlock_refusals`]), lists the keymaps
 //! ([`System::sharing_keymaps`]) and switches them
@@ -23,34 +24,44 @@
 use std::collections::hash_map::Entry;
 use std::collections::HashMap;
 use std::ffi::OsString;
-use std::fs::Permissions;
+use std::fs::{File, Permissions};
+use std::future::poll_fn;
 use std::io::{self, Read, Seek, SeekFrom, Write};
+use std::os::fd::{AsFd, OwnedFd};
 use std::os::unix::process::ExitStatusExt;
 use std::path::{Component, Path, PathBuf};
-use std::process::{Child, ChildStdin, Command, Stdio};
+use std::pin::Pin;
+use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Sender};
 use std::sync::{Arc, Mutex};
-use std::thread;
+use std::task::{Poll, Waker};
+use std::thread::{self, ThreadId};
 use std::time::{Duration, UNIX_EPOCH};
 
 use domicile_protocol::{
     named_window, AgentReach, Bus, DirEntry, FileType, FilledPassword, FilledUsername, HostMessage,
-    InhibitorAction, KeymapChoice, KnownAgents, PreviewedWindow, Scale, ScriptedRecording, Signal,
-    Stream, SystemEnd, SystemError, SystemErrorKind, SystemEvent, SystemReply, SystemRequest,
-    TextField, WindowState,
+    InhibitorAction, KeymapChoice, KnownAgents, PointerInput, PreviewedWindow, Scale,
+    ScriptedRecording, Signal, Stream, SystemEnd, SystemError, SystemErrorKind, SystemEvent,
+    SystemReply, SystemRequest, TextField, WindowState,
 };
-use domicile_xdg::base_dirs::process_env;
+use domicile_xdg::base_dirs::{domicile_state, process_env};
 use domicile_xdg::opening::Places;
 use notify::{EventKindMask, RecursiveMode, Watcher};
 use serde::Deserialize;
+use zbus::export::futures_core::Stream as _;
 use zbus::export::ordered_stream::OrderedStreamExt;
-use zbus::{Connection, DBusError, MessageStream, Signature, Structure};
+use zbus::names::BusName;
+use zbus::{
+    message, Connection, DBusError, MatchRule, Message, MessageStream, OwnedMatchRule, Signature,
+    Structure,
+};
 
 use crate::bells::Bells;
 use crate::dbus_json::{self, NotABody};
 use crate::desk_apps;
 use crate::device_changes::{self, DeviceWatch};
+use crate::displays_asleep::{self, DisplaysAsleep};
 use crate::fanout::Listener;
 use crate::idle_holds::{self, IdleHolds};
 use crate::idle_watches::{IdleWatches, Mark};
@@ -62,6 +73,7 @@ use crate::priority;
 use crate::screen_keyboard::{self, Claim, ScreenKeyboard, Type, Typed};
 use crate::sessions;
 use crate::shell_commands::{Heard, Sent, ShellCommands};
+use crate::terminals;
 use crate::unlock_refusals::UnlockRefusals;
 use crate::white_point::{white_point, WhitePoint, NEUTRAL, WARMEST};
 use crate::window_requests::WindowRequests;
@@ -117,8 +129,7 @@ pub struct System {
     tell: Tell,
     running: Arc<Mutex<HashMap<u32, Running>>>,
     connect: Connect,
-    /// The connection each bus's calls share, once one was made.
-    buses: Arc<Mutex<HashMap<Bus, Connection>>>,
+    calls: Arc<Calls>,
     /// Takes screenshots; `None` on a system that takes none.
     screenshot: Option<Screenshot>,
     /// Records the screen; `None` on a system that records nothing.
@@ -135,6 +146,9 @@ pub struct System {
     idle_watches: IdleWatches,
     /// What holds the desktop awake, and the pages that hear it change.
     idle_holds: IdleHolds,
+    /// Whether every monitor sleeps on demand, and the pages that hear it
+    /// change.
+    displays_asleep: DisplaysAsleep,
     /// The pages that hear the lock refuse a passphrase.
     unlock_refusals: UnlockRefusals,
     /// Sets a window's states; `None` on a system that sets none.
@@ -159,6 +173,8 @@ pub struct System {
     shortcuts_inhibitor: Option<ShortcutsInhibitor>,
     /// Adds virtual monitors; `None` on a system that adds none.
     add_virtual_monitor: Option<AddVirtualMonitor>,
+    /// Lends the user's pointer; `None` on a system that lends none.
+    lend_pointer: Option<LendPointer>,
     /// Lets agents in; `None` on a system that lets none in.
     agents: Option<Arc<dyn Agents>>,
     /// Sets every monitor's white point; `None` on a system that sets none.
@@ -201,6 +217,16 @@ pub struct AddedMonitor {
     pub output: String,
     /// Removes the monitor when dropped.
     pub lease: Box<dyn MonitorLease>,
+}
+
+/// Lends the user's pointer to a page. See [`SystemRequest::ScreenPointer`].
+pub type LendPointer = Arc<dyn Fn() -> Result<Box<dyn PointerLease>, SystemError> + Send + Sync>;
+
+/// The user's pointer, lent to a page. Dropping it lets go of every button it
+/// holds.
+pub trait PointerLease: Send {
+    /// Sends `input`, in order. See [`SystemRequest::ScreenPointerInput`].
+    fn send(&self, input: &[PointerInput]);
 }
 
 /// A page's hold on its virtual monitor, which removes it when dropped.
@@ -374,19 +400,40 @@ enum Running {
         group: libc::pid_t,
         /// `None` when the process has no stdin or it was closed.
         stdin: Option<Sender<Vec<u8>>>,
+        /// The near end of its terminal, when it runs on one. Dropping the
+        /// last copy hangs the terminal up.
+        terminal: Option<OwnedFd>,
     },
     Watch(notify::RecommendedWatcher),
     /// A watch of the kernel's device changes, which ends when it drops.
     Devices(DeviceWatch),
-    /// A D-Bus match, on a connection of its own so closing it ends the match.
-    Match(Connection),
+    Match(Box<Match>),
     /// The page hears shell commands, the lock's refusals, window requests,
     /// the keymaps, what holds the desktop awake or whether it is idle.
     Listening(Listener),
     /// The page's virtual monitor, removed when this drops.
     VirtualMonitor(Box<dyn MonitorLease>),
+    /// The user's pointer, lent to the page; its buttons come up when this
+    /// drops.
+    Pointer(Box<dyn PointerLease>),
     /// The agent the page let in, taken off the shell's list when this drops.
     Agent(Box<dyn AgentLease>),
+}
+
+/// A D-Bus match, on a connection of its own so closing it ends the match.
+struct Match {
+    bus: Bus,
+    connection: Connection,
+    rule: OwnedMatchRule,
+}
+
+/// The connection each bus's calls share, once one was made.
+#[derive(Default)]
+struct Calls {
+    connections: Mutex<HashMap<Bus, Connection>>,
+    /// Ends the threads that hear what is sent to those connections.
+    ended: AtomicBool,
+    hearing: Mutex<HashMap<ThreadId, Waker>>,
 }
 
 /// What [`System::handle`] did with a request.
@@ -478,6 +525,7 @@ pub fn reach(request: &SystemRequest) -> Reach {
         | SystemRequest::IdleAfter { .. }
         | SystemRequest::IdleBeforeBlanking { .. }
         | SystemRequest::IdleHolds
+        | SystemRequest::DisplaysAsleep
         | SystemRequest::UnlockRefusals
         | SystemRequest::WindowRequests
         | SystemRequest::Bells
@@ -497,6 +545,7 @@ pub fn reach(request: &SystemRequest) -> Reach {
         SystemRequest::WriteFile { .. }
         | SystemRequest::CreateDir { .. }
         | SystemRequest::Stdin { .. }
+        | SystemRequest::ResizeTerminal { .. }
         | SystemRequest::Screenshot { .. }
         | SystemRequest::ScreenRecord { .. }
         | SystemRequest::PreviewWindow { .. }
@@ -506,6 +555,8 @@ pub fn reach(request: &SystemRequest) -> Reach {
         | SystemRequest::CompleteShell { .. }
         | SystemRequest::OpenLink { .. }
         | SystemRequest::VirtualMonitor { .. }
+        | SystemRequest::ScreenPointer
+        | SystemRequest::ScreenPointerInput { .. }
         | SystemRequest::Agent { .. }
         | SystemRequest::AgentDid { .. }
         | SystemRequest::Agents
@@ -549,6 +600,7 @@ pub fn locked_out(id: u32, request: &SystemRequest) -> Option<HostMessage> {
         | SystemRequest::IdleAfter { .. }
         | SystemRequest::IdleBeforeBlanking { .. }
         | SystemRequest::IdleHolds
+        | SystemRequest::DisplaysAsleep
         | SystemRequest::UnlockRefusals
         | SystemRequest::SendShell { .. }
         | SystemRequest::CompleteShell { .. }
@@ -559,6 +611,7 @@ pub fn locked_out(id: u32, request: &SystemRequest) -> Option<HostMessage> {
         | SystemRequest::WindowRequests
         | SystemRequest::Bells
         | SystemRequest::VirtualMonitor { .. }
+        | SystemRequest::ScreenPointer
         | SystemRequest::Agent { .. }
         | SystemRequest::Agents
         | SystemRequest::StopAgent { .. }
@@ -576,8 +629,10 @@ pub fn locked_out(id: u32, request: &SystemRequest) -> Option<HostMessage> {
         SystemRequest::Unwatch
         | SystemRequest::Stdin { .. }
         | SystemRequest::CloseStdin
+        | SystemRequest::ResizeTerminal { .. }
         | SystemRequest::Kill { .. }
         | SystemRequest::ResizeVirtualMonitor { .. }
+        | SystemRequest::ScreenPointerInput { .. }
         | SystemRequest::AgentDid { .. } => None,
     }
 }
@@ -600,6 +655,7 @@ pub fn refused_to_an_app(id: u32, request: &SystemRequest) -> Option<HostMessage
         | SystemRequest::Spawn { .. }
         | SystemRequest::Stdin { .. }
         | SystemRequest::CloseStdin
+        | SystemRequest::ResizeTerminal { .. }
         | SystemRequest::Kill { .. }
         | SystemRequest::DbusCall { .. }
         | SystemRequest::DbusMatch { .. } => None,
@@ -628,6 +684,7 @@ pub fn refused_to_an_app(id: u32, request: &SystemRequest) -> Option<HostMessage
         | SystemRequest::IdleAfter { .. }
         | SystemRequest::IdleBeforeBlanking { .. }
         | SystemRequest::IdleHolds
+        | SystemRequest::DisplaysAsleep
         | SystemRequest::UnlockRefusals
         | SystemRequest::SetWindowStates { .. }
         | SystemRequest::SetColorTemperature { .. }
@@ -637,6 +694,8 @@ pub fn refused_to_an_app(id: u32, request: &SystemRequest) -> Option<HostMessage
         | SystemRequest::Bells
         | SystemRequest::VirtualMonitor { .. }
         | SystemRequest::ResizeVirtualMonitor { .. }
+        | SystemRequest::ScreenPointer
+        | SystemRequest::ScreenPointerInput { .. }
         | SystemRequest::Agent { .. }
         | SystemRequest::AgentDid { .. }
         | SystemRequest::Agents
@@ -676,7 +735,7 @@ impl System {
                 Bus::Session => zbus::block_on(Connection::session()),
                 Bus::System => zbus::block_on(Connection::system()),
             }),
-            buses: Arc::default(),
+            calls: Arc::default(),
             screenshot: None,
             screen_record: None,
             preview: None,
@@ -685,11 +744,13 @@ impl System {
             links: Links::default(),
             idle_watches: IdleWatches::new(|| {}),
             idle_holds: IdleHolds::default(),
+            displays_asleep: DisplaysAsleep::default(),
             unlock_refusals: UnlockRefusals::default(),
             set_window_states: None,
             window_requests: WindowRequests::default(),
             bells: Bells::default(),
             add_virtual_monitor: None,
+            lend_pointer: None,
             agents: None,
             keymaps: Keymaps::default(),
             select_keymap: None,
@@ -818,6 +879,15 @@ impl System {
         self
     }
 
+    /// This system, lending the user's pointer through `lend`.
+    pub fn lending_the_pointer_with(
+        mut self,
+        lend: impl Fn() -> Result<Box<dyn PointerLease>, SystemError> + Send + Sync + 'static,
+    ) -> System {
+        self.lend_pointer = Some(Arc::new(lend));
+        self
+    }
+
     /// This system, letting agents in through `agents`.
     pub fn letting_agents_in(mut self, agents: impl Agents + 'static) -> System {
         self.agents = Some(Arc::new(agents));
@@ -828,6 +898,13 @@ impl System {
     /// the desktop awake.
     pub fn sharing_idle_holds(mut self, holds: IdleHolds) -> System {
         self.idle_holds = holds;
+        self
+    }
+
+    /// This system, telling a page that listens whether `displays` says every
+    /// monitor sleeps.
+    pub fn sharing_displays_asleep(mut self, displays: DisplaysAsleep) -> System {
+        self.displays_asleep = displays;
         self
     }
 
@@ -904,24 +981,30 @@ impl System {
 
     /// Run `request` under the page's `id`.
     pub fn handle(&self, id: u32, request: SystemRequest) -> Handled {
-        self.handle_after(id, request, || {})
+        self.handle_after(id, request, || Ok(()))
     }
 
-    /// [`System::handle`], but only once `first` returns. A D-Bus call waits
-    /// on its own thread, so this returns at once; any other request waits
-    /// here.
+    /// [`System::handle`], but only once `first` returns, and not when it
+    /// refuses: the page hears its error instead. A D-Bus call waits on its
+    /// own thread, so this returns at once; any other request waits here.
     pub fn handle_after(
         &self,
         id: u32,
         request: SystemRequest,
-        first: impl FnOnce() + Send + 'static,
+        first: impl FnOnce() -> Result<(), SystemError> + Send + 'static,
     ) -> Handled {
         let first = match request {
             SystemRequest::DbusCall { .. } => Some(first),
-            _ => {
-                first();
-                None
-            }
+            _ => match first() {
+                Ok(()) => None,
+                Err(error) => {
+                    (self.tell)(HostMessage::SystemReply {
+                        id,
+                        reply: failed(error),
+                    });
+                    return Handled::Done;
+                }
+            },
         };
         match request {
             SystemRequest::ReadFile {
@@ -976,13 +1059,15 @@ impl System {
                 })
             }),
             SystemRequest::Apps => {
-                let places = self.places();
-                self.on_a_thread(id, move |_| Ok::<_, io::Error>(desk_apps::apps(&places)))
+                let (places, state) = (self.places(), self.state());
+                self.on_a_thread(id, move |_| {
+                    Ok::<_, io::Error>(desk_apps::apps(&places, state.as_deref()))
+                })
             }
             SystemRequest::Openers { path } => {
-                let places = self.places();
+                let (places, state) = (self.places(), self.state());
                 self.on_a_thread(id, move |home| {
-                    desk_apps::opening(&home.join(path), &places)
+                    desk_apps::opening(&home.join(path), &places, state.as_deref())
                 })
             }
             SystemRequest::DefaultApps { content_type } => {
@@ -1025,6 +1110,7 @@ impl System {
                 cwd,
                 env,
                 stdin,
+                terminal,
             } => self.starting(id, |system| {
                 let (program, args) = argv
                     .split_first()
@@ -1039,16 +1125,37 @@ impl System {
                 command
                     .args(args)
                     .current_dir(system.home.join(cwd.unwrap_or_default()))
-                    .envs(env)
-                    .stdin(if stdin { Stdio::piped() } else { Stdio::null() })
-                    .stdout(Stdio::piped())
-                    .stderr(Stdio::piped());
+                    .envs(env);
+                let near = match terminal {
+                    Some(size) => {
+                        let (near, far) = terminals::open(size)?;
+                        command
+                            .stdin(Stdio::from(far.try_clone()?))
+                            .stdout(Stdio::from(far.try_clone()?))
+                            .stderr(Stdio::from(far));
+                        Some(near)
+                    }
+                    None => {
+                        command
+                            .stdin(if stdin { Stdio::piped() } else { Stdio::null() })
+                            .stdout(Stdio::piped())
+                            .stderr(Stdio::piped());
+                        None
+                    }
+                };
                 // Its own session, so a kill reaches what it started too, and
                 // a prompt on the compositor's tty can't stop the compositor.
                 sessions::in_its_own_session(&mut command);
+                if near.is_some() {
+                    terminals::controlling(&mut command);
+                }
                 priority::starting_at(&mut command, system.nice);
                 open_files::as_started_with(&mut command);
-                Ok(system.spawned(id, command.spawn()?)?)
+                let child = command.spawn()?;
+                // The command holds the far end of the terminal; without this
+                // drop the terminal never hangs up.
+                drop(command);
+                Ok(system.spawned(id, child, near)?)
             }),
             SystemRequest::DbusCall {
                 bus,
@@ -1059,13 +1166,14 @@ impl System {
                 signature,
                 body,
             } => {
-                let (connect, buses) = (self.connect.clone(), self.buses.clone());
+                let (connect, calls) = (self.connect.clone(), self.calls.clone());
+                let (tell, matches) = (self.tell.clone(), self.running.clone());
                 self.on_a_thread(id, move |_| -> Result<SystemReply, Failure> {
                     if let Some(first) = first {
-                        first();
+                        first()?;
                     }
                     let values = dbus_json::read(&signature, &body)?;
-                    let connection = shared(&connect, &buses, bus)?;
+                    let connection = calls.connection(bus, &connect, &tell, &matches)?;
                     let returned = if values.is_empty() {
                         zbus::block_on(connection.call_method(
                             Some(destination.as_str()),
@@ -1110,17 +1218,24 @@ impl System {
                 .into_iter()
                 .filter_map(|(field, value)| value.map(|value| format!(",{field}='{value}'")))
                 .fold("type='signal'".to_string(), |rule, field| rule + &field);
+                let rule = OwnedMatchRule::from(MatchRule::try_from(rule.as_str())?.to_owned());
                 let connect = system.connect.clone();
-                let join = move || -> zbus::Result<(Connection, MessageStream)> {
+                let matching = rule.clone();
+                let join = move || -> zbus::Result<(Match, MessageStream)> {
                     let connection = connect(bus)?;
                     let signals = zbus::block_on(MessageStream::for_match_rule(
-                        rule.as_str(),
+                        rule.clone(),
                         &connection,
                         None,
                     ))?;
-                    Ok((connection, signals))
+                    let matching = Match {
+                        bus,
+                        connection,
+                        rule: matching.clone(),
+                    };
+                    Ok((matching, signals))
                 };
-                let (connection, signals) = join()?;
+                let (matching, signals) = join()?;
                 let (tell, running) = (system.tell.clone(), system.running.clone());
                 let go = move || {
                     thread::spawn(move || {
@@ -1130,7 +1245,7 @@ impl System {
                         }
                     });
                 };
-                Ok((Running::Match(connection), Box::new(go)))
+                Ok((Running::Match(Box::new(matching)), Box::new(go)))
             }),
             SystemRequest::Unwatch => {
                 let mut running = self.running.lock().unwrap();
@@ -1147,7 +1262,7 @@ impl System {
                         drop(watcher);
                         Handled::Done
                     }
-                    Some(Running::Match(connection)) => {
+                    Some(Running::Match(matching)) => {
                         (self.tell)(HostMessage::SystemEnd {
                             id,
                             end: SystemEnd::Stopped,
@@ -1155,7 +1270,7 @@ impl System {
                         drop(running);
                         // Ends the match's iterator, and so its thread. An
                         // error here is a connection already gone.
-                        let _ = zbus::block_on(connection.close());
+                        let _ = zbus::block_on(matching.connection.close());
                         Handled::Done
                     }
                     Some(Running::Listening(listener)) => {
@@ -1170,6 +1285,15 @@ impl System {
                         Handled::Done
                     }
                     Some(Running::VirtualMonitor(lease)) => {
+                        (self.tell)(HostMessage::SystemEnd {
+                            id,
+                            end: SystemEnd::Stopped,
+                        });
+                        drop(running);
+                        drop(lease);
+                        Handled::Done
+                    }
+                    Some(Running::Pointer(lease)) => {
                         (self.tell)(HostMessage::SystemEnd {
                             id,
                             end: SystemEnd::Stopped,
@@ -1240,6 +1364,19 @@ impl System {
                 Some(Running::Process { stdin, .. }) => {
                     // Dropping the sender ends the writer, which closes the pipe.
                     stdin.take();
+                    Handled::Done
+                }
+                Some(_) => Handled::Malformed,
+                None => Handled::NothingRunning,
+            },
+            SystemRequest::ResizeTerminal { size } => match self.running.lock().unwrap().get(&id) {
+                Some(Running::Process {
+                    terminal: Some(near),
+                    ..
+                }) => {
+                    // It fails only for a terminal that is not one, which
+                    // this one is; a hung-up terminal still takes a size.
+                    let _ = terminals::resize(near.as_fd(), size);
                     Handled::Done
                 }
                 Some(_) => Handled::Malformed,
@@ -1518,6 +1655,38 @@ impl System {
                 (self.tell)(HostMessage::SystemReply { id, reply });
                 Handled::Done
             }
+            SystemRequest::ScreenPointer => {
+                let mut running = self.running.lock().unwrap();
+                let reply = match (running.entry(id), &self.lend_pointer) {
+                    (Entry::Occupied(_), _) => failed(error_of(io::Error::new(
+                        io::ErrorKind::InvalidInput,
+                        format!("{id} is already running"),
+                    ))),
+                    (Entry::Vacant(_), None) => failed(SystemError {
+                        kind: SystemErrorKind::Other,
+                        message: "this desktop lends no pointer".into(),
+                    }),
+                    (Entry::Vacant(vacant), Some(lend)) => match lend() {
+                        Ok(lease) => {
+                            vacant.insert(Running::Pointer(lease));
+                            SystemReply::Started
+                        }
+                        Err(error) => failed(error),
+                    },
+                };
+                (self.tell)(HostMessage::SystemReply { id, reply });
+                Handled::Done
+            }
+            SystemRequest::ScreenPointerInput { input } => {
+                match self.running.lock().unwrap().get(&id) {
+                    Some(Running::Pointer(lease)) => {
+                        lease.send(&input);
+                        Handled::Done
+                    }
+                    Some(_) => Handled::Malformed,
+                    None => Handled::NothingRunning,
+                }
+            }
             SystemRequest::Agent {
                 agent,
                 sign_in,
@@ -1755,6 +1924,29 @@ impl System {
                 let already = move || hear(&holds.holders());
                 Ok((Running::Listening(listener), Box::new(already)))
             }),
+            SystemRequest::DisplaysAsleep => self.starting(id, |system| {
+                let hear = {
+                    let (tell, running) = (system.tell.clone(), Arc::downgrade(&system.running));
+                    move |asleep: &bool| {
+                        let Some(running) = running.upgrade() else {
+                            return;
+                        };
+                        // Under the lock, as for shell commands.
+                        let running = running.lock().unwrap();
+                        if matches!(running.get(&id), Some(Running::Listening(_))) {
+                            tell(HostMessage::SystemEvent {
+                                id,
+                                event: displays_asleep::event(*asleep),
+                            });
+                        }
+                    }
+                };
+                let listener = system.displays_asleep.listen(Arc::new(hear.clone()));
+                // The state, not a change, so a reloaded page is right.
+                let displays = system.displays_asleep.clone();
+                let already = move || hear(&displays.asleep());
+                Ok((Running::Listening(listener), Box::new(already)))
+            }),
             SystemRequest::SelectKeymap { keymap } => {
                 let reply = match &self.select_keymap {
                     Some(select) => match select(keymap) {
@@ -1790,15 +1982,23 @@ impl System {
     /// environment its processes start in: this process's, changed by the
     /// fixed and then the live [`Environment`], as a spawn's is.
     fn places(&self) -> Places {
+        Places::from_env(&self.desk_env())
+    }
+
+    /// Domicile's state directory, as a process the desk starts sees it.
+    fn state(&self) -> Option<PathBuf> {
+        domicile_state(&self.desk_env())
+    }
+
+    /// The environment a process the desk starts sees.
+    fn desk_env(&self) -> impl Fn(&str) -> Option<String> {
         let changed = self.environment.changes();
-        Places::from_env(
-            &|name| match changed.iter().rev().find(|(changed, _)| changed == name) {
-                Some((_, value)) => value
-                    .as_ref()
-                    .map(|value| value.to_string_lossy().into_owned()),
-                None => process_env(name),
-            },
-        )
+        move |name| match changed.iter().rev().find(|(changed, _)| changed == name) {
+            Some((_, value)) => value
+                .as_ref()
+                .map(|value| value.to_string_lossy().into_owned()),
+            None => process_env(name),
+        }
     }
 
     /// Answer a one-shot call from its own thread, so a slow disk does not hold
@@ -2164,9 +2364,24 @@ impl System {
     }
 
     /// Register `child`, and return what starts its output and its waiter.
-    fn spawned(&self, id: u32, mut child: Child) -> io::Result<(Running, Box<dyn FnOnce()>)> {
+    ///
+    /// `terminal` is the near end of the child's terminal, when it has one:
+    /// then its output and stdin go through it.
+    fn spawned(
+        &self,
+        id: u32,
+        mut child: Child,
+        terminal: Option<OwnedFd>,
+    ) -> io::Result<(Running, Box<dyn FnOnce()>)> {
         let group = libc::pid_t::try_from(child.id()).expect("a pid fits a pid_t");
-        let stdin = child.stdin.take().map(writer);
+        let (stdin, on_terminal) = match &terminal {
+            Some(near) => (Some(writer(File::from(near.try_clone()?))), {
+                let ended = terminals::Ended::new()?;
+                let raise = ended.try_clone()?;
+                Some((File::from(near.try_clone()?), ended, raise))
+            }),
+            None => (child.stdin.take().map(writer), None),
+        };
         let (stdout, stderr) = (child.stdout.take(), child.stderr.take());
         let tell = self.tell.clone();
         let running = self.running.clone();
@@ -2175,15 +2390,9 @@ impl System {
                 stdout.map(|out| reader(tell.clone(), id, Stream::Stdout, out)),
                 stderr.map(|err| reader(tell.clone(), id, Stream::Stderr, err)),
             ];
-            thread::spawn(move || {
-                // All output goes out before the end.
-                readers.into_iter().flatten().for_each(|reader| {
-                    reader.join().expect("a reader does not panic");
-                });
-                // Wait without reaping, and stop `Kill` from reaching the
-                // group before reaping it, so a signal never reaches a reused
-                // pid.
-                //
+            // Wait without reaping, and stop `Kill` from reaching the group
+            // before reaping it, so a signal never reaches a reused pid.
+            let exited = move || {
                 // SAFETY: `siginfo_t` is plain data, `exited` is valid to
                 // write to, and the pid is this process's own child.
                 unsafe {
@@ -2195,6 +2404,39 @@ impl System {
                         libc::WEXITED | libc::WNOWAIT,
                     )
                 };
+            };
+            let on_terminal = on_terminal.map(|(near, ended, raise)| {
+                let tell = tell.clone();
+                let reader = thread::spawn(move || {
+                    terminals::read_until(near, &ended, |bytes| {
+                        tell(HostMessage::SystemEvent {
+                            id,
+                            event: SystemEvent::Output {
+                                stream: Stream::Stdout,
+                                data: STANDARD.encode(bytes),
+                            },
+                        });
+                    });
+                });
+                (reader, raise)
+            });
+            thread::spawn(move || {
+                match on_terminal {
+                    // A process it left behind may hold the terminal, so the
+                    // exit, not the hang-up, ends its output.
+                    Some((reader, raise)) => {
+                        exited();
+                        raise.raise();
+                        reader.join().expect("a reader does not panic");
+                    }
+                    // All output goes out before the end.
+                    None => {
+                        readers.into_iter().flatten().for_each(|reader| {
+                            reader.join().expect("a reader does not panic");
+                        });
+                        exited();
+                    }
+                }
                 running.lock().unwrap().remove(&id);
                 let end = match child.wait() {
                     Ok(status) => SystemEnd::Exited {
@@ -2208,14 +2450,26 @@ impl System {
                 tell(HostMessage::SystemEnd { id, end });
             });
         };
-        Ok((Running::Process { group, stdin }, Box::new(go)))
+        Ok((
+            Running::Process {
+                group,
+                stdin,
+                terminal,
+            },
+            Box::new(go),
+        ))
     }
 }
 
 impl Drop for System {
     /// Kill every process and end every watch and match. Each process's waiter
     /// still reaps it.
+    ///
+    /// A process on a terminal gets `SIGHUP`, as closing a terminal sends: a
+    /// shell passes it on to its jobs, which `SIGKILL` would leave running in
+    /// groups of their own.
     fn drop(&mut self) {
+        self.calls.end();
         // Taken out first, so the watches drop outside the lock; see `Unwatch`.
         let ended: Vec<Running> = self
             .running
@@ -2226,20 +2480,27 @@ impl Drop for System {
             .collect();
         for running in ended {
             match running {
-                Running::Process { group, .. } => {
+                Running::Process {
+                    group, terminal, ..
+                } => {
+                    let signal = match terminal {
+                        Some(_) => libc::SIGHUP,
+                        None => libc::SIGKILL,
+                    };
                     // SAFETY: as in `handle`'s `Kill`.
-                    unsafe { libc::kill(-group, libc::SIGKILL) };
+                    unsafe { libc::kill(-group, signal) };
                 }
                 Running::Watch(watcher) => drop(watcher),
                 Running::Devices(watch) => drop(watch),
                 // The match's iterator holds the connection too, so it must be
                 // closed rather than dropped. An error is a connection already
                 // gone.
-                Running::Match(connection) => {
-                    let _ = zbus::block_on(connection.close());
+                Running::Match(matching) => {
+                    let _ = zbus::block_on(matching.connection.close());
                 }
                 Running::Listening(listener) => drop(listener),
                 Running::VirtualMonitor(lease) => drop(lease),
+                Running::Pointer(lease) => drop(lease),
                 Running::Agent(lease) => drop(lease),
             }
         }
@@ -2248,7 +2509,7 @@ impl Drop for System {
 
 /// A thread that writes what it is sent to `stdin`, so a process that is not
 /// reading cannot block the connection.
-fn writer(mut stdin: ChildStdin) -> Sender<Vec<u8>> {
+fn writer(mut stdin: impl Write + Send + 'static) -> Sender<Vec<u8>> {
     let (send, received) = channel::<Vec<u8>>();
     thread::spawn(move || {
         // Ends when the sender is dropped, which closes the pipe, or when the
@@ -2456,21 +2717,115 @@ impl From<Failure> for SystemError {
     }
 }
 
-/// The connection `bus`'s calls share, made on the first call and again after
-/// the bus closed it.
-fn shared(
-    connect: &Connect,
-    buses: &Mutex<HashMap<Bus, Connection>>,
-    bus: Bus,
-) -> zbus::Result<Connection> {
-    let mut buses = buses.lock().unwrap();
-    match buses.get(&bus) {
-        Some(connection) if !connection.is_closed() => Ok(connection.clone()),
-        _ => {
-            let connection = connect(bus)?;
-            buses.insert(bus, connection.clone());
-            Ok(connection)
+impl Calls {
+    /// The connection `bus`'s calls share, made on the first call and again
+    /// after the bus closed it.
+    ///
+    /// The `running` matches hear what is sent to it alone, as a service does
+    /// that answers a call with signals to its caller: iio-sensor-proxy, to a
+    /// client that claimed a sensor. Their own connections never get it.
+    fn connection(
+        self: &Arc<Self>,
+        bus: Bus,
+        connect: &Connect,
+        tell: &Tell,
+        running: &Arc<Mutex<HashMap<u32, Running>>>,
+    ) -> zbus::Result<Connection> {
+        let mut connections = self.connections.lock().unwrap();
+        match connections.get(&bus) {
+            Some(connection) if !connection.is_closed() => Ok(connection.clone()),
+            _ => {
+                let connection = connect(bus)?;
+                connections.insert(bus, connection.clone());
+                let mut messages = MessageStream::from(&connection);
+                let (calls, tell, running) = (self.clone(), tell.clone(), running.clone());
+                thread::spawn(move || {
+                    while let Some(message) = calls.next(&mut messages) {
+                        addressed(bus, &message, &tell, &running);
+                    }
+                });
+                Ok(connection)
+            }
         }
+    }
+
+    /// The next of `messages`; `None` once their connection breaks or the
+    /// system ends.
+    fn next(&self, messages: &mut MessageStream) -> Option<Message> {
+        let thread = thread::current().id();
+        let next = zbus::block_on(poll_fn(|context| {
+            // Before the flag is read, so an end between the two wakes it.
+            self.hearing
+                .lock()
+                .unwrap()
+                .insert(thread, context.waker().clone());
+            if self.ended.load(Ordering::SeqCst) {
+                Poll::Ready(None)
+            } else {
+                Pin::new(&mut *messages)
+                    .poll_next(context)
+                    .map(|next| next.and_then(Result::ok))
+            }
+        }));
+        self.hearing.lock().unwrap().remove(&thread);
+        next
+    }
+
+    fn end(&self) {
+        self.ended.store(true, Ordering::SeqCst);
+        for (_, waker) in self.hearing.lock().unwrap().drain() {
+            waker.wake();
+        }
+    }
+}
+
+/// Tell a signal sent to the calls' connection alone to each match on `bus`
+/// that it fits.
+fn addressed(bus: Bus, message: &Message, tell: &Tell, running: &Mutex<HashMap<u32, Running>>) {
+    if message.message_type() != message::Type::Signal || message.header().destination().is_none() {
+        return;
+    }
+    let fitting: Vec<(u32, OwnedMatchRule, Connection)> = running
+        .lock()
+        .unwrap()
+        .iter()
+        .filter_map(|(id, running)| match running {
+            Running::Match(matching)
+                if matching.bus == bus && matching.rule.matches(message).unwrap_or(false) =>
+            {
+                Some((*id, matching.rule.clone(), matching.connection.clone()))
+            }
+            _ => None,
+        })
+        .collect();
+    for (id, rule, connection) in fitting {
+        if is_from_its_sender(message, &rule, &connection) {
+            told(id, message, tell, running);
+        }
+    }
+}
+
+/// Whether the sender `rule` names has sent `message`. A message says who sent
+/// it by a unique name, so the bus is asked who has a well-known one, over the
+/// match's `connection`: the calls' one reads nothing meanwhile.
+fn is_from_its_sender(message: &Message, rule: &OwnedMatchRule, connection: &Connection) -> bool {
+    match rule.sender() {
+        Some(BusName::WellKnown(name)) => zbus::block_on(connection.call_method(
+            Some("org.freedesktop.DBus"),
+            "/org/freedesktop/DBus",
+            Some("org.freedesktop.DBus"),
+            "GetNameOwner",
+            &(name.as_str(),),
+        ))
+        .and_then(|owner| owner.body().deserialize::<String>())
+        .is_ok_and(|owner| {
+            message
+                .header()
+                .sender()
+                .is_some_and(|sender| sender.as_str() == owner)
+        }),
+        // `MatchRule::matches` has compared a unique one.
+        Some(BusName::Unique(_)) | None => true,
     }
 }
 
@@ -2498,46 +2853,57 @@ fn matched(
 ) {
     // An error is the connection breaking.
     while let Some(Ok(signal)) = zbus::block_on(signals.next()) {
-        let told = body_of(&signal).map(|(signature, body)| {
-            let header = signal.header();
-            SystemEvent::Signal {
-                sender: header
-                    .sender()
-                    .map(|name| name.to_string())
-                    .unwrap_or_default(),
-                path: header
-                    .path()
-                    .map(|path| path.to_string())
-                    .unwrap_or_default(),
-                interface: header
-                    .interface()
-                    .map(|name| name.to_string())
-                    .unwrap_or_default(),
-                member: header
-                    .member()
-                    .map(|name| name.to_string())
-                    .unwrap_or_default(),
-                signature,
-                body,
-            }
-        });
-        // Under the lock, so nothing is told after `Unwatch` ends it.
-        let mut running = running.lock().unwrap();
-        if !matches!(running.get(&id), Some(Running::Match(_))) {
+        if !told(id, &signal, tell, running) {
             return;
         }
-        match told {
-            Ok(event) => tell(HostMessage::SystemEvent { id, event }),
-            Err(failure) => {
-                running.remove(&id);
-                tell(HostMessage::SystemEnd {
-                    id,
-                    end: SystemEnd::Failed {
-                        error: Failure::from(failure).into(),
-                    },
-                });
-                return;
-            }
+    }
+}
+
+/// Tell `signal` as an event of match `id`, and whether the match goes on: a
+/// signal nobody can read ends it.
+fn told(id: u32, signal: &Message, tell: &Tell, running: &Mutex<HashMap<u32, Running>>) -> bool {
+    let event = body_of(signal).map(|(signature, body)| {
+        let header = signal.header();
+        SystemEvent::Signal {
+            sender: header
+                .sender()
+                .map(|name| name.to_string())
+                .unwrap_or_default(),
+            path: header
+                .path()
+                .map(|path| path.to_string())
+                .unwrap_or_default(),
+            interface: header
+                .interface()
+                .map(|name| name.to_string())
+                .unwrap_or_default(),
+            member: header
+                .member()
+                .map(|name| name.to_string())
+                .unwrap_or_default(),
+            signature,
+            body,
+        }
+    });
+    // Under the lock, so nothing is told after `Unwatch` ends it.
+    let mut running = running.lock().unwrap();
+    if !matches!(running.get(&id), Some(Running::Match(_))) {
+        return false;
+    }
+    match event {
+        Ok(event) => {
+            tell(HostMessage::SystemEvent { id, event });
+            true
+        }
+        Err(failure) => {
+            running.remove(&id);
+            tell(HostMessage::SystemEnd {
+                id,
+                end: SystemEnd::Failed {
+                    error: Failure::from(failure).into(),
+                },
+            });
+            false
         }
     }
 }
@@ -2547,7 +2913,7 @@ fn matched(
 /// ended.
 fn rejoined(
     id: u32,
-    join: &dyn Fn() -> zbus::Result<(Connection, MessageStream)>,
+    join: &dyn Fn() -> zbus::Result<(Match, MessageStream)>,
     tell: &Tell,
     running: &Mutex<HashMap<u32, Running>>,
 ) -> Option<MessageStream> {
@@ -2557,11 +2923,11 @@ fn rejoined(
             return None;
         }
         match join() {
-            Ok((connection, signals)) => {
+            Ok((joined, signals)) => {
                 // Under the lock, so nothing is told after `Unwatch` ends it.
                 let mut running = running.lock().unwrap();
                 let matching = running.get_mut(&id)?;
-                *matching = Running::Match(connection);
+                *matching = Running::Match(Box::new(joined));
                 tell(HostMessage::SystemEvent {
                     id,
                     event: SystemEvent::Missed,

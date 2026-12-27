@@ -12,7 +12,8 @@ set -u
 
 PACKAGE="$(cd "$(dirname "$0")/.." && pwd)"
 ROOT="$(cd "$PACKAGE/../../.." && pwd)"
-JSCPD="$PACKAGE/node_modules/.bin/jscpd"
+# The dev shell names its own, since NixOS cannot start the one bun installs.
+JSCPD="${JSCPD_BINARY:-$PACKAGE/node_modules/.bin/jscpd}"
 [ -x "$JSCPD" ] || {
   echo "FAIL: $JSCPD is missing; run bun install"
   exit 1

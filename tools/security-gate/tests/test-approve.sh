@@ -10,6 +10,8 @@ WORK="$(mktemp -d)"
 export GNUPGHOME="$WORK/gnupg"
 trap 'gpgconf --kill all; rm -rf "$WORK"' EXIT
 mkdir -m 700 "$GNUPGHOME"
+# No config of the runner's, which may sign commits with a key $GNUPGHOME lacks.
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
 
 FAILED=0
 expect() {

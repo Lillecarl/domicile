@@ -16,6 +16,14 @@ export const accentColorSchema = z
   .regex(new RegExp("^#[0-9a-fA-F]{6}$"));
 
 /**
+ * What a screen reader, such as Orca, may do. See
+ * `docs/SHELL-CONFIG.md#accessibility`.
+ */
+export const accessibilityConfigSchema = z.strictObject({
+  screen_reader_keys: z.boolean().prefault(false),
+});
+
+/**
  * How a profile's pages block ads and trackers. See
  * [`Protections::block_ads_and_trackers`].
  */
@@ -593,6 +601,13 @@ export const themeConfigSchema = z.strictObject({
     .nullish()
     .transform((value) => value ?? undefined),
   reduced_motion: z.boolean().prefault(false),
+  text_scale_percent: z
+    .number()
+    .int()
+    .min(50)
+    .max(300)
+    .nullish()
+    .transform((value) => value ?? undefined),
 });
 
 /** The full compositor configuration. */
@@ -601,6 +616,9 @@ export const configSchema = z.strictObject({
     .string()
     .nullish()
     .transform((value) => value ?? undefined),
+  accessibility: accessibilityConfigSchema.prefault({
+    screen_reader_keys: false,
+  }),
   agents: agentsConfigSchema.prefault({ debugging: false, web: false }),
   browser: browserConfigSchema.prefault({
     block_in_electron_apps: false,
@@ -750,5 +768,6 @@ export const configSchema = z.strictObject({
     mode: "dark",
     monospace_font_name: null,
     reduced_motion: false,
+    text_scale_percent: null,
   }),
 });

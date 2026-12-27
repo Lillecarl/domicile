@@ -13,6 +13,7 @@ const app = (name: string): InstalledApp => ({
   mimeTypes: [],
   name,
   noDisplay: false,
+  origin: undefined,
   preview: undefined,
   terminal: false,
   windowClass: undefined,

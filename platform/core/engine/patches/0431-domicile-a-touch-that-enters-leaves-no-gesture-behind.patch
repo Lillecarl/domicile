@@ -1,0 +1,35 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: domicile CI <ci@domicile.invalid>
+Date: Thu, 31 Dec 2026 00:00:00 +0000
+Subject: [PATCH] domicile: a touch that enters leaves no gesture behind
+
+`GestureProviderAura::OnTouchEnter` makes up a press and acks it itself.
+With `kEnableGestureBeginEndTypes`, on by default but on ChromeOS, a
+consumed press still gives a `kGestureBegin`. No caller takes it, so it
+waits in `pending_gestures_`, and the ack of the next touch fails
+`CHECK(pending_gestures_.empty())`.
+
+`TransferEventsTo` with `kCancel` calls it for each finger, and
+DeskDragHandler::TakeFinger does that when a finger starts a drag: a long
+press on an image ended the browser process.
+---
+ ui/events/gestures/gesture_provider_aura.cc | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+diff --git a/ui/events/gestures/gesture_provider_aura.cc b/ui/events/gestures/gesture_provider_aura.cc
+--- a/ui/events/gestures/gesture_provider_aura.cc
++++ b/ui/events/gestures/gesture_provider_aura.cc
+@@ -127,6 +127,11 @@
+   OnTouchEvent(touch_event.get());
+   OnTouchEventAck(touch_event->unique_event_id(), true /* event_consumed */,
+                   false /* is_source_touch_event_set_blocking */);
++  // DOMICILE: with `kEnableGestureBeginEndTypes` a consumed press still gives a
++  // `kGestureBegin`, and no caller takes this ack's gestures. The consumer has
++  // the begin of the press it already saw. Left here, this one fails the check
++  // in `OnTouchEventAck` for the next touch.
++  pending_gestures_.clear();
+ }
+ 
+ base::WeakPtr<GestureProviderAura> GestureProviderAura::GetWeakPtr() {
+-- 
+2.51.0

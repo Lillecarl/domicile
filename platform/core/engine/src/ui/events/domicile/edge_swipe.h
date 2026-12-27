@@ -25,6 +25,18 @@ inline constexpr float kEdgeSwipeDistance = 0.06f;
 // How long a finger at an edge is withheld before it is the page's after all.
 inline constexpr base::TimeDelta kEdgeSwipeWait = base::Milliseconds(250);
 
+// A touch and the display it is on.
+struct EVENTS_EXPORT DisplayTouch {
+  gfx::PointF location;
+  gfx::RectF display;
+};
+
+// `touch`, in the panel's pixels, as someone in front of the display sees it
+// once the desktop turned its picture `quarter_turns` clockwise on the panel.
+// `display::Display::Rotation` counts the same way. The display then starts at
+// the origin.
+EVENTS_EXPORT DisplayTouch AsSeen(const DisplayTouch& touch, int quarter_turns);
+
 // Whether one touchscreen's finger in from its display's edge is the shell's.
 //
 // A finger landing in the band along an edge the shell binds is withheld from
@@ -59,7 +71,7 @@ class EVENTS_EXPORT EdgeSwipe {
   ~EdgeSwipe();
 
   // A touch of `slot` at `location` on `display`, both in the display's
-  // pixels, as dispatched.
+  // pixels, as seen (`AsSeen`).
   Verdict Touch(EventType type,
                 int slot,
                 const gfx::PointF& location,

@@ -529,7 +529,13 @@ export const deskRectSchema = z.object({
 });
 
 /** A pointer button. */
-export const pointerButtonSchema = z.enum(["left", "right", "middle"]);
+export const pointerButtonSchema = z.enum([
+  "left",
+  "right",
+  "middle",
+  "back",
+  "forward",
+]);
 
 /** One event of a [`ChromeMessage::Emulate`]. */
 export const emulatedInputSchema = z.union([
@@ -733,8 +739,26 @@ export const textFieldSchema = z.object({
     .transform((value) => value ?? undefined),
 });
 
+/**
+ * A key as a screen reader hears it: the arguments of
+ * `org.freedesktop.a11y.KeyboardMonitor`'s `KeyEvent`.
+ */
+export const screenReaderKeySchema = z.object({
+  keycode: z.number().int().min(0).max(65_535),
+  keysym: z.number().int().min(0).max(4_294_967_295),
+  released: z.boolean(),
+  state: z.number().int().min(0).max(4_294_967_295),
+  unichar: z.number().int().min(0).max(4_294_967_295),
+});
+
 /** Which StatusNotifierItem action a tray click requests. */
 export const trayActionSchema = z.enum(["primary", "secondary", "context"]);
+
+/** A terminal's size in character cells, for [`SystemRequest::Spawn`]. */
+export const terminalSizeSchema = z.object({
+  cols: z.number().int().min(0).max(65_535),
+  rows: z.number().int().min(0).max(65_535),
+});
 
 /** A signal for [`SystemRequest::Kill`]. */
 export const signalSchema = z.enum([
@@ -861,6 +885,31 @@ export const windowStateSchema = z.enum([
  */
 export const scaleSchema = z.number();
 
+/**
+ * A distance in logical pixels. Always finite: a message with any other
+ * distance does not parse.
+ */
+export const deltaSchema = z.number();
+
+/** One event of a [`SystemRequest::ScreenPointerInput`]. */
+export const pointerInputSchema = z.union([
+  z.object({
+    dx: deltaSchema,
+    dy: deltaSchema,
+    kind: z.literal("move"),
+  }),
+  z.object({
+    button: pointerButtonSchema,
+    kind: z.literal("button"),
+    pressed: z.boolean(),
+  }),
+  z.object({
+    dx: deltaSchema,
+    dy: deltaSchema,
+    kind: z.literal("scroll"),
+  }),
+]);
+
 /** Which keymap [`SystemRequest::SelectKeymap`] switches to. */
 export const keymapChoiceSchema = z.union([
   z.object({
@@ -974,6 +1023,9 @@ export const systemRequestSchema = z.union([
       .transform((value) => value ?? undefined),
     env: z.record(z.string(), z.string()).prefault({}),
     stdin: z.boolean().prefault(false),
+    terminal: terminalSizeSchema
+      .nullish()
+      .transform((value) => value ?? undefined),
   }),
   z.object({
     call: z.literal("stdin"),
@@ -981,6 +1033,10 @@ export const systemRequestSchema = z.union([
   }),
   z.object({
     call: z.literal("close_stdin"),
+  }),
+  z.object({
+    call: z.literal("resize_terminal"),
+    size: terminalSizeSchema,
   }),
   z.object({
     call: z.literal("kill"),
@@ -1130,6 +1186,13 @@ export const systemRequestSchema = z.union([
     width: z.number().int().min(0).max(4_294_967_295),
   }),
   z.object({
+    call: z.literal("screen_pointer"),
+  }),
+  z.object({
+    call: z.literal("screen_pointer_input"),
+    input: z.array(pointerInputSchema),
+  }),
+  z.object({
     agent: z.string(),
     call: z.literal("agent"),
     debugging: z.boolean().optional(),
@@ -1158,6 +1221,9 @@ export const systemRequestSchema = z.union([
   }),
   z.object({
     call: z.literal("idle_holds"),
+  }),
+  z.object({
+    call: z.literal("displays_asleep"),
   }),
   z.object({
     call: z.literal("select_keymap"),
@@ -1779,6 +1845,10 @@ export const chromeMessageSchema = z.union([
     type: z.literal("key_for_input_method"),
   }),
   z.object({
+    key: screenReaderKeySchema,
+    type: z.literal("screen_reader_key"),
+  }),
+  z.object({
     type: z.literal("sync_frames"),
   }),
   z.object({
@@ -2363,6 +2433,10 @@ export const installedAppSchema = z.object({
   mime_types: z.array(z.string()),
   name: z.string(),
   no_display: z.boolean(),
+  origin: z
+    .string()
+    .nullish()
+    .transform((value) => value ?? undefined),
   preview: z
     .string()
     .nullish()
@@ -2665,6 +2739,10 @@ export const systemEventSchema = z.union([
   z.object({
     holders: z.array(z.string()),
     kind: z.literal("idle_holds"),
+  }),
+  z.object({
+    asleep: z.boolean(),
+    kind: z.literal("displays_asleep"),
   }),
   z.object({
     field: textFieldSchema,
@@ -3054,6 +3132,7 @@ export const hostMessageSchema = z.union([
     type: z.literal("modifiers"),
   }),
   z.object({
+    already_open: z.boolean().optional(),
     app_id: z.string(),
     client_frame: z.boolean(),
     desktop_id: z
@@ -3069,6 +3148,10 @@ export const hostMessageSchema = z.union([
       .nullish()
       .transform((value) => value ?? undefined),
     toplevel_id: z.string(),
+    transient_for: z
+      .string()
+      .nullish()
+      .transform((value) => value ?? undefined),
     type: z.literal("app_appeared"),
   }),
   z.object({
@@ -3286,6 +3369,15 @@ export const hostMessageSchema = z.union([
   z.object({
     composing: z.boolean(),
     type: z.literal("input_method"),
+  }),
+  z.object({
+    grabbed: z.boolean(),
+    keystrokes: z.array(
+      z.array(z.number().int().min(0).max(4_294_967_295)).min(2).max(2),
+    ),
+    modifiers: z.array(z.number().int().min(0).max(4_294_967_295)),
+    type: z.literal("screen_reader_grabs"),
+    watched: z.boolean(),
   }),
   z.object({
     commit: z

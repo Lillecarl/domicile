@@ -8,11 +8,15 @@
   `.github/scripts/engine-release-package.sh` stages a release; the rest
   from the flake's nixpkgs.
 
-  nix build --file nix/native.nix --argstr system aarch64-linux domicile
+  nix build --file nix/native.nix --argstr system aarch64-linux \
+    --argstr rev "$(git rev-parse HEAD)" domicile
 */
 {
   system ? "aarch64-linux",
-  rev ? "native",
+  # The commit the tree is, for `domicile --version`: a full hash, or a
+  # flake's `<hash>-dirty` (distro/version-file.sh refuses anything else).
+  # Only the `domicile` package reads it; the engine builds without it.
+  rev ? throw "nix/native.nix: pass --argstr rev <full commit hash>",
   # Keep the engine's build tree between builds (`engineBuildCached`): needs
   # a builder with pynixd's impure-cache plugin. Without it, the same recipe
   # builds cold in the plain sandbox (`engineBuildLayered`).

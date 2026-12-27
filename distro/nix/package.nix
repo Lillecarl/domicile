@@ -9,6 +9,9 @@
 let
   rev = self.rev or self.dirtyRev;
 
+  xdgUtils = import ./xdg-utils.nix { inherit pkgs; };
+  # `wl-copy` asks `xdg-mime` what it copies.
+  wlClipboard = pkgs.wl-clipboard.override { xdg-utils = xdgUtils; };
   gstreamerPlugins = import ./gstreamer-plugins.nix { inherit pkgs; };
 
   # Loads graphics libraries as the compositor and the engine do, with this
@@ -57,7 +60,7 @@ pkgs.stdenv.mkDerivation {
     # (`platform/app-runtimes/electron/src/electron/app.ts`). After the
     # user's own. A distribution package depends on them instead.
     wrapProgram "$out/libexec/domicile/electron-host" \
-      --suffix PATH : ${pkgs.lib.makeBinPath [ pkgs.wl-clipboard pkgs.xdg-utils ]}
+      --suffix PATH : ${pkgs.lib.makeBinPath [ wlClipboard xdgUtils ]}
     # The programs that need an environment, wrapped here: a wrapper made in
     # `binaries` runs the program there, and both copies stay installed.
     #

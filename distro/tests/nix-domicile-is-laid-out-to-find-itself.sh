@@ -61,6 +61,12 @@ gtk="$(nix-store --query --requisites "$out" | grep -e '-gtk+3-' || true)"
   echo "$out installs $gtk, which nothing in it loads" >&2
   exit 1
 }
+# Two scripts of xdg-utils need Perl, and an Electron app runs neither.
+perl="$(nix-store --query --requisites "$out" | grep -e '-perl-5' || true)"
+[ -z "$perl" ] || {
+  echo "$out installs $perl, which nothing in it needs" >&2
+  exit 1
+}
 # `electron-host` runs `main.ts` from the workspace beside it.
 [ -x "$out/libexec/domicile/electron-host" ] &&
   [ -f "$out/libexec/domicile/workspace/platform/app-runtimes/electron/src/main.ts" ] || {

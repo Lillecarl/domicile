@@ -29,6 +29,23 @@ describe("sharedBacklight", () => {
     expect(asked).toEqual([0.4]);
   });
 
+  it("says when a level the user chose is refused", async () => {
+    const shared = sharedBacklight({
+      set: (_level, onRefused) => {
+        onRefused?.();
+      },
+      watch: () => () => undefined,
+    });
+
+    const refused = await new Promise((resolve) => {
+      shared.set(0.4, () => {
+        resolve("refused");
+      });
+    });
+
+    expect(refused).toBe("refused");
+  });
+
   it("sets an automatic level without telling them", () => {
     const { asked, backlight } = recorded();
     const shared = sharedBacklight(backlight);

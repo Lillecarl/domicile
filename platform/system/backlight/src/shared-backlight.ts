@@ -7,8 +7,11 @@ import type { Backlight } from "./host-backlight";
 export type SharedBacklight = {
   /** 0 to 1. Never reported on a machine without a backlight. */
   level: SharedWatch<number>;
-  /** Ask for a level from 0 to 1 the user chose. `level` reports it once it is set. */
-  set: (level: number) => void;
+  /**
+   * Ask for a level from 0 to 1 the user chose. `level` reports it once it is
+   * set, and `onRefused` is called if it can't be.
+   */
+  set: (level: number, onRefused?: () => void) => void;
   /** Ask for a level automatic brightness chose. */
   adjust: (level: number) => void;
   /** Hear each level the user chose with `set`. Returns what stops it. */
@@ -31,8 +34,8 @@ export const sharedBacklight = (backlight: Backlight): SharedBacklight => {
       };
     },
     level: sharedWatch(backlight.watch),
-    set: (level) => {
-      backlight.set(level);
+    set: (level, onRefused) => {
+      backlight.set(level, onRefused);
       for (const listener of listeners) {
         listener(level);
       }

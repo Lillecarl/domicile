@@ -14,18 +14,27 @@ export type Backlight = {
    * a backlight.
    */
   watch: (onLevel: (level: number) => void) => () => void;
-  /** Ask for a level from 0 to 1. The watch reports it once it is set. */
-  set: (level: number) => void;
+  /**
+   * Ask for a level from 0 to 1. The watch reports it once it is set, and
+   * `onRefused` is called if it can't be.
+   */
+  set: (level: number, onRefused?: () => void) => void;
 };
 
 /** The backlight through `domicile`'s system calls. Failures are logged. */
 export const hostBacklight = (domicile: Domicile): Backlight => {
   const set = brightnessSetter(domicile);
   return {
-    set: (level) => {
+    set: (level, onRefused) => {
       set(level)
         .then((result) => {
-          result.match({ Err: logFailure("set"), Ok: () => undefined });
+          result.match({
+            Err: (error) => {
+              logFailure("set")(error);
+              onRefused?.();
+            },
+            Ok: () => undefined,
+          });
         })
         .catch(logFailure("set"));
     },

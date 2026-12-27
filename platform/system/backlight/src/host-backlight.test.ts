@@ -1,5 +1,7 @@
 import { describe, expect, it } from "bun:test";
+import { Err } from "@cprussin/option-result";
 import { FakeDesktop } from "@domicile-desktop/sdk/fake-desktop";
+import { SystemErrorKind } from "@domicile-desktop/sdk/system";
 
 import { answerBacklight, THINKPAD_BACKLIGHT } from "./fixture";
 import { hostBacklight } from "./host-backlight";
@@ -46,5 +48,21 @@ describe("hostBacklight", () => {
         member: "SetBrightness",
       }),
     ]);
+  });
+
+  it("says when logind refuses a level", async () => {
+    const fake = new FakeDesktop();
+    answerBacklight(fake, THINKPAD_BACKLIGHT);
+    fake.answer("dbus.call", () =>
+      Err({ kind: SystemErrorKind.PermissionDenied, message: "no" }),
+    );
+
+    const refused = await new Promise((resolve) => {
+      hostBacklight(fake.domicile).set(0.5, () => {
+        resolve("refused");
+      });
+    });
+
+    expect(refused).toBe("refused");
   });
 });

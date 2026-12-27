@@ -53,6 +53,37 @@ wasn't recorded. Its night light is off, as GNOME's and
 Plasma's are by default: on its default schedule it would tint the screen
 on some runs and not others, by the hour each falls in.
 
+## Light updates on real hardware
+
+What a desktop's graphics card and processor spend on a character changing ten
+times a second in a terminal, against the same terminal still. VMs can't
+measure power, so this runs on the computer itself, on any desktop:
+
+```sh
+# In a terminal on each monitor to test, each with its own number:
+bun tools/benchmarks/src/light-updates/terminal.ts /tmp/light-updates 1
+# In another, once they are in place:
+sudo bun tools/benchmarks/src/light-updates/measure.ts /tmp/light-updates --desktop "Domicile 1.4.0" --terminals 2
+```
+
+- It measures every terminal still, each alone changing, then all, then the same
+  backwards, `--rounds` times. With two terminals that takes about 11 minutes.
+- **Render engine** is every process's share of the card's render engine, from
+  the kernel's per-client usage. Intel's and AMD's drivers have it; NVIDIA's own
+  doesn't.
+- **Package power** is the processor package's, not the whole computer's.
+  **Over static** compares it with the still terminals of the same pass, so a
+  computer that warms up doesn't count as the terminal's cost.
+- **Frames a second** counts what every output was told it had shown.
+- Power and frames need root, as does the usage of a process that keeps its
+  own private. Without root they say "not measured".
+- It stops if a terminal is resized, or the charger or power profile changes.
+- To compare desktops, use the same terminal, sizes, scale and monitors on each,
+  a clock to the minute and a still wallpaper. Ranges that overlap show no
+  difference.
+- It doesn't measure how much of the screen is drawn again: no counter says so
+  on every desktop.
+
 ## Workloads
 
 - **rest**: the desktop alone.

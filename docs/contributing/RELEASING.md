@@ -157,7 +157,8 @@ and names the one repository and the permissions the job needs.
 To change the signing key, put the new one in `DOMICILE_SIGNING_KEY`. The
 next release sees that `domicile.asc` changed, signs every package the
 repositories keep with the new key, and publishes it; its release notes tell
-users to download `domicile.asc` again.
+users to download `domicile.asc` again, and to remove the old key once they have
+updated.
 
 npm needs none: it trusts `publish-packages.yml` by name, which is why the
 release is in that workflow.

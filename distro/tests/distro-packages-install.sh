@@ -101,7 +101,7 @@ install_from_repo_of() {
     (arch)
       echo 'pacman-key --init && pacman-key --add /repo/domicile.asc &&
         pacman-key --lsign-key "$(gpg --show-keys --with-colons /repo/domicile.asc | awk -F: "/^fpr/ {print \$10; exit}")" &&
-        printf "[domicile]\nServer = file:///repo/arch/\$arch\n" >>/etc/pacman.conf &&
+        printf "[domicile]\nSigLevel = Required\nServer = file:///repo/arch/\$arch\n" >>/etc/pacman.conf &&
         pacman -Syu --noconfirm domicile' ;;
   esac
 }

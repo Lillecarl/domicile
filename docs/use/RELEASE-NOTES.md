@@ -15,9 +15,16 @@ The repositories are signed with a new key. Get it before you update, or your pa
 - Fedora: `sudo rpm --import https://packages.domicile-desktop.com/domicile.asc`, then answer yes when `sudo dnf upgrade` asks to import it
 - openSUSE: `sudo rpm --import https://packages.domicile-desktop.com/domicile.asc`
 - Arch: `curl -fsSL -o domicile.asc https://packages.domicile-desktop.com/domicile.asc`, then `sudo pacman-key --add domicile.asc` and `sudo pacman-key --lsign-key "$(gpg --show-keys --with-colons domicile.asc | awk -F: '/^fpr/ {print $10; exit}')"`
-- Nix: `packages.domicile-desktop.com-2:+TorPPTN/N/cgo1D2/+67rXvOw9VcJXx0Uw3kWaIAqo=`. On NixOS, add it to `nix.settings.trusted-public-keys` and run `sudo nixos-rebuild switch`, then update. Without it, your computer compiles Domicile itself.
+- Nix: `packages.domicile-desktop.com-2:+TorPPTN/N/cgo1D2/+67rXvOw9VcJXx0Uw3kWaIAqo=`. On NixOS, put it in `nix.settings.trusted-public-keys` in place of the key ending `-1`, and run `sudo nixos-rebuild switch`, then update. Without it, your computer compiles Domicile itself.
 
 [Install](INSTALL.md)
+
+### After you update
+
+Once `domicile --version` says 1.4.0, remove the old key. Your computer trusts it until you do:
+
+- Fedora and openSUSE: `sudo rpm -e "$(rpm -qa gpg-pubkey | grep 9124bf64)"`
+- Arch: `sudo pacman-key --delete 8345E644B941AB344CF8A291562DB04A9124BF64`. If you use Domicile's repository rather than the AUR, have pacman check its package list too: `sudo sed -i '/^\[domicile\]$/a SigLevel = Required' /etc/pacman.conf`
 
 ### If you may go back to 1.3
 

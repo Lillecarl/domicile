@@ -54,7 +54,7 @@ Install `domicile-bin` from the AUR, or add the repository:
 curl -fsSL -o domicile.asc https://packages.domicile-desktop.com/domicile.asc
 sudo pacman-key --add domicile.asc
 sudo pacman-key --lsign-key "$(gpg --show-keys --with-colons domicile.asc | awk -F: '/^fpr/ {print $10; exit}')"
-printf '[domicile]\nServer = https://packages.domicile-desktop.com/arch/$arch\n' |
+printf '[domicile]\nSigLevel = Required\nServer = https://packages.domicile-desktop.com/arch/$arch\n' |
   sudo tee -a /etc/pacman.conf
 sudo pacman -Syu domicile
 ```
@@ -75,7 +75,7 @@ does it, passing `domicile` to both files:
 
   nix.settings = {
     substituters = [ "https://packages.domicile-desktop.com/nix" ];
-    trusted-public-keys = [ "packages.domicile-desktop.com-2:+TorPPTN/N/cgo1D2/+67rXvOw9VcJXx0Uw3kWaIAqo=" "packages.domicile-desktop.com-1:iAulr298MtC52WMi2GPI8bqPEvOXHoQtSRAGOo0ny90=" ];
+    trusted-public-keys = [ "packages.domicile-desktop.com-2:+TorPPTN/N/cgo1D2/+67rXvOw9VcJXx0Uw3kWaIAqo=" ];
   };
 }
 ```
@@ -98,8 +98,9 @@ screen, battery and casting support. The home module writes your
 
 `nix.settings` adds Domicile's binary cache, so a rebuild downloads Domicile
 instead of compiling it. The cache holds every `release` and `stable` commit.
-If your configuration has only the key ending `-1`, as Domicile 1.3's guide gave,
-add the `-2` key before you update, or your computer compiles Domicile.
+If your configuration has the key ending `-1`, as Domicile 1.3's guide gave,
+replace it with this one before you update. Domicile no longer signs with the
+old key, so nothing should trust it.
 
 <!-- /tabs -->
 
@@ -164,7 +165,7 @@ mkdir ~/.domicile-1.3.1 &&
    | Debian, Ubuntu | `sudo apt install domicile=1.3.1-1` |
    | Fedora, RHEL | `sudo dnf install domicile-1.3.1` |
    | openSUSE | `sudo zypper install --oldpackage domicile=1.3.1` |
-   | Arch | `sudo pacman -U https://packages.domicile-desktop.com/arch/x86_64/domicile-1.3.1-1-x86_64.pkg.tar.zst` |
+   | Arch | `sudo rm -f /var/cache/pacman/pkg/domicile-1.3.1-* && sudo pacman -U https://packages.domicile-desktop.com/arch/x86_64/domicile-1.3.1-1-x86_64.pkg.tar.zst` |
    | NixOS | Set the flake input to `github:cprussin/domicile/domicile@1.3.1`, then rebuild |
 
 2. [Stop updates](#stop-updates), or the next one installs the newer version

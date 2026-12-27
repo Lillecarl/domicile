@@ -104,6 +104,7 @@ TOGETHER=(
   guard-webview-focus-crossing
   guard-notification-server-late
   guard-notification-server-restart
+  guard-window-fills-its-box
   guard-webview-fullscreen
   guard-webview-moved
   guard-webview-changes-site

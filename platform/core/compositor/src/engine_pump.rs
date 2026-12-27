@@ -233,6 +233,7 @@ impl DomicileCompositor {
                         crate::scale::zoomed(scale.unwrap_or(self.device_pixel_ratio), zoom),
                     );
                     tracing::debug!(%app_id, width, height, ?number, "engine configure -> client");
+                    self.tile_until_a_shell_says(&app_id, &toplevel);
                     match number {
                         Some(number) => {
                             let resize = Resize {

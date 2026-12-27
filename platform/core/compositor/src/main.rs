@@ -452,6 +452,9 @@ struct DomicileCompositor {
     /// Frame callbacks of the windows the page hides. See
     /// [`crate::held_frames`].
     held_frames: HeldFrames<WlCallback>,
+    /// The windows whose states a shell has set, or that were tiled because
+    /// none had. See [`tile_until_a_shell_says`](DomicileCompositor::tile_until_a_shell_says).
+    states_set: HashSet<String>,
     /// The windows marked `suspended`, so the chromes hear only changes.
     suspended: HashSet<String>,
     /// Which frame of each window the chromes hear was presented. See
@@ -1439,6 +1442,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         gamma: Default::default(),
         display_colors: color_management::DisplayColors::default(),
         held_frames: HeldFrames::new(),
+        states_set: HashSet::new(),
         suspended: HashSet::new(),
         presentations: Presentations::new(),
         frame_pacing: frame_pacing::FramePacing {

@@ -14,9 +14,10 @@ use smithay::wayland::{
 };
 use tracing::{debug, info};
 
-use domicile_protocol::HostMessage;
+use domicile_protocol::{HostMessage, WindowState};
 
 use crate::chrome_hub::broadcast_closed;
+use crate::client_requests::put_window_states;
 use crate::clients::owner_of;
 use crate::configure_answers::Resize;
 use crate::decorations::asks_to_draw_its_frame;
@@ -236,6 +237,28 @@ impl DomicileCompositor {
         }
     }
 
+    /// Tile a window whose states no shell has set, so its next configure tells
+    /// it to take its `<app>` box's size. Otherwise a client such as mpv keeps
+    /// its own shape, and the engine stretches it over the box.
+    ///
+    /// Not in the first configure: a shell that floats its windows says so
+    /// before their boxes come.
+    pub fn tile_until_a_shell_says(&mut self, app_id: &str, toplevel: &ToplevelSurface) {
+        // Check before inserting, to avoid allocating a `String` for every box.
+        if !self.states_set.contains(app_id) {
+            self.states_set.insert(app_id.to_owned());
+            put_window_states(
+                toplevel,
+                &[
+                    WindowState::TiledLeft,
+                    WindowState::TiledRight,
+                    WindowState::TiledTop,
+                    WindowState::TiledBottom,
+                ],
+            );
+        }
+    }
+
     /// Configure `toplevel` at the engine's box. Sent even at an unchanged
     /// size, so the client's commit names the new box and the page stops
     /// waiting for it. See [`crate::configure_answers`].
@@ -361,6 +384,7 @@ impl DomicileCompositor {
         self.app_bounds.remove(app_id);
         self.app_zoom.remove(app_id);
         self.held_frames.forget(app_id);
+        self.states_set.remove(app_id);
         self.suspended.remove(app_id);
         self.presentations.forget(app_id);
         let unreported = self.frame_pacing.callbacks.forget(app_id);

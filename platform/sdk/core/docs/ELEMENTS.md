@@ -16,7 +16,9 @@ Event names and full types are in `src/app-element.ts` and
 
 - **Size:** the element's layout box is the client's size. The engine sends it
   as the `xdg_toplevel.configure`. There is nothing to call. With no size in
-  your CSS, it is 300 by 150.
+  your CSS, it is 300 by 150. A client may still draw another size in a window
+  given the states `[]`; see
+  [Window states](/docs/WRITING-A-SHELL.md#window-states).
 - **Resize sync:** a new box holds the page's frame until the client draws at
   it, up to viz's default deadline. Set the `resizing` attribute (or
   `element.resizing = true`) while the user drags an edge: each box then shows

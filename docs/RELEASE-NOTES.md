@@ -97,6 +97,7 @@ Every pull request passes a security gate that refuses code using more than its 
 - The component library's small controls (`size="sm"`) are 28px tall with 13px text, up from 24px and 12px. [Component library](/platform/sdk/component-library/README.md)
 - VSCodium runs on the engine: Electron apps get `original-fs` and `module.registerHooks`, and VSCodium's schemes register from the engine's first start. [Design](architecture/ELECTRON-APPS.md)
 - More popular Electron apps run: Altair, Bruno, Cherry Studio, FreeTube, GitHub Desktop, LosslessCut, Podman Desktop, Trilium, Vesktop and others. Preloads get `events`, `timers`, `url`, `Buffer`, `webUtils.getPathForFile` and `executeJavaScript`, pages with Node get `shell`, `clipboard` and their session's preloads, `webSecurity: false` works, web notifications show, and IPC carries dates, maps, sets, errors and bigints. [Design](architecture/ELECTRON-APPS.md)
+- An Electron preload's `webFrame.executeJavaScript` runs its script at once, as in Electron, so what the preload awaits runs before the page's own scripts. Vesktop needs that to load Vencord. [Design](architecture/ELECTRON-APPS.md)
 - More Electron apps open: an app's main has `SlowBuffer`, `require.main` and a working @electron/remote, and can add to `Reflect`, `JSON` and `Math`. [Design](architecture/ELECTRON-APPS.md)
 - Extensions run in editors built on an older VS Code, such as Antigravity: an extension's `import` of `vscode` no longer hangs their extension host on Node 26. [Design](architecture/ELECTRON-APPS.md)
 - Draw an extension's right-click menu items and its commands yourself: `extensions.menu`, `runMenuItem`, `commands` and `runCommand`. [Extensions](SHELL-EXTENSIONS.md#commands)
@@ -268,7 +269,7 @@ Every pull request passes a security gate that refuses code using more than its 
 - `fillLogin()` fills a username only in the password's own form, so it no longer types it in a page's search box. [Elements](/platform/sdk/core/docs/ELEMENTS.md)
 - A picture-in-picture video's `position` is where the video is when you read it, not where it was when its page last reported.
 
-Special thanks to: [ploug](https://github.com/ploug), [mecattaf](https://github.com/mecattaf), [Lillecarl](https://github.com/Lillecarl) & [yanbab](https://github.com/yanbab)
+Special thanks to: [ploug](https://github.com/ploug), [mecattaf](https://github.com/mecattaf), [Lillecarl](https://github.com/Lillecarl), [yanbab](https://github.com/yanbab) & [gettbitgirl](https://github.com/gettbitgirl)
 
 ## 1.3.1
 

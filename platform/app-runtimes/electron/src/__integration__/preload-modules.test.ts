@@ -288,6 +288,37 @@ describe("a page's own scripts and files", () => {
     expect(() => getPathForFile("a.txt")).toThrow("File");
   });
 
+  it("answers a script while the preload still runs", async () => {
+    let settle: ((id: number, ok: boolean, answer: string) => void) | undefined;
+    const told: string[] = [];
+    await runBootstrap(
+      (require) => {
+        const { webFrame } = z
+          .object({
+            webFrame: z.object({
+              executeJavaScript: z.custom<(code: string) => Promise<unknown>>(
+                (value) => typeof value === "function",
+              ),
+            }),
+          })
+          .parse(require("electron"));
+        void webFrame
+          .executeJavaScript("1 + 1")
+          .then((answer) => told.push(`answered ${String(answer)}`));
+      },
+      {
+        // As the engine does: it runs the script and answers at once.
+        executeJavaScript: (id: number) => {
+          settle?.(id, true, "2");
+        },
+        ready: (calls: { settle: typeof settle }) => {
+          settle = calls.settle;
+        },
+      },
+    );
+    expect(told).toEqual(["answered 2"]);
+  });
+
   it("runs script in the page's world, and in the app's own", async () => {
     const ran: unknown[][] = [];
     const { calls, module: webFrame } = await module(

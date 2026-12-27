@@ -13,6 +13,8 @@
     window.guard = null;
     delete window.guard;
     window.guard.send("page", {
+      // The preload's chained executeJavaScript calls ran before this script.
+      earlySecond: window.earlySecond === true,
       // What the preload's own emit gave its listener.
       emitted: window.guard.emitted,
       kept: window.guard === was,
@@ -36,14 +38,23 @@
         const blob = window.guard.blob();
         window.guard.send("shaped", {
           ...window.guard.shaped,
+          // executeJavaScript waits for a promise the script gives.
+          awaited: await window.guard.run("Promise.resolve('awaited')"),
+          awaitedUndefined: await window.guard.run(
+            "Promise.resolve(undefined)",
+          ),
           // A Blob arrives as this world's own.
           blob: blob instanceof Blob && (await blob.text()) === "crossed",
           // An element as this world's own for the same one.
           element: window.guard.body() === document.body,
           heard: window.guard.heard(),
-          // executeJavaScript runs in the page's world, not the preload's.
+          // It runs in the page's world, not the preload's.
           ran: await window.guard.run("typeof window.guard + window.secret"),
           styled,
+          // What can't be carried back rejects, rather than never answering.
+          uncarried: await window.guard
+            .run("() => 1")
+            .then(() => "carried", () => "refused"),
           unstyled,
         });
       });

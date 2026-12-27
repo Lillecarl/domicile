@@ -342,8 +342,8 @@ print("local: %s, %s" % (let_through, held_back), flush=True)
 print("measured: %d %d %d %d %d %d %d %d %d %d %d %d %d" % (
     ready is not None and ready["type"] == "ready",
     said is not None,
-    seen == {"require": "undefined", "secret": "undefined", "kept": True,
-             "emitted": 7},
+    seen == {"earlySecond": True, "require": "undefined",
+             "secret": "undefined", "kept": True, "emitted": 7},
     answered is not None and answered.get("args") == [4],
     synced is not None and synced.get("args") == [9],
     pinged is not None,
@@ -355,7 +355,8 @@ print("measured: %d %d %d %d %d %d %d %d %d %d %d %d %d" % (
     from_theirs is not None and from_theirs.get("data") == 50,
     control is not None,
     shaped is not None and shaped.get("args") == [{
-        "argv": True, "blob": True, "crash": "kept", "element": True,
+        "argv": True, "awaited": "awaited", "awaitedUndefined": None,
+        "blob": True, "crash": "kept", "element": True,
         "electron": "45.2.1", "executed": "2 undefined undefined",
         "kinds": True, "modules": True,
         "pathless": True, "ran": "objectundefined",
@@ -363,7 +364,7 @@ print("measured: %d %d %d %d %d %d %d %d %d %d %d %d %d" % (
         "routingId": True, "token": True,
         "top": True, "webUtils": "function", "zoom": 1, "zoomKept": True,
         "heard": ["loaded", "document-start", "document-end"],
-        "styled": True, "unstyled": True}],
+        "styled": True, "unstyled": True, "uncarried": "refused"}],
     bytes_sent is not None and
     bytes_sent.get("args") == [{"$domicileBytes": "AQL/"}] and
     bytes_back is not None and bytes_back.get("args") == ["1,2,255"],

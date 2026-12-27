@@ -133,4 +133,13 @@
     );
   });
   ipcRenderer.send("bytes", new Uint8Array([1, 2, 255]));
+
+  // Chained executeJavaScript calls run before the page's inline script, as
+  // Vesktop needs: Discord deletes window.localStorage as it starts.
+  void (async () => {
+    await webFrame.executeJavaScript("window.earlyFirst = true");
+    await webFrame.executeJavaScript(
+      "window.earlySecond = window.earlyFirst === true",
+    );
+  })();
 }

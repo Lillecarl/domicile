@@ -73,6 +73,18 @@
         },
         "why": "Guard fixture only: runs one fixed string (6 * 7) in a node:vm context of the test Electron app's page, to check such a context compiles strings."
       },
+      "webFrame.executeJavaScript( \"window.earlySecond = window.earlyFirst === true\", )": {
+        "files": {
+          "scripts/guard-electron-preload-app/preload.js": 1
+        },
+        "why": "Guard fixture only: a fixed string, to check a second script a preload awaits still runs before its page's first script."
+      },
+      "webFrame.executeJavaScript(\"window.earlyFirst = true\")": {
+        "files": {
+          "scripts/guard-electron-preload-app/preload.js": 1
+        },
+        "why": "Guard fixture only: a fixed string, to check a preload's script runs at once."
+      },
       "webFrame.executeJavaScript(code)": {
         "files": {
           "scripts/guard-electron-preload-app/preload.js": 1

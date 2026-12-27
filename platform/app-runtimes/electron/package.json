@@ -187,6 +187,12 @@
         },
         "why": "host-hand-offs.ts's appNetwork runs NETWORK, fixed text in the same file, outside every compartment: it makes two functions that call the app's realm's fetch and WebSocket. main.ts passes them through run-app.ts to Electron's net, session.fetch, WebSocket and http protocols (net.ts, session.ts, web-socket.ts and protocol.ts; net.ts and session.ts call fetch through file-fetch.ts), and utility-process-child.ts to net alone, so an app's own requests reach any address it names, redirects included, with no endpoint check, as an app's do in Electron. Every other request of the host's stays held to its policy's endpoints."
       },
+      "webFrame .executeJavaScript(\"1 + 1\")": {
+        "files": {
+          "src/__integration__/preload-modules.test.ts": 1
+        },
+        "why": "Test only: checks a preload hears its script's answer before what follows, with a fixed string and a stand-in for the engine."
+      },
       "webFrame.executeJavaScript(`(${install})(${given.join(\", \")});null`)": {
         "files": {
           "src/electron/webview-preload.cjs": 1

@@ -13,6 +13,7 @@
 #include "base/containers/span.h"
 #include "base/functional/callback_forward.h"
 #include "base/memory/weak_ptr.h"
+#include "base/time/time.h"
 #include "base/values.h"
 #include "components/domicile/mojom/electron_frame.mojom.h"
 #include "content/public/renderer/render_frame_observer.h"
@@ -20,6 +21,7 @@
 #include "mojo/public/cpp/bindings/associated_receiver.h"
 #include "mojo/public/cpp/bindings/associated_remote.h"
 #include "mojo/public/cpp/bindings/pending_associated_remote.h"
+#include "third_party/blink/public/mojom/script/script_evaluation_params.mojom-shared.h"
 #include "v8/include/v8-forward.h"
 #include "v8/include/v8-persistent-handle.h"
 
@@ -135,17 +137,23 @@ class ElectronPreload final
                 double id,
                 bool ok,
                 const std::string& answer);
-  // Runs `sources` in Electron's world `world`. `done` gets what the last
-  // one gave, a promise awaited, or nothing when it threw or the document
-  // went.
+  // Gets what the last script gave, a promise awaited, or nothing when it
+  // threw or the document went, and when the scripts started: null when the
+  // document went first, or before a promise settled.
+  using ScriptsDone =
+      base::OnceCallback<void(std::optional<base::Value>, base::TimeTicks)>;
+  // Runs `sources` in Electron's world `world`. A script may end the frame,
+  // and this with it.
   void RunScripts(int32_t world,
                   base::span<const blink::WebScriptSource> sources,
                   bool user_gesture,
-                  base::OnceCallback<void(std::optional<base::Value>)> done);
+                  blink::mojom::EvaluationTiming timing,
+                  ScriptsDone done);
   // Answers webFrame's executeJavaScript `id`, unless its document went.
   void ScriptsRan(uint64_t document,
                   double id,
-                  std::optional<base::Value> result);
+                  std::optional<base::Value> result,
+                  base::TimeTicks started);
 
   // The preload's natives, which the bootstrap wraps.
   static ElectronPreload* Of(v8::Isolate* isolate);
@@ -158,6 +166,7 @@ class ElectronPreload final
   static void PortPost(const v8::FunctionCallbackInfo<v8::Value>& info);
   static void PortClose(const v8::FunctionCallbackInfo<v8::Value>& info);
   static void PreloadFailed(const v8::FunctionCallbackInfo<v8::Value>& info);
+  static void Ready(const v8::FunctionCallbackInfo<v8::Value>& info);
   static void InsertCss(const v8::FunctionCallbackInfo<v8::Value>& info);
   static void RemoveInsertedCss(
       const v8::FunctionCallbackInfo<v8::Value>& info);

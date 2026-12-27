@@ -5,7 +5,7 @@ building shells is in [Domicile's release notes](../RELEASE-NOTES.md).
 
 ## 1.4.0
 
-_Unreleased_
+_December 28, 2026_
 
 ### Before you update
 

@@ -6,7 +6,7 @@ in the manganese desktop is in
 
 ## 1.4.0
 
-_Unreleased_
+_December 28, 2026_
 
 ### Shader effects
 

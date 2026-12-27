@@ -18,6 +18,12 @@ let
       in if builtins.pathExists file then import file else null;
   };
 
+  # GTK's settings schemas, without GTK, which the engine never loads here.
+  gtkSchemas = pkgs.runCommand "gtk3-settings-schemas" {} ''
+    mkdir -p "$out/share/gsettings-schemas"
+    cp -r ${pkgs.glib.getSchemaDataDirPath pkgs.gtk3} "$out/share/gsettings-schemas/$name"
+  '';
+
   # Runtime libraries for the prebuilt engine (`libdomicile_engine.so`).
   #
   # The compositor `dlopen`s the engine, so these must be on the loader path
@@ -140,7 +146,7 @@ pkgs.stdenv.mkDerivation {
       --prefix XDG_DATA_DIRS : "${
         pkgs.lib.concatMapStringsSep ":" pkgs.glib.getSchemaDataDirPath [
           pkgs.gsettings-desktop-schemas
-          pkgs.gtk3
+          gtkSchemas
         ]
       }"
   '';

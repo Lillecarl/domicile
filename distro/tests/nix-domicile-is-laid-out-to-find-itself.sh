@@ -55,6 +55,12 @@ whole="$(nix-store --query --requisites "$out" | grep -e '-gst-plugins-\(good\|b
   echo "$whole" >&2
   exit 1
 }
+# The engine reads GTK's settings schemas and never loads GTK.
+gtk="$(nix-store --query --requisites "$out" | grep -e '-gtk+3-' || true)"
+[ -z "$gtk" ] || {
+  echo "$out installs $gtk, which nothing in it loads" >&2
+  exit 1
+}
 # `electron-host` runs `main.ts` from the workspace beside it.
 [ -x "$out/libexec/domicile/electron-host" ] &&
   [ -f "$out/libexec/domicile/workspace/platform/app-runtimes/electron/src/main.ts" ] || {

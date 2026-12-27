@@ -159,10 +159,61 @@ describe("nativeImage", () => {
     ).toEqual({ height: 1, rgba: new Uint8Array([0, 0, 255, 128]), width: 1 });
   });
 
-  it("refuses a buffer it can't tell the kind of", () => {
-    expect(() => nativeImage.createFromBuffer(Buffer.from("hello"))).toThrow(
-      "neither a PNG nor a JPEG",
+  it("is empty for what isn't a PNG or a JPEG, as Electron's is", () => {
+    const png = RED_BLUE_PNG.toString("base64");
+    const representation = nativeImage.createEmpty();
+    representation.addRepresentation({ buffer: Buffer.from("hello") });
+
+    for (const image of [
+      nativeImage.createFromBuffer(Buffer.from("hello")),
+      nativeImage.createFromPath(tmpdir()),
+      nativeImage.createFromDataURL("data:image/svg+xml;base64,PHN2Zy8+"),
+      nativeImage.createFromDataURL(`data:image/x-icon;base64,${png}`),
+      nativeImage.createFromDataURL(`data:image/jpeg;base64,${png}`),
+      nativeImage.createFromDataURL("data:image/png;base64,AAAA"),
+      nativeImage.createFromDataURL("/icon.png"),
+      representation,
+    ]) {
+      expect(image.isEmpty()).toBe(true);
+    }
+  });
+
+  it("takes a size only for a buffer that is a bitmap of it, as Electron does", () => {
+    const size = { height: 16, width: 16 };
+    const added = nativeImage.createEmpty();
+    added.addRepresentation({ ...size, buffer: RED_BLUE_PNG });
+
+    for (const image of [
+      nativeImage.createFromBuffer(RED_BLUE_PNG, size),
+      added,
+    ]) {
+      expect(image.getSize()).toEqual({ height: 1, width: 2 });
+    }
+    expect(
+      nativeImage.createFromBuffer(Buffer.alloc(16 * 16 * 4), size).getSize(),
+    ).toEqual(size);
+    expect(nativeImage.createFromBuffer(Buffer.alloc(10), size).isEmpty()).toBe(
+      true,
     );
+    expect(() => nativeImage.createFromBitmap(Buffer.alloc(10), size)).toThrow(
+      "not 10",
+    );
+  });
+
+  it("reads a data URL with parameters or in capitals", () => {
+    const png = RED_BLUE_PNG.toString("base64");
+    for (const url of [
+      `data:image/png;charset=utf-8;base64,${png}`,
+      `data:IMAGE/PNG;base64,${png}`,
+      `data:image/png;base64,${png}\n`,
+    ]) {
+      expect(
+        Buffer.compare(
+          nativeImage.createFromDataURL(url).toPNG(),
+          RED_BLUE_PNG,
+        ),
+      ).toBe(0);
+    }
   });
 
   it("keeps a picture per scale factor, giving the closest one", () => {

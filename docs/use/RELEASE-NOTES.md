@@ -218,6 +218,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - Apps still notice the screen locking, and monitors coming and going, after the desktop recovers from a crash.
 - KopiaUI and other Electron apps open though a script of theirs is missing, and Camunda Modeler opens.
 - Electron apps that make their own kind of window, such as Aonsoku, open.
+- An Electron app whose icon can't be read, such as Antares, opens without it, as on other desktops.
 
 #### Browser
 

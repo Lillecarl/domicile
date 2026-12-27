@@ -48,16 +48,14 @@ const jpegSize = (bytes: Uint8Array): Size | undefined => {
   return undefined;
 };
 
-/** Reads an encoded picture: a PNG or a JPEG. */
+/** Reads an encoded picture: a PNG or a JPEG, or empty for any other, as Electron's is. */
 const pictureOf = (bytes: Uint8Array): Picture => {
   const png = pngSize(bytes);
   const jpeg = png === undefined ? jpegSize(bytes) : undefined;
   if (png !== undefined) {
     return { bytes, kind: "png", size: png };
   } else if (jpeg === undefined) {
-    throw new Error(
-      "this image is neither a PNG nor a JPEG, the kinds nativeImage reads on Domicile",
-    );
+    return EMPTY;
   } else {
     return { bytes, kind: "jpeg", size: jpeg };
   }
@@ -146,16 +144,16 @@ export class NativeImage {
     const { buffer, dataURL, height = 0, scaleFactor = 1, width = 0 } = options;
     const image = (() => {
       if (buffer !== undefined) {
-        return width > 0 && height > 0
-          ? fromBgra(buffer, { height, width })
-          : new NativeImage(pictureOf(buffer));
+        return fromBuffer(buffer, { height, width });
       } else if (dataURL === undefined) {
         throw new TypeError("addRepresentation takes a buffer or a dataURL");
       } else {
         return nativeImage.createFromDataURL(dataURL);
       }
     })();
-    this.#pictures.set(scaleFactor, image.#picture);
+    if (!image.isEmpty()) {
+      this.#pictures.set(scaleFactor, image.#picture);
+    }
   };
 
   readonly getAspectRatio = () => {
@@ -351,6 +349,19 @@ const readImage = (path: string) => {
   }
 };
 
+/**
+ * `buffer` as the PNG or JPEG it is, whatever `size` is; else as a BGRA bitmap
+ * of `size`, or empty when it isn't one either, as Electron reads it.
+ */
+const fromBuffer = (buffer: Uint8Array, size: Size, scaleFactor?: number) => {
+  const picture = pictureOf(buffer);
+  return picture.kind === "empty" &&
+    buffer.length > 0 &&
+    buffer.length === size.width * size.height * 4
+    ? fromBgra(buffer, size, scaleFactor)
+    : new NativeImage(picture, scaleFactor);
+};
+
 /** Electron's `nativeImage` module. */
 export const nativeImage = {
   createEmpty: () => new NativeImage(EMPTY),
@@ -365,22 +376,21 @@ export const nativeImage = {
     buffer: Uint8Array,
     options?: { width?: number; height?: number; scaleFactor?: number },
   ) =>
-    options?.width !== undefined && options.height !== undefined
-      ? fromBgra(
-          buffer,
-          { height: options.height, width: options.width },
-          options.scaleFactor,
-        )
-      : new NativeImage(pictureOf(buffer), options?.scaleFactor),
+    fromBuffer(
+      buffer,
+      { height: options?.height ?? 0, width: options?.width ?? 0 },
+      options?.scaleFactor,
+    ),
 
+  /** The base64 PNG or JPEG that `url` says it is, or an empty image, as in Electron. */
   createFromDataURL: (url: string) => {
-    const match = /^data:image\/(?:png|jpeg);base64,(.*)$/.exec(url);
-    if (match === null) {
-      throw new Error(
-        "nativeImage reads a base64 PNG or JPEG data: URL on Domicile",
-      );
-    }
-    return new NativeImage(pictureOf(Buffer.from(match[1] ?? "", "base64")));
+    const [, kind, data] =
+      /^data:image\/(png|jpeg)(?:;[^,]*)?;base64,(.*)$/is.exec(url) ?? [];
+    const picture =
+      data === undefined ? EMPTY : pictureOf(Buffer.from(data, "base64"));
+    return new NativeImage(
+      picture.kind === kind?.toLowerCase() ? picture : EMPTY,
+    );
   },
 
   /**
@@ -392,7 +402,11 @@ export const nativeImage = {
     for (const file of filesOf(path)) {
       try {
         const buffer = readImage(file.path);
-        if (buffer !== undefined) {
+        if (buffer !== undefined && pictureOf(buffer).kind === "empty") {
+          throw new Error(
+            "it is neither a PNG nor a JPEG, the kinds nativeImage reads on Domicile",
+          );
+        } else if (buffer !== undefined) {
           image.addRepresentation({ buffer, scaleFactor: file.scaleFactor });
         }
       } catch (error) {

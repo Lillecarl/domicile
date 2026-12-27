@@ -2,7 +2,7 @@
 //! the RTSP session the TV opens, and the pipeline that sends.
 
 use std::cell::LazyCell;
-use std::net::{IpAddr, SocketAddr, TcpListener, TcpStream};
+use std::net::{IpAddr, Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::sync::Arc;
@@ -95,6 +95,7 @@ pub fn run(
             (None, Some(announced), local, connected)
         }
     };
+    let connection = rtsp.try_clone().map_err(CastError::Pipeline)?;
     let playing = session::start(rtsp, &local.to_string())?;
     let target = stream::Target {
         address: peer.ip(),
@@ -108,7 +109,10 @@ pub fn run(
     )
     .map_err(CastError::Pipeline)?;
     started();
-    let pipeline = watch(child, stop.clone());
+    let pipeline = watch(child, stop.clone(), move || {
+        // The TV may have closed it already.
+        let _ = connection.shutdown(Shutdown::Both);
+    });
     let ended = playing.serve(stop);
     let died = pipeline.end();
     drop(shared);
@@ -172,22 +176,34 @@ fn accept(
 }
 
 /// The pipeline, watched on its own thread: its exit sets the cast's stop
-/// flag.
+/// flag. [`session::TEAR_DOWN_WITHIN`] after another sets it, the pipeline is
+/// ended and `hang_up` called, whatever the TV does.
 struct Watched {
     kill: mpsc::Sender<()>,
     done: thread::JoinHandle<bool>,
 }
 
-fn watch(mut child: std::process::Child, stop: Arc<AtomicBool>) -> Watched {
+fn watch(
+    mut child: std::process::Child,
+    stop: Arc<AtomicBool>,
+    hang_up: impl FnOnce() + Send + 'static,
+) -> Watched {
     let (kill, killed) = mpsc::channel();
+    let mut stopped_at = None;
     let done = thread::spawn(move || loop {
         if let Ok(Some(_)) = child.try_wait() {
             stop.store(true, Ordering::Relaxed);
             return true;
         }
-        if killed.recv_timeout(TICK).is_ok() {
+        if stop.load(Ordering::Relaxed) {
+            stopped_at.get_or_insert_with(Instant::now);
+        }
+        let overdue =
+            stopped_at.is_some_and(|since: Instant| since.elapsed() > session::TEAR_DOWN_WITHIN);
+        if killed.recv_timeout(TICK).is_ok() || overdue {
             let _ = child.kill();
             let _ = child.wait();
+            hang_up();
             return false;
         }
     });
@@ -288,5 +304,28 @@ mod tests {
         // Another network's, to this computer's address there or on the link.
         assert!(!connects("192.168.1.5", "192.168.1.66"));
         assert!(!connects("192.168.49.1", "192.168.1.66"));
+    }
+
+    #[test]
+    fn stops_the_picture_soon_after_the_cast_is_stopped() {
+        let child = std::process::Command::new("sleep")
+            .arg("60")
+            .spawn()
+            .expect("a pipeline");
+        let stop = Arc::new(AtomicBool::new(false));
+        let (hang_up, hung_up) = mpsc::channel();
+        let pipeline = watch(child, stop.clone(), move || {
+            hang_up.send(()).expect("the test waits");
+        });
+
+        stop.store(true, Ordering::Relaxed);
+
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !pipeline.done.is_finished() && Instant::now() < deadline {
+            thread::sleep(TICK);
+        }
+        assert!(pipeline.done.is_finished(), "the picture is still sent");
+        assert!(!pipeline.end(), "it did not end on its own");
+        assert!(hung_up.try_recv().is_ok(), "the TV is hung up on");
     }
 }

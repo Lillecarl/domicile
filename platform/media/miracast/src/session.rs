@@ -74,7 +74,7 @@ const ANSWER_WITHIN: Duration = Duration::from_secs(15);
 
 /// How long a stopped TV may take to say `TEARDOWN`. The picture is sent
 /// until it does.
-const TEAR_DOWN_WITHIN: Duration = Duration::from_secs(2);
+pub const TEAR_DOWN_WITHIN: Duration = Duration::from_secs(2);
 
 /// How often [`Playing::serve`] looks at its stop flag while the TV is quiet.
 const TICK: Duration = Duration::from_millis(250);
@@ -118,8 +118,16 @@ pub fn start<C: Connection>(
 
 impl<C: Connection> Playing<C> {
     /// Answers the TV and keeps the session alive until the TV tears it down
-    /// or `stop` is set, when it asks the TV to tear it down.
-    pub fn serve(mut self, stop: &AtomicBool) -> Result<Ended, SessionError> {
+    /// or `stop` is set, when it asks the TV to tear it down. A connection
+    /// that fails once `stop` is set is a stop too.
+    pub fn serve(self, stop: &AtomicBool) -> Result<Ended, SessionError> {
+        match self.answer_until(stop) {
+            Err(_) if stop.load(Ordering::Relaxed) => Ok(Ended::Stopped),
+            ended => ended,
+        }
+    }
+
+    fn answer_until(mut self, stop: &AtomicBool) -> Result<Ended, SessionError> {
         let keepalive = SESSION_TIMEOUT / 2;
         let mut next_keepalive = Instant::now() + keepalive;
         while !self.talk.stream.torn_down {
@@ -155,9 +163,54 @@ fn trigger(method: &str) -> Request {
         .with_parameters(&format!("wfd_trigger_method: {method}\r\n"))
 }
 
+/// A connection whose reads fail with `TimedOut` past `deadline`, however
+/// little of a message each one gets.
+struct Timed<C: Connection> {
+    connection: C,
+    deadline: Instant,
+}
+
+impl<C: Connection> Timed<C> {
+    fn left(&self) -> io::Result<Duration> {
+        match self.deadline.saturating_duration_since(Instant::now()) {
+            Duration::ZERO => Err(late()),
+            left => Ok(left),
+        }
+    }
+}
+
+impl<C: Connection> Read for Timed<C> {
+    fn read(&mut self, into: &mut [u8]) -> io::Result<usize> {
+        self.connection.set_read_timeout(Some(self.left()?))?;
+        self.connection.read(into).map_err(timed_out)
+    }
+}
+
+impl<C: Connection> Write for Timed<C> {
+    fn write(&mut self, from: &[u8]) -> io::Result<usize> {
+        self.connection.write(from)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.connection.flush()
+    }
+}
+
+/// A socket says a timeout as `WouldBlock`.
+fn timed_out(error: io::Error) -> io::Error {
+    match error.kind() {
+        io::ErrorKind::WouldBlock => late(),
+        _ => error,
+    }
+}
+
+fn late() -> io::Error {
+    io::Error::new(io::ErrorKind::TimedOut, SessionError::Silent.to_string())
+}
+
 /// Both directions of the RTSP connection.
 struct Talk<C: Connection> {
-    reader: BufReader<C>,
+    reader: BufReader<Timed<C>>,
     cseq: u32,
     /// Since when the oldest request sent is unanswered.
     unanswered_since: Option<Instant>,
@@ -176,7 +229,10 @@ struct Stream {
 impl<C: Connection> Talk<C> {
     fn new(connection: C) -> Self {
         Self {
-            reader: BufReader::new(connection),
+            reader: BufReader::new(Timed {
+                connection,
+                deadline: Instant::now(),
+            }),
             cseq: 0,
             unanswered_since: None,
             stream: Stream::default(),
@@ -223,13 +279,13 @@ impl<C: Connection> Talk<C> {
         if left.is_zero() || !self.ready_within(left)? {
             return Err(SessionError::Silent);
         }
-        self.read_one()
+        self.read_one(deadline)
     }
 
     /// Reads one message if one comes within `wait`.
     fn hear_for(&mut self, wait: Duration) -> Result<Option<Response>, SessionError> {
         match self.ready_within(wait)? {
-            true => self.read_one(),
+            true => self.read_one(Instant::now() + ANSWER_WITHIN),
             false => Ok(None),
         }
     }
@@ -237,27 +293,23 @@ impl<C: Connection> Talk<C> {
     /// Whether a message starts within `wait`. Only the wait for its first
     /// byte times out, so a timeout never splits a message.
     fn ready_within(&mut self, wait: Duration) -> Result<bool, SessionError> {
-        self.reader.get_ref().set_read_timeout(Some(wait))?;
-        let ready = match self.reader.fill_buf() {
+        self.read_by(Instant::now() + wait);
+        match self.reader.fill_buf() {
             // An empty buffer is the end of the stream, which the read says.
             Ok(_) => Ok(true),
-            Err(error)
-                if matches!(
-                    error.kind(),
-                    io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
-                ) =>
-            {
-                Ok(false)
-            }
-            Err(error) => Err(error),
-        }?;
-        self.reader
-            .get_ref()
-            .set_read_timeout(Some(ANSWER_WITHIN))?;
-        Ok(ready)
+            Err(error) if error.kind() == io::ErrorKind::TimedOut => Ok(false),
+            Err(error) => Err(error.into()),
+        }
     }
 
-    fn read_one(&mut self) -> Result<Option<Response>, SessionError> {
+    /// Has reads fail past `deadline`.
+    fn read_by(&mut self, deadline: Instant) {
+        self.reader.get_mut().deadline = deadline;
+    }
+
+    /// Reads one message whole by `deadline`, and answers a request.
+    fn read_one(&mut self, deadline: Instant) -> Result<Option<Response>, SessionError> {
+        self.read_by(deadline);
         match rtsp::read(&mut self.reader)? {
             Message::Response(response) => {
                 self.unanswered_since = None;
@@ -307,6 +359,7 @@ impl Stream {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::{mpsc, Arc};
     use std::thread;
 
     /// A TV: answers each request it is sent with `answers`, in order, and
@@ -361,6 +414,19 @@ mod tests {
                 .with_header("Transport", "RTP/AVP/UDP;unicast;client_port=1028"),
             Request::new("PLAY", "rtsp://192.168.49.1/wfd1.0/streamid=0", 0),
         ]
+    }
+
+    /// A session a TV plays, and the TV's end of its connection.
+    fn playing() -> (Playing<UnixStream>, UnixStream) {
+        let (source, sink) = UnixStream::pair().unwrap();
+        let tv = tv(
+            sink.try_clone().unwrap(),
+            vec![("", ""), ("", CAPABILITIES), ("", ""), ("", "")],
+            plays(),
+        );
+        let playing = start(source, "192.168.49.1").unwrap();
+        tv.join().unwrap();
+        (playing, sink)
     }
 
     #[test]
@@ -434,14 +500,7 @@ mod tests {
 
     #[test]
     fn asks_the_tv_to_tear_it_down_when_stopped() {
-        let (source, sink) = UnixStream::pair().unwrap();
-        let tv = tv(
-            sink.try_clone().unwrap(),
-            vec![("", ""), ("", CAPABILITIES), ("", ""), ("", "")],
-            plays(),
-        );
-        let playing = start(source, "192.168.49.1").unwrap();
-        tv.join().unwrap();
+        let (playing, sink) = playing();
         let asked = thread::spawn(move || {
             let mut reader = BufReader::new(sink.try_clone().unwrap());
             let Ok(Message::Request(request)) = rtsp::read(&mut reader) else {
@@ -464,15 +523,8 @@ mod tests {
 
     #[test]
     fn stops_soon_when_the_tv_never_tears_it_down() {
-        let (source, sink) = UnixStream::pair().unwrap();
+        let (playing, sink) = playing();
         // It answers the request to tear down, and keeps the connection open.
-        let tv = tv(
-            sink.try_clone().unwrap(),
-            vec![("", ""), ("", CAPABILITIES), ("", ""), ("", "")],
-            plays(),
-        );
-        let playing = start(source, "192.168.49.1").unwrap();
-        tv.join().unwrap();
         let asked = Instant::now();
         rtsp::write(
             &mut sink.try_clone().unwrap(),
@@ -485,5 +537,40 @@ mod tests {
             Ended::Stopped
         );
         assert!(asked.elapsed() < Duration::from_secs(5));
+    }
+
+    /// What a stopped `playing` ends with, if it does within 5 seconds.
+    fn stopped(playing: Playing<UnixStream>) -> Option<Ended> {
+        let (ended, end) = mpsc::channel();
+        thread::spawn(move || ended.send(playing.serve(&AtomicBool::new(true)).unwrap()));
+        end.recv_timeout(Duration::from_secs(5)).ok()
+    }
+
+    #[test]
+    fn stops_soon_when_the_tv_never_finishes_a_message() {
+        let (playing, mut sink) = playing();
+        thread::spawn(move || {
+            while sink.write_all(b"A").is_ok() {
+                thread::sleep(Duration::from_millis(100));
+            }
+        });
+
+        assert_eq!(stopped(playing), Some(Ended::Stopped));
+    }
+
+    #[test]
+    fn is_stopped_when_the_connection_ends_mid_message_after_a_stop() {
+        let (playing, mut sink) = playing();
+        let stop = Arc::new(AtomicBool::new(false));
+        let stopping = stop.clone();
+        let serving = thread::spawn(move || playing.serve(&stopping));
+        sink.write_all(b"OPTIONS").unwrap();
+        // Long enough for it to be reading the rest.
+        thread::sleep(Duration::from_millis(500));
+
+        stop.store(true, Ordering::Relaxed);
+        drop(sink);
+
+        assert_eq!(serving.join().unwrap().unwrap(), Ended::Stopped);
     }
 }

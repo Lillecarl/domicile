@@ -4825,6 +4825,63 @@ describe("the windows closed lately", () => {
     expect(windowsOn(workspaceNamed(state, "1"))).toEqual([APP("3"), APP("2")]);
   });
 
+  it("keeps a window that opens floating afloat on its workspace", () => {
+    const calculator = (id: string) =>
+      WindowAction.AppAppearedFloating(id, "calculator", [400, 300], false);
+    const closed = reduce(
+      desktop("1"),
+      calculator("2"),
+      WindowAction.AppDesktopIdChanged("2", "calculator"),
+      WindowAction.AppClosed("2"),
+      WindowAction.WorkspaceSelected("4"),
+    );
+    const slot = nextReopenedOf(closed)?.slot;
+    if (slot === undefined) {
+      throw new Error("nothing closed");
+    }
+
+    const state = reduce(
+      closed,
+      WindowAction.ReopenStarted(Reopening.App("calculator", slot, [])),
+      calculator("3"),
+      WindowAction.AppDesktopIdChanged("3", "calculator"),
+    );
+
+    expect(currentHere(state)).toBe("1");
+    expect(windowsOf(workspaceHere(state).tiling)).toEqual([APP("1")]);
+    expect(workspaceHere(state).floats).toMatchObject([{ width: 400 }]);
+    expect(activeIdOf(state)).toBe(APP("3"));
+  });
+
+  it("leaves the floating group a reopened window opens in where it is", () => {
+    const closed = reduce(
+      desktop("1", "2"),
+      WindowAction.AppDesktopIdChanged("2", "firefox"),
+      WindowAction.AppClosed("2"),
+      WindowAction.WorkspaceSelected("4"),
+      WindowAction.AppAppeared("3", "3"),
+      WindowAction.FloatToggled(),
+    );
+    const slot = nextReopenedOf(closed)?.slot;
+    if (slot === undefined) {
+      throw new Error("nothing closed");
+    }
+
+    const state = reduce(
+      closed,
+      WindowAction.ReopenStarted(Reopening.App("firefox", slot, [])),
+      WindowAction.AppAppeared("4", "4"),
+      WindowAction.AppDesktopIdChanged("4", "firefox"),
+    );
+
+    expect(currentHere(state)).toBe("1");
+    expect(windowsOf(workspaceHere(state).tiling)).toEqual([
+      APP("1"),
+      APP("4"),
+    ]);
+    expect(windowsOn(workspaceNamed(state, "4"))).toEqual([APP("3")]);
+  });
+
   it("puts two windows of one app back one each, as they open", () => {
     const closed = reduce(
       desktop("1", "2"),

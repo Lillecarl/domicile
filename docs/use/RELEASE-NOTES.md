@@ -296,6 +296,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - Meta+Tab in a fullscreen window goes to a dialog over it and back, instead of to a floating window hidden behind it.
 - Apps that draw their window in parts, such as Firefox, stay sharp when you change a monitor's scale or move them to another monitor.
 - App windows stay on their workspaces when the browser restarts, instead of all going to workspace 1.
+- A floating window you reopen floats again when it closed on another workspace.
 
 #### Sharing and recording
 

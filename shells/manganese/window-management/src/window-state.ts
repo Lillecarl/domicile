@@ -15,7 +15,12 @@ import { AddressBarChange } from "./address-bar-change";
 import type { Direction, Stretch } from "./direction";
 import { Axis, axisOf } from "./direction";
 import type { Float } from "./floating/float";
-import { floatHolds, limitedTo, movedTo } from "./floating/float";
+import {
+  floatCenteredFor,
+  floatHolds,
+  limitedTo,
+  movedTo,
+} from "./floating/float";
 import type { MediaKey } from "./keyboard/media-key";
 import { treeLoaded } from "./load-tree";
 import type { Popup } from "./popup";
@@ -3075,7 +3080,7 @@ const putBack = (
   { neighbor, workspace }: Slot,
 ): WindowState => {
   const shown = reachWindow(
-    workspace === undefined ? state : moveToWorkspace(state, id, workspace),
+    workspace === undefined ? state : broughtTo(state, id, workspace),
     id,
   );
   return neighbor === undefined || !tiledBeside(shown, id, neighbor.target)
@@ -3089,6 +3094,38 @@ const putBack = (
           Beside.InStrip,
         ),
         id,
+      );
+};
+
+// Moves window `id` to workspace `name`: into the middle of its screen if it
+// floats by itself, else tiled. One that opened in a floating group leaves the
+// group where it is.
+const broughtTo = (
+  state: WindowState,
+  id: string,
+  name: string,
+): WindowState => {
+  const from = workspaceHolding(state, id);
+  const float = from === undefined ? undefined : floatOn(from, id);
+  return from === undefined ||
+    float === undefined ||
+    from.name === name ||
+    windowsIn(float.root).length > 1
+    ? moveToWorkspace(state, id, name)
+    : onWorkspace(
+        onWorkspace(state, from.name, (found) => closed(found, id)),
+        name,
+        (found) =>
+          floatLanded(
+            found,
+            floatCenteredFor(
+              float.root,
+              screenFor(state, name),
+              float.width,
+              float.height,
+              float.bare,
+            ),
+          ),
       );
 };
 

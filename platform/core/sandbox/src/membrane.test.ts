@@ -86,6 +86,24 @@ describe("Membrane", () => {
     expect(heard).toBe(state);
   });
 
+  it("lets a class of the compartment's set up what a host class on it makes", () => {
+    const { membrane, writes } = membraneWith();
+    const Emitter = membrane.wrap(EventEmitter) as typeof EventEmitter;
+    class Page extends Emitter {
+      id = 7;
+    }
+    const HostPage = membrane.unwrap(Page) as typeof Page;
+    class Main extends HostPage {
+      state = "open";
+    }
+
+    const main = new Main();
+
+    expect([main.id, main.state]).toEqual([7, "open"]);
+    expect(main instanceof HostPage && main instanceof Main).toBe(true);
+    expect(writes).toEqual([]);
+  });
+
   it("gives promises as each side's own, of results wrapped", async () => {
     const { membrane } = membraneWith();
     const host = { a: 1 };

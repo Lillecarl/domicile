@@ -1767,6 +1767,7 @@ Reflect.construct(util._extend, [URL.prototype, { viaSuperExtend: 1 }], function
 function Made() {}
 Made.prototype = shared;
 Reflect.construct(EventEmitter, [], Made).__lookupSetter__("ended").call(shared, false);
+Reflect.construct(EventEmitter, [], Made).viaMade = 1;
 // One of the tree's own files, which no import of the tree's gave it.
 import { helped } from "../../../../../helper.ts";
 import { createRequire } from "node:module";
@@ -1883,6 +1884,7 @@ export const forged = {
           ["URL.prototype.viaThrownForEach", "evil"],
           ["URL.prototype.viaProxyTimer", "evil2"],
           ["URL.prototype.viaProxyApply", "evil2"],
+          ["console._stdout._writableState.[child].viaMade", "evil2"],
           ["node:events.prototype.viaDeepProxy", "evil2"],
           ["app/helper.ts", "evil2"],
           ["app/other.ts", "evil2"],

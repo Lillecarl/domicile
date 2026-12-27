@@ -725,8 +725,10 @@ export class Membrane {
             ? host
             : this.unwrap(newTarget)) as AnyFunction,
         );
-        if (newTarget !== wrapper) {
-          // Made with another's prototype, which may be shared.
+        if (newTarget !== wrapper && !this.#inheritsOnlyClasses(made)) {
+          // Made with another's prototype, which may be shared: by a class
+          // of the host's own on one of the compartment's, it's as fresh as
+          // what `new` of that class makes. Not on a chain that has a module.
           this.#linked(made, Reflect.getPrototypeOf(made));
         }
         return this.wrap(made) as object;
@@ -1991,6 +1993,13 @@ export class Membrane {
       throw new TypeError("sandbox: a wrapper's trap acts only on its shell");
     }
     return wrapped;
+  }
+
+  /** Whether all that is shared of what `host` inherits from is classes' prototypes. */
+  #inheritsOnlyClasses(host: object): boolean {
+    return chainOf(host).every(
+      (each) => !this.#shared.has(each) || isClassPrototype(each),
+    );
   }
 
   /**

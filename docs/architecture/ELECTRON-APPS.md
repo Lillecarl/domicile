@@ -152,6 +152,9 @@ own type stripping runs the host's sources as they are.
   loader in Node's hooks worker, which asks the main thread. Node 26 holds the
   main thread until an `import()` is resolved, so `host-hand-offs.ts` rewrites
   that loader to a `module.registerHooks` hook on the main thread.
+- VS Code's proxy agent makes the agent of a request with `agent: false` by the
+  default agent's `constructor`, which the sandbox seals, so
+  `host-hand-offs.ts` has it name the class.
 - The app shares the host's intrinsics as lockdown froze them. What apps need
   changed there is open, by a patch to SES
   ([`patches/ses@2.3.0.patch`](../../patches/ses@2.3.0.patch)) or by

@@ -184,6 +184,27 @@ const channelTo = (port: string) => {
   );
 };
 
+/** What only a module that carries `@vscode/proxy-agent`'s agent says. */
+const VSCODE_PROXY = "originalAgent";
+
+/**
+ * Where VS Code's proxy agent makes the agent of a request with `agent: false`
+ * by the default agent's `constructor`, as compiled or minified: the one member
+ * an agent has to make another by.
+ */
+const VSCODE_PROXY_AGENT =
+  /(?<before>(?<![\w$])(?<agent>[\w$]+)\s*=\s*(?<secure>[\w$]+)\s*\?\s*(?<https>[\w$.]+)\.globalAgent\s*:\s*(?<http>[\w$.]+)\.globalAgent\s*[;,]\s*[\w$]+\s*=\s*(?:[\w$]+\s*===\s*(?:false|!1)|!1\s*===\s*[\w$]+)\s*\?\s*new\s+)\k<agent>\.[\w$]+/g;
+
+/**
+ * `source` with VS Code's proxy agent making that agent by its class, which
+ * the sandbox lets no instance's `constructor` make.
+ */
+const makingAgentsByClass = (source: string) =>
+  source.replaceAll(
+    VSCODE_PROXY_AGENT,
+    "$<before>($<secure>?$<https>:$<http>).Agent",
+  );
+
 /**
  * `source` with what an app's module can't do on this host rewritten, or
  * undefined for the many with nothing to rewrite, searched as bytes.
@@ -192,6 +213,7 @@ const adapted = (source: Buffer) => {
   const rewrites = [
     ...(source.includes(REMOTE) ? [readingLockdown] : []),
     ...(source.includes(VSCODE_ESM) ? [answeringVscodeAtOnce] : []),
+    ...(source.includes(VSCODE_PROXY) ? [makingAgentsByClass] : []),
   ];
   return rewrites.length === 0
     ? undefined

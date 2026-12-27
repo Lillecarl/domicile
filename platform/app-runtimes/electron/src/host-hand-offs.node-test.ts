@@ -364,6 +364,82 @@ it("answers an ESM import of vscode as VS Code's interceptor does, without waiti
   });
 });
 
+/** VS Code's proxy agent, by who wrote it: the part that picks an agent. */
+const VSCODE_PROXIES = {
+  esbuild:
+    'var m=require("https"),R=require("http");exports.pick=(o,t)=>{let d=null;const l=t.originalAgent,$A=o?m.globalAgent:R.globalAgent;d=l===!1?new $A.constructor:l||$A;return d};',
+  published: `
+const https_1 = { default: require("https") };
+const http_1 = { default: require("http") };
+exports.pick = (secureEndpoint, opts) => {
+  let agent = null;
+  const originalAgent = opts.originalAgent;
+  const defaultAgent = secureEndpoint ? https_1.default.globalAgent : http_1.default.globalAgent;
+  agent = originalAgent === false ? new defaultAgent.constructor() : (originalAgent || defaultAgent);
+  return agent;
+};`,
+  webpack:
+    'var m=require("https"),R=require("http");exports.pick=(o,t)=>{let d=null;{const l=t.originalAgent,A=o?m.globalAgent:R.globalAgent;d=!1===l?new A.constructor:l||A}return d};',
+};
+
+it("has VS Code's proxy agent make the agent of a request with `agent: false`, whose constructor the sandbox seals", async () => {
+  const folder = await mkdtemp(join(tmpdir(), "served-vscode-proxy-"));
+  await Promise.all(
+    Object.entries(VSCODE_PROXIES).map(([name, source]) =>
+      writeFile(join(folder, `${name}.cjs`), source),
+    ),
+  );
+  // Another module's constructor, called by the same name: left as it is.
+  await writeFile(
+    join(folder, "mentioned.cjs"),
+    `const originalAgent = false; const defaultAgent = { constructor: class Own {} };
+    module.exports = (originalAgent === false ? new defaultAgent.constructor() : defaultAgent).constructor.name;`,
+  );
+  // A run of text a pattern could be slow in, as a bundle's data is.
+  await writeFile(join(folder, "data.cjs"), "// originalAgent ");
+  await appendFile(join(folder, "data.cjs"), Buffer.alloc(200_000, "a"));
+  const script = join(folder, "app.mjs");
+  await writeFile(
+    script,
+    `const { serveModules } = await import(${JSON.stringify(join(import.meta.dirname, "host-hand-offs.ts"))});
+    serveModules({}, {});
+    const { createRequire } = await import("node:module");
+    const require = createRequire(import.meta.url);
+    const http = require("http");
+    const https = require("https");
+    // As the sandbox leaves them.
+    for (const { Agent } of [http, https]) {
+      Object.defineProperty(Agent.prototype, "constructor", { value: function () { throw new Error("sealed"); } });
+    }
+    const given = new http.Agent();
+    const picks = (file) => {
+      const { pick } = require(file);
+      const plain = pick(false, { originalAgent: false });
+      const secure = pick(true, { originalAgent: false });
+      return [
+        plain instanceof http.Agent && !(plain instanceof https.Agent) && plain !== http.globalAgent,
+        secure instanceof https.Agent && secure !== https.globalAgent,
+        pick(false, { originalAgent: given }) === given,
+        pick(true, {}) === https.globalAgent,
+      ].join();
+    };
+    console.log(JSON.stringify({
+      data: Object.keys(require("./data.cjs")),
+      mentioned: require("./mentioned.cjs"),
+      picks: ${JSON.stringify(Object.keys(VSCODE_PROXIES))}.map((name) => picks("./" + name + ".cjs")),
+    }));`,
+  );
+  const ran = runAsNode(script);
+  await rm(folder, { force: true, recursive: true });
+
+  assert.equal(ran.stderr, "");
+  assert.deepEqual(JSON.parse(ran.stdout), {
+    data: [],
+    mentioned: "Own",
+    picks: Object.keys(VSCODE_PROXIES).map(() => "true,true,true,true"),
+  });
+});
+
 const runAsNode = (script: string) =>
   spawnSync(process.execPath, ["--no-warnings", script], {
     encoding: "utf8",

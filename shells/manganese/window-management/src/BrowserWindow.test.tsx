@@ -5,8 +5,11 @@ import { FakeDesktop } from "@domicile-desktop/sdk/fake-desktop";
 import {
   WEBVIEW_CONTEXT_MENU_EVENT,
   WEBVIEW_DEVICE_REQUEST_EVENT,
+  WEBVIEW_DEVICE_REQUEST_WITHDRAWN_EVENT,
   WEBVIEW_DIALOG_EVENT,
+  WEBVIEW_DIALOG_WITHDRAWN_EVENT,
   WEBVIEW_EXTERNAL_APP_EVENT,
+  WEBVIEW_EXTERNAL_APP_WITHDRAWN_EVENT,
   WEBVIEW_FILE_CHOOSER_EVENT,
   WEBVIEW_FIND_CHANGE_EVENT,
   WEBVIEW_FOCUS_REQUEST_EVENT,
@@ -23,6 +26,7 @@ import {
   WEBVIEW_PERMISSION_REQUEST_EVENT,
   WEBVIEW_PICKER_EVENT,
   WEBVIEW_PROMPT_EVENT,
+  WEBVIEW_PROMPT_WITHDRAWN_EVENT,
   WEBVIEW_RENDER_PROCESS_CHANGE_EVENT,
   WEBVIEW_SIGN_IN_EVENT,
   WEBVIEW_SIGN_IN_WITHDRAWN_EVENT,
@@ -5628,5 +5632,168 @@ describe("BrowserWindow's pick mode", () => {
     expect(card()).not.toBeNull();
     rerender(pickWindow({ pickAsk: 6 }));
     expect(card()).toBeNull();
+  });
+});
+
+// The browser can withdraw a request and send the next before React draws the
+// gap between them.
+describe("a request that replaces another before it is drawn", () => {
+  const drawn = (domicile: Domicile = silentDomicile) => {
+    const { container } = render(
+      <BrowserWindow
+        behindPanel={false}
+        clickThrough={false}
+        covered={false}
+        depth={0}
+        domicile={domicile}
+        dragging={false}
+        focused
+        frame={FRAME}
+        fullscreen={false}
+        motion="resting"
+        onDescription={noDescription}
+        onFocusRequest={() => undefined}
+        onIcon={noIcon}
+        onMotionEnded={nothingEnded}
+        onPageFullscreen={noFullscreen}
+        onReach={() => undefined}
+        onSearchPages={() => undefined}
+        rect={ON_SCREEN}
+        resizing={false}
+        window="1"
+      />,
+    );
+    return view(container);
+  };
+  const asks = (type: string, fields: object) =>
+    Object.assign(new Event(type, { cancelable: true }), {
+      accept: () => undefined,
+      cancel: () => undefined,
+      choose: () => undefined,
+      dismiss: () => undefined,
+      open: () => undefined,
+      ...fields,
+    });
+  const replaces = (
+    element: HTMLWebViewElement,
+    withdrawn: string,
+    next: Event,
+  ) => {
+    act(() => {
+      element.dispatchEvent(new Event(withdrawn));
+      element.dispatchEvent(next);
+    });
+  };
+
+  it("starts a page's prompt from its own text", async () => {
+    const element = drawn();
+    const prompts = (origin: string) =>
+      asks(WEBVIEW_DIALOG_EVENT, {
+        defaultValue: "",
+        dialogType: "prompt",
+        message: "Name?",
+        origin,
+      });
+    fireEvent(element, prompts("https://one.example"));
+    await userEvent.type(
+      within(screen.getByRole("alertdialog")).getByRole("textbox"),
+      "Ada",
+    );
+
+    replaces(
+      element,
+      WEBVIEW_DIALOG_WITHDRAWN_EVENT,
+      prompts("https://two.example"),
+    );
+
+    expect(
+      within(
+        screen.getByRole("alertdialog", { name: "two.example says" }),
+      ).getByRole("textbox"),
+    ).toHaveValue("");
+  });
+
+  it("starts a device chooser with nothing picked", async () => {
+    const element = drawn();
+    const chooser = (title: string, name: string) =>
+      asks(WEBVIEW_DEVICE_REQUEST_EVENT, {
+        devices: () => [{ id: 1, name }],
+        listed: true,
+        multiple: false,
+        title,
+      });
+    fireEvent(element, chooser("one.example wants to connect", "Mouse"));
+    await userEvent.click(await screen.findByRole("radio", { name: "Mouse" }));
+
+    replaces(
+      element,
+      WEBVIEW_DEVICE_REQUEST_WITHDRAWN_EVENT,
+      chooser("two.example wants to connect", "Security key"),
+    );
+
+    expect(
+      screen.getByRole("radio", { name: "Security key" }),
+    ).not.toBeChecked();
+    expect(screen.getByRole("button", { name: "Connect" })).toBeDisabled();
+  });
+
+  it("remembers no site for a link it did not ask about", async () => {
+    const apps = fakeDesktop(
+      {},
+      () => ({ code: 0, stderr: "", stdout: "zoom.desktop\n" }),
+      undefined,
+      { installed: [installedApp("zoom.desktop", "Zoom")] },
+    );
+    const element = drawn({
+      ...silentDomicile,
+      apps: apps.apps,
+      dbus: apps.dbus,
+      files: { ...silentDomicile.files, ...apps.files },
+      processes: { ...silentDomicile.processes, ...apps.processes },
+    });
+    const link = (origin: string) =>
+      asks(WEBVIEW_EXTERNAL_APP_EVENT, {
+        mayRemember: true,
+        origin,
+        url: "zoommtg://zoom.us/join?confno=1",
+      });
+    fireEvent(element, link("https://one.example"));
+    await userEvent.click(await screen.findByRole("switch"));
+    expect(screen.getByRole("switch")).toBeChecked();
+
+    replaces(
+      element,
+      WEBVIEW_EXTERNAL_APP_WITHDRAWN_EVENT,
+      link("https://two.example"),
+    );
+
+    expect(await screen.findByRole("switch")).not.toBeChecked();
+  });
+
+  it("starts a Bluetooth PIN empty", async () => {
+    const element = drawn();
+    const pairs = (origin: string) =>
+      asks(WEBVIEW_PROMPT_EVENT, {
+        details: [],
+        kind: "bluetooth-pin",
+        origin,
+        pin: "",
+        subject: "Keyboard",
+      });
+    fireEvent(element, pairs("https://one.example"));
+    await userEvent.type(
+      within(screen.getByRole("alertdialog")).getByRole("textbox"),
+      "1234",
+    );
+
+    replaces(
+      element,
+      WEBVIEW_PROMPT_WITHDRAWN_EVENT,
+      pairs("https://two.example"),
+    );
+
+    expect(
+      within(screen.getByRole("alertdialog")).getByRole("textbox"),
+    ).toHaveValue("");
   });
 });

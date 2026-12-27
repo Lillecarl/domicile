@@ -6,6 +6,8 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
 
+import type { Numbered } from "./numbered";
+
 /** A device a request offers. */
 type Device = z.infer<typeof deviceSchema>;
 
@@ -37,8 +39,11 @@ export type DeviceRequest = {
  */
 export const useDeviceRequest = (
   view: HTMLElement | null,
-): DeviceRequest | undefined => {
-  const [request, setRequest] = useState<DeviceRequest | undefined>(undefined);
+): Numbered<DeviceRequest> | undefined => {
+  const [request, setRequest] = useState<Numbered<DeviceRequest> | undefined>(
+    undefined,
+  );
+  const serial = useRef(0);
   // The open request, in a ref because cleanup cancels it after the last
   // render.
   const outstanding = useRef<DomicileDeviceRequestEvent | undefined>(undefined);
@@ -64,12 +69,14 @@ export const useDeviceRequest = (
           devices: event.listed
             ? devicesSchema.parse(event.devices())
             : undefined,
+          serial: serial.current,
           title: event.title,
         });
       };
       const asked = (event: DomicileDeviceRequestEvent) => {
         event.preventDefault();
         outstanding.current = event;
+        serial.current += 1;
         read(event);
       };
       const changed = () => {

@@ -3,7 +3,9 @@ import {
   WEBVIEW_PROMPT_EVENT,
   WEBVIEW_PROMPT_WITHDRAWN_EVENT,
 } from "@domicile-desktop/sdk/webview-element";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+
+import type { Numbered } from "./numbered";
 
 /**
  * A question the browser would ask with a dialog of its own, waiting on the
@@ -39,8 +41,11 @@ export type PromptRequest = {
  */
 export const usePromptRequest = (
   view: HTMLElement | null,
-): PromptRequest | undefined => {
-  const [request, setRequest] = useState<PromptRequest | undefined>(undefined);
+): Numbered<PromptRequest> | undefined => {
+  const [request, setRequest] = useState<Numbered<PromptRequest> | undefined>(
+    undefined,
+  );
+  const serial = useRef(0);
 
   useEffect(() => {
     if (view === null) {
@@ -51,6 +56,7 @@ export const usePromptRequest = (
       };
       const asked = (event: DomicilePromptEvent) => {
         event.preventDefault();
+        serial.current += 1;
         setRequest({
           accept: (choice, text) => {
             cleared();
@@ -64,6 +70,7 @@ export const usePromptRequest = (
           kind: event.kind,
           origin: event.origin,
           pin: event.pin,
+          serial: serial.current,
           subject: event.subject,
         });
       };

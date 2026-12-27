@@ -4,8 +4,10 @@ import {
   WEBVIEW_DIALOG_TYPES,
   WEBVIEW_DIALOG_WITHDRAWN_EVENT,
 } from "@domicile-desktop/sdk/webview-element";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
+
+import type { Numbered } from "./numbered";
 
 /**
  * An `alert()`, `confirm()`, `prompt()` or `beforeunload` the page is paused
@@ -39,8 +41,11 @@ export type DialogRequest = {
  */
 export const useDialogRequest = (
   view: HTMLElement | null,
-): DialogRequest | undefined => {
-  const [request, setRequest] = useState<DialogRequest | undefined>(undefined);
+): Numbered<DialogRequest> | undefined => {
+  const [request, setRequest] = useState<Numbered<DialogRequest> | undefined>(
+    undefined,
+  );
+  const serial = useRef(0);
 
   useEffect(() => {
     if (view === null) {
@@ -52,6 +57,7 @@ export const useDialogRequest = (
       const opened = (event: DomicileDialogEvent) => {
         const type = dialogTypeSchema.parse(event.dialogType);
         event.preventDefault();
+        serial.current += 1;
         setRequest({
           accept: (value) => {
             cleared();
@@ -64,6 +70,7 @@ export const useDialogRequest = (
           },
           message: event.message,
           origin: event.origin,
+          serial: serial.current,
           type,
         });
       };

@@ -1283,13 +1283,20 @@ export const BrowserWindow = ({
               )}
               {deviceRequest !== undefined && (
                 <div className={askStyles}>
-                  <DeviceAsk request={deviceRequest} />
+                  <DeviceAsk
+                    key={deviceRequest.serial}
+                    request={deviceRequest}
+                  />
                 </div>
               )}
             </div>
           )}
           {dialogRequest !== undefined && (
-            <PageDialog ref={setDialogBox} request={dialogRequest} />
+            <PageDialog
+              key={dialogRequest.serial}
+              ref={setDialogBox}
+              request={dialogRequest}
+            />
           )}
           {dialogRequest === undefined && signIn !== undefined && (
             <SignInAsk
@@ -1305,9 +1312,7 @@ export const BrowserWindow = ({
             prompt !== undefined && (
               <PromptAsk
                 // A new answer per prompt, so each starts unanswered.
-                key={[prompt.kind, prompt.subject, ...prompt.details].join(
-                  "\n",
-                )}
+                key={prompt.serial}
                 ref={setPromptBox}
                 request={prompt}
               />
@@ -1331,6 +1336,7 @@ export const BrowserWindow = ({
             linkOpener !== undefined && (
               <ExternalAppAsk
                 app={linkOpener}
+                key={externalApp.serial}
                 ref={setAppAskBox}
                 request={externalApp}
               />

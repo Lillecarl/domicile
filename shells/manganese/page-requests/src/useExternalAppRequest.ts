@@ -2,8 +2,8 @@ import {
   WEBVIEW_EXTERNAL_APP_EVENT,
   WEBVIEW_EXTERNAL_APP_WITHDRAWN_EVENT,
 } from "@domicile-desktop/sdk/webview-element";
-import { useContext, useEffect, useState } from "react";
-
+import { useContext, useEffect, useRef, useState } from "react";
+import type { Numbered } from "./numbered";
 import { ShellLinksContext } from "./shell-links";
 
 /** A link for an application the page opened, waiting on the user. */
@@ -35,10 +35,11 @@ export type ExternalAppRequest = {
  */
 export const useExternalAppRequest = (
   view: HTMLElement | null,
-): ExternalAppRequest | undefined => {
-  const [request, setRequest] = useState<ExternalAppRequest | undefined>(
-    undefined,
-  );
+): Numbered<ExternalAppRequest> | undefined => {
+  const [request, setRequest] = useState<
+    Numbered<ExternalAppRequest> | undefined
+  >(undefined);
+  const serial = useRef(0);
   const shellLinks = useContext(ShellLinksContext);
 
   useEffect(() => {
@@ -54,6 +55,7 @@ export const useExternalAppRequest = (
           event.dismiss();
           shellLinks.open(event.url);
         } else {
+          serial.current += 1;
           setRequest({
             dismiss: () => {
               cleared();
@@ -65,6 +67,7 @@ export const useExternalAppRequest = (
               event.open(remember);
             },
             origin: event.origin,
+            serial: serial.current,
             url: event.url,
           });
         }

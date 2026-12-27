@@ -222,6 +222,7 @@ const launcher = (
   line = "",
   hint: string | undefined = undefined,
   search = searching(files, indexing),
+  opens: (path: string) => Promise<boolean> = opensFile,
 ) => {
   previewed.length = 0;
   const launched: Launch[] = [];
@@ -241,7 +242,7 @@ const launcher = (
       }}
       open={open}
       opening={{ apps, bookmarks }}
-      opens={opensFile}
+      opens={opens}
       preview={previewing}
       profiles={profiles}
       screen={SCREEN}
@@ -1163,36 +1164,32 @@ describe("Launcher", () => {
 
   it("launches nothing once closed before the host says what opens the file", async () => {
     const answer = Promise.withResolvers<boolean>();
-    const launched: Launch[] = [];
-    const user = userEvent.setup();
-    const { unmount } = render(
-      <Launcher
-        fromPrivate={false}
-        onClosed={() => undefined}
-        onDismiss={() => undefined}
-        onLaunch={(launch) => {
-          launched.push(launch);
-        }}
-        open
-        opening={{ apps: [], bookmarks: [] }}
-        opens={() => answer.promise}
-        preview={previewing}
-        profiles={[]}
-        screen={SCREEN}
-        search={searching(FILES, false)}
-        searchApps={searchingApps([], [])}
-      />,
-      { wrapper: OnOneScreen },
+    using panel = launcher(
+      FILES,
+      false,
+      [],
+      [],
+      false,
+      new Map(),
+      AT_ONCE,
+      [],
+      [],
+      "today",
+      undefined,
+      undefined,
+      () => answer.promise,
     );
-    await user.type(screen.getByRole("combobox"), "today");
-    await screen.findAllByRole("option");
-    await user.keyboard("{Enter}");
+    await highlighted("Notestoday.org");
+    fireEvent.keyDown(panel.box(), { key: "Enter" });
 
-    unmount();
-    answer.resolve(true);
-    await answer.promise;
+    // Still drawn, for its exit animation, when the answer comes.
+    panel.close();
+    await act(async () => {
+      answer.resolve(true);
+      await answer.promise;
+    });
 
-    expect(launched).toStrictEqual([]);
+    expect(panel.launched).toStrictEqual([]);
   });
 
   it("still asks what to open a file no app opens with, on Shift+Enter", async () => {

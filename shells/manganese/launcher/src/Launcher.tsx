@@ -347,14 +347,15 @@ const Query = ({
     setLearned(learnedIcons());
   }, []);
 
-  // Whether the launcher is still open, for an answer that comes late.
+  // Whether the launcher is still open, for an answer that comes late, even
+  // while it is drawn closing.
   const isOpen = useRef(false);
   useEffect(() => {
-    isOpen.current = true;
+    isOpen.current = open;
     return () => {
       isOpen.current = false;
     };
-  }, []);
+  }, [open]);
 
   // A tag fills in the box; any other row launches, asking what to open a
   // file with if `openWith` or no app opens it.

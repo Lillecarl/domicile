@@ -799,10 +799,10 @@ describe("the clients that open floating", () => {
 
     expect(floatOf(state)).toMatchObject({
       bare: true,
-      height: 300 + EDGE,
+      height: 300 + 2 * EDGE,
       width: 400 + 2 * EDGE,
       x: 760 - EDGE,
-      y: 390,
+      y: 390 - EDGE,
     });
   });
 });

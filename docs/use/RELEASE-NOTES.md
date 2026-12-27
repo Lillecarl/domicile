@@ -298,6 +298,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - App windows stay on their workspaces when the browser restarts, instead of all going to workspace 1.
 - A floating window you reopen floats again when it closed on another workspace.
 - Dialogs are sharp: they open at the size their app drew, not two pixels narrower.
+- Dialogs have an even edge and round corners on every side.
 
 #### Sharing and recording
 

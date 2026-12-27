@@ -43,8 +43,8 @@ export const surfaceOf = (rect: Rect): Rect => ({
 });
 
 /**
- * How wide the line around a window is, in CSS pixels, down each side and along
- * the bottom of its contents. The bar draws the top. `edgeStyles` draws it.
+ * How wide the line around a window's contents is, in CSS pixels, except at the
+ * top, where the bar draws it. `edgeStyles` draws it.
  */
 export const EDGE = 1;
 

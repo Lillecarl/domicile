@@ -1294,6 +1294,7 @@ const WindowContents = memo(
           {window.kind === WindowKind.App ? (
             <AppWindow
               appId={window.appId}
+              bare={placement?.bare ?? false}
               behindPanel={behindPanel}
               clickThrough={clickThrough}
               crossing={crossing}

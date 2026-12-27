@@ -102,6 +102,12 @@ export const bottomCornerStyles = css({
   borderEndStartRadius: "lg",
 });
 
+/** Rounds the top corners of a window with no bar over it. */
+export const topCornerStyles = css({
+  borderStartEndRadius: "lg",
+  borderStartStartRadius: "lg",
+});
+
 /**
  * Lets the pointer pass through a window to the page, so the shell can handle
  * drags while the modifier is held.

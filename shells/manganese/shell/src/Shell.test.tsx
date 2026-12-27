@@ -4213,7 +4213,7 @@ describe("Shell", () => {
 
       expect(boxOf(appBox(container, "huddle"))).toMatchObject({
         // Its 400 by 300, and the edge around it.
-        height: "301px",
+        height: "302px",
         width: "402px",
       });
       expect(() => barFor(container, "app:huddle")).toThrow("no title bar");

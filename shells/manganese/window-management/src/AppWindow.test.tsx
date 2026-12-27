@@ -53,6 +53,7 @@ const nothingEnded = () => {
 /** Default props; each test overrides what it checks. */
 const windowProps = {
   appId: "term",
+  bare: false,
   // Panel behavior is tested in `Shell.test.tsx`, with the launcher.
   behindPanel: false,
   clickThrough: false,
@@ -169,14 +170,26 @@ describe("AppWindow", () => {
     expect(style.borderStartEndRadius).toBe("");
   });
 
+  it("has an edge and a round corner on every side with no bar over it", () => {
+    const { container } = render(<AppWindow {...windowProps} bare focused />);
+    const style = globalThis.getComputedStyle(windowBox(container));
+
+    expect(style.borderTopWidth).toBe("1px");
+    expect(style.borderStartStartRadius).not.toBe("");
+    expect(style.borderStartEndRadius).not.toBe("");
+    expect(style.borderEndStartRadius).not.toBe("");
+    expect(style.borderEndEndRadius).not.toBe("");
+  });
+
   it("squares its corners and drops its edge while it fills the screen", () => {
     const { container } = render(
-      <AppWindow {...windowProps} focused fullscreen />,
+      <AppWindow {...windowProps} bare focused fullscreen />,
     );
     const style = globalThis.getComputedStyle(windowBox(container));
 
     expect(style.borderEndStartRadius).toBe("");
     expect(style.borderEndEndRadius).toBe("");
+    expect(style.borderStartStartRadius).toBe("");
     // No edge at the screen border.
     expect(style.borderTopWidth).not.toBe("1px");
   });

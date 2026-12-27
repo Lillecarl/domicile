@@ -195,11 +195,11 @@ const SMALLEST = { height: 120, width: 240 };
 const FRAME_ACROSS = 2 * EDGE;
 
 /**
- * How much of a float's height is not its client's: the edge under it, and the
- * bar over it unless it is bare. See `surfaceOf`.
+ * How much of a float's height is not its client's: the edge under it, and over
+ * it the bar, or another edge if it is bare. See `surfaceOf`.
  */
 const frameDown = (bare: boolean): number =>
-  bare ? EDGE : TITLE_BAR - SURFACE_TUCK + EDGE;
+  bare ? 2 * EDGE : TITLE_BAR - SURFACE_TUCK + EDGE;
 
 /** The size of a float whose client draws `width` by `height`. */
 export const sizeAround = (

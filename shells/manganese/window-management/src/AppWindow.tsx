@@ -38,6 +38,7 @@ import {
   placedAt,
   settlingStyles,
   shuffledBy,
+  topCornerStyles,
   windowStyles,
 } from "./window-styles";
 
@@ -58,6 +59,11 @@ const TILED: readonly WindowState[] = [
 const OFF_SCREEN: Rect = { height: 0, width: 0, x: 0, y: 0 };
 
 type Props = {
+  /**
+   * Whether it has no title bar, so its contents' edge and round corners go
+   * all the way around. See `Placement.bare`.
+   */
+  bare: boolean;
   /**
    * Whether a shell panel (such as the launcher) is open over the windows.
    * The page takes the keyboard while it is.
@@ -163,6 +169,7 @@ type Props = {
  */
 export const AppWindow = ({
   appId,
+  bare,
   behindPanel,
   clickThrough,
   cursor,
@@ -342,7 +349,9 @@ export const AppWindow = ({
           boxStyles,
           // Neither a line nor rounded corners around the screen's own edge.
           !fullscreen && edgeStyles,
+          !bare && underBarStyles,
           !fullscreen && bottomCornerStyles,
+          bare && !fullscreen && topCornerStyles,
           movingStyles({ contents: true, motion }),
           (clickThrough || leaving) && clickThroughStyles,
           // The client's box takes its new size at once; `useSettling` eases
@@ -429,10 +438,12 @@ export const AppWindow = ({
 
 /**
  * Clips the `<app>` to the box, rounded corners included, so the client's
- * pixels are clipped too. The title bar draws the top edge, so the surface
- * meets it flush.
+ * pixels are clipped too.
  */
-const boxStyles = css({ borderBlockStartWidth: 0, overflow: "clip" });
+const boxStyles = css({ overflow: "clip" });
+
+/** The title bar draws the top edge, so the surface meets it flush. */
+const underBarStyles = css({ borderBlockStartWidth: 0 });
 
 /**
  * Fills the box. Kept upright about its top left corner while the box eases,

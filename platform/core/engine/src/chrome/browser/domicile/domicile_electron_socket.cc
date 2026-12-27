@@ -291,7 +291,11 @@ class ChromeElectronDesk final : public ElectronDesk {
     ClearElectronCache(partition, std::move(done));
   }
   void EndSession(const WebViewPartition& partition) override {
-    EndElectronSession(partition);
+    // Another process of the app may still use it: opening an app that runs
+    // starts one that hands over and quits. The last to go ends the session.
+    if (!ElectronSessionIn(partition)) {
+      EndElectronSession(partition);
+    }
   }
   void RunNetworkCall(
       const WebViewPartition& partition,

@@ -10,7 +10,7 @@ test("reads the pool the sync writes into the data issue", () => {
 });
 
 test("refuses a body with no pool", () => {
-  expect(() => decodePool("nothing")).toThrow("no pool");
+  expect(() => decodePool("nothing")).toThrow("no data");
 });
 
 const body = (data: unknown) => ({

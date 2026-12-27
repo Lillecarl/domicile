@@ -4,6 +4,7 @@ import { Textarea } from "@domicile-desktop/sdk-component-library/Textarea";
 import { useId, useState } from "react";
 
 import { css, cva } from "../../styled-system/css";
+import type { CodeChange } from "./code-change";
 import { Inline } from "./Inline";
 import type { LogEdit } from "./save-edit";
 import type { Testing } from "./TestingOn";
@@ -13,6 +14,8 @@ import { splitCheck, statusOf } from "./verify";
 type Props = {
   /** Whether whoever is looking may log results here. */
   canLog: boolean;
+  /** What changed in its code since it passed. */
+  change: CodeChange | undefined;
   check: Check;
   issue: number;
   onEdit: (edit: LogEdit) => void;
@@ -24,6 +27,7 @@ type Props = {
 /** One check: what to try, buttons to log what happened, and its log. */
 export const CheckRow = ({
   canLog,
+  change,
   check,
   issue,
   onEdit,
@@ -56,6 +60,17 @@ export const CheckRow = ({
           <p className={mutedStyles}>
             <Inline text={rest} />
           </p>
+          {change === undefined ? undefined : (
+            <p className={retestStyles}>
+              <strong>Needs retest.</strong> Its code changed since:{" "}
+              <a
+                className={linkStyles}
+                href={`https://github.com/cprussin/domicile/commit/${change.sha}`}
+              >
+                {change.change}
+              </a>
+            </p>
+          )}
         </div>
         {canLog && testing !== undefined ? (
           <div className={buttonsStyles}>
@@ -298,6 +313,8 @@ const headStyles = css({
 });
 const textStyles = css({ flex: "1 1 20rem", minInlineSize: 0 });
 const mutedStyles = css({ color: "muted", fontSize: "sm", margin: 0 });
+const retestStyles = css({ color: "warning", fontSize: "sm", margin: 0 });
+const linkStyles = css({ textDecoration: "underline" });
 const buttonsStyles = css({ display: "flex", flexWrap: "wrap", gap: 2 });
 const formStyles = css({ display: "grid", gap: 2 });
 const statusStyles = cva({

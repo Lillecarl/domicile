@@ -30,3 +30,5 @@ labeled `verify stable`), read live from GitHub.
 - The page picks lyra and the newest stable; the login and time fill themselves in.
 - Hardware is the list in issue #4755. Add to it on the page; change or remove
   one in the issue.
+- "Needs retest" marks a passed check whose code changed by the newest stable.
+  The pool's sync finds them and lists them in issue #4757.

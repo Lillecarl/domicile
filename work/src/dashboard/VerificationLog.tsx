@@ -1,9 +1,11 @@
 import { ToggleGroup } from "@domicile-desktop/sdk-component-library/ToggleGroup";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { css } from "../../styled-system/css";
 import { CheckRow } from "./CheckRow";
-import { loadHardware } from "./data";
+import type { CodeChange } from "./code-change";
+import { changeSince } from "./code-change";
+import { loadCodeChanges, loadHardware } from "./data";
 import { Inline } from "./Inline";
 import { Fold, Panel } from "./Panel";
 import type { LogEdit } from "./save-edit";
@@ -17,6 +19,8 @@ import { newerOf, parseVerify, statusOf } from "./verify";
 export type Me = { available: boolean; login: string | null };
 
 type Props = {
+  /** Test seam: reads which checks' code changed. */
+  changes?: typeof loadCodeChanges | undefined;
   /** Test seam: reads the hardware list. */
   hardware?: typeof loadHardware | undefined;
   issues: Issue[];
@@ -27,6 +31,7 @@ type Props = {
 
 /** Every stable's checks, and who tested each, how, where and what happened. */
 export const VerificationLog = ({
+  changes: loadChanges = loadCodeChanges,
   hardware = loadHardware,
   issues,
   me,
@@ -37,18 +42,32 @@ export const VerificationLog = ({
   const [saving, setSaving] = useState<readonly LogEdit[]>([]);
   const [problem, setProblem] = useState<string>();
   const [filter, setFilter] = useState<Filter>("all");
+  const [changes, setChanges] = useState<readonly CodeChange[]>([]);
+  useEffect(() => {
+    loadChanges()
+      .then(setChanges)
+      .catch((error: unknown) => {
+        setProblem(`Couldn't load which checks to retest: ${String(error)}`);
+      });
+  }, [loadChanges]);
   // One save at a time: each rewrites a whole issue body.
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   const lists = useMemo(
     () =>
       issues
         .flatMap((i) => parseVerify(newerOf(i, saved.get(i.number))) ?? [])
-        .toSorted(byShipping),
-    [issues, saved],
+        .toSorted(byShipping)
+        .map((list) => ({
+          ...list,
+          checks: list.checks.map((check) => ({
+            ...check,
+            change: changeSince(changes, list.n, check),
+          })),
+        })),
+    [changes, issues, saved],
   );
   const canLog = me.login !== null;
   const testing = useTestingOn(lists, canLog ? hardware : undefined);
-  const checks = lists.filter(({ open }) => open).flatMap((l) => l.checks);
   const onEdit = (edit: LogEdit) => {
     setSaving((edits) => [...edits, edit]);
     setProblem(undefined);
@@ -94,22 +113,27 @@ export const VerificationLog = ({
           {problem}
         </p>
       )}
-      <ToggleGroup
-        label="Show"
-        onValueChange={(picked) => {
-          setFilter(picked ?? "all");
-        }}
-        options={FILTERS.map(({ label, value }) => ({
-          label: `${label} ${String(checks.filter((c) => shows(value, c)).length)}`,
-          value,
-        }))}
-        value={filter}
-      />
+      <div className={filtersStyles}>
+        <div className={filterRowStyles}>
+          <ToggleGroup
+            label="Show"
+            onValueChange={(picked) => {
+              setFilter(picked ?? "all");
+            }}
+            options={FILTERS.map(({ label, value }) => ({
+              label: `${label} ${String(countOf(value, lists))}`,
+              value,
+            }))}
+            value={filter}
+          />
+        </div>
+      </div>
       {lists
         .filter((l) => l.checks.some((c) => shows(filter, c)))
         .map((l) => (
           <ListCard
-            canLog={canLog && l.open}
+            canLog={canLog}
+            folded={!l.open && filter !== "retest"}
             key={l.n}
             list={l}
             onEdit={onEdit}
@@ -125,6 +149,7 @@ export const VerificationLog = ({
 /** One stable's checks. */
 const ListCard = ({
   canLog,
+  folded,
   list,
   onEdit,
   saving,
@@ -132,10 +157,11 @@ const ListCard = ({
   testing,
 }: {
   canLog: boolean;
+  folded: boolean;
   list: VerifyList;
   onEdit: (edit: LogEdit) => void;
   saving: readonly LogEdit[];
-  shown: Check[];
+  shown: Dated[];
   testing: Testing;
 }) => {
   // No stable has the next one's checks, so logging one takes a typed version.
@@ -144,7 +170,8 @@ const ListCard = ({
     <ul className={checksStyles}>
       {shown.map((c) => (
         <CheckRow
-          canLog={canLog}
+          canLog={canLog && !folded}
+          change={c.change}
           check={c}
           issue={list.n}
           key={c.text}
@@ -155,7 +182,15 @@ const ListCard = ({
       ))}
     </ul>
   );
-  return list.open ? (
+  return folded ? (
+    <Fold
+      count={list.checks.length}
+      title={`${titleOf(list)}: all done`}
+      unit="checks"
+    >
+      {rows}
+    </Fold>
+  ) : (
     <Panel
       done={list.checks.filter((c) => c.done).length}
       title={titleOf(list)}
@@ -173,29 +208,46 @@ const ListCard = ({
       ) : undefined}
       {rows}
     </Panel>
-  ) : (
-    <Fold
-      count={list.checks.length}
-      title={`${titleOf(list)}: all done`}
-      unit="checks"
-    >
-      {rows}
-    </Fold>
   );
 };
 
-type Filter = "all" | "failed" | "passed" | "tested" | "untested";
+/** A check, with what changed in its code since it passed. */
+type Dated = Check & { change: CodeChange | undefined };
+
+type Filter = "all" | "failed" | "passed" | "retest" | "tested" | "untested";
 
 const FILTERS = [
   { label: "All", value: "all" },
   { label: "Not tested", value: "untested" },
+  { label: "Needs retest", value: "retest" },
   { label: "Failed", value: "failed" },
   { label: "Passed", value: "passed" },
   { label: "No details", value: "tested" },
 ] as const satisfies { label: string; value: Filter }[];
 
-const shows = (filter: Filter, check: Check) =>
-  filter === "all" || FILTER_OF[statusOf(check)] === filter;
+const shows = (filter: Filter, check: Dated) => {
+  switch (filter) {
+    case "all":
+      return true;
+    case "retest":
+      return check.change !== undefined;
+    case "failed":
+    case "passed":
+    case "tested":
+    case "untested":
+      return FILTER_OF[statusOf(check)] === filter;
+  }
+};
+
+/** Finished lists count only toward retests: their checks are out of the way otherwise. */
+const countOf = (
+  filter: Filter,
+  lists: readonly { checks: Dated[]; open: boolean }[],
+) =>
+  lists
+    .filter(({ open }) => open || filter === "retest")
+    .flatMap(({ checks }) => checks)
+    .filter((check) => shows(filter, check)).length;
 
 const FILTER_OF: Record<Status, Filter> = {
   agent: "passed",
@@ -219,13 +271,20 @@ const titleOf = ({ after, kind, title }: VerifyList) =>
     ? `Next stable (after ${after ?? "?"})`
     : title.replace(/^Verify stable /, "Stable ");
 
-const stackStyles = css({ display: "grid", gap: 6 });
+const stackStyles = css({
+  display: "grid",
+  gap: 6,
+  gridTemplateColumns: "minmax(0, 1fr)",
+});
 const mutedStyles = css({ color: "muted", fontSize: "sm", margin: 0 });
 const linkStyles = css({
   _hover: { textDecoration: "underline" },
   color: "accent",
 });
 const errorStyles = css({ color: "danger", fontSize: "sm", margin: 0 });
+// Too narrow for every filter, it scrolls rather than squeeze them.
+const filtersStyles = css({ minInlineSize: 0, overflowX: "auto" });
+const filterRowStyles = css({ inlineSize: "max-content" });
 const checksStyles = css({
   display: "grid",
   listStyle: "none",

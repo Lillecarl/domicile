@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-
+import type { CodeChange } from "./code-change";
 import type { Entry } from "./log";
 import { addEntry, noteEntry, removeEntry } from "./log";
 import type { LogEdit } from "./save-edit";
@@ -46,7 +46,11 @@ const edited = (body: string, edit: LogEdit) => {
 };
 
 /** The log drawn over `issues`, saving as the server does, and what it was sent. */
-const draw = (issues = [STABLE, NEXT], login: string | null = "cprussin") => {
+const draw = (
+  issues = [STABLE, NEXT],
+  login: string | null = "cprussin",
+  changes: CodeChange[] = [],
+) => {
   const sent: LogEdit[] = [];
   const save = (edit: LogEdit) => {
     sent.push(edit);
@@ -60,6 +64,7 @@ const draw = (issues = [STABLE, NEXT], login: string | null = "cprussin") => {
   };
   render(
     <VerificationLog
+      changes={() => Promise.resolve(changes)}
       hardware={() =>
         Promise.resolve([
           { name: "lyra", spec: "Framework 13" },
@@ -148,8 +153,38 @@ test("filters by where each check stands", async () => {
   expect(screen.getByRole("listitem", { name: "Paste" })).toBeDefined();
 });
 
-test("only the maintainer logs results", () => {
+test("asks to retest a check whose code changed, until it's logged again", async () => {
+  const passed =
+    addEntry("- [ ] **Zoom.** x", "**Zoom.** x", {
+      ...ENTRY,
+      hardware: "lyra",
+      version: "stable 1",
+    }) ?? "";
+  draw(
+    [issue(1, `<!-- verify: stable sha=1 -->\n${passed}\n- [ ] **Paste.** x`)],
+    "cprussin",
+    [{ at: ENTRY.at, change: "Zoom faster", check: "Zoom", n: 1, sha: "abc" }],
+  );
+  const filter = await screen.findByRole("button", { name: "Needs retest 1" });
+  await userEvent.click(filter);
+  expect(screen.queryByRole("listitem", { name: "Paste" })).toBeNull();
+  expect(
+    check("Zoom").getByRole("link", { name: "Zoom faster" }),
+  ).toHaveProperty("href", "https://github.com/cprussin/domicile/commit/abc");
+  await userEvent.click(
+    await check("Zoom").findByRole("button", { name: "Log failure" }),
+  );
+  await userEvent.click(
+    check("Zoom").getByRole("button", { name: "Save failure" }),
+  );
+  expect(
+    await screen.findByRole("button", { name: "Needs retest 0" }),
+  ).toBeDefined();
+});
+
+test("only the maintainer logs results", async () => {
   draw([STABLE], null);
+  await screen.findByRole("button", { name: "Needs retest 0" });
   expect(screen.queryByRole("button", { name: "Log pass" })).toBeNull();
   expect(screen.getByRole("link", { name: "Sign in" })).toBeDefined();
 });

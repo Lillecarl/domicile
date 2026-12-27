@@ -1,3 +1,4 @@
+import { codeChangesSchema } from "./code-change";
 import { parseHardware } from "./hardware";
 import type { Pool } from "./model";
 import type { Issue } from "./verify";
@@ -10,18 +11,23 @@ export const POOL_ISSUE = 3449;
 /** The closed, locked issue that lists the computers checks are tested on. */
 export const HARDWARE_ISSUE = 4755;
 
+/** The closed, locked issue where the sync lists checks whose code changed. */
+export const CHANGES_ISSUE = 4757;
+
 export const POOL_URL = `${API}/issues/${String(POOL_ISSUE)}`;
 export const VERIFY_URL = `${API}/issues?labels=${encodeURIComponent("verify stable")}&state=all&per_page=20`;
 
 const FENCE = /```json\r?\n([\s\S]*?)\r?\n```/;
 
 /** Reads `pool.json` from the data issue's body, where the sync writes it as a JSON code block. */
-export const decodePool = (body: string): Pool => {
+export const decodePool = (body: string) => fenced(body) as Pool;
+
+const fenced = (body: string): unknown => {
   const m = FENCE.exec(body);
   if (!m) {
-    throw new Error("the data issue carries no pool");
+    throw new Error("the data issue holds no data");
   }
-  return JSON.parse(m[1] ?? "") as Pool;
+  return JSON.parse(m[1] ?? "");
 };
 
 const getJson = async (url: string, fetcher: typeof fetch) => {
@@ -96,4 +102,10 @@ export const loadVerify = async (fetcher: typeof fetch = fetch) =>
 export const loadHardware = async (fetcher: typeof fetch = fetch) => {
   const url = `${API}/issues/${String(HARDWARE_ISSUE)}`;
   return parseHardware(((await getJson(url, fetcher)) as Issue).body ?? "");
+};
+
+export const loadCodeChanges = async (fetcher: typeof fetch = fetch) => {
+  const url = `${API}/issues/${String(CHANGES_ISSUE)}`;
+  const { body } = (await getJson(url, fetcher)) as Issue;
+  return codeChangesSchema.parse(fenced(body ?? "")).checks;
 };

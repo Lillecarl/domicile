@@ -1,0 +1,15 @@
+<!doctype html>
+<!-- The page guard-electron-preload.sh opens from what the engine takes for a
+public address: whether it shows ?picture, which is on this machine. -->
+<meta charset="utf-8">
+<title>Electron local guard</title>
+<script>
+  const picture = new Image();
+  picture.onload = () => {
+    document.title = "local loaded";
+  };
+  picture.onerror = () => {
+    document.title = "local blocked";
+  };
+  picture.src = new URLSearchParams(location.search).get("picture");
+</script>

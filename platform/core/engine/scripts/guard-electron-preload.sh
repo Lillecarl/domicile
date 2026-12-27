@@ -47,6 +47,10 @@
 #                page's own world, with a require the page doesn't get, and
 #                its page's script that gave undefined answered without an
 #                error, as one that threw didn't (patch 0423)
+#   local        window 7, a page from a public address opened with
+#                "web_security" false, showed a picture from this machine; the
+#                control, window 8, without it, was held to Local Network
+#                Access and didn't
 set -u
 
 SCRIPTS="$(cd "$(dirname "$0")" && pwd)"
@@ -76,6 +80,7 @@ SOCKET_LOG="${SOCKET_LOG:-/tmp/domicile-electron-preload-socket.log}"
 APP_LOG="${APP_LOG:-/tmp/domicile-electron-preload-app.log}"
 FOR_SECONDS="${FOR_SECONDS:-120}"
 PAGE_LOG="${PAGE_LOG:-/tmp/domicile-electron-preload-page.log}"
+PUBLIC_LOG="${PUBLIC_LOG:-/tmp/domicile-electron-preload-public.log}"
 
 STARTED=()
 cleanup() {
@@ -109,15 +114,22 @@ wait_for_line() { # $1 tries, $2 pattern, $3 file
 
 # 0. The app's page, over http. From a host that isn't this machine's by name,
 # so the page is no secure context, as a page on the user's network isn't.
-rm -f "$PAGE_LOG"
-python3 -u -m http.server 0 --bind 127.0.0.1 \
-  --directory "$SCRIPTS/guard-electron-preload-app" >"$PAGE_LOG" 2>&1 &
-STARTED+=($!)
-wait_for_line 240 "Serving HTTP" "$PAGE_LOG" || {
-  annotate_from "guard-electron-preload: the page's server never started" "$PAGE_LOG"
-  exit 1
+# A second server is the same app at what the engine takes for a public address.
+for log in "$PAGE_LOG" "$PUBLIC_LOG"; do
+  rm -f "$log"
+  python3 -u -m http.server 0 --bind 127.0.0.1 \
+    --directory "$SCRIPTS/guard-electron-preload-app" >"$log" 2>&1 &
+  STARTED+=($!)
+  wait_for_line 240 "Serving HTTP" "$log" || {
+    annotate_from "guard-electron-preload: the page's server never started" "$log"
+    exit 1
+  }
+done
+port_of() { # $1 a server's log
+  sed -n 's/.*port \([0-9]*\).*/\1/p' "$1" | head -1
 }
-PORT="$(sed -n 's/.*port \([0-9]*\).*/\1/p' "$PAGE_LOG" | head -1)"
+PORT="$(port_of "$PAGE_LOG")"
+PUBLIC_PORT="$(port_of "$PUBLIC_LOG")"
 PAGE="http://guard.test:$PORT/index.html"
 
 # 1. The compositor's end of the control socket.
@@ -136,6 +148,7 @@ rm -f "$ENGINE_LOG"
   --ozone-platform=headless \
   --disable-gpu \
   --host-resolver-rules="MAP guard.test 127.0.0.1,MAP localhost 127.0.0.1" \
+  --ip-address-space-overrides="127.0.0.1:$PUBLIC_PORT=public" \
   --app="domicile://shell/" \
   --domicile-shell-root="$SCRIPTS" \
   --domicile-shell-module="guard-app-module.js" \
@@ -156,11 +169,12 @@ sleep 1
 # 3. The app: one connection, as `electron-host` holds one. Prints each event
 # it hears, then what it measured.
 python3 - "$ELECTRON" "$PAGE" "$FOR_SECONDS" \
-  "$SCRIPTS/guard-electron-preload-app" >"$APP_LOG" 2>&1 <<'PY'
+  "$SCRIPTS/guard-electron-preload-app" \
+  "http://guard.test:$PUBLIC_PORT/local.html" >"$APP_LOG" 2>&1 <<'PY'
 import base64, json, os, socket, sys, time
 
-path, page, seconds, app_dir = (
-    sys.argv[1], sys.argv[2], float(sys.argv[3]), sys.argv[4])
+path, page, seconds, app_dir, public = (
+    sys.argv[1], sys.argv[2], float(sys.argv[3]), sys.argv[4], sys.argv[5])
 with open(app_dir + "/preload.js", encoding="utf-8") as preload_file:
     preload = preload_file.read()
 heard = []
@@ -221,7 +235,7 @@ try:
     connection.connect(path)
 except OSError as failure:
     print("no socket: %s" % failure, flush=True)
-    print("measured: 0 0 0 0 0 0 0 0 0 0 0 0", flush=True)
+    print("measured: 0 0 0 0 0 0 0 0 0 0 0 0 0", flush=True)
     sys.exit(0)
 reader = connection.makefile("r", encoding="utf-8")
 
@@ -310,7 +324,22 @@ for call, code in ((2, "undefined"), (3, "throw 1")):
                              e.get("call") == call)
 print("shared: %s, %s, %s" % (here, shared, given), flush=True)
 
-print("measured: %d %d %d %d %d %d %d %d %d %d %d %d" % (
+# A picture on this machine, shown by a page from a public address.
+picture = "?picture=" + page.replace("index.html", "picture.svg")
+
+def shows(window, keys):
+    send({"type": "open_window", "window": window, "url": public + picture,
+          **keys})
+    titled = hear_until(lambda e: e.get("type") == "title_changed" and
+                        e.get("window") == window and
+                        e.get("title", "").startswith("local "))
+    return titled["title"] if titled else None
+
+let_through = shows(7, {"web_security": False})
+held_back = shows(8, {})
+print("local: %s, %s" % (let_through, held_back), flush=True)
+
+print("measured: %d %d %d %d %d %d %d %d %d %d %d %d %d" % (
     ready is not None and ready["type"] == "ready",
     said is not None,
     seen == {"require": "undefined", "secret": "undefined", "kept": True,
@@ -343,31 +372,33 @@ print("measured: %d %d %d %d %d %d %d %d %d %d %d %d" % (
     here is not None and here.get("args") == ["function"] and
     shared is not None and shared.get("result") == "left undefined" and
     given[2] is not None and "error" not in given[2] and
-    given[3] is not None and "error" in given[3]),
+    given[3] is not None and "error" in given[3],
+    let_through == "local loaded" and held_back == "local blocked"),
     flush=True)
 PY
 
 MEASURED="$(sed -n 's/^measured: //p' "$APP_LOG")"
 echo
 echo "measured: $MEASURED"
-echo "  (ready preloaded isolated invoked synced delivered ported unpreloaded shaped bytes reads shared)"
+echo "  (ready preloaded isolated invoked synced delivered ported unpreloaded shaped bytes reads shared local)"
 
 # Which end to blame. `platform/core/engine/tests/test-electron-preload-guard.sh`
 # runs this block directly. MEASURED is "<ready> <preloaded> <isolated>
 # <invoked> <synced> <delivered> <ported> <unpreloaded> <shaped> <bytes>
-# <reads> <shared>".
+# <reads> <shared> <local>".
 FAILURE=""
 PASSED=""
 case "$MEASURED" in
-"1 1 1 1 1 1 1 1 1 1 1 1")
+"1 1 1 1 1 1 1 1 1 1 1 1 1")
   PASSED="an Electron window's preload ran before its page in its own world, \
 its exposed API reached the app with send, invoke and sendSync, the app's \
 send reached the page, ports carried messages both ways, a window \
 without a preload had none, the preload had Electron's webFrame, \
 webUtils, crashReporter, the window's additionalArguments and process's \
 document events, bytes crossed both ways, only a page from a file or \
-without web_security read another origin's answer, and one without \
-context_isolation shared its world with its preload"
+without web_security read another origin's answer, one without \
+context_isolation shared its world with its preload, and only one without \
+web_security reached this machine from a public address"
   ;;
 "0 "*)
   FAILURE="the Electron socket did not take the app's hello -- \
@@ -441,11 +472,18 @@ one with \"web_security\" false read it too, and any other be refused: \
 ElectronPage::OverrideWebPreferences and OverrideURLLoaderFactoryParams (patch \
 0399) -- the app's log has what each read"
   ;;
-"1 1 1 1 1 1 1 1 1 1 1 0")
+"1 1 1 1 1 1 1 1 1 1 1 0 "*)
   FAILURE="A PRELOAD DID NOT SHARE ITS PAGE'S WORLD, or gave the page its \
 require: \"context_isolation\" false must reach ElectronPreload::Run \
 (ElectronOpenWindow, ElectronPage, ElectronFrame's Preload), which then runs \
 the preload in the main world, inside a function"
+  ;;
+"1 1 1 1 1 1 1 1 1 1 1 1 0")
+  FAILURE="LOCAL NETWORK ACCESS HELD THE WRONG PAGE: one from a public address \
+opened with \"web_security\" false must reach this machine \
+(ElectronPage::OverrideURLLoaderFactoryParams, \
+local_network_access_request_policy), and one without must not, or this \
+measures nothing -- the app's log has what each showed"
   ;;
 *)
   FAILURE="there is no measurement here this guard can place ($MEASURED)"

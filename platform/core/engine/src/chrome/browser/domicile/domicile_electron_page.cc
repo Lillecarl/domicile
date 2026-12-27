@@ -58,6 +58,7 @@
 #include "net/base/net_errors.h"
 #include "net/http/http_response_headers.h"
 #include "sandbox/policy/switches.h"
+#include "services/network/public/mojom/client_security_state.mojom.h"
 #include "services/network/public/mojom/network_context.mojom.h"
 #include "third_party/blink/public/common/associated_interfaces/associated_interface_provider.h"
 #include "third_party/blink/public/common/input/web_input_event.h"
@@ -325,6 +326,12 @@ void ElectronPage::OverrideURLLoaderFactoryParams(
   if (page && !page->web_security_) {
     params.disable_web_security = true;
     params.is_orb_enabled = false;
+    // Its app may show a public site that talks to a server on this machine, as
+    // Stremio does. Electron's pages ask nobody.
+    if (params.client_security_state) {
+      params.client_security_state->local_network_access_request_policy =
+          network::mojom::LocalNetworkAccessRequestPolicy::kAllow;
+    }
   }
 }
 

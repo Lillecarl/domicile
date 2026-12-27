@@ -104,9 +104,14 @@ let
       pname = if persistent then "domicile-engine-build-cached" else "domicile-engine-build-layered";
       dontUnpack = true;
       patches = [ ];
+      # Sourced from a file: inline, the layer script outgrows the kernel's
+      # 128 KiB limit on one environment variable and the builder cannot
+      # start ("Argument list too long").
       patchPhase = ''
-        ${prepParts.layer prepParts.prepared "$TMPDIR/overlay"}
-        ${prepParts.d3Layer "$TMPDIR/overlay"}
+        source ${enginePkgs.writeText "domicile-engine-layer.sh" ''
+          ${prepParts.layer prepParts.prepared "$TMPDIR/overlay"}
+          ${prepParts.d3Layer "$TMPDIR/overlay"}
+        ''}
       '';
       preConfigure = "";
       preBuild = prepParts.prepared.preBuild or "";

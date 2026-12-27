@@ -194,7 +194,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - An app's tray icon comes back after the session bus restarts.
 - An app's tray icon uses its high-resolution picture when it has one.
 - Claude desktop 18.19841.1 and later open again.
-- Extensions run in editors built on an older VS Code, such as Antigravity, instead of never starting.
+- Extensions run in editors built on an older VS Code, such as Antigravity, instead of never starting, and their pages and previews open.
 - Antigravity's AI sidebar loads, instead of staying blank.
 - An app that keeps sign-ins in your keyring, such as one started with `--password-store=gnome-libsecret`, asks you to make a keyring when you have none, instead of forgetting them at every start.
 - Apps that play protected media open, such as TIDAL Hi-Fi.

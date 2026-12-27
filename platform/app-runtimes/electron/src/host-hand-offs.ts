@@ -205,6 +205,24 @@ const makingAgentsByClass = (source: string) =>
     "$<before>($<secure>?$<https>:$<http>).Agent",
   );
 
+/** What only a module that carries VS Code's webview files' handler says. */
+const VSCODE_WEBVIEW = "/service-worker.js";
+
+/**
+ * Where VS Code answers a page's request for one of its webviews' files, as
+ * compiled or minified, with the whole buffer the file's bytes are a view of.
+ */
+const VSCODE_WEBVIEW_RESPONSE =
+  /(?<before>(?<![\w$.])new\s+Response\(\s*[\w$]+\.value\.buffer)\.buffer(?=\s*,\s*\{\s*["']?headers["']?\s*:)/g;
+
+/**
+ * `source` with VS Code answering with the file's own bytes. Node 26 shares one
+ * 64 KiB buffer between the small ones, so the page got what else was in it,
+ * and VS Code's service worker didn't parse. Later versions do this themselves.
+ */
+const servingFilesAlone = (source: string) =>
+  source.replaceAll(VSCODE_WEBVIEW_RESPONSE, "$<before>");
+
 /**
  * `source` with what an app's module can't do on this host rewritten, or
  * undefined for the many with nothing to rewrite, searched as bytes.
@@ -214,6 +232,7 @@ const adapted = (source: Buffer) => {
     ...(source.includes(REMOTE) ? [readingLockdown] : []),
     ...(source.includes(VSCODE_ESM) ? [answeringVscodeAtOnce] : []),
     ...(source.includes(VSCODE_PROXY) ? [makingAgentsByClass] : []),
+    ...(source.includes(VSCODE_WEBVIEW) ? [servingFilesAlone] : []),
   ];
   return rewrites.length === 0
     ? undefined

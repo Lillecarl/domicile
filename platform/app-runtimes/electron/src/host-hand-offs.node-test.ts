@@ -440,6 +440,66 @@ it("has VS Code's proxy agent make the agent of a request with `agent: false`, w
   });
 });
 
+/** VS Code's handler of its webviews' files, by who wrote it. */
+const VSCODE_WEBVIEWS = {
+  minified:
+    'const f=new Map([["/service-worker.js",{mime:"application/javascript"}]]);exports.respond=s=>{const r=f.get("/service-worker.js");return new Response(s.value.buffer.buffer,{headers:{"Content-Type":r.mime}})};',
+  published: `
+const files = new Map([['/service-worker.js', { mime: 'application/javascript' }]]);
+exports.respond = ($content) => {
+  const entry = files.get('/service-worker.js');
+  return new Response($content.value.buffer.buffer, {
+    headers: { 'Content-Type': entry.mime },
+  });
+};`,
+  // As later versions have it: left as it is.
+  since:
+    'const f=new Map([["/service-worker.js",{mime:"application/javascript"}]]);exports.respond=s=>new Response(s.value.buffer,{headers:{"Content-Type":f.get("/service-worker.js").mime}});',
+};
+
+it("has VS Code answer for a webview's file with its own bytes, not the buffer it shares", async () => {
+  const folder = await mkdtemp(join(tmpdir(), "served-vscode-webview-"));
+  await Promise.all(
+    Object.entries(VSCODE_WEBVIEWS).map(([name, source]) =>
+      writeFile(join(folder, `${name}.cjs`), source),
+    ),
+  );
+  // Another answer in such a module, whose buffer is meant whole.
+  await writeFile(
+    join(folder, "whole.cjs"),
+    `const file = "/service-worker.js";
+    exports.respond = ({ value }) => new Response(value.buffer.buffer, { headers: { file } });`,
+  );
+  // A run of text a pattern could be slow in, as a bundle's data is.
+  await writeFile(join(folder, "data.cjs"), "// /service-worker.js ");
+  await appendFile(join(folder, "data.cjs"), Buffer.alloc(200_000, "a"));
+  const script = join(folder, "app.mjs");
+  await writeFile(
+    script,
+    `const { serveModules } = await import(${JSON.stringify(join(import.meta.dirname, "host-hand-offs.ts"))});
+    serveModules({}, {});
+    const { createRequire } = await import("node:module");
+    const require = createRequire(import.meta.url);
+    const shared = Buffer.from("other|const ok = true;|other");
+    const buffer = new Uint8Array(new Uint8Array(shared).buffer).subarray(6, 22);
+    const answers = (name) => require("./" + name + ".cjs").respond({ value: { buffer } }).text();
+    console.log(JSON.stringify({
+      data: Object.keys(require("./data.cjs")),
+      files: await Promise.all(${JSON.stringify(Object.keys(VSCODE_WEBVIEWS))}.map(answers)),
+      whole: await answers("whole"),
+    }));`,
+  );
+  const ran = runAsNode(script);
+  await rm(folder, { force: true, recursive: true });
+
+  assert.equal(ran.stderr, "");
+  assert.deepEqual(JSON.parse(ran.stdout), {
+    data: [],
+    files: Object.keys(VSCODE_WEBVIEWS).map(() => "const ok = true;"),
+    whole: "other|const ok = true;|other",
+  });
+});
+
 const runAsNode = (script: string) =>
   spawnSync(process.execPath, ["--no-warnings", script], {
     encoding: "utf8",

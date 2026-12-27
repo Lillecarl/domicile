@@ -155,6 +155,9 @@ own type stripping runs the host's sources as they are.
 - VS Code's proxy agent makes the agent of a request with `agent: false` by the
   default agent's `constructor`, which the sandbox seals, so
   `host-hand-offs.ts` has it name the class.
+- An older VS Code answers for its webviews' files with the whole buffer the
+  file's bytes are a view of. Node 26 shares one between small files, so
+  `host-hand-offs.ts` has it answer with the view.
 - The app shares the host's intrinsics as lockdown froze them. What apps need
   changed there is open, by a patch to SES
   ([`patches/ses@2.3.0.patch`](../../patches/ses@2.3.0.patch)) or by

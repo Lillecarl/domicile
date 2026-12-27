@@ -16,10 +16,10 @@ use std::os::unix::ffi::OsStringExt as _;
 use std::path::{Path, PathBuf};
 
 use domicile_protocol::{Notification, NotificationAction, Urgency};
+use domicile_xdg::small_file::read_small;
 
 use crate::data_url::data_url;
 use crate::png::png;
-use crate::small_file::read_small;
 use crate::tray::TrayIcons;
 use crate::uri::percent_decoded;
 

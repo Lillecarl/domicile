@@ -9,7 +9,7 @@ use std::path::Path;
 ///
 /// A pipe blocks its reader, and a device such as `/dev/zero` has no end and
 /// says its length is 0.
-pub(crate) fn read_small(path: &Path, largest: u64) -> Option<Vec<u8>> {
+pub fn read_small(path: &Path, largest: u64) -> Option<Vec<u8>> {
     // Asked before opening, since opening a pipe blocks too.
     if !path.metadata().ok()?.is_file() {
         return None;
@@ -25,21 +25,16 @@ pub(crate) fn read_small(path: &Path, largest: u64) -> Option<Vec<u8>> {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::mpsc::channel;
-    use std::thread;
-    use std::time::Duration;
-
     use super::*;
-    use crate::test_pipe::pipe_in;
 
     #[test]
-    fn a_pipe_nobody_writes_to_is_not_waited_for() {
+    fn only_a_regular_file_within_the_limit_is_read() {
         let dir = tempfile::tempdir().unwrap();
-        let pipe = pipe_in(dir.path(), "icon.png");
-        let (told, heard) = channel();
+        let file = dir.path().join("icon.png");
+        std::fs::write(&file, "12345678").unwrap();
 
-        thread::spawn(move || told.send(read_small(&pipe, 8)));
-
-        assert_eq!(heard.recv_timeout(Duration::from_secs(10)), Ok(None));
+        assert_eq!(read_small(&file, 8), Some(b"12345678".to_vec()));
+        assert_eq!(read_small(&file, 7), None);
+        assert_eq!(read_small(Path::new("/dev/null"), 8), None);
     }
 }

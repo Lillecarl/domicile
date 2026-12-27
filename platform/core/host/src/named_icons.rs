@@ -9,9 +9,9 @@
 use std::path::{Path, PathBuf};
 
 use domicile_xdg::icon_theme;
+use domicile_xdg::small_file::read_small;
 
 use crate::data_url::data_url;
-use crate::small_file::read_small;
 
 /// Extensions a page can draw, preferred first, and their MIME types.
 const KINDS: &[(&str, &str)] = &[("png", "image/png"), ("svg", "image/svg+xml")];
@@ -105,4 +105,35 @@ fn read(path: &Path) -> Option<NamedIcon> {
             .file_stem()
             .is_some_and(|stem| stem.to_string_lossy().ends_with(SYMBOLIC)),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::mpsc::channel;
+    use std::thread;
+    use std::time::Duration;
+
+    use super::*;
+    use crate::test_pipe::pipe_in;
+
+    /// The application names its own icon directory, so the pipes are its.
+    #[test]
+    fn an_applications_pipes_are_not_waited_for() {
+        let own = tempfile::tempdir().unwrap();
+        std::fs::create_dir(own.path().join("hicolor")).unwrap();
+        pipe_in(own.path(), "hicolor/index.theme");
+        pipe_in(own.path(), "sync.png");
+        let search = IconSearch {
+            data_dirs: Vec::new(),
+            theme: None,
+            contexts: vec!["status".into()],
+            size: 22,
+            scale: 1,
+        };
+        let (told, heard) = channel();
+
+        thread::spawn(move || told.send(search.find("sync", Some(own.path()))));
+
+        assert_eq!(heard.recv_timeout(Duration::from_secs(10)), Ok(None));
+    }
 }

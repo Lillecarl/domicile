@@ -7,11 +7,24 @@
 //! notifications and shells.
 //! See https://specifications.freedesktop.org/icon-theme-spec/latest/.
 
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use crate::small_file::read_small;
+
 /// The theme every theme inherits from last.
 const HICOLOR: &str = "hicolor";
+
+/// The most bytes read of an `index.theme`. hicolor's own takes 55 KB.
+const LARGEST_INDEX: u64 = 256 * 1024;
+
+/// The most themes one lookup searches, installed or not. Real ones inherit a
+/// few.
+const MOST_THEMES: usize = 64;
+
+/// The most of a theme's directories searched. hicolor's own lists 649.
+const MOST_DIRECTORIES: usize = 2_000;
 
 /// An installed theme.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -44,7 +57,7 @@ pub fn installed(bases: &[PathBuf]) -> Installed {
         }
         let text = bases
             .iter()
-            .find_map(|base| fs::read_to_string(base.join(&name).join("index.theme")).ok())
+            .find_map(|base| index_text(base, &name))
             .unwrap_or_default();
         let groups = groups(&text);
         let theme = Named {
@@ -143,32 +156,28 @@ pub fn directories(
 }
 
 /// Theme `name` and the themes it inherits, depth first and each once, then
-/// `hicolor`, each with its directories. A theme installed nowhere is skipped.
+/// `hicolor`, each with its directories. A theme installed nowhere is skipped,
+/// and so is any past [`MOST_THEMES`]: an application may name its own themes.
 fn chain(bases: &[PathBuf], name: &str) -> Vec<(String, Vec<ThemeDirectory>)> {
-    let mut seen = Vec::new();
-    let mut themes = visit(bases, name, &mut seen);
-    themes.extend(visit(bases, HICOLOR, &mut seen));
+    let mut seen = HashSet::new();
+    let mut themes = Vec::new();
+    // The next one last.
+    let mut waiting = vec![HICOLOR.to_string(), name.to_string()];
+    while let Some(name) = waiting.pop() {
+        if seen.len() < MOST_THEMES && seen.insert(name.clone()) {
+            if let Some(index) = index(bases, &name) {
+                waiting.extend(index.inherits.into_iter().take(MOST_THEMES).rev());
+                themes.push((name, index.directories));
+            }
+        }
+    }
     themes
 }
 
-/// Theme `name` and its parents not yet in `seen`.
-fn visit(
-    bases: &[PathBuf],
-    name: &str,
-    seen: &mut Vec<String>,
-) -> Vec<(String, Vec<ThemeDirectory>)> {
-    if seen.iter().any(|known| known == name) {
-        return Vec::new();
-    }
-    seen.push(name.to_string());
-    let Some(index) = index(bases, name) else {
-        return Vec::new();
-    };
-    let mut themes = vec![(name.to_string(), index.directories)];
-    for parent in &index.inherits {
-        themes.extend(visit(bases, parent, seen));
-    }
-    themes
+/// Theme `name`'s `index.theme` under `base`, if it has a readable one.
+fn index_text(base: &Path, name: &str) -> Option<String> {
+    let bytes = read_small(&base.join(name).join("index.theme"), LARGEST_INDEX)?;
+    String::from_utf8(bytes).ok()
 }
 
 /// Theme `name`'s first `index.theme` under `bases`, or for `hicolor` without
@@ -176,7 +185,7 @@ fn visit(
 fn index(bases: &[PathBuf], name: &str) -> Option<IndexTheme> {
     let read = bases
         .iter()
-        .find_map(|base| fs::read_to_string(base.join(name).join("index.theme")).ok())
+        .find_map(|base| index_text(base, name))
         .map(|text| parse(&text));
     match read {
         None if name == HICOLOR => Some(IndexTheme {
@@ -188,38 +197,52 @@ fn index(bases: &[PathBuf], name: &str) -> Option<IndexTheme> {
 }
 
 /// `hicolor`'s `<size>/<context>` directories under `bases`, in base order and
-/// then by name.
+/// then by name. Reads at most [`MOST_DIRECTORIES`] entries of each base's
+/// sizes, and as many of its contexts.
 fn laid_out(bases: &[PathBuf]) -> Vec<ThemeDirectory> {
-    let mut paths: Vec<String> = Vec::new();
-    for base in bases {
-        let mut found: Vec<String> = listed(&base.join(HICOLOR))
-            .into_iter()
-            .flat_map(|size| {
-                let dir = base.join(HICOLOR).join(&size);
-                listed(&dir)
-                    .into_iter()
-                    .map(move |context| format!("{size}/{context}"))
-            })
-            .collect();
-        found.sort();
-        for path in found {
-            if !paths.contains(&path) {
-                paths.push(path);
-            }
-        }
-    }
-    paths.into_iter().filter_map(|path| sized(&path)).collect()
+    let mut seen = HashSet::new();
+    bases
+        .iter()
+        .flat_map(|base| {
+            let mut found: Vec<String> = entries(&base.join(HICOLOR))
+                .take(MOST_DIRECTORIES)
+                .flat_map(|size| {
+                    let sized = size.file_name();
+                    entries(&size.path()).map(move |context| (sized.clone(), context))
+                })
+                .take(MOST_DIRECTORIES)
+                .filter_map(|(size, context)| {
+                    let context = directory_name(&context)?;
+                    Some(format!("{}/{context}", size.to_str()?))
+                })
+                .collect();
+            found.sort();
+            found
+        })
+        .filter(|path| seen.insert(path.clone()))
+        .filter_map(|path| sized(&path))
+        .collect()
 }
 
 /// The names of the directories in `dir`. Empty for a missing directory.
 fn listed(dir: &Path) -> Vec<String> {
-    fs::read_dir(dir)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter(|entry| entry.path().is_dir())
-        .filter_map(|entry| entry.file_name().into_string().ok())
+    entries(dir)
+        .filter_map(|entry| directory_name(&entry))
         .collect()
+}
+
+/// What `dir` holds. Nothing for a missing directory.
+fn entries(dir: &Path) -> impl Iterator<Item = fs::DirEntry> {
+    fs::read_dir(dir).into_iter().flatten().flatten()
+}
+
+/// `entry`'s name if it is a directory, or a link to one.
+fn directory_name(entry: &fs::DirEntry) -> Option<String> {
+    entry
+        .path()
+        .is_dir()
+        .then(|| entry.file_name().into_string().ok())
+        .flatten()
 }
 
 /// A `hicolor` directory such as `48x48/apps` or `scalable/apps`.
@@ -229,7 +252,8 @@ fn sized(path: &str) -> Option<ThemeDirectory> {
         (DirectoryType::Scalable, 128, 1, 512)
     } else {
         let (width, height) = size.split_once('x')?;
-        let pixels: i64 = (width == height).then(|| width.parse().ok())??;
+        // Within an `i32`, so distances fit an `i64`.
+        let pixels = i64::from((width == height).then(|| width.parse::<i32>().ok())??);
         (DirectoryType::Threshold, pixels, pixels, pixels)
     };
     Some(ThemeDirectory {
@@ -258,6 +282,7 @@ fn parse(text: &str) -> IndexTheme {
         inherits: list(key("Icon Theme", "Inherits")),
         directories: list(key("Icon Theme", "Directories"))
             .into_iter()
+            .take(MOST_DIRECTORIES)
             .filter_map(|path| {
                 let size = number(&path, "Size")?;
                 Some(ThemeDirectory {
@@ -280,36 +305,31 @@ fn parse(text: &str) -> IndexTheme {
 }
 
 /// The value of `key` in `group`.
-fn value<'a>(groups: &'a [Group], group: &str, key: &str) -> Option<&'a str> {
-    groups
-        .iter()
-        .find(|(name, _)| name == group)
-        .and_then(|(_, keys)| keys.iter().find(|(name, _)| name == key))
-        .map(|(_, value)| value.as_str())
+fn value<'a>(groups: &'a Groups, group: &str, key: &str) -> Option<&'a str> {
+    groups.get(group)?.get(key).map(String::as_str)
 }
 
-/// A group's name and its keys, each with its value.
-type Group = (String, Vec<(String, String)>);
+/// Each group's keys and their values, by its name.
+type Groups = HashMap<String, HashMap<String, String>>;
 
-/// Each group's keys, in order. A repeated key's first value wins.
-fn groups(text: &str) -> Vec<Group> {
-    let mut groups: Vec<Group> = Vec::new();
+/// Each group's keys. The first of a repeated group or key wins.
+fn groups(text: &str) -> Groups {
+    let mut groups: Vec<(String, HashMap<String, String>)> = Vec::new();
     for line in text.lines().map(str::trim) {
         if let Some(name) = line
             .strip_prefix('[')
             .and_then(|line| line.strip_suffix(']'))
         {
-            groups.push((name.to_string(), Vec::new()));
+            groups.push((name.to_string(), HashMap::new()));
         } else if let (Some((key, value)), Some((_, keys))) =
             (line.split_once('='), groups.last_mut())
         {
-            let key = key.trim();
-            if !keys.iter().any(|(known, _)| known == key) {
-                keys.push((key.to_string(), value.trim().to_string()));
-            }
+            keys.entry(key.trim().to_string())
+                .or_insert_with(|| value.trim().to_string());
         }
     }
-    groups
+    // The last of a repeated name is the one a map keeps.
+    groups.into_iter().rev().collect()
 }
 
 /// A comma-separated list, without empty entries.
@@ -533,6 +553,15 @@ mod tests {
         }
 
         #[test]
+        fn directories_past_the_most_searched_are_left_out() {
+            let text = format!(
+                "[Icon Theme]\nDirectories={}\n[a]\nSize=16\n",
+                "a,".repeat(MOST_DIRECTORIES + 1)
+            );
+            assert_eq!(parse(&text).directories.len(), MOST_DIRECTORIES);
+        }
+
+        #[test]
         fn the_first_of_a_repeated_key_wins() {
             let read = parse("[Icon Theme]\nInherits=breeze\nInherits=adwaita\n");
             assert_eq!(read.inherits, ["breeze"]);
@@ -647,6 +676,85 @@ mod tests {
             assert_eq!(
                 found(&[icons.path().to_path_buf()], None),
                 ["hicolor/48x48/status"]
+            );
+        }
+
+        #[test]
+        fn an_index_that_is_no_regular_file_or_too_large_is_passed_over() {
+            let icons = tree(&[
+                ("linked/hicolor/22x22/status/.keep", ""),
+                ("large/hicolor/22x22/status/.keep", ""),
+                (
+                    "large/hicolor/index.theme",
+                    &"#".repeat(LARGEST_INDEX as usize + 1),
+                ),
+            ]);
+            std::os::unix::fs::symlink(
+                "/dev/null",
+                icons.path().join("linked/hicolor/index.theme"),
+            )
+            .unwrap();
+            for base in ["linked", "large"] {
+                assert_eq!(
+                    found(&[icons.path().join(base)], None),
+                    ["hicolor/22x22/status"],
+                    "{base}"
+                );
+            }
+        }
+
+        #[test]
+        fn a_long_chain_of_parents_is_followed_only_so_far() {
+            let icons = tempfile::tempdir().unwrap();
+            for theme in 0..=MOST_THEMES {
+                let dir = icons.path().join(format!("t{theme}"));
+                fs::create_dir(&dir).unwrap();
+                fs::write(
+                    dir.join("index.theme"),
+                    format!("[Icon Theme]\nInherits=t{}\n", theme + 1),
+                )
+                .unwrap();
+            }
+
+            let themes = chain(&[icons.path().to_path_buf()], "t0");
+
+            assert_eq!(themes.len(), MOST_THEMES);
+        }
+
+        #[test]
+        fn parents_installed_nowhere_count_as_searched() {
+            let absent: String = (0..MOST_THEMES).map(|each| format!("t{each},")).collect();
+            let icons = tree(&[
+                (
+                    "breeze/index.theme",
+                    &format!("[Icon Theme]\nInherits={absent}papirus\n"),
+                ),
+                ("papirus/index.theme", PAPIRUS),
+            ]);
+
+            let themes = chain(&[icons.path().to_path_buf()], "breeze");
+
+            assert_eq!(themes, [("breeze".to_string(), Vec::new())]);
+        }
+
+        #[test]
+        fn hicolors_layout_is_read_only_so_far() {
+            let icons = tempfile::tempdir().unwrap();
+            for context in 0..=MOST_DIRECTORIES {
+                fs::create_dir_all(icons.path().join(format!("hicolor/22x22/{context}"))).unwrap();
+            }
+
+            assert_eq!(
+                laid_out(&[icons.path().to_path_buf()]).len(),
+                MOST_DIRECTORIES
+            );
+        }
+
+        #[test]
+        fn a_size_past_any_icons_is_no_directory() {
+            assert_eq!(
+                sized("9223372036854775807x9223372036854775807/status"),
+                None
             );
         }
 

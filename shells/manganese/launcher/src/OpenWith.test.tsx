@@ -123,6 +123,27 @@ describe("OpenWith", () => {
     expect(await answer).toBeUndefined();
   });
 
+  it("starts over for another file, as one asked about over it", async () => {
+    const props = {
+      domicile: desktop(),
+      onClose: () => undefined,
+      onOpen: () => undefined,
+      screen: undefined,
+    };
+    const { rerender } = render(<OpenWith {...props} path="Art/drawing.kra" />);
+    await userEvent.type(
+      await screen.findByRole("combobox", { name: "Filter apps" }),
+      "edit",
+    );
+    rerender(<OpenWith {...props} path="Notes/today.txt" />);
+
+    // The drawing's apps would open the drawing.
+    expect(screen.queryByRole("option")).not.toBeInTheDocument();
+    expect(
+      await screen.findByRole("option", { name: "Pager", selected: true }),
+    ).toBeInTheDocument();
+  });
+
   it("says when the file can't be read, and closes", async () => {
     const answer = answered("Notes/gone.txt");
 

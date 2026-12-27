@@ -27,13 +27,13 @@ type Props = {
  * no application opens offers every one, and says so. A file that can't be
  * read, such as a mistyped path, gets a dialog that says that.
  */
-export const OpenWith = ({
-  onClose,
-  onOpen,
-  path,
-  screen,
-  domicile,
-}: Props) => {
+export const OpenWith = (props: Props) => (
+  // Keyed on the file, since the launcher can ask about another over this one,
+  // whose apps and pick are the first file's.
+  <AskedOf key={props.path} {...props} />
+);
+
+const AskedOf = ({ onClose, onOpen, path, screen, domicile }: Props) => {
   const found = useOpeners(domicile, path);
   const opened = path.slice(path.lastIndexOf("/") + 1);
   // Nothing until read, since an empty list says no app opens it.

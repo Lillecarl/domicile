@@ -509,6 +509,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - After the shell reloads or the browser restarts, a game holds the pointer again, the window under the pointer gets its own cursor back, and a mouse button you held doesn't stay down.
 - The tray menu's warning about an extension is gone the next time you open the menu.
 - With `keymap.hideDefault`, the keymap list no longer opens by itself when you switch keymaps.
+- Asking for another file's apps from the launcher shows that file's apps, not the last one's.
 
 Special thanks to: [ploug](https://github.com/ploug), [mecattaf](https://github.com/mecattaf), [Lillecarl](https://github.com/Lillecarl) & [yanbab](https://github.com/yanbab)
 

@@ -469,6 +469,20 @@ describe(TrayIconsMenu, () => {
     ).toBeVisible();
   });
 
+  it("forgets a refused change once it closes", async () => {
+    renderMenu({ refuse: true });
+    await openMenu();
+    await choose("Dark Reader", "Turn off");
+    await screen.findByText("Couldn't switch Dark Reader off in Default");
+
+    await userEvent.keyboard("{Escape}");
+    await openMenu();
+
+    expect(
+      screen.queryByText("Couldn't switch Dark Reader off in Default"),
+    ).not.toBeInTheDocument();
+  });
+
   it("opens Settings from its footer", async () => {
     const calls: unknown[][] = [];
     renderMenu({ calls });

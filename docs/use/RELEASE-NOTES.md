@@ -507,6 +507,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - Right-clicking a tray icon whose app names a menu it doesn't have, such as Steam under Wine, opens the app's own menu instead of "Menu unavailable".
 - With Input Leap or Deskflow, what you type while the pointer is on the other computer goes there, instead of into the window here.
 - After the shell reloads or the browser restarts, a game holds the pointer again, the window under the pointer gets its own cursor back, and a mouse button you held doesn't stay down.
+- The tray menu's warning about an extension is gone the next time you open the menu.
 
 Special thanks to: [ploug](https://github.com/ploug), [mecattaf](https://github.com/mecattaf), [Lillecarl](https://github.com/Lillecarl) & [yanbab](https://github.com/yanbab)
 

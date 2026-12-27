@@ -137,6 +137,11 @@ export const TrayIconsMenu = ({
   const changed = useChangedExtensions(domicile, open ? profile : undefined);
   const actions = new Map(extensions.map((action) => [action.id, action]));
   const groups = groupIcons(items, extensions, installed, order, profile);
+  /** Closes the menu, and forgets the failure it showed. */
+  const close = () => {
+    setOpen(false);
+    setFailure(undefined);
+  };
   /** Runs `request`, saying `what` failed if it is refused. */
   const ask = (what: string, request: Promise<void>) => {
     request.then(
@@ -185,9 +190,7 @@ export const TrayIconsMenu = ({
             icons={icons}
             item={item}
             key={icon.key}
-            onClose={() => {
-              setOpen(false);
-            }}
+            onClose={close}
             pin={pinOf(icon.key, item.title)}
             watch={watch}
           />
@@ -206,7 +209,7 @@ export const TrayIconsMenu = ({
             key={icon.key}
             on={on}
             onActivate={(action) => {
-              setOpen(false);
+              close();
               onActivate(action.id);
               domicile.extensions.activate(action.id);
               if (action.popup !== undefined) {
@@ -248,7 +251,13 @@ export const TrayIconsMenu = ({
   return (
     <Popover
       align="end"
-      onOpenChange={setOpen}
+      onOpenChange={(opening) => {
+        if (opening) {
+          setOpen(true);
+        } else {
+          close();
+        }
+      }}
       open={open}
       side="bottom"
       tone="overPhoto"
@@ -318,7 +327,7 @@ export const TrayIconsMenu = ({
             <Button
               beforeIcon={<AnimatedGearIcon size={14} />}
               onClick={() => {
-                setOpen(false);
+                close();
                 onSettings();
               }}
               rounded

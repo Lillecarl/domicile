@@ -691,7 +691,7 @@ still differs, and which way it leans:
   others pay, isn't in it. Both lean toward Domicile.
 - **No native window on Domicile**, leaning toward Domicile: every app here
   runs in the engine, so Domicile's compositor never loads its graphics
-  driver (it loads it for the first native Wayland window): about 20-35 MiB
+  driver (it loads it for the first native Wayland window): over 20 MiB
   less, which a desk with one native app, a terminal say, pays back.
 - **One network stack on Domicile**: Slack, the browser and the editor share
   the engine's network service there, its DNS cache, connection pools and
@@ -1198,9 +1198,10 @@ card at all (more than one sample's worth: crux's gpu-usage totals
 `user.slice`'s part of the rest of the card apart). Over a timed step (a
 launch, a few seconds; the key test, about 20 s) the fixed parts of those allowances,
 and of the always-on services' below, shrink to 40%, to 0.2 s and 0.4 s,
-and the always-on services are held against the higher of their median
-over the night's timed steps and over its windows (a 20 s key test runs
-at about the windows' rate, above the launches' median; the whole run, boot and launches
+and the always-on services are held against their median over the
+night's timed steps, or for a step of 10 s or more the higher of that and
+their median over its windows (a 20 s key test runs at about the windows'
+rate, above the launches' median; the whole run, boot and launches
 included, is held to the windows' allowances and median: services that
 follow a desktop's own traffic, such as DNS and the network tuner, run
 busier in launches, so a chattier desktop's night is the likelier to be

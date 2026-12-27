@@ -303,7 +303,7 @@ const INDEXERS =
  * leans toward Domicile there besides its design, as the README's "What
  * differs, and why" says. */
 const DOMICILE_LEANS =
-  "Leaning toward Domicile here, besides its design: its engine is built with profile-guided optimization and nixpkgs' Chromium (the browser elsewhere) isn't (less CPU and page work); its Electron host starts no crash handler where stock Electron does (less memory); stock Chromium's requests that want Google API keys, and Chromium's and Slack's spellcheck dictionary downloads, which the engine has built in, add to the others' network and CPU; Slack, the browser and the editor share one network stack on Domicile; and Domicile logs errors only (less CPU).";
+  "Leaning toward Domicile here, besides its design: its engine is built with profile-guided optimization and nixpkgs' Chromium (the browser elsewhere) isn't (less CPU and page work); its Electron host starts no crash handler where stock Electron does (less memory); stock Chromium's requests that want Google API keys, and Chromium's and Slack's spellcheck dictionary downloads, which the engine has built in, add to the others' network and CPU; Slack, the browser and the editor share one network stack on Domicile; no app here is a native window, so Domicile's compositor loads no graphics driver (over 20 MiB less memory); and Domicile logs errors only (less CPU).";
 
 /** Said under the peak memory table. */
 const PEAK =
@@ -2191,7 +2191,7 @@ const usualCpu = (
   // the steps' median runs lower (most are launches of a few seconds), and a
   // 20 s step at the windows' rate passed it (the 12-25 1-run's key test:
   // 3.9-4.2 s in 19-21 s on four desktops, Domicile's 3.6 s just under).
-  // A launch keeps the steps' own, tighter rate.
+  // A short step (mostly a launch) keeps the steps' own, tighter rate.
   return atWindowsRate(night, stretch, seconds) && night.cpu !== undefined
     ? night.cpu
     : night.cpuSteps;

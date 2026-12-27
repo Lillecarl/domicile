@@ -366,7 +366,6 @@ describe("BrowserWindow", () => {
           onSearchPages={() => undefined}
           rect={ON_SCREEN}
           resizing={false}
-          url="https://example.com"
           window="1"
         />
       </SlidingScreen>,
@@ -400,7 +399,6 @@ describe("BrowserWindow", () => {
           onSearchPages={() => undefined}
           rect={ON_SCREEN}
           resizing={false}
-          url="https://example.com"
           window="1"
         />,
       );
@@ -434,7 +432,6 @@ describe("BrowserWindow", () => {
           onSearchPages={() => undefined}
           rect={ON_SCREEN}
           resizing={false}
-          url="https://example.com"
           window="1"
         />,
       );
@@ -471,7 +468,6 @@ describe("BrowserWindow", () => {
         onSearchPages={() => undefined}
         rect={ON_SCREEN}
         resizing={false}
-        url="https://example.com"
         window="1"
       />,
     );
@@ -480,9 +476,8 @@ describe("BrowserWindow", () => {
   });
 
   // The view names the engine's listed browser window and sends no address:
-  // the page is already loaded and outlives this shell. The bar shows the
-  // listed address until the view reports one.
-  it("shows the browser window it is given, at the address it is at", () => {
+  // the page is already loaded and outlives this shell.
+  it("shows the browser window it is given", () => {
     const { container } = render(
       <BrowserWindow
         behindPanel={false}
@@ -504,13 +499,11 @@ describe("BrowserWindow", () => {
         onSearchPages={() => undefined}
         rect={ON_SCREEN}
         resizing={false}
-        url="https://example.com"
         window="1"
       />,
     );
     expect(view(container).getAttribute("window")).toBe("1");
     expect(view(container).hasAttribute("src")).toBe(false);
-    expect(address()).toHaveValue("https://example.com");
   });
 
   describe("the address bar", () => {
@@ -536,7 +529,6 @@ describe("BrowserWindow", () => {
           onSearchPages={() => undefined}
           rect={ON_SCREEN}
           resizing={false}
-          url="https://example.com"
           window="1"
         />,
       );
@@ -588,7 +580,6 @@ describe("BrowserWindow", () => {
           onSearchPages={() => undefined}
           rect={ON_SCREEN}
           resizing={false}
-          url="https://example.com"
           window="1"
         />
       );
@@ -625,7 +616,6 @@ describe("BrowserWindow", () => {
           onSearchPages={() => undefined}
           rect={ON_SCREEN}
           resizing={false}
-          url="https://example.com"
           window="1"
         />,
       );
@@ -672,15 +662,48 @@ describe("BrowserWindow", () => {
           onSearchPages={() => undefined}
           rect={ON_SCREEN}
           resizing={false}
-          url="https://example.com"
           window="1"
         />,
       );
-      expect(address()).toHaveValue("https://example.com");
-
+      shows(view(container), "https://example.com", "neutral");
       shows(view(container), "https://elsewhere.example/landing", "warning");
 
       expect(address()).toHaveValue("https://elsewhere.example/landing");
+    });
+
+    // Until its page arrives, the page that opened a window can write to it.
+    it("claims no address the browser has not reported", () => {
+      const { container } = render(
+        <BrowserWindow
+          behindPanel={false}
+          clickThrough={false}
+          covered={false}
+          depth={0}
+          domicile={silentDomicile}
+          dragging={false}
+          focused
+          frame={FRAME}
+          fullscreen={false}
+          motion="resting"
+          onDescription={noDescription}
+          onFocusRequest={() => undefined}
+          onIcon={noIcon}
+          onMotionEnded={nothingEnded}
+          onPageFullscreen={noFullscreen}
+          onReach={() => undefined}
+          onSearchPages={() => undefined}
+          rect={ON_SCREEN}
+          resizing={false}
+          window="1"
+        />,
+      );
+      expect(address()).toHaveValue("about:blank");
+
+      shows(view(container), "https://example.com", "");
+      expect(address()).toHaveValue("https://example.com");
+
+      shows(view(container), "", "");
+      expect(address()).toHaveValue("about:blank");
     });
 
     // The lock reflects the browser's security state, not the URL scheme. A
@@ -707,7 +730,6 @@ describe("BrowserWindow", () => {
           onSearchPages={() => undefined}
           rect={ON_SCREEN}
           resizing={false}
-          url="https://example.com"
           window="1"
         />,
       );
@@ -724,7 +746,6 @@ describe("BrowserWindow", () => {
   // menu (`chrome.windows.create`). The engine lists it with its
   // `chrome.windows` id.
   describe("an extension's popup window", () => {
-    const POPUP = "chrome-extension://vault/popup/index.html?uilocation=popout";
     const windowProps = {
       behindPanel: false,
       clickThrough: false,
@@ -751,12 +772,7 @@ describe("BrowserWindow", () => {
     // A recreated view would be refused and leave the window empty.
     it("is that window, in one view however often it is re-rendered", () => {
       const { container, rerender } = render(
-        <BrowserWindow
-          {...windowProps}
-          popupWindow={7}
-          url={POPUP}
-          window="1"
-        />,
+        <BrowserWindow {...windowProps} popupWindow={7} window="1" />,
       );
       const first = view(container);
       rerender(
@@ -764,7 +780,6 @@ describe("BrowserWindow", () => {
           {...windowProps}
           focused={false}
           popupWindow={7}
-          url={POPUP}
           window="1"
         />,
       );
@@ -775,14 +790,7 @@ describe("BrowserWindow", () => {
 
     // As in Chrome, an extension's window shows only its page.
     it("draws no address bar", () => {
-      render(
-        <BrowserWindow
-          {...windowProps}
-          popupWindow={7}
-          url={POPUP}
-          window="1"
-        />,
-      );
+      render(<BrowserWindow {...windowProps} popupWindow={7} window="1" />);
 
       expect(
         screen.queryByRole("combobox", { name: "Address" }),
@@ -816,7 +824,6 @@ describe("BrowserWindow", () => {
           rect={ON_SCREEN}
           resizing={false}
           unseen={unseen}
-          url="https://example.com"
           window="1"
         />,
       );
@@ -859,7 +866,6 @@ describe("BrowserWindow", () => {
           onSearchPages={() => undefined}
           rect={ON_SCREEN}
           resizing={false}
-          url={url}
           window="1"
         />,
       );
@@ -876,6 +882,10 @@ describe("BrowserWindow", () => {
 
     it("draws no address while its page is on the app's origin", () => {
       const { container } = renderApp("https://music.example/");
+
+      expect(
+        screen.queryByRole("status", { name: "Address" }),
+      ).not.toBeInTheDocument();
 
       shows(view(container), "https://music.example/album/7", "secure");
 
@@ -921,44 +931,6 @@ describe("BrowserWindow", () => {
       ).not.toBeInTheDocument();
     });
 
-    // The engine lists the page's current address, so the origin is the one
-    // the window record says its bar was hidden at, not the listed one.
-    it("keeps the origin its bar was hidden at as the engine lists the page elsewhere", () => {
-      const { container, rerender } = renderApp("https://music.example/");
-      shows(view(container), "https://login.example/sign-in", "secure");
-
-      rerender(
-        <BrowserWindow
-          barHiddenAt="https://music.example/"
-          behindPanel={false}
-          clickThrough={false}
-          covered={false}
-          depth={0}
-          domicile={silentDomicile}
-          dragging={false}
-          focused
-          frame={FRAME}
-          fullscreen={false}
-          motion="resting"
-          onDescription={noDescription}
-          onFocusRequest={() => undefined}
-          onIcon={noIcon}
-          onMotionEnded={nothingEnded}
-          onPageFullscreen={noFullscreen}
-          onReach={() => undefined}
-          onSearchPages={() => undefined}
-          rect={ON_SCREEN}
-          resizing={false}
-          url="https://login.example/sign-in"
-          window="1"
-        />,
-      );
-
-      expect(
-        screen.getByRole("status", { name: "Address" }),
-      ).toBeInTheDocument();
-    });
-
     // `address-bar show`. See docs/architecture/WEB-APPS.md.
     it("draws the full address bar once its bar is shown", () => {
       const { container } = render(
@@ -982,7 +954,6 @@ describe("BrowserWindow", () => {
           onSearchPages={() => undefined}
           rect={ON_SCREEN}
           resizing={false}
-          url="https://music.example/"
           window="1"
         />,
       );
@@ -1021,7 +992,6 @@ describe("BrowserWindow", () => {
           onSearchPages={() => undefined}
           rect={ON_SCREEN}
           resizing={false}
-          url="https://docs.rs/std"
           window="1"
         />,
       );
@@ -1061,7 +1031,6 @@ describe("BrowserWindow", () => {
           onSearchPages={() => undefined}
           rect={ON_SCREEN}
           resizing={false}
-          url="https://docs.rs/std"
           window="1"
         />,
       );
@@ -1257,7 +1226,6 @@ describe("BrowserWindow", () => {
           onSearchPages={() => undefined}
           rect={ON_SCREEN}
           resizing={false}
-          url="https://example.com"
           window="1"
         />,
       );
@@ -1295,7 +1263,6 @@ describe("BrowserWindow", () => {
             onSearchPages={() => undefined}
             rect={ON_SCREEN}
             resizing={false}
-            url="https://example.com"
             window="1"
           />,
         );
@@ -1353,7 +1320,6 @@ describe("BrowserWindow", () => {
           onSearchPages={() => undefined}
           rect={ON_SCREEN}
           resizing={false}
-          url="https://example.com"
           window="1"
         />,
       );
@@ -1389,7 +1355,6 @@ describe("BrowserWindow", () => {
           onSearchPages={() => undefined}
           rect={ON_SCREEN}
           resizing={false}
-          url="https://example.com"
           window="1"
         />,
       );
@@ -1457,7 +1422,6 @@ describe("BrowserWindow", () => {
           onSearchPages={() => undefined}
           rect={ON_SCREEN}
           resizing={false}
-          url="https://example.com"
           window="1"
         />,
       );
@@ -1488,7 +1452,6 @@ describe("BrowserWindow", () => {
           onSearchPages={() => undefined}
           rect={ON_SCREEN}
           resizing={false}
-          url="https://example.com"
           window="1"
         />,
       );
@@ -1672,7 +1635,6 @@ describe("BrowserWindow", () => {
             onSearchPages={() => undefined}
             rect={ON_SCREEN}
             resizing={false}
-            url="https://example.com"
             window="1"
           />,
         );
@@ -1705,7 +1667,6 @@ describe("BrowserWindow", () => {
             onSearchPages={() => undefined}
             rect={ON_SCREEN}
             resizing={false}
-            url="https://example.com"
             window="1"
           />,
         );
@@ -1746,7 +1707,6 @@ describe("BrowserWindow", () => {
             onSearchPages={() => undefined}
             rect={ON_SCREEN}
             resizing={false}
-            url="https://example.com"
             window="1"
           />,
         );
@@ -1785,7 +1745,6 @@ describe("BrowserWindow", () => {
             onSearchPages={() => undefined}
             rect={ON_SCREEN}
             resizing={false}
-            url="https://example.com"
             window="1"
           />,
         );
@@ -1822,7 +1781,6 @@ describe("BrowserWindow", () => {
             onSearchPages={() => undefined}
             rect={ON_SCREEN}
             resizing={false}
-            url="https://example.com"
             window="1"
           />,
         );
@@ -1904,7 +1862,6 @@ describe("BrowserWindow", () => {
           onSearchPages={() => undefined}
           rect={ON_SCREEN}
           resizing={false}
-          url="https://example.com"
           window="1"
         />,
       );
@@ -1952,7 +1909,6 @@ describe("BrowserWindow", () => {
           onSearchPages={() => undefined}
           rect={ON_SCREEN}
           resizing={false}
-          url="https://example.com"
           window="1"
         />,
       );
@@ -1985,7 +1941,6 @@ describe("BrowserWindow", () => {
           onSearchPages={() => undefined}
           rect={ON_SCREEN}
           resizing={false}
-          url="https://example.com"
           window="1"
         />,
       );
@@ -2017,7 +1972,6 @@ describe("BrowserWindow", () => {
           onSearchPages={() => undefined}
           rect={ON_SCREEN}
           resizing={false}
-          url="https://example.com"
           window="1"
         />,
       );
@@ -2069,7 +2023,6 @@ describe("BrowserWindow", () => {
             onSearchPages={() => undefined}
             rect={ON_SCREEN}
             resizing={false}
-            url="https://example.com"
             window="1"
           />,
         );
@@ -2125,7 +2078,6 @@ describe("BrowserWindow", () => {
           onSearchPages={() => undefined}
           rect={ON_SCREEN}
           resizing={false}
-          url="https://example.com"
           window="1"
         />,
       );
@@ -2160,7 +2112,6 @@ describe("BrowserWindow", () => {
           onSearchPages={() => undefined}
           rect={ON_SCREEN}
           resizing={false}
-          url="https://example.com"
           window="1"
         />,
       );
@@ -2201,7 +2152,6 @@ describe("BrowserWindow", () => {
           onSearchPages={() => undefined}
           rect={ON_SCREEN}
           resizing={false}
-          url="https://example.com"
           window="1"
         />,
       );
@@ -2247,7 +2197,6 @@ describe("BrowserWindow", () => {
         onSearchPages={onSearchPages}
         rect={ON_SCREEN}
         resizing={false}
-        url="https://example.com"
         window="1"
       />
     );
@@ -2315,6 +2264,7 @@ describe("BrowserWindow", () => {
     // engine.
     it("gives its address the keyboard on Ctrl+L and Alt+D, text selected", () => {
       const { container } = renderWindow();
+      shows(view(container), "https://example.com", "neutral");
 
       guestPresses(view(container), { ctrlKey: true, key: "l" });
 
@@ -2476,7 +2426,6 @@ describe("BrowserWindow", () => {
         onSearchPages={() => undefined}
         rect={ON_SCREEN}
         resizing={false}
-        url="https://example.com"
         window="1"
       />
     );
@@ -2643,7 +2592,6 @@ describe("BrowserWindow", () => {
           onSearchPages={() => undefined}
           rect={ON_SCREEN}
           resizing={false}
-          url="https://example.com"
           window="1"
         />,
       );
@@ -2711,7 +2659,6 @@ describe("BrowserWindow", () => {
           onSearchPages={() => undefined}
           rect={ON_SCREEN}
           resizing={false}
-          url="https://zoom.us"
           window="1"
         />,
       );
@@ -2786,7 +2733,6 @@ describe("BrowserWindow", () => {
           onSearchPages={() => undefined}
           rect={ON_SCREEN}
           resizing={false}
-          url="http://router.home"
           window="1"
         />,
       );
@@ -2846,7 +2792,6 @@ describe("BrowserWindow", () => {
           onSearchPages={() => undefined}
           rect={ON_SCREEN}
           resizing={false}
-          url="http://router.home"
           window="1"
         />,
       );
@@ -2912,7 +2857,6 @@ describe("BrowserWindow", () => {
           onSearchPages={() => undefined}
           rect={ON_SCREEN}
           resizing={false}
-          url="https://news.example"
           window="1"
         />,
       );
@@ -3034,7 +2978,6 @@ describe("BrowserWindow", () => {
           onSearchPages={() => undefined}
           rect={ON_SCREEN}
           resizing={false}
-          url="https://example.invalid"
           window="1"
         />,
       );
@@ -3100,7 +3043,6 @@ describe("BrowserWindow", () => {
           onSearchPages={() => undefined}
           rect={ON_SCREEN}
           resizing={false}
-          url="https://vscode.dev"
           window="1"
         />,
       );
@@ -3161,7 +3103,6 @@ describe("BrowserWindow", () => {
           onSearchPages={() => undefined}
           rect={ON_SCREEN}
           resizing={false}
-          url="https://example.com"
           window="1"
         />,
       );
@@ -3232,7 +3173,6 @@ describe("BrowserWindow", () => {
             onSearchPages={() => undefined}
             rect={ON_SCREEN}
             resizing={false}
-            url="https://example.com"
             window="1"
           />,
         );
@@ -3284,7 +3224,6 @@ describe("BrowserWindow", () => {
             onSearchPages={() => undefined}
             rect={ON_SCREEN}
             resizing={false}
-            url="https://example.com"
             window="1"
           />,
         );
@@ -3342,7 +3281,6 @@ describe("BrowserWindow", () => {
           onSearchPages={() => undefined}
           rect={ON_SCREEN}
           resizing={false}
-          url="https://example.com"
           window="1"
         />,
       );
@@ -3536,7 +3474,6 @@ describe("BrowserWindow", () => {
           onSearchPages={() => undefined}
           rect={ON_SCREEN}
           resizing={false}
-          url="https://example.com"
           window="1"
         />,
       );
@@ -3577,7 +3514,6 @@ describe("BrowserWindow", () => {
           onSearchPages={() => undefined}
           rect={ON_SCREEN}
           resizing={false}
-          url="https://example.com"
           window="1"
         />,
       );
@@ -3618,7 +3554,6 @@ describe("BrowserWindow", () => {
           onSearchPages={() => undefined}
           rect={ON_SCREEN}
           resizing={false}
-          url="https://example.com"
           window="1"
         />,
       );
@@ -3759,7 +3694,6 @@ describe("BrowserWindow", () => {
         onSearchPages={() => undefined}
         rect={undefined}
         resizing={false}
-        url="https://example.com"
         window="1"
       />,
     );
@@ -4061,7 +3995,6 @@ describe("an Electron app's menu bar", () => {
         onSearchPages={() => undefined}
         rect={ON_SCREEN}
         resizing={false}
-        url="https://claude.test/"
         window="1"
       />,
     );
@@ -4464,7 +4397,6 @@ describe("an Electron app's message box", () => {
         onSearchPages={() => undefined}
         rect={ON_SCREEN}
         resizing={false}
-        url="https://claude.test/"
         window="1"
       />,
     );
@@ -4555,7 +4487,6 @@ describe("a menu an agent opens", () => {
       rect={ON_SCREEN}
       resizing={false}
       unseen={unseen}
-      url="https://example.com"
       window="1"
     />
   );
@@ -4770,7 +4701,6 @@ describe("an Electron app's popup menu", () => {
         onSearchPages={() => undefined}
         rect={ON_SCREEN}
         resizing={false}
-        url="https://claude.test/"
         window="1"
       />,
     );
@@ -4846,7 +4776,6 @@ describe("an Electron app's window looks and input", () => {
         onSearchPages={() => undefined}
         rect={ON_SCREEN}
         resizing={false}
-        url="https://claude.test/"
         window="1"
       />,
     );
@@ -4976,7 +4905,6 @@ describe("the address bar's controls and the page behind them", () => {
         onSearchPages={() => undefined}
         rect={ON_SCREEN}
         resizing={false}
-        url="https://example.com"
         window="1"
       />,
     );
@@ -5163,7 +5091,8 @@ describe("the address bar's controls and the page behind them", () => {
   });
 
   it("moves its page to another profile, opens it in one, and pins its site", async () => {
-    const { host } = onDesk();
+    const { element, host } = onDesk();
+    shows(element, "https://example.com", "neutral");
 
     await userEvent.click(control("Browser profile: Personal"));
     await userEvent.click(
@@ -5368,7 +5297,6 @@ describe("the keyboard as a page comes, fails or asks", () => {
       onSearchPages={() => undefined}
       rect={ON_SCREEN}
       resizing={false}
-      url="https://example.com"
       window="1"
       {...props}
     />
@@ -5647,7 +5575,6 @@ describe("BrowserWindow's pick mode", () => {
       onSearchPages={() => undefined}
       rect={ON_SCREEN}
       resizing={false}
-      url="https://example.com"
       window="1"
       {...overrides}
     />

@@ -787,12 +787,6 @@ const appBox = (container: HTMLElement, appId: string): HTMLElement => {
   }
 };
 
-/** Every address bar's value, in window order. */
-const addressesShowing = (): string[] =>
-  screen
-    .getAllByRole<HTMLInputElement>("combobox", { name: "Address" })
-    .map((field) => field.value);
-
 /**
  * The glow around the window or group commands target; see `FocusGlow`.
  * Not one fading out after focus left it.
@@ -3197,7 +3191,7 @@ describe("Shell", () => {
       // It opens as a tab over the first, which stays drawn under it until it
       // is in.
       expect(windowsOnScreen(container)).toEqual(["Browser", "Browser"]);
-      expect(addressesShowing()).toContain("https://example.com/opened");
+      expect(container.querySelector("webview[window='2']")).not.toBeNull();
     });
 
     // The launcher asks the engine to open the window. The engine owns the

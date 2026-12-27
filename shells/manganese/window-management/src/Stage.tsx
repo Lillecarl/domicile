@@ -1346,7 +1346,6 @@ const WindowContents = memo(
               restack={restack}
               tab={placement?.bar}
               unseen={pageUnseen(placement, seen)}
-              url={window.url}
               window={engineWindowOf(id)}
             />
           )}

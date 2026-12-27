@@ -127,6 +127,7 @@ import { useLowered } from "./useLowered";
 import { useReclaimFocus } from "./useReclaimFocus";
 import type { Settler } from "./useSettling";
 import { UPRIGHT, useSettling } from "./useSettling";
+import { BLANK_PAGE } from "./window";
 import type { WindowMotion } from "./window-motion";
 import { isLeaving, isMoving, isSlidingIn } from "./window-motion";
 import {
@@ -297,11 +298,6 @@ type Props = {
    */
   unseen?: boolean | undefined;
   /**
-   * The page's URL from the engine's last list. The bar shows it until the
-   * view reports one.
-   */
-  url: string;
-  /**
    * The engine's browser window id, set as the view's `window` attribute.
    *
    * The engine reads it once when the view is inserted, so it must not change.
@@ -347,7 +343,6 @@ export const BrowserWindow = ({
   settler,
   tab,
   unseen = false,
-  url,
   window,
 }: Props) => {
   // A leaving window still draws as focused but stops taking the keyboard,
@@ -394,13 +389,10 @@ export const BrowserWindow = ({
     settler,
     still: dragging || isMoving(motion),
   });
-  // The URL the shell last navigated to. The bar shows it until the page
-  // reports its own URL.
-  const [sent, setSent] = useState(url);
   // The page's actual URL and connection security, including navigations
   // the shell did not start (links, redirects, form posts).
   const shown = useShownPage(view);
-  const address = addressOf(shown.url, sent);
+  const address = addressOf(shown.url);
   const pageProfile = useBrowserProfile(domicile, window);
   usePageIcon(view, window, onIcon);
   usePageDescription(view, window, onDescription);
@@ -1088,7 +1080,6 @@ export const BrowserWindow = ({
             isPrivate={isPrivate}
             loading={loading}
             loadProgress={loadProgress}
-            onSend={setSent}
             permissionRequest={permissionRequest}
             permissionRequestRef={setPermissionBox}
             privacy={privacy}
@@ -1112,6 +1103,7 @@ export const BrowserWindow = ({
         )}
         {barHiddenAt !== undefined &&
           !pageFullscreen &&
+          shown.url !== "" &&
           leftOrigin(barHiddenAt, address) && (
             <AppAddress
               address={address}
@@ -1388,8 +1380,6 @@ type PageAddressBarProps = Pick<
   domicile: Domicile;
   /** Focuses an element in the window; see `BrowserWindow`. */
   focusOwn: (target: HTMLElement) => void;
-  /** Called with each address the user sends the page to. */
-  onSend: (url: string) => void;
   view: HTMLWebViewElement | null;
   /** The engine's browser window id. */
   window: string;
@@ -1409,7 +1399,6 @@ const PageAddressBar = memo(
     address,
     domicile,
     focusOwn,
-    onSend,
     view,
     window,
     zoomBy,
@@ -1434,7 +1423,6 @@ const PageAddressBar = memo(
         // The attribute works without engine support; on a browser without
         // `<webview>` the property would not update the DOM.
         loaded.setAttribute("src", url);
-        onSend(url);
         // As Chrome's address bar does, so the next key is the page's.
         focusOwn(loaded);
       });
@@ -1682,14 +1670,12 @@ const urgentStyles = css({ "&[data-urgent]": { borderColor: "warning" } });
 const noTopEdgeStyles = css({ borderBlockStartWidth: 0 });
 
 /**
- * The address bar's URL: the page's URL, or the pending one before the first
- * commit.
- *
- * Avoids a blank bar during navigation. The security indicator still comes
- * from the browser, so a pending URL shows no lock.
+ * The address bar's URL: the one the browser reports, or `about:blank` when it
+ * reports none. A page can write to a window it opened until that window's own
+ * page arrives, so where the window is going does not name what it shows.
  */
-const addressOf = (shown: string, sent: string): string =>
-  shown === "" ? sent : shown;
+const addressOf = (reported: string): string =>
+  reported === "" ? BLANK_PAGE : reported;
 
 /** A point in `view`'s page, in the viewport's CSS pixels. */
 const pagePoint = (view: HTMLElement, at: { x: number; y: number }) => {

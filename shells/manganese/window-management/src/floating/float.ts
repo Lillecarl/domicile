@@ -228,25 +228,30 @@ const limitAround = (
  *
  * Without this, the client's frame would not fill the box. An edge unchanged
  * since `before` stays put, so a window resized from the left stops at its
- * smallest instead of sliding right.
+ * smallest instead of sliding right. A float on its screen that the client
+ * grows past the far edge moves back by what hangs over. `room` is the screen's
+ * size, or `undefined` before it is known.
  */
 export const limitedTo = (
   float: Float,
   before: Float | undefined,
   [minWidth, minHeight]: SizeLimit,
   [maxWidth, maxHeight]: SizeLimit,
+  room: Pick<Rect, "height" | "width"> | undefined,
 ): Float => {
   const across = spanLimited(
     { size: float.width, start: float.x },
     before === undefined ? undefined : { size: before.width, start: before.x },
     limitAround(minWidth, FRAME_ACROSS),
     limitAround(maxWidth, FRAME_ACROSS),
+    room?.width,
   );
   const down = spanLimited(
     { size: float.height, start: float.y },
     before === undefined ? undefined : { size: before.height, start: before.y },
     limitAround(minHeight, frameDown(isBare(float))),
     limitAround(maxHeight, frameDown(isBare(float))),
+    room?.height,
   );
   return across.size === float.width &&
     across.start === float.x &&
@@ -390,13 +395,15 @@ const SAME_EDGE = 0.01;
 
 /**
  * One axis of {@link limitedTo}: clamps the size between `min` and `max`,
- * anchored at the far edge if only the near edge moved since `before`.
+ * anchored at the far edge if only the near edge moved since `before`, and back
+ * from the end of `room` if the client's limit pushed it past.
  */
 const spanLimited = (
   { size, start }: Span,
   before: Span | undefined,
   min: number | undefined,
   max: number | undefined,
+  room: number | undefined,
 ): Span => {
   const limited = Math.min(
     max ?? Number.POSITIVE_INFINITY,
@@ -408,7 +415,20 @@ const spanLimited = (
     before.start !== start &&
     // The pointer can be between whole pixels, so the sums round apart.
     Math.abs(before.start + before.size - end) < SAME_EDGE;
-  return nearEdgeDragged
-    ? { size: limited, start: end - limited }
-    : { size: limited, start };
+  // A drag of the far edge changes the size alone. A move to a smaller screen
+  // cuts the size and changes the start.
+  const grownByClient =
+    before !== undefined &&
+    (before.size === size || before.start !== start) &&
+    limited > size;
+  if (nearEdgeDragged) {
+    return { size: limited, start: end - limited };
+  } else if (grownByClient && room !== undefined && start >= 0 && end <= room) {
+    return {
+      size: limited,
+      start: Math.max(0, Math.min(start, room - limited)),
+    };
+  } else {
+    return { size: limited, start };
+  }
 };

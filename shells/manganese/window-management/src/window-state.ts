@@ -4003,6 +4003,11 @@ const limitedFloats = (
   after: WindowState,
   workspace: Workspace,
 ): Workspace => {
+  const shownOn =
+    screenShowing(after, workspace.name) ?? after.homes[workspace.name];
+  const box = after.screens.find(({ name }) => name === shownOn)?.box;
+  // A screen not described yet has no size to fit.
+  const room = box?.width === 0 ? undefined : box;
   const floats = workspace.floats.map((float) => {
     const [only, ...others] = windowsIn(float.root);
     const window =
@@ -4015,6 +4020,7 @@ const limitedFloats = (
           floatBefore(before, window.id),
           window.minSize,
           window.maxSize,
+          room,
         )
       : float;
   });

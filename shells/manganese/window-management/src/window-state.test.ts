@@ -4105,6 +4105,73 @@ describe("a client's limits on its size", () => {
     expect(floatOf(state).width).toBe(680 + 2 * EDGE);
   });
 
+  describe("bigger than the screen", () => {
+    const onLaptop = (...actions: readonly WindowAction[]) =>
+      floatOf(
+        reduce(
+          NO_WINDOWS,
+          WindowAction.ScreensDescribed([
+            { box: { height: 768, width: 1366, x: 0, y: 0 }, name: "laptop" },
+          ]),
+          ...actions,
+        ),
+      );
+
+    it("grow a float back from the screen's far edge", () => {
+      const float = onLaptop(
+        WindowAction.AppAppearedFloating("save", "gtk", [900, 740], false),
+        WindowAction.AppMinSize("save", [900, 740]),
+        WindowAction.AppMaxSize("save", [900, 740]),
+      );
+
+      expect(float).toMatchObject({
+        height: 740 + TITLE_BAR - SURFACE_TUCK + EDGE,
+        width: 900 + 2 * EDGE,
+        x: (1366 - 900 - 2 * EDGE) / 2,
+        y: 0,
+      });
+    });
+
+    it("grow one back that reopens there from a bigger screen", () => {
+      const state = reduce(
+        NO_WINDOWS,
+        WindowAction.ScreensDescribed([
+          { box: { height: 1440, width: 2560, x: 0, y: 0 }, name: "big" },
+          { box: { height: 768, width: 1024, x: 2560, y: 0 }, name: "small" },
+        ]),
+        WindowAction.ReopenStarted(
+          Reopening.App("save", { neighbor: undefined, workspace: "2" }, []),
+        ),
+        WindowAction.AppAppearedFloating("save", "save", [900, 740], false),
+        WindowAction.AppMinSize("save", [900, 740]),
+        WindowAction.AppDesktopIdChanged("save", "save"),
+      );
+
+      expect(state.focused).toBe("small");
+      expect(floatOf(state)).toMatchObject({
+        height: 740 + TITLE_BAR - SURFACE_TUCK + EDGE,
+        y: 0,
+      });
+    });
+
+    it.each([
+      ["far", { x: 1000, y: 500 }],
+      ["near", { x: -200, y: 0 }],
+    ])("leave a float the user put past the %s edge there", (_, at) => {
+      const float = onLaptop(
+        WindowAction.AppAppearedFloating("save", "gtk", [600, 400], false),
+        WindowAction.WindowResized(APP("save"), {
+          height: 400,
+          width: 600,
+          ...at,
+        }),
+        WindowAction.AppMinSize("save", [700, 500]),
+      );
+
+      expect(float).toMatchObject({ width: 700 + 2 * EDGE, ...at });
+    });
+  });
+
   it("stop a float being dragged past the largest its client will draw", () => {
     const floated = reduce(
       desktop("dialog"),

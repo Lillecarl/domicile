@@ -388,11 +388,37 @@ describe(App, () => {
       }
     });
 
-    it("opens on the first page when it names none Settings has", async () => {
+    it("opens on the first page and says so when it names none Settings has", async () => {
       opened("#nowhere");
       try {
         expect(
           await screen.findByRole("heading", { level: 1, name: "Appearance" }),
+        ).toBeDefined();
+        expect(
+          await screen.findByRole("dialog", {
+            name: "Settings has no page called “nowhere”",
+          }),
+        ).toBeDefined();
+      } finally {
+        location.hash = "";
+      }
+    });
+
+    it("stays on its page and says so when a new address names none", async () => {
+      opened("#privacy");
+      await screen.findByRole("heading", { level: 1, name: "Privacy" });
+      location.hash = "#nowhere";
+      act(() => {
+        dispatchEvent(new HashChangeEvent("hashchange"));
+      });
+      try {
+        expect(
+          await screen.findByRole("dialog", {
+            name: "Settings has no page called “nowhere”",
+          }),
+        ).toBeDefined();
+        expect(
+          screen.getByRole("heading", { level: 1, name: "Privacy" }),
         ).toBeDefined();
       } finally {
         location.hash = "";

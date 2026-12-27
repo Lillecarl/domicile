@@ -201,6 +201,18 @@ export const namesSetup = ({
     (name) => name.toLowerCase() === "setup",
   );
 
+/**
+ * What `hash` names, if Settings has no such page. `domicile open` hands a
+ * page over in the hash, whether typed as `domicile-settings nope` or
+ * `domicile://settings/nope`.
+ */
+export const unknownPage = (hash: string): string | undefined =>
+  hash.length <= 1 ||
+  placeNamed(hash) !== undefined ||
+  namesSetup({ hash, pathname: "" })
+    ? undefined
+    : hash.replace(/^#/, "");
+
 /** The place `name` names, in any case. */
 const placeCalled = (name: string): Place | undefined => {
   const lower = name.toLowerCase();

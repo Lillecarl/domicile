@@ -6,6 +6,7 @@ import {
   pageName,
   placeAddressed,
   placeNamed,
+  unknownPage,
 } from "./pages";
 
 describe(placeNamed, () => {
@@ -96,5 +97,18 @@ describe(placeAddressed, () => {
   it("finds none, not throwing, for a path with a bad escape", () => {
     expect(placeAddressed({ hash: "", pathname: "/%" })).toBeUndefined();
     expect(placeAddressed({ hash: "", pathname: "/%E0%A4%A" })).toBeUndefined();
+  });
+});
+
+describe(unknownPage, () => {
+  it("is what a hash names when Settings has no such page", () => {
+    expect(unknownPage("#Nowhere")).toBe("Nowhere");
+    expect(unknownPage("#%")).toBe("%");
+  });
+
+  it("is nothing for a hash that names a page, setup or nothing", () => {
+    for (const hash of ["#privacy", "#flags/x", "#setup", "#", ""]) {
+      expect(unknownPage(hash)).toBeUndefined();
+    }
   });
 });

@@ -520,6 +520,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - The launcher's hint no longer has its letters cut off at the bottom.
 - Notifications show over the overview, and you can press them there.
 - A long label on a notification's button is cut short instead of running over the next one.
+- Settings says so when you open a page it doesn't have, such as `domicile-settings nope`. [Settings](../SETTINGS.md)
 
 Special thanks to: [ploug](https://github.com/ploug), [mecattaf](https://github.com/mecattaf), [Lillecarl](https://github.com/Lillecarl) & [yanbab](https://github.com/yanbab)
 

@@ -40,6 +40,7 @@ import {
   PageId,
   placeAddressed,
   placeNamed,
+  unknownPage,
 } from "./pages";
 import { AdvancedPage } from "./pages/AdvancedPage";
 import { AgentsPage } from "./pages/AgentsPage";
@@ -151,17 +152,32 @@ export const App = ({
     [openPlace],
   );
   useEffect(() => {
+    const sayUnknown = () => {
+      const name = unknownPage(location.hash);
+      if (name !== undefined) {
+        toasts.add({
+          // The next one takes its place.
+          id: "unknown-page",
+          timeout: TOAST_MS,
+          title: `Settings has no page called “${name}”`,
+          type: "danger",
+        });
+      }
+    };
     const follow = () => {
       const named = placeNamed(location.hash);
-      if (named !== undefined) {
+      if (named === undefined) {
+        sayUnknown();
+      } else {
         openPlace(named);
       }
     };
+    sayUnknown();
     addEventListener("hashchange", follow);
     return () => {
       removeEventListener("hashchange", follow);
     };
-  }, [openPlace]);
+  }, [openPlace, toasts]);
   useEffect(() => {
     document.title = setup === undefined ? "Settings" : "Welcome";
   }, [setup]);

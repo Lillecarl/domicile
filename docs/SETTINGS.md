@@ -5,7 +5,8 @@ launcher, opens it in an app window. `domicile-settings <page>` opens it on a
 page, and so does `domicile open domicile://settings/<page>`: `appearance`,
 `displays`, `keyboard`, `touchpad`, `power`, `apps`, `profiles`, `privacy`,
 `permissions`, `site-data`, `extensions`, `agents`, `advanced`, `flags`, or
-`shell` for Desktop options. It is an app module
+`shell` for Desktop options. Another name opens Appearance and says there is no
+such page. It is an app module
 ([APP-MODULES.md](architecture/APP-MODULES.md)), not an extension, so it is
 not in the Extensions page or any extension list.
 

@@ -16,6 +16,7 @@ const MODULES: [(Subsystem, &[&str]); 13] = [
         &[
             "seat",
             "keyboard_place",
+            "key_names",
             "keymap",
             "modifiers",
             "touch",

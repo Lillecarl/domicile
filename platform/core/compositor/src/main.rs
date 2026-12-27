@@ -127,6 +127,7 @@ mod held_frames;
 mod idle;
 mod input_trace;
 mod kept_config;
+mod key_names;
 mod keyboard_place;
 mod keymap;
 mod latency;

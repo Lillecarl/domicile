@@ -32,7 +32,7 @@ use crate::portals::Portals;
 use crate::theme_turnover::chrome_key;
 use crate::virtual_monitors::VirtualMonitors;
 use crate::watchers::Watchers;
-use crate::{notifications, tray};
+use crate::{key_names, notifications, tray};
 use domicile_eis as eis;
 
 /// One connected chrome: where to write to it.
@@ -220,7 +220,7 @@ impl ChromeHub {
             tray: OnceLock::new(),
             notifications: OnceLock::new(),
             eis: OnceLock::new(),
-            shell_commands: ShellCommands::default(),
+            shell_commands: ShellCommands::default().reading_bindings_with(key_names::check),
             idle_watches,
             idle_holds: IdleHolds::default(),
             unlock_refusals: UnlockRefusals::default(),

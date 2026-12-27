@@ -1233,6 +1233,31 @@ mod shell_commands {
     }
 
     #[test]
+    fn a_page_s_bindings_are_read_when_it_starts_listening() {
+        let (told, read) = std::sync::mpsc::channel();
+        let commands = commands().reading_bindings_with(move |bindings| {
+            told.send(bindings.to_vec()).expect("the test is listening");
+        });
+        let ((page, _heard), _) = two_pages(&commands);
+        let typo = ShellBinding {
+            mode: "default".into(),
+            chord: "Meta+Retrun".into(),
+            action: "send-shell terminal".into(),
+        };
+
+        page.handle(
+            7,
+            SystemRequest::ShellCommands {
+                commands: Vec::new(),
+                bindings: vec![typo.clone()],
+                completes: false,
+            },
+        );
+
+        assert_eq!(read.try_recv(), Ok(vec![typo]));
+    }
+
+    #[test]
     fn each_listening_page_s_bindings_are_listed_until_it_stops() {
         let commands = commands();
         let ((page, page_heard), _) = two_pages(&commands);

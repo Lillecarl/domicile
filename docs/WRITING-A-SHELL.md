@@ -1060,9 +1060,10 @@ bindKeys(
   name, joined by `+`.
 - The engine finds the key each keysym is on in the configured layout, so
   `Meta+parenleft` works on any layout and follows layout changes.
-- A malformed chord throws before anything is grabbed. A keysym the keyboard
-  cannot type, or a chord bound to no action, is logged, and the other keys
-  still work.
+- A malformed chord throws before anything is grabbed. A key name that doesn't
+  exist, such as `Meta+Retrun`, or a chord bound to no action is logged as an
+  error, and the other keys still work. A key this keyboard doesn't have is
+  only a warning, which `domicile set-log-level warn shell` shows.
 - `bindKeys` grabs every chord by name (`domicile.keyboard.grab`), handles each
   `shortcut` by its `chord` whether the press landed on the page or in a
   `<webview>`, handles `Mode` itself, starts every `Exec` (as `domicile exec`

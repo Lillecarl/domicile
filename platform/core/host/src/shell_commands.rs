@@ -26,12 +26,16 @@ pub type Outcome = Result<Option<String>, String>;
 /// Hears how a sent command ended, once.
 type Done = Box<dyn FnOnce(Outcome) + Send>;
 
+/// Reads the bindings of a page that starts listening.
+type ReadBindings = Arc<dyn Fn(&[ShellBinding]) + Send + Sync>;
+
 /// Every page listening and every command waiting for an answer. Clones share
 /// both, so every connection's [`crate::system::System`] holds a clone of one.
 #[derive(Clone)]
 pub struct ShellCommands {
     shared: Arc<Mutex<Shared>>,
     patience: Duration,
+    read_bindings: ReadBindings,
 }
 
 #[derive(Default)]
@@ -104,6 +108,20 @@ impl ShellCommands {
         ShellCommands {
             shared: Arc::default(),
             patience,
+            read_bindings: Arc::new(|_| {}),
+        }
+    }
+
+    /// Hands `read` the bindings of each page that starts listening, to tell
+    /// the shell's author of one that can't work.
+    #[must_use]
+    pub fn reading_bindings_with(
+        self,
+        read: impl Fn(&[ShellBinding]) + Send + Sync + 'static,
+    ) -> Self {
+        ShellCommands {
+            read_bindings: Arc::new(read),
+            ..self
         }
     }
 
@@ -119,6 +137,7 @@ impl ShellCommands {
         completes: bool,
         hear: Hear<Heard>,
     ) -> Listener {
+        (self.read_bindings)(&bindings);
         let mut shared = self.shared.lock().unwrap();
         let key = shared.next_page;
         shared.next_page += 1;

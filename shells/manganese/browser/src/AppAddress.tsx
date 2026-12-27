@@ -25,7 +25,7 @@ export const AppAddress = ({ address, isPrivate, security }: Props) => (
   <div className={barStyles} data-domicile-private={isPrivate ? "" : undefined}>
     <ConnectionIndicator security={security} url={address} />
     <output aria-label="Address" className={siteStyles}>
-      {siteOf(address)}
+      <bdi dir="ltr">{siteOf(address)}</bdi>
     </output>
   </div>
 );
@@ -40,11 +40,16 @@ const barStyles = hstack({
   paddingInline: 2,
 });
 
+// Cuts off a long site's start, as Chrome does: its end names its owner.
 const siteStyles = css({
   color: "muted",
+  // Right to left puts the ellipsis at the start; the site inside stays left
+  // to right.
+  direction: "rtl",
   fontSize: "sm",
   minInlineSize: 0,
   overflow: "hidden",
+  textAlign: "left",
   textOverflow: "ellipsis",
   whiteSpace: "nowrap",
 });

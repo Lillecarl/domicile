@@ -3,8 +3,8 @@ import type { WebViewPickerKind } from "@domicile-desktop/sdk/webview-element";
 import { patchElements } from "@domicile-desktop/test-support/patch-elements";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-
 import { matchingOptions, PickerAsk } from "./PickerAsk";
+import { hourName } from "./picker-values";
 import type { PickerOption, PickerRequest } from "./usePickerRequest";
 
 const TODAY = { day: 6, month: 11, year: 2026 };
@@ -232,7 +232,7 @@ describe("PickerAsk", () => {
         .filter((option) => option.closest("[aria-label=Minute]"))
         .map((option) => option.textContent),
     ).toStrictEqual(["00", "15", "30", "45"]);
-    await userEvent.click(screen.getByRole("option", { name: "14" }));
+    await userEvent.click(screen.getByRole("option", { name: hourName(14) }));
     await userEvent.click(screen.getByRole("option", { name: "30" }));
     await userEvent.click(screen.getByRole("button", { name: "Done" }));
 
@@ -243,7 +243,7 @@ describe("PickerAsk", () => {
     const answers: string[] = [];
     open(pickerFor(answers, "time", { step: "900", value: "09:00" }));
     act(() => {
-      screen.getByRole("option", { name: "09" }).focus();
+      screen.getByRole("option", { name: hourName(9) }).focus();
     });
 
     // Up from 09, then to the minutes, past their end.
@@ -260,7 +260,7 @@ describe("PickerAsk", () => {
   it("reaches the minutes when none is picked", async () => {
     open(pickerFor([], "time", { step: "900", value: "09:07" }));
     act(() => {
-      screen.getByRole("option", { name: "09" }).focus();
+      screen.getByRole("option", { name: hourName(9) }).focus();
     });
 
     await userEvent.tab();

@@ -24,6 +24,7 @@ import {
   formatTime,
   formatWeek,
   hexToHsv,
+  hourName,
   hsvToHex,
   isWithin,
   parseDate,
@@ -704,6 +705,7 @@ const TimeColumns = ({
     <TimeColumn
       focus={focus}
       label="Hour"
+      name={hourName}
       onPick={(hour) => {
         onChange({ ...time, hour });
       }}
@@ -712,6 +714,7 @@ const TimeColumns = ({
     />
     <TimeColumn
       label="Minute"
+      name={minuteName}
       onPick={(minute) => {
         onChange({ ...time, minute });
       }}
@@ -721,15 +724,19 @@ const TimeColumns = ({
   </div>
 );
 
+const minuteName = (minute: number) => String(minute).padStart(2, "0");
+
 const TimeColumn = ({
   focus,
   label,
+  name,
   onPick,
   value,
   values,
 }: {
   focus?: Props["ref"] | undefined;
   label: string;
+  name: (value: number) => string;
   onPick: (value: number) => void;
   value: number;
   values: number[];
@@ -776,7 +783,7 @@ const TimeColumn = ({
         }
         type="button"
       >
-        {String(entry).padStart(2, "0")}
+        {name(entry)}
       </button>
     ))}
   </div>
@@ -1029,7 +1036,8 @@ const timeColumnStyles = css({
   display: "flex",
   flexDirection: "column",
   maxBlockSize: 48,
-  overflowY: "auto",
+  // Always there, or it takes its room from the times and they scroll across.
+  overflowY: "scroll",
   paddingInline: 1,
 });
 

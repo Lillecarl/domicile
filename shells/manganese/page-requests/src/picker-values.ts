@@ -64,6 +64,17 @@ export const parseTime = (value: string): Time | undefined => {
 export const formatTime = ({ hour, minute }: Time): string =>
   `${pad(hour)}:${pad(minute)}`;
 
+/**
+ * What `locale` calls `hour`, `"1 PM"` or `"13"`: the page's own time field
+ * counts in twelves or in twenty-fours by the same rule.
+ */
+export const hourName = (hour: number, locale?: string): string =>
+  new Intl.DateTimeFormat(locale, { hour: "numeric", timeZone: "UTC" })
+    .formatToParts(new Date(Date.UTC(2000, 0, 1, hour)))
+    .filter(({ type }) => type === "hour" || type === "dayPeriod")
+    .map(({ value }) => value)
+    .join(" ");
+
 /** `"2026-11-06T13:45"` as its day and time, or `undefined`. */
 export const parseDateTime = (
   value: string,

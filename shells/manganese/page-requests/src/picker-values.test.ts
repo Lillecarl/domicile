@@ -9,6 +9,7 @@ import {
   formatTime,
   formatWeek,
   hexToHsv,
+  hourName,
   hsvToHex,
   isWithin,
   parseDate,
@@ -21,6 +22,15 @@ import {
 } from "./picker-values";
 
 describe("picker values", () => {
+  it.each([
+    ["en-US", 0, "12 AM"],
+    ["en-US", 13, "1 PM"],
+    ["en-GB", 9, "09"],
+    ["de", 13, "13"],
+  ])("names an hour as %s does: %d is %s", (locale, hour, name) => {
+    expect(hourName(hour, locale)).toBe(name);
+  });
+
   it("reads and writes each input's format", () => {
     expect(parseDate("2026-11-06")).toEqual({ day: 6, month: 11, year: 2026 });
     expect(formatDate({ day: 6, month: 11, year: 2026 })).toBe("2026-11-06");

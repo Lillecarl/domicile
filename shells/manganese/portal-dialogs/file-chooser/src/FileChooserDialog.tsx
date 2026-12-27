@@ -26,6 +26,7 @@ const YES_NO = [
 /** {@link FileChooserDialog}, drawn for a {@link PortalKind.FileChooser} request. */
 export const FileChooserPortalDialog = ({
   answer,
+  asker,
   folders,
   presence,
   request,
@@ -33,6 +34,7 @@ export const FileChooserPortalDialog = ({
 }: PortalDialogProps<PortalKind.FileChooser>) => (
   <FileChooserDialog
     answer={answer}
+    asker={asker}
     body={request.body}
     folders={folders}
     presence={presence}
@@ -42,6 +44,8 @@ export const FileChooserPortalDialog = ({
 
 type Props = {
   answer: (answer: PortalAnswer) => void;
+  /** The name of the application that asks. */
+  asker: string;
   body: FileChooserBody;
   folders: Folders;
   /** Whether it is up; see {@link Presence}. */
@@ -56,6 +60,7 @@ type Props = {
  */
 export const FileChooserDialog = ({
   answer,
+  asker,
   body,
   folders,
   presence,
@@ -78,9 +83,10 @@ export const FileChooserDialog = ({
         },
         controls: (
           <>
+            <span className={noteStyles}>{`${asker} asks`}</span>
             {body.mode === FileChooserMode.SaveFiles && (
               <span
-                className={savesStyles}
+                className={noteStyles}
               >{`Saves ${body.files.join(", ")}`}</span>
             )}
             {body.choices.map((choice) => (
@@ -138,7 +144,7 @@ const Choice = ({
   />
 );
 
-const savesStyles = css({ color: "muted", fontSize: "sm" });
+const noteStyles = css({ color: "muted", fontSize: "sm" });
 
 /** The picker's mode for what the application asked. */
 const chooserModeOf = (body: FileChooserBody): ChooserMode => {

@@ -1201,6 +1201,16 @@ describe("PortalDialogs", () => {
       ]);
     });
 
+    // The application words the title and the button.
+    it("names the application that asks for a file", async () => {
+      const host = new FakeHost();
+      render(<PortalDialogs domicile={host.with(home())} />);
+      host.push([fileChooser(1, { title: "Unlock your keyring" })]);
+      await listed();
+
+      expect(screen.getByText("Editor asks")).toBeInTheDocument();
+    });
+
     it("opens several files", async () => {
       const host = new FakeHost();
       render(<PortalDialogs domicile={host.with(home())} />);

@@ -178,8 +178,15 @@ const iconOnlyStyles = css({
   transition: "scale {durations.faster} {easings.out}",
 });
 
-// One line: the button's height is fixed, so a second would run out of it.
-const labelStyles = css({ paddingInline: "0.25em", whiteSpace: "nowrap" });
+// One line: the button's height is fixed, so a second would run out of it. Cut
+// short where the button is narrower, and only across, so tails show.
+const labelStyles = css({
+  minInlineSize: 0,
+  overflowX: "clip",
+  paddingInline: "0.25em",
+  textOverflow: "ellipsis",
+  whiteSpace: "nowrap",
+});
 
 const tinted = (color: ColorToken) => ({
   backgroundColor: {

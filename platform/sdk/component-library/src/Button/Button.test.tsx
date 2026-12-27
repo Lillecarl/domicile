@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
+import { css } from "../../styled-system/css";
 import { Button, SIZES, VARIANTS } from "./Button";
 
 describe(Button, () => {
@@ -114,6 +115,13 @@ describe(Button, () => {
         ).toBeInTheDocument();
       });
     }
+  });
+
+  it("ends a label it has no room for in an ellipsis", () => {
+    render(<Button>Dismiss for the whole day</Button>);
+    expect(screen.getByText("Dismiss for the whole day")).toHaveClass(
+      css({ minInlineSize: 0, overflowX: "clip", textOverflow: "ellipsis" }),
+    );
   });
 
   describe("link rendering", () => {

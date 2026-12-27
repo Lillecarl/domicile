@@ -19,6 +19,12 @@
         },
         "why": "Finds the user's home, which the XDG base directories default under."
       },
+      "XCURSOR_PATH": {
+        "files": {
+          "src/base_dirs.rs": 1
+        },
+        "why": "Finds cursor themes where the engine looks for them, so Settings lists every one the pointer can use."
+      },
       "XDG_CACHE_HOME": {
         "files": {
           "src/base_dirs.rs": 1

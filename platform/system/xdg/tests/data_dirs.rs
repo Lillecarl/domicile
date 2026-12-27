@@ -70,3 +70,33 @@ fn cursor_themes_are_under_the_home_too() {
         ]
     );
 }
+
+#[test]
+fn xcursor_path_replaces_every_other_place_for_cursor_themes() {
+    let set = |path| {
+        cursor_dirs(&env(&[
+            ("XCURSOR_PATH", path),
+            ("XDG_DATA_DIRS", "/a/share"),
+            ("HOME", "/home/you"),
+        ]))
+    };
+    assert_eq!(
+        set("~/cursors::~: /opt/icons :~other:~//mine"),
+        vec![
+            PathBuf::from("/home/you/cursors"),
+            PathBuf::from("/home/you"),
+            PathBuf::from("/opt/icons"),
+            PathBuf::from("~other"),
+            PathBuf::from("/home/you/mine"),
+        ]
+    );
+    assert_eq!(set(":"), Vec::<PathBuf>::new());
+    assert_eq!(
+        set(""),
+        vec![
+            PathBuf::from("/home/you/.local/share/icons"),
+            PathBuf::from("/home/you/.icons"),
+            PathBuf::from("/a/share/icons"),
+        ]
+    );
+}

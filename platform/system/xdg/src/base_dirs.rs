@@ -55,6 +55,7 @@ impl BaseDir {
 pub fn process_env(name: &str) -> Option<String> {
     let value = match name {
         "HOME" => std::env::var("HOME"),
+        "XCURSOR_PATH" => std::env::var("XCURSOR_PATH"),
         "XDG_CACHE_HOME" => std::env::var("XDG_CACHE_HOME"),
         "XDG_CONFIG_DIRS" => std::env::var("XDG_CONFIG_DIRS"),
         "XDG_CONFIG_HOME" => std::env::var("XDG_CONFIG_HOME"),
@@ -125,6 +126,7 @@ mod tests {
         }
         for name in [
             "HOME",
+            "XCURSOR_PATH",
             "XDG_CONFIG_DIRS",
             "XDG_DATA_DIRS",
             crate::desk_terminal::VARIABLE,

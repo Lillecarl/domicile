@@ -405,7 +405,10 @@ names it to apps in `DOMICILE_ELECTRON_SOCK`.
   asked for and the handler's `overrideBrowserWindowOptions`;
   `did-create-window` fires, and `createWindow` may make it instead. From the
   opener's `webPreferences` it takes the session and the settings that hold a
-  page back, such as `sandbox: true`; an `about:blank` window takes them all.
+  page back, such as `sandbox: true`. A preload or Node.js comes only from the
+  handler's `overrideBrowserWindowOptions`, for an `about:blank` window too.
+  Not yet: from an unsandboxed page, a new window with neither of its own that
+  shows the opener's site ends both pages' renderer.
   - A noopener window (and a middle click) is taken before content makes
     one (patch 0239, `BrowserPluginGuestDelegate::TakeNoopenerWindow`), and
     an allowed one opens where the page asked.

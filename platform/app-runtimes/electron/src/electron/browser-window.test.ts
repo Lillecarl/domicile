@@ -1819,31 +1819,28 @@ describe("a page's new windows", () => {
     return sent[0];
   };
 
-  it("gives the window its own preload and Node, not the opener's", () => {
-    expect(
-      answerTo("https://sign-in.test/", {
-        additionalArguments: ["--from-the-opener"],
-        contextIsolation: false,
-        nodeIntegration: true,
-        partition: "persist:cowork",
-        preload: "/app/preload.js",
-        webSecurity: false,
-      }),
-    ).toEqual({
-      action: "allow",
-      ask: 3,
-      session: "persist:cowork",
-      title: "Notes",
-      type: "window_open_answer",
-      window: 2,
-    });
-  });
-
-  it("gives a blank window all the opener has, as Electron does", () => {
-    expect(
-      answerTo("about:blank", { preload: "/app/preload.js" }),
-    ).toMatchObject({ preload: "source of /app/preload.js" });
-  });
+  it.each(["https://sign-in.test/", "about:blank"])(
+    "gives a window at %s its own preload and Node, not the opener's",
+    (url) => {
+      expect(
+        answerTo(url, {
+          additionalArguments: ["--from-the-opener"],
+          contextIsolation: false,
+          nodeIntegration: true,
+          partition: "persist:cowork",
+          preload: "/app/preload.js",
+          webSecurity: false,
+        }),
+      ).toEqual({
+        action: "allow",
+        ask: 3,
+        session: "persist:cowork",
+        title: "Notes",
+        type: "window_open_answer",
+        window: 2,
+      });
+    },
+  );
 
   it("opens the window with no handler, as Electron does", () => {
     const { BrowserWindow, say, sent } = setUp();

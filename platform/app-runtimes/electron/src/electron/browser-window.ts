@@ -201,25 +201,19 @@ export type WindowOpenAnswer =
     };
 
 /**
- * What a new window at `url` takes from its opener's webPreferences, as in
- * Electron: its session, and the settings that hold the page back. The
- * opener's preload and Node are the app's own, and `url` may be anyone's. Only
- * a blank window, which the opener writes itself, takes them all.
+ * What a new window takes from its opener's webPreferences, as in Electron:
+ * its session, and the settings that hold the page back. The opener's preload
+ * and Node are the app's own, and any site's page may come to show in the
+ * window, even one opened blank.
  */
-const inheritedPreferences = (
-  opener: WebPreferences,
-  url: string,
-): WebPreferences =>
-  url === "about:blank"
-    ? opener
-    : {
-        partition: opener.partition,
-        session: opener.session,
-        ...(opener.contextIsolation === true && { contextIsolation: true }),
-        ...(opener.nodeIntegration === false && { nodeIntegration: false }),
-        ...(opener.sandbox === true && { sandbox: true }),
-        ...(opener.webviewTag === false && { webviewTag: false }),
-      };
+const inheritedPreferences = (opener: WebPreferences): WebPreferences => ({
+  partition: opener.partition,
+  session: opener.session,
+  ...(opener.contextIsolation === true && { contextIsolation: true }),
+  ...(opener.nodeIntegration === false && { nodeIntegration: false }),
+  ...(opener.sandbox === true && { sandbox: true }),
+  ...(opener.webviewTag === false && { webviewTag: false }),
+});
 
 /**
  * A new window's options: what it inherits from the opener's webPreferences,
@@ -227,7 +221,6 @@ const inheritedPreferences = (
  */
 export const childWindowOptions = (
   opener: WebPreferences,
-  url: string,
   features: string,
   override: BrowserWindowOptions = {},
 ): BrowserWindowOptions => {
@@ -248,7 +241,7 @@ export const childWindowOptions = (
     ...(height === undefined ? {} : { height }),
     ...override,
     webPreferences: {
-      ...inheritedPreferences(opener, url),
+      ...inheritedPreferences(opener),
       ...override.webPreferences,
     },
   };
@@ -1591,7 +1584,6 @@ export const createBrowserWindow = <Menu extends EventEmitter>(
       const opener = event.keeps_opener ? this.webContents.mainFrame : null;
       const options = childWindowOptions(
         this.preferences,
-        event.url,
         event.features,
         answer.overrideBrowserWindowOptions,
       );

@@ -102,11 +102,11 @@
         },
         "why": "Test only: runs a fixed test script, before and after defuse, to check its value is the same."
       },
-      "Object.defineProperty(prototype, \"constructor\", { configurable: false, value: withBrands(sealedAs(value.name), value), writable: false, })": {
+      "Object.defineProperty(prototype, \"constructor\", { configurable: false, value: withBrands(sealedAs(value as Class, mayMake), value), writable: false, })": {
         "files": {
           "src/endowments.ts": 1
         },
-        "why": "Seals each checked host class (Worker, ShadowRealm, WebSocket, Bun.SQL and the like) before any package runs: its prototype's constructor becomes a function that throws, so an instance can't lead back to the class unchecked. Reads each class's prototype and sets that one member."
+        "why": "Seals each checked host class (Worker, ShadowRealm, WebSocket, Bun.SQL and the like) before any package runs: its prototype's constructor becomes a function that throws, so an instance can't lead back to the class unchecked. Only http's and https's Agent can be made by it, by Node's HTTP client alone. Reads each class's prototype and sets that one member."
       },
       "Object.getOwnPropertyDescriptor(prototype, \"constructor\")": {
         "files": {
@@ -524,11 +524,11 @@
         },
         "why": "Makes a function's source text read as Bun gives it: the original toString, with SES's stand-ins for import.meta and import( written back, since Vite copies functions' text into the bundles and workers it makes. The replacement only rewrites the returned text; it runs no code and loads nothing."
       },
-      "Object.defineProperty(prototype, \"constructor\", { configurable: false, value: withBrands(sealedAs(value.name), value), writable: false, })": {
+      "Object.defineProperty(prototype, \"constructor\", { configurable: false, value: withBrands(sealedAs(value as Class, mayMake), value), writable: false, })": {
         "files": {
           "src/endowments.ts": 1
         },
-        "why": "Seals each checked host class (Worker, ShadowRealm, WebSocket, Bun.SQL and the like) before any package runs: its prototype's constructor becomes a function that throws, so an instance can't lead back to the class unchecked. Reads each class's prototype and sets that one member."
+        "why": "Seals each checked host class (Worker, ShadowRealm, WebSocket, Bun.SQL and the like) before any package runs: its prototype's constructor becomes a function that throws, so an instance can't lead back to the class unchecked. Only http's and https's Agent can be made by it, by Node's HTTP client alone. Reads each class's prototype and sets that one member."
       },
       "Object.defineProperty(prototype, \"spawn\", { configurable: false, // A method, as the original. value: { spawn(this: object, ...args: unknown[]) { if (started.has(this)) { throw new Error(\"sandbox: a child process starts once\"); } started.add(this); const before = Object.getOwnPropertyDescriptor(this, \"send\"); const made: unknown = Reflect.apply(start, this, args); // A child with a channel gets its own `send` here: Bun's builtin // `#send` method, whose source no package can write (it calls // `@`-named intrinsics), or Node's, which its start sets on a child // that had none. A package's own function of that name is never one // the host calls through the membrane, so it changes nothing; a // setter or a getter run while the child starts can leave no other // host function here. const send = Object.getOwnPropertyDescriptor(this, \"send\"); if ( send !== undefined && \"value\" in send && typeof send.value === \"function\" && (sourceOf(send.value).startsWith(\"#send(\") || (before === undefined && sourceOf(send.value).startsWith(NODE_SEND))) ) { onSend(send.value); } return made; }, }.spawn, writable: false, })": {
         "files": {

@@ -111,6 +111,11 @@ export const runSandboxed = (
       clonesArguments,
     );
     cloneArguments();
+    // Before the rest: a class is sealed once.
+    sealClasses(
+      Object.values(agents).map(({ Agent }) => Agent),
+      calledByHttpClient,
+    );
     sealBuiltinClasses();
     // Checked, once the sandbox is made, for the compartment subscribing.
     let onSubscribe: ((name: string) => void) | undefined;
@@ -667,6 +672,30 @@ const captureAgents = (): Record<string, HttpAgents> =>
       },
     ]),
   );
+
+/** Node's HTTP client, as a stack names it: Bun's file, then Node's. */
+const HTTP_CLIENT: ReadonlySet<string> = new Set([
+  "node:_http_client",
+  "node:internal/http/client",
+]);
+
+/**
+ * Whether Node's HTTP client itself calls the sandbox's function running now,
+ * as it makes a request's own agent (`agent: false`) by the default one's
+ * `constructor`. Never code it was handed to, which may act for a package.
+ */
+const calledByHttpClient = (): boolean => {
+  for (const frame of framesOnStack(STACK_DEPTH)) {
+    // Runs as who bound it, whoever calls it.
+    if (isBoundFrame(frame)) {
+      return false;
+    }
+    if (dirname(frame.file) !== OWN_DIRECTORY) {
+      return HTTP_CLIENT.has(frame.file);
+    }
+  }
+  return false;
+};
 
 /**
  * Seals the classes of each built-in module a policy names (`vm.Script`,

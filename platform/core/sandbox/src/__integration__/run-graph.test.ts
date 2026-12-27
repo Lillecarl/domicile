@@ -541,6 +541,85 @@ export const write = (reflect, target) => reflect.set(target, "viaReflect", 1);
     });
   });
 
+  it("lets Node's HTTP client alone make an agent by its sealed constructor", async () => {
+    const root = await tree({
+      "app/main.ts": `
+import http from "node:http";
+import https from "node:https";
+const outside = String(process.argv[2]);
+const run = async () => {
+  const { later, make, request, socket } = await import(outside);
+  const made = async (call: () => unknown) => {
+    try {
+      await call();
+      return "made";
+    } catch (error) {
+      return (error as Error).message;
+    }
+  };
+  const { constructor: Agent } = http.globalAgent as unknown as { constructor: new () => object };
+  console.log(JSON.stringify({
+    refused: [
+      await made(() => new Agent()),
+      await made(() => make(Agent)),
+      await made(() => later(Agent)),
+      await made(() => later(https.globalAgent.constructor)),
+      await made(() => later(socket.constructor)),
+      await made(() => request("http", { constructor: socket.constructor })),
+      await made(() => request("http", { constructor: Agent.bind(null) })),
+      await made(() => request("http", { constructor: new Proxy(Agent, { construct: Reflect.construct }) })),
+    ],
+    requested: [
+      await made(() => request("http")),
+      await made(() => request("https")),
+    ],
+  }));
+};
+run().catch((error: unknown) => {
+  console.error(error);
+  process.exit(1);
+});`,
+      "app/package.json": JSON.stringify({
+        name: "app",
+        policy: {
+          loadsCode: {
+            "import(outside)": { files: { "main.ts": 1 }, why: "" },
+          },
+          network: { files: { "main.ts": 1 }, why: "" },
+        },
+        type: "module",
+      }),
+      "outside.mjs": `
+import http from "node:http";
+import https from "node:https";
+import { Socket } from "node:net";
+export const socket = new Socket();
+export const make = (Class) => new Class();
+export const later = async (Class) => {
+  await new Promise((resolve) => setTimeout(resolve, 1));
+  return new Class();
+};
+export const request = (name, agent) => {
+  const { get } = name === "https" ? https : http;
+  get({ _defaultAgent: agent, agent: false, host: "127.0.0.1", port: 9 }).on("error", () => {});
+};`,
+    });
+    const { stderr, stdout } = await runSandboxed(
+      root,
+      "app/main.ts",
+      [join(root, "outside.mjs")],
+      true,
+      { DOMICILE_SANDBOX_REPORT_ONLY: "0" },
+    );
+    expect(stderr).toBe("");
+    const refused =
+      "sandbox: use the class itself, not an instance's constructor";
+    expect(JSON.parse(stdout)).toEqual({
+      refused: Array.from({ length: 8 }, () => refused),
+      requested: ["made", "made"],
+    });
+  });
+
   it("fails as Bun would when the entry fails", async () => {
     const root = await tree({
       ...APP,

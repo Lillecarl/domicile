@@ -136,7 +136,8 @@ are, and any other checked as `eval` when used (`ShadowRealm`, `postMessage`,
 one a Bun upgrade adds), each made the first time its code reads or sets it (until then an accessor on its global object, so `Object.seal(globalThis)` leaves an unread one read-only). `global` and `self` are its own global object, and
 `addEventListener` and `dispatchEvent` work on an object of its own. A
 checked class's prototype (a host global's, `Bun`'s, or a built-in module's
-that a policy names) has no `constructor` to reach it by, a `process`
+that a policy names) has no `constructor` to reach it by (Node's HTTP client
+alone can make an `Agent` by its own, for `agent: false`), a `process`
 listener's `this` is the compartment's `process`, and a member the sandbox
 checks can't be replaced. A checked object's symbol-keyed members (but the
 language's own, `Symbol.iterator` say) are checked as the object is. What the checks themselves call (the `PATH`

@@ -205,6 +205,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - An app's second shortcut for a menu item, such as Ctrl+= to zoom in, works, and so do Ctrl++ and Ctrl+? on a US keyboard.
 - Quitting an app, or logging out, closes its windows first, so it saves your work or asks about it.
 - Editors that ask before they close, such as draw.io, get their answer, so closing one no longer loses your work.
+- Electron apps that request a page with `agent: false`, as some do to see whether their own server has started, no longer fail.
 - More apps open, such as VSCodium, Signal, Joplin, Teams for Linux, Zulip, Wire, Session, WebCord, Headlamp, WebTorrent and r2modman.
 - Signal, Joplin, Ente, Legcord and other popular apps open on their first run, without a restart of the desktop.
 - Known problem: Obsidian opens an empty window. A fix comes in the next release.

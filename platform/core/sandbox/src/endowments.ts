@@ -42,6 +42,8 @@ export type Check = (use: Use, quietly?: boolean) => void;
 
 type AnyFunction = (...args: unknown[]) => unknown;
 
+type Class = new () => object;
+
 /** What formats a value (`util.inspect`, the console) calls on it, if it has it. */
 const INSPECT = Symbol.for("nodejs.util.inspect.custom");
 
@@ -599,9 +601,13 @@ export const sealConstructors = (globals: Record<string, unknown>) => {
 
 /**
  * Seals each class among `values`: its prototype's `constructor` becomes a
- * function that throws, so an instance can't lead back to it unchecked.
+ * function that throws, so an instance can't lead back to it unchecked, but
+ * makes one, given no arguments, when `mayMake` says its caller may.
  */
-export const sealClasses = (values: Iterable<unknown>) => {
+export const sealClasses = (
+  values: Iterable<unknown>,
+  mayMake: () => boolean = () => false,
+) => {
   for (const value of values) {
     const prototype = (value as { prototype?: unknown } | undefined)?.prototype;
     if (
@@ -612,7 +618,7 @@ export const sealClasses = (values: Iterable<unknown>) => {
       sealedPrototype(prototype, value);
       Object.defineProperty(prototype, "constructor", {
         configurable: false,
-        value: withBrands(sealedAs(value.name), value),
+        value: withBrands(sealedAs(value as Class, mayMake), value),
         writable: false,
       });
     }
@@ -841,16 +847,20 @@ export const guardSubscriptions = (
  * What a sealed prototype's `constructor` is: named as the class, so an
  * instance shows as one.
  */
-const sealedAs = (name: string) =>
+const sealedAs = (real: Class, mayMake: () => boolean) =>
   Object.defineProperty(
-    // A function, not an arrow, so `new` throws this too.
-    function sealed(): never {
-      throw new TypeError(
-        "sandbox: use the class itself, not an instance's constructor",
-      );
+    // A function, not an arrow, so `new` reaches this too.
+    function sealed(): object {
+      if (mayMake()) {
+        return new real();
+      } else {
+        throw new TypeError(
+          "sandbox: use the class itself, not an instance's constructor",
+        );
+      }
     },
     "name",
-    { value: name },
+    { value: real.name },
   );
 
 /**

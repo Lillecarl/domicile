@@ -48,6 +48,7 @@
 #include "extensions/common/constants.h"
 #include "extensions/common/error_utils.h"
 #include "extensions/common/extension.h"
+#include "extensions/common/manifest_handlers/options_page_info.h"
 #include "extensions/common/permissions/permissions_data.h"
 #include "extensions/common/url_pattern.h"
 #include "extensions/common/url_pattern_set.h"
@@ -82,6 +83,9 @@ constexpr char kNoWindowToAskError[] =
 
 // Returned when there is no shell to show a new tab.
 constexpr char kNoShellError[] = "No shell on this Domicile desk to open a tab.";
+
+// Chrome's own words, from runtime_api.cc.
+constexpr char kNoOptionsPageError[] = "Could not create an options page.";
 
 // Returned when the config opens the new tab's site in another browser profile.
 constexpr char kOpenedInAnotherProfileError[] =
@@ -563,6 +567,63 @@ class DeskTabsCreateFunction : public ExtensionFunction {
       return RespondNow(Error(kOpenedInAnotherProfileError));
     }
     return RespondNow(WithArguments(TabValue(*this, tab)));
+  }
+};
+
+// runtime.openOptionsPage. Chrome's finds no browser window to open the page in
+// and makes one, which no shell draws.
+class DeskRuntimeOpenOptionsPageFunction : public ExtensionFunction {
+ public:
+  DECLARE_EXTENSION_FUNCTION("runtime.openOptionsPage", RUNTIME_OPENOPTIONSPAGE)
+
+ private:
+  ~DeskRuntimeOpenOptionsPageFunction() override = default;
+
+  ResponseAction Run() override {
+    if (!extensions::OptionsPageInfo::HasOptionsPage(extension())) {
+      return RespondNow(Error(kNoOptionsPageError));
+    }
+    const GURL& url = extensions::OptionsPageInfo::GetOptionsPage(extension());
+    DomicileWindowController* desk = DeskOf(*this);
+    // As in Chrome, one already open is shown instead.
+    content::WebContents* open = desk == nullptr ? nullptr : TabOn(*desk, url);
+    if (open != nullptr) {
+      GuestOf(*open).RequestFocus();
+      return RespondNow(NoArguments());
+    }
+    WebViewGuest* asker = Asker(desk);
+    if (asker == nullptr) {
+      return RespondNow(Error(kNoWindowToAskError));
+    }
+    if (asker->RequestWindow(url) == nullptr) {
+      return RespondNow(Error(kNoShellError));
+    }
+    return RespondNow(NoArguments());
+  }
+
+  // As AskerOn, or with neither the calling page: the extension's popup, which
+  // the shell shows with no browser window open. Null for a service worker.
+  WebViewGuest* Asker(DomicileWindowController* desk) {
+    content::WebContents* on_desk = desk == nullptr ? nullptr : AskerOn(*desk);
+    if (on_desk != nullptr) {
+      return &GuestOf(*on_desk);
+    }
+    content::WebContents* caller = GetSenderWebContents();
+    return caller == nullptr ? nullptr : WebViewGuest::FromWebContents(caller);
+  }
+
+  // The tab of `desk` that shows `url`, whatever its fragment, or null.
+  static content::WebContents* TabOn(DomicileWindowController& desk,
+                                     const GURL& url) {
+    for (DomicileWindowController* window : desk.Windows()) {
+      for (int index = 0; index < window->GetTabCount(); ++index) {
+        content::WebContents* tab = window->GetWebContentsAt(index);
+        if (tab->GetVisibleURL().EqualsIgnoringRef(url)) {
+          return tab;
+        }
+      }
+    }
+    return nullptr;
   }
 };
 
@@ -1533,6 +1594,7 @@ class DeskSidePanelCloseFunction : public ExtensionFunction {
 void RegisterDeskFunctions() {
   ExtensionFunctionRegistry& registry =
       ExtensionFunctionRegistry::GetInstance();
+  registry.RegisterFunction<DeskRuntimeOpenOptionsPageFunction>();
   registry.RegisterFunction<DeskTabsQueryFunction>();
   registry.RegisterFunction<DeskTabsUpdateFunction>();
   registry.RegisterFunction<DeskTabsCreateFunction>();

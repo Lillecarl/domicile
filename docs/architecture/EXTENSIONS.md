@@ -478,6 +478,7 @@ Mutations:
 | `tabs.setZoom`, `getZoom` | The guest: `WebViewGuest::ZoomTo`, per site via `HostZoomMap`, or per tab in its zoom mode. The element gets `domicile-zoom-change`. `0` is the default. Values outside Blink's browser range are refused, and so is any zoom in `disabled` mode. |
 | `tabs.getZoomSettings`, `setZoomSettings` | The guest's zoom mode, kept by Chrome's `ZoomController` as for a Chrome tab. `manual` keeps the page at the default zoom and reports the factor; the PDF viewer zooms its own pages this way. Manual and per-tab modes end when the page navigates away. |
 | `action.openPopup()` | The shell's tray (above) |
+| `runtime.openOptionsPage()` | A browser window, or the one already showing the page. An options page meant for `chrome://extensions` opens as its own page. |
 | `sidePanel.open()`, `sidePanel.close()` | A popup window showing the side panel (above) |
 | `tabs.group`, `ungroup`; `tabGroups.get`, `query`, `update` | The tab's window (below) |
 | `debugger.attach({tabId})` and its commands | The guest, as a Chrome tab (below) |

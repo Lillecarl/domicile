@@ -148,6 +148,7 @@ TOGETHER=(
   guard-webview-browser-page
   guard-webview-activate
   guard-webview-popup-window
+  guard-extension-events
   guard-extension-move-tab
   guard-webview-private
   guard-webview-beforeunload
@@ -275,6 +276,7 @@ ONCE=(
   guard-electron-views
   guard-electron-web-request
   guard-electron-window-open
+  guard-extension-events
   guard-extension-move-tab
   guard-held-moments
   guard-hidden-elements

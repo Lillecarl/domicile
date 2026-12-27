@@ -1,0 +1,25 @@
+{
+  "action": {
+    "default_title": "Domicile extension-events guard"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "js": ["content.js"],
+      "matches": ["http://127.0.0.1/*"],
+      "run_at": "document_end"
+    }
+  ],
+  "description": "Logs the tab and window events an extension hears, for guard-extension-events.sh.",
+  "host_permissions": ["<all_urls>"],
+  "manifest_version": 3,
+  "name": "Domicile extension-events guard",
+  "options_ui": {
+    "open_in_tab": true,
+    "page": "options.html"
+  },
+  "permissions": ["debugger", "scripting", "tabs", "webNavigation"],
+  "version": "1"
+}

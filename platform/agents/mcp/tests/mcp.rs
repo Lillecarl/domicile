@@ -3492,6 +3492,56 @@ fn with_only_some_windows_a_window_not_shared_is_refused() {
     }
 }
 
+/// Every tool that names a window, a new one too, refuses one the user did
+/// not share, alone and in a batch, before it runs anything. One that names
+/// none is refused as well, not aimed at a window of the user's.
+#[test]
+fn with_only_some_windows_no_tool_reaches_another() {
+    let listed = served(
+        &[json!({"jsonrpc": "2.0", "id": 0, "method": "tools/list"})],
+        never_run,
+    );
+    let naming_a_window: Vec<&str> = listed[0]["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|tool| tool["inputSchema"]["properties"]["window"].is_object())
+        .map(|tool| tool["name"].as_str().unwrap())
+        .collect();
+    assert!(
+        ["browser_click", "app_click", "close_window"]
+            .iter()
+            .all(|name| naming_a_window.contains(name)),
+        "{naming_a_window:?}"
+    );
+
+    let refused = |name: &str, arguments: Value| {
+        let replies = served_letting(&[call(name, arguments.clone())], never_run, |_| {
+            Ok(reaching(two_windows()).0)
+        });
+        assert_eq!(
+            replies[0]["result"]["isError"], true,
+            "{name} {arguments}: {replies:?}"
+        );
+    };
+    for name in naming_a_window {
+        for arguments in [
+            json!({"window": "w2"}),
+            json!({"window": "n2"}),
+            json!({"window": "shell"}),
+            json!({"window": " w1"}),
+            json!({"window": ["w1"]}),
+            json!({}),
+        ] {
+            refused(name, arguments.clone());
+            refused(
+                "batch",
+                json!({"steps": [{"tool": name, "arguments": arguments}]}),
+            );
+        }
+    }
+}
+
 /// Running scripts is a full-control power; a shared window can be read but
 /// not scripted, since a script could reach off the site it was shared on.
 #[test]

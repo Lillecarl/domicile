@@ -4,7 +4,8 @@ use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::UnixStream;
 
 use domicile_protocol::{
-    AgentReach, ChromeMessage, HostMessage, PortalAnswer, PortalKind, SystemReply, SystemRequest,
+    AgentReach, AgentWindow, ChromeMessage, HostMessage, PortalAnswer, PortalKind, SystemReply,
+    SystemRequest,
 };
 
 use super::Compositor;
@@ -16,15 +17,33 @@ pub fn an_agent_let_in(
     compositor: &Compositor,
     chrome: &mut test_chrome::Chrome,
 ) -> (UnixStream, u32) {
-    let_in(compositor, chrome, false)
+    let_in(compositor, chrome, false, |_| AgentReach::Desk)
+}
+
+/// [`an_agent_let_in`], reaching only the window `list-windows` gives as
+/// `window`.
+pub fn an_agent_let_reach(
+    compositor: &Compositor,
+    chrome: &mut test_chrome::Chrome,
+    window: &str,
+) -> (UnixStream, u32) {
+    let_in(compositor, chrome, false, |offered| AgentReach::Windows {
+        windows: vec![offered
+            .iter()
+            .find(|offered| offered.id == window)
+            .expect("the dialog offers the window")
+            .clone()],
+    })
 }
 
 /// [`an_agent_let_in`], to drive pages over DevTools when `debugging`, as
-/// `domicile debug-pipe` asks.
+/// `domicile debug-pipe` asks, and to reach what `reach` picks of the windows
+/// the dialog offers.
 pub fn let_in(
     compositor: &Compositor,
     chrome: &mut test_chrome::Chrome,
     debugging: bool,
+    reach: impl FnOnce(&[AgentWindow]) -> AgentReach,
 ) -> (UnixStream, u32) {
     let mut held = UnixStream::connect(compositor.socket()).expect("the chrome socket is up");
     let asked = serde_json::to_string(&ChromeMessage::SystemRequest {
@@ -46,11 +65,14 @@ pub fn let_in(
     let HostMessage::PortalRequests { items, .. } = dialog else {
         unreachable!("the wait matched on this variant")
     };
+    let PortalKind::Agent(offered) = &items[0].kind else {
+        panic!("the agent's ask is not the first: {items:?}")
+    };
     chrome
         .say(&ChromeMessage::AnswerPortalRequest {
             id: items[0].id,
             answer: PortalAnswer::Agent {
-                reach: AgentReach::Desk,
+                reach: reach(&offered.windows),
                 remember: false,
             },
         })

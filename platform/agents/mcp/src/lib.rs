@@ -942,6 +942,11 @@ fn guarded(
     Ok((answered, window.map(str::to_string)))
 }
 
+/// Why a call by an agent the user shared only some windows with is refused
+/// when it names no window.
+const NAME_THE_WINDOW: &str =
+    "Name the window: the user shared only some windows with you, and list_windows lists them.";
+
 /// `arguments` with the window seat `seat`'s keyboard is in, for a tool that
 /// reads or drives a window by ref and names none, or `None` when they need
 /// no window, or why there is none. An agent the user shared only some
@@ -959,10 +964,7 @@ fn your_focus(
         return Ok(Ok(None));
     }
     if let AgentReach::Windows { .. } = reach {
-        return Ok(Err(
-            "Name the window: the user shared only some windows with you, and list_windows lists them."
-                .to_string(),
-        ));
+        return Ok(Err(NAME_THE_WINDOW.to_string()));
     }
     let ran = domicile(&["list-windows".to_string(), "--json".to_string()])?;
     if !ran.success {
@@ -1297,8 +1299,9 @@ fn within(
         Some(id) => Err(format!(
             "The user did not share window {id} with {name}. list_windows lists the ones they did."
         )),
-        // The tool says what it lacks.
-        None => Ok(()),
+        // Not the one its keyboard is in: that may be one from before the user
+        // narrowed what it reaches.
+        None => Err(NAME_THE_WINDOW.to_string()),
     }
 }
 

@@ -99,6 +99,8 @@ base::DictValue FieldsOf(const EventWindowClosed& value);
 base::DictValue FieldsOf(const EventCloseAsked& value);
 base::DictValue FieldsOf(const HistoryEntry& value);
 base::Value ValueOf(const HistoryEntry& value);
+base::DictValue FieldsOf(const ProcessGone& value);
+base::Value ValueOf(const ProcessGone& value);
 base::DictValue FieldsOf(const EventPageState& value);
 base::DictValue FieldsOf(const Rect& value);
 base::Value ValueOf(const Rect& value);
@@ -310,12 +312,25 @@ base::Value ValueOf(const HistoryEntry& value) {
   return base::Value(FieldsOf(value));
 }
 
+base::DictValue FieldsOf(const ProcessGone& value) {
+  base::DictValue dict;
+  dict.Set("exit_code", ValueOf(value.exit_code));
+  dict.Set("reason", ValueOf(value.reason));
+  return dict;
+}
+
+base::Value ValueOf(const ProcessGone& value) {
+  return base::Value(FieldsOf(value));
+}
+
 base::DictValue FieldsOf(const EventPageState& value) {
   base::DictValue dict;
-  dict.Set("crashed", ValueOf(value.crashed));
   dict.Set("entries", ValueOf(value.entries));
   dict.Set("focused", ValueOf(value.focused));
   dict.Set("frame_token", ValueOf(value.frame_token));
+  if (value.gone) {
+    dict.Set("gone", ValueOf(*value.gone));
+  }
   dict.Set("index", ValueOf(value.index));
   dict.Set("loading", ValueOf(value.loading));
   dict.Set("pid", ValueOf(value.pid));

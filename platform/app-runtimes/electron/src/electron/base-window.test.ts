@@ -70,7 +70,6 @@ describe("BaseWindow", () => {
     expect(BrowserWindow.fromId(base.id)).toBeNull();
 
     say({
-      crashed: false,
       entries: [{ title: "", url: "about:blank" }],
       focused: true,
       frame_token: "T",
@@ -159,7 +158,6 @@ describe("A window's looks and input", () => {
     window.flashFrame(true);
     window.flashFrame(true);
     say({
-      crashed: false,
       entries: [{ title: "", url: "about:blank" }],
       focused: true,
       frame_token: "T",

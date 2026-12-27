@@ -94,7 +94,6 @@ describe("WebContentsView", () => {
     window.on("focus", () => heard.push("focus"));
     window.on("blur", () => heard.push("blur"));
     const state = {
-      crashed: false,
       entries: [{ title: "", url: "app://notes/chat" }],
       focused: true,
       frame_token: "T",
@@ -460,7 +459,6 @@ describe("View", () => {
     window.contentView.addChildView(panel);
 
     say({
-      crashed: false,
       entries: [{ title: "", url: "app://notes/chat" }],
       focused: true,
       frame_token: "T",

@@ -468,10 +468,6 @@
         {
           "description": "What the page is now, each time any of it changes.",
           "properties": {
-            "crashed": {
-              "description": "Whether its renderer is gone.",
-              "type": "boolean"
-            },
             "entries": {
               "items": {
                 "$ref": "#/$defs/HistoryEntry"
@@ -485,6 +481,10 @@
             "frame_token": {
               "description": "The main frame's token, as webFrameMain.fromFrameToken takes it.",
               "type": "string"
+            },
+            "gone": {
+              "$ref": "#/$defs/ProcessGone",
+              "description": "How its renderer ended. Left out while it runs."
             },
             "index": {
               "description": "The entry shown.",
@@ -531,7 +531,6 @@
             "loading",
             "focused",
             "pid",
-            "crashed",
             "process_id",
             "routing_id",
             "frame_token",
@@ -5325,6 +5324,22 @@
       "description": "clearData's originMatchingMode.",
       "enum": ["third-parties-included", "origin-in-all-contexts"],
       "type": "string"
+    },
+    "ProcessGone": {
+      "description": "How a page's renderer ended, as render-process-gone tells it.",
+      "properties": {
+        "exit_code": {
+          "description": "The process's exit code.",
+          "format": "int32",
+          "type": "integer"
+        },
+        "reason": {
+          "description": "Why, by Electron's name: \"crashed\".",
+          "type": "string"
+        }
+      },
+      "required": ["reason", "exit_code"],
+      "type": "object"
     },
     "Rect": {
       "description": "A rectangle of a window's page, in its CSS pixels from its top left.",

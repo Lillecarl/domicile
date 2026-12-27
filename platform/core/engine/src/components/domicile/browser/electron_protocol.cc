@@ -1598,8 +1598,7 @@ std::string ElectronCloseAsked(ElectronWindow window) {
 
 std::string ElectronPageStateChanged(ElectronWindow window,
                                      const ElectronPageState& state) {
-  electron_wire::EventPageState event{.crashed = state.crashed,
-                                      .focused = state.focused,
+  electron_wire::EventPageState event{.focused = state.focused,
                                       .frame_token = state.frame_token,
                                       .index = state.index,
                                       .loading = state.loading,
@@ -1610,6 +1609,10 @@ std::string ElectronPageStateChanged(ElectronWindow window,
                                       .window = window};
   for (const ElectronPageState::Entry& entry : state.entries) {
     event.entries.push_back({.title = entry.title, .url = entry.url});
+  }
+  if (state.gone) {
+    event.gone = electron_wire::ProcessGone{.exit_code = state.gone->exit_code,
+                                            .reason = state.gone->reason};
   }
   return LineOf(event);
 }

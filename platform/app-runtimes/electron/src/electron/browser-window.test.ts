@@ -20,8 +20,9 @@ const MOVE = {
 } as const;
 
 /** What the engine says of window 1's page, loading or not. */
-const pageState = (loading: boolean): WindowEvent => ({
-  crashed: false,
+const pageState = (
+  loading: boolean,
+): Extract<WindowEvent, { type: "page_state" }> => ({
   entries: [],
   focused: false,
   frame_token: "f",
@@ -153,7 +154,6 @@ describe(createBrowserWindow, () => {
     sent.length = 0;
 
     say({
-      crashed: false,
       entries: [
         { title: "A", url: "https://a.test/" },
         { title: "B", url: "https://b.test/" },
@@ -221,7 +221,6 @@ describe(createBrowserWindow, () => {
     first.on("focus", () => heard.push("window focus"));
     first.on("blur", () => heard.push("window blur"));
     const state = {
-      crashed: false,
       entries: [{ title: "", url: "https://a.test/" }],
       focused: false,
       frame_token: "T",
@@ -242,7 +241,7 @@ describe(createBrowserWindow, () => {
     expect(BrowserWindow.getFocusedWindow()).toBe(first);
     expect(webContents.getFocusedWebContents()).toBe(first.webContents);
     expect(first.isFocused()).toBe(true);
-    say({ ...state, crashed: true });
+    say({ ...state, gone: { exit_code: 137, reason: "oom" } });
     expect(first.webContents.isCrashed()).toBe(true);
     expect(BrowserWindow.getFocusedWindow()).toBeNull();
     expect(heard).toEqual([
@@ -254,6 +253,36 @@ describe(createBrowserWindow, () => {
       "window blur",
       "page render-process-gone",
     ]);
+  });
+
+  it("says how a page's process ended, once, and that it runs again", () => {
+    const { app, BrowserWindow, say } = setUp();
+    const window = new BrowserWindow();
+    void window.loadURL("https://a.test/");
+    const heard: unknown[] = [];
+    app.on("render-process-gone", (_event, contents, details) =>
+      heard.push(["app", contents === window.webContents, details]),
+    );
+    window.webContents.on("render-process-gone", (_event, details) =>
+      heard.push(["page", details]),
+    );
+
+    const gone = { exit_code: 137, reason: "oom" };
+    say({ ...pageState(false), gone });
+    say({ ...pageState(false), focused: true, gone });
+    expect(heard).toEqual([
+      ["app", true, { exitCode: 137, reason: "oom" }],
+      ["page", { exitCode: 137, reason: "oom" }],
+    ]);
+
+    say(pageState(false));
+    expect(window.webContents.isCrashed()).toBe(false);
+    say({ ...pageState(false), gone: { exit_code: 0, reason: "clean-exit" } });
+    expect(heard.slice(2)).toEqual([
+      ["app", true, { exitCode: 0, reason: "clean-exit" }],
+      ["page", { exitCode: 0, reason: "clean-exit" }],
+    ]);
+    expect(window.webContents.isCrashed()).toBe(false);
   });
 
   it("tells the app of each window it makes, and each that takes or loses focus", () => {
@@ -272,7 +301,6 @@ describe(createBrowserWindow, () => {
     new WebContentsView();
     void window.loadURL("https://a.test/");
     const state = {
-      crashed: false,
       entries: [{ title: "", url: "https://a.test/" }],
       focused: true,
       frame_token: "TOKEN",
@@ -1546,7 +1574,6 @@ describe(createBrowserWindow, () => {
     const window = new BrowserWindow();
     void window.loadURL("https://a.test/");
     say({
-      crashed: false,
       entries: [{ title: "", url: "https://a.test/" }],
       focused: true,
       frame_token: "T",

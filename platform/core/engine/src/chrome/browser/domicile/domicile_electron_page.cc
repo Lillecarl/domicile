@@ -28,8 +28,11 @@
 #include "components/domicile/browser/electron_downloads.h"
 #include "components/domicile/browser/electron_protocol.h"
 #include "components/domicile/browser/frame_edits.h"
+#include "components/domicile/browser/render_process.h"
 #include "components/domicile/browser/web_view_guest.h"
 #include "components/domicile/common/electron_node_switches.h"
+#include "components/domicile/common/web_view_names.h"
+#include "components/domicile/mojom/web_view_names.mojom-shared.h"
 #include "components/download/public/common/download_item.h"
 #include "content/public/browser/browser_context.h"
 #include "content/public/browser/download_item_utils.h"
@@ -840,6 +843,10 @@ void ElectronPage::OnWebContentsLostFocus(
 
 void ElectronPage::PrimaryMainFrameRenderProcessGone(
     base::TerminationStatus status) {
+  LOG(WARNING) << "domicile: an Electron page's process ended ("
+               << WebViewRenderProcessName(RenderProcessOf(status))
+               << ", exit code " << web_contents()->GetCrashedErrorCode()
+               << ") at " << web_contents()->GetLastCommittedURL().host();
   ReportState();
 }
 
@@ -859,7 +866,13 @@ void ElectronPage::ReportState() {
   content::RenderFrameHost* main_frame = contents.GetPrimaryMainFrame();
   content::RenderProcessHost* process = main_frame->GetProcess();
   state.pid = process->GetProcess().IsValid() ? process->GetProcess().Pid() : 0;
-  state.crashed = contents.IsCrashed();
+  const mojom::WebViewRenderProcess ended =
+      RenderProcessOf(contents.GetCrashedStatus());
+  if (ended != mojom::WebViewRenderProcess::kRunning) {
+    state.gone =
+        ElectronPageState::Gone{.reason = WebViewRenderProcessName(ended),
+                                .exit_code = contents.GetCrashedErrorCode()};
+  }
   state.process_id = process->GetDeprecatedID();
   state.routing_id = main_frame->GetRoutingID();
   state.frame_token = main_frame->GetFrameToken().ToString();

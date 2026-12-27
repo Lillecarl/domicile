@@ -7,7 +7,6 @@ const pageState = (
   window: number,
   facts: { focused?: boolean; process_id?: number; routing_id?: number } = {},
 ): WindowEvent => ({
-  crashed: false,
   entries: [{ title: "", url: "https://a.test/" }],
   focused: facts.focused ?? false,
   frame_token: `TOKEN-${window}`,

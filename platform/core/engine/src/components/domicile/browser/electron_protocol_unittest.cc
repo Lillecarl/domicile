@@ -986,16 +986,23 @@ TEST(ElectronProtocolTest, EventsAreOneLineEach) {
               .loading = true,
               .focused = true,
               .pid = 77,
-              .crashed = false,
               .process_id = 9,
               .routing_id = 3,
               .frame_token = "ABC",
               .waiting = true}),
-      "{\"crashed\":false,\"entries\":[{\"title\":\"A\",\"url\":"
+      "{\"entries\":[{\"title\":\"A\",\"url\":"
       "\"https://a.test/\"},{\"title\":\"\",\"url\":\"https://b.test/\"}],"
       "\"focused\":true,\"frame_token\":\"ABC\",\"index\":1,"
       "\"loading\":true,\"pid\":77,\"process_id\":9,\"routing_id\":3,"
       "\"type\":\"page_state\",\"waiting\":true,\"window\":2}\n");
+  EXPECT_EQ(
+      ElectronPageStateChanged(
+          2, ElectronPageState{.gone = ElectronPageState::Gone{
+                                   .reason = "oom", .exit_code = 137}}),
+      "{\"entries\":[],\"focused\":false,\"frame_token\":\"\","
+      "\"gone\":{\"exit_code\":137,\"reason\":\"oom\"},\"index\":0,"
+      "\"loading\":false,\"pid\":0,\"process_id\":0,\"routing_id\":0,"
+      "\"type\":\"page_state\",\"waiting\":false,\"window\":2}\n");
   EXPECT_EQ(ElectronFoundInPage(2, ElectronFindResult{.request = 4,
                                                       .matches = 3,
                                                       .active_match_ordinal = 1,

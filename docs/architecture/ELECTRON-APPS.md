@@ -299,7 +299,7 @@ names it to apps in `DOMICILE_ELECTRON_SOCK`.
     An app that closes to its tray, as Slack and Element do, prevents it and
     hides the window.
   - **Page state:** the engine sends `page_state {window, entries, index,
-    loading, focused, pid, crashed, process_id, routing_id, frame_token,
+    loading, focused, pid, gone, process_id, routing_id, frame_token,
     waiting}` whenever any of it changes
     (`ElectronPage::ReportState`). The host answers `navigationHistory` (and
     `canGoBack` and the rest), `isLoading`, `isFocused`, `isCrashed`,
@@ -307,7 +307,8 @@ names it to apps in `DOMICILE_ELECTRON_SOCK`.
     frame's ids, `BrowserWindow.getFocusedWindow` and
     `webContents.getFocusedWebContents` from it, and emits
     `did-start-loading`, `did-stop-loading`, `focus`, `blur` and
-    `render-process-gone`. `goBack`, `goForward` and `goToIndex` send
+    `render-process-gone`, with `gone`'s `{reason, exit_code}`, on the app
+    and the page. `goBack`, `goForward` and `goToIndex` send
     `go_to_index {window, index}` for an index the history has;
     `navigationHistory.clear` sends `clear_history {window}` and
     `removeEntryAtIndex` sends `remove_history_entry {window, index}` for an

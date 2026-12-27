@@ -936,11 +936,15 @@ export const createBrowserWindow = <Menu extends EventEmitter>(
         this.emit(state.focused ? "focus" : "blur");
         this.owner.focusChanged(state.focused);
       }
-      if (state.crashed && was?.crashed !== true) {
-        this.emit("render-process-gone", eventObject(), {
-          exitCode: 0,
-          reason: "crashed",
-        });
+      if (state.gone !== undefined && was?.gone === undefined) {
+        const event = eventObject();
+        const details = {
+          exitCode: state.gone.exit_code,
+          reason: state.gone.reason,
+        };
+        // Electron tells the app before the page's own listeners.
+        app.emit("render-process-gone", event, this, details);
+        this.emit("render-process-gone", event, details);
       }
     };
     /** Sends `request` for the page, if its window is still open. */
@@ -1052,7 +1056,10 @@ export const createBrowserWindow = <Menu extends EventEmitter>(
     /** The engine says only whether the page loads, frames and all. */
     readonly isLoadingMainFrame = () => this.isLoading();
     readonly isWaitingForResponse = () => this.#state?.waiting ?? false;
-    readonly isCrashed = () => this.#state?.crashed ?? false;
+    // Chromium counts no clean exit as a crash.
+    readonly isCrashed = () =>
+      this.#state?.gone !== undefined &&
+      this.#state.gone.reason !== "clean-exit";
     /**
      * Loads the page again. The engine takes a load of the page's own address
      * with a `#` as a move within the page, so it reloads that one instead.

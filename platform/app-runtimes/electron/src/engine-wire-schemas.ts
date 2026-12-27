@@ -102,6 +102,12 @@ export const historyEntrySchema = z.object({
   url: z.string(),
 });
 
+/** How a page's renderer ended, as render-process-gone tells it. */
+export const processGoneSchema = z.object({
+  exit_code: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+  reason: z.string(),
+});
+
 /** A rectangle of a window's page, in its CSS pixels from its top left. */
 export const rectSchema = z.object({
   height: z.number().int().min(-2_147_483_648).max(2_147_483_647),
@@ -282,10 +288,10 @@ export const electronEventSchema = z.union([
     window: z.number().int().min(-2_147_483_648).max(2_147_483_647),
   }),
   z.object({
-    crashed: z.boolean(),
     entries: z.array(historyEntrySchema),
     focused: z.boolean(),
     frame_token: z.string(),
+    gone: processGoneSchema.optional(),
     index: z.number().int().min(-2_147_483_648).max(2_147_483_647),
     loading: z.boolean(),
     pid: z.number().int().min(-2_147_483_648).max(2_147_483_647),

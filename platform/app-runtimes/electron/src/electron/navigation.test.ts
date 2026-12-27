@@ -516,7 +516,6 @@ describe("a page's history", () => {
   it("removes an entry it has and doesn't show", () => {
     const { say, sent, window } = opened();
     say({
-      crashed: false,
       entries: [
         { title: "A", url: "https://a.test/" },
         { title: "B", url: "https://b.test/" },

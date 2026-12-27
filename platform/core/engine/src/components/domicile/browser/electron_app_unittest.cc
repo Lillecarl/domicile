@@ -827,7 +827,7 @@ TEST_F(ElectronAppTest, APagesStateReachesTheAppAndItsHistoryMoves) {
                         .focused = true,
                         .pid = 5});
   EXPECT_EQ(sent_,
-            Lines{"{\"crashed\":false,\"entries\":[{\"title\":"
+            Lines{"{\"entries\":[{\"title\":"
                   "\"A\",\"url\":\"https://a.test/\"}],\"focused\":"
                   "true,\"frame_token\":\"\",\"index\":0,"
                   "\"loading\":false,\"pid\":5,\"process_id\":0,"

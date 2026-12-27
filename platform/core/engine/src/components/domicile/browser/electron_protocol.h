@@ -227,14 +227,16 @@ namespace domicile {
 //                                           cookies_watch)
 //   {"type":"page_state","window":1,
 //    "entries":[{"url":"https://a/","title":"A"}],
-//    "index":0,"loading":false,"focused":true,"pid":1234,"crashed":false,
+//    "index":0,"loading":false,"focused":true,"pid":1234,
 //    "process_id":7,"routing_id":3,"frame_token":"A1B2...",
 //    "waiting":false}
 //                                          (the page's history and which
 //                                           entry it shows, whether it is
 //                                           loading, has the keyboard
-//                                           focus, its renderer's pid and
-//                                           whether that renderer is gone,
+//                                           focus, its renderer's pid,
+//                                           "gone":{"reason":"crashed",
+//                                           "exit_code":139} once that
+//                                           renderer has ended,
 //                                           Chromium's ids for its renderer
 //                                           and main frame, and whether it
 //                                           waits for a response: each time
@@ -715,8 +717,15 @@ struct ElectronPageState {
   bool focused = false;
   // Its renderer's process id; 0 before it has one.
   int pid = 0;
-  // Its renderer is gone, and the page with it, until it loads again.
-  bool crashed = false;
+  // How its renderer ended, and the page with it, until it loads again.
+  struct Gone {
+    // Electron's name for why: WebViewRenderProcessName.
+    std::string reason;
+    int exit_code = 0;
+
+    friend bool operator==(const Gone&, const Gone&) = default;
+  };
+  std::optional<Gone> gone;
   // Chromium's id for its renderer, and its main frame's routing id and
   // token in that renderer: webFrameMain's ids. 0 and empty before it has a
   // renderer.

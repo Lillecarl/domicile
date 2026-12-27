@@ -112,6 +112,11 @@ impl FileChooser {
             MimeTypes::default()
         });
         let asked = Asked::new(mode, title, options, &types, &self.home);
+        if !asked.files.iter().all(|name| is_file_name(name)) {
+            warn!(%app_id, "an application asked to save a file under a path, not a name");
+            call.end().await;
+            return (2, HashMap::new());
+        }
         let kind = PortalKind::FileChooser(asked.dialog.clone());
         let answer = call.ask(app_id, parent_window, kind).await;
         asked.respond(answer)
@@ -287,6 +292,12 @@ fn starting(initial: String, options: &[(String, String)]) -> String {
     }
 }
 
+/// Whether `name` names a file in whichever folder it is joined to. The
+/// frontend passes on what the application sent, and gives it the file.
+fn is_file_name(name: &[u8]) -> bool {
+    !matches!(name, b"" | b"." | b"..") && !name.iter().any(|byte| matches!(byte, b'/' | b'\0'))
+}
+
 /// A path in `folder` for each of `names` that no file and no other name has:
 /// `image.png` is `image(1).png` when it is taken. The application writes to
 /// these without asking.
@@ -343,8 +354,14 @@ fn owned(value: Variant<'_>) -> OwnedVariant {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::mpsc::channel;
+    use std::thread;
+    use std::time::Duration;
+
     use super::*;
-    use domicile_portal::testing::options;
+    use domicile_portal::request::Request;
+    use domicile_portal::testing::{call, connected, listened_queue, options, path, reply};
+    use domicile_portal::OBJECT_PATH;
 
     fn filter(name: &str, patterns: &[(u32, &str)]) -> PortalFilter {
         (
@@ -620,6 +637,47 @@ mod tests {
             uris(&results),
             ["file:///tmp/out/a.txt", "file:///tmp/out/b.txt"]
         );
+    }
+
+    #[test]
+    fn save_files_asks_nothing_for_a_name_that_is_a_path() {
+        let (queue, published) = listened_queue();
+        let chooser = FileChooser {
+            queue,
+            data_dirs: Vec::new(),
+            home: "/home/me".into(),
+        };
+        let (server, client) = connected(move |builder| builder.serve_at(OBJECT_PATH, chooser));
+        const REQUEST: &str = "/org/freedesktop/portal/desktop/request/1_7/t";
+
+        for name in ["../a.txt", "/a.txt", "a/b.txt", "..", ".", "", "a\0b"] {
+            let sent = (
+                path(REQUEST),
+                "org.example.Editor",
+                "",
+                "Save",
+                options(vec![(
+                    "files",
+                    Variant::from(vec![b"b.txt\0".to_vec(), [name.as_bytes(), b"\0"].concat()]),
+                )]),
+            );
+            let client = client.clone();
+            let (told, heard) = channel();
+            thread::spawn(move || {
+                let interface = "org.freedesktop.impl.portal.FileChooser";
+                let answer = call(&client, interface, "SaveFiles", &sent);
+                told.send(reply(answer.expect("SaveFiles answered")))
+            });
+
+            assert_eq!(
+                heard.recv_timeout(Duration::from_secs(10)),
+                Ok((2, HashMap::new())),
+                "{name:?}"
+            );
+            let request = zbus::block_on(server.object_server().interface::<_, Request>(REQUEST));
+            assert!(request.is_err(), "{name:?} left its request behind");
+        }
+        assert!(published.try_iter().all(|(asked, _)| asked.is_empty()));
     }
 
     #[test]

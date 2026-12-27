@@ -160,6 +160,22 @@ describe("PageDialog", () => {
       expect(answers).toStrictEqual(["dismiss"]);
     });
 
+    it("replaces a prompt's own text with what is typed", async () => {
+      const answers: string[] = [];
+      render(
+        <PageDialog
+          ref={(field) => {
+            field?.focus();
+          }}
+          request={requestFor("prompt", answers)}
+        />,
+      );
+
+      await userEvent.keyboard("Grace{Enter}");
+
+      expect(answers).toStrictEqual(["accept Grace"]);
+    });
+
     it("gives a prompt's text on Enter", async () => {
       const answers: string[] = [];
       render(<PageDialog request={requestFor("prompt", answers)} />);

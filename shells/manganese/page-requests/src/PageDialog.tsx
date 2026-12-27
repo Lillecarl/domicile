@@ -1,7 +1,7 @@
 import { Button } from "@domicile-desktop/sdk-component-library/Button";
 import { Input } from "@domicile-desktop/sdk-component-library/Input";
 import type { RefCallback } from "react";
-import { useId, useState } from "react";
+import { useCallback, useId, useRef, useState } from "react";
 
 import { PageModal } from "./PageModal";
 import { hostOf } from "./site-host";
@@ -28,6 +28,19 @@ type Props = {
 export const PageDialog = ({ asker, ref, request }: Props) => {
   const [value, setValue] = useState(request.defaultValue);
   const messageId = useId();
+  const selected = useRef(false);
+  // Selected as it opens, so typing replaces the page's text. Once: the user's
+  // own text stays when the window gets the keyboard back.
+  const field = useCallback(
+    (element: HTMLInputElement | null) => {
+      if (element !== null && !selected.current) {
+        selected.current = true;
+        element.select();
+      }
+      ref?.(element);
+    },
+    [ref],
+  );
   const words = wordsFor(request, asker ?? hostOf(request.origin));
   return (
     <PageModal
@@ -60,7 +73,7 @@ export const PageDialog = ({ asker, ref, request }: Props) => {
           onChange={(event) => {
             setValue(event.target.value);
           }}
-          ref={ref}
+          ref={field}
           value={value}
         />
       )}

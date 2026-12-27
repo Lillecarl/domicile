@@ -1,3 +1,4 @@
+import { parseHardware } from "./hardware";
 import type { Pool } from "./model";
 import type { Issue } from "./verify";
 
@@ -5,6 +6,9 @@ const API = "https://api.github.com/repos/cprussin/domicile";
 
 /** The closed, locked issue whose body carries `pool.json`, which the sync writes. */
 export const POOL_ISSUE = 3449;
+
+/** The closed, locked issue that lists the computers checks are tested on. */
+export const HARDWARE_ISSUE = 4755;
 
 export const POOL_URL = `${API}/issues/${String(POOL_ISSUE)}`;
 export const VERIFY_URL = `${API}/issues?labels=${encodeURIComponent("verify stable")}&state=all&per_page=20`;
@@ -88,3 +92,8 @@ export const hydrate = (pool: Pool): Pool => {
 
 export const loadVerify = async (fetcher: typeof fetch = fetch) =>
   (await getJson(VERIFY_URL, fetcher)) as Issue[];
+
+export const loadHardware = async (fetcher: typeof fetch = fetch) => {
+  const url = `${API}/issues/${String(HARDWARE_ISSUE)}`;
+  return parseHardware(((await getJson(url, fetcher)) as Issue).body ?? "");
+};

@@ -1,15 +1,32 @@
 # Work in progress
 
 [work.domicile-desktop.com](https://work.domicile-desktop.com): the work pool
-(issue #3449, written by the pool's sync) and the stable checklist (issues
+(issue #3449, written by the pool's sync) and the verification log (issues
 labeled `verify stable`), read live from GitHub.
 
 - Its own Vercel project, released from `main` (`vercel.json`,
   `vercel-ignore.sh`).
 - The maintainer signs in with a GitHub App (Issues only, on this repository)
-  to tick checks; set `GITHUB_APP_CLIENT_ID` and `GITHUB_APP_CLIENT_SECRET` in
+  to log results; set `GITHUB_APP_CLIENT_ID` and `GITHUB_APP_CLIENT_SECRET` in
   the project's Production environment. Without them the page links each list
   to GitHub.
 - Tabs link as `#everything` and `#verify`.
 - The header picks the theme: System (the default), Light or Dark, remembered in
   the browser.
+
+## Verification log
+
+- Each stable has an issue; each check is a task-list line in it, with its
+  results nested below, newest first:
+
+  ```markdown
+  - [x] **Headline.** What to try and what you should see. ([#N](url))
+    - **Passed** · 2026-12-27 19:52 UTC · cprussin, by hand · stable 82e61d5 · lyra · optional note
+  ```
+
+- The box is ticked when the newest result passed. `by agent` means an agent
+  drove Domicile; its pass counts. A tick with no result reads "Tested, no
+  details".
+- The page picks lyra and the newest stable; the login and time fill themselves in.
+- Hardware is the list in issue #4755. Add to it on the page; change or remove
+  one in the issue.

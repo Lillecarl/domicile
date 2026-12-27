@@ -10,7 +10,7 @@ export const metadata: Metadata = {
   title: "Work in progress · Domicile",
 };
 
-/** work.domicile-desktop.com: the work pool and the stable checklist, live from GitHub. */
+/** work.domicile-desktop.com: the work pool and the verification log, live from GitHub. */
 const WorkPage = () => (
   <main>
     <Dashboard />

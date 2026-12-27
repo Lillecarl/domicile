@@ -5,9 +5,10 @@ import { Select } from "@domicile-desktop/sdk-component-library/Select";
 import { Switch } from "@domicile-desktop/sdk-component-library/Switch";
 import { CopyCommand } from "@domicile-desktop/site-kit/CopyCommand";
 import type { ReactNode } from "react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { css, cx } from "../../styled-system/css";
 import { ThemeSwitch } from "../theme/ThemeSwitch";
+import { DoneBar } from "./DoneBar";
 import { loadPool, loadVerify } from "./data";
 import { Graph, ShowDone } from "./Graph";
 import { Inline } from "./Inline";
@@ -20,9 +21,11 @@ import {
   STATUS_LABEL,
   statusOf,
 } from "./model";
+import { Fold, Panel } from "./Panel";
+import { panelBodyStyles, panelHeadStyles, panelStyles } from "./panel-styles";
 import { poll } from "./poll";
-import type { Check, Ticks, VerifyList } from "./verify";
-import { notYetIn, parseVerify, splitCheck, tickKey } from "./verify";
+import type { Me } from "./VerificationLog";
+import { VerificationLog } from "./VerificationLog";
 
 /**
  * The least time between an open page's reads of GitHub. Signed-out reads get
@@ -99,15 +102,11 @@ const useHashTab = () => {
 export const tabOf = (hash: string): string =>
   TABS.find((t) => `#${t}` === hash) ?? TABS[0];
 
-/** The work pool and the stable checklist, read live from GitHub. */
+/** The work pool and the verification log, read live from GitHub. */
 export const Dashboard = () => {
   const pool = useLive(loadPool);
   const verify = useLive(loadVerify);
   const me = useMe();
-  const lists = useMemo(
-    () => (verify.data ?? []).flatMap((i) => parseVerify(i) ?? []),
-    [verify.data],
-  );
   const [tab, setTab] = useHashTab();
   const [showDone, setShowDone] = useShowDone();
   return (
@@ -117,8 +116,8 @@ export const Dashboard = () => {
         {tab === "everything" ? (
           <Loaded state={pool}>{(p) => <Everything pool={p} />}</Loaded>
         ) : tab === "verify" ? (
-          <Loaded state={{ ...verify, data: verify.data && lists }}>
-            {(l) => <Verify lists={l} me={me} />}
+          <Loaded state={verify}>
+            {(issues) => <VerificationLog issues={issues} me={me} />}
           </Loaded>
         ) : (
           <Loaded state={pool}>
@@ -149,7 +148,7 @@ const useShowDone = () => {
 
 const TAB_LABEL: Record<(typeof TABS)[number], string> = {
   everything: "Everything",
-  verify: "Verify stable",
+  verify: "Verification log",
   work: "Work",
 };
 
@@ -500,45 +499,6 @@ const Work = ({
   );
 };
 
-const Panel = ({
-  title,
-  url,
-  done,
-  total,
-  children,
-}: {
-  title?: string;
-  url?: string;
-  done?: number;
-  total?: number;
-  children: ReactNode;
-}) => (
-  <div className={panelStyles}>
-    {title === undefined ? undefined : (
-      <div className={panelHeadStyles}>
-        <h3 className={h3Styles}>{url ? <a href={url}>{title}</a> : title}</h3>
-        {done !== undefined && total ? (
-          <>
-            <span aria-hidden className={barStyles}>
-              <span
-                className={barFillStyles}
-                style={{ inlineSize: `${String((100 * done) / total)}%` }}
-              />
-            </span>
-            <span className={mutedStyles}>
-              {done} of {total} done
-            </span>
-          </>
-        ) : undefined}
-        {done === undefined && total !== undefined ? (
-          <span className={mutedStyles}>{total} tickets</span>
-        ) : undefined}
-      </div>
-    )}
-    <div className={panelBodyStyles}>{children}</div>
-  </div>
-);
-
 /** Sagas folded shut, remembered in this browser. */
 const CLOSED_KEY = "work.closed-sagas";
 
@@ -600,48 +560,8 @@ const Saga = ({ saga, children }: { saga: Ticket; children: ReactNode }) => {
         <h3 className={h3Styles}>
           <a href={saga.url}>{saga.title}</a>
         </h3>
-        {total ? (
-          <>
-            <span aria-hidden className={barStyles}>
-              <span
-                className={barFillStyles}
-                style={{
-                  inlineSize: `${String((100 * saga.subDone) / total)}%`,
-                }}
-              />
-            </span>
-            <span className={mutedStyles}>
-              {saga.subDone} of {total} done
-            </span>
-          </>
-        ) : undefined}
+        {total ? <DoneBar done={saga.subDone} total={total} /> : undefined}
       </summary>
-      {open ? <div className={panelBodyStyles}>{children}</div> : undefined}
-    </details>
-  );
-};
-
-const Fold = ({
-  title,
-  count,
-  children,
-}: {
-  title: string;
-  count: number;
-  children: ReactNode;
-}) => {
-  const [open, setOpen] = useState(false);
-  return count === 0 ? undefined : (
-    <details
-      className={panelStyles}
-      onToggle={(e) => {
-        setOpen(e.currentTarget.open);
-      }}
-    >
-      <summary className={foldHeadStyles}>
-        {title} <span className={mutedStyles}>{count} tickets</span>
-      </summary>
-      {/* Drawn once open, so its arrows measure laid-out cards. */}
       {open ? <div className={panelBodyStyles}>{children}</div> : undefined}
     </details>
   );
@@ -753,9 +673,6 @@ const Everything = ({ pool }: { pool: Pool }) => {
   );
 };
 
-/** `login` is set only when the maintainer is signed in, who alone may tick. */
-type Me = { available: boolean; login: string | null };
-
 /** The signed-in user, from the work host's sign-in API (absent elsewhere). */
 const useMe = () => {
   const [me, setMe] = useState<Me>({ available: false, login: null });
@@ -771,178 +688,6 @@ const useMe = () => {
   }, []);
   return me;
 };
-
-/** Ticks a check through the sign-in API: an `error` when it didn't save, a `warning` when it did but needs a look. */
-const tick = async (
-  issue: number,
-  text: string,
-  done: boolean,
-): Promise<{ error?: string; warning?: string }> => {
-  const r = await fetch("/api/verify/tick", {
-    body: JSON.stringify({ done, issue, text }),
-    headers: { "Content-Type": "application/json" },
-    method: "POST",
-  }).catch(() => undefined);
-  const j = ((await r?.json().catch(() => ({}))) ?? {}) as {
-    error?: string;
-    warning?: string;
-  };
-  return r?.ok
-    ? j
-    : { error: j.error ?? `Couldn't save (${String(r?.status ?? "offline")})` };
-};
-
-const Verify = ({ lists, me }: { lists: VerifyList[]; me: Me }) => {
-  // Ticks saved here but not yet in GitHub's (cached) answer.
-  const [saved, setSaved] = useState<Ticks>({});
-  const waiting = notYetIn(saved, lists);
-  if (waiting !== saved) {
-    setSaved(waiting);
-  }
-  const [error, setError] = useState<string>();
-  // One tick at a time: each rewrites the whole issue body.
-  const queue = useRef<Promise<unknown>>(Promise.resolve());
-  const canTick = me.login !== null;
-  const shown = lists
-    // Open lists in the order they ship (oldest stable first, the next stable
-    // last), then finished ones, newest first.
-    .toSorted(
-      (a, b) =>
-        Number(b.open) - Number(a.open) ||
-        Number(a.kind === "next") - Number(b.kind === "next") ||
-        (a.open ? a.n - b.n : b.n - a.n),
-    )
-    .map((l) => ({
-      ...l,
-      checks: l.checks.map((c) => ({
-        ...c,
-        done: waiting[tickKey(l.n, c.text)] ?? c.done,
-      })),
-    }));
-  if (shown.length === 0) {
-    return <p className={mutedStyles}>No checklist yet.</p>;
-  }
-  const onTick = (n: number) => (c: Check) => {
-    const key = tickKey(n, c.text);
-    setSaved((s) => ({ ...s, [key]: !c.done }));
-    setError(undefined);
-    queue.current = queue.current
-      .then(() => tick(n, c.text, !c.done))
-      .then(({ error: e, warning }) => {
-        if (e) {
-          setSaved((s) => ({ ...s, [key]: c.done }));
-        }
-        setError(e ?? warning);
-      });
-  };
-  return (
-    <div className={stackStyles}>
-      <p className={mutedStyles}>
-        Checks to try by hand on each stable. A tick means tested, not that it
-        worked.{" "}
-        {canTick
-          ? "Tick them here."
-          : me.available
-            ? "Sign in to tick them here, or tick them in each list's GitHub issue."
-            : "Tick them in each list's GitHub issue."}
-      </p>
-      {error ? (
-        <p className={errorStyles} role="alert">
-          {error}
-        </p>
-      ) : undefined}
-      {shown.map((l) => {
-        const done = l.checks.filter((c) => c.done).length;
-        const title =
-          l.kind === "next"
-            ? `Next stable (after ${l.after ?? "?"})`
-            : l.title.replace(/^Verify stable /, "Stable ");
-        return l.open ? (
-          <Panel
-            done={done}
-            key={l.n}
-            title={title}
-            total={l.checks.length}
-            url={l.url}
-          >
-            <p className={mutedStyles}>
-              <Inline text={l.intro} />
-            </p>
-            {canTick ? undefined : (
-              <a className={linkStyles} href={l.url}>
-                Tick these on GitHub (#{l.n})
-              </a>
-            )}
-            <CheckList
-              checks={l.checks}
-              onTick={canTick ? onTick(l.n) : undefined}
-            />
-          </Panel>
-        ) : (
-          <Fold
-            count={l.checks.length}
-            key={l.n}
-            title={`${title}: all tested`}
-          >
-            <CheckList checks={l.checks} />
-          </Fold>
-        );
-      })}
-    </div>
-  );
-};
-
-const CheckList = ({
-  checks,
-  onTick,
-}: {
-  checks: VerifyList["checks"];
-  /** Set when the signed-in maintainer may tick here. */
-  onTick?: ((c: Check) => void) | undefined;
-}) => (
-  <ul className={checksStyles}>
-    {checks.map((c) => {
-      const { headline, rest } = splitCheck(c.text);
-      return (
-        <li className={checkStyles} key={c.text}>
-          {onTick ? (
-            <button
-              aria-label={c.done ? "Tested: untick" : "Not tested yet: tick"}
-              aria-pressed={c.done}
-              className={cx(
-                boxStyles,
-                boxButtonStyles,
-                c.done ? boxDoneStyles : boxEmptyStyles,
-              )}
-              onClick={() => {
-                onTick(c);
-              }}
-              type="button"
-            >
-              {c.done ? "✓" : ""}
-            </button>
-          ) : (
-            <span
-              aria-label={c.done ? "Tested" : "Not tested yet"}
-              className={cx(boxStyles, c.done ? boxDoneStyles : undefined)}
-              role="img"
-            >
-              {c.done ? "✓" : ""}
-            </span>
-          )}
-          <span className={c.done ? checkDoneStyles : undefined}>
-            <strong>
-              <Inline text={headline} />
-            </strong>{" "}
-            <span className={mutedStyles}>
-              <Inline text={rest} />
-            </span>
-          </span>
-        </li>
-      );
-    })}
-  </ul>
-);
 
 const stackStyles = css({ display: "grid", gap: 6 });
 const tabStyles = css({ paddingBlockStart: 4 });
@@ -1128,48 +873,9 @@ const bodyStyles = css({
   paddingBlock: 8,
   paddingInline: { base: 4, md: 6 },
 });
-const panelStyles = css({
-  backgroundColor: "card",
-  border: "1px solid {colors.border}",
-  borderRadius: "xl",
-  overflow: "hidden",
-});
-const panelHeadStyles = css({
-  alignItems: "center",
-  backgroundColor: "fillSubtle",
-  borderBlockEnd: "1px solid {colors.border}",
-  display: "flex",
-  flexWrap: "wrap",
-  gap: 4,
-  paddingBlock: 3.5,
-  paddingInline: 5,
-});
 const sagaHeadStyles = css({
   cursor: "pointer",
   "details:not([open]) > &": { borderBlockEnd: "none" },
-});
-const panelBodyStyles = css({ display: "grid", gap: 4, padding: 5 });
-const foldHeadStyles = css({
-  alignItems: "center",
-  cursor: "pointer",
-  display: "flex",
-  fontWeight: "semibold",
-  gap: 2,
-  paddingBlock: 3.5,
-  paddingInline: 5,
-});
-const barStyles = css({
-  backgroundColor: "fill",
-  blockSize: 2,
-  borderRadius: "full",
-  flex: "1 1 8rem",
-  maxInlineSize: "16rem",
-  overflow: "hidden",
-});
-const barFillStyles = css({
-  backgroundColor: "success",
-  blockSize: "100%",
-  display: "block",
 });
 const filtersStyles = css({ display: "flex", flexWrap: "wrap", gap: 3 });
 const rowsStyles = css({
@@ -1199,40 +905,3 @@ const rowTitleStyles = css({
   color: "foreground",
   fontWeight: "semibold",
 });
-const checksStyles = css({
-  display: "grid",
-  gap: 3,
-  listStyle: "none",
-  margin: 0,
-  padding: 0,
-});
-const checkStyles = css({
-  alignItems: "start",
-  display: "grid",
-  gap: 3,
-  gridTemplateColumns: "1.25rem minmax(0, 1fr)",
-});
-const boxStyles = css({
-  alignItems: "center",
-  blockSize: 5,
-  border: "1.5px solid {colors.textFaint}",
-  borderRadius: "sm",
-  display: "flex",
-  fontSize: "xs",
-  inlineSize: 5,
-  justifyContent: "center",
-});
-const boxDoneStyles = css({
-  backgroundColor: "success",
-  borderColor: "success",
-  color: "background",
-});
-const checkDoneStyles = css({ opacity: 0.7 });
-const boxButtonStyles = css({
-  _focusVisible: { outline: "2px solid {colors.accent}", outlineOffset: "2px" },
-  _hover: { borderColor: "accent" },
-  cursor: "pointer",
-  padding: 0,
-});
-const boxEmptyStyles = css({ backgroundColor: "transparent" });
-const errorStyles = css({ color: "danger", fontSize: "sm", margin: 0 });

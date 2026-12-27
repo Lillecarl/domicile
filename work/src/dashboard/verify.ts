@@ -1,9 +1,19 @@
 /**
- * The stable verification checklist: one GitHub issue labeled `verify stable`
- * per stable (and one for the next), each a task list the maintainer ticks.
+ * The verification log: one GitHub issue labeled `verify stable` per stable
+ * (and one for the next), each a task list with every check's results under it.
  */
 
-export type Check = { done: boolean; text: string };
+import { z } from "zod";
+
+import type { Entry } from "./log";
+import { isLogLine, parseEntry } from "./log";
+
+export type Check = {
+  done: boolean;
+  /** Newest first. An `entry` is missing for a tick made with no details. */
+  log: { entry?: Entry | undefined; line: string }[];
+  text: string;
+};
 
 export type VerifyList = {
   n: number;
@@ -20,13 +30,16 @@ export type VerifyList = {
   checks: Check[];
 };
 
-export type Issue = {
-  number: number;
-  title: string;
-  html_url: string;
-  state: string;
-  body: string | null;
-};
+export const issueSchema = z.object({
+  body: z.string().nullable(),
+  html_url: z.string(),
+  number: z.number(),
+  state: z.string(),
+  title: z.string(),
+  updated_at: z.string(),
+});
+
+export type Issue = z.infer<typeof issueSchema>;
 
 const META = /<!--\s*verify:\s*(next|stable)([^>]*)-->/;
 const CHECK = /^\s*[-*] \[([ xX])\] (.*)$/;
@@ -47,7 +60,11 @@ export const parseVerify = (issue: Issue): VerifyList | undefined => {
   for (const line of lines) {
     const m = CHECK.exec(line);
     if (m) {
-      checks.push({ done: m[1] !== " ", text: (m[2] ?? "").trim() });
+      checks.push({ done: m[1] !== " ", log: [], text: (m[2] ?? "").trim() });
+    } else if (isLogLine(line)) {
+      checks
+        .at(-1)
+        ?.log.push({ entry: parseEntry(line), line: line.trimEnd() });
     } else if (checks.length === 0 && line.trim() !== "") {
       intro.push(line.trim());
     }
@@ -66,27 +83,39 @@ export const parseVerify = (issue: Issue): VerifyList | undefined => {
   };
 };
 
-/** Ticks saved here, by {@link tickKey}. */
-export type Ticks = Readonly<Record<string, boolean>>;
+/**
+ * Where a check stands: its newest result, by a person (`passed`) or an
+ * `agent`. The box wins when it was changed on GitHub since: ticked there is
+ * `tested`, which says nothing of what happened.
+ */
+export type Status = "agent" | "failed" | "passed" | "tested" | "untested";
 
-/** What names a check among every list's. */
-export const tickKey = (list: number, check: string) =>
-  `${String(list)}:${check}`;
-
-/** `saved` without the ticks that `lists` has now, or `saved` if it has none. */
-export const notYetIn = (saved: Ticks, lists: readonly VerifyList[]): Ticks => {
-  const answered = new Map(
-    lists.flatMap(({ checks, n }) =>
-      checks.map(({ done, text }) => [tickKey(n, text), done] as const),
-    ),
-  );
-  const left = Object.entries(saved).filter(
-    ([key, done]) => answered.get(key) !== done,
-  );
-  return left.length === Object.keys(saved).length
-    ? saved
-    : Object.fromEntries(left);
+export const statusOf = ({ done, log }: Check): Status => {
+  const newest = log[0]?.entry;
+  if (done) {
+    if (newest?.result === "passed") {
+      return newest.how === "agent" ? "agent" : "passed";
+    } else {
+      return "tested";
+    }
+  } else {
+    return newest?.result === "failed" ? "failed" : "untested";
+  }
 };
+
+/** The stable pinned last: what the maintainer's computer most likely runs. */
+export const latestStable = (lists: readonly VerifyList[]) =>
+  lists
+    .filter(({ kind }) => kind === "stable")
+    .toSorted((a, b) => b.n - a.n)
+    .at(0);
+
+/** GitHub's answer, which can lag a save by minutes, or what was saved here if that's newer. */
+export const newerOf = (answered: Issue, saved: Issue | undefined) =>
+  saved !== undefined &&
+  Date.parse(saved.updated_at) > Date.parse(answered.updated_at)
+    ? saved
+    : answered;
 
 /** A check's bold lead and the rest. */
 export const splitCheck = (text: string) => {

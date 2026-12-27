@@ -4,9 +4,10 @@
     "@domicile-desktop/site-kit": "workspace:*",
     "next": "catalog:",
     "react": "catalog:",
-    "react-dom": "catalog:"
+    "react-dom": "catalog:",
+    "zod": "catalog:"
   },
-  "description": "work.domicile-desktop.com: what's being built in Domicile and the stable checklist, live from GitHub.",
+  "description": "work.domicile-desktop.com: what's being built in Domicile and the verification log, live from GitHub.",
   "devDependencies": {
     "@cprussin/tsconfig": "catalog:",
     "@domicile-desktop/test-support": "workspace:*",

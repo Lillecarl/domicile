@@ -1165,11 +1165,14 @@ let
           chmod -x third_party/dawn/third_party/webgpu-cts/tools/run_deno
         fi
 
-        # We want to be able to specify where the sandbox is via CHROME_DEVEL_SANDBOX
+        # We want to be able to specify where the sandbox is via CHROME_DEVEL_SANDBOX.
+        # Unset, getenv gives NULL: nixpkgs' chromium wrapper always sets it, but
+        # Domicile starts the engine directly, and libc++'s hardening aborts on
+        # FilePath(nullptr). An empty path makes Chromium use the namespace sandbox.
         substituteInPlace sandbox/linux/suid/client/setuid_sandbox_host.cc \
           --replace \
             'return sandbox_binary;' \
-            'return base::FilePath(GetDevelSandboxPath());'
+            'return base::FilePath(GetDevelSandboxPath() ? GetDevelSandboxPath() : "");'
 
         substituteInPlace services/audio/audio_sandbox_hook_linux.cc \
           --replace \

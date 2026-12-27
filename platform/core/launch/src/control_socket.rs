@@ -68,14 +68,16 @@ pub enum TakeError {
 /// - Not a socket: fail without deleting it.
 pub fn take(path: &Path) -> Result<Control, TakeError> {
     clear(path)?;
-    let listener = UnixListener::bind(path).map_err(|why| failed(path, &why))?;
-    // The temp-directory fallback in `address` is world-readable, so restrict
-    // the socket itself. `bind` creates it under the umask, leaving a brief
-    // window before this. Binding to a temp name and renaming (as
-    // `session::publish` does) would close it, if the socket ever carries
-    // anything sensitive.
-    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))
-        .map_err(|why| failed(path, &why))?;
+    // The temp-directory fallback in `address` is shared with other users, and
+    // `bind` creates the socket under the umask. Bound out of their reach and
+    // linked in, the socket is only ever there with its final mode. A link,
+    // not a rename, which would replace a socket bound since `clear`.
+    let failed = |why: std::io::Error| failed(path, &why);
+    let staging = staging(path).map_err(failed)?;
+    let staged = staging.path().join("s");
+    let listener = UnixListener::bind(&staged).map_err(failed)?;
+    std::fs::set_permissions(&staged, std::fs::Permissions::from_mode(0o600)).map_err(failed)?;
+    std::fs::hard_link(&staged, path).map_err(failed)?;
     Ok(Control {
         listener,
         path: path.to_path_buf(),
@@ -210,6 +212,15 @@ fn command_type(line: &str) -> String {
     }
 }
 
+/// A directory beside `path` that only its owner can enter. Its name is short,
+/// so a socket in it has a path no longer than the control socket's own.
+fn staging(path: &Path) -> std::io::Result<tempfile::TempDir> {
+    tempfile::Builder::new()
+        .prefix(".domicile")
+        .permissions(std::fs::Permissions::from_mode(0o700))
+        .tempdir_in(path.parent().unwrap_or(Path::new(".")))
+}
+
 /// Clears `path` for binding, or says why it cannot be.
 fn clear(path: &Path) -> Result<(), TakeError> {
     match UnixStream::connect(path) {
@@ -242,9 +253,27 @@ fn failed(path: &Path, why: &std::io::Error) -> TakeError {
         path: path.display().to_string(),
     }
 }
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_its_owner_can_reach_the_socket_before_it_has_its_mode() {
+        let scratch = tempfile::tempdir().expect("a scratch directory");
+        let path = scratch.path().join("domicile-ipc.1.sock");
+        let staging = staging(&path).expect("scratch is writable");
+
+        let mode = std::fs::metadata(staging.path())
+            .expect("it is on disk")
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o777, 0o700);
+        assert!(
+            staging.path().join("s").as_os_str().len() <= path.as_os_str().len(),
+            "a socket's path is limited to 107 bytes"
+        );
+    }
 
     #[test]
     fn a_command_is_logged_by_its_type_alone() {

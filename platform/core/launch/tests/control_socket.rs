@@ -11,6 +11,7 @@ use domicile_control::{Request, Response};
 use domicile_launch::cli::MonitorMode;
 use domicile_launch::control_socket::{answer_one, serve_one, take, Lenders, TakeError};
 use domicile_protocol::{HostMessage, Scale, Theme, WatchTopic};
+use notify::{EventKind, RecursiveMode, Watcher as _};
 
 /// Read timeout: long enough not to flake under load, short enough to keep the
 /// suite fast.
@@ -146,6 +147,59 @@ fn a_desktop_takes_the_socket_and_keeps_it_to_itself() {
         "a run that ended took its socket with it: a file left behind is the \
          next run's stale socket"
     );
+}
+
+#[test]
+fn the_socket_is_never_there_with_another_mode() {
+    // A socket bound in place has its umask's mode until it is changed, which
+    // another user can catch in the /tmp fallback.
+    let (scratch, path) = scratch();
+    let (tell, told) = std::sync::mpsc::channel();
+    let mut watcher = notify::recommended_watcher(tell).expect("the kernel can watch");
+    watcher
+        .watch(scratch.path(), RecursiveMode::NonRecursive)
+        .expect("scratch can be watched");
+
+    let _control = take(&path).expect("nothing was there");
+    let last = scratch.path().join("last");
+    std::fs::write(&last, "").expect("scratch is writable");
+
+    let mut of_the_socket = Vec::new();
+    loop {
+        let event = told
+            .recv_timeout(Duration::from_secs(10))
+            .expect("every change is told, the last included")
+            .expect("the watch holds");
+        if event.paths.contains(&last) {
+            break;
+        }
+        if event.paths.contains(&path) {
+            of_the_socket.push(event.kind);
+        }
+    }
+    assert!(
+        matches!(of_the_socket[..], [EventKind::Create(_)]),
+        "it appears and is not changed after: {of_the_socket:?}"
+    );
+    assert_eq!(
+        std::fs::read_dir(scratch.path())
+            .expect("scratch is readable")
+            .count(),
+        2,
+        "nothing but the socket and the last file is left"
+    );
+}
+
+#[test]
+fn the_socket_in_the_shared_temp_directory_is_its_owners_alone() {
+    let path = address(None, std::process::id());
+    let _control = take(&path).expect("nothing was there");
+
+    let mode = std::fs::metadata(&path)
+        .expect("the socket is on disk")
+        .permissions()
+        .mode();
+    assert_eq!(mode & 0o777, 0o600);
 }
 
 #[test]

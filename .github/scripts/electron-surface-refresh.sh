@@ -2,53 +2,93 @@
 # Open a pull request that brings electron-host's Electron surface up to the
 # newest Electron releases, with the coverage list measured against it.
 #
-#   .github/scripts/electron-surface-refresh.sh
+#   .github/scripts/electron-surface-refresh.sh make <dir>
+#   .github/scripts/electron-surface-refresh.sh land <dir>
+#
+# - `make` runs the generator and the coverage tests, and leaves what they
+#   changed in <dir>/changes.patch, or no file when that adds no API.
+# - `land` commits that and opens the pull request. It holds the domicile-ci
+#   app's token, so it runs none of those tools: <dir> is data, and may change
+#   the generated files alone.
 #
 # electron-surface.yml runs it weekly. A new Electron adds APIs apps will
 # call; the pull request's coverage.json diff shows each one the host lacks,
 # for someone to close or accept. It is not set to merge itself.
 #
-# Uses DOMICILE_WRITEBACK_TOKEN, because GITHUB_TOKEN cannot open pull requests
-# here and its pull requests start no checks.
+# `land` uses DOMICILE_WRITEBACK_TOKEN, because GITHUB_TOKEN cannot open pull
+# requests here and its pull requests start no checks.
 set -euo pipefail
 
+usage() {
+  sed -n '5,6s/^# *//p' "$0" >&2
+  exit 2
+}
+[ "$#" -eq 2 ] || usage
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+PATCH="$(realpath -m "$2")/changes.patch"
 cd "$ROOT"
+
+HOST=platform/app-runtimes/electron
+SURFACE="$HOST/src/electron/surface.ts"
+COVERAGE="$HOST/src/__integration__/coverage.json"
+PRELOAD_COVERAGE="$HOST/src/__integration__/preload-coverage.json"
+EVENTS="$HOST/src/__integration__/events.json"
+GENERATED=("$SURFACE" "$COVERAGE" "$PRELOAD_COVERAGE" "$EVENTS")
+
+case "$1" in
+  make)
+    (cd "$HOST" && bun scripts/electron-surface.ts)
+    # The generator writes plain JSON; biome sorts and wraps it as the tree has it.
+    bunx biome check --write "$SURFACE" >/dev/null
+    (cd "$HOST" && UPDATE_COVERAGE=1 bun test coverage)
+
+    # Only the header's list of versions moving, as most patch releases do, adds
+    # no API: not worth a pull request.
+    if git diff --quiet -I '^// ' -- "${GENERATED[@]}"; then
+      echo "no new Electron API since the surface was last made; nothing to land"
+    else
+      mkdir -p "$(dirname "$PATCH")"
+      git diff --binary --no-renames -- "${GENERATED[@]}" >"$PATCH"
+    fi
+    exit 0
+    ;;
+  land) ;;
+  *) usage ;;
+esac
 
 BRANCH="${DOMICILE_SURFACE_BRANCH:-electron-surface-refresh}"
 REPO="${GITHUB_REPOSITORY:?GITHUB_REPOSITORY names the repository to open the pull request in}"
 GITHUB_API="${DOMICILE_GITHUB_API:-https://api.github.com}"
 API="$GITHUB_API/repos/$REPO"
 : "${DOMICILE_WRITEBACK_TOKEN:?DOMICILE_WRITEBACK_TOKEN is what pushes and opens the pull request}"
-HOST=platform/app-runtimes/electron
-SURFACE="$HOST/src/electron/surface.ts"
-COVERAGE="$HOST/src/__integration__/coverage.json"
-PRELOAD_COVERAGE="$HOST/src/__integration__/preload-coverage.json"
-EVENTS="$HOST/src/__integration__/events.json"
 
-git fetch -q origin main
-git checkout -q -B "$BRANCH" origin/main
-
-(cd "$HOST" && bun scripts/electron-surface.ts)
-# The generator writes plain JSON; biome sorts and wraps it as the tree has it.
-bunx biome check --write "$SURFACE" >/dev/null
-(cd "$HOST" && UPDATE_COVERAGE=1 bun test coverage)
-
-# Only the header's list of versions moving, as most patch releases do, adds
-# no API: not worth a pull request.
-if git diff --quiet -I '^// ' -- "$SURFACE" "$COVERAGE" "$PRELOAD_COVERAGE" "$EVENTS"; then
-  echo "no new Electron API since the surface was last made; nothing to land"
-  exit 0
-fi
+git checkout -q -B "$BRANCH"
+# On the index first, so a refused change is never on disk, where it could
+# replace this script as it runs.
+git apply --cached "$PATCH"
+while IFS=' ' read -r -d '' old new _ _ status && IFS= read -r -d '' path; do
+  case " ${GENERATED[*]} " in
+    (*" $path "*) [ "$old $new $status" = ":100644 100644 M" ] ;;
+    (*) false ;;
+  esac || {
+    echo "::error::regenerating the surface does not change $path so" >&2
+    exit 1
+  }
+done < <(git diff --cached --raw --no-renames -z HEAD)
+git checkout-index -f -- "${GENERATED[@]}"
 
 covered="$(sed -n '2s|^// \(.*\)\.$|\1|p' "$SURFACE")"
+[[ "$covered" =~ ^[0-9]+(\.[0-9]+)+(,\ [0-9]+(\.[0-9]+)+)*$ ]] || {
+  echo "::error::the surface does not say which Electrons it covers" >&2
+  exit 1
+}
 newest="${covered%%,*}"
 # Each gap the diff adds (+) or drops (-), a preload's named so.
 listed() { # sign
-  git diff -U0 -- "$COVERAGE" | sed -n "s/^$1  \"\(.*\)\",\{0,1\}\$/- \`\1\`/p"
-  git diff -U0 -- "$PRELOAD_COVERAGE" |
+  git diff --cached -U0 -- "$COVERAGE" | sed -n "s/^$1  \"\(.*\)\",\{0,1\}\$/- \`\1\`/p"
+  git diff --cached -U0 -- "$PRELOAD_COVERAGE" |
     sed -n "s/^$1  \"\(.*\)\",\{0,1\}\$/- preload \`\1\`/p"
-  git diff -U0 -- "$EVENTS" |
+  git diff --cached -U0 -- "$EVENTS" |
     sed -n "s/^$1    \"\([^\"]*\)\": .*/- event \`\1\`/p"
 }
 gaps="$(listed +)"
@@ -67,7 +107,7 @@ export GIT_AUTHOR_EMAIL="ci@domicile.invalid"
 export GIT_COMMITTER_NAME="domicile CI"
 export GIT_COMMITTER_EMAIL="ci@domicile.invalid"
 
-git add "$SURFACE" "$COVERAGE" "$PRELOAD_COVERAGE" "$EVENTS" .changeset/electron-surface-refresh.md
+git add .changeset/electron-surface-refresh.md
 git commit -q -m "$(cat <<MSG
 Cover Electron $newest in electron-host's surface
 

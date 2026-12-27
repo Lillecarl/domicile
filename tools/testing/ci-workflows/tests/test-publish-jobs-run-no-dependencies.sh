@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Tests that no job of publish-packages.yml that can publish installs or runs
-# a dependency, keeps git's credentials in its checkout, or takes an artifact
-# by name.
+# Tests that no job holding a key in publish-packages.yml, changesets.yml or
+# electron-surface.yml installs or runs a dependency, keeps git's credentials
+# in its checkout, or takes an artifact by name.
 set -u
 
 ROOT="$(cd "$(dirname "$0")/../../../.." && pwd)"
@@ -30,6 +30,9 @@ says "run: npm install -g npm@latest" "$code"
 says "run: bun run turbo run build:publish" "$code"
 says "run: node_modules/.bin/changeset tag" "$code"
 says "run: .github/scripts/publish-packages.sh pack out" "$code"
+says "run: .github/scripts/electron-surface-refresh.sh make out" "$code"
+says "{ uses: changesets/action@abc, with: { version-script: bun run version-packages } }" "$code"
+says "{ uses: changesets/action@abc, with: { version-script: .github/scripts/version-packages.sh apply out } }" ""
 says "uses: actions/checkout@abc" "a 0: a checkout that keeps git's credentials"
 says "{ uses: actions/checkout@abc, with: { persist-credentials: false } }" ""
 says "run: .github/scripts/publish-packages.sh publish out" ""
@@ -40,9 +43,11 @@ says "{ uses: actions/download-artifact@abc, with: { name: a, run-id: '\${{ x ||
 says "{ uses: actions/download-artifact@abc, with: { artifact-ids: 1 } }" ""
 says "{ uses: actions/download-artifact@abc, with: { name: a, run-id: '\${{ needs.b.outputs.run }}' } }" ""
 
-found="$(bun "$CHECK" "$ROOT/.github/workflows/publish-packages.yml" 2>&1)"
-[ -z "$found" ] &&
-  ok "publish-packages.yml's publishing jobs run no dependency's code" ||
-  fail "publish-packages.yml's publishing jobs run no dependency's code" "$found"
+for name in publish-packages changesets electron-surface; do
+  found="$(bun "$CHECK" "$ROOT/.github/workflows/$name.yml" 2>&1)"
+  [ -z "$found" ] &&
+    ok "$name.yml's jobs with a key run no dependency's code" ||
+    fail "$name.yml's jobs with a key run no dependency's code" "$found"
+done
 
 [ "$FAILED" -eq 0 ]

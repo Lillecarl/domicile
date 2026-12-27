@@ -1,13 +1,12 @@
 /**
- * Lists what a job of publish-packages.yml that can publish does that could
- * run a dependency's code beside its keys: installing packages, running their
+ * Lists what a job of a workflow that can publish or push does that could run
+ * a dependency's code beside its keys: installing packages, running their
  * tools, keeping git's credentials where such code could read them, or taking
- * an artifact by a name another job could upload. Every
- * step of a job shares one machine, so a key given to a later step is within
- * reach of an earlier one. Prints one `job step: what` line each; none is a
- * pass.
+ * an artifact by a name another job could upload. Every step of a job shares
+ * one machine, so a key given to a later step is within reach of an earlier
+ * one. Prints one `job step: what` line each; none is a pass.
  *
- *   bun publish-jobs-run-no-dependencies.ts <publish-packages.yml>
+ *   bun publish-jobs-run-no-dependencies.ts <workflow>
  *
  * A job can publish if it names an environment, reads a secret, or gets a
  * token that writes.
@@ -28,9 +27,7 @@ type Job = {
 
 const file = process.argv[2];
 if (file === undefined) {
-  throw new Error(
-    "usage: publish-jobs-run-no-dependencies.ts <publish-packages.yml>",
-  );
+  throw new Error("usage: publish-jobs-run-no-dependencies.ts <workflow>");
 }
 
 const { jobs } = parse(readFileSync(file, "utf8")) as {
@@ -39,7 +36,7 @@ const { jobs } = parse(readFileSync(file, "utf8")) as {
 
 const SECRET = /\bsecrets\b(?!\.github_token\b)/iu;
 const INSTALLS =
-  /\b(?:bun|npm|pnpm|yarn)\s+(?:install|i|ci|add|x|exec|run)\b|\b(?:bunx|npx|turbo)\b|node_modules|publish-packages\.sh\s+"?pack\b/u;
+  /\b(?:bun|npm|pnpm|yarn)\s+(?:install|i|ci|add|x|exec|run)\b|\b(?:bunx|npx|turbo)\b|node_modules|\.sh\s+"?(?:pack|make)\b/u;
 
 const canPublish = (job: Job): boolean =>
   job.environment !== undefined ||
@@ -47,7 +44,8 @@ const canPublish = (job: Job): boolean =>
   /"write(?:-all)?"/u.test(JSON.stringify(job.permissions ?? {}));
 
 const problem = ({ run, uses, with: inputs }: Step): string | undefined => {
-  if (run !== undefined && INSTALLS.test(run)) {
+  // An action can be given a command to run, as changesets/action is.
+  if (INSTALLS.test([run, ...Object.values(inputs ?? {})].join("\n"))) {
     return "runs a dependency's code";
   } else if (
     uses?.startsWith("actions/checkout@") === true &&

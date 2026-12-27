@@ -9,6 +9,9 @@
 # merge itself: each new gap is someone's decision. A release that only
 # moves the surface's list of versions adds no API, and is no pull request.
 #
+# `make` runs the generator and hands `land` a patch, which holds the token: it
+# runs no tool, and refuses a patch that changes anything but what is generated.
+#
 # `bun`, `bunx` and `curl` are stubbed; `git` runs against a local remote.
 set -u
 
@@ -121,17 +124,35 @@ CURL
   chmod +x "$WORK/bin/bun" "$WORK/bin/bunx" "$WORK/bin/curl"
 }
 
+# As electron-surface.yml does: `make`, then `land` in a checkout of its own if
+# there is a patch, where running a tool fails.
 refresh() { # extra env assignments
+  rm -rf "$WORK/handed"
+  answered env PATH="$WORK/bin:$PATH" OLD_EVENTS="$OLD_EVENTS" "$@" DOMICILE_WRITEBACK_TOKEN= \
+    bash .github/scripts/electron-surface-refresh.sh make "$WORK/handed"
+  git -C "$WORK/repo" checkout -q -f --detach
+  if [ -e "$WORK/handed/changes.patch" ]; then
+    land "$@"
+  fi
+}
+land() { # extra env assignments
+  mkdir -p "$WORK/keyed"
+  cp "$WORK/bin/curl" "$WORK/keyed/"
+  printf '#!/bin/sh\ntouch %s/tool-ran\nexit 1\n' "$WORK" | tee "$WORK/keyed/bun" >"$WORK/keyed/bunx"
+  chmod +x "$WORK/keyed/"*
+  answered env PATH="$WORK/keyed:$PATH" FAKE_CALLS="$WORK/calls" \
+    DOMICILE_WRITEBACK_TOKEN=token GITHUB_REPOSITORY=owner/repo \
+    "$@" bash .github/scripts/electron-surface-refresh.sh land "$WORK/handed"
+}
+answered() { # command
   local out
-  if out="$(cd "$WORK/repo" && env PATH="$WORK/bin:$PATH" FAKE_CALLS="$WORK/calls" OLD_EVENTS="$OLD_EVENTS" \
-              DOMICILE_WRITEBACK_TOKEN=token GITHUB_REPOSITORY=owner/repo \
-              "$@" bash .github/scripts/electron-surface-refresh.sh 2>&1)"; then
+  if out="$(cd "$WORK/repo" && "$@" 2>&1)"; then
     printf 'ok\n%s\n' "$out"
   else
     printf 'refused\n%s\n' "$out"
   fi
 }
-status() { printf '%s\n' "$1" | head -1; }
+status() { printf '%s\n' "$1" | grep -xE 'ok|refused' | tail -1; }
 pushed() { git -C "$WORK/remote" rev-parse -q --verify "refs/heads/$1" 2>/dev/null || echo missing; }
 
 NEW_GAPS='[
@@ -240,6 +261,35 @@ out="$(refresh FAKE_VERSIONS="45.3.4, 45.2.1" FAKE_GAPS='[
 expect "the refresh succeeds" ok "$(status "$out")"
 contains "saying there is nothing to land" "nothing to land" "$out"
 expect "and pushes nothing" missing "$(pushed electron-surface-refresh)"
+
+echo "== a patch that changes anything else is refused =="
+
+# A hand-over that makes one more change, `name`, a function below.
+handed_with() { # name
+  setup
+  refresh FAKE_VERSIONS="46.0.0, 45.2.1" FAKE_GAPS="$NEW_GAPS" DOMICILE_WRITEBACK_TOKEN= >/dev/null
+  git -C "$WORK/repo" checkout -q -f --detach "$MAIN_TIP"
+  git -C "$WORK/repo" apply "$WORK/handed/changes.patch"
+  (cd "$WORK/repo" && "$1" && git add -A && git diff --cached --binary HEAD) >"$WORK/changed.patch"
+  mv "$WORK/changed.patch" "$WORK/handed/changes.patch"
+  git -C "$WORK/repo" reset -q --hard
+}
+a_script_changed() { echo "touch $WORK/tool-ran" >>.github/scripts/electron-surface-refresh.sh; }
+a_workflow_added() { mkdir -p .github/workflows && echo "on: push" >.github/workflows/new.yml; }
+a_mode_changed() { chmod +x "$COVERAGE"; }
+a_file_removed() { rm "$EVENTS"; }
+a_link_to_another_file() { ln -sf /etc/passwd "$COVERAGE"; }
+a_version_that_is_none() { printf '// GENERATED\n// 46.0.0 @someone.\n' >"$SURFACE"; }
+for change in a_script_changed a_workflow_added a_mode_changed a_file_removed \
+  a_link_to_another_file a_version_that_is_none; do
+  handed_with "$change"
+  out="$(land)"
+  expect "$change" "refused missing 1" \
+    "$(status "$out") $(pushed electron-surface-refresh) $(grep -c "^::error::" <<<"$out")"
+done
+setup
+refresh FAKE_VERSIONS="46.0.0, 45.2.1" FAKE_GAPS="$NEW_GAPS" >/dev/null
+expect "and the job with the token ran no tool" no "$([ -e "$WORK/tool-ran" ] && echo yes || echo no)"
 
 [ "$FAILED" -eq 0 ] && echo "all ok"
 exit "$FAILED"

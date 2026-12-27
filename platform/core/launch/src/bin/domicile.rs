@@ -72,6 +72,7 @@ use domicile_launch::control_socket::{serve_one, take, Control, Lenders};
 use domicile_launch::debug_lending::{drive, Desk, Patience as ScriptPatience};
 use domicile_launch::desk_keys::desk_keys;
 use domicile_launch::dev::{dev_socket, going_back, loaded, loading};
+use domicile_launch::egl_vendor;
 use domicile_launch::electron_app::{app_icon, app_name, electron_app, journal_name};
 use domicile_launch::electron_host_run::{self, failure};
 use domicile_launch::electron_schemes::{self, schemes_switch, with_known};
@@ -122,9 +123,10 @@ use domicile_launch::shell_source::{shell_source, ShellSource, DEFAULT_SHELL};
 use domicile_launch::shims;
 use domicile_launch::software_compositing::{self, on_the_cpu};
 use domicile_launch::spawn::{
-    composite_on_the_cpu, compositor, engine, give_agents_full_control, let_the_config_come_later,
-    let_the_config_not_load, let_the_engine_open_links, let_the_engine_take_input,
-    send_frames_in_memory, the_engine_takes_input, Runtime,
+    composite_on_the_cpu, compositor, draw_alone_with_the_vendor, draw_with_the_vendor, engine,
+    give_agents_full_control, let_the_config_come_later, let_the_config_not_load,
+    let_the_engine_open_links, let_the_engine_take_input, send_frames_in_memory,
+    the_engine_takes_input, Runtime,
 };
 use domicile_launch::splash::{lay_out, tell, the_page_ends, Progress, ENDED};
 use domicile_launch::startup::{self, at_home, built_in, done, heading, row, up_line, Chosen};
@@ -2426,6 +2428,15 @@ fn desktop(
         software_compositing::vmwgfx_has_3d,
     )
     .map_err(|why| why.to_string())?;
+    let egl_vendor = match platform.as_str() {
+        "drm" if !on_the_cpu => egl_vendor::picked(
+            env(egl_vendor::VARIABLE).as_deref(),
+            env(egl_vendor::DIRS_VARIABLE).as_deref(),
+            Path::new("/sys/class/drm"),
+        )
+        .map_err(|why| format!("cannot list the graphics cards in /sys/class/drm: {why}"))?,
+        _ => None,
+    };
     let version = build(&binary);
     let version = version.as_deref();
 
@@ -2675,6 +2686,7 @@ fn desktop(
         places: &places,
         platform: &platform,
         on_the_cpu,
+        egl_vendor: egl_vendor.as_deref(),
         agents_full_control,
         policy: &policy,
         said: &said,
@@ -2757,6 +2769,9 @@ struct Desktop<'a> {
     /// Whether the engine composites on the CPU. See
     /// `domicile_launch::software_compositing`.
     on_the_cpu: bool,
+    /// The manifest of the EGL vendor the desktop draws with, when libglvnd
+    /// would pick the wrong one. See `domicile_launch::egl_vendor`.
+    egl_vendor: Option<&'a Path>,
     /// `--agents-full-control`: agents are let reach the whole desk without
     /// the dialog.
     agents_full_control: bool,
@@ -3114,6 +3129,9 @@ fn start_a_compositor(
     if desktop.on_the_cpu {
         send_frames_in_memory(&mut spawn);
     }
+    if let Some(vendor) = desktop.egl_vendor {
+        draw_alone_with_the_vendor(&mut spawn, vendor);
+    }
     if desktop.agents_full_control {
         give_agents_full_control(&mut spawn, &desktop.places.agents_full_control_ended);
     }
@@ -3266,6 +3284,9 @@ fn start_an_engine(desktop: &Desktop, running: &mut Running) -> Result<(), Down>
     );
     if desktop.on_the_cpu {
         composite_on_the_cpu(&mut spawn);
+    }
+    if let Some(vendor) = desktop.egl_vendor {
+        draw_with_the_vendor(&mut spawn, vendor);
     }
     if desktop.starts.without_flags() {
         spawn.args.push(WITHOUT_FLAGS.into());

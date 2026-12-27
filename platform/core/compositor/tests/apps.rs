@@ -187,6 +187,40 @@ fn a_startup_command_runs_on_this_compositor() {
     );
 }
 
+/// What an app started by a compositor with the EGL vendor `manifest` has in
+/// `__EGL_VENDOR_LIBRARY_FILENAMES`. See
+/// [`Compositor::started_with_an_egl_vendor`].
+fn an_apps_egl_vendor(manifest: &str, for_itself: bool) -> String {
+    let directory = tempfile::tempdir().expect("a directory to report into");
+    let reported = directory.path().join("egl-vendor");
+    let compositor = Compositor::started_with_an_egl_vendor(
+        &format!(
+            r#"{{
+  "output": {{ "displays": [{{ "name": "left", "size": [1920, 1080] }}] }},
+  "startup": {{
+    "commands": [["sh", "-c", "printf '%s' \"${{__EGL_VENDOR_LIBRARY_FILENAMES-unset}}\" > {0}.new && mv {0}.new {0}"]]
+  }}
+}}"#,
+            reported.display()
+        ),
+        manifest,
+        for_itself,
+    );
+    compositor.await_file(&reported)
+}
+
+/// An app for the NVIDIA card of a laptop whose desk draws with Mesa finds
+/// NVIDIA's EGL.
+#[test]
+fn an_app_does_not_get_the_egl_vendor_the_launcher_picked_for_the_desk() {
+    assert_eq!(an_apps_egl_vendor("/mesa.json", true), "unset");
+}
+
+#[test]
+fn an_app_gets_the_egl_vendor_the_user_set() {
+    assert_eq!(an_apps_egl_vendor("/users.json", false), "/users.json");
+}
+
 /// An empty spawn does not stop the compositor reading that chrome.
 ///
 /// `an_empty_command_spawns_nothing` unit-tests the refusal. This checks the

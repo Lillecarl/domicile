@@ -27,6 +27,18 @@
       }
     },
     "env": {
+      "__EGL_VENDOR_LIBRARY_DIRS": {
+        "files": {
+          "src/environment.rs": 1
+        },
+        "why": "Finds Mesa's EGL vendor where the user has libglvnd look, on a laptop with an NVIDIA card beside the one its monitors are on (egl_vendor.rs)."
+      },
+      "__EGL_VENDOR_LIBRARY_FILENAMES": {
+        "files": {
+          "src/environment.rs": 1
+        },
+        "why": "Whether the user picked the EGL vendor, which the desktop then keeps, on a laptop with two graphics cards (egl_vendor.rs)."
+      },
       "{}": {
         "files": {
           "src/electron_wrapper.rs": 2

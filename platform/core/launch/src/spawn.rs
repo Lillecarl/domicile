@@ -240,6 +240,14 @@ pub fn engine(
     }
 }
 
+/// Makes an [`engine`] draw with the EGL vendor whose manifest is `vendor`. See
+/// [`crate::egl_vendor`].
+pub fn draw_with_the_vendor(engine: &mut Spawn, vendor: &Path) {
+    engine
+        .env
+        .push((crate::egl_vendor::VARIABLE.to_string(), vendor.into()));
+}
+
 /// Makes an [`engine`] on drm composite on the CPU, for a card with no 3D.
 /// See [`crate::software_compositing`].
 pub fn composite_on_the_cpu(engine: &mut Spawn) {
@@ -265,6 +273,17 @@ pub fn let_the_config_not_load(compositor: &mut Spawn) {
 pub fn send_frames_in_memory(compositor: &mut Spawn) {
     compositor.args.push("--software-compositing".into());
     compositor.args.push("yes".into());
+}
+
+/// Makes a [`compositor`] draw with the EGL vendor whose manifest is `vendor`,
+/// and not hand it to the apps it starts, which may be for another card. See
+/// [`crate::egl_vendor`].
+pub fn draw_alone_with_the_vendor(compositor: &mut Spawn, vendor: &Path) {
+    compositor.args.push("--egl-vendor-for-itself".into());
+    compositor.args.push("yes".into());
+    compositor
+        .env
+        .push((crate::egl_vendor::VARIABLE.to_string(), vendor.into()));
 }
 
 /// Makes a [`compositor`] let every agent that asks reach the whole desk

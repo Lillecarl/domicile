@@ -757,6 +757,9 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     // Parse arguments before binding anything. Another program writes them, so
     // an error is a bug and should not be buried in the startup log.
     let arguments = arguments(std::env::args_os().skip(1))?;
+    if arguments.egl_vendor_for_itself {
+        crate::spawning::keep_the_egl_vendor_from_apps();
+    }
     // Before anything starts a process, which would inherit stdin.
     let kept_lock = match arguments.lock_on_stdin {
         true => Some(LockKeeper::on_stdin()?),

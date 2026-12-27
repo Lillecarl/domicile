@@ -5,6 +5,7 @@ use std::ffi::{OsStr, OsString};
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::thread;
 
@@ -19,6 +20,19 @@ use crate::grepped;
 use crate::launches::Launches;
 use crate::portals::CURRENT_DESKTOP;
 use crate::{app_scope, engine};
+
+/// Whether [`EGL_VENDOR`] is this process's own, as
+/// [`keep_the_egl_vendor_from_apps`] says.
+static EGL_VENDOR_FOR_ITSELF: AtomicBool = AtomicBool::new(false);
+
+/// The variable that names the EGL vendor to draw with.
+const EGL_VENDOR: &str = domicile_launch::egl_vendor::VARIABLE;
+
+/// Every process started from here on goes without [`EGL_VENDOR`]: the launcher
+/// picked it for the card the desk draws on, and an app may draw on another.
+pub fn keep_the_egl_vendor_from_apps() {
+    EGL_VENDOR_FOR_ITSELF.store(true, Ordering::Relaxed);
+}
 
 /// The compositor's `PATH`, which programs it starts by name are found on.
 pub fn the_path() -> Option<std::ffi::OsString> {
@@ -271,6 +285,11 @@ pub fn desktop_environment(wayland_display: &OsStr, library_path: Option<&OsStr>
         WAYLAND_PREFERENCE
             .iter()
             .map(|&(name, value)| (name, Some(value.into()))),
+    )
+    .chain(
+        EGL_VENDOR_FOR_ITSELF
+            .load(Ordering::Relaxed)
+            .then_some((EGL_VENDOR, None)),
     )
     .map(|(name, value)| (name.into(), value))
     .collect()

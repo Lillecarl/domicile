@@ -13,6 +13,7 @@
 pub mod agents;
 pub mod bus;
 
+use std::ffi::OsStr;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
@@ -88,23 +89,23 @@ impl Compositor {
         home: Option<&std::path::Path>,
         env: &[(&str, &str)],
     ) -> Compositor {
-        Compositor::started(Some(config), home, env, true, None, None, None)
+        Compositor::started(Some(config), home, env, true, None, None, &[])
     }
 
     /// The same, on a machine that declares no PAM service.
     pub fn started_where_pam_declares_nothing(config: &str) -> Compositor {
-        Compositor::started(Some(config), None, &[], false, None, None, None)
+        Compositor::started(Some(config), None, &[], false, None, None, &[])
     }
 
     /// The same, able to open only `open_files` files until it raises its own
     /// limit.
     pub fn started_with_open_files(config: &str, open_files: libc::rlim_t) -> Compositor {
-        Compositor::started(Some(config), None, &[], true, Some(open_files), None, None)
+        Compositor::started(Some(config), None, &[], true, Some(open_files), None, &[])
     }
 
     /// The same, started by a launcher that keeps the lock through a crash.
     pub fn started_by_a_launcher(config: &str, kept_lock: &mut KeptLock) -> Compositor {
-        Compositor::started(Some(config), None, &[], true, None, Some(kept_lock), None)
+        Compositor::started(Some(config), None, &[], true, None, Some(kept_lock), &[])
     }
 
     /// The same, on a machine that lost its PAM service.
@@ -112,13 +113,13 @@ impl Compositor {
         config: &str,
         kept_lock: &mut KeptLock,
     ) -> Compositor {
-        Compositor::started(Some(config), None, &[], false, None, Some(kept_lock), None)
+        Compositor::started(Some(config), None, &[], false, None, Some(kept_lock), &[])
     }
 
     /// The same, on a config that isn't there yet, as when Settings has yet to
     /// create it. [`Compositor::reconfigure`] creates it.
     pub fn started_before_its_config() -> Compositor {
-        Compositor::started(None, None, &[], true, None, None, None)
+        Compositor::started(None, None, &[], true, None, None, &[])
     }
 
     /// The same, started by a launcher that keeps the config through a crash.
@@ -130,7 +131,7 @@ impl Compositor {
             true,
             None,
             None,
-            Some((kept_config, "no")),
+            &keeping(kept_config, "no"),
         )
     }
 
@@ -144,7 +145,26 @@ impl Compositor {
             true,
             None,
             None,
-            Some((kept_config, "yes")),
+            &keeping(kept_config, "yes"),
+        )
+    }
+
+    /// The same, with the EGL vendor `manifest` in its environment, which the
+    /// launcher put there when `for_itself`.
+    pub fn started_with_an_egl_vendor(
+        config: &str,
+        manifest: &str,
+        for_itself: bool,
+    ) -> Compositor {
+        let for_itself = if for_itself { "yes" } else { "no" };
+        Compositor::started(
+            Some(config),
+            None,
+            &[("__EGL_VENDOR_LIBRARY_FILENAMES", manifest)],
+            true,
+            None,
+            None,
+            &["--egl-vendor-for-itself", for_itself].map(OsStr::new),
         )
     }
 
@@ -163,8 +183,7 @@ impl Compositor {
         declared: bool,
         open_files: Option<libc::rlim_t>,
         kept_lock: Option<&mut KeptLock>,
-        // With whether the config may not load.
-        kept_config: Option<(&std::path::Path, &str)>,
+        arguments: &[&OsStr],
     ) -> Compositor {
         let directory = tempfile::tempdir().expect("a runtime directory");
         let pam_confdir = directory.path().join("pam.d");
@@ -190,11 +209,8 @@ impl Compositor {
                 .args(["--lock-on-stdin", "yes"])
                 .stdin(kept_lock.lend().expect("the lock is lent"));
         }
-        if let Some((kept_config, may_not_load)) = kept_config {
-            command.arg("--kept-config").arg(kept_config);
-            command.args(["--config-may-not-load", may_not_load]);
-        }
         let child = command
+            .args(arguments)
             .arg("--chrome-socket")
             .arg(&chrome_socket)
             .arg("--session")
@@ -570,6 +586,17 @@ fn limiting_open_files(command: &mut Command, soft: libc::rlim_t) {
             }
         });
     }
+}
+
+/// The arguments that keep the config at `kept_config`, and say whether it
+/// `may_not_load`.
+fn keeping<'a>(kept_config: &'a std::path::Path, may_not_load: &'a str) -> [&'a OsStr; 4] {
+    [
+        OsStr::new("--kept-config"),
+        kept_config.as_os_str(),
+        OsStr::new("--config-may-not-load"),
+        OsStr::new(may_not_load),
+    ]
 }
 
 /// Copy a pipe into `said` on a background thread.

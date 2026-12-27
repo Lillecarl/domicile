@@ -65,6 +65,7 @@ pub mod debug_lending;
 pub mod desk_keys;
 pub mod desktop_entry;
 pub mod dev;
+pub mod egl_vendor;
 pub mod electron_app;
 pub mod electron_host_run;
 pub mod electron_schemes;

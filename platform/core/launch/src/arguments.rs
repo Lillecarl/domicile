@@ -44,6 +44,10 @@ pub struct Arguments {
     /// Whether the engine composites on the CPU, so windows go to it in
     /// shared memory. See [`crate::software_compositing`].
     pub software_compositing: bool,
+    /// Whether the EGL vendor in the environment is the launcher's pick for
+    /// this process, so the apps it starts don't get it. See
+    /// [`crate::egl_vendor`].
+    pub egl_vendor_for_itself: bool,
     /// Whether emulated input (EIS) goes to the engine, which hands it to
     /// the shell's window, instead of the seat. A desk the engine drives
     /// does; see [`crate::spawn::the_engine_takes_input`].
@@ -106,6 +110,7 @@ pub fn arguments(args: impl IntoIterator<Item = OsString>) -> Result<Arguments, 
     let mut expect_a_page = None;
     let mut scope_clients = None;
     let mut software_compositing = None;
+    let mut egl_vendor_for_itself = None;
     let mut engine_takes_input = None;
     let mut pam_confdir = None;
     let mut launches = None;
@@ -136,6 +141,7 @@ pub fn arguments(args: impl IntoIterator<Item = OsString>) -> Result<Arguments, 
             EXPECT_A_PAGE => &mut expect_a_page,
             SCOPE_CLIENTS => &mut scope_clients,
             SOFTWARE_COMPOSITING => &mut software_compositing,
+            EGL_VENDOR_FOR_ITSELF => &mut egl_vendor_for_itself,
             ENGINE_TAKES_INPUT => &mut engine_takes_input,
             PAM_CONFDIR => &mut pam_confdir,
             LAUNCHES => &mut launches,
@@ -188,6 +194,10 @@ pub fn arguments(args: impl IntoIterator<Item = OsString>) -> Result<Arguments, 
             Some(value) => yes_or_no(SOFTWARE_COMPOSITING, &value)?,
             None => false,
         },
+        egl_vendor_for_itself: match egl_vendor_for_itself {
+            Some(value) => yes_or_no(EGL_VENDOR_FOR_ITSELF, &value)?,
+            None => false,
+        },
         engine_takes_input: match engine_takes_input {
             Some(value) => yes_or_no(ENGINE_TAKES_INPUT, &value)?,
             None => false,
@@ -213,6 +223,7 @@ const ENGINE_SOCKET: &str = "--engine-socket";
 const EXPECT_A_PAGE: &str = "--expect-a-page";
 const SCOPE_CLIENTS: &str = "--scope-clients";
 const SOFTWARE_COMPOSITING: &str = "--software-compositing";
+const EGL_VENDOR_FOR_ITSELF: &str = "--egl-vendor-for-itself";
 const ENGINE_TAKES_INPUT: &str = "--engine-takes-input";
 const PAM_CONFDIR: &str = "--pam-confdir";
 const LAUNCHES: &str = "--launches";

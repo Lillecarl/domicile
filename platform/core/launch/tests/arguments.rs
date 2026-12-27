@@ -381,6 +381,25 @@ fn windows_are_dmabufs_unless_the_command_line_says_otherwise() {
     assert!(parsed.software_compositing);
 }
 
+/// An EGL vendor in the environment is the user's, for apps too, unless the
+/// launcher says it is the compositor's own.
+#[test]
+fn an_egl_vendor_is_for_apps_unless_the_command_line_says_otherwise() {
+    let parsed = parse(the_required_two()).expect("both are there");
+    assert!(!parsed.egl_vendor_for_itself);
+
+    let parsed = parse([
+        "--chrome-socket",
+        "/run/chrome.sock",
+        "--session",
+        "/run/session.json",
+        "--egl-vendor-for-itself",
+        "yes",
+    ])
+    .expect("a command line for the compositor's own EGL vendor parses");
+    assert!(parsed.egl_vendor_for_itself);
+}
+
 /// Emulated input goes to the seat unless the launcher says the engine
 /// takes it, as a headless desk's does.
 #[test]

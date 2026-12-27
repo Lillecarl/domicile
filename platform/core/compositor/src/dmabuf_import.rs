@@ -61,17 +61,21 @@ pub fn headless_renderer() -> Result<(GlesRenderer, DmabufImporter), ImportError
     unsafe { libloading::Library::new("libEGL.so.1") }?;
     let (display, node, main_device) = match EGLDevice::enumerate() {
         Ok(devices) => {
-            let device =
-                preferred_device(devices, EGLDevice::is_software).ok_or(ImportError::NoDevice)?;
-            let main_device = drm_node(&device);
-            let node = device
-                .render_device_path()
-                .or_else(|_| device.drm_device_path())
-                .ok();
-            tracing::debug!(device = ?node, main_device, "dmabuf import device");
-            // SAFETY: the device comes from EGL's own enumeration, and the
-            // display takes ownership of it.
-            (unsafe { EGLDisplay::new(device) }?, node, main_device)
+            open_preferred(devices, EGLDevice::is_software, |device| {
+                let main_device = drm_node(&device);
+                let node = device
+                    .render_device_path()
+                    .or_else(|_| device.drm_device_path())
+                    .ok();
+                // SAFETY: the device comes from EGL's own enumeration, and the
+                // display takes ownership of it.
+                let display = unsafe { EGLDisplay::new(device) }.inspect_err(|err| {
+                    tracing::warn!(device = ?node, %err, "EGL refused a device");
+                })?;
+                tracing::debug!(device = ?node, main_device, "dmabuf import device");
+                Ok::<_, ImportError>((display, node, main_device))
+            })
+            .ok_or(ImportError::NoDevice)??
         }
         // NVIDIA's EGL offers the GBM platform but not
         // `EGL_EXT_device_enumeration`.
@@ -269,19 +273,35 @@ fn advertisable(imported: impl IntoIterator<Item = Format>) -> FormatSet {
         .collect()
 }
 
-/// Picks the first hardware device, or else a software rasterizer.
+/// Opens the first hardware device that `open` takes, or a software rasterizer
+/// when there is no hardware. `None` when there is no device at all, and the
+/// last one's error when each was refused.
 ///
-/// The software fallback keeps the dmabuf path working, and testable, on
-/// machines without a GPU.
-fn preferred_device<D>(
+/// - Mesa lists every card, also one it has no driver for, such as a laptop's
+///   NVIDIA card ahead of its Intel one.
+/// - Software keeps the dmabuf path working, and testable, on machines without
+///   a GPU. It never stands in for hardware that was refused.
+fn open_preferred<D, T, E>(
     devices: impl Iterator<Item = D>,
     is_software: impl Fn(&D) -> bool,
-) -> Option<D> {
+    mut open: impl FnMut(D) -> Result<T, E>,
+) -> Option<Result<T, E>> {
     let (hardware, software): (Vec<D>, Vec<D>) = devices.partition(|device| !is_software(device));
-    hardware
-        .into_iter()
-        .next()
-        .or_else(|| software.into_iter().next())
+    let preferred = if hardware.is_empty() {
+        software
+    } else {
+        hardware
+    };
+    let mut last = None;
+    for device in preferred {
+        let opened = open(device);
+        let took = opened.is_ok();
+        last = Some(opened);
+        if took {
+            break;
+        }
+    }
+    last
 }
 
 #[cfg(test)]
@@ -302,8 +322,8 @@ mod tests {
     use smithay::backend::egl::{EGLDevice, EGLDisplay};
 
     use super::{
-        advertisable, gbm_or_surfaceless_display, keep_display_open, render_nodes, test_renderer,
-        DmabufImporter,
+        advertisable, gbm_or_surfaceless_display, keep_display_open, open_preferred, render_nodes,
+        test_renderer, DmabufImporter,
     };
     use crate::casting::test_memfd::{holds_on, named_memfd};
 
@@ -405,6 +425,39 @@ mod tests {
         ));
 
         assert_eq!(holds_on("domicile-destroyed-buffer"), 0);
+    }
+
+    /// What [`open_preferred`] opens of `devices`, each its name and whether
+    /// it is software, when EGL refuses `refused`.
+    fn opened(
+        devices: &[(&'static str, bool)],
+        refused: &[&str],
+    ) -> Option<Result<&'static str, &'static str>> {
+        open_preferred(
+            devices.iter().copied(),
+            |(_, software)| *software,
+            |(name, _)| match refused.contains(&name) {
+                true => Err(name),
+                false => Ok(name),
+            },
+        )
+    }
+
+    #[test]
+    fn a_refused_card_is_passed_over_for_the_next() {
+        let devices = [("llvmpipe", true), ("nvidia", false), ("intel", false)];
+        assert_eq!(opened(&devices, &["nvidia"]), Some(Ok("intel")));
+        assert_eq!(opened(&devices, &[]), Some(Ok("nvidia")));
+    }
+
+    #[test]
+    fn software_draws_only_where_there_is_no_card() {
+        assert_eq!(opened(&[("llvmpipe", true)], &[]), Some(Ok("llvmpipe")));
+        assert_eq!(
+            opened(&[("llvmpipe", true), ("intel", false)], &["intel"]),
+            Some(Err("intel"))
+        );
+        assert_eq!(opened(&[], &[]), None);
     }
 
     #[test]

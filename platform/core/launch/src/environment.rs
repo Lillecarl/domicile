@@ -36,6 +36,10 @@ pub fn process_env(name: &str) -> Option<String> {
         "LD_LIBRARY_PATH" => std::env::var("LD_LIBRARY_PATH"),
         "PATH" => std::env::var("PATH"),
         "RUST_LOG" => std::env::var("RUST_LOG"),
+        // egl_vendor::VARIABLE and DIRS_VARIABLE, which a test below holds to
+        // these names.
+        "__EGL_VENDOR_LIBRARY_DIRS" => std::env::var("__EGL_VENDOR_LIBRARY_DIRS"),
+        "__EGL_VENDOR_LIBRARY_FILENAMES" => std::env::var("__EGL_VENDOR_LIBRARY_FILENAMES"),
         other => return domicile_xdg::base_dirs::process_env(other),
     };
     value.ok()
@@ -52,6 +56,20 @@ mod tests {
             "DOMICILE_SOFTWARE_COMPOSITING"
         );
         let _ = process_env(crate::software_compositing::VARIABLE);
+    }
+
+    #[test]
+    fn reads_the_egl_vendor_variables_by_their_names() {
+        assert_eq!(
+            crate::egl_vendor::VARIABLE,
+            "__EGL_VENDOR_LIBRARY_FILENAMES"
+        );
+        assert_eq!(
+            crate::egl_vendor::DIRS_VARIABLE,
+            "__EGL_VENDOR_LIBRARY_DIRS"
+        );
+        let _ = process_env(crate::egl_vendor::VARIABLE);
+        let _ = process_env(crate::egl_vendor::DIRS_VARIABLE);
     }
 
     #[test]

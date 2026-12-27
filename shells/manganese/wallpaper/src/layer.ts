@@ -23,10 +23,11 @@ export enum Layer {
   Fallback = "fallback",
 }
 
-/** Each role's opacity, stacking and fade, set by `data-wallpaper`. */
+/** Each role's opacity and fade, set by `data-wallpaper`. */
 export const layerStyles = css({
-  // Stacking comes from the role because on wrap-around the incoming
-  // photograph is the earlier element.
+  // No `z-index`: each photograph comes after the last in the document. One
+  // that changed with the role would have the engine draw the outgoing
+  // photograph again, and load it whole onto the graphics card for that.
   //
   // Only the current and fallback roles transition. Other role changes happen
   // under an opaque photograph, and a transition on them could draw over the
@@ -35,7 +36,6 @@ export const layerStyles = css({
   '&[data-wallpaper="current"]': {
     opacity: 1,
     transition: "opacity {durations.crossfade} {easings.in-out}",
-    zIndex: 1,
   },
   '&[data-wallpaper="fallback"]': {
     opacity: 1,

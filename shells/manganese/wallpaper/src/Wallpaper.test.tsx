@@ -472,6 +472,38 @@ describe("Wallpaper", () => {
     ).toBeNull();
   });
 
+  it("stacks each photograph over the last by document order alone", () => {
+    // A `z-index` that changed with the role would have the engine draw the
+    // outgoing photograph again, for which it loads the whole photograph onto
+    // the graphics card again.
+    jest.useFakeTimers();
+    const { container } = render(
+      <Wallpaper files={NO_FILES} order={inOrder} theme="dark" />,
+      {
+        wrapper: OnOneScreen,
+      },
+    );
+    loadPhotos(container);
+
+    act(() => {
+      jest.advanceTimersByTime(DWELL_MS);
+    });
+
+    const images = [...rotation(container, "dark").querySelectorAll("img")];
+    expect(images.map((image) => image.dataset.wallpaper)).toEqual([
+      "waiting",
+      "previous",
+      "current",
+      "waiting",
+    ]);
+    for (const image of images) {
+      expect(image.className).not.toContain(
+        css({ '&[data-wallpaper="current"]': { zIndex: 1 } }),
+      );
+    }
+    jest.useRealTimers();
+  });
+
   it("holds the next photograph until the theme wipe is over", () => {
     // A crossfade under the wipe would show through the new theme's frame.
     jest.useFakeTimers();

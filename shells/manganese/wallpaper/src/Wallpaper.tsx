@@ -467,9 +467,6 @@ const shownOn = (
 
 const sheetStyles = css({
   inset: 0,
-  // Scopes the layers' `z-index` here. Otherwise the current layer would
-  // stack in the page's context, over the chrome and level with floats.
-  isolation: "isolate",
   pointerEvents: "none",
   // The viewport is sized to the whole desktop, so the screens' page-space
   // regions land on their monitors.

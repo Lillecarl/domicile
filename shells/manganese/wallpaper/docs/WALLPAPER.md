@@ -23,8 +23,9 @@ A photograph behind the whole desktop, changing every minute. Source:
   The next one mounts a full minute early, so it has loaded before its turn.
   The hidden theme mounts only its photo on screen.
 - **Crossfade**: the incoming photo fades in over the outgoing one, which
-  stays opaque underneath, so the background never shows through. `isolation: isolate` keeps their `z-index` from stacking over the
-  chrome.
+  stays opaque underneath, so the background never shows through. Document
+  order stacks them: a `z-index` that changed with the role would have the
+  engine load the outgoing photo onto the graphics card again.
 - **Photos**: `runManganese`'s `wallpapers` option sets each theme's list:
   web addresses, image files and folders of images (see the user guide's
   [Appearance](/docs/use/APPEARANCE.md#choose-the-photos)). `useWallpapers`

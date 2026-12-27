@@ -51,7 +51,7 @@ const MOST_UNSIGNED: usize = 100;
 /// The most bytes a client's redirects take together.
 const MOST_REDIRECT_BYTES: usize = 8 * 1024;
 /// The longest name a client may give itself.
-const MOST_NAME_CHARS: usize = 40;
+pub(crate) const MOST_NAME_CHARS: usize = 40;
 /// The longest host name DNS allows.
 const MOST_HOST_BYTES: usize = 253;
 
@@ -764,7 +764,7 @@ fn parsed(bytes: Option<Vec<u8>>) -> io::Result<Saved> {
 
 /// Whether `character` can break a line or change the order of the text
 /// around it, so the dialog would read as something else.
-fn reorders(character: char) -> bool {
+pub(crate) fn reorders(character: char) -> bool {
     character.is_control()
         || matches!(
             character,

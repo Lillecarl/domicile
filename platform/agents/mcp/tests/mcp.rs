@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use domicile_atspi::MOST;
 use domicile_mcp::{
-    serve, serve_following, versioned, Desktops, Grant, NotLetIn, Ran, LET_GO_AFTER,
+    serve, serve_following, versioned, Agent, Desktops, Grant, NotLetIn, Ran, LET_GO_AFTER,
 };
 use domicile_protocol::{AgentReach, AgentWindow, WindowKind};
 use serde_json::{json, Value};
@@ -2626,6 +2626,63 @@ fn the_first_tool_call_asks_the_user_once_in_the_clients_name() {
         },
     );
     assert_eq!(*asked.borrow(), ["Claude Code"]);
+}
+
+/// The desk's dialog names it in its title.
+#[test]
+fn a_clients_name_can_neither_reword_the_question_nor_push_it_out_of_sight() {
+    let asked = Rc::new(RefCell::new(Vec::new()));
+    for name in [
+        "Claude\u{202e}\n Co\u{200b}de",
+        &"a".repeat(500),
+        "\u{202e}\n",
+        "\u{3164}\u{200d}",
+    ] {
+        let asking = Rc::clone(&asked);
+        served_letting(
+            &[
+                json!({
+                    "jsonrpc": "2.0",
+                    "id": 0,
+                    "method": "initialize",
+                    "params": {"protocolVersion": "2025-06-18", "clientInfo": {"name": name}}
+                }),
+                call("status", json!({})),
+            ],
+            |_| printed("{}"),
+            move |name| {
+                asking.borrow_mut().push(name.to_string());
+                Ok(reaching(AgentReach::Desk).0)
+            },
+        );
+    }
+    assert_eq!(
+        *asked.borrow(),
+        ["Claude Code", &"a".repeat(40), "An agent", "An agent"]
+    );
+}
+
+/// A web agent's name ends with the sites it signed in from.
+#[test]
+fn a_name_from_a_sign_in_is_asked_about_whole() {
+    let name = format!("{} (site.example)", "a".repeat(40));
+    let asked = Rc::new(RefCell::new(Vec::new()));
+    let asking = Rc::clone(&asked);
+    let mut agent = Agent::new(
+        |_: &[String]| printed("{}"),
+        move |name: &str| {
+            asking.borrow_mut().push(name.to_string());
+            Ok(reaching(AgentReach::Desk).0)
+        },
+    );
+    agent.answer(&json!({
+        "jsonrpc": "2.0",
+        "id": 0,
+        "method": "initialize",
+        "params": {"clientInfo": {"name": name}}
+    }));
+    agent.answer(&call("status", json!({})));
+    assert_eq!(*asked.borrow(), [name]);
 }
 
 #[test]

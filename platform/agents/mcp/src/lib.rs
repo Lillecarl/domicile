@@ -36,6 +36,7 @@ pub use oauth::{sign_out, signed_in, Answer, Asks, Said, SignedIn, ASK_MS, SIGNE
 pub use said::{say_through, Say};
 
 use domicile_protocol::{named_window, AgentReach, DeskShot, WindowKind};
+use oauth::{reorders, MOST_NAME_CHARS};
 use serde_json::{json, Map, Value};
 
 /// The protocol versions this server speaks, newest first.
@@ -228,10 +229,17 @@ impl<'a> Agent<'a> {
         }
     }
 
-    /// The reply to one line of JSON-RPC, which may not parse.
+    /// The reply to one line of JSON-RPC, which may not parse. Its client names
+    /// itself, where a web agent's name comes from its sign-in.
     pub fn answer_line(&mut self, line: &str) -> Option<Value> {
         match serde_json::from_str::<Value>(line) {
-            Ok(message) => self.answer(&message),
+            Ok(mut message) => {
+                if message["method"] == "initialize" && message["params"].is_object() {
+                    let name = presentable(&named(&message["params"]));
+                    message["params"]["clientInfo"] = json!({"name": name});
+                }
+                self.answer(&message)
+            }
             Err(why) => Some(error(&Value::Null, PARSE_ERROR, &why.to_string())),
         }
     }
@@ -458,6 +466,43 @@ fn named(params: &Value) -> String {
         .map(str::trim)
         .find(|name| !name.is_empty())
         .map_or_else(|| UNNAMED.to_string(), str::to_string)
+}
+
+/// `name`, which a client gives itself, as the desk's dialog can name it in
+/// its title: with nothing that breaks, reorders or hides text, and no longer
+/// than a name. [`UNNAMED`] when no letter or digit is left.
+fn presentable(name: &str) -> String {
+    let shown = name
+        .chars()
+        .filter(|at| !reorders(*at) && !is_invisible(*at))
+        .collect::<String>();
+    let cut = shown
+        .trim()
+        .chars()
+        .take(MOST_NAME_CHARS)
+        .collect::<String>();
+    if cut.chars().any(char::is_alphanumeric) {
+        cut
+    } else {
+        UNNAMED.to_string()
+    }
+}
+
+/// Whether `character` draws nothing. Not the joiners, which some scripts and
+/// emoji need.
+fn is_invisible(character: char) -> bool {
+    matches!(
+        character,
+        '\u{ad}'
+            | '\u{115f}'
+            | '\u{1160}'
+            | '\u{200b}'
+            | '\u{2060}'
+            | '\u{2800}'
+            | '\u{3164}'
+            | '\u{feff}'
+            | '\u{e0000}'..='\u{e007f}'
+    )
 }
 
 fn result(id: &Value, result: Value) -> Value {

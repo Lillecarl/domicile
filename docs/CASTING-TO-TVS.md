@@ -151,7 +151,9 @@ bar item ──casting(host).start(target, Extend | Pick)──▶ backend (engi
 - **API** (`com.domicile_desktop.Miracast1` at `/com/domicile_desktop/Miracast`): `Sinks()`
   and `SinksChanged`; `Cast(id)`, which returns a cast id at once, then
   `Started(cast)` once the TV plays or `Ended(cast, reason)`; `Stop(cast)`;
-  `Casts()`, each cast that has not ended.
+  `Casts()`, each cast that has not ended. Only the desktop's own process may
+  call `Cast`, so a TV is always one picked in the shell: another program's
+  cast would show a share picker that can't name the TV.
 - **Discovery and links:** NetworkManager's `WifiP2P` D-Bus API for Wi-Fi
   Direct, connecting with the source's WFD IEs; Avahi browsing
   `_display._tcp` for MICE, which is told `SOURCE_READY` over TCP 7250.

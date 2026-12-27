@@ -14,6 +14,8 @@ serde.workspace = true
 zbus.workspace = true
 
 [dev-dependencies]
+# The private bus `tests/service.rs` runs.
+tempfile.workspace = true
 test-noise = { path = "../../../tools/testing/client/noise" }
 zbus = { workspace = true, features = ["p2p"] }
 

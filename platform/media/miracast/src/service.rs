@@ -6,6 +6,8 @@
 //!   again.
 //! - `Cast(id) -> s`: starts a cast, returning its id at once. `Started(cast)`
 //!   follows once the TV plays, or `Ended(cast, reason)` if it never does.
+//!   Only the desktop may ask, for its shell: a cast's share picker can't
+//!   always say where the picture goes, so the TV is picked in the shell.
 //! - `Casts() -> a(sss)`: each cast that has not ended, by its id and its TV's
 //!   id and name, for a shell that reloaded.
 //! - `Stop(cast)`: ends it; `Ended(cast, "")` follows.
@@ -16,6 +18,9 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 
+use zbus::fdo::DBusProxy;
+use zbus::message::Header;
+use zbus::names::BusName;
 use zbus::Connection;
 
 use crate::cast::{self, Buses, Tv};
@@ -25,6 +30,10 @@ use crate::p2p::Peer;
 pub const NAME: &str = "com.domicile_desktop.Miracast";
 pub const PATH: &str = "/com/domicile_desktop/Miracast";
 pub const INTERFACE: &str = "com.domicile_desktop.Miracast1";
+
+/// The name the running desktop's portal backend owns, from the process its
+/// shell's calls come from.
+const DESKTOP: &str = "org.freedesktop.impl.portal.desktop.domicile";
 
 /// What the finders saw, and the casts running.
 #[derive(Default)]
@@ -94,6 +103,20 @@ impl State {
     }
 }
 
+/// Whether `asker` is the desktop, or why the bus did not say. The desktop's
+/// connections are one process's.
+async fn is_the_desktop(connection: &Connection, asker: BusName<'_>) -> zbus::fdo::Result<bool> {
+    let bus = DBusProxy::new(connection).await?;
+    let desktop = match bus
+        .get_connection_unix_process_id(DESKTOP.try_into()?)
+        .await
+    {
+        Err(zbus::fdo::Error::NameHasNoOwner(_)) => return Ok(false),
+        desktop => desktop?,
+    };
+    Ok(bus.get_connection_unix_process_id(asker).await? == desktop)
+}
+
 /// Says the TVs changed.
 fn sinks_changed(connection: &Connection) {
     let _ =
@@ -132,11 +155,21 @@ impl Miracast {
             .unwrap_or_default()
     }
 
-    fn cast(
+    async fn cast(
         &self,
+        #[zbus(header)] header: Header<'_>,
         #[zbus(connection)] connection: &zbus::Connection,
         id: String,
     ) -> zbus::fdo::Result<String> {
+        let from_the_desktop = match header.sender() {
+            Some(sender) => is_the_desktop(connection, sender.into()).await?,
+            None => false,
+        };
+        if !from_the_desktop {
+            return Err(zbus::fdo::Error::AccessDenied(
+                "only the desktop's shell starts a cast".into(),
+            ));
+        }
         static NEXT: AtomicU32 = AtomicU32::new(0);
         let cast = format!("cast-{}", NEXT.fetch_add(1, Ordering::Relaxed));
         let stop = Arc::new(AtomicBool::new(false));

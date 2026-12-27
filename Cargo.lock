@@ -841,6 +841,7 @@ version = "0.0.0"
 dependencies = [
  "libc",
  "serde",
+ "tempfile",
  "test-noise",
  "thiserror",
  "zbus",

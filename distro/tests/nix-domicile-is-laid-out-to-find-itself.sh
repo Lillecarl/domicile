@@ -47,6 +47,14 @@ again="$(nix-store --query --references "$out" | grep -e '-domicile-binaries-' |
   grep -rlF "$again" "$out" >&2
   exit 1
 }
+# A cast and a recording need about twenty GStreamer plugins. nixpkgs' packages
+# of them all bring 180 MiB that nothing here uses.
+whole="$(nix-store --query --requisites "$out" | grep -e '-gst-plugins-\(good\|bad\|ugly\)-' || true)"
+[ -z "$whole" ] || {
+  echo "$out installs all of the plugins in:" >&2
+  echo "$whole" >&2
+  exit 1
+}
 # `electron-host` runs `main.ts` from the workspace beside it.
 [ -x "$out/libexec/domicile/electron-host" ] &&
   [ -f "$out/libexec/domicile/workspace/platform/app-runtimes/electron/src/main.ts" ] || {

@@ -2,6 +2,9 @@
 //! ScreenCast portal's PipeWire stream and the speakers' monitor, encoded to
 //! H.264 and AAC, muxed to MPEG-TS, and sent over RTP.
 //!
+//! The Nix package has only the plugins named here:
+//! `distro/nix/gstreamer-plugins.nix` lists them.
+//!
 //! The pipeline runs as `gst-launch-1.0`, so a broken plugin ends that
 //! process and not the service.
 

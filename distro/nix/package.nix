@@ -9,6 +9,8 @@
 let
   rev = self.rev or self.dirtyRev;
 
+  gstreamerPlugins = import ./gstreamer-plugins.nix { inherit pkgs; };
+
   # Loads graphics libraries as the compositor and the engine do, with this
   # flake's glibc. The NixOS module runs it on the system's driver.
   graphicsProbe = pkgs.writeCBin "domicile-graphics-probe"
@@ -88,15 +90,11 @@ pkgs.stdenv.mkDerivation {
     # (`platform/media/miracast/src/stream.rs`).
     wrapProgram "$out/bin/domicile-miracast" \
       --suffix PATH : "${pkgs.lib.makeBinPath [ pkgs.gst_all_1.gstreamer ]}" \
-      --set-default GST_PLUGIN_SYSTEM_PATH_1_0 "${pkgs.lib.makeSearchPathOutput "lib" "lib/gstreamer-1.0" (with pkgs.gst_all_1; [
-        gstreamer gst-plugins-base gst-plugins-good gst-plugins-bad gst-plugins-ugly gst-libav pkgs.pipewire
-      ])}"
+      --set-default GST_PLUGIN_SYSTEM_PATH_1_0 "${pkgs.gst_all_1.gstreamer.out}/lib/gstreamer-1.0:${gstreamerPlugins}/lib/gstreamer-1.0"
     # The plugins the recorder's pipeline names: `pipewiresrc`, VA-API and
     # VP8, Opus and WebM.
     wrapProgram "$out/bin/domicile-recorder" \
-      --prefix GST_PLUGIN_SYSTEM_PATH_1_0 : "${pkgs.lib.makeSearchPath "lib/gstreamer-1.0" (with pkgs; [
-        gst_all_1.gstreamer.out gst_all_1.gst-plugins-base gst_all_1.gst-plugins-good gst_all_1.gst-plugins-bad pipewire
-      ])}"
+      --prefix GST_PLUGIN_SYSTEM_PATH_1_0 : "${pkgs.gst_all_1.gstreamer.out}/lib/gstreamer-1.0:${gstreamerPlugins}/lib/gstreamer-1.0"
     runHook postInstall
   '';
 

@@ -131,8 +131,10 @@ export const floatAskedFor = (
 };
 
 /**
- * A box of exactly `width` by `height` in the middle of `screen`, for a
- * dialog at the size its client drew. Its corner stays on the screen.
+ * A box of `width` by `height` in the middle of `screen`, for a dialog at the
+ * size its client drew, or shorter on a side longer than the screen, so its
+ * buttons are {@link inReach}. {@link limitedTo} grows it back if the
+ * client can't draw that small.
  */
 export const floatCenteredFor = (
   root: LayoutNode,
@@ -140,16 +142,20 @@ export const floatCenteredFor = (
   width: number,
   height: number,
   bare: boolean,
-): Float => ({
-  bare,
-  depth: focusChainOf(root).length,
-  height,
-  root,
-  scratchpad: false,
-  width,
-  x: Math.max(0, Math.round((screen.width - width) / 2)),
-  y: Math.max(0, Math.round((screen.height - height) / 2)),
-});
+): Float => {
+  const across = inReach(width, screen.width, SMALLEST.width);
+  const down = inReach(height, screen.height, SMALLEST.height);
+  return {
+    bare,
+    depth: focusChainOf(root).length,
+    height: down,
+    root,
+    scratchpad: false,
+    width: across,
+    x: Math.max(0, Math.round((screen.width - across) / 2)),
+    y: Math.max(0, Math.round((screen.height - down) / 2)),
+  };
+};
 
 /**
  * Whether the box draws no title bar: it opened {@link Float.bare} and still
@@ -351,6 +357,13 @@ export const rectOf = ({ height, width, x, y }: Float): Rect => ({
  */
 const fitted = (size: number, room: number, smallest: number): number =>
   Math.max(smallest, Math.min(size, room - 2 * ORIGIN));
+
+/**
+ * One axis of {@link floatCenteredFor}: `size`, or {@link fitted} if it is
+ * longer than `room`. `room` is 0 until the screens are listed.
+ */
+const inReach = (size: number, room: number, smallest: number): number =>
+  room > 0 && size > room ? fitted(size, room, smallest) : size;
 
 /** Where a box starts along one axis, and how far it goes. */
 type Span = { size: number; start: number };

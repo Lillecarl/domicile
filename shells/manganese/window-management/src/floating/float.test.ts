@@ -99,10 +99,22 @@ describe("floatCenteredFor", () => {
     });
   });
 
-  it("keeps its corner on a screen too small for it", () => {
+  it("shrinks to fit a screen too small for it", () => {
+    // Such as an app's Save dialog, whose buttons are at its bottom right.
     expect(
       floatCenteredFor(LayoutNode.Window("w1"), SCREEN, 2000, 1101, false),
-    ).toMatchObject({ height: 1101, width: 2000, x: 0, y: 0 });
+    ).toMatchObject({
+      height: SCREEN.height - 96,
+      width: SCREEN.width - 96,
+      x: 48,
+      y: 48,
+    });
+  });
+
+  it("keeps a side the screen has room for", () => {
+    expect(
+      floatCenteredFor(LayoutNode.Window("w1"), SCREEN, 1900, 1101, false),
+    ).toMatchObject({ height: SCREEN.height - 96, width: 1900, x: 10, y: 48 });
   });
 });
 

@@ -29,6 +29,10 @@ export const Keymap = ({ hideDefault, keymaps, onSelect }: Props) => {
   const listed = useSharedWatch(keymaps);
   const [open, setOpen] = useState(false);
   if (listed === undefined || !shows(listed, hideDefault)) {
+    // Hidden with its list open, it would come back open.
+    if (open) {
+      setOpen(false);
+    }
     return undefined;
   } else {
     const label = `Keymap: ${listed.active}`;

@@ -107,6 +107,19 @@ describe("Keymap", () => {
     expect(screen.getByRole("button", { name: "Keymap: us" })).toBeVisible();
   });
 
+  // Switched with a shortcut while the list is open.
+  it("does not open its list again by itself after it hid", async () => {
+    const held = heldKeymaps();
+    shown(held, true);
+    held.report({ ...DVP_AND_US, active: "us" });
+    await userEvent.click(screen.getByRole("button", { name: "Keymap: us" }));
+
+    held.report({ ...DVP_AND_US, active: "dvp" });
+    held.report({ ...DVP_AND_US, active: "us" });
+
+    expect(screen.queryByRole("radiogroup")).not.toBeInTheDocument();
+  });
+
   it("lists every keymap with xkb's name for it, the active one picked", async () => {
     const held = heldKeymaps();
     shown(held);

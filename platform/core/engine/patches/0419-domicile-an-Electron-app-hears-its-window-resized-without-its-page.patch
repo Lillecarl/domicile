@@ -1,0 +1,65 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 00:00:00 +0000
+Subject: [PATCH] domicile: an Electron app hears its window resized without
+ its page
+
+An Electron window's size reached its app only through its page's view.
+Claude desktop ends its window's own page, which its chat view covers, a
+minute after it loads. From then on the app never heard a resize, and its
+chat kept the size the window had.
+
+The desk page tells the browser a frame's size with the frame's surface,
+and sends neither once the frame has no renderer. A <webview> now sends the
+size alone then, by its own pipe (WebViewGuest.ResizedWithoutRenderer), and
+ElectronPage tells the app.
+
+guard-electron-views.sh covers it.
+---
+ third_party/blink/renderer/core/frame/remote_frame.cc | 19 ++++++++++++++++++-
+ 1 file changed, 18 insertions(+), 1 deletion(-)
+
+diff --git a/third_party/blink/renderer/core/frame/remote_frame.cc b/third_party/blink/renderer/core/frame/remote_frame.cc
+index f432ef0..b25e3a0 100644
+--- a/third_party/blink/renderer/core/frame/remote_frame.cc
++++ b/third_party/blink/renderer/core/frame/remote_frame.cc
+@@ -86,6 +86,7 @@
+ #include "ui/base/mojom/window_open_disposition.mojom-blink.h"
+ #include "ui/gfx/geometry/rect_conversions.h"
+ #include "ui/gfx/geometry/rect_f.h"
++#include "ui/gfx/geometry/size_conversions.h"
+ 
+ namespace blink {
+ 
+@@ -1031,6 +1032,8 @@ void RemoteFrame::ChildProcessGone() {
+   // reports why (`renderProcessGone`). A reload sets a new surface.
+   if (IsA<HTMLWebViewElement>(DeprecatedLocalOwner())) {
+     SetCcLayer(nullptr, /*is_surface_layer=*/false);
++    // A size sent as the renderer went away reached no view. Send it again.
++    SynchronizeVisualProperties();
+   }
+ }
+ 
+@@ -1076,7 +1079,21 @@ void RemoteFrame::ApplyReplicatedPermissionsPolicyHeader() {
+ bool RemoteFrame::SynchronizeVisualProperties(
+     bool propagate,
+     ChildFrameCompositingHelper::AllowPaintHolding allow_paint_holding) {
+-  if (!GetFrameSinkId().is_valid() || remote_process_gone_)
++  // Domicile: the browser hears a frame's size with the surface sent below, and
++  // there is none without a renderer to draw it. The <webview> tells it the
++  // size instead, in the DIPs CrossProcessFrameConnector would work out, as an
++  // Electron app hears its window resized after its page's process is gone.
++  const bool has_renderer =
++      GetFrameSinkId().is_valid() && !remote_process_gone_;
++  auto* web_view = DynamicTo<HTMLWebViewElement>(DeprecatedLocalOwner());
++  if (web_view && !has_renderer &&
++      !pending_visual_properties_.local_frame_size.IsEmpty()) {
++    web_view->ResizedWithoutRenderer(gfx::ScaleToRoundedSize(
++        pending_visual_properties_.local_frame_size,
++        1.f / pending_visual_properties_.screen_infos.current()
++                  .device_scale_factor));
++  }
++  if (!has_renderer)
+     return false;
+ 
+ 

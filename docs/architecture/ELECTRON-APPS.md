@@ -221,7 +221,8 @@ names it to apps in `DOMICILE_ELECTRON_SOCK`.
     put views in tabs or a split instead (user's decision, 2026-11-14).
   - The engine tells the app each page's size, its windows' and its views',
     with `resized {window, width, height}`, for `getContentBounds()`,
-    `getBounds()` and the `resize` event.
+    `getBounds()` and the `resize` event. A page whose process has ended
+    still has its size told, from its `<webview>`'s box.
   - A view outlives the window that held it until the app closes it, as an
     Electron app's do.
   - In the host, `win.contentView.addChildView(view, index?)`,

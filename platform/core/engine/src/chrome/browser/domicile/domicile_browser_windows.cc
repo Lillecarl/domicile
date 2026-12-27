@@ -247,8 +247,11 @@ void GiveToTheApp(WebViewGuest& guest, ElectronWindowPage page) {
   ElectronPage::Attach(guest.contents(), page.preload, page.context_isolation,
                        page.arguments, page.node, std::move(page.calls),
                        std::move(page.session), page.web_security);
+  ElectronPage& electron_page =
+      *ElectronPage::FromWebContents(&guest.contents());
   // Its navigations and beforeunloads are the app's to decide on.
-  ElectronPage::FromWebContents(&guest.contents())->DecideFor(guest);
+  electron_page.DecideFor(guest);
+  electron_page.HearSizesFrom(guest);
 }
 
 constexpr char kWindowsUserDataKey[] = "domicile_browser_windows";

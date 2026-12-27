@@ -4583,6 +4583,12 @@ void WebViewGuest::SetUnseen(bool unseen) {
   UnseenChanged().Run(*guest_contents_, unseen);
 }
 
+void WebViewGuest::ResizedWithoutRenderer(const gfx::Size& size) {
+  if (size_hearing_) {
+    size_hearing_.Run(size);
+  }
+}
+
 void WebViewGuest::DecideWindowsWith(WindowOpening opening) {
   window_opening_ = std::move(opening);
 }
@@ -4601,6 +4607,10 @@ void WebViewGuest::DecideNavigationsWith(NavigationDeciding deciding) {
 
 void WebViewGuest::DecideUnloadsWith(UnloadDeciding deciding) {
   unload_deciding_ = std::move(deciding);
+}
+
+void WebViewGuest::HearSizesWith(SizeHearing hearing) {
+  size_hearing_ = std::move(hearing);
 }
 
 void WebViewGuest::ReportToApp(base::WeakPtr<AppPage> page) {

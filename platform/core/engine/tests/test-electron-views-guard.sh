@@ -57,22 +57,26 @@ says() { # $1 MEASURED, $2 what the sentence must contain
   esac
 }
 
-# MEASURED is "<ready> <window> <placed> <moved>".
+# MEASURED is "<ready> <window> <placed> <moved> <gone>".
 echo "the claim — an app's views are listed where it places them"
-expect "every size heard is the pass" "pass" "$(verdict "1 1 1 1")"
-expect "no hello is a failure" "fail" "$(verdict "0 0 0 0")"
+expect "every size heard is the pass" "pass" "$(verdict "1 1 1 1 1")"
+expect "no hello is a failure" "fail" "$(verdict "0 0 0 0 0")"
 expect "and points at the socket's guard" "yes" \
-  "$(says "0 0 0 0" "guard-electron-socket.sh")"
+  "$(says "0 0 0 0 0" "guard-electron-socket.sh")"
 expect "a window whose size never came is a failure" "fail" \
-  "$(verdict "1 0 0 0")"
+  "$(verdict "1 0 0 0 0")"
 expect "and names where the size is told" "yes" \
-  "$(says "1 0 0 0" "the app never heard its window's size")"
+  "$(says "1 0 0 0 0" "the app never heard its window's size")"
 expect "a view never sized where it was placed is a failure" "fail" \
-  "$(verdict "1 1 0 0")"
-expect "and names the listing" "yes" "$(says "1 1 0 0" "DeskWindows::List")"
+  "$(verdict "1 1 0 0 0")"
+expect "and names the listing" "yes" "$(says "1 1 0 0 0" "DeskWindows::List")"
 expect "a view that kept its first size is a failure" "fail" \
-  "$(verdict "1 1 1 0")"
-expect "and names SetViews" "yes" "$(says "1 1 1 0" "SetViews")"
+  "$(verdict "1 1 1 0 0")"
+expect "and names SetViews" "yes" "$(says "1 1 1 0 0" "SetViews")"
+expect "a window that kept its size once its page was gone is a failure" \
+  "fail" "$(verdict "1 1 1 1 0")"
+expect "and names what tells the size" "yes" \
+  "$(says "1 1 1 1 0" "ResizedWithoutRenderer")"
 expect "an empty measurement is a failure" "fail" "$(verdict "")"
 
 [ "$FAILED" -eq 0 ] && echo "all ok"

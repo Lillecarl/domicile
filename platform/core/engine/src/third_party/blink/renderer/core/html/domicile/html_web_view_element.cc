@@ -424,6 +424,12 @@ void HTMLWebViewElement::SendUnseen() {
   }
 }
 
+void HTMLWebViewElement::ResizedWithoutRenderer(const gfx::Size& size) {
+  if (guest_.is_bound()) {
+    guest_->ResizedWithoutRenderer(size);
+  }
+}
+
 String HTMLWebViewElement::BrowserWindow() const {
   return getAttribute(AtomicString(kWindowAttr));
 }

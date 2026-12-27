@@ -831,6 +831,11 @@ interface WebViewGuest {
   // Sent as the guest is asked for and on each change.
   SetUnseen(bool unseen);
 
+  // The element's box is `size`, in DIPs, and no renderer draws the page in
+  // it: the page's process is gone, or not up yet. The browser hears a drawn
+  // page's size from content. Sent as the box changes; it may repeat a size.
+  ResizedWithoutRenderer(gfx.mojom.Size size);
+
   // Runs `action` for context menu `menu`.
   // - An id older than the newest menu is a race and is dropped.
   // - An unknown id, or an action the menu does not offer (e.g. a link action

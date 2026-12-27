@@ -173,6 +173,9 @@ class ElectronPage final : public content::WebContentsObserver,
   // Has `guest`, whose page this is, ask the app before the page navigates
   // itself or redirects, and when its `beforeunload` asks to stay.
   void DecideFor(WebViewGuest& guest);
+  // Has `guest`, whose page this is, tell the app the size of the page's box
+  // while the page has no renderer, and so no view to have a size.
+  void HearSizesFrom(WebViewGuest& guest);
   // webContents.undo and the rest of the Edit menu, at EditedFrame's
   // selection whether or not the page has focus.
   void Edit(ElectronEditCommand command);
@@ -330,6 +333,11 @@ class ElectronPage final : public content::WebContentsObserver,
   // Sends the page's view size to the app if it changed. `heard` names what
   // said so, for the log.
   void ReportSize(std::string_view heard);
+  // The page's box is `size`, as its <webview> says while the page has no
+  // renderer. A page with a view has that view's size.
+  void ResizedWithoutRenderer(const gfx::Size& size);
+  // Tells the app `size` if it changed.
+  void SendSize(const gfx::Size& size);
   // Sends the page's state to the app if it changed.
   void ReportState();
 

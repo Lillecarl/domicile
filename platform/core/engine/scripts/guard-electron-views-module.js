@@ -6,6 +6,8 @@
 //   GUARD shell-loaded                    this module ran
 //   GUARD drawn id=…                      a window or view was drawn
 //   GUARD view id=… parent=… x y w h      a view was placed where its app asks
+//   GUARD narrowed id=…                   a window whose page has no process
+//                                         was made 640x480
 
 export const HostShell = (_root, desktop) => {
   const say = (what) => {
@@ -15,6 +17,7 @@ export const HostShell = (_root, desktop) => {
   document.body.style.margin = "0";
   const drawn = new Map();
   const placed = new Map();
+  const narrowed = new Set();
 
   const draw = (id) => {
     const view = document.createElement("webview");
@@ -23,6 +26,16 @@ export const HostShell = (_root, desktop) => {
     view.setAttribute("window", id);
     document.body.append(view);
     drawn.set(id, view);
+    // The shell resizes a window whatever its page does.
+    view.addEventListener("domicile-render-process-change", () => {
+      if (view.renderProcessGone !== "" && !narrowed.has(id)) {
+        narrowed.add(id);
+        view.style.inset = "0 auto auto 0";
+        view.style.inlineSize = "640px";
+        view.style.blockSize = "480px";
+        say(`narrowed id=${id}`);
+      }
+    });
     say(`drawn id=${id}`);
     return view;
   };
@@ -31,9 +44,11 @@ export const HostShell = (_root, desktop) => {
     for (const window of desktop.browserWindows ?? []) {
       const view = drawn.get(window.id) ?? draw(window.id);
       if (window.parent === null) {
-        view.style.inset = "0";
-        view.style.inlineSize = "100%";
-        view.style.blockSize = "100%";
+        if (!narrowed.has(window.id)) {
+          view.style.inset = "0";
+          view.style.inlineSize = "100%";
+          view.style.blockSize = "100%";
+        }
       } else {
         // Its window fills the page, so the window's top left is the page's.
         view.style.insetInlineStart = `${window.x}px`;

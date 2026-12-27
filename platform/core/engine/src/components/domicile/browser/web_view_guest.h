@@ -876,6 +876,12 @@ class WebViewGuest : public mojom::WebViewGuest,
       base::OnceCallback<void(bool unload)> answered)>;
   void DecideUnloadsWith(UnloadDeciding deciding);
 
+  // Runs with the size of the page's box, in DIPs, as it changes while the
+  // page has no renderer. See mojom::WebViewGuest.ResizedWithoutRenderer. An
+  // Electron window's, whose app hears its size whatever its page does.
+  using SizeHearing = base::RepeatingCallback<void(const gfx::Size& size)>;
+  void HearSizesWith(SizeHearing hearing);
+
   // An address and title a page's restored history holds.
   struct HistoryEntry {
     GURL url;
@@ -950,6 +956,7 @@ class WebViewGuest : public mojom::WebViewGuest,
   void Navigate(const GURL& url) override;
   void Focused() override;
   void SetUnseen(bool unseen) override;
+  void ResizedWithoutRenderer(const gfx::Size& size) override;
 
   // History controls for the address bar. The element's own `History` belongs
   // to the swapped-out placeholder frame, so these act on the guest's
@@ -1903,6 +1910,8 @@ class WebViewGuest : public mojom::WebViewGuest,
   // See DecideNavigationsWith and DecideUnloadsWith.
   NavigationDeciding navigation_deciding_;
   UnloadDeciding unload_deciding_;
+  // See HearSizesWith; null for a browser's page.
+  SizeHearing size_hearing_;
   // Whether the dialog open in `dialogs_` asks UnloadDeciding rather than the
   // shell, which then hears no DialogWithdrawn for it.
   bool dialog_asks_app_ = false;

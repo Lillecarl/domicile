@@ -11,12 +11,15 @@
 # 127.0.0.1, and a shell of its own (guard-electron-views-module.js) that
 # draws each window full page and each view where its app asks. A python
 # client plays `electron-host`: it opens a window and a view, places the view
-# at 300x200, then moves it to 400x100. It asserts:
+# at 300x200, then moves it to 400x100. Last it ends the window's own page's
+# process, as Claude desktop does, and the shell makes the window 640x480. It
+# asserts:
 #
 #   ready    the socket took the hello
 #   window   the app heard its window's page sized, as the shell drew it
 #   placed   the app heard its view's page sized 300x200, where it placed it
 #   moved    and then 400x100, after it placed it again
+#   gone     the app heard its window resized to 640x480 with its page gone
 #
 # No control run: the view has no size until the app places it, and its
 # second size is the first's control.
@@ -189,7 +192,7 @@ try:
     connection.connect(path)
 except OSError as failure:
     print("no socket: %s" % failure, flush=True)
-    print("measured: 0 0 0 0", flush=True)
+    print("measured: 0 0 0 0 0", flush=True)
     sys.exit(0)
 reader = connection.makefile("r", encoding="utf-8")
 
@@ -204,26 +207,30 @@ place(300, 200)
 placed = sized(2, 300, 200)
 place(400, 100)
 moved = sized(2, 400, 100)
+send({"type": "page_call", "window": 1, "call": 1,
+      "method": "crash_renderer"})
+gone = sized(1, 640, 480)
 
-print("measured: %d %d %d %d" % (
-    ready is not None and ready["type"] == "ready", window, placed, moved),
-    flush=True)
+print("measured: %d %d %d %d %d" % (
+    ready is not None and ready["type"] == "ready", window, placed, moved,
+    gone), flush=True)
 server.shutdown()
 PY
 
 MEASURED="$(sed -n 's/^measured: //p' "$APP_LOG")"
 echo
 echo "measured: $MEASURED"
-echo "  (ready window placed moved)"
+echo "  (ready window placed moved gone)"
 
 # Which end to blame. `platform/core/engine/tests/test-electron-views-guard.sh`
-# runs this block directly. MEASURED is "<ready> <window> <placed> <moved>".
+# runs this block directly. MEASURED is
+# "<ready> <window> <placed> <moved> <gone>".
 FAILURE=""
 PASSED=""
 case "$MEASURED" in
-"1 1 1 1")
+"1 1 1 1 1")
   PASSED="the app's view was listed under its window where the app placed \\
-it, and the app heard each page's size"
+it, and the app heard each page's size, and its window's without its page"
   ;;
 "0 "*)
   FAILURE="the Electron socket did not take the app's hello -- \\
@@ -238,9 +245,14 @@ the app its page's size when it is resized (see what it heard, below)"
 DeskWindows::List must list a view under the window that holds it, with \\
 the app's bounds, after SetViews"
   ;;
-"1 1 1 0")
+"1 1 1 0 "*)
   FAILURE="THE VIEW KEPT ITS FIRST SIZE AFTER THE APP PLACED IT AGAIN: \\
 SetViews must relist the view with its new bounds"
+  ;;
+"1 1 1 1 0")
+  FAILURE="THE APP NEVER HEARD ITS WINDOW RESIZED ONCE ITS PAGE WAS GONE: a \\
+<webview> must send its size while its page has no renderer \\
+(WebViewGuest.ResizedWithoutRenderer), and ElectronPage must tell the app"
   ;;
 *)
   FAILURE="there is no measurement here this guard can place ($MEASURED)"
@@ -254,7 +266,7 @@ fi
 
 annotate_from "guard-electron-views: $FAILURE" "$ENGINE_LOG"
 echo "what the Electron pages heard of their size:" >&2
-grep -F "an Electron page heard" "$ENGINE_LOG" >&2 || echo "  nothing" >&2
+grep -E "an Electron page (heard|without)|GUARD narrowed" "$ENGINE_LOG" >&2 || echo "  nothing" >&2
 echo "what the engine died of, if it did:" >&2
 grep -n -A45 -E "FATAL|Check failed|Received signal" "$ENGINE_LOG" | head -150 >&2
 echo "the app heard:" >&2

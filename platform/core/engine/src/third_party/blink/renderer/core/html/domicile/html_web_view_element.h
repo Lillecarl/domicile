@@ -22,6 +22,7 @@
 #include "third_party/blink/renderer/platform/weborigin/kurl.h"
 #include "third_party/blink/renderer/platform/wtf/text/wtf_string.h"
 #include "third_party/blink/renderer/platform/wtf/vector.h"
+#include "ui/gfx/geometry/size.h"
 
 namespace blink {
 
@@ -171,6 +172,10 @@ class CORE_EXPORT HTMLWebViewElement final
   // Whether the page is frozen. See RemoteFrameView::VisibilityChanged.
   bool frozen() const { return frozen_; }
   void setFrozen(bool frozen);
+
+  // Tells the guest its box is `size`, in DIPs, while it has no renderer. From
+  // RemoteFrame::SynchronizeVisualProperties.
+  void ResizedWithoutRenderer(const gfx::Size& size);
 
   // Why the page's renderer went away, or empty while it runs, and its exit
   // code. See RenderProcessChanged in

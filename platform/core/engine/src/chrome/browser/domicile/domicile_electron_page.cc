@@ -448,6 +448,11 @@ void ElectronPage::DecideFor(WebViewGuest& guest) {
                                               weak_factory_.GetWeakPtr()));
 }
 
+void ElectronPage::HearSizesFrom(WebViewGuest& guest) {
+  guest.HearSizesWith(base::BindRepeating(&ElectronPage::ResizedWithoutRenderer,
+                                          weak_factory_.GetWeakPtr()));
+}
+
 void ElectronPage::AskToNavigate(
     content::NavigationHandle& navigation,
     bool redirect,
@@ -789,7 +794,22 @@ void ElectronPage::ReportSize(std::string_view heard) {
   LOG(INFO) << "domicile: an Electron page heard " << heard << ", at "
             << (view ? size.ToString() : std::string("no view"));
   // A view the app hasn't placed has no size yet: nothing to tell.
-  if (view != nullptr && !size.IsEmpty() && size != size_) {
+  if (view != nullptr) {
+    SendSize(size);
+  }
+}
+
+void ElectronPage::ResizedWithoutRenderer(const gfx::Size& size) {
+  // The view's size can be newer: it comes over another pipe.
+  if (web_contents()->GetRenderWidgetHostView() == nullptr && size != size_) {
+    LOG(INFO) << "domicile: an Electron page without a renderer is at "
+              << size.ToString();
+    SendSize(size);
+  }
+}
+
+void ElectronPage::SendSize(const gfx::Size& size) {
+  if (!size.IsEmpty() && size != size_) {
     size_ = size;
     calls_.resized.Run(size.width(), size.height());
   }

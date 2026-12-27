@@ -1,0 +1,107 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Connor Prussin <connor@prussin.net>
+Date: Sun, 27 Dec 2026 00:00:00 +0000
+Subject: [PATCH] domicile: an Electron app's workers load its own schemes
+
+A worker of an Electron app's page could load nothing from the schemes the app
+handles, its own script included, and a file: page's worker read files from
+disk, past the app. As in Electron, both now come from the app.
+
+- The browser says whose storage a worker's script is fetched for
+  (DomicileWillFetchWorkerScript): the method that adds its loaders is
+  given only the profile.
+
+Verified: not built. guard-electron-protocol.sh asserts it at the next engine
+build.
+---
+ chrome/browser/chrome_content_browser_client.cc    |    8 ++++++++
+ chrome/browser/chrome_content_browser_client.h     |    3 +++
+ .../browser/worker_host/worker_script_fetcher.cc   |    3 +++
+ content/public/browser/content_browser_client.cc   |    4 ++++
+ content/public/browser/content_browser_client.h    |    8 ++++++++
+ 5 files changed, 26 insertions(+)
+
+diff --git a/chrome/browser/chrome_content_browser_client.cc b/chrome/browser/chrome_content_browser_client.cc
+index 8a22399..c15272d 100644
+--- a/chrome/browser/chrome_content_browser_client.cc
++++ b/chrome/browser/chrome_content_browser_client.cc
+@@ -6861,6 +6861,14 @@ base::FilePath DomicileShellRoot() {
+ 
+ }  // namespace
+ 
++void ChromeContentBrowserClient::DomicileWillFetchWorkerScript(
++    content::StoragePartition& storage,
++    NonNetworkURLLoaderFactoryMap* factories) {
++  // Domicile's engine fork. An Electron app's workers load its own schemes from
++  // the app. See chrome/browser/domicile/domicile_electron_loader.h.
++  domicile::AddElectronWorkerLoaderFactories(storage, factories);
++}
++
+ bool ChromeContentBrowserClient::MayGuestLoadUnsafeScheme(
+     content::WebContents* guest,
+     const GURL& url) {
+diff --git a/chrome/browser/chrome_content_browser_client.h b/chrome/browser/chrome_content_browser_client.h
+index 63e930d..2a02d73 100644
+--- a/chrome/browser/chrome_content_browser_client.h
++++ b/chrome/browser/chrome_content_browser_client.h
+@@ -720,6 +720,9 @@ class ChromeContentBrowserClient : public content::ContentBrowserClient {
+   CreateURLLoaderThrottlesForKeepAlive(
+       content::BrowserContext* browser_context,
+       content::FrameTreeNodeId frame_tree_node_id) override;
++  void DomicileWillFetchWorkerScript(
++      content::StoragePartition& storage,
++      NonNetworkURLLoaderFactoryMap* factories) override;
+   bool MayGuestLoadUnsafeScheme(content::WebContents* guest,
+                                  const GURL& url) override;
+   bool IsCrossOriginIsolatedByEmbedder(content::BrowserContext* browser_context,
+diff --git a/content/browser/worker_host/worker_script_fetcher.cc b/content/browser/worker_host/worker_script_fetcher.cc
+index a306eb1..b9bd358 100644
+--- a/content/browser/worker_host/worker_script_fetcher.cc
++++ b/content/browser/worker_host/worker_script_fetcher.cc
+@@ -704,6 +704,9 @@ WorkerScriptFetcher::CreateFactoryBundle(
+               storage_partition->browser_context(),
+               request_initiator_storage_key.origin(), request_destination,
+               &non_network_factories);
++      // Domicile's engine fork.
++      GetContentClient()->browser()->DomicileWillFetchWorkerScript(
++          *storage_partition, &non_network_factories);
+       break;
+     case LoaderType::kSubResource:
+       GetContentClient()
+diff --git a/content/public/browser/content_browser_client.cc b/content/public/browser/content_browser_client.cc
+index e17d5e4..40fb451 100644
+--- a/content/public/browser/content_browser_client.cc
++++ b/content/public/browser/content_browser_client.cc
+@@ -1818,6 +1818,10 @@ bool ContentBrowserClient::IsFileSystemURLNavigationAllowed(
+   return false;
+ }
+ 
++void ContentBrowserClient::DomicileWillFetchWorkerScript(
++    StoragePartition& storage,
++    NonNetworkURLLoaderFactoryMap* factories) {}
++
+ bool ContentBrowserClient::MayGuestLoadUnsafeScheme(WebContents* guest,
+                                                     const GURL& url) {
+   return false;
+diff --git a/content/public/browser/content_browser_client.h b/content/public/browser/content_browser_client.h
+index 382e654..dee6e0e 100644
+--- a/content/public/browser/content_browser_client.h
++++ b/content/public/browser/content_browser_client.h
+@@ -3084,6 +3084,14 @@ class CONTENT_EXPORT ContentBrowserClient {
+       content::BrowserContext* browser_context,
+       const GURL& url);
+ 
++  // Domicile's engine fork. The browser is about to fetch a worker's script for
++  // `storage`, and `factories` load what the network does not. The methods above
++  // that fill them for a worker are not told whose it is. By default, does
++  // nothing.
++  virtual void DomicileWillFetchWorkerScript(
++      StoragePartition& storage,
++      NonNetworkURLLoaderFactoryMap* factories);
++
+   // Domicile's engine fork. Whether `guest`, a guest's page, may navigate to
+   // `url`, whose scheme is not web-safe. Guests otherwise load web-safe
+   // schemes only (see NavigationControllerImpl). By default, false.
+-- 
+2.51.0
+

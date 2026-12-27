@@ -1675,9 +1675,11 @@ TEST_F(ElectronAppTest, ASessionHandlesWhatTheAppHandlesThere) {
   EXPECT_TRUE(own.Handles("file"));
   EXPECT_FALSE(own.Handles("app"));
   EXPECT_FALSE(own.Handles("http"));
+  EXPECT_TRUE(own.HandlesProtocols());
   EXPECT_EQ(own.LocalSchemes(/*reads_files=*/true),
             std::vector<std::string>{"file"});
   EXPECT_FALSE(other.Handles("https"));
+  EXPECT_FALSE(other.HandlesProtocols());
   EXPECT_TRUE(other.LocalSchemes(/*reads_files=*/true).empty());
 }
 
@@ -1880,6 +1882,42 @@ TEST_F(ElectronAppTest, ASessionListensForTheEventsTheAppNames) {
              R"("events":["headers_received"]})");
   EXPECT_FALSE(own.ListensFor(ElectronWebRequestEvent::kBeforeRequest));
   EXPECT_TRUE(own.ListensFor(ElectronWebRequestEvent::kHeadersReceived));
+}
+
+TEST_F(ElectronAppTest, ASessionIsFoundByItsStorage) {
+  Hello();
+  const auto in = [&](std::string_view session) {
+    return *ElectronSessionPartition(
+        {.name = "electron-claude", .persist = true}, session);
+  };
+  EXPECT_FALSE(app_->SessionIn(in("")));
+
+  app_->Take(kOpenOwn);
+  app_->Take(R"({"type":"web_request_listen","session":"persist:cowork",)"
+             R"("events":["before_request"]})");
+
+  EXPECT_EQ(app_->SessionIn(in("")).get(), desk_.sessions.at("10").get());
+  ASSERT_TRUE(app_->SessionIn(in("persist:cowork")));
+  EXPECT_EQ(app_->SessionIn(in("persist:cowork"))->name(), "persist:cowork");
+  // The same name in memory is another session, and one the app never named,
+  // or another app's, is none.
+  EXPECT_FALSE(app_->SessionIn(in("cowork")));
+  EXPECT_FALSE(app_->SessionIn({.name = "electron-other", .persist = true}));
+}
+
+TEST_F(ElectronAppTest, AWorkersLoadMeetsTheSessionThatHandlesSchemes) {
+  Hello();
+  app_->Take(kOpenOwn);
+  app_->Take(
+      R"({"type":"handle_protocol","session":"persist:cowork","scheme":"app"})");
+  const base::WeakPtr<ElectronSession> silent = desk_.sessions.at("10");
+  const base::WeakPtr<ElectronSession> handling =
+      app_->SessionIn(*ElectronSessionPartition(
+          {.name = "electron-claude", .persist = true}, "persist:cowork"));
+
+  EXPECT_EQ(ElectronSessionServing({silent, handling}).get(), handling.get());
+  EXPECT_EQ(ElectronSessionServing({silent}).get(), silent.get());
+  EXPECT_FALSE(ElectronSessionServing({}));
 }
 
 TEST_F(ElectronAppTest, AWaitingRequestIsAnsweredByTheApp) {

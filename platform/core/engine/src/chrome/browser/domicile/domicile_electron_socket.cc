@@ -20,10 +20,11 @@
 #include "base/containers/unique_ptr_adapters.h"
 #include "base/functional/bind.h"
 #include "base/json/json_reader.h"
-#include "base/strings/strcat.h"
 #include "base/logging.h"
+#include "base/memory/raw_ptr.h"
 #include "base/memory/weak_ptr.h"
 #include "base/no_destructor.h"
+#include "base/strings/strcat.h"
 #include "base/task/bind_post_task.h"
 #include "base/threading/sequence_bound.h"
 #include "base/time/time.h"
@@ -41,6 +42,7 @@
 #include "components/domicile/browser/electron_line_socket.h"
 #include "components/domicile/browser/electron_protocol.h"
 #include "components/domicile/browser/shell_window_wait.h"
+#include "components/domicile/browser/web_view_partition.h"
 #include "components/domicile/common/domicile_scheme.h"
 #include "components/domicile/common/electron_schemes.h"
 #include "components/embedder_support/user_agent_utils.h"
@@ -331,13 +333,26 @@ class AppOnUIThread : public content::GpuDataManagerObserver {
                                 base::Unretained(&app_)))) {
     CHECK_CURRENTLY_ON(content::BrowserThread::UI);
     content::GpuDataManager::GetInstance()->AddObserver(this);
+    Running().push_back(this);
   }
 
   ~AppOnUIThread() override {
+    std::erase(Running(), this);
     content::GpuDataManager::GetInstance()->RemoveObserver(this);
   }
 
+  // Every one there is, oldest first.
+  static std::vector<raw_ptr<AppOnUIThread>>& Running() {
+    static base::NoDestructor<std::vector<raw_ptr<AppOnUIThread>>> running;
+    return *running;
+  }
+
   void Take(const std::string& line) { app_.Take(line); }
+
+  base::WeakPtr<ElectronSession> SessionIn(
+      const WebViewPartition& partition) const {
+    return app_.SessionIn(partition);
+  }
 
   // content::GpuDataManagerObserver:
   void OnGpuInfoUpdate() override { app_.GpuInfoUpdated(); }
@@ -487,6 +502,18 @@ void StartElectronSocket() {
       base::BindRepeating(&LookForAShellToOwnWindows), kShellPatience,
       base::BindOnce(&ListenOnceAShellIsUp, command_line.GetSwitchValueASCII(
                                                 kDomicileElectronSocketSwitch)));
+}
+
+base::WeakPtr<ElectronSession> ElectronSessionIn(
+    const WebViewPartition& partition) {
+  CHECK_CURRENTLY_ON(content::BrowserThread::UI);
+  std::vector<base::WeakPtr<ElectronSession>> sessions;
+  for (const AppOnUIThread* app : AppOnUIThread::Running()) {
+    if (base::WeakPtr<ElectronSession> session = app->SessionIn(partition)) {
+      sessions.push_back(std::move(session));
+    }
+  }
+  return ElectronSessionServing(sessions);
 }
 
 }  // namespace domicile

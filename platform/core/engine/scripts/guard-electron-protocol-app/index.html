@@ -1,13 +1,25 @@
 <!doctype html>
 <title>served</title>
 <!-- Served by the guard's app for file:///guard-app/: data.js from the app
-     in pieces, api.js from the app in place of the network. It leaves an
-     endless answer once it starts. The title says everything at once, as the desk may report only its last. -->
+     in pieces, api.js from the app in place of the network, and a worker that
+     imports said.js. It leaves an endless answer once it starts. The
+     title says everything at once, as the desk may report only its last. -->
 <script src="data.js"></script>
 <script src="https://guard.test/api.js"></script>
 <script>
-  const done = (echo) => {
-    document.title = ["done", window.data, window.api, echo].join("|");
+  const worked = new Promise((resolve) => {
+    const worker = new Worker("worker.js", { type: "module" });
+    worker.onmessage = (event) => resolve(event.data);
+    worker.onerror = () => resolve("failed");
+  });
+  const done = async (echo) => {
+    document.title = [
+      "done",
+      window.data,
+      window.api,
+      echo,
+      await worked,
+    ].join("|");
   };
   const leave = new AbortController();
   fetch("https://guard.test/endless", { signal: leave.signal })

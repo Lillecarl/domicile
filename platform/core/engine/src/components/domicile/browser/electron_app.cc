@@ -1289,6 +1289,17 @@ ElectronSession& ElectronApp::SessionNamed(const std::string& name) {
   return *session;
 }
 
+base::WeakPtr<ElectronSession> ElectronApp::SessionIn(
+    const WebViewPartition& partition) const {
+  for (const auto& [name, session] : sessions_) {
+    // Sessions are made after the hello, each once its name was checked.
+    if (ElectronSessionPartition(hello_->partition, name) == partition) {
+      return session->GetWeakPtr();
+    }
+  }
+  return nullptr;
+}
+
 void ElectronApp::ListenForWebRequests(ElectronWebRequestListen listen) {
   // Checked as handle_protocol's session is.
   base::expected<WebViewPartition, std::string> partition =
@@ -1642,6 +1653,19 @@ std::optional<std::string> ElectronApp::IdOf(ElectronWindow number) {
   } else {
     return found->second.id;
   }
+}
+
+base::WeakPtr<ElectronSession> ElectronSessionServing(
+    const std::vector<base::WeakPtr<ElectronSession>>& sessions) {
+  const auto serving = std::ranges::find_if(
+      sessions, &ElectronSession::HandlesProtocols,
+      [](const base::WeakPtr<ElectronSession>& session) -> const auto& {
+        return *session;
+      });
+  if (serving != sessions.end()) {
+    return *serving;
+  }
+  return sessions.empty() ? nullptr : sessions.front();
 }
 
 }  // namespace domicile

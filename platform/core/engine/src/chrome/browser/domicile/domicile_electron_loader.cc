@@ -16,6 +16,7 @@
 #include "base/byte_size.h"
 #include "base/containers/span.h"
 #include "base/functional/bind.h"
+#include "base/functional/callback.h"
 #include "base/logging.h"
 #include "base/memory/self_deleting.h"
 #include "base/memory/weak_ptr.h"
@@ -25,14 +26,19 @@
 #include "base/strings/string_view_util.h"
 #include "base/strings/utf_string_conversions.h"
 #include "chrome/browser/domicile/domicile_electron_page.h"
+#include "chrome/browser/domicile/domicile_electron_socket.h"
+#include "chrome/browser/domicile/domicile_electron_storage.h"
 #include "chrome/browser/domicile/domicile_electron_web_request.h"
 #include "components/domicile/browser/electron_app.h"
 #include "components/domicile/browser/electron_protocol.h"
 #include "components/domicile/browser/waiting_bytes.h"
 #include "components/domicile/browser/web_view_guest.h"
+#include "components/domicile/browser/web_view_partition.h"
 #include "content/public/browser/file_url_loader.h"
 #include "content/public/browser/render_frame_host.h"
 #include "content/public/browser/render_process_host.h"
+#include "content/public/browser/storage_partition.h"
+#include "content/public/browser/storage_partition_config.h"
 #include "content/public/browser/web_contents.h"
 #include "mojo/public/cpp/bindings/receiver.h"
 #include "mojo/public/cpp/bindings/remote.h"
@@ -515,21 +521,31 @@ void ElectronURLLoader::Complete(int error) {
   delete this;
 }
 
-// The loaders of one session's page: the app's for the schemes the session
-// handles, and the network's, when it fronts the network, for the rest.
+// The session whose app answers a load, as it starts.
+using SessionNow = base::RepeatingCallback<base::WeakPtr<ElectronSession>()>;
+
+// `session`, a page's, which lasts as long as its page's app.
+SessionNow Always(base::WeakPtr<ElectronSession> session) {
+  return base::BindRepeating(
+      [](const base::WeakPtr<ElectronSession>& session) { return session; },
+      std::move(session));
+}
+
+// The loaders of one session's pages and workers: the app's for the schemes the
+// session handles, and the network's, when it fronts the network, for the rest.
 class ElectronURLLoaderFactory final
     : public network::SelfDeletingURLLoaderFactory {
  public:
   ElectronURLLoaderFactory(
       mojo::PendingReceiver<network::mojom::URLLoaderFactory> receiver,
-      base::WeakPtr<ElectronSession> session,
+      SessionNow session_now,
       mojo::PendingRemote<network::mojom::URLLoaderFactory> network,
       std::optional<std::string> window,
       ElectronFrame frame,
       bool main_frame,
       base::SelfDeletingPassKey key)
       : network::SelfDeletingURLLoaderFactory(std::move(receiver), key),
-        session_(std::move(session)),
+        session_now_(std::move(session_now)),
         window_(std::move(window)),
         frame_(frame),
         main_frame_(main_frame) {
@@ -548,13 +564,14 @@ class ElectronURLLoaderFactory final
       const net::MutableNetworkTrafficAnnotationTag& traffic_annotation)
       override {
     // Looked up per request: an app handles schemes while it runs.
-    if (session_ && session_->Handles(request.url.scheme())) {
-      ElectronURLLoader::Start(session_, request, std::move(loader),
+    const base::WeakPtr<ElectronSession> session = session_now_.Run();
+    if (session && session->Handles(request.url.scheme())) {
+      ElectronURLLoader::Start(session, request, std::move(loader),
                                std::move(client));
-    } else if (network_ && session_ && session_->ListensForWebRequests()) {
+    } else if (network_ && session && session->ListensForWebRequests()) {
       mojo::PendingRemote<network::mojom::URLLoaderFactory> network;
       network_->Clone(network.InitWithNewPipeAndPassReceiver());
-      StartElectronWebRequest(session_, window_, frame_, main_frame_,
+      StartElectronWebRequest(session, window_, frame_, main_frame_,
                               std::move(network), request_id, options, request,
                               std::move(loader), std::move(client),
                               traffic_annotation);
@@ -566,15 +583,15 @@ class ElectronURLLoaderFactory final
       // The app unhandled the scheme after this page started, or went.
       mojo::Remote<network::mojom::URLLoaderClient>(std::move(client))
           ->OnComplete(network::URLLoaderCompletionStatus(
-              session_ ? net::ERR_UNKNOWN_URL_SCHEME
-                       : net::ERR_CONNECTION_CLOSED));
+              session ? net::ERR_UNKNOWN_URL_SCHEME
+                      : net::ERR_CONNECTION_CLOSED));
     }
   }
 
  private:
   ~ElectronURLLoaderFactory() override = default;
 
-  const base::WeakPtr<ElectronSession> session_;
+  const SessionNow session_now_;
   mojo::Remote<network::mojom::URLLoaderFactory> network_;
   // The desk window whose page loads through this, and its frame that does,
   // for webRequest's listeners: only what fronts the network has them.
@@ -584,10 +601,10 @@ class ElectronURLLoaderFactory final
 };
 
 mojo::PendingRemote<network::mojom::URLLoaderFactory> MakeFactory(
-    base::WeakPtr<ElectronSession> session) {
+    SessionNow session_now) {
   mojo::PendingRemote<network::mojom::URLLoaderFactory> remote;
   base::MakeSelfDeleting<ElectronURLLoaderFactory>(
-      remote.InitWithNewPipeAndPassReceiver(), std::move(session),
+      remote.InitWithNewPipeAndPassReceiver(), std::move(session_now),
       mojo::PendingRemote<network::mojom::URLLoaderFactory>(), std::nullopt,
       ElectronFrame(), /*main_frame=*/false);
   return remote;
@@ -600,6 +617,24 @@ base::WeakPtr<ElectronSession> SessionOf(content::WebContents* contents) {
   return ElectronPage::SessionOf(*contents);
 }
 
+// The Electron partition whose storage `storage` is, if it is one's:
+// electron-host names an app's own "electron-" and the app, and its sessions'
+// are inside it.
+std::optional<WebViewPartition> ElectronPartitionOf(
+    content::StoragePartition& storage) {
+  const content::StoragePartitionConfig& config = storage.GetConfig();
+  WebViewPartition partition{.name = config.partition_name(),
+                             .persist = !config.in_memory()};
+  // Apps' storage is the shell's profile's: another profile may have a
+  // partition of the same name.
+  if (config.partition_domain() != kWebViewPartitionDomain ||
+      !partition.name.starts_with("electron-") ||
+      StorageOf(partition) != &storage) {
+    return std::nullopt;
+  }
+  return partition;
+}
+
 }  // namespace
 
 mojo::PendingRemote<network::mojom::URLLoaderFactory>
@@ -610,15 +645,27 @@ ElectronNavigationLoaderFactory(const std::string& scheme,
   if (!session || !session->Handles(scheme)) {
     return {};
   }
-  return MakeFactory(std::move(session));
+  return MakeFactory(Always(std::move(session)));
 }
 
 void AddElectronSubresourceLoaderFactories(
     int render_process_id,
     int render_frame_id,
     content::ContentBrowserClient::NonNetworkURLLoaderFactoryMap* factories) {
-  content::WebContents* contents = content::WebContents::FromRenderFrameHost(
-      content::RenderFrameHost::FromID(render_process_id, render_frame_id));
+  content::RenderFrameHost* frame =
+      content::RenderFrameHost::FromID(render_process_id, render_frame_id);
+  if (frame == nullptr) {
+    // A worker's.
+    content::RenderProcessHost* process =
+        content::RenderProcessHost::FromID(render_process_id);
+    if (process != nullptr) {
+      AddElectronWorkerLoaderFactories(*process->GetStoragePartition(),
+                                       factories);
+    }
+    return;
+  }
+  content::WebContents* contents =
+      content::WebContents::FromRenderFrameHost(frame);
   base::WeakPtr<ElectronSession> session = SessionOf(contents);
   if (!session) {
     return;
@@ -630,7 +677,31 @@ void AddElectronSubresourceLoaderFactories(
       !contents->GetOrCreateWebPreferences().web_security_enabled;
   for (const std::string& scheme : session->LocalSchemes(reads_files)) {
     // Replaces content's file: loader, which reads any file.
-    (*factories)[scheme] = MakeFactory(session);
+    (*factories)[scheme] = MakeFactory(Always(session));
+  }
+}
+
+void AddElectronWorkerLoaderFactories(
+    content::StoragePartition& storage,
+    content::ContentBrowserClient::NonNetworkURLLoaderFactoryMap* factories) {
+  const std::optional<WebViewPartition> partition =
+      ElectronPartitionOf(storage);
+  if (!partition) {
+    return;
+  }
+  // Content gives a file: loader only to a file: document's worker, and its
+  // own reads any file, so it goes whether or not the app has one.
+  const bool reads_files = factories->erase(url::kFileScheme) > 0;
+  // Found again for each request: a service worker may start before its app or
+  // outlive it.
+  const SessionNow session_now =
+      base::BindRepeating(&ElectronSessionIn, *partition);
+  const base::WeakPtr<ElectronSession> session = session_now.Run();
+  if (!session) {
+    return;
+  }
+  for (const std::string& scheme : session->LocalSchemes(reads_files)) {
+    (*factories)[scheme] = MakeFactory(session_now);
   }
 }
 
@@ -652,7 +723,7 @@ void ProxyElectronNetworkLoads(content::RenderFrameHost* frame,
       content::WebContents::FromRenderFrameHost(frame));
   auto [receiver, network] = builder.Append();
   base::MakeSelfDeleting<ElectronURLLoaderFactory>(
-      std::move(receiver), std::move(session), std::move(network),
+      std::move(receiver), Always(std::move(session)), std::move(network),
       guest ? std::optional(guest->window_id()) : std::nullopt,
       ElectronFrame{.process = frame->GetProcess()->GetDeprecatedID(),
                     .routing = frame->GetRoutingID()},

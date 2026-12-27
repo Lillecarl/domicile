@@ -94,6 +94,7 @@
     "content/browser/wake_lock",
     "content/browser/web_contents",
     "content/browser/webauth",
+    "content/browser/worker_host",
     "content/child",
     "content/common",
     "content/common/cursors",

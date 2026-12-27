@@ -22,6 +22,8 @@
 #                the network
 #   echoed       the page's fetch POST reached the app with its body, and the
 #                app's answer reached the page
+#   worked       the page's worker came from the app, and so did the module it
+#                imported
 #   canceled     the app heard that the page left an endless answer
 #                (protocol_canceled), and could still send a piece and end it
 #   refused      the control: a window in a session that does not handle file:
@@ -172,7 +174,8 @@ def answer(event):
         name = os.path.basename(url[len("file:///guard-app/"):]) or "index.html"
         try:
             with open(os.path.join(root, name), "rb") as page_file:
-                respond(number, page_file.read(), "text/html")
+                respond(number, page_file.read(), "text/javascript"
+                        if name.endswith(".js") else "text/html")
         except OSError:
             send({"type": "protocol_response", "request": number,
                   "error": "no file " + name})
@@ -229,7 +232,7 @@ try:
     connection.connect(path)
 except OSError as failure:
     print("no socket: %s" % failure, flush=True)
-    print("measured: 0 0 0 0 0 0 0", flush=True)
+    print("measured: 0 0 0 0 0 0 0 0", flush=True)
     sys.exit(0)
 reader = connection.makefile("r", encoding="utf-8")
 
@@ -248,16 +251,17 @@ send({"type": "open_window", "window": 2,
 refused = hear_until(lambda e: e.get("window") == 2 and
                      e.get("type") in ("window_refused", "window_opened"))
 
-# "done|<data.js's>|<api.js's>|<the echo>"
-words = (done or {}).get("title", "").split("|") + ["", "", ""]
+# "done|<data.js's>|<api.js's>|<the echo>|<the worker's said.js's>"
+words = (done or {}).get("title", "").split("|") + ["", "", "", ""]
 served = any(e.get("type") == "protocol_request" and
              e.get("url") == "file:///guard-app/index.html" for e in heard)
-print("measured: %d %d %d %d %d %d %d" % (
+print("measured: %d %d %d %d %d %d %d %d" % (
     ready is not None and ready["type"] == "ready",
     served and done is not None,
     words[1] == "streamed",
     words[2] == "intercepted",
     words[3] == "POST hi" and echoed_body == [b"hi"],
+    words[4] == "worked",
     left is not None and len(canceled) == 1 and
     not any(e.get("type") == "refused" for e in heard),
     refused is not None and refused["type"] == "window_refused"),
@@ -267,18 +271,18 @@ PY
 MEASURED="$(sed -n 's/^measured: //p' "$APP_LOG")"
 echo
 echo "measured: $MEASURED"
-echo "  (ready served streamed intercepted echoed canceled refused)"
+echo "  (ready served streamed intercepted echoed worked canceled refused)"
 
 # Which end to blame. `platform/core/engine/tests/test-electron-protocol-guard.sh`
 # runs this block directly. MEASURED is "<ready> <served> <streamed>
-# <intercepted> <echoed> <canceled> <refused>".
+# <intercepted> <echoed> <worked> <canceled> <refused>".
 FAILURE=""
 PASSED=""
 case "$MEASURED" in
-"1 1 1 1 1 1 1")
+"1 1 1 1 1 1 1 1")
   PASSED="an Electron window opened at a file: URL its app served, its \
 subresources came from the app whole and streamed, its https requests went \
-to the app with their bodies, an answer it left was canceled, and a session that does not handle file: \
+to the app with their bodies, its worker came from the app, an answer it left was canceled, and a session that does not handle file: \
 opened no file: window"
   ;;
 "0 "*)
@@ -310,11 +314,17 @@ the app's answer did not reach the page: ElectronURLLoader::ReadBody, or \
 the response's CORS headers -- the app's log has what it heard"
   ;;
 "1 1 1 1 1 0 "*)
+  FAILURE="THE PAGE'S WORKER DID NOT COME FROM THE APP: its own script \
+(DomicileWillFetchWorkerScript, patch 0427) or the said.js it imports went to \
+content's file: loader (AddElectronWorkerLoaderFactories) -- the app's log \
+has what it heard"
+  ;;
+"1 1 1 1 1 1 0 "*)
   FAILURE="the app did not hear that the page left an answer, so it would \
 stream on for nobody (~ElectronURLLoader), or what it had sent already was \
 refused, which ends an app (ElectronApp::CancelFetch must keep the request)"
   ;;
-"1 1 1 1 1 1 0")
+"1 1 1 1 1 1 1 0")
   FAILURE="A SESSION THAT DOES NOT HANDLE FILE: OPENED A FILE: WINDOW: \
 ElectronApp::Opens must refuse a scheme the window's session does not handle"
   ;;

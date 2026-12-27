@@ -639,7 +639,9 @@ the host with no part of the engine's own.
   most about 1 MiB ahead) and stops when the page leaves
   (`protocol_canceled`), ending the answer with `protocol_end` all the same.
   A page from a file reads the app's other files and any origin's answers,
-  and starts workers from them, as Electron lets it. A window with
+  and starts workers from them, as Electron lets it. A worker loads what its
+  page does: any worker the app's own schemes, and only a `file:` page's
+  worker files (patch 0427). A window with
   `webSecurity: false` (`open_window`'s `web_security`) does so from any
   address (patch 0399).
   A window opens a URL in a scheme its session handles; content keeps other
@@ -684,8 +686,8 @@ the host with no part of the engine's own.
 - **A streamed body** has no back-pressure: what the page has not read waits
   in the browser process, and past 1 GiB the load fails.
 - **Not yet:** a handler's redirect (the load fails loudly), a request body
-  that is a file, a stream or over 256 MB, and requests from an Electron
-  page's workers, which go to the network.
+  that is a file, a stream or over 256 MB, and a service worker in one of
+  the app's own schemes or a `file:` page.
 - **`session.webRequest`**: `web_request_listen` names the events a
   session has listeners for. Each of its pages' network requests then meets
   them in Electron's order. `onBeforeRequest` may cancel or redirect,

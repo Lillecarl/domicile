@@ -449,7 +449,7 @@
         "src/chrome/browser/domicile/domicile_debug_pipe.cc": 4,
         "src/chrome/browser/domicile/domicile_electron_certificates.cc": 7,
         "src/chrome/browser/domicile/domicile_electron_certificates.h": 1,
-        "src/chrome/browser/domicile/domicile_electron_loader.cc": 17,
+        "src/chrome/browser/domicile/domicile_electron_loader.cc": 19,
         "src/chrome/browser/domicile/domicile_electron_loader.h": 1,
         "src/chrome/browser/domicile/domicile_electron_network.cc": 21,
         "src/chrome/browser/domicile/domicile_electron_page.cc": 3,

@@ -40,9 +40,20 @@ ElectronNavigationLoaderFactory(const std::string& scheme,
 // content's, which reads any file: the app decides what file: serves, as
 // in Electron. Only a document of file: origin, or any in a page without
 // webSecurity, gets it.
+//
+// With no such frame, the loads are a worker's, of the session whose storage
+// the renderer process has.
 void AddElectronSubresourceLoaderFactories(
     int render_process_id,
     int render_frame_id,
+    content::ContentBrowserClient::NonNetworkURLLoaderFactoryMap* factories);
+
+// The same for a worker of the session whose storage `storage` is: for its own
+// script, which the browser loads, and for what it loads itself. As in
+// Electron, any worker loads the app's own schemes, and only a file:
+// document's loads file:.
+void AddElectronWorkerLoaderFactories(
+    content::StoragePartition& storage,
     content::ContentBrowserClient::NonNetworkURLLoaderFactoryMap* factories);
 
 // Puts the app in front of `frame`'s network loads: an http or https

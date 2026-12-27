@@ -225,6 +225,8 @@ class ElectronSession {
 
   // Whether the app handles `scheme`'s requests in this session.
   bool Handles(std::string_view scheme) const;
+  // Whether it handles any.
+  bool HandlesProtocols() const { return !schemes_.empty(); }
   // The schemes it handles that the network does not: file: and the app's
   // own, which a document needs a loader for before it asks. file: only for a
   // document that `reads_files`.
@@ -598,6 +600,11 @@ class ElectronApp {
   // hello.
   void GpuInfoUpdated();
 
+  // The app's session whose storage is `partition`: what its workers load
+  // through. Nothing when the app has none there.
+  base::WeakPtr<ElectronSession> SessionIn(
+      const WebViewPartition& partition) const;
+
  private:
   friend class ElectronSession;
 
@@ -865,6 +872,12 @@ class ElectronApp {
   ElectronSignInAsks sign_ins_;
   base::WeakPtrFactory<ElectronApp> weak_factory_{this};
 };
+
+// Which of `sessions`, one storage's in each of an app's connections, answers a
+// worker's load there: the first whose app handles schemes, so a connection that
+// doesn't never hides one that does, or else the first.
+base::WeakPtr<ElectronSession> ElectronSessionServing(
+    const std::vector<base::WeakPtr<ElectronSession>>& sessions);
 
 }  // namespace domicile
 

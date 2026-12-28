@@ -299,6 +299,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - Typing in a site's prompt replaces the text it starts with.
 - The time picker counts hours the way the site's field does, and no longer scrolls sideways.
 - Your password manager's own keys fill in the login of a Flatpak app too. [Passwords](PASSWORDS.md)
+- Bitwarden's menu still opens after it fills in an app's login.
 - A site's Open and Save pickers start in your home folder, not the one above it.
 - Fill in a login on sites that build their sign-in form from web components.
 - Filling in a login on a page that asks only for your password no longer types your username in the site's search box.

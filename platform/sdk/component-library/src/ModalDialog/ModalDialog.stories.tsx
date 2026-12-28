@@ -16,6 +16,7 @@ const meta = {
     closeButton: true,
     defaultOpen: false,
     disablePointerDismissal: false,
+    keepMounted: false,
     modal: true,
     placement: "center",
     size: "md",
@@ -40,6 +41,10 @@ const meta = {
     },
     footer: {
       table: { category: "Contents" },
+    },
+    keepMounted: {
+      control: "boolean",
+      table: { category: "Behavior" },
     },
     modal: {
       control: "boolean",
@@ -103,6 +108,7 @@ export const Settings: StoryObj<typeof ModalDialog> = {
         <Button variant="solid">Save</Button>
       </>
     ),
+    keepMounted: false,
     modal: true,
     placement: "center",
     size: "md",
@@ -126,6 +132,7 @@ export const NoTitle: StoryObj<typeof ModalDialog> = {
         <Button variant="solid">Confirm</Button>
       </>
     ),
+    keepMounted: false,
     modal: true,
     placement: "center",
     size: "md",
@@ -141,6 +148,7 @@ export const NoTitleOrFooter: StoryObj<typeof ModalDialog> = {
     closeButton: true,
     defaultOpen: false,
     disablePointerDismissal: false,
+    keepMounted: false,
     modal: true,
     placement: "center",
     size: "md",
@@ -155,6 +163,7 @@ export const NoFooter: StoryObj<typeof ModalDialog> = {
     closeButton: true,
     defaultOpen: false,
     disablePointerDismissal: false,
+    keepMounted: false,
     modal: true,
     placement: "center",
     size: "md",
@@ -174,6 +183,7 @@ export const Imperative: StoryObj<typeof ModalDialog> = {
     footer: (
       <ModalDialog.CloseButton variant="solid">Got it</ModalDialog.CloseButton>
     ),
+    keepMounted: false,
     modal: true,
     placement: "center",
     size: "md",
@@ -212,6 +222,7 @@ export const Palette: StoryObj<typeof ModalDialog> = {
     closeButton: false,
     defaultOpen: false,
     disablePointerDismissal: false,
+    keepMounted: false,
     modal: true,
     placement: "top",
     size: "xl",
@@ -246,6 +257,7 @@ export const Scrolling: StoryObj<typeof ModalDialog> = {
         <Button variant="solid">Accept</Button>
       </>
     ),
+    keepMounted: false,
     modal: true,
     placement: "center",
     size: "md",

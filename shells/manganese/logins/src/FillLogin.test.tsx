@@ -43,17 +43,23 @@ const show = (asking: Asking | undefined, fake = new FakeDesktop()) => {
     onLeftToUser: mock(),
     onLogin: mock(),
   };
-  render(
+  const fillLogin = (now: Asking | undefined) => (
     <FillLogin
-      asking={asking}
+      asking={now}
       domicile={fake.domicile}
       profile="Work"
       screen={SCREEN}
       {...calls}
-    />,
-    { wrapper: OnOneScreen },
+    />
   );
-  return calls;
+  const { rerender } = render(fillLogin(asking), { wrapper: OnOneScreen });
+  return {
+    ...calls,
+    /** Asks for `next` instead, or nothing. */
+    turnTo: (next: Asking | undefined) => {
+      rerender(fillLogin(next));
+    },
+  };
 };
 
 /** The view asked in, loaded, and each side of what it was asked. */
@@ -112,6 +118,57 @@ describe(FillLogin, () => {
     show(undefined);
 
     expect(document.querySelector("webview")).toBeNull();
+  });
+
+  it.each([
+    ["unseen", Asking.Quiet(ASKED, MANAGER)],
+    ["in the panel", Asking.Panel(ASKED)],
+  ])(
+    "leaves the page asked on %s to the manager for a while, without the keyboard",
+    async (_, asking) => {
+      const { onLogin, turnTo } = show(asking);
+      const { answers, view } = await loaded();
+      view.tabIndex = 0;
+      view.focus();
+      expect(view).toHaveFocus();
+      jest.useFakeTimers();
+
+      turnTo(undefined);
+
+      expect(view).toBeInTheDocument();
+      expect(view).not.toHaveFocus();
+      for (const ms of [499, 500]) {
+        await act(() => {
+          jest.advanceTimersByTime(ms);
+          return Promise.resolve();
+        });
+      }
+      expect(view).toBeInTheDocument();
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      act(() => {
+        jest.advanceTimersByTime(1);
+      });
+      expect(view).not.toBeInTheDocument();
+      // As in rest-on.ts: a zero-delay timer left pending would hold up others.
+      act(() => {
+        jest.advanceTimersByTime(0);
+      });
+      jest.useRealTimers();
+      await answers({ password: "pw" });
+      expect(onLogin).not.toHaveBeenCalled();
+    },
+  );
+
+  it("asks on a page of its own while the last one's is left", () => {
+    const { turnTo } = show(Asking.Quiet(ASKED, MANAGER));
+    const last = document.querySelector("webview") ?? undefined;
+
+    turnTo(Asking.Panel(ASKED));
+
+    const pages = [...document.querySelectorAll("webview")];
+    expect(pages).toHaveLength(2);
+    expect(pages[0]).toBe(last);
+    expect(screen.getByRole("dialog")).toContainElement(pages[1] ?? null);
   });
 
   describe("unseen", () => {

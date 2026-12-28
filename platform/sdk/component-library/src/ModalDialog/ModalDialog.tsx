@@ -91,6 +91,11 @@ type Props = ExtendProps<
      */
     initialFocus?: RefObject<HTMLElement | null> | undefined;
     /**
+     * Whether what is inside stays mounted while closed, undrawn, such as a
+     * `<webview>` that isn't done.
+     */
+    keepMounted?: boolean | undefined;
+    /**
      * What the popup springs from and back into, such as the window that
      * asked or the button that opened it. Without one, `DialogOrigin`'s;
      * without that, it grows in place.
@@ -135,6 +140,7 @@ const ModalDialogComponent = ({
   closeButton = true,
   footer,
   initialFocus,
+  keepMounted = false,
   origin: ownOrigin,
   placement = "center",
   popup = true,
@@ -173,7 +179,7 @@ const ModalDialogComponent = ({
       }}
     >
       {trigger !== undefined && <BaseDialog.Trigger render={trigger} />}
-      <BaseDialog.Portal className={portalStyles}>
+      <BaseDialog.Portal className={portalStyles} keepMounted={keepMounted}>
         {/*
         On the dialog's screen only, unless it is wide: its blur costs as much
         in the gaps between monitors as on them. base-ui's own clear backdrop

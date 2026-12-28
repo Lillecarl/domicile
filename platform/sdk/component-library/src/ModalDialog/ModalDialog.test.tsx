@@ -24,6 +24,16 @@ describe(ModalDialog, () => {
       expect(screen.queryByText("Body")).not.toBeInTheDocument();
     });
 
+    it("keeps the body mounted, undrawn, when closed and told to", () => {
+      render(
+        <ModalDialog keepMounted open={false} title="Settings">
+          Body
+        </ModalDialog>,
+      );
+      expect(screen.getByText("Body")).toBeInTheDocument();
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+
     it("renders the title, body, and close button when open", () => {
       render(
         <ModalDialog open title="Settings">

@@ -14,6 +14,8 @@ import { quietLogin } from "./quiet-login";
 
 type Props = {
   extensions: QuietAsk["extensions"];
+  /** Whether to ask. Off, its page only stays. */
+  live: boolean;
   login: FoundLogin;
   manager: PasswordManager;
   /** The app's name. */
@@ -31,6 +33,7 @@ const log = logger("logins");
  */
 export const QuietLogin = ({
   extensions,
+  live,
   login,
   manager,
   name,
@@ -44,7 +47,7 @@ export const QuietLogin = ({
     const page = view.current;
     if (page === null) {
       throw new Error("the page that asks for a login is not drawn");
-    } else {
+    } else if (live) {
       const off = new AbortController();
       const { signal } = off;
       page.focus();
@@ -72,9 +75,12 @@ export const QuietLogin = ({
         });
       return () => {
         off.abort();
+        page.blur();
       };
+    } else {
+      return undefined;
     }
-  }, [extensions, login, manager, name, onLeftToUser, onLogin]);
+  }, [extensions, live, login, manager, name, onLeftToUser, onLogin]);
 
   return (
     <webview

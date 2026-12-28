@@ -19,6 +19,8 @@ import type { LoginApp } from "./useLogins";
 type Props = {
   app: LoginApp;
   keyboard: Keyboard;
+  /** Whether to ask. Off, it is closed and its page only stays. */
+  live: boolean;
   login: FoundLogin;
   onCancel: () => void;
   onLogin: (login: WebViewLogin) => void;
@@ -41,6 +43,7 @@ const ICON_SIZE = 36;
 export const LoginPanel = ({
   app,
   keyboard,
+  live,
   login,
   onCancel,
   onLogin,
@@ -51,17 +54,21 @@ export const LoginPanel = ({
 
   // The form's page has the keyboard, and keeps the keys it isn't asked for.
   useEffect(() => {
-    keyboard.grab(CANCEL_CHORD);
-    const stop = keyboard.on("shortcut", ({ chord }) => {
-      if (chord === CANCEL_CHORD) {
-        onCancel();
-      }
-    });
-    return () => {
-      stop();
-      keyboard.ungrab(CANCEL_CHORD);
-    };
-  }, [keyboard, onCancel]);
+    if (live) {
+      keyboard.grab(CANCEL_CHORD);
+      const stop = keyboard.on("shortcut", ({ chord }) => {
+        if (chord === CANCEL_CHORD) {
+          onCancel();
+        }
+      });
+      return () => {
+        stop();
+        keyboard.ungrab(CANCEL_CHORD);
+      };
+    } else {
+      return undefined;
+    }
+  }, [keyboard, live, onCancel]);
 
   return (
     <ModalDialog
@@ -83,12 +90,13 @@ export const LoginPanel = ({
         </>
       }
       initialFocus={view}
+      keepMounted
       onOpenChange={(open) => {
         if (!open) {
           onCancel();
         }
       }}
-      open
+      open={live}
       screen={screen}
       title={
         <span className={titleStyles}>
@@ -105,6 +113,7 @@ export const LoginPanel = ({
       }
     >
       <LoginPage
+        live={live}
         login={login}
         name={app.name}
         onLogin={onLogin}
@@ -125,12 +134,13 @@ const AppIcon = ({ icon }: { icon: string | undefined }) =>
 
 /** The form itself: a page of its own, so the password manager can fill it. */
 const LoginPage = ({
+  live,
   login,
   name,
   onLogin,
   profile,
   view,
-}: Pick<Props, "login" | "onLogin" | "profile"> & {
+}: Pick<Props, "live" | "login" | "onLogin" | "profile"> & {
   name: string;
   view: RefObject<HTMLWebViewElement | null>;
 }) => {
@@ -141,7 +151,7 @@ const LoginPage = ({
     const page = view.current;
     if (page === null || label.current === null || field.current === null) {
       throw new Error("the page that asks for a login is not drawn");
-    } else {
+    } else if (live) {
       const style = loginPageStyle({
         field: field.current,
         label: label.current,
@@ -163,8 +173,10 @@ const LoginPage = ({
       return () => {
         off.abort();
       };
+    } else {
+      return undefined;
     }
-  }, [login, name, onLogin, view]);
+  }, [live, login, name, onLogin, view]);
 
   return (
     <div className={pageStyles} data-domicile-private="">

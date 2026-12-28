@@ -145,6 +145,10 @@ With no file, open the shell's screenshot picker. The picture goes in
 it instead. With a file, write every monitor to it as a PNG, without asking.
 Exits 1 if the picker is dismissed.
 
+## `domicile screenshot --hide-private <file>`
+
+As with `--fit`, below, at the desktop's own size.
+
 ## `domicile screenshot --fit <px> [--area <x>,<y>,<w>x<h>] [--hide-private] <file>`
 
 Write a PNG of every monitor to `<file>`, shrunk so neither side is over

@@ -1815,6 +1815,25 @@ fn screenshot_fit_shrinks_the_desk_into_a_file() {
     assert!(run(&["screenshot", "--fit", "big", "desk.png"]).is_err());
 }
 
+#[test]
+fn screenshot_hides_private_windows_at_the_desks_own_size() {
+    assert_eq!(
+        run(&["screenshot", "--hide-private", "desk.png"]),
+        Ok(Invocation::ShootDesk {
+            file: "desk.png".to_string(),
+            fit: u32::MAX,
+            area: None,
+            hide_private: true,
+        })
+    );
+    for words in [
+        &["screenshot", "--hide-private"][..],
+        &["screenshot", "--hide-private", "--fit", "1280", "desk.png"],
+    ] {
+        assert_eq!(run(words), Err(CliError::NotHiding), "{words:?}");
+    }
+}
+
 fn emulated(input: Vec<EmulatedInput>) -> Result<Invocation, CliError> {
     // The user's seat, as no --agent says.
     Ok(Invocation::Ask {

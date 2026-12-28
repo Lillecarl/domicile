@@ -115,6 +115,12 @@ pub enum CliError {
     )]
     NotAFit,
     #[error(
+        "screenshot --hide-private takes the file to write, after any --fit \
+         and --area:\n\n    \
+         domicile screenshot --fit 1280 --hide-private desk.png\n"
+    )]
+    NotHiding,
+    #[error(
         "{said} is not a point. pointer takes x,y in logical pixels from the \
          desk's top-left corner, as screenshot --fit places them:\n\n    \
          domicile pointer 640,360 click\n"
@@ -841,6 +847,16 @@ fn parsed(args: impl IntoIterator<Item = String>) -> Result<Invocation, CliError
                         _ => Err(CliError::NotAFit),
                     }
                 }
+                (Some(flag), file) if flag == "--hide-private" => match (file, args.next()) {
+                    (Some(file), None) => Ok(Invocation::ShootDesk {
+                        file,
+                        // As large as it is.
+                        fit: u32::MAX,
+                        area: None,
+                        hide_private: true,
+                    }),
+                    _ => Err(CliError::NotHiding),
+                },
                 (Some(_), Some(extra)) => Err(CliError::ExtraToSave { extra }),
                 (file, _) => Ok(Invocation::Screenshot { file }),
             },

@@ -805,6 +805,7 @@ pub const COMMANDS: &[Command] = &[
         summary: "Take a screenshot",
         forms: &[
             "screenshot [file]",
+            "screenshot --hide-private <file>",
             "screenshot --fit <px> [--area <area>] [--hide-private] <file>",
         ],
         about: &[

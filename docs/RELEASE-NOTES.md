@@ -253,7 +253,7 @@ Every pull request passes a security gate that refuses code using more than its 
 - A built shell finds the images and fonts its CSS names, a lazy `import()` of a module with its own CSS loads, and source maps have the right lines. [Shell packaging](SHELL-PACKAGING.md)
 - A stylesheet your shell imports with `?url`, to link when it wants it, stays a file of its own. It was applied from the start, and its address led nowhere.
 - Starting a shell no longer moves packages from `devDependencies` to another version, or refuses imports only Vite resolves, such as `./x.js` for `x.ts`, `?raw`, `@/…` aliases and virtual modules. An edit in `public/`, to a file its CSS or a worker's URL names, or to one reached by an alias or `import.meta.glob`, now rebuilds it. [Shell packaging](SHELL-PACKAGING.md)
-- `domicile screenshot --hide-private` writes its file once the picture is finished, and leaves none when it fails.
+- `domicile screenshot --hide-private` writes its file once the picture is finished, and leaves none when it fails. It no longer needs `--fit`.
 - In the component library, a `Field`'s error no longer takes focus from the control being typed in, a disabled or read-only `Input` or `Textarea` has no clear button, `Menu` items answer their mnemonics, a `Switch`'s label works with an `id` of your own, and `Autocomplete` takes `defaultValue`.
 - A built shell keeps the `zIndex` tokens `lock`, `modal` and `modalBackdrop` apart.
 - Fixed engine crashes on an agent's fullscreen request, DevTools auto-attach, and extensions asking for a page's language.

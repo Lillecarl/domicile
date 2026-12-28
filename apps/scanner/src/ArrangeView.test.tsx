@@ -179,6 +179,21 @@ describe("ArrangeView", () => {
     expect(screen.queryByText("Drop here for a new document")).toBeNull();
   });
 
+  it("lights the drop box only while a page is over it", async () => {
+    renderArrange([3]);
+    fireEvent.dragStart(pageButton(3), { dataTransfer: TRANSFER });
+    const strip = await screen.findByText("Drop here for a new document");
+    fireEvent.dragOver(strip);
+    expect(strip).toHaveAttribute("data-target");
+    fireEvent.dragOver(screen.getByRole("main"));
+    expect(strip).not.toHaveAttribute("data-target");
+
+    fireEvent.dragOver(strip);
+    // Out of the window. happy-dom has no DragEvent to say so.
+    fireEvent(strip, new MouseEvent("dragleave", { bubbles: true }));
+    expect(strip).not.toHaveAttribute("data-target");
+  });
+
   it("opens a page, and crops it", async () => {
     const { service, user } = renderArrange([1]);
     await user.dblClick(pageButton(1));
@@ -629,6 +644,23 @@ describe("ArrangeView", () => {
       await screen.findByRole("button", { name: "Preview" }),
     ).toBeInTheDocument();
     await press(user, "Undo");
+    expect(screen.getByText("1 page scanned")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Arrange and save" }),
+    ).toHaveFocus();
+  });
+
+  it("brings the last page back from the keyboard, but not while typing", async () => {
+    const { user } = renderApp();
+    await press(user, "Scan");
+    await user.click(pageButton(1));
+    await user.keyboard("{Delete}");
+    expect(await screen.findByText("No pages left")).toBeInTheDocument();
+    screen.getAllByRole("textbox")[0]?.focus();
+    await user.keyboard("{Control>}z{/Control}");
+    expect(screen.getByText("No pages left")).toBeInTheDocument();
+    screen.getByRole("button", { name: "Preview" }).focus();
+    await user.keyboard("{Control>}z{/Control}");
     expect(screen.getByText("1 page scanned")).toBeInTheDocument();
   });
 

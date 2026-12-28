@@ -2,11 +2,14 @@ import { Button } from "@domicile-desktop/sdk-component-library/Button";
 import { IconButton } from "@domicile-desktop/sdk-component-library/IconButton";
 import { ArrowUUpLeftIcon } from "@phosphor-icons/react/dist/ssr/ArrowUUpLeft";
 import { ArrowUUpRightIcon } from "@phosphor-icons/react/dist/ssr/ArrowUUpRight";
+import { useEffect, useRef } from "react";
 
 import { flex } from "../styled-system/patterns";
 import { pagesOf } from "./documents";
 import { plural } from "./plural";
+import { isBusyElsewhere, undoStep } from "./undo-keys";
 import type { Arrange } from "./useArrange";
+import { useKeptFocus } from "./useKeptFocus";
 
 type Props = {
   arrange: Pick<Arrange, "documents" | "redo" | "undo">;
@@ -22,6 +25,28 @@ export const ScannedStrip = ({
   onArrange,
 }: Props) => {
   const count = pagesOf(documents).length;
+  const isEmpty = count === 0;
+  const arrangeButton = useRef<HTMLButtonElement>(null);
+  useKeptFocus([isEmpty], () => arrangeButton.current);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const { code, ctrlKey, key, metaKey, shiftKey } = event;
+      const step =
+        isEmpty && !disabled
+          ? undoStep({ code, ctrlKey, key, metaKey, shiftKey }, { redo, undo })
+          : undefined;
+      if (step !== undefined && !event.defaultPrevented && !isBusyElsewhere()) {
+        event.preventDefault();
+        step();
+      }
+    };
+    addEventListener("keydown", onKey);
+    return () => {
+      removeEventListener("keydown", onKey);
+    };
+  }, [disabled, isEmpty, redo, undo]);
+
   if (count > 0) {
     return (
       <div className={stripStyles}>
@@ -29,6 +54,7 @@ export const ScannedStrip = ({
         <Button
           disabled={disabled}
           onClick={onArrange}
+          ref={arrangeButton}
           size="sm"
           variant="outline"
         >

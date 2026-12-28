@@ -446,6 +446,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - Adding files to Scanner adds every one it can read, and names those it can't, instead of adding none.
 - Reading a scan's text takes seconds while your computer is busy, instead of minutes.
 - Scanner turns a page you laid upside down or sideways the right way up by itself when you scan a document or a receipt.
+- Deleting the only page in Scanner can be undone with Ctrl+Z, and the keyboard stays usable after an Undo. The "Drop here for a new document" box no longer stays lit after you drag past it.
 - Settings names the lock's password check in plain words, instead of "PAM service".
 - The Wi-Fi and Bluetooth icons show at full strength when their service has failed, instead of faded.
 - Picking another printer in the Print dialog keeps the pages and copies you typed, instead of printing everything.

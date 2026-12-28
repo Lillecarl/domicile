@@ -55,6 +55,7 @@ import type { PageMaker, SavedFile } from "./scanner-service";
 import type { Settings } from "./settings";
 import type { Failure } from "./trouble";
 import { failureOf } from "./trouble";
+import { isBusyElsewhere, undoStep } from "./undo-keys";
 import type { Arrange } from "./useArrange";
 import { findHeading, useKeptFocus } from "./useKeptFocus";
 import { usePageActions } from "./usePageActions";
@@ -310,6 +311,10 @@ export const ArrangeView = ({
           : withMoved(all, picked, document, before),
       );
     }
+  };
+  /** Lands nowhere, once what is dragged is over no document or box. */
+  const hoverNothing = () => {
+    setLanding(undefined);
   };
   const endDrag = () => {
     setDragging(false);
@@ -574,7 +579,19 @@ export const ArrangeView = ({
   };
 
   return (
-    <div className={layoutStyles} ref={view}>
+    // biome-ignore lint/a11y/noNoninteractiveElementInteractions: only watches a drag leave its targets
+    // biome-ignore lint/a11y/noStaticElementInteractions: only watches a drag leave its targets
+    <div
+      className={layoutStyles}
+      onDragLeave={({ relatedTarget }) => {
+        // Out of the window.
+        if (relatedTarget === null) {
+          hoverNothing();
+        }
+      }}
+      onDragOver={hoverNothing}
+      ref={view}
+    >
       <div className={leftStyles}>
         <header className={headStyles}>
           <IconButton label="Scan settings" onClick={onBack}>
@@ -912,9 +929,10 @@ type Keyed = Pick<Arrange, "pick" | "redo" | "undo"> & {
 
 /** What a key does, if anything. */
 const keyAction = (
-  { code, ctrlKey, key, metaKey, shiftKey }: KeyboardEvent,
-  { acted, close, isOpen, pages, pick, redo, remove, undo }: Keyed,
+  event: KeyboardEvent,
+  { acted, close, isOpen, pages, pick, remove, ...arrange }: Keyed,
 ): (() => void) | undefined => {
+  const { code, ctrlKey, key, metaKey, shiftKey } = event;
   const held = ctrlKey || metaKey;
   switch (shortcutKey({ code, key }).toLowerCase()) {
     case "delete": {
@@ -935,8 +953,7 @@ const keyAction = (
         : undefined;
     }
     case "z": {
-      const step = shiftKey ? redo : undo;
-      return held ? step : undefined;
+      return undoStep({ code, ctrlKey, key, metaKey, shiftKey }, arrange);
     }
     case "escape": {
       return () => {
@@ -949,12 +966,6 @@ const keyAction = (
     }
   }
 };
-
-/** Whether a field, menu or dialog has the keyboard. */
-const isBusyElsewhere = (): boolean =>
-  (document.activeElement?.closest(
-    "input:not([type=radio]), textarea, [role=menu], [role=dialog], [role=listbox]",
-  ) ?? null) !== null;
 
 /** Too narrow for the settings beside the pages. */
 const NARROW = "@media (max-width: 54rem)";

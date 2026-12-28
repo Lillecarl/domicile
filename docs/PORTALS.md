@@ -474,8 +474,10 @@ One request channel carries all dialogs. Each interface's backend builds on it.
   process and its children (by each stream's PipeWire client's
   `application.process.id`, else its socket peer). A monitor's or region's
   cast holds `domicile-sound-desk`, which links every app's. Apps keep
-  playing where they were. A node outlives its last cast and consumer by 5
-  s, so a page capture that restores its pick in a new session finds it.
+  playing where they were, and are linked only while something listens to the
+  node: PipeWire 1.0 cannot set up the ports of one that already runs. A node
+  outlives its last cast and consumer by 5 s, so a page capture that restores
+  its pick in a new session finds it.
   The engine leaves these nodes out of a page's microphones (patch `0372`): a
   call may switch to a microphone that arrives, which mutes the person sharing.
   The ScreenCast interface has no audio, so only the engine reads the node,

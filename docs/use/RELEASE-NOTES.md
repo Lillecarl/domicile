@@ -388,6 +388,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - A Miracast cast waits for the TV you picked when another device connects first, instead of failing.
 - Sharing an app's window or a monitor in a browser call no longer adds a "Screen cast sound" microphone, which the call could switch to and mute you.
 - Starting a new share no longer hangs every dialog.
+- Sharing a window or a screen that's playing sound starts on Ubuntu 24.04, and so does recording one, instead of hanging.
 - Sharing or recording part of a window keeps showing the part you picked when the window moves to a monitor with another scale.
 - Closing a browser window while you pick what to share or screenshot no longer picks a different window.
 - Sharing part of a window shares the part you picked.

@@ -9,6 +9,10 @@
 //! region's hears every app. Apps keep playing where they were: the links are
 //! extra.
 //!
+//! The apps are linked only while a consumer is. A linked node runs, and
+//! PipeWire 1.0 refuses to set up the ports of one that runs, which the
+//! session manager does before it links a consumer.
+//!
 //! The engine reads a page capture's sound from the node, by the name the
 //! portal's stream `id` gives it. The capture restores the pick in a portal
 //! session of its own, after the picker's session ends, so a node outlives its
@@ -58,6 +62,11 @@ impl Holders {
         let was = self.consumers.remove(&link);
         self.let_go(now);
         was
+    }
+
+    /// Whether a consumer takes the node's sound.
+    pub fn heard(&self) -> bool {
+        !self.consumers.is_empty()
     }
 
     /// Whether the node has gone [`GRACE`] with nothing holding it.
@@ -327,6 +336,21 @@ mod tests {
         assert!(holders.consumer_unlinked(40, start));
         assert!(!holders.expired(start + GRACE / 2));
         assert!(holders.expired(start + GRACE));
+    }
+
+    #[test]
+    fn a_node_is_heard_while_a_consumer_is_linked() {
+        let mut holders = Holders::default();
+        holders.cast_started(StreamId::numbered(1));
+        assert!(!holders.heard(), "a cast alone takes no sound");
+
+        holders.consumer_linked(40);
+        holders.consumer_linked(41);
+        holders.consumer_unlinked(40, Instant::now());
+        assert!(holders.heard());
+
+        holders.consumer_unlinked(41, Instant::now());
+        assert!(!holders.heard());
     }
 
     #[test]

@@ -13,6 +13,9 @@
 # The window's client starts a player as its child, playing samples of 16448
 # (0x4040). Another player, no kin of the client's, plays 8224 (0x2020). The
 # cast's sound holds the first alone: with both, samples would be 24672.
+#
+# The player is linked after the recorder: PipeWire 1.0 refuses to set up the
+# ports of a node that runs, as a linked one does.
 set -u
 ROOT="$(cd "$(dirname "$0")/../../../../.." && pwd)"
 # shellcheck source=tools/testing/harnesses/e2e/lib/harness.sh
@@ -144,14 +147,28 @@ else
     "  The compositor said:" "$(grep -E "sound|cast" "$LOG" | tail -10)"
 fi
 
+# The line of the log that first says $1.
+first_said() { grep -n -m1 "$1" "$LOG" | cut -d: -f1; }
+CONSUMED="$(first_said "a consumer linked to a sound node")"
+FED="$(first_said "linked sound into a sound node")"
+if ! after 2; then
+  harness_fault "$COMP" "the cast's sound was recorded" "ERROR: nothing was linked."
+elif [ "$CONSUMED" -lt "$FED" ]; then
+  passed "the app was linked once the recorder was"
+else
+  compositor_verdict "$COMP" \
+    "FAIL: the app was linked (log line $FED) before the recorder (line $CONSUMED)." \
+    "  PipeWire 1.0 cannot set up the node's ports after that."
+fi
+
 # Closing the window ends its cast, and the sound node goes once the
 # recorder is gone too and its grace (5 s) is up.
 kill "$CLIENT" 2>/dev/null; wait "$CLIENT" 2>/dev/null; CLIENT=""
 for _ in $(seq 1 200); do
   pw-cli ls Node 2>/dev/null | grep -q "node.name = \"$NAME\"" || break; sleep 0.05
 done
-if ! after 2; then
-  harness_fault "$COMP" "the cast's sound was recorded" "ERROR: nothing to end."
+if ! after 3; then
+  harness_fault "$COMP" "the app was linked once the recorder was" "ERROR: nothing to end."
 elif ! pw-cli ls Node 2>/dev/null | grep -q "node.name = \"$NAME\""; then
   passed "the sound node went with the window"
 else
@@ -160,4 +177,4 @@ else
     "$(grep -E "cast" "$LOG" | tail -10)"
 fi
 
-every_check_ran 3
+every_check_ran 4

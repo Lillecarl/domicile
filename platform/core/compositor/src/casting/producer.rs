@@ -497,6 +497,7 @@ impl Producer {
                 sound.holders.consumer_linked(global.id);
             }
         }
+        self.relink();
         let casts = self.casts.borrow();
         let fed = casts
             .values()
@@ -511,14 +512,14 @@ impl Producer {
     fn global_removed(&self, id: u32) {
         {
             let mut graph = self.graph.borrow_mut();
-            let gone = graph.nodes.remove(&id).is_some()
+            let mut gone = graph.nodes.remove(&id).is_some()
                 | graph.ports.remove(&id).is_some()
                 | graph.clients.remove(&id).is_some();
             drop(graph);
             self.clients.borrow_mut().remove(&id);
             let now = Instant::now();
             for sound in self.sounds.borrow_mut().values_mut() {
-                sound.holders.consumer_unlinked(id, now);
+                gone |= sound.holders.consumer_unlinked(id, now);
             }
             if gone {
                 self.relink();
@@ -635,8 +636,8 @@ impl Producer {
         });
     }
 
-    /// Links what each sound node hears into it, and unlinks what it no
-    /// longer hears.
+    /// Links what each sound node hears into it while a consumer hears the
+    /// node, and unlinks what it no longer hears.
     fn relink(&self) {
         let Some(core) = self.connection.borrow().as_ref().map(|c| c.core.clone()) else {
             return;
@@ -646,7 +647,11 @@ impl Producer {
             let Some(node) = sound.id else {
                 continue;
             };
-            let wanted = graph.wanted(node, &sound.heard, audio::parent);
+            let wanted = if sound.holders.heard() {
+                graph.wanted(node, &sound.heard, audio::parent)
+            } else {
+                HashSet::new()
+            };
             sound.links.retain(|ports, _| wanted.contains(ports));
             for ports in wanted {
                 if sound.links.contains_key(&ports) {

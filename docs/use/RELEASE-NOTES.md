@@ -311,6 +311,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - Extensions that open a tab in a chosen place, such as GoFullPage, OneTab, Tampermonkey and Vimium, open it, instead of doing nothing.
 - AdGuard's settings open in front of the page you were on, not behind it.
 - An extension that needs another permission asks you for it by name, instead of failing. It gets none until you choose **Allow**. [Extensions](BROWSER.md#extensions)
+- A question that opens under your pointer, such as an extension's for more permissions, isn't answered by the second half of a double-click.
 - Switching off, removing or reloading an extension closes its windows, which stayed open and did nothing.
 - Extensions that block pop-ups or group tabs by where they came from hear which page opened a window.
 - A link to a file on a site that opens in another browser profile no longer blanks the page you were on. The page loads again once the download starts.

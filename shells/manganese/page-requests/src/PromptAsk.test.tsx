@@ -1,4 +1,11 @@
-import { describe, expect, it } from "bun:test";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  setSystemTime,
+} from "bun:test";
 import type { WebViewPromptKind } from "@domicile-desktop/sdk/webview-element";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -30,10 +37,23 @@ const requestFor = (
   subject,
 });
 
-const ask = (request: PromptRequest) => render(<PromptAsk request={request} />);
+/** When a question is asked, on a clock that stands still. */
+const ASKED_AT = Date.UTC(2026, 0, 1);
+beforeEach(() => {
+  setSystemTime(ASKED_AT);
+});
+afterEach(() => {
+  setSystemTime();
+});
+
+/** Asks, and gives the user long enough to have read it. */
+const ask = (request: PromptRequest) => {
+  render(<PromptAsk request={request} />);
+  setSystemTime(ASKED_AT + 500);
+};
 
 /** Asks with the keyboard, as in the window the user is in. */
-const askFocused = (request: PromptRequest) =>
+const askFocused = (request: PromptRequest) => {
   render(
     <PromptAsk
       ref={(element) => {
@@ -42,8 +62,29 @@ const askFocused = (request: PromptRequest) =>
       request={request}
     />,
   );
+  setSystemTime(ASKED_AT + 500);
+};
 
 describe("PromptAsk", () => {
+  // A page can have its user double-click where the button will be.
+  it("takes no yes until it could be read, and no at once", async () => {
+    const answers: string[] = [];
+    ask(requestFor(answers, "extension-permissions"));
+    const allow = screen.getByRole("button", { name: "Allow" });
+
+    setSystemTime(ASKED_AT + 499);
+    await userEvent.click(allow);
+    expect(answers).toStrictEqual([]);
+
+    setSystemTime(ASKED_AT + 500);
+    await userEvent.click(allow);
+    expect(answers).toStrictEqual(["accept 0 "]);
+
+    setSystemTime(ASKED_AT);
+    await userEvent.click(screen.getByRole("button", { name: "Don't allow" }));
+    expect(answers).toStrictEqual(["accept 0 ", "dismiss"]);
+  });
+
   describe("the keyboard", () => {
     // The user may be typing in the page as it asks.
     it("answers nothing until a button is picked", async () => {

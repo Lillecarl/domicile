@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "bun:test";
+import { afterEach, describe, expect, it, setSystemTime } from "bun:test";
 import type { Domicile } from "@domicile-desktop/sdk/desktop/desktop";
 import type { DomicilePointedElement } from "@domicile-desktop/sdk/domicile-host";
 import { FakeDesktop } from "@domicile-desktop/sdk/fake-desktop";
@@ -3230,9 +3230,12 @@ describe("BrowserWindow", () => {
       await waitFor(() => {
         expect(dialog).toHaveFocus();
       });
+      // A question takes no yes until it could be read.
+      setSystemTime(Date.now() + 500);
       await userEvent.click(
         within(dialog).getByRole("button", { name: "Allow" }),
       );
+      setSystemTime();
 
       expect(answers).toStrictEqual(["accept 0 "]);
       expect(screen.queryByRole("alertdialog")).toBeNull();

@@ -559,6 +559,39 @@ describe("setPowered", () => {
   });
 });
 
+/** A desktop on `bus` that stays unlocked. */
+const unlockedDesk = ({ domicile }: ReturnType<typeof fakeBus>) => ({
+  ...domicile,
+  session: {
+    locked: false,
+    on: () => {
+      throw new Error("test: nothing was refused by the lock");
+    },
+  },
+});
+
+/** A desktop on `bus` that is locked until `unlock`, once something is `waiting`. */
+const lockedDesk = ({ domicile }: ReturnType<typeof fakeBus>) => {
+  const waiting = Promise.withResolvers<() => void>();
+  const session = {
+    locked: true,
+    on: (_event: string, changed: () => void) => {
+      waiting.resolve(changed);
+      return () => undefined;
+    },
+  };
+  return {
+    domicile: { ...domicile, session },
+    unlock: () => {
+      session.locked = false;
+      waiting.promise.then((changed) => {
+        changed();
+      }, undefined);
+    },
+    waiting: waiting.promise,
+  };
+};
+
 /** A request's call, as the compositor is asked to make it. */
 const request = (
   path: string,
@@ -629,32 +662,84 @@ describe.each([
 });
 
 describe("pair", () => {
-  it("pairs, then trusts the device so it can reconnect", async () => {
-    const bus = fakeBus([
-      Ok({ body: [], signature: "" }),
-      Ok({ body: [], signature: "" }),
-    ]);
+  const DONE = Ok<DbusBody, SystemError>({ body: [], signature: "" });
+  const pairable = (value: boolean) =>
+    Ok<DbusBody, SystemError>({
+      body: [{ signature: "b", value }],
+      signature: "v",
+    });
+  const property = (member: "Get" | "Set", ...body: unknown[]) => ({
+    ...request(ADAPTER, "org.freedesktop.DBus.Properties", member, body),
+    signature: member === "Get" ? "ss" : "ssv",
+  });
+  const getPairable = property("Get", "org.bluez.Adapter1", "Pairable");
+  const setPairable = (value: boolean) =>
+    property("Set", "org.bluez.Adapter1", "Pairable", {
+      signature: "b",
+      value,
+    });
+  const pairing = request(SPEAKER, "org.bluez.Device1", "Pair");
+  const trusting = {
+    ...property("Set", "org.bluez.Device1", "Trusted", {
+      signature: "b",
+      value: true,
+    }),
+    path: SPEAKER,
+  };
 
-    expect(await pair(bus.domicile, SPEAKER)).toStrictEqual(Ok("done"));
+  it("has BlueZ keep the pairing, then trusts the device so it can reconnect", async () => {
+    const bus = fakeBus([pairable(false), DONE, DONE, DONE, DONE]);
+
+    expect(await pair(unlockedDesk(bus), SPEAKER)).toStrictEqual(Ok("done"));
     expect(bus.calls).toStrictEqual([
-      request(SPEAKER, "org.bluez.Device1", "Pair"),
-      {
-        body: ["org.bluez.Device1", "Trusted", { signature: "b", value: true }],
-        bus: Bus.System,
-        destination: "org.bluez",
-        interface: "org.freedesktop.DBus.Properties",
-        member: "Set",
-        path: SPEAKER,
-        signature: "ssv",
-      },
+      getPairable,
+      setPairable(true),
+      pairing,
+      setPairable(false),
+      trusting,
     ]);
   });
 
-  it("does not trust a device that failed to pair", async () => {
-    const bus = fakeBus([Err(FAILED)]);
+  it("leaves an adapter pairable that was", async () => {
+    const bus = fakeBus([pairable(true), DONE, DONE]);
 
-    expect(await pair(bus.domicile, SPEAKER)).toStrictEqual(Err(FAILED));
-    expect(bus.calls).toHaveLength(1);
+    expect(await pair(unlockedDesk(bus), SPEAKER)).toStrictEqual(Ok("done"));
+    expect(bus.calls).toStrictEqual([getPairable, pairing, trusting]);
+  });
+
+  it("does not trust a device that failed to pair, nor stay pairable", async () => {
+    const bus = fakeBus([pairable(false), DONE, Err(FAILED), DONE]);
+
+    expect(await pair(unlockedDesk(bus), SPEAKER)).toStrictEqual(Err(FAILED));
+    expect(bus.calls).toStrictEqual([
+      getPairable,
+      setPairable(true),
+      pairing,
+      setPairable(false),
+    ]);
+  });
+
+  it("stops being pairable at the unlock when the desktop locked meanwhile", async () => {
+    const bus = fakeBus([
+      pairable(false),
+      DONE,
+      DONE,
+      Err({ kind: SystemErrorKind.Locked, message: "locked" }),
+      DONE,
+      DONE,
+    ]);
+    const desk = lockedDesk(bus);
+
+    const paired = pair(desk.domicile, SPEAKER);
+    await desk.waiting;
+    desk.unlock();
+
+    expect(await paired).toStrictEqual(Ok("done"));
+    expect(bus.calls.slice(3)).toStrictEqual([
+      setPairable(false),
+      setPairable(false),
+      trusting,
+    ]);
   });
 });
 

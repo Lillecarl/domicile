@@ -26,6 +26,10 @@
       "types": "./dist/hardware.d.ts",
       "default": "./dist/hardware.js"
     },
+    "./once-unlocked": {
+      "types": "./dist/once-unlocked.d.ts",
+      "default": "./dist/once-unlocked.js"
+    },
     "./react": {
       "types": "./dist/react.d.ts",
       "default": "./dist/react.js"

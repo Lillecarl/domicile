@@ -16,12 +16,16 @@ import type { DbusSignal, SystemError } from "@domicile-desktop/sdk/system";
 import { Bus, WatchState } from "@domicile-desktop/sdk/system";
 import { z } from "zod";
 
+import type { LockableSession } from "./once-unlocked";
+import { onceUnlocked } from "./once-unlocked";
+
 const log = logger("bluetooth");
 
 const SERVICE = "org.bluez";
 const ADAPTER = "org.bluez.Adapter1";
 const DEVICE = "org.bluez.Device1";
 const BATTERY = "org.bluez.Battery1";
+const PROPERTIES = "org.freedesktop.DBus.Properties";
 
 /** The properties whose changes alter a {@link Bluetooth}, by interface. */
 const WATCHED: Readonly<Record<string, readonly string[]>> = {
@@ -98,17 +102,9 @@ export const setPowered = async (
   adapter: string,
   powered: boolean,
 ): Promise<Result<"set", SystemError>> =>
-  (
-    await domicile.dbus.call({
-      body: [ADAPTER, "Powered", { signature: "b", value: powered }],
-      bus: Bus.System,
-      destination: SERVICE,
-      interface: "org.freedesktop.DBus.Properties",
-      member: "Set",
-      path: adapter,
-      signature: "ssv",
-    })
-  ).map(() => "set");
+  (await setProperty(domicile, adapter, ADAPTER, "Powered", powered)).map(
+    () => "set",
+  );
 
 /** Start scanning for devices. BlueZ stops when every scanner has asked. */
 export const startDiscovery = (
@@ -136,27 +132,25 @@ export const disconnect = (
 ): Promise<Result<"done", SystemError>> =>
   call(domicile, device, DEVICE, "Disconnect");
 
+/** What {@link pair} calls, and what tells it the desktop unlocked. */
+export type PairingDesktop = {
+  readonly dbus: Pick<Dbus, "call">;
+  readonly session: LockableSession;
+};
+
 /**
  * Pair with a device, then trust it so it can reconnect on its own. With no
  * agent registered, BlueZ pairs only devices that need no code.
  */
 export const pair = async (
-  domicile: { readonly dbus: Pick<Dbus, "call"> },
+  domicile: PairingDesktop,
   device: string,
 ): Promise<Result<"done", SystemError>> =>
-  (await call(domicile, device, DEVICE, "Pair")).andThenAsync(async () =>
-    (
-      await domicile.dbus.call({
-        body: [DEVICE, "Trusted", { signature: "b", value: true }],
-        bus: Bus.System,
-        destination: SERVICE,
-        interface: "org.freedesktop.DBus.Properties",
-        member: "Set",
-        path: device,
-        signature: "ssv",
-      })
-    ).map(() => "done" as const),
-  );
+  (
+    await whilePairable(domicile, adapterOf(device), () =>
+      call(domicile, device, DEVICE, "Pair"),
+    )
+  ).andThenAsync(() => setProperty(domicile, device, DEVICE, "Trusted", true));
 
 /** Remove a device and its pairing. */
 export const forget = async (
@@ -172,6 +166,78 @@ export const forget = async (
       member: "RemoveDevice",
       path: device.adapter,
       signature: "o",
+    })
+  ).map(() => "done");
+
+/**
+ * What `ask` answers, asked while `adapter` is pairable, which it is only for
+ * that long unless it already was. With no agent registered BlueZ leaves it
+ * off, and then drops a new pairing's key as the device disconnects.
+ */
+const whilePairable = async (
+  domicile: PairingDesktop,
+  adapter: string,
+  ask: () => Promise<Result<"done", SystemError>>,
+): Promise<Result<"done", SystemError>> =>
+  (await readPairable(domicile, adapter)).andThenAsync((pairable) =>
+    pairable ? ask() : madePairable(domicile, adapter, ask),
+  );
+
+/** As {@link whilePairable}, for an adapter that isn't pairable. */
+const madePairable = async (
+  domicile: PairingDesktop,
+  adapter: string,
+  ask: () => Promise<Result<"done", SystemError>>,
+): Promise<Result<"done", SystemError>> =>
+  (
+    await setProperty(domicile, adapter, ADAPTER, "Pairable", true)
+  ).andThenAsync(async () => {
+    const answer = await ask();
+    const restored = await onceUnlocked(domicile.session, () =>
+      setProperty(domicile, adapter, ADAPTER, "Pairable", false),
+    );
+    return answer.andThen(() => restored);
+  });
+
+const readPairable = async (
+  domicile: { readonly dbus: Pick<Dbus, "call"> },
+  adapter: string,
+): Promise<Result<boolean, SystemError>> =>
+  (
+    await domicile.dbus.call({
+      body: [ADAPTER, "Pairable"],
+      bus: Bus.System,
+      destination: SERVICE,
+      interface: PROPERTIES,
+      member: "Get",
+      path: adapter,
+      signature: "ss",
+    })
+  ).map(({ body }) => pairableSchema.parse(body)[0]);
+
+const pairableSchema = z.tuple([variant(z.boolean())]);
+
+/** The adapter BlueZ has `device` under: the parent of its path. */
+const adapterOf = (device: string): string =>
+  device.slice(0, device.lastIndexOf("/"));
+
+/** Set one of BlueZ's boolean properties. */
+const setProperty = async (
+  domicile: { readonly dbus: Pick<Dbus, "call"> },
+  path: string,
+  iface: string,
+  name: string,
+  value: boolean,
+): Promise<Result<"done", SystemError>> =>
+  (
+    await domicile.dbus.call({
+      body: [iface, name, { signature: "b", value }],
+      bus: Bus.System,
+      destination: SERVICE,
+      interface: PROPERTIES,
+      member: "Set",
+      path,
+      signature: "ssv",
     })
   ).map(() => "done");
 

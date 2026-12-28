@@ -26,7 +26,9 @@ await setPowered(domicile, "/org/bluez/hci0", false);
   it reports none.
 - Requests: `setPowered`, `startDiscovery`, `stopDiscovery`, `connect`,
   `disconnect`, `pair` (then trusts the device) and `forget`.
-- `pair` registers no agent, so only devices that need no code pair.
+- `pair` registers no agent, so only devices that need no code pair. It makes
+  the adapter pairable until it is done, or BlueZ would forget the device as it
+  disconnects.
 - An `Err` is a D-Bus failure, such as BlueZ not running or an adapter
   blocked by rfkill. The watch goes on after one, and tries again, up to a
   minute apart, while there is no system bus.

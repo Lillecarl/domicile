@@ -613,6 +613,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - A volume slider you moved shows the right volume after the volume keys put it back where it was, or another output plays at that volume.
 - Wi-Fi shows as connected once it is, instead of while it's still connecting.
 - The Bluetooth panel no longer says "Couldn't pair" about headphones that paired, or are connected.
+- A device you pair in the Bluetooth panel stays paired after it disconnects or you restart, instead of having to be paired again.
 - Locking with the Bluetooth panel open no longer leaves your computer looking for devices after you unlock.
 - Speakers, headphones, songs and apps with an accent, a curly quote, an emoji or another alphabet in their name show it in the sound panel, instead of "(null)".
 - Opening the volume panel with a Bluetooth headset connected no longer turns its music to call quality.

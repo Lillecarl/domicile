@@ -2,7 +2,10 @@
 //!
 //! The scanner's lid shows round it. What differs from the lid is grouped,
 //! and each group whose outline is a box, such as a page or a photo, is one
-//! thing. Text on paper as white as the lid is not: its outline is ragged.
+//! thing. Text on paper as white as the lid is not: its outline has the lid's
+//! color between the letters.
+
+use std::collections::BTreeMap;
 
 use super::filters::blurred;
 use super::geometry::shrunk;
@@ -17,26 +20,41 @@ const DIFFERENT: u16 = 4600;
 const LEAST: f64 = 0.4;
 /// How much of a box's outline must be there.
 const OUTLINED: f64 = 0.7;
-/// How much of the glass may differ from the lid outside every box, such as
-/// dust and shadows. More would lose part of a page.
-const LOST: f64 = 0.01;
+/// The least a stretch of outline is, in inches: more than a line of text is
+/// tall.
+const STRETCH: f64 = 0.25;
+/// How far inside a box its outline is looked at, in inches: past a line
+/// printed round text.
+const INSIDE: f64 = 0.08;
+/// The most a speck of dust is across once blurred, in inches: less than a
+/// small digit is tall. Leaving out more would lose part of a page. The
+/// glass's rim shows as a strip no wider.
+const SPECK: f64 = 0.1;
 /// How far, in pixels, a gap is closed over.
 const GAP: usize = 3;
 
 /// Each thing on `glass`, scanned at `dpi`, from the top down. Empty when
-/// nothing tells it from the lid, or when much lies outside the boxes, as on
-/// a page as white as the lid with a photo printed on it.
+/// nothing tells it from the lid, or when more than dust lies outside the
+/// boxes, as on a page as white as the lid with a photo printed on it.
 pub fn things(glass: &Picture, dpi: f64) -> Vec<Area> {
     let side = glass.width.max(glass.height) as f64;
     let (small, scale) = shrunk(glass.clone(), Some((side * DPI / dpi).ceil() as u32));
-    let mask = Mask::new(&blurred(&small, 0.8));
-    let least = LEAST * dpi * scale;
-    let mut boxes: Vec<Tilted> = mask
+    let differs = Mask::new(&blurred(&small, 0.8));
+    let inch = dpi * scale;
+    let speck = SPECK * inch;
+    let least = LEAST * inch;
+    let mut boxes: Vec<Tilted> = differs
+        // Dust close to a page would widen its box.
+        .without_specks(speck)
+        .closed()
         .groups()
         .iter()
-        .filter_map(|points| Tilted::round(points))
+        .filter_map(|group| Tilted::round(&group.points()))
         .filter(|found| found.width.min(found.height) >= least)
-        .filter(|found| mask.outlines(found) >= OUTLINED)
+        .filter(|found| {
+            let inside = found.grown(-2.0 * INSIDE * inch);
+            differs.outlines(&inside, (STRETCH * inch) as usize) >= OUTLINED
+        })
         .collect();
     boxes.sort_by(|a, b| b.area().total_cmp(&a.area()));
     // A picture on a page is part of the page.
@@ -46,11 +64,11 @@ pub fn things(glass: &Picture, dpi: f64) -> Vec<Area> {
             things.push(found);
         }
     }
-    if mask.outside(&things) > LOST {
+    if differs.closed().loses(&things, speck) {
         things.clear();
     }
     // Rows an inch deep, so two photos side by side go left to right.
-    let row = |thing: &Tilted| ((thing.middle.1 - thing.height / 2.0) / (dpi * scale)).round();
+    let row = |thing: &Tilted| ((thing.middle.1 - thing.height / 2.0) / inch).round();
     things.sort_by(|a, b| {
         row(a)
             .total_cmp(&row(b))
@@ -71,7 +89,7 @@ pub fn things(glass: &Picture, dpi: f64) -> Vec<Area> {
 
 type Point = (f64, f64);
 
-/// The pixels that are not the lid, and those within [`GAP`] of one.
+/// The pixels that are not the lid.
 struct Mask {
     width: usize,
     height: usize,
@@ -82,7 +100,7 @@ impl Mask {
     fn new(glass: &Picture) -> Self {
         let lid = lid(glass);
         let (width, height) = (glass.width, glass.height);
-        let differs = Self {
+        Self {
             width,
             height,
             set: glass
@@ -95,8 +113,12 @@ impl Mask {
                         .any(|(sample, lid)| sample.abs_diff(*lid) > DIFFERENT)
                 })
                 .collect(),
-        };
-        differs.grown(1, 0).grown(0, 1)
+        }
+    }
+
+    /// With those within [`GAP`] of one too.
+    fn closed(&self) -> Self {
+        self.grown(1, 0).grown(0, 1)
     }
 
     fn at(&self, x: usize, y: usize) -> bool {
@@ -123,18 +145,17 @@ impl Mask {
         }
     }
 
-    /// The points round each group of touching pixels: the ends of its rows.
-    fn groups(&self) -> Vec<Vec<Point>> {
+    /// Its groups of touching pixels.
+    fn groups(&self) -> Vec<Group> {
         let mut seen = vec![false; self.set.len()];
         let mut groups = Vec::new();
         for start in 0..self.set.len() {
             if self.set[start] && !seen[start] {
                 seen[start] = true;
-                let mut next = vec![(start % self.width, start / self.width)];
-                let mut rows: Vec<Option<(usize, usize)>> = vec![None; self.height];
-                while let Some((x, y)) = next.pop() {
-                    let (left, right) = rows[y].unwrap_or((x, x));
-                    rows[y] = Some((left.min(x), right.max(x)));
+                let mut pixels = vec![(start % self.width, start / self.width)];
+                let mut next = 0;
+                while let Some(&(x, y)) = pixels.get(next) {
+                    next += 1;
                     for (x, y) in [
                         (x.wrapping_sub(1), y),
                         (x + 1, y),
@@ -145,68 +166,108 @@ impl Mask {
                             let index = y * self.width + x;
                             if self.set[index] && !seen[index] {
                                 seen[index] = true;
-                                next.push((x, y));
+                                pixels.push((x, y));
                             }
                         }
                     }
                 }
-                groups.push(
-                    rows.iter()
-                        .enumerate()
-                        .filter_map(|(y, ends)| ends.map(|ends| (y, ends)))
-                        .flat_map(|(y, (left, right))| {
-                            let (top, bottom) = (y as f64, y as f64 + 1.0);
-                            let (left, right) = (left as f64, right as f64 + 1.0);
-                            [(left, top), (right, top), (left, bottom), (right, bottom)]
-                        })
-                        .collect(),
-                );
+                groups.push(Group { pixels });
             }
         }
         groups
     }
 
-    /// The share of the glass that is set and in none of `things`, nor at the
-    /// edge of one, where the gaps closed over reach past it.
-    fn outside(&self, things: &[Tilted]) -> f64 {
-        let reach = (GAP * 4) as f64;
-        let things: Vec<Tilted> = things
-            .iter()
-            .map(|thing| Tilted {
-                width: thing.width + reach,
-                height: thing.height + reach,
-                ..*thing
-            })
-            .collect();
-        let outside = (0..self.set.len())
-            .filter(|index| self.set[*index])
-            .map(|index| {
-                (
-                    (index % self.width) as f64 + 0.5,
-                    (index / self.width) as f64 + 0.5,
-                )
-            })
-            .filter(|point| !things.iter().any(|thing| thing.holds(*point)))
-            .count();
-        outside as f64 / self.set.len() as f64
+    /// Without the groups at most `speck` pixels across and down.
+    fn without_specks(&self, speck: f64) -> Self {
+        let mut set = vec![false; self.set.len()];
+        for group in self.groups() {
+            if group.size() > speck {
+                for (x, y) in group.pixels {
+                    set[y * self.width + x] = true;
+                }
+            }
+        }
+        Self { set, ..*self }
     }
 
-    /// The share of the outline of `found` that is set. What lies off the
-    /// glass counts: the thing goes on past it.
-    fn outlines(&self, found: &Tilted) -> f64 {
-        let points = found.outline();
-        let there = points
+    /// Whether more than a speck of a closed mask is outside `things`. The
+    /// gaps closed over reach past a thing's edge. The glass's rim, a speck
+    /// wide, is left out.
+    fn loses(&self, things: &[Tilted], speck: f64) -> bool {
+        let gap = GAP as f64;
+        let things: Vec<Tilted> = things.iter().map(|thing| thing.grown(4.0 * gap)).collect();
+        let rim = speck + gap;
+        let across = rim..=self.width as f64 - rim;
+        let down = rim..=self.height as f64 - rim;
+        let outside = Self {
+            set: (0..self.set.len())
+                .map(|index| {
+                    let (x, y) = (index % self.width, index / self.width);
+                    let point = (x as f64 + 0.5, y as f64 + 0.5);
+                    self.set[index]
+                        && across.contains(&point.0)
+                        && down.contains(&point.1)
+                        && !things.iter().any(|thing| thing.holds(point))
+                })
+                .collect(),
+            ..*self
+        };
+        outside
+            .groups()
             .iter()
-            .filter(|(x, y)| {
-                let (x, y) = (x.floor(), y.floor());
-                x < 0.0
-                    || y < 0.0
-                    || x >= self.width as f64
-                    || y >= self.height as f64
-                    || self.at(x as usize, y as usize)
+            .any(|group| group.size() - 2.0 * gap > speck)
+    }
+
+    /// The share of the outline of `found` in stretches at least `least`
+    /// points long that are set. What lies off the glass counts: the thing
+    /// goes on past it.
+    fn outlines(&self, found: &Tilted, least: usize) -> f64 {
+        let sides = found.sides();
+        let there = |(x, y): &Point| {
+            let (x, y) = (x.floor(), y.floor());
+            x < 0.0
+                || y < 0.0
+                || x >= self.width as f64
+                || y >= self.height as f64
+                || self.at(x as usize, y as usize)
+        };
+        let long: usize = sides
+            .iter()
+            .flat_map(|side| side.chunk_by(|a, b| there(a) == there(b)))
+            .filter(|stretch| stretch.len() >= least && there(&stretch[0]))
+            .map(<[Point]>::len)
+            .sum();
+        long as f64 / sides.iter().map(Vec::len).sum::<usize>() as f64
+    }
+}
+
+/// Touching pixels of a [`Mask`].
+struct Group {
+    pixels: Vec<(usize, usize)>,
+}
+
+impl Group {
+    /// How many pixels it is across or down, whichever is more.
+    fn size(&self) -> f64 {
+        let (left, right) = ends(self.pixels.iter().map(|(x, _)| *x as f64));
+        let (top, bottom) = ends(self.pixels.iter().map(|(_, y)| *y as f64));
+        (right - left).max(bottom - top) + 1.0
+    }
+
+    /// The points round it: the ends of its rows.
+    fn points(&self) -> Vec<Point> {
+        let mut rows: BTreeMap<usize, (usize, usize)> = BTreeMap::new();
+        for (x, y) in &self.pixels {
+            let (left, right) = rows.entry(*y).or_insert((*x, *x));
+            (*left, *right) = ((*left).min(*x), (*right).max(*x));
+        }
+        rows.into_iter()
+            .flat_map(|(y, (left, right))| {
+                let (top, bottom) = (y as f64, y as f64 + 1.0);
+                let (left, right) = (left as f64, right as f64 + 1.0);
+                [(left, top), (right, top), (left, bottom), (right, bottom)]
             })
-            .count();
-        there as f64 / points.len() as f64
+            .collect()
     }
 }
 
@@ -263,6 +324,15 @@ impl Tilted {
             .min_by(|a, b| a.area().total_cmp(&b.area()))
     }
 
+    /// With its sides `by` pixels longer.
+    fn grown(&self, by: f64) -> Self {
+        Self {
+            width: self.width + by,
+            height: self.height + by,
+            ..*self
+        }
+    }
+
     fn area(&self) -> f64 {
         self.width * self.height
     }
@@ -274,24 +344,23 @@ impl Tilted {
             && (y * cos - x * sin).abs() * 2.0 <= self.height
     }
 
-    /// Points along its four sides, a pixel or so apart.
-    fn outline(&self) -> Vec<Point> {
+    /// Points along each of its four sides, a pixel or so apart.
+    fn sides(&self) -> Vec<Vec<Point>> {
         let (sin, cos) = self.angle.sin_cos();
         let (across, down) = (self.width / 2.0, self.height / 2.0);
         let steps = |length: f64| {
             let count = length.ceil().max(1.0) as usize;
             (0..=count).map(move |step| length * (step as f64 / count as f64 - 0.5))
         };
-        steps(self.width)
-            .flat_map(|x| [(x, -down), (x, down)])
-            .chain(steps(self.height).flat_map(|y| [(-across, y), (across, y)]))
-            .map(|(x, y)| {
-                (
-                    self.middle.0 + x * cos - y * sin,
-                    self.middle.1 + x * sin + y * cos,
-                )
-            })
-            .collect()
+        let placed = |x: f64, y: f64| {
+            (
+                self.middle.0 + x * cos - y * sin,
+                self.middle.1 + x * sin + y * cos,
+            )
+        };
+        let level = [-down, down].map(|y| steps(self.width).map(|x| placed(x, y)).collect());
+        let upright = [-across, across].map(|x| steps(self.height).map(|y| placed(x, y)).collect());
+        level.into_iter().chain(upright).collect()
     }
 }
 
@@ -422,6 +491,40 @@ mod tests {
             (photo || (line && word)).then_some(9_000)
         });
         assert_eq!(things(&page, 75.0), []);
+    }
+
+    #[test]
+    fn a_dense_block_of_text_is_not_a_thing() {
+        let page = glass(|x, y| {
+            // Each as wide as the next.
+            let line = (2.0..6.0).contains(&y) && (y * 4.0).fract() < 0.5;
+            let word = (1.0..6.9).contains(&x) && (x * 2.0).fract() < 0.8;
+            (line && word).then_some(9_000)
+        });
+        assert_eq!(things(&page, 75.0), []);
+    }
+
+    #[test]
+    fn a_photo_does_not_lose_a_page_number() {
+        let page = glass(|x, y| {
+            let photo = within((x, y), (4.0, 4.0), (6.0, 6.0), 0.0);
+            let number = within((x, y), (4.0, 9.0), (0.05, 0.08), 0.0);
+            (photo || number).then_some(9_000)
+        });
+        assert_eq!(things(&page, 75.0), []);
+    }
+
+    #[test]
+    fn a_page_among_dust_beside_the_rim_of_the_glass_is_found() {
+        let page = glass(|x, y| {
+            let page = within((x, y), (3.5, 4.5), (6.0, 8.0), 0.0);
+            let dust = (x * 2.0 + 0.2).fract() < 0.04 && (y * 2.0 + 0.2).fract() < 0.04;
+            let rim = x > 7.95 && y < 9.0;
+            (page || dust || rim).then_some(20_000)
+        });
+        let found = things(&page, 75.0);
+        assert_eq!(found.len(), 1, "{found:?}");
+        is_near(&found[0], [3.5, 4.5, 6.0, 8.0, 0.0]);
     }
 
     #[test]

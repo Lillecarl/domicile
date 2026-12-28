@@ -243,7 +243,7 @@ A profile's `display` matches any of:
 - the description, `"<MAKE> <MODEL> <SERIAL>"`, as kanshi and sway use;
 - the description with the maker's full name.
 
-Example: `Dell Inc. DELL U3219Q 2ZLS413`, `DEL DELL U3219Q 2ZLS413` or
+Example: `Dell Inc. DELL U3219Q 1234567`, `DEL DELL U3219Q 1234567` or
 `drm-<id>`. Without hwdata's PNP table, the description uses the three-letter
 code and the compositor logs one line at startup.
 

@@ -117,7 +117,7 @@ export const Shell = runManganese();
     settings.output.profiles = [{
       name = "desk";
       displays = [
-        {display = "DEL DELL U3219Q 2ZLS413"; scale = 1.2; transform = "rotate-270";}
+        {display = "DEL DELL U3219Q 1234567"; scale = 1.2; transform = "rotate-270";}
       ];
     }];
   };
@@ -630,7 +630,7 @@ Text fields in pages, web apps and Electron apps underline misspelled words.
         "displays": [
           { "display": "drm-1", "enabled": false },
           {
-            "display": "DEL DELL U3219Q 2ZLS413",
+            "display": "DEL DELL U3219Q 1234567",
             "mode": [3840, 2160],
             "position": [0, 0],
             "scale": 1.2,
@@ -657,9 +657,9 @@ Any of these match:
   for a monitor with no EDID make, model or serial
 - the connector, e.g. `DP-1` or `eDP-1`
 - the EDID description `"<MAKE> <MODEL> <SERIAL>"`, e.g.
-  `DEL DELL U3219Q 2ZLS413`
+  `DEL DELL U3219Q 1234567`
 - the description with the maker's full name from hwdata's `pnp.ids`, e.g.
-  `Dell Inc. DELL U3219Q 2ZLS413`, as kanshi and sway use
+  `Dell Inc. DELL U3219Q 1234567`, as kanshi and sway use
 
 A monitor with no EDID make, model or serial has an empty description.
 

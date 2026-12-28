@@ -1356,7 +1356,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             warn!(
                 %why,
                 "monitors will be named the way their EDID spells them — `DEL DELL U3219Q \
-                 2ZLS413` rather than `Dell Inc. DELL U3219Q 2ZLS413`. An output.profiles \
+                 1234567` rather than `Dell Inc. DELL U3219Q 1234567`. An output.profiles \
                  entry matches either spelling, so a profile written against either one \
                  still applies; set DOMICILE_PNP_IDS to a copy of hwdata's table to get the \
                  longer one back"

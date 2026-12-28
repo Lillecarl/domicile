@@ -21,7 +21,7 @@ with the arrow keys, then set its scale and rotation, or switch it off.
         "name": "desk",
         "displays": [
           { "display": "drm-1", "enabled": false },
-          { "display": "DEL DELL U3219Q 2ZLS413", "scale": 1.5, "transform": "rotate-270" }
+          { "display": "DEL DELL U3219Q 1234567", "scale": 1.5, "transform": "rotate-270" }
         ]
       },
       { "name": "laptop", "displays": [{ "display": "drm-1", "scale": 1.5 }] }

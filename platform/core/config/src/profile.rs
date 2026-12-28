@@ -303,7 +303,7 @@ pub struct Connected {
     /// The name a person usually writes in a profile.
     pub description: String,
     /// The panel name with the maker spelled out from hwdata's `pnp.ids`
-    /// (`Dell Inc. DELL U3219Q 2ZLS413` for `DEL DELL U3219Q 2ZLS413`). Empty
+    /// (`Dell Inc. DELL U3219Q 1234567` for `DEL DELL U3219Q 1234567`). Empty
     /// when the table is missing or lacks the id.
     ///
     /// sway and kanshi print this form. Both forms match, so either spelling

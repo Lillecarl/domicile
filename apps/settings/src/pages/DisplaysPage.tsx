@@ -300,7 +300,7 @@ const ProfileCard = ({
             onAdd={(display) => {
               set([...path, "displays", profile.displays.length], { display });
             }}
-            placeholder="DEL DELL U3219Q 2ZLS413"
+            placeholder="DEL DELL U3219Q 1234567"
           />
           <Button
             beforeIcon={<TrashIcon size={14} />}

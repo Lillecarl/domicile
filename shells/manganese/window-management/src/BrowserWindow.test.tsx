@@ -4658,6 +4658,21 @@ describe("a menu an agent opens", () => {
     },
   );
 
+  it("offers no Print…, whose dialog would take the user's keyboard", () => {
+    const { container } = render(
+      menuIn(silentDomicile, { focused: false, heldByAnAgent: true }),
+    );
+    asksForAMenu(view(container), {});
+
+    const menu = screen.getByRole("menu", { name: "Page" });
+    expect(
+      within(menu).getByRole("menuitem", { name: /^Reload/u }),
+    ).toBeInTheDocument();
+    expect(
+      within(menu).queryByRole("menuitem", { name: /^Print/u }),
+    ).not.toBeInTheDocument();
+  });
+
   it("runs an extension's items, those in submenus too", async () => {
     const { container } = render(
       menuIn(silentDomicile, { focused: false, heldByAnAgent: true }),

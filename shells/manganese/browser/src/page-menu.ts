@@ -227,14 +227,14 @@ export const pageMenuFor = (
 };
 
 /**
- * `groups` without what opens a window of the user's, which would take their
- * keyboard: an agent opens its own.
+ * `groups` without what would take the user's keyboard: what opens a window of
+ * theirs, as an agent opens its own, and Print, whose dialog is theirs too.
  */
 export const agentPageMenu = (
   groups: readonly (readonly PageMenuItem[])[],
 ): PageMenuItem[][] =>
   groups
-    .map((group) => group.filter(({ command }) => !OPENS_WINDOW.has(command)))
+    .map((group) => group.filter(({ command }) => !TAKES_KEYBOARD.has(command)))
     .filter((group) => group.length > 0);
 
 /**
@@ -281,9 +281,10 @@ const OF_A_WINDOW: ReadonlySet<PageMenuCommand> = new Set([
   PageMenuCommand.HideElement,
 ]);
 
-const OPENS_WINDOW: ReadonlySet<PageMenuCommand> = new Set([
+const TAKES_KEYBOARD: ReadonlySet<PageMenuCommand> = new Set([
   PageMenuCommand.OpenLink,
   PageMenuCommand.OpenMedia,
+  PageMenuCommand.Print,
   PageMenuCommand.Search,
 ]);
 

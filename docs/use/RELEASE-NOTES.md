@@ -506,6 +506,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - Settings saves a color as you close its picker, and changing a setting no longer reorders your config file.
 - Settings keeps every change when you make several quickly, and puts back a field whose change the desktop refused.
 - The desktop and Settings pick up edits to a config that is a link, as in a dotfiles folder, whether it is JSON or a module such as `domicile.tsx`. Settings also keeps working while its folder picker is open or logs are being saved.
+- In a narrow Settings window, / and Ctrl+F open the search from any page. Each page opens at its top, not where you had scrolled the last one.
 - Search in Settings finds every setting, such as Print, Play sound and Remove tracking from links.
 - Settings lists the pointer themes in the folders `XCURSOR_PATH` names.
 - Adding `localhost:3000` in Settings, under Site permissions, adds it as http.

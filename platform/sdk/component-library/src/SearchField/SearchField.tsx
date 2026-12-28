@@ -1,6 +1,7 @@
 import { shortcutKey } from "@domicile-desktop/sdk/shortcut-key";
 import { MagnifyingGlassIcon } from "@phosphor-icons/react/dist/ssr/MagnifyingGlass";
-import { useEffect, useRef } from "react";
+import { useEffect, useEffectEvent, useRef } from "react";
+import { flushSync } from "react-dom";
 
 import { css } from "../../styled-system/css";
 import { Input } from "../Input/Input";
@@ -12,6 +13,8 @@ type Props = {
   hotkey?: boolean | undefined;
   /** Its name, such as "Search history". */
   label: string;
+  /** Shows the field, for a key that goes to it while it is hidden. */
+  onReveal?: (() => void) | undefined;
   onSearch: (search: string) => void;
   /** What it shows while empty, unless its name says enough. */
   placeholder?: string | undefined;
@@ -25,15 +28,22 @@ type Props = {
 export const SearchField = ({
   hotkey = false,
   label,
+  onReveal,
   onSearch,
   placeholder = label,
   search,
 }: Props) => {
   const input = useRef<HTMLInputElement>(null);
+  const reveal = useEffectEvent(() => {
+    if (input.current?.checkVisibility() === false) {
+      flushSync(() => onReveal?.());
+    }
+  });
   useEffect(() => {
     const focusSearch = (event: KeyboardEvent) => {
       if (isSearchKey(event)) {
         event.preventDefault();
+        reveal();
         input.current?.focus();
         input.current?.select();
       }

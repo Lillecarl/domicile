@@ -11,19 +11,26 @@ type Props = {
   onPage: (page: PageId) => void;
   query: string;
   onQuery: (query: string) => void;
+  /** Shows the list, where a page has its place. */
+  onReveal: () => void;
 };
 
 /** The search field over the list of pages. */
-export const Sidebar = ({ onPage, onQuery, page, query }: Props) => (
+export const Sidebar = ({ onPage, onQuery, onReveal, page, query }: Props) => (
   <nav aria-label="Settings" className={sidebarStyles}>
     <SearchField
       hotkey
       label="Search settings"
+      onReveal={onReveal}
       onSearch={onQuery}
       search={query}
     />
     {SIDEBAR.map((pages) => (
-      <ul className={listStyles} key={pages.join(" ")}>
+      <ul
+        className={listStyles}
+        data-searching={page === undefined ? "" : undefined}
+        key={pages.join(" ")}
+      >
         {pages.map((id) => (
           <li key={id}>
             <button
@@ -61,6 +68,8 @@ const sidebarStyles = flex({
 });
 
 const listStyles = flex({
+  // A narrow window shows what a search finds in their place.
+  [NARROW]: { "&[data-searching]": { display: "none" } },
   direction: "column",
   gap: 0.5,
   listStyle: "none",

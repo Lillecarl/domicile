@@ -503,6 +503,13 @@ describe(App, () => {
     });
   });
 
+  it("opens each page at its top", async () => {
+    const { user } = await renderApp("Agents");
+    screen.getByRole("main").scrollTop = 300;
+    await user.click(screen.getByRole("button", { name: "Displays" }));
+    expect(screen.getByRole("main").scrollTop).toBe(0);
+  });
+
   describe("search", () => {
     const search = async (
       text: string,
@@ -522,6 +529,23 @@ describe(App, () => {
         key: "а",
       });
       expect(screen.getByRole("searchbox")).toHaveFocus();
+    });
+
+    it("shows the list for it in a window too narrow for both", async () => {
+      // jsdom applies no container query.
+      const narrow = document.createElement("style");
+      narrow.textContent = "[data-away] { display: none; }";
+      document.head.append(narrow);
+      try {
+        const { user } = await renderApp("Agents");
+        await user.keyboard("/");
+        await user.keyboard("contrast");
+        expect(
+          screen.getByRole("searchbox", { name: "Search settings" }),
+        ).toHaveValue("contrast");
+      } finally {
+        narrow.remove();
+      }
     });
 
     it("opens a setting on its page and marks its row", async () => {
@@ -583,7 +607,7 @@ describe(App, () => {
 
     it("lists the settings that are on their pages, and no others", async () => {
       await renderApp("Appearance");
-      const main = within(screen.getByRole("main"));
+      const main = () => within(screen.getByRole("main"));
       try {
         // Each page is opened once, as drawing one is what takes the time.
         for (const [page, settings] of Map.groupBy(
@@ -596,11 +620,11 @@ describe(App, () => {
           });
           await waitFor(() => {
             expect(
-              main.getByText(PAGES[page].title, { selector: "h1" }),
+              main().getByText(PAGES[page].title, { selector: "h1" }),
             ).toBeVisible();
             expect(
               settings.filter(
-                ({ title }) => main.queryAllByText(title).length === 0,
+                ({ title }) => main().queryAllByText(title).length === 0,
               ),
             ).toEqual([]);
             // A row that opens another page is found as that page.

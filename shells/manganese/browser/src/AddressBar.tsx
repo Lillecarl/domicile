@@ -24,8 +24,14 @@ import { ClockCounterClockwiseIcon } from "@phosphor-icons/react/dist/ssr/ClockC
 import { DetectiveIcon } from "@phosphor-icons/react/dist/ssr/Detective";
 import { GlobeSimpleIcon } from "@phosphor-icons/react/dist/ssr/GlobeSimple";
 import { MagnifyingGlassIcon } from "@phosphor-icons/react/dist/ssr/MagnifyingGlass";
-import type { CSSProperties, FormEvent, Ref, RefCallback } from "react";
-import { useState } from "react";
+import type {
+  CSSProperties,
+  FormEvent,
+  KeyboardEvent,
+  Ref,
+  RefCallback,
+} from "react";
+import { useRef, useState } from "react";
 import { css } from "../styled-system/css";
 import { hstack } from "../styled-system/patterns";
 import { AddressMenu, useAddressMenu } from "./AddressMenu";
@@ -109,6 +115,8 @@ type Props = {
   onLeave: () => void;
   /** Loads `url`, already resolved from what was typed. */
   onNavigate: (url: string) => void;
+  /** Opens `url` in a new window, on Alt+Enter, as Chrome does in a tab. */
+  onNavigateInNewWindow: (url: string) => void;
   /** Opens a popup popup blocking stopped, as a click would. */
   onOpenBlockedPopup: (id: number) => void;
   /** Opens Settings, from the protections panel. */
@@ -186,6 +194,7 @@ export const AddressBar = ({
   onForwardInNewWindow,
   onLeave,
   onNavigate,
+  onNavigateInNewWindow,
   onOpenBlockedPopup,
   onOpenPrivacySettings,
   onReload,
@@ -223,6 +232,23 @@ export const AddressBar = ({
   const drop = useAddressDrop(type);
   const selectOnFirstClick = useSelectOnFirstClick();
   const { asked, close, onContextMenu } = useAddressMenu({ copiedText, type });
+
+  // The suggestion Enter would take. A ref, since only a key press reads it.
+  const highlighted = useRef<string | undefined>(undefined);
+
+  // Puts the address back and hands the page the keyboard, as Chrome does.
+  const leave = () => {
+    type(address);
+    onLeave();
+  };
+
+  const openInNewWindow = () => {
+    const url = highlighted.current ?? typedAddress(typed)?.url;
+    if (url !== undefined) {
+      leave();
+      onNavigateInNewWindow(url);
+    }
+  };
 
   // Enter on an empty line does nothing, as in other browsers.
   const submit = (event: FormEvent) => {
@@ -299,14 +325,18 @@ export const AddressBar = ({
         autoHighlight={typed.trim() !== ""}
         filled
         onContextMenu={onContextMenu}
-        // Puts the address back, as Chrome does, and hands the page the
-        // keyboard. Stops base-ui's own Escape, which empties the field.
         onKeyDown={(event) => {
           if (event.key === "Escape") {
+            // base-ui's own Escape empties the field.
             event.preventBaseUIHandler();
-            type(address);
-            onLeave();
+            leave();
+          } else if (isAltEnter(event)) {
+            event.preventDefault();
+            openInNewWindow();
           }
+        }}
+        onSuggestionHighlighted={(url) => {
+          highlighted.current = url;
         }}
         onSuggestionTaken={onNavigate}
         onValueChange={type}
@@ -453,6 +483,11 @@ const filledTo = (
 ): CSSProperties & Record<`--${string}`, string> => ({
   "--load-progress": String(progress),
 });
+
+const isAltEnter = (event: KeyboardEvent): boolean =>
+  event.key === "Enter" &&
+  event.altKey &&
+  !(event.ctrlKey || event.metaKey || event.shiftKey);
 
 /** The suggestion list for the typed text. */
 const suggestionsFor = (

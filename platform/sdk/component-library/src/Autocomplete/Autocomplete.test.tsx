@@ -27,10 +27,12 @@ const SITES: readonly Suggestion<string>[] = [
 /** A controlled field, as a consumer uses it. */
 const Driven = ({
   autoHighlight = false,
+  onHighlighted,
   onSelected,
   suggestions = SITES,
 }: {
   autoHighlight?: boolean | undefined;
+  onHighlighted?: ((value: string | undefined) => void) | undefined;
   onSelected?: ((value: string) => void) | undefined;
   suggestions?: readonly Suggestion<string>[] | undefined;
 }) => {
@@ -40,6 +42,7 @@ const Driven = ({
       aria-label="Address"
       autoHighlight={autoHighlight}
       emptyMessage="Nothing to suggest"
+      onSuggestionHighlighted={onHighlighted}
       onSuggestionTaken={onSelected}
       onValueChange={setValue}
       suggestions={suggestions}
@@ -214,6 +217,23 @@ describe(Autocomplete, () => {
       );
 
       expect(taken).toStrictEqual(["https://docs.example.com"]);
+    });
+
+    it("reports the suggestion Enter would take, and when none would be", async () => {
+      const highlighted: (string | undefined)[] = [];
+      render(
+        <Driven
+          onHighlighted={(value) => {
+            highlighted.push(value);
+          }}
+        />,
+      );
+      await userEvent.type(screen.getByRole("combobox"), "d{ArrowDown}");
+      expect(highlighted.at(-1)).toBe("https://docs.example.com");
+
+      await userEvent.clear(screen.getByRole("combobox"));
+
+      expect(highlighted.at(-1)).toBeUndefined();
     });
 
     it("leaves Enter alone when it does not highlight", async () => {

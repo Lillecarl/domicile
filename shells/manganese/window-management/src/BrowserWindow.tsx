@@ -991,13 +991,10 @@ export const BrowserWindow = ({
   // profile when it is private, so the link stays private, and otherwise in
   // its site's.
   const openWindow = (url: string): void => {
-    if (isPrivate && pageProfile !== undefined) {
-      domicile.browser.open(url, { profile: pageProfile.profile.id });
-    } else if (isPrivate) {
-      domicile.browser.openPrivate(url);
-    } else {
-      domicile.browser.open(url);
-    }
+    openBrowserWindow(domicile, url, {
+      isPrivate,
+      profile: isPrivate ? pageProfile?.profile.id : undefined,
+    });
   };
 
   const drive = (command: (view: HTMLWebViewElement) => void) => () => {
@@ -1623,6 +1620,23 @@ const PageAddressBar = memo(
           focusOwn(loaded);
         })}
         onNavigate={navigate}
+        onNavigateInNewWindow={(url) => {
+          typedProfile(domicile, {
+            from: address,
+            isPrivate: page.isPrivate,
+            profile: profile?.profile.id,
+            to: url,
+          })
+            .then((opensIn) => {
+              openBrowserWindow(domicile, url, {
+                isPrivate: page.isPrivate,
+                profile: opensIn,
+              });
+            })
+            .catch((error: unknown) => {
+              log.error("Couldn't open the typed address", error);
+            });
+        }}
         onOpenBlockedPopup={(id) => {
           withView((loaded) => {
             loaded.openBlockedPopup(id);
@@ -1851,6 +1865,51 @@ const noTopEdgeStyles = css({ borderBlockStartWidth: 0 });
  */
 const addressOf = (reported: string): string =>
   reported === "" ? BLANK_PAGE : reported;
+
+/** Opens a window at `url`: in `profile`, or else in the one its site has. */
+const openBrowserWindow = (
+  domicile: Pick<Domicile, "browser">,
+  url: string,
+  { isPrivate, profile }: { isPrivate: boolean; profile: string | undefined },
+): void => {
+  if (profile !== undefined) {
+    domicile.browser.open(url, { profile });
+  } else if (isPrivate) {
+    domicile.browser.openPrivate(url);
+  } else {
+    domicile.browser.open(url);
+  }
+};
+
+/**
+ * The profile Enter would load a typed address in: the page's, unless the
+ * address is a site of another. See
+ * `docs/architecture/BROWSER-PROFILES.md`.
+ */
+const typedProfile = async (
+  domicile: Pick<Domicile, "browser">,
+  {
+    from,
+    isPrivate,
+    profile,
+    to,
+  }: {
+    from: string;
+    isPrivate: boolean;
+    profile: string | undefined;
+    to: string;
+  },
+): Promise<string | undefined> => {
+  if (isPrivate) {
+    return profile;
+  } else {
+    const [here, there] = await Promise.all([
+      domicile.browser.profileFor(from),
+      domicile.browser.profileFor(to),
+    ]);
+    return here === there ? profile : there;
+  }
+};
 
 /** A point in `view`'s page, in the viewport's CSS pixels. */
 const pagePoint = (view: HTMLElement, at: { x: number; y: number }) => {

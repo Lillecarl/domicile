@@ -31,6 +31,7 @@ const BAR = {
   onForwardInNewWindow: () => undefined,
   onLeave: () => undefined,
   onNavigate: () => undefined,
+  onNavigateInNewWindow: () => undefined,
   onOpenBlockedPopup: () => undefined,
   onOpenPrivacySettings: () => undefined,
   onReload: () => undefined,
@@ -1014,6 +1015,71 @@ describe("AddressBar", () => {
       await userEvent.type(address(), "{Enter}");
 
       expect(sent).toStrictEqual([]);
+    });
+  });
+
+  describe("what Alt+Enter does", () => {
+    /** The bar, with what it opens in a new window and its own page. */
+    const renderBar = () => {
+      const opened: string[] = [];
+      render(
+        <AddressBar
+          {...BAR}
+          onLeave={() => {
+            opened.push("leave");
+            address().blur();
+          }}
+          onNavigate={(url) => {
+            opened.push(`here ${url}`);
+          }}
+          onNavigateInNewWindow={(url) => {
+            opened.push(url);
+          }}
+          visited={["https://example.com", "https://docs.example.com/guide"]}
+        />,
+      );
+      return opened;
+    };
+
+    it.each([
+      ["a site", "docs.example.com", "https://docs.example.com"],
+      ["words", "tall giraffes", "https://google.com/search?q=tall%20giraffes"],
+      [
+        "a suggestion the arrow keys chose",
+        "docs{ArrowDown}",
+        "https://docs.example.com/guide",
+      ],
+    ])(
+      "opens %s in a new window, and puts the address back",
+      async (_, typed, url) => {
+        const opened = renderBar();
+        await userEvent.clear(address());
+        await userEvent.type(address(), typed);
+
+        await userEvent.keyboard("{Alt>}{Enter}{/Alt}");
+
+        expect(opened).toStrictEqual(["leave", url]);
+        expect(address()).toHaveValue("https://example.com");
+      },
+    );
+
+    // As after Ctrl+L.
+    it("opens the page's own address in a second window", async () => {
+      const opened = renderBar();
+      address().focus();
+
+      await userEvent.keyboard("{Alt>}{Enter}{/Alt}");
+
+      expect(opened).toStrictEqual(["leave", "https://example.com"]);
+    });
+
+    it("does nothing at all on an empty line", async () => {
+      const opened = renderBar();
+      await userEvent.clear(address());
+
+      await userEvent.keyboard("{Alt>}{Enter}{/Alt}");
+
+      expect(opened).toStrictEqual([]);
     });
   });
 

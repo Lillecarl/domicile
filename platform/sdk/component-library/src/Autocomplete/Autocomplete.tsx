@@ -49,6 +49,8 @@ type CommonProps<V> = Partial<ControlVariant> & {
    * bar, which sits on a toolbar rather than on a page.
    */
   filled?: boolean | undefined;
+  /** Hears which row Enter would take, or `undefined` once it would take none. */
+  onSuggestionHighlighted?: ((value: V | undefined) => void) | undefined;
   onSuggestionTaken?: ((value: V) => void) | undefined;
   onValueChange?: ((value: string) => void) | undefined;
   /**
@@ -95,6 +97,7 @@ export const Autocomplete = <V,>({
   disabled,
   emptyMessage,
   filled = false,
+  onSuggestionHighlighted,
   onSuggestionTaken,
   onValueChange,
   prefixButtons,
@@ -149,6 +152,9 @@ export const Autocomplete = <V,>({
       // `inline` skips base-ui's filtering; the caller already filtered
       // `suggestions`.
       mode="inline"
+      onItemHighlighted={(suggestion) => {
+        onSuggestionHighlighted?.(suggestion?.value);
+      }}
       onOpenChange={heard}
       onValueChange={(next, { reason }) => {
         const empties = next === "" && reason === "input-change";

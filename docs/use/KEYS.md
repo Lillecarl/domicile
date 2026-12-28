@@ -65,6 +65,7 @@ your extensions' and apps' too, and says when two things want the same keys.
 | Keys | Does |
 |---|---|
 | Ctrl+L, Alt+D | Type in the address field, its text selected. Escape goes back to the page |
+| Alt+Enter in the address field | Open what you typed or chose in a new tab |
 | Alt+Left / Alt+Right | Back / forward |
 | Ctrl+R, Ctrl+F5 | Reload |
 | Ctrl+F | Find in the page |

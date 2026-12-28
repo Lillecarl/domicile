@@ -5361,6 +5361,52 @@ describe("the address bar's controls and the page behind them", () => {
     ]);
   });
 
+  describe("Alt+Enter in the address", () => {
+    const types = async (typed: string) => {
+      await userEvent.clear(address());
+      await userEvent.type(address(), `${typed}{Alt>}{Enter}{/Alt}`);
+    };
+
+    it("opens a private window's in its own profile", async () => {
+      const { host } = onDesk({ isPrivate: true });
+
+      await types("docs.example.com");
+
+      expect(host.calls).toContainEqual([
+        "browser.open",
+        "https://docs.example.com",
+        { profile: "secret" },
+      ]);
+    });
+
+    // As Enter would: a page moved to Work by hand stays there, and a site
+    // of another profile moves it.
+    it.each([
+      ["the page's profile", "personal", "work"],
+      ["the profile of a site pinned elsewhere", "secret", "secret"],
+    ])("opens it in %s", async (_, routed, profile) => {
+      const { element, host } = onDesk();
+      shows(element, "https://example.com", "neutral");
+      act(() => {
+        host.changeBrowser("1", { profile: "work" });
+      });
+      host.answer("browser.profileFor", (url) =>
+        url === "https://example.com" ? "personal" : routed,
+      );
+
+      await types("docs.example.com");
+
+      await waitFor(() => {
+        expect(host.calls).toContainEqual([
+          "browser.open",
+          "https://docs.example.com",
+          { profile },
+        ]);
+      });
+      expect(address()).toHaveValue("https://example.com");
+    });
+  });
+
   it("moves its page to another profile, opens it in one, and pins its site", async () => {
     const { element, host } = onDesk();
     shows(element, "https://example.com", "neutral");

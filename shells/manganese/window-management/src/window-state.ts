@@ -3107,10 +3107,14 @@ const putBack = (
   id: string,
   { neighbor, workspace }: Slot,
 ): WindowState => {
-  const shown = reachWindow(
-    workspace === undefined ? state : broughtTo(state, id, workspace),
+  // One with a neighbor closed tiled, so it is tiled again.
+  const wasTiled = neighbor !== undefined;
+  const moved = wasTiled ? moveToWorkspace : broughtTo;
+  const reachedThere = reachWindow(
+    workspace === undefined ? state : moved(state, id, workspace),
     id,
   );
+  const shown = wasTiled ? tiledAgain(reachedThere, id) : reachedThere;
   return neighbor === undefined || !tiledBeside(shown, id, neighbor.target)
     ? shown
     : reachWindow(
@@ -3124,6 +3128,15 @@ const putBack = (
         id,
       );
 };
+
+// Tiles focused window `id` if it floats, as one does that opened floating on
+// the workspace it goes back to.
+const tiledAgain = (state: WindowState, id: string): WindowState =>
+  onWorkspaceWith(state, id, (workspace) =>
+    floatOn(workspace, id) === undefined
+      ? workspace
+      : windowFloatToggled(workspace, id, screenHere(state)),
+  );
 
 // Moves window `id` to workspace `name`: into the middle of its screen if it
 // floats by itself, else tiled. One that opened in a floating group leaves the

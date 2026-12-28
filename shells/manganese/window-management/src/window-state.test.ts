@@ -5176,6 +5176,41 @@ describe("the windows closed lately", () => {
     expect(activeIdOf(state)).toBe(APP("3"));
   });
 
+  it.each([
+    ["another workspace", "4"],
+    ["its workspace", "1"],
+  ])("puts a window that opens floating back in its tile, from %s", (_, on) => {
+    const calculator = (id: string) =>
+      WindowAction.AppAppearedFloating(id, "calculator", [400, 300], false);
+    const closed = reduce(
+      desktop("1"),
+      calculator("2"),
+      WindowAction.AppDesktopIdChanged("2", "calculator"),
+      WindowAction.FloatToggled(),
+      WindowAction.AppClosed("2"),
+    );
+    const slot = nextReopenedOf(closed)?.slot;
+    if (slot === undefined) {
+      throw new Error("nothing closed");
+    }
+
+    const state = reduce(
+      closed,
+      ...(on === "1" ? [] : [WindowAction.WorkspaceSelected(on)]),
+      WindowAction.ReopenStarted(Reopening.App("calculator", slot, [])),
+      calculator("3"),
+      WindowAction.AppDesktopIdChanged("3", "calculator"),
+    );
+
+    expect(currentHere(state)).toBe("1");
+    expect(windowsOf(workspaceHere(state).tiling)).toEqual([
+      APP("1"),
+      APP("3"),
+    ]);
+    expect(workspaceHere(state).floats).toEqual([]);
+    expect(activeIdOf(state)).toBe(APP("3"));
+  });
+
   it("leaves the floating group a reopened window opens in where it is", () => {
     const closed = reduce(
       desktop("1", "2"),

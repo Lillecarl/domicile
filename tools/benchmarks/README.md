@@ -437,7 +437,8 @@ still differs, and which way it leans:
   `LibinputHandleMouse` (it reads input devices itself; they change only
   how input arrives), and turns off `V8Flag_scavenger_direct_old_allocation`
   (`platform/core/launch/src/spawn.rs`), which only the field-trial testing
-  config turns on, so it is off in stock Chromium too. Elsewhere
+  config turns on, so it is off in stock Chromium too, and `PdfSaveToDrive`,
+  a button in the PDF viewer. Elsewhere
   the run adds `--password-store=basic`, a profile directory of its own and
   a DevTools port to Chromium, Slack and VSCodium, `--no-first-run` and
   `--no-default-browser-check` to Chromium, `--disable-workspace-trust`

@@ -932,13 +932,16 @@ fn a_machine_that_disables_features_gets_one_flag_for_them() {
         .collect();
     assert_eq!(
         lists,
-        ["--disable-features=V8Flag_scavenger_direct_old_allocation,Vulkan,LibinputHandleMouse"],
+        [
+            "--disable-features=V8Flag_scavenger_direct_old_allocation,PdfSaveToDrive,Vulkan,\
+             LibinputHandleMouse"
+        ],
         "{args:?}"
     );
 }
 
 #[test]
-fn the_engine_starts_without_the_v8_flag_its_v8_rejects() {
+fn the_engine_starts_without_what_breaks_it() {
     let args = args_of(&engine(
         Path::new("/l/engine"),
         &shell(),
@@ -947,7 +950,9 @@ fn the_engine_starts_without_the_v8_flag_its_v8_rejects() {
         None,
     ));
     assert!(
-        args.contains(&"--disable-features=V8Flag_scavenger_direct_old_allocation".to_string()),
+        args.contains(
+            &"--disable-features=V8Flag_scavenger_direct_old_allocation,PdfSaveToDrive".to_string()
+        ),
         "{args:?}"
     );
 }

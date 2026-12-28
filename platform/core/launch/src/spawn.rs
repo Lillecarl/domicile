@@ -491,7 +491,12 @@ const DISABLE_FEATURES: &str = "--disable-features=";
 /// The pinned V8 has no such flag, so every process that starts V8 wrote
 /// "Error: unrecognized flag" to the logs, hundreds of times a boot. Remove
 /// it once a pin's V8 has the flag (`d8 --help`).
-pub const DISABLED: [&str; 1] = ["V8Flag_scavenger_direct_old_allocation"];
+///
+/// `PdfSaveToDrive`: the PDF viewer's "Save to Google Drive" button. It looks
+/// for the PDF's browser tab, which a desk's window has none of, and pressing
+/// it crashed the engine and every browser window with it. Remove it once
+/// Chromium's `AccountChooserController` allows for no tab.
+pub const DISABLED: [&str; 2] = ["V8Flag_scavenger_direct_old_allocation", "PdfSaveToDrive"];
 
 /// The `extra` engine switches, with the feature lists apart from the rest.
 struct Extra<'a> {

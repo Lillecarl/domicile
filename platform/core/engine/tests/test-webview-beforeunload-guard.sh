@@ -9,6 +9,7 @@
 #   - A close that never asked the page blames the close path: the window was
 #     destroyed without running `beforeunload`.
 #   - A page that asked and a shell that never heard blames the dialog manager.
+#   - A window gone after a second close fails: the open question stands.
 #   - A window gone after the shell's Cancel fails: Cancel must keep the page.
 #   - In the control, any dialog report fails, and so does a window that never
 #     closed: a page with no handler closes at once.
@@ -54,6 +55,7 @@ judge() { # $1 NEGATIVE, then NAME=value overrides
     SAW_ASKED_PAGE=1
     SAW_ASKED_SHELL=1
     SAW_HEARD=1
+    SAW_WAITED=1
     SAW_STAYED=1
     SAW_CLOSED=1
     SAW_ANY=1
@@ -89,7 +91,7 @@ blames() { # $1 word, then the args judge takes
 # without a dialog.
 control() {
   verdict 1 SAW_ARMED=0 SAW_ASKED_PAGE=0 SAW_ASKED_SHELL=0 SAW_HEARD=0 \
-    SAW_STAYED=0 SAW_ANY=0 "$@"
+    SAW_WAITED=0 SAW_STAYED=0 SAW_ANY=0 "$@"
 }
 
 echo "a run that never got as far as measuring anything"
@@ -121,6 +123,8 @@ expect "a page that asked and a browser that never asked the shell blames the di
   "yes" "$(blames "RunBeforeUnloadDialog" 0 SAW_ASKED_SHELL=0)"
 expect "a shell that never heard blames DialogRequested" "yes" \
   "$(blames "DialogRequested" 0 SAW_HEARD=0)"
+expect "a window gone after a second close blames AskToClose" "yes" \
+  "$(blames "AskToClose" 0 SAW_WAITED=0 SAW_STAYED=0)"
 expect "a window gone after Cancel is a failure" "fail" \
   "$(verdict 0 SAW_STAYED=0)"
 expect "a window still open after Leave blames BeforeUnloadFired" "yes" \

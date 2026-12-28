@@ -34,7 +34,7 @@ FILTER='PinchMetadataTest.*:ScrollMetadataTest.*:FrameSinkBrokerTest.*:WindowDif
 # DisplayCapture 12, CapturedFourcc 1, DisplayCaptureTarget 4, HeldChords 6,
 # FocusAsks 6, ForwardedKeys 5, SitePermissions 10, ControlChannel 47,
 # DeviceChoices 10, SurfaceFrames 11, SurfaceHolds 8, SinkRemakes 3,
-# GuestDialogs 6, SurfaceSubmits 5, SurfaceBacklog 7, PrivatePages 3,
+# GuestDialogs 7, SurfaceSubmits 5, SurfaceBacklog 7, PrivatePages 3,
 # ShellOrigin 6, AppRoots 4, AppChannel 6, AppDocument 3, WebViewUrl 11,
 # ShellFetch 22, BrowserWindowCaptureTarget 4, BrowserWindowListing 3,
 # ShellWindowWait 4, ShellSwap 13, DeskCursorThemeSource 3, XCursorTheme 5,
@@ -75,6 +75,8 @@ FILTER='PinchMetadataTest.*:ScrollMetadataTest.*:FrameSinkBrokerTest.*:WindowDif
 # DeskScroll 4, FaviconCandidates 3, InvisibleDisplayAck 4, PageScreens 2,
 # Playhead 4.
 #
+# 1783, and it was 1782 — a close asked for again while a page's question is up
+# is one GuestDialogs case. Before that
 # 1782, and it was 1781 — a page with too many icons is one more
 # FaviconCandidates case. Before that
 # 1781, and it was 1779 — a replaced page named as its own sender is one
@@ -550,7 +552,7 @@ FILTER='PinchMetadataTest.*:ScrollMetadataTest.*:FrameSinkBrokerTest.*:WindowDif
 # so the floor sat 12 below the truth and a whole suite could have stopped
 # linking with room to spare. That is the failure this exists to catch, so the
 # number is the real one.
-FLOOR=1782
+FLOOR=1783
 
 # From inside the out directory, because this is a component build and the
 # binary loads its own .so files from beside it.

@@ -78,6 +78,23 @@ TEST(GuestDialogsTest, CancelTellsThePageCancel) {
   EXPECT_EQ(result, std::make_pair(false, std::u16string()));
 }
 
+// A window asked to close again waits for its page's unload question, and for
+// no other dialog.
+TEST(GuestDialogsTest, OnlyAnUnansweredUnloadQuestionAsksToUnload) {
+  GuestDialogs dialogs;
+  EXPECT_FALSE(dialogs.IsAskingToUnload());
+  Result unload;
+  GuestDialogs::Closed unload_answer;
+  EXPECT_TRUE(dialogs.OpenUnload(Page(unload), Shell(unload_answer)));
+  EXPECT_TRUE(dialogs.IsAskingToUnload());
+  std::move(unload_answer).Run(false, u"");
+  EXPECT_FALSE(dialogs.IsAskingToUnload());
+  Result alert;
+  GuestDialogs::Closed alert_answer;
+  EXPECT_TRUE(dialogs.Open(Page(alert), Shell(alert_answer)));
+  EXPECT_FALSE(dialogs.IsAskingToUnload());
+}
+
 // The caller withdraws the shell's dialog only when one was open.
 TEST(GuestDialogsTest, CancelWithNothingOpenSaysSo) {
   GuestDialogs dialogs;

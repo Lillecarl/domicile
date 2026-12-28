@@ -783,7 +783,8 @@ class WebViewGuest : public mojom::WebViewGuest,
   // The shell's closeBrowserWindow: closes this browser window once its page
   // agrees. Runs the page's `beforeunload`, which may ask the shell (see
   // RunBeforeUnloadDialog); BeforeUnloadFired closes on its answer. A page
-  // with no `beforeunload` handler closes at once.
+  // with no `beforeunload` handler closes at once. Does nothing while the page's
+  // question waits for its answer; an `alert()` does not stop a close.
   void AskToClose();
 
   // Runs `pagehide` and `unload` in the page's main frame, and no

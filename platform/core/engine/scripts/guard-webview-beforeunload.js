@@ -6,8 +6,10 @@
 //   something: without one, no press reached this browser.
 // - When the page reaches `#pressed`, it closes the window with
 //   `closeBrowserWindow`.
-// - It answers the first `beforeunload` with Cancel, checks the window is
-//   still listed, and closes it again. It answers the second with Leave.
+// - While the first `beforeunload` waits for its answer it closes the window
+//   again, and checks the window is still listed.
+// - It answers that one with Cancel, checks the window is still listed, and
+//   closes it again. It answers the next with Leave.
 //
 // It logs to the console, which the engine writes to its log:
 //
@@ -15,6 +17,8 @@
 //   GUARD chrome-mousedown             a press reached the strip
 //   GUARD closing                      it asked to close the window
 //   GUARD dialog type=T message=M      a `domicile-dialog` reached it
+//   GUARD still-asking                 the window was listed after a second
+//                                      close with the dialog up
 //   GUARD still-open                   the window was listed after Cancel
 //   GUARD window-closed                the window left the list
 //
@@ -71,6 +75,10 @@ export const HostShell = (_root, desktop) => {
   // updates the list at once.
   const settleMs = 2000;
 
+  // Longer than the 500 ms content gives a page to answer its beforeunload. A
+  // second close sooner than that never closed the window.
+  const unansweredMs = 1000;
+
   let windowId;
   let closing = false;
   let stayed = false;
@@ -87,13 +95,21 @@ export const HostShell = (_root, desktop) => {
       event.accept();
     } else {
       stayed = true;
-      event.dismiss();
+      setTimeout(() => {
+        desktop.closeBrowserWindow(windowId);
+      }, unansweredMs);
       setTimeout(() => {
         if (listed()) {
-          say("still-open");
-          desktop.closeBrowserWindow(windowId);
+          say("still-asking");
+          event.dismiss();
+          setTimeout(() => {
+            if (listed()) {
+              say("still-open");
+              desktop.closeBrowserWindow(windowId);
+            }
+          }, settleMs);
         }
-      }, settleMs);
+      }, unansweredMs + settleMs);
     }
   });
 

@@ -34,6 +34,8 @@
 #   the browser asked the shell      WebViewGuest::RunBeforeUnloadDialog ran
 #   the shell heard the dialog       `domicile-dialog` reached it as a
 #                                     `beforeunload`
+#   a second close waited            still listed after closing it again with
+#                                     the dialog up
 #   Cancel kept the window           still listed after the shell's dismiss()
 #   Leave closed it                  gone after the second close's accept()
 #
@@ -218,6 +220,7 @@ SAW_CLOSING=$(saw "GUARD closing")
 SAW_ASKED_PAGE=$(saw "domicile: asked a <webview>'s page whether it may close.")
 SAW_ASKED_SHELL=$(saw "domicile: a <webview>'s page asked to stay; asking the shell.")
 SAW_HEARD=$(saw "GUARD dialog type=beforeunload message=")
+SAW_WAITED=$(saw "GUARD still-asking")
 SAW_STAYED=$(saw "GUARD still-open")
 SAW_CLOSED=$(saw "GUARD window-closed")
 SAW_ANY=$( (grep -qF "GUARD dialog" "$ENGINE_LOG" ||
@@ -226,7 +229,7 @@ SAW_ANY=$( (grep -qF "GUARD dialog" "$ENGINE_LOG" ||
 echo
 echo "shell=$SAW_SHELL page=$SAW_PAGE"
 echo "presses: chrome=$SAW_CHROME page=$SAW_PRESS armed=$SAW_ARMED"
-echo "close: closing=$SAW_CLOSING asked-page=$SAW_ASKED_PAGE asked-shell=$SAW_ASKED_SHELL heard=$SAW_HEARD stayed=$SAW_STAYED closed=$SAW_CLOSED any=$SAW_ANY"
+echo "close: closing=$SAW_CLOSING asked-page=$SAW_ASKED_PAGE asked-shell=$SAW_ASKED_SHELL heard=$SAW_HEARD waited=$SAW_WAITED stayed=$SAW_STAYED closed=$SAW_CLOSED any=$SAW_ANY"
 echo
 
 # The verdict: names the component to blame. Checks run in dependency order.
@@ -274,6 +277,9 @@ elif [ "$SAW_HEARD" != "1" ]; then
   FAILURE="the browser asked and the shell never heard. DialogRequested did \
 not reach the element, or the element did not fire domicile-dialog as a \
 beforeunload"
+elif [ "$SAW_WAITED" != "1" ]; then
+  FAILURE="the shell closed the window again while the page's question was up \
+and it closed unanswered. AskToClose did not wait for the open question"
 elif [ "$SAW_STAYED" != "1" ]; then
   FAILURE="the shell answered Cancel and the window closed anyway. The answer \
 did not reach content, or BeforeUnloadFired closed on a refusal"
@@ -281,8 +287,8 @@ elif [ "$SAW_CLOSED" != "1" ]; then
   FAILURE="the shell answered Leave and the window never closed. \
 BeforeUnloadFired did not close it"
 else
-  PASSED="the page asked the shell before closing: Cancel kept it, and Leave \
-closed it"
+  PASSED="the page asked the shell before closing: a second close waited for \
+the answer, Cancel kept it, and Leave closed it"
 fi
 
 if [ -n "$PASSED" ]; then

@@ -4061,7 +4061,7 @@ void WebViewGuest::RunBeforeUnloadDialog(
   // refuses, and content waits for an answer.
   auto [asked, refused] = base::SplitOnceCallback(std::move(callback));
   if (!unload_deciding_.is_null()) {
-    const bool opened = dialogs_.Open(
+    const bool opened = dialogs_.OpenUnload(
         std::move(asked),
         base::BindOnce(
             [](const UnloadDeciding& deciding, GuestDialogs::Closed answer) {
@@ -4082,7 +4082,7 @@ void WebViewGuest::RunBeforeUnloadDialog(
     }
     return;
   }
-  const bool opened = dialogs_.Open(
+  const bool opened = dialogs_.OpenUnload(
       std::move(asked),
       base::BindOnce(
           [](mojom::WebViewGuestClient* client, const GURL& origin,
@@ -4352,6 +4352,15 @@ void WebViewGuest::CloseContents(content::WebContents* source) {
 }
 
 void WebViewGuest::AskToClose() {
+  // Content gives a page 500 ms to answer its beforeunload, and counts the time
+  // the question is up. After that NeedToFireBeforeUnload is false, as for a
+  // page that hangs, and the window would close unanswered.
+  if (dialogs_.IsAskingToUnload()) {
+    // The beforeunload guard greps for this.
+    LOG(INFO) << "domicile: a <webview>'s page is still asking to stay; its "
+                 "window waits for the answer.";
+    return;
+  }
   if (guest_contents_->NeedToFireBeforeUnload()) {
     // The beforeunload guard greps for this.
     LOG(INFO) << "domicile: asked a <webview>'s page whether it may close.";

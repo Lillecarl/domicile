@@ -1056,6 +1056,8 @@ Chrome tab does:
 - A handler that asks to stay fires a `beforeunload` dialog
   ([Dialogs](#dialogs)). Leave (`accept()`) closes the window; Cancel
   (`dismiss()`) keeps it, and it stays in the list.
+- Calling `browser.close(id)` again while a `beforeunload` dialog is open does
+  nothing: the window waits for the answer.
 - Chrome lets a page ask only after the user has interacted with it.
 
 In a view of your own (a `<webview src>` with no `window`), the element fires

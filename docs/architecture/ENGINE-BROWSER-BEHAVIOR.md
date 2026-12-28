@@ -117,7 +117,9 @@ Patch `0110`:
 - The shell's `closeBrowserWindow` runs the page's `beforeunload`
   (`WebViewGuest::AskToClose`, `DispatchBeforeUnload`) and closes in
   `BeforeUnloadFired` if the page agrees. A page with no handler closes at
-  once. `window.close()` and `chrome.tabs.remove` close without asking.
+  once. A second close waits while the question is up; a page that hangs in
+  its handler closes after 500 ms. `window.close()` and `chrome.tabs.remove`
+  close without asking.
 - Patch `0114` only lists the event's files for the build.
 
 ## Links for applications

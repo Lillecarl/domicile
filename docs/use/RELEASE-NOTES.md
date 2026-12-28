@@ -626,6 +626,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - If the browser crashes and its restart fails too, the desktop starts the browser again instead of restarting itself and closing your apps.
 - After you pick a date or time on a page, typing goes to the page again.
 - An editor inside a frame, such as TinyMCE, keeps your place when you use the address bar, find or the launcher and come back, instead of losing what you type until you click in it.
+- Pressing close again while a page asks whether to leave keeps the question up, instead of closing the window and losing your unsaved work.
 - In a page's time picker, the arrow keys, Home and End change the hour and minute, and Tab goes straight to the next column.
 - Screen readers hear how many matches a page search has, and a locked desktop's wait once instead of every second.
 - Ads, players and other parts of a page that come from another site flash white less often as they change or close.

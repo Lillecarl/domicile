@@ -242,6 +242,8 @@ source_set("domicile") {
     # Which windows are a web app's, for its worker's new ones.
     "//components/domicile:app_scope",
     "//components/domicile:pointer_warp",
+    # Keeps GLib's session bus connection, so losing the bus ends nothing.
+    "//components/domicile:screen_capture",
     # An engine that is exiting outlives its shell's renderer.
     "//components/domicile:shell_death",
     "//components/domicile:shell_source",

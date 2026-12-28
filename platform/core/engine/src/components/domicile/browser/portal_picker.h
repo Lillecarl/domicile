@@ -31,9 +31,9 @@ class PortalPicker {
   virtual uint32_t node() const = 0;
 };
 
-// The picker, as content's screen capturer makes it. The first also keeps
-// GLib's shared session bus connection open for good, which the portal ties
-// the pick's restore token to.
+// The picker, as content's screen capturer makes it. The portal ties the pick's
+// restore token to GLib's shared session bus connection, which KeepSessionBus()
+// keeps open.
 std::unique_ptr<PortalPicker> MakePortalPicker();
 
 // Asks the compositor what node `node`'s portal stream shows, with its

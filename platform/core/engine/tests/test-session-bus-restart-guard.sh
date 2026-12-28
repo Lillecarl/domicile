@@ -28,14 +28,15 @@ verdict() { # what, readings, words of the failure, or "" for a pass
   fi
 }
 
-#                                           heard-before alive notified heard-after shell-loads
-verdict "a page that goes on passes" "1 1 1 1 1" ""
-verdict "a server that never worked is the harness" "0 0 0 0 0" "This is the harness"
-verdict "an engine that ended fails" "1 0 0 0 1" "THE ENGINE ENDED"
-verdict "an engine that ended after joining fails" "1 0 1 1 1" "THE ENGINE ENDED"
-verdict "calls that never reach the new bus fail" "1 1 0 0 1" "did not join it"
-verdict "signals that don't come back fail" "1 1 1 0 1" "left out the matches"
-verdict "a page that restarted fails" "1 1 1 1 2" "loaded more than once"
+#                                           heard-before read-dconf alive notified heard-after shell-loads
+verdict "a page that goes on passes" "1 1 1 1 1 1" ""
+verdict "a server that never worked is the harness" "0 0 0 0 0 0" "This is the harness"
+verdict "a key that read no settings is the harness" "1 0 1 1 1 1" "never had the engine read dconf"
+verdict "an engine that ended fails" "1 1 0 0 0 1" "THE ENGINE ENDED"
+verdict "an engine that ended after joining fails" "1 1 0 1 1 1" "THE ENGINE ENDED"
+verdict "calls that never reach the new bus fail" "1 1 1 0 0 1" "did not join it"
+verdict "signals that don't come back fail" "1 1 1 1 0 1" "left out the matches"
+verdict "a page that restarted fails" "1 1 1 1 1 2" "loaded more than once"
 verdict "no reading fails" "" "no measurement"
 
 [ "$FAILED" -eq 0 ]

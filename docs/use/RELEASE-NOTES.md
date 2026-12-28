@@ -517,6 +517,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - An app's tray "Show" item always raises its window, and a headset's play button plays and pauses.
 - An app that describes its tray icon wrongly no longer stops the whole tray.
 - A native app that registers its tray icon again after the session bus restarts gets it back.
+- Restarting your session's D-Bus daemon no longer ends the desktop, with every window in it.
 - `domicile-settings <page>` opens every page by its name, such as `power-and-lock`. Some names opened Appearance instead.
 - Settings keeps your changes on a desktop with no config file: the first one creates it. [Configure](CONFIGURE.md#the-settings-app)
 - Opening a file the launcher can't read, such as a mistyped path, says so instead of doing nothing.

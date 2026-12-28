@@ -29,6 +29,7 @@
 #include "chrome/browser/extensions/domicile_desk_hooks.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/common/extensions/api/tabs.h"
+#include "components/domicile/browser/session_bus_hold.h"
 #include "components/domicile/browser/web_view_guest.h"
 #include "content/public/browser/web_contents.h"
 
@@ -112,6 +113,9 @@ void StartDesk(Profile* profile) {
     static base::NoDestructor<DeskHooks> hooks;
     extensions::domicile_desk::Install(*hooks);
     RegisterDeskFunctions();
+    // Before a key reads GNOME's settings: the desktop outlives its session
+    // bus.
+    KeepSessionBus();
     // Browser windows: tabs opened by guests and shown by <webview window>.
     StartBrowserWindows();
     // Browser profiles, which the compositor names on the control channel.

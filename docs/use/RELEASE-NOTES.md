@@ -451,6 +451,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - If the system's login service fails or restarts, the desktop still locks before your computer sleeps.
 - Locking while you hold a mouse button lets go of it, so nothing goes on being dragged, a window by its title bar included.
 - The launcher or a file dialog left open while the desktop was locked has the keyboard once you unlock, without a click.
+- The volume keys, mute and the bar's volume follow the sound on Ubuntu 24.04, instead of stepping from the volume you logged in with.
 - File pickers and other dialogs no longer stop until your next login if the screen locks just as an app, such as a video player, asks to keep it awake.
 - The screen still locks when `lock.pam_service` names a service this computer lacks. [Locking and sleep](LOCK-AND-IDLE.md)
 - Switching workspaces right after login sticks.

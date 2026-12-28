@@ -132,8 +132,8 @@ const subscribe = async (
         Err: () => undefined,
         Ok: onAudio,
       });
-      await forEachLine(subscription.stdout, (line) => {
-        if (announcesAChange(line)) {
+      await forEachEvent(subscription.stdout, (event) => {
+        if (announcesAChange(event)) {
           changed();
         }
       });
@@ -184,18 +184,23 @@ const parsed = (info: string, list: string, names: string): Audio =>
     Ok: (audio) => audio,
   });
 
-const forEachLine = async (
+/**
+ * Calls `onEvent` with each JSON object in `stream`. An event ends at its
+ * brace, since events hold no others and `pactl` 16 writes no newline after
+ * one.
+ */
+const forEachEvent = async (
   stream: ReadableStream<Uint8Array>,
-  onLine: (line: string) => void,
+  onEvent: (event: string) => void,
 ) => {
   const decoder = new TextDecoder();
   let carried = "";
   for await (const bytes of stream) {
     const text = decoder.decode(bytes, { stream: true });
-    const lines = (carried + text).split("\n");
-    carried = lines.slice(-1).join("");
-    for (const line of lines.slice(0, -1)) {
-      onLine(line);
+    const pieces = (carried + text).split("}");
+    carried = pieces.slice(-1).join("");
+    for (const piece of pieces.slice(0, -1)) {
+      onEvent(`${piece}}`);
     }
   }
 };

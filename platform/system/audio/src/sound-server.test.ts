@@ -114,6 +114,23 @@ describe("watch", () => {
     expect(reads(system)).toBe(2);
   });
 
+  // As pactl 16 writes them, on Ubuntu 24.04.
+  it("reads again on events with no newline after them", async () => {
+    const { sound, system } = server();
+    const heard: Audio[] = [];
+    const stop = sound.watch((audio) => {
+      heard.push(audio);
+    });
+    await until(() => heard.length === 1);
+
+    system.spawned[0]?.print(
+      `{"index":46,"event":"change","on":"client"}{"index":46,"event":"change","on":"sink"}`,
+    );
+
+    await until(() => heard.length === 2);
+    stop();
+  });
+
   it("stops: ends the subscription and reports nothing more", async () => {
     const { sound, system } = server();
     const heard: Audio[] = [];

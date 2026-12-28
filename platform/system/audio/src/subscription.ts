@@ -14,10 +14,10 @@ const NEWS = new Set([
 ]);
 
 /**
- * Whether a `pactl -f json subscribe` line means mixer state changed. Throws
- * on a line that is not an event.
+ * Whether a `pactl -f json subscribe` event means mixer state changed. Throws
+ * on text that is not an event.
  */
-export const announcesAChange = (line: string): boolean =>
-  NEWS.has(eventSchema.parse(JSON.parse(line)).on);
+export const announcesAChange = (event: string): boolean =>
+  NEWS.has(eventSchema.parse(JSON.parse(event)).on);
 
 const eventSchema = z.object({ on: z.string() });

@@ -3315,6 +3315,87 @@ describe("back and forth over a workspace another screen shows", () => {
     expect(state.focused).toBe("left");
     expect(currentOn(state, "left")).toBe("3");
   });
+
+  it.each([
+    ["the pointer", WindowAction.ScreenHovered("left")],
+    ["`focus left`", WindowAction.FocusStepped(Direction.Left)],
+  ])("goes to the one %s left", (_, back) => {
+    const state = reduce(
+      desktop(),
+      WindowAction.ScreensDescribed(sideBySide("left", "right")),
+      WindowAction.WorkspaceSelected("3"),
+      WindowAction.WorkspaceSelected("1"),
+      WindowAction.WorkspaceSelected("2"),
+      back,
+      WindowAction.WorkspaceSelected("1"),
+    );
+
+    expect(state.focused).toBe("right");
+    expect(currentHere(state)).toBe("2");
+  });
+
+  it("goes to one that was hidden there, once the pointer left it", () => {
+    const state = reduce(
+      desktop(),
+      WindowAction.ScreensDescribed(sideBySide("left", "right")),
+      WindowAction.WorkspaceSelected("2"),
+      WindowAction.WorkspaceSelected("5"),
+      WindowAction.AppAppeared("term", "term"),
+      WindowAction.WorkspaceSelected("6"),
+      WindowAction.ScreenHovered("left"),
+      WindowAction.WorkspaceSelected("5"),
+      WindowAction.ScreenHovered("left"),
+      WindowAction.WorkspaceSelected("1"),
+    );
+
+    expect(state.focused).toBe("right");
+    expect(currentHere(state)).toBe("5");
+  });
+
+  it("goes to one from a monitor unplugged with the keyboard on it", () => {
+    const state = reduce(
+      desktop(),
+      WindowAction.ScreensDescribed(sideBySide("left", "right")),
+      WindowAction.ScreenHovered("right"),
+      WindowAction.ScreensDescribed(sideBySide("left")),
+    );
+    expect(currentHere(state)).toBe("1");
+
+    expect(
+      currentHere(reduce(state, WindowAction.WorkspaceSelected("1"))),
+    ).toBe("2");
+  });
+
+  it("stays as it was when the monitors go and come back", () => {
+    // With none, the desk shows the first listed one's workspace, 2.
+    const monitors = sideBySide("left", "right").reverse();
+    const state = reduce(
+      desktop(),
+      WindowAction.ScreensDescribed(monitors),
+      WindowAction.WorkspaceSelected("3"),
+      WindowAction.WorkspaceSelected("1"),
+      WindowAction.ScreensDescribed([]),
+      WindowAction.ScreensDescribed(monitors),
+    );
+
+    expect(currentHere(state)).toBe("1");
+    expect(state.previous).toBe("3");
+  });
+
+  it("stays as it was when a swap moves the keyboard's workspace", () => {
+    const state = reduce(
+      desktop("term"),
+      WindowAction.WorkspaceSelected("3"),
+      WindowAction.AppAppeared("editor", "editor"),
+      WindowAction.WorkspaceSelected("2"),
+      WindowAction.WorkspaceSelected("1"),
+      WindowAction.OverviewToggled(),
+      WindowAction.WorkspacesSwapped("1", "3"),
+    );
+
+    expect(currentHere(state)).toBe("3");
+    expect(state.previous).toBe("2");
+  });
 });
 
 describe("the buttons on a tab group's strip", () => {
@@ -4588,7 +4669,7 @@ describe("the overview", () => {
     expect(windowsOn(workspaceNamed(state, "1"))).toStrictEqual([APP("foot")]);
     expect(state.overviewAim).toBe("1");
     // Back-and-forth goes where it went: the places stayed.
-    expect(state.previous).toBe("4");
+    expect(state.previous).toBe("2");
   });
 
   it.each([

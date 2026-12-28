@@ -138,7 +138,8 @@ Each rule matches the window's app id and title, as regular expressions.
 - Going to a workspace another monitor shows moves you to that monitor.
 - Unplug a monitor and its workspaces move to another. Plug it in again and it
   gets them back, except one you're on.
-- Pressing the number of the workspace you are on goes back to the last one.
+- Pressing the number of the workspace you are on goes back to the last one
+  you were on, on any monitor.
 
 ## Overview
 

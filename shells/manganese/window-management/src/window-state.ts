@@ -265,7 +265,8 @@ export type WindowState = {
    */
   agentsWithUser: readonly string[];
   /**
-   * The previously shown workspace, for `workspaceAutoBackAndForth`.
+   * The workspace the keyboard was on before this one, for
+   * `workspaceAutoBackAndForth`. See `leftNoted`.
    */
   previous: string | undefined;
   /**
@@ -1621,11 +1622,39 @@ export const reduceWindows = (
           rehomed(
             limited(
               state,
-              regrouped(placedReopened(reduceAction(state, action))),
+              regrouped(
+                leftNoted(
+                  state,
+                  action,
+                  placedReopened(reduceAction(state, action)),
+                ),
+              ),
             ),
           ),
         ),
       );
+
+/**
+ * The state with {@link WindowState.previous} the workspace the keyboard left,
+ * however it left, as in sway. A swap or a change of screens moves workspaces
+ * under the keyboard, so one of those counts only if it brought the previous
+ * one there, which would leave nowhere to go back to.
+ */
+const leftNoted = (
+  before: WindowState,
+  action: WindowAction,
+  after: WindowState,
+): WindowState =>
+  currentHere(before) === currentHere(after) ||
+  (MOVES_WORKSPACES.has(action.kind) && after.previous !== currentHere(after))
+    ? after
+    : { ...after, previous: currentHere(before) };
+
+/** What moves workspaces under the keyboard. See {@link leftNoted}. */
+const MOVES_WORKSPACES: ReadonlySet<WindowActionKind> = new Set([
+  WindowActionKind.ScreensDescribed,
+  WindowActionKind.WorkspacesSwapped,
+]);
 
 /**
  * The state with its focused window first in {@link WindowState.recent}, and
@@ -2436,9 +2465,9 @@ const stepWindow = (state: WindowState, direction: Direction): WindowState => {
 
 // Runs `action`, a command on the focused window, on window `id` as if it had
 // the keyboard, then puts back what the user sees: each screen's workspace,
-// the previous one, the focused screen, and where their windows are still
-// there, the open tabs that hid `id` and each workspace's focus or `focus
-// parent` selection. Does nothing for a window on no workspace.
+// the focused screen, and where their windows are still there, the open tabs
+// that hid `id` and each workspace's focus or `focus parent` selection. Does
+// nothing for a window on no workspace.
 const actedOn = (
   state: WindowState,
   id: string,
@@ -2457,7 +2486,6 @@ const actedOn = (
     ...acted,
     focused: state.focused,
     overviewAim: state.overviewAim,
-    previous: state.previous,
     screens: acted.screens.map((screen) => {
       const was = state.screens.find(({ name }) => name === screen.name);
       return was === undefined || was.current === screen.current
@@ -3243,13 +3271,12 @@ const showWorkspace = (state: WindowState, name: string): WindowState => {
     return floatsOnScreens({
       ...state,
       focused: home,
-      previous: currentHere(state),
       screens: state.screens.map((screen) =>
         screen.name === home ? { ...screen, current: name } : screen,
       ),
     });
   } else {
-    return { ...state, focused: shown, previous: currentHere(state) };
+    return { ...state, focused: shown };
   }
 };
 

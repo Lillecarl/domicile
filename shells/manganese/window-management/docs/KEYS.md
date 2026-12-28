@@ -65,7 +65,7 @@ and says so in a notification when it can't. The rest use sway's names:
 | `move scratchpad` / `scratchpad show` | Hide the window / show the oldest hidden one, or hide the shown one, so presses rotate through them. With none hidden, `scratchpad show` brings the one another workspace shows. |
 | `scratchpad bring` / `scratchpad hide` | Bring out the oldest hidden window / hide the shown one. Neither toggles. |
 | `move container to workspace <name>` | Send the window, or the `focus parent` selection, to workspace `1`–`10`. |
-| `workspace <name>` | Go to workspace `1`–`10`, or back to the previous one if it is already shown. From an agent, the workspace becomes the agent's own: the windows it opens open there, and no screen changes. An agent that chose none gets the last empty workspace no screen shows. |
+| `workspace <name>` | Go to workspace `1`–`10`, or back to the previous one if the keyboard is on it already. The previous one is the workspace the keyboard was on last, on any screen, also when the pointer or `focus <way>` left it, as in sway. From an agent, the workspace becomes the agent's own: the windows it opens open there, and no screen changes. An agent that chose none gets the last empty workspace no screen shows. |
 | `workspace with_user` / `workspace own` | From an agent only: open its windows beside yours, on the workspace you're on, or back on its own. |
 | `workspace next_on_output` / `workspace prev_on_output` | Go to the next / previous workspace on this screen. |
 | `split h` / `split v`, `splith` / `splitv` | Move the window, or the `focus parent` selection, out of its tab group to the group's right / below it. |

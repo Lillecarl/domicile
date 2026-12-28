@@ -782,6 +782,24 @@ describe("AddressBar", () => {
       expect(selected()).toBe("");
     });
 
+    // A browser leaves a selection alone when it is double-clicked, so the
+    // first click's has to go before it picks the word under the pointer.
+    it("leaves a second, quick click to select a word", () => {
+      render(<AddressBar {...BAR} />);
+      const press = (detail: number) => {
+        fireEvent.mouseDown(address(), { detail });
+        const pressed = selected();
+        fireEvent.mouseUp(address(), { detail });
+        fireEvent.click(address(), { detail });
+        return pressed;
+      };
+      press(1);
+      expect(selected()).toBe("https://example.com");
+
+      expect(press(2)).toBe("");
+      expect(selected()).toBe("");
+    });
+
     it("places the caret in an address already being edited", async () => {
       render(<AddressBar {...BAR} />);
       await userEvent.click(address());

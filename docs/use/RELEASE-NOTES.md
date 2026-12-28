@@ -293,6 +293,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - Filling in a login on a page that asks only for your password no longer types your username in the site's search box.
 - An agent that copies a link from a page's menu leaves your clipboard alone.
 - A page's menu no longer offers **Print…** to an agent. The print dialog took the keyboard from you.
+- Printing a page names only the page, instead of saying "An application" prints it.
 - An extension's popup shows at its full height on a small screen, so Bitwarden's **Log in** no longer sits below the edge.
 - An extension's popup takes the keyboard as it opens, so you can type into it without clicking it first. Escape closes it, even after a click in it.
 - Buttons in an extension's popup that open or save a file work, as do its date and color fields. A right click on a field, link or picture there opens its menu.

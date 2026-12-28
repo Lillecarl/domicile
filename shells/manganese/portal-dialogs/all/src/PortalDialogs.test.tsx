@@ -2013,6 +2013,14 @@ describe("PortalDialogs", () => {
       printer("lab", { media: "na_letter_8.5x11in" }),
     ];
 
+    it("names only the document when it doesn't know who prints", () => {
+      const host = new FakeHost();
+      render(<PortalDialogs domicile={host.domicile} />);
+      host.push([{ ...print(1, twoPrinters), appId: "" }]);
+
+      expect(screen.getByText("“Report”")).toBeInTheDocument();
+    });
+
     it("prints the starting printer's options as they stand", async () => {
       const host = new FakeHost();
       render(<PortalDialogs domicile={host.domicile} />);

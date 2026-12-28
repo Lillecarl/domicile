@@ -77,7 +77,8 @@ export const PrintPortalDialog = ({
 }: PortalDialogProps<PortalKind.Print>) => (
   <PrintDialog
     answer={answer}
-    asker={asker}
+    // A browser window's page has no id.
+    asker={request.appId === "" ? undefined : asker}
     body={request.body}
     folders={folders}
     presence={presence}
@@ -87,8 +88,8 @@ export const PrintPortalDialog = ({
 
 type Props = {
   answer: (answer: PortalAnswer) => void;
-  /** Who asks, as the dialog names them. */
-  asker: string;
+  /** Who asks, as the dialog names them, if known. */
+  asker: string | undefined;
   body: PrintBody;
   /** The folders the PDF's file picker browses. */
   folders: Folders;
@@ -167,7 +168,11 @@ export const PrintDialog = ({
         screen={screen}
         title="Print"
       >
-        <p className={askerStyles}>{`${asker} prints “${body.title}”`}</p>
+        <p className={askerStyles}>
+          {asker === undefined
+            ? `“${body.title}”`
+            : `${asker} prints “${body.title}”`}
+        </p>
         <div className={formStyles}>
           <div className={wideStyles}>
             <Field

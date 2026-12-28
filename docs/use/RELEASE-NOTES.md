@@ -580,8 +580,6 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - A Playwright script driving your browser windows can copy and paste.
 - A page an agent worked in knows it is out of focus once the agent leaves, so a chat no longer marks new messages read.
 - A search you were typing in the launcher as the desktop recovered from a crash still finds files.
-
-Special thanks to: [ploug](https://github.com/ploug), [mecattaf](https://github.com/mecattaf), [Lillecarl](https://github.com/Lillecarl) & [yanbab](https://github.com/yanbab)
 - Clicks work while the theme changes. They used to do nothing until the change finished, about a second and a half.
 - What you copied still pastes in every app after the app you copied it from closes. [Clipboard](CLIPBOARD.md)
 - When an app clears the clipboard, browser windows stop pasting what was on it too, and the clipboard history lets you pick it again. [Clipboard](CLIPBOARD.md)
@@ -595,6 +593,8 @@ Special thanks to: [ploug](https://github.com/ploug), [mecattaf](https://github.
 - A sandboxed editor can save the file it opened.
 - In Scanner, what the scanner's button scans stays set when you choose a preset, and Split facing pages works for a book lying sideways.
 - `domicile virtual-monitor add` is refused when no workspace is left for it, instead of ending the desktop.
+
+Special thanks to: [ploug](https://github.com/ploug), [mecattaf](https://github.com/mecattaf), [Lillecarl](https://github.com/Lillecarl), [yanbab](https://github.com/yanbab) & [gettbitgirl](https://github.com/gettbitgirl)
 
 ## 1.3.0
 

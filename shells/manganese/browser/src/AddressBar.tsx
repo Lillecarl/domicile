@@ -30,6 +30,7 @@ import { css } from "../styled-system/css";
 import { hstack } from "../styled-system/patterns";
 import { BlockedPopups } from "./BlockedPopups";
 import { ConnectionIndicator } from "./ConnectionIndicator";
+import { DownloadsBlocked } from "./DownloadsBlocked";
 import { HistoryButton } from "./HistoryButton";
 import type { MediaDeviceChoice } from "./media-devices";
 import { ProfileMenu } from "./ProfileMenu";
@@ -59,6 +60,8 @@ type Props = {
   address: string;
   canGoBack: boolean;
   canGoForward: boolean;
+  /** Whether the page may not download. See `useRefusedDownloads`. */
+  downloadsBlocked: boolean;
   /**
    * The page's history, for Back's and Forward's menus, or nothing from an
    * engine without history entries.
@@ -158,6 +161,7 @@ export const AddressBar = ({
   address,
   canGoBack,
   canGoForward,
+  downloadsBlocked,
   history,
   holdZoom,
   cramped,
@@ -311,33 +315,43 @@ export const AddressBar = ({
         spellCheck={false}
         // At the field's end, where Brave keeps its Shields.
         suffixButtons={
-          privacy === undefined ? undefined : (
-            <>
-              {privacy.blockedPopups.length > 0 && (
-                <BlockedPopups
-                  onAllowSite={() => {
-                    onSetPrivacyProtection("blockPopups", false, "site");
-                    for (const popup of privacy.blockedPopups) {
-                      if (popup.reason === "noClick") {
-                        onOpenBlockedPopup(popup.id);
-                      }
-                    }
-                  }}
-                  onOpen={onOpenBlockedPopup}
-                  popups={privacy.blockedPopups}
-                  site={privacy.site}
-                />
-              )}
-              <SiteShield
-                onOpenSettings={onOpenPrivacySettings}
-                onReload={onReload}
-                onSet={onSetAdBlocking}
-                onSetProtection={onSetPrivacyProtection}
-                onShowHidden={onShowHidden}
-                privacy={privacy}
+          <>
+            {downloadsBlocked && (
+              <DownloadsBlocked
+                onAllowSite={() => {
+                  onSetSitePermission("automatic-downloads", "allow");
+                }}
+                url={address}
               />
-            </>
-          )
+            )}
+            {privacy !== undefined && (
+              <>
+                {privacy.blockedPopups.length > 0 && (
+                  <BlockedPopups
+                    onAllowSite={() => {
+                      onSetPrivacyProtection("blockPopups", false, "site");
+                      for (const popup of privacy.blockedPopups) {
+                        if (popup.reason === "noClick") {
+                          onOpenBlockedPopup(popup.id);
+                        }
+                      }
+                    }}
+                    onOpen={onOpenBlockedPopup}
+                    popups={privacy.blockedPopups}
+                    site={privacy.site}
+                  />
+                )}
+                <SiteShield
+                  onOpenSettings={onOpenPrivacySettings}
+                  onReload={onReload}
+                  onSet={onSetAdBlocking}
+                  onSetProtection={onSetPrivacyProtection}
+                  onShowHidden={onShowHidden}
+                  privacy={privacy}
+                />
+              </>
+            )}
+          </>
         }
         suggestions={suggestionsFor(typed, visited)}
         value={typed}

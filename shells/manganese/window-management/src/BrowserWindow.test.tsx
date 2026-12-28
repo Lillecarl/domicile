@@ -2514,6 +2514,62 @@ describe("BrowserWindow", () => {
       expect(answers).toStrictEqual(["allow"]);
     });
 
+    /** Refuses the page's request to download several files. */
+    const refusesDownloads = async (element: HTMLWebViewElement) => {
+      fireEvent(
+        element,
+        Object.assign(
+          new Event(WEBVIEW_PERMISSION_REQUEST_EVENT, { cancelable: true }),
+          {
+            allow: () => undefined,
+            deny: () => undefined,
+            dismiss: () => undefined,
+            origin: "https://example.com",
+            permissions: ["automatic-downloads"],
+          },
+        ),
+      );
+      await userEvent.click(
+        await screen.findByRole("button", { name: "Block" }),
+      );
+      return screen.getByRole("button", { name: "Downloads blocked" });
+    };
+
+    it("allows a site's downloads again after refusing them", async () => {
+      const { container } = renderWindow();
+      const element = view(container);
+      const stored: string[][] = [];
+      element.setSitePermission = (...setting) => {
+        stored.push(setting);
+      };
+
+      await userEvent.click(await refusesDownloads(element));
+      await userEvent.click(
+        await screen.findByRole("button", {
+          name: "Always allow on this site",
+        }),
+      );
+
+      expect(stored).toStrictEqual([["automatic-downloads", "allow"]]);
+      expect(
+        screen.queryByRole("button", { name: "Downloads blocked" }),
+      ).toBeNull();
+    });
+
+    // A reload lets the page ask again.
+    it("no longer says downloads are blocked after a reload", async () => {
+      const { container } = renderWindow();
+      const element = view(container);
+      element.reload = () => undefined;
+      await refusesDownloads(element);
+
+      await userEvent.click(screen.getByRole("button", { name: "Reload" }));
+
+      expect(
+        screen.queryByRole("button", { name: "Downloads blocked" }),
+      ).toBeNull();
+    });
+
     // With no address bar there is no panel, and the page waited forever.
     it.each([
       ["a window with its bar hidden", { barHiddenAt: "https://example.com" }],

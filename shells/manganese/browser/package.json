@@ -61,6 +61,7 @@
     "./usePageIcon": "./src/usePageIcon.ts",
     "./usePageMenu": "./src/usePageMenu.ts",
     "./usePageProblem": "./src/usePageProblem.ts",
+    "./useRefusedDownloads": "./src/useRefusedDownloads.ts",
     "./useShownPage": "./src/useShownPage.ts",
     "./useSitePermissions": "./src/useSitePermissions.ts",
     "./useSitePrivacy": "./src/useSitePrivacy.ts",

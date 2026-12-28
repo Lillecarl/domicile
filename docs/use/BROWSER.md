@@ -52,6 +52,10 @@ Each browser window has one, with:
 Right-click a page for its menu: open a link in a new window, copy or save an
 image, search for the selection, or print the page.
 
+A page that downloads several files at once asks first. Once that's blocked or
+closed, the page can't download anything, and **Downloads blocked** shows at
+the address's end. Open it to allow the site's downloads, or reload the page.
+
 ## Profiles
 
 A profile keeps a part of your life apart, such as work and personal. Each has

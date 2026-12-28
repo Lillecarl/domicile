@@ -11,6 +11,7 @@ const BAR = {
   address: "https://example.com",
   canGoBack: false,
   canGoForward: false,
+  downloadsBlocked: false,
   history: undefined,
   holdZoom: false,
   isPrivate: false,

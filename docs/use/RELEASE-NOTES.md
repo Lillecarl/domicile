@@ -436,6 +436,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - Many notifications waiting, or coming at once, no longer freeze the desktop.
 - Notifications that come while the desktop starts show once it's up, instead of only waiting under the bell.
 - A full disk no longer empties your config, or makes the desktop forget the agents and apps you allowed.
+- Apps that open at startup run once when you log in. They no longer run again, one more copy each time, when the desktop recovers from a crash.
 - Save to PDF no longer names a file `Bill.pdf.pdf`.
 - Picking another printer in the Print dialog keeps the pages and copies you typed, instead of printing everything.
 - Printing 3 copies from an app prints 3, instead of 9.

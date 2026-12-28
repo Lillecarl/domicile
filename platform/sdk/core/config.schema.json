@@ -976,7 +976,7 @@
     },
     "StartupConfig": {
       "additionalProperties": false,
-      "description": "The commands a desk starts with.\n\nRun once, when the compositor starts. A reload does not rerun them, which\nwould start duplicates, or stop them, which would kill programs in use.",
+      "description": "The commands a desk starts with.\n\nRun once, when the desk starts. A reload does not rerun them, which would\nstart duplicates, or stop them, which would kill programs in use. After a\ncompositor crash, only those the crash took run again.",
       "properties": {
         "commands": {
           "default": [],

@@ -692,8 +692,9 @@ export type SpellcheckConfig = {
 /**
  * The commands a desk starts with.
  *
- * Run once, when the compositor starts. A reload does not rerun them, which
- * would start duplicates, or stop them, which would kill programs in use.
+ * Run once, when the desk starts. A reload does not rerun them, which would
+ * start duplicates, or stop them, which would kill programs in use. After a
+ * compositor crash, only those the crash took run again.
  */
 export type StartupConfig = {
   /**

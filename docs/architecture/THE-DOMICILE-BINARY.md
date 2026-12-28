@@ -282,12 +282,12 @@ Compositor restart:
   [LOCK.md](/docs/LOCK.md#a-crash-while-locked).
 - The shell and browser windows stay open. Wayland clients lose their display.
   Qt 6.6 and later reconnect (`QT_WAYLAND_RECONNECT=1`); the rest exit.
-- The compositor writes each client it launches for the shell (`spawn`, a
+- The compositor writes each client it launches (`spawn`, a startup command, a
   notification's action, a portal) to `launches.json` in the run directory,
   with its pid and start time, and strikes it off when it exits. The next
   compositor binds the same Wayland display and launches again each recorded
-  client no longer running (`domicile-compositor`'s `launches`). Startup
-  commands are not recorded, since every compositor runs them.
+  client no longer running (`domicile-compositor`'s `launches`). The file
+  also says the startup commands ran, so a login runs them once.
 - What this misses: a client started from a terminal or another client, the
   app behind a launcher that forks and exits, and anything a client had not
   saved. A client that reconnected is not followed after that.

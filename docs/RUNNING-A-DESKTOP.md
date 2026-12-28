@@ -65,7 +65,7 @@ Settings live in `~/.config/domicile/domicile.json` (or `.ts`/`.js`). Reference:
   the [`terminal`](SHELL-CONFIG.md#terminal) your config names.
 - Apps started from the desktop's terminal or launcher run on the desktop.
 - `startup.commands` lists programs to start with the desktop, each as an argv.
-  They run once at startup, not on reload.
+  They run once at login, not on reload.
 
 ```json
 { "startup": { "commands": [["emacsclient", "-e", "t"], ["sh", "-c", "syncthing --no-browser >/dev/null"]] } }

@@ -135,6 +135,20 @@ impl Compositor {
         )
     }
 
+    /// The same, started by a launcher that keeps what it launched through a
+    /// crash.
+    pub fn started_recording_its_launches(config: &str, launches: &std::path::Path) -> Compositor {
+        Compositor::started(
+            Some(config),
+            None,
+            &[],
+            true,
+            None,
+            None,
+            &[OsStr::new("--launches"), launches.as_os_str()],
+        )
+    }
+
     /// The same, started by a launcher that says a mistake in the config on
     /// the desk, so it may start on the defaults.
     pub fn started_whatever_its_config(config: &str, kept_config: &std::path::Path) -> Compositor {

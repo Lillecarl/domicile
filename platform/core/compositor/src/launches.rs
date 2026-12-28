@@ -6,6 +6,9 @@
 //! - A compositor that crashes leaves the file. The next one reads it, binds
 //!   the same Wayland display name, and launches again each client that is no
 //!   longer running.
+//! - It also says the config's startup commands ran, so a login runs them
+//!   once: the next compositor brings back those the crash took, like any
+//!   client.
 //! - A client still running was not taken by the crash, such as a Qt app that
 //!   reconnected (`QT_WAYLAND_RECONNECT`). It is left alone, and not followed.
 //!
@@ -23,6 +26,8 @@ pub struct Record {
     /// The display the clients were pointed at, so the next compositor binds
     /// it and a reconnecting client finds it.
     pub wayland_display: String,
+    /// Whether the config's startup commands ran.
+    pub startup_ran: bool,
     /// The running clients, by pid.
     pub clients: BTreeMap<u32, Launch>,
 }
@@ -36,11 +41,12 @@ pub struct Launch {
     pub started: u64,
 }
 
-/// What the last compositor left: its display, if it left one, and the
-/// commands of the clients that are gone.
+/// What the last compositor left: its display, if it left one, whether it ran
+/// the startup commands, and the commands of the clients that are gone.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Left {
     pub wayland_display: Option<String>,
+    pub startup_ran: bool,
     pub lost: Vec<Vec<String>>,
 }
 
@@ -71,6 +77,7 @@ pub fn left(path: &Path, started: impl Fn(u32) -> Option<u64>) -> Left {
 fn lost(record: Record, started: impl Fn(u32) -> Option<u64>) -> Left {
     Left {
         wayland_display: Some(record.wayland_display),
+        startup_ran: record.startup_ran,
         lost: record
             .clients
             .into_iter()
@@ -81,18 +88,26 @@ fn lost(record: Record, started: impl Fn(u32) -> Option<u64>) -> Left {
 }
 
 /// When process `pid` started, from `/proc`. `None` when there is no such
-/// process.
+/// process, or it ended and waits for its parent to hear.
 pub fn started(pid: u32) -> Option<u64> {
     let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
     start_time(&stat)
 }
 
 /// Field 22 of a `/proc/PID/stat` line. The command name in field 2 may hold
-/// spaces and parentheses, so fields are counted after its last `)`.
+/// spaces and parentheses, so fields are counted after its last `)`. `None`
+/// for a zombie: init can take a while to reap what a dead compositor left.
 fn start_time(stat: &str) -> Option<u64> {
     let (_, after) = stat.rsplit_once(')')?;
-    // `after` starts at field 3.
-    after.split_whitespace().nth(19)?.parse().ok()
+    // `after` starts at field 3, the state.
+    let mut fields = after.split_whitespace();
+    let state = fields.next()?;
+    let started = fields.nth(18)?;
+    if state == "Z" {
+        None
+    } else {
+        started.parse().ok()
+    }
 }
 
 /// The running record, written to its file on each change.
@@ -103,16 +118,25 @@ pub struct Launches {
 
 impl Launches {
     /// A record of no clients on `wayland_display`, written to `path`.
-    pub fn new(path: PathBuf, wayland_display: String) -> Self {
+    /// `startup_ran` is whether the last compositor ran the startup commands.
+    pub fn new(path: PathBuf, wayland_display: String, startup_ran: bool) -> Self {
         let launches = Launches {
             path,
             record: Mutex::new(Record {
                 wayland_display,
+                startup_ran,
                 clients: BTreeMap::new(),
             }),
         };
         launches.write(&launches.record.lock().expect("never poisoned"));
         launches
+    }
+
+    /// The startup commands ran.
+    pub fn startup_ran(&self) {
+        let mut record = self.record.lock().expect("never poisoned");
+        record.startup_ran = true;
+        self.write(&record);
     }
 
     /// `pid` was launched with `command`.
@@ -164,6 +188,7 @@ mod tests {
     fn record(clients: &[(u32, &str, u64)]) -> Record {
         Record {
             wayland_display: "wayland-1".to_string(),
+            startup_ran: true,
             clients: clients
                 .iter()
                 .map(|&(pid, program, started)| {
@@ -199,6 +224,7 @@ mod tests {
             left,
             Left {
                 wayland_display: Some("wayland-1".to_string()),
+                startup_ran: true,
                 lost: vec![vec!["kitty".to_string()], vec!["firefox".to_string()]],
             }
         );
@@ -219,7 +245,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("a temporary directory");
         let path = dir.path().join("launches.json");
         let me = std::process::id();
-        let launches = Launches::new(path.clone(), "wayland-3".to_string());
+        let launches = Launches::new(path.clone(), "wayland-3".to_string(), false);
         launches.launched(me, &["kitty".to_string()]);
         launches.launched(me + 1_000_000, &["gone".to_string()]);
         drop(launches);
@@ -228,9 +254,19 @@ mod tests {
             left(&path, |_| None),
             Left {
                 wayland_display: Some("wayland-3".to_string()),
+                startup_ran: false,
                 lost: vec![vec!["kitty".to_string()]],
             }
         );
+    }
+
+    #[test]
+    fn startup_commands_that_ran_are_the_next_ones_to_know() {
+        let dir = tempfile::tempdir().expect("a temporary directory");
+        let path = dir.path().join("launches.json");
+        Launches::new(path.clone(), "wayland-3".to_string(), false).startup_ran();
+
+        assert!(left(&path, |_| None).startup_ran);
     }
 
     #[test]
@@ -238,7 +274,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("a temporary directory");
         let path = dir.path().join("launches.json");
         let me = std::process::id();
-        let launches = Launches::new(path.clone(), "wayland-3".to_string());
+        let launches = Launches::new(path.clone(), "wayland-3".to_string(), false);
         launches.launched(me, &["kitty".to_string()]);
         launches.ended(me);
 
@@ -251,5 +287,6 @@ mod tests {
             "4242 (a (b) c) S 1 4242 4242 0 -1 4194560 100 0 0 0 1 2 0 0 20 0 1 0 98765 1000 10";
 
         assert_eq!(start_time(stat), Some(98765));
+        assert_eq!(start_time(&stat.replace(" S ", " Z ")), None, "it ended");
     }
 }

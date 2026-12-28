@@ -425,7 +425,7 @@ struct DomicileCompositor {
     /// Whether clients start in their own systemd scopes; see
     /// [`crate::app_scope`].
     scope_clients: bool,
-    /// The clients launched from the chrome, kept for the next compositor;
+    /// The clients this desktop launched, kept for the next compositor;
     /// see [`crate::launches`]. `None` when started without `--launches`.
     launched: Option<Arc<launches::Launches>>,
     /// Where the entries that run `electron.apps` on the engine go; see
@@ -927,6 +927,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         Arc::new(launches::Launches::new(
             path,
             socket_name.to_string_lossy().into_owned(),
+            left.startup_ran,
         ))
     });
     // A second socket for the chrome, which identifies it; see
@@ -1826,17 +1827,22 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         },
         &arguments.session,
     )?;
-    // Startup commands, once the desktop is live. Not run on reload; see
-    // `StartupConfig`. Not recorded in `launched`: every compositor runs them.
-    for command in &config.startup.commands {
-        start_client(
-            command,
-            &socket_name,
-            arguments.scope_clients,
-            child_nice,
-            None,
-            None,
-        );
+    // Startup commands, once the desktop is live. Not run on reload, nor by a
+    // compositor that replaces one that ran them; see `StartupConfig`.
+    if !left.startup_ran {
+        for command in &config.startup.commands {
+            start_client(
+                command,
+                &socket_name,
+                arguments.scope_clients,
+                child_nice,
+                None,
+                launched.as_ref(),
+            );
+        }
+        if let Some(launched) = &launched {
+            launched.startup_ran();
+        }
     }
     data.state.web_agents.set(config.agents.web);
     data.state

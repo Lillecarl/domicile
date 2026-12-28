@@ -531,8 +531,9 @@ export const spellcheckConfigSchema = z.strictObject({
 /**
  * The commands a desk starts with.
  *
- * Run once, when the compositor starts. A reload does not rerun them, which
- * would start duplicates, or stop them, which would kill programs in use.
+ * Run once, when the desk starts. A reload does not rerun them, which would
+ * start duplicates, or stop them, which would kill programs in use. After a
+ * compositor crash, only those the crash took run again.
  */
 export const startupConfigSchema = z.strictObject({
   commands: z.array(z.array(z.string())).prefault([]),

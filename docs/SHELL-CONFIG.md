@@ -208,8 +208,9 @@ An edit applies to the running desktop, and windows stay open:
 - `shell_options`: values for the options the shell declares, by key. The
   compositor passes them to the shell without reading them. See
   [WRITING-A-SHELL.md](WRITING-A-SHELL.md#options).
-- `startup.commands`: commands run once when the compositor starts. Each is an
-  argv: `[["emacs", "--daemon"], ["sh", "-c", "…"]]`.
+- `startup.commands`: commands run once when the desktop starts. Each is an
+  argv: `[["emacs", "--daemon"], ["sh", "-c", "…"]]`. After a compositor crash,
+  only those the crash took run again.
 - `files`: what the launcher's file index leaves out. See
   [LAUNCHER.md](LAUNCHER.md).
 - `electron.apps`: desktop file ids of installed Electron apps that run on

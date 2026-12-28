@@ -30,12 +30,13 @@ export const PageDialog = ({ asker, ref, request }: Props) => {
   const messageId = useId();
   const selected = useRef(false);
   // Selected as it opens, so typing replaces the page's text. Once: the user's
-  // own text stays when the window gets the keyboard back.
+  // own text stays when the window gets the keyboard back. Not `select()`,
+  // which takes focus in Chromium, such as from a file picker over this.
   const field = useCallback(
     (element: HTMLInputElement | null) => {
       if (element !== null && !selected.current) {
         selected.current = true;
-        element.select();
+        element.setSelectionRange(0, element.value.length);
       }
       ref?.(element);
     },

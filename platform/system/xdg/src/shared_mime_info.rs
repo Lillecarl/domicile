@@ -30,7 +30,7 @@ const NO_GLOBS: &str = "__NOGLOBS__";
 /// - A file is the type of the heaviest `mime/globs2` glob under `data_dirs`
 ///   matching its name, then the longest, then the earliest directory's. A
 ///   type's `__NOGLOBS__` drops its globs from later directories. Missing
-///   `globs2` files are skipped; unreadable ones are an error.
+///   `globs2` files are skipped, and ones the user may not read.
 /// - A file no glob matches is `text/plain` if it [`reads_as_text`], so an
 ///   empty file opens in an editor, and `application/octet-stream`
 ///   otherwise. Magic is not read.
@@ -70,7 +70,7 @@ pub fn content_type(path: &Path, data_dirs: &[PathBuf]) -> io::Result<String> {
 }
 
 /// The other names `mime/aliases` under `data_dirs` gives the canonical type
-/// `mime`, in order. Missing files are skipped; unreadable ones are an error.
+/// `mime`, in order. Missing files are skipped, and ones the user may not read.
 pub fn aliases(mime: &str, data_dirs: &[PathBuf]) -> io::Result<Vec<String>> {
     let mut found = Vec::new();
     for (alias, canonical) in pairs(data_dirs, "mime/aliases")? {
@@ -84,7 +84,7 @@ pub fn aliases(mime: &str, data_dirs: &[PathBuf]) -> io::Result<Vec<String>> {
 /// `mime`'s supertypes, nearest first, without `mime` itself.
 ///
 /// Parents are read from `mime/subclasses` under `data_dirs` and followed to
-/// their own. Missing files are skipped; unreadable ones are an error. Every
+/// their own. Missing files are skipped, and ones the user may not read. Every
 /// `text/*` type is also a `text/plain`.
 pub fn supertypes(mime: &str, data_dirs: &[PathBuf]) -> io::Result<Vec<String>> {
     Ok(Related {
@@ -105,7 +105,7 @@ pub struct Related {
 
 impl Related {
     /// Reads `mime/aliases` and `mime/subclasses` under `data_dirs`. Missing
-    /// files are skipped; unreadable ones are an error.
+    /// files are skipped, and ones the user may not read.
     pub fn read(data_dirs: &[PathBuf]) -> io::Result<Self> {
         Ok(Related {
             aliases: pairs(data_dirs, "mime/aliases")?,
@@ -142,13 +142,18 @@ impl Related {
     }
 }
 
-/// The text of `name` under each of `data_dirs` that has one.
+/// The text of `name` under each of `data_dirs` that has one the user may
+/// read: the base directory spec skips a directory they may not enter.
 fn texts(data_dirs: &[PathBuf], name: &str) -> io::Result<Vec<String>> {
     let mut texts = Vec::new();
     for dir in data_dirs {
         match fs::read_to_string(dir.join(name)) {
             Ok(text) => texts.push(text),
-            Err(why) if why.kind() == io::ErrorKind::NotFound => {}
+            Err(why)
+                if matches!(
+                    why.kind(),
+                    io::ErrorKind::NotFound | io::ErrorKind::PermissionDenied
+                ) => {}
             Err(why) => {
                 return Err(io::Error::new(
                     why.kind(),

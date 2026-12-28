@@ -1,6 +1,7 @@
 //! A file's content type and a type's supertypes, from shared-mime-info.
 
-use std::fs;
+use std::fs::{self, Permissions};
+use std::os::unix::fs::PermissionsExt as _;
 use std::path::PathBuf;
 
 use domicile_xdg::shared_mime_info::{aliases, content_type, supertypes};
@@ -155,6 +156,29 @@ mod typing {
         let home = written(&[("a.txt", b"")]);
 
         assert!(content_type(&home.path().join("a.txt"), &[data.path().to_path_buf()]).is_err());
+    }
+
+    /// Root may read any folder, so this checks nothing as root.
+    #[test]
+    fn a_folder_the_user_may_not_enter_is_skipped() {
+        let data = written(&[
+            ("theirs/mime/globs2", b"50:text/x-theirs:*.txt\n"),
+            ("ours/mime/globs2", b"50:text/x-ours:*.txt\n"),
+        ]);
+        let home = written(&[("a.txt", b"")]);
+        let theirs = data.path().join("theirs");
+        fs::set_permissions(&theirs, Permissions::from_mode(0o000)).unwrap();
+        let root = fs::read_dir(&theirs).is_ok();
+
+        let typed = content_type(
+            &home.path().join("a.txt"),
+            &[theirs.clone(), data.path().join("ours")],
+        );
+
+        fs::set_permissions(&theirs, Permissions::from_mode(0o700)).unwrap();
+        if !root {
+            assert_eq!(typed.unwrap(), "text/x-ours");
+        }
     }
 
     #[test]

@@ -244,6 +244,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - Something you drag with a finger in a native app is no longer dropped when the screen locks or you touch another window.
 - Ctrl+Shift+I and Ctrl+Shift+P work with Caps Lock on.
 - **Print…** is in a page's right-click menu.
+- A page's right-click menu no longer offers to search for nothing when only blank space is selected.
 - Typing `@prussin.net` or `what is example.com` in the launcher or an address bar searches for it, instead of opening a site.
 - Password managers such as Bitwarden offer a site's logins as soon as you click its login field.
 - History's list is up to date after clearing or importing history fails partway, and a search of only spaces lists every page.

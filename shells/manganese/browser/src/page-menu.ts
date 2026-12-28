@@ -614,17 +614,24 @@ const spellingGroup = (suggestions: readonly string[]): PageMenuItem[] => [
   item(PageMenuCommand.AddToDictionary, "Add to dictionary"),
 ];
 
-/** Text selected outside a field: copy it, or search for it. */
+/**
+ * Text selected outside a field: copy it, or search for it. A selection of
+ * only spaces has nothing to search for.
+ */
 const selectionGroups = (context: PageContext): PageMenuItem[][] =>
   context.selection === ""
     ? []
     : [
         [
           item(PageMenuCommand.Copy, "Copy"),
-          item(
-            PageMenuCommand.Search,
-            `Search for “${quoted(context.selection)}”`,
-          ),
+          ...(context.selection.trim() === ""
+            ? []
+            : [
+                item(
+                  PageMenuCommand.Search,
+                  `Search for “${quoted(context.selection)}”`,
+                ),
+              ]),
         ],
       ];
 

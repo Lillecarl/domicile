@@ -427,6 +427,13 @@ describe("pageMenuFor", () => {
     expect(selected?.[1]?.label).toBe("Search for “domicile”");
   });
 
+  it("offers no search for a selection of only spaces", () => {
+    const [selected] = pageMenuFor(plain({ selection: " \n" }), page);
+    expect(selected?.map((item) => item.command)).toEqual([
+      PageMenuCommand.Copy,
+    ]);
+  });
+
   it("shortens a long selection in its label", () => {
     const [selected] = pageMenuFor(plain({ selection: "a".repeat(100) }), page);
     expect(selected?.[1]?.label).toBe(`Search for “${"a".repeat(40)}…”`);

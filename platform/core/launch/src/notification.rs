@@ -32,12 +32,13 @@ pub fn session_bus() -> Result<zbus::Connection, zbus::Error> {
 
 /// Shows a notification through the server on `bus`, drawn with `icon`: an
 /// icon's name or a path, as `app_icon` takes it, or empty for Domicile's.
+/// Returns its id.
 pub fn notify(
     bus: &zbus::Connection,
     icon: &str,
     summary: &str,
     body: &str,
-) -> Result<(), zbus::Error> {
+) -> Result<u32, zbus::Error> {
     let hints = HashMap::from([("urgency", Variant::from(CRITICAL))]);
     zbus::block_on(bus.call_method(
         Some("org.freedesktop.Notifications"),
@@ -54,6 +55,19 @@ pub fn notify(
             hints,
             -1_i32,
         ),
+    ))?
+    .body()
+    .deserialize()
+}
+
+/// Takes notification `id` down, if it is still up.
+pub fn close(bus: &zbus::Connection, id: u32) -> Result<(), zbus::Error> {
+    zbus::block_on(bus.call_method(
+        Some("org.freedesktop.Notifications"),
+        "/org/freedesktop/Notifications",
+        Some("org.freedesktop.Notifications"),
+        "CloseNotification",
+        &(id,),
     ))
     .map(drop)
 }

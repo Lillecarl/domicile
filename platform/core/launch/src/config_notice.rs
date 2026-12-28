@@ -3,6 +3,9 @@
 //! A toast shows about two lines, so each body leads with what is wrong.
 
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+
+use crate::notification::{close, notify};
 
 /// What the launcher says before why the builder failed.
 pub const DID_NOT_BUILD: &str = "the shell did not build: ";
@@ -48,6 +51,39 @@ impl ConfigNotice {
                     .display()
             ),
         }
+    }
+}
+
+/// The notification up about the config. There is one at most: a later one
+/// takes its place, and it goes once the config is fixed.
+#[derive(Debug, Default)]
+pub struct ConfigNoticeUp(Mutex<Option<u32>>);
+
+impl ConfigNoticeUp {
+    /// Shows `notice` through the server on `bus`.
+    pub fn say(&self, bus: &zbus::Connection, notice: &ConfigNotice) -> Result<(), zbus::Error> {
+        self.fixed(|| Ok(bus.clone()))?;
+        let id = notify(bus, "", &notice.summary, &notice.body)?;
+        *self.0.lock().expect("nothing panics holding the id") = Some(id);
+        Ok(())
+    }
+
+    /// Takes the notification down, if one is up, through the server on `bus`.
+    pub fn fixed(
+        &self,
+        bus: impl FnOnce() -> Result<zbus::Connection, zbus::Error>,
+    ) -> Result<(), zbus::Error> {
+        let id = self.0.lock().expect("nothing panics holding the id").take();
+        match id {
+            Some(id) => close(&bus()?, id),
+            None => Ok(()),
+        }
+    }
+
+    /// The compositor that showed it ended, and the next one counts its
+    /// notifications from the start.
+    pub fn forget(&self) {
+        *self.0.lock().expect("nothing panics holding the id") = None;
     }
 }
 

@@ -109,7 +109,7 @@ describe("mp4Tags", () => {
   it("passes over an item too big to send", async () => {
     const cover = box(
       "covr",
-      data(14, new Uint8Array(1024 * 1024 + 64 * 1024)),
+      data(14, new Uint8Array(8 * 1024 * 1024 + 64 * 1024)),
     );
     const bytes = box(
       "moov",

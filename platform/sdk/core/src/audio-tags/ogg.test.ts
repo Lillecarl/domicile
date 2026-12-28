@@ -135,7 +135,7 @@ describe("oggTags", () => {
   it("stops reading a comment too big to send", async () => {
     // Pages of 255 full segments: one packet that never ends.
     const full = page(1, Array(255).fill(255), Array(255 * 255).fill(0));
-    const pages = 40;
+    const pages = 270;
     const first = pageOf(1, [[...text("OpusHead"), ...Array(11).fill(0)]]);
     const bytes = new Uint8Array(first.length + full.length * pages);
     bytes.set(first);

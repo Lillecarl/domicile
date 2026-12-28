@@ -6,13 +6,16 @@ import { Ok } from "@cprussin/option-result";
 
 import type { AudioTags } from "../file-preview";
 import type { SystemError } from "../system";
-import { holds, latin1, synchsafe, u24be, u32be } from "./bytes";
+import { fourcc, holds, latin1, synchsafe, u24be, u32be } from "./bytes";
 import type { ParsedTags } from "./parsed-tags";
 import { audioTagsOf, NOTHING_SAID, said } from "./parsed-tags";
 import type { Picture } from "./picture";
 import type { ReadBytes } from "./read-bytes";
 
 const HEADER_BYTES = 10;
+
+/** A 2.4 frame's header. */
+const V4_HEADER_BYTES = 10;
 
 /** Header flags. */
 const UNSYNCHRONIZED = 0x80;
@@ -119,9 +122,24 @@ const frameBytes = (version: 2 | 3 | 4, body: Uint8Array, at: number) => {
       return u32be(body, at + 4);
     }
     case 4: {
-      return synchsafe(body, at + 4);
+      const [size, plain] = [synchsafe(body, at + 4), u32be(body, at + 4)];
+      const from = at + V4_HEADER_BYTES;
+      // Old iTunes wrote 2.3's plain sizes.
+      return !endsFrame(body, from + size) && endsFrame(body, from + plain)
+        ? plain
+        : size;
     }
   }
+};
+
+/** Whether a 2.4 frame can end at `at`: at the tag's end, padding or a frame. */
+const endsFrame = (body: Uint8Array, at: number): boolean => {
+  const next = body.subarray(at, at + V4_HEADER_BYTES);
+  return (
+    at === body.length ||
+    (at < body.length && next.every((byte) => byte === 0)) ||
+    /^[A-Z][A-Z0-9]{3}$/.test(fourcc(next, 0))
+  );
 };
 
 /**

@@ -21,10 +21,14 @@ const NO_TAGS = {
 /** What `file` says, and the reads it took. */
 const tagsOf = async (container: AudioContainer, file: Uint8Array) => {
   const offsets: number[] = [];
-  const tags = await audioTags(container, (offset, length) => {
-    offsets.push(offset);
-    return Promise.resolve(Ok(file.subarray(offset, offset + length)));
-  });
+  const tags = await audioTags(
+    container,
+    (offset, length) => {
+      offsets.push(offset);
+      return Promise.resolve(Ok(file.subarray(offset, offset + length)));
+    },
+    file.length,
+  );
   return { offsets, tags };
 };
 
@@ -51,6 +55,27 @@ describe("audioTags", () => {
 
     expect(tags).toStrictEqual(Ok(NO_TAGS));
     expect(offsets).toStrictEqual([0, 12]);
+  });
+
+  it("reads the ID3v1 tag at the end of an MP3 with no other", async () => {
+    const field = (said: string) => bytes(said.padEnd(30, "\0"));
+    const song = bytes([0xff, 0xfb, 0x90, 0x00], Array(200).fill(0));
+    const tag = [
+      ...bytes("TAG"),
+      ...field("Song"),
+      // Some pad with spaces.
+      ...bytes("Band".padEnd(30)),
+      ...field(""),
+      ...Array(35).fill(0),
+    ];
+
+    const { tags } = await tagsOf(AudioContainer.Mpeg, bytes([...song], tag));
+    expect(tags).toStrictEqual(
+      Ok({ ...NO_TAGS, artist: "Band", title: "Song" }),
+    );
+    expect((await tagsOf(AudioContainer.Mpeg, song)).tags).toStrictEqual(
+      Ok(NO_TAGS),
+    );
   });
 
   it("reads a picture whose type runs on", async () => {

@@ -8,10 +8,10 @@ import type { AudioTags } from "../file-preview";
 import type { SystemError } from "../system";
 import { holds } from "./bytes";
 import { flacTags } from "./flac";
+import { id3v1Tags } from "./id3v1";
 import { id3v2Tags, isId3v2 } from "./id3v2";
 import { mp4Tags } from "./mp4";
 import { oggTags } from "./ogg";
-import { audioTagsOf, NOTHING_SAID } from "./parsed-tags";
 import type { ReadBytes } from "./read-bytes";
 import { aiffTags, wavTags } from "./riff";
 
@@ -82,10 +82,11 @@ const bounded = (read: ReadBytes): ReadBytes => {
   };
 };
 
-/** The tags of a file in `container`. */
+/** The tags of a file of `size` bytes in `container`. */
 export const audioTags = (
   container: AudioContainer,
   file: ReadBytes,
+  size: number,
 ): Promise<Result<AudioTags, SystemError>> => {
   const read = bounded(file);
   switch (container) {
@@ -93,7 +94,7 @@ export const audioTags = (
       return id3v2Tags(read, 0);
     }
     case AudioContainer.Mpeg: {
-      return Promise.resolve(Ok(audioTagsOf(NOTHING_SAID)));
+      return id3v1Tags(read, size);
     }
     case AudioContainer.Flac: {
       return flacTags(read);

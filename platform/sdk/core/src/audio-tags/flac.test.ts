@@ -86,7 +86,7 @@ describe("flacTags", () => {
       ...text("fLaC"),
       ...block(0, Array(34).fill(0)),
       6,
-      ...bigEndian(2 * 1024 * 1024, 3),
+      ...bigEndian(9 * 1024 * 1024, 3),
     ]);
 
     expect(await flacTags(reading(bytes))).toStrictEqual(

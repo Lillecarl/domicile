@@ -81,10 +81,10 @@ export const previewFile = async (
 ): Promise<FilePreview> =>
   (await domicile.files.stat(path)).match({
     Err: () => Promise.resolve(FilePreview.Unreadable()),
-    Ok: ({ fileType }) =>
+    Ok: ({ fileType, size }) =>
       fileType === FileType.Directory
         ? listed(domicile, path)
-        : contents(domicile, path),
+        : contents(domicile, path, size),
   });
 
 /**
@@ -116,6 +116,7 @@ const listed = async (
 const contents = async (
   domicile: PreviewDesktop,
   path: string,
+  size: number,
 ): Promise<FilePreview> =>
   (await domicile.files.read(path, { length: PREVIEW_BYTES })).match({
     Err: () => Promise.resolve(FilePreview.Unreadable()),
@@ -123,7 +124,7 @@ const contents = async (
       const container = audioContainer(head);
       return container === undefined
         ? Promise.resolve(textOf(head))
-        : song(domicile, path, container);
+        : song(domicile, path, container, size);
     },
   });
 
@@ -131,10 +132,13 @@ const song = async (
   domicile: PreviewDesktop,
   path: string,
   container: AudioContainer,
+  size: number,
 ): Promise<FilePreview> =>
   (
-    await audioTags(container, (offset, length) =>
-      domicile.files.read(path, { length, offset }),
+    await audioTags(
+      container,
+      (offset, length) => domicile.files.read(path, { length, offset }),
+      size,
     )
   ).match<FilePreview>({
     Err: FilePreview.Unreadable,

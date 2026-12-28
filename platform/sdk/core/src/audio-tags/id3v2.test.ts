@@ -86,6 +86,15 @@ const unsynchronized = (body: number[]): number[] =>
       : [byte];
   });
 
+/** The cover of the tag `bytes` hold. */
+const coverIn = async (bytes: Uint8Array): Promise<string | undefined> =>
+  (await id3v2Tags(reading(bytes), 0)).match({
+    Err: ({ message }) => {
+      throw new Error(message);
+    },
+    Ok: ({ cover }) => cover,
+  });
+
 const noTags = {
   album: undefined,
   artist: undefined,
@@ -153,12 +162,51 @@ describe("id3v2Tags", () => {
     const bytes = tag(
       4,
       joined(
-        frame(4, "APIC", apic("image/png", 3, new Uint8Array(1024 * 1024 + 1))),
+        frame(
+          4,
+          "APIC",
+          apic("image/png", 3, new Uint8Array(8 * 1024 * 1024 + 1)),
+        ),
         frame(4, "APIC", apic("", 3, [1, 2, 3])),
       ),
     );
 
     expect(await id3v2Tags(reading(bytes), 0)).toStrictEqual(Ok(noTags));
+  });
+
+  it("shows a cover of a few megabytes", async () => {
+    const data = new Uint8Array(3 * 1024 * 1024);
+    const bytes = tag(4, frame(4, "APIC", apic("image/png", 3, data)));
+
+    expect(await coverIn(bytes)).toHaveLength(
+      "data:image/png;base64,".length + 4 * 1024 * 1024,
+    );
+  });
+
+  it("tells a cover's kind from its first bytes when the tag doesn't", async () => {
+    const kindless = (data: number[]) =>
+      tag(3, frame(3, "APIC", apic("", 3, data)));
+
+    expect(await coverIn(kindless([0xff, 0xd8, 0xff, 0xe0]))).toBe(
+      "data:image/jpeg;base64,/9j/4A==",
+    );
+    expect(await coverIn(kindless([0x89, ...text("PNG"), 1]))).toBe(
+      "data:image/png;base64,iVBORwE=",
+    );
+  });
+
+  it("reads the plain frame sizes old iTunes wrote in ID3v2.4", async () => {
+    const plain = frame(3, "APIC", apic("image/png", 3, Array(300).fill(1)));
+    const cover = `data:image/png;base64,${"AQEB".repeat(100)}`;
+
+    // Before another frame, padding and the tag's end.
+    for (const after of [
+      frame(3, "TIT2", utf8("Song")),
+      Array(20).fill(0),
+      [],
+    ]) {
+      expect(await coverIn(tag(4, joined(plain, after)))).toBe(cover);
+    }
   });
 
   it("undoes unsynchronization and skips an extended header", async () => {

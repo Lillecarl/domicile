@@ -98,7 +98,7 @@ settles, and keeps the last preview until then.
   `syntaxVariable` and `syntaxType` tokens.
 - **Folder**: a grid of its contents; images show as thumbnails.
 - **Audio**: tags and cover art, over a player. Told by content, not name:
-  ID3v2 (MP3, WAV, AIFF), FLAC, Ogg Vorbis and Opus, MP4.
+  ID3v1 (MP3), ID3v2 (MP3, WAV, AIFF), FLAC, Ogg Vorbis and Opus, MP4.
 - **Video**: one frame from 10% in.
 - **Image or PDF**: loaded from `domicile://home/`.
 - **URL or search**: the page, in the row's profile, signed in as it will

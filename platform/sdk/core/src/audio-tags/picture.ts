@@ -1,9 +1,9 @@
 // Pictures a song carries of itself, and the one a launcher shows.
 
-import { latin1, sized, u32be } from "./bytes";
+import { holds, latin1, sized, u32be } from "./bytes";
 
 /** Largest cover sent to the page, in bytes. */
-export const COVER_BYTES = 1024 * 1024;
+export const COVER_BYTES = 8 * 1024 * 1024;
 
 /** The picture type ID3v2 and FLAC give a front cover. */
 const FRONT_COVER = 3;
@@ -18,16 +18,32 @@ export type Picture = {
 
 /**
  * The front cover, else the first picture, as a `data:` URL. Only pictures
- * with a MIME type and at most {@link COVER_BYTES} count.
+ * with a known MIME type and at most {@link COVER_BYTES} count.
  */
 export const coverOf = (pictures: readonly Picture[]): string | undefined => {
-  const shown = pictures.filter(
-    ({ data, mime }) => mime !== "" && data.length <= COVER_BYTES,
-  );
+  const shown = pictures
+    .map((picture) => ({
+      ...picture,
+      mime: picture.mime === "" ? mimeOf(picture.data) : picture.mime,
+    }))
+    .filter(
+      ({ data, mime }) => mime !== undefined && data.length <= COVER_BYTES,
+    );
   const chosen = shown.find(({ kind }) => kind === FRONT_COVER) ?? shown.at(0);
   return chosen === undefined
     ? undefined
     : `data:${chosen.mime};base64,${chosen.data.toBase64()}`;
+};
+
+/** The MIME type of a JPEG or PNG, told by its first bytes. */
+const mimeOf = (data: Uint8Array): string | undefined => {
+  if (data[0] === 0xff && data[1] === 0xd8) {
+    return "image/jpeg";
+  } else if (holds(data, "PNG", 1)) {
+    return "image/png";
+  } else {
+    return undefined;
+  }
 };
 
 /**

@@ -280,7 +280,7 @@ fn expanded(exec: &str, arg: &str, codes: &[char]) -> Option<(Vec<String>, bool)
     while let Some(c) = chars.next() {
         match (c, quoted) {
             ('"', _) => quoted = !quoted,
-            ('\\', true) => word.push(chars.next()?),
+            ('\\', _) => word.push(chars.next()?),
             ('%', _) => match chars.next()? {
                 '%' => word.push('%'),
                 code if codes.contains(&code) && !placed => {

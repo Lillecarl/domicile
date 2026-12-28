@@ -242,6 +242,24 @@ fn a_string_escape_is_read_before_the_quoting() {
 }
 
 #[test]
+fn a_backslash_outside_quotes_takes_the_next_character_as_it_is() {
+    // The entry Wine writes for a Start menu shortcut.
+    assert_eq!(
+        parsed(&entry(
+            "A",
+            r#"env WINEPREFIX="/home/me/.wine" wine C:\\\\Start\\ Menu\\\\My\\ Game.lnk"#
+        ))
+        .command(None),
+        words(&[
+            "env",
+            "WINEPREFIX=/home/me/.wine",
+            "wine",
+            r"C:\Start Menu\My Game.lnk"
+        ])
+    );
+}
+
+#[test]
 fn a_file_takes_the_place_of_the_first_file_or_url_code() {
     assert_eq!(
         parsed(&entry("A", "app %f --uri=%u")).file_command("/home/me/a b.txt", None),

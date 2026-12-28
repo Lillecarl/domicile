@@ -431,6 +431,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - Notifications clear when you switch to the window they came from, Claude Desktop's included.
 - Pressing a new-mail notification shows Gmail, also when it's already on your inbox behind other windows.
 - Escape in a notification's reply closes the reply and keeps what you wrote, instead of closing the notification.
+- Programs you installed with Wine start from the launcher.
 - Running out of memory closes a page, not the whole desktop.
 - Many notifications waiting, or coming at once, no longer freeze the desktop.
 - Notifications that come while the desktop starts show once it's up, instead of only waiting under the bell.

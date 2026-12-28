@@ -2360,6 +2360,9 @@ fn desktop(
     // A mistake that keeps the config's module or shell out of the desktop,
     // as the desk says it.
     let mut mistake = None;
+    // Whether the config module evaluated, at login or since. Until it does,
+    // Settings has no settings of it to show.
+    let evaluates = Arc::new(AtomicBool::new(true));
 
     let binary = std::env::current_exe().map_err(|why| format!("cannot find myself: {why}"))?;
     let (compositor_config, named) = match config.path() {
@@ -2394,6 +2397,7 @@ fn desktop(
                     &why,
                     "The desktop started without it, and loads it once you fix it.",
                 ));
+                evaluates.store(false, Ordering::SeqCst);
                 (Some(last.clone()), None)
             }
             (Err(why), None) => return Err(why),
@@ -2599,13 +2603,21 @@ fn desktop(
     // directory.
     let looked_up = flag.is_none();
     let kept_config = places.kept_config.clone();
+    let module_evaluates = Arc::clone(&evaluates);
     let files = move || {
+        let files = SettingsFiles {
+            evaluated: files
+                .evaluated
+                .clone()
+                .filter(|_| module_evaluates.load(Ordering::SeqCst)),
+            ..files.clone()
+        };
         if looked_up {
             let exists = |path: &Path| path.exists();
             let there = config_file(None, &process_env, &exists);
             settings_files(&files, &there, &kept_config, &exists)
         } else {
-            files.clone()
+            files
         }
     };
 
@@ -2673,6 +2685,7 @@ fn desktop(
             compositor_config
                 .clone()
                 .expect("a module config was evaluated"),
+            evaluates,
             shell
                 .is_none()
                 .then(|| (Arc::clone(&serving), places.command.clone())),
@@ -3810,20 +3823,23 @@ fn answer_a_command(
 
 /// Watches the module config's directory and reloads on edits.
 ///
-/// Re-evaluates into `evaluated`, which the compositor watches. With `shell`
+/// Re-evaluates into `evaluated`, which the compositor watches, and says in
+/// `evaluates` once it did. With `shell`
 /// (the served module and the engine socket), also rebuilds the config as the
 /// shell and loads it, or Domicile's own when it exports none, unless a shell loaded by hand is served.
 fn watching_the_config(
     binary: &Path,
     config: &Path,
     evaluated: PathBuf,
+    evaluates: Arc<AtomicBool>,
     shell: Option<(Arc<Serving>, PathBuf)>,
     notice_up: Arc<ConfigNoticeUp>,
 ) -> Result<config_watch::Watching, String> {
     let binary = binary.to_path_buf();
     let module_config = config.to_path_buf();
     config_watch::watch(&beside(config), Duration::from_millis(250), move || {
-        let reloaded = reevaluated(&binary, &module_config, &evaluated).and_then(|exports_shell| {
+        let fresh = reevaluated(&binary, &module_config, &evaluated, &evaluates);
+        let reloaded = fresh.and_then(|exports_shell| {
             let Some((serving, engine)) = &shell else {
                 return Ok(Replaced::Yes);
             };
@@ -3910,8 +3926,15 @@ fn awaiting_the_fix(config: &Path, up: Arc<ConfigNoticeUp>) -> Option<config_wat
 
 /// Re-evaluates `config` into `evaluated` atomically, so the compositor never
 /// reads a partial file. Returns whether the config exports a `Shell`.
-fn reevaluated(binary: &Path, config: &Path, evaluated: &Path) -> Result<bool, String> {
+fn reevaluated(
+    binary: &Path,
+    config: &Path,
+    evaluated: &Path,
+    evaluates: &AtomicBool,
+) -> Result<bool, String> {
     let (fresh, exports_shell) = evaluated_json(binary, config)?;
+    // Before the compositor reads the file and Settings asks what it holds.
+    evaluates.store(true, Ordering::SeqCst);
     let staged = evaluated.with_extension("json.next");
     std::fs::copy(&fresh, &staged)
         .and_then(|_| std::fs::rename(&staged, evaluated))

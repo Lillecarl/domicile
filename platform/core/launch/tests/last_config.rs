@@ -8,6 +8,8 @@ use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::channel;
 use std::time::{Duration, Instant};
 
+use domicile_control::socket::{address, ask};
+use domicile_control::{Request, Response, SettingsFiles};
 use domicile_launch::last_config::passed_over;
 
 const LIGHT: &str = r#"{"theme":{"mode":"light"}}"#;
@@ -100,6 +102,16 @@ case "$1" in
 esac
 "#;
 
+/// One that evaluates a config module once it has no mistake.
+const EVALUATES_ONCE_FIXED: &str = r#"#!/bin/sh
+if grep -q mistake "$HOME/config/domicile/domicile.ts"; then
+  echo '{"step":"failed","why":"Unexpected end of file"}'
+  exit 1
+fi
+echo '{}' > "$HOME/config.json"
+echo '{"step":"evaluated","cached":false,"config":"'"$HOME"'/config.json","shell":false}'
+"#;
+
 /// One that takes longer than the desktop waits before it shows the splash.
 const FAILS_SLOWLY: &str = r#"#!/bin/sh
 sleep 1
@@ -185,6 +197,21 @@ impl Login {
             std::thread::sleep(Duration::from_millis(20));
         }
         panic!("the compositor did not start");
+    }
+
+    /// The files the desktop has Settings show.
+    fn settings_files(&self) -> SettingsFiles {
+        let runtime = self.at("run");
+        let socket = address(runtime.to_str(), self.desktop.id());
+        let answer = ask(
+            &socket,
+            &Request::SettingsFiles,
+            Some(Duration::from_secs(20)),
+        );
+        match answer {
+            Ok(Response::SettingsFiles { files }) => files,
+            other => panic!("the desktop names its files: {other:?}"),
+        }
     }
 
     fn at(&self, name: &str) -> PathBuf {
@@ -274,6 +301,34 @@ fn a_config_module_or_shell_that_does_not_build_starts_domiciles_own() {
 
         assert_eq!(given(&said, "--config-may-not-load"), Some("yes"));
     }
+}
+
+/// The last config stands in for it, and Settings would show that one as the
+/// module's own, saying nothing of the mistake.
+#[test]
+fn settings_has_no_settings_of_a_config_module_until_it_evaluates() {
+    let files = [("domicile.ts", "a mistake")];
+    let mut login = Login::with_files(&files, EVALUATES_ONCE_FIXED, Some(LIGHT), &[]);
+    login.compositor_said().expect("the compositor starts");
+    let module = login.at("config/domicile/domicile.ts");
+    let files = login.settings_files();
+    assert_eq!(files.config, Some(module.clone()));
+    assert_eq!(files.evaluated, None);
+
+    std::fs::write(&module, "export const theme = {};").expect("it is fixed");
+
+    let fixed = Instant::now();
+    let evaluated = loop {
+        match login.settings_files().evaluated {
+            Some(evaluated) => break evaluated,
+            None => assert!(
+                fixed.elapsed() < Duration::from_secs(20),
+                "it never evaluated"
+            ),
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    assert_eq!(evaluated.file_name(), Some("config.json".as_ref()));
 }
 
 #[test]

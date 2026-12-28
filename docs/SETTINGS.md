@@ -96,6 +96,7 @@ not in the Extensions page or any extension list.
 | JSON config, writable | edit | edit |
 | JSON config, read-only (for example, home-manager's link into the Nix store) | temporary changes | show |
 | Module config (`.ts`, `.js`) | temporary changes over the JSON it evaluated to | edit |
+| Module config the desktop started without, for a mistake in it | say so, until it evaluates | edit |
 | No config file | edit: the first change creates `domicile.json` | nothing to show |
 | Shell that is a file | | edit, or show if read-only |
 | Shell that is a package | | nothing to show |

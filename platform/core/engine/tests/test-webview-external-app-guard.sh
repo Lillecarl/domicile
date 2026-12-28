@@ -52,6 +52,7 @@ judge() { # $1 NEGATIVE, then NAME=value overrides
     SAW_HEARD=1
     SAW_ANSWERED=1
     SAW_SETTLED=1
+    SAW_AGAIN=1
     SAW_ANY=1
     NEGATIVE="$1"
     shift
@@ -111,6 +112,8 @@ expect "an answer that threw is a failure" "fail" \
   "$(verdict 0 SAW_ANSWERED=0)"
 expect "an answer the browser never got blames the reply" "yes" \
   "$(blames "domicile_external_apps" 0 SAW_SETTLED=0)"
+expect "a second press that asked nothing blames the page's observer" "yes" \
+  "$(blames "ExternalProtocolObserver" 0 SAW_AGAIN=0)"
 
 echo
 echo "the control run — a press on the half that opens nothing"

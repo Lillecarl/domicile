@@ -314,6 +314,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - A question that opens under your pointer, such as an extension's for more permissions, isn't answered by the second half of a double-click.
 - An extension's popup that closes while one of its drop-down lists is open no longer restarts the desktop's browser engine, which took every page down for a moment.
 - Switching off, removing or reloading an extension closes its windows, which stayed open and did nothing.
+- Every email, phone or Zoom link you click opens its app. After the first, the rest did nothing until you clicked something of the desktop's.
 - Extensions that block pop-ups or group tabs by where they came from hear which page opened a window.
 - A link to a file on a site that opens in another browser profile no longer blanks the page you were on. The page loads again once the download starts.
 - A site whose best icon is missing or broken shows its next best one instead of none.

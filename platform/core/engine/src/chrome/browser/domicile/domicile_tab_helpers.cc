@@ -15,6 +15,7 @@
 #include "chrome/browser/domicile/domicile_printing.h"
 #include "chrome/browser/extensions/api/web_navigation/web_navigation_tab_observer.h"
 #include "chrome/browser/extensions/tab_helper.h"
+#include "chrome/browser/external_protocol/external_protocol_observer.h"
 #include "chrome/browser/favicon/favicon_utils.h"
 #include "chrome/browser/history/history_tab_helper.h"
 #include "chrome/browser/profiles/profile.h"
@@ -85,6 +86,25 @@ class EndsWithProfile final
 
 WEB_CONTENTS_USER_DATA_KEY_IMPL(EndsWithProfile);
 
+// Lets each press or key in a page open one more link for an application,
+// such as `mailto:`.
+class AppLinks final : public content::WebContentsUserData<AppLinks> {
+ public:
+  ~AppLinks() override = default;
+
+ private:
+  friend class content::WebContentsUserData<AppLinks>;
+
+  explicit AppLinks(content::WebContents* guest)
+      : content::WebContentsUserData<AppLinks>(*guest), observer_(guest) {}
+
+  ExternalProtocolObserver observer_;
+
+  WEB_CONTENTS_USER_DATA_KEY_DECL();
+};
+
+WEB_CONTENTS_USER_DATA_KEY_IMPL(AppLinks);
+
 // Marks an Electron app's page. See IsHiddenFromExtensions.
 class HiddenFromExtensions final
     : public content::WebContentsUserData<HiddenFromExtensions> {
@@ -126,6 +146,9 @@ void Attach(content::WebContents& guest,
   if (site_engagement::SiteEngagementService::IsEnabled()) {
     SiteEngagement::CreateForWebContents(&guest);
   }
+  // As Chrome's TabFeatures does, and before the popup check. Without it only
+  // the first such link opened, until the user pressed something of the shell's.
+  AppLinks::CreateForWebContents(&guest);
   // A popup's page may print too.
   AttachPrinting(guest);
   // And a popup's page may show ads too.

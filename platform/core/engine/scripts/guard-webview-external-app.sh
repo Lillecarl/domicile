@@ -32,6 +32,7 @@
 #                                     it may be remembered
 #   the shell answered               its dismiss() did not throw
 #   the browser got the answer       domicile_external_apps logged it
+#   a second press asks again        each press in the page allows one more
 #
 # NEGATIVE=1 is the control: the press lands on the plain half, which opens
 # nothing. Nothing may be reported, or the positive run's report could come
@@ -192,6 +193,11 @@ wait_for_line 20 "GUARD chrome-mousedown" "$ENGINE_LOG" ||
 ASKED_LINE="domicile: a <webview>'s page asked to open a domicile-guard: link; asking the shell."
 SETTLED_LINE="domicile: a <webview>'s domicile-guard: link was answered: not opened."
 
+# How often the browser asked the shell.
+asks() {
+  grep -cF "$ASKED_LINE" "$ENGINE_LOG"
+}
+
 # 5. The link, or the plain half in the control.
 if [ "$NEGATIVE" = "1" ]; then
   click "$WINDOW_X" "$PLAIN_Y" ||
@@ -205,6 +211,13 @@ else
     echo "the press on the link could not be driven; see $INPUT_LOG" >&2
   wait_for_line "$TRIES" "$SETTLED_LINE" "$ENGINE_LOG" ||
     echo "the browser never logged an answer" >&2
+  # Again. Chromium opens one such link for each press it hears of.
+  click "$WINDOW_X" "$LINK_Y" ||
+    echo "the second press could not be driven; see $INPUT_LOG" >&2
+  for _ in $(seq 1 40); do
+    [ "$(asks)" -ge 2 ] && break
+    sleep 0.25
+  done
 fi
 
 saw() { # $1 pattern
@@ -219,13 +232,14 @@ SAW_ASKED=$(saw "$ASKED_LINE")
 SAW_HEARD=$(saw "GUARD external-app url=domicile-guard:hello origin=$SITE mayRemember=true")
 SAW_ANSWERED=$(saw "GUARD external-app-answered")
 SAW_SETTLED=$(saw "$SETTLED_LINE")
+SAW_AGAIN=$([ "$(asks)" -ge 2 ] && echo 1 || echo 0)
 SAW_ANY=$( (grep -qF "GUARD external-app" "$ENGINE_LOG" ||
   grep -qF "$ASKED_LINE" "$ENGINE_LOG") && echo 1 || echo 0)
 
 echo
 echo "shell=$SAW_SHELL page=$SAW_PAGE"
 echo "presses: chrome=$SAW_CHROME page=$SAW_PRESS"
-echo "link: asked=$SAW_ASKED heard=$SAW_HEARD answered=$SAW_ANSWERED settled=$SAW_SETTLED any=$SAW_ANY"
+echo "link: asked=$SAW_ASKED heard=$SAW_HEARD answered=$SAW_ANSWERED settled=$SAW_SETTLED again=$SAW_AGAIN any=$SAW_ANY"
 echo
 
 # The verdict: names the component to blame. Checks run in dependency order.
@@ -268,9 +282,13 @@ event's answer threw: the engine log has the shell's console"
 elif [ "$SAW_SETTLED" != "1" ]; then
   FAILURE="the shell answered and the browser never logged it. The reply did \
 not reach domicile_external_apps"
+elif [ "$SAW_AGAIN" != "1" ]; then
+  FAILURE="a second press on the link asked nothing. Chromium opens one such \
+link per press it hears of, through the ExternalProtocolObserver that \
+domicile_tab_helpers gives each page"
 else
   PASSED="the page opened an app link, the shell was asked in place of \
-Chrome's dialog, and its answer reached the browser"
+Chrome's dialog, its answer reached the browser, and so did a second press"
 fi
 
 if [ -n "$PASSED" ]; then

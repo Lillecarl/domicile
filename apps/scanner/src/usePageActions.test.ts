@@ -44,4 +44,38 @@ describe(usePageActions, () => {
     });
     expect(result.current.pages.map(({ turned }) => turned)).toEqual([1, 1]);
   });
+
+  it("adds the files it can read, and names those it can't", async () => {
+    const maker = fakeService();
+    const { add } = maker;
+    const unread = new Error("not a picture");
+    const failed = Promise.withResolvers<[unknown, string]>();
+    const { result } = renderHook(() => {
+      const arrange = useArrange();
+      const actions = usePageActions({
+        arrange,
+        chooser: {
+          open: () => Promise.resolve(["/a.png", "/notes.png", "/b.pdf"]),
+        },
+        deep: false,
+        fail: (...told) => {
+          failed.resolve(told);
+        },
+        maker: {
+          ...maker,
+          add: (path) =>
+            path === "/notes.png" ? Promise.reject(unread) : add(path),
+        },
+        on: new Set(),
+      });
+      return { actions, pages: pagesOf(arrange.documents) };
+    });
+    act(() => {
+      result.current.actions.addFiles();
+    });
+    expect(await failed.promise).toEqual([unread, "Can't add notes.png"]);
+    await waitFor(() => {
+      expect(result.current.pages).toHaveLength(2);
+    });
+  });
 });

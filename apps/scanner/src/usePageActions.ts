@@ -20,6 +20,7 @@ import type { Part } from "./page-cuts";
 import { cutPage, HALVES, shownSize } from "./page-cuts";
 import type { AddedPage, PageMaker } from "./scanner-service";
 import type { Arrange } from "./useArrange";
+import { nameOf } from "./useSaving";
 
 type Options = {
   arrange: Arrange;
@@ -106,10 +107,22 @@ export const usePageActions = ({
       setAdding(true);
       try {
         const added: AddedPage[] = [];
+        const failed: { error: unknown; name: string }[] = [];
         for (const path of paths) {
-          added.push(...(await maker.add(path)));
+          try {
+            added.push(...(await maker.add(path)));
+          } catch (error) {
+            failed.push({ error, name: nameOf(path) });
+          }
         }
-        insert(added);
+        if (added.length > 0) {
+          insert(added);
+        }
+        const [first] = failed;
+        if (first !== undefined) {
+          const names = failed.map(({ name }) => name).join(", ");
+          fail(first.error, `Can't add ${names}`);
+        }
       } finally {
         setAdding(false);
       }

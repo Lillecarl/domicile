@@ -16,7 +16,7 @@ use zune_jpeg::zune_core::options::DecoderOptions;
 use zune_jpeg::JpegDecoder;
 
 use crate::picture::{fits, BadPicture, Picture};
-use crate::wire::{Turns, DPI};
+use crate::wire::{Trouble, Turns, DPI};
 
 /// The detail a PDF's pages are drawn at.
 const PDF_DPI: f64 = 300.0;
@@ -55,6 +55,22 @@ pub enum BadFile {
     NoPdfReader,
     #[error("the PDF could not be read: {0}")]
     Pdf(String),
+}
+
+impl BadFile {
+    pub fn trouble(&self) -> Trouble {
+        match self {
+            Self::Kind
+            | Self::Jpeg(_)
+            | Self::Webp(_)
+            | Self::Tiff(_)
+            | Self::Pdf(_)
+            | Self::Picture(BadPicture::Read(_)) => Trouble::NotAPicture,
+            Self::Read(_) | Self::Picture(_) | Self::Colors(_) | Self::NoPdfReader => {
+                Trouble::Other
+            }
+        }
+    }
 }
 
 /// Gives `keep` each page of the file at `path`, by what its first bytes say
@@ -450,7 +466,9 @@ mod tests {
 
     #[test]
     fn anything_else_is_refused() {
-        assert!(matches!(read_bytes(b"Dear Ann,"), Err(BadFile::Kind)));
-        assert!(matches!(read_bytes(b""), Err(BadFile::Kind)));
+        for file in [b"Dear Ann,".as_slice(), b"", b"\x89PNG\r\n", b"\xff\xd8"] {
+            let refused = read_bytes(file).err().map(|why| why.trouble());
+            assert_eq!(refused, Some(Trouble::NotAPicture), "{file:?}");
+        }
     }
 }

@@ -108,8 +108,8 @@ impl ServiceError {
             Self::Save(why) => why.trouble(),
             Self::Card(why) => why.trouble(),
             Self::Folder(why) => why.trouble(),
+            Self::Added(why) => why.trouble(),
             Self::NoneOpen
-            | Self::Added(_)
             | Self::Page(_)
             | Self::Picture(_)
             | Self::Reading(_)

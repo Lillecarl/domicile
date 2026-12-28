@@ -1841,6 +1841,11 @@
           "const": "folder_closed"
         },
         {
+          "description": "The file added is no picture or PDF that can be read.",
+          "type": "string",
+          "const": "not_a_picture"
+        },
+        {
           "description": "The file does not list a color card's colors.",
           "type": "string",
           "const": "not_a_card_file"

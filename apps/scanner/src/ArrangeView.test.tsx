@@ -448,7 +448,7 @@ describe("ArrangeView", () => {
     await press(user, "More");
     await choose(user, "Add files…");
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Can't add the file",
+      "Can't add letter.pdf",
     );
     expect(counts()).toEqual(["1 page"]);
   });

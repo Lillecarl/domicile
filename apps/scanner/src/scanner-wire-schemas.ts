@@ -196,6 +196,7 @@ export const troubleSchema = z.enum([
   "unsupported",
   "disk_full",
   "folder_closed",
+  "not_a_picture",
   "not_a_card_file",
   "card_amiss",
   "card_too_bright",

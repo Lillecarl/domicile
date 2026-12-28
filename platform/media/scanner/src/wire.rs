@@ -676,6 +676,8 @@ pub enum Trouble {
     DiskFull,
     /// This user may not save in the folder.
     FolderClosed,
+    /// The file added is no picture or PDF that can be read.
+    NotAPicture,
     /// The file does not list a color card's colors.
     NotACardFile,
     /// The scan does not show the card where its corners are.

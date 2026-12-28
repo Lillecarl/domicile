@@ -443,6 +443,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - Save to PDF no longer names a file `Bill.pdf.pdf`.
 - Printing a scan prints the page, instead of Scanner's own window.
 - Scanning paper as white as the scanner's lid keeps its title and margins, instead of cutting the page down to its block of text. Dust on the glass no longer stops Scanner from finding a page.
+- Adding files to Scanner adds every one it can read, and names those it can't, instead of adding none.
 - Picking another printer in the Print dialog keeps the pages and copies you typed, instead of printing everything.
 - Printing 3 copies from an app prints 3, instead of 9.
 - Choosing a file in a short window, or on a small monitor beside a tall one, no longer hides Open and Cancel.

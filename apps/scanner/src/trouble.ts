@@ -24,15 +24,18 @@ export const failureOf = (
   console.error(doing, error);
   return {
     detail: error instanceof Error ? error.message : String(error),
+    hint,
+    title: doing,
     ...(trouble === undefined || trouble === "other"
-      ? { hint, title: doing }
+      ? undefined
       : WORDS[trouble]),
   };
 };
 
+/** Without a title, the user reads what failed. */
 const WORDS: Record<
   Exclude<Trouble, "other">,
-  Pick<Failure, "title" | "hint">
+  Pick<Failure, "hint"> & Partial<Pick<Failure, "title">>
 > = {
   access_denied: {
     hint: "Add your user to the group that may use scanners, often “scanner”, then sign in again.",
@@ -73,6 +76,9 @@ const WORDS: Record<
   not_a_card_file: {
     hint: "Choose the text file that came with your IT8 card, or from its maker's site.",
     title: "That file doesn't list a card's colors",
+  },
+  not_a_picture: {
+    hint: "It has to be a PDF, or a PNG, JPEG, WebP or TIFF picture, that isn't damaged or locked.",
   },
   unreachable: {
     hint: "Check that it is on and connected, then try again.",

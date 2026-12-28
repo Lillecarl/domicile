@@ -724,6 +724,9 @@ class WebViewGuest : public mojom::WebViewGuest,
       base::OnceCallback<void(bool accepted, int choice, std::string text)>;
   int AskPrompt(mojom::WebViewPromptPtr prompt, PromptAnswered answered);
 
+  // Whether the shell is asking one now, which another would replace.
+  bool IsAskingPrompt() const { return open_prompt_ != 0; }
+
   // Tells the shell to stop asking prompt `id`. Does nothing once it was
   // answered or a newer prompt replaced it.
   void WithdrawPrompt(int id);

@@ -77,6 +77,21 @@ none, and Chrome switches off a `kInternal` extension whose active
 permissions exceed its granted ones (`DISABLE_PERMISSIONS_INCREASE`).
 Switching an extension on grants its permissions too.
 
+Optional permissions are the user's to give. `permissions.request` keeps
+Chrome's checks (a user gesture, listed in the manifest, allowed by policy),
+then asks the shell with an `extension-permissions` prompt, on the caller's tab
+or else the active one (patch 0442, `AskForPermissions` in
+`domicile_prompts.cc`). It differs from Chrome's in what it asks and when:
+
+- Every permission is named, also one Chrome has no warning for, and is asked
+  for each time, also one given before and removed. Chrome gives those unasked.
+- Only the shell's `accept()` gives any. A prompt dismissed, unclaimed or
+  replaced, a closed tab, a desk locked before the question or the answer, and
+  an extension switched off, updated or removed meanwhile, all give none.
+- A request made while the tab already shows a prompt is answered no, so that
+  it can't take the place of a prompt being answered.
+- With no tab to ask on, the call fails as in Chrome.
+
 Each browser profile is a Chrome profile of its own, so the lists are
 reconciled once per profile: each gets every extension, switched on or off
 in it. An extension the user installs in one profile goes into the others
@@ -652,7 +667,7 @@ Vimium's `W` and Detach Tab call `windows.create({tabId})`. Tab managers call
   a command's keys in pages only. Grab them with `grabShortcut` if
   needed.
 - `chrome.contextMenus` on the shell's own page or a native window.
-- Install, permission and "extension added" bubbles (see Installing).
+- Install and "extension added" bubbles (see Installing).
 
 ## Tests
 
@@ -665,6 +680,7 @@ Engine guards in `platform/core/engine/scripts/`:
 - `guard-extension-commands.sh`
 - `guard-extension-page.sh`
 - `guard-extension-open-popup.sh`
+- `guard-extension-permissions.sh`
 - `guard-extension-side-panel.sh`
 - `guard-webview-content-script.sh`
 - `guard-webview-tabs.sh`

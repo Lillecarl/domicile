@@ -1,0 +1,12 @@
+{
+  "action": { "default_title": "ready" },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "description": "Asks for its optional permissions, for guard-extension-permissions.sh.",
+  "manifest_version": 3,
+  "name": "Domicile permissions guard",
+  "optional_host_permissions": ["http://127.0.0.1/*"],
+  "optional_permissions": ["alarms", "downloads"],
+  "version": "1"
+}

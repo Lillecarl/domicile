@@ -206,6 +206,9 @@ List Chrome Web Store ids, or folders of unpacked extensions:
 Listed extensions install without asking, turned on in every profile but
 private ones. Taking one off the list uninstalls it.
 
+An extension that needs more later asks first, naming each permission. It gets
+them only if you choose **Allow**.
+
 To choose which of them a profile has on, give the profile an `extensions` list
 of ids under `browser.profiles` ([Profiles](#profiles)). It turns the rest off:
 `"work": { "name": "Work", "color": "#d97706", "extensions": ["ddkjiahejlhfcafbddmgiahcphecmpfh"] }`.

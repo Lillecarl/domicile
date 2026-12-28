@@ -21,6 +21,9 @@ namespace domicile {
 //   page continues without one and nothing is asked, as in Chrome.
 // - A Bluetooth device's PIN or pairing confirmation.
 // - An extension's install, added permissions and re-enable prompts.
+// - What an extension asks for with chrome.permissions.request (patch 0442):
+//   each permission, named, also those Chrome gives unasked. A yes is the only
+//   way to one; a locked desk, and one with no tab to ask on, gives none.
 //
 // A page outside any guest gets no: its request is refused and logged.
 //

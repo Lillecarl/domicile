@@ -82,6 +82,7 @@ TOGETHER=(
   guard-extension-download
   guard-extension-tab-partition
   guard-extension-create-tab
+  guard-extension-permissions
   guard-webview-routed-link
   guard-webview-save-picker
   guard-exit-unload

@@ -1,0 +1,146 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 28 Dec 2026 00:00:00 +0000
+Subject: [PATCH] domicile: an extension's request for permissions is the user's
+ to answer
+
+chrome.permissions.request looked for a native window for its dialog. A desk's
+windows have none, so every request failed with "Could not find an active
+window."
+
+- PermissionsRequestFunction::SetAskOverride: Domicile asks in place of the
+  dialog. It is asked once Chrome's checks have passed: the user gesture, what
+  the manifest lists as optional, and policy.
+- It is asked ahead of each way Chrome gives a permission without asking: one
+  with no warning, one given before, and a component extension's. A yes is the
+  only way to one.
+- A yes counts only while the extension that asked is still on.
+
+Verified: not built. guard-extension-permissions.sh asserts it at the next
+engine build.
+---
+ .../browser/api/permissions/permissions_api.cc     | 42 ++++++++++++++++++++--
+ .../browser/api/permissions/permissions_api.h      | 13 +++++++
+ 2 files changed, 53 insertions(+), 2 deletions(-)
+
+diff --git a/extensions/browser/api/permissions/permissions_api.cc b/extensions/browser/api/permissions/permissions_api.cc
+index 21fc0bc7ec08d..57c60161850ab 100644
+--- a/extensions/browser/api/permissions/permissions_api.cc
++++ b/extensions/browser/api/permissions/permissions_api.cc
+@@ -19,6 +19,7 @@
+ #include "extensions/browser/extension_function.h"
+ #include "extensions/browser/extension_management_client.h"
+ #include "extensions/browser/extension_prefs.h"
++#include "extensions/browser/extension_registry.h"
+ #include "extensions/browser/extension_util.h"
+ #include "extensions/browser/extensions_browser_client.h"
+ #include "extensions/browser/install_prompt_data.h"
+@@ -79,6 +80,11 @@ PermissionsRequestFunction::ShowDialogCallback* g_show_dialog_callback =
+ PermissionsRequestFunction* g_pending_request_function = nullptr;
+ bool ignore_user_gesture_for_tests = false;
+ 
++// Domicile's engine fork: see SetAskOverride.
++PermissionsRequestFunction::AskOverride g_ask_override = nullptr;
++
++constexpr char kNoActiveWindowError[] = "Could not find an active window.";
++
+ // Returns whether `tab_id` is a valid tab. Populates `web_contents` with the
+ // ones belonging to the tab , and `error` if tab is invalid.
+ bool ValidateTab(int tab_id,
+@@ -307,6 +313,11 @@ void PermissionsRequestFunction::SetIgnoreUserGestureForTests(bool ignore) {
+   ignore_user_gesture_for_tests = ignore;
+ }
+ 
++// static
++void PermissionsRequestFunction::SetAskOverride(AskOverride ask) {
++  g_ask_override = ask;
++}
++
+ PermissionsRequestFunction::PermissionsRequestFunction() = default;
+ 
+ PermissionsRequestFunction::~PermissionsRequestFunction() {
+@@ -322,8 +333,11 @@ ExtensionFunction::ResponseAction PermissionsRequestFunction::Run() {
+ 
+   gfx::NativeWindow native_window =
+       ExtensionsBrowserClient::Get()->GetNativeWindowForFunction(*this);
+-  if (!native_window && g_dialog_action == DialogAction::kDefault) {
+-    return RespondNow(Error("Could not find an active window."));
++  // Domicile's engine fork: a desk's windows are the shell's, with no native
++  // one, and the shell asks.
++  if (!native_window && !g_ask_override &&
++      g_dialog_action == DialogAction::kDefault) {
++    return RespondNow(Error(kNoActiveWindowError));
+   }
+ 
+   std::optional<api::permissions::Request::Params> params =
+@@ -413,6 +427,17 @@ ExtensionFunction::ResponseAction PermissionsRequestFunction::Run() {
+   DCHECK(extension()->permissions_data()->withheld_permissions().Contains(
+       *requested_withheld_));
+ 
++  // Domicile's engine fork: ahead of each way below to give one unasked, and
++  // with all that OnInstallPromptDone gives, which is these two sets.
++  if (g_ask_override) {
++    if (!g_ask_override(
++            *this, *total_new_permissions,
++            base::BindOnce(&PermissionsRequestFunction::OnAskAnswered, this))) {
++      return RespondNow(Error(kNoActiveWindowError));
++    }
++    return did_respond() ? AlreadyResponded() : RespondLater();
++  }
++
+   // Prompt the user for any new permissions that aren't contained within the
+   // already-granted permissions. We don't prompt for already-granted
+   // permissions since these were either granted to an earlier extension version
+@@ -489,6 +514,19 @@ bool PermissionsRequestFunction::ShouldKeepWorkerAliveIndefinitely() {
+   return true;
+ }
+ 
++void PermissionsRequestFunction::OnAskAnswered(bool yes) {
++  // A yes is for the extension that asked. It may have been switched off,
++  // removed or updated meanwhile, or its profile closed.
++  const bool still_there =
++      browser_context() && ExtensionRegistry::Get(browser_context())
++                                   ->enabled_extensions()
++                                   .GetByID(extension_id()) == extension();
++  OnInstallPromptDone(ExtensionInstallPromptClient::DoneCallbackPayload(
++      yes && still_there
++          ? ExtensionInstallPromptClient::Result::ACCEPTED
++          : ExtensionInstallPromptClient::Result::USER_CANCELED));
++}
++
+ void PermissionsRequestFunction::OnInstallPromptDone(
+     ExtensionInstallPromptClient::DoneCallbackPayload payload) {
+   // This dialog doesn't support the "withhold permissions" checkbox.
+diff --git a/extensions/browser/api/permissions/permissions_api.h b/extensions/browser/api/permissions/permissions_api.h
+index 2db533e8390a1..f53305e4ae32b 100644
+--- a/extensions/browser/api/permissions/permissions_api.h
++++ b/extensions/browser/api/permissions/permissions_api.h
+@@ -90,6 +90,16 @@ class PermissionsRequestFunction : public ExtensionFunction {
+   static void ResolvePendingDialogForTests(bool accept_dialog);
+   static void SetIgnoreUserGestureForTests(bool ignore);
+ 
++  // Domicile's engine fork: when set, asks the user in place of Chrome's dialog
++  // for every permission `function` would be given, also those Chrome gives
++  // unasked. Runs `answered` with whether the user said yes, at once or later;
++  // or returns false, never running it, where there is nobody to ask. See
++  // //chrome/browser/domicile/domicile_prompts.h.
++  using AskOverride = bool (*)(ExtensionFunction& function,
++                               const PermissionSet& asked,
++                               base::OnceCallback<void(bool yes)> answered);
++  static void SetAskOverride(AskOverride ask);
++
+   // Returns the set of permissions that the user was prompted for, if any.
+   std::unique_ptr<const PermissionSet> TakePromptedPermissionsForTesting();
+ 
+@@ -101,6 +111,9 @@ class PermissionsRequestFunction : public ExtensionFunction {
+   bool ShouldKeepWorkerAliveIndefinitely() override;
+ 
+  private:
++  // Domicile's engine fork: the answer to AskOverride.
++  void OnAskAnswered(bool yes);
++
+   void OnInstallPromptDone(
+       ExtensionInstallPromptClient::DoneCallbackPayload payload);
+   void OnRuntimePermissionsGranted();
+-- 
+2.51.0

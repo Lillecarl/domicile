@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""The compositor's end of the control socket, for guard-extension-installer.sh,
-guard-extension-in-private.sh and guard-extension-reload.sh.
+"""The compositor's end of the control socket, for guard-extension-installer.sh
+and the other extension guards that name a directory.
 
 It answers the browser's `hello` with a `welcome`, the `browser_profiles` it
 was given as JSON or a desk's defaults (guard_browser_profiles.py), and one
@@ -13,6 +13,8 @@ at the handshake from a desk's `[browser]` and `[extensions]`, spelled as
 It says `sent the extensions` once the line is written, which is the guard's
 reading of whether the list crossed at all: a run with no mark and no such
 line is a channel that never connected, not an installer that did nothing.
+
+It locks and unlocks the desk when the shell asks, whatever the passphrase.
 """
 
 import argparse
@@ -51,13 +53,13 @@ def greet(connection, unpacked, settings, profiles, profiles_after):
     print("sent the extensions", flush=True)
 
 
-def is_hello(line):
-    """Whether `line` is the browser's `hello`.
+def type_of(line):
+    """What the browser's `line` is.
 
-    The real compositor says nothing before it. The browser drops page-bound
-    lines that arrive before the page binds its end of the channel.
+    The real compositor says nothing before `hello`. The browser drops
+    page-bound lines that arrive before the page binds its end of the channel.
     """
-    return json.loads(line).get("type") == "hello"
+    return json.loads(line).get("type")
 
 
 def serve(path, unpacked, settings, profiles, profiles_after):
@@ -85,9 +87,14 @@ def serve(path, unpacked, settings, profiles, profiles_after):
                 while b"\n" in remainder:
                     line, remainder = remainder.split(b"\n", 1)
                     print("said: %s" % line.decode("utf-8", "replace"), flush=True)
-                    if is_hello(line):
+                    kind = type_of(line)
+                    if kind == "hello":
                         greet(
                             connection, unpacked, settings, profiles, profiles_after
+                        )
+                    elif kind in ("lock", "unlock"):
+                        send(
+                            connection, {"type": "locked", "locked": kind == "lock"}
                         )
         print("the channel went away", flush=True)
 

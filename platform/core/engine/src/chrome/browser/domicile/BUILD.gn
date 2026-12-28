@@ -421,8 +421,11 @@ source_set("domicile") {
     "//ui/compositor",
     "//ui/ozone",
     "//ui/views",
+    # chrome.permissions.request, asked by the shell.
+    "//extensions/browser/api/permissions",
     # The shell's fetches with the profile's cookies: the profile's network
-    # context, refused while the desk is locked.
+    # context, and an extension's request for a permission, refused while the
+    # desk is locked.
     "//components/domicile:desk_lock",
     "//components/domicile:shell_fetch",
     "//services/network/public/cpp",

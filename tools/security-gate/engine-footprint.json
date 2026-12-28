@@ -103,6 +103,7 @@
     "content/public/common",
     "dbus",
     "extensions/browser/api",
+    "extensions/browser/api/permissions",
     "extensions/renderer",
     "google_apis/gcm/engine",
     "gpu/command_buffer/client",

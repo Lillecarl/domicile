@@ -164,6 +164,30 @@ describe(createWebRequests, () => {
     ]);
   });
 
+  it("gives a response header an app wrote over several lines on one", () => {
+    const { sent, webRequests } = setUp();
+    webRequests.forSession("").onHeadersReceived((_details, callback) => {
+      callback({
+        responseHeaders: {
+          "content-security-policy": ["default-src 'self';\r\nimg-src *;\n"],
+        },
+      });
+    });
+    sent.length = 0;
+
+    webRequests.hear(incoming("headers_received", { ask: 6 }));
+
+    expect(sent).toEqual([
+      {
+        ask: 6,
+        response_headers: [
+          ["content-security-policy", "default-src 'self'; img-src *; "],
+        ],
+        type: "web_request_answer",
+      },
+    ]);
+  });
+
   it("keeps only what each event may change, as Electron ignores the rest", () => {
     const { sent, webRequests } = setUp();
     webRequests

@@ -265,6 +265,16 @@ const pairsOf = (headers: Record<string, string | string[]>) =>
     ),
   );
 
+/**
+ * An app's responseHeaders. Electron takes a policy an app writes over
+ * several lines; the engine takes no header with a line break in it.
+ */
+const responsePairsOf = (headers: Record<string, string | string[]>) =>
+  pairsOf(headers).map(([name, value]): [string, string] => [
+    name,
+    value.replace(/[\r\n]+/g, " "),
+  ]);
+
 /** The answer to `ask` for `event`: only what that event may change. */
 const answerOf = (
   ask: number,
@@ -288,7 +298,7 @@ const answerOf = (
     ? { request_headers: pairsOf(requestHeaders) }
     : {}),
   ...(event === "headers_received" && isGiven(responseHeaders)
-    ? { response_headers: pairsOf(responseHeaders) }
+    ? { response_headers: responsePairsOf(responseHeaders) }
     : {}),
   ...(event === "headers_received" && isGiven(statusLine)
     ? { status_line: statusLine }

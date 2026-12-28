@@ -4,6 +4,7 @@
 // "Requests" in docs/architecture/ELECTRON-APPS.md.
 
 import { EventEmitter } from "node:events";
+import { resolve } from "node:path";
 import type { z } from "zod";
 import type { electronEventSchema } from "../engine-wire-schemas.ts";
 import type { ElectronRequest } from "../engine-wire-types.ts";
@@ -310,6 +311,7 @@ const answerFor = (
     // Nobody said where: the user is asked, as Electron's save dialog asks.
     return { download, type: "download_answer" };
   } else {
-    return { download, path: item.savePath, type: "download_answer" };
+    // The engine works in a directory of its own, not the app's.
+    return { download, path: resolve(item.savePath), type: "download_answer" };
   }
 };

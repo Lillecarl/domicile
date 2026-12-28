@@ -175,6 +175,23 @@ describe(createDownloads, () => {
       ]);
     });
 
+    it("saves a relative path in the app's working directory", () => {
+      const { downloads, sent, session } = setUp();
+      session("").on("will-download", (_event, item: DownloadItem) => {
+        item.setSavePath("a.csv");
+      });
+
+      downloads.hearWillDownload(willDownload());
+
+      expect(sent).toEqual([
+        {
+          download: 2,
+          path: `${process.cwd()}/a.csv`,
+          type: "download_answer",
+        },
+      ]);
+    });
+
     it("asks the user when nobody says where it goes", () => {
       const { downloads, sent } = setUp();
 

@@ -55,6 +55,9 @@ export const usePermissionRequest = (
         };
         setRequest({
           allow: answering(() => {
+            // Pressing Allow took the keyboard from the page. Reading the
+            // clipboard fails if the answer finds the page without it.
+            view.focus();
             event.allow();
           }),
           deny: answering(() => {

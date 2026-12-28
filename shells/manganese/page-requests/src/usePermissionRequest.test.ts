@@ -66,6 +66,26 @@ describe("usePermissionRequest", () => {
     expect(result.current).toBeUndefined();
   });
 
+  // The page reads the clipboard as it is answered, which needs the focus.
+  it("gives the page the focus before it allows", () => {
+    const view = document.createElement("webview");
+    view.tabIndex = 0;
+    document.body.append(view);
+    const heard: string[] = [];
+    view.addEventListener("focus", () => {
+      heard.push("focus");
+    });
+    const { result } = renderHook(() => usePermissionRequest(view));
+    asks(view, ["clipboard"], heard);
+
+    act(() => {
+      result.current?.allow();
+    });
+
+    expect(heard).toStrictEqual(["focus", "allow"]);
+    view.remove();
+  });
+
   it("drops a request the browser withdrew", () => {
     const view = document.createElement("webview");
     const answers: string[] = [];

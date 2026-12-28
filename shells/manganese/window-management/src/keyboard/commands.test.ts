@@ -20,6 +20,7 @@ import {
   nightLight,
   notifications,
   overview,
+  player,
   removeVirtualMonitor,
   reopen,
   screenshot,
@@ -150,6 +151,20 @@ describe("manganese's default keys", () => {
       { args: ["mic", "mute"], kind: KeyActionKind.SendShell },
       { args: ["brightness", "down"], kind: KeyActionKind.SendShell },
     ]);
+  });
+
+  it("play, stop and skip on the player keys", () => {
+    expect(DEFAULT_KEYBINDINGS).toMatchObject({
+      XF86AudioNext: player("next"),
+      XF86AudioPause: player("play-pause"),
+      XF86AudioPlay: player("play-pause"),
+      XF86AudioPrev: player("previous"),
+      XF86AudioStop: player("stop"),
+    });
+    expect(player("next")).toEqual({
+      args: ["player", "next"],
+      kind: KeyActionKind.SendShell,
+    });
   });
 
   it("leave filling a login to the password manager's own keys", () => {

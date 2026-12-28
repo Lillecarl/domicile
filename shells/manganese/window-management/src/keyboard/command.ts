@@ -110,6 +110,10 @@ const COMMANDS: ReadonlyMap<string, Action> = new Map<string, Action>([
   ["mic mute", WindowAction.MediaKeyPressed(MediaKey.MicMute)],
   ["brightness up", WindowAction.MediaKeyPressed(MediaKey.BrightnessUp)],
   ["brightness down", WindowAction.MediaKeyPressed(MediaKey.BrightnessDown)],
+  ["player play-pause", WindowAction.MediaKeyPressed(MediaKey.PlayPause)],
+  ["player stop", WindowAction.MediaKeyPressed(MediaKey.Stop)],
+  ["player next", WindowAction.MediaKeyPressed(MediaKey.NextTrack)],
+  ["player previous", WindowAction.MediaKeyPressed(MediaKey.PreviousTrack)],
   ...DIRECTIONS.map(
     ([word, way]): Command => [`focus ${word}`, WindowAction.FocusStepped(way)],
   ),
@@ -303,6 +307,11 @@ export const COMMAND_HELP: readonly ShellCommandHelp[] = [
   },
   { description: "Toggle the default microphone's mute.", usage: "mic mute" },
   { description: "Step the brightness.", usage: "brightness up|down" },
+  {
+    description:
+      "Play, pause or skip in the media player that is playing, or the last that played.",
+    usage: "player play-pause|stop|next|previous",
+  },
   {
     description: "Toggle the notification drawer, or clear every notification.",
     usage: "notifications [clear]",

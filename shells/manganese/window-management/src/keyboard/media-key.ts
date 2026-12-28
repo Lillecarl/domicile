@@ -1,4 +1,7 @@
-/** A volume, microphone or brightness key, as the `volume`, `mic` and `brightness` commands name it. */
+/**
+ * A volume, microphone, brightness or player key, as the `volume`, `mic`,
+ * `brightness` and `player` commands name it.
+ */
 export enum MediaKey {
   VolumeUp,
   VolumeDown,
@@ -6,4 +9,8 @@ export enum MediaKey {
   MicMute,
   BrightnessUp,
   BrightnessDown,
+  PlayPause,
+  Stop,
+  NextTrack,
+  PreviousTrack,
 }

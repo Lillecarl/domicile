@@ -24,6 +24,12 @@ const recording = (acting = true) => {
         down: press("brightness down"),
         up: press("brightness up"),
       },
+      player: {
+        next: press("next"),
+        playPause: press("play-pause"),
+        previous: press("previous"),
+        stop: press("stop"),
+      },
       volume: {
         down: pressVolume("volume down"),
         micMute: pressVolume("mic mute"),
@@ -50,6 +56,20 @@ describe("pressMediaKey", () => {
 
     expect(pressed).toEqual([name]);
     expect(shown).toEqual({ kind, level: 0.4, muted });
+  });
+
+  it.each([
+    [MediaKey.PlayPause, "play-pause"],
+    [MediaKey.Stop, "stop"],
+    [MediaKey.NextTrack, "next"],
+    [MediaKey.PreviousTrack, "previous"],
+  ])("presses player key %d as %s, which has no level to show", (key, name) => {
+    const { keys, pressed } = recording();
+
+    const shown = pressMediaKey(keys, key);
+
+    expect(pressed).toEqual([name]);
+    expect(shown).toBeUndefined();
   });
 
   it.each([MediaKey.VolumeUp, MediaKey.MicMute, MediaKey.BrightnessUp])(

@@ -1,6 +1,6 @@
-// The volume, microphone and brightness keys, as the `volume`, `mic` and
-// `brightness` commands name them. They act through the same watches as the
-// bar's volume and brightness items.
+// The volume, microphone, brightness and player keys, as the `volume`, `mic`,
+// `brightness` and `player` commands name them. The levels change through the
+// same watches as the bar's volume and brightness items.
 
 import type { BrightnessKeys } from "@domicile-desktop/manganese-bar-module-brightness/useBrightnessKeys";
 import type {
@@ -8,9 +8,14 @@ import type {
   VolumeKeys,
 } from "@domicile-desktop/manganese-bar-module-volume/useVolumeKeys";
 import { MediaKey } from "@domicile-desktop/manganese-window-management/keyboard/media-key";
+import type { PlayerKeys } from "./usePlayerKeys";
 
 /** What each media key does. */
-export type MediaKeys = { brightness: BrightnessKeys; volume: VolumeKeys };
+export type MediaKeys = {
+  brightness: BrightnessKeys;
+  player: PlayerKeys;
+  volume: VolumeKeys;
+};
 
 /** Which level a media key changed. */
 export enum LevelKind {
@@ -24,10 +29,10 @@ export type KeyLevel = AskedLevel & { kind: LevelKind };
 
 /**
  * Run what `key` does. Returns the level it asked for, or `undefined` when
- * the key did nothing.
+ * the key did nothing or has none.
  */
 export const pressMediaKey = (
-  { brightness, volume }: MediaKeys,
+  { brightness, player, volume }: MediaKeys,
   key: MediaKey,
 ): KeyLevel | undefined => {
   switch (key) {
@@ -48,6 +53,22 @@ export const pressMediaKey = (
     }
     case MediaKey.BrightnessDown: {
       return brightnessLevel(brightness.down());
+    }
+    case MediaKey.PlayPause: {
+      player.playPause();
+      return undefined;
+    }
+    case MediaKey.Stop: {
+      player.stop();
+      return undefined;
+    }
+    case MediaKey.NextTrack: {
+      player.next();
+      return undefined;
+    }
+    case MediaKey.PreviousTrack: {
+      player.previous();
+      return undefined;
     }
   }
 };

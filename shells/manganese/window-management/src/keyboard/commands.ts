@@ -98,6 +98,9 @@ export const micMute = () => command("mic", "mute");
 /** Step the screen's brightness. */
 export const brightness = (change: "up" | "down") =>
   command("brightness", change);
+/** Play, pause or skip in the player playing, or the last that played. */
+export const player = (change: "play-pause" | "stop" | "next" | "previous") =>
+  command("player", change);
 /** Move the focus, or focus the parent or child container. */
 export const focus = (to: Way | "parent" | "child" | "mode_toggle") =>
   command("focus", to);
@@ -237,7 +240,13 @@ export const DEFAULT_KEYBINDINGS: ModeKeybindings = {
   XF86AudioLowerVolume: volume("down"),
   XF86AudioMicMute: micMute(),
   XF86AudioMute: volume("mute"),
+  XF86AudioNext: player("next"),
+  // The same as Play, which many keymaps put on one key with it.
+  XF86AudioPause: player("play-pause"),
+  XF86AudioPlay: player("play-pause"),
+  XF86AudioPrev: player("previous"),
   XF86AudioRaiseVolume: volume("up"),
+  XF86AudioStop: player("stop"),
   XF86MonBrightnessDown: brightness("down"),
   XF86MonBrightnessUp: brightness("up"),
   ...everyWay("", focus),

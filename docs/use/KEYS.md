@@ -57,6 +57,7 @@ your extensions' and apps' too, and says when two things want the same keys.
 | Meta+Shift+Return | Lock |
 | Print | [Screenshot](SCREENSHOTS.md) |
 | Volume, mute and brightness keys | Step the level, shown in a small notice |
+| Play/Pause, Stop, Next and Previous keys | Control what is playing, in a web page or an app, or else what played last. They work on the lock screen too |
 | Meta+pinch, Meta+two-finger scroll | Magnify the whole screen around the pointer |
 
 ## In a browser window

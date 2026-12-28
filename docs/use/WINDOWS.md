@@ -156,8 +156,8 @@ ones that have windows, and the one shown.
   keeps showing the same spot, so a workspace you swap off-screen is no
   longer on screen.
 - Other keys, and the bar's workspace buttons, do nothing while it is
-  open. Lock, screenshot, volume and brightness keys still work, and Meta+O
-  and the launcher and clipboard keys still close it.
+  open. Lock, screenshot, volume, brightness and player keys still work, and
+  Meta+O and the launcher and clipboard keys still close it.
 - The workspace your keys are on has a bold white ring, and the one on
   screen has a colored ring. The white ring moves with a workspace you
   swap. The workspace under the pointer gets a faint ring.

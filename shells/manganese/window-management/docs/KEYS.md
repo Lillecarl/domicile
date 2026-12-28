@@ -39,6 +39,8 @@ replaces them.
 | XF86AudioRaiseVolume / XF86AudioLowerVolume | Raise or lower the default output's volume by 5%, between 0 and 100%. |
 | XF86AudioMute / XF86AudioMicMute | Toggle the mute of the default output / the default microphone. |
 | XF86MonBrightnessUp / XF86MonBrightnessDown | Raise or lower the brightness by 5%. |
+| XF86AudioPlay, XF86AudioPause / XF86AudioStop | Play or pause the media player that is playing, or else the last that played / pause what is playing. |
+| XF86AudioNext / XF86AudioPrev | Skip to its next / previous track. |
 
 Meta+Return opens the terminal the desk's config names (`terminal`; see
 [SHELL-CONFIG.md](/docs/SHELL-CONFIG.md#terminal)). It does nothing on a desk
@@ -48,7 +50,7 @@ that names none: there is no default terminal.
 
 Build commands with the exported helpers (`focus`, `move`, `workspace`,
 `moveToWorkspace`, `grow`, `mode`, `exec`, `searchClipboard`, `fillLogin`, `volume`,
-`micMute`, `brightness`, `keymap`, `notifications`, `clearNotifications`,
+`micMute`, `brightness`, `player`, `keymap`, `notifications`, `clearNotifications`,
 `hints`, `idleInhibitor`, `nightLight`, `tour`, `virtualMonitor`, `reopen`,
 `addressBar`, …). Call each one, even with nothing to pass: `nightLight()`.
 `exec(...argv)` is Domicile's `KeyAction.Exec`, not a
@@ -83,7 +85,7 @@ Manganese-only commands:
 | `address-bar toggle/show/hide` | Show or hide the browser window's address bar on the same page, with no reload. An app window shows the full bar, and hiding it again restores the app's origin. A window whose bar is hidden shows a read-only address once its page leaves the origin it was hidden at, as an app window does. Does nothing on a client's window or an extension popup. Unbound by default. |
 | `launcher [<text>]` | Toggle the launcher, its box starting with `<text>` and a space, as `launcher !t` does for the open pages. Closes the overview and the clipboard history. |
 | `reopen` | Bring back the window closed last, on its workspace beside the window it was next to. A browser window comes back with its page, back and forward history and profile, its address bar shown or hidden as it was; an app's window relaunches the app, which restores its own state. Private windows, dialogs, popups and windows of apps that can't be relaunched are skipped. Remembers 25, and forgets them when the desktop restarts. |
-| `overview` | Toggle the overview: each screen's workspaces with windows, and the shown one, at once. Closes the launcher and clipboard. While it is open, `focus <way>` moves between its workspaces and `move <way>` swaps them; no other key's command runs but `lock`, `screenshot`, `dictation stop`, the volume and brightness commands, `launcher`, `clipboard`, `layer` and `overview` itself. |
+| `overview` | Toggle the overview: each screen's workspaces with windows, and the shown one, at once. Closes the launcher and clipboard. While it is open, `focus <way>` moves between its workspaces and `move <way>` swaps them; no other key's command runs but `lock`, `screenshot`, `dictation stop`, the volume, brightness and player commands, `launcher`, `clipboard`, `layer` and `overview` itself. |
 | `overview show` / `overview hide` | Open / close the overview. |
 | `layer up` / `layer down` | Step from the scratchpad to the desk to the overview: up runs `scratchpad hide` while a scratchpad window is out, else `overview show`; down runs `overview hide` while the overview is open, else `scratchpad bring`. Both run while the overview is open. |
 | `browser pick` | Pick elements of the browser window's page to copy, or stop picking, as Ctrl+Shift+C there does. Nothing in a native window. Unbound by default. |
@@ -95,6 +97,7 @@ Manganese-only commands:
 | `volume up/down/mute` | Step the default output's volume, or toggle its mute. |
 | `mic mute` | Toggle the default microphone's mute. |
 | `brightness up/down` | Step the brightness. |
+| `player play-pause/stop/next/previous` | Play, pause or skip in the media player (MPRIS) that is playing, or else the last that played. `stop` pauses it, and never starts one. |
 | `notifications` | Toggle the notification drawer, on the screen with the keyboard. Unbound by default. |
 | `notifications clear` | Clear every notification, as the drawer's "Clear all" does. Unbound by default. |
 | `hints` | Put a label on each link and control the focused browser window's page shows, each control in the bars and panels, and each other window's title or tab. Type a label to press what it is on. Backspace takes a letter back; Escape, a click or a scroll leaves. The letters are your layout's home row's, and the row above's once there are too many for two of them. An app's own controls get none. |
@@ -156,9 +159,9 @@ Manganese-only commands:
     nothing and fails, saying why.
 - An unknown command logs to the console and does nothing.
 - While the launcher is open, only the `launcher` command, mode changes and
-  what works no window run: `lock`, `keymap`, `volume`, `mic`, `brightness`
-  and `screenshot`.
-- While locked, only `volume`, `brightness`, `keymap`, `night-light`,
+  what works no window run: `lock`, `keymap`, `volume`, `mic`, `brightness`,
+  `player` and `screenshot`.
+- While locked, only `volume`, `brightness`, `player`, `keymap`, `night-light`,
   `dictation stop` and mode changes run.
 - `volume`, `mic` and `brightness` use the sound server and backlight the
   bar's items read ([HOST-READOUTS.md](../../shell/docs/HOST-READOUTS.md)).

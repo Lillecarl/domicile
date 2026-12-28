@@ -70,6 +70,18 @@ describe("AddressBar", () => {
     expect(address()).toHaveValue("https://example.com");
   });
 
+  // The two are cut short from different ends, as in Chrome.
+  it("draws the site apart from the page while nobody is typing", async () => {
+    render(<AddressBar {...BAR} address="https://a.example.org/docs" />);
+
+    expect(screen.getByText("https://a.example.org")).toBeInTheDocument();
+    expect(screen.getByText("/docs")).toBeInTheDocument();
+
+    await userEvent.type(address(), "x");
+
+    expect(screen.queryByText("https://a.example.org")).toBeNull();
+  });
+
   // The open tab above is the same color, so the two read as one piece of
   // chrome.
   it("is the same surface as the open tab above", () => {

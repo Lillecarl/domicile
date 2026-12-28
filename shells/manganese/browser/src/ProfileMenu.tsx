@@ -86,7 +86,7 @@ export const ProfileMenu = ({
           style={profileColors(profile)}
           type="button"
         >
-          {profile.name}
+          <span className={nameStyles}>{profile.name}</span>
           <CaretDownIcon size={11} weight="bold" />
         </button>
       }
@@ -274,6 +274,7 @@ const hostOf = (url: string): string => {
 // Hovered and pressed as the shared Button's tinted variants are.
 const chipStyles = hstack({
   _focusVisible: { outlineOffset: 1 },
+  "@container (max-width: 30rem)": { paddingInlineStart: 2 },
   backgroundColor: {
     _activeEnabled:
       "color-mix(in oklab, var(--profile-color) 80%, {colors.background})",
@@ -293,6 +294,11 @@ const chipStyles = hstack({
   paddingInlineEnd: 2,
   paddingInlineStart: 2.5,
   transition: "background-color {durations.fastest} {easings.linear}",
+});
+
+// The color alone says which profile in an address bar short of room.
+const nameStyles = css({
+  "@container (max-width: 30rem)": { display: "none" },
 });
 
 const dotStyles = css({

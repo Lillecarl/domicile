@@ -81,9 +81,25 @@ describe(Autocomplete, () => {
     it("draws a filled field on a tint with no edge at rest", () => {
       render(<Autocomplete aria-label="Address" filled suggestions={SITES} />);
 
-      const field = screen.getByRole("combobox").parentElement;
+      const field = screen.getByRole("combobox").parentElement?.parentElement;
       expect(field?.className).toContain(css({ backgroundColor: "card" }));
       expect(field?.className).toContain(css({ borderColor: "transparent" }));
+    });
+
+    it("draws its resting text over the field, for sighted people only", () => {
+      render(
+        <Autocomplete
+          aria-label="Address"
+          resting={<span>example.com, shortened</span>}
+          suggestions={SITES}
+          value="https://example.com"
+        />,
+      );
+
+      expect(screen.getByRole("combobox")).toHaveValue("https://example.com");
+      expect(
+        screen.getByText("example.com, shortened").closest("[aria-hidden]"),
+      ).toBeInTheDocument();
     });
 
     it("starts from its default value", () => {

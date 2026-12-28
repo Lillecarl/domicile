@@ -51,6 +51,12 @@ type CommonProps<V> = Partial<ControlVariant> & {
   filled?: boolean | undefined;
   onSuggestionTaken?: ((value: V) => void) | undefined;
   onValueChange?: ((value: string) => void) | undefined;
+  /**
+   * Drawn in place of the text while the field does not have the keyboard,
+   * such as an address cut short where it matters least. The text is still the
+   * field's value, and what assistive technology reads.
+   */
+  resting?: ReactNode | undefined;
   rounded?: boolean | undefined;
   /**
    * The rows to offer, already filtered and ordered.
@@ -93,6 +99,7 @@ export const Autocomplete = <V,>({
   onValueChange,
   prefixButtons,
   prefixIcon,
+  resting,
   rounded = false,
   size = "md",
   suggestions,
@@ -173,11 +180,18 @@ export const Autocomplete = <V,>({
         ) : (
           <span className={affixStyles}>{prefixButtons}</span>
         )}
-        <BaseAutocomplete.Input
-          {...inputProps}
-          className={textEntryStyles}
-          data-control=""
-        />
+        <span className={entryStyles}>
+          <BaseAutocomplete.Input
+            {...inputProps}
+            className={textEntryStyles}
+            data-control=""
+          />
+          {resting !== undefined && (
+            <span aria-hidden className={restingStyles} data-part="resting">
+              {resting}
+            </span>
+          )}
+        </span>
         {suffixButtons !== undefined && (
           <span className={affixStyles}>{suffixButtons}</span>
         )}
@@ -231,6 +245,27 @@ const affixStyles = css({
   display: "inline-flex",
   flexShrink: 0,
   gap: "inherit",
+});
+
+// Holds the text box and what is drawn over it at rest, one at a time.
+const entryStyles = css({
+  "& > input:focus + [data-part=resting]": { display: "none" },
+  "& > input:not(:focus):has(+ [data-part=resting])": { color: "transparent" },
+  display: "flex",
+  flexGrow: 1,
+  inlineSize: "100%",
+  minInlineSize: 0,
+  position: "relative",
+});
+
+// The pointer goes through to the text box.
+const restingStyles = css({
+  alignItems: "center",
+  display: "flex",
+  inset: 0,
+  overflow: "hidden",
+  pointerEvents: "none",
+  position: "absolute",
 });
 
 // `rounded`'s padding is `roundedPadding`'s.

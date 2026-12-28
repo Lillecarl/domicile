@@ -122,6 +122,7 @@ import {
 } from "react";
 import { css, cx } from "../styled-system/css";
 import { flex } from "../styled-system/patterns";
+import { copiedText } from "./copied-text";
 import { endsOwnAnimation } from "./own-animation";
 import { CROSSING } from "./placement";
 import type { Rect } from "./rect";
@@ -1602,6 +1603,7 @@ const PageAddressBar = memo(
       <AddressBar
         {...page}
         address={address}
+        copiedText={() => copiedText(domicile)}
         // Cheap, so read each render rather than memoized with the view.
         history={view === null ? undefined : pageHistoryFor(view)}
         mediaDevices={mediaDevices}

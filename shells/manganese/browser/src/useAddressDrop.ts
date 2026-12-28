@@ -1,6 +1,7 @@
 import { firstUri } from "@domicile-desktop/manganese-address/uri-list";
 import type { DragEvent } from "react";
 import { useRef } from "react";
+import { oneLine } from "./one-line";
 
 /**
  * Drag handlers for the address field: a link, an image or text dropped on it
@@ -33,4 +34,4 @@ export const useAddressDrop = (type: (text: string) => void) => {
 /** What a drop reads as in a one-line field: its first address, or its text. */
 const droppedLine = (data: DataTransfer): string =>
   firstUri(data.getData("text/uri-list")) ??
-  data.getData("text/plain").replaceAll(/\s+/g, " ").trim();
+  oneLine(data.getData("text/plain"));

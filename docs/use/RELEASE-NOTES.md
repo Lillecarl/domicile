@@ -319,6 +319,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - An extension that needs another permission asks you for it by name, instead of failing. It gets none until you choose **Allow**. [Extensions](BROWSER.md#extensions)
 - A question that opens under your pointer, such as an extension's for more permissions, isn't answered by the second half of a double-click.
 - An extension's popup that closes while one of its drop-down lists is open no longer restarts the desktop's browser engine, which took every page down for a moment.
+- Right-click the address bar to cut, copy, paste, or paste and go. It showed no menu before. [The address bar](BROWSER.md#the-address-bar)
 - Switching off, removing or reloading an extension closes its windows, which stayed open and did nothing.
 - Every email, phone or Zoom link you click opens its app. After the first, the rest did nothing until you clicked something of the desktop's.
 - Extensions that block pop-ups or group tabs by where they came from hear which page opened a window.

@@ -1,6 +1,13 @@
 import { describe, expect, it, jest } from "bun:test";
 import { ConnectionSafety } from "@domicile-desktop/manganese-address/connection-safety";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { css } from "../styled-system/css";
 import { AddressBar } from "./AddressBar";
@@ -11,6 +18,7 @@ const BAR = {
   address: "https://example.com",
   canGoBack: false,
   canGoForward: false,
+  copiedText: () => undefined,
   downloadsBlocked: false,
   history: undefined,
   holdZoom: false,
@@ -797,6 +805,142 @@ describe("AddressBar", () => {
       ]);
 
       expect(selected()).toBe("example");
+    });
+  });
+
+  describe("a right click on the address", () => {
+    const menuItems = async () => {
+      const menu = await screen.findByRole("menu", { name: "Address" });
+      return within(menu)
+        .getAllByRole("menuitem")
+        .map((item) => [
+          item.textContent,
+          item.getAttribute("aria-disabled") !== "true",
+        ]);
+    };
+
+    // The menu opens on the press, before any click.
+    const rightClick = () => {
+      const field = address();
+      fireEvent.mouseDown(field, { button: 2 });
+      fireEvent.contextMenu(field, { button: 2 });
+    };
+
+    it("offers what can act, with all of an address nobody was in selected", async () => {
+      render(<AddressBar {...BAR} copiedText={() => "docs.example.com"} />);
+
+      rightClick();
+
+      expect(await menuItems()).toStrictEqual([
+        ["Cut", true],
+        ["Copy", true],
+        ["Paste", true],
+        ["Paste and go", true],
+        ["Select all", false],
+      ]);
+    });
+
+    it("grays out what has nothing to act on", async () => {
+      render(<AddressBar {...BAR} />);
+      await userEvent.click(address());
+      address().setSelectionRange(3, 3);
+
+      fireEvent.contextMenu(address());
+
+      expect(await menuItems()).toStrictEqual([
+        ["Cut", false],
+        ["Copy", false],
+        ["Paste", false],
+        ["Paste and go", false],
+        ["Select all", true],
+      ]);
+    });
+
+    it("keeps a typed line and what is selected in it", async () => {
+      render(<AddressBar {...BAR} />);
+      await userEvent.clear(address());
+      await userEvent.type(address(), "giraffes tall");
+      address().setSelectionRange(0, 8);
+
+      fireEvent.contextMenu(address());
+      await menuItems();
+      await userEvent.keyboard("{Escape}");
+
+      await waitFor(() => {
+        expect(address()).toHaveFocus();
+      });
+      expect(address()).toHaveValue("giraffes tall");
+      expect([address().selectionStart, address().selectionEnd]).toStrictEqual([
+        0, 8,
+      ]);
+    });
+
+    it("keeps a suggestion the arrow keys put in the field", async () => {
+      render(
+        <AddressBar
+          {...BAR}
+          visited={["https://example.com", "https://docs.example.com/guide"]}
+        />,
+      );
+      await userEvent.clear(address());
+      await userEvent.type(address(), "docs{ArrowDown}");
+      expect(address()).toHaveValue("https://docs.example.com/guide");
+
+      // Found first: the open menu hides the rest of the page from queries.
+      const field = address();
+      fireEvent.contextMenu(field);
+      await menuItems();
+
+      expect(field).toHaveValue("https://docs.example.com/guide");
+    });
+
+    it("goes to the copied address, and leaves the keyboard to the page", async () => {
+      const sent: string[] = [];
+      render(
+        <AddressBar
+          {...BAR}
+          copiedText={() => " docs.example.com\n"}
+          onNavigate={(url) => {
+            sent.push(url);
+          }}
+        />,
+      );
+      rightClick();
+      await menuItems();
+
+      await userEvent.click(
+        screen.getByRole("menuitem", { name: "Paste and go" }),
+      );
+
+      await waitFor(() => {
+        expect(screen.queryByRole("menu")).toBeNull();
+      });
+      expect(sent).toStrictEqual(["https://docs.example.com"]);
+      expect(address()).toHaveValue("docs.example.com");
+      expect(address()).not.toHaveFocus();
+    });
+
+    it("searches for copied words", async () => {
+      const sent: string[] = [];
+      render(
+        <AddressBar
+          {...BAR}
+          copiedText={() => "tall giraffes"}
+          onNavigate={(url) => {
+            sent.push(url);
+          }}
+        />,
+      );
+      rightClick();
+      await menuItems();
+
+      await userEvent.click(
+        screen.getByRole("menuitem", { name: "Paste and search" }),
+      );
+
+      expect(sent).toStrictEqual([
+        "https://google.com/search?q=tall%20giraffes",
+      ]);
     });
   });
 

@@ -328,6 +328,35 @@ describe(ContextMenu, () => {
       expect(document.body).toHaveFocus();
     });
 
+    it("gives focus back to nothing when its finalFocus says so", async () => {
+      const menu = (open: boolean) => (
+        <>
+          <Button>Address</Button>
+          <ContextMenu
+            at={{ x: 10, y: 20 }}
+            finalFocus={() => false}
+            label="Address"
+            open={open}
+          >
+            <ContextMenu.Item>Go</ContextMenu.Item>
+          </ContextMenu>
+        </>
+      );
+      const { rerender } = render(menu(false));
+      await userEvent.click(screen.getByRole("button", { name: "Address" }));
+      rerender(menu(true));
+      await waitFor(() => {
+        expect(screen.getByRole("menu")).toHaveFocus();
+      });
+
+      rerender(menu(false));
+
+      await waitFor(() => {
+        expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+      });
+      expect(screen.getByRole("button", { name: "Address" })).not.toHaveFocus();
+    });
+
     describe("mnemonics", () => {
       it("chooses the first enabled item whose mnemonic is pressed, in either case", async () => {
         const user = userEvent.setup();

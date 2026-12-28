@@ -49,6 +49,10 @@ Each browser window has one, with:
 - **Downloads**, while there are any: how far each has come. A finished
   download leaves the list once its file is moved, renamed or deleted.
 
+Right-click the address to cut, copy or paste it, or to paste and go straight to
+what you copied. Paste is grayed out for a picture, a long text or a password:
+press Ctrl+V for the last two.
+
 Right-click a page for its menu: open a link in a new window, copy or save an
 image, search for the selection, or print the page.
 

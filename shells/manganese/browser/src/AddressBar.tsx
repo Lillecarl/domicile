@@ -28,6 +28,7 @@ import type { CSSProperties, FormEvent, Ref, RefCallback } from "react";
 import { useState } from "react";
 import { css } from "../styled-system/css";
 import { hstack } from "../styled-system/patterns";
+import { AddressMenu, useAddressMenu } from "./AddressMenu";
 import { BlockedPopups } from "./BlockedPopups";
 import { ConnectionIndicator } from "./ConnectionIndicator";
 import { DownloadsBlocked } from "./DownloadsBlocked";
@@ -63,6 +64,11 @@ type Props = {
   address: string;
   canGoBack: boolean;
   canGoForward: boolean;
+  /**
+   * Reads the text on the clipboard for the address field's menu, or nothing
+   * when it has none to paste.
+   */
+  copiedText: () => string | undefined;
   /** Whether the page may not download. See `useRefusedDownloads`. */
   downloadsBlocked: boolean;
   /**
@@ -164,6 +170,7 @@ export const AddressBar = ({
   address,
   canGoBack,
   canGoForward,
+  copiedText,
   downloadsBlocked,
   history,
   holdZoom,
@@ -215,6 +222,7 @@ export const AddressBar = ({
   };
   const drop = useAddressDrop(type);
   const selectOnFirstClick = useSelectOnFirstClick();
+  const { asked, close, onContextMenu } = useAddressMenu({ copiedText, type });
 
   // Enter on an empty line does nothing, as in other browsers.
   const submit = (event: FormEvent) => {
@@ -290,6 +298,7 @@ export const AddressBar = ({
         // reaches the form, which ignores it.
         autoHighlight={typed.trim() !== ""}
         filled
+        onContextMenu={onContextMenu}
         // Puts the address back, as Chrome does, and hands the page the
         // keyboard. Stops base-ui's own Escape, which empties the field.
         onKeyDown={(event) => {
@@ -366,6 +375,16 @@ export const AddressBar = ({
         suggestions={suggestionsFor(typed, visited)}
         value={typed}
       />
+      {asked !== undefined && (
+        <AddressMenu
+          asked={asked}
+          onClose={close}
+          onPasteAndGo={(pasted, url) => {
+            type(pasted);
+            onNavigate(url);
+          }}
+        />
+      )}
       {/* What Enter in the field presses when no suggestion takes it. A form
           without a submit button ignores Enter once it has a second text
           field, and base-ui keeps a hidden one beside the address. */}

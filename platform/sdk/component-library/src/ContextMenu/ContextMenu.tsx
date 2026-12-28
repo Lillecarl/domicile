@@ -4,7 +4,12 @@ import type { BaseUIEvent } from "@base-ui/react/types";
 import { CaretRightIcon } from "@phosphor-icons/react/dist/ssr/CaretRight";
 import { CheckIcon } from "@phosphor-icons/react/dist/ssr/Check";
 import { DotIcon } from "@phosphor-icons/react/dist/ssr/Dot";
-import type { KeyboardEvent, MouseEvent, ReactNode } from "react";
+import type {
+  ComponentProps,
+  KeyboardEvent,
+  MouseEvent,
+  ReactNode,
+} from "react";
 import { useContext, useMemo, useRef } from "react";
 import { css } from "../../styled-system/css";
 import type { ExtendProps } from "../extend-props";
@@ -23,6 +28,12 @@ type Props = ExtendProps<
     /** Where the menu opens: its top left corner, unless that would not fit. */
     at: Point;
     children: ReactNode;
+    /**
+     * What gets the keyboard as the menu closes: by default what had it before.
+     * A function runs as the menu closes, and leaves the keyboard alone with
+     * `false`, such as for an item that gave it away.
+     */
+    finalFocus?: ComponentProps<typeof BaseMenu.Popup>["finalFocus"];
     /** What the menu is called, to assistive technology. */
     label: string;
   }
@@ -45,7 +56,13 @@ type Props = ExtendProps<
  * mnemonic it is, and opens a submenu. Other letters go to base-ui's
  * type-ahead, which highlights the next item whose label starts with them.
  */
-const ContextMenuComponent = ({ at, children, label, ...rootProps }: Props) => {
+const ContextMenuComponent = ({
+  at,
+  children,
+  finalFocus,
+  label,
+  ...rootProps
+}: Props) => {
   // A zero-size box at the point, for the positioner to align the menu's
   // corner with.
   const anchor = useMemo(
@@ -80,7 +97,7 @@ const ContextMenuComponent = ({ at, children, label, ...rootProps }: Props) => {
           <BaseMenu.Popup
             aria-label={label}
             className={popupStyles}
-            finalFocus={returnsFocus}
+            finalFocus={finalFocus ?? returnsFocus}
             onKeyDown={chooseByMnemonic}
             onMouseUp={(event) => {
               chooseByRelease(event, at);

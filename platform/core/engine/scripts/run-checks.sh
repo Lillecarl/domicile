@@ -102,6 +102,7 @@ TOGETHER=(
   guard-webview-focus-stays-in-shell
   guard-webview-focus-not-echoed
   guard-webview-focus-crossing
+  guard-webview-frame-focus
   guard-notification-server-late
   guard-notification-server-restart
   guard-window-fills-its-box

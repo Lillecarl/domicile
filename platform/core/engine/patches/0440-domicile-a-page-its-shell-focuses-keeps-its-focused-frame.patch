@@ -1,0 +1,66 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 28 Dec 2026 00:00:00 +0000
+Subject: [PATCH] domicile: a page its shell focuses keeps its focused frame
+
+A shell gives a browser window the keyboard back by focusing its <webview>.
+The browser then focused the page's main frame, which blurred the field in
+the frame that had the focus: an editor in a frame lost its caret each time
+the shell's own UI had been used.
+
+An embedder's focus now goes to the frame of the page that had it, and to
+the main frame when none did. The page's own focus() and a press still
+choose the frame.
+
+guard-webview-frame-focus.sh covers it. Not built yet.
+---
+ content/browser/web_contents/web_contents_impl.cc | 20 +++++++++++++-------
+ 1 file changed, 13 insertions(+), 7 deletions(-)
+
+diff --git a/content/browser/web_contents/web_contents_impl.cc b/content/browser/web_contents/web_contents_impl.cc
+index e19ab87..04ef4ed 100644
+--- a/content/browser/web_contents/web_contents_impl.cc
++++ b/content/browser/web_contents/web_contents_impl.cc
+@@ -11826,7 +11826,17 @@ void WebContentsImpl::SetFocusedFrame(FrameTreeNode* node,
+   RenderFrameHostImpl::UpdateAXFocusDeferScope focus_defer_scope(
+       *node->current_frame_host()->GetOutermostMainFrameOrEmbedder());
+ 
+-  node->frame_tree().SetFocusedFrame(node, source);
++  // Domicile: a page its embedder focuses, as a shell does once its own UI
++  // closes, keeps the frame that had the focus. Focusing the main frame would
++  // blur the field in that frame, and typing would go nowhere.
++  FrameTreeNode* const outer_node = node_.OuterContentsFrameTreeNode();
++  const bool focused_by_embedder =
++      outer_node &&
++      outer_node->current_frame_host()->GetSiteInstance()->group() == source;
++  FrameTreeNode* const kept_node =
++      focused_by_embedder ? node->frame_tree().GetFocusedFrame() : nullptr;
++  FrameTreeNode* const focused_node = kept_node ? kept_node : node;
++  focused_node->frame_tree().SetFocusedFrame(focused_node, source);
+ 
+   auto* inner_contents = node_.GetInnerWebContentsInFrame(node);
+ 
+@@ -11857,11 +11867,7 @@ void WebContentsImpl::SetFocusedFrame(FrameTreeNode* node,
+     if (GetFocusedWebContents() == this) {
+       inner_contents->SetAsFocusedWebContentsIfNecessary();
+     }
+-  } else if (node_.OuterContentsFrameTreeNode() &&
+-             node_.OuterContentsFrameTreeNode()
+-                     ->current_frame_host()
+-                     ->GetSiteInstance()
+-                     ->group() == source) {
++  } else if (focused_by_embedder) {
+     // A GuestView embedding a fenced frame will have an
+     // OuterContentsFrameTreeNode. However, it will not have the same site
+     // instance because a FencedFrame creates a new BrowsingInstance.
+@@ -11899,7 +11905,7 @@ void WebContentsImpl::SetFocusedFrame(FrameTreeNode* node,
+   // keeps receiving keyboard input on Aura. See https://crbug.com/573982579.
+   if (base::FeatureList::IsEnabled(
+           features::kPopupWidgetRequiresFocusedCreator)) {
+-    ClosePopupWidgetsNotCreatedByFrame(*node->current_frame_host());
++    ClosePopupWidgetsNotCreatedByFrame(*focused_node->current_frame_host());
+   }
+ 
+   CloseListenerManager::DidChangeFocusedFrame(this);
+-- 
+2.47.0

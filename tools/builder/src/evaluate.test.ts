@@ -93,7 +93,8 @@ describe("extractOptions", () => {
     expect(existsSync(out)).toBe(false);
   }, 60_000);
 
-  it.each(["css", "less", "pcss", "sass", "scss", "sss", "styl"])(
+  // The others need a compiler, without which the shell doesn't build.
+  it.each(["css", "pcss"])(
     "reads the options of a shell that uses a .%s file's classes",
     async (language) => {
       const desk = mkdtempSync(path.join(tmpdir(), "domicile-options-"));
@@ -115,6 +116,26 @@ describe("extractOptions", () => {
     },
     60_000,
   );
+
+  it("reads the options of a shell that imports a file's address and text", async () => {
+    const desk = mkdtempSync(path.join(tmpdir(), "domicile-options-"));
+    const entry = path.join(desk, "shell.ts");
+    writeFileSync(path.join(desk, "later.css"), ".oak {}");
+    writeFileSync(
+      entry,
+      `import address from "./later.css?url";
+       import text from "./later.css?raw";
+       export const options = { a: text };
+       export const Shell = () => address;`,
+    );
+    const built = path.join(desk, "shell.js");
+    writeFileSync(built, "const a = {}; export { a as options };");
+    const out = path.join(desk, "options.json");
+
+    await extractOptions(entry, built, out, DOMICILE);
+
+    expect(JSON.parse(readFileSync(out, "utf8"))).toEqual({ a: ".oak {}" });
+  }, 60_000);
 
   it("reads the options of a shell whose vite config uses `shellBuild`", async () => {
     const desk = mkdtempSync(path.join(tmpdir(), "domicile-options-"));

@@ -43,7 +43,8 @@ export const evaluate = async (
 /**
  * Write the `options` export of the shell `entry`, built to `built`, to
  * `out` as JSON. A shell without one has no options, and nothing is written.
- * With its project's vite `config`, the shell is bundled by it, as `built` was.
+ * The shell is bundled as `built` was, with its project's vite `config` if it
+ * has one.
  *
  * Only a shell whose build exports `options` is bundled and run: any other
  * may import what only its vite config resolves, or need a page at import,
@@ -60,10 +61,8 @@ export const extractOptions = async (
     readFileSync(built, "utf8"),
   );
   if (exports.includes("options")) {
-    await withBundler(async (bundled, scratch) => {
-      const module = await (config === undefined
-        ? bundled(entry, domicile)
-        : optionsModule(entry, scratch, domicile, config));
+    await withBundler(async (_bundled, scratch) => {
+      const module = await optionsModule(entry, scratch, domicile, config);
       const { options } = await import(module);
       writeFileSync(out, `${JSON.stringify(options)}\n`);
     });

@@ -14,14 +14,14 @@ const MODULE = "options.js";
 
 /**
  * Bundle the shell `entry` into `out` for the builder to run, with its
- * project's vite `config`, and return the file. Its stylesheets add nothing to
- * a page, since there is none.
+ * project's vite `config`, if it has one, and return the file. Its stylesheets
+ * add nothing to a page, since there is none.
  */
 export const optionsModule = async (
   entry: string,
   out: string,
   domicile: string,
-  config: string,
+  config: string | undefined,
 ): Promise<string> => {
   const project = projectOf(entry, existsSync);
   const merged = await withViteConfig(config, "build", {

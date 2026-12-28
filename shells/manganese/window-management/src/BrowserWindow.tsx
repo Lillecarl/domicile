@@ -79,6 +79,7 @@ import { PageDialog } from "@domicile-desktop/manganese-page-requests/PageDialog
 import { PermissionAsk } from "@domicile-desktop/manganese-page-requests/PermissionAsk";
 import { PickerAsk } from "@domicile-desktop/manganese-page-requests/PickerAsk";
 import { PromptAsk } from "@domicile-desktop/manganese-page-requests/PromptAsk";
+import { PageModalReachContext } from "@domicile-desktop/manganese-page-requests/page-modal-reach";
 import { SignInAsk } from "@domicile-desktop/manganese-page-requests/SignInAsk";
 import { useDeviceRequest } from "@domicile-desktop/manganese-page-requests/useDeviceRequest";
 import { useDialogRequest } from "@domicile-desktop/manganese-page-requests/useDialogRequest";
@@ -474,21 +475,28 @@ export const BrowserWindow = ({
   // paused on, and the element in it to focus. The engine draws no dialog.
   const dialogRequest = useDialogRequest(view);
   const [dialogBox, setDialogBox] = useState<HTMLElement | null>(null);
-  // Whether the user sees the window and its page isn't paused on a dialog. The
-  // panel is drawn over both, so it is up only then. A window raised over
-  // others stays in sight, since a press on the panel raises its window.
-  const inSight =
+  // Whether the user sees the window, so what is drawn over the whole desk for
+  // it may be up. A window raised over others stays in sight, since a press on
+  // such a panel raises its window.
+  const visible =
     rect !== undefined &&
     !(
       behindDialog ||
       covered ||
-      dialogRequest !== undefined ||
       leaving ||
       locked ||
       underFullscreen ||
       unseen ||
       isSlidingIn(motion)
     );
+  // The permission panel is drawn over the page's dialog too.
+  const inSight = visible && dialogRequest === undefined;
+  // The page's dialog while it reaches past a window too small for it.
+  const [reaching, setReaching] = useState<HTMLElement | null>(null);
+  const pastWindow = useMemo(
+    () => ({ isPrivate, ref: setReaching }),
+    [isPrivate],
+  );
   // The request whose panel was last out of sight. As it comes back the
   // keyboard is the page's, so what the user types answers nothing.
   const [unseenRequest, setUnseenRequest] =
@@ -938,8 +946,9 @@ export const BrowserWindow = ({
   useEffect(() => {
     if (!holdsKeyboard) {
       releaseFocus(element.current);
+      releaseFocus(reaching);
     }
-  }, [holdsKeyboard]);
+  }, [holdsKeyboard, reaching]);
 
   // Restores focus if chrome takes it later, such as when another window
   // closes. See `useReclaimFocus`. Targets the picker or the dialog while one
@@ -1086,7 +1095,10 @@ export const BrowserWindow = ({
         const command = browserCommandFor(event);
         if (command !== undefined) {
           event.preventDefault();
-          if (blocking === null || !holdsFocus(page)) {
+          if (
+            blocking === null ||
+            !(holdsFocus(page) || holdsFocus(reaching))
+          ) {
             run(command);
           }
         }
@@ -1119,11 +1131,7 @@ export const BrowserWindow = ({
             address={address}
             canGoBack={canGoBack}
             canGoForward={canGoForward}
-            cramped={
-              frame !== undefined &&
-              (frame.height < QUESTION_ROOM.height ||
-                frame.width < QUESTION_ROOM.width)
-            }
+            cramped={lacksRoom(frame, QUESTION_ROOM)}
             domicile={domicile}
             downloadsBlocked={downloadsBlocked}
             focusOwn={focusOwn}
@@ -1346,70 +1354,76 @@ export const BrowserWindow = ({
               )}
             </div>
           )}
-          {/*
-            Each serial is numbered per kind of request, so its key names the
-            kind: siblings with one key would be drawn again on every render.
-          */}
-          {dialogRequest !== undefined && (
-            <PageDialog
-              key={`dialog ${dialogRequest.serial.toString()}`}
-              ref={setDialogBox}
-              request={dialogRequest}
-            />
-          )}
-          {dialogRequest === undefined && signIn !== undefined && (
-            <SignInAsk
-              // A new form per server, so none gets what was typed for
-              // another.
-              key={[signIn.url, signIn.realm].join("\n")}
-              ref={setSignInBox}
-              request={signIn}
-            />
-          )}
-          {dialogRequest === undefined &&
-            signIn === undefined &&
-            prompt !== undefined && (
-              <PromptAsk
-                // A new answer per prompt, so each starts unanswered.
-                key={`prompt ${prompt.serial.toString()}`}
-                ref={setPromptBox}
-                request={prompt}
+          <PageModalReachContext
+            value={
+              visible && lacksRoom(frame, DIALOG_ROOM) ? pastWindow : undefined
+            }
+          >
+            {/*
+              Each serial is numbered per kind of request, so its key names the
+              kind: siblings with one key would be drawn again on every render.
+            */}
+            {dialogRequest !== undefined && (
+              <PageDialog
+                key={`dialog ${dialogRequest.serial.toString()}`}
+                ref={setDialogBox}
+                request={dialogRequest}
               />
             )}
-          {dialogRequest === undefined &&
-            signIn === undefined &&
-            prompt === undefined &&
-            identity !== undefined && (
-              <IdentityAsk
-                // A new card per step, so each starts unanswered.
-                key={identity.step}
-                onOpenLink={openWindow}
-                ref={setIdentityBox}
-                request={identity}
+            {dialogRequest === undefined && signIn !== undefined && (
+              <SignInAsk
+                // A new form per server, so none gets what was typed for
+                // another.
+                key={[signIn.url, signIn.realm].join("\n")}
+                ref={setSignInBox}
+                request={signIn}
               />
             )}
-          {dialogRequest === undefined &&
-            signIn === undefined &&
-            prompt === undefined &&
-            externalApp !== undefined &&
-            linkOpener !== undefined && (
-              <ExternalAppAsk
-                app={linkOpener}
-                key={`app ${externalApp.serial.toString()}`}
-                ref={setAppAskBox}
-                request={externalApp}
+            {dialogRequest === undefined &&
+              signIn === undefined &&
+              prompt !== undefined && (
+                <PromptAsk
+                  // A new answer per prompt, so each starts unanswered.
+                  key={`prompt ${prompt.serial.toString()}`}
+                  ref={setPromptBox}
+                  request={prompt}
+                />
+              )}
+            {dialogRequest === undefined &&
+              signIn === undefined &&
+              prompt === undefined &&
+              identity !== undefined && (
+                <IdentityAsk
+                  // A new card per step, so each starts unanswered.
+                  key={identity.step}
+                  onOpenLink={openWindow}
+                  ref={setIdentityBox}
+                  request={identity}
+                />
+              )}
+            {dialogRequest === undefined &&
+              signIn === undefined &&
+              prompt === undefined &&
+              externalApp !== undefined &&
+              linkOpener !== undefined && (
+                <ExternalAppAsk
+                  app={linkOpener}
+                  key={`app ${externalApp.serial.toString()}`}
+                  ref={setAppAskBox}
+                  request={externalApp}
+                />
+              )}
+            {appBox !== undefined && (
+              <AppMessageBox
+                box={appBox.box}
+                // A new box per box the app asks, so each starts with its
+                // own checkbox.
+                key={appBox.box.id}
+                onAnswer={appBox.answer}
+                ref={setAppBoxButton}
               />
             )}
-          {appBox !== undefined && (
-            <AppMessageBox
-              box={appBox.box}
-              // A new box per box the app asks, so each starts with its
-              // own checkbox.
-              key={appBox.box.id}
-              onAnswer={appBox.answer}
-              ref={setAppBoxButton}
-            />
-          )}
+          </PageModalReachContext>
           {asking !== undefined && (
             <FilePicker
               // A new picker per request, so each starts empty.
@@ -1446,6 +1460,20 @@ const PermissionAskOverPage = ({
  * panel down to a question's answers.
  */
 const QUESTION_ROOM = { height: 260, width: 300 };
+
+/**
+ * The smallest window, in CSS pixels, whose page holds a dialog of a few lines
+ * and its buttons.
+ */
+const DIALOG_ROOM = { height: 360, width: 340 };
+
+/** Whether a window's `frame` is smaller than `room` either way. */
+const lacksRoom = (
+  frame: Rect | undefined,
+  room: { height: number; width: number },
+): boolean =>
+  frame !== undefined &&
+  (frame.height < room.height || frame.width < room.width);
 
 type PageAddressBarProps = Pick<
   ComponentProps<typeof AddressBar>,

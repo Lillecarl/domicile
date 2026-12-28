@@ -1,8 +1,10 @@
+import { Popover } from "@domicile-desktop/sdk-component-library/Popover";
 import type { KeyboardEvent, ReactNode, RefCallback } from "react";
-import { useId } from "react";
+import { useContext, useId, useState } from "react";
 
-import { css } from "../styled-system/css";
+import { css, cx } from "../styled-system/css";
 import { center, flex } from "../styled-system/patterns";
+import { PageModalReachContext } from "./page-modal-reach";
 
 type Props = {
   /** The question, which names the dialog. */
@@ -33,6 +35,9 @@ type Props = {
  * popup. Enter submits and Escape dismisses. Not `aria-modal`, which would
  * hide the rest of the desktop from a screen reader.
  *
+ * In a window too small for it, it hangs from the top of the page and reaches
+ * past the window (see `PageModalReachContext`).
+ *
  * Takes no focus itself: the caller focuses an element in it as its own focus
  * rules allow.
  */
@@ -48,39 +53,79 @@ export const PageModal = ({
 }: Props) => {
   const titleId = useId();
   const messageId = useId();
+  const reach = useContext(PageModalReachContext);
+  const [pageTop, setPageTop] = useState<HTMLElement | null>(null);
+  const form = (
+    // biome-ignore lint/a11y/noNoninteractiveElementInteractions: Escape cancels the dialog wherever focus is in it, as base-ui's dialogs do
+    <form
+      aria-describedby={message === undefined ? undefined : messageId}
+      aria-labelledby={titleId}
+      className={cx(
+        contentStyles,
+        reach === undefined ? popupStyles : reachingStyles,
+      )}
+      // The panel it reaches past its window in hears Escape itself.
+      onKeyDown={
+        reach === undefined
+          ? (event: KeyboardEvent) => {
+              if (event.key === "Escape") {
+                event.preventDefault();
+                onDismiss();
+              }
+            }
+          : undefined
+      }
+      onSubmit={(event) => {
+        event.preventDefault();
+        onSubmit();
+      }}
+      ref={ref}
+      role="alertdialog"
+      tabIndex={ref === undefined ? undefined : -1}
+    >
+      <h2 className={titleStyles} id={titleId}>
+        {title}
+      </h2>
+      {message !== undefined && (
+        <p className={messageStyles} id={messageId}>
+          {message}
+        </p>
+      )}
+      {children}
+      {note !== undefined && <p className={noteStyles}>{note}</p>}
+      <footer className={footerStyles}>{footer}</footer>
+    </form>
+  );
   return (
     <div className={scrimStyles}>
-      {/* biome-ignore lint/a11y/noNoninteractiveElementInteractions: Escape cancels the dialog wherever focus is in it, as base-ui's dialogs do */}
-      <form
-        aria-describedby={message === undefined ? undefined : messageId}
-        aria-labelledby={titleId}
-        className={popupStyles}
-        onKeyDown={(event: KeyboardEvent) => {
-          if (event.key === "Escape") {
-            event.preventDefault();
-            onDismiss();
-          }
-        }}
-        onSubmit={(event) => {
-          event.preventDefault();
-          onSubmit();
-        }}
-        ref={ref}
-        role="alertdialog"
-        tabIndex={ref === undefined ? undefined : -1}
-      >
-        <h2 className={titleStyles} id={titleId}>
-          {title}
-        </h2>
-        {message !== undefined && (
-          <p className={messageStyles} id={messageId}>
-            {message}
-          </p>
-        )}
-        {children}
-        {note !== undefined && <p className={noteStyles}>{note}</p>}
-        <footer className={footerStyles}>{footer}</footer>
-      </form>
+      {reach === undefined ? (
+        form
+      ) : (
+        <>
+          <span className={pageTopStyles} ref={setPageTop} />
+          <Popover
+            anchor={pageTop}
+            flush
+            label="Page dialog"
+            onOpenChange={(open) => {
+              if (!open) {
+                onDismiss();
+              }
+            }}
+            open
+            persistent
+            quiet
+            spansWindows
+          >
+            <div
+              data-domicile-private={reach.isPrivate ? "" : undefined}
+              ref={reach.ref}
+            >
+              {form}
+            </div>
+          </Popover>
+        </>
+      )}
     </div>
   );
 };
@@ -92,15 +137,24 @@ const scrimStyles = center({
   backgroundColor: "backdrop",
   inset: 0,
   opacity: 1,
+  paddingBlockEnd: 4,
   paddingBlockStart: 10,
   paddingInline: 4,
   position: "absolute",
   transition: "opacity {durations.normal} {easings.out}",
 });
 
+const contentStyles = flex({
+  direction: "column",
+  gap: 4,
+  outlineStyle: "none",
+  padding: 5,
+});
+
 // `ModalDialog`'s popup, at the top of the page as Chrome places these. It
-// springs down out of the page's top edge.
-const popupStyles = flex({
+// springs down out of the page's top edge. A long message scrolls sooner in a
+// low window, which keeps the buttons in it.
+const popupStyles = css({
   _starting: {
     opacity: 0,
     transform: "translateY(-{spacing.3}) scale(0.9)",
@@ -109,16 +163,29 @@ const popupStyles = flex({
   border: "1px solid {colors.border}",
   borderRadius: "lg",
   boxShadow: "modal",
-  direction: "column",
-  gap: 4,
   inlineSize: "min({spacing.120}, 100%)",
+  maxBlockSize: "100%",
   opacity: 1,
-  outlineStyle: "none",
-  padding: 5,
   transform: "translateY(0) scale(1)",
   transformOrigin: "top",
   transition:
     "opacity {durations.normal} {easings.out}, transform {durations.springs.smooth} {easings.springs.smooth}",
+});
+
+// In a panel that draws its card, as wide as its words up to the popup's
+// width.
+const reachingStyles = css({
+  maxInlineSize: 120,
+  minInlineSize: 64,
+});
+
+// The page's top edge, which the panel hangs from. Drawn on nothing but not
+// empty: an anchor with no size isn't followed as its window moves.
+const pageTopStyles = css({
+  blockSize: "1px",
+  insetBlockStart: 0,
+  insetInline: 0,
+  position: "absolute",
 });
 
 const titleStyles = css({

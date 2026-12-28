@@ -34,6 +34,7 @@
     "./PermissionAsk": "./src/PermissionAsk.tsx",
     "./PickerAsk": "./src/PickerAsk.tsx",
     "./PromptAsk": "./src/PromptAsk.tsx",
+    "./page-modal-reach": "./src/page-modal-reach.ts",
     "./permission-names": "./src/permission-names.tsx",
     "./SignInAsk": "./src/SignInAsk.tsx",
     "./shell-links": "./src/shell-links.ts",

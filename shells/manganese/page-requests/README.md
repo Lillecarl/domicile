@@ -9,6 +9,7 @@ Manganese's prompts for a web page's permission, device and dialog requests.
 - `@domicile-desktop/manganese-page-requests/ExternalAppAsk`
 - `@domicile-desktop/manganese-page-requests/IdentityAsk`
 - `@domicile-desktop/manganese-page-requests/PageDialog`
+- `@domicile-desktop/manganese-page-requests/page-modal-reach`
 - `@domicile-desktop/manganese-page-requests/permission-names`
 - `@domicile-desktop/manganese-page-requests/PermissionAsk`
 - `@domicile-desktop/manganese-page-requests/PickerAsk`

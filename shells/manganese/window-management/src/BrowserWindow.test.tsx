@@ -5758,6 +5758,97 @@ describe("the keyboard as a page comes, fails or asks", () => {
     });
   });
 
+  describe("a page's alert over a window too small for it", () => {
+    const tiny = { height: 168, width: 240, x: 0, y: 0 };
+
+    const overTiny = (
+      props: Partial<ComponentProps<typeof BrowserWindow>> = {},
+    ) => (
+      <PopupBoundary box={tiny}>
+        {pageWindow({ frame: tiny, ...props })}
+      </PopupBoundary>
+    );
+
+    it("reaches past the window, naming the site that asks", async () => {
+      const { container } = render(overTiny());
+
+      alerts(view(container));
+
+      const dialog = await screen.findByRole("alertdialog", {
+        name: "example.com says",
+      });
+      expect(container).not.toContainElement(dialog);
+      await waitFor(() => {
+        expect(screen.getByRole("button", { name: "OK" })).toHaveFocus();
+      });
+    });
+
+    it("closes on Escape, back to the page", async () => {
+      const { container } = render(overTiny());
+      alerts(view(container));
+      const ok = await screen.findByRole("button", { name: "OK" });
+      await waitFor(() => {
+        expect(ok).toHaveFocus();
+      });
+
+      await userEvent.keyboard("{Escape}");
+
+      expect(screen.queryByRole("alertdialog")).toBeNull();
+      expect(view(container)).toHaveFocus();
+    });
+
+    it("drives nothing in the page behind it", async () => {
+      const { container } = render(overTiny());
+      const wentBack: string[] = [];
+      view(container).goBack = () => {
+        wentBack.push("back");
+      };
+      alerts(view(container));
+      const ok = await screen.findByRole("button", { name: "OK" });
+      await waitFor(() => {
+        expect(ok).toHaveFocus();
+      });
+
+      await userEvent.keyboard("{Alt>}{ArrowLeft}{/Alt}");
+
+      expect(wentBack).toStrictEqual([]);
+    });
+
+    it("lets go of the keyboard as the user goes to another window", async () => {
+      const { container, rerender } = render(overTiny());
+      alerts(view(container));
+      const ok = await screen.findByRole("button", { name: "OK" });
+      await waitFor(() => {
+        expect(ok).toHaveFocus();
+      });
+
+      rerender(overTiny({ focused: false }));
+
+      expect(ok).not.toHaveFocus();
+    });
+
+    // An agent's screenshot must not name a private window's site.
+    it("is marked private outside a private window too", async () => {
+      const { container } = render(overTiny({ isPrivate: true }));
+
+      alerts(view(container));
+
+      const dialog = await screen.findByRole("alertdialog");
+      expect(dialog.closest("[data-domicile-private]")).not.toBeNull();
+    });
+
+    // Drawn over the whole desk, it would hide what covers the window.
+    it("stays in a window that something covers", async () => {
+      const { container } = render(overTiny({ covered: true }));
+
+      alerts(view(container));
+
+      expect(container).toContainElement(
+        await screen.findByRole("alertdialog"),
+      );
+    });
+  });
+
   // Not to where the user was, such as another window's page.
   it("goes to the page beside the user once it is allowed", async () => {
     const { container } = render(<BesideTheUser />);

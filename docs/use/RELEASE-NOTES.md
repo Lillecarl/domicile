@@ -261,6 +261,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - A site's question waits while you look at another tab, workspace or the launcher, and is there when you come back. The site was refused before, and blocked after three times. Escape in the address bar no longer answers it either.
 - A page's alert is no longer hidden behind the site's question. The question comes back once you close the alert.
 - A site's question shows its buttons in a very small window.
+- A page's alert shows whole in a very small window, and so do its other dialogs, such as a sign-in.
 - The first paste with a site's own Paste button works once you allow it, instead of failing until you press the button again.
 - Sites that notify often, such as Google Messages, keep their permission to show notifications.
 - Agents can press a page's buttons and checkboxes with Space.

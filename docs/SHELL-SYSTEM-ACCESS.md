@@ -136,7 +136,8 @@ sent.match({
   `virtual-monitor add` command adds one from a key or a terminal.
 - `displays.sleep()` turns every monitor off until input or
   `displays.wake()`, or one by name until it is woken; see
-  [IDLE.md](IDLE.md#sleeping-on-demand).
+  [IDLE.md](IDLE.md#sleeping-on-demand). `displays.asleep()` streams
+  whether every monitor sleeps, at once and on each change.
 - `keyboard.keymaps()` streams the config's keymaps and the active one;
   `keyboard.selectKeymap()` switches to another
   ([SHELL-CONFIG.md](SHELL-CONFIG.md#keyboard)).
@@ -254,7 +255,7 @@ recorded output.
 - Page to compositor: `system_request { id, request }`. `request` starts a
   call (`read_file`, `write_file`, `create_dir`, `read_dir`, `stat`, `apps`, `openers`, `default_apps`, `app_names`, `icons`, `desk_terminal`, `watch`, `watch_devices`, `spawn`,
   `dbus_call`, `dbus_match`, `screenshot`, `screen_record`, `preview_window`, `login_form`, `fill_login`, `shell_commands`, `answer_shell_command`, `complete_shell`, `send_shell`, `claim_links`, `open_link`,
-  `idle_after`, `idle_before_blanking`, `idle_holds`, `unlock_refusals`, `set_window_states`, `window_requests`, `bells`, `shortcuts_inhibitor`,
+  `idle_after`, `idle_before_blanking`, `idle_holds`, `displays_asleep`, `unlock_refusals`, `set_window_states`, `window_requests`, `bells`, `shortcuts_inhibitor`,
   `virtual_monitor`, `resize_virtual_monitor`, `sleep_displays`, `wake_displays`, `agent`, `agents`, `stop_agent`, `forget_agent`, `keymaps`, `select_keymap`, `screen_keyboard`, `screen_keyboard_input`, `screen_keyboard_key`, `set_color_temperature`)
   or
   drives one running under the same `id` (`unwatch`, `stdin`, `close_stdin`,
@@ -303,7 +304,7 @@ that trust from reaching anything else.
     - `shell_commands`, `answer_shell_command` and `window_requests`, so a page reloaded while
       locked hears them after unlock
     - `idle_after` and `idle_before_blanking`, so a lock screen can dim
-    - `idle_holds`, like `idle_after`
+    - `idle_holds` and `displays_asleep`, like `idle_after`
     - `unlock_refusals`, which a lock screen needs while locked
     - `set_window_states`, like `windows.setBounds`
     - `keymaps` and `select_keymap`, so a lock screen shows and switches the

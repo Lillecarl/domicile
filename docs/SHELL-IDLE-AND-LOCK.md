@@ -141,6 +141,14 @@ screens on, at once and on each change, to name with `useAppNames`. The shell's 
 hold is `"domicile"`. Allowed while locked. See
 [IDLE.md](IDLE.md#what-holds-the-desktop-awake).
 
+### When the screens sleep on demand
+
+`displays.sleep()` turns the screens off with no `idle` message, and input a
+second later lights them again. `displays.asleep()` streams whether every
+screen sleeps that way, at once and on each change. A shell that locks some
+time after the screens go dark cancels that lock when it hears `false`.
+Allowed while locked. See [IDLE.md](IDLE.md#sleeping-on-demand).
+
 ## Locking
 
 Every desktop has a lock; no config turns it on. The compositor locks it:

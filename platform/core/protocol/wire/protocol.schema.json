@@ -8994,6 +8994,23 @@
           ]
         },
         {
+          "description": "Whether every monitor sleeps on demand. Idle blanking is\n[`HostMessage::Idle`].",
+          "type": "object",
+          "properties": {
+            "asleep": {
+              "type": "boolean"
+            },
+            "kind": {
+              "type": "string",
+              "const": "displays_asleep"
+            }
+          },
+          "required": [
+            "kind",
+            "asleep"
+          ]
+        },
+        {
           "description": "The editor an on-screen keyboard types into: its purpose, hints,\nsurrounding text and cursor, or `enabled: false` when none has focus.",
           "type": "object",
           "properties": {
@@ -10498,6 +10515,19 @@
             "call": {
               "type": "string",
               "const": "idle_holds"
+            }
+          },
+          "required": [
+            "call"
+          ]
+        },
+        {
+          "description": "Report whether every monitor sleeps on demand, after\n[`SystemRequest::SleepDisplays`]. Answered with\n[`SystemReply::Started`], then a [`SystemEvent::DisplaysAsleep`] at\nonce and on each change: input past the first second or\n[`SystemRequest::WakeDisplays`] lights them. [`SystemRequest::Unwatch`]\nends it. See `docs/IDLE.md#sleeping-on-demand`.",
+          "type": "object",
+          "properties": {
+            "call": {
+              "type": "string",
+              "const": "displays_asleep"
             }
           },
           "required": [

@@ -26,6 +26,7 @@ pub mod data_url;
 pub mod dbus_json;
 mod desk_apps;
 pub mod device_changes;
+pub mod displays_asleep;
 pub mod electron_entries;
 pub mod fanout;
 pub mod file_changes;

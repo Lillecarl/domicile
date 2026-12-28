@@ -1160,6 +1160,9 @@ export const systemRequestSchema = z.union([
     call: z.literal("idle_holds"),
   }),
   z.object({
+    call: z.literal("displays_asleep"),
+  }),
+  z.object({
     call: z.literal("select_keymap"),
     keymap: keymapChoiceSchema,
   }),
@@ -2665,6 +2668,10 @@ export const systemEventSchema = z.union([
   z.object({
     holders: z.array(z.string()),
     kind: z.literal("idle_holds"),
+  }),
+  z.object({
+    asleep: z.boolean(),
+    kind: z.literal("displays_asleep"),
   }),
   z.object({
     field: textFieldSchema,

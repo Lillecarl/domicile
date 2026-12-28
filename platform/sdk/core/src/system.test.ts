@@ -1181,6 +1181,23 @@ describe("display power", () => {
     expect(host.calls).toStrictEqual([[1, { call: "wake_displays" }]]);
     expect(await waking).toStrictEqual(Ok("set"));
   });
+
+  it("streams whether every monitor sleeps, at once and on each change", async () => {
+    const host = new FakeHost();
+    const listening = system(host).displaysAsleep();
+    host.reply(1, { kind: "started" });
+    const asleep = started(await listening);
+    host.event(1, { asleep: true, kind: "displays_asleep" });
+    host.event(1, { asleep: false, kind: "displays_asleep" });
+    asleep.stop();
+    host.end(1, { kind: "stopped" });
+
+    expect(host.calls).toStrictEqual([
+      [1, { call: "displays_asleep" }],
+      [1, { call: "unwatch" }],
+    ]);
+    expect(await Array.fromAsync(asleep.items)).toStrictEqual([true, false]);
+  });
 });
 
 describe("window states", () => {

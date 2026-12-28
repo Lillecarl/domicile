@@ -403,6 +403,7 @@ fn read_chrome_messages(
         }
     })
     .sharing_idle_holds(hub.idle_holds.clone())
+    .sharing_displays_asleep(hub.displays_asleep.clone())
     .sharing_keymaps(hub.keymaps.clone())
     .being_the_screen_keyboard_with(
         hub.screen_keyboard.clone(),

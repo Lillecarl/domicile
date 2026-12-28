@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Instant;
 
 use domicile_host::bells::Bells;
+use domicile_host::displays_asleep::DisplaysAsleep;
 use domicile_host::idle_holds::IdleHolds;
 use domicile_host::idle_watches::IdleWatches;
 use domicile_host::ipc::{apply_chrome_message, to_line};
@@ -102,6 +103,9 @@ pub struct ChromeHub {
     /// What holds the desktop awake, shared by every connection's `System`.
     /// Set by the compositor's idle clock.
     pub idle_holds: IdleHolds,
+    /// Whether every monitor sleeps on demand, shared by every connection's
+    /// `System`. Set by [`crate::display_sleep`]'s edges.
+    pub displays_asleep: DisplaysAsleep,
     /// The pages listening for the lock's refusals, shared by every
     /// connection's `System`. See [`crate::lock`].
     pub unlock_refusals: UnlockRefusals,
@@ -223,6 +227,7 @@ impl ChromeHub {
             shell_commands: ShellCommands::default().reading_bindings_with(key_names::check),
             idle_watches,
             idle_holds: IdleHolds::default(),
+            displays_asleep: DisplaysAsleep::default(),
             unlock_refusals: UnlockRefusals::default(),
             screen_keyboard: ScreenKeyboard::default(),
             foreign_input_method: AtomicBool::new(false),

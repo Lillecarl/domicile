@@ -2389,6 +2389,64 @@ mod idle_holds {
     }
 }
 
+/// Whether every monitor sleeps on demand, which the compositor says.
+mod displays_asleep {
+    use domicile_host::displays_asleep::DisplaysAsleep;
+
+    use super::*;
+
+    fn heard_asleep(heard: &Receiver<HostMessage>, id: u32) -> bool {
+        match next(heard) {
+            HostMessage::SystemEvent {
+                id: from,
+                event: SystemEvent::DisplaysAsleep { asleep },
+            } if from == id => asleep,
+            other => panic!("expected whether the displays sleep for {id}, heard {other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_page_listening_hears_whether_they_sleep_at_once_and_each_change() {
+        let displays = DisplaysAsleep::default();
+        displays.set(true).expect("a change")();
+        let (system, heard) = system_in(&std::env::temp_dir());
+        let page = system.sharing_displays_asleep(displays.clone());
+
+        page.handle(7, SystemRequest::DisplaysAsleep);
+        assert_eq!(reply(&heard, 7), SystemReply::Started);
+        assert!(
+            heard_asleep(&heard, 7),
+            "a page that starts listening while they sleep hears so at once"
+        );
+
+        displays.set(false).expect("a change")();
+        assert!(!heard_asleep(&heard, 7));
+
+        assert!(
+            displays.set(false).is_none(),
+            "an unchanged state is not told again"
+        );
+        page.handle(7, SystemRequest::Unwatch);
+        assert_eq!(
+            next(&heard),
+            HostMessage::SystemEnd {
+                id: 7,
+                end: SystemEnd::Stopped,
+            }
+        );
+        displays.set(true).expect("a change")();
+        assert!(heard.recv_timeout(Duration::from_millis(100)).is_err());
+    }
+
+    /// A locked desk is often left with its screens off, and its lock screen
+    /// listens to know when they light.
+    #[test]
+    fn hearing_whether_they_sleep_listens_and_is_refused_to_an_app() {
+        assert_eq!(reach(&SystemRequest::DisplaysAsleep), Reach::Listens);
+        assert!(refused_to_an_app(4, &SystemRequest::DisplaysAsleep).is_some());
+    }
+}
+
 /// The keymaps, which the compositor lists and switches between.
 mod screen_keyboard {
     use domicile_host::screen_keyboard::{ScreenKeyboard, Typed};

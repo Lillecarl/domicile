@@ -162,6 +162,7 @@ const CALLS: {
   "dbus.call": Returns.Promise,
   "dbus.match": Returns.Promise,
   "displays.addVirtual": Returns.Promise,
+  "displays.asleep": Returns.Promise,
   "displays.setColorTemperature": Returns.Promise,
   "displays.sleep": Returns.Promise,
   "displays.wake": Returns.Promise,

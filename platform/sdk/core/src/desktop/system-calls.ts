@@ -295,6 +295,14 @@ export type System = {
    * docs/IDLE.md#sleeping-on-demand.
    */
   sleepDisplays: (display?: string) => Promise<Result<"set", SystemError>>;
+  /**
+   * Hear whether every monitor sleeps on demand, after
+   * {@link System.sleepDisplays}: `true` while they sleep, `false` once input
+   * more than a second later or {@link System.wakeDisplays} lights them. Heard
+   * at once, then on each change. Idle blanking is the `idle` message. Allowed
+   * while the desktop is locked. See docs/IDLE.md#sleeping-on-demand.
+   */
+  displaysAsleep: () => Promise<Result<Listening<boolean>, SystemError>>;
   /** The agents let in now, and those let in without asking. */
   agents: () => Promise<Result<KnownAgents, SystemError>>;
   /**
@@ -506,6 +514,10 @@ export const system = (host: SystemHost): System => {
         reply.kind === "desk_terminal"
           ? someIfSet(reply.argv)
           : unexpected(reply),
+      ),
+    displaysAsleep: () =>
+      listening(calls, { call: "displays_asleep" }, (event) =>
+        event.kind === "displays_asleep" ? event.asleep : unexpected(event),
       ),
     fillLogin: (appId, { username, password }) =>
       oneShot(

@@ -7,7 +7,8 @@
 //! shell commands ([`System::sharing_shell_commands`]), the pages that open
 //! links ([`System::sharing_links`]), idle watches
 //! ([`System::sharing_idle_watches`]), idle holds
-//! ([`System::sharing_idle_holds`]) and window requests
+//! ([`System::sharing_idle_holds`]), whether the monitors sleep
+//! ([`System::sharing_displays_asleep`]) and window requests
 //! ([`System::sharing_window_requests`]) between connections, sends the
 //! refusals ([`System::sharing_unlock_refusals`]), lists the keymaps
 //! ([`System::sharing_keymaps`]) and switches them
@@ -51,6 +52,7 @@ use crate::bells::Bells;
 use crate::dbus_json::{self, NotABody};
 use crate::desk_apps;
 use crate::device_changes::{self, DeviceWatch};
+use crate::displays_asleep::{self, DisplaysAsleep};
 use crate::fanout::Listener;
 use crate::idle_holds::{self, IdleHolds};
 use crate::idle_watches::{IdleWatches, Mark};
@@ -135,6 +137,9 @@ pub struct System {
     idle_watches: IdleWatches,
     /// What holds the desktop awake, and the pages that hear it change.
     idle_holds: IdleHolds,
+    /// Whether every monitor sleeps on demand, and the pages that hear it
+    /// change.
+    displays_asleep: DisplaysAsleep,
     /// The pages that hear the lock refuse a passphrase.
     unlock_refusals: UnlockRefusals,
     /// Sets a window's states; `None` on a system that sets none.
@@ -478,6 +483,7 @@ pub fn reach(request: &SystemRequest) -> Reach {
         | SystemRequest::IdleAfter { .. }
         | SystemRequest::IdleBeforeBlanking { .. }
         | SystemRequest::IdleHolds
+        | SystemRequest::DisplaysAsleep
         | SystemRequest::UnlockRefusals
         | SystemRequest::WindowRequests
         | SystemRequest::Bells
@@ -549,6 +555,7 @@ pub fn locked_out(id: u32, request: &SystemRequest) -> Option<HostMessage> {
         | SystemRequest::IdleAfter { .. }
         | SystemRequest::IdleBeforeBlanking { .. }
         | SystemRequest::IdleHolds
+        | SystemRequest::DisplaysAsleep
         | SystemRequest::UnlockRefusals
         | SystemRequest::SendShell { .. }
         | SystemRequest::CompleteShell { .. }
@@ -628,6 +635,7 @@ pub fn refused_to_an_app(id: u32, request: &SystemRequest) -> Option<HostMessage
         | SystemRequest::IdleAfter { .. }
         | SystemRequest::IdleBeforeBlanking { .. }
         | SystemRequest::IdleHolds
+        | SystemRequest::DisplaysAsleep
         | SystemRequest::UnlockRefusals
         | SystemRequest::SetWindowStates { .. }
         | SystemRequest::SetColorTemperature { .. }
@@ -685,6 +693,7 @@ impl System {
             links: Links::default(),
             idle_watches: IdleWatches::new(|| {}),
             idle_holds: IdleHolds::default(),
+            displays_asleep: DisplaysAsleep::default(),
             unlock_refusals: UnlockRefusals::default(),
             set_window_states: None,
             window_requests: WindowRequests::default(),
@@ -828,6 +837,13 @@ impl System {
     /// the desktop awake.
     pub fn sharing_idle_holds(mut self, holds: IdleHolds) -> System {
         self.idle_holds = holds;
+        self
+    }
+
+    /// This system, telling a page that listens whether `displays` says every
+    /// monitor sleeps.
+    pub fn sharing_displays_asleep(mut self, displays: DisplaysAsleep) -> System {
+        self.displays_asleep = displays;
         self
     }
 
@@ -1753,6 +1769,29 @@ impl System {
                 // wait for a change.
                 let holds = system.idle_holds.clone();
                 let already = move || hear(&holds.holders());
+                Ok((Running::Listening(listener), Box::new(already)))
+            }),
+            SystemRequest::DisplaysAsleep => self.starting(id, |system| {
+                let hear = {
+                    let (tell, running) = (system.tell.clone(), Arc::downgrade(&system.running));
+                    move |asleep: &bool| {
+                        let Some(running) = running.upgrade() else {
+                            return;
+                        };
+                        // Under the lock, as for shell commands.
+                        let running = running.lock().unwrap();
+                        if matches!(running.get(&id), Some(Running::Listening(_))) {
+                            tell(HostMessage::SystemEvent {
+                                id,
+                                event: displays_asleep::event(*asleep),
+                            });
+                        }
+                    }
+                };
+                let listener = system.displays_asleep.listen(Arc::new(hear.clone()));
+                // The state, not a change, so a reloaded page is right.
+                let displays = system.displays_asleep.clone();
+                let already = move || hear(&displays.asleep());
                 Ok((Running::Listening(listener), Box::new(already)))
             }),
             SystemRequest::SelectKeymap { keymap } => {

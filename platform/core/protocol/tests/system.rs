@@ -1311,6 +1311,25 @@ fn the_shell_hears_what_holds_the_desktop_awake() {
     );
 }
 
+/// The shell hears whether the screens sleep on demand.
+#[test]
+fn the_shell_hears_whether_the_displays_sleep() {
+    assert_eq!(
+        chrome(r#"{"type":"system_request","id":5,"request":{"call":"displays_asleep"}}"#),
+        ChromeMessage::SystemRequest {
+            id: 5,
+            request: SystemRequest::DisplaysAsleep,
+        }
+    );
+    assert_eq!(
+        host(&HostMessage::SystemEvent {
+            id: 5,
+            event: SystemEvent::DisplaysAsleep { asleep: true },
+        }),
+        r#"{"type":"system_event","id":5,"event":{"kind":"displays_asleep","asleep":true}}"#
+    );
+}
+
 /// The shell hears the keymaps the desktop switches between, and switches it.
 #[test]
 fn the_shell_hears_the_keymaps_and_switches_between_them() {

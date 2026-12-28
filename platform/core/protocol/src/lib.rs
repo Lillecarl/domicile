@@ -3199,6 +3199,13 @@ pub enum SystemRequest {
     /// [`SystemReply::Started`], then a [`SystemEvent::IdleHolds`] at once and
     /// on each change. [`SystemRequest::Unwatch`] ends it. See `docs/IDLE.md`.
     IdleHolds,
+    /// Report whether every monitor sleeps on demand, after
+    /// [`SystemRequest::SleepDisplays`]. Answered with
+    /// [`SystemReply::Started`], then a [`SystemEvent::DisplaysAsleep`] at
+    /// once and on each change: input past the first second or
+    /// [`SystemRequest::WakeDisplays`] lights them. [`SystemRequest::Unwatch`]
+    /// ends it. See `docs/IDLE.md#sleeping-on-demand`.
+    DisplaysAsleep,
     /// Switch every keyboard to `keymap`, one of `input.keyboard`'s keymaps.
     /// Answered with [`SystemReply::Set`], or [`SystemErrorKind::NotFound`]
     /// for a name the config does not have. Lasts until the desktop restarts.
@@ -3638,6 +3645,9 @@ pub enum SystemEvent {
     /// window's app id for a Wayland inhibitor, the application for a portal
     /// one, for the shell to name. Empty when nothing does.
     IdleHolds { holders: Vec<String> },
+    /// Whether every monitor sleeps on demand. Idle blanking is
+    /// [`HostMessage::Idle`].
+    DisplaysAsleep { asleep: bool },
     /// The editor an on-screen keyboard types into: its purpose, hints,
     /// surrounding text and cursor, or `enabled: false` when none has focus.
     KeyboardField { field: TextField },

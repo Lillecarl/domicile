@@ -429,6 +429,10 @@ export const systemEventSchema = z.union([
     kind: z.literal("idle_holds"),
   }),
   z.object({
+    asleep: z.boolean(),
+    kind: z.literal("displays_asleep"),
+  }),
+  z.object({
     field: textFieldSchema,
     kind: z.literal("keyboard_field"),
   }),

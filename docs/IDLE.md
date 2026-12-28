@@ -259,6 +259,11 @@ monitor off at once. `SystemRequest::SleepDisplays` carries both.
 - **It needs no idle timeout**, and holds through idle inhibitors: somebody
   asked for it.
 - **It does not tell the shell** (`HostMessage::Idle`) and does not lock.
+- **A shell watches it** with `SystemRequest::DisplaysAsleep`
+  (`displays.asleep()`). Each `SystemEvent::DisplaysAsleep` says whether
+  every monitor sleeps on demand, at once and on each change: input past the
+  first second, a wake, or a monitor plugged in while every one sleeps by
+  name ends it. Set in `state_the_connectors`, which every edge passes.
 - **A locked desktop allows both** (`Reach::Powers`).
 - A monitor plugged in while asleep stays off, as while blanked.
 

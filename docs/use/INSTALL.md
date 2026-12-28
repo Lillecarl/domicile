@@ -168,7 +168,7 @@ Copy a shell of your own too, if you keep it outside `~/.config/domicile`.
    | Fedora, RHEL | `sudo dnf install domicile-1.3.1` |
    | openSUSE | `sudo zypper install --oldpackage domicile=1.3.1` |
    | Arch | `sudo rm -f /var/cache/pacman/pkg/domicile-1.3.1-* && sudo pacman -U https://packages.domicile-desktop.com/arch/x86_64/domicile-1.3.1-1-x86_64.pkg.tar.zst` |
-   | NixOS | Set the flake input to `github:cprussin/domicile/domicile@1.3.1`, then rebuild |
+   | NixOS | `sudo nixos-rebuild switch --rollback`, if the update was your last rebuild. If not, set the flake input as in [Stop updates](#stop-updates) and rebuild |
 
 2. [Stop updates](#stop-updates), or the next one installs the newer version
    again.
@@ -200,7 +200,9 @@ Domicile 1.3 and older start only with a shell named in
 | openSUSE | `sudo zypper modifyrepo --disable domicile` | `sudo zypper modifyrepo --enable domicile` |
 | Arch | `sudo sed -i '/^\[options\]/a IgnorePkg = domicile' /etc/pacman.conf` | `sudo sed -i '/^IgnorePkg = domicile$/d' /etc/pacman.conf` |
 
-On NixOS, Domicile updates only when you update the flake input.
+On NixOS, Domicile updates only when you update the flake input. After you go
+back, set it to `github:cprussin/domicile/domicile@1.3.1`, or your next rebuild
+installs the newer version again. That rebuild compiles 1.3.1.
 
 ## The newest build
 

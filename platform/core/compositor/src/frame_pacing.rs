@@ -242,7 +242,7 @@ impl DomicileCompositor {
                 self.start_trickling();
             }
         }
-        self.beat_if_cast_hidden();
+        self.beat_if_cast_held();
         if !was_hidden {
             self.the_windows_changed("a window was hidden");
         }
@@ -282,9 +282,9 @@ impl DomicileCompositor {
             .expect("the compositor's own loop takes a timer");
     }
 
-    /// Send the callbacks of hidden windows a cast shows every [`BEAT`], while
-    /// a cast shows one. See [`crate::held_frames`].
-    pub fn beat_if_cast_hidden(&mut self) {
+    /// Send the callbacks of windows a cast shows every [`BEAT`], while one is
+    /// hidden or every screen is dark. See [`crate::held_frames`].
+    pub fn beat_if_cast_held(&mut self) {
         if !self.held_frames.start_beating() {
             return;
         }

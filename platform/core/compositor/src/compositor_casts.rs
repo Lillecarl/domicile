@@ -128,7 +128,7 @@ impl DomicileCompositor {
         if self.held_frames.start_trickling() {
             self.start_trickling();
         }
-        self.beat_if_cast_hidden();
+        self.beat_if_cast_held();
     }
 
     /// The toplevel of `app_id`, which the page hides.

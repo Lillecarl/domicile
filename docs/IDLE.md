@@ -89,7 +89,7 @@ Blanking uses the same path as any layout change,
   (blanked, slept at once, or each slept by name), each
   window's frame callbacks wait as a hidden window's do and trickle out once
   a second (`HeldFrames::set_dark`); a screen lighting sends them. A window a
-  cast shows draws on.
+  cast shows gets its own 60 times a second, as a hidden one does.
 - The engine lights a new monitor on its own, so the hotplug path also calls
   `keep_the_screens_dark`. A monitor plugged in while blanked stays off.
 - `crate::idle` holds the clock and is unit-tested. The compositor sends a

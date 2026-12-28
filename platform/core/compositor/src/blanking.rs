@@ -311,6 +311,7 @@ impl DomicileCompositor {
         if dark && self.held_frames.start_trickling() {
             self.start_trickling();
         }
+        self.beat_if_cast_held();
     }
 
     /// Whether this desktop's screens are off because nobody is here.

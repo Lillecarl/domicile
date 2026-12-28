@@ -109,6 +109,41 @@ fn a_hidden_window_a_cast_shows_draws_on() {
     );
 }
 
+/// A window a cast shows draws on while every screen is dark, not once a
+/// second as the others do.
+#[test]
+fn a_window_a_cast_shows_draws_on_in_the_dark() {
+    let compositor = Compositor::started_with_env(
+        r#"
+{
+  "output": { "displays": [{ "name": "left", "size": [1920, 1080] }] },
+  "idle": { "blank_after_seconds": 1 }
+}
+"#,
+        None,
+        &[("DOMICILE_CAST_WINDOW", "cast-me")],
+    );
+    let _pipewire = PipeWire::started(&compositor);
+    let mut chrome = compositor.chrome();
+    let client = compositor.client("cast-me");
+    let app_id = appeared(&mut chrome);
+    placed(&mut chrome, &app_id, SHOWN);
+    compositor.wait_for_log("cast ready");
+    compositor.wait_for_log("nobody is at this desktop; its screens go dark");
+    // Past a frame asked for before the dark.
+    std::thread::sleep(Duration::from_millis(200));
+
+    let before = frames(&client);
+    std::thread::sleep(Duration::from_secs(1));
+    let drawn = frames(&client) - before;
+
+    assert!(
+        drawn >= 10,
+        "a window being cast in the dark drew {drawn} frames in 1 s; it traced:\n{}",
+        client.trace()
+    );
+}
+
 /// A new page has not reported any boxes, so every window draws again.
 #[test]
 fn a_new_page_shows_every_hidden_window() {

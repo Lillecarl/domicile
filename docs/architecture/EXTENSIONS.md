@@ -466,7 +466,7 @@ Mutations:
 
 | Call | Handled by |
 |---|---|
-| `tabs.create()` | The browser opens a browser window at `url`, or a blank one, (`domicile_browser_windows.h`) in the profile's own storage, never the active tab's partition, which is an app's when an app has the focus. Resolves with the new tab, or fails where the config opens the site in another browser profile. With no tab open, an Electron app's window makes the request, and with none of those either it fails. The shell places the tab, so `index`, `pinned`, `openerTabId` and `splitWithTabId` are ignored. |
+| `tabs.create()` | The browser opens a browser window at `url`, or a blank one, (`domicile_browser_windows.h`) in the profile's own storage, never the active tab's partition, which is an app's when an app has the focus. Resolves with the new tab, or fails where the config opens the site in another browser profile. With no tab open, an Electron app's window makes the request, and with none of those either it fails. The shell places the tab, so `index`, `pinned`, `openerTabId` and `splitWithTabId` are ignored. Unless `active` is `false`, it is the active tab once the call answers, before the shell focuses it (`DomicileWindowController::Activate`). |
 | `tabs.update(id, {url})`, `{muted}` | The guest. `pinned`, `openerTabId` and `autoDiscardable` are ignored. |
 | `tabs.update(id, {active: true})`, `windows.update(id, {focused: true})` | The shell, as `domicile-focus-request` on that element |
 | `tabs.remove(id)` | The browser closes that browser window. A shell's own `<webview src>` gets `domicile-close`. Resolves once every tab is gone, as in Chrome, so a `tabs.query` after it no longer lists them. |

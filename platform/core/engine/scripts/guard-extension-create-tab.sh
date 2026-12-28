@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Guard: tabs.create opens a tab whatever placement an extension asks for, and
-# with no address, a blank one. Addresses it may not open are still refused.
+# with no address, a blank one, and the tab is in front when it answers unless
+# the extension asks for it behind. Addresses it may not open are still refused.
 #
 #   nix develop .#full --command \
 #     ./platform/core/engine/scripts/guard-extension-create-tab.sh /build/chromium/src
@@ -20,6 +21,9 @@
 #   the worker ran and made every call
 #   each placement opened the address asked for (the claim)
 #   no address opened about:blank (the claim)
+#   the tab is active when tabs.create answers, and not with `active: false`
+#   (the claim; AdGuard asks for the window's focus next, which its active tab
+#   gets, so its settings opened behind)
 #   tabs.update answered with a pin, an opener and autoDiscardable (the claim)
 #   javascript:, chrome-untrusted: and devtools: addresses are refused in
 #   Chrome's words (the control, in the same run: ignoring a placement opens
@@ -160,12 +164,14 @@ RAN=$(saw '"GUARD listening"')
 DONE=$(saw '"GUARD done"')
 PLACED="$(opened index)$(opened opener)$(opened pinned)$(opened split)"
 BLANK=$(saw '"GUARD no-url opened about:blank"')
+FRONT="$(saw '"GUARD new active=true front=true"')\
+$(saw '"GUARD behind active=false front=false"')"
 UPDATED=$(saw '"GUARD update updated"')
 SCRIPT=$(saw '"GUARD javascript refused JavaScript URLs are not allowed')
 UNTRUSTED=$(saw '"GUARD untrusted refused Cannot navigate to a chrome-untrusted:// page')
 DEVTOOLS=$(saw '"GUARD devtools refused Cannot navigate to a devtools:// page')
 
-MEASURED="$RAN $DONE $PLACED $BLANK $UPDATED $SCRIPT$UNTRUSTED$DEVTOOLS"
+MEASURED="$RAN $DONE $PLACED $BLANK $FRONT $UPDATED $SCRIPT$UNTRUSTED$DEVTOOLS"
 echo
 echo "measured: $MEASURED"
 echo "what the worker said:"
@@ -173,12 +179,13 @@ grep -F '"GUARD ' "$ENGINE_LOG" | tail -12 || true
 
 # WHICH END TO BLAME. `platform/core/engine/tests/test-extension-create-tab-guard.sh`
 # runs this block directly. MEASURED is "<ran> <done> <index, opener, pinned,
-# split> <blank> <updated> <javascript, untrusted, devtools refused>".
+# split> <blank> <new in front, asked behind> <updated> <javascript, untrusted, devtools refused>".
 FAILURE=""
 PASSED=""
 case "$MEASURED" in
-"1 1 1111 1 1 111")
-  PASSED="tabs.create opened a tab for every placement and for no address, \
+"1 1 1111 1 11 1 111")
+  PASSED="tabs.create opened a tab for every placement and for no address, in \
+front unless asked behind, \
 tabs.update answered, and the addresses no extension may open were refused"
   ;;
 "0 "*)
@@ -190,9 +197,13 @@ log, whether its manifest was refused"
   FAILURE="the worker never made every call: the page never opened, \
 or a call never answered -- the GUARD lines above say which"
   ;;
-"1 1 1111 1 1 "*)
+"1 1 1111 1 11 1 "*)
   FAILURE="an extension opened an address it may not, or was refused it in \
 other words: PrepareURLForNavigation must check every address"
+  ;;
+"1 1 1111 1 "[01][01]" 1 "*)
+  FAILURE="a new tab was not the active one when tabs.create answered, or was \
+with 'active: false': DomicileWindowController::Activate"
   ;;
 "1 1 "*)
   FAILURE="a call was refused for what the shell decides: \

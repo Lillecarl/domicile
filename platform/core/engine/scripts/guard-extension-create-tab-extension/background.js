@@ -35,6 +35,12 @@
     await create("pinned", { pinned: true, url });
     await create("split", { splitWithTabId: id, url });
     await create("no-url", {});
+    const inFront = async (tab) => {
+      const [active] = await tabs.query({ active: true, currentWindow: true });
+      return `active=${tab.active} front=${active.id === tab.id}`;
+    };
+    say(`behind ${await inFront(await tabs.create({ active: false, url }))}`);
+    say(`new ${await inFront(await tabs.create({ url }))}`);
     await report(
       "update",
       tabs.update(id, {

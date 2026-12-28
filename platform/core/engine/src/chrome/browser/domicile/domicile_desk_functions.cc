@@ -563,6 +563,11 @@ class DeskTabsCreateFunction : public ExtensionFunction {
     if (tab.GetBrowserContext() != window->profile()) {
       return RespondNow(Error(kOpenedInAnotherProfileError));
     }
+    // In front before this answers, as in Chrome, not once the shell focuses
+    // it: AdGuard then asks for the window's focus, which its active tab gets.
+    if (create.active.value_or(create.selected.value_or(true))) {
+      window->Activate(tab);
+    }
     return RespondNow(WithArguments(TabValue(*this, tab)));
   }
 };

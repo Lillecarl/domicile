@@ -203,6 +203,10 @@ class DomicileWindowController final : public extensions::WindowController,
   int IndexOf(content::WebContents& tab) const;
   bool IsActive(content::WebContents& tab) const;
 
+  // Makes `tab`, one of this normal window's, the active tab, as if it had
+  // taken the user's focus. For a new tab the shell is about to show.
+  void Activate(content::WebContents& tab);
+
   // Tab groups, which a popup has none of: Chrome groups only a normal
   // window's tabs.
   //

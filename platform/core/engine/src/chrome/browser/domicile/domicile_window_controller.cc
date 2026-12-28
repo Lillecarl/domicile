@@ -1045,11 +1045,17 @@ void DomicileWindowController::Focused(int tab_id, content::WebContents& tab) {
   if (IsPopup()) {
     desk_->TookFocus(*this);
   } else if (TakesActiveOnFocus(tab.GetLastCommittedURL().scheme())) {
-    const std::optional<int> before = tabs_.Active();
-    tabs_.Focus(tab_id);
-    Desk().TookFocus(*this);
-    ActiveMaybeChanged(before);
+    Activate(tab);
   }
+}
+
+void DomicileWindowController::Activate(content::WebContents& tab) {
+  CHECK(!IsPopup());
+  CHECK(Contains(tab));
+  const std::optional<int> before = tabs_.Active();
+  tabs_.Focus(ExtensionTabUtil::GetTabId(&tab));
+  Desk().TookFocus(*this);
+  ActiveMaybeChanged(before);
 }
 
 void DomicileWindowController::Updated(int tab_id,

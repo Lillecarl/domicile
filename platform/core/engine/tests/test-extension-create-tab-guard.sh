@@ -65,30 +65,34 @@ yes_if() { # a command; prints yes when it succeeds
   "$@" && echo yes || echo no
 }
 
-# MEASURED is "<ran> <done> <index, opener, pinned, split> <blank> <updated>
-# <javascript, untrusted, devtools refused>".
+# MEASURED is "<ran> <done> <index, opener, pinned, split> <blank> <new in
+# front, asked behind> <updated> <javascript, untrusted, devtools refused>".
 echo "the claims and their control"
 expect "every call answered as it should is the pass" "pass" \
-  "$(verdict "1 1 1111 1 1 111")"
+  "$(verdict "1 1 1111 1 11 1 111")"
 for placed in 0111 1011 1101 1110; do
   expect "a refused placement ($placed) blames the desk's function" "yes" \
     "$(says "1 1 $placed 1 1 111" "DeskTabsCreateFunction")"
 done
 expect "a refused call with no address is a failure" "fail" \
-  "$(verdict "1 1 1111 0 1 111")"
+  "$(verdict "1 1 1111 0 11 1 111")"
+for front in 01 10; do
+  expect "a tab in the wrong place ($front) blames Activate" "yes" \
+    "$(says "1 1 1111 1 $front 1 111" "DomicileWindowController::Activate")"
+done
 expect "a refused tabs.update is a failure" "fail" \
-  "$(verdict "1 1 1111 1 0 111")"
+  "$(verdict "1 1 1111 1 11 0 111")"
 for refused in 011 101 110; do
   expect "an address let through ($refused) blames the address check" "yes" \
-    "$(says "1 1 1111 1 1 $refused" "PrepareURLForNavigation")"
+    "$(says "1 1 1111 1 11 1 $refused" "PrepareURLForNavigation")"
 done
 
 echo
 echo "the harness"
 expect "a worker that never ran points at the install" "yes" \
-  "$(says "0 0 0000 0 0 000" "compositor stand-in")"
+  "$(says "0 0 0000 0 11 0 000" "compositor stand-in")"
 expect "a call that never answered is a failure" "fail" \
-  "$(verdict "1 0 1111 1 1 000")"
+  "$(verdict "1 0 1111 1 11 1 000")"
 expect "an empty measurement is a failure" "fail" "$(verdict "")"
 
 echo

@@ -65,7 +65,7 @@ your extensions' and apps' too, and says when two things want the same keys.
 |---|---|
 | Ctrl+L, Alt+D | Type in the address field, its text selected. Escape goes back to the page |
 | Alt+Left / Alt+Right | Back / forward |
-| Ctrl+R | Reload |
+| Ctrl+R, Ctrl+F5 | Reload |
 | Ctrl+F | Find in the page |
 | Ctrl+Shift+A | Find an [open page](LAUNCHER.md#your-open-pages), on any workspace |
 | Ctrl+Plus / Ctrl+Minus / Ctrl+0 | Zoom in / out / reset |

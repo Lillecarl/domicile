@@ -44,6 +44,17 @@ describe("browserCommandFor", () => {
     ).toBe(BrowserCommand.Reload);
   });
 
+  it("reloads on Ctrl+F5", () => {
+    expect(browserCommandFor(press("F5", { code: "F5", ctrlKey: true }))).toBe(
+      BrowserCommand.Reload,
+    );
+    expect(
+      browserCommandFor(
+        press("F5", { code: "F5", ctrlKey: true, shiftKey: true }),
+      ),
+    ).toBeUndefined();
+  });
+
   // Matches the character. On a US layout plus is Shift+equals, and Chrome
   // also accepts unshifted equals.
   it("zooms in on Ctrl and plus, or the key plus is on", () => {

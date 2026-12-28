@@ -14,6 +14,7 @@ import { AppWindow } from "./AppWindow";
 import { CROSSING } from "./placement";
 import { recordedSettles } from "./recorded-settles.fixture";
 import { SlidingScreen } from "./sliding-screen";
+import { UNLIMITED } from "./window";
 
 // Records `windows.focus` calls. Pointer mapping is the engine's, checked by
 // `guard-app-routes-input.sh`.
@@ -65,6 +66,7 @@ const windowProps = {
   frame: FRAME,
   fullscreen: false,
   hasKeyboard: false,
+  maxSize: UNLIMITED,
   motion: "resting",
   onMotionEnded: nothingEnded,
   popups: [],
@@ -289,6 +291,58 @@ describe("AppWindow", () => {
       <AppWindow {...windowProps} cursor="text" focused={false} />,
     );
     expect(portal(container)).toHaveStyle({ cursor: "text" });
+  });
+
+  describe("in a box bigger than its client draws", () => {
+    const small = {
+      ...windowProps,
+      focused: false,
+      maxSize: [300, 197],
+    } as const;
+
+    // The engine would stretch the client's frame over the box.
+    it("keeps the client's size, in the middle", () => {
+      const { container } = render(<AppWindow {...small} />);
+
+      expect(portal(container)).toHaveStyle({
+        marginBlockStart: "301px",
+        marginInlineStart: "449px",
+        maxBlockSize: "197px",
+        maxInlineSize: "300px",
+      });
+      expect(placed()).toStrictEqual([
+        ["term", { height: 198, width: 302, x: 449, y: 333 }],
+      ]);
+    });
+
+    it("draws its popups from the client's corner", () => {
+      const rect = { height: 240, width: 180, x: 12, y: 30 };
+      const { container } = render(
+        <AppWindow
+          {...small}
+          popups={[{ appId: "menu", cursor: "default", frame: 0, rect }]}
+        />,
+      );
+
+      expect(container.querySelector('[app-id="menu"]')).toHaveStyle({
+        insetBlockStart: "331px",
+        insetInlineStart: "461px",
+      });
+    });
+
+    it.each([
+      ["limits one axis", { maxSize: [300, undefined] as const }, "300px", ""],
+      ["is fullscreen", { fullscreen: true }, "", ""],
+      ["fits its limit", { maxSize: [1300, 900] as const }, "", ""],
+    ])("fills the rest when it %s", (_, props, across, down) => {
+      const { container } = render(<AppWindow {...small} {...props} />);
+      const { style } = portal(container) as HTMLElement;
+
+      expect([style.maxInlineSize, style.maxBlockSize]).toStrictEqual([
+        across,
+        down,
+      ]);
+    });
   });
 
   describe("its popups", () => {

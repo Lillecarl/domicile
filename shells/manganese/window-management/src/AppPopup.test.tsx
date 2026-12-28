@@ -9,6 +9,7 @@ describe("AppPopup", () => {
     const { container } = render(
       <AppPopup
         clickThrough={false}
+        corner={{ x: 0, y: 0 }}
         popup={{
           appId: "menu",
           cursor: "pointer",

@@ -13,6 +13,7 @@ import { usePointerConfinement } from "@domicile-desktop/sdk-react/pointer-confi
 import { useContext, useEffect, useRef, useState } from "react";
 import { css, cx } from "../styled-system/css";
 import { AppPopup } from "./AppPopup";
+import { clientBox, placedInBox } from "./client-box";
 import { endsOwnAnimation } from "./own-animation";
 import { CROSSING, popupDepthOf } from "./placement";
 import type { WindowPopup } from "./popup";
@@ -22,6 +23,7 @@ import { SlidingScreen } from "./sliding-screen";
 import { useLowered } from "./useLowered";
 import type { Settler } from "./useSettling";
 import { UPRIGHT, useSettling } from "./useSettling";
+import type { SizeLimit } from "./window";
 import { appWindowId } from "./window";
 import type { WindowMotion } from "./window-motion";
 import { isLeaving, isMoving, isSlidingIn } from "./window-motion";
@@ -120,6 +122,8 @@ type Props = {
    * keyboard; the focus effect uses this to reclaim it.
    */
   hasKeyboard: boolean;
+  /** The largest its client draws, which it keeps in a bigger tile. */
+  maxSize: SizeLimit;
   /**
    * The window's current animation, if any.
    *
@@ -182,6 +186,7 @@ export const AppWindow = ({
   frame,
   fullscreen,
   hasKeyboard,
+  maxSize,
   motion,
   onMotionEnded,
   popups,
@@ -201,6 +206,9 @@ export const AppWindow = ({
   const box = useRef<HTMLDivElement>(null);
   const lowered = useLowered(depth);
   const sliding = useContext(SlidingScreen);
+  // Fullscreen, a client is stretched over the screen, as a game wants.
+  const client =
+    rect === undefined || fullscreen ? rect : clientBox(rect, maxSize, bare);
   // The box the window eases from, while it settles.
   const [settlingFrom, setSettlingFrom] = useState<Rect | undefined>(undefined);
   // Its popups, which ease along with it.
@@ -247,7 +255,7 @@ export const AppWindow = ({
   // Tells the compositor where the window is, so the client draws at the
   // scale of the monitor under it. Keyed on the numbers, since `rect` is a new
   // object on every render.
-  const { x, y, width, height } = rect ?? OFF_SCREEN;
+  const { x, y, width, height } = client ?? OFF_SCREEN;
   useEffect(() => {
     domicile.windows.setBounds(appId, { height, width, x, y });
   }, [appId, domicile, height, width, x, y]);
@@ -257,7 +265,7 @@ export const AppWindow = ({
   usePointerConfinement(
     domicile,
     appId,
-    rect,
+    client,
     hasKeyboard && !behindPanel && !leaving,
   );
 
@@ -402,6 +410,9 @@ export const AppWindow = ({
           style={{
             cursor,
             ...(rect === undefined ? {} : keptAt(settlingFrom, rect)),
+            ...(rect === undefined || client === undefined
+              ? {}
+              : placedInBox(client, rect, bare)),
           }}
           {...{ [UPRIGHT]: "" }}
         />
@@ -412,7 +423,7 @@ export const AppWindow = ({
         window. The layer covers the window, so only the popups on it take the
         pointer.
       */}
-      {rect !== undefined && popups.length > 0 && (
+      {rect !== undefined && client !== undefined && popups.length > 0 && (
         <div
           className={cx(
             movingStyles({ contents: true, motion }),
@@ -431,6 +442,7 @@ export const AppWindow = ({
           {popups.map((popup) => (
             <AppPopup
               clickThrough={clickThrough || leaving}
+              corner={{ x: client.x - rect.x, y: client.y - rect.y }}
               key={popup.appId}
               popup={popup}
             />

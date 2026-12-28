@@ -1,10 +1,13 @@
 /// <reference types="@domicile-desktop/sdk-react/elements" />
 
 import type { WindowPopup } from "./popup";
+import type { Point } from "./settle";
 
 type Props = {
   /** Whether the pointer goes to what is under it, as its window's does. */
   clickThrough: boolean;
+  /** Its window's client's corner in the window's contents box. */
+  corner: Point;
   popup: WindowPopup;
 };
 
@@ -17,6 +20,7 @@ type Props = {
  */
 export const AppPopup = ({
   clickThrough,
+  corner,
   popup: { appId, cursor, frame, rect },
 }: Props) => (
   <app
@@ -28,8 +32,8 @@ export const AppPopup = ({
       blockSize: `${rect.height.toString()}px`,
       cursor,
       inlineSize: `${rect.width.toString()}px`,
-      insetBlockStart: `${rect.y.toString()}px`,
-      insetInlineStart: `${rect.x.toString()}px`,
+      insetBlockStart: `${(corner.y + rect.y).toString()}px`,
+      insetInlineStart: `${(corner.x + rect.x).toString()}px`,
       pointerEvents: clickThrough ? "none" : "auto",
       position: "absolute",
     }}

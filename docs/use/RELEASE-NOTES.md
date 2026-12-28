@@ -365,6 +365,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - `focus` stays among the windows you can see: within a fullscreen group, and with a lone window on each screen.
 - A floating window comes back in view when you move to a smaller screen, and stays floating after its app was fullscreen.
 - A floating window stays in view when you swap its workspace onto a smaller monitor in the overview, instead of ending up past its edge.
+- A window that can't resize, such as a small dialog, keeps its size in the middle of its tile instead of being stretched over it.
 - The pointer no longer jumps as you drag onto a video or preview inside a native app's window.
 - Drag a window by its app's own title bar with a finger.
 - A video that leaves fullscreen in a fullscreen tab group leaves the group fullscreen.

@@ -288,6 +288,9 @@ Such a window:
 The decision is made once, when the window first draws: the compositor
 announces a window only then, so its title, app id and limits are known.
 
+Tiled, a window whose client has a largest size keeps it, in the middle of the
+tile (`clientBox`), as in sway. Fullscreen, it's stretched over the screen.
+
 A browser window opens floating at the size it asked for when an extension's
 `chrome.windows.create` or a page's `window.open()` gave a width or height,
 such as a Slack huddle.

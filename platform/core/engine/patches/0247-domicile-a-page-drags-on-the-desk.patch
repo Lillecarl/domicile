@@ -24,6 +24,9 @@ another monitor of the desk reaches the desk page, as an event there does.
 
 Every platform with a window manager keeps its own handler.
 
+A page's open <select> list has a desktop window of its own, and so a handler.
+`OnClosed` destroys it before the windows it points at.
+
 `DeskDragTest` covers the drag's steps. `test-a-page-drags-on-the-desk.sh`
 reads the series for the wiring.
 
@@ -32,9 +35,9 @@ job builds it on `crux`.
 ---
  ui/views/BUILD.gn                                      |  6 +++++-
  .../desktop_aura/desktop_drag_drop_client_ozone.cc     |  6 ++++--
- .../desktop_aura/desktop_window_tree_host_platform.cc  | 10 ++++++++++
+ .../desktop_aura/desktop_window_tree_host_platform.cc  | 13 +++++++++++++
  .../desktop_aura/desktop_window_tree_host_platform.h   |  6 ++++++
- 4 files changed, 25 insertions(+), 3 deletions(-)
+ 4 files changed, 28 insertions(+), 3 deletions(-)
 
 diff --git a/ui/views/BUILD.gn b/ui/views/BUILD.gn
 index 83cc49f..d453ce8 100644
@@ -98,6 +101,16 @@ index bb7d0fc..c8be680 100644
    std::unique_ptr<DesktopDragDropClientOzone> drag_drop_client =
  #if BUILDFLAG(IS_LINUX)
        std::make_unique<DesktopDragDropClientOzoneLinux>(window(), drag_handler);
+@@ -1200,6 +1210,9 @@ void DesktopWindowTreeHostPlatform::OnClosed() {
+   wm::SetWindowMoveClient(window(), nullptr);
+   SetWmDropHandler(platform_window(), nullptr);
+   desktop_native_widget_aura_->OnHostWillClose();
++  // DOMICILE: it points at both windows, which go before this host does. The
++  // drag-drop client, which points at it, is gone.
++  desk_drag_handler_.reset();
+   SetPlatformWindow(nullptr);
+   desktop_native_widget_aura_->OnHostClosed();
+ }
 diff --git a/ui/views/widget/desktop_aura/desktop_window_tree_host_platform.h b/ui/views/widget/desktop_aura/desktop_window_tree_host_platform.h
 index eab4205..ba887c9 100644
 --- a/ui/views/widget/desktop_aura/desktop_window_tree_host_platform.h
@@ -116,7 +129,7 @@ index eab4205..ba887c9 100644
  
 +  // DOMICILE: runs drags where the platform window cannot. See
 +  // `CreateDragDropClient`. Outlives the drag-drop client, which
-+  // `DesktopNativeWidgetAura` destroys before this host.
++  // `DesktopNativeWidgetAura` destroys in `OnHostWillClose`.
 +  std::unique_ptr<DeskDragHandler> desk_drag_handler_;
 +
    // Used for tab dragging in move loop requests.

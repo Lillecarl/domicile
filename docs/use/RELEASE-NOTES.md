@@ -443,6 +443,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - Agents' broken connections close, instead of piling up as you move between networks.
 - Settings lists an agent only while it's signed in, not after 30 days unused.
 - Agents read forms and editors that a page shows in a frame of its own site.
+- With a private window open, an agent's screenshot, and `domicile screenshot --hide-private`, hide only that window. They also blacked out everything from the screen's top left corner to its address bar.
 
 #### Desktop
 

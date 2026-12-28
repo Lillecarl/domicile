@@ -28,9 +28,9 @@ inline constexpr char kPrivateAttribute[] = "data-domicile-private";
 // box is cut to the boxes its in-flow ancestors clip their overflow to, so a
 // long title cut to its tab covers only the tab; one taken out of flow is
 // not cut, since what clips it is not known here, and covers more rather
-// than less. What is not drawn, under `opacity: 0` or `visibility: hidden`,
-// covers nothing, such as a tooltip mounted unseen at the page's corner
-// before it is placed.
+// than less. What is not drawn, under `opacity: 0`, `visibility: hidden` or
+// `clip-path: inset(50%)`, covers nothing, such as a tooltip mounted unseen at
+// the page's corner before it is placed, or an input kept there for its form.
 inline constexpr char16_t kMarkedPrivateScript[] = uR"JS((() => {
   // How far `style`'s box shadows and outline draw past its border box:
   // [left, top, right, bottom].
@@ -114,6 +114,10 @@ inline constexpr char16_t kMarkedPrivateScript[] = uR"JS((() => {
       return [];
     }
     const style = getComputedStyle(node);
+    // Cuts away its element and all it holds, even out of flow.
+    if (style.clipPath === "inset(50%)") {
+      return [];
+    }
     const own = outOfFlow(style) ? undefined : clip;
     const box = node.getBoundingClientRect();
     const [left, top, right, bottom] = reach(style);

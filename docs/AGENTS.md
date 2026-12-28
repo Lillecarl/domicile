@@ -244,8 +244,8 @@ agent ── MCP (stdio) ── domicile mcp ── domicile agent <name> ──
   private page the shell shows, and what each element of the shell's marked
   `data-domicile-private` draws (through open shadow roots), such as a private
   window's title and tab icon: its box and its descendants', shadows and
-  outlines included, and nothing while it is not drawn, under `opacity: 0` or
-  `visibility: hidden`. A private page's popups, such as a
+  outlines included, and nothing while it is not drawn, under `opacity: 0`,
+  `visibility: hidden` or `clip-path: inset(50%)`. A private page's popups, such as a
   `<select>`'s list, are its own widgets and are blacked out with it. When it can't say, the
   screenshot is refused. Reading the shell as window `shell`,
   `browser_snapshot` puts "(hidden: private window)" in place of each marked

@@ -7,13 +7,14 @@
 #
 # The shell (guard-agent-private-areas.js) places a private <webview> at
 # 100,50 and a normal one at 500,50, both 320x200, and marks boxes
-# `data-domicile-private`: 200x40 at 100,300; 50x20 at 300,400 inside an
-# open shadow root; 40x20 at 600,300 with a dot ringed past its corner, which
-# draws 46x26; text cut to a 50x20 box at 700,300; and two not drawn, under
-# `opacity: 0` at 0,0 and `visibility: hidden` at 800,400. Once both pages
-# have drawn in a 1024x768 window, the guard sends `private_areas` to the
-# engine's command socket, as `domicile screenshot --hide-private` does, and
-# asserts it answers exactly the private page and what the drawn marks draw.
+# `data-domicile-private`: 200x40 at 100,300, holding an input hidden at 0,0
+# with `clip-path: inset(50%)`; 50x20 at 300,400 inside an open shadow root;
+# 40x20 at 600,300 with a dot ringed past its corner, which draws 46x26; text
+# cut to a 50x20 box at 700,300; and two not drawn, under `opacity: 0` at 0,0
+# and `visibility: hidden` at 800,400. Once both pages have drawn in a 1024x768
+# window, the guard sends `private_areas` to the engine's command socket, as
+# `domicile screenshot --hide-private` does, and asserts it answers exactly the
+# private page and what the drawn marks draw.
 # Its controls are in the same run: the normal page, drawn the same way, and
 # the undrawn marks must be left out, so an answer that lists every page or
 # every mark can't pass. See FindShellPrivateAreas.

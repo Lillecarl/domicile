@@ -1,7 +1,8 @@
 // The shell guard-agent-private-areas.sh drives: a private <webview>, a
 // normal one, and marks of what shows a private page: one in an open shadow
 // root, one with a ringed dot hung off its corner, as a tab's icon has, one
-// whose text its parent cuts short, and two not drawn, under `opacity: 0` and
+// whose text its parent cuts short, one holding an input its component library
+// hides at the page's corner, and two not drawn, under `opacity: 0` and
 // `visibility: hidden`. `private_areas` must answer the private page and what
 // each drawn mark draws, and never the normal page or an undrawn mark. The
 // shell logs once each page has drawn.
@@ -35,7 +36,21 @@ const mark = (left, top, width, height) => {
 export const HostShell = (root) => {
   document.body.style.margin = "0";
   const pages = [view(100, true), view(500, false)];
-  root.append(...pages, mark(100, 300, 200, 40));
+  // With a hidden input at the page's corner, as base-ui's: 200x40.
+  const form = mark(100, 300, 200, 40);
+  const input = document.createElement("input");
+  Object.assign(input.style, {
+    blockSize: "1px",
+    border: "0",
+    clipPath: "inset(50%)",
+    inlineSize: "1px",
+    left: "0",
+    padding: "0",
+    position: "fixed",
+    top: "0",
+  });
+  form.append(input);
+  root.append(...pages, form);
   const host = document.createElement("div");
   host.attachShadow({ mode: "open" }).append(mark(300, 400, 50, 20));
   root.append(host);

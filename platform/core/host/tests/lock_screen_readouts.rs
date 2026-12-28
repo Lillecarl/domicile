@@ -910,3 +910,124 @@ mod phone_calls {
         }
     }
 }
+
+mod plugd {
+    use super::*;
+
+    const POWER: &str = "dev.lillecarl.plugd.Power";
+    const PATH: &str = "/dev/lillecarl/plugd/power";
+
+    fn plugd(
+        destination: &str,
+        path: &str,
+        interface: &str,
+        member: &str,
+        body: &str,
+    ) -> SystemRequest {
+        SystemRequest::DbusCall {
+            bus: Bus::System,
+            destination: destination.into(),
+            path: path.into(),
+            interface: interface.into(),
+            member: member.into(),
+            signature: if body == "[]" { "" } else { "s" }.into(),
+            body: body.into(),
+        }
+    }
+
+    fn read() -> SystemRequest {
+        plugd(
+            POWER,
+            PATH,
+            PROPERTIES,
+            "GetAll",
+            r#"["dev.lillecarl.plugd.Power1"]"#,
+        )
+    }
+
+    fn watch() -> SystemRequest {
+        SystemRequest::DbusMatch {
+            bus: Bus::System,
+            sender: Some(POWER.into()),
+            path: None,
+            interface: None,
+            member: None,
+        }
+    }
+
+    #[test]
+    fn the_battery_estimate_and_its_signals_are_a_readout() {
+        for request in [read(), watch()] {
+            assert_eq!(reach(&request), Reach::Readout, "{request:?}");
+        }
+    }
+
+    #[test]
+    fn power_bank_discharge_and_the_card_readers_are_not() {
+        let misses = [
+            (
+                "power bank mode",
+                plugd(
+                    POWER,
+                    PATH,
+                    "dev.lillecarl.plugd.Power1",
+                    "StartPowerBank",
+                    "[]",
+                ),
+            ),
+            (
+                "a discharge",
+                plugd(
+                    POWER,
+                    PATH,
+                    "dev.lillecarl.plugd.Power1",
+                    "StopDischarge",
+                    "[]",
+                ),
+            ),
+            (
+                "the NFC plugin",
+                plugd(
+                    "dev.lillecarl.plugd.Nfc",
+                    "/dev/lillecarl/plugd/nfc",
+                    PROPERTIES,
+                    "GetAll",
+                    r#"["dev.lillecarl.plugd.Nfc1"]"#,
+                ),
+            ),
+            (
+                "another interface",
+                plugd(
+                    POWER,
+                    PATH,
+                    PROPERTIES,
+                    "GetAll",
+                    r#"["dev.lillecarl.plugd.Nfc1"]"#,
+                ),
+            ),
+            (
+                "another object",
+                plugd(
+                    POWER,
+                    "/dev/lillecarl/plugd",
+                    PROPERTIES,
+                    "GetAll",
+                    r#"["dev.lillecarl.plugd.Power1"]"#,
+                ),
+            ),
+        ];
+        for (why, request) in misses {
+            assert_eq!(reach(&request), Reach::Acts, "{why}");
+        }
+        let misses: [Miss<Match>; 3] = [
+            ("any sender", |watch| watch.sender = None),
+            ("the NFC plugin", |watch| {
+                watch.sender = Some("dev.lillecarl.plugd.Nfc".into())
+            }),
+            ("session bus", |watch| watch.bus = Bus::Session),
+        ];
+        for (why, change) in misses {
+            assert_eq!(reach(&matching(watch(), change)), Reach::Acts, "{why}");
+        }
+    }
+}

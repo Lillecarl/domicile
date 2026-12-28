@@ -5,8 +5,9 @@
 //!
 //! [`READOUTS`] lists each call that `@domicile-desktop/system-battery`,
 //! `system-backlight`, `system-audio`, `system-bluetooth` and `system-media`
-//! make, and the ModemManager calls a phone shell's call card makes, field by
-//! field. Anything else is refused while locked. See `docs/LOCK.md`.
+//! make, the ModemManager calls a phone shell's call card makes, and its
+//! reads of plugd's battery estimate, field by field. Anything else is
+//! refused while locked. See `docs/LOCK.md`.
 //!
 //! `platform/core/protocol/wire/lock-screen-readouts.jsonl` records the
 //! calls the libraries send; their tests and this crate's check against it.
@@ -35,6 +36,8 @@ const MODEMS: &str = "/org/freedesktop/ModemManager1/Modem";
 const CALLS: &str = "/org/freedesktop/ModemManager1/Call";
 const VOICE: &str = "org.freedesktop.ModemManager1.Modem.Voice";
 const CALL: &str = "org.freedesktop.ModemManager1.Call";
+const PLUGD_POWER: &str = "dev.lillecarl.plugd.Power";
+const PLUGD_POWER_PATH: &str = "/dev/lillecarl/plugd/power";
 
 /// One word of an argv, or one value of a D-Bus body.
 #[derive(Clone, Copy)]
@@ -334,6 +337,26 @@ const READOUTS: &[Readout] = &[
     Readout::Match {
         bus: Bus::System,
         sender: Some(MODEM_MANAGER),
+        path: None,
+        interface: None,
+        member: None,
+    },
+    // plugd's battery estimate and charger state, which a phone shows in place
+    // of UPower's. Reads one object; changes nothing.
+    Readout::Call {
+        bus: Bus::System,
+        destination: Word::Is(PLUGD_POWER),
+        path: At::Is(PLUGD_POWER_PATH),
+        interface: PROPERTIES,
+        member: "GetAll",
+        signature: "s",
+        body: &[Word::Is("dev.lillecarl.plugd.Power1")],
+    },
+    // Each plugd plugin owns its name on its own connection: this hears the
+    // power plugin only, not the NFC readers.
+    Readout::Match {
+        bus: Bus::System,
+        sender: Some(PLUGD_POWER),
         path: None,
         interface: None,
         member: None,

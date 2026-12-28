@@ -723,8 +723,9 @@ impl Streams {
 
     /// The browser windows the engine lists, for the views each holds. A
     /// cast window's views follow: a view it no longer holds stops being
-    /// captured, and one it now holds starts. Returns when to call
-    /// [`Streams::tick`], if a filled frame waits.
+    /// captured, and one it now holds starts. The cast of a window that closed
+    /// ends: the engine goes on with its capture, on the last frame. Returns
+    /// when to call [`Streams::tick`], if a filled frame waits.
     pub fn browser_windows(
         &mut self,
         windows: &[BrowserWindow],
@@ -739,6 +740,21 @@ impl Streams {
         let Some(capturer) = capturer else {
             return self.next_due();
         };
+        let closed: Vec<StreamId> = self
+            .pages
+            .iter()
+            .filter(|(_, page)| !self.views.contains_key(&page.window))
+            .map(|(&capture, _)| {
+                self.page_cast(capture)
+                    .expect("a page lives as long as its stream")
+            })
+            .collect();
+        for stream in closed {
+            self.send(ToPipewire::End {
+                stream,
+                why: Ended::SourceGone,
+            });
+        }
         let mut changed = Vec::new();
         for (&capture, page) in &mut self.pages {
             let listed = |views: &[PageView]| -> Vec<(String, Rect)> {
@@ -4757,6 +4773,16 @@ mod tests {
                 .collect::<Vec<_>>(),
             [BROWSER_WINDOW + 2]
         );
+    }
+
+    /// The engine does not end the capture of a page that closed.
+    #[test]
+    fn a_browser_window_that_closes_ends_its_cast() {
+        let (mut streams, mut engine, heard, now) = a_filling_browser_window_cast(&[]);
+
+        streams.browser_windows(&[], None, Some(&mut engine), now);
+
+        assert_eq!(told(&heard), [Told::Ended]);
     }
 
     /// A view that closes leaves its window's cast; one whose capture failed

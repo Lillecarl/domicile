@@ -1,5 +1,4 @@
 import type { Result } from "@cprussin/option-result";
-import { useWheelSteps } from "@domicile-desktop/manganese-bar/use-wheel-steps";
 import type { SystemError } from "@domicile-desktop/sdk/system";
 import { AnimatedSpeakerIcon } from "@domicile-desktop/sdk-component-library/AnimatedSpeakerIcon";
 import { Drilldown } from "@domicile-desktop/sdk-component-library/Drilldown";
@@ -18,7 +17,7 @@ import { Level } from "./Level";
 import { Mixer } from "./Mixer";
 import { primary } from "./primary";
 import { Speaker, speakerLabel } from "./Speaker";
-import { stepped } from "./stepped";
+import { useVolumeWheel } from "./useVolumeWheel";
 
 type Props = {
   /** The sound server's state. */
@@ -53,11 +52,7 @@ export const Volume = ({
   const audio = useSharedWatch(watch);
   const present = useSharedWatch(hardware);
   const output = audio?.outputs.find((device) => device.default);
-  const turn = useWheelSteps((direction) => {
-    if (output !== undefined) {
-      ask(server.setVolume(output.id, stepped(output, direction)));
-    }
-  });
+  const turn = useVolumeWheel(watch, server);
 
   if (audio === undefined) {
     return isAbsent(present) ? undefined : (

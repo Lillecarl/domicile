@@ -111,11 +111,11 @@ describe("HintLayer", () => {
     await show();
     fireEvent.keyDown(document.body, { key: "s" });
 
-    expect(done).toEqual(["press 7 9"]);
+    // Only once the key is up: a press gives the page the keyboard, which
+    // would hear that, and the layer would not.
+    expect(done).toEqual([]);
     expect(labels()).toEqual([]);
 
-    // The window gets the keyboard back only once the key is up, or its page
-    // would hear that.
     fireEvent.keyUp(document.body, { key: "s" });
 
     expect(done).toEqual(["press 7 9", "close"]);

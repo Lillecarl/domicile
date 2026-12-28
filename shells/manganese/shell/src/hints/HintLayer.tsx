@@ -63,13 +63,13 @@ export const HintLayer = ({
 }: Props) => {
   const [hints, setHints] = useState<readonly Hint[]>([]);
   const [typed, setTyped] = useState("");
-  // One was picked or Escape pressed. The keyboard goes back once that key is
-  // up, or the window's page would hear it come up.
-  const [ending, setEnding] = useState(false);
+  // One was picked, or Escape pressed, which presses nothing. It is pressed
+  // once that key is up: that gives a page the keyboard, and the key coming up
+  // would go there, so the layer would never end.
+  const [picked, setPicked] = useState<Pick<Target, "press"> | undefined>();
 
   const labeled = useEffectEvent((found: readonly Hint[]) => {
-    // A window picked takes the keyboard before the key is up.
-    if (!ending) {
+    if (picked === undefined) {
       if (found.length === 0) {
         onClose();
       } else {
@@ -77,7 +77,7 @@ export const HintLayer = ({
       }
     }
   });
-  const picked = useEffectEvent(onPickWindow);
+  const pickedWindow = useEffectEvent(onPickWindow);
   const dismissed = useEffectEvent(onClose);
 
   useEffect(() => {
@@ -87,7 +87,7 @@ export const HintLayer = ({
       layout,
       listTargets,
       newWindow,
-      onPickWindow: picked,
+      onPickWindow: pickedWindow,
       pressTarget,
     })
       .then((found) => {
@@ -135,9 +135,9 @@ export const HintLayer = ({
   }, [active]);
 
   const keyed = useEffectEvent((key: string) => {
-    if (!ending) {
+    if (picked === undefined) {
       if (key === "Escape") {
-        setEnding(true);
+        setPicked({ press: () => undefined });
       } else if (key === "Backspace") {
         setTyped(typed.slice(0, -1));
       } else {
@@ -145,8 +145,7 @@ export const HintLayer = ({
         const left = hints.filter(({ label }) => label.startsWith(next));
         const hint = left.find(({ label }) => label === next);
         if (hint !== undefined) {
-          setEnding(true);
-          hint.press();
+          setPicked(hint);
         } else if (left.length > 0) {
           setTyped(next);
         }
@@ -154,7 +153,8 @@ export const HintLayer = ({
     }
   });
   const released = useEffectEvent(() => {
-    if (ending) {
+    if (picked !== undefined) {
+      picked.press();
       onClose();
     }
   });
@@ -198,7 +198,7 @@ export const HintLayer = ({
   // Over every panel: at the end of the document, at a dialog's depth.
   return createPortal(
     <div aria-hidden className={layerStyles}>
-      {!ending &&
+      {picked === undefined &&
         hints
           .filter(({ label }) => label.startsWith(typed))
           .map(({ centered, label, x, y }) => (

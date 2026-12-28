@@ -16,6 +16,7 @@ import { css } from "../styled-system/css";
 import { flex, hstack, vstack } from "../styled-system/patterns";
 import { PageModal } from "./PageModal";
 import type { IdentityRequest } from "./useIdentityRequest";
+import { useUnread } from "./useUnread";
 
 type Props = {
   /** Opens a link the step shows, such as the site's privacy policy. */
@@ -38,7 +39,18 @@ type Props = {
  * sits in the page's top corner without dimming it, and ✕ closes it.
  */
 export const IdentityAsk = ({ onOpenLink, ref, request }: Props) => {
-  const step = stepFor(request, onOpenLink);
+  const isUnread = useUnread(request);
+  const step = stepFor(
+    {
+      ...request,
+      choose: (account) => {
+        if (!isUnread()) {
+          request.choose(account);
+        }
+      },
+    },
+    onOpenLink,
+  );
   return request.button ? (
     <PageModal
       footer={

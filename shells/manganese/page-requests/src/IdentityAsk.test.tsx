@@ -1,9 +1,9 @@
-import { describe, expect, it } from "bun:test";
+import { afterEach, describe, expect, it, setSystemTime } from "bun:test";
 import type {
   WebViewIdentityAccount,
   WebViewIdentityProvider,
 } from "@domicile-desktop/sdk/webview-element";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { css } from "../styled-system/css";
@@ -73,7 +73,62 @@ const ask = (request: IdentityRequest, opened: string[] = []) =>
 const button = (name: string): HTMLElement =>
   screen.getByRole("button", { name });
 
+/** Presses `name` once the step has been up long enough to read. */
+const pressOnceRead = async (name: string): Promise<void> => {
+  setSystemTime(Date.now() + 500);
+  await userEvent.click(button(name));
+};
+
+afterEach(() => {
+  setSystemTime();
+});
+
 describe("IdentityAsk", () => {
+  describe("before it could be read", () => {
+    it.each([true, false])("signs in with nobody, button: %p", (asked) => {
+      const start = Date.now();
+      setSystemTime(start);
+      const answers: string[] = [];
+      ask(requestFor(answers, { button: asked }));
+
+      fireEvent.click(button("Continue as Alex"));
+      setSystemTime(start + 499);
+      fireEvent.click(button("Continue as Alex"));
+      expect(answers).toStrictEqual([]);
+
+      setSystemTime(start + 500);
+      fireEvent.click(button("Continue as Alex"));
+      expect(answers).toStrictEqual(["choose 0"]);
+    });
+
+    it("counts from the accounts, not from the step before them", () => {
+      const start = Date.now();
+      setSystemTime(start);
+      const answers: string[] = [];
+      const { rerender } = ask(
+        requestFor(answers, { accounts: [], step: "loading" }),
+      );
+      setSystemTime(start + 5000);
+      rerender(
+        <IdentityAsk
+          onOpenLink={() => undefined}
+          request={requestFor(answers, { accounts: [ALEX, WORK] })}
+        />,
+      );
+
+      fireEvent.click(screen.getByRole("button", { name: /studio/u }));
+      expect(answers).toStrictEqual([]);
+    });
+
+    it("can be dismissed", () => {
+      setSystemTime(Date.now());
+      const answers: string[] = [];
+      ask(requestFor(answers));
+      fireEvent.click(button("Cancel"));
+      expect(answers).toStrictEqual(["dismiss"]);
+    });
+  });
+
   describe("the accounts", () => {
     it("asks over the page after the site's own button", () => {
       ask(requestFor([]));
@@ -109,7 +164,7 @@ describe("IdentityAsk", () => {
       const answers: string[] = [];
       ask(requestFor(answers));
 
-      await userEvent.click(button("Continue as Alex"));
+      await pressOnceRead("Continue as Alex");
 
       expect(answers).toStrictEqual(["choose 0"]);
     });
@@ -130,7 +185,7 @@ describe("IdentityAsk", () => {
       const answers: string[] = [];
       ask(requestFor(answers, { button: false }));
 
-      await userEvent.click(button("Continue as Alex"));
+      await pressOnceRead("Continue as Alex");
 
       expect(answers).toStrictEqual(["choose 0"]);
     });
@@ -139,7 +194,7 @@ describe("IdentityAsk", () => {
       const answers: string[] = [];
       ask(requestFor(answers, { accounts: [ALEX, WORK] }));
 
-      await userEvent.click(button("Alex Rivera alex@studio.example"));
+      await pressOnceRead("Alex Rivera alex@studio.example");
 
       expect(answers).toStrictEqual(["choose 1"]);
     });

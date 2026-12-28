@@ -3107,7 +3107,7 @@ describe("BrowserWindow", () => {
       await waitFor(() => {
         expect(dialog).toHaveFocus();
       });
-      await userEvent.click(
+      await pressOnceRead(
         within(dialog).getByRole("button", { name: "Continue as Alex" }),
       );
 

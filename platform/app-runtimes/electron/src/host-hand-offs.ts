@@ -132,10 +132,11 @@ const VSCODE_ESM = "_VSCODE_IMPORT_VSCODE_API";
 
 /**
  * Where VS Code's interceptor registers its loader for an ESM `import` of
- * `vscode`, as compiled or minified.
+ * `vscode`, as compiled or minified, whose private names a release build may
+ * mangle.
  */
 const VSCODE_ESM_REGISTER =
-  /(?<mod>[\w$]+)\.register\(\s*[\w$]+\._createDataUri\(\s*[\w$]+\._loaderScript\s*\)\s*,\s*\{\s*parentURL\s*:\s*import\.meta\.url\s*,\s*data\s*:\s*\{\s*port\s*:\s*(?<port>[\w$]+)\s*,?\s*\}\s*,\s*transferList\s*:\s*\[\s*\k<port>\s*,?\s*\]\s*,?\s*\}\s*,?\s*\)/g;
+  /(?<mod>[\w$]+)\.register\(\s*(?<owner>[\w$]+)\.[\w$]+\(\s*\k<owner>\.[\w$]+\s*\)\s*,\s*\{\s*parentURL\s*:\s*import\.meta\.url\s*,\s*data\s*:\s*\{\s*port\s*:\s*(?<port>[\w$]+)\s*,?\s*\}\s*,\s*transferList\s*:\s*\[\s*\k<port>\s*,?\s*\]\s*,?\s*\}\s*,?\s*\)/g;
 
 /**
  * Stands in for the interceptor's `MessageChannel`: its second port registers
@@ -167,9 +168,9 @@ const VSCODE_ESM_CHANNEL = [
  */
 const answeringVscodeAtOnce = (source: string) =>
   [...source.matchAll(VSCODE_ESM_REGISTER)].reduce(
-    (text, [, , port = ""]) =>
+    (text, { groups }) =>
       text.replaceAll(
-        channelTo(port),
+        channelTo(groups?.port ?? ""),
         (_match, ports: string) => `${ports}${VSCODE_ESM_CHANNEL}`,
       ),
     source.replaceAll(VSCODE_ESM_REGISTER, "$<port>.registerWith($<mod>)"),

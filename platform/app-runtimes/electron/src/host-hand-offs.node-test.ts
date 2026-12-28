@@ -318,10 +318,19 @@ export const install = (value) => new EsmVscodeInterceptor().install(value);
  */
 const VSCODE_ESM_MINIFIED = `import*as Wte from"node:module";class Au{static _createDataUri(t){return\`data:text/javascript;base64,\${Buffer.from(t).toString("base64")}\`}static{this._loaderScript="export const resolve=async(s,c,n)=>n(s,c);"}static{this._vscodeImportFnName="_VSCODE_IMPORT_VSCODE_API"}_installInterceptor(v){const api={answer:v};globalThis[Au._vscodeImportFnName]=()=>api;const{port1:n,port2:s$}=new MessageChannel;const o=n;o.onmessage=a=>{const{id:l}=a.data;const A=Au._createDataUri(\`const x=globalThis.\${Au._vscodeImportFnName}();export const answer=x.answer;\`);n.postMessage({id:l,url:A})},Wte.register(Au._createDataUri(Au._loaderScript),{parentURL:import.meta.url,data:{port:s$},transferList:[s$]});return()=>{n.close(),s$.close()}}}export const install=v=>new Au()._installInterceptor(v);`;
 
+/**
+ * The same with its private names mangled, as in VS Code's own release build.
+ * What it answers differs too: Node loads a `data:` module once per source.
+ */
+const VSCODE_ESM_MANGLED = VSCODE_ESM_MINIFIED.replaceAll("_createDataUri", "l")
+  .replaceAll("_loaderScript", "m$")
+  .replace("const x=", "var x=");
+
 it("answers an ESM import of vscode as VS Code's interceptor does, without waiting on its worker", async () => {
   const folder = await mkdtemp(join(tmpdir(), "served-vscode-esm-"));
   await writeFile(join(folder, "unminified.mjs"), VSCODE_ESM_UNMINIFIED);
   await writeFile(join(folder, "minified.mjs"), VSCODE_ESM_MINIFIED);
+  await writeFile(join(folder, "mangled.mjs"), VSCODE_ESM_MANGLED);
   await writeFile(
     join(folder, "mentioned.mjs"),
     `export const name = "_VSCODE_IMPORT_VSCODE_API";`,
@@ -334,7 +343,11 @@ it("answers an ESM import of vscode as VS Code's interceptor does, without waiti
     join(folder, "ext-b.mjs"),
     `import { answer } from "vscode"; export const result = answer;`,
   );
-  await writeFile(join(folder, "ext-c.mjs"), `import "vscode";`);
+  await writeFile(
+    join(folder, "ext-c.mjs"),
+    `import { answer } from "vscode"; export const result = answer;`,
+  );
+  await writeFile(join(folder, "ext-d.mjs"), `import "vscode";`);
   const script = join(folder, "app.mjs");
   await writeFile(
     script,
@@ -348,9 +361,13 @@ it("answers an ESM import of vscode as VS Code's interceptor does, without waiti
     const disposeMinified = installMinified("minified");
     const second = (await import("./ext-b.mjs")).result;
     disposeMinified();
+    const { install: installMangled } = await import("./mangled.mjs");
+    const disposeMangled = installMangled("mangled");
+    const third = (await import("./ext-c.mjs")).result;
+    disposeMangled();
     const mentioned = (await import("./mentioned.mjs")).name;
-    const closed = await import("./ext-c.mjs").catch((error) => error.code);
-    console.log(JSON.stringify({ closed, first, mentioned, second }));`,
+    const closed = await import("./ext-d.mjs").catch((error) => error.code);
+    console.log(JSON.stringify({ closed, first, mentioned, second, third }));`,
   );
   const ran = runAsNode(script);
   await rm(folder, { force: true, recursive: true });
@@ -361,6 +378,7 @@ it("answers an ESM import of vscode as VS Code's interceptor does, without waiti
     first: "unminified",
     mentioned: "_VSCODE_IMPORT_VSCODE_API",
     second: "minified",
+    third: "mangled",
   });
 });
 

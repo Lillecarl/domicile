@@ -466,6 +466,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - A phone sharing its connection over USB shows as connected, instead of "No cable".
 - A Bluetooth device you're pairing appears once in the Bluetooth panel, instead of under both Connected and Nearby.
 - Clearing the last downloads closes the downloads panel smoothly instead of blinking it away.
+- A long file name in the downloads panel keeps its ending, such as `.pdf`, so you can see its type.
 - Playing a song or scrolling a PDF in the launcher's preview, or removing a copy from the clipboard history, leaves you typing in the search box.
 - The lock screen's passphrase field keeps focus, also after you close the lid, switch monitors or click a window as it locks.
 - A locked desktop that crashes comes back locked, and with your own wallpaper once you unlock.

@@ -168,6 +168,25 @@ describe("DownloadsItem", () => {
       ]);
     });
 
+    it("keeps a long name's ending, so its type shows", async () => {
+      item([
+        download({ id: "The quarterly report for the whole of 2026.pdf" }),
+      ]);
+      await open();
+
+      const name = screen.getByText(
+        "The quarterly report for the whole of 2026.pdf",
+      );
+      const drawn = name.nextElementSibling;
+      expect(drawn).toHaveAttribute(
+        "data-stem",
+        "The quarterly report for the whole of 2026",
+      );
+      expect(drawn).toHaveAttribute("data-ending", ".pdf");
+      // The page holds the name once, for whoever looks it up.
+      expect(drawn).toBeEmptyDOMElement();
+    });
+
     it("says where each came from and how it is going", async () => {
       item([INVOICE, PHOTOS, BROKEN]);
       await open("Downloading 1 file, 23%");

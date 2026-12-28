@@ -16,6 +16,7 @@
 
 use std::borrow::Cow;
 use std::io::{BufRead, BufReader, IsTerminal, Write};
+use std::os::fd::AsRawFd;
 use std::os::unix::net::UnixStream;
 use std::os::unix::process::CommandExt as _;
 use std::path::{Path, PathBuf};
@@ -2249,6 +2250,11 @@ fn admitted(name: String, sign_in: Option<String>) -> Result<ExitCode, String> {
 /// until it stops or stdout closes.
 fn subscribed(topics: Vec<WatchTopic>) -> Result<ExitCode, String> {
     let socket = this_desktop().map_err(|why| why.to_string())?;
+    // A desktop where nothing changes gives no line whose write would fail.
+    std::thread::spawn(|| {
+        until_reader_goes(&std::io::stdout());
+        std::process::exit(0);
+    });
     let mut code = ExitCode::SUCCESS;
     let mut stdout = std::io::stdout().lock();
     listen(
@@ -2279,6 +2285,26 @@ fn subscribed(topics: Vec<WatchTopic>) -> Result<ExitCode, String> {
     )
     .map_err(|why| why.to_string())?;
     Ok(code)
+}
+
+/// Waits until nothing can read what is written to `output`: its pipe's or
+/// socket's other end closed, or its terminal hung up. A file always can be.
+fn until_reader_goes(output: &impl AsRawFd) {
+    let mut gone = libc::pollfd {
+        fd: output.as_raw_fd(),
+        // `poll` reports an error or a hangup unasked.
+        events: 0,
+        revents: 0,
+    };
+    // SAFETY: `gone` is one live entry, and `output` holds its fd open.
+    while unsafe { libc::poll(&mut gone, 1, -1) } < 0 {
+        let why = std::io::Error::last_os_error();
+        assert_eq!(
+            why.kind(),
+            std::io::ErrorKind::Interrupted,
+            "polling the output failed: {why}"
+        );
+    }
 }
 
 /// Domicile's own shell, for a login whose config names one that does not

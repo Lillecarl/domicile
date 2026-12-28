@@ -225,6 +225,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - An app's background workers run in more apps, such as those that ship packed in one file.
 - An app hears why one of its pages stopped, such as running out of memory, and `domicile logs` says so too.
 - Bruno creates and saves requests, and other apps that hand what a window sends to a background worker no longer fail.
+- Quitting an Electron app leaves nothing of it running. A small helper stayed behind each time.
 
 #### Browser
 

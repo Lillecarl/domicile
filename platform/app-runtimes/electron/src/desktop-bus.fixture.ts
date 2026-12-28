@@ -127,6 +127,10 @@ class Notifications extends dbusInterface.Interface {
   CloseNotification(_id: number) {
     // Nothing to take down: nothing is drawn.
   }
+
+  NotificationClosed(id: number, reason: number) {
+    return [id, reason];
+  }
 }
 
 Notifications.configureMembers({
@@ -297,15 +301,30 @@ export type StoredSecret = {
 export const startFakeDesktopBus = async (
   appearance: PortalAppearance,
   {
+    address: at,
+    away = false,
     secretService = true,
     systemPolicy = false,
-  }: { secretService?: boolean; systemPolicy?: boolean } = {},
+  }: {
+    /** Where to listen, such as at a closed bus's address, as one restarted. */
+    address?: string;
+    /** Whether settings and notifications aren't there until `arrive`. */
+    away?: boolean;
+    secretService?: boolean;
+    systemPolicy?: boolean;
+  } = {},
 ) => {
   const config = systemPolicy
     ? ["--config-file", await writtenSystemPolicy()]
     : ["--session"];
   const daemon = Bun.spawn(
-    ["dbus-daemon", ...config, "--nofork", "--print-address=1"],
+    [
+      "dbus-daemon",
+      ...config,
+      ...(at === undefined ? [] : [`--address=${at.split(",")[0]}`]),
+      "--nofork",
+      "--print-address=1",
+    ],
     { stderr: "inherit", stdin: "ignore", stdout: "pipe" },
   );
   const reader = daemon.stdout.getReader();
@@ -389,12 +408,19 @@ export const startFakeDesktopBus = async (
     return true;
   });
   const notifications = new Notifications();
-  bus.export("/org/freedesktop/portal/desktop", new Settings(appearance));
-  bus.export("/org/freedesktop/Notifications", notifications);
+  const arrive = () => {
+    bus.export("/org/freedesktop/portal/desktop", new Settings(appearance));
+    bus.export("/org/freedesktop/Notifications", notifications);
+  };
+  if (!away) {
+    arrive();
+  }
   const logind = new LoginManager();
   bus.export("/org/freedesktop/login1", logind);
   return {
     address,
+    /** Puts on the bus what a test started `away`. */
+    arrive,
     /** The file chooser portal: what it was asked, and what it answers. */
     chooser,
     close: async () => {
@@ -402,8 +428,31 @@ export const startFakeDesktopBus = async (
       daemon.kill();
       await daemon.exited;
     },
+    /** Says the user dismissed notification `id`. */
+    closeNotification: (id: number) => {
+      notifications.NotificationClosed(id, 2);
+    },
     /** Whether the keyring is locked or missing, and what its prompt does. */
     keyring,
+    /** Resolves once another connection to the bus ends. */
+    left: async () => {
+      const daemonObject = await bus.getProxyObject(
+        "org.freedesktop.DBus",
+        "/org/freedesktop/DBus",
+      );
+      await new Promise<void>((resolve) => {
+        daemonObject
+          .getInterface("org.freedesktop.DBus")
+          .on(
+            "NameOwnerChanged",
+            (_name: string, _old: string, now: string) => {
+              if (now === "") {
+                resolve();
+              }
+            },
+          );
+      });
+    },
     /** logind's manager, to send its signals. */
     logind,
     /** Each notification the server was sent, in order. */

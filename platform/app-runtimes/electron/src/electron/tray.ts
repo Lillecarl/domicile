@@ -3,7 +3,8 @@
 // does on Linux. Domicile's tray reads both (docs/architecture/SYSTEM-TRAY.md).
 //
 // Each tray has its own bus connection, so `destroy` takes its icon down: the
-// tray forgets an item when the connection that registered it goes.
+// tray forgets an item when the connection that registered it goes. It joins
+// the bus again when the bus restarts.
 
 import { EventEmitter } from "node:events";
 
@@ -15,6 +16,7 @@ import {
   Variant,
 } from "dbus-next";
 
+import { keepOnBus } from "../bus.ts";
 import type { MenuEntry } from "./menu.ts";
 import type { NativeImage } from "./native-image.ts";
 import { nativeImage } from "./native-image.ts";
@@ -416,7 +418,8 @@ export const createTray = <Menu extends WatchedMenu>(
   dependencies: TrayDependencies<Menu>,
 ) => {
   class Tray extends EventEmitter {
-    #bus: MessageBus | undefined;
+    /** Takes it off the bus. `undefined` once destroyed. */
+    #leave: (() => void) | undefined;
     #image: NativeImage;
     /** `#image` as the tray reads it, once it has. */
     #pixmaps: Pixmap[] | undefined;
@@ -425,49 +428,45 @@ export const createTray = <Menu extends WatchedMenu>(
     #menu: Menu | null = null;
     /** The menus a change in shows up from: the context menu and its submenus. */
     #watched = new Set<WatchedMenu>();
-    readonly #item: Item;
-    readonly #dbusMenu: DbusMenu;
+    /**
+     * Its objects on the bus, while it is on one. Each connection has its own:
+     * a signal goes to every bus its object was ever put on, ended or not.
+     */
+    #objects: { readonly item: Item; readonly menu: DbusMenu } | undefined;
     readonly #menuChanged = () => {
       this.#watch();
-      this.#dbusMenu.revision += 1;
-      this.#dbusMenu.LayoutUpdated(this.#dbusMenu.revision, 0);
+      const menu = this.#alive()?.menu;
+      if (menu !== undefined) {
+        menu.revision += 1;
+        menu.LayoutUpdated(menu.revision, 0);
+      }
     };
 
     constructor(image: NativeImage | string, _guid?: string) {
       super();
       this.#image = imageOf(image);
-      this.#item = new Item(() => ({
-        clicked: (kind) => {
-          this.emit(kind, NO_KEYS, NO_BOUNDS, { x: 0, y: 0 });
+      const { joined, stop } = keepOnBus(dependencies.connect, {
+        join: (bus) => {
+          const item = this.#newItem();
+          const menu = this.#newMenu();
+          bus.export(ITEM_PATH, item);
+          bus.export(MENU_PATH, menu);
+          this.#objects = { item, menu };
+          return keepRegistered(bus);
         },
-        hasMenu: this.#menu !== null,
-        name: dependencies.name(),
-        pixmaps: () => {
-          this.#pixmaps ??= pixmapsOf(this.#image);
-          return this.#pixmaps;
+        left: () => {
+          this.#objects = undefined;
         },
-        toolTip: this.#toolTip,
-      }));
-      this.#dbusMenu = new DbusMenu(
-        () => (this.#menu === null ? [] : dependencies.menus.model(this.#menu)),
-        (id) => {
-          if (this.#menu !== null) {
-            dependencies.menus.click(this.#menu, id);
-          }
-        },
-      );
-      const bus = dependencies.connect();
-      this.#bus = bus;
-      bus.export(ITEM_PATH, this.#item);
-      bus.export(MENU_PATH, this.#dbusMenu);
+      });
+      this.#leave = stop;
       // A desktop with no tray is Domicile's bug, not the app's: let it show.
-      void keepRegistered(bus);
+      void joined;
     }
 
     readonly setImage = (image: NativeImage | string) => {
       this.#image = imageOf(image);
       this.#pixmaps = undefined;
-      this.#alive()?.NewIcon();
+      this.#alive()?.item.NewIcon();
     };
 
     /** The image while pressed, on macOS. */
@@ -475,7 +474,7 @@ export const createTray = <Menu extends WatchedMenu>(
 
     readonly setToolTip = (toolTip: string) => {
       this.#toolTip = toolTip;
-      this.#alive()?.NewToolTip();
+      this.#alive()?.item.NewToolTip();
     };
 
     /** Shown beside the icon on macOS; kept for getTitle elsewhere. */
@@ -488,14 +487,11 @@ export const createTray = <Menu extends WatchedMenu>(
     readonly setContextMenu = (menu: Menu | null) => {
       const had = this.#menu !== null;
       this.#menu = menu;
-      this.#watch();
-      if (this.#alive() !== undefined) {
-        if (had !== (menu !== null)) {
-          // The item's Menu property changed: the tray reads it again.
-          this.#item.NewStatus("Active");
-        }
-        this.#menuChanged();
+      if (had !== (menu !== null)) {
+        // The item's Menu property changed: the tray reads it again.
+        this.#alive()?.item.NewStatus("Active");
       }
+      this.#menuChanged();
     };
 
     /** Electron's double-click setting is macOS's and Windows'. */
@@ -514,18 +510,44 @@ export const createTray = <Menu extends WatchedMenu>(
     /** Where the icon is: the shell's, and not told. */
     readonly getBounds = () => ({ ...NO_BOUNDS });
 
-    readonly isDestroyed = () => this.#bus === undefined;
+    readonly isDestroyed = () => this.#leave === undefined;
 
     readonly destroy = () => {
-      this.#bus?.disconnect();
-      this.#bus = undefined;
+      this.#leave?.();
+      this.#leave = undefined;
       this.#menu = null;
       this.#watch();
     };
 
-    /** The item, while the tray is up. */
+    /** Its objects, while the tray is up and on the bus. */
     #alive() {
-      return this.#bus === undefined ? undefined : this.#item;
+      return this.#leave === undefined ? undefined : this.#objects;
+    }
+
+    #newItem() {
+      return new Item(() => ({
+        clicked: (kind) => {
+          this.emit(kind, NO_KEYS, NO_BOUNDS, { x: 0, y: 0 });
+        },
+        hasMenu: this.#menu !== null,
+        name: dependencies.name(),
+        pixmaps: () => {
+          this.#pixmaps ??= pixmapsOf(this.#image);
+          return this.#pixmaps;
+        },
+        toolTip: this.#toolTip,
+      }));
+    }
+
+    #newMenu() {
+      return new DbusMenu(
+        () => (this.#menu === null ? [] : dependencies.menus.model(this.#menu)),
+        (id) => {
+          if (this.#menu !== null) {
+            dependencies.menus.click(this.#menu, id);
+          }
+        },
+      );
     }
 
     /** Listens for changes on the context menu and every submenu in it. */
@@ -546,7 +568,7 @@ export const createTray = <Menu extends WatchedMenu>(
           }
         }
       };
-      if (this.#menu !== null && this.#bus !== undefined) {
+      if (this.#menu !== null && this.#leave !== undefined) {
         visit(this.#menu);
       }
     }

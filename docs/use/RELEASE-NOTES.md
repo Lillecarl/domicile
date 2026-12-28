@@ -198,6 +198,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - An app's open menu shows its new choice when the app switches between options, such as light and dark.
 - An app's menu shows one choice checked, not two, after the app switches between them itself.
 - Clicking a notification from an app that has a window open no longer starts the app a second time.
+- An app's tray icon comes back after the session bus restarts, and the app's notifications and file dialogs work again.
 - An app's tray icon uses its high-resolution picture when it has one.
 - Claude desktop 18.19841.1 and later open again.
 - Extensions run in editors built on an older VS Code, such as Antigravity, instead of never starting, and their pages and previews open.

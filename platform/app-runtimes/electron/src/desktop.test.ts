@@ -6,6 +6,7 @@ import { sessionBus } from "dbus-next";
 import {
   chooseFile,
   chooseFileCommand,
+  connectDesktop,
   messageBoxCommand,
   messageBoxInput,
   ranSync,
@@ -75,6 +76,69 @@ describe("the file chooser", () => {
     });
     expect(await child.exited).toBe(0);
     expect(desktopBus.chooser.asked.at(-1)?.options.current_name).toBe("b.txt");
+  });
+});
+
+describe(connectDesktop, () => {
+  it("hears and reaches the desktop's services after the bus restarts", async () => {
+    const look = { colorScheme: 1, contrast: 0 };
+    const first = await startFakeDesktopBus(look);
+    const { address } = first;
+    const desktop = await connectDesktop(address);
+    const closed: unknown[] = [];
+    desktop.notifications.on("NotificationClosed", (id) => closed.push(id));
+    await first.close();
+
+    const second = await startFakeDesktopBus(look, { address });
+    // Sent while the host may still be joining the bus: it waits for it.
+    const sent = await desktop.notifications.notify({
+      actions: [],
+      appName: "Slack",
+      body: "",
+      hints: {},
+      icon: "",
+      replaces: 0,
+      summary: "Hello",
+      timeout: -1,
+    });
+    second.closeNotification(sent);
+    while (closed.length === 0) {
+      await Bun.sleep(5);
+    }
+
+    expect(second.notifications).toHaveLength(1);
+    expect(closed).toEqual([sent]);
+    expect(
+      await desktop.settings.ReadOne(
+        "org.freedesktop.appearance",
+        "color-scheme",
+      ),
+    ).toMatchObject({ value: 1 });
+    second.chooser.answer = { response: 0, uris: ["file:///tmp/a.png"] };
+    expect(await desktop.choose("OpenFile", "Attach", {})).toEqual({
+      response: 0,
+      uris: ["file:///tmp/a.png"],
+    });
+    await second.close();
+  });
+
+  it("answers a call made before the services are back on the bus", async () => {
+    const look = { colorScheme: 1, contrast: 0 };
+    const first = await startFakeDesktopBus(look);
+    const { address } = first;
+    const desktop = await connectDesktop(address);
+    await first.close();
+
+    const second = await startFakeDesktopBus(look, { address, away: true });
+    const scheme = desktop.settings.ReadOne(
+      "org.freedesktop.appearance",
+      "color-scheme",
+    );
+    await second.left();
+    second.arrive();
+
+    expect(await scheme).toMatchObject({ value: 1 });
+    await second.close();
   });
 });
 

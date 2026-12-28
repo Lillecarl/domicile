@@ -13,7 +13,7 @@ import { text } from "node:stream/consumers";
 import type { MessageBus } from "dbus-next";
 import { Message, MessageType, Variant } from "dbus-next";
 import type { PortalSettings } from "./appearance.ts";
-import { connectBus } from "./bus.ts";
+import { connectBus, keepOnBus } from "./bus.ts";
 import type { Ran, RunOptions } from "./electron/clipboard.ts";
 import type {
   ChooserAnswer,
@@ -101,33 +101,55 @@ type NotificationsProxy = {
   readonly on: NotificationsBus["on"];
 };
 
+/** The desktop's services, as one connection to the session bus reaches them. */
+type Services = {
+  readonly bus: MessageBus;
+  readonly notifications: NotificationsProxy;
+  readonly settings: PortalSettings;
+};
+
 /**
  * The desktop's services on the session bus at `address`: the settings
  * portal and the notification server, and new connections for tray icons.
+ * They are reached again when the bus restarts, and a call waits until then.
  */
 export const connectDesktop = async (address: string) => {
-  const bus = connectBus(address);
-  const [portal, server] = await Promise.all([
-    bus.getProxyObject(
-      "org.freedesktop.portal.Desktop",
-      "/org/freedesktop/portal/desktop",
-    ),
-    bus.getProxyObject(
-      "org.freedesktop.Notifications",
-      "/org/freedesktop/Notifications",
-    ),
-  ]);
-  // dbus-next types a proxy's members loosely; these are the services' own,
-  // typed as the spec says.
-  const settings = portal.getInterface(
-    "org.freedesktop.portal.Settings",
-  ) as unknown as PortalSettings;
-  const notifications = server.getInterface(
-    "org.freedesktop.Notifications",
-  ) as unknown as NotificationsProxy;
+  const listens: ((services: Services) => void)[] = [];
+  const reached: { now?: Services; next: PromiseWithResolvers<Services> } = {
+    next: Promise.withResolvers(),
+  };
+  const { joined } = keepOnBus(() => connectBus(address), {
+    join: async (bus) => {
+      const services = await reachServices(bus);
+      for (const listen of listens) {
+        listen(services);
+      }
+      reached.now = services;
+      reached.next.resolve(services);
+    },
+    left: () => {
+      // Calls already waiting go on waiting for the one `next`.
+      if (reached.now !== undefined) {
+        delete reached.now;
+        reached.next = Promise.withResolvers();
+      }
+    },
+  });
+  await joined;
+  const services = () => reached.next.promise;
+  /** Has `listen` add a listener to the services, and to each reached later. */
+  const keepListening = (listen: (services: Services) => void) => {
+    listens.push(listen);
+    if (reached.now !== undefined) {
+      listen(reached.now);
+    }
+  };
   return {
-    choose: (method: ChooserMethod, title: string, options: ChooserOptions) =>
-      chooseFile(bus, method, title, options),
+    choose: async (
+      method: ChooserMethod,
+      title: string,
+      options: ChooserOptions,
+    ) => chooseFile((await services()).bus, method, title, options),
     chooseSync: (
       method: ChooserMethod,
       title: string,
@@ -136,9 +158,10 @@ export const connectDesktop = async (address: string) => {
     /** A connection of its own, as each tray icon needs. */
     connect: () => connectBus(address),
     notifications: {
-      close: (id) => notifications.CloseNotification(id),
-      notify: (call) =>
-        notifications.Notify(
+      close: async (id) =>
+        (await services()).notifications.CloseNotification(id),
+      notify: async (call) =>
+        (await services()).notifications.Notify(
           call.appName,
           call.replaces,
           call.icon,
@@ -153,14 +176,22 @@ export const connectDesktop = async (address: string) => {
           ),
           call.timeout,
         ),
-      on: notifications.on.bind(notifications),
+      // Each event's own listener, which one signature can't say.
+      on: ((
+        event: "ActionInvoked",
+        listener: (id: number, key: string) => void,
+      ) => {
+        keepListening(({ notifications }) => {
+          notifications.on(event, listener);
+        });
+      }) as NotificationsBus["on"],
     } satisfies NotificationsBus,
     /**
      * Reads every notification this process sent, by Domicile's own
      * `Seen` beside the spec's interface.
      */
     readNotifications: async () => {
-      await bus.call(
+      await (await services()).bus.call(
         new Message({
           destination: "org.freedesktop.Notifications",
           interface: "com.domicile_desktop.Notifications",
@@ -172,7 +203,39 @@ export const connectDesktop = async (address: string) => {
     /** The app's safe storage password, read when the app first needs it. */
     safeStoragePassword: (application: string) =>
       safeStoragePasswordSync(address, application),
-    settings,
+    settings: {
+      on: (event, listener) => {
+        keepListening(({ settings }) => {
+          settings.on(event, listener);
+        });
+      },
+      ReadOne: async (namespace, key) =>
+        (await services()).settings.ReadOne(namespace, key),
+    } satisfies PortalSettings,
+  };
+};
+
+const reachServices = async (bus: MessageBus): Promise<Services> => {
+  const [portal, server] = await Promise.all([
+    bus.getProxyObject(
+      "org.freedesktop.portal.Desktop",
+      "/org/freedesktop/portal/desktop",
+    ),
+    bus.getProxyObject(
+      "org.freedesktop.Notifications",
+      "/org/freedesktop/Notifications",
+    ),
+  ]);
+  // dbus-next types a proxy's members loosely; these are the services' own,
+  // typed as the spec says.
+  return {
+    bus,
+    notifications: server.getInterface(
+      "org.freedesktop.Notifications",
+    ) as unknown as NotificationsProxy,
+    settings: portal.getInterface(
+      "org.freedesktop.portal.Settings",
+    ) as unknown as PortalSettings,
   };
 };
 

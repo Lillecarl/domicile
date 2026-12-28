@@ -106,7 +106,7 @@ describe("Tray", () => {
     await desktopBus.close();
   });
 
-  const setUp = () => {
+  const setUp = (address = desktopBus.address) => {
     const { click, Menu, MenuItem, model } = createMenu({
       appName: () => "Slack",
       focusedWindow: () => null,
@@ -117,7 +117,7 @@ describe("Tray", () => {
       setApplicationMenu: () => undefined,
     });
     const Tray = createTray({
-      connect: () => sessionBus({ busAddress: desktopBus.address }),
+      connect: () => sessionBus({ busAddress: address }),
       menus: { click, model },
       name: () => "Slack",
     });
@@ -307,6 +307,47 @@ describe("Tray", () => {
 
     expect(await again).toEqual(first);
     tray.destroy();
+  });
+
+  it("joins the session bus again once it restarts", async () => {
+    const first = await startFakeDesktopBus({ colorScheme: 0, contrast: 0 });
+    const { address } = first;
+    const { Tray } = setUp(address);
+    const tray = new Tray(RED_BLUE);
+    const gone = new Tray(RED_BLUE);
+    while (first.registered.length < 2) {
+      await Bun.sleep(5);
+    }
+    gone.destroy();
+    await first.close();
+    // Changed while there is no bus, which the tray then reads.
+    await Bun.sleep(20);
+    tray.setToolTip("3 unread");
+
+    const second = await startFakeDesktopBus(
+      { colorScheme: 0, contrast: 0 },
+      { address },
+    );
+    while (second.registered.length === 0) {
+      await Bun.sleep(5);
+    }
+
+    const reader = sessionBus({ busAddress: address });
+    const item = (
+      await reader.getProxyObject(
+        second.registered[0]?.sender ?? "",
+        "/StatusNotifierItem",
+      )
+    ).getInterface("org.freedesktop.DBus.Properties");
+    const toolTip = (await item.Get?.(
+      "org.kde.StatusNotifierItem",
+      "ToolTip",
+    )) as Variant;
+    expect(toolTip.value).toEqual(["", [], "3 unread", ""]);
+    expect(second.registered).toHaveLength(1);
+    reader.disconnect();
+    tray.destroy();
+    await second.close();
   });
 
   it("takes its icon down when destroyed", async () => {

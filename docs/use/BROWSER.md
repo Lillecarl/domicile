@@ -167,13 +167,19 @@ An extension is installed in every profile, with its own data in each, and is
 on only in the profiles you choose. Its ⋯ in the tray's menu turns it on or
 off in the profile of the page you're on, named at the menu's top.
 
+**Add to Chrome** on the [Chrome Web Store](https://chromewebstore.google.com/)
+works too. The desktop asks over the page, with what the extension can do; click
+**Add extension**. It starts off in every profile, so turn it on next: open the
+tray's menu, then **turned off**, and choose **Turn on** from the extension's ⋯.
+Settings turns it on too.
+
 <!-- tab: Settings app -->
 
 Open **Settings**, then **Extensions** to see which profiles each one is on
 in, change what it can reach, open its options, or **Load unpacked folder** to
 add one from a folder; it asks which profiles to turn it on in. **Choose
 profiles** opens **Profiles**, where each profile has a switch for each
-extension. One you add from the Chrome Web Store starts off in every profile.
+extension.
 
 Each of an extension's shortcuts has a field. Type its keys, such as
 `Ctrl+Shift+K`, or clear it for none. If something else has those keys, it says

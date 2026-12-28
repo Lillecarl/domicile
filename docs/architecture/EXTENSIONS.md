@@ -16,8 +16,9 @@ The engine is a `chrome/` build, so the extension system (service workers,
 content scripts, `declarativeNetRequest`, `chrome.storage`) is already compiled
 in. Three things are missing:
 
-- **Install.** The Web Store install button needs a Chrome browser window. A
-  desk has none.
+- **Install.** Chrome asks about an extension, such as one the Web Store's
+  "Add to Chrome" button installs, in a dialog over its browser window. A desk
+  has none.
 - **Action UI.** Chrome draws the icon and popup in its toolbar. The shell owns
   the whole screen, so there is no toolbar.
 - **Tabs.** `chrome.tabs` finds tabs through a browser window's tab strip. A
@@ -63,6 +64,11 @@ Once `ExtensionSystem::ready()`, reconciling:
   `UNINSTALL_REASON_ORPHANED_EXTERNAL_EXTENSION`. The pref
   `domicile.extensions.added` records what it added, and claims a listed,
   installed id it lacks. It leaves other extensions alone.
+
+"Add to Chrome" on the Web Store works in any browser window. The engine sends
+Chrome's install question to the shell, which asks over the page
+(`AskAboutExtension` in `chrome/browser/domicile/domicile_prompts.cc`,
+manganese's `PromptAsk`). The extension starts off in every profile.
 
 Listing an extension is consent. There is no install prompt, and manifest
 permissions are granted as declared (`GrantPermissionsOf`), at install, at

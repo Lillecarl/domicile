@@ -50,7 +50,7 @@ Each browser window has one, with:
   download leaves the list once its file is moved, renamed or deleted.
 
 Right-click a page for its menu: open a link in a new window, copy or save an
-image, search for the selection.
+image, search for the selection, or print the page.
 
 ## Profiles
 
@@ -370,8 +370,9 @@ menus. So:
   passkey prompt of its own.
 - **No Chrome sign-in or sync.** Chrome's settings and profile menu aren't
   here.
-- **No `chrome://` pages and no Print Preview.** Ctrl+Shift+P prints through
-  the desktop's print dialog.
+- **No `chrome://` pages and no Print Preview.** Ctrl+Shift+P, or **Print…** in
+  the page's right-click menu, prints through the desktop's print dialog.
+- **No Save page as.** Links, images, video and audio can be saved.
 - **Manifest V3 extensions only.** uBlock Origin Lite works; uBlock Origin
   does not.
 - **Some extension features are missing,** such as reordering or pinning tabs.

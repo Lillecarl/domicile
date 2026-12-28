@@ -31,6 +31,7 @@ export enum PageMenuCommand {
   ZoomIn = "ZoomIn",
   ZoomOut = "ZoomOut",
   ZoomReset = "ZoomReset",
+  Print = "Print",
   OpenLink = "OpenLink",
   SaveLinkAs = "SaveLinkAs",
   CopyLinkAddress = "CopyLinkAddress",
@@ -183,8 +184,9 @@ export const pageContextOf = (
 
 /**
  * The menu for `context`, in groups a line goes between: what is under the
- * click — a link, an image, a field, a selection — or the page's history and
- * zoom when there is nothing, and picking elements and DevTools last, always.
+ * click — a link, an image, a field, a selection — or the page's history, zoom
+ * and printing when there is nothing, and picking elements and DevTools last,
+ * always.
  */
 export const pageMenuFor = (
   context: PageContext,
@@ -203,7 +205,11 @@ export const pageMenuFor = (
   ];
   return [
     ...(groups.length === 0
-      ? [historyGroup(page), zoomGroup(page.zoom)]
+      ? [
+          historyGroup(page),
+          zoomGroup(page.zoom),
+          [item(PageMenuCommand.Print, "Print…", false, "Ctrl+Shift+P")],
+        ]
       : groups),
     [
       item(
@@ -270,6 +276,7 @@ const OF_A_WINDOW: ReadonlySet<PageMenuCommand> = new Set([
   PageMenuCommand.ZoomIn,
   PageMenuCommand.ZoomOut,
   PageMenuCommand.ZoomReset,
+  PageMenuCommand.Print,
   PageMenuCommand.PickElements,
   PageMenuCommand.HideElement,
 ]);
@@ -339,6 +346,10 @@ export const choosePageCommand = (
     }
     case PageMenuCommand.ZoomReset: {
       window.browse(BrowserCommand.ZoomReset);
+      break;
+    }
+    case PageMenuCommand.Print: {
+      window.browse(BrowserCommand.Print);
       break;
     }
     case PageMenuCommand.HideElement: {

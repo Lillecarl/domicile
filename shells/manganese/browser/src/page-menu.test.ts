@@ -194,6 +194,7 @@ describe("pageMenuFor", () => {
         PageMenuCommand.Reload,
       ],
       [PageMenuCommand.ZoomIn, PageMenuCommand.ZoomOut],
+      [PageMenuCommand.Print],
       [PageMenuCommand.PickElements, PageMenuCommand.Inspect],
     ]);
   });
@@ -499,7 +500,7 @@ describe("choosePageCommand", () => {
     ]);
   });
 
-  it("goes through the history and reloads as the window's buttons do", () => {
+  it("goes through the history, reloads and prints as the window's keys do", () => {
     const browsed: BrowserCommand[] = [];
     const window = {
       browse: (command: BrowserCommand) => {
@@ -511,10 +512,12 @@ describe("choosePageCommand", () => {
     choosePageCommand({ command: PageMenuCommand.Back }, plain(), window);
     choosePageCommand({ command: PageMenuCommand.Forward }, plain(), window);
     choosePageCommand({ command: PageMenuCommand.Reload }, plain(), window);
+    choosePageCommand({ command: PageMenuCommand.Print }, plain(), window);
     expect(browsed).toEqual([
       BrowserCommand.Back,
       BrowserCommand.Forward,
       BrowserCommand.Reload,
+      BrowserCommand.Print,
     ]);
   });
 

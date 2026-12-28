@@ -50,7 +50,8 @@ Why some requests are allowed:
 - Lock screen readouts: the calls `system-battery`, `system-backlight`,
   `system-audio`, `system-bluetooth` and `system-media` make, so a lock screen
   shows the battery, Bluetooth and what plays, sets the brightness and volume,
-  and plays, pauses and skips. See
+  and plays, pauses and skips; and the ModemManager calls a phone shell's call
+  card makes, so it shows a call and answers or ends it. See
   [Lock screen readouts](#lock-screen-readouts).
 - `unwatch`, `close_stdin`, `kill`: they stop what the shell started.
 - `shell_commands`, `window_requests`: they only listen. A page reloaded
@@ -80,6 +81,7 @@ library sends; the libraries' tests and the allowlist's both check it.
 | `system-audio` | `pactl -f json info`, `list` and `subscribe`; `pactl -- set-sink-volume NAME N` and `set-sink-mute NAME 0\|1` |
 | `system-bluetooth` | BlueZ `GetManagedObjects` on `/`: adapters' power, connected devices and their batteries; a match on every BlueZ signal |
 | `system-media` | On the session bus: `ListNames` and a match on `NameOwnerChanged`, to find MPRIS players; a player's `GetAll` of `org.mpris.MediaPlayer2` and `.Player`; its `PlayPause`, `Next` and `Previous`; a match on `/org/mpris/MediaPlayer2` from any sender |
+| A phone shell's call card | ModemManager `GetManagedObjects` on `/org/freedesktop/ModemManager1`; a modem's `Voice.ListCalls`; a call's `GetAll` of `org.freedesktop.ModemManager1.Call`, its `Accept` and `Hangup`; a match on every ModemManager signal |
 
 - System bus calls go to one named service each. Session bus calls go to the
   bus itself or to a name under `org.mpris.MediaPlayer2.`, a well-formed bus
@@ -92,6 +94,11 @@ library sends; the libraries' tests and the allowlist's both check it.
   sender. A player's track and status are what the lock screen shows anyway.
 - Left out of MPRIS: seeking, `OpenUri`, `Raise`, `Quit` and setting the
   volume or a property.
+- A modem or a call is a numbered object: its path is
+  `/org/freedesktop/ModemManager1/Modem/N` or `.../Call/N`, N up to ten
+  digits. A phone's lock screen shows a call's number anyway.
+- Left out of ModemManager: text messages (`Messaging.List` and each message's
+  properties), dialling (`CreateCall`, `Start`), `SendDtmf` and `DeleteCall`.
 - A spawn has no `cwd` or `stdin`, and exactly the library's `env`:
   `LC_ALL=C` for `pactl`.
 - `argv[0]` is looked up on the compositor's `PATH`, like every spawn. The lock

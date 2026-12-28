@@ -1,11 +1,12 @@
 //! The system calls a locked desktop still runs, so a lock screen can show the
-//! battery and Bluetooth, adjust the brightness and volume, and show and
-//! control what plays, and the brightness follows the room.
+//! battery and Bluetooth, adjust the brightness and volume, show and control
+//! what plays, and answer or end a phone call, and the brightness follows the
+//! room.
 //!
 //! [`READOUTS`] lists each call that `@domicile-desktop/system-battery`,
 //! `system-backlight`, `system-audio`, `system-bluetooth` and `system-media`
-//! make, field by field. Anything else is refused while locked. See
-//! `docs/LOCK.md`.
+//! make, and the ModemManager calls a phone shell's call card makes, field by
+//! field. Anything else is refused while locked. See `docs/LOCK.md`.
 //!
 //! `platform/core/protocol/wire/lock-screen-readouts.jsonl` records the
 //! calls the libraries send; their tests and this crate's check against it.
@@ -28,6 +29,12 @@ const MPRIS_PLAYER: &str = "org.mpris.MediaPlayer2.Player";
 const MPRIS_PATH: &str = "/org/mpris/MediaPlayer2";
 /// Every MPRIS player's bus name starts with this.
 const PLAYERS: &str = "org.mpris.MediaPlayer2.";
+const MODEM_MANAGER: &str = "org.freedesktop.ModemManager1";
+const MODEM_MANAGER_PATH: &str = "/org/freedesktop/ModemManager1";
+const MODEMS: &str = "/org/freedesktop/ModemManager1/Modem";
+const CALLS: &str = "/org/freedesktop/ModemManager1/Call";
+const VOICE: &str = "org.freedesktop.ModemManager1.Modem.Voice";
+const CALL: &str = "org.freedesktop.ModemManager1.Call";
 
 /// One word of an argv, or one value of a D-Bus body.
 #[derive(Clone, Copy)]
@@ -43,12 +50,21 @@ enum Word {
     Under(&'static str),
 }
 
+/// An object path.
+#[derive(Clone, Copy)]
+enum At {
+    Is(&'static str),
+    /// This path, then `/` and a number: one of the objects ModemManager
+    /// numbers as it makes them, such as each call.
+    Numbered(&'static str),
+}
+
 /// A call a lock screen's readouts make.
 enum Readout {
     Call {
         bus: Bus,
         destination: Word,
-        path: &'static str,
+        path: At,
         interface: &'static str,
         member: &'static str,
         signature: &'static str,
@@ -81,7 +97,7 @@ const READOUTS: &[Readout] = &[
     Readout::Call {
         bus: Bus::System,
         destination: Word::Is(UPOWER),
-        path: DISPLAY_DEVICE,
+        path: At::Is(DISPLAY_DEVICE),
         interface: PROPERTIES,
         member: "GetAll",
         signature: "s",
@@ -110,7 +126,7 @@ const READOUTS: &[Readout] = &[
     Readout::Call {
         bus: Bus::System,
         destination: Word::Is("org.freedesktop.login1"),
-        path: "/org/freedesktop/login1/session/auto",
+        path: At::Is("/org/freedesktop/login1/session/auto"),
         interface: "org.freedesktop.login1.Session",
         member: "SetBrightness",
         signature: "ssu",
@@ -121,7 +137,7 @@ const READOUTS: &[Readout] = &[
     Readout::Call {
         bus: Bus::System,
         destination: Word::Is(SENSOR_PROXY),
-        path: SENSORS,
+        path: At::Is(SENSORS),
         interface: PROPERTIES,
         member: "GetAll",
         signature: "s",
@@ -130,7 +146,7 @@ const READOUTS: &[Readout] = &[
     Readout::Call {
         bus: Bus::System,
         destination: Word::Is(SENSOR_PROXY),
-        path: SENSORS,
+        path: At::Is(SENSORS),
         interface: SENSOR_PROXY,
         member: "ClaimLight",
         signature: "",
@@ -181,7 +197,7 @@ const READOUTS: &[Readout] = &[
     Readout::Call {
         bus: Bus::System,
         destination: Word::Is(BLUEZ),
-        path: "/",
+        path: At::Is("/"),
         interface: "org.freedesktop.DBus.ObjectManager",
         member: "GetManagedObjects",
         signature: "",
@@ -199,7 +215,7 @@ const READOUTS: &[Readout] = &[
     Readout::Call {
         bus: Bus::Session,
         destination: Word::Is(BUS_DAEMON),
-        path: BUS_PATH,
+        path: At::Is(BUS_PATH),
         interface: BUS_DAEMON,
         member: "ListNames",
         signature: "",
@@ -217,7 +233,7 @@ const READOUTS: &[Readout] = &[
     Readout::Call {
         bus: Bus::Session,
         destination: Word::Under(PLAYERS),
-        path: MPRIS_PATH,
+        path: At::Is(MPRIS_PATH),
         interface: PROPERTIES,
         member: "GetAll",
         signature: "s",
@@ -228,7 +244,7 @@ const READOUTS: &[Readout] = &[
     Readout::Call {
         bus: Bus::Session,
         destination: Word::Under(PLAYERS),
-        path: MPRIS_PATH,
+        path: At::Is(MPRIS_PATH),
         interface: MPRIS_PLAYER,
         member: "PlayPause",
         signature: "",
@@ -237,7 +253,7 @@ const READOUTS: &[Readout] = &[
     Readout::Call {
         bus: Bus::Session,
         destination: Word::Under(PLAYERS),
-        path: MPRIS_PATH,
+        path: At::Is(MPRIS_PATH),
         interface: MPRIS_PLAYER,
         member: "Next",
         signature: "",
@@ -246,7 +262,7 @@ const READOUTS: &[Readout] = &[
     Readout::Call {
         bus: Bus::Session,
         destination: Word::Under(PLAYERS),
-        path: MPRIS_PATH,
+        path: At::Is(MPRIS_PATH),
         interface: MPRIS_PLAYER,
         member: "Previous",
         signature: "",
@@ -259,6 +275,66 @@ const READOUTS: &[Readout] = &[
         bus: Bus::Session,
         sender: None,
         path: Some(MPRIS_PATH),
+        interface: None,
+        member: None,
+    },
+    // ModemManager's modems and their state, to see a call come in. Its text
+    // messages stay refused: reading them needs `Messaging.List` and each
+    // message's properties.
+    Readout::Call {
+        bus: Bus::System,
+        destination: Word::Is(MODEM_MANAGER),
+        path: At::Is(MODEM_MANAGER_PATH),
+        interface: "org.freedesktop.DBus.ObjectManager",
+        member: "GetManagedObjects",
+        signature: "",
+        body: &[],
+    },
+    // A modem's calls, and each call's number and state: what a phone's lock
+    // screen shows of a call anyway.
+    Readout::Call {
+        bus: Bus::System,
+        destination: Word::Is(MODEM_MANAGER),
+        path: At::Numbered(MODEMS),
+        interface: VOICE,
+        member: "ListCalls",
+        signature: "",
+        body: &[],
+    },
+    Readout::Call {
+        bus: Bus::System,
+        destination: Word::Is(MODEM_MANAGER),
+        path: At::Numbered(CALLS),
+        interface: PROPERTIES,
+        member: "GetAll",
+        signature: "s",
+        body: &[Word::Is(CALL)],
+    },
+    // Answer a call, or end it, as a phone's lock screen may. Dialling,
+    // sending tones and deleting a call stay refused.
+    Readout::Call {
+        bus: Bus::System,
+        destination: Word::Is(MODEM_MANAGER),
+        path: At::Numbered(CALLS),
+        interface: CALL,
+        member: "Accept",
+        signature: "",
+        body: &[],
+    },
+    Readout::Call {
+        bus: Bus::System,
+        destination: Word::Is(MODEM_MANAGER),
+        path: At::Numbered(CALLS),
+        interface: CALL,
+        member: "Hangup",
+        signature: "",
+        body: &[],
+    },
+    // ModemManager's signals: a call that comes in, changes state or ends.
+    Readout::Match {
+        bus: Bus::System,
+        sender: Some(MODEM_MANAGER),
+        path: None,
         interface: None,
         member: None,
     },
@@ -293,7 +369,7 @@ fn fits(readout: &Readout, request: &SystemRequest) -> bool {
         ) => {
             on == bus
                 && word_fits(*destination, called)
-                && at == path
+                && path_fits(*path, at)
                 && through == interface
                 && calling == member
                 && typed == signature
@@ -352,6 +428,22 @@ fn word_fits(word: Word, arg: &str) -> bool {
         }
     }
 }
+
+fn path_fits(path: At, at: &str) -> bool {
+    match path {
+        At::Is(is) => at == is,
+        At::Numbered(parent) => at
+            .strip_prefix(parent)
+            .and_then(|rest| rest.strip_prefix('/'))
+            .is_some_and(|number| {
+                (1..=MAX_NUMBER).contains(&number.len())
+                    && number.bytes().all(|byte| byte.is_ascii_digit())
+            }),
+    }
+}
+
+/// The digits of a `u32`, the most ModemManager's object numbers take.
+const MAX_NUMBER: usize = 10;
 
 /// The D-Bus specification's longest bus name.
 const MAX_NAME: usize = 255;

@@ -1,6 +1,6 @@
 //! The system calls a locked desktop still runs, so a lock screen can show the
-//! battery, brightness, volume, Bluetooth and what plays: each call the
-//! libraries record sending, and the near misses that stay refused.
+//! battery, brightness, volume, Bluetooth, what plays and a phone call: each
+//! call the libraries record sending, and the near misses that stay refused.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -694,5 +694,219 @@ mod spawning {
             )),
             Reach::Acts
         );
+    }
+}
+
+mod phone_calls {
+    use super::*;
+
+    const MODEM_MANAGER: &str = "org.freedesktop.ModemManager1";
+    const CALL: &str = "org.freedesktop.ModemManager1.Call";
+    const VOICE: &str = "org.freedesktop.ModemManager1.Modem.Voice";
+
+    fn modem_manager(
+        path: &str,
+        interface: &str,
+        member: &str,
+        signature: &str,
+        body: &str,
+    ) -> SystemRequest {
+        SystemRequest::DbusCall {
+            bus: Bus::System,
+            destination: MODEM_MANAGER.into(),
+            path: path.into(),
+            interface: interface.into(),
+            member: member.into(),
+            signature: signature.into(),
+            body: body.into(),
+        }
+    }
+
+    fn accept(path: &str) -> SystemRequest {
+        modem_manager(path, CALL, "Accept", "", "[]")
+    }
+
+    #[test]
+    fn what_a_call_card_reads_and_does_is_a_readout() {
+        let calls = [
+            modem_manager(
+                "/org/freedesktop/ModemManager1",
+                "org.freedesktop.DBus.ObjectManager",
+                "GetManagedObjects",
+                "",
+                "[]",
+            ),
+            modem_manager(
+                "/org/freedesktop/ModemManager1/Modem/0",
+                VOICE,
+                "ListCalls",
+                "",
+                "[]",
+            ),
+            modem_manager(
+                "/org/freedesktop/ModemManager1/Call/3",
+                PROPERTIES,
+                "GetAll",
+                "s",
+                r#"["org.freedesktop.ModemManager1.Call"]"#,
+            ),
+            accept("/org/freedesktop/ModemManager1/Call/12"),
+            modem_manager(
+                "/org/freedesktop/ModemManager1/Call/12",
+                CALL,
+                "Hangup",
+                "",
+                "[]",
+            ),
+            SystemRequest::DbusMatch {
+                bus: Bus::System,
+                sender: Some(MODEM_MANAGER.into()),
+                path: None,
+                interface: None,
+                member: None,
+            },
+        ];
+        for call in calls {
+            assert_eq!(reach(&call), Reach::Readout, "{call:?}");
+        }
+    }
+
+    #[test]
+    fn text_messages_dialling_and_tones_are_not() {
+        let misses = [
+            (
+                "the texts",
+                modem_manager(
+                    "/org/freedesktop/ModemManager1/Modem/0",
+                    "org.freedesktop.ModemManager1.Modem.Messaging",
+                    "List",
+                    "",
+                    "[]",
+                ),
+            ),
+            (
+                "a text",
+                modem_manager(
+                    "/org/freedesktop/ModemManager1/SMS/4",
+                    PROPERTIES,
+                    "GetAll",
+                    "s",
+                    r#"["org.freedesktop.ModemManager1.Sms"]"#,
+                ),
+            ),
+            (
+                "dialling",
+                modem_manager(
+                    "/org/freedesktop/ModemManager1/Modem/0",
+                    VOICE,
+                    "CreateCall",
+                    "a{sv}",
+                    r#"[{"number":{"signature":"s","value":"112"}}]"#,
+                ),
+            ),
+            (
+                "starting a call",
+                modem_manager(
+                    "/org/freedesktop/ModemManager1/Call/1",
+                    CALL,
+                    "Start",
+                    "",
+                    "[]",
+                ),
+            ),
+            (
+                "tones",
+                modem_manager(
+                    "/org/freedesktop/ModemManager1/Call/1",
+                    CALL,
+                    "SendDtmf",
+                    "s",
+                    r#"["1"]"#,
+                ),
+            ),
+            (
+                "deleting a call",
+                modem_manager(
+                    "/org/freedesktop/ModemManager1/Modem/0",
+                    VOICE,
+                    "DeleteCall",
+                    "o",
+                    r#"["/org/freedesktop/ModemManager1/Call/1"]"#,
+                ),
+            ),
+            (
+                "a modem's other properties through a call's path",
+                modem_manager(
+                    "/org/freedesktop/ModemManager1/Call/1",
+                    PROPERTIES,
+                    "GetAll",
+                    "s",
+                    r#"["org.freedesktop.ModemManager1.Modem"]"#,
+                ),
+            ),
+        ];
+        for (why, request) in misses {
+            assert_eq!(reach(&request), Reach::Acts, "{why}");
+        }
+    }
+
+    #[test]
+    fn a_call_is_one_numbered_object() {
+        let misses: [Miss<Call>; 8] = [
+            ("no number", |call| {
+                call.path = "/org/freedesktop/ModemManager1/Call".into()
+            }),
+            ("an empty number", |call| {
+                call.path = "/org/freedesktop/ModemManager1/Call/".into()
+            }),
+            ("a deeper object", |call| {
+                call.path = "/org/freedesktop/ModemManager1/Call/1/2".into()
+            }),
+            ("a name, not a number", |call| {
+                call.path = "/org/freedesktop/ModemManager1/Call/x".into()
+            }),
+            ("more digits than a u32", |call| {
+                call.path = "/org/freedesktop/ModemManager1/Call/12345678901".into()
+            }),
+            ("a sibling of the calls", |call| {
+                call.path = "/org/freedesktop/ModemManager1/Calls/1".into()
+            }),
+            ("other service", |call| {
+                call.destination = "org.example.Evil".into()
+            }),
+            ("session bus", |call| call.bus = Bus::Session),
+        ];
+        for (why, change) in misses {
+            assert_eq!(
+                reach(&changed(
+                    accept("/org/freedesktop/ModemManager1/Call/1"),
+                    change
+                )),
+                Reach::Acts,
+                "{why}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_match_on_more_than_modem_manager_is_not() {
+        let watch = SystemRequest::DbusMatch {
+            bus: Bus::System,
+            sender: Some(MODEM_MANAGER.into()),
+            path: None,
+            interface: None,
+            member: None,
+        };
+        let misses: [Miss<Match>; 2] = [
+            ("any sender", |watch| watch.sender = None),
+            ("session bus", |watch| watch.bus = Bus::Session),
+        ];
+        for (why, change) in misses {
+            assert_eq!(
+                reach(&matching(watch.clone(), change)),
+                Reach::Acts,
+                "{why}"
+            );
+        }
     }
 }

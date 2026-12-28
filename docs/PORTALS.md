@@ -603,7 +603,7 @@ screen-record`, the Screen Record launcher entry and the SDK's
   paused. The shell answers it `pause`, `resume`, `stop` or `discard`. A pause
   leaves no gap in the file. Discard deletes the file and the call fails
   `Canceled`. A source that goes, such as a closed window, ends the recording
-  and keeps what was recorded.
+  and keeps what was recorded, as does PipeWire stopping.
 - **A failure is told on the desk.** `domicile screen-record` and `domicile
   screenshot` notify the user of one when their stderr is the journal's, as
   it is from the launcher or a binding.

@@ -399,6 +399,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - Sharing a screen on a computer without graphics acceleration no longer slows down the desktop.
 - Paused recordings keep everything after you resume, and the file plays to the end.
 - A recording of a window you close ends with a finished file, also on Ubuntu 24.04.
+- A recording keeps a file that plays to the end when the sound server stops.
 - Closing a browser window you're recording ends the recording, instead of recording its last picture until you press Stop.
 - A screenshot or a recording that can't be saved, such as on a full disk, says so, also when you start it from the launcher.
 - Recording the screen with a microphone starts on Ubuntu 24.04.

@@ -13,6 +13,9 @@ use crate::timeline::Timeline;
 /// How long a pipeline may take to start, or to finish its file.
 const WITHIN: Duration = Duration::from_secs(10);
 
+/// How often a pipeline finishing its file is checked for stopped sources.
+const SOURCES_CHECKED: Duration = Duration::from_millis(100);
+
 /// A recording that is running or paused. Dropping it without
 /// [`Recording::stop`] leaves the file unfinished.
 pub struct Recording {
@@ -176,12 +179,15 @@ impl Recording {
         self.pipeline.send_event(gst::event::Eos::new());
         let deadline = std::time::Instant::now() + WITHIN;
         let ended = loop {
-            match self.next_message(deadline) {
+            self.end_stopped_sources();
+            let now = std::time::Instant::now();
+            match self.next_message(deadline.min(now + SOURCES_CHECKED)) {
                 Some(message) => {
                     if let Some(over) = over(&message) {
                         break over;
                     }
                 }
+                None if now < deadline => {}
                 None => {
                     break Err(Failed::TimedOut {
                         doing: "finish its file",
@@ -191,6 +197,23 @@ impl Recording {
         };
         self.pipeline.set_state(gst::State::Null)?;
         ended
+    }
+
+    /// Ends each source whose thread has stopped. `pipewiresrc` stops without
+    /// an end of stream when PipeWire itself goes.
+    fn end_stopped_sources(&self) {
+        let sources = self
+            .pipeline
+            .downcast_ref::<gst::Bin>()
+            .expect("a pipeline is a bin")
+            .iterate_sources();
+        for source in sources {
+            let source = source.expect("nothing changes the pipeline");
+            let stopped = |pad: &gst::Pad| pad.task_state() != gst::TaskState::Started;
+            if source.src_pads().iter().all(stopped) {
+                end(&source);
+            }
+        }
     }
 
     fn bus(&self) -> gst::Bus {
@@ -408,15 +431,20 @@ fn over(message: &gst::Message) -> Option<Result<(), Failed>> {
         gst::MessageView::Eos(_) => Some(Ok(())),
         gst::MessageView::Error(_) => match source(message) {
             Some(source) => {
-                for pad in source.src_pads() {
-                    // Refused by one that ended already.
-                    pad.push_event(gst::event::Eos::new());
-                }
+                end(source);
                 None
             }
             None => Some(Err(failed(message))),
         },
         _ => None,
+    }
+}
+
+/// Sends on the end of the stream of `source`, which sends nothing more.
+fn end(source: &gst::Element) {
+    for pad in source.src_pads() {
+        // Refused by one that ended already.
+        pad.push_event(gst::event::Eos::new());
     }
 }
 

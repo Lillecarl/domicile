@@ -438,6 +438,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - A full disk no longer empties your config, or makes the desktop forget the agents and apps you allowed.
 - Save to PDF no longer names a file `Bill.pdf.pdf`.
 - Picking another printer in the Print dialog keeps the pages and copies you typed, instead of printing everything.
+- Printing 3 copies from an app prints 3, instead of 9.
 - Choosing a file in a short window, or on a small monitor beside a tall one, no longer hides Open and Cancel.
 - A laptop's cellular modem no longer shows as a wired connection in quick settings.
 - The Wi-Fi panel keeps the password you're typing when the network changes, and joins WPA3-only networks.

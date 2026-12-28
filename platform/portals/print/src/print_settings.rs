@@ -125,7 +125,9 @@ pub struct PageSetup {
 }
 
 /// The settings `options` on `printer` set, to lay over the application's
-/// own so that keys this does not know survive.
+/// own so that keys this does not know survive. One copy, whatever was chosen:
+/// the printer makes the copies, and GTK repeats the pages it hands over by
+/// `n-copies`.
 pub fn settings(printer: &str, options: &PrintOptions) -> Vec<(&'static str, String)> {
     let paper = options.media.as_deref().and_then(Paper::of);
     let pages = if options.pages.is_empty() {
@@ -135,7 +137,7 @@ pub fn settings(printer: &str, options: &PrintOptions) -> Vec<(&'static str, Str
     };
     [
         Some(("printer", printer.to_string())),
-        Some(("n-copies", options.copies.to_string())),
+        Some(("n-copies", "1".to_string())),
         paper
             .as_ref()
             .map(|paper| ("paper-format", paper.name.clone())),
@@ -430,7 +432,7 @@ mod tests {
             settings("office", &a4_landscape()),
             [
                 ("printer", "office".to_string()),
-                ("n-copies", "3".into()),
+                ("n-copies", "1".into()),
                 ("paper-format", "iso_a4".into()),
                 ("paper-width", "210".into()),
                 ("paper-height", "297".into()),
@@ -445,7 +447,7 @@ mod tests {
     }
 
     #[test]
-    fn written_settings_read_back_as_the_same_options() {
+    fn written_settings_read_back_as_the_same_options_for_one_copy() {
         let written: HashMap<String, String> = settings("office", &a4_landscape())
             .into_iter()
             .map(|(key, value)| (key.to_string(), value))
@@ -453,7 +455,13 @@ mod tests {
 
         let preset = Preset::read(&written, &HashMap::new());
         assert_eq!(preset.printer.as_deref(), Some("office"));
-        assert_eq!(preset.applied(&printer()), a4_landscape());
+        assert_eq!(
+            preset.applied(&printer()),
+            PrintOptions {
+                copies: 1,
+                ..a4_landscape()
+            }
+        );
     }
 
     #[test]

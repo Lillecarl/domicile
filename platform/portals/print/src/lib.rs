@@ -707,7 +707,7 @@ mod tests {
         let (response, results) = preparing.join().expect("the call returned");
         assert_eq!(response, 0);
         let settings = dict(&results, "settings");
-        assert_eq!(text(&settings, "n-copies"), "2");
+        assert_eq!(text(&settings, "n-copies"), "1", "CUPS makes the copies");
         assert_eq!(text(&settings, "printer"), "office");
         assert_eq!(text(&settings, "app-own-key"), "kept");
         let page_setup = dict(&results, "page-setup");

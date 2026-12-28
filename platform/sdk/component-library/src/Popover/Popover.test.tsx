@@ -450,6 +450,36 @@ describe(Popover, () => {
           expect(panelRight()).toBeLessThanOrEqual(600);
         });
       });
+
+      it("takes a share of its screen's height, and nearly all of it when tall", async () => {
+        const caps = async (tall: boolean) => {
+          const { unmount } = render(
+            <div data-screen="DP-1">
+              <Popover tall={tall} trigger={<Button>Details</Button>}>
+                Body
+              </Popover>
+            </div>,
+          );
+          const trigger = screen.getByRole("button", { name: "Details" });
+          drawAt(trigger.parentElement as HTMLElement, {
+            height: 800,
+            width: 600,
+            x: 0,
+            y: 0,
+          });
+          await userEvent.click(trigger);
+          const cap = screen
+            .getByRole("dialog")
+            .parentElement?.style.getPropertyValue("--screen-cap");
+          unmount();
+          return cap;
+        };
+
+        expect([await caps(false), await caps(true)]).toStrictEqual([
+          "480px",
+          "720px",
+        ]);
+      });
     });
 
     // Its padding counts, so a pointer on its way to a control holds it too.

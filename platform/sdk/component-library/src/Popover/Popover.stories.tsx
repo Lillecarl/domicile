@@ -17,6 +17,7 @@ const meta = {
       "The connection to this site is encrypted. Nothing else on the network can read what is sent.",
     side: "bottom",
     spansWindows: false,
+    tall: false,
     title: "Connection",
     tone: "card",
     tooltip: undefined,
@@ -53,6 +54,10 @@ const meta = {
     spansWindows: {
       control: "boolean",
       table: { category: "Behavior" },
+    },
+    tall: {
+      control: "boolean",
+      table: { category: "Style" },
     },
     title: {
       control: "text",

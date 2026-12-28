@@ -87,6 +87,8 @@ export const ExtensionAction = ({
         }}
         open={shownPopup !== undefined}
         side="bottom"
+        // The engine keeps a popup within Chrome's 800x600.
+        tall
         trigger={
           <Button
             label={extension.title}

@@ -93,6 +93,11 @@ type Props = ExtendProps<
     side?: Side | undefined;
     /** Let the panel leave its `PopupBoundary`, such as its window, for its screen. */
     spansWindows?: boolean | undefined;
+    /**
+     * Take nearly all of its screen's height, for content that bounds its
+     * own, such as an extension's popup.
+     */
+    tall?: boolean | undefined;
     title?: ReactNode | undefined;
     /**
      * `overPhoto` is a translucent pill with white text, for panels opened
@@ -122,7 +127,7 @@ type Props = ExtendProps<
  * Stays inside its `PopupBoundary`, else on the `<Screen>` region of the
  * trigger that opened it, so it never spans two windows or two monitors. It
  * grows no taller than the room there, nor than {@link SCREEN_SHARE} of a
- * screen, and its body scrolls the rest.
+ * screen, or {@link TALL_SHARE} when `tall`, and its body scrolls the rest.
  * Triggers elsewhere open it through a `handle` from `createHandle()`, as
  * `Popover.Trigger`.
  *
@@ -144,6 +149,7 @@ const PopoverComponent = ({
   quiet = false,
   side = "bottom",
   spansWindows = false,
+  tall = false,
   title,
   tone = "card",
   tooltip,
@@ -217,7 +223,7 @@ const PopoverComponent = ({
           }}
           side={side}
           sideOffset={tone === "overPhoto" ? 6 : 8}
-          style={screenCap(boundary)}
+          style={screenCap(boundary, tall ? TALL_SHARE : SCREEN_SHARE)}
         >
           <BasePopover.Popup
             // Only without a title, whose id base-ui sets here.
@@ -293,19 +299,22 @@ export const Popover = Object.assign(PopoverComponent, {
 /** The most of its screen's height a panel takes. */
 const SCREEN_SHARE = 0.6;
 
+/** The most a `tall` one takes: what a bar at the screen's edge leaves. */
+const TALL_SHARE = 0.9;
+
 /**
- * Caps the panel at {@link SCREEN_SHARE} of `boundary`'s height when it is a
- * `<Screen>` region. A tall panel there would otherwise reach the screen's far
- * edge, and its first measure, before base-ui knows the room, flips it over
- * its trigger.
+ * Caps the panel at `share` of `boundary`'s height when it is a `<Screen>`
+ * region. A tall panel there would otherwise reach the screen's far edge, and
+ * its first measure, before base-ui knows the room, flips it over its trigger.
  */
 const screenCap = (
   boundary: ReturnType<typeof usePopupBoundary>["boundary"],
+  share: number,
 ): CSSProperties | undefined =>
   boundary instanceof Element
     ? ({
         "--screen-cap": `${String(
-          Math.floor(boundary.getBoundingClientRect().height * SCREEN_SHARE),
+          Math.floor(boundary.getBoundingClientRect().height * share),
         )}px`,
       } as CSSProperties)
     : undefined;

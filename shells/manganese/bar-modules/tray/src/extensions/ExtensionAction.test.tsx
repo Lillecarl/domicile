@@ -14,6 +14,7 @@ import {
   WEBVIEW_PERMISSION_REQUEST_EVENT,
 } from "@domicile-desktop/sdk/webview-element";
 import { patchElements } from "@domicile-desktop/test-support/patch-elements";
+import { drawAt } from "@domicile-desktop/test-support/popup-layout";
 import {
   fireEvent,
   render,
@@ -334,6 +335,36 @@ describe("ExtensionAction", () => {
       await popupView();
 
       expect(screen.getByRole("dialog")).toHaveAttribute("data-flush");
+    });
+
+    it("has room for Chrome's 600 pixels on a small laptop's screen", async () => {
+      const action = (opened: ExtensionPopup | undefined) => (
+        <div data-screen="DP-1" data-testid="screen">
+          <ExtensionAction
+            domicile={NO_DOMICILE}
+            extension={blocker}
+            onActivate={() => undefined}
+            onOpen={() => undefined}
+            opened={opened}
+          />
+        </div>
+      );
+      const { rerender } = render(action(undefined));
+      drawAt(screen.getByTestId("screen"), {
+        height: 768,
+        width: 1366,
+        x: 0,
+        y: 0,
+      });
+
+      rerender(action(OPEN));
+      await popupView();
+
+      expect(
+        screen
+          .getByRole("dialog")
+          .parentElement?.style.getPropertyValue("--screen-cap"),
+      ).toBe("691px");
     });
 
     it("sizes the popup's view to its content once the page says what that is", async () => {

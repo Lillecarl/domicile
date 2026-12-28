@@ -4,6 +4,7 @@
 
 import { EventEmitter } from "node:events";
 import type { ElectronRequest } from "../engine-wire-types.ts";
+import { appOwned } from "./app-owned.ts";
 import { portMessageToWire } from "./wire-values.ts";
 
 /** What the host asks the engine for a port shared with a page. */
@@ -320,7 +321,7 @@ export const createPagePorts = (send: (request: PortRequest) => void) => {
       port: string,
       { data, ports }: { data: unknown; ports: readonly string[] },
     ) => {
-      windows.get(window)?.message(port, data, ports);
+      windows.get(window)?.message(port, appOwned(data), ports);
     },
     /** The ports a page sent with a message, each linked to its end there. */
     take: (window: number, names: readonly string[]) => of(window).take(names),

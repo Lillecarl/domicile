@@ -6,6 +6,7 @@ import type { Result } from "@cprussin/option-result";
 import { Err, Ok } from "@cprussin/option-result";
 
 import { apart, throwApart } from "../apart.ts";
+import { appOwned } from "./app-owned.ts";
 import type { MessagePortMain } from "./message-port-main.ts";
 
 /** The page a message came from: its window's `webContents`. */
@@ -44,7 +45,8 @@ export type IpcMainEvent = ReturnType<typeof messageEvent>;
 
 /**
  * The `ipcMain` an Electron app sees, and what the host calls with each
- * page's `send` and `invoke`. `rethrow` throws what a `sendSync` listener
+ * page's `send` and `invoke`, whose arguments the app gets as its own
+ * (app-owned.ts). `rethrow` throws what a `sendSync` listener
  * threw, once the page has its answer.
  */
 export const createIpcMain = (rethrow: typeof throwApart = throwApart) => {
@@ -54,7 +56,7 @@ export const createIpcMain = (rethrow: typeof throwApart = throwApart) => {
       (sender.ipc?.handles(channel) ? sender.ipc : ipcMain).invoked(
         sender,
         channel,
-        args,
+        args.map(appOwned),
       ),
     ipcMain,
     /** A page's `ipcRenderer.postMessage`, with the ports that came with it. */
@@ -64,19 +66,16 @@ export const createIpcMain = (rethrow: typeof throwApart = throwApart) => {
       message: unknown,
       ports: readonly MessagePortMain[],
     ) => {
-      emitHeard(
-        sender.ipc,
-        channel,
-        { ...messageEvent(sender), ports },
-        message,
-      );
-      emitHeard(ipcMain, channel, { ...messageEvent(sender), ports }, message);
+      const owned = appOwned(message);
+      emitHeard(sender.ipc, channel, { ...messageEvent(sender), ports }, owned);
+      emitHeard(ipcMain, channel, { ...messageEvent(sender), ports }, owned);
     },
     receive: (sender: IpcSender, channel: string, args: unknown[]) => {
       const event = messageEvent(sender);
-      sender.emit?.("ipc-message", event, channel, ...args);
-      emitHeard(sender.ipc, channel, event, ...args);
-      emitHeard(ipcMain, channel, event, ...args);
+      const owned = args.map(appOwned);
+      sender.emit?.("ipc-message", event, channel, ...owned);
+      emitHeard(sender.ipc, channel, event, ...owned);
+      emitHeard(ipcMain, channel, event, ...owned);
     },
     /**
      * A page's `sendSync`, answered with the first `returnValue` a listener
@@ -98,11 +97,12 @@ export const createIpcMain = (rethrow: typeof throwApart = throwApart) => {
           )
         : new Promise((resolve) => {
             const event = syncEvent(sender, resolve);
+            const owned = args.map(appOwned);
             apart(
               () => {
-                sender.emit?.("ipc-message-sync", event, channel, ...args);
-                emitHeard(sender.ipc, channel, event, ...args);
-                emitHeard(ipcMain, channel, event, ...args);
+                sender.emit?.("ipc-message-sync", event, channel, ...owned);
+                emitHeard(sender.ipc, channel, event, ...owned);
+                emitHeard(ipcMain, channel, event, ...owned);
               },
               (error) => {
                 resolve(Err(String(error)));

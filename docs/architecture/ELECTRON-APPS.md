@@ -589,6 +589,12 @@ The host carries out the webContents members that act on the page with
   `Set`, `BigInt`, error, `undefined` or number JSON lacks is
   `$domicileValue`, its kind and its parts
   ([`wire-values.ts`](../../platform/app-runtimes/electron/src/electron/wire-values.ts)).
+  The app gets a structured clone of what the host read, made outside the
+  sandbox's compartments, as the app is: plain objects it can post to a worker
+  or clone, where an object of the host's would reach it as a proxy
+  ([`app-owned.ts`](../../platform/app-runtimes/electron/src/electron/app-owned.ts)).
+  A port's messages, `executeJavaScript`'s result and what the debugger says
+  come the same way.
 - **Message ports:** each port the main process holds an end of is a relay.
   The preload's world keeps the page-side end of a pipe and forwards what
   arrives on it over the socket as `port_message`; the host's `port_post`

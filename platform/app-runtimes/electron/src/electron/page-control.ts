@@ -8,6 +8,7 @@ import type { EventEmitter } from "node:events";
 import { z } from "zod";
 import type { ElectronRequest, WebRtcIpPolicy } from "../engine-wire-types.ts";
 import { Priority, say } from "../journal.ts";
+import { appOwned } from "./app-owned.ts";
 import type { NativeImage } from "./native-image.ts";
 import { nativeImage } from "./native-image.ts";
 
@@ -275,19 +276,21 @@ export const createPageControl = (page: PageCaller) => {
       }
     },
 
-    executeJavaScriptInIsolatedWorld: (
+    executeJavaScriptInIsolatedWorld: async (
       worldId: number,
       scripts: readonly { code: string; url?: string }[],
       userGesture = false,
     ) =>
-      page.callAfterLoad({
-        method: "execute_in_isolated_world",
-        scripts: scripts.map(({ code, url }) =>
-          url === undefined ? { code } : { code, url },
-        ),
-        user_gesture: userGesture,
-        world: worldId,
-      }),
+      appOwned(
+        await page.callAfterLoad({
+          method: "execute_in_isolated_world",
+          scripts: scripts.map(({ code, url }) =>
+            url === undefined ? { code } : { code, url },
+          ),
+          user_gesture: userGesture,
+          world: worldId,
+        }),
+      ),
     forcefullyCrashRenderer: () => {
       fireAndLog(
         page.call({ method: "crash_renderer" }),

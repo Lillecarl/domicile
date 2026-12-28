@@ -181,6 +181,69 @@ app.whenReady().then(async () => {
 });
 `;
 
+// Bruno's way: hands what a page sent it to a worker, which clones it.
+const CLONES_JS = `
+const { app, BrowserWindow, ipcMain, MessageChannelMain, utilityProcess } = require("electron");
+const { inspect } = require("node:util");
+const { deserialize, serialize } = require("node:v8");
+const shown = (value) => inspect(value, { breakLength: Infinity, compact: 9, depth: 9, showProxy: true });
+const cloned = (value) => {
+  try {
+    structuredClone(value);
+    return shown(deserialize(serialize(value)));
+  } catch (error) {
+    return String(error);
+  }
+};
+const heard = {};
+/** Notes \`value\` as it came, and as a clone of it is. */
+const hear = (name, value) => {
+  heard[name] = [...new Set([shown(value), cloned(value)])];
+};
+const next = (emitter, name) => new Promise((resolve) => emitter.once(name, (...args) => resolve(args)));
+app.whenReady().then(async () => {
+  const window = new BrowserWindow();
+  const contents = window.webContents;
+  const posted = next(ipcMain, "post");
+  const spoken = next(contents.ipc, "say");
+  const said = next(contents, "ipc-message");
+  const asked = new Promise((resolve) => ipcMain.handle("ask", (_event, arg) => { resolve(arg); }));
+  const waited = new Promise((resolve) => ipcMain.on("wait", (event, arg) => { event.returnValue = 1; resolve(arg); }));
+  window.loadURL("https://page.test/").catch(() => undefined);
+  hear("ipcMain.handle", await asked);
+  hear("ipcMain.on for sendSync", await waited);
+  hear("webContents.ipc", (await spoken)[1]);
+  hear("webContents ipc-message", (await said)[2]);
+  const [{ ports: [port] }, message] = await posted;
+  hear("ipcMain.on for postMessage", message);
+  const carried = next(port, "message");
+  port.start();
+  hear("a page's port", (await carried)[0].data);
+
+  hear("executeJavaScript", await contents.executeJavaScript("1"));
+  hear("executeJavaScriptInIsolatedWorld", await contents.executeJavaScriptInIsolatedWorld(1, [{ code: "1" }]));
+  contents.debugger.attach();
+  const told = next(contents.debugger, "message");
+  hear("debugger.sendCommand", await contents.debugger.sendCommand("Runtime.evaluate"));
+  hear("the debugger's message", (await told)[2]);
+
+  const child = utilityProcess.fork(require("node:path").join(__dirname, "echo.js"));
+  const { port1, port2 } = new MessageChannelMain();
+  const echoed = next(child, "message");
+  const piped = next(port1, "message");
+  port1.start();
+  child.postMessage(message.inner, [port2]);
+  hear("a utility process", (await echoed)[0]);
+  hear("a utility process's port", (await piped)[0].data);
+  child.kill();
+  console.log(JSON.stringify(heard));
+  app.quit();
+}).catch((error) => {
+  console.error(error);
+  app.exit(1);
+});
+`;
+
 const run = async (
   resources: string,
   home: string,
@@ -535,6 +598,110 @@ child.postMessage({}, [port2]);
 
     expect({ code, stderr }).toEqual({ code: 0, stderr: "" });
     expect(JSON.parse(stdout)).toEqual([1, 2, 3]);
+  });
+
+  it("gives the app what a page sends as the app's own data, which it can clone", async () => {
+    const home = await mkdtemp(join(tmpdir(), "electron-host-main-"));
+    const resources = join(home, "install/resources");
+    await writeAsar(join(resources, "app.asar"), {
+      "echo.js": {
+        content: `
+process.parentPort.on("message", ({ data, ports: [port] }) => {
+  process.parentPort.postMessage(structuredClone(data));
+  port.postMessage(data);
+});
+`,
+      },
+      "main.js": { content: CLONES_JS },
+      "package.json": {
+        content: `{"main":"main.js","name":"clones","version":"1.0.0"}`,
+      },
+    });
+    const bytes = { $domicileBytes: "AQI=" };
+    const sent = {
+      at: { $domicileValue: ["date", 5] },
+      bytes,
+      inner: { list: [1, { c: 3 }] },
+      map: {
+        $domicileValue: [
+          "map",
+          [
+            [bytes, 1],
+            ["set", { $domicileValue: ["set", [[bytes], 2]] }],
+          ],
+        ],
+      },
+    };
+    const result = { inner: { list: [1, { c: 3 }] } };
+    const window = 1;
+    const args = [sent];
+    engine = await startFakeEngine((request) => {
+      const { call, method } = request as { call?: number; method?: string };
+      if (request.type === "open_window") {
+        return [
+          { type: "window_opened", window },
+          { type: "window_loaded", window },
+          { args, channel: "say", type: "ipc_message", window },
+          { args, channel: "ask", invoke: 1, type: "ipc_invoke", window },
+          { args, channel: "wait", invoke: 2, type: "ipc_send_sync", window },
+          {
+            channel: "post",
+            message: sent,
+            ports: ["r1"],
+            type: "ipc_post",
+            window,
+          },
+          { data: sent, port: "r1", type: "port_message", window },
+        ];
+      } else if (request.type === "execute_javascript") {
+        return [{ call, result, type: "javascript_result", window }];
+      } else if (
+        request.type === "page_call" &&
+        (method === "devtools" ||
+          method === "debugger_attach" ||
+          method === "execute_in_isolated_world")
+      ) {
+        return [
+          { call, result, type: "page_result", window },
+          ...(method === "devtools"
+            ? [
+                {
+                  debugger: true,
+                  method: "Runtime.consoleAPICalled",
+                  params: result,
+                  type: "devtools_event",
+                  window,
+                },
+              ]
+            : []),
+        ];
+      } else {
+        return answerAsDefault(request);
+      }
+    });
+    desktopBus = await startFakeDesktopBus({ colorScheme: 1, contrast: 0 });
+
+    const { code, stderr, stdout } = await run(resources, home, [], engine);
+
+    expect({ code, stderr }).toEqual({ code: 0, stderr: "" });
+    // Each clone is as the value itself, and neither is a proxy.
+    const inner = "{ list: [ 1, { c: 3 } ] }";
+    const plain = `{ inner: ${inner} }`;
+    const whole = `{ at: 1970-01-01T00:00:00.005Z, bytes: <Buffer 01 02>, inner: ${inner}, map: Map(2) { <Buffer 01 02> => 1, 'set' => Set(2) { [ <Buffer 01 02> ], 2 } } }`;
+    expect(JSON.parse(stdout)).toEqual({
+      "a page's port": [whole],
+      "a utility process": [inner],
+      "a utility process's port": [inner],
+      "debugger.sendCommand": [plain],
+      executeJavaScript: [plain],
+      executeJavaScriptInIsolatedWorld: [plain],
+      "ipcMain.handle": [whole],
+      "ipcMain.on for postMessage": [whole],
+      "ipcMain.on for sendSync": [whole],
+      "the debugger's message": [plain],
+      "webContents ipc-message": [whole],
+      "webContents.ipc": [whole],
+    });
   });
 
   it("runs on when the app's ready listener throws, as Electron does", async () => {

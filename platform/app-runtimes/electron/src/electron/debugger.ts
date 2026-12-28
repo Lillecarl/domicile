@@ -5,6 +5,7 @@
 
 import { EventEmitter } from "node:events";
 import { Priority, say } from "../journal.ts";
+import { appOwned } from "./app-owned.ts";
 import type { PageCaller } from "./page-control.ts";
 
 /** The protocol versions Chromium's DevTools speaks. */
@@ -72,15 +73,17 @@ export class Debugger extends EventEmitter {
       throw new Error("No target available");
     } else {
       await attaching;
-      return this.call({
-        debugger: true,
-        devtools_method: method,
-        method: "devtools",
-        params: commandParams,
-        ...(sessionId === undefined || sessionId === ""
-          ? {}
-          : { session_id: sessionId }),
-      });
+      return appOwned(
+        await this.call({
+          debugger: true,
+          devtools_method: method,
+          method: "devtools",
+          params: commandParams,
+          ...(sessionId === undefined || sessionId === ""
+            ? {}
+            : { session_id: sessionId }),
+        }),
+      );
     }
   };
 
@@ -91,7 +94,7 @@ export class Debugger extends EventEmitter {
     sessionId: string | undefined,
   ) => {
     if (this.#attaching !== undefined) {
-      this.emit("message", {}, method, params, sessionId ?? "");
+      this.emit("message", {}, method, appOwned(params), sessionId ?? "");
     }
   };
 

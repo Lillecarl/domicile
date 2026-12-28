@@ -23,6 +23,7 @@ import type {
 } from "../engine.ts";
 import { Priority, say } from "../journal.ts";
 import type { ElectronApp } from "./app.ts";
+import { appOwned } from "./app-owned.ts";
 import type { ContextMenuAsked } from "./context-menu.ts";
 import { contextMenuParams } from "./context-menu.ts";
 import { Debugger } from "./debugger.ts";
@@ -1380,7 +1381,7 @@ export const createBrowserWindow = <Menu extends EventEmitter>(
     readonly runJavaScript = async (code: string, userGesture: boolean) => {
       await this.#loaded();
       const call = nextCall++;
-      return new Promise<unknown>((resolve, reject) => {
+      const result = await new Promise<unknown>((resolve, reject) => {
         this.#running.set(call, { reject, resolve });
         toEngine({
           call,
@@ -1390,6 +1391,7 @@ export const createBrowserWindow = <Menu extends EventEmitter>(
           ...(userGesture ? { user_gesture: true } : {}),
         });
       });
+      return appOwned(result);
     };
 
     /** Waits out any load under way, as Electron's executeJavaScript does. */

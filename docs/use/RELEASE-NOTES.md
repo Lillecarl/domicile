@@ -224,6 +224,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - Apps that show a site from the web and talk to a server on your computer, such as Stremio Enhanced, reach it.
 - An app's background workers run in more apps, such as those that ship packed in one file.
 - An app hears why one of its pages stopped, such as running out of memory, and `domicile logs` says so too.
+- Bruno creates and saves requests, and other apps that hand what a window sends to a background worker no longer fail.
 
 #### Browser
 

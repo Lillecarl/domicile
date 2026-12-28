@@ -127,7 +127,11 @@ export const SETTINGS: readonly Setting[] = [
     words: "turn off sleep idle dark",
   },
   { page: PageId.Power, title: "Lock after", words: "idle password" },
-  { page: PageId.Power, title: "PAM service", words: "password sign in" },
+  {
+    page: PageId.Power,
+    title: "Password check",
+    words: "pam service sign in lock",
+  },
   {
     page: PageId.Advanced,
     title: "Setup",

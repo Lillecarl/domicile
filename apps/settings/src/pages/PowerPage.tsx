@@ -57,15 +57,15 @@ export const PowerPage = ({
         <SettingRow
           hint={
             temporary
-              ? "What checks your password, a file in /etc/pam.d. Empty uses domicile. It changes only in your config, so nothing here can loosen the lock."
-              : "What checks your password, a file in /etc/pam.d. Empty uses domicile. Applies as you save it, and never unlocks a locked desktop."
+              ? "Which of the system's sign-in rules check your password. Leave empty unless you set up your own. You can change this only in your config file."
+              : "Which of the system's sign-in rules check your password. Leave empty unless you set up your own."
           }
           path={["lock", "pam_service"]}
-          title="PAM service"
+          title="Password check"
         >
           <TextSetting
             disabled={disabled || temporary}
-            label="PAM service"
+            label="Password check"
             onCommit={(text) => {
               const service = text.trim();
               set(

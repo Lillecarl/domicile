@@ -61,5 +61,6 @@ it locked:
 If you started Domicile by typing `domicile` on a console and it stops while
 locked, it asks for your password there before it gives the console back.
 
-To check passwords with another service, set it in Settings' **Power &
-lock** (**PAM service**) or in the config as `lock.pam_service`.
+To check passwords with another PAM service, a file in `/etc/pam.d`, name it in
+Settings' **Power & lock** (**Password check**) or in the config as
+`lock.pam_service`.

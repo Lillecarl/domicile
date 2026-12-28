@@ -585,6 +585,14 @@ describe(App, () => {
       ).toBeVisible();
     });
 
+    it("finds the password check by its technical name", async () => {
+      const { user } = await search("pam service");
+      await user.click(screen.getByRole("button", { name: /Password check/u }));
+      expect(
+        await screen.findByRole("textbox", { name: "Password check" }),
+      ).toBeVisible();
+    });
+
     it("finds an option the shell declares", async () => {
       const { user } = await search("seconds", {
         options: defineOptions({
@@ -1465,10 +1473,10 @@ describe(App, () => {
       });
     });
 
-    it("unlocks through another PAM service, without the spaces around it", async () => {
+    it("checks the password with another service, without the spaces around it", async () => {
       const { host, user } = await renderApp("Power & lock");
       await user.type(
-        screen.getByRole("textbox", { name: "PAM service" }),
+        screen.getByRole("textbox", { name: "Password check" }),
         " login ",
       );
       await user.tab();
@@ -1481,7 +1489,7 @@ describe(App, () => {
       const { host, user } = await renderApp("Power & lock", {
         config: { lock: { pam_service: "login" } },
       });
-      await user.clear(screen.getByRole("textbox", { name: "PAM service" }));
+      await user.clear(screen.getByRole("textbox", { name: "Password check" }));
       await user.tab();
       await waitFor(() => {
         expect(written(host.writes)).toEqual({});

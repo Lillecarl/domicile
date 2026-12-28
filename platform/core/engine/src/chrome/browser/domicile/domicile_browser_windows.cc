@@ -339,14 +339,19 @@ class DeskWindows final : public base::SupportsUserData::Data,
 
   // Returns `profile`'s windows, creating them on first use.
   static DeskWindows& For(Profile* profile) {
-    if (auto* windows = static_cast<DeskWindows*>(
-            profile->GetUserData(kWindowsUserDataKey))) {
+    if (DeskWindows* windows = Existing(profile)) {
       return *windows;
     }
     auto made = std::make_unique<DeskWindows>(profile);
     DeskWindows& windows = *made;
     profile->SetUserData(kWindowsUserDataKey, std::move(made));
     return windows;
+  }
+
+  // `profile`'s windows, or null when it never had any. Safe while `profile`
+  // is being destroyed, when For would watch it for an end already told.
+  static DeskWindows* Existing(Profile* profile) {
+    return static_cast<DeskWindows*>(profile->GetUserData(kWindowsUserDataKey));
   }
 
   explicit DeskWindows(Profile* profile) : profile_(profile) {
@@ -462,7 +467,10 @@ class DeskWindows final : public base::SupportsUserData::Data,
       }
       return Open(url, context.IsOffTheRecord(), profile, partition);
     }
-    const std::optional<WebApp> app = AppAt(context, url, profile);
+    // No app window is private, and a private worker's address must not open
+    // outside private browsing.
+    const std::optional<WebApp> app =
+        context.IsOffTheRecord() ? std::nullopt : AppAt(context, url, profile);
     if (!app.has_value()) {
       return Open(url, context.IsOffTheRecord(), profile, partition);
     }
@@ -853,12 +861,15 @@ class DeskWindows final : public base::SupportsUserData::Data,
     Changed();
   }
 
-  // DeskOpener's MakeSignIn, and ShowSignIn once its page has something to
-  // show.
+  // DeskOpener's MakeSignIn, null with no shell, and ShowSignIn once its page
+  // has something to show.
   std::unique_ptr<content::WebContents> MakeSignIn(
       content::BrowserContext& context) {
     content::WebContents* shell = ShellContentsIn(profile_);
-    CHECK(shell);
+    if (shell == nullptr) {
+      LOG(WARNING) << "domicile: no shell to show an extension's sign-in.";
+      return nullptr;
+    }
     return WebViewGuest::MakeOpenedWindow(
         *shell, base::NumberToString(next_id_++),
         content::WebContents::CreateParams(&context),
@@ -2457,12 +2468,7 @@ class Opener final : public DeskOpener {
  public:
   std::unique_ptr<content::WebContents> MakeSignIn(
       content::BrowserContext& context) override {
-    content::WebContents* shell = ShellContentsIn(nullptr);
-    if (shell == nullptr) {
-      LOG(WARNING) << "domicile: no shell to show an extension's sign-in.";
-      return nullptr;
-    }
-    return WindowsOf(context).MakeSignIn(context);
+    return DeskWindows::For(&HomeOf(context)).MakeSignIn(context);
   }
 
   void ShowSignIn(std::unique_ptr<content::WebContents> page,
@@ -2470,23 +2476,30 @@ class Opener final : public DeskOpener {
                   const gfx::Size& size) override {
     // A sign-in page's usual popup size.
     constexpr gfx::Size kSignInSize(500, 700);
-    DeskWindows& windows = WindowsOf(*page->GetBrowserContext());
+    DeskWindows& windows =
+        DeskWindows::For(&HomeOf(*page->GetBrowserContext()));
     windows.ShowSignIn(std::move(page), url,
                        size.IsEmpty() ? kSignInSize : size);
   }
 
   void CloseSignIn(content::WebContents& page) override {
-    DeskWindows& windows = WindowsOf(*page.GetBrowserContext());
-    const std::string id = windows.IdOf(page);
+    // Runs as the page's profile is destroyed too, after the home profile when
+    // the engine exits.
+    DeskWindows* windows =
+        DeskWindows::Existing(&HomeOf(*page.GetBrowserContext()));
+    if (windows == nullptr) {
+      return;
+    }
+    const std::string id = windows->IdOf(page);
     if (!id.empty()) {
-      windows.Close(id);
+      windows->Close(id);
     }
   }
 
  private:
-  // The home profile's, as Host's Windows.
-  static DeskWindows& WindowsOf(content::BrowserContext& context) {
-    return DeskWindows::For(&BrowserProfileRegistry::Get().HomeOf(context));
+  // Whose windows a page in `context` is among, as for Host's Windows.
+  static Profile& HomeOf(content::BrowserContext& context) {
+    return BrowserProfileRegistry::Get().HomeOf(context);
   }
 };
 

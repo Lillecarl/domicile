@@ -328,6 +328,8 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - Extensions that follow which window you are in, such as time trackers, hear you change windows.
 - An extension hears a window it opened open and close once, not twice.
 - An extension that opens its own settings page opens it as a browser window, not out of sight.
+- An extension's sign-in, such as with your Google account, opens in a window of the desktop, so you can finish it. It opened out of sight.
+- Clicking a web app's notification opens its page in a window of the desktop, not out of sight.
 - Extensions that list your tabs show each page's icon and which are playing sound as they change.
 - Trackers a page reports to in the background, as you click or leave, are blocked as the lists say.
 - What a site sends as you leave it follows that site's ad blocking setting, not the next site's.

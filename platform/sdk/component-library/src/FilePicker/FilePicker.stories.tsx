@@ -119,6 +119,13 @@ export const Save: Story = {
   },
 };
 
+export const SaveInFolder: Story = {
+  args: {
+    ref: undefined,
+    request: request({ mode: ChooserMode.SaveInFolder }),
+  },
+};
+
 export const Replace: Story = {
   args: {
     ref: undefined,

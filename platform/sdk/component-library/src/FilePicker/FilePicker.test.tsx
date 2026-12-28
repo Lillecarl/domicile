@@ -663,6 +663,30 @@ describe("FilePicker", () => {
     });
   });
 
+  describe("saving several files in a folder", () => {
+    it("saves in the folder it is in with Enter", async () => {
+      const answered = picker(ChooserMode.SaveInFolder);
+      await rows();
+
+      await userEvent.type(box(), "Pictures/{Enter}");
+
+      expect(await answered).toStrictEqual([`${HOME}/Pictures`]);
+    });
+
+    it("enters the folder typed or stepped to", async () => {
+      const answered = picker(ChooserMode.SaveInFolder);
+      await rows();
+
+      await userEvent.type(box(), "pic{Enter}");
+      expect(await rows()).toStrictEqual(["..", "trips"]);
+      await userEvent.type(box(), "{ArrowDown}{Enter}");
+      expect(await rows()).toStrictEqual([".."]);
+      await userEvent.click(screen.getByRole("button", { name: "Save" }));
+
+      expect(await answered).toStrictEqual([`${HOME}/Pictures/trips`]);
+    });
+  });
+
   describe("saving", () => {
     it("names the file in its only box, and saves it where it is", async () => {
       const answered = picker(ChooserMode.Save, { suggestedName: "photo.png" });
@@ -1128,6 +1152,7 @@ describe("FilePicker", () => {
     [ChooserMode.OpenMultiple, "Open files"],
     [ChooserMode.OpenFolder, "Choose a folder"],
     [ChooserMode.Save, "Save as"],
+    [ChooserMode.SaveInFolder, "Save in a folder"],
   ])("says what it is asking for", async (mode, title) => {
     const answered = picker(mode);
     await rows();

@@ -515,6 +515,9 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - Double-clicking a folder in a file picker opens the folder. It could go on to upload or open the first file inside. In a Save dialog, the name keeps the keyboard, so Enter saves.
 - A file picker in a narrow window shows the files' names. Your folders move above the list.
 - Typing in a Save dialog that asks to replace a file changes the name, and never replaces a file. Letters were lost, and a space pressed Replace.
+- Double-clicking a folder in a file picker opens the folder. It could go on to upload or open the first file inside.
+- Saving several files at once keeps the Save button in the dialog however long their names are, and Enter saves instead of going up a folder.
+- Changing the name in a Save dialog that asks to replace a file never replaces another file you type past. A space could press Replace for it.
 - Typing a name with an accent in a file dialog finds files that came from a Mac.
 - Saving works in an app that suggests a file name without a folder, which used to save nothing.
 - The screen blanks and locks again after the desktop portal service restarts while an app, such as a video player, kept it awake.

@@ -177,7 +177,11 @@ export const FilePicker = ({ ref, request }: Props) => {
     [accept, directory, entries, query, hidden, mode],
   );
   const page = useScrolledPage(results, list, rows.length);
-  const highlighted = highlightOf(rows, saving, stepped);
+  const highlighted = highlightOf(
+    rows,
+    saving || (mode === ChooserMode.SaveInFolder && query === ""),
+    stepped,
+  );
   const current = highlighted === undefined ? undefined : rows[highlighted];
   const multiple = request.mode === ChooserMode.OpenMultiple;
   const answer = answerOf({
@@ -266,7 +270,8 @@ export const FilePicker = ({ ref, request }: Props) => {
   const openFile = (row: Row) => {
     switch (request.mode) {
       case ChooserMode.Open:
-      case ChooserMode.OpenFolder: {
+      case ChooserMode.OpenFolder:
+      case ChooserMode.SaveInFolder: {
         choose([row.path]);
         break;
       }
@@ -1183,7 +1188,8 @@ const ModeGlyph = ({ mode }: { mode: ChooserMode }) => {
     case ChooserMode.OpenFolder: {
       return <FolderOpenIcon size={20} weight="fill" />;
     }
-    case ChooserMode.Save: {
+    case ChooserMode.Save:
+    case ChooserMode.SaveInFolder: {
       return <FloppyDiskIcon size={20} weight="fill" />;
     }
   }
@@ -1383,7 +1389,8 @@ const Selection = ({
     return (
       <>
         <span className={selectionGlyphStyles}>
-          {mode === ChooserMode.OpenFolder ? (
+          {mode === ChooserMode.OpenFolder ||
+          mode === ChooserMode.SaveInFolder ? (
             <FolderIcon size={ICON_SIZE} weight="fill" />
           ) : (
             <CheckIcon size={ICON_SIZE} weight="bold" />
@@ -1438,15 +1445,16 @@ const firstOf = (rows: readonly Row[]): number =>
 
 /**
  * The row to highlight: `stepped`, the path of the one stepped to, or none if
- * it is gone, so another file isn't opened in its place.
+ * it is gone, so another file isn't opened in its place. With none stepped to,
+ * none if Enter `saves`, and else the first.
  */
 const highlightOf = (
   rows: readonly Row[],
-  saving: boolean,
+  saves: boolean,
   stepped: string | undefined,
 ): number | undefined => {
   if (stepped === undefined) {
-    return saving ? undefined : highlightIn(rows.length, firstOf(rows));
+    return saves ? undefined : highlightIn(rows.length, firstOf(rows));
   } else {
     const at = rows.findIndex(({ path }) => path === stepped);
     return at === -1 ? undefined : at;
@@ -1485,7 +1493,8 @@ const answerOf = ({
     case ChooserMode.OpenMultiple: {
       return marks.length > 0 ? marks : file;
     }
-    case ChooserMode.OpenFolder: {
+    case ChooserMode.OpenFolder:
+    case ChooserMode.SaveInFolder: {
       return [directory];
     }
     case ChooserMode.Save: {
@@ -1609,6 +1618,9 @@ const titleOf = (mode: ChooserMode): string => {
     case ChooserMode.Save: {
       return "Save as";
     }
+    case ChooserMode.SaveInFolder: {
+      return "Save in a folder";
+    }
   }
 };
 
@@ -1621,7 +1633,8 @@ const confirmOf = (mode: ChooserMode): string => {
     case ChooserMode.OpenFolder: {
       return "Choose";
     }
-    case ChooserMode.Save: {
+    case ChooserMode.Save:
+    case ChooserMode.SaveInFolder: {
       return "Save";
     }
   }

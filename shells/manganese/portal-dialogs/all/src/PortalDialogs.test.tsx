@@ -1276,8 +1276,13 @@ describe("PortalDialogs", () => {
       ]);
       await listed();
 
-      expect(screen.getByText("Saves a.txt, b.txt")).toBeInTheDocument();
-      await userEvent.click(screen.getByRole("button", { name: "Save" }));
+      // The names can be cut short.
+      expect(screen.getByText("Saves a.txt, b.txt")).toHaveAttribute(
+        "title",
+        "a.txt, b.txt",
+      );
+      expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
+      await userEvent.keyboard("{Enter}");
       expect(host.answers).toEqual([
         [
           1,

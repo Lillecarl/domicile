@@ -74,7 +74,7 @@ export const FileChooserDialog = ({
       presence={presence}
       request={{
         accept: [],
-        acceptLabel: body.acceptLabel ?? acceptOf(body.mode),
+        acceptLabel: body.acceptLabel,
         cancel: () => {
           answer(Answer.Canceled());
         },
@@ -83,10 +83,11 @@ export const FileChooserDialog = ({
         },
         controls: (
           <>
-            <span className={noteStyles}>{`${asker} asks`}</span>
+            <span className={noteStyles} title={asker}>{`${asker} asks`}</span>
             {body.mode === FileChooserMode.SaveFiles && (
               <span
                 className={noteStyles}
+                title={body.files.join(", ")}
               >{`Saves ${body.files.join(", ")}`}</span>
             )}
             {body.choices.map((choice) => (
@@ -144,7 +145,15 @@ const Choice = ({
   />
 );
 
-const noteStyles = css({ color: "muted", fontSize: "sm" });
+// Cut short, so the buttons beside it stay in the dialog.
+const noteStyles = css({
+  color: "muted",
+  fontSize: "sm",
+  maxInlineSize: 60,
+  overflow: "hidden",
+  textOverflow: "ellipsis",
+  whiteSpace: "nowrap",
+});
 
 /** The picker's mode for what the application asked. */
 const chooserModeOf = (body: FileChooserBody): ChooserMode => {
@@ -154,7 +163,7 @@ const chooserModeOf = (body: FileChooserBody): ChooserMode => {
     case FileChooserMode.Save:
       return ChooserMode.Save;
     case FileChooserMode.SaveFiles:
-      return ChooserMode.OpenFolder;
+      return ChooserMode.SaveInFolder;
   }
 };
 
@@ -165,7 +174,3 @@ const openModeOf = (body: FileChooserBody): ChooserMode => {
     return body.multiple ? ChooserMode.OpenMultiple : ChooserMode.Open;
   }
 };
-
-/** `SaveFiles` picks a folder, but the user is saving. */
-const acceptOf = (mode: FileChooserMode): string | undefined =>
-  mode === FileChooserMode.SaveFiles ? "Save" : undefined;

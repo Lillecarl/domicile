@@ -96,7 +96,8 @@ const offersFile = (
     case ChooserMode.OpenMultiple: {
       return takes(accept, name.toLowerCase());
     }
-    case ChooserMode.OpenFolder: {
+    case ChooserMode.OpenFolder:
+    case ChooserMode.SaveInFolder: {
       return false;
     }
     case ChooserMode.Save: {

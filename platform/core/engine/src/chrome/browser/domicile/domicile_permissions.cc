@@ -320,6 +320,14 @@ std::optional<bool> CheckedByApp(content::RenderFrameHost& frame,
 std::optional<bool> CheckedByAppFor(ContentSettingsType type,
                                     content::RenderFrameHost& frame,
                                     const GURL& requesting_origin) {
+  // Electron has no Local Network Access checks. A WebSocket and a frame's
+  // navigation ask here; see ElectronPage::OverrideURLLoaderFactoryParams for
+  // the rest.
+  if ((type == ContentSettingsType::LOCAL_NETWORK ||
+       type == ContentSettingsType::LOOPBACK_NETWORK) &&
+      IsElectronPage(content::WebContents::FromRenderFrameHost(&frame))) {
+    return true;
+  }
   const std::optional<std::string_view> name = ElectronCheckName(type);
   return name.has_value() ? CheckedByApp(frame, *name,
                                          url::Origin::Create(requesting_origin))

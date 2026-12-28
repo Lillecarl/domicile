@@ -27,7 +27,7 @@ namespace domicile {
 // components/domicile/browser/electron_app.h).
 //
 // An Electron app's page may show notifications without asking, as in
-// Electron.
+// Electron, and reach this machine and its network.
 //
 // An Electron app's page whose session has a permission check handler reads
 // the app's answers for its checks, and its media checks (patch 0416 and

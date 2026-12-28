@@ -1,15 +1,43 @@
 <!doctype html>
 <!-- The page guard-electron-preload.sh opens from what the engine takes for a
-public address: whether it shows ?picture, which is on this machine. -->
+public address: whether it reaches what is on this machine, each of ?frame,
+?picture and ?socket that it has, in that order. In its title, and, given ?as,
+the console. -->
 <meta charset="utf-8">
 <title>Electron local guard</title>
-<script>
-  const picture = new Image();
-  picture.onload = () => {
-    document.title = "local loaded";
+<script type="module">
+  const asked = new URLSearchParams(location.search);
+  const reach = {
+    // A refused frame loads too, with the browser's error page, so the framed
+    // page says that it is there.
+    frame: (address, loaded) => {
+      addEventListener("message", loaded);
+      const frame = document.createElement("iframe");
+      frame.src = address;
+      document.body.append(frame);
+    },
+    picture: (address, loaded) => {
+      const picture = new Image();
+      picture.onload = loaded;
+      picture.src = address;
+    },
+    socket: (address, loaded) => {
+      new WebSocket(address).onopen = loaded;
+    },
   };
-  picture.onerror = () => {
-    document.title = "local blocked";
-  };
-  picture.src = new URLSearchParams(location.search).get("picture");
+  const reached = await Promise.all(
+    Object.entries(reach)
+      .filter(([kind]) => asked.has(kind))
+      .map(
+        ([kind, start]) =>
+          new Promise((resolve) => {
+            setTimeout(resolve, 5000, "blocked");
+            start(asked.get(kind), () => resolve("loaded"));
+          }),
+      ),
+  );
+  document.title = `local ${reached.join(" ")}`;
+  if (asked.has("as")) {
+    console.log(`GUARD ${asked.get("as")} ${document.title}`);
+  }
 </script>

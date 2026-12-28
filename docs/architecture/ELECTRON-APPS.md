@@ -658,7 +658,12 @@ the host with no part of the engine's own.
   page does: any worker the app's own schemes, and only a `file:` page's
   worker files (patch 0427). A window with
   `webSecurity: false` (`open_window`'s `web_security`) does so from any
-  address (patch 0399), and passes Local Network Access.
+  address (patch 0399).
+- **Local Network Access** holds no Electron window's page, as in Electron: a
+  public site an app shows reaches this machine and its network. Still
+  refused are a shared or service worker's requests, a WebSocket or frame of a
+  page that isn't secure, and what a frame from another site asks for unless
+  its `allow` lets it.
   A window opens a URL in a scheme its session handles; content keeps other
   schemes out of guests.
 - **`loadFile`** is a `file:` URL that the host's own `file:` handler serves,

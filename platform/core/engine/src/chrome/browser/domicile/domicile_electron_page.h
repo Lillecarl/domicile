@@ -92,8 +92,9 @@ class ElectronPage final : public content::WebContentsObserver,
   static void OverrideWebPreferences(content::WebContents& contents,
                                      blink::web_pref::WebPreferences& prefs);
 
-  // Lets a page without `web_security` read what its requests through `params`
-  // answer, whatever their origin. From
+  // Lets an Electron window's page reach this machine and its network through
+  // `params`, and one without `web_security` read what its requests answer,
+  // whatever their origin. From
   // ChromeContentBrowserClient::OverrideURLLoaderFactoryParams.
   static void OverrideURLLoaderFactoryParams(
       network::mojom::URLLoaderFactoryParams& params);

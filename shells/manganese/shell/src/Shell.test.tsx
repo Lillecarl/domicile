@@ -3428,6 +3428,33 @@ describe("Shell", () => {
       expect(boxOf(browserWindow(container))).toEqual(tiled);
     });
 
+    it("keeps a page fullscreen on a workspace the user leaves and comes back to", async () => {
+      const { container } = await renderShell();
+      domicile.engineOpens("https://example.com");
+      const view = container.querySelector("webview");
+      if (view === null) {
+        throw new Error("test: no browser window");
+      }
+      const left: string[] = [];
+      view.exitPageFullscreen = () => {
+        left.push("fullscreen");
+      };
+      Object.defineProperty(view, "pageFullscreen", { value: true });
+      act(() => {
+        view.dispatchEvent(new Event(WEBVIEW_PAGE_FULLSCREEN_CHANGE_EVENT));
+      });
+
+      press("parenright");
+      motionsPlayOut(container);
+      press("parenleft");
+
+      expect(left).toEqual([]);
+      expect(boxOf(browserWindow(container))).toMatchObject({
+        height: "1080px",
+        y: "0px",
+      });
+    });
+
     // `window.close()` or `chrome.tabs.remove`: the engine closes the window,
     // and the desktop stops drawing it.
     it("takes away a browser window the engine closes", async () => {

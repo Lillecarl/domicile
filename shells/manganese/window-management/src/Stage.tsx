@@ -124,6 +124,8 @@ type Props = {
    * has it. Can differ from `activeId`: see `AppWindow`.
    */
   focusedId: string | undefined;
+  /** Every window fullscreen by itself. See `fullscreenAlone`. */
+  fullscreenIds: ReadonlySet<string>;
   /** Client windows' icon URLs, by desktop id. See `useClientIcons`. */
   clientIcons: ReadonlyMap<string, string>;
   /** Held modifiers, which decide who gets the pointer. */
@@ -251,6 +253,7 @@ export const Stage = memo(
     domicile,
     draggingId,
     focusedId,
+    fullscreenIds,
     handed,
     locked,
     modifiers: { meta, shift },
@@ -616,7 +619,7 @@ export const Stage = memo(
                     // tree is back, so the focused one may be on a workspace the
                     // user left. Keys typed then would reach it.
                     focused={focused && replayed && !lending.lent(window.id)}
-                    fullscreen={desk.fullscreen.get(window.id) === false}
+                    fullscreen={fullscreenIds.has(window.id)}
                     hasKeyboard={window.id === focusedId}
                     heldByAnAgent={heldByAnAgent(seats, window.id)}
                     key={window.id}

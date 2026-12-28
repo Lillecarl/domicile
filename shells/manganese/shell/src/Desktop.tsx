@@ -103,6 +103,7 @@ import { popupSceneOf } from "@domicile-desktop/manganese-window-management/scre
 import { shownWindowsOf } from "@domicile-desktop/manganese-window-management/screens/shown-windows";
 import type { StageScreen } from "@domicile-desktop/manganese-window-management/screens/stage-screens";
 import {
+  fullscreenAlone,
   screenBoxesOf,
   workspaceBoxesOf,
 } from "@domicile-desktop/manganese-window-management/screens/stage-screens";
@@ -507,6 +508,10 @@ export const Desktop = ({
   const unseen = useMemo(
     () => unseenOf(windows, screens, drawing),
     [drawing, screens, windows],
+  );
+  const fullscreenIds = useMemo(
+    () => fullscreenAlone(windows.workspaces),
+    [windows.workspaces],
   );
   // With no screen there is no backdrop to end the closing fade.
   useEffect(() => {
@@ -1179,6 +1184,7 @@ export const Desktop = ({
             domicile={domicile}
             draggingId={windows.draggingId}
             focusedId={windows.focusedId}
+            fullscreenIds={fullscreenIds}
             handed={windows.handed}
             locked={lock.locked}
             modifiers={modifiers}

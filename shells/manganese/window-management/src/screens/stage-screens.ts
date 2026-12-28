@@ -101,6 +101,21 @@ export const stageScreensOf = (
   );
 };
 
+/**
+ * Every window fullscreen by itself, on a hidden workspace too: a page told
+ * its window left fullscreen leaves it as well.
+ */
+export const fullscreenAlone = (
+  workspaces: readonly Workspace[],
+): ReadonlySet<string> =>
+  new Set(
+    workspaces
+      .map(fullscreenOf)
+      .flatMap((full) =>
+        full === undefined || full.group ? [] : full.windows,
+      ),
+  );
+
 /** Each of `screens`' boxes, by name. */
 export const screenBoxesOf = (screens: readonly StageScreen[]): ScreenBoxes =>
   Object.fromEntries(

@@ -400,6 +400,8 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - Meta+two-finger scroll zooms the screen smoothly, instead of springing back as you go.
 - Scrolling in apps such as Brave and Firefox follows your fingers with less delay.
 - An agent already using your desktop can't do anything on it while it's locked. It could still list your windows, change the theme and open pages. [Agents](AGENTS.md)
+- An agent you shared some windows with can ask for Full control. The desktop asks you again, and refusing keeps the windows you shared. It was told you had already let it in.
+- An agent's click outside its last screenshot is refused, instead of landing where its pointer already was.
 - `domicile agent` on a locked desktop says it's locked, instead of that the desktop isn't answering.
 - A `domicile` command piped into one that stops reading, such as `domicile logs | head -1`, ends quietly instead of with a crash message.
 - `domicile status` names the agents using your desktop, instead of leaving a blank.

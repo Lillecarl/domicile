@@ -555,6 +555,9 @@ struct View {
     top: f64,
     across: f64,
     down: f64,
+    /// Its size, in its own pixels.
+    width: f64,
+    height: f64,
 }
 
 /// The longest side of a screenshot, in pixels. Models see larger images
@@ -1189,18 +1192,43 @@ fn stopped(name: &str) -> String {
     )
 }
 
-/// `ask_to_use_desktop`'s result: asks the user again unless the agent is in
-/// now, dropping a grant that ended first.
+/// `ask_to_use_desktop`'s result: asks the user again unless the agent has the
+/// whole desktop now, dropping a grant that ended first. One with some windows
+/// keeps them unless the user lets it in again.
 fn asked_again(
     admit: &mut impl FnMut(&str) -> Result<Grant, NotLetIn>,
     session: &mut Session,
 ) -> Value {
     let name = session.name.clone();
-    if session.held().is_some() {
-        return said(
-            true,
-            format!("The user already lets {name} use this desktop."),
-        );
+    let limited = match session.held().map(|grant| (grant.reach)()) {
+        Some(AgentReach::Desk) => {
+            return said(
+                true,
+                format!("The user already lets {name} use this desktop."),
+            )
+        }
+        Some(AgentReach::Windows { .. }) => session.grant.take(),
+        None => None,
+    };
+    if limited.is_some() {
+        let mut fresh = None;
+        return match admitted(admit, &name, &mut fresh) {
+            Ok(_) => {
+                forget(session);
+                session.grant = fresh;
+                said(
+                    true,
+                    format!("The user let {name} use what they picked just now."),
+                )
+            }
+            Err(why) => {
+                session.grant = limited;
+                said(
+                    false,
+                    format!("{why} {name} still has the windows they shared before."),
+                )
+            }
+        };
     }
     session.grant = None;
     match admitted(admit, &name, &mut session.grant) {
@@ -2012,9 +2040,15 @@ fn taking(arguments: &Map<String, Value>, run: Vec<String>) -> Result<Vec<Vec<St
 }
 
 /// `x`, `y` in the last screenshot's pixels as `x,y` in the desk's, as
-/// `domicile pointer` and `scroll` take them.
+/// `domicile pointer` and `scroll` take them, or why it is no point there.
 fn on_the_desk(view: Option<View>, x: f64, y: f64) -> Result<String, String> {
     let view = taken(view)?;
+    if !(0.0..view.width).contains(&x) || !(0.0..view.height).contains(&y) {
+        return Err(format!(
+            "{x}, {y} is outside the last screenshot, which is {} by {} pixels",
+            view.width, view.height
+        ));
+    }
     Ok(format!(
         "{},{}",
         view.left + x * view.across,
@@ -2140,6 +2174,8 @@ fn screenshot(
         top: f64::from(shot.place.position.1),
         across: f64::from(shot.place.size.0) / f64::from(shot.width),
         down: f64::from(shot.place.size.1) / f64::from(shot.height),
+        width: f64::from(shot.width),
+        height: f64::from(shot.height),
     });
     let png = std::fs::read(&file)?;
     Ok(json!({

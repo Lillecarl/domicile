@@ -109,9 +109,9 @@ that window the agent's seat keyboard, as a hand's click or typing would, so
 the shell shows the window as the agent's and `key` and `type_text` type there.
 
 `browser_eval` runs an agent's JavaScript in a page, a view, or the shell's
-own page. With only some windows it reaches only those, never the shell; with
-the whole desktop, any of them but a private window, and the shell only while
-no private window is open, since the shell's page holds their titles. A
+own page. It takes the whole desktop: a script could take a shared window to
+another site. It never reaches a private window, and reaches the shell only
+while none is open, since the shell's page holds their titles. A
 script left running in the shell could still see one opened later: the whole
 desktop is full control. Blocking script there
 would protect nothing, since the whole desktop already lets an agent start

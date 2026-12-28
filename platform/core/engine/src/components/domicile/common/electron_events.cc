@@ -127,6 +127,8 @@ base::DictValue FieldsOf(const EventFrameLoaded& value);
 base::DictValue FieldsOf(const EventFrameCreated& value);
 base::DictValue FieldsOf(const EventWillPreventUnload& value);
 base::DictValue FieldsOf(const EventPageGone& value);
+base::DictValue FieldsOf(const LeavingPage& value);
+base::Value ValueOf(const LeavingPage& value);
 base::DictValue FieldsOf(const EventIpcMessage& value);
 base::DictValue FieldsOf(const EventIpcInvoke& value);
 base::DictValue FieldsOf(const EventIpcSendSync& value);
@@ -595,10 +597,25 @@ base::DictValue FieldsOf(const EventPageGone& value) {
   return dict;
 }
 
+base::DictValue FieldsOf(const LeavingPage& value) {
+  base::DictValue dict;
+  dict.Set("frame", ValueOf(value.frame));
+  dict.Set("origin", ValueOf(value.origin));
+  dict.Set("url", ValueOf(value.url));
+  return dict;
+}
+
+base::Value ValueOf(const LeavingPage& value) {
+  return base::Value(FieldsOf(value));
+}
+
 base::DictValue FieldsOf(const EventIpcMessage& value) {
   base::DictValue dict;
   dict.Set("args", ValueOf(value.args));
   dict.Set("channel", ValueOf(value.channel));
+  if (value.leaving) {
+    dict.Set("leaving", ValueOf(*value.leaving));
+  }
   dict.Set("window", ValueOf(value.window));
   return dict;
 }
@@ -608,6 +625,9 @@ base::DictValue FieldsOf(const EventIpcInvoke& value) {
   dict.Set("args", ValueOf(value.args));
   dict.Set("channel", ValueOf(value.channel));
   dict.Set("invoke", ValueOf(value.invoke));
+  if (value.leaving) {
+    dict.Set("leaving", ValueOf(*value.leaving));
+  }
   dict.Set("window", ValueOf(value.window));
   return dict;
 }
@@ -617,6 +637,9 @@ base::DictValue FieldsOf(const EventIpcSendSync& value) {
   dict.Set("args", ValueOf(value.args));
   dict.Set("channel", ValueOf(value.channel));
   dict.Set("invoke", ValueOf(value.invoke));
+  if (value.leaving) {
+    dict.Set("leaving", ValueOf(*value.leaving));
+  }
   dict.Set("window", ValueOf(value.window));
   return dict;
 }
@@ -624,6 +647,9 @@ base::DictValue FieldsOf(const EventIpcSendSync& value) {
 base::DictValue FieldsOf(const EventIpcPost& value) {
   base::DictValue dict;
   dict.Set("channel", ValueOf(value.channel));
+  if (value.leaving) {
+    dict.Set("leaving", ValueOf(*value.leaving));
+  }
   dict.Set("message", ValueOf(value.message));
   dict.Set("ports", ValueOf(value.ports));
   dict.Set("window", ValueOf(value.window));

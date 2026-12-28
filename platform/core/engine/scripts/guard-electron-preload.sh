@@ -52,6 +52,9 @@
 #                "web_security" false, showed a picture from this machine; the
 #                control, window 8, without it, was held to Local Network
 #                Access and didn't
+#   leaving      window 9's page sent from its pagehide, once another site's had
+#                replaced it, and each kind of message said which page sent it;
+#                the control, what either sent while shown, didn't
 set -u
 
 SCRIPTS="$(cd "$(dirname "$0")" && pwd)"
@@ -236,7 +239,7 @@ try:
     connection.connect(path)
 except OSError as failure:
     print("no socket: %s" % failure, flush=True)
-    print("measured: 0 0 0 0 0 0 0 0 0 0 0 0 0", flush=True)
+    print("measured: 0 0 0 0 0 0 0 0 0 0 0 0 0 0", flush=True)
     sys.exit(0)
 reader = connection.makefile("r", encoding="utf-8")
 
@@ -350,7 +353,37 @@ let_through = shows(7, {"web_security": False})
 held_back = shows(8, {})
 print("local: %s, %s" % (let_through, held_back), flush=True)
 
-print("measured: %d %d %d %d %d %d %d %d %d %d %d %d %d" % (
+# A page that sends each way it can as another site's replaces it: its pagehide
+# runs once that one has committed.
+def of_nine(kind, **keys):
+    return lambda e: (e.get("type") == kind and e.get("window") == 9 and
+                      all(e.get(key) == value for key, value in keys.items()))
+
+next_page = page.replace("guard.test", "localhost")
+send({"type": "open_window", "window": 9, "url": page, "preload":
+      "const { ipcRenderer } = require('electron');"
+      "ipcRenderer.send('shown', location.href);"
+      "addEventListener('pagehide', () => {"
+      "  ipcRenderer.send('left', 1);"
+      "  ipcRenderer.postMessage('left', 2);"
+      "  ipcRenderer.invoke('double', 3);"
+      "  ipcRenderer.sendSync('echo', 4);"
+      "});"})
+shown_first = hear_until(of_nine("ipc_message", args=[page]))
+first = hear_until(of_nine("navigation_committed", url=page)) or {}
+send({"type": "load_url", "window": 9, "url": next_page})
+hear_until(of_nine("navigation_committed", url=next_page))
+last_words = [hear_until(of_nine(kind, channel=channel))
+              for kind, channel in (("ipc_message", "left"),
+                                    ("ipc_post", "left"),
+                                    ("ipc_invoke", "double"),
+                                    ("ipc_send_sync", "echo"))]
+shown_next = hear_until(of_nine("ipc_message", args=[next_page]))
+left = {"frame": first.get("frame"), "origin": first.get("origin"),
+        "url": page}
+print("leaving: %s, %s" % (left, last_words), flush=True)
+
+print("measured: %d %d %d %d %d %d %d %d %d %d %d %d %d %d" % (
     ready is not None and ready["type"] == "ready",
     said is not None,
     seen == {"earlySecond": True, "require": "undefined",
@@ -387,23 +420,27 @@ print("measured: %d %d %d %d %d %d %d %d %d %d %d %d %d" % (
     shared is not None and shared.get("result") == "left undefined" and
     given[2] is not None and "error" not in given[2] and
     given[3] is not None and "error" in given[3],
-    let_through == "local loaded" and held_back == "local blocked"),
+    let_through == "local loaded" and held_back == "local blocked",
+    all(word is not None and word.get("leaving") == left
+        for word in last_words) and
+    shown_first is not None and "leaving" not in shown_first and
+    shown_next is not None and "leaving" not in shown_next),
     flush=True)
 PY
 
 MEASURED="$(sed -n 's/^measured: //p' "$APP_LOG")"
 echo
 echo "measured: $MEASURED"
-echo "  (ready preloaded isolated invoked synced delivered ported unpreloaded shaped bytes reads shared local)"
+echo "  (ready preloaded isolated invoked synced delivered ported unpreloaded shaped bytes reads shared local leaving)"
 
 # Which end to blame. `platform/core/engine/tests/test-electron-preload-guard.sh`
 # runs this block directly. MEASURED is "<ready> <preloaded> <isolated>
 # <invoked> <synced> <delivered> <ported> <unpreloaded> <shaped> <bytes>
-# <reads> <shared> <local>".
+# <reads> <shared> <local> <leaving>".
 FAILURE=""
 PASSED=""
 case "$MEASURED" in
-"1 1 1 1 1 1 1 1 1 1 1 1 1")
+"1 1 1 1 1 1 1 1 1 1 1 1 1 1")
   PASSED="an Electron window's preload ran before its page in its own world, \
 its exposed API reached the app with send, invoke and sendSync, the app's \
 send reached the page, ports carried messages both ways, a window \
@@ -411,8 +448,9 @@ without a preload had none, the preload had Electron's webFrame, \
 webUtils, crashReporter, the window's additionalArguments and process's \
 document events, bytes crossed both ways, only a page from a file or \
 without web_security read another origin's answer, one without \
-context_isolation shared its world with its preload, and only one without \
-web_security reached this machine from a public address"
+context_isolation shared its world with its preload, only one without \
+web_security reached this machine from a public address, and what a page \
+sent as another replaced it said which page sent it"
   ;;
 "0 "*)
   FAILURE="the Electron socket did not take the app's hello -- \
@@ -493,12 +531,18 @@ require: \"context_isolation\" false must reach ElectronPreload::Run \
 (ElectronOpenWindow, ElectronPage, ElectronFrame's Preload), which then runs \
 the preload in the main world, inside a function"
   ;;
-"1 1 1 1 1 1 1 1 1 1 1 1 0")
+"1 1 1 1 1 1 1 1 1 1 1 1 0 "*)
   FAILURE="LOCAL NETWORK ACCESS HELD THE WRONG PAGE: one from a public address \
 opened with \"web_security\" false must reach this machine \
 (ElectronPage::OverrideURLLoaderFactoryParams, \
 local_network_access_request_policy), and one without must not, or this \
 measures nothing -- the app's log has what each showed"
+  ;;
+"1 1 1 1 1 1 1 1 1 1 1 1 1 0")
+  FAILURE="A REPLACED PAGE SENT AS THE ONE THAT REPLACED IT, or a page shown \
+was taken for one replaced: each message a document's unload sends must have \
+\"leaving\", with that document's frame, origin and URL \
+(ElectronPage::Document::Left) -- the app's log has what each said"
   ;;
 *)
   FAILURE="there is no measurement here this guard can place ($MEASURED)"

@@ -578,3 +578,83 @@ describe("a page's history", () => {
     ).toThrow("no existing history entries");
   });
 });
+
+describe("a page that leaves", () => {
+  /** What a listener reads of who sent a message. */
+  type Sender = {
+    readonly frameId: number;
+    readonly processId: number;
+    readonly reply: (channel: string) => void;
+    readonly sender: unknown;
+    readonly senderFrame: {
+      readonly detached: boolean;
+      readonly origin: string;
+      readonly send: (channel: string) => void;
+      readonly top: unknown;
+      readonly url: string;
+    };
+  };
+  const from = {
+    channel: "last",
+    leaving: { frame: sub, origin: "https://a.test", url: "https://a.test/b" },
+    window: 1,
+  };
+  const args: unknown[] = [];
+
+  /** A window whose page another has just replaced, and what is heard of it. */
+  const replaced = () => {
+    const harness = opened();
+    harness.say({
+      http_response_code: 200,
+      http_status_text: "OK",
+      origin: "https://notes.test",
+      type: "navigation_committed",
+      ...navigation("https://notes.test/"),
+    });
+    harness.say({ type: "page_gone", window: 1 });
+    return harness;
+  };
+
+  it("sends its last messages as itself, never as the page after it", async () => {
+    const { ipcMain, say, sent, webContents, window } = replaced();
+    const events: Sender[] = [];
+    ipcMain.on("last", (event: Sender) => events.push(event));
+    ipcMain.handle("last", (event) => {
+      events.push(event as unknown as Sender);
+    });
+
+    say({ args, type: "ipc_message", ...from });
+    say({ message: null, ports: [], type: "ipc_post", ...from });
+    say({ args, invoke: 1, type: "ipc_send_sync", ...from });
+    say({ args, invoke: 2, type: "ipc_invoke", ...from });
+    await Bun.sleep(0);
+
+    expect(events).toHaveLength(4);
+    for (const { frameId, processId, sender, senderFrame } of events) {
+      expect(sender).toBe(window.webContents);
+      expect(senderFrame).not.toBe(window.webContents.mainFrame);
+      expect(senderFrame).toMatchObject({
+        detached: true,
+        origin: "https://a.test",
+        url: "https://a.test/b",
+      });
+      expect(senderFrame.top).toBe(senderFrame);
+      expect(webContents.fromFrame(senderFrame as never)).toBe(sender as never);
+      expect([processId, frameId]).toEqual([5, 7]);
+    }
+    sent.length = 0;
+    events[0]?.reply("answer");
+    events[0]?.senderFrame.send("answer");
+    expect(sent).toEqual([]);
+  });
+
+  it("is still the main frame until the next page commits", () => {
+    const { ipcMain, say, window } = replaced();
+    const events: Sender[] = [];
+    ipcMain.on("last", (event: Sender) => events.push(event));
+
+    say({ args, channel: "last", type: "ipc_message", window: 1 });
+
+    expect(events[0]?.senderFrame).toBe(window.webContents.mainFrame);
+  });
+});

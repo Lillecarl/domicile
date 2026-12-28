@@ -1179,14 +1179,39 @@ TEST(ElectronProtocolTest, IpcEventsAreOneLineEach) {
   base::ListValue args;
   args.Append(1);
   args.Append("a");
-  EXPECT_EQ(ElectronIpcMessage(1, "ping", args),
+  EXPECT_EQ(ElectronIpcMessage(1, "ping", args, std::nullopt),
             R"({"args":[1,"a"],"channel":"ping","type":"ipc_message",)"
             R"("window":1})"
             "\n");
-  EXPECT_EQ(ElectronIpcInvoke(2, 7, "get", args),
+  EXPECT_EQ(ElectronIpcInvoke(2, 7, "get", args, std::nullopt),
             R"({"args":[1,"a"],"channel":"get","invoke":7,)"
             R"("type":"ipc_invoke","window":2})"
             "\n");
+}
+
+TEST(ElectronProtocolTest, IpcEventsNameTheReplacedPageThatSentThem) {
+  const ElectronLeavingPage page{.frame = {.process = 5, .routing = 7},
+                                 .url = "https://a.test/b",
+                                 .origin = "https://a.test"};
+  const std::string leaving =
+      R"("leaving":{"frame":{"process":5,"routing":7},)"
+      R"("origin":"https://a.test","url":"https://a.test/b"},)";
+  EXPECT_EQ(ElectronIpcMessage(1, "c", base::ListValue(), page),
+            R"({"args":[],"channel":"c",)" + leaving +
+                R"("type":"ipc_message","window":1})"
+                "\n");
+  EXPECT_EQ(ElectronIpcInvoke(1, 2, "c", base::ListValue(), page),
+            R"({"args":[],"channel":"c","invoke":2,)" + leaving +
+                R"("type":"ipc_invoke","window":1})"
+                "\n");
+  EXPECT_EQ(ElectronIpcSendSync(1, 3, "c", base::ListValue(), page),
+            R"({"args":[],"channel":"c","invoke":3,)" + leaving +
+                R"("type":"ipc_send_sync","window":1})"
+                "\n");
+  EXPECT_EQ(ElectronIpcPost(1, "c", base::Value("hi"), {}, page),
+            R"({"channel":"c",)" + leaving +
+                R"("message":"hi","ports":[],"type":"ipc_post","window":1})"
+                "\n");
 }
 
 TEST(ElectronProtocolTest, APortIsNamedByWhoMadeItAndANumber) {
@@ -1258,11 +1283,11 @@ TEST(ElectronProtocolTest, PortRequestsNameTheirPort) {
 TEST(ElectronProtocolTest, SyncPortAndPageEventsAreOneLineEach) {
   base::ListValue args;
   args.Append(1);
-  EXPECT_EQ(ElectronIpcSendSync(1, 3, "get", args),
+  EXPECT_EQ(ElectronIpcSendSync(1, 3, "get", args, std::nullopt),
             R"({"args":[1],"channel":"get","invoke":3,)"
             R"("type":"ipc_send_sync","window":1})"
             "\n");
-  EXPECT_EQ(ElectronIpcPost(1, "port", base::Value("hi"), {"r1"}),
+  EXPECT_EQ(ElectronIpcPost(1, "port", base::Value("hi"), {"r1"}, std::nullopt),
             R"({"channel":"port","message":"hi","ports":["r1"],)"
             R"("type":"ipc_post","window":1})"
             "\n");
@@ -2187,7 +2212,7 @@ TEST(ElectronProtocolTest, APagesValueIsReadOnlyIfItsEventCanBeWritten) {
 
   const std::optional<base::Value> args = ElectronPageJson(nested(198));
   ASSERT_TRUE(args.has_value());
-  EXPECT_EQ(ElectronIpcMessage(1, "a", args->GetList()),
+  EXPECT_EQ(ElectronIpcMessage(1, "a", args->GetList(), std::nullopt),
             base::StrCat({R"({"args":)", nested(198),
                           R"(,"channel":"a","type":"ipc_message","window":1})",
                           "\n"}));

@@ -1301,6 +1301,17 @@ std::optional<electron_wire::Frame> WireFrame(
                               .routing = frame->routing};
 }
 
+std::optional<electron_wire::LeavingPage> WireLeavingPage(
+    const std::optional<ElectronLeavingPage>& page) {
+  if (!page.has_value()) {
+    return std::nullopt;
+  }
+  return electron_wire::LeavingPage{
+      .frame = {.process = page->frame.process, .routing = page->frame.routing},
+      .origin = page->origin,
+      .url = page->url};
+}
+
 // An event of `navigation` of `window`'s page, with its own keys to set.
 template <typename Wire>
 Wire NavigationEvent(ElectronWindow window,
@@ -1723,39 +1734,53 @@ std::string ElectronMessageBoxAnswered(ElectronWindow window,
       .window = window});
 }
 
-std::string ElectronIpcMessage(ElectronWindow window,
-                               std::string_view channel,
-                               const base::ListValue& args) {
-  return LineOf(electron_wire::EventIpcMessage{
-      .args = ValuesOf(args), .channel = std::string(channel), .window = window});
+std::string ElectronIpcMessage(
+    ElectronWindow window,
+    std::string_view channel,
+    const base::ListValue& args,
+    const std::optional<ElectronLeavingPage>& leaving) {
+  return LineOf(
+      electron_wire::EventIpcMessage{.args = ValuesOf(args),
+                                     .channel = std::string(channel),
+                                     .leaving = WireLeavingPage(leaving),
+                                     .window = window});
 }
 
-std::string ElectronIpcInvoke(ElectronWindow window,
-                              int invoke,
-                              std::string_view channel,
-                              const base::ListValue& args) {
-  return LineOf(electron_wire::EventIpcInvoke{.args = ValuesOf(args),
-                                              .channel = std::string(channel),
-                                              .invoke = invoke,
-                                              .window = window});
+std::string ElectronIpcInvoke(
+    ElectronWindow window,
+    int invoke,
+    std::string_view channel,
+    const base::ListValue& args,
+    const std::optional<ElectronLeavingPage>& leaving) {
+  return LineOf(
+      electron_wire::EventIpcInvoke{.args = ValuesOf(args),
+                                    .channel = std::string(channel),
+                                    .invoke = invoke,
+                                    .leaving = WireLeavingPage(leaving),
+                                    .window = window});
 }
 
-std::string ElectronIpcSendSync(ElectronWindow window,
-                                int invoke,
-                                std::string_view channel,
-                                const base::ListValue& args) {
-  return LineOf(electron_wire::EventIpcSendSync{
-      .args = ValuesOf(args),
-      .channel = std::string(channel),
-      .invoke = invoke,
-      .window = window});
+std::string ElectronIpcSendSync(
+    ElectronWindow window,
+    int invoke,
+    std::string_view channel,
+    const base::ListValue& args,
+    const std::optional<ElectronLeavingPage>& leaving) {
+  return LineOf(
+      electron_wire::EventIpcSendSync{.args = ValuesOf(args),
+                                      .channel = std::string(channel),
+                                      .invoke = invoke,
+                                      .leaving = WireLeavingPage(leaving),
+                                      .window = window});
 }
 
 std::string ElectronIpcPost(ElectronWindow window,
                             std::string_view channel,
                             const base::Value& message,
-                            const std::vector<std::string>& ports) {
+                            const std::vector<std::string>& ports,
+                            const std::optional<ElectronLeavingPage>& leaving) {
   return LineOf(electron_wire::EventIpcPost{.channel = std::string(channel),
+                                            .leaving = WireLeavingPage(leaving),
                                             .message = message.Clone(),
                                             .ports = ports,
                                             .window = window});

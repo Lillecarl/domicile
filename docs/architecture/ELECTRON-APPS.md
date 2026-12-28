@@ -584,7 +584,9 @@ The host carries out the webContents members that act on the page with
 - **IPC** runs page ─▶ engine ─▶ Electron socket ─▶ host and back: `send`,
   `invoke`/`handle`, `postMessage` with ports, and `sendSync`. `sendSync`
   blocks only the calling page, on a sync Mojo call that the browser process
-  answers when the host replies. Arguments travel as JSON. What a structured
+  answers when the host replies. A page's `pagehide` still sends once another
+  page has replaced it: such a message carries that page's own frame, URL and
+  origin (`leaving`), which its `senderFrame` has. Arguments travel as JSON. What a structured
   clone carries and JSON doesn't goes as an object of one key. Bytes (an
   `ArrayBuffer`, a typed array or a `Buffer`) are `$domicileBytes`, in
   base64, and arrive as a `Buffer` in the app and a `Uint8Array` in the page,

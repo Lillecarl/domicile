@@ -4,8 +4,10 @@
 // and where they are, and nothing more.
 
 import { EventEmitter } from "node:events";
+import type { z } from "zod";
 
 import type { WireFrame } from "../engine.ts";
+import type { leavingPageSchema } from "../engine-wire-schemas.ts";
 
 /** What a page's main frame needs to stand for the engine's main frame. */
 export type IdentifiedFrame = {
@@ -61,6 +63,51 @@ export class SubFrame<Top> extends EventEmitter {
     throw new Error(MAIN_FRAME_ONLY);
   };
 }
+
+/**
+ * The main frame of a page another has replaced, whose unload still sends: an
+ * event's `senderFrame`, so an app that checks who sent it sees that page.
+ * What the app sends it goes nowhere, as nothing in it hears any more.
+ */
+class LeavingFrame<Page> extends EventEmitter {
+  readonly page: Page;
+  readonly processId: number;
+  readonly routingId: number;
+  readonly url: string;
+  readonly origin: string;
+  readonly detached = true;
+  readonly parent = null;
+
+  constructor(
+    { frame, origin, url }: z.infer<typeof leavingPageSchema>,
+    page: Page,
+  ) {
+    super();
+    this.page = page;
+    this.processId = frame.process;
+    this.routingId = frame.routing;
+    this.url = url;
+    this.origin = origin;
+  }
+
+  get top() {
+    return this;
+  }
+  readonly isDestroyed = () => false;
+  readonly executeJavaScript = (_code: string) =>
+    Promise.reject(new Error("the frame's page was replaced"));
+  readonly send = (_channel: string) => undefined;
+  readonly postMessage = (_channel: string) => undefined;
+}
+
+/** The frame that sent the IPC of `page`, if another has replaced it. */
+export const leavingFrame = <Page>(
+  {
+    leaving,
+  }: { readonly leaving?: z.infer<typeof leavingPageSchema> | undefined },
+  page: Page,
+): LeavingFrame<Page> | undefined =>
+  leaving === undefined ? undefined : new LeavingFrame(leaving, page);
 
 const MAIN_FRAME_ONLY =
   "Domicile's engine runs the app's scripts and IPC only in a page's main frame";

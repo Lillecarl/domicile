@@ -177,7 +177,9 @@ mojom::ElectronNodePtr ToMojom(const ElectronNode& node) {
 // after it: what those send reaches the app.
 class ElectronPage::Document final : public mojom::ElectronFrameHost {
  public:
-  explicit Document(ElectronPage& page) : page_(page) {}
+  // The document that commits in `frame`.
+  Document(ElectronPage& page, content::RenderFrameHost& frame)
+      : page_(page), frame_id_(frame.GetGlobalId()), frame_(FrameOf(frame)) {}
   Document(const Document&) = delete;
   Document& operator=(const Document&) = delete;
   ~Document() override = default;
@@ -195,26 +197,26 @@ class ElectronPage::Document final : public mojom::ElectronFrameHost {
 
   // mojom::ElectronFrameHost:
   void Send(const std::string& channel, const std::string& args_json) override {
-    page_->Send(channel, args_json);
+    page_->Send(channel, args_json, Left());
   }
   void Invoke(const std::string& channel,
               const std::string& args_json,
               InvokeCallback callback) override {
-    page_->Invoke(channel, args_json,
+    page_->Invoke(channel, args_json, Left(),
                   base::BindOnce(&Document::Answer, weak_factory_.GetWeakPtr(),
                                  std::move(callback)));
   }
   void SendSync(const std::string& channel,
                 const std::string& args_json,
                 SendSyncCallback callback) override {
-    page_->SendSync(channel, args_json, std::move(callback));
+    page_->SendSync(channel, args_json, Left(), std::move(callback));
   }
   // The app forgot a leaving document's ports.
   void Post(const std::string& channel,
             const std::string& message_json,
             const std::vector<std::string>& ports) override {
     if (!leaving_ || ports.empty()) {
-      page_->Post(channel, message_json, ports);
+      page_->Post(channel, message_json, ports, Left());
     }
   }
   void PostToPort(const std::string& port,
@@ -235,6 +237,27 @@ class ElectronPage::Document final : public mojom::ElectronFrameHost {
   }
 
  private:
+  // This document, once the window shows another: nothing before that
+  // commits, as this one is still the page. By its frame's id, as Electron
+  // finds a sender's frame. A frame that went before its last message came
+  // names no site.
+  std::optional<ElectronLeavingPage> Left() const {
+    if (!leaving_) {
+      return std::nullopt;
+    }
+    content::RenderFrameHost* frame =
+        content::RenderFrameHost::FromID(frame_id_);
+    if (frame == page_->web_contents()->GetPrimaryMainFrame()) {
+      return std::nullopt;
+    }
+    return ElectronLeavingPage{
+        .frame = frame_,
+        .url = frame ? frame->GetLastCommittedURL().possibly_invalid_spec()
+                     : std::string(),
+        .origin = (frame ? frame->GetLastCommittedOrigin() : url::Origin())
+                      .Serialize()};
+  }
+
   void Answer(InvokeCallback callback, bool ok, const std::string& answer) {
     if (leaving_) {
       unanswered_.push_back(std::move(callback));
@@ -244,6 +267,8 @@ class ElectronPage::Document final : public mojom::ElectronFrameHost {
   }
 
   const raw_ref<ElectronPage> page_;
+  const content::GlobalRenderFrameHostId frame_id_;
+  const ElectronFrame frame_;
   bool leaving_ = false;
   // The invokes answered as it left. Mojo takes a dropped answer only once the
   // receiver is gone, so this is declared before it.
@@ -1014,7 +1039,8 @@ void ElectronPage::ReadyToCommitNavigation(
       return;
     }
     const ElectronHello& hello = session_->hello();
-    document_ = std::make_unique<Document>(*this);
+    document_ =
+        std::make_unique<Document>(*this, *navigation->GetRenderFrameHost());
     frame_->Preload(preload_, context_isolation_, arguments_,
                     mojom::ElectronAppFacts::New(hello.electron_version,
                                                  hello.resources_path),
@@ -1037,15 +1063,17 @@ std::optional<base::ListValue> ElectronPage::ArgsFrom(
 }
 
 void ElectronPage::Send(const std::string& channel,
-                        const std::string& args_json) {
+                        const std::string& args_json,
+                        std::optional<ElectronLeavingPage> leaving) {
   std::optional<base::ListValue> args = ArgsFrom(args_json);
   if (args.has_value()) {
-    calls_.sent.Run(channel, std::move(*args));
+    calls_.sent.Run(channel, std::move(*args), std::move(leaving));
   }
 }
 
 void ElectronPage::Invoke(const std::string& channel,
                           const std::string& args_json,
+                          std::optional<ElectronLeavingPage> leaving,
                           mojom::ElectronFrameHost::InvokeCallback callback) {
   std::optional<base::ListValue> args = ArgsFrom(args_json);
   if (!args.has_value()) {
@@ -1054,7 +1082,7 @@ void ElectronPage::Invoke(const std::string& channel,
   }
   // An app that goes before it answers drops the answer; the page's promise
   // rejects instead of waiting forever.
-  calls_.invoked.Run(channel, std::move(*args),
+  calls_.invoked.Run(channel, std::move(*args), std::move(leaving),
                      Answering(mojo::WrapCallbackWithDefaultInvokeIfNotRun(
                          std::move(callback), false,
                          std::string("the app's main process is gone"))));
@@ -1063,6 +1091,7 @@ void ElectronPage::Invoke(const std::string& channel,
 void ElectronPage::SendSync(
     const std::string& channel,
     const std::string& args_json,
+    std::optional<ElectronLeavingPage> leaving,
     mojom::ElectronFrameHost::SendSyncCallback callback) {
   std::optional<base::ListValue> args = ArgsFrom(args_json);
   if (!args.has_value()) {
@@ -1070,7 +1099,7 @@ void ElectronPage::SendSync(
     return;
   }
   // The page waits on this, so an app that goes must still answer it.
-  calls_.sent_sync.Run(channel, std::move(*args),
+  calls_.sent_sync.Run(channel, std::move(*args), std::move(leaving),
                        Answering(mojo::WrapCallbackWithDefaultInvokeIfNotRun(
                            std::move(callback), false,
                            std::string("the app's main process is gone"))));
@@ -1078,7 +1107,8 @@ void ElectronPage::SendSync(
 
 void ElectronPage::Post(const std::string& channel,
                         const std::string& message_json,
-                        const std::vector<std::string>& ports) {
+                        const std::vector<std::string>& ports,
+                        std::optional<ElectronLeavingPage> leaving) {
   std::optional<base::Value> message = JsonFrom(message_json);
   if (!message.has_value()) {
     return;
@@ -1095,7 +1125,7 @@ void ElectronPage::Post(const std::string& channel,
     mojo::ReportBadMessage("ElectronFrameHost: a port posted twice");
     return;
   }
-  calls_.posted.Run(channel, std::move(*message), ports);
+  calls_.posted.Run(channel, std::move(*message), ports, std::move(leaving));
 }
 
 void ElectronPage::PostToPort(const std::string& port,

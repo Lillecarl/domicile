@@ -47,8 +47,8 @@ FILTER='PinchMetadataTest.*:ScrollMetadataTest.*:FrameSinkBrokerTest.*:WindowDif
 # DeskPointerHiding 2, PointerHiding 8, InputMethodLines 7,
 # AgentInputLines 6, AgentSeatTakeover 5, AgentClipboards 9,
 # DeskModifierTaps 13, TapModifierOf 1, IdentityDialog 11,
-# PictureInPictureVideos 15, BufferColor 4, ElectronProtocol 100,
-# ElectronApp 135, ElectronSessionEvents 1, ElectronPageCall 6,
+# PictureInPictureVideos 15, BufferColor 4, ElectronProtocol 101,
+# ElectronApp 136, ElectronSessionEvents 1, ElectronPageCall 6,
 # ElectronPageReports 16, ElectronInput 13, ElectronPermissionFor 2,
 # ElectronSchemes 8, ContextBridge 18, ContextMenu 17, UnacceleratedMotion 5,
 # WarpLanding 4, PointerConfinementBoxes 4, BrowserProfiles 28,
@@ -75,6 +75,8 @@ FILTER='PinchMetadataTest.*:ScrollMetadataTest.*:FrameSinkBrokerTest.*:WindowDif
 # DeskScroll 4, FaviconCandidates 2, InvisibleDisplayAck 4, PageScreens 2,
 # Playhead 4.
 #
+# 1781, and it was 1779 — a replaced page named as its own sender is one
+# ElectronProtocol and one ElectronApp case. Before that
 # 1779, and it was 1743 — cases for the engine fixes of 1.4.0. The counts above
 # add up to 7 more, which the floor never took in. Before that
 # 1743, and it was 1739 — one pinch for a whole Meta+scroll is the DeskScroll
@@ -546,7 +548,7 @@ FILTER='PinchMetadataTest.*:ScrollMetadataTest.*:FrameSinkBrokerTest.*:WindowDif
 # so the floor sat 12 below the truth and a whole suite could have stopped
 # linking with room to spare. That is the failure this exists to catch, so the
 # number is the real one.
-FLOOR=1779
+FLOOR=1781
 
 # From inside the out directory, because this is a component build and the
 # binary loads its own .so files from beside it.

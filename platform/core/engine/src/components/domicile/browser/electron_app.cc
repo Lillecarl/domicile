@@ -947,10 +947,11 @@ void ElectronApp::FailInvokes(ElectronWindow number, const std::string& why) {
 
 void ElectronApp::PageSent(ElectronWindow number,
                            std::string channel,
-                           base::ListValue args) {
+                           base::ListValue args,
+                           std::optional<ElectronLeavingPage> leaving) {
   // A window the app closed may still have its page for a moment.
   if (windows_.contains(number)) {
-    send_.Run(ElectronIpcMessage(number, channel, args));
+    send_.Run(ElectronIpcMessage(number, channel, args, leaving));
   }
 }
 
@@ -958,6 +959,7 @@ void ElectronApp::PageInvoked(ElectronWindow number,
                               bool sync,
                               std::string channel,
                               base::ListValue args,
+                              std::optional<ElectronLeavingPage> leaving,
                               ElectronAnswer answer) {
   if (!windows_.contains(number)) {
     std::move(answer).Run(base::unexpected("the window is closed"));
@@ -966,16 +968,17 @@ void ElectronApp::PageInvoked(ElectronWindow number,
   const int invoke = next_invoke_++;
   invokes_.emplace(invoke,
                    Invoke{.window = number, .answer = std::move(answer)});
-  send_.Run(sync ? ElectronIpcSendSync(number, invoke, channel, args)
-                 : ElectronIpcInvoke(number, invoke, channel, args));
+  send_.Run(sync ? ElectronIpcSendSync(number, invoke, channel, args, leaving)
+                 : ElectronIpcInvoke(number, invoke, channel, args, leaving));
 }
 
 void ElectronApp::PagePosted(ElectronWindow number,
                              std::string channel,
                              base::Value message,
-                             std::vector<std::string> ports) {
+                             std::vector<std::string> ports,
+                             std::optional<ElectronLeavingPage> leaving) {
   if (windows_.contains(number)) {
-    send_.Run(ElectronIpcPost(number, channel, message, ports));
+    send_.Run(ElectronIpcPost(number, channel, message, ports, leaving));
   }
 }
 

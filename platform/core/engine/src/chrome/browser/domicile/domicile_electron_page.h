@@ -16,6 +16,7 @@
 #include "base/types/expected.h"
 #include "base/values.h"
 #include "components/domicile/browser/electron_app.h"
+#include "components/domicile/browser/electron_protocol.h"
 #include "components/domicile/mojom/electron_frame.mojom.h"
 #include "content/public/browser/download_manager.h"
 #include "content/public/browser/weak_document_ptr.h"
@@ -285,17 +286,23 @@ class ElectronPage final : public content::WebContentsObserver,
   // does not.
   bool IsPort(const std::string& port);
 
-  // What a document sends the app, from its Document.
-  void Send(const std::string& channel, const std::string& args_json);
+  // What a document sends the app, from its Document. `leaving` is that
+  // document once another has replaced it.
+  void Send(const std::string& channel,
+            const std::string& args_json,
+            std::optional<ElectronLeavingPage> leaving);
   void Invoke(const std::string& channel,
               const std::string& args_json,
+              std::optional<ElectronLeavingPage> leaving,
               mojom::ElectronFrameHost::InvokeCallback callback);
   void SendSync(const std::string& channel,
                 const std::string& args_json,
+                std::optional<ElectronLeavingPage> leaving,
                 mojom::ElectronFrameHost::SendSyncCallback callback);
   void Post(const std::string& channel,
             const std::string& message_json,
-            const std::vector<std::string>& ports);
+            const std::vector<std::string>& ports,
+            std::optional<ElectronLeavingPage> leaving);
   void PostToPort(const std::string& port, const std::string& data_json);
   void PortClosed(const std::string& port);
   void PreloadFailed(const std::string& name,

@@ -27,7 +27,7 @@ import { appOwned } from "./app-owned.ts";
 import type { ContextMenuAsked } from "./context-menu.ts";
 import { contextMenuParams } from "./context-menu.ts";
 import { Debugger } from "./debugger.ts";
-import { createFrames, SubFrame } from "./frames.ts";
+import { createFrames, leavingFrame, SubFrame } from "./frames.ts";
 import type { createIpcMain } from "./ipc-main.ts";
 import { IpcMain } from "./ipc-main.ts";
 import type { MenuEntry } from "./menu.ts";
@@ -1707,7 +1707,12 @@ export const createBrowserWindow = <Menu extends EventEmitter>(
           break;
         }
         case "ipc_message": {
-          ipc.receive(this.webContents, event.channel, allFromWire(event.args));
+          ipc.receive(
+            this.webContents,
+            event.channel,
+            allFromWire(event.args),
+            leavingFrame(event, this),
+          );
           break;
         }
         case "ipc_invoke": {
@@ -1715,7 +1720,12 @@ export const createBrowserWindow = <Menu extends EventEmitter>(
           this.#answer(
             event.invoke,
             this.#answerModule(event.channel, args) ??
-              ipc.invoke(this.webContents, event.channel, args),
+              ipc.invoke(
+                this.webContents,
+                event.channel,
+                args,
+                leavingFrame(event, this),
+              ),
           );
           break;
         }
@@ -1724,7 +1734,12 @@ export const createBrowserWindow = <Menu extends EventEmitter>(
           this.#answer(
             event.invoke,
             this.#answerModule(event.channel, args) ??
-              ipc.sendSync(this.webContents, event.channel, args),
+              ipc.sendSync(
+                this.webContents,
+                event.channel,
+                args,
+                leavingFrame(event, this),
+              ),
           );
           break;
         }
@@ -1734,6 +1749,7 @@ export const createBrowserWindow = <Menu extends EventEmitter>(
             event.channel,
             fromWire(event.message),
             ports.take(this.id, event.ports),
+            leavingFrame(event, this),
           );
           break;
         }

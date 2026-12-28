@@ -43,21 +43,30 @@ class ElectronHeldPage {
 };
 
 struct ElectronPageCalls {
-  // ipcRenderer.send.
-  base::RepeatingCallback<void(std::string channel, base::ListValue args)> sent;
+  // ipcRenderer.send. `leaving`, here and in the next three, is the document
+  // that sent it when another has replaced it, and nothing for the page shown.
+  base::RepeatingCallback<void(std::string channel,
+                               base::ListValue args,
+                               std::optional<ElectronLeavingPage> leaving)>
+      sent;
   // ipcRenderer.invoke. `answer` runs once, with a failure when the page goes
   // or its window closes first, or is dropped when the app goes.
-  base::RepeatingCallback<
-      void(std::string channel, base::ListValue args, ElectronAnswer answer)>
+  base::RepeatingCallback<void(std::string channel,
+                               base::ListValue args,
+                               std::optional<ElectronLeavingPage> leaving,
+                               ElectronAnswer answer)>
       invoked;
   // ipcRenderer.sendSync: as invoked, while the page waits.
-  base::RepeatingCallback<
-      void(std::string channel, base::ListValue args, ElectronAnswer answer)>
+  base::RepeatingCallback<void(std::string channel,
+                               base::ListValue args,
+                               std::optional<ElectronLeavingPage> leaving,
+                               ElectronAnswer answer)>
       sent_sync;
   // ipcRenderer.postMessage, with the names of the page's ports that went.
   base::RepeatingCallback<void(std::string channel,
                                base::Value message,
-                               std::vector<std::string> ports)>
+                               std::vector<std::string> ports,
+                               std::optional<ElectronLeavingPage> leaving)>
       posted;
   // A message on one of the page's ports, and the page closing one.
   base::RepeatingCallback<void(std::string port, base::Value data)> port_posted;
@@ -717,17 +726,20 @@ class ElectronApp {
   void FailInvokes(ElectronWindow number, const std::string& why);
   void PageSent(ElectronWindow number,
                 std::string channel,
-                base::ListValue args);
+                base::ListValue args,
+                std::optional<ElectronLeavingPage> leaving);
   // ipcRenderer.invoke and sendSync, which differ only in their event.
   void PageInvoked(ElectronWindow number,
                    bool sync,
                    std::string channel,
                    base::ListValue args,
+                   std::optional<ElectronLeavingPage> leaving,
                    ElectronAnswer answer);
   void PagePosted(ElectronWindow number,
                   std::string channel,
                   base::Value message,
-                  std::vector<std::string> ports);
+                  std::vector<std::string> ports,
+                  std::optional<ElectronLeavingPage> leaving);
   void PagePortPosted(ElectronWindow number,
                       std::string port,
                       base::Value data);

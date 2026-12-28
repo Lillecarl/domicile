@@ -1033,7 +1033,7 @@ describe("the tabs an extension moves between windows", () => {
 // `window.open()` with a size (such as Slack's huddle), which the engine lists
 // with that size and no extension popup window.
 describe("the windows a page asks for at a size", () => {
-  it("opens one floating in front, the size it asked for", () => {
+  it("opens one floating in front, its page the size it asked for", () => {
     const state = reduce(
       desktop("kitty"),
       WindowAction.BrowserWindowsListed([
@@ -1047,7 +1047,27 @@ describe("the windows a page asks for at a size", () => {
 
     expect(activeIdOf(state)).toBe(BROWSER("1"));
     expect(workspaceHere(state).floats).toEqual([
-      expect.objectContaining({ height: 420, width: 640 }),
+      // Around the page: an edge each side and under it, the title bar less
+      // its overlap, and the address bar.
+      expect.objectContaining({ height: 420 + 30 + 37, width: 640 + 2 }),
+    ]);
+  });
+
+  it("opens at a float's own size on an axis it did not ask about", () => {
+    const state = reduce(
+      desktop("kitty"),
+      WindowAction.ScreensDescribed(sideBySide("left")),
+      WindowAction.BrowserWindowsListed([
+        listed("1", "https://app.slack.com/huddle", {
+          height: 0,
+          popupWindow: 0,
+          width: 640,
+        }),
+      ]),
+    );
+
+    expect(workspaceHere(state).floats).toEqual([
+      expect.objectContaining({ height: 800, width: 642 }),
     ]);
   });
 

@@ -21,6 +21,7 @@ import {
   limitedTo,
   movedTo,
   sizeAround,
+  sizeAroundPage,
 } from "./floating/float";
 import type { MediaKey } from "./keyboard/media-key";
 import { treeLoaded } from "./load-tree";
@@ -2894,11 +2895,12 @@ const pagesShown = (
 
 // Extension popup windows and pages' windows opened at a size (`window.open()`
 // with `width` or `height`) float at that size, as sway floats dialogs; a tile
-// would ignore the size the page was designed for. One that asked for no size,
-// such as an extension's side panel, tiles.
+// would ignore the size the page was designed for. As in Chrome, an extension
+// asks for the size of the window and a page for that of the page in it. One
+// that asked for no size, such as an extension's side panel, tiles.
 const openPopupWindow = (
   state: WindowState,
-  window: ShellWindow,
+  window: BrowserRecord,
   width: number,
   height: number,
   on: string,
@@ -2907,7 +2909,14 @@ const openPopupWindow = (
     { ...state, windows: [...state.windows, window] },
     on,
     (workspace) =>
-      openedFloating(workspace, window.id, screenFor(state, on), width, height),
+      openedFloating(
+        workspace,
+        window.id,
+        screenFor(state, on),
+        ...(window.popupWindow === undefined
+          ? sizeAroundPage(width, height)
+          : ([width, height] as const)),
+      ),
   );
 
 // New windows tile on workspace `on` and take its focus, as in sway.

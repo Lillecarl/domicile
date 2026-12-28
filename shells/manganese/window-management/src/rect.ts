@@ -18,6 +18,13 @@ export type Rect = {
  */
 export const TITLE_BAR = 30;
 
+/**
+ * The height of a browser window's address bar under the title bar, border
+ * included, in the built-in theme's spacing. `barStyles` in `AddressBar.tsx`
+ * draws it.
+ */
+export const ADDRESS_BAR = 37;
+
 /** The strip along the top of `rect` that a title bar occupies. */
 export const barOf = (rect: Rect): Rect => ({ ...rect, height: TITLE_BAR });
 

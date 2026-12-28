@@ -7,7 +7,7 @@
 import type { Direction } from "../direction";
 import { Axis, axisOf, isForward } from "../direction";
 import type { Rect } from "../rect";
-import { EDGE, SURFACE_TUCK, TITLE_BAR } from "../rect";
+import { ADDRESS_BAR, EDGE, SURFACE_TUCK, TITLE_BAR } from "../rect";
 import type { LayoutNode } from "../tree/node";
 import { NodeKind, windowsIn } from "../tree/node";
 import type { Tiling } from "../tree/tiling";
@@ -113,7 +113,8 @@ export const scratchpadFloatFor = (
 
 /**
  * A cascaded box for a window that asked for a size, such as from an
- * extension's `chrome.windows.create`. A 0 axis gets the default size.
+ * extension's `chrome.windows.create`. A 0 axis gets the default size. As in
+ * Chrome, the box is shrunk and moved to fit `screen`.
  */
 export const floatAskedFor = (
   root: LayoutNode,
@@ -123,11 +124,18 @@ export const floatAskedFor = (
   height: number,
 ): Float => {
   const float = floatFor(root, floating, screen);
-  return sizedTo(
+  const sized = sizedTo(
     float,
-    width === 0 ? float.width : width,
-    height === 0 ? float.height : height,
+    width === 0 ? float.width : inReach(width, screen.width, SMALLEST.width),
+    height === 0
+      ? float.height
+      : inReach(height, screen.height, SMALLEST.height),
   );
+  return {
+    ...sized,
+    x: startInReach(sized.x, sized.width, screen.width),
+    y: startInReach(sized.y, sized.height, screen.height),
+  };
 };
 
 /**
@@ -215,6 +223,18 @@ export const sizeAround = (
   width + FRAME_ACROSS,
   height + frameDown(bare),
 ];
+
+/**
+ * The size of a float whose page, under the address bar, is `width` by
+ * `height`. A 0 axis stays 0, for {@link floatAskedFor}.
+ */
+export const sizeAroundPage = (
+  width: number,
+  height: number,
+): [width: number, height: number] => {
+  const [across, down] = sizeAround([width, height + ADDRESS_BAR], false);
+  return [width === 0 ? 0 : across, height === 0 ? 0 : down];
+};
 
 /** A client's limit on one axis with `frame` around it, if it has one. */
 const limitAround = (
@@ -364,11 +384,15 @@ const fitted = (size: number, room: number, smallest: number): number =>
   Math.max(smallest, Math.min(size, room - 2 * ORIGIN));
 
 /**
- * One axis of {@link floatCenteredFor}: `size`, or {@link fitted} if it is
- * longer than `room`. `room` is 0 until the screens are listed.
+ * One axis of a box that opens at a size of its own: `size`, or {@link fitted}
+ * if it is longer than `room`. `room` is 0 until the screens are listed.
  */
 const inReach = (size: number, room: number, smallest: number): number =>
   room > 0 && size > room ? fitted(size, room, smallest) : size;
+
+/** Where a box of `size` starts, moved back if it would end past `room`. */
+const startInReach = (start: number, size: number, room: number): number =>
+  room > 0 ? Math.max(0, Math.min(start, room - size)) : start;
 
 /** Where a box starts along one axis, and how far it goes. */
 type Span = { size: number; start: number };

@@ -6,6 +6,7 @@ import { LayoutNode } from "../tree/node";
 import type { Float } from "./float";
 import {
   FLOAT_STEP,
+  floatAskedFor,
   floatCenteredFor,
   floatFor,
   grown,
@@ -80,6 +81,26 @@ describe("floatFor", () => {
     );
     expect(x + width).toBeLessThanOrEqual(screen.width);
     expect(y + height).toBeLessThanOrEqual(screen.height);
+  });
+});
+
+describe("floatAskedFor", () => {
+  it("moves back from the screen's edge to show the whole window", () => {
+    expect(
+      floatAskedFor(
+        LayoutNode.Window("w1"),
+        0,
+        SCREEN,
+        400,
+        SCREEN.height - 10,
+      ),
+    ).toMatchObject({ height: SCREEN.height - 10, width: 400, x: 48, y: 10 });
+  });
+
+  it("fits one longer than the screen", () => {
+    const float = floatAskedFor(LayoutNode.Window("w1"), 0, SCREEN, 9000, 300);
+    expect(float.x + float.width).toBeLessThanOrEqual(SCREEN.width);
+    expect(float.height).toBe(300);
   });
 });
 

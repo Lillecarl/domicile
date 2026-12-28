@@ -28,7 +28,56 @@ describe("DeviceAsk", () => {
   it("asks Chrome's question", () => {
     render(<DeviceAsk request={requestFor([], [])} />);
 
-    expect(screen.getByRole("region", { name: TITLE })).toBeInTheDocument();
+    expect(
+      screen.getByRole("alertdialog", { name: TITLE }),
+    ).toBeInTheDocument();
+  });
+
+  describe("the keyboard", () => {
+    /** Asks for one of two devices, in the window the user is in. */
+    const askFocused = (answers: string[]) =>
+      render(
+        <DeviceAsk
+          ref={(element) => {
+            element?.focus();
+          }}
+          request={requestFor(
+            [
+              { id: 1, name: "Keyboard" },
+              { id: 2, name: "Nano X" },
+            ],
+            answers,
+          )}
+        />,
+      );
+
+    it("cancels with Escape", async () => {
+      const answers: string[] = [];
+      askFocused(answers);
+      expect(screen.getByRole("alertdialog")).toHaveFocus();
+
+      await userEvent.keyboard("{Escape}");
+
+      expect(answers).toStrictEqual(["cancel"]);
+    });
+
+    // The user may be typing in the page as it asks.
+    it("connects only once the user tabs to Connect", async () => {
+      const answers: string[] = [];
+      askFocused(answers);
+
+      await userEvent.keyboard(" {Enter}");
+      await userEvent.tab();
+      await userEvent.keyboard("{ArrowDown}{Enter}");
+      expect(screen.getByRole("radio", { name: "Nano X" })).toBeChecked();
+      expect(answers).toStrictEqual([]);
+
+      await userEvent.tab();
+      expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus();
+      await userEvent.tab();
+      await userEvent.keyboard("{Enter}");
+      expect(answers).toStrictEqual(["choose 2"]);
+    });
   });
 
   it("says it is looking until the devices are listed", () => {

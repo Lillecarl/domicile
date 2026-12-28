@@ -2440,7 +2440,9 @@ describe("BrowserWindow", () => {
       ComponentProps<typeof BrowserWindow>,
       "barHiddenAt" | "isPrivate" | "popupWindow"
     > &
-      Partial<Pick<ComponentProps<typeof BrowserWindow>, "domicile">>;
+      Partial<
+        Pick<ComponentProps<typeof BrowserWindow>, "domicile" | "focused">
+      >;
 
     const permissionsWindow = (kind: Kind = {}) => (
       <BrowserWindow
@@ -2449,9 +2451,9 @@ describe("BrowserWindow", () => {
         covered={false}
         depth={0}
         domicile={silentDomicile}
+        focused
         {...kind}
         dragging={false}
-        focused
         frame={FRAME}
         fullscreen={false}
         motion="resting"
@@ -2485,7 +2487,9 @@ describe("BrowserWindow", () => {
               answers.push("allow");
             },
             deny: () => undefined,
-            dismiss: () => undefined,
+            dismiss: () => {
+              answers.push("dismiss");
+            },
             origin,
             permissions: ["camera"],
           },
@@ -2614,6 +2618,27 @@ describe("BrowserWindow", () => {
       expect(screen.queryByRole("region", { name: "Request" })).toBeNull();
     });
 
+    // The page keeps the keyboard as it asks, as with the address bar's panel.
+    it("dismisses the request over the page with Escape", async () => {
+      const answers: string[] = [];
+      const { container, rerender } = renderWindow({
+        focused: false,
+        popupWindow: 7,
+      });
+      asksForTheCamera(view(container), answers);
+      const request = screen.getByRole("region", { name: "Request" });
+
+      rerender(permissionsWindow({ popupWindow: 7 }));
+      await waitFor(() => {
+        expect(request.parentElement).toHaveFocus();
+      });
+      await userEvent.keyboard("{Enter}");
+      expect(answers).toStrictEqual([]);
+
+      await userEvent.keyboard("{Escape}");
+      expect(answers).toStrictEqual(["dismiss"]);
+    });
+
     it("answers a fullscreen page's request over the page", async () => {
       const answers: string[] = [];
       const { container } = renderWindow();
@@ -2739,6 +2764,15 @@ describe("BrowserWindow", () => {
           },
         ),
       );
+
+      // The page waits on it, so a focused window gives it the keyboard.
+      await waitFor(() => {
+        expect(
+          screen.getByRole("alertdialog", {
+            name: "example.com wants to connect to a HID device",
+          }),
+        ).toHaveFocus();
+      });
 
       await userEvent.click(
         await screen.findByRole("radio", { name: "Nano X" }),

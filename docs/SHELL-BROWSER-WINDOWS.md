@@ -1396,7 +1396,8 @@ frame.addEventListener(WEBVIEW_DEVICE_REQUEST_EVENT, (event) => {
   for example on navigation. Stop showing it.
 
 Manganese draws it over the page (`shells/manganese/page-requests/src/DeviceAsk.tsx`),
-and above an extension's popup.
+and above an extension's popup. It takes the keyboard with no button selected,
+and Escape cancels.
 
 ## Dialogs
 

@@ -680,10 +680,10 @@ await domicile.windows.setStates(appId, [
   starts and drop it when the drag ends, beside the window's other states.
 - Each call replaces the states the shell set and configures the client. The
   compositor's own states (`activated`, `suspended`) are kept.
-- **Unset:** a window whose states you never set is told it is tiled on every
-  edge when its `<app>` first gets a box, so a video player fills the box
-  rather than keep its film's shape and be stretched. For a floating window,
-  set `[]` when it opens.
+- **Unset:** a window whose states you don't set within 250 ms of its
+  `<app>`'s first box is told it is tiled on every edge, so a video player
+  fills the box rather than keep its film's shape and be stretched. For a
+  floating window, set `[]` when it opens.
 - States outlive a shell reload. Set them again for every window you lay out;
   setting the same states configures nothing.
 - A client bound below `xdg_wm_base` version 2 has no tiled states. Given any

@@ -30,6 +30,7 @@ use crate::spawning::spawn_client;
 use crate::surface_commit::window_geometry;
 use crate::tray::TokenHanded;
 use crate::virtual_monitors::Resized;
+use crate::windows::StatesFrom;
 use crate::DomicileCompositor;
 
 /// A chrome request that must run on the Wayland thread, where the seat and
@@ -961,7 +962,7 @@ impl DomicileCompositor {
             },
             ClientRequest::SetWindowStates { app_id, states } => match self.toplevel_for(&app_id) {
                 Some(toplevel) => {
-                    self.states_set.insert(app_id);
+                    self.states.insert(app_id, StatesFrom::Shell);
                     set_window_states(&toplevel, &states);
                 }
                 // The window closed while the message was in flight; the
@@ -1129,16 +1130,7 @@ impl DomicileCompositor {
 /// it if they changed.
 ///
 /// `activated` and `suspended` are the compositor's and are kept.
-fn set_window_states(toplevel: &ToplevelSurface, states: &[WindowState]) {
-    put_window_states(toplevel, states);
-    // Before the first configure, that configure carries them.
-    if toplevel.is_initial_configure_sent() {
-        toplevel.send_pending_configure();
-    }
-}
-
-/// Put `states` in `toplevel`'s next configure, in place of those a shell set.
-pub fn put_window_states(toplevel: &ToplevelSurface, states: &[WindowState]) {
+pub fn set_window_states(toplevel: &ToplevelSurface, states: &[WindowState]) {
     let maximized_for_tiled = toplevel.version() < TILED_SINCE
         && !states.contains(&WindowState::Fullscreen)
         && states.iter().copied().any(is_tiled);
@@ -1155,6 +1147,10 @@ pub fn put_window_states(toplevel: &ToplevelSurface, states: &[WindowState]) {
             pending.states.set(xdg_toplevel::State::Maximized);
         }
     });
+    // Before the first configure, that configure carries them.
+    if toplevel.is_initial_configure_sent() {
+        toplevel.send_pending_configure();
+    }
 }
 
 /// Every `xdg_toplevel` state a shell sets.

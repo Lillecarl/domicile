@@ -1,4 +1,5 @@
 import { describe, expect, it, mock } from "bun:test";
+import { spyOnConsoleError } from "@domicile-desktop/test-support/console-error";
 import { act, renderHook, waitFor } from "@testing-library/react";
 
 import {
@@ -9,7 +10,7 @@ import {
 } from "./fake-scanner";
 import { DOCUMENT_PRESET, PHOTOS_PRESET, PRESETS } from "./presets";
 import type { ScannerOption, ScannerService } from "./scanner-service";
-import { Scanned } from "./scanner-service";
+import { MissingReaderError, Scanned } from "./scanner-service";
 import { BusyKind, useScanSession } from "./useScanSession";
 
 const renderSession = (
@@ -295,6 +296,24 @@ describe(useScanSession, () => {
       detail: "no Tesseract",
       title: "Can't turn every page by its text",
     });
+  });
+
+  it("says that Tesseract is missing only to a user who asked for turns", async () => {
+    const missing = new MissingReaderError("no Tesseract");
+    const { onPage, result } = renderSession(
+      fakeService({ findUpright: () => Promise.reject(missing) }),
+    );
+    const logged = spyOnConsoleError();
+    await act(() => result.current.scan());
+    expect(onPage).toHaveBeenCalledTimes(1);
+    expect(result.current.failure).toBeUndefined();
+    expect(logged).toHaveBeenCalledTimes(1);
+    act(() => {
+      result.current.choose(PHOTOS_PRESET);
+      result.current.change({ turns: "text" });
+    });
+    await act(() => result.current.scan());
+    expect(result.current.failure?.detail).toBe("no Tesseract");
   });
 
   it("scans by another preset, and keeps it", async () => {

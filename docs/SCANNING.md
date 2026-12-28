@@ -7,6 +7,8 @@ domicile://scanner`, opens it. It is an app module
 - Scans from any scanner SANE has a driver for, over USB or the network, on the
   glass or through a feeder.
 - Finds each page and photo on the glass, straightens it and cuts it out.
+- Turns pages of text upright in the **Document** and **Receipt** presets, with
+  Tesseract. **Turn pages**, under **Size and pages**, changes that.
 - Arranges pages into documents: drag, turn, split, join, add files or blank
   pages.
 - Saves PDF, TIFF, PostScript, JPEG, PNG, WebP, PNM or plain text. Documents

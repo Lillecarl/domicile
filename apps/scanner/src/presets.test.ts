@@ -17,4 +17,13 @@ describe("PRESETS", () => {
   it("each has its own id", () => {
     expect(new Set(PRESETS.map(({ id }) => id)).size).toBe(PRESETS.length);
   });
+
+  it("turn pages of text upright, and leave pictures as they lie", () => {
+    expect(PRESETS.map(({ id, settings }) => [id, settings.turns])).toEqual([
+      ["document", "text"],
+      ["photo", "none"],
+      ["receipt", "text"],
+      ["film", "none"],
+    ]);
+  });
 });

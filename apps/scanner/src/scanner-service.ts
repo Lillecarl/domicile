@@ -60,6 +60,9 @@ export const Scanned = {
 
 export type Scanned = ReturnType<(typeof Scanned)[keyof typeof Scanned]>;
 
+/** Tesseract, or its data for page turns, is not installed. */
+export class MissingReaderError extends Error {}
+
 /** A scan under way. */
 export type Scanning = {
   cancel: () => void;
@@ -271,7 +274,9 @@ export const spawnedScannerService = (spawn: Spawn): ScannerService => {
         "upright",
       );
       if (text !== "read") {
-        throw new Error("Tesseract, or its data for page turns, is missing");
+        throw new MissingReaderError(
+          "Tesseract, or its data for page turns, is missing",
+        );
       }
       return turns;
     },

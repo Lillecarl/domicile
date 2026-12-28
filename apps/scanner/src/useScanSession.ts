@@ -12,7 +12,12 @@ import {
   settingsOn,
 } from "./driver";
 import type { Preset } from "./presets";
-import { DOCUMENT_PRESET, presetNamed, withoutPassword } from "./presets";
+import {
+  DOCUMENT_PRESET,
+  isOwn,
+  presetNamed,
+  withoutPassword,
+} from "./presets";
 import type {
   Follow,
   Preview,
@@ -22,6 +27,7 @@ import type {
 } from "./scan-job";
 import { findBoxes, scanCard, scanPages, takePreview } from "./scan-job";
 import type { ScannerOption, ScannerService } from "./scanner-service";
+import { MissingReaderError } from "./scanner-service";
 import type { Value } from "./scanner-wire-types";
 import type { Settings } from "./settings";
 import type { Failure } from "./trouble";
@@ -338,6 +344,7 @@ export const useScanSession = ({
       return false;
     }
     const wanted = forScanner(by?.settings ?? settings);
+    const used = by ?? preset;
     if (by !== undefined) {
       setPreset(by);
       setSettings(by.settings);
@@ -354,11 +361,17 @@ export const useScanSession = ({
           take(page, sheet);
         },
         onUnturned: (error) => {
-          fail(
-            error,
-            "Can't turn every page by its text",
-            "No page is lost. Turn the ones that need it yourself.",
-          );
+          if (error instanceof MissingReaderError && !asksForTurns(used)) {
+            // The panel that saves the pages says to install Tesseract.
+            // biome-ignore lint/suspicious/noConsole: the user didn't ask for turns
+            console.error("cannot turn pages by their text", error);
+          } else {
+            fail(
+              error,
+              "Can't turn every page by its text",
+              "No page is lost. Turn the ones that need it yourself.",
+            );
+          }
         },
         service,
         settings: wanted,
@@ -510,6 +523,10 @@ export const useScanSession = ({
     takePreview: preview,
   };
 };
+
+/** Whether pages turned by their text were the user's wish, not `preset`'s. */
+const asksForTurns = (preset: Preset): boolean =>
+  isOwn(preset) || preset.settings.turns !== "text";
 
 /** The boxes there are before any is drawn. */
 const boxesOn = (

@@ -18,7 +18,7 @@ export const DOCUMENT_PRESET: Preset = {
   hint: "Color PDF you can search",
   id: "document",
   name: "Document",
-  settings: DOCUMENT,
+  settings: { ...DOCUMENT, turns: "text" },
 };
 
 export const PHOTOS_PRESET: Preset = {
@@ -54,6 +54,7 @@ export const PRESETS: readonly Preset[] = [
       colors: "black_and_white",
       dpi: 200,
       save: { ...DOCUMENT.save, name: "{date} {first line}" },
+      turns: "text",
     },
   },
   {

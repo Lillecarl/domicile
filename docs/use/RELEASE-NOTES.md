@@ -202,6 +202,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - Claude desktop 18.19841.1 and later open again.
 - Extensions run in editors built on an older VS Code, such as Antigravity, instead of never starting, and their pages and previews open.
 - Antigravity's AI sidebar loads, instead of staying blank.
+- WebTorrent's download and play buttons work.
 - An app that keeps sign-ins in your keyring, such as one started with `--password-store=gnome-libsecret`, asks you to make a keyring when you have none, instead of forgetting them at every start.
 - Apps that play protected media open, such as TIDAL Hi-Fi.
 - Apps that keep a translation per language, not per country, start in your language instead of English.

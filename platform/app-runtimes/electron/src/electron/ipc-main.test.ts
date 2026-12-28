@@ -161,6 +161,24 @@ describe(createIpcMain, () => {
     expect(heard).toEqual([3, [port1], "hi"]);
   });
 
+  it("asks an app's own emit about a channel nobody listens on, as WebTorrent's", async () => {
+    const { ipcMain, post, receive, sendSync } = createIpcMain();
+    const heard: string[] = [];
+    // It answers nothing, as WebTorrent's.
+    const emit = (channel: string, event: { returnValue?: unknown }) => {
+      heard.push(channel);
+      event.returnValue = "relayed";
+    };
+    Object.assign(ipcMain, { emit });
+
+    receive(page().sender, "wt-sent", []);
+    post(page().sender, "wt-posted", undefined, []);
+    const answer = await sendSync(page().sender, "wt-asked", []);
+
+    expect(heard).toEqual(["wt-sent", "wt-posted", "wt-asked"]);
+    expect(outcome(answer)).toEqual({ value: "relayed" });
+  });
+
   it("hears a page's message on the channel named error", async () => {
     const { ipcMain, post, receive, sendSync } = createIpcMain();
     const sender = { ...page().sender, ipc: createIpcMain().ipcMain };
@@ -208,7 +226,6 @@ describe("the page's webContents", () => {
     return {
       emit: own.emit.bind(own),
       id: 1,
-      listenerCount: own.listenerCount.bind(own),
       send: () => undefined,
     } satisfies IpcSender;
   };
@@ -241,7 +258,6 @@ describe("the page's webContents", () => {
       {
         emit: own.emit.bind(own),
         id: 2,
-        listenerCount: own.listenerCount.bind(own),
         send: () => undefined,
       },
       "now",

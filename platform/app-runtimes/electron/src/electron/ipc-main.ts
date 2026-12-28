@@ -35,7 +35,6 @@ export type IpcSender = {
    * `ipc-message-sync` ahead of every other listener, as in Electron.
    */
   readonly emit?: (event: string, ...args: unknown[]) => boolean;
-  readonly listenerCount?: (event: string) => number;
 };
 
 type Handler = (event: IpcMainInvokeEvent, ...args: unknown[]) => unknown;
@@ -116,44 +115,46 @@ export const createIpcMain = (rethrow: typeof throwApart = throwApart) => {
       args: unknown[],
       leaving?: SenderFrame,
     ): Promise<Result<{ readonly result: unknown }, string>> =>
-      (sender.listenerCount?.("ipc-message-sync") ?? 0) +
-        (sender.ipc?.listenerCount(channel) ?? 0) +
-        ipcMain.listenerCount(channel) ===
-      0
-        ? Promise.resolve(
-            Err(`Nothing listens for '${channel}' to set its returnValue`),
-          )
-        : new Promise((resolve) => {
-            const event = syncEvent(sender, leaving, resolve);
-            const owned = args.map(appOwned);
-            apart(
-              () => {
-                sender.emit?.("ipc-message-sync", event, channel, ...owned);
-                emitHeard(sender.ipc, channel, event, ...owned);
-                emitHeard(ipcMain, channel, event, ...owned);
-              },
-              (error) => {
-                resolve(Err(String(error)));
-                rethrow(error);
-              },
-            );
-          }),
+      new Promise((resolve) => {
+        const event = syncEvent(sender, leaving, resolve);
+        const owned = args.map(appOwned);
+        apart(
+          () => {
+            const heard = [
+              sender.emit?.("ipc-message-sync", event, channel, ...owned) ??
+                false,
+              emitHeard(sender.ipc, channel, event, ...owned),
+              emitHeard(ipcMain, channel, event, ...owned),
+            ];
+            // An app's own `emit` may answer nothing: only `false` is unheard.
+            if (heard.every((one) => one === false)) {
+              resolve(
+                Err(`Nothing listens for '${channel}' to set its returnValue`),
+              );
+            }
+          },
+          (error) => {
+            resolve(Err(String(error)));
+            rethrow(error);
+          },
+        );
+      }),
   };
 };
 
 /**
- * Emits on `channel` if anyone listens: a channel may be named `error`, which
- * an EventEmitter throws for when nobody does.
+ * Emits on `channel`, answering whether anyone heard. Asks the emitter even
+ * when nobody listens, as an app may replace its `emit` (WebTorrent does), but
+ * for a channel named `error`, which an EventEmitter then throws for.
  */
 const emitHeard = (
   emitter: IpcMain | undefined,
   channel: string,
   ...args: unknown[]
-) => {
-  if (emitter !== undefined && emitter.listenerCount(channel) > 0) {
-    emitter.emit(channel, ...args);
-  }
-};
+): boolean =>
+  emitter !== undefined &&
+  (channel !== "error" || emitter.listenerCount(channel) > 0) &&
+  emitter.emit(channel, ...args);
 
 /**
  * Electron's `ipcMain`. A class because the app listens on it as an

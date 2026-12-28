@@ -12,6 +12,8 @@ ROOT="$(cd "$(dirname "$0")/../../../.." && pwd)"
 SCRIPTS="$ROOT/platform/core/engine/scripts"
 NAMES='(//|%2F%2F)localhost(:|%3A)'
 FLAG='--host-resolver-rules="MAP localhost 127.0.0.1"'
+# The rule alone, or first of a guard's rules.
+GIVEN='--host-resolver-rules="MAP localhost 127\.0\.0\.1(, |")'
 
 FAILED=0
 FOUND=0
@@ -24,7 +26,7 @@ for guard in "$SCRIPTS"/guard-*.sh; do
   grep -qE "$NAMES" "${files[@]}" || continue
   FOUND=$((FOUND + 1))
   name="$(basename "$guard" .sh)"
-  if grep -qF -- "$FLAG" "$guard"; then
+  if grep -qE -- "$GIVEN" "$guard"; then
     printf '  ok    %s\n' "$name"
   else
     printf '  FAIL  %s loads localhost and does not pass %s\n' "$name" "$FLAG"

@@ -1963,6 +1963,9 @@ std::optional<std::string> WebViewGuest::ProfileToMoveTo(const GURL& from,
 
 void WebViewGuest::MoveToProfile(const std::string& profile,
                                  const PageMove& move) {
+  // The next guest loads the old page if it is wanted. This one lives on a
+  // while, and its canceled navigation would load it here.
+  moved_page_unloaded_ = false;
   Host().Reopen(*this, profile, move);
 }
 

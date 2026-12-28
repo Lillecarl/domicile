@@ -64,8 +64,9 @@ pub trait Compositor {
     fn keycode(&self, keysym: u32) -> Option<u32>;
 
     /// The evdev keys to hold so [`Compositor::keycode`]'s key types `keysym`,
-    /// such as Shift for `A`: none when it needs none, or nothing types it.
-    fn modifiers(&self, keysym: u32) -> Vec<u32>;
+    /// such as Shift for `A`, beside the keys in `held` and the locks that are
+    /// on: none when it needs none, or nothing types it.
+    fn modifiers(&self, keysym: u32, held: &[u32]) -> Vec<u32>;
 
     /// Whether emulated input goes to the engine, which hands it to the
     /// shell's window, instead of down the seat's path. Only a headless
@@ -253,7 +254,8 @@ pub fn serve<D: Compositor + 'static>(
                             match types {
                                 Some(keycode) => {
                                     let modifiers: Vec<u32> = if typed {
-                                        let needed = compositor.modifiers(keysym);
+                                        let needed =
+                                            compositor.modifiers(keysym, &input.held_keys());
                                         needed
                                             .into_iter()
                                             .filter(|key| !input.holds(*key))

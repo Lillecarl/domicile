@@ -135,6 +135,11 @@ pub struct Input {
 }
 
 impl Input {
+    /// The evdev codes of the keys that are down.
+    pub fn held_keys(&self) -> Vec<u32> {
+        self.keys.iter().copied().collect()
+    }
+
     /// Whether the key with evdev code `keycode` is down.
     pub fn holds(&self, keycode: u32) -> bool {
         self.keys.contains(&keycode)

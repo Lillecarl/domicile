@@ -117,12 +117,13 @@ impl Keyboard {
 impl Keyboard {
     /// The evdev keys to hold so that the lowest key [`Keyboard::keys`] maps
     /// the keysym named `name` to types it: the first of none, Shift, AltGr
-    /// and both that does. `None` when no key has the keysym, or no such
-    /// chord types it.
+    /// and both that does, beside the evdev keys in `held` and the modifiers
+    /// `locked`, such as Caps Lock. `None` when no key has the keysym, or no
+    /// such chord types it.
     ///
     /// Found by pressing the modifiers in a fresh xkb state, since a key's
     /// type decides which modifiers reach which level.
-    pub fn modifiers(&self, name: &str) -> Option<Vec<u32>> {
+    pub fn modifiers(&self, name: &str, held: &[u32], locked: u32) -> Option<Vec<u32>> {
         let keys = self.keys();
         let key = xkb::Keycode::new(keys.get(name)?[0] + 8);
         let keysym = xkb::keysym_from_name(name, xkb::KEYSYM_NO_FLAGS);
@@ -134,12 +135,24 @@ impl Keyboard {
             altgr.map(|altgr| vec![altgr]),
             shift.zip(altgr).map(|(shift, altgr)| vec![shift, altgr]),
         ];
-        chords.into_iter().flatten().find(|chord| {
+        let pressed = |held: &[u32], chord: &[u32], locked| {
             let mut state = xkb::State::new(&self.keymap);
-            for &modifier in chord {
+            for &modifier in held.iter().chain(chord) {
                 state.update_key(xkb::Keycode::new(modifier + 8), xkb::KeyDirection::Down);
             }
-            state.key_get_syms(key).contains(&keysym)
+            let depressed = state.serialize_mods(xkb::STATE_MODS_DEPRESSED);
+            state.update_mask(depressed, 0, locked, 0, 0, 0);
+            state
+        };
+        // Beside Ctrl, Alt or Super it is a shortcut, which another Shift
+        // would change.
+        let beside = pressed(held, &[], 0);
+        let shortcut = [xkb::MOD_NAME_CTRL, xkb::MOD_NAME_ALT, xkb::MOD_NAME_LOGO]
+            .into_iter()
+            .any(|name| beside.mod_name_is_active(name, xkb::STATE_MODS_DEPRESSED));
+        let types = |state: xkb::State| state.key_get_syms(key).contains(&keysym);
+        chords.into_iter().flatten().find(|chord| {
+            types(pressed(held, chord, locked)) || (shortcut && types(pressed(&[], chord, 0)))
         })
     }
 }
@@ -342,22 +355,41 @@ mod tests {
         let shift = Some(vec![KEY_LEFTSHIFT]);
         let altgr = Some(vec![KEY_RIGHTALT]);
         let us = Keyboard::from_text(&compiled_keymap(&Keymap::default()).unwrap()).unwrap();
-        assert_eq!(us.modifiers("a"), none);
-        assert_eq!(us.modifiers("A"), shift);
-        assert_eq!(us.modifiers("exclam"), shift);
-        assert_eq!(us.modifiers("aring"), None);
+        assert_eq!(us.modifiers("a", &[], 0), none);
+        assert_eq!(us.modifiers("A", &[], 0), shift);
+        assert_eq!(us.modifiers("exclam", &[], 0), shift);
+        assert_eq!(us.modifiers("aring", &[], 0), None);
         let dvp = Keyboard::compiled(&dvorak()).unwrap();
-        assert_eq!(dvp.modifiers("parenleft"), none);
+        assert_eq!(dvp.modifiers("parenleft", &[], 0), none);
         let se = Keyboard::compiled(&Keymap {
             xkb_layout: "se".into(),
             ..Keymap::default()
         })
         .unwrap();
-        assert_eq!(se.modifiers("aring"), none);
-        assert_eq!(se.modifiers("Odiaeresis"), shift);
+        assert_eq!(se.modifiers("aring", &[], 0), none);
+        assert_eq!(se.modifiers("Odiaeresis", &[], 0), shift);
         // Right Alt, though `<LVL3>` below it carries AltGr too.
-        assert_eq!(se.modifiers("at"), altgr);
-        assert_eq!(se.modifiers("EuroSign"), altgr);
+        assert_eq!(se.modifiers("at", &[], 0), altgr);
+        assert_eq!(se.modifiers("EuroSign", &[], 0), altgr);
+    }
+
+    #[test]
+    fn a_keysym_types_beside_what_is_held_and_locked() {
+        const KEY_RIGHTSHIFT: u32 = 54;
+        const CAPS_LOCK: u32 = 2;
+        let none = Some(vec![]);
+        let shift = Some(vec![KEY_LEFTSHIFT]);
+        let us = Keyboard::compiled(&Keymap::default()).unwrap();
+        assert_eq!(us.modifiers("A", &[KEY_RIGHTSHIFT], 0), none);
+        assert_eq!(us.modifiers("A", &[], CAPS_LOCK), none);
+        assert_eq!(us.modifiers("a", &[], CAPS_LOCK), shift);
+        assert_eq!(us.modifiers("exclam", &[], CAPS_LOCK), shift);
+        let se = Keyboard::compiled(&Keymap {
+            xkb_layout: "se".into(),
+            ..Keymap::default()
+        })
+        .unwrap();
+        assert_eq!(se.modifiers("at", &[KEY_RIGHTALT], 0), none);
     }
 
     #[test]

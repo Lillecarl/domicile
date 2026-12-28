@@ -134,7 +134,7 @@ fn dead_key(character: char) -> Option<u32> {
 /// The presses that type `keysym`, holding the Shift or AltGr its key needs;
 /// `None` when no key types it.
 fn pressed(keysym: xkb::Keysym, keyboard: &Keyboard) -> Option<Vec<Step>> {
-    let modifiers = keyboard.modifiers(&xkb::keysym_get_name(keysym))?;
+    let modifiers = keyboard.modifiers(&xkb::keysym_get_name(keysym), &[], 0)?;
     let key = |keycode, pressed| Step::Send(Emulated::Key { keycode, pressed });
     let held = modifiers.iter().map(|&keycode| key(keycode, true));
     let tap = [true, false].map(|pressed| Step::Keysym {

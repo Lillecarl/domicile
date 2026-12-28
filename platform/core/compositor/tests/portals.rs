@@ -575,6 +575,166 @@ fn a_remote_desktop_session_types_into_the_focused_window() {
     );
 }
 
+/// krfb and RustDesk send the keysym each key types, whatever Caps Lock does
+/// here.
+#[test]
+fn a_remote_desktop_client_types_the_case_it_asks_for_with_caps_lock_on() {
+    assert_eq!(
+        letters(&traced_typing(&[
+            (CAPS_LOCK, true),
+            (CAPS_LOCK, false),
+            (CAPITAL_A, true),
+            (CAPITAL_A, false),
+            (SMALL_A, true),
+            (SMALL_A, false),
+        ])),
+        "Aa"
+    );
+}
+
+/// The right Shift types the capital, so no left one is held past it.
+#[test]
+fn a_remote_desktop_clients_right_shift_ends_when_it_comes_up() {
+    assert_eq!(
+        letters(&traced_typing(&[
+            (RIGHT_SHIFT, true),
+            (CAPITAL_A, true),
+            (RIGHT_SHIFT, false),
+            (SMALL_B, true),
+            (CAPITAL_A, false),
+            (SMALL_B, false),
+        ])),
+        "Ab"
+    );
+}
+
+/// Caps Lock makes no Ctrl+Shift+C of Ctrl+C.
+#[test]
+fn a_remote_desktop_clients_shortcut_gets_no_shift_from_caps_lock() {
+    assert_eq!(
+        pressed(&traced_typing(&[
+            (CAPS_LOCK, true),
+            (CAPS_LOCK, false),
+            (LEFT_CTRL, true),
+            (SMALL_C, true),
+            (SMALL_C, false),
+            (LEFT_CTRL, false),
+        ])),
+        [KEY_CAPSLOCK, KEY_LEFTCTRL, KEY_C]
+    );
+}
+
+/// Ctrl+Alt makes F5 a console switch on a US keyboard, and Shift makes it F5
+/// again, which the shortcut must not get.
+#[test]
+fn a_remote_desktop_clients_ctrl_alt_f5_gets_no_shift() {
+    assert_eq!(
+        pressed(&traced_typing(&[
+            (LEFT_CTRL, true),
+            (LEFT_ALT, true),
+            (F5, true),
+            (F5, false),
+            (LEFT_ALT, false),
+            (LEFT_CTRL, false),
+        ])),
+        [KEY_LEFTCTRL, KEY_LEFTALT, KEY_F5]
+    );
+}
+
+const CAPITAL_A: i32 = 0x41;
+const SMALL_A: i32 = 0x61;
+const SMALL_B: i32 = 0x62;
+const SMALL_C: i32 = 0x63;
+const RETURN: i32 = 0xff0d;
+const F5: i32 = 0xffc2;
+const RIGHT_SHIFT: i32 = 0xffe2;
+const LEFT_CTRL: i32 = 0xffe3;
+const CAPS_LOCK: i32 = 0xffe5;
+const LEFT_ALT: i32 = 0xffe9;
+
+const KEY_ENTER: u32 = 28;
+const KEY_LEFTCTRL: u32 = 29;
+const KEY_C: u32 = 46;
+const KEY_LEFTALT: u32 = 56;
+const KEY_CAPSLOCK: u32 = 58;
+const KEY_F5: u32 = 63;
+
+/// The trace of a window a remote desktop client types into, pressing and
+/// releasing `keysyms`.
+fn traced_typing(keysyms: &[(i32, bool)]) -> String {
+    let bus = Bus::started();
+    let compositor = Compositor::started_on_a_bus(ONE_DISPLAY, &bus.address);
+    let mut chrome = compositor.chrome();
+    let mut typed_into = compositor.client("typed into");
+    focus(&mut chrome, "typed into");
+    let connection = bus.client_once(BACKEND);
+    granted(&connection, &mut chrome, KEYBOARD_ONLY);
+
+    // Return comes last, so once it is there the others are.
+    for &(keysym, pressed) in keysyms.iter().chain(&[(RETURN, true)]) {
+        call(
+            &connection,
+            REMOTE_DESKTOP,
+            "NotifyKeyboardKeysym",
+            &(path(SESSION), Options::new(), keysym, u32::from(pressed)),
+        );
+    }
+    assert!(
+        typed_into.wait_for_trace(", 28, 1)", 1),
+        "the focused window never got the keys; it traced:\n{}",
+        typed_into.trace()
+    );
+    typed_into.trace()
+}
+
+/// The evdev keys that went down in a client's `trace`, Return left out.
+fn pressed(trace: &str) -> Vec<u32> {
+    trace
+        .lines()
+        .filter_map(|line| arguments(line, "key("))
+        .filter(|key| key[3] == 1 && key[2] != KEY_ENTER)
+        .map(|key| key[2])
+        .collect()
+}
+
+/// The `a`s and `b`s a client's `trace` types on a US keyboard.
+fn letters(trace: &str) -> String {
+    const SHIFT: u32 = 1;
+    const LOCK: u32 = 2;
+    let mut capitals = false;
+    let mut letters = String::new();
+    for line in trace.lines() {
+        if let Some(modifiers) = arguments(line, "modifiers(") {
+            let (depressed, locked) = (modifiers[1], modifiers[3]);
+            capitals = (depressed & SHIFT != 0) != (locked & LOCK != 0);
+        } else if let Some(key) = arguments(line, "key(") {
+            let letter = match key[2..] {
+                [30, 1] => "a",
+                [48, 1] => "b",
+                _ => "",
+            };
+            letters.push_str(&if capitals {
+                letter.to_uppercase()
+            } else {
+                letter.to_string()
+            });
+        }
+    }
+    letters
+}
+
+/// The numbers `event` carries, when `line` traces one.
+fn arguments(line: &str, event: &str) -> Option<Vec<u32>> {
+    let (_, arguments) = line.split_once(&format!(".{event}"))?;
+    Some(
+        arguments
+            .trim_end_matches(')')
+            .split(", ")
+            .map(|number| number.parse().expect("the event carries numbers"))
+            .collect(),
+    )
+}
+
 #[test]
 fn a_remote_desktop_client_reaches_a_display_added_while_it_is_connected() {
     let bus = Bus::started();

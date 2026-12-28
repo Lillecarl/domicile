@@ -85,7 +85,7 @@ impl Compositor for Recorded {
         (keysym == KEYSYM_A || keysym == KEYSYM_CAPITAL_A).then_some(30)
     }
 
-    fn modifiers(&self, keysym: u32) -> Vec<u32> {
+    fn modifiers(&self, keysym: u32, _held: &[u32]) -> Vec<u32> {
         if keysym == KEYSYM_CAPITAL_A {
             vec![42]
         } else {

@@ -161,13 +161,18 @@ impl eis::Compositor for CalloopData {
         self.state.keycode_of(keysym)
     }
 
-    fn modifiers(&self, keysym: u32) -> Vec<u32> {
+    fn modifiers(&self, keysym: u32, held: &[u32]) -> Vec<u32> {
+        let locked = self
+            .state
+            .seat
+            .get_keyboard()
+            .map_or(0, |keyboard| keyboard.modifier_state().serialized.locked);
         let host = self.state.hub.host.lock().unwrap();
         let name = smithay::input::keyboard::xkb::keysym_get_name(keysym.into());
         match host.desktop.describe_keymap() {
             Some(HostMessage::Keymap { keymap }) => Keyboard::from_text(&keymap)
                 .expect("the compositor wrote this keymap, so xkb reads it back")
-                .modifiers(&name)
+                .modifiers(&name, held, locked)
                 .unwrap_or_default(),
             _ => Vec::new(),
         }

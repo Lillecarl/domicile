@@ -231,6 +231,49 @@ export const agentPageMenu = (
     .map((group) => group.filter(({ command }) => !OPENS_WINDOW.has(command)))
     .filter((group) => group.length > 0);
 
+/**
+ * The menu for `context` in a page that is in no browser window, such as an
+ * extension's popup: what the browser does to the page itself. It has no
+ * history or zoom of its own, nothing of the window's to pick or hide, and no
+ * DevTools: the engine opens none for a popup.
+ */
+export const windowlessPageMenu = (context: PageContext): PageMenuItem[][] =>
+  agentPageMenu(
+    pageMenuFor(context, {
+      canGoBack: false,
+      canGoForward: false,
+      canHide: false,
+      zoom: 1,
+    }),
+  )
+    .map((group) =>
+      group
+        .filter(({ command }) => !OF_A_WINDOW.has(command))
+        // The keys are the window's too.
+        .map((offered) => ({ ...offered, shortcut: undefined })),
+    )
+    .filter((group) => group.length > 0);
+
+/** Carry out `item`, chosen from {@link windowlessPageMenu} for `context`. */
+export const chooseWindowlessCommand = (
+  item: PageMenuItem,
+  context: PageContext,
+): void => {
+  choosePageCommand(item, context, NO_WINDOW);
+};
+
+const OF_A_WINDOW: ReadonlySet<PageMenuCommand> = new Set([
+  PageMenuCommand.Inspect,
+  PageMenuCommand.Back,
+  PageMenuCommand.Forward,
+  PageMenuCommand.Reload,
+  PageMenuCommand.ZoomIn,
+  PageMenuCommand.ZoomOut,
+  PageMenuCommand.ZoomReset,
+  PageMenuCommand.PickElements,
+  PageMenuCommand.HideElement,
+]);
+
 const OPENS_WINDOW: ReadonlySet<PageMenuCommand> = new Set([
   PageMenuCommand.OpenLink,
   PageMenuCommand.OpenMedia,
@@ -245,6 +288,16 @@ export type PageMenuWindow = {
   hideAt: (at: { x: number; y: number }) => void;
   /** Ask the desktop for a second browser window at `url`. */
   openWindow: (url: string) => void;
+};
+
+const noWindow = () => {
+  throw new Error("page menu: a window's command for a page in none");
+};
+
+const NO_WINDOW: PageMenuWindow = {
+  browse: noWindow,
+  hideAt: noWindow,
+  openWindow: noWindow,
 };
 
 /**

@@ -153,6 +153,10 @@ panel.append(view);
   only while your page has focus, not while the popup's page does
   ([The keyboard](SHELL-BROWSER-WINDOWS.md#the-keyboard)), so take it with
   `keyboard.grab` while the view has focus.
+- **Files, pickers and menus:** the popup fires `domicile-file-chooser`,
+  `domicile-picker` and `domicile-context-menu` like a browser window.
+  Unclaimed, its file, date and color fields, downloads and right click do
+  nothing.
 - **Permissions:** the popup fires `domicile-permission-request` like a
   browser window ([Permissions](SHELL-BROWSER-WINDOWS.md#permissions)).
   Unclaimed, the extension gets nothing. A choice is stored for the

@@ -1,11 +1,26 @@
 /// <reference types="@domicile-desktop/sdk-react/elements" />
 
+import { PageMenu } from "@domicile-desktop/manganese-browser/PageMenu";
+import type {
+  PageContext,
+  PageMenuItem,
+} from "@domicile-desktop/manganese-browser/page-menu";
+import {
+  chooseWindowlessCommand,
+  windowlessPageMenu,
+} from "@domicile-desktop/manganese-browser/page-menu";
+import type { HeldRequest } from "@domicile-desktop/manganese-browser/useFileRequest";
+import { useFileRequest } from "@domicile-desktop/manganese-browser/useFileRequest";
+import { usePageMenu } from "@domicile-desktop/manganese-browser/usePageMenu";
 import { DeviceAsk } from "@domicile-desktop/manganese-page-requests/DeviceAsk";
 import { PageDialog } from "@domicile-desktop/manganese-page-requests/PageDialog";
 import { PermissionAsk } from "@domicile-desktop/manganese-page-requests/PermissionAsk";
+import { PickerAsk } from "@domicile-desktop/manganese-page-requests/PickerAsk";
 import { useDeviceRequest } from "@domicile-desktop/manganese-page-requests/useDeviceRequest";
 import { useDialogRequest } from "@domicile-desktop/manganese-page-requests/useDialogRequest";
 import { usePermissionRequest } from "@domicile-desktop/manganese-page-requests/usePermissionRequest";
+import type { PickerRequest } from "@domicile-desktop/manganese-page-requests/usePickerRequest";
+import { usePickerRequest } from "@domicile-desktop/manganese-page-requests/usePickerRequest";
 import type { Domicile } from "@domicile-desktop/sdk/desktop/desktop";
 import type {
   Extension,
@@ -13,10 +28,13 @@ import type {
 } from "@domicile-desktop/sdk/extension";
 import { WEBVIEW_CLOSE_EVENT } from "@domicile-desktop/sdk/webview-element";
 import { Button } from "@domicile-desktop/sdk-component-library/Button";
+import { FilePicker } from "@domicile-desktop/sdk-component-library/FilePicker";
+import { desktopFolders } from "@domicile-desktop/sdk-component-library/folders";
 import { Popover } from "@domicile-desktop/sdk-component-library/Popover";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { css } from "../../styled-system/css";
 import { useActionMenu } from "./useActionMenu";
+import { useAnsweringFocus } from "./useAnsweringFocus";
 import { useContentSize } from "./useContentSize";
 import { usePopupKeyboard } from "./usePopupKeyboard";
 import { useShown } from "./useShown";
@@ -78,14 +96,16 @@ export const ExtensionAction = ({
       <Popover
         align="start"
         flush
-        onOpenChange={(opening) => {
+        onOpenChange={(opening, { event, reason }) => {
           if (opening) {
             onActivate();
             domicile.extensions.activate(id);
             if (popup !== undefined) {
               onOpen({ id, popup, profile });
             }
-          } else {
+          } else if (!(reason === "escape-key" && event.defaultPrevented)) {
+            // An Escape that something over the page took, such as its file
+            // picker, closes only that.
             onOpen(undefined);
           }
         }}
@@ -111,6 +131,7 @@ export const ExtensionAction = ({
       >
         {shownPopup !== undefined && (
           <PopupView
+            domicile={domicile}
             // A popup in another profile is another page.
             key={shownPopup.profile}
             name={extension.name}
@@ -153,6 +174,8 @@ const Icon = ({ extension }: { extension: Extension }) => (
 );
 
 type PopupViewProps = {
+  /** Lists directories for the file picker. */
+  domicile: Domicile;
   /** The extension's name, for its permission requests. */
   name: string;
   /** The popup called `window.close()`. */
@@ -175,9 +198,11 @@ type PopupViewProps = {
  *
  * The page's permission and device requests are asked above it. A grant is
  * the extension's, so it holds in the extension's other pages too. Its
- * dialogs cover it, and take focus, since the page is paused on them.
+ * dialogs, file picker and form controls' pickers cover it, and take focus
+ * until answered. The panel grows for a picker larger than the page.
  */
 const PopupView = ({
+  domicile,
   name,
   onClose,
   popup,
@@ -189,6 +214,15 @@ const PopupView = ({
   const request = usePermissionRequest(view);
   const deviceRequest = useDeviceRequest(view);
   const dialogRequest = useDialogRequest(view);
+  const [dialogBox, setDialogBox] = useState<HTMLElement | null>(null);
+  const folders = useMemo(() => desktopFolders(domicile.files), [domicile]);
+  const fileRequest = useFileRequest(view, folders);
+  const [fileBox, setFileBox] = useState<HTMLElement | null>(null);
+  const picker = usePickerRequest(view);
+  const [pickerBox, setPickerBox] = useState<HTMLElement | null>(null);
+  const [menu, dismissMenu] = usePageMenu(view);
+  const menuItems = menu === undefined ? [] : windowlessPageMenu(menu.context);
+  useAnsweringFocus(view, fileBox ?? dialogBox ?? pickerBox);
 
   useEffect(() => {
     if (view === null) {
@@ -213,7 +247,19 @@ const PopupView = ({
           <DeviceAsk request={deviceRequest} />
         </div>
       )}
-      <div className={pageStyles}>
+      <div
+        className={pageStyles}
+        data-asking={askingOf(fileRequest, picker)}
+        // Inline because Panda can't read runtime values.
+        style={
+          picker === undefined
+            ? undefined
+            : {
+                minBlockSize:
+                  picker.anchor.y + picker.anchor.height + PICKER_ROOM,
+              }
+        }
+      >
         <webview
           className={viewStyles}
           // Marks the page as an action popup rather than a tab, so extensions
@@ -233,7 +279,45 @@ const PopupView = ({
           }
         />
         {dialogRequest !== undefined && (
-          <PageDialog asker={name} ref={focusDialog} request={dialogRequest} />
+          <PageDialog
+            asker={name}
+            key={dialogRequest.serial}
+            ref={setDialogBox}
+            request={dialogRequest}
+          />
+        )}
+        {picker !== undefined && (
+          <PickerAsk
+            // A new picker per request, so each starts at the page's value.
+            key={[
+              picker.kind,
+              picker.value,
+              picker.anchor.x,
+              picker.anchor.y,
+            ].join("\n")}
+            ref={setPickerBox}
+            request={picker}
+          />
+        )}
+        {fileRequest !== undefined && (
+          <FilePicker
+            // A new picker per request, so each starts empty.
+            key={fileRequest.serial}
+            ref={setFileBox}
+            request={fileRequest}
+          />
+        )}
+        {menu !== undefined && hasItems(menu.context, menuItems) && (
+          <PageMenu
+            at={menu.at}
+            extensionItems={menu.context.extensionItems}
+            items={menuItems}
+            onChoose={(item) => {
+              chooseWindowlessCommand(item, menu.context);
+            }}
+            onChooseExtensionItem={menu.context.runExtensionItem}
+            onClose={dismissMenu}
+          />
         )}
       </div>
     </>
@@ -262,18 +346,37 @@ const badgeStyles = css({
   whiteSpace: "nowrap",
 });
 
-// Places a dialog over the page.
-const pageStyles = css({ position: "relative" });
+/** The height the tallest picker, a color's, takes under its control. */
+const PICKER_ROOM = 380;
+
+/** Whether the page's menu has anything in it. Over plain text it may not. */
+const hasItems = (context: PageContext, items: PageMenuItem[][]): boolean =>
+  items.length > 0 || context.extensionItems.length > 0;
+
+/** What covers the page and may need more room than it, if anything. */
+const askingOf = (
+  file: HeldRequest | undefined,
+  picker: PickerRequest | undefined,
+): "file" | "picker" | undefined => {
+  if (file === undefined) {
+    return picker === undefined ? undefined : "picker";
+  } else {
+    return "file";
+  }
+};
+
+// Places what the page asks over it. A popup can be smaller than a picker.
+const pageStyles = css({
+  "&[data-asking=file]": {
+    minBlockSize: 120,
+    minInlineSize: "min({spacing.180}, var(--available-width))",
+  },
+  "&[data-asking=picker]": { minInlineSize: 80 },
+  position: "relative",
+});
 
 // The panel is flush, so the request gets its own inset.
 const askStyles = css({ padding: 2 });
 
 // `display: block` avoids a line-box gap under it in the panel.
 const viewStyles = css({ borderStyle: "none", display: "block" });
-
-/** Focuses a popup's dialog when it opens. */
-const focusDialog = (element: HTMLElement | null): void => {
-  if (element !== null) {
-    element.focus();
-  }
-};

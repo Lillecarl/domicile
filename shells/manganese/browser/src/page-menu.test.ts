@@ -3,10 +3,12 @@ import { BrowserCommand } from "./browser-command";
 import type { PageContext } from "./page-menu";
 import {
   choosePageCommand,
+  chooseWindowlessCommand,
   MediaKind,
   PageMenuCommand,
   pageContextOf,
   pageMenuFor,
+  windowlessPageMenu,
 } from "./page-menu";
 
 /** A right click over nothing in particular, with every flag down. */
@@ -611,5 +613,48 @@ describe("choosePageCommand", () => {
       );
     });
     expect(ran).toBe("add-to-dictionary");
+  });
+});
+
+describe("the menu of a page in no browser window", () => {
+  it("offers what the browser does to the page, and nothing a window does", () => {
+    const menu = windowlessPageMenu(
+      plain({
+        can: { ...plain().can, paste: true },
+        editable: true,
+        link: "https://example.com/",
+      }),
+    );
+    expect(
+      menu.map((group) => group.map(({ command }) => command)),
+    ).toStrictEqual([
+      [PageMenuCommand.SaveLinkAs, PageMenuCommand.CopyLinkAddress],
+      [PageMenuCommand.Undo, PageMenuCommand.Redo],
+      [
+        PageMenuCommand.Cut,
+        PageMenuCommand.Copy,
+        PageMenuCommand.Paste,
+        PageMenuCommand.PasteAsPlainText,
+        PageMenuCommand.Delete,
+        PageMenuCommand.SelectAll,
+      ],
+    ]);
+  });
+
+  it("offers nothing with nothing under the click", () => {
+    expect(windowlessPageMenu(plain())).toStrictEqual([]);
+  });
+
+  it("hands the browser what was chosen, and names no key of a window's", async () => {
+    const context = { link: "https://example.com/" };
+    const [[save] = []] = windowlessPageMenu(plain(context));
+    const ran = await new Promise<string>((resolve) => {
+      if (save === undefined || save.shortcut !== undefined) {
+        throw new Error("test: no item, or one with a window's key");
+      } else {
+        chooseWindowlessCommand(save, plain({ ...context, run: resolve }));
+      }
+    });
+    expect(ran).toBe("save-link-as");
   });
 });

@@ -9,10 +9,13 @@ import { FakeDesktop } from "@domicile-desktop/sdk/fake-desktop";
 import {
   WEBVIEW_CLOSE_EVENT,
   WEBVIEW_CONTENT_SIZE_CHANGE_EVENT,
+  WEBVIEW_CONTEXT_MENU_EVENT,
   WEBVIEW_DEVICE_REQUEST_EVENT,
   WEBVIEW_DIALOG_EVENT,
+  WEBVIEW_FILE_CHOOSER_EVENT,
   WEBVIEW_LOADING_CHANGE_EVENT,
   WEBVIEW_PERMISSION_REQUEST_EVENT,
+  WEBVIEW_PICKER_EVENT,
 } from "@domicile-desktop/sdk/webview-element";
 import { patchElements } from "@domicile-desktop/test-support/patch-elements";
 import { drawAt } from "@domicile-desktop/test-support/popup-layout";
@@ -133,6 +136,26 @@ const askCamera = (view: HTMLWebViewElement, answers: string[]) => {
         permissions: ["camera"],
       },
     ),
+  );
+};
+
+/** Blocker's popup asks for a file to import, recording the answers. */
+const askFile = (view: HTMLWebViewElement, answers: string[]) => {
+  fireEvent(
+    view,
+    Object.assign(new Event(WEBVIEW_FILE_CHOOSER_EVENT, { cancelable: true }), {
+      accept: [],
+      cancel: () => {
+        answers.push("cancel");
+      },
+      choose: (paths: readonly string[]) => {
+        answers.push(`choose ${paths.join(",")}`);
+      },
+      currentFolder: "",
+      home: "/home/someone",
+      mode: "open",
+      suggestedName: "",
+    }),
   );
 };
 
@@ -839,6 +862,107 @@ describe("ExtensionAction", () => {
       );
 
       expect(answers).toStrictEqual(["dismiss"]);
+    });
+  });
+
+  // A popup's Import and Export buttons.
+  describe("a file request from the popup", () => {
+    it("asks over the popup, and gives the keyboard back once answered", async () => {
+      const answers: string[] = [];
+      const closed: (ExtensionPopup | undefined)[] = [];
+      const view = await renderLoading(new FakeDesktop().domicile, (popup) => {
+        closed.push(popup);
+      });
+      finishLoading(view);
+
+      askFile(view, answers);
+      const box = await screen.findByRole("combobox", {
+        name: "Filter or go to a path",
+      });
+      await waitFor(() => {
+        expect(box).toHaveFocus();
+      });
+      await userEvent.keyboard("{Escape}");
+
+      expect(answers).toStrictEqual(["cancel"]);
+      expect(closed).toStrictEqual([]);
+      expect(view).toHaveFocus();
+    });
+  });
+
+  describe("a form control's picker from the popup", () => {
+    it("chooses its value over the popup", async () => {
+      const answers: string[] = [];
+      const view = await renderLoading();
+      fireEvent(
+        view,
+        Object.assign(new Event(WEBVIEW_PICKER_EVENT, { cancelable: true }), {
+          anchorHeight: 20,
+          anchorWidth: 80,
+          anchorX: 10,
+          anchorY: 40,
+          cancel: () => undefined,
+          choose: (value: string) => {
+            answers.push(value);
+          },
+          kind: "list",
+          labels: ["", ""],
+          max: "",
+          min: "",
+          options: ["Blink", "Gecko"],
+          step: "",
+          value: "",
+        }),
+      );
+
+      await userEvent.click(
+        await screen.findByRole("option", { name: "Gecko" }),
+      );
+
+      expect(answers).toStrictEqual(["Gecko"]);
+    });
+  });
+
+  describe("a right click in the popup", () => {
+    it("opens its page's menu, without what a browser window does", async () => {
+      const ran: string[] = [];
+      const view = await renderLoading();
+      fireEvent(
+        view,
+        Object.assign(new Event(WEBVIEW_CONTEXT_MENU_EVENT), {
+          canCopy: false,
+          canCut: false,
+          canDelete: false,
+          canPaste: false,
+          canPictureInPicture: false,
+          canRedo: false,
+          canSelectAll: false,
+          canUndo: false,
+          extensionItems: "[]",
+          hasImageContents: false,
+          inPictureInPicture: false,
+          isEditable: false,
+          linkUrl: "https://example.com/",
+          mediaType: "none",
+          misspelledWord: "",
+          run: (action: string) => {
+            ran.push(action);
+          },
+          selectionText: "",
+          spellingSuggestions: [],
+          srcUrl: "",
+          x: 10,
+          y: 10,
+        }),
+      );
+
+      const copy = await screen.findByRole("menuitem", {
+        name: "Copy link address",
+      });
+      expect(screen.getAllByRole("menuitem")).toHaveLength(2);
+      await userEvent.click(copy);
+
+      expect(ran).toStrictEqual(["copy-link-address"]);
     });
   });
 });

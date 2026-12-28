@@ -751,6 +751,21 @@ describe("FilePicker", () => {
       await cancel(answered);
     });
 
+    // As the second click of a double click on a folder does, once the folder
+    // it entered lists less.
+    it("keeps the keyboard in the name when the empty part of the list is clicked", async () => {
+      const answered = picker(ChooserMode.Save, { suggestedName: "photo.png" });
+      await rows();
+      act(() => {
+        nameBox().focus();
+      });
+
+      await userEvent.click(screen.getByRole("listbox"));
+
+      expect(nameBox()).toHaveFocus();
+      await cancel(answered);
+    });
+
     it("saves nothing without a name", async () => {
       const answered = picker(ChooserMode.Save);
       await rows();

@@ -548,13 +548,18 @@ export const FilePicker = ({ ref, request }: Props) => {
           <div className={resultsStyles} ref={results}>
             <div aria-hidden className={columnsStyles}>
               <span>Name</span>
-              <span>Kind</span>
+              <span className={kindHeadingStyles}>Kind</span>
             </div>
             <div
               aria-label={`Contents of ${shownPath(directory, request.home)}`}
               aria-multiselectable={multiple}
               className={listStyles}
               id={listId}
+              // The keyboard stays in the box, also from the empty space below
+              // the rows, where a double click on a folder can end.
+              onMouseDown={(event) => {
+                event.preventDefault();
+              }}
               ref={list}
               role="listbox"
               style={{ blockSize: placeOf(rows.length) }}
@@ -594,10 +599,6 @@ export const FilePicker = ({ ref, request }: Props) => {
                       if (!entered.current) {
                         doubleClick(row);
                       }
-                    }}
-                    // Keeps focus in the box.
-                    onMouseDown={(event) => {
-                      event.preventDefault();
                     }}
                     ref={at === highlighted ? keepInView : undefined}
                     role="option"
@@ -709,6 +710,9 @@ export const FilePicker = ({ ref, request }: Props) => {
   );
 };
 
+/** Too narrow for the sidebar beside the list. */
+const NARROW = "@container (max-width: 42rem)";
+
 // Covers the parent so it cannot be clicked while it waits for an answer. Uses
 // the library's glass scrim (see `ModalDialog`) and resets the native
 // `dialog` box.
@@ -719,6 +723,8 @@ const scrimStyles = css({
   blockSize: "auto",
   border: "none",
   color: "foreground",
+  // The panel lays out by the box it covers, a window or a screen.
+  containerType: "inline-size",
   display: "grid",
   // The panel keeps to the box and scrolls inside, so its buttons stay in it.
   gridTemplateRows: "minmax(0, 1fr)",
@@ -737,6 +743,10 @@ const scrimStyles = css({
 // The library's glass surface (see `ModalDialog`). A header and footer across
 // two columns, places and folder.
 const panelStyles = grid({
+  [NARROW]: {
+    gridTemplateColumns: "minmax(0, 1fr)",
+    gridTemplateRows: "auto auto minmax(0, 1fr) auto",
+  },
   _before: {
     background:
       "linear-gradient(90deg, transparent, {colors.glassSheen}, transparent)",
@@ -798,7 +808,16 @@ const titleStyles = css({
   margin: 0,
 });
 
+// A strip over the list when narrow.
 const sidebarStyles = flex({
+  [NARROW]: {
+    borderBlockEnd: "1px solid {colors.border}",
+    borderInlineEnd: "none",
+    overflowX: "auto",
+    paddingBlock: 1.5,
+    scrollbarColor: "{colors.border} transparent",
+    scrollbarWidth: "thin",
+  },
   backgroundColor: "fillSubtle",
   borderInlineEnd: "1px solid {colors.border}",
   direction: "column",
@@ -809,6 +828,10 @@ const sidebarStyles = flex({
 });
 
 const placesStyles = flex({
+  [NARROW]: {
+    "& > button": { flexShrink: 0, inlineSize: "auto" },
+    flexDirection: "row",
+  },
   "& > button": {
     fontSize: "sm",
     gap: 2.5,
@@ -876,7 +899,7 @@ const crumbSeparatorStyles = css({
   marginInline: 0.5,
 });
 
-const resultsStyles = css({
+const resultsStyles = flex({
   // Near white in light mode, as a document is.
   backgroundColor: {
     _light: "color-mix(in oklab, {colors.background} 80%, transparent)",
@@ -884,6 +907,7 @@ const resultsStyles = css({
   },
   border: "1px solid {colors.border}",
   borderRadius: "lg",
+  direction: "column",
   flex: "1 1 auto",
   minBlockSize: 40,
   overflowY: "auto",
@@ -896,6 +920,7 @@ const resultsStyles = css({
 });
 
 const columnsStyles = grid({
+  [NARROW]: { gridTemplateColumns: "minmax(0, 1fr)" },
   backdropFilter: "blur({spacing.3})",
   backgroundColor: "color-mix(in oklab, {colors.card} 70%, transparent)",
   color: "textFaint",
@@ -916,13 +941,20 @@ const columnsStyles = grid({
   zIndex: 1,
 });
 
+const kindHeadingStyles = css({
+  [NARROW]: { display: "none" },
+});
+
 const listStyles = css({
   // A row's height, and the gap below it.
   "--row-pitch": "calc({spacing.10} + {spacing.0.5})",
+  // Fills what the rows leave.
+  flex: "1 0 auto",
   position: "relative",
 });
 
 const rowStyles = grid({
+  [NARROW]: { gridTemplateColumns: "auto minmax(0, 1fr)" },
   _hoverEnabled: {
     backgroundColor: "fillSubtle",
   },
@@ -980,6 +1012,7 @@ const rowNameStyles = css({
 });
 
 const rowKindStyles = css({
+  [NARROW]: { display: "none" },
   color: "muted",
   fontSize: "sm",
   overflow: "hidden",

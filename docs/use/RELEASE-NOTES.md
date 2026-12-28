@@ -503,7 +503,8 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - Sandboxed apps' notifications show formatted text instead of an empty body, and can carry their own icons.
 - The file picker keeps the file you clicked when the folder changes, as while a download finishes, or when you show hidden files. It could open another file.
 - Double-clicking a file to upload, after clicking another, uploads the one you double-clicked too. It uploaded only the first.
-- Double-clicking a folder in a file picker opens the folder. It could go on to upload or open the first file inside.
+- Double-clicking a folder in a file picker opens the folder. It could go on to upload or open the first file inside. In a Save dialog, the name keeps the keyboard, so Enter saves.
+- A file picker in a narrow window shows the files' names. Your folders move above the list.
 - Typing in a Save dialog that asks to replace a file changes the name, and never replaces a file. Letters were lost, and a space pressed Replace.
 - Typing a name with an accent in a file dialog finds files that came from a Mac.
 - Saving works in an app that suggests a file name without a folder, which used to save nothing.

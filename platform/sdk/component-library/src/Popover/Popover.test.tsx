@@ -568,6 +568,106 @@ describe(Popover, () => {
       errors.mockRestore();
     });
 
+    it("stays open when the focus it opened over comes back to the document", async () => {
+      // As a press on it does while the keyboard is in a page's `<webview>`:
+      // the document says the focus it already had before the press arrives.
+      const asked: boolean[] = [];
+      const Quiet = ({ open }: { open: boolean }) => (
+        <>
+          <input aria-label="Page" />
+          <Popover
+            onOpenChange={(open) => {
+              asked.push(open);
+            }}
+            open={open}
+            quiet
+            title="Downloads"
+          >
+            Body
+          </Popover>
+        </>
+      );
+      const { rerender } = render(<Quiet open={false} />);
+      const page = screen.getByRole("textbox", { name: "Page" });
+      page.focus();
+      rerender(<Quiet open />);
+      await screen.findByText("Body");
+
+      fireEvent.focusOut(page);
+      fireEvent.focusIn(page);
+
+      expect(asked).toStrictEqual([]);
+    });
+
+    it("closes when focus goes back to what it left for the panel", async () => {
+      const errors = spyOnConsoleError().mockImplementation(() => undefined);
+      const asked: boolean[] = [];
+      render(
+        <>
+          <input aria-label="Page" />
+          <Popover
+            onOpenChange={(open) => {
+              asked.push(open);
+            }}
+            title="Downloads"
+            trigger={<Button>Details</Button>}
+          >
+            <button type="button">Inside</button>
+          </Popover>
+        </>,
+      );
+      const page = screen.getByRole("textbox", { name: "Page" });
+      page.focus();
+      await userEvent.click(screen.getByRole("button", { name: "Details" }));
+      act(() => {
+        screen.getByRole("button", { name: "Inside" }).focus();
+      });
+
+      act(() => {
+        page.focus();
+      });
+
+      expect(asked).toStrictEqual([true, false]);
+      errors.mockRestore();
+    });
+
+    describe("while something waits on its answer", () => {
+      /** An open one beside something else, and what it asks of its owner. */
+      const renderPersistent = () => {
+        const asked: boolean[] = [];
+        render(
+          <>
+            <button type="button">Elsewhere</button>
+            <Popover
+              onOpenChange={(open) => {
+                asked.push(open);
+              }}
+              open
+              persistent
+              title="Site permissions"
+            >
+              Body
+            </Popover>
+          </>,
+        );
+        return asked;
+      };
+
+      it("stays open as the user presses something else", async () => {
+        const asked = renderPersistent();
+        await userEvent.click(
+          screen.getByRole("button", { name: "Elsewhere" }),
+        );
+        expect(asked).toStrictEqual([]);
+      });
+
+      it("closes on Escape", async () => {
+        const asked = renderPersistent();
+        await userEvent.keyboard("{Escape}");
+        expect(asked).toStrictEqual([false]);
+      });
+    });
+
     describe("what it says when focus leaves", () => {
       /** Opens it, moves focus out `after` ms later, and gives what it logged. */
       const loggedWhenFocusLeaves = async (after: number) => {

@@ -296,6 +296,26 @@ describe("SitePermissions", () => {
       expect(answers).toStrictEqual(["deny"]);
     });
 
+    // Such as Save, for the first of several files the page downloads.
+    it("waits for its answer as the user presses something else", async () => {
+      const answers: string[] = [];
+      render(
+        <>
+          <button type="button">Save</button>
+          <SitePermissions
+            onSet={NO_SET}
+            permissions={SITE}
+            request={requestFor(["automatic-downloads"], answers)}
+            url="https://meet.example.com/abc"
+          />
+        </>,
+      );
+
+      await userEvent.click(screen.getByRole("button", { name: "Save" }));
+
+      expect(answers).toStrictEqual([]);
+    });
+
     it("dismisses when closed without an answer", async () => {
       const answers: string[] = [];
       render(

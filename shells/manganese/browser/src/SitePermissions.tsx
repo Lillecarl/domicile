@@ -57,6 +57,7 @@ type Props = {
  *
  * The engine draws no prompt, so a request opens the panel. Closing it
  * without an answer dismisses the request, as closing Chrome's prompt does.
+ * As in Chrome, turning to something else leaves it up.
  *
  * Under the camera and microphone, the device a page gets when it names none.
  * The choice is the profile's, so the panel lists the devices each time it
@@ -87,6 +88,9 @@ export const SitePermissions = ({
       align="start"
       onOpenChange={changeOpen}
       open={open}
+      // Pressing Save on the first of several downloads must not refuse the
+      // rest, which the page asks for beside it.
+      persistent={request !== undefined}
       // A page asks at any time, such as while the user types.
       quiet={!browsing}
       side="bottom"

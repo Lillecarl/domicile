@@ -873,6 +873,60 @@ describe("AddressBar", () => {
     });
   });
 
+  describe("a drop on the address", () => {
+    const drop = (data: Readonly<Record<string, string>>) => {
+      fireEvent.drop(address(), {
+        dataTransfer: {
+          getData: (type: string) => data[type] ?? "",
+          types: Object.keys(data),
+        },
+      });
+    };
+
+    it("replaces the address with a dropped link, which Enter loads", async () => {
+      const sent: string[] = [];
+      render(
+        <AddressBar
+          {...BAR}
+          onNavigate={(url) => {
+            sent.push(url);
+          }}
+        />,
+      );
+
+      drop({
+        "text/plain": "https://docs.example.com/",
+        "text/uri-list": "# a page\r\nhttps://docs.example.com/",
+      });
+
+      expect(address()).toHaveValue("https://docs.example.com/");
+      expect(address()).toHaveFocus();
+      expect(sent).toStrictEqual([]);
+      await userEvent.keyboard("{Enter}");
+      expect(sent).toStrictEqual(["https://docs.example.com/"]);
+    });
+
+    it("replaces the address with dropped words, on one line", () => {
+      render(<AddressBar {...BAR} />);
+
+      drop({ "text/plain": " wayland\n  protocols " });
+
+      expect(address()).toHaveValue("wayland protocols");
+    });
+
+    it("leaves text dragged within the address to the field", () => {
+      render(<AddressBar {...BAR} />);
+
+      fireEvent.dragStart(address());
+      drop({ "text/plain": "example" });
+      expect(address()).toHaveValue("https://example.com");
+
+      fireEvent.dragEnd(address());
+      drop({ "text/plain": "example" });
+      expect(address()).toHaveValue("example");
+    });
+  });
+
   it("goes back to showing the address when the window is sent somewhere else", async () => {
     const { rerender } = render(<AddressBar {...BAR} />);
     await userEvent.clear(address());

@@ -4,6 +4,7 @@
 // the strip only its types say what it will do.
 
 import { typedAddress } from "@domicile-desktop/manganese-address/typed-address";
+import { firstUri } from "@domicile-desktop/manganese-address/uri-list";
 
 /** What a drop on a tab strip opens. */
 export enum TabDropKind {
@@ -36,8 +37,4 @@ export const tabDropKindOf = (
  * address bar reads it. `undefined` for blank text.
  */
 export const droppedUrl = (uriList: string, text: string): string | undefined =>
-  uriList
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .find((line) => line !== "" && !line.startsWith("#")) ??
-  typedAddress(text)?.url;
+  firstUri(uriList) ?? typedAddress(text)?.url;

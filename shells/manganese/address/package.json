@@ -25,7 +25,8 @@
     "./address-suggestions": "./src/address-suggestions.ts",
     "./connection-safety": "./src/connection-safety.ts",
     "./search": "./src/search.ts",
-    "./typed-address": "./src/typed-address.ts"
+    "./typed-address": "./src/typed-address.ts",
+    "./uri-list": "./src/uri-list.ts"
   },
   "files": [
     "src/**",

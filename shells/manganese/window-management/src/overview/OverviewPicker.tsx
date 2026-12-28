@@ -335,6 +335,11 @@ const ScreenPicker = ({
       }}
       onKeyDown={keyed}
       onLostPointerCapture={lost}
+      // A press moves no focus: a drag can take the pressed tile away, and
+      // the keyboard would go with it.
+      onMouseDown={(event) => {
+        event.preventDefault();
+      }}
       onPointerCancel={canceled}
       onPointerDown={pressedOn}
       onPointerMove={movedTo}

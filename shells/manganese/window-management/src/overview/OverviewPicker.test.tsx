@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { loadEmittedStylesheet } from "@domicile-desktop/test-support/emitted-stylesheet";
 import { fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 
 import { css } from "../../styled-system/css";
@@ -323,6 +324,15 @@ describe("OverviewPicker", () => {
     fireEvent.click(screen.getByRole("dialog", { name: "Workspaces" }));
 
     expect(picked).toStrictEqual([{ dismissed: true }, { dismissed: true }]);
+  });
+
+  it("keeps the keyboard where it is on a press", async () => {
+    // A drag can take the pressed tile away, and the keyboard with it.
+    picker();
+
+    await userEvent.pointer({ keys: "[MouseLeft>]", target: tile("1") });
+
+    expect(document.activeElement).toBe(tile("3"));
   });
 
   it("rings a tile under the pointer, outside its edge", () => {

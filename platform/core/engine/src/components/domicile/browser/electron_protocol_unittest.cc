@@ -1958,6 +1958,14 @@ TEST(ElectronProtocolTest, ASessionResultIsOneLine) {
                   R"("secure":true,"session":false,"value":"v"})");
 }
 
+// Any server can set one, and base::Value refuses it as it is.
+TEST(ElectronProtocolTest, ACookieThatIsNotUtf8ReadsByItsBytes) {
+  const std::string line = ElectronCookieChanged(
+      "", {.cookie = {.name = "n", .value = "caf\xe9", .domain = ".a.test"},
+           .cause = electron_wire::CookieChangeCause::kInserted});
+  EXPECT_NE(line.find("\"value\":\"caf\u00e9\""), std::string::npos) << line;
+}
+
 TEST(ElectronProtocolTest, ACookieFilterMatchesAsElectronsDoes) {
   const ElectronCookie cookie{.name = "n",
                               .value = "v",
@@ -2151,6 +2159,9 @@ TEST(ElectronProtocolTest, ABadNetworkSessionCallIsRefusedAsTheCalls) {
   EXPECT_EQ(WhyRefused(R"({"type":"session_call","call":3,"session":"",)"
                        R"("method":"clear_data","data_types":["everything"]})"),
             "\"everything\" is not a type clearData knows");
+  EXPECT_EQ(WhyRefused(R"({"type":"session_call","call":3,"session":"",)"
+                       R"("method":"clear_data","origins":["data:,x"]})"),
+            "\"origins\" holds \"data:,x\", which has no origin");
   EXPECT_EQ(WhyRefused(R"({"type":"session_call","call":4,"session":"",)"
                        R"("method":"set_code_cache_path","path":"code"})"),
             "\"path\" must be an absolute path");

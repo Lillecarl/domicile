@@ -1440,7 +1440,15 @@ export type Writer = {
 const WRITER_TEMPLATES = `template <typename T>
   requires std::is_same_v<T, std::string>
 base::Value ValueOf(const T& value) {
-  return base::Value(value);
+  if (base::IsStringUTF8AllowingNoncharacters(value)) {
+    return base::Value(value);
+  }
+  // A server's cookies, headers and certificates may hold bytes that are not
+  // UTF-8, which base::Value refuses. They become the characters with their
+  // codes, as fetch's Headers shows them.
+  const auto bytes = base::as_byte_span(value);
+  return base::Value(
+      base::UTF16ToUTF8(std::u16string(bytes.begin(), bytes.end())));
 }
 
 template <typename T>
@@ -1718,8 +1726,11 @@ ${roots.map(({ struct }) => `base::DictValue WriteLine(const ${struct}& line);`)
 #include <utility>
 
 #include "base/check_op.h"
+#include "base/containers/span.h"
 #include "base/notreached.h"
 #include "base/numerics/safe_conversions.h"
+#include "base/strings/string_util.h"
+#include "base/strings/utf_string_conversions.h"
 
 namespace ${namespace} {
 

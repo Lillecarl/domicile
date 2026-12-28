@@ -231,6 +231,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - An app hears why one of its pages stopped, such as running out of memory, and `domicile logs` says so too.
 - Bruno creates and saves requests, and other apps that hand what a window sends to a background worker no longer fail.
 - Quitting an Electron app leaves nothing of it running. A small helper stayed behind each time.
+- A page in an app no longer ends the desktop by loading from a server that sends text in an old encoding, such as a download's name.
 
 #### Browser
 

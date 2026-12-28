@@ -146,6 +146,25 @@ TEST(ElectronInputTest, ASentWheelScrollsByItsDeltas) {
   EXPECT_EQ(wheel.delta_units, ui::ScrollGranularity::kScrollByPrecisePixel);
 }
 
+// MouseWheelEventQueue ends the engine on a wheel in no phase.
+TEST(ElectronInputTest, ASentWheelIsAWholeScroll) {
+  const auto made = ElectronMakeInput(
+      {.type = "mouseWheel", .delta_y = -120, .wheel_ticks_y = -1},
+      base::TimeTicks());
+
+  const auto& wheel = std::get<blink::WebMouseWheelEvent>(made);
+  EXPECT_EQ(wheel.phase, blink::WebMouseWheelEvent::kPhaseBegan);
+  EXPECT_EQ(wheel.dispatch_type, blink::WebInputEvent::DispatchType::kBlocking);
+
+  const blink::WebMouseWheelEvent end = ElectronWheelEnd(wheel);
+  EXPECT_EQ(end.phase, blink::WebMouseWheelEvent::kPhaseEnded);
+  EXPECT_TRUE(end.has_synthetic_phase);
+  EXPECT_EQ(end.delta_y, 0);
+  EXPECT_EQ(end.wheel_ticks_y, 0);
+  EXPECT_EQ(end.dispatch_type,
+            blink::WebInputEvent::DispatchType::kEventNonBlocking);
+}
+
 TEST(ElectronInputTest, ACursorIsNamedAsElectronNamesIt) {
   EXPECT_EQ(ElectronCursorOf(ui::Cursor(ui::mojom::CursorType::kHand)),
             ElectronCursor{.cursor = "pointer"});

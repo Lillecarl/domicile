@@ -152,6 +152,24 @@ std::unique_ptr<content::BrowsingDataFilterBuilder> OriginFilterOf(
   return builder;
 }
 
+// OriginFilterOf's origins for the network service. BuildNetworkServiceFilter()
+// takes ten at most.
+network::mojom::ClearDataFilterPtr NetworkFilterOf(
+    const ElectronClearData& clear) {
+  using Filter = network::mojom::ClearDataFilter;
+  if (clear.origins.empty() && clear.exclude_origins.empty()) {
+    return nullptr;
+  }
+  network::mojom::ClearDataFilterPtr filter = Filter::New();
+  filter->type = clear.origins.empty() ? Filter::Type::KEEP_MATCHES
+                                       : Filter::Type::DELETE_MATCHES;
+  for (const GURL& url :
+       clear.origins.empty() ? clear.exclude_origins : clear.origins) {
+    filter->origins.push_back(url::Origin::Create(url));
+  }
+  return filter;
+}
+
 // Cookies go by their sites' registrable domains, as Electron documents:
 // an origin clears the cookies of its whole site.
 std::unique_ptr<content::BrowsingDataFilterBuilder> CookieFilterOf(
@@ -250,8 +268,7 @@ void ClearData(const WebViewPartition& partition,
   }
   if (cache) {
     storage->GetNetworkContext()->ClearHttpCache(
-        base::Time(), base::Time::Max(),
-        origins ? origins->BuildNetworkServiceFilter() : nullptr, each);
+        base::Time(), base::Time::Max(), NetworkFilterOf(clear), each);
     storage->ClearCodeCaches(base::Time(), base::Time::Max(),
                              origins
                                  ? origins->BuildUrlFilter()

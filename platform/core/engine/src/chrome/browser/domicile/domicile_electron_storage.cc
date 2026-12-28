@@ -33,6 +33,7 @@
 #include "services/network/public/mojom/clear_data_filter.mojom.h"
 #include "services/network/public/mojom/cookie_manager.mojom.h"
 #include "services/network/public/mojom/network_context.mojom.h"
+#include "url/origin.h"
 
 namespace domicile {
 
@@ -309,6 +310,12 @@ void ClearElectronStorage(const WebViewPartition& partition,
   }
   const uint32_t mask = RemoveMaskOf(clear.storages);
   if (clear.origin.has_value()) {
+    // Nothing is kept under a URL without an origin, such as a data: one, and
+    // the partition refuses to look.
+    if (url::Origin::Create(*clear.origin).opaque()) {
+      std::move(done).Run();
+      return;
+    }
     storage->ClearDataForOrigin(mask, *clear.origin, std::move(done));
     return;
   }

@@ -422,6 +422,7 @@ std::optional<std::string> ElectronPageEvents::Send(
                  },
                  [&](blink::WebMouseWheelEvent& wheel) {
                    widget->ForwardWheelEvent(wheel);
+                   widget->ForwardWheelEvent(ElectronWheelEnd(wheel));
                  },
              },
              made);

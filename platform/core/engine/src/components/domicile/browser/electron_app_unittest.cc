@@ -2409,6 +2409,8 @@ TEST_F(ElectronAppTest, ADownloadThatIsGoneIgnoresTheApp) {
   app_->Take(R"({"type":"download_control","download":1,"action":"cancel"})");
 
   EXPECT_EQ(sent_, Lines{});
+  // Its end answers the download, into `answer`.
+  app_.reset();
 }
 
 TEST_F(ElectronAppTest, ADownloadAnswerOrControlForNoDownloadIsRefused) {

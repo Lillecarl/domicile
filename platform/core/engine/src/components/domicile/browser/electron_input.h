@@ -43,6 +43,10 @@ ElectronMadeInput ElectronMakeInput(
     const ElectronSyntheticInput& input,
     base::TimeTicks now);
 
+// What ends the scroll `wheel` begins, sent right after it: Chromium refuses a
+// wheel in no phase of a scroll, and one never ended goes on.
+blink::WebMouseWheelEvent ElectronWheelEnd(blink::WebMouseWheelEvent wheel);
+
 // cursor-changed's type for `cursor`, by Electron's name, with a custom
 // one's picture.
 ElectronCursor ElectronCursorOf(const ui::Cursor& cursor);

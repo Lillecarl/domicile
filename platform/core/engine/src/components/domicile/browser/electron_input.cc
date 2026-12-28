@@ -359,6 +359,9 @@ ElectronMadeInput MakeMouse(const ElectronSyntheticInput& input,
                         : input.has_precise_scrolling_deltas
                             ? ui::ScrollGranularity::kScrollByPrecisePixel
                             : ui::ScrollGranularity::kScrollByPixel;
+    // A scroll of its own, as Electron's; ElectronWheelEnd() ends it.
+    wheel.phase = blink::WebMouseWheelEvent::kPhaseBegan;
+    wheel.dispatch_type = WebInputEvent::DispatchType::kBlocking;
     return wheel;
   }
   const bool pressing = input.type == "mouseDown" || input.type == "mouseUp";
@@ -549,6 +552,17 @@ ElectronMadeInput ElectronMakeInput(
     base::TimeTicks now) {
   return IsElectronKeyInput(input.type) ? MakeKey(input, now)
                                         : MakeMouse(input, now);
+}
+
+blink::WebMouseWheelEvent ElectronWheelEnd(blink::WebMouseWheelEvent wheel) {
+  wheel.delta_x = 0;
+  wheel.delta_y = 0;
+  wheel.wheel_ticks_x = 0;
+  wheel.wheel_ticks_y = 0;
+  wheel.has_synthetic_phase = true;
+  wheel.phase = blink::WebMouseWheelEvent::kPhaseEnded;
+  wheel.dispatch_type = WebInputEvent::DispatchType::kEventNonBlocking;
+  return wheel;
 }
 
 ElectronCursor ElectronCursorOf(const ui::Cursor& cursor) {

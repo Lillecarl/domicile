@@ -2322,15 +2322,9 @@ fn ours_instead(
             launcher_log::error(&format!(
                 "the config's shell does not build, so the desktop starts on Domicile's own: {why}"
             ));
-            *mistake = mistake.take().or_else(|| {
-                config.map(|config| {
-                    ConfigNotice::mistake(
-                        config,
-                        &why,
-                        "Its shell does not build, so the desktop started on Domicile's own.",
-                    )
-                })
-            });
+            *mistake = mistake
+                .take()
+                .or_else(|| config.map(|config| ConfigNotice::shell_did_not_start(config, &why)));
             Ok(ours)
         }
         _ => Err(why),

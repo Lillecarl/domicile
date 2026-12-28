@@ -5,6 +5,8 @@
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
+use domicile_config::is_module;
+
 use crate::notification::{close, notify};
 
 /// What the launcher says before why the builder failed.
@@ -23,6 +25,21 @@ impl ConfigNotice {
     pub fn mistake(config: &Path, why: &str, then: &str) -> Self {
         Self {
             summary: format!("{} has a mistake", name(config)),
+            body: format!("{}\n{then}", reason(config, why)),
+        }
+    }
+
+    /// The shell `config` names does not build or is missing, as `why` says, so
+    /// a login started on Domicile's own. An edit to a module config rebuilds
+    /// the shell; any other config is read at the next login.
+    pub fn shell_did_not_start(config: &Path, why: &str) -> Self {
+        let then = if is_module(config) {
+            "The desktop started on Domicile's own, and loads yours once you fix it."
+        } else {
+            "The desktop started on Domicile's own. Fix yours, then log in again."
+        };
+        Self {
+            summary: "Your shell did not start".into(),
             body: format!("{}\n{then}", reason(config, why)),
         }
     }
@@ -87,13 +104,26 @@ impl ConfigNoticeUp {
     }
 }
 
-/// `why` without what the title says, or the folder `config` is in.
+/// `why` without what the title says, the builder's stack and what follows it,
+/// or the folder `config` is in.
 fn reason(config: &Path, why: &str) -> String {
-    let why = why.strip_prefix(DID_NOT_BUILD).unwrap_or(why).trim_end();
+    let why = why
+        .strip_prefix(DID_NOT_BUILD)
+        .unwrap_or(why)
+        .lines()
+        .skip_while(|line| line.is_empty() || line.starts_with("Build failed with "))
+        .take_while(|line| !is_a_stack_frame(line))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let why = why.trim_end();
     match config.parent() {
         Some(folder) => why.replace(&format!("{}/", folder.display()), ""),
         None => why.to_string(),
     }
+}
+
+fn is_a_stack_frame(line: &str) -> bool {
+    line.starts_with(' ') && line.trim_start().starts_with("at ")
 }
 
 fn name(config: &Path) -> String {

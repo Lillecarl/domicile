@@ -155,6 +155,8 @@ mkdir ~/.domicile-1.3.1 &&
   cp -a ~/.local/state/domicile/profile ~/.config/domicile ~/.domicile-1.3.1/
 ```
 
+Copy a shell of your own too, if you keep it outside `~/.config/domicile`.
+
 ### Go back
 
 1. Log out, and from a console install the older version. If you stopped

@@ -19,19 +19,25 @@ The repositories are signed with a new key. Get it before you update, or your pa
 
 [Install](INSTALL.md)
 
+### If you may go back to 1.3
+
+Before you update, [copy your browser profile and settings](INSTALL.md#before-you-update). An older version empties the databases websites saved in a newer one, such as Element's encryption keys, and doesn't start with settings only the newer one has.
+
+### Update
+
+- Debian and Ubuntu: `sudo apt update && sudo apt install domicile`. `sudo apt-get upgrade` leaves you on 1.3, because 1.4.0 recommends new packages.
+- Fedora: `sudo dnf upgrade --refresh domicile`
+- openSUSE: `sudo zypper modifyrepo --refresh domicile && sudo zypper refresh domicile && sudo zypper update domicile`. The steps you installed 1.3 with left the refresh off, so zypper finds no update without this.
+- Arch: `sudo pacman -Syu`
+
+Then log out and back in. The desktop runs 1.3 until you do.
+
 ### After you update
 
 Once `domicile --version` says 1.4.0, remove the old key. Your computer trusts it until you do:
 
 - Fedora and openSUSE: `sudo rpm -e "$(rpm -qa gpg-pubkey | grep 9124bf64)"`
 - Arch: `sudo pacman-key --delete 8345E644B941AB344CF8A291562DB04A9124BF64`. If you use Domicile's repository rather than the AUR, have pacman check its package list too: `sudo sed -i '/^\[domicile\]$/a SigLevel = Required' /etc/pacman.conf`
-
-### If you may go back to 1.3
-
-Before you update, copy both:
-
-- **Your browser profile.** An older version empties the databases websites saved in a newer one, such as Element's encryption keys. [Going back to an older version](INSTALL.md#going-back-to-an-older-version)
-- **Your settings:** `cp -a ~/.config/domicile ~/domicile-config-before`. An older version doesn't start if they use anything newer.
 
 ### If you have your own config or scripts
 
@@ -41,6 +47,7 @@ Before you update, copy both:
 - **Wallpapers:** a wallpaper from a web address, other than a Commons photo, needs its site named in the `package.json` beside your config. [Wallpaper](APPEARANCE.md#wallpaper)
 - **Scripts:** `domicile close-window` and `kill-window` take `--window <id>` instead of the id alone.
 - **Your own bar in `domicile.tsx`:** import `Agents` from `@domicile-desktop/manganese-bar-module-agents`. In items you wrote, `@domicile-desktop/react` is now `@domicile-desktop/sdk-react`, and `@domicile-desktop/component-library` is `@domicile-desktop/sdk-component-library`.
+- **Your own shell:** the same packages are renamed, and more changed. The desktop starts on manganese until yours builds. [Breaking changes](../RELEASE-NOTES.md#breaking-changes)
 - **Agents on the web:** one you told the desktop to remember asks once more.
 
 ### Window effects and smoother motion
@@ -210,7 +217,6 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - More apps open, such as VSCodium, Signal, Joplin, Teams for Linux, Zulip, Wire, Session, WebCord, Headlamp, WebTorrent and r2modman.
 - Signal, Joplin, Ente, Legcord and other popular apps open on their first run, without a restart of the desktop.
 - Obsidian, AFFiNE, Rambox and OpenCode open.
-- More apps open, such as Joplin, Teams for Linux, Zulip, Wire, Session, WebCord and Headlamp.
 - Pages some older apps build themselves show as pages, with their accents, instead of as their source.
 - After a download from Claude, the next Save dialog opens in the folder you last saved to.
 - Claude no longer shows "This page crashed" over its window about a minute after it opens.
@@ -271,7 +277,6 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - A video you play fullscreen stays fullscreen when you go to another workspace and come back.
 - When a page's downloads are blocked, **Downloads blocked** in the address bar says why and lets you allow them. The page's download links did nothing before. In a narrow window it is an icon.
 - A fullscreen video or window stays fullscreen when you move it to another workspace.
-- When a page's downloads are blocked, **Downloads blocked** in the address bar says why and lets you allow them. The page's download links did nothing before.
 - Apps and games hear every mouse button, so you can aim with one and fire with another, and a button no longer sticks.
 - Clicking while you compose Japanese, Chinese or Korean no longer types the same text again.
 - Text you copy from a web page keeps its links, tables and formatting when you paste it into another page.
@@ -537,7 +542,6 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - A file picker in a narrow window shows the files' names. Your folders move above the list.
 - Ctrl+A in a file picker for several files picks every file listed.
 - Typing in a Save dialog that asks to replace a file changes the name, and never replaces a file. Letters were lost, and a space pressed Replace.
-- Double-clicking a folder in a file picker opens the folder. It could go on to upload or open the first file inside.
 - Saving several files at once keeps the Save button in the dialog however long their names are, and Enter saves instead of going up a folder.
 - Changing the name in a Save dialog that asks to replace a file never replaces another file you type past. A space could press Replace for it.
 - Typing a name with an accent in a file dialog finds files that came from a Mac.

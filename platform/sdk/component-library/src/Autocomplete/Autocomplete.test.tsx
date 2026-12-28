@@ -118,6 +118,48 @@ describe(Autocomplete, () => {
       expect(await screen.findByText("docs.example.com")).toBeVisible();
     });
 
+    // What a caller offers for an empty field, such as recent visits.
+    it("offers its suggestions as the user empties the field", async () => {
+      render(
+        <Autocomplete
+          aria-label="Address"
+          defaultValue="example.com"
+          suggestions={SITES}
+        />,
+      );
+      const field = screen.getByRole("combobox", { name: "Address" });
+
+      await userEvent.clear(field);
+      expect(await screen.findByText("docs.example.com")).toBeVisible();
+
+      await userEvent.type(field, "d{Backspace}");
+      expect(screen.getByText("docs.example.com")).toBeVisible();
+    });
+
+    // So Enter takes nothing the user has not picked.
+    it("highlights nothing once the user empties the field", async () => {
+      render(<Driven autoHighlight />);
+      const field = screen.getByRole("combobox", { name: "Address" });
+      await userEvent.type(field, "d");
+      expect(field).toHaveAttribute("aria-activedescendant");
+
+      await userEvent.type(field, "{Backspace}");
+
+      expect(field).toHaveAttribute("aria-expanded", "true");
+      expect(field).not.toHaveAttribute("aria-activedescendant");
+    });
+
+    it("shows no list for an emptied field it has nothing to offer for", async () => {
+      render(<Driven suggestions={[]} />);
+      const field = screen.getByRole("combobox", { name: "Address" });
+
+      await userEvent.type(field, "d");
+      expect(field).toHaveAttribute("aria-expanded", "true");
+      await userEvent.type(field, "{Backspace}");
+
+      expect(field).toHaveAttribute("aria-expanded", "false");
+    });
+
     it("reports the suggestion the user takes", async () => {
       const taken: string[] = [];
       render(

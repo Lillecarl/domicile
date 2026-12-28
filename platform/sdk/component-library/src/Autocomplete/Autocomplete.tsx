@@ -1,6 +1,6 @@
 import { Autocomplete as BaseAutocomplete } from "@base-ui/react/autocomplete";
 import type { ReactNode } from "react";
-import { useRef } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { css, cva, cx } from "../../styled-system/css";
 import type { ControlVariant } from "../../styled-system/recipes";
 import { control } from "../../styled-system/recipes";
@@ -103,7 +103,33 @@ export const Autocomplete = <V,>({
 }: Props<V>) => {
   const { attach, boundary } = usePopupBoundary(false);
   const actions = useRef<BaseAutocomplete.Root.Actions | null>(null);
-  const heard = useClosedWithScene(actions, {});
+  const [opened, setOpened] = useState(false);
+  // Whether the user's last edit emptied the field. The list then stays for
+  // what the caller offers for no text, if anything.
+  const [emptied, setEmptied] = useState(false);
+  // base-ui keeps the highlight as the field empties, where Enter would take a
+  // row nobody picked. A render with no rows, never painted, clears it.
+  const [clearing, setClearing] = useState(false);
+  useLayoutEffect(() => {
+    if (clearing) {
+      setClearing(false);
+    }
+  }, [clearing]);
+  const open = opened && !(emptied && suggestions.length === 0);
+  const heard = useClosedWithScene<BaseAutocomplete.Root.ChangeEventDetails>(
+    actions,
+    {
+      onOpenChange: (next, details) => {
+        // base-ui closes the list as the field empties.
+        if (details.reason === "input-clear") {
+          details.cancel();
+        } else {
+          setOpened(next);
+        }
+      },
+      open,
+    },
+  );
   const easeList = useEasedHeight<HTMLDivElement>();
   return (
     <BaseAutocomplete.Root<Suggestion<V>>
@@ -111,15 +137,22 @@ export const Autocomplete = <V,>({
       autoHighlight={autoHighlight}
       defaultValue={defaultValue}
       disabled={disabled}
-      items={suggestions}
+      items={clearing ? [] : suggestions}
       itemToStringValue={(suggestion) => suggestion.text}
       // `inline` skips base-ui's filtering; the caller already filtered
       // `suggestions`.
       mode="inline"
       onOpenChange={heard}
-      onValueChange={(next) => {
+      onValueChange={(next, { reason }) => {
+        const empties = next === "" && reason === "input-change";
+        setEmptied(empties);
+        if (empties) {
+          setClearing(true);
+          setOpened(true);
+        }
         onValueChange?.(next);
       }}
+      open={open}
       value={value}
     >
       {/* biome-ignore lint/a11y/noNoninteractiveElementInteractions: focuses the field when the wrapper's padding is clicked; mirrors native <label> behavior without a second label polluting the accessible name */}

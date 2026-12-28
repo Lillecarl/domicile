@@ -352,6 +352,20 @@ describe("Lock", () => {
       expect(document.activeElement).toBe(screen.getByLabelText("Passphrase"));
     });
 
+    it("goes back to what had it as the desk opens", () => {
+      // The launcher or a file dialog, still open under the lock screen.
+      const search = document.createElement("input");
+      document.body.append(search);
+      search.focus();
+      const { says } = lock(false);
+      says({ locked: true });
+
+      says({ locked: false });
+
+      expect(document.activeElement).toBe(search);
+      search.remove();
+    });
+
     it("cannot be taken out of the field while the desk is shut", async () => {
       // The field is the only input on a locked desktop, so a key elsewhere
       // would be lost.

@@ -565,6 +565,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - Right-clicking a tray icon whose app names a menu it doesn't have, such as Steam under Wine, opens the app's own menu instead of "Menu unavailable".
 - With Input Leap or Deskflow, what you type while the pointer is on the other computer goes there, instead of into the window here.
 - After the shell reloads or the browser restarts, a game holds the pointer again, the window under the pointer gets its own cursor back, and a mouse button you held doesn't stay down.
+- What you type in a window as the shell reloads no longer goes to a page on another workspace, and you stay on the workspace you were on.
 - The tray menu's warning about an extension is gone the next time you open the menu.
 - With `keymap.hideDefault`, the keymap list no longer opens by itself when you switch keymaps.
 - Asking for another file's apps from the launcher shows that file's apps, not the last one's.

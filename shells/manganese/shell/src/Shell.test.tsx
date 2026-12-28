@@ -351,6 +351,10 @@ const renderingShell = async (
       { reactStrictMode: strict },
     ),
   );
+  if (desktop !== undefined) {
+    // The handshake's last message says who has the keyboard: here, the chrome.
+    domicile.set({ windows: { focused: undefined } });
+  }
   return rendered;
 };
 
@@ -1088,6 +1092,24 @@ describe("Shell", () => {
       domicile.describes([LEFT]);
 
       expect(appBox(container, "term")).not.toHaveAttribute("hidden");
+    });
+
+    it("gives no window the keyboard until the compositor says who has it", async () => {
+      // A reloaded chrome learns of windows one by one, so the first may be on
+      // a workspace the user left. Keys typed then must not reach it.
+      const { container } = await renderUndescribedShell();
+      domicile.describes([LEFT]);
+      domicile.engineOpens("https://example.com");
+      const page = container.querySelector("webview");
+      expect(page).not.toBeNull();
+      expect(page).not.toHaveFocus();
+      clientAppears("term");
+      expect(domicile.calls).not.toContainEqual(["windows.focus", "term"]);
+      expect(domicile.calls).not.toContainEqual(["windows.focusShell"]);
+
+      domicile.set({ windows: { focused: undefined } });
+
+      expect(domicile.calls).toContainEqual(["windows.focus", "term"]);
     });
 
     it("follows the desktop when it changes", async () => {

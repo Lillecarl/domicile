@@ -200,6 +200,11 @@ type Props = {
   pickAsk: PickAsk | undefined;
   /** Client popups, drawn over their parent windows. */
   popups: readonly Popup[];
+  /**
+   * Whether the compositor has listed its windows. No window takes the
+   * keyboard before then. See `WindowState.replayed`.
+   */
+  replayed: boolean;
   /** Each screen's box. See `ScreenBoxesContext`. */
   screenBoxes: ScreenBoxes;
   /** Every screen and what it shows. */
@@ -274,6 +279,7 @@ export const Stage = memo(
     overview,
     pickAsk,
     popups,
+    replayed,
     scratchpad,
     screenBoxes,
     screens,
@@ -601,7 +607,10 @@ export const Stage = memo(
                     dragging={stretching || held.has(window.id)}
                     fillsScreen={desk.fullscreen.has(window.id)}
                     floating={desk.floats.has(window.id)}
-                    focused={focused && !lending.lent(window.id)}
+                    // A new page draws its first windows before the last page's
+                    // tree is back, so the focused one may be on a workspace the
+                    // user left. Keys typed then would reach it.
+                    focused={focused && replayed && !lending.lent(window.id)}
                     fullscreen={desk.fullscreen.get(window.id) === false}
                     hasKeyboard={window.id === focusedId}
                     heldByAnAgent={heldByAnAgent(seats, window.id)}

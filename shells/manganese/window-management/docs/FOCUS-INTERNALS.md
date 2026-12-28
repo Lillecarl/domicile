@@ -25,6 +25,10 @@ How manganese implements the focus behavior in
   Later reports answer the shell's own asks, and a late one would undo a newer
   choice, such as a workspace switch (`WindowState.replayed`). A read at mount
   ends the replay only when it names a window.
+- No window takes the keyboard until that replay ends (`Stage`'s `replayed`).
+  A reloaded page draws its first windows before it puts the kept tree back,
+  so its focused window may be on a workspace the user left. A key typed into
+  that page would also select its window and show its workspace.
 - A click in a `<webview>` sends no pointer or focus events to the shell. The
   element dispatches its own event, which the window listens for.
   `platform/core/engine/scripts/guard-webview-click.sh` tests this.

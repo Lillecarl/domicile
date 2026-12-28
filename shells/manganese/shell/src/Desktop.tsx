@@ -1183,6 +1183,7 @@ export const Desktop = ({
             overview={sight}
             pickAsk={windows.pickAsk}
             popups={windows.popups}
+            replayed={windows.replayed}
             scratchpad={windows.scratchpad}
             screenBoxes={screenBoxes}
             screens={screens}

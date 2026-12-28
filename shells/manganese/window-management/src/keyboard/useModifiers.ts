@@ -66,12 +66,13 @@ export const useModifiers = (
 
   // Keep the same object when nothing changed, to avoid a re-render per
   // keystroke.
-  const settle = useCallback((next: Down) => {
-    setHeld((last) =>
-      same(last.down, next)
+  const settle = useCallback((after: (last: Down) => Down) => {
+    setHeld((last) => {
+      const next = after(last.down);
+      return same(last.down, next)
         ? last
-        : { down: next, spent: last.spent && next.shift },
-    );
+        : { down: next, spent: last.spent && next.shift };
+    });
   }, []);
 
   // Spend only a Shift this page saw held. A chord can arrive from a window
@@ -83,7 +84,7 @@ export const useModifiers = (
 
   useEffect(() => {
     const follow = (event: KeyboardEvent) => {
-      settle(afterKey(event));
+      settle((last) => afterKey(event, last));
     };
     document.addEventListener("keydown", follow);
     document.addEventListener("keyup", follow);
@@ -99,10 +100,10 @@ export const useModifiers = (
   // correct it. Capture phase, so nothing under the pointer can stop them.
   useEffect(() => {
     const released = () => {
-      settle(NONE);
+      settle(() => NONE);
     };
     const pointed = (event: PointerEvent) => {
-      settle(heldAt(event));
+      settle(() => heldAt(event));
     };
     window.addEventListener("blur", released);
     document.addEventListener("pointermove", pointed, { capture: true });
@@ -118,7 +119,7 @@ export const useModifiers = (
     const { keyboard } = domicile;
     return keyboard.on("modifierschange", () => {
       if (guestHasKeyboard()) {
-        settle(keyboard.modifiers ?? NONE);
+        settle(() => keyboard.modifiers ?? NONE);
       }
     });
   }, [domicile, settle]);
@@ -149,11 +150,21 @@ const heldAt = (event: KeyboardEvent | PointerEvent): Down => ({
  * The modifiers down after `event`.
  *
  * Uses the event type for the modifier that changed, because Chromium on
- * Wayland reports a release with its flag still set.
+ * Wayland reports a release with its flag still set. A shifted Alt's own flags
+ * say Meta, so whether Meta is down is as `last` had it.
  */
-const afterKey = (event: KeyboardEvent): Down => {
-  const held = heldAt(event);
+const afterKey = (event: KeyboardEvent, last: Down): Down => {
   const down = event.type === "keydown";
+  if (isShiftedAlt(event)) {
+    return { ...heldAt(event), alt: down, meta: last.meta };
+  } else {
+    return afterNamedKey(event, down);
+  }
+};
+
+/** {@link afterKey} for a key whose name is its modifier's. */
+const afterNamedKey = (event: KeyboardEvent, down: boolean): Down => {
+  const held = heldAt(event);
   switch (event.key) {
     case "Alt": {
       return { ...held, alt: down };
@@ -172,6 +183,14 @@ const afterKey = (event: KeyboardEvent): Down => {
     }
   }
 };
+
+/**
+ * Whether `event` is the Alt key pressed with Shift down, which xkb names Meta.
+ *
+ * Without Shift, an Alt key named Meta is one a layout option swapped.
+ */
+const isShiftedAlt = (event: KeyboardEvent): boolean =>
+  event.shiftKey && event.key === "Meta" && event.code.startsWith("Alt");
 
 /** Whether two modifier states are equal. */
 const same = (held: Down, next: Down): boolean =>

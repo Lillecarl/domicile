@@ -272,6 +272,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - Clicking while you compose Japanese, Chinese or Korean no longer types the same text again.
 - Text you copy from a web page keeps its links, tables and formatting when you paste it into another page.
 - The keyboard's Play/Pause, Stop, Next and Previous keys control what is playing, in a web page or an app, on the lock screen too.
+- Holding Shift and then Alt with the address bar or the launcher in use no longer covers your windows as if you were holding Meta.
 - Num Lock works in web pages and the desktop's own text fields when you log in to Domicile directly, so the number pad types digits.
 - Downloads from `http://` sites, such as your router's, finish. Domicile asks before it saves one, since someone could have changed it on the way.
 - Allowing a site to edit a folder or file you open works: it used to be refused half of what you allowed.

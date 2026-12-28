@@ -74,6 +74,49 @@ describe("useModifiers", () => {
     expect(result.current.modifiers).toEqual({ meta: false, shift: false });
   });
 
+  describe("an Alt key pressed with Shift down, which xkb names Meta", () => {
+    const shifted = {
+      code: "AltLeft",
+      key: "Meta",
+      metaKey: true,
+      shiftKey: true,
+    };
+
+    it("is Alt", () => {
+      const { domicile } = client();
+      const { result } = renderHook(() => useModifiers(domicile));
+      act(() => {
+        fireEvent.keyDown(document, { key: "Shift", shiftKey: true });
+        fireEvent.keyDown(document, shifted);
+      });
+      expect(result.current.modifiers).toEqual({ meta: false, shift: true });
+      act(() => {
+        fireEvent.keyUp(document, shifted);
+        fireEvent.keyUp(document, { key: "Shift", shiftKey: true });
+      });
+      expect(result.current.anyHeld).toBe(false);
+    });
+
+    it("leaves a held Meta held", () => {
+      const { domicile } = client();
+      const { result } = renderHook(() => useModifiers(domicile));
+      act(() => {
+        fireEvent.keyDown(document, { key: "Meta", metaKey: true });
+        fireEvent.keyDown(document, shifted);
+      });
+      expect(result.current.modifiers).toEqual({ meta: true, shift: true });
+    });
+
+    it("is Meta where a layout option swapped the two", () => {
+      const { domicile } = client();
+      const { result } = renderHook(() => useModifiers(domicile));
+      act(() => {
+        fireEvent.keyDown(document, { ...shifted, shiftKey: false });
+      });
+      expect(result.current.modifiers).toEqual({ meta: true, shift: false });
+    });
+  });
+
   it("does not take it while this page has the keyboard", () => {
     // The compositor's state misses keys pressed while no client had the
     // keyboard (see the hook).

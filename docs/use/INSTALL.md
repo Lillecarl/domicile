@@ -178,6 +178,9 @@ mkdir ~/.domicile-1.3.1 &&
      cp -a ~/.domicile-1.3.1/profile ~/.local/state/domicile/ &&
      cp -a ~/.domicile-1.3.1/domicile ~/.config/
    ```
+4. Delete the list of Electron apps' own addresses, or some of those apps don't
+   open: `rm -f ~/.local/state/domicile/electron-schemes.json`. The desktop
+   makes a new one as you open them.
 
 Domicile 1.3 and older start only with a shell named in
 `~/.config/domicile/domicile.json`. If you have no copy of yours, write:

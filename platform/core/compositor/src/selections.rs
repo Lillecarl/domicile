@@ -2,6 +2,7 @@
 //! browser and portals, served back to all of them, and the clipboard history.
 //! Transfers are `crate::clipboard`'s.
 
+use std::collections::HashSet;
 use std::io;
 use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
@@ -9,7 +10,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use smithay::input::Seat;
-use smithay::reexports::wayland_server::backend::ClientId;
+use smithay::reexports::wayland_protocols::wp::primary_selection::zv1::server::{
+    zwp_primary_selection_device_manager_v1::ZwpPrimarySelectionDeviceManagerV1,
+    zwp_primary_selection_device_v1::{self, ZwpPrimarySelectionDeviceV1},
+    zwp_primary_selection_source_v1::{self, ZwpPrimarySelectionSourceV1},
+};
+use smithay::reexports::wayland_server::backend::{ClientId, ObjectId};
 use smithay::reexports::wayland_server::protocol::{
     wl_data_device::{self, WlDataDevice},
     wl_data_device_manager::WlDataDeviceManager,
@@ -30,14 +36,17 @@ use smithay::wayland::{
         DataControlHandler as ExtDataControlHandler, DataControlState as ExtDataControlState,
     },
     selection::primary_selection::{
-        request_primary_client_selection, PrimarySelectionHandler, PrimarySelectionState,
+        clear_primary_selection, current_primary_selection_userdata,
+        request_primary_client_selection, set_primary_focus, PrimaryDeviceManagerGlobalData,
+        PrimaryDeviceUserData, PrimarySelectionHandler, PrimarySelectionState,
+        PrimarySourceUserData, SelectionRequestError as PrimaryRequestError,
     },
     selection::wlr_data_control::{
         DataControlHandler as WlrDataControlHandler, DataControlState as WlrDataControlState,
     },
     selection::{SelectionHandler, SelectionSource, SelectionTarget},
 };
-use smithay::{delegate_data_control, delegate_ext_data_control, delegate_primary_selection};
+use smithay::{delegate_data_control, delegate_ext_data_control};
 use tracing::{debug, warn};
 use zbus::OwnedObjectPath;
 
@@ -110,12 +119,16 @@ pub struct Selections {
     pub transfers: Transfers,
     /// Who holds the seat's clipboard.
     pub copier: Copier,
-    /// The client whose window set the clipboard last. `None` when a clipboard
+    /// The client whose window set each clipboard last. `None` when a clipboard
     /// manager did, which needs no keyboard to clear it.
-    pub holder: Option<ClientId>,
+    pub holder: [Option<ClientId>; 2],
     /// Whether the `set_selection` being handled went onto this seat rather
     /// than an agent's. `None` when Smithay refused it.
     pub accepted: Option<bool>,
+    /// Whether a client's copy on the primary selection [`is_secret`].
+    pub primary_is_secret: bool,
+    /// Each live primary selection source that offers a type.
+    pub primary_offers: HashSet<ObjectId>,
     /// Set when a client disconnects, for
     /// [`DomicileCompositor::outlive_the_copier`].
     pub client_left: Arc<AtomicBool>,
@@ -192,8 +205,8 @@ impl SelectionHandler for DomicileCompositor {
         if source.is_some() {
             self.selections.replaced[at(clipboard_of(target))] += 1;
         }
+        self.selections.holder[at(clipboard_of(target))] = None;
         if target == SelectionTarget::Clipboard {
-            self.selections.holder = None;
             match &source {
                 None => self.a_client_cleared_the_clipboard(),
                 Some(offered) if is_secret(&offered.mime_types()) => {
@@ -207,6 +220,15 @@ impl SelectionHandler for DomicileCompositor {
             .as_ref()
             .map(|offered| read_as(&offered.mime_types()))
             .unwrap_or_default();
+        if target == SelectionTarget::Primary {
+            self.selections.primary_is_secret = source
+                .as_ref()
+                .is_some_and(|offered| is_secret(&offered.mime_types()));
+            if self.selections.copying[at(Clipboard::Primary)].is_empty() {
+                // Browser windows don't paste the selection before it.
+                self.drop_the_primary_selection();
+            }
+        }
         if target == SelectionTarget::Clipboard {
             if source.is_some() && self.selections.copying[at(Clipboard::Copy)].is_empty() {
                 // Browser windows don't paste the copy before it.
@@ -242,7 +264,71 @@ impl PrimarySelectionHandler for DomicileCompositor {
     }
 }
 
-delegate_primary_selection!(DomicileCompositor);
+// `delegate_primary_selection!`, but for the device, as for
+// `delegate_data_device!` below, and the source, whose types Smithay does not
+// share.
+delegate_global_dispatch!(DomicileCompositor: [ZwpPrimarySelectionDeviceManagerV1: PrimaryDeviceManagerGlobalData] => PrimarySelectionState);
+delegate_dispatch!(DomicileCompositor: [ZwpPrimarySelectionDeviceManagerV1: ()] => PrimarySelectionState);
+
+impl Dispatch<ZwpPrimarySelectionDeviceV1, PrimaryDeviceUserData> for DomicileCompositor {
+    fn request(
+        state: &mut Self,
+        client: &Client,
+        resource: &ZwpPrimarySelectionDeviceV1,
+        request: zwp_primary_selection_device_v1::Request,
+        data: &PrimaryDeviceUserData,
+        display: &DisplayHandle,
+        init: &mut DataInit<'_, Self>,
+    ) {
+        let clears = match &request {
+            zwp_primary_selection_device_v1::Request::SetSelection { source, .. } => {
+                let offers = &state.selections.primary_offers;
+                Some(
+                    !source
+                        .as_ref()
+                        .is_some_and(|source| offers.contains(&source.id())),
+                )
+            }
+            _ => None,
+        };
+        state.selections.accepted = None;
+        <PrimarySelectionState as Dispatch<_, _, Self>>::request(
+            state, client, resource, request, data, display, init,
+        );
+        if let Some(clears) = clears {
+            state.a_window_set_a_clipboard(Clipboard::Primary, client, clears);
+        }
+    }
+}
+
+impl Dispatch<ZwpPrimarySelectionSourceV1, PrimarySourceUserData> for DomicileCompositor {
+    fn request(
+        state: &mut Self,
+        client: &Client,
+        resource: &ZwpPrimarySelectionSourceV1,
+        request: zwp_primary_selection_source_v1::Request,
+        data: &PrimarySourceUserData,
+        display: &DisplayHandle,
+        init: &mut DataInit<'_, Self>,
+    ) {
+        if let zwp_primary_selection_source_v1::Request::Offer { .. } = request {
+            state.selections.primary_offers.insert(resource.id());
+        }
+        <PrimarySelectionState as Dispatch<_, _, Self>>::request(
+            state, client, resource, request, data, display, init,
+        );
+    }
+
+    fn destroyed(
+        state: &mut Self,
+        client: ClientId,
+        resource: &ZwpPrimarySelectionSourceV1,
+        data: &PrimarySourceUserData,
+    ) {
+        state.selections.primary_offers.remove(&resource.id());
+        <PrimarySelectionState as Dispatch<_, _, Self>>::destroyed(state, client, resource, data);
+    }
+}
 
 impl ExtDataControlHandler for DomicileCompositor {
     fn data_control_state(&self) -> &ExtDataControlState {
@@ -293,7 +379,7 @@ impl Dispatch<WlDataDevice, DataDeviceUserData> for DomicileCompositor {
             state, client, resource, request, data, display, init,
         );
         if let Some(clears) = clears {
-            state.a_window_set_the_clipboard(client, clears);
+            state.a_window_set_a_clipboard(Clipboard::Copy, client, clears);
         }
     }
 }
@@ -565,7 +651,7 @@ impl DomicileCompositor {
         self.tell_the_engine_a_clipboard(Clipboard::Copy);
     }
 
-    /// Note who holds the clipboard after `client` asked to set it from its
+    /// Note who holds `clipboard` after `client` asked to set it from its
     /// window, and empty it when the client that holds it was refused a clear.
     ///
     /// Smithay refuses a client without the keyboard. `clears` is whether it
@@ -573,23 +659,45 @@ impl DomicileCompositor {
     /// GTK 4 does. A refused copy that offers something leaves the one before
     /// it. A copy destroyed with no request is not a clear: kitty destroys its
     /// own as it exits, and that copy outlives it.
-    fn a_window_set_the_clipboard(&mut self, client: &Client, clears: bool) {
+    fn a_window_set_a_clipboard(&mut self, clipboard: Clipboard, client: &Client, clears: bool) {
         // The compositor serves a copy that outlived its client's.
-        let holds = self.selections.holder == Some(client.id())
-            && current_data_device_selection_userdata(&self.seat).is_none();
+        let compositors = match clipboard {
+            Clipboard::Copy => current_data_device_selection_userdata(&self.seat).is_some(),
+            Clipboard::Primary => current_primary_selection_userdata(&self.seat).is_some(),
+        };
+        let holds = !compositors && self.selections.holder[at(clipboard)] == Some(client.id());
         match self.selections.accepted {
-            Some(true) => self.selections.holder = Some(client.id()),
+            Some(true) => self.selections.holder[at(clipboard)] = Some(client.id()),
             // An agent's clipboard.
             Some(false) => {}
             None if holds && clears => {
-                debug!("an app without the keyboard gave its copy up -> emptying the clipboard");
-                self.selections.holder = None;
-                self.a_client_cleared_the_clipboard();
-                clear_data_device_selection(&self.display_handle, &self.seat);
-                self.hub.portals.selection_changed(Vec::new(), None);
+                debug!(
+                    ?clipboard,
+                    "an app without the keyboard gave its copy up -> emptying the clipboard"
+                );
+                self.selections.holder[at(clipboard)] = None;
+                match clipboard {
+                    Clipboard::Copy => {
+                        self.a_client_cleared_the_clipboard();
+                        clear_data_device_selection(&self.display_handle, &self.seat);
+                        self.hub.portals.selection_changed(Vec::new(), None);
+                    }
+                    Clipboard::Primary => {
+                        self.drop_the_primary_selection();
+                        clear_primary_selection(&self.display_handle, &self.seat);
+                    }
+                }
             }
             None => {}
         }
+    }
+
+    /// Stop holding the primary selection, which its client cleared or left
+    /// with a password on, so browser windows don't paste it either.
+    fn drop_the_primary_selection(&mut self) {
+        self.selections.primary_is_secret = false;
+        self.hold(Clipboard::Primary, None);
+        self.tell_the_engine_a_clipboard(Clipboard::Primary);
     }
 
     /// Stop holding the copy a client cleared from the clipboard, as a password
@@ -640,6 +748,11 @@ impl DomicileCompositor {
     /// is sent as empty contents, so the browser does not keep offering an old
     /// value.
     pub fn tell_the_engine_a_clipboard(&self, clipboard: Clipboard) {
+        if self.selections.holding[at(clipboard)].is_some() {
+            debug!("browser windows paste the copy on {clipboard:?}");
+        } else {
+            debug!("browser windows paste nothing from {clipboard:?}");
+        }
         if let Some(session) = self.engine.as_ref() {
             session.set_clipboard(
                 clipboard,
@@ -661,11 +774,24 @@ impl DomicileCompositor {
     /// still pastes, unless it [`is_secret`]: that one is dropped, so browser
     /// windows don't paste it either. A client that cleared the clipboard first
     /// leaves it empty.
+    ///
+    /// Of the primary selection, only a password goes with its client.
     pub fn outlive_the_copier(&mut self) {
         let left = self.selections.client_left.swap(false, Ordering::Relaxed);
+        if left && self.selections.primary_is_secret {
+            match self.nobody_holds(Clipboard::Primary) {
+                Ok(true) => self.drop_the_primary_selection(),
+                Ok(false) => {}
+                Err(err) => tracing::error!(
+                    %err,
+                    "could not tell whether the primary selection's client has gone, so a \
+                     password may stay"
+                ),
+            }
+        }
         let copier = self.selections.copier;
         if left && matches!(copier, Copier::Read | Copier::Secret) {
-            match (self.nobody_holds_the_clipboard(), copier) {
+            match (self.nobody_holds(Clipboard::Copy), copier) {
                 (Ok(true), Copier::Secret) => {
                     debug!("the client a password came from has gone -> dropping it");
                     self.a_client_cleared_the_clipboard();
@@ -688,11 +814,11 @@ impl DomicileCompositor {
         }
     }
 
-    /// Whether nobody has a live selection on the seat's clipboard.
+    /// Whether nobody has a live selection on `clipboard`.
     ///
-    /// Smithay drops a dead client's selection when the clipboard's focus
+    /// Smithay drops a dead client's selection when that clipboard's focus
     /// moves, so this moves it to a client of its own and back.
-    fn nobody_holds_the_clipboard(&self) -> io::Result<bool> {
+    fn nobody_holds(&self, clipboard: Clipboard) -> io::Result<bool> {
         let (_ours, theirs) = UnixStream::pair()?;
         let stand_in = self
             .display_handle
@@ -703,15 +829,27 @@ impl DomicileCompositor {
             .get_keyboard()
             .and_then(|keyboard| keyboard.current_focus())
             .and_then(|surface| surface.client());
-        set_data_device_focus(&self.display_handle, &self.seat, Some(stand_in));
-        set_data_device_focus(&self.display_handle, &self.seat, focused);
         let (_, unread) = clipboard::pipe()?;
         // Asks for a type nobody offers, so a client that holds it hears
         // nothing.
-        Ok(matches!(
-            request_data_device_client_selection(&self.seat, String::new(), unread),
-            Err(SelectionRequestError::NoSelection)
-        ))
+        Ok(match clipboard {
+            Clipboard::Copy => {
+                set_data_device_focus(&self.display_handle, &self.seat, Some(stand_in));
+                set_data_device_focus(&self.display_handle, &self.seat, focused);
+                matches!(
+                    request_data_device_client_selection(&self.seat, String::new(), unread),
+                    Err(SelectionRequestError::NoSelection)
+                )
+            }
+            Clipboard::Primary => {
+                set_primary_focus(&self.display_handle, &self.seat, Some(stand_in));
+                set_primary_focus(&self.display_handle, &self.seat, focused);
+                matches!(
+                    request_primary_client_selection(&self.seat, String::new(), unread),
+                    Err(PrimaryRequestError::NoSelection)
+                )
+            }
+        })
     }
 
     /// Read what a client or a portal session copied, now that the seat holds

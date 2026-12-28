@@ -600,6 +600,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - What you copied still pastes after the app you copied it from closes. [Clipboard](CLIPBOARD.md)
 - When an app clears the clipboard, browser windows stop pasting what was on it too, and the clipboard history lets you pick it again. [Clipboard](CLIPBOARD.md)
 - A password stays out of the clipboard history when the app you copied it from marks it as one. [Clipboard](CLIPBOARD.md)
+- Middle click in a browser window no longer pastes what an app cleared, or a password after the app you copied it from closes. [Clipboard](CLIPBOARD.md)
 - A phone tethered over USB shows as connected in the bar.
 - The wheel over the volume or brightness icon moves it one step a notch, and a touchpad moves it as far as you scroll.
 - Apps that offer only a menu, such as some VPN clients, open it from the tray menu.

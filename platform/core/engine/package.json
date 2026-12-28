@@ -366,6 +366,7 @@
         "scripts/guard-extension-open-popup.js": 1,
         "scripts/guard-extension-page.js": 2,
         "scripts/guard-extension-reload.js": 2,
+        "scripts/guard-extension-sign-in.js": 1,
         "scripts/guard-extension-tab-partition.js": 1,
         "scripts/guard-extension-tray-extension/popup.js": 1,
         "scripts/guard-extension-tray.js": 1,

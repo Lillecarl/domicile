@@ -1,0 +1,10 @@
+{
+  "background": {
+    "service_worker": "background.js"
+  },
+  "description": "Signs in with chrome.identity.launchWebAuthFlow(), for guard-extension-sign-in.sh.",
+  "manifest_version": 3,
+  "name": "Domicile sign-in guard",
+  "permissions": ["identity", "tabs"],
+  "version": "1"
+}

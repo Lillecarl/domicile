@@ -19,6 +19,7 @@
     "chrome/browser/extensions",
     "chrome/browser/extensions/api/debugger",
     "chrome/browser/extensions/api/downloads",
+    "chrome/browser/extensions/api/identity",
     "chrome/browser/extensions/api/mime_handlers",
     "chrome/browser/extensions/api/web_navigation",
     "chrome/browser/extensions/commands",

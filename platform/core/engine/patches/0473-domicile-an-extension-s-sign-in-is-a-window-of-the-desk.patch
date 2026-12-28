@@ -1,0 +1,165 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 28 Dec 2026 04:00:00 +0000
+Subject: [PATCH] domicile: an extension's sign-in is a window of the desk
+
+chrome.identity.launchWebAuthFlow showed its page in a Chrome popup window,
+which the shell does not draw, so nobody could sign in and the call never
+ended.
+
+- An interactive WebAuthFlow asks the desk for its page (DeskOpener), has the
+  desk show it, and closes that window when it is done. Chrome's checks for the
+  redirect back to the extension are unchanged.
+- With no shell it fails with Chrome's "cannot create a window" error.
+
+Verified: not built. guard-extension-sign-in.sh asserts it at the next engine
+build.
+---
+ chrome/browser/extensions/BUILD.gn            |  1 +
+ .../extensions/api/identity/web_auth_flow.cc  | 50 ++++++++++++++++++-
+ .../extensions/api/identity/web_auth_flow.h   |  5 +-
+ 3 files changed, 53 insertions(+), 3 deletions(-)
+
+diff --git a/chrome/browser/extensions/BUILD.gn b/chrome/browser/extensions/BUILD.gn
+index 263cd3dc1d271..c179858acee61 100644
+--- a/chrome/browser/extensions/BUILD.gn
++++ b/chrome/browser/extensions/BUILD.gn
+@@ -626,6 +626,7 @@ source_set("extensions") {
+     "//components/crx_file",
+     "//components/data_sharing/public",
+     "//components/data_sharing/public:features",
++    "//components/domicile:desk_opener",
+     "//components/domicile:web_view_partition",
+     "//components/download/content/public",
+     "//components/embedder_support",
+diff --git a/chrome/browser/extensions/api/identity/web_auth_flow.cc b/chrome/browser/extensions/api/identity/web_auth_flow.cc
+index ff3aa9ba09587..cd0f5d499eeec 100644
+--- a/chrome/browser/extensions/api/identity/web_auth_flow.cc
++++ b/chrome/browser/extensions/api/identity/web_auth_flow.cc
+@@ -29,6 +29,7 @@
+ #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+ #include "chrome/browser/ui/browser_window/public/create_browser_window.h"
+ #include "chrome/grit/generated_resources.h"
++#include "components/domicile/browser/desk_opener.h"
+ #include "components/tabs/public/tab_interface.h"
+ #include "content/public/browser/browser_context.h"
+ #include "content/public/browser/navigation_controller.h"
+@@ -45,6 +46,8 @@
+ #include "ui/base/base_window.h"
+ #include "ui/base/l10n/l10n_util.h"
+ #include "ui/base/page_transition_types.h"
++#include "ui/gfx/geometry/rect.h"
++#include "ui/gfx/geometry/size.h"
+ #include "url/gurl.h"
+ #include "url/origin.h"
+ #include "url/url_constants.h"
+@@ -62,6 +65,19 @@ using content::WebContentsObserver;
+ 
+ namespace extensions {
+ 
++namespace {
++
++// Domicile's engine fork: closes the desk's window showing `page`, if any. See
++// components/domicile/browser/desk_opener.h.
++void CloseDeskWindow(content::WebContents* page) {
++  domicile::DeskOpener* desk = domicile::DeskOpener::Get();
++  if (desk && page) {
++    desk->CloseSignIn(*page);
++  }
++}
++
++}  // namespace
++
+ WebAuthFlow::WebAuthFlow(
+     Delegate* delegate,
+     Profile* profile,
+@@ -107,6 +123,7 @@ WebAuthFlow::~WebAuthFlow() {
+   if (popup_browser) {
+     popup_browser->GetWindow()->Close();
+   }
++  CloseDeskWindow(web_contents());
+ 
+   CloseInfoBar();
+ 
+@@ -131,8 +148,23 @@ void WebAuthFlow::Start() {
+   CHECK(!profile_->IsOffTheRecord(), base::NotFatalUntil::M161);
+   CHECK(!profile_->ShutdownStarted());
+ 
+-  content::WebContents::CreateParams params(profile_);
+-  web_contents_ = content::WebContents::Create(params);
++  // Domicile's engine fork: a page the user may have to see is the desk's from
++  // the start, as one made here could not move into its window.
++  if (domicile::DeskOpener* desk = domicile::DeskOpener::Get();
++      desk && mode_ == WebAuthFlow::INTERACTIVE) {
++    web_contents_ = desk->MakeSignIn(*profile_);
++    if (!web_contents_) {
++      // No shell. Not run here: the caller is still starting the flow.
++      base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
++          FROM_HERE,
++          base::BindOnce(&WebAuthFlow::FailWithNoWindow,
++                         weak_factory_.GetWeakPtr()));
++      return;
++    }
++  } else {
++    content::WebContents::CreateParams params(profile_);
++    web_contents_ = content::WebContents::Create(params);
++  }
+   WebContentsObserver::Observe(web_contents_.get());
+ 
+   content::NavigationController::LoadURLParams load_params(provider_url_);
+@@ -287,7 +319,20 @@ void WebAuthFlow::SetPopupDisplayedCallbackForTesting(
+ }
+ #endif
+ 
++void WebAuthFlow::FailWithNoWindow() {
++  if (delegate_) {
++    delegate_->OnAuthFlowFailure(WebAuthFlow::Failure::CANNOT_CREATE_WINDOW);
++  }
++}
++
+ bool WebAuthFlow::DisplayAuthPageInPopupWindow() {
++  // Domicile's engine fork: a window of the desk, not a Chrome one outside it.
++  if (domicile::DeskOpener* desk = domicile::DeskOpener::Get()) {
++    desk->ShowSignIn(std::move(web_contents_), provider_url_,
++                     popup_bounds_.value_or(gfx::Rect()).size());
++    return true;
++  }
++
+   if (GetBrowserWindowCreationStatusForProfile(*profile_) !=
+       BrowserWindowInterface::CreationStatus::kOk) {
+     return false;
+@@ -527,6 +572,7 @@ void WebAuthFlow::OnProfileWillBeDestroyed(Profile* profile) {
+   if (popup_browser) {
+     popup_browser->GetWindow()->Close();
+   }
++  CloseDeskWindow(web_contents());
+ 
+   WebContentsObserver::Observe(nullptr);
+   web_contents_.reset();
+diff --git a/chrome/browser/extensions/api/identity/web_auth_flow.h b/chrome/browser/extensions/api/identity/web_auth_flow.h
+index c1f8f708018d4..6d6de36fb83d4 100644
+--- a/chrome/browser/extensions/api/identity/web_auth_flow.h
++++ b/chrome/browser/extensions/api/identity/web_auth_flow.h
+@@ -175,6 +175,9 @@ class WebAuthFlow : public content::WebContentsObserver,
+   // popup is disabled, API is called from incognito).
+   bool DisplayAuthPageInPopupWindow();
+ 
++  // Domicile's engine fork: fails the flow, as there is no shell to show it.
++  void FailWithNoWindow();
++
+   void DisplayInfoBar();
+   void CloseInfoBar();
+ #if BUILDFLAG(IS_ANDROID)
+@@ -222,8 +225,8 @@ class WebAuthFlow : public content::WebContentsObserver,
+ #if BUILDFLAG(IS_ANDROID)
+   base::OnceClosure popup_displayed_callback_for_testing_;
+   bool window_creation_pending_ = false;
+-  base::WeakPtrFactory<WebAuthFlow> weak_factory_{this};
+ #endif
++  base::WeakPtrFactory<WebAuthFlow> weak_factory_{this};
+ };
+ 
+ }  // namespace extensions
+-- 
+2.51.0
+

@@ -129,9 +129,8 @@ enum class PageOf {
   kElectron,
 };
 
-void Attach(content::WebContents& guest,
-            PageOf page_of,
-            std::optional<int> window_id) {
+// What any page gets, in a window or not.
+void AttachPage(content::WebContents& guest) {
   // As Chrome's TabFeatures does. Without it a page's renderer preferences
   // are not its own profile's: a profile's Global Privacy Control and WebRTC
   // IP policy never reach its pages, nor do later changes to them.
@@ -156,16 +155,22 @@ void Attach(content::WebContents& guest,
   // And read the device's details.
   AttachDeviceDetailsHiding(guest);
 
+  // A browser window's page is DeskWindows' to close with its profile.
   WebViewGuest* web_view = WebViewGuest::FromWebContents(&guest);
   CHECK(web_view);
-  // A browser window's page is DeskWindows' to close with its profile.
   if (web_view->window_id().empty()) {
     EndsWithProfile::CreateForWebContents(&guest);
   }
+}
 
+// What a page in a window gets besides, which makes it a tab unless it is an
+// extension's popup or an Electron app's.
+void AttachInWindow(content::WebContents& guest,
+                    PageOf page_of,
+                    std::optional<int> window_id) {
   // An action popup is not a tab, as in Chrome. Without a SessionTabHelper,
   // tabs.getCurrent() returns nothing and it never becomes the active tab.
-  if (web_view->extension_popup()) {
+  if (WebViewGuest::FromWebContents(&guest)->extension_popup()) {
     extensions::SetViewType(&guest,
                             extensions::mojom::ViewType::kExtensionPopup);
     return;
@@ -212,6 +217,13 @@ void Attach(content::WebContents& guest,
   WatchForDevTools(guest);
 }
 
+void Attach(content::WebContents& guest,
+            PageOf page_of,
+            std::optional<int> window_id) {
+  AttachPage(guest);
+  AttachInWindow(guest, page_of, window_id);
+}
+
 }  // namespace
 
 void AttachTabHelpers(content::WebContents& guest) {
@@ -224,6 +236,14 @@ void AttachAppTabHelpers(content::WebContents& guest) {
 
 void AttachElectronTabHelpers(content::WebContents& guest) {
   Attach(guest, PageOf::kElectron, /*window_id=*/std::nullopt);
+}
+
+void AttachHeldPageHelpers(content::WebContents& guest) {
+  AttachPage(guest);
+}
+
+void AttachShownPageHelpers(content::WebContents& guest) {
+  AttachInWindow(guest, PageOf::kBrowser, /*window_id=*/std::nullopt);
 }
 
 void AttachReplacementTabHelpers(bool records_history,

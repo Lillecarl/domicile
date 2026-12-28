@@ -997,6 +997,17 @@ source_set("frame_editor_agent") {
   ]
 }
 
+# The desk's windows for Chrome's code below //chrome/browser/domicile. Its own
+# target so those targets need nothing of the guest's.
+source_set("desk_opener") {
+  sources = [
+    "browser/desk_opener.cc",
+    "browser/desk_opener.h",
+  ]
+
+  deps = [ "//base" ]
+}
+
 # Which addresses are a web app's. Its own target for the reason :file_choice is
 # one: it needs no browser, which is where its tests are.
 source_set("app_scope") {

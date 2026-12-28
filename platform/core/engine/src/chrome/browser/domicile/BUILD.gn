@@ -235,6 +235,10 @@ source_set("domicile") {
     "//components/domicile:pointer_hiding",
     "//components/domicile:notification_window",
 
+    # The sign-ins extensions ask for (chrome.identity), which Chrome's code
+    # gives the desk to show.
+    "//components/domicile:desk_opener",
+
     # Which windows are a web app's, for its worker's new ones.
     "//components/domicile:app_scope",
     "//components/domicile:pointer_warp",

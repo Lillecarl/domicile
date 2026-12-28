@@ -257,6 +257,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - A web app or extension window asks before a site uses your camera, microphone or location, instead of leaving the page waiting forever.
 - Allow on a site's question allows it. While you were typing in the page, the press closed the question instead, and the site was refused.
 - A site's question waits while you look at another tab, workspace or the launcher, and is there when you come back. The site was refused before, and blocked after three times. Escape in the address bar no longer answers it either.
+- A page's alert is no longer hidden behind the site's question. The question comes back once you close the alert.
 - Sites that notify often, such as Google Messages, keep their permission to show notifications.
 - Agents can press a page's buttons and checkboxes with Space.
 - Agents can fill in a page's date and time fields.

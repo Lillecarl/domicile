@@ -5568,6 +5568,22 @@ describe("the keyboard as a page comes, fails or asks", () => {
       expect(view(container)).toHaveFocus();
     });
 
+    // Over the page and its question, which waits: the page is paused.
+    it("goes while the page's alert is up, and comes back unanswered", async () => {
+      const { container } = render(pageWindow());
+      const answers = asksToNotify(view(container));
+      await screen.findByRole("button", { name: "Allow" });
+
+      alerts(view(container));
+      await waitForElementToBeRemoved(allow);
+      await userEvent.click(screen.getByRole("button", { name: "OK" }));
+
+      await screen.findByRole("button", { name: "Allow" });
+      await settled();
+      expect(answers).toStrictEqual([]);
+      expect(view(container)).toHaveFocus();
+    });
+
     // A press on the question raises its window, and must still land on it.
     it("stays while the window is raised", async () => {
       const { container, rerender } = render(pageWindow());

@@ -458,14 +458,22 @@ export const BrowserWindow = ({
   // The address bar's panel while it asks that request. It leaves the keyboard
   // where the user types, and is focused only as the window gets it.
   const [permissionBox, setPermissionBox] = useState<HTMLElement | null>(null);
-  // Whether the user sees the window. The panel is drawn over the whole desk,
-  // so it is up only while they do. A window raised over others stays in
-  // sight, since a press on the panel raises its window.
+  // The device the page asked for. The engine draws no chooser; this window
+  // asks over the page, address bar or not.
+  const deviceRequest = useDeviceRequest(view);
+  // The `alert()`, `confirm()`, `prompt()` or `beforeunload` the page is
+  // paused on, and the element in it to focus. The engine draws no dialog.
+  const dialogRequest = useDialogRequest(view);
+  const [dialogBox, setDialogBox] = useState<HTMLElement | null>(null);
+  // Whether the user sees the window and its page isn't paused on a dialog. The
+  // panel is drawn over both, so it is up only then. A window raised over
+  // others stays in sight, since a press on the panel raises its window.
   const inSight =
     rect !== undefined &&
     !(
       behindDialog ||
       covered ||
+      dialogRequest !== undefined ||
       leaving ||
       locked ||
       underFullscreen ||
@@ -481,13 +489,6 @@ export const BrowserWindow = ({
   }
   const permissionFocus =
     permissionRequest === unseenRequest ? null : permissionBox;
-  // The device the page asked for. The engine draws no chooser; this window
-  // asks over the page, address bar or not.
-  const deviceRequest = useDeviceRequest(view);
-  // The `alert()`, `confirm()`, `prompt()` or `beforeunload` the page is
-  // paused on, and the element in it to focus. The engine draws no dialog.
-  const dialogRequest = useDialogRequest(view);
-  const [dialogBox, setDialogBox] = useState<HTMLElement | null>(null);
   // The message box an Electron app asks over this window, and the button
   // in it to focus. The engine draws no dialog.
   const appBox = useAppMessageBox(domicile, window);

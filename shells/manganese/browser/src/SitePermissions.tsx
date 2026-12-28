@@ -25,6 +25,8 @@ import type { MediaDeviceChoice, MediaDevices } from "./media-devices";
 const log = logger("browser");
 
 type Props = {
+  /** The name of the extension that asks {@link Props.request}, if one does. */
+  asker?: string | undefined;
   /**
    * The cameras and microphones, to pick the one a page that names none
    * gets. Nothing from an engine without them.
@@ -64,6 +66,7 @@ type Props = {
  * opens.
  */
 export const SitePermissions = ({
+  asker,
   devices,
   onSet,
   permissions,
@@ -117,9 +120,10 @@ export const SitePermissions = ({
             // The heading names the page's site, so only another site is
             // named again.
             asker={
-              hostOf(request.origin) === hostOf(url)
+              asker ??
+              (hostOf(request.origin) === hostOf(url)
                 ? "This site"
-                : hostOf(request.origin)
+                : hostOf(request.origin))
             }
             request={request}
           />

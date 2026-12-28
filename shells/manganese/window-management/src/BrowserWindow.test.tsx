@@ -2406,16 +2406,17 @@ describe("BrowserWindow", () => {
     type Kind = Pick<
       ComponentProps<typeof BrowserWindow>,
       "barHiddenAt" | "isPrivate" | "popupWindow"
-    >;
+    > &
+      Partial<Pick<ComponentProps<typeof BrowserWindow>, "domicile">>;
 
     const permissionsWindow = (kind: Kind = {}) => (
       <BrowserWindow
-        {...kind}
         behindPanel={false}
         clickThrough={false}
         covered={false}
         depth={0}
         domicile={silentDomicile}
+        {...kind}
         dragging={false}
         focused
         frame={FRAME}
@@ -2440,6 +2441,7 @@ describe("BrowserWindow", () => {
     const asksForTheCamera = (
       element: HTMLWebViewElement,
       answers: string[],
+      origin = "https://example.com",
     ): void => {
       fireEvent(
         element,
@@ -2451,12 +2453,45 @@ describe("BrowserWindow", () => {
             },
             deny: () => undefined,
             dismiss: () => undefined,
-            origin: "https://example.com",
+            origin,
             permissions: ["camera"],
           },
         ),
       );
     };
+
+    // Such as Vimium's, whose frame in a page asks for the clipboard.
+    it.each([
+      ["the address bar's panel", {}],
+      ["the request over the page", { popupWindow: 7 }],
+    ])("names an extension that asks in %s", async (_, kind) => {
+      const id = "dbepggeogbaibhgnhhndojpepiihcmeb";
+      const fake = new FakeDesktop();
+      fake.set({
+        extensions: {
+          installed: [
+            {
+              configured: [],
+              enabled: true,
+              fileAccess: undefined,
+              fromConfig: false,
+              icon: "",
+              id,
+              name: "Vimium",
+              optionsUrl: undefined,
+              siteAccess: undefined,
+              sites: [],
+              userScripts: undefined,
+            },
+          ],
+        },
+      });
+      const { container } = renderWindow({ ...kind, domicile: fake.domicile });
+      asksForTheCamera(view(container), [], `chrome-extension://${id}`);
+
+      expect(await screen.findByText("Vimium")).toBeInTheDocument();
+      expect(screen.queryByText(id)).toBeNull();
+    });
 
     it("answers the page's request from the panel it opens", async () => {
       const answers: string[] = [];

@@ -43,6 +43,7 @@ import { useAppWindowLooks } from "@domicile-desktop/manganese-browser/useAppWin
 import { useAppWindowState } from "@domicile-desktop/manganese-browser/useAppWindowState";
 import {
   useBrowserProfile,
+  useExtensionName,
   usePinnedSite,
   useProfileExtensions,
 } from "@domicile-desktop/manganese-browser/useBrowserProfile";
@@ -83,6 +84,7 @@ import { useDialogRequest } from "@domicile-desktop/manganese-page-requests/useD
 import { useExternalAppRequest } from "@domicile-desktop/manganese-page-requests/useExternalAppRequest";
 import { useIdentityRequest } from "@domicile-desktop/manganese-page-requests/useIdentityRequest";
 import { useLinkOpener } from "@domicile-desktop/manganese-page-requests/useLinkOpener";
+import type { PermissionRequest } from "@domicile-desktop/manganese-page-requests/usePermissionRequest";
 import { usePermissionRequest } from "@domicile-desktop/manganese-page-requests/usePermissionRequest";
 import { usePickerRequest } from "@domicile-desktop/manganese-page-requests/usePickerRequest";
 import { usePromptRequest } from "@domicile-desktop/manganese-page-requests/usePromptRequest";
@@ -1275,8 +1277,8 @@ export const BrowserWindow = ({
             <div className={asksStyles}>
               {askedOverPage !== undefined && (
                 <div className={askStyles}>
-                  <PermissionAsk
-                    asker={siteOf(askedOverPage.origin)}
+                  <PermissionAskOverPage
+                    domicile={domicile}
                     request={askedOverPage}
                   />
                 </div>
@@ -1365,6 +1367,23 @@ export const BrowserWindow = ({
   );
 };
 
+/** The page's permission request, in a window with no address bar to ask it. */
+const PermissionAskOverPage = ({
+  domicile,
+  request,
+}: {
+  domicile: Domicile;
+  request: PermissionRequest;
+}) => {
+  const extension = useExtensionName(domicile, request.origin);
+  return (
+    <PermissionAsk
+      asker={extension ?? siteOf(request.origin)}
+      request={request}
+    />
+  );
+};
+
 type PageAddressBarProps = Pick<
   ComponentProps<typeof AddressBar>,
   | "address"
@@ -1413,6 +1432,10 @@ const PageAddressBar = memo(
     const profile = useBrowserProfile(domicile, window);
     const pinned = usePinnedSite(domicile, address);
     const extensions = useProfileExtensions(domicile, profile?.profile);
+    const permissionAsker = useExtensionName(
+      domicile,
+      page.permissionRequest?.origin,
+    );
     // The camera and microphone a page that names none gets, picked in the
     // site permissions panel.
     const mediaDevices = useMemo(
@@ -1519,6 +1542,7 @@ const PageAddressBar = memo(
         onZoomReset={() => {
           zoomBy(unzoomed);
         }}
+        permissionAsker={permissionAsker}
         profile={
           profile === undefined
             ? undefined

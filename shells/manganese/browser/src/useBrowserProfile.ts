@@ -214,14 +214,7 @@ export const useProfileExtensions = (
   domicile: Pick<Domicile, "extensions">,
   profile: BrowserProfile | undefined,
 ): readonly ProfileExtension[] => {
-  const subscribe = useCallback(
-    (changed: () => void) => domicile.extensions.on("installed", changed),
-    [domicile],
-  );
-  const installed = useSyncExternalStore(
-    subscribe,
-    () => domicile.extensions.installed,
-  );
+  const installed = useInstalledExtensions(domicile);
   return useMemo(() => {
     if (profile === undefined || installed === undefined) {
       return [];
@@ -241,4 +234,27 @@ export const useProfileExtensions = (
           ];
     });
   }, [installed, profile]);
+};
+
+/**
+ * The name of the extension whose page is at `origin`; `undefined` for any
+ * other origin, or an extension not listed.
+ */
+export const useExtensionName = (
+  domicile: Pick<Domicile, "extensions">,
+  origin: string | undefined,
+): string | undefined => {
+  const installed = useInstalledExtensions(domicile);
+  const parsed = origin === undefined ? null : URL.parse(origin);
+  return parsed?.protocol === "chrome-extension:"
+    ? installed?.find(({ id }) => id === parsed.host)?.name
+    : undefined;
+};
+
+const useInstalledExtensions = (domicile: Pick<Domicile, "extensions">) => {
+  const subscribe = useCallback(
+    (changed: () => void) => domicile.extensions.on("installed", changed),
+    [domicile],
+  );
+  return useSyncExternalStore(subscribe, () => domicile.extensions.installed);
 };

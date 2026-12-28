@@ -119,6 +119,8 @@ type Props = {
   onZoomIn: () => void;
   onZoomOut: () => void;
   onZoomReset: () => void;
+  /** The name of the extension that asks {@link Props.permissionRequest}. */
+  permissionAsker?: string | undefined;
   /** The permission request the page is waiting on, if any. */
   permissionRequest: PermissionRequest | undefined;
   /** The site permissions panel while it asks {@link Props.permissionRequest}. */
@@ -176,6 +178,7 @@ export const AddressBar = ({
   onZoomIn,
   onZoomOut,
   onZoomReset,
+  permissionAsker,
   permissionRequest,
   permissionRequestRef,
   privacy,
@@ -285,6 +288,7 @@ export const AddressBar = ({
           <>
             <ConnectionIndicator security={security} url={address} />
             <SitePermissions
+              asker={permissionAsker}
               devices={mediaDevices}
               onSet={onSetSitePermission}
               permissions={sitePermissions}

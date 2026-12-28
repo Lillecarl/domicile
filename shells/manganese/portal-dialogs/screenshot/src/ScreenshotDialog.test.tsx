@@ -526,6 +526,17 @@ describe(ScreenshotDialog, () => {
       ]);
     });
 
+    it("shows the frozen desk at its size when a monitor goes", async () => {
+      dialog();
+      await userEvent.click(
+        screen.getByRole("button", { name: "Select on screen" }),
+      );
+      // The page narrows, and the shell's reset holds pictures to its width.
+      expect(screen.getByRole("img", { name: "The desk" })).toHaveStyle({
+        maxWidth: "none",
+      });
+    });
+
     it("saves the area as it is when nothing is drawn", async () => {
       const { answers, drawn } = dialog();
       await userEvent.click(

@@ -245,6 +245,9 @@ export const RegionPicker = ({
           style={{
             height: `${String(frozen.desk.size[1])}px`,
             left: `${String(frozen.desk.position[0])}px`,
+            // The shell's reset holds pictures to the page's width, which
+            // narrows when a monitor goes.
+            maxWidth: "none",
             top: `${String(frozen.desk.position[1])}px`,
             width: `${String(frozen.desk.size[0])}px`,
           }}

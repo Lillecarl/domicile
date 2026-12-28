@@ -513,7 +513,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - Offline, the screenshot and screen sharing pickers show a plain icon for a site whose icon can't load, instead of a broken image.
 - A file dialog still opens your file when another app asks for something, or a screen share starts or ends, while it is up.
 - File dialogs keep an app's "All files (*.*)" filter, start its options at their first choice, and save files whose names aren't UTF-8 under their own names.
-- An area you select for a screenshot stays on the desktop, also when a monitor joins meanwhile, so Save always saves it.
+- An area you select for a screenshot stays on the desktop, also when a monitor joins meanwhile, so Save always saves it. Unplugging a monitor meanwhile no longer squeezes the picture you select on.
 - Sandboxed apps' notifications show formatted text instead of an empty body, and can carry their own icons.
 - The file picker keeps the file you clicked when the folder changes, as while a download finishes, or when you show hidden files. It could open another file.
 - Double-clicking a file to upload, after clicking another, uploads the one you double-clicked too. It uploaded only the first.

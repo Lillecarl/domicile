@@ -1031,3 +1031,65 @@ mod plugd {
         }
     }
 }
+
+mod key_tap {
+    use super::*;
+
+    const FEEDBACK: &str = "org.sigxcpu.Feedback";
+    const PATH: &str = "/org/sigxcpu/Feedback";
+
+    fn tap(bus: Bus, member: &str, signature: &str, body: &str) -> SystemRequest {
+        SystemRequest::DbusCall {
+            bus,
+            destination: FEEDBACK.into(),
+            path: PATH.into(),
+            interface: FEEDBACK.into(),
+            member: member.into(),
+            signature: signature.into(),
+            body: body.into(),
+        }
+    }
+
+    const SIGNATURE: &str = "ssa{sv}i";
+
+    #[test]
+    fn a_pin_pad_key_tap_is_a_readout() {
+        let request = tap(
+            Bus::Session,
+            "TriggerFeedback",
+            SIGNATURE,
+            r#"["org.domicile.Lock","button-pressed",{},-1]"#,
+        );
+        assert_eq!(reach(&request), Reach::Readout);
+    }
+
+    #[test]
+    fn every_other_feedback_acts() {
+        let misses = [
+            ("a ring", r#"["org.domicile.Lock","phone-incoming-call",{},-1]"#),
+            ("repeated until ended", r#"["org.domicile.Lock","button-pressed",{},0]"#),
+            ("a long timeout", r#"["org.domicile.Lock","button-pressed",{},60]"#),
+            ("another app", r#"["org.domicile.Phone","button-pressed",{},-1]"#),
+            (
+                "hints",
+                r#"["org.domicile.Lock","button-pressed",{"profile":{"t":"s","v":"full"}},-1]"#,
+            ),
+            ("a list for hints", r#"["org.domicile.Lock","button-pressed",[],-1]"#),
+            ("a text timeout", r#"["org.domicile.Lock","button-pressed",{},"-1"]"#),
+            ("one value short", r#"["org.domicile.Lock","button-pressed",{}]"#),
+        ];
+        for (why, body) in misses {
+            let request = tap(Bus::Session, "TriggerFeedback", SIGNATURE, body);
+            assert_eq!(reach(&request), Reach::Acts, "{why}");
+        }
+        let body = r#"["org.domicile.Lock","button-pressed",{},-1]"#;
+        let elsewhere = [
+            ("system bus", tap(Bus::System, "TriggerFeedback", SIGNATURE, body)),
+            ("another member", tap(Bus::Session, "EndFeedback", SIGNATURE, body)),
+            ("another signature", tap(Bus::Session, "TriggerFeedback", "ssa{sv}u", body)),
+        ];
+        for (why, request) in elsewhere {
+            assert_eq!(reach(&request), Reach::Acts, "{why}");
+        }
+    }
+}

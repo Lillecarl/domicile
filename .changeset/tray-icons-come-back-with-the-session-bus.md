@@ -2,4 +2,4 @@
 "domicile": patch
 ---
 
-An app's tray icon comes back after the session bus restarts, instead of staying gone until the app does.
+A native app that registers its tray icon again after the session bus restarts gets it back.

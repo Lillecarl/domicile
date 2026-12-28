@@ -198,7 +198,6 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - An app's open menu shows its new choice when the app switches between options, such as light and dark.
 - An app's menu shows one choice checked, not two, after the app switches between them itself.
 - Clicking a notification from an app that has a window open no longer starts the app a second time.
-- An app's tray icon comes back after the session bus restarts.
 - An app's tray icon uses its high-resolution picture when it has one.
 - Claude desktop 18.19841.1 and later open again.
 - Extensions run in editors built on an older VS Code, such as Antigravity, instead of never starting, and their pages and previews open.
@@ -511,6 +510,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - The launcher no longer lists a bookmark for text hidden in its link, such as the account in `?authuser=me@home.example`. Typing `@home.example` finds only what shows it, such as a folder with that name.
 - An app's tray "Show" item always raises its window, and a headset's play button plays and pauses.
 - An app that describes its tray icon wrongly no longer stops the whole tray.
+- A native app that registers its tray icon again after the session bus restarts gets it back.
 - `domicile-settings <page>` opens every page by its name, such as `power-and-lock`. Some names opened Appearance instead.
 - Settings keeps your changes on a desktop with no config file: the first one creates it. [Configure](CONFIGURE.md#the-settings-app)
 - Opening a file the launcher can't read, such as a mistyped path, says so instead of doing nothing.

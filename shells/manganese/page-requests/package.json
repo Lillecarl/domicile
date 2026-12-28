@@ -48,7 +48,8 @@
     "./usePermissionRequest": "./src/usePermissionRequest.ts",
     "./usePickerRequest": "./src/usePickerRequest.ts",
     "./usePromptRequest": "./src/usePromptRequest.ts",
-    "./useSignInRequest": "./src/useSignInRequest.ts"
+    "./useSignInRequest": "./src/useSignInRequest.ts",
+    "./useUnread": "./src/useUnread.ts"
   },
   "files": [
     "src/**",

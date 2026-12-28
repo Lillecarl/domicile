@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test";
+import { afterEach, describe, expect, it, setSystemTime } from "bun:test";
 import { fireEvent, render, screen } from "@testing-library/react";
 
 import { QuestionForm } from "./QuestionForm";
@@ -39,7 +39,34 @@ const asked = (fields: Partial<Question> = {}, active = true) => {
   return calls;
 };
 
+afterEach(() => {
+  setSystemTime();
+});
+
 describe("QuestionForm", () => {
+  it("takes no yes that grants something before it could be read", () => {
+    const start = Date.now();
+    setSystemTime(start);
+    const calls = asked({ grants: true });
+    const yes = screen.getByRole("button", { name: "Allow" });
+    fireEvent.click(yes);
+    setSystemTime(start + 499);
+    fireEvent.click(yes);
+    expect(calls).toEqual([]);
+
+    setSystemTime(start + 500);
+    fireEvent.click(yes);
+    expect(calls).toEqual([{}]);
+  });
+
+  it("takes any other yes, and a no, at once", () => {
+    setSystemTime(Date.now());
+    const calls = asked();
+    fireEvent.click(screen.getByRole("button", { name: "Allow" }));
+    fireEvent.click(screen.getByRole("button", { name: "Not now" }));
+    expect(calls).toEqual([{}, "not now"]);
+  });
+
   it("says what is asked, and answers with every field", () => {
     const calls = asked({
       fields: [

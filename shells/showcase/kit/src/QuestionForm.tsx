@@ -1,6 +1,7 @@
 // A question's form in plain elements, for a shell's stylesheet to dress:
 // `[data-question]`, and `[data-answer]` buttons, `yes` or `other`.
 
+import { useUnread } from "@domicile-desktop/manganese-page-requests/useUnread";
 import { useEffect, useId, useRef, useState } from "react";
 
 import type { Field, Question, Values } from "./question";
@@ -15,7 +16,8 @@ type Props = {
 /**
  * Gives a yes its fields' values. Takes the keyboard while its window has it,
  * and for a question that grants something holds it on no button, so a key
- * meant for the page never answers.
+ * meant for the page never answers. Such a yes also waits until the question
+ * could be read.
  */
 export const QuestionForm = ({ active, question }: Props) => {
   const {
@@ -31,6 +33,7 @@ export const QuestionForm = ({ active, question }: Props) => {
   const heading = useId();
   const form = useRef<HTMLFormElement>(null);
   const [typed, setTyped] = useState<Values>({});
+  const unread = useUnread([title, message, ...details].join("\n"));
   const values = { ...initialValues(fields), ...typed };
 
   useEffect(() => {
@@ -56,7 +59,9 @@ export const QuestionForm = ({ active, question }: Props) => {
       }}
       onSubmit={(event) => {
         event.preventDefault();
-        yes.run(values);
+        if (!grants || !unread()) {
+          yes.run(values);
+        }
       }}
       ref={form}
       role="dialog"

@@ -11,7 +11,7 @@ const UNREAD_MS = 500;
  * Whether `question` came up too lately to have been read, asked as the user
  * says yes. Another question in its place counts from then.
  */
-export const useUnread = (question: object): (() => boolean) => {
+export const useUnread = (question: object | string): (() => boolean) => {
   const [asked, setAsked] = useState(() => ({ at: Date.now(), question }));
   if (asked.question !== question) {
     setAsked({ at: Date.now(), question });

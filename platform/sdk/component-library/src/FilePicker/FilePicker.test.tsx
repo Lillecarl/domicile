@@ -598,6 +598,39 @@ describe("FilePicker", () => {
       ]);
     });
 
+    it("marks every file listed with Ctrl+A, and no folder", async () => {
+      const answered = picker(ChooserMode.OpenMultiple);
+      await rows();
+      await userEvent.click(screen.getByRole("option", { name: "notes.txt" }));
+      await userEvent.type(box(), "Pictures/");
+      await rows();
+
+      await userEvent.type(box(), "{Control>}a{/Control}");
+
+      expect(selection()).toHaveTextContent("3 files");
+      await userEvent.type(box(), "{Control>}{Enter}{/Control}");
+      expect(await answered).toStrictEqual([
+        `${HOME}/notes.txt`,
+        `${HOME}/Pictures/cat.png`,
+        `${HOME}/Pictures/dog.png`,
+      ]);
+    });
+
+    it("marks only the files the filter leaves with Ctrl+A", async () => {
+      const answered = picker(ChooserMode.OpenMultiple);
+      await rows();
+      await userEvent.type(box(), "Pictures/");
+      await rows();
+      await userEvent.type(box(), "dog");
+
+      await userEvent.type(box(), "{Control>}a{/Control}");
+      await userEvent.clear(box());
+
+      expect(selection()).toHaveTextContent("1 file");
+      await userEvent.type(box(), "{Control>}{Enter}{/Control}");
+      expect(await answered).toStrictEqual([`${HOME}/Pictures/dog.png`]);
+    });
+
     it("lets Shift+Tab out of the box", async () => {
       const answered = picker(ChooserMode.OpenMultiple);
       await rows();

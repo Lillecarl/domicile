@@ -3116,11 +3116,53 @@ fn input_into_a_browser_window_the_shell_does_not_focus_is_refused() {
     );
 }
 
+/// The user's keyboard leaves a browser window's page a little after the
+/// compositor gives it to a native window. Keys sent before go to the page.
+#[test]
+fn input_into_a_named_window_waits_for_the_keyboard_to_leave_a_page() {
+    let done = RefCell::new(Vec::new());
+    let looks = Cell::new(0);
+    let desktop = Desktop {
+        windows: &three_windows,
+        browser_layouts: &|| {
+            looks.set(looks.get() + 1);
+            Ok(vec![BrowserWindowLayout {
+                id: "3".to_string(),
+                focused: looks.get() < 3,
+                width: None,
+                height: None,
+                pid: None,
+            }])
+        },
+        emulate: &|input, agent| {
+            done.borrow_mut()
+                .push(format!("{input:?} {agent:?} after {} looks", looks.get()));
+            Ok(())
+        },
+        ..nothing_dialed()
+    };
+    assert_eq!(
+        reply_to(
+            r#"{"type":"emulate","input":[{"kind":"text","text":"hi"}],"window":"n2"}"#,
+            &desktop
+        ),
+        Response::Done
+    );
+    assert_eq!(
+        *done.borrow(),
+        [
+            "[Focus { window: \"n2\" }] None after 0 looks",
+            "[Text { text: \"hi\" }] None after 3 looks",
+        ]
+    );
+}
+
 #[test]
 fn input_into_a_named_window_focuses_it_first() {
     let done = RefCell::new(Vec::new());
     let desktop = Desktop {
         windows: &three_windows,
+        browser_layouts: &|| Ok(Vec::new()),
         emulate: &|input, agent| {
             done.borrow_mut().push(format!("{input:?} {agent:?}"));
             Ok(())
@@ -3139,7 +3181,8 @@ fn input_into_a_named_window_focuses_it_first() {
     assert_eq!(
         *done.borrow(),
         [
-            "[Focus { window: \"n2\" }, Text { text: \"hi\" }] None".to_string(),
+            "[Focus { window: \"n2\" }] None".to_string(),
+            "[Text { text: \"hi\" }] None".to_string(),
             "[Focus { window: \"n2\" }, Text { text: \"hi\" }] Some(3)".to_string(),
         ]
     );

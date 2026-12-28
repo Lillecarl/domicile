@@ -77,23 +77,7 @@ fn a_key_for_a_window_waits_until_the_shell_gives_it_the_keyboard() {
     let (named_id, named_listed) = listed(&mut chrome);
     focus(&mut chrome, &users_id);
 
-    let mut asking = UnixStream::connect(compositor.socket()).expect("the chrome socket is up");
-    let key = |pressed| EmulatedInput::Key {
-        key: "a".to_string(),
-        pressed,
-    };
-    let said = serde_json::to_string(&ChromeMessage::Emulate {
-        input: vec![
-            EmulatedInput::Focus {
-                window: named_listed,
-            },
-            key(true),
-            key(false),
-        ],
-        agent: None,
-    })
-    .unwrap();
-    writeln!(asking, "{said}").expect("the compositor reads the input");
+    let asking = asks_for_a_key(&compositor, named_listed);
     assert_eq!(
         chrome
             .wait_for(|message| matches!(message, HostMessage::FocusRequested { .. }))
@@ -104,14 +88,7 @@ fn a_key_for_a_window_waits_until_the_shell_gives_it_the_keyboard() {
     );
     focus(&mut chrome, &named_id);
 
-    let mut answer = String::new();
-    BufReader::new(asking)
-        .read_line(&mut answer)
-        .expect("the compositor answers");
-    assert_eq!(
-        serde_json::from_str::<HostMessage>(&answer).expect("the answer reads"),
-        HostMessage::Emulated { refused: None }
-    );
+    assert_eq!(answered(asking), HostMessage::Emulated { refused: None });
     assert!(
         named.wait_for_trace(&format!(", {EVDEV_KEY_A}, 1)"), 1),
         "the key never reached the window named; it traced:\n{}",
@@ -122,6 +99,63 @@ fn a_key_for_a_window_waits_until_the_shell_gives_it_the_keyboard() {
         "the key went to the window the keyboard was in; it traced:\n{}",
         users.trace()
     );
+}
+
+/// The shell has the keyboard while a browser window does, and a window that
+/// had it before is waited for like any other.
+#[test]
+fn a_key_waits_for_a_window_the_shell_took_the_keyboard_from() {
+    let compositor = Compositor::started_with(ONE_DISPLAY);
+    let mut chrome = compositor.chrome();
+    let mut named = compositor.client("named");
+    let (named_id, named_listed) = listed(&mut chrome);
+    focus(&mut chrome, &named_id);
+    chrome
+        .say(&ChromeMessage::FocusChrome)
+        .expect("the chrome socket takes a focus");
+    assert!(
+        named.wait_for_trace("keys_left(", 1),
+        "the keyboard never left the window; it traced:\n{}",
+        named.trace()
+    );
+
+    let asking = asks_for_a_key(&compositor, named_listed);
+    chrome
+        .wait_for(|message| matches!(message, HostMessage::FocusRequested { .. }))
+        .expect("the shell is asked to give the window the keyboard");
+    focus(&mut chrome, &named_id);
+
+    assert_eq!(answered(asking), HostMessage::Emulated { refused: None });
+    assert!(
+        named.wait_for_trace(&format!(", {EVDEV_KEY_A}, 1)"), 1),
+        "the key never reached the window named; it traced:\n{}",
+        named.trace()
+    );
+}
+
+/// Asks for a press of `a` in `window`, as `domicile key --window` does.
+fn asks_for_a_key(compositor: &Compositor, window: String) -> UnixStream {
+    let mut asking = UnixStream::connect(compositor.socket()).expect("the chrome socket is up");
+    let key = |pressed| EmulatedInput::Key {
+        key: "a".to_string(),
+        pressed,
+    };
+    let said = serde_json::to_string(&ChromeMessage::Emulate {
+        input: vec![EmulatedInput::Focus { window }, key(true), key(false)],
+        agent: None,
+    })
+    .unwrap();
+    writeln!(asking, "{said}").expect("the compositor reads the input");
+    asking
+}
+
+/// The compositor's answer to what was `asked`.
+fn answered(asked: UnixStream) -> HostMessage {
+    let mut answer = String::new();
+    BufReader::new(asked)
+        .read_line(&mut answer)
+        .expect("the compositor answers");
+    serde_json::from_str(&answer).expect("the answer reads")
 }
 
 /// `KEY_A` in `linux/input-event-codes.h`.

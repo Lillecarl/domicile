@@ -514,7 +514,8 @@ pub struct Desktop<'a> {
     pub agents: ListAgents<'a>,
     pub stop_agent: StoppingAgents<'a>,
     pub forget_agent: ForgettingAgents<'a>,
-    /// How long the shell has to give a browser window the user's keyboard.
+    /// How long the shell has to move the user's keyboard into a browser window,
+    /// or out of one.
     pub focus_within: Duration,
 }
 
@@ -1242,37 +1243,61 @@ fn aimed_window(
 /// Sends `input` as [`Request::Emulate`] asks: into `window` when given,
 /// once agent session `agent`'s keyboard is in it, or the user's. The
 /// compositor moves an agent's keyboard, and the user's into a native window;
-/// only the engine knows when the user's is in a browser window.
+/// only the engine knows when the user's is in a browser window, or has left
+/// one.
 fn emulated_in(
     desktop: &Desktop,
     input: Vec<EmulatedInput>,
     agent: Option<u32>,
     window: Option<String>,
 ) -> Result<(), String> {
-    if let (Some(window), None) = (&window, agent) {
-        if let Some(engine_id) = browser_window(desktop, window)? {
-            told_of_a_browser_window(desktop, &engine_id, FOCUS_METHOD)?;
-            keyboard_reaches(desktop, window)?;
-            return (desktop.emulate)(&input, None);
+    match (window, agent) {
+        (Some(window), None) => {
+            match browser_window(desktop, &window)? {
+                Some(engine_id) => {
+                    told_of_a_browser_window(desktop, &engine_id, FOCUS_METHOD)?;
+                    keyboard_reaches(desktop, &window, || {
+                        Ok(laid_out_windows(desktop)?
+                            .iter()
+                            .any(|listed| listed.id == window && listed.focused))
+                    })?;
+                }
+                None => {
+                    let focus = EmulatedInput::Focus {
+                        window: window.clone(),
+                    };
+                    (desktop.emulate)(&[focus], None)?;
+                    // Until the page it leaves lets go, a key goes there.
+                    keyboard_reaches(desktop, &window, || {
+                        Ok(!(desktop.browser_layouts)()?
+                            .iter()
+                            .any(|layout| layout.focused))
+                    })?;
+                }
+            }
+            (desktop.emulate)(&input, None)
+        }
+        (window, agent) => {
+            let focus = window.map(|window| EmulatedInput::Focus { window });
+            (desktop.emulate)(&focus.into_iter().chain(input).collect::<Vec<_>>(), agent)
         }
     }
-    let focus = window.map(|window| EmulatedInput::Focus { window });
-    (desktop.emulate)(&focus.into_iter().chain(input).collect::<Vec<_>>(), agent)
 }
 
 /// How often [`keyboard_reaches`] looks.
 const LOOK_EVERY: Duration = Duration::from_millis(50);
 
-/// Waits until the user's keyboard is in browser window `window`. The engine
-/// knows its focused page and the compositor whether a native window has the
-/// keyboard, so neither can say when both are so.
-fn keyboard_reaches(desktop: &Desktop, window: &str) -> Result<(), String> {
+/// Waits until the user's keyboard is in `window`, which `there` says. The
+/// engine knows its focused page and the compositor whether a native window
+/// has the keyboard, so neither can say when both are so.
+fn keyboard_reaches(
+    desktop: &Desktop,
+    window: &str,
+    there: impl Fn() -> Result<bool, String>,
+) -> Result<(), String> {
     let deadline = Instant::now() + desktop.focus_within;
     loop {
-        if laid_out_windows(desktop)?
-            .iter()
-            .any(|listed| listed.id == window && listed.focused)
-        {
+        if there()? {
             return Ok(());
         } else if Instant::now() >= deadline {
             return Err(format!(

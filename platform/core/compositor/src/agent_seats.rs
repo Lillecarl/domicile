@@ -669,8 +669,6 @@ impl DomicileCompositor {
             debug!("the user's keyboard waits outside an app an agent is in");
             self.agent_seats.users_keyboard_waits = surface;
             keyboard.set_focus(self, None, serial);
-            // The seat says nothing of a keyboard that was in no window.
-            self.say_where_the_users_keyboard_is(None);
         } else {
             self.agent_seats.users_keyboard_waits = None;
             if let Some(surface) = &surface {
@@ -678,6 +676,8 @@ impl DomicileCompositor {
             }
             keyboard.set_focus(self, surface, serial);
         }
+        // The seat says nothing of a keyboard that goes to no window.
+        self.say_where_the_users_keyboard_is(keyboard.current_focus().as_ref());
     }
 
     /// Tells what waits on the user's keyboard which window it is in, their

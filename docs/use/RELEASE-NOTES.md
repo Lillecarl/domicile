@@ -424,6 +424,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - `domicile agent` on a locked desktop says it's locked, instead of that the desktop isn't answering.
 - A `domicile` command piped into one that stops reading, such as `domicile logs | head -1`, ends quietly instead of with a crash message.
 - `domicile status` names the agents using your desktop, instead of leaving a blank.
+- `domicile type --window` and `key --window` type into an app's window while a page has the keyboard, instead of losing the text.
 - `domicile inhibit-idle` stops its command when it's stopped, instead of leaving the command running.
 - Intel Haswell graphics, such as a Surface Pro 3, show the desk instead of a black screen.
 - A laptop with an NVIDIA card beside its Intel or AMD one draws the desktop and its apps on the card its monitors are on, instead of on the CPU with blank app windows. Its graphics no longer crash about two minutes after it starts.

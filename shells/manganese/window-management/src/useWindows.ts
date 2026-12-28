@@ -219,7 +219,7 @@ export const useWindows = (
   const listed = useRef<readonly ClientWindow[]>([]);
 
   useEffect(() => {
-    const { browser, windows } = domicile;
+    const { browser, seats, windows } = domicile;
     // A client's size places only a window that opens floating; the engine's
     // pointer scaling uses it too.
     const windowsChanged = () => {
@@ -233,9 +233,11 @@ export const useWindows = (
       dispatch(Action.FocusChanged(windows.focused));
     };
     // Before the compositor's first word, `focused` says the chrome has the
-    // keyboard, so a read is not that word.
+    // keyboard, so a read is not that word. The word can come before this
+    // listens, and is not repeated. The compositor lists the seats right after
+    // it, and that list stays readable, so a list means the word was said.
     const focusRead = () => {
-      dispatch(Action.FocusChanged(windows.focused, false));
+      dispatch(Action.FocusChanged(windows.focused, seats.list !== undefined));
     };
     // The compositor forwards the request without granting it;
     // `reduceWindows` decides.
@@ -269,6 +271,14 @@ export const useWindows = (
       windows.on("focusrequest", focusRequested),
       browser.on("change", browserWindowsChanged),
     ];
+    if (seats.list === undefined) {
+      // Once: a later read could undo a newer choice of the shell's own.
+      const stopSeats = seats.on("change", () => {
+        stopSeats();
+        focusRead();
+      });
+      stops.push(stopSeats);
+    }
     return () => {
       for (const stop of stops) {
         stop();

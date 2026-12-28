@@ -328,8 +328,10 @@ const renderingShell = async (
   inboxes?: readonly Inbox[],
   strict = true,
   tabRail?: Partial<TabRailControls>,
+  before?: (desk: Desk) => void,
 ) => {
   domicile = new Desk();
+  before?.(domicile);
   if (desktop !== undefined) {
     domicile.fake.set({ displays: { list: desktop } });
   }
@@ -1108,6 +1110,39 @@ describe("Shell", () => {
       expect(domicile.calls).not.toContainEqual(["windows.focusShell"]);
 
       domicile.set({ windows: { focused: undefined } });
+
+      expect(domicile.calls).toContainEqual(["windows.focus", "term"]);
+    });
+
+    it("gives the first window the keyboard when the compositor said who has it before the shell loaded", async () => {
+      // The engine doesn't repeat what it said before anything listened.
+      await renderingShell(
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        (desk) => {
+          desk.fake.set({ seats: { list: [] } });
+        },
+      );
+      domicile.describes([LEFT]);
+
+      clientAppears("term");
+
+      expect(domicile.calls).toContainEqual(["windows.focus", "term"]);
+    });
+
+    it("gives the first window the keyboard when the shell loaded between the compositor's two reports", async () => {
+      await renderUndescribedShell();
+      domicile.describes([LEFT]);
+      clientAppears("term");
+      expect(domicile.calls).not.toContainEqual(["windows.focus", "term"]);
+
+      act(() => {
+        domicile.fake.set({ seats: { list: [] } });
+      });
 
       expect(domicile.calls).toContainEqual(["windows.focus", "term"]);
     });

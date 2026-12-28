@@ -29,6 +29,8 @@ How manganese implements the focus behavior in
   A reloaded page draws its first windows before it puts the kept tree back,
   so its focused window may be on a workspace the user left. A key typed into
   that page would also select its window and show its workspace.
+  The compositor can say who has the keyboard before `useWindows` listens. The
+  agent seat list it sends next stays readable, so that list ends the replay too.
 - A click in a `<webview>` sends no pointer or focus events to the shell. The
   element dispatches its own event, which the window listens for.
   `platform/core/engine/scripts/guard-webview-click.sh` tests this.

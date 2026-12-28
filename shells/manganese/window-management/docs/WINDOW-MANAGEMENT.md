@@ -188,6 +188,8 @@ For how warping, browser-window focus and modifier drags work, see
   (`Float.overFullscreen`). Every other float stays under it.
 - Going to a window behind it, from the launcher, the overview or the window's
   own request, ends the fullscreen (`uncovered`), as in sway.
+- A fullscreen window or group sent to another workspace stays fullscreen
+  there, in place of what filled that screen (`sentTo`), as in sway.
 - `focus mode_toggle` goes between it and the floats over it, never to a window
   behind it.
 - A browser window fills its screen while its page is fullscreen, such as

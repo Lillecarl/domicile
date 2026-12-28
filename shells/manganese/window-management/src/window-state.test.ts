@@ -3207,6 +3207,90 @@ describe("focus around a fullscreen window", () => {
   });
 });
 
+describe("a fullscreen window sent to another workspace", () => {
+  /** What fills workspace `name`. */
+  const filling = (state: WindowState, name: string) =>
+    workspaceNamed(state, name).fullscreen;
+
+  const video = {
+    bare: true,
+    byPage: true,
+    global: false,
+    id: APP("video"),
+    up: 0,
+  } as const;
+
+  it("stays fullscreen there and back", () => {
+    const sent = reduce(
+      desktop("chat", "video"),
+      WindowAction.PageFullscreened(APP("video"), true),
+      WindowAction.WindowSentToWorkspace("2"),
+    );
+    expect(filling(sent, "1")).toBeUndefined();
+    expect(filling(sent, "2")).toEqual(video);
+
+    const back = reduce(
+      sent,
+      WindowAction.WorkspaceSelected("2"),
+      WindowAction.WindowSentToWorkspace("1"),
+    );
+    expect(filling(back, "1")).toEqual(video);
+    expect(filling(back, "2")).toBeUndefined();
+  });
+
+  it("takes the screen from the window filling it there", () => {
+    const state = reduce(
+      desktop("video"),
+      WindowAction.PageFullscreened(APP("video"), true),
+      WindowAction.WorkspaceSelected("2"),
+      WindowAction.AppAppeared("film", "film"),
+      WindowAction.PageFullscreened(APP("film"), true),
+      WindowAction.WindowMovedToWorkspace(APP("video"), "2"),
+    );
+
+    expect(filling(state, "2")).toEqual(video);
+  });
+
+  it("leaves the group it was fullscreen in behind", () => {
+    const state = reduce(
+      desktop("chat", "video"),
+      WindowAction.GroupFullscreened({ id: APP("video"), up: 1 }),
+      WindowAction.PageFullscreened(APP("video"), true),
+      WindowAction.WindowMovedToWorkspace(APP("video"), "2"),
+    );
+
+    expect(filling(state, "1")?.id).toBe(APP("chat"));
+    expect(filling(state, "2")).toEqual(video);
+  });
+
+  it("stays fullscreen as a whole group", () => {
+    const state = reduce(
+      desktop("mail", "kitty"),
+      WindowAction.ContainerSplit(Axis.Vertical),
+      WindowAction.AppAppeared("editor", "editor"),
+      WindowAction.ParentFocused(),
+      WindowAction.FullscreenToggled(false),
+      WindowAction.WindowSentToWorkspace("2"),
+    );
+    const root = fullscreenOn(workspaceNamed(state, "2"))?.tiling.root;
+
+    expect(root === undefined ? [] : windowsIn(root)).toEqual([
+      APP("kitty"),
+      APP("editor"),
+    ]);
+  });
+
+  it("does not fill the screen when only its group did", () => {
+    const state = reduce(
+      desktop("chat", "video"),
+      WindowAction.GroupFullscreened({ id: APP("video"), up: 1 }),
+      WindowAction.WindowMovedToWorkspace(APP("video"), "2"),
+    );
+
+    expect(filling(state, "2")).toBeUndefined();
+  });
+});
+
 describe("a video in a fullscreen group", () => {
   /** The windows full screen on workspace 1. */
   const fullscreenIn = (state: WindowState): readonly string[] => {

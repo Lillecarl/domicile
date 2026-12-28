@@ -168,6 +168,6 @@ ones that have windows, and the one shown.
 
 Meta+F fills the monitor with the window, or with the group after Meta+A.
 Meta+Shift+F spans every monitor. A video's own fullscreen button does the
-same.
+same. A fullscreen window stays fullscreen on a workspace you move it to.
 
 How it all works: [WINDOW-MANAGEMENT.md](../../shells/manganese/window-management/docs/WINDOW-MANAGEMENT.md).

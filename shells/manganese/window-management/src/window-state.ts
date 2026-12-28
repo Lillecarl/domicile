@@ -41,10 +41,10 @@ import type { PlacedScreen } from "./screens/screen-toward";
 import { screenToward } from "./screens/screen-toward";
 import { Beside } from "./tree/drop";
 import type { HeldTabs } from "./tree/frames";
-import type { Layout, LayoutNode } from "./tree/node";
+import type { Layout } from "./tree/node";
 import { windowsIn } from "./tree/node";
 import type { NodeRef } from "./tree/path";
-import { pathTo } from "./tree/path";
+import { pathTo, reaches } from "./tree/path";
 import type { ClientWindow, ShellWindow, SizeLimit } from "./window";
 import {
   appWindowId,
@@ -97,6 +97,7 @@ import {
   reached,
   selectionKept,
   sentOff,
+  sentTo,
   shown,
   splitFlipped,
   tabSplitOut,
@@ -3194,12 +3195,6 @@ const tiledBeside = (
   );
 };
 
-// Whether the node `ref` names is in the tree at `root`.
-const reaches = (root: LayoutNode, { id, up }: NodeRef): boolean => {
-  const path = pathTo(root, id);
-  return path !== undefined && path.length >= up;
-};
-
 // Grants window `id`'s request for the keyboard, showing it if hidden.
 //
 // - A window asking for the keyboard it has asks for nothing. A client may
@@ -3871,7 +3866,7 @@ const sendToWorkspace = (state: WindowState, name: string): WindowState => {
     return onWorkspace(
       onCurrent(state, () => leaving.rest),
       name,
-      (workspace) => nodeTiledIn(workspace, leaving.node),
+      (workspace) => sentTo(workspace, leaving),
     );
   }
 };
@@ -3897,7 +3892,7 @@ const moveToWorkspace = (
     return onWorkspace(
       onWorkspace(state, from.name, () => leaving.rest),
       name,
-      (workspace) => nodeTiledIn(workspace, leaving.node),
+      (workspace) => sentTo(workspace, leaving),
     );
   }
 };

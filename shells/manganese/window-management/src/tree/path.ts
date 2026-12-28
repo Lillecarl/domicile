@@ -49,6 +49,12 @@ export const pathToRef = (node: LayoutNode, { id, up }: NodeRef): Path => {
   }
 };
 
+/** Whether the node `ref` names is `root` or inside it. */
+export const reaches = (root: LayoutNode, { id, up }: NodeRef): boolean => {
+  const path = pathTo(root, id);
+  return path !== undefined && path.length >= up;
+};
+
 /**
  * The node at `path`.
  *

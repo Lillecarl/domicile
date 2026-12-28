@@ -39,7 +39,7 @@ import {
   windowsIn,
 } from "./tree/node";
 import type { NodeRef } from "./tree/path";
-import { nodeAt, pathTo, pathToRef } from "./tree/path";
+import { nodeAt, pathTo, pathToRef, reaches } from "./tree/path";
 import { removed, removedAt } from "./tree/remove";
 import { resized } from "./tree/resize";
 import { stretched } from "./tree/stretch";
@@ -254,6 +254,25 @@ export const nodeTiledIn = (
   tiling: insertedNode(workspace.tiling, node),
 });
 
+/** What {@link sentOff} takes off a workspace. */
+type Sent = {
+  /** What of `node` filled the screen, if anything did. */
+  fullscreen: Fullscreen | undefined;
+  node: LayoutNode;
+};
+
+/**
+ * A node sent from another workspace, tiled and focused. As in sway, one that
+ * filled the screen there fills it here, in place of what did.
+ */
+export const sentTo = (
+  workspace: Workspace,
+  { fullscreen, node }: Sent,
+): Workspace => {
+  const arrived = nodeTiledIn(workspace, node);
+  return fullscreen === undefined ? arrived : filledBy(arrived, fullscreen);
+};
+
 /**
  * `move container to workspace <name>`: the node leaving and the workspace
  * without it. A `focus parent` selection leaves whole; a float leaves as its
@@ -261,11 +280,13 @@ export const nodeTiledIn = (
  */
 export const sentOff = (
   workspace: Workspace,
-): { node: LayoutNode; rest: Workspace } | undefined => {
+): (Sent & { rest: Workspace }) | undefined => {
   const { floatFocus, tiling } = workspace;
   if (floatFocus !== undefined) {
+    const node = Node.Window(floatFocus);
     return {
-      node: Node.Window(floatFocus),
+      fullscreen: fullscreenWithin(workspace, node),
+      node,
       rest: closed(workspace, floatFocus),
     };
   } else if (tiling.root === undefined) {
@@ -273,6 +294,7 @@ export const sentOff = (
   } else {
     const node = focusedNodeOf(tiling);
     return {
+      fullscreen: fullscreenWithin(workspace, node),
       node,
       rest: fullscreenKept(
         workspace,
@@ -285,6 +307,23 @@ export const sentOff = (
         }),
       ),
     };
+  }
+};
+
+/**
+ * What fills `workspace`'s screen, when `node` of it holds all of that. A page
+ * fullscreen in a group `node` doesn't hold leaves the group behind.
+ */
+const fullscreenWithin = (
+  workspace: Workspace,
+  node: LayoutNode,
+): Fullscreen | undefined => {
+  const { fullscreen } = workspace;
+  if (fullscreen === undefined || !reaches(node, fullscreen)) {
+    return undefined;
+  } else {
+    const { inGroup, ...alone } = fullscreen;
+    return inGroup === undefined || reaches(node, inGroup) ? fullscreen : alone;
   }
 };
 
@@ -1262,9 +1301,8 @@ const sameNode = (workspace: Workspace, a: NodeRef, b: NodeRef): boolean => {
 };
 
 /** Whether `ref` still names a node, as its windows come and go. */
-const names = (workspace: Workspace, { id, up }: NodeRef): boolean =>
-  holds(workspace, id) &&
-  (pathTo(rootHolding(workspace, id), id)?.length ?? 0) >= up;
+const names = (workspace: Workspace, ref: NodeRef): boolean =>
+  holds(workspace, ref.id) && reaches(rootHolding(workspace, ref.id), ref);
 
 /** The root of the tiling or float the window `id` is in. */
 const rootHolding = (workspace: Workspace, id: string): LayoutNode => {

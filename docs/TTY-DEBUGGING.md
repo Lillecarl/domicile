@@ -140,11 +140,12 @@ modesets, but the GPU process cannot render to the scanout card.
 
 libglvnd asks NVIDIA's EGL first, which can't draw for the other card. When
 every monitor is on cards Mesa draws on (`amdgpu`, `i915`, `radeon`, `xe`), the
-launcher names Mesa's EGL to the engine and the compositor, not to apps
-(`egl_vendor.rs` in `platform/core/launch`). Mesa may list the NVIDIA card
-first; with a vendor named, the engine takes the others before it (patch
-`0470`).
+launcher names Mesa's EGL to the engine and the compositor (`egl_vendor.rs` in
+`platform/core/launch`). Mesa may list the NVIDIA card first; with a vendor
+named, the engine takes the others before it (patch `0470`).
 
+- Apps the compositor starts don't get it. Programs the engine starts, such as
+  an extension's native messaging host, and what they start do.
 - `__EGL_VENDOR_LIBRARY_FILENAMES=<manifest>` picks another. Apps get it too.
 - The engine also skips NVIDIA's Vulkan driver there (`vulkan_drivers.rs`).
   Chromium asks every Vulkan driver for its cards two minutes after it starts,

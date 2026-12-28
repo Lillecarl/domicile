@@ -71,6 +71,7 @@ TOGETHER=(
   guard-webview-crash
   guard-webview-crash-redrawn
   guard-webview-undrawn-popup
+  guard-webview-closed-with-list
   guard-iframe-renderer-lingers
   guard-webview-escape
   guard-webview-hidden-theme

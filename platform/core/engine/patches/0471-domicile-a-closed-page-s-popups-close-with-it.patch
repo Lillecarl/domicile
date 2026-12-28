@@ -1,0 +1,51 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 28 Dec 2026 00:00:00 +0000
+Subject: [PATCH] domicile: a closed page's popups close with it
+
+An open <select> list is a RenderWidgetHostImpl that owns itself and points
+at its page's FrameTree. ~WebContentsImpl detached it and left it to the
+renderer. A renderer that another page keeps running closes it only after
+the tree is freed, and a checked engine ends at such a pointer.
+
+In Chrome a tab has a view of its own, which closes its popup as it loses
+the focus. A desk's pages share the shell's view, so nothing did: an extension's
+popup that closed itself with a list open ended the desk's engine.
+
+~WebContentsImpl now closes the page's popups before its FrameTree goes.
+
+guard-webview-closed-with-list.sh covers it. Not built yet.
+---
+ content/browser/web_contents/web_contents_impl.cc | 16 ++++++++++++++++
+ 1 file changed, 16 insertions(+)
+
+diff --git a/content/browser/web_contents/web_contents_impl.cc b/content/browser/web_contents/web_contents_impl.cc
+index 04ef4ed..712d398 100644
+--- a/content/browser/web_contents/web_contents_impl.cc
++++ b/content/browser/web_contents/web_contents_impl.cc
+@@ -1673,6 +1673,22 @@ WebContentsImpl::~WebContentsImpl() {
+     ClearSurfaceEmbedConnector();
+   }
+ 
++  // Domicile: a popup of the page, such as a <select>'s open list, owns itself
++  // and points at this page's FrameTree. Close it here. Its renderer lives on
++  // when another page shares it, and closes the popup only after the FrameTree
++  // is freed.
++  std::vector<base::WeakPtr<RenderWidgetHostImpl>> popups;
++  for (const auto& [_, host] : created_widgets_) {
++    if (host->is_self_owned()) {
++      popups.push_back(host->GetWeakPtr());
++    }
++  }
++  for (base::WeakPtr<RenderWidgetHostImpl>& popup : popups) {
++    if (popup) {
++      popup->ShutdownAndDestroyWidget(true);
++    }
++  }
++
+   for (auto& itr : created_widgets_) {
+     itr.second->DetachDelegate();
+   }
+-- 
+2.47.0
+

@@ -245,6 +245,7 @@ Headless.
 | `guard-webview-crash.sh` | a page whose renderer crashes sets `renderProcessGone` to `crashed`, its view draws nothing over the shell, and `reload()` brings it back (patch 0124) |
 | `guard-webview-crash-redrawn.sh` | a crashed page drawn in another `<webview>` still sets `renderProcessGone` to `crashed`, and `reload()` brings it back (patch 0411) |
 | `guard-webview-undrawn-popup.sh` | a page in a window another page opened has a dark background and starts WebXR before the shell draws the window, and the engine keeps running (patch 0414) |
+| `guard-webview-closed-with-list.sh` | a page in a `<webview>` that is no window, as an extension's popup, closes itself with its `<select>` list open while another page shares its renderer, and the engine keeps running (patch 0471) |
 | `guard-iframe-renderer-lingers.sh` | the renderer of a cross-site iframe that navigates or is removed exits, a second later at the soonest, so viz still has its last frame's images (patch 0355); `NEGATIVE=1` kills the renderers and must see them exit early. Headless |
 | `guard-webview-permissions.sh` | a page's `getUserMedia` asks the shell over `domicile-permission-request`; the shell's allow reaches the page and is stored for the site (patch 0103) |
 | `guard-webview-media-devices.sh` | a `<webview>` lists the fake cameras, and `setMediaDevice` puts the chosen one first, the camera a page that names none gets (patch 0117) |

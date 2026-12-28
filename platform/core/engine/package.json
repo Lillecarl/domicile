@@ -396,6 +396,7 @@
         "scripts/guard-webview-chrome-sheets.js": 1,
         "scripts/guard-webview-click-match.js": 1,
         "scripts/guard-webview-click.js": 1,
+        "scripts/guard-webview-closed-with-list.js": 1,
         "scripts/guard-webview-content-script.js": 1,
         "scripts/guard-webview-context-menu.js": 1,
         "scripts/guard-webview-count-matches.js": 1,

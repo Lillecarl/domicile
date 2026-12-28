@@ -1,0 +1,32 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 28 Dec 2026 06:30:00 +0000
+Subject: [PATCH] domicile: a service worker's new window loads as the worker's
+
+clients.openWindow() in a window of the desk loaded as if the user had typed
+the address.
+
+- OpenURL hands the desk all of the worker's request, not its address alone, so
+  the load keeps the worker's origin and referrer.
+
+Verified: not built.
+---
+ chrome/browser/chrome_content_browser_client.cc | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/chrome/browser/chrome_content_browser_client.cc b/chrome/browser/chrome_content_browser_client.cc
+index 1e65883..340e9f7 100644
+--- a/chrome/browser/chrome_content_browser_client.cc
++++ b/chrome/browser/chrome_content_browser_client.cc
+@@ -6162,7 +6162,7 @@ void ChromeContentBrowserClient::OpenURL(
+   // is the shell's, not a Chrome window outside the desk. See
+   // chrome/browser/domicile/domicile_browser_windows.h.
+   std::move(callback).Run(
+-      domicile::OpenWindowForWorker(*site_instance, params.url));
++      domicile::OpenWindowForWorker(*site_instance, params));
+ #endif
+ }
+ 
+-- 
+2.51.0
+

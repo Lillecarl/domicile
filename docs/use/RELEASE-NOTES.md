@@ -237,6 +237,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 
 - Two-finger scrolling and flicks move as far as in Chrome.
 - A window opened by a page uses that page's profile.
+- A link opened in a new window loads as the page's, as in Chrome, not as if you had typed its address.
 - The profile menu stays open when you pin a site.
 - Alt+Left and Ctrl+R leave a page alone while its file picker or dialog is open, so a filled-in form isn't lost.
 - After you enter an address, Space and the arrow keys scroll the page.

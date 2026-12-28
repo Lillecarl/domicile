@@ -12,11 +12,11 @@
 #include "base/functional/callback.h"
 #include "base/timer/timer.h"
 #include "components/domicile/browser/browser_profiles.h"
+#include "components/domicile/browser/load_source.h"
 #include "components/domicile/browser/site_privacy.h"
 #include "components/prefs/pref_change_registrar.h"
 #include "content/public/browser/web_contents_observer.h"
 #include "content/public/browser/web_contents_user_data.h"
-#include "content/public/common/referrer.h"
 #include "url/gurl.h"
 
 class PrefService;
@@ -69,7 +69,8 @@ struct BlockedPopup {
   // Unique in its page.
   int id = 0;
   GURL url;
-  content::Referrer referrer;
+  // The frame that asked for it.
+  LoadSource source;
   Reason reason = Reason::kNoClick;
 };
 
@@ -90,7 +91,7 @@ class BlockedPopupList {
   // Lists one more, the oldest going past kMost. Whether it did: not one with
   // a URL past kLongestUrl.
   bool Add(const GURL& url,
-           const content::Referrer& referrer,
+           const LoadSource& source,
            BlockedPopup::Reason reason);
 
   // Takes popup `id` off the list, or none when it is not listed.
@@ -145,7 +146,7 @@ class PagePrivacy : public content::WebContentsObserver,
 
   // Lists one more, unless its URL is too long.
   void AddBlockedPopup(const GURL& url,
-                       const content::Referrer& referrer,
+                       const LoadSource& source,
                        BlockedPopup::Reason reason);
 
   // Takes blocked popup `id` off the list, for the shell to open, or none

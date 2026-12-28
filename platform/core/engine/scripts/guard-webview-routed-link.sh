@@ -30,6 +30,10 @@
 #                                     reached the desk's list
 #   the guest stayed where it was    a middle click must not navigate the
 #                                     current page
+#   it was asked for by the page     the link goes to another site, whose
+#                                     server hears `Sec-Fetch-Site: cross-site`
+#                                     and the page's referrer, as from Chrome.
+#                                     `none` is an address the user typed
 #
 # A listed window without the engine's line fails: the list alone would pass
 # on a fork with no `OpenURLFromTab` override.
@@ -136,6 +140,8 @@ PORT="$(served_port "$HTTP_LOG")" || {
   exit 1
 }
 SITE="http://127.0.0.1:$PORT"
+# The link's address: the same server, as another site.
+LINK="http://localhost:$PORT/opened"
 echo "serving a page with one link at $SITE/page"
 
 # 2. The engine, on a domicile:// document, because the browser binds
@@ -144,7 +150,8 @@ rm -f "$ENGINE_LOG"
 "$CHROMIUM/$OUT/chrome" \
   --ozone-platform=headless \
   --disable-gpu \
-  --app="domicile://shell/?strip=$STRIP_HEIGHT&src=$SITE/page" \
+  --host-resolver-rules="MAP localhost 127.0.0.1" \
+  --app="domicile://shell/?strip=$STRIP_HEIGHT&src=$SITE/page?link-host=localhost" \
   --domicile-shell-root="$SCRIPTS" \
   --domicile-shell-module="guard-webview-routed-link.js" \
   --remote-debugging-port=0 \
@@ -213,16 +220,20 @@ SAW_PRESS=$(saw "GUARD page-mousedown")
 SAW_ROUTED=$(saw "domicile: a <webview> routed a second-window gesture")
 # A browser window at the link's address in the desk's list: the delegate's
 # result reached the shell.
-SAW_ASKED=$(saw "GUARD new-window url=$SITE/opened")
+SAW_ASKED=$(saw "GUARD new-window url=$LINK")
 # Whether the guest navigated itself. A middle click must not; the control
 # must. Read from the element, since /opened also loads in the new window.
-SAW_MOVED=$(saw "GUARD first-page url=$SITE/opened")
+SAW_MOVED=$(saw "GUARD first-page url=$LINK")
+# What the link's server heard of who asked: "<Sec-Fetch-Site> <referrer>", or
+# nothing when it was never asked.
+SOURCE=$(sed -n 's/^GUARD opened-request site=\(.*\) referrer=\(.*\)$/\1 \2/p' "$HTTP_LOG" | head -1)
 
 echo
 echo "shell=$SAW_SHELL page=$SAW_PAGE button=$BUTTON"
 echo "the shell's document saw: press=$SAW_CHROME asked=$SAW_ASKED"
 echo "the browser process said: routed=$SAW_ROUTED"
 echo "the page in the window saw: press=$SAW_PRESS moved=$SAW_MOVED"
+echo "the link's server heard: ${SOURCE:-nothing}"
 echo
 
 # The verdict: names the component to blame. Checks run in dependency order.
@@ -307,10 +318,21 @@ ReportNewWindow, the browser window it opens or the list rather than the routing
 -- a user middle-clicking that link watches nothing happen, which is the same \
 symptom as not being asked at all and a different fault. The engine's log has \
 the disposition it was asked with"
+elif [ -z "$SOURCE" ]; then
+  FAILURE="the window was listed and its address was never fetched, so nothing \
+here says who the load was for. That is the new window's page"
+elif [ "$SOURCE" = "cross-site absent" ]; then
+  FAILURE="the new window's request named no referrer, and Chrome's names the \
+page's site. The LoadSource OpenURLFromTab makes carries it to NavigateFor"
+elif [ "$SOURCE" != "cross-site $SITE/" ]; then
+  FAILURE="THE WINDOW LOADED AS IF THE USER HAD TYPED THE ADDRESS, or as \
+something else that is not the page: its server heard \"$SOURCE\", and from the \
+page's link it is \"cross-site $SITE/\". The initiator OpenURLFromTab was given \
+was lost before NavigateFor"
 else
   PASSED="a middle click on an ordinary link reached the guest's delegate, \
 which opened a browser window at the address, which the shell heard in the \
-desk's list \
+desk's list, and which loaded as the page's own link, \
 -- and left the page where it was. Which is what a user middle-clicking a link \
 in a browser window gets, measured end to end, with the browser's own line \
 saying it was THIS delegate rather than the target=_blank path that answered"

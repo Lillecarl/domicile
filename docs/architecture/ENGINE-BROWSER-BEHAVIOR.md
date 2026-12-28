@@ -83,6 +83,9 @@ Patch `0110`:
   `AddNewContents` lists it once the page shows it.
 - A middle click and an extension's window open at the address with no
   opener (`ReportNewWindow`).
+- A window at an address a page's link or a service worker picked loads as its
+  own, not as if the user had typed the address (`LoadSource`). A window the
+  shell opens, as from the page menu's "Open link", loads as the user's.
 
 ## Navigations
 

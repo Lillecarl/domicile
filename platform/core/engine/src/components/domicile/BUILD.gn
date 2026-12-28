@@ -1082,6 +1082,7 @@ source_set("web_view_guest") {
     ":given_captures",
     ":guest_dialogs",
     ":history_menu",
+    ":load_source",
     ":login_page",
     ":newest_sender",
     ":paced_report",
@@ -2336,6 +2337,20 @@ source_set("site_privacy") {
   ]
 }
 
+# What asked for a page's load. Its own target since :page_privacy keeps one
+# for :web_view_guest.
+source_set("load_source") {
+  sources = [
+    "browser/load_source.cc",
+    "browser/load_source.h",
+  ]
+
+  public_deps = [
+    "//content/public/common",
+    "//url",
+  ]
+}
+
 # One page's ad blocking: its window's mode over its site's, and its count,
 # for a shell's shield.
 source_set("page_privacy") {
@@ -2346,6 +2361,7 @@ source_set("page_privacy") {
 
   public_deps = [
     ":browser_profiles",
+    ":load_source",
     ":site_privacy",
     "//base",
     "//components/prefs",

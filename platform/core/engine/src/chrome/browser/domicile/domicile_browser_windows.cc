@@ -60,6 +60,7 @@
 #include "components/domicile/browser/browser_window_listing.h"
 #include "components/domicile/browser/context_menu.h"
 #include "components/domicile/browser/desk_opener.h"
+#include "components/domicile/browser/load_source.h"
 #include "components/domicile/browser/message_boxes.h"
 #include "components/domicile/browser/notification_window.h"
 #include "components/domicile/browser/paced_report.h"
@@ -79,6 +80,7 @@
 #include "content/public/browser/navigation_entry.h"
 #include "content/public/browser/navigation_handle.h"
 #include "content/public/browser/notification_event_dispatcher.h"
+#include "content/public/browser/page_navigator.h"
 #include "content/public/browser/render_frame_host.h"
 #include "content/public/browser/render_process_host.h"
 #include "content/public/browser/render_widget_host.h"
@@ -369,14 +371,16 @@ class DeskWindows final : public base::SupportsUserData::Data,
 
   // Opens a window at `url` as a tab of the desk's own window, in browser
   // profile `profile` (BrowserWindowHost::ContextFor), in `partition` when
-  // there is one, for agent seat `agent` when it isn't empty. Returns it, or
-  // null when the profile has no shell to own it.
+  // there is one, for agent seat `agent` when it isn't empty. `source` is
+  // WebViewGuest::NavigateFor's. Returns it, or null when the profile has no
+  // shell to own it.
   WebViewGuest* Open(const GURL& url,
                      bool private_browsing,
                      const std::string& profile,
                      const std::optional<WebViewPartition>& partition,
-                     const std::string& agent = std::string()) {
-    return Make([&](WebViewGuest& guest) { guest.Navigate(url); },
+                     const std::string& agent = std::string(),
+                     const LoadSource& source = LoadSource()) {
+    return Make([&](WebViewGuest& guest) { guest.NavigateFor(url, source); },
                 /*popup_window=*/std::nullopt, 0, 0, private_browsing, profile,
                 /*app=*/false, partition, /*app_host=*/std::string(),
                 /*app_id=*/std::string(), /*view=*/false,
@@ -411,16 +415,17 @@ class DeskWindows final : public base::SupportsUserData::Data,
                                      const std::string& app_id,
                                      mojom::AppReuse reuse,
                                      const std::string& profile) {
-    return OpenApp(url, app_id, reuse, profile, /*first=*/url);
+    return OpenApp(url, app_id, reuse, profile, /*first=*/url, LoadSource());
   }
 
   // As above, for the app that starts at `start`, with a new window's page at
-  // `first`.
+  // `first`, which `source` picked.
   std::optional<std::string> OpenApp(const GURL& start,
                                      const std::string& app_id,
                                      mojom::AppReuse reuse,
                                      const std::string& profile,
-                                     const GURL& first) {
+                                     const GURL& first,
+                                     const LoadSource& source) {
     if (!app_id.empty() && reuse != mojom::AppReuse::kNew) {
       auto open = std::ranges::find(windows_, app_id, &Window::app_id);
       if (open != windows_.end()) {
@@ -428,14 +433,14 @@ class DeskWindows final : public base::SupportsUserData::Data,
                   << app_id << ".";
         if (reuse == mojom::AppReuse::kNavigate) {
           open->app_start = start;
-          open->guest->Navigate(first);
+          open->guest->NavigateFor(first, source);
         }
         open->guest->RequestFocus();
         return open->id;
       }
     }
     WebViewGuest* made =
-        Make([&](WebViewGuest& guest) { guest.Navigate(first); },
+        Make([&](WebViewGuest& guest) { guest.NavigateFor(first, source); },
              /*popup_window=*/std::nullopt, 0, 0,
              /*private_browsing=*/false, profile,
              /*app=*/true, /*partition=*/std::nullopt,
@@ -448,11 +453,13 @@ class DeskWindows final : public base::SupportsUserData::Data,
   }
 
   // Opens a window at `url` for a worker of browser profile `profile`, whose
-  // context is `context`. See OpenWindowForWorker.
+  // context is `context` and whose origin is `source`'s. See
+  // OpenWindowForWorker.
   WebViewGuest* OpenForWorker(content::BrowserContext& context,
                               const GURL& url,
                               const std::string& profile,
-                              const std::optional<WebViewPartition>& partition) {
+                              const std::optional<WebViewPartition>& partition,
+                              const LoadSource& source) {
     if (partition.has_value()) {
       // An app module's or Electron app's worker is in its app's partition,
       // where no browser window is.
@@ -465,17 +472,19 @@ class DeskWindows final : public base::SupportsUserData::Data,
                      << WebViewPartitionAttribute(*partition) << ".";
         return nullptr;
       }
-      return Open(url, context.IsOffTheRecord(), profile, partition);
+      return Open(url, context.IsOffTheRecord(), profile, partition,
+                  /*agent=*/std::string(), source);
     }
     // No app window is private, and a private worker's address must not open
     // outside private browsing.
     const std::optional<WebApp> app =
         context.IsOffTheRecord() ? std::nullopt : AppAt(context, url, profile);
     if (!app.has_value()) {
-      return Open(url, context.IsOffTheRecord(), profile, partition);
+      return Open(url, context.IsOffTheRecord(), profile, partition,
+                  /*agent=*/std::string(), source);
     }
-    const std::optional<std::string> id =
-        OpenApp(app->start, app->id, mojom::AppReuse::kNew, profile, url);
+    const std::optional<std::string> id = OpenApp(
+        app->start, app->id, mojom::AppReuse::kNew, profile, url, source);
     return id.has_value() ? Find(*id) : nullptr;
   }
 
@@ -1899,11 +1908,11 @@ class Host final : public BrowserWindowHost {
   // extension's new tab is in the profile its site opens in, and an
   // extension's own page in the profile that asked for it
   // (ProfileForNewWindow). A private page's stays in its profile.
-  WebViewGuest* Open(
-      content::BrowserContext& context,
-      NewWindowFrom from,
-      const GURL& url,
-      const std::optional<WebViewPartition>& partition) override {
+  WebViewGuest* Open(content::BrowserContext& context,
+                     NewWindowFrom from,
+                     const GURL& url,
+                     const std::optional<WebViewPartition>& partition,
+                     const LoadSource& source) override {
     BrowserProfileRegistry& registry = BrowserProfileRegistry::Get();
     const bool private_browsing = context.IsOffTheRecord();
     const std::string asker = registry.IdOf(context);
@@ -1912,7 +1921,7 @@ class Host final : public BrowserWindowHost {
         private_browsing
             ? asker
             : ProfileForNewWindow(registry.profiles(), asker, from, url),
-        partition);
+        partition, /*agent=*/std::string(), source);
   }
 
   // As Open, in `source`'s context and partition.
@@ -2768,7 +2777,7 @@ content::WebContents* AnElectronWindowIn(content::BrowserContext& context) {
 }
 
 content::WebContents* OpenWindowForWorker(content::SiteInstance& worker,
-                                          const GURL& url) {
+                                          const content::OpenURLParams& asked) {
   DeskWindows* windows = ShellDeskWindows();
   if (windows == nullptr) {
     LOG(WARNING) << "domicile: refused a service worker's new window: no "
@@ -2790,7 +2799,8 @@ content::WebContents* OpenWindowForWorker(content::SiteInstance& worker,
                                  .persist = !storage.in_memory()};
   }
   WebViewGuest* made = windows->OpenForWorker(
-      context, url, BrowserProfileRegistry::Get().IdOf(context), partition);
+      context, asked.url, BrowserProfileRegistry::Get().IdOf(context),
+      partition, LoadSource(asked.initiator_origin, asked.referrer));
   if (made == nullptr) {
     return nullptr;
   }

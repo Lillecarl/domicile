@@ -77,14 +77,14 @@ PagePrivacy* BlockingPrivacyOf(content::WebContents& contents,
 
 void Block(PagePrivacy& privacy,
            const GURL& url,
-           const content::Referrer& referrer,
+           const LoadSource& source,
            BlockedPopup::Reason reason) {
   // guard-popup-blocking.sh greps for this. Cut short: the page picks the URL
   // and how often it asks.
   LOG(INFO) << "domicile: popup blocking stopped "
             << std::string_view(url.possibly_invalid_spec()).substr(0, 1024)
             << ": " << ReasonName(reason) << ".";
-  privacy.AddBlockedPopup(url, referrer, reason);
+  privacy.AddBlockedPopup(url, source, reason);
 }
 
 // On a window a website page opened, for its first kWatchFor.
@@ -170,13 +170,14 @@ bool MayOpenWindow(content::RenderFrameHost& opener,
   if (!privacy) {
     return true;
   }
+  const LoadSource source(opener.GetLastCommittedOrigin(), referrer);
   if (const AdBlocker* blocker = Blocker();
       blocker && url.is_valid() && blocker->BlocksPopup(url, page)) {
-    Block(*privacy, url, referrer, BlockedPopup::Reason::kAdPopup);
+    Block(*privacy, url, source, BlockedPopup::Reason::kAdPopup);
     return false;
   }
   if (!user_gesture) {
-    Block(*privacy, url, referrer, BlockedPopup::Reason::kNoClick);
+    Block(*privacy, url, source, BlockedPopup::Reason::kNoClick);
     return false;
   }
   return true;
@@ -227,7 +228,8 @@ content::NavigationThrottle::ThrottleCheckResult PopupThrottle::Check(
   }
   content::WebContents& contents = *navigation.GetWebContents();
   const GURL& url = navigation.GetURL();
-  const content::Referrer referrer(navigation.GetReferrer());
+  const LoadSource source(navigation.GetInitiatorOrigin(),
+                          content::Referrer(navigation.GetReferrer()));
   const AdBlocker* blocker = Blocker();
 
   // A popup going where the lists name an ad.
@@ -237,7 +239,7 @@ content::NavigationThrottle::ThrottleCheckResult PopupThrottle::Check(
     const GURL& page = opener.GetPrimaryMainFrame()->GetLastCommittedURL();
     PagePrivacy* privacy = BlockingPrivacyOf(opener, page);
     if (privacy && blocker->BlocksPopup(url, page)) {
-      Block(*privacy, url, referrer, BlockedPopup::Reason::kAdPopup);
+      Block(*privacy, url, source, BlockedPopup::Reason::kAdPopup);
       base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
           FROM_HERE, base::BindOnce(&ClosePopup, contents.GetWeakPtr()));
       return CANCEL_AND_IGNORE;
@@ -262,7 +264,7 @@ content::NavigationThrottle::ThrottleCheckResult PopupThrottle::Check(
                               : popup.GetLastCommittedURL();
   if (blocker && popup_page.is_valid() &&
       blocker->BlocksPopunder(url, popup_page)) {
-    Block(*privacy, url, referrer, BlockedPopup::Reason::kPopunder);
+    Block(*privacy, url, source, BlockedPopup::Reason::kPopunder);
     return CANCEL_AND_IGNORE;
   }
   // A redirect of a navigation that started on the page's own site is the
@@ -272,7 +274,7 @@ content::NavigationThrottle::ThrottleCheckResult PopupThrottle::Check(
       !net::registry_controlled_domains::SameDomainOrHost(
           url, page,
           net::registry_controlled_domains::INCLUDE_PRIVATE_REGISTRIES)) {
-    Block(*privacy, url, referrer, BlockedPopup::Reason::kTabUnder);
+    Block(*privacy, url, source, BlockedPopup::Reason::kTabUnder);
     return CANCEL_AND_IGNORE;
   }
   return PROCEED;

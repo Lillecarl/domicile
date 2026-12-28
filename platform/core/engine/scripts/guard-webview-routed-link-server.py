@@ -7,20 +7,24 @@ middle click asks for the link in a new window, which reaches
 default implementation returns null and does nothing.
 
   /page     one link to /opened, filling the viewport so the guard's computed
-            click point cannot miss. Logs `GUARD page-loaded`, and
+            click point cannot miss. `?link-host=` names the host it links to,
+            for a link to another site. Logs `GUARD page-loaded`, and
             `GUARD page-mousedown` for each press, which shows the click
             reached the guest.
-  /opened   the link's target. The middle-click run must not load it: the
-            shell opens that window, and the guard reads the shell's event
-            instead. The control left-clicks the same link, so it must load
-            in place, which shows the press hit the link.
+  /opened   the link's target. Each request logs `GUARD opened-request` with
+            its `Sec-Fetch-Site` and its referrer, which say whether the
+            browser loads it for the page or as if the user had typed it. The
+            control left-clicks the same link, so it must load in place, which
+            shows the press hit the link.
 
 Served over HTTP because `crux` cannot reach arbitrary hosts.
 """
 
 import argparse
+import html
 import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlsplit
 
 PAGE = "/page"
 OPENED = "/opened"
@@ -88,9 +92,22 @@ class OneLink(BaseHTTPRequestHandler):
     """Answers the two paths above, and everything else with a 404."""
 
     def do_GET(self):  # noqa: N802 - the name is BaseHTTPRequestHandler's
-        if self.path == PAGE:
-            body = PAGE_HTML % {"opened": OPENED}
+        asked = urlsplit(self.path)
+        if asked.path == PAGE:
+            host = parse_qs(asked.query).get("link-host", ["127.0.0.1"])[0]
+            body = PAGE_HTML % {
+                "opened": "http://%s:%d%s"
+                % (html.escape(host), self.server.server_address[1], OPENED)
+            }
         elif self.path == OPENED:
+            print(
+                "GUARD opened-request site=%s referrer=%s"
+                % (
+                    self.headers.get("Sec-Fetch-Site", "absent"),
+                    self.headers.get("Referer", "absent"),
+                ),
+                flush=True,
+            )
             body = OPENED_HTML
         else:
             self.send_error(404, "this server has two pages and that is none of them")

@@ -25,6 +25,8 @@ export type VerifyList = {
   sha?: string | undefined;
   dotfiles?: string | undefined;
   after?: string | undefined;
+  /** Set on an issue that holds checks moved out of a full one. */
+  part?: string | undefined;
   /** The body's text above the checks, such as what to deploy. */
   intro: string;
   checks: Check[];
@@ -77,6 +79,7 @@ export const parseVerify = (issue: Issue): VerifyList | undefined => {
     kind: meta[1] === "next" ? "next" : "stable",
     n: issue.number,
     open: issue.state === "open",
+    part: attrs.get("part"),
     sha: attrs.get("sha"),
     title: issue.title,
     url: issue.html_url,
@@ -103,12 +106,16 @@ export const statusOf = ({ done, log }: Check): Status => {
   }
 };
 
-/** The stable pinned last: what the maintainer's computer most likely runs. */
-export const latestStable = (lists: readonly VerifyList[]) =>
+/**
+ * Every stable's commit, the one pinned last first: that's what the
+ * maintainer's computer most likely runs. An issue that takes over a full
+ * one's checks opens later, so it doesn't count.
+ */
+export const pinnedStables = (lists: readonly VerifyList[]) =>
   lists
-    .filter(({ kind }) => kind === "stable")
+    .filter(({ kind, part }) => kind === "stable" && part === undefined)
     .toSorted((a, b) => b.n - a.n)
-    .at(0);
+    .flatMap(({ sha }) => sha ?? []);
 
 /** GitHub's answer, which can lag a save by minutes, or what was saved here if that's newer. */
 export const newerOf = (answered: Issue, saved: Issue | undefined) =>

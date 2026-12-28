@@ -15,7 +15,7 @@ export const HARDWARE_ISSUE = 4755;
 export const CHANGES_ISSUE = 4757;
 
 export const POOL_URL = `${API}/issues/${String(POOL_ISSUE)}`;
-export const VERIFY_URL = `${API}/issues?labels=${encodeURIComponent("verify stable")}&state=all&per_page=20`;
+export const VERIFY_URL = `${API}/issues?labels=${encodeURIComponent("verify stable")}&state=all&per_page=100`;
 
 const FENCE = /```json\r?\n([\s\S]*?)\r?\n```/;
 

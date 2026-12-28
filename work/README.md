@@ -32,3 +32,5 @@ labeled `verify stable`), read live from GitHub.
   one in the issue.
 - "Needs retest" marks a passed check whose code changed by the newest stable.
   The pool's sync finds them and lists them in issue #4757.
+- A stable whose issue is full keeps its passed checks in a second one, marked
+  `part=2` beside the same `sha`. The pool's sync moves them.

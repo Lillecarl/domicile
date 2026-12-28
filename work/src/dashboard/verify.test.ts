@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
 
 import {
-  latestStable,
   newerOf,
   parseVerify,
+  pinnedStables,
   splitCheck,
   statusOf,
 } from "./verify";
@@ -99,7 +99,16 @@ test("the newest stable is the version tested by default", () => {
     issue(1, "<!-- verify: stable sha=aaa -->"),
     issue(2, "<!-- verify: stable sha=bbb -->"),
   ].flatMap((i) => parseVerify(i) ?? []);
-  expect(latestStable(lists)?.sha).toBe("bbb");
+  expect(pinnedStables(lists)).toEqual(["bbb", "aaa"]);
+});
+
+test("a stable's second issue, opened later, isn't a newer stable", () => {
+  const lists = [
+    issue(1, "<!-- verify: stable sha=aaa -->"),
+    issue(2, "<!-- verify: stable sha=bbb -->"),
+    issue(3, "<!-- verify: stable sha=aaa part=2 -->"),
+  ].flatMap((i) => parseVerify(i) ?? []);
+  expect(pinnedStables(lists)).toEqual(["bbb", "aaa"]);
 });
 
 test("shows what was saved here until GitHub's answer catches up", () => {

@@ -10,7 +10,7 @@ import type { Hardware } from "./hardware";
 import { parseHardware } from "./hardware";
 import type { saveHardware } from "./save-edit";
 import type { VerifyList } from "./verify";
-import { latestStable } from "./verify";
+import { pinnedStables } from "./verify";
 
 /** What the next results logged were tested on. */
 export type Testing = {
@@ -40,7 +40,8 @@ export const useTestingOn = (
         setProblem(`Couldn't load the hardware list: ${String(error)}`);
       });
   }, [load]);
-  const newest = latestStable(lists)?.sha;
+  const stables = pinnedStables(lists);
+  const newest = stables[0];
   const typed = pickedVersion === ANOTHER;
   const hardware = pickedHardware ?? computers[0]?.name ?? "";
   const picked =
@@ -55,10 +56,7 @@ export const useTestingOn = (
     problem,
     ready: hardware !== "" && version !== "",
     setComputers,
-    stables: lists
-      .filter(({ kind }) => kind === "stable")
-      .toSorted((a, b) => b.n - a.n)
-      .flatMap(({ sha }) => sha ?? []),
+    stables,
     typed,
     typedVersion,
     typeVersion,

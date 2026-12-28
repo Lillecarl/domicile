@@ -80,6 +80,23 @@ describe("useFound", () => {
     expect(result.current.files).toStrictEqual(["Notes/"]);
   });
 
+  it("keeps only the files the box still matches until it is answered", async () => {
+    const home = host();
+    const { rerender, result } = renderHook(
+      ({ query }) => useFound(home.search, query),
+      { initialProps: { query: "no" } },
+    );
+    await home.answers(0, ["Notes/", "Notes/today.org"]);
+
+    rerender({ query: "no TODAY" });
+
+    expect(result.current).toStrictEqual({
+      files: ["Notes/today.org"],
+      indexing: false,
+      matched: 1,
+    });
+  });
+
   it("asks again while the home is still being walked", async () => {
     // A half-built index returns partial results, and nothing signals when
     // more are found, so the hook polls.

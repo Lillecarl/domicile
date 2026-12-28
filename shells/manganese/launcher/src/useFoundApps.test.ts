@@ -61,14 +61,14 @@ describe("useFoundApps", () => {
     expect(result.current).toStrictEqual(OPENING);
   });
 
-  it("asks for what the box says, and keeps what it had until it is answered", async () => {
+  it("asks for what the box says, and keeps what matches it until it is answered", async () => {
     const machine = host();
     const { result } = renderHook(() =>
       useFoundApps(machine.searchApps, "te", OPENING),
     );
 
     expect(machine.asked()).toStrictEqual(["te"]);
-    expect(result.current).toStrictEqual(OPENING);
+    expect(result.current).toStrictEqual({ apps: [EDITOR], bookmarks: [] });
 
     await machine.answers(0, [EDITOR]);
 

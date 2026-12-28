@@ -1,10 +1,11 @@
 import type { DomicileFileSearch } from "@domicile-desktop/sdk/domicile-host";
 import { logger } from "@domicile-desktop/sdk/logger";
 import { superseded } from "@domicile-desktop/sdk-react/superseded";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import type { After } from "./after";
 import { afterMs } from "./after";
+import { holdsEveryWord } from "./holds-every-word";
 
 const log = logger("launcher");
 
@@ -27,7 +28,8 @@ const NOTHING_YET: Found = { files: [], indexing: false, matched: 0 };
  *
  * The compositor indexes home and returns only matches (see
  * `domicile_host::file_search`). Answers for a stale query are dropped, since
- * they can arrive out of order.
+ * they can arrive out of order. Until the current query is answered, the last
+ * answer's files that still match it stay.
  *
  * Before the first answer the result is empty, not an error or "indexing". If
  * the compositor can't read home it never answers; the box still accepts a
@@ -38,7 +40,7 @@ export const useFound = (
   query: string,
   again: After = ASK_AGAIN,
 ): Found => {
-  const [found, setFound] = useState<Found>(NOTHING_YET);
+  const [answer, setAnswer] = useState({ found: NOTHING_YET, query });
 
   useEffect(() => {
     let current = true;
@@ -47,7 +49,7 @@ export const useFound = (
       search(query)
         .then(({ files, indexing, matched }) => {
           if (current) {
-            setFound({ files, indexing, matched });
+            setAnswer({ found: { files, indexing, matched }, query });
             if (indexing) {
               stopAsking = again(ask);
             }
@@ -67,5 +69,24 @@ export const useFound = (
     };
   }, [again, search, query]);
 
-  return found;
+  return useMemo(
+    () =>
+      answer.query === query
+        ? answer.found
+        : stillMatching(answer.found, query),
+    [answer, query],
+  );
+};
+
+/** `found` without the files that do not match `query`. */
+const stillMatching = (
+  { files, indexing, matched }: Found,
+  query: string,
+): Found => {
+  const matching = files.filter((path) => holdsEveryWord(path, query));
+  return {
+    files: matching,
+    indexing,
+    matched: matched - (files.length - matching.length),
+  };
 };

@@ -1137,6 +1137,37 @@ describe("Launcher", () => {
     expect(panel.launched).toStrictEqual([Launch.Opened("Notes/today.org")]);
   });
 
+  it("searches on an Enter typed before the host has answered for the last words", async () => {
+    const answer = searching(FILES, false);
+    using panel = launcher(
+      FILES,
+      false,
+      [],
+      [],
+      false,
+      new Map(),
+      AT_ONCE,
+      [],
+      [],
+      "",
+      undefined,
+      (query) =>
+        query === "to" ? answer(query) : new Promise(() => undefined),
+    );
+    await panel.user.type(panel.box(), "to");
+    await highlighted("Notestoday.org");
+
+    await panel.user.type(panel.box(), "kyo weather{Enter}");
+
+    expect(panel.launched).toStrictEqual([
+      Launch.Browsed(
+        "https://google.com/search?q=tokyo%20weather",
+        false,
+        undefined,
+      ),
+    ]);
+  });
+
   it("takes the Enter it launches with from the window it focuses", async () => {
     // The engine forwards a key the page leaves to the window with the
     // keyboard, which the launch has just moved.

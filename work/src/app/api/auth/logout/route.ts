@@ -1,9 +1,14 @@
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 
-import { app, ORIGIN, TOKEN_COOKIE } from "../../../../dashboard/github-auth";
+import {
+  app,
+  ORIGIN,
+  REFRESH_COOKIE,
+  TOKEN_COOKIE,
+} from "../../../../dashboard/github-auth";
 
-/** Signs out: revokes the token at GitHub and drops its cookie. */
+/** Signs out: revokes the token at GitHub and drops the cookies. */
 export const POST = async (req: NextRequest) => {
   if (req.headers.get("origin") !== ORIGIN) {
     return new NextResponse(null, { status: 403 });
@@ -23,5 +28,6 @@ export const POST = async (req: NextRequest) => {
   }
   const res = new NextResponse(null, { status: 204 });
   res.cookies.delete({ name: TOKEN_COOKIE, path: "/api" });
+  res.cookies.delete({ name: REFRESH_COOKIE, path: "/api" });
   return res;
 };

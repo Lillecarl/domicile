@@ -677,7 +677,9 @@ const Everything = ({ pool }: { pool: Pool }) => {
 const useMe = () => {
   const [me, setMe] = useState<Me>({ available: false, login: null });
   useEffect(() => {
-    fetch("/api/auth/me")
+    // One tab at a time: renewing the sign-in ends the tokens another tab would send.
+    navigator.locks
+      .request("work-session", () => fetch("/api/auth/me"))
       .then(async (r) => (r.ok ? ((await r.json()) as Me) : undefined))
       .then((m) => {
         if (m) {

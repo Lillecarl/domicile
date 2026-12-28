@@ -9,7 +9,7 @@ labeled `verify stable`), read live from GitHub.
 - The maintainer signs in with a GitHub App (Issues only, on this repository)
   to log results; set `GITHUB_APP_CLIENT_ID` and `GITHUB_APP_CLIENT_SECRET` in
   the project's Production environment. Without them the page links each list
-  to GitHub.
+  to GitHub. A sign-in lasts until six months pass without a visit.
 - Tabs link as `#everything` and `#verify`.
 - The header picks the theme: System (the default), Light or Dark, remembered in
   the browser.

@@ -1,11 +1,12 @@
 // The work page's GitHub sign-in, for the maintainer to tick verify checks.
 // Server only: it reads the GitHub App's secret.
 
-/** The maintainer's GitHub user id (cprussin): ids, unlike logins, never pass to someone else. */
-export const MAINTAINER_ID = 297_575;
+/** The maintainer on GitHub. Check the id: ids, unlike logins, never pass to someone else. */
+export const MAINTAINER = { id: 297_575, login: "cprussin" };
 export const REPO = "cprussin/domicile";
 export const VERIFY_LABEL = "verify stable";
 export const TOKEN_COOKIE = "work_token";
+export const REFRESH_COOKIE = "work_refresh";
 export const STATE_COOKIE = "work_oauth_state";
 /** Where the work site is served; writes must come from a page there. */
 export const ORIGIN = "https://work.domicile-desktop.com";
@@ -34,13 +35,3 @@ export const gh = async (token: string, path: string, init: RequestInit = {}) =>
       ...init.headers,
     },
   });
-
-/** The signed-in user, or `undefined` when the token is bad. */
-export const userOf = async (token: string) => {
-  const r = await gh(token, "/user");
-  return r.ok ? ((await r.json()) as { id: number; login: string }) : undefined;
-};
-
-/** Whether the token is the maintainer's. */
-export const isMaintainer = async (token: string | undefined) =>
-  token !== undefined && (await userOf(token))?.id === MAINTAINER_ID;

@@ -793,6 +793,24 @@ describe("AddressBar", () => {
       ]);
     });
 
+    // As after Ctrl+L, with nothing typed and so no suggestions.
+    it("loads the page's own address again", async () => {
+      const sent: string[] = [];
+      render(
+        <AddressBar
+          {...BAR}
+          onNavigate={(url) => {
+            sent.push(url);
+          }}
+        />,
+      );
+
+      address().focus();
+      await userEvent.keyboard("{Enter}");
+
+      expect(sent).toStrictEqual(["https://example.com"]);
+    });
+
     it("does nothing at all on an empty line", async () => {
       const sent: string[] = [];
       render(

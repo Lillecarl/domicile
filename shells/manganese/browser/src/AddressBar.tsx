@@ -360,6 +360,10 @@ export const AddressBar = ({
         suggestions={suggestionsFor(typed, visited)}
         value={typed}
       />
+      {/* What Enter in the field presses when no suggestion takes it. A form
+          without a submit button ignores Enter once it has a second text
+          field, and base-ui keeps a hidden one beside the address. */}
+      <button hidden type="submit" />
       {/* At the inline end, as in Chrome, and only while the page is
           zoomed or the zoom popup shows. Styled as a capsule beside
           the address field. */}

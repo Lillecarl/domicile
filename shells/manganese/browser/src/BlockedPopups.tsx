@@ -56,6 +56,8 @@ export const BlockedPopups = ({ onAllowSite, onOpen, popups, site }: Props) => {
       trigger={
         <Button
           beforeIcon={<ArrowSquareOutIcon size={14} />}
+          // Its icon alone in a narrow address bar. See `AddressBar`.
+          data-chip=""
           size="sm"
           variant="ghost"
         >

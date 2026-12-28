@@ -30,6 +30,8 @@ export const DownloadsBlocked = ({ onAllowSite, url }: Props) => {
       trigger={
         <Button
           beforeIcon={<DownloadSimpleIcon size={14} />}
+          // Its icon alone in a narrow address bar. See `AddressBar`.
+          data-chip=""
           size="sm"
           variant="ghost"
         >

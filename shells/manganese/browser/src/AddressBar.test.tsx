@@ -92,6 +92,38 @@ describe("AddressBar", () => {
     );
   });
 
+  // Chips keep their words' width, so in a narrow window they ran off its edge.
+  it("shows its chips as icons in a narrow window", () => {
+    render(
+      <AddressBar
+        {...BAR}
+        downloadsBlocked
+        privacy={{
+          blocked: 0,
+          blockedPopups: [
+            { id: 1, reason: "noClick", url: "https://ads.example" },
+          ],
+          hidden: [],
+          mode: "standard",
+          protections: {},
+          setFor: "profile",
+          site: "example.com",
+        }}
+      />,
+    );
+
+    expect(address().closest("form")).toHaveClass(
+      ...css({
+        "@container (max-width: 36rem)": {
+          "& [data-chip] > span": { srOnly: true },
+        },
+        containerType: "inline-size",
+      }).split(" "),
+    );
+    expect(control("Downloads blocked")).toHaveAttribute("data-chip");
+    expect(control("Popup blocked")).toHaveAttribute("data-chip");
+  });
+
   describe("a private window", () => {
     it("says it is private beside the address", () => {
       render(<AddressBar {...BAR} isPrivate />);

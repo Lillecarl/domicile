@@ -490,6 +490,11 @@ const VERY_NARROW = "@container (max-width: 20rem)";
 // tab above. A private window's bar is tinted its own color, so it is
 // never mistaken for an ordinary one.
 const barStyles = hstack({
+  // In a narrow window a chip is its icon alone, still named, so the address
+  // keeps its room.
+  "@container (max-width: 36rem)": {
+    "& [data-chip] > span": { srOnly: true },
+  },
   // The address in 13px, the desktop's text size, rather than the field's.
   "& input[aria-label=Address]": { fontSize: "ui" },
   "&[data-private]": {

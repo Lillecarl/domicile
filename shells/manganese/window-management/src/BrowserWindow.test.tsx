@@ -52,6 +52,7 @@ import {
   render,
   screen,
   waitFor,
+  waitForElementToBeRemoved,
   within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -5536,6 +5537,79 @@ describe("the keyboard as a page comes, fails or asks", () => {
     expect(view(container)).not.toHaveFocus();
     await userEvent.click(allow);
     expect(answers).toStrictEqual(["allow"]);
+  });
+
+  describe("a permission question as its window goes out of sight", () => {
+    /** Past what the panel does with focus as it comes and goes. */
+    const settled = () =>
+      act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    const allow = () => screen.queryByRole("button", { name: "Allow" });
+
+    it.each<[string, Partial<ComponentProps<typeof BrowserWindow>>]>([
+      ["another tab covers it", { covered: true, focused: false }],
+      ["its workspace slides away", { motion: "leaving-to-start" }],
+      ["its workspace is away", { focused: false, rect: undefined }],
+      ["the overview shows it in a tile", { unseen: true }],
+      ["a dialog such as the launcher opens", { behindDialog: true }],
+      ["another window fills the screen", { underFullscreen: true }],
+      ["the desk locks", { locked: true }],
+    ])("goes as %s, and comes back unanswered", async (_, away) => {
+      const { container, rerender } = render(pageWindow());
+      const answers = asksToNotify(view(container));
+      await screen.findByRole("button", { name: "Allow" });
+
+      rerender(pageWindow(away));
+      await waitForElementToBeRemoved(allow);
+      rerender(pageWindow());
+
+      await screen.findByRole("button", { name: "Allow" });
+      await settled();
+      expect(answers).toStrictEqual([]);
+      expect(view(container)).toHaveFocus();
+    });
+
+    // A press on the question raises its window, and must still land on it.
+    it("stays while the window is raised", async () => {
+      const { container, rerender } = render(pageWindow());
+      asksToNotify(view(container));
+      const button = await screen.findByRole("button", { name: "Allow" });
+
+      rerender(pageWindow({ motion: "restacking" }));
+      await settled();
+
+      expect(allow()).toBe(button);
+    });
+
+    // The launcher hands the keyboard to nothing as it closes.
+    it("comes back without the keyboard though nothing has it", async () => {
+      const { container, rerender } = render(pageWindow());
+      asksToNotify(view(container));
+      await screen.findByRole("button", { name: "Allow" });
+      rerender(pageWindow({ behindDialog: true, behindPanel: true }));
+      await waitForElementToBeRemoved(allow);
+      const field = typingElsewhere();
+      rerender(pageWindow());
+      await screen.findByRole("button", { name: "Allow" });
+
+      field.remove();
+
+      await waitFor(() => {
+        expect(view(container)).toHaveFocus();
+      });
+    });
+
+    it("leaves Escape in the address to the address", async () => {
+      const { container } = render(pageWindow());
+      const answers = asksToNotify(view(container));
+      await screen.findByRole("button", { name: "Allow" });
+
+      await userEvent.click(address());
+      await userEvent.keyboard("{Escape}");
+
+      expect(answers).toStrictEqual([]);
+      expect(allow()).toBeInTheDocument();
+      expect(view(container)).toHaveFocus();
+    });
   });
 
   // Not to where the user was, such as another window's page.

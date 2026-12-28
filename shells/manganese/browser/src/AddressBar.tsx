@@ -66,6 +66,8 @@ type Props = {
   history: PageHistoryChoice | undefined;
   /** Keeps the zoom controls at 100%, while the zoom popup hangs from them. */
   holdZoom: boolean;
+  /** Whether the user sees the window. See `SitePermissions`. */
+  inSight?: boolean | undefined;
   /**
    * The cameras and microphones the site permissions panel picks from, or
    * nothing from an engine without them.
@@ -156,6 +158,7 @@ export const AddressBar = ({
   canGoForward,
   history,
   holdZoom,
+  inSight,
   isPrivate,
   loadProgress,
   loading,
@@ -290,6 +293,7 @@ export const AddressBar = ({
             <SitePermissions
               asker={permissionAsker}
               devices={mediaDevices}
+              inSight={inSight}
               onSet={onSetSitePermission}
               permissions={sitePermissions}
               request={permissionRequest}

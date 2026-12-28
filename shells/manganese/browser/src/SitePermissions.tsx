@@ -32,6 +32,11 @@ type Props = {
    * gets. Nothing from an engine without them.
    */
   devices?: MediaDeviceChoice | undefined;
+  /**
+   * Whether the user sees the window. The panel goes with it, and a request
+   * it asks comes back with it.
+   */
+  inSight?: boolean | undefined;
   /** Stores `setting` for `permission` on the page's site. */
   onSet: (
     permission: WebViewPermission,
@@ -59,7 +64,8 @@ type Props = {
  *
  * The engine draws no prompt, so a request opens the panel. Closing it
  * without an answer dismisses the request, as closing Chrome's prompt does.
- * As in Chrome, turning to something else leaves it up.
+ * As in Chrome, turning to something else leaves it up, and it goes and comes
+ * back with its window.
  *
  * Under the camera and microphone, the device a page gets when it names none.
  * The choice is the profile's, so the panel lists the devices each time it
@@ -68,6 +74,7 @@ type Props = {
 export const SitePermissions = ({
   asker,
   devices,
+  inSight = true,
   onSet,
   permissions,
   request,
@@ -76,7 +83,10 @@ export const SitePermissions = ({
 }: Props) => {
   // Whether the user opened the panel. A request opens it regardless.
   const [browsing, setBrowsing] = useState(false);
-  const open = browsing || request !== undefined;
+  if (browsing && !inSight) {
+    setBrowsing(false);
+  }
+  const open = inSight && (browsing || request !== undefined);
   const [listed, prefer] = useMediaDevices(devices, open);
 
   const changeOpen = (open: boolean) => {

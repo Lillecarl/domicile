@@ -853,16 +853,18 @@ export const Desktop = ({
   // While a desktop panel is open the page keeps the keyboard; see
   // `AppWindow`. Extension popups, dialogs, the labels to press from the
   // keyboard and the lock screen count.
-  const behindPanel =
+  const behindDialog =
     windows.launcherOpen ||
-    windows.overviewOpen ||
     windows.clipboardOpen ||
     asks ||
     openingWith !== undefined ||
+    overlays.held;
+  const behindPanel =
+    behindDialog ||
+    windows.overviewOpen ||
     opened !== undefined ||
     notificationsOpen ||
     heldPanels > 0 ||
-    overlays.held ||
     hints !== undefined ||
     lock.locked;
   useDictationFocus(dictation, behindPanel ? undefined : windows.activeId);
@@ -1171,6 +1173,7 @@ export const Desktop = ({
         {screens.length > 0 && (
           <Stage
             activeId={windows.activeId}
+            behindDialog={behindDialog}
             behindPanel={behindPanel}
             clientIcons={clientIcons}
             domicile={domicile}

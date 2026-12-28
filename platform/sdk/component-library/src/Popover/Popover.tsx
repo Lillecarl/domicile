@@ -92,8 +92,10 @@ type Props = ExtendProps<
     quiet?: boolean | undefined;
     /**
      * Holds a question something waits on, such as a page's for a permission.
-     * It stays up as the user presses or focuses something else, and closes
-     * on Escape, its trigger or its owner.
+     * It stays up as the user presses or focuses something else, and as its
+     * `PopupScene` changes. It closes on its trigger, its owner, and Escape
+     * unless that is pressed in something else. Its owner closes it as what it
+     * asks about goes out of sight.
      */
     persistent?: boolean | undefined;
     side?: Side | undefined;
@@ -140,7 +142,7 @@ type Props = ExtendProps<
  * Closes on an outside press, Escape, or focus leaving it. The focus check
  * catches presses inside out-of-process frames, which the document can't
  * see. Portaled content such as a `Select` list counts as inside. Also
- * closes when its `PopupScene` changes.
+ * closes when its `PopupScene` changes. A `persistent` one closes on less.
  */
 const PopoverComponent = ({
   actionsRef,
@@ -198,8 +200,14 @@ const PopoverComponent = ({
       open: boolean,
       details: BasePopover.Root.ChangeEventDetails,
     ) => {
-      if (persistent && LEAVING.includes(details.reason)) {
+      if (
+        persistent &&
+        (LEAVING.includes(details.reason) ||
+          (details.reason === "escape-key" &&
+            !pressedIn(details.event, [popupRef.current, triggerRef.current])))
+      ) {
         details.cancel();
+        details.allowPropagation();
         return;
       }
       if (open) {
@@ -212,6 +220,7 @@ const PopoverComponent = ({
       onOpenChange?.(open, details);
     },
     open: rootProps.open,
+    persistent,
   });
   return (
     <BasePopover.Root actionsRef={actions} onOpenChange={heard} {...rootProps}>
@@ -314,6 +323,15 @@ const LEAVING: readonly BasePopover.Root.ChangeEventReason[] = [
   "focus-out",
   "outside-press",
 ];
+
+/** Whether a key was pressed in one of `elements`, or with nothing focused. */
+const pressedIn = (
+  { target }: Event,
+  elements: readonly (Element | null)[],
+): boolean =>
+  target === document.body ||
+  (target instanceof Node &&
+    elements.some((element) => element?.contains(target) === true));
 
 /** The most of its screen's height a panel takes. */
 const SCREEN_SHARE = 0.6;

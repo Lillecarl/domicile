@@ -152,6 +152,11 @@ const log = logger("windows");
 
 type Props = {
   /**
+   * Whether a dialog covers the desktop, such as the launcher or a portal's.
+   * What a page asks from its address bar goes out of sight behind it.
+   */
+  behindDialog?: boolean | undefined;
+  /**
    * Whether a desktop panel, such as the launcher, covers the desktop. Opening
    * one hands the page the keyboard, and the engine then refocuses the last
    * guest as if clicked. A covered page cannot be clicked, so that is not a
@@ -292,6 +297,8 @@ type Props = {
   restack?: Restack | undefined;
   /** Eases the window into a new box; see `useSettling`. */
   settler?: Settler | undefined;
+  /** Whether a fullscreen window covers it. See `fullscreen-cover.ts`. */
+  underFullscreen?: boolean | undefined;
   /**
    * Whether nobody sees the page where it is drawn: behind another tab, under
    * the wallpaper on a hidden workspace, or in the overview. Sets the
@@ -315,6 +322,7 @@ type Props = {
  */
 export const BrowserWindow = ({
   barHiddenAt,
+  behindDialog = false,
   behindPanel,
   clickThrough,
   covered,
@@ -344,6 +352,7 @@ export const BrowserWindow = ({
   restack,
   settler,
   tab,
+  underFullscreen = false,
   unseen = false,
   window,
 }: Props) => {
@@ -449,6 +458,29 @@ export const BrowserWindow = ({
   // The address bar's panel while it asks that request. It leaves the keyboard
   // where the user types, and is focused only as the window gets it.
   const [permissionBox, setPermissionBox] = useState<HTMLElement | null>(null);
+  // Whether the user sees the window. The panel is drawn over the whole desk,
+  // so it is up only while they do. A window raised over others stays in
+  // sight, since a press on the panel raises its window.
+  const inSight =
+    rect !== undefined &&
+    !(
+      behindDialog ||
+      covered ||
+      leaving ||
+      locked ||
+      underFullscreen ||
+      unseen ||
+      isSlidingIn(motion)
+    );
+  // The request whose panel was last out of sight. As it comes back the
+  // keyboard is the page's, so what the user types answers nothing.
+  const [unseenRequest, setUnseenRequest] =
+    useState<typeof permissionRequest>(undefined);
+  if (!inSight && unseenRequest !== permissionRequest) {
+    setUnseenRequest(permissionRequest);
+  }
+  const permissionFocus =
+    permissionRequest === unseenRequest ? null : permissionBox;
   // The device the page asked for. The engine draws no chooser; this window
   // asks over the page, address bar or not.
   const deviceRequest = useDeviceRequest(view);
@@ -818,11 +850,11 @@ export const BrowserWindow = ({
   // - Focuses the file picker or the page's dialog instead while one is open,
   //   since the page is waiting on it. A failed load waits on nothing, so it
   //   leaves an address being typed alone.
-  // - Focuses the site permissions panel while it asks, since focus going to
-  //   the page would shut it and dismiss the request.
+  // - Focuses the site permissions panel while it asks, unless it was out of
+  //   sight.
   const giveKeyboard = (
     waiting: HTMLElement | null,
-    permissionBox: HTMLElement | null,
+    permissionFocus: HTMLElement | null,
   ) => {
     if (holdsKeyboard && pageFocus !== undefined) {
       domicile.windows.focusShell();
@@ -831,14 +863,14 @@ export const BrowserWindow = ({
       if (waiting !== null && !(waiting === problemBox && typesAddress)) {
         focusOwn(waiting);
       } else if (!holdsFocus(element.current)) {
-        focusOwn(permissionBox ?? pageFocus);
+        focusOwn(permissionFocus ?? pageFocus);
       }
     }
   };
   // As the window gets the keyboard, or another of its pages does. Even behind
   // a desktop panel: a page opened from an extension's popup shuts the popup.
   const windowReached = useEffectEvent(() => {
-    giveKeyboard(waiting, permissionBox);
+    giveKeyboard(waiting, permissionFocus);
   });
   useEffect(() => {
     if (holdsKeyboard && pageFocus !== undefined) {
@@ -849,20 +881,20 @@ export const BrowserWindow = ({
   // Leaves the keyboard in a desktop panel, such as the launcher, until it
   // closes.
   const pageAsks = useEffectEvent(
-    (waiting: HTMLElement | null, permissionBox: HTMLElement | null) => {
+    (waiting: HTMLElement | null, permissionFocus: HTMLElement | null) => {
       if (!behindPanel) {
-        giveKeyboard(waiting, permissionBox);
+        giveKeyboard(waiting, permissionFocus);
       }
     },
   );
   useEffect(() => {
-    pageAsks(waiting, permissionBox);
-  }, [permissionBox, waiting]);
+    pageAsks(waiting, permissionFocus);
+  }, [permissionFocus, waiting]);
   // As that panel closes, since the page may have taken the keyboard behind it.
   // `useReclaimFocus` gives a page that waits on nothing its own back.
   const panelClosed = useEffectEvent(() => {
     if (waiting !== null) {
-      giveKeyboard(waiting, permissionBox);
+      giveKeyboard(waiting, permissionFocus);
     }
   });
   useEffect(() => {
@@ -903,7 +935,7 @@ export const BrowserWindow = ({
   // is open. Not behind a panel or the lock screen, whose keys must not reach
   // the page.
   useReclaimFocus<HTMLElement>(
-    waiting ?? permissionBox ?? pageFocus ?? null,
+    waiting ?? permissionFocus ?? pageFocus ?? null,
     holdsKeyboard && !behindPanel,
     focusOwn,
   );
@@ -1079,6 +1111,9 @@ export const BrowserWindow = ({
             domicile={domicile}
             focusOwn={focusOwn}
             holdZoom={zoomShown}
+            // Only while it matters, since it changes with each workspace
+            // switch. A panel the user opened closes with its `PopupScene`.
+            inSight={inSight || permissionRequest === undefined}
             isPrivate={isPrivate}
             loading={loading}
             loadProgress={loadProgress}
@@ -1390,6 +1425,7 @@ type PageAddressBarProps = Pick<
   | "canGoBack"
   | "canGoForward"
   | "holdZoom"
+  | "inSight"
   | "isPrivate"
   | "loading"
   | "loadProgress"

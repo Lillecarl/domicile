@@ -20,7 +20,8 @@ type Props = {
  * Closes every popup opened inside whenever `scene` changes: popovers, menus,
  * tooltips and lists. A shell keys it on whatever moves or covers what popups
  * point at, such as an overview opening or a window going fullscreen, so no
- * popup is left over the wrong thing.
+ * popup is left over the wrong thing. A `persistent` popover stays: its owner
+ * takes it away.
  *
  * Scenes nest: a popup closes when its own scene or any outer one changes.
  * `PopupBoundary` is one, keyed on its box.
@@ -78,6 +79,8 @@ type Openness<Details> = {
   onOpenChange?: ((open: boolean, details: Details) => void) | undefined;
   /** Set for a controlled popup. */
   open?: boolean | undefined;
+  /** Whether it stays open as the scene changes. */
+  persistent?: boolean | undefined;
 };
 
 /**
@@ -90,7 +93,12 @@ type Openness<Details> = {
  */
 export const useClosedWithScene = <Details,>(
   actions: RefObject<Closer | null>,
-  { defaultOpen = false, onOpenChange, open }: Openness<Details>,
+  {
+    defaultOpen = false,
+    onOpenChange,
+    open,
+    persistent = false,
+  }: Openness<Details>,
 ): ((open: boolean, details: Details) => void) => {
   const subscribe = useContext(Scene);
   const [heard, setHeard] = useState(defaultOpen);
@@ -100,12 +108,12 @@ export const useClosedWithScene = <Details,>(
   const handled = useRef(changes);
   useEffect(
     () =>
-      shown
+      shown && !persistent
         ? subscribe(() => {
             setChanges((count) => count + 1);
           })
         : undefined,
-    [shown, subscribe],
+    [persistent, shown, subscribe],
   );
   useEffect(() => {
     if (handled.current !== changes) {

@@ -265,6 +265,30 @@ describe(PopupScene, () => {
       expect(await screen.findByText("Other body")).toBeVisible();
     });
 
+    // Its owner takes it away with what it is about, and shows it again.
+    it("does not ask to close a persistent popover", () => {
+      const heard: boolean[] = [];
+      const question = (
+        <Popover
+          onOpenChange={(open) => {
+            heard.push(open);
+          }}
+          open
+          persistent
+          trigger={<Button>Site permissions</Button>}
+        >
+          Allow the camera?
+        </Popover>
+      );
+      const { rerender } = render(
+        <PopupScene scene="desk">{question}</PopupScene>,
+      );
+
+      rerender(<PopupScene scene="overview">{question}</PopupScene>);
+
+      expect(heard).toEqual([]);
+    });
+
     it("does not ask to close a closed context menu", () => {
       const heard: boolean[] = [];
       const menu = (

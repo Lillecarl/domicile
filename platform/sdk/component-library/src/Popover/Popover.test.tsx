@@ -666,6 +666,19 @@ describe(Popover, () => {
         await userEvent.keyboard("{Escape}");
         expect(asked).toStrictEqual([false]);
       });
+
+      // Such as in an address field, which puts its address back.
+      it("leaves an Escape pressed in something else to that", async () => {
+        const asked = renderPersistent();
+        await waitFor(() => {
+          expect(screen.getByRole("dialog")).toHaveFocus();
+        });
+        act(() => {
+          screen.getByRole("button", { name: "Elsewhere" }).focus();
+        });
+        await userEvent.keyboard("{Escape}");
+        expect(asked).toStrictEqual([]);
+      });
     });
 
     describe("what it says when focus leaves", () => {

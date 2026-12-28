@@ -2,7 +2,12 @@ import { describe, expect, it, setDefaultTimeout } from "bun:test";
 import type { SitePermission } from "@domicile-desktop/manganese-page-requests/site-permissions";
 import type { PermissionRequest } from "@domicile-desktop/manganese-page-requests/usePermissionRequest";
 import { choose } from "@domicile-desktop/test-support/choose";
-import { render, screen } from "@testing-library/react";
+import {
+  act,
+  render,
+  screen,
+  waitForElementToBeRemoved,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { MediaDeviceChoice, MediaDevices } from "./media-devices";
 import { SitePermissions } from "./SitePermissions";
@@ -314,6 +319,78 @@ describe("SitePermissions", () => {
       await userEvent.click(screen.getByRole("button", { name: "Save" }));
 
       expect(answers).toStrictEqual([]);
+    });
+
+    describe("as its window goes out of sight", () => {
+      const Page = ({
+        answers = [],
+        asks = true,
+        inSight,
+      }: {
+        answers?: string[];
+        asks?: boolean;
+        inSight: boolean;
+      }) => (
+        <SitePermissions
+          inSight={inSight}
+          onSet={NO_SET}
+          permissions={SITE}
+          request={asks ? requestFor(["camera"], answers) : undefined}
+          url="https://meet.example.com/abc"
+        />
+      );
+      const allow = () => screen.queryByRole("button", { name: "Allow" });
+
+      it("goes with it and comes back unanswered", async () => {
+        const answers: string[] = [];
+        const { rerender } = render(<Page answers={answers} inSight />);
+        await screen.findByRole("button", { name: "Allow" });
+
+        rerender(<Page answers={answers} inSight={false} />);
+        await waitForElementToBeRemoved(allow);
+        rerender(<Page answers={answers} inSight />);
+
+        await userEvent.click(
+          await screen.findByRole("button", { name: "Allow" }),
+        );
+        expect(answers).toStrictEqual(["allow"]);
+      });
+
+      it("waits for the window when the page asks unseen", () => {
+        render(<Page inSight={false} />);
+
+        expect(allow()).not.toBeInTheDocument();
+      });
+
+      it("stays away once the page takes it back", async () => {
+        const { rerender } = render(<Page inSight />);
+        await screen.findByRole("button", { name: "Allow" });
+        rerender(<Page inSight={false} />);
+        await waitForElementToBeRemoved(allow);
+
+        rerender(<Page asks={false} inSight={false} />);
+        rerender(<Page asks={false} inSight />);
+
+        expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      });
+
+      // The user's own look at the settings ends there, and would otherwise
+      // take the keyboard as the panel comes back.
+      it("leaves the keyboard alone as it comes back", async () => {
+        const { rerender } = render(<Page asks={false} inSight />);
+        await userEvent.click(button());
+        rerender(<Page inSight />);
+        await screen.findByRole("button", { name: "Allow" });
+        rerender(<Page inSight={false} />);
+        await waitForElementToBeRemoved(allow);
+        button().blur();
+
+        rerender(<Page inSight />);
+
+        await screen.findByRole("button", { name: "Allow" });
+        await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+        expect(document.body).toHaveFocus();
+      });
     });
 
     it("dismisses when closed without an answer", async () => {

@@ -281,7 +281,7 @@ const PopupView = ({
         {dialogRequest !== undefined && (
           <PageDialog
             asker={name}
-            key={dialogRequest.serial}
+            key={`dialog ${dialogRequest.serial.toString()}`}
             ref={setDialogBox}
             request={dialogRequest}
           />
@@ -302,7 +302,7 @@ const PopupView = ({
         {fileRequest !== undefined && (
           <FilePicker
             // A new picker per request, so each starts empty.
-            key={fileRequest.serial}
+            key={`files ${fileRequest.serial.toString()}`}
             ref={setFileBox}
             request={fileRequest}
           />

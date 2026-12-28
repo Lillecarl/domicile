@@ -12,6 +12,7 @@ import {
   WEBVIEW_CONTEXT_MENU_EVENT,
   WEBVIEW_DEVICE_REQUEST_EVENT,
   WEBVIEW_DIALOG_EVENT,
+  WEBVIEW_DIALOG_WITHDRAWN_EVENT,
   WEBVIEW_FILE_CHOOSER_EVENT,
   WEBVIEW_LOADING_CHANGE_EVENT,
   WEBVIEW_PERMISSION_REQUEST_EVENT,
@@ -887,6 +888,33 @@ describe("ExtensionAction", () => {
       expect(answers).toStrictEqual(["cancel"]);
       expect(closed).toStrictEqual([]);
       expect(view).toHaveFocus();
+    });
+
+    // The popup may open a dialog while its picker is up.
+    it("draws one dialog beside it", async () => {
+      const view = await renderLoading(new FakeDesktop().domicile);
+      finishLoading(view);
+
+      askFile(view, []);
+      await screen.findByRole("combobox", { name: "Filter or go to a path" });
+      fireEvent(
+        view,
+        Object.assign(new Event(WEBVIEW_DIALOG_EVENT, { cancelable: true }), {
+          accept: () => undefined,
+          defaultValue: "Ada",
+          dialogType: "prompt",
+          dismiss: () => undefined,
+          message: "Your name?",
+          origin: "chrome-extension://blocker",
+        }),
+      );
+
+      expect(
+        await screen.findAllByRole("alertdialog", { name: "Blocker says" }),
+      ).toHaveLength(1);
+      fireEvent(view, new Event(WEBVIEW_DIALOG_WITHDRAWN_EVENT));
+
+      expect(screen.queryByRole("alertdialog")).toBeNull();
     });
   });
 

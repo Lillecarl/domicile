@@ -1346,9 +1346,13 @@ export const BrowserWindow = ({
               )}
             </div>
           )}
+          {/*
+            Each serial is numbered per kind of request, so its key names the
+            kind: siblings with one key would be drawn again on every render.
+          */}
           {dialogRequest !== undefined && (
             <PageDialog
-              key={dialogRequest.serial}
+              key={`dialog ${dialogRequest.serial.toString()}`}
               ref={setDialogBox}
               request={dialogRequest}
             />
@@ -1367,7 +1371,7 @@ export const BrowserWindow = ({
             prompt !== undefined && (
               <PromptAsk
                 // A new answer per prompt, so each starts unanswered.
-                key={prompt.serial}
+                key={`prompt ${prompt.serial.toString()}`}
                 ref={setPromptBox}
                 request={prompt}
               />
@@ -1391,7 +1395,7 @@ export const BrowserWindow = ({
             linkOpener !== undefined && (
               <ExternalAppAsk
                 app={linkOpener}
-                key={externalApp.serial}
+                key={`app ${externalApp.serial.toString()}`}
                 ref={setAppAskBox}
                 request={externalApp}
               />
@@ -1409,7 +1413,7 @@ export const BrowserWindow = ({
           {asking !== undefined && (
             <FilePicker
               // A new picker per request, so each starts empty.
-              key={asking.serial}
+              key={`files ${asking.serial.toString()}`}
               ref={setPickerBox}
               request={asking}
             />

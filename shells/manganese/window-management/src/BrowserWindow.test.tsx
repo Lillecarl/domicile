@@ -1126,6 +1126,31 @@ describe("BrowserWindow", () => {
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     });
 
+    // A page may open a dialog while its picker is up.
+    it("draws one dialog and one picker, however often the window redraws", async () => {
+      const { container, rerender } = render(
+        <BrowserWindow {...windowProps} focused />,
+      );
+      asksForAFile(view(container), []);
+      await screen.findByRole("option", { name: "notes.txt" });
+      fireEvent(
+        view(container),
+        Object.assign(new Event(WEBVIEW_DIALOG_EVENT, { cancelable: true }), {
+          accept: () => undefined,
+          defaultValue: "Ada",
+          dialogType: "prompt",
+          dismiss: () => undefined,
+          message: "Your name?",
+          origin: "https://example.com",
+        }),
+      );
+      rerender(<BrowserWindow {...windowProps} focused={false} />);
+      rerender(<BrowserWindow {...windowProps} focused />);
+
+      expect(screen.getAllByRole("alertdialog")).toHaveLength(1);
+      expect(screen.getAllByRole("dialog")).toHaveLength(1);
+    });
+
     it("puts the keyboard in the picker rather than the page", async () => {
       const { container } = render(<BrowserWindow {...windowProps} focused />);
 

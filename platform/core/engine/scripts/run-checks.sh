@@ -81,6 +81,7 @@ TOGETHER=(
   guard-webview-download
   guard-extension-download
   guard-extension-tab-partition
+  guard-extension-create-tab
   guard-webview-routed-link
   guard-webview-save-picker
   guard-exit-unload

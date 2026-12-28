@@ -1,0 +1,11 @@
+{
+  "background": {
+    "service_worker": "background.js"
+  },
+  "description": "Opens tabs with every placement tabs.create takes, for guard-extension-create-tab.sh.",
+  "host_permissions": ["http://127.0.0.1/*"],
+  "manifest_version": 3,
+  "name": "Domicile create-tab guard",
+  "permissions": ["tabs"],
+  "version": "1"
+}

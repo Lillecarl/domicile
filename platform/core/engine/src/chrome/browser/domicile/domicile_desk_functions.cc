@@ -54,6 +54,7 @@
 #include "extensions/common/url_pattern_set.h"
 #include "third_party/blink/public/common/page/page_zoom.h"
 #include "url/gurl.h"
+#include "url/url_constants.h"
 
 namespace domicile {
 namespace {
@@ -450,12 +451,8 @@ class DeskTabsUpdateFunction : public ExtensionFunction {
     EXTENSION_FUNCTION_VALIDATE(params);
     const auto& update = params->update_properties;
 
-    // Refuse unsupported properties first so no update is half applied.
-    if (update.pinned.value_or(false) || update.opener_tab_id ||
-        update.auto_discardable) {
-      return RespondNow(Error(kNotOnADesk));
-    }
-
+    // `pinned`, `openerTabId` and `autoDiscardable` are the shell's to decide,
+    // so they are ignored.
     content::WebContents* tab = TabOrActive(*this, params->tab_id);
     if (tab == nullptr) {
       return RespondNow(Error(TabNotFound(params->tab_id)));
@@ -513,10 +510,9 @@ class DeskTabsCreateFunction : public ExtensionFunction {
     EXTENSION_FUNCTION_VALIDATE(params);
     const auto& create = params->create_properties;
 
-    // Placement, pinning, splitting and openers belong to the shell, and a
-    // tab needs a URL to open as a browser window. It opens in the current
-    // normal window, or the one `windowId` names: private, from a private
-    // page.
+    // Placement, pinning, splitting and openers belong to the shell, so those
+    // properties are ignored. The tab opens in the current normal window, or
+    // the one `windowId` names: private, from a private page.
     const bool current =
         !create.window_id || *create.window_id == kCurrentWindowId;
     DomicileWindowController* window =
@@ -526,14 +522,15 @@ class DeskTabsCreateFunction : public ExtensionFunction {
       window = &CurrentDeskOf(*this)->CurrentWindow();
     }
     const bool on_desk = current || (window != nullptr && !window->IsPopup());
-    if (!on_desk || create.index || create.pinned.value_or(false) ||
-        create.opener_tab_id || create.split_with_tab_id || !create.url) {
+    if (!on_desk) {
       return RespondNow(Error(kNotOnADesk));
     }
 
+    // With no address, a blank page, as a shell's own new browser window.
     base::expected<GURL, std::string> url =
-        ExtensionTabUtil::PrepareURLForNavigation(*create.url, extension(),
-                                                  browser_context());
+        ExtensionTabUtil::PrepareURLForNavigation(
+            create.url.value_or(url::kAboutBlankURL), extension(),
+            browser_context());
     if (!url.has_value()) {
       return RespondNow(Error(std::move(url.error())));
     }

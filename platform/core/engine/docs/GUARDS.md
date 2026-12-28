@@ -258,6 +258,7 @@ Headless.
 | `guard-webview-download.sh` | a download asks the shell, even while an earlier one's question is unanswered, lands at the chosen path (patch 0053), and is listed on the desk in progress, then as finished, with its path, until the shell removes it; a second, answered late, stays listed while its file is there and leaves once the file is moved |
 | `guard-extension-download.sh` | an extension worker's download with `saveAs: false` saves to Downloads without asking (patch 0307). Control, in the same run: one naming no `saveAs` asks and saves nothing. Headless |
 | `guard-extension-tab-partition.sh` | a tab an extension opens with `tabs.create` from a page in a partition of its own, as an app's is, is listed in no partition and its content script runs there (`WebViewGuest::RequestWindow`). Control, in the same run: the content script does not run in the partitioned page. Headless |
+| `guard-extension-create-tab.sh` | `tabs.create` opens a tab when an extension asks for an `index`, an opener, a pin or a split, and a blank one when it names no address; `tabs.update` answers with a pin, an opener or `autoDiscardable`. Control, in the same run: `javascript:`, `chrome-untrusted:` and `devtools:` addresses are refused. Headless |
 | `guard-webview-save-picker.sh` | `showSaveFilePicker()` asks the shell (patch 0086) |
 | `guard-webview-passkey-extension.sh` | WebAuthn requests reach an extension on `chrome.webAuthenticationProxy` (patches 0048, 0069, 0084) |
 

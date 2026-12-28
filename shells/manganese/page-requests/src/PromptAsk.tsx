@@ -13,19 +13,13 @@ import { css } from "../styled-system/css";
 import { PageModal } from "./PageModal";
 import { hostOf } from "./site-host";
 import type { PromptRequest } from "./usePromptRequest";
+import { useUnread } from "./useUnread";
 
 type Props = {
   /** Gets the element to focus: the PIN field, or else the dialog. */
   ref?: RefCallback<HTMLElement> | undefined;
   request: PromptRequest;
 };
-
-/**
- * How long a new question takes no yes, as long as Chrome's own dialogs do. A
- * page can have its user double-click where the button will be: the first click
- * opens the question, and the second would answer it unread.
- */
-const UNREAD_MS = 500;
 
 /**
  * Asks a question the browser would ask with a dialog of its own, over the
@@ -38,7 +32,7 @@ const UNREAD_MS = 500;
 export const PromptAsk = ({ ref, request }: Props) => {
   const [choice, setChoice] = useState(0);
   const [text, setText] = useState("");
-  const [askedAt] = useState(() => Date.now());
+  const isUnread = useUnread(request);
   const words = wordsFor(request);
   return (
     <PageModal
@@ -55,8 +49,7 @@ export const PromptAsk = ({ ref, request }: Props) => {
       message={words.message}
       onDismiss={request.dismiss}
       onSubmit={() => {
-        // Either way, as the clock can be set back while it asks.
-        if (Math.abs(Date.now() - askedAt) >= UNREAD_MS) {
+        if (!isUnread()) {
           request.accept(choice, text);
         }
       }}

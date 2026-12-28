@@ -94,6 +94,13 @@ const recordingDomicile = (calls: string[]): Domicile => ({
   },
 });
 
+/** Presses `answer` to a question once it could be read; see `useUnread`. */
+const pressOnceRead = async (answer: HTMLElement): Promise<void> => {
+  setSystemTime(Date.now() + 500);
+  await userEvent.click(answer);
+  setSystemTime();
+};
+
 const view = (container: HTMLElement): HTMLWebViewElement => {
   const element = container.querySelector("webview");
   if (element === null) {
@@ -2561,9 +2568,7 @@ describe("BrowserWindow", () => {
       asksForTheCamera(view(container), answers);
 
       // One prompt: the panel's, and none over the page.
-      await userEvent.click(
-        await screen.findByRole("button", { name: "Allow" }),
-      );
+      await pressOnceRead(await screen.findByRole("button", { name: "Allow" }));
 
       expect(answers).toStrictEqual(["allow"]);
     });
@@ -2635,7 +2640,7 @@ describe("BrowserWindow", () => {
 
       const request = screen.getByRole("region", { name: "Request" });
       expect(request).toHaveTextContent("example.com wants to use");
-      await userEvent.click(
+      await pressOnceRead(
         within(request).getByRole("button", { name: "Allow" }),
       );
 
@@ -2674,7 +2679,7 @@ describe("BrowserWindow", () => {
       );
       asksForTheCamera(view(container), answers);
 
-      await userEvent.click(screen.getByRole("button", { name: "Allow" }));
+      await pressOnceRead(screen.getByRole("button", { name: "Allow" }));
 
       expect(answers).toStrictEqual(["allow"]);
     });
@@ -2685,7 +2690,7 @@ describe("BrowserWindow", () => {
       asksForTheCamera(view(container), answers);
       rerender(permissionsWindow({ barHiddenAt: "https://example.com" }));
 
-      await userEvent.click(
+      await pressOnceRead(
         within(screen.getByRole("region", { name: "Request" })).getByRole(
           "button",
           { name: "Allow" },
@@ -2885,7 +2890,7 @@ describe("BrowserWindow", () => {
           screen.getByRole("alertdialog", { name: "Open Zoom?" }),
         ).toHaveFocus();
       });
-      await userEvent.click(screen.getByRole("button", { name: "Open Zoom" }));
+      await pressOnceRead(screen.getByRole("button", { name: "Open Zoom" }));
 
       expect(answers).toStrictEqual([
         "open zoommtg://zoom.us/join?confno=2 false",
@@ -3255,12 +3260,9 @@ describe("BrowserWindow", () => {
       await waitFor(() => {
         expect(dialog).toHaveFocus();
       });
-      // A question takes no yes until it could be read.
-      setSystemTime(Date.now() + 500);
-      await userEvent.click(
+      await pressOnceRead(
         within(dialog).getByRole("button", { name: "Allow" }),
       );
-      setSystemTime();
 
       expect(answers).toStrictEqual(["accept 0 "]);
       expect(screen.queryByRole("alertdialog")).toBeNull();
@@ -5848,7 +5850,7 @@ describe("the keyboard as a page comes, fails or asks", () => {
     const allow = await screen.findByRole("button", { name: "Allow" });
     await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
     expect(view(container)).toHaveFocus();
-    await userEvent.click(allow);
+    await pressOnceRead(allow);
     expect(answers).toStrictEqual(["allow"]);
   });
 
@@ -5863,7 +5865,7 @@ describe("the keyboard as a page comes, fails or asks", () => {
     await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
     expect(answers).toStrictEqual([]);
     expect(view(container)).not.toHaveFocus();
-    await userEvent.click(allow);
+    await pressOnceRead(allow);
     expect(answers).toStrictEqual(["allow"]);
   });
 
@@ -6079,7 +6081,7 @@ describe("the keyboard as a page comes, fails or asks", () => {
     const field = typingElsewhere();
     asksToNotify(view(container));
 
-    await userEvent.click(await screen.findByRole("button", { name: "Allow" }));
+    await pressOnceRead(await screen.findByRole("button", { name: "Allow" }));
 
     // Past the panel closing, which hands focus back.
     await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
@@ -6105,7 +6107,7 @@ describe("the keyboard as a page comes, fails or asks", () => {
     const field = typingElsewhere();
     const answers = asksToNotify(view(container));
 
-    await userEvent.click(await screen.findByRole("button", { name: "Allow" }));
+    await pressOnceRead(await screen.findByRole("button", { name: "Allow" }));
 
     expect(answers).toStrictEqual(["allow"]);
     field.remove();

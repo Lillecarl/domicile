@@ -1,4 +1,10 @@
-import { describe, expect, it, setDefaultTimeout } from "bun:test";
+import {
+  describe,
+  expect,
+  it,
+  setDefaultTimeout,
+  setSystemTime,
+} from "bun:test";
 import type { SitePermission } from "@domicile-desktop/manganese-page-requests/site-permissions";
 import type { PermissionRequest } from "@domicile-desktop/manganese-page-requests/usePermissionRequest";
 import { choose } from "@domicile-desktop/test-support/choose";
@@ -26,6 +32,13 @@ setDefaultTimeout(15_000);
 
 const button = (): HTMLElement =>
   screen.getByRole("button", { name: "Site permissions" });
+
+/** Presses `answer` to a question once it could be read; see `useUnread`. */
+const pressOnceRead = async (answer: HTMLElement): Promise<void> => {
+  setSystemTime(Date.now() + 500);
+  await userEvent.click(answer);
+  setSystemTime();
+};
 
 /** A request recording its answers. */
 const requestFor = (
@@ -280,7 +293,7 @@ describe("SitePermissions", () => {
         />,
       );
 
-      await userEvent.click(screen.getByRole("button", { name: "Allow" }));
+      await pressOnceRead(screen.getByRole("button", { name: "Allow" }));
 
       expect(answers).toStrictEqual(["allow"]);
     });
@@ -350,7 +363,7 @@ describe("SitePermissions", () => {
         await waitForElementToBeRemoved(allow);
         rerender(<Page answers={answers} inSight />);
 
-        await userEvent.click(
+        await pressOnceRead(
           await screen.findByRole("button", { name: "Allow" }),
         );
         expect(answers).toStrictEqual(["allow"]);

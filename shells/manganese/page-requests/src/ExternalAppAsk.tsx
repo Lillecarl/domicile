@@ -10,6 +10,7 @@ import { css } from "../styled-system/css";
 import { PageModal } from "./PageModal";
 import { hostOf } from "./site-host";
 import type { ExternalAppRequest } from "./useExternalAppRequest";
+import { useUnread } from "./useUnread";
 
 /** The application's icon beside the title, as the app chooser draws it. */
 const TITLE_ICON_SIZE = 32;
@@ -33,6 +34,7 @@ type Props = {
  */
 export const ExternalAppAsk = ({ app, ref, request }: Props) => {
   const [remember, setRemember] = useState(false);
+  const isUnread = useUnread(request);
   const host = hostOf(request.origin);
   return app.match({
     None: () => (
@@ -63,7 +65,9 @@ export const ExternalAppAsk = ({ app, ref, request }: Props) => {
         message={`${host ?? "This page"} wants to open this link in ${name}.`}
         onDismiss={request.dismiss}
         onSubmit={() => {
-          request.open(remember);
+          if (!isUnread()) {
+            request.open(remember);
+          }
         }}
         ref={ref}
         title={

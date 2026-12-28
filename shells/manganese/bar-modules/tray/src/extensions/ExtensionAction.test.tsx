@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "bun:test";
+import { afterEach, describe, expect, it, setSystemTime } from "bun:test";
 import { appMenu } from "@domicile-desktop/sdk/app-menu";
 import type { Domicile } from "@domicile-desktop/sdk/desktop/desktop";
 import type {
@@ -781,9 +781,11 @@ describe("ExtensionAction", () => {
       );
       askCamera(await popupView(), answers);
 
-      await userEvent.click(
-        await screen.findByRole("button", { name: "Allow" }),
-      );
+      const allow = await screen.findByRole("button", { name: "Allow" });
+      // Once it could be read; see `useUnread`.
+      setSystemTime(Date.now() + 500);
+      await userEvent.click(allow);
+      setSystemTime();
 
       expect(answers).toStrictEqual(["allow"]);
       expect(screen.queryByRole("region", { name: "Request" })).toBeNull();

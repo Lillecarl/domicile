@@ -4,6 +4,7 @@ import { css } from "../styled-system/css";
 import { hstack, vstack } from "../styled-system/patterns";
 import { PERMISSION_ICONS, PERMISSION_LABELS } from "./permission-names";
 import type { PermissionRequest } from "./usePermissionRequest";
+import { useUnread } from "./useUnread";
 
 type Props = {
   /** Who asks, as the user knows it: a site's host or an extension's name. */
@@ -12,30 +13,41 @@ type Props = {
 };
 
 /** A page's permission request: who asks, for what, and the two answers. */
-export const PermissionAsk = ({ asker, request }: Props) => (
-  <section aria-label="Request" className={askingStyles}>
-    <span className={askingTextStyles}>
-      <strong className={askingHostStyles}>{asker}</strong>{" "}
-      <span>wants to use</span>
-    </span>
-    <ul aria-label="Requested" className={requestedStyles}>
-      {request.permissions.map((permission) => (
-        <li className={chipStyles} key={permission}>
-          {PERMISSION_ICONS[permission]}
-          {PERMISSION_LABELS[permission]}
-        </li>
-      ))}
-    </ul>
-    <div className={answersStyles}>
-      <Button onClick={request.deny} size="sm" variant="primary">
-        Block
-      </Button>
-      <Button onClick={request.allow} size="sm" variant="accent">
-        Allow
-      </Button>
-    </div>
-  </section>
-);
+export const PermissionAsk = ({ asker, request }: Props) => {
+  const isUnread = useUnread(request);
+  return (
+    <section aria-label="Request" className={askingStyles}>
+      <span className={askingTextStyles}>
+        <strong className={askingHostStyles}>{asker}</strong>{" "}
+        <span>wants to use</span>
+      </span>
+      <ul aria-label="Requested" className={requestedStyles}>
+        {request.permissions.map((permission) => (
+          <li className={chipStyles} key={permission}>
+            {PERMISSION_ICONS[permission]}
+            {PERMISSION_LABELS[permission]}
+          </li>
+        ))}
+      </ul>
+      <div className={answersStyles}>
+        <Button onClick={request.deny} size="sm" variant="primary">
+          Block
+        </Button>
+        <Button
+          onClick={() => {
+            if (!isUnread()) {
+              request.allow();
+            }
+          }}
+          size="sm"
+          variant="accent"
+        >
+          Allow
+        </Button>
+      </div>
+    </section>
+  );
+};
 
 // Tinted with the accent, so the question stands apart from the settings.
 const askingStyles = vstack({

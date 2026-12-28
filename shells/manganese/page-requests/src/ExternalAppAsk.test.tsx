@@ -1,4 +1,11 @@
-import { describe, expect, it } from "bun:test";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  setSystemTime,
+} from "bun:test";
 import type { Option } from "@cprussin/option-result";
 import { None, Some } from "@cprussin/option-result";
 import type { DescribedApp } from "@domicile-desktop/system-apps/describe-apps";
@@ -26,10 +33,20 @@ const requestFor = (
   url: "zoommtg://zoom.us/join?confno=1",
 });
 
+/** When a question is asked, on a clock that stands still. */
+const ASKED_AT = Date.UTC(2026, 0, 1);
+beforeEach(() => {
+  setSystemTime(ASKED_AT);
+});
+afterEach(() => {
+  setSystemTime();
+});
+
+/** Asks, and gives the user long enough to have read it. */
 const ask = (
   request: ExternalAppRequest,
   app: Option<DescribedApp> = Some(ZOOM),
-) =>
+) => {
   render(
     <ExternalAppAsk
       app={app}
@@ -39,6 +56,8 @@ const ask = (
       request={request}
     />,
   );
+  setSystemTime(ASKED_AT + 500);
+};
 
 const button = (name: string): HTMLElement =>
   screen.getByRole("button", { name });
@@ -101,6 +120,20 @@ describe("ExternalAppAsk", () => {
   });
 
   describe("answers", () => {
+    // A page can have its user double-click where the button will be.
+    it("opens nothing until it could be read", async () => {
+      const answers: string[] = [];
+      ask(requestFor(answers));
+
+      setSystemTime(ASKED_AT + 499);
+      await userEvent.click(button("Open Zoom"));
+      expect(answers).toStrictEqual([]);
+
+      setSystemTime(ASKED_AT + 500);
+      await userEvent.click(button("Open Zoom"));
+      expect(answers).toStrictEqual(["open false"]);
+    });
+
     it("opens the app", async () => {
       const answers: string[] = [];
       ask(requestFor(answers));

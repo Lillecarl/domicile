@@ -520,15 +520,19 @@ const nameOf = (
   }
 };
 
+/** What a path starts with: `/`, `./`, `../`, `~/` or a hidden folder. */
+const PATH_START = /^(?:\.{0,2}|~|\.[^\s/.][^\s/]*)\//;
+
 /**
- * A row for a query that starts with `/`, `./`, `../` or `~/`, unless the host
- * already found that path.
+ * A row for a query that starts as a path does, unless the host already found
+ * that path.
  *
  * Such a query can't be a hostname or a search. It is needed because the host
- * only searches home, so `/etc/hosts` would otherwise be missing.
+ * only searches home and leaves out hidden files, so `/etc/hosts` and
+ * `.config/domicile/config.json` would otherwise be missing.
  */
 const typedPath = (typed: string, found: readonly string[]): Choice[] => {
   const path = typed.startsWith("~/") ? typed.slice(2) : typed;
   const isFound = found.some((each) => fileRow(each).path === path);
-  return /^(?:\.{0,2}|~)\//.test(typed) && !isFound ? [Choice.File(path)] : [];
+  return PATH_START.test(typed) && !isFound ? [Choice.File(path)] : [];
 };

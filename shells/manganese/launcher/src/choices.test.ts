@@ -427,7 +427,7 @@ describe("choicesFor", () => {
   });
 
   it("searches for words that start with a dot", () => {
-    for (const words of [".net 8 release date", "..."]) {
+    for (const words of [".net 8 release date", ".net 8/9", "...", ".../x"]) {
       expect(choicesFor(words, [], [], [], [], [])).toStrictEqual(
         searches(words),
       );
@@ -440,6 +440,14 @@ describe("choicesFor", () => {
     expect(choicesFor("/etc/hosts", [], [], [], [], [])).toStrictEqual([
       Choice.File("/etc/hosts"),
       ...searches("/etc/hosts"),
+    ]);
+  });
+
+  it("offers a path in a hidden folder, which the host's search leaves out", () => {
+    const path = ".config/domicile/config.json";
+    expect(choicesFor(path, [], [], [], [], [])).toStrictEqual([
+      Choice.File(path),
+      ...searches(path),
     ]);
   });
 

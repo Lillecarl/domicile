@@ -181,6 +181,17 @@ describe("useWallpapers", () => {
     jest.useRealTimers();
   });
 
+  // As when the kernel dropped changes, more than it keeps.
+  it("lists again after a change of the folder itself", async () => {
+    const { folder, hears, hook } = await watching();
+
+    folder.images = ["b.png"];
+    await hears(Listened.Heard("/home/ada/Walls"), QUIET_MS);
+
+    expect(hook.result.current?.dark).toEqual(["Walls/b.png"]);
+    jest.useRealTimers();
+  });
+
   it("stops watching once the wallpaper goes", async () => {
     const { changes, hook } = await watching();
     changes.say(Listened.Missed());

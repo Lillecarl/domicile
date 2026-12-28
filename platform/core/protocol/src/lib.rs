@@ -3568,7 +3568,8 @@ pub enum SystemEvent {
     /// stream.
     Output { stream: Stream, data: String },
     /// The watched file, or an entry of the watched directory, changed.
-    /// `path` is absolute.
+    /// `path` is absolute, and the watched one itself when so much changed that
+    /// what did is not known.
     Changed { path: String },
     /// A device of the watched `subsystem` was added, removed or changed.
     DeviceChanged { subsystem: String },

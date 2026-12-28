@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 use std::path::Path;
-use std::sync::mpsc::{channel, Receiver};
+use std::sync::mpsc::{channel, sync_channel, Receiver};
 use std::time::{Duration, Instant};
 
 use base64::engine::general_purpose::STANDARD;
@@ -633,6 +633,48 @@ mod watches {
                 }
             }
         }
+    }
+
+    /// The kernel keeps some 16,000 changes, and drops those after.
+    #[test]
+    fn more_changes_than_the_kernel_keeps_are_told_as_one_of_the_folder() {
+        let kept: usize = std::fs::read_to_string("/proc/sys/fs/inotify/max_queued_events")
+            .unwrap()
+            .trim()
+            .parse()
+            .unwrap();
+        let home = tempfile::tempdir().unwrap();
+        // The watch waits to be heard once this is full.
+        let (tell, heard) = sync_channel(8);
+        let system = System::new(
+            home.path().to_path_buf(),
+            Vec::new(),
+            ours(),
+            move |message| {
+                let _ = tell.send(message);
+            },
+        );
+        // Dropped before the system is, which waits for what the watch is telling.
+        let heard = heard;
+        let folder = home.path().display().to_string();
+        system.handle(
+            1,
+            SystemRequest::Watch {
+                path: folder.clone(),
+            },
+        );
+        for file in 0..kept + 2000 {
+            std::fs::write(home.path().join(file.to_string()), "").unwrap();
+        }
+
+        while heard.recv_timeout(PATIENCE).expect("the folder is told")
+            != (HostMessage::SystemEvent {
+                id: 1,
+                event: SystemEvent::Changed {
+                    path: folder.clone(),
+                },
+            })
+        {}
     }
 
     #[test]

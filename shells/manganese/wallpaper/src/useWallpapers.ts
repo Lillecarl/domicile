@@ -139,7 +139,7 @@ const watchFolder = async (
       Ok: (listening) => {
         watch.listen(listening);
         eachOf(listening.items, (heard) => {
-          if (!watch.stopped && isAboutImages(heard)) {
+          if (!watch.stopped && isAboutImages(heard, path)) {
             changed();
           }
         }).catch(report);
@@ -158,9 +158,15 @@ const watchFolder = async (
   }
 };
 
-/** Whether `heard` may change which images a folder has. */
-const isAboutImages = (heard: Listened<string>): boolean =>
-  heard.kind === ListenedKind.Missed || IMAGE.test(heard.item);
+/**
+ * Whether `heard` may change which images the folder at `path` has. It names the
+ * folder itself, by its absolute path, when the kernel dropped changes in it.
+ */
+const isAboutImages = (heard: Listened<string>, path: string): boolean =>
+  heard.kind === ListenedKind.Missed ||
+  heard.item === path ||
+  heard.item.endsWith(`/${path}`) ||
+  IMAGE.test(heard.item);
 
 /** One theme's `photos`, with each folder replaced by its images. */
 const listPhotos = async (

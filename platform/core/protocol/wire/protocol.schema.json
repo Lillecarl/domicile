@@ -8713,7 +8713,7 @@
           ]
         },
         {
-          "description": "The watched file, or an entry of the watched directory, changed.\n`path` is absolute.",
+          "description": "The watched file, or an entry of the watched directory, changed.\n`path` is absolute, and the watched one itself when so much changed that\nwhat did is not known.",
           "type": "object",
           "properties": {
             "kind": {

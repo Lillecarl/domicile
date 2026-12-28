@@ -2068,6 +2068,8 @@ impl System {
     fn watched(&self, id: u32, path: &str) -> io::Result<(Running, Box<dyn FnOnce()>)> {
         let tell = self.tell.clone();
         let running = Arc::downgrade(&self.running);
+        let watched = self.home.join(path);
+        let all = watched.clone();
         let mut watcher = notify::RecommendedWatcher::new(
             move |heard: notify::Result<notify::Event>| {
                 let Some(running) = running.upgrade() else {
@@ -2079,14 +2081,18 @@ impl System {
                     return;
                 }
                 match heard {
-                    Ok(event) => event.paths.into_iter().for_each(|path| {
-                        tell(HostMessage::SystemEvent {
-                            id,
-                            event: SystemEvent::Changed {
-                                path: path.display().to_string(),
-                            },
+                    Ok(event) => {
+                        // The kernel dropped changes, so any of it can have.
+                        let dropped = event.need_rescan().then(|| all.clone());
+                        event.paths.into_iter().chain(dropped).for_each(|path| {
+                            tell(HostMessage::SystemEvent {
+                                id,
+                                event: SystemEvent::Changed {
+                                    path: path.display().to_string(),
+                                },
+                            })
                         })
-                    }),
+                    }
                     Err(err) => {
                         // Dropped on another thread: this is the watcher's own
                         // thread, which dropping joins.
@@ -2111,7 +2117,7 @@ impl System {
         )
         .map_err(io::Error::other)?;
         watcher
-            .watch(&self.home.join(path), RecursiveMode::NonRecursive)
+            .watch(&watched, RecursiveMode::NonRecursive)
             .map_err(|err| match err.kind {
                 notify::ErrorKind::PathNotFound => io::Error::from(io::ErrorKind::NotFound),
                 notify::ErrorKind::Io(err) => err,

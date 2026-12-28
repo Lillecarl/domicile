@@ -447,6 +447,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - Reading a scan's text takes seconds while your computer is busy, instead of minutes.
 - Scanner turns a page you laid upside down or sideways the right way up by itself when you scan a document or a receipt.
 - Settings names the lock's password check in plain words, instead of "PAM service".
+- The Wi-Fi and Bluetooth icons show at full strength when their service has failed, instead of faded.
 - Picking another printer in the Print dialog keeps the pages and copies you typed, instead of printing everything.
 - Printing 3 copies from an app prints 3, instead of 9.
 - Choosing a file in a short window, or on a small monitor beside a tall one, no longer hides Open and Cancel.

@@ -114,7 +114,7 @@ const Item = ({
       trigger={
         <button
           className={triggerStyles({
-            linked: link.kind !== LinkKind.None,
+            dimmed: online && link.kind === LinkKind.None,
             online,
           })}
           type="button"
@@ -142,10 +142,10 @@ const Item = ({
 const triggerStyles = cva({
   base: barButton.raw(),
   variants: {
-    linked: {
+    dimmed: {
+      false: {},
       // Dims the icon alone, so the hover background stays as strong.
-      false: { "& > svg": { opacity: "inactive" } },
-      true: {},
+      true: { "& > svg": { opacity: "inactive" } },
     },
     online: {
       false: { color: "warning" },

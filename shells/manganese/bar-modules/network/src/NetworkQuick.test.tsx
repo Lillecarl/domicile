@@ -1,7 +1,8 @@
 import { describe, expect, it } from "bun:test";
 import type { Option, Result } from "@cprussin/option-result";
-import { None, Ok, Some } from "@cprussin/option-result";
+import { Err, None, Ok, Some } from "@cprussin/option-result";
 import type { SystemError } from "@domicile-desktop/sdk/system";
+import { SystemErrorKind } from "@domicile-desktop/sdk/system";
 import type { NetworkInterface } from "@domicile-desktop/system-network/interfaces";
 import { InterfaceKind } from "@domicile-desktop/system-network/interfaces";
 import type { Network as Reading } from "@domicile-desktop/system-network/network";
@@ -10,6 +11,7 @@ import type { Wifi } from "@domicile-desktop/system-network/wifi";
 import { WifiBackend } from "@domicile-desktop/system-network/wifi";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { css } from "../styled-system/css";
 import { held } from "./held-watch.fixture";
 import { NetworkGlyph, NetworkTile } from "./NetworkQuick";
 
@@ -94,6 +96,20 @@ describe(NetworkGlyph, () => {
     network.report(online(Link.Wired("Wired connection 1")));
 
     expect(screen.getByRole("img", { name: "Wired" })).toBeVisible();
+  });
+
+  it("warns at full strength when the network service fails", () => {
+    const network = held<Result<Reading, SystemError>>();
+    const interfaces = held<Result<NetworkInterface[], SystemError>>();
+    const { container } = render(
+      <NetworkGlyph interfaces={interfaces.watch} network={network.watch} />,
+    );
+    interfaces.report(Ok([RADIO]));
+    network.report(Err({ kind: SystemErrorKind.Dbus, message: "gone" }));
+
+    const glyph = container.firstElementChild?.className;
+    expect(glyph).toContain(css({ color: "warning" }));
+    expect(glyph).not.toContain(css({ opacity: "inactive" }));
   });
 });
 

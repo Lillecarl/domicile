@@ -86,7 +86,10 @@ const Unavailable = ({
       trigger={
         <span
           aria-label={label}
-          className={statusStyles({ failed: failure !== undefined, on: false })}
+          className={statusStyles({
+            dimmed: failure === undefined,
+            failed: failure !== undefined,
+          })}
           role="img"
         >
           <Icon connected={false} on={false} />
@@ -108,7 +111,7 @@ const Status = ({ reading }: { reading: Reading }) => {
       trigger={
         <span
           aria-label={label}
-          className={statusStyles({ failed: false, on })}
+          className={statusStyles({ dimmed: !on, failed: false })}
           role="img"
         >
           <Icon connected={connected.length > 0} on={on} />
@@ -183,13 +186,13 @@ const statusStyles = cva({
     justifyContent: "center",
   },
   variants: {
+    dimmed: {
+      false: {},
+      true: { opacity: "inactive" },
+    },
     failed: {
       false: {},
       true: { color: "warning" },
-    },
-    on: {
-      false: { opacity: "inactive" },
-      true: {},
     },
   },
 });

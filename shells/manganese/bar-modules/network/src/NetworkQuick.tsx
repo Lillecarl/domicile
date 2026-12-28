@@ -43,7 +43,7 @@ export const NetworkGlyph = ({ interfaces, network }: GlyphProps) => {
     return (
       <span
         className={glyphStyles({
-          linked: link.kind !== LinkKind.None,
+          dimmed: online && link.kind === LinkKind.None,
           online,
         })}
       >
@@ -124,9 +124,9 @@ const cableDetailOf = ({ speed }: NetworkInterface): string =>
 const glyphStyles = cva({
   base: { display: "inline-flex", flexShrink: 0 },
   variants: {
-    linked: {
-      false: { opacity: "inactive" },
-      true: {},
+    dimmed: {
+      false: {},
+      true: { opacity: "inactive" },
     },
     online: {
       false: { color: "warning" },

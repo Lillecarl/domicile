@@ -100,11 +100,11 @@ describe("Bluetooth", () => {
         }),
       );
 
-      expect(
-        screen.getByRole("img", {
-          name: "Bluetooth unavailable: org.freedesktop.DBus.Error.ServiceUnknown",
-        }).className,
-      ).toContain(css({ color: "warning" }));
+      const { className } = screen.getByRole("img", {
+        name: "Bluetooth unavailable: org.freedesktop.DBus.Error.ServiceUnknown",
+      });
+      expect(className).toContain(css({ color: "warning" }));
+      expect(className).not.toContain(css({ opacity: "inactive" }));
     });
   });
 

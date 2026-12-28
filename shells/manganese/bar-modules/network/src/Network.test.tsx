@@ -121,8 +121,10 @@ describe("Network", () => {
         name: "Network unavailable: org.freedesktop.DBus.Error.ServiceUnknown",
       }),
     ).toBeVisible();
-    expect(screen.getByRole("button").className).toContain(
-      css({ color: "warning" }),
+    const { className } = screen.getByRole("button");
+    expect(className).toContain(css({ color: "warning" }));
+    expect(className).not.toContain(
+      css({ "& > svg": { opacity: "inactive" } }),
     );
   });
 

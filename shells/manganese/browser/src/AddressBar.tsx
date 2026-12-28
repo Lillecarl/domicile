@@ -66,6 +66,8 @@ type Props = {
   history: PageHistoryChoice | undefined;
   /** Keeps the zoom controls at 100%, while the zoom popup hangs from them. */
   holdZoom: boolean;
+  /** Whether the window is too small for a question. See `SitePermissions`. */
+  cramped?: boolean | undefined;
   /** Whether the user sees the window. See `SitePermissions`. */
   inSight?: boolean | undefined;
   /**
@@ -158,6 +160,7 @@ export const AddressBar = ({
   canGoForward,
   history,
   holdZoom,
+  cramped,
   inSight,
   isPrivate,
   loadProgress,
@@ -292,6 +295,7 @@ export const AddressBar = ({
             <ConnectionIndicator security={security} url={address} />
             <SitePermissions
               asker={permissionAsker}
+              cramped={cramped}
               devices={mediaDevices}
               inSight={inSight}
               onSet={onSetSitePermission}

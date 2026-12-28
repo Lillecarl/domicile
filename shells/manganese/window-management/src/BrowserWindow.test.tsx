@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test";
+import { afterEach, describe, expect, it } from "bun:test";
 import type { Domicile } from "@domicile-desktop/sdk/desktop/desktop";
 import type { DomicilePointedElement } from "@domicile-desktop/sdk/domicile-host";
 import { FakeDesktop } from "@domicile-desktop/sdk/fake-desktop";
@@ -36,6 +36,7 @@ import {
   WEBVIEW_ZOOM_CHANGE_EVENT,
   WEBVIEW_ZOOM_OUT_REQUEST_EVENT,
 } from "@domicile-desktop/sdk/webview-element";
+import { PopupBoundary } from "@domicile-desktop/sdk-component-library/PopupBoundary";
 import {
   fakeDesktop,
   installedApp,
@@ -46,6 +47,12 @@ import {
   onElement,
   patchElements,
 } from "@domicile-desktop/test-support/patch-elements";
+import {
+  drawAt,
+  drawPopups,
+  popupLeft,
+  undrawPopups,
+} from "@domicile-desktop/test-support/popup-layout";
 import {
   act,
   fireEvent,
@@ -5625,6 +5632,32 @@ describe("the keyboard as a page comes, fails or asks", () => {
       expect(answers).toStrictEqual([]);
       expect(allow()).toBeInTheDocument();
       expect(view(container)).toHaveFocus();
+    });
+  });
+
+  describe("a permission question over a window too small for it", () => {
+    afterEach(undrawPopups);
+
+    it("reaches past the window rather than hide its answers", async () => {
+      const tiny = { height: 168, width: 240, x: 0, y: 0 };
+      const { container } = render(
+        <PopupBoundary box={tiny}>{pageWindow({ frame: tiny })}</PopupBoundary>,
+      );
+      drawAt(screen.getByRole("button", { name: "Site permissions" }), {
+        height: 28,
+        width: 28,
+        x: 200,
+        y: 40,
+      });
+      drawPopups("dialog", { height: 180, width: 286 });
+
+      asksToNotify(view(container));
+
+      // At its button, not pulled back into the window.
+      await screen.findByRole("button", { name: "Allow" });
+      await waitFor(() => {
+        expect(popupLeft("dialog")).toBe(200);
+      });
     });
   });
 

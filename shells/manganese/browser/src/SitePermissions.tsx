@@ -28,6 +28,11 @@ type Props = {
   /** The name of the extension that asks {@link Props.request}, if one does. */
   asker?: string | undefined;
   /**
+   * Whether the window is too small to show a request's answers, such as a
+   * site's own little popup. The panel then reaches past it, as Chrome's does.
+   */
+  cramped?: boolean | undefined;
+  /**
    * The cameras and microphones, to pick the one a page that names none
    * gets. Nothing from an engine without them.
    */
@@ -73,6 +78,7 @@ type Props = {
  */
 export const SitePermissions = ({
   asker,
+  cramped = false,
   devices,
   inSight = true,
   onSet,
@@ -107,6 +113,7 @@ export const SitePermissions = ({
       // A page asks at any time, such as while the user types.
       quiet={!browsing}
       side="bottom"
+      spansWindows={cramped && request !== undefined}
       title={
         <span className={headingStyles}>
           <span className={hostStyles}>{hostOf(url)}</span>

@@ -1109,6 +1109,11 @@ export const BrowserWindow = ({
             address={address}
             canGoBack={canGoBack}
             canGoForward={canGoForward}
+            cramped={
+              frame !== undefined &&
+              (frame.height < QUESTION_ROOM.height ||
+                frame.width < QUESTION_ROOM.width)
+            }
             domicile={domicile}
             focusOwn={focusOwn}
             holdZoom={zoomShown}
@@ -1420,11 +1425,18 @@ const PermissionAskOverPage = ({
   );
 };
 
+/**
+ * The smallest window, in CSS pixels, whose frame holds the address bar's
+ * panel down to a question's answers.
+ */
+const QUESTION_ROOM = { height: 260, width: 300 };
+
 type PageAddressBarProps = Pick<
   ComponentProps<typeof AddressBar>,
   | "address"
   | "canGoBack"
   | "canGoForward"
+  | "cramped"
   | "holdZoom"
   | "inSight"
   | "isPrivate"

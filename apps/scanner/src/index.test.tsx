@@ -40,6 +40,8 @@ describe(main, () => {
       expect.objectContaining({
         argv: ["domicile-scanner"],
         call: "spawn",
+        // So Tesseract's threads don't wait on each other on a busy computer.
+        env: { OMP_THREAD_LIMIT: "1" },
         stdin: true,
       }),
     );

@@ -22,6 +22,12 @@ import { colorAt } from "./tone-picker";
 import "@domicile-desktop/sdk-component-library/fonts/inter.css";
 import "./global.css";
 
+/**
+ * One thread for Tesseract, which reads a page no faster with more, and takes
+ * minutes on a busy computer, as they wait on each other.
+ */
+const TESSERACT_THREADS = { OMP_THREAD_LIMIT: "1" };
+
 export const main: AppMain = async (root, domicile) => {
   const themes = mediaThemeSource();
   // The window draws nothing until this resolves, so it never flashes another
@@ -35,7 +41,10 @@ export const main: AppMain = async (root, domicile) => {
   document.head.append(link);
   const spawnService = () =>
     spawnedScannerService(() =>
-      domicile.processes.spawn(["domicile-scanner"], { stdin: true }),
+      domicile.processes.spawn(["domicile-scanner"], {
+        env: TESSERACT_THREADS,
+        stdin: true,
+      }),
     );
   // A process of its own, so pages are read while others are scanned.
   const maker = spawnService();

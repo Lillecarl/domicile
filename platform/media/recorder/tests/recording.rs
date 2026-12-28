@@ -10,12 +10,15 @@
 
 use std::cell::Cell;
 use std::path::Path;
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, LazyLock, Mutex};
 
 use domicile_recorder::pipeline::{description, Encoder, Microphone, Sources};
 use domicile_recorder::recording::Recording;
 use gstreamer as gst;
+use gstreamer::glib;
 use gstreamer::prelude::*;
+use gstreamer::subclass::prelude::*;
 use gstreamer_check as gst_check;
 
 /// The test sources' frame rate.
@@ -24,6 +27,49 @@ const FPS: u64 = 30;
 /// How many of the test sources' frames a still window shows each of its own
 /// for.
 const STILL: u64 = 15;
+
+/// Whether a [`Clocked`] was asked for its clock.
+static ASKED: AtomicBool = AtomicBool::new(false);
+
+glib::wrapper! {
+    /// An element that offers a clock, as `pipewiresrc` does.
+    struct Clocked(ObjectSubclass<ClockedClass>) @extends gst::Element, gst::Object;
+}
+
+/// [`Clocked`]'s own part.
+#[derive(Default)]
+struct ClockedClass;
+
+#[glib::object_subclass]
+impl ObjectSubclass for ClockedClass {
+    const NAME: &'static str = "Clocked";
+    type Type = Clocked;
+    type ParentType = gst::Element;
+}
+
+impl ObjectImpl for ClockedClass {
+    fn constructed(&self) {
+        self.parent_constructed();
+        self.obj()
+            .set_element_flags(gst::ElementFlags::PROVIDE_CLOCK);
+    }
+}
+
+impl GstObjectImpl for ClockedClass {}
+
+impl ElementImpl for ClockedClass {
+    fn metadata() -> Option<&'static gst::subclass::ElementMetadata> {
+        static METADATA: LazyLock<gst::subclass::ElementMetadata> = LazyLock::new(|| {
+            gst::subclass::ElementMetadata::new("Clocked", "Generic", "Offers a clock", "Tests")
+        });
+        Some(&METADATA)
+    }
+
+    fn provide_clock(&self) -> Option<gst::Clock> {
+        ASKED.store(true, Ordering::SeqCst);
+        Some(gst::SystemClock::obtain())
+    }
+}
 
 /// A test recording's sources, `frames` frames long, and how many of them
 /// wait on its clock. `microphone` is whether there is one on its own track.
@@ -504,6 +550,21 @@ fn a_microphone_on_its_own_track_is_a_second_sound_track() {
 
     assert_recorded(&file, paused_at + frame() * 10, 1);
     assert_sound(&sound_tracks_in(&file, 2), paused_at + frame() * 10);
+}
+
+/// A stream that never runs would stop the recording with its clock.
+#[test]
+fn a_recording_runs_on_no_elements_clock() {
+    gst::init().expect("GStreamer starts");
+    gst::Element::register(None, "clocked", gst::Rank::NONE, Clocked::static_type())
+        .expect("the element registers");
+
+    let recording =
+        Recording::start("videotestsrc is-live=true ! identity name=frames ! fakesink clocked")
+            .expect("the recording starts");
+
+    assert!(!ASKED.load(Ordering::SeqCst));
+    recording.stop().expect("the recording stops");
 }
 
 /// A source that never finishes starting, as a PipeWire stream no session

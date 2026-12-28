@@ -400,6 +400,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - A recording of a window you close ends with a finished file, also on Ubuntu 24.04.
 - Closing a browser window you're recording ends the recording, instead of recording its last picture until you press Stop.
 - A screenshot or a recording that can't be saved, such as on a full disk, says so, also when you start it from the launcher.
+- Recording the screen with a microphone starts on Ubuntu 24.04.
 - Unplugging the microphone or losing the headset while recording the screen no longer ends the recording. The rest records without it.
 - Casting to a Miracast TV starts on Debian, Ubuntu, Fedora, openSUSE and Arch, whose packages left out the file that starts it.
 - Sound on a Miracast TV no longer breaks up while the picture is still, and a change after a pause shows at once instead of up to a second later.

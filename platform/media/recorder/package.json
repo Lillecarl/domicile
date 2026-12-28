@@ -28,7 +28,7 @@
       },
       "gst::parse::launch(description).map_err(Failed::Pipeline)?": {
         "files": {
-          "src/recording.rs": 2
+          "src/recording.rs": 1
         },
         "why": "Runs the recording's pipeline, as pipeline.rs describes it: PipeWire sources, a VA-API or VP8 video encoder, Opus, muxed into a WebM file. Every change to the recorder's src is held for a signature, since an element a description names (souphttpsrc, udpsink) could reach the network."
       }

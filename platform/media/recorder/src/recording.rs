@@ -41,16 +41,16 @@ pub enum Failed {
 }
 
 impl Recording {
-    /// Runs the pipeline `description` until it plays, on the clock it
-    /// picks.
+    /// Runs the pipeline `description` until it plays, on the system's clock.
+    /// PipeWire's sources offer clocks of their own, which stop with a stream
+    /// that never runs, such as a microphone's.
     pub fn start(description: &str) -> Result<Recording, Failed> {
         gst::init().map_err(Failed::Init)?;
-        Recording::launched(gst::parse::launch(description).map_err(Failed::Pipeline)?)
+        Recording::start_on(description, &gst::SystemClock::obtain())
     }
 
     /// [`Recording::start`] on `clock`.
     pub fn start_on(description: &str, clock: &gst::Clock) -> Result<Recording, Failed> {
-        gst::init().map_err(Failed::Init)?;
         let pipeline = gst::parse::launch(description).map_err(Failed::Pipeline)?;
         pipeline
             .downcast_ref::<gst::Pipeline>()

@@ -579,10 +579,10 @@ screen-record`, the Screen Record launcher entry and the SDK's
   The recorder opens a capture stream on it (`Stream/Input/Audio`), not a
   link to the node, so WirePlumber treats it as any app's: a Bluetooth
   headset switches to its headset profile. The stream is mixed over live
-  silence and provides no clock, so a microphone that sends nothing leaves a
-  silent track. A stream no one links holds the pipeline's start, which then
-  fails after 10 seconds. It is mixed into the sound
-  (`audiomixer`, ahead of where pauses are left out), or encoded as a second
+  silence, and the recording runs on the system's clock, so a microphone that
+  sends nothing leaves a silent track. A stream no one links holds the
+  pipeline's start, which then fails after 10 seconds. It is mixed into the
+  sound (`audiomixer`, ahead of where pauses are left out), or encoded as a second
   Opus track. Manganese lists the sound panel's inputs and remembers the
   last pick in `localStorage`. A pause keeps the pipeline
   playing and leaves what is captured until the resume out of the file:

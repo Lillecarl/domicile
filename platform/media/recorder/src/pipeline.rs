@@ -36,11 +36,10 @@ impl Microphone {
     ///   silent track rather than one the muxer waits on for its format. A
     ///   stream nothing links, such as on a missing default microphone,
     ///   holds the start instead, which [`crate::recording`] times out.
-    /// - It provides no clock: one that never runs would stop the pipeline's.
     /// - It lingers, as [`LINGERS`] does, so an unplugged microphone falls
     ///   silent rather than ends the recording.
     pub fn pipewire(node: Option<&str>, own_track: bool) -> Microphone {
-        let stream = "pipewiresrc do-timestamp=true provide-clock=false \
+        let stream = "pipewiresrc do-timestamp=true \
                       stream-properties=\"props,node.linger=true,media.type=Audio,media.category=Capture\"";
         let stream = match node {
             Some(node) => format!("{stream} target-object={}", quoted(node)),
@@ -415,7 +414,7 @@ mod tests {
         let microphone = Microphone::pipewire(None, false);
 
         assert!(microphone.source.contains(
-            " pipewiresrc do-timestamp=true provide-clock=false \
+            " pipewiresrc do-timestamp=true \
              stream-properties=\"props,node.linger=true,media.type=Audio,media.category=Capture\" \
              ! queue ! "
         ));

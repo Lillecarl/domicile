@@ -43,6 +43,7 @@ const TITLES = {
 /** No workspace an agent works on. */
 const NO_AGENTS: readonly string[] = [];
 const NONE_SHARED: readonly string[] = [];
+const NONE_URGENT: readonly string[] = [];
 
 /**
  * The switcher with four workspaces and `current` on screen. Includes the
@@ -54,6 +55,7 @@ const switcher = ({
   focused = true,
   overviewOpen = false,
   shared = NONE_SHARED,
+  urgent = NONE_URGENT,
 } = {}) => {
   const { asked, measureChip } = fakeLayout();
   const props = {
@@ -64,6 +66,7 @@ const switcher = ({
     overviewOpen,
     shared,
     titles: TITLES,
+    urgent,
     workspaces: ["1", "2", "3", "10"],
   };
   const { rerender } = render(<Workspaces current={current} {...props} />);
@@ -187,6 +190,7 @@ describe("Workspaces", () => {
         overviewOpen: false,
         shared: [],
         titles: {},
+        urgent: [],
         workspaces: ["1", "2"],
       };
       const { rerender } = render(<Workspaces current="1" {...props} />);
@@ -323,6 +327,17 @@ describe("Workspaces", () => {
     );
     expect(chip.querySelector("[data-agent]")).not.toBeNull();
     expect(chip.querySelector("[data-shared]")).not.toBeNull();
+  });
+
+  it("dots each workspace with a window that wants attention, and says so", () => {
+    const { workspace } = switcher({ urgent: ["3"] });
+
+    expect(
+      workspace("3, a window wants your attention here").querySelector(
+        "[data-urgent]",
+      ),
+    ).not.toBeNull();
+    expect(workspace("1").querySelector("[data-urgent]")).toBeNull();
   });
 
   it("dots the workspace under the highlight too", () => {

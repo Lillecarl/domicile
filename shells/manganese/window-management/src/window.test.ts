@@ -101,6 +101,7 @@ describe("ShellWindow", () => {
         isApp: false,
         isHidden: false,
         isPrivate: true,
+        isUrgent: false,
         kind: WindowKind.Browser,
         popupWindow: undefined,
         profile: undefined,

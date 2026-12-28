@@ -263,6 +263,11 @@ type Props = {
   /** Ctrl+Shift+A: pick one of the open pages, as in Chrome's tab search. */
   onSearchPages: () => void;
   /**
+   * Whether the window wants the user's attention, with {@link Props.window}:
+   * as it mounts, then on each change.
+   */
+  onUrgent?: ((window: string, urgent: boolean) => void) | undefined;
+  /**
    * How many times `browser pick` has run, when this window was the last it
    * ran on. A new count turns the pick mode on or off.
    */
@@ -347,6 +352,7 @@ export const BrowserWindow = ({
   onPageFullscreen,
   onReach,
   onSearchPages,
+  onUrgent,
   pickAsk,
   popupWindow,
   rect,
@@ -767,6 +773,21 @@ export const BrowserWindow = ({
   const menuBar = useAppMenuBar(domicile, window);
   // What an Electron app asks of its window's looks and input.
   const looks = useAppWindowLooks(domicile, window);
+  // The page's dialog the user had the window's keyboard for. The page waits
+  // on any other, so the window wants attention, as a client's refused the
+  // keyboard does until it gets it.
+  const [attended, setAttended] = useState<typeof dialogRequest>(undefined);
+  if (holdsKeyboard && attended !== dialogRequest) {
+    setAttended(dialogRequest);
+  }
+  const urgent =
+    looks.urgent || (dialogRequest !== undefined && dialogRequest !== attended);
+  const tellUrgent = useEffectEvent((urgent: boolean) => {
+    onUrgent?.(window, urgent);
+  });
+  useEffect(() => {
+    tellUrgent(urgent);
+  }, [urgent]);
   const [openMenu, setOpenMenu] = useState<number | undefined>(undefined);
   const [menuBarShown, setMenuBarShown] = useState(false);
   // Whether Alt is down with nothing pressed with it, so letting it go is a
@@ -1073,8 +1094,7 @@ export const BrowserWindow = ({
       )}
       // Exposes the motion on the element for tests and debugging.
       data-motion={motion}
-      // An Electron app asks for the user's attention (`flashFrame`).
-      data-urgent={looks.urgent ? "" : undefined}
+      data-urgent={urgent ? "" : undefined}
       hidden={rect === undefined}
       // A leaving window is unreachable by keyboard.
       inert={leaving}
@@ -1793,9 +1813,8 @@ const viewStyles = css({
   minInlineSize: 0,
 });
 
-// An Electron app's window asking for the user's attention, as sway draws an
-// urgent window's border. An attribute selector, so it outranks the edge's
-// own color.
+// A window that wants the user's attention, as sway draws an urgent window's
+// border. An attribute selector, so it outranks the edge's own color.
 const urgentStyles = css({ "&[data-urgent]": { borderColor: "warning" } });
 
 // The title bar draws the top edge.

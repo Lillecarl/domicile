@@ -146,6 +146,7 @@ import {
 import type { Workspaces } from "@domicile-desktop/manganese-window-management/workspaces-context";
 import {
   useSharedWorkspaces,
+  useUrgentWorkspaces,
   WorkspacesContext,
 } from "@domicile-desktop/manganese-window-management/workspaces-context";
 import { previewFile } from "@domicile-desktop/sdk/file-preview";
@@ -1057,6 +1058,7 @@ export const Desktop = ({
     workspacesAgentsAreOn({ workspaces: windows.workspaces }, seats),
   );
   const sharedWorkspaces = useSharedWorkspaces(domicile, windows);
+  const urgentWorkspaces = useUrgentWorkspaces(windows);
   // Kept while no window comes, goes or is retitled, though `windows` changes
   // with every focus and move.
   const workspaceTitles = useShared(titlesByWorkspace(windows));
@@ -1076,12 +1078,14 @@ export const Desktop = ({
       toggleOverview: () => {
         act(WindowAction.OverviewToggled());
       },
+      urgent: urgentWorkspaces,
     }),
     [
       act,
       agentWorkspaces,
       current,
       sharedWorkspaces,
+      urgentWorkspaces,
       windows.focused,
       windows.homes,
       windows.mode,
@@ -1780,5 +1784,8 @@ const stageActionsOf = (
   },
   onTabDrop: (target: NodeRef, edge: Direction, url: string) => {
     act(WindowAction.TabDropped(target, edge, url));
+  },
+  onUrgent: (window: string, urgent: boolean) => {
+    act(WindowAction.BrowserUrgent(window, urgent));
   },
 });

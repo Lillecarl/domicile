@@ -266,6 +266,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - Allow on a site's question allows it. While you were typing in the page, the press closed the question instead, and the site was refused.
 - A site's question waits while you look at another tab, workspace or the launcher, and is there when you come back. The site was refused before, and blocked after three times. Escape in the address bar no longer answers it either.
 - A page's alert is no longer hidden behind the site's question. The question comes back once you close the alert.
+- A site's alert in a tab or workspace you aren't looking at marks its tab with a bell and its workspace's number with an amber dot, until you open it. The page used to stop with nothing to show why.
 - A site's question shows its buttons in a very small window.
 - A page's alert shows whole in a very small window, and so do its other dialogs, such as a sign-in.
 - The first paste with a site's own Paste button works once you allow it, instead of failing until you press the button again.

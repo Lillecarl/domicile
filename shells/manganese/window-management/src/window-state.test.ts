@@ -407,6 +407,20 @@ describe("the browser windows the engine lists", () => {
     expect(state.windows[0]).toMatchObject({ icon: undefined });
   });
 
+  it("marks one that wants attention, through later lists, until it stops", () => {
+    const urgent = reduce(
+      desktop(),
+      WindowAction.BrowserWindowsListed([listed("1", "https://docs.rs/")]),
+      WindowAction.BrowserUrgent("1", true),
+      WindowAction.BrowserWindowsListed([listed("1", "https://docs.rs/std")]),
+    );
+    expect(urgent.windows[0]).toMatchObject({ isUrgent: true });
+
+    expect(
+      reduce(urgent, WindowAction.BrowserUrgent("1", false)).windows[0],
+    ).toMatchObject({ isUrgent: false });
+  });
+
   it("describes a window with its page's description, through later lists", () => {
     const state = reduce(
       desktop(),

@@ -75,6 +75,7 @@ import type { NodeRef } from "./tree/path";
 import { focusedWindowIn } from "./tree/tiling";
 import type { Unseen } from "./unseen";
 import { pageUnseen } from "./unseen";
+import { urgentWindows } from "./urgent-windows";
 import { keyOf, useFocusGlows } from "./useFocusGlows";
 import { useLentWindow } from "./useLentWindow";
 import { useCaptured, useDiscarded } from "./useListedBrowserWindows";
@@ -183,6 +184,8 @@ type Props = {
   onPageFullscreen: (id: string, fullscreen: boolean) => void;
   /** Ctrl+Shift+A in a browser window. See `BrowserWindow`. */
   onSearchPages: () => void;
+  /** A browser window started or stopped wanting attention. */
+  onUrgent: (window: string, urgent: boolean) => void;
   /** A page's text, link or image dropped on a tab strip. See `useTabDrop`. */
   onTabDrop: (target: NodeRef, edge: Direction, url: string) => void;
   /** A float resized to `box`, in the page's pixels, on the screen `on`. */
@@ -279,6 +282,7 @@ export const Stage = memo(
     onNewTabRun,
     onPageFullscreen,
     onSearchPages,
+    onUrgent,
     onResize,
     onTabDrop,
     onSelect,
@@ -419,6 +423,7 @@ export const Stage = memo(
     useUnfocusedDesk(domicile, activeId, focusedId);
     const { reached } = lending;
     const shared = useSharedWindows(domicile);
+    const urgent = useMemo(() => urgentWindows(windows), [windows]);
     const stopAgent = (seatId: string) => {
       domicile.portals.stopCapturing(sessionOfSeat(seatId));
     };
@@ -642,6 +647,7 @@ export const Stage = memo(
                     onPlayedOut={onPlayedOut}
                     onSearchPages={onSearchPages}
                     onSelect={selected}
+                    onUrgent={onUrgent}
                     pickAsk={
                       pickAsk?.id === window.id ? pickAsk.count : undefined
                     }
@@ -761,6 +767,7 @@ export const Stage = memo(
                       icon={windowIconOf(window, clientIcons)}
                       isPrivate={isPrivateWindow(window)}
                       isShared={shared.has(window.id)}
+                      isUrgent={urgent.has(window.id)}
                       key={window.id}
                       motion={motion}
                       onAim={setAim}
@@ -983,6 +990,7 @@ export const Stage = memo(
                       icon={windowIconOf(tabbed, clientIcons)}
                       isPrivate={isPrivateWindow(tabbed)}
                       isShared={tab.windows.some((id) => shared.has(id))}
+                      isUrgent={tab.windows.some((id) => urgent.has(id))}
                       key={tabKeyOf(tab)}
                       motion={motion}
                       on={screenNamed(desk, screen)}
@@ -1185,6 +1193,8 @@ type WindowContentsProps = {
     | undefined;
   onPageFullscreen: (id: string, fullscreen: boolean) => void;
   onSearchPages: () => void;
+  /** A browser window started or stopped wanting attention. */
+  onUrgent: (window: string, urgent: boolean) => void;
   onPlayedOut: WindowMotions["onPlayedOut"];
   onSelect: (id: string) => void;
   /** See `BrowserWindow`. */
@@ -1238,6 +1248,7 @@ const WindowContents = memo(
     onModifierPress,
     onPageFullscreen,
     onSearchPages,
+    onUrgent,
     onPlayedOut,
     onSelect,
     pickAsk,
@@ -1372,6 +1383,7 @@ const WindowContents = memo(
               onPageFullscreen={pageFilled}
               onReach={reached}
               onSearchPages={onSearchPages}
+              onUrgent={onUrgent}
               pickAsk={pickAsk}
               popupWindow={window.popupWindow}
               rect={contents?.rect}
@@ -1404,6 +1416,8 @@ type WindowBarProps = {
   isPrivate: boolean;
   /** Whether the window is shared. See `TitleBar`. */
   isShared: boolean;
+  /** Whether the window wants the user's attention. See `TitleBar`. */
+  isUrgent: boolean;
   focused: boolean;
   fullscreen: boolean;
   icon: string | undefined;
@@ -1448,6 +1462,7 @@ const WindowBar = memo(
     focused,
     isPrivate,
     isShared,
+    isUrgent,
     fullscreen,
     icon,
     motion,
@@ -1559,6 +1574,7 @@ const WindowBar = memo(
             icon={icon}
             isPrivate={isPrivate}
             isShared={isShared}
+            isUrgent={isUrgent}
             mark={mark}
             motion={barMotion(motion)}
             onAim={onAim}
@@ -1593,6 +1609,8 @@ type ContainerTabProps = {
   isPrivate: boolean;
   /** Whether a window in the group is shared. See `TitleBar`. */
   isShared: boolean;
+  /** Whether a window in the group wants attention. See `TitleBar`. */
+  isUrgent: boolean;
   dragging: boolean;
   floating: boolean;
   focused: boolean;
@@ -1634,6 +1652,7 @@ const ContainerTab = memo(
     dragging,
     isPrivate,
     isShared,
+    isUrgent,
     floating,
     focused,
     fullscreen,
@@ -1714,6 +1733,7 @@ const ContainerTab = memo(
           icon={icon}
           isPrivate={isPrivate}
           isShared={isShared}
+          isUrgent={isUrgent}
           motion={motion}
           node={node}
           onAim={onAim}

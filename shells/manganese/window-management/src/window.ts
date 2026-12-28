@@ -153,6 +153,11 @@ export const ShellWindow = {
     isApp,
     isHidden,
     isPrivate,
+    /**
+     * Whether it wants the user's attention, which its tab and workspace say.
+     * The window reports it; see `BrowserUrgent` in `window-state.ts`.
+     */
+    isUrgent: false,
     kind: WindowKind.Browser as const,
     popupWindow,
     profile,

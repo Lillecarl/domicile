@@ -23,6 +23,7 @@ export const WorkspaceSwitcher = () => {
     shared,
     titles,
     toggleOverview,
+    urgent,
   } = useWorkspaces();
   const workspaces = useMemo(
     () => workspacesOn({ homes }, screen),
@@ -39,6 +40,7 @@ export const WorkspaceSwitcher = () => {
         overviewOpen={overviewOpen}
         shared={shared}
         titles={titles}
+        urgent={urgent}
         workspaces={workspaces}
       />
     </div>

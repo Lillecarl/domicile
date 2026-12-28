@@ -24,6 +24,7 @@ const switcher = (toggleOverview: () => void) =>
             "2": [],
           },
           toggleOverview,
+          urgent: [],
         }}
       >
         <WorkspaceSwitcher />

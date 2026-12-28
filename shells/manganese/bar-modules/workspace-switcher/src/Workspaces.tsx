@@ -42,6 +42,8 @@ type Props = {
   shared: readonly string[];
   /** The titles of each workspace's windows, by name, for its card. */
   titles: Readonly<Partial<Record<string, readonly ListedTitle[]>>>;
+  /** The workspaces with a window that wants attention, which get a dot. */
+  urgent: readonly string[];
   /** This screen's workspaces, in order. */
   workspaces: readonly string[];
 };
@@ -56,7 +58,7 @@ type Props = {
  *
  * A workspace an agent is working on, seen or not, gets a dot in the agents'
  * violet at its corner; one with a window shared, as on a call, a red dot
- * beside it.
+ * beside it; one with a window that wants the user's attention, an amber dot.
  *
  * Resting the pointer on a chip opens its card: the workspace's name and its
  * windows' titles ({@link WorkspaceCard}). Cards stay closed while the
@@ -79,6 +81,7 @@ export const Workspaces = ({
   overviewOpen,
   shared,
   titles,
+  urgent,
   workspaces,
 }: Props) => {
   const chips = useRef(new Map<string, HTMLButtonElement>());
@@ -119,6 +122,9 @@ export const Workspaces = ({
                     ? ["an agent is working here"]
                     : []),
                   ...(shared.includes(name) ? ["a window is shared here"] : []),
+                  ...(urgent.includes(name)
+                    ? ["a window wants your attention here"]
+                    : []),
                 ].join(", ")}
                 className={cx(
                   chipStyles,
@@ -145,6 +151,7 @@ export const Workspaces = ({
                 <Dots
                   agent={agents.includes(name)}
                   shared={shared.includes(name)}
+                  urgent={urgent.includes(name)}
                 />
               </button>
             }
@@ -170,6 +177,7 @@ export const Workspaces = ({
               <Dots
                 agent={agents.includes(name)}
                 shared={shared.includes(name)}
+                urgent={urgent.includes(name)}
               />
             </span>
           ))}
@@ -214,9 +222,21 @@ const WorkspaceCard = ({
   );
 };
 
-/** The dots on a workspace with a window shared or an agent working. */
-const Dots = ({ agent, shared }: { agent: boolean; shared: boolean }) => (
+/**
+ * The dots on a workspace with a window that wants attention, a window shared
+ * or an agent working.
+ */
+const Dots = ({
+  agent,
+  shared,
+  urgent,
+}: {
+  agent: boolean;
+  shared: boolean;
+  urgent: boolean;
+}) => (
   <span aria-hidden="true" className={dotsStyles}>
+    {urgent && <span className={dotStyles({ of: "urgent" })} data-urgent="" />}
     {shared && <span className={dotStyles({ of: "shared" })} data-shared="" />}
     {agent && <span className={dotStyles({ of: "agent" })} data-agent="" />}
   </span>
@@ -322,6 +342,7 @@ const dotStyles = cva({
     of: {
       agent: { backgroundColor: "agent" },
       shared: { backgroundColor: "danger" },
+      urgent: { backgroundColor: "warning" },
     },
   },
 });

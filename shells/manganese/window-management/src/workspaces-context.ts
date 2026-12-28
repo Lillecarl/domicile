@@ -6,6 +6,7 @@ import { useProvided } from "@domicile-desktop/sdk-react/use-provided";
 import { createContext } from "react";
 import { useShared } from "./screens/useShared";
 import { useSharedWindows, workspacesShared } from "./shared-windows";
+import { workspacesUrgent } from "./urgent-windows";
 import type { ListedTitle, WindowState } from "./window-state";
 
 export type Workspaces = {
@@ -32,6 +33,8 @@ export type Workspaces = {
   titles: Readonly<Partial<Record<string, readonly ListedTitle[]>>>;
   /** Open or close the overview. */
   toggleOverview: () => void;
+  /** The workspaces with a window that wants attention, by name. */
+  urgent: readonly string[];
 };
 
 /**
@@ -43,6 +46,15 @@ export const useSharedWorkspaces = (
   state: Pick<WindowState, "workspaces">,
 ): readonly string[] =>
   useShared(workspacesShared(state, useSharedWindows(domicile)));
+
+/**
+ * The names of the workspaces in `state` with a window that wants the user's
+ * attention. Kept while they are the same ones, as
+ * {@link useSharedWorkspaces}'s are.
+ */
+export const useUrgentWorkspaces = (
+  state: Pick<WindowState, "windows" | "workspaces">,
+): readonly string[] => useShared(workspacesUrgent(state));
 
 export const WorkspacesContext = createContext<Workspaces | undefined>(
   undefined,

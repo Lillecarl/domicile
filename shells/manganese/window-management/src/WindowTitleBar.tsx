@@ -30,6 +30,8 @@ type Props = {
   isPrivate?: boolean | undefined;
   /** Whether the window is shared. See {@link TitleBar}. */
   isShared?: boolean | undefined;
+  /** Whether the window wants attention. See {@link TitleBar}. */
+  isUrgent?: boolean | undefined;
   /** Whether this window is being dragged. See {@link TitleBar}. */
   dragging: boolean;
   /** The window's float, or `undefined` while it is tiled. */
@@ -101,6 +103,7 @@ export const WindowTitleBar = ({
   frame,
   isPrivate,
   isShared,
+  isUrgent,
   fullscreen,
   icon,
   mark,
@@ -170,6 +173,7 @@ export const WindowTitleBar = ({
       icon={icon}
       isPrivate={isPrivate}
       isShared={isShared}
+      isUrgent={isUrgent}
       mark={mark}
       motion={motion}
       onClose={onClose}

@@ -19,6 +19,7 @@ const inMode = (mode: string) =>
         shared: [],
         titles: {},
         toggleOverview: () => undefined,
+        urgent: [],
       }}
     >
       <Mode />

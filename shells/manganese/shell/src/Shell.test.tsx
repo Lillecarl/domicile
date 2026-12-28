@@ -58,6 +58,7 @@ import { SystemErrorKind, UnlockRefusal } from "@domicile-desktop/sdk/system";
 import {
   WEBVIEW_CONTEXT_MENU_EVENT,
   WEBVIEW_DESCRIPTION_CHANGE_EVENT,
+  WEBVIEW_DIALOG_EVENT,
   WEBVIEW_FAVICON_CHANGE_EVENT,
   WEBVIEW_GUEST_FOCUS_EVENT,
   WEBVIEW_GUEST_KEYDOWN_EVENT,
@@ -1859,6 +1860,64 @@ describe("Shell", () => {
       domicile.engineShares("1");
 
       expect(screen.getByRole("img", { name: "Shared" })).toBeInTheDocument();
+    });
+  });
+
+  describe("a site's message in a window out of sight", () => {
+    /** Browser window `id`'s page calls `alert()`. */
+    const alerts = (container: HTMLElement, id: string): void => {
+      const page = container.querySelector(`webview[window="${id}"]`);
+      if (page === null) {
+        throw new Error(`test: no page in window ${id}`);
+      }
+      fireEvent(
+        page,
+        Object.assign(new Event(WEBVIEW_DIALOG_EVENT, { cancelable: true }), {
+          accept: () => undefined,
+          defaultValue: "",
+          dialogType: "alert",
+          dismiss: () => undefined,
+          message: "Time's up",
+          origin: "https://example.com",
+        }),
+      );
+    };
+
+    it("marks its tab until the user opens it, and takes no focus", async () => {
+      const { container } = await renderShell();
+      domicile.engineOpens("https://example.com");
+      domicile.engineOpens("https://example.org");
+      motionsPlayOut(container);
+
+      alerts(container, "1");
+
+      const mark = screen.getByRole("img", { name: "Wants your attention" });
+      const tab = mark.closest("[data-window]");
+      expect(tab).toHaveAttribute("data-window", "browser:1");
+      expect(tab).not.toHaveAttribute("aria-current");
+
+      fireEvent.pointerDown(tab as Element);
+      expect(
+        screen.queryByRole("img", { name: "Wants your attention" }),
+      ).toBeNull();
+    });
+
+    it("marks its workspace until the user goes there", async () => {
+      const { container } = await renderShell();
+      domicile.engineOpens("https://example.com");
+      motionsPlayOut(container);
+      press("parenright");
+
+      alerts(container, "1");
+      const marked = screen.getByRole("button", {
+        name: "1, a window wants your attention here",
+      });
+      expect(marked).not.toHaveAttribute("aria-current");
+
+      await userEvent.click(marked);
+      expect(
+        screen.queryByRole("button", { name: /wants your attention/ }),
+      ).toBeNull();
     });
   });
 

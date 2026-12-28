@@ -140,7 +140,8 @@ export const Shell = runManganese({
 - On a switch the fill slides to the new workspace with a small bounce, and
   each number turns black as the fill passes under it.
 - Dots in a number's corner mark what is on the workspace, seen or not: violet
-  while an agent works there, red while a window there is shared.
+  while an agent works there, red while a window there is shared, amber while
+  a window there wants your attention.
 - Resting the pointer on a number opens the workspace's card, a bar tooltip
   (`Tooltip`, `tone="overPhoto"`), as a tab's card opens over its tab:
   - `Workspace 3`, then the title of each of its windows on one line each,

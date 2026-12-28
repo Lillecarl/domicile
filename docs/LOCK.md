@@ -82,14 +82,16 @@ library sends; the libraries' tests and the allowlist's both check it.
 | `system-bluetooth` | BlueZ `GetManagedObjects` on `/`: adapters' power, connected devices and their batteries; a match on every BlueZ signal |
 | `system-media` | On the session bus: `ListNames` and a match on `NameOwnerChanged`, to find MPRIS players; a player's `GetAll` of `org.mpris.MediaPlayer2` and `.Player`; its `PlayPause`, `Next` and `Previous`; a match on `/org/mpris/MediaPlayer2` from any sender |
 | A phone shell's PIN pad | feedbackd `TriggerFeedback("org.domicile.Lock", "button-pressed", {}, -1)` on the session bus: one key's tap |
+| A phone shell's cable buzz | feedbackd `TriggerFeedback("org.domicile.Phone", "power-plug" or "power-unplug", {}, -1)` on the session bus: one buzz when a cable goes in or out |
 | A phone shell's call card | ModemManager `GetManagedObjects` on `/org/freedesktop/ModemManager1`; a modem's `Voice.ListCalls`; a call's `GetAll` of `org.freedesktop.ModemManager1.Call`, its `Accept` and `Hangup`; a match on every ModemManager signal |
 
 - System bus calls go to one named service each. Session bus calls go to the
   bus itself, to a name under `org.mpris.MediaPlayer2.`, a well-formed bus
-  name of at most 255 bytes, or to feedbackd for the one key tap above.
+  name of at most 255 bytes, or to feedbackd for the key tap and the cable
+  buzz above.
 - Left out of feedbackd: every other event, other app names, hints, a
   repeating event (timeout 0) and `EndFeedback`. A locked phone may buzz
-  once per call, which a hand on the PIN pad does anyway.
+  once per call, which a hand on the PIN pad or at the port does anyway.
 - `system-battery`, `system-backlight` and `system-bluetooth` also match
   `NameOwnerChanged` on the system bus, to see their service stop and start.
   A locked shell so hears which programs join that bus, though not what they

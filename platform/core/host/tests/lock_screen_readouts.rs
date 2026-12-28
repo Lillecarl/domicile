@@ -1064,6 +1064,32 @@ mod key_tap {
     }
 
     #[test]
+    fn a_cable_plug_buzz_is_a_readout() {
+        for event in ["power-plug", "power-unplug"] {
+            let body = format!(r#"["org.domicile.Phone","{event}",{{}},-1]"#);
+            let request = tap(Bus::Session, "TriggerFeedback", SIGNATURE, &body);
+            assert_eq!(reach(&request), Reach::Readout, "{event}");
+        }
+    }
+
+    #[test]
+    fn the_phone_shell_buzzes_for_nothing_else() {
+        let misses = [
+            ("a ring", "phone-incoming-call", "{}", "-1"),
+            ("repeated until ended", "power-plug", "{}", "0"),
+            ("hints", "power-unplug", r#"{"profile":{"t":"s","v":"full"}}"#, "-1"),
+        ];
+        for (why, event, hints, timeout) in misses {
+            let body = format!(r#"["org.domicile.Phone","{event}",{hints},{timeout}]"#);
+            let request = tap(Bus::Session, "TriggerFeedback", SIGNATURE, &body);
+            assert_eq!(reach(&request), Reach::Acts, "{why}");
+        }
+        let as_the_lock = r#"["org.domicile.Lock","power-plug",{},-1]"#;
+        let request = tap(Bus::Session, "TriggerFeedback", SIGNATURE, as_the_lock);
+        assert_eq!(reach(&request), Reach::Acts, "as the lock");
+    }
+
+    #[test]
     fn every_other_feedback_acts() {
         let misses = [
             ("a ring", r#"["org.domicile.Lock","phone-incoming-call",{},-1]"#),

@@ -6,7 +6,8 @@
 //! [`READOUTS`] lists each call that `@domicile-desktop/system-battery`,
 //! `system-backlight`, `system-audio`, `system-bluetooth` and `system-media`
 //! make, the ModemManager calls a phone shell's call card makes, its reads of
-//! plugd's battery estimate, and its PIN pad's key taps, field by field. Anything else is
+//! plugd's battery estimate, its PIN pad's key taps and its buzz when a cable is
+//! plugged in or out, field by field. Anything else is
 //! refused while locked. See `docs/LOCK.md`.
 //!
 //! `platform/core/protocol/wire/lock-screen-readouts.jsonl` records the
@@ -101,7 +102,7 @@ const C_LOCALE: &[(&str, &str)] = &[("LC_ALL", "C")];
 /// Every call a locked desktop runs. A system bus call names its service, and
 /// a spawn runs from `PATH`, so a page names no service or program of its own.
 /// On the session bus, a call reaches only the bus itself, an MPRIS player, or
-/// feedbackd for a PIN pad key's tap.
+/// feedbackd for a PIN pad key's tap or a cable's buzz.
 const READOUTS: &[Readout] = &[
     // The battery's charge. Reads UPower's combined device; changes nothing.
     Readout::Call {
@@ -381,6 +382,22 @@ const READOUTS: &[Readout] = &[
         body: &[
             Word::Is("org.domicile.Lock"),
             Word::Is("button-pressed"),
+            Word::NoEntries,
+            Word::Int(-1),
+        ],
+    },
+    // A cable plugged in or out: one short buzz, as the phone shell's app, at
+    // the event's own length. A hand at the port, like one on the PIN pad.
+    Readout::Call {
+        bus: Bus::Session,
+        destination: Word::Is(FEEDBACK),
+        path: At::Is(FEEDBACK_PATH),
+        interface: FEEDBACK,
+        member: "TriggerFeedback",
+        signature: "ssa{sv}i",
+        body: &[
+            Word::Is("org.domicile.Phone"),
+            Word::OneOf(&["power-plug", "power-unplug"]),
             Word::NoEntries,
             Word::Int(-1),
         ],

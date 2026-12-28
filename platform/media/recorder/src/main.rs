@@ -53,9 +53,13 @@ fn main() -> ExitCode {
     println!("{}", started(&encoder));
     let commands = commands();
     loop {
-        if let Some(why) = recording.failure() {
-            eprintln!("domicile-recorder: the recording failed: {why}");
-            return ExitCode::FAILURE;
+        match recording.over() {
+            Some(Err(why)) => {
+                eprintln!("domicile-recorder: the recording failed: {why}");
+                return ExitCode::FAILURE;
+            }
+            Some(Ok(())) => break,
+            None => {}
         }
         match commands.recv_timeout(POLL) {
             Ok(Command::Pause) => recording.pause(),

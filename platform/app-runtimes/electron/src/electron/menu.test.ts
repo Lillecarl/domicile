@@ -252,6 +252,26 @@ describe("a click", () => {
     expect(checked()).toEqual([false, true, false, true]);
   });
 
+  it("groups the radios between two separators, whatever else is among them", () => {
+    const { click, Menu, model } = setUp();
+    const menu = Menu.buildFromTemplate([
+      { label: "Off", type: "radio" },
+      { type: "separator" },
+      { label: "Small", type: "radio" },
+      { enabled: false, label: "Needs a restart" },
+      { checked: true, label: "Large", type: "radio" },
+      { label: "Huge", type: "radio" },
+      { type: "separator" },
+      { label: "On", type: "radio" },
+    ]);
+    const checked = () =>
+      menu.items.filter((item) => item.checked).map(({ label }) => label);
+
+    expect(checked()).toEqual(["Off", "Large", "On"]);
+    click(menu, model(menu)[2]?.id ?? 0);
+    expect(checked()).toEqual(["Off", "Small", "On"]);
+  });
+
   it("toggles a checkbox and picks one radio of its group, before the click", () => {
     const { click, Menu, model } = setUp();
     const seen: boolean[] = [];

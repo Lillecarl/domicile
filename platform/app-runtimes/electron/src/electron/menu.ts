@@ -659,18 +659,17 @@ export const createMenu = <Window>(dependencies: MenuDependencies<Window>) => {
     return undefined;
   };
 
-  /** The radios in `item`'s group: the run of radios around it. */
+  /** The radios in `item`'s group: those between the separators around it. */
   const radioGroup = (menu: Menu<Window>, item: MenuItem<Window>) => {
     const at = menu.items.indexOf(item);
-    let start = at;
-    let end = at;
-    while (menu.items[start - 1]?.type === "radio") {
-      start -= 1;
-    }
-    while (menu.items[end + 1]?.type === "radio") {
-      end += 1;
-    }
-    return menu.items.slice(start, end + 1);
+    const isSeparator = ({ type }: MenuItem<Window>) => type === "separator";
+    const before = menu.items.slice(0, at);
+    const after = menu.items.slice(at);
+    const end = after.findIndex(isSeparator);
+    return [
+      ...before.slice(before.findLastIndex(isSeparator) + 1),
+      ...after.slice(0, end === -1 ? undefined : end),
+    ].filter(({ type }) => type === "radio");
   };
 
   /**

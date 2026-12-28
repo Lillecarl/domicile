@@ -2367,7 +2367,7 @@ const reduceAction = (
       return selectWorkspace(state, action.name);
     }
     case WindowActionKind.WorkspacesSwapped: {
-      const after = swapped(state, action.from, action.to);
+      const after = floatsOnScreens(swapped(state, action.from, action.to));
       return {
         ...after,
         // Following the windows, unless they left nothing to follow: an

@@ -342,6 +342,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - Pressing the number of the workspace you're on goes back to the last one you were on, also when that's on another monitor and you left it with the pointer. [Windows and workspaces](WINDOWS.md#workspaces)
 - `focus` stays among the windows you can see: within a fullscreen group, and with a lone window on each screen.
 - A floating window comes back in view when you move to a smaller screen, and stays floating after its app was fullscreen.
+- A floating window stays in view when you swap its workspace onto a smaller monitor in the overview, instead of ending up past its edge.
 - The pointer no longer jumps as you drag onto a video or preview inside a native app's window.
 - Drag a window by its app's own title bar with a finger.
 - A video that leaves fullscreen in a fullscreen tab group leaves the group fullscreen.

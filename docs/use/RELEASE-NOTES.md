@@ -372,6 +372,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - After a graphics crash, a window that had opened a menu no longer shows late.
 - An app that starts fullscreen, such as `foot --fullscreen`, opens fullscreen instead of as an ordinary window.
 - A tiled app that changes its own window size, such as a Slack huddle, no longer stays stretched after you switch to another window and back.
+- Right-click a web page's tab to reload, duplicate or close it, close the other tabs or the ones to its right, or reopen the last one you closed. A right click no longer switches to the tab. [Windows](WINDOWS.md#title-bars-and-tabs)
 - Press Escape while dragging a tab or tiled window to put it back. A tab drag the system cancels goes back too, and tab groups stay solid while merging.
 - Resizing a floating window past its smallest size, on a monitor scaled to 125% for example, no longer slides it along.
 - On a touchscreen, a finger drags windows, tabs, borders and floating videos all the way, and a second finger no longer takes the drag over.

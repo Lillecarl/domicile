@@ -26,7 +26,13 @@ import { reopened } from "./reopen";
 import type { PlacedScreen } from "./screens/screen-toward";
 import { tellUser } from "./tell-user";
 import { useHeldTabs } from "./useHeldTabs";
-import { appIdOf, appWindowId, browserIdOf } from "./window";
+import {
+  appIdOf,
+  appWindowId,
+  BLANK_PAGE,
+  browserIdOf,
+  browserWindowId,
+} from "./window";
 import { windowChanges } from "./window-changes";
 import { describedAction, describedChange } from "./window-log";
 import { hearWindowRequests } from "./window-requests";
@@ -162,14 +168,11 @@ export const useWindows = (
         // window.
         openAsActive(domicile, drawn.current, action.url);
       }
+      if (action.kind === WindowActionKind.TabDuplicated) {
+        openAgain(domicile, action.id);
+      }
       if (action.kind === WindowActionKind.BrowserOpened) {
-        if (action.profile !== undefined) {
-          domicile.browser.open(action.src, { profile: action.profile });
-        } else if (action.isPrivate) {
-          domicile.browser.openPrivate(action.src);
-        } else {
-          domicile.browser.open(action.src);
-        }
+        openPage(domicile, action.src, action);
       }
       // A background app's window hides instead; the reducer hides it.
       if (action.kind === WindowActionKind.WindowClosed) {
@@ -337,10 +340,48 @@ const openAsActive = (
   state: WindowState,
   url: string,
 ): void => {
-  if (activeIsPrivate(state)) {
+  openPage(domicile, url, { isPrivate: activeIsPrivate(state) });
+};
+
+/**
+ * Opens `url` in a new window: in `profile`, else a private one when
+ * `isPrivate`, else in the profile its site opens in. A `partition` other than
+ * `""` is storage of its own in `profile`.
+ */
+const openPage = (
+  domicile: Domicile,
+  url: string,
+  {
+    isPrivate,
+    partition = "",
+    profile,
+  }: {
+    isPrivate: boolean;
+    partition?: string;
+    profile?: string | undefined;
+  },
+): void => {
+  if (profile !== undefined) {
+    domicile.browser.open(url, {
+      profile,
+      ...(partition === "" ? {} : { partition }),
+    });
+  } else if (isPrivate) {
     domicile.browser.openPrivate(url);
   } else {
     domicile.browser.open(url);
+  }
+};
+
+/** Opens browser window `id`'s page in a new window with the same storage. */
+const openAgain = (domicile: Domicile, id: string): void => {
+  const page = domicile.browser.windows?.find(
+    (listed) => browserWindowId(listed.id) === id,
+  );
+  if (page?.profile === undefined) {
+    throw new Error(`desktop: ${id} has no page in a profile to duplicate`);
+  } else {
+    openPage(domicile, page.url === "" ? BLANK_PAGE : page.url, page);
   }
 };
 

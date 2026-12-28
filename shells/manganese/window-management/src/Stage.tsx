@@ -2,6 +2,7 @@ import { useProfileMark } from "@domicile-desktop/manganese-browser/useBrowserPr
 import type { Domicile } from "@domicile-desktop/sdk/desktop/desktop";
 import type { Seat } from "@domicile-desktop/sdk/desktop/seats";
 import { PreviewedWindow } from "@domicile-desktop/sdk/previewed-window";
+import { PopupBoundary } from "@domicile-desktop/sdk-component-library/PopupBoundary";
 import { TooltipGroup } from "@domicile-desktop/sdk-component-library/Tooltip";
 import type { ReactNode } from "react";
 import {
@@ -15,7 +16,8 @@ import {
 import { AgentSeats } from "./AgentSeats";
 import { AppWindow } from "./AppWindow";
 import { BrowserWindow } from "./BrowserWindow";
-import type { Direction, Stretch } from "./direction";
+import type { Stretch } from "./direction";
+import { Direction } from "./direction";
 import { FocusGlow } from "./FocusGlow";
 import { FloatBorder } from "./floating/FloatBorder";
 import { FloatGrab } from "./floating/FloatGrab";
@@ -46,6 +48,7 @@ import { contentsOf, popupDepthOf, TILED, wellDepthOf } from "./placement";
 import type { Spot } from "./pointer-warp";
 import type { Popup, WindowPopup } from "./popup";
 import { popupsOf } from "./popup";
+import type { ClosedKind } from "./recently-closed";
 import type { Rect } from "./rect";
 import type { Restack } from "./restacking";
 import { SelectionTint } from "./SelectionTint";
@@ -58,6 +61,7 @@ import type { Point } from "./settle";
 import { stopSharing, useSharedWindows } from "./shared-windows";
 import { SlidingScreen } from "./sliding-screen";
 import { TabEdge } from "./TabEdge";
+import { TabMenu } from "./TabMenu";
 import { TabStrip } from "./TabStrip";
 import type { Aim, DropTargets, TabTarget, Target } from "./tiled/aim";
 import { bordersOf } from "./tiled/borders";
@@ -70,7 +74,7 @@ import type { Travel } from "./travel";
 import { traveled } from "./travel";
 import type { HeldTabs, StripPlace } from "./tree/frames";
 import { heldOnClose, heldOnGroupClose, tabKeyOf } from "./tree/frames";
-import { windowsIn } from "./tree/node";
+import { Layout, windowsIn } from "./tree/node";
 import type { NodeRef } from "./tree/path";
 import { focusedWindowIn } from "./tree/tiling";
 import type { Unseen } from "./unseen";
@@ -90,7 +94,7 @@ import { WindowTitleBar } from "./WindowTitleBar";
 import type { ShellWindow } from "./window";
 import { browserIdOf, WindowKind, windowIconOf } from "./window";
 import type { WindowMotion } from "./window-motion";
-import { barMotion } from "./window-motion";
+import { barMotion, isLeaving } from "./window-motion";
 import type { PickAsk } from "./window-state";
 import {
   clippedTo,
@@ -186,6 +190,14 @@ type Props = {
   onSearchPages: () => void;
   /** A browser window started or stopped wanting attention. */
   onUrgent: (window: string, urgent: boolean) => void;
+  /** Brings back the window closed last, from a tab's menu. */
+  onReopen: () => void;
+  /** Opens browser window `id`'s page again in a tab on the `edge` of its own. */
+  onTabDuplicate: (id: string, edge: Direction) => void;
+  /** Reloads browser window `id`'s page, from its tab's menu. */
+  onTabReload: (id: string) => void;
+  /** Closes each window in `ids`, from a tab's menu. */
+  onTabsClose: (ids: readonly string[]) => void;
   /** A page's text, link or image dropped on a tab strip. See `useTabDrop`. */
   onTabDrop: (target: NodeRef, edge: Direction, url: string) => void;
   /** A float resized to `box`, in the page's pixels, on the screen `on`. */
@@ -206,6 +218,10 @@ type Props = {
   overview: OverviewSight | undefined;
   /** See `WindowState.pickAsk`. */
   pickAsk: PickAsk | undefined;
+  /** See `WindowState.reloadAsk`. */
+  reloadAsk: PickAsk | undefined;
+  /** Which kind of window `onReopen` brings back, or `undefined` for none. */
+  reopens: ClosedKind | undefined;
   /** Client popups, drawn over their parent windows. */
   popups: readonly Popup[];
   /**
@@ -284,12 +300,18 @@ export const Stage = memo(
     onSearchPages,
     onUrgent,
     onResize,
+    onReopen,
     onTabDrop,
+    onTabDuplicate,
+    onTabReload,
+    onTabsClose,
     onSelect,
     onStretch,
     overview,
     pickAsk,
     popups,
+    reloadAsk,
+    reopens,
     replayed,
     scratchpad,
     screenBoxes,
@@ -360,6 +382,17 @@ export const Stage = memo(
       active === undefined ? "resting" : barMotion(active.motion);
     // Drawn over every window, not by the dragged one: see `DropIndicator`.
     const [aim, setAim] = useState<Aim | undefined>(undefined);
+    // The browser window whose tab's menu is open, and where.
+    const [tabMenu, setTabMenu] = useState<TabMenuAt | undefined>(undefined);
+    const openTabMenu = useCallback((id: string, at: Point) => {
+      setTabMenu({ at, id });
+    }, []);
+    const menuTab = working
+      ? motions.drawn.find(
+          ({ motion, window }) =>
+            window.id === tabMenu?.id && !isLeaving(motion),
+        )
+      : undefined;
     const tabDrop = useTabDrop({ onAim: setAim, onTabDrop, targets });
     // A border drag or a tiled resize grab resizes in place, so unlike a move
     // it does not fade the window. See `stageStyles`.
@@ -657,6 +690,9 @@ export const Stage = memo(
                         ? (popupsByApp.get(window.appId) ?? NO_POPUPS)
                         : NO_POPUPS
                     }
+                    reloadAsk={
+                      reloadAsk?.id === window.id ? reloadAsk.count : undefined
+                    }
                     // Every window, since a tiled edge resizes the windows on
                     // both sides of it. A window whose box stays put is unaffected.
                     resizing={stretching}
@@ -778,6 +814,7 @@ export const Stage = memo(
                       onFullscreen={onFullscreen}
                       onGrab={grabbed}
                       onHover={onHover}
+                      onMenu={openTabMenu}
                       onMove={onMove}
                       onPlayedOut={onPlayedOut}
                       onPress={onBarPress}
@@ -1074,6 +1111,36 @@ export const Stage = memo(
                 windows={holdable}
               />
               {working && aim !== undefined && <DropIndicator aim={aim} />}
+              {/* Outside every window, so a press on it is no press on its tab. */}
+              {tabMenu !== undefined && menuTab !== undefined && (
+                <PopupBoundary
+                  box={screenNamed(desk, menuTab.screen)?.geometry.screen}
+                >
+                  <TabMenu
+                    at={tabMenu.at}
+                    onClose={onTabsClose}
+                    onDismiss={() => {
+                      setTabMenu(undefined);
+                    }}
+                    onDuplicate={() => {
+                      onTabDuplicate(
+                        tabMenu.id,
+                        menuTab.placement?.tabbed === Layout.Stacking
+                          ? Direction.Down
+                          : Direction.Right,
+                      );
+                    }}
+                    onReload={() => {
+                      onTabReload(tabMenu.id);
+                    }}
+                    onReopen={onReopen}
+                    reopens={reopens}
+                    strip={menuTab.placement?.strip}
+                    tabbed={menuTab.placement?.tabbed}
+                    window={menuTab.window}
+                  />
+                </PopupBoundary>
+              )}
               {movingId !== undefined && pulled && <GrabbingSheet />}
             </SettleHandoffs>
           </ScreenBoxesContext>
@@ -1082,6 +1149,9 @@ export const Stage = memo(
     );
   },
 );
+
+/** A right click on browser window `id`'s tab. */
+type TabMenuAt = { at: Point; id: string };
 
 /**
  * The stage's lookups, built once per change to the screens rather than
@@ -1199,6 +1269,8 @@ type WindowContentsProps = {
   onSelect: (id: string) => void;
   /** See `BrowserWindow`. */
   pickAsk: number | undefined;
+  /** See `BrowserWindow`. */
+  reloadAsk: number | undefined;
   placement: Placement | undefined;
   /** Its client's popups. See `AppWindow`. */
   popups: readonly WindowPopup[];
@@ -1254,6 +1326,7 @@ const WindowContents = memo(
     pickAsk,
     placement,
     popups,
+    reloadAsk,
     resizing,
     restack,
     revealedFrom,
@@ -1387,6 +1460,7 @@ const WindowContents = memo(
               pickAsk={pickAsk}
               popupWindow={window.popupWindow}
               rect={contents?.rect}
+              reloadAsk={reloadAsk}
               resizing={unheld}
               restack={restack}
               tab={placement?.bar}
@@ -1430,6 +1504,8 @@ type WindowBarProps = {
   onFullscreen: (id: string) => void;
   onGrab: (id: string) => void;
   onHover: (id: string, at: Spot) => void;
+  /** Opens a browser window's tab's menu at a point. */
+  onMenu: (id: string, at: Point) => void;
   onMove: (id: string, x: number, y: number) => void;
   onPlayedOut: WindowMotions["onPlayedOut"];
   onPress: (id: string) => void;
@@ -1474,6 +1550,7 @@ const WindowBar = memo(
     onFullscreen,
     onGrab,
     onHover,
+    onMenu,
     onMove,
     onPlayedOut,
     onPress,
@@ -1530,6 +1607,12 @@ const WindowBar = memo(
     const grabbed = useCallback(() => {
       onGrab(id);
     }, [id, onGrab]);
+    const menuOpened = useCallback(
+      (at: Point) => {
+        onMenu(id, at);
+      },
+      [id, onMenu],
+    );
     const moved = useCallback(
       (x: number, y: number) => {
         onMove(id, x, y);
@@ -1584,6 +1667,7 @@ const WindowBar = memo(
             onFloat={floated}
             onFullscreen={filled}
             onGrab={grabbed}
+            onMenu={window.kind === WindowKind.Browser ? menuOpened : undefined}
             onMotionEnded={ended}
             onMove={moved}
             onPull={onPull}

@@ -194,6 +194,17 @@ export const browserIdOf = (id: string): string | undefined =>
   id.startsWith(BROWSER_PREFIX) ? id.slice(BROWSER_PREFIX.length) : undefined;
 
 /**
+ * Whether `window`'s page can open again in a tab beside it. Not a client's
+ * window, an app window, an extension's popup window, or an Electron app's
+ * page, which is in no profile.
+ */
+export const duplicates = (window: ShellWindow): boolean =>
+  window.kind === WindowKind.Browser &&
+  !window.isApp &&
+  window.popupWindow === undefined &&
+  window.profile !== undefined;
+
+/**
  * A window's title: the host of the URL it shows, or the whole URL when it has
  * no host (such as `about:blank` or `data:` URLs a page navigates to).
  */

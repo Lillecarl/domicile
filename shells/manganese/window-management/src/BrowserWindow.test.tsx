@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, setSystemTime } from "bun:test";
+import { afterEach, describe, expect, it, mock, setSystemTime } from "bun:test";
 import type { Domicile } from "@domicile-desktop/sdk/desktop/desktop";
 import type { DomicilePointedElement } from "@domicile-desktop/sdk/domicile-host";
 import { FakeDesktop } from "@domicile-desktop/sdk/fake-desktop";
@@ -6151,6 +6151,48 @@ describe("BrowserWindow's pick mode", () => {
     expect(card()).not.toBeNull();
     rerender(pickWindow({ pickAsk: 6 }));
     expect(card()).toBeNull();
+  });
+});
+
+describe("a tab's menu reloading its page", () => {
+  const drawn = (reloadAsk: number | undefined) => (
+    <BrowserWindow
+      behindPanel={false}
+      clickThrough={false}
+      covered={false}
+      depth={1}
+      domicile={silentDomicile}
+      dragging={false}
+      focused={false}
+      frame={FRAME}
+      fullscreen={false}
+      motion="resting"
+      onDescription={noDescription}
+      onFocusRequest={() => undefined}
+      onIcon={noIcon}
+      onMotionEnded={nothingEnded}
+      onPageFullscreen={noFullscreen}
+      onReach={() => undefined}
+      onSearchPages={() => undefined}
+      rect={ON_SCREEN}
+      reloadAsk={reloadAsk}
+      resizing={false}
+      window="1"
+    />
+  );
+
+  it("reloads once for each time it is chosen", () => {
+    const { container, rerender } = render(drawn(3));
+    const reload = mock(() => undefined);
+    view(container).reload = reload;
+    // One chosen before the window drew is not run again, nor is another's.
+    rerender(drawn(undefined));
+    expect(reload).not.toHaveBeenCalled();
+    rerender(drawn(4));
+    rerender(drawn(4));
+    expect(reload).toHaveBeenCalledTimes(1);
+    rerender(drawn(5));
+    expect(reload).toHaveBeenCalledTimes(2);
   });
 });
 

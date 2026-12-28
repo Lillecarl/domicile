@@ -41,6 +41,9 @@ Every window has a title bar with its icon, name, and buttons to float,
 fullscreen and close it. In a tabbed group the title bars are the tabs.
 
 - Middle-click a title bar or tab to close it.
+- Right-click a web page's tab to reload or duplicate it, to close it, the
+  other tabs or the tabs to its right, or to reopen the tab you closed last.
+  The tab you were on stays open.
 - The **+** after a group's last tab opens the launcher, and what you open
   joins the group.
 - Drag a tab along its strip to reorder it, or off the strip to pull it out.

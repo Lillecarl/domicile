@@ -1206,6 +1206,8 @@ export const Desktop = ({
             overview={sight}
             pickAsk={windows.pickAsk}
             popups={windows.popups}
+            reloadAsk={windows.reloadAsk}
+            reopens={windows.closed[0]?.kind}
             replayed={windows.replayed}
             scratchpad={windows.scratchpad}
             screenBoxes={screenBoxes}
@@ -1761,6 +1763,9 @@ const stageActionsOf = (
   onPageFullscreen: (id: string, fullscreen: boolean) => {
     act(WindowAction.PageFullscreened(id, fullscreen));
   },
+  onReopen: () => {
+    act(WindowAction.WindowReopened());
+  },
   // Converted to the float's screen's pixels.
   onResize: (id: string, box: Rect, on: Geometry) => {
     act(
@@ -1784,6 +1789,17 @@ const stageActionsOf = (
   },
   onTabDrop: (target: NodeRef, edge: Direction, url: string) => {
     act(WindowAction.TabDropped(target, edge, url));
+  },
+  onTabDuplicate: (id: string, edge: Direction) => {
+    act(WindowAction.TabDuplicated(id, edge));
+  },
+  onTabReload: (id: string) => {
+    act(WindowAction.TabReloaded(id));
+  },
+  onTabsClose: (ids: readonly string[]) => {
+    for (const id of ids) {
+      act(WindowAction.WindowClosed(id, undefined));
+    }
   },
   onUrgent: (window: string, urgent: boolean) => {
     act(WindowAction.BrowserUrgent(window, urgent));

@@ -5,6 +5,7 @@ import type { FloatDrag } from "./floating/useFloatDrag";
 import { useFloatDrag } from "./floating/useFloatDrag";
 import type { Rect } from "./rect";
 import type { Restack } from "./restacking";
+import type { Point } from "./settle";
 import type { TabPreview } from "./TitleBar";
 import { TitleBar } from "./TitleBar";
 import type { Aim, DropTargets } from "./tiled/aim";
@@ -56,6 +57,8 @@ type Props = {
   onDropOn: (aim: Aim) => void;
   onFloat: () => void;
   onFullscreen: () => void;
+  /** Opens the tab's menu. See {@link TitleBar}. */
+  onMenu?: ((at: Point) => void) | undefined;
   onMotionEnded: () => void;
   onGrab: () => void;
   onMove: (x: number, y: number) => void;
@@ -115,6 +118,7 @@ export const WindowTitleBar = ({
   onFloat,
   onFullscreen,
   onGrab,
+  onMenu,
   onMotionEnded,
   onMove,
   onPull,
@@ -179,6 +183,7 @@ export const WindowTitleBar = ({
       onClose={onClose}
       onFloat={onFloat}
       onFullscreen={onFullscreen}
+      onMenu={onMenu}
       onMiddleClick={onClose}
       onMotionEnded={onMotionEnded}
       preview={preview}

@@ -215,6 +215,35 @@ describe("WindowTitleBar", () => {
     });
   });
 
+  it("opens the tab's menu on a right click, with no press of the tab", () => {
+    const onMenu = mock(nothing);
+    const onPress = mock(nothing);
+    const { container } = renderOnDesk(
+      <div
+        onPointerDown={() => {
+          onPress();
+        }}
+      >
+        <WindowTitleBar {...tabProps} onMenu={onMenu} />
+      </div>,
+    );
+    const press = { button: SECONDARY_BUTTON, clientX: 40, clientY: 12 };
+    fireEvent.pointerDown(bar(container), { ...press, pointerId: 1 });
+    const opened = fireEvent.contextMenu(bar(container), press);
+    expect(onPress).not.toHaveBeenCalled();
+    expect(onMenu.mock.calls as unknown[]).toEqual([[{ x: 40, y: 12 }]]);
+    expect(opened).toBe(false);
+  });
+
+  it("leaves a right press with Meta held to the window's resize", () => {
+    const onMenu = mock(nothing);
+    const { container } = renderOnDesk(
+      <WindowTitleBar {...tabProps} onMenu={onMenu} />,
+    );
+    fireEvent.contextMenu(bar(container), { metaKey: true });
+    expect(onMenu).not.toHaveBeenCalled();
+  });
+
   describe("a drag of a floating window's tab", () => {
     /** A float at (100, 100) holding `windows` as tabs. */
     const floatOf = (...windows: readonly string[]) => ({

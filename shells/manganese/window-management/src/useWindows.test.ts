@@ -725,6 +725,39 @@ describe("a command", () => {
     expect(host.opened).toEqual(["https://dropped.example/"]);
   });
 
+  it("duplicates a tab in its own profile and storage", () => {
+    const { host, result } = desktop([LEFT, RIGHT]);
+    host.lists([
+      fakeBrowserWindow("1", "https://example.com/", {
+        partition: "persist:own",
+        profile: "work",
+      }),
+      fakeBrowserWindow("2", "https://example.org/", { profile: "default" }),
+    ]);
+
+    act(() => {
+      result.current.act(
+        WindowAction.TabDuplicated(browserWindowId("1"), Direction.Right),
+      );
+    });
+    act(() => {
+      result.current.act(
+        WindowAction.TabDuplicated(browserWindowId("2"), Direction.Right),
+      );
+    });
+
+    expect(host.fake.calls.filter(([name]) => name === "browser.open")).toEqual(
+      [
+        [
+          "browser.open",
+          "https://example.com/",
+          { partition: "persist:own", profile: "work" },
+        ],
+        ["browser.open", "https://example.org/", { profile: "default" }],
+      ],
+    );
+  });
+
   it("opens a link dragged from a private window privately", () => {
     const { host, result } = desktop([LEFT, RIGHT]);
     host.announces("kitty");

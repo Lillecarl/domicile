@@ -274,6 +274,11 @@ type Props = {
    */
   pickAsk?: number | undefined;
   /**
+   * How many times a tab's menu has reloaded a page, when this window's was
+   * the last. A new count reloads the page.
+   */
+  reloadAsk?: number | undefined;
+  /**
    * The `chrome.windows` id for an extension popup window, or `undefined` for
    * a normal browser window. Popup windows have no address bar, as in Chrome.
    */
@@ -357,6 +362,7 @@ export const BrowserWindow = ({
   pickAsk,
   popupWindow,
   rect,
+  reloadAsk,
   resizing,
   restack,
   settler,
@@ -771,6 +777,17 @@ export const BrowserWindow = ({
     },
     [addressBox, findBox, focusOwn, forgetRefusal, onSearchPages, view, zoomBy],
   );
+
+  // A count from before the window drew has run.
+  const ranReload = useRef(reloadAsk);
+  useEffect(() => {
+    if (reloadAsk !== ranReload.current) {
+      ranReload.current = reloadAsk;
+      if (reloadAsk !== undefined) {
+        run(BrowserCommand.Reload);
+      }
+    }
+  }, [reloadAsk, run]);
 
   // An Electron app's menu bar, the menu open on it, and whether Alt showed a
   // bar that hides until Alt (`autoHideMenuBar`).

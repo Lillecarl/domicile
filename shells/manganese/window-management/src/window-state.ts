@@ -281,6 +281,11 @@ export type WindowState = {
    */
   pickAsk: PickAsk | undefined;
   /**
+   * The browser window a tab's menu last reloaded, with a count so each time
+   * is told from the one before. The window reloads its page.
+   */
+  reloadAsk: PickAsk | undefined;
+  /**
    * How many commands keys have run, and focus requests granted.
    *
    * `usePointerWarp` moves the pointer after each one. A counter lets each
@@ -314,7 +319,7 @@ export type WindowState = {
   workspaces: readonly Workspace[];
 };
 
-/** See {@link WindowState.pickAsk}. */
+/** See {@link WindowState.pickAsk} and {@link WindowState.reloadAsk}. */
 export type PickAsk = { count: number; id: string };
 
 /** The initial state: no windows open. */
@@ -341,6 +346,7 @@ export const NO_WINDOWS: WindowState = {
   pressed: 0,
   previous: undefined,
   recent: [],
+  reloadAsk: undefined,
   reopening: [],
   replayed: false,
   scratchpad: [],
@@ -638,6 +644,8 @@ export enum WindowActionKind {
   ShortcutsInhibitorSwitched,
   SplitToggled,
   TabDropped,
+  TabDuplicated,
+  TabReloaded,
   TabStripLeft,
   TabSubgrouped,
   TerminalOpened,
@@ -1341,6 +1349,22 @@ export const WindowAction = {
     kind: WindowActionKind.TabDropped as const,
     target,
     url,
+  }),
+
+  /**
+   * Opens browser window `id`'s page again in a tab after its own: on its
+   * `edge`, which is below it in a stack.
+   */
+  TabDuplicated: (id: string, edge: Direction) => ({
+    edge,
+    id,
+    kind: WindowActionKind.TabDuplicated as const,
+  }),
+
+  /** Reloads browser window `id`'s page, on a hidden tab too. */
+  TabReloaded: (id: string) => ({
+    id,
+    kind: WindowActionKind.TabReloaded as const,
   }),
 
   /**
@@ -2074,6 +2098,18 @@ const reduceAction = (
         ...state,
         launcherOpen: false,
         newTabAt: { edge: action.edge, target: action.target },
+      };
+    }
+    case WindowActionKind.TabDuplicated: {
+      return {
+        ...state,
+        newTabAt: { edge: action.edge, target: { id: action.id, up: 0 } },
+      };
+    }
+    case WindowActionKind.TabReloaded: {
+      return {
+        ...state,
+        reloadAsk: { count: (state.reloadAsk?.count ?? 0) + 1, id: action.id },
       };
     }
     case WindowActionKind.NewTabRun: {

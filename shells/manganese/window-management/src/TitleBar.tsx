@@ -19,6 +19,7 @@ import { endsOwnAnimation } from "./own-animation";
 import { CROSSING, raised } from "./placement";
 import type { Rect } from "./rect";
 import type { Restack } from "./restacking";
+import type { Point } from "./settle";
 import { SlidingScreen } from "./sliding-screen";
 import { tabButtonStyles } from "./tab-button-styles";
 import { TabContext } from "./tab-context";
@@ -49,6 +50,9 @@ import {
 
 /** The middle button, as `MouseEvent.button` numbers it. */
 const MIDDLE_BUTTON = 1;
+
+/** The secondary button, as `MouseEvent.button` numbers it. */
+const SECONDARY_BUTTON = 2;
 
 /** How a tab's group mark draws each layout. */
 const GROUP_LAYOUTS: Record<Layout, GroupLayout> = {
@@ -152,6 +156,8 @@ type Props = {
   /** Called when `motion` finishes. */
   onMotionEnded: () => void;
   onContextMenu?: ((event: { preventDefault: () => void }) => void) | undefined;
+  /** Opens the tab's menu at a right click, or `undefined` for a tab with none. */
+  onMenu?: ((at: Point) => void) | undefined;
   /** A middle click, which closes the window as a browser closes a tab. */
   onMiddleClick?: (() => void) | undefined;
   /** A press on the bar, which starts a drag or selects a tab's window. */
@@ -218,6 +224,7 @@ export const TitleBar = ({
   onContextMenu,
   onFloat,
   onFullscreen,
+  onMenu,
   onMiddleClick,
   onMotionEnded,
   onPointerDown,
@@ -319,11 +326,24 @@ export const TitleBar = ({
           onMiddleClick?.();
         }
       }}
-      onContextMenu={onContextMenu}
+      onContextMenu={(event) => {
+        onContextMenu?.(event);
+        if (onMenu !== undefined && !event.metaKey) {
+          event.preventDefault();
+          onMenu({ x: event.clientX, y: event.clientY });
+        }
+      }}
       // A middle press closes the window, so it does not reach `WindowFrame`:
-      // selecting a hidden tab would show it for an instant first.
+      // selecting a hidden tab would show it for an instant first. A press
+      // that opens the menu leaves the shown tab too, as in Chrome. With Meta
+      // held it resizes the window instead.
       onPointerDown={(event) => {
-        if (event.button === MIDDLE_BUTTON) {
+        if (
+          event.button === MIDDLE_BUTTON ||
+          (event.button === SECONDARY_BUTTON &&
+            onMenu !== undefined &&
+            !event.metaKey)
+        ) {
           event.stopPropagation();
         } else {
           onPointerDown?.(event);

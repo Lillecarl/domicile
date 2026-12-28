@@ -893,11 +893,12 @@ describe("the tabs an extension moves between windows", () => {
   /** Each tab group on `workspace`, as the windows in it. */
   const groupsOn = ({ tiling }: Workspace) => {
     const { root } = tiling;
-    return root === undefined
-      ? []
-      : root.kind === NodeKind.Container && !showsOneChild(root.layout)
-        ? root.children.map(windowsIn)
-        : [windowsIn(root)];
+    if (root === undefined) {
+      return [];
+    }
+    return root.kind === NodeKind.Container && !showsOneChild(root.layout)
+      ? root.children.map(windowsIn)
+      : [windowsIn(root)];
   };
 
   const three = WindowAction.BrowserWindowsListed([
@@ -3684,6 +3685,44 @@ describe("a page's text, link or image dropped on a tab strip", () => {
     );
 
     expect(state.launcherOpen).toBe(false);
+  });
+});
+
+describe("a tab's menu", () => {
+  const pages = reduce(
+    NO_WINDOWS,
+    WindowAction.BrowserWindowsListed([
+      listed("1", "https://a.example/"),
+      listed("2", "https://b.example/"),
+    ]),
+  );
+
+  it("opens a duplicate beside its tab, wherever the focus is", () => {
+    const state = reduce(
+      pages,
+      WindowAction.WindowSelected(BROWSER("2")),
+      WindowAction.TabDuplicated(BROWSER("1"), Direction.Right),
+      WindowAction.BrowserWindowsListed([
+        listed("1", "https://a.example/"),
+        listed("2", "https://b.example/"),
+        listed("3", "https://a.example/"),
+      ]),
+    );
+
+    expect(windowsOf(workspaceHere(state).tiling)).toEqual([
+      BROWSER("1"),
+      BROWSER("3"),
+      BROWSER("2"),
+    ]);
+  });
+
+  it("reloads its own page, anew each time, and leaves the focus", () => {
+    const once = reduce(pages, WindowAction.TabReloaded(BROWSER("1")));
+    const twice = reduce(once, WindowAction.TabReloaded(BROWSER("1")));
+
+    expect(once.reloadAsk?.id).toBe(BROWSER("1"));
+    expect(twice.reloadAsk?.count).not.toBe(once.reloadAsk?.count);
+    expect(activeIdOf(twice)).toBe(activeIdOf(pages));
   });
 });
 

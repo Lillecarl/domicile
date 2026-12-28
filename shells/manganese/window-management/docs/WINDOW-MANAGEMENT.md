@@ -369,6 +369,11 @@ such as a Slack huddle.
   - A browser window's: its page's icon.
 - A middle click on a bar or tab closes its window. On a tab holding a group,
   it closes every window in the group.
+- A right click on a browser window's bar or tab opens its menu
+  (`TabMenu.tsx`), and neither selects nor drags it. **Duplicate** opens the
+  page's address in the same profile and storage, without its history.
+  **Close other tabs** and **Close tabs to the right** act on every window in
+  the strip, native apps and nested groups included.
 - The bar is inside the window's box, so a window's size includes its bar.
 - The contents reach 1px up under the bar (`SURFACE_TUCK`), so no sliver of
   the desktop shows between them at fractional scales.

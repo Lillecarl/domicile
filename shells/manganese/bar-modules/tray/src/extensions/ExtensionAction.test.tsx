@@ -5,6 +5,7 @@ import type {
   Extension,
   ExtensionPopup,
 } from "@domicile-desktop/sdk/extension";
+import { FakeDesktop } from "@domicile-desktop/sdk/fake-desktop";
 import {
   WEBVIEW_CLOSE_EVENT,
   WEBVIEW_CONTENT_SIZE_CHANGE_EVENT,
@@ -162,6 +163,55 @@ const menuDomicile = (ran: number[], menu: unknown = COUNTER_MENU): Domicile =>
       },
     },
   }) as unknown as Domicile;
+
+/**
+ * Starts every view as the engine's starts: nothing loading, no size. On the
+ * prototype, because the view reads them as it mounts.
+ */
+const startUnloaded = () => {
+  unpatches.push(
+    patchElements("contentHeight", () => ({ value: 0 })),
+    patchElements("contentWidth", () => ({ value: 0 })),
+    patchElements("loading", () => ({ value: false })),
+  );
+};
+
+/** Tells `view`'s popup its page has loaded and sized itself. */
+const finishLoading = (view: HTMLWebViewElement) => {
+  Object.defineProperties(view, {
+    contentHeight: { configurable: true, value: 170 },
+    contentWidth: { configurable: true, value: 230 },
+    loading: { configurable: true, value: false },
+  });
+  fireEvent(view, new Event(WEBVIEW_LOADING_CHANGE_EVENT));
+};
+
+/** Blocker's popup, still loading, with focus on its panel. */
+const renderLoading = async (
+  domicile: Domicile = new FakeDesktop().domicile,
+  onOpen: (popup: ExtensionPopup | undefined) => void = () => undefined,
+) => {
+  startUnloaded();
+  render(
+    <>
+      <input aria-label="Elsewhere" />
+      <ExtensionAction
+        domicile={domicile}
+        extension={blocker}
+        onActivate={() => undefined}
+        onOpen={onOpen}
+        opened={OPEN}
+      />
+    </>,
+  );
+  const view = await popupView();
+  // The test DOM knows no `<webview>`, which the engine makes focusable.
+  view.tabIndex = 0;
+  await waitFor(() => {
+    expect(screen.getByRole("dialog")).toHaveFocus();
+  });
+  return view;
+};
 
 describe("ExtensionAction", () => {
   describe("its menu", () => {
@@ -396,13 +446,7 @@ describe("ExtensionAction", () => {
       });
     });
     it("shows the popup only once its page has loaded and sized itself, as Chrome does", async () => {
-      // A fresh view, as the engine's starts: nothing loading, no size. On the
-      // prototype, because the view reads them as it mounts.
-      unpatches.push(
-        patchElements("contentHeight", () => ({ value: 0 })),
-        patchElements("contentWidth", () => ({ value: 0 })),
-        patchElements("loading", () => ({ value: false })),
-      );
+      startUnloaded();
       render(
         <ExtensionAction
           domicile={NO_DOMICILE}
@@ -443,6 +487,78 @@ describe("ExtensionAction", () => {
       await waitFor(() => {
         expect(withheld()).toBe(false);
       });
+    });
+  });
+
+  describe("the keyboard", () => {
+    it("goes to the popup's page once it shows, as in Chrome", async () => {
+      const view = await renderLoading();
+
+      finishLoading(view);
+
+      await waitFor(() => {
+        expect(view).toHaveFocus();
+      });
+    });
+
+    it("stays with what took it while the popup loaded", async () => {
+      const view = await renderLoading();
+      const elsewhere = screen.getByRole("textbox", {
+        hidden: true,
+        name: "Elsewhere",
+      });
+      elsewhere.focus();
+
+      finishLoading(view);
+
+      expect(elsewhere).toHaveFocus();
+    });
+
+    it("closes the popup on Escape, which its page would keep", async () => {
+      const fake = new FakeDesktop();
+      const asked: (ExtensionPopup | undefined)[] = [];
+      const view = await renderLoading(fake.domicile, (popup) => {
+        asked.push(popup);
+      });
+      finishLoading(view);
+      await waitFor(() => {
+        expect(view).toHaveFocus();
+      });
+
+      fake.press("Escape");
+
+      expect(asked).toStrictEqual([undefined]);
+    });
+
+    it("gives Escape back as focus goes to something over the page, which the engine says no blur for", async () => {
+      const fake = new FakeDesktop();
+      const view = await renderLoading(fake.domicile);
+      finishLoading(view);
+      await waitFor(() => {
+        expect(view).toHaveFocus();
+      });
+
+      fireEvent.focusIn(screen.getByRole("dialog"));
+
+      expect(fake.calls).toContainEqual(["keyboard.ungrab", "Escape"]);
+    });
+
+    it("gives Escape back as the page loses the keyboard", async () => {
+      const fake = new FakeDesktop();
+      const view = await renderLoading(fake.domicile);
+      finishLoading(view);
+      await waitFor(() => {
+        expect(view).toHaveFocus();
+      });
+
+      view.blur();
+
+      expect(
+        fake.calls.filter(([call]) => call.startsWith("keyboard.")),
+      ).toStrictEqual([
+        ["keyboard.grab", "Escape"],
+        ["keyboard.ungrab", "Escape"],
+      ]);
     });
   });
 

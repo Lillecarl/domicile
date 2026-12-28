@@ -145,12 +145,14 @@ panel.append(view);
   in Chrome, between 25x25 and 800x600, and scrolls past that.
 - **Showing:** show the panel once the page has sized itself and `loading` is
   false, as Chrome does. While it loads it is still growing.
-- **Keyboard:** take it with `windows.focusShell` while the panel is open, and give
-  it back on close ([Who gets the keyboard](WRITING-A-SHELL.md#who-gets-the-keyboard)).
+- **Keyboard:** take it with `windows.focusShell` while the panel is open, focus
+  the view as you show the panel so the popup's page gets the keys, and give it
+  back on close ([Who gets the keyboard](WRITING-A-SHELL.md#who-gets-the-keyboard)).
 - **Closing:** close the panel on `domicile-close` (the popup called
   `window.close()`), on a press outside it, and on Escape. Escape reaches you
   only while your page has focus, not while the popup's page does
-  ([The keyboard](SHELL-BROWSER-WINDOWS.md#the-keyboard)).
+  ([The keyboard](SHELL-BROWSER-WINDOWS.md#the-keyboard)), so take it with
+  `keyboard.grab` while the view has focus.
 - **Permissions:** the popup fires `domicile-permission-request` like a
   browser window ([Permissions](SHELL-BROWSER-WINDOWS.md#permissions)).
   Unclaimed, the extension gets nothing. A choice is stored for the

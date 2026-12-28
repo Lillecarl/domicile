@@ -18,6 +18,7 @@ import { useEffect, useState } from "react";
 import { css } from "../../styled-system/css";
 import { useActionMenu } from "./useActionMenu";
 import { useContentSize } from "./useContentSize";
+import { usePopupKeyboard } from "./usePopupKeyboard";
 import { useShown } from "./useShown";
 
 type Props = {
@@ -52,9 +53,9 @@ type Props = {
  * A right click opens the items the extension adds to its action's menu
  * (`chrome.contextMenus`), as Chrome's does; see `useActionMenu`.
  *
+ * The popup's page has the keyboard once it shows (see `usePopupKeyboard`).
  * The panel closes on an outside press, Escape, or the popup's
- * `window.close()`. Escape works only while the shell page has the keyboard,
- * since keys pressed in the popup never reach it.
+ * `window.close()`.
  */
 export const ExtensionAction = ({
   domicile,
@@ -67,6 +68,9 @@ export const ExtensionAction = ({
   // `null` because React passes it to a callback ref on unmount.
   const [view, setView] = useState<HTMLWebViewElement | null>(null);
   const shown = useShown(view);
+  usePopupKeyboard(domicile.keyboard, view, shown, () => {
+    onOpen(undefined);
+  });
   const shownPopup = opened?.id === id ? opened : undefined;
   const menu = useActionMenu(domicile, extension);
   return (

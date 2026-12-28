@@ -292,6 +292,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - Buttons in an extension's popup that open or save a file work, as do its date and color fields. A right click on a field, link or picture there opens its menu.
 - A permission question from an extension, such as Vimium's for the clipboard, gives the extension's name instead of its ID.
 - Ctrl+F5 reloads the page, as Ctrl+R does.
+- Clicking the address bar selects the whole address, so what you type replaces it. It was added to the end before.
 - Switching off, removing or reloading an extension closes its windows, which stayed open and did nothing.
 - Extensions that block pop-ups or group tabs by where they came from hear which page opened a window.
 - A link to a file on a site that opens in another browser profile no longer blanks the page you were on. The page loads again once the download starts.

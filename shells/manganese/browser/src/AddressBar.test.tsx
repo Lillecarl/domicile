@@ -704,6 +704,58 @@ describe("AddressBar", () => {
     });
   });
 
+  describe("a click on the address", () => {
+    const selected = () =>
+      address().value.slice(
+        address().selectionStart ?? 0,
+        address().selectionEnd ?? 0,
+      );
+
+    it("selects all of it, so typing replaces it", async () => {
+      render(<AddressBar {...BAR} />);
+
+      await userEvent.click(address());
+
+      expect(selected()).toBe("https://example.com");
+    });
+
+    // A browser collapses a selection that is pressed on only after the click.
+    it("selects nothing left over from the last time", () => {
+      render(<AddressBar {...BAR} />);
+      address().setSelectionRange(8, 15);
+
+      fireEvent.mouseDown(address());
+
+      expect(selected()).toBe("");
+    });
+
+    it("places the caret in an address already being edited", async () => {
+      render(<AddressBar {...BAR} />);
+      await userEvent.click(address());
+
+      await userEvent.pointer({
+        keys: "[MouseLeft]",
+        offset: 8,
+        target: address(),
+      });
+
+      expect(selected()).toBe("");
+      expect(address().selectionStart).toBe(8);
+    });
+
+    it("keeps what a drag across it selected", async () => {
+      render(<AddressBar {...BAR} />);
+
+      await userEvent.pointer([
+        { keys: "[MouseLeft>]", offset: 8, target: address() },
+        { offset: 15 },
+        { keys: "[/MouseLeft]" },
+      ]);
+
+      expect(selected()).toBe("example");
+    });
+  });
+
   describe("what Enter does", () => {
     it("loads a bare host over https", async () => {
       const sent: string[] = [];

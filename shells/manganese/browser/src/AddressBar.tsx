@@ -38,6 +38,7 @@ import type { PageHistoryChoice } from "./page-history";
 import { SitePermissions } from "./SitePermissions";
 import type { ShieldScope } from "./SiteShield";
 import { SiteShield } from "./SiteShield";
+import { useSelectOnFirstClick } from "./useSelectOnFirstClick";
 import type { SitePrivacy } from "./useSitePrivacy";
 import {
   isFullyZoomedIn,
@@ -211,6 +212,8 @@ export const AddressBar = ({
     setEdit({ address, typed: next });
   };
 
+  const selectOnFirstClick = useSelectOnFirstClick();
+
   // Enter on an empty line does nothing, as in other browsers.
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -273,6 +276,7 @@ export const AddressBar = ({
         <ProfileMenu {...profile} url={address} />
       )}
       <Autocomplete
+        {...selectOnFirstClick}
         aria-label="Address"
         autoComplete="off"
         // Highlights the first suggestion, which is what the typed text would

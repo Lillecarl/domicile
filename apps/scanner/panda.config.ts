@@ -7,7 +7,8 @@ export default defineConfig({
     // Only the pages go on paper, up to its edges.
     "@media print": {
       "@page": { margin: 0 },
-      "body > :not([data-print])": { display: "none" },
+      // Over the inline `display` of the element the app is drawn in.
+      "body > :not([data-print])": { display: "none !important" },
       "html, body": { blockSize: "auto" },
     },
     "html, body": {

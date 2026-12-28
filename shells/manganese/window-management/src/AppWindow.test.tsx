@@ -333,6 +333,32 @@ describe("AppWindow", () => {
       });
     });
 
+    // Or none of the window would hear the pointer while a tooltip is up.
+    it("take the pointer only where they are", () => {
+      const { container } = render(
+        <AppWindow {...windowProps} focused={false} popups={[MENU]} />,
+      );
+      const popup = popupElement(container, "menu");
+
+      expect(popup.parentElement).toHaveStyle({ pointerEvents: "none" });
+      expect(popup).toHaveStyle({ pointerEvents: "auto" });
+    });
+
+    it("let the pointer through with their window", () => {
+      const { container } = render(
+        <AppWindow
+          {...windowProps}
+          clickThrough
+          focused={false}
+          popups={[MENU]}
+        />,
+      );
+
+      expect(popupElement(container, "menu")).toHaveStyle({
+        pointerEvents: "none",
+      });
+    });
+
     it("are not drawn while the window is off screen", () => {
       const { container } = render(
         <AppWindow

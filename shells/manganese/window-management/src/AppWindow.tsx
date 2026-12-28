@@ -409,13 +409,14 @@ export const AppWindow = ({
       {/*
         Its popups, placed, moved and eased as the box is, over it and its
         strip. Not in the box, which would clip a menu reaching past the
-        window.
+        window. The layer covers the window, so only the popups on it take the
+        pointer.
       */}
       {rect !== undefined && popups.length > 0 && (
         <div
           className={cx(
             movingStyles({ contents: true, motion }),
-            (clickThrough || leaving) && clickThroughStyles,
+            clickThroughStyles,
             dragging && heldStyles,
           )}
           data-motion={motion}
@@ -428,7 +429,11 @@ export const AppWindow = ({
           }}
         >
           {popups.map((popup) => (
-            <AppPopup key={popup.appId} popup={popup} />
+            <AppPopup
+              clickThrough={clickThrough || leaving}
+              key={popup.appId}
+              popup={popup}
+            />
           ))}
         </div>
       )}

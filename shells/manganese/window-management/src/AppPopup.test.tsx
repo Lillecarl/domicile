@@ -8,6 +8,7 @@ describe("AppPopup", () => {
   it("shows the cursor its client asked for", () => {
     const { container } = render(
       <AppPopup
+        clickThrough={false}
         popup={{
           appId: "menu",
           cursor: "pointer",

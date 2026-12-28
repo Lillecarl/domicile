@@ -3,6 +3,8 @@
 import type { WindowPopup } from "./popup";
 
 type Props = {
+  /** Whether the pointer goes to what is under it, as its window's does. */
+  clickThrough: boolean;
   popup: WindowPopup;
 };
 
@@ -13,7 +15,10 @@ type Props = {
  * A press on it focuses the parent window. It shows the cursor its client
  * asks for over it.
  */
-export const AppPopup = ({ popup: { appId, cursor, frame, rect } }: Props) => (
+export const AppPopup = ({
+  clickThrough,
+  popup: { appId, cursor, frame, rect },
+}: Props) => (
   <app
     app-id={appId}
     frame={String(frame)}
@@ -25,6 +30,7 @@ export const AppPopup = ({ popup: { appId, cursor, frame, rect } }: Props) => (
       inlineSize: `${rect.width.toString()}px`,
       insetBlockStart: `${rect.y.toString()}px`,
       insetInlineStart: `${rect.x.toString()}px`,
+      pointerEvents: clickThrough ? "none" : "auto",
       position: "absolute",
     }}
   />

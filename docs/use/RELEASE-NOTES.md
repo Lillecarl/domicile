@@ -302,6 +302,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - Shift and other keys no longer stay held in an app after an input method opens.
 - With an input method running, the first Enter you press in an app you just opened from the launcher works.
 - With an input method running, a page hears a shortcut key such as `/` come up after it opened a text field.
+- A tooltip or menu of a native app takes the pointer only where it is. While one showed, the rest of the window heard no clicks or scrolling, and clicking a window an agent had a menu open in didn't take it over.
 - Google Chrome and similar apps no longer freeze. [#2458](https://github.com/cprussin/domicile/issues/2458)
 - Windows no longer tear or show their popups a frame early.
 - After a graphics crash, app windows and every screen come back instead of staying blank.

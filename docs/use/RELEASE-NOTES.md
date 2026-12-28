@@ -597,7 +597,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - A page an agent worked in knows it is out of focus once the agent leaves, so a chat no longer marks new messages read.
 - A search you were typing in the launcher as the desktop recovered from a crash still finds files.
 - Clicks work while the theme changes. They used to do nothing until the change finished, about a second and a half.
-- What you copied still pastes in every app after the app you copied it from closes. [Clipboard](CLIPBOARD.md)
+- What you copied still pastes after the app you copied it from closes. [Clipboard](CLIPBOARD.md)
 - When an app clears the clipboard, browser windows stop pasting what was on it too, and the clipboard history lets you pick it again. [Clipboard](CLIPBOARD.md)
 - A password stays out of the clipboard history when the app you copied it from marks it as one. [Clipboard](CLIPBOARD.md)
 - A phone tethered over USB shows as connected in the bar.

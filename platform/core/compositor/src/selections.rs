@@ -9,12 +9,22 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use smithay::input::Seat;
-use smithay::reexports::wayland_server::Resource as _;
+use smithay::reexports::wayland_server::backend::ClientId;
+use smithay::reexports::wayland_server::protocol::{
+    wl_data_device::{self, WlDataDevice},
+    wl_data_device_manager::WlDataDeviceManager,
+    wl_data_source::WlDataSource,
+};
+use smithay::reexports::wayland_server::{
+    delegate_dispatch, delegate_global_dispatch, Client, DataInit, Dispatch, DisplayHandle,
+    Resource as _,
+};
 use smithay::wayland::{
     selection::data_device::{
         clear_data_device_selection, current_data_device_selection_userdata,
         request_data_device_client_selection, set_data_device_focus, set_data_device_selection,
-        DataDeviceHandler, DataDeviceState, SelectionRequestError,
+        with_source_metadata, DataDeviceHandler, DataDeviceState, DataDeviceUserData,
+        DataSourceUserData, SelectionRequestError,
     },
     selection::ext_data_control::{
         DataControlHandler as ExtDataControlHandler, DataControlState as ExtDataControlState,
@@ -27,10 +37,7 @@ use smithay::wayland::{
     },
     selection::{SelectionHandler, SelectionSource, SelectionTarget},
 };
-use smithay::{
-    delegate_data_control, delegate_data_device, delegate_ext_data_control,
-    delegate_primary_selection,
-};
+use smithay::{delegate_data_control, delegate_ext_data_control, delegate_primary_selection};
 use tracing::{debug, warn};
 use zbus::OwnedObjectPath;
 
@@ -103,6 +110,12 @@ pub struct Selections {
     pub transfers: Transfers,
     /// Who holds the seat's clipboard.
     pub copier: Copier,
+    /// The client whose window set the clipboard last. `None` when a clipboard
+    /// manager did, which needs no keyboard to clear it.
+    pub holder: Option<ClientId>,
+    /// Whether the `set_selection` being handled went onto this seat rather
+    /// than an agent's. `None` when Smithay refused it.
+    pub accepted: Option<bool>,
     /// Set when a client disconnects, for
     /// [`DomicileCompositor::outlive_the_copier`].
     pub client_left: Arc<AtomicBool>,
@@ -165,6 +178,7 @@ impl SelectionHandler for DomicileCompositor {
         source: Option<SelectionSource>,
         seat: Seat<Self>,
     ) {
+        self.selections.accepted = Some(seat == self.seat);
         if seat != self.seat {
             debug!(
                 ?target,
@@ -179,6 +193,7 @@ impl SelectionHandler for DomicileCompositor {
             self.selections.replaced[at(clipboard_of(target))] += 1;
         }
         if target == SelectionTarget::Clipboard {
+            self.selections.holder = None;
             match &source {
                 None => self.a_client_cleared_the_clipboard(),
                 Some(offered) if is_secret(&offered.mime_types()) => {
@@ -251,7 +266,42 @@ impl DataDeviceHandler for DomicileCompositor {
     }
 }
 
-delegate_data_device!(DomicileCompositor);
+// `delegate_data_device!`, but for the device, whose refused requests Smithay
+// does not report.
+delegate_global_dispatch!(DomicileCompositor: [WlDataDeviceManager: ()] => DataDeviceState);
+delegate_dispatch!(DomicileCompositor: [WlDataDeviceManager: ()] => DataDeviceState);
+delegate_dispatch!(DomicileCompositor: [WlDataSource: DataSourceUserData] => DataDeviceState);
+
+impl Dispatch<WlDataDevice, DataDeviceUserData> for DomicileCompositor {
+    fn request(
+        state: &mut Self,
+        client: &Client,
+        resource: &WlDataDevice,
+        request: wl_data_device::Request,
+        data: &DataDeviceUserData,
+        display: &DisplayHandle,
+        init: &mut DataInit<'_, Self>,
+    ) {
+        let clears = match &request {
+            wl_data_device::Request::SetSelection { source, .. } => {
+                Some(!source.as_ref().is_some_and(offers_a_type))
+            }
+            _ => None,
+        };
+        state.selections.accepted = None;
+        <DataDeviceState as Dispatch<_, _, Self>>::request(
+            state, client, resource, request, data, display, init,
+        );
+        if let Some(clears) = clears {
+            state.a_window_set_the_clipboard(client, clears);
+        }
+    }
+}
+
+fn offers_a_type(source: &WlDataSource) -> bool {
+    with_source_metadata(source, |copy| !copy.mime_types.is_empty())
+        .expect("Smithay made every wl_data_source")
+}
 
 /// Map a Smithay selection target to the engine's clipboard type. A function so
 /// it can be tested; swapped, Ctrl-C would land on the primary selection.
@@ -513,6 +563,33 @@ impl DomicileCompositor {
         clear_data_device_selection(&self.display_handle, &self.seat);
         self.hub.portals.selection_changed(Vec::new(), None);
         self.tell_the_engine_a_clipboard(Clipboard::Copy);
+    }
+
+    /// Note who holds the clipboard after `client` asked to set it from its
+    /// window, and empty it when the client that holds it was refused a clear.
+    ///
+    /// Smithay refuses a client without the keyboard. `clears` is whether it
+    /// set no copy, as Qt and GTK 3 do to clear theirs, or one of no type, as
+    /// GTK 4 does. A refused copy that offers something leaves the one before
+    /// it. A copy destroyed with no request is not a clear: kitty destroys its
+    /// own as it exits, and that copy outlives it.
+    fn a_window_set_the_clipboard(&mut self, client: &Client, clears: bool) {
+        // The compositor serves a copy that outlived its client's.
+        let holds = self.selections.holder == Some(client.id())
+            && current_data_device_selection_userdata(&self.seat).is_none();
+        match self.selections.accepted {
+            Some(true) => self.selections.holder = Some(client.id()),
+            // An agent's clipboard.
+            Some(false) => {}
+            None if holds && clears => {
+                debug!("an app without the keyboard gave its copy up -> emptying the clipboard");
+                self.selections.holder = None;
+                self.a_client_cleared_the_clipboard();
+                clear_data_device_selection(&self.display_handle, &self.seat);
+                self.hub.portals.selection_changed(Vec::new(), None);
+            }
+            None => {}
+        }
     }
 
     /// Stop holding the copy a client cleared from the clipboard, as a password

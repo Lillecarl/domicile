@@ -1404,6 +1404,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             replaced: [0, 0],
             transfers: Transfers::default(),
             copier: selections::Copier::default(),
+            holder: None,
+            accepted: None,
             client_left: Arc::default(),
         },
         page_drag: page_drag::PageDrag::default(),

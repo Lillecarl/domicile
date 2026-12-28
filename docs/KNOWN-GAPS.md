@@ -104,6 +104,9 @@ the detail, when there is one. Remove a gap when it's fixed.
 ## Clipboard
 
 - **A nested desktop's browser uses the host's clipboard.**
+- **What an X11 app copied does not outlive it:** xwayland-satellite keeps
+  offering the copy after the app closes, and hands over nothing, so it pastes
+  empty.
 
 ## Session and portals
 

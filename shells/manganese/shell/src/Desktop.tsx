@@ -124,6 +124,7 @@ import {
   useCapturedWindows,
 } from "@domicile-desktop/manganese-window-management/useListedBrowserWindows";
 import { usePointerWarp } from "@domicile-desktop/manganese-window-management/usePointerWarp";
+import { usePressesEndAsItLocks } from "@domicile-desktop/manganese-window-management/usePressesEndAsItLocks";
 import { useWindows } from "@domicile-desktop/manganese-window-management/useWindows";
 import {
   applicationOf,
@@ -304,6 +305,7 @@ export const Desktop = ({
   // Lock state belongs to the compositor, which is what blocks input. The page
   // cannot set it, and reloading the page does not unlock the desk.
   const lock = useLocked(domicile);
+  usePressesEndAsItLocks(lock.locked);
 
   // The compositor indexes the home directory and returns matches; the page
   // has no filesystem. Memoized because a new function would restart the

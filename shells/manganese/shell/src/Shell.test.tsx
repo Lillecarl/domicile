@@ -1536,6 +1536,26 @@ describe("Shell", () => {
   });
 
   describe("the lock screen", () => {
+    it("ends the drag of a window that is held as it locks", async () => {
+      const { container } = await renderShell();
+      clientAppears("one");
+      press("Tab", true);
+      const at = () => boxOf(barFor(container, "app:one"));
+      fireEvent.pointerDown(barFor(container, "app:one"), {
+        clientX: 900,
+        clientY: 400,
+      });
+      fireEvent.pointerMove(document, { clientX: 920, clientY: 410 });
+      const dragged = at();
+
+      act(() => {
+        domicile.fake.set({ session: { locked: true } });
+      });
+      fireEvent.pointerMove(document, { clientX: 990, clientY: 480 });
+
+      expect(at()).toEqual(dragged);
+    });
+
     it("says why the compositor refused a passphrase, and how long to wait", async () => {
       await renderShell();
       act(() => {

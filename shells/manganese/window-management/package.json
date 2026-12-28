@@ -81,6 +81,7 @@
     "./useKeptTree": "./src/useKeptTree.ts",
     "./useListedBrowserWindows": "./src/useListedBrowserWindows.ts",
     "./usePointerWarp": "./src/usePointerWarp.ts",
+    "./usePressesEndAsItLocks": "./src/usePressesEndAsItLocks.ts",
     "./useWindows": "./src/useWindows.ts",
     "./window": "./src/window.ts",
     "./window-effects": "./src/window-effects.ts",

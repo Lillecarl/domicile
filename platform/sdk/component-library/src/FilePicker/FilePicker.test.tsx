@@ -791,11 +791,40 @@ describe("FilePicker", () => {
       const asking = screen.getByRole("alertdialog", {
         name: "Replace “notes.txt”?",
       });
-      expect(
+      await userEvent.click(
         within(asking).getByRole("button", { name: "Replace" }),
-      ).toHaveFocus();
-      await userEvent.keyboard("{Enter}");
+      );
       expect(await answered).toStrictEqual([`${HOME}/notes.txt`]);
+    });
+
+    it("replaces it on a second Enter", async () => {
+      const answered = picker(ChooserMode.Save, { suggestedName: "notes.txt" });
+      await rows();
+
+      await userEvent.type(nameBox(), "{Enter}");
+      await userEvent.keyboard("{Enter}");
+
+      expect(await answered).toStrictEqual([`${HOME}/notes.txt`]);
+    });
+
+    it("takes what is typed on as the name", async () => {
+      const answered = picker(ChooserMode.Save, { suggestedName: "notes.txt" });
+      await rows();
+
+      await userEvent.type(nameBox(), "{Enter}");
+      await userEvent.keyboard("my list{Enter}");
+
+      expect(await answered).toStrictEqual([`${HOME}/my list.txt`]);
+    });
+
+    it("takes what is typed after pressing Save as the name", async () => {
+      const answered = picker(ChooserMode.Save, { suggestedName: "notes.txt" });
+      await rows();
+
+      await userEvent.click(screen.getByRole("button", { name: "Save" }));
+      await userEvent.keyboard("my list{Enter}");
+
+      expect(await answered).toStrictEqual([`${HOME}/my list.txt`]);
     });
 
     it("saves nothing until the folder is listed", async () => {
@@ -846,7 +875,6 @@ describe("FilePicker", () => {
 
       await userEvent.clear(nameBox());
       await userEvent.type(nameBox(), "notes.txt");
-      // The space would press a focused Replace.
       await userEvent.keyboard(" copy{Enter}");
 
       expect(await answered).toStrictEqual([`${HOME}/notes.txt copy`]);

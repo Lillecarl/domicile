@@ -121,8 +121,8 @@ type NewFolder = { failure: string | undefined; name: string };
  * path like a shell (see `walked`).
  * Opening, a click or arrow key selects a file; Enter, a double click or the
  * button chooses it. Saving, the arrows pick a folder to enter and Enter
- * saves, asking first before replacing a file. Clicking a directory enters
- * it.
+ * saves, asking first before replacing a file, which a second Enter does.
+ * Clicking a directory enters it.
  *
  * Keys: arrows move, Enter opens, Backspace in an empty box goes up,
  * Ctrl+Enter confirms, Ctrl+H shows hidden files, Escape cancels, and Tab marks a file in multi-select, as in fzf.
@@ -148,8 +148,7 @@ export const FilePicker = ({ ref, request }: Props) => {
   const [marks, setMarks] = useState<readonly string[]>([]);
   const [name, setName] = useState(request.suggestedName);
   // Whether the user is asked to confirm replacing a file. A new name or
-  // folder ends the question, or it could come back with Replace focused under
-  // the user's typing.
+  // folder ends the question.
   const [replacing, setReplacing] = useState(false);
   // Whether dotfiles show without a dot typed.
   const [hidden, setHidden] = useState(false);
@@ -203,11 +202,13 @@ export const FilePicker = ({ ref, request }: Props) => {
     setReplacing(false);
   };
 
-  // Chooses the answer, asking first if it replaces a file.
+  // Chooses the answer, asking first if it replaces a file. The name keeps the
+  // keyboard, so what is typed past the question goes to it, not to Replace.
   const confirm = () => {
     if (answer !== undefined) {
-      if (clash === Clash.File) {
+      if (clash === Clash.File && !asking) {
         setReplacing(true);
+        box.current?.focus();
       } else {
         choose(answer);
       }
@@ -649,7 +650,6 @@ export const FilePicker = ({ ref, request }: Props) => {
                 onClick={() => {
                   choose(answer);
                 }}
-                ref={focusOnAttach}
                 variant="danger"
               >
                 Replace

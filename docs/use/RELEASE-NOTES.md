@@ -504,7 +504,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - The file picker keeps the file you clicked when the folder changes, as while a download finishes, or when you show hidden files. It could open another file.
 - Double-clicking a file to upload, after clicking another, uploads the one you double-clicked too. It uploaded only the first.
 - Double-clicking a folder in a file picker opens the folder. It could go on to upload or open the first file inside.
-- Changing the name in a Save dialog that asks to replace a file never replaces another file you type past. A space could press Replace for it.
+- Typing in a Save dialog that asks to replace a file changes the name, and never replaces a file. Letters were lost, and a space pressed Replace.
 - Typing a name with an accent in a file dialog finds files that came from a Mac.
 - Saving works in an app that suggests a file name without a folder, which used to save nothing.
 - The screen blanks and locks again after the desktop portal service restarts while an app, such as a video player, kept it awake.

@@ -192,6 +192,7 @@ TOGETHER=(
   guard-electron-node
   guard-electron-message-box
   guard-notification-window
+  guard-worker-open-window
   guard-session-bus-restart
   guard-extension-kept-key
   guard-webview-media-devices

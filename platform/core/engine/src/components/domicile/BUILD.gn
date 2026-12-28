@@ -997,6 +997,17 @@ source_set("frame_editor_agent") {
   ]
 }
 
+# Which addresses are a web app's. Its own target for the reason :file_choice is
+# one: it needs no browser, which is where its tests are.
+source_set("app_scope") {
+  sources = [
+    "browser/app_scope.cc",
+    "browser/app_scope.h",
+  ]
+
+  deps = [ "//url" ]
+}
+
 # Which of a page's icons is its favicon. Its own target for the reason
 # :file_choice is one: it needs no browser, which is where its tests are.
 source_set("favicon_bitmap") {
@@ -2709,6 +2720,7 @@ source_set("unit_tests") {
     "browser/socket_peer_unittest_util.h",
     "browser/spellcheck_settings_unittest.cc",
     "browser/favicon_bitmap_unittest.cc",
+    "browser/app_scope_unittest.cc",
     "browser/favicon_candidates_unittest.cc",
     "browser/file_choice_unittest.cc",
     "browser/frame_sink_broker_unittest.cc",
@@ -2859,6 +2871,7 @@ source_set("unit_tests") {
     ":extension_settings",
     ":extension_tray_entry",
     ":favicon_bitmap",
+    ":app_scope",
     ":favicon_candidates",
     ":file_choice",
     ":force_dark",

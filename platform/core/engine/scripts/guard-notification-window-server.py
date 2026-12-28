@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A notification server for guard-notification-window.sh,
-guard-notification-site-icon.sh and guard-session-bus-restart.sh, and the page
-that the first two load.
+guard-notification-site-icon.sh, guard-session-bus-restart.sh and
+guard-worker-open-window.sh, and the pages that three of them load.
 
 Two jobs, so each guard starts one helper:
 
@@ -11,13 +11,18 @@ Two jobs, so each guard starts one helper:
     `NOTIFY <summary> <hints>`, hints as JSON;
     `ICON <summary> <color>`, the color at the center of its application
     icon's file: `red`, `other`, or `none` when it names no PNG file.
-  With `--close`, it then closes the notification.
+  With `--close`, it then closes the notification. With `--click`, it then
+  clicks it, as the user would.
   Speaks the D-Bus wire protocol itself, because the guards' shell has no
   D-Bus module for Python.
 - Serves `/notify`, a page that shows a notification named by its `?summary=`
   once it is allowed to: again every half second, `?times=` times in all (1
   when absent). With `?favicon=red` the page's favicon is `/favicon.png`,
   solid red; otherwise the site has no favicon.
+- Serves `/app/`, a web app whose service worker shows two notifications and
+  answers a click on each with clients.openWindow(): `inside` at `/app/opened`
+  and `outside` at `/opened`. Each opened page logs `GUARD opened <path>`, and
+  `/app/` logs the worker's answer, `GUARD answer <title> <address or error>`.
 
 The guards seed the profile so the page's origin may notify.
 """
@@ -59,6 +64,76 @@ PAGE = """<!doctype html>
         }}
       }};
       notify();
+    </script>
+  </body>
+</html>
+"""
+
+APP = """<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>a web app with a worker</title>
+  </head>
+  <body>
+    <script>
+      navigator.serviceWorker.addEventListener("message", ({ data }) => {
+        console.log(`GUARD answer ${data}`);
+      });
+      const start = async () => {
+        await navigator.serviceWorker.register("worker.js");
+        const { active } = await navigator.serviceWorker.ready;
+        active.postMessage("notify");
+      };
+      start().catch((error) => {
+        console.log(`GUARD failed ${error.message}`);
+      });
+    </script>
+  </body>
+</html>
+"""
+
+# One click opens at most one window, so each address has its notification.
+APP_WORKER = """
+const TARGETS = { inside: "/app/opened", outside: "/opened" };
+
+const answer = async (said) => {
+  const pages = await clients.matchAll({ includeUncontrolled: true });
+  for (const page of pages) {
+    page.postMessage(said);
+  }
+};
+
+addEventListener("message", (event) => {
+  event.waitUntil(
+    (async () => {
+      for (const title of Object.keys(TARGETS)) {
+        await registration.showNotification(title, { tag: title });
+      }
+    })(),
+  );
+});
+
+addEventListener("notificationclick", (event) => {
+  const { title } = event.notification;
+  event.waitUntil(
+    clients.openWindow(TARGETS[title]).then(
+      (page) => answer(`${title} ${page === null ? "null" : page.url}`),
+      (error) => answer(`${title} ${error.message}`),
+    ),
+  );
+});
+"""
+
+OPENED = """<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>a page a worker opened</title>
+  </head>
+  <body>
+    <script>
+      console.log(`GUARD opened ${location.pathname}`);
     </script>
   </body>
 </html>
@@ -352,7 +427,7 @@ def color_of(app_icon):
     return "red" if red > 200 and green < 60 and blue < 60 else "other"
 
 
-def serve_notifications(address, closes):
+def serve_notifications(address, closes, clicks):
     bus = Bus(address)
     bus.call_bus("Hello")
     name = Writer()
@@ -389,6 +464,20 @@ def serve_notifications(address, closes):
             body = Writer()
             body.uint32(next_id)
             bus.reply(message, "u", bytes(body.data))
+            if clicks:
+                clicked = Writer()
+                clicked.uint32(next_id)
+                clicked.string("default")
+                bus.send(
+                    SIGNAL,
+                    [
+                        (PATH_FIELD, "o", PATH),
+                        (INTERFACE_FIELD, "s", NAME),
+                        (MEMBER_FIELD, "s", "ActionInvoked"),
+                    ],
+                    "us",
+                    bytes(clicked.data),
+                )
             if closes:
                 closed = Writer()
                 closed.uint32(next_id)
@@ -412,6 +501,15 @@ def handler_for():
             url = urlsplit(self.path)
             if url.path == "/favicon.png":
                 self.send(png(FAVICON_SIDE, FAVICON_SIDE, (255, 0, 0, 255)), "image/png")
+                return
+            if url.path == "/app/":
+                self.send(APP.encode(), "text/html; charset=utf-8")
+                return
+            if url.path == "/app/worker.js":
+                self.send(APP_WORKER.encode(), "text/javascript")
+                return
+            if url.path in ("/app/opened", "/opened"):
+                self.send(OPENED.encode(), "text/html; charset=utf-8")
                 return
             if url.path != "/notify":
                 self.send_error(404)
@@ -444,12 +542,13 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", type=int, default=0)
     parser.add_argument("--close", action="store_true")
+    parser.add_argument("--click", action="store_true")
     args = parser.parse_args()
     address = os.environ.get("DBUS_SESSION_BUS_ADDRESS", "")
     if "unix:path=" not in address:
         print("DBUS_SESSION_BUS_ADDRESS names no unix:path= bus", file=sys.stderr)
         return 1
-    threading.Thread(target=serve_notifications, args=(address, args.close), daemon=True).start()
+    threading.Thread(target=serve_notifications, args=(address, args.close, args.click), daemon=True).start()
     server = ThreadingHTTPServer(("127.0.0.1", args.port), handler_for())
     print(f"serving the page on 127.0.0.1:{server.server_address[1]}", flush=True)
     server.serve_forever()

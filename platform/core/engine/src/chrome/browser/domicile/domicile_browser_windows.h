@@ -26,6 +26,7 @@ class GURL;
 namespace content {
 class BrowserContext;
 class RenderFrameHost;
+class SiteInstance;
 class WebContents;
 }  // namespace content
 
@@ -71,6 +72,15 @@ void WhenBrowserWindowCanOpen(const GURL& url,
 std::optional<std::string> OpenBrowserWindow(const GURL& url,
                                              const std::string& profile,
                                              const std::string& agent);
+
+// Opens a window at `url` for service worker `worker`, as clients.openWindow
+// asks, in the worker's own browser profile and storage: an app window for an
+// address of a web app whose window is open or was closed (InAppScope), else a
+// browser window. Returns its page, which the worker gets as a client, or null
+// after logging why not: there is no shell, or the worker is in storage no
+// browser window is in, an app's own.
+content::WebContents* OpenWindowForWorker(content::SiteInstance& worker,
+                                          const GURL& url);
 
 // Opens an app window at `url` with `app_id`, or reuses one as `reuse` says,
 // for `domicile open --app`, in browser profile `profile` or for an empty

@@ -48,6 +48,12 @@ browser.openApp(url, { id: "gmail:me@example.com", reuse: AppReuse.Navigate })
   ([HISTORY.md](/docs/HISTORY.md)).
 - **Its page's new windows** (`target="_blank"`, `window.open`) are browser
   windows, as a link out of a Chrome app opens in the browser.
+- **Its service worker's new windows** (`clients.openWindow()`, as a click on
+  its notification asks) are app windows for the app's own addresses, else
+  browser windows, in the worker's profile. The app's addresses are those under
+  the folder of the address it opened at: the desk reads no manifest. The desk
+  knows an app from its windows, so an app with none since login, open or
+  closed, gets a browser window.
 - **Settings and History** are app modules, which open in app windows too
   ([APP-MODULES.md](APP-MODULES.md)).
 

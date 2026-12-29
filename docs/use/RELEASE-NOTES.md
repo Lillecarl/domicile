@@ -188,6 +188,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 
 - An app the desktop's browser can't run doesn't open, and a notification says why, instead of quietly starting on its own Chromium. A crash says so too.
 - Claude, Slack and other apps put the keyboard back where you were typing, and their shortcuts follow your keyboard layout, including Ctrl++ and Ctrl+Shift+7 on a German one.
+- After you use an app's menu bar, what you type goes to the app again, instead of nowhere until you click in it.
 - Spelling suggestions, Cut, Copy and Paste, and find work.
 - Pasting works in apps that look for a picture or formatted text first, instead of failing when you copied something else.
 - Find next goes to the next match, instead of staying on the first.

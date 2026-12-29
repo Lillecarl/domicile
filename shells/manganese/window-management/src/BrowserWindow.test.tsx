@@ -4228,6 +4228,77 @@ describe("an Electron app's menu bar", () => {
     expect(clicks()).toEqual([["browser.clickMenu", "1", 2]]);
   });
 
+  it("gives the page the keyboard back once its menus are put away", async () => {
+    const { rendered } = appWindow();
+    const page = view(rendered.container);
+    const file = screen.getByRole("menuitem", { name: "File" });
+
+    await userEvent.click(file);
+    const menu = await screen.findByRole("menu", { name: "File" });
+    await userEvent.click(within(menu).getAllByRole("menuitem")[0] ?? menu);
+    await waitFor(() => {
+      expect(page).toHaveFocus();
+    });
+
+    await userEvent.click(file);
+    await screen.findByRole("menu", { name: "File" });
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => {
+      expect(page).toHaveFocus();
+    });
+
+    // A second press on its name puts the menu away.
+    await userEvent.click(file);
+    await screen.findByRole("menu", { name: "File" });
+    await userEvent.click(file);
+    await waitFor(() => {
+      expect(page).toHaveFocus();
+    });
+  });
+
+  it("leaves the page alone as the arrow keys move from menu to menu", async () => {
+    const { rendered } = appWindow();
+    const page = view(rendered.container);
+    await userEvent.click(screen.getByRole("menuitem", { name: "File" }));
+    await screen.findByRole("menu", { name: "File" });
+    let focused = 0;
+    page.addEventListener("focus", () => {
+      focused += 1;
+    });
+
+    await userEvent.keyboard("{ArrowRight}");
+    await screen.findByRole("menu", { name: "Edit" });
+    await userEvent.keyboard("{ArrowLeft}");
+    const file = await screen.findByRole("menu", { name: "File" });
+
+    await waitFor(() => {
+      expect(file).toContainElement(document.activeElement as HTMLElement);
+    });
+    expect(focused).toBe(0);
+
+    // Once they are put away, it is the page's again.
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => {
+      expect(page).toHaveFocus();
+    });
+  });
+
+  it("leaves the keyboard in what a menu's choice opened", async () => {
+    const { rendered } = appWindow();
+    const page = view(rendered.container);
+    await userEvent.click(screen.getByRole("menuitem", { name: "File" }));
+    const file = await screen.findByRole("menu", { name: "File" });
+
+    fireEvent.click(within(file).getAllByRole("menuitem")[0] ?? file);
+    guestPresses(page, { ctrlKey: true, key: "f" });
+
+    await waitFor(() => {
+      expect(file).not.toBeInTheDocument();
+    });
+    await act(() => Bun.sleep(20));
+    expect(findBox()).toHaveFocus();
+  });
+
   it("draws no bar for a window whose app hides it, or sets no menu", () => {
     const { host } = appWindow({ visible: false });
 

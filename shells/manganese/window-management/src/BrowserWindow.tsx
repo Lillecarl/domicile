@@ -974,6 +974,40 @@ export const BrowserWindow = ({
     }
   }, [behindPanel]);
 
+  // As the last of an Electron app's menus closes, since a press on the bar
+  // moved focus to it. What a choice opened keeps the keyboard.
+  //
+  // After the key's or press's task: ArrowLeft closes a menu before it opens
+  // the one beside it, and the page would see focus come and go.
+  const menusPutAway = useEffectEvent(() => {
+    if (
+      holdsKeyboard &&
+      !behindPanel &&
+      pageFocus !== undefined &&
+      isFocusOnMenus()
+    ) {
+      focusOwn(waiting ?? permissionFocus ?? pageFocus);
+    }
+  });
+  const isMenuOpen = openMenu !== undefined;
+  const hadMenuOpen = useRef(false);
+  useEffect(() => {
+    if (isMenuOpen) {
+      hadMenuOpen.current = true;
+      return undefined;
+    } else if (hadMenuOpen.current) {
+      const settled = setTimeout(() => {
+        hadMenuOpen.current = false;
+        menusPutAway();
+      }, 0);
+      return () => {
+        clearTimeout(settled);
+      };
+    } else {
+      return undefined;
+    }
+  }, [isMenuOpen]);
+
   // Takes the keyboard back for the file picker or the page's dialog when the
   // waiting page takes focus. The PDF viewer refocuses its own button after
   // asking where to save, and the keys would follow it into the page. Not
@@ -1803,6 +1837,16 @@ const isWebView = (target: EventTarget | null): target is HTMLWebViewElement =>
  */
 const holdsFocus = (frame: HTMLElement | null): boolean =>
   frame?.contains(document.activeElement) === true;
+
+/** Whether focus is on a menu, its bar, or nothing, as a closing menu leaves it. */
+const isFocusOnMenus = (): boolean => {
+  const held = document.activeElement;
+  return (
+    held === null ||
+    held === document.body ||
+    held.closest("[role=menubar], [role=menu]") !== null
+  );
+};
 
 /**
  * Blurs the focused element if it is in this window.

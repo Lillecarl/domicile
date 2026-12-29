@@ -44,8 +44,8 @@ export const options = defineOptions({
     to: option.choice("Custom end", HALF_HOURS, "07:00"),
     warmth: option.number("Warmth (0 to 100)", 50, { max: 100, min: 0 }),
   }),
-  // An argv for dictation to run in place of domicile-speech. Empty runs
-  // domicile-speech. See docs/SPEECH.md.
+  // An argv for dictation to run in place of domicile-transcribe. Empty runs
+  // domicile-transcribe. See docs/SPEECH.md.
   speech: onPage("apps", option.list("Speech-to-text program", [])),
   // Overrides of the design tokens, over `runManganese`'s `theme`. See
   // "Theming" in docs/guidelines/STYLING.md.

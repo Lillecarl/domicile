@@ -3847,7 +3847,7 @@ describe("Shell", () => {
         keybindings: { "Meta+m": dictation() },
       });
       domicile.fake.answer("processes.spawn", ([program]) =>
-        program === "domicile-speech"
+        program === "domicile-transcribe"
           ? Promise.resolve(Ok(speech))
           : new Promise(() => undefined),
       );

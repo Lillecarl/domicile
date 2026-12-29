@@ -1,6 +1,6 @@
-//! Speech to text on this computer. `domicile-speech` records the microphone
+//! Speech to text on this computer. `domicile-transcribe` records the microphone
 //! until it is told to stop, then says what it heard. It uses no network:
-//! `domicile-speech-model` downloads the model it runs.
+//! `domicile-speech-models` downloads the model it runs.
 //!
 //! Whoever starts it reads one [`message::Message`] a line on its stdout and
 //! writes one [`message::Command`] a line to its stdin. See `docs/SPEECH.md`.

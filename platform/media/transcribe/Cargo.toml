@@ -1,5 +1,5 @@
 [package]
-name = "domicile-speech"
+name = "domicile-transcribe"
 description = "Turns what the microphone hears into text on this computer, for dictation"
 version.workspace = true
 edition.workspace = true

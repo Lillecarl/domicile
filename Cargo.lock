@@ -1156,23 +1156,10 @@ name = "domicile-scene"
 version = "0.0.0"
 
 [[package]]
-name = "domicile-speech"
+name = "domicile-speech-models"
 version = "0.0.0"
 dependencies = [
- "domicile-xdg",
- "rten",
- "rten-tensor",
- "serde",
- "serde_json",
- "tempfile",
- "thiserror",
-]
-
-[[package]]
-name = "domicile-speech-model"
-version = "0.0.0"
-dependencies = [
- "domicile-speech",
+ "domicile-transcribe",
  "domicile-xdg",
  "serde",
  "serde_json",
@@ -1187,6 +1174,19 @@ version = "0.0.0"
 dependencies = [
  "serde_json",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "domicile-transcribe"
+version = "0.0.0"
+dependencies = [
+ "domicile-xdg",
+ "rten",
+ "rten-tensor",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
 ]
 
 [[package]]

@@ -4,7 +4,7 @@ use std::io;
 use std::path::Path;
 use std::process::{Child, Command, ExitStatus, Stdio};
 
-use domicile_speech::model_files::ModelFile;
+use domicile_transcribe::model_files::ModelFile;
 
 /// Where the files are: the model as sherpa-onnx converted it, at one commit,
 /// so what a version of Domicile downloads never changes.

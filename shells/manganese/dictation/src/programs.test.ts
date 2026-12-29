@@ -51,7 +51,7 @@ describe(recordSpeech, () => {
       { kind: "text", text: "Hi." },
     ]);
     expect(did).toEqual([
-      [["domicile-speech"], { stdin: true }],
+      [["domicile-transcribe"], { stdin: true }],
       "stop\n",
       "closed",
     ]);

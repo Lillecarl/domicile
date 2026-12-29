@@ -4,5 +4,5 @@
 ---
 
 Dictation can run the speech-to-text program that manganese's `speech` shell
-option names, in place of `domicile-speech`. `useDictation` takes it as
+option names, in place of `domicile-transcribe`. `useDictation` takes it as
 `program`.

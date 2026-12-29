@@ -90,7 +90,7 @@ in `src/options.ts`:
 - **`nightLight.warmth`**: 0 to 100. Default `50`, about 3000K.
 - **`speech`**: the speech-to-text program dictation runs, as an argv, such
   as `["my-speech", "--model", "small"]`. Default empty, which runs
-  `domicile-speech`. See [SPEECH.md](/docs/SPEECH.md#another-program).
+  `domicile-transcribe`. See [SPEECH.md](/docs/SPEECH.md#another-program).
 - **`theme`**: token overrides, over `runManganese`'s `theme`, token by token
   and condition by condition. Default none.
 

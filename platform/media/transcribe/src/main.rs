@@ -1,4 +1,4 @@
-//! `domicile-speech`: one dictation. It records the microphone from its start
+//! `domicile-transcribe`: one dictation. It records the microphone from its start
 //! until it is told to stop, says what it heard, and exits.
 
 use std::io::{self, BufRead, Write};
@@ -7,11 +7,11 @@ use std::process::ExitCode;
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::thread;
 
-use domicile_speech::listening::{Act, Event, Listening};
-use domicile_speech::message::{Command, Message};
-use domicile_speech::microphone::{Microphone, Samples};
-use domicile_speech::model_files::{directory, installed, FILES};
-use domicile_speech::parakeet::Parakeet;
+use domicile_transcribe::listening::{Act, Event, Listening};
+use domicile_transcribe::message::{Command, Message};
+use domicile_transcribe::microphone::{Microphone, Samples};
+use domicile_transcribe::model_files::{directory, installed, FILES};
+use domicile_transcribe::parakeet::Parakeet;
 use domicile_xdg::base_dirs::process_env;
 
 fn main() -> ExitCode {
@@ -23,7 +23,7 @@ fn main() -> ExitCode {
                 reason = "whoever started the program reads why it failed there"
             )]
             {
-                eprintln!("domicile-speech: {why}");
+                eprintln!("domicile-transcribe: {why}");
             }
             ExitCode::FAILURE
         }

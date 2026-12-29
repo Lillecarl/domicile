@@ -15,8 +15,8 @@ const PROGRAMS: [(&str, &str); 7] = [
     // What Domicile's apps and manganese's dictation spawn.
     ("domicile-app-host", "domicile-app-host"),
     ("domicile-scanner", "domicile-scanner"),
-    ("domicile-speech", "domicile-speech"),
-    ("domicile-speech-model", "domicile-speech-model"),
+    ("domicile-transcribe", "domicile-transcribe"),
+    ("domicile-speech-models", "domicile-speech-models"),
 ];
 
 /// Each link's name, and the program beside `domicile` it runs.

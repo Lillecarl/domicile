@@ -270,12 +270,12 @@
       "name": "@domicile-desktop/scanner",
       "version": "0.0.0",
     },
-    "platform/media/speech": {
-      "name": "@domicile-desktop/speech",
+    "platform/media/speech-models": {
+      "name": "@domicile-desktop/speech-models",
       "version": "0.0.0",
     },
-    "platform/media/speech-model": {
-      "name": "@domicile-desktop/speech-model",
+    "platform/media/transcribe": {
+      "name": "@domicile-desktop/transcribe",
       "version": "0.0.0",
     },
     "platform/portals/access": {
@@ -2889,9 +2889,7 @@
 
     "@domicile-desktop/site-kit": ["@domicile-desktop/site-kit@workspace:site/kit"],
 
-    "@domicile-desktop/speech": ["@domicile-desktop/speech@workspace:platform/media/speech"],
-
-    "@domicile-desktop/speech-model": ["@domicile-desktop/speech-model@workspace:platform/media/speech-model"],
+    "@domicile-desktop/speech-models": ["@domicile-desktop/speech-models@workspace:platform/media/speech-models"],
 
     "@domicile-desktop/system-apps": ["@domicile-desktop/system-apps@workspace:platform/system/installed-apps"],
 
@@ -2940,6 +2938,8 @@
     "@domicile-desktop/test-spelling": ["@domicile-desktop/test-spelling@workspace:tools/testing/spelling"],
 
     "@domicile-desktop/test-support": ["@domicile-desktop/test-support@workspace:tools/testing/support"],
+
+    "@domicile-desktop/transcribe": ["@domicile-desktop/transcribe@workspace:platform/media/transcribe"],
 
     "@domicile-desktop/work-site": ["@domicile-desktop/work-site@workspace:work"],
 

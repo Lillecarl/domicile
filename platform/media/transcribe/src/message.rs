@@ -1,4 +1,4 @@
-//! What `domicile-speech` and whoever started it say to each other, one line
+//! What `domicile-transcribe` and whoever started it say to each other, one line
 //! each.
 
 use serde::Serialize;

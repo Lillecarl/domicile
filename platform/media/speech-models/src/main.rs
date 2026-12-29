@@ -1,4 +1,4 @@
-//! `domicile-speech-model`: downloads the speech model, and exits once it is
+//! `domicile-speech-models`: downloads the speech model, and exits once it is
 //! here. Each line of stdout is a JSON object; a failure is a line of stderr.
 //! It stops when its stdin closes, and the next run goes on from there.
 
@@ -9,9 +9,9 @@ use std::sync::mpsc::{channel, Receiver, RecvTimeoutError};
 use std::thread;
 use std::time::Duration;
 
-use domicile_speech::model_files::{directory, ModelFile, FILES};
-use domicile_speech_model::curl;
-use domicile_speech_model::install::{held, install};
+use domicile_speech_models::curl;
+use domicile_speech_models::install::{held, install};
+use domicile_transcribe::model_files::{directory, ModelFile, FILES};
 use domicile_xdg::base_dirs::process_env;
 use serde::Serialize;
 use thiserror::Error;
@@ -47,7 +47,7 @@ fn main() -> ExitCode {
                 reason = "whoever started the program reads why it failed there"
             )]
             {
-                eprintln!("domicile-speech-model: {why}");
+                eprintln!("domicile-speech-models: {why}");
             }
             ExitCode::FAILURE
         }

@@ -44,7 +44,7 @@
         "files": {
           "src/programs.ts": 1
         },
-        "why": "Listens through the speech-to-text program the user names in manganese's `speech` shell option, in place of domicile-speech, while the dictation chord is held."
+        "why": "Listens through the speech-to-text program the user names in manganese's `speech` shell option, in place of domicile-transcribe, while the dictation chord is held."
       },
       "domicile": {
         "files": {
@@ -52,17 +52,17 @@
         },
         "why": "Types what was said with `domicile type`, in a window whose editor takes no text input, such as a game or an X11 app."
       },
-      "domicile-speech": {
-        "files": {
-          "src/programs.ts": 1
-        },
-        "why": "Listens to the microphone while the dictation chord is held, and says what was said."
-      },
-      "domicile-speech-model": {
+      "domicile-speech-models": {
         "files": {
           "src/programs.ts": 1
         },
         "why": "Downloads the speech model, once the user asks for it on the set-up card."
+      },
+      "domicile-transcribe": {
+        "files": {
+          "src/programs.ts": 1
+        },
+        "why": "Listens to the microphone while the dictation chord is held, and says what was said."
       }
     }
   },

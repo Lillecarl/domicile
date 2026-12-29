@@ -14,10 +14,13 @@ fn apps_find_the_installation_s_own_programs() {
         ("domicile", "/opt/domicile/bin/domicile"),
         ("domicile-app-host", "/opt/domicile/bin/domicile-app-host"),
         ("domicile-scanner", "/opt/domicile/bin/domicile-scanner"),
-        ("domicile-speech", "/opt/domicile/bin/domicile-speech"),
         (
-            "domicile-speech-model",
-            "/opt/domicile/bin/domicile-speech-model",
+            "domicile-transcribe",
+            "/opt/domicile/bin/domicile-transcribe",
+        ),
+        (
+            "domicile-speech-models",
+            "/opt/domicile/bin/domicile-speech-models",
         ),
     ]
     .map(|(name, program)| (name, PathBuf::from(program)));

@@ -4,13 +4,13 @@
 what was said into the focused window. Source: `src/`.
 
 ```
-Meta+M down ── `dictation start` ─▶ domicile-speech ─ listening, level ─▶ pill
+Meta+M down ── `dictation start` ─▶ domicile-transcribe ─ listening, level ─▶ pill
 Meta+M up ──── `dictation stop` ──▶ `stop` ─ transcribing, text ─▶ typed or kept
 ```
 
 - `create-dictation.ts` holds the state. The programs it runs are in
   [SPEECH.md](/docs/SPEECH.md).
-- `useDictation`'s `program`, an argv, runs in place of `domicile-speech` when
+- `useDictation`'s `program`, an argv, runs in place of `domicile-transcribe` when
   it isn't empty ([SPEECH.md](/docs/SPEECH.md#another-program)). Manganese
   takes it from its `speech` option.
 - The pill says **Listening** only once the microphone's first samples come,

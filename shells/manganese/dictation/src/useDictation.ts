@@ -15,7 +15,7 @@ type Options = {
   locked: boolean;
   /** Whether any modifier is down. */
   modifierHeld: boolean;
-  /** The argv a press records through; `domicile-speech` while empty. */
+  /** The argv a press records through; `domicile-transcribe` while empty. */
   program: readonly string[];
 };
 

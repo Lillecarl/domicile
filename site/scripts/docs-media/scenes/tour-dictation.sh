@@ -18,7 +18,7 @@ export PATH="$SCENE_TMP/bin:$PATH"
 # The model, 661 MB, where the desktop keeps it. It stops when its stdin ends.
 exec 9< <(exec sleep 86400)
 STARTED+=($!)
-XDG_STATE_HOME="$SCENE_TMP/state" "$(dirname "$DOMICILE_BIN")/domicile-speech-model" <&9 >"$SCENE_TMP/model.log"
+XDG_STATE_HOME="$SCENE_TMP/state" "$(dirname "$DOMICILE_BIN")/domicile-speech-models" <&9 >"$SCENE_TMP/model.log"
 
 desktop @domicile-desktop/manganese
 cat >"$SCENE_TMP/home/Documents/lisbon.md" <<'NOTE_EOF'

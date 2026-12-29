@@ -12,5 +12,5 @@ domicile-app-host
 domicile-miracast
 domicile-recorder
 domicile-scanner
-domicile-speech
-domicile-speech-model
+domicile-transcribe
+domicile-speech-models

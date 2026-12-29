@@ -1,6 +1,6 @@
-// The programs dictation runs: `domicile-speech`, which hears the microphone,
-// or another program that says the same lines, and `domicile-speech-model`,
-// which downloads what `domicile-speech` needs. See docs/SPEECH.md at the
+// The programs dictation runs: `domicile-transcribe`, which hears the microphone,
+// or another program that says the same lines, and `domicile-speech-models`,
+// which downloads what `domicile-transcribe` needs. See docs/SPEECH.md at the
 // repository's root.
 
 import type { Domicile } from "@domicile-desktop/sdk/desktop/desktop";
@@ -8,7 +8,7 @@ import type { Subprocess } from "@domicile-desktop/sdk/system";
 import { z } from "zod";
 import { linesOf } from "./lines";
 
-/** What {@link recordSpeech} hears, as `domicile-speech` says it. */
+/** What {@link recordSpeech} hears, as `domicile-transcribe` says it. */
 const speechSchema = z.discriminatedUnion("kind", [
   z.object({ bytes: z.number(), kind: z.literal("not_downloaded") }),
   z.object({ kind: z.literal("listening") }),
@@ -17,7 +17,7 @@ const speechSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("text"), text: z.string() }),
 ]);
 
-/** A line of `domicile-speech`. */
+/** A line of `domicile-transcribe`. */
 export type Speech = z.infer<typeof speechSchema>;
 
 const progressSchema = z.object({ bytes: z.number(), held: z.number() });
@@ -44,20 +44,20 @@ export type ModelDownload = {
 
 type ProcessesDesktop = { processes: Pick<Domicile["processes"], "spawn"> };
 
-/** Records through the program `argv` starts, or `domicile-speech` if empty. */
+/** Records through the program `argv` starts, or `domicile-transcribe` if empty. */
 export const recordSpeech = (
   domicile: ProcessesDesktop,
   argv: readonly string[],
   onSpeech: (speech: Speech) => void,
 ): SpeechRecording => {
-  const name = argv[0] ?? "domicile-speech";
+  const name = argv[0] ?? "domicile-transcribe";
   // A run that isn't canceled ends after its last line, `text` or
   // `not_downloaded`. Dictation waits for that line, so a run without it fails.
   const run = { canceled: false, said: false };
   const program = startProgram(
     name,
     argv.length === 0
-      ? domicile.processes.spawn(["domicile-speech"], { stdin: true })
+      ? domicile.processes.spawn(["domicile-transcribe"], { stdin: true })
       : domicile.processes.spawn(argv, { stdin: true }),
     (line) => {
       const speech = speechSchema.parse(JSON.parse(line));
@@ -90,8 +90,8 @@ export const downloadModel = (
   onProgress: (progress: Progress) => void,
 ): ModelDownload => {
   const program = startProgram(
-    "domicile-speech-model",
-    domicile.processes.spawn(["domicile-speech-model"], { stdin: true }),
+    "domicile-speech-models",
+    domicile.processes.spawn(["domicile-speech-models"], { stdin: true }),
     (line) => {
       onProgress(progressSchema.parse(JSON.parse(line)));
     },

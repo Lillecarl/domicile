@@ -13,8 +13,8 @@ use std::ffi::OsString;
 use std::os::unix::ffi::OsStringExt as _;
 use std::path::{Path, PathBuf};
 
-pub use domicile_host::app_origins::OwnApp;
 use domicile_host::app_origins::own_app_at;
+pub use domicile_host::app_origins::OwnApp;
 use domicile_host::links;
 use domicile_host::uri::percent_decoded;
 use domicile_xdg::mime_apps::Handler;

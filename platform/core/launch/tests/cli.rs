@@ -390,6 +390,7 @@ fn open_with_app_opens_an_address_or_module_as_an_app() {
             id: None,
             reuse: AppReuse::New,
             profile: None,
+            name: None,
         }
     );
     assert_eq!(run(&["open", "--app"]), Err(CliError::NothingToOpen));
@@ -410,6 +411,7 @@ fn open_with_app_takes_an_id_and_what_to_do_when_its_window_is_open() {
             id: Some("mail".to_string()),
             reuse: AppReuse::New,
             profile: None,
+            name: None,
         }
     );
     for (word, reuse) in [
@@ -433,9 +435,30 @@ fn open_with_app_takes_an_id_and_what_to_do_when_its_window_is_open() {
                 id: Some("mail".to_string()),
                 reuse,
                 profile: None,
+                name: None,
             }
         );
     }
+}
+
+#[test]
+fn open_with_app_takes_the_name_a_module_keeps_its_root_under() {
+    assert_eq!(
+        run(&["open", "--app", "--name", "camera", "/apps/camera.js"]).unwrap(),
+        Invocation::OpenAsApp {
+            target: "/apps/camera.js".to_string(),
+            id: None,
+            reuse: AppReuse::New,
+            profile: None,
+            name: Some("camera".to_string()),
+        }
+    );
+    assert_eq!(
+        run(&["open", "--app", "--name"]),
+        Err(CliError::FlagWithoutValue {
+            flag: "--name".to_string()
+        })
+    );
 }
 
 #[test]
@@ -456,6 +479,7 @@ fn open_with_app_takes_a_browser_profile() {
             id: Some("mail".to_string()),
             reuse: AppReuse::New,
             profile: Some("work".to_string()),
+            name: None,
         }
     );
     assert_eq!(

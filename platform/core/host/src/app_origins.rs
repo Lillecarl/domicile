@@ -52,7 +52,8 @@ pub fn own_app_at(target: &str) -> Option<OwnApp> {
 pub struct AppEntry {
     /// The directory served at the app's address. Canonical, because the
     /// engine names the app's origin after it: one directory is one app.
-    /// Domicile's own apps have a [`kept_root`] instead.
+    /// Domicile's own apps have a [`kept_root`] instead, and a named module a
+    /// [`named_root`].
     pub root: PathBuf,
     /// The module's file name under `root`.
     pub module: PathBuf,
@@ -101,29 +102,117 @@ pub fn origin(root: &Path) -> String {
         })
 }
 
-/// The origin of the app module `argv` runs, or `None` when it runs none.
+/// Why `name` cannot keep an app module's root.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error(
+    "{name:?} cannot name an app: a name is 1 to 64 of a-z, 0-9, '.', '_' and \
+     '-', and starts with a letter or digit"
+)]
+pub struct BadName {
+    pub name: String,
+}
+
+/// The root of the app module named `name`, `domicile open --app --name`: a
+/// link in `state` that stays where it is when an update installs the module
+/// elsewhere, so the app keeps its origin, grants and storage.
 ///
-/// An app module runs as `domicile open --app <module>`, with an absolute
-/// module, or `domicile open --app domicile://<name>/`, one of Domicile's own
-/// apps, whose root is under `state`. The module must exist: the origin is
-/// named after the directory it is in.
+/// One spelling per name, in ASCII, so no two names reach one directory and no
+/// name leaves `app-roots`.
+pub fn named_root(state: &Path, name: &str) -> Result<PathBuf, BadName> {
+    let named = (1..=64).contains(&name.len())
+        && name
+            .bytes()
+            .next()
+            .is_some_and(|first| first.is_ascii_alphanumeric())
+        && name.bytes().all(|byte| {
+            byte.is_ascii_lowercase() || byte.is_ascii_digit() || b"._-".contains(&byte)
+        });
+    named
+        .then(|| state.join("app-roots").join(name))
+        .ok_or_else(|| BadName {
+            name: name.to_string(),
+        })
+}
+
+/// `open --app`'s flags, each a flag and its value, in any order before the
+/// target. The values are as given: the caller checks them.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct AppFlags {
+    pub id: Option<String>,
+    pub reuse: Option<String>,
+    pub profile: Option<String>,
+    pub name: Option<String>,
+}
+
+/// A flag of `open --app` given last, with no value after it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FlagWithoutValue {
+    pub flag: String,
+}
+
+/// Takes `open --app`'s flags off the front of `args`, which then starts with
+/// the target. A flag given twice keeps its last value.
+pub fn app_flags(
+    args: &mut std::iter::Peekable<impl Iterator<Item = String>>,
+) -> Result<AppFlags, FlagWithoutValue> {
+    let mut flags = AppFlags::default();
+    while let Some(flag) =
+        args.next_if(|word| ["--id", "--reuse", "--profile", "--name"].contains(&word.as_str()))
+    {
+        let value = Some(
+            args.next()
+                .ok_or_else(|| FlagWithoutValue { flag: flag.clone() })?,
+        );
+        match flag.as_str() {
+            "--id" => flags.id = value,
+            "--reuse" => flags.reuse = value,
+            "--profile" => flags.profile = value,
+            _ => flags.name = value,
+        }
+    }
+    Ok(flags)
+}
+
+/// The origin of the app module `argv` runs, or `None` when it runs none, or
+/// none that `domicile open --app` would run.
+///
+/// An app module runs as `domicile open --app [--name NAME] <module>[#page]`,
+/// with an absolute module, or `domicile open --app domicile://<name>/`, one
+/// of Domicile's own apps. A named module and an own app have their root
+/// under `state`. The module must exist, as it must for the launcher.
 pub fn command_origin(argv: &[String], state: Option<&Path>) -> Option<String> {
-    let [binary, open, app, target] = argv else {
-        return None;
-    };
-    if Path::new(binary).file_name()? != "domicile" || open != "open" || app != "--app" {
+    let mut words = argv.iter().cloned().peekable();
+    let binary = words.next()?;
+    if Path::new(&binary).file_name()? != "domicile"
+        || words.next()? != "open"
+        || words.next()? != "--app"
+    {
         return None;
     }
-    match own_app_at(target) {
-        Some(own) => Some(origin(&kept_root(state?, own.name))),
-        None => {
-            let module = Path::new(target);
-            module
-                .is_absolute()
-                .then(|| app_entry(module, Path::new("/")).ok())
-                .flatten()
-                .map(|entry| origin(&entry.root))
-        }
+    let flags = app_flags(&mut words).ok()?;
+    let target = words.next()?;
+    if words.next().is_some() || flags.id.is_some() || flags.profile.is_some() {
+        return None;
+    }
+    if let Some(own) = own_app_at(&target) {
+        return flags
+            .name
+            .is_none()
+            .then(|| state.map(|state| origin(&kept_root(state, own.name))))
+            .flatten();
+    }
+    let module = Path::new(&target);
+    if !module.is_absolute() {
+        return None;
+    }
+    let entry = app_entry(module, Path::new("/")).or_else(|_| {
+        let (entry, _) = target.split_once('#').ok_or(())?;
+        app_entry(Path::new(entry), Path::new("/")).map_err(|_| ())
+    });
+    let entry = entry.ok()?;
+    match flags.name {
+        Some(name) => named_root(state?, &name).ok().map(|root| origin(&root)),
+        None => Some(origin(&entry.root)),
     }
 }
 
@@ -183,6 +272,69 @@ mod tests {
     }
 
     #[test]
+    fn a_named_module_is_named_after_its_kept_root_whatever_the_flag_order() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("camera.js"), "").unwrap();
+        let module = dir.path().join("camera.js");
+        let module = module.to_str().unwrap();
+        let state = Path::new("/state");
+        let kept = Some(origin(&state.join("app-roots/camera")));
+
+        for words in [
+            &["/bin/domicile", "open", "--app", "--name", "camera", module][..],
+            &[
+                "/bin/domicile",
+                "open",
+                "--app",
+                "--reuse",
+                "new",
+                "--name",
+                "camera",
+                module,
+            ],
+            &[
+                "/bin/domicile",
+                "open",
+                "--app",
+                "--name",
+                "camera",
+                &format!("{module}#roll"),
+            ],
+        ] {
+            assert_eq!(command_origin(&argv(words), Some(state)), kept, "{words:?}");
+        }
+        assert_eq!(
+            command_origin(
+                &argv(&["/bin/domicile", "open", "--app", "--name", "camera", module]),
+                None
+            ),
+            None,
+        );
+    }
+
+    #[test]
+    fn a_name_is_one_ascii_spelling_inside_app_roots() {
+        let state = Path::new("/state");
+        assert_eq!(
+            named_root(state, "camera-2.x_y"),
+            Ok(state.join("app-roots/camera-2.x_y"))
+        );
+        for name in [
+            "",
+            "..",
+            ".hidden",
+            "-x",
+            "a/b",
+            "../app-modules/settings",
+            "Camera",
+            "c\u{e4}mera",
+            &"a".repeat(65),
+        ] {
+            assert!(named_root(state, name).is_err(), "{name:?}");
+        }
+    }
+
+    #[test]
     fn other_commands_run_no_app_module() {
         let state = Some(Path::new("/state"));
         for words in [
@@ -200,6 +352,24 @@ mod tests {
                 "1",
             ],
             &["/bin/domicile-settings"],
+            &[
+                "/bin/domicile",
+                "open",
+                "--app",
+                "--name",
+                "scanner",
+                "domicile://scanner/",
+            ],
+            &["/bin/domicile", "open", "--app", "--id", "x", "/etc/hosts"],
+            &[
+                "/bin/domicile",
+                "open",
+                "--app",
+                "--name",
+                "../x",
+                "/etc/hosts",
+            ],
+            &["/bin/domicile", "open", "--app", "--name"],
         ] {
             assert_eq!(command_origin(&argv(words), state), None, "{words:?}");
         }

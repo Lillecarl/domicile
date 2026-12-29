@@ -106,6 +106,9 @@ window ([LAUNCHER.md](LAUNCHER.md#opening-files)).
   - `--reuse focus` brings `<id>`'s open window to the front instead of
     opening another; `--reuse navigate` also loads the address in it. Both
     need `--id`. `new`, the default, always opens a window.
+  - `--name <name>` runs an app module from a root kept under `<name>`, so
+    its origin, permissions and storage outlive an update that installs it
+    elsewhere ([APP-MODULES.md](architecture/APP-MODULES.md#origin)).
 - `domicile open domicile://settings/<page>` opens Settings on that page, and
   `domicile open domicile://history` opens History, as `domicile-settings
   <page>` and `domicile-history` do. `domicile open domicile://scanner` opens

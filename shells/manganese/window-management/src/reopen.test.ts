@@ -25,6 +25,7 @@ const entry = (
   mimeTypes: [],
   name: id,
   noDisplay: false,
+  origin: undefined,
   preview: undefined,
   terminal: false,
   windowClass,

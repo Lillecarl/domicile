@@ -321,6 +321,10 @@ fn takes(verb: &str) -> Option<Takes> {
                     value: Some(Value::Free),
                 },
                 Flag {
+                    name: "--name",
+                    value: Some(Value::Free),
+                },
+                Flag {
                     name: "--reuse",
                     value: Some(Value::OneOf(&[
                         ("new", "Open another window"),

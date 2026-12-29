@@ -305,6 +305,11 @@ pub const COMMANDS: &[Command] = &[
                 ),
                 ("--id <id>", "With `--app`, make a site's window app `<id>`'s"),
                 (
+                    "--name <name>",
+                    "With `--app`, run an app module from a root kept under \
+                     `<name>`, so its origin, permissions and storage outlive an update",
+                ),
+                (
                     "--reuse new|focus|navigate",
                     "With `--id`, bring app `<id>`'s open window to the front, \
                      or also load the address in it, instead of opening another",

@@ -34,9 +34,10 @@ use domicile_control::socket::{
     NotInADesktop, PATIENCE as ANSWER_WITHIN, VARIABLE,
 };
 use domicile_control::{ExportTo, Request, Response, SettingsFiles, EXPORT_WITHIN};
+use domicile_host::app_origins::named_root;
 use domicile_host::open_files;
 use domicile_launch::agent_lending::{admit, forward_actions, DECIDING_WITHIN, STOPPED};
-use domicile_launch::app_entry::{app_entry, at_a_kept_address, AppEntry};
+use domicile_launch::app_entry::{app_entry, at_a_kept_address, kept_at, AppEntry};
 use domicile_launch::build_progress::{bar, heard, Heard as BuilderHeard, Step};
 use domicile_launch::cli::{invocation, CliError, Invocation, Listing, MonitorMode};
 use domicile_launch::command_socket::{
@@ -321,6 +322,7 @@ fn run() -> Result<ExitCode, String> {
             id,
             reuse,
             profile,
+            name,
         } => {
             let here = typed_in()?;
             match app_opening(&target, &here).map_err(|why| why.to_string())? {
@@ -334,7 +336,13 @@ fn run() -> Result<ExitCode, String> {
                          page is its app's, in no browser profile"
                     ))
                 }
-                AppOpening::Module { entry, fragment } => ran_app(&entry, fragment, &here),
+                AppOpening::OwnApp(_) | AppOpening::Address(_) if name.is_some() => Err(format!(
+                    "--name is for an app module; {target} keeps the address \
+                         it has"
+                )),
+                AppOpening::Module { entry, fragment } => {
+                    ran_app(&entry, fragment, name.as_deref(), &here)
+                }
                 AppOpening::OwnApp(app) => own_app_ran(app, &here),
                 AppOpening::Address(url) => asked(&Request::OpenApp {
                     url,
@@ -825,9 +833,22 @@ fn output(run: &mut Command, name: &str) -> std::io::Result<(std::fs::File, bool
 }
 
 /// Runs the app module `entry`, relative to `here`, in an app window, at
-/// `#<fragment>` when there is one.
-fn ran_app(entry: &str, fragment: Option<String>, here: &Path) -> Result<ExitCode, String> {
+/// `#<fragment>` when there is one, from the root kept under `name` when given.
+fn ran_app(
+    entry: &str,
+    fragment: Option<String>,
+    name: Option<&str>,
+    here: &Path,
+) -> Result<ExitCode, String> {
     let app = app_entry(Path::new(entry), here)?;
+    let app = match name {
+        Some(name) => {
+            let state = domicile_state(&process_env).ok_or("there is no state directory")?;
+            let root = named_root(&state, name).map_err(|bad| bad.to_string())?;
+            kept_at(app, &root)?
+        }
+        None => app,
+    };
     asked(&Request::RunApp {
         root: app.root,
         module: app.module,

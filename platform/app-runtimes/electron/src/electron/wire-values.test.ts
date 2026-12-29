@@ -1,4 +1,6 @@
 import { describe, expect, it } from "bun:test";
+import { join } from "node:path";
+import { nodeExecutable } from "@domicile-desktop/sandbox/sandboxed-env";
 import { allFromWire, allToWire, fromWire, toWire } from "./wire-values.ts";
 
 describe(toWire, () => {
@@ -147,6 +149,18 @@ describe(fromWire, () => {
     }
 
     expect(fromWire(value)).toEqual(value);
+  });
+
+  it("gives a page's bytes an ArrayBuffer of their own, as Electron does", async () => {
+    const node = Bun.spawn(
+      [nodeExecutable(), join(import.meta.dir, "wire-values-bytes.fixture.ts")],
+      { stdout: "pipe" },
+    );
+
+    expect(await new Response(node.stdout).json()).toEqual([
+      [0, 3],
+      [0, 9000],
+    ]);
   });
 
   it("round-trips VS Code's IPC message, a Uint8Array", () => {

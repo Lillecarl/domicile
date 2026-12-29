@@ -33,7 +33,7 @@ export const fromWire = (value: unknown): unknown => {
     if (entries.length === 1 && only !== undefined) {
       const [key, held] = only;
       if (key === BYTES && typeof held === "string") {
-        return Buffer.from(held, "base64");
+        return ownBytes(held);
       } else if (key === VALUE && Array.isArray(held)) {
         const read = held.map(fromWire);
         try {
@@ -53,6 +53,13 @@ export const fromWire = (value: unknown): unknown => {
     return value;
   }
 };
+
+/**
+ * The bytes `base64` holds, alone in their ArrayBuffer: an app may read them
+ * from `buffer`, and a Buffer made from text shares its with others.
+ */
+const ownBytes = (base64: string) =>
+  Buffer.from(new Uint8Array(Buffer.from(base64, "base64")).buffer);
 
 /**
  * A port's message as it goes to a page: its data and the names of `ports`,

@@ -724,6 +724,9 @@ title bar page with the whole chat in a view under it.
   window. Its app asks for it at `x`, `y`, `width` and `height`, in CSS pixels
   from the top left of the window's page. Honor that and the app looks as it
   does elsewhere, or lay views out your own way, such as in tabs.
+- **A view's page can go [fullscreen](#fullscreen)** too, such as a video in an
+  app's `<webview>`. The app doesn't resize the view for it: fill the screen
+  with the window, and the window with the view.
 - **`isHidden`:** the app hid the view. Keep it laid out, out of sight, as
   a page draws only while laid out.
 - The app hears the size you give each page, its window's and its views', and

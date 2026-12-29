@@ -4309,6 +4309,22 @@ describe("an Electron app's menu bar", () => {
     expect(menuBar()).not.toBeInTheDocument();
   });
 
+  it("draws no bar while one of the app's views is fullscreen", () => {
+    const { host, rendered } = appWindow();
+    act(() => {
+      host.openBrowser("https://video.example/", { parent: "1" });
+    });
+    const video = rendered.container.querySelector('webview[window="2"]');
+    if (video === null) {
+      throw new Error("the video's view is not drawn");
+    }
+    Object.defineProperty(video, "pageFullscreen", { value: true });
+
+    fireEvent(video, new Event(WEBVIEW_PAGE_FULLSCREEN_CHANGE_EVENT));
+
+    expect(screen.queryByRole("menubar")).not.toBeInTheDocument();
+  });
+
   it("runs an accelerator the page left alone instead of the browser's key", () => {
     const { clicks, rendered } = appWindow();
     const element = view(rendered.container);

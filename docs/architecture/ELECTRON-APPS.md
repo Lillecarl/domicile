@@ -628,6 +628,8 @@ the host with no part of the engine's own.
   the window, on `will-attach-webview`'s terms, and moves it with its element.
 - A `<webview>`'s page is held to what its window's is: a sandboxed or
   isolated window's can't leave either, and Node needs the window's too.
+- A page that goes fullscreen, such as a video's, has its view fill the window,
+  and the window the screen (`PageViews.tsx`).
 - **Limits:** its page draws over the window's, so it hides while the app shows
   something over more than a sixth of it, such as a dialog. A smaller cover,
   such as a toast, stays under it. One in a shadow root doesn't open.

@@ -1,6 +1,9 @@
 import { describe, expect, it } from "bun:test";
 import { FakeDesktop } from "@domicile-desktop/sdk/fake-desktop";
-import { WEBVIEW_GUEST_FOCUS_EVENT } from "@domicile-desktop/sdk/webview-element";
+import {
+  WEBVIEW_GUEST_FOCUS_EVENT,
+  WEBVIEW_PAGE_FULLSCREEN_CHANGE_EVENT,
+} from "@domicile-desktop/sdk/webview-element";
 import { act, render } from "@testing-library/react";
 
 import { PageViews } from "./PageViews";
@@ -36,6 +39,8 @@ describe("PageViews", () => {
     const { container } = render(
       <PageViews
         domicile={fake.domicile}
+        fullscreen={false}
+        onPageFullscreen={() => undefined}
         onReach={() => undefined}
         unclickable={false}
         window="1"
@@ -61,6 +66,8 @@ describe("PageViews", () => {
     const { container } = render(
       <PageViews
         domicile={fake.domicile}
+        fullscreen={false}
+        onPageFullscreen={() => undefined}
         onReach={() => undefined}
         unclickable={false}
         window="1"
@@ -78,6 +85,8 @@ describe("PageViews", () => {
     const { container } = render(
       <PageViews
         domicile={fake.domicile}
+        fullscreen={false}
+        onPageFullscreen={() => undefined}
         onReach={() => undefined}
         unclickable={false}
         window="1"
@@ -94,6 +103,8 @@ describe("PageViews", () => {
     const { container } = render(
       <PageViews
         domicile={fake.domicile}
+        fullscreen={false}
+        onPageFullscreen={() => undefined}
         onReach={() => undefined}
         unclickable={false}
         window="1"
@@ -119,6 +130,8 @@ describe("PageViews", () => {
     const { container } = render(
       <PageViews
         domicile={fake.domicile}
+        fullscreen={false}
+        onPageFullscreen={() => undefined}
         onReach={() => undefined}
         unclickable={false}
         window="1"
@@ -143,6 +156,8 @@ describe("PageViews", () => {
     const { container, rerender } = render(
       <PageViews
         domicile={fake.domicile}
+        fullscreen={false}
+        onPageFullscreen={() => undefined}
         onReach={onReach}
         unclickable={false}
         window="1"
@@ -157,6 +172,8 @@ describe("PageViews", () => {
     rerender(
       <PageViews
         domicile={fake.domicile}
+        fullscreen={false}
+        onPageFullscreen={() => undefined}
         onReach={onReach}
         unclickable={true}
         window="1"
@@ -166,5 +183,104 @@ describe("PageViews", () => {
       .get("2")
       ?.dispatchEvent(new Event(WEBVIEW_GUEST_FOCUS_EVENT));
     expect(reaches).toBe(1);
+  });
+
+  describe("a view whose page goes fullscreen", () => {
+    const setUp = () => {
+      const fake = new FakeDesktop();
+      fake.openBrowser("app://notes/", { isApp: true });
+      fake.openBrowser("https://video.example/", {
+        height: 200,
+        parent: "1",
+        width: 300,
+        x: 27,
+        y: 176,
+      });
+      fake.openBrowser("app://notes/find", { parent: "1" });
+      const reports: boolean[] = [];
+      const views = (fullscreen: boolean) => (
+        <PageViews
+          domicile={fake.domicile}
+          fullscreen={fullscreen}
+          onPageFullscreen={(filled) => {
+            reports.push(filled);
+          }}
+          onReach={() => undefined}
+          unclickable={false}
+          window="1"
+        />
+      );
+      const { container, rerender } = render(views(false));
+      const video = drawn(container).get("2");
+      if (video === undefined) {
+        throw new Error("the video's view is not drawn");
+      }
+      const becomes = (pageFullscreen: boolean) => {
+        Object.defineProperty(video, "pageFullscreen", {
+          configurable: true,
+          value: pageFullscreen,
+        });
+        act(() => {
+          video.dispatchEvent(new Event(WEBVIEW_PAGE_FULLSCREEN_CHANGE_EVENT));
+        });
+      };
+      let exits = 0;
+      video.exitPageFullscreen = () => {
+        exits += 1;
+      };
+      return {
+        becomes,
+        exits: () => exits,
+        fake,
+        fills: (fullscreen: boolean) => {
+          rerender(views(fullscreen));
+        },
+        find: () => drawn(container).get("3"),
+        reports,
+        video,
+      };
+    };
+
+    it("fills the window alone until it leaves, where the app put it", () => {
+      const { becomes, find, reports, video } = setUp();
+      // Nothing yet, as the window may be fullscreen by its own page.
+      expect(reports).toEqual([]);
+
+      becomes(true);
+      expect(reports).toEqual([true]);
+      expect(video.style.insetBlockStart).toBe("0");
+      expect(video.style.insetInlineStart).toBe("0");
+      expect(video.style.inlineSize).toBe("100%");
+      expect(video.style.blockSize).toBe("100%");
+      expect(find()?.style.visibility).toBe("hidden");
+
+      becomes(false);
+      expect(reports).toEqual([true, false]);
+      expect(video.style.insetBlockStart).toBe("176px");
+      expect(video.style.inlineSize).toBe("300px");
+      expect(find()?.style.visibility).toBe("");
+    });
+
+    it("leaves as the window does", () => {
+      const { becomes, exits, fills } = setUp();
+      becomes(true);
+      fills(true);
+
+      fills(false);
+
+      expect(exits()).toBe(1);
+    });
+
+    it("gives the screen back as the app closes it", () => {
+      const { becomes, fake, find, reports } = setUp();
+      becomes(true);
+
+      act(() => {
+        fake.closeBrowser("2");
+      });
+
+      expect(reports).toEqual([true, false]);
+      expect(find()?.style.visibility).toBe("");
+    });
   });
 });

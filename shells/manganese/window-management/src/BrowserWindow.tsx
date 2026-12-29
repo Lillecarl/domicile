@@ -438,7 +438,14 @@ export const BrowserWindow = ({
   } = useZoomPopup(holdsKeyboard && !covered);
   const zoom = useZoom(view);
   // A fullscreen page, such as a video, fills the window without its bar.
-  const pageFullscreen = usePageFullscreen(view, fullscreen, onPageFullscreen);
+  // So does one of an Electron app's views over it.
+  const ownPageFullscreen = usePageFullscreen(
+    view,
+    fullscreen,
+    onPageFullscreen,
+  );
+  const [viewFullscreen, setViewFullscreen] = useState(false);
+  const pageFullscreen = ownPageFullscreen || viewFullscreen;
   // An Electron app's win.setFullScreen does as a fullscreen page does, and
   // the app hears what the window is.
   useAppWindowState(domicile, window, fullscreen, onPageFullscreen);
@@ -1327,6 +1334,11 @@ export const BrowserWindow = ({
           )}
           <PageViews
             domicile={domicile}
+            fullscreen={fullscreen}
+            onPageFullscreen={(isPageFullscreen) => {
+              setViewFullscreen(isPageFullscreen);
+              onPageFullscreen(isPageFullscreen);
+            }}
             onReach={onReach}
             unclickable={unclickable}
             window={window}

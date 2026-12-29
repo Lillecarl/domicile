@@ -211,6 +211,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - An app you listed, started from a terminal, such as `slack`, runs on the desktop's browser too, instead of as a second copy.
 - Apps that open maximized show their window, an app coming to the front no longer shows its hidden windows, and Reload works in more apps.
 - An app's hidden menu bar stays hidden after Shift+Alt, or a shortcut of the desktop's with Alt in it.
+- A video that goes fullscreen in a page an app shows inside its window fills the screen, instead of only its own box.
 - An app's Zoom In, Zoom Out, Developer Tools and About menu items work.
 - Print in an app's menu opens the desktop's print dialog. It closed the app before, and what you hadn't saved was gone.
 - Vencord and Vesktop no longer hit an error when a page opens a frame inside it.

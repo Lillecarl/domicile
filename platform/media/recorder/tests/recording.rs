@@ -231,6 +231,44 @@ impl Test {
         }
     }
 
+    /// A recording without sound of a window that changes size, colors and
+    /// all, a second in, and goes on for another.
+    fn of_a_window_that_changes_size(file: &Path) -> Test {
+        gst::init().expect("GStreamer starts");
+        let clock = gst_check::TestClock::new();
+        let part = |size: &str, from: gst::ClockTime| {
+            format!(
+                "videotestsrc num-buffers={FPS} timestamp-offset={} ! \
+                 video/x-raw,format=BGRx,{size},framerate={FPS}/1 ! concat.",
+                from.nseconds()
+            )
+        };
+        let sources = Sources {
+            // GStreamer takes video this tall to be in another color space.
+            video: format!(
+                "{} {} concat name=concat adjust-base=false ! clocksync",
+                part("width=640,height=720", gst::ClockTime::ZERO),
+                part("width=128,height=48", gst::ClockTime::SECOND),
+            ),
+            sound: None,
+            microphone: None,
+        };
+        let recording = Recording::start_on(
+            &description(&sources, Encoder::Cpu, file),
+            clock.upcast_ref(),
+        )
+        .expect("the recording starts");
+        Test {
+            recording,
+            clock,
+            sources: 1,
+            waits: 2 * FPS,
+            released: Cell::new(0),
+            last: frame_time(2 * FPS - 1),
+            ended: Cell::new(0),
+        }
+    }
+
     /// Moves the clock on by `frames` frames' time, once every source has
     /// sent what it captured before then.
     fn pass(&self, frames: u64) -> gst::ClockTime {
@@ -567,6 +605,18 @@ fn a_recording_of_something_still_is_as_long_as_it_ran() {
         frames_in(&file),
         [gst::ClockTime::ZERO, 2 * gst::ClockTime::SECOND]
     );
+}
+
+/// WebM holds one size of video.
+#[test]
+fn a_window_that_changes_size_is_recorded_to_the_end() {
+    let dir = tempfile::tempdir().expect("a temporary directory");
+    let file = dir.path().join("recording.webm");
+    let test = Test::of_a_window_that_changes_size(&file);
+
+    test.stop();
+
+    assert_recorded(&file, frame() * 2 * FPS, 0);
 }
 
 #[test]

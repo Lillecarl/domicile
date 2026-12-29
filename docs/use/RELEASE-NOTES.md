@@ -420,6 +420,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - A recording of a window you close ends with a finished file, also on Ubuntu 24.04.
 - A recording keeps a file that plays to the end when the sound server stops.
 - Closing a browser window you're recording ends the recording, instead of recording its last picture until you press Stop.
+- A recording keeps going when its window or monitor changes size. The video keeps the size it started with.
 - A screenshot or a recording that can't be saved, such as on a full disk, says so, also when you start it from the launcher.
 - Recording the screen with a microphone starts on Ubuntu 24.04.
 - Unplugging the microphone or losing the headset while recording the screen no longer ends the recording. The rest records without it.

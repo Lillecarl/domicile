@@ -95,6 +95,10 @@ const TO_THE_GPU: &str =
 /// The element each video frame passes on its way to the encoder.
 pub const FRAMES: &str = "frames";
 
+/// The element after the one that scales each video frame. WebM holds one size
+/// of video, so `Recording` has it keep the first frame's.
+pub const SIZE: &str = "size";
+
 /// The element the sound passes on its way to the encoder, mixed with the
 /// microphone's when the microphone has no track of its own.
 pub const SOUND: &str = "sound";
@@ -173,14 +177,15 @@ impl Encoder {
             // holds 32 frames, and the capture stalls ~300 ms while they
             // are coded.
             Encoder::Gpu(gpu) => format!(
-                "{TO_THE_GPU} ! queue ! vapostproc ! \
-                 video/x-raw(memory:VAMemory),format=NV12 ! queue ! \
+                "{TO_THE_GPU} ! queue ! vapostproc add-borders=true ! \
+                 capsfilter name={SIZE} caps=\"video/x-raw(memory:VAMemory),format=NV12\" ! queue ! \
                  {} rate-control=cqp key-int-max=240 gf-group-size=1 ! {}",
                 gpu.element(),
                 gpu.parser(),
             ),
             Encoder::Cpu => format!(
-                "queue ! videoconvert n-threads=0 ! video/x-raw,format=I420 ! queue ! \
+                "queue ! videoconvertscale n-threads=0 add-borders=true ! \
+                 capsfilter name={SIZE} caps=\"video/x-raw,format=I420\" ! queue ! \
                  vp8enc deadline=1 cpu-used=8 threads={} end-usage=cq cq-level=10 \
                  target-bitrate=16000000 keyframe-max-dist=240",
                 threads(),
@@ -278,7 +283,8 @@ mod tests {
         );
 
         assert!(described.contains(&format!(
-            "{TO_THE_GPU} ! queue ! vapostproc ! video/x-raw(memory:VAMemory),format=NV12"
+            "{TO_THE_GPU} ! queue ! vapostproc add-borders=true ! \
+             capsfilter name=size caps=\"video/x-raw(memory:VAMemory),format=NV12\" ! "
         )));
         assert!(described.contains("! vaav1enc rate-control=cqp "));
         assert!(described.contains("! av1parse ! queue ! mux."));
@@ -382,7 +388,7 @@ mod tests {
         let sources = Sources::pipewire(42, None, None);
         let described = description(&sources, Encoder::Cpu, Path::new("/tmp/a.webm"));
 
-        assert!(described.contains("videoconvert n-threads=0 "));
+        assert!(described.contains("videoconvertscale n-threads=0 "));
         assert!(described.contains("! vp8enc "));
     }
 

@@ -6,7 +6,7 @@ use std::time::Duration;
 use gstreamer as gst;
 use gstreamer::prelude::*;
 
-use crate::pipeline::{Encoder, FRAMES, MICROPHONE, SOUND};
+use crate::pipeline::{Encoder, FRAMES, MICROPHONE, SIZE, SOUND};
 use crate::stamps::Stamps;
 use crate::timeline::Timeline;
 
@@ -73,6 +73,7 @@ impl Recording {
             Arc::clone(&shown),
         );
         show_to_the_end(&pipeline, Arc::clone(&timeline), shown);
+        keep_the_first_size(&pipeline);
         place_sound(&pipeline, SOUND, Arc::clone(&timeline));
         place_sound(&pipeline, MICROPHONE, Arc::clone(&timeline));
         let recording = Recording {
@@ -341,15 +342,67 @@ fn show_to_the_end(pipeline: &gst::Element, timeline: Arc<Mutex<Timeline>>, show
     });
 }
 
+/// Holds the video to the first frame's size and colors, which WebM cannot
+/// change: later frames are scaled into it, with black at their sides when
+/// their shape differs.
+fn keep_the_first_size(pipeline: &gst::Element) {
+    let Some(size) = find(pipeline, SIZE) else {
+        return;
+    };
+    let filter = size.downgrade();
+    src(&size).add_probe(gst::PadProbeType::EVENT_DOWNSTREAM, move |_, info| {
+        let Some(gst::PadProbeData::Event(event)) = &info.data else {
+            unreachable!("an event probe sees events");
+        };
+        let gst::EventView::Caps(first) = event.view() else {
+            return gst::PadProbeReturn::Ok;
+        };
+        let filter = filter.upgrade().expect("its own pad runs this");
+        let mut kept = filter.property::<gst::Caps>("caps");
+        let first = first
+            .caps()
+            .structure(0)
+            .expect("negotiated caps are fixed");
+        let kept_format = kept
+            .make_mut()
+            .structure_mut(0)
+            .expect("the filter names a format");
+        for field in KEPT {
+            if let Ok(value) = first.value(field) {
+                kept_format.set_value(field, value.clone());
+            }
+        }
+        filter.set_property("caps", kept);
+        gst::PadProbeReturn::Remove
+    });
+    // The new caps ask the source to negotiate again. PipeWire's would drop
+    // its stream and connect anew.
+    src(&element(pipeline, FRAMES)).add_probe(gst::PadProbeType::EVENT_UPSTREAM, |_, info| {
+        match &info.data {
+            Some(gst::PadProbeData::Event(event))
+                if event.type_() == gst::EventType::Reconfigure =>
+            {
+                // Not `Drop`, for which the binding frees the event twice.
+                gst::PadProbeReturn::Handled
+            }
+            _ => gst::PadProbeReturn::Ok,
+        }
+    });
+}
+
+/// What of its first frame's caps a video keeps.
+const KEPT: [&str; 5] = [
+    "width",
+    "height",
+    "pixel-aspect-ratio",
+    "colorimetry",
+    "chroma-site",
+];
+
 /// Places the sound that leaves the element `name`, when there is one, on
 /// `timeline`: [`SOUND`], or [`MICROPHONE`] on its own track.
 fn place_sound(pipeline: &gst::Element, name: &str, timeline: Arc<Mutex<Timeline>>) {
-    if pipeline
-        .downcast_ref::<gst::Bin>()
-        .expect("a pipeline is a bin")
-        .by_name(name)
-        .is_none()
-    {
+    if find(pipeline, name).is_none() {
         return;
     }
     on_each_buffer(pipeline, name, move |buffer| {
@@ -390,12 +443,17 @@ fn on_each_buffer(
     });
 }
 
-/// The element `name` of `pipeline`.
-fn element(pipeline: &gst::Element, name: &str) -> gst::Element {
+/// The element `name` of `pipeline`, when there is one.
+fn find(pipeline: &gst::Element, name: &str) -> Option<gst::Element> {
     pipeline
         .downcast_ref::<gst::Bin>()
-        .and_then(|bin| bin.by_name(name))
-        .unwrap_or_else(|| panic!("the pipeline has its {name} element"))
+        .expect("a pipeline is a bin")
+        .by_name(name)
+}
+
+/// The element `name` of `pipeline`.
+fn element(pipeline: &gst::Element, name: &str) -> gst::Element {
+    find(pipeline, name).unwrap_or_else(|| panic!("the pipeline has its {name} element"))
 }
 
 /// The pad `identity`'s buffers leave by.

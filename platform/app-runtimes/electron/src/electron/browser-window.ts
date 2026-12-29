@@ -569,6 +569,7 @@ export const createBrowserWindow = <Menu extends EventEmitter>(
     declare readonly removeInsertedCSS: PageControl["removeInsertedCSS"];
     declare readonly executeJavaScriptInIsolatedWorld: PageControl["executeJavaScriptInIsolatedWorld"];
     declare readonly capturePage: PageControl["capturePage"];
+    declare readonly print: PageControl["print"];
     declare readonly printToPDF: PageControl["printToPDF"];
     declare readonly copyImageAt: PageControl["copyImageAt"];
     declare readonly copyVideoFrameAt: PageControl["copyVideoFrameAt"];

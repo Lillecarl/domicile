@@ -64,6 +64,9 @@ export type PrintToPdfOptions = {
   readonly generateDocumentOutline?: boolean;
 };
 
+/** What `print` calls once it is done: Electron's success, and why not. */
+type PrintCallback = (success: boolean, failureReason: string) => void;
+
 /** Electron's device emulation `Parameters`. */
 export type DeviceEmulation = {
   readonly screenPosition?: "desktop" | "mobile";
@@ -328,6 +331,22 @@ export const createPageControl = (page: PageCaller) => {
       await devtools("Input.insertText", { text });
     },
     isCaretBrowsingEnabled: () => caretBrowsing,
+
+    /**
+     * Prints the page through the desktop's print dialog, which always asks:
+     * `silent` and the other options only the dialog can set. Chrome doesn't say
+     * how its dialog ended, so one the user canceled reads as printed.
+     */
+    print: (_options?: unknown, callback?: PrintCallback) => {
+      evaluateInHostWorld("window.print()").then(
+        () => callback?.(true, ""),
+        (error: unknown) =>
+          callback?.(
+            false,
+            error instanceof Error ? error.message : String(error),
+          ),
+      );
+    },
 
     printToPDF: async (options: PrintToPdfOptions) => {
       const result = await devtools(

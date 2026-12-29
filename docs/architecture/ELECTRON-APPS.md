@@ -515,8 +515,10 @@ The host carries out the webContents members that act on the page with
   [unsupported](#unsupported-apps), as the engine draws a page only while the
   shell shows it. Every page is on screen, so `isOffscreen`, `isPainting`
   and the frame rate answer as Electron's do for one that is.
-- **Not yet:** `print` (Chrome says nothing when its dialog is done),
-  `savePage` as HTML (a download), `clone`, `startDrag`, the synchronous
+- **Print:** `print` opens the desktop's print dialog, and always asks: its
+  options, `silent` included, do nothing. Its callback comes once the dialog is
+  done, with success even if the user canceled, as Chrome doesn't say.
+- **Not yet:** `savePage` as HTML (a download), `clone`, `startDrag`, the synchronous
   `isBeingCaptured`, `getAllSharedWorkers` and DevTools target ids, which
   the engine doesn't report to the host, and `webContents.getMediaSourceId`,
   which names a page rather than its window (`win.getMediaSourceId` does

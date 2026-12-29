@@ -122,6 +122,53 @@ describe(createPageControl, () => {
     });
   });
 
+  describe("print", () => {
+    it("asks in the desktop's print dialog, and answers once that closes", async () => {
+      const closed = Promise.withResolvers<object>();
+      const evaluated: unknown[] = [];
+      const { control } = fakePage((method) => {
+        if (method.method !== "devtools") {
+          return null;
+        } else if (method.devtools_method === "Page.getFrameTree") {
+          return { frameTree: { frame: { id: "F" } } };
+        } else if (method.devtools_method === "Page.createIsolatedWorld") {
+          return { executionContextId: 9 };
+        } else {
+          evaluated.push(method.params);
+          return closed.promise;
+        }
+      });
+      const answers: unknown[] = [];
+
+      control.print({ silent: true }, (...answer) => {
+        answers.push(answer);
+      });
+      await Bun.sleep(0);
+
+      expect(evaluated).toEqual([
+        { contextId: 9, expression: "window.print()" },
+      ]);
+      expect(answers).toEqual([]);
+      closed.resolve({});
+      await Bun.sleep(0);
+      expect(answers).toEqual([[true, ""]]);
+    });
+
+    it("says why it couldn't", async () => {
+      const { control } = fakePage(() => {
+        throw new Error("the page is gone");
+      });
+      const answers: unknown[] = [];
+
+      control.print(undefined, (...answer) => {
+        answers.push(answer);
+      });
+      await Bun.sleep(0);
+
+      expect(answers).toEqual([[false, "the page is gone"]]);
+    });
+  });
+
   describe("printToPDF", () => {
     it("prints Letter with Electron's margins by default", async () => {
       const { called, control } = fakePage(() => ({

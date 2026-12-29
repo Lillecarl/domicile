@@ -212,6 +212,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - Apps that open maximized show their window, an app coming to the front no longer shows its hidden windows, and Reload works in more apps.
 - An app's hidden menu bar stays hidden after Shift+Alt, or a shortcut of the desktop's with Alt in it.
 - An app's Zoom In, Zoom Out, Developer Tools and About menu items work.
+- Print in an app's menu opens the desktop's print dialog. It closed the app before, and what you hadn't saved was gone.
 - Vencord and Vesktop no longer hit an error when a page opens a frame inside it.
 - An app's second shortcut for a menu item, such as Ctrl+= to zoom in, works, and so do Ctrl++ and Ctrl+? on a US keyboard.
 - Quitting an app, or logging out, closes its windows first, so it saves your work or asks about it.

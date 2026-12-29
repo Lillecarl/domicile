@@ -606,6 +606,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - Search in Settings finds every setting, such as Print, Play sound and Remove tracking from links.
 - Settings lists the pointer themes in the folders `XCURSOR_PATH` names.
 - Adding `localhost:3000` in Settings, under Site permissions, adds it as http.
+- Enter adds the site you typed in Settings, under Site permissions. Only the button did before.
 - A site you add in Settings, under Profiles, opens in the profile you picked when its address has capitals, such as `github.com/Acme`, or after you change the default profile.
 - Settings names a site served over `http` by its whole address, under Site permissions, so it reads apart from the `https` one.
 - Settings lists the sites you allowed and the cameras you plugged in since you opened it, once you come back to its window.

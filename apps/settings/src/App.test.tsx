@@ -2972,6 +2972,20 @@ describe(App, () => {
       });
     });
 
+    it("adds a site on Enter", async () => {
+      const { host, user } = await renderApp("Site permissions");
+      await user.click(await screen.findByRole("button", { name: /^Camera/ }));
+      const address = screen.getByRole("textbox", { name: "Add a site" });
+      await user.type(address, "chat.example.com{Enter}");
+      expect(
+        await screen.findByRole("combobox", { name: "chat.example.com" }),
+      ).toHaveTextContent("Allow");
+      expect(address).toHaveValue("");
+      expect(host.state.sites.sites.at(-1)?.origin).toBe(
+        "https://chat.example.com",
+      );
+    });
+
     it("takes http for an address on this computer that names no scheme", async () => {
       const { host, user } = await renderApp("Site permissions");
       await user.click(await screen.findByRole("button", { name: /^Camera/ }));

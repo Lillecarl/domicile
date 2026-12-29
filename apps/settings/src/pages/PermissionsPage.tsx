@@ -436,6 +436,11 @@ const AddSite = ({ onAdd, report }: AddSiteProps) => {
         onChange={(event) => {
           setAddress(event.target.value);
         }}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            add();
+          }
+        }}
         placeholder="meet.example.com"
         size="sm"
         value={address}

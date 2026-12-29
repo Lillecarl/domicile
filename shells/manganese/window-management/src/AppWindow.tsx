@@ -357,6 +357,7 @@ export const AppWindow = ({
           boxStyles,
           // Neither a line nor rounded corners around the screen's own edge.
           !fullscreen && edgeStyles,
+          fullscreen && fullscreenStyles,
           !bare && underBarStyles,
           !fullscreen && bottomCornerStyles,
           bare && !fullscreen && topCornerStyles,
@@ -458,6 +459,13 @@ export const AppWindow = ({
  * pixels are clipped too.
  */
 const boxStyles = css({ overflow: "clip" });
+
+/**
+ * Black behind a client that fills the screen, as xdg-shell's `set_fullscreen`
+ * asks: a see-through one shows nothing of the desktop. On the box, which the
+ * `<app>` paints over.
+ */
+const fullscreenStyles = css({ backgroundColor: "black" });
 
 /** The title bar draws the top edge, so the surface meets it flush. */
 const underBarStyles = css({ borderBlockStartWidth: 0 });

@@ -12,8 +12,8 @@ import { isScratchpadSlide, isSwitching } from "./window-motion";
 /**
  * Styles shared by every window.
  *
- * No background: a client surface's element is a hole the compositor draws
- * into, and a background would cover it.
+ * No background, which a see-through client's window would show. One that fills
+ * the screen has its own; see `AppWindow`.
  *
  * No `display`: atomic classes tie on specificity, so this would race the
  * window's own `display`. Fixed positioning already blockifies the box.

@@ -392,6 +392,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - Meta+Minus puts the scratchpad away after another window opens under it, and brings it over from another workspace, instead of doing nothing.
 - Pressing a notification, or opening an app that is already running, shows its window when it is hidden in the scratchpad, instead of doing nothing.
 - A dialog or a small window an app opens while it's fullscreen shows over it, and so does the scratchpad, instead of opening out of sight behind it with your keyboard.
+- A see-through window you make fullscreen, such as a terminal, is over black. The bar, the tabs and the wallpaper showed through it before.
 - Going to a window from the launcher, the overview or a notification shows it when a fullscreen window covers it, instead of typing into it unseen.
 - Closing a dialog puts the keyboard back in the window it was for, instead of in another floating window.
 - Hiding the scratchpad over a fullscreen window puts the keyboard back in that window, instead of in a floating one hidden behind it.

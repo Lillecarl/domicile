@@ -196,6 +196,19 @@ describe("AppWindow", () => {
     expect(style.borderTopWidth).not.toBe("1px");
   });
 
+  it("shows nothing of the desktop through a client that fills the screen", () => {
+    const { container, rerender } = render(
+      <AppWindow {...windowProps} bare focused fullscreen />,
+    );
+    const backdrop = () =>
+      globalThis.getComputedStyle(windowBox(container)).backgroundColor;
+
+    expect(backdrop()).toBe(token("colors.black"));
+    // A tiled one may be see-through, as a terminal is.
+    rerender(<AppWindow {...windowProps} bare focused />);
+    expect(backdrop()).toBe("");
+  });
+
   it("mounts an element carrying the host's app id", () => {
     const { container } = render(<AppWindow {...windowProps} focused />);
     expect(portal(container).getAttribute("app-id")).toBe("term");

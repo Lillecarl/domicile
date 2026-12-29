@@ -248,7 +248,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - Holding down one of the desktop's shortcuts no longer types its letter into the page or Electron app over and over.
 - A page's alert, sign-in or failed load no longer takes the keyboard out of the launcher or the address you're typing.
 - A site's question about your camera, location or notifications stays until you answer it, and no longer takes the keyboard while you type.
-- Enter held down as a dialog opens, such as an app asking to record your screen, no longer answers it.
+- Enter held down as a dialog opens, such as a page's alert or an app asking to record your screen, no longer answers it.
 - A page's question, such as whether it may open an app or edit a file, starts with no button selected, so a key you were typing doesn't answer it. Press Tab to reach the buttons, or Escape to say no.
 - A pinned site's sign-in on another of its addresses, such as DocuSign's, stays in the site's profile.
 - Dragging an image into another window drops the image, not its link.

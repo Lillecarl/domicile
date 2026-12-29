@@ -82,6 +82,7 @@
     "./folders": "./src/FilePicker/folders.ts",
     "./font": "./src/fonts/font.ts",
     "./fonts/inter.css": "./src/fonts/inter.css",
+    "./held-press": "./src/held-press.ts",
     "./IconButton": "./src/IconButton/IconButton.tsx",
     "./Input": "./src/Input/Input.tsx",
     "./Kbd": "./src/Kbd/Kbd.tsx",

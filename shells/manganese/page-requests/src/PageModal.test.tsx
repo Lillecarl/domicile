@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useLayoutEffect, useRef } from "react";
 
@@ -25,6 +25,24 @@ describe("PageModal", () => {
           "opacity {durations.normal} {easings.out}, transform {durations.springs.smooth} {easings.springs.smooth}",
       }),
     );
+  });
+
+  // Enter held as an alert opens would answer it, and each one after it.
+  it("isn't answered by a key held since before it opened", () => {
+    render(
+      <PageModal
+        footer={<button type="submit">OK</button>}
+        onDismiss={() => undefined}
+        onSubmit={() => undefined}
+        title="Leave site?"
+      />,
+    );
+    const button = screen.getByRole("button", { name: "OK" });
+
+    expect(fireEvent.keyDown(button, { key: "Enter", repeat: true })).toBe(
+      false,
+    );
+    expect(fireEvent.keyDown(button, { key: "Enter" })).toBe(true);
   });
 
   // Screen readers hide everything outside an `aria-modal` dialog, and only

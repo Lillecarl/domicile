@@ -25,6 +25,7 @@ import { useEasedHeight } from "../_control/ease-height";
 import { useStableRef } from "../_control/useStableRef";
 import { Button } from "../Button/Button";
 import type { ExtendProps } from "../extend-props";
+import { ignoreHeldPress } from "../held-press";
 import { useScreenRegion } from "../Screen/DisplayProvider";
 import type { Visit } from "./pin";
 import { pinned, UNPINNED } from "./pin";
@@ -628,25 +629,6 @@ const footerStyles = hstack({
   paddingBlockStart: 3,
   paddingInline: 4,
 });
-
-/**
- * Keeps a held Enter or Space from pressing what has focus: one held as the
- * dialog opens would answer it before the user reads it. Both still type.
- */
-const ignoreHeldPress = (event: KeyboardEvent<HTMLElement>) => {
-  const { target } = event;
-  const presses =
-    (event.key === "Enter" && !takesNewLines(target)) ||
-    (event.key === " " && target instanceof HTMLButtonElement);
-  if (event.repeat && presses) {
-    event.preventDefault();
-    event.stopPropagation();
-  }
-};
-
-const takesNewLines = (target: EventTarget): boolean =>
-  target instanceof HTMLTextAreaElement ||
-  (target instanceof HTMLElement && target.isContentEditable);
 
 /**
  * Moves focus between the footer's enabled buttons on Left, Right, Home and

@@ -1,3 +1,4 @@
+import { ignoreHeldPress } from "@domicile-desktop/sdk-component-library/held-press";
 import {
   Popover,
   PopoverReturnsFocus,
@@ -78,6 +79,7 @@ export const PageModal = ({
             }
           : undefined
       }
+      onKeyDownCapture={ignoreHeldPress}
       onSubmit={(event) => {
         event.preventDefault();
         onSubmit();

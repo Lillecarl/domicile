@@ -604,6 +604,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - The notification about a mistake in your config goes away once you fix it, also when it came up as you logged in.
 - Files open when `XDG_DATA_DIRS` names a folder you may not read, instead of saying they may have been moved or deleted.
 - Search in Settings finds every setting, such as Print, Play sound and Remove tracking from links.
+- Settings says so when you have no extensions, instead of showing an empty box.
 - Settings lists the pointer themes in the folders `XCURSOR_PATH` names.
 - Adding `localhost:3000` in Settings, under Site permissions, adds it as http.
 - Enter adds the site you typed in Settings, under Site permissions. Only the button did before.

@@ -95,60 +95,64 @@ export const ExtensionsPage = ({
             {failure instanceof Error ? failure.message : String(failure)}
           </Notice>
         )}
-        <ul className={listStyles}>
-          {listed?.installed.map((extension) => (
-            <ExtensionRow
-              configurable={configurable}
-              configured={
-                editor?.settings.extensions.settings[extension.id] ?? {}
-              }
-              extension={extension}
-              key={extension.id}
-              onChooseProfiles={onChooseProfiles}
-              onConfigure={(settings) => {
-                configure({
-                  configurable,
-                  configured:
-                    editor?.settings.extensions.settings[extension.id] ?? {},
-                  editor,
+        {listed?.installed.length === 0 ? (
+          <p className={hintStyles}>No extensions yet</p>
+        ) : (
+          <ul className={listStyles}>
+            {listed?.installed.map((extension) => (
+              <ExtensionRow
+                configurable={configurable}
+                configured={
+                  editor?.settings.extensions.settings[extension.id] ?? {}
+                }
+                extension={extension}
+                key={extension.id}
+                onChooseProfiles={onChooseProfiles}
+                onConfigure={(settings) => {
+                  configure({
+                    configurable,
+                    configured:
+                      editor?.settings.extensions.settings[extension.id] ?? {},
+                    editor,
+                    extension,
+                    extensions,
+                    reload,
+                    report,
+                    settings,
+                  });
+                }}
+                onGiveKeys={async (name, keys) => {
+                  await giveKeys({
+                    configurable,
+                    configured:
+                      editor?.settings.extensions.settings[extension.id] ?? {},
+                    editor,
+                    extension,
+                    extensions,
+                    keys,
+                    name,
+                  });
+                  reload();
+                }}
+                onIn={onIn(extension.id)}
+                onOptions={(url) => {
+                  extensions
+                    .openOptions(url)
+                    .catch(report(`Couldn't open ${extension.name}'s options`));
+                }}
+                onUninstall={uninstaller({
                   extension,
-                  extensions,
-                  reload,
+                  fromConfig: listed.fromConfig,
+                  onUninstalled: reload,
                   report,
-                  settings,
-                });
-              }}
-              onGiveKeys={async (name, keys) => {
-                await giveKeys({
-                  configurable,
-                  configured:
-                    editor?.settings.extensions.settings[extension.id] ?? {},
-                  editor,
-                  extension,
-                  extensions,
-                  keys,
-                  name,
-                });
-                reload();
-              }}
-              onIn={onIn(extension.id)}
-              onOptions={(url) => {
-                extensions
-                  .openOptions(url)
-                  .catch(report(`Couldn't open ${extension.name}'s options`));
-              }}
-              onUninstall={uninstaller({
-                extension,
-                fromConfig: listed.fromConfig,
-                onUninstalled: reload,
-                report,
-                store,
-                uninstall: host.uninstallExtension,
-              })}
-              report={report}
-            />
-          ))}
-        </ul>
+                  store,
+                  uninstall: host.uninstallExtension,
+                })}
+                report={report}
+              />
+            ))}
+          </ul>
+        )}
       </RowGroup>
       <RowGroup title="Load an unpacked folder">
         <p className={hintStyles}>

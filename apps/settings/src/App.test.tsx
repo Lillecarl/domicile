@@ -2457,6 +2457,11 @@ describe(App, () => {
   });
 
   describe("extensions", () => {
+    it("says when no extension is installed", async () => {
+      await renderApp("Extensions", { installed: [] });
+      expect(await screen.findByText("No extensions yet")).toBeInTheDocument();
+    });
+
     it("names the profiles an extension is on in", async () => {
       await renderApp("Extensions", { profiles: PROFILES });
       expect(

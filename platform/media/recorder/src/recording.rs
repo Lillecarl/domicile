@@ -367,6 +367,10 @@ fn keep_the_first_size(pipeline: &gst::Element) {
             .make_mut()
             .structure_mut(0)
             .expect("the filter names a format");
+        // A stream that doesn't say has square pixels, as PipeWire's. Unheld, a
+        // later frame would change their shape to fit instead of getting black
+        // at its sides, and WebM cannot change that either.
+        kept_format.set("pixel-aspect-ratio", gst::Fraction::new(1, 1));
         for field in KEPT {
             if let Ok(value) = first.value(field) {
                 kept_format.set_value(field, value.clone());

@@ -239,16 +239,20 @@ impl Test {
         let part = |size: &str, from: gst::ClockTime| {
             format!(
                 "videotestsrc num-buffers={FPS} timestamp-offset={} ! \
-                 video/x-raw,format=BGRx,{size},framerate={FPS}/1 ! concat.",
+                 video/x-raw,format=BGRx,{size},framerate={FPS}/1 ! \
+                 capssetter replace=true \
+                 caps=\"video/x-raw,format=BGRx,{size},framerate={FPS}/1\" ! concat.",
                 from.nseconds()
             )
         };
         let sources = Sources {
-            // GStreamer takes video this tall to be in another color space.
+            // GStreamer takes the taller sizes to be in another color space
+            // than the last. PipeWire's caps don't give the shape of a pixel.
             video: format!(
-                "{} {} concat name=concat adjust-base=false ! clocksync",
-                part("width=640,height=720", gst::ClockTime::ZERO),
-                part("width=128,height=48", gst::ClockTime::SECOND),
+                "{} {} {} concat name=concat adjust-base=false ! clocksync",
+                part("width=926,height=605", gst::ClockTime::ZERO),
+                part("width=1024,height=702", gst::ClockTime::SECOND),
+                part("width=128,height=48", 2 * gst::ClockTime::SECOND),
             ),
             sound: None,
             microphone: None,
@@ -262,9 +266,9 @@ impl Test {
             recording,
             clock,
             sources: 1,
-            waits: 2 * FPS,
+            waits: 3 * FPS,
             released: Cell::new(0),
-            last: frame_time(2 * FPS - 1),
+            last: frame_time(3 * FPS - 1),
             ended: Cell::new(0),
         }
     }
@@ -616,7 +620,7 @@ fn a_window_that_changes_size_is_recorded_to_the_end() {
 
     test.stop();
 
-    assert_recorded(&file, frame() * 2 * FPS, 0);
+    assert_recorded(&file, frame() * 3 * FPS, 0);
 }
 
 #[test]

@@ -7,6 +7,7 @@ import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { Fragment } from "react";
 import { css } from "../styled-system/css";
+import { PanelKeyboardContext } from "./panel-keyboard";
 import { TopBar } from "./TopBar";
 
 const EMPTY = { center: [], left: [], right: [] };
@@ -53,6 +54,27 @@ describe("TopBar", () => {
         expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
       });
       expect(document.body).toHaveFocus();
+    });
+
+    it("takes the keyboard off the windows while a panel is open", async () => {
+      const held = { by: 0 };
+      render(
+        <PanelKeyboardContext
+          value={() => {
+            held.by += 1;
+            return () => {
+              held.by -= 1;
+            };
+          }}
+        >
+          {item(<Popover trigger={<Button>Sound</Button>}>Volume</Popover>)}
+        </PanelKeyboardContext>,
+      );
+
+      await userEvent.click(screen.getByRole("button", { name: "Sound" }));
+      expect(held.by).toBe(1);
+      await userEvent.keyboard("{Escape}");
+      expect(held.by).toBe(0);
     });
 
     it("stays on a control pressed in a panel", async () => {

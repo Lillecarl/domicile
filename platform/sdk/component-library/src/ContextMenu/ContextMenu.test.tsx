@@ -11,7 +11,7 @@ import userEvent from "@testing-library/user-event";
 
 import { startsAt } from "../__test__/starts-at";
 import { Button } from "../Button/Button";
-import { PopoverReturnsFocus } from "../Popover/Popover";
+import { PopoverReturnsFocus, PopoverTakesKeyboard } from "../Popover/Popover";
 import { ContextMenu } from "./ContextMenu";
 
 describe(ContextMenu, () => {
@@ -302,6 +302,27 @@ describe(ContextMenu, () => {
       await screen.findByRole("menu", { name: "Page" });
       await user.keyboard("{Escape}");
       expect(await closed.promise).toBe(false);
+    });
+
+    it("takes the keyboard while open where a PopoverTakesKeyboard says how", () => {
+      const held = { by: 0 };
+      const take = () => {
+        held.by += 1;
+        return () => {
+          held.by -= 1;
+        };
+      };
+      const menu = (open: boolean) => (
+        <PopoverTakesKeyboard value={take}>
+          <ContextMenu at={{ x: 10, y: 20 }} label="Network" open={open}>
+            <ContextMenu.Item>Connect</ContextMenu.Item>
+          </ContextMenu>
+        </PopoverTakesKeyboard>
+      );
+      const { rerender } = render(menu(true));
+      expect(held.by).toBe(1);
+      rerender(menu(false));
+      expect(held.by).toBe(0);
     });
 
     it("leaves focus on nothing where a PopoverReturnsFocus says so", async () => {

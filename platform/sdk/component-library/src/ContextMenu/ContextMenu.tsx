@@ -13,7 +13,7 @@ import type {
 import { useContext, useMemo, useRef } from "react";
 import { css } from "../../styled-system/css";
 import type { ExtendProps } from "../extend-props";
-import { PopoverReturnsFocus } from "../Popover/Popover";
+import { PopoverReturnsFocus, useTakesKeyboard } from "../Popover/Popover";
 import { usePopupBoundary } from "../PopupBoundary/PopupBoundary";
 import { useClosedWithScene } from "../PopupScene/PopupScene";
 import { popupStyles, positionerStyles } from "./menu-popup";
@@ -77,6 +77,7 @@ const ContextMenuComponent = ({
   const actions = rootProps.actionsRef ?? ownActions;
   const heard = useClosedWithScene(actions, rootProps);
   const returnsFocus = useContext(PopoverReturnsFocus);
+  useTakesKeyboard(rootProps.open === true);
   return (
     // The context menu's root, not `Menu.Root`: a `Menu.Root` with no trigger
     // closes when one of its submenus opens.

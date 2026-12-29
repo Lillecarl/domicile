@@ -3,13 +3,17 @@ import type {
   Gap,
 } from "@domicile-desktop/sdk-component-library/FluidItem";
 import { FluidItem } from "@domicile-desktop/sdk-component-library/FluidItem";
-import { PopoverReturnsFocus } from "@domicile-desktop/sdk-component-library/Popover";
+import {
+  PopoverReturnsFocus,
+  PopoverTakesKeyboard,
+} from "@domicile-desktop/sdk-component-library/Popover";
 import type { MouseEvent, ReactNode } from "react";
-import { Children, memo } from "react";
+import { Children, memo, use } from "react";
 
 import { css } from "../styled-system/css";
 import { grid, hstack } from "../styled-system/patterns";
 import type { BarLayout } from "./bar-layout";
+import { PanelKeyboardContext } from "./panel-keyboard";
 
 /**
  * The bar's height.
@@ -40,33 +44,42 @@ export const TOP_BAR = 32;
  * hung from them, stay put.
  *
  * A press leaves the focus on nothing, once any panel or menu it opened closes,
- * so the window with the keyboard takes it back (see `useReclaimFocus`).
+ * so the window with the keyboard takes it back (see `useReclaimFocus`). While
+ * one is open, the bar takes the keyboard off the windows with
+ * `PanelKeyboardContext`, where the caller provides it.
  *
  * Memoized, so an item redraws only when the context it reads changes.
  */
-export const TopBar = memo(({ layout }: { layout: BarLayout }) => (
-  // biome-ignore lint/a11y/noStaticElementInteractions: the bar is not a control; it hears its buttons' presses to let go of the focus after them
-  <header
-    className={barStyles}
-    // Dark in both themes, so a warning or muted icon in it is drawn as the
-    // dark theme does.
-    data-tone="overPhoto"
-    onAuxClick={letGoOfButton}
-    onClick={letGoOfButton}
-    onContextMenu={letGoOfButton}
-    style={{ blockSize: `${TOP_BAR}px` }}
-  >
-    <PopoverReturnsFocus value={false}>
-      <div className={startStyles}>
-        {fluid(layout.left, "wide", "start", layout.left.length - 1)}
-      </div>
-      <div className={centerStyles}>
-        {fluid(layout.center, "none", "start", undefined)}
-      </div>
-      <div className={endStyles}>{fluid(layout.right, "wide", "end", 0)}</div>
-    </PopoverReturnsFocus>
-  </header>
-));
+export const TopBar = memo(({ layout }: { layout: BarLayout }) => {
+  const takeKeyboard = use(PanelKeyboardContext);
+  return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: the bar is not a control; it hears its buttons' presses to let go of the focus after them
+    <header
+      className={barStyles}
+      // Dark in both themes, so a warning or muted icon in it is drawn as the
+      // dark theme does.
+      data-tone="overPhoto"
+      onAuxClick={letGoOfButton}
+      onClick={letGoOfButton}
+      onContextMenu={letGoOfButton}
+      style={{ blockSize: `${TOP_BAR}px` }}
+    >
+      <PopoverTakesKeyboard value={takeKeyboard}>
+        <PopoverReturnsFocus value={false}>
+          <div className={startStyles}>
+            {fluid(layout.left, "wide", "start", layout.left.length - 1)}
+          </div>
+          <div className={centerStyles}>
+            {fluid(layout.center, "none", "start", undefined)}
+          </div>
+          <div className={endStyles}>
+            {fluid(layout.right, "wide", "end", 0)}
+          </div>
+        </PopoverReturnsFocus>
+      </PopoverTakesKeyboard>
+    </header>
+  );
+});
 
 /** A button whose panel is up keeps the focus, which the panel then takes. */
 const LET_GO = "button:not([aria-expanded=true])";

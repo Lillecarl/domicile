@@ -30,6 +30,7 @@ import {
   Popover,
   PopoverContainer,
   PopoverReturnsFocus,
+  PopoverTakesKeyboard,
 } from "./Popover";
 
 describe(Popover, () => {
@@ -543,6 +544,82 @@ describe(Popover, () => {
 
       await waitFor(() => {
         expect(screen.getByRole("button", { name: "More" })).toHaveFocus();
+      });
+    });
+
+    describe("where a PopoverTakesKeyboard says how to take the keyboard", () => {
+      /** How many popovers hold the keyboard. */
+      const keyboard = () => {
+        const held = { by: 0 };
+        const take = () => {
+          held.by += 1;
+          return () => {
+            held.by -= 1;
+          };
+        };
+        return { held, take };
+      };
+
+      it("takes it while open, once for the panels inside it", async () => {
+        const { held, take } = keyboard();
+        render(
+          <PopoverTakesKeyboard value={take}>
+            <Popover trigger={<Button>Details</Button>}>
+              <Popover trigger={<Button>More</Button>}>Rest</Popover>
+            </Popover>
+          </PopoverTakesKeyboard>,
+        );
+        await userEvent.click(screen.getByRole("button", { name: "Details" }));
+        await userEvent.click(screen.getByRole("button", { name: "More" }));
+        expect(held.by).toBe(1);
+
+        await userEvent.keyboard("{Escape}{Escape}");
+        await waitFor(() => {
+          expect(held.by).toBe(0);
+        });
+      });
+
+      it("gives it back as its owner closes it", async () => {
+        const { held, take } = keyboard();
+        const Owned = () => {
+          const [open, setOpen] = useState(false);
+          return (
+            <PopoverTakesKeyboard value={take}>
+              <Popover
+                onOpenChange={setOpen}
+                open={open}
+                trigger={<Button>Details</Button>}
+              >
+                <Button
+                  onClick={() => {
+                    setOpen(false);
+                  }}
+                >
+                  Choose
+                </Button>
+              </Popover>
+            </PopoverTakesKeyboard>
+          );
+        };
+        render(<Owned />);
+        await userEvent.click(screen.getByRole("button", { name: "Details" }));
+        expect(held.by).toBe(1);
+
+        await userEvent.click(screen.getByRole("button", { name: "Choose" }));
+        expect(held.by).toBe(0);
+      });
+
+      it("leaves it for one that opens by itself", async () => {
+        const { held, take } = keyboard();
+        render(
+          <PopoverTakesKeyboard value={take}>
+            <Popover open quiet trigger={<Button>Details</Button>}>
+              Body
+            </Popover>
+          </PopoverTakesKeyboard>,
+        );
+        await screen.findByText("Body");
+        expect(held.by).toBe(0);
       });
     });
 

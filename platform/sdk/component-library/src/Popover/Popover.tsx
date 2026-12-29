@@ -43,6 +43,23 @@ export const PopoverContainer = createContext<HTMLElement | undefined>(
  */
 export const PopoverReturnsFocus = createContext(true);
 
+/**
+ * Takes the keyboard for the page while the user has a popover or context menu
+ * inside open, until the returned function is called. For a bar over windows
+ * other programs draw, which keep the keyboard as the bar is pressed: Escape
+ * would go to the window. Without, the focus is enough. A popover's own panel
+ * starts over: it has the keyboard already.
+ */
+export const PopoverTakesKeyboard = createContext<
+  (() => () => void) | undefined
+>(undefined);
+
+/** Takes the keyboard while `open`, where a {@link PopoverTakesKeyboard} says how. */
+export const useTakesKeyboard = (open: boolean): void => {
+  const take = useContext(PopoverTakesKeyboard);
+  useEffect(() => (open ? take?.() : undefined), [open, take]);
+};
+
 /** Which side of its trigger the panel opens on. */
 export const SIDES = ["top", "bottom", "inline-start", "inline-end"] as const;
 export type Side = (typeof SIDES)[number];
@@ -187,6 +204,13 @@ const PopoverComponent = ({
   const withinRef = useRef<FocusEvent | undefined>(undefined);
   const container = useContext(PopoverContainer);
   const returnsFocus = useContext(PopoverReturnsFocus);
+  // Whether the user opened it: one that opens by itself leaves the keyboard
+  // where it is.
+  const [opened, setOpened] = useState(false);
+  if (opened && rootProps.open === false) {
+    setOpened(false);
+  }
+  useTakesKeyboard(opened);
   const [headings, setHeadings] = useState<readonly string[]>([]);
   const nameByHeading = useCallback((id: string) => {
     setHeadings((ids) => [...ids, id]);
@@ -210,6 +234,7 @@ const PopoverComponent = ({
         details.allowPropagation();
         return;
       }
+      setOpened(open);
       if (open) {
         openedAt.current = performance.now();
       }
@@ -299,7 +324,9 @@ const PopoverComponent = ({
             )}
             <div className={bodyStyles({ hasTitle: title !== undefined })}>
               <PopoverReturnsFocus value>
-                <PopupName value={nameByHeading}>{children}</PopupName>
+                <PopoverTakesKeyboard value={undefined}>
+                  <PopupName value={nameByHeading}>{children}</PopupName>
+                </PopoverTakesKeyboard>
               </PopoverReturnsFocus>
             </div>
           </BasePopover.Popup>

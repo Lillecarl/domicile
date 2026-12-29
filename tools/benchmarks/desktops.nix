@@ -203,6 +203,37 @@ let
     '';
   };
 
+  # Every process but kernel threads, one per line: its pid, start (clock
+  # ticks after boot), uid, cgroup, program and command line (cut to 300).
+  # Read at each end of the window, it says which lasting processes ended or
+  # started again (benchmark.py's `process_changes`).
+  processes = pkgs.writeShellApplication {
+    name = "bench-processes";
+    runtimeInputs = [ pkgs.coreutils pkgs.gnused ];
+    text = ''
+      for dir in /proc/[0-9]*; do
+        stat=$(cat "$dir/stat" 2>/dev/null) || continue
+        args=$(tr '\0' ' ' <"$dir/cmdline" 2>/dev/null) || continue
+        # Kernel threads have no command line.
+        [ -n "$args" ] || continue
+        comm=$(cat "$dir/comm" 2>/dev/null) || continue
+        cgroup=$(sed -n 's/^0:://p' "$dir/cgroup" 2>/dev/null) || continue
+        uid=
+        while read -r key value _; do
+          if [ "$key" = Uid: ]; then uid=$value; break; fi
+        done <"$dir/status" 2>/dev/null || continue
+        [ -n "$uid" ] || continue
+        # The fields after the name, which can hold spaces: state is the
+        # first, so the start time is the 20th.
+        read -r -a fields <<<"''${stat##*) }"
+        # One line each: tabs and newlines in a name or argument as spaces.
+        args=''${args//[$'\t\n']/ }
+        comm=''${comm//[$'\t\n']/ }
+        printf '%s\t%s\t%s\t%s\t%s\t%s\n' "''${dir#/proc/}" "''${fields[19]}" "$uid" "$cgroup" "$comm" "''${args:0:300}"
+      done
+    '';
+  };
+
   # The errors and warnings a DevTools page has logged so far, given its
   # WebSocket address: one line each, its message whole (cut short only
   # once masked, by benchmark.py) and its first
@@ -858,6 +889,13 @@ let
           services.graphical-desktop.enable = true;
           xdg.portal.enable = true;
           users.users.alice.extraGroups = [ "domicile" ];
+          # No casting to TVs, as no other desktop here looks for them: no
+          # Avahi or Miracast port, and no Miracast service for the bar's
+          # cast item to start (masked, so its D-Bus start fails and the
+          # item lists no TVs). Google Cast is off by policy in every
+          # browser (see `machine`).
+          programs.domicile.miracast = false;
+          systemd.user.units."domicile-miracast.service".enable = false;
         }
         (ttyLogin (
           let
@@ -876,8 +914,9 @@ let
               # ad, tracker or cookie-banner lists fetched or applied, and
               # none of the protections Chromium lacks. Those it has by
               # default (popup blocking, local IPs hidden in WebRTC) stay:
-              # ad blocking stays `standard` with no lists, as popup
-              # blocking is off wherever ad blocking is `off`.
+              # ad blocking stays `standard` (its default, written out) with
+              # no lists, as popup blocking is off wherever ad blocking is
+              # `off`. The profiles' names and colors are the defaults.
               # The same features as the other desktops, not each one's
               # defaults: a clock to the minute (GNOME's and Plasma's, and
               # sway's and Hyprland's bars here), one still wallpaper (none of the others
@@ -896,7 +935,7 @@ let
                 profiles = {
                   default = {
                     name = "Default";
-                    color = "#0d9488";
+                    color = "#0f766e";
                     protections = {
                       block_ads_and_trackers = "standard";
                       block_third_party_cookies = false;
@@ -1009,9 +1048,9 @@ let
         services.gnome.localsearch.enable = false;
         # Services NixOS turns on with GNOME that no other desktop here has
         # and that a VM gives nothing to: online accounts, a modem manager,
-        # Bluetooth, color management, Thunderbolt, location, and media,
-        # file and screen sharing (Rygel, dLeyna, remote desktop, user
-        # share).
+        # Bluetooth, color management, Thunderbolt, location, media, file
+        # and screen sharing (Rygel, dLeyna, remote desktop, user share),
+        # and Avahi's mDNS, which finds printers, shares and TVs on the LAN.
         services.gnome.gnome-online-accounts.enable = lib.mkForce false;
         networking.modemmanager.enable = lib.mkForce false;
         hardware.bluetooth.enable = lib.mkForce false;
@@ -1022,6 +1061,10 @@ let
         services.dleyna.enable = lib.mkForce false;
         services.gnome.gnome-remote-desktop.enable = lib.mkForce false;
         services.gnome.gnome-user-share.enable = lib.mkForce false;
+        services.avahi.enable = lib.mkForce false;
+        # No core apps (a web browser, a terminal, Files and the like), which
+        # only fill the installed size: nothing here opens one.
+        services.gnome.core-apps.enable = false;
         environment.gnome.excludePackages = [ pkgs.gnome-tour ];
         # Never blank or lock the idle screen mid-run: the other desktops
         # here don't, and a lock screen would be what we measure.
@@ -1052,8 +1095,23 @@ let
         services.displayManager.autoLogin = { enable = true; user = "alice"; };
         services.displayManager.defaultSession = "plasma";
         services.desktopManager.plasma6.enable = true;
-        # A first-run screen a user dismisses once.
-        environment.plasma6.excludePackages = [ pkgs.kdePackages.plasma-welcome ];
+        # A first-run screen a user dismisses once, and the apps NixOS
+        # installs with Plasma that only fill the installed size, as
+        # GNOME's are left out: nothing here opens one. Spectacle stays
+        # (the run's screenshots), and Dolphin, which the panel pins.
+        environment.plasma6.excludePackages = with pkgs.kdePackages; [
+          plasma-welcome
+          ark
+          elisa
+          gwenview
+          okular
+          kate
+          ktexteditor
+          khelpcenter
+          konsole
+          ffmpegthumbs
+          krdp
+        ];
         # No updater, as no other desktop here has one: NixOS turns on fwupd
         # for Plasma, and with it Discover's notifier, which would fetch
         # firmware metadata on each fresh boot. A VM has no firmware to
@@ -1131,14 +1189,21 @@ let
     # Safe Browsing is off in both: nixpkgs' Chromium has Google API keys
     # and would fetch its lists and check pages with Google, which the
     # engine's build has no keys for. Domicile's engine reads the same
-    # policy, so both run under it.
+    # policy, so both run under it. No Google Cast in either: Domicile's bar
+    # would look for TVs from login, which no other desktop does.
     environment.etc."chromium/policies/managed/benchmark.json".text = builtins.toJSON {
       PasswordManagerEnabled = false;
       AutofillAddressEnabled = false;
       AutofillCreditCardEnabled = false;
       TranslateEnabled = false;
       SafeBrowsingProtectionLevel = 0;
+      EnableMediaRouter = false;
     };
+    # The accessibility bus on every desktop, as GNOME's, Plasma's and
+    # Domicile's modules turn it on: without it NixOS sets NO_AT_BRIDGE and
+    # GTK_A11Y=none for every app, so apps on the others would skip work
+    # they do there.
+    services.gnome.at-spi2-core.enable = true;
     # Which processes draw on the card: virtio-gpu makes a 3D context on the
     # host (VIRTIO_GPU_CMD_CTX_CREATE, 0x200) for each client that draws
     # through virgl, and none for one drawing in software (pixman,
@@ -1213,6 +1278,7 @@ let
       sample
       top
       threads
+      processes
       console
       evaluate
       pkgs.curl

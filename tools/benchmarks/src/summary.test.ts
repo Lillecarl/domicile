@@ -1,6 +1,12 @@
 import { describe, expect, test } from "bun:test";
 
-import { markdown, parseRun, summarize, unpublishable } from "./summary";
+import {
+  markdown,
+  parseRun,
+  provenance,
+  summarize,
+  unpublishable,
+} from "./summary";
 
 const sample = (busyTicks: number, totalTicks: number, usedKib: number) => ({
   busyTicks,
@@ -19,6 +25,7 @@ const run = (desktop: string, workload: string, usedKib: number) => ({
   browserPages: {},
   clockSyscalls: 0,
   clocksource: "kvm-clock",
+  commit: "e23a71c9",
   content: {},
   cores: 4,
   cpu: "QEMU Virtual CPU",
@@ -40,6 +47,12 @@ const run = (desktop: string, workload: string, usedKib: number) => ({
     editor: { TaskDuration: 0.1 },
     slack: { TaskDuration: 0.1 },
   } as Record<string, Record<string, number>>,
+  policyWatched: {} as Record<string, boolean>,
+  processChanges: {
+    ended: [] as string[],
+    restarted: [] as string[],
+    services: [] as string[],
+  },
   raw: {
     framesInASecond: {},
     slackDialogsBeforeWindow: [] as string[],
@@ -51,6 +64,7 @@ const run = (desktop: string, workload: string, usedKib: number) => ({
   settings: { intervalSeconds: 10, settleSeconds: 120, windowSeconds: 300 },
   stalls: [],
   stepTicks: {},
+  targetsAfter: [] as string[],
   top: [{ name: "sway", pssKib: 10_240 }],
   upTicks: { stealTicks: 0, totalTicks: 0 },
   viewports: {},
@@ -381,6 +395,14 @@ describe("measures", () => {
       "| sway | 58 /s (58–58) |",
     );
   });
+
+  test("tables the frames presented beside the frame callbacks", () => {
+    const table = markdown(
+      summarize([measured({ frameRate: 58, presentedFrameRate: 57.5 })]),
+    );
+    expect(table).toContain("Frames put on screen per second");
+    expect(table).toContain("| sway | 57.5 /s (57.5–57.5) |");
+  });
 });
 
 describe("runs asked for", () => {
@@ -586,7 +608,10 @@ describe("against Domicile", () => {
     );
     expect(table).toContain("| gnome | 30 /s (30–31) ≠ |");
     expect(table).toContain(
-      "Nor: 1 of 3 cells of drawing on the card (frame rate, late frames, GPU busy and memory, QEMU's CPU on the host) differ",
+      "Nor, on a GPU run, the cells of drawing on the card, where virgl leans toward Domicile",
+    );
+    expect(table).toContain(
+      "- Animation frame callbacks per second (requestAnimationFrame) of an animated page: Domicile ahead in 1, behind in 0, of 1.",
     );
   });
 
@@ -706,7 +731,7 @@ describe("not for publishing", () => {
           { ...run("domicile", "rest", 4096), engineBuild: "checked" },
         ]),
       ),
-    ).toContain("checked engine build");
+    ).toContain("the checked build (DCHECKs, no PGO) is slower");
   });
 });
 
@@ -726,6 +751,29 @@ describe("Electron host warnings", () => {
   });
 
   test("calls 5 clean GPU runs publishable", () => {
+    const heat = {
+      cpuPackageC: [50],
+      cpuThrottleCount: 0,
+      gpus: [
+        {
+          clockEventReasons: "0x0000000000000001",
+          gpuTempC: "41",
+          pstate: "P8",
+          smClockMhz: "210",
+        },
+      ],
+    };
+    const hostRecords = {
+      backupImported: false,
+      io: {
+        arcHits: 0,
+        arcMisses: 0,
+        netCardBytes: 0,
+        pools: {},
+        wireguardBytes: 0,
+      },
+      thermal: { end: heat, start: heat },
+    };
     const clean = () =>
       Array.from({ length: 5 }, (_, index) => ({
         ...run("domicile", "rest", 4096),
@@ -734,6 +782,7 @@ describe("Electron host warnings", () => {
         otherLoad: {
           run: {
             alwaysOnCpuSeconds: 30,
+            ...hostRecords,
             camerasRunning: false,
             changed: [],
             comeAndGoneCpuSeconds: 0,
@@ -748,8 +797,10 @@ describe("Electron host warnings", () => {
             othersVideoPercentSum: 18_000,
             ownCpuSeconds: 60,
             ownUnit: "github-runner-domicile-pr.service",
+            pausedRunning: [] as string[],
             seconds: 1800,
             services: [],
+            sessionsSmPercentSum: 0,
             units: {},
             userCpuSeconds: 0,
             zfsBusy: [],
@@ -757,6 +808,7 @@ describe("Electron host warnings", () => {
           steps: {},
           window: {
             alwaysOnCpuSeconds: 5,
+            ...hostRecords,
             camerasRunning: false,
             changed: [],
             comeAndGoneCpuSeconds: 0,
@@ -770,8 +822,10 @@ describe("Electron host warnings", () => {
             othersVideoPercentSum: 3000,
             ownCpuSeconds: 10,
             ownUnit: "github-runner-domicile-pr.service",
+            pausedRunning: [] as string[],
             seconds: 300,
             services: [],
+            sessionsSmPercentSum: 0,
             units: {},
             userCpuSeconds: 0,
             zfsBusy: [],
@@ -815,7 +869,25 @@ describe("Electron host warnings", () => {
         "success",
       ).join("\n"),
     ).toContain("Some runs lack a record the checks here read");
-    expect(unpublishable(rows, undefined, undefined, [], "success")).toEqual([
+    // Nor one without what crux paused, a session's part of the card, or
+    // the card's video engines, on any stretch.
+    type Window = ReturnType<typeof clean>[number]["otherLoad"]["window"];
+    const without = <Kept>(drop: (window: Window) => Kept) =>
+      clean().map((run) => ({
+        ...run,
+        otherLoad: { ...run.otherLoad, window: drop(run.otherLoad.window) },
+      }));
+    for (const runs of [
+      summarize(without(({ pausedRunning: _, ...kept }) => kept)),
+      summarize(without(({ sessionsSmPercentSum: _, ...kept }) => kept)),
+      summarize(without(({ othersVideoPercentSum: _, ...kept }) => kept)),
+      summarize(without(({ thermal: _, ...kept }) => kept)),
+      summarize(without(({ io: _, ...kept }) => kept)),
+      summarize(without(({ backupImported: _, ...kept }) => kept)),
+    ]) {
+      expect(runs[0]?.incomplete).toBe(5);
+    }
+    expect(unpublishable(rows, 5, undefined, [], "success")).toEqual([
       "The desktops asked for weren't given, so none can be shown missing.",
     ]);
     expect(
@@ -887,7 +959,7 @@ describe("Electron host warnings", () => {
     };
     const cpuCell = (rows: ReturnType<typeof summarize>) => {
       const text = markdown(rows);
-      const table = text.slice(text.indexOf("CPU, less the harness's own"));
+      const table = text.slice(text.indexOf("### CPU, less the harness's own"));
       return table.split("\n").find((line) => line.startsWith("| sway |"));
     };
     // 2.5% of one core apart; the harness 3 apart: called only once it's
@@ -1825,5 +1897,526 @@ describe("Electron host warnings", () => {
       },
     ]);
     expect(unpublishable(rows).join("\n")).toContain("in a run of sway rest");
+  });
+
+  test("calls a service systemd restarted unpublishable, and tables processes that ended or started again", () => {
+    const rows = summarize([
+      {
+        ...run("plasma", "rest", 4096),
+        processChanges: {
+          ended: ["alice plasmashell"],
+          restarted: ["alice plasmashell"],
+          services: ["user plasma-plasmashell.service"],
+        },
+      },
+      {
+        ...run("sway", "rest", 4096),
+        processChanges: {
+          ended: ["alice chromium[utility]"],
+          restarted: ["alice gjs"],
+          services: [],
+        },
+      },
+    ]);
+    const reasons = unpublishable(rows).join("\n");
+    expect(reasons).toContain(
+      "systemd restarted a service over the window (plasma rest: run 1: user plasma-plasmashell.service)",
+    );
+    expect(reasons).not.toContain("sway rest: run 1");
+    expect(reasons).not.toContain("alice gjs");
+    const table = markdown(rows);
+    expect(table).toContain("### Lasting processes that ended over the window");
+    expect(table).toContain("- sway, rest, run 1: alice chromium[utility]");
+    expect(table).toContain(
+      "### Lasting processes that started again over the window",
+    );
+    expect(table).toContain("- sway, rest, run 1: alice gjs");
+  });
+
+  test("calls pages beyond the workload's after the window unpublishable", () => {
+    const reasons = unpublishable(
+      summarize([
+        {
+          ...run("domicile", "web", 4096),
+          targetsAfter: ["DevTools 9222: extra page domicile://shell"],
+        },
+      ]),
+    ).join("\n");
+    expect(reasons).toContain(
+      "A browser held other pages than the workload's after the window (domicile web: run 1: DevTools 9222: extra page domicile://shell)",
+    );
+  });
+
+  test("calls a browser that doesn't watch the managed policy unpublishable", () => {
+    const reasons = (watched: boolean) =>
+      unpublishable(
+        summarize([
+          {
+            ...run("domicile", "web", 4096),
+            policyWatched: { "DevTools 9222": watched },
+          },
+        ]),
+      ).join("\n");
+    expect(reasons(false)).toContain(
+      "A browser didn't watch the managed policy's directory (domicile web: run 1: DevTools 9222)",
+    );
+    expect(reasons(true)).not.toContain("managed policy");
+  });
+
+  test("counts a run without its process changes or policy record as incomplete", () => {
+    const { processChanges: _changes, ...unchanged } = run(
+      "sway",
+      "rest",
+      4096,
+    );
+    const { policyWatched: _watched, ...unwatched } = run("sway", "rest", 4096);
+    const { targetsAfter: _targets, ...untargeted } = run("sway", "rest", 4096);
+    expect(summarize([unchanged])[0]?.incomplete).toBe(1);
+    expect(summarize([untargeted])[0]?.incomplete).toBe(1);
+    expect(summarize([unwatched])[0]?.incomplete).toBe(1);
+  });
+
+  test("lists a desktop that never went quiet before its settle", () => {
+    const table = markdown(
+      summarize([
+        {
+          ...run("gnome", "rest", 4096),
+          raw: {
+            ...run("gnome", "rest", 4096).raw,
+            desktopQuiet: { cores: 0.8, quiet: false, seconds: 305 },
+          },
+        },
+        {
+          ...run("sway", "rest", 4096),
+          raw: {
+            ...run("sway", "rest", 4096).raw,
+            desktopQuiet: { cores: 0.1, quiet: true, seconds: 10 },
+          },
+        },
+      ]),
+    );
+    expect(table).toContain(
+      "### Desktops that never went quiet before the settle",
+    );
+    expect(table).toContain("- gnome, rest, run 1: 0.80 cores after 305 s");
+    expect(table).not.toContain("- sway, rest");
+  });
+
+  test("tables what the apps already open did while another launched", () => {
+    const table = markdown(
+      summarize([
+        {
+          ...run("sway", "chat-and-web", 4096),
+          raw: {
+            ...run("sway", "chat-and-web", 4096).raw,
+            launchNeighbors: {
+              "launch browser": {
+                slack: { framesAfter: 60, shown: ["visible"] },
+              },
+            },
+          },
+        },
+        {
+          ...run("gnome", "chat-and-web", 4096),
+          raw: {
+            ...run("gnome", "chat-and-web", 4096).raw,
+            launchNeighbors: {
+              "launch browser": {
+                slack: { framesAfter: 0, shown: ["visible", "hidden"] },
+              },
+            },
+          },
+        },
+      ]),
+    );
+    expect(table).toContain("### Apps already open while another launched");
+    expect(table).toContain(
+      "| sway | chat-and-web | launch browser | slack | visible | 60–60 |",
+    );
+    expect(table).toContain(
+      "| gnome | chat-and-web | launch browser | slack | visible, then hidden | 0–0 |",
+    );
+  });
+
+  test("calls a stretch with crux's backup pool imported or the host throttled unpublishable, and tables its heat and I/O", () => {
+    const heat = (
+      reasons: string,
+      throttles: number,
+      celsius: string,
+      mhz: string,
+      packageC: number,
+    ) => ({
+      cpuPackageC: [packageC],
+      cpuThrottleCount: throttles,
+      gpus: [
+        {
+          clockEventReasons: reasons,
+          gpuTempC: celsius,
+          pstate: "P0",
+          smClockMhz: mhz,
+        },
+      ],
+    });
+    const window = (
+      backupImported: boolean,
+      reasons: string,
+      throttles: number,
+    ) => ({
+      alwaysOnCpuSeconds: 5,
+      backupImported,
+      camerasRunning: false,
+      changed: [],
+      comeAndGoneCpuSeconds: 0,
+      gpuSamples: 300,
+      hostBusySeconds: 40,
+      io: {
+        arcHits: 1000,
+        arcMisses: 100,
+        netCardBytes: 3 * 2 ** 20,
+        pools: {
+          tank: { ios: 10, readSectors: 2048, writtenSectors: 4096 },
+        },
+        wireguardBytes: 2 ** 19,
+      },
+      otherServicesCpuSeconds: 0,
+      othersSmPercentSum: 600,
+      othersVideoPercentSum: 3000,
+      ownCpuSeconds: 10,
+      seconds: 300,
+      services: [],
+      thermal: {
+        end: heat(reasons, throttles, "45", "1600", 60),
+        start: heat("0x0000000000000001", 0, "41", "1500", 50),
+      },
+      units: {},
+      userCpuSeconds: 0,
+      zfsBusy: [],
+    });
+    const night = (load: ReturnType<typeof window>) =>
+      summarize([
+        {
+          ...run("domicile", "rest", 4096),
+          otherLoad: { steps: {}, window: load },
+        },
+      ]);
+    const quiet = night(window(false, "0x0000000000000001", 0));
+    expect(unpublishable(quiet).join("\n")).not.toContain(
+      "Something else ran on crux",
+    );
+    const table = markdown(quiet);
+    expect(table).toContain("### Heat and clocks on crux");
+    expect(table).toContain(
+      "| domicile | rest | 41–45 °C | 1500–1600 MHz | P0 | 50–60 °C |",
+    );
+    expect(table).toContain("### crux's disks and network");
+    expect(table).toContain(
+      "| domicile | rest | 1.0 MiB | 2.0 MiB | 3.0 MiB | 0.5 MiB | 1000 | 100 |",
+    );
+    const busy = unpublishable(
+      night(window(true, "0x0000000000000040", 3)),
+    ).join("\n");
+    expect(busy).toContain(
+      "run 1, the window: crux's backup pool (tank-backup) was imported (its hand-run backup copies to it)",
+    );
+    expect(busy).toContain(
+      "run 1, the window: the card held its clocks for heat or power (0x0000000000000040)",
+    );
+    expect(busy).not.toContain("throttled");
+    expect(markdown(night(window(false, "0x0000000000000004", 3)))).toContain(
+      "- domicile, rest, run 1: the window: 3 throttle events",
+    );
+    // The software power cap alone is no refusal.
+    expect(
+      unpublishable(night(window(false, "0x0000000000000004", 0))).join("\n"),
+    ).not.toContain("held its clocks");
+  });
+});
+
+describe("audit gates", () => {
+  // One stretch's reading of the rest of crux: `rest` s of CPU outside the
+  // runner over `seconds`.
+  const stretch = (
+    rest: number,
+    seconds = 300,
+    extra: Record<string, unknown> = {},
+  ) => ({
+    alwaysOnCpuSeconds: 0,
+    camerasRunning: false,
+    changed: [],
+    comeAndGoneCpuSeconds: 0,
+    gpuSamples: 0,
+    hostBusySeconds: 10 + rest,
+    otherServicesCpuSeconds: 0,
+    othersSmPercentSum: 0,
+    othersVideoPercentSum: 0,
+    ownCpuSeconds: 10,
+    seconds,
+    services: [] as { cpuSeconds: number; kind: string }[],
+    units: {},
+    userCpuSeconds: 0,
+    zfsBusy: [] as string[],
+    ...extra,
+  });
+  const night = (
+    loads: ReturnType<typeof stretch>[],
+    steps: Record<string, ReturnType<typeof stretch>>[] = [],
+  ) =>
+    summarize(
+      loads.map((window, index) => ({
+        ...run("domicile", "rest", 4096),
+        otherLoad: { steps: steps[index] ?? {}, window },
+        run: index + 1,
+      })),
+    );
+
+  test("holds the rest of crux's CPU to its night's median plus an allowance", () => {
+    // 17% of a core is the night's usual; run 3 ran beside a backup's
+    // kernel threads at 90%.
+    const reasons = unpublishable(
+      night(
+        [stretch(51), stretch(51), stretch(270)],
+        [
+          { "launch slack": stretch(0.5, 3) },
+          { "launch slack": stretch(0.5, 3) },
+          { "launch slack": stretch(3, 3) },
+        ],
+      ),
+    ).join("\n");
+    expect(reasons).toContain(
+      "run 3, the window: the rest of crux (its kernel threads, the GPU sampler and every service outside this runner) used 270.00 s of CPU in 300.0 s, against 17.0% of a core over the night's windows",
+    );
+    expect(reasons).not.toContain("launch slack: the rest of crux");
+    expect(reasons).not.toContain("run 1, the window: the rest of crux");
+  });
+
+  test("holds only the windows: launches and whole runs carry the desktop's own disk work", () => {
+    // The 12-26 night's shape: windows ~18%, launches 50–90%, whole runs
+    // 40–75% by desktop.
+    const launches = [0.5, 0.9, 0.85];
+    const nights = [0.17, 0.18, 0.19].map((window, index) => ({
+      ...run("plasma", "rest", 4096),
+      otherLoad: {
+        run: stretch(0.75 * 500, 500),
+        steps: { "launch browser": stretch((launches[index] ?? 0) * 3, 3) },
+        window: stretch(window * 300),
+      },
+      run: index + 1,
+    }));
+    expect(unpublishable(summarize(nights)).join("\n")).not.toContain(
+      "the rest of crux",
+    );
+  });
+
+  test("says the rest of crux is measured and held, not the same by design", () => {
+    const table = markdown(night([stretch(51)]));
+    expect(table).not.toContain("the same for every desktop by design");
+    expect(table).toContain(
+      "Its CPU is held to 10% of a core plus 1 s past its median",
+    );
+  });
+
+  test("caps each night's usual load of the rest of crux", () => {
+    // Busy all night: the medians themselves are the burst.
+    const cpu = unpublishable(
+      night([stretch(270), stretch(270), stretch(270)]),
+    ).join("\n");
+    expect(cpu).toContain(
+      "run 1, the window: the rest of crux (its kernel threads, the GPU sampler and every service outside this runner) used 270.00 s of CPU in 300.0 s, against a ceiling of 30.0% of a core (its median over the night's windows was 90.0%)",
+    );
+    const alwaysOn = unpublishable(
+      night(
+        [1, 2, 3].map(() =>
+          stretch(340, 300, { alwaysOnCpuSeconds: 330, hostBusySeconds: 350 }),
+        ),
+      ),
+    ).join("\n");
+    expect(alwaysOn).toContain(
+      "crux's always-on services used 330.00 s of CPU in 300.0 s, against a ceiling of 25.0% of a core (its median over the night's windows was 110.0%)",
+    );
+    const card = unpublishable(
+      night(
+        [1, 2, 3].map(() =>
+          stretch(51, 300, { gpuSamples: 300, othersVideoPercentSum: 15_000 }),
+        ),
+      ),
+    ).join("\n");
+    expect(card).toContain(
+      "the rest of the card's video engines were 50.0% busy over 300 samples, against a ceiling of 5.0% (its median over the night was 50.0%)",
+    );
+  });
+
+  // Five runs a desktop, its memory in KiB per run.
+  const five = (desktop: string, kibs: readonly number[]) =>
+    kibs.map((kib, index) => ({
+      ...run(desktop, "rest", kib),
+      run: index + 1,
+    }));
+
+  test("counts differing cells by table, Domicile ahead and behind, and claims no pattern from one night", () => {
+    const table = markdown(
+      summarize([
+        ...five("domicile", [4096, 5120, 6144, 5120, 5120]),
+        ...five("gnome", [12_288, 13_312, 12_288, 12_288, 12_288]),
+        ...five("sway", [1024, 1024, 1024, 1024, 1024]).map((r) => ({
+          ...r,
+          samples: r.samples.map((one) => ({ ...one, usedKib: 1024 })),
+        })),
+      ]),
+    );
+    expect(table).toContain(
+      "- Memory in use (whole VM): Domicile ahead in 1, behind in 1, of 2.",
+    );
+    expect(table).not.toContain("cells compared with Domicile's differ");
+    expect(table).not.toContain("a pattern across workloads");
+    expect(table).toContain("a pattern across nights");
+    // The main count's cells lean too, by their tables' notes.
+    expect(table).toContain(
+      "The cells counted in those tables lean toward Domicile too, by what each table's note lists",
+    );
+  });
+
+  test("calls an unknown or uneven run count unpublishable", () => {
+    const even = summarize([run("domicile", "rest", 4096)]);
+    expect(unpublishable(even).join("\n")).toContain(
+      "How many runs each group was asked for wasn't given",
+    );
+    expect(unpublishable(even, 1).join("\n")).not.toContain("wasn't given, so");
+    const uneven = summarize([
+      run("domicile", "rest", 4096),
+      run("sway", "rest", 4096),
+      { ...run("sway", "rest", 4096), run: 2 },
+    ]);
+    expect(unpublishable(uneven).join("\n")).toContain(
+      "The groups stand on different run counts (domicile rest 1, sway rest 2)",
+    );
+  });
+
+  test("calls any Domicile engine build but the official one unpublishable", () => {
+    const built = (engineBuild: string | null) =>
+      unpublishable(
+        summarize([{ ...run("domicile", "rest", 4096), engineBuild }]),
+      ).join("\n");
+    expect(built("official")).not.toContain("engine build");
+    expect(built("checked")).toContain(
+      "Domicile didn't run the official engine build in every run (domicile rest: checked)",
+    );
+    expect(built(null)).toContain("(domicile rest: unrecorded)");
+    expect(built("debug")).toContain("(domicile rest: debug)");
+  });
+
+  test("calls anything in the harness's cgroup but the harness unpublishable", () => {
+    const listed = (harnessProcesses: string[]) =>
+      unpublishable(
+        summarize([{ ...run("domicile", "rest", 4096), harnessProcesses }]),
+      ).join("\n");
+    expect(
+      listed(["base64", "bash", "python3.14", "runuser", "sh", "timeout"]),
+    ).not.toContain("harness's cgroup");
+    expect(listed(["bash", "stress-ng"])).toContain(
+      "The harness's cgroup held programs the harness doesn't run (domicile rest: stress-ng)",
+    );
+  });
+
+  test("names what each memory table measured", () => {
+    const table = markdown(summarize([run("domicile", "rest", 4096)]));
+    expect(table).toContain(
+      "MemTotal less MemAvailable, read every 10 seconds over the window: each run's median sample.",
+    );
+    expect(table).toContain(
+      "The PSS of every process whose real user is the session's (alice), summed, read every 10 seconds over the window: each run's median sample.",
+    );
+  });
+
+  test("calls runs with no commit, or more than one, unpublishable, and names commit and engine", () => {
+    const rows = summarize([
+      {
+        ...run("domicile", "rest", 4096),
+        binaries: ["domicile-0.0.0", "domicile-engine-df77e5d"],
+      },
+      run("sway", "rest", 4096),
+    ]);
+    expect(provenance(rows)).toBe(
+      "Commit e23a71c9. Domicile's engine: domicile-engine-df77e5d, official build.",
+    );
+    expect(unpublishable(rows).join("\n")).not.toContain("commit");
+    const mixed = summarize([
+      run("domicile", "rest", 4096),
+      { ...run("sway", "rest", 4096), commit: "0badc0de" },
+      { ...run("gnome", "rest", 4096), commit: undefined },
+    ]);
+    expect(provenance(mixed)).toBe(
+      "Commits 0badc0de, e23a71c9, unrecorded. Domicile's engine: unrecorded, official build.",
+    );
+    expect(unpublishable(mixed).join("\n")).toContain(
+      "The runs' code didn't come from one recorded commit (0badc0de, e23a71c9, unrecorded)",
+    );
+  });
+
+  test("calls a measure some desktops took and others didn't unpublishable", () => {
+    const reasons = unpublishable(
+      summarize([
+        { ...run("domicile", "rest", 4096), measures: { storeMib: 900 } },
+        { ...run("sway", "rest", 4096), measures: { storeMib: 800 } },
+        run("gnome", "rest", 4096),
+      ]),
+    ).join("\n");
+    expect(reasons).toContain(
+      "A measure some desktops took is missing from others in the same workload (gnome rest: storeMib)",
+    );
+  });
+
+  test("says a cell is the median over the runs, not always one run", () => {
+    expect(markdown(summarize([run("domicile", "rest", 4096)]))).toContain(
+      "Each cell is the median over the runs (of an even count, the mean of the middle two), then the lowest and highest run.",
+    );
+  });
+
+  test("says memory growth isn't offset by the harness", () => {
+    expect(markdown(summarize([run("domicile", "rest", 4096)]))).toContain(
+      "Memory growth isn't offset by it",
+    );
+  });
+
+  test("rounds each run's GPU memory to whole MiB", () => {
+    const base = run("sway", "rest", 4096);
+    const [row] = summarize([
+      {
+        ...base,
+        hostTicksPerSecond: 100,
+        samples: base.samples.map((one, at) => ({
+          ...one,
+          host: {
+            gpuMib: at === 0 ? 100 : 301,
+            gpuPercent: 0,
+            qemuTicks: at,
+            seconds: at,
+          },
+        })),
+      },
+    ]);
+    expect(row?.host?.gpuMib.median).toBe(201);
+  });
+
+  test("calls a shared app at different versions unpublishable", () => {
+    const reasons = (sway: string[]) =>
+      unpublishable(
+        summarize([
+          {
+            ...run("domicile", "rest", 4096),
+            binaries: ["domicile-engine-df77e5d", "slack-4.53.292"],
+          },
+          { ...run("sway", "rest", 4096), binaries: sway },
+        ]),
+      ).join("\n");
+    expect(reasons(["slack-4.53.292", "sway-unwrapped-1.12"])).not.toContain(
+      "versions",
+    );
+    // One version under two names (a suffixed output) is one version.
+    expect(
+      reasons(["slack-4.53.292-fhs", "sway-unwrapped-1.12"]),
+    ).not.toContain("versions");
+    expect(reasons(["slack-4.54.0", "sway-unwrapped-1.12"])).toContain(
+      "A program ran at different versions (slack: 4.53.292, 4.54.0)",
+    );
   });
 });

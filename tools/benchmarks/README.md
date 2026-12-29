@@ -37,7 +37,13 @@ downloads each time. No desktop runs an updater: Plasma's fwupd, which
 NixOS turns on with it (and with it Discover's notifier), is off. No
 desktop indexes the home directory: GNOME's LocalSearch and Plasma's Baloo
 are off and Domicile's file index covers nothing (`files.omit`), as sway and Hyprland
-have none. Domicile's config changes seven of its defaults.
+have none. No desktop looks for TVs to cast to: Domicile's Miracast
+(Avahi, its port and its service) is off, and Google Cast is off in every
+browser by policy, since Domicile's bar would otherwise look for TVs from
+login. Domicile's config changes these of its defaults: `electron.apps`,
+`files.omit`, the theme, the clock's seconds, wallpaper rotation, the night
+light, the browser's ad and tracker, cookie-banner and scriptlet lists, and five of the
+default profile's protections (see "Browser protections" below).
 Slack and VSCodium run on its engine
 (`electron.apps`), which a Domicile user turns on with that one config
 line: by default they would run on their own Electron, as elsewhere. Its
@@ -141,9 +147,13 @@ editor side by side. The log prints the resulting `get-tree`.
 - A fresh boot per run: 4 cores, 8 GiB, a card at 1920x1080. A software run
   gets a 2D `virtio-gpu`, so every desktop renders on the CPU; a GPU run
   gets `virtio-vga-gl` (virgl), drawing on the host's GPU.
-- The desktop settles for 2 minutes, the apps start, then settle 2 more;
+- Once the desktop is up, the run waits until the guest uses under half a
+  core over 10 seconds (at most 2 minutes; one that never does is listed,
+  "Desktops that never went quiet before the settle"), so every desktop's
+  settle starts from the same point, whatever its own sign that it is up.
+  The desktop settles for 2 minutes, the apps start, then settle 2 more;
   in chat-and-web the smoothness and key tests (about 20 seconds) follow,
-  then on every workload a screenshot and 30 seconds for its work to end.
+  then on every workload 30 seconds for their work to end.
 - Every 10 seconds for 5 minutes the VM records memory in use
   (`MemTotal - MemAvailable`), the PSS of every process and of the user's,
   CPU ticks and the load average. Over about the same window (it starts a
@@ -185,7 +195,8 @@ editor side by side. The log prints the resulting `get-tree`.
   records it (`focusLog`), and such results are not ones to publish.
 - Memory's peak and its growth from the window's first sample to its last,
   beside its median.
-- A screenshot before and after the window, taken in the session with the
+- A screenshot after the window (one before it would leave its tool's
+  work at the window's start), taken in the session with the
   desktop's own tool (`domicile screenshot`, `grim`, Spectacle, GNOME Shell's
   D-Bus call), lands in the run's output directory, which the workflow
   uploads with the results. In the chat workloads they show Slack signed
@@ -252,7 +263,11 @@ Each run also takes measures once (`measures`, titled in `src/summary.ts`):
   the rate of its animation frame callbacks and its late ones (1.5 or more
   of the output's refresh periods after the last, per 10 s: a page held to
   every other refresh is late on every frame) come from its
-  `requestAnimationFrame` times. QEMU's virtio card has no vblank interrupt
+  `requestAnimationFrame` times. Over the same 10 seconds the guest's
+  kernel counts every frame flushed to the output (virtio-gpu's
+  `RESOURCE_FLUSH`, a tracepoint in a tracing instance of its own): the
+  frames put on screen, whatever drew them (`presentedFrameRate`), where
+  the callbacks' rate counts frames the page was asked for. QEMU's virtio card has no vblank interrupt
   of its own, so the guest's kernel (6.19 or newer, the same on every
   desktop, recorded with each run and checked by the summary) times its
   vblank events itself at each output's refresh rate, and every compositor
@@ -286,6 +301,14 @@ Each run also takes measures once (`measures`, titled in `src/summary.ts`):
   VSCodium without the Electron they bundle (`lib.withoutElectron`) and no
   Chromium, since its engine is the browser and runs both apps: a Domicile
   user who installs `pkgs.slack` as it is gets Slack's Electron too.
+  GNOME's core apps (Epiphany, Files, Console and the like) and Plasma's
+  bundled apps (Konsole, Kate, Okular, Gwenview and the like) are left out,
+  as nothing here opens them. What stays leans against those it is on:
+  GNOME's shell parts (Settings, its extensions app, Tecla, its user docs);
+  Plasma's utilities (System Monitor, Info Center), Dolphin (its panel pins
+  it), Spectacle (the run's screenshots) and its wallpapers; Orca on both;
+  and sway's default config's tools (foot, wmenu, swaylock, swayidle,
+  brightnessctl).
   The run also keeps its 60 biggest store paths (`storeTop`), to show
   what fills it (a file hard-linked into two counts in the first); not a
   table.
@@ -335,14 +358,21 @@ still differs, and which way it leans:
   GNOME's go after 4, Domicile's after 6); Hyprland's waybar and mako, and its example config without
   the line that marks it written; Domicile's light theme, engine-run Slack
   and VSCodium, browser protections and lists, clock without seconds, still
-  wallpaper and night light off; GNOME's and Plasma's idle dimming,
+  wallpaper and night light off, and casting to TVs off (Miracast, with
+  Avahi and its port, and its service masked, so the bar's cast item lists
+  none and hides; it still matches the session bus's name changes, to see
+  the service start); Google Cast off in every browser (`EnableMediaRouter`); the
+  accessibility bus on every VM (GNOME's, Plasma's and Domicile's modules
+  turn it on; without it NixOS sets `NO_AT_BRIDGE` and `GTK_A11Y=none`, so
+  apps elsewhere would skip the work they do there); GNOME's and Plasma's
+  bundled apps left out (see "Installed size"); GNOME's and Plasma's idle dimming,
   blanking and locking off; no file index on GNOME (LocalSearch), Plasma
   (Baloo) or Domicile (`files.omit`), as sway and Hyprland have none;
   Plasma's KWallet, fwupd, KDE PIM and location service off; GNOME's
   online accounts, ModemManager, Bluetooth, colord, Thunderbolt (bolt),
-  location service and media, file and screen sharing (Rygel, dLeyna,
-  remote desktop, user share) off, which no other desktop has and a VM
-  gives nothing to; Domicile's VM gets what NixOS
+  location service, media, file and screen sharing (Rygel, dLeyna,
+  remote desktop, user share) and Avahi off, which no other desktop has and
+  a VM gives nothing to; Domicile's VM gets what NixOS
   gives every other desktop (`services.graphical-desktop`: PipeWire with
   its Pulse and ALSA servers, speech-dispatcher's socket, the graphics
   drivers' directory, xdg-utils); the first-run screens (GNOME's setup and tour,
@@ -358,9 +388,15 @@ still differs, and which way it leans:
   take away how each looks; they lean toward sway, in launch times (the
   opening animations run inside the launch clocks) and in each frame's
   compositing (Hyprland's shadows and rounded corners; its blur draws only
-  under translucent windows, and under a translucent layer such as
-  waybar's only with a layer rule, which the run doesn't add; no window
-  here is translucent). Hyprland, GNOME and Plasma start Xwayland at
+  under translucent surfaces, and under a translucent layer such as
+  waybar's only with a layer rule, which the run doesn't add). Chromium
+  draws its own frame on every desktop, with a shadow in a translucent
+  margin around a window that isn't tiled or maximized: on Hyprland (whose
+  windows the run floats), GNOME and Plasma (laid out unmaximized), not on
+  sway or Domicile, which tile. Those desktops composite that margin, and
+  Hyprland blurs under it: a lean toward sway and Domicile, not measured
+  or checked in the screenshots.
+  Hyprland, GNOME and Plasma start Xwayland at
   login, and sway once an app connects (in every app workload here), a few
   tens of MiB each, and GNOME and Plasma their X11 helpers with it
   (GNOME's `mutter-x11-frames` and `gsd-xsettings`, about 30 MiB more;
@@ -373,15 +409,23 @@ still differs, and which way it leans:
   kept as GNOME's design and leans against GNOME. GNOME's session also runs gvfs (its virtual file systems
   and volume monitors) and gnome-keyring with its SSH agent, Plasma's
   KUnifiedPush, and GNOME's NetworkManager (which its network settings
-  need), as parts of each one's session that others lack, and their own
+  need, run in place of the dhcpcd every other VM runs), as parts of each
+  one's session that others lack, and their own
   daemons besides (GNOME's settings-daemon plugins and calendar server;
   Plasma's PowerDevil, KAccess, activity manager, polkit agent and DrKonqi;
   both run udisks2,
   accounts-daemon, power-profiles-daemon and a display manager), kept as
   each one's design: they lean against GNOME and Plasma. A few smaller
-  parts differ too, a few MiB each: the accessibility bus (Domicile, GNOME,
-  Plasma), rtkit (Domicile, Hyprland, GNOME), dconf (all but Domicile) and
-  UPower (Domicile, GNOME, Plasma). GNOME runs IBus, its input-method framework, from login (about
+  parts differ too, a few MiB each: rtkit (Domicile, Hyprland, GNOME),
+  dconf (all but Domicile) and UPower (Domicile, GNOME, Plasma). Clipboard
+  history runs only on Domicile and Plasma (Klipper), and Plasma's panel
+  has a task manager, which no other bar here has: both lean against them.
+  Some installed parts never start here: GNOME's TinySPARQL (its index is
+  off), the browser connectors' native messaging manifests (GNOME's, and
+  Plasma's browser integration host), which only an extension starts, and
+  Orca on GNOME and Plasma, a screen reader no one turns on. Text rendering
+  (hinting, antialiasing) comes from each desktop's own settings: GNOME's
+  and Plasma's, fontconfig's on the others. GNOME runs IBus, its input-method framework, from login (about
   50 MiB over six processes, ibus-x11 included), which the others have no counterpart of: that
   leans against GNOME. Domicile, GNOME and Plasma keep PipeWire and the
   desktop portal running from login (their sound controls, and their
@@ -454,7 +498,12 @@ still differs, and which way it leans:
 - **Chromium's own settings**: Domicile's engine turns off the password
   manager, autofill and translate offers in every profile; stock Chromium
   gets the same by policy (`/etc/chromium/policies/managed`), so neither
-  parses forms or detects a page's language where the other doesn't. The
+  parses forms or detects a page's language where the other doesn't.
+  Domicile's engine reads the same policy. Before the window the run
+  checks that the browser's main process (stock Chromium's; Domicile's
+  engine, at rest too) holds an inotify watch on that directory, as
+  Chromium's policy loader does on the one it reads, and the summary
+  refuses a run where it doesn't. Slack and VSCodium read no policy. The
   engine's patch 0048 also turns off passkeys' autofill offers (WebAuthn
   conditional UI), and its profile turns off HTTPS-First, neither of which
   the policy matches; no page here offers a passkey, and every page loads
@@ -536,8 +585,9 @@ still differs, and which way it leans:
   idle-time`, `domicile list-displays`) where Electron answers in its own
   process, which costs Domicile a little CPU.
 - **Engine builds**, leaning toward Domicile: its engine is its official
-  build, optimized with PGO as Chrome ships (a GPU run refuses the checked
-  build, as the pin files name it: `engineBuild` in desktops.nix), while
+  build, optimized with PGO as Chrome ships (the summary refuses any
+  Domicile run whose `engineBuild`, as the pin files name it in
+  desktops.nix, isn't `official`, unrecorded too), while
   nixpkgs builds Chromium without PGO (`chrome_pgo_phase = 0`). That is what
   each desktop's users run, but a Chromium page's CPU on the other desktops
   pays for it. Slack and VSCodium bundle Electron's own release builds
@@ -586,7 +636,9 @@ still differs, and which way it leans:
   fork, on a newer Chromium than nixpkgs' (on 2026-12-26, 162.0.8242.0, a
   trunk build, against 159; see `platform/core/engine/CHROMIUM_VERSION`), and
   Slack and VSCodium run on it, while elsewhere they run on the Electron
-  they bundle. The summary's Browsers column gives each app's Chromium, as
+  they bundle. nixpkgs builds Chromium with the Hangouts services
+  extension, a component extension the engine's build leaves out; no page
+  here uses it. The summary's Browsers column gives each app's Chromium, as
   its DevTools names it (Slack's and VSCodium's Electron as well), and its
   Programs column the packages of the Chromium-based programs, the
   compositor and the desktop's parts each run ran.
@@ -700,10 +752,8 @@ still differs, and which way it leans:
   other desktops (one an app's command that hands off and exits doesn't
   keep), none on Domicile, where every command hands off and exits. A few
   MiB each in the whole-VM memory, counted against the other desktops.
-- **Domicile's NixOS module** starts avahi (for Miracast; GNOME's module
-  turns it on too; kept on both as each one's own design, leaning against
-  them), rtkit, UPower and
-  the accessibility bus, as a Domicile install does; GNOME and Plasma bring
+- **Domicile's NixOS module** starts rtkit and UPower, as a Domicile
+  install does (its Avahi is off with casting, as GNOME's is); GNOME and Plasma bring
   their own session services, each as its NixOS module does (see
   "Features that still differ" for the ones the run keeps). Those count
   as each desktop's cost.
@@ -769,7 +819,8 @@ still differs, and which way it leans:
   coarsely: its title (digits aside, so an unread count doesn't count)
   and the editor's open tabs; and each browser page's state as the window
   ends, hidden tabs included: its visibility, whether it was frozen in
-  the window, and its title (so an error page at the same address shows).
+  the window (from a listener each page gets as it opens, so a freeze
+  before the window, still in force, counts), and its title (so an error page at the same address shows).
   Either differing from Domicile's makes the results not ones
   to publish. How much each app's shown page did over the window (its
   task, script, layout and style time and counts, from DevTools'
@@ -789,9 +840,22 @@ still differs, and which way it leans:
   other parts (sway's bar and background, Hyprland's waybar, sway's and
   Hyprland's mako, Plasma's shell; GNOME's is its compositor,
   Domicile's the shell page above) and its compositor all have the same
-  PIDs as before it; and on a GPU run that
-  each app's browser draws with what it did before. Anything else fails the
-  run. What that leaves: a renderer that holds none of those pages (a
+  PIDs as before it; and that each DevTools server lists, as it did before
+  the window, exactly the targets the workload opened: each app's page
+  once, Domicile's shell once, and at most one Chromium omnibox popup
+  (workers and frames left out). Anything else fails the
+  run, except that a foreign page after the window, or a wrong count of
+  one, is recorded (`targetsAfter`) and makes the results not ones to
+  publish, so the run's measures are kept (a reloaded page of the
+  workload still fails the run, through its documents' check). Every other process that had run 90 seconds when the
+  window began is checked too, alike on every desktop: a service systemd
+  restarted on its own (`NRestarts`) makes the results not ones to
+  publish; every one that ended is listed ("Lasting processes that ended
+  over the window"), and so is one of the user's (but Chromium's `--type=`
+  children, which a browser starts again as it needs them) that ended and
+  whose command line runs again ("Lasting processes that started again
+  over the window": a crash, or a service that quits when idle and is
+  started on demand, so listed, not refused). What that leaves: a renderer that holds none of those pages (a
   service worker's, a spare one) and other utility processes (the audio
   service, which may end when idle) come and go on their own, so they
   aren't required to last; a crash of one shows only if it dumps a core
@@ -799,8 +863,29 @@ still differs, and which way it leans:
   without one.
 - **DevTools**: the run reads pages over DevTools, one server in Domicile's
   engine and one in each of Chromium, Slack and VSCodium elsewhere. On a GPU
-  run it starts and drops a WebGL context in each app's page once before
-  the window, in three GPU processes elsewhere and one on Domicile.
+  run it starts and drops a WebGL context in each app's page once, and
+  reads each browser's `chrome://gpu`, after the window, so neither leaves
+  work in it. Each shown page's Performance metrics are read by one
+  session held across the window, since they count only while enabled:
+  short attaches at its ends would read nothing. Its cost is in every
+  desktop's window alike, on the same pages.
+- **The run's own tracing and launch shells**: the count of frames put on
+  screen filters every virtio-gpu command over the 10-second animation, so
+  a desktop that sends more commands pays a little more there, beside the
+  context tracer that runs from boot. Each launch runs under a small shell
+  in the harness's cgroup that waits to record the launcher's exit status
+  (printed when the run fails), for as long as the launcher runs: through
+  the window elsewhere, where the launcher is the app, and not on
+  Domicile, whose `domicile open` returns at once. A few MiB, counted as
+  the harness's, which the memory tables allow for.
+- **Apps already open during a launch**: GNOME, Plasma and Domicile cover
+  or tab the apps already open while the next one starts, where sway and
+  Hyprland shrink them to make room, so those redraw inside the new app's
+  launch clock: a lean toward GNOME, Plasma and Domicile in the later
+  launches. The summary tables each open app's visibility over each launch
+  and its frame callbacks in a second after it ("Apps already open while
+  another launched"), not gated. Their frames in the launch aren't
+  counted: a counter would add work on visible pages only.
 - **Fresh boots**: every run boots a fresh VM, so each run is a first
   login, each time (no desktop indexes the home here: see above).
 - **How sure**: only a significant difference is called. A cell is marked
@@ -818,8 +903,16 @@ still differs, and which way it leans:
   whichever median is lower. With n runs each, two alike desktops' ranges
   miss each other 2 / C(2n, n) of the time: 1 in 10 at 3 runs (so 3 runs
   can never show a difference), 1 in 126 at 5. With dozens of cells a gap
-  can still be chance, so the summary says how many cells differ and how
-  many alike desktops would show by chance alone at those run counts. The
+  can still be chance, so the summary counts the cells that differ table
+  by table, in how many Domicile came out ahead and in how many behind,
+  never summed across tables: the memory tables read overlapping memory,
+  so one gap shows in several. Nor are a desktop's cells separate
+  evidence: its workloads share its turn of the night. A single night's ≠
+  is weak evidence; a pattern across nights is what the claim rule below
+  asks for. The cells in that count carry the leans their tables' notes
+  list (the engine's PGO, no crash handler, one network stack and the
+  rest, under What differs), so a gap Domicile came out ahead in may be
+  partly those. The
   launch, key lag, network and install size cells, which lean toward Domicile
   by design (its engine is already running; it reads the keyboard itself; the
   other desktops' browsers fetch what its engine has built in; its apps share
@@ -832,8 +925,13 @@ still differs, and which way it leans:
   ≈† cells below are counted among the cells compared, never as differing,
   and also tallied on their own. It
   says in bold that results below 5 runs aren't to publish; results to
-  publish come from 5 or more, every one asked for finished, from one
-  attempt of the workflow, run from main (each run records the ref; a GPU
+  publish come from 5 or more, as many as asked for (the summary refuses
+  when that count isn't given, or groups stand on different counts), every
+  one asked for finished, from one attempt of the workflow and one
+  recorded commit (named on the summary's first line with Domicile's
+  engine), with every shared program (Slack, VSCodium, Xwayland and the
+  like) at one version and every measure taken by every desktop in its
+  workload, run from main (each run records the ref; a GPU
   run that doesn't, or one from anything else, isn't publishable). Every crux night dispatched from main is
   published by the workflow itself, whatever it shows and however it
   ended (canceled midway too): its `publish` job makes the release, so
@@ -892,9 +990,12 @@ still differs, and which way it leans:
   stop: nights are dispatched by hand, so a claim's start (and when to
   stop dispatching) is the claimant's choice, and a claim may stand on a
   single night; and crux's owner can spoil a night (it then counts
-  against every claim). A claim's nights may also span changes to the
-  benchmark, the desktops' packages (`flake.lock`) or crux's own
-  configuration, which are checked within a night but not across nights. Results are kept as artifacts for 90 days.
+  against every claim). Previews off the record exist too: runs by hand,
+  nights on GitHub's runners and dispatches from a branch, none of them a
+  crux night from main. None can be cited, and a claim's start must not
+  be chosen from their numbers or any other unreleased ones. crux's own
+  configuration isn't part of the benchmark: a claim's nights may span
+  changes to it, which are checked within a night but not across nights. Results are kept as artifacts for 90 days.
   Each night's artifacts (every run's JSON, screenshots, text screen
   dumps, traces and page dumps, and `summary.json`) go on a GitHub
   pre-release named `benchmarks-<run number>-1`, one per night (crux
@@ -924,8 +1025,8 @@ still differs, and which way it leans:
   names (that field is the one that would differ otherwise); the
   `summary.json` it writes there
   (the code is deterministic) matches the signed one, so a run left out
-  shows. A night is at most 5 runs per desktop, about 235 minutes a round
-  for six desktops: about 20 of the 23 hours the job may take (its GitHub
+  shows. A night is at most 5 runs per desktop, about 245 minutes a round
+  for six desktops: about 20.5 of the 23 hours the job may take (its GitHub
   tokens last 24). Builds and waits share the other 3, and the longest
   waits don't fit in them: up to 3 hours for the other runners to free, 30
   minutes for the heartbeat, 1 hour for crux's timed jobs to end, and 5
@@ -968,7 +1069,10 @@ still differs, and which way it leans:
   the root `runuser` parents of the apps' commands (up to three on the
   other desktops, none on Domicile). The run measures all of it: the test
   driver's own cgroup's CPU over the window and its processes' memory,
-  tabled as the harness's own cost, and its CPU over each timed step
+  tabled as the harness's own cost with the programs in that cgroup as the
+  window ended (the summary refuses any but the driver's shells, `base64`,
+  `timeout`, `cat`, the readers' `python3` and `runuser`, as all of the
+  cgroup's CPU is taken out of the desktop's), and its CPU over each timed step
   (each launch, the smoothness and key tests), tabled beside it. A whole-VM memory difference
   (and QEMU's host CPU) is only called past the wider range plus the two
   desktops' difference in it. Memory growth over the window gets no such
@@ -991,28 +1095,44 @@ still differs, and which way it leans:
   larger median is called, however steady the runs.
 - **Order and network**: on crux every desktop's first run comes before
   any desktop's second, and each round's order is a row of a Williams
-  design (a balanced Latin square), so no desktop always runs first or
-  last within a round (though over 5 rounds the night's first run is
-  always the console's, straight after the builds, and its last always
-  Domicile's, the one lost if a night runs out of time), and none always
-  follows the same one: with 6 desktops, over 6
-  rounds each follows every other once within a round (5 rounds come one
-  short of that, so each desktop misses one place in the order, and each
-  but Plasma (first in the round left out) one predecessor: with the fixed order, the round left out is the one where
-  Hyprland follows the idle console, so Hyprland never does within a
-  round, while the other desktops each do once; the last of one round and
-  the first of the next aren't
-  balanced). The square is built from the desktops in one fixed order
-  (console, domicile, sway, hyprland, gnome, plasma), whatever order the
-  dispatch listed them in, so which pairs go one short isn't anyone's
-  choice. Nor is which place each desktop misses, so over 5 rounds their
-  average places within a round differ, the same way every night: sway
-  2.0, Domicile 2.2, Hyprland 2.4, console 2.6, GNOME 2.8 and Plasma 3.0
-  (counting from 0), so Plasma's turn comes about one place later in the
-  night than sway's on average, and Domicile's 0.8 of a place earlier
-  than Plasma's: in minutes, (4T + C) / 5 and (3T + C) / 5 for a desktop's
-  turn T and the console's C (about 38 and 29 minutes for turns of 45
-  minutes and a console turn of 9). A turn is one
+  design (a balanced Latin square), built from the desktops in one fixed
+  order (console, domicile, sway, hyprland, gnome, plasma) whatever order
+  the dispatch listed them in. The workflow's run number n turns the
+  design, so each night's order is fixed before it starts and differs from
+  the last night's:
+  - Round r takes row (r - 1 + n) mod 6. Over each 6 run numbers from a
+    multiple of 6 (a block) every row is left out once: each desktop runs
+    5 times in each place within a round, 5 times right after each other
+    desktop within a round, and once as the night's first run and once as
+    its last (the run lost if a night runs out of time).
+  - Each block names the desktops by one row of a 10-row table (`labels`
+    in the workflow). Between rounds (a round's last run, then the next
+    round's first) each desktop follows one other within a block; over the
+    table's 10 blocks (60 run numbers) each follows each other one 8
+    times.
+  - With fewer than 6 desktops only the rows turn.
+  - The night's results hold its order (`order.txt`: the run number, the
+    desktops by index, then each run's round and place). The job's log
+    names no desktop with a place, and a run's own result holds only its
+    round (`run`) and when it finished (`finishedAt`).
+
+  What stays unbalanced:
+  - Within one night, 5 rounds of 6 come one row short: each desktop
+    misses one place within a round, and each but the first of the row
+    left out misses one predecessor. Average places within a round range
+    from 2.0 to 3.0 (counting from 0), so one desktop's turn comes about
+    one place later than another's: in minutes, (4T + C) / 5 for a
+    desktop's turn T and the console's C (about 38 for turns of 45 minutes
+    and a console turn of 9). Which desktop that is turns with n.
+  - A night has 4 between-round steps, all from its block's 6 pairs, so
+    one night's between-round predecessors aren't balanced. The night's
+    first run always comes straight after the builds.
+  - The run number counts every run of the workflow (on GitHub's runners,
+    and failed or refused nights too), so the balance holds over run
+    numbers, not over the nights published. A night's order is known from
+    its run number before it runs.
+
+  A turn is one
   desktop's workloads, run in the same order for every desktop (rest,
   then web, then chat-and-web, then chat-web-and-editor; the console has
   only rest).
@@ -1036,7 +1156,10 @@ still differs, and which way it leans:
   the disk work it causes lands in ZFS's kernel threads. Both come
   minutes before the window, so neither is in the desktop's own measures
   or in the tabled rest of crux (a window figure); they show only in the
-  whole run's record (`otherLoad.run`). Just before each desktop's boots in a round, the night reads
+  whole run's record (`otherLoad.run`), where the rest of crux is
+  recorded, not held: its disk work differs by desktop (on the 12-26
+  night, 40–55% of a core on most desktops' whole runs, GNOME's 62–64%,
+  Plasma's 73–75%). Just before each desktop's boots in a round, the night reads
   its closure through, so they read it from crux's cache as far as it
   keeps it, whichever desktop ran before. crux's ZFS cache is capped (8
   GiB, favoring metadata, cprussin/dotfiles `hardware.nix`), smaller than
@@ -1132,8 +1255,20 @@ compiles each desktop's shaders through the host's NVIDIA driver, whose
 shader disk cache is off for the VM (`__GL_SHADER_DISK_CACHE=0`), so no
 run starts with shaders an earlier run or night compiled. crux's cores
 and the NVIDIA card pick their own clock speeds and power states as their
-load asks, as on any machine, and those aren't pinned or recorded over a
-window. That isn't noise the run order spreads: each desktop's own load
+load asks, as on any machine, and those aren't pinned. At each end of
+each stretch (outside it) the run reads the card's temperature, power
+state, shader clock and clock event reasons, and crux's CPU package
+temperatures and thermal throttle count (`otherLoad.*.thermal`); the
+summary refuses a stretch where the card held its clocks for heat or power
+(hardware slowdown, thermal slowdowns or power brake; not its software
+power cap, which a card can report outside heavy load) at either end, and
+tables the window's heat ("Heat and clocks on crux") and any stretch where
+crux's CPUs throttled for heat ("crux's CPUs throttled for heat": listed,
+not refused, as no night has read them yet and Intel counts one package
+event once per CPU). A run whose card couldn't be read counts as
+incomplete. The card's reasons
+are read only at the ends: one that came and went inside a stretch
+isn't seen. That isn't noise the run order spreads: each desktop's own load
 moves them. A lighter load can leave the card or a core at a lower clock,
 where the same work reads as a larger busy share; a heavier one keeps
 more of crux's cores busy, which can lower the clock each of them reaches.
@@ -1152,8 +1287,14 @@ preference and frequency limits; the driver's status, turbo, performance limits 
 dynamic boost; SMT; the idle governor; every CPU's energy/performance
 bias; the card's driver version, power limits, application clocks,
 persistence and compute modes (`nvidia-smi`, run only there, outside the
-timed stretches); the `/build` pool's `autotrim`; and the deployed system (`/run/current-system`), so a
-deploy to crux between two runs refuses the night. Nothing else that
+timed stretches); the `/build` pool's `autotrim`; each CPU's idle states'
+`disable`; transparent huge pages' `enabled` and `defrag`; KSM's `run`;
+ZFS's ARC limits, dirty-data limit, transaction-group timeout and
+prefetch; every readable `vm.*` sysctl; and the deployed system (`/run/current-system`), so a
+deploy to crux between two runs refuses the night. Clocks locked with
+`nvidia-smi --lock-gpu-clocks` aren't recorded: its queries name no field
+for them, so a lock set or cleared between runs would lean, unseen,
+toward the desktops run at the higher clocks. Nothing else that
 sets a speed is recorded: whether huge pages back each VM's memory, for
 one, depends on how broken up crux's free memory is as it boots, which the
 last VM's freed memory shapes, so it can differ between runs and follow
@@ -1240,7 +1381,11 @@ busier in launches, so a chattier desktop's night is the likelier to be
 refused, never published with more); nor where crux's always-on
 services, together, went more than 5% of a core, plus half a second, past
 their median over the night (a burst of theirs, such as an upload's thumbnails or a print
-job, that some desktops would get and others not). A service starting or stopping
+job, that some desktops would get and others not). Each such median is
+capped, so a night busy throughout is refused rather than held to itself:
+the always-on services' at 25% of a core, the rest of crux's at 30% (both
+ran under 20% over the 12-26 night's windows) and the rest of the card's at 5% busy
+(0 with the cameras stopped). A service starting or stopping
 isn't held against a night by itself (its use is in those that came and
 went). A pool's scrub, resilver or trim works in kernel threads, in no
 service, so each run also asks `zpool status` at each end of each stretch,
@@ -1277,10 +1422,22 @@ boot to its result, against the night's first epoch, and fails on another.
 The summary never publishes a night with `night-stopped.txt` (even one
 that stopped only after its last run), or whose runs' readings carry more
 than one epoch (`gpuEpoch`), or a GPU run lacking any of the records
-these checks read (each stretch's `gpuEpoch`, `ownUnit`, `nfsdBytes` and
-`nfsdCalls`,
+these checks read (each stretch's `gpuEpoch`, `ownUnit`, `nfsdBytes`,
+`nfsdCalls`, `thermal`, `io` and `backupImported`,
 and the whole run's stretch with its settings); like every night, it is
 still released.
+
+crux's hand-run backup (`run-backup`) imports its backup pool,
+`tank-backup`, for as long as it copies, and the heartbeat doesn't stop
+it. Each stretch records whether that pool was imported at either end
+(`backupImported`), and the summary refuses a stretch where it was. The
+runner's PID namespace hides crux's own processes, so a `zfs send` or
+`receive` to another pool can't be seen; only the import is. Each
+stretch also records what crux's imported pools read and wrote, the
+bytes its network card and WireGuard tunnels carried, and its ARC's hits
+and misses (`io`); the summary tables the window's ("crux's disks and
+network"), not gated: the card's traffic holds the VM's own, which
+differs by desktop.
 
 crux skips its timed jobs (backups, the scrub and trims, Nix's garbage
 collection, the tree sync, the sandbox's clean-up) while the heartbeat is
@@ -1377,17 +1534,25 @@ past the night's median are gated, as above; the disk reads they cause
 VM's page loads are not, so a low-CPU burst (a camera clip or video
 streamed from crux's disks) can fall in one
 desktop's boot or launches and not another's, unseen. crux's own kernel work outside
-any service isn't: it is only tabled, because ZFS's threads also write
-each VM's own disk, so they follow the desktop's own I/O, and a gate
-against the night would hold one desktop's own work against it. crux's
+any service (a backup's `zfs send`, say) is gated with the rest of crux's
+CPU: all of crux's busy CPU but its runner's, held to 10% of a core plus
+a second past its median over the night's windows, over each window.
+ZFS's threads also write each VM's own disk, so they follow the desktop's
+own I/O: over the windows the allowance is well past that (on the 12-26
+night the desktops' medians sat within 4 points of each other, 16–20% of
+a core, where single runs beside a backup reached 90%), but over the
+launches and the whole run (its boot) that disk work is most of it and
+differs by desktop (launches 17–141% of a core), so those stretches are
+recorded, not held; a backup there still shows in the imported backup
+pool and the per-service gates. crux's
 NFS server, which also works in kernel threads but serves only other
 machines, is gated: a stretch in which it served over 8 MiB (read and
 written, `/proc/net/rpc/nfsd`'s `io`, as `nfsdBytes`) or answered over
 1,000 calls (its `rpc`, as `nfsdCalls`: metadata work moves few bytes),
 each 40% of that over a timed step, isn't published. crux's WireGuard
 hub (its peers' traffic, encrypted and forwarded in the kernel) also
-works in no service for other machines, and isn't gated: it is only in
-the tabled rest of crux. The
+works in no service for other machines, and is gated only as part of
+the rest of crux. The
 summary tables, under The rest of crux, each desktop's median and
 lowest-to-highest CPU outside its runner over the window (kernel threads,
 including those that write the VM's disk, the GPU sampler, those

@@ -1,7 +1,13 @@
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 
-import { markdown, parseRun, summarize, unpublishable } from "./summary";
+import {
+  markdown,
+  parseRun,
+  provenance,
+  summarize,
+  unpublishable,
+} from "./summary";
 
 /**
  * Summarizes every run's JSON under the directory given, recursively: prints
@@ -88,9 +94,11 @@ writeFileSync(
     2,
   ),
 );
+// What code and engine made these numbers, first: a reader of the log
+// alone sees which build the tables are of.
 // biome-ignore lint/suspicious/noConsole: the summary is the output
 console.log(
-  `Asked for: ${desktops === undefined ? "desktops not given" : (desktops as string[]).join(", ")}; ${expected === undefined ? "runs not given" : `${String(expected)} runs each`}.\n`,
+  `${provenance(rows)} Asked for: ${desktops === undefined ? "desktops not given" : (desktops as string[]).join(", ")}; ${expected === undefined ? "runs not given" : `${String(expected)} runs each`}.\n`,
 );
 // biome-ignore lint/suspicious/noConsole: the summary is the output
 console.log(markdown(rows, expected, desktops, stopped, jobResult));

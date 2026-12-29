@@ -183,9 +183,10 @@ jobs:
       group: benchmarks-crux
       cancel-in-progress: false
     environment: publish
-    # 5 desktops x ~45 minutes (4 workloads, plus seconds before each
-    # boot for ZFS's frees, at most 5 minutes) and the console's ~9 =
-    # ~235 minutes a round: 5 rounds at most (~20 hours), plus builds.
+    # 5 desktops x ~47 minutes (4 workloads, plus seconds before each
+    # boot for ZFS's frees, at most 5 minutes, and ~30 s of checks a run:
+    # the quiet wait, process and heat reads) and the console's ~9 =
+    # ~245 minutes a round: 5 rounds at most (~20.5 hours), plus builds.
     # With the longest waits besides (up to 3 hours for crux's other
     # runners, up to 1 hour for its timed jobs; a scrub fails the night at
     # once) that passes the 24 hours a job's tokens last (its artifact
@@ -278,6 +279,9 @@ jobs:
       # end, so they don't spoil the whole night. The cameras (Frigate),
       # Syncthing and Immich stop for the night too, within a minute of the
       # beat: wait for them, and give up after the hour if they never stop.
+      # A hand-run backup (`run-backup`, cprussin/dotfiles backup.nix) has
+      # no unit, but imports tank-backup while it copies: wait for that too.
+      # The unit list mirrors benchmark-quiet.nix's: keep the two alike.
       - name: Wait for crux's timed jobs and pool work to end
         timeout-minutes: 60
         run: |
@@ -289,9 +293,10 @@ jobs:
                 [ -e "$unit" ] && echo "${unit##*/}"
               done
               /run/current-system/sw/bin/zpool status -t | grep -oE '(scrub|resilver) in progress|% trimmed, started at|\(trimming\)' | sort -u
+              /run/current-system/sw/bin/zpool list tank-backup >/dev/null 2>&1 && echo "tank-backup imported (run-backup, or mounted to browse: export it)"
             )
             [ -n "$busy" ] || break
-            echo "waiting for crux's timed jobs or a pool's scrub or trim to end: $(tr '\n' ' ' <<<"$busy")"
+            echo "waiting for crux's timed jobs, a pool's scrub or trim, or a backup to end: $(tr '\n' ' ' <<<"$busy")"
             sleep 60
           done
 
@@ -380,8 +385,38 @@ jobs:
           # the same one (the idle console, say, which would leave the host
           # cool for whatever comes next). Balanced only over as many rounds
           # as desktops: with 5 rounds of 6, each desktop misses one place
-          # in the order, and each but plasma (first in the round left out)
-          # one predecessor.
+          # in the order, and each but the first of the row left out one
+          # predecessor.
+          # The night's run number turns the design, so its order is fixed
+          # before it starts but differs night to night: round r takes row
+          # (r - 1 + number) mod count, so over each 6 numbers in a row
+          # (a block, starting at a multiple of 6) every row is left out
+          # once. And with 6 desktops each block names them by a row of
+          # `labels` (indexes into the fixed order): within a block each
+          # desktop follows one other from round to round (a row's last
+          # run, then the next row's first), and over the table's 10 blocks
+          # each desktop follows each other one equally often.
+          night=$GITHUB_RUN_NUMBER
+          [[ "$night" =~ ^[0-9]+$ ]] || { echo "the run number is not a number: $night" >&2; exit 1; }
+          if [ "${#desktops[@]}" = 6 ]; then
+            labels=(
+              "0 3 1 4 2 5"
+              "0 2 3 4 1 5"
+              "0 2 4 3 1 5"
+              "0 2 1 3 5 4"
+              "0 1 3 5 2 4"
+              "0 1 2 3 4 5"
+              "0 1 2 4 5 3"
+              "0 1 4 2 3 5"
+              "0 1 5 4 3 2"
+              "0 1 5 3 4 2"
+            )
+            named=()
+            for index in ${labels[$((night / 6 % 10))]}; do
+              named+=("${desktops[index]}")
+            done
+            desktops=("${named[@]}")
+          fi
           count=${#desktops[@]}
           base=()
           low=0
@@ -451,6 +486,8 @@ jobs:
           fi
           mkdir -p results
           echo "before the night: $room; needed $need" >results/room.txt
+          # The order the night ran, in the results only: see below.
+          echo "run number $night; desktops by index: ${desktops[*]}" >results/order.txt
           # The GPU night view's epoch as the night begins: a view that closed
           # and opened again between runs (the cameras run and stopped, or
           # gpu-usage restarted) has another, and stops the night too.
@@ -518,9 +555,9 @@ jobs:
           : >"$held"
           for run in $(seq "$RUNS"); do
             for offset in $(seq 0 $((count - 1))); do
-              desktop=${desktops[$(((base[offset] + run - 1) % count))]}
-              # Not the desktop, nor its place (which the fixed order would
-              # map to it): with GitHub's timestamps, each desktop's run
+              desktop=${desktops[$(((base[offset] + run - 1 + night) % count))]}
+              # Not the desktop, nor its place (which the night's order
+              # maps to it): with GitHub's timestamps, each desktop's run
               # lengths would show before the night is out.
               if [ "$offset" = 0 ]; then echo "=== round $run"; fi
               # A run never starts without the GPU night view of the
@@ -532,6 +569,7 @@ jobs:
               if ! view "before round $run's run of $desktop"; then
                 break 2
               fi
+              echo "round $run, run $((offset + 1)): $desktop" >>results/order.txt
               if ! warm "$desktop" 2>>"$held" ||
                 ! ./bench-run/bin/benchmark "$desktop" "./driver-$desktop" "results/$desktop" "$RUNS" "$run" 2>>"$held"; then
                 failed+=("$desktop run $run")

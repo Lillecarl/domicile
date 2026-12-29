@@ -27,7 +27,8 @@ WINDOW_SECONDS = int(os.environ.get("BENCH_WINDOW_SECONDS", "300"))
 # Domicile's launches extra logging. The run records it.
 FOCUS_LOG = os.environ.get("BENCH_FOCUS_LOG") == "1"
 INTERVAL_SECONDS = 10
-SCREENSHOT_SETTLE_SECONDS = 30
+# The wait between the last reads before the window and its start.
+QUIET_BEFORE_WINDOW_SECONDS = 30
 # src/summary.ts's workloadApps names the same apps: keep the two alike.
 WORKLOADS = {
     "rest": [],
@@ -71,9 +72,25 @@ def in_the_session(argv, log, unit=None):
     named = [] if unit is None else [f"--unit={unit}"]
     scope = ["systemd-run", "--user", "--scope", "--quiet", *named, "--"]
     command = session_command(scope + DESKTOP["launch"] + ["bench-stamp", f"{log}.start"] + argv)
-    machine.succeed(f"rm -f {log}.start; {command} >{log} 2>&1 &")
+    # Its exit status in `{log}.exit` once it ends (`launcher_exits`): a
+    # shell in the harness's cgroup waits on it (`||`, as the driver's
+    # shell exits on an error).
+    machine.succeed(f"rm -f {log}.start {log}.exit; (status=0; {command} || status=$?; echo $status >{log}.exit) >{log} 2>&1 &")
     machine.wait_until_succeeds(f"test -s {log}.start", timeout=WAIT)
     return float(machine.succeed(f"cat {log}.start"))
+
+
+def launcher_exits():
+    """Each launch command that has ended, by its log, and its exit status:
+    one that failed is printed."""
+    exits = {}
+    for line in machine.succeed("for f in /tmp/*.log.exit; do [ -e \"$f\" ] && echo \"$f $(cat \"$f\")\"; done; true").splitlines():
+        path, status = line.rsplit(" ", 1)
+        exits[path.removesuffix(".exit")] = int(status)
+    failed = {path: status for path, status in exits.items() if status != 0}
+    if failed:
+        print(f"launch commands that exited with an error: {failed}")
+    return exits
 
 
 def focused_window():
@@ -187,6 +204,7 @@ def read_time(target, expression):
                 used=harness_usec(),
                 clock=time.monotonic(),
                 load=host_load() if DESKTOP["gpu"] else None,
+                wall=guest_now(),
             )
             return read
         machine.sleep(dt.timedelta(seconds=1))
@@ -350,9 +368,51 @@ CONTENT_SHOWN = """[document.title.replace(/[0-9]+/g, "#"),
 # its visibility and whether it was frozen in the window (Chromium freezes
 # some hidden pages: one frozen on one desktop and not another is less work).
 HIDDEN: dict[str, object] = {}
-WATCH_FREEZE = """(document.addEventListener("freeze", () => { window.benchFrozen = true; }, { once: true }), true)"""
-PAGE_STATE = """[document.visibilityState, window.benchFrozen === true,
-  document.title.replace(/[0-9]+/g, "#")]"""
+# Notes each page's freezes and resumes, on the wall clock in ms: set on
+# every browser page as soon as the browser's launch is timed, so a page
+# frozen before the window reads as frozen in it.
+WATCH_FREEZE = """(window.benchLifecycle === undefined && (window.benchLifecycle = [],
+  ["freeze", "resume"].forEach((type) =>
+    document.addEventListener(type, () => window.benchLifecycle.push([type, Date.now()])))), true)"""
+
+
+def page_state(start_ms):
+    """A browser page's [visibility, whether it was frozen at any time from
+    `start_ms` (the window's start, on the wall clock) on, title]: frozen
+    at the start, or frozen since. "unwatched" for a page whose document
+    began after WATCH_FREEZE was set."""
+    return f"""[document.visibilityState, (() => {{
+  const events = window.benchLifecycle;
+  if (events === undefined) return "unwatched";
+  const before = events.filter(([, at]) => at < {start_ms});
+  return before.at(-1)?.[0] === "freeze" || events.some(([type, at]) => type === "freeze" && at >= {start_ms});
+}})(), document.title.replace(/[0-9]+/g, "#")]"""
+
+
+# Notes a page's visibility and each change of it, on the wall clock in ms:
+# set on each app's page once it has launched, so the next launches can say
+# whether it was shown while they ran.
+WATCH_VISIBILITY = """(window.benchShown === undefined && (window.benchShown = [[document.visibilityState, Date.now()]],
+  document.addEventListener("visibilitychange", () => window.benchShown.push([document.visibilityState, Date.now()]))), true)"""
+
+
+def shown_during(start, end):
+    """A page's visibilities from `start` to `end` (the wall clock in s), in
+    order, each change once; null if WATCH_VISIBILITY wasn't set on it."""
+    return f"""(() => {{
+  const log = window.benchShown;
+  if (log === undefined) return null;
+  const states = [...log.filter(([, at]) => at <= {start * 1000}).slice(-1),
+    ...log.filter(([, at]) => at > {start * 1000} && at <= {end * 1000})].map(([state]) => state);
+  return states.filter((state, i) => state !== states[i - 1]);
+}})()"""
+
+
+# What the apps already open did while each later app launched, by the
+# launch and then by app: their pages' visibilities over the launch, and the
+# animation frame callbacks each ran in a second right after it (read after
+# the timed step, not in it).
+LAUNCH_NEIGHBORS: dict[str, dict[str, object]] = {}
 # What each app's shown page did over the window, from DevTools' Performance
 # metrics (task, script, layout and style time and counts): a page that
 # skipped background work on one desktop shows it.
@@ -415,7 +475,12 @@ OUTPUTS: list[str] = []
 EXTENSIONS: list[str] = []
 # Where the run laid each window out, on a desktop it arranges.
 WINDOWS: list[list[int]] = []
-# What each app's pages draw WebGL with, on the card or in software.
+# What lasting processes and services did over the window: see
+# `process_changes`.
+PROCESS_CHANGES: dict[str, list[str]] = {}
+RAW_TARGETS_AFTER: list[str] = []
+# What each app's pages draw WebGL with, on the card or in software, read
+# after the window.
 RENDERERS: dict[str, str] = {}
 # On a GPU run, whether each process that draws the desktop (DESKTOP's
 # `drawers`, a `pgrep -f` pattern each) made a 3D context on the card, and
@@ -423,7 +488,8 @@ RENDERERS: dict[str, str] = {}
 ON_CARD: dict[str, bool] = {}
 CONTEXTS: list[str] = []
 # What each app's browser composites and rasters with on a GPU run, by
-# chrome://gpu's names: each should be `enabled...`, on the card.
+# chrome://gpu's names, read after the window: each should be
+# `enabled...`, on the card.
 GPU_FEATURES = ("gpu_compositing", "rasterization", "webgl", "2d_canvas")
 FEATURES: dict[str, dict[str, str]] = {}
 # The VM's screen: the card's xres and yres in desktops.nix.
@@ -439,6 +505,52 @@ def the_desktop_is_up():
     if DESKTOP["ready"] is not None:
         # What a user does first: GNOME opens its overview at login.
         machine.wait_until_succeeds(session_command(DESKTOP["ready"]), timeout=WAIT)
+
+
+# The guest's CPU, in cores, under which a desktop that is up counts as
+# drawn and done starting, over QUIET_SECONDS.
+QUIET_CORES = 0.5
+QUIET_SECONDS = 10
+
+
+def guest_now():
+    """The VM's wall clock, in seconds."""
+    return float(machine.succeed("date +%s.%N"))
+
+
+def busy_ticks():
+    """The guest's busy and total CPU ticks so far, as bench-sample counts
+    them, and its cores."""
+    reading = machine.succeed("head -1 /proc/stat; nproc").split()
+    user, nice, system, idle, iowait, irq, softirq, steal = (int(field) for field in reading[1:9])
+    busy = user + nice + system + irq + softirq
+    return busy, busy + idle + iowait + steal, int(reading[-1])
+
+
+# How long `quiet` waits at most: on the 12-26 night every desktop's rest
+# window ran under 0.02 cores, so one not quiet in 2 minutes is recorded and
+# goes on rather than spend a night's time.
+QUIET_WAIT = dt.timedelta(seconds=120)
+
+
+def quiet():
+    """Waits until the desktop that is up has gone quiet: the guest's CPU
+    under QUIET_CORES of a core over QUIET_SECONDS. The settle then starts
+    from the same point on every desktop, whatever each one's sign that it
+    is up (a compositor and its socket; GNOME's overview closed). One not
+    quiet within QUIET_WAIT is recorded as such, and the settle starts
+    anyway."""
+    started = time.monotonic()
+    while True:
+        busy, total, cores = busy_ticks()
+        machine.sleep(dt.timedelta(seconds=QUIET_SECONDS))
+        busy_after, total_after, _ = busy_ticks()
+        used = (busy_after - busy) / (total_after - total) * cores
+        waited = time.monotonic() - started
+        if used < QUIET_CORES or waited > QUIET_WAIT.total_seconds():
+            RAW["desktopQuiet"] = {"seconds": round(waited, 1), "cores": round(used, 2), "quiet": used < QUIET_CORES}
+            print(f"the desktop's CPU before the settle: {RAW['desktopQuiet']}")
+            return
 
 
 def up_ticks():
@@ -467,8 +579,12 @@ def timed_step(name, step):
     harness's own CPU over it (its polling while an app starts) in
     STEP_HARNESS, and on crux the rest of the host's load in
     OTHER_LOAD_STEPS: all from its start to its last time read off a page
-    (STEP_END), or to its end if it reads none."""
+    (STEP_END), or to its end if it reads none. On crux the card's heat and
+    clocks are read just outside it, before it and once it has returned.
+    Answers its start and end on the VM's wall clock."""
+    heat = thermal() if DESKTOP["gpu"] else None
     load = host_load() if DESKTOP["gpu"] else None
+    wall = guest_now()
     start, used, clock = ticks(), harness_usec(), time.monotonic()
     STEP_END.clear()
     step()
@@ -478,11 +594,68 @@ def timed_step(name, step):
         "used": harness_usec(),
         "clock": time.monotonic(),
         "load": host_load() if DESKTOP["gpu"] else None,
+        "wall": guest_now(),
     }
     STEP_HARNESS[name] = {"cpuSeconds": (end["used"] - used) / 1e6, "seconds": end["clock"] - clock}
     STEP_TICKS[name] = [start, end["ticks"]]
     if load is not None:
-        OTHER_LOAD_STEPS[name] = host_load_since(load, end["load"])
+        OTHER_LOAD_STEPS[name] = {**host_load_since(load, end["load"]), "thermal": {"start": heat, "end": thermal()}}
+    return wall, end["wall"]
+
+
+def launched_page(app):
+    """The page `app` shows once launched, whether or not it is visible
+    now: Slack's client, the browser's first page, the editor's workbench.
+    None if it has none."""
+    found = {
+        "slack": slack_clients,
+        "browser": lambda: [t for t in browser_pages() if t["url"].startswith(DESKTOP["pages"][0])],
+        "editor": lambda: pages(DESKTOP["editorDevtoolsPort"], lambda url: "workbench" in url),
+    }[app]()
+    return found[0] if found else None
+
+
+# The animation frame callbacks a page runs in about a second, which a
+# hidden page answers too (0): a timer ends the count.
+FRAMES_COUNTED = """new Promise((resolve) => {
+  let count = 0;
+  let done = false;
+  const step = () => {
+    if (!done) {
+      count += 1;
+      requestAnimationFrame(step);
+    }
+  };
+  requestAnimationFrame(step);
+  setTimeout(() => {
+    done = true;
+    resolve(count);
+  }, 1000);
+})"""
+
+
+def watch(app):
+    """Sets WATCH_VISIBILITY on `app`'s page (Slack's is set as it signs
+    in), and on the browser WATCH_FREEZE on every page, hidden ones too."""
+    evaluate(launched_page(app), WATCH_VISIBILITY)
+    if app == "browser":
+        for target in browser_pages():
+            evaluate(target, WATCH_FREEZE)
+
+
+def neighbors(launch, apps, span):
+    """What each of `apps`, already open, did over `launch`'s timed `span`
+    (LAUNCH_NEIGHBORS): read after it. A page the desktop hid (GNOME, Plasma
+    and Domicile cover or tab the others) draws nothing while an app
+    starts, where sway and Hyprland reflow it."""
+    for app in apps:
+        target = launched_page(app)
+        LAUNCH_NEIGHBORS.setdefault(launch, {})[app] = None if target is None else {
+            "shown": evaluate(target, shown_during(*span)),
+            "framesAfter": evaluate(target, FRAMES_COUNTED),
+        }
+    if apps:
+        print(f"apps open while {launch} launched: {LAUNCH_NEIGHBORS[launch]}")
 
 
 def arrange():
@@ -663,6 +836,8 @@ def sign_in_slack():
     # Inside the budget, so the browser's start lags the deadline the same
     # whether the server sent a dialog or not.
     closed = close_slack_dialogs(client)
+    # Inside it too: what the next launches read of Slack (`neighbors`).
+    evaluate(client, WATCH_VISIBILITY)
     checked = float(machine.succeed("date +%s.%N"))
     if checked > deadline:
         raise RuntimeError(f"the hand-off's checks passed {checked - deadline:.1f} s after the next app was due")
@@ -954,6 +1129,54 @@ def gpu_settings():
     return result.stdout.strip()
 
 
+# The card's heat and clocks at each end of each stretch: its temperature,
+# performance state, shader clock and the reasons its clocks are held
+# (thermal and power slowdowns among them, a bitmask).
+GPU_HEAT = ("gpuTempC", "pstate", "smClockMhz", "clockEventReasons")
+GPU_HEAT_FIELDS = "temperature.gpu,pstate,clocks.sm,clocks_event_reasons.active"
+
+
+def thermal():
+    """The card's heat and clocks (GPU_HEAT, each card's), crux's CPU
+    package temperatures, and its CPUs' thermal throttle events so far
+    (Intel's counts, every CPU's summed; None without them). Read only at a
+    stretch's ends, outside it: the card's query runs nvidia-smi."""
+    # A failed or hung read is recorded, not raised: it runs at every
+    # stretch's ends, and the summary counts a run with one incomplete.
+    try:
+        result = subprocess.run(
+            ["/run/current-system/sw/bin/nvidia-smi", f"--query-gpu={GPU_HEAT_FIELDS}", "--format=csv,noheader,nounits"],
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        error = (
+            None
+            if result.returncode == 0
+            else masked(result.stderr.strip() or result.stdout.strip() or f"exit {result.returncode}")
+        )
+        stdout = result.stdout
+    except subprocess.TimeoutExpired:
+        error, stdout = "nvidia-smi timed out", ""
+    except OSError as failure:
+        error, stdout = f"nvidia-smi couldn't run: {failure.strerror}", ""
+    counts = glob.glob("/sys/devices/system/cpu/cpu*/thermal_throttle/*_throttle_count")
+    return {
+        "gpus": [
+            dict(zip(GPU_HEAT, (field.strip() for field in line.split(","))))
+            for line in (stdout.strip().splitlines() if error is None else [])
+        ],
+        # coretemp's "Package id N", or k10temp's "Tctl".
+        "cpuPackageC": [
+            int(read_text(label.removesuffix("_label") + "_input")) / 1000
+            for label in sorted(glob.glob("/sys/class/hwmon/hwmon*/temp*_label"))
+            if read_text(label).startswith(("Package id", "Tctl"))
+        ],
+        "cpuThrottleCount": sum(int(read_text(path)) for path in counts) if counts else None,
+        **({} if error is None else {"error": error}),
+    }
+
+
 def read_text(path, missing=None):
     """A sysfs file's text; `missing` if it isn't there (when given). One
     that can't be read fails the run."""
@@ -1037,6 +1260,95 @@ def pool_props(pool, *names):
     ).stdout.split()
 
 
+# crux's pool for its hand-run backup (cprussin/dotfiles:
+# config/machines/crux/backup.nix's `run-backup`, a `zfs send | zfs recv`
+# to it): imported for the whole of a backup, and while a person browses
+# it. This runner's PID namespace hides the backup's processes.
+BACKUP_POOL = "tank-backup"
+
+
+def imported_pools():
+    return subprocess.run(
+        ["/run/current-system/sw/bin/zpool", "list", "-H", "-o", "name"], capture_output=True, text=True, check=True
+    ).stdout.split()
+
+
+def pool_disks(pool):
+    """The kernel's names of a pool's disks, as /proc/diskstats names them:
+    only read, never recorded (a disk's name can hold its serial)."""
+    status = subprocess.run(
+        ["/run/current-system/sw/bin/zpool", "status", "-P", "-L", pool], capture_output=True, text=True
+    )
+    # A pool exported since it was listed (tank-backup, say) has no disks
+    # to read: none, rather than failing a run over a reading.
+    if status.returncode != 0:
+        return None
+    return sorted({os.path.basename(path) for path in re.findall(r"^\s+(/dev/\S+)", status.stdout, re.M)})
+
+
+def host_io(pools):
+    """What crux's disks, network and ZFS ARC have done so far: each
+    imported pool's disks' sectors read and written and their reads and
+    writes (by pool, its disks unnamed); the bytes its network cards and its
+    WireGuard interfaces received and sent; the ARC's hits and misses (None
+    without them). A copy, sync or download on the host shows here, in
+    kernel threads outside every service's CPU."""
+    with open("/proc/diskstats") as file:
+        disks = {fields[2]: fields for fields in (line.split() for line in file)}
+    with open("/proc/net/dev") as file:
+        interfaces = {
+            name.strip(): [int(field) for field in counters.split()]
+            for name, counters in (line.split(":", 1) for line in file if ":" in line)
+        }
+    arcstats = read_text("/proc/spl/kstat/zfs/arcstats", "")
+    arc = {fields[0]: int(fields[2]) for fields in (line.split() for line in arcstats.splitlines()) if len(fields) == 3 and fields[2].isdigit()}
+
+    def pool_io(names):
+        # diskstats: reads completed, sectors read, writes completed,
+        # sectors written.
+        rows = [disks[name] for name in names]
+        return {
+            "ios": sum(int(row[3]) + int(row[7]) for row in rows),
+            "readSectors": sum(int(row[5]) for row in rows),
+            "writtenSectors": sum(int(row[9]) for row in rows),
+        }
+
+    return {
+        "pools": {pool: pool_io(names) for pool, names in ((pool, pool_disks(pool)) for pool in pools) if names is not None},
+        # Received and sent: QEMU's own traffic (the apps' pages) goes out
+        # through the cards too.
+        "netCardBytes": sum(
+            counters[0] + counters[8] for name, counters in interfaces.items() if os.path.exists(f"/sys/class/net/{name}/device")
+        ),
+        "wireguardBytes": sum(counters[0] + counters[8] for name, counters in interfaces.items() if name.startswith("wg")),
+        "arcHits": arc.get("hits"),
+        "arcMisses": arc.get("misses"),
+    }
+
+
+def host_io_since(start, end):
+    """What crux's disks, network and ARC did between two `host_io()`s:
+    pools imported at both ends only (a backup's pool imported at one is in
+    `backupImported`)."""
+    return {
+        "pools": {
+            pool: {key: end["pools"][pool][key] - start["pools"][pool][key] for key in start["pools"][pool]}
+            for pool in sorted(set(start["pools"]) & set(end["pools"]))
+        },
+        **{key: end[key] - start[key] for key in ("netCardBytes", "wireguardBytes")},
+        **{
+            key: None if start[key] is None or end[key] is None else end[key] - start[key]
+            for key in ("arcHits", "arcMisses")
+        },
+    }
+
+
+# ZFS's module settings that change how fast crux reads and writes: the
+# ARC's size limits, how much it buffers and how often it writes, and
+# prefetch.
+ZFS_PARAMETERS = ("zfs_arc_max", "zfs_arc_min", "zfs_dirty_data_max", "zfs_txg_timeout", "zfs_prefetch_disable")
+
+
 def speed_settings():
     """crux's settings that set how fast it runs a given load, and its
     software: each CPU policy's scaling driver, governor,
@@ -1044,7 +1356,9 @@ def speed_settings():
     status, turbo, performance limits and dynamic boost; SMT; the idle
     governor; every CPU's energy/performance bias; the card's driver,
     power limits, application clocks, persistence and compute modes; the
-    deployed system; the /build pool's autotrim. The night's runs must
+    deployed system; the /build pool's autotrim; each CPU's idle states
+    turned off, transparent huge pages, KSM, ZFS's ARC and write settings
+    and the kernel's `vm.*` tunables. The night's runs must
     share them. Not the speed each
     core ran at, which follows its load. Read only at a run's ends: the
     card's query runs nvidia-smi, kept out of the timed stretches."""
@@ -1080,6 +1394,26 @@ def speed_settings():
         | {
             f"{path.split('/')[5]}/energy_perf_bias={read_text(path)}"
             for path in glob.glob("/sys/devices/system/cpu/cpu*/power/energy_perf_bias")
+        }
+        # Idle states turned off, transparent huge pages, KSM, ZFS's ARC
+        # and write limits and the kernel's memory tunables: each changes
+        # how fast the same load runs.
+        | {
+            f"{path.split('/')[5]}/{path.split('/')[7]}/disable={read_text(path)}"
+            for path in glob.glob("/sys/devices/system/cpu/cpu*/cpuidle/state*/disable")
+        }
+        | {
+            f"{name}={read_text(f'/sys/kernel/mm/{name}')}"
+            for name in ("transparent_hugepage/enabled", "transparent_hugepage/defrag", "ksm/run")
+            if os.path.exists(f"/sys/kernel/mm/{name}")
+        }
+        | {f"zfs/{name}={read_text(f'/sys/module/zfs/parameters/{name}')}" for name in ZFS_PARAMETERS}
+        # Every one this runner may read; `stat_refresh` refreshes the
+        # kernel's counters when read.
+        | {
+            f"vm.{name}={read_text(f'/proc/sys/vm/{name}')}"
+            for name in os.listdir("/proc/sys/vm")
+            if name != "stat_refresh" and os.access(f"/proc/sys/vm/{name}", os.R_OK)
         }
         | {f"gpu={gpu_settings()}"}
         # The host's software: a deploy between two runs changes crux for
@@ -1134,6 +1468,8 @@ def host_load(settings=False):
         }
     )
     policies = speed_settings() if settings else None
+    pools = imported_pools()
+    io = host_io(pools)
     # Every counter below in one tight pass, nothing slow between them: a
     # gap at one end and not the other would move CPU between them.
     own = own_unit()
@@ -1188,6 +1524,8 @@ def host_load(settings=False):
         "camerasRunning": os.path.isdir("/sys/fs/cgroup/system.slice/frigate.service"),
         # crux stops Syncthing and Immich for a night too, the same way.
         "pausedRunning": [unit for unit in PAUSED if os.path.isdir(f"/sys/fs/cgroup/system.slice/{unit}")],
+        "backupImported": BACKUP_POOL in pools,
+        "io": io,
         "epoch": usage["epoch"],
         "samples": usage["samples"],
         "hostBusySeconds": busy / os.sysconf("SC_CLK_TCK"),
@@ -1292,6 +1630,10 @@ def host_load_since(start, end=None):
         },
         "camerasRunning": start["camerasRunning"] or end["camerasRunning"],
         "pausedRunning": sorted(set(start["pausedRunning"]) | set(end["pausedRunning"])),
+        # crux's backup pool imported at either end: its hand-run backup
+        # may have been copying.
+        "backupImported": start["backupImported"] or end["backupImported"],
+        "io": host_io_since(start["io"], end["io"]),
         "seconds": end["seconds"] - start["seconds"],
         "gpuSamples": end["samples"] - start["samples"],
         "hostBusySeconds": end["hostBusySeconds"] - start["hostBusySeconds"],
@@ -1395,6 +1737,30 @@ def screenshot(name):
     )
     if left.strip():
         print(f"screenshot {name}: stopped what the tool left running: {left.strip()}")
+
+
+# Traces each frame a compositor puts on the VM's screen while the page
+# animates: virtio-gpu's RESOURCE_FLUSH (0x0104, 260), which its driver
+# sends for each update of a screen's plane, whoever draws and on either
+# card. In a trace instance of its own, with its own filter, so the boot's
+# trace of 3D contexts (`drawn_on_card`) keeps every line; on only for the
+# test, outside the window.
+FRAMES_TRACE = "/sys/kernel/tracing/instances/bench-frames"
+PRESENTED_START = (
+    "mountpoint -q /sys/kernel/tracing || mount -t tracefs tracefs /sys/kernel/tracing;"
+    f" mkdir -p {FRAMES_TRACE} && cd {FRAMES_TRACE}"
+    " && echo 'type == 260' >events/virtio_gpu/virtio_gpu_cmd_queue/filter"
+    " && echo >trace && echo 1 >events/virtio_gpu/virtio_gpu_cmd_queue/enable"
+)
+PRESENTED_STOP = (
+    f"cd {FRAMES_TRACE} && echo 0 >events/virtio_gpu/virtio_gpu_cmd_queue/enable"
+    f" && cat trace && cd / && rmdir {FRAMES_TRACE}"
+)
+
+
+def presented_times(trace):
+    """Each flush's time in a trace, in seconds on the trace's clock."""
+    return [float(found[1]) for found in re.finditer(r"\s(\d+\.\d+): virtio_gpu_cmd_queue:", trace)]
 
 
 # Animates a box on the page for 10 s and answers every frame's time.
@@ -1509,10 +1875,6 @@ def drawn_on_card():
         if not pids:
             raise RuntimeError(f"no process matches {pattern}, which draws the desktop")
         ON_CARD[pattern] = bool(pids & tgids)
-    if DESKTOP["engineBuild"] is not None:
-        # Domicile's engine composites the whole desktop, at rest too: what
-        # it does on the card, as each app's browser says it under load.
-        FEATURES["desktop"] = gpu_features(DESKTOP["browserDevtoolsPort"])
     print(f"3D contexts on the card: {CONTEXTS}; drawers on it: {ON_CARD}")
 
 
@@ -1536,10 +1898,19 @@ def smoothness():
         found = [(re.split(r"[?#]", target["url"])[0], state) for target, state in states]
         raise RuntimeError(f"{len(shown)} browser pages show with the keyboard, not one: {found}")
     [target] = shown
+    machine.succeed(PRESENTED_START)
     times = evaluate(target, ANIMATE)
+    presented = presented_times(machine.succeed(PRESENTED_STOP))
     seconds = (times[-1] - times[0]) / 1000
     gaps = [later - earlier for earlier, later in zip(times, times[1:])]
     MEASURED["frameRate"] = round(len(gaps) / seconds, 1)
+    # Frames the compositor put on screen meanwhile, counted the same way
+    # on every desktop: the animation's own rate may time other events
+    # (Domicile's engine runs callbacks off its own begin frames).
+    if len(presented) < 2:
+        raise RuntimeError(f"virtio-gpu flushed the screen {len(presented)} times while the page animated")
+    MEASURED["presentedFrameRate"] = round((len(presented) - 1) / (presented[-1] - presented[0]), 1)
+    RAW["presentedTimes"] = presented
     # Late: a callback at least one and a half of the output's refresh
     # periods after the last, so at least one refresh went by without one.
     # From the output's rate, not the page's own usual gap: a page held to
@@ -1695,6 +2066,89 @@ def devtools_ports():
     return ports
 
 
+def expected_targets(port):
+    """The DevTools targets `port` should hold in this workload, as
+    [what, whether a target is it, how many of it may be there]: each page
+    the workload opens on it, once; on Domicile the shell's page, once; on
+    stock Chromium its omnibox popup's page, which it may keep ready (a
+    renderer Domicile, whose shell draws its own, doesn't have)."""
+    def page(prefix):
+        return lambda target: target.get("url", "").startswith(prefix)
+
+    expected = []
+    for app in WORKLOADS[WORKLOAD]:
+        if DESKTOP[f"{app}DevtoolsPort"] != port:
+            continue
+        if app == "browser":
+            expected += [(address, page(address), {1}) for address in DESKTOP["pages"]]
+        elif app == "slack":
+            expected.append(("Slack's client", page("https://app.slack.com/client"), {1}))
+        else:
+            expected.append(("the editor's workbench", lambda target: target.get("url", "").startswith("vscode-file:") and "workbench" in target["url"], {1}))
+    if port == DESKTOP["browserDevtoolsPort"] and DESKTOP["engineBuild"] is not None:
+        expected.append(("Domicile's shell", page("domicile://shell/"), {1}))
+    elif port == DESKTOP["browserDevtoolsPort"] and "browser" in WORKLOADS[WORKLOAD]:
+        expected.append(
+            ("Chromium's omnibox popup", lambda target: target.get("type") == "browser_ui" and page("chrome://omnibox-popup.top-chrome")(target), {0, 1})
+        )
+    return expected
+
+
+def check_targets(when):
+    """That each DevTools port holds the pages `expected_targets` names and
+    no other, `when` (before or after the window): a page one desktop keeps
+    open and another doesn't (a second Slack client, a window an app opened
+    on its own) is other work. Workers and frames are their page's, so
+    left out. Before the window it fails the run; after it, it answers what
+    differed, for the summary to refuse (the run's measures are kept)."""
+    found = []
+    for port in sorted(devtools_ports()):
+        targets = [
+            target
+            for target in json.loads(machine.succeed(f"curl -sf --max-time 30 http://127.0.0.1:{port}/json/list"))
+            if not target.get("type", "").endswith(("worker", "worklet")) and target.get("type") != "iframe"
+        ]
+        expected = expected_targets(port)
+        counts = dict.fromkeys((what for what, _, _ in expected), 0)
+        extras = []
+        for target in targets:
+            what = next((what for what, matches, _ in expected if matches(target)), None)
+            if what is None:
+                url = target.get("url", "")
+                extras.append(f"{target.get('type')} {'/'.join(url.split('/')[:3]) if '://' in url else url}")
+            else:
+                counts[what] += 1
+        wrong = [f"{what} ×{counts[what]}" for what, _, allowed in expected if counts[what] not in allowed]
+        if extras or wrong:
+            if when == "before":
+                raise RuntimeError(masked(f"{when} the window, DevTools port {port} holds other pages than this workload's: extra {extras}, {wrong}"))
+            found += [masked(f"DevTools {port}: extra {extra}") for extra in extras]
+            found += [f"DevTools {port}: {count}" for count in wrong]
+    return found
+
+
+def on_the_card():
+    """On a GPU run, what each app's pages draw WebGL with and what each
+    app's browser composites, rasters and draws with (and on Domicile its
+    engine's, at rest too), read after the window: the WebGL context the
+    probe makes and drops leaves state in each browser's GPU process, one
+    on Domicile and one per app elsewhere, which the window would hold.
+    Fails the run if a page draws WebGL in software; what's off the card
+    otherwise is recorded, and the summary refuses it."""
+    for app in WORKLOADS[WORKLOAD]:
+        RENDERERS[app] = evaluate(app_page(app), WEBGL_RENDERER)
+        if re.search("swiftshader|llvmpipe|softpipe|software|no webgl", RENDERERS[app], re.I):
+            raise RuntimeError(f"{app} draws in software on a GPU run: {RENDERERS[app]}")
+        # WebGL on the card isn't the whole of it: a GPU process can still
+        # composite or raster pages in software. Each app's browser says
+        # what it does in hardware, as chrome://gpu does.
+        FEATURES[app] = gpu_features(DESKTOP[f"{app}DevtoolsPort"])
+    if DESKTOP["engineBuild"] is not None:
+        # Domicile's engine composites the whole desktop, at rest too.
+        FEATURES["desktop"] = gpu_features(DESKTOP["browserDevtoolsPort"])
+    print(f"renderers: {RENDERERS}; features: {FEATURES}")
+
+
 def port_holders(port):
     """The processes listening on `port`."""
     listening = machine.succeed(f"ss -Hltnp 'sport = :{port}' || true")
@@ -1784,6 +2238,102 @@ def command_lines():
         if not any(all(last_copy(line, flag) == flag for flag in want["flags"]) for line in mine):
             raise RuntimeError(f"no Electron host for {app} runs with {want['flags']}: {[kept(line) for line in mine]}")
     return found
+
+
+# The managed policy desktops.nix gives both browsers (benchmark.json).
+POLICY_DIR = "/etc/chromium/policies/managed"
+
+
+def policy_watched():
+    """Whether the browser's main process (stock Chromium's; Domicile's
+    engine, at rest too) watches POLICY_DIR, by DevTools port: Chromium's
+    policy loader keeps an inotify watch on the directory it reads, so a
+    browser that reads another directory, or none, runs without the
+    policy. Read before the window, from /proc only."""
+    browser = "browser" in WORKLOADS[WORKLOAD] or DESKTOP["engineBuild"] is not None
+    ports = [DESKTOP["browserDevtoolsPort"]] if browser else []
+    inode = machine.succeed(f"printf '%x' \"$(stat -L -c %i {POLICY_DIR})\"").strip()
+    found = {}
+    for port in ports:
+        holders = port_holders(port)
+        found[f"DevTools {port}"] = bool(holders) and all(
+            machine.execute(f"grep -qs '^inotify .* ino:{inode} ' /proc/{pid}/fdinfo/*")[0] == 0 for pid in holders
+        )
+    print(f"watching {POLICY_DIR}: {found}")
+    return found
+
+
+# How long a process must have run when the window starts to be one that
+# lasts (`process_changes`): every app and desktop part started before the
+# second settle, where a shell's `sleep` in a bar's clock, a short helper
+# or a pooled worker hasn't.
+LONG_LIVED_SECONDS = 90
+
+
+def processes_now():
+    """Every process but kernel threads and the harness's own (its cgroup),
+    by pid: its start (seconds after boot), user, program and command
+    line (`bench-processes`), and the uptime it was read at."""
+    harness = machine.succeed("cut -d: -f3 /proc/self/cgroup").strip()
+    tick = int(machine.succeed("getconf CLK_TCK"))
+    uptime = float(machine.succeed("cut -d' ' -f1 /proc/uptime"))
+    found = {}
+    for line in machine.succeed("bench-processes").splitlines():
+        pid, start, uid, cgroup, comm, args = line.split("\t", 5)
+        if cgroup != harness:
+            found[int(pid)] = (int(start) / tick, uid, comm, args)
+    return found, uptime
+
+
+def unit_restarts():
+    """Every loaded service's automatic restarts so far (NRestarts), the
+    system's and alice's own, by `system <unit>` or `user <unit>`."""
+    units = "systemctl {0} list-units --type=service --all --plain --no-legend | awk '{{ print $1 }}' | xargs -r -d '\\n' systemctl {0} show -p Id -p NRestarts"
+    # The whole pipeline as alice, on her manager.
+    user = "runuser -u alice -- env XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus sh -c "
+    found = {}
+    for manager, command in (("system", units.format("")), ("user", user + shlex.quote(units.format("--user")))):
+        shown = machine.succeed(command)
+        for block in shown.strip().split("\n\n"):
+            fields = dict(line.split("=", 1) for line in block.splitlines() if "=" in line)
+            if "Id" in fields:
+                found[f"{manager} {fields['Id']}"] = int(fields.get("NRestarts") or 0)
+    return found
+
+
+def process_label(entry):
+    """A process by its user, program and Chromium type, never its
+    arguments (a page's or a link's)."""
+    _, uid, comm, args = entry
+    kind = re.search(r"--type=([^ ]+)", args)
+    return f"{'alice' if uid == '1000' else 'uid ' + uid} {comm}{f'[{kind[1]}]' if kind else ''}"
+
+
+def process_changes(before, after, units_before, units_after):
+    """What lasting processes did over the window, alike on every desktop:
+    each that ended (one that ran LONG_LIVED_SECONDS or more at its start,
+    not the harness's, no longer there or under its pid another process);
+    each of alice's of those, not a Chromium child process (no `--type=`,
+    as a browser starts its helpers again when it needs them), whose
+    command line runs again under a new pid; and each service systemd
+    restarted on its own. The summary refuses a run with a service restart
+    and tables the rest (a process heuristic, unproven on a night). Chromium's own children that hold the pages are
+    held to their pids by `survivors`, and their documents by `pages_now`."""
+    (old, at), (new, _) = before, after
+    lasting = {pid: entry for pid, entry in old.items() if at - entry[0] >= LONG_LIVED_SECONDS}
+    ended = {pid: entry for pid, entry in lasting.items() if pid not in new or new[pid][0] != entry[0]}
+    started = [entry for pid, entry in new.items() if pid not in old or old[pid][0] != entry[0]]
+    restarted = [
+        process_label(entry)
+        for entry in ended.values()
+        if entry[1] == "1000" and "--type=" not in entry[3] and any(later[3] == entry[3] for later in started)
+    ]
+    units = [unit for unit, count in units_after.items() if count > units_before.get(unit, 0)]
+    return {
+        "ended": sorted(process_label(entry) for entry in ended.values()),
+        "restarted": sorted(restarted),
+        "services": sorted(units),
+    }
 
 
 def survivors():
@@ -1878,14 +2428,19 @@ def drawing(when):
             raise RuntimeError(f"the shell's page ran {frames} animation frames in a second: it isn't drawing")
 
 
-def still_running(before, documents):
+def still_running(before, documents, processes, units):
     """That the window ended with what it started with: the same processes
     in each role, the same documents (none reloaded), every app's page still
-    loaded and on screen, and on a GPU run, each app's browser still on the
-    card as it was."""
+    loaded and on screen, and no page but the workload's. Records what
+    lasting processes and services did over it (`process_changes`)."""
     after = survivors()
     if after != before:
         raise RuntimeError(f"processes changed over the window: before {before}, after {after}")
+    PROCESS_CHANGES.update(process_changes(processes, processes_now(), units, unit_restarts()))
+    print(f"lasting processes over the window: {PROCESS_CHANGES}")
+    RAW_TARGETS_AFTER[:] = check_targets("after")
+    if RAW_TARGETS_AFTER:
+        print(f"pages after the window beyond the workload's: {RAW_TARGETS_AFTER}")
     now = pages_now()
     frozen = RAW.setdefault("hiddenUnreadable", [])
     assert isinstance(frozen, list)
@@ -1911,13 +2466,6 @@ def still_running(before, documents):
             raise RuntimeError(f"{app} lost its page over the window")
         if evaluate(target, "[document.visibilityState, document.readyState]") != ["visible", "complete"]:
             raise RuntimeError(f"{app}'s page isn't loaded and on screen after the window")
-        if DESKTOP["gpu"] and gpu_features(DESKTOP[f"{app}DevtoolsPort"]) != FEATURES[app]:
-            raise RuntimeError(f"{app}'s browser changed what it draws with over the window: {FEATURES[app]}")
-    # Domicile's engine composites the whole desktop, every workload: the
-    # same on the card after the window as before it.
-    if DESKTOP["gpu"] and "desktop" in FEATURES:
-        if gpu_features(DESKTOP["browserDevtoolsPort"]) != FEATURES["desktop"]:
-            raise RuntimeError(f"Domicile's engine changed what it draws with over the window: {FEATURES['desktop']}")
     print(f"after the window, still running: {after}")
 
 
@@ -1941,6 +2489,7 @@ def what_shows():
             url = target.get("url", "")
             origin = url.split("/")[:3] if "://" in url else [url]
             print(masked(f"target {port} {target.get('type')}: {'/'.join(origin)}")[:100])
+    check_targets("before")
     for port in sorted(ports):
         for target in pages(port, lambda url: url.startswith(("http", "vscode-file:"))):
             status, state = machine.execute(f"timeout 10 bench-eval {shlex.quote(target['webSocketDebuggerUrl'])} {shlex.quote(SHOWING)}")
@@ -1976,24 +2525,8 @@ def what_shows():
         port = DESKTOP[f"{app}DevtoolsPort"]
         version = json.loads(machine.succeed(f"curl -sf http://127.0.0.1:{port}/json/version"))
         BROWSERS[app] = version.get("Browser", "unknown")
-        # Proof each app draws on the card on a GPU run: Chromium blocklists
-        # some GPUs and falls back to software, which a run would otherwise
-        # measure unawares.
-        # Only on the card: in software it would make each Chromium's GPU
-        # process start a context the window then holds.
-        if not DESKTOP["gpu"]:
-            continue
-        RENDERERS[app] = evaluate(target, WEBGL_RENDERER)
-        if re.search("swiftshader|llvmpipe|softpipe|software|no webgl", RENDERERS[app], re.I):
-            raise RuntimeError(f"{app} draws in software on a GPU run: {RENDERERS[app]}")
-        # WebGL on the card isn't the whole of it: a GPU process can still
-        # composite or raster pages in software. Each app's browser says
-        # what it does in hardware, as chrome://gpu does.
-        # Recorded, not raised on: the summary calls a run with any of them
-        # off the card unpublishable, and the other desktops' runs that night
-        # still say whether it's the card or one app.
-        FEATURES[app] = gpu_features(DESKTOP[f"{app}DevtoolsPort"])
-    print(f"viewports: {VIEWPORTS}; renderers: {RENDERERS}; features: {FEATURES}")
+    # What each draws with is read after the window (`on_the_card`).
+    print(f"viewports: {VIEWPORTS}")
     if "editor" in WORKLOADS[WORKLOAD]:
         activated = machine.succeed(
             f"grep -arhoE '_doActivateExtension [^ ,]+' {EDITOR_LOGS} 2>/dev/null | cut -d' ' -f2 | sort -u || true"
@@ -2126,10 +2659,8 @@ def measure():
     FOCUS["before"] = focused()
     alive = survivors()
     documents = pages_now()
+    processes, units = processes_now(), unit_restarts()
     print(f"before the window, running: {alive}; documents: {documents}")
-    if "browser" in WORKLOADS[WORKLOAD]:
-        for target in browser_pages():
-            evaluate(target, WATCH_FREEZE)
     machine.succeed("rm -f /tmp/work-stop /tmp/work-stop-ready-*")
     targets = {app: app_page(app) for app in WORKLOADS[WORKLOAD]}
     # The thread walk takes seconds, longer with more threads, so it goes
@@ -2138,6 +2669,9 @@ def measure():
     harness = "/sys/fs/cgroup" + machine.succeed("cut -d: -f3 /proc/self/cgroup").strip()
     # Timed from the middle of the first walk to the middle of the second,
     # as each walk's reads fall about midway.
+    # Read before the thread walk and the readers start, so nvidia-smi's
+    # time is outside their spans.
+    heat = thermal() if DESKTOP["gpu"] else None
     walked = time.monotonic()
     before = thread_ticks()
     start = time.monotonic()
@@ -2158,6 +2692,8 @@ def measure():
         machine.wait_until_succeeds(f"test -e /tmp/work-stop-ready-{reader}", timeout=dt.timedelta(seconds=60))
     gpu_start = gpu_busy() if DESKTOP["gpu"] else None
     load_start = host_load() if DESKTOP["gpu"] else None
+    # The window's start on the wall clock, for each page's freezes.
+    window_start = guest_now()
     network = int(machine.succeed(NETWORK_BYTES))
     uptime = float(machine.succeed("cut -d' ' -f1 /proc/uptime"))
     harness_usec = int(machine.succeed(f"awk '$1 == \"usage_usec\" {{ print $2 }}' {harness}/cpu.stat"))
@@ -2196,6 +2732,8 @@ def measure():
         OTHER_LOAD.update(host_load_since(load_start))
     if gpu_start is not None:
         MEASURED["gpuBusyPercent"] = gpu_busy_average(gpu_start, qemu_pid())
+    if heat is not None:
+        OTHER_LOAD["thermal"] = {"start": heat, "end": thermal()}
     walking = time.monotonic()
     after = thread_ticks()
     seconds = (walking + time.monotonic()) / 2 - walked
@@ -2218,10 +2756,10 @@ def measure():
         for target in browser_pages():
             # A frozen page may not answer: that is its state too.
             status, state = machine.execute(
-                f"timeout 10 bench-eval {shlex.quote(target['webSocketDebuggerUrl'])} {shlex.quote(PAGE_STATE)}"
+                f"timeout 10 bench-eval {shlex.quote(target['webSocketDebuggerUrl'])} {shlex.quote(page_state(round(window_start * 1000)))}"
             )
             HIDDEN[re.split(r"[?#]", target["url"])[0][:60]] = json.loads(state) if status == 0 else "unreadable"
-    still_running(alive, documents)
+    still_running(alive, documents, processes, units)
     drawing("after")
     return samples, threads
 
@@ -2350,9 +2888,11 @@ POOL_SETTLED = pool_settled() if DESKTOP["gpu"] else None
 # work that fell only in the boot or a settle, outside every timed stretch,
 # still counts.
 RUN_LOAD = host_load(settings=True) if DESKTOP["gpu"] else None
+RUN_HEAT = thermal() if DESKTOP["gpu"] else None
 machine.start()
 try:
     the_desktop_is_up()
+    quiet()
     up_ticks()
     machine.sleep(dt.timedelta(seconds=SETTLE_SECONDS))
     if WORKLOAD == "overview":
@@ -2366,13 +2906,16 @@ try:
             # INFO, extra work inside Domicile's timed launches that the
             # others don't do.
             machine.succeed(session_command(["domicile", "set-log-level", "debug", "windows", "input"]))
-        for app in WORKLOADS[WORKLOAD]:
-            timed_step(f"launch {app}", STARTS[app])
+        for index, app in enumerate(WORKLOADS[WORKLOAD]):
+            span = timed_step(f"launch {app}", STARTS[app])
+            neighbors(f"launch {app}", WORKLOADS[WORKLOAD][:index], span)
             if app == "slack":
                 # Fetched right before it's used: the links expire within
                 # minutes.
                 fresh_slack_link()
                 sign_in_slack()
+            else:
+                watch(app)
         if WORKLOADS[WORKLOAD] and DESKTOP["arrange"] is not None:
             # Side by side, as the tiling desktops lay them out.
             arrange()
@@ -2419,10 +2962,11 @@ try:
                 raise RuntimeError(f"Slack opened a dialog after the settle: {late}")
         # Before the window: a run whose apps lost a flag stops here.
         command_lines_now = command_lines()
-        screenshot(f"{DESKTOP['name']}-{WORKLOAD}-{RUN}")
-        # Let the screenshot's own work finish before measuring: on Plasma
-        # it's Spectacle, a whole app.
-        machine.sleep(dt.timedelta(seconds=SCREENSHOT_SETTLE_SECONDS))
+        policies = policy_watched()
+        # Let the reads above finish before measuring. No screenshot
+        # before the window: GNOME Shell and Domicile keep what a shot
+        # leaves in the compositor, which the window would hold.
+        machine.sleep(dt.timedelta(seconds=QUIET_BEFORE_WINDOW_SECONDS))
         samples, threads = measure()
         # Read before the end screenshot and the top, but failed after
         # them, so the run keeps its picture of the dialog.
@@ -2443,6 +2987,8 @@ try:
         if opened:
             # One that opened during the window was measured with it.
             raise RuntimeError(f"Slack opened a dialog during the window: {opened}")
+        if DESKTOP["gpu"]:
+            on_the_card()
         if WORKLOAD == "rest":
             # Everything the VM has: the desktop and the same apps on each.
             # After the window: the scan fills the kernel's caches.
@@ -2461,6 +3007,8 @@ try:
                     if "\t" in line
                 )
             ]
+        RAW["launchNeighbors"] = LAUNCH_NEIGHBORS
+        RAW["launcherExits"] = launcher_exits()
         result = {
             "cores": int(machine.succeed("nproc").strip()),
             # What ran it and when: runs of different desktops are compared
@@ -2528,7 +3076,11 @@ try:
             "stepTicks": STEP_TICKS,
             "stepHarness": STEP_HARNESS,
             "poolSettled": POOL_SETTLED,
-            "otherLoad": {"window": OTHER_LOAD, "steps": OTHER_LOAD_STEPS, "run": host_load_since(RUN_LOAD, host_load(settings=True))}
+            "otherLoad": {
+                "window": OTHER_LOAD,
+                "steps": OTHER_LOAD_STEPS,
+                "run": {**host_load_since(RUN_LOAD, host_load(settings=True)), "thermal": {"start": RUN_HEAT, "end": thermal()}},
+            }
             if DESKTOP["gpu"]
             else None,
             "raw": RAW,
@@ -2543,6 +3095,10 @@ try:
             "content": CONTENT,
             "pageWork": PAGE_WORK,
             "browserPages": HIDDEN,
+            "processChanges": PROCESS_CHANGES,
+            "targetsAfter": RAW_TARGETS_AFTER,
+            # Whether each browser watched the managed policy's directory.
+            "policyWatched": policies,
             # Domicile's word that a page stalled or a part restarted.
             "stalls": list(dict.fromkeys(masked_lines(machine.succeed(STALLS), 300))),
             # The run's own timings, which the environment can change.
@@ -2610,6 +3166,8 @@ except Exception:
     for command in [
         "dmesg | grep -iE 'virgl|drm|gpu' | tail -10",
         "ls -la /tmp/*.log",
+        # Each launch command that ended, and its exit status.
+        "for f in /tmp/*.log.exit; do [ -e \"$f\" ] && echo \"$f: $(cat \"$f\")\"; done; true",
         # Whether Slack got as far as writing its profile: its own one on
         # the other desktops, the default one on Domicile.
         "ls -la /home/alice/.local/share/bench/slack /home/alice/.config/Slack",

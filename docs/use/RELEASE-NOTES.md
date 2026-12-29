@@ -608,6 +608,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - A site you add in Settings, under Profiles, opens in the profile you picked when its address has capitals, such as `github.com/Acme`, or after you change the default profile.
 - Settings names a site served over `http` by its whole address, under Site permissions, so it reads apart from the `https` one.
 - Settings lists the sites you allowed and the cameras you plugged in since you opened it, once you come back to its window.
+- Settings left open while you change to another shell shows the new shell's options, instead of the old one's, which it couldn't save.
 - A night light you switched on by hand goes off at sunrise once you set a schedule, instead of staying on for good.
 - A display profile you add in Settings works with two monitors of the same model that report no serial number.
 - Changing Layout on the Keyboard page in Settings works with a variant set, instead of leaving you on the old layout.

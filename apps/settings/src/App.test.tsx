@@ -872,6 +872,22 @@ describe(App, () => {
         ).toHaveTextContent("Light");
       });
     });
+
+    it.each([
+      ["shown", () => document.dispatchEvent(new Event("visibilitychange"))],
+      ["given the keyboard", () => window.dispatchEvent(new Event("focus"))],
+    ])("shows a loaded shell's options once %s", async (_, again) => {
+      const { host } = await renderApp("Appearance");
+      host.state.files = files(
+        {},
+        true,
+        defineOptions({ gaps: option.number("Gap between windows", 8) }),
+      );
+      again();
+      expect(
+        await screen.findByRole("button", { name: /Desktop options/u }),
+      ).toBeVisible();
+    });
   });
 
   describe("pages", () => {

@@ -2,8 +2,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { ConfigKind, configState } from "./config-state";
 import type { SettingsFiles, SettingsHost, Target } from "./host";
+import { useReadOnFocus } from "./useReadOnFocus";
 
-/** The desktop's files, read again whenever one changes on disk. */
+/**
+ * The desktop's files, read again whenever one changes on disk, and as the
+ * window is shown or gains focus: another shell can run by then, with options
+ * of its own, and the host doesn't say when one is loaded.
+ */
 export const useSettingsFiles = (host: SettingsHost) => {
   const [files, setFiles] = useState<SettingsFiles | undefined>(undefined);
   const [failure, setFailure] = useState<unknown>(undefined);
@@ -27,10 +32,20 @@ export const useSettingsFiles = (host: SettingsHost) => {
     );
   }, [host]);
 
+  useReadOnFocus(reload);
+  // A new shell shows the window anew, though not always with the keyboard.
   useEffect(() => {
-    reload();
-    return host.onChange(reload);
-  }, [host, reload]);
+    const shown = () => {
+      if (document.visibilityState === "visible") {
+        reload();
+      }
+    };
+    document.addEventListener("visibilitychange", shown);
+    return () => {
+      document.removeEventListener("visibilitychange", shown);
+    };
+  }, [reload]);
+  useEffect(() => host.onChange(reload), [host, reload]);
 
   /**
    * Replaces a file, showing its new text at once so the next change builds

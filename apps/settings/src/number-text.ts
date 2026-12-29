@@ -18,7 +18,7 @@ export const parseNumber = (
   } else if (integer && !Number.isInteger(value)) {
     return Err(`${trimmed} is not a whole number`);
   } else if (positive && value <= 0) {
-    return Err(`${trimmed} is not more than 0`);
+    return Err("Type a number above 0");
   } else {
     return Ok(value);
   }

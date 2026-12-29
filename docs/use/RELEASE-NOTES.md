@@ -598,6 +598,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - A startup command you type in Settings keeps its backslashes inside double quotes, such as `sh -c "printf 'done\n'"`.
 - Settings saves a color as you close its picker, and changing a setting no longer reorders your config file.
 - Settings keeps every change when you make several quickly, and puts back a field whose change the desktop refused.
+- Settings says what a number needs when it refuses one, such as "Type a number above 0".
 - The desktop and Settings pick up edits to a config that is a link, as in a dotfiles folder, whether it is JSON or a module such as `domicile.tsx`. Settings also keeps working while its folder picker is open or logs are being saved.
 - In a narrow Settings window, / and Ctrl+F open the search from any page. Each page opens at its top, not where you had scrolled the last one.
 - The notification about a mistake in your config goes away once you fix it, also when it came up as you logged in.

@@ -2,6 +2,7 @@ import { RowGroup } from "@domicile-desktop/sdk-component-library/RowGroup";
 
 import { css } from "../../styled-system/css";
 import type { ConfigEditor, OptionsPageProps } from "../config-editor";
+import { parseNumber } from "../number-text";
 import { Page } from "../Page";
 import { SettingRow } from "../SettingRow";
 import { TextSetting } from "../TextSetting";
@@ -93,15 +94,19 @@ const commitSeconds =
     key: "blank_after_seconds" | "lock_after_seconds",
   ) =>
   (text: string): boolean => {
-    const seconds = Number(text.trim());
     if (text.trim() === "") {
       set(["idle", key], undefined);
       return true;
-    } else if (Number.isInteger(seconds) && seconds > 0) {
-      set(["idle", key], seconds);
-      return true;
     } else {
-      report("Not a time")(`${text} is not a whole number of seconds`);
-      return false;
+      return parseNumber(text, { integer: true, positive: true }).match({
+        Err: (why) => {
+          report("Not a number of seconds")(why);
+          return false;
+        },
+        Ok: (seconds) => {
+          set(["idle", key], seconds);
+          return true;
+        },
+      });
     }
   };

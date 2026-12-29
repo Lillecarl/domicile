@@ -93,14 +93,14 @@ const OptionRow = ({ editor, option, path }: OptionRowProps) => {
               const number = Number(text.trim());
               const problem =
                 text.trim() === ""
-                  ? "is not a number"
+                  ? "Type a number"
                   : optionProblem(option, number);
               if (problem === undefined) {
                 set(path, number === option.default ? undefined : number);
                 return true;
               } else {
                 report(`Not a value for ${option.label}`)(
-                  `${text.trim()} ${problem}`,
+                  `${text.trim()} ${problem}`.trim(),
                 );
                 return false;
               }

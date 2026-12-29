@@ -747,7 +747,7 @@ const NumberInput = ({
       } else {
         return parseNumber(text, rule).match({
           Err: (why) => {
-            editor.report(`Not a ${label}`)(why);
+            editor.report(`Not a value for ${label}`)(why);
             return false;
           },
           Ok: (number) => {

@@ -1467,6 +1467,19 @@ describe(App, () => {
       });
     });
 
+    it.each([
+      ["0", "Type a number above 0"],
+      ["12.5", "12.5 is not a whole number"],
+    ])("says why it can't lock after %s seconds", async (typed, why) => {
+      const { host, user } = await renderApp("Power & lock");
+      await user.type(
+        screen.getByRole("textbox", { name: "Lock after (seconds)" }),
+        `${typed}{Enter}`,
+      );
+      expect(await screen.findByText(why)).toBeVisible();
+      expect(host.writes).toEqual([]);
+    });
+
     it("locks after a time of its own, and never once it is cleared", async () => {
       const { host, user } = await renderApp("Power & lock", {
         config: { idle: { blank_after_seconds: 300 } },

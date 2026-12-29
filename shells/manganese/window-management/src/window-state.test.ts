@@ -4830,6 +4830,37 @@ describe("the overview", () => {
     ]);
   });
 
+  it("brings a float a swap leaves only a sliver of back into view", () => {
+    const swapped = (x: number, y: number) =>
+      reduce(
+        NO_WINDOWS,
+        WindowAction.ScreensDescribed([
+          { box: { height: 900, width: 1280, x: 0, y: 0 }, name: "left" },
+          { box: { height: 640, width: 900, x: 1280, y: 0 }, name: "right" },
+        ]),
+        WindowAction.AppAppearedFloating("mixer", "mixer", [300, 300], false),
+        WindowAction.WindowResized(APP("mixer"), {
+          height: 380,
+          width: 302,
+          x,
+          y,
+        }),
+        WindowAction.OverviewToggled(),
+        WindowAction.WorkspacesSwapped("1", "2"),
+      );
+
+    expect(workspaceOn(swapped(879, 100), "right").floats).toMatchObject([
+      { x: 900 - 302, y: 100 },
+    ]);
+    expect(workspaceOn(swapped(100, 635), "right").floats).toMatchObject([
+      { x: 100, y: 640 - 380 },
+    ]);
+    // Enough of it shows to drag, so it stays where it was put.
+    expect(workspaceOn(swapped(700, 400), "right").floats).toMatchObject([
+      { x: 700, y: 400 },
+    ]);
+  });
+
   it("keeps the aim on its own monitor, and back-and-forth as it was, when a swap across empties what it followed", () => {
     // The left screen shows 1, empty; 4 is hidden on the right with a
     // window. Swapped, 4 is empty and hidden, so it leaves the overview: the

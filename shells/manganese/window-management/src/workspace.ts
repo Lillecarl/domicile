@@ -23,6 +23,7 @@ import {
 } from "./floating/float";
 import { INNER_GAP, tiledAreaOf } from "./gaps";
 import type { Rect } from "./rect";
+import { TITLE_BAR } from "./rect";
 import { arrivedOn, Beside, droppedOn } from "./tree/drop";
 import { enteredFrom, focusMoved, leavesBy } from "./tree/focus-direction";
 import type { HeldTabs } from "./tree/frames";
@@ -999,19 +1000,26 @@ export const floatLanded = (workspace: Workspace, float: Float): Workspace =>
     focusedWindowIn(float.root),
   );
 
+/** How much of a float's width has to show for the user to find and drag it. */
+const GRIP = 100;
+
 /**
- * Every float whose top left corner is off a screen of `box`'s size moved back
- * onto it, with as much of the float as fits. The same object when none is.
+ * Every float with too little of its title bar on a screen of `box`'s size to
+ * drag, moved back onto it, with as much of the float as fits. The same object
+ * when there is none.
  */
 export const floatsKeptOn = (
   workspace: Workspace,
   { height, width }: Rect,
-): Workspace =>
-  workspace.floats.some(({ x, y }) => x >= width || y >= height)
+): Workspace => {
+  const lost = (float: Float) =>
+    float.x > width - Math.min(GRIP, float.width) ||
+    float.y > height - TITLE_BAR;
+  return workspace.floats.some(lost)
     ? {
         ...workspace,
         floats: workspace.floats.map((float) =>
-          float.x >= width || float.y >= height
+          lost(float)
             ? movedTo(
                 float,
                 Math.max(0, Math.min(float.x, width - float.width)),
@@ -1021,6 +1029,7 @@ export const floatsKeptOn = (
         ),
       }
     : workspace;
+};
 
 /** A floating window resized by dragging a corner. */
 export const floatSized = (

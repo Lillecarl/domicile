@@ -55,6 +55,8 @@ bun notes.ts
 ```
 
 - `connectDesk` runs `domicile`, so run the script on the desktop it drives.
+- The shell must draw [browser windows](SHELL-BROWSER-WINDOWS.md), as manganese
+  does. On one that draws none, clicks and keys in a page fail.
 - Windows it opens go on a workspace you aren't on, and never take your focus.
   They stay open when it ends.
 - `desk.pages()` are the browser windows it opened.

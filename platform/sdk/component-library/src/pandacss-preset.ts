@@ -9,10 +9,7 @@ import { MAX_SPACING_STEP, SPACING_STEPS_PER_UNIT, spacing } from "./spacing";
 import { spacingTokens } from "./spacing-tokens";
 import { SPRINGS, springEasing } from "./springs";
 
-// The two packages' Preset types differ but are compatible at runtime. The
-// ts-expect-error fails once the types agree, so it can then be removed.
-// @ts-expect-error preset shape mismatch between @pandacss/preset-panda and @pandacss/dev
-const presetPanda: Preset = pandaPreset;
+const presetPanda = pandaPreset as Preset;
 
 // Every step of the spacing scale. `spacingTokens` keeps them out of the
 // generated `token`.

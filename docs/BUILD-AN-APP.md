@@ -2,7 +2,8 @@
 
 An app on Domicile is web code in an app window: no address bar, its own
 icon in the launcher, and a window that tiles like any other. There are two
-kinds.
+kinds. Try yours on [manganese](RUNNING-A-DESKTOP.md): a shell of your own shows
+it once it draws [browser windows](SHELL-BROWSER-WINDOWS.md).
 
 | | A web app | An app module |
 |---|---|---|
@@ -57,6 +58,7 @@ const Notes = () => {
 
   return text === undefined ? null : (
     <textarea
+      autoFocus
       defaultValue={text}
       onBlur={(event) => {
         files.write(PATH, event.currentTarget.value).catch(console.error);
@@ -87,6 +89,7 @@ export const main = async (root, domicile) => {
     domicile.files.write(PATH, text.value).catch(console.error);
   });
   root.append(text);
+  text.focus();
 };
 ```
 

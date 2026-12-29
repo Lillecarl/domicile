@@ -93,7 +93,8 @@ export const Shell = mount(Desktop);
 ```
 
 - `mount(Desktop)` is the shell: Domicile calls it with the desktop.
-- `useWindows()` is every window, and rerenders when one opens or closes.
+- `useWindows()` is every native app's window, and rerenders when one opens or
+  closes.
 - `<app app-id>` shows that window. A click on it gives it the keyboard; a new
   window does not take it.
 - `Launcher` starts apps: type a command in the box at the bottom, such as
@@ -169,8 +170,8 @@ export const Shell = (root, domicile) => {
 
 - `Shell` is the shell: Domicile calls it with the page's `<body>` and the
   desktop.
-- `domicile.windows.list` is every window. `change` says one opened, closed or
-  changed, and `focuschange` that another has the keyboard.
+- `domicile.windows.list` is every native app's window. `change` says one
+  opened, closed or changed, and `focuschange` that another has the keyboard.
 - `<app app-id>` shows that window. A click on it gives it the keyboard; a new
   window does not take it.
 - The `<form>` starts apps: type a command in the box at the bottom, such as
@@ -270,7 +271,8 @@ Then put `// @ts-check` at the top of `shell.js` and
 - [How a shell works](WRITING-A-SHELL.md): windows, popups, focus, keys,
   options.
 - [Hooks](/platform/sdk/react/README.md): displays, theme, idle, lock, portals.
-- [Browser windows](SHELL-BROWSER-WINDOWS.md) are `<webview>`s.
+- [Browser windows](SHELL-BROWSER-WINDOWS.md) are `<webview>`s. This shell draws
+  none, so links, and apps you [build](BUILD-AN-APP.md), open unseen.
 - [Dialogs](SHELL-DESKTOP-EVENTS.md#application-dialogs): this shell draws
   none, so an app that asks for a file picker or a screen share waits. Mount
   `<PortalDialogs />` to draw them all, or refuse them.

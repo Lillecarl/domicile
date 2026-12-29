@@ -60,9 +60,11 @@ import { DEFAULT_BAR, runManganese } from "@domicile-desktop/manganese";
 import { useWindows } from "@domicile-desktop/sdk-react/windows";
 import "./window-count.css";
 
-const WindowCount = () => (
-  <span className="window-count">{useWindows().length} windows</span>
-);
+/** How many native windows are open. `domicile.browser.windows` has the rest. */
+const WindowCount = () => {
+  const windows = useWindows().filter((window) => window.parent === undefined);
+  return <span className="window-count">{windows.length} native windows</span>;
+};
 
 export const Shell = runManganese({
   bar: { ...DEFAULT_BAR, center: [...DEFAULT_BAR.center, <WindowCount key="count" />] },

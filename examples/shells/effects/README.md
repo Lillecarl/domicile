@@ -34,7 +34,8 @@ Inside a desktop, from a checkout:
 domicile load-shell ./examples/shells/effects/src/index.ts
 ```
 
-- Domicile builds it against its own SDK. It needs an engine with patch 0274.
+- Domicile builds it against its own SDK.
+- The effects need a GPU. Without one, windows close with none.
 - It runs only inside a full checkout, as a workspace package. To use it
   elsewhere, copy `src/` into a shell of your own and depend on
   `@domicile-desktop/sdk` and `@cprussin/option-result`.

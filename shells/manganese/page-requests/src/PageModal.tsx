@@ -4,7 +4,7 @@ import {
   PopoverReturnsFocus,
 } from "@domicile-desktop/sdk-component-library/Popover";
 import type { KeyboardEvent, ReactNode, RefCallback } from "react";
-import { useContext, useId, useState } from "react";
+import { useContext, useId, useRef, useState } from "react";
 
 import { css, cx } from "../styled-system/css";
 import { center, flex } from "../styled-system/patterns";
@@ -36,8 +36,9 @@ type Props = {
 /**
  * A question over the page it is about, as Chrome's tab-modal dialogs are:
  * the rest of the desktop stays usable. Styled as the library's `ModalDialog`
- * popup. Enter submits and Escape dismisses. Not `aria-modal`, which would
- * hide the rest of the desktop from a screen reader.
+ * popup. Enter submits, Escape dismisses and Tab stays in it, with a stop at a
+ * message too long to show. Not `aria-modal`, which would hide the rest of the
+ * desktop from a screen reader.
  *
  * In a window too small for it, it hangs from the top of the page and reaches
  * past the window (see `PageModalReachContext`).
@@ -57,6 +58,7 @@ export const PageModal = ({
 }: Props) => {
   const titleId = useId();
   const messageId = useId();
+  const messageRef = useRef<HTMLParagraphElement>(null);
   const reach = useContext(PageModalReachContext);
   const [pageTop, setPageTop] = useState<HTMLElement | null>(null);
   const form = (
@@ -68,17 +70,16 @@ export const PageModal = ({
         contentStyles,
         reach === undefined ? popupStyles : reachingStyles,
       )}
-      // The panel it reaches past its window in hears Escape itself.
-      onKeyDown={
-        reach === undefined
-          ? (event: KeyboardEvent) => {
-              if (event.key === "Escape") {
-                event.preventDefault();
-                onDismiss();
-              }
-            }
-          : undefined
-      }
+      onKeyDown={(event) => {
+        // The panel it reaches past its window in hears Escape itself.
+        if (event.key === "Escape" && reach === undefined) {
+          event.preventDefault();
+          onDismiss();
+        } else if (event.key === "Tab") {
+          stopAtLongMessage(messageRef.current);
+          keepTab(event);
+        }
+      }}
       onKeyDownCapture={ignoreHeldPress}
       onSubmit={(event) => {
         event.preventDefault();
@@ -92,7 +93,7 @@ export const PageModal = ({
         {title}
       </h2>
       {message !== undefined && (
-        <p className={messageStyles} id={messageId}>
+        <p className={messageStyles} id={messageId} ref={messageRef}>
           {message}
         </p>
       )}
@@ -137,6 +138,41 @@ export const PageModal = ({
       )}
     </div>
   );
+};
+
+/**
+ * Gives a message that scrolls a tab stop, for the arrow keys to scroll it, and
+ * one that shows whole none. As Tab is pressed, since its window's size and the
+ * text decide which.
+ */
+const stopAtLongMessage = (message: HTMLElement | null) => {
+  if (message !== null) {
+    if (message.scrollHeight > message.clientHeight) {
+      message.tabIndex = 0;
+    } else {
+      message.removeAttribute("tabindex");
+    }
+  }
+};
+
+/** Turns Tab back at either end of the dialog, as Chrome's do. */
+const keepTab = (event: KeyboardEvent<HTMLElement>) => {
+  const dialog = event.currentTarget;
+  const controls = [
+    ...dialog.querySelectorAll<HTMLElement>(
+      "a[href], button, input, select, textarea, [tabindex]",
+    ),
+  ].filter((control) => control.tabIndex >= 0 && !control.matches(":disabled"));
+  const first = controls[0];
+  const last = controls.at(-1);
+  const { target } = event;
+  if (event.shiftKey && (target === dialog || target === first)) {
+    event.preventDefault();
+    last?.focus();
+  } else if (!event.shiftKey && target === last) {
+    event.preventDefault();
+    first?.focus();
+  }
 };
 
 // Dims the page it pauses, as `ModalDialog`'s backdrop dims the screen.
@@ -209,7 +245,8 @@ const titleStyles = css({
   overflowWrap: "anywhere",
 });
 
-// A page's message keeps its line breaks; a long one scrolls.
+// A page's message keeps its line breaks; a long one scrolls, and Tab stops at
+// it (see `stopAtLongMessage`).
 const messageStyles = css({
   color: "foreground",
   fontSize: "sm",

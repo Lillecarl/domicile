@@ -60,6 +60,79 @@ describe("PageModal", () => {
     expect(screen.getByRole("alertdialog")).not.toHaveAttribute("aria-modal");
   });
 
+  // Past its last button is the window's title bar, where Escape would no
+  // longer cancel it.
+  it("keeps Tab among its own controls, both ways", async () => {
+    render(
+      <>
+        <button type="button">Close window</button>
+        <PageModal
+          footer={
+            <>
+              <button type="button">Cancel</button>
+              <button type="submit">Leave</button>
+              <button disabled type="button">
+                Wait
+              </button>
+            </>
+          }
+          onDismiss={() => undefined}
+          onSubmit={() => undefined}
+          ref={(dialog) => {
+            dialog?.focus();
+          }}
+          title="Leave site?"
+        >
+          <input aria-label="Reason" />
+        </PageModal>
+        <button type="button">New tab</button>
+      </>,
+    );
+    const reason = screen.getByRole("textbox", { name: "Reason" });
+    const leave = screen.getByRole("button", { name: "Leave" });
+
+    // From the dialog itself.
+    await userEvent.tab({ shift: true });
+    expect(leave).toHaveFocus();
+    await userEvent.tab();
+    expect(reason).toHaveFocus();
+    await userEvent.tab({ shift: true });
+    expect(leave).toHaveFocus();
+  });
+
+  // The arrow keys scroll what has focus, so without a stop on it the rest of
+  // a long message is out of a keyboard's reach.
+  it("stops at a message too long to show, and not at a short one", async () => {
+    render(
+      <PageModal
+        footer={<button type="submit">OK</button>}
+        message="Every line of it"
+        onDismiss={() => undefined}
+        onSubmit={() => undefined}
+        title="A site says"
+      />,
+    );
+    const message = screen.getByText("Every line of it");
+    const ok = screen.getByRole("button", { name: "OK" });
+    ok.focus();
+    await userEvent.tab();
+    expect(ok).toHaveFocus();
+    await userEvent.tab({ shift: true });
+    expect(ok).toHaveFocus();
+
+    Object.defineProperties(message, {
+      clientHeight: { value: 320 },
+      scrollHeight: { value: 900 },
+    });
+
+    await userEvent.tab({ shift: true });
+    expect(message).toHaveFocus();
+    await userEvent.tab({ shift: true });
+    expect(ok).toHaveFocus();
+    await userEvent.tab();
+    expect(message).toHaveFocus();
+  });
+
   // The window hands the keyboard to its page as the question closes. The
   // panel gave it to whatever had it last instead, such as another window's
   // address bar.

@@ -278,6 +278,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - A site's question shows its buttons in a very small window.
 - A page's alert shows whole in a very small window, and so do its other dialogs, such as a sign-in.
 - After you answer a page's alert in a very small window, your keys go to that page, not to another window's address bar.
+- Tab stays in a page's or an app's dialog, so Escape still closes it. Past the last button, it went on to the window's title bar.
 - The first paste with a site's own Paste button works once you allow it, instead of failing until you press the button again.
 - Sites that notify often, such as Google Messages, keep their permission to show notifications.
 - Agents can press a page's buttons and checkboxes with Space.

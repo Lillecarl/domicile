@@ -7,12 +7,12 @@ import type { Result } from "@cprussin/option-result";
 import type { Logger } from "@domicile-desktop/sdk/logger";
 import { logger } from "@domicile-desktop/sdk/logger";
 import type { ThemeOverrides } from "@domicile-desktop/sdk/options";
-import type { PortalThemeDesktop } from "@domicile-desktop/sdk/portal-theme";
-import {
-  readPortalTheme,
-  watchPortalTheme,
-} from "@domicile-desktop/sdk/portal-theme";
 import type { SystemError } from "@domicile-desktop/sdk/system";
+import type { ThemeOverridesDesktop } from "@domicile-desktop/sdk/theme-overrides";
+import {
+  currentThemeOverrides,
+  watchThemeOverrides,
+} from "@domicile-desktop/sdk/theme-overrides";
 
 import type { TokenVars } from "./appearance";
 import { applyThemeOverrides, readThemeOverrides } from "./appearance";
@@ -33,8 +33,8 @@ type Options<Path extends string> = {
  * @returns once the first read is applied or has failed: a function that
  *   stops following.
  */
-export const followPortalTheme = async <Path extends string>(
-  domicile: PortalThemeDesktop,
+export const followThemeOverrides = async <Path extends string>(
+  domicile: ThemeOverridesDesktop,
   {
     document = globalThis.document,
     log = logger("portals"),
@@ -55,6 +55,6 @@ export const followPortalTheme = async <Path extends string>(
       },
     });
   };
-  apply(await readPortalTheme(domicile));
-  return watchPortalTheme(domicile, apply);
+  apply(await currentThemeOverrides(domicile));
+  return watchThemeOverrides(domicile, apply);
 };

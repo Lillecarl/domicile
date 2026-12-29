@@ -54,7 +54,7 @@ export enum PageMenuCommand {
   SelectAll = "SelectAll",
   Search = "Search",
   PickElements = "PickElements",
-  /** Asks how much of what was clicked to hide. See `PagePicker`. */
+  /** Asks how much of what was clicked to hide. See `PageElementPicker`. */
   HideElement = "HideElement",
   Inspect = "Inspect",
 }

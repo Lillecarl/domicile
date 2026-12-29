@@ -71,7 +71,7 @@ type Props = {
  * it and the wheel still scrolls it. Always mounted, so what it last said
  * stays up a moment after the mode ends.
  */
-export const PagePicker = ({
+export const PageElementPicker = ({
   address,
   hideAt,
   isPrivate,

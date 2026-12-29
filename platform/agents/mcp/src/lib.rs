@@ -531,7 +531,7 @@ enum Tool {
     Scroll,
     Key,
     TypeText,
-    /// A browser window driven through `domicile agent-pipe`.
+    /// A browser window driven through `domicile call-devtools`.
     Browser(Browser),
     /// `accessibility`: a native window's tree.
     AppSnapshot,

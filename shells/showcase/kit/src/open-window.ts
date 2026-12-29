@@ -3,7 +3,7 @@
 
 import type { BrowserWindow } from "@domicile-desktop/sdk/desktop/browser";
 import type { Box, ClientWindow } from "@domicile-desktop/sdk/desktop/windows";
-import type { App } from "@domicile-desktop/sdk-component-library/useApps";
+import type { App } from "@domicile-desktop/sdk-component-library/useAppNames";
 
 export enum WindowKind {
   App,

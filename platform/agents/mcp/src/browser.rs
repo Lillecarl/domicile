@@ -1,6 +1,6 @@
 //! `domicile mcp`'s browser tools: a browser window's page, and each view it
 //! holds, read as its accessibility tree and driven by the elements in it,
-//! through `domicile agent-pipe`. They need no screenshot and work on a window
+//! through `domicile call-devtools`. They need no screenshot and work on a window
 //! the desk hides.
 
 use std::collections::{HashMap, HashSet};
@@ -346,7 +346,7 @@ pub(super) fn read_again(
     Ok(changes)
 }
 
-/// A browser window's page, or its view `view`, which `domicile agent-pipe`
+/// A browser window's page, or its view `view`, which `domicile call-devtools`
 /// sends methods to.
 struct Page<'a, D> {
     window: String,
@@ -389,7 +389,7 @@ impl<D: FnMut(&[String]) -> io::Result<Ran>> Page<'_, D> {
             .iter()
             .flat_map(|view| ["--view".to_string(), view.clone()]);
         let ran = (self.domicile)(
-            &std::iter::once("agent-pipe".to_string())
+            &std::iter::once("call-devtools".to_string())
                 .chain(agent)
                 .chain(["--window".to_string(), self.window.clone()])
                 .chain(view)
@@ -401,7 +401,7 @@ impl<D: FnMut(&[String]) -> io::Result<Ran>> Page<'_, D> {
         }
         serde_json::from_str(&ran.stdout).map(Ok).map_err(|why| {
             io::Error::other(format!(
-                "domicile agent-pipe printed {:?}, which is not JSON: {why}",
+                "domicile call-devtools printed {:?}, which is not JSON: {why}",
                 ran.stdout
             ))
         })

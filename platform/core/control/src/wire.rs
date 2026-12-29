@@ -322,7 +322,7 @@ pub enum Request {
     /// `window`, as `domicile list-windows` prints it, or to its view
     /// `view`, for agent session `agent` when given. Without `window`, to
     /// the window `agent`'s keyboard is in, or the user's. See `domicile
-    /// agent-pipe`.
+    /// call-devtools`.
     #[serde(rename = "devtools")]
     DevTools {
         #[serde(default, skip_serializing_if = "Option::is_none")]

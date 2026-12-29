@@ -19,12 +19,12 @@ import {
 import { FindBar } from "@domicile-desktop/manganese-browser/FindBar";
 import { LinkTarget } from "@domicile-desktop/manganese-browser/LinkTarget";
 import { mediaDeviceChoiceFor } from "@domicile-desktop/manganese-browser/media-devices";
+import { PageBubble } from "@domicile-desktop/manganese-browser/PageBubble";
+import { PageElementPicker } from "@domicile-desktop/manganese-browser/PageElementPicker";
 import {
   AgentPageMenu,
   PageMenu,
 } from "@domicile-desktop/manganese-browser/PageMenu";
-import { PagePicker } from "@domicile-desktop/manganese-browser/PagePicker";
-import { PagePopup } from "@domicile-desktop/manganese-browser/PagePopup";
 import { PageProblem } from "@domicile-desktop/manganese-browser/PageProblem";
 import { PageTooltip } from "@domicile-desktop/manganese-browser/PageTooltip";
 import { PageViews } from "@domicile-desktop/manganese-browser/PageViews";
@@ -1298,7 +1298,7 @@ export const BrowserWindow = ({
           )}
           <LinkTarget view={view} />
           <PageTooltip view={view} />
-          <PagePicker
+          <PageElementPicker
             address={address}
             hideAt={hideAt}
             isPrivate={isPrivate}
@@ -1317,7 +1317,7 @@ export const BrowserWindow = ({
             }
             view={view}
           />
-          <PagePopup
+          <PageBubble
             closesAfter={ZOOM_POPUP_MS}
             cue={popupCue}
             label="Zoom"
@@ -1336,7 +1336,7 @@ export const BrowserWindow = ({
               }}
               zoom={zoom}
             />
-          </PagePopup>
+          </PageBubble>
           {finding && (
             <FindBar
               onClose={stopFinding}

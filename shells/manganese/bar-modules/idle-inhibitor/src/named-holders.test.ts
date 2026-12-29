@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import type { App } from "@domicile-desktop/sdk-component-library/useApps";
+import type { App } from "@domicile-desktop/sdk-component-library/useAppNames";
 
 import { namedHolders } from "./named-holders";
 import { BROWSER } from "./wake-locked-pages";

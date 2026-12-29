@@ -4,9 +4,9 @@
 import type { AppMain } from "@domicile-desktop/sdk/app";
 import { mediaThemeSource } from "@domicile-desktop/sdk-component-library/media-theme-source";
 import { followPortalAppearance } from "@domicile-desktop/sdk-component-library/portal-appearance";
-import { followPortalTheme } from "@domicile-desktop/sdk-component-library/portal-theme";
 import { ThemeProvider } from "@domicile-desktop/sdk-component-library/ThemeProvider";
 import { applyTheme } from "@domicile-desktop/sdk-component-library/theme-core";
+import { followThemeOverrides } from "@domicile-desktop/sdk-component-library/theme-overrides";
 import { mount } from "@domicile-desktop/sdk-react/mount";
 
 import icon from "../icons/history.svg";
@@ -36,7 +36,7 @@ export const main: AppMain = async (root, domicile) => {
   );
   await Promise.all([
     followPortalAppearance(domicile),
-    followPortalTheme(domicile, { token }),
+    followThemeOverrides(domicile, { token }),
   ]);
   mount(() => (
     <ThemeProvider source={themes}>

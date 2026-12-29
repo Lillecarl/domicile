@@ -290,9 +290,9 @@
       "types": "./dist/portal-appearance.d.ts",
       "default": "./dist/portal-appearance.js"
     },
-    "./portal-theme": {
-      "types": "./dist/portal-theme.d.ts",
-      "default": "./dist/portal-theme.js"
+    "./theme-overrides": {
+      "types": "./dist/theme-overrides.d.ts",
+      "default": "./dist/theme-overrides.js"
     },
     "./shell": {
       "types": "./dist/shell.d.ts",

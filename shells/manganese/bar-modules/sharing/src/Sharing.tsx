@@ -13,8 +13,8 @@ import {
 } from "@domicile-desktop/sdk/portal";
 import { Button } from "@domicile-desktop/sdk-component-library/Button";
 import { Popover } from "@domicile-desktop/sdk-component-library/Popover";
-import type { App } from "@domicile-desktop/sdk-component-library/useApps";
-import { useApps } from "@domicile-desktop/sdk-component-library/useApps";
+import type { App } from "@domicile-desktop/sdk-component-library/useAppNames";
+import { useAppNames } from "@domicile-desktop/sdk-component-library/useAppNames";
 import type { AppsDesktop } from "@domicile-desktop/system-apps/apps-desktop";
 import { AppWindowIcon } from "@phosphor-icons/react/dist/ssr/AppWindow";
 import { GlobeIcon } from "@phosphor-icons/react/dist/ssr/Globe";
@@ -54,7 +54,7 @@ type ScreenCast = Extract<Capturing, { kind: CapturingKind.ScreenCast }>;
 export const Sharing = ({ domicile }: Props) => {
   const [capturing, setCapturing] = useState<readonly ScreenCast[]>([]);
   const [pages, setPages] = useState<readonly BrowserWindow[]>([]);
-  const apps = useApps(domicile, [
+  const apps = useAppNames(domicile, [
     ...capturing.map((capture) => capture.appId),
     ...capturing.flatMap((capture) => windowAppIds(capture.sources)),
   ]);

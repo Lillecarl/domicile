@@ -3,9 +3,9 @@ import type { Result } from "@cprussin/option-result";
 import { Err, Ok } from "@cprussin/option-result";
 
 import type { ThemeOverrides } from "./options";
-import { readPortalTheme, watchPortalTheme } from "./portal-theme";
 import type { DbusBody, DbusSignal, Listening, SystemError } from "./system";
 import { Listened, SystemErrorKind } from "./system";
+import { currentThemeOverrides, watchThemeOverrides } from "./theme-overrides";
 
 const NAMESPACE = "com.domicile_desktop.appearance";
 
@@ -57,34 +57,34 @@ const changed = (
   signature: "ssv",
 });
 
-describe("readPortalTheme", () => {
+describe("currentThemeOverrides", () => {
   it("reads the config's token overrides", async () => {
     expect(
-      await readPortalTheme(
+      await currentThemeOverrides(
         desktop(readAll('{"colors":{"background":{"_light":"#fff"}}}')),
       ),
     ).toStrictEqual(Ok({ colors: { background: { _light: "#fff" } } }));
   });
 
   it("reads none from a shell whose theme option is something else", async () => {
-    expect(await readPortalTheme(desktop(readAll('"nord"')))).toStrictEqual(
-      Ok({}),
-    );
+    expect(
+      await currentThemeOverrides(desktop(readAll('"nord"'))),
+    ).toStrictEqual(Ok({}));
   });
 
   it("fails when the portal does", async () => {
     const failure = { kind: SystemErrorKind.Dbus, message: "no portal" };
-    expect(await readPortalTheme(desktop(Err(failure)))).toStrictEqual(
+    expect(await currentThemeOverrides(desktop(Err(failure)))).toStrictEqual(
       Err(failure),
     );
   });
 });
 
-describe("watchPortalTheme", () => {
+describe("watchThemeOverrides", () => {
   it("reads the overrides, then takes each change from its signal", async () => {
     const heard: Result<ThemeOverrides, SystemError>[] = [];
     const done = Promise.withResolvers<void>();
-    watchPortalTheme(
+    watchThemeOverrides(
       desktop(readAll("{}"), [
         changed("org.gnome.desktop.interface", "icon-theme", "Adwaita"),
         changed(NAMESPACE, "theme-overrides", '{"radii":{"md":"0"}}'),

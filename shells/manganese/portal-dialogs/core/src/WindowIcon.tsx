@@ -1,4 +1,4 @@
-import type { App } from "@domicile-desktop/sdk-component-library/useApps";
+import type { App } from "@domicile-desktop/sdk-component-library/useAppNames";
 import { AppWindowIcon } from "@phosphor-icons/react/dist/ssr/AppWindow";
 import { IconOr } from "./IconOr";
 

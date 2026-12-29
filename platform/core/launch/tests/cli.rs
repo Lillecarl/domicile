@@ -1123,7 +1123,7 @@ fn every_command_in_the_help_parses_as_a_verb() {
         "scroll",
         "key",
         "type",
-        "agent-pipe",
+        "call-devtools",
         "debug-pipe",
         "devtools",
         "accessibility",
@@ -2070,7 +2070,7 @@ fn key_and_type_go_into_a_window_they_name() {
 }
 
 #[test]
-fn agent_pipe_sends_a_method_and_its_params_to_a_window() {
+fn call_devtools_sends_a_method_and_its_params_to_a_window() {
     let devtools = |params| {
         Ok(Invocation::Ask {
             request: Request::DevTools {
@@ -2084,7 +2084,7 @@ fn agent_pipe_sends_a_method_and_its_params_to_a_window() {
     };
     assert_eq!(
         run(&[
-            "agent-pipe",
+            "call-devtools",
             "--window",
             "Xy7p",
             "DOM.getBoxModel",
@@ -2093,12 +2093,12 @@ fn agent_pipe_sends_a_method_and_its_params_to_a_window() {
         devtools(serde_json::json!({"backendNodeId": 4}))
     );
     assert_eq!(
-        run(&["agent-pipe", "--window", "Xy7p", "DOM.getBoxModel"]),
+        run(&["call-devtools", "--window", "Xy7p", "DOM.getBoxModel"]),
         devtools(serde_json::json!({}))
     );
     assert_eq!(
         run(&[
-            "agent-pipe",
+            "call-devtools",
             "--window",
             "Xy7p",
             "--view",
@@ -2117,7 +2117,7 @@ fn agent_pipe_sends_a_method_and_its_params_to_a_window() {
     );
     assert_eq!(
         run(&[
-            "agent-pipe",
+            "call-devtools",
             "--agent",
             "3",
             "--window",
@@ -2138,7 +2138,7 @@ fn agent_pipe_sends_a_method_and_its_params_to_a_window() {
     );
     // Without --window, the focused window's page.
     assert_eq!(
-        run(&["agent-pipe", "--agent", "3", "Page.reload"]),
+        run(&["call-devtools", "--agent", "3", "Page.reload"]),
         Ok(Invocation::Ask {
             request: Request::DevTools {
                 window: None,
@@ -2149,11 +2149,11 @@ fn agent_pipe_sends_a_method_and_its_params_to_a_window() {
             },
         })
     );
-    assert!(run(&["agent-pipe", "--agent", "three", "Page.reload"]).is_err());
-    assert!(run(&["agent-pipe", "--view"]).is_err());
-    assert!(run(&["agent-pipe", "--window", "Xy7p"]).is_err());
-    assert!(run(&["agent-pipe", "Page.reload", "[1]"]).is_err());
-    assert!(run(&["agent-pipe", "Page.reload", "{", "more"]).is_err());
+    assert!(run(&["call-devtools", "--agent", "three", "Page.reload"]).is_err());
+    assert!(run(&["call-devtools", "--view"]).is_err());
+    assert!(run(&["call-devtools", "--window", "Xy7p"]).is_err());
+    assert!(run(&["call-devtools", "Page.reload", "[1]"]).is_err());
+    assert!(run(&["call-devtools", "Page.reload", "{", "more"]).is_err());
 }
 
 #[test]

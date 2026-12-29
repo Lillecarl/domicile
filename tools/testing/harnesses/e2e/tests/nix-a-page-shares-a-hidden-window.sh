@@ -24,7 +24,7 @@
 #   hears its track end. So it does for a browser window the page shares, which
 #   the engine captures itself, with no cast.
 # - The pick: the radio for the window and Share, in the shell's picker,
-#   clicked through `domicile agent-pipe --window shell`.
+#   clicked through `domicile call-devtools --window shell`.
 set -u
 ROOT="$(cd "$(dirname "$0")/../../../../.." && pwd)"
 # shellcheck source=tools/testing/harnesses/e2e/lib/harness.sh
@@ -327,20 +327,20 @@ passed "a window is up, hidden behind another's tab"
 # shell page's CSS pixels, or nothing.
 spot() { # role name
   local node
-  node="$("$D" agent-pipe --window shell Accessibility.getFullAXTree '{}' 2>/dev/null |
+  node="$("$D" call-devtools --window shell Accessibility.getFullAXTree '{}' 2>/dev/null |
     "$JQ" --arg role "$1" --arg name "$2" 'first(.nodes[] | select(.ignored != true) |
       select(.role.value == $role and ((.name.value // "") | contains($name))) |
       .backendDOMNodeId) // empty')"
   [ -n "$node" ] || return 1
-  "$D" agent-pipe --window shell DOM.getContentQuads "{\"backendNodeId\":$node}" |
+  "$D" call-devtools --window shell DOM.getContentQuads "{\"backendNodeId\":$node}" |
     "$JQ" -r '.quads[0] | "\((.[0] + .[4]) / 2) \((.[1] + .[5]) / 2)"'
 }
 click() { # x y
-  "$D" agent-pipe --window shell Input.dispatchMouseEvent \
+  "$D" call-devtools --window shell Input.dispatchMouseEvent \
     "{\"type\":\"mouseMoved\",\"x\":$1,\"y\":$2}" >/dev/null &&
-  "$D" agent-pipe --window shell Input.dispatchMouseEvent \
+  "$D" call-devtools --window shell Input.dispatchMouseEvent \
     "{\"type\":\"mousePressed\",\"x\":$1,\"y\":$2,\"button\":\"left\",\"buttons\":1,\"clickCount\":1}" >/dev/null &&
-  "$D" agent-pipe --window shell Input.dispatchMouseEvent \
+  "$D" call-devtools --window shell Input.dispatchMouseEvent \
     "{\"type\":\"mouseReleased\",\"x\":$1,\"y\":$2,\"button\":\"left\",\"buttons\":0,\"clickCount\":1}" >/dev/null
 }
 
@@ -353,7 +353,7 @@ pick() { # title
     sleep 0.5
   done
   [ -n "$at" ] || fail "FAIL: the share picker never offered the window titled $1" \
-    "  The shell's radios: $("$D" agent-pipe --window shell Accessibility.getFullAXTree '{}' 2>/dev/null |
+    "  The shell's radios: $("$D" call-devtools --window shell Accessibility.getFullAXTree '{}' 2>/dev/null |
       "$JQ" -c '[.nodes[] | select(.role.value == "radio") | .name.value]')"
   # shellcheck disable=SC2086 # "x y"
   click $at || fail "FAIL: the click on the window's choice did not go through"
@@ -377,7 +377,7 @@ pick() { # title
 # gone.
 picker_gone() { # title
   local tree
-  tree="$("$D" agent-pipe --window shell Accessibility.getFullAXTree '{}')" ||
+  tree="$("$D" call-devtools --window shell Accessibility.getFullAXTree '{}')" ||
     fail "FAIL: the shell's accessibility tree could not be read"
   "$JQ" -e --arg title "$1" 'all(.nodes[]; .ignored == true or .role.value != "radio" or
     ((.name.value // "") | contains($title) | not))' <<<"$tree" >/dev/null
@@ -392,7 +392,7 @@ passed "picked the hidden window in the share picker"
 
 wait_for_title "shared \|refused" 60 ||
   fail "FAIL: the sharer never got a frame. Windows: $(titles | tr '\n' '|')" \
-    "  The shell's buttons and radios now (a picker up again?): $("$D" agent-pipe --window shell \
+    "  The shell's buttons and radios now (a picker up again?): $("$D" call-devtools --window shell \
       Accessibility.getFullAXTree '{}' 2>/dev/null |
       "$JQ" -c '[.nodes[] | select(.ignored != true) |
         select(.role.value == "radio" or .role.value == "button") | .name.value]')"
@@ -445,7 +445,7 @@ SHARER="$(id_of shared)"
 share_again() { # number title
   # The page's button is below its 200 px top.
   for type in mousePressed mouseReleased; do
-    "$D" agent-pipe --window "$SHARER" Input.dispatchMouseEvent \
+    "$D" call-devtools --window "$SHARER" Input.dispatchMouseEvent \
       "{\"type\":\"$type\",\"x\":10,\"y\":210,\"button\":\"left\",\"clickCount\":1}" >/dev/null ||
       fail "FAIL: the click on the sharer's Share again did not go through"
   done

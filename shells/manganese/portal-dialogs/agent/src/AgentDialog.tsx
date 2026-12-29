@@ -18,7 +18,7 @@ import {
 import { EmptyState } from "@domicile-desktop/sdk-component-library/EmptyState";
 import { ModalDialog } from "@domicile-desktop/sdk-component-library/ModalDialog";
 import { Switch } from "@domicile-desktop/sdk-component-library/Switch";
-import type { App } from "@domicile-desktop/sdk-component-library/useApps";
+import type { App } from "@domicile-desktop/sdk-component-library/useAppNames";
 import { AppWindowIcon } from "@phosphor-icons/react/dist/ssr/AppWindow";
 import { GlobeIcon } from "@phosphor-icons/react/dist/ssr/Globe";
 import { MonitorIcon } from "@phosphor-icons/react/dist/ssr/Monitor";

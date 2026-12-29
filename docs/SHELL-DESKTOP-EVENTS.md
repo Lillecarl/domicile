@@ -349,7 +349,7 @@ import { PortalDialogs } from "@domicile-desktop/manganese-portal-dialogs";
   screen casts itself, as manganese's `Sharing` bar item does.
 - Dialogs and the indicator name an application by its desktop entry, with
   its icon, else by its app id; no app id is "An application".
-  `useApps` in `@domicile-desktop/sdk-component-library/useApps` does the same for
+  `useAppNames` in `@domicile-desktop/sdk-component-library/useAppNames` does the same for
   a shell's own UI, and `sourceName` in
   `@domicile-desktop/manganese-portal-dialog/source-name` names a screen cast's
   sources.

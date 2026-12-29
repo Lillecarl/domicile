@@ -2,7 +2,7 @@
 //!
 //! Every application name the compositor shows a person goes through here:
 //! `Claude`, never `com.anthropic.Claude`. Shell pages name applications with
-//! the component library's `useApps`, which follows the same rules.
+//! the component library's `useAppNames`, which follows the same rules.
 
 use std::path::PathBuf;
 

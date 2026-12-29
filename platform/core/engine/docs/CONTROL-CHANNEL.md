@@ -570,8 +570,8 @@ The supervisor connects, sends one JSON line, reads one reply, and closes.
   It sets whether the touchpads rest while a keyboard types when `enabled` is
   given, and replies with whether they do. Off a tty it is refused: the host
   compositor reads the touchpad.
-- `devtools` is `domicile agent-pipe`
-  ([CLI.md](/docs/CLI.md#domicile-agent-pipe---agent-session---window-id---view-view-method-params)), which
+- `devtools` is `domicile call-devtools`
+  ([CLI.md](/docs/CLI.md#domicile-call-devtools---agent-session---window-id---view-view-method-params)), which
   `domicile mcp` drives browser windows with. `window` is the engine's id for
   a browser window, or `shell` for the shell's page, which refuses
   `Page.navigate`, `navigateToHistoryEntry` and `reload`, and

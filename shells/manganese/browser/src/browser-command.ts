@@ -14,7 +14,7 @@ export enum BrowserCommand {
   FocusAddress = "FocusAddress",
   Forward = "Forward",
   Inspect = "Inspect",
-  /** Turns the pick mode on or off. See `PagePicker`. */
+  /** Turns the pick mode on or off. See `PageElementPicker`. */
   Pick = "Pick",
   Print = "Print",
   Reload = "Reload",

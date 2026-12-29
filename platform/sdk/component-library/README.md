@@ -82,7 +82,7 @@ Each export is `@domicile-desktop/sdk-component-library/<name>`.
 | `Tooltip` | Short label shown while the pointer rests on its trigger. `TooltipGroup` around several, such as a strip's tabs, opens the next one at once while one is open. |
 | `ThemeProvider` | Light/dark theme state. Sets `data-theme` on `<html>`. |
 | `ThemeSwitch` | Button that flips the theme. |
-| `useApps` | Hook: names and icons of applications by app id, from their desktop entries. |
+| `useAppNames` | Hook: names and icons of applications by app id, from their desktop entries. |
 | `usePictureUrl` | Hook: a URL an `<img>` can show for a file read through `domicile.files`. |
 | `usePortalWallpaper` | Hook: the pictures applications set through the Wallpaper portal, as paths. |
 | `theme-core`, `theme-source`, `standalone-theme-source`, `media-theme-source` | Theme types and sources. An app module uses `mediaThemeSource()`, which follows the desktop. Use the standalone source where there is no compositor, such as Storybook. |

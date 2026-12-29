@@ -4,7 +4,7 @@ import type { Capturing } from "@domicile-desktop/sdk/portal";
 import { CapturingKind } from "@domicile-desktop/sdk/portal";
 import { Button } from "@domicile-desktop/sdk-component-library/Button";
 import { useScreenRegion } from "@domicile-desktop/sdk-component-library/DisplayProvider";
-import type { App } from "@domicile-desktop/sdk-component-library/useApps";
+import type { App } from "@domicile-desktop/sdk-component-library/useAppNames";
 import { css } from "../styled-system/css";
 import { flex, hstack } from "../styled-system/patterns";
 

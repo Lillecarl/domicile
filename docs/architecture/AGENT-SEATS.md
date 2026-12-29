@@ -210,8 +210,8 @@ an agent's apart:
   (`AgentClipboards`, patch 0289). The user's press or key there gives the
   page back the desktop's. An Electron app's view is a page of its own, apart
   from its window's.
-- `domicile mcp` sends its input methods with `agent-pipe --agent <session>`,
-  so the engine knows the seat. Without `--agent`, `domicile agent-pipe`
+- `domicile mcp` sends its input methods with `call-devtools --agent <session>`,
+  so the engine knows the seat. Without `--agent`, `domicile call-devtools`
   copies to the desktop's.
 - The compositor never sees an agent's browser copies. They end with its
   session (`agent_input` `gone`), and are not shared with its native windows'

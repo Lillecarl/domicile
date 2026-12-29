@@ -155,7 +155,7 @@ pub enum CliError {
     #[error("{said} is not a JSON object of a DevTools method's params.")]
     NotParams { said: String },
     #[error(
-        "agent-pipe takes a browser window's id, as list-windows prints it, or \
+        "call-devtools takes a browser window's id, as list-windows prints it, or \
          shell, maybe --view and one of its views, and a DevTools Protocol method \
          such as Accessibility.getFullAXTree."
     )]
@@ -1494,7 +1494,7 @@ enum Verb {
     Keying,
     /// `type`, which takes text.
     Typing,
-    /// `agent-pipe`, which takes a window, a method and maybe its params.
+    /// `call-devtools`, which takes a window, a method and maybe its params.
     Piping,
     /// `devtools`, which takes a window and maybe a view.
     Inspecting,
@@ -1830,7 +1830,7 @@ fn verb(word: &str) -> Option<Verb> {
         "scroll" => Some(Verb::Scrolling),
         "key" => Some(Verb::Keying),
         "type" => Some(Verb::Typing),
-        "agent-pipe" => Some(Verb::Piping),
+        "call-devtools" => Some(Verb::Piping),
         "devtools" => Some(Verb::Inspecting),
         "accessibility" => Some(Verb::Reading),
         "accessibility-act" => Some(Verb::Accessing),

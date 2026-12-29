@@ -12,7 +12,7 @@ import { Button } from "@domicile-desktop/sdk-component-library/Button";
 import { Field } from "@domicile-desktop/sdk-component-library/Field";
 import { Input } from "@domicile-desktop/sdk-component-library/Input";
 import { ModalDialog } from "@domicile-desktop/sdk-component-library/ModalDialog";
-import type { App } from "@domicile-desktop/sdk-component-library/useApps";
+import type { App } from "@domicile-desktop/sdk-component-library/useAppNames";
 import { useState } from "react";
 import { css } from "../styled-system/css";
 import type { ChordCheck } from "./chord-check";

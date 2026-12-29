@@ -11,7 +11,7 @@ import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ComponentProps } from "react";
 
-import { PagePicker } from "./PagePicker";
+import { PageElementPicker } from "./PageElementPicker";
 
 /** A pointed element, as the engine reports one. */
 const element = (
@@ -98,13 +98,13 @@ const guest = () => {
   };
 };
 
-type Props = ComponentProps<typeof PagePicker>;
+type Props = ComponentProps<typeof PageElementPicker>;
 
 const setUp = (props: Partial<Props> = {}) => {
   const page = guest();
   const stops: string[] = [];
   const drawn = (more: Partial<Props>) => (
-    <PagePicker
+    <PageElementPicker
       address="https://harborpost.example/news?token=abc"
       isPrivate={false}
       listedAs={() => "Xy7p"}
@@ -142,7 +142,7 @@ const rows = () =>
 
 const button = (name: string) => screen.getByRole("button", { name });
 
-describe("PagePicker", () => {
+describe("PageElementPicker", () => {
   it("has the engine pick only while it is on", () => {
     const page = setUp({ picking: false });
     expect(page.calls).toEqual([]);
@@ -302,7 +302,7 @@ describe("PagePicker", () => {
   });
 });
 
-describe("PagePicker's Copy picture", () => {
+describe("PageElementPicker's Copy picture", () => {
   /** The pictures written to the clipboard. */
   let written: Blob[] = [];
   const { ClipboardItem: Original } = globalThis;
@@ -389,7 +389,7 @@ describe("PagePicker's Copy picture", () => {
   });
 });
 
-describe("PagePicker's Hide", () => {
+describe("PageElementPicker's Hide", () => {
   const SECTION = element({
     box: new DOMRect(0, 0, 400, 300),
     name: "",

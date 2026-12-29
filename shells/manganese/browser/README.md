@@ -9,7 +9,7 @@ composes these parts into a managed window. Each module is its own export,
 named after its file in `src/`:
 
 - **Parts:** `AddressBar`, `AppAddress`, `AppMenuBar`, `AppPopupMenu`,
-  `FindBar`, `LinkTarget`, `PageMenu`, `PagePopup`, `PageProblem`,
+  `FindBar`, `LinkTarget`, `PageBubble`, `PageMenu`, `PageProblem`,
   `PageTooltip`, `PageViews`, `ZoomPanel`.
 - **Page state hooks:** `useShownPage`, `useLoading`, `useLoadProgress`,
   `useHistoryAvailability`, `useZoom`, `usePageIcon`, `usePageDescription`,

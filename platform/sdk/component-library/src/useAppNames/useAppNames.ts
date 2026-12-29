@@ -15,7 +15,7 @@ export type App = {
   icon: string | undefined;
 };
 
-/** What {@link useApps} reads: the applications, and when the desktop is locked. */
+/** What {@link useAppNames} reads: the applications, and when the desktop is locked. */
 export type NamingDesktop = AppsDesktop & {
   readonly session: Pick<Session, "locked" | "on">;
 };
@@ -26,7 +26,7 @@ export type NamingDesktop = AppsDesktop & {
  * it refuses reads while locked. An id with no entry, or not read yet, is named
  * by its readable form; the empty id is "An application".
  */
-export const useApps = (
+export const useAppNames = (
   domicile: NamingDesktop,
   ids: readonly string[],
 ): ((appId: string) => App) => {

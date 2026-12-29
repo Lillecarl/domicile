@@ -9,7 +9,7 @@ import {
   WEBVIEW_FOCUS_REQUEST_EVENT,
   WEBVIEW_GUEST_FOCUS_EVENT,
 } from "@domicile-desktop/sdk/webview-element";
-import { useApps } from "@domicile-desktop/sdk-component-library/useApps";
+import { useAppNames } from "@domicile-desktop/sdk-component-library/useAppNames";
 import { useDomicile } from "@domicile-desktop/sdk-react/domicile-provider";
 import { useLocked } from "@domicile-desktop/sdk-react/session";
 import { useWindows } from "@domicile-desktop/sdk-react/windows";
@@ -243,7 +243,7 @@ const isTheUsers = ({ agent }: OpenWindow): boolean => !agent;
 const useListedWindows = (domicile: Domicile): readonly OpenWindow[] => {
   const apps = useWindows();
   const pages = useBrowserWindows();
-  const named = useApps(domicile, [
+  const named = useAppNames(domicile, [
     ...apps.map(({ desktopId }) => desktopId),
     ...(pages ?? []).map(({ appId }) => appId),
   ]);

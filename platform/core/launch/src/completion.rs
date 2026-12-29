@@ -548,7 +548,7 @@ fn takes(verb: &str) -> Option<Takes> {
             args: &[],
             rest: None,
         },
-        "agent-pipe" => Takes {
+        "call-devtools" => Takes {
             flags: &[
                 Flag {
                     name: "--agent",

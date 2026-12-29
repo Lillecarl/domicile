@@ -17,10 +17,10 @@ const NAMESPACE = "com.domicile_desktop.appearance";
 const THEME_OVERRIDES = "theme-overrides";
 
 /** The calls this module makes. */
-export type PortalThemeDesktop = PortalSettingsDesktop;
+export type ThemeOverridesDesktop = PortalSettingsDesktop;
 
 /** The token overrides the config sets now; `{}` for none. */
-export const readPortalTheme = async (domicile: {
+export const currentThemeOverrides = async (domicile: {
   readonly dbus: Pick<Dbus, "call">;
 }): Promise<Result<ThemeOverrides, SystemError>> =>
   (await readPortalNamespace(domicile, NAMESPACE)).map(
@@ -34,14 +34,14 @@ export const readPortalTheme = async (domicile: {
  * one made while the desktop is locked arrives too. A watch the desktop
  * refuses is reported as an `Err`, and the overrides are still read once.
  */
-export const watchPortalTheme = (
-  domicile: PortalThemeDesktop,
+export const watchThemeOverrides = (
+  domicile: ThemeOverridesDesktop,
   listener: (theme: Result<ThemeOverrides, SystemError>) => void,
 ): (() => void) =>
   watchPortalSettings<ThemeOverrides>(
     domicile,
     "the theme overrides",
-    () => readPortalTheme(domicile),
+    () => currentThemeOverrides(domicile),
     (namespace, key, value) =>
       namespace === NAMESPACE && key === THEME_OVERRIDES
         ? Some(Promise.resolve(Ok(overridesSchema.parse(value))))

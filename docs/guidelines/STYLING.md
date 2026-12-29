@@ -386,8 +386,8 @@ tokens, such as `chrome`.
 
 ### Domicile's apps
 
-Settings, History and Scanner call `followPortalTheme`
-(`@domicile-desktop/sdk-component-library/portal-theme`), which applies the
+Settings, History and Scanner call `followThemeOverrides`
+(`@domicile-desktop/sdk-component-library/theme-overrides`), which applies the
 config's `shell_options.theme` over the compositor's Settings portal. They
 leave out overrides of tokens only the shell has, such as `chrome`, and never
 see `runManganese`'s `theme`, which exists only in the shell's page.

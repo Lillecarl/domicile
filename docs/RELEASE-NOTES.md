@@ -30,7 +30,7 @@ For shells, `domicile.seats` lists each agent's seat and the windows it holds, h
 - Agents read less of a long page and do more on it: `browser_snapshot` takes `interactive`, `depth` and `limit`, `browser_find` a `role`, `browser_text` a `ref`, `browser_navigate` goes back, forward and reloads with `go`, `browser_screenshot` takes an `area`, and `browser_hover` is new.
 - An agent that signs in, such as one on the web, goes by the name it signed in with and its site: "Claude (claude.ai)". Remember holds for that sign-in, so one you remembered before asks once more.
 - `domicile mcp` finds the desktop without `DOMICILE_SOCK`, so agent apps need no setup, and reconnects when the desktop restarts.
-- `domicile agent-pipe` sends `Input.synthesizeTapGesture` and `Input.synthesizeScrollGesture`, so an agent or a test can tap and swipe a page made for fingers.
+- `domicile call-devtools` sends `Input.synthesizeTapGesture` and `Input.synthesizeScrollGesture`, so an agent or a test can tap and swipe a page made for fingers.
 - `domicile debug-pipe` lets a script drive your browser windows over the DevTools Protocol, as Playwright does. `@domicile-desktop/playwright` drives native apps too, and has a test fixture. It's off until you set `agents.debugging` in the config, and it asks for full control first.
 
 [Agents](AGENTS.md) · [Scripting with Playwright](PLAYWRIGHT.md) · [Writing a shell](WRITING-A-SHELL.md#agents-beside-the-user) · [Agent seats](architecture/AGENT-SEATS.md)
@@ -124,7 +124,7 @@ Every pull request passes a security gate that refuses code using more than its 
 - `PinnedDialog` in the component library keeps a `ModalDialog` on the screen it opened on and the other screens usable, and `ModalDialog` takes `wide` to cover every screen. `PortalDialogs` takes `visit`, and calls `holdKeyboard` with the dialog's screen. [Portals](PORTALS.md)
 - The component library reads right to left: `<Provider direction="rtl">` mirrors every component's layout, motion, arrows and arrow keys. [Component library](/platform/sdk/component-library/README.md)
 - App modules follow the desktop's accent color, contrast and reduced motion: `followPortalAppearance(domicile)` from `@domicile-desktop/sdk-component-library/portal-appearance` applies them, and `watchPortalAppearance` from `@domicile-desktop/sdk/portal-appearance` only reads them. Settings and History use it. [Build an app](BUILD-AN-APP.md)
-- App modules follow the token overrides in the config's `shell_options.theme`: `followPortalTheme(domicile, { token })` from `@domicile-desktop/sdk-component-library/portal-theme` applies them, and `watchPortalTheme` from `@domicile-desktop/sdk/portal-theme` only reads them. [Build an app](BUILD-AN-APP.md)
+- App modules follow the token overrides in the config's `shell_options.theme`: `followThemeOverrides(domicile, { token })` from `@domicile-desktop/sdk-component-library/theme-overrides` applies them, and `watchThemeOverrides` from `@domicile-desktop/sdk/theme-overrides` only reads them. [Build an app](BUILD-AN-APP.md)
 - `SearchField` in the component library searches the page or list it heads. With `hotkey`, `/` and Ctrl+F reach it. [Component library](/platform/sdk/component-library/README.md)
 - `TooltipGroup` groups side-by-side tooltips, such as a strip's tabs: once one is open, the next opens at once. [Component library](/platform/sdk/component-library/README.md)
 - `useWindowPreview` draws a window that isn't on screen, as manganese's tab cards and screen pickers do. [manganese-portal-dialog](/shells/manganese/portal-dialogs/core/README.md)
@@ -183,6 +183,7 @@ Every pull request passes a security gate that refuses code using more than its 
 - `SysfsDesktop` moved from `@domicile-desktop/system-audio`, `system-battery` and `system-bluetooth` to `@domicile-desktop/sdk/sysfs`.
 - In `@domicile-desktop/sdk/config`, `ThemeMode` is now `Theme` and `Transform` is `DisplayTransform`. In `sdk/config-schema`, `themeModeSchema` is `themeSchema` and `transformSchema` is `displayTransformSchema`.
 - `@domicile-desktop/system-apps` no longer reads desktop entries, file types or icon themes itself: use `domicile.apps` in place of its `data-dirs`, `desktop-entry`, `mime-apps`, `openers` and `terminal`. `installedApps`, `appIcons` and `themedIcons` no longer take `dataDirs`, and `installedApp` is gone: find the id in `domicile.apps.installed()`. [Shells reaching the system](SHELL-SYSTEM-ACCESS.md)
+- The component library's `useApps` is now `useAppNames`, from `@domicile-desktop/sdk-component-library/useAppNames`.
 - In the component library, `RowMotion` takes `rise`, `onArrived`, `onSlid` and `onClosed` in place of `onLeft`, its `leaving` is a `Leaving` object, and `app-host-frames` is gone.
 - `@domicile-desktop/sdk-component-library`'s `followReducedMotion` is gone: use `followPortalAppearance`. [Build an app](BUILD-AN-APP.md)
 - `@domicile-desktop/manganese-host` is gone: `useRequests`, `useShellOptions` and `domicile-elements` are in `@domicile-desktop/sdk-react`, as `/use-requests`, `/use-shell-options` and `/elements`. [`@domicile-desktop/sdk-react`](/platform/sdk/react/README.md)
@@ -195,7 +196,7 @@ Every pull request passes a security gate that refuses code using more than its 
 - `domicile.pointer.warp` requires an `onlyOver` list of boxes. [Writing a shell](WRITING-A-SHELL.md#focus-follows-the-mouse)
 - D-Bus names moved to `com.domicile_desktop.*`. [Casting to TVs](CASTING-TO-TVS.md)
 - `@domicile-desktop/system-audio`'s `Timing` requires `reopenMaxMs`.
-- `domicile devtools <window> <method>` is now `domicile agent-pipe --window <id> <method>`; `domicile devtools` opens the user's DevTools. [`domicile agent-pipe`](CLI.md#domicile-agent-pipe---agent-session---window-id---view-view-method-params)
+- `domicile devtools <window> <method>` is now `domicile call-devtools --window <id> <method>`; `domicile devtools` opens the user's DevTools. [`domicile call-devtools`](CLI.md#domicile-call-devtools---agent-session---window-id---view-view-method-params)
 - Package repositories and the Nix cache are signed with a new key: get it before you update. [How](use/RELEASE-NOTES.md#before-you-update)
 - `@domicile-desktop/sdk-react`'s `watchPresence` is gone: use `followDevices`, which rereads only when the kernel reports a change.
 - `FakeDomicileHost` (`@domicile-desktop/sdk/fake-host`) is gone: test with `FakeDesktop`, whose names and values are `domicile`'s own; `<FakeDomicile fake>` takes one too. `@domicile-desktop/system-backlight`'s `answerSystemCalls` is `answerBacklight`. [Tests](WRITING-A-SHELL.md#tests)

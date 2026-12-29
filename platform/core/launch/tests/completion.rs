@@ -352,7 +352,7 @@ fn window_acts_take_a_window_flag_and_devtools_also_the_shell() {
         )),
         ["click", "focus", "set-text"]
     );
-    for verb in ["agent-pipe", "devtools"] {
+    for verb in ["call-devtools", "devtools"] {
         assert_eq!(
             values(completed(&[verb, "--window"], "")),
             ["a1", "b2", "shell"]

@@ -9,6 +9,6 @@
 Settings and History follow the token overrides in the config's
 `shell_options.theme`, live. The compositor serves them to apps as
 `com.domicile_desktop.appearance`'s `theme-overrides` in its Settings portal.
-An app module applies them with `followPortalTheme` from
-`@domicile-desktop/sdk-component-library/portal-theme`, or reads them with
-`watchPortalTheme` from `@domicile-desktop/sdk/portal-theme`.
+An app module applies them with `followThemeOverrides` from
+`@domicile-desktop/sdk-component-library/theme-overrides`, or reads them with
+`watchThemeOverrides` from `@domicile-desktop/sdk/theme-overrides`.

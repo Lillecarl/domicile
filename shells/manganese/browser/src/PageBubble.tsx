@@ -28,7 +28,7 @@ type Props = {
  * `<webview>` and nothing else: never over the desktop or another window.
  * Leaves the keyboard in the page until one of its controls is pressed.
  */
-export const PagePopup = ({
+export const PageBubble = ({
   children,
   closesAfter,
   cue,

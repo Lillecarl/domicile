@@ -6436,7 +6436,7 @@
       ]
     },
     "ListedView": {
-      "description": "A view a [`ListedWindow`] holds: a page the app placed in the window's\npage, which `domicile agent-pipe --view` drives.",
+      "description": "A view a [`ListedWindow`] holds: a page the app placed in the window's\npage, which `domicile call-devtools --view` drives.",
       "type": "object",
       "properties": {
         "id": {
@@ -6482,7 +6482,7 @@
           ]
         },
         "engine_id": {
-          "description": "A browser window's id in the engine, which `domicile agent-pipe` sends\nto.",
+          "description": "A browser window's id in the engine, which `domicile call-devtools` sends\nto.",
           "type": [
             "string",
             "null"

@@ -6,7 +6,7 @@ import {
 } from "@domicile-desktop/system-apps/fake-desktop";
 import { act, renderHook, waitFor } from "@testing-library/react";
 
-import { useApps } from "./useApps";
+import { useAppNames } from "./useAppNames";
 
 // Created outside render, since a new system reads again.
 const system = {
@@ -17,9 +17,9 @@ const system = {
   session: new FakeDesktop().domicile.session,
 };
 
-describe("useApps", () => {
+describe("useAppNames", () => {
   it("names an application by its desktop entry, with its icon", async () => {
-    const { result } = renderHook(() => useApps(system, ["us.zoom.Zoom"]));
+    const { result } = renderHook(() => useAppNames(system, ["us.zoom.Zoom"]));
     // Its id, made readable, until the entry is read.
     expect(result.current("us.zoom.Zoom")).toStrictEqual({
       icon: undefined,
@@ -36,7 +36,7 @@ describe("useApps", () => {
 
   it("names an application with no entry by its id", async () => {
     const { result } = renderHook(() =>
-      useApps(system, ["us.zoom.Zoom", "org.example.Unknown"]),
+      useAppNames(system, ["us.zoom.Zoom", "org.example.Unknown"]),
     );
     await waitFor(() => {
       expect(result.current("us.zoom.Zoom").name).toBe("Zoom");
@@ -63,7 +63,7 @@ describe("useApps", () => {
       },
       session: fake.domicile.session,
     };
-    const { result } = renderHook(() => useApps(locking, ["us.zoom.Zoom"]));
+    const { result } = renderHook(() => useAppNames(locking, ["us.zoom.Zoom"]));
     expect(result.current("us.zoom.Zoom").icon).toBeUndefined();
 
     act(() => {
@@ -77,7 +77,7 @@ describe("useApps", () => {
   });
 
   it("names an application with no id", () => {
-    const { result } = renderHook(() => useApps(system, [""]));
+    const { result } = renderHook(() => useAppNames(system, [""]));
 
     expect(result.current("")).toStrictEqual({
       icon: undefined,

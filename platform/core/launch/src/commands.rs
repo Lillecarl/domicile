@@ -209,7 +209,7 @@ pub const COMMANDS: &[Command] = &[
         about: &[
             "Opens Chrome DevTools, console included, in a browser window of its own, \
              on the shell's page or a browser window's. Agents never reach it: they \
-             use `agent-pipe`.",
+             use `call-devtools`.",
         ],
         sections: &[Section {
             title: "Options",
@@ -1126,11 +1126,11 @@ pub const COMMANDS: &[Command] = &[
         see_also: &["accessibility"],
     },
     Command {
-        name: "agent-pipe",
+        name: "call-devtools",
         group: Group::Agents,
         takes: "<method> [params]",
         summary: "Drive a page as an agent does",
-        forms: &["agent-pipe [options] <method> [params]"],
+        forms: &["call-devtools [options] <method> [params]"],
         about: &[
             "Sends a DevTools Protocol method, with its params as a JSON object, to \
              a browser window's page, or `--window shell` for the shell's page, \
@@ -1156,7 +1156,7 @@ pub const COMMANDS: &[Command] = &[
                 ),
             ],
         }],
-        examples: &["domicile agent-pipe --window shell Accessibility.getFullAXTree"],
+        examples: &["domicile call-devtools --window shell Accessibility.getFullAXTree"],
         see_also: &["list-windows", "mcp", "devtools", "debug-pipe"],
     },
     Command {
@@ -1179,7 +1179,7 @@ pub const COMMANDS: &[Command] = &[
             entries: &[("--shell", "Drive the shell's own page too")],
         }],
         examples: &["domicile debug-pipe Playwright"],
-        see_also: &["agent", "agent-pipe", "stop-agent"],
+        see_also: &["agent", "call-devtools", "stop-agent"],
     },
     // Config and help
     Command {

@@ -43,8 +43,8 @@ import {
   DialogOrigin,
   PinnedDialog,
 } from "@domicile-desktop/sdk-component-library/ModalDialog";
-import type { NamingDesktop } from "@domicile-desktop/sdk-component-library/useApps";
-import { useApps } from "@domicile-desktop/sdk-component-library/useApps";
+import type { NamingDesktop } from "@domicile-desktop/sdk-component-library/useAppNames";
+import { useAppNames } from "@domicile-desktop/sdk-component-library/useAppNames";
 import { useLeavingRows } from "@domicile-desktop/sdk-component-library/useLeavingRows";
 import { usePortalRequests } from "@domicile-desktop/sdk-react/portals";
 import { useWatch } from "@domicile-desktop/sdk-react/use-watch";
@@ -194,7 +194,7 @@ export const PortalDialogs = memo(
     const requests = usePortalRequests(domicile);
     const folders = useMemo(() => desktopFolders(domicile.files), [domicile]);
     const [sessions, setSessions] = useState<readonly Capturing[]>([]);
-    const apps = useApps(domicile, [
+    const apps = useAppNames(domicile, [
       ...requests.flatMap(appIds),
       ...sessions.map((session) => session.appId),
       // App windows the pickers offer are named and drawn as their apps.

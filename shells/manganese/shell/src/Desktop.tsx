@@ -162,7 +162,7 @@ import { createHandle } from "@domicile-desktop/sdk-component-library/Popover";
 import { PopupScene } from "@domicile-desktop/sdk-component-library/PopupScene";
 import { useTheme } from "@domicile-desktop/sdk-component-library/ThemeProvider";
 import { createToastManager } from "@domicile-desktop/sdk-component-library/Toaster";
-import { useApps } from "@domicile-desktop/sdk-component-library/useApps";
+import { useAppNames } from "@domicile-desktop/sdk-component-library/useAppNames";
 import { usePictureUrl } from "@domicile-desktop/sdk-component-library/usePictureUrl";
 import { usePortalWallpaper } from "@domicile-desktop/sdk-component-library/usePortalWallpaper";
 import { useAppearance } from "@domicile-desktop/sdk-react/appearance";
@@ -445,7 +445,7 @@ export const Desktop = ({
   );
   const { asking } = mailLinks;
   const asker = asking?.appId;
-  const appOf = useApps(domicile, asker === undefined ? [] : [asker]);
+  const appOf = useAppNames(domicile, asker === undefined ? [] : [asker]);
   // Pressing an inbox's notification brings up its window too.
   const { invoke: invokeNotification, items: notificationItems } =
     notifications;
@@ -971,7 +971,7 @@ export const Desktop = ({
   const workspaceBoxes = useMemo(() => workspaceBoxesOf(screens), [screens]);
   // The windows the launcher offers to switch to.
   const { activeId, recent, windows: openWindows } = windows;
-  const nameOfApp = useApps(domicile, openWindows.map(applicationOf));
+  const nameOfApp = useAppNames(domicile, openWindows.map(applicationOf));
   const launcherWindows = useMemo(
     () =>
       launcherWindowsOf(

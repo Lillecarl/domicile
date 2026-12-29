@@ -1,6 +1,6 @@
 import type { Domicile } from "@domicile-desktop/sdk/desktop/desktop";
-import type { App } from "@domicile-desktop/sdk-component-library/useApps";
-import { useApps } from "@domicile-desktop/sdk-component-library/useApps";
+import type { App } from "@domicile-desktop/sdk-component-library/useAppNames";
+import { useAppNames } from "@domicile-desktop/sdk-component-library/useAppNames";
 import { useSharedWatch } from "@domicile-desktop/sdk-react/use-shared-watch";
 
 import { deskIdleHolds } from "./desk-idle-holds";
@@ -19,7 +19,7 @@ export const useNamedHolders = (domicile: Domicile): NamedHolders => {
   const ids = useSharedWatch(deskIdleHolds(domicile)) ?? [];
   return namedHolders(
     ids,
-    useApps(
+    useAppNames(
       domicile,
       ids.filter((id) => id !== BROWSER),
     ),

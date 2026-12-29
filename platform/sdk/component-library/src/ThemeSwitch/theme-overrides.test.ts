@@ -7,7 +7,7 @@ import { SystemErrorKind } from "@domicile-desktop/sdk/system";
 
 import { token } from "../../styled-system/tokens";
 import { applyThemeOverrides } from "./appearance";
-import { followPortalTheme } from "./portal-theme";
+import { followThemeOverrides } from "./theme-overrides";
 
 /** A portal that answers `ReadAll` with `answer` and refuses a watch. */
 const portal = (answer: Result<DbusBody, SystemError>) => ({
@@ -45,13 +45,13 @@ const errorLog = () => {
   return { errors, log };
 };
 
-describe("followPortalTheme", () => {
+describe("followThemeOverrides", () => {
   afterEach(() => {
     applyThemeOverrides({}, { token });
   });
 
   it("has applied the shell's overrides once it resolves, without those of tokens only the shell has", async () => {
-    await followPortalTheme(
+    await followThemeOverrides(
       portal(
         Ok({
           body: [
@@ -79,7 +79,7 @@ describe("followPortalTheme", () => {
   it("logs a read that fails, and still resolves, so the app opens in the stock look", async () => {
     const { errors, log } = errorLog();
 
-    await followPortalTheme(
+    await followThemeOverrides(
       portal(Err({ kind: SystemErrorKind.Dbus, message: "no portal" })),
       { log, token },
     );

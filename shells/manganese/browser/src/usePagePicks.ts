@@ -37,7 +37,7 @@ export type PagePicks = {
    * and how many it matches in all.
    */
   matches: { boxes: readonly DOMRectReadOnly[]; total: number };
-  /** What just happened, for {@link PagePicker} to say. */
+  /** What just happened, for {@link PageElementPicker} to say. */
   notice: PickNotice | undefined;
   pick: (element: DomicilePointedElement) => void;
   picks: readonly PagePick[];

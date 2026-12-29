@@ -110,7 +110,7 @@ export const main = async (root, domicile) => {
 - `prefers-color-scheme` and `prefers-reduced-motion` follow the desktop.
 - `watchPortalAppearance` from `@domicile-desktop/sdk/portal-appearance` gives
   you the desktop's accent color, contrast and reduced motion, live.
-- `watchPortalTheme` from `@domicile-desktop/sdk/portal-theme` gives you the
+- `watchThemeOverrides` from `@domicile-desktop/sdk/theme-overrides` gives you the
   colors, corners and spacing the user gave the shell in
   [the config's `theme` option](use/APPEARANCE.md#your-own-colors), live.
 - The component library does both for you:
@@ -128,7 +128,7 @@ desktop's look:
 import type { AppMain } from "@domicile-desktop/sdk/app";
 import { mediaThemeSource } from "@domicile-desktop/sdk-component-library/media-theme-source";
 import { followPortalAppearance } from "@domicile-desktop/sdk-component-library/portal-appearance";
-import { followPortalTheme } from "@domicile-desktop/sdk-component-library/portal-theme";
+import { followThemeOverrides } from "@domicile-desktop/sdk-component-library/theme-overrides";
 import { Provider } from "@domicile-desktop/sdk-component-library/Provider";
 import { mount } from "@domicile-desktop/sdk-react/mount";
 import { token } from "../styled-system/tokens";
@@ -145,7 +145,7 @@ export const main: AppMain = async (root, domicile) => {
   document.title = "Notes";
   await Promise.all([
     followPortalAppearance(domicile), // accent, contrast and motion
-    followPortalTheme(domicile, { token }), // the user's own colors
+    followThemeOverrides(domicile, { token }), // the user's own colors
   ]);
   mount(App)(root, domicile);
 };

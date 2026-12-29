@@ -5,7 +5,7 @@ Show a person an application's name, never its id: `Claude`, not
 
 - **Name it from its desktop entry**, through the one library for your side:
   - Rust: `domicile_xdg::app_names`'s `app`, which also gives the icon.
-  - Shell pages: the component library's `useApps`, built on
+  - Shell pages: the component library's `useAppNames`, built on
     `@domicile-desktop/system-apps/describe-apps`.
 - Both find an entry the same way: its desktop file id, else its
   `StartupWMClass`, `Name` or the id's last reverse-DNS part. With none, the

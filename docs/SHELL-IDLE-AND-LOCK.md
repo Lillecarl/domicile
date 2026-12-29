@@ -137,7 +137,7 @@ watch.match({
 ### What keeps the screens on
 
 `session.idleHolds()` streams the app ids of the applications holding the
-screens on, at once and on each change, to name with `useApps`. The shell's own
+screens on, at once and on each change, to name with `useAppNames`. The shell's own
 hold is `"domicile"`. Allowed while locked. See
 [IDLE.md](IDLE.md#what-holds-the-desktop-awake).
 

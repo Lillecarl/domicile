@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it, jest } from "bun:test";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 
-import { PagePopup } from "./PagePopup";
+import { PageBubble } from "./PageBubble";
 
 /** A popup shown for `cue`, recording the cues it asks to close. */
 const popup = (cue: number, closed: number[]) => (
-  <PagePopup
+  <PageBubble
     closesAfter={2000}
     cue={cue}
     label="Zoom"
@@ -15,7 +15,7 @@ const popup = (cue: number, closed: number[]) => (
     open
   >
     <span>Body</span>
-  </PagePopup>
+  </PageBubble>
 );
 
 const wait = (ms: number) => {
@@ -24,7 +24,7 @@ const wait = (ms: number) => {
   });
 };
 
-describe(PagePopup, () => {
+describe(PageBubble, () => {
   afterEach(() => {
     jest.useRealTimers();
   });

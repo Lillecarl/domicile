@@ -14,7 +14,7 @@ import type {
   PortalRequest,
 } from "@domicile-desktop/sdk/portal";
 import type { Folders } from "@domicile-desktop/sdk-component-library/folders";
-import type { App } from "@domicile-desktop/sdk-component-library/useApps";
+import type { App } from "@domicile-desktop/sdk-component-library/useAppNames";
 import type { ComponentType } from "react";
 import type { Presence } from "./presence";
 import type { ShownWindow } from "./shown-windows";

@@ -130,7 +130,8 @@ runs `domicile open --app <entry.js>`.
 - **A read-only address off the app's origin, none on it.** Only a program the
   user runs opens an app window, so its own pages need no address. A page
   elsewhere, such as a sign-in, shows its site and connection, as Chrome does
-  for an installed app.
+  for an installed app. An Electron app's window never does, as Electron's
+  has no address.
 - **The bar is per-window state in manganese, apart from the engine's flag.**
   `address-bar toggle|show|hide` shows an app window's bar, or hides a browser
   window's, on the same page; `isApp` decides History, profiles and discard. A

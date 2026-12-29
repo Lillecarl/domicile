@@ -45,6 +45,7 @@ import { useAppWindowState } from "@domicile-desktop/manganese-browser/useAppWin
 import {
   useBrowserProfile,
   useExtensionName,
+  useIsAppsOwnPage,
   usePinnedSite,
   useProfileExtensions,
 } from "@domicile-desktop/manganese-browser/useBrowserProfile";
@@ -421,6 +422,7 @@ export const BrowserWindow = ({
   const shown = useShownPage(view);
   const address = addressOf(shown.url);
   const pageProfile = useBrowserProfile(domicile, window);
+  const isAppsOwnPage = useIsAppsOwnPage(domicile, window);
   usePageIcon(view, window, onIcon);
   usePageDescription(view, window, onDescription);
   const { canGoBack, canGoForward } = useHistoryAvailability(view);
@@ -869,13 +871,23 @@ export const BrowserWindow = ({
           menuBar === undefined || !menuBar.visible
             ? undefined
             : openedByMnemonic(menuBar.entries, event);
+        // A reload or another page loses what is unsaved in an Electron app, so
+        // only the app's menu does it.
         const command =
           event.target === view ? browserCommandFor(event) : undefined;
+        const isAppsKey =
+          isAppsOwnPage &&
+          command !== undefined &&
+          NOT_ON_APPS_PAGES.has(command);
         if (accelerated !== undefined) {
           chooseMenuEntry(accelerated.id);
         } else if (mnemonic !== undefined) {
           setOpenMenu(mnemonic.id);
-        } else if (command !== undefined && runsOnPress(event, command)) {
+        } else if (
+          command !== undefined &&
+          !isAppsKey &&
+          runsOnPress(event, command)
+        ) {
           run(command);
         }
       };
@@ -909,7 +921,7 @@ export const BrowserWindow = ({
         view.removeEventListener(WEBVIEW_ZOOM_OUT_REQUEST_EVENT, zoomOut);
       };
     }
-  }, [chooseMenuEntry, menuBar, page, run, view, zoomBy]);
+  }, [chooseMenuEntry, isAppsOwnPage, menuBar, page, run, view, zoomBy]);
 
   // Gives the keyboard to the focused window's page.
   //
@@ -1246,7 +1258,9 @@ export const BrowserWindow = ({
             open={openMenu}
           />
         )}
+        {/* An Electron app's window draws no address, as Electron's has none. */}
         {barHiddenAt !== undefined &&
+          !isAppsOwnPage &&
           !pageFullscreen &&
           shown.url !== "" &&
           leftOrigin(barHiddenAt, address) && (
@@ -1925,6 +1939,13 @@ const viewStyles = css({
 // A window that wants the user's attention, as sway draws an urgent window's
 // border. An attribute selector, so it outranks the edge's own color.
 const urgentStyles = css({ "&[data-urgent]": { borderColor: "warning" } });
+
+// The browser commands whose keys do nothing on an app's own page.
+const NOT_ON_APPS_PAGES: ReadonlySet<BrowserCommand> = new Set([
+  BrowserCommand.Back,
+  BrowserCommand.Forward,
+  BrowserCommand.Reload,
+]);
 
 // The title bar draws the top edge.
 const noTopEdgeStyles = css({ borderBlockStartWidth: 0 });

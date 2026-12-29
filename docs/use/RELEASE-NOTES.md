@@ -215,6 +215,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - Print in an app's menu opens the desktop's print dialog. It closed the app before, and what you hadn't saved was gone.
 - Vencord and Vesktop no longer hit an error when a page opens a frame inside it.
 - An app's second shortcut for a menu item, such as Ctrl+= to zoom in, works, and so do Ctrl++ and Ctrl+? on a US keyboard.
+- Ctrl+R and Alt+Left no longer reload an app or take it back a page, which lost what you hadn't saved. They do what the app's own menu says.
 - Quitting an app, or logging out, closes its windows first, so it saves your work or asks about it.
 - Editors that ask before they close, such as draw.io, get their answer, so closing one no longer loses your work.
 - Electron apps that request a page with `agent: false`, as some do to see whether their own server has started, no longer fail.
@@ -233,6 +234,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - An Electron app whose icon can't be read, such as Antares, opens without it, as on other desktops.
 - VS Code and VSCodium show their Markdown preview and their extensions' panels. Restart the desktop once after you first open VS Code.
 - Apps that show a site from the web and talk to a server on your computer, such as Stremio Enhanced, reach it.
+- An app's window no longer grows a strip with a web address under its menu bar when the app goes to its own website.
 - An app's background workers run in more apps, such as those that ship packed in one file.
 - An app hears why one of its pages stopped, such as running out of memory, and `domicile logs` says so too.
 - Bruno creates and saves requests, and other apps that hand what a window sends to a background worker no longer fail.

@@ -4345,6 +4345,32 @@ describe("an Electron app's menu bar", () => {
     expect(clicks()).toEqual([["browser.clickMenu", "1", 1]]);
   });
 
+  it("keeps the app's page where it is on the browser's keys, which would lose what is unsaved", () => {
+    const { host, rendered } = appWindow();
+    act(() => {
+      host.changeBrowser("1", { isApp: true, profile: undefined });
+    });
+    const page = view(rendered.container);
+    const calls: string[] = [];
+    page.reload = () => {
+      calls.push("reload");
+    };
+    page.goBack = () => {
+      calls.push("back");
+    };
+    page.goForward = () => {
+      calls.push("forward");
+    };
+
+    guestPresses(page, { ctrlKey: true, key: "r" });
+    guestPresses(page, { ctrlKey: true, key: "R", shiftKey: true });
+    guestPresses(page, { ctrlKey: true, key: "F5" });
+    guestPresses(page, { altKey: true, key: "ArrowLeft" });
+    guestPresses(page, { altKey: true, key: "ArrowRight" });
+
+    expect(calls).toStrictEqual([]);
+  });
+
   it("runs an accelerator pressed in one of the app's views", () => {
     const { clicks, host, rendered } = appWindow();
     act(() => {
@@ -5154,6 +5180,83 @@ describe("an Electron app's window looks and input", () => {
       return box;
     }
   };
+
+  it("draws no address when its page goes elsewhere, as Electron draws none", () => {
+    const host = new FakeDesktop();
+    host.openBrowser("file:///opt/notes/index.html", { isApp: true });
+    const { container } = render(
+      <BrowserWindow
+        barHiddenAt="file:///opt/notes/index.html"
+        behindPanel={false}
+        clickThrough={false}
+        covered={false}
+        depth={0}
+        domicile={host.domicile}
+        dragging={false}
+        focused={false}
+        frame={FRAME}
+        fullscreen={false}
+        motion="resting"
+        onDescription={noDescription}
+        onFocusRequest={() => undefined}
+        onIcon={noIcon}
+        onMotionEnded={nothingEnded}
+        onPageFullscreen={noFullscreen}
+        onReach={() => undefined}
+        onSearchPages={() => undefined}
+        rect={ON_SCREEN}
+        resizing={false}
+        window="1"
+      />,
+    );
+
+    shows(view(container), "https://notes.example/", "secure");
+
+    expect(
+      screen.queryByRole("status", { name: "Address" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("still draws none as it closes, after the browser lets it go", () => {
+    const host = new FakeDesktop();
+    host.openBrowser("file:///opt/notes/index.html", { isApp: true });
+    const { container } = render(
+      <BrowserWindow
+        barHiddenAt="file:///opt/notes/index.html"
+        behindPanel={false}
+        clickThrough={false}
+        covered={false}
+        depth={0}
+        domicile={host.domicile}
+        dragging={false}
+        focused={false}
+        frame={FRAME}
+        fullscreen={false}
+        motion="resting"
+        onDescription={noDescription}
+        onFocusRequest={() => undefined}
+        onIcon={noIcon}
+        onMotionEnded={nothingEnded}
+        onPageFullscreen={noFullscreen}
+        onReach={() => undefined}
+        onSearchPages={() => undefined}
+        rect={ON_SCREEN}
+        resizing={false}
+        window="1"
+      />,
+    );
+
+    shows(view(container), "https://notes.example/", "secure");
+
+    act(() => {
+      host.domicile.browser.close("1");
+    });
+
+    expect(host.domicile.browser.windows).toEqual([]);
+    expect(
+      screen.queryByRole("status", { name: "Address" }),
+    ).not.toBeInTheDocument();
+  });
 
   it("draws as it always does while its app asks nothing of it", () => {
     const { container } = appWindow();

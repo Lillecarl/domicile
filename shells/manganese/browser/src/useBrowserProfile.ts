@@ -76,6 +76,30 @@ export const useBrowserProfile = (
 };
 
 /**
+ * Whether browser window `engineId`'s page is an app's own, such as an
+ * Electron app's, and in no browser profile. A site's app window is in one.
+ * A window the engine has closed keeps its answer while the shell draws it
+ * going away.
+ */
+export const useIsAppsOwnPage = (
+  domicile: Pick<Domicile, "browser">,
+  engineId: string,
+): boolean => {
+  const subscribe = useBrowserChanges(domicile);
+  const listed = useSyncExternalStore(subscribe, () => {
+    const found = domicile.browser.windows?.find(({ id }) => id === engineId);
+    return found === undefined
+      ? undefined
+      : found.isApp && found.profile === undefined;
+  });
+  const [last, setLast] = useState(false);
+  if (listed !== undefined && listed !== last) {
+    setLast(listed);
+  }
+  return listed ?? last;
+};
+
+/**
  * The color of the browser profile browser window `engineId`'s page is in,
  * when that is not the default profile; `undefined` for the default one, a
  * page in none, or no browser window. A tab marks its icon with it.

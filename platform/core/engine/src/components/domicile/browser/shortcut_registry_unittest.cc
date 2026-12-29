@@ -169,6 +169,88 @@ TEST(ShortcutRegistryTest, AKeyTheLayoutMakesAModifierComingUpIsTold) {
   EXPECT_EQ(channel.releases(), (std::vector{caps_up}));
 }
 
+// A chord held down, such as one that records while it is held, repeats its
+// key. The page would type each repeat, and the shell hears one press.
+TEST(ShortcutRegistryTest, AHeldChordsRepeatsAreTheDesktops) {
+  ShortcutRegistry registry;
+  RecordingChannel channel(registry);
+  registry.Grab(channel.id(), AltTab());
+
+  registry.Press(AltTab(), kLeft);
+
+  EXPECT_TRUE(registry.Repeat(AltTab()));
+  EXPECT_TRUE(registry.Repeat(AltTab()));
+  EXPECT_EQ(1u, channel.presses().size());
+}
+
+// The modifier can come up first, and the key goes on repeating without it.
+TEST(ShortcutRegistryTest, AChordsKeyIsTheDesktopsUntilItComesUp) {
+  ShortcutRegistry registry;
+  RecordingChannel channel(registry);
+  registry.Grab(channel.id(), AltTab());
+  const Chord tab{kTab, /*alt=*/false, /*ctrl=*/false, /*shift=*/false,
+                  /*meta=*/false};
+  registry.Press(AltTab(), kLeft);
+  registry.Release(Chord{kLeftAlt, /*alt=*/false, /*ctrl=*/false,
+                         /*shift=*/false, /*meta=*/false},
+                   /*modifier=*/true, kLeft);
+
+  EXPECT_TRUE(registry.Repeat(tab));
+
+  registry.Release(tab, /*modifier=*/false, kLeft);
+  EXPECT_FALSE(registry.Press(tab, kLeft));
+  EXPECT_FALSE(registry.Repeat(tab));
+}
+
+// A chord pressed in the shell's page can move the keyboard to a `<webview>`,
+// which hears only the repeats.
+TEST(ShortcutRegistryTest, AChordPressedElsewhereRepeatsForTheDesktop) {
+  ShortcutRegistry registry;
+  RecordingChannel channel(registry);
+  registry.Grab(channel.id(), AltTab());
+
+  EXPECT_TRUE(registry.Repeat(AltTab()));
+  EXPECT_TRUE(channel.presses().empty());
+}
+
+// Escape cancels a dictation, and the shell lets go of it while it is down.
+TEST(ShortcutRegistryTest, AChordLetGoOfWhileHeldStillKeepsItsRepeats) {
+  ShortcutRegistry registry;
+  RecordingChannel channel(registry);
+  registry.Grab(channel.id(), AltTab());
+  registry.Press(AltTab(), kLeft);
+
+  registry.Ungrab(channel.id(), AltTab());
+
+  EXPECT_TRUE(registry.Repeat(AltTab()));
+}
+
+// Its release can go to the shell's page, which the registry doesn't hear.
+TEST(ShortcutRegistryTest, ANewPressForgetsAChordWhoseReleaseWentElsewhere) {
+  ShortcutRegistry registry;
+  RecordingChannel channel(registry);
+  registry.Grab(channel.id(), AltTab());
+  registry.Press(AltTab(), kLeft);
+  const Chord tab{kTab, /*alt=*/false, /*ctrl=*/false, /*shift=*/false,
+                  /*meta=*/false};
+
+  EXPECT_FALSE(registry.Press(tab, kLeft));
+
+  EXPECT_FALSE(registry.Repeat(tab));
+}
+
+// A letter held in a page still types.
+TEST(ShortcutRegistryTest, AnyOtherKeysRepeatsAreThePages) {
+  ShortcutRegistry registry;
+  RecordingChannel channel(registry);
+  registry.Grab(channel.id(), AltTab());
+  const Chord a{kA, /*alt=*/false, /*ctrl=*/false, /*shift=*/false,
+                /*meta=*/false};
+  registry.Press(a, kLeft);
+
+  EXPECT_FALSE(registry.Repeat(a));
+}
+
 // A shell lets go of a chord it no longer binds, and the key reaches the site
 // again.
 TEST(ShortcutRegistryTest, AnUngrabbedChordIsTheSitesAgain) {

@@ -241,6 +241,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - The profile menu stays open when you pin a site.
 - Alt+Left and Ctrl+R leave a page alone while its file picker or dialog is open, so a filled-in form isn't lost.
 - After you enter an address, Space and the arrow keys scroll the page.
+- Holding down one of the desktop's shortcuts no longer types its letter into the page or Electron app over and over.
 - A page's alert, sign-in or failed load no longer takes the keyboard out of the launcher or the address you're typing.
 - A site's question about your camera, location or notifications stays until you answer it, and no longer takes the keyboard while you type.
 - A page's question, such as whether it may open an app or edit a file, starts with no button selected, so a key you were typing doesn't answer it. Press Tab to reach the buttons, or Escape to say no.

@@ -64,6 +64,8 @@ verdict() { # $1 NEGATIVE, then NAME=value overrides
     DELIVERED=2
     SAW_ALT_UP=1
     SAW_PLAIN_UP=0
+    HELD=1
+    SAW_HELD=0
     NEGATIVE="$1"
     shift
     for override in "$@"; do
@@ -102,6 +104,8 @@ reason() { # $1 NEGATIVE, then NAME=value overrides
     DELIVERED=2
     SAW_ALT_UP=1
     SAW_PLAIN_UP=0
+    HELD=1
+    SAW_HELD=0
     NEGATIVE="$1"
     shift
     for override in "$@"; do
@@ -216,6 +220,18 @@ expect "the claimed chord delivered names the chord" "yes" \
   "$(blames "claimed chord" 0 DELIVERED=3)"
 expect "no key delivered is not the control's business" "pass" \
   "$(verdict 1 SAW_SHORTCUT=0 DELIVERED=0)"
+
+echo
+echo "a chord held down, whose repeats the page must not type"
+expect "a repeat reaching the page is a failure" "fail" "$(verdict 0 SAW_HELD=1)"
+expect "a repeat reaching the page blames the registry" "yes" \
+  "$(blames "ShortcutRegistry::Repeat" 0 SAW_HELD=1)"
+expect "a chord that could not be held is a failure" "fail" "$(verdict 0 HELD=0)"
+expect "a chord that could not be held blames the harness" "yes" \
+  "$(blames "harness" 0 HELD=0)"
+# An <iframe> has no delegate to take them.
+expect "a repeat is not the control's business" "pass" \
+  "$(verdict 1 SAW_SHORTCUT=0 SAW_HELD=1)"
 
 echo
 echo "the zoom the first handed-back chord asks for"

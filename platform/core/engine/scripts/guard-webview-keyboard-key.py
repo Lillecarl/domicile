@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Press, or with --up release, one key at the engine over the DevTools
-protocol.
+"""Press one key at the engine over the DevTools protocol. --up releases it, and
+--repeat presses it as a held key repeats.
 
 Used by guard-webview-keyboard.sh and guard-webview-escape.sh, which run
 headless with no keyboard. See guard_webview_devtools.py for why this takes the
@@ -47,6 +47,7 @@ def press(connection, identifier, arguments):
             # Callers pass evdev, the numbering desktop claims use.
             "nativeVirtualKeyCode": arguments.evdev + 8,
             "modifiers": modifiers,
+            "autoRepeat": arguments.repeat,
         },
     )
 
@@ -66,7 +67,11 @@ def main():
     parser.add_argument("--ctrl", action="store_true")
     parser.add_argument("--shift", action="store_true")
     parser.add_argument("--meta", action="store_true")
-    parser.add_argument("--up", action="store_true", help="release the key")
+    kind = parser.add_mutually_exclusive_group()
+    kind.add_argument("--up", action="store_true", help="release the key")
+    kind.add_argument(
+        "--repeat", action="store_true", help="press it as a held key repeats"
+    )
     arguments = parser.parse_args()
 
     connection = connect(shell_target(arguments.port))

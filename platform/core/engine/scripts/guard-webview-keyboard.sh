@@ -32,6 +32,9 @@
 #                                        Alt+Tab
 #   a lone Alt let go came back         as `domicile-guest-keyup`, which shows
 #     and a plain key's release did not an Electron app's menu bar
+#   a held chord types nothing          its key's repeats, with Alt down and
+#                                        after Alt comes up first, never reach
+#                                        the page
 #   the requested zoom arrives          the shell answers Ctrl+R with
 #                                        setZoom(1.5); the element reports it
 #                                        and the page's width changes
@@ -300,6 +303,25 @@ python3 "$SCRIPTS/guard-webview-keyboard-key.py" \
   >>"$KEY_LOG" 2>&1 ||
   echo "the plain key's release could not be driven; see $KEY_LOG" >&2
 
+# 9. The chord held, as one that records while it is down is: its press, a
+#    repeat, a repeat after Alt came up first, and its release. Last, so the
+#    readings above don't count its keys.
+hold_the_chord() { # $1 what, then the keystroke's own arguments
+  local what="$1"
+  shift
+  python3 "$SCRIPTS/guard-webview-keyboard-key.py" \
+    --port "$DEBUG_PORT" --code "$CHORD_CODE" --key "$CHORD_KEY" \
+    --evdev "$CHORD_EVDEV" --windows-key-code "$CHORD_VKEY" "$@" \
+    >>"$KEY_LOG" 2>&1 && return
+  echo "the held chord's $what could not be driven; see $KEY_LOG" >&2
+  HELD=0
+}
+HELD=1
+hold_the_chord "press" --alt
+hold_the_chord "repeat" --alt --repeat
+hold_the_chord "repeat without Alt" --repeat
+hold_the_chord "release" --up
+
 sleep 3
 
 saw() { # $1 pattern
@@ -326,6 +348,8 @@ SAW_ZOOM_DRAWN=$(saw "GUARD guest-resized")
 # The plain key and Ctrl+R; a third is the claimed chord.
 DELIVERED=$(grep -cF "GUARD key-delivered" "$BEFORE_ALT")
 SAW_ALT_UP=$(grep -qF "GUARD guest-keyup key=$ALT_KEY code=$ALT_CODE" "$ENGINE_LOG" && echo 1 || echo 0)
+# The page hearing the chord's key at all, or handing it back unhandled.
+SAW_HELD=$(grep -qE "GUARD guest-(keydown code|chord key)=$CHORD_CODE" "$ENGINE_LOG" && echo 1 || echo 0)
 SAW_PLAIN_UP=$(grep -qF "GUARD guest-keyup key=$PLAIN_KEY" "$ENGINE_LOG" && echo 1 || echo 0)
 
 echo
@@ -336,6 +360,7 @@ echo "the page in the window saw: after=$SAW_GUEST_KEY"
 echo "handed back: chord=$SAW_GUEST_CHORD plain=$SAW_PLAIN_CHORD; zoom=$SAW_ZOOM drawn=$SAW_ZOOM_DRAWN"
 echo "delivered: $DELIVERED of 2"
 echo "let go: alt=$SAW_ALT_UP plain=$SAW_PLAIN_UP"
+echo "held chord: driven=$HELD reached the page=$SAW_HELD"
 echo
 
 # The verdict. `platform/core/engine/tests/test-webview-keyboard-guard.sh` runs this block
@@ -415,6 +440,13 @@ plain key and Ctrl+R owed 2. Fewer: WebViewGuest::PreHandleKeyboardEvent did \
 not send KeyDelivered for an unclaimed key, or the element did not dispatch \
 it, so typing in a browser window does not end a selection around it. More: \
 the claimed chord was counted as typing in the page"
+elif [ "$HELD" != "1" ]; then
+  FAILURE="the chord could not be held, so whether its repeats reach the page \
+was not measured. This is the harness: the keystroke log says why"
+elif [ "$SAW_HELD" = "1" ]; then
+  FAILURE="a held chord's key reached the page, so a shortcut held down types \
+its letter into the window over and over. WebViewGuest::PreHandleKeyboardEvent \
+took the press and not its repeats: see ShortcutRegistry::Repeat"
 elif [ "$SAW_ZOOM" != "1" ]; then
   FAILURE="the shell asked for 150% and the element never reported it. \
 Either SetZoom never reached the browser, or HostZoomMap set it and ReportZoom \

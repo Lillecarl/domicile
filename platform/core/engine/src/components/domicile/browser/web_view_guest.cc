@@ -2181,7 +2181,6 @@ content::KeyboardEventProcessingResult WebViewGuest::PreHandleKeyboardEvent(
     return rest;
   }
 
-  // Chords match on the first press only: no auto-repeats.
   const bool pressed =
       event.GetType() == blink::WebInputEvent::Type::kRawKeyDown ||
       event.GetType() == blink::WebInputEvent::Type::kKeyDown;
@@ -2191,8 +2190,13 @@ content::KeyboardEventProcessingResult WebViewGuest::PreHandleKeyboardEvent(
       (held.alt || held.ctrl || held.meta)) {
     run_extension_command = ExtensionKeys().Run(*guest_contents_, event);
   }
-  if (!pressed || (modifiers & blink::WebInputEvent::kIsAutoRepeat) != 0) {
-    return run_extension_command
+  if (!pressed) {
+    return rest;
+  }
+  // A chord fires on its first press only. Its repeats are still the
+  // desktop's: the page would type them.
+  if ((modifiers & blink::WebInputEvent::kIsAutoRepeat) != 0) {
+    return ShortcutRegistry::Get().Repeat(chord) || run_extension_command
                ? content::KeyboardEventProcessingResult::HANDLED
                : rest;
   }

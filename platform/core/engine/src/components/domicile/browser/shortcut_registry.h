@@ -7,6 +7,7 @@
 #include <stdint.h>
 
 #include <optional>
+#include <set>
 #include <vector>
 
 #include "base/functional/callback.h"
@@ -117,6 +118,11 @@ class ShortcutRegistry {
   // swallow the key.
   bool Press(const Chord& chord, const Page& page);
 
+  // Whether a held key's repeat is the desktop's, which the caller must then
+  // swallow: `chord` is claimed, or the key's press was. The second holds after
+  // the chord's modifier comes up first, which would leave the key to type.
+  bool Repeat(const Chord& chord);
+
   // Handles a key release in a `<webview>` of `page`: `chord` is the key that
   // came up and the modifiers still held, and `modifier` whether the layout
   // makes that key a modifier. Tells that page's channels when the key is a
@@ -157,6 +163,9 @@ class ShortcutRegistry {
   base::Lock lock_;
   std::vector<Claim> grabbed_ GUARDED_BY(lock_);
   std::vector<Channel> channels_ GUARDED_BY(lock_);
+  // The keys down whose press was a claimed chord's. One let go where no
+  // `<webview>` hears it stays until its next press.
+  std::set<uint32_t> taken_ GUARDED_BY(lock_);
   std::optional<Modifiers> reported_ GUARDED_BY(lock_);
   ChannelId next_id_ GUARDED_BY(lock_) = 1;
 };

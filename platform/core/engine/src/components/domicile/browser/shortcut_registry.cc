@@ -89,8 +89,10 @@ bool ShortcutRegistry::Press(const Chord& chord, const Page& page) {
   {
     base::AutoLock held(lock_);
     if (!IsGrabbed(chord)) {
+      taken_.erase(chord.keycode);
       return false;
     }
+    taken_.insert(chord.keycode);
     for (const Channel& channel : channels_) {
       if (channel.page == page) {
         tell.push_back(channel.on_shortcut);
@@ -109,12 +111,22 @@ bool ShortcutRegistry::Press(const Chord& chord, const Page& page) {
   return true;
 }
 
+bool ShortcutRegistry::Repeat(const Chord& chord) {
+  base::AutoLock held(lock_);
+  // Pressed in the shell's page, which moved the keyboard to a `<webview>`.
+  if (IsGrabbed(chord)) {
+    taken_.insert(chord.keycode);
+  }
+  return taken_.contains(chord.keycode);
+}
+
 void ShortcutRegistry::Release(const Chord& chord,
                                bool modifier,
                                const Page& page) {
   std::vector<ShortcutCallback> tell;
   {
     base::AutoLock held(lock_);
+    taken_.erase(chord.keycode);
     if (!IsGrabbedKey(chord.keycode) && !modifier) {
       return;
     }

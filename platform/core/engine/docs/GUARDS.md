@@ -177,7 +177,7 @@ Headless.
 | `guard-webview-history-menu.sh` | `history()` lists the pages behind and ahead with their titles; `goToHistoryEntry()` goes to one, and does nothing for a missing id; `goToHistoryEntryInNewWindow()` opens one in a new window and the view stays put |
 | `guard-webview-untrusted-cert.sh` | an https page with a self-signed certificate reads `security` `dangerous`; the same certificate trusted reads `secure` |
 | `guard-webview-find.sh` | find in page, including a cross-site frame; find next starts from the active match (patch 0073) |
-| `guard-webview-keyboard.sh` | a desktop shortcut pressed in a guest is caught; an unclaimed Ctrl+R goes to the shell as `domicile-guest-keydown`; a lone Alt let go goes as `domicile-guest-keyup`, and a plain key's release does not |
+| `guard-webview-keyboard.sh` | a desktop shortcut pressed in a guest is caught, and held down it types nothing into the page; an unclaimed Ctrl+R goes to the shell as `domicile-guest-keydown`; a lone Alt let go goes as `domicile-guest-keyup`, and a plain key's release does not |
 | `guard-webview-escape.sh` | Escape with an unfocused browser window does not crash the browser (patch 0037) |
 | `guard-webview-browser-page.sh` | `chrome://history` in a browser window is refused by `BrowserPageThrottle` (patch 0083) |
 | `guard-agent-input-keeps-focus.sh` | an agent's press, text and key sent to a browser window with `devtools <window>` reach that window's page, and the user's focused field in the shell keeps the focus and gets nothing. Control: the same press sent to window `shell`, a person's path, moves the focus to the window |

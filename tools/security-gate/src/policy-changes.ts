@@ -1,7 +1,7 @@
 /**
  * A package policy change as `approve` shows it: one sentence for each entry
- * added, removed or changed, with its why and what to check, instead of the
- * JSON diff. Every key of a policy has a describer here, or says it isn't a
+ * added, removed or changed, with its why and the code that uses it, instead
+ * of the JSON diff. Every key of a policy has a describer here, or says it isn't a
  * security matter, so a new kind of policy entry can't be added without
  * saying how an approver reads it.
  */
@@ -38,10 +38,12 @@ export type PolicyChange = {
   readonly why?: string;
   /** Why it needed it, before. */
   readonly was?: string;
-  /** What an approver checks before signing. */
-  readonly check?: string;
-  /** Lines the change adds that use it: `path:line  text`. */
-  readonly where?: readonly string[];
+  /** What the package may do, without which files or why; none when removed. */
+  readonly may?: string;
+  /** Each place the package's code uses it. */
+  readonly where?: readonly Place[];
+  /** Only its why changed: what the package may do is the same. */
+  readonly rewords?: true;
   /**
    * Only fewer files, or fewer uses in them: like a removal, it grants
    * nothing new, so it needs no approval.
@@ -52,8 +54,13 @@ export type PolicyChange = {
    * with its count before and after (none when it wasn't, or isn't, listed).
    */
   readonly files?: readonly FileCountChange[];
-  /** How many of its files kept their count, which `files` leaves out. */
-  readonly unchangedFiles?: number;
+};
+
+/** A line of code that uses an entry. */
+export type Place = {
+  readonly path: string;
+  readonly line?: number;
+  readonly text: string;
 };
 
 /** One file of an entry's files whose count changed. */
@@ -93,30 +100,22 @@ const KIND_TITLES: Readonly<Record<string, string>> = {
   opened: "May open as a page",
 };
 
-const KIND_CHECKS: Readonly<Record<string, string>> = {
-  "": "The tree test refuses an endpoint without a kind: pick one.",
-  "build-only": "Is it reached only while building, never by a desktop?",
-  fetched:
-    "Is it the desktop's own request, to a host you trust, and is the address fixed, with nothing a user or page controls in it?",
-  "not-fetched": "Is it only text, never requested?",
-  opened: "Is it only ever handed to Domicile's open path?",
-};
-
-/** Where `added` lines of the package use something, as `path:line  text`. */
+/** Where `added` lines of the package use something. */
 const whereIn = (
   { added, root }: Context,
   uses: (line: AddedLine) => boolean,
-): string[] => {
+): Place[] => {
   const roots = root === "." ? [] : [root];
   return added
     .filter(
       (line) =>
         (root === "." || packageOf(line.path, roots) === root) && uses(line),
     )
-    .map(
-      ({ line, number, path }) =>
-        `${path}${number === undefined ? "" : `:${number}`}  ${line.trim()}`,
-    );
+    .map(({ line, number, path }) => ({
+      ...(number === undefined ? {} : { line: number }),
+      path,
+      text: line.trim(),
+    }));
 };
 
 /** Each key added, removed or changed between two records. */
@@ -140,15 +139,20 @@ const keyed = <T>(
           ];
     });
 
-/** Where the package's code uses what `wanted` picks, as `path:line  text`. */
+/** Each line of the package's code that uses what `wanted` picks. */
 const using = (
   { uses }: Context,
   wanted: (use: PlacedUse) => boolean,
-): string[] =>
-  uses
-    .filter(wanted)
-    .map((use) => `${use.path}:${use.line}  ${use.text}`)
-    .filter((line, index, lines) => lines.indexOf(line) === index);
+): Place[] => [
+  ...new Map(
+    uses
+      .filter(wanted)
+      .map(({ line, path, text }) => [
+        JSON.stringify([path, line]),
+        { line, path, text },
+      ]),
+  ).values(),
+];
 
 /** How a list's entries read: named, and named at run time. */
 const LIST_TITLES: Readonly<
@@ -157,13 +161,10 @@ const LIST_TITLES: Readonly<
     {
       readonly may: (entry: string) => string;
       readonly not: (entry: string) => string;
-      readonly check: string;
     }
   >
 > = {
   env: {
-    check:
-      "Is the why true, and does the package need this variable? A secret in it must go nowhere it doesn't have to.",
     may: (entry) =>
       entry === COMPUTED
         ? "May read environment variables it names at run time"
@@ -174,50 +175,34 @@ const LIST_TITLES: Readonly<
         : `No longer reads the environment variable ${entry}`,
   },
   eval: {
-    check:
-      "Find what string it runs and where it comes from. It must never come from the network, a page, a file or user input.",
     may: () => "May run code from a string",
     not: () => "No longer runs this code from a string",
   },
   exposesHost: {
-    check:
-      "Whatever code it runs gets the whole process through this. Is that code the package's job to run, as an app is the Electron host's, or are they checked views, as the sandbox's compartments get? Only the Electron host's host-hand-offs.ts and the sandbox's host-globals.ts may: the gate refuses it in any other file. Until refuse mode, the sandbox gives this file all the authority `eval` gives: the whole process.",
     may: () => "May give process, fs or Module to code it runs",
     not: () => "No longer gives this to code it runs",
   },
   globals: {
-    check:
-      "Which globals can the computed name be? None of them may reach the network, programs or the environment.",
     may: () => "May reach a global by a computed name",
     not: () => "No longer reaches this global by a computed name",
   },
   loadsCode: {
-    check:
-      "Find what code it loads and where that comes from. It must never come from the network, a page, a file anyone else can write or user input. Until refuse mode, the sandbox gives this file all the authority `eval` gives: the whole process.",
     may: () => "May load code from a place the gate can't follow",
     not: () => "No longer loads this code",
   },
   native: {
-    check:
-      "Native code and the raw process can do anything, beyond every other check. Is there no way to do this without it? Until refuse mode, the sandbox gives this file all the authority `eval` gives: the whole process.",
     may: () => "May use native code or the raw process",
     not: () => "No longer uses this native code or raw process",
   },
   patchesShared: {
-    check:
-      "What does it change, and could another file's code now run differently? It must change nothing a check depends on. Until refuse mode, the sandbox gives this file all the authority `eval` gives: the whole process.",
     may: () => "May change what every file shares",
     not: () => "No longer changes this",
   },
   programs: {
-    check:
-      "Is the why true, and does the package need to start it? Check what it is given: nothing a page or the network controls may reach its arguments unchecked.",
     may: (entry) => `May ${started(entry, "start", "call")}`,
     not: (entry) => `No longer ${started(entry, "starts", "calls")}`,
   },
   reflection: {
-    check:
-      "What does it read, and what does it do with it? A prototype or constructor must reach no code runner, and a stack frame no loader. Until refuse mode, the sandbox gives this file all the authority `eval` gives: the whole process.",
     may: () => "May read a prototype, constructor or stack frame",
     not: () => "No longer reads this",
   },
@@ -236,10 +221,6 @@ const started = (entry: string, starts: string, calls: string): string => {
   }
 };
 
-/** The extra check for a name built at run time: it could be anything. */
-const COMPUTED_CHECK =
-  " It names what it uses at run time, so read each use: what can the name be, and who picks it?";
-
 /** Whether `use` is a use of `entry` in `key`. */
 const isUseOf = (key: List, entry: string) => (use: PlacedUse) =>
   use.key === key && use.entry === entry;
@@ -248,7 +229,6 @@ const isUseOf = (key: List, entry: string) => (use: PlacedUse) =>
 type EntryTitles = {
   readonly may: string;
   readonly not: string;
-  readonly check: string;
 };
 
 /**
@@ -269,8 +249,8 @@ const entryChanges = (
     return [
       {
         ...shown,
-        check: titles.check,
         key,
+        may: titles.may,
         op: "added",
         title: `${titles.may}, in ${filesText(is.files)}`,
         where: using(context, isUse),
@@ -286,9 +266,10 @@ const entryChanges = (
         : [
             {
               ...shown,
-              check: "Is the new why true?",
               key,
+              may: titles.may,
               op: "changed" as const,
+              rewords: true as const,
               title: `${titles.may}, for a new reason`,
               was: was.why,
               why: is.why,
@@ -299,8 +280,8 @@ const entryChanges = (
         : [
             {
               ...shown,
-              check: `Read each use in these files. ${titles.check}`,
               key,
+              may: titles.may,
               op: "changed" as const,
               ...(narrows(was.files, is.files)
                 ? {
@@ -310,8 +291,8 @@ const entryChanges = (
                 : {
                     title: `${titles.may}: which files, and how often, changed`,
                   }),
+              files: filesDiff(was.files, is.files),
               was: filesText(was.files),
-              ...filesDiff(was.files, is.files),
               where: using(
                 context,
                 (use) =>
@@ -338,7 +319,6 @@ const list =
         // A code list's or globals entry is its code, which the title can't hold.
         isCodeList(key) || key === "globals" ? { entry } : {},
         {
-          check: `${titles.check}${entry === COMPUTED ? COMPUTED_CHECK : ""}`,
           may: titles.may(entry),
           not: titles.not(entry),
         },
@@ -356,8 +336,6 @@ const network: Describer = (before, after, context) =>
         "network",
         {},
         {
-          check:
-            "Is the why true, and does the package need the network here? Each address it names is listed under endpoints.",
           may: "May use the network",
           not: "No longer uses the network",
         },
@@ -380,11 +358,11 @@ const narrows = (
 const filesDiff = (
   was: Readonly<Record<string, number>> | undefined,
   is: Readonly<Record<string, number>> | undefined,
-): { files: FileCountChange[]; unchangedFiles: number } => {
+): FileCountChange[] => {
   const names = [
     ...new Set([...Object.keys(was ?? {}), ...Object.keys(is ?? {})]),
   ].sort();
-  const files = names.flatMap((file): FileCountChange[] => {
+  return names.flatMap((file): FileCountChange[] => {
     // Own keys only: a file named `toString` isn't Object's.
     const before =
       was !== undefined && Object.hasOwn(was, file) ? was[file] : undefined;
@@ -400,7 +378,6 @@ const filesDiff = (
           },
         ];
   });
-  return { files, unchangedFiles: names.length - files.length };
 };
 
 /** `files` with their counts. A name with anything odd in it is quoted, so no name reads as two. */
@@ -420,7 +397,7 @@ const endpoints: Describer = (before, after, context) =>
         return [
           {
             ...base,
-            check: KIND_CHECKS[is.kind] ?? "",
+            may: KIND_TITLES[is.kind] ?? is.kind,
             op: "added",
             title: `${KIND_TITLES[is.kind] ?? is.kind}${is.files === undefined ? "" : `, in ${filesText(is.files)}`}`,
             where: whereIn(context, ({ line, path }) =>
@@ -443,7 +420,7 @@ const endpoints: Describer = (before, after, context) =>
         if (was.kind !== is.kind) {
           changes.push({
             ...base,
-            check: `Does the new kind say truthfully what the desktop does with it? ${KIND_CHECKS[is.kind] ?? ""}`,
+            may: KIND_TITLES[is.kind] ?? is.kind,
             op: "changed",
             title: `${KIND_TITLES[is.kind] ?? is.kind}, instead of: ${(KIND_TITLES[was.kind] ?? was.kind).toLowerCase()}`,
             was: was.why,
@@ -452,8 +429,9 @@ const endpoints: Describer = (before, after, context) =>
         } else if (was.why !== is.why) {
           changes.push({
             ...base,
-            check: "Is the new why true?",
+            may: KIND_TITLES[is.kind] ?? is.kind,
             op: "changed",
+            rewords: true,
             title: `${KIND_TITLES[is.kind] ?? is.kind}, for a new reason`,
             was: was.why,
             why: is.why,
@@ -462,8 +440,7 @@ const endpoints: Describer = (before, after, context) =>
         if (JSON.stringify(was.files) !== JSON.stringify(is.files)) {
           changes.push({
             ...base,
-            check:
-              "The host is built at run time: read each file's new uses of it.",
+            may: KIND_TITLES[is.kind] ?? is.kind,
             op: "changed",
             ...(narrows(was.files, is.files)
               ? {
@@ -471,8 +448,8 @@ const endpoints: Describer = (before, after, context) =>
                   title: "Fewer files build this address, or less often",
                 }
               : { title: "Which files build this address changed" }),
+            files: filesDiff(was.files, is.files),
             was: filesText(was.files),
-            ...filesDiff(was.files, is.files),
             why: filesText(is.files),
           });
         }
@@ -483,6 +460,9 @@ const endpoints: Describer = (before, after, context) =>
     },
   );
 
+/** What a pinned file's entry allows. */
+const HOLDS = "May hold an unreadable file";
+
 const files: Describer = (before, after) =>
   keyed(before.files, after.files).flatMap(
     ({ is, key, was }): PolicyChange[] => {
@@ -491,8 +471,7 @@ const files: Describer = (before, after) =>
         return [
           {
             ...base,
-            check:
-              "The gate can't read this file, only its hash: is it what the why says, from where it says?",
+            may: HOLDS,
             op: "added",
             title: `May hold an unreadable file, sha256 ${is.sha256}`,
             why: is.why,
@@ -512,16 +491,16 @@ const files: Describer = (before, after) =>
           was.sha256 === is.sha256
             ? {
                 ...base,
-                check: "Is the new why true?",
+                may: HOLDS,
                 op: "changed",
+                rewords: true,
                 title: "Holds this unreadable file for a new reason",
                 was: was.why,
                 why: is.why,
               }
             : {
                 ...base,
-                check:
-                  "The file itself changed: is the new one what the why says, from where it says?",
+                may: HOLDS,
                 op: "changed",
                 title: `Holds a new version of this unreadable file, sha256 ${is.sha256}`,
                 was: was.why,
@@ -534,29 +513,21 @@ const files: Describer = (before, after) =>
     },
   );
 
-/** How what a dependency may use reads: what it may now do, and the check. */
+/** How what a dependency may use reads: what it may now do. */
 const DEPENDENCY_USES = {
   env: {
-    check:
-      "Read where the dependency reads it: does it need the variable, and does what it holds go nowhere it shouldn't?",
     may: (name: string) =>
       name === COMPUTED
         ? "read any environment variable"
         : `read the environment variable ${name}`,
   },
   eval: {
-    check:
-      "Read where the dependency runs code from a string or loads native code: what runs, and where does it come from? Nothing from the network, a page, a file or user input.",
     may: () => "run code from a string or load native code",
   },
   network: {
-    check:
-      "Read where the dependency uses the network: whom does it reach, and what does it send?",
     may: () => "use the network",
   },
   programs: {
-    check:
-      "Read where the dependency starts it: is it the program the why says, with arguments nothing a page or the network controls?",
     may: (name: string) =>
       name === COMPUTED ? "start any program" : `start the program ${name}`,
   },
@@ -602,7 +573,7 @@ const dependencies: Describer = (before, after) =>
           } else if (wasWhy === undefined) {
             return {
               ...base,
-              check: titles.check,
+              may,
               op: "added",
               title: may,
               why,
@@ -610,8 +581,9 @@ const dependencies: Describer = (before, after) =>
           } else {
             return {
               ...base,
-              check: "Is the new why true?",
+              may,
               op: "changed",
+              rewords: true,
               title: `${may}, for a new reason`,
               was: wasWhy,
               why,

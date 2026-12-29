@@ -68,9 +68,9 @@ expect "a clean change into another branch fails" \
   "$(target=evil gate "$clean" '[[]]')"
 expect "a change to CI needs approval" \
   '{"description":"1 finding needs a signed approval","state":"failure"}' "$(gate "$ci" '[[]]')"
-expect "findings names the head, the finding and what to check" "$ci sensitive-path .github/workflows/ci.yml yes 0" \
+expect "findings names the head and the finding" "$ci sensitive-path .github/workflows/ci.yml 0" \
   "$(bun "$ROOT/src/findings.ts" --checkout "$ROOT/../.." --base "$base" --head "$ci" \
-    | jq -r '"\(.head) \(.held[0].rule) \(.held[0].path) \(.held[0].verify | test("Read every changed line") | if . then "yes" else "no" end) \(.refused | length)"')"
+    | jq -r '"\(.head) \(.held[0].rule) \(.held[0].path) \(.refused | length)"')"
 
 # From a subfolder git takes the paths the gate names as relative to it.
 mkdir -p below

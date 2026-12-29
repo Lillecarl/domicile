@@ -1,45 +1,4 @@
 /**
- * What an approver checks before signing, for each rule a held finding can
- * name. `approve` shows these above the diff; README.md lists the same rules.
- */
-export const VERIFY: Readonly<Record<string, string>> = {
-  "build-script":
-    "Read the whole build script: it runs on every build, with the builder's access to the network and files. For a `[[bin]]` built from a test, example or website file, check it is a test binary no desktop installs: its uses count for nothing.",
-  "crate-rename":
-    "Check the dependency's real crate (`package`) is the one meant, and that the pull request needs it under another name: the code readers read its paths by the new name, not as that crate's. For `[patch]` or `[replace]`, check the code it builds instead of the crate: no reader reads it as that crate, and one under a test or example directory counts for nothing.",
-  "dynamic-code":
-    "Find what string is evaluated and where it comes from. It must never come from the network, a page, a file or user input. This file has no syntax reader, so no policy can list it.",
-  "engine-footprint":
-    "Check the patch needs that Chromium directory, and that the new entry in engine-footprint.json is no wider than that.",
-  "engine-network":
-    "Read the patch closely: it edits code that sends data off the machine. It must add no new destination and send nothing new.",
-  "engine-patch-code":
-    "Read what the patch adds to that Chromium file: no program it starts, environment it reads, code it loads or runs from text, or request it makes beyond what the change needs. A Python, DEPS or root .gn line runs at build time on crux. A removed line: read the code its comment, string or splice wrapped, now compiled. A file outside a top-level .patch, a mode, rename or binary change, a quoted file name, a control character, an odd section or several messages in one file, or a patch that isn't a plain mbox needs a reason.",
-  "engine-pin":
-    "Check why the engine goes back to an older Chromium (or why CHROMIUM_VERSION can't be read): a fix to a broken roll, say. Going back takes out every security fix Chromium made since.",
-  "file-write":
-    "Check where each write goes and what goes in it: a file the session, a shell or a tool reads at its start (~/.bashrc, autostart, a systemd unit) runs any program.",
-  "flake-input":
-    "Check the input's owner and repository are the ones meant, spelled exactly, that the pull request needs it, and that a new revision is on the branch it follows upstream, not only in a fork.",
-  "install-script":
-    "Check which package may now run scripts on install, and read what its install script does.",
-  "new-dependency":
-    "Check it is the package meant (exact name, publisher, repository), that it is maintained, and that the pull request needs it.",
-  "new-library":
-    "Check why the package needs it and what the library can do (requests, programs, files), then read every call the package makes to it: the policy doesn't count them.",
-  "nix-fetch":
-    "Check the URL's owner is the one meant, and that the hash pins what the description says.",
-  "sensitive-path":
-    "Read every changed line. CI, its scripts, the gate and the checks' config can reach secrets, push, or weaken other checks: look for new secrets or tokens, new triggers, actions not pinned by SHA, new network calls, and anything that loosens a check.",
-  "uncounted-install":
-    "Check why bun.lock installs a test, example or website package (or the repository's own) under that name: shipped code or a dependency loading it would run code no policy reads. Depend on a test package by its own name, only from tests.",
-};
-
-/** What `approve` shows for a rule `VERIFY` does not know. */
-export const verifyFor = (rule: string): string =>
-  VERIFY[rule] ?? "Read the change and decide whether it is safe to merge.";
-
-/**
  * How to fix each refused finding: a signature never passes one. `approve` and
  * the gate's summary show these; README.md lists the same rules.
  */

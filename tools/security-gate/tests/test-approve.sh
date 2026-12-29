@@ -54,6 +54,8 @@ git -C "$WORK/src" add -A
 git -C "$WORK/src" -c user.name=t -c user.email=t@t commit -q -m change
 HEAD_SHA="$(git -C "$WORK/src" rev-parse HEAD)"
 printf '\0\1\2' > "$WORK/src/blob.bin"
+# A very long line above the code an entry covers.
+printf '// %0900000d\nBun.spawn(["git"], { env: {} });\n' 0 > "$WORK/src/pkg/a.ts"
 git -C "$WORK/src" add -A
 git -C "$WORK/src" -c user.name=t -c user.email=t@t commit -q -m binary
 BINARY_SHA="$(git -C "$WORK/src" rev-parse HEAD)"
@@ -145,40 +147,31 @@ expect "the description can't pass for the gate's own text: each row behind a gu
     && ! grep -q '^── \(Tab\|Private\|Format\) end' <<< "$text" \
     && ! sed -n '/^── What the author says/,/^── End of the author/p' <<< "$text" \
       | sed '1,2d;$d' | grep -v '^$' | grep -qv '^  │' && echo yes || echo no)"
-expect "it opens with the description, as the author's unverified words, then what you're signing" "yes" \
-  "$(grep -q '^── What you'"'"'re signing ─' <<< "$text" && grep -q '^  CI  2 files, +' <<< "$text" \
+expect "it opens with the description, as the author's unverified words, then what you're signing for" "yes" \
+  "$(grep -q '^── You'"'"'re signing for 3 permissions ─' <<< "$text" && ! grep -q '^── What fails' <<< "$text" \
     && [ "$(line_of '── What the author says (unverified)')" -lt "$(line_of '  │ It adds^M the thing.')" ] \
-    && [ "$(line_of '  │ It adds^M the thing.')" -lt "$(line_of '── What you'"'"'re signing')" ] \
-    && [ "$(line_of '── What you'"'"'re signing')" -lt "$(line_of '── Why it needs')" ] && echo yes || echo no)"
-index="$(sed -n '/^── Why it needs/,/^  Approving says/p' <<< "$text")"
-expect "it lists the findings, a policy change by what it allows" "yes" \
-  "$(grep -q '^── Why it needs your approval (1 policy change, 3 other findings) ─' <<< "$index" \
-    && grep -qx '  program         pkg: may start the program git, in a.ts (1), b.ts (1)' <<< "$index" \
-    && grep -qx '  sensitive-path  .github/x.yml' <<< "$index" && grep -qx '  sensitive-path  .github/y.yml' <<< "$index" \
-    && grep -qx '  dynamic-code    e.sh' <<< "$index" && ! grep -q '^── What fails' <<< "$text" \
-    && echo yes || echo no)"
-policy="$(sed -n '/^── Policy · pkg /,/^── /p' <<< "$text")"
-expect "it reads a list entry by name, with every place the package's code uses it" "yes" \
-  "$(program="$(sed -n '/^  + May start the program git, in a.ts (1), b.ts (1)$/,/^$/p' <<< "$policy")"
-    grep -qx '      Why: "Reads the merge base."' <<< "$program" \
-    && grep -qx '      Where: pkg/a.ts:1  Bun.spawn(\["git"\], { env: {} });' <<< "$program" \
-    && grep -qx '      Where: pkg/b.ts:2  Bun.spawn(\[' <<< "$program" && echo yes || echo no)"
-expect "each other finding comes with its file's diff, what to look for once, at the top" "yes" \
-  "$(sed -n '/^── .github\/x.yml /,/^── /p' <<< "$text" | grep -qx '  +on: push' \
-    && ! sed -n '/^── .github\/x.yml /,/^── /p' <<< "$text" | grep -q '^  Check:' \
-    && grep -q '^    Look for:     a check or step taken out' <<< "$text" \
-    && sed -n '/^── e.sh /,/^── /p' <<< "$text" | grep -q '^  Check: ' && echo yes || echo no)"
-expect "everything else comes last, with the policy file's raw diff" "yes" \
-  "$(sed -n '/^── Everything else (4 files) /,$p' <<< "$text" | grep -qx '  pkg/package.json  (its raw diff, policy included)' \
-    && [ "$(line_of '── Everything else')" -lt "$(line_of '+{"name":"pkg"')" ] && echo yes || echo no)"
+    && [ "$(line_of '  │ It adds^M the thing.')" -lt "$(line_of '── You'"'"'re signing for')" ] \
+    && [ "$(line_of '── You'"'"'re signing for')" -lt "$(line_of '── Full diff')" ] && echo yes || echo no)"
+signing="$(sed -n '/^── You.re signing for/,/^── Full diff/p' <<< "$text")"
+expect "it lists a new permission by package, with every place its code uses it" "yes" \
+  "$(program="$(sed -n '/^  Start the program git$/,/^$/p' <<< "$signing")"
+    grep -qx '  pkg' <<< "$program" && grep -qx '  new permission' <<< "$program" \
+    && grep -qx '      1 + Bun.spawn(\["git"\], { env: {} });' <<< "$program" \
+    && grep -qx '      2 +   Bun.spawn(\[' <<< "$program" \
+    && grep -qx '      3 +     "git",' <<< "$program" && echo yes || echo no)"
+expect "it lists each other finding's changed lines by what they may do" "yes" \
+  "$(ci="$(sed -n '/^  Run in CI$/,/^$/p' <<< "$signing")"
+    grep -qx '  root' <<< "$ci" && grep -qx '  new file that uses this permission' <<< "$ci" \
+    && grep -qx '    .github/x.yml' <<< "$ci" && grep -qx '      1 + on: push' <<< "$ci" \
+    && grep -qx '    .github/y.yml' <<< "$ci" && grep -qx '      1 + on: pull_request' <<< "$ci" \
+    && sed -n '/^  Run code from a string$/,/^$/p' <<< "$signing" | grep -qx '      1 + eval "$x"' && echo yes || echo no)"
+expect "every file's diff comes last, those held first" "yes" \
+  "$([ "$(line_of '── Full diff (7 files)')" -lt "$(line_of '+{"name":"pkg"')" ] \
+    && [ "$(line_of '+eval "$x"')" -lt "$(line_of '+plain')" ] && echo yes || echo no)"
 expect "it keeps no clone, deleting the one it fetched into" "no " \
   "$([ -e "$XDG_CACHE_HOME/domicile-approve" ] && echo yes || echo no) $(ls -A "$TMPDIR")"
-expect "it colors each section's heading, each rule and each added policy entry" "yes" \
-  "$(grep -q $'^\e\\[1;36m── Why it needs' <<< "$shown" && grep -q $'\e\\[1;33msensitive-path\e\\[0m' <<< "$shown" \
-    && grep -q $'\e\\[1;32m+\e\\[0m \e\\[1mMay start the program git' <<< "$shown" && echo yes || echo no)"
-expect "the policy and the findings come before the rest of the diff" "yes" \
-  "$([ "$(line_of '── Policy · pkg')" -lt "$(line_of '── .github/x.yml')" ] \
-    && [ "$(line_of '── e.sh')" -lt "$(line_of '── Everything else')" ] && echo yes || echo no)"
+expect "it colors each section's heading and each added line" "yes" \
+  "$(grep -q $'^\e\\[1;36m── You' <<< "$shown" && grep -q $'\e\\[32m      1 + on: push' <<< "$shown" && echo yes || echo no)"
 
 # On a terminal, which `script` stands in for. Not a report that captured the
 # progress with it, nor progress still drawn over the question.
@@ -194,7 +187,7 @@ on_terminal="$(
 )"
 expect "on a terminal it says what it is doing while you wait, and clears it" "yes" \
   "$(grep -q 'Fetching #7' <<< "$on_terminal" && grep -q "Running the gate's checks on #7" <<< "$on_terminal" \
-    && grep -q '── Why it needs your approval (1 policy change' <<< "$on_terminal" \
+    && grep -q '── You.re signing for 3 permissions' <<< "$on_terminal" \
     && ! sed -n '/What the author says/,$p' <<< "$on_terminal" | grep -q '⠋' && echo yes || echo no)"
 expect "and elsewhere it says nothing of it" "no" \
   "$(printf 'n\n' | PATH="$WORK/bin:$PATH" "$ROOT/scripts/approve.sh" 7 2>&1 | grep -q 'Fetching #7' && echo yes || echo no)"
@@ -238,7 +231,7 @@ expect "a fetch that fails says what git answered, and it still shows the diff" 
   "$(not_available env DOMICILE_GATE_REMOTE="file://$WORK/nowhere.git" | grep -q "Couldn't fetch the pull request from file://$WORK/nowhere.git" && echo yes || echo no)"
 expect "run from a checkout without the flake's gate checks, it runs the checkout's" "yes" \
   "$(printf 'n\n' | PATH="$WORK/bin:$PATH" env -u DOMICILE_GATE_FINDINGS "$ROOT/scripts/approve.sh" 7 2>/dev/null |
-    sed -e 's/\x1b\[[0-9;]*m//g' | grep -q '^── Why it needs your approval (1 policy change, 3 other findings) ─' && echo yes || echo no)"
+    sed -e 's/\x1b\[[0-9;]*m//g' | grep -q '^── You.re signing for 3 permissions ─' && echo yes || echo no)"
 # The script alone, outside a checkout, with the library it sources.
 mkdir -p "$WORK/lone/tools/security-gate/scripts" "$WORK/lone/tools/auth/lib"
 cp "$ROOT/scripts/approve.sh" "$WORK/lone/tools/security-gate/scripts/"
@@ -327,13 +320,15 @@ git -C "$REMOTE" update-ref refs/pull/7/head "$BINARY_SHA"
 out="$(printf 'y\n' | PATH="$WORK/bin:$PATH" "$ROOT/scripts/approve.sh" 7 2>&1)"
 text="$(uncolored "$out")"
 expect "a refused finding is shown with its fix, before what needs a signature" "yes" \
-  "$(grep -q '^── What fails whatever you sign (1 problem) ─' <<< "$text" \
-    && grep -qx '  binary-file  blob.bin' <<< "$text" \
-    && sed -n '/^── blob.bin /,/^── /p' <<< "$text" | grep -q '^  Fix: ' \
-    && [ "$(grep -n '^── What fails' <<< "$text" | cut -d: -f1)" -lt "$(grep -n '^── Why it needs' <<< "$text" | cut -d: -f1)" ] \
+  "$(grep -q '^── What fails whatever you sign (3 problems) ─' <<< "$text" \
+    && grep -qE '^  binary-file +blob\.bin$' <<< "$text" \
+    && sed -n '/^── Fix before signing /,/^── /p' <<< "$text" | grep -q '^  Fix: ' \
+    && [ "$(grep -n '^── What fails' <<< "$text" | cut -d: -f1)" -lt "$(grep -n '^── You.re signing for' <<< "$text" | cut -d: -f1)" ] \
     && echo yes || echo no)"
+expect "a file with a very long line still shows the code an entry covers" "yes" \
+  "$(sed -n '/^── You.re signing for/,/^── .*diff/p' <<< "$text" | grep -qE '^ +2 \+ Bun\.spawn' && echo yes || echo no)"
 expect "and it signs nothing, saying why" "no yes" \
-  "$([ -e "$WORK/comment" ] && echo yes || echo no) $(grep -q '^Not signing: 1 problem' <<< "$text" && echo yes || echo no)"
+  "$([ -e "$WORK/comment" ] && echo yes || echo no) $(grep -q '^Not signing: 3 problem' <<< "$text" && echo yes || echo no)"
 
 # Main far ahead of where the head branched: it fetches deeper until they meet.
 echo "$HEAD_SHA" > "$WORK/head"
@@ -345,7 +340,7 @@ done
 git -C "$WORK/ahead" push -q origin HEAD:main
 expect "a head far behind main still gets its report" "yes" \
   "$(printf 'n\n' | PATH="$WORK/bin:$PATH" "$ROOT/scripts/approve.sh" 7 2>/dev/null | sed -e 's/\x1b\[[0-9;]*m//g' \
-    | grep -q '^── Why it needs your approval (1 policy change, 3 other findings) ─' && echo yes || echo no)"
+    | grep -q '^── You.re signing for 3 permissions ─' && echo yes || echo no)"
 
 # Main then adds the same file the head adds, differently: they conflict.
 echo 'echo main' > "$WORK/ahead/e.sh"
@@ -388,7 +383,7 @@ expect "given several, it signs only the ones you said yes to, failing as one wa
   "$status $(paste -sd, "$WORK/commented")"
 expect "it shows each, in order, and says which it signed" "yes" \
   "$(grep -qx ' Pull request #7 (1 of 2) ' <<< "$text" && grep -qx ' Pull request #8 (2 of 2) ' <<< "$text" \
-    && [ "$(grep -c '^── Why it needs your approval' <<< "$text")" -eq 2 ] \
+    && [ "$(grep -c '^── You.re signing for' <<< "$text")" -eq 2 ] \
     && grep -qx 'Signed: #7' <<< "$text" && grep -qx 'Not signed: #8' <<< "$text" && echo yes || echo no)"
 rm -f "$WORK/commented"
 printf 'y\ny\n' | PATH="$WORK/bin:$PATH" "$ROOT/scripts/approve.sh" 7 8 > /dev/null 2>&1

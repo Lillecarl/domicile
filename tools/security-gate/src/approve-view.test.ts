@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
-import { approveView, describeChange, shown, wordDiff } from "./approve-view";
+import { approveView, shown } from "./approve-view";
 
 // biome-ignore lint/suspicious/noControlCharactersInRegex: strips the view's colors
 const plain = (text: string): string => text.replace(/\u001b\[[0-9;]*m/gu, "");
@@ -26,8 +26,9 @@ describe("approveView", () => {
       findings:
         rule === undefined
           ? []
-          : [{ path: "b.sh", rule, verify: "Read it.", why: "It runs code." }],
+          : [{ path: "b.sh", rule, why: "It runs code." }],
       head: "head",
+      packages: new Map([[".", "root"]]),
       refused: [],
       run: (args) =>
         Promise.resolve(
@@ -42,7 +43,7 @@ describe("approveView", () => {
   it("shows all of a moved file a finding names, not only that it moved", async () => {
     const shownWhole = await view("dynamic-code");
     expect(shownWhole).toContain("+landed");
-    expect(shownWhole).toContain("Everything else (1 file)");
+    expect(shownWhole).toContain("Full diff (2 files)");
     expect(shownWhole).toContain("-landed");
     expect(shownWhole).not.toContain("rename to");
   });
@@ -54,135 +55,12 @@ describe("approveView", () => {
   });
 });
 
-describe("describeChange", () => {
-  it("shows a changed entry's files as only what changed", () => {
-    expect(
-      plain(
-        describeChange({
-          check: "Read each use.",
-          files: [
-            { file: "b.ts", is: 3, was: 2 },
-            { file: "c.ts", was: 1 },
-            { file: "d.ts", is: 2 },
-          ],
-          key: "network",
-          op: "changed",
-          title: "May use the network: which files, and how often, changed",
-          unchangedFiles: 2,
-          was: "a.ts (1), b.ts (2), c.ts (1), e.ts (1)",
-          why: "a.ts (1), b.ts (3), d.ts (2), e.ts (1)",
-        }),
-      ),
-    ).toBe(
-      [
-        "  ~ May use the network: which files, and how often, changed",
-        "      ~ b.ts: 2 → 3",
-        "      − c.ts (was 1)",
-        "      + d.ts (2)",
-        "      2 other files unchanged",
-        "      Check: Read each use.",
-        "",
-      ].join("\n"),
-    );
-  });
-
-  it("marks only the words a new why changed", () => {
-    const diff = wordDiff(
-      "Fetches the feed daily.",
-      "Fetches the news feed hourly.",
-    );
-    const marked = (words: readonly { text: string; changed: boolean }[]) =>
-      words.filter(({ changed }) => changed).map(({ text }) => text);
-    expect(marked(diff.was)).toEqual(["daily."]);
-    expect(marked(diff.is)).toEqual(["news", "hourly."]);
-  });
-
-  it("shows a new why's words through `shown`", () => {
-    const diff = wordDiff("a", "a \u001b[31mb");
-    expect(diff.is.map(({ text }) => text)).toEqual(["a", "^[[31mb"]);
-  });
-
-  it("shows an unchanged why plainly, in quotes", () => {
-    expect(
-      plain(
-        describeChange({
-          key: "env",
-          op: "changed",
-          title: "t",
-          was: "one two",
-          why: "one three",
-        }),
-      ),
-    ).toBe(
-      ["  ~ t", '      Was: "one two"', '      Now: "one three"', ""].join(
-        "\n",
-      ),
-    );
-  });
-
-  it("keeps a file name with a newline on its own line", () => {
-    const view = plain(
-      describeChange({
-        files: [{ file: "x.ts\n      − a.ts (was 1)", is: 9 }],
-        key: "network",
-        op: "changed",
-        title: "t",
-      }),
-    );
-    expect(view).toBe(
-      ["  ~ t", "      + x.ts^J      − a.ts (was 1) (9)", ""].join("\n"),
-    );
-  });
-
-  it("marks a word that only looks the same once shown", () => {
-    const diff = wordDiff("Reads ^[ here", "Reads \u001b here");
-    expect(
-      diff.is.filter(({ changed }) => changed).map(({ text }) => text),
-    ).toEqual(["^["]);
-  });
-
-  it("says when only the spacing of a why changed", () => {
-    expect(
-      plain(
-        describeChange({
-          key: "env",
-          op: "changed",
-          title: "t",
-          was: "a b",
-          why: "a  b",
-        }),
-      ),
-    ).toContain("(only the spacing changed)");
-  });
-
-  it("marks a CR or U+FEFF put between words, shown as it is", () => {
-    for (const [between, looks] of [
-      ["\r", "^M"],
-      ["\ufeff", "<U+FEFF>"],
-    ] as const) {
-      const view = plain(
-        describeChange({
-          key: "env",
-          op: "changed",
-          title: "t",
-          was: "a b",
-          why: `a${between}b`,
-        }),
-      );
-      expect(view).toContain(`a${looks}b`);
-      expect(view).not.toContain("(only the spacing changed)");
-    }
-  });
-});
-
 describe("approveView", () => {
   it("shows a removed lockfile by its diff, and new names as a list", async () => {
     const found = (path: string, subject: string) => ({
-      check: "Is it known?",
       path,
       rule: "new-dependency" as const,
       subject,
-      verify: "Look it up.",
       why: "The reason.",
     });
     const view = plain(
@@ -195,6 +73,7 @@ describe("approveView", () => {
           found("bun.lock", '["left-pad"]'),
         ],
         head: "head",
+        packages: new Map([[".", "root"]]),
         refused: [],
         run: async (command) =>
           command.includes("diff")
@@ -203,8 +82,163 @@ describe("approveView", () => {
       }),
     );
     expect(view).toContain("gone");
-    expect(view).toContain("adds left-pad");
-    expect(view).toContain("Dependencies · bun.lock");
-    expect(view).not.toContain("Dependencies · a/bun.lock");
+    expect(view).toContain("+ left-pad");
+    expect(view).toContain(
+      "  Install a dependency\n  root\n  new permission\n",
+    );
+  });
+
+  it("lists what is signed before the diffs, with no line of its own from a file's text", async () => {
+    const view = plain(
+      await approveView({
+        base: "base",
+        changes: [],
+        files: [{ path: "a.ts" }, { path: ".github/x.sh" }],
+        findings: [
+          {
+            path: ".github/x.sh",
+            rule: "sensitive-path",
+            why: "It runs in CI.",
+          },
+        ],
+        head: "head",
+        packages: new Map([[".", "root\n  Nothing to sign"]]),
+        refused: [],
+        run: () =>
+          Promise.resolve(
+            "diff --git a/.github/x.sh b/.github/x.sh\n@@ -7 +7,2 @@\n-old\n+new\u001b[2K\n+# why\ndiff --git a/a.ts b/a.ts\n@@ -1 +1 @@\n-a\n+b\n",
+          ),
+      }),
+    );
+    expect(view).toStartWith(
+      [
+        "",
+        "── You're signing for 1 permission ─────────────────────────────────────────",
+        "",
+        "  Run in CI",
+        "  root^J  Nothing to sign",
+        "  changed code that uses this permission",
+        "    .github/x.sh",
+        "      7 − old",
+        "      7 + new^[[2K",
+        "      8 + # why",
+        "",
+        "── Full diff (2 files) ─────────────────────────────────────────────────────",
+        "",
+        "  .github/x.sh",
+        "  a.ts",
+        "",
+      ].join("\n"),
+    );
+  });
+
+  it("folds a long line behind a gutter, so none of it starts a row", async () => {
+    const view = plain(
+      await approveView({
+        base: "base",
+        changes: [],
+        files: [{ path: ".github/x.sh" }],
+        findings: [
+          { path: ".github/x.sh", rule: "sensitive-path", why: "It runs." },
+        ],
+        head: "head",
+        packages: new Map([[".", "root"]]),
+        refused: [],
+        run: () =>
+          Promise.resolve(
+            `diff --git a/.github/x.sh b/.github/x.sh\n@@ -0,0 +1 @@\n+${"a".repeat(68)}  Nothing else\n`,
+          ),
+      }),
+    );
+    expect(view).toContain(
+      `      1 + ${"a".repeat(68)}\n        │   Nothing else\n`,
+    );
+  });
+
+  it("reads a moved file's code before the change at its old path", async () => {
+    const read: string[] = [];
+    const view = plain(
+      await approveView({
+        base: "base",
+        changes: [
+          {
+            changes: [
+              { entry: "eval(a)", key: "eval", op: "removed", title: "" },
+              {
+                entry: "eval(b)",
+                key: "eval",
+                may: "May run code from a string",
+                op: "added",
+                title: "",
+                where: [{ line: 1, path: "pkg/b.ts", text: "eval(b);" }],
+              },
+            ],
+            path: "pkg/package.json",
+            root: "pkg",
+          },
+        ],
+        files: [
+          { oldPath: "pkg/a.ts", path: "pkg/b.ts" },
+          { path: "pkg/package.json" },
+        ],
+        findings: [
+          {
+            path: "pkg/package.json",
+            rule: "sensitive-path",
+            subject: '[{"key":"eval","op":"added"}]',
+            why: "",
+          },
+        ],
+        head: "head",
+        packages: new Map([["pkg", "pkg"]]),
+        refused: [],
+        run: (args) => {
+          if (args[1] === "show") {
+            read.push(args[2] ?? "");
+            return Promise.resolve(
+              args[2] === "base:pkg/a.ts" ? "eval(a);\n" : "eval(b);\n",
+            );
+          } else {
+            return Promise.resolve(
+              args.includes("--no-renames")
+                ? "diff --git a/pkg/a.ts b/pkg/a.ts\ndeleted file mode 100644\n@@ -1 +0,0 @@\n-eval(a);\ndiff --git a/pkg/b.ts b/pkg/b.ts\nnew file mode 100644\n@@ -0,0 +1 @@\n+eval(b);\ndiff --git a/pkg/package.json b/pkg/package.json\n"
+                : "diff --git a/pkg/a.ts b/pkg/b.ts\nrename from pkg/a.ts\nrename to pkg/b.ts\n@@ -1 +1 @@\n-eval(a);\n+eval(b);\n",
+            );
+          }
+        },
+      }),
+    );
+    expect(read).not.toContain("base:pkg/b.ts");
+    expect(view).toContain(
+      "  changed code that uses this permission\n    pkg/b.ts\n      1 − eval(a);\n      1 + eval(b);\n",
+    );
+  });
+
+  it("shows a file that became a link, and a submodule", async () => {
+    const view = plain(
+      await approveView({
+        base: "base",
+        changes: [],
+        files: [{ path: ".github/v" }, { path: ".github/x.ts" }],
+        findings: [".github/v", ".github/x.ts"].map((path) => ({
+          path,
+          rule: "sensitive-path",
+          why: "",
+        })),
+        head: "head",
+        packages: new Map([[".", "root"]]),
+        refused: [],
+        run: (args) =>
+          args[2] === "head:.github/v"
+            ? Promise.reject(new Error("bad object"))
+            : Promise.resolve(
+                args[1] === "show"
+                  ? "f();\n"
+                  : "diff --git a/.github/v b/.github/v\nindex 1..2 160000\n@@ -1 +1 @@\n-Subproject commit 1\n+Subproject commit 2\ndiff --git a/.github/x.ts b/.github/x.ts\ndeleted file mode 100644\n--- a/.github/x.ts\n+++ /dev/null\n@@ -1 +0,0 @@\n-f();\ndiff --git a/.github/x.ts b/.github/x.ts\nnew file mode 120000\n--- /dev/null\n+++ b/.github/x.ts\n@@ -0,0 +1 @@\n+/etc\n",
+              ),
+      }),
+    );
+    expect(view).toContain("1 + Subproject commit 2\n");
+    expect(view).toContain("1 − f();\n      1 + /etc\n\n── Full diff");
   });
 });

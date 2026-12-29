@@ -1,26 +1,18 @@
 /**
  * What `approve` shows of a pull request's findings, in color for `less -R`:
- * first what fails whatever is signed, if anything; then the risks held files
- * carry, with facts from their diffs (./risk-summary); then what changed in each package's policy, read as sentences; then the
- * new dependencies; then each other file with a finding, with what to check
- * and its diff; and last everything else, with the raw diffs of the policy
- * files too, so nothing the sentences leave out goes unseen.
+ * first what fails whatever is signed, if anything; then each permission the
+ * signature covers, with the package that has it and its changed lines
+ * (./signing-items); then every file's diff, those held first, so nothing the
+ * list leaves out goes unseen.
  */
-import { z } from "zod";
-
 import type { ChangedFile } from "./changed-file";
+import { headerOf } from "./diff-lines";
 import type { Finding } from "./finding";
-import type {
-  FileCountChange,
-  PackagePolicyChanges,
-  PolicyChange,
-} from "./policy-changes";
-import { riskSummary } from "./risk-summary";
+import { packageOf } from "./package-of";
+import type { PackagePolicyChanges } from "./policy-changes";
 import type { runCommand } from "./run-command";
-import { sensitiveKindOf } from "./sensitive-paths";
-
-/** A finding as `approve` shows it, with what to check. */
-export type ShownFinding = Finding & { readonly verify: string };
+import type { ItemLine, SigningItem, TextAt } from "./signing-items";
+import { dependencyNames, signingItems } from "./signing-items";
 
 /** A refused finding as `approve` shows it, with how to fix it. */
 export type RefusedFinding = Finding & { readonly fix: string };
@@ -122,191 +114,6 @@ const wrapped = (text: string, hang: number, width = 76): string => {
   return lines.join(`\n${" ".repeat(hang)}`);
 };
 
-/** A word of shown text, and whether a diff marks it as changed. */
-type MarkedWord = { readonly text: string; readonly changed: boolean };
-
-/**
- * Words wrapped like `wrapped`, by their shown width, each changed word
- * painted with `codes` so what the change did stands out.
- */
-const wrappedMarked = (
-  words: readonly MarkedWord[],
-  hang: number,
-  codes: string,
-  width = 76,
-): string => {
-  const lines: string[] = [];
-  let line = "";
-  let length = 0;
-  for (const { changed, text } of words) {
-    const word = changed ? paint(codes, text) : text;
-    const size = [...text].length;
-    if (line !== "" && hang + length + 1 + size > width) {
-      lines.push(line);
-      line = word;
-      length = size;
-    } else {
-      line = line === "" ? word : `${line} ${word}`;
-      length = length === 0 ? size : length + 1 + size;
-    }
-  }
-  lines.push(line);
-  return lines.join(`\n${" ".repeat(hang)}`);
-};
-
-/**
- * The words of `was` and `is`, each marked when it isn't in their longest
- * common run of words: what the change took out, and what it put in. Text too
- * long to diff cheaply is marked whole.
- */
-export const wordDiff = (
-  was: string,
-  is: string,
-): { was: MarkedWord[]; is: MarkedWord[] } => {
-  // Compared raw and shown after, so two words that only look alike once
-  // shown (an escape and a typed ^[) still differ. Split only on the spaces
-  // `shown` leaves as they are: a CR or U+FEFF stays in its word, so the
-  // word is marked and shows as ^M or <U+FEFF>.
-  const before = was.split(/[ \t\n]+/u).filter((word) => word !== "");
-  const after = is.split(/[ \t\n]+/u).filter((word) => word !== "");
-  if (before.length * after.length > 250_000) {
-    return {
-      is: after.map((word) => ({ changed: true, text: shown(word) })),
-      was: before.map((word) => ({ changed: true, text: shown(word) })),
-    };
-  }
-  // at(i, j): the longest common run of before[i..] and after[j..].
-  const columns = after.length + 1;
-  const common = new Array<number>((before.length + 1) * columns).fill(0);
-  const at = (i: number, j: number): number => common[i * columns + j] ?? 0;
-  for (let i = before.length - 1; i >= 0; i -= 1) {
-    for (let j = after.length - 1; j >= 0; j -= 1) {
-      common[i * columns + j] =
-        before[i] === after[j]
-          ? at(i + 1, j + 1) + 1
-          : Math.max(at(i + 1, j), at(i, j + 1));
-    }
-  }
-  const wasMarked: MarkedWord[] = [];
-  const isMarked: MarkedWord[] = [];
-  let i = 0;
-  let j = 0;
-  while (i < before.length || j < after.length) {
-    if (i < before.length && j < after.length && before[i] === after[j]) {
-      wasMarked.push({ changed: false, text: shown(before[i] ?? "") });
-      isMarked.push({ changed: false, text: shown(after[j] ?? "") });
-      i += 1;
-      j += 1;
-    } else if (
-      j >= after.length ||
-      (i < before.length && at(i + 1, j) >= at(i, j + 1))
-    ) {
-      wasMarked.push({ changed: true, text: shown(before[i] ?? "") });
-      i += 1;
-    } else {
-      isMarked.push({ changed: true, text: shown(after[j] ?? "") });
-      j += 1;
-    }
-  }
-  return { is: isMarked, was: wasMarked };
-};
-
-/** Marked words between quotes. */
-const quoted = (words: readonly MarkedWord[]): MarkedWord[] =>
-  words.length === 0
-    ? [{ changed: false, text: '""' }]
-    : words.map((word, index) => ({
-        changed: word.changed,
-        text: `${index === 0 ? '"' : ""}${word.text}${index === words.length - 1 ? '"' : ""}`,
-      }));
-
-const OPS: Readonly<Record<PolicyChange["op"], string>> = {
-  added: paint("1;32", "+"),
-  changed: paint("1;33", "~"),
-  removed: paint("1;31", "−"),
-};
-
-/** A policy key's name in the list of findings. */
-const LABELS: Readonly<Record<string, string>> = {
-  dependencies: "dependency",
-  endpoints: "endpoint",
-  env: "environment variable",
-  eval: "code run from a string",
-  exposesHost: "host object given to code it runs",
-  files: "pinned file",
-  globals: "global by a computed name",
-  loadsCode: "code loaded from elsewhere",
-  native: "native code or the raw process",
-  network: "network",
-  patchesShared: "change to what every file shares",
-  programs: "program",
-  reflection: "prototype, constructor or stack read",
-};
-
-/** One file whose count changed: added, dropped, or from one count to another. */
-const fileCountLine = (file: FileCountChange): string => {
-  const name = shownLine(file.file);
-  if (file.was === undefined) {
-    return `${OPS.added} ${name} (${file.is ?? 0})`;
-  } else if (file.is === undefined) {
-    return `${OPS.removed} ${name} (was ${file.was})`;
-  } else {
-    return `${OPS.changed} ${name}: ${file.was} → ${file.is}`;
-  }
-};
-
-export const describeChange = (change: PolicyChange): string => {
-  const lines = [`  ${OPS[change.op]} ${bold(shownLine(change.title))}`];
-  if (change.entry !== undefined) {
-    lines.push(`      ${shownLine(change.entry)}`);
-  }
-  if (change.op === "changed" && change.files !== undefined) {
-    // Only what changed: a long list before and after hides it.
-    for (const file of change.files) {
-      lines.push(`      ${fileCountLine(file)}`);
-    }
-    if ((change.unchangedFiles ?? 0) > 0) {
-      lines.push(
-        `      ${dim(`${change.unchangedFiles} other file${change.unchangedFiles === 1 ? "" : "s"} unchanged`)}`,
-      );
-    }
-  } else if (change.op === "changed") {
-    // Changed words marked, so a small edit to a long why stands out.
-    const diff = wordDiff(change.was ?? "", change.why ?? "");
-    lines.push(
-      `      ${paint("31", "Was:")} ${wrappedMarked(quoted(diff.was), 11, "1;4;31")}`,
-      `      ${paint("32", "Now:")} ${wrappedMarked(quoted(diff.is), 11, "1;4;32")}`,
-    );
-    if (
-      change.was !== change.why &&
-      ![...diff.was, ...diff.is].some(({ changed }) => changed)
-    ) {
-      lines.push(`      ${dim("(only the spacing changed)")}`);
-    }
-  } else if (change.op === "removed") {
-    lines.push(
-      `      ${dim("Was:")} ${wrapped(`"${shown(change.was ?? "")}"`, 11)}`,
-    );
-  } else {
-    lines.push(
-      `      ${cyan("Why:")} ${wrapped(
-        change.why === "" || change.why === undefined
-          ? "(none given)"
-          : `"${shown(change.why)}"`,
-        11,
-      )}`,
-    );
-  }
-  if (change.check !== undefined && change.check !== "") {
-    lines.push(`      ${cyan("Check:")} ${wrapped(change.check, 13)}`);
-  }
-  // Every place, so what is approved is all on the page.
-  for (const place of change.where ?? []) {
-    lines.push(`      ${dim(`Where: ${shownLine(place)}`)}`);
-  }
-  return `${lines.join("\n")}\n`;
-};
-
 /** A diff, colored, each line indented by `indent`. */
 const coloredDiff = (diff: string, indent: string): string =>
   diff
@@ -337,9 +144,13 @@ const diffsByPath = (
   diff: string,
   files: readonly ChangedFile[],
 ): Map<string, string> => {
-  const chunks = diff
-    .split(/^(?=diff --git )/mu)
-    .filter((chunk) => chunk !== "");
+  // One a file, two in a row for one that became a link, or back.
+  const chunks = [
+    ...Map.groupBy(
+      diff.split(/(?<=\n)(?=diff --git )/u).filter((chunk) => chunk !== ""),
+      (chunk) => chunk.split("\n", 1)[0],
+    ).values(),
+  ].map((same) => same.join(""));
   const paths = files
     .flatMap(({ oldPath, path }) =>
       oldPath === undefined ? [path] : [oldPath, path],
@@ -380,22 +191,80 @@ const versionsIn = (path: string, text: string): Map<string, string[]> => {
   return versions;
 };
 
+/** The widest row of a list, which an 80-column terminal shows as one. */
+const ROW = 78;
+
 /**
- * The names a new-dependency finding's subject lists, or `undefined` for one
- * that lists none, such as a removed lockfile, which is shown by its diff.
+ * `text` of the pull request's as rows after `lead`, each under it behind a
+ * gutter, so what wraps can't pass for a row of the view's own.
  */
-const NAMES = z.array(z.string());
-const namesIn = (finding: ShownFinding): string[] | undefined => {
-  if (finding.rule === "new-dependency") {
-    try {
-      return NAMES.safeParse(JSON.parse(finding.subject ?? "")).data;
-    } catch {
-      return undefined;
+const folded = (lead: string, text: string, codes = ""): string => {
+  const width = Bun.stringWidth(lead);
+  const rows: string[] = [];
+  let row = "";
+  let used = 0;
+  for (const character of shownLine(text)) {
+    const size = Bun.stringWidth(character);
+    if (used + size > ROW - width) {
+      // At the last space, if the row stays more than half full.
+      const space = row.lastIndexOf(" ") + 1;
+      const end = space > row.length / 2 ? space : row.length;
+      rows.push(row.slice(0, end));
+      row = row.slice(end);
+      used = Bun.stringWidth(row);
     }
-  } else {
-    return undefined;
+    row += character;
+    used += size;
   }
+  rows.push(row);
+  return rows
+    .map((part, index) => {
+      const whole = `${index === 0 ? lead : `${" ".repeat(width - 2)}│ `}${part}`;
+      return codes === "" ? whole : paint(codes, whole);
+    })
+    .join("\n");
 };
+
+/** A line of an item, with its number, in its sign's color. */
+const itemLine = ({ line, sign, text }: ItemLine, width: number): string =>
+  folded(
+    `      ${(line === undefined ? "" : String(line)).padStart(width)} ${sign === "-" ? "−" : sign} `,
+    text,
+    { " ": "", "-": "31", "+": "32" }[sign],
+  );
+
+/** A permission, the package that has it, and its lines, by file. */
+const itemText = (
+  { comments, parts, permission, root, status }: SigningItem,
+  packageName: string | undefined,
+): string => {
+  const width = parts
+    .flatMap(({ lines }) => lines)
+    .reduce(
+      (widest, { line }) =>
+        Math.max(widest, line === undefined ? 0 : String(line).length),
+      0,
+    );
+  const below = (count: number, one: string) =>
+    dim(`${plural(count, one)} in the full diff below`);
+  return [
+    folded("  ", permission, "1"),
+    folded("  ", packageName ?? root, "36"),
+    `  ${rule(status)}`,
+    ...parts.flatMap(({ lines, more = 0, path }) => [
+      ...(path === undefined ? [] : [folded("    ", path)]),
+      ...lines.map((line) => itemLine(line, width)),
+      ...(more === 0 ? [] : [`      ${below(more, "more changed line")}`]),
+    ]),
+    ...(comments === 0
+      ? []
+      : [`    ${below(comments, "comment or blank line")}`]),
+    "",
+  ].join("\n");
+};
+
+const plural = (count: number, one: string): string =>
+  `${count} ${one}${count === 1 ? "" : "s"}`;
 
 /** The view `approve` pages through before you sign. */
 export const approveView = async ({
@@ -404,14 +273,17 @@ export const approveView = async ({
   files,
   findings,
   head,
+  packages,
   refused,
   run,
 }: {
   readonly base: string;
   readonly changes: readonly PackagePolicyChanges[];
   readonly files: readonly ChangedFile[];
-  readonly findings: readonly ShownFinding[];
+  readonly findings: readonly Finding[];
   readonly head: string;
+  /** Each package's name, by its root. */
+  readonly packages: ReadonlyMap<string, string>;
   readonly refused: readonly RefusedFinding[];
   readonly run: typeof runCommand;
 }): Promise<string> => {
@@ -425,6 +297,7 @@ export const approveView = async ({
     ]),
     files,
   );
+  const wholeDiffs = new Map(diffs);
   // A moved file no finding names shows as what the move changed. One a
   // finding names shows whole, as the signature covers it.
   const named = new Set([...findings, ...refused].map(({ path }) => path));
@@ -447,47 +320,6 @@ export const approveView = async ({
       );
     }
   }
-  // A policy file whose changes read as sentences is shown by them.
-  const described = new Set(changes.map(({ path }) => path));
-  const isDescribed = (finding: ShownFinding) =>
-    finding.rule === "sensitive-path" && described.has(finding.path);
-  const dependencies = findings.flatMap((finding) => {
-    const names = namesIn(finding);
-    return names === undefined ? [] : [{ ...finding, names }];
-  });
-  const others = findings.filter(
-    (finding) => !isDescribed(finding) && namesIn(finding) === undefined,
-  );
-
-  const index: [string, string][] = [
-    ...changes.flatMap(({ changes: entries, root }) =>
-      entries.map((change): [string, string] => [
-        LABELS[change.key] ?? change.key,
-        `${root}: ${change.title.slice(0, 1).toLowerCase()}${change.title.slice(1)}${change.entry === undefined ? "" : ` (${change.entry})`}`,
-      ]),
-    ),
-    ...dependencies.flatMap((finding) =>
-      finding.names.map((name): [string, string] => [
-        finding.rule,
-        `${finding.path}: adds ${name}`,
-      ]),
-    ),
-    ...others.map((finding): [string, string] => [finding.rule, finding.path]),
-  ];
-  const width = Math.max(0, ...index.map(([label]) => label.length));
-  const policyCount = changes.reduce(
-    (count, { changes: entries }) => count + entries.length,
-    0,
-  );
-  const otherCount = index.length - policyCount;
-  const plural = (count: number, one: string) =>
-    `${count} ${one}${count === 1 ? "" : "s"}`;
-  const counts = [
-    ...(policyCount > 0 ? [plural(policyCount, "policy change")] : []),
-    ...(otherCount > 0 || policyCount === 0
-      ? [plural(otherCount, policyCount > 0 ? "other finding" : "finding")]
-      : []),
-  ];
   let view = "";
   if (refused.length > 0) {
     const refusedWidth = Math.max(...refused.map(({ rule }) => rule.length));
@@ -497,7 +329,7 @@ export const approveView = async ({
     view += refused
       .map(
         (finding) =>
-          `  ${refusal(shownLine(finding.rule).padEnd(refusedWidth))}  ${shownLine(finding.path)}\n`,
+          `${folded(`  ${refusal(shownLine(finding.rule).padEnd(refusedWidth))}  `, finding.path)}\n`,
       )
       .join("");
     view += `\n${paint(
@@ -513,12 +345,35 @@ export const approveView = async ({
     ),
     ...diffs,
   ]);
-  // Every held finding but the dependencies, which have their own section:
-  // a package.json's scripts or alias finding too, which the index leaves to
-  // its policy's sentences.
-  const summary = riskSummary({
+  const oldPaths = new Map(
+    files.map(({ oldPath, path }) => [path, oldPath ?? path]),
+  );
+  const textAt: TextAt = (side, path) => {
+    const at = side === "after" ? path : (oldPaths.get(path) ?? path);
+    const missing = side === "after" ? "deleted" : "new";
+    // Not there on that side, or a submodule, which has no text.
+    return new RegExp(
+      `^(?:${missing} file mode |(?:index \\S+|[a-z ]+ mode) 160000$)`,
+      "mu",
+    ).test(headerOf(wholeDiffs.get(at) ?? ""))
+      ? Promise.resolve("")
+      : run(["git", "show", `${side === "after" ? head : base}:${at}`]);
+  };
+  const versions = new Map(
+    await Promise.all(
+      findings
+        .filter((finding) => dependencyNames(finding) !== undefined)
+        .map(
+          async ({ path }) =>
+            [path, versionsIn(path, await textAt("after", path))] as const,
+        ),
+    ),
+  );
+  const roots = [...packages.keys()];
+  const items = await signingItems({
+    changes,
     diffs: diffsByAnyPath,
-    held: findings.filter((finding) => namesIn(finding) === undefined),
+    findings,
     otherPath: new Map(
       files.flatMap(({ oldPath, path }): [string, string][] =>
         oldPath === undefined
@@ -529,103 +384,40 @@ export const approveView = async ({
             ],
       ),
     ),
-    paint,
-    show: shownLine,
-    wrap: (text, hang) => wrapped(text, hang),
+    rootOf: (path) => packageOf(path, roots),
+    textAt,
+    versions: (path, name) => versions.get(path)?.get(name)?.join("; "),
   });
-  if (summary !== "") {
-    view += section("What you're signing");
-    view += summary;
-  }
-  view += section(`Why it needs your approval (${counts.join(", ")})`);
-  view += index
-    .map(
-      ([label, text]) =>
-        `  ${rule(shownLine(label).padEnd(width))}  ${shownLine(text)}\n`,
-    )
-    .join("");
-  view += `\n${paint(
-    "33",
-    "  Approving says you checked these yourself, in the diffs below, not by the\n  author's description. It lasts while what these findings judged stays as\n  it is: a merge or a change elsewhere keeps it.",
-  )}\n`;
-
-  for (const { changes: entries, root } of changes) {
-    view += section(`Policy · ${shownLine(root)}`);
-    view += entries.map(describeChange).join("\n");
+  if (items.length > 0) {
+    view += section(`You're signing for ${plural(items.length, "permission")}`);
+    view += items
+      .map((item) => itemText(item, packages.get(item.root)))
+      .join("\n");
   }
 
-  const lockfiles = [...new Set(dependencies.map(({ path }) => path))];
-  for (const path of lockfiles) {
-    const versions = versionsIn(
-      path,
-      await run(["git", "show", `${head}:${path}`]),
-    );
-    const found = dependencies.filter((finding) => finding.path === path);
-    view += section(`Dependencies · ${shownLine(path)}`);
-    for (const finding of found) {
-      for (const name of finding.names) {
-        const version = versions.get(name)?.join("; ");
-        view += `  ${OPS.added} ${bold(shownLine(name))}${version === undefined ? "" : ` ${shownLine(version)}`}\n`;
-      }
-      view += `      ${dim(shownLine(finding.why))}\n`;
-    }
-    view += `      ${cyan("Check:")} ${wrapped(found[0]?.verify ?? "", 13)}\n`;
-  }
-
-  // Each file with a refused or held finding, refused ones first.
-  const byPath = Map.groupBy<string, RefusedFinding | ShownFinding>(
-    [...refused, ...others],
-    ({ path }) => path,
-  );
+  // Each file with a refused finding, with how to fix it.
+  const byPath = Map.groupBy(refused, ({ path }) => path);
   for (const [path, found] of byPath) {
-    view += section(shownLine(path));
+    view += section("Fix before signing");
+    view += `${folded("  ", path)}\n`;
     for (const finding of found) {
-      const label = "fix" in finding ? refusal : rule;
-      view += `  ${label(shown(finding.rule))}  ${wrapped(shown(finding.why), finding.rule.length + 4)}\n`;
+      view += `  ${refusal(shown(finding.rule))}  ${wrapped(shown(finding.why), finding.rule.length + 4)}\n`;
     }
-    for (const fix of new Set(
-      found.flatMap((finding) => ("fix" in finding ? [finding.fix] : [])),
-    )) {
+    for (const fix of new Set(found.map(({ fix }) => fix))) {
       view += `  ${paint("31", "Fix:")} ${wrapped(fix, 7)}\n`;
-    }
-    // What to look for in a kind of sensitive file is in the summary at the
-    // top, once; another rule's own check is here.
-    for (const verify of new Set(
-      found.flatMap((finding) => {
-        if (!("verify" in finding)) {
-          return [];
-        }
-        const other = files.find(
-          ({ oldPath, path }) =>
-            path === finding.path || oldPath === finding.path,
-        );
-        const kind =
-          finding.rule === "sensitive-path"
-            ? sensitiveKindOf(
-                ...[other?.oldPath, other?.path, finding.path].filter(
-                  (path) => path !== undefined,
-                ),
-              )
-            : undefined;
-        return kind === undefined ? [finding.verify] : [];
-      }),
-    )) {
-      view += `  ${cyan("Check:")} ${wrapped(verify, 9)}\n`;
     }
     const diff = diffs.get(path);
     view += diff === undefined ? "" : `\n${coloredDiff(diff, "  ")}\n`;
   }
 
   // By the diffs' paths, so where a file shown whole moved from is here too.
-  const rest = [...diffs.keys()].filter((path) => !byPath.has(path));
+  const held = new Set(findings.map(({ path }) => path));
+  const rest = [...diffs.keys()]
+    .filter((path) => !byPath.has(path))
+    .toSorted((a, b) => Number(held.has(b)) - Number(held.has(a)));
   if (rest.length > 0) {
-    view += section(`Everything else (${plural(rest.length, "file")})`);
-    view += rest
-      .map(
-        (path) =>
-          `  ${shownLine(path)}${described.has(path) ? `  ${dim("(its raw diff, policy included)")}` : ""}\n`,
-      )
-      .join("");
+    view += section(`Full diff (${plural(rest.length, "file")})`);
+    view += rest.map((path) => `${folded("  ", path)}\n`).join("");
     for (const path of rest) {
       view += `\n${coloredDiff(diffs.get(path) ?? "", "")}\n`;
     }

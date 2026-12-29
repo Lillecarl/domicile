@@ -34,7 +34,7 @@ import {
 import type { Policy } from "./policy";
 import { endpointsIn } from "./policy";
 import { readPolicyAt } from "./policy-file";
-import { fixFor, verifyFor } from "./rules";
+import { fixFor } from "./rules";
 import { runCommand } from "./run-command";
 import {
   ENGINE_INTERFACES,
@@ -359,15 +359,12 @@ export const sha256At = async (
 };
 
 /**
- * What `approve` shows of the findings at `head`: each held one with what an
- * approver checks for it, and each refused one with how to fix it.
+ * What `approve` shows of the findings at `head`: each refused one with how to
+ * fix it.
  */
 export const reportOf = (head: string, { held, refused }: Findings) => ({
   head,
-  held: held.map((finding) => ({
-    ...finding,
-    verify: verifyFor(finding.rule),
-  })),
+  held,
   refused: refused.map((finding) => ({
     ...finding,
     fix: fixFor(finding.rule),

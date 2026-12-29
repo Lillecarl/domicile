@@ -7,7 +7,7 @@
  *
  *   bun src/findings.ts --checkout <main> --base <commit> --head <commit> [--view]
  *
- * Prints `{"head", "fingerprint", "held": [{rule, path, why, verify}],
+ * Prints `{"head", "fingerprint", "held": [{rule, path, why}],
  * "refused": [{rule, path, why, fix}]}`, where `fingerprint` is what an
  * approval of the held findings signs (./held-fingerprint). With `--view`,
  * also `view`: what approve pages through (./approve-view).
@@ -20,6 +20,7 @@ import { fetchJudged } from "./fetch-judged";
 import { findingsBetween, reportOf } from "./findings-between";
 import { heldFingerprint } from "./held-fingerprint";
 import { mergedOnto } from "./merged-onto";
+import { packageNames } from "./package-names";
 import { policyChangesBetween } from "./policy-changes-between";
 import { runCommand } from "./run-command";
 
@@ -64,6 +65,7 @@ process.stdout.write(
             files,
             findings: report.held,
             head: judged,
+            packages: await packageNames(base, judged),
             refused: report.refused,
             run: runCommand,
           }),

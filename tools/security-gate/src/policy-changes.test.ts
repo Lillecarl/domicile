@@ -64,25 +64,29 @@ describe("describePolicyChange", () => {
       ),
     ).toEqual([
       {
-        check:
-          "Is the why true, and does the package need this variable? A secret in it must go nowhere it doesn't have to.",
         key: "env",
+        may: "May read the environment variable HOME",
         op: "added",
         title:
           "May read the environment variable HOME, in src/a.ts (1), src/c.ts (1)",
         where: [
-          "pkg/src/a.ts:3  process.env.HOME;",
-          "pkg/src/c.ts:9  const { HOME } = process.env;",
+          { line: 3, path: "pkg/src/a.ts", text: "process.env.HOME;" },
+          {
+            line: 9,
+            path: "pkg/src/c.ts",
+            text: "const { HOME } = process.env;",
+          },
         ],
         why: "Finds the config.",
       },
       {
-        check:
-          "Is the why true, and does the package need to start it? Check what it is given: nothing a page or the network controls may reach its arguments unchecked. It names what it uses at run time, so read each use: what can the name be, and who picks it?",
         key: "programs",
+        may: "May start programs it names at run time",
         op: "added",
         title: "May start programs it names at run time, in src/b.ts (1)",
-        where: ["pkg/src/b.ts:7  processes.launch(argv);"],
+        where: [
+          { line: 7, path: "pkg/src/b.ts", text: "processes.launch(argv);" },
+        ],
         why: "Runs what the user binds.",
       },
     ]);
@@ -174,7 +178,10 @@ describe("describePolicyChange", () => {
         title:
           "May run code from a string: which files, and how often, changed",
         was: "a.ts (1)",
-        where: ['pkg/a.ts:1  eval("1");', 'pkg/a.ts:5  eval("1");'],
+        where: [
+          { line: 1, path: "pkg/a.ts", text: 'eval("1");' },
+          { line: 5, path: "pkg/a.ts", text: 'eval("1");' },
+        ],
         why: "a.ts (2)",
       },
       {
@@ -182,7 +189,7 @@ describe("describePolicyChange", () => {
         op: "added",
         title: "May use the network, in b.ts (1)",
         was: undefined,
-        where: ["pkg/b.ts:2  fetch(url);"],
+        where: [{ line: 2, path: "pkg/b.ts", text: "fetch(url);" }],
         why: "Fetches the feed.",
       },
     ]);
@@ -214,7 +221,6 @@ describe("describePolicyChange", () => {
       { file: "c.ts", was: 1 },
       { file: "d.ts", is: 2 },
     ]);
-    expect(change?.unchangedFiles).toBe(2);
   });
 
   it("reads a file named like an Object property as any other", () => {
@@ -269,7 +275,9 @@ describe("describePolicyChange", () => {
           "May open as a page, instead of: names an address it never fetches",
       },
     ]);
-    expect(changes[0]?.where).toEqual([`pkg/a.ts:2  fetch("${endpoint}")`]);
+    expect(changes[0]?.where).toEqual([
+      { line: 2, path: "pkg/a.ts", text: `fetch("${endpoint}")` },
+    ]);
   });
 
   it("names the files a new any-host address may be built in", () => {
@@ -427,8 +435,7 @@ describe("describePolicyChange", () => {
           path: "pkg/package.json",
         },
         [],
-      ).map(({ check, entry, op, title, was, why }) => ({
-        check: check !== undefined,
+      ).map(({ entry, op, title, was, why }) => ({
         entry,
         op,
         title,
@@ -449,7 +456,6 @@ describe("describePolicyChange", () => {
       ),
     ).toEqual([
       {
-        check: true,
         entry: "bus",
         op: "changed",
         title:
@@ -458,7 +464,6 @@ describe("describePolicyChange", () => {
         why: "Still.",
       },
       {
-        check: true,
         entry: "bus",
         op: "added",
         title:
@@ -467,7 +472,6 @@ describe("describePolicyChange", () => {
         why: "Its addon.",
       },
       {
-        check: true,
         entry: "bus",
         op: "added",
         title: "Lets its dependency bus use the network",
@@ -475,7 +479,6 @@ describe("describePolicyChange", () => {
         why: "The bus.",
       },
       {
-        check: true,
         entry: "bus",
         op: "added",
         title: "Lets its dependency bus start any program",
@@ -485,7 +488,6 @@ describe("describePolicyChange", () => {
     ]);
     expect(read({ bus: { network: { why: "The bus." } } }, {})).toEqual([
       {
-        check: false,
         entry: "bus",
         op: "removed",
         title: "No longer lets its dependency bus use the network",

@@ -89,7 +89,7 @@ export const uncountedPackagesAt = async (
 };
 
 /** The text of each of `blobs`, by blob, read in one `git cat-file`. */
-const textsOf = async (
+export const textsOf = async (
   blobs: readonly string[],
   run: typeof runCommand,
 ): Promise<Map<string, string>> => {

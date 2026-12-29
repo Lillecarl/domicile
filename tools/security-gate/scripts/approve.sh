@@ -10,9 +10,8 @@
 # then says which it signed. It fails if it signed fewer than all of them.
 #
 # Before asking, shows the pull request's own description, marked as the
-# author's unverified words, then the risks the held files carry with facts
-# from their diffs, what the gate found and what to check for each finding,
-# and the diff being signed, with a link to it on GitHub. A push after this
+# author's unverified words, then each permission being signed for with its
+# changed lines, and the diff being signed, with a link to it on GitHub. A push after this
 # voids the approval. Findings you signed in the last two hours, or that the
 # gate passed since, aren't asked about again. DOMICILE_GATE_REPOSITORY overrides the repository,
 # DOMICILE_GATE_KEY the key gpg signs with.
@@ -302,10 +301,8 @@ approve_one() {
     description
     section "End of the author's words: from here on, the gate's own"
     if [ "$reported" = yes ]; then
-      # What fails whatever is signed, then the risks held files carry, then
-      # policy changes as sentences, then
-      # each file with a finding and its diff, then everything else: escaped
-      # and colored by src/approve-view.ts.
+      # What fails whatever is signed, then each permission being signed for,
+      # then every diff: escaped and colored by src/approve-view.ts.
       jq -r .view <<< "$found"
     else
       section "Why it needs your approval"

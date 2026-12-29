@@ -2,7 +2,8 @@ import { describe, expect, it } from "bun:test";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { FIX, fixFor, VERIFY, verifyFor } from "./rules";
+import { FIX, fixFor } from "./rules";
+import { RULES } from "./signing-items";
 
 // The rules README.md's table under `heading` lists.
 const listedUnder = async (heading: string): Promise<string[]> => {
@@ -16,15 +17,11 @@ const listedUnder = async (heading: string): Promise<string[]> => {
   );
 };
 
-describe("VERIFY", () => {
-  it("says what to check for every held rule the README lists, and no other", async () => {
-    expect(Object.keys(VERIFY).toSorted()).toEqual(
+describe("RULES", () => {
+  it("names what every held rule the README lists allows, and no other", async () => {
+    expect([...Object.keys(RULES), "sensitive-path"].toSorted()).toEqual(
       (await listedUnder("Held for a signature")).toSorted(),
     );
-  });
-
-  it("falls back for a rule it doesn't know", () => {
-    expect(verifyFor("no-such-rule")).toContain("Read the change");
   });
 });
 

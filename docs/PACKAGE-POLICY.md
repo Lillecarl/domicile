@@ -48,8 +48,8 @@ a version bump, is not policy: the gate's other rules read it, as they always
 have. See
 [tools/security-gate](/tools/security-gate/README.md).
 
-`approve` reads a policy change as sentences, one for each entry added, removed
-or given a new why (`tools/security-gate/src/policy-changes.ts`). A new policy key
+`approve` lists each entry added or changed by what it allows and the lines that
+use it (`tools/security-gate/src/policy-changes.ts`). A new policy key
 needs a describer there, or a note that it is no security matter: the types
 won't build without one.
 

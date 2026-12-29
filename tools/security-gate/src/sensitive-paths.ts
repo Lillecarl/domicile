@@ -10,9 +10,8 @@ import { readPolicyChange, rootOfManifest } from "./policy-changes";
 import { CPP, RUST, SCRIPT } from "./use";
 
 /**
- * What kind of risk a held path carries, for `approve`'s summary: what a
- * malicious change there could do, and what to look for. Display only; what
- * is held is decided by `SENSITIVE` alone.
+ * What a held path's code may do, as `approve` names it. Display only; what is
+ * held is decided by `SENSITIVE` alone.
  */
 export type SensitiveKind =
   | "build-config"
@@ -26,72 +25,18 @@ export type SensitiveKind =
   | "pipelines"
   | "signing-tools";
 
-export const KINDS: Readonly<
-  Record<
-    SensitiveKind,
-    { readonly title: string; readonly risk: string; readonly check: string }
-  >
-> = {
-  "build-config": {
-    check:
-      "new registries, scripts, wrappers, file filters, import aliases or environment variables, and what each runs or fetches.",
-    risk: "It changes what CI builds, installs or runs, or where an import resolves.",
-    title: "Build configuration",
-  },
-  ci: {
-    check:
-      "a check or step taken out; new secrets, triggers, or new or wider permissions; Actions not pinned by SHA; new runners; network calls; writes to GITHUB_ENV or GITHUB_PATH.",
-    risk: "It runs in CI, which holds secrets and can push and publish.",
-    title: "CI",
-  },
-  crux: {
-    check:
-      "network calls; programs started; new sources, revisions or patches fetched or applied; files written outside its own temporary directory; anything left running.",
-    risk: "Crux's trusted runners run it, or build what it names, as you beside the trees main releases from: what it does there can reach every engine main ships.",
-    title: "Runs on crux",
-  },
-  enforcement: {
-    check:
-      "a check taken out or loosened (an early return, an ignored error, a wider match), tests included; network calls or programs started; anything touching your key, your gh login or what gets signed.",
-    risk: "A weaker gate lets later malicious code in unsigned, and `approve` runs this code beside your GPG key.",
-    title: "Security gate code",
-  },
-  "engine-checks": {
-    check:
-      "a check removed, inverted, moved after what it guards, or given another way past it; a wider origin, scheme or permission; a switch that turns the sandbox or another protection off or opens the engine to others.",
-    risk: "It decides which pages and programs may use the desktop's power, such as running programs and reading files. The gate reads what code uses, not whether a check still holds.",
-    title: "Engine access checks",
-  },
-  "host-power": {
-    check:
-      "where process, fs, Module or the host's globals go: any new place they reach, or a check around them taken out.",
-    risk: "It holds the host's raw power, which the gate can't trace through it.",
-    title: "Host power",
-  },
-  package: {
-    check:
-      "the policy's sentences in its own section below (or, for a policy that doesn't read, the whole diff), and any changed script, program or import alias.",
-    risk: "It changes what a package may use, what CI runs, or where an import resolves.",
-    title: "Package manifest",
-  },
-  packaging: {
-    check:
-      "network calls; programs started; anything that reads the environment or a key; new Exec, ExecStart or install-script lines; files or permissions a package adds.",
-    risk: "The release job runs it with the keys that sign and upload the packages, or it ships in them: package managers run install scripts as root, and desktops run its Exec lines as the user.",
-    title: "Packages people install",
-  },
-  pipelines: {
-    check:
-      "each element a pipeline description names, and where its text comes from: one that reaches the network (souphttpsrc, rtspsrc, udpsink, tcpclientsink, srtsink, webrtcbin, a uri) or files outside the recording (filesrc, filesink).",
-    risk: "It runs GStreamer pipelines built from text, which load any plugin they name: the gate can't read what that reaches.",
-    title: "GStreamer pipelines",
-  },
-  "signing-tools": {
-    check:
-      "anything at all, since every line of it counts: network calls, new binary caches or keys, and anything touching your login or key.",
-    risk: "It runs beside your GPG key or npm login, or decides what `nix run` trusts.",
-    title: "Your signing tools",
-  },
+/** What each kind's code may do. */
+export const KINDS: Readonly<Record<SensitiveKind, string>> = {
+  "build-config": "Change what builds install and run",
+  ci: "Run in CI",
+  crux: "Run on crux",
+  enforcement: "Change the security gate",
+  "engine-checks": "Decide which pages and programs may use the desktop",
+  "host-power": "Full access to the computer",
+  package: "Change what a package runs or what an import loads",
+  packaging: "Change the packages people install",
+  pipelines: "Run GStreamer pipelines",
+  "signing-tools": "Run beside your signing key and npm login",
 };
 
 /** Kinds from the most serious, which a path matching several is shown as. */

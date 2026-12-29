@@ -153,28 +153,25 @@ tools/security-gate/scripts/approve.sh <pull request>...
   line folded to 72 columns behind a gutter it can't draw, blank runs as one
   and at most 60 rows,
   then a rule the gate draws where its own text starts; what
-  fails whatever is signed, if anything, by rule and file; what you're
-  signing (`src/risk-summary.ts`), by kind of held file: a line on what a
-  malicious change there could do, a line on what to look for, and facts read
-  from the diff, never from the pull request's words: each file's line counts,
-  or that it changed in a way its lines don't count (moved, deleted, its mode,
-  binary, a link), to read in its diff; the removed or changed lines, tests
-  included, code before comments; and the added lines (not Markdown) naming a
-  secret, permission, trigger, Action, the network and the like, each cut to
-  one row around what it was flagged for. It never says a file is safe. Held findings of other
-  rules are listed there too, pointing at their sections. Then a list of what
-  needs approval; each package's policy
-  changes, read as sentences (`src/policy-changes.ts`): what it may now do,
-  no longer does, or does for a new reason, with the why, what to check and
-  the lines that use it (for an entry of `env`, `programs`, `eval`, `globals`
-  or `network`, every place the package's code uses it at the head, read from
-  its syntax tree by `src/uses.ts`); the new dependencies, with their versions; each
-  other file with a finding, refused ones first in red with how to fix them,
-  held ones of other rules with what to check (`src/rules.ts`), and its
-  diff; then everything else, including the policy files' raw diffs, so
-  nothing the sentences leave out goes unseen. The description is labeled as
+  fails whatever is signed, if anything, by rule and file; each permission
+  you're signing for (`src/signing-items.ts`): what it is, the package that
+  has it, whether it is new, and its changed lines, each at its line number.
+  Then each refused file, with how to fix it and its diff; then the full diff,
+  files held for a signature first.
+  - The list names what a signature covers and never says a change is safe. It
+    leaves lines that hold only a comment, by the file's syntax tree, and past
+    40 lines those that name nothing telling (a secret, a request, a pipeline's
+    element) to the full diff, with how many. It lists every changed line of
+    code of the gate, the engine's access checks, host power, your signing
+    tools and a package.json.
+  - A package goes by its name on main. A new one, or one with a name another
+    has, has its path after it.
+  - A permission of a policy shows each place the package's code uses it at the
+    head, read from its syntax tree by `src/uses.ts`; one whose code or files
+    changed shows only those; one whose why changed, only its changed sentences.
+- The description is labeled as
   unverified since it is where a prompt injection or a false "this is safe"
-  would be. Every policy key has a describer or is
+  would be. Every policy key has a describer (`src/policy-changes.ts`) or is
   marked as no security matter, which the types require, and a key the schema
   doesn't know stops the report rather than go unshown. Text from the pull
   request is shown with its control, bidi and zero-width characters as text.

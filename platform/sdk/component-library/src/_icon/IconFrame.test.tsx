@@ -32,6 +32,20 @@ describe(IconFrame, () => {
     expect(container.querySelector(".nudge path")).not.toBeNull();
   });
 
+  // Its parts are drawn anew as the pointer arrives and at each cue. A click
+  // whose press lands on a part since gone never happens.
+  it("leaves presses to the control it is in", () => {
+    const { container } = render(
+      <IconFrame size={15}>
+        <path d="M0 0Z" />
+      </IconFrame>,
+    );
+    expect(container.querySelector("svg")).toHaveAttribute(
+      "pointer-events",
+      "none",
+    );
+  });
+
   it("is hidden from assistive tech without a label", () => {
     const { container } = render(
       <IconFrame size={15}>

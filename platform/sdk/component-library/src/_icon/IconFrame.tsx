@@ -50,6 +50,8 @@ export const IconFrame = ({ children, label, size, slash, x, y }: Props) => {
         data-slashed={slash?.shown === true ? "" : undefined}
         fill="currentColor"
         height={size}
+        // A part drawn anew between a press and its release loses the click.
+        pointerEvents="none"
         ref={live.ref}
         role={label === undefined ? undefined : "img"}
         viewBox="0 0 256 256"

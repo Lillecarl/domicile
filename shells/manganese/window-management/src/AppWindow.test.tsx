@@ -1,9 +1,9 @@
-import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, jest } from "bun:test";
 import {
   APP_FOCUS_REQUESTED_EVENT,
   APP_TAG_NAME,
 } from "@domicile-desktop/sdk/app-element";
-import { FakeDesktop } from "@domicile-desktop/sdk/fake-desktop";
+import { FakeDesktop, fakeWindow } from "@domicile-desktop/sdk/fake-desktop";
 import { WindowState } from "@domicile-desktop/sdk/window-state";
 import { loadEmittedStylesheet } from "@domicile-desktop/test-support/emitted-stylesheet";
 import { act, fireEvent, render, waitFor } from "@testing-library/react";
@@ -13,6 +13,7 @@ import { token } from "../styled-system/tokens";
 import { AppWindow } from "./AppWindow";
 import { CROSSING } from "./placement";
 import { recordedSettles } from "./recorded-settles.fixture";
+import type { Rect } from "./rect";
 import { SlidingScreen } from "./sliding-screen";
 import { UNLIMITED } from "./window";
 
@@ -69,6 +70,7 @@ const windowProps = {
   maxSize: UNLIMITED,
   motion: "resting",
   onMotionEnded: nothingEnded,
+  onOwnSize: nothingEnded,
   popups: [],
   rect: ON_SCREEN,
   resizing: false,
@@ -232,6 +234,50 @@ describe("AppWindow", () => {
 
     // Focus moves only when the `focused` prop changes.
     expect(stood).toBe(false);
+  });
+
+  describe("a client that draws another size than its box", () => {
+    const drawnSmaller = () => {
+      const own = new FakeDesktop();
+      own.set({
+        windows: { list: [fakeWindow("term", { height: 90, width: 160 })] },
+      });
+      return own.domicile;
+    };
+
+    beforeEach(() => {
+      jest.useFakeTimers();
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it.each([
+      ["fits a float to it", { floating: true }, 1],
+      ["keeps a tile", { floating: false }, 0],
+      ["keeps the screen", { floating: true, fullscreen: true }, 0],
+      ["waits for a drag", { dragging: true, floating: true }, 0],
+      ["waits for a resize", { floating: true, resizing: true }, 0],
+    ])("%s", (_, props, times) => {
+      const sizes: Rect[] = [];
+      render(
+        <AppWindow
+          {...windowProps}
+          domicile={drawnSmaller()}
+          focused={false}
+          onOwnSize={(by) => {
+            sizes.push(by);
+          }}
+          {...props}
+        />,
+      );
+      act(() => {
+        jest.advanceTimersByTime(2000);
+      });
+
+      expect(sizes).toHaveLength(times);
+    });
   });
 
   it("hides the element when the window is not on screen", () => {

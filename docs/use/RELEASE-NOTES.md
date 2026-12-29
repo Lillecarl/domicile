@@ -402,6 +402,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - A floating window you reopen floats again when it closed on another workspace.
 - A dialog bigger than your screen opens small enough to fit it, so its buttons are in reach.
 - Dialogs are sharp: they open at the size their app drew, not two pixels narrower.
+- A floating window takes the size its app draws, such as a dialog that grows or a video that keeps its shape. It was stretched, and clicks landed beside where you pressed.
 - Dialogs have an even edge and round corners on every side.
 - Pressing the number of the workspace you're on goes back to the last one you were on, also when that's on another monitor and you left it with the pointer. [Windows and workspaces](WINDOWS.md#workspaces)
 - `focus` stays among the windows you can see: within a fullscreen group, and with a lone window on each screen.

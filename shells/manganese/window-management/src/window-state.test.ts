@@ -2981,6 +2981,55 @@ describe("the pointer", () => {
   });
 });
 
+describe("a client that draws another size than its box", () => {
+  const SMALL = { height: 700, width: 900, x: 100, y: 0 };
+  const floatedAt = (x: number, y: number) =>
+    reduce(
+      desktop("kitty"),
+      WindowAction.ScreensDescribed([{ box: SMALL, name: "small" }]),
+      WindowAction.FloatToggled(),
+      WindowAction.WindowResized(APP("kitty"), {
+        height: 300,
+        width: 400,
+        x,
+        y,
+      }),
+    );
+  const grown = (state: WindowState, width: number, height: number) =>
+    reduceWindows(
+      state,
+      WindowAction.GrownToFit(APP("kitty"), { height, width }),
+    );
+
+  it("has its float grow by the difference", () => {
+    expect(
+      workspaceHere(grown(floatedAt(50, 40), 100, -20)).floats[0],
+    ).toMatchObject({ height: 280, width: 500, x: 50, y: 40 });
+  });
+
+  it("stays whole on its screen", () => {
+    expect(
+      workspaceHere(grown(floatedAt(480, 380), 100, 100)).floats[0],
+    ).toMatchObject({ height: 400, width: 500, x: 400, y: 300 });
+    expect(
+      workspaceHere(grown(floatedAt(50, 40), 5000, 5000)).floats[0],
+    ).toMatchObject({ height: 700, width: 900, x: 0, y: 0 });
+  });
+
+  // The user left it there: a client that draws another size moves nothing.
+  it.each([-50, 50])("stays partly off its screen as it grows by %d", (by) => {
+    expect(
+      workspaceHere(grown(floatedAt(800, 600), by, by)).floats[0],
+    ).toMatchObject({ height: 300 + by, width: 400 + by, x: 800, y: 600 });
+  });
+
+  it("leaves a tile alone", () => {
+    const tiled = desktop("kitty");
+
+    expect(grown(tiled, 100, 100)).toBe(tiled);
+  });
+});
+
 // The drag follows the pointer on `window`, so it goes on after the window
 // changes layers under it.
 describe("a drag of a window that changed layers since the press", () => {

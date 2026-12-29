@@ -22,6 +22,7 @@ import {
   movedTo,
   sizeAround,
   sizeAroundPage,
+  sizedTo,
 } from "./floating/float";
 import type { MediaKey } from "./keyboard/media-key";
 import { treeLoaded } from "./load-tree";
@@ -602,6 +603,7 @@ export enum WindowActionKind {
   GroupFloated,
   GroupFullscreened,
   GroupGrabbed,
+  GrownToFit,
   HintsToggled,
   IdleInhibitorToggled,
   KeymapSelected,
@@ -1063,6 +1065,16 @@ export const WindowAction = {
   GroupGrabbed: (group: NodeRef) => ({
     group,
     kind: WindowActionKind.GroupGrabbed as const,
+  }),
+
+  /**
+   * Client `id` drew another size than its box, so its window should grow `by`
+   * this much to fit (`useOwnSize`). A float grows, on its screen. A tile stays.
+   */
+  GrownToFit: (id: string, by: Pick<Rect, "height" | "width">) => ({
+    by,
+    id,
+    kind: WindowActionKind.GrownToFit as const,
   }),
 
   /**
@@ -2359,6 +2371,28 @@ const reduceAction = (
         ? actedOn(state, action.id, action.action)
         : state;
     }
+    case WindowActionKind.GrownToFit: {
+      const workspace = workspaceHolding(state, action.id);
+      const float =
+        workspace === undefined ? undefined : floatOn(workspace, action.id);
+      // A float of several windows has no one client's size.
+      if (
+        workspace === undefined ||
+        float === undefined ||
+        windowsIn(float.root).length > 1
+      ) {
+        return state;
+      } else {
+        const box = grownWithin(
+          float,
+          action.by,
+          screenFor(state, workspace.name),
+        );
+        return onWorkspace(state, workspace.name, (found) =>
+          floatSized(found, action.id, box),
+        );
+      }
+    }
     case WindowActionKind.WindowResized: {
       const workspace = workspaceHolding(state, action.id);
       // The drag outlives a `floating toggle`, which tiles the window under it.
@@ -2999,6 +3033,34 @@ const openHidden = (state: WindowState, window: ShellWindow): WindowState => ({
   background: [...state.background, window.id],
   windows: [...state.windows, window],
 });
+
+// The box of `float` grown `by` this much, no larger than `screen` and all on it.
+// Along a way the user left it partly off the screen its corner stays, as sway
+// keeps it.
+const grownWithin = (
+  float: Float,
+  by: Pick<Rect, "height" | "width">,
+  screen: Rect,
+): Rect => {
+  const { height, width } = sizedTo(
+    float,
+    Math.min(float.width + by.width, screen.width),
+    Math.min(float.height + by.height, screen.height),
+  );
+  return {
+    height,
+    width,
+    x: fitsIn(float.x, float.width, screen.width)
+      ? Math.max(0, Math.min(float.x, screen.width - width))
+      : float.x,
+    y: fitsIn(float.y, float.height, screen.height)
+      ? Math.max(0, Math.min(float.y, screen.height - height))
+      : float.y,
+  };
+};
+
+const fitsIn = (start: number, length: number, room: number): boolean =>
+  start >= 0 && start + length <= room;
 
 // The engine's id behind background window `id`, which is always a browser's.
 const engineIdOf = (id: string): string => {

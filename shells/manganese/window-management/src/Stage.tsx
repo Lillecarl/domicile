@@ -170,6 +170,8 @@ type Props = {
    * appearing under a still pointer.
    */
   onHover: (id: string, at: Spot) => void;
+  /** Client `id` drew another size than its box. See `AppWindow`. */
+  onOwnSize: (id: string, by: Rect) => void;
   /**
    * Browser window `id`'s page or an extension asked for it in front. See
    * `BrowserWindow`.
@@ -278,6 +280,7 @@ export const Stage = memo(
     modifiers: { meta, shift },
     onBarPress,
     onClose,
+    onOwnSize,
     onDescription,
     onDismiss,
     onDrop,
@@ -676,6 +679,7 @@ export const Stage = memo(
                         ? pressedWithMeta
                         : undefined
                     }
+                    onOwnSize={onOwnSize}
                     onPageFullscreen={onPageFullscreen}
                     onPlayedOut={onPlayedOut}
                     onSearchPages={onSearchPages}
@@ -1250,6 +1254,7 @@ type WindowContentsProps = {
   hasKeyboard: boolean;
   heldByAnAgent: boolean;
   motion: WindowMotion;
+  onOwnSize: (id: string, by: Rect) => void;
   onDescription: (window: string, description: string) => void;
   onFocusRequest: (id: string) => void;
   onHover: (id: string, at: Spot) => void;
@@ -1313,6 +1318,7 @@ const WindowContents = memo(
     heldByAnAgent,
     locked,
     motion,
+    onOwnSize,
     onDescription,
     onFocusRequest,
     onHover,
@@ -1356,6 +1362,12 @@ const WindowContents = memo(
     const asked = useCallback(() => {
       onFocusRequest(id);
     }, [id, onFocusRequest]);
+    const ownSizeDrawn = useCallback(
+      (by: Rect) => {
+        onOwnSize(id, by);
+      },
+      [id, onOwnSize],
+    );
     const pressedWithMeta = useMemo(
       () =>
         onModifierPress === undefined
@@ -1424,6 +1436,7 @@ const WindowContents = memo(
               maxSize={window.maxSize}
               motion={motion}
               onMotionEnded={ended}
+              onOwnSize={ownSizeDrawn}
               popups={popups}
               rect={contents?.rect}
               resizing={unheld}

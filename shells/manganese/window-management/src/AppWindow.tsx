@@ -13,7 +13,7 @@ import { usePointerConfinement } from "@domicile-desktop/sdk-react/pointer-confi
 import { useContext, useEffect, useRef, useState } from "react";
 import { css, cx } from "../styled-system/css";
 import { AppPopup } from "./AppPopup";
-import { clientBox, placedInBox } from "./client-box";
+import { clientBox, drawingSizeOf, placedInBox } from "./client-box";
 import { endsOwnAnimation } from "./own-animation";
 import { CROSSING, popupDepthOf } from "./placement";
 import type { WindowPopup } from "./popup";
@@ -21,6 +21,7 @@ import type { Rect } from "./rect";
 import type { Restack } from "./restacking";
 import { SlidingScreen } from "./sliding-screen";
 import { useLowered } from "./useLowered";
+import { useOwnSize } from "./useOwnSize";
 import type { Settler } from "./useSettling";
 import { UPRIGHT, useSettling } from "./useSettling";
 import type { SizeLimit } from "./window";
@@ -136,6 +137,11 @@ type Props = {
    * removed. Uses the animation event so the duration lives only in CSS.
    */
   onMotionEnded: () => void;
+  /**
+   * Called for a floating window whose client keeps another size than its box,
+   * with what the box should grow by. See `useOwnSize`.
+   */
+  onOwnSize: (by: Rect) => void;
   /** Its client's popups, drawn over it. See `AppPopup`. */
   popups: readonly WindowPopup[];
   /**
@@ -189,6 +195,7 @@ export const AppWindow = ({
   maxSize,
   motion,
   onMotionEnded,
+  onOwnSize,
   popups,
   rect,
   resizing,
@@ -259,6 +266,21 @@ export const AppWindow = ({
   useEffect(() => {
     domicile.windows.setBounds(appId, { height, width, x, y });
   }, [appId, domicile, height, width, x, y]);
+
+  useOwnSize({
+    appId,
+    box:
+      client !== undefined &&
+      floating &&
+      !fullscreen &&
+      !dragging &&
+      !resizing &&
+      !isMoving(motion)
+        ? drawingSizeOf(client, bare)
+        : undefined,
+    onOwnSize,
+    windows: domicile.windows,
+  });
 
   // Holds the pointer in the window for a game or VM viewer that asked, while
   // it has the keyboard.

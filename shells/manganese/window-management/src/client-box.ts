@@ -50,6 +50,15 @@ export const placedInBox = (
       }),
 });
 
+/** The size `client`, a {@link clientBox}, has inside its edges to draw in. */
+export const drawingSizeOf = (
+  client: Rect,
+  bare: boolean,
+): Pick<Rect, "height" | "width"> => ({
+  height: client.height - edgesDown(bare),
+  width: client.width - EDGES_ACROSS,
+});
+
 /** The contents box's edges on its left and right. */
 const EDGES_ACROSS = 2 * EDGE;
 

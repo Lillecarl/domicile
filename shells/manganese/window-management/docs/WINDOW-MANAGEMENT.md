@@ -237,6 +237,12 @@ its own frame leaves out its shadow, rounded corners and resize border:
   only the outside strip is a border.
 - A float can't be resized below 240×120 px, and its top-left corner stays on
   the desktop.
+- **A lone float takes the size its client draws**, as in sway
+  (`useOwnSize.ts`): a dialog grows with what it shows, and a video player
+  keeps its film's shape. The engine stretches what a client draws over its
+  box. A client gets half a second to settle in a new box first, and two to
+  draw anything new in it. A float on its screen stays whole on it as it grows;
+  one left partly off keeps its corner.
 - **A float moves to the screen its center is dragged onto**, as in sway
   (`floatDragged`). A browser window crosses screens without reloading.
 - A scratchpad window shows as wide and tall as the screen, less 48px at the

@@ -1760,6 +1760,9 @@ const stageActionsOf = (
   onNewTabRun: (id: string, args: readonly string[]) => {
     act(WindowAction.NewTabRun(id, args));
   },
+  onOwnSize: (id: string, by: Rect) => {
+    act(WindowAction.GrownToFit(id, by));
+  },
   onPageFullscreen: (id: string, fullscreen: boolean) => {
     act(WindowAction.PageFullscreened(id, fullscreen));
   },

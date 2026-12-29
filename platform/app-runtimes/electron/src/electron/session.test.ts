@@ -1,4 +1,8 @@
 import { describe, expect, it } from "bun:test";
+import { mkdtemp, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 import { siteCookie } from "./cookies.fixture.ts";
 import { NETWORK } from "./network.fixture.ts";
 import type { PermissionMessage } from "./permissions.ts";
@@ -535,6 +539,54 @@ describe(createSessions, () => {
   });
 
   describe("fetch", () => {
+    it("asks the app's own handler for a scheme it serves, as Electron does", async () => {
+      const { sessions } = setUp();
+      const session = sessions.fromPartition("persist:a");
+      session.protocol.handle("app", async (request) => {
+        const said = `${request.method} ${request.url} ${await request.text()}`;
+        return new Response(said, { status: 201 });
+      });
+
+      const response = await session.fetch("app://notes/a", {
+        body: "me",
+        method: "POST",
+      });
+
+      expect(response.status).toBe(201);
+      expect(await response.text()).toBe("POST app://notes/a me");
+      await expect(
+        sessions.defaultSession.fetch("app://notes/a"),
+      ).rejects.toThrow();
+    });
+
+    it("reads a scheme's registered directory", async () => {
+      const root = await mkdtemp(join(tmpdir(), "electron-host-source-"));
+      await writeFile(join(root, "a.txt"), "one");
+      const { defaultSession } = setUp().sessions;
+      defaultSession.protocol.registerSource("app", {
+        routes: [
+          { source: { headers: { "x-a": "1" }, root, type: "directory" } },
+        ],
+      });
+
+      const response = await defaultSession.fetch("app://notes/a.txt");
+
+      expect(response.headers.get("x-a")).toBe("1");
+      expect(await response.text()).toBe("one");
+      await expect(defaultSession.fetch("app://notes/b.txt")).rejects.toThrow(
+        "net::ERR_FILE_NOT_FOUND",
+      );
+    });
+
+    it("fails for a handler that answers with a network error", async () => {
+      const { defaultSession } = setUp().sessions;
+      defaultSession.protocol.handle("app", () => Response.error());
+
+      await expect(defaultSession.fetch("app://notes/a")).rejects.toThrow(
+        "fetch failed: the app: handler answered with a network error",
+      );
+    });
+
     /** Sessions whose engine keeps a cookie only for the site of its URL. */
     const keeping = (site: string) => {
       const kept: [name: string | undefined, url: string][] = [];
@@ -565,6 +617,21 @@ describe(createSessions, () => {
       const { sessions } = setUp(calls);
       return { kept, session: sessions.defaultSession };
     };
+
+    it("goes past the app's handler when asked to, so a handler can pass a request on", async () => {
+      using server = Bun.serve({ fetch: () => new Response("hi"), port: 0 });
+      const { session } = keeping("localhost");
+      session.protocol.handle("http", async (request) => {
+        const passed = await session.fetch(request, {
+          bypassCustomProtocolHandlers: true,
+        });
+        return new Response(`handled ${await passed.text()}`);
+      });
+
+      const response = await session.fetch(`http://localhost:${server.port}/`);
+
+      expect(await response.text()).toBe("handled hi");
+    });
 
     it("answers with the response when the engine refuses one of its cookies, and keeps the rest", async () => {
       using server = Bun.serve({

@@ -24,7 +24,7 @@ import type {
   PermissionRequestHandler,
   Permissions,
 } from "./permissions.ts";
-import type { createProtocols, Protocol } from "./protocol.ts";
+import type { createProtocols, Protocol, ProtocolHandler } from "./protocol.ts";
 import type { ProxyConfig } from "./proxy.ts";
 import { setProxy } from "./proxy.ts";
 import { headersToDrop, MAX_REDIRECTS, redirectOf } from "./redirects.ts";
@@ -60,6 +60,12 @@ const emulations = new WeakMap<
   ReturnType<typeof createNetworkEmulation>
 >();
 
+/** `fetch`'s options, with Electron's own. */
+type SessionRequestInit = RequestInit & {
+  /** Sends the request out even in a scheme the app handles. */
+  readonly bypassCustomProtocolHandlers?: boolean;
+};
+
 /** Electron's `PreloadScript`. */
 type PreloadScript = {
   readonly type: "frame" | "service-worker";
@@ -92,6 +98,7 @@ export class Session extends EventEmitter {
   readonly cookies: Cookies;
   readonly #calls: SessionCalls;
   readonly #network: Network;
+  readonly #handlerFor: (url: string) => ProtocolHandler | undefined;
   readonly #permissions: Permissions;
 
   readonly protocol: Protocol;
@@ -100,6 +107,7 @@ export class Session extends EventEmitter {
   constructor(
     partition: string,
     protocol: Protocol,
+    handlerFor: (url: string) => ProtocolHandler | undefined,
     webRequest: WebRequest,
     calls: SessionCalls,
     permissions: Permissions,
@@ -107,6 +115,7 @@ export class Session extends EventEmitter {
   ) {
     super();
     this.protocol = protocol;
+    this.#handlerFor = handlerFor;
     this.webRequest = webRequest;
     partitions.set(this, partition);
     sessionCalls.set(this, calls);
@@ -223,13 +232,30 @@ export class Session extends EventEmitter {
 
   /**
    * A request from the main process with this session's cookies, as
-   * Electron's goes out with them, keeping the cookies it sets.
+   * Electron's goes out with them, keeping the cookies it sets. One in a
+   * scheme the app handles goes to its handler.
    */
-  fetch(input: string | Request, init?: RequestInit) {
+  fetch(input: string | Request, init?: SessionRequestInit) {
     return this.#send(input, init);
   }
 
-  async #send(input: string | Request, init?: RequestInit) {
+  async #send(input: string | Request, init?: SessionRequestInit) {
+    const url = typeof input === "string" ? input : input.url;
+    const handler =
+      init?.bypassCustomProtocolHandlers === true
+        ? undefined
+        : this.#handlerFor(url);
+    return handler === undefined
+      ? await this.#sendOut(input, init)
+      : await handledBy(
+          handler,
+          typeof input === "string"
+            ? new Request(input, init)
+            : new Request(input, init),
+        );
+  }
+
+  async #sendOut(input: string | Request, init?: RequestInit) {
     const request =
       typeof input === "string"
         ? new Request(input, init)
@@ -549,6 +575,19 @@ export class Session extends EventEmitter {
   }
 }
 
+/** What `handler` answers the app's own `request`, as `fetch` gives it. */
+const handledBy = async (handler: ProtocolHandler, request: Request) => {
+  const response = await handler(request);
+  if (response.type === "error") {
+    const { protocol } = new URL(request.url);
+    throw new TypeError(
+      `fetch failed: the ${protocol} handler answered with a network error`,
+    );
+  } else {
+    return response;
+  }
+};
+
 /** A request's body, as a copy of the request, or one that is sent only once. */
 type KeptBody = ReturnType<Request["clone"]> | "streamed";
 
@@ -599,6 +638,7 @@ export const createSessions = (
       const session = new Session(
         partition,
         protocols.forSession(partition),
+        (url) => protocols.handlerFor(partition, url),
         webRequests.forSession(partition),
         calls.forSession(partition),
         permissions.forSession(partition),

@@ -239,6 +239,22 @@ export const createProtocols = (
       flows.get(request)?.cancel();
     },
     forSession,
+    /**
+     * What answers `session`'s requests to `url` in the app itself, or none
+     * where the network or the file system does.
+     */
+    handlerFor: (session: string, url: string): ProtocolHandler | undefined => {
+      const scheme = new URL(url).protocol.slice(0, -1);
+      const handlers = sessions.get(session);
+      const source = handlers?.sources.get(scheme);
+      return (
+        handlers?.interceptors.get(scheme) ??
+        handlers?.handlers.get(scheme) ??
+        (source === undefined
+          ? undefined
+          : (request) => sourceResponse(source, request))
+      );
+    },
     /** The page took `bytes` of `request`'s streamed answer. */
     taken: (request: number, bytes: number) => {
       flows.get(request)?.taken(bytes);
@@ -268,6 +284,20 @@ const fromSource = (
         status: 200,
         type: "protocol_response",
       };
+};
+
+/** The answer `source` gives the app's own `request`. */
+const sourceResponse = async (source: ProtocolSource, request: Request) => {
+  const file = sourceFile(source, new URL(request.url));
+  const response =
+    file === undefined
+      ? undefined
+      : await fileResponse(file.path, new Headers(file.headers));
+  if (response === undefined) {
+    throw new Error(FILE_NOT_FOUND);
+  } else {
+    return response;
+  }
 };
 
 /**

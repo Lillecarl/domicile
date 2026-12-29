@@ -842,6 +842,9 @@ the host with no part of the engine's own.
   session's pages ([Page calls](#page-calls)), and of each it opens later
   (`src/electron/network-emulation.ts`). A session's service workers are
   not throttled.
+- **The app's own scheme:** `net.fetch` and `session.fetch` ask the session's
+  handler for the URL's scheme, unless `bypassCustomProtocolHandlers` is set, as
+  Electron's do.
 - **The app's own requests** (`net`, `session.fetch`, `WebSocket`, an `http`
   protocol's answer) reach any address, so they go out with the `fetch` and
   `WebSocket` of the app's realm, which `host-hand-offs.ts` hands the host as

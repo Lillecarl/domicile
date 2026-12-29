@@ -209,6 +209,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - Apps that keep a translation per language, not per country, start in your language instead of English.
 - An app you listed, started from a terminal, such as `slack`, runs on the desktop's browser too, instead of as a second copy.
 - Apps that open maximized show their window, an app coming to the front no longer shows its hidden windows, and Reload works in more apps.
+- An app's hidden menu bar stays hidden after Shift+Alt, or a shortcut of the desktop's with Alt in it.
 - An app's Zoom In, Zoom Out, Developer Tools and About menu items work.
 - Vencord and Vesktop no longer hit an error when a page opens a frame inside it.
 - An app's second shortcut for a menu item, such as Ctrl+= to zoom in, works, and so do Ctrl++ and Ctrl+? on a US keyboard.
@@ -242,10 +243,12 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - A link opened in a new window loads as the page's, as in Chrome, not as if you had typed its address.
 - The profile menu stays open when you pin a site.
 - Alt+Left and Ctrl+R leave a page alone while its file picker or dialog is open, so a filled-in form isn't lost.
+- Holding one of a browser window's shortcuts runs it once, as in Chrome: Alt+Left goes back one page, and Ctrl+Shift+I opens one window. Zoom goes on while you hold it.
 - After you enter an address, Space and the arrow keys scroll the page.
 - Holding down one of the desktop's shortcuts no longer types its letter into the page or Electron app over and over.
 - A page's alert, sign-in or failed load no longer takes the keyboard out of the launcher or the address you're typing.
 - A site's question about your camera, location or notifications stays until you answer it, and no longer takes the keyboard while you type.
+- Enter held down as a dialog opens, such as an app asking to record your screen, no longer answers it.
 - A page's question, such as whether it may open an app or edit a file, starts with no button selected, so a key you were typing doesn't answer it. Press Tab to reach the buttons, or Escape to say no.
 - A pinned site's sign-in on another of its addresses, such as DocuSign's, stays in the site's profile.
 - Dragging an image into another window drops the image, not its link.

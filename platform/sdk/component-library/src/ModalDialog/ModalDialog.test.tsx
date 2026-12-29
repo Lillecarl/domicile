@@ -1,6 +1,12 @@
 import { describe, expect, it, mock } from "bun:test";
 import { loadEmittedStylesheet } from "@domicile-desktop/test-support/emitted-stylesheet";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createRef, useMemo } from "react";
 import { flushSync } from "react-dom";
@@ -429,6 +435,52 @@ describe(ModalDialog, () => {
         });
       });
       expect(screen.getByRole("textbox")).toHaveValue("");
+    });
+  });
+
+  // A key held as a dialog opens, such as the Enter that asked for it, would
+  // answer it before the user read it.
+  describe("a held key", () => {
+    const renderAsking = () => {
+      const heard: string[] = [];
+      render(
+        <ModalDialog footer={<Button>Allow</Button>} open title="Allow?">
+          <Input
+            aria-label="Name"
+            onKeyDown={({ key }) => {
+              heard.push(key);
+            }}
+          />
+          <textarea aria-label="Note" />
+        </ModalDialog>,
+      );
+      return heard;
+    };
+    const allows = (element: HTMLElement, key: string, repeat: boolean) =>
+      fireEvent.keyDown(element, { key, repeat });
+
+    it.each([["Enter"], [" "]])("presses no button on %p", (key) => {
+      renderAsking();
+      const allow = screen.getByRole("button", { name: "Allow" });
+
+      expect(allows(allow, key, false)).toBe(true);
+      expect(allows(allow, key, true)).toBe(false);
+    });
+
+    it("sends no form and runs nothing on Enter, and types a space", () => {
+      const heard = renderAsking();
+      const name = screen.getByRole("textbox", { name: "Name" });
+
+      expect(allows(name, "Enter", true)).toBe(false);
+      expect(allows(name, " ", true)).toBe(true);
+      expect(heard).toStrictEqual([" "]);
+    });
+
+    it("types new lines in a text area", () => {
+      renderAsking();
+      const note = screen.getByRole("textbox", { name: "Note" });
+
+      expect(allows(note, "Enter", true)).toBe(true);
     });
   });
 

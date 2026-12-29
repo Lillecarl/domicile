@@ -72,12 +72,13 @@ const page = (fields: Parameters<FakeDesktop["openBrowser"]>[1] = {}) => {
   return {
     calls,
     fake,
-    press: (key: string) => {
+    press: (key: string, held: KeyboardEventInit = {}) => {
       act(() => {
         view.dispatchEvent(
           new KeyboardEvent(WEBVIEW_GUEST_KEYDOWN_EVENT, {
             ctrlKey: true,
             key,
+            ...held,
           }),
         );
       });
@@ -129,6 +130,16 @@ describe("PagePane", () => {
     const { press } = page();
     press("l");
     expect(screen.getByLabelText("Address")).toHaveFocus();
+  });
+
+  it("reloads once while Ctrl+R is held", () => {
+    const { calls, press, view } = page();
+    view.reload = () => {
+      calls.push(["reload"]);
+    };
+    press("r");
+    press("r", { repeat: true });
+    expect(calls).toStrictEqual([["reload"]]);
   });
 
   it("leaves the keyboard in the window the user is in as another page asks", () => {

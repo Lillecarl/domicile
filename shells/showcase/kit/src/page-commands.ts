@@ -4,6 +4,7 @@
 import {
   BrowserCommand,
   browserCommandFor,
+  runsOnPress,
 } from "@domicile-desktop/manganese-browser/browser-command";
 import type { PageMenuItem } from "@domicile-desktop/manganese-browser/page-menu";
 import {
@@ -96,7 +97,9 @@ export const usePageKeys = (
         const command = browserCommandFor(event);
         if (command !== undefined) {
           event.preventDefault();
-          run(command);
+          if (runsOnPress(event, command)) {
+            run(command);
+          }
         }
       };
       const zoomIn = () => {

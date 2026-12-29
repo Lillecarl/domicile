@@ -2276,6 +2276,31 @@ describe("BrowserWindow", () => {
       expect(calls).toStrictEqual(["reload"]);
     });
 
+    // Or holding Alt+Left would go back through the whole history.
+    it("runs a held chord once, from its page and its address bar", () => {
+      const { container } = renderWindow();
+      const calls = driven(view(container));
+      const chord = { altKey: true, key: "ArrowLeft" };
+
+      guestPresses(view(container), chord);
+      guestPresses(view(container), { ...chord, repeat: true });
+      fireEvent.keyDown(address(), chord);
+      const taken = !fireEvent.keyDown(address(), { ...chord, repeat: true });
+
+      expect(calls).toStrictEqual(["back", "back"]);
+      expect(taken).toBe(true);
+    });
+
+    it("goes on zooming while a zoom chord is held", () => {
+      const { container } = renderWindow();
+      const asked = zoomable(view(container), 1);
+
+      guestPresses(view(container), { ctrlKey: true, key: "+" });
+      guestPresses(view(container), { ctrlKey: true, key: "+", repeat: true });
+
+      expect(asked).toHaveLength(2);
+    });
+
     // Chrome's tab search.
     it("asks for the open pages on Ctrl+Shift+A, from its page or address", () => {
       const asked: true[] = [];
@@ -4339,6 +4364,32 @@ describe("an Electron app's menu bar", () => {
 
     guestPresses(element, { altKey: true, code: "AltLeft", key: "Alt" });
     guestLetsGo(element, { code: "AltLeft", key: "Alt" });
+    expect(menuBar()).not.toBeInTheDocument();
+  });
+
+  // Shift+Alt switches keyboard layouts on many desks.
+  it("shows no auto-hidden bar for Alt pressed with another modifier held", () => {
+    const { rendered } = appWindow({ autoHide: true });
+    const element = view(rendered.container);
+
+    for (const held of ["ctrlKey", "metaKey", "shiftKey"]) {
+      guestPresses(element, { altKey: true, [held]: true, key: "Alt" });
+      guestLetsGo(element, { [held]: true, key: "Alt" });
+      expect(menuBar()).not.toBeInTheDocument();
+    }
+  });
+
+  // The engine takes the desktop's chords, so the window hears only Alt.
+  it("shows no auto-hidden bar for Alt held for the desktop's shortcut", () => {
+    const { host, rendered } = appWindow({ autoHide: true });
+    const element = view(rendered.container);
+
+    guestPresses(element, { altKey: true, key: "Alt" });
+    act(() => {
+      host.press("Alt+t");
+    });
+    guestLetsGo(element, { key: "Alt" });
+
     expect(menuBar()).not.toBeInTheDocument();
   });
 });

@@ -14,6 +14,7 @@ import {
 import {
   BrowserCommand,
   browserCommandFor,
+  runsOnPress,
 } from "@domicile-desktop/manganese-browser/browser-command";
 import { FindBar } from "@domicile-desktop/manganese-browser/FindBar";
 import { LinkTarget } from "@domicile-desktop/manganese-browser/LinkTarget";
@@ -853,7 +854,11 @@ export const BrowserWindow = ({
     } else {
       const pressed = (event: KeyboardEvent) => {
         altAlone.current =
-          event.key === "Alt" && (altAlone.current || !event.repeat);
+          event.key === "Alt" &&
+          !event.ctrlKey &&
+          !event.metaKey &&
+          !event.shiftKey &&
+          (altAlone.current || !event.repeat);
         // An app's accelerators come before the browser's keys, as its menu
         // runs them in Electron, and Alt with a mnemonic opens a menu.
         const accelerated =
@@ -870,7 +875,7 @@ export const BrowserWindow = ({
           chooseMenuEntry(accelerated.id);
         } else if (mnemonic !== undefined) {
           setOpenMenu(mnemonic.id);
-        } else if (command !== undefined) {
+        } else if (command !== undefined && runsOnPress(event, command)) {
           run(command);
         }
       };
@@ -888,11 +893,16 @@ export const BrowserWindow = ({
       const zoomOut = () => {
         zoomBy(zoomedOut);
       };
+      // The engine takes the desktop's chords, so `pressed` hears none.
+      const stopShortcuts = domicile.keyboard.on("shortcut", () => {
+        altAlone.current = false;
+      });
       page.addEventListener(WEBVIEW_GUEST_KEYDOWN_EVENT, pressed);
       page.addEventListener(WEBVIEW_GUEST_KEYUP_EVENT, released);
       view.addEventListener(WEBVIEW_ZOOM_IN_REQUEST_EVENT, zoomIn);
       view.addEventListener(WEBVIEW_ZOOM_OUT_REQUEST_EVENT, zoomOut);
       return () => {
+        stopShortcuts();
         page.removeEventListener(WEBVIEW_GUEST_KEYDOWN_EVENT, pressed);
         page.removeEventListener(WEBVIEW_GUEST_KEYUP_EVENT, released);
         view.removeEventListener(WEBVIEW_ZOOM_IN_REQUEST_EVENT, zoomIn);
@@ -1134,8 +1144,8 @@ export const BrowserWindow = ({
         if (command !== undefined) {
           event.preventDefault();
           if (
-            blocking === null ||
-            !(holdsFocus(page) || holdsFocus(reaching))
+            runsOnPress(event, command) &&
+            (blocking === null || !(holdsFocus(page) || holdsFocus(reaching)))
           ) {
             run(command);
           }

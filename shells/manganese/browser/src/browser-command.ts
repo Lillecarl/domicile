@@ -68,6 +68,18 @@ export const browserCommandFor = (press: Press): BrowserCommand | undefined => {
   }
 };
 
+/**
+ * Whether a press runs its `command`. A held key runs it once, as in Chrome,
+ * or Ctrl+Shift+I would open window after window; zoom goes on.
+ */
+export const runsOnPress = (
+  { repeat }: Pick<KeyboardEvent, "repeat">,
+  command: BrowserCommand,
+): boolean =>
+  !repeat ||
+  command === BrowserCommand.ZoomIn ||
+  command === BrowserCommand.ZoomOut;
+
 const altCommandFor = (key: string): BrowserCommand | undefined => {
   switch (key) {
     case "d": {

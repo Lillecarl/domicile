@@ -168,7 +168,8 @@ tools/security-gate/scripts/approve.sh <pull request>...
     has, has its path after it.
   - A permission of a policy shows each place the package's code uses it at the
     head, read from its syntax tree by `src/uses.ts`; one whose code or files
-    changed shows only those; one whose why changed, only its changed sentences.
+    changed shows only those. One whose why alone is reworded isn't listed: it
+    needs no signature.
 - The description is labeled as
   unverified since it is where a prompt injection or a false "this is safe"
   would be. Every policy key has a describer (`src/policy-changes.ts`) or is

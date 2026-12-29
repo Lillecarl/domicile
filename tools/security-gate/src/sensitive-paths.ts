@@ -544,8 +544,9 @@ export const originsFindings = (
 /**
  * Flags each changed package.json that changes what it runs or how an import
  * resolves, or whose policy grants something new: an entry added, or one
- * whose terms or why changed. An entry only removed narrows what the package
- * may do, so it goes through. Its other keys are left to the other rules, and
+ * whose terms changed. An entry only removed narrows what the package may do,
+ * and one whose why alone is reworded changes nothing it may do, so both go
+ * through. Its other keys are left to the other rules, and
  * its layout keys are no security matter. One whose policy doesn't read is
  * held whole.
  */

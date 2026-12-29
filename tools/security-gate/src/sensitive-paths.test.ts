@@ -669,12 +669,6 @@ describe("policyFindings", () => {
     ).toBe(1);
     expect(
       flagged(
-        { programs: { git: { files: { "a.ts": 1 }, why: "w" } } },
-        { programs: { git: { files: { "a.ts": 1 }, why: "x" } } },
-      ),
-    ).toBe(1);
-    expect(
-      flagged(
         { files: { "a.wasm": { sha256: "a".repeat(64), why: "w" } } },
         { files: { "a.wasm": { sha256: "b".repeat(64), why: "w" } } },
       ),
@@ -720,8 +714,8 @@ describe("policyFindings", () => {
   });
 
   it("lets an entry's files narrow through, and holds them widening", () => {
-    const git = (files: Record<string, number>, why = "w") => ({
-      programs: { git: { files, why } },
+    const git = (files: Record<string, number>) => ({
+      programs: { git: { files, why: "w" } },
     });
     // A file dropped, a count lowered, or both.
     expect(flagged(git({ "a.ts": 1, "b.ts": 2 }), git({ "b.ts": 2 }))).toBe(0);
@@ -744,8 +738,41 @@ describe("policyFindings", () => {
     expect(flagged(git({ "a.ts": 1 }), git({ "a.ts": 2 }))).toBe(1);
     expect(flagged(git({ "a.ts": 2 }), git({ "b.ts": 1 }))).toBe(1);
     expect(flagged(host({ "a.ts": 1 }), host({ "b.ts": 1 }))).toBe(1);
-    // Narrowed, but for a new reason: the why is still held.
-    expect(flagged(git({ "a.ts": 2 }), git({ "a.ts": 1 }, "x"))).toBe(1);
+  });
+
+  it("lets a reworded why through, and holds what changes beside it", () => {
+    const grants = (
+      why: string,
+      { count = 1, dependency = {}, kind = "fetched", sha = "a" } = {},
+    ) => {
+      const entry = { files: { "a.ts": count }, why };
+      return {
+        dependencies: { bus: { env: { A: { why } }, ...dependency } },
+        endpoints: { "https://a.test": { kind, why } },
+        env: { HOME: entry },
+        files: { "a.wasm": { sha256: sha.repeat(64), why } },
+        loadsCode: { "import(p)": entry },
+        network: entry,
+        programs: { git: entry },
+      };
+    };
+    expect(flagged(grants("w"), grants("x"))).toBe(0);
+    expect(flagged(grants("w", { count: 2 }), grants("x"))).toBe(0);
+    for (const more of [
+      { count: 2 },
+      { dependency: { network: { why: "x" } } },
+      { kind: "opened" },
+      { sha: "b" },
+    ]) {
+      expect(flagged(grants("w"), grants("x", more))).toBe(1);
+    }
+    // The same why, for something else.
+    expect(
+      flagged(
+        { programs: { git: { files: { "a.ts": 1 }, why: "w" } } },
+        { programs: { sh: { files: { "a.ts": 1 }, why: "w" } } },
+      ),
+    ).toBe(1);
   });
 
   it("keeps an approval of a grant through later removals", () => {
@@ -767,12 +794,6 @@ describe("policyFindings", () => {
   it("holds a change to what a package's code uses, by name", () => {
     expect(
       flagged({}, { env: { HOME: { files: { "a.ts": 1 }, why: "w" } } }),
-    ).toBe(1);
-    expect(
-      flagged(
-        { programs: { git: { files: { "a.ts": 1 }, why: "w" } } },
-        { programs: { git: { files: { "a.ts": 1 }, why: "w2" } } },
-      ),
     ).toBe(1);
     expect(
       flagged(

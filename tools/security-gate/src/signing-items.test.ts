@@ -198,30 +198,19 @@ describe("signingItems", () => {
     ]);
   });
 
-  it("shows only a reworded reason's changed sentences", async () => {
-    expect(
-      await items({
-        policy: {
-          is: { env: list("HOME", "Same. New one.") },
-          was: { env: list("HOME", "Same. Old one.") },
-        },
-      }),
-    ).toEqual([
-      {
-        lines: ["- Old one.", "+ New one."],
-        permission: "Read the environment variable HOME",
-        status: "reworded reason",
-      },
-    ]);
-  });
-
   it("leaves out what grants nothing", async () => {
     expect(
       await items({
         after: { "pkg/a.ts": 'Bun.spawn(["git"]);' },
         policy: {
-          is: { env: list("A"), programs: list("git") },
-          was: { env: list("B"), programs: list("git", "w", "a.ts", 2) },
+          is: {
+            env: { ...list("A"), ...list("C", "Reworded.") },
+            programs: list("git"),
+          },
+          was: {
+            env: { ...list("B"), ...list("C") },
+            programs: list("git", "w", "a.ts", 2),
+          },
         },
       }),
     ).toHaveLength(1);

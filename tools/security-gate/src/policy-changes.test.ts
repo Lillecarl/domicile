@@ -457,14 +457,6 @@ describe("describePolicyChange", () => {
     ).toEqual([
       {
         entry: "bus",
-        op: "changed",
-        title:
-          "Lets its dependency bus read the environment variable OLD, for a new reason",
-        was: "Old.",
-        why: "Still.",
-      },
-      {
-        entry: "bus",
         op: "added",
         title:
           "Lets its dependency bus run code from a string or load native code",

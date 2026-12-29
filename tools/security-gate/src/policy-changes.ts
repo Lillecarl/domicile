@@ -3,7 +3,8 @@
  * added, removed or changed, with its why and the code that uses it, instead
  * of the JSON diff. Every key of a policy has a describer here, or says it isn't a
  * security matter, so a new kind of policy entry can't be added without
- * saying how an approver reads it.
+ * saying how an approver reads it. A `why` only reworded is no change: what the
+ * package may do is the same.
  */
 
 import { z } from "zod";
@@ -42,8 +43,6 @@ export type PolicyChange = {
   readonly may?: string;
   /** Each place the package's code uses it. */
   readonly where?: readonly Place[];
-  /** Only its why changed: what the package may do is the same. */
-  readonly rewords?: true;
   /**
    * Only fewer files, or fewer uses in them: like a removal, it grants
    * nothing new, so it needs no approval.
@@ -232,8 +231,8 @@ type EntryTitles = {
 };
 
 /**
- * One entry's changes, from `was` to `is`: added, removed, or given a new why
- * or files. `shown` is the entry itself, when its title doesn't name it, and
+ * One entry's changes, from `was` to `is`: added, removed, or given new
+ * files. `shown` is the entry itself, when its title doesn't name it, and
  * `isUse` picks its uses.
  */
 const entryChanges = (
@@ -261,20 +260,6 @@ const entryChanges = (
     return [{ ...shown, key, op: "removed", title: titles.not, was: was.why }];
   } else if (was !== undefined && is !== undefined) {
     return [
-      ...(was.why === is.why
-        ? []
-        : [
-            {
-              ...shown,
-              key,
-              may: titles.may,
-              op: "changed" as const,
-              rewords: true as const,
-              title: `${titles.may}, for a new reason`,
-              was: was.why,
-              why: is.why,
-            },
-          ]),
       ...(JSON.stringify(was.files) === JSON.stringify(is.files)
         ? []
         : [
@@ -308,7 +293,7 @@ const entryChanges = (
   }
 };
 
-/** A list's changes: each entry added, removed, or given a new why or files. */
+/** A list's changes: each entry added, removed, or given new files. */
 const list =
   (key: List): Describer =>
   (before, after, context) =>
@@ -426,16 +411,6 @@ const endpoints: Describer = (before, after, context) =>
             was: was.why,
             why: is.why,
           });
-        } else if (was.why !== is.why) {
-          changes.push({
-            ...base,
-            may: KIND_TITLES[is.kind] ?? is.kind,
-            op: "changed",
-            rewords: true,
-            title: `${KIND_TITLES[is.kind] ?? is.kind}, for a new reason`,
-            was: was.why,
-            why: is.why,
-          });
         }
         if (JSON.stringify(was.files) !== JSON.stringify(is.files)) {
           changes.push({
@@ -487,18 +462,10 @@ const files: Describer = (before, after) =>
           },
         ];
       } else if (was !== undefined && is !== undefined) {
-        return [
-          was.sha256 === is.sha256
-            ? {
-                ...base,
-                may: HOLDS,
-                op: "changed",
-                rewords: true,
-                title: "Holds this unreadable file for a new reason",
-                was: was.why,
-                why: is.why,
-              }
-            : {
+        return was.sha256 === is.sha256
+          ? []
+          : [
+              {
                 ...base,
                 may: HOLDS,
                 op: "changed",
@@ -506,7 +473,7 @@ const files: Describer = (before, after) =>
                 was: was.why,
                 why: is.why,
               },
-        ];
+            ];
       } else {
         return [];
       }
@@ -553,8 +520,8 @@ const dependencies: Describer = (before, after) =>
               : [[JSON.stringify([key, ""]), why] as const];
           }),
         ]) as Record<string, string>;
-      return keyed(uses(was), uses(is)).map(
-        ({ is: why, key: use, was: wasWhy }): PolicyChange => {
+      return keyed(uses(was), uses(is)).flatMap(
+        ({ is: why, key: use, was: wasWhy }): PolicyChange[] => {
           // Packed as JSON, which keeps any name whole, a NUL in it too.
           const [key, entry] = JSON.parse(use) as [
             keyof typeof DEPENDENCY_USES,
@@ -564,30 +531,18 @@ const dependencies: Describer = (before, after) =>
           const may = `Lets its dependency ${name} ${titles.may(entry)}`;
           const base = { entry: name, key: "dependencies" };
           if (why === undefined) {
-            return {
-              ...base,
-              op: "removed",
-              title: `No longer lets its dependency ${name} ${titles.may(entry)}`,
-              ...(wasWhy === undefined ? {} : { was: wasWhy }),
-            };
+            return [
+              {
+                ...base,
+                op: "removed",
+                title: `No longer lets its dependency ${name} ${titles.may(entry)}`,
+                ...(wasWhy === undefined ? {} : { was: wasWhy }),
+              },
+            ];
           } else if (wasWhy === undefined) {
-            return {
-              ...base,
-              may,
-              op: "added",
-              title: may,
-              why,
-            };
+            return [{ ...base, may, op: "added", title: may, why }];
           } else {
-            return {
-              ...base,
-              may,
-              op: "changed",
-              rewords: true,
-              title: `${may}, for a new reason`,
-              was: wasWhy,
-              why,
-            };
+            return [];
           }
         },
       );

@@ -21,7 +21,6 @@ const STATUSES = [
   "new file that uses this permission",
   "changed permission",
   "changed code that uses this permission",
-  "reworded reason",
 ] as const;
 type Status = (typeof STATUSES)[number];
 
@@ -259,30 +258,11 @@ const permissionOf = (change: PolicyChange): string => {
 };
 
 const statusOf = (change: PolicyChange, replaces: boolean): Status => {
-  if (change.rewords === true) {
-    return "reworded reason";
-  } else if (replaces || change.files !== undefined) {
+  if (replaces || change.files !== undefined) {
     return "changed code that uses this permission";
   } else {
     return change.op === "added" ? "new permission" : "changed permission";
   }
-};
-
-/** A why's sentences the change took out, then those it put in. */
-const rewording = ({ was = "", why = "" }: PolicyChange): ItemLine[] => {
-  const sentences = (text: string) => text.split(/(?<=[.!?])\s+/u);
-  const only = (text: string, other: string) => {
-    const others = new Set(sentences(other));
-    return sentences(text).filter((sentence) => !others.has(sentence));
-  };
-  const [gone, come] = [only(was, why), only(why, was)];
-  // Sentences only moved or spaced otherwise: all of it.
-  const [old, fresh] =
-    gone.length === 0 && come.length === 0 ? [[was], [why]] : [gone, come];
-  return [
-    ...old.map((text) => ({ sign: "-" as const, text })),
-    ...fresh.map((text) => ({ sign: "+" as const, text })),
-  ];
 };
 
 /** Each file's changed lines and layout, read once. */
@@ -429,11 +409,11 @@ const replacing = async (
 
 /** What an entry allows, in words: for one no line of code shows. */
 const saying = (change: PolicyChange): Part => {
-  const { entry, files, key, op, rewords, title } = change;
+  const { entry, files, key, op, title } = change;
   const [sign, text]: [ItemLine["sign"], string] =
     // The permission says the rest.
-    entry !== undefined && (rewords || (op === "added" && key !== "files"))
-      ? [op === "added" ? "+" : " ", entry]
+    entry !== undefined && op === "added" && key !== "files"
+      ? ["+", entry]
       : ["+", entry === undefined ? title : `${entry}: ${title}`];
   return {
     lines:
@@ -462,10 +442,7 @@ const policyItems = async (
   for (const change of changes.filter(
     ({ narrows, op }) => op !== "removed" && narrows !== true,
   )) {
-    let parts =
-      change.rewords === true
-        ? [{ lines: rewording(change) }]
-        : await usesOf(sources, root, change);
+    let parts = await usesOf(sources, root, change);
     let replaces = false;
     if (change.op === "added" && isCodeList(change.key) && parts.length > 0) {
       for (const [index, old] of removed.entries()) {

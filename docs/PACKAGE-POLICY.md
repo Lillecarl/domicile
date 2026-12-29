@@ -36,10 +36,11 @@ Code that does what its package's policy does not allow fails the gate, and no
 signature passes it. An entry added to a policy's `endpoints`, `files`,
 `dependencies` or any of the lists below (`env`, `programs`, `eval`, `globals`,
 `network`, and the code lists `exposesHost`, `loadsCode`, `native`,
-`patchesShared` and `reflection`), or one whose terms or why changed, is a `sensitive-path` finding,
+`patchesShared` and `reflection`), or one whose terms changed, is a `sensitive-path` finding,
 so it merges only with a signed approval of its short diff: those say what a
 package may use, name and hold unreadable. An entry only removed narrows what
-the package may do, so it needs no signature. So a pull request that adds a
+the package may do, and one whose `why` alone is reworded changes nothing it may
+do, so neither needs a signature. So a pull request that adds a
 call and the entry allowing it asks only for the
 entry to be signed. Its layer, layer exceptions and cluster reasons only say how
 code is laid out, which the checks enforce but the gate leaves alone, since it

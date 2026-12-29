@@ -1037,6 +1037,62 @@ def start_browser():
         raise RuntimeError(f"{masked(shown['url'])[:112]} has not drawn")
     MEASURED["browserFirstPaintSeconds"] = round(painted / 1000 - started, 2)
     RAW["browserLaunch"] = {"started": started, "loadEnded": ends, "firstPaint": painted / 1000}
+    steady_pages(targets)
+
+
+# The title each page whose site serves variants must start with: GitHub
+# now and then serves a logged-out visitor another version of a commit's
+# tree (titled "cprussin/domicile · GitHub" where the usual is "GitHub -
+# cprussin/domicile at …"), which would be other work on one desktop.
+PAGE_TITLES = {"https://github.com/": "GitHub - "}
+# How many times a page in another version is loaded again before the run
+# fails: the same on every desktop, after the launch is timed and before
+# the settle, so neither holds it.
+PAGE_RELOADS = 3
+# Expires every cookie a page can read, on its host and its site.
+CLEAR_COOKIES = (
+    "document.cookie.split(';').map((cookie) => cookie.split('=')[0].trim()).filter(Boolean).forEach((name) => {"
+    " for (const domain of ['', '; domain=' + location.hostname.split('.').slice(-2).join('.')])"
+    " document.cookie = name + '=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/; secure' + domain; })"
+)
+# The pages loaded again for that, by address.
+VARIANT_RELOADS: list[str] = []
+
+
+def steady_pages(targets):
+    """Loads each page that came in another version than `PAGE_TITLES`
+    names again, up to PAGE_RELOADS times, so every desktop holds the same
+    version of each page. Fails the run if one never does."""
+    for target in targets:
+        prefix = next((title for url, title in PAGE_TITLES.items() if target["url"].startswith(url)), None)
+        if prefix is None:
+            continue
+        for _ in range(PAGE_RELOADS):
+            if evaluate(target, "document.title").startswith(prefix):
+                break
+            VARIANT_RELOADS.append(masked(target["url"])[:60])
+            origin = evaluate(target, "performance.timeOrigin")
+            # The site's cookies the page can read go first: a site that
+            # picks the version by cookie would otherwise serve the same
+            # one again. Reloaded after the answer, so the read isn't cut
+            # off by it.
+            evaluate(target, CLEAR_COOKIES + ", setTimeout(() => location.reload(), 0), true")
+            retry(
+                lambda _: loaded(
+                    target, f"performance.timeOrigin !== {origin!r} && document.readyState === 'complete'"
+                ),
+                timeout=WAIT,
+            )
+            # As long as a first load's title waited (`on_pages`): a page
+            # that sets its title, or navigates again, after its load shows
+            # it by then. One that navigated again fails the run.
+            reloaded = evaluate(target, "performance.timeOrigin")
+            machine.sleep(dt.timedelta(seconds=SETTLED_SECONDS))
+            if evaluate(target, "performance.timeOrigin") != reloaded:
+                raise RuntimeError(f"{masked(target['url'])[:112]} navigated again after it was loaded again")
+        else:
+            if not evaluate(target, "document.title").startswith(prefix):
+                raise RuntimeError(f"{masked(target['url'])[:112]} came in another version {PAGE_RELOADS} times")
 
 
 def start_editor():
@@ -1514,6 +1570,8 @@ def host_load(settings=False):
             machines_usec = next(int(line.split()[1]) for line in file if line.startswith("usage_usec "))
     except FileNotFoundError:
         machines_usec = 0
+    # After the tight pass: only tabled, never subtracted from it.
+    kernel = kernel_work()
     return {
         "zfsBusy": zfs_busy,
         # crux's NFS server works in kernel threads, in no service: what it
@@ -1544,7 +1602,70 @@ def host_load(settings=False):
         "othersVideoPercentSum": usage["others"].get("videoPercentSum") if "others" in usage else None,
         "sessionsSmPercentSum": usage["others"].get("sessionsSmPercentSum") if "others" in usage else None,
         "units": units,
+        "kernel": kernel,
         "seconds": time.monotonic(),
+    }
+
+
+# /proc/vmstat's counters of the kernel's own memory work, which runs in
+# kernel threads (kswapd, kcompactd) or in whoever faults: reclaim,
+# compaction, transparent huge pages.
+VMSTAT = re.compile(r"^(pgscan_kswapd|pgsteal_kswapd|pgscan_direct|compact_stall|compact_daemon_wake|thp_fault_alloc|thp_collapse_alloc)$")
+
+
+def kernel_work():
+    """Where crux's CPU outside every service goes, so a burst names
+    itself: the root cgroup's CPU less its children's (kernel threads, as
+    the runners' sandbox can't see other processes), the CPU's modes, each
+    softirq's count, the kernel's memory work and KSM's scans. Each None
+    where crux doesn't have it."""
+    def usage(path):
+        try:
+            with open(path) as file:
+                return next((int(line.split()[1]) for line in file if line.startswith("usage_usec ")), None)
+        except FileNotFoundError:
+            return None
+    root = usage("/sys/fs/cgroup/cpu.stat")
+    children = [usage(path) for path in glob.glob("/sys/fs/cgroup/*/cpu.stat")]
+    with open("/proc/stat") as file:
+        modes = dict(zip(("user", "nice", "system", "idle", "iowait", "irq", "softirq", "steal"), (int(field) for field in file.readline().split()[1:9])))
+    softirqs = {}
+    with open("/proc/softirqs") as file:
+        for line in file.readlines()[1:]:
+            name, *counts = line.split()
+            softirqs[name.rstrip(":")] = sum(int(count) for count in counts)
+    vmstat = {}
+    with open("/proc/vmstat") as file:
+        for line in file:
+            name, value = line.split()
+            if VMSTAT.match(name):
+                vmstat[name] = int(value)
+    scans = read_text("/sys/kernel/mm/ksm/full_scans", "")
+    return {
+        "rootOnlyUsec": None
+        if root is None or None in children
+        else root - sum(child for child in children if child is not None),
+        "modes": modes,
+        "softirqs": softirqs,
+        "vmstat": vmstat,
+        "ksmFullScans": int(scans) if scans.isdigit() else None,
+    }
+
+
+def kernel_work_since(start, end):
+    """`kernel_work` from `start` to `end`: the kernel threads' CPU in
+    seconds, the modes' in seconds, the rest as counts."""
+    hertz = os.sysconf("SC_CLK_TCK")
+    return {
+        "threadsCpuSeconds": None
+        if start["rootOnlyUsec"] is None or end["rootOnlyUsec"] is None
+        else (end["rootOnlyUsec"] - start["rootOnlyUsec"]) / 1e6,
+        "modesSeconds": {mode: (end["modes"][mode] - start["modes"][mode]) / hertz for mode in end["modes"]},
+        "softirqs": {name: end["softirqs"][name] - start["softirqs"].get(name, 0) for name in end["softirqs"]},
+        "vmstat": {name: end["vmstat"][name] - start["vmstat"].get(name, 0) for name in end["vmstat"]},
+        "ksmFullScans": None
+        if start["ksmFullScans"] is None or end["ksmFullScans"] is None
+        else end["ksmFullScans"] - start["ksmFullScans"],
     }
 
 
@@ -1637,6 +1758,7 @@ def host_load_since(start, end=None):
         "seconds": end["seconds"] - start["seconds"],
         "gpuSamples": end["samples"] - start["samples"],
         "hostBusySeconds": end["hostBusySeconds"] - start["hostBusySeconds"],
+        "kernel": kernel_work_since(start["kernel"], end["kernel"]),
         # Which runner's unit measured: nights moved from the person's
         # runners to a sandboxed one (2026-12), so a claim across nights
         # can tell them apart.
@@ -3072,6 +3194,7 @@ try:
             "gpuFeatures": FEATURES,
             **({"drawnOnCard": ON_CARD, "gpuContexts": CONTEXTS} if DESKTOP["gpu"] else {}),
             "reread": REREAD,
+            "variantReloads": VARIANT_RELOADS,
             "upTicks": UP_TICKS,
             "stepTicks": STEP_TICKS,
             "stepHarness": STEP_HARNESS,

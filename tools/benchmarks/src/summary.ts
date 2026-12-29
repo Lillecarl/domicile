@@ -115,6 +115,18 @@ const loadSchema = z.object({
       wireguardBytes: z.number(),
     })
     .optional(),
+  /** Where crux's CPU outside every service went (benchmark.py's
+   * kernel_work_since): kernel threads, the CPU's modes, softirqs, the
+   * kernel's memory work and KSM's scans; absent from older runs. */
+  kernel: z
+    .object({
+      ksmFullScans: z.number().nullable(),
+      modesSeconds: z.record(z.string(), z.number()),
+      softirqs: z.record(z.string(), z.number()),
+      threadsCpuSeconds: z.number().nullable(),
+      vmstat: z.record(z.string(), z.number()),
+    })
+    .optional(),
   /** What crux's NFS server (kernel threads, in no service) served: bytes
    * read and written, and calls answered. */
   nfsdBytes: z.number().optional(),
@@ -342,6 +354,8 @@ const runSchema = z.object({
   upTicks: z
     .object({ stealTicks: z.number(), totalTicks: z.number() })
     .optional(),
+  /** Pages loaded again because their site served another version. */
+  variantReloads: z.array(z.string()).optional(),
   /** Each app's page: CSS width and height, and its device pixel ratio. */
   viewports: z
     .record(
@@ -552,6 +566,8 @@ export type Row = {
   peakMib: Spread;
   /** The pages any run read again on a later document, by run. */
   reread: string[];
+  /** Each page a run loaded again for its site's other version, by run. */
+  variantReloads: string[];
   runs: number;
   sessionPssMib: Spread;
   /** The CPU models its runs ran on. */
@@ -1473,6 +1489,11 @@ const summarizeWith = (runs: readonly Run[], baseline: Baseline): Row[] =>
           (run.stalls ?? []).map((line) => `run ${String(run.run)}: ${line}`),
         ),
         stealWorst: Math.max(0, ...group.map(stealWorst)),
+        variantReloads: group.flatMap((run) =>
+          (run.variantReloads ?? []).map(
+            (page) => `run ${String(run.run)}: ${page}`,
+          ),
+        ),
         ...restOfHostFields(group),
         areas: Object.fromEntries(
           [
@@ -2802,6 +2823,26 @@ const alwaysOnBurst = (
     : [];
 };
 
+/** Where a stretch's CPU outside every service went, where the run read
+ * it: kernel threads, interrupts and the busiest softirqs, and the
+ * kernel's memory work. */
+const kernelSplit = (load: Load): string => {
+  const kernel = load.kernel;
+  if (kernel === undefined) {
+    return "";
+  }
+  const seconds = (value: number | undefined) => (value ?? 0).toFixed(1);
+  const busiest = Object.entries(kernel.softirqs)
+    .toSorted(([, a], [, b]) => b - a)
+    .slice(0, 3)
+    .map(([name, count]) => `${name} ${String(count)}`);
+  const memory = Object.entries(kernel.vmstat)
+    .filter(([, count]) => count > 0)
+    .map(([name, count]) => `${name} ${String(count)}`);
+  // Root's ticks less its children's exact use: about, never below 0.
+  return ` (kernel threads ${kernel.threadsCpuSeconds === null ? "unread" : `about ${Math.max(0, kernel.threadsCpuSeconds).toFixed(1)} s`}; system ${seconds(kernel.modesSeconds.system)} s, irq ${seconds(kernel.modesSeconds.irq)} s, softirq ${seconds(kernel.modesSeconds.softirq)} s, iowait ${seconds(kernel.modesSeconds.iowait)} s${busiest.length === 0 ? "" : `; softirqs ${busiest.join(", ")}`}${memory.length === 0 ? "" : `; ${memory.join(", ")}`}${kernel.ksmFullScans ? `; KSM full scans ${String(kernel.ksmFullScans)}` : ""})`;
+};
+
 /** A window where the rest of crux's CPU went past the night's windows'
  * median (capped at REST_OF_HOST_CEILING) by REST_OF_HOST_EXTRA: kernel
  * threads work in no service, so this is the only gate that sees them.
@@ -2823,7 +2864,7 @@ const restOfHostBurst = (
         (Math.min(usual, REST_OF_HOST_CEILING) + REST_OF_HOST_EXTRA) *
           load.seconds
     ? [
-        `run ${String(run.run)}, ${stretch}: the rest of crux (its kernel threads, the GPU sampler and every service outside this runner) used ${restCpu(load).toFixed(2)} s of CPU in ${load.seconds.toFixed(1)} s, ${against(usual * 100, REST_OF_HOST_CEILING * 100, "% of a core", "the night's windows")}`,
+        `run ${String(run.run)}, ${stretch}: the rest of crux (its kernel threads, the GPU sampler and every service outside this runner) used ${restCpu(load).toFixed(2)} s of CPU in ${load.seconds.toFixed(1)} s, ${against(usual * 100, REST_OF_HOST_CEILING * 100, "% of a core", "the night's windows")}${kernelSplit(load)}`,
       ]
     : [];
 };
@@ -3697,6 +3738,26 @@ const rereads = (rows: readonly Row[]): string[] => {
       ];
 };
 
+/** Every page loaded again because its site served another version. */
+const variantReloads = (rows: readonly Row[]): string[] => {
+  const made = rows.flatMap((row) =>
+    row.variantReloads.map(
+      (page) => `- ${row.desktop}, ${row.workload}, ${page}`,
+    ),
+  );
+  return made.length === 0
+    ? []
+    : [
+        [
+          "### Loaded again for another version",
+          "",
+          "GitHub now and then serves a visitor another version of a page. A page that came in another version than the usual was loaded again, after the launch was timed and before the settle, by the same rule on every desktop, so each desktop held the same version over the window. That launch was timed on the version that came first. Each is listed once per load.",
+          "",
+          ...made,
+        ].join("\n"),
+      ];
+};
+
 /** The commit the runs' code came from and Domicile's engine, its package
  * and build: the line a summary starts with. */
 export const provenance = (rows: readonly Row[]): string => {
@@ -3857,6 +3918,7 @@ export const markdown = (
     ...editorProcesses(rows),
     ...stalls(rows),
     ...endedProcesses(rows),
+    ...variantReloads(rows),
     ...notQuiet(rows),
     ...launchNeighbors(rows),
     ...pageWork(rows),

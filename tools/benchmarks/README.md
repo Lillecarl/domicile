@@ -136,7 +136,12 @@ its default gaps and borders, as it would tile them; `bench-gnome-arrange`,
 fails unless they are. The browser shows the same page
 on every desktop, a still one (Hacker News), and the run fails if it doesn't:
 a page that animates, such as Wikipedia's pulsing dot, redraws every frame.
-The log lists each page's visibility and running animations before the
+GitHub now and then serves a visitor another version of the commit's tree
+page (another title): such a page is loaded again, up to 3 times, after the
+launch is timed and before the settle, with the site's readable cookies
+cleared first, on every desktop alike, and the run
+fails if it never comes in the usual version ("Loaded again for another
+version" lists each). The log lists each page's visibility and running animations before the
 window. Manganese opens each window as
 a tab of the focused group, so the run moves the first page and the editor out
 of their groups (`split h`): Slack, the browser's pages (as tabs) and the
@@ -1544,7 +1549,12 @@ a core, where single runs beside a backup reached 90%), but over the
 launches and the whole run (its boot) that disk work is most of it and
 differs by desktop (launches 17–141% of a core), so those stretches are
 recorded, not held; a backup there still shows in the imported backup
-pool and the per-service gates. crux's
+pool and the per-service gates. Each stretch also records where crux's
+CPU outside every service went (`otherLoad.*.kernel`: the root cgroup's
+own CPU, about the kernel threads', as the runner's sandbox can't see other
+processes; the CPU's system, irq and softirq time; each softirq's count;
+reclaim, compaction and huge-page counts; KSM's scans), and a refused
+window's reason quotes it, so a burst names its kind. crux's
 NFS server, which also works in kernel threads but serves only other
 machines, is gated: a stretch in which it served over 8 MiB (read and
 written, `/proc/net/rpc/nfsd`'s `io`, as `nfsdBytes`) or answered over

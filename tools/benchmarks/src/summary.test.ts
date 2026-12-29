@@ -2189,6 +2189,37 @@ describe("audit gates", () => {
     expect(reasons).not.toContain("run 1, the window: the rest of crux");
   });
 
+  test("names where a burst's CPU outside every service went", () => {
+    const kernel = {
+      ksmFullScans: 0,
+      modesSeconds: { iowait: 1, irq: 2, softirq: 30, system: 150 },
+      softirqs: { BLOCK: 5000, NET_RX: 90_000, SCHED: 20_000, TIMER: 70_000 },
+      threadsCpuSeconds: 180.25,
+      vmstat: { compact_stall: 0, pgscan_kswapd: 1200 },
+    };
+    const reasons = unpublishable(
+      night([stretch(51), stretch(51), stretch(270, 300, { kernel })]),
+    ).join("\n");
+    expect(reasons).toContain(
+      "(kernel threads about 180.3 s; system 150.0 s, irq 2.0 s, softirq 30.0 s, iowait 1.0 s; softirqs NET_RX 90000, TIMER 70000, SCHED 20000; pgscan_kswapd 1200)",
+    );
+  });
+
+  test("lists pages loaded again for another version", () => {
+    const table = markdown(
+      summarize([
+        {
+          ...run("gnome", "web", 4096),
+          variantReloads: ["https://github.com/cprussin/domicile/tree/x"],
+        },
+      ]),
+    );
+    expect(table).toContain("### Loaded again for another version");
+    expect(table).toContain(
+      "- gnome, web, run 1: https://github.com/cprussin/domicile/tree/x",
+    );
+  });
+
   test("holds only the windows: launches and whole runs carry the desktop's own disk work", () => {
     // The 12-26 night's shape: windows ~18%, launches 50–90%, whole runs
     // 40–75% by desktop.

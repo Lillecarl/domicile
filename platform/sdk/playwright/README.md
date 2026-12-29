@@ -19,6 +19,8 @@ reaches.
 - `domicile debug-pipe` carries the DevTools Protocol, and `src/debug-pipe.ts`
   hands it to Playwright as a transport. `src/listener.ts` says what it changes
   on the way, and keeps the user's own windows from Playwright.
+- The engine drops keys and clicks sent before a page has drawn, so
+  `src/input-gate.ts` holds them until then.
 - Everything else is a `domicile` command: `list-windows`, `accessibility`,
   `accessibility-act`, `key`, `type`, `exec` and `screenshot`.
 - The script's own keyboard goes to the windows it opens, so it never takes the

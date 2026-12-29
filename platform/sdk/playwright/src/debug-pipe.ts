@@ -1,6 +1,7 @@
 import type { ConnectOverCDPTransport } from "@playwright/test";
 import { z } from "zod";
 import type { Domicile } from "./domicile.ts";
+import { inputGate } from "./input-gate.ts";
 import type { Listener } from "./listener.ts";
 import { listener } from "./listener.ts";
 import type { Seat } from "./seat.ts";
@@ -36,12 +37,13 @@ export const openDebugPipe = (
     const say = (message: object) => {
       pipe.say(JSON.stringify(message));
     };
+    const gate = inputGate(say);
     let letIn: Listener | undefined;
     const transport: ConnectOverCDPTransport = {
       close: pipe.end,
       send: (message) => {
         letIn?.sent(message);
-        say(message);
+        gate.say(message);
       },
     };
     pipe.onLine((line) => {
@@ -56,6 +58,7 @@ export const openDebugPipe = (
         });
         resolve({ seat, transport });
       } else {
+        gate.hear(JSON.parse(line));
         letIn.hear(line);
       }
     });

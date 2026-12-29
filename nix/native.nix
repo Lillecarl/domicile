@@ -43,6 +43,14 @@ let
   };
   engineParts = import ../platform/core/engine/nix/engine.nix { pkgs = enginePkgs; };
   built = engineParts.engine;
+  # The release scripts' pin: the file's one line that is not a comment.
+  chromiumPin = lib.trim (
+    lib.concatStrings (
+      lib.filter (line: !(lib.hasPrefix "#" line)) (
+        lib.splitString "\n" (builtins.readFile ../platform/core/engine/CHROMIUM_PIN)
+      )
+    )
+  );
   prepParts = import ./engine-prepared.nix { pkgs = enginePkgs; };
 
   # The recipe's buildPath with the files a release tarball holds, as one
@@ -167,6 +175,20 @@ let
     version = "native";
     src = "${if cached then engineBuildCached else engineBuildLayered}/engine.tar.zst";
     buildInputs = old.buildInputs ++ [ pkgs.libpulseaudio pkgs.flac ];
+    # `domicile --version` reads it, in the release tarball's format
+    # (.github/scripts/engine-release-package.sh). Written here, not in
+    # engineBuild, so a change to it rebuilds no engine. The series identity
+    # is the engine build's store hash; a Nix build has no clock to record.
+    postInstall = (old.postInstall or "") + ''
+      cat > "$out/PROVENANCE" <<'PROV'
+      domicile engine, built by Nix (nix/native.nix)
+      series identity: ${builtins.substring 0 32 (baseNameOf (toString (if cached then engineBuildCached else engineBuildLayered)))}
+      domicile commit: ${rev}
+      chromium pin:    ${chromiumPin}
+      built:           in the Nix sandbox
+      build:           nix (nixpkgs' Chromium recipe with the domicile patches)
+      PROV
+    '';
   });
 
   self = {

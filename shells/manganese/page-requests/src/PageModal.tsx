@@ -1,4 +1,7 @@
-import { Popover } from "@domicile-desktop/sdk-component-library/Popover";
+import {
+  Popover,
+  PopoverReturnsFocus,
+} from "@domicile-desktop/sdk-component-library/Popover";
 import type { KeyboardEvent, ReactNode, RefCallback } from "react";
 import { useContext, useId, useState } from "react";
 
@@ -103,27 +106,31 @@ export const PageModal = ({
       ) : (
         <>
           <span className={pageTopStyles} ref={setPageTop} />
-          <Popover
-            anchor={pageTop}
-            flush
-            label="Page dialog"
-            onOpenChange={(open) => {
-              if (!open) {
-                onDismiss();
-              }
-            }}
-            open
-            persistent
-            quiet
-            spansWindows
-          >
-            <div
-              data-domicile-private={reach.isPrivate ? "" : undefined}
-              ref={reach.ref}
+          {/* The window hands the keyboard to its page as it closes; the
+              panel would give it to whatever had it last on the desk. */}
+          <PopoverReturnsFocus value={false}>
+            <Popover
+              anchor={pageTop}
+              flush
+              label="Page dialog"
+              onOpenChange={(open) => {
+                if (!open) {
+                  onDismiss();
+                }
+              }}
+              open
+              persistent
+              quiet
+              spansWindows
             >
-              {form}
-            </div>
-          </Popover>
+              <div
+                data-domicile-private={reach.isPrivate ? "" : undefined}
+                ref={reach.ref}
+              >
+                {form}
+              </div>
+            </Popover>
+          </PopoverReturnsFocus>
         </>
       )}
     </div>

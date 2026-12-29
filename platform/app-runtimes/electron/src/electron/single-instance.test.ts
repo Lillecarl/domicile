@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { linkSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -70,5 +70,98 @@ describe("the single-instance lock", () => {
 
     expect(lock.request(launch(["a"]))).toBe(true);
     lock.release();
+  });
+
+  it("is taken from a holder that ended, before its parent asks how", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "single-instance-"));
+    // The shell's child ends; the `sleep` the shell becomes never asks.
+    const parent = Bun.spawn(["sh", "-c", "true & echo $!; exec sleep 60"], {
+      stdout: "pipe",
+    });
+    const { value } = await parent.stdout.getReader().read();
+    const pid = new TextDecoder().decode(value).trim();
+    const stat = () => readFileSync(`/proc/${pid}/stat`, "utf8");
+    while (!stat().includes(") Z ")) {
+      await Bun.sleep(5);
+    }
+    const start = stat().split(") ")[1]?.split(" ")[19];
+    writeFileSync(join(dir, LOCK), `${pid} ${start}`);
+    const lock = createSingleInstanceLock(
+      () => dir,
+      () => undefined,
+    );
+
+    expect(lock.request(launch(["a"]))).toBe(true);
+
+    lock.release();
+    parent.kill();
+  });
+
+  it("is held where the file system has no links", () => {
+    const dir = mkdtempSync(join(tmpdir(), "single-instance-"));
+    writeFileSync(join(dir, LOCK), `${process.ppid} 1`);
+    const [first, second] = [process.pid, process.ppid].map((self) =>
+      createSingleInstanceLock(
+        () => dir,
+        () => undefined,
+        self,
+        () => {
+          throw Object.assign(new Error("no links"), { code: "EPERM" });
+        },
+      ),
+    );
+
+    expect(first?.request(launch(["a"]))).toBe(true);
+    expect(second?.request(launch(["b"]))).toBe(false);
+
+    first?.release();
+  });
+
+  it("is held when making its link says one is there", () => {
+    const dir = mkdtempSync(join(tmpdir(), "single-instance-"));
+    const lock = createSingleInstanceLock(
+      () => dir,
+      () => undefined,
+      process.pid,
+      (from, to) => {
+        linkSync(from, to);
+        throw Object.assign(new Error("made twice"), { code: "EEXIST" });
+      },
+    );
+
+    expect(lock.request(launch(["a"]))).toBe(true);
+
+    lock.release();
+  });
+
+  it("goes to one of two that ask at once after one died", async () => {
+    for (let round = 0; round < 5; round++) {
+      const dir = mkdtempSync(join(tmpdir(), "single-instance-"));
+      writeFileSync(join(dir, LOCK), `${process.ppid} 1`);
+      const at = String(Date.now() + 200);
+      const racers = [1, 2].map(() =>
+        Bun.spawn(
+          [
+            process.execPath,
+            join(import.meta.dir, "single-instance-racer.fixture.ts"),
+            dir,
+            at,
+          ],
+          { stdin: "pipe", stdout: "pipe" },
+        ),
+      );
+
+      const said = await Promise.all(
+        racers.map(async ({ stdout }) => {
+          const { value } = await stdout.getReader().read();
+          return new TextDecoder().decode(value);
+        }),
+      );
+      for (const racer of racers) {
+        racer.stdin.end();
+      }
+
+      expect(said.sort()).toEqual(["got it", "no"]);
+    }
   });
 });

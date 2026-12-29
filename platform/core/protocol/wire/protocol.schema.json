@@ -6089,6 +6089,13 @@
           "description": "`NoDisplay`: not for a launcher to list, though it opens files.",
           "type": "boolean"
         },
+        "origin": {
+          "description": "The `domicile://` origin of the app module it runs, the origin its\npermissions are granted to. None for any other app. See\n`docs/architecture/APP-MODULES.md`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "preview": {
           "description": "`X-Domicile-Preview`, in the same form as `icon`.",
           "type": [

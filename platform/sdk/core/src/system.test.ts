@@ -245,6 +245,7 @@ describe("apps", () => {
     mimeTypes: ["text/plain"],
     name: "Editor",
     noDisplay: false,
+    origin: undefined,
     preview: undefined,
     terminal: false,
     windowClass: undefined,
@@ -257,6 +258,15 @@ describe("apps", () => {
 
     expect(host.calls).toStrictEqual([[1, { call: "apps" }]]);
     expect(await listing).toStrictEqual(Ok([editor]));
+  });
+
+  it("says the origin of an app module", async () => {
+    const host = new FakeHost();
+    const listing = system(host).apps();
+    const origin = "domicile://app-3f34b27d8967e876d882c16c62df92be";
+    host.reply(1, { apps: [{ ...EDITOR, origin }], kind: "apps" });
+
+    expect(await listing).toStrictEqual(Ok([{ ...editor, origin }]));
   });
 
   it("names what opens a file and the command each opens it with", async () => {

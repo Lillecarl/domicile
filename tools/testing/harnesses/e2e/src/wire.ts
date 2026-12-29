@@ -2363,6 +2363,10 @@ export const installedAppSchema = z.object({
   mime_types: z.array(z.string()),
   name: z.string(),
   no_display: z.boolean(),
+  origin: z
+    .string()
+    .nullish()
+    .transform((value) => value ?? undefined),
   preview: z
     .string()
     .nullish()

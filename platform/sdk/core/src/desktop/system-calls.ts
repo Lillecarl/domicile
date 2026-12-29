@@ -1286,6 +1286,7 @@ const installedApp = (app: WireApp): InstalledApp => ({
   mimeTypes: app.mime_types,
   name: app.name,
   noDisplay: app.no_display,
+  origin: app.origin ?? undefined,
   preview: app.preview ?? undefined,
   terminal: app.terminal,
   windowClass: app.window_class ?? undefined,

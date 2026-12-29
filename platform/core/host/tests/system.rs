@@ -4144,6 +4144,7 @@ mod agents {
 mod desk_apps {
     use super::*;
 
+    use domicile_host::app_origins::{kept_root, origin};
     use domicile_host::data_url::data_url;
     use domicile_protocol::{AppName, FoundIcon, InstalledApp, Opener};
 
@@ -4172,6 +4173,7 @@ mod desk_apps {
                 ("XDG_DATA_DIRS".into(), under("system")),
                 ("XDG_CONFIG_HOME".into(), under("config")),
                 ("XDG_CONFIG_DIRS".into(), under("system-config")),
+                ("XDG_STATE_HOME".into(), under("state")),
                 ("DOMICILE_TERMINAL".into(), terminal.map(Into::into)),
             ],
             ours(),
@@ -4219,6 +4221,7 @@ mod desk_apps {
                         terminal: false,
                         no_display: false,
                         command: words(&["editor"]),
+                        origin: None,
                     },
                     InstalledApp {
                         id: "vim.desktop".into(),
@@ -4233,6 +4236,7 @@ mod desk_apps {
                         terminal: true,
                         no_display: false,
                         command: words(&["kitty", "--", "vim"]),
+                        origin: None,
                     },
                 ]
             }
@@ -4252,6 +4256,54 @@ mod desk_apps {
         system.handle(1, SystemRequest::Apps);
 
         assert_eq!(reply(&heard, 1), SystemReply::Apps { apps: Vec::new() });
+    }
+
+    /// The shell grants permissions to an app module by its origin, which it
+    /// cannot work out from the command alone.
+    #[test]
+    fn an_app_module_is_listed_with_its_origin() {
+        let (home, system, heard) = desk(&[("notes/notes.js", "")], None);
+        let module = home.path().join("notes/notes.js");
+        let applications = home.path().join("data/applications");
+        std::fs::create_dir_all(&applications).unwrap();
+        for (file, name, exec) in [
+            (
+                "notes.desktop",
+                "Notes",
+                format!("/bin/domicile open --app {}", module.display()),
+            ),
+            (
+                "scanner.desktop",
+                "Scanner",
+                "/bin/domicile open --app domicile://scanner/".into(),
+            ),
+            ("editor.desktop", "Editor", "editor".into()),
+        ] {
+            std::fs::write(applications.join(file), entry(name, &exec, "")).unwrap();
+        }
+
+        system.handle(1, SystemRequest::Apps);
+
+        let SystemReply::Apps { apps } = reply(&heard, 1) else {
+            panic!("expected apps");
+        };
+        let state = home.path().join("state/domicile");
+        assert_eq!(
+            apps.into_iter()
+                .map(|app| (app.id, app.origin))
+                .collect::<Vec<_>>(),
+            vec![
+                ("editor.desktop".to_string(), None),
+                (
+                    "notes.desktop".to_string(),
+                    Some(origin(&home.path().canonicalize().unwrap().join("notes"))),
+                ),
+                (
+                    "scanner.desktop".to_string(),
+                    Some(origin(&kept_root(&state, "scanner"))),
+                ),
+            ]
+        );
     }
 
     #[test]

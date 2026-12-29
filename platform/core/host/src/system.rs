@@ -40,7 +40,7 @@ use domicile_protocol::{
     Stream, SystemEnd, SystemError, SystemErrorKind, SystemEvent, SystemReply, SystemRequest,
     TextField, WindowState,
 };
-use domicile_xdg::base_dirs::process_env;
+use domicile_xdg::base_dirs::{domicile_state, process_env};
 use domicile_xdg::opening::Places;
 use notify::{EventKindMask, RecursiveMode, Watcher};
 use serde::Deserialize;
@@ -976,13 +976,15 @@ impl System {
                 })
             }),
             SystemRequest::Apps => {
-                let places = self.places();
-                self.on_a_thread(id, move |_| Ok::<_, io::Error>(desk_apps::apps(&places)))
+                let (places, state) = (self.places(), self.state());
+                self.on_a_thread(id, move |_| {
+                    Ok::<_, io::Error>(desk_apps::apps(&places, state.as_deref()))
+                })
             }
             SystemRequest::Openers { path } => {
-                let places = self.places();
+                let (places, state) = (self.places(), self.state());
                 self.on_a_thread(id, move |home| {
-                    desk_apps::opening(&home.join(path), &places)
+                    desk_apps::opening(&home.join(path), &places, state.as_deref())
                 })
             }
             SystemRequest::DefaultApps { content_type } => {
@@ -1790,15 +1792,23 @@ impl System {
     /// environment its processes start in: this process's, changed by the
     /// fixed and then the live [`Environment`], as a spawn's is.
     fn places(&self) -> Places {
+        Places::from_env(&self.desk_env())
+    }
+
+    /// Domicile's state directory, as a process the desk starts sees it.
+    fn state(&self) -> Option<PathBuf> {
+        domicile_state(&self.desk_env())
+    }
+
+    /// The environment a process the desk starts sees.
+    fn desk_env(&self) -> impl Fn(&str) -> Option<String> {
         let changed = self.environment.changes();
-        Places::from_env(
-            &|name| match changed.iter().rev().find(|(changed, _)| changed == name) {
-                Some((_, value)) => value
-                    .as_ref()
-                    .map(|value| value.to_string_lossy().into_owned()),
-                None => process_env(name),
-            },
-        )
+        move |name| match changed.iter().rev().find(|(changed, _)| changed == name) {
+            Some((_, value)) => value
+                .as_ref()
+                .map(|value| value.to_string_lossy().into_owned()),
+            None => process_env(name),
+        }
     }
 
     /// Answer a one-shot call from its own thread, so a slow disk does not hold

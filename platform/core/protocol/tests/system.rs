@@ -101,6 +101,7 @@ fn editor() -> InstalledApp {
         terminal: false,
         no_display: false,
         command: vec!["editor".into()],
+        origin: None,
     }
 }
 

@@ -57,6 +57,10 @@ With React, `mount(App)` from `@domicile-desktop/sdk-react/mount` is a `main`;
   `$XDG_STATE_HOME/domicile/app-modules/<name>`, a link to the installed one.
   Their storage outlives an update that installs them in another directory, as
   every one does with Nix.
+- A shell reads each app's origin in `apps.installed()`: `origin` on an entry
+  whose command is `domicile open --app` with an absolute module or an own
+  app's address. `domicile_host::app_origins` holds the rule, which the
+  engine's `AppHostFor` also holds; a test pins the two together.
 - `domicile://shell/` and `domicile://home/` keep their meaning. Any other
   host is refused. `domicile open` runs `domicile://settings/` and
   `domicile://history/` as Domicile's own apps

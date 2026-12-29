@@ -3509,6 +3509,11 @@ pub struct InstalledApp {
     pub no_display: bool,
     /// The argv that starts it, in the desk's terminal for a `terminal` one.
     pub command: Vec<String>,
+    /// The `domicile://` origin of the app module it runs, the origin its
+    /// permissions are granted to. None for any other app. See
+    /// `docs/architecture/APP-MODULES.md`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<String>,
 }
 
 /// An application as its desktop entry names and draws it.

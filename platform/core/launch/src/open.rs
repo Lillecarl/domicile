@@ -13,6 +13,8 @@ use std::ffi::OsString;
 use std::os::unix::ffi::OsStringExt as _;
 use std::path::{Path, PathBuf};
 
+pub use domicile_host::app_origins::OwnApp;
+use domicile_host::app_origins::own_app_at;
 use domicile_host::links;
 use domicile_host::uri::percent_decoded;
 use domicile_xdg::mime_apps::Handler;
@@ -25,10 +27,6 @@ use crate::address::{has_scheme, url_for};
 /// web pages, pictures and PDFs default to. See `domicile-open-url.desktop`.
 const BROWSER: &str = "domicile-open-url";
 
-/// Domicile's own apps that have an address, `domicile://<name>/`, by their
-/// directory under `app-modules`.
-const OWN_APPS: [&str; 3] = ["history", "scanner", "settings"];
-
 /// What opening a target does.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Opening {
@@ -38,16 +36,6 @@ pub enum Opening {
     Run(Vec<String>),
     /// Run Domicile's own app on its page, as `domicile-settings <page>` does.
     OwnApp(OwnApp),
-}
-
-/// One of Domicile's own apps, named by its address.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct OwnApp {
-    /// Its directory under `app-modules`: `history`, `scanner` or `settings`.
-    pub name: &'static str,
-    /// The page the address names, `privacy` in `domicile://settings/privacy`,
-    /// which the app opens on as its `#<page>`.
-    pub page: Option<String>,
 }
 
 /// Why a target cannot be opened.
@@ -210,15 +198,9 @@ pub fn claimable(target: &str) -> bool {
 /// `None` for any other target. A page the app cannot have is an error:
 /// Settings' are letters and `-`, and the others have none.
 ///
-/// The scheme and name are not case-sensitive, and a query and fragment are
-/// dropped. Only the names in `OWN_APPS` have an address, so no address runs
-/// a directory Domicile did not install.
+/// Which addresses name an own app: [`own_app_at`].
 pub fn own_app(target: &str) -> Result<Option<OwnApp>, OpenError> {
-    // `scheme_of` read `domicile`, so the first bytes are `domicile:`.
-    (scheme_of(target).as_deref() == Some("domicile"))
-        .then(|| &target["domicile:".len()..])
-        .and_then(|rest| rest.strip_prefix("//"))
-        .and_then(named_app)
+    own_app_at(target)
         .map(|app| match app.page.as_deref() {
             Some(page) if app.name != "settings" || !is_page_name(page) => {
                 Err(OpenError::NoSuchPage {
@@ -248,20 +230,6 @@ pub fn check_own_app(
             target: target.to_string(),
         }),
     }
-}
-
-/// The own app `rest`, an address after its `domicile://`, names.
-fn named_app(rest: &str) -> Option<OwnApp> {
-    let rest = rest.find(['?', '#']).map_or(rest, |at| &rest[..at]);
-    let (host, path) = rest.split_once('/').unwrap_or((rest, ""));
-    let page = path.trim_end_matches('/');
-    OWN_APPS
-        .into_iter()
-        .find(|name| host.eq_ignore_ascii_case(name))
-        .map(|name| OwnApp {
-            name,
-            page: (!page.is_empty()).then(|| page.to_string()),
-        })
 }
 
 /// `target`'s scheme, lowercase, or `None` when it is no address.

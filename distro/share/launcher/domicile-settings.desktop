@@ -2,7 +2,7 @@
 Type=Application
 Name=Settings
 Comment=Change the desktop's settings, shell, extensions and site permissions
-Exec=@bin@/domicile-settings
+Exec=@bin@/domicile open --app domicile://settings/
 Icon=@icon@
 X-Domicile-Preview=@preview@
 Terminal=false

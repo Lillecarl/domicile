@@ -87,6 +87,11 @@ export type InstalledApp = {
   noDisplay: boolean;
   /** The argv that starts it, in the desk's terminal for a `terminal` one. */
   command: string[];
+  /**
+   * The `domicile://` origin of the app module it runs, the origin its
+   * permissions are granted to; undefined for any other app.
+   */
+  origin: string | undefined;
 };
 
 /** An application as its desktop entry names and draws it. */

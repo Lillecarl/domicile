@@ -19,6 +19,7 @@ use domicile_protocol::{
     RecordedSource, Theme, TrayItem, WindowKind,
 };
 
+pub mod app_origins;
 pub mod bells;
 pub mod cast_grants;
 pub mod clipboard;

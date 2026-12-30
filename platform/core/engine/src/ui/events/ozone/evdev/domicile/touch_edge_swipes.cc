@@ -8,6 +8,8 @@
 #include <utility>
 
 #include "base/functional/bind.h"
+#include "ui/display/display.h"
+#include "ui/display/screen.h"
 #include "ui/display/types/display_constants.h"
 #include "ui/events/devices/device_data_manager.h"
 #include "ui/events/devices/touchscreen_device.h"
@@ -24,6 +26,19 @@ gfx::PointF Transformed(int device_id, gfx::PointF point) {
   return gfx::PointF(x, y);
 }
 
+// How the desktop turned its picture on the panel `device_id` covers. The
+// device's axes are the panel's, and so are its transformed touches.
+int QuarterTurns(int device_id) {
+  display::Display display;
+  display::Screen* screen = display::Screen::Get();
+  const bool found =
+      screen && screen->GetDisplayWithDisplayId(
+                    DeviceDataManager::GetInstance()
+                        ->GetTargetDisplayForTouchDevice(device_id),
+                    &display);
+  return found ? static_cast<int>(display.rotation()) : 0;
+}
+
 // The part of the desk `device_id` covers -- its display, for a device bound
 // to one -- in the space its transformed touches land in.
 std::optional<gfx::RectF> Covered(int device_id) {
@@ -38,7 +53,6 @@ std::optional<gfx::RectF> Covered(int device_id) {
   if (found == screens.end() || found->size.IsEmpty()) {
     return std::nullopt;
   }
-  // Two opposite corners, which a turned display swaps about.
   const gfx::PointF one = Transformed(device_id, gfx::PointF());
   const gfx::PointF two = Transformed(
       device_id, gfx::PointF(found->size.width(), found->size.height()));
@@ -68,9 +82,13 @@ void TouchEdgeSwipes::Touch(const TouchEventParams& params) {
   Device& device = *found->second;
   const std::optional<gfx::RectF> covered = Covered(params.device_id);
   // A touchscreen with no display has no edges: a rect with no area.
-  const EdgeSwipe::Verdict verdict = device.swipe.Touch(
-      params.type, params.slot, Transformed(params.device_id, params.location),
-      covered.value_or(gfx::RectF()), params.timestamp);
+  const DisplayTouch seen =
+      AsSeen({.location = Transformed(params.device_id, params.location),
+              .display = covered.value_or(gfx::RectF())},
+             QuarterTurns(params.device_id));
+  const EdgeSwipe::Verdict verdict =
+      device.swipe.Touch(params.type, params.slot, seen.location, seen.display,
+                         params.timestamp);
   switch (verdict) {
     case EdgeSwipe::Verdict::kDispatch:
       dispatch_.Run(params);

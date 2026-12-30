@@ -72,6 +72,31 @@ class EdgeSwipeTest : public testing::Test {
   base::TimeTicks now_;
 };
 
+// A phone's panel, 1000 by 2000 pixels, on a desktop where it is not first.
+TEST(EdgeSwipeAsSeenTest, ATouchTurnsWithThePicture) {
+  const gfx::RectF panel(500, 0, 1000, 2000);
+  // A tenth in from the panel's left, two tenths down.
+  const ui::DisplayTouch touch = {.location = {600, 400}, .display = panel};
+
+  const ui::DisplayTouch upright = ui::AsSeen(touch, 0);
+  EXPECT_EQ(upright.location, gfx::PointF(100, 400));
+  EXPECT_EQ(upright.display, gfx::RectF(0, 0, 1000, 2000));
+
+  // Its right edge up: the panel's left edge is the bottom.
+  const ui::DisplayTouch clockwise = ui::AsSeen(touch, 1);
+  EXPECT_EQ(clockwise.location, gfx::PointF(400, 900));
+  EXPECT_EQ(clockwise.display, gfx::RectF(0, 0, 2000, 1000));
+
+  const ui::DisplayTouch upside_down = ui::AsSeen(touch, 2);
+  EXPECT_EQ(upside_down.location, gfx::PointF(900, 1600));
+  EXPECT_EQ(upside_down.display, gfx::RectF(0, 0, 1000, 2000));
+
+  // Its left edge up: the panel's left edge is the top.
+  const ui::DisplayTouch counterclockwise = ui::AsSeen(touch, 3);
+  EXPECT_EQ(counterclockwise.location, gfx::PointF(1600, 100));
+  EXPECT_EQ(counterclockwise.display, gfx::RectF(0, 0, 2000, 1000));
+}
+
 // In from the left edge: withheld until it has come far enough, then the
 // shell's from begin to end, with its motion in the display's pixels.
 TEST_F(EdgeSwipeTest, AFingerInFromABoundEdgeIsTheShells) {

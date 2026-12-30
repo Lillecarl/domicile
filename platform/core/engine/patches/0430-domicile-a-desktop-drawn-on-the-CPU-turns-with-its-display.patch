@@ -1,0 +1,189 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: domicile CI <ci@domicile.invalid>
+Date: Wed, 30 Dec 2026 00:00:00 +0000
+Subject: [PATCH] domicile: a desktop drawn on the CPU turns with its display
+
+A desktop composited on the CPU gave the display its frame unturned. A
+monitor turned a quarter got a 2340x1080 buffer for a 1080x2340 mode, the
+kernel refused each flip with EINVAL, and after 15 s of that the GPU
+process ended itself. One turned a half was drawn upside down.
+
+Patch 0043 hands viz the turn as a display transform hint, and viz turns
+the frame for an output surface that gives the hint back.
+`SoftwareOutputSurface` dropped it. It keeps it now on a device whose
+pixels are scanned out as they are: `SurfaceOzoneCanvas` says so with
+`TakesTurnedFrames`, which only `DrmCanvas` does. Under a Wayland
+compositor the answer stays no, since that compositor turns the window.
+---
+ .../viz/service/display/software_output_device.cc  |    4 ++++
+ .../viz/service/display/software_output_device.h   |    5 +++++
+ .../software_output_device_ozone.cc                |    4 ++++
+ .../software_output_device_ozone.h                 |    1 +
+ .../display_embedder/software_output_surface.cc    |   11 ++++++++++
+ .../display_embedder/software_output_surface.h     |    5 ++++-
+ .../software_output_surface_unittest.cc            |   21 ++++++++++++++++++++
+ ui/ozone/public/surface_ozone_canvas.cc            |    4 ++++
+ ui/ozone/public/surface_ozone_canvas.h             |    3 +++
+ 9 files changed, 56 insertions(+), 2 deletions(-)
+
+diff --git a/components/viz/service/display/software_output_device.cc b/components/viz/service/display/software_output_device.cc
+--- a/components/viz/service/display/software_output_device.cc
++++ b/components/viz/service/display/software_output_device.cc
+@@ -70,6 +70,10 @@
+   return false;
+ }
+ 
++bool SoftwareOutputDevice::TakesTurnedFrames() const {
++  return false;
++}
++
+ SkBitmap SoftwareOutputDevice::ReadbackForTesting() {
+   SkBitmap bitmap;
+   bitmap.allocPixels(
+diff --git a/components/viz/service/display/software_output_device.h b/components/viz/service/display/software_output_device.h
+--- a/components/viz/service/display/software_output_device.h
++++ b/components/viz/service/display/software_output_device.h
+@@ -85,6 +85,11 @@
+   // platform's proposed surface size.
+   virtual bool SupportsOverridePlatformSize() const;
+ 
++  // DOMICILE: whether the platform scans out these pixels as they are, so a
++  // frame for a display that is turned has to be turned before it is painted.
++  // The size is then the panel's.
++  virtual bool TakesTurnedFrames() const;
++
+   // Copy and return the contents of |surface_|.
+   SkBitmap ReadbackForTesting();
+ 
+diff --git a/components/viz/service/display_embedder/software_output_device_ozone.cc b/components/viz/service/display_embedder/software_output_device_ozone.cc
+--- a/components/viz/service/display_embedder/software_output_device_ozone.cc
++++ b/components/viz/service/display_embedder/software_output_device_ozone.cc
+@@ -75,4 +75,8 @@
+   return surface_ozone_->SupportsOverridePlatformSize();
+ }
+ 
++bool SoftwareOutputDeviceOzone::TakesTurnedFrames() const {
++  return surface_ozone_->TakesTurnedFrames();
++}
++
+ }  // namespace viz
+diff --git a/components/viz/service/display_embedder/software_output_device_ozone.h b/components/viz/service/display_embedder/software_output_device_ozone.h
+--- a/components/viz/service/display_embedder/software_output_device_ozone.h
++++ b/components/viz/service/display_embedder/software_output_device_ozone.h
+@@ -42,6 +42,7 @@
+                      gfx::FrameData data) override;
+   int MaxFramesPending() const override;
+   bool SupportsOverridePlatformSize() const override;
++  bool TakesTurnedFrames() const override;
+ 
+  private:
+   // This object should outlive |surface_ozone_|. Ending its lifetime may
+diff --git a/components/viz/service/display_embedder/software_output_surface.cc b/components/viz/service/display_embedder/software_output_surface.cc
+--- a/components/viz/service/display_embedder/software_output_surface.cc
++++ b/components/viz/service/display_embedder/software_output_surface.cc
+@@ -139,8 +139,17 @@
+   update_vsync_parameters_callback_ = std::move(callback);
+ }
+ 
++void SoftwareOutputSurface::SetDisplayTransformHint(
++    gfx::OverlayTransform transform) {
++  // DOMICILE: a hint that is not taken is one the platform's own compositor
++  // answers, as on Wayland.
++  if (software_device()->TakesTurnedFrames()) {
++    display_transform_ = transform;
++  }
++}
++
+ gfx::OverlayTransform SoftwareOutputSurface::GetDisplayTransform() {
+-  return gfx::OVERLAY_TRANSFORM_NONE;
++  return display_transform_;
+ }
+ 
+ #if BUILDFLAG(IS_LINUX)
+diff --git a/components/viz/service/display_embedder/software_output_surface.h b/components/viz/service/display_embedder/software_output_surface.h
+--- a/components/viz/service/display_embedder/software_output_surface.h
++++ b/components/viz/service/display_embedder/software_output_surface.h
+@@ -38,7 +38,7 @@
+   void SwapBuffers(OutputSurfaceFrame frame) override;
+   void SetUpdateVSyncParametersCallback(
+       UpdateVSyncParametersCallback callback) override;
+-  void SetDisplayTransformHint(gfx::OverlayTransform transform) override {}
++  void SetDisplayTransformHint(gfx::OverlayTransform transform) override;
+   gfx::OverlayTransform GetDisplayTransform() override;
+ #if BUILDFLAG(IS_LINUX)
+   void SetNeedsSwapSizeNotifications(
+@@ -58,6 +58,9 @@
+   base::TimeTicks refresh_timebase_;
+   base::TimeDelta refresh_interval_ = BeginFrameArgs::DefaultInterval();
+ 
++  // DOMICILE: stays none on a device that takes no turned frames.
++  gfx::OverlayTransform display_transform_ = gfx::OVERLAY_TRANSFORM_NONE;
++
+ #if BUILDFLAG(IS_LINUX)
+   bool needs_swap_size_notifications_ = false;
+ #endif
+diff --git a/components/viz/service/display_embedder/software_output_surface_unittest.cc b/components/viz/service/display_embedder/software_output_surface_unittest.cc
+--- a/components/viz/service/display_embedder/software_output_surface_unittest.cc
++++ b/components/viz/service/display_embedder/software_output_surface_unittest.cc
+@@ -62,6 +62,11 @@
+   FakeVSyncProvider vsync_provider_;
+ };
+ 
++class TurnedSoftwareOutputDevice : public SoftwareOutputDevice {
++ public:
++  bool TakesTurnedFrames() const override { return true; }
++};
++
+ }  // namespace
+ 
+ TEST(SoftwareOutputSurfaceTest, NoVSyncProvider) {
+@@ -104,4 +109,20 @@
+   EXPECT_EQ(1, update_vsync_parameters_call_count);
+ }
+ 
++// DOMICILE: viz turns the frame when the surface gives the hint back.
++TEST(SoftwareOutputSurfaceTest, ATurnedDisplayTurnsTheFrame) {
++  SoftwareOutputSurface surface(std::make_unique<TurnedSoftwareOutputDevice>());
++  surface.SetDisplayTransformHint(gfx::OVERLAY_TRANSFORM_ROTATE_CLOCKWISE_90);
++  EXPECT_EQ(gfx::OVERLAY_TRANSFORM_ROTATE_CLOCKWISE_90,
++            surface.GetDisplayTransform());
++  surface.SetDisplayTransformHint(gfx::OVERLAY_TRANSFORM_NONE);
++  EXPECT_EQ(gfx::OVERLAY_TRANSFORM_NONE, surface.GetDisplayTransform());
++}
++
++TEST(SoftwareOutputSurfaceTest, APlatformThatTurnsItselfGetsItUpright) {
++  SoftwareOutputSurface surface(std::make_unique<SoftwareOutputDevice>());
++  surface.SetDisplayTransformHint(gfx::OVERLAY_TRANSFORM_ROTATE_CLOCKWISE_90);
++  EXPECT_EQ(gfx::OVERLAY_TRANSFORM_NONE, surface.GetDisplayTransform());
++}
++
+ }  // namespace viz
+diff --git a/ui/ozone/public/surface_ozone_canvas.cc b/ui/ozone/public/surface_ozone_canvas.cc
+--- a/ui/ozone/public/surface_ozone_canvas.cc
++++ b/ui/ozone/public/surface_ozone_canvas.cc
+@@ -20,6 +20,10 @@
+   return false;
+ }
+ 
++bool SurfaceOzoneCanvas::TakesTurnedFrames() const {
++  return false;
++}
++
+ void SurfaceOzoneCanvas::OnSwapBuffers(SwapBuffersCallback swap_ack_callback,
+                                        gfx::FrameData data) {
+   NOTREACHED() << "If the SurfaceOzoneCanvas wants to handle the buffer swap "
+diff --git a/ui/ozone/public/surface_ozone_canvas.h b/ui/ozone/public/surface_ozone_canvas.h
+--- a/ui/ozone/public/surface_ozone_canvas.h
++++ b/ui/ozone/public/surface_ozone_canvas.h
+@@ -67,6 +67,9 @@
+   // platform's proposed surface size.
+   virtual bool SupportsOverridePlatformSize() const;
+ 
++  // DOMICILE: see SoftwareOutputDevice::TakesTurnedFrames.
++  virtual bool TakesTurnedFrames() const;
++
+   // Corresponds to SoftwareOutputDevice::SwapBuffersCallback.
+   using SwapBuffersCallback = base::OnceCallback<void(const gfx::Size&)>;
+   // The implementations may want to handle the buffer swap callback by
+-- 
+2.51.0

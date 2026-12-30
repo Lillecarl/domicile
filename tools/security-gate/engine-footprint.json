@@ -75,6 +75,7 @@
     "components/viz/host",
     "components/viz/service",
     "components/viz/service/display",
+    "components/viz/service/display_embedder",
     "components/viz/service/frame_sinks",
     "components/viz/service/frame_sinks/video_capture",
     "components/viz/service/gl",

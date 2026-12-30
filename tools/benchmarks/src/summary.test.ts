@@ -2238,6 +2238,37 @@ describe("audit gates", () => {
     );
   });
 
+  test("puts the ticks' busy time beside the scheduler's exact run time", () => {
+    const kernel = {
+      ksmFullScans: 0,
+      modesSeconds: { iowait: 1, irq: 2, softirq: 3, system: 60 },
+      softirqs: {},
+      threadsCpuSeconds: 200,
+      vmstat: {},
+    };
+    const interval = {
+      busyTickSeconds: 9,
+      cameAndWent: [],
+      guestSeconds: 0,
+      rootOnly: { system: 1, usage: 7, user: 6 },
+      rootOnlyRunSeconds: 0.5,
+      rootProcs: 0,
+      runSeconds: 2.5,
+      seconds: 10,
+      top: { "system.slice": 2 },
+    };
+    const reasons = unpublishable(
+      night([
+        stretch(51),
+        stretch(51),
+        stretch(270, 300, { cruxIntervals: [interval, interval], kernel }),
+      ]),
+    ).join("\n");
+    expect(reasons).toContain(
+      "; by the scheduler's clock: busy 5.0 s against 18.0 s by the tick, root's own 1.0 s)",
+    );
+  });
+
   test("lists pages loaded again for another version", () => {
     const table = markdown(
       summarize([

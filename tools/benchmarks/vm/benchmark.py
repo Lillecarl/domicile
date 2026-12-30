@@ -1682,7 +1682,32 @@ def crux_sample():
             procs = sum(1 for line in file if line.strip() not in ("", "0"))
     except OSError:
         procs = None
-    return {"at": time.monotonic(), "root": cgroup_cpu("/sys/fs/cgroup"), "top": top, "stat": stat, "rootProcs": procs}
+    return {
+        "at": time.monotonic(),
+        "root": cgroup_cpu("/sys/fs/cgroup"),
+        "top": top,
+        "stat": stat,
+        "rootProcs": procs,
+        "runNs": schedstat_run_ns(),
+    }
+
+
+def schedstat_run_ns():
+    """Every CPU's time running tasks so far, in nanoseconds, by the
+    scheduler's own clock (/proc/schedstat's seventh field on each cpu
+    line), or None without it. /proc/stat and the root cgroup count by
+    the tick, which a task that wakes in step with the tick can fool; this
+    and each cgroup's count are exact, so the two together say whether a
+    burst in the root's own figure is real."""
+    try:
+        with open("/proc/schedstat") as file:
+            lines = [line.split() for line in file if line.startswith("cpu")]
+    except OSError:
+        return None
+    try:
+        return sum(int(fields[7]) for fields in lines)
+    except (IndexError, ValueError):
+        return None
 
 
 def crux_intervals(readings):
@@ -1714,6 +1739,24 @@ def crux_intervals(readings):
             "top": {name: round(cpu["usage"] / 1e6, 2) for name, cpu in used.items()},
             "cameAndWent": sorted((set(before["top"]) | set(after["top"])) - set(both)),
             "rootProcs": after["rootProcs"],
+            # By the scheduler's exact clock: every task's run time, and
+            # that less the top-level cgroups' (the root's own tasks and
+            # kernel threads, interrupts aside), beside the ticks' figures.
+            **(
+                {}
+                if before.get("runNs") is None or after.get("runNs") is None
+                else {
+                    "runSeconds": round((after["runNs"] - before["runNs"]) / 1e9, 2),
+                    "rootOnlyRunSeconds": round(
+                        (after["runNs"] - before["runNs"]) / 1e9 - sum(cpu["usage"] for cpu in used.values()) / 1e6, 2
+                    ),
+                    "busyTickSeconds": round(
+                        (sum(after["stat"][:8]) - after["stat"][3] - after["stat"][4] - sum(before["stat"][:8]) + before["stat"][3] + before["stat"][4])
+                        / hertz,
+                        2,
+                    ),
+                }
+            ),
         })
     return made
 

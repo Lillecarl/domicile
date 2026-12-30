@@ -98,6 +98,8 @@ const loadSchema = z.object({
   cruxIntervals: z
     .array(
       z.object({
+        /** By the scheduler's exact clock, when crux has it. */
+        busyTickSeconds: z.number().optional(),
         cameAndWent: z.array(z.string()),
         guestSeconds: z.number().nullable(),
         rootOnly: z.object({
@@ -105,7 +107,9 @@ const loadSchema = z.object({
           usage: z.number(),
           user: z.number(),
         }),
+        rootOnlyRunSeconds: z.number().optional(),
         rootProcs: z.number().nullable(),
+        runSeconds: z.number().optional(),
         seconds: z.number(),
         top: z.record(z.string(), z.number()),
       }),
@@ -2872,10 +2876,24 @@ const intervalSplit = (load: Load): string => {
     .slice(0, intervals.indexOf(busiest))
     .reduce((sum, i) => sum + i.seconds, 0);
   const came = [...new Set(intervals.flatMap((i) => i.cameAndWent))].toSorted();
+  const timed = intervals.filter(
+    (i) =>
+      i.runSeconds !== undefined &&
+      i.busyTickSeconds !== undefined &&
+      i.rootOnlyRunSeconds !== undefined,
+  );
+  const sum = (pick: (i: (typeof intervals)[number]) => number | undefined) =>
+    timed.reduce((total, i) => total + (pick(i) ?? 0), 0);
+  // The ticks' busy time beside the scheduler's exact run time: a burst only
+  // the ticks see isn't work.
+  const exact =
+    timed.length === 0
+      ? ""
+      : `; by the scheduler's clock: busy ${sum((i) => i.runSeconds).toFixed(1)} s against ${sum((i) => i.busyTickSeconds).toFixed(1)} s by the tick, root's own ${sum((i) => i.rootOnlyRunSeconds).toFixed(1)} s`;
   const busyIntervals = intervals.filter(
     (i) => i.rootOnly.usage / i.seconds > 0.2,
   ).length;
-  return `; by 10 s: root's own user ${total((i) => i.rootOnly.user).toFixed(1)} s, kernel ${total((i) => i.rootOnly.system).toFixed(1)} s, guest ${total((i) => i.guestSeconds).toFixed(1)} s; ${String(busyIntervals)} of ${String(intervals.length)} intervals over 0.2 of a core, the busiest ${(busiest.rootOnly.usage / busiest.seconds).toFixed(2)} at ${at.toFixed(0)} s, root processes ${busiest.rootProcs === null ? "unread" : String(busiest.rootProcs)}${came.length === 0 ? "" : `; top-level cgroups that came and went: ${came.join(", ")}`}`;
+  return `; by 10 s: root's own user ${total((i) => i.rootOnly.user).toFixed(1)} s, kernel ${total((i) => i.rootOnly.system).toFixed(1)} s, guest ${total((i) => i.guestSeconds).toFixed(1)} s; ${String(busyIntervals)} of ${String(intervals.length)} intervals over 0.2 of a core, the busiest ${(busiest.rootOnly.usage / busiest.seconds).toFixed(2)} at ${at.toFixed(0)} s, root processes ${busiest.rootProcs === null ? "unread" : String(busiest.rootProcs)}${came.length === 0 ? "" : `; top-level cgroups that came and went: ${came.join(", ")}`}${exact}`;
 };
 
 const kernelSplit = (load: Load): string => {

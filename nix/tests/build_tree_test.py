@@ -1,4 +1,4 @@
-"""Tests of pack-source.py and build-tree.py.
+"""Tests of build-tree.py.
 
     python3 -m unittest discover --start-directory nix/tests --pattern '*_test.py'
 """
@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -13,7 +14,7 @@ import unittest
 from pathlib import Path
 
 NIX = Path(__file__).resolve().parent.parent
-STORE_PATH = "/nix/store/0123456789abcdfghijklmnpqrsvwxyz-tool-1.0"
+SOURCE = "/nix/store/0123456789abcdfghijklmnpqrsvwxyz-chromium-prepare.sh"
 
 
 def run(script: str, *args: str | Path, stdin: str = "") -> str:
@@ -47,15 +48,17 @@ class BuildTree(unittest.TestCase):
         self.dir = Path(temporary.name)
         self.source = self.dir / "source"
         self.tree = self.dir / "tree"
-        write(self.source, {"a.cc": "a", "dir/b.cc": "b", "tool": f"#!{STORE_PATH}/bin/sh\n"})
+        write(self.source, {"a.cc": "a", "dir/b.cc": "b", "tool": "#!/bin/sh\n", "deep/er/est/d.cc": "d"})
         (self.source / "tool").chmod(0o755)
         (self.source / "link").symlink_to("dir/b.cc")
         (self.source / "empty").mkdir()
 
-    def pack(self, name: str = "packed", **options: str) -> Path:
-        flags = [word for key, value in options.items() for word in (f"--{key.replace('_', '-')}", value)]
-        run("pack-source.py", self.source, self.dir / name, *flags)
-        return self.dir / name
+    def begin(self, source: str = SOURCE) -> str:
+        return run("build-tree.py", "begin", self.tree, source).strip()
+
+    def fill(self, source: str = SOURCE) -> None:
+        shutil.copytree(self.source, self.tree / "src", symlinks=True)
+        run("build-tree.py", "end", self.tree, source, "--workers", "2")
 
     def layer(self, name: str, files: dict[str, str]) -> Path:
         overlay = self.dir / name
@@ -68,52 +71,40 @@ class BuildTree(unittest.TestCase):
         return (self.tree / "src" / name).lstat().st_mtime_ns
 
 
-class Pack(BuildTree):
-    def test_the_same_tree_gives_the_same_bytes(self) -> None:
-        first = self.pack("first", workers="1")
-        os.utime(self.source / "a.cc", (5, 5))
-        second = self.pack("second", workers="4")
-        self.assertEqual(
-            {p.name: p.read_bytes() for p in first.iterdir()}, {p.name: p.read_bytes() for p in second.iterdir()}
-        )
-
-    def test_store_paths_in_files_and_links_stay_readable(self) -> None:
-        other = STORE_PATH.replace("tool", "linked")
-        (self.source / "store-link").symlink_to(f"{other}/bin/x")
-        self.assertEqual((self.pack() / "references").read_text().split(), [other, STORE_PATH])
-
-    def test_a_small_part_size_makes_more_parts(self) -> None:
-        self.assertGreater(len(list(self.pack("small", part_bytes="1").glob("*.tar.zst"))), 2)
-
-
-class Unpack(BuildTree):
-    def test_the_tree_is_the_source_and_older_than_all_builds(self) -> None:
-        run("build-tree.py", "unpack", self.tree, self.pack(part_bytes="1"))
+class Source(BuildTree):
+    def test_a_new_tree_is_empty_until_the_source_is_in(self) -> None:
+        self.assertEqual(self.begin(), "empty")
+        self.fill()
+        self.assertEqual(self.begin(), "ready")
         self.assertEqual(read(self.tree / "src"), read(self.source))
-        self.assertTrue((self.tree / "src/empty").is_dir())
-        self.assertTrue(os.access(self.tree / "src/tool", os.X_OK))
-        self.assertFalse(os.access(self.tree / "src/a.cc", os.X_OK))
-        self.assertEqual(self.mtime("a.cc"), 10**9)
+
+    def test_each_file_and_link_is_older_than_all_builds(self) -> None:
+        self.begin()
+        self.fill()
+        for name in read(self.source):
+            self.assertEqual(self.mtime(name), 10**9, name)
 
     def test_a_tree_that_has_the_source_is_left_alone(self) -> None:
-        packed = self.pack()
-        run("build-tree.py", "unpack", self.tree, packed)
+        self.begin()
+        self.fill()
         write(self.tree / "src", {"out/Release/a.o": "object"})
-        for part in packed.glob("*.tar.zst"):
-            part.unlink()
-        run("build-tree.py", "unpack", self.tree, packed)
+        self.assertEqual(self.begin(), "ready")
         self.assertEqual((self.tree / "src/out/Release/a.o").read_text(), "object")
 
-    def test_a_tree_with_half_a_source_starts_again(self) -> None:
+    def test_a_tree_with_half_a_source_or_another_one_starts_again(self) -> None:
         write(self.tree / "src", {"half.cc": "half"})
-        run("build-tree.py", "unpack", self.tree, self.pack())
-        self.assertEqual(read(self.tree / "src"), read(self.source))
+        self.assertEqual(self.begin(), "empty")
+        self.assertEqual(list(self.tree.iterdir()), [])
+        self.fill()
+        self.assertEqual(self.begin(SOURCE.replace("0123", "3210")), "empty")
+        self.assertEqual(list(self.tree.iterdir()), [])
 
 
 class Layer(BuildTree):
     def setUp(self) -> None:
         super().setUp()
-        run("build-tree.py", "unpack", self.tree, self.pack())
+        self.begin()
+        self.fill()
 
     def test_a_layer_replaces_and_adds(self) -> None:
         self.layer("one", {"a.cc": "ours", "new/c.cc": "c"})

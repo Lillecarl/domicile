@@ -834,5 +834,9 @@
     },
     "npmHash": "sha256-P7EOD/Tsur9/R6/lYSMxPjzwWaje10VepIZUUQo3dU0="
   },
+  "tarball": {
+    "hash": "sha256-HP52UzTRWpwObuSIPLeNz6BGT7ltj6r02JXlWLCfT2k=",
+    "url": "https://commondatastorage.googleapis.com/chromium-browser-official/chromium-162.0.8242.0-lite.tar.xz"
+  },
   "version": "162.0.8242.0"
 }

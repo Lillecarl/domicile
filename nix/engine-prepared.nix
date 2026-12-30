@@ -3,19 +3,17 @@
   across edits (`nix/native.nix`). Nothing in the engine's own packaging
   reads this file.
 
-  `prepared`
-  : Chromium at the pin as nixpkgs' recipe prepares it: unpacked, nixpkgs'
-    patches, postPatch, preConfigure and `replace_gn_files.py`, with no
-    domicile file in it. Rebuilt only when the pin or the recipe changes.
-    Compressed (`pack-source.py`): 3.8 GB in some hundred files. Unpacked it
-    is 19.8 GB in 1.09 million files, in the store of everyone who builds.
+  `prepare`
+  : a script that makes Chromium's source at the pin in `$tree/src`, as
+    nixpkgs' recipe prepares it: unpacked, nixpkgs' patches, postPatch,
+    preConfigure and `replace_gn_files.py`, with no domicile file in it. It
+    does nothing in a tree that has that source.
 
   `layer`, `d3Layer`
-  : shell that writes domicile's files over a tree of `prepared` into an
-    overlay
+  : shell that writes domicile's files over that source into an overlay
 
   `layerCheck`
-  : fails unless `prepared` under `layer` is the engine's own tree
+  : fails unless the prepared source under `layer` is the engine's own tree
 
   `splitConfigure`
   : nixpkgs' configurePhase cut at `gn gen`
@@ -98,26 +96,51 @@ let
       generate = gnGen + lib.last parts;
     };
 
-  prepared = chromium.browser.overrideAttrs (old: {
-    pname = "chromium-prepared";
-    outputs = [ "out" ];
-    configurePhase = (splitConfigure old.configurePhase).prepare;
-    dontBuild = true;
-    installPhase = ''
-      ${pkgs.python3}/bin/python3 ${./pack-source.py} "$PWD" "$out" --workers "$NIX_BUILD_CORES"
-    '';
-    dontFixup = true;
-    postFixup = "";
-    doCheck = false;
-    doInstallCheck = false;
-  });
+  # The recipe's hooks as functions of a subshell: stdenv's runHook takes a
+  # function before the variable of that name, which is the engine's own.
+  # The script's own path marks a tree that has its source.
+  prepare = pkgs.writeText "chromium-prepare.sh" (
+    let
+      inherit (chromium) browser;
+      hook = name: ''
+        ${name}() {
+          :
+          ${browser.${name} or ""}
+        }
+      '';
+    in
+    ''
+      state=$(${pkgs.python3}/bin/python3 ${./build-tree.py} begin "$tree" "''${BASH_SOURCE[0]}")
+      if [ "$state" = empty ]; then
+        (
+          ${hook "prePatch"}
+          ${hook "postPatch"}
+          ${hook "preConfigure"}
+          patches="${lib.concatMapStringsSep " " (patch: "${patch}") browser.patches}"
+          cd "$tree"
+          ${browser.unpackPhaseSnippet}
+          # stdenv's hook takes SOURCE_DATE_EPOCH, which postPatch writes into the tree, from it.
+          sourceRoot=src
+          runHook postUnpack
+          cd src
+          patchPhase
+          # A phase of its own in stdenv, which only some platforms have.
+          if declare -F updateAutotoolsGnuConfigScriptsPhase > /dev/null; then
+            updateAutotoolsGnuConfigScriptsPhase
+          fi
+          ${(splitConfigure browser.configurePhase).prepare}
+        )
+        ${pkgs.python3}/bin/python3 ${./build-tree.py} end "$tree" "''${BASH_SOURCE[0]}" --workers "$NIX_BUILD_CORES"
+      fi
+    ''
+  );
 
   /**
     Shell that writes domicile's files over the source in `tree` into the
     empty directory `overlay`: each file the engine's prePatch, patches and
-    postPatch change, as they change it. `tree` is one of `build-tree.py`, of
-    `prepared`, so the series goes on after nixpkgs' changes; `layerCheck`
-    proves the order does not matter.
+    postPatch change, as they change it. `tree` is one that `prepare` made, so
+    the series goes on after nixpkgs' changes; `layerCheck` proves the order
+    does not matter.
     The executable fixes nixpkgs' postPatch makes run on the series' files
     only, as in the engine they run after the series and before the rest.
   */
@@ -179,16 +202,22 @@ let
 
   /**
     Builds the engine's own tree up to `gn gen` (the series first) and
-    compares it with `prepared` under `layer` (the series last): file types,
+    compares it with `prepare`'s under `layer` (the series last): file types,
     contents, executable bits and link targets. Fails on any difference.
   */
   layerCheck = engine.overrideAttrs (old: {
     pname = "domicile-engine-layer-check";
     outputs = [ "out" ];
+    # Beside the engine's own phases: each tree takes minutes on one core.
+    preUnpack = ''
+      tree="$TMPDIR/tree"
+      (source ${prepare}) > "$TMPDIR/prepare.log" 2>&1 &
+      preparing=$!
+    '';
     configurePhase = (splitConfigure old.configurePhase).prepare;
     dontBuild = true;
     installPhase = ''
-      ${pkgs.python3}/bin/python3 ${./build-tree.py} unpack "$TMPDIR/tree" ${prepared} --workers "$NIX_BUILD_CORES"
+      wait "$preparing" || { cat "$TMPDIR/prepare.log"; exit 1; }
       # A file, as in native.nix: inline it is over the kernel's limit on one variable.
       source ${pkgs.writeText "domicile-engine-layer.sh" (layer "$TMPDIR/tree" "$TMPDIR/overlay")}
       # `*.orig`: patch's backups where a hunk lands at an offset, which differs by order. Nothing reads them.
@@ -202,7 +231,7 @@ let
 in
 {
   inherit
-    prepared
+    prepare
     layer
     d3Layer
     layerCheck

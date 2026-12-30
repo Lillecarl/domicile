@@ -409,7 +409,7 @@ let
     version = "0-unstable";
 
     # TODO: Rework how chromium and electron pass src to gnrt or offload gnrt entirely
-    src = upstream-info.gclientDeps."src".path or chromiumDeps."src";
+    src = upstream-info.gclientDeps."src".path or lockSource;
     sourceRoot =
       lib.optionalString (!finalAttrs.src.unpack or false) "${finalAttrs.src.name}/"
       + "tools/crates/gnrt";
@@ -524,7 +524,55 @@ let
       fetchFromGitiles (removeAttrs args [ "recompress" ])
   ) upstream-info.DEPS;
 
-  unpackPhaseSnippet = lib.concatStrings (
+  # domicile: Google's release source, one file with every dependency in it,
+  # when the lock names one (`tarball`). Else each repository in DEPS.
+  releaseTarball =
+    if upstream-info ? tarball then fetchurl { inherit (upstream-info.tarball) url hash; } else null;
+
+  # What `gnrt` and the npm fetches read of the source. From the release file
+  # these few files alone: unpacking all of Chromium for them takes minutes.
+  lockSource =
+    if releaseTarball == null then
+      chromiumDeps."src"
+    else
+      runCommand "chromium-lock-files" { } ''
+        mkdir $out
+        xz -dc -T4 ${releaseTarball} | tar -x -C $out --strip-components=1 \
+          chromium-${upstream-info.version}/tools/crates/gnrt \
+          chromium-${upstream-info.version}/build/rust/known-target-triples.txt \
+          chromium-${upstream-info.version}/third_party/node/package.json \
+          chromium-${upstream-info.version}/third_party/node/package-lock.json \
+          chromium-${upstream-info.version}/third_party/chromium-bidi/package.json \
+          chromium-${upstream-info.version}/third_party/chromium-bidi/package-lock.json
+      '';
+
+  # The release file holds Google's own x86_64 programs, where this recipe puts
+  # nixpkgs'. It leaves out the spelling dictionaries, and a list of test files
+  # that `gn gen` reads.
+  # Each thread of xz holds a block of about 200 MB: the limit makes it use
+  # fewer threads.
+  unpackReleaseSnippet = ''
+    mkdir src
+    xz -dc -T$NIX_BUILD_CORES --memlimit-mt-decompress=8GiB ${releaseTarball} | tar -x -C src --strip-components=1
+    (
+      cd src
+      rm -rf third_party/gperf/cipd buildtools/linux64/gn buildtools/linux64/.versions \
+        buildtools/linux64-format third_party/jdk/current third_party/node/linux \
+        third_party/node/node_modules third_party/rust-toolchain \
+        third_party/typescript/linux-amd64/src \
+        third_party/devtools-frontend/src/third_party/esbuild \
+        third_party/devtools-frontend/src/node_modules
+      mkdir -p third_party/hunspell_dictionaries
+      cp -r --no-preserve=mode ${chromiumDeps."src/third_party/hunspell_dictionaries"}/. \
+        third_party/hunspell_dictionaries/
+      echo '{ "directories": [], "files": [], "excluded": [] }' \
+        > chrome/test/data/test_data_without_webui.json
+    )
+  '';
+
+  unpackPhaseSnippet = if releaseTarball == null then unpackDepsSnippet else unpackReleaseSnippet;
+
+  unpackDepsSnippet = lib.concatStrings (
     lib.mapAttrsToList (
       path: dep:
       (
@@ -551,11 +599,15 @@ let
     (fetchNpmDeps {
       # Its two npm files alone: `src` is a tarball with no top directory, and
       # unpacking all of Chromium to read them takes minutes.
-      src = runCommand "chromium-bidi-npm-lock" { nativeBuildInputs = [ zstd ]; } ''
-        mkdir $out
-        tar -xf ${chromiumDeps."src"} --use-compress-program=zstd -C $out --strip-components=3 \
-          ./third_party/chromium-bidi/package.json ./third_party/chromium-bidi/package-lock.json
-      '';
+      src =
+        if releaseTarball != null then
+          "${lockSource}/third_party/chromium-bidi"
+        else
+          runCommand "chromium-bidi-npm-lock" { nativeBuildInputs = [ zstd ]; } ''
+            mkdir $out
+            tar -xf ${chromiumDeps."src"} --use-compress-program=zstd -C $out --strip-components=3 \
+              ./third_party/chromium-bidi/package.json ./third_party/chromium-bidi/package-lock.json
+          '';
       hash = "sha256-VSIoits97mKHHhLRxh7zVLn8p3ZN9LGL8jRQsKmCyEE=";
     }).overrideAttrs
       (_: {
@@ -593,9 +645,8 @@ let
     npmRoot = "third_party/node";
     npmDeps =
       (fetchNpmDeps {
-        src = chromiumDeps."src";
-        sourceRoot =
-          lib.optionalString (!chromiumDeps."src".unpack or false) "${chromiumDeps."src".name}/" + npmRoot;
+        src = lockSource;
+        sourceRoot = lib.optionalString (!lockSource.unpack or false) "${lockSource.name}/" + npmRoot;
         hash = upstream-info.deps.npmHash;
       }).overrideAttrs
         (p: {
@@ -1550,7 +1601,7 @@ let
       updateScript = ./update.mjs;
     }
     // lib.optionalAttrs (!isElectron) {
-      inherit chromiumDeps npmDeps;
+      inherit chromiumDeps npmDeps unpackPhaseSnippet;
     };
   };
 

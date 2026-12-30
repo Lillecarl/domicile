@@ -1,10 +1,11 @@
-"""The tree that ninja builds the engine in: a packed source with a layer of our files over it.
+"""The tree that ninja builds the engine in: Chromium's source with a layer of our files over it.
 
 TREE outlives the build when the builder keeps it. Else it starts empty, and the
 same commands make it from nothing.
 
-- `unpack TREE PACKED`: TREE has the source of PACKED (`pack-source.py`). A TREE
-  that has it already is left as it is, so its PACKED is not read.
+- `begin TREE SOURCE`: prints `ready` when TREE has the source that SOURCE
+  names, and leaves it as it is. Else it empties TREE and prints `empty`.
+- `end TREE SOURCE`: the caller put that source in `src/`.
 - `base TREE LAYER`: copies each path on stdin, as the source has it, into LAYER.
   Skips what LAYER has and what the source lacks.
 - `apply TREE LAYER`: TREE is the source with the files of LAYER over it. A file
@@ -16,7 +17,7 @@ In TREE:
   the source has the time 1, older than all that is built.
 - `original/`: the source's version of each file that the layer replaced.
 - `layer.json`: each path of the layer, and whether the source has it.
-- `source`: the PACKED that `src/` came from. Written last.
+- `source`: the SOURCE that `src/` has. Written last.
 """
 
 from __future__ import annotations
@@ -27,36 +28,48 @@ import os
 import shutil
 import stat
 import sys
-import tarfile
-from compression import zstd
 from concurrent.futures import ProcessPoolExecutor
-from functools import partial
 from pathlib import Path
 
 
-def unpack_part(target: str, part: Path) -> None:
-    with zstd.open(part, "rb") as packed, tarfile.open(fileobj=packed, mode="r|") as tar:
-        tar.extractall(target, filter="fully_trusted")
+SOURCE_TIME = 1
 
 
-def unpack(tree: Path, packed: Path, workers: int | None) -> None:
-    source = tree / "source"
-    if source.exists() and source.read_text() == str(packed):
-        return
+def begin(tree: Path, source: str) -> str:
+    marker = tree / "source"
+    if marker.exists() and marker.read_text() == source:
+        return "ready"
     tree.mkdir(parents=True, exist_ok=True)
+    # First: a tree half removed must not count as one that is ready.
+    marker.unlink(missing_ok=True)
     for old in tree.iterdir():
-        if old.is_dir():
+        if old.is_dir() and not old.is_symlink():
             shutil.rmtree(old)
         else:
             old.unlink()
-    target = tree / "src"
-    target.mkdir()
-    for name in (packed / "directories").read_text().splitlines():
-        (target / name).mkdir()
+    return "empty"
+
+
+def age(top: Path, whole: bool) -> None:
+    """The source's time on each file and link of *top*, or on all below it."""
+    for root, directories, files in os.walk(top):
+        links = [name for name in directories if os.path.islink(os.path.join(root, name))]
+        for name in files + links:
+            os.utime(os.path.join(root, name), (SOURCE_TIME, SOURCE_TIME), follow_symlinks=False)
+        if not whole:
+            return
+
+
+def end(tree: Path, source: str, workers: int | None) -> None:
+    src = tree / "src"
+    first = [p for p in src.iterdir() if p.is_dir() and not p.is_symlink()]
+    second = [p for top in first for p in top.iterdir() if p.is_dir() and not p.is_symlink()]
     with ProcessPoolExecutor(workers) as pool:
-        for _ in pool.map(partial(unpack_part, str(target)), sorted(packed.glob("*.tar.zst"))):
-            pass
-    source.write_text(str(packed))
+        jobs = [pool.submit(age, top, False) for top in [src, *first]]
+        jobs += [pool.submit(age, top, True) for top in second]
+        for job in jobs:
+            job.result()
+    (tree / "source").write_text(source)
 
 
 def read_layer(tree: Path) -> dict[str, bool]:
@@ -125,15 +138,21 @@ def apply(tree: Path, layer: Path) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     commands = parser.add_subparsers(dest="command", required=True)
-    for name, second in ("unpack", "packed"), ("base", "layer"), ("apply", "layer"):
+    for name in "begin", "end":
         command = commands.add_parser(name)
         command.add_argument("tree", type=Path)
-        command.add_argument(second, type=Path)
-    commands.choices["unpack"].add_argument("--workers", type=int)
+        command.add_argument("source")
+    commands.choices["end"].add_argument("--workers", type=int)
+    for name in "base", "apply":
+        command = commands.add_parser(name)
+        command.add_argument("tree", type=Path)
+        command.add_argument("layer", type=Path)
     args = parser.parse_args()
     match args.command:
-        case "unpack":
-            unpack(args.tree, args.packed, args.workers)
+        case "begin":
+            print(begin(args.tree, args.source))
+        case "end":
+            end(args.tree, args.source, args.workers)
         case "base":
             base(args.tree, args.layer, sys.stdin.read().splitlines())
         case "apply":

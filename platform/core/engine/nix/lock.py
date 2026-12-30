@@ -7,10 +7,17 @@
 Resolves DEPS at CHROMIUM_PIN with nixpkgs' own depot_tools.py, keeps every
 hash whose url and rev are unchanged, and computes the rest by building the
 recipe's own fixed-output derivations, so a hash is the one the build checks.
+
+Google publishes most versions as one file of source, a week late at times.
+When CHROMIUM_VERSION has one, the lock names it (`tarball`) and the recipe
+unpacks that. Then of DEPS only the revisions count, which the recipe writes
+into headers, and the hash of the dictionaries, which the file leaves out.
+Without one, each repository of DEPS gets its hash.
 """
 
 from __future__ import annotations
 
+import base64
 import json
 import re
 import sys
@@ -30,6 +37,8 @@ DEPOT_TOOLS = {
     "hash": "sha256-XcnkXK9hxAdHISWT1h37Z+kUG0tnCuOoy7t6B02iU5g=",
 }
 JOBS = 6
+RELEASES = "https://commondatastorage.googleapis.com/chromium-browser-official"
+NOT_IN_TARBALL = {"src/third_party/hunspell_dictionaries"}
 
 
 @dataclass(frozen=True, slots=True)
@@ -87,6 +96,24 @@ async def gn_lock(rev: str, deps_file: str) -> dict[str, str]:
     return {"version": f"0-unstable-{date}", "rev": gn_rev, "hash": FAKE}
 
 
+async def release_tarball(version: str) -> dict[str, str] | None:
+    """The version's source file, by the SHA-256 that Google publishes with it."""
+    name = f"chromium-{version}-lite.tar.xz"
+    rc, out, err = await run(
+        "curl", "-sS", "-w", "\n%{http_code}", f"{RELEASES}/{name}.hashes"
+    )
+    hashes, _, status = out.rpartition("\n")
+    if rc != 0 or status not in ("200", "404"):
+        raise RuntimeError(f"{name}.hashes: HTTP {status}\n{err}")
+    if status == "404":
+        return None
+    digest = next(
+        line.split()[1] for line in hashes.splitlines() if line.startswith("sha256 ")
+    )
+    sri = "sha256-" + base64.b64encode(bytes.fromhex(digest)).decode()
+    return {"url": f"{RELEASES}/{name}", "hash": sri}
+
+
 async def prefetch(fod: Fod) -> str:
     rc, _, err = await run("nix", "build", "--impure", "--no-link", "--expr", fod.expr)
     if rc == 0:
@@ -124,6 +151,9 @@ async def main() -> int:
             "npmHash": FAKE,
         },
     }
+    tarball = await release_tarball(lock["version"])
+    if tarball is not None:
+        lock["tarball"] = tarball
     for path, dep in resolved.items():
         entry: dict[str, str | bool] = {
             "url": dep["url"],
@@ -134,7 +164,9 @@ async def main() -> int:
             entry["recompress"] = True
         before = old["DEPS"].get(path)
         if before and before["url"] == entry["url"] and before["rev"] == entry["rev"]:
-            entry["hash"] = before["hash"]
+            entry["hash"] = before.get("hash", FAKE)
+        if tarball is not None and path not in NOT_IN_TARBALL and entry["hash"] == FAKE:
+            del entry["hash"]
         lock["DEPS"][path] = entry
     old_gn = old["deps"].get("gn")
     if old_gn and old_gn["rev"] == lock["deps"]["gn"]["rev"]:
@@ -144,14 +176,11 @@ async def main() -> int:
         await lock_path.write_text(json.dumps(lock, indent=2, sort_keys=True) + "\n")
 
     await write()
-    recipe = (
-        f"(let pkgs = import {nixpkgs} {{}}; info = pkgs.lib.importJSON {LOCK};"
-        f" in (pkgs.chromium.override {{ upstream-info = info; }}).browser.passthru"
-    )
+    recipe = f"((import {HERE / 'engine.nix'} {{ }}).engine.passthru"
     fods = [
         Fod(f"DEPS:{path}", f'{recipe}.chromiumDeps."{path}")')
         for path, entry in lock["DEPS"].items()
-        if entry["hash"] == FAKE
+        if entry.get("hash") == FAKE
     ]
     if lock["deps"]["gn"]["hash"] == FAKE:
         gn = lock["deps"]["gn"]

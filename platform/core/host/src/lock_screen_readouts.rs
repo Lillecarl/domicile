@@ -136,6 +136,18 @@ const READOUTS: &[Readout] = &[
         signature: "",
         body: &[],
     },
+    // The end of the desktop's own claim on the accelerometer, for a phone that
+    // turned with its owner's hand until it locked: a claimed sensor keeps
+    // measuring. A locked desktop claims none.
+    Readout::Call {
+        bus: Bus::System,
+        destination: Word::Is(SENSOR_PROXY),
+        path: At::Is(SENSORS),
+        interface: SENSOR_PROXY,
+        member: "ReleaseAccelerometer",
+        signature: "",
+        body: &[],
+    },
     Readout::Match {
         bus: Bus::System,
         sender: Some(SENSOR_PROXY),

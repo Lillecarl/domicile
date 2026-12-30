@@ -265,7 +265,7 @@ mod battery {
     }
 }
 
-mod ambient_light {
+mod sensors {
     use super::*;
 
     fn claim() -> SystemRequest {
@@ -278,6 +278,18 @@ mod ambient_light {
             signature: "".into(),
             body: "[]".into(),
         }
+    }
+
+    #[test]
+    fn letting_go_of_the_accelerometer_is_and_claiming_it_is_not() {
+        let release = changed(claim(), |call| {
+            call.member = "ReleaseAccelerometer".into()
+        });
+        let claiming = changed(claim(), |call| {
+            call.member = "ClaimAccelerometer".into()
+        });
+        assert_eq!(reach(&release), Reach::Readout);
+        assert_eq!(reach(&claiming), Reach::Acts);
     }
 
     #[test]

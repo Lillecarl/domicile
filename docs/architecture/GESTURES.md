@@ -79,8 +79,10 @@ evdev ──▶ EventFactoryEvdev ──▶ TouchEdgeSwipes ──▶ EdgeSwipe 
 - **The engine decides, not the compositor.** Touches reach the page before
   the compositor ever sees them, so withholding has to happen where they are
   read.
-- **Edges are the display's, after its touch transform,** so a turned
-  display's left is still its left.
+- **Edges are the picture's, not the panel's.** A touch lands in the panel's
+  pixels, and Chromium turns it only at the window. `AsSeen` turns it before
+  that, by `display::Display::rotation()`, so the top of a phone held on its
+  side is the edge that is up.
 - **A finger the shell did not take is replayed whole.** The page sees the
   same press and moves it would have, only late, so a scroll that starts at
   the edge still scrolls.

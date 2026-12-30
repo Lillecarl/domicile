@@ -282,6 +282,9 @@ vkms) gives the GPU process no GL. The desktop is composited on the CPU instead.
     timebase: phasing to each would stretch every frame by the time the last
     one took to land.
   - `SWAP_NAK_RECREATE_BUFFERS` reallocates both buffers.
+  - A turned display's frame comes turned, in the panel's size
+    (`TakesTurnedFrames`, patch `0430`): viz draws the desktop upright and
+    turns it in a pass of its own, as it does on a GPU.
   - A card with no GBM still gets a DRM device: mesa has no driver for
     simpledrm, and 2D virtio-gpu failed `gbm_create_device` in the GPU
     process. It modesets with a dumb buffer; a GBM buffer on it fails,

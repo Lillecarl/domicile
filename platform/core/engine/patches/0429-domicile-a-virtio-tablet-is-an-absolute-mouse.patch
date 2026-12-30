@@ -1,0 +1,41 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: domicile CI <ci@domicile.invalid>
+Date: Wed, 30 Dec 2026 00:00:00 +0000
+Subject: [PATCH] domicile: a virtio tablet is an absolute mouse
+
+QEMU's virtio tablet declares `BTN_TOUCH` beside absolute X and Y, five
+mouse buttons and a wheel. `ProbeLegacyAbsoluteDevice` calls any device
+with `BTN_TOUCH` a touchscreen, before patch 0123's look at the buttons,
+and an unbound touchscreen's touches are dropped: the mouse of such a
+guest did nothing.
+
+A device with `BTN_TOUCH`, `BTN_LEFT`, `BTN_RIGHT` and `REL_WHEEL` is an
+absolute mouse now. None of the 48 devices recorded in
+event_device_test_util.cc is read in another way.
+---
+ ui/events/ozone/evdev/event_device_info.cc | 11 +++++++++--
+ 1 file changed, 9 insertions(+), 2 deletions(-)
+
+diff --git a/ui/events/ozone/evdev/event_device_info.cc b/ui/events/ozone/evdev/event_device_info.cc
+--- a/ui/events/ozone/evdev/event_device_info.cc
++++ b/ui/events/ozone/evdev/event_device_info.cc
+@@ -1044,8 +1044,15 @@
+   if (HasKeyEvent(BTN_TOOL_FINGER) && HasKeyEvent(BTN_TOUCH))
+     return LegacyAbsoluteDeviceType::TOUCHPAD;
+ 
+-  if (HasKeyEvent(BTN_TOUCH))
+-    return LegacyAbsoluteDeviceType::TOUCHSCREEN;
++  if (HasKeyEvent(BTN_TOUCH)) {
++    // DOMICILE: QEMU's virtio tablet has a mouse's buttons and wheel, and
++    // `BTN_TOUCH` besides. A wheel is no touchscreen's. udev's `input_id`
++    // calls it a mouse too.
++    return HasKeyEvent(BTN_LEFT) && HasKeyEvent(BTN_RIGHT) &&
++                   HasRelEvent(REL_WHEEL)
++               ? LegacyAbsoluteDeviceType::MOUSE
++               : LegacyAbsoluteDeviceType::TOUCHSCREEN;
++  }
+ 
+   // ABS_Z mitigation for extra device on some Elo devices.
+   if (HasKeyEvent(BTN_LEFT) && !HasAbsEvent(ABS_Z) &&
+-- 
+2.51.0

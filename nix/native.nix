@@ -56,6 +56,8 @@ let
     buildTargets = [ "chrome" "domicile_engine" "third_party/electron_node:node" ];
     buildPhase = ''
       runHook preBuild
+      # A kept tree has what an earlier build made and this one does not.
+      ninja -C out/Release -t cleandead
       # -k 0: one failed step does not hide the others in a 2-hour build.
       TERM=dumb ninja -C out/Release -k 0 -j$NIX_BUILD_CORES chrome domicile_engine third_party/electron_node:node
       runHook postBuild
@@ -74,7 +76,7 @@ let
           if [ -e "$file" ]; then cp "$file" "$stage/"; fi
         done
         cp locales/*.pak "$stage/locales/"
-        cp dictionaries/*.bdic "$stage/dictionaries/" || true
+        cp dictionaries/*.bdic "$stage/dictionaries/"
         cp -r ../../out/Release/siso_metrics.json $out/ 2>/dev/null || true
       )
       tar -C $TMPDIR/stage --zstd -cf $out/engine.tar.zst engine
@@ -87,12 +89,11 @@ let
   });
 
   /*
-    The engine from the prepared pin: one derivation for every builder, so
-    what one builder made is what another one finds in a cache.
+    The engine: one derivation for every builder, so what one builder made is
+    what another one finds in a cache.
 
-    The pin comes prepared (`prepared`, a store path built once per pin). This
-    build unpacks it into a build tree, lays domicile's files over it (`layer`,
-    `build-tree.py`) and runs gn and ninja there.
+    `prepare` makes Chromium's source in a build tree, `layer` and
+    `build-tree.py` lay domicile's files over it, then gn and ninja run there.
 
     - In the plain Nix sandbox the tree is $TMPDIR/tree, so ninja builds all.
     - pynixd can give the build a tree that outlives it, at
@@ -103,18 +104,21 @@ let
       the last build left, as with any ninja build in a checkout.
 
     `impureCacheKey` names that tree, one build of a key at a time. It covers
-    the prepared pin and the toolchain.
+    the source as prepared and the toolchain.
   */
   engineBuild = engineFromSources.overrideAttrs (old: {
     dontUnpack = true;
     patches = [ ];
-    # Sourced from a file: inline, the layer script outgrows the kernel's
-    # 128 KiB limit on one environment variable and the builder cannot
-    # start ("Argument list too long"). The file names no store path of the
-    # prepared pin: its reader would need all of it.
+    # `prepare` and the layer are the whole tree: these are the recipe's own way.
+    unpackPhase = "";
+    prePatch = "";
+    postPatch = "";
+    # Files: inline, either script outgrows the kernel's 128 KiB limit on one
+    # environment variable and the builder cannot start ("Argument list too
+    # long").
     patchPhase = ''
       tree="''${PYNIXD_IMPURE_CACHE:-$TMPDIR/tree}"
-      ${enginePkgs.python3}/bin/python3 ${./build-tree.py} unpack "$tree" ${prepParts.prepared} --workers "$NIX_BUILD_CORES"
+      source ${prepParts.prepare}
       source ${enginePkgs.writeText "domicile-engine-layer.sh" ''
         ${prepParts.layer "$tree" "$TMPDIR/overlay"}
         ${prepParts.d3Layer "$TMPDIR/overlay"}
@@ -122,9 +126,15 @@ let
       ${enginePkgs.python3}/bin/python3 ${./build-tree.py} apply "$tree" "$TMPDIR/overlay"
     '';
     preConfigure = "";
-    preBuild = prepParts.prepared.preBuild or "";
+    # d3 is in the layer.
+    preBuild = "";
+    # stdenv gives each program the run path $out/lib, which holds nothing. In
+    # a kept tree it would name the output of an earlier build.
+    env = old.env // {
+      NIX_NO_SELF_RPATH = 1;
+    };
     configurePhase = ''
-      # preConfigure ran in `prepared`, and with it npmConfigHook's
+      # preConfigure ran in `prepare`, in a subshell, and with it npmConfigHook's
       # `export HOME=$TMPDIR`. Dawn's tint generator runs Go, which needs a
       # writable cache under HOME.
       export HOME="$TMPDIR"
@@ -137,7 +147,7 @@ let
         builtins.hashString "sha256" (
           builtins.unsafeDiscardStringContext (
             builtins.toJSON [
-              (toString prepParts.prepared)
+              (toString prepParts.prepare)
               (map toString old.nativeBuildInputs)
               (map toString old.buildInputs)
             ]
@@ -207,5 +217,5 @@ in
     domicile
     ;
   inherit (engineParts) configured;
-  inherit (prepParts) prepared layerCheck;
+  inherit (prepParts) prepare layerCheck;
 }

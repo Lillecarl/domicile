@@ -138,9 +138,10 @@ Patches `0050` and `0052` move the pointer between monitors in
 `input.pointers` binds each tablet, touchscreen or absolute mouse to one
 display. Config: [SHELL-CONFIG.md](SHELL-CONFIG.md#tablets-and-touchscreens).
 
-- **Absolute mouse:** absolute X and Y, `BTN_LEFT` and `BTN_RIGHT`, and no
-  `BTN_TOUCH`, pen or input property (`EventDeviceInfo::HasAbsoluteMouse`,
-  patch `0123`). QEMU's USB tablet is one, and QEMU gives each head its own.
+- **Absolute mouse:** absolute X and Y, `BTN_LEFT` and `BTN_RIGHT`, and no pen
+  or input property (`EventDeviceInfo::HasAbsoluteMouse`, patch `0123`). One
+  with `BTN_TOUCH` also needs a wheel (patch `0429`). QEMU's USB and virtio
+  tablets are, and QEMU gives each head its own.
 - **Touchscreen:** any other device with absolute X and Y and no pen
   (`EventDeviceInfo::HasTouchscreen`), including one that clicks with
   `BTN_LEFT` alone.

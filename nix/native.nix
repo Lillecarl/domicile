@@ -17,10 +17,6 @@
   # flake's `<hash>-dirty` (distro/version-file.sh refuses anything else).
   # Only the `domicile` package reads it; the engine builds without it.
   rev ? throw "nix/native.nix: pass --argstr rev <full commit hash>",
-  # Keep the engine's build tree between builds (`engineBuildCached`): needs
-  # a builder with pynixd's impure-cache plugin. Without it, the same recipe
-  # builds cold in the plain sandbox (`engineBuildLayered`).
-  cached ? false,
 }:
 let
   lock = builtins.fromJSON (builtins.readFile ../flake.lock);
@@ -55,7 +51,7 @@ let
 
   # The recipe's buildPath with the files a release tarball holds, as one
   # directory in a tarball, which `distro/nix/engine.nix` unpacks.
-  engineBuild = built.overrideAttrs (old: {
+  engineFromSources = built.overrideAttrs (old: {
     pname = "domicile-engine-build";
     buildTargets = [ "chrome" "domicile_engine" "third_party/electron_node:node" ];
     buildPhase = ''
@@ -91,89 +87,70 @@ let
   });
 
   /*
-    engineBuild from the prepared pin: one recipe for every builder.
+    The engine from the prepared pin: one derivation for every builder, so
+    what one builder made is what another one finds in a cache.
 
-    The pin comes prepared (`prepared`, a store path built once per pin), so
-    an engine build does no unpack, patch or preConfigure. It writes
-    domicile's files over it into an overlay (`layer`), syncs the two into a
-    build tree (`sync-build-tree.py`) and runs gn and ninja there.
+    The pin comes prepared (`prepared`, a store path built once per pin). This
+    build unpacks it into a build tree, lays domicile's files over it (`layer`,
+    `build-tree.py`) and runs gn and ninja there.
 
-    `persistent = false`: the tree is $TMPDIR/tree, so every build is a cold
-    ninja build in the plain Nix sandbox (`engineBuildLayered`).
+    - In the plain Nix sandbox the tree is $TMPDIR/tree, so ninja builds all.
+    - pynixd can give the build a tree that outlives it, at
+      $PYNIXD_IMPURE_CACHE: a rule there names the plugin `impure-cache`
+      (`sandbox.plugins`), and nothing here asks for it. The tree has the
+      source already, and a file that comes out the same keeps its time, so
+      ninja builds only what the edit touches. The output then depends on what
+      the last build left, as with any ninja build in a checkout.
 
-    `persistent = true`: the tree outlives the build. pynixd's impure-cache
-    plugin binds it at $PYNIXD_IMPURE_CACHE, one build of a key at a time. A
-    series file that comes out the same keeps its mtime, so ninja rebuilds
-    only what the edit touches (`engineBuildCached`). The key names
-    everything the sync's size shortcut trusts: the prepared pin and the
-    toolchain. The output depends on what the last build left; for
-    development only. The feature keeps it a separate derivation, so its
-    output is never taken for the sandbox build's.
+    `impureCacheKey` names that tree, one build of a key at a time. It covers
+    the prepared pin and the toolchain.
   */
-  layeredBuild =
-    persistent:
-    engineBuild.overrideAttrs (old: {
-      pname = if persistent then "domicile-engine-build-cached" else "domicile-engine-build-layered";
-      dontUnpack = true;
-      patches = [ ];
-      # Sourced from a file: inline, the layer script outgrows the kernel's
-      # 128 KiB limit on one environment variable and the builder cannot
-      # start ("Argument list too long").
-      patchPhase = ''
-        source ${enginePkgs.writeText "domicile-engine-layer.sh" ''
-          ${prepParts.layer prepParts.prepared "$TMPDIR/overlay"}
-          ${prepParts.d3Layer "$TMPDIR/overlay"}
-        ''}
-      '';
-      preConfigure = "";
-      preBuild = prepParts.prepared.preBuild or "";
-      configurePhase = ''
-        ${
-          if persistent then
-            ''
-              [ -n "''${PYNIXD_IMPURE_CACHE:-}" ] || { echo "no impure cache: pynixd's impure-cache plugin binds it" >&2; exit 1; }
-              tree="$PYNIXD_IMPURE_CACHE"
-            ''
-          else
-            ''tree="$TMPDIR/tree"''
-        }
-        # preConfigure ran in `prepared`, and with it npmConfigHook's
-        # `export HOME=$TMPDIR`. Dawn's tint generator runs Go, which needs a
-        # writable cache under HOME.
-        export HOME="$TMPDIR"
-        # Store files have mtime 1; everything the layer wrote is newer.
-        touch -d @2 "$TMPDIR/.prepared"
-        ${enginePkgs.python3}/bin/python3 ${./sync-build-tree.py} ${prepParts.prepared} "$tree/src" \
-          --overlay "$TMPDIR/overlay" --pristine-before "$TMPDIR/.prepared" --keep out --workers "$NIX_BUILD_CORES"
-        cd "$tree/src"
-        ${(prepParts.splitConfigure old.configurePhase).generate}
-      '';
-    }
-    // lib.optionalAttrs persistent {
-      requiredSystemFeatures = (old.requiredSystemFeatures or [ ]) ++ [ "impure-cache" ];
-      impureCacheKey =
-        "domicile-engine-${system}-"
-        + builtins.substring 0 16 (
-          builtins.hashString "sha256" (
-            builtins.unsafeDiscardStringContext (
-              builtins.toJSON [
-                (toString prepParts.prepared)
-                (map toString old.nativeBuildInputs)
-                (map toString old.buildInputs)
-              ]
-            )
+  engineBuild = engineFromSources.overrideAttrs (old: {
+    dontUnpack = true;
+    patches = [ ];
+    # Sourced from a file: inline, the layer script outgrows the kernel's
+    # 128 KiB limit on one environment variable and the builder cannot
+    # start ("Argument list too long"). The file names no store path of the
+    # prepared pin: its reader would need all of it.
+    patchPhase = ''
+      tree="''${PYNIXD_IMPURE_CACHE:-$TMPDIR/tree}"
+      ${enginePkgs.python3}/bin/python3 ${./build-tree.py} unpack "$tree" ${prepParts.prepared} --workers "$NIX_BUILD_CORES"
+      source ${enginePkgs.writeText "domicile-engine-layer.sh" ''
+        ${prepParts.layer "$tree" "$TMPDIR/overlay"}
+        ${prepParts.d3Layer "$TMPDIR/overlay"}
+      ''}
+      ${enginePkgs.python3}/bin/python3 ${./build-tree.py} apply "$tree" "$TMPDIR/overlay"
+    '';
+    preConfigure = "";
+    preBuild = prepParts.prepared.preBuild or "";
+    configurePhase = ''
+      # preConfigure ran in `prepared`, and with it npmConfigHook's
+      # `export HOME=$TMPDIR`. Dawn's tint generator runs Go, which needs a
+      # writable cache under HOME.
+      export HOME="$TMPDIR"
+      cd "$tree/src"
+      ${(prepParts.splitConfigure old.configurePhase).generate}
+    '';
+    impureCacheKey =
+      "domicile-engine-${system}-"
+      + builtins.substring 0 16 (
+        builtins.hashString "sha256" (
+          builtins.unsafeDiscardStringContext (
+            builtins.toJSON [
+              (toString prepParts.prepared)
+              (map toString old.nativeBuildInputs)
+              (map toString old.buildInputs)
+            ]
           )
-        );
-    });
-
-  engineBuildLayered = layeredBuild false;
-  engineBuildCached = layeredBuild true;
+        )
+      );
+  });
 
   # nixpkgs' recipe links libpulse (`link_pulseaudio`) and the system
   # libFLAC; the release engine `dlopen`s the one and bundles the other.
   engine = (import ../distro/nix/engine.nix { inherit pkgs; }).overrideAttrs (old: {
     version = "native";
-    src = "${if cached then engineBuildCached else engineBuildLayered}/engine.tar.zst";
+    src = "${engineBuild}/engine.tar.zst";
     buildInputs = old.buildInputs ++ [ pkgs.libpulseaudio pkgs.flac ];
     # `domicile --version` reads it, in the release tarball's format
     # (.github/scripts/engine-release-package.sh). Written here, not in
@@ -182,7 +159,7 @@ let
     postInstall = (old.postInstall or "") + ''
       cat > "$out/PROVENANCE" <<'PROV'
       domicile engine, built by Nix (nix/native.nix)
-      series identity: ${builtins.substring 0 32 (baseNameOf (toString (if cached then engineBuildCached else engineBuildLayered)))}
+      series identity: ${builtins.substring 0 32 (baseNameOf (toString engineBuild))}
       domicile commit: ${rev}
       chromium pin:    ${chromiumPin}
       built:           in the Nix sandbox
@@ -224,8 +201,6 @@ in
   inherit
     pkgs
     engineBuild
-    engineBuildLayered
-    engineBuildCached
     engine
     binaries
     workspace

@@ -1,15 +1,18 @@
 /**
-  The engine's tree in two layers, for an edit build that keeps the first
-  across edits (`nix/native.nix`, `cached = true`). Opt-in: nothing in the
-  engine's own packaging reads this file.
+  The engine's tree in two layers, so that a builder can keep the first
+  across edits (`nix/native.nix`). Nothing in the engine's own packaging
+  reads this file.
 
   `prepared`
   : Chromium at the pin as nixpkgs' recipe prepares it: unpacked, nixpkgs'
     patches, postPatch, preConfigure and `replace_gn_files.py`, with no
     domicile file in it. Rebuilt only when the pin or the recipe changes.
+    Compressed (`pack-source.py`): 3.8 GB in some hundred files. Unpacked it
+    is 19.8 GB in 1.09 million files, in the store of everyone who builds.
 
   `layer`, `d3Layer`
-  : shell that writes domicile's files over `prepared` into an overlay
+  : shell that writes domicile's files over a tree of `prepared` into an
+    overlay
 
   `layerCheck`
   : fails unless `prepared` under `layer` is the engine's own tree
@@ -100,20 +103,8 @@ let
     outputs = [ "out" ];
     configurePhase = (splitConfigure old.configurePhase).prepare;
     dontBuild = true;
-    # The tree is unpacked in $out, not copied there. A copy is 17 GB of new
-    # inodes: a reflink on XFS keeps none of the page cache unpack and patch
-    # filled, so the store's first read of the output (reference scan, NAR
-    # hash) reads 1.08 M files cold, 691 s on aws-arm-big's EBS volume.
-    preUnpack = (old.preUnpack or "") + ''
-      mkdir "$out"
-      cd "$out"
-    '';
     installPhase = ''
-      cd "$out"
-      mv "$sourceRoot" .prepared-tree
-      shopt -s dotglob
-      mv .prepared-tree/* .
-      rmdir .prepared-tree
+      ${pkgs.python3}/bin/python3 ${./pack-source.py} "$PWD" "$out" --workers "$NIX_BUILD_CORES"
     '';
     dontFixup = true;
     postFixup = "";
@@ -122,29 +113,23 @@ let
   });
 
   /**
-    Shell that writes domicile's files over the tree `base` into the empty
-    directory `overlay`: each file the engine's prePatch, patches and postPatch
-    change, as they change it. `base` is `prepared`, so the series goes on
-    after nixpkgs' changes; `layerCheck` proves the order does not matter.
+    Shell that writes domicile's files over the source in `tree` into the
+    empty directory `overlay`: each file the engine's prePatch, patches and
+    postPatch change, as they change it. `tree` is one of `build-tree.py`, of
+    `prepared`, so the series goes on after nixpkgs' changes; `layerCheck`
+    proves the order does not matter.
     The executable fixes nixpkgs' postPatch makes run on the series' files
     only, as in the engine they run after the series and before the rest.
   */
-  layer = base: overlay: ''
+  layer = tree: overlay: ''
     (
       set -euo pipefail
-      base=${base}
+      tree=${tree}
       o=${overlay}
       mkdir -p "$o"
-      # Copies each path on stdin, relative to $1, from the base unless the overlay has it.
+      # Copies each path on stdin, relative to $1, from the source unless the overlay has it.
       fromBase() {
-        local f
-        while IFS= read -r f; do
-          f="$1$f"
-          if { [ -e "$base/$f" ] || [ -L "$base/$f" ]; } && [ ! -e "$o/$f" ]; then
-            mkdir -p "$o/$(dirname "$f")"
-            cp -P "$base/$f" "$o/$f"
-          fi
-        done
+        sed "s|^|$1|" | ${pkgs.python3}/bin/python3 ${./build-tree.py} base "$tree" "$o"
       }
       targets() { sed -n 's|^+++ b/||p' "$@" | sort -u; }
       targets ${lib.escapeShellArgs domicilePatches} | fromBase ""
@@ -203,9 +188,10 @@ let
     configurePhase = (splitConfigure old.configurePhase).prepare;
     dontBuild = true;
     installPhase = ''
-      ${layer prepared "$TMPDIR/overlay"}
+      ${pkgs.python3}/bin/python3 ${./build-tree.py} unpack "$TMPDIR/tree" ${prepared} --workers "$NIX_BUILD_CORES"
+      ${layer "$TMPDIR/tree" "$TMPDIR/overlay"}
       # `*.orig`: patch's backups where a hunk lands at an offset, which differs by order. Nothing reads them.
-      ${pkgs.python3}/bin/python3 ${./compare-trees.py} --ignore-suffix .orig "$PWD" ${prepared} "$TMPDIR/overlay" | tee $out
+      ${pkgs.python3}/bin/python3 ${./compare-trees.py} --ignore-suffix .orig "$PWD" "$TMPDIR/tree/src" "$TMPDIR/overlay" | tee $out
     '';
     dontFixup = true;
     postFixup = "";

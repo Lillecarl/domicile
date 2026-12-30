@@ -2205,6 +2205,39 @@ describe("audit gates", () => {
     );
   });
 
+  test("names a burst's cgroups and split over the window's intervals", () => {
+    const kernel = {
+      ksmFullScans: 0,
+      modesSeconds: { iowait: 1, irq: 2, softirq: 3, system: 60 },
+      softirqs: {},
+      threadsCpuSeconds: 200,
+      vmstat: {},
+    };
+    const interval = (user: number, cameAndWent: string[] = []) => ({
+      cameAndWent,
+      guestSeconds: 0,
+      rootOnly: { system: 1, usage: user + 1, user },
+      rootProcs: 3,
+      seconds: 10,
+      top: { "system.slice": 2 },
+    });
+    const cruxIntervals = [
+      interval(0),
+      interval(8, ["burst.scope"]),
+      interval(5),
+    ];
+    const reasons = unpublishable(
+      night([
+        stretch(51),
+        stretch(51),
+        stretch(270, 300, { cruxIntervals, kernel }),
+      ]),
+    ).join("\n");
+    expect(reasons).toContain(
+      "; by 10 s: root's own user 13.0 s, kernel 3.0 s, guest 0.0 s; 2 of 3 intervals over 0.2 of a core, the busiest 0.90 at 10 s, root processes 3; top-level cgroups that came and went: burst.scope)",
+    );
+  });
+
   test("lists pages loaded again for another version", () => {
     const table = markdown(
       summarize([

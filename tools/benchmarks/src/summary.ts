@@ -92,6 +92,25 @@ const loadSchema = z.object({
   /** crux's speed settings and software at its ends (benchmark.py's
    * speed_settings), read only for the whole run. */
   cpuPolicies: z.array(z.string()).optional(),
+  /** crux's CPU by top-level cgroup over each 10 s of the window
+   * (benchmark.py's crux_intervals), so a burst outside every service names
+   * itself; absent from older runs and stretches other than the window. */
+  cruxIntervals: z
+    .array(
+      z.object({
+        cameAndWent: z.array(z.string()),
+        guestSeconds: z.number().nullable(),
+        rootOnly: z.object({
+          system: z.number(),
+          usage: z.number(),
+          user: z.number(),
+        }),
+        rootProcs: z.number().nullable(),
+        seconds: z.number(),
+        top: z.record(z.string(), z.number()),
+      }),
+    )
+    .optional(),
   /** The GPU readings' epoch at the stretch's end (on crux, the night
    * view's): a night's runs all share one. */
   gpuEpoch: z.number().optional(),
@@ -2831,6 +2850,34 @@ const alwaysOnBurst = (
 /** Where a stretch's CPU outside every service went, where the run read
  * it: kernel threads, interrupts and the busiest softirqs, and the
  * kernel's memory work. */
+/** Where a burst went over the window's 10 s intervals: the root's own CPU
+ * in user mode (a program) and in the kernel, guest time (a VM), the busiest
+ * interval, and the top-level cgroups that came and went. */
+const intervalSplit = (load: Load): string => {
+  const intervals = load.cruxIntervals ?? [];
+  if (intervals.length === 0) {
+    return "";
+  }
+  const total = (pick: (i: (typeof intervals)[number]) => number | null) =>
+    // The root's ticks less its children's exact use: about, summed
+    // before it is held at 0.
+    Math.max(
+      0,
+      intervals.reduce((sum, i) => sum + (pick(i) ?? 0), 0),
+    );
+  const busiest = intervals.reduce((a, b) =>
+    b.rootOnly.usage / b.seconds > a.rootOnly.usage / a.seconds ? b : a,
+  );
+  const at = intervals
+    .slice(0, intervals.indexOf(busiest))
+    .reduce((sum, i) => sum + i.seconds, 0);
+  const came = [...new Set(intervals.flatMap((i) => i.cameAndWent))].toSorted();
+  const busyIntervals = intervals.filter(
+    (i) => i.rootOnly.usage / i.seconds > 0.2,
+  ).length;
+  return `; by 10 s: root's own user ${total((i) => i.rootOnly.user).toFixed(1)} s, kernel ${total((i) => i.rootOnly.system).toFixed(1)} s, guest ${total((i) => i.guestSeconds).toFixed(1)} s; ${String(busyIntervals)} of ${String(intervals.length)} intervals over 0.2 of a core, the busiest ${(busiest.rootOnly.usage / busiest.seconds).toFixed(2)} at ${at.toFixed(0)} s, root processes ${busiest.rootProcs === null ? "unread" : String(busiest.rootProcs)}${came.length === 0 ? "" : `; top-level cgroups that came and went: ${came.join(", ")}`}`;
+};
+
 const kernelSplit = (load: Load): string => {
   const kernel = load.kernel;
   if (kernel === undefined) {
@@ -2845,7 +2892,7 @@ const kernelSplit = (load: Load): string => {
     .filter(([, count]) => count > 0)
     .map(([name, count]) => `${name} ${String(count)}`);
   // Root's ticks less its children's exact use: about, never below 0.
-  return ` (root-only CPU, kernel threads and interrupts, ${kernel.threadsCpuSeconds === null ? "unread" : `about ${Math.max(0, kernel.threadsCpuSeconds).toFixed(1)} s`}; system ${seconds(kernel.modesSeconds.system)} s, irq ${seconds(kernel.modesSeconds.irq)} s, softirq ${seconds(kernel.modesSeconds.softirq)} s, iowait ${seconds(kernel.modesSeconds.iowait)} s${busiest.length === 0 ? "" : `; softirqs ${busiest.join(", ")}`}${memory.length === 0 ? "" : `; ${memory.join(", ")}`}${kernel.ksmFullScans ? `; KSM full scans ${String(kernel.ksmFullScans)}` : ""})`;
+  return ` (root-only CPU, kernel threads and interrupts, ${kernel.threadsCpuSeconds === null ? "unread" : `about ${Math.max(0, kernel.threadsCpuSeconds).toFixed(1)} s`}; system ${seconds(kernel.modesSeconds.system)} s, irq ${seconds(kernel.modesSeconds.irq)} s, softirq ${seconds(kernel.modesSeconds.softirq)} s, iowait ${seconds(kernel.modesSeconds.iowait)} s${busiest.length === 0 ? "" : `; softirqs ${busiest.join(", ")}`}${memory.length === 0 ? "" : `; ${memory.join(", ")}`}${kernel.ksmFullScans ? `; KSM full scans ${String(kernel.ksmFullScans)}` : ""}${intervalSplit(load)})`;
 };
 
 /** A window where the rest of crux's CPU went past the night's windows'

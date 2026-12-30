@@ -1652,6 +1652,72 @@ def kernel_work():
     }
 
 
+def cgroup_cpu(path):
+    """A cgroup's CPU so far, in microseconds: all, in user mode and in the
+    kernel; None once it is gone."""
+    try:
+        with open(f"{path}/cpu.stat") as file:
+            fields = dict(line.split() for line in file)
+    except (OSError, ValueError):
+        return None
+    return {key: int(fields.get(f"{key}_usec", 0)) for key in ("usage", "user", "system")}
+
+
+def crux_sample():
+    """crux's CPU now, by top-level cgroup, for a burst outside every
+    service to name itself over a window (`crux_intervals`): the root's and
+    each top-level cgroup's, /proc/stat's line (guest time among it, which a
+    VM outside the runners would make) and how many processes the root
+    holds that this sandbox can see."""
+    top = {}
+    for path in glob.glob("/sys/fs/cgroup/*/cpu.stat"):
+        name = os.path.basename(os.path.dirname(path))
+        cpu = cgroup_cpu(os.path.dirname(path))
+        if cpu is not None:
+            top[name] = cpu
+    with open("/proc/stat") as file:
+        stat = [int(field) for field in file.readline().split()[1:]]
+    try:
+        with open("/sys/fs/cgroup/cgroup.procs") as file:
+            procs = sum(1 for line in file if line.strip() not in ("", "0"))
+    except OSError:
+        procs = None
+    return {"at": time.monotonic(), "root": cgroup_cpu("/sys/fs/cgroup"), "top": top, "stat": stat, "rootProcs": procs}
+
+
+def crux_intervals(readings):
+    """Each interval between two `crux_sample`s: the root's own CPU (the
+    root's less the top-level cgroups' there at both ends), in user mode and
+    in the kernel; guest time; each top-level cgroup's; those there at one end
+    only, whose use is in the root's own; and the root's processes."""
+    hertz = os.sysconf("SC_CLK_TCK")
+    made = []
+    for before, after in zip(readings, readings[1:]):
+        if before["root"] is None or after["root"] is None:
+            continue
+        # A cgroup made again under the same name started its count over:
+        # it came and went.
+        both = sorted(
+            name
+            for name in set(before["top"]) & set(after["top"])
+            if after["top"][name]["usage"] >= before["top"][name]["usage"]
+        )
+        used = {name: {key: after["top"][name][key] - before["top"][name][key] for key in ("usage", "user", "system")} for name in both}
+        made.append({
+            "seconds": round(after["at"] - before["at"], 2),
+            "rootOnly": {
+                key: round((after["root"][key] - before["root"][key] - sum(cpu[key] for cpu in used.values())) / 1e6, 2)
+                for key in ("usage", "user", "system")
+            },
+            # /proc/stat's ninth field: time in guests, counted in user too.
+            "guestSeconds": round((after["stat"][8] - before["stat"][8]) / hertz, 2) if len(after["stat"]) > 8 else None,
+            "top": {name: round(cpu["usage"] / 1e6, 2) for name, cpu in used.items()},
+            "cameAndWent": sorted((set(before["top"]) | set(after["top"])) - set(both)),
+            "rootProcs": after["rootProcs"],
+        })
+    return made
+
+
 def kernel_work_since(start, end):
     """`kernel_work` from `start` to `end`: the kernel threads' and
     interrupts' CPU in seconds, the modes' in seconds, the rest as counts."""
@@ -2819,9 +2885,12 @@ def measure():
     network = int(machine.succeed(NETWORK_BYTES))
     uptime = float(machine.succeed("cut -d' ' -f1 /proc/uptime"))
     harness_usec = int(machine.succeed(f"awk '$1 == \"usage_usec\" {{ print $2 }}' {harness}/cpu.stat"))
+    readings = [crux_sample()] if DESKTOP["gpu"] else []
     samples = [sample()]
     for _ in range(WINDOW_SECONDS // INTERVAL_SECONDS):
         machine.sleep(dt.timedelta(seconds=INTERVAL_SECONDS))
+        if DESKTOP["gpu"]:
+            readings.append(crux_sample())
         samples.append(sample())
     received = int(machine.succeed(NETWORK_BYTES)) - network
     elapsed = float(machine.succeed("cut -d' ' -f1 /proc/uptime")) - uptime
@@ -2852,6 +2921,7 @@ def measure():
     RAW["network"] = {"bytes": received, "seconds": elapsed}
     if load_start is not None:
         OTHER_LOAD.update(host_load_since(load_start))
+        OTHER_LOAD["cruxIntervals"] = crux_intervals(readings)
     if gpu_start is not None:
         MEASURED["gpuBusyPercent"] = gpu_busy_average(gpu_start, qemu_pid())
     if heat is not None:

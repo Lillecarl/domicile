@@ -1554,7 +1554,10 @@ pool and the per-service gates. Each stretch also records where crux's
 CPU outside every service went (`otherLoad.*.kernel`: the root cgroup's
 own CPU, about the kernel threads' and interrupts', as the runner's sandbox can't see other
 processes; the CPU's system, irq and softirq time; each softirq's count;
-reclaim, compaction and huge-page counts; KSM's scans), and a refused
+reclaim, compaction and huge-page counts; KSM's scans; and, every 10 s
+of the window, `otherLoad.window.cruxIntervals`: the root's own CPU in user
+mode and in the kernel, guest time, each top-level cgroup's CPU and those
+that came and went), and a refused
 window's reason quotes it, so a burst names its kind. crux's
 NFS server, which also works in kernel threads but serves only other
 machines, is gated: a stretch in which it served over 8 MiB (read and

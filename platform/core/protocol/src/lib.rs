@@ -2972,7 +2972,8 @@ pub enum SystemRequest {
         signature: String,
         body: String,
     },
-    /// Report the signals matching every field given. Answered with
+    /// Report the signals matching every field given, those sent to the
+    /// caller of a [`SystemRequest::DbusCall`] alone included. Answered with
     /// [`SystemReply::Started`], then a [`SystemEvent::Signal`] per signal.
     /// [`SystemRequest::Unwatch`] ends it.
     DbusMatch {

@@ -3272,6 +3272,19 @@ mod dbus {
         }
     }
 
+    /// The bus itself, which says who has a name.
+    struct Names;
+
+    #[zbus::interface(name = "org.freedesktop.DBus")]
+    impl Names {
+        fn get_name_owner(&self, name: &str) -> String {
+            match name {
+                "com.domicile_desktop.Test" => ":1.5".into(),
+                _ => ":1.6".into(),
+            }
+        }
+    }
+
     /// Each connection the system opens, by the service's end of it.
     type Services = Arc<Mutex<Vec<Connection>>>;
 
@@ -3298,6 +3311,7 @@ mod dbus {
                     .server(zbus::Guid::generate())
                     .p2p()
                     .serve_at("/test", Greeter)
+                    .serve_at("/org/freedesktop/DBus", Names)
                     .build(),
             )
         });
@@ -3483,6 +3497,95 @@ mod dbus {
                 end: SystemEnd::Stopped
             }
         );
+    }
+
+    /// What a service sends to the caller of a method alone, as iio-sensor-proxy
+    /// does to a client that claimed a sensor.
+    fn addressed(service: &Connection, member: &str) {
+        let signal = zbus::Message::signal("/test", "com.domicile_desktop.Test", member)
+            .sender(":1.5")
+            .destination(":1.7")
+            .build(&(7u32,))
+            .expect("a signal");
+        zbus::block_on(service.send(&signal)).expect("it is sent");
+    }
+
+    fn pinged(sender: Option<&str>) -> SystemRequest {
+        SystemRequest::DbusMatch {
+            bus: Bus::Session,
+            sender: sender.map(Into::into),
+            path: None,
+            interface: Some("com.domicile_desktop.Test".into()),
+            member: Some("Pinged".into()),
+        }
+    }
+
+    #[test]
+    fn a_match_hears_what_is_sent_to_the_connection_of_the_calls() {
+        let home = tempfile::tempdir().unwrap();
+        let (system, heard, services) = connected(home.path());
+        system.handle(1, pinged(None));
+        assert_eq!(reply(&heard, 1), SystemReply::Started);
+        system.handle(2, call("Greet", "su", r#"["ada", 1]"#));
+        reply(&heard, 2);
+        let called = services.lock().unwrap().last().cloned().expect("a service");
+
+        addressed(&called, "Ignored");
+        addressed(&called, "Pinged");
+
+        let HostMessage::SystemEvent {
+            id: 1,
+            event: SystemEvent::Signal { member, body, .. },
+        } = next(&heard)
+        else {
+            panic!("expected the signal");
+        };
+        assert_eq!((member.as_str(), body.as_str()), ("Pinged", "[7]"));
+    }
+
+    /// Any program on the bus can send to a connection.
+    #[test]
+    fn a_match_hears_only_its_sender_on_the_connection_of_the_calls() {
+        let home = tempfile::tempdir().unwrap();
+        let (system, heard, services) = connected(home.path());
+        system.handle(1, pinged(Some("com.domicile_desktop.Test")));
+        system.handle(2, pinged(Some("com.domicile_desktop.Other")));
+        assert_eq!(reply(&heard, 1), SystemReply::Started);
+        assert_eq!(reply(&heard, 2), SystemReply::Started);
+        system.handle(3, call("Greet", "su", r#"["ada", 1]"#));
+        reply(&heard, 3);
+        let called = services.lock().unwrap().last().cloned().expect("a service");
+
+        addressed(&called, "Pinged");
+        addressed(&called, "Pinged");
+
+        for _ in 0..2 {
+            assert!(matches!(
+                next(&heard),
+                HostMessage::SystemEvent { id: 1, .. }
+            ));
+        }
+        assert!(heard.try_recv().is_err());
+    }
+
+    #[test]
+    fn dropping_the_system_closes_the_connection_of_the_calls() {
+        let home = tempfile::tempdir().unwrap();
+        let (system, heard, services) = connected(home.path());
+        system.handle(1, call("Greet", "su", r#"["ada", 1]"#));
+        reply(&heard, 1);
+        let called = services.lock().unwrap().last().cloned().expect("a service");
+
+        drop(system);
+
+        let (closed, heard_closed) = channel();
+        std::thread::spawn(move || {
+            zbus::block_on(called.closed());
+            let _ = closed.send(());
+        });
+        heard_closed
+            .recv_timeout(PATIENCE)
+            .expect("the calls' connection closes with the system");
     }
 
     /// The bus restarts under it, as when `dbus` does.

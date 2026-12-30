@@ -433,11 +433,12 @@ Several desktops per session:
 - Each has its own engine profile. Chromium allows one browser per profile and
   forwards a second launch to the first. The first takes `profile`, the next
   `profile-2`, like `wayland-2`.
-- A client without `DOMICILE_SOCK` uses the one desktop answering in
+- A client without `DOMICILE_SOCK` uses the one desktop running in
   `$XDG_RUNTIME_DIR`, or in its user's `/run/user/<uid>` without one, so a
   program started outside the desktop's environment, such as an agent app's
-  `domicile mcp`, reaches it. With none or several
-  answering, it is refused with a message saying what to set: picking one of
+  `domicile mcp`, reaches it. A desktop too busy to answer
+  counts, as it takes the connection. With none or several
+  running, it is refused with a message saying what to set: picking one of
   several could send a command to the wrong desktop.
 - A socket whose desktop died refuses on connect and says so. A non-socket
   file at the path is left alone.

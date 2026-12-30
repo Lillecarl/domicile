@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Guard: the shell can take the keyboard back from a browser window after its
-# own focus request crossed one of the browser's, and as the window takes it.
+# own focus request crossed one of the browser's, and as the window takes it. And
+# a browser window it opens and focuses gets the keyboard, however late the shell
+# hears of the focus.
 #
 #   nix develop .#full --command \
 #     ./platform/core/engine/scripts/guard-webview-focus-crossing.sh /build/chromium/src
@@ -17,15 +19,23 @@
 # looks focused and the page keeps the keyboard. A shell that focuses the
 # pressed page itself there must leave it the keyboard.
 #
+# Last, each round, the shell opens a browser window and focuses it while
+# guard-webview-focus-crossing-hold.py holds its compositor thread still. The
+# browser gives the shell the focus on the way to the window, and the word of
+# that waits on the thread until the window's page is attached. Without patch
+# 0441 the shell then focuses itself and takes the keyboard from the page for
+# good.
+#
 # Assertions:
 #
 #   every round ran, with the press made while the shell was busy
 #   the shell's field took the keyboard in every round (the first claim)
 #   and has it after every press it was focused inside of (the second)
 #   a page focused inside of its own press kept the keyboard
+#   the page of every window opened with a thread held still has it (the third)
 #
-# NEGATIVE=1 is the control: the shell never focuses the field, so no round may
-# report that it has the keyboard.
+# NEGATIVE=1 is the control: the shell never focuses the field or a new window,
+# so no round may report that it has the keyboard.
 set -u
 
 SCRIPTS="$(cd "$(dirname "$0")" && pwd)"
@@ -109,8 +119,9 @@ PORT="$(served_port "$HTTP_LOG")" || {
 }
 SUBJECT="http://127.0.0.1:$PORT/page"
 
-rm -f "$ENGINE_LOG"
-"$CHROMIUM/$OUT/chrome" \
+: >"$ENGINE_LOG"
+python3 "$SCRIPTS/guard-webview-focus-crossing-hold.py" --log "$ENGINE_LOG" -- \
+  "$CHROMIUM/$OUT/chrome" \
   --ozone-platform=headless \
   --disable-gpu \
   --app="domicile://shell/?rounds=$ROUNDS&asks=$ASKS&src=$SUBJECT" \
@@ -121,7 +132,7 @@ rm -f "$ENGINE_LOG"
   --user-data-dir="$PROFILE" \
   --window-size=1024,768 \
   --enable-logging=stderr --log-level=0 \
-  --domicile-broker-socket="$BROKER" >"$ENGINE_LOG" 2>&1 &
+  --domicile-broker-socket="$BROKER" >>"$ENGINE_LOG" 2>&1 &
 STARTED+=($!)
 
 TRIES=$((FOR_SECONDS * 4))
@@ -149,7 +160,7 @@ press_every_round() { # $1 the line that starts a round, $2 where to press
 press_every_round busy 200 # The shell's half, below the field.
 press_every_round aim 700  # The page's half.
 press_every_round aim-again 700
-wait_for_line 60 "GUARD done" "$ENGINE_LOG" ||
+wait_for_line $((60 + ROUNDS * 24)) "GUARD done" "$ENGINE_LOG" ||
   echo "the rounds never finished" >&2
 
 RAN="$(count "GUARD round ")"
@@ -159,9 +170,12 @@ INSIDE="$(count "GUARD inside ")"
 KEPT="$(count "kept=true")"
 AGAIN="$(count "GUARD again ")"
 STAYED="$(count "stayed=true")"
+OPENED="$(count "GUARD opened ")"
+HELD="$(grep -cE "^HELD [0-9]+ threads=[1-9]" "$ENGINE_LOG" 2>/dev/null)"
+REACHED="$(count "reached=true")"
 
 echo
-echo "rounds=$ROUNDS ran=$RAN crossed=$CROSSED took=$TOOK inside=$INSIDE kept=$KEPT again=$AGAIN stayed=$STAYED"
+echo "rounds=$ROUNDS ran=$RAN crossed=$CROSSED took=$TOOK inside=$INSIDE kept=$KEPT again=$AGAIN stayed=$STAYED opened=$OPENED held=$HELD reached=$REACHED"
 echo
 
 # `platform/core/engine/tests/test-webview-focus-crossing-guard.sh` tests
@@ -169,19 +183,23 @@ echo
 FAILURE=""
 PASSED=""
 if [ "$RAN" != "$ROUNDS" ] || [ "$INSIDE" != "$ROUNDS" ] ||
-  [ "$AGAIN" != "$ROUNDS" ]; then
-  FAILURE="only $RAN, $INSIDE and $AGAIN of $ROUNDS rounds ran: the page never \
+  [ "$AGAIN" != "$ROUNDS" ] || [ "$OPENED" != "$ROUNDS" ]; then
+  FAILURE="only $RAN, $INSIDE, $AGAIN and $OPENED of $ROUNDS rounds ran: the page never \
 loaded, or the shell's module stopped"
 elif [ "$CROSSED" != "$ROUNDS" ]; then
   FAILURE="the press came while the shell was busy in only $CROSSED of \
 $ROUNDS rounds, so nothing crossed in the others"
+elif [ "$HELD" != "$ROUNDS" ]; then
+  FAILURE="a compositor thread was held still in only $HELD of $ROUNDS \
+rounds, so nothing crossed in the others: \
+$(grep -m 1 "^not held" "$ENGINE_LOG")"
 elif [ "$NEGATIVE" = "1" ]; then
-  if [ "$TOOK" -eq 0 ] && [ "$KEPT" -eq 0 ]; then
-    PASSED="the control is sharp: a field the shell never focused is not \
-reported as having the keyboard"
+  if [ "$TOOK" -eq 0 ] && [ "$KEPT" -eq 0 ] && [ "$REACHED" -eq 0 ]; then
+    PASSED="the control is sharp: a field or a window the shell never focused \
+is not reported as having the keyboard"
   else
-    FAILURE="the control's field was reported to have the keyboard in \
-$((TOOK + KEPT)) rounds without being focused, so a clean positive run would mean nothing"
+    FAILURE="the control's field or window was reported to have the keyboard in \
+$((TOOK + KEPT + REACHED)) rounds without being focused, so a clean positive run would mean nothing"
   fi
 elif [ "$TOOK" != "$ROUNDS" ]; then
   FAILURE="the shell's field did not take the keyboard in $((ROUNDS - TOOK)) \
@@ -194,6 +212,10 @@ finished over it (FocusController::SetFocusedFrame)"
 elif [ "$STAYED" != "$ROUNDS" ]; then
   FAILURE="a pressed page the shell also focused lost the keyboard after \
 $((ROUNDS - STAYED)) of $ROUNDS presses (FocusController::SetFocusedFrame)"
+elif [ "$REACHED" != "$ROUNDS" ]; then
+  FAILURE="the page of a window the shell opened and focused did not have the \
+keyboard in $((ROUNDS - REACHED)) of $ROUNDS rounds: attaching it left the shell \
+with no focused frame, so the shell took the focus itself (Frame::SwapImpl)"
 else
   PASSED="in all $ROUNDS rounds of each kind what the shell focused has the \
 keyboard"

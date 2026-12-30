@@ -10,6 +10,11 @@
 // the event that says the page took the focus. The field must have it after.
 // A shell that focuses the pressed page itself there must leave it focused.
 //
+// Then the shell opens a new browser window and focuses it, while its compositor
+// thread is held still. The browser's word that the shell has the focus, which
+// comes first and goes through that thread, arrives after the window's page
+// was attached. The page must still have the keyboard.
+//
 // Console lines (the engine writes them to its log):
 //
 //   GUARD shell-loaded          the module ran
@@ -23,10 +28,13 @@
 //   GUARD aim-again n           press on the page now
 //   GUARD again n stayed=…      `stayed`: the pressed page has the keyboard,
 //                               though the shell focused it inside the event
+//   GUARD hold n                hold the shell's compositor thread now
+//   GUARD release n             let it go
+//   GUARD opened n reached=…    `reached`: the new window's page has the keyboard
 //   GUARD done                  every round ran
 //
-// ?asks=no is the control: the shell never asks for the field's focus, so no
-// round may report that it has the keyboard.
+// ?asks=no is the control: the shell never focuses the field or a new window, so
+// no round may report that it has the keyboard.
 
 export const HostShell = () => {
   /** Reads a required query parameter. */
@@ -50,6 +58,8 @@ export const HostShell = () => {
   // Long enough for the script to start, connect and press.
   const BUSY_MS = 2000;
   const PRESS_MS = 10_000;
+  // Long enough for the thread to be held, or a page to be attached.
+  const HOLD_MS = 1500;
 
   const field = document.createElement("input");
   field.style.position = "absolute";
@@ -70,6 +80,12 @@ export const HostShell = () => {
   const view = page("50%", "50%");
   // Has the focus before the presses that `again` reports.
   const other = page("30%", "20%");
+
+  // `src` last: it requests a guest, which needs the element in the document.
+  const show = (element) => {
+    document.body.append(element);
+    element.setAttribute("src", source);
+  };
 
   const sleep = (ms) =>
     new Promise((resolve) => {
@@ -129,6 +145,10 @@ export const HostShell = () => {
   const hasKeyboard = () =>
     document.activeElement === field && document.hasFocus();
 
+  /** Whether the page of `element` has it: the shell's document then has not. */
+  const pageHasKeyboard = (element) =>
+    document.activeElement === element && !document.hasFocus();
+
   const run = async () => {
     await Promise.all([loaded(view), loaded(other)]);
     // The first frames, so the page can take focus and a press can be aimed.
@@ -175,18 +195,32 @@ export const HostShell = () => {
       say(`aim-again ${round}`);
       await taken;
       await sleep(500);
-      const stayed = document.activeElement === view && !document.hasFocus();
-      say(`again ${round} stayed=${stayed}`);
+      say(`again ${round} stayed=${pageHasKeyboard(view)}`);
+    }
+    for (let round = 1; round <= rounds; round++) {
+      view.focus();
+      await sleep(500);
+      say(`hold ${round}`);
+      await sleep(HOLD_MS);
+      const opened = page("0", "30%");
+      show(opened);
+      if (asks) {
+        opened.focus();
+      }
+      await sleep(HOLD_MS);
+      say(`release ${round}`);
+      await sleep(HOLD_MS);
+      say(`opened ${round} reached=${pageHasKeyboard(opened)}`);
+      opened.remove();
     }
     say("done");
   };
 
   document.body.style.margin = "0";
   document.body.style.blockSize = "100vh";
-  // `src` last: it requests a guest, which needs the element in the document.
-  document.body.append(field, view, other);
-  view.setAttribute("src", source);
-  other.setAttribute("src", source);
+  document.body.append(field);
+  show(view);
+  show(other);
   say("shell-loaded");
   run().catch((error) => {
     say(`failed ${error}`);

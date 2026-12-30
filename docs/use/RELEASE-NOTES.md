@@ -665,6 +665,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - With home-manager, the desktop starts on your computer's keyboard layout unless you set one, and monitors you give no position sit side by side instead of on top of each other.
 - If the browser crashes and its restart fails too, the desktop starts the browser again instead of restarting itself and closing your apps.
 - After you pick a date or time on a page, typing goes to the page again.
+- A browser window you open while the desktop is busy can be typed in at once, instead of leaving the keyboard in no window until you click.
 - An editor inside a frame, such as TinyMCE, keeps your place when you use the address bar, find or the launcher and come back, instead of losing what you type until you click in it.
 - Pressing close again while a page asks whether to leave keeps the question up, instead of closing the window and losing your unsaved work.
 - In a page's time picker, the arrow keys, Home and End change the hour and minute, and Tab goes straight to the next column.

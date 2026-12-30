@@ -410,7 +410,7 @@
         "scripts/guard-webview-external-app.js": 1,
         "scripts/guard-webview-file-chooser.js": 1,
         "scripts/guard-webview-find.js": 1,
-        "scripts/guard-webview-focus-crossing.js": 4,
+        "scripts/guard-webview-focus-crossing.js": 3,
         "scripts/guard-webview-focus-not-echoed.js": 1,
         "scripts/guard-webview-frame-focus.js": 1,
         "scripts/guard-webview-framing.js": 1,

@@ -1,0 +1,66 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 29 Dec 2026 00:00:00 +0000
+Subject: [PATCH] domicile: a page attached to the focused webview has the
+ focus
+
+A shell that opens a browser window focuses its <webview>, and the page is
+attached a moment later. Focusing it gives the shell the focus on the way,
+and the word of that goes through the shell's compositor thread, while the
+attached page comes straight to its main thread. With the page first, its
+arrival left the shell with no focused frame. The late word then made the
+shell focus its main frame and tell the browser, which took the keyboard from
+the page for good: no window had it until a click.
+
+The frame that replaces the focused <webview>'s is now focused as it comes,
+as the browser already has it.
+
+guard-webview-focus-crossing.sh covers it. Not built yet.
+---
+ third_party/blink/renderer/core/frame/frame.cc | 16 ++++++++++++++++
+ 1 file changed, 16 insertions(+)
+
+diff --git a/third_party/blink/renderer/core/frame/frame.cc b/third_party/blink/renderer/core/frame/frame.cc
+index fead7ae..0ca0f8f 100644
+--- a/third_party/blink/renderer/core/frame/frame.cc
++++ b/third_party/blink/renderer/core/frame/frame.cc
+@@ -58,6 +58,7 @@
+ #include "third_party/blink/renderer/core/frame/web_remote_frame_impl.h"
+ #include "third_party/blink/renderer/core/html/html_frame_element_base.h"
+ #include "third_party/blink/renderer/core/html/html_object_element.h"
++#include "third_party/blink/renderer/core/html_names.h"
+ #include "third_party/blink/renderer/core/input/event_handler.h"
+ #include "third_party/blink/renderer/core/layout/layout_embedded_content.h"
+ #include "third_party/blink/renderer/core/loader/empty_clients.h"
+@@ -870,6 +871,8 @@ bool Frame::SwapImpl(
+     DCHECK(owner_element->IsSwappingFrames());
+   }
+   Page* page = page_;
++  const bool had_focus =
++      page->GetFocusController().FocusedFrameIncludingRemote() == this;
+   AtomicString name = Tree().GetName();
+ 
+   // TODO(dcheng): This probably isn't necessary if we fix the ordering of
+@@ -1073,6 +1076,19 @@ bool Frame::SwapImpl(
+       // detach?
+       probe::FrameOwnerContentUpdated(old_local_frame, frame_owner_element);
+     }
++
++    // Domicile: a page attached to the focused <webview> has the focus, and the
++    // browser knows. Detaching the old frame left none focused, so word of the
++    // focus that was still on its way would focus the main frame and take the
++    // keyboard from the page.
++    if (had_focus && new_frame->IsRemoteFrame() &&
++        frame_owner_element->HasTagName(html_names::kWebviewTag) &&
++        frame_owner_element->GetDocument().FocusedElement() ==
++            frame_owner_element &&
++        !page->GetFocusController().FocusedFrameIncludingRemote()) {
++      const bool notify_embedder = false;
++      page->GetFocusController().SetFocusedFrame(new_frame, notify_embedder);
++    }
+   }
+ 
+   return true;
+-- 
+2.43.0
+

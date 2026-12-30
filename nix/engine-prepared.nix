@@ -189,7 +189,8 @@ let
     dontBuild = true;
     installPhase = ''
       ${pkgs.python3}/bin/python3 ${./build-tree.py} unpack "$TMPDIR/tree" ${prepared} --workers "$NIX_BUILD_CORES"
-      ${layer "$TMPDIR/tree" "$TMPDIR/overlay"}
+      # A file, as in native.nix: inline it is over the kernel's limit on one variable.
+      source ${pkgs.writeText "domicile-engine-layer.sh" (layer "$TMPDIR/tree" "$TMPDIR/overlay")}
       # `*.orig`: patch's backups where a hunk lands at an offset, which differs by order. Nothing reads them.
       ${pkgs.python3}/bin/python3 ${./compare-trees.py} --ignore-suffix .orig "$PWD" "$TMPDIR/tree/src" "$TMPDIR/overlay" | tee $out
     '';

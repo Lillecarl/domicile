@@ -119,6 +119,8 @@ library sends; the libraries' tests and the allowlist's both check it.
   sent (`hand_the_keyboard_to_the_lock_screen`). Every chrome hears
   `focus_changed` with no window, so the engine stops sending keys to the
   window that had it. The shell gives it back after unlocking.
+- **No app's menu takes the keyboard while locked.** Open ones go as it locks,
+  and one that asks after is dismissed (`XdgShellHandler::grab`).
 - **The engine keeps every key on the page while locked**, even if a window
   has the keyboard, and logs an error naming the window. A key sent for a
   client is dropped, so taking it from the lock screen would lose the

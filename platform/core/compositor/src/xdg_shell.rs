@@ -323,10 +323,27 @@ impl XdgShellHandler for DomicileCompositor {
 
     /// A menu grabbing the keyboard and pointer until dismissed.
     ///
-    /// The serial is not checked: all presses come from the chrome, and a
-    /// refused grab would be a menu that silently never opens.
+    /// Dismissed at once when the desk is locked or the user is not in the
+    /// menu's app: a background app must not take the keys they type
+    /// elsewhere. The serial is not checked: being in the app is enough.
     fn grab(&mut self, surface: PopupSurface, _seat: wl_seat::WlSeat, _serial: Serial) {
-        if self.an_agents_menu_grabbed(&surface) {
+        if self.the_desk_is_locked() {
+            debug!("a menu asked for the keyboard of a locked desk -> dismissed");
+            surface.send_popup_done();
+            return;
+        }
+        let client = surface
+            .wl_surface()
+            .client()
+            .expect("a popup asking for a grab has a live client");
+        if !self.the_user_is_in(&client) {
+            if !self.an_agents_menu_grabbed(&surface, &client) {
+                debug!(
+                    window = ?self.window_under(&surface),
+                    "a menu asked for the keyboard of a user not in its app -> dismissed"
+                );
+                surface.send_popup_done();
+            }
             return;
         }
         if !self.grabbing.contains(&surface) {

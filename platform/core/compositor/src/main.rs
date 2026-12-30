@@ -34,6 +34,7 @@ use smithay::reexports::{
     wayland_protocols::xdg::shell::server::xdg_toplevel::WmCapabilities,
     wayland_protocols_misc::server_decoration::server::org_kde_kwin_server_decoration_manager::Mode as KdeDefaultMode,
     wayland_server::{
+        backend::ClientId,
         protocol::{wl_callback::WlCallback, wl_output::WlOutput, wl_surface::WlSurface},
         Display, DisplayHandle, Weak,
     },
@@ -478,6 +479,10 @@ struct DomicileCompositor {
     /// They have the keyboard while open. Focus moving anywhere but their
     /// window dismisses them all; see `ClientRequest::KeyboardFocus`.
     grabbing: Vec<PopupSurface>,
+    /// The app the user last pressed or touched in, until they key or the
+    /// keyboard moves. It may open a menu before the shell gives it the
+    /// keyboard.
+    pressed_in: Option<ClientId>,
     /// Every subsurface of a window, a popup or another subsurface, which
     /// its parent's frames draw. See `crate::subsurfaces`.
     subsurfaces: Vec<Subsurface>,
@@ -1456,6 +1461,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         },
         popups: Vec::new(),
         grabbing: Vec::new(),
+        pressed_in: None,
         subsurfaces: Vec::new(),
         next_subsurface: 0,
         synced_moves: Default::default(),

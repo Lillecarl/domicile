@@ -55,7 +55,7 @@ use smithay::input::keyboard::{FilterResult, KeyboardHandle, XkbConfig};
 use smithay::input::pointer::{AxisFrame, ButtonEvent, MotionEvent, PointerHandle};
 use smithay::input::Seat;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
-use smithay::reexports::wayland_server::Resource;
+use smithay::reexports::wayland_server::{Client, Resource};
 use smithay::utils::SERIAL_COUNTER;
 use smithay::wayland::compositor::with_states;
 use smithay::wayland::selection::data_device::clear_data_device_selection;
@@ -791,6 +791,8 @@ impl DomicileCompositor {
             let keyboard = self.seat.get_keyboard().unwrap();
             keyboard.set_focus(self, Some(waiting), SERIAL_COUNTER.next_serial());
         }
+        // Last, as the keyboard moving forgets it.
+        self.pressed_in = surface.client().map(|client| client.id());
     }
 
     /// The user's input reached browser window `window`, which agent seat
@@ -1875,22 +1877,20 @@ impl DomicileCompositor {
         pointer.frame(self);
     }
 
-    /// A menu grabbing the keyboard, in an app an agent is using and the user
-    /// isn't: the agent's keyboard goes to it, not the user's. `false` for a
-    /// menu that is the user's.
-    pub fn an_agents_menu_grabbed(&mut self, menu: &PopupSurface) -> bool {
-        let Some(client) = menu.wl_surface().client() else {
-            return false;
-        };
+    /// Whether the user is in `client`: their keyboard is, or they just
+    /// pressed or touched there. A pointer only resting over it is not enough.
+    pub fn the_user_is_in(&self, client: &Client) -> bool {
+        let keyboard = self.seat.get_keyboard().unwrap().current_focus();
+        keyboard.and_then(|on| on.client()).as_ref() == Some(client)
+            || self.pressed_in.as_ref() == Some(&client.id())
+    }
+
+    /// A menu grabbing the keyboard, in the app of an agent and not the user:
+    /// the agent's keyboard goes to it, not the user's. `false` when no agent
+    /// is in `client`.
+    pub fn an_agents_menu_grabbed(&mut self, menu: &PopupSurface, client: &Client) -> bool {
         let in_client =
-            |on: Option<WlSurface>| on.and_then(|on| on.client()).as_ref() == Some(&client);
-        let users = [
-            self.seat.get_keyboard().unwrap().current_focus(),
-            self.seat.get_pointer().unwrap().current_focus(),
-        ];
-        if users.into_iter().any(&in_client) {
-            return false;
-        }
+            |on: Option<WlSurface>| on.and_then(|on| on.client()).as_ref() == Some(client);
         let Some(session) = self.agent_seats.seats.iter().find_map(|(session, agent)| {
             let (keyboard, pointer) = agent.devices();
             (in_client(keyboard.current_focus()) || in_client(pointer.current_focus()))

@@ -561,6 +561,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - The launcher, clipboard and dialogs stay on the monitor they opened on, instead of jumping between monitors with your pointer, and your other monitors stay usable. The screenshot picker covers every monitor. [Windows](WINDOWS.md#tiling)
 - A bar panel you open right after clicking in a browser window no longer shuts as it opens.
 - A panel or menu you open from the bar over an app such as a terminal takes the keyboard, so Escape closes it instead of going to the app.
+- An app you aren't using can't take the keyboard by opening a menu, so what you type stays in your window.
 - A key pressed just after closing the launcher or another panel goes to your window. Meta+Enter opens only a terminal, not also the launcher's first entry.
 - With a keyboard, focus follows you into a panel's details and back out, and a notification you can open shows when it has focus.
 - Screen readers and agents hear each bar panel's name, which window a title bar's buttons belong to, and which download or notification a button acts on.

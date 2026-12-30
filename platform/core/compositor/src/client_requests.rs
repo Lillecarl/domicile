@@ -729,6 +729,7 @@ impl DomicileCompositor {
                 if pressed {
                     self.pending_key.get_or_insert_with(Instant::now);
                     self.the_person_keys(keycode);
+                    self.pressed_in = None;
                 }
                 if let (Some(modifiers), true) = (modifiers, pressed) {
                     self.follow_the_modifiers(modifiers);

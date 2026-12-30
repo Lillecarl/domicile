@@ -8,6 +8,7 @@
 //! Each test locks the desktop through the idle timeout, then removes the
 //! timeout so the desktop cannot lock a second time during the assertions.
 
+mod raw;
 mod running;
 
 use domicile_launch::kept_lock::KeptLock;
@@ -16,6 +17,7 @@ use domicile_protocol::{
     SystemRequest, UnlockRefusal,
 };
 
+use crate::raw::Raw;
 use crate::running::{Compositor, THE_PASSPHRASE};
 
 /// `a`, in evdev codes. The client traces `key(serial, time, code, state)`, so
@@ -385,7 +387,8 @@ fn a_button_held_when_the_desk_locks_is_let_go_of_for_the_client() {
 fn a_menu_open_when_the_desk_locks_goes_without_giving_its_window_the_keyboard() {
     let compositor = Compositor::started_with(A_DESK);
     let mut chrome = compositor.chrome();
-    let mut client = compositor.client_with("app", &["--popup-grab"]);
+    let mut client = compositor.client_with("app", &["--grabbing-menu"]);
+    press_in_the_window(&mut chrome);
     compositor.wait_for_log("a menu grabbed the keyboard");
 
     chrome
@@ -402,6 +405,50 @@ fn a_menu_open_when_the_desk_locks_goes_without_giving_its_window_the_keyboard()
         !compositor.complaint().contains("a grabbing menu went"),
         "the menu gave its window the keyboard while the desk was locked"
     );
+}
+
+/// An app pressed just before the desk locked can't take the keyboard from the
+/// lock screen with a menu.
+#[test]
+fn a_menu_asked_for_while_locked_is_refused() {
+    let compositor = Compositor::started_with(A_DESK);
+    let mut chrome = compositor.chrome();
+    let mut raw = Raw::connected(&compositor);
+    let shown = raw.drawn_window((100, 100));
+    raw.roundtrip();
+    press_in_the_window(&mut chrome);
+    lock_the_desk(&compositor, &mut chrome);
+
+    let _menu = raw.menu(&shown);
+
+    raw.waits_for("popup_done", 1);
+}
+
+/// Press and let go in the next window that opens.
+fn press_in_the_window(chrome: &mut test_chrome::Chrome) {
+    let appeared = chrome
+        .wait_for(|message| matches!(message, HostMessage::AppAppeared { .. }))
+        .expect("a client that opened a window is announced to the chrome");
+    let HostMessage::AppAppeared { app_id, .. } = appeared else {
+        unreachable!("the wait matched on this variant")
+    };
+    chrome
+        .say(&ChromeMessage::PointerMotion {
+            app_id: app_id.clone(),
+            x: 10.0,
+            y: 10.0,
+            moved: true,
+        })
+        .expect("the chrome socket takes a pointer");
+    for pressed in [true, false] {
+        chrome
+            .say(&ChromeMessage::PointerButton {
+                app_id: app_id.clone(),
+                button: BTN_LEFT,
+                pressed,
+            })
+            .expect("the chrome socket takes a pointer");
+    }
 }
 
 /// Locking takes the keyboard from the window that had it and gives it to the

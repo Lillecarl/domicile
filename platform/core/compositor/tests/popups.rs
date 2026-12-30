@@ -5,13 +5,17 @@
 //! tests cover the messages both ways: the popup appearing and where, going
 //! away, and a chrome dismissing it. Rendering is covered by the pixel tests.
 
+mod raw;
 mod running;
 
+use domicile_protocol::touch::Touch;
 use domicile_protocol::{ChromeMessage, HostMessage};
 use test_chrome::Chrome;
 use test_client::{POPUP, POPUP_MOVED};
+use wayland_client::Proxy as _;
 
-use crate::running::Compositor;
+use crate::raw::{Raw, Shown};
+use crate::running::{Client, Compositor};
 
 const ONE_DISPLAY: &str = r#"
 { "output": { "displays": [{ "name": "left", "size": [1920, 1080] }] } }
@@ -191,13 +195,25 @@ fn popup_surface(client: &mut running::Client) -> String {
         .to_string()
 }
 
+/// The evdev code of the key typed.
+const KEY_A: u32 = 30;
+
+/// A window whose menu a press opened, by its id, with the keyboard still
+/// where it was.
+fn a_menu_opened_by_a_press(compositor: &Compositor, chrome: &mut Chrome) -> (Client, String) {
+    let client = compositor.client_with("a window with a menu", &["--grabbing-menu"]);
+    let window = window_of(chrome);
+    press(chrome, &window);
+    (client, window)
+}
+
 /// A grabbing menu is announced as one and gets the keyboard, so arrow keys
 /// work in it.
 #[test]
 fn a_grabbing_popup_is_said_to_grab_and_takes_the_keyboard() {
     let compositor = Compositor::started_with(ONE_DISPLAY);
     let mut chrome = compositor.chrome();
-    let mut client = compositor.client_with("a window with a menu", &["--popup-grab"]);
+    let (mut client, _) = a_menu_opened_by_a_press(&compositor, &mut chrome);
     let surface = popup_surface(&mut client);
 
     let HostMessage::PopupPlaced { grab, .. } = popup_of(&mut chrome) else {
@@ -217,8 +233,8 @@ fn a_grabbing_popup_is_said_to_grab_and_takes_the_keyboard() {
 #[test]
 fn a_grabbing_popup_keeps_its_window_activated() {
     let compositor = Compositor::started_with(ONE_DISPLAY);
-    let _chrome = compositor.chrome();
-    let mut client = compositor.client_with("a window with a menu", &["--popup-grab"]);
+    let mut chrome = compositor.chrome();
+    let (mut client, _) = a_menu_opened_by_a_press(&compositor, &mut chrome);
 
     assert!(
         client.wait_for_trace("activated(true)", 1),
@@ -234,8 +250,7 @@ fn a_grabbing_popup_keeps_its_window_activated() {
 fn a_grabbing_popup_goes_when_the_keyboard_leaves_its_window() {
     let compositor = Compositor::started_with(ONE_DISPLAY);
     let mut chrome = compositor.chrome();
-    let mut client = compositor.client_with("a window with a menu", &["--popup-grab"]);
-    let window = window_of(&mut chrome);
+    let (mut client, window) = a_menu_opened_by_a_press(&compositor, &mut chrome);
     let HostMessage::PopupPlaced { app_id: popup, .. } = popup_of(&mut chrome) else {
         unreachable!("the wait matched on this variant")
     };
@@ -277,7 +292,7 @@ fn a_grabbing_popup_goes_when_the_keyboard_leaves_its_window() {
 fn a_grabbing_popup_stays_when_the_keyboard_moves_to_it() {
     let compositor = Compositor::started_with(ONE_DISPLAY);
     let mut chrome = compositor.chrome();
-    let mut client = compositor.client_with("a window with a menu", &["--popup-grab"]);
+    let (mut client, _) = a_menu_opened_by_a_press(&compositor, &mut chrome);
     let HostMessage::PopupPlaced { app_id: popup, .. } = popup_of(&mut chrome) else {
         unreachable!("the wait matched on this variant")
     };
@@ -303,6 +318,148 @@ fn a_grabbing_popup_stays_when_the_keyboard_moves_to_it() {
         "the menu went when the keyboard moved to it:\n{}",
         client.trace()
     );
+}
+
+/// A window the user types in, and another app's window behind it.
+struct TypingOverAnother {
+    typed_in: (Client, String),
+    behind: (Raw, Shown, String),
+}
+
+fn typing_over_another(compositor: &Compositor, chrome: &mut Chrome) -> TypingOverAnother {
+    let client = compositor.client("typed in");
+    let typed_in = window_of(chrome);
+    let mut raw = Raw::connected(compositor);
+    let shown = raw.drawn_window((100, 100));
+    raw.roundtrip();
+    let behind = window_of(chrome);
+    type_in(compositor, chrome, &typed_in);
+    TypingOverAnother {
+        typed_in: (client, typed_in),
+        behind: (raw, shown, behind),
+    }
+}
+
+/// Gives `app_id` the keyboard, and waits until it has it.
+fn type_in(compositor: &Compositor, chrome: &mut Chrome, app_id: &str) {
+    chrome
+        .say(&ChromeMessage::FocusApp {
+            app_id: app_id.to_string(),
+        })
+        .expect("the chrome can move the keyboard");
+    compositor.wait_for_log("keyboard focus -> client");
+}
+
+/// Types a key, which the window typed in must hear for the `count`th time.
+fn a_key_reaches(chrome: &mut Chrome, (client, app_id): &mut (Client, String), count: usize) {
+    for pressed in [true, false] {
+        chrome
+            .say(&ChromeMessage::Key {
+                app_id: app_id.clone(),
+                keycode: KEY_A,
+                pressed,
+                modifiers: None,
+            })
+            .expect("the chrome can type");
+    }
+    assert!(
+        client.wait_for_trace(&format!(", {KEY_A}, 0)"), count),
+        "the window typed in never heard the key:\n{}",
+        client.trace()
+    );
+}
+
+/// An app the user isn't in can't take the keyboard with a menu: the menu is
+/// dismissed, and the next key goes where the user was typing. Resting the
+/// pointer over it is not being in it.
+#[test]
+fn a_menu_of_an_app_the_user_is_not_in_is_refused() {
+    let compositor = Compositor::started_with(ONE_DISPLAY);
+    let mut chrome = compositor.chrome();
+    let mut desk = typing_over_another(&compositor, &mut chrome);
+    let (raw, shown, behind) = &mut desk.behind;
+    chrome
+        .say(&ChromeMessage::PointerMotion {
+            app_id: behind.clone(),
+            x: 1.0,
+            y: 1.0,
+            moved: true,
+        })
+        .expect("the chrome can move the pointer");
+    raw.waits_for(
+        &format!("pointer entered {} at 1, 1", shown.surface.id()),
+        1,
+    );
+
+    let _menu = raw.menu(shown);
+
+    raw.waits_for("popup_done", 1);
+    a_key_reaches(&mut chrome, &mut desk.typed_in, 1);
+}
+
+/// A press in an app lets it open a menu only until the user types elsewhere.
+#[test]
+fn a_menu_is_refused_once_the_user_types_elsewhere_after_a_press() {
+    let compositor = Compositor::started_with(ONE_DISPLAY);
+    let mut chrome = compositor.chrome();
+    let mut desk = typing_over_another(&compositor, &mut chrome);
+    let (raw, shown, behind) = &mut desk.behind;
+    press(&mut chrome, behind);
+    a_key_reaches(&mut chrome, &mut desk.typed_in, 1);
+
+    let _menu = raw.menu(shown);
+
+    raw.waits_for("popup_done", 1);
+    a_key_reaches(&mut chrome, &mut desk.typed_in, 2);
+}
+
+/// A press in an app lets it open a menu only until the keyboard goes to
+/// another.
+#[test]
+fn a_menu_is_refused_once_the_keyboard_goes_elsewhere_after_a_press() {
+    let compositor = Compositor::started_with(ONE_DISPLAY);
+    let mut chrome = compositor.chrome();
+    let client = compositor.client("switched to");
+    let mut switched_to = (client, window_of(&mut chrome));
+    let mut raw = Raw::connected(&compositor);
+    let shown = raw.drawn_window((100, 100));
+    raw.roundtrip();
+    let pressed = window_of(&mut chrome);
+    press(&mut chrome, &pressed);
+    type_in(&compositor, &mut chrome, &switched_to.1);
+
+    let _menu = raw.menu(&shown);
+
+    raw.waits_for("popup_done", 1);
+    a_key_reaches(&mut chrome, &mut switched_to, 1);
+}
+
+/// A finger opens a menu as a press does, before the shell moves the keyboard.
+#[test]
+fn a_menu_opened_by_a_finger_takes_the_keyboard() {
+    let compositor = Compositor::started_with(ONE_DISPLAY);
+    let mut chrome = compositor.chrome();
+    let mut desk = typing_over_another(&compositor, &mut chrome);
+    let (raw, shown, behind) = &mut desk.behind;
+    raw.read_touch();
+    chrome
+        .say(&ChromeMessage::Touch {
+            app_id: behind.clone(),
+            touch: Touch::Down {
+                id: 1,
+                time: 10,
+                x: 1.0,
+                y: 1.0,
+            },
+        })
+        .expect("the chrome can touch");
+    raw.waits_for("touch_down", 1);
+
+    let _menu = raw.menu(shown);
+
+    compositor.wait_for_log("a menu grabbed the keyboard");
+    raw.roundtrip();
+    assert_eq!(raw.heard("popup_done"), 0, "the finger's menu was refused");
 }
 
 /// A box as the chrome is told it: its position and its size.

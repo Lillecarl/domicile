@@ -116,6 +116,7 @@ impl SeatHandler for DomicileCompositor {
             self.activate_with(users.as_ref(), &activated);
             return;
         }
+        self.pressed_in = None;
         self.say_where_the_users_keyboard_is(focused);
         let agents = self.agent_seats.focused(seat);
         self.activate_with(focused, &agents);

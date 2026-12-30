@@ -18,7 +18,7 @@ use wayland_client::protocol::{
     wl_data_offer::WlDataOffer,
     wl_data_source::{self, WlDataSource},
     wl_output, wl_pointer, wl_registry, wl_seat, wl_shm, wl_shm_pool, wl_subcompositor,
-    wl_subsurface, wl_surface,
+    wl_subsurface, wl_surface, wl_touch,
 };
 use wayland_client::{
     event_created_child, Connection, Dispatch, DispatchError, EventQueue, Proxy, QueueHandle,
@@ -229,6 +229,26 @@ impl Raw {
     /// A popup `size` big at the top left of `parent`, which has committed
     /// nothing.
     pub fn popup(&self, parent: &Shown, size: (i32, i32)) -> Shown {
+        self.popup_over(parent, size).0
+    }
+
+    /// Reads `wl_touch`, so a finger is not made into a pointer.
+    pub fn read_touch(&mut self) {
+        let seat = self.heard.seat.as_ref().expect("wl_seat");
+        seat.get_touch(&self.queue.handle(), ());
+        self.roundtrip();
+    }
+
+    /// A menu over `parent`, which asks for the keyboard as it opens.
+    pub fn menu(&self, parent: &Shown) -> Shown {
+        let (shown, popup) = self.popup_over(parent, (10, 10));
+        popup.grab(self.heard.seat.as_ref().expect("wl_seat"), 0);
+        shown.surface.commit();
+        self.flush();
+        shown
+    }
+
+    fn popup_over(&self, parent: &Shown, size: (i32, i32)) -> (Shown, xdg_popup::XdgPopup) {
         let handle = self.queue.handle();
         let positioner = self.wm_base().create_positioner(&handle, ());
         positioner.set_size(size.0, size.1);
@@ -237,11 +257,12 @@ impl Raw {
         positioner.set_gravity(xdg_positioner::Gravity::BottomRight);
         let surface = self.surface();
         let xdg_surface = self.wm_base().get_xdg_surface(&surface, &handle, ());
-        xdg_surface.get_popup(Some(&parent.xdg_surface), &positioner, &handle, ());
-        Shown {
+        let popup = xdg_surface.get_popup(Some(&parent.xdg_surface), &positioner, &handle, ());
+        let shown = Shown {
             surface,
             xdg_surface,
-        }
+        };
+        (shown, popup)
     }
 
     /// Commits `shown` with no buffer, and waits for the configure that
@@ -610,6 +631,36 @@ impl Dispatch<wl_pointer::WlPointer, ()> for Heard {
     }
 }
 
+impl Dispatch<wl_touch::WlTouch, ()> for Heard {
+    fn event(
+        heard: &mut Self,
+        _: &wl_touch::WlTouch,
+        event: wl_touch::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        if matches!(event, wl_touch::Event::Down { .. }) {
+            heard.said.push("touch_down".to_string());
+        }
+    }
+}
+
+impl Dispatch<xdg_popup::XdgPopup, ()> for Heard {
+    fn event(
+        heard: &mut Self,
+        _: &xdg_popup::XdgPopup,
+        event: xdg_popup::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        if matches!(event, xdg_popup::Event::PopupDone) {
+            heard.said.push("popup_done".to_string());
+        }
+    }
+}
+
 impl Dispatch<ZwpTextInputV3, ()> for Heard {
     fn event(
         heard: &mut Self,
@@ -731,7 +782,6 @@ wayland_client::delegate_noop!(Heard: ignore wl_seat::WlSeat);
 wayland_client::delegate_noop!(Heard: ignore wl_output::WlOutput);
 wayland_client::delegate_noop!(Heard: ignore xdg_positioner::XdgPositioner);
 wayland_client::delegate_noop!(Heard: ignore xdg_toplevel::XdgToplevel);
-wayland_client::delegate_noop!(Heard: ignore xdg_popup::XdgPopup);
 wayland_client::delegate_noop!(Heard: ignore WlDataDeviceManager);
 wayland_client::delegate_noop!(Heard: ignore WlDataOffer);
 wayland_client::delegate_noop!(Heard: ignore ZwpPrimarySelectionDeviceManagerV1);

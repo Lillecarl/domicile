@@ -80,4 +80,35 @@ describe("fireGlobalShortcuts", () => {
     expect(recorded(fake, "answerPortalRequest")).toEqual([]);
     expect(recorded(fake, "ungrabShortcut")).toEqual([["Ctrl+Alt+t"]]);
   });
+
+  it("gives its chords back while the desktop is locked, so the passphrase can hold them", () => {
+    const fake = new FakeDomicileHost();
+    fireGlobalShortcuts(desktop(fake.host));
+    bind(fake, [{ ...TALK, chord: "grave" }]);
+
+    fake.set({ locked: true });
+    bind(fake, [
+      { ...TALK, chord: "grave" },
+      { ...TALK, chord: "a", id: 4 },
+    ]);
+
+    expect(recorded(fake, "ungrabShortcut")).toEqual([["grave"]]);
+    expect(recorded(fake, "grabShortcut")).toEqual([["grave"]]);
+  });
+
+  it("grabs every chord applications hold again once the desktop unlocks", () => {
+    const fake = new FakeDomicileHost();
+    fake.set({ locked: true });
+    fireGlobalShortcuts(desktop(fake.host));
+    bind(fake, [{ ...TALK, chord: "grave" }]);
+    expect(recorded(fake, "grabShortcut")).toEqual([]);
+
+    fake.set({ locked: false });
+    press(fake, "grave");
+
+    expect(recorded(fake, "grabShortcut")).toEqual([["grave"]]);
+    expect(recorded(fake, "answerPortalRequest")).toEqual([
+      [3, JSON.stringify({ kind: "pressed" })],
+    ]);
+  });
 });

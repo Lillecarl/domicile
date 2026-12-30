@@ -358,6 +358,8 @@ One request channel carries all dialogs. Each interface's backend builds on it.
   (`shortcuts`); `<PortalDialogs />` grabs it with `keyboard.grab` and answers
   `pressed` under its id on `shortcut`, and `released` on `shortcutrelease`.
   It gives a chord back with `keyboard.ungrab` once no app holds it.
+  It gives every chord back while the desk is locked too, so a plain key an
+  app holds can be typed in the passphrase.
   The compositor signals `Activated` and `Deactivated` for them. A locked desk
   refuses both answers, and locking signals `Deactivated` once for each
   shortcut still held.

@@ -519,6 +519,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - A long file name in the downloads panel keeps its ending, such as `.pdf`, so you can see its type.
 - Playing a song or scrolling a PDF in the launcher's preview, or removing a copy from the clipboard history, leaves you typing in the search box.
 - The lock screen's passphrase field keeps focus, also after you close the lid, switch monitors or click a window as it locks.
+- You can type a key an app holds as a shortcut, such as push-to-talk on a plain letter, on the lock screen.
 - A locked desktop that crashes comes back locked, and with your own wallpaper once you unlock.
 - If the system's login service fails or restarts, the desktop still locks before your computer sleeps.
 - Locking while you hold a mouse button lets go of it, so nothing goes on being dragged, a window by its title bar included.

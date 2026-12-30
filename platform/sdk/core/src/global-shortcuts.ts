@@ -3,9 +3,13 @@
 // The compositor lists them with each `portalrequests` push. Each is grabbed
 // as the shell grabs its own keys, and a press and its release are reported to
 // the compositor, which signals the application. See docs/PORTALS.md.
+//
+// A locked desktop grabs none: the compositor refuses them, and a chord such
+// as a plain letter must reach the passphrase.
 
 import type { Keyboard } from "./desktop/keyboard";
 import type { Portals } from "./desktop/portals";
+import type { Session } from "./desktop/session";
 import { logger } from "./logger";
 
 const log = logger("sdk");
@@ -14,6 +18,7 @@ const log = logger("sdk");
 export type GlobalShortcutsDesktop = {
   readonly keyboard: Pick<Keyboard, "grab" | "on" | "ungrab">;
   readonly portals: Pick<Portals, "boundShortcuts" | "fireShortcut" | "on">;
+  readonly session: Pick<Session, "locked" | "on">;
 };
 
 /**
@@ -21,12 +26,13 @@ export type GlobalShortcutsDesktop = {
  * Returns a function that stops reporting.
  *
  * A chord no application holds any more is given back, and so is every chord
- * on stop. A keysym the layout cannot type is logged once, so the other chords
- * still work.
+ * on stop. All are given back while the desktop is locked. A keysym the layout
+ * cannot type is logged once, so the other chords still work.
  */
 export const fireGlobalShortcuts = ({
   keyboard,
   portals,
+  session,
 }: GlobalShortcutsDesktop): (() => void) => {
   // Each chord tried, and whether the engine took it: only a chord it took is
   // given back, so another grab of the same chord is left alone.
@@ -38,7 +44,9 @@ export const fireGlobalShortcuts = ({
     if (shortcuts === undefined) {
       return;
     }
-    const held = new Set(shortcuts.map(({ chord }) => chord));
+    const held = new Set(
+      session.locked === true ? [] : shortcuts.map(({ chord }) => chord),
+    );
     for (const chord of held) {
       if (!grabbed.has(chord)) {
         grabbed.set(chord, grab(keyboard, chord));
@@ -58,6 +66,7 @@ export const fireGlobalShortcuts = ({
     );
   };
   const stopWatching = portals.on("change", heard);
+  const stopHearingLocks = session.on("lockchange", heard);
   heard();
   const report =
     (kind: "pressed" | "released") =>
@@ -71,6 +80,7 @@ export const fireGlobalShortcuts = ({
 
   return () => {
     stopWatching();
+    stopHearingLocks();
     stopPress();
     stopRelease();
     for (const [chord, took] of grabbed) {

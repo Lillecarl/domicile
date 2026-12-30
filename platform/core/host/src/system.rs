@@ -24,15 +24,18 @@ use std::collections::hash_map::Entry;
 use std::collections::HashMap;
 use std::ffi::OsString;
 use std::fs::{File, Permissions};
+use std::future::poll_fn;
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::os::fd::{AsFd, OwnedFd};
 use std::os::unix::process::ExitStatusExt;
 use std::path::{Component, Path, PathBuf};
+use std::pin::Pin;
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Sender};
 use std::sync::{Arc, Mutex};
-use std::thread;
+use std::task::{Poll, Waker};
+use std::thread::{self, ThreadId};
 use std::time::{Duration, UNIX_EPOCH};
 
 use domicile_protocol::{
@@ -45,8 +48,13 @@ use domicile_xdg::base_dirs::process_env;
 use domicile_xdg::opening::Places;
 use notify::{EventKindMask, RecursiveMode, Watcher};
 use serde::Deserialize;
+use zbus::export::futures_core::Stream as _;
 use zbus::export::ordered_stream::OrderedStreamExt;
-use zbus::{Connection, DBusError, MessageStream, Signature, Structure};
+use zbus::names::BusName;
+use zbus::{
+    message, Connection, DBusError, MatchRule, Message, MessageStream, OwnedMatchRule, Signature,
+    Structure,
+};
 
 use crate::bells::Bells;
 use crate::dbus_json::{self, NotABody};
@@ -119,8 +127,7 @@ pub struct System {
     tell: Tell,
     running: Arc<Mutex<HashMap<u32, Running>>>,
     connect: Connect,
-    /// The connection each bus's calls share, once one was made.
-    buses: Arc<Mutex<HashMap<Bus, Connection>>>,
+    calls: Arc<Calls>,
     /// Takes screenshots; `None` on a system that takes none.
     screenshot: Option<Screenshot>,
     /// Records the screen; `None` on a system that records nothing.
@@ -383,8 +390,7 @@ enum Running {
     Watch(notify::RecommendedWatcher),
     /// A watch of the kernel's device changes, which ends when it drops.
     Devices(DeviceWatch),
-    /// A D-Bus match, on a connection of its own so closing it ends the match.
-    Match(Connection),
+    Match(Box<Match>),
     /// The page hears shell commands, the lock's refusals, window requests,
     /// the keymaps, what holds the desktop awake or whether it is idle.
     Listening(Listener),
@@ -392,6 +398,22 @@ enum Running {
     VirtualMonitor(Box<dyn MonitorLease>),
     /// The agent the page let in, taken off the shell's list when this drops.
     Agent(Box<dyn AgentLease>),
+}
+
+/// A D-Bus match, on a connection of its own so closing it ends the match.
+struct Match {
+    bus: Bus,
+    connection: Connection,
+    rule: OwnedMatchRule,
+}
+
+/// The connection each bus's calls share, once one was made.
+#[derive(Default)]
+struct Calls {
+    connections: Mutex<HashMap<Bus, Connection>>,
+    /// Ends the threads that hear what is sent to those connections.
+    ended: AtomicBool,
+    hearing: Mutex<HashMap<ThreadId, Waker>>,
 }
 
 /// What [`System::handle`] did with a request.
@@ -684,7 +706,7 @@ impl System {
                 Bus::Session => zbus::block_on(Connection::session()),
                 Bus::System => zbus::block_on(Connection::system()),
             }),
-            buses: Arc::default(),
+            calls: Arc::default(),
             screenshot: None,
             screen_record: None,
             preview: None,
@@ -1089,13 +1111,14 @@ impl System {
                 signature,
                 body,
             } => {
-                let (connect, buses) = (self.connect.clone(), self.buses.clone());
+                let (connect, calls) = (self.connect.clone(), self.calls.clone());
+                let (tell, matches) = (self.tell.clone(), self.running.clone());
                 self.on_a_thread(id, move |_| -> Result<SystemReply, Failure> {
                     if let Some(first) = first {
                         first();
                     }
                     let values = dbus_json::read(&signature, &body)?;
-                    let connection = shared(&connect, &buses, bus)?;
+                    let connection = calls.connection(bus, &connect, &tell, &matches)?;
                     let returned = if values.is_empty() {
                         zbus::block_on(connection.call_method(
                             Some(destination.as_str()),
@@ -1140,17 +1163,24 @@ impl System {
                 .into_iter()
                 .filter_map(|(field, value)| value.map(|value| format!(",{field}='{value}'")))
                 .fold("type='signal'".to_string(), |rule, field| rule + &field);
+                let rule = OwnedMatchRule::from(MatchRule::try_from(rule.as_str())?.to_owned());
                 let connect = system.connect.clone();
-                let join = move || -> zbus::Result<(Connection, MessageStream)> {
+                let matching = rule.clone();
+                let join = move || -> zbus::Result<(Match, MessageStream)> {
                     let connection = connect(bus)?;
                     let signals = zbus::block_on(MessageStream::for_match_rule(
-                        rule.as_str(),
+                        rule.clone(),
                         &connection,
                         None,
                     ))?;
-                    Ok((connection, signals))
+                    let matching = Match {
+                        bus,
+                        connection,
+                        rule: matching.clone(),
+                    };
+                    Ok((matching, signals))
                 };
-                let (connection, signals) = join()?;
+                let (matching, signals) = join()?;
                 let (tell, running) = (system.tell.clone(), system.running.clone());
                 let go = move || {
                     thread::spawn(move || {
@@ -1160,7 +1190,7 @@ impl System {
                         }
                     });
                 };
-                Ok((Running::Match(connection), Box::new(go)))
+                Ok((Running::Match(Box::new(matching)), Box::new(go)))
             }),
             SystemRequest::Unwatch => {
                 let mut running = self.running.lock().unwrap();
@@ -1177,7 +1207,7 @@ impl System {
                         drop(watcher);
                         Handled::Done
                     }
-                    Some(Running::Match(connection)) => {
+                    Some(Running::Match(matching)) => {
                         (self.tell)(HostMessage::SystemEnd {
                             id,
                             end: SystemEnd::Stopped,
@@ -1185,7 +1215,7 @@ impl System {
                         drop(running);
                         // Ends the match's iterator, and so its thread. An
                         // error here is a connection already gone.
-                        let _ = zbus::block_on(connection.close());
+                        let _ = zbus::block_on(matching.connection.close());
                         Handled::Done
                     }
                     Some(Running::Listening(listener)) => {
@@ -2312,6 +2342,7 @@ impl Drop for System {
     /// shell passes it on to its jobs, which `SIGKILL` would leave running in
     /// groups of their own.
     fn drop(&mut self) {
+        self.calls.end();
         // Taken out first, so the watches drop outside the lock; see `Unwatch`.
         let ended: Vec<Running> = self
             .running
@@ -2337,8 +2368,8 @@ impl Drop for System {
                 // The match's iterator holds the connection too, so it must be
                 // closed rather than dropped. An error is a connection already
                 // gone.
-                Running::Match(connection) => {
-                    let _ = zbus::block_on(connection.close());
+                Running::Match(matching) => {
+                    let _ = zbus::block_on(matching.connection.close());
                 }
                 Running::Listening(listener) => drop(listener),
                 Running::VirtualMonitor(lease) => drop(lease),
@@ -2558,21 +2589,115 @@ impl From<Failure> for SystemError {
     }
 }
 
-/// The connection `bus`'s calls share, made on the first call and again after
-/// the bus closed it.
-fn shared(
-    connect: &Connect,
-    buses: &Mutex<HashMap<Bus, Connection>>,
-    bus: Bus,
-) -> zbus::Result<Connection> {
-    let mut buses = buses.lock().unwrap();
-    match buses.get(&bus) {
-        Some(connection) if !connection.is_closed() => Ok(connection.clone()),
-        _ => {
-            let connection = connect(bus)?;
-            buses.insert(bus, connection.clone());
-            Ok(connection)
+impl Calls {
+    /// The connection `bus`'s calls share, made on the first call and again
+    /// after the bus closed it.
+    ///
+    /// The `running` matches hear what is sent to it alone, as a service does
+    /// that answers a call with signals to its caller: iio-sensor-proxy, to a
+    /// client that claimed a sensor. Their own connections never get it.
+    fn connection(
+        self: &Arc<Self>,
+        bus: Bus,
+        connect: &Connect,
+        tell: &Tell,
+        running: &Arc<Mutex<HashMap<u32, Running>>>,
+    ) -> zbus::Result<Connection> {
+        let mut connections = self.connections.lock().unwrap();
+        match connections.get(&bus) {
+            Some(connection) if !connection.is_closed() => Ok(connection.clone()),
+            _ => {
+                let connection = connect(bus)?;
+                connections.insert(bus, connection.clone());
+                let mut messages = MessageStream::from(&connection);
+                let (calls, tell, running) = (self.clone(), tell.clone(), running.clone());
+                thread::spawn(move || {
+                    while let Some(message) = calls.next(&mut messages) {
+                        addressed(bus, &message, &tell, &running);
+                    }
+                });
+                Ok(connection)
+            }
         }
+    }
+
+    /// The next of `messages`; `None` once their connection breaks or the
+    /// system ends.
+    fn next(&self, messages: &mut MessageStream) -> Option<Message> {
+        let thread = thread::current().id();
+        let next = zbus::block_on(poll_fn(|context| {
+            // Before the flag is read, so an end between the two wakes it.
+            self.hearing
+                .lock()
+                .unwrap()
+                .insert(thread, context.waker().clone());
+            if self.ended.load(Ordering::SeqCst) {
+                Poll::Ready(None)
+            } else {
+                Pin::new(&mut *messages)
+                    .poll_next(context)
+                    .map(|next| next.and_then(Result::ok))
+            }
+        }));
+        self.hearing.lock().unwrap().remove(&thread);
+        next
+    }
+
+    fn end(&self) {
+        self.ended.store(true, Ordering::SeqCst);
+        for (_, waker) in self.hearing.lock().unwrap().drain() {
+            waker.wake();
+        }
+    }
+}
+
+/// Tell a signal sent to the calls' connection alone to each match on `bus`
+/// that it fits.
+fn addressed(bus: Bus, message: &Message, tell: &Tell, running: &Mutex<HashMap<u32, Running>>) {
+    if message.message_type() != message::Type::Signal || message.header().destination().is_none() {
+        return;
+    }
+    let fitting: Vec<(u32, OwnedMatchRule, Connection)> = running
+        .lock()
+        .unwrap()
+        .iter()
+        .filter_map(|(id, running)| match running {
+            Running::Match(matching)
+                if matching.bus == bus && matching.rule.matches(message).unwrap_or(false) =>
+            {
+                Some((*id, matching.rule.clone(), matching.connection.clone()))
+            }
+            _ => None,
+        })
+        .collect();
+    for (id, rule, connection) in fitting {
+        if is_from_its_sender(message, &rule, &connection) {
+            told(id, message, tell, running);
+        }
+    }
+}
+
+/// Whether the sender `rule` names has sent `message`. A message says who sent
+/// it by a unique name, so the bus is asked who has a well-known one, over the
+/// match's `connection`: the calls' one reads nothing meanwhile.
+fn is_from_its_sender(message: &Message, rule: &OwnedMatchRule, connection: &Connection) -> bool {
+    match rule.sender() {
+        Some(BusName::WellKnown(name)) => zbus::block_on(connection.call_method(
+            Some("org.freedesktop.DBus"),
+            "/org/freedesktop/DBus",
+            Some("org.freedesktop.DBus"),
+            "GetNameOwner",
+            &(name.as_str(),),
+        ))
+        .and_then(|owner| owner.body().deserialize::<String>())
+        .is_ok_and(|owner| {
+            message
+                .header()
+                .sender()
+                .is_some_and(|sender| sender.as_str() == owner)
+        }),
+        // `MatchRule::matches` has compared a unique one.
+        Some(BusName::Unique(_)) | None => true,
     }
 }
 
@@ -2600,46 +2725,57 @@ fn matched(
 ) {
     // An error is the connection breaking.
     while let Some(Ok(signal)) = zbus::block_on(signals.next()) {
-        let told = body_of(&signal).map(|(signature, body)| {
-            let header = signal.header();
-            SystemEvent::Signal {
-                sender: header
-                    .sender()
-                    .map(|name| name.to_string())
-                    .unwrap_or_default(),
-                path: header
-                    .path()
-                    .map(|path| path.to_string())
-                    .unwrap_or_default(),
-                interface: header
-                    .interface()
-                    .map(|name| name.to_string())
-                    .unwrap_or_default(),
-                member: header
-                    .member()
-                    .map(|name| name.to_string())
-                    .unwrap_or_default(),
-                signature,
-                body,
-            }
-        });
-        // Under the lock, so nothing is told after `Unwatch` ends it.
-        let mut running = running.lock().unwrap();
-        if !matches!(running.get(&id), Some(Running::Match(_))) {
+        if !told(id, &signal, tell, running) {
             return;
         }
-        match told {
-            Ok(event) => tell(HostMessage::SystemEvent { id, event }),
-            Err(failure) => {
-                running.remove(&id);
-                tell(HostMessage::SystemEnd {
-                    id,
-                    end: SystemEnd::Failed {
-                        error: Failure::from(failure).into(),
-                    },
-                });
-                return;
-            }
+    }
+}
+
+/// Tell `signal` as an event of match `id`, and whether the match goes on: a
+/// signal nobody can read ends it.
+fn told(id: u32, signal: &Message, tell: &Tell, running: &Mutex<HashMap<u32, Running>>) -> bool {
+    let event = body_of(signal).map(|(signature, body)| {
+        let header = signal.header();
+        SystemEvent::Signal {
+            sender: header
+                .sender()
+                .map(|name| name.to_string())
+                .unwrap_or_default(),
+            path: header
+                .path()
+                .map(|path| path.to_string())
+                .unwrap_or_default(),
+            interface: header
+                .interface()
+                .map(|name| name.to_string())
+                .unwrap_or_default(),
+            member: header
+                .member()
+                .map(|name| name.to_string())
+                .unwrap_or_default(),
+            signature,
+            body,
+        }
+    });
+    // Under the lock, so nothing is told after `Unwatch` ends it.
+    let mut running = running.lock().unwrap();
+    if !matches!(running.get(&id), Some(Running::Match(_))) {
+        return false;
+    }
+    match event {
+        Ok(event) => {
+            tell(HostMessage::SystemEvent { id, event });
+            true
+        }
+        Err(failure) => {
+            running.remove(&id);
+            tell(HostMessage::SystemEnd {
+                id,
+                end: SystemEnd::Failed {
+                    error: Failure::from(failure).into(),
+                },
+            });
+            false
         }
     }
 }
@@ -2649,7 +2785,7 @@ fn matched(
 /// ended.
 fn rejoined(
     id: u32,
-    join: &dyn Fn() -> zbus::Result<(Connection, MessageStream)>,
+    join: &dyn Fn() -> zbus::Result<(Match, MessageStream)>,
     tell: &Tell,
     running: &Mutex<HashMap<u32, Running>>,
 ) -> Option<MessageStream> {
@@ -2659,11 +2795,11 @@ fn rejoined(
             return None;
         }
         match join() {
-            Ok((connection, signals)) => {
+            Ok((joined, signals)) => {
                 // Under the lock, so nothing is told after `Unwatch` ends it.
                 let mut running = running.lock().unwrap();
                 let matching = running.get_mut(&id)?;
-                *matching = Running::Match(connection);
+                *matching = Running::Match(Box::new(joined));
                 tell(HostMessage::SystemEvent {
                     id,
                     event: SystemEvent::Missed,

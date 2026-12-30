@@ -9923,7 +9923,7 @@
           ]
         },
         {
-          "description": "Report the signals matching every field given. Answered with\n[`SystemReply::Started`], then a [`SystemEvent::Signal`] per signal.\n[`SystemRequest::Unwatch`] ends it.",
+          "description": "Report the signals matching every field given, those sent to the\ncaller of a [`SystemRequest::DbusCall`] alone included. Answered with\n[`SystemReply::Started`], then a [`SystemEvent::Signal`] per signal.\n[`SystemRequest::Unwatch`] ends it.",
           "type": "object",
           "properties": {
             "bus": {

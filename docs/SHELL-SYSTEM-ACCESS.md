@@ -175,6 +175,8 @@ sent.match({
   `system-bluetooth`, `system-media`, `system-network`, `system-backlight`, the
   tray menu and the icon theme do. `system-audio` resubscribes.
   See [ENGINE-FORK.md](architecture/ENGINE-FORK.md#a-compositor-restart).
+- A match also hears the signals a service sends to the page's own calls alone, as
+  iio-sensor-proxy does to a client that claimed a sensor.
 - A D-Bus daemon's restart keeps a match too: it joins the next daemon, and its
   `items` stream `Listened.Missed()` then.
 - A service that crashes sends no signal of its own. `matchService`, from

@@ -116,7 +116,7 @@ const loadSchema = z.object({
     })
     .optional(),
   /** Where crux's CPU outside every service went (benchmark.py's
-   * kernel_work_since): kernel threads, the CPU's modes, softirqs, the
+   * kernel_work_since): kernel threads and interrupts, the CPU's modes, softirqs, the
    * kernel's memory work and KSM's scans; absent from older runs. */
   kernel: z
     .object({
@@ -1053,12 +1053,17 @@ const measureSpreads = (
     names.flatMap((measure) => {
       const values = group.flatMap((run) => {
         const value = new Map(Object.entries(run.measures)).get(measure);
-        if (value !== undefined) {
-          return [value];
+        if (value === undefined) {
+          throw new Error(`${name} took ${measure} on some runs only`);
         }
-        throw new Error(`${name} took ${measure} on some runs only`);
+        // A launch timed on a page's other version did other work: left
+        // out (`variantReloads`).
+        return measure === "browserLaunchSeconds" &&
+          (run.variantReloads ?? []).length > 0
+          ? []
+          : [value];
       });
-      return [[measure, spread(values)]];
+      return values.length === 0 ? [] : [[measure, spread(values)]];
     }),
   );
 };
@@ -2840,7 +2845,7 @@ const kernelSplit = (load: Load): string => {
     .filter(([, count]) => count > 0)
     .map(([name, count]) => `${name} ${String(count)}`);
   // Root's ticks less its children's exact use: about, never below 0.
-  return ` (kernel threads ${kernel.threadsCpuSeconds === null ? "unread" : `about ${Math.max(0, kernel.threadsCpuSeconds).toFixed(1)} s`}; system ${seconds(kernel.modesSeconds.system)} s, irq ${seconds(kernel.modesSeconds.irq)} s, softirq ${seconds(kernel.modesSeconds.softirq)} s, iowait ${seconds(kernel.modesSeconds.iowait)} s${busiest.length === 0 ? "" : `; softirqs ${busiest.join(", ")}`}${memory.length === 0 ? "" : `; ${memory.join(", ")}`}${kernel.ksmFullScans ? `; KSM full scans ${String(kernel.ksmFullScans)}` : ""})`;
+  return ` (root-only CPU, kernel threads and interrupts, ${kernel.threadsCpuSeconds === null ? "unread" : `about ${Math.max(0, kernel.threadsCpuSeconds).toFixed(1)} s`}; system ${seconds(kernel.modesSeconds.system)} s, irq ${seconds(kernel.modesSeconds.irq)} s, softirq ${seconds(kernel.modesSeconds.softirq)} s, iowait ${seconds(kernel.modesSeconds.iowait)} s${busiest.length === 0 ? "" : `; softirqs ${busiest.join(", ")}`}${memory.length === 0 ? "" : `; ${memory.join(", ")}`}${kernel.ksmFullScans ? `; KSM full scans ${String(kernel.ksmFullScans)}` : ""})`;
 };
 
 /** A window where the rest of crux's CPU went past the night's windows'
@@ -3751,7 +3756,7 @@ const variantReloads = (rows: readonly Row[]): string[] => {
         [
           "### Loaded again for another version",
           "",
-          "GitHub now and then serves a visitor another version of a page. A page that came in another version than the usual was loaded again, after the launch was timed and before the settle, by the same rule on every desktop, so each desktop held the same version over the window. That launch was timed on the version that came first. Each is listed once per load.",
+          "GitHub now and then serves a visitor another version of a page. A page that came in another version than the usual was loaded again, after the launch was timed and before the settle, by the same rule on every desktop, so each desktop held the same version over the window. That run's browser launch, timed on the version that came first, is left out of its figure, so that cell counts fewer runs and can't be marked ≠ below 5; its first paint (Hacker News), which loaded beside that version, is kept; the window held the usual version. Each is listed once per load.",
           "",
           ...made,
         ].join("\n"),

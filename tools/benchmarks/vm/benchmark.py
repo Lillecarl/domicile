@@ -1070,7 +1070,7 @@ def steady_pages(targets):
         for _ in range(PAGE_RELOADS):
             if evaluate(target, "document.title").startswith(prefix):
                 break
-            VARIANT_RELOADS.append(masked(target["url"])[:60])
+            VARIANT_RELOADS.append(masked(target["url"])[:112])
             origin = evaluate(target, "performance.timeOrigin")
             # The site's cookies the page can read go first: a site that
             # picks the version by cookie would otherwise serve the same
@@ -1615,8 +1615,8 @@ VMSTAT = re.compile(r"^(pgscan_kswapd|pgsteal_kswapd|pgscan_direct|compact_stall
 
 def kernel_work():
     """Where crux's CPU outside every service goes, so a burst names
-    itself: the root cgroup's CPU less its children's (kernel threads, as
-    the runners' sandbox can't see other processes), the CPU's modes, each
+    itself: the root cgroup's CPU less its children's (kernel threads and
+    interrupts, as the runners' sandbox can't see other processes), the CPU's modes, each
     softirq's count, the kernel's memory work and KSM's scans. Each None
     where crux doesn't have it."""
     def usage(path):
@@ -1653,8 +1653,8 @@ def kernel_work():
 
 
 def kernel_work_since(start, end):
-    """`kernel_work` from `start` to `end`: the kernel threads' CPU in
-    seconds, the modes' in seconds, the rest as counts."""
+    """`kernel_work` from `start` to `end`: the kernel threads' and
+    interrupts' CPU in seconds, the modes' in seconds, the rest as counts."""
     hertz = os.sysconf("SC_CLK_TCK")
     return {
         "threadsCpuSeconds": None

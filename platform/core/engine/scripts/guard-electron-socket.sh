@@ -7,7 +7,7 @@
 #     ./platform/core/engine/scripts/guard-electron-socket.sh /build/chromium/src
 #
 # Headless and software-composited like the other <webview> guards. The page
-# is served over http by python's http.server. The shell
+# is served over http by guard-electron-socket-server.py. The shell
 # is guard-app-module.js, which draws every browser window, and the
 # compositor stand-in is guard-app-module-compositor.py. A python client plays
 # `electron-host` and asserts:
@@ -21,6 +21,11 @@
 #   found              find_in_page found the page's one "window", and
 #                      found_in_page said so
 #   window_closed      destroy_window closed it, and the app heard
+#   played             a sound opened in a window loaded in its player, and
+#                      the app heard no load_failed for it (did-fail-load),
+#                      though Blink cancels such a page's own load
+#   stopped            its control: the app heard load_failed for a page whose
+#                      load was stopped, which is canceled the same way
 #   chrome:// refused  the control: a page the app may not open stays shut
 set -u
 
@@ -31,6 +36,8 @@ SCRIPTS="$(cd "$(dirname "$0")" && pwd)"
 . "$SCRIPTS/lib-last-words.sh"
 # shellcheck source=platform/core/engine/scripts/lib-profile.sh
 . "$SCRIPTS/lib-profile.sh"
+# shellcheck source=platform/core/engine/scripts/lib-ports.sh
+. "$SCRIPTS/lib-ports.sh"
 # shellcheck source=platform/core/engine/scripts/lib-broker.sh
 . "$SCRIPTS/lib-broker.sh"
 
@@ -87,16 +94,18 @@ wait_for_line() { # $1 tries, $2 pattern, $3 file
   return 1
 }
 
-# 0. The app's page, over http: content loads no file: URL in a guest.
+# 0. The app's pages, over http: content loads no file: URL in a guest.
 rm -f "$PAGE_LOG"
-python3 -u -m http.server 0 --bind 127.0.0.1 \
-  --directory "$SCRIPTS/guard-electron-socket-app" >"$PAGE_LOG" 2>&1 &
+python3 "$SCRIPTS/guard-electron-socket-server.py" --port 0 >"$PAGE_LOG" 2>&1 &
 STARTED+=($!)
-wait_for_line 240 "Serving HTTP" "$PAGE_LOG" || {
+wait_for_line 240 "serving" "$PAGE_LOG" || {
   annotate_from "guard-electron-socket: the page's server never started" "$PAGE_LOG"
   exit 1
 }
-PORT="$(sed -n 's/.*port \([0-9]*\).*/\1/p' "$PAGE_LOG" | head -1)"
+PORT="$(served_port "$PAGE_LOG")" || {
+  annotate_from "guard-electron-socket: the page's server never said which port it took" "$PAGE_LOG"
+  exit 1
+}
 PAGE="http://127.0.0.1:$PORT/index.html"
 
 # 1. The compositor's end of the control socket.
@@ -167,7 +176,7 @@ try:
     connection.connect(path)
 except OSError as failure:
     print("no socket: %s" % failure, flush=True)
-    print("measured: 0 0 0 0 0 0 0 0", flush=True)
+    print("measured: 0 0 0 0 0 0 0 0 0 0", flush=True)
     sys.exit(0)
 reader = connection.makefile("r", encoding="utf-8")
 
@@ -211,7 +220,45 @@ closed = hear_until(lambda e: e == {"type": "window_closed", "window": 1})
 send({"type": "open_window", "window": 2, "url": "chrome://settings"})
 control = hear_until(lambda e: e.get("window") == 2)
 
-print("measured: %d %d %d %d %d %d %d %d" % (
+def run(window, code):
+    """The answer of `code`, run in `window`'s page."""
+    send({"type": "execute_javascript", "window": window, "call": window,
+          "code": code, "user_gesture": False})
+    answer = hear_until(lambda e: e.get("type") == "javascript_result" and
+                        e.get("call") == window)
+    return answer.get("result") if answer else None
+
+def failures(window):
+    return [e for e in heard if e.get("type") == "load_failed" and
+            e.get("window") == window]
+
+# A sound, whose player asks for the file once Blink has canceled the page's
+# own load. The player's first data comes after that load's end.
+sound = page.replace("index.html", "sound.wav")
+send({"type": "open_window", "window": 3, "url": sound})
+hear_until(lambda e: e.get("type") == "navigation_committed" and
+           e.get("window") == 3)
+seconds_long = run(3, """new Promise((resolve) => {
+  const loaded = () => resolve(document.querySelector("video").duration);
+  if (document.querySelector("video")?.readyState >= 2) {
+    loaded();
+  } else {
+    document.addEventListener("loadeddata", loaded, true);
+  }
+})""")
+print("the sound: %s seconds, failures %s" % (seconds_long, failures(3)),
+      flush=True)
+# A page whose load is stopped halfway: canceled too, but no player's.
+send({"type": "open_window", "window": 4,
+      "url": page.replace("index.html", "unfinished")})
+hear_until(lambda e: e.get("type") == "title_changed" and
+           e.get("window") == 4 and e.get("title") == "unfinished")
+run(4, "window.stop()")
+if not failures(4):
+    hear_until(lambda e: e.get("type") == "load_failed" and
+               e.get("window") == 4)
+
+print("measured: %d %d %d %d %d %d %d %d %d %d" % (
     ready is not None and ready["type"] == "ready",
     opened is not None and opened["type"] == "window_opened",
     loaded is not None,
@@ -222,25 +269,28 @@ print("measured: %d %d %d %d %d %d %d %d" % (
     walked["entries"][0]["url"] == page and
     walked["entries"][1]["url"] == second,
     found is not None and found["request"] == 1 and
-    found["matches"] == 1 and found["active_match_ordinal"] == 1),
+    found["matches"] == 1 and found["active_match_ordinal"] == 1,
+    seconds_long == 1 and not failures(3),
+    [e["error_description"] for e in failures(4)] == ["ERR_ABORTED"]),
     flush=True)
 PY
 
 MEASURED="$(sed -n 's/^measured: //p' "$APP_LOG")"
 echo
 echo "measured: $MEASURED"
-echo "  (ready opened loaded titled closed chrome-refused walked found)"
+echo "  (ready opened loaded titled closed chrome-refused walked found played stopped)"
 
 # Which end to blame. `platform/core/engine/tests/test-electron-socket-guard.sh`
 # runs this block directly. MEASURED is "<ready> <opened> <loaded> <titled>
-# <closed> <chrome-refused> <walked> <found>".
+# <closed> <chrome-refused> <walked> <found> <played> <stopped>".
 FAILURE=""
 PASSED=""
 case "$MEASURED" in
-"1 1 1 1 1 1 1 1")
+"1 1 1 1 1 1 1 1 1 1")
   PASSED="an Electron app's window opened over the Electron socket, loaded, \
 took its title, listed its history and went back in it, found a word in its \
-page, and closed, and a chrome:// page was refused"
+page, and closed, a sound played with no load_failed, which a stopped page \
+sent, and a chrome:// page was refused"
   ;;
 "0 "*)
   FAILURE="the Electron socket did not take the app's hello: it was not \
@@ -263,7 +313,7 @@ not hear the desk's listing change"
   FAILURE="destroy_window did not close the window, or the app never heard: \
 CloseBrowserWindow, or the listing that drops it"
   ;;
-"1 1 1 1 1 1 1 0")
+"1 1 1 1 1 1 1 0 "*)
   FAILURE="find_in_page never answered with the page's one match: \
 ElectronPage::FindInPage, or DidReceiveFindReply and found_in_page, which \
 says only a search's final reply. Chromium finds nothing in a page with no \
@@ -275,6 +325,17 @@ app's log has what it heard"
 go back in it: ElectronPage::ReportState (NavigationEntryCommitted, \
 DidStopLoading) and page_state, or ElectronPage::GoToIndex -- the app's log \
 has every page_state it heard"
+  ;;
+"1 1 1 1 1 1 1 1 0 "*)
+  FAILURE="A SOUND THAT PLAYED WAS REPORTED AS A FAILED LOAD, or never \
+loaded: Blink cancels a media page's own load, which ElectronPage::DidFailLoad \
+must drop (did-fail-load, on which apps show an offline page) -- the app's log \
+has the sound's length and what failed"
+  ;;
+"1 1 1 1 1 1 1 1 1 0")
+  FAILURE="a page whose load was stopped sent no load_failed, so the sound's \
+missing one proves nothing: ElectronPage::DidFailLoad must drop only a media \
+page's"
   ;;
 "1 1 1 1 1 0 "*)
   FAILURE="A CHROME:// PAGE WAS NOT REFUSED AS ITS WINDOW'S: \

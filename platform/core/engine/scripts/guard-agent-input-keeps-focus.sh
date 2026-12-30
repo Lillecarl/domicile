@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# An agent's input into a browser window leaves the user's focus where it is.
+# An agent's input into a browser window leaves the user's focus where it is,
+# and the page focus it gives the page ends with the agent.
 #
 #   nix develop .#full --command \
 #     ./platform/core/engine/scripts/guard-agent-input-keeps-focus.sh /build/chromium/src
@@ -18,12 +19,20 @@
 #               browser window
 #   untouched   nothing was typed into the user's field
 #
+# Then agent seat agent-1 presses in the page, as `domicile mcp` sends it, and
+# its seat ends: a stand-in compositor (guard-agent-seat-in-pages-compositor.py)
+# sends the seat's `gone`. Then the same with the user in the page, who pressed
+# in it first. It asserts:
+#
+#   left        the page's document.hasFocus() went false with the agent
+#   stayed      it stayed true for the user, up to their next press in the page
+#
 # Control: NEGATIVE=1 sends the same press to window `shell` at the browser
 # window's place on the desk: the path a person's click takes. The focus must
 # move to the browser window, so a "kept" reading in the positive run is the
 # patch's doing and not a guard that cannot see focus move.
 #
-# Headless, with no compositor or client. See patch 0276.
+# Headless, with no real compositor or client. See patch 0276.
 set -u
 
 SCRIPTS="$(cd "$(dirname "$0")" && pwd)"
@@ -53,8 +62,11 @@ OUT="${OUT:-out/Domicile}"
 # Not any other guard's paths: CI runs the guards in one job.
 BROKER="${BROKER:-/tmp/domicile-agent-input-keeps-focus$WHICH-broker}"
 COMMAND="${COMMAND:-/tmp/domicile-agent-input-keeps-focus$WHICH-command}"
+CONTROL="${CONTROL:-/tmp/domicile-agent-input-keeps-focus$WHICH-control}"
+DRIVE="${DRIVE:-/tmp/domicile-agent-input-keeps-focus$WHICH-drive}"
 PROFILE="${PROFILE:-/tmp/domicile-agent-input-keeps-focus$WHICH-profile}"
 ENGINE_LOG="${ENGINE_LOG:-/tmp/domicile-agent-input-keeps-focus$WHICH-engine.log}"
+SOCKET_LOG="${SOCKET_LOG:-/tmp/domicile-agent-input-keeps-focus$WHICH-socket.log}"
 HTTP_LOG="${HTTP_LOG:-/tmp/domicile-agent-input-keeps-focus$WHICH-http.log}"
 FOR_SECONDS="${FOR_SECONDS:-90}"
 WIDTH="${WIDTH:-1024}"
@@ -72,7 +84,7 @@ cleanup() {
     kill "${STARTED[@]}" 2>/dev/null
   fi
   remove_profile "$PROFILE"
-  rm -f "$COMMAND"
+  rm -f "$COMMAND" "$CONTROL" "$DRIVE"
 }
 trap cleanup EXIT
 
@@ -87,7 +99,7 @@ command -v python3 >/dev/null || {
 
 fresh_broker
 rm -rf "$PROFILE"; mkdir -p "$PROFILE"
-rm -f "$ENGINE_LOG" "$COMMAND" "$HTTP_LOG"
+rm -f "$ENGINE_LOG" "$COMMAND" "$HTTP_LOG" "$SOCKET_LOG"
 
 # Waits up to `$1` quarter-seconds for `$2` to appear in `$3`.
 wait_for_line() { # $1 tries, $2 pattern, $3 file
@@ -98,9 +110,9 @@ wait_for_line() { # $1 tries, $2 pattern, $3 file
   return 1
 }
 
-# Sends JSON line $1 to the engine's command socket, and prints its answer.
-asked() {
-  python3 - "$COMMAND" "$1" <<'PY' 2>&1
+# Sends JSON line $2 to unix socket $1, and prints its answer.
+said_to() {
+  python3 - "$1" "$2" <<'PY' 2>&1
 import socket, sys
 
 path, line = sys.argv[1], sys.argv[2]
@@ -115,9 +127,9 @@ except OSError as failure:
 PY
 }
 
-# `devtools` for window $1, method $2, params $3.
+# `devtools` for window $1, method $2, params $3, and agent seat $4 if any.
 devtools() {
-  asked "{\"type\":\"devtools\",\"version\":1,\"window\":\"$1\",\"method\":\"$2\",\"params\":$3}"
+  said_to "$COMMAND" "{\"type\":\"devtools\",\"version\":1,\"window\":\"$1\"${4:+,\"agent\":\"$4\"},\"method\":\"$2\",\"params\":$3}"
 }
 
 # 1. The browser window's page; `crux` cannot reach external hosts.
@@ -134,7 +146,16 @@ PORT="$(served_port "$HTTP_LOG")" || {
 }
 PAGE="http://127.0.0.1:$PORT/page"
 
-# 2. The engine, with the user's field focused.
+# 2. The compositor's end of the control socket.
+python3 "$SCRIPTS/guard-agent-seat-in-pages-compositor.py" \
+  --socket "$CONTROL" --drive "$DRIVE" >"$SOCKET_LOG" 2>&1 &
+STARTED+=($!)
+wait_for_line 240 "driving on" "$SOCKET_LOG" || {
+  annotate_from "guard-agent-input-keeps-focus: the compositor stand-in never listened" "$SOCKET_LOG"
+  exit 1
+}
+
+# 3. The engine, with the user's field focused.
 "$CHROMIUM/$OUT/chrome" \
   --ozone-platform=headless \
   --disable-gpu \
@@ -142,6 +163,7 @@ PAGE="http://127.0.0.1:$PORT/page"
   --domicile-shell-root="$SCRIPTS" \
   --domicile-shell-module="guard-agent-input-keeps-focus.js" \
   --domicile-command-socket="$COMMAND" \
+  --domicile-control-socket="$CONTROL" \
   --no-sandbox --password-store=basic --no-first-run --disable-component-update \
   --user-data-dir="$PROFILE" \
   --window-size="$WIDTH,$HEIGHT" \
@@ -155,8 +177,8 @@ for _ in $(seq 1 "$TRIES"); do
   sleep 0.25
 done
 
-# 3. A browser window, as `domicile open` opens one.
-OPENED="$(asked "{\"type\":\"open_url\",\"version\":1,\"url\":\"$PAGE\"}")"
+# 4. A browser window, as `domicile open` opens one.
+OPENED="$(said_to "$COMMAND" "{\"type\":\"open_url\",\"version\":1,\"url\":\"$PAGE\"}")"
 wait_for_line "$TRIES" "GUARD guest-loaded" "$ENGINE_LOG"
 # The shell logs the window's id from its own renderer, so the line can come
 # after the page's: wait for it too.
@@ -166,11 +188,11 @@ WINDOW="$(sed -n 's/.*GUARD window id=\([^" ]*\).*/\1/p' "$ENGINE_LOG" | head -1
 # lag its load.
 sleep 3
 
-# 4. The press, the text and a key. The control presses as a person does.
-press() { # $1 window, $2 x, $3 y
+# 5. The press, the text and a key. The control presses as a person does.
+press() { # $1 window, $2 x, $3 y, $4 agent seat, if any
   for kind in mousePressed mouseReleased; do
     devtools "$1" Input.dispatchMouseEvent \
-      "{\"type\":\"$kind\",\"x\":$2,\"y\":$3,\"button\":\"left\",\"buttons\":1,\"clickCount\":1}"
+      "{\"type\":\"$kind\",\"x\":$2,\"y\":$3,\"button\":\"left\",\"buttons\":1,\"clickCount\":1}" "${4:-}"
   done
 }
 if [ "$NEGATIVE" = "1" ]; then
@@ -215,7 +237,53 @@ user) KEPT=1 ;;
 *) KEPT=0 ;;
 esac
 
+# 6. The page's focus once the agent that drove it leaves, alone in the page and
+# then with the user in it.
+presses() {
+  grep -cF "GUARD guest-mousedown" "$ENGINE_LOG"
+}
+press_and_wait() { # as press
+  local before
+  before="$(presses)"
+  press "$@" >/dev/null
+  for _ in $(seq 1 40); do
+    [ "$(presses)" -gt "$before" ] && return 0
+    sleep 0.25
+  done
+  return 1
+}
+# The page's last document.hasFocus().
+page_focus() {
+  sed -n 's/.*GUARD guest-has-focus value=\([a-z]*\).*/\1/p' "$ENGINE_LOG" | tail -1
+}
+# Agent seat agent-1 presses in the page, and its seat ends.
+agent_comes_and_goes() {
+  press_and_wait "$WINDOW" "$PAGE_X" "$PAGE_Y" agent-1 &&
+    GONE="$(said_to "$DRIVE" '{"seat":"agent-1","input":{"kind":"gone"}}')"
+}
+HELD="" GONE="" LEFT="" USERS_HELD="" DROPPED="" USERS_PRESSED=0
+if [ "$NEGATIVE" != "1" ]; then
+  HELD="$(page_focus)"
+  agent_comes_and_goes
+  for _ in $(seq 1 40); do
+    [ "$(page_focus)" = "false" ] && break
+    sleep 0.25
+  done
+  LEFT="$(page_focus)"
+
+  press_and_wait shell "$PAGE_X" $((STRIP_HEIGHT + PAGE_Y))
+  USERS_HELD="$(page_focus)"
+  LOSSES="$(grep -cF "GUARD guest-has-focus value=false" "$ENGINE_LOG")"
+  # The user's next press reaches the page after any loss of its focus.
+  agent_comes_and_goes &&
+    press_and_wait shell "$PAGE_X" $((STRIP_HEIGHT + PAGE_Y)) &&
+    USERS_PRESSED=1
+  DROPPED=$(($(grep -cF "GUARD guest-has-focus value=false" "$ENGINE_LOG") - LOSSES))
+fi
+
 echo "opened: $OPENED, window $WINDOW"
+echo "the page's focus: with the agent=$HELD once it left=$LEFT (its seat's end answered $GONE)"
+echo "with the user in the page: $USERS_HELD, lost $DROPPED times (want 0), pressed after=$USERS_PRESSED"
 echo "pressed: ${PRESSED:0:200}"
 echo "typed: ${TYPED:-}"
 echo "shell's activeElement: ${ACTIVE:0:200}"
@@ -243,10 +311,18 @@ elif [ "$SAW_USER_INPUT" = "1" ]; then
   FAILURE="THE AGENT TYPED INTO THE USER'S FIELD: Input.insertText or the key found its widget in the user's focused page"
 elif [ "$SAW_REACHED" = "1" ] || [ "$SAW_FOCUSIN" = "1" ] || [ "$KEPT" != "1" ]; then
   FAILURE="THE AGENT'S PRESS MOVED THE USER'S FOCUS: the shell heard the browser window take focus (reached=$SAW_REACHED focusin=$SAW_FOCUSIN), and its activeElement is ${ACTIVE:0:120}. FocusOwningWebContents ran for a press into the guest's own target"
+elif [ "$HELD" != "true" ]; then
+  FAILURE="the agent's input gave the page no focus of its own (document.hasFocus() \"$HELD\"), so there was none to take back"
+elif [ "$LEFT" != "false" ]; then
+  FAILURE="THE PAGE KEPT THE AGENT'S FOCUS ONCE IT LEFT: document.hasFocus() is \"$LEFT\" after the seat ended (answered $GONE), so a chat there marks new messages read. AgentSeatsInPages::LeavePagesOf must take it back"
+elif [ "$USERS_HELD" != "true" ] || [ "$USERS_PRESSED" != "1" ]; then
+  FAILURE="the user's press, or the agent's after it, did not reach the page (focus \"$USERS_HELD\"), so nothing shows whether an agent leaving takes the user's focus"
+elif [ "$DROPPED" != "0" ]; then
+  FAILURE="AN AGENT THAT LEFT TOOK THE USER'S FOCUS: the page the user is in lost document.hasFocus() as the seat ended. DomicileSetAgentPageFocus must leave the user's focused page"
 elif [ "$SAW_FIELD_FOCUS" != "1" ]; then
   PASSED="the agent pressed and typed in a browser window and the user's field kept the focus. WITH ONE READING SHORT: the page's field fired no focus event, so the page did not get page focus of its own"
 else
-  PASSED="the agent pressed and typed in a browser window, its page's field took focus and the text, and the user's field kept the focus and got nothing"
+  PASSED="the agent pressed and typed in a browser window, its page's field took focus and the text, and the user's field kept the focus and got nothing. The page lost its focus as the agent left, and kept the user's"
 fi
 
 if [ -n "$PASSED" ]; then
@@ -255,6 +331,8 @@ if [ -n "$PASSED" ]; then
 fi
 annotate_from "guard-agent-input-keeps-focus: $FAILURE" "$ENGINE_LOG"
 echo "guard-agent-input-keeps-focus: $FAILURE" >&2
+echo "the compositor stand-in's log:" >&2
+tail -30 "$SOCKET_LOG" >&2
 echo "the engine's last words:" >&2
 last_words "$ENGINE_LOG" >&2
 exit 1

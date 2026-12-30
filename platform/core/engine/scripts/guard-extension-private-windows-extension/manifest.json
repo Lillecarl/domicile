@@ -1,0 +1,13 @@
+{
+  "action": {
+    "default_title": "Domicile private-windows guard"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "description": "Closes its private windows and opens its popup over a private page, for guard-extension-private-windows.sh.",
+  "manifest_version": 3,
+  "name": "Domicile private-windows guard",
+  "permissions": ["tabs"],
+  "version": "1"
+}

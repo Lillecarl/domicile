@@ -37,7 +37,7 @@ const steps = process.argv.slice(2);
 const happened = [];
 globalThis.console = { log: () => undefined };
 globalThis.location = {
-  search: "?configured=Guarded&page=http://127.0.0.1:1/page",
+  search: "?configured=Guarded&page=http://127.0.0.1:1/page&leavings=1",
 };
 globalThis.document = {
   body: { style: {}, append: () => undefined },

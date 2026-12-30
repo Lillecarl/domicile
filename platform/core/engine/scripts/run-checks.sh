@@ -88,6 +88,7 @@ TOGETHER=(
   guard-webview-save-picker
   guard-exit-unload
   guard-webview-page-picker
+  guard-webview-page-picker-emails
   guard-media-services-at-rest
   guard-no-chrome-component-extensions
   guard-notification-site-icon
@@ -100,6 +101,7 @@ TOGETHER=(
   guard-webview-history-menu
   guard-ad-blocking
   guard-ad-blocking-before-config
+  guard-block-lists-once-online
   guard-webview-history-new-window
   guard-webview-click
   guard-webview-focus-stays-in-shell
@@ -154,6 +156,9 @@ TOGETHER=(
   guard-webview-popup-window
   guard-extension-events
   guard-extension-move-tab
+  guard-extension-hears-tabs
+  guard-extension-private-windows
+  guard-extension-pages-close
   guard-webview-private
   guard-webview-beforeunload
   guard-webview-wake-lock
@@ -250,6 +255,7 @@ LAST=(
 
 # Guards with no control run.
 ONCE=(
+  guard-block-lists-once-online
   node-runs-on-the-engine
   native-modules-load-on-the-engine
   guard-agent-clipboard-in-view
@@ -284,6 +290,9 @@ ONCE=(
   guard-electron-window-open
   guard-extension-events
   guard-extension-move-tab
+  guard-extension-hears-tabs
+  guard-extension-private-windows
+  guard-extension-pages-close
   guard-held-moments
   guard-hidden-elements
   guard-mobile-user-agent
@@ -377,6 +386,8 @@ one() { # name, args...
       COVERED=1 engine_guard guard-agent-popup.sh ;;
     guard-agent-popup-unseen)
       UNSEEN=1 engine_guard_and_control guard-agent-popup.sh ;;
+    guard-webview-page-picker-emails)
+      EMAILS=1 engine_guard_and_control guard-webview-page-picker.sh ;;
     guard-agent-clipboard-in-view-seat)
       SEAT=1 engine_guard guard-agent-clipboard-in-view.sh ;;
     *)

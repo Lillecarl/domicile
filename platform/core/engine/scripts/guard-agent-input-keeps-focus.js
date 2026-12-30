@@ -55,6 +55,12 @@
 //                                files (`domicile-file-chooser`), which it
 //                                leaves unclaimed, so the engine cancels it.
 //                                guard-agent-file-chooser.sh reads it.
+//   GUARD menu-ran action=… link=… src=…
+//                                a browser window asked for its context menu,
+//                                and this shell ran the next action of its
+//                                address's `?menu=`, a comma-separated list,
+//                                as the user or an agent picks one.
+//                                guard-agent-clipboard.sh asks for it.
 //
 // The engine's document calls `HostShell` once the module loads.
 
@@ -69,6 +75,9 @@ export const HostShell = (root, desktop) => {
     throw new Error("guard-agent-input-keeps-focus: ?strip= is required");
   }
   const unseen = parameters.has("unseen");
+  // What each context menu in turn is asked to do.
+  const menu = parameters.get("menu")?.split(",") ?? [];
+  let menus = 0;
 
   // Where the user is typing.
   const field = document.createElement("input");
@@ -167,6 +176,16 @@ export const HostShell = (root, desktop) => {
         });
         view.addEventListener("domicile-file-chooser", (event) => {
           say(`shell-asked-for-files mode=${event.mode}`);
+        });
+        view.addEventListener("domicile-context-menu", (event) => {
+          const action = menu[menus];
+          menus += 1;
+          if (action !== undefined) {
+            event.run(action);
+            say(
+              `menu-ran action=${action} link=${event.linkUrl} src=${event.srcUrl}`,
+            );
+          }
         });
         root.append(view);
         say(`window id=${window.id}`);

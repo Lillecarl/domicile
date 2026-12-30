@@ -68,6 +68,9 @@
     (error) => ipcRenderer.send("imported", String(error)),
   );
 
+  // Node's last word, as the page is left.
+  process.on("exit", () => ipcRenderer.send("exited", true));
+
   // Still open as the page goes, as many apps leave one.
   watch(__dirname);
 

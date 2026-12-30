@@ -27,6 +27,11 @@ guard-webview-page-picker.sh and guard-agent-file-chooser.sh.
              input does, and a later task logs `GUARD color value=<value>`, so
              a renderer that died over the removal logs nothing.
 
+  /emails    a full-page `<input type="email" multiple>` holding one address
+             and the start of a second, with a <datalist> of one. A press
+             opens its list. Its `input` handler logs
+             `GUARD emails value=<value>`.
+
 Each page logs `GUARD <name>-loaded` and `GUARD guest-mousedown`, so a run can
 tell that a click reached the guest. Requests are logged to stderr.
 """
@@ -41,6 +46,7 @@ FILE = "/file"
 SAVE = "/save"
 EDIT = "/edit"
 COLOR = "/color"
+EMAILS = "/emails"
 
 # guard-webview-download.sh checks both; keep them in sync.
 FILE_NAME = "guard-download.txt"
@@ -160,9 +166,25 @@ COLOR_SCRIPT = """
       });
 """
 
+# guard-webview-page-picker.sh checks the addresses; keep them in sync.
+EMAILS_TARGET = (
+    '<input id="target" type="email" multiple value="ada@example.com,b"'
+    ' list="known" />'
+    '<datalist id="known"><option value="bo@example.com"></option></datalist>'
+)
+EMAILS_SCRIPT = """
+      const emails = document.getElementById("target");
+      emails.addEventListener("click", () => {
+        emails.showPicker();
+      });
+      emails.addEventListener("input", () => {
+        say(`emails value=${emails.value}`);
+      });
+"""
+
 
 class PagesToPickFor(BaseHTTPRequestHandler):
-    """Serves the six paths above; anything else is a 404."""
+    """Serves the seven paths above; anything else is a 404."""
 
     def do_GET(self):  # noqa: N802 - the name is BaseHTTPRequestHandler's
         if self.path == UPLOAD:
@@ -190,6 +212,11 @@ class PagesToPickFor(BaseHTTPRequestHandler):
                 "text/html; charset=utf-8",
                 PAGE % {"which": "color", "target": COLOR_TARGET, "script": COLOR_SCRIPT},
             )
+        elif self.path == EMAILS:
+            self.answer(
+                "text/html; charset=utf-8",
+                PAGE % {"which": "emails", "target": EMAILS_TARGET, "script": EMAILS_SCRIPT},
+            )
         elif self.path == FILE:
             self.answer(
                 "text/plain; charset=utf-8",
@@ -197,7 +224,7 @@ class PagesToPickFor(BaseHTTPRequestHandler):
                 disposition='attachment; filename="%s"' % FILE_NAME,
             )
         else:
-            self.send_error(404, "this server has six pages and that is none of them")
+            self.send_error(404, "this server has seven pages and that is none of them")
 
     def answer(self, content_type, body, disposition=None):
         encoded = body.encode("utf-8")

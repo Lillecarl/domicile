@@ -4,7 +4,8 @@
 
 It answers `hello` with a `welcome`, then answers every search in the order
 they came, so `old` is answered before `new`, and prints every line the
-browser writes.
+browser writes. With `--dies-on <query>` it exits, answering nothing, when that
+search comes, as a compositor that crashed over it does.
 """
 
 import argparse
@@ -15,9 +16,12 @@ import sys
 
 import guard_browser_profiles
 
-def answer(ask):
+def answer(ask, dies_on):
     if ask.get("type") == "search_files":
         query = ask["query"]
+        if query == dies_on:
+            print("died on: %s" % query, flush=True)
+            sys.exit(0)
         return {"type": "found_files", "query": query, "files": [query + ".txt"],
                 "matched": 1, "indexing": False}
     return None
@@ -38,7 +42,7 @@ def is_hello(line):
     return json.loads(line).get("type") == "hello"
 
 
-def serve(path):
+def serve(path, dies_on):
     if os.path.exists(path):
         os.unlink(path)
     listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
@@ -61,7 +65,7 @@ def serve(path):
                     if is_hello(line):
                         send(connection, {"type": "welcome", "protocol_version": 1})
                         send(connection, guard_browser_profiles.message())
-                    reply = answer(json.loads(line))
+                    reply = answer(json.loads(line), dies_on)
                     if reply is not None:
                         send(connection, reply)
         print("the channel went away", flush=True)
@@ -70,8 +74,10 @@ def serve(path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--socket", required=True, help="path to bind")
+    parser.add_argument("--dies-on", help="the search to exit on; none by default")
+    arguments = parser.parse_args()
     try:
-        serve(parser.parse_args().socket)
+        serve(arguments.socket, arguments.dies_on)
     except KeyboardInterrupt:
         return 0
     return 0

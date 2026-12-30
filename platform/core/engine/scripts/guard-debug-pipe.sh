@@ -12,7 +12,8 @@
 #   the answer, runs a script in it and closes it. Closing the browser, naming
 #   the private window or the shell, and a session it wasn't given are refused.
 #   A window its page opens, which keeps its opener, is attached to and runs
-#   (patch 0373). Meanwhile the socket answers another command.
+#   (patch 0373). It pastes in a page what it copied there. Meanwhile the
+#   socket answers another command.
 # - One with it. It reads the shell's page, and may not navigate it. This is
 #   the control for the first: the shell's page can be attached to. Nor may
 #   it picture or type into it, since the private window is shown.
@@ -172,6 +173,19 @@ def devtools(window):
     return json.loads(connection.makefile().readline())
 
 
+def laid_out(pipe, page, tag, read):
+    """What `read` answers in `page`, once its `tag` is laid out and drawn, so
+    a click lands on it."""
+    return pipe.send("Runtime.evaluate", page, returnByValue=True, awaitPromise=True, expression="""
+        new Promise((done) => {
+          const look = () =>
+            document.elementFromPoint(100, 100)?.tagName === "%s"
+              ? requestAnimationFrame(() => requestAnimationFrame(() => done(%s)))
+              : setTimeout(look, 50);
+          look();
+        })""" % (tag, read))
+
+
 try:
     pipe = Pipe()
     check(pipe.attached() == [], "a script got pages before it opened any: %s" % pipe.attached())
@@ -185,15 +199,7 @@ try:
     check(len(sessions) == 1, "the window opened was not attached before the answer")
     page = sessions[0]
     pipe.send("Runtime.runIfWaitingForDebugger", page)
-    said = pipe.send("Runtime.evaluate", page, returnByValue=True, awaitPromise=True, expression="""
-        new Promise((done) => {
-          // Laid out and drawn, so the click below lands on the link.
-          const look = () =>
-            document.elementFromPoint(100, 100)?.tagName === "A"
-              ? requestAnimationFrame(() => requestAnimationFrame(() => done(document.title)))
-              : setTimeout(look, 50);
-          look();
-        })""")
+    said = laid_out(pipe, page, "A", "document.title")
     check(said.get("result", {}).get("result", {}).get("value") == "GUARD page",
           "a script did not read its page: %s" % said)
 
@@ -208,6 +214,35 @@ try:
     said = pipe.send("Runtime.evaluate", popup, returnByValue=True, expression="opener !== null")
     check(said.get("result", {}).get("result", {}).get("value") is True,
           "a window the page opened lost its opener: %s" % said)
+
+    opened_field = pipe.send("Target.createTarget",
+                             url="data:text/html,<input style='position:fixed;inset:0;"
+                             "width:100%;height:100%'>")
+    check("result" in opened_field, "no window opened for the field: %s" % opened_field)
+    field = [said["sessionId"] for said in pipe.attached()
+             if said["targetInfo"]["targetId"] == opened_field["result"]["targetId"]][0]
+    pipe.send("Runtime.runIfWaitingForDebugger", field)
+
+    def edit(command):
+        for kind, commands in (("rawKeyDown", [command]), ("keyUp", [])):
+            pipe.send("Input.dispatchKeyEvent", field, type=kind, modifiers=2, commands=commands)
+
+    def holds():
+        said = pipe.send("Runtime.evaluate", field, returnByValue=True,
+                         expression="document.querySelector('input').value")
+        return said.get("result", {}).get("result", {}).get("value")
+
+    laid_out(pipe, field, "INPUT", "document.querySelector('input').focus()")
+    pipe.send("Input.insertText", field, text="GUARD copy")
+    edit("selectAll")
+    edit("copy")
+    pipe.send("Input.insertText", field, text="typed over")
+    check(holds() == "typed over", "a script's text never reached its page's field: %s" % holds())
+    edit("selectAll")
+    edit("paste")
+    check(holds() == "GUARD copy", "A SCRIPT DID NOT PASTE WHAT IT COPIED: the field holds %r. "
+          "DebuggedDesk names its agent without NoteAgentDrove, which makes the agent's clipboard"
+          % holds())
 
     pipe.refused("Browser.close")
     pipe.refused("Target.getTargets")
@@ -263,4 +298,4 @@ if [ "$SAID" != "PASS" ]; then
   tail -40 "$ENGINE_LOG" >&2
   exit 1
 fi
-echo "PASS: a script on debug_pipe drives the desk's windows, and the shell only when asked, and never hears of a private window"
+echo "PASS: a script on debug_pipe drives the desk's windows and pastes what it copied, gets the shell only when asked, and never hears of a private window"

@@ -30,7 +30,9 @@ At /login it serves a login form, with fields a password manager must leave
 alone, that says what each field hears and holds, for guard-webview-login.sh.
 At /login-framed it is the same, with a password field in a focused frame that
 the button removes. At /login-shadow the username is in a component's shadow
-tree and the password beside it, in one form.
+tree and the password beside it, in one form. At
+/login-components it is a sign-in form built from web components: the username
+in an open shadow root and the password in a closed one inside it.
 
 With --cert and --key it serves https, for the untrusted certificate guard.
 """
@@ -125,6 +127,53 @@ LOGIN_SHADOW_PAGE = """<!doctype html>
 </html>
 """
 
+# A sign-in form whose fields are in nested shadow trees, which a selector does
+# not cross. Its frame has no other input.
+LOGIN_COMPONENTS = "/login-components"
+LOGIN_COMPONENTS_PAGE = """<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>a login form of web components</title>
+  </head>
+  <body>
+    <sign-in></sign-in>
+    <script>
+      const hear = (field) => {
+        for (const type of ["input", "change"]) {
+          field.addEventListener(type, () => {
+            console.log(`GUARD page-heard ${type} ${field.name}=${field.value}`);
+          });
+        }
+      };
+      const field = (name, type) => {
+        const input = document.createElement("input");
+        input.name = name;
+        input.type = type;
+        hear(input);
+        return input;
+      };
+      customElements.define("secret-field", class extends HTMLElement {
+        constructor() {
+          super();
+          this.attachShadow({ mode: "closed" })
+            .append(field("inner-secret", "password"));
+        }
+      });
+      customElements.define("sign-in", class extends HTMLElement {
+        constructor() {
+          super();
+          const username = document.createElement("p");
+          username.append(field("inner-user", "text"));
+          this.attachShadow({ mode: "open" })
+            .append(username, document.createElement("secret-field"));
+        }
+      });
+    </script>
+  </body>
+</html>
+"""
+
 PAGE = """<!doctype html>
 <html lang="en">
   <head>
@@ -214,11 +263,19 @@ PAGE = """<!doctype html>
 
 class ShowsWhatItWasGiven(BaseHTTPRequestHandler):
     """Answers PATH, GROWS and PICK with the page, LOGIN with the login form,
-    LOGIN_FRAMED with it and its frame, LOGIN_SHADOW with the one of
-    components, and everything else with a 404."""
+    LOGIN_FRAMED with it and its frame, LOGIN_SHADOW and LOGIN_COMPONENTS with
+    those of components, and everything else with a 404."""
 
     def do_GET(self):  # noqa: N802 - the name is BaseHTTPRequestHandler's
-        served = (PATH, GROWS, PICK, LOGIN, LOGIN_FRAMED, LOGIN_SHADOW)
+        served = (
+            PATH,
+            GROWS,
+            PICK,
+            LOGIN,
+            LOGIN_FRAMED,
+            LOGIN_SHADOW,
+            LOGIN_COMPONENTS,
+        )
         if self.path not in served:
             self.send_error(404, "this server has " + ", ".join(served))
             return
@@ -227,6 +284,7 @@ class ShowsWhatItWasGiven(BaseHTTPRequestHandler):
             LOGIN: LOGIN_PAGE,
             LOGIN_FRAMED: LOGIN_FRAMED_PAGE,
             LOGIN_SHADOW: LOGIN_SHADOW_PAGE,
+            LOGIN_COMPONENTS: LOGIN_COMPONENTS_PAGE,
         }
         body = login_pages.get(self.path, PAGE).encode("utf-8")
         self.send_response(200)

@@ -1,0 +1,14 @@
+{
+  "action": {
+    "default_title": "Domicile hears-tabs guard"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "description": "Logs what Chrome tells an extension about its tabs and windows, for guard-extension-hears-tabs.sh.",
+  "host_permissions": ["<all_urls>"],
+  "manifest_version": 3,
+  "name": "Domicile hears-tabs guard",
+  "permissions": ["tabs", "webNavigation"],
+  "version": "1"
+}

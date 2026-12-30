@@ -61,56 +61,61 @@ says() { # $1 MEASURED, $2 what the sentence must contain, $3 RENDERERS
 }
 
 # MEASURED is "<ready> <preloaded> <integrated> <looped> <isolated>
-# <stripped> <unnoded> <reloaded> <imported>"; RENDERERS is ok, shared or unmarked.
+# <stripped> <unnoded> <reloaded> <imported> <exited>"; RENDERERS is ok, shared
+# or unmarked.
 echo "the claim — Node in the pages of windows that aren't sandboxed"
 expect "Node where each window asked for it, and only there, is the pass" \
-  "pass" "$(verdict "1 1 1 1 1 1 1 1 1")"
-expect "no hello is a failure" "fail" "$(verdict "0 0 0 0 0 0 0 0 0")"
+  "pass" "$(verdict "1 1 1 1 1 1 1 1 1 1")"
+expect "no hello is a failure" "fail" "$(verdict "0 0 0 0 0 0 0 0 0 0")"
 expect "and points at the socket's guard" "yes" \
-  "$(says "0 0 0 0 0 0 0 0 0" "guard-electron-socket.sh")"
+  "$(says "0 0 0 0 0 0 0 0 0 0" "guard-electron-socket.sh")"
 expect "Node pages sharing a renderer is a failure, all else passing" "fail" \
-  "$(verdict "1 1 1 1 1 1 1 1 1" shared)"
+  "$(verdict "1 1 1 1 1 1 1 1 1 1" shared)"
 expect "and names the hook that marks it" "yes" \
-  "$(says "1 1 1 1 1 1 1 1 1" "MainFrameNavigatesInto" shared)"
+  "$(says "1 1 1 1 1 1 1 1 1 1" "MainFrameNavigatesInto" shared)"
 expect "a renderer never marked for Node is a failure" "fail" \
-  "$(verdict "1 1 1 1 1 1 1 1 1" unmarked)"
+  "$(verdict "1 1 1 1 1 1 1 1 1 1" unmarked)"
 expect "no hello stays the socket's failure, whatever the renderers" "yes" \
-  "$(says "0 0 0 0 0 0 0 0 0" "guard-electron-socket.sh" shared)"
+  "$(says "0 0 0 0 0 0 0 0 0 0" "guard-electron-socket.sh" shared)"
 expect "a preload without Node is a failure" "fail" \
-  "$(verdict "1 0 0 0 0 0 1 1 1")"
+  "$(verdict "1 0 0 0 0 0 1 1 1 1")"
 expect "and names where Node starts" "yes" \
-  "$(says "1 0 0 0 0 0 1 1 1" "ElectronNodeEnvironment")"
+  "$(says "1 0 0 0 0 0 1 1 1 1" "ElectronNodeEnvironment")"
 expect "an integrated page without require is a failure" "fail" \
-  "$(verdict "1 1 0 1 1 1 1 1 1")"
+  "$(verdict "1 1 0 1 1 1 1 1 1 1")"
 expect "and names the page's require" "yes" \
-  "$(says "1 1 0 1 1 1 1 1 1" "makeRequireFunction")"
+  "$(says "1 1 0 1 1 1 1 1 1 1" "makeRequireFunction")"
 expect "a loop that never called back is a failure" "fail" \
-  "$(verdict "1 1 1 0 1 1 1 1 1")"
-expect "and names the loop's turns" "yes" "$(says "1 1 1 0 1 1 1 1 1" "RunOnce")"
+  "$(verdict "1 1 1 0 1 1 1 1 1 1")"
+expect "and names the loop's turns" "yes" "$(says "1 1 1 0 1 1 1 1 1 1" "RunOnce")"
 expect "a page that saw Node through isolation is a failure" "fail" \
-  "$(verdict "1 1 1 1 0 1 1 1 1")"
+  "$(verdict "1 1 1 1 0 1 1 1 1 1")"
 expect "and names context isolation" "yes" \
-  "$(says "1 1 1 1 0 1 1 1 1" "context isolation")"
+  "$(says "1 1 1 1 0 1 1 1 1 1" "context isolation")"
 expect "a page that kept Node's globals is a failure" "fail" \
-  "$(verdict "1 1 1 1 1 0 1 1 1")"
+  "$(verdict "1 1 1 1 1 0 1 1 1 1")"
 expect "and names nodeIntegration" "yes" \
-  "$(says "1 1 1 1 1 0 1 1 1" "without nodeIntegration")"
+  "$(says "1 1 1 1 1 0 1 1 1 1" "without nodeIntegration")"
 
 expect "a page that didn't come back from a reload is a failure" "fail" \
-  "$(verdict "1 1 1 1 1 1 1 0 1")"
+  "$(verdict "1 1 1 1 1 1 1 0 1 1")"
 expect "and names where its Node ends" "yes" \
-  "$(says "1 1 1 1 1 1 1 0 1" "~ElectronNodeEnvironment")"
+  "$(says "1 1 1 1 1 1 1 0 1 1" "~ElectronNodeEnvironment")"
 expect "a preload that could not import is a failure" "fail" \
-  "$(verdict "1 1 1 1 1 1 1 1 0")"
+  "$(verdict "1 1 1 1 1 1 1 1 0 1")"
 expect "and names whom V8 asks" "yes" \
-  "$(says "1 1 1 1 1 1 1 1 0" "SetModuleHost")"
+  "$(says "1 1 1 1 1 1 1 1 0 1" "SetModuleHost")"
+expect "a page whose exit the app never heard is a failure" "fail" \
+  "$(verdict "1 1 1 1 1 1 1 1 1 0")"
+expect "and names what must stay open" "yes" \
+  "$(says "1 1 1 1 1 1 1 1 1 0" "Document::Leave")"
 
 echo
 echo "the control — a sandboxed window"
 expect "a sandboxed window with Node is a failure" "fail" \
-  "$(verdict "1 1 1 1 1 1 0 1 1")"
+  "$(verdict "1 1 1 1 1 1 0 1 1 1")"
 expect "and says only a window opened with node gets it" "yes" \
-  "$(says "1 1 1 1 1 1 0 1 1" "only a")"
+  "$(says "1 1 1 1 1 1 0 1 1 1" "only a")"
 expect "an empty measurement is a failure" "fail" "$(verdict "")"
 
 [ "$FAILED" -eq 0 ] && echo "all ok"

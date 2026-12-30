@@ -9,12 +9,17 @@
 #   http address it must not name, and `fillLogin()` fills only those two,
 #   which the page hears. A username in a component's shadow tree is found by
 #   the form around the component.
+# - Both do so for the form at /login-components, whose username is in a web
+#   component's open shadow root and whose password is in a closed one inside
+#   it.
 # - A login is filled only in the document its form was found in: not in another
 #   site's page the view went to, nor in the page around a frame that is gone.
 # - `askForLogin()` refuses an http address, answers null once a newer ask
 #   replaces it, and serves its form at an address no server has. The
 #   extension in `guard-webview-login-extension/` fills that form, and the
 #   shell gets what it filled.
+# - An ask answers null once its form's load is stopped, and once its form's
+#   page crashes.
 # - A call a removed `<webview>` had not answered is rejected. One left with no
 #   answer kills the shell.
 # - The form's address is not in the profile's history, where the page's is.
@@ -108,13 +113,14 @@ SUBJECT="http://127.0.0.1:$PORT/login"
 ELSEWHERE="http://localhost:$PORT/login"
 FRAMED="http://127.0.0.1:$PORT/login-framed"
 SHADOW="http://127.0.0.1:$PORT/login-shadow"
+COMPONENTS="http://127.0.0.1:$PORT/login-components"
 
 # 2. The engine, showing the shell module as a domicile:// document.
 rm -f "$ENGINE_LOG" "$NET_LOG"
 "$CHROMIUM/$OUT/chrome" \
   --ozone-platform=headless \
   --disable-gpu \
-  --app="domicile://shell/?src=$SUBJECT&elsewhere=$ELSEWHERE&framed=$FRAMED&shadow=$SHADOW" \
+  --app="domicile://shell/?src=$SUBJECT&elsewhere=$ELSEWHERE&framed=$FRAMED&shadow=$SHADOW&components=$COMPONENTS" \
   --host-resolver-rules="MAP localhost 127.0.0.1" \
   --domicile-shell-root="$SCRIPTS" \
   --domicile-shell-module="guard-webview-login.js" \
@@ -160,6 +166,9 @@ FILLED=$(saw "GUARD filled=true")
 HEARD_USERNAME=$(saw "GUARD page-heard input user=alex")
 HEARD_PASSWORD=$(saw 'GUARD page-heard change secret=pä$$ <1>')
 HEARD_OTHERS=$(($(heard search) + $(heard step) + $(heard remark)))
+COMPONENTS_FILLED=$(saw "GUARD components found=true filled=true.")
+HEARD_COMPONENTS_USERNAME=$(saw "GUARD page-heard input inner-user=inner alex")
+HEARD_COMPONENTS_PASSWORD=$(saw "GUARD page-heard change inner-secret=inner pass")
 MOVED=$(saw "GUARD moved found=true filled=false.")
 UNFRAMED=$(saw "GUARD unframed found=true filled=false.")
 HEARD_LATE=$(grep -c "GUARD page-heard [a-z]* [a-z]*=late" "$ENGINE_LOG")
@@ -170,6 +179,8 @@ REPLACED=$(saw "GUARD replaced login=null")
 REMOVED=$(saw "GUARD removed loginForm=InvalidStateError \
 fillLogin=InvalidStateError askForLogin=InvalidStateError \
 elementAt=InvalidStateError.")
+STOPPED=$(saw "GUARD ended stopped=null ")
+CRASHED=$(grep -c "GUARD ended .* crashed=null\." "$ENGINE_LOG")
 ASKED=$(saw 'GUARD asked username=alex password=pä$$ <1>.')
 UNANSWERED=$(saw "GUARD unanswered")
 LOGIN_VISITS="$(grep -o 'GUARD visits login=[0-9]*' "$ENGINE_LOG" | head -1 | cut -d= -f2)"
@@ -181,11 +192,14 @@ echo
 echo "shell=$SAW_SHELL found=$FOUND filled=$FILLED"
 echo "the page heard username=$HEARD_USERNAME password=$HEARD_PASSWORD \
 others=$HEARD_OTHERS (want 0)"
+echo "web components' form filled=$COMPONENTS_FILLED \
+heard username=$HEARD_COMPONENTS_USERNAME password=$HEARD_COMPONENTS_PASSWORD"
 echo "refused on another site=$MOVED after its frame went=$UNFRAMED \
 heard late=$HEARD_LATE (want 0)"
 echo "filled across a shadow tree=$SHADOWED heard=$HEARD_SHADOW"
 echo "http refused=$REFUSED_HTTP replaced=$REPLACED removed=$REMOVED asked=$ASKED \
 unanswered=$UNANSWERED"
+echo "null once stopped=$STOPPED once crashed=$CRASHED"
 echo "visits of the form=${LOGIN_VISITS:-?} (want 0) of the page=${SITE_VISITS:-?}"
 echo "asks of the network for the form=$FORM_ASKS (want 0) for the page=$PAGE_ASKS"
 echo
@@ -207,6 +221,12 @@ page did not hear it: PageLoginAgent::Fill"
 elif [ "$HEARD_OTHERS" != "0" ]; then
   FAILURE="fillLogin() filled a field that is not the login's: \
 FindLoginFields picked the wrong ones"
+elif [ "$COMPONENTS_FILLED" != "1" ] ||
+  [ "$HEARD_COMPONENTS_USERNAME" != "1" ] ||
+  [ "$HEARD_COMPONENTS_PASSWORD" != "1" ]; then
+  FAILURE="a login form in web components' shadow trees was not found or not \
+filled: PageLoginAgent's FindInputs must ask MatchesInShadowTrees for the \
+inputs"
 elif [ "$MOVED" != "1" ] || [ "$UNFRAMED" != "1" ] ||
   [ "$HEARD_LATE" != "0" ]; then
   FAILURE="fillLogin() filled a document its form was not found in, or the \
@@ -224,6 +244,12 @@ WebViewGuest::AskForLogin"
 elif [ "$REMOVED" != "1" ]; then
   FAILURE="a call a removed <webview> had not answered was not rejected: \
 HTMLWebViewElement must bind its answer with RejectUnanswered"
+elif [ "$STOPPED" != "1" ]; then
+  FAILURE="an ask whose form's load was stopped was never answered: \
+WebViewGuest::DidStopLoading"
+elif [ "$CRASHED" != "1" ]; then
+  FAILURE="an ask whose form's page crashed was never answered: \
+WebViewGuest::PrimaryMainFrameRenderProcessGone"
 elif [ "$PAGE_ASKS" = "0" ]; then
   FAILURE="the net log has no request for the ordinary page, so the form's \
 missing one proves nothing: the harness, not the engine"

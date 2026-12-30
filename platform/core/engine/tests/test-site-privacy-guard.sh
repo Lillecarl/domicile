@@ -11,6 +11,9 @@
 #   - Link tracking kept for a's window, then both protections off for the
 #     site, then back, each reaching the right pages and read back right,
 #     passes; a page that missed one, or a device still hidden, fails.
+#   - Beacons a page sends each time it is left, one or more blocked as that
+#     page's and left out of the next page's count, pass; ones checked or
+#     counted as the next page's fail.
 #   - The Settings app's changes, the mode's and then a protection's, listed
 #     and cleared from the command socket and reported to the open page,
 #     pass; a wrong list or no report fails.
@@ -52,14 +55,33 @@ answers() { # lines...
   done
 }
 
-# The engine's log, one console line per argument.
+# The page server's log: each beacon it was sent, as `as what`.
+served() { # beacons...
+  : >"$WORK/http.log"
+  for beacon in "$@"; do
+    printf 'GUARD served as=%s what=%s\n' $beacon >>"$WORK/http.log"
+  done
+}
+served
+
+# The engine's log, one console line per argument, or a beacon it blocked, as
+# `blocked as what`.
 reads() { # lines...
   : >"$WORK/engine.log"
   for line in "$@"; do
-    printf '[1:1:INFO:CONSOLE(7)] "GUARD %s", source: domicile://shell/x.js (7)\n' "$line" >>"$WORK/engine.log"
+    case "$line" in
+    blocked\ *)
+      printf '[1:1:VERBOSE1:x.cc(9)] domicile: ad blocking: blocked a ping request for http://localhost:9/ads/%s?as=%s from http://127.0.0.1:9/leaving?as=%s (standard)\n' \
+        "${line##* }" $(cut -d' ' -f2 <<<"$line") $(cut -d' ' -f2 <<<"$line") >>"$WORK/engine.log"
+      ;;
+    *)
+      printf '[1:1:INFO:CONSOLE(7)] "GUARD %s", source: domicile://shell/x.js (7)\n' "$line" >>"$WORK/engine.log"
+      ;;
+    esac
   done
   (
     ENGINE_LOG="$WORK/engine.log"
+    HTTP_LOG="$WORK/http.log"
     ANSWERS="$WORK/answers.log"
     touch "$ANSWERS"
     eval "$READING"
@@ -112,16 +134,19 @@ TOLD="standard/profile/3 off/window/0 standard/profile/3 off/site/0 off/site/0 s
 ADS="1 1 BLBLL LLLLL BLBLL LLLLL LLLLL BLBLL 127.0.0.1 $TOLD"
 PROTECTED_TOLD="off/window,on/profile on/profile,on/profile off/site,off/site on/profile,on/profile"
 LANDED="KKK KDK KKK KDK localhost $PROTECTED_TOLD CCC TTT"
+LEFT="SB SB standard/profile/0 off/site/0"
 LATER="strict/site/on/profile,standard/profile/on/profile,standard/profile/off/site,standard/profile/on/profile"
 SETTINGS_OK="set default:localhost:strict set none set default:localhost:-:remove_tracking_from_links=off set none $LATER"
-PASS="$ADS $LANDED $SETTINGS_OK"
+PASS="$ADS $LANDED $LEFT $SETTINGS_OK"
 NO_LANDED="??? ??? ??? ??? ? ? ? ? ? ??? ???"
+NO_LEFT="?? ?? ? ?"
 NO_SETTINGS="? ? ? ? ? ? ? ? ?"
 
 echo "reading the log"
 answers set1=set list1=default:localhost:strict set2=set list2=none \
   set3=set list3=default:localhost:-:remove_tracking_from_links=off \
   set4=set list4=none
+served "a10-1 own-last" "a10-2 own-last" "a10-2 third-last" "a11-1 own-last" "a11-2 own-last" "a11-1 third-last"
 expect "every step as set" "$PASS" \
   "$(reads shell-loaded \
     "$(blocked a1)" "$(read_ 1 a standard profile 3)" \
@@ -138,6 +163,8 @@ expect "every step as set" "$PASS" \
     "$(protected 8 b off/site off/site)" \
     "$(cleaned b9)" "$(device b9 f1 e1 0.25)" \
     "$(protected 9 b on/profile on/profile)" \
+    "$(read_ 10 a standard profile 0)" "blocked a10-1 third-last" \
+    "blocked a11-2 third-last" "$(read_ 11 a off site 0)" \
     "privacy done" \
     "privacy later view=b mode=strict for=site links=on/profile" \
     "privacy later view=b mode=strict for=site links=on/profile" \
@@ -145,61 +172,72 @@ expect "every step as set" "$PASS" \
     "privacy later view=b mode=standard for=profile links=off/site" \
     "privacy later view=b mode=standard for=profile links=on/profile")"
 answers
-expect "a shell that never finished" "1 0 BLBLL ????? ????? ????? ????? ????? 127.0.0.1 standard/profile/3 ? ? ? ? ? $NO_LANDED $NO_SETTINGS" \
+served "a10-1 own-last" "a10-1 third-last" "a10-2 own-last" "a10-2 third-last"
+expect "beacons that all got past, and one of the page's own blocked" "BS" \
+  "$(reads "blocked a10-2 own-last" | cut -d' ' -f27)"
+served
+expect "a shell that never finished" "1 0 BLBLL ????? ????? ????? ????? ????? 127.0.0.1 standard/profile/3 ? ? ? ? ? $NO_LANDED $NO_LEFT $NO_SETTINGS" \
   "$(reads shell-loaded "$(blocked a1)" "$(read_ 1 a standard profile 3)")"
-expect "an empty log reads nothing" "0 0 ????? ????? ????? ????? ????? ????? ? ? ? ? ? ? ? $NO_LANDED $NO_SETTINGS" "$(reads)"
+expect "an empty log reads nothing" "0 0 ????? ????? ????? ????? ????? ????? ? ? ? ? ? ? ? $NO_LANDED $NO_LEFT $NO_SETTINGS" "$(reads)"
 
 echo
 echo "the verdict"
 expect "every step as set is the pass" "pass" "$(verdict "$PASS")"
 expect "a shell that never ran is a failure" "fail" \
-  "$(verdict "0 0 ????? ????? ????? ????? ????? ????? ? ? ? ? ? ? ? $NO_LANDED $NO_SETTINGS")"
+  "$(verdict "0 0 ????? ????? ????? ????? ????? ????? ? ? ? ? ? ? ? $NO_LANDED $NO_LEFT $NO_SETTINGS")"
 expect "a shell that never finished is a failure" "fail" \
-  "$(verdict "1 0 BLBLL ????? ????? ????? ????? ????? 127.0.0.1 standard/profile/3 ? ? ? ? ? $NO_LANDED $NO_SETTINGS")"
+  "$(verdict "1 0 BLBLL ????? ????? ????? ????? ????? 127.0.0.1 standard/profile/3 ? ? ? ? ? $NO_LANDED $NO_LEFT $NO_SETTINGS")"
 expect "a window still blocked once off is a failure" "fail" \
-  "$(verdict "1 1 BLBLL BLBLL BLBLL LLLLL LLLLL BLBLL 127.0.0.1 $TOLD $LANDED $SETTINGS_OK")"
+  "$(verdict "1 1 BLBLL BLBLL BLBLL LLLLL LLLLL BLBLL 127.0.0.1 $TOLD $LANDED $LEFT $SETTINGS_OK")"
 expect "and names the window's setting" "yes" \
-  "$(says "1 1 BLBLL BLBLL BLBLL LLLLL LLLLL BLBLL 127.0.0.1 $TOLD $LANDED $SETTINGS_OK" "SetAdBlockingForWindow")"
+  "$(says "1 1 BLBLL BLBLL BLBLL LLLLL LLLLL BLBLL 127.0.0.1 $TOLD $LANDED $LEFT $SETTINGS_OK" "SetAdBlockingForWindow")"
 expect "a window's setting in another window is a failure" "fail" \
-  "$(verdict "1 1 BLBLL LLLLL LLLLL LLLLL LLLLL BLBLL 127.0.0.1 $TOLD $LANDED $SETTINGS_OK")"
+  "$(verdict "1 1 BLBLL LLLLL LLLLL LLLLL LLLLL BLBLL 127.0.0.1 $TOLD $LANDED $LEFT $SETTINGS_OK")"
 expect "and says so" "yes" \
-  "$(says "1 1 BLBLL LLLLL LLLLL LLLLL LLLLL BLBLL 127.0.0.1 $TOLD $LANDED $SETTINGS_OK" "REACHED ANOTHER WINDOW")"
+  "$(says "1 1 BLBLL LLLLL LLLLL LLLLL LLLLL BLBLL 127.0.0.1 $TOLD $LANDED $LEFT $SETTINGS_OK" "REACHED ANOTHER WINDOW")"
 expect "the site's setting missing a window is a failure" "fail" \
-  "$(verdict "1 1 BLBLL LLLLL BLBLL LLLLL BLBLL BLBLL 127.0.0.1 $TOLD $LANDED $SETTINGS_OK")"
+  "$(verdict "1 1 BLBLL LLLLL BLBLL LLLLL BLBLL BLBLL 127.0.0.1 $TOLD $LANDED $LEFT $SETTINGS_OK")"
 expect "a site's setting that stays once cleared is a failure" "fail" \
-  "$(verdict "1 1 BLBLL LLLLL BLBLL LLLLL LLLLL LLLLL 127.0.0.1 $TOLD $LANDED $SETTINGS_OK")"
+  "$(verdict "1 1 BLBLL LLLLL BLBLL LLLLL LLLLL LLLLL 127.0.0.1 $TOLD $LANDED $LEFT $SETTINGS_OK")"
 expect "a page blocked right but read back wrong is a failure" "fail" \
-  "$(verdict "1 1 BLBLL LLLLL BLBLL LLLLL LLLLL BLBLL 127.0.0.1 standard/profile/3 off/site/0 standard/profile/3 off/site/0 off/site/0 standard/profile/3 $LANDED $SETTINGS_OK")"
+  "$(verdict "1 1 BLBLL LLLLL BLBLL LLLLL LLLLL BLBLL 127.0.0.1 standard/profile/3 off/site/0 standard/profile/3 off/site/0 off/site/0 standard/profile/3 $LANDED $LEFT $SETTINGS_OK")"
 expect "and names the report" "yes" \
-  "$(says "1 1 BLBLL LLLLL BLBLL LLLLL LLLLL BLBLL 127.0.0.1 standard/profile/0 off/window/0 standard/profile/3 off/site/0 off/site/0 standard/profile/3 $LANDED $SETTINGS_OK" "SitePrivacyChanged")"
+  "$(says "1 1 BLBLL LLLLL BLBLL LLLLL LLLLL BLBLL 127.0.0.1 standard/profile/0 off/window/0 standard/profile/3 off/site/0 off/site/0 standard/profile/3 $LANDED $LEFT $SETTINGS_OK" "SitePrivacyChanged")"
 
 expect "a window's tracking kept that never reached its page is a failure" "yes" \
-  "$(says "$ADS KDK KDK KKK KDK localhost $PROTECTED_TOLD CCC TTT $SETTINGS_OK" "SetProtectionForWindow")"
+  "$(says "$ADS KDK KDK KKK KDK localhost $PROTECTED_TOLD CCC TTT $LEFT $SETTINGS_OK" "SetProtectionForWindow")"
 expect "a window's tracking kept in another window is a failure" "yes" \
-  "$(says "$ADS KKK KKK KKK KDK localhost $PROTECTED_TOLD CCC TTT $SETTINGS_OK" "REACHED ANOTHER WINDOW")"
+  "$(says "$ADS KKK KKK KKK KDK localhost $PROTECTED_TOLD CCC TTT $LEFT $SETTINGS_OK" "REACHED ANOTHER WINDOW")"
 expect "a site's tracking kept that missed another window is a failure" "yes" \
-  "$(says "$ADS KKK KDK KDK KDK localhost $PROTECTED_TOLD CCC TTT $SETTINGS_OK" "SetProtectionForSite")"
+  "$(says "$ADS KKK KDK KDK KDK localhost $PROTECTED_TOLD CCC TTT $LEFT $SETTINGS_OK" "SetProtectionForSite")"
 expect "a device still hidden once the site's hiding is off is a failure" "yes" \
-  "$(says "$ADS KKK KDK KKK KDK localhost $PROTECTED_TOLD TTT TTT $SETTINGS_OK" "STILL HIDDEN")"
+  "$(says "$ADS KKK KDK KKK KDK localhost $PROTECTED_TOLD TTT TTT $LEFT $SETTINGS_OK" "STILL HIDDEN")"
 expect "a device read changed in one of three is still hidden" "fail" \
-  "$(verdict "$ADS KKK KDK KKK KDK localhost $PROTECTED_TOLD CTC TTT $SETTINGS_OK")"
+  "$(verdict "$ADS KKK KDK KKK KDK localhost $PROTECTED_TOLD CTC TTT $LEFT $SETTINGS_OK")"
 expect "a site's protections that stay once cleared are a failure" "yes" \
-  "$(says "$ADS KKK KDK KKK KDK localhost $PROTECTED_TOLD CCC CCC $SETTINGS_OK" "SetSiteProtection")"
+  "$(says "$ADS KKK KDK KKK KDK localhost $PROTECTED_TOLD CCC CCC $LEFT $SETTINGS_OK" "SetSiteProtection")"
 expect "protections that worked but were read back wrong are a failure" "yes" \
-  "$(says "$ADS KKK KDK KKK KDK localhost off/window,on/profile on/profile,on/profile off/site,on/profile on/profile,on/profile CCC TTT $SETTINGS_OK" "reports the wrong protections")"
+  "$(says "$ADS KKK KDK KKK KDK localhost off/window,on/profile on/profile,on/profile off/site,on/profile on/profile,on/profile CCC TTT $LEFT $SETTINGS_OK" "reports the wrong protections")"
+
+expect "a page's own beacon blocked as the next page's is a failure" "yes" \
+  "$(says "$ADS $LANDED BS SS standard/profile/1 off/site/0 $SETTINGS_OK" "CHECKED AS THE NEXT PAGE'S")"
+expect "a beacon let through in the next page's mode is a failure" "yes" \
+  "$(says "$ADS $LANDED SB SS standard/profile/0 off/site/0 $SETTINGS_OK" "CHECKED AS THE NEXT PAGE'S")"
+expect "a beacon blocked and counted on the next page is a failure" "yes" \
+  "$(says "$ADS $LANDED SB SB standard/profile/1 off/site/0 $SETTINGS_OK" "PAGE BEFORE")"
 
 expect "a refused change from Settings is a failure" "yes" \
-  "$(says "$ADS $LANDED refused ? ? ? ? ? ? ? ?" "REFUSED A SITE'S PRIVACY")"
+  "$(says "$ADS $LANDED $LEFT refused ? ? ? ? ? ? ? ?" "REFUSED A SITE'S PRIVACY")"
 expect "a refused protection from Settings is a failure" "yes" \
-  "$(says "$ADS $LANDED set default:localhost:strict set none refused none set none $LATER" "REFUSED A SITE'S PRIVACY")"
+  "$(says "$ADS $LANDED $LEFT set default:localhost:strict set none refused none set none $LATER" "REFUSED A SITE'S PRIVACY")"
 expect "a list without the site is a failure" "yes" \
-  "$(says "$ADS $LANDED set none set none set default:localhost:-:remove_tracking_from_links=off set none $LATER" "list of sites was wrong")"
+  "$(says "$ADS $LANDED $LEFT set none set none set default:localhost:-:remove_tracking_from_links=off set none $LATER" "list of sites was wrong")"
 expect "a list without the site's protection is a failure" "yes" \
-  "$(says "$ADS $LANDED set default:localhost:strict set none set none set none $LATER" "list of sites was wrong")"
+  "$(says "$ADS $LANDED $LEFT set default:localhost:strict set none set none set none $LATER" "list of sites was wrong")"
 expect "a change the open page never heard is a failure" "yes" \
-  "$(says "$ADS $LANDED set default:localhost:strict set none set default:localhost:-:remove_tracking_from_links=off set none ?" "did not reach the open page")"
+  "$(says "$ADS $LANDED $LEFT set default:localhost:strict set none set default:localhost:-:remove_tracking_from_links=off set none ?" "did not reach the open page")"
 expect "a protection the open page never heard is a failure" "yes" \
-  "$(says "$ADS $LANDED set default:localhost:strict set none set default:localhost:-:remove_tracking_from_links=off set none strict/site/on/profile,standard/profile/on/profile" "did not reach the open page")"
+  "$(says "$ADS $LANDED $LEFT set default:localhost:strict set none set default:localhost:-:remove_tracking_from_links=off set none strict/site/on/profile,standard/profile/on/profile" "did not reach the open page")"
 
 echo
 if [ "$FAILED" -eq 0 ]; then

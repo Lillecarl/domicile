@@ -42,6 +42,19 @@
 #   9  b clears the site's: b9 K D K, on/profile, on/profile, and its device
 #      read is b7's again
 #
+# then a leaves a page at 127.0.0.1, whose pagehide sends a beacon to
+# localhost's listed address and one to its own, for the landing page. They go
+# out once the landing page has committed, and are still the page's, as its own
+# beacon then localhost's, Served or Blocked:
+#
+#   10 a10 S B, and the landing page's own count: standard/profile, 0 blocked
+#   11 localhost off for the site: a11 S B, off/site, 0 blocked
+#
+# Each leaves the page $LEAVINGS times, and B is one or more blocked. The
+# request can arrive once the page's frame is gone, when nothing checks it
+# (#4959). A beacon checked as the next page's is never blocked. The count that
+# got past is printed.
+#
 # Every step's page is its own control: the step before or after it blocks,
 # or removes or hides, on the same site in the same run.
 set -u
@@ -75,6 +88,7 @@ ENGINE_LOG="${ENGINE_LOG:-/tmp/domicile-site-privacy-engine.log}"
 SOCKET_LOG="${SOCKET_LOG:-/tmp/domicile-site-privacy-socket.log}"
 HTTP_LOG="${HTTP_LOG:-/tmp/domicile-site-privacy-http.log}"
 FOR_SECONDS="${FOR_SECONDS:-90}"
+LEAVINGS=8
 # Without a size the headless window's viewport is empty, so the <webview>s
 # are out of it.
 WIDTH="${WIDTH:-1024}"
@@ -103,9 +117,11 @@ fresh_broker
 rm -f "$CONTROL" "$COMMAND" "$ANSWERS"
 rm -rf "$PROFILE"; mkdir -p "$PROFILE"
 
-wait_for_line() { # $1 tries, $2 pattern, $3 file
-  for _ in $(seq 1 "$1"); do
-    grep -qF -- "$2" "$3" 2>/dev/null && return 0
+wait_for_line() { # $1 tries, $2 pattern, $3... files
+  local tries="$1" pattern="$2"
+  shift 2
+  for _ in $(seq 1 "$tries"); do
+    grep -qF -- "$pattern" "$@" 2>/dev/null && return 0
     sleep 0.25
   done
   return 1
@@ -170,7 +186,7 @@ rm -f "$ENGINE_LOG"
   --disable-gpu \
   --host-resolver-rules="MAP localhost 127.0.0.1" \
   --window-size="$WIDTH,$HEIGHT" \
-  --app="domicile://shell/?configured=$CONFIGURED&page=$PAGE" \
+  --app="domicile://shell/?configured=$CONFIGURED&page=$PAGE&leavings=$LEAVINGS" \
   --domicile-shell-root="$SCRIPTS" \
   --domicile-shell-module="guard-site-privacy.js" \
   --domicile-control-socket="$CONTROL" \
@@ -225,6 +241,14 @@ else:
 PY
 }
 if grep -q "GUARD privacy done" "$ENGINE_LOG" 2>/dev/null; then
+  for STEP in 10 11; do
+    for LEAVING in $(seq 1 "$LEAVINGS"); do
+      AS="a$STEP-$LEAVING"
+      wait_for_line 40 "served as=$AS what=own-last" "$HTTP_LOG" &&
+        wait_for_line 40 "/ads/third-last?as=$AS" "$ENGINE_LOG" "$HTTP_LOG" ||
+        echo "$AS's beacons were not one served and one served or blocked" >&2
+    done
+  done
   settings set1 '{"type":"set_site_privacy","version":1,"profile":"default","site":"localhost","block_ads_and_trackers":"strict"}'
   settings list1 '{"type":"site_privacy","version":1}'
   wait_for_later 40 "mode=strict for=site links=on/profile"
@@ -245,7 +269,9 @@ fi
 # no report); then each landing page as keep fbclid utm_source (K kept, D
 # dropped, ? none), what the shell read there as links/for,device/for, and
 # b8's and b9's device reads as canvas image audio against b7's (C changed, T
-# the same, ? none); then the command socket's answers and b's reports after
+# the same, ? none); then, for a10 and a11, whether the leaving page's own
+# beacons and localhost's were all Served or any Blocked (? for neither), and
+# what the shell read of the landing page after each; then the command socket's answers and b's reports after
 # them, mode/for/links/for each, without repeats (`?` for none).
 READ="$(awk '
   /SETTINGS [a-z0-9]+=/ {
@@ -287,7 +313,19 @@ READ="$(awk '
       device[a[2] SUBSEP kv[1]] = kv[2]
     }
   }
-  match($0, /GUARD privacy step=[0-9] view=[a-z] site=[^ ]* mode=[a-z]* for=[a-z]* blocked=[0-9]+/) {
+  match($0, /GUARD served as=[a-z0-9-]+ what=[a-z]+-last/) {
+    split(substr($0, RSTART + 13, RLENGTH - 13), f, / /)
+    split(f[1], a, /=/); split(f[2], w, /=/)
+    sub(/-[0-9]+$/, "", a[2])
+    beacon[a[2] SUBSEP w[2]] = "S"
+  }
+  match($0, /ad blocking: blocked .*\/ads\/[a-z]+-last\?as=[a-z0-9-]+ /) {
+    split(substr($0, RSTART, RLENGTH - 1), f, /\/ads\//)
+    split(f[2], w, /\?as=/)
+    sub(/-[0-9]+$/, "", w[2])
+    beacon[w[2] SUBSEP w[1]] = "B"
+  }
+  match($0, /GUARD privacy step=[0-9]+ view=[a-z] site=[^ ]* mode=[a-z]* for=[a-z]* blocked=[0-9]+/) {
     split(substr($0, RSTART + 14, RLENGTH - 14), f, / /)
     for (i in f) { split(f[i], kv, /=/); got[kv[1]] = kv[2] }
     read[got["step"] got["view"]] = got["mode"] "/" got["for"] "/" got["blocked"]
@@ -326,6 +364,11 @@ READ="$(awk '
     }
     return out
   }
+  function left(as,   own, third) {
+    own = beacon[as SUBSEP "own-last"]
+    third = beacon[as SUBSEP "third-last"]
+    return (own == "" ? "?" : own) (third == "" ? "?" : third)
+  }
   function said(key) { return key in read ? read[key] : "?" }
   function had_(key) { return key in protected ? protected[key] : "?" }
   function answer(key) { return key in answered ? answered[key] : "?" }
@@ -340,26 +383,29 @@ READ="$(awk '
       (landing == "" ? "?" : landing),
       had_("6a"), had_("7b"), had_("8b"), had_("9b"),
       versus("b8"), versus("b9")
+    printf "%s %s %s %s ", left("a10"), left("a11"), said("10a"), said("11a")
     printf "%s %s %s %s %s %s %s %s %s\n",
       answer("set1"), answer("list1"), answer("set2"), answer("list2"),
       answer("set3"), answer("list3"), answer("set4"), answer("list4"),
       (later == "" ? "?" : later)
-  }' "$ANSWERS" "$ENGINE_LOG" 2>/dev/null)"
+  }' "$ANSWERS" "$HTTP_LOG" "$ENGINE_LOG" 2>/dev/null)"
 
 MEASURED="$READ"
 echo
 echo "measured: $MEASURED"
 echo "  (shell done a1 a2 b1 a3 b2 b3 site, then what the shell read at 1 2 3 4a 4b 5,"
 echo "   then a6 b7 b8 b9 landed, the landing site, what the shell read at 6 7 8 9,"
-echo "   b8's and b9's device reads against b7's, then Settings' set, list, clear"
-echo "   and list, for the mode then for link tracking, and b's reports after them)"
+echo "   b8's and b9's device reads against b7's, then a10's and a11's beacons and"
+echo "   what the shell read after each, then Settings' set, list, clear and list,"
+echo "   for the mode then for link tracking, and b's reports after them)"
+echo "left pages' beacons that got past, of $((2 * LEAVINGS)): $(grep -c "what=third-last" "$HTTP_LOG") (#4959)"
 
 # Which end to blame. `platform/core/engine/tests/test-site-privacy-guard.sh`
 # runs the reading and this block directly.
 FAILURE=""
 PASSED=""
 read -r RAN DONE A1 A2 B1 A3 B2 B3 SITE R1 R2 R3 R4A R4B R5 \
-  L6 L7 L8 L9 LANDING P6 P7 P8 P9 V8 V9 \
+  L6 L7 L8 L9 LANDING P6 P7 P8 P9 V8 V9 E10 E11 R10 R11 \
   SET1 LIST1 SET2 LIST2 SET3 LIST3 SET4 LIST4 LATER <<<"$MEASURED"
 READS="$R1 $R2 $R3 $R4A $R4B $R5"
 BLOCKED="BLBLL"
@@ -423,6 +469,14 @@ elif [ "$LANDING" != localhost ] || [ "$PROTECTED" != "$PROTECTED_TOLD" ]; then
   FAILURE="the pages got their protections as set, but the shell was told \
 otherwise (site $LANDING, and $PROTECTED for $PROTECTED_TOLD): \
 ReportSitePrivacy reports the wrong protections or their sources"
+elif [ "$E10" != SB ] || [ "$E11" != SB ]; then
+  FAILURE="WHAT A PAGE SENT AS IT WAS LEFT WAS CHECKED AS THE NEXT PAGE'S \
+($E10, then $E11 with the next page's site off, as its own beacon then the \
+other site's): PageOfFrame in domicile_ad_blocking.cc must read the page's \
+own top document, and its mode, not the window's"
+elif [ "$R10 $R11" != "standard/profile/0 off/site/0" ]; then
+  FAILURE="A PAGE'S COUNT HOLDS WHAT WAS BLOCKED OF THE PAGE BEFORE ($R10, \
+then $R11): AdBlockingLoader::Counted must count only the primary page's"
 elif [ "$SET1" != set ] || [ "$SET2" != set ] || [ "$SET3" != set ] ||
   [ "$SET4" != set ]; then
   FAILURE="THE COMMAND SOCKET REFUSED A SITE'S PRIVACY ($SET1 $SET2 $SET3 \
@@ -444,7 +498,8 @@ else
   PASSED="a page's ad blocking went off for its window only, then for its \
 site in both windows, then back to the profile's, as the shell set it, and \
 so did its link tracking and device hiding; the shell was told each, where \
-it came from and how many requests were blocked; and the Settings app's list \
+it came from and how many requests were blocked; what a page sent as it was \
+left was checked and counted as its own; and the Settings app's list \
 and changes reached the page"
 fi
 

@@ -50,6 +50,8 @@
 #   imported    window 1's preload imports a module of the app's, which reads
 #               its import.meta and imports electron's names: Node answers
 #               all three, not the page's loader
+#   exited      what window 1's preload sent from process's 'exit', as the
+#               page reloaded, reached the app
 set -u
 
 SCRIPTS="$(cd "$(dirname "$0")" && pwd)"
@@ -221,7 +223,7 @@ try:
     connection.connect(path)
 except OSError as failure:
     print("no socket: %s" % failure, flush=True)
-    print("measured: 0 0 0 0 0 0 0 0 0", flush=True)
+    print("measured: 0 0 0 0 0 0 0 0 0 0", flush=True)
     sys.exit(0)
 pending = b""
 
@@ -255,6 +257,7 @@ heard[:] = [e for e in heard if not message(1, "preload")(e)]
 send({"type": "execute_javascript", "window": 1, "call": 1,
       "code": "location.reload()", "user_gesture": False})
 reloaded = said(1, "preload", 30)
+exited = said(1, "exited", 15)
 
 print("imported 1: %s" % json.dumps(imported), flush=True)
 print("preload 1: %s" % json.dumps(preload_1), flush=True)
@@ -262,7 +265,7 @@ print("page 1: %s" % json.dumps(page_1), flush=True)
 print("preload 2: %s" % json.dumps(preload_2), flush=True)
 print("page 2: %s" % json.dumps(page_2), flush=True)
 print("page 3: %s" % json.dumps(page_3), flush=True)
-print("measured: %d %d %d %d %d %d %d %d %d" % (
+print("measured: %d %d %d %d %d %d %d %d %d %d" % (
     ready is not None and ready["type"] == "ready",
     preload_1 == {"added": "the app's", "chrome": "string", "electron": "45.2.1",
                   "env": "yes", "helper": 42, "isolated": False, "linked": True,
@@ -282,7 +285,8 @@ print("measured: %d %d %d %d %d %d %d %d %d" % (
     control is not None,
     reloaded is not None and reloaded == preload_1,
     imported == {"here": "file://%s/module.mjs" % app_dir,
-                 "names": "object object"}), flush=True)
+                 "names": "object object"},
+    exited is True), flush=True)
 PY
 
 MEASURED="$(sed -n 's/^measured: //p' "$APP_LOG")"
@@ -302,24 +306,26 @@ elif ! grep -q "starts for an Electron page with Node.js" "$ENGINE_LOG"; then
 fi
 echo
 echo "measured: $MEASURED (Node renderers: $(echo $NODE_IDS); sandboxed: $(echo $SANDBOXED_IDS); $RENDERERS)"
-echo "  (ready preloaded integrated looped isolated stripped unnoded reloaded imported)"
+echo "  (ready preloaded integrated looped isolated stripped unnoded reloaded imported exited)"
 
 # Which end to blame. `platform/core/engine/tests/test-electron-node-guard.sh`
 # runs this block directly. MEASURED is "<ready> <preloaded> <integrated>
-# <looped> <isolated> <stripped> <unnoded> <reloaded> <imported>"; RENDERERS, ok
-# when left out, says whether each Node page had a renderer of its own.
+# <looped> <isolated> <stripped> <unnoded> <reloaded> <imported> <exited>";
+# RENDERERS, ok when left out, says whether each Node page had a renderer of its
+# own.
 FAILURE=""
 PASSED=""
 if [ "${MEASURED%% *}" = "1" ] && [ "${RENDERERS:-ok}" != ok ]; then
   MEASURED="own-renderers-missing"
 fi
 case "$MEASURED" in
-"1 1 1 1 1 1 1 1 1")
+"1 1 1 1 1 1 1 1 1 1")
   PASSED="each Electron window that isn't sandboxed got a renderer started \
 for its page, its preload ran on Node with the app's environment, modules and \
 electron, Node's loop called back, the page's own world had Node only with \
 nodeIntegration and no context isolation, a sandboxed window had none, a \
-reloaded page got Node again, and a preload imported a module"
+reloaded page got Node again and its app heard process's 'exit', and a \
+preload imported a module"
   ;;
 "own-renderers-missing")
   FAILURE="A NODE PAGE SHARED A RENDERER, or ran in one not started for it: \
@@ -378,10 +384,16 @@ script, so it may run none, and enters V8 only through \
 WebV8Features::EnterV8WhereScriptIsForbidden (patch 0413) -- the engine's log \
 has the renderer's last words"
   ;;
-"1 1 1 1 1 1 1 1 0")
+"1 1 1 1 1 1 1 1 0 "*)
   FAILURE="A PRELOAD WITH NODE COULD NOT IMPORT A MODULE: StartNodeOnce must \
 have Blink's module hooks ask Node first (WebV8Features::SetModuleHost, patch \
 0413), or Blink stops the renderer on a module or a script that isn't its own"
+  ;;
+"1 1 1 1 1 1 1 1 1 0")
+  FAILURE="WHAT A PRELOAD SENT FROM PROCESS'S 'exit' NEVER REACHED THE APP: \
+kNodeInit emits it from pagehide, which runs once the next page has committed, \
+so ElectronPage::ReadyToCommitNavigation must keep the leaving document's \
+ElectronFrameHost open (ElectronPage::Document::Leave)"
   ;;
 *)
   FAILURE="there is no measurement here this guard can place ($MEASURED)"

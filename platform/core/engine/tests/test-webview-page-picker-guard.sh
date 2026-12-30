@@ -52,6 +52,9 @@ judge() { # $1 NEGATIVE, then NAME=value overrides
     SAW_CHANGED=1
     SAW_ANY_CHANGE=1
     PICK="#ff8800"
+    AFTER="$PICK"
+    PAGE="color"
+    EMAILS=0
     NEGATIVE="$1"
     shift
     for override in "$@"; do
@@ -105,6 +108,14 @@ expect "an answer the browser never logged blames Pick" "yes" \
   "$(blames "WebViewGuest::Pick" 0 SAW_SETTLED=0)"
 expect "a color that never reached the page blames the chooser" "yes" \
   "$(blames "DomicileColorChooser" 0 SAW_CHANGED=0)"
+
+echo
+echo "the email field's run: the shell picks an address"
+expect "the address after the others is the pass" "pass" "$(verdict 0 EMAILS=1)"
+expect "a field that lost its other address blames WithPicked" "yes" \
+  "$(blames "WithPicked" 0 EMAILS=1 SAW_CHANGED=0)"
+expect "a field that never changed blames the answer" "yes" \
+  "$(blames "DataListPicker::Answered" 0 EMAILS=1 SAW_CHANGED=0 SAW_ANY_CHANGE=0)"
 
 echo
 echo "the control run: the shell cancels"

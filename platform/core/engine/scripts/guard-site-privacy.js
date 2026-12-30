@@ -3,9 +3,12 @@
 // ad blocking off for a's window, then for the site, then back on, loading
 // each page again after each change as a shield would. Then it does the same
 // with the protections beside it, on the server's landing page at localhost,
-// which a link with tracking in it leads to.
+// which a link with tracking in it leads to. Last, it takes a from the server's
+// leaving page, which sends beacons as it is left, to that landing page, with
+// the landing's site as the profile has it and then off.
 //
 // - `?page=` is the page's address, without its query.
+// - `?leavings=` is how many times a leaves it in each of those two.
 // - `?configured=` is the name the guard's config gives the default profile,
 //   which the engine's own defaults don't.
 //
@@ -27,7 +30,8 @@
 // command socket, as the Settings app does. L and D are `on` or `off`, each
 // with where it came from. The pages log which of their scripts ran, and the
 // landing page what reached it and what it read of the device, themselves,
-// as `as=VN`: a1 is view a's page at step 1.
+// as `as=VN`: a1 is view a's page at step 1, and a10-2 the second one it left
+// at step 10.
 //
 // Everything is inside `HostShell`, which Domicile's document calls once the
 // module loads.
@@ -41,6 +45,10 @@ export const HostShell = (_root, host) => {
   const page = parameters.get("page");
   if (page === null) {
     throw new Error("guard-site-privacy: ?page= is required");
+  }
+  const leavings = Number(parameters.get("leavings"));
+  if (!(leavings > 0)) {
+    throw new Error("guard-site-privacy: ?leavings= is required");
   }
   const configuredName = parameters.get("configured");
   if (configuredName === null) {
@@ -60,19 +68,26 @@ export const HostShell = (_root, host) => {
   };
   const views = { a: view(), b: view() };
 
-  // Resolves once `name` has loaded its page `as`, and the count, reported at
-  // most every quarter second, has had a second to settle.
-  const load = (name, as) =>
+  // Resolves once a count, reported at most every quarter second, has had a
+  // second to settle.
+  const settled = () =>
+    new Promise((resolve) => {
+      setTimeout(resolve, 1000);
+    });
+
+  // Resolves once `name` has loaded its page `as`, or the one at `address`, and
+  // its count has settled.
+  const load = (name, as, address = page) =>
     new Promise((resolve) => {
       const shown = views[name];
       const loaded = () => {
         if (!shown.loading && shown.url.includes(`as=${as}`)) {
           shown.removeEventListener("domicile-loading-change", loaded);
-          setTimeout(resolve, 1000);
+          resolve(settled());
         }
       };
       shown.addEventListener("domicile-loading-change", loaded);
-      shown.setAttribute("src", `${page}?as=${as}`);
+      shown.setAttribute("src", `${address}?as=${as}`);
     });
 
   // The landing page at localhost, as a link with tracking in it leads to;
@@ -80,6 +95,8 @@ export const HostShell = (_root, host) => {
   const landing = new URL(page);
   landing.hostname = "localhost";
   landing.pathname = "/landing";
+
+  const leaving = new URL("/leaving", page).href;
 
   // Resolves once `name` has landed `as`, and the page has logged what
   // reached it and what it read, which it says by going to its own `#read`.
@@ -98,6 +115,15 @@ export const HostShell = (_root, host) => {
         `${landing.href}?as=${as}&keep=1&fbclid=f&utm_source=u`,
       );
     });
+
+  // Takes a from the page that sends beacons to the landing page, `leavings`
+  // times.
+  const leave = async (as) => {
+    for (let n = 1; n <= leavings; n += 1) {
+      await load("a", `${as}-${n}`, leaving);
+      await land("a", `${as}-${n}`);
+    }
+  };
 
   const protection = (shown, name) =>
     `${shown.privacyProtections()[name]}/` +
@@ -233,6 +259,21 @@ export const HostShell = (_root, host) => {
     await shows("b", "on/profile", "on/profile");
     await land("b", "b9");
     reportProtections(9, "b");
+
+    // 10. a leaves a page that sends beacons for the landing page: they are the
+    // page's, and what is blocked of them is no part of the landing's count.
+    await leave("a10");
+    await settled();
+    report(10, "a");
+
+    // 11. The same with the landing page's site off.
+    views.b.setBlockAdsAndTrackers("off", "site");
+    await mode("b", "off", "site");
+    await leave("a11");
+    await settled();
+    report(11, "a");
+    views.b.setBlockAdsAndTrackers(null, "site");
+    await mode("b", "standard", "profile");
 
     views.b.addEventListener("domicile-site-privacy-change", () => {
       say(

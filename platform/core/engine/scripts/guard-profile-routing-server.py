@@ -9,6 +9,13 @@ log:
   GUARD page-loaded at=HOST          the page ran at HOST
   GUARD state=visible|hidden at=HOST its visibility, then each change
 
+For `/page?as=NAME` each line ends in ` as=NAME load=N`, N counting that
+address's pages from 1, so the guard tells a page loaded again from the one
+before. Two more paths show no page:
+
+  /file     a download
+  /nothing  a 204
+
 Served over HTTP for guard-webview-guest-page.py's reason: `crux` reaches no
 arbitrary host, and a bundled fixture cannot change under the guard. The guard
 reaches it as 127.0.0.1, which no site names, and as localhost, which the
@@ -19,9 +26,12 @@ so a navigation there is still on its way when the next one starts.
 import argparse
 import sys
 import time
+from collections import Counter
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlsplit
 
-# Not "/", so a stray request gets a 404 instead of the page under test.
+# The page's path. Not "/", so a stray request gets a 404 instead of the page
+# under test.
 PATH = "/page"
 SLOW = "/slow"
 
@@ -33,7 +43,9 @@ PAGE = """<!doctype html>
   </head>
   <body>
     <script>
-      const at = location.hostname;
+      const as = new URLSearchParams(location.search).get("as");
+      const at =
+        location.hostname + (as === null ? "" : ` as=${as} load=LOAD`);
       const report = () => {
         console.log(`GUARD state=${document.visibilityState} at=${at}`);
       };
@@ -46,22 +58,37 @@ PAGE = """<!doctype html>
 """
 
 
+# How many times each address's page was served.
+LOADS = Counter()
+
+
 class SaysWhereItIs(BaseHTTPRequestHandler):
-    """Answers PATH with the page, SLOW with nothing in time, and everything
-    else with a 404."""
+    """Answers PATH with the page, SLOW with nothing in time, /file with a
+    download, /nothing with a 204, and everything else with a 404."""
 
     def do_GET(self):  # noqa: N802 - the name is BaseHTTPRequestHandler's
-        if self.path == SLOW:
+        path = urlsplit(self.path).path
+        if path == SLOW:
             time.sleep(60)
             self.close_connection = True
             return
-        if self.path != PATH:
+        if path == "/nothing":
+            self.send_response(204)
+            self.end_headers()
+            return
+        if path not in (PATH, "/file"):
             self.send_error(404, "this server has " + PATH + " and " + SLOW)
             return
 
-        body = PAGE.encode("utf-8")
         self.send_response(200)
-        self.send_header("Content-Type", "text/html; charset=utf-8")
+        if path == PATH:
+            LOADS[self.path] += 1
+            body = PAGE.replace("LOAD", str(LOADS[self.path])).encode("utf-8")
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+        else:
+            body = b"a file\n"
+            self.send_header("Content-Type", "application/octet-stream")
+            self.send_header("Content-Disposition", 'attachment; filename="file.bin"')
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)

@@ -8,6 +8,10 @@
 //   GUARD found username=… password=… url=…
 //                                   what loginForm() answered for the page
 //   GUARD filled=…                  what fillLogin() answered
+//   GUARD components found=… filled=…
+//                                   whether loginForm() found the username and
+//                                   password of a form of web components, and
+//                                   what fillLogin() answered on it
 //   GUARD moved found=… filled=…    whether another site's page has a form, and
 //                                   what fillLogin() answered on it with the
 //                                   login for the page before
@@ -24,6 +28,10 @@
 //   GUARD removed loginForm=… fillLogin=… askForLogin=… elementAt=…
 //                                   how each call a removed page was still
 //                                   answering ended
+//   GUARD ended stopped=… crashed=… what an ask answered once its form's load
+//                                   was stopped, and once its form's page
+//                                   crashed: `null`, or `nothing` 5 seconds
+//                                   after the stop, or the crash was told
 //   GUARD asked username=… password=…
 //                                   the login the extension filled
 //   GUARD unanswered                nothing filled the form in 10 seconds
@@ -31,6 +39,8 @@
 //   GUARD threw …                   a call failed
 
 const ADDRESS = "https://mail.example/";
+// One the extension doesn't fill, so only the ask's end answers it.
+const UNFILLED = "https://bank.example/";
 
 export const HostShell = () => {
   const say = (what) => {
@@ -42,14 +52,16 @@ export const HostShell = () => {
   const elsewhere = query.get("elsewhere");
   const framed = query.get("framed");
   const shadow = query.get("shadow");
+  const components = query.get("components");
   if (
     src === null ||
     elsewhere === null ||
     framed === null ||
-    shadow === null
+    shadow === null ||
+    components === null
   ) {
     throw new Error(
-      "guard-webview-login: ?src=, &elsewhere=, &framed= and &shadow= are required",
+      "guard-webview-login: ?src=, &elsewhere=, &framed=, &shadow= and &components= are required",
     );
   } else {
     const viewOf = (url) => {
@@ -65,23 +77,28 @@ export const HostShell = () => {
     const page = viewOf(src);
     const form = viewOf("about:blank");
     const gone = viewOf("about:blank");
+    const stopped = viewOf("about:blank");
+    const crashed = viewOf("about:blank");
 
     const wait = (milliseconds) =>
       new Promise((resolve) => {
         setTimeout(resolve, milliseconds);
       });
-    const loaded = async (url, tries) => {
-      if (page.url === url && !page.loading && !form.loading && !gone.loading) {
+    const loaded = async (url, tries, view = page) => {
+      if (view.url === url && !view.loading && !form.loading && !gone.loading) {
         return true;
       } else if (tries === 0) {
         return false;
       } else {
         await wait(250);
-        return loaded(url, tries - 1);
+        return loaded(url, tries - 1, view);
       }
     };
+    const take = (view, url) => {
+      view.setAttribute("src", url);
+    };
     const show = async (url) => {
-      page.setAttribute("src", url);
+      take(page, url);
       if (!(await loaded(url, 240))) {
         throw new Error(`${url} never loaded`);
       }
@@ -108,6 +125,12 @@ export const HostShell = () => {
       );
       say(
         `filled=${await page.fillLogin({ password: "pä$$ <1>", username: "alex" })}`,
+      );
+
+      await show(components);
+      const built = await page.loginForm();
+      say(
+        `components found=${built?.username === true && built.password} filled=${await page.fillLogin({ password: "inner pass", username: "inner alex" })}.`,
       );
 
       // Neither page may get it, though each has a form it fits.
@@ -158,6 +181,29 @@ export const HostShell = () => {
         }),
       );
       say(`removed ${ends.join(" ")}.`);
+
+      const ended = (answer) =>
+        Promise.race([
+          answer.then((login) => (login === null ? "null" : "a login")),
+          wait(5000).then(() => "nothing"),
+        ]);
+      const stopping = ask({ password: "Password", url: UNFILLED }, stopped);
+      stopped.stop();
+      const crashing = ask({ password: "Password", url: UNFILLED }, crashed);
+      if (!(await loaded(UNFILLED, 40, crashed))) {
+        throw new Error("the login form to crash never loaded");
+      }
+      // The engine hears of a crash once the renderer has written its stack and
+      // its core, over 5 seconds on crux.
+      const told = new Promise((resolve) => {
+        crashed.addEventListener("domicile-render-process-change", resolve, {
+          once: true,
+        });
+      });
+      take(crashed, "chrome://crash");
+      const stoppedWith = await ended(stopping);
+      await Promise.race([told, wait(30_000)]);
+      say(`ended stopped=${stoppedWith} crashed=${await ended(crashing)}.`);
 
       const replaced = ask({ password: "Password" });
       const asked = ask({ password: "Password", username: "Email" });

@@ -75,7 +75,13 @@ the processor count, a hash of a canvas's toDataURL, again, of its
 getImageData, and the sum of an OfflineAudioContext's rendering. Then it goes
 to its own `#read`, so a shell sees from the address that it has logged both.
 
-This server logs each script it is asked for, to its stdout:
+`/leaving?as=ID`, which only guard-site-privacy.sh opens, sends two beacons from
+`pagehide`, which runs once the page it is left for has committed:
+
+  third-last  localhost/ads/third-last    another site's, which the list names
+  own-last    127.0.0.1/ads/own-last      the page's own, which the list names
+
+This server logs each script and beacon it is asked for, to its stdout:
 
   GUARD served as=ID what=WHAT
 
@@ -282,6 +288,24 @@ LANDING = """<!doctype html>
 </html>
 """
 
+LEAVING = """<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>a page that sends beacons as it is left</title>
+  </head>
+  <body>
+    <script>
+      const { port, search } = location;
+      addEventListener("pagehide", () => {
+        navigator.sendBeacon(`http://localhost:${port}/ads/third-last${search}`);
+        navigator.sendBeacon(`http://127.0.0.1:${port}/ads/own-last${search}`);
+      });
+    </script>
+  </body>
+</html>
+"""
+
 SCRIPTS = {
     "/ads/third.js": "third",
     "/ads/first.js": "first",
@@ -292,6 +316,8 @@ SCRIPTS = {
     "/stub/s.js": "stub",
     "/ads/hop.js": "hop",
 }
+
+BEACONS = {"/ads/third-last": "third-last", "/ads/own-last": "own-last"}
 
 # A 1×1 transparent GIF.
 PIXEL = bytes.fromhex(
@@ -304,18 +330,31 @@ ID = re.compile(r"^[a-z0-9-]+$")
 
 
 class TwoSites(BaseHTTPRequestHandler):
-    """Answers /page and the scripts, and everything else with a 404."""
+    """Answers the pages, the scripts and the beacons, and everything else with
+    a 404."""
+
+    def do_POST(self):  # noqa: N802 - the name is BaseHTTPRequestHandler's
+        url = urlsplit(self.path)
+        as_ = parse_qs(url.query).get("as", [""])[0]
+        if url.path not in BEACONS or not ID.match(as_):
+            self.send_error(404, "this server takes only its beacons")
+            return
+        print("GUARD served as=%s what=%s" % (as_, BEACONS[url.path]), flush=True)
+        self.send_response(204)
+        self.end_headers()
 
     def do_GET(self):  # noqa: N802 - the name is BaseHTTPRequestHandler's
         url = urlsplit(self.path)
         as_ = parse_qs(url.query).get("as", [""])[0]
-        pages = {"/page": PAGE, "/landing": LANDING}
+        pages = {"/page": PAGE, "/landing": LANDING, "/leaving": LEAVING}
         others = ("/echo", "/pixel.gif", "/bounce")
         if (
             url.path not in pages and url.path not in SCRIPTS and url.path not in others
         ) or not ID.match(as_):
             self.send_error(
-                404, "this server has /page?as=ID, its scripts and /landing?as=ID"
+                404,
+                "this server has /page?as=ID, its scripts, /landing?as=ID and "
+                "/leaving?as=ID",
             )
             return
 

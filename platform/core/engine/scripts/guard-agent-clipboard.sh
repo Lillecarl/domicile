@@ -5,9 +5,9 @@
 #     ./platform/core/engine/scripts/guard-agent-clipboard.sh /build/chromium/src
 #
 # The shell (guard-agent-input-keeps-focus.js) has the user's text field
-# focused in a strip, over a browser window whose page is one text field
-# (guard-agent-input-keeps-focus-page.py). The user copies in their field. An
-# agent, through `devtools <window>` for seat agent-1 as `domicile mcp` sends
+# focused in a strip, over a browser window whose page is one text field over a
+# picture in a link (guard-agent-input-keeps-focus-page.py's /linked). The user
+# copies in their field. An agent, through `devtools <window>` for seat agent-1 as `domicile mcp` sends
 # it, types in the page, copies, types over it and pastes. Then the user
 # pastes. It asserts:
 #
@@ -15,10 +15,17 @@
 #   user's      the user's paste in the shell gets the user's copy, never the
 #               agent's
 #
+# Then the agent right-clicks the picture twice, and the shell runs the menu's
+# "Copy link address" and "Copy media address". After each, the agent pastes in
+# the page and the user pastes in the shell. It asserts for each:
+#
+#   agent's     the agent's paste gets the address
+#   user's      the user's paste still gets the user's copy
+#
 # Control: NEGATIVE=1 sends the agent's methods for no seat, as a person's
 # `domicile agent-pipe` does. Those copies are the desktop's, so the user's
-# paste must get the agent's text, and a clean paste in the positive run is the
-# agent's clipboard's doing.
+# paste must get the agent's text and then each address, and a clean paste in
+# the positive run is the agent's clipboard's doing.
 #
 # Headless, with no compositor: the engine's own process clipboard stands in
 # for the desktop's. See docs/architecture/AGENT-SEATS.md#clipboard.
@@ -63,6 +70,9 @@ STRIP_HEIGHT="${STRIP_HEIGHT:-64}"
 # Where the agent presses, in the browser window's page.
 PAGE_X=40
 PAGE_Y=40
+# Where it right-clicks: the picture in the bottom half of the page.
+PICTURE_X=$((WIDTH / 2))
+PICTURE_Y=$(((HEIGHT - STRIP_HEIGHT) * 3 / 4))
 
 STARTED=()
 cleanup() {
@@ -141,13 +151,15 @@ PORT="$(served_port "$HTTP_LOG")" || {
   annotate_from "guard-agent-clipboard: its page server never said which port it took" "$HTTP_LOG"
   exit 1
 }
-PAGE="http://127.0.0.1:$PORT/page"
+PAGE="http://127.0.0.1:$PORT/linked"
+LINK="http://127.0.0.1:$PORT/opened"
+PICTURE="http://127.0.0.1:$PORT/picture.svg"
 
 # 2. The engine, with the user's field focused.
 "$CHROMIUM/$OUT/chrome" \
   --ozone-platform=headless \
   --disable-gpu \
-  --app="domicile://shell/?strip=$STRIP_HEIGHT" \
+  --app="domicile://shell/?strip=$STRIP_HEIGHT&menu=copy-link-address,copy-media-address" \
   --domicile-shell-root="$SCRIPTS" \
   --domicile-shell-module="guard-agent-input-keeps-focus.js" \
   --domicile-command-socket="$COMMAND" \
@@ -226,17 +238,55 @@ sleep 2
 
 USER_HAS="$(last_value user)"
 PAGE_HAS="$(last_value guest)"
+
+# 7. The agent copies each address from the page's context menu and pastes it,
+# then the user pastes.
+copy_address() { # $1 the menu's action, $2 the address it copies
+  for kind in mousePressed mouseReleased; do
+    agent_devtools "$WINDOW" Input.dispatchMouseEvent \
+      "{\"type\":\"$kind\",\"x\":$PICTURE_X,\"y\":$PICTURE_Y,\"button\":\"right\",\"buttons\":2,\"clickCount\":1}" >/dev/null
+  done
+  wait_for_line 40 "GUARD menu-ran action=$1 link=$LINK src=$PICTURE" "$ENGINE_LOG"
+  # The right click takes the focus off the field.
+  for kind in mousePressed mouseReleased; do
+    agent_devtools "$WINDOW" Input.dispatchMouseEvent \
+      "{\"type\":\"$kind\",\"x\":$PAGE_X,\"y\":$PAGE_Y,\"button\":\"left\",\"buttons\":1,\"clickCount\":1}" >/dev/null
+  done
+  key agent_devtools "$WINDOW" a KeyA 65 selectAll
+  key agent_devtools "$WINDOW" v KeyV 86 paste
+  wait_for_value guest "$2"
+
+  # Typed over first, so a paste of the user's own copy shows.
+  key devtools shell a KeyA 65 selectAll
+  devtools shell Input.insertText '{"text":"before the paste"}' >/dev/null
+  wait_for_value user "before the paste"
+  key devtools shell a KeyA 65 selectAll
+  key devtools shell v KeyV 86 paste
+  for _ in $(seq 1 40); do
+    [ "$(last_value user)" != "before the paste" ] && break
+    sleep 0.25
+  done
+}
+copy_address copy-link-address "$LINK"
+AGENTS_LINK="$(last_value guest)" USERS_AFTER_LINK="$(last_value user)"
+copy_address copy-media-address "$PICTURE"
+AGENTS_MEDIA="$(last_value guest)" USERS_AFTER_MEDIA="$(last_value user)"
+
 saw() { # $1 pattern
   grep -qF "$1" "$ENGINE_LOG" && echo 1 || echo 0
 }
 SAW_SHELL=$(saw "GUARD shell-loaded")
 SAW_PAGE=$(saw "GUARD guest-loaded")
 SAW_TYPED=$(saw "GUARD guest-input value=typed over")
+SAW_LINK_MENU=$(saw "GUARD menu-ran action=copy-link-address link=$LINK src=$PICTURE")
+SAW_MEDIA_MENU=$(saw "GUARD menu-ran action=copy-media-address link=$LINK src=$PICTURE")
 SAW_LEAK=$(saw "GUARD user-input value=$AGENTS")
 
 echo "opened: $OPENED, window $WINDOW"
 echo "user's field: $USER_HAS; page's field: $PAGE_HAS"
 echo "shell=$SAW_SHELL page=$SAW_PAGE typed=$SAW_TYPED leaked=$SAW_LEAK"
+echo "link address: menu=$SAW_LINK_MENU; the agent pasted $AGENTS_LINK; the user pasted $USERS_AFTER_LINK"
+echo "media address: menu=$SAW_MEDIA_MENU; the agent pasted $AGENTS_MEDIA; the user pasted $USERS_AFTER_MEDIA"
 
 FAILURE=""
 PASSED=""
@@ -248,9 +298,14 @@ elif [ "$SAW_TYPED" != "1" ]; then
   FAILURE="the agent's text never reached the page's field, so nothing was copied"
 elif [ "$PAGE_HAS" != "$AGENTS" ]; then
   FAILURE="the agent's paste did not get its own copy: the page's field has \"$PAGE_HAS\""
+elif [ "$SAW_LINK_MENU" != "1" ] || [ "$SAW_MEDIA_MENU" != "1" ]; then
+  FAILURE="a right click on the picture gave the shell no context menu with its link and address (link $SAW_LINK_MENU, media $SAW_MEDIA_MENU), so no address was copied"
 elif [ "$NEGATIVE" = "1" ]; then
-  if [ "$USER_HAS" = "$AGENTS" ]; then
-    PASSED="the control is sharp: copies for no agent seat are the desktop's, and the user pastes them"
+  if [ "$USER_HAS" = "$AGENTS" ] && [ "$USERS_AFTER_LINK" = "$LINK" ] &&
+    [ "$USERS_AFTER_MEDIA" = "$PICTURE" ]; then
+    PASSED="the control is sharp: copies for no agent seat, a context menu's addresses among them, are the desktop's, and the user pastes them"
+  elif [ "$USER_HAS" = "$AGENTS" ]; then
+    FAILURE="the control's addresses, copied from the context menu for no seat, did not reach the user's paste (\"$USERS_AFTER_LINK\", \"$USERS_AFTER_MEDIA\"), so the user's own \"Copy link address\" is lost: WebViewGuest::CopyAddress"
   else
     FAILURE="the control's copy, for no seat, did not reach the user's paste (their field has \"$USER_HAS\"), so a clean paste in the positive run proves nothing"
   fi
@@ -258,8 +313,12 @@ elif [ "$SAW_LEAK" = "1" ]; then
   FAILURE="THE AGENT'S COPY REPLACED THE USER'S CLIPBOARD: the user pasted \"$AGENTS\". See ClipboardHostImpl's Context::GetClipboard and AgentClipboards"
 elif [ "$USER_HAS" != "$USERS" ]; then
   FAILURE="the user's paste did not get their own copy: their field has \"$USER_HAS\""
+elif [ "$USERS_AFTER_LINK" != "$USERS" ] || [ "$USERS_AFTER_MEDIA" != "$USERS" ]; then
+  FAILURE="AN ADDRESS THE AGENT COPIED FROM THE CONTEXT MENU REPLACED THE USER'S CLIPBOARD: the user pasted \"$USERS_AFTER_LINK\" after the link's and \"$USERS_AFTER_MEDIA\" after the picture's. WebViewGuest::CopyAddress must copy with DomicileCopyTextFrom"
+elif [ "$AGENTS_LINK" != "$LINK" ] || [ "$AGENTS_MEDIA" != "$PICTURE" ]; then
+  FAILURE="the agent's paste did not get the address it copied from the context menu: the page's field had \"$AGENTS_LINK\" for the link's and \"$AGENTS_MEDIA\" for the picture's"
 else
-  PASSED="the agent copied and pasted its own text in the page, and the user's paste got the user's copy"
+  PASSED="the agent copied and pasted its own text and a context menu's addresses in the page, and the user's paste got the user's copy each time"
 fi
 
 if [ -n "$PASSED" ]; then

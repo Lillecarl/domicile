@@ -1,8 +1,11 @@
 // The shell guard-asks-promise.sh drives. It asks for `old` files and at once
-// for `new` ones, then reports how each promise settled:
+// for `new` ones, then for `crash` ones, which the compositor dies on, and
+// reports how each promise settled:
 //
 //   GUARD listening                   the channel is bound
 //   GUARD asks old=<…> new=<…>
+//   GUARD replaced                    `compositorreplaced` fired
+//   GUARD across-restart crash=<…>
 
 const settled = (promise, read) =>
   promise.then(read, (error) => error?.name ?? String(error));
@@ -18,6 +21,9 @@ export const HostShell = (_root, desktop) => {
   // Reading binds the channel, which is what has the compositor speak.
   void host.windows;
   console.log("GUARD listening");
+  host.addEventListener("compositorreplaced", () => {
+    console.log("GUARD replaced");
+  });
 
   // Asked once the compositor has welcomed the channel.
   setTimeout(async () => {
@@ -28,5 +34,9 @@ export const HostShell = (_root, desktop) => {
       settled(fresh, (found) => found.files.join(",")),
     ]);
     console.log(`GUARD asks old=${oldSays} new=${newSays}`);
+    const crash = await settled(host.searchFiles("crash"), (found) =>
+      found.files.join(","),
+    );
+    console.log(`GUARD across-restart crash=${crash}`);
   }, 1000);
 };

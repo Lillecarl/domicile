@@ -74,10 +74,15 @@ describe("the single-instance lock", () => {
 
   it("is taken from a holder that ended, before its parent asks how", async () => {
     const dir = mkdtempSync(join(tmpdir(), "single-instance-"));
-    // The shell's child ends; the `sleep` the shell becomes never asks.
-    const parent = Bun.spawn(["sh", "-c", "true & echo $!; exec sleep 60"], {
-      stdout: "pipe",
-    });
+    // The shell's child ends once the shell is `sleep`, which never asks. A
+    // shell asks about a child that ends sooner.
+    const child = "until grep -q sleep /proc/$$/comm; do :; done";
+    const parent = Bun.spawn(
+      ["sh", "-c", `${child} & echo $!; exec sleep 60`],
+      {
+        stdout: "pipe",
+      },
+    );
     const { value } = await parent.stdout.getReader().read();
     const pid = new TextDecoder().decode(value).trim();
     const stat = () => readFileSync(`/proc/${pid}/stat`, "utf8");

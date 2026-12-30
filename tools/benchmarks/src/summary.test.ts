@@ -2253,7 +2253,7 @@ describe("audit gates", () => {
       rootOnly: { system: 1, usage: 7, user: 6 },
       rootOnlyRunSeconds: 0.5,
       rootProcs: 0,
-      runSeconds: 2.5,
+      runSeconds: 140,
       seconds: 10,
       top: { "system.slice": 2 },
     };
@@ -2265,8 +2265,124 @@ describe("audit gates", () => {
       ]),
     ).join("\n");
     expect(reasons).toContain(
-      "; by the scheduler's clock: busy 5.0 s against 18.0 s by the tick, root's own 1.0 s)",
+      "; by the scheduler's clock: busy 280.0 s against 18.0 s by the tick, root's own 1.0 s)",
     );
+  });
+
+  describe("the rest of crux by the scheduler's clock", () => {
+    const kernel = {
+      ksmFullScans: 0,
+      modesSeconds: { iowait: 1, irq: 2, softirq: 1, system: 60 },
+      softirqs: {},
+      threadsCpuSeconds: 200,
+      vmstat: {},
+    };
+    // 30 intervals of 10 s: `run` s of run time and `wait` s of the VM's
+    // wait for a CPU over the window.
+    const intervals = (run: number, wait = 3, count = 30) =>
+      Array.from({ length: count }, () => ({
+        busyTickSeconds: 9,
+        cameAndWent: [],
+        cpusChanged: false,
+        guestSeconds: 0,
+        ownWaitSeconds: wait / count,
+        rootOnly: { system: 1, usage: 6, user: 5 },
+        rootOnlyRunSeconds: 0.6,
+        rootProcs: 0,
+        runSeconds: run / count,
+        seconds: 300 / count,
+        top: { "system.slice": 3 },
+        waitSeconds: 1,
+      }));
+    // Ticks 17% of a core; run time 70 s, so exact 21%.
+    const at = (
+      ticks: number,
+      list: Record<string, unknown>[] = intervals(70),
+    ) => stretch(ticks, 300, { cruxIntervals: list, kernel });
+    const reasons = (loads: ReturnType<typeof stretch>[]) =>
+      unpublishable(night(loads)).join("\n");
+
+    test("passes a burst only the ticks see, the VM's wait as usual", () => {
+      // Ticks say 270 s busy, as on the 12-30 runs; run time doesn't move.
+      expect(reasons([at(51), at(51), at(270)])).not.toContain(
+        "the rest of crux",
+      );
+    });
+
+    test("refuses a burst only the ticks see where the VM waited longer", () => {
+      const text = reasons([at(51), at(51), at(270, intervals(70, 30))]);
+      expect(text).toContain("this runner's tasks waited 30.00 s for a CPU");
+      expect(text).toContain("against 3.00 s usual for domicile rest");
+    });
+
+    test("holds each desktop's wait to its own usual", () => {
+      const on = (
+        desktop: string,
+        load: ReturnType<typeof stretch>,
+        n: number,
+      ) => ({
+        ...run(desktop, "rest", 4096),
+        otherLoad: { steps: {}, window: load },
+        run: n,
+      });
+      const text = unpublishable(
+        summarize([
+          // GNOME's threads wait 30 s a window by themselves; Domicile's 1.
+          on("gnome", at(51, intervals(70, 30)), 1),
+          on("gnome", at(270, intervals(70, 30)), 2),
+          on("domicile", at(51, intervals(70, 1)), 1),
+          on("domicile", at(51, intervals(70, 1)), 2),
+          on("domicile", at(270, intervals(70, 15)), 3),
+        ]),
+      ).join("\n");
+      expect(text).toContain(
+        "domicile rest: run 3, the window: crux's ticks read",
+      );
+      expect(text).not.toContain("gnome rest: run 2");
+    });
+
+    test("refuses a tick burst mostly outside user mode", () => {
+      const kernelBurst = intervals(70).map((i) => ({
+        ...i,
+        rootOnly: { system: 6, usage: 6, user: 0 },
+      }));
+      expect(reasons([at(51), at(51), at(270, kernelBurst)])).toContain(
+        "of it in user mode outside every service: kernel work run time may show late",
+      );
+    });
+
+    test("caps the night's usual by exact run time at 40%", () => {
+      const busy = () => at(270, intervals(330));
+      expect(reasons([busy(), busy(), busy()])).toContain(
+        "against a ceiling of 40.0% of a core",
+      );
+    });
+
+    test("refuses real work, which shows in the run time too", () => {
+      expect(reasons([at(51), at(51), at(270, intervals(330))])).toContain(
+        "of CPU by the scheduler's clock in 300.0 s",
+      );
+    });
+
+    test("holds the whole night by the tick unless every window can be read exactly", () => {
+      const tick = "used 270.00 s of CPU in 300.0 s";
+      const unread = intervals(70).map((i, index) =>
+        index === 0 ? { ...i, runSeconds: undefined } : i,
+      );
+      expect(reasons([at(51, unread), at(51), at(270)])).toContain(tick);
+      // An interval missing: run time short of the window.
+      expect(
+        reasons([at(51), at(51), at(270, intervals(70, 3, 29).slice(1))]),
+      ).toContain(tick);
+      const offline = intervals(70).map((i, index) =>
+        index === 0 ? { ...i, cpusChanged: true } : i,
+      );
+      expect(reasons([at(51), at(51), at(270, offline)])).toContain(tick);
+      const late = intervals(70).map((i, index) =>
+        index === 0 ? { ...i, rootOnlyRunSeconds: -3 } : i,
+      );
+      expect(reasons([at(51), at(51), at(270, late)])).toContain(tick);
+    });
   });
 
   test("lists pages loaded again for another version", () => {
@@ -2328,7 +2444,7 @@ describe("audit gates", () => {
     const table = markdown(night([stretch(51)]));
     expect(table).not.toContain("the same for every desktop by design");
     expect(table).toContain(
-      "Its CPU is held to 10% of a core plus 1 s past its median",
+      "Its CPU (by /proc/stat's ticks) is held to 10% of a core plus 1 s past its median",
     );
   });
 

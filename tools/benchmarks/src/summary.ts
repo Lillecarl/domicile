@@ -101,7 +101,13 @@ const loadSchema = z.object({
         /** By the scheduler's exact clock, when crux has it. */
         busyTickSeconds: z.number().optional(),
         cameAndWent: z.array(z.string()),
+        /** A CPU went offline or came back over the interval. */
+        cpusChanged: z.boolean().optional(),
         guestSeconds: z.number().nullable(),
+        /** Time at least one of this runner's tasks (its VM's, the test
+         * driver's, the harness's) waited for a CPU: its cgroup's CPU
+         * pressure, "some". */
+        ownWaitSeconds: z.number().optional(),
         rootOnly: z.object({
           system: z.number(),
           usage: z.number(),
@@ -112,6 +118,9 @@ const loadSchema = z.object({
         runSeconds: z.number().optional(),
         seconds: z.number(),
         top: z.record(z.string(), z.number()),
+        /** Every task's time waiting for a CPU on crux, summed over tasks
+         * (/proc/schedstat): recorded, not held. */
+        waitSeconds: z.number().optional(),
       }),
     )
     .optional(),
@@ -727,6 +736,8 @@ export type Row = {
   /** The rest of crux's CPU over the window (all but this runner's), as %
    * of one core, median; none off crux. */
   restOfHost?: number;
+  /** Whether the night held the rest of crux by exact run time. */
+  restOfHostExact?: boolean;
   /** The same, each run's, lowest to highest. */
   restOfHostRange?: [number, number];
   /** The rest of the card over the window, % busy, median; null when a
@@ -1104,8 +1115,18 @@ export const summarize = (runs: readonly Run[]): Row[] => {
  * bursts (an upload's thumbnails, a backup's `zfs send`), which some
  * desktops would get and others not. */
 const alwaysOnBaseline = (runs: readonly Run[]): Baseline => {
-  const over = (pick: (load: Load) => number | undefined) => {
-    const rates = runs.flatMap((run) => {
+  const windows = runs.flatMap((run) =>
+    run.otherLoad?.window === undefined ? [] : [run.otherLoad.window],
+  );
+  // One measure for the whole night: a median over both would mix them.
+  const exact =
+    windows.length > 0 &&
+    windows.every((load) => exactBusySeconds(load) !== undefined);
+  const over = (
+    pick: (load: Load) => number | undefined,
+    among: readonly Run[] = runs,
+  ) => {
+    const rates = among.flatMap((run) => {
       const window = run.otherLoad?.window;
       const rate = window === undefined ? undefined : pick(window);
       return rate === undefined || !Number.isFinite(rate) ? [] : [rate];
@@ -1122,14 +1143,39 @@ const alwaysOnBaseline = (runs: readonly Run[]): Baseline => {
     );
     return rates.length === 0 ? undefined : median(rates);
   };
+  const restTicks = over((load) =>
+    load.seconds > 0 ? restCpu(load, false) / load.seconds : undefined,
+  );
+  // The VM's usual wait for a CPU, over windows within the tick gate only:
+  // each desktop and workload's, as a desktop's own threads wait behind
+  // each other more or less; each workload's for a desktop with none.
+  const quietWait = (load: Load) => {
+    const wait = ownWaitSeconds(load);
+    return wait === undefined ||
+      load.seconds <= 0 ||
+      restTicks === undefined ||
+      pastTicks(load, restTicks)
+      ? undefined
+      : wait / load.seconds;
+  };
+  const waitBy = (key: (run: Run) => string) =>
+    new Map(
+      Map.groupBy(runs, key)
+        .entries()
+        .map(([name, among]) => [name, over(quietWait, among)]),
+    );
   return {
     cpu: over((load) =>
       load.seconds > 0 ? load.alwaysOnCpuSeconds / load.seconds : undefined,
     ),
     cpuSteps: overSteps((load) => load.alwaysOnCpuSeconds),
+    exact,
+    ownWait: waitBy((run) => `${run.desktop}\0${run.workload}`),
+    ownWaitWorkload: waitBy((run) => run.workload),
     rest: over((load) =>
-      load.seconds > 0 ? restCpu(load) / load.seconds : undefined,
+      load.seconds > 0 ? restCpu(load, exact) / load.seconds : undefined,
     ),
+    restTicks,
     sm: over((load) =>
       load.gpuSamples > 0 && load.othersSmPercentSum !== null
         ? load.othersSmPercentSum / load.gpuSamples
@@ -1151,16 +1197,81 @@ const alwaysOnBaseline = (runs: readonly Run[]): Baseline => {
 type Baseline = {
   cpu: number | undefined;
   cpuSteps: number | undefined;
+  /** Whether the rest of crux is held by exact run time (`restCpu`): only
+   * when every window of the night read it. */
+  exact: boolean;
+  /** The median VM wait for a CPU, a share of the window, over windows
+   * within the tick gate: by desktop and workload, and by workload. */
+  ownWait: Map<string, number | undefined>;
+  ownWaitWorkload: Map<string, number | undefined>;
   rest: number | undefined;
+  /** The rest of crux's median by the tick, on an exact night. */
+  restTicks: number | undefined;
   sm: number | undefined;
   video: number | undefined;
 };
 
+/** Whether a window's rest of crux by the tick went past the tick gate:
+ * its night's median by the tick (capped) plus the allowance. */
+const pastTicks = (load: Load, usualTicks: number): boolean =>
+  restCpu(load, false) >
+  REST_OF_HOST_SECONDS +
+    (Math.min(usualTicks, REST_OF_HOST_CEILING) + REST_OF_HOST_EXTRA) *
+      load.seconds;
+
 /** All of crux's busy CPU over a stretch but this runner's: its kernel
  * threads (ZFS's, which also write the VM's disk; a `zfs send`'s), the GPU
- * sampler and every other service and session. */
-const restCpu = (load: Load): number =>
-  load.hostBusySeconds - load.ownCpuSeconds;
+ * sampler and every other service and session. On an `exact` night by the
+ * scheduler's exact run time plus interrupts: /proc/stat counts by the
+ * tick, and on crux ticks have shown 0.6 of a core busy in user mode in a
+ * window when no task ran it (the 12-30 runs: ticks 280-310 s, run time
+ * 118-129 s as in every other window, the desktop's own CPU unchanged);
+ * otherwise by the tick, as older runs have only that. */
+const restCpu = (load: Load, exact: boolean): number =>
+  ((exact ? exactBusySeconds(load) : undefined) ?? load.hostBusySeconds) -
+  load.ownCpuSeconds;
+
+/** crux's busy CPU over a stretch by the scheduler's exact run time, plus
+ * its interrupts (exact on crux's kernel; the share that lands while a task
+ * runs counts twice, about 1 s a window, which errs toward refusing).
+ * Undefined unless the intervals cover the stretch, each read run time and
+ * the VM's wait, no CPU went offline or came back, and none reads less run
+ * time than the top-level cgroups used (run time is added as a task leaves
+ * its CPU, so a long-running one would show late). */
+const exactBusySeconds = (load: Load): number | undefined => {
+  const intervals = load.cruxIntervals ?? [];
+  const covered = intervals.reduce((sum, i) => sum + i.seconds, 0);
+  if (
+    intervals.length === 0 ||
+    load.kernel === undefined ||
+    Math.abs(covered - load.seconds) > 1 ||
+    intervals.some(
+      (i) =>
+        i.runSeconds === undefined ||
+        i.runSeconds < 0 ||
+        i.cpusChanged !== false ||
+        i.ownWaitSeconds === undefined ||
+        (i.rootOnlyRunSeconds ?? 0) < -0.5,
+    )
+  ) {
+    return undefined;
+  }
+  return (
+    intervals.reduce((sum, i) => sum + (i.runSeconds ?? 0), 0) +
+    (load.kernel.modesSeconds.irq ?? 0) +
+    (load.kernel.modesSeconds.softirq ?? 0)
+  );
+};
+
+/** This runner's VM's time waiting for a CPU over a stretch, where every
+ * interval read it. */
+const ownWaitSeconds = (load: Load): number | undefined => {
+  const intervals = load.cruxIntervals ?? [];
+  return intervals.length === 0 ||
+    intervals.some((i) => i.ownWaitSeconds === undefined)
+    ? undefined
+    : intervals.reduce((sum, i) => sum + (i.ownWaitSeconds ?? 0), 0);
+};
 
 const summarizeWith = (runs: readonly Run[], baseline: Baseline): Row[] =>
   Map.groupBy(runs, (run) => `${run.desktop}\0${run.workload}`)
@@ -1522,7 +1633,7 @@ const summarizeWith = (runs: readonly Run[], baseline: Baseline): Row[] =>
             (page) => `run ${String(run.run)}: ${page}`,
           ),
         ),
-        ...restOfHostFields(group),
+        ...restOfHostFields(group, baseline.exact),
         areas: Object.fromEntries(
           [
             ...new Set(
@@ -2056,6 +2167,7 @@ const table = (
 
 /** What the rest of crux did over each window. */
 const restOfHost = (rows: readonly Row[]): string[] => {
+  const exact = rows.some((row) => row.restOfHostExact === true);
   const lines = rows.flatMap((row) =>
     row.restOfHost === undefined
       ? []
@@ -2071,9 +2183,9 @@ const restOfHost = (rows: readonly Row[]): string[] => {
           "",
           [
             "What else crux did over each window, as measured beside each desktop: its CPU outside this runner's service (the kernel's own threads, including those that write the VM's disk; the GPU sampler; crux's always-on services, such as its home automation), and the card's use by anything but the runners, on its shader cores and on its video engines. crux's camera recorder, its busiest service and the usual user of those video engines, is stopped for the night, as are its file sync (Syncthing) and photo library (Immich); a stretch where any of them ran isn't published, so the card's other use should read about 0.",
-            `Its CPU is held to ${String(REST_OF_HOST_EXTRA * 100)}% of a core plus ${String(REST_OF_HOST_SECONDS)} s past its median over the night's windows, over each window, or the night isn't published: kernel threads work in no service, so a backup's \`zfs send\` shows only here. Not over the launches or the whole run, where they mostly write the desktop's own disk.`,
+            `Its CPU (${exact ? "by the scheduler's exact run time, with interrupts" : "by /proc/stat's ticks"}) is held to ${String(REST_OF_HOST_EXTRA * 100)}% of a core plus ${String(REST_OF_HOST_SECONDS)} s past its median over the night's windows, over each window, or the night isn't published: kernel threads work in no service, so a backup's \`zfs send\` shows only here. Not over the launches or the whole run, where they mostly write the desktop's own disk.${exact ? ` A window whose CPU by /proc/stat's ticks went past the same allowance over the night's median by ticks (capped at ${String(REST_OF_HOST_CEILING * 100)}% of a core) is held too: the ticks' excess must be mostly user mode outside every service, and this runner's wait for a CPU within ${String(OWN_WAIT_FACTOR)} times its desktop and workload's median over windows within the tick gate, plus ${String(OWN_WAIT_SECONDS)} s.` : ""}`,
             `Held to ${String(OTHER_CPU * 100)}% of a core plus ${String(OTHER_CPU_SECONDS)} s over any stretch, or the night isn't published: each other runner (held for the night, and on the card not at all); the Nix daemon, every other service but the always-on ones (crux's timers' jobs among them) and those that came and went, together.`,
-            `Also held: sessions on crux to ${String(USER_CPU * 100)}% of a core plus ${String(USER_CPU_SECONDS)} s; the always-on services to ${String(ALWAYS_ON_EXTRA * 100)}% of a core past their median over the night, and the rest of the card to ${String(OTHERS_GPU_EXTRA)} points past its; each median capped at ${String(REST_OF_HOST_CEILING * 100)}% of a core for the rest of crux, ${String(ALWAYS_ON_CEILING * 100)}% for the always-on services and ${String(OTHERS_GPU_CEILING)}% busy for the rest of the card; and no pool scrubbed, resilvered or trimmed.`,
+            `Also held: sessions on crux to ${String(USER_CPU * 100)}% of a core plus ${String(USER_CPU_SECONDS)} s; the always-on services to ${String(ALWAYS_ON_EXTRA * 100)}% of a core past their median over the night, and the rest of the card to ${String(OTHERS_GPU_EXTRA)} points past its; each median capped at ${String((exact ? REST_OF_HOST_CEILING_EXACT : REST_OF_HOST_CEILING) * 100)}% of a core for the rest of crux, ${String(ALWAYS_ON_CEILING * 100)}% for the always-on services and ${String(OTHERS_GPU_CEILING)}% busy for the rest of the card; and no pool scrubbed, resilvered or trimmed.`,
             "Medians, and each desktop's lowest and highest run: a desktop measured beside more of the rest than another shows here.",
           ].join(" "),
           "",
@@ -2600,6 +2712,16 @@ const REST_OF_HOST_SECONDS = 1;
  * card read 0 with the cameras stopped; on the 12-14 night, before Immich
  * paused for nights, the always-on services' median was 111%. */
 const REST_OF_HOST_CEILING = 0.3;
+/** The same by exact run time, which reads higher than the ticks in quiet
+ * windows (the 12-30 runs: 28–31% of a core where the ticks read 17–19%):
+ * the ticks' ceiling, the same 10 points over the quiet level. */
+const REST_OF_HOST_CEILING_EXACT = 0.4;
+/** How far a window's VM wait for a CPU may go past its desktop and
+ * workload's median over windows within the tick gate (the workload's, for
+ * a desktop with none), where the ticks saw a burst that run time didn't: half
+ * again, plus OWN_WAIT_SECONDS. */
+const OWN_WAIT_FACTOR = 1.5;
+const OWN_WAIT_SECONDS = 1;
 const ALWAYS_ON_CEILING = 0.25;
 const OTHERS_GPU_CEILING = 5;
 const USER_CPU_SECONDS = 1;
@@ -2927,30 +3049,71 @@ const restOfHostBurst = (
   night: Baseline,
 ): string[] => {
   const usual = night.rest;
-  return stretch === "the window" &&
-    usual !== undefined &&
-    restCpu(load) >
-      REST_OF_HOST_SECONDS * fixedShare(stretch) +
-        (Math.min(usual, REST_OF_HOST_CEILING) + REST_OF_HOST_EXTRA) *
-          load.seconds
-    ? [
-        `run ${String(run.run)}, ${stretch}: the rest of crux (its kernel threads, the GPU sampler and every service outside this runner) used ${restCpu(load).toFixed(2)} s of CPU in ${load.seconds.toFixed(1)} s, ${against(usual * 100, REST_OF_HOST_CEILING * 100, "% of a core", "the night's windows")}${kernelSplit(load)}`,
-      ]
-    : [];
+  if (stretch !== "the window" || usual === undefined) {
+    return [];
+  }
+  const limit = (median: number, ceiling: number) =>
+    REST_OF_HOST_SECONDS * fixedShare(stretch) +
+    (Math.min(median, ceiling) + REST_OF_HOST_EXTRA) * load.seconds;
+  const ceiling = night.exact
+    ? REST_OF_HOST_CEILING_EXACT
+    : REST_OF_HOST_CEILING;
+  const rest = restCpu(load, night.exact);
+  if (rest > limit(usual, ceiling)) {
+    return [
+      `run ${String(run.run)}, ${stretch}: the rest of crux (its kernel threads, the GPU sampler and every service outside this runner) used ${rest.toFixed(2)} s of CPU${night.exact ? " by the scheduler's clock" : ""} in ${load.seconds.toFixed(1)} s, ${against(usual * 100, ceiling * 100, "% of a core", "the night's windows")}${kernelSplit(load)}`,
+    ];
+  }
+  // A burst only the ticks see used no CPU, but whatever woke with the tick
+  // may still have held the VM off its CPUs: past the tick gate, the VM's
+  // own wait for a CPU must stay near its usual over the night's windows
+  // within the tick gate, and the ticks' excess must be in user mode, as
+  // the 12-30 bursts were (a kernel thread in the root cgroup, which run
+  // time can show late, would read as system time).
+  const usualTicks = night.restTicks;
+  if (
+    !night.exact ||
+    usualTicks === undefined ||
+    !pastTicks(load, usualTicks)
+  ) {
+    return [];
+  }
+  const ticks = restCpu(load, false);
+  const excess = ticks - rest;
+  const rootUser = (load.cruxIntervals ?? []).reduce(
+    (sum, i) => sum + i.rootOnly.user,
+    0,
+  );
+  const wait = ownWaitSeconds(load) ?? Number.POSITIVE_INFINITY;
+  const usualWait =
+    night.ownWait.get(`${run.desktop}\0${run.workload}`) ??
+    night.ownWaitWorkload.get(run.workload);
+  const heading = `run ${String(run.run)}, ${stretch}: crux's ticks read ${ticks.toFixed(2)} s of CPU outside this runner in ${load.seconds.toFixed(1)} s (${(usualTicks * 100).toFixed(1)}% of a core usual), ${excess.toFixed(2)} s more than its run time`;
+  if (rootUser < excess / 2) {
+    return [
+      `${heading}, and only ${rootUser.toFixed(2)} s of it in user mode outside every service: kernel work run time may show late${kernelSplit(load)}`,
+    ];
+  }
+  return usualWait !== undefined &&
+    wait <= usualWait * load.seconds * OWN_WAIT_FACTOR + OWN_WAIT_SECONDS
+    ? []
+    : [
+        `${heading}, and this runner's tasks waited ${wait.toFixed(2)} s for a CPU, against ${usualWait === undefined ? "no window within the tick gate" : `${(usualWait * load.seconds).toFixed(2)} s usual for ${run.desktop} ${run.workload}`}${kernelSplit(load)}`,
+      ];
 };
 
 /** Each run's rest-of-crux CPU over the window: all but this runner's, as
  * % of one core. */
-const restOfHostPercents = (group: readonly Run[]): number[] =>
+const restOfHostPercents = (group: readonly Run[], exact: boolean): number[] =>
   group.flatMap((run) => {
     const window = run.otherLoad?.window;
     return window === undefined || window.seconds <= 0
       ? []
-      : [Math.round((restCpu(window) / window.seconds) * 1000) / 10];
+      : [Math.round((restCpu(window, exact) / window.seconds) * 1000) / 10];
   });
 
-const restOfHostFields = (group: readonly Run[]) => {
-  const percents = restOfHostPercents(group);
+const restOfHostFields = (group: readonly Run[], exact: boolean) => {
+  const percents = restOfHostPercents(group, exact);
   if (percents.length === 0) {
     return {};
   }
@@ -2973,6 +3136,7 @@ const restOfHostFields = (group: readonly Run[]) => {
     othersGpu: average((load) => load.othersSmPercentSum),
     othersVideo: average((load) => load.othersVideoPercentSum),
     restOfHost: median(percents),
+    restOfHostExact: exact,
     restOfHostRange: [Math.min(...percents), Math.max(...percents)] as [
       number,
       number,

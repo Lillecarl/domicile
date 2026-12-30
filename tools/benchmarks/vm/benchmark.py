@@ -1682,32 +1682,56 @@ def crux_sample():
             procs = sum(1 for line in file if line.strip() not in ("", "0"))
     except OSError:
         procs = None
+    sched = schedstat_cpus()
     return {
         "at": time.monotonic(),
         "root": cgroup_cpu("/sys/fs/cgroup"),
         "top": top,
         "stat": stat,
         "rootProcs": procs,
-        "runNs": schedstat_run_ns(),
+        "runNs": None if sched is None else sched["runNs"],
+        "waitNs": None if sched is None else sched["waitNs"],
+        "cpus": None if sched is None else sched["cpus"],
+        "ownWaitUsec": own_cpu_wait_usec(),
     }
 
 
-def schedstat_run_ns():
-    """Every CPU's time running tasks so far, in nanoseconds, by the
-    scheduler's own clock (/proc/schedstat's seventh field on each cpu
-    line), or None without it. /proc/stat and the root cgroup count by
-    the tick, which a task that wakes in step with the tick can fool; this
-    and each cgroup's count are exact, so the two together say whether a
-    burst in the root's own figure is real."""
+def schedstat_cpus():
+    """Every CPU's time running tasks and tasks' time waiting to run so far,
+    in nanoseconds, by the scheduler's own clock (/proc/schedstat's seventh
+    and eighth fields on each cpu line), and which CPUs it listed; None
+    without it. /proc/stat and the root cgroup count by the tick, which a
+    task that wakes in step with the tick can fool; this and each cgroup's
+    count are exact, so the two together say whether a burst in the root's
+    own figure is real. Only online CPUs are listed, so a set that changed
+    between two readings can't be compared."""
     try:
         with open("/proc/schedstat") as file:
             lines = [line.split() for line in file if line.startswith("cpu")]
     except OSError:
         return None
     try:
-        return sum(int(fields[7]) for fields in lines)
+        return {
+            "runNs": sum(int(fields[7]) for fields in lines),
+            "waitNs": sum(int(fields[8]) for fields in lines),
+            "cpus": sorted(fields[0] for fields in lines),
+        }
     except (IndexError, ValueError):
         return None
+
+
+def own_cpu_wait_usec():
+    """How long this runner's tasks (its VM's) have waited for a CPU so
+    far, in microseconds: its cgroup's CPU pressure, "some" (at least one
+    task runnable and not running). None without it."""
+    try:
+        with open(f"{CGROUPS}/{own_unit()}/cpu.pressure") as file:
+            for line in file:
+                if line.startswith("some "):
+                    return int(line.split("total=")[1].split()[0])
+    except (OSError, IndexError, ValueError, RuntimeError):
+        return None
+    return None
 
 
 def crux_intervals(readings):
@@ -1749,6 +1773,22 @@ def crux_intervals(readings):
                     "runSeconds": round((after["runNs"] - before["runNs"]) / 1e9, 2),
                     "rootOnlyRunSeconds": round(
                         (after["runNs"] - before["runNs"]) / 1e9 - sum(cpu["usage"] for cpu in used.values()) / 1e6, 2
+                    ),
+                    # A CPU went offline or came back: its run time left or
+                    # joined the sum, so this interval's isn't comparable.
+                    "cpusChanged": before.get("cpus") != after.get("cpus"),
+                    # Tasks' time waiting for a CPU, crux's and this runner's
+                    # alone: a burst the ticks see but run time doesn't may
+                    # still have held the VM off its CPUs.
+                    **(
+                        {}
+                        if before.get("waitNs") is None or after.get("waitNs") is None
+                        else {"waitSeconds": round((after["waitNs"] - before["waitNs"]) / 1e9, 2)}
+                    ),
+                    **(
+                        {}
+                        if before.get("ownWaitUsec") is None or after.get("ownWaitUsec") is None
+                        else {"ownWaitSeconds": round((after["ownWaitUsec"] - before["ownWaitUsec"]) / 1e6, 2)}
                     ),
                     "busyTickSeconds": round(
                         (sum(after["stat"][:8]) - after["stat"][3] - after["stat"][4] - sum(before["stat"][:8]) + before["stat"][3] + before["stat"][4])

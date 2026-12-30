@@ -1389,8 +1389,9 @@ services, together, went more than 5% of a core, plus half a second, past
 their median over the night (a burst of theirs, such as an upload's thumbnails or a print
 job, that some desktops would get and others not). Each such median is
 capped, so a night busy throughout is refused rather than held to itself:
-the always-on services' at 25% of a core, the rest of crux's at 30% (both
-ran under 20% over the 12-26 night's windows) and the rest of the card's at 5% busy
+the always-on services' at 25% of a core, the rest of crux's at 30% by
+the tick or 40% by exact run time (by the tick both ran under 20% over the
+12-26 night's windows; exact run time reads about 10 points higher) and the rest of the card's at 5% busy
 (0 with the cameras stopped). A service starting or stopping
 isn't held against a night by itself (its use is in those that came and
 went). A pool's scrub, resilver or trim works in kernel threads, in no
@@ -1550,7 +1551,19 @@ a core, where single runs beside a backup reached 90%), but over the
 launches and the whole run (its boot) that disk work is most of it and
 differs by desktop (launches 17–141% of a core), so those stretches are
 recorded, not held; a backup there still shows in the imported backup
-pool and the per-service gates. Each stretch also records where crux's
+pool and the per-service gates. The rest of crux's CPU is read by the
+scheduler's exact run time (/proc/schedstat, with interrupts) on a night
+where every window could be: each 10 s read run time and the VM's wait,
+the 10 s covered the window, no CPU went offline or came back; else the
+whole night by /proc/stat's ticks. On the 12-30 runs the ticks showed 0.6
+of a core busy in user mode in 6 of 21 windows while the run time, and the
+desktop's own CPU, stayed as in every other window. A burst only the ticks
+see used no CPU but may still have held the VM off its CPUs, so a window
+past the tick gate is refused where the runner waited for a CPU (its
+cgroup's CPU pressure) more than half again, plus 1 s, its desktop and
+workload's median over windows within the tick gate (the workload's, for a
+desktop with none), or where the ticks' excess wasn't mostly user mode
+outside every service (kernel work, which run time can show late). Each stretch also records where crux's
 CPU outside every service went (`otherLoad.*.kernel`: the root cgroup's
 own CPU, about the kernel threads' and interrupts', as the runner's sandbox can't see other
 processes; the CPU's system, irq and softirq time; each softirq's count;
@@ -1568,7 +1581,8 @@ hub (its peers' traffic, encrypted and forwarded in the kernel) also
 works in no service for other machines, and is gated only as part of
 the rest of crux. The
 summary tables, under The rest of crux, each desktop's median and
-lowest-to-highest CPU outside its runner over the window (kernel threads,
+lowest-to-highest CPU outside its runner over the window (by exact run time
+on such a night, so not comparable with tick nights) (kernel threads,
 including those that write the VM's disk, the GPU sampler, those
 services) and the rest of the card's busy share on its shader cores and
 on its video engines, so a desktop that ran beside more of it than another

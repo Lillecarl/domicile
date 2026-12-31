@@ -878,7 +878,18 @@ VISIBLE_SLACK_DIALOGS = (
 )
 SLACK_DIALOGS = (
     f"{VISIBLE_SLACK_DIALOGS}"
-    ".map(d => (d.getAttribute('aria-label') || d.getAttribute('data-qa') || 'unlabeled').slice(0, 80))"
+    ".map(d => d.getAttribute('aria-label') || d.getAttribute('data-qa') || 'unlabeled')"
+)
+# Each one's shape, never its text (which can hold names or messages):
+# its own and its parts' developer names (data-qa), roles and first class
+# names, so a dialog without a label can be told from another.
+SLACK_DIALOG_SHAPES = (
+    f"{VISIBLE_SLACK_DIALOGS}"
+    ".map(d => { const parts = [...d.querySelectorAll('[data-qa], [role]')];"
+    " const names = (attr) => [...new Set(parts.map(e => e.getAttribute(attr) || '').filter(Boolean))].sort();"
+    " return { label: d.getAttribute('aria-label') || d.getAttribute('data-qa') || 'unlabeled',"
+    " qa: d.getAttribute('data-qa') || '', classes: [...d.classList].slice(0, 4),"
+    " partQa: names('data-qa').slice(0, 30), partRoles: names('role').slice(0, 15) }; })"
 )
 # Clicks each one's own close button (the last in the dialog, not one in a
 # part nested inside it), from the page's script: the same on every desktop.
@@ -903,7 +914,20 @@ def slack_dialogs(client):
     open_now = read_now(client, SLACK_DIALOGS)
     if open_now is None:
         raise RuntimeError("Slack's client navigated as its dialogs were read")
-    return [masked(label) for label in open_now]
+    # Masked whole, then cut: a cut first could leave part of an ID.
+    return [masked(label)[:80] for label in open_now]
+
+
+def slack_dialog_shape(shape):
+    """One of `SLACK_DIALOG_SHAPES`, each name masked whole (a part's name
+    could carry an ID), its digits collapsed, and only then cut."""
+    def name(value):
+        return re.sub(r"\d+", "#", masked(str(value)))[:60]
+
+    return {
+        key: [name(item) for item in value] if isinstance(value, list) else name(value)
+        for key, value in shape.items()
+    }
 
 
 def close_slack_dialogs(client):
@@ -913,6 +937,15 @@ def close_slack_dialogs(client):
     what it closed."""
     shown = slack_dialogs(client)
     if shown:
+        # Each one's shape, before it closes (outside every measured
+        # stretch, on every desktop alike): a dialog without a label names
+        # itself only by this.
+        try:
+            shapes = [slack_dialog_shape(shape) for shape in read_now(client, SLACK_DIALOG_SHAPES) or []]
+        except (RuntimeError, TypeError, AttributeError):
+            shapes = ["unread"]
+        before = RAW.get("slackDialogShapes")
+        RAW["slackDialogShapes"] = (before if isinstance(before, list) else []) + shapes
         read_now(client, CLOSE_SLACK_DIALOGS)
         machine.sleep(dt.timedelta(seconds=2))
         left = slack_dialogs(client)

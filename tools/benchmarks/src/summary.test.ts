@@ -1008,6 +1008,30 @@ describe("Electron host warnings", () => {
     );
   });
 
+  test("names an unlabeled Slack dialog by its shape", () => {
+    const base = run("plasma", "chat-and-web", 4096);
+    const shape = {
+      classes: ["c-sk-modal"],
+      partQa: ["sk_close_modal_button"],
+      partRoles: ["dialog"],
+      qa: "",
+    };
+    const rows = summarize([
+      {
+        ...base,
+        raw: {
+          ...base.raw,
+          slackDialogShapes: [shape],
+          slackDialogsBeforeWindow: ["unlabeled"],
+        },
+      },
+      run("sway", "chat-and-web", 4096),
+    ]);
+    expect(unpublishable(rows).join("\n")).toContain(
+      `plasma chat-and-web: unlabeled ×1 of 1 (shapes: ${JSON.stringify(shape)} (runs 1))`,
+    );
+  });
+
   test("calls a run with no steal recorded unpublishable", () => {
     expect(
       unpublishable(summarize([run("domicile", "rest", 4096)])).join("\n"),

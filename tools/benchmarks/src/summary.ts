@@ -320,6 +320,9 @@ const runSchema = z.object({
         .optional(),
       /** The outputs' refresh rate when the frame rate was read. */
       refreshHz: z.number().optional(),
+      /** Each closed dialog's shape (its parts' developer names, roles and
+       * classes; never text), so an unlabeled one names itself. */
+      slackDialogShapes: z.array(z.unknown()).optional(),
       /** The Slack dialogs closed after the settle, by label. */
       slackDialogsBeforeWindow: z.array(z.string()).optional(),
       /** The Slack dialogs closed after it signed in, by label. */
@@ -680,6 +683,8 @@ export type Row = {
   pageTaskSpread: Record<string, { min: number; max: number }>;
   /** The Slack dialogs the harness closed, by label: in how many runs. */
   slackDialogsClosed: Record<string, number>;
+  /** Their shapes as JSON, each once with the runs that had it. */
+  slackDialogShapes: string[];
   /** What each app's page showed, and each browser page's state, in its
    * first run, as JSON: compared with Domicile's. */
   shown: Record<string, string>;
@@ -1593,6 +1598,22 @@ const summarizeWith = (runs: readonly Run[], baseline: Baseline): Row[] =>
             JSON.stringify(state),
           ]),
         ]),
+        slackDialogShapes: (() => {
+          // Alike shapes once, with the runs that had them.
+          const runsOf = new Map<string, number[]>();
+          for (const run of group) {
+            for (const shape of new Set(
+              (run.raw?.slackDialogShapes ?? []).map((one) =>
+                JSON.stringify(one),
+              ),
+            )) {
+              runsOf.set(shape, [...(runsOf.get(shape) ?? []), run.run]);
+            }
+          }
+          return [...runsOf].map(
+            ([shape, runs]) => `${shape} (runs ${runs.join(", ")})`,
+          );
+        })(),
         slackDialogsClosed: (() => {
           const counts = new Map<string, number>();
           for (const run of group) {
@@ -3268,7 +3289,7 @@ const unpublishable = (
                     `${label} ×${String(count)} of ${String(row.runs)}`,
                 )
                 .join(", ") || "none"
-            }`,
+            }${row.slackDialogShapes.length === 0 ? "" : ` (shapes: ${row.slackDialogShapes.join("; ")})`}`,
         )
       : [];
   const extensionFailures = rows.flatMap((row) =>

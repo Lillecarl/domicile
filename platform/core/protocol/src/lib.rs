@@ -2646,8 +2646,8 @@ pub enum PortalAnswer {
     ///
     /// A `silent` cast carries no sound, whatever its sources play: a shell
     /// sends the picture of a desk whose sound plays elsewhere, such as on a
-    /// room's speaker beside the TV. The shell's own recording is never
-    /// silent.
+    /// room's speaker beside the TV. The shell's own recording still has its
+    /// microphone then.
     ScreenCast {
         sources: Vec<CastPick>,
         #[serde(default, skip_serializing_if = "Option::is_none")]

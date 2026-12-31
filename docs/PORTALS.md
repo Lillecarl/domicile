@@ -577,6 +577,9 @@ screen-record`, the Screen Record launcher entry and the SDK's
   sound node (`domicile-sound-desk`, or the window's), to video and Opus in a
   WebM under `$XDG_VIDEOS_DIR/Screen recordings/`, named for when it started.
   It takes `pause`, `resume` and `stop` on stdin.
+- **The shell can leave the sound out.** The picker's answer with `silent`
+  records the picture without what the desk plays. A microphone picked is
+  still recorded.
 - **A microphone is recorded beside the sound when the shell picks one.** The
   shell answers the picker with `microphone`: a PipeWire node name, or none
   for the default source, and `own_track`. An application's cast takes none.

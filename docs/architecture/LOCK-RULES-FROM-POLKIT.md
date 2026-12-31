@@ -335,4 +335,5 @@ wider request is easier to decline.
 - [x] Remove the phone's own entries from `READOUTS`, but for the PIN pad's tap
       and the card profile
 - [ ] Measure the ring on the phone itself
-- [ ] Emergency calls from a locked screen, compiled: refused today
+- [ ] Emergency calls from a locked screen, compiled: refused today. See
+      `EMERGENCY-CALLS-WHILE-LOCKED.md`

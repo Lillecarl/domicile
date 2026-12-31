@@ -5,9 +5,9 @@
 //! asks polkit, whose rules only root can write. Without the actions' `.policy`
 //! file, polkit knows no such action and refuses. See `docs/LOCK.md`.
 
-use std::collections::HashMap;
-use std::sync::mpsc::{channel, RecvTimeoutError};
-use std::sync::{Arc, Condvar, Mutex};
+use std::collections::{HashMap, VecDeque};
+use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
+use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -46,6 +46,7 @@ pub struct Asker {
 }
 
 /// What a rule reads: the action, and its details.
+#[derive(PartialEq, Eq)]
 struct Question {
     action: &'static str,
     details: HashMap<&'static str, String>,
@@ -61,13 +62,26 @@ struct Polkit {
     connect: Box<dyn Fn() -> zbus::Result<Asker> + Send + Sync>,
     /// Made on the first question, and again once it closed.
     asker: Mutex<Option<Asker>>,
-    /// Whether polkitd has a question it has not answered.
-    ///
-    /// It runs one rule at a time for the whole machine, so a page gets one
-    /// question in. A question over its limit still counts until polkitd ends
-    /// it.
-    busy: Mutex<bool>,
-    freed: Condvar,
+    queue: Mutex<Queue>,
+}
+
+/// The questions for polkitd, which runs one rule at a time for the whole
+/// machine: a page gets one in, and the others wait here. One over its limit
+/// still counts until polkitd ends it.
+#[derive(Default)]
+struct Queue {
+    /// Whether a thread puts the questions to polkitd.
+    asking: bool,
+    /// Oldest first, each once: polkit decides after all who wait for it asked,
+    /// so its answer is as fresh as any of them could get.
+    waiting: VecDeque<Waiting>,
+}
+
+struct Waiting {
+    question: Question,
+    /// When the last who asked gives up.
+    until: Instant,
+    tell: Vec<Sender<Result<(), Refused>>>,
 }
 
 impl LockPolicy {
@@ -93,8 +107,7 @@ impl LockPolicy {
             polkit: Arc::new(Polkit {
                 connect: Box::new(connect),
                 asker: Mutex::new(None),
-                busy: Mutex::new(false),
-                freed: Condvar::new(),
+                queue: Mutex::default(),
             }),
         }
     }
@@ -104,26 +117,30 @@ impl LockPolicy {
     pub fn allows(&self, request: &SystemRequest) -> Result<(), Refused> {
         let question = question(request).ok_or(Refused::Never)?;
         let until = Instant::now() + self.limit;
-        let (mut busy, waited) = self
-            .polkit
-            .freed
-            .wait_timeout_while(self.polkit.busy.lock().unwrap(), self.limit, |busy| *busy)
-            .unwrap();
-        if waited.timed_out() {
-            return Err(Refused::TooSlow);
-        }
-        *busy = true;
-        drop(busy);
         let (tell, answered) = channel();
-        let polkit = self.polkit.clone();
-        thread::spawn(move || {
-            let answer = polkit.ask(&question);
-            *polkit.busy.lock().unwrap() = false;
-            polkit.freed.notify_one();
-            // Nobody listens once the limit is over.
-            let _ = tell.send(answer);
-        });
-        match answered.recv_timeout(until.saturating_duration_since(Instant::now())) {
+        let mut queue = self.polkit.queue.lock().unwrap();
+        match queue
+            .waiting
+            .iter_mut()
+            .find(|other| other.question == question)
+        {
+            Some(same) => {
+                same.until = until;
+                same.tell.push(tell);
+            }
+            None => queue.waiting.push_back(Waiting {
+                question,
+                until,
+                tell: vec![tell],
+            }),
+        }
+        if !queue.asking {
+            queue.asking = true;
+            let polkit = self.polkit.clone();
+            thread::spawn(move || polkit.answer_each());
+        }
+        drop(queue);
+        match answered.recv_timeout(self.limit) {
             Ok(answer) => answer,
             Err(RecvTimeoutError::Timeout) => Err(Refused::TooSlow),
             Err(RecvTimeoutError::Disconnected) => {
@@ -134,6 +151,27 @@ impl LockPolicy {
 }
 
 impl Polkit {
+    /// Puts each question that waits to polkit, until none does.
+    fn answer_each(&self) {
+        while let Some(Waiting { question, tell, .. }) = self.next() {
+            let answer = self.ask(&question);
+            for tell in tell {
+                // Nobody listens once the limit is over.
+                let _ = tell.send(answer.clone());
+            }
+        }
+    }
+
+    /// The oldest question that somebody still waits for.
+    fn next(&self) -> Option<Waiting> {
+        let mut queue = self.queue.lock().unwrap();
+        let now = Instant::now();
+        queue.waiting.retain(|waiting| waiting.until > now);
+        let next = queue.waiting.pop_front();
+        queue.asking = next.is_some();
+        next
+    }
+
     fn ask(&self, question: &Question) -> Result<(), Refused> {
         let (authorized, _challenge, _details) = self
             .check_authorization(question)

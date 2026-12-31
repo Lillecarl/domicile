@@ -154,10 +154,11 @@ actions and all of it stays refused.
 - **Refused:** `NO`, an answer that wants a password, a rule that throws, no
   polkit, and no answer in 2 seconds.
 - **One question at a time,** since polkitd runs one rule at a time for the
-  whole machine. It ends a rule after 15 seconds, and until then every call
-  asked about is refused. The passphrase and the readouts never wait for a
-  rule. What must work whatever the rules do, such as an emergency call, or
-  comes with each key, such as the PIN pad's tap, belongs in the readouts.
+  whole machine. The same question asked again while it waits is put once.
+  polkitd ends a rule after 15 seconds, and until then every call asked about
+  is refused. The passphrase and the readouts never wait for a rule. What must
+  work whatever the rules do, such as an emergency call, or comes with each
+  key, such as the PIN pad's tap, belongs in the readouts.
 - **Never asked about,** so no rule can allow them: logind, systemd, polkit, the
   bus itself, portals, Flatpak, the Secret Service and KWallet, by service or
   by interface, their properties included; unique names (`:1.42`); a match with

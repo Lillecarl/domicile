@@ -18,8 +18,14 @@ nobody knows whether this one would work, on the Fairphone 4 or its network.
 - ModemManager 1.24.2 passes 112 on as an ordinary number. libqmi's
   `Dial Call` has only a number, so all depends on the modem's firmware.
 - The network gives this phone no circuit-switched calls. In an emergency 3GPP
-  lets a modem use another network or radio. Whether this firmware does, with
-  its own IMS off, is the real question.
+  lets a modem use another network or radio, and this modem has 2G and 3G
+  allowed. Whether the firmware does it is unknown.
+- **In Sweden that road ends in 2027.** All 3G networks are closed, and of 2G
+  only Telia's is left, until the end of 2027
+  ([PTS](https://pts.se/internet-och-telefoni/teknikskifte/)). PTS accepts
+  roaming to it only as a backup, and tells people not to test 112.
+- Whether the modem's own IMS is on is unknown. Its queries answered
+  `InvalidOperation`, which may only mean that they want a bind first.
 - **The call may be silent both ways.** A modem's call has its sound in the
   modem's voice DSP. The phone has never routed that, while imsd's calls have
   theirs in PipeWire. "Connected" would then mislead.
@@ -33,13 +39,14 @@ nobody knows whether this one would work, on the Fairphone 4 or its network.
   an emergency registration. Nobody has seen what this one does.
 
 **No test dials 112 or any other emergency number on a radio.** What helps
-without it, in order:
+without it:
 
-1. Read from the modem: whether its own IMS is on and registered, and which
-   voice domain it prefers. libqmi has no query for a list of emergency
-   numbers.
-2. Sound for a modem's call, set up and heard in both directions on an ordinary
-   call. The owner allows that call first.
+1. **The lasting way: emergency calls over 4G in imsd.** An emergency data
+   connection and registration, then the call to `urn:service:sos`. Nobody has
+   planned it. Its messages can be tested against a network in a lab.
+2. For the modem's path, while a 2G network lives: sound for a modem's call, set
+   up and heard in both directions on an ordinary call. The owner allows that
+   call first. In Sweden it has little worth, as above.
 
 An ordinary call proves the sound and the path through ModemManager. It proves
 nothing of 112 in either direction: a network may refuse the one and take the

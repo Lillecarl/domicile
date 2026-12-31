@@ -196,6 +196,21 @@ TEST_F(DrmPageFlipTimeoutTest, TheFlipAfterSkippedFramesChangesTheWholePlane) {
   EXPECT_NE(ClipBlob(), 0u);
 }
 
+// A frame drawn as the display turned can have the old shape, and no modeset
+// follows a turn on the CPU. The good frame after it ends the crash timer, or
+// the GPU process would end here.
+TEST_F(DrmPageFlipTimeoutTest, AFlipAfterARefusedOneKeepsTheProcess) {
+  drm_->set_commit_expectation(false);
+  Flip();
+  EXPECT_EQ(last_swap_, gfx::SwapResult::SWAP_FAILED);
+
+  drm_->set_commit_expectation(true);
+  Flip();
+  EXPECT_EQ(last_swap_, gfx::SwapResult::SWAP_ACK);
+  drm_->RunCallbacks();
+  task_environment_.FastForwardBy(kWaitForModesetTimeout * 2);
+}
+
 // Long after the kernel would have let the lost flip go, a refused commit is
 // a real failure again.
 TEST_F(DrmPageFlipTimeoutTest, ACommitRefusedLongAfterALostFlipFails) {

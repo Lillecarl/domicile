@@ -182,7 +182,7 @@ fn details(request: &SystemRequest) -> Option<Details> {
             member,
             signature,
             body,
-        } if !never(destination) && !never(interface) => Some(HashMap::from([
+        } if !never(destination) && !reaches_never(interface, body) => Some(HashMap::from([
             (
                 "bus",
                 match bus {
@@ -214,14 +214,34 @@ const NEVER: &[&str] = &[
     "org.freedesktop.portal",
     "org.freedesktop.secrets",
     "org.freedesktop.systemd1",
+    // Where gnome-keyring and KWallet keep the same secrets.
+    "org.gnome.keyring",
+    "org.kde.KWallet",
 ];
 
-/// Whether `name`, a bus name or an interface, is one of [`NEVER`] or below
-/// it.
+/// Below `org.freedesktop.DBus`, but any service's own to answer.
+const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
+const OBJECT_MANAGER: &str = "org.freedesktop.DBus.ObjectManager";
+
+/// Whether a call through `interface` with `body` reaches an interface of
+/// [`NEVER`].
 ///
 /// The interface counts whatever the service: gnome-keyring serves the Secret
-/// Service under a name of its own too. A unique name (`:1.42`) hides from a
-/// rule which service it is.
+/// Service under a name of its own too. A property's is its first argument,
+/// and an empty one means every interface to some services.
+fn reaches_never(interface: &str, body: &str) -> bool {
+    match interface {
+        OBJECT_MANAGER => false,
+        PROPERTIES => serde_json::from_str::<Vec<serde_json::Value>>(body)
+            .ok()
+            .and_then(|arguments| arguments.first()?.as_str().map(str::to_string))
+            .is_none_or(|of| of.is_empty() || never(&of)),
+        _ => never(interface),
+    }
+}
+
+/// Whether `name`, a bus name or an interface, is one of [`NEVER`] or below
+/// it. A unique name (`:1.42`) hides from a rule which service it is.
 fn never(name: &str) -> bool {
     name.starts_with(':')
         || NEVER.iter().any(|denied| {

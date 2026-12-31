@@ -19,7 +19,7 @@ export const Hero = () => (
     lede="A complete tiling Wayland desktop that feels like Sway, where websites tile and tab right alongside your apps. Use it every day as it comes, or change its bar, launcher or anything else in React and CSS."
     tag={{
       href: "/docs/manganese/release-notes",
-      label: "New: your Electron apps on the desktop's browser, and profiles →",
+      label: "New: agents work beside you, and ads are blocked →",
     }}
     title="Sway, with more <div>s."
   >

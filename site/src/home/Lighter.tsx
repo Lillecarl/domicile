@@ -4,10 +4,7 @@ import { MeasureBars } from "../benchmarks/MeasureBars";
 import type { ChapterProps } from "./Chapter";
 import { Callout, Chapter } from "./Chapter";
 
-/**
- * Why one engine beats a browser inside a compositor: each page drawn once,
- * and one Chromium however many Electron apps.
- */
+/** Why one engine beats a browser inside a compositor: each page drawn once. */
 export const Lighter = ({ night, heading }: ChapterProps) => {
   const fast = browserClaim(night.measures.browserLaunch);
   const light = memoryClaim(night.measures.busyMemory);
@@ -41,13 +38,6 @@ export const Lighter = ({ night, heading }: ChapterProps) => {
         measure={night.measures.browserLaunch}
         preliminary={night.preliminary}
       />
-      <div className={pairStyles}>
-        <Count
-          label="Copies of Chromium with Slack, VS Code and a browser open, elsewhere"
-          value="3"
-        />
-        <Count label="On Domicile" own value="1" />
-      </div>
       {light === undefined ? undefined : (
         <Callout preliminary={night.preliminary}>{light}</Callout>
       )}
@@ -76,21 +66,6 @@ const Pipeline = ({
       ))}
     </ol>
   </figure>
-);
-
-const Count = ({
-  label,
-  value,
-  own = false,
-}: {
-  label: string;
-  value: string;
-  own?: boolean;
-}) => (
-  <p className={countItemStyles} data-own={own}>
-    <span className={countValueStyles}>{value}</span>
-    <span className={countLabelStyles}>{label}</span>
-  </p>
 );
 
 const pairStyles = css({
@@ -125,21 +100,3 @@ const stepsStyles = css({
   listStyle: "none",
   padding: 0,
 });
-
-const countItemStyles = css({
-  "&[data-own=true]": { borderColor: "accent", color: "accent" },
-  alignItems: "center",
-  backgroundColor: "card",
-  borderRadius: "xl",
-  borderWidth: "1px",
-  display: "flex",
-  gap: 5,
-  padding: 5,
-});
-const countValueStyles = css({
-  fontFamily: "display",
-  fontSize: "6xl",
-  fontWeight: "bold",
-  lineHeight: "none",
-});
-const countLabelStyles = css({ color: "muted" });

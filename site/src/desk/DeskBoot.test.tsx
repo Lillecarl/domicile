@@ -22,7 +22,7 @@ afterEach(() => {
 
 test("takes the splash away at once where the desk won't boot", () => {
   roomy(false);
-  render(<DeskBoot chapters={[]} />);
+  render(<DeskBoot chapters={[]} underFirst={[]} />);
 
   expect(document.documentElement.dataset.desk).toBe("plain");
 });
@@ -30,7 +30,7 @@ test("takes the splash away at once where the desk won't boot", () => {
 test("takes the splash away for a visitor who left the desk before", () => {
   roomy(true);
   window.localStorage.setItem("domicile-site:plain", "");
-  render(<DeskBoot chapters={[]} />);
+  render(<DeskBoot chapters={[]} underFirst={[]} />);
 
   expect(document.documentElement.dataset.desk).toBe("plain");
 });
@@ -42,7 +42,7 @@ test("takes the splash away in a frame: no desk inside a desk", () => {
     value: document.createElement("iframe"),
   });
   try {
-    render(<DeskBoot chapters={[]} />);
+    render(<DeskBoot chapters={[]} underFirst={[]} />);
 
     expect(document.documentElement.dataset.desk).toBe("plain");
   } finally {
@@ -70,7 +70,7 @@ test("shows the page in a browser that keeps nothing for it", () => {
     render(
       <main>
         <p>The plain page</p>
-        <DeskBoot chapters={[]} />
+        <DeskBoot chapters={[]} underFirst={[]} />
       </main>,
     );
     expect(screen.getByText("The plain page")).toBeInTheDocument();

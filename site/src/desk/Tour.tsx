@@ -25,11 +25,7 @@ export const Tour = ({ chapters, current, onGo, tip, onTipDone }: Props) => {
     <>
       {tip ? (
         <aside aria-label="Tip" className={tipStyles}>
-          <p className={tipTitleStyles}>This web page is a desktop.</p>
-          <p>
-            Those numbers are workspaces, like separate screens: one per
-            chapter. Click one, or take the tour below.
-          </p>
+          <p>This page is a desktop. Pick a workspace.</p>
           <button className={tipButtonStyles} onClick={onTipDone} type="button">
             Got it
           </button>
@@ -135,32 +131,34 @@ const keyStyles = css({
 const tipStyles = css({
   "&::before": {
     backgroundColor: "accent",
-    blockSize: 4,
+    blockSize: 3,
     content: '""',
-    inlineSize: 4,
-    insetInlineStart: 10,
+    inlineSize: 3,
+    insetInlineStart: -1,
     position: "absolute",
-    top: -2,
+    top: 2,
     transform: "rotate(45deg)",
   },
+  alignItems: "center",
   backgroundColor: "accent",
-  borderRadius: "xl",
-  boxShadow: "lg",
+  borderRadius: "full",
   color: "background",
-  display: "grid",
-  gap: 1,
-  insetInlineStart: 12,
-  maxInlineSize: "sm",
-  padding: 4,
+  display: "flex",
+  fontSize: "sm",
+  fontWeight: "semibold",
+  gap: 3,
+  // In the bar, after its workspaces: over a window it would hide the hook.
+  insetInlineStart: 57,
+  paddingInlineEnd: 1,
+  paddingInlineStart: 4,
   position: "fixed",
-  top: 12,
+  top: 1,
+  whiteSpace: "nowrap",
   zIndex: 55,
 });
-const tipTitleStyles = css({ fontWeight: "bold" });
 const tipButtonStyles = css(buttonStyles, {
   backgroundColor: "background",
   color: "foreground",
-  justifySelf: "start",
-  marginBlockStart: 2,
-  minBlockSize: 8,
+  minBlockSize: 5,
+  paddingInline: 3,
 });

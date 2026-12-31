@@ -16,14 +16,18 @@ const PLAIN = "domicile-site:plain";
 /** Big enough for a desktop, with a mouse. */
 const ROOMY = "(min-width: 1024px) and (pointer: fine)";
 
-type Props = { chapters: readonly { slug: string; title: string }[] };
+type Props = {
+  chapters: readonly { slug: string; title: string }[];
+  /** The pages in the windows under the first chapter's. */
+  underFirst: readonly { slug: string; title: string }[];
+};
 
 /**
  * The desk, over the plain page, on a big screen with a mouse unless the
  * visitor left it before. The plain page stays for everyone else, and for
  * search engines.
  */
-export const DeskBoot = ({ chapters }: Props) => {
+export const DeskBoot = ({ chapters, underFirst }: Props) => {
   const [shown, setShown] = useState(false);
   const [desktop, setDesktop] = useState<Desktop>("manganese");
   const here = useRef<HTMLDivElement>(null);
@@ -101,6 +105,7 @@ export const DeskBoot = ({ chapters }: Props) => {
           onFail={fail}
           onLeave={leave}
           onReady={ready}
+          underFirst={underFirst}
         />
       ) : (
         <button className={enterStyles} onClick={enter} type="button">

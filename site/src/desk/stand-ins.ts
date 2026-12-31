@@ -3,7 +3,10 @@
 // with a page of this site in it, and a webview answers what a browser window
 // asks of it as a page that never fails, never zooms and has no history.
 
-import { WEBVIEW_ZOOM_CHANGE_EVENT } from "@domicile-desktop/sdk/webview-element";
+import {
+  WEBVIEW_PAGE_CHANGE_EVENT,
+  WEBVIEW_ZOOM_CHANGE_EVENT,
+} from "@domicile-desktop/sdk/webview-element";
 
 /** The page standing in for a terminal. */
 export const TERMINAL = "/desk/app/terminal";
@@ -80,6 +83,8 @@ export const standInForWindows = (
         element.getAttribute("src") ??
           pageOf(element.getAttribute("window") ?? ""),
       );
+      // The window read its address before there was a page.
+      element.dispatchEvent(new Event(WEBVIEW_PAGE_CHANGE_EVENT));
     } else if (element.localName === "app") {
       showIn(element, apps[element.getAttribute("app-id") ?? ""]);
     }

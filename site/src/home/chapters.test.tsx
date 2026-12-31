@@ -29,7 +29,16 @@ const withDomicile = (
 };
 
 describe("Compositor", () => {
-  test("says what Domicile is in its first line", () => {
+  test("compares Chromiums on the page, and leaves that to the other windows on the desk", () => {
+    const { unmount } = render(<Compositor where="page" />);
+    expect(screen.getByText("Chromium on Domicile")).toBeInTheDocument();
+    unmount();
+
+    render(<Compositor where="window" />);
+    expect(screen.queryByText("Chromium on Domicile")).not.toBeInTheDocument();
+  });
+
+  test("says what Domicile is under its hook", () => {
     render(<Compositor where="page" />);
 
     expect(

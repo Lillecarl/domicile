@@ -25,6 +25,8 @@ import { useTourKeys } from "./tour-keys";
 type Props = {
   /** Each chapter's page, in order: one workspace each. */
   chapters: readonly { slug: string; title: string }[];
+  /** The pages in the windows under the first chapter's. */
+  underFirst: readonly { slug: string; title: string }[];
   /** Which desktop runs the desk. */
   desktop: Desktop;
   /** Back to the plain page, for good. */
@@ -47,6 +49,7 @@ type Driver = { goTo: (index: number) => void };
  */
 export const Desk = ({
   chapters,
+  underFirst,
   desktop,
   onLeave,
   onFail,
@@ -115,7 +118,7 @@ export const Desk = ({
     if (mountedIn === null) {
       throw new Error("desk: nothing to mount manganese in");
     } else {
-      return boot(mountedIn, chapters, desktop, {
+      return boot(mountedIn, chapters, underFirst, desktop, {
         onBooted: booted,
         onChapter: chapterShown,
         onFail,
@@ -123,7 +126,16 @@ export const Desk = ({
         onReady: up,
       });
     }
-  }, [chapters, desktop, onLeave, onFail, up, booted, chapterShown]);
+  }, [
+    chapters,
+    underFirst,
+    desktop,
+    onLeave,
+    onFail,
+    up,
+    booted,
+    chapterShown,
+  ]);
   useTourKeys(ready, (step) => {
     go(current + step);
   });
@@ -151,6 +163,7 @@ export const Desk = ({
 const boot = (
   mountedIn: HTMLElement,
   chapters: Props["chapters"],
+  underFirst: Props["underFirst"],
   desktop: Desktop,
   {
     onBooted,
@@ -215,7 +228,7 @@ const boot = (
               window.open(url, "_blank", "noopener");
             },
             terminal: () => {
-              goTo(0);
+              fake.appear("foot", { title: "foot" });
             },
           });
           if (!known) {
@@ -231,7 +244,8 @@ const boot = (
             fake.set({ displays: { list: [fakeScreen()] } });
           };
           window.addEventListener("resize", resize);
-          await openChapters(fake, chapters, desktop);
+          await openChapters(fake, chapters, underFirst, desktop);
+          goTo(0);
           await Promise.race([
             framesLoaded().then(() => settled(mountedIn)),
             // A page that never loads, or a motion that never ends, mustn't
@@ -268,31 +282,39 @@ type Fake = InstanceType<
 >;
 
 /**
- * Each chapter in a browser window on a workspace of its own, the first beside
- * a terminal; then back to the first.
+ * Each chapter in a browser window on a workspace of its own, the first over
+ * `underFirst`'s side by side.
  */
 const openChapters = async (
   fake: Fake,
   chapters: Props["chapters"],
+  underFirst: Props["underFirst"],
   desktop: Desktop,
 ): Promise<void> => {
   const later = () => new Promise((resolve) => setTimeout(resolve, 50));
-  for (const [index, { slug, title }] of chapters.entries()) {
-    fake.press(`Meta+${(index + 1).toString()}`);
-    await later();
-    if (index === 0) {
-      fake.appear("foot", { title: "foot" });
-      await later();
-    }
+  const open = async ({ slug, title }: { slug: string; title: string }) => {
     fake.openBrowser(`${window.location.origin}/desk/${slug}`, { title });
     await later();
-    if (index === 0 && desktop === "manganese") {
-      // Side by side, so the desk opens on two windows.
-      fake.press("Meta+e");
-      await later();
+  };
+  for (const [index, chapter] of chapters.entries()) {
+    fake.press(`Meta+${(index + 1).toString()}`);
+    await later();
+    await open(chapter);
+    if (index === 0) {
+      for (const [beside, page] of underFirst.entries()) {
+        await open(page);
+        if (desktop === "manganese") {
+          // Out of the tabs: the first under the chapter, the next beside it.
+          fake.press(beside === 0 ? "Meta+v" : "Meta+b");
+          await later();
+        }
+      }
+      if (desktop === "manganese") {
+        fake.press("Meta+k");
+        await later();
+      }
     }
   }
-  fake.press("Meta+1");
 };
 
 /**

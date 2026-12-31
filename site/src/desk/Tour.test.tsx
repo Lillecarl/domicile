@@ -67,7 +67,7 @@ test("each dot goes to its chapter, and the current one says so", async () => {
 test("the tip says what the numbers are, until got it", async () => {
   const { tipDone } = tour(0, true);
 
-  expect(screen.getByText(/Those numbers are workspaces/)).toBeInTheDocument();
+  expect(screen.getByText(/Pick a workspace/)).toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "Got it" }));
   expect(tipDone()).toBe(true);
 });

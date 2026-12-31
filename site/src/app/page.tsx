@@ -7,6 +7,7 @@ import { DOCS } from "../domicile/docs";
 import { Faq } from "../domicile/Faq";
 import { Quickstart } from "../domicile/Quickstart";
 import { CHAPTERS } from "../home/chapter-list";
+import { COMPARISON } from "../home/OneChromium";
 import { Accent } from "../page/Accent";
 import { LinkColumns } from "../page/LinkColumns";
 import { repoFile } from "../page/repo";
@@ -26,7 +27,10 @@ export const metadata = shared({
 const DomicilePage = () => (
   <Accent product="domicile">
     {/* First, so its splash arrives before the page it covers. */}
-    <DeskBoot chapters={CHAPTERS.map(({ slug, title }) => ({ slug, title }))} />
+    <DeskBoot
+      chapters={CHAPTERS.map(({ slug, title }) => ({ slug, title }))}
+      underFirst={COMPARISON.map(({ slug, title }) => ({ slug, title }))}
+    />
     <SiteHeader
       action={{ href: "#quickstart", label: "Quickstart" }}
       brand={<DomicileMark />}

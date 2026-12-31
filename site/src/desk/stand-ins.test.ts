@@ -1,5 +1,8 @@
 import { expect, test } from "bun:test";
-import { WEBVIEW_ZOOM_CHANGE_EVENT } from "@domicile-desktop/sdk/webview-element";
+import {
+  WEBVIEW_PAGE_CHANGE_EVENT,
+  WEBVIEW_ZOOM_CHANGE_EVENT,
+} from "@domicile-desktop/sdk/webview-element";
 
 import { standInForWindows } from "./stand-ins";
 
@@ -43,6 +46,24 @@ test("a webview answers what the browser window asks of it, and says its zoom is
   expect(asked.zoom).toBe(1);
   expect(() => asked.reload()).not.toThrow();
   expect(zoomSaid).toBe(true);
+  stop();
+});
+
+test("a webview says its page changed once its address names it", async () => {
+  const root = document.createElement("div");
+  const { stop } = standInForWindows(root, {
+    apps: {},
+    pageOf: () => "/desk/lighter",
+  });
+  const view = document.createElement("webview");
+  const addresses: unknown[] = [];
+  view.addEventListener(WEBVIEW_PAGE_CHANGE_EVENT, () => {
+    addresses.push((view as unknown as { url: string }).url);
+  });
+  root.append(view);
+  await settle();
+
+  expect(addresses).toEqual(["/desk/lighter"]);
   stop();
 });
 

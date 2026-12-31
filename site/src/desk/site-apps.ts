@@ -5,7 +5,7 @@ import type { InstalledApp } from "@domicile-desktop/sdk/system";
 
 const COMMAND = "domicile-site";
 
-/** The command that shows the terminal, as a shell asks for one. */
+/** The command that opens a terminal, as a shell asks for one. */
 export const siteTerminal: readonly string[] = [COMMAND, "terminal"];
 
 /** Pages of the site, and beyond it, that open in a tab of their own. */
@@ -73,7 +73,7 @@ export const siteApps = (
 type Do = {
   /** Shows chapter `index`'s workspace. */
   goTo: (index: number) => void;
-  /** Shows the terminal. */
+  /** Opens a terminal. */
   terminal: () => void;
   /** Opens `url` in a tab of its own. */
   open: (url: string) => void;

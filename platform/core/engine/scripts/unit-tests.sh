@@ -74,7 +74,7 @@ FILTER='PinchMetadataTest.*:ScrollMetadataTest.*:FrameSinkBrokerTest.*:WindowDif
 # HistoryImport 4, FileAccessAsks 3, DeskDownloads 6, PointerButtons 4,
 # DeskScroll 4, FaviconCandidates 3, InvisibleDisplayAck 4, PageScreens 2,
 # Playhead 4, AppScope 4, CastPointer 4, CastPointerChanges 3, DeskFocus 45,
-#, WindowKeys 13, DeskFocusInterleaving 7, DeskFocusOwner 15.
+# WindowKeys 13, DeskFocusInterleaving 7, DeskFocusOwner 15.
 #
 # 1898, and it was 1888 — the second review of the desk's focus is two
 # DeskFocus cases (a new compositor's window ids, a waiting focus of a window

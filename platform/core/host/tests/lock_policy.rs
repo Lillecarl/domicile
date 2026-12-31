@@ -269,6 +269,7 @@ mod never_asked {
             "org.freedesktop.Flatpak",
             "org.freedesktop.portal.Desktop",
             "org.freedesktop.impl.portal.desktop.domicile",
+            "org.gnome.keyring",
         ] {
             refused(&call(name, "net.example.Light1", "Set"));
         }
@@ -286,8 +287,59 @@ mod never_asked {
             "org.freedesktop.DBus",
             "org.freedesktop.portal.OpenURI",
             "org.freedesktop.Flatpak",
+            "org.kde.KWallet",
         ] {
             refused(&call("net.example.Light", interface, "Set"));
+        }
+    }
+
+    /// Every service answers these, about its own interfaces.
+    #[test]
+    fn a_service_s_properties_and_objects_may_be_asked_about() {
+        let light = "net.example.Light";
+        for request in [
+            properties(light, "Get", r#"["net.example.Light1", "On"]"#),
+            properties(light, "GetAll", r#"["net.example.Light1"]"#),
+            call(
+                light,
+                "org.freedesktop.DBus.ObjectManager",
+                "GetManagedObjects",
+            ),
+        ] {
+            assert!(may_be_asked_about(&request), "{request:?}");
+        }
+    }
+
+    /// The interface a property belongs to is the first argument.
+    #[test]
+    fn the_properties_of_their_interfaces_on_any_service() {
+        for body in [
+            r#"["org.freedesktop.Secret.Collection"]"#,
+            r#"["org.freedesktop.login1.Session"]"#,
+            // Every interface's, on some services.
+            r#"[""]"#,
+            "[1]",
+            "[]",
+            "not JSON",
+        ] {
+            refused(&properties("net.example.Light", "GetAll", body));
+        }
+        refused(&properties(
+            "org.freedesktop.login1",
+            "GetAll",
+            r#"["net.example.Light1"]"#,
+        ));
+    }
+
+    fn properties(destination: &str, member: &str, arguments: &str) -> SystemRequest {
+        SystemRequest::DbusCall {
+            bus: Bus::System,
+            destination: destination.into(),
+            path: "/net/example/Light".into(),
+            interface: "org.freedesktop.DBus.Properties".into(),
+            member: member.into(),
+            signature: "s".into(),
+            body: arguments.into(),
         }
     }
 

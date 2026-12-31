@@ -154,10 +154,12 @@ action and every such call stays refused.
   whole machine. It ends a rule after 15 seconds, and until then every call
   asked about is refused. The passphrase never waits for a rule.
 - **Never asked about,** so no rule can allow them: logind, systemd, polkit, the
-  bus itself, portals, Flatpak and the Secret Service, by service or by
-  interface; unique names (`:1.42`); app modules' calls; and anything but a
-  D-Bus call. A lock screen that starts a program or hears a signal needs a
-  readout.
+  bus itself, portals, Flatpak, the Secret Service and KWallet, by service or
+  by interface, their properties included; unique names (`:1.42`); app modules'
+  calls; and anything but a D-Bus call. A lock screen that starts a program or
+  hears a signal needs a readout.
+- **Don't log the whole `action`.** `polkit.log("" + action)` writes the call's
+  arguments, such as a SIM's PIN, to the journal. Domicile and polkit log none.
 - **Each call a rule allows is logged** at any log levels, with its
   destination, path, interface and member.
 

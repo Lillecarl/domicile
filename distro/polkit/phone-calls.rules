@@ -1,0 +1,66 @@
+// Lets a lock screen see a modem's calls through ModemManager, answer one and
+// end one. Not dialing, tones, texts, or anything of the SIM.
+// What a rule reads: docs/LOCK.md#polkit-rules.
+polkit.addRule(function (action) {
+  var MODEM_MANAGER = "org.freedesktop.ModemManager1";
+  var ROOT = "/org/freedesktop/ModemManager1";
+  // The path of a modem or a call: ModemManager numbers each. Matches
+  // ROOT/Call/12, not ROOT/Call/12/1 and not ROOT/SMS/12. Captures nothing.
+  var A_MODEM = /^\/org\/freedesktop\/ModemManager1\/Modem\/[0-9]{1,10}$/;
+  var A_CALL = /^\/org\/freedesktop\/ModemManager1\/Call\/[0-9]{1,10}$/;
+
+  if (action.lookup("bus") !== "system") return;
+  var path = action.lookup("path");
+  var iface = action.lookup("interface");
+  var member = action.lookup("member");
+
+  if (action.id == "org.domicile.lock.dbus-match") {
+    // All of its signals: calls that come in, change and end.
+    if (
+      action.lookup("sender") === MODEM_MANAGER &&
+      path === undefined &&
+      iface === undefined &&
+      member === undefined
+    ) {
+      return polkit.Result.YES;
+    }
+    return;
+  }
+
+  if (action.id != "org.domicile.lock.dbus-call") return;
+  if (action.lookup("destination") !== MODEM_MANAGER) return;
+
+  var body = action.lookup("body");
+  if (
+    iface === "org.freedesktop.DBus.ObjectManager" &&
+    member === "GetManagedObjects" &&
+    path === ROOT &&
+    body === "[]"
+  ) {
+    return polkit.Result.YES;
+  }
+  if (
+    iface === MODEM_MANAGER + ".Modem.Voice" &&
+    (member === "ListCalls" || member === "HoldAndAccept") &&
+    A_MODEM.test(path) &&
+    body === "[]"
+  ) {
+    return polkit.Result.YES;
+  }
+  if (
+    iface === MODEM_MANAGER + ".Call" &&
+    (member === "Accept" || member === "Hangup") &&
+    A_CALL.test(path) &&
+    body === "[]"
+  ) {
+    return polkit.Result.YES;
+  }
+  if (
+    iface === "org.freedesktop.DBus.Properties" &&
+    member === "GetAll" &&
+    A_CALL.test(path) &&
+    body === JSON.stringify([MODEM_MANAGER + ".Call"])
+  ) {
+    return polkit.Result.YES;
+  }
+});

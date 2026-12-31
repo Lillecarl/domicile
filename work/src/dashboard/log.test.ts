@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import type { Entry } from "./log";
+import type { Skip, Tested } from "./log";
 import {
   addEntry,
   formatEntry,
@@ -9,7 +9,7 @@ import {
   removeEntry,
 } from "./log";
 
-const PASSED: Entry = {
+const PASSED: Tested = {
   at: "2026-12-27T19:52:00Z",
   hardware: "lyra",
   how: "hand",
@@ -18,11 +18,18 @@ const PASSED: Entry = {
   version: "stable 82e61d5",
   who: "cprussin",
 };
-const FAILED: Entry = {
+const FAILED: Tested = {
   ...PASSED,
   note: "Springs back · every time",
   result: "failed",
 };
+const SKIPPED: Skip = {
+  at: PASSED.at,
+  note: "",
+  result: "skipped",
+  who: "cprussin",
+};
+const SKIPPED_LINE = "  - **Skipped** · 2026-12-27 19:52 UTC · cprussin";
 const PASSED_LINE =
   "  - **Passed** · 2026-12-27 19:52 UTC · cprussin, by hand · stable 82e61d5 · lyra";
 const FAILED_LINE = `${PASSED_LINE.replace("Passed", "Failed")} · Springs back · every time`;
@@ -32,8 +39,21 @@ test("writes an entry as a line and reads it back", () => {
   expect(parseEntry(PASSED_LINE)).toEqual(PASSED);
   expect(formatEntry(FAILED)).toBe(FAILED_LINE);
   expect(parseEntry(FAILED_LINE)).toEqual(FAILED);
-  const agent: Entry = { ...PASSED, how: "agent" };
+  const agent: Tested = { ...PASSED, how: "agent" };
   expect(parseEntry(formatEntry(agent))).toEqual(agent);
+});
+
+test("writes a skip with no version or hardware, and reads it back", () => {
+  expect(formatEntry(SKIPPED)).toBe(SKIPPED_LINE);
+  expect(parseEntry(SKIPPED_LINE)).toEqual(SKIPPED);
+  const noted: Skip = { ...SKIPPED, note: "No Chromecast · or Miracast TV" };
+  expect(parseEntry(formatEntry(noted))).toEqual(noted);
+});
+
+test("a skip ticks the box, and removing it unticks it", () => {
+  const skipped = addEntry("- [ ] a", "a", SKIPPED) ?? "";
+  expect(skipped).toBe(`- [x] a\n${SKIPPED_LINE}`);
+  expect(removeEntry(skipped, "a", SKIPPED_LINE)).toBe("- [ ] a");
 });
 
 test("reads no entry from other lines", () => {

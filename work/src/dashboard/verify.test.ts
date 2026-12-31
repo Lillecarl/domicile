@@ -88,6 +88,9 @@ test("a check's status is its newest result", () => {
   expect(
     status(`- [ ] One\n  - **Failed** ${LINE}\n  - **Passed** ${LINE}`),
   ).toEqual(["failed"]);
+  expect(
+    status("- [x] One\n  - **Skipped** · 2026-12-27 19:52 UTC · cprussin"),
+  ).toEqual(["skipped"]);
   // A box changed on GitHub after the last result.
   expect(status(`- [ ] One\n  - **Passed** ${LINE}`)).toEqual(["untested"]);
   expect(status(`- [x] One\n  - **Failed** ${LINE}`)).toEqual(["tested"]);

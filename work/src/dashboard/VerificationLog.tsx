@@ -214,7 +214,8 @@ const ListCard = ({
 /** A check, with what changed in its code since it passed. */
 type Dated = Check & { change: CodeChange | undefined };
 
-type Filter = "all" | "failed" | "passed" | "retest" | "tested" | "untested";
+type Filter =
+  "all" | "failed" | "passed" | "retest" | "skipped" | "tested" | "untested";
 
 const FILTERS = [
   { label: "All", value: "all" },
@@ -222,6 +223,7 @@ const FILTERS = [
   { label: "Needs retest", value: "retest" },
   { label: "Failed", value: "failed" },
   { label: "Passed", value: "passed" },
+  { label: "Skipped", value: "skipped" },
   { label: "No details", value: "tested" },
 ] as const satisfies { label: string; value: Filter }[];
 
@@ -233,6 +235,7 @@ const shows = (filter: Filter, check: Dated) => {
       return check.change !== undefined;
     case "failed":
     case "passed":
+    case "skipped":
     case "tested":
     case "untested":
       return FILTER_OF[statusOf(check)] === filter;
@@ -253,6 +256,7 @@ const FILTER_OF: Record<Status, Filter> = {
   agent: "passed",
   failed: "failed",
   passed: "passed",
+  skipped: "skipped",
   tested: "tested",
   untested: "untested",
 };

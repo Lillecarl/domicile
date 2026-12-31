@@ -30,6 +30,10 @@ labeled `verify stable`), read live from GitHub.
 - The page picks lyra and the newest stable; the login and time fill themselves in.
 - Hardware is the list in issue #4755. Add to it on the page; change or remove
   one in the issue.
+- **Skip** sets aside an untested check that needs hardware or an account the
+  maintainer lacks. It ticks the box, so the stable can finish:
+  `- **Skipped** · 2026-12-27 19:52 UTC · cprussin · optional note`. A result
+  logged later replaces it, and removing the skip unticks the box.
 - "Needs retest" marks a passed check whose code changed by the newest stable.
   The pool's sync finds them and lists them in issue #4757.
 - A stable whose issue is full keeps its passed checks in a second one, marked

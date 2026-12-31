@@ -6,6 +6,8 @@ import { useId, useState } from "react";
 import { css, cva } from "../../styled-system/css";
 import type { CodeChange } from "./code-change";
 import { Inline } from "./Inline";
+import type { Entry } from "./log";
+import { RESULT } from "./log";
 import type { LogEdit } from "./save-edit";
 import type { Testing } from "./TestingOn";
 import type { Check, Status } from "./verify";
@@ -72,28 +74,44 @@ export const CheckRow = ({
             </p>
           )}
         </div>
-        {canLog && testing !== undefined ? (
+        {canLog ? (
           <div className={buttonsStyles}>
-            <Button
-              loading={saving}
-              onClick={() => {
-                add(testing, "passed", "");
-              }}
-              size="sm"
-              variant="outline"
-            >
-              Log pass
-            </Button>
-            <Button
-              disabled={saving}
-              onClick={() => {
-                setFailing(true);
-              }}
-              size="sm"
-              variant="outline"
-            >
-              Log failure
-            </Button>
+            {testing === undefined ? undefined : (
+              <>
+                <Button
+                  loading={saving}
+                  onClick={() => {
+                    add(testing, "passed", "");
+                  }}
+                  size="sm"
+                  variant="outline"
+                >
+                  Log pass
+                </Button>
+                <Button
+                  disabled={saving}
+                  onClick={() => {
+                    setFailing(true);
+                  }}
+                  size="sm"
+                  variant="outline"
+                >
+                  Log failure
+                </Button>
+              </>
+            )}
+            {status === "untested" ? (
+              <Button
+                disabled={saving}
+                onClick={() => {
+                  onEdit({ ...target, edit: "skip" });
+                }}
+                size="sm"
+                variant="outline"
+              >
+                Skip
+              </Button>
+            ) : undefined}
           </div>
         ) : undefined}
       </div>
@@ -131,6 +149,7 @@ const STATUS: Record<Status, string> = {
   agent: "Passed by an agent",
   failed: "Failed",
   passed: "Passed",
+  skipped: "Skipped",
   tested: "Tested, no details",
   untested: "Not tested",
 };
@@ -184,21 +203,10 @@ const Log = ({
                       status: entry.result,
                     })}
                   >
-                    {entry.result === "passed" ? "Passed" : "Failed"}
+                    {RESULT[entry.result]}
                   </strong>
                 </td>
-                <td className={cellStyles}>
-                  {entry.how === "agent"
-                    ? `Claude, for ${entry.who}`
-                    : entry.who}
-                  <div className={mutedStyles}>
-                    {entry.how === "agent"
-                      ? "Agent, driving the desktop"
-                      : "By hand"}
-                  </div>
-                </td>
-                <td className={cellStyles}>{entry.version}</td>
-                <td className={cellStyles}>{entry.hardware}</td>
+                <TestedCells entry={entry} />
                 <td className={cellStyles}>
                   {new Date(entry.at).toLocaleString(undefined, {
                     dateStyle: "medium",
@@ -222,7 +230,7 @@ const Log = ({
                   ) : (
                     <Inline text={entry.note} />
                   )}
-                  {canEdit && entry.how === "hand" && noting !== line ? (
+                  {canEdit && !isAgents(entry) && noting !== line ? (
                     <div className={buttonsStyles}>
                       <Button
                         onClick={() => {
@@ -253,6 +261,31 @@ const Log = ({
     </div>
   );
 };
+
+/** Who tried it, how and on what; or who skipped it. */
+const TestedCells = ({ entry }: { entry: Entry }) =>
+  entry.result === "skipped" ? (
+    <>
+      <td className={cellStyles}>{entry.who}</td>
+      <td className={cellStyles} colSpan={2}>
+        <span className={mutedStyles}>No hardware or account for it</span>
+      </td>
+    </>
+  ) : (
+    <>
+      <td className={cellStyles}>
+        {isAgents(entry) ? `Claude, for ${entry.who}` : entry.who}
+        <div className={mutedStyles}>
+          {isAgents(entry) ? "Agent, driving the desktop" : "By hand"}
+        </div>
+      </td>
+      <td className={cellStyles}>{entry.version}</td>
+      <td className={cellStyles}>{entry.hardware}</td>
+    </>
+  );
+
+const isAgents = (entry: Entry) =>
+  entry.result !== "skipped" && entry.how === "agent";
 
 const NoteForm = ({
   label,
@@ -324,6 +357,7 @@ const statusStyles = cva({
       agent: { color: "success" },
       failed: { color: "danger" },
       passed: { color: "success" },
+      skipped: { color: "muted" },
       tested: { color: "muted" },
       untested: { color: "muted" },
     },

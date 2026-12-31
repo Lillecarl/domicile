@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { CodeChange } from "./code-change";
-import type { Entry } from "./log";
+import type { Tested } from "./log";
 import { addEntry, noteEntry, removeEntry } from "./log";
 import type { LogEdit } from "./save-edit";
 import { VerificationLog } from "./VerificationLog";
@@ -24,7 +24,7 @@ const NEXT = issue(
   "<!-- verify: next after=82e61d5 -->\n- [ ] **Print.** Try it.",
 );
 
-const ENTRY: Entry = {
+const ENTRY: Tested = {
   at: "2026-12-27T19:52:00Z",
   hardware: "",
   how: "hand",
@@ -38,6 +38,13 @@ const edited = (body: string, edit: LogEdit) => {
   switch (edit.edit) {
     case "add":
       return addEntry(body, edit.text, { ...ENTRY, ...edit });
+    case "skip":
+      return addEntry(body, edit.text, {
+        at: ENTRY.at,
+        note: "",
+        result: "skipped",
+        who: ENTRY.who,
+      });
     case "note":
       return noteEntry(body, edit.text, edit.line, edit.note);
     case "remove":
@@ -137,6 +144,34 @@ test("a check that's in no stable yet needs the version typed", async () => {
     check("Print").getByRole("button", { name: "Log pass" }),
   );
   expect(sent).toMatchObject([{ issue: 2, version: "commit 829da5b" }]);
+});
+
+test("one press skips an untested check, even one that's in no stable yet", async () => {
+  const sent = draw();
+  await screen.findByText(/on lyra/);
+  await userEvent.click(check("Print").getByRole("button", { name: "Skip" }));
+  expect(sent).toEqual([
+    { edit: "skip", issue: 2, text: "**Print.** Try it." },
+  ]);
+  const row = await check("Print").findByRole("row", { name: /cprussin/ });
+  expect(row.textContent).toContain("No hardware or account for it");
+  expect(check("Print").queryByRole("button", { name: "Skip" })).toBeNull();
+  await userEvent.click(screen.getByRole("button", { name: "Skipped 1" }));
+  expect(screen.queryByRole("listitem", { name: "Zoom" })).toBeNull();
+  await userEvent.click(check("Print").getByRole("button", { name: "Remove" }));
+  expect(
+    await screen.findByRole("button", { name: "Skipped 0" }),
+  ).toBeDefined();
+});
+
+test("only an untested check can be skipped", async () => {
+  draw();
+  await screen.findByText(/on lyra/);
+  await userEvent.click(
+    check("Zoom").getByRole("button", { name: "Log pass" }),
+  );
+  await check("Zoom").findByRole("row", { name: /lyra/ });
+  expect(check("Zoom").queryByRole("button", { name: "Skip" })).toBeNull();
 });
 
 test("filters by where each check stands", async () => {

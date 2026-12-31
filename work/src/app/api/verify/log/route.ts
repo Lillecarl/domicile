@@ -2,7 +2,7 @@ import type { NextRequest } from "next/server";
 import { z } from "zod";
 
 import { VERIFY_LABEL } from "../../../../dashboard/github-auth";
-import type { Entry } from "../../../../dashboard/log";
+import type { Skip, Tested } from "../../../../dashboard/log";
 import { addEntry, noteEntry, removeEntry } from "../../../../dashboard/log";
 import { answerEdit } from "../../../../dashboard/maintainer-edit";
 
@@ -16,6 +16,7 @@ const inputSchema = z.discriminatedUnion("edit", [
     result: z.enum(["passed", "failed"]),
     version: z.string().trim().min(1),
   }),
+  z.object({ ...check, edit: z.literal("skip") }),
   z.object({
     ...check,
     edit: z.literal("note"),
@@ -27,7 +28,7 @@ const inputSchema = z.discriminatedUnion("edit", [
 
 /**
  * Edits one check's log in a `verify stable` issue: adds a result, tested by
- * hand by whoever is signed in, sets an entry's note, or removes an entry.
+ * hand by whoever is signed in, skips it, sets an entry's note, or removes an entry.
  */
 export const POST = async (req: NextRequest) =>
   answerEdit(req, inputSchema, (input, who) => ({
@@ -44,7 +45,7 @@ const edited = (
   switch (input.edit) {
     case "add": {
       const { hardware, note, result, version } = input;
-      const entry: Entry = {
+      const entry: Tested = {
         at: new Date().toISOString(),
         hardware,
         how: "hand",
@@ -54,6 +55,15 @@ const edited = (
         who,
       };
       return addEntry(body, input.text, entry);
+    }
+    case "skip": {
+      const skip: Skip = {
+        at: new Date().toISOString(),
+        note: "",
+        result: "skipped",
+        who,
+      };
+      return addEntry(body, input.text, skip);
     }
     case "note":
       return noteEntry(body, input.text, input.line, input.note);

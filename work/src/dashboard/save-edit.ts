@@ -14,6 +14,7 @@ export type LogEdit =
       result: "failed" | "passed";
       version: string;
     })
+  | (Target & { edit: "skip" })
   | (Target & { edit: "note"; line: string; note: string })
   | (Target & { edit: "remove"; line: string });
 

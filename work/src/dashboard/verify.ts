@@ -91,15 +91,20 @@ export const parseVerify = (issue: Issue): VerifyList | undefined => {
  * `agent`. The box wins when it was changed on GitHub since: ticked there is
  * `tested`, which says nothing of what happened.
  */
-export type Status = "agent" | "failed" | "passed" | "tested" | "untested";
+export type Status =
+  "agent" | "failed" | "passed" | "skipped" | "tested" | "untested";
 
 export const statusOf = ({ done, log }: Check): Status => {
   const newest = log[0]?.entry;
   if (done) {
-    if (newest?.result === "passed") {
-      return newest.how === "agent" ? "agent" : "passed";
-    } else {
-      return "tested";
+    switch (newest?.result) {
+      case "passed":
+        return newest.how === "agent" ? "agent" : "passed";
+      case "skipped":
+        return "skipped";
+      case "failed":
+      case undefined:
+        return "tested";
     }
   } else {
     return newest?.result === "failed" ? "failed" : "untested";

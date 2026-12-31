@@ -1,15 +1,24 @@
 // A check's log: one line per result, nested under the check in the issue body,
 // newest first. Pure, so the server route, the page and their tests share it.
 
-export type Entry = {
-  /** When it was tested, to the minute (ISO 8601, UTC). */
-  at: string;
+export type Entry = Skip | Tested;
+
+/** What happened when a check was tried. */
+export type Tested = Logged & {
   hardware: string;
   /** By a person, or by an agent driving the desktop. */
   how: "agent" | "hand";
-  note: string;
   result: "failed" | "passed";
   version: string;
+};
+
+/** A check set aside by someone without the hardware or account to try it. */
+export type Skip = Logged & { result: "skipped" };
+
+type Logged = {
+  /** When it was logged, to the minute (ISO 8601, UTC). */
+  at: string;
+  note: string;
   /** A GitHub login; an agent's is the person it works for. */
   who: string;
 };
@@ -21,19 +30,47 @@ const SEPARATOR = " · ";
 const CHECK = /^(\s*[-*] \[)([ xX])(\] )(.*?)(\r?)$/;
 const ENTRY =
   /^\s+[-*] \*\*(Passed|Failed)\*\* · (\d{4}-\d\d-\d\d) (\d\d:\d\d) UTC · ([^·]+), by (hand|agent) · ([^·]+) · ([^·]+?)(?: · (.*?))?\s*$/;
+const SKIP =
+  /^\s+[-*] \*\*Skipped\*\* · (\d{4}-\d\d-\d\d) (\d\d:\d\d) UTC · ([^·]+?)(?: · (.*?))?\s*$/;
 
 export const formatEntry = (entry: Entry) =>
   [
-    `  - **${entry.result === "passed" ? "Passed" : "Failed"}**`,
+    `  - **${RESULT[entry.result]}**`,
     `${entry.at.slice(0, 10)} ${entry.at.slice(11, 16)} UTC`,
-    `${field(entry.who)}, by ${entry.how}`,
-    field(entry.version),
-    field(entry.hardware),
+    ...(entry.result === "skipped"
+      ? [field(entry.who)]
+      : [
+          `${field(entry.who)}, by ${entry.how}`,
+          field(entry.version),
+          field(entry.hardware),
+        ]),
     ...(oneLine(entry.note) === "" ? [] : [oneLine(entry.note)]),
   ].join(SEPARATOR);
 
+/** What each result reads as, in the issue and on the page. */
+export const RESULT = {
+  failed: "Failed",
+  passed: "Passed",
+  skipped: "Skipped",
+} as const satisfies Record<Entry["result"], string>;
+
 /** Reads one line of a log; `undefined` when it isn't an entry. */
-export const parseEntry = (line: string): Entry | undefined => {
+export const parseEntry = (line: string): Entry | undefined =>
+  parseTested(line) ?? parseSkip(line);
+
+const parseSkip = (line: string): Skip | undefined => {
+  const m = SKIP.exec(line);
+  return m === null
+    ? undefined
+    : {
+        at: `${m[1] ?? ""}T${m[2] ?? ""}:00Z`,
+        note: m[4] ?? "",
+        result: "skipped",
+        who: m[3] ?? "",
+      };
+};
+
+const parseTested = (line: string): Tested | undefined => {
   const m = ENTRY.exec(line);
   return m === null
     ? undefined

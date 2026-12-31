@@ -1073,9 +1073,36 @@ mod key_tap {
     }
 
     #[test]
+    fn a_call_rings_until_it_is_ended() {
+        let ring = r#"["org.domicile.Phone","phone-incoming-call",{},0]"#;
+        let request = tap(Bus::Session, "TriggerFeedback", SIGNATURE, ring);
+        assert_eq!(reach(&request), Reach::Readout, "the ring");
+        let request = tap(Bus::Session, "EndFeedback", "u", "[7]");
+        assert_eq!(reach(&request), Reach::Readout, "its end");
+    }
+
+    #[test]
+    fn an_end_names_one_event_by_its_number() {
+        let misses = [
+            ("no number", "u", "[]"),
+            ("two numbers", "u", "[7,8]"),
+            ("a negative number", "u", "[-1]"),
+            ("a text", "u", r#"["7"]"#),
+            ("another signature", "s", "[7]"),
+        ];
+        for (why, signature, body) in misses {
+            let request = tap(Bus::Session, "EndFeedback", signature, body);
+            assert_eq!(reach(&request), Reach::Acts, "{why}");
+        }
+        let request = tap(Bus::System, "EndFeedback", "u", "[7]");
+        assert_eq!(reach(&request), Reach::Acts, "system bus");
+    }
+
+    #[test]
     fn the_phone_shell_buzzes_for_nothing_else() {
         let misses = [
-            ("a ring", "phone-incoming-call", "{}", "-1"),
+            ("a ring that ends by itself", "phone-incoming-call", "{}", "-1"),
+            ("another call event", "phone-outgoing-busy", "{}", "0"),
             ("repeated until ended", "power-plug", "{}", "0"),
             ("hints", "power-unplug", r#"{"profile":{"t":"s","v":"full"}}"#, "-1"),
         ];
@@ -1092,7 +1119,7 @@ mod key_tap {
     #[test]
     fn every_other_feedback_acts() {
         let misses = [
-            ("a ring", r#"["org.domicile.Lock","phone-incoming-call",{},-1]"#),
+            ("a ring", r#"["org.domicile.Lock","phone-incoming-call",{},0]"#),
             ("repeated until ended", r#"["org.domicile.Lock","button-pressed",{},0]"#),
             ("a long timeout", r#"["org.domicile.Lock","button-pressed",{},60]"#),
             ("another app", r#"["org.domicile.Phone","button-pressed",{},-1]"#),

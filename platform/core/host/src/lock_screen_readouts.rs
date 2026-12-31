@@ -6,8 +6,8 @@
 //! [`READOUTS`] lists each call that `@domicile-desktop/system-battery`,
 //! `system-backlight`, `system-audio`, `system-bluetooth` and `system-media`
 //! make, the ModemManager calls a phone shell's call card makes, its reads of
-//! plugd's battery estimate, its PIN pad's key taps and its buzz when a cable is
-//! plugged in or out, field by field. Anything else is
+//! plugd's battery estimate, its PIN pad's key taps, its buzz when a cable is
+//! plugged in or out and its ring for a call, field by field. Anything else is
 //! refused while locked. See `docs/LOCK.md`.
 //!
 //! `platform/core/protocol/wire/lock-screen-readouts.jsonl` records the
@@ -370,8 +370,8 @@ const READOUTS: &[Readout] = &[
         member: None,
     },
     // A PIN pad key's tap: feedbackd's one short event, as the lock's own app,
-    // at the event's own length. Ringing, repeating and every other event stay
-    // refused.
+    // at the event's own length. Every other event stays refused, but for the
+    // cable's buzz and a call's ring below.
     Readout::Call {
         bus: Bus::Session,
         destination: Word::Is(FEEDBACK),
@@ -401,6 +401,32 @@ const READOUTS: &[Readout] = &[
             Word::NoEntries,
             Word::Int(-1),
         ],
+    },
+    // A call that comes in rings, or its answer key on the lock screen is
+    // seen by nobody. The one event that repeats: timeout 0, until its end.
+    Readout::Call {
+        bus: Bus::Session,
+        destination: Word::Is(FEEDBACK),
+        path: At::Is(FEEDBACK_PATH),
+        interface: FEEDBACK,
+        member: "TriggerFeedback",
+        signature: "ssa{sv}i",
+        body: &[
+            Word::Is("org.domicile.Phone"),
+            Word::Is("phone-incoming-call"),
+            Word::NoEntries,
+            Word::Int(0),
+        ],
+    },
+    // The end of that ring, by the number feedbackd gave it.
+    Readout::Call {
+        bus: Bus::Session,
+        destination: Word::Is(FEEDBACK),
+        path: At::Is(FEEDBACK_PATH),
+        interface: FEEDBACK,
+        member: "EndFeedback",
+        signature: "u",
+        body: &[Word::Whole],
     },
 ];
 

@@ -300,6 +300,8 @@ that trust from reaching anything else.
       and skip, matched field by field, so a lock screen shows the battery,
       Bluetooth and what plays, and sets the brightness and volume
       ([LOCK.md](LOCK.md#lock-screen-readouts))
+    - a D-Bus call that a polkit rule of the machine's allows
+      ([LOCK.md](LOCK.md#polkit-rules))
     - `shell_commands`, `answer_shell_command` and `window_requests`, so a page reloaded while
       locked hears them after unlock
     - `idle_after` and `idle_before_blanking`, so a lock screen can dim

@@ -37,6 +37,11 @@ import { createDialog } from "./electron/dialog.ts";
 import { createDownloads } from "./electron/downloads.ts";
 import { createGlobalShortcut } from "./electron/global-shortcut.ts";
 import { createIpcMain } from "./electron/ipc-main.ts";
+import {
+  createInAppPurchase,
+  createPushNotifications,
+  ShareMenu,
+} from "./electron/mac-modules.ts";
 import type { MenuEntry } from "./electron/menu.ts";
 import { createMenu } from "./electron/menu.ts";
 import type { RoleWindow } from "./electron/menu-roles.ts";
@@ -447,6 +452,7 @@ export const prepareApp = async (
       }),
       globalShortcut: createGlobalShortcut(warn),
       ImageView,
+      inAppPurchase: createInAppPurchase(),
       ipcMain,
       Menu,
       MenuItem,
@@ -489,6 +495,8 @@ export const prepareApp = async (
           registered: engine.schemes,
         }),
       },
+      pushNotifications: createPushNotifications(),
+      ShareMenu,
       safeStorage: createSafeStorage({
         backend: () =>
           selectBackend(

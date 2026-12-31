@@ -253,6 +253,17 @@ export class NativeImage {
   /** A macOS look; nothing to do elsewhere. */
   readonly setTemplateImage = (_template: boolean) => undefined;
   readonly isTemplateImage = () => false;
+  get isMacTemplateImage() {
+    return this.isTemplateImage();
+  }
+  set isMacTemplateImage(template: boolean) {
+    this.setTemplateImage(template);
+  }
+
+  /** macOS's: Electron throws this on Linux. */
+  readonly getNativeHandle = () => {
+    throw new Error("Not implemented");
+  };
 
   /** The picture closest to 1. */
   get #picture(): Picture {
@@ -393,6 +404,10 @@ export const nativeImage = {
     );
   },
 
+  // macOS's own images, which Electron gives as empty ones on Linux.
+  createFromNamedImage: (_name: string, _hslShift?: readonly number[]) =>
+    new NativeImage(EMPTY),
+
   /**
    * The file at `path`, with those beside it for other scale factors. As in
    * Electron, empty when there's none, or none it can read, which it says.
@@ -418,4 +433,5 @@ export const nativeImage = {
     }
     return image;
   },
+  createMenuSymbol: (_name: string) => new NativeImage(EMPTY),
 };

@@ -1,8 +1,8 @@
 // Gives the app every Electron API a Linux app can reach, whether or not
 // Domicile has it, so an app never meets a bare `undefined` where Electron
-// has a function. A method Electron has only on macOS or Windows does
-// nothing, as Electron's does on Linux. One Domicile has no stand-in for gives
-// up on the app when called, naming the API; see `fail` in run-app.ts.
+// has a function. One Domicile has no stand-in for gives up on the app when
+// called, naming the API; see `fail` in run-app.ts. What Electron has only on
+// macOS or Windows isn't there, as on Electron: apps ask whether it is.
 // Reads of what not even Electron has are logged at debug, for the app's
 // developer.
 // See "Every API" in docs/architecture/ELECTRON-APPS.md.
@@ -74,7 +74,7 @@ export const completeElectron = (
       say(`${app} reached for ${name}, which ${why}`);
     }
   };
-  for (const [name, { elsewhere, kind, methods, properties }] of Object.entries(
+  for (const [name, { kind, methods, properties }] of Object.entries(
     ELECTRON_SURFACE,
   )) {
     let module = electron[name] as Record<string, unknown> | undefined;
@@ -88,21 +88,6 @@ export const completeElectron = (
         Object.defineProperty(module, method, {
           configurable: true,
           value: missing(app, name, method, hooks),
-          writable: true,
-        });
-      }
-    }
-    // What Electron has only on macOS or Windows does nothing on Linux.
-    for (const method of elsewhere) {
-      if (
-        !(method in module) &&
-        !(methods as readonly string[]).includes(method)
-      ) {
-        Object.defineProperty(module, method, {
-          configurable: true,
-          value: function elsewhereOnly() {
-            return undefined;
-          },
           writable: true,
         });
       }
@@ -172,26 +157,12 @@ export const completeInstances = (
         `${type}'s stand-in is a plain object, so its prototype can't be completed`,
       );
     }
-    const { elsewhere, methods, properties } = ELECTRON_INSTANCES[type];
+    const { methods, properties } = ELECTRON_INSTANCES[type];
     for (const method of methods) {
       if (!(method in proto)) {
         Object.defineProperty(proto, method, {
           configurable: true,
           value: missing(app, type, method, hooks),
-          writable: true,
-        });
-      }
-    }
-    for (const method of elsewhere) {
-      if (
-        !(method in proto) &&
-        !(methods as readonly string[]).includes(method)
-      ) {
-        Object.defineProperty(proto, method, {
-          configurable: true,
-          value: function elsewhereOnly() {
-            return undefined;
-          },
           writable: true,
         });
       }

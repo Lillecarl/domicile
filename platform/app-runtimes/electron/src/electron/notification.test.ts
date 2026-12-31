@@ -223,6 +223,37 @@ describe(createNotification, () => {
   });
 });
 
+describe("a Notification's id and group", () => {
+  it("are the app's, which it can't change", () => {
+    const { Notification } = setUp();
+    const notification = new Notification({
+      groupId: "chat",
+      groupTitle: "Chat",
+      id: "message-1",
+    });
+
+    expect(notification.id).toBe("message-1");
+    expect(notification.groupId).toBe("chat");
+    expect(notification.groupTitle).toBe("Chat");
+    expect(notification.toastXml).toBe("");
+  });
+
+  it("are an id made up and no group when the app gives none", () => {
+    const { Notification } = setUp();
+
+    expect(new Notification({ id: "" }).id).toHaveLength(36);
+    expect(new Notification().groupId).toBe("");
+  });
+});
+
+describe("Notification's history", () => {
+  it("is empty, as Electron's on Linux", async () => {
+    const { Notification } = setUp();
+
+    expect(await Notification.getHistory()).toEqual([]);
+  });
+});
+
 describe(readOnLook, () => {
   // The app's windows: "focus" when one takes the keyboard.
   const lookedAt = () => {

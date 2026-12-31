@@ -59,6 +59,9 @@ export const desktopCapturer = {
         )
       : Promise.resolve([pickerSource(types)]);
   },
+
+  /** macOS's own picker. */
+  isDisplayMediaSystemPickerAvailable: () => false,
 };
 
 /** Electron's handler: it calls `callback` once with the streams to share. */

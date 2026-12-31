@@ -958,9 +958,16 @@ is a `TypeError` in the app's main, which takes the app down with no reason
 given and no fallback. `scripts/electron-surface.ts` reads `electron.d.ts`
 from the newest release of each Electron major, from the latest down to
 twelve before 45.2.1's, and from 45.2.1, and writes
-`src/electron/surface.ts`: every module, its methods and properties, which
-exist only on macOS or Windows, and each instance class's members with its
-parents'. `electron-surface.yml` runs it every Monday and, when a new
+`src/electron/surface.ts`: every module, its methods and properties, and each
+instance class's members with its parents'.
+
+The typings mark many members as macOS's or Windows' that Electron has on
+Linux too, such as `app.accessibilitySupportEnabled`. So what's on Linux comes
+from Electron itself: `scripts/electron-on-linux.json`, which
+`scripts/electron-on-linux.mjs` prints when run in it. Record it again after
+moving `ELECTRON_VERSION`.
+
+`electron-surface.yml` runs the surface script every Monday and, when a new
 Electron changes the surface, opens a pull request with coverage.json
 measured against it, listing each gap it adds
 (`.github/scripts/electron-surface-refresh.sh`). That pull request isn't set
@@ -974,12 +981,12 @@ At start the host fills what it lacks from the surface
 
 - A Linux method the host doesn't have gives up on the app, naming it, as for
   [unsupported apps](#unsupported-apps).
-- A macOS or Windows method does nothing and gives `undefined`, as
-  Electron's does on Linux.
+- A macOS or Windows member Electron leaves out on Linux isn't there, as on
+  Electron: apps ask with `app.dock?.hide()`, and a bare call throws.
 - A property the host doesn't have logs once and reads as `undefined`; an
   object may still set it.
 - A name Electron itself doesn't have logs once ("doesn't have on Linux"):
-  the surface is stale or the app is probing.
+  the app is probing, as Slack does for `app.dock`, or the surface is stale.
 - On an object the app gets (a window, a `webContents`, a session), a read of
   a member the typings don't list reads as `undefined`, unlogged: noticing it
   would take a Proxy under each class's prototype, which is more than the

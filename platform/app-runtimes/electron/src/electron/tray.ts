@@ -424,7 +424,7 @@ export const createTray = <Menu extends WatchedMenu>(
     /** `#image` as the tray reads it, once it has. */
     #pixmaps: Pixmap[] | undefined;
     #toolTip = "";
-    #title = "";
+    readonly #guid: string | null;
     #menu: Menu | null = null;
     /** The menus a change in shows up from: the context menu and its submenus. */
     #watched = new Set<WatchedMenu>();
@@ -442,8 +442,9 @@ export const createTray = <Menu extends WatchedMenu>(
       }
     };
 
-    constructor(image: NativeImage | string, _guid?: string) {
+    constructor(image: NativeImage | string, guid?: string) {
       super();
+      this.#guid = guid ?? null;
       this.#image = imageOf(image);
       const { joined, stop } = keepOnBus(dependencies.connect, {
         join: (bus) => {
@@ -477,12 +478,11 @@ export const createTray = <Menu extends WatchedMenu>(
       this.#alive()?.item.NewToolTip();
     };
 
-    /** Shown beside the icon on macOS; kept for getTitle elsewhere. */
-    readonly setTitle = (title: string, _options?: object) => {
-      this.#title = title;
-    };
+    /** Shown beside the icon on macOS; Electron drops it on Linux. */
+    readonly setTitle = (_title: string, _options?: object) => undefined;
+    readonly getTitle = () => "";
 
-    readonly getTitle = () => this.#title;
+    readonly getGUID = () => this.#guid;
 
     readonly setContextMenu = (menu: Menu | null) => {
       const had = this.#menu !== null;

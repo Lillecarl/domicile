@@ -59,6 +59,33 @@ describe(createApp, () => {
     });
   });
 
+  it("takes a new path, as Electron does", () => {
+    const { app } = make();
+    app.setAppPath("/opt/claude");
+
+    expect(app.getAppPath()).toBe("/opt/claude");
+  });
+
+  it("turns accessibility support on once ready, and says so", () => {
+    const { app, markReady } = make();
+    const heard: unknown[] = [];
+    app.on("accessibility-support-changed", (_event, enabled) =>
+      heard.push(enabled),
+    );
+    expect(app.accessibilitySupportEnabled).toBe(false);
+    expect(() => app.setAccessibilitySupportEnabled(true)).toThrow(
+      "can only be called after app is ready",
+    );
+
+    markReady();
+    app.accessibilitySupportEnabled = true;
+
+    expect(app.accessibilitySupportEnabled).toBe(true);
+    expect(app.isAccessibilitySupportEnabled()).toBe(true);
+    expect(app.getAccessibilitySupportFeatures()).toContain("webContents");
+    expect(heard).toEqual([true]);
+  });
+
   it("takes a new version, as Electron does, and has the user agent follow it", () => {
     const { app, hooks } = make();
     let renamed = 0;

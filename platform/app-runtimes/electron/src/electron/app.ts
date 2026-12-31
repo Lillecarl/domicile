@@ -10,6 +10,7 @@ import type { PathName } from "../paths.ts";
 import { pathsUnder } from "../paths.ts";
 import type { AboutPanel } from "./about.ts";
 import { aboutBox } from "./about.ts";
+import { createAccessibilitySupport } from "./accessibility-support.ts";
 import type { MessageBoxOptions } from "./message-boxes.ts";
 import { nativeImage } from "./native-image.ts";
 import { setProxy } from "./proxy.ts";
@@ -155,8 +156,14 @@ export class ElectronApp extends EventEmitter {
   #aboutPanel: AboutPanel = {};
   #desktopName: string | undefined;
   #lock;
+  #appPath: string;
+  readonly #accessibility = createAccessibilitySupport(
+    () => this.#isReady,
+    (enabled) => {
+      this.emit("accessibility-support-changed", eventObject(), enabled);
+    },
+  );
 
-  private readonly appPath: string;
   private readonly exitWith: (code: number) => void;
   private readonly pkg: AppPackage;
   private readonly env: Readonly<Record<string, string | undefined>>;
@@ -178,7 +185,7 @@ export class ElectronApp extends EventEmitter {
     rethrow: typeof throwApart,
   ) {
     super();
-    this.appPath = appPath;
+    this.#appPath = appPath;
     this.exitWith = exitWith;
     this.pkg = pkg;
     this.env = env;
@@ -218,6 +225,14 @@ export class ElectronApp extends EventEmitter {
 
   set applicationMenu(menu: unknown) {
     this.hooks.applicationMenu?.set(menu);
+  }
+
+  get accessibilitySupportEnabled() {
+    return this.#accessibility.isEnabled();
+  }
+
+  set accessibilitySupportEnabled(enabled: boolean) {
+    this.#accessibility.setEnabled(enabled);
   }
 
   get badgeCount() {
@@ -446,32 +461,23 @@ export class ElectronApp extends EventEmitter {
 
   readonly getBadgeCount = () => this.#badgeCount;
 
-  // macOS and Windows APIs whose answers apps read on Linux too: what
-  // Electron gives there.
-  readonly getAccessibilitySupportFeatures = () => [] as string[];
-  readonly getJumpListSettings = () => ({ minItems: 0, removedItems: [] });
+  // Electron's typings mark these as macOS's and Windows', and its Linux build
+  // has them too: this is what it answers there.
+  readonly getAccessibilitySupportFeatures = this.#accessibility.features;
+  readonly isAccessibilitySupportEnabled = this.#accessibility.isEnabled;
+  readonly setAccessibilitySupportEnabled = this.#accessibility.setEnabled;
+  readonly setAccessibilitySupportFeatures = this.#accessibility.setFeatures;
   readonly getLoginItemSettings = (_options?: unknown) => ({
     executableWillLaunchAtLogin: false,
-    launchItems: [],
-    openAsHidden: false,
     openAtLogin: false,
-    restoreState: false,
-    status: "not-registered",
-    wasOpenedAsHidden: false,
     wasOpenedAtLogin: false,
   });
+  readonly setLoginItemSettings = (_settings: unknown) => undefined;
+  readonly addRecentDocument = (_path: string) => undefined;
+  readonly clearRecentDocuments = () => undefined;
   readonly getRecentDocuments = () => [] as string[];
-  readonly isAccessibilitySupportEnabled = () => false;
-  readonly isActive = () => true;
-  readonly isHidden = () => false;
-  readonly isInApplicationsFolder = () => false;
-  readonly isSecureKeyboardEntryEnabled = () => false;
-  readonly setUserTasks = (_tasks: unknown) => false;
-
-  /** macOS's, which brings the app forward. */
-  readonly show = () => {
-    this.focus();
-  };
+  readonly removeAsDefaultProtocolClient = (_protocol: string) => false;
+  readonly setAppUserModelId = (_id: string) => undefined;
 
   /** Whether Unity's launcher shows the badge: no Domicile shell is Unity. */
   readonly isUnityRunning = () => false;
@@ -480,7 +486,12 @@ export class ElectronApp extends EventEmitter {
     this.#desktopName = name;
   };
 
-  readonly getAppPath = () => this.appPath;
+  readonly getAppPath = () => this.#appPath;
+
+  /** Electron's own, which its typings leave out. */
+  readonly setAppPath = (path: string) => {
+    this.#appPath = path;
+  };
 
   readonly getName = () => this.#name;
 

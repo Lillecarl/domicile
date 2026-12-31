@@ -3,6 +3,7 @@
 // docs/architecture/NOTIFICATIONS.md for what Domicile's server does with
 // each field.
 
+import { randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { isAbsolute } from "node:path";
 
@@ -65,6 +66,10 @@ export type NotificationOptions = {
   /** A sound theme's name, or a sound file's path. */
   sound?: string | undefined;
   closeButtonText?: string | undefined;
+  id?: string | undefined;
+  groupId?: string | undefined;
+  groupTitle?: string | undefined;
+  toastXml?: string | undefined;
 };
 
 /** What the server says the user did with a notification. */
@@ -98,6 +103,13 @@ export const createNotification = (
   class Notification extends EventEmitter {
     static readonly isSupported = () => true;
 
+    // macOS's and Windows' notification center, which Electron finds empty on
+    // Linux.
+    static readonly getHistory = async () => [] as Notification[];
+    static readonly remove = (_id: string | readonly string[]) => undefined;
+    static readonly removeAll = () => undefined;
+    static readonly removeGroup = (_groupId: string) => undefined;
+
     title: string;
     subtitle: string;
     body: string;
@@ -110,7 +122,12 @@ export const createNotification = (
     sound: string;
     /** Kept for the app: the desktop's notifications have no close button text. */
     closeButtonText: string;
+    /** Kept for the app: only Windows shows it. */
+    toastXml: string;
     readonly #icon: string;
+    readonly #appsId: string;
+    readonly #groupId: string;
+    readonly #groupTitle: string;
     #id = 0;
 
     constructor(options: NotificationOptions = {}) {
@@ -131,7 +148,27 @@ export const createNotification = (
       this.actions = options.actions ?? [];
       this.sound = options.sound ?? "";
       this.closeButtonText = options.closeButtonText ?? "";
+      this.toastXml = options.toastXml ?? "";
       this.#icon = options.icon ?? "";
+      this.#appsId =
+        options.id === undefined || options.id === ""
+          ? randomUUID()
+          : options.id;
+      this.#groupId = options.groupId ?? "";
+      this.#groupTitle = options.groupTitle ?? "";
+    }
+
+    /** The app's name for it, or one made up. */
+    get id() {
+      return this.#appsId;
+    }
+
+    get groupId() {
+      return this.#groupId;
+    }
+
+    get groupTitle() {
+      return this.#groupTitle;
     }
 
     /** Shows it, or updates it in place if it is up. */

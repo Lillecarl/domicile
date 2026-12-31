@@ -2,7 +2,9 @@
 // Linux Electron app can reach in the main process, from the `electron.d.ts`
 // of the newest release of each Electron major, from the latest down to
 // `MAJORS` before the one `src/electron/version.ts` names, and of that one:
-// an app calls what its own Electron has, older or newer.
+// an app calls what its own Electron has, older or newer. The typings mark
+// members as macOS's or Windows' that Electron has on Linux too, so for those
+// `electron-on-linux.json` says, asked of Electron itself.
 //
 //   bun scripts/electron-surface.ts
 //
@@ -13,15 +15,45 @@
 import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { stderr } from "node:process";
 
 import { ELECTRON_VERSION } from "../src/electron/version";
+import onLinux from "./electron-on-linux.json";
 
-/** Electron's modules for Linux, as `lib/browser/api/module-list.ts` has them. */
-const NOT_ON_LINUX = new Set([
+/** Modules whose typings are all macOS's, though they don't mark each member. */
+const MAC_MODULES = new Set([
   "inAppPurchase",
   "pushNotifications",
   "ShareMenu",
 ]);
+
+/** Members Electron's modules have that its typings leave out. */
+const UNTYPED = new Map([
+  ["app", ["setAppPath", "setVersion"]],
+  ["desktopCapturer", ["isDisplayMediaSystemPickerAvailable"]],
+  ["protocol", ["getStandardSchemes", "interceptProtocol", "registerProtocol"]],
+  ["webContents", ["create"]],
+]);
+
+type Answers = Readonly<Record<string, Readonly<Record<string, boolean>>>>;
+
+/** `answers` as `owner.member`: those Electron has on Linux, and those asked. */
+const answersOf = (answers: Answers) => {
+  const members = Object.entries(answers).flatMap(([owner, theirs]) =>
+    Object.entries(theirs).map(
+      ([member, has]) => [`${owner}.${member}`, has] as const,
+    ),
+  );
+  return {
+    asked: new Set(members.map(([member]) => member)),
+    has: new Set(members.filter(([, has]) => has).map(([member]) => member)),
+  };
+};
+const MODULES_ON_LINUX = answersOf(onLinux.modules);
+const INSTANCES_ON_LINUX = answersOf(onLinux.instances);
+
+/** Members the typings mark as elsewhere's that nobody asked Electron about. */
+const unasked = new Set<string>();
 
 /** Members every EventEmitter has, which `node:events` gives. */
 const EMITTER = new Set([
@@ -113,11 +145,8 @@ const block = (types: string, header: string) => {
   return types.slice(start, types.indexOf("\n  }\n", start));
 };
 
-/**
- * A module's members: on Linux, and the methods Electron has only elsewhere,
- * which it leaves on Linux as calls that do nothing.
- */
-type Members = { methods: string[]; properties: string[]; elsewhere: string[] };
+/** A module's or an object's members on Linux. */
+type Members = { methods: string[]; properties: string[] };
 
 /** What electron.d.ts says of a member only the main process has. */
 const MAIN_ONLY = /only available in the main process/;
@@ -126,17 +155,17 @@ const MAIN_ONLY = /only available in the main process/;
  * The members a block declares for Linux, `static` ones or the rest, and in
  * a `renderer` without those only the main process has. A member's
  * platforms are in the `@platform` of the comment right before its first
- * declaration.
+ * declaration, and `hasAnyway` says whether Linux has one without it there.
  */
 const membersOf = (
   text: string,
   statics: boolean,
   renderer = false,
+  hasAnyway: (name: string) => boolean = () => false,
 ): Members => {
   const methods = new Set<string>();
   const properties = new Set<string>();
   const notLinux = new Set<string>();
-  const elsewhere = new Set<string>();
   const mainOnly = new Set<string>();
   const seen = new Set<string>();
   const pattern = statics
@@ -149,7 +178,11 @@ const membersOf = (
     if (!seen.has(name)) {
       seen.add(name);
       const platforms = /@platform ([\w,]+)/.exec(doc)?.[1];
-      if (platforms !== undefined && !platforms.split(",").includes("linux")) {
+      if (
+        platforms !== undefined &&
+        !platforms.split(",").includes("linux") &&
+        !hasAnyway(name)
+      ) {
         notLinux.add(name);
       }
       if (renderer && MAIN_ONLY.test(doc)) {
@@ -159,16 +192,11 @@ const membersOf = (
     if (mainOnly.has(name)) {
       continue;
     }
-    if (notLinux.has(name)) {
-      if (kind === "(") {
-        elsewhere.add(name);
-      }
-      continue;
+    if (!notLinux.has(name)) {
+      (kind === "(" ? methods : properties).add(name);
     }
-    (kind === "(" ? methods : properties).add(name);
   }
   return {
-    elsewhere: [...elsewhere].filter((name) => !methods.has(name)).sort(),
     methods: [...methods].sort(),
     properties: [...properties].sort(),
   };
@@ -265,9 +293,6 @@ const merge = (known: Members | undefined, found: Members): Members =>
   known === undefined
     ? found
     : {
-        elsewhere: [
-          ...new Set([...known.elsewhere, ...found.elsewhere]),
-        ].sort(),
         methods: [...new Set([...known.methods, ...found.methods])].sort(),
         properties: [
           ...new Set([...known.properties, ...found.properties]),
@@ -296,9 +321,9 @@ const covered = await versions();
 for (const version of covered) {
   const types = await fetchTypes(version);
   for (const [name, parent] of Object.entries(INSTANCES)) {
-    let found = membersOf(block(types, `class ${name} `), false);
+    let found = instanceOf(types, name);
     if (parent !== undefined) {
-      found = merge(found, membersOf(block(types, `class ${parent} `), false));
+      found = merge(found, instanceOf(types, parent));
     }
     instances[name] = merge(instances[name], found);
   }
@@ -318,7 +343,30 @@ for (const version of covered) {
   );
 }
 
-/** The modules that `namespaces` of electron.d.ts export. */
+/** Whether Linux has `owner`'s member, as `on` has Electron's answer. */
+function answerOf(on: ReturnType<typeof answersOf>, owner: string) {
+  return (member: string) => {
+    if (!on.asked.has(`${owner}.${member}`)) {
+      unasked.add(`${owner}.${member}`);
+    }
+    return on.has.has(`${owner}.${member}`);
+  };
+}
+
+/** The members an object of class `name` has on Linux. */
+function instanceOf(types: string, name: string) {
+  return membersOf(
+    block(types, `class ${name} `),
+    false,
+    false,
+    answerOf(INSTANCES_ON_LINUX, name),
+  );
+}
+
+/**
+ * The modules that `namespaces` of electron.d.ts export. A preload's have
+ * only what the typings give Linux: nobody asked Electron's.
+ */
 function surfaceOf(types: string, namespaces: string[], renderer = false) {
   const exports = namespaces.flatMap((namespace) => [
     ...block(types, `namespace ${namespace} {`).matchAll(
@@ -331,26 +379,41 @@ function surfaceOf(types: string, namespaces: string[], renderer = false) {
   const surface: Surface = {};
   for (const match of exports) {
     const [, keyword, name = ""] = match;
-    if (NOT_ON_LINUX.has(name) || name in surface) {
+    if (name in surface || (renderer && MAC_MODULES.has(name))) {
       continue;
     }
+    const has = renderer ? undefined : answerOf(MODULES_ON_LINUX, name);
+    const linuxOf = (members: Members): Members =>
+      has !== undefined && MAC_MODULES.has(name)
+        ? {
+            methods: members.methods.filter(has),
+            properties: members.properties.filter(has),
+          }
+        : merge(members, { methods: UNTYPED.get(name) ?? [], properties: [] });
     if (keyword === "const" && match[3] === undefined) {
       // `const app: App`: an object with the interface's members.
       const iface = match[4] ?? "";
       const text = types.includes(`\n  interface ${iface} `)
         ? block(types, `interface ${iface} `)
         : block(types, `class ${iface} `);
-      surface[name] = { kind: "object", ...membersOf(text, false, renderer) };
+      surface[name] = {
+        kind: "object",
+        ...linuxOf(membersOf(text, false, renderer, has)),
+      };
     } else if (keyword === "const") {
       // `const session: typeof Session`: the class's statics.
       surface[name] = {
         kind: "object",
-        ...membersOf(block(types, `class ${match[4]} `), true, renderer),
+        ...linuxOf(
+          membersOf(block(types, `class ${match[4]} `), true, renderer, has),
+        ),
       };
     } else {
       surface[name] = {
         kind: "class",
-        ...membersOf(block(types, `class ${name} `), true, renderer),
+        ...linuxOf(
+          membersOf(block(types, `class ${name} `), true, renderer, has),
+        ),
       };
     }
   }
@@ -370,7 +433,7 @@ await writeFile(
 //
 // Every module a Linux Electron app can require in its main process, and for
 // each its methods and properties on Linux, an object's own or a class's
-// statics, and the methods it has only on macOS or Windows (\`elsewhere\`).
+// statics, those the typings mark as macOS's or Windows' among them.
 
 export const ELECTRON_SURFACE = ${JSON.stringify(sortedOf(surface), null, 2)} as const;
 
@@ -394,3 +457,9 @@ export const ELECTRON_PRELOAD = ${JSON.stringify(sortedOf(preload), null, 2)} as
 export const ELECTRON_PRELOAD_PROCESS = ${JSON.stringify(preloadProcess, null, 2)} as const;
 `,
 );
+
+if (unasked.size > 0) {
+  stderr.write(
+    `Taken as not on Linux, as electron-on-linux.json has no answer: ${[...unasked].sort().join(", ")}\n`,
+  );
+}

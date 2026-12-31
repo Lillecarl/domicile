@@ -132,6 +132,7 @@ export type MenuItemOptions<Window> = {
   label?: string;
   sublabel?: string;
   toolTip?: string;
+  accessibilityLabel?: string;
   /** Electron takes anything here, `false` for none. */
   accelerator?: unknown;
   icon?: NativeImage | string;
@@ -190,6 +191,10 @@ export type MenuItem<Window> = {
   /** Clicks it as its menu would: toggles it, then its click or its role. */
   click: (event?: ClickEvent, window?: Window | null) => void;
   registerAccelerator: boolean;
+  acceleratorWorksWhenHidden: boolean;
+  accessibilityLabel: string;
+  /** The shortcut the user gave it, on macOS. */
+  readonly userAccelerator: null;
   label: string;
   sublabel: string;
   toolTip: string;
@@ -253,6 +258,8 @@ const ROLES_BY_LOWER_CASE = new Map(
 /** An item's own keys, which one the app adds of the same name can't replace. */
 const OWN_KEYS = new Set<PropertyKey>([
   "accelerator",
+  "acceleratorWorksWhenHidden",
+  "accessibilityLabel",
   "checked",
   "click",
   "commandId",
@@ -268,6 +275,7 @@ const OWN_KEYS = new Set<PropertyKey>([
   "submenu",
   "toolTip",
   "type",
+  "userAccelerator",
   "visible",
 ]);
 
@@ -385,6 +393,9 @@ export const createMenu = <Window>(dependencies: MenuDependencies<Window>) => {
     readonly icon: NativeImage | undefined;
     readonly menus = new Set<Menu<Window>>();
     registerAccelerator: boolean;
+    acceleratorWorksWhenHidden: boolean;
+    accessibilityLabel: string;
+    readonly userAccelerator = null;
     readonly #role: Role | undefined;
     readonly #onClick: MenuItemOptions<Window>["click"];
     #label: string;
@@ -415,6 +426,9 @@ export const createMenu = <Window>(dependencies: MenuDependencies<Window>) => {
       this.icon = iconOf(options.icon);
       this.#onClick = options.click;
       this.registerAccelerator = options.registerAccelerator ?? true;
+      this.acceleratorWorksWhenHidden =
+        options.acceleratorWorksWhenHidden ?? true;
+      this.accessibilityLabel = options.accessibilityLabel ?? "";
       this.#label =
         options.label ??
         spec?.label.replace("{app}", dependencies.appName()) ??
@@ -614,12 +628,12 @@ export const createMenu = <Window>(dependencies: MenuDependencies<Window>) => {
       return menu;
     },
     getApplicationMenu: () => applicationMenu,
-    /** macOS's responder chain; nothing answers elsewhere. */
-    sendActionToFirstResponder: (_action: string) => undefined,
     setApplicationMenu: (menu: Menu<Window> | null) => {
       applicationMenu = menu;
       dependencies.setApplicationMenu(menu);
     },
+    /** For a system tray Domicile doesn't draw. */
+    setHighlightColors: (_colors: unknown) => undefined,
   });
 
   /** The entries the tray and the menu bar draw, numbered for a click. */

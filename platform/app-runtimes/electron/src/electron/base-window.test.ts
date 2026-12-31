@@ -283,3 +283,31 @@ describe("A window's looks and input", () => {
     expect(heard).toEqual(["browser-backward", "browser-forward"]);
   });
 });
+
+describe("what Electron's typings mark as macOS's or Windows'", () => {
+  it("answers as Electron's Linux build does", () => {
+    const { BaseWindow } = setUp();
+    const window = new BaseWindow({ show: false });
+
+    window.documentEdited = true;
+    window.representedFilename = "/home/me/notes.md";
+    window.movable = false;
+
+    expect(window.documentEdited).toBe(false);
+    expect(window.isDocumentEdited()).toBe(false);
+    expect(window.representedFilename).toBe("");
+    expect(window.isTabletMode()).toBe(false);
+    expect(window.movable).toBe(true);
+    expect(window.setThumbarButtons([])).toBe(false);
+  });
+
+  it("keeps whether it's focusable", () => {
+    const { BaseWindow } = setUp();
+    const window = new BaseWindow({ focusable: false, show: false });
+    expect(window.isFocusable()).toBe(false);
+
+    window.focusable = true;
+
+    expect(window.focusable).toBe(true);
+  });
+});

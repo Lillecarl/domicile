@@ -103,14 +103,30 @@ describe(completeElectron, () => {
   });
 });
 
-describe("what Electron has only elsewhere", () => {
-  it("does nothing on Linux, as Electron's does", () => {
+describe("what Electron's typings mark as macOS's or Windows'", () => {
+  it("isn't there when Electron's Linux build lacks it, as apps ask", () => {
     const { hooks: h, said } = hooks();
     const electron = completeElectron({ app: {} }, "Element", h);
-    const app = electron.app as { setAppUserModelId: (id: string) => unknown };
+    const app = electron.app as Record<string, unknown>;
 
-    expect(app.setAppUserModelId("im.riot.app")).toBeUndefined();
-    expect(said).toEqual([]);
+    expect(app.dock).toBeUndefined();
+    expect(app.hide).toBeUndefined();
+    expect(said).toEqual([
+      "absent: Element reached for app.dock, which Electron 45.2.1 doesn't have on Linux",
+      "absent: Element reached for app.hide, which Electron 45.2.1 doesn't have on Linux",
+    ]);
+  });
+
+  it("is never called missing from Electron when its Linux build has it", () => {
+    const { hooks: h, said } = hooks();
+    const electron = completeElectron({ app: {} }, "Slack", h);
+    const app = electron.app as Record<string, unknown>;
+
+    expect(app.accessibilitySupportEnabled).toBeUndefined();
+    expect(typeof app.setAppUserModelId).toBe("function");
+    expect(said).toEqual([
+      "warn: Slack reached for app.accessibilitySupportEnabled, which Domicile's Electron doesn't have yet",
+    ]);
   });
 });
 
@@ -125,17 +141,14 @@ describe("completeInstances", () => {
     }
     completeInstances({ BrowserWindow: Window.prototype }, "Element", h);
     const window = new Window() as Window & {
-      setContentProtection: (on: boolean) => void;
       flashFrame: (on: boolean) => void;
-      setVibrancy: (kind: string) => void;
       excludedFromShownWindowsMenu: boolean;
       accessibleTitle: string;
     };
 
     expect(window.getTitle()).toBe("Notes");
     expect(window.isVisible()).toBe(true);
-    expect(window.setVibrancy("sidebar")).toBeUndefined();
-    expect(window.setContentProtection(true)).toBeUndefined();
+    expect("setWindowButtonVisibility" in window).toBe(false);
     window.accessibleTitle = "Notes";
     expect(window.accessibleTitle).toBe("Notes");
     expect(() => window.flashFrame(true)).toThrow();

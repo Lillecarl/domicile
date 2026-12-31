@@ -317,7 +317,7 @@
         "scripts/electron-surface.ts": 7,
         "src/asar-fixture.ts": 2,
         "src/electron/browser-window.ts": 2,
-        "src/electron/complete.ts": 10,
+        "src/electron/complete.ts": 8,
         "src/electron/file-fetch.ts": 1,
         "src/electron/menu.ts": 2,
         "src/electron/native-image.ts": 1,

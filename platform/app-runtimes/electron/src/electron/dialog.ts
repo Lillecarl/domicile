@@ -197,6 +197,12 @@ export const createDialog = (dependencies: DialogDependencies) => {
     ] as const;
 
   return {
+    /** macOS's and Windows': Electron throws this on Linux. */
+    showCertificateTrustDialog: (): never => {
+      throw new TypeError(
+        "dialogBinding.showCertificateTrustDialog is not a function",
+      );
+    },
     showErrorBox: (title: string, content: string) => {
       dependencies.printError(`${title}\n${content}`);
       if (dependencies.isReady()) {

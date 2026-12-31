@@ -12,9 +12,13 @@
   "WebContents.getOrCreateDevToolsTargetId missing",
   "WebContents.isBeingCaptured missing",
   "WebContents.startDrag missing",
+  "protocol.getStandardSchemes missing",
+  "protocol.interceptProtocol missing",
+  "protocol.registerProtocol missing",
   "sharedTexture.importSharedTexture missing",
   "sharedTexture.sendSharedTexture missing",
   "sharedTexture.setSharedTextureReceiver missing",
   "sharedTexture.subtle absent",
+  "webContents.create missing",
   "webContents.fromDevToolsTargetId missing"
 ]

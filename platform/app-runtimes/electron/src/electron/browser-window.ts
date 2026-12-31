@@ -143,6 +143,7 @@ export type BrowserWindowOptions = {
   readonly fullscreen?: boolean | undefined;
   /** Whether `setFullScreen` can make it fullscreen; true unless false. */
   readonly fullscreenable?: boolean | undefined;
+  readonly focusable?: boolean | undefined;
   /** The menu bar hides until the user presses Alt. */
   readonly autoHideMenuBar?: boolean | undefined;
   /** False for a window with no title bar, whose menu bar never shows. */
@@ -1109,6 +1110,8 @@ export const createBrowserWindow = <Menu extends EventEmitter>(
     }
     // The shell draws the window, and redraws it as its pages draw.
     readonly invalidate = () => undefined;
+    /** macOS's dictionary panel. */
+    readonly showDefinitionForSelection = () => undefined;
     // An offscreen window is refused, so no page is offscreen, and these
     // answer as Electron's do for one that isn't.
     readonly isOffscreen = () => false;
@@ -2543,6 +2546,7 @@ export const createBrowserWindow = <Menu extends EventEmitter>(
     /** What the engine holds the app asked, so it hears each only once. */
     #asked: WindowState = NORMAL;
     #fullScreenable: boolean;
+    #focusable: boolean;
     #parent: BaseWindow | undefined;
     readonly #modal: boolean;
     /** Whether the app has it take input: setEnabled. */
@@ -2578,6 +2582,7 @@ export const createBrowserWindow = <Menu extends EventEmitter>(
         options.frame !== false &&
         (options.titleBarStyle ?? "default") === "default";
       this.#fullScreenable = options.fullscreenable ?? true;
+      this.#focusable = options.focusable ?? true;
       if (options.fullscreen === true && this.#fullScreenable) {
         this.#wants = { ...NORMAL, fullscreen: true };
       }
@@ -2825,12 +2830,16 @@ export const createBrowserWindow = <Menu extends EventEmitter>(
     readonly setFullScreenable = (fullscreenable: boolean) => {
       this.#fullScreenable = fullscreenable;
     };
+    /** Kept for the app: the desktop says which window takes the keyboard. */
+    readonly isFocusable = () => this.#focusable;
+    readonly setFocusable = (focusable: boolean) => {
+      this.#focusable = focusable;
+    };
     // The shell lays windows out: they read as the shell keeps them, where it
     // put them.
     readonly isSimpleFullScreen = () => false;
     readonly isKiosk = () => false;
     readonly isAlwaysOnTop = () => false;
-    readonly isFocusable = () => true;
     readonly isResizable = () => true;
     readonly isMovable = () => true;
     readonly isMinimizable = () => true;
@@ -2844,7 +2853,6 @@ export const createBrowserWindow = <Menu extends EventEmitter>(
     readonly setAlwaysOnTop = (_flag: boolean, _level?: string) => undefined;
     readonly moveTop = () => undefined;
     readonly moveAbove = (_mediaSourceId: string) => undefined;
-    readonly setFocusable = (_focusable: boolean) => undefined;
     readonly setResizable = (_resizable: boolean) => undefined;
     readonly setMovable = (_movable: boolean) => undefined;
     readonly setMinimizable = (_minimizable: boolean) => undefined;
@@ -2864,6 +2872,24 @@ export const createBrowserWindow = <Menu extends EventEmitter>(
     readonly setPosition = (_x: number, _y: number) => undefined;
     readonly getPosition = () => [0, 0];
     readonly getNormalBounds = () => this.getBounds();
+    // Electron's typings mark these as macOS's or Windows', and its Linux build
+    // has them too, doing nothing: this is what it answers there.
+    readonly closeFilePreview = () => undefined;
+    readonly getRepresentedFilename = () => "";
+    readonly isDocumentEdited = () => false;
+    readonly isTabletMode = () => false;
+    readonly previewFile = (_path: string, _displayName?: string) => undefined;
+    readonly setBackgroundMaterial = (_material: string) => undefined;
+    readonly setDocumentEdited = (_edited: boolean) => undefined;
+    readonly setOverlayIcon = (_overlay: unknown, _description: string) =>
+      undefined;
+    readonly setRepresentedFilename = (_filename: string) => undefined;
+    readonly setSheetOffset = (_offsetY: number, _offsetX?: number) =>
+      undefined;
+    readonly setThumbarButtons = (_buttons: readonly unknown[]) => false;
+    readonly setTouchBar = (_touchBar: unknown) => undefined;
+    readonly setVibrancy = (_type: string | null, _options?: unknown) =>
+      undefined;
     // The desktop file names the app's icon, and the shell draws windows.
     readonly setIcon = (_icon: unknown) => undefined;
     readonly setBackgroundColor = (_color: string) => undefined;
@@ -3044,6 +3070,48 @@ export const createBrowserWindow = <Menu extends EventEmitter>(
     }
     set resizable(flag: boolean) {
       this.setResizable(flag);
+    }
+    get movable() {
+      return this.isMovable();
+    }
+    set movable(flag: boolean) {
+      this.setMovable(flag);
+    }
+    get minimizable() {
+      return this.isMinimizable();
+    }
+    set minimizable(flag: boolean) {
+      this.setMinimizable(flag);
+    }
+    get maximizable() {
+      return this.isMaximizable();
+    }
+    set maximizable(flag: boolean) {
+      this.setMaximizable(flag);
+    }
+    get closable() {
+      return this.isClosable();
+    }
+    set closable(flag: boolean) {
+      this.setClosable(flag);
+    }
+    get focusable() {
+      return this.isFocusable();
+    }
+    set focusable(flag: boolean) {
+      this.setFocusable(flag);
+    }
+    get documentEdited() {
+      return this.isDocumentEdited();
+    }
+    set documentEdited(flag: boolean) {
+      this.setDocumentEdited(flag);
+    }
+    get representedFilename() {
+      return this.getRepresentedFilename();
+    }
+    set representedFilename(filename: string) {
+      this.setRepresentedFilename(filename);
     }
     get visibleOnAllWorkspaces() {
       return this.isVisibleOnAllWorkspaces();
@@ -3372,6 +3440,8 @@ export const createBrowserWindow = <Menu extends EventEmitter>(
     // The page's own methods Electron's window forwards, most undocumented.
     readonly closeDevTools: WebContents["closeDevTools"] = (...args) =>
       this.webContents.closeDevTools(...args);
+    readonly showDefinitionForSelection: WebContents["showDefinitionForSelection"] =
+      () => this.webContents.showDefinitionForSelection();
     readonly getBackgroundThrottling: WebContents["getBackgroundThrottling"] = (
       ...args
     ) => this.webContents.getBackgroundThrottling(...args);

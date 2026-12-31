@@ -334,6 +334,9 @@ wider request is easier to decline.
 - [x] Rules for a phone, one switch each
 - [x] Remove the phone's own entries from `READOUTS`, but for the PIN pad's tap
       and the card profile
-- [ ] Measure the ring on the phone itself
+- [x] Measure the ring on the phone itself: 0.26 s from imsd's call to the ring,
+      one call after a minute idle, on a Fairphone 4. Three questions come
+      before it, about 50 ms each. With a shell that polled, and 10 to 12
+      questions, it was 0.38 and 0.50 s. No time exists from before the rules
 - [ ] Emergency calls from a locked screen, compiled: refused today. See
       `EMERGENCY-CALLS-WHILE-LOCKED.md`

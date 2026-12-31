@@ -1,0 +1,57 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: domicile CI <ci@domicile.invalid>
+Date: Thu, 31 Dec 2026 00:00:00 +0000
+Subject: [PATCH] domicile: a drag that may not scroll does not glide
+
+InputRouterImpl::SendGestureEvent hands a gesture to the fling controller
+before the touch action filter. So a quick drag on `touch-action: none`
+starts a fling whose scroll updates are all filtered: nothing moves, but
+for up to a second the next touch only cancels that fling, and
+TouchscreenTapSuppressionController drops its tap. The page hears
+pointerdown and pointerup, and no click.
+
+A touchscreen fling that ends a dropped scroll now has no speed. The
+controller ends such a fling at once with a kGestureScrollEnd, which also
+resets the filter.
+---
+diff --git a/components/input/touch_action_filter.h b/components/input/touch_action_filter.h
+--- a/components/input/touch_action_filter.h
++++ b/components/input/touch_action_filter.h
+@@ -64,6 +64,12 @@
+   // the renderer for a touch start event that is currently in flight.
+   void OnSetCompositorAllowedTouchAction(cc::TouchAction);
+ 
++  // DOMICILE: whether the touch action forbids the scroll in progress, so
++  // that none of it reaches the page. Not known while its events are deferred.
++  bool drops_scroll() const {
++    return drop_scroll_events_ && !has_deferred_events_;
++  }
++
+   std::optional<cc::TouchAction> allowed_touch_action() const {
+     return allowed_touch_action_;
+   }
+diff --git a/components/input/input_router_impl.cc b/components/input/input_router_impl.cc
+--- a/components/input/input_router_impl.cc
++++ b/components/input/input_router_impl.cc
+@@ -176,6 +176,19 @@
+ 
+   GestureEventWithLatencyInfo gesture_event(original_gesture_event);
+ 
++  // DOMICILE: a drag that `touch-action` forbids scrolls nothing, so it must
++  // not glide either. The fling controller takes a fling before the filter
++  // sees it, and the unseen glide swallows the next tap as the one that stops
++  // it. At no speed, the controller ends the scroll at once.
++  if (gesture_event.event.GetType() ==
++          WebInputEvent::Type::kGestureFlingStart &&
++      gesture_event.event.SourceDevice() ==
++          blink::WebGestureDevice::kTouchscreen &&
++      touch_action_filter_.drops_scroll()) {
++    gesture_event.event.data.fling_start.velocity_x = 0;
++    gesture_event.event.data.fling_start.velocity_y = 0;
++  }
++
+   auto weak_this = weak_ptr_factory_.GetWeakPtr();
+   const bool consumed_by_fling =
+       gesture_event_queue_.PassToFlingController(gesture_event);
+-- 
+2.51.0

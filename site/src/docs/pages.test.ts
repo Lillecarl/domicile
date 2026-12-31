@@ -30,6 +30,10 @@ describe("the docs pages", () => {
   });
 });
 
+/** Whether `html` starts or ends a drawer, spelled as `Markdown` reads it. */
+const isDrawer = (html: string): boolean =>
+  /^(?:<details>\n<summary>[^<]+<\/summary>|<\/details>)$/.test(html);
+
 describe("what the docs pages say", () => {
   const read = PAGES.map((page) => {
     const slug = slugger();
@@ -77,12 +81,12 @@ describe("what the docs pages say", () => {
     ).toEqual([]);
   });
 
-  test("no page has raw HTML, which the site leaves out", () => {
+  test("no page has raw HTML but drawers, as the site leaves the rest out", () => {
     expect(
       read.flatMap(({ all, page }) =>
         all
           .filter((node) => node.type === "html")
-          .filter(({ value }) => !value.startsWith("<!--"))
+          .filter(({ value }) => !(value.startsWith("<!--") || isDrawer(value)))
           .map(({ value }) => `${page.source}: ${value}`),
       ),
     ).toEqual([]);

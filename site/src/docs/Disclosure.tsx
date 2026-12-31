@@ -7,15 +7,15 @@ import { flex } from "../../styled-system/patterns";
 type Props = {
   /** What the contents are, such as "Docs menu". */
   label: string;
-  /** What is showing now, beside the label, such as the page being read. */
+  /** Beside the label: what is showing now, or how much is folded away. */
   detail: string;
   children: ReactNode;
 };
 
 /**
- * A slim row that folds its contents away, for navigation on a narrow screen.
- * A native `<details>`, so touch, Enter and Space toggle it and its expanded
- * state is announced without a script.
+ * A slim row that folds its contents away. A native `<details>`, so touch,
+ * Enter and Space toggle it, its expanded state is announced without a script,
+ * and a link or a search in the page that leads inside opens it.
  */
 export const Disclosure = ({ label, detail, children }: Props) => (
   <details className={detailsStyles}>

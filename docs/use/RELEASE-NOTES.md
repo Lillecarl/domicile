@@ -115,6 +115,9 @@ Every change to Domicile passes an automatic security gate that refuses code rea
 
 ### Also new
 
+<details>
+<summary>Smaller features</summary>
+
 #### Browser
 
 - Browser windows run Chromium 162, up from 160.
@@ -180,7 +183,12 @@ Every change to Domicile passes an automatic security gate that refuses code rea
 - `domicile` commands complete with Tab in bash, zsh, fish, nushell, elvish and PowerShell. [How to turn it on](../CLI.md#domicile-completions-bashzshfishnushellelvishpowershell)
 - If your mouse moves by itself and keeps the screens on, set `idle.ignore_pointer_motion`. [Locking and sleep](LOCK-AND-IDLE.md)
 
+</details>
+
 ### Fixes
+
+<details>
+<summary>Every fix</summary>
 
 #### Electron apps
 
@@ -729,6 +737,8 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - In Scanner, what the scanner's button scans stays set when you choose a preset, and Split facing pages works for a book lying sideways.
 - `domicile virtual-monitor add` is refused when no workspace is left for it, instead of ending the desktop.
 
+</details>
+
 Special thanks to: [ploug](https://github.com/ploug), [mecattaf](https://github.com/mecattaf), [Lillecarl](https://github.com/Lillecarl), [yanbab](https://github.com/yanbab) & [gettbitgirl](https://github.com/gettbitgirl)
 
 ## 1.3.0
@@ -759,6 +769,9 @@ Keep work and personal apart: each profile has its own sign-ins and extensions, 
 [Profiles](BROWSER.md#profiles) · [#2212](https://github.com/cprussin/domicile/pull/2212) · [#2231](https://github.com/cprussin/domicile/pull/2231) · [#2234](https://github.com/cprussin/domicile/pull/2234) · [#2236](https://github.com/cprussin/domicile/pull/2236) · [#2259](https://github.com/cprussin/domicile/pull/2259)
 
 ### Also new
+
+<details>
+<summary>Smaller features</summary>
 
 - Email links, in apps and on web pages, ask which Gmail inbox or alias to write from, then open a new message in that inbox. Each Gmail account signs in once more, for its aliases. [Notifications](NOTIFICATIONS.md#inboxes)
 - Remove a copy from the clipboard history with its Remove button or the Delete key. Removing what is on your clipboard empties it. [Clipboard](CLIPBOARD.md)
@@ -791,7 +804,12 @@ Keep work and personal apart: each profile has its own sign-ins and extensions, 
 - Detailed logging says what each window, workspace, overview and scratchpad action did, so saved logs show how the desk got where it is.
 - Chromium 160. [#2023](https://github.com/cprussin/domicile/pull/2023)
 
+</details>
+
 ### Fixes
+
+<details>
+<summary>Every fix</summary>
 
 - The night light warms the pointer on a DisplayLink monitor too, instead of leaving it looking blue.
 - A download that waits on a picker nobody answers, such as a Slack download from a hidden window, no longer stops every later download in the browser from asking where to save. "Save video as…" asks again.
@@ -838,6 +856,8 @@ Keep work and personal apart: each profile has its own sign-ins and extensions, 
 - DisplayLink docks no longer freeze the desktop. [#2043](https://github.com/cprussin/domicile/pull/2043) · [#2045](https://github.com/cprussin/domicile/pull/2045)
 - The lock screen always gets your typing. [Locking and sleep](LOCK-AND-IDLE.md) · [#2039](https://github.com/cprussin/domicile/pull/2039) · [#2140](https://github.com/cprussin/domicile/pull/2140)
 - A notification says so when the desktop can't use your graphics card. [Graphics problems](TROUBLESHOOTING.md#graphics-problems) · [#2071](https://github.com/cprussin/domicile/pull/2071)
+
+</details>
 
 Special thanks to: [ploug](https://github.com/ploug), [mecattaf](https://github.com/mecattaf) & [yanbab](https://github.com/yanbab)
 

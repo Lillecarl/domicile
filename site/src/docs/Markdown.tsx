@@ -10,6 +10,7 @@ import { CodeBlock } from "../code/CodeBlock";
 import type { Language } from "../code/highlight";
 import { Carousel } from "../media/Carousel";
 import { Media } from "../media/Media";
+import { Disclosure } from "./Disclosure";
 import { DocTabs } from "./DocTabs";
 import type { Routed } from "./links";
 import { linkLabel, resolveHref } from "./links";
@@ -43,34 +44,74 @@ type Context = {
 
 const nodes = (children: readonly RootContent[], context: Context) =>
   // Siblings never reorder, so their positions are stable keys.
-  tabbed(children).map((child, at) =>
-    "tabs" in child ? (
-      <DocTabs
-        key={at}
-        tabs={child.tabs.map((tab) => ({
-          content: <div className={bodyStyles}>{nodes(tab.body, context)}</div>,
-          label: tab.label,
-        }))}
-      />
-    ) : (
-      <Node context={context} key={at} node={child} />
-    ),
-  );
+  gathered(children).map((child, at) => {
+    if ("folded" in child) {
+      return (
+        <Disclosure
+          detail={itemsIn(child.folded).toString()}
+          key={at}
+          label={child.label}
+        >
+          <div className={bodyStyles}>{nodes(child.folded, context)}</div>
+        </Disclosure>
+      );
+    } else if ("tabs" in child) {
+      return (
+        <DocTabs
+          key={at}
+          tabs={child.tabs.map((tab) => ({
+            content: (
+              <div className={bodyStyles}>{nodes(tab.body, context)}</div>
+            ),
+            label: tab.label,
+          }))}
+        />
+      );
+    } else {
+      return <Node context={context} key={at} node={child} />;
+    }
+  });
 
 /** A run of siblings between tab markers, one body per tab. */
 type TabRun = { tabs: { label: string; body: RootContent[] }[] };
+
+/** A `<details>` drawer: its summary and what it holds. */
+type Fold = { label: string; folded: RootContent[] };
+
+/** How many list items `children` have, not counting those inside others. */
+const itemsIn = (children: readonly RootContent[]): number =>
+  children.reduce(
+    (count, child) =>
+      child.type === "list" ? count + child.children.length : count,
+    0,
+  );
 
 /**
  * `children`, with each run of `<!-- tab: Label -->` sections, ended by
  * `<!-- /tabs -->` or the end, gathered into one `TabRun`. On GitHub the
  * markers are invisible and the sections read one after the other.
+ *
+ * What is between `<details>` and `</details>`, which GitHub folds too, is
+ * gathered into a `Fold`.
  */
-const tabbed = (children: readonly RootContent[]): (RootContent | TabRun)[] => {
-  const out: (RootContent | TabRun)[] = [];
+const gathered = (
+  children: readonly RootContent[],
+): (RootContent | TabRun | Fold)[] => {
+  const out: (RootContent | TabRun | Fold)[] = [];
   let run: TabRun | undefined;
+  let fold: Fold | undefined;
   for (const child of children) {
-    const marker = child.type === "html" ? markerOf(child.value) : undefined;
-    if (marker === "end") {
+    const html = child.type === "html" ? child.value : undefined;
+    const marker = html === undefined ? undefined : markerOf(html);
+    const label = html === undefined ? undefined : summaryOf(html);
+    if (label !== undefined) {
+      fold = { folded: [], label };
+      out.push(fold);
+    } else if (html?.trim() === "</details>") {
+      fold = undefined;
+    } else if (fold !== undefined) {
+      fold.folded.push(child);
+    } else if (marker === "end") {
       run = undefined;
     } else if (marker !== undefined) {
       if (run === undefined) {
@@ -86,6 +127,10 @@ const tabbed = (children: readonly RootContent[]): (RootContent | TabRun)[] => {
   }
   return out;
 };
+
+/** The summary of the `<details>` that `html` starts. */
+const summaryOf = (html: string): string | undefined =>
+  /^<details>\s*<summary>(.+?)<\/summary>$/.exec(html.trim())?.[1];
 
 const markerOf = (html: string): { label: string } | "end" | undefined => {
   if (/^<!--\s*\/tabs\s*-->$/.test(html.trim())) {
@@ -233,7 +278,7 @@ const Node = ({ node, context }: { node: RootContent; context: Context }) => {
       );
     }
     default: {
-      // Raw HTML, footnotes and definitions: the docs use none.
+      // Other raw HTML, footnotes and definitions: the docs use none.
       return undefined;
     }
   }

@@ -74,6 +74,9 @@ Every pull request passes a security gate that refuses code using more than its 
 
 ### Also new
 
+<details>
+<summary>Smaller features</summary>
+
 #### Browser windows and extensions
 
 - Reopen a closed browser window, with its history, using `browser.restoreClosed(id)`.
@@ -155,6 +158,8 @@ Every pull request passes a security gate that refuses code using more than its 
 - `idle.ignore_pointer_motion` keeps a drifting mouse from holding the desktop awake. [`idle`](SHELL-CONFIG.md#idle)
 - On Nix, `lib.withoutElectron` installs an Electron app without its bundled Electron, which Domicile never runs, halving VSCodium's size. [Electron apps](architecture/ELECTRON-APPS.md#running-an-app)
 
+</details>
+
 ### Breaking changes
 
 #### Shells behave differently
@@ -209,6 +214,9 @@ Every pull request passes a security gate that refuses code using more than its 
 - Many hooks, props and helpers in manganese's packages changed: if your shell imports them, type-check it to find what to move.
 
 ### Fixes
+
+<details>
+<summary>Every fix</summary>
 
 - A plain JavaScript shell that imports a missing file says which one, as a TypeScript shell does, instead of naming the shell itself.
 - A chord bound to no action, such as a helper that was not called, is logged and left out. It turned off `domicile send-shell` and `domicile list-bindings`. [Keybindings](WRITING-A-SHELL.md#keybindings)
@@ -274,6 +282,8 @@ Every pull request passes a security gate that refuses code using more than its 
 - A window whose states your shell never sets fills its `<app>` box. [Window states](WRITING-A-SHELL.md#window-states)
 - Sharing or recording a large monitor with an app that can't take frames on the GPU no longer holds up the desktop: the compositor reads and copies those frames beside its main thread.
 
+</details>
+
 Special thanks to: [ploug](https://github.com/ploug), [mecattaf](https://github.com/mecattaf), [Lillecarl](https://github.com/Lillecarl), [yanbab](https://github.com/yanbab) & [gettbitgirl](https://github.com/gettbitgirl)
 
 ## 1.3.1
@@ -326,6 +336,9 @@ Grouped `--help`, `domicile help <command>` for usage and examples, and man page
 
 ### Also new
 
+<details>
+<summary>Smaller features</summary>
+
 - A local shell can name its prebuilt module in `package.json` as a package does, `"domicile": { "shell": "dist/shell.js" }`, and `domicile ./my-desktop` serves it without a build. [Distributing](SHELL-PACKAGING.md#distributing) · [#2468](https://github.com/cprussin/domicile/issues/2468)
 - `domicile.shell.links(["mailto"])` claims a scheme's links: `domicile open`, apps' links (`xdg-open`, `xdg-email`), pages' `mailto:` links and the Email portal hand them to the shell instead of an app. [Links](WRITING-A-SHELL.md#links)
 - `clipboard.remove(id)` drops a clipboard history entry; removing the `current` one empties the clipboard. [System access](SHELL-SYSTEM-ACCESS.md)
@@ -362,6 +375,8 @@ Grouped `--help`, `domicile help <command>` for usage and examples, and man page
 - An Electron app hears its pages' console, preload errors, hangs, fullscreen, sound, icons, cursor and sizes, can cancel their keys and mouse events with `before-input-event` and `before-mouse-event`, sends them input with `sendInputEvent`, and mutes them, sets their user agent and turns off their menu shortcuts. [Design](architecture/ELECTRON-APPS.md#windows)
 - Chromium 160. [#2023](https://github.com/cprussin/domicile/pull/2023)
 
+</details>
+
 ### Breaking changes
 
 - Off a terminal, `domicile` no longer prints a `DOMICILE_SOCK=` line of its own: read the socket off the end of the `domicile is up.` line. [Logs](LOGGING.md#what-they-say)
@@ -370,6 +385,9 @@ Grouped `--help`, `domicile help <command>` for usage and examples, and man page
 - `session.idleWarnings` and `idle.warn_before_seconds` are gone: use `session.idleAfter`. [Idle after a time](SHELL-IDLE-AND-LOCK.md#idle-after-a-time) · [#2073](https://github.com/cprussin/domicile/pull/2073)
 
 ### Fixes
+
+<details>
+<summary>Every fix</summary>
 
 - `system-audio`: a filter device (such as speaker correction) reads as `muted` when anything it passes through is muted, listed in `through`; `setMuted(id, false)` unmutes the whole chain. Devices behind a filter are marked `filtered`, for pickers to hide.
 - Quiet logs: turning up one subsystem shows only its engine lines, pages' and extensions' consoles stay out unless everything is up, and apps the desktop starts log under their own names. [Levels](LOGGING.md#levels) · [Names](LOGGING.md#names)
@@ -387,6 +405,8 @@ Grouped `--help`, `domicile help <command>` for usage and examples, and man page
 - Popups close when their `PopupScene` changes, such as when an overview opens, and when their `PopupBoundary` moves.
 - `windows.focus()` on a popup focuses its window, so a click focusing a native menu no longer closes it before the click arrives. [#2465](https://github.com/cprussin/domicile/issues/2465)
 - Electron apps hear the machine suspend, resume and shut down, read the desktop's accent color and whether the machine is online, and get `app`'s window, session and `child-process-gone` events and `webContents`' `ipc-message`. A `net.request` to a `host` with a port reaches that port. [Every API](architecture/ELECTRON-APPS.md#every-api)
+
+</details>
 
 Special thanks to: [ploug](https://github.com/ploug) & [mecattaf](https://github.com/mecattaf)
 

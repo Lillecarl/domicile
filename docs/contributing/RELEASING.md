@@ -42,6 +42,9 @@ with a `Release-notes: none` trailer on one of its commits
 (`.github/scripts/release-notes-required.sh`). Leave out what nobody would
 miss: refactors, tests, CI, docs fixes.
 
+A long **Also new** or **Fixes** folds away in a `<details>`, on the site and
+on GitHub. Add to the list inside it.
+
 The next release's entry says `_Unreleased_` under its heading while it
 collects changes. Before cutting, date it on main. The site deploys `site`, so
 the notes go live with the release; never pick them onto `site` early.

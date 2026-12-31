@@ -101,6 +101,34 @@ describe("Markdown", () => {
     );
   });
 
+  test("details fold away what they hold, counted, with its ids", () => {
+    const html = render(
+      [
+        "<details>",
+        "<summary>Every fix</summary>",
+        "",
+        "#### Browser",
+        "",
+        "- One",
+        "- Two",
+        "",
+        "#### Windows",
+        "",
+        "- Three",
+        "",
+        "</details>",
+        "",
+        "Thanks",
+      ].join("\n"),
+    );
+    const [folded, after] = html.split("</details>");
+    expect(folded).toMatch(/<summary.*Every fix.*>3<.*<\/summary>/);
+    expect(folded).toMatch(/<h4[^>]*id="windows"/);
+    expect(folded).toContain("Three");
+    expect(folded).not.toContain("Thanks");
+    expect(after).toContain("Thanks");
+  });
+
   test("tab markers make tabs, the first one open", () => {
     const html = render(
       [

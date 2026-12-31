@@ -29,10 +29,12 @@ import shutil
 import stat
 import sys
 from concurrent.futures import ProcessPoolExecutor
+from itertools import repeat
 from pathlib import Path
 
 
 SOURCE_TIME = 1
+CHUNK = 256
 
 
 def begin(tree: Path, source: str) -> str:
@@ -113,25 +115,57 @@ def base(tree: Path, layer: Path, names: list[str]) -> None:
             copy(tree / ("original" if name in last else "src") / name, layer / name)
 
 
-def apply(tree: Path, layer: Path) -> None:
-    src, original = tree / "src", tree / "original"
+def keep_original(tree: Path, name: str) -> bool:
+    """Whether the source has *name*, which is then in `original/`."""
+    source = tree / "src" / name
+    if not exists(source):
+        return False
+    copy(source, tree / "original" / name)
+    return True
+
+
+def lay(tree: Path, layer: Path, name: str, in_layer: bool, in_source: bool) -> None:
+    """Make `src/`'s *name* the layer's, else the source's, else nothing."""
+    target = tree / "src" / name
+    if in_layer:
+        if not exists(target) or content(target) != content(layer / name):
+            copy(layer / name, target)
+    elif in_source:
+        copy(tree / "original" / name, target)
+    else:
+        target.unlink(missing_ok=True)
+
+
+def files_of(top: Path) -> set[str]:
+    """Each file and link below *top*, relative to it."""
+    found: set[str] = set()
+    for root, directories, files in os.walk(top):
+        links = [name for name in directories if os.path.islink(os.path.join(root, name))]
+        found.update(os.path.relpath(os.path.join(root, name), top) for name in files + links)
+    return found
+
+
+def apply(tree: Path, layer: Path, workers: int | None) -> None:
     last = read_layer(tree)
-    names = {str(p.relative_to(layer)) for p in layer.rglob("*") if p.is_symlink() or p.is_file()}
-    both = dict(last)
-    for name in sorted(names - last.keys()):
-        both[name] = exists(src / name)
-        if both[name]:
-            copy(src / name, original / name)
-    # Before src/ changes: a build that stops from here on finds every original.
-    write_layer(tree, both)
-    for name, in_source in both.items():
-        if name in names:
-            if not exists(src / name) or content(src / name) != content(layer / name):
-                copy(layer / name, src / name)
-        elif in_source:
-            copy(original / name, src / name)
-        else:
-            (src / name).unlink(missing_ok=True)
+    names = files_of(layer)
+    # Node's source alone is 52,000 files: one process takes 12 s to compare them on a rented ARM machine.
+    with ProcessPoolExecutor(workers) as pool:
+        new = sorted(names - last.keys())
+        both = last | dict(zip(new, pool.map(keep_original, repeat(tree), new, chunksize=CHUNK), strict=True))
+        # Before src/ changes: a build that stops from here on finds every original.
+        write_layer(tree, both)
+        paths = sorted(both)
+        laid = pool.map(
+            lay,
+            repeat(tree),
+            repeat(layer),
+            paths,
+            [name in names for name in paths],
+            [both[name] for name in paths],
+            chunksize=CHUNK,
+        )
+        for _ in laid:  # raises what a worker raised
+            pass
     write_layer(tree, {name: both[name] for name in names})
 
 
@@ -142,11 +176,12 @@ def main() -> None:
         command = commands.add_parser(name)
         command.add_argument("tree", type=Path)
         command.add_argument("source")
-    commands.choices["end"].add_argument("--workers", type=int)
     for name in "base", "apply":
         command = commands.add_parser(name)
         command.add_argument("tree", type=Path)
         command.add_argument("layer", type=Path)
+    for name in "end", "apply":
+        commands.choices[name].add_argument("--workers", type=int)
     args = parser.parse_args()
     match args.command:
         case "begin":
@@ -156,7 +191,7 @@ def main() -> None:
         case "base":
             base(args.tree, args.layer, sys.stdin.read().splitlines())
         case "apply":
-            apply(args.tree, args.layer)
+            apply(args.tree, args.layer, args.workers)
 
 
 if __name__ == "__main__":

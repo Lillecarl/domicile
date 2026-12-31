@@ -79,6 +79,8 @@ library sends; the libraries' tests and the allowlist's both check it.
 | `system-battery` | UPower `DisplayDevice` `GetAll` of `org.freedesktop.UPower.Device`; a match on its `PropertiesChanged` with every field set |
 | `system-backlight` | logind `Session.SetBrightness("backlight", device, level)` on `session/auto`; iio-sensor-proxy's `GetAll`, `ClaimLight` and a match on its `PropertiesChanged`, for automatic brightness |
 | `system-audio` | `pactl -f json info`, `list` and `subscribe`; `pactl -- set-sink-volume NAME N` and `set-sink-mute NAME 0\|1` |
+| A phone shell's sound in a call over IMS | `pactl -- set-card-profile NAME PROFILE`, where `PROFILE` is `HiFi (Earpiece, Mic)` or `HiFi (Mic, Speaker)`: a call answered on the lock screen plays on the earpiece, or on the loudspeaker |
+| A phone shell's sound in a modem's call | callaudiod (`org.mobian_project.CallAudio`) `SelectMode` and `EnableSpeaker` on the session bus; its `GetAll` and a match on its `PropertiesChanged` |
 | `system-bluetooth` | BlueZ `GetManagedObjects` on `/`: adapters' power, connected devices and their batteries; a match on every BlueZ signal |
 | `system-media` | On the session bus: `ListNames` and a match on `NameOwnerChanged`, to find MPRIS players; a player's `GetAll` of `org.mpris.MediaPlayer2` and `.Player`; its `PlayPause`, `Next` and `Previous`; a match on `/org/mpris/MediaPlayer2` from any sender |
 | A phone shell's PIN pad | feedbackd `TriggerFeedback("org.domicile.Lock", "button-pressed", {}, -1)` on the session bus: one key's tap |
@@ -89,8 +91,8 @@ library sends; the libraries' tests and the allowlist's both check it.
 
 - System bus calls go to one named service each. Session bus calls go to the
   bus itself, to a name under `org.mpris.MediaPlayer2.`, a well-formed bus
-  name of at most 255 bytes, or to feedbackd for the key tap, the cable buzz
-  and the ring above.
+  name of at most 255 bytes, to callaudiod, or to feedbackd for the key tap,
+  the cable buzz and the ring above.
 - Left out of feedbackd: every other event, other app names, hints, and any
   other event that repeats (timeout 0). A locked phone may buzz once per call,
   which a hand on the PIN pad or at the port does anyway, and may ring, which
@@ -115,6 +117,8 @@ library sends; the libraries' tests and the allowlist's both check it.
 - `argv[0]` is looked up on the compositor's `PATH`, like every spawn. The lock
   trusts whatever `pactl` that `PATH` finds.
 - Left out: inputs (unmuting a microphone would let a locked desktop record),
+  callaudiod's `MuteMic` for the same reason (its `SelectMode` opens the
+  microphone too, as the call mode ends), every other card profile,
   `parec` meters, and every other `pactl` command. `system-audio` also runs
   `pactl list`, for the names `pactl` can't write as JSON; while locked it
   keeps those it read before.

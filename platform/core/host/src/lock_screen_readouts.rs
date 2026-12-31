@@ -7,8 +7,8 @@
 //! `system-backlight`, `system-audio`, `system-bluetooth` and `system-media`
 //! make, the ModemManager and imsd calls a phone shell's call card makes, its reads of
 //! plugd's battery estimate, its PIN pad's key taps, its buzz when a cable is
-//! plugged in or out and its ring for a call, field by field. Anything else is
-//! refused while locked. See `docs/LOCK.md`.
+//! plugged in or out, its ring for a call and where a call plays, field by
+//! field. Anything else is refused while locked. See `docs/LOCK.md`.
 //!
 //! `platform/core/protocol/wire/lock-screen-readouts.jsonl` records the
 //! calls the libraries send; their tests and this crate's check against it.
@@ -41,6 +41,8 @@ const IMSD: &str = "net.catcrafts.IMS1";
 const IMSD_PATH: &str = "/net/catcrafts/IMS1";
 const PLUGD_POWER: &str = "dev.lillecarl.plugd.Power";
 const PLUGD_POWER_PATH: &str = "/dev/lillecarl/plugd/power";
+const CALL_AUDIO: &str = "org.mobian_project.CallAudio";
+const CALL_AUDIO_PATH: &str = "/org/mobian_project/CallAudio";
 const FEEDBACK: &str = "org.sigxcpu.Feedback";
 const FEEDBACK_PATH: &str = "/org/sigxcpu/Feedback";
 
@@ -60,6 +62,8 @@ enum Word {
     NoEntries,
     /// This signed integer in a body. Never an argv word.
     Int(i64),
+    /// A boolean in a body. Never an argv word.
+    Flag,
 }
 
 /// An object path.
@@ -103,8 +107,8 @@ const C_LOCALE: &[(&str, &str)] = &[("LC_ALL", "C")];
 
 /// Every call a locked desktop runs. A system bus call names its service, and
 /// a spawn runs from `PATH`, so a page names no service or program of its own.
-/// On the session bus, a call reaches only the bus itself, an MPRIS player, or
-/// feedbackd for a PIN pad key's tap or a cable's buzz.
+/// On the session bus, a call reaches only the bus itself, an MPRIS player,
+/// callaudiod, or feedbackd for a PIN pad key's tap or a cable's buzz.
 const READOUTS: &[Readout] = &[
     // The battery's charge. Reads UPower's combined device; changes nothing.
     Readout::Call {
@@ -202,6 +206,20 @@ const READOUTS: &[Readout] = &[
             Word::Is("set-sink-mute"),
             Word::Name,
             Word::OneOf(&["0", "1"]),
+        ],
+        env: C_LOCALE,
+    },
+    // A phone whose calls run over IMS plays them on the earpiece or the
+    // loudspeaker, each a profile of its card. Only these two: both have the
+    // microphone, so a switch between them opens none, and `off` or another
+    // verb would leave the call without sound.
+    Readout::Spawn {
+        argv: &[
+            Word::Is("pactl"),
+            Word::Is("--"),
+            Word::Is("set-card-profile"),
+            Word::Name,
+            Word::OneOf(&["HiFi (Earpiece, Mic)", "HiFi (Mic, Speaker)"]),
         ],
         env: C_LOCALE,
     },
@@ -350,6 +368,44 @@ const READOUTS: &[Readout] = &[
         path: None,
         interface: None,
         member: None,
+    },
+    // Where a modem's call plays, through callaudiod: the card's call mode, the
+    // loudspeaker, and whether it is on. `MuteMic` stays refused, as inputs are.
+    // callaudiod opens the microphone itself as it leaves the call mode: a call
+    // that ends on the locked phone must leave it, or all else plays as a call.
+    Readout::Call {
+        bus: Bus::Session,
+        destination: Word::Is(CALL_AUDIO),
+        path: At::Is(CALL_AUDIO_PATH),
+        interface: CALL_AUDIO,
+        member: "SelectMode",
+        signature: "u",
+        body: &[Word::Whole],
+    },
+    Readout::Call {
+        bus: Bus::Session,
+        destination: Word::Is(CALL_AUDIO),
+        path: At::Is(CALL_AUDIO_PATH),
+        interface: CALL_AUDIO,
+        member: "EnableSpeaker",
+        signature: "b",
+        body: &[Word::Flag],
+    },
+    Readout::Call {
+        bus: Bus::Session,
+        destination: Word::Is(CALL_AUDIO),
+        path: At::Is(CALL_AUDIO_PATH),
+        interface: PROPERTIES,
+        member: "GetAll",
+        signature: "s",
+        body: &[Word::Is(CALL_AUDIO)],
+    },
+    Readout::Match {
+        bus: Bus::Session,
+        sender: Some(CALL_AUDIO),
+        path: Some(CALL_AUDIO_PATH),
+        interface: Some(PROPERTIES),
+        member: Some("PropertiesChanged"),
     },
     // The same call card for a phone whose calls run over IMS, through imsd.
     // Dialling, tones and `GetStatus`, which tells the owner's own number,
@@ -557,7 +613,7 @@ fn word_fits(word: Word, arg: &str) -> bool {
         Word::Under(prefix) => {
             arg.len() <= MAX_NAME && arg.strip_prefix(prefix).is_some_and(is_name_elements)
         }
-        Word::NoEntries | Word::Int(_) => false,
+        Word::NoEntries | Word::Int(_) | Word::Flag => false,
     }
 }
 
@@ -603,6 +659,7 @@ fn body_fits(words: &[Word], body: &str) -> bool {
                     Word::Whole => value.is_u64(),
                     Word::NoEntries => value.as_object().is_some_and(|entries| entries.is_empty()),
                     Word::Int(is) => value.as_i64() == Some(*is),
+                    Word::Flag => value.is_boolean(),
                     _ => value.as_str().is_some_and(|text| word_fits(*word, text)),
                 })
         }

@@ -370,8 +370,26 @@ mod audio {
             &["--", "set-sink-mute", "", "1"],
             &["--", "set-source-mute", "alsa_input.pci", "0"],
             &["--", "set-default-sink", "alsa_output.pci"],
+            &["--", "set-card-profile", "alsa_card.sound", "off"],
+            &["--", "set-card-profile", "alsa_card.sound", "pro-audio"],
+            &[
+                "--",
+                "set-card-profile",
+                "alsa_card.sound",
+                "Voice Call (Earpiece, Mic)",
+            ],
+            &["--", "set-card-profile", "", "HiFi (Mic, Speaker)"],
+            &["set-card-profile", "alsa_card.sound", "HiFi (Mic, Speaker)"],
         ] {
             assert_eq!(reach(&pactl(args)), Reach::Acts, "{args:?}");
+        }
+    }
+
+    #[test]
+    fn a_call_moves_between_the_earpiece_and_the_loudspeaker() {
+        for profile in ["HiFi (Earpiece, Mic)", "HiFi (Mic, Speaker)"] {
+            let request = pactl(&["--", "set-card-profile", "alsa_card.sound", profile]);
+            assert_eq!(reach(&request), Reach::Readout, "{profile}");
         }
     }
 
@@ -749,6 +767,90 @@ mod imsd_calls {
             ("every signal, texts among them", hears(None)),
         ];
         for (why, request) in misses {
+            assert_eq!(reach(&request), Reach::Acts, "{why}");
+        }
+    }
+}
+
+mod call_audio {
+    use super::*;
+
+    const CALL_AUDIO: &str = "org.mobian_project.CallAudio";
+
+    fn callaudiod(interface: &str, member: &str, signature: &str, body: &str) -> SystemRequest {
+        SystemRequest::DbusCall {
+            bus: Bus::Session,
+            destination: CALL_AUDIO.into(),
+            path: "/org/mobian_project/CallAudio".into(),
+            interface: interface.into(),
+            member: member.into(),
+            signature: signature.into(),
+            body: body.into(),
+        }
+    }
+
+    fn hears(sender: Option<&str>) -> SystemRequest {
+        SystemRequest::DbusMatch {
+            bus: Bus::Session,
+            sender: sender.map(Into::into),
+            path: Some("/org/mobian_project/CallAudio".into()),
+            interface: Some(PROPERTIES.into()),
+            member: Some("PropertiesChanged".into()),
+        }
+    }
+
+    #[test]
+    fn where_a_call_plays_is_a_readout() {
+        let calls = [
+            callaudiod(CALL_AUDIO, "SelectMode", "u", "[1]"),
+            callaudiod(CALL_AUDIO, "SelectMode", "u", "[0]"),
+            callaudiod(CALL_AUDIO, "EnableSpeaker", "b", "[true]"),
+            callaudiod(
+                PROPERTIES,
+                "GetAll",
+                "s",
+                r#"["org.mobian_project.CallAudio"]"#,
+            ),
+            hears(Some(CALL_AUDIO)),
+        ];
+        for call in calls {
+            assert_eq!(reach(&call), Reach::Readout, "{call:?}");
+        }
+    }
+
+    #[test]
+    fn the_microphone_and_anything_else_is_not() {
+        let misses = [
+            (
+                "unmuting",
+                callaudiod(CALL_AUDIO, "MuteMic", "b", "[false]"),
+            ),
+            ("muting", callaudiod(CALL_AUDIO, "MuteMic", "b", "[true]")),
+            (
+                "a number for a flag",
+                callaudiod(CALL_AUDIO, "EnableSpeaker", "b", "[1]"),
+            ),
+            (
+                "a negative mode",
+                callaudiod(CALL_AUDIO, "SelectMode", "u", "[-1]"),
+            ),
+            (
+                "another's properties",
+                callaudiod(PROPERTIES, "GetAll", "s", r#"["org.example"]"#),
+            ),
+            ("any sender", hears(None)),
+        ];
+        for (why, request) in misses {
+            assert_eq!(reach(&request), Reach::Acts, "{why}");
+        }
+        let elsewhere: [Miss<Call>; 2] = [
+            ("other service", |call| {
+                call.destination = "org.example.Evil".into()
+            }),
+            ("system bus", |call| call.bus = Bus::System),
+        ];
+        for (why, change) in elsewhere {
+            let request = changed(callaudiod(CALL_AUDIO, "SelectMode", "u", "[1]"), change);
             assert_eq!(reach(&request), Reach::Acts, "{why}");
         }
     }

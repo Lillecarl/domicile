@@ -176,6 +176,20 @@ const READOUTS: &[Readout] = &[
         ],
         env: C_LOCALE,
     },
+    // A phone plays a call on the earpiece or the loudspeaker, each a profile
+    // of its card. Only these two: both have the microphone, so a switch
+    // between them opens none, and `off` or another verb would leave the call
+    // without sound.
+    Readout::Spawn {
+        argv: &[
+            Word::Is("pactl"),
+            Word::Is("--"),
+            Word::Is("set-card-profile"),
+            Word::Name,
+            Word::OneOf(&["HiFi (Earpiece, Mic)", "HiFi (Mic, Speaker)"]),
+        ],
+        env: C_LOCALE,
+    },
     // Bluetooth adapters, connected devices and their batteries. Reads BlueZ's
     // objects; pairing, connecting, power and scanning stay refused.
     Readout::Call {

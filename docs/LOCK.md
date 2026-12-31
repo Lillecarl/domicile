@@ -78,6 +78,7 @@ library sends; the libraries' tests and the allowlist's both check it.
 | `system-battery` | UPower `DisplayDevice` `GetAll` of `org.freedesktop.UPower.Device`; a match on its `PropertiesChanged` with every field set |
 | `system-backlight` | logind `Session.SetBrightness("backlight", device, level)` on `session/auto`; iio-sensor-proxy's `GetAll`, `ClaimLight` and a match on its `PropertiesChanged`, for automatic brightness |
 | `system-audio` | `pactl -f json info`, `list` and `subscribe`; `pactl -- set-sink-volume NAME N` and `set-sink-mute NAME 0\|1` |
+| A phone shell's sound in a call | `pactl -- set-card-profile NAME PROFILE`, where `PROFILE` is `HiFi (Earpiece, Mic)` or `HiFi (Mic, Speaker)` |
 | `system-bluetooth` | BlueZ `GetManagedObjects` on `/`: adapters' power, connected devices and their batteries; a match on every BlueZ signal |
 | `system-media` | On the session bus: `ListNames` and a match on `NameOwnerChanged`, to find MPRIS players; a player's `GetAll` of `org.mpris.MediaPlayer2` and `.Player`; its `PlayPause`, `Next` and `Previous`; a match on `/org/mpris/MediaPlayer2` from any sender |
 
@@ -97,7 +98,7 @@ library sends; the libraries' tests and the allowlist's both check it.
 - `argv[0]` is looked up on the compositor's `PATH`, like every spawn. The lock
   trusts whatever `pactl` that `PATH` finds.
 - Left out: inputs (unmuting a microphone would let a locked desktop record),
-  `parec` meters, and every other `pactl` command. `system-audio` also runs
+  every other card profile, `parec` meters, and every other `pactl` command. `system-audio` also runs
   `pactl list`, for the names `pactl` can't write as JSON; while locked it
   keeps those it read before.
 - Left out of BlueZ: power, scanning, pairing and connecting. Someone at a

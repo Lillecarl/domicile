@@ -7052,7 +7052,7 @@
           ]
         },
         {
-          "description": "The user picked these sources in a [`PortalKind::ScreenCast`], and,\nfor the shell's own recording, a microphone to record beside them and\nhow many seconds to record before it stops itself, pauses left out.\nAn application's cast takes neither.\n\nA `silent` cast carries no sound, whatever its sources play: a shell\nsends the picture of a desk whose sound plays elsewhere, such as on a\nroom's speaker beside the TV. The shell's own recording is never\nsilent.",
+          "description": "The user picked these sources in a [`PortalKind::ScreenCast`], and,\nfor the shell's own recording, a microphone to record beside them and\nhow many seconds to record before it stops itself, pauses left out.\nAn application's cast takes neither.\n\nA `silent` cast carries no sound, whatever its sources play: a shell\nsends the picture of a desk whose sound plays elsewhere, such as on a\nroom's speaker beside the TV. The shell's own recording still has its\nmicrophone then.",
           "type": "object",
           "properties": {
             "kind": {
@@ -9896,7 +9896,7 @@
           ]
         },
         {
-          "description": "Report the signals matching every field given. Answered with\n[`SystemReply::Started`], then a [`SystemEvent::Signal`] per signal.\n[`SystemRequest::Unwatch`] ends it.",
+          "description": "Report the signals matching every field given, those sent to the\ncaller of a [`SystemRequest::DbusCall`] alone included. Answered with\n[`SystemReply::Started`], then a [`SystemEvent::Signal`] per signal.\n[`SystemRequest::Unwatch`] ends it.",
           "type": "object",
           "properties": {
             "bus": {

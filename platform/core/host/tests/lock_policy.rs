@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use std::os::unix::net::UnixStream;
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Mutex};
+use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use domicile_host::lock_policy::{may_be_asked_about, Asker, LockPolicy, Refused};
@@ -272,6 +273,58 @@ mod slow_rules {
             .collect();
         assert_eq!(heard.first().map(String::as_str), Some("First"));
         assert!(!heard.contains(&"Held".to_string()), "{heard:?}");
+    }
+
+    /// A shell asks the same of a service several times at once. polkit decides
+    /// after each of them asked, so one answer is every one's.
+    #[test]
+    fn the_same_question_asked_again_while_it_waits_is_put_once() {
+        const AGAIN: usize = 8;
+        let desk = desk(PATIENCE);
+        let first = asking(&desk, "First");
+        assert_eq!(asked(&desk), "First");
+
+        let again: Vec<_> = (0..AGAIN).map(|_| asking(&desk, "Same")).collect();
+        // Until most of them wait: one that comes late asks for itself.
+        std::thread::sleep(Duration::from_millis(200));
+        for _ in 0..=AGAIN {
+            desk.answer.send(Ok((true, false))).unwrap();
+        }
+
+        assert_eq!(first.join().unwrap(), Ok(()));
+        for one in again {
+            assert_eq!(one.join().unwrap(), Ok(()));
+        }
+        let put = desk.asked.try_iter().count();
+        assert!((1..AGAIN).contains(&put), "put {put} times");
+    }
+
+    /// What it reads may have changed since polkit began to decide.
+    #[test]
+    fn the_same_question_asked_while_polkit_decides_is_put_again() {
+        let desk = desk(PATIENCE);
+        let first = asking(&desk, "Same");
+        assert_eq!(asked(&desk), "Same");
+        let second = asking(&desk, "Same");
+
+        desk.answer.send(Ok((true, false))).unwrap();
+        assert_eq!(first.join().unwrap(), Ok(()));
+        assert_eq!(asked(&desk), "Same");
+        desk.answer.send(Ok((false, false))).unwrap();
+        assert_eq!(second.join().unwrap(), Err(Refused::ByPolicy));
+    }
+
+    fn asking(desk: &Desk, member: &str) -> JoinHandle<Result<(), Refused>> {
+        let (policy, request) = (desk.policy.clone(), named(member));
+        std::thread::spawn(move || policy.allows(&request))
+    }
+
+    fn asked(desk: &Desk) -> String {
+        desk.asked
+            .recv_timeout(PATIENCE)
+            .expect("polkit is asked")
+            .details["member"]
+            .clone()
     }
 
     fn named(member: &str) -> SystemRequest {

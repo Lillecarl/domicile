@@ -85,6 +85,7 @@ library sends; the libraries' tests and the allowlist's both check it.
 | A phone shell's cable buzz | feedbackd `TriggerFeedback("org.domicile.Phone", "power-plug" or "power-unplug", {}, -1)` on the session bus: one buzz when a cable goes in or out |
 | A phone shell's ring | feedbackd `TriggerFeedback("org.domicile.Phone", "phone-incoming-call", {}, 0)` on the session bus, which repeats until its end, and `EndFeedback` with one number |
 | A phone shell's call card | ModemManager `GetManagedObjects` on `/org/freedesktop/ModemManager1`; a modem's `Voice.ListCalls`; a call's `GetAll` of `org.freedesktop.ModemManager1.Call`, its `Accept` and `Hangup`; a match on every ModemManager signal |
+| The same card, for calls over IMS | imsd (`net.catcrafts.IMS1`) `GetCalls`; `Accept` and `HangUp` of one call; a match on that interface's signals |
 
 - System bus calls go to one named service each. Session bus calls go to the
   bus itself, to a name under `org.mpris.MediaPlayer2.`, a well-formed bus
@@ -107,6 +108,8 @@ library sends; the libraries' tests and the allowlist's both check it.
   digits. A phone's lock screen shows a call's number anyway.
 - Left out of ModemManager: text messages (`Messaging.List` and each message's
   properties), dialling (`CreateCall`, `Start`), `SendDtmf` and `DeleteCall`.
+- Left out of imsd: `Dial`, `SendDtmf`, `GetStatus`, which tells the owner's
+  own number, and the `Messaging` interface.
 - A spawn has no `cwd` or `stdin`, and exactly the library's `env`:
   `LC_ALL=C` for `pactl`.
 - `argv[0]` is looked up on the compositor's `PATH`, like every spawn. The lock

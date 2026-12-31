@@ -697,6 +697,63 @@ mod spawning {
     }
 }
 
+mod imsd_calls {
+    use super::*;
+
+    const IMSD: &str = "net.catcrafts.IMS1";
+
+    fn imsd(interface: &str, member: &str, signature: &str, body: &str) -> SystemRequest {
+        SystemRequest::DbusCall {
+            bus: Bus::System,
+            destination: IMSD.into(),
+            path: "/net/catcrafts/IMS1".into(),
+            interface: interface.into(),
+            member: member.into(),
+            signature: signature.into(),
+            body: body.into(),
+        }
+    }
+
+    fn hears(interface: Option<&str>) -> SystemRequest {
+        SystemRequest::DbusMatch {
+            bus: Bus::System,
+            sender: Some(IMSD.into()),
+            path: Some("/net/catcrafts/IMS1".into()),
+            interface: interface.map(Into::into),
+            member: None,
+        }
+    }
+
+    #[test]
+    fn what_a_call_card_reads_and_does_is_a_readout() {
+        let calls = [
+            imsd(IMSD, "GetCalls", "", "[]"),
+            imsd(IMSD, "Accept", "s", r#"["ims-call-2"]"#),
+            imsd(IMSD, "HangUp", "s", r#"["ims-call-2"]"#),
+            hears(Some(IMSD)),
+        ];
+        for call in calls {
+            assert_eq!(reach(&call), Reach::Readout, "{call:?}");
+        }
+    }
+
+    #[test]
+    fn dialling_tones_texts_and_the_owners_number_are_not() {
+        let misses = [
+            ("dialling", imsd(IMSD, "Dial", "s", r#"["112"]"#)),
+            ("tones", imsd(IMSD, "SendDtmf", "ss", r#"["ims-call-2","1"]"#)),
+            ("the owner's number", imsd(IMSD, "GetStatus", "", "[]")),
+            ("a call with no name", imsd(IMSD, "Accept", "s", r#"[""]"#)),
+            ("two calls", imsd(IMSD, "HangUp", "s", r#"["a","b"]"#)),
+            ("texts", hears(Some("net.catcrafts.IMS1.Messaging"))),
+            ("every signal, texts among them", hears(None)),
+        ];
+        for (why, request) in misses {
+            assert_eq!(reach(&request), Reach::Acts, "{why}");
+        }
+    }
+}
+
 mod phone_calls {
     use super::*;
 

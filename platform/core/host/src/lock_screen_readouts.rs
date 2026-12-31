@@ -5,7 +5,7 @@
 //!
 //! [`READOUTS`] lists each call that `@domicile-desktop/system-battery`,
 //! `system-backlight`, `system-audio`, `system-bluetooth` and `system-media`
-//! make, the ModemManager calls a phone shell's call card makes, its reads of
+//! make, the ModemManager and imsd calls a phone shell's call card makes, its reads of
 //! plugd's battery estimate, its PIN pad's key taps, its buzz when a cable is
 //! plugged in or out and its ring for a call, field by field. Anything else is
 //! refused while locked. See `docs/LOCK.md`.
@@ -37,6 +37,8 @@ const MODEMS: &str = "/org/freedesktop/ModemManager1/Modem";
 const CALLS: &str = "/org/freedesktop/ModemManager1/Call";
 const VOICE: &str = "org.freedesktop.ModemManager1.Modem.Voice";
 const CALL: &str = "org.freedesktop.ModemManager1.Call";
+const IMSD: &str = "net.catcrafts.IMS1";
+const IMSD_PATH: &str = "/net/catcrafts/IMS1";
 const PLUGD_POWER: &str = "dev.lillecarl.plugd.Power";
 const PLUGD_POWER_PATH: &str = "/dev/lillecarl/plugd/power";
 const FEEDBACK: &str = "org.sigxcpu.Feedback";
@@ -347,6 +349,45 @@ const READOUTS: &[Readout] = &[
         sender: Some(MODEM_MANAGER),
         path: None,
         interface: None,
+        member: None,
+    },
+    // The same call card for a phone whose calls run over IMS, through imsd.
+    // Dialling, tones and `GetStatus`, which tells the owner's own number,
+    // stay refused.
+    Readout::Call {
+        bus: Bus::System,
+        destination: Word::Is(IMSD),
+        path: At::Is(IMSD_PATH),
+        interface: IMSD,
+        member: "GetCalls",
+        signature: "",
+        body: &[],
+    },
+    Readout::Call {
+        bus: Bus::System,
+        destination: Word::Is(IMSD),
+        path: At::Is(IMSD_PATH),
+        interface: IMSD,
+        member: "Accept",
+        signature: "s",
+        body: &[Word::Name],
+    },
+    Readout::Call {
+        bus: Bus::System,
+        destination: Word::Is(IMSD),
+        path: At::Is(IMSD_PATH),
+        interface: IMSD,
+        member: "HangUp",
+        signature: "s",
+        body: &[Word::Name],
+    },
+    // Its calls' signals. The interface is named: the same object also tells
+    // of texts, on another.
+    Readout::Match {
+        bus: Bus::System,
+        sender: Some(IMSD),
+        path: Some(IMSD_PATH),
+        interface: Some(IMSD),
         member: None,
     },
     // plugd's battery estimate and charger state, which a phone shows in place

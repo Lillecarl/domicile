@@ -21,6 +21,10 @@ pub use domicile_xdg::opening::{Places, DESKTOP};
 
 use crate::address::{has_scheme, url_for};
 
+/// The program that opens an address in a browser window of the desktop, which
+/// web pages, pictures and PDFs default to. See `domicile-open-url.desktop`.
+const BROWSER: &str = "domicile-open-url";
+
 /// Domicile's own apps that have an address, `domicile://<name>/`, by their
 /// directory under `app-modules`.
 const OWN_APPS: [&str; 3] = ["history", "scanner", "settings"];
@@ -157,16 +161,29 @@ fn is_module(path: &Path) -> bool {
 /// What opening `target`, relative to `here`, does on the desk at `places`.
 ///
 /// - `http:` and `https:` addresses browse.
-/// - A `file:` address, or a path that is no address, opens as a file.
+/// - A `file:` address, or a path that is no address, opens as a file. One the
+///   browser opens browses, rather than running [`BROWSER`]: the desktop would
+///   not know whose window that opens.
 /// - Domicile's own addresses run its app ([`own_app`]).
 /// - Any other address opens with its scheme's handler,
 ///   `x-scheme-handler/<scheme>`.
 pub fn opening(target: &str, here: &Path, places: &Places) -> Result<Opening, OpenError> {
     Ok(match resolved(target, here, places)? {
         Resolved::Browse(url) => Opening::Browse(url),
-        Resolved::Run { argv, .. } => Opening::Run(argv),
+        Resolved::Run { argv, .. } => match browsed(&argv) {
+            Some(target) => Opening::Browse(url_for(target, here)),
+            None => Opening::Run(argv),
+        },
         Resolved::OwnApp(app) => Opening::OwnApp(app),
     })
+}
+
+/// What `argv` opens in the browser, or `None` when it runs anything else.
+fn browsed(argv: &[String]) -> Option<&str> {
+    match argv {
+        [program, target] if Path::new(program).file_name()? == BROWSER => Some(target),
+        _ => None,
+    }
 }
 
 /// The desktop file id of the application [`opening`] runs for `target`, or

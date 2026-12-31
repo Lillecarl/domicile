@@ -118,7 +118,8 @@ window ([LAUNCHER.md](LAUNCHER.md#opening-files)).
 - `domicile open --agent <session> <file|folder|url>` opens a file or folder
   for that agent session, as [`exec --agent`](#domicile-exec---agent-session-program-arg)
   does: its app's windows open held by the agent's seat and never take the
-  user's focus. A link opens in a new browser window held the same way.
+  user's focus. A link, or a file the browser opens, opens in a new browser
+  window held the same way.
 - `domicile open --electron <entry|path> [-- <command>...]` runs an installed
   Electron app on the desktop's engine instead of the Electron it ships:
   `domicile open --electron slack.desktop`. `<entry>` is a desktop entry id;
@@ -862,7 +863,7 @@ Each tool runs a verb and answers what it printed, or its error:
 | `list_windows`, `list_displays`, `list_inputs`, `status`, `list_shell_commands`, `list_bindings` | that verb with `--json` |
 | `send_shell` | `send-shell --agent <words>...`, on the window the agent's keyboard is in; when `words` hold `--window <window>`, `focus-window --agent <window>` first |
 | `exec` | `send-shell --agent workspace own`, or `workspace with_user` given `show_to_user`, then `exec --agent <argv>...` |
-| `open` | `send-shell` as `exec` does, then `open --agent [--app] [--profile <id>] <target>`. For a web address not opened as an app, it then waits for the agent's new browser window and its page to load, and answers the window's id and title |
+| `open` | `send-shell` as `exec` does, then `open --agent [--app] [--profile <id>] <target>`. Unless `--app`, it then waits for the agent's new window on a file, folder or web address, and a page to load, and answers the window's id and title, or that none showed |
 | `focus_window` | `focus-window --agent <window>` |
 | `close_window` | `close-window --agent`, on the window the agent's keyboard is in; given `window`, `focus-window --agent` on it, then `close-window --agent --window <window>` |
 | `theme` | `theme [light\|dark\|toggle]` |

@@ -1152,16 +1152,16 @@ fn in_a_keyed_field<D: FnMut(&[String]) -> io::Result<Ran>>(
 /// The window a call opened for the agent, and what to answer about it. The
 /// window's id is `None` when none showed in time.
 pub(super) struct Opened {
-    pub window: Option<String>,
+    pub window: Option<(String, WindowKind)>,
     pub said: String,
 }
 
-/// The window of kind `kind` that agent `seat`'s keyboard is in and that is
+/// The window of one of `kinds` that agent `seat`'s keyboard is in and that is
 /// none of `before`, the windows listed before the call opened it, waiting up
 /// to `within` for it.
 pub(super) fn showed(
     seat: u32,
-    kind: WindowKind,
+    kinds: &[WindowKind],
     before: &[String],
     within: Duration,
     domicile: &mut impl FnMut(&[String]) -> io::Result<Ran>,
@@ -1178,13 +1178,13 @@ pub(super) fn showed(
             }
         };
         if let Some(window) = windows.into_iter().find(|window| {
-            window.kind == kind
+            kinds.contains(&window.kind)
                 && window.focused_by.as_deref() == Some(format!("agent-{seat}").as_str())
                 && !before.contains(&window.id)
         }) {
             return Ok(Opened {
                 said: format!("Opened window {}, {:?}.", window.id, window.title),
-                window: Some(window.id),
+                window: Some((window.id, window.kind)),
             });
         }
         if started.elapsed() >= within {
@@ -1207,12 +1207,50 @@ pub(super) fn opened(
     before: &[String],
     domicile: &mut impl FnMut(&[String]) -> io::Result<Ran>,
 ) -> io::Result<Opened> {
-    let opened = showed(seat, WindowKind::Browser, before, LOADS_WITHIN, domicile)?;
-    let Some(id) = &opened.window else {
-        return Ok(opened);
-    };
+    let opened = showed(seat, &[WindowKind::Browser], before, LOADS_WITHIN, domicile)?;
+    match &opened.window {
+        Some((id, _)) => Ok(Opened {
+            said: page_opened(id, domicile)?,
+            ..opened
+        }),
+        None => Ok(opened),
+    }
+}
+
+/// [`showed`] for the window `open` opened on a file, the browser's or its
+/// app's. A page answers as [`opened`]'s does.
+pub(super) fn opened_a_file(
+    seat: u32,
+    before: &[String],
+    within: Duration,
+    domicile: &mut impl FnMut(&[String]) -> io::Result<Ran>,
+) -> io::Result<Opened> {
+    let kinds = [WindowKind::Browser, WindowKind::Native];
+    let opened = showed(seat, &kinds, before, within, domicile)?;
+    Ok(match &opened.window {
+        Some((id, WindowKind::Browser)) => Opened {
+            said: page_opened(id, domicile)?,
+            ..opened
+        },
+        Some((_, WindowKind::Native)) => opened,
+        None => Opened {
+            said: format!(
+                "{} An app that was already running may have opened it in a window of the user's.",
+                opened.said
+            ),
+            ..opened
+        },
+    })
+}
+
+/// What to say of browser window `id`, which just opened, once its page loads
+/// and has a size.
+fn page_opened(
+    id: &str,
+    domicile: &mut impl FnMut(&[String]) -> io::Result<Ran>,
+) -> io::Result<String> {
     let mut page = Page {
-        window: id.clone(),
+        window: id.to_string(),
         agent: None,
         view: None,
         domicile,
@@ -1236,17 +1274,14 @@ pub(super) fn opened(
     let title = match listed(page.domicile)? {
         Ok(windows) => windows
             .into_iter()
-            .find(|listed| listed.id == *id)
+            .find(|listed| listed.id == id)
             .map_or_else(
                 || "closed".to_string(),
                 |listed| format!("{:?}", listed.title),
             ),
         Err(why) => format!("its title could not be read: {why}"),
     };
-    Ok(Opened {
-        said: format!("Opened browser window {id}, {title}. {note}{size}"),
-        ..opened
-    })
+    Ok(format!("Opened browser window {id}, {title}. {note}{size}"))
 }
 
 /// The windows `domicile list-windows` lists, or why it lists none.

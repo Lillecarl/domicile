@@ -61,6 +61,35 @@ fn a_web_address_opens_in_a_browser_window() {
     );
 }
 
+/// The browser is no program of its own, so the desktop opens the page and
+/// knows whose it is.
+#[test]
+fn a_file_the_browser_opens_browses() {
+    let desk = written(&[
+        ("mime/globs2", "50:text/html:*.html\n"),
+        (
+            "applications/domicile-open-url.desktop",
+            &app("/opt/domicile/bin/domicile-open-url %u", "text/html;"),
+        ),
+    ]);
+    let home = written(&[("a page.html", "")]);
+    let places = places(desk.path(), "");
+    let page = format!("file://{}/a%20page.html", home.path().display());
+
+    assert_eq!(
+        opening("a page.html", home.path(), &places),
+        Ok(Opening::Browse(page.clone()))
+    );
+    assert_eq!(
+        opening(&page, Path::new("/"), &places),
+        Ok(Opening::Browse(page))
+    );
+    assert_eq!(
+        opener("a page.html", home.path(), &places),
+        Ok(Some("domicile-open-url.desktop".into()))
+    );
+}
+
 #[test]
 fn a_file_opens_with_its_types_default_by_its_absolute_path() {
     let desk = desk();

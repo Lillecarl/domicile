@@ -701,7 +701,7 @@ fn described(tool: Tool) -> (&'static str, Value, Vec<&'static str>) {
         ),
         Tool::Open => (
             concat!(
-                "Open a file, folder or URL with its default app. What it opens, a file's app or a URL's new browser window, is held by your own pointer and keyboard from the start, and never takes the user's. A URL answers once its page loads, with its window's id and title. A site opened as an app is the user's, since it may be their open one. ",
+                "Open a file, folder or URL with its default app. What it opens, a file's app or a URL's new browser window, is held by your own pointer and keyboard from the start, and never takes the user's. Answers with its window's id and title, a page's once it loads, or that no window of yours showed it. To read a text file, read it yourself: an app that is already running may show it in a window of the user's. A site opened as an app is the user's, since it may be their open one. ",
                 out_of_the_way!()
             ),
             json!({
@@ -1651,9 +1651,8 @@ fn called(
         }
     }
     // The windows before one opens that is waited for, to tell it from them:
-    // a page's, or a native one shown to the user.
-    let opens = opens(tool, arguments);
-    let waited_for = opens.filter(|kind| shown || *kind == WindowKind::Browser);
+    // a page's, a file's, or a program's shown to the user.
+    let waited_for = opens(tool, arguments).filter(|opens| shown || *opens != Opens::Program);
     let before = match waited_for.is_some() {
         true => match browser::listed(domicile)? {
             Ok(windows) => Some(
@@ -1674,10 +1673,13 @@ fn called(
         }
         printed.push_str(&ran.stdout);
     }
-    if let (Some(kind), Some(before)) = (waited_for, before) {
-        let opened = match kind {
-            WindowKind::Browser => browser::opened(seat, &before, domicile)?,
-            WindowKind::Native => browser::showed(seat, kind, &before, SHOWS_WITHIN, domicile)?,
+    if let (Some(opens), Some(before)) = (waited_for, before) {
+        let opened = match opens {
+            Opens::Page => browser::opened(seat, &before, domicile)?,
+            Opens::File => browser::opened_a_file(seat, &before, SHOWS_WITHIN, domicile)?,
+            Opens::Program => {
+                browser::showed(seat, &[WindowKind::Native], &before, SHOWS_WITHIN, domicile)?
+            }
         };
         printed.push_str(&opened.said);
         // Only this window is the user's to see: the next one the agent's
@@ -1783,21 +1785,35 @@ fn placing(shown: bool, seat: u32) -> Vec<String> {
     .to_vec()
 }
 
-/// The kind of window of the agent's own that `tool` opens: a browser window
-/// for a web address, else a program's. `None` for a tool that opens none, and
-/// for a site opened as an app, which may reuse the user's.
-fn opens(tool: Tool, arguments: &Map<String, Value>) -> Option<WindowKind> {
+/// What opens in a window of the agent's own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Opens {
+    /// A web address, in a browser window.
+    Page,
+    /// A file or folder, in a browser window or its app's. An app already
+    /// running may show it in a window that is not the agent's.
+    File,
+    /// A program, which may have no window.
+    Program,
+}
+
+/// What `tool` opens. `None` for a tool that opens no window, and for a site
+/// opened as an app, which may reuse the user's.
+fn opens(tool: Tool, arguments: &Map<String, Value>) -> Option<Opens> {
     match tool {
-        Tool::Exec => Some(WindowKind::Native),
+        Tool::Exec => Some(Opens::Program),
         Tool::Open => {
             // `commands` refused an open with no target.
             let target = arguments["target"].as_str().expect("open has a target");
-            if !target.starts_with("https://") && !target.starts_with("http://") {
-                Some(WindowKind::Native)
-            } else if arguments.get("app") == Some(&Value::Bool(true)) {
-                None
-            } else {
-                Some(WindowKind::Browser)
+            let page = target.starts_with("https://") || target.starts_with("http://");
+            let app = arguments.get("app") == Some(&Value::Bool(true));
+            match (page, app) {
+                (true, true) => None,
+                (true, false) => Some(Opens::Page),
+                (false, false) if target.starts_with('/') || target.starts_with("file:") => {
+                    Some(Opens::File)
+                }
+                (false, _) => Some(Opens::Program),
             }
         }
         _ => None,

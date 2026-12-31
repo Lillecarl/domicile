@@ -582,14 +582,77 @@ fn a_site_shown_as_an_app_is_not_waited_for() {
     );
 }
 
+/// What `open` runs and answers for a file, as the desk lists `before` and,
+/// once it is open, `after`.
+fn opening_a_file(before: Value, after: Value) -> (Vec<String>, Value) {
+    let (mut ran, mut opened) = (Vec::new(), false);
+    let mut replies = served(
+        &[call("open", json!({"target": "/home/me/notes.txt"}))],
+        |args: &[String]| {
+            if args[0] == "idle-time" {
+                return idle_for(AWAY);
+            }
+            ran.push(args.join(" "));
+            opened |= args[0] == "open";
+            printed(&match args[0].as_str() {
+                "list-windows" if opened => after.to_string(),
+                "list-windows" => before.to_string(),
+                _ => String::new(),
+            })
+        },
+    );
+    (ran, replies.remove(0)["result"].take())
+}
+
 #[test]
-fn open_leaves_what_it_opens_on_the_agents_workspace_unless_asked() {
+fn a_file_opens_on_the_agents_workspace_and_answers_with_its_window() {
+    let old = a_programs_window("w1", "todo.txt");
+    let (ran, answered) = opening_a_file(
+        json!([old]),
+        json!([old, a_programs_window("w2", "notes.txt")]),
+    );
     assert_eq!(
-        runs_for(
+        answered["content"][0]["text"],
+        "Opened window w2, \"notes.txt\"."
+    );
+    assert_eq!(
+        ran,
+        [
+            OWN,
+            "list-windows --json",
+            "open --agent 7 /home/me/notes.txt",
+            "list-windows --json",
+        ]
+    );
+}
+
+#[test]
+fn a_file_no_window_of_the_agents_shows_may_be_in_the_users() {
+    let mut users = a_programs_window("w2", "notes.txt");
+    users["held_by"] = Value::Null;
+    users["focused_by"] = Value::Null;
+    let (_, answered) = opening_a_file(json!([]), json!([users]));
+    assert_eq!(answered["isError"], false);
+    assert_eq!(
+        answered["content"][0]["text"],
+        "No window of yours showed it within 5 s: list_windows lists it once it does. An app \
+         that was already running may have opened it in a window of the user's."
+    );
+}
+
+#[test]
+fn a_file_the_browser_opens_answers_once_it_loads() {
+    let mut ran = Vec::new();
+    let replies = served(
+        &[call(
             "open",
-            json!({"target": "/home/me/notes.txt", "show_to_user": false})
-        ),
-        [OWN, "open --agent 7 /home/me/notes.txt"]
+            json!({"target": "file:///home/me/report.html"}),
+        )],
+        opening(&mut ran, 1, "file:"),
+    );
+    assert_eq!(
+        replies[0]["result"]["content"][0]["text"],
+        "Opened browser window w2, \"Example Domain\". It loaded."
     );
 }
 
@@ -637,10 +700,6 @@ fn exec_runs_and_says_so_where_the_shell_has_no_workspace_of_an_agents_own() {
 
 #[test]
 fn open_takes_an_app_flag_and_a_profile_for_the_agents_seat() {
-    assert_eq!(
-        runs_for("open", json!({"target": "/home/me/notes.txt"})),
-        [OWN, "open --agent 7 /home/me/notes.txt"]
-    );
     assert_eq!(
         runs_for(
             "open",

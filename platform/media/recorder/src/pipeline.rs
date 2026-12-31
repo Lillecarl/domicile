@@ -92,6 +92,14 @@ const LINGERS: &str = "stream-properties=\"props,node.linger=true\"";
 const TO_THE_GPU: &str =
     "queue ! videoconvert n-threads=0 ! video/x-raw(memory:DMABuf);video/x-raw,format=NV12";
 
+/// Scales a frame on the GPU, with black at its sides when the size differs in
+/// shape, then turns it into the NV12 the encoders take. It is scaled in RGB
+/// because Mesa leaves the sides as zeros, which are black in RGB and green in
+/// NV12.
+const SCALED_ON_THE_GPU: &str = "vapostproc add-borders=true ! \
+    capsfilter name=size caps=\"video/x-raw(memory:VAMemory),format={BGRx,RGBx,BGRA,RGBA}\" ! \
+    vapostproc ! video/x-raw(memory:VAMemory),format=NV12";
+
 /// The element each video frame passes on its way to the encoder.
 pub const FRAMES: &str = "frames";
 
@@ -177,8 +185,7 @@ impl Encoder {
             // holds 32 frames, and the capture stalls ~300 ms while they
             // are coded.
             Encoder::Gpu(gpu) => format!(
-                "{TO_THE_GPU} ! queue ! vapostproc add-borders=true ! \
-                 capsfilter name={SIZE} caps=\"video/x-raw(memory:VAMemory),format=NV12\" ! queue ! \
+                "{TO_THE_GPU} ! queue ! {SCALED_ON_THE_GPU} ! queue ! \
                  {} rate-control=cqp key-int-max=240 gf-group-size=1 ! {}",
                 gpu.element(),
                 gpu.parser(),
@@ -282,13 +289,22 @@ mod tests {
             Path::new("/tmp/a.webm"),
         );
 
-        assert!(described.contains(&format!(
-            "{TO_THE_GPU} ! queue ! vapostproc add-borders=true ! \
-             capsfilter name=size caps=\"video/x-raw(memory:VAMemory),format=NV12\" ! "
-        )));
+        assert!(described.contains(&format!("{TO_THE_GPU} ! queue ! {SCALED_ON_THE_GPU} ! ")));
         assert!(described.contains("! vaav1enc rate-control=cqp "));
         assert!(described.contains("! av1parse ! queue ! mux."));
         assert!(!described.contains("vp8enc"));
+    }
+
+    #[test]
+    fn the_gpu_letterboxes_in_rgb_where_what_it_leaves_unpainted_is_black() {
+        let (scaled, converted) = SCALED_ON_THE_GPU
+            .split_once(" ! vapostproc ! ")
+            .expect("a frame is scaled, then converted");
+
+        assert!(scaled.starts_with("vapostproc add-borders=true ! "));
+        assert!(scaled.contains(&format!("capsfilter name={SIZE} ")));
+        assert!(!scaled.contains("NV12"));
+        assert_eq!(converted, "video/x-raw(memory:VAMemory),format=NV12");
     }
 
     #[test]

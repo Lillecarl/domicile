@@ -1780,7 +1780,8 @@ fn started_once_allowed(
 /// polkit.
 ///
 /// What a rule allows is logged at any levels, so the desktop's owner can see
-/// what the lock screen did.
+/// what the lock screen did. It is in the message, since `journalctl` prints no
+/// fields.
 fn allowed_by(policy: &LockPolicy, request: &SystemRequest) -> Result<(), SystemError> {
     policy
         .allows(request)
@@ -1793,21 +1794,24 @@ fn allowed_by(policy: &LockPolicy, request: &SystemRequest) -> Result<(), System
                 ..
             } => warn!(
                 target: ALLOWED_WHILE_LOCKED,
-                destination, path, interface, member,
-                "this desktop is locked; a polkit rule allowed the lock screen's D-Bus call"
+                "this desktop is locked; a polkit rule allowed the lock screen's D-Bus call: \
+                 {interface}.{member} of {destination} at {path}"
             ),
             SystemRequest::DbusMatch {
-                sender,
+                sender: Some(sender),
                 path,
                 interface,
                 member,
                 ..
             } => warn!(
                 target: ALLOWED_WHILE_LOCKED,
-                sender, path, interface, member,
-                "this desktop is locked; a polkit rule allowed the lock screen's D-Bus match"
+                "this desktop is locked; a polkit rule allowed the lock screen's D-Bus match: \
+                 {}.{} of {sender} at {}",
+                interface.as_deref().unwrap_or("*"),
+                member.as_deref().unwrap_or("*"),
+                path.as_deref().unwrap_or("any path"),
             ),
-            _ => unreachable!("polkit is asked only about D-Bus"),
+            _ => unreachable!("polkit is asked only about a D-Bus call, or a match of a sender"),
         })
         .map_err(|why| {
             debug!(%why, "this desktop is locked; polkit's rules did not allow what the lock screen asked");

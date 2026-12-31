@@ -123,7 +123,10 @@ let
         ${prepParts.layer "$tree" "$TMPDIR/overlay"}
         ${prepParts.d3Layer "$TMPDIR/overlay"}
       ''}
-      ${enginePkgs.python3}/bin/python3 ${./build-tree.py} apply "$tree" "$TMPDIR/overlay"
+      ${enginePkgs.python3}/bin/python3 ${./build-tree.py} apply "$tree" "$TMPDIR/overlay" --workers "$NIX_BUILD_CORES"
+      # stdenv runs this next, over all 823,000 files. `prepare` and the layer
+      # did it to theirs.
+      updateAutotoolsGnuConfigScriptsPhase() { :; }
     '';
     preConfigure = "";
     # d3 is in the layer.

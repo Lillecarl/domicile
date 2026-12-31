@@ -148,6 +148,27 @@ const READOUTS: &[Readout] = &[
         signature: "",
         body: &[],
     },
+    // Whether something is close to the screen, for a phone that is at its
+    // owner's ear in a call, which the lock screen answers and shows. Its
+    // reports come with the properties' changes below.
+    Readout::Call {
+        bus: Bus::System,
+        destination: Word::Is(SENSOR_PROXY),
+        path: At::Is(SENSORS),
+        interface: SENSOR_PROXY,
+        member: "ClaimProximity",
+        signature: "",
+        body: &[],
+    },
+    Readout::Call {
+        bus: Bus::System,
+        destination: Word::Is(SENSOR_PROXY),
+        path: At::Is(SENSORS),
+        interface: SENSOR_PROXY,
+        member: "ReleaseProximity",
+        signature: "",
+        body: &[],
+    },
     Readout::Match {
         bus: Bus::System,
         sender: Some(SENSOR_PROXY),

@@ -293,11 +293,16 @@ mod sensors {
     }
 
     #[test]
+    fn claiming_the_proximity_sensor_and_letting_go_of_it_is() {
+        let claiming = changed(claim(), |call| call.member = "ClaimProximity".into());
+        let release = changed(claim(), |call| call.member = "ReleaseProximity".into());
+        assert_eq!(reach(&claiming), Reach::Readout);
+        assert_eq!(reach(&release), Reach::Readout);
+    }
+
+    #[test]
     fn claiming_another_sensor_is_not() {
-        let misses: [Miss<Call>; 3] = [
-            ("the proximity sensor", |call| {
-                call.member = "ClaimProximity".into()
-            }),
+        let misses: [Miss<Call>; 2] = [
             ("the compass", |call| {
                 call.path = "/net/hadess/SensorProxy/Compass".into()
             }),

@@ -1,0 +1,38 @@
+// Lets a lock screen ring for a call, buzz for a second one and for a cable,
+// and end the ring, through feedbackd. It names only the apps in APPS.
+// What a rule reads: docs/LOCK.md#polkit-rules.
+polkit.addRule(function (action) {
+  // The app ids a shell gives feedbackd, separated by spaces.
+  var APPS = "@apps@".split(" ");
+  var FEEDBACK = "org.sigxcpu.Feedback";
+
+  if (action.id != "org.domicile.lock.dbus-call") return;
+  if (action.lookup("bus") !== "session") return;
+  if (action.lookup("destination") !== FEEDBACK) return;
+  if (action.lookup("path") !== "/org/sigxcpu/Feedback") return;
+  if (action.lookup("interface") !== FEEDBACK) return;
+
+  var member = action.lookup("member");
+  var signature = action.lookup("signature");
+  if (member === "EndFeedback" && signature === "u") return polkit.Result.YES;
+  if (member !== "TriggerFeedback" || signature !== "ssa{sv}i") return;
+
+  var body = JSON.parse(action.lookup("body"));
+  // The event, its hints and its timeout: 0 repeats until ended, -1 is once.
+  var asked = JSON.stringify(body.slice(1));
+  var quiet = { profile: { signature: "s", value: "quiet" } };
+  var allowed = [
+    ["phone-incoming-call", {}, 0],
+    ["phone-incoming-call", quiet, -1],
+    ["power-plug", {}, -1],
+    ["power-unplug", {}, -1],
+  ];
+  if (
+    APPS.indexOf(body[0]) >= 0 &&
+    allowed.some(function (one) {
+      return JSON.stringify(one) === asked;
+    })
+  ) {
+    return polkit.Result.YES;
+  }
+});

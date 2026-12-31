@@ -18,6 +18,20 @@
   ...
 }: let
   cfg = config.programs.domicile;
+
+  # The rules files the options turn on, each by its name.
+  phoneRules = let
+    inherit (cfg.lockRules) phone;
+    rule = name: lib.nameValuePair name (builtins.readFile (../polkit + "/${name}"));
+  in
+    lib.listToAttrs (
+      lib.optional phone.calls (rule "phone-calls.rules")
+      ++ lib.optional phone.callAudio (rule "phone-call-audio.rules")
+      ++ lib.optional phone.sensors (rule "phone-sensors.rules")
+      ++ lib.optional (phone.feedbackApps != []) (lib.nameValuePair "phone-feedback.rules"
+        (lib.replaceStrings ["@apps@"] [(toString phone.feedbackApps)]
+          (builtins.readFile ../polkit/phone-feedback.rules)))
+    );
 in {
   imports = [
     (lib.mkRemovedOptionModule ["programs" "domicile" "desktops"] ''
@@ -82,14 +96,30 @@ in {
           });
         '';
       };
+
+      phone = {
+        calls = lib.mkEnableOption "the polkit rule that lets a lock screen see, answer and end a modem's calls, through ModemManager";
+        callAudio = lib.mkEnableOption "the polkit rule that lets a lock screen choose where a modem's call plays, through callaudiod";
+        sensors = lib.mkEnableOption "the polkit rule that lets a lock screen feel an ear at the screen, through iio-sensor-proxy";
+        feedbackApps = lib.mkOption {
+          description = ''
+            The app ids, as a shell gives them to feedbackd, that a polkit rule
+            lets ring for a call and buzz for a cable on a lock screen. Empty
+            allows none.
+          '';
+          type = lib.types.listOf (lib.types.strMatching "[A-Za-z0-9._-]+");
+          default = [];
+          example = ["net.example.Phone"];
+        };
+      };
     };
   };
 
   config = lib.mkIf cfg.enable {
     assertions = [
       {
-        assertion = cfg.lockRules.script == "" || cfg.lockRules.users != [];
-        message = "programs.domicile.lockRules.script has no effect without programs.domicile.lockRules.users: name the users whose locked desktops ask it.";
+        assertion = (cfg.lockRules.script == "" && phoneRules == {}) || cfg.lockRules.users != [];
+        message = "programs.domicile.lockRules has no effect without programs.domicile.lockRules.users: name the users whose locked desktops ask its rules.";
       }
     ];
 
@@ -128,15 +158,21 @@ in {
     # on the system profile. It is read only when `XDG_CURRENT_DESKTOP` is
     # `domicile`.
     #
-    # polkit reads actions from the system profile too.
+    # polkit reads actions and rules from the system profile too. A rules file
+    # that does not parse is skipped alone, so each is its own.
     environment.systemPackages =
       [cfg.package]
-      ++ lib.optional (cfg.lockRules.users != []) (pkgs.writeTextDir
-        "share/polkit-1/actions/org.domicile.lock.policy"
-        (lib.replaceStrings
-          ["@owners@"]
-          [(lib.concatMapStringsSep " " (user: "unix-user:${user}") cfg.lockRules.users)]
-          (builtins.readFile ../polkit/org.domicile.lock.policy)));
+      ++ lib.optionals (cfg.lockRules.users != []) ([
+          (pkgs.writeTextDir
+            "share/polkit-1/actions/org.domicile.lock.policy"
+            (lib.replaceStrings
+              ["@owners@"]
+              [(lib.concatMapStringsSep " " (user: "unix-user:${user}") cfg.lockRules.users)]
+              (builtins.readFile ../polkit/org.domicile.lock.policy)))
+        ]
+        ++ lib.mapAttrsToList
+        (name: pkgs.writeTextDir "share/polkit-1/rules.d/50-domicile-${name}")
+        phoneRules);
 
     # Read by `@domicile-desktop/system-battery`, so manganese's bar and lock
     # screen show the battery. NixOS enables it only for desktops that ask.

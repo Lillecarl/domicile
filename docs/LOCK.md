@@ -124,12 +124,12 @@ programs.domicile.lockRules = {
 // lock.rules
 polkit.addRule(function(action, subject) {
   if (action.id == "org.domicile.lock.dbus-call" &&
-      action.lookup("bus") == "session" &&
-      action.lookup("destination") == "org.mobian_project.CallAudio" &&
-      action.lookup("interface") == "org.mobian_project.CallAudio" &&
-      action.lookup("member") == "MuteMic" &&
-      JSON.parse(action.lookup("body"))[0] === true) {
-    return polkit.Result.YES; // mute, but not unmute
+      action.lookup("bus") == "system" &&
+      action.lookup("destination") == "net.example.Light" &&
+      action.lookup("interface") == "net.example.Light1" &&
+      action.lookup("member") == "Set" &&
+      JSON.parse(action.lookup("body"))[0] === false) {
+    return polkit.Result.YES; // turn it off, but not on
   }
 });
 ```
@@ -138,6 +138,19 @@ Elsewhere, install `distro/polkit/org.domicile.lock.policy` in
 `/usr/share/polkit-1/actions` with `@owners@` replaced, and the rule in
 `/etc/polkit-1/rules.d`. Without the `.policy` file, polkit doesn't know the
 actions and all of it stays refused.
+
+`distro/polkit/` has rules for a phone. Each is off until the machine's owner
+turns it on, in `programs.domicile.lockRules.phone` on NixOS:
+
+| File | Option | The lock screen may |
+|---|---|---|
+| `phone-calls.rules` | `calls` | see, answer and end a modem's calls |
+| `phone-call-audio.rules` | `callAudio` | choose where a call plays; not mute or unmute |
+| `phone-sensors.rules` | `sensors` | feel an ear at the screen |
+| `phone-feedback.rules` | `feedbackApps`, the app ids that may | ring for a call, buzz for a cable |
+
+Elsewhere, replace `@apps@` in `phone-feedback.rules` with those app ids,
+separated by spaces.
 
 - **What a rule reads** of a call with `action.lookup()`: `bus` (`system` or
   `session`), `destination`, `path`, `interface`, `member`, `signature`, and

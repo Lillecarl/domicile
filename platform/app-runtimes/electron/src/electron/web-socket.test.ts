@@ -8,6 +8,7 @@ const server = Bun.serve<{
   cookie: string | null;
   origin: string | null;
   team: string | null;
+  userAgent: string | null;
 }>({
   fetch: (request, bun) =>
     bun.upgrade(request, {
@@ -15,6 +16,7 @@ const server = Bun.serve<{
         cookie: request.headers.get("cookie"),
         origin: request.headers.get("origin"),
         team: request.headers.get("x-team"),
+        userAgent: request.headers.get("user-agent"),
       },
       headers:
         request.headers.get("sec-websocket-protocol") === null
@@ -50,6 +52,7 @@ const sessions = () => {
         ]);
       },
     },
+    getUserAgent: () => `Notes/1${partition}`,
   });
   const made = new Map<string, ReturnType<typeof sessionOf>>();
   const fromPartition = (partition: string) => {
@@ -85,6 +88,7 @@ describe(createWebSocket, () => {
       cookie: null,
       origin: `http://127.0.0.1:${server.port}`,
       team: null,
+      userAgent: "Notes/1",
     });
     await opened;
     expect(socket.readyState).toBe(WebSocket.OPEN);
@@ -105,7 +109,7 @@ describe(createWebSocket, () => {
     const { asked, sessions: made } = sessions();
     const WebSocket = createWebSocket(made, NETWORK);
     const socket = new WebSocket(URL_, {
-      headers: { "x-team": "core" },
+      headers: { "User-Agent": "Mine/1", "x-team": "core" },
       origin: "https://app.test",
       partition: "persist:work",
       protocols: ["chat"],
@@ -116,6 +120,7 @@ describe(createWebSocket, () => {
       cookie: "d=persist:work",
       origin: "https://app.test",
       team: "core",
+      userAgent: "Mine/1",
     });
     expect(socket.protocol).toBe("chat");
     expect(asked).toEqual([

@@ -65,6 +65,7 @@ const redirecting = Bun.serve({
           cookie: request.headers.get("cookie"),
           kept: request.headers.get("x-app"),
           method: request.method,
+          userAgent: request.headers.get("user-agent"),
         })
       : new Response("moved", {
           headers: [
@@ -337,6 +338,7 @@ describe("ClientRequest's redirects, left to the app", () => {
       cookie: "a=1",
       kept: "slack",
       method: "POST",
+      userAgent: expect.any(String),
     });
     expect(heard).toEqual([
       {
@@ -509,6 +511,17 @@ describe("ClientRequest's session cookies", () => {
     });
 
     expect(seen).toMatchObject({ cookie: "mine=1" });
+  });
+
+  it("sends the session's user agent, on each redirect too, or the app's own over it", async () => {
+    for (const path of ["/seen", "/hop?302"]) {
+      expect((await send(path, {})).seen).toMatchObject({
+        userAgent: "Notes/1 Electron/45",
+      });
+      expect(
+        (await send(path, { headers: { "User-Agent": "Mine/1" } })).seen,
+      ).toMatchObject({ userAgent: "Mine/1" });
+    }
   });
 
   it("goes by the default session, or the partition named", async () => {

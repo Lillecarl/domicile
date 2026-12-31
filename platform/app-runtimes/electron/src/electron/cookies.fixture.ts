@@ -51,6 +51,7 @@ export const cookieSession = (cookies: readonly Cookie[] = []) => {
       throw new Error(why);
     },
     send: (input) => Promise.resolve(new Response(`sent ${String(input)}`)),
+    userAgent: () => "Notes/1 Electron/45",
   });
   return session;
 };

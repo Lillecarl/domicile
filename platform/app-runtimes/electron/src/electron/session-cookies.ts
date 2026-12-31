@@ -1,5 +1,6 @@
 // The session's cookies a request from the main process carries and keeps,
-// as Chromium picks them for Electron's `net` and `session.fetch`.
+// as Chromium picks them for Electron's `net` and `session.fetch`, and the
+// user agent it goes by.
 
 import type { Cookie, Cookies } from "./session-calls.ts";
 
@@ -12,6 +13,7 @@ type Jar = {
     input: string | Request,
     init?: RequestInit,
   ) => Promise<Response>;
+  readonly userAgent: () => string;
 };
 
 /** Each session's cookies, for `net`, which a utility process loads alone. */
@@ -38,6 +40,9 @@ export const sendAs = (
   input: string | Request,
   init?: RequestInit,
 ) => jarOf(session).send(input, init);
+
+/** The user agent `session`'s requests go by. */
+export const userAgentOf = (session: object) => jarOf(session).userAgent();
 
 /** A request as cookies see it. */
 export type CookieRequest = {

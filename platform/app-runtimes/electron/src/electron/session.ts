@@ -126,6 +126,7 @@ export class Session extends EventEmitter {
         say(Priority.Debug, `electron-host: ${why}`);
       },
       send: (input, init) => this.#send(input, init),
+      userAgent: calls.getUserAgent,
     });
     this.#calls = calls;
     this.#network = network;
@@ -260,6 +261,9 @@ export class Session extends EventEmitter {
       typeof input === "string"
         ? new Request(input, init)
         : new Request(input, init);
+    if (!request.headers.has("user-agent")) {
+      request.headers.set("user-agent", this.getUserAgent());
+    }
     const origin = request.headers.get("origin") ?? undefined;
     return await this.#fetch(request, bodyKept(request, init), {
       // As Electron's, which has no origin to compare without the header.

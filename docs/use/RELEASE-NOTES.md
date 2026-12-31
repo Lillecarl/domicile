@@ -227,6 +227,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - Pages some older apps build themselves show as pages, with their accents, instead of as their source.
 - After a download from Claude, the next Save dialog opens in the folder you last saved to.
 - Claude no longer shows "This page crashed" over its window about a minute after it opens.
+- Claude loads its skills and the features turned on for your account. claude.ai refused it as a bot, because Electron apps' own requests didn't say which app sent them.
 - Claude still fits its window when you resize it more than a minute after it opens.
 - Tray icons come back after the desktop recovers from a crash.
 - Apps still notice the screen locking, and monitors coming and going, after the desktop recovers from a crash.

@@ -15,6 +15,7 @@ type Sessions<S extends SocketSession> = {
 };
 
 type SocketSession = {
+  readonly getUserAgent: () => string;
   readonly cookies: {
     readonly get: (filter: { url: string }) => Promise<readonly Cookie[]>;
   };
@@ -84,13 +85,17 @@ export const createWebSocket = <S extends SocketSession>(
         Array.isArray(protocolsOrOptions)
           ? { protocols: protocolsOrOptions }
           : (protocolsOrOptions ?? {});
+      const session =
+        options.session ?? sessions.fromPartition(options.partition ?? "");
+      const named = new Headers(options.headers);
       const headers = {
         origin: options.origin ?? httpOrigin(this.url),
+        ...(!named.has("user-agent") && {
+          "user-agent": session.getUserAgent(),
+        }),
         ...options.headers,
       };
       if (options.useSessionCookies === true) {
-        const session =
-          options.session ?? sessions.fromPartition(options.partition ?? "");
         session.cookies
           .get({ url: httpUrl(this.url) })
           .then((cookies) => {

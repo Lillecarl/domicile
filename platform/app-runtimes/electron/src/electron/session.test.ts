@@ -633,6 +633,27 @@ describe(createSessions, () => {
       expect(await response.text()).toBe("handled hi");
     });
 
+    it("sends the session's user agent, on each redirect too, or the app's own over it", async () => {
+      using server = Bun.serve({
+        fetch: ({ headers, url }) =>
+          new URL(url).pathname === "/hop"
+            ? Response.redirect(new URL("/seen", url).href)
+            : new Response(headers.get("user-agent")),
+        port: 0,
+      });
+      const { session } = keeping("localhost");
+      session.setUserAgent("Claude/1");
+      const said = async (init?: RequestInit) =>
+        await (
+          await session.fetch(`http://localhost:${server.port}/hop`, init)
+        ).text();
+
+      expect(await said()).toBe("Claude/1");
+      expect(await said({ headers: { "User-Agent": "Mine/1" } })).toBe(
+        "Mine/1",
+      );
+    });
+
     it("answers with the response when the engine refuses one of its cookies, and keeps the rest", async () => {
       using server = Bun.serve({
         fetch: () =>

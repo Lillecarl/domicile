@@ -851,6 +851,8 @@ the host with no part of the engine's own.
   protocol's answer) reach any address, so they go out with the `fetch` and
   `WebSocket` of the app's realm, which `host-hand-offs.ts` hands the host as
   it starts. The host's own reach only its policy's `fetched` endpoints.
+  `net`, `session.fetch` and `WebSocket` send the session's user agent unless
+  the request names its own. A utility process's `net` sends Node's.
 - **`WebSocket`** (and `net.WebSocket`) is the app's, with Electron's options:
   the handshake's headers and origin and, with `useSessionCookies`, the
   session's cookies (`src/electron/web-socket.ts`). Cookies the handshake's

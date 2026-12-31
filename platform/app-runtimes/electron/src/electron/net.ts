@@ -11,7 +11,12 @@ import { isOnline } from "./online.ts";
 import type { Hop } from "./redirects.ts";
 import { headersToDrop, MAX_REDIRECTS, redirectOf } from "./redirects.ts";
 import type { CookieRequest } from "./session-cookies.ts";
-import { cookieHeader, keepCookies, sendAs } from "./session-cookies.ts";
+import {
+  cookieHeader,
+  keepCookies,
+  sendAs,
+  userAgentOf,
+} from "./session-cookies.ts";
 
 /** Electron's `session` module, whose cookies the app's requests go by. */
 type Sessions = {
@@ -146,6 +151,9 @@ export const clientRequest = (
       const session =
         opts.session ?? sessions?.fromPartition(opts.partition ?? "");
       const sent = new Headers(headers);
+      if (session !== undefined && !sent.has("user-agent")) {
+        sent.set("user-agent", userAgentOf(session));
+      }
       const cookie =
         session === undefined || sent.has("cookie")
           ? undefined

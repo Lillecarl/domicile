@@ -18,7 +18,8 @@ How CI publishes prebuilt engines and how the flake picks one.
 
 ## Which Chromium ships
 
-- `CHROMIUM_PIN` names a Chromium `main` revision, not a release branch.
+- `CHROMIUM_PIN` names a Chromium `main` revision. Moving the pin picks the one
+  a release was cut from.
   `CHROMIUM_VERSION` holds its version, which the website shows.
 - A commit's engine is its pin plus `patches/` and `src/`: both builds of a
   series come from the same pin, and

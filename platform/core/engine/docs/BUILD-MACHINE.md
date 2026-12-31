@@ -131,9 +131,28 @@ git -C /build/chromium/src config user.email "..."
 
 ## Moving the pin
 
-1. Edit `CHROMIUM_PIN`, and write the revision's version (its
-   `chrome/VERSION`, joined with dots) to `CHROMIUM_VERSION`.
-   `test-the-chromium-version-is-the-pins.sh` checks the two agree.
+1. Pin the newest release that has a `-lite` source file. A release tag
+   `X.0.Y.0` is one commit on top of Chromium's `main`, and CI builds only
+   commits on `main`, so pin the tag's parent:
+
+   ```sh
+   CHROMIUM=https://github.com/chromium/chromium
+   FILES=https://commondatastorage.googleapis.com/chromium-browser-official
+   for V in $(git ls-remote --refs "$CHROMIUM" 'refs/tags/*.0' |
+     sed 's|.*refs/tags/||' | grep -E '^[0-9]+\.0\.[0-9]+\.0$' | sort -Vr); do
+     curl -fsI -o /dev/null "$FILES/chromium-$V-lite.tar.xz" && break
+   done
+   SRC="$(mktemp -d)" && git init -q "$SRC"
+   git -C "$SRC" fetch -q --depth 2 --filter=tree:0 "$CHROMIUM" "refs/tags/$V"
+   echo "$V $(git -C "$SRC" rev-parse FETCH_HEAD^)"
+   ```
+
+   - It prints the version, for `CHROMIUM_VERSION`, and the revision, for
+     `CHROMIUM_PIN`. `test-the-chromium-version-is-the-pins.sh` checks the two
+     agree.
+   - The tag's own commit only adds `chrome/chrome_branch_deps.json`, so the
+     pin and the release file hold the same source.
+   - For a fix that can't wait for a release, pin any later commit on `main`.
 2. Open a PR. The engine job reports which patches reject.
 3. Fix each reject in the checkout, then run `extract.sh`.
 4. Copy any new file into `src/`.

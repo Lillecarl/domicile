@@ -3129,6 +3129,7 @@ mod dbus {
     use std::os::unix::net::UnixStream;
     use std::sync::{Arc, Mutex};
 
+    use domicile_protocol::SystemError;
     use zbus::connection::Builder;
     use zbus::Connection;
 
@@ -3221,6 +3222,7 @@ mod dbus {
 
         system.handle_after(1, call("Greet", "su", r#"["ada", 1]"#), move || {
             let _ = gone.recv();
+            Ok(())
         });
         system.handle(2, call("Greet", "su", r#"["bob", 1]"#));
         let overtaken = reply(&heard, 2);
@@ -3239,6 +3241,22 @@ mod dbus {
                 },
             )
         );
+    }
+
+    #[test]
+    fn a_call_refused_by_what_comes_first_reaches_no_bus() {
+        let home = tempfile::tempdir().unwrap();
+        let (system, heard, services) = connected(home.path());
+
+        system.handle_after(1, call("Greet", "su", r#"["ada", 1]"#), || {
+            Err(SystemError {
+                kind: SystemErrorKind::Locked,
+                message: "the desktop is locked".into(),
+            })
+        });
+
+        assert_eq!(failure(reply(&heard, 1)), SystemErrorKind::Locked);
+        assert!(services.lock().unwrap().is_empty());
     }
 
     #[test]

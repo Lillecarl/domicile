@@ -17,6 +17,9 @@ use zbus::{Connection, Variant};
 /// The polkit action a rule answers for.
 pub const ACTION: &str = "org.domicile.lock.dbus-call";
 
+/// The log target of each call a rule allowed.
+pub const ALLOWED_WHILE_LOCKED: &str = "domicile::lock::allowed";
+
 /// How long polkit gets. A rule may start a program that asks another service,
 /// and a person waits on the lock screen.
 const LIMIT: Duration = Duration::from_secs(2);

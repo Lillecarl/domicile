@@ -1,0 +1,228 @@
+//! The machine owner's say in what a locked desktop runs, through polkit.
+//!
+//! `crate::lock_screen_readouts` lists the calls every locked desktop makes.
+//! For any other D-Bus call the lock screen makes, [`LockPolicy`] asks polkit,
+//! whose rules only root can write. Without the action's `.policy` file, polkit
+//! knows no such action and the call is refused. See `docs/LOCK.md`.
+
+use std::collections::HashMap;
+use std::sync::mpsc::{channel, RecvTimeoutError};
+use std::sync::{Arc, Condvar, Mutex};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use domicile_protocol::{Bus, SystemRequest};
+use zbus::{Connection, Variant};
+
+/// The polkit action a rule answers for.
+pub const ACTION: &str = "org.domicile.lock.dbus-call";
+
+/// How long polkit gets. A rule may start a program that asks another service,
+/// and a person waits on the lock screen.
+const LIMIT: Duration = Duration::from_secs(2);
+
+/// Why a locked desktop does not make a call.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Refused {
+    #[error("no rule can allow it")]
+    Never,
+    #[error("polkit's rules refuse it")]
+    ByPolicy,
+    #[error("polkit took too long")]
+    TooSlow,
+    #[error("polkit could not be asked: {0}")]
+    CouldNotAsk(String),
+}
+
+/// A connection to polkit's bus, and its unique name there.
+pub struct Asker {
+    pub connection: Connection,
+    pub name: String,
+}
+
+type Details = HashMap<&'static str, String>;
+
+/// Asks polkit whether a locked desktop may make a call.
+pub struct LockPolicy {
+    limit: Duration,
+    polkit: Arc<Polkit>,
+}
+
+struct Polkit {
+    connect: Box<dyn Fn() -> zbus::Result<Asker> + Send + Sync>,
+    /// Made on the first question, and again once it closed.
+    asker: Mutex<Option<Asker>>,
+    /// Whether polkitd has a question it has not answered.
+    ///
+    /// It runs one rule at a time for the whole machine, so a page gets one
+    /// question in. A question over its limit still counts until polkitd ends
+    /// it.
+    busy: Mutex<bool>,
+    freed: Condvar,
+}
+
+impl LockPolicy {
+    /// The policy of this machine's polkit.
+    pub fn of_this_machine() -> LockPolicy {
+        LockPolicy::asking_with(LIMIT, || {
+            let connection = zbus::block_on(Connection::system())?;
+            let name = connection
+                .unique_name()
+                .expect("a bus names each connection")
+                .to_string();
+            Ok(Asker { connection, name })
+        })
+    }
+
+    /// A policy that reaches polkit through `connect` and gives it `limit`.
+    pub fn asking_with(
+        limit: Duration,
+        connect: impl Fn() -> zbus::Result<Asker> + Send + Sync + 'static,
+    ) -> LockPolicy {
+        LockPolicy {
+            limit,
+            polkit: Arc::new(Polkit {
+                connect: Box::new(connect),
+                asker: Mutex::new(None),
+                busy: Mutex::new(false),
+                freed: Condvar::new(),
+            }),
+        }
+    }
+
+    /// Whether a rule allows `request`. Waits for polkit up to the limit, so
+    /// never call it where the passphrase is read.
+    pub fn allows(&self, request: &SystemRequest) -> Result<(), Refused> {
+        let details = details(request).ok_or(Refused::Never)?;
+        let until = Instant::now() + self.limit;
+        let (mut busy, waited) = self
+            .polkit
+            .freed
+            .wait_timeout_while(self.polkit.busy.lock().unwrap(), self.limit, |busy| *busy)
+            .unwrap();
+        if waited.timed_out() {
+            return Err(Refused::TooSlow);
+        }
+        *busy = true;
+        drop(busy);
+        let (tell, answered) = channel();
+        let polkit = self.polkit.clone();
+        thread::spawn(move || {
+            let answer = polkit.ask(&details);
+            *polkit.busy.lock().unwrap() = false;
+            polkit.freed.notify_one();
+            // Nobody listens once the limit is over.
+            let _ = tell.send(answer);
+        });
+        match answered.recv_timeout(until.saturating_duration_since(Instant::now())) {
+            Ok(answer) => answer,
+            Err(RecvTimeoutError::Timeout) => Err(Refused::TooSlow),
+            Err(RecvTimeoutError::Disconnected) => {
+                panic!("the thread that asks polkit always answers")
+            }
+        }
+    }
+}
+
+impl Polkit {
+    fn ask(&self, details: &Details) -> Result<(), Refused> {
+        let (authorized, _challenge, _details) = self
+            .check_authorization(details)
+            .map_err(|why| Refused::CouldNotAsk(why.to_string()))?;
+        match authorized {
+            true => Ok(()),
+            false => Err(Refused::ByPolicy),
+        }
+    }
+
+    /// polkit's `CheckAuthorization`, with this process as the subject.
+    fn check_authorization(
+        &self,
+        details: &Details,
+    ) -> zbus::Result<(bool, bool, HashMap<String, String>)> {
+        let mut asker = self.asker.lock().unwrap();
+        let Asker { connection, name } = match asker.take() {
+            Some(open) if !open.connection.is_closed() => asker.insert(open),
+            _ => asker.insert((self.connect)()?),
+        };
+        let subject = (
+            "system-bus-name",
+            HashMap::from([("name", Variant::from(name.as_str()))]),
+        );
+        // No flags: a password prompt cannot show over the lock screen.
+        let flags = 0u32;
+        zbus::block_on(connection.call_method(
+            Some("org.freedesktop.PolicyKit1"),
+            "/org/freedesktop/PolicyKit1/Authority",
+            Some("org.freedesktop.PolicyKit1.Authority"),
+            "CheckAuthorization",
+            &(subject, ACTION, details, flags, ""),
+        ))?
+        .body()
+        .deserialize()
+    }
+}
+
+/// Whether polkit's rules have a say in `request`.
+pub fn may_be_asked_about(request: &SystemRequest) -> bool {
+    details(request).is_some()
+}
+
+/// What a rule reads of `request`, or `None` when no rule can allow it.
+fn details(request: &SystemRequest) -> Option<Details> {
+    match request {
+        SystemRequest::DbusCall {
+            bus,
+            destination,
+            path,
+            interface,
+            member,
+            signature,
+            body,
+        } if !never(destination) && !never(interface) => Some(HashMap::from([
+            (
+                "bus",
+                match bus {
+                    Bus::Session => "session".to_string(),
+                    Bus::System => "system".to_string(),
+                },
+            ),
+            ("destination", destination.clone()),
+            ("path", path.clone()),
+            ("interface", interface.clone()),
+            ("member", member.clone()),
+            ("signature", signature.clone()),
+            ("body", body.clone()),
+        ])),
+        _ => None,
+    }
+}
+
+/// The services no rule can open to a locked desktop, by name. Each ends the
+/// lock, runs programs or holds the user's secrets, so one loose rule would
+/// open the desktop to whoever is at it.
+const NEVER: &[&str] = &[
+    "org.freedesktop.DBus",
+    "org.freedesktop.Flatpak",
+    "org.freedesktop.PolicyKit1",
+    "org.freedesktop.Secret",
+    "org.freedesktop.impl.portal",
+    "org.freedesktop.login1",
+    "org.freedesktop.portal",
+    "org.freedesktop.secrets",
+    "org.freedesktop.systemd1",
+];
+
+/// Whether `name`, a bus name or an interface, is one of [`NEVER`] or below
+/// it.
+///
+/// The interface counts whatever the service: gnome-keyring serves the Secret
+/// Service under a name of its own too. A unique name (`:1.42`) hides from a
+/// rule which service it is.
+fn never(name: &str) -> bool {
+    name.starts_with(':')
+        || NEVER.iter().any(|denied| {
+            name.strip_prefix(denied)
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
+        })
+}

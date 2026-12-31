@@ -52,9 +52,15 @@ export const Locator = ({ active, corner, onLook, shown, spots }: Props) => {
       {[...spots].map(([id, box]) => (
         <i data-active={id === active} key={id} style={small(box)} />
       ))}
-      <b style={small(shown)} />
+      <b style={outline(shown)} />
     </div>
   );
+};
+
+/** `small`, placed by a transform, so moving it draws nothing again. */
+const outline = (box: Box) => {
+  const { height, left, top, width } = small(box);
+  return { height, transform: `translate(${left}px, ${top}px)`, width };
 };
 
 const small = ({ height, width, x, y }: Box) => ({

@@ -120,8 +120,13 @@ const surrounded = (
   return ends(rows, (row) => row.map(sunk)).map((row) => ends(row, sunk));
 };
 
-/** A square of the grid, its corners clockwise. */
-type Cell = readonly [Corner, Corner, Corner, Corner];
+/** A square of the grid. */
+type Cell = {
+  /** Clockwise. */
+  corners: readonly [Corner, Corner, Corner, Corner];
+  lowest: number;
+  highest: number;
+};
 
 const cellsOf = (rows: readonly (readonly Corner[])[]): readonly Cell[] =>
   rows.slice(1).flatMap((below, row) =>
@@ -131,7 +136,13 @@ const cellsOf = (rows: readonly (readonly Corner[])[]): readonly Cell[] =>
       const d = below[column];
       return a === undefined || b === undefined || d === undefined
         ? []
-        : [[a, b, c, d]];
+        : [
+            {
+              corners: [a, b, c, d],
+              highest: Math.max(a.height, b.height, c.height, d.height),
+              lowest: Math.min(a.height, b.height, c.height, d.height),
+            },
+          ];
     }),
   );
 
@@ -141,7 +152,12 @@ const cellsOf = (rows: readonly (readonly Corner[])[]): readonly Cell[] =>
  * where a neighbor's starts.
  */
 const linesAt = (cells: readonly Cell[], level: number): string => {
-  const next = new Map(cells.flatMap((cell) => piecesOf(cell, level)));
+  // Few cells have any one line in them, and looking closer is slow.
+  const next = new Map(
+    cells
+      .filter(({ highest, lowest }) => lowest < level && level <= highest)
+      .flatMap(({ corners }) => piecesOf(corners, level)),
+  );
   const ends = new Set(next.values());
   const starts = [...next.keys()].filter((point) => !ends.has(point));
   const lines: string[] = [];
@@ -163,9 +179,12 @@ const linesAt = (cells: readonly Cell[], level: number): string => {
 };
 
 /** The pieces of the lines at `level` in `cell`, from point to point. */
-const piecesOf = (cell: Cell, level: number): readonly [string, string][] => {
-  const crossings = cell.flatMap((from, at) => {
-    const to = cell[(at + 1) % cell.length] ?? from;
+const piecesOf = (
+  corners: Cell["corners"],
+  level: number,
+): readonly [string, string][] => {
+  const crossings = corners.flatMap((from, at) => {
+    const to = corners[(at + 1) % corners.length] ?? from;
     const falls = from.height >= level;
     return falls === to.height >= level
       ? []

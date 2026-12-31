@@ -78,8 +78,14 @@ body {
 
 /* The map */
 
+/* On its own layer, so a drag moves it without drawing the land again. The
+   size is set on `.scaled` inside it: scaling the layer itself would blur. */
 .map {
   position: absolute;
+  will-change: transform;
+}
+
+.scaled {
   transform-origin: 0 0;
 }
 
@@ -124,7 +130,7 @@ body {
   position: absolute;
 }
 
-.map > .rough,
+.map .rough,
 .squares {
   height: 6000px;
   left: 0;
@@ -180,7 +186,7 @@ body {
 }
 
 /* The squares in view are over it. */
-[data-far="false"][data-flying="false"] > .rough {
+.map[data-far="false"][data-flying="false"] .rough {
   display: none;
 }
 
@@ -528,8 +534,10 @@ body {
   background: #14130f;
 }
 
+/* On its own layer, so moving it does not draw the small map again. */
 .locator b {
   outline: 2px solid var(--trail);
+  will-change: transform;
 }
 
 .under {

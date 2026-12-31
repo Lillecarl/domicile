@@ -67,6 +67,10 @@ const left = (id: string) => Number.parseInt(spot(id).style.left);
 const lay = (): string =>
   document.querySelector<HTMLElement>(".map")?.style.transform ?? "";
 
+/** How large the map is drawn. */
+const scale = (): string =>
+  document.querySelector<HTMLElement>(".scaled")?.style.transform ?? "";
+
 /** Drags `element` by `dx`, `dy`. */
 const drag = (element: Element, dx: number, dy: number) => {
   const at = (x: number, y: number) => ({
@@ -160,6 +164,16 @@ describe("Desktop", () => {
     expect(lay()).not.toBe(before);
   });
 
+  // A layer drawn once is moved for free; one with a new size is drawn again.
+  it("only moves the map's layer under a drag", () => {
+    desk();
+    const size = scale();
+    drag(mapOf(), 50, 30);
+    expect(size).toBe("scale(1)");
+    expect(scale()).toBe(size);
+    expect(lay()).toMatch(/^translate\(-?\d+px, -?\d+px\)$/);
+  });
+
   it("goes to the next window that way", () => {
     const { open, press } = desk();
     open("one");
@@ -177,7 +191,7 @@ describe("Desktop", () => {
     expect(screen.getByText("The whole map")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Go to one" }));
     expect(spot("one").dataset.active).toBe("true");
-    expect(lay()).toEndWith("scale(1)");
+    expect(scale()).toBe("scale(1)");
   });
 
   it("goes to a square by its name", () => {

@@ -620,113 +620,119 @@ const MappedDesk = ({
             }
           }}
           ref={map}
-          style={
-            {
-              "--sign-size": Math.max(1, 0.62 / camera.zoom),
-              transform: `translate(${lay.x}px, ${lay.y}px) scale(${lay.zoom})`,
-            } as CSSProperties
-          }
+          style={{ transform: `translate(${lay.x}px, ${lay.y}px)` }}
         >
-          <RoughLand />
-          {[
-            ...new Set(
-              [camera, ...(across ? [flight] : [])]
-                .filter(({ zoom }) => zoom >= READABLE)
-                .flatMap((each) =>
-                  squaresOver(shownIn(each, view, around(screens))),
-                ),
-            ),
-          ].map((name) => (
-            <SquareLand key={name} name={name} />
-          ))}
-          <SquareLines />
-          <svg aria-hidden="true" className="trails">
-            {windows.map(({ id, opener }) => {
-              const from = opener === undefined ? undefined : live.get(opener);
-              const to = live.get(id);
-              return from === undefined || to === undefined ? undefined : (
-                <path d={trailBetween(from, to)} key={id} />
-              );
-            })}
-          </svg>
-          {sheet.places.map((each) => (
-            <PlaceName
-              fresh={fresh === each.id}
-              key={each.id}
-              onEmpty={() => {
-                change((was) => ({ places: without(was.places, each.id) }));
-              }}
-              onMove={(press) => {
-                dragWritten("places", each.id, press);
-              }}
-              onWrite={(name) => {
-                change((was) => ({
-                  places: was.places.map((one) =>
-                    one.id === each.id ? { ...one, name } : one,
+          <div
+            className="scaled"
+            style={
+              {
+                "--sign-size": Math.max(1, 0.62 / camera.zoom),
+                transform: `scale(${lay.zoom})`,
+              } as CSSProperties
+            }
+          >
+            <RoughLand />
+            {[
+              ...new Set(
+                [camera, ...(across ? [flight] : [])]
+                  .filter(({ zoom }) => zoom >= READABLE)
+                  .flatMap((each) =>
+                    squaresOver(shownIn(each, view, around(screens))),
                   ),
-                }));
-              }}
-              place={each}
-            />
-          ))}
-          {sheet.notes.map((note) => (
-            <StickyNote
-              fresh={fresh === note.id}
-              key={note.id}
-              note={note}
-              onEmpty={() => {
-                change((was) => ({ notes: without(was.notes, note.id) }));
-              }}
-              onMove={(press) => {
-                dragWritten("notes", note.id, press);
-              }}
-              onWrite={(text) => {
-                change((was) => ({
-                  notes: was.notes.map((one) =>
-                    one.id === note.id ? { ...one, text } : one,
-                  ),
-                }));
-              }}
-            />
-          ))}
-          {windows.map((window) => {
-            const { id } = window;
-            const box = live.get(id);
-            return box === undefined ? undefined : (
-              <WindowSpot
-                active={id === activeId}
-                box={box}
-                far={far}
-                fullscreen={fullscreens.has(id)}
-                key={id}
-                lay={`${lay.x} ${lay.y} ${lay.zoom} ${flight === undefined}`}
-                onClose={() => {
-                  close(id);
-                }}
-                onFullscreen={(now) => {
-                  setFullscreen(id, now);
-                }}
-                onGo={() => {
-                  goTo(id);
+              ),
+            ].map((name) => (
+              <SquareLand key={name} name={name} />
+            ))}
+            <SquareLines />
+            <svg aria-hidden="true" className="trails">
+              {windows.map(({ id, opener }) => {
+                const from =
+                  opener === undefined ? undefined : live.get(opener);
+                const to = live.get(id);
+                return from === undefined || to === undefined ? undefined : (
+                  <path d={trailBetween(from, to)} key={id} />
+                );
+              })}
+            </svg>
+            {sheet.places.map((each) => (
+              <PlaceName
+                fresh={fresh === each.id}
+                key={each.id}
+                onEmpty={() => {
+                  change((was) => ({ places: without(was.places, each.id) }));
                 }}
                 onMove={(press) => {
-                  dragWindow(id, press, undefined);
+                  dragWritten("places", each.id, press);
                 }}
-                onPull={(edge, press) => {
-                  dragWindow(id, press, edge);
+                onWrite={(name) => {
+                  change((was) => ({
+                    places: was.places.map((one) =>
+                      one.id === each.id ? { ...one, name } : one,
+                    ),
+                  }));
                 }}
-                onRang={() => {
-                  setRinging(undefined);
-                }}
-                resizing={resizing === id}
-                ringing={ringing === id}
-                screen={first.name}
-                seen={flight !== undefined || shareIn(everywhere, box) > 0}
-                window={window}
-                z={drawn.indexOf(id) + 1}
+                place={each}
               />
-            );
-          })}
+            ))}
+            {sheet.notes.map((note) => (
+              <StickyNote
+                fresh={fresh === note.id}
+                key={note.id}
+                note={note}
+                onEmpty={() => {
+                  change((was) => ({ notes: without(was.notes, note.id) }));
+                }}
+                onMove={(press) => {
+                  dragWritten("notes", note.id, press);
+                }}
+                onWrite={(text) => {
+                  change((was) => ({
+                    notes: was.notes.map((one) =>
+                      one.id === note.id ? { ...one, text } : one,
+                    ),
+                  }));
+                }}
+              />
+            ))}
+            {windows.map((window) => {
+              const { id } = window;
+              const box = live.get(id);
+              return box === undefined ? undefined : (
+                <WindowSpot
+                  active={id === activeId}
+                  box={box}
+                  far={far}
+                  fullscreen={fullscreens.has(id)}
+                  key={id}
+                  lay={`${lay.x} ${lay.y} ${lay.zoom} ${flight === undefined}`}
+                  onClose={() => {
+                    close(id);
+                  }}
+                  onFullscreen={(now) => {
+                    setFullscreen(id, now);
+                  }}
+                  onGo={() => {
+                    goTo(id);
+                  }}
+                  onMove={(press) => {
+                    dragWindow(id, press, undefined);
+                  }}
+                  onPull={(edge, press) => {
+                    dragWindow(id, press, edge);
+                  }}
+                  onRang={() => {
+                    setRinging(undefined);
+                  }}
+                  resizing={resizing === id}
+                  ringing={ringing === id}
+                  screen={first.name}
+                  seen={flight !== undefined || shareIn(everywhere, box) > 0}
+                  window={window}
+                  z={drawn.indexOf(id) + 1}
+                />
+              );
+            })}
+          </div>
         </div>
       </div>
       {windows.length === 0 && !far ? <Trailhead view={view} /> : undefined}

@@ -125,7 +125,7 @@ Every change to Domicile passes an automatic security gate that refuses code rea
 - Show a web app's address bar, or hide a browser window's, without reloading the page: bind a key to `address-bar toggle`. A window you reopen keeps its bar as it was. [Keys](KEYS.md) · [Web apps](BROWSER.md#web-apps)
 - The launcher finds your open windows and switches to them. Ctrl+Shift+A in a browser window lists your open pages. [The launcher](LAUNCHER.md#your-open-pages)
 - Point at parts of a page for an AI agent: press Ctrl+Shift+C, click them, add a note, and copy it all as text or as a numbered picture. [Browsing](BROWSER.md#point-at-parts-of-a-page)
-- Hide a part of a site for good: right-click it and choose **Hide this…**. [Browsing](BROWSER.md#hide-a-part-of-a-site)
+- Hide a part of a site for good: right-click it and choose **Hide this…**. Settings › Privacy lists what you hid and brings it back. [Browsing](BROWSER.md#hide-a-part-of-a-site)
 - Type a profile's tag, such as `!work`, in the launcher to open a site in that profile. [The launcher](LAUNCHER.md)
 - An extension you install asks which profiles to turn it on in. Extensions' keyboard shortcuts and right-click menu items work. [Extensions](BROWSER.md#extensions)
 - Extensions such as Vimium and Detach Tab can move a tab into a window of its own, which opens as a tab group beside the one it left. [Extensions](BROWSER.md#extensions)
@@ -198,6 +198,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - Signing in works in apps whose sign-in goes through a redirect.
 - An app's open menu shows its new choice when the app switches between options, such as light and dark.
 - An app's menu shows one choice checked, not two, after the app switches between them itself.
+- Buttons in an app's message box show no stray underscores, such as "Do_n't Save".
 - Clicking a notification from an app that has a window open no longer starts the app a second time.
 - An app's tray icon comes back after the session bus restarts, and the app's notifications and file dialogs work again.
 - An app's tray icon uses its high-resolution picture when it has one.
@@ -380,6 +381,8 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - `domicile open --profile private` works right after the desktop starts.
 - A window that draws faster than your screen, such as a game, no longer keeps stale patches where it skipped a frame.
 - App popups that resize, such as Chrome's address bar suggestions, no longer look stretched.
+- An app's menu that opens upward shows over its window's title bar, instead of under it.
+- The pointer over a game or Wine app is the right size on a screen with a scale such as 1.5, and clicks where its tip is.
 - After a graphics crash, app windows come back on the next reload if the desktop could not reach the new browser at first.
 - After a graphics crash, a window that had opened a menu no longer shows late.
 - An app that starts fullscreen, such as `foot --fullscreen`, opens fullscreen instead of as an ordinary window.
@@ -387,6 +390,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - Right-click a web page's tab to reload, duplicate or close it, close the other tabs or the ones to its right, or reopen the last one you closed. A right click no longer switches to the tab. [Windows](WINDOWS.md#title-bars-and-tabs)
 - Press Escape while dragging a tab or tiled window to put it back. A tab drag the system cancels goes back too, and tab groups stay solid while merging.
 - Resizing a floating window past its smallest size, on a monitor scaled to 125% for example, no longer slides it along.
+- A tiled window's edge you drag past its limit waits there until the pointer comes back, instead of moving as soon as you turn around.
 - On a touchscreen, a finger drags windows, tabs, borders and floating videos all the way, and a second finger no longer takes the drag over.
 - Dragging a group of one tab by its tab rail moves just the tab, so dropping it in another group adds a tab rather than a group inside a tab.
 - Windows stay put when you connect or disconnect a monitor, or start or end an Extend desktop cast, instead of sliding around. Picture-in-picture videos keep their place too.
@@ -490,10 +494,12 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - Pressing a new-mail notification shows Gmail, also when it's already on your inbox behind other windows.
 - Escape in a notification's reply closes the reply and keeps what you wrote, instead of closing the notification.
 - Programs you installed with Wine start from the launcher.
+- Games and other apps whose launcher names a folder to start in start there, so they find their files.
 - The launcher shows the title and cover of more songs: MP3s with only the older kind of tags, tags as old versions of iTunes wrote them, and covers up to 8 MB.
 - Running out of memory closes a page, not the whole desktop.
 - Many notifications waiting, or coming at once, no longer freeze the desktop.
 - Notifications that come while the desktop starts show once it's up, instead of only waiting under the bell.
+- Notifications you paused for a while come back on time after the computer sleeps.
 - A full disk no longer empties your config, or makes the desktop forget the agents and apps you allowed.
 - Settings says when the desktop started without your config module because of a mistake in it, instead of showing the last working copy as if it were yours.
 - Apps that open at startup run once when you log in. They no longer run again, one more copy each time, when the desktop recovers from a crash.
@@ -511,6 +517,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - Choosing a file in a short window, or on a small monitor beside a tall one, no longer hides Open and Cancel.
 - A laptop's cellular modem no longer shows as a wired connection in quick settings.
 - The Wi-Fi panel keeps the password you're typing when the network changes, and joins WPA3-only networks.
+- A Wi-Fi password the network refuses is asked for again, instead of being saved and tried each time.
 - A computer without Bluetooth no longer shows a Bluetooth warning in the bar.
 - Flipping the Wi-Fi or Bluetooth switch twice quickly no longer leaves an error on screen from the first flip.
 - The Wi-Fi panel loads while you're connected through iwd with a Wi-Fi card that doesn't report its speed.
@@ -560,6 +567,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - Small gray text in the bar's panels is brighter, so it reads over a bright wallpaper or page.
 - In the dark theme, small gray text in the launcher and other frosted panels is brighter, and so are red buttons such as Remove.
 - After you unplug a monitor you changed with `domicile configure-display`, the monitors you plug in next work again.
+- Undocking a laptop whose own screen you turned off with `domicile configure-display` turns that screen back on.
 - The launcher, clipboard and dialogs stay on the monitor they opened on, instead of jumping between monitors with your pointer, and your other monitors stay usable. The screenshot picker covers every monitor. [Windows](WINDOWS.md#tiling)
 - A bar panel you open right after clicking in a browser window no longer shuts as it opens.
 - A panel or menu you open from the bar over an app such as a terminal takes the keyboard, so Escape closes it instead of going to the app.
@@ -588,6 +596,8 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - Changing the name in a Save dialog that asks to replace a file never replaces another file you type past. A space could press Replace for it.
 - Typing a name with an accent in a file dialog finds files that came from a Mac.
 - Saving works in an app that suggests a file name without a folder, which used to save nothing.
+- Pressing Enter in a Save dialog before a slow folder has loaded no longer replaces a file of that name without asking.
+- An app that saves several files at once no longer replaces ones already in the folder: a new `image.png` is saved as `image(1).png`.
 - The screen blanks and locks again after the desktop portal service restarts while an app, such as a video player, kept it awake.
 - When the times for blanking and locking are far apart, both come on time after you use the desktop again, instead of minutes late.
 - Plugging in a monitor while the screens are off no longer keeps your computer busy until they wake.
@@ -599,6 +609,8 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - One printer that doesn't answer no longer empties the print dialog's list.
 - Typing a name on your own network, such as `homeassistant.local:8123` or `app.localhost:3000`, opens it instead of searching for it.
 - The launcher stays on the row you moved to while it is still finding files. Enter could open another one.
+- Enter in the launcher opens what the box says. Typed quickly, it could open a match for the words before.
+- A path in a hidden folder, such as `.config/domicile/domicile.json`, opens from the launcher instead of searching the web.
 - Pages typed out of order in the print dialog, such as `5, 1-3`, print. The printer could refuse them.
 - A site whose web app has no name, as many do, is refused or takes its short name, instead of being installed as a blank row in the launcher.
 - A sandboxed app, such as a Flatpak browser installing a web app, can add a launcher to your apps. It failed after you agreed.
@@ -638,6 +650,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - The cast panel still says why a cast failed after the share picker closes it, and starts one cast at a time.
 - The desktop uses less CPU when no sound server is running.
 - A volume slider you moved shows the right volume after the volume keys put it back where it was, or another output plays at that volume.
+- The sound panel's level meters move again after the sound server restarts, without reopening the panel.
 - Wi-Fi shows as connected once it is, instead of while it's still connecting.
 - The Bluetooth panel no longer says "Couldn't pair" about headphones that paired, or are connected.
 - A device you pair in the Bluetooth panel stays paired after it disconnects or you restart, instead of having to be paired again.
@@ -693,6 +706,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - A long label on a notification's button is cut short instead of running over the next one.
 - Settings says so when you open a page it doesn't have, such as `domicile-settings nope`. [Settings](../SETTINGS.md)
 - `domicile inhibit-idle`, and Electron apps that keep the screens on, still do after the desktop recovers from a crash.
+- The night light and **Keep awake** still hold after the desktop recovers from a crash.
 - A Gmail notification still opens its mail, and still clears once you read it, after the desktop's shell reloads. [Inboxes](NOTIFICATIONS.md#inboxes)
 - The network icon works when iwd or wpa_supplicant starts after you log in, instead of saying the network is unavailable until you lock the screen.
 - The desktop goes on working while the screens sleep, so `domicile` commands are still answered then. [Locking and sleep](LOCK-AND-IDLE.md)
@@ -706,7 +720,6 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - A password stays out of the clipboard history when the app you copied it from marks it as one. [Clipboard](CLIPBOARD.md)
 - Middle click in a browser window no longer pastes what an app cleared, or a password after the app you copied it from closes. [Clipboard](CLIPBOARD.md)
 - While Caps Lock is on, remote control apps that send only the letter, without Shift, type the right case.
-- A phone tethered over USB shows as connected in the bar.
 - The wheel over the volume or brightness icon moves it one step a notch, and a touchpad moves it as far as you scroll.
 - Apps that offer only a menu, such as some VPN clients, open it from the tray menu.
 - The launcher finds a file again after an editor saves it.

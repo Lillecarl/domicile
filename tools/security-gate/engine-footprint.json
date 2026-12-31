@@ -192,6 +192,7 @@
     "ui/display/types",
     "ui/events",
     "ui/events/blink",
+    "ui/events/gestures",
     "ui/events/ozone",
     "ui/events/ozone/evdev",
     "ui/events/types",

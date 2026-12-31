@@ -7,11 +7,14 @@ import { WEBVIEW_FOCUS_REQUEST_EVENT } from "@domicile-desktop/sdk/webview-eleme
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { css } from "../../styled-system/css";
+import { CommunityIcon } from "../page/community";
+import { REPO } from "../page/repo";
 import { chapterWindow, watchChapters } from "./chapter-watch";
 import { DesktopMenu, desktopMenu } from "./DesktopMenu";
 import type { Desktop } from "./desktops";
 import { fakeScreen } from "./fake-screen";
 import { heading, LANDS_WITHIN } from "./heading";
+import { ReleaseNotesLink, releaseNotesMenu } from "./ReleaseNotes";
 import { loadShowcase } from "./showcase";
 import { siteApps, siteLaunch, siteTerminal } from "./site-apps";
 import { siteBar } from "./site-bar";
@@ -328,19 +331,28 @@ const shellFor = async (
     });
   } else {
     const { shellWith } = await loadShowcase(desktop);
-    return shellWith({ barMenus: [desktopMenu(desktop, onLeave)] });
+    return shellWith({
+      barMenus: [
+        desktopMenu(desktop, onLeave),
+        releaseNotesMenu((path) => {
+          window.location.assign(path);
+        }),
+      ],
+    });
   }
 };
 
-/** The site's own links, in the bar. */
+/** The site's own links, in the bar: few, so the buttons stand out. */
 const SiteLinks = ({ onLeave }: { onLeave: () => void }) => (
   <span className={linksStyles}>
-    <DesktopMenu current="manganese" />
-    <a href="/docs">Docs</a>
-    <a href="https://github.com/cprussin/domicile">GitHub</a>
-    <button onClick={onLeave} type="button">
-      Leave the desktop
-    </button>
+    <a className={plainLinkStyles} href="/docs">
+      Docs
+    </a>
+    <a aria-label="GitHub" href={REPO} title="GitHub">
+      <CommunityIcon icon="github" />
+    </a>
+    <ReleaseNotesLink />
+    <DesktopMenu current="manganese" onLeave={onLeave} />
   </span>
 );
 
@@ -351,13 +363,11 @@ const deskStyles = css({
   zIndex: 50,
 });
 const linksStyles = css({
-  "& a, & button": {
-    _hover: { textDecoration: "underline" },
-    cursor: "pointer",
-  },
+  "& a, & button": { cursor: "pointer" },
   alignItems: "center",
   display: "flex",
   fontSize: "sm",
   gap: 4,
   paddingInline: 2,
 });
+const plainLinkStyles = css({ _hover: { textDecoration: "underline" } });

@@ -35,8 +35,8 @@ const DomicilePage = () => (
         { href: "/docs/how-it-works", label: "How it works" },
         { href: "#docs", label: "Docs" },
         { href: "/manganese", label: "Manganese" },
-        { href: "/docs/release-notes", label: "Release notes" },
       ]}
+      secondAction={{ href: "/docs/release-notes", label: "Release notes" }}
       sticky
     />
     <main>

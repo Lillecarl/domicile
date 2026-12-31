@@ -10,6 +10,8 @@ import { DESKTOPS, desktopAt, NAMES } from "./desktops";
 
 /** The bar's menu, named for what it does. */
 const LABEL = "Switch desktop";
+/** Its way back to the plain page. */
+const LEAVE = "Leave the desktop";
 
 /** The homepage again, running `desktop` instead of `current`. */
 const switchTo = (desktop: Desktop, current: Desktop) => {
@@ -34,13 +36,19 @@ export const desktopMenu = (
         switchTo(desktop, current);
       },
     })),
-    [{ label: "Leave the desktop", run: onLeave }],
+    [{ label: LEAVE, run: onLeave }],
   ],
   name: LABEL,
 });
 
-/** The choice of desktop, in Manganese's bar. */
-export const DesktopMenu = ({ current }: { current: Desktop }) => {
+/** The choice of desktop, and the way out, in Manganese's bar. */
+export const DesktopMenu = ({
+  current,
+  onLeave,
+}: {
+  current: Desktop;
+  onLeave: () => void;
+}) => {
   // Where the menu drops from, while it's open.
   const [open, setOpen] = useState<DOMRect>();
   const button = useRef<HTMLButtonElement>(null);
@@ -49,6 +57,7 @@ export const DesktopMenu = ({ current }: { current: Desktop }) => {
       <button
         aria-expanded={open !== undefined}
         aria-haspopup="menu"
+        className={buttonStyles}
         onClick={(event) => {
           setOpen(
             open === undefined
@@ -112,6 +121,15 @@ export const DesktopMenu = ({ current }: { current: Desktop }) => {
                   {NAMES[desktop]}
                 </button>
               ))}
+              <hr className={lineStyles} />
+              <button
+                className={itemStyles}
+                onClick={onLeave}
+                role="menuitem"
+                type="button"
+              >
+                {LEAVE}
+              </button>
             </div>,
             document.body,
           )}
@@ -119,6 +137,7 @@ export const DesktopMenu = ({ current }: { current: Desktop }) => {
   );
 };
 
+const buttonStyles = css({ _hover: { textDecoration: "underline" } });
 const listStyles = css({
   backgroundColor: "card",
   borderRadius: "lg",
@@ -131,6 +150,7 @@ const listStyles = css({
   position: "fixed",
   zIndex: 60,
 });
+const lineStyles = css({ borderColor: "border", marginBlock: 1 });
 const itemStyles = css({
   _hover: { backgroundColor: "background" },
   "&[aria-checked=true]": { color: "accent", fontWeight: "semibold" },

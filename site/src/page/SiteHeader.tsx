@@ -10,12 +10,20 @@ type Props = {
   brand: ReactNode;
   links: readonly { label: string; href: string }[];
   action: { label: string; href: string };
+  /** A quieter button before the main one. */
+  secondAction?: { label: string; href: string };
   /** Stays at the top of the window as the page scrolls, from `md` up. */
   sticky?: boolean;
 };
 
 /** A landing page's top bar. */
-export const SiteHeader = ({ brand, links, action, sticky = false }: Props) => (
+export const SiteHeader = ({
+  brand,
+  links,
+  action,
+  secondAction,
+  sticky = false,
+}: Props) => (
   <header
     className={barStyles({ sticky })}
     data-sticky-header={sticky ? "" : undefined}
@@ -41,6 +49,11 @@ export const SiteHeader = ({ brand, links, action, sticky = false }: Props) => (
             </a>
           ))}
         </span>
+        {secondAction === undefined ? undefined : (
+          <LinkButton href={secondAction.href} variant="outline">
+            {secondAction.label}
+          </LinkButton>
+        )}
         <LinkButton href={action.href}>{action.label}</LinkButton>
       </nav>
     </div>

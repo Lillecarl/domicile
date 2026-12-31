@@ -23,7 +23,7 @@ test("a showcase desktop's menu offers every desktop, and leaving", () => {
 });
 
 test("Manganese's menu opens on the desktop running, and Escape closes it", async () => {
-  render(<DesktopMenu current="manganese" />);
+  render(<DesktopMenu current="manganese" onLeave={() => undefined} />);
 
   await userEvent.click(screen.getByRole("button", { name: "Switch desktop" }));
 
@@ -39,11 +39,30 @@ test("Manganese's menu opens on the desktop running, and Escape closes it", asyn
 });
 
 test("pressing Switch desktop again closes the menu", async () => {
-  render(<DesktopMenu current="manganese" />);
+  render(<DesktopMenu current="manganese" onLeave={() => undefined} />);
   const button = screen.getByRole("button", { name: "Switch desktop" });
 
   await userEvent.click(button);
   await userEvent.click(button);
 
   expect(screen.queryByRole("menu")).toBeNull();
+});
+
+test("Manganese's menu leaves the desktop too", async () => {
+  let left = false;
+  render(
+    <DesktopMenu
+      current="manganese"
+      onLeave={() => {
+        left = true;
+      }}
+    />,
+  );
+
+  await userEvent.click(screen.getByRole("button", { name: "Switch desktop" }));
+  await userEvent.click(
+    screen.getByRole("menuitem", { name: "Leave the desktop" }),
+  );
+
+  expect(left).toBe(true);
 });

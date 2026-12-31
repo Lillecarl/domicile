@@ -4,8 +4,8 @@
 //!
 //! [`READOUTS`] lists each call that `@domicile-desktop/system-battery`,
 //! `system-backlight`, `system-audio`, `system-bluetooth` and `system-media`
-//! make, field by field. Anything else is refused while locked. See
-//! `docs/LOCK.md`.
+//! make, and a phone shell's PIN pad's key taps, field by field. Anything else
+//! is refused while locked. See `docs/LOCK.md`.
 //!
 //! `platform/core/protocol/wire/lock-screen-readouts.jsonl` records the
 //! calls the libraries send; their tests and this crate's check against it.
@@ -28,6 +28,8 @@ const MPRIS_PLAYER: &str = "org.mpris.MediaPlayer2.Player";
 const MPRIS_PATH: &str = "/org/mpris/MediaPlayer2";
 /// Every MPRIS player's bus name starts with this.
 const PLAYERS: &str = "org.mpris.MediaPlayer2.";
+const FEEDBACK: &str = "org.sigxcpu.Feedback";
+const FEEDBACK_PATH: &str = "/org/sigxcpu/Feedback";
 
 /// One word of an argv, or one value of a D-Bus body.
 #[derive(Clone, Copy)]
@@ -41,6 +43,10 @@ enum Word {
     /// A well-known bus name that starts with this prefix and has at least one
     /// more element. See [`is_name_elements`].
     Under(&'static str),
+    /// An empty dictionary in a body, such as hints left out. Never an argv word.
+    NoEntries,
+    /// This signed integer in a body. Never an argv word.
+    Int(i64),
 }
 
 /// A call a lock screen's readouts make.
@@ -75,7 +81,8 @@ const C_LOCALE: &[(&str, &str)] = &[("LC_ALL", "C")];
 
 /// Every call a locked desktop runs. A system bus call names its service, and
 /// a spawn runs from `PATH`, so a page names no service or program of its own.
-/// On the session bus, a call reaches only the bus itself or an MPRIS player.
+/// On the session bus, a call reaches only the bus itself, an MPRIS player, or
+/// feedbackd for a PIN pad key's tap.
 const READOUTS: &[Readout] = &[
     // The battery's charge. Reads UPower's combined device; changes nothing.
     Readout::Call {
@@ -262,6 +269,23 @@ const READOUTS: &[Readout] = &[
         interface: None,
         member: None,
     },
+    // A PIN pad key's tap: feedbackd's one short event, as the lock's own app,
+    // at the event's own length. Ringing, repeating and every other event stay
+    // refused. It comes with each key, so it never waits for a polkit rule.
+    Readout::Call {
+        bus: Bus::Session,
+        destination: Word::Is(FEEDBACK),
+        path: FEEDBACK_PATH,
+        interface: FEEDBACK,
+        member: "TriggerFeedback",
+        signature: "ssa{sv}i",
+        body: &[
+            Word::Is("org.domicile.Lock"),
+            Word::Is("button-pressed"),
+            Word::NoEntries,
+            Word::Int(-1),
+        ],
+    },
 ];
 
 /// Whether `request` is one of [`READOUTS`].
@@ -350,6 +374,7 @@ fn word_fits(word: Word, arg: &str) -> bool {
         Word::Under(prefix) => {
             arg.len() <= MAX_NAME && arg.strip_prefix(prefix).is_some_and(is_name_elements)
         }
+        Word::NoEntries | Word::Int(_) => false,
     }
 }
 
@@ -377,6 +402,8 @@ fn body_fits(words: &[Word], body: &str) -> bool {
             values.len() == words.len()
                 && words.iter().zip(&values).all(|(word, value)| match word {
                     Word::Whole => value.is_u64(),
+                    Word::NoEntries => value.as_object().is_some_and(|entries| entries.is_empty()),
+                    Word::Int(is) => value.as_i64() == Some(*is),
                     _ => value.as_str().is_some_and(|text| word_fits(*word, text)),
                 })
         }

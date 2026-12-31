@@ -192,8 +192,11 @@ fn a_locked_desk_makes_only_the_calls_a_rule_allows() {
     assert_eq!(asked.len(), 2, "{asked:?}");
     let said = compositor.complaint();
     assert_eq!(
-        said.matches("a polkit rule allowed the lock screen's D-Bus call")
-            .count(),
+        said.matches(
+            "a polkit rule allowed the lock screen's D-Bus call: \
+             net.example.Light1.Set of net.example.Light at /net/example/Light"
+        )
+        .count(),
         1,
         "only the call that was made is logged:\n{said}"
     );
@@ -238,8 +241,11 @@ fn a_locked_desk_hears_only_the_signals_a_rule_allows() {
 
     let said = compositor.complaint();
     assert_eq!(
-        said.matches("a polkit rule allowed the lock screen's D-Bus match")
-            .count(),
+        said.matches(
+            "a polkit rule allowed the lock screen's D-Bus match: \
+             net.example.Light1.* of net.example.Light at any path"
+        )
+        .count(),
         1,
         "only the match that started is logged:\n{said}"
     );

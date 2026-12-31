@@ -195,6 +195,7 @@ source_set("desk_geometry") {
   ]
 
   public_deps = [
+    "//base",
     "//ui/display",
     "//ui/gfx/geometry",
   ]

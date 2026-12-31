@@ -18,6 +18,7 @@
 #include "base/task/single_thread_task_runner.h"
 #include "base/time/time.h"
 #include "base/timer/timer.h"
+#include "chrome/browser/domicile/domicile_shell_windows.h"
 #include "components/domicile/browser/control_channel.h"
 #include "components/domicile/browser/desk_focus.h"
 #include "components/domicile/browser/desk_focus_owner.h"
@@ -418,6 +419,9 @@ ShellPageFocus* OwnerOf(const Page& page) {
 void ShellPageLocked(const Page& page, bool locked) {
   if (ShellPageFocus* owner = OwnerOf(page)) {
     owner->SetLocked(locked);
+  }
+  if (locked) {
+    ShellWindowsLocked();
   }
 }
 

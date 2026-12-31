@@ -85,6 +85,10 @@ Blanking uses the same path as any layout change,
   until a monitor lights. A sleeping CRTC sends no vblanks, but viz keeps a
   timer of BeginFrames: without this the page drew and flipped for nobody,
   28 frames a second on an Arc A380 with every screen off (2026-12-01).
+- **A lock wakes the page for a second**, in a blank too
+  (`ShellSleeper::Locked`). A display lights with the last frame it was given,
+  before the page draws another, so a page asleep since before the lock showed
+  the unlocked desk for a moment on each wake.
 - **Windows stop drawing through a blank.** While every screen is dark
   (blanked, slept at once, or each slept by name), each
   window's frame callbacks wait as a hidden window's do and trickle out once

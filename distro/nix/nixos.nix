@@ -49,9 +49,54 @@ in {
       type = lib.types.bool;
       default = true;
     };
+
+    lockRules = {
+      users = lib.mkOption {
+        description = ''
+          The users whose locked desktops ask polkit's rules about a D-Bus
+          call that Domicile itself would refuse. Empty asks for nobody.
+        '';
+        type = lib.types.listOf lib.types.str;
+        default = [];
+        example = ["alice"];
+      };
+
+      script = lib.mkOption {
+        description = ''
+          polkit rules, in JavaScript, for the action
+          `org.domicile.lock.dbus-call`. A call no rule answers `YES` stays
+          refused. See docs/LOCK.md#polkit-rules.
+        '';
+        type = lib.types.lines;
+        default = "";
+        example = ''
+          polkit.addRule(function(action, subject) {
+            if (action.id == "org.domicile.lock.dbus-call" &&
+                action.lookup("bus") == "system" &&
+                action.lookup("destination") == "net.example.Light" &&
+                action.lookup("interface") == "net.example.Light1" &&
+                action.lookup("member") == "Set") {
+              return polkit.Result.YES;
+            }
+          });
+        '';
+      };
+    };
   };
 
   config = lib.mkIf cfg.enable {
+    assertions = [
+      {
+        assertion = cfg.lockRules.script == "" || cfg.lockRules.users != [];
+        message = "programs.domicile.lockRules.script has no effect without programs.domicile.lockRules.users: name the users whose locked desktops ask it.";
+      }
+    ];
+
+    security.polkit = lib.mkIf (cfg.lockRules.users != []) {
+      enable = true;
+      extraConfig = cfg.lockRules.script;
+    };
+
     services.displayManager.sessionPackages = [cfg.package];
 
     # The compositor and the engine load the system's driver, from
@@ -81,7 +126,16 @@ in {
     # The portal runs outside the desk and finds `domicile-mimeapps.list` only
     # on the system profile. It is read only when `XDG_CURRENT_DESKTOP` is
     # `domicile`.
-    environment.systemPackages = [cfg.package];
+    #
+    # polkit reads actions from the system profile too.
+    environment.systemPackages =
+      [cfg.package]
+      ++ lib.optional (cfg.lockRules.users != []) (pkgs.writeTextDir
+        "share/polkit-1/actions/org.domicile.lock.policy"
+        (lib.replaceStrings
+          ["@owners@"]
+          [(lib.concatMapStringsSep " " (user: "unix-user:${user}") cfg.lockRules.users)]
+          (builtins.readFile ../polkit/org.domicile.lock.policy)));
 
     # Read by `@domicile-desktop/system-battery`, so manganese's bar and lock
     # screen show the battery. NixOS enables it only for desktops that ask.

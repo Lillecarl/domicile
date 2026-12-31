@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD polkit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/software/polkit/policyconfig-1.dtd">
+<!-- Lets polkit's rules allow a locked desktop's D-Bus calls. Nothing installs
+     it by default. The action's owner is each user whose desktop may ask, as
+     `unix-user:NAME`, separated by spaces: polkit takes no group here. See
+     docs/LOCK.md#polkit-rules. -->
+<policyconfig>
+  <action id="org.domicile.lock.dbus-call">
+    <description>Make a D-Bus call from the lock screen</description>
+    <message>The lock screen wants to make a D-Bus call</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>no</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.owner">@owners@</annotate>
+  </action>
+</policyconfig>

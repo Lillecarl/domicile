@@ -19,6 +19,10 @@ let
     hardware.graphics.enable = true;
   };
   machine = machineWith { };
+  ruled = machineWith { programs.domicile.lockRules.users = [ "alice" "bob" ]; };
+  lockPolicies = machine: builtins.filter
+    (package: package.name == "org.domicile.lock.policy")
+    machine.config.environment.systemPackages;
   # The check that Domicile loads the system's driver, with that
   # driver `graphics`.
   loadsDriver = graphics: pkgs.lib.findFirst
@@ -105,6 +109,18 @@ pkgs.runCommand "nixos-module-evaluates" { } ''
   # declare it, and without it a locked desk opens to nothing.
   [ ${pkgs.lib.boolToString (machine.config.security.pam.services ? domicile)} = true ] || {
     echo "the module declared no domicile PAM service" >&2
+    exit 1
+  }
+
+  # polkit's rules get a say at the lock screen only on a machine that
+  # names the users who may ask, and polkit takes each of them.
+  [ ${toString (builtins.length (lockPolicies machine))} = 0 ] || {
+    echo "the module installs the lock's polkit action unasked" >&2
+    exit 1
+  }
+  grep -qF '>unix-user:alice unix-user:bob</annotate>' \
+    ${builtins.head (lockPolicies ruled)}/share/polkit-1/actions/org.domicile.lock.policy || {
+    echo "the lock's polkit action does not name its users as owners" >&2
     exit 1
   }
 

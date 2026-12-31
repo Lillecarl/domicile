@@ -103,6 +103,64 @@ library sends; the libraries' tests and the allowlist's both check it.
 - Left out of BlueZ: power, scanning, pairing and connecting. Someone at a
   locked desktop must not pair a device.
 
+## Polkit rules
+
+A machine's owner can let the lock screen make a D-Bus call that is not a
+readout. The compositor asks polkit about the action
+`org.domicile.lock.dbus-call`, and makes the call only when a rule answers
+`YES`. Only root writes polkit's rules, so neither the shell nor the user's
+config can add one. `domicile_host::lock_policy` asks.
+
+On NixOS:
+
+```nix
+programs.domicile.lockRules = {
+  users = ["alice"];
+  script = builtins.readFile ./lock.rules;
+};
+```
+
+```js
+// lock.rules
+polkit.addRule(function(action, subject) {
+  if (action.id == "org.domicile.lock.dbus-call" &&
+      action.lookup("bus") == "session" &&
+      action.lookup("destination") == "org.mobian_project.CallAudio" &&
+      action.lookup("interface") == "org.mobian_project.CallAudio" &&
+      action.lookup("member") == "MuteMic" &&
+      JSON.parse(action.lookup("body"))[0] === true) {
+    return polkit.Result.YES; // mute, but not unmute
+  }
+});
+```
+
+Elsewhere, install `distro/polkit/org.domicile.lock.policy` in
+`/usr/share/polkit-1/actions` with `@owners@` replaced, and the rule in
+`/etc/polkit-1/rules.d`. Without the `.policy` file, polkit doesn't know the
+action and every such call stays refused.
+
+- **What a rule reads** with `action.lookup()`: `bus` (`system` or `session`),
+  `destination`, `path`, `interface`, `member`, `signature`, and `body`, the
+  arguments as a JSON array. Anything else it asks for itself, with
+  `polkit.spawn` of a program such as `busctl`. That runs as polkitd's user, on
+  the system bus.
+- **A rule is as safe as its author makes it.** Whoever is at the locked screen
+  may get any call it allows. Name the destination, the interface and the
+  member, and check the body. On the session bus, any program of the user's can
+  own a name.
+- **Refused:** `NO`, an answer that wants a password, a rule that throws, no
+  polkit, and no answer in 2 seconds.
+- **One question at a time,** since polkitd runs one rule at a time for the
+  whole machine. It ends a rule after 15 seconds, and until then every call
+  asked about is refused. The passphrase never waits for a rule.
+- **Never asked about,** so no rule can allow them: logind, systemd, polkit, the
+  bus itself, portals, Flatpak and the Secret Service, by service or by
+  interface; unique names (`:1.42`); app modules' calls; and anything but a
+  D-Bus call. A lock screen that starts a program or hears a signal needs a
+  readout.
+- **Each call a rule allows is logged** at any log levels, with its
+  destination, path, interface and member.
+
 ## Ordering
 
 - **Input counts as activity before it is refused.** `keep_the_desktop_awake`
@@ -305,6 +363,8 @@ this desktop does not hear logind, so it does not lock before the machine sleeps
 this desktop does not hear its logind session, so `loginctl lock-session` does not lock it
 this desktop is locked; what the shell forwarded reaches no client
 this desktop is locked; what the shell asked for is not done
+this desktop is locked; a polkit rule allowed the lock screen's D-Bus call
+this desktop is locked; the lock screen's D-Bus call is not made
 checking a passphrase; the desk stays locked meanwhile
 a passphrase this desktop did not take; it stays locked
 a passphrase offered during the wait after refused ones; it was not checked

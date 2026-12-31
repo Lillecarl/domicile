@@ -9,6 +9,7 @@ use std::thread;
 use std::time::Instant;
 
 use domicile_host::ipc::{apply_chrome_message, parse_chrome, to_line};
+use domicile_host::lock_policy::{may_be_asked_about, LockPolicy, ALLOWED_WHILE_LOCKED};
 use domicile_host::screen_keyboard::Typed;
 use domicile_host::system::{
     locked_out, reach, refused_to_an_app, AgentTold, Agents, AskingAgent, Handled, LetIn, System,
@@ -31,7 +32,7 @@ use crate::configured_displays::Answer;
 use crate::emulated_input::{steps, Step};
 use crate::grepped;
 use crate::keymap::Keyboard;
-use crate::lock::Asked;
+use crate::lock::{Asked, Refusal};
 use crate::locking::say_what_the_lock_refused;
 use crate::peer_process::peer_pid;
 use crate::scale::output_scale;
@@ -804,12 +805,14 @@ fn read_chrome_messages(
                     ended
                 });
                 match aimed(hub, request) {
-                    Ok(request) => call_the_system(hub, &system, id, request, move || {
-                        if let Some(ended) = handed {
-                            // Only ever ends by the sender dropping.
-                            let _ = ended.recv();
-                        }
-                    }),
+                    Ok(request) => {
+                        call_the_system(hub, &system, Caller::Shell, id, request, move || {
+                            if let Some(ended) = handed {
+                                // Only ever ends by the sender dropping.
+                                let _ = ended.recv();
+                            }
+                        })
+                    }
                     Err(message) => vec![HostMessage::SystemReply {
                         id,
                         reply: SystemReply::Failed {
@@ -1617,7 +1620,7 @@ fn answer_an_app(
     match said {
         Ok(ChromeMessage::SystemRequest { id, request }) => match refused_to_an_app(id, &request) {
             Some(refusal) => vec![refusal],
-            None => call_the_system(hub, system, id, request, || {}),
+            None => call_the_system(hub, system, Caller::App, id, request, || {}),
         },
         Ok(_) => {
             warn!("an app sent a message only a shell may send; dropped");
@@ -1673,7 +1676,38 @@ fn aimed(hub: &ChromeHub, request: SystemRequest) -> Result<SystemRequest, Strin
     Ok(SystemRequest::SendShell { command, agent })
 }
 
-/// Run a system call for the page, unless the desktop is locked. A D-Bus call
+/// Who makes a system call.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Caller {
+    /// The shell, which draws the lock screen.
+    Shell,
+    /// An app module's page.
+    App,
+}
+
+/// What becomes of a system call.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Judgment {
+    Runs,
+    /// The desktop is locked, and polkit's rules decide.
+    AsksPolkit,
+    Refused(Refusal),
+}
+
+/// Whether `caller`'s `request` runs. A rule speaks only for the lock screen,
+/// so an app is never asked about.
+fn judged(locked: bool, caller: Caller, request: &SystemRequest) -> Judgment {
+    if !locked {
+        return Judgment::Runs;
+    }
+    match (crate::lock::refused(Asked::System(reach(request))), caller) {
+        (None, _) => Judgment::Runs,
+        (Some(_), Caller::Shell) if may_be_asked_about(request) => Judgment::AsksPolkit,
+        (Some(refusal), _) => Judgment::Refused(refusal),
+    }
+}
+
+/// Run a system call for `caller`, unless the lock refuses it. A D-Bus call
 /// is made once `first` returns. See [`System::handle_after`].
 ///
 /// Answers go straight to the page from `system`'s threads. The only response
@@ -1681,20 +1715,29 @@ fn aimed(hub: &ChromeHub, request: SystemRequest) -> Result<SystemRequest, Strin
 fn call_the_system(
     hub: &ChromeHub,
     system: &System,
+    caller: Caller,
     id: u32,
     request: SystemRequest,
     first: impl FnOnce() + Send + 'static,
 ) -> Vec<HostMessage> {
-    let refusal = if hub.the_desk_is_locked() {
-        crate::lock::refused(Asked::System(reach(&request)))
-    } else {
-        None
+    let handled = match judged(hub.the_desk_is_locked(), caller, &request) {
+        Judgment::Refused(refusal) => {
+            say_what_the_lock_refused(refusal);
+            return locked_out(id, &request).into_iter().collect();
+        }
+        Judgment::Runs => system.handle_after(id, request, move || {
+            first();
+            Ok(())
+        }),
+        Judgment::AsksPolkit => {
+            let (policy, asked) = (hub.lock_policy.clone(), request.clone());
+            system.handle_after(id, request, move || {
+                first();
+                allowed_by(&policy, &asked)
+            })
+        }
     };
-    if let Some(refusal) = refusal {
-        say_what_the_lock_refused(refusal);
-        return locked_out(id, &request).into_iter().collect();
-    }
-    match system.handle_after(id, request, first) {
+    match handled {
         Handled::Done => {}
         Handled::NothingRunning => debug!(id, "a system call drove an id that has ended"),
         Handled::Malformed => error!(
@@ -1703,6 +1746,39 @@ fn call_the_system(
         ),
     }
     Vec::new()
+}
+
+/// Whether polkit's rules allow `request` at a locked desktop. Waits for
+/// polkit.
+///
+/// A call a rule allows is logged at any levels, so its owner can see what
+/// the lock screen did.
+fn allowed_by(policy: &LockPolicy, request: &SystemRequest) -> Result<(), SystemError> {
+    policy
+        .allows(request)
+        .inspect(|()| {
+            if let SystemRequest::DbusCall {
+                destination,
+                path,
+                interface,
+                member,
+                ..
+            } = request
+            {
+                warn!(
+                    target: ALLOWED_WHILE_LOCKED,
+                    destination, path, interface, member,
+                    "this desktop is locked; a polkit rule allowed the lock screen's D-Bus call"
+                );
+            }
+        })
+        .map_err(|why| {
+            debug!(%why, "this desktop is locked; the lock screen's D-Bus call is not made");
+            SystemError {
+                kind: SystemErrorKind::Locked,
+                message: "the desktop is locked".into(),
+            }
+        })
 }
 
 /// Answer a connection request.
@@ -1778,18 +1854,18 @@ mod tests {
 
     use domicile_host::ipc::to_line;
     use domicile_launch::handshake::Handshake;
-    use domicile_protocol::{HostMessage, Passphrase};
+    use domicile_protocol::{Bus, HostMessage, Passphrase, SystemRequest};
     use smithay::reexports::calloop::channel::channel;
 
     use super::{
-        answer_on_the_connection, chrome_connection, freshened, screen_key_taps, write_responses,
-        ConnectionRequest,
+        answer_on_the_connection, chrome_connection, freshened, judged, screen_key_taps,
+        write_responses, Caller, ConnectionRequest, Judgment,
     };
     use crate::chrome_hub::fixture::{hub_with_an_app, queued};
     use crate::chrome_hub::{Chrome, ChromeHub};
     use crate::client_requests::ClientRequest;
     use crate::file_indexing::Offered;
-    use crate::lock::{Lock, Offer, Unlocking, Verdict, Verifier};
+    use crate::lock::{Lock, Offer, Refusal, Unlocking, Verdict, Verifier};
     use crate::portals::Portals;
 
     #[test]
@@ -1813,6 +1889,78 @@ mod tests {
                     pressed: false
                 },
             ]
+        );
+    }
+
+    /// A system call as the lock judges it: unlocked, then locked, from the
+    /// shell and from an app.
+    fn judgments(request: &SystemRequest) -> [Judgment; 4] {
+        [
+            judged(false, Caller::Shell, request),
+            judged(false, Caller::App, request),
+            judged(true, Caller::Shell, request),
+            judged(true, Caller::App, request),
+        ]
+    }
+
+    fn system_bus_call(
+        destination: &str,
+        path: &str,
+        interface: &str,
+        body: &str,
+    ) -> SystemRequest {
+        SystemRequest::DbusCall {
+            bus: Bus::System,
+            destination: destination.into(),
+            path: path.into(),
+            interface: interface.into(),
+            member: "GetAll".into(),
+            signature: "s".into(),
+            body: body.into(),
+        }
+    }
+
+    #[test]
+    fn polkit_is_asked_only_about_the_lock_screens_other_calls() {
+        assert_eq!(
+            judgments(&system_bus_call(
+                "net.example.Light",
+                "/net/example/Light",
+                "net.example.Light1",
+                r#"["on"]"#,
+            )),
+            [
+                Judgment::Runs,
+                Judgment::Runs,
+                Judgment::AsksPolkit,
+                Judgment::Refused(Refusal::Command),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_readout_runs_without_asking_polkit() {
+        assert_eq!(
+            judgments(&system_bus_call(
+                "org.freedesktop.UPower",
+                "/org/freedesktop/UPower/devices/DisplayDevice",
+                "org.freedesktop.DBus.Properties",
+                r#"["org.freedesktop.UPower.Device"]"#,
+            )),
+            [Judgment::Runs; 4]
+        );
+    }
+
+    #[test]
+    fn what_no_rule_can_allow_is_refused_without_asking_polkit() {
+        assert_eq!(
+            judgments(&system_bus_call(
+                "org.freedesktop.systemd1",
+                "/org/freedesktop/systemd1",
+                "org.freedesktop.systemd1.Manager",
+                r#"["on"]"#,
+            ))[2],
+            Judgment::Refused(Refusal::Command)
         );
     }
 

@@ -13,6 +13,7 @@ use domicile_host::idle_holds::IdleHolds;
 use domicile_host::idle_watches::IdleWatches;
 use domicile_host::ipc::{apply_chrome_message, to_line};
 use domicile_host::keymaps::Keymaps;
+use domicile_host::lock_policy::LockPolicy;
 use domicile_host::screen_keyboard::ScreenKeyboard;
 use domicile_host::shell_commands::ShellCommands;
 use domicile_host::unlock_refusals::UnlockRefusals;
@@ -73,6 +74,9 @@ pub struct ChromeHub {
     pub offered: Mutex<Option<Arc<Offered>>>,
     /// The lock state, for [`answer_on_the_connection`]. Set once at startup.
     pub lock: OnceLock<Seen>,
+    /// polkit's rules on what the lock screen may do. One for every
+    /// connection, since polkitd answers one question at a time.
+    pub lock_policy: Arc<LockPolicy>,
     /// The log filter `domicile set-log-level` reloads. Set once at startup.
     pub log_filter: OnceLock<LogFilter>,
     /// The desktop portal: tells clients the theme, and takes the shell's
@@ -215,6 +219,7 @@ impl ChromeHub {
             child_nice,
             offered: Mutex::new(None),
             lock: OnceLock::new(),
+            lock_policy: Arc::new(LockPolicy::of_this_machine()),
             log_filter: OnceLock::new(),
             portals,
             tray: OnceLock::new(),

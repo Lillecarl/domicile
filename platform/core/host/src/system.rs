@@ -904,24 +904,30 @@ impl System {
 
     /// Run `request` under the page's `id`.
     pub fn handle(&self, id: u32, request: SystemRequest) -> Handled {
-        self.handle_after(id, request, || {})
+        self.handle_after(id, request, || Ok(()))
     }
 
-    /// [`System::handle`], but only once `first` returns. A D-Bus call waits
-    /// on its own thread, so this returns at once; any other request waits
-    /// here.
+    /// [`System::handle`], but only once `first` returns, and not when it
+    /// refuses: the page hears its error instead. A D-Bus call waits on its
+    /// own thread, so this returns at once; any other request waits here.
     pub fn handle_after(
         &self,
         id: u32,
         request: SystemRequest,
-        first: impl FnOnce() + Send + 'static,
+        first: impl FnOnce() -> Result<(), SystemError> + Send + 'static,
     ) -> Handled {
         let first = match request {
             SystemRequest::DbusCall { .. } => Some(first),
-            _ => {
-                first();
-                None
-            }
+            _ => match first() {
+                Ok(()) => None,
+                Err(error) => {
+                    (self.tell)(HostMessage::SystemReply {
+                        id,
+                        reply: failed(error),
+                    });
+                    return Handled::Done;
+                }
+            },
         };
         match request {
             SystemRequest::ReadFile {
@@ -1062,7 +1068,7 @@ impl System {
                 let (connect, buses) = (self.connect.clone(), self.buses.clone());
                 self.on_a_thread(id, move |_| -> Result<SystemReply, Failure> {
                     if let Some(first) = first {
-                        first();
+                        first()?;
                     }
                     let values = dbus_json::read(&signature, &body)?;
                     let connection = shared(&connect, &buses, bus)?;

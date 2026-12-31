@@ -118,9 +118,9 @@ pkgs.runCommand "nixos-module-evaluates" { } ''
     echo "the module installs the lock's polkit action unasked" >&2
     exit 1
   }
-  grep -qF '>unix-user:alice unix-user:bob</annotate>' \
-    ${builtins.head (lockPolicies ruled)}/share/polkit-1/actions/org.domicile.lock.policy || {
-    echo "the lock's polkit action does not name its users as owners" >&2
+  [ "$(grep -cF '>unix-user:alice unix-user:bob</annotate>' \
+    ${builtins.head (lockPolicies ruled)}/share/polkit-1/actions/org.domicile.lock.policy)" = 2 ] || {
+    echo "the lock's polkit actions do not each name its users as owners" >&2
     exit 1
   }
 

@@ -1,5 +1,5 @@
-//! A locked desktop makes a D-Bus call that a polkit rule allows, and no rule
-//! can hold up the passphrase.
+//! A locked desktop makes a D-Bus call and hears signals that a polkit rule
+//! allows, and no rule can hold up the passphrase.
 //!
 //! A private `dbus-daemon` stands in for the system bus, and the test for
 //! polkit and for the service the lock screen calls.
@@ -13,8 +13,8 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use domicile_protocol::{
-    Bus as WhichBus, ChromeMessage, HostMessage, Passphrase, SystemErrorKind, SystemReply,
-    SystemRequest,
+    Bus as WhichBus, ChromeMessage, HostMessage, Passphrase, SystemErrorKind, SystemEvent,
+    SystemReply, SystemRequest,
 };
 use zbus::{Connection, OwnedVariant};
 
@@ -69,7 +69,7 @@ struct Machine {
     asked: Receiver<HashMap<String, String>>,
     answer: Sender<bool>,
     _polkit: Connection,
-    _light: Connection,
+    light: Connection,
 }
 
 fn machine_on(bus: &Bus) -> Machine {
@@ -103,7 +103,7 @@ fn machine_on(bus: &Bus) -> Machine {
         asked,
         answer,
         _polkit: polkit,
-        _light: light,
+        light,
     }
 }
 
@@ -134,6 +134,21 @@ fn turn_the_light_on(chrome: &mut test_chrome::Chrome, id: u32) {
                 member: "Set".into(),
                 signature: "b".into(),
                 body: "[true]".into(),
+            },
+        })
+        .expect("the chrome socket takes a system call");
+}
+
+fn listen_to_the_light(chrome: &mut test_chrome::Chrome, id: u32) {
+    chrome
+        .say(&ChromeMessage::SystemRequest {
+            id,
+            request: SystemRequest::DbusMatch {
+                bus: WhichBus::System,
+                sender: Some("net.example.Light".into()),
+                path: None,
+                interface: Some("net.example.Light1".into()),
+                member: None,
             },
         })
         .expect("the chrome socket takes a system call");
@@ -184,16 +199,71 @@ fn a_locked_desk_makes_only_the_calls_a_rule_allows() {
     );
 }
 
-/// The page's connection carries the passphrase too, so a rule that never
-/// ends must not hold it.
 #[test]
-fn the_passphrase_opens_the_desk_while_a_rule_runs() {
+fn a_locked_desk_hears_only_the_signals_a_rule_allows() {
     let bus = Bus::started();
     let machine = machine_on(&bus);
     let compositor = Compositor::started_on_a_system_bus(A_DESK, &bus.address);
     let mut chrome = a_locked_desk(&compositor);
 
-    turn_the_light_on(&mut chrome, 1);
+    machine.answer.send(false).unwrap();
+    listen_to_the_light(&mut chrome, 1);
+    let SystemReply::Failed { error } = reply(&mut chrome, 1) else {
+        panic!("a match the rule refuses started")
+    };
+    assert_eq!(error.kind, SystemErrorKind::Locked);
+
+    machine.answer.send(true).unwrap();
+    listen_to_the_light(&mut chrome, 2);
+    assert_eq!(reply(&mut chrome, 2), SystemReply::Started);
+    zbus::block_on(machine.light.emit_signal(
+        None::<&str>,
+        "/net/example/Light",
+        "net.example.Light1",
+        "Turned",
+        &(true,),
+    ))
+    .expect("the light tells");
+    chrome
+        .wait_for(|message| {
+            matches!(
+                message,
+                HostMessage::SystemEvent {
+                    id: 2,
+                    event: SystemEvent::Signal { member, .. },
+                } if member == "Turned"
+            )
+        })
+        .expect("the lock screen hears the light");
+
+    let said = compositor.complaint();
+    assert_eq!(
+        said.matches("a polkit rule allowed the lock screen's D-Bus match")
+            .count(),
+        1,
+        "only the match that started is logged:\n{said}"
+    );
+}
+
+/// The page's connection carries the passphrase too, so a rule that never
+/// ends must not hold it.
+#[test]
+fn the_passphrase_opens_the_desk_while_a_rule_runs() {
+    unlocks_while_a_rule_runs(turn_the_light_on);
+}
+
+#[test]
+fn the_passphrase_opens_the_desk_while_a_match_waits_for_a_rule() {
+    unlocks_while_a_rule_runs(listen_to_the_light);
+}
+
+fn unlocks_while_a_rule_runs(ask: fn(&mut test_chrome::Chrome, u32)) {
+    let bus = Bus::started();
+    let machine = machine_on(&bus);
+    let compositor = Compositor::started_on_a_system_bus(A_DESK, &bus.address);
+    let mut chrome = a_locked_desk(&compositor);
+
+    ask(&mut chrome, 1);
     machine
         .asked
         .recv_timeout(PATIENCE)

@@ -54,7 +54,8 @@ in {
       users = lib.mkOption {
         description = ''
           The users whose locked desktops ask polkit's rules about a D-Bus
-          call that Domicile itself would refuse. Empty asks for nobody.
+          call or match that Domicile itself would refuse. Empty asks for
+          nobody.
         '';
         type = lib.types.listOf lib.types.str;
         default = [];
@@ -63,9 +64,9 @@ in {
 
       script = lib.mkOption {
         description = ''
-          polkit rules, in JavaScript, for the action
-          `org.domicile.lock.dbus-call`. A call no rule answers `YES` stays
-          refused. See docs/LOCK.md#polkit-rules.
+          polkit rules, in JavaScript, for the actions
+          `org.domicile.lock.dbus-call` and `org.domicile.lock.dbus-match`. What
+          no rule answers `YES` stays refused. See docs/LOCK.md#polkit-rules.
         '';
         type = lib.types.lines;
         default = "";

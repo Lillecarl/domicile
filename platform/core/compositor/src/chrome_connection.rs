@@ -498,6 +498,7 @@ fn read_chrome_messages(
             Ok(())
         }
     });
+    let system = Arc::new(system);
     let mut ready = false;
     // Whether this connection is in the broadcast list. Separate from `ready`
     // because a socket can send `hello` twice, and the writer must not be added
@@ -1613,7 +1614,7 @@ fn config_overrides(hub: &ChromeHub, change: Result<ConfigChange, String>) -> Ve
 /// nothing.
 fn answer_an_app(
     hub: &ChromeHub,
-    system: &System,
+    system: &Arc<System>,
     line: &str,
     said: Result<ChromeMessage, serde_json::Error>,
 ) -> Vec<HostMessage> {
@@ -1714,7 +1715,7 @@ fn judged(locked: bool, caller: Caller, request: &SystemRequest) -> Judgment {
 /// returned here is a refusal. See `docs/SHELL-SYSTEM-ACCESS.md`.
 fn call_the_system(
     hub: &ChromeHub,
-    system: &System,
+    system: &Arc<System>,
     caller: Caller,
     id: u32,
     request: SystemRequest,
@@ -1731,10 +1732,17 @@ fn call_the_system(
         }),
         Judgment::AsksPolkit => {
             let (policy, asked) = (hub.lock_policy.clone(), request.clone());
-            system.handle_after(id, request, move || {
+            let allowed = move || {
                 first();
                 allowed_by(&policy, &asked)
-            })
+            };
+            match request {
+                SystemRequest::DbusMatch { .. } => {
+                    started_once_allowed(system, id, request, allowed);
+                    Handled::Done
+                }
+                _ => system.handle_after(id, request, allowed),
+            }
         }
     };
     match handled {
@@ -1748,32 +1756,61 @@ fn call_the_system(
     Vec::new()
 }
 
+/// Start `request` once `allowed`, or tell the page why not.
+///
+/// [`System::handle_after`] starts a match on the caller's thread, which reads
+/// the passphrase, so another one waits. A page that leaves meanwhile, as when
+/// the shell reloads, takes `system` with it, and nothing starts.
+fn started_once_allowed(
+    system: &Arc<System>,
+    id: u32,
+    request: SystemRequest,
+    allowed: impl FnOnce() -> Result<(), SystemError> + Send + 'static,
+) {
+    let page = Arc::downgrade(system);
+    thread::spawn(move || {
+        let allowed = allowed();
+        if let Some(system) = page.upgrade() {
+            system.handle_after(id, request, || allowed);
+        }
+    });
+}
+
 /// Whether polkit's rules allow `request` at a locked desktop. Waits for
 /// polkit.
 ///
-/// A call a rule allows is logged at any levels, so its owner can see what
-/// the lock screen did.
+/// What a rule allows is logged at any levels, so the desktop's owner can see
+/// what the lock screen did.
 fn allowed_by(policy: &LockPolicy, request: &SystemRequest) -> Result<(), SystemError> {
     policy
         .allows(request)
-        .inspect(|()| {
-            if let SystemRequest::DbusCall {
+        .inspect(|()| match request {
+            SystemRequest::DbusCall {
                 destination,
                 path,
                 interface,
                 member,
                 ..
-            } = request
-            {
-                warn!(
-                    target: ALLOWED_WHILE_LOCKED,
-                    destination, path, interface, member,
-                    "this desktop is locked; a polkit rule allowed the lock screen's D-Bus call"
-                );
-            }
+            } => warn!(
+                target: ALLOWED_WHILE_LOCKED,
+                destination, path, interface, member,
+                "this desktop is locked; a polkit rule allowed the lock screen's D-Bus call"
+            ),
+            SystemRequest::DbusMatch {
+                sender,
+                path,
+                interface,
+                member,
+                ..
+            } => warn!(
+                target: ALLOWED_WHILE_LOCKED,
+                sender, path, interface, member,
+                "this desktop is locked; a polkit rule allowed the lock screen's D-Bus match"
+            ),
+            _ => unreachable!("polkit is asked only about D-Bus"),
         })
         .map_err(|why| {
-            debug!(%why, "this desktop is locked; the lock screen's D-Bus call is not made");
+            debug!(%why, "this desktop is locked; polkit's rules did not allow what the lock screen asked");
             SystemError {
                 kind: SystemErrorKind::Locked,
                 message: "the desktop is locked".into(),
@@ -1935,6 +1972,30 @@ mod tests {
                 Judgment::AsksPolkit,
                 Judgment::Refused(Refusal::Command),
             ]
+        );
+    }
+
+    #[test]
+    fn polkit_is_asked_about_the_lock_screens_other_matches() {
+        let matching = |sender: Option<&str>| SystemRequest::DbusMatch {
+            bus: Bus::System,
+            sender: sender.map(Into::into),
+            path: None,
+            interface: None,
+            member: None,
+        };
+        assert_eq!(
+            judgments(&matching(Some("net.example.Light"))),
+            [
+                Judgment::Runs,
+                Judgment::Runs,
+                Judgment::AsksPolkit,
+                Judgment::Refused(Refusal::Command),
+            ]
+        );
+        assert_eq!(
+            judgments(&matching(None))[2],
+            Judgment::Refused(Refusal::Command)
         );
     }
 
@@ -2763,5 +2824,99 @@ mod tests {
                 "nothing an app sends reaches the Wayland thread"
             );
         }
+    }
+}
+
+/// A match that waits for polkit.
+#[cfg(test)]
+mod waiting_matches {
+    use std::sync::mpsc::{channel, Receiver};
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    use domicile_host::system::System;
+    use domicile_protocol::{
+        Bus, HostMessage, SystemError, SystemErrorKind, SystemReply, SystemRequest,
+    };
+
+    use super::started_once_allowed;
+
+    const PATIENCE: Duration = Duration::from_secs(10);
+
+    /// A system that tells `heard` what its page would hear, and `joined` each
+    /// bus it tries to join: none is there.
+    fn a_page() -> (Arc<System>, Receiver<HostMessage>, Receiver<Bus>) {
+        let (tell, heard) = channel();
+        let (join, joined) = channel();
+        let system = System::new("/".into(), Vec::new(), 0, move |message| {
+            let _ = tell.send(message);
+        })
+        .connecting_with(move |bus| {
+            let _ = join.send(bus);
+            Err(zbus::Error::Failure("no bus".into()))
+        });
+        (Arc::new(system), heard, joined)
+    }
+
+    fn a_match() -> SystemRequest {
+        SystemRequest::DbusMatch {
+            bus: Bus::System,
+            sender: Some("net.example.Light".into()),
+            path: None,
+            interface: None,
+            member: None,
+        }
+    }
+
+    #[test]
+    fn a_match_joins_its_bus_only_once_it_is_allowed() {
+        let (system, heard, joined) = a_page();
+        let (decide, decided) = channel();
+
+        started_once_allowed(&system, 1, a_match(), move || {
+            decided.recv().expect("the test decides")
+        });
+        assert!(joined.try_recv().is_err());
+        decide.send(Ok(())).unwrap();
+
+        assert_eq!(joined.recv_timeout(PATIENCE), Ok(Bus::System));
+        assert!(heard.recv_timeout(PATIENCE).is_ok());
+    }
+
+    #[test]
+    fn a_match_that_is_not_allowed_joins_no_bus() {
+        let (system, heard, joined) = a_page();
+        let locked = SystemError {
+            kind: SystemErrorKind::Locked,
+            message: "the desktop is locked".into(),
+        };
+        let error = locked.clone();
+
+        started_once_allowed(&system, 1, a_match(), || Err(locked));
+
+        assert_eq!(
+            heard.recv_timeout(PATIENCE),
+            Ok(HostMessage::SystemReply {
+                id: 1,
+                reply: SystemReply::Failed { error },
+            })
+        );
+        assert!(joined.try_recv().is_err());
+    }
+
+    #[test]
+    fn a_match_starts_nothing_for_a_page_that_left() {
+        let (system, heard, joined) = a_page();
+        let (decide, decided) = channel();
+        started_once_allowed(&system, 1, a_match(), move || {
+            decided.recv().expect("the test decides")
+        });
+
+        drop(system);
+        decide.send(Ok(())).unwrap();
+
+        // Both channels close with the last of the system.
+        assert_eq!(heard.iter().count(), 0);
+        assert_eq!(joined.iter().count(), 0);
     }
 }

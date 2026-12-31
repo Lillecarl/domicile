@@ -1,9 +1,9 @@
 //! The machine owner's say in what a locked desktop runs, through polkit.
 //!
 //! `crate::lock_screen_readouts` lists the calls every locked desktop makes.
-//! For any other D-Bus call the lock screen makes, [`LockPolicy`] asks polkit,
-//! whose rules only root can write. Without the action's `.policy` file, polkit
-//! knows no such action and the call is refused. See `docs/LOCK.md`.
+//! For any other D-Bus call or match the lock screen makes, [`LockPolicy`]
+//! asks polkit, whose rules only root can write. Without the actions' `.policy`
+//! file, polkit knows no such action and refuses. See `docs/LOCK.md`.
 
 use std::collections::HashMap;
 use std::sync::mpsc::{channel, RecvTimeoutError};
@@ -14,8 +14,10 @@ use std::time::{Duration, Instant};
 use domicile_protocol::{Bus, SystemRequest};
 use zbus::{Connection, Variant};
 
-/// The polkit action a rule answers for.
-pub const ACTION: &str = "org.domicile.lock.dbus-call";
+/// The polkit actions a rule answers for. One each, so that a rule for a call
+/// never lets the lock screen listen.
+const CALL: &str = "org.domicile.lock.dbus-call";
+const MATCH: &str = "org.domicile.lock.dbus-match";
 
 /// The log target of each call a rule allowed.
 pub const ALLOWED_WHILE_LOCKED: &str = "domicile::lock::allowed";
@@ -43,7 +45,11 @@ pub struct Asker {
     pub name: String,
 }
 
-type Details = HashMap<&'static str, String>;
+/// What a rule reads: the action, and its details.
+struct Question {
+    action: &'static str,
+    details: HashMap<&'static str, String>,
+}
 
 /// Asks polkit whether a locked desktop may make a call.
 pub struct LockPolicy {
@@ -96,7 +102,7 @@ impl LockPolicy {
     /// Whether a rule allows `request`. Waits for polkit up to the limit, so
     /// never call it where the passphrase is read.
     pub fn allows(&self, request: &SystemRequest) -> Result<(), Refused> {
-        let details = details(request).ok_or(Refused::Never)?;
+        let question = question(request).ok_or(Refused::Never)?;
         let until = Instant::now() + self.limit;
         let (mut busy, waited) = self
             .polkit
@@ -111,7 +117,7 @@ impl LockPolicy {
         let (tell, answered) = channel();
         let polkit = self.polkit.clone();
         thread::spawn(move || {
-            let answer = polkit.ask(&details);
+            let answer = polkit.ask(&question);
             *polkit.busy.lock().unwrap() = false;
             polkit.freed.notify_one();
             // Nobody listens once the limit is over.
@@ -128,9 +134,9 @@ impl LockPolicy {
 }
 
 impl Polkit {
-    fn ask(&self, details: &Details) -> Result<(), Refused> {
+    fn ask(&self, question: &Question) -> Result<(), Refused> {
         let (authorized, _challenge, _details) = self
-            .check_authorization(details)
+            .check_authorization(question)
             .map_err(|why| Refused::CouldNotAsk(why.to_string()))?;
         match authorized {
             true => Ok(()),
@@ -141,7 +147,7 @@ impl Polkit {
     /// polkit's `CheckAuthorization`, with this process as the subject.
     fn check_authorization(
         &self,
-        details: &Details,
+        Question { action, details }: &Question,
     ) -> zbus::Result<(bool, bool, HashMap<String, String>)> {
         let mut asker = self.asker.lock().unwrap();
         let Asker { connection, name } = match asker.take() {
@@ -159,7 +165,7 @@ impl Polkit {
             "/org/freedesktop/PolicyKit1/Authority",
             Some("org.freedesktop.PolicyKit1.Authority"),
             "CheckAuthorization",
-            &(subject, ACTION, details, flags, ""),
+            &(subject, action, details, flags, ""),
         ))?
         .body()
         .deserialize()
@@ -168,11 +174,14 @@ impl Polkit {
 
 /// Whether polkit's rules have a say in `request`.
 pub fn may_be_asked_about(request: &SystemRequest) -> bool {
-    details(request).is_some()
+    question(request).is_some()
 }
 
-/// What a rule reads of `request`, or `None` when no rule can allow it.
-fn details(request: &SystemRequest) -> Option<Details> {
+/// What to ask about `request`, or `None` when no rule can allow it.
+///
+/// A match must name its sender: one that does not hears every service,
+/// those of [`NEVER`] included. A field it leaves open is no detail.
+fn question(request: &SystemRequest) -> Option<Question> {
     match request {
         SystemRequest::DbusCall {
             bus,
@@ -182,22 +191,71 @@ fn details(request: &SystemRequest) -> Option<Details> {
             member,
             signature,
             body,
-        } if !never(destination) && !reaches_never(interface, body) => Some(HashMap::from([
-            (
-                "bus",
-                match bus {
-                    Bus::Session => "session".to_string(),
-                    Bus::System => "system".to_string(),
-                },
-            ),
-            ("destination", destination.clone()),
-            ("path", path.clone()),
-            ("interface", interface.clone()),
-            ("member", member.clone()),
-            ("signature", signature.clone()),
-            ("body", body.clone()),
-        ])),
+        } if !never(destination)
+            && !reaches_never(interface, body)
+            && [destination, path, interface, member]
+                .into_iter()
+                .all(|field| is_plain(field)) =>
+        {
+            Some(Question {
+                action: CALL,
+                details: HashMap::from([
+                    ("bus", named(*bus)),
+                    ("destination", destination.clone()),
+                    ("path", path.clone()),
+                    ("interface", interface.clone()),
+                    ("member", member.clone()),
+                    ("signature", signature.clone()),
+                    ("body", body.clone()),
+                ]),
+            })
+        }
+        SystemRequest::DbusMatch {
+            bus,
+            sender: Some(sender),
+            path,
+            interface,
+            member,
+        } if !never(sender)
+            && is_plain(sender)
+            && [path, interface, member]
+                .into_iter()
+                .flatten()
+                .all(|field| is_plain(field))
+            && !interface
+                .as_deref()
+                .is_some_and(|of| never(of) && ![PROPERTIES, OBJECT_MANAGER].contains(&of)) =>
+        {
+            let open = [("path", path), ("interface", interface), ("member", member)];
+            Some(Question {
+                action: MATCH,
+                details: [("bus", named(*bus)), ("sender", sender.clone())]
+                    .into_iter()
+                    .chain(
+                        open.into_iter()
+                            .filter_map(|(field, value)| Some((field, value.clone()?))),
+                    )
+                    .collect(),
+            })
+        }
         _ => None,
+    }
+}
+
+/// Whether `field` holds only what D-Bus names and paths are made of.
+///
+/// The bus takes a match as text, `sender='…',interface='…'`, where a quote in
+/// one field would set another: polkit would judge a different match.
+fn is_plain(field: &str) -> bool {
+    field
+        .chars()
+        .all(|letter| letter.is_ascii_alphanumeric() || "._-/".contains(letter))
+}
+
+fn named(bus: Bus) -> String {
+    match bus {
+        Bus::Session => "session".to_string(),
+        Bus::System => "system".to_string(),
     }
 }
 

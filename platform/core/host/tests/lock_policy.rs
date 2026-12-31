@@ -130,6 +130,16 @@ fn light() -> SystemRequest {
     call("net.example.Light", "net.example.Light1", "Set")
 }
 
+fn matching(sender: Option<&str>, interface: Option<&str>) -> SystemRequest {
+    SystemRequest::DbusMatch {
+        bus: Bus::System,
+        sender: sender.map(Into::into),
+        path: None,
+        interface: interface.map(Into::into),
+        member: None,
+    }
+}
+
 mod answers {
     use super::*;
 
@@ -160,6 +170,35 @@ mod answers {
                 // No password prompt: the lock screen is up.
                 flags: 0,
             }
+        );
+    }
+
+    /// Its own action, so a rule that allows a call allows no match. What the
+    /// match leaves open is left out, for a rule to see as `undefined`.
+    #[test]
+    fn a_match_is_a_question_of_its_own() {
+        let desk = desk(PATIENCE);
+        desk.answer.send(Ok((true, false))).unwrap();
+
+        assert_eq!(
+            desk.policy.allows(&matching(
+                Some("net.example.Light"),
+                Some("net.example.Light1")
+            )),
+            Ok(())
+        );
+
+        let asked = desk.asked.recv_timeout(PATIENCE).unwrap();
+        assert_eq!(asked.action, "org.domicile.lock.dbus-match");
+        assert_eq!(
+            asked.details,
+            [
+                ("bus", "system"),
+                ("sender", "net.example.Light"),
+                ("interface", "net.example.Light1"),
+            ]
+            .map(|(name, value)| (name.to_string(), value.to_string()))
+            .into()
         );
     }
 
@@ -349,8 +388,54 @@ mod never_asked {
         refused(&call(":1.42", "net.example.Light1", "Set"));
     }
 
+    /// A match that names no sender hears every service, these included.
     #[test]
-    fn anything_but_a_d_bus_call() {
+    fn a_match_that_could_hear_them() {
+        for (sender, interface) in [
+            (None, None),
+            (None, Some("net.example.Light1")),
+            (Some(":1.42"), None),
+            (Some("org.freedesktop.login1"), None),
+            (Some("org.freedesktop.DBus"), None),
+            (Some("org.gnome.keyring"), None),
+            (
+                Some("net.example.Light"),
+                Some("org.freedesktop.Secret.Service"),
+            ),
+        ] {
+            refused(&matching(sender, interface));
+        }
+    }
+
+    /// The bus takes a match as text: `sender='…',interface='…'`. A quote or a
+    /// comma would let one field set another, which polkit never sees.
+    #[test]
+    fn a_field_that_holds_another() {
+        for hidden in [
+            "net.example.Light1',sender='org.freedesktop.login1",
+            "net.example.Light1,sender=org.freedesktop.login1",
+        ] {
+            refused(&matching(Some("net.example.Light"), Some(hidden)));
+            refused(&matching(Some(hidden), None));
+            refused(&call("net.example.Light", hidden, "Set"));
+        }
+    }
+
+    #[test]
+    fn a_match_of_another_service_may_be_asked_about() {
+        for interface in [
+            None,
+            Some("net.example.Light1"),
+            Some("org.freedesktop.DBus.Properties"),
+            Some("org.freedesktop.DBus.ObjectManager"),
+        ] {
+            let request = matching(Some("net.example.Light"), interface);
+            assert!(may_be_asked_about(&request), "{request:?}");
+        }
+    }
+
+    #[test]
+    fn a_process() {
         refused(&SystemRequest::Spawn {
             argv: vec!["true".into()],
             cwd: None,

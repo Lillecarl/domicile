@@ -113,7 +113,8 @@ let
       the last build left, as with any build in a checkout.
 
     `impureCacheKey` names that tree, one build of a key at a time. It covers
-    the source as prepared and the toolchain.
+    the source as prepared and the toolchain with its environment: gn's commands
+    say `clang++` alone, so siso sees no change of either.
   */
   engineBuild = engineFromSources.overrideAttrs (old: {
     dontUnpack = true;
@@ -164,6 +165,9 @@ let
               (toString prepParts.prepare)
               (map toString old.nativeBuildInputs)
               (map toString old.buildInputs)
+              (toString built.stdenv)
+              (lib.mapAttrs (_: toString) old.env)
+              old.hardeningDisable
             ]
           )
         )

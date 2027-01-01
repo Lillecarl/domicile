@@ -27,10 +27,10 @@ export const SquareLand = memo(({ name }: { name: string }) => {
       aria-hidden="true"
       className="land"
       style={{
-        height: box.height,
-        left: box.x,
-        top: box.y,
-        width: box.width,
+        height: share(box.height, SHEET.height),
+        left: share(box.x, SHEET.width),
+        top: share(box.y, SHEET.height),
+        width: share(box.width, SHEET.width),
       }}
       viewBox={`${box.x} ${box.y} ${box.width} ${box.height}`}
     >
@@ -39,6 +39,9 @@ export const SquareLand = memo(({ name }: { name: string }) => {
   );
 });
 SquareLand.displayName = "SquareLand";
+
+/** Of the ground, whose size changes with the zoom. */
+const share = (part: number, whole: number) => `${(part / whole) * 100}%`;
 
 /** The lines between squares, each square's name in its corner. */
 export const SquareLines = memo(() => (

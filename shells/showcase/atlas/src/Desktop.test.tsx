@@ -71,6 +71,22 @@ const lay = (): string =>
 const scale = (): string =>
   document.querySelector<HTMLElement>(".scaled")?.style.transform ?? "";
 
+/** How large the land is drawn. */
+const landSize = (): string => {
+  const land = document.querySelector<HTMLElement>(".ground");
+  return `${land?.style.width} ${land?.style.height}`;
+};
+
+/** Turns the wheel over the bare map by `deltaY` with Ctrl held. */
+const wheelZoom = (deltaY: number) => {
+  // happy-dom's own wheel event drops `ctrlKey`.
+  const wheel = new WheelEvent("wheel", { bubbles: true, deltaY });
+  Object.defineProperty(wheel, "ctrlKey", { value: true });
+  act(() => {
+    mapOf().dispatchEvent(wheel);
+  });
+};
+
 /** Drags `element` by `dx`, `dy`. */
 const drag = (element: Element, dx: number, dy: number) => {
   const at = (x: number, y: number) => ({
@@ -165,13 +181,36 @@ describe("Desktop", () => {
   });
 
   // A layer drawn once is moved for free; one with a new size is drawn again.
-  it("only moves the map's layer under a drag", () => {
+  it("only moves the land's layer under a drag", () => {
     desk();
-    const size = scale();
     drag(mapOf(), 50, 30);
-    expect(size).toBe("scale(1)");
-    expect(scale()).toBe(size);
+    expect(landSize()).toBe("12800px 6000px");
     expect(lay()).toMatch(/^translate\(-?\d+px, -?\d+px\)$/);
+  });
+
+  // The engine draws a layer of its own at full size, however small a
+  // transform shows it: zoomed out, all of the map ran the desktop out of
+  // memory, and pieces of it and of the band went missing.
+  it("draws the land no larger than it is shown", () => {
+    desk();
+    wheelZoom(60);
+    wheelZoom(60);
+    wheelZoom(60);
+    const zoom = Math.exp(-3 * 60 * 0.006);
+    const [width = 0, height = 0] = landSize()
+      .split(" ")
+      .map(Number.parseFloat);
+    expect(width).toBeCloseTo(12_800 * zoom, 3);
+    expect(height).toBeCloseTo(6000 * zoom, 3);
+    expect(document.querySelector(".scaled .land")).toBeNull();
+  });
+
+  // The fade of a cut blanks the map, over and over while the key is held.
+  it("zooms by a key without a cut", () => {
+    const { press } = desk();
+    press("Meta+minus");
+    expect(scale()).not.toBe("scale(1)");
+    expect(document.querySelector("[data-cut]")).toBeNull();
   });
 
   it("goes to the next window that way", () => {

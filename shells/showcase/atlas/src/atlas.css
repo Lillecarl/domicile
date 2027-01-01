@@ -78,9 +78,15 @@ body {
 
 /* The map */
 
-/* On its own layer, so a drag moves it without drawing the land again. The
-   size is set on `.scaled` inside it: scaling the layer itself would blur. */
 .map {
+  position: absolute;
+}
+
+/* On its own layer, so a drag moves it without drawing the land again. Its
+   size is its own, not a transform's: the engine draws such a layer at full
+   size however small a transform shows it, and all of the map is more than
+   the desk's memory holds. */
+.ground {
   position: absolute;
   will-change: transform;
 }
@@ -130,13 +136,13 @@ body {
   position: absolute;
 }
 
-.map .rough,
+.ground .rough,
 .squares {
-  height: 6000px;
+  height: 100%;
   left: 0;
   position: absolute;
   top: 0;
-  width: 12800px;
+  width: 100%;
 }
 
 .squares {

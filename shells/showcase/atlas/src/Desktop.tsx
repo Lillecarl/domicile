@@ -60,7 +60,7 @@ import { NoticeCard } from "./NoticeCard";
 import { options } from "./options";
 import { nextThatWay, Way } from "./placing";
 import type { Point } from "./sheet";
-import { centerOf, squareAt, squareNamed, squaresOver } from "./sheet";
+import { centerOf, SHEET, squareAt, squareNamed, squaresOver } from "./sheet";
 import { Trailhead } from "./Trailhead";
 import { trailBetween } from "./trail";
 import { WindowSpot } from "./WindowSpot";
@@ -425,7 +425,9 @@ const MappedDesk = ({
         break;
       }
       case CommandKind.Zoom: {
-        fly(zoomed(camera, view, centerOf(view), command.by));
+        // Not a flight: its cut would blank the map at every step.
+        stay();
+        setCamera(zoomed(camera, view, centerOf(view), command.by));
         break;
       }
       case CommandKind.ActualSize: {
@@ -623,13 +625,11 @@ const MappedDesk = ({
           style={{ transform: `translate(${lay.x}px, ${lay.y}px)` }}
         >
           <div
-            className="scaled"
-            style={
-              {
-                "--sign-size": Math.max(1, 0.62 / camera.zoom),
-                transform: `scale(${lay.zoom})`,
-              } as CSSProperties
-            }
+            className="ground"
+            style={{
+              height: SHEET.height * lay.zoom,
+              width: SHEET.width * lay.zoom,
+            }}
           >
             <RoughLand />
             {[
@@ -644,6 +644,16 @@ const MappedDesk = ({
               <SquareLand key={name} name={name} />
             ))}
             <SquareLines />
+          </div>
+          <div
+            className="scaled"
+            style={
+              {
+                "--sign-size": Math.max(1, 0.62 / camera.zoom),
+                transform: `scale(${lay.zoom})`,
+              } as CSSProperties
+            }
+          >
             <svg aria-hidden="true" className="trails">
               {windows.map(({ id, opener }) => {
                 const from =

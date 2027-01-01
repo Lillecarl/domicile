@@ -445,7 +445,8 @@ const INSTRUCTIONS: &str = concat!(
     again. The user may be using the desktop as you work. click, key, type_text and the \
     other pointer tools use your own pointer and keyboard, which never move theirs, in \
     native and browser windows alike, so they reach a canvas or anything else a tree \
-    can't. They are refused in a window the user is in, and over the shell, which you \
+    can't. The pointer tools reach only what is on screen: on a page that isn't, take \
+    browser_screenshot, then the browser_ tools by point. They are refused in a window the user is in, and over the shell, which you \
     act on by ref. When a ref can't do it, ask_for_window asks the user for the \
     window. A tool that acts on a window acts on the one your own keyboard is in \
     when you name none, never the user's: send_shell too, to move a window of yours to \
@@ -741,7 +742,7 @@ fn described(tool: Tool) -> (&'static str, Value, Vec<&'static str>) {
             vec![],
         ),
         Tool::Click => (
-            "Click at a point of the last screenshot with your own pointer, which never moves the user's, giving that window your keyboard. Works in native and browser windows the user isn't in, but not on the shell. Where a tree has what you want, browser_click or app_click by ref is surer.",
+            "Click at a point of the last screenshot with your own pointer, which never moves the user's, giving that window your keyboard. Works in native and browser windows on screen that the user isn't in, but not on the shell. In a browser window on another workspace, take browser_click with `at`. Where a tree has what you want, browser_click or app_click by ref is surer.",
             json!({
                 "x": coordinate,
                 "y": coordinate,
@@ -751,17 +752,17 @@ fn described(tool: Tool) -> (&'static str, Value, Vec<&'static str>) {
             vec!["x", "y"],
         ),
         Tool::MovePointer => (
-            "Move your own pointer to a point of the last screenshot, over a native or browser window.",
+            "Move your own pointer to a point of the last screenshot, over a native or browser window on screen. In a browser window on another workspace, take browser_hover with `at`.",
             json!({"x": coordinate, "y": coordinate}),
             vec!["x", "y"],
         ),
         Tool::Drag => (
-            "Press the left button at one point of the last screenshot and release it at another, in or across native and browser windows.",
+            "Press the left button at one point of the last screenshot and release it at another, in or across native and browser windows on screen. In a browser window on another workspace, take browser_drag.",
             json!({"from": point, "to": point}),
             vec!["from", "to"],
         ),
         Tool::Scroll => (
-            "Scroll at a point of the last screenshot, by dx and dy of its pixels; positive is right and down.",
+            "Scroll at a point of the last screenshot, by dx and dy of its pixels; positive is right and down. In a browser window on another workspace, take browser_scroll.",
             json!({"x": coordinate, "y": coordinate, "dx": coordinate, "dy": coordinate}),
             vec!["x", "y", "dx", "dy"],
         ),
@@ -1669,7 +1670,11 @@ fn called(
     for args in runs {
         let ran = domicile(&args)?;
         if !ran.success {
-            return unopened(shown, seat, domicile, ran.stderr);
+            let why = match off_screen(tool) {
+                Some(instead) => format!("{}\n{instead}", ran.stderr.trim_end()),
+                None => ran.stderr,
+            };
+            return unopened(shown, seat, domicile, why);
         }
         printed.push_str(&ran.stdout);
     }
@@ -1701,6 +1706,19 @@ fn called(
         _ => {}
     }
     holding(tool, arguments, seat, domicile, said(true, printed))
+}
+
+/// What to use instead of `tool` when the window meant is on a workspace that
+/// isn't on screen: the pointer then lands on whatever is there instead.
+fn off_screen(tool: Tool) -> Option<&'static str> {
+    match tool {
+        Tool::Click | Tool::MovePointer | Tool::Drag | Tool::Scroll => Some(
+            "A point is of what is on screen now. For a browser window on another workspace, \
+             take browser_screenshot, then browser_click, browser_hover, browser_drag or \
+             browser_scroll at a point of that.",
+        ),
+        _ => None,
+    }
 }
 
 /// `why` a tool failed before a window opened. Where that was to be `shown` to

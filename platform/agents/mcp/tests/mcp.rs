@@ -965,6 +965,44 @@ fn pointing_outside_the_last_screenshot_is_refused_with_its_size() {
     assert!(ran.is_empty(), "{ran:?}");
 }
 
+/// An agent's own windows open on a workspace the user isn't on, and a point
+/// there lands in whatever the user has on screen.
+#[test]
+fn a_refused_pointer_tool_names_the_tools_that_reach_a_window_off_screen() {
+    let calls = [
+        ("click", json!({"x": 1, "y": 1})),
+        ("move_pointer", json!({"x": 1, "y": 1})),
+        ("drag", json!({"from": [1, 1], "to": [2, 2]})),
+        ("scroll", json!({"x": 1, "y": 1, "dx": 0, "dy": 9})),
+    ];
+    for (tool, arguments) in calls {
+        let mut ran = Vec::new();
+        let mut desk = desk(&mut ran);
+        let replies = served(
+            &[call("screenshot", json!({})), call(tool, arguments)],
+            |args| match args[0].as_str() {
+                "pointer" | "drag" | "scroll" => refused("the user is using this window\n"),
+                _ => desk(args),
+            },
+        );
+        let answer = &replies[1]["result"];
+        assert_eq!(answer["isError"], true, "{tool}");
+        let said = answer["content"][0]["text"].as_str().unwrap();
+        assert!(
+            said.starts_with("the user is using this window\n"),
+            "{said}"
+        );
+        for instead in [
+            "browser_click",
+            "browser_hover",
+            "browser_drag",
+            "browser_scroll",
+        ] {
+            assert!(said.contains(instead), "{tool} answered {said}");
+        }
+    }
+}
+
 #[test]
 fn a_screenshot_of_an_area_of_the_last_zooms_in_and_points_go_there() {
     let mut ran = Vec::new();

@@ -1235,7 +1235,9 @@ fn page<'a>(
 fn unasked(method: &str) -> Value {
     match method {
         "Domicile.loading" => json!({"loading": false}),
-        "Accessibility.getFullAXTree" | "Accessibility.getPartialAXTree" => json!({"nodes": []}),
+        "Accessibility.getFullAXTree"
+        | "Accessibility.getPartialAXTree"
+        | "Accessibility.queryAXTree" => json!({"nodes": []}),
         "DOMSnapshot.captureSnapshot" => laid_out(&[]),
         _ => json!({}),
     }
@@ -1606,6 +1608,11 @@ fn a_browser_click_scrolls_the_element_into_view_and_clicks_its_middle() {
     assert_eq!(
         ran,
         [
+            // Whether it is a field in parts, clicked in its first.
+            (
+                "Accessibility.getPartialAXTree".to_string(),
+                json!({"backendNodeId": 12, "fetchRelatives": true})
+            ),
             (
                 "DOM.scrollIntoViewIfNeeded".to_string(),
                 json!({"backendNodeId": 12})
@@ -1626,6 +1633,86 @@ fn a_browser_click_scrolls_the_element_into_view_and_clicks_its_middle() {
             ("Accessibility.getFullAXTree".to_string(), json!({})),
         ]
     );
+}
+
+/// A date field's outline: its month, its year, and the button that opens its
+/// calendar.
+fn date_field() -> Value {
+    json!({"nodes": [
+        {"nodeId": "5", "ignored": false, "role": {"value": "Date"}, "childIds": ["6", "7", "8"], "backendDOMNodeId": 30},
+        {"nodeId": "6", "parentId": "5", "ignored": false, "role": {"value": "spinbutton"}, "childIds": [], "backendDOMNodeId": 31},
+        {"nodeId": "7", "parentId": "5", "ignored": false, "role": {"value": "spinbutton"}, "childIds": [], "backendDOMNodeId": 32},
+        {"nodeId": "8", "parentId": "5", "ignored": false, "role": {"value": "button"}, "childIds": [], "backendDOMNodeId": 33}
+    ]})
+}
+
+/// The parts Accessibility.queryAXTree finds in `nodes` of [`date_field`].
+fn date_parts(nodes: std::ops::Range<usize>) -> Value {
+    json!({"nodes": date_field()["nodes"].as_array().unwrap()[nodes]})
+}
+
+#[test]
+fn a_browser_click_on_a_date_field_presses_its_first_part() {
+    // Its middle is another part, where a date typed next would start.
+    for (clicked, found, pressed) in [(30, 1..3, 31), (32, 2..3, 32), (33, 0..0, 33)] {
+        let mut ran = Vec::new();
+        let replies = served(
+            &[call(
+                "browser_click",
+                json!({"window": "w1", "ref": clicked}),
+            )],
+            page(
+                &[
+                    ("Accessibility.getPartialAXTree", date_field()),
+                    ("Accessibility.queryAXTree", date_parts(found)),
+                    quads(),
+                ],
+                &mut ran,
+            ),
+        );
+        assert!(
+            texts(&replies[0]).starts_with(&format!("clicked element {clicked}")),
+            "{replies:?}"
+        );
+        assert!(
+            ran.contains(&(
+                "Accessibility.queryAXTree".to_string(),
+                json!({"backendNodeId": clicked, "role": "spinbutton"})
+            )),
+            "{ran:?}"
+        );
+        let measured: Vec<&Value> = ran
+            .iter()
+            .filter(|(method, _)| method == "DOM.getContentQuads")
+            .map(|(_, params)| params)
+            .collect();
+        assert_eq!(measured, [&json!({"backendNodeId": pressed})]);
+    }
+}
+
+#[test]
+fn browser_type_into_a_date_field_starts_at_its_first_part() {
+    // Focusing the field itself leaves the focus in the part it is in.
+    let mut ran = Vec::new();
+    served(
+        &[call(
+            "browser_type",
+            json!({"window": "w1", "ref": 30, "text": "1"}),
+        )],
+        page(
+            &[
+                ("Accessibility.getPartialAXTree", date_field()),
+                ("Accessibility.queryAXTree", date_parts(1..3)),
+            ],
+            &mut ran,
+        ),
+    );
+    let focused: Vec<&Value> = ran
+        .iter()
+        .filter(|(method, _)| method == "DOM.focus")
+        .map(|(_, params)| params)
+        .collect();
+    assert_eq!(focused, [&json!({"backendNodeId": 31})]);
 }
 
 #[test]
@@ -2039,12 +2126,12 @@ fn browser_type_focuses_the_element_then_inserts_the_text() {
     assert_eq!(
         ran,
         [
-            ("DOM.focus".to_string(), json!({"backendNodeId": 21})),
             // Whether it is a field in parts, which takes keys.
             (
                 "Accessibility.getPartialAXTree".to_string(),
                 json!({"backendNodeId": 21, "fetchRelatives": true})
             ),
+            ("DOM.focus".to_string(), json!({"backendNodeId": 21})),
             ("Input.insertText".to_string(), json!({"text": "hi"})),
             ("Domicile.loading".to_string(), json!({})),
             ("Accessibility.getFullAXTree".to_string(), json!({})),
@@ -3774,6 +3861,9 @@ fn a_batch_whose_act_leaves_the_site_withholds_the_final_read() {
             let answer = match args[3].as_str() {
                 "DOM.getContentQuads" => json!({"quads": [[10, 20, 110, 20, 110, 40, 10, 40]]}),
                 "Domicile.loading" => json!({"loading": false}),
+                "Accessibility.getPartialAXTree" | "Accessibility.queryAXTree" => {
+                    json!({"nodes": []})
+                }
                 "Accessibility.getFullAXTree" => tree.clone(),
                 _ => json!({}),
             };

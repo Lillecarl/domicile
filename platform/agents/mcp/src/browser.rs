@@ -1096,6 +1096,37 @@ fn around(said: &str, words: &[String]) -> String {
     )
 }
 
+/// Where a click on `element` lets the user type: the first part of a field a
+/// page splits into parts, such as a date's month, else `element`. The middle
+/// of such a field is another of its parts.
+fn typed_from<D: FnMut(&[String]) -> io::Result<Ran>>(
+    page: &mut Page<'_, D>,
+    element: u64,
+) -> io::Result<Result<u64, String>> {
+    match in_a_keyed_field(page, Some(element))? {
+        Ok(true) => first_part(page, element),
+        Ok(false) => Ok(Ok(element)),
+        Err(why) => Ok(Err(why)),
+    }
+}
+
+/// The first part that takes keys in `element`, a field a page splits into
+/// parts or something in one. `element` itself when it is such a part, or
+/// holds none, as the button that opens a date's calendar.
+fn first_part<D: FnMut(&[String]) -> io::Result<Ran>>(
+    page: &mut Page<'_, D>,
+    element: u64,
+) -> io::Result<Result<u64, String>> {
+    let parts = sent!(
+        page,
+        "Accessibility.queryAXTree",
+        json!({"backendNodeId": element, "role": "spinbutton"})
+    );
+    Ok(Ok(parts["nodes"][0]["backendDOMNodeId"]
+        .as_u64()
+        .unwrap_or(element)))
+}
+
 /// Whether element `element`, or the page's focus, is in a field a page
 /// splits into parts, such as a time's hour and minute, or why it can't be
 /// read.
@@ -1349,11 +1380,19 @@ fn carried_out<D: FnMut(&[String]) -> io::Result<Ran>>(
                 Ok(how) => how,
                 Err(why) => return Ok(Err(why)),
             };
+            let pressed_at = match element {
+                Some(element) => match typed_from(page, element)? {
+                    Ok(part) => Some(part),
+                    Err(why) => return Ok(Err(why)),
+                },
+                None => None,
+            };
             let Place { point, named } =
-                match pointed_at(page, "browser_click", arguments, element)? {
+                match pointed_at(page, "browser_click", arguments, pressed_at)? {
                     Ok(pointed) => pointed,
                     Err(why) => return Ok(Err(why)),
                 };
+            let named = element.map_or(named, |element| format!("element {element}"));
             if let Err(why) = pressed(page, point, button, count, modifiers)? {
                 return Ok(Err(why));
             }
@@ -1431,13 +1470,21 @@ fn carried_out<D: FnMut(&[String]) -> io::Result<Ran>>(
                 Ok(None) => return Ok(Err("browser_type takes text".to_string())),
                 Err(why) => return Ok(Err(why)),
             };
-            if let Some(element) = element {
-                sent!(page, "DOM.focus", json!({"backendNodeId": element}));
-            }
             let keyed = match in_a_keyed_field(page, element)? {
                 Ok(keyed) => keyed,
                 Err(why) => return Ok(Err(why)),
             };
+            if let Some(element) = element {
+                let focused = if keyed {
+                    match first_part(page, element)? {
+                        Ok(part) => part,
+                        Err(why) => return Ok(Err(why)),
+                    }
+                } else {
+                    element
+                };
+                sent!(page, "DOM.focus", json!({"backendNodeId": focused}));
+            }
             if !keyed {
                 sent!(page, "Input.insertText", json!({"text": text}));
                 return Ok(Ok(said(true, "typed".to_string())));

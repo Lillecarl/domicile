@@ -162,9 +162,14 @@ fn answered(random: &mut Random, words: &[String], args: &[String]) -> Value {
         (Some("idle-time"), _) => {
             json!({"seconds": random.whole(), "local_seconds": random.whole()})
         }
-        (_, Some("Accessibility.getFullAXTree" | "Accessibility.getPartialAXTree")) => {
-            tree(random, words)
-        }
+        (
+            _,
+            Some(
+                "Accessibility.getFullAXTree"
+                | "Accessibility.getPartialAXTree"
+                | "Accessibility.queryAXTree",
+            ),
+        ) => tree(random, words),
         (_, Some("DOMSnapshot.captureSnapshot")) => snapshot(random),
         (_, Some("DOM.getContentQuads")) => {
             let quad: Vec<f64> = (0..8).map(|_| random.number()).collect();

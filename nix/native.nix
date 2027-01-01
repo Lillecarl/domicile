@@ -56,13 +56,19 @@ let
   # directory in a tarball, which `distro/nix/engine.nix` unpacks.
   engineFromSources = built.overrideAttrs (old: {
     pname = "domicile-engine-build";
+    nativeBuildInputs = old.nativeBuildInputs ++ [ siso ];
     buildTargets = [ "chrome" "domicile_engine" "third_party/electron_node:node" ];
     buildPhase = ''
       runHook preBuild
-      # A kept tree has what an earlier build made and this one does not.
-      ninja -C out/Release -t cleandead
-      # -k 0: one failed step does not hide the others in a 2-hour build.
-      TERM=dumb ninja -C out/Release -k 0 -j$NIX_BUILD_CORES chrome domicile_engine third_party/electron_node:node
+      # -cleandead: a kept tree has what an earlier build made and this one does
+      # not. -k 0: one failed step does not hide the others in a 2-hour build.
+      # -batch: a builder can have a terminal, and siso then takes shortcuts.
+      # GOMAXPROCS: siso's other limits follow the cores that it sees. Its logs
+      # are 560 MB, so they stay out of the tree.
+      mkdir -p "$TMPDIR/siso"
+      TERM=dumb GOMAXPROCS=$NIX_BUILD_CORES siso ninja -C out/Release -offline -batch \
+        -cleandead -k 0 -local_jobs "$NIX_BUILD_CORES" -log_dir "$TMPDIR/siso" \
+        chrome domicile_engine third_party/electron_node:node
       runHook postBuild
     '';
     outputs = [ "out" ];
@@ -80,7 +86,6 @@ let
         done
         cp locales/*.pak "$stage/locales/"
         cp dictionaries/*.bdic "$stage/dictionaries/"
-        cp -r ../../out/Release/siso_metrics.json $out/ 2>/dev/null || true
       )
       tar -C $TMPDIR/stage --sort=name --mtime=@1 --owner=0 --group=0 --numeric-owner \
         --zstd -cf $out/engine.tar.zst engine
@@ -97,15 +102,15 @@ let
     what another one finds in a cache.
 
     `prepare` makes Chromium's source in a build tree, `layer` and
-    `build-tree.py` lay domicile's files over it, then gn and ninja run there.
+    `build-tree.py` lay domicile's files over it, then gn and siso run there.
 
-    - In the plain Nix sandbox the tree is $TMPDIR/tree, so ninja builds all.
+    - In the plain Nix sandbox the tree is $TMPDIR/tree, so siso builds all.
     - pynixd can give the build a tree that outlives it, at
       $PYNIXD_IMPURE_CACHE: a rule there names the plugin `impure-cache`
       (`sandbox.plugins`), and nothing here asks for it. The tree has the
       source already, and a file that comes out the same keeps its time, so
-      ninja builds only what the edit touches. The output then depends on what
-      the last build left, as with any ninja build in a checkout.
+      siso builds only what the edit touches. The output then depends on what
+      the last build left, as with any build in a checkout.
 
     `impureCacheKey` names that tree, one build of a key at a time. It covers
     the source as prepared and the toolchain.
@@ -146,6 +151,8 @@ let
       # writable cache under HOME.
       export HOME="$TMPDIR"
       cd "$tree/src"
+      # Siso's rules load it. Nothing runs elsewhere, so its values say nothing.
+      cp --update=none build/config/siso/backend_config/{template,backend}.star
       ${(prepParts.splitConfigure old.configurePhase).generate}
     '';
     impureCacheKey =

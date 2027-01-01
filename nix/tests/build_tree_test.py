@@ -122,7 +122,7 @@ class Layer(BuildTree):
         self.layer("one", {"a.cc": "ours", "new/c.cc": "c"})
         self.layer("two", {})
         self.assertEqual(read(self.tree / "src"), read(self.source))
-        self.assertGreater(self.mtime("a.cc"), 10**9, "ninja builds what used our version again")
+        self.assertGreater(self.mtime("a.cc"), 10**9, "siso builds what used our version again")
 
     def test_an_executable_bit_and_a_link_count_as_content(self) -> None:
         overlay = self.dir / "one"

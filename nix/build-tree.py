@@ -1,4 +1,4 @@
-"""The tree that ninja builds the engine in: Chromium's source with a layer of our files over it.
+"""The tree that siso builds the engine in: Chromium's source with a layer of our files over it.
 
 TREE outlives the build when the builder keeps it. Else it starts empty, and the
 same commands make it from nothing.
@@ -9,11 +9,11 @@ same commands make it from nothing.
 - `base TREE LAYER`: copies each path on stdin, as the source has it, into LAYER.
   Skips what LAYER has and what the source lacks.
 - `apply TREE LAYER`: TREE is the source with the files of LAYER over it. A file
-  that is the same as before keeps its time, so ninja skips what uses it.
+  that is the same as before keeps its time, so siso skips what uses it.
 
 In TREE:
 
-- `src/`: the source under the last layer, with ninja's `out/` in it. A file of
+- `src/`: the source under the last layer, with siso's `out/` in it. A file of
   the source has the time 1, older than all that is built.
 - `original/`: the source's version of each file that the layer replaced.
 - `layer.json`: each path of the layer, and whether the source has it.

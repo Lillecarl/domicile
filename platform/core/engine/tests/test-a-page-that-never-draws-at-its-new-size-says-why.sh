@@ -2,7 +2,8 @@
 # Whether a page that never draws at its new size says why.
 #
 # See patch 0245. A page told a new size draws nothing until a tree at the new
-# surface activates. Its LayerTreeHost must log at ERROR a wait past 2 s.
+# surface activates. Its LayerTreeHost must log at ERROR a wait past 10 s: a monitor
+# lit or unplugged holds frames for some 4 s, which is no stall (patch 0583).
 #
 # See patch 0260. On lyra the line fired for one page whose own pipeline was
 # fine. It must name the page (pid, URL), count frames the display dropped
@@ -38,6 +39,7 @@ want() {
 want "$host" 'DomicileWatchTarget(local_surface_id_from_parent);'
 want "$host" 'domicile_target_committed_ = true;'
 want "$host" '++domicile_frames_presented_since_target_;'
+want "$host" 'constexpr base::TimeDelta kDomicileTargetWait = base::Seconds(10);'
 want "$host" '<< " has drawn nothing at its new surface "'
 want "$host" 'if (domicile_frames_presented_since_target_ > 0 || !visible_) {'
 want "$host" 'domicile_source_url_ = url.possibly_invalid_spec().substr(0, 200);'

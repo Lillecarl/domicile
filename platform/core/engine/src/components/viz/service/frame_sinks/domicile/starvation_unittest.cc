@@ -11,26 +11,26 @@ namespace {
 
 const base::TimeTicks kStart = base::TimeTicks() + base::Seconds(100);
 
-TEST(StarvationTest, AStarvedSinkUnderADisplayIsStarvedAfterThreeSeconds) {
+TEST(StarvationTest, AStarvedSinkUnderADisplayIsStarvedAfterTenSeconds) {
   EXPECT_EQ(StarvedAt(/*wanted_since=*/kStart, /*source_since=*/kStart,
                       /*last_sent=*/base::TimeTicks()),
-            kStart + base::Seconds(3));
+            kStart + base::Seconds(10));
 }
 
 TEST(StarvationTest, ASinkCountsFromWhenItGotASource) {
   EXPECT_EQ(StarvedAt(/*wanted_since=*/kStart,
                       /*source_since=*/kStart + base::Seconds(5),
                       /*last_sent=*/base::TimeTicks()),
-            kStart + base::Seconds(8));
+            kStart + base::Seconds(15));
 }
 
 TEST(StarvationTest, ASinkCountsFromItsLastBeginFrame) {
   EXPECT_EQ(StarvedAt(/*wanted_since=*/kStart, /*source_since=*/kStart,
                       /*last_sent=*/kStart + base::Seconds(10)),
-            kStart + base::Seconds(13));
+            kStart + base::Seconds(20));
 }
 
-// A sink is under no display until it is embedded, so three seconds there
+// A sink is under no display until it is embedded, so ten seconds there
 // are not a stall.
 TEST(StarvationTest, ASinkUnderNoDisplayIsStarvedOnlyAfterThirtySeconds) {
   EXPECT_EQ(StarvedAt(/*wanted_since=*/kStart,

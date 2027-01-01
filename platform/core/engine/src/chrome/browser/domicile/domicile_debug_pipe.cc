@@ -498,7 +498,7 @@ class DebuggedDesk : public content::DevToolsAgentHostClient {
     if (NeedsPageRunning(message) && !session.running) {
       session.running = page->IncrementCapturerCount(
           /*capture_size=*/gfx::Size(), /*stay_hidden=*/false,
-          /*stay_awake=*/true, /*is_activity=*/false);
+          /*stay_awake=*/false, /*is_activity=*/false);
     }
   }
 

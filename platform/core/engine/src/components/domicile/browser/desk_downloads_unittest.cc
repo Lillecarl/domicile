@@ -39,7 +39,15 @@ class DeskDownloadsTest : public testing::Test {
                          ++test->asked_;
                          test->answer_ = std::move(answered);
                        },
-                       base::Unretained(this)));
+                       base::Unretained(this)),
+                   base::BindOnce([](int* settled) { ++*settled; },
+                                  base::Unretained(&settled_)));
+  }
+
+  int SettledAfterUpdate() {
+    item_.NotifyObserversDownloadUpdated();
+    task_environment_.RunUntilIdle();
+    return settled_;
   }
 
   void Is(DownloadItem::DownloadState state) {
@@ -53,10 +61,12 @@ class DeskDownloadsTest : public testing::Test {
 
   base::test::SingleThreadTaskEnvironment task_environment_;
   const std::string id_ = "a download";
+  const base::FilePath no_path_;
   const base::FilePath path_{"/home/me/manual.pdf"};
   const GURL page_{"http://router.test/"};
   NiceMock<download::MockDownloadItem> item_;
   int asked_ = 0;
+  int settled_ = 0;
   base::OnceCallback<void(bool)> answer_;
   DeskDownloads downloads_;
 };
@@ -94,6 +104,29 @@ TEST_F(DeskDownloadsTest, AnAnswerAfterTheDownloadFailedDoesNothing) {
   EXPECT_CALL(item_, Cancel(_)).Times(0);
   std::move(answer_).Run(true);
   task_environment_.RunUntilIdle();
+}
+
+TEST_F(DeskDownloadsTest, ADownloadSettlesOnceItHasAPlaceToGo) {
+  ON_CALL(item_, GetTargetFilePath()).WillByDefault(ReturnRef(no_path_));
+  EXPECT_EQ(SettledAfterUpdate(), 0);
+
+  ON_CALL(item_, GetTargetFilePath()).WillByDefault(ReturnRef(path_));
+  EXPECT_EQ(SettledAfterUpdate(), 1);
+  EXPECT_EQ(SettledAfterUpdate(), 1);
+}
+
+TEST_F(DeskDownloadsTest, AnInsecureDownloadSettlesOnceTheUserKeepsIt) {
+  ON_CALL(item_, IsInsecure()).WillByDefault(Return(true));
+  EXPECT_EQ(SettledAfterUpdate(), 0);
+
+  ON_CALL(item_, IsInsecure()).WillByDefault(Return(false));
+  EXPECT_EQ(SettledAfterUpdate(), 1);
+}
+
+TEST_F(DeskDownloadsTest, ADownloadCanceledBeforeItHasAPlaceSettles) {
+  ON_CALL(item_, GetTargetFilePath()).WillByDefault(ReturnRef(no_path_));
+  Is(DownloadItem::CANCELLED);
+  EXPECT_EQ(SettledAfterUpdate(), 1);
 }
 
 }  // namespace

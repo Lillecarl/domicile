@@ -1115,6 +1115,27 @@ void WebViewGuest::AttachWindowTo(
             << " to a <webview>.";
 
   ReportEverything();
+
+  if (asked_before_shown_.has_value()) {
+    std::vector<base::OnceClosure> asked = *std::move(asked_before_shown_);
+    asked_before_shown_.reset();
+    for (base::OnceClosure& ask : asked) {
+      std::move(ask).Run();
+    }
+  }
+}
+
+void WebViewGuest::AskOnceShown(base::OnceClosure ask) {
+  if (asked_before_shown_.has_value()) {
+    asked_before_shown_->push_back(std::move(ask));
+  } else {
+    std::move(ask).Run();
+  }
+}
+
+void WebViewGuest::StopWaitingToBeShown() {
+  // Taken first: each answers as it is dropped, and the page may ask again.
+  const auto dropped = std::exchange(asked_before_shown_, std::nullopt);
 }
 
 bool WebViewGuest::IsAttached() const {
@@ -1216,8 +1237,9 @@ WebViewGuest::WebViewGuest(content::WebContents& shell,
       window_id_(window_id),
       owner_contents_(shell.GetWeakPtr()),
       receiver_(this) {
-  // No element yet; see Unclient.
+  // No element yet; see Unclient and AskOnceShown.
   Unclient();
+  asked_before_shown_.emplace();
 }
 
 // Destroys a browser window's WebContents first, while members still exist for
@@ -1385,9 +1407,18 @@ void WebViewGuest::AskForFiles(mojom::WebViewFileChooserMode mode,
   FilesAnswered once = mojo::WrapCallbackWithDefaultInvokeIfNotRun(
       std::move(answered), std::nullopt);
   if (!agent_drove_last_) {
-    client_->FileChooserRequested(mode, accept, suggested_name,
-                                  base::GetHomeDir().AsUTF8Unsafe(), folder,
-                                  std::move(once));
+    // Unretained, here and below: this owns what AskOnceShown holds.
+    AskOnceShown(base::BindOnce(
+        [](WebViewGuest* guest, mojom::WebViewFileChooserMode mode,
+           const std::vector<std::string>& accept,
+           const std::string& suggested_name, const std::string& folder,
+           FilesAnswered answered) {
+          guest->client_->FileChooserRequested(
+              mode, accept, suggested_name, base::GetHomeDir().AsUTF8Unsafe(),
+              folder, std::move(answered));
+        },
+        base::Unretained(this), mode, std::move(accept),
+        std::move(suggested_name), std::move(folder), std::move(once)));
     return;
   }
   // Logged before holding; the agent file chooser guard greps for it.
@@ -1417,14 +1448,24 @@ void WebViewGuest::AskPermission(
                "the shell.";
   // Wrapped, as in ChooseFiles: the page waits for an answer, and a pipe
   // closing unanswered must still give one.
-  client_->PermissionRequested(
-      origin, std::move(permissions),
+  AskOnceShown(base::BindOnce(
+      [](WebViewGuest* guest, const GURL& origin,
+         const std::vector<mojom::WebViewPermission>& permissions,
+         PermissionAnswered answered) {
+        guest->client_->PermissionRequested(origin, permissions,
+                                            std::move(answered));
+      },
+      base::Unretained(this), origin, std::move(permissions),
       mojo::WrapCallbackWithDefaultInvokeIfNotRun(std::move(answered),
-                                                  std::nullopt));
+                                                  std::nullopt)));
 }
 
 void WebViewGuest::WithdrawPermissionRequest() {
-  client_->PermissionRequestWithdrawn();
+  AskOnceShown(base::BindOnce(
+      [](WebViewGuest* guest) {
+        guest->client_->PermissionRequestWithdrawn();
+      },
+      base::Unretained(this)));
 }
 
 void WebViewGuest::AskForDevice(const std::string& title,
@@ -1472,10 +1513,29 @@ void WebViewGuest::AskToOpenExternalApp(
   LOG(INFO) << "domicile: a <webview>'s page asked to open a "
             << url.GetScheme() << ": link; asking the shell.";
   // Wrapped, as in AskPermission: unanswered opens nothing.
-  client_->ExternalAppRequested(
-      url, origin.has_value() ? origin->GetURL() : GURL(), may_remember,
+  AskOnceShown(base::BindOnce(
+      [](WebViewGuest* guest, const GURL& url, const GURL& origin,
+         bool may_remember, ExternalAppAnswered answered) {
+        guest->client_->ExternalAppRequested(url, origin, may_remember,
+                                             std::move(answered));
+      },
+      base::Unretained(this), url,
+      origin.has_value() ? origin->GetURL() : GURL(), may_remember,
       mojo::WrapCallbackWithDefaultInvokeIfNotRun(std::move(answered), false,
-                                                  false));
+                                                  false)));
+}
+
+void WebViewGuest::CloseIfNothingLoaded() {
+  content::NavigationController& history = guest_contents_->GetController();
+  // A page moved from another profile has a history before it loads.
+  if (window_id_.empty() || is_app_page() || !history.IsInitialNavigation() ||
+      !history.GetLastCommittedEntry()->IsInitialEntry()) {
+    return;
+  }
+  // The new window guard greps for this.
+  LOG(INFO) << "domicile: closing browser window " << window_id_
+            << ", whose address loaded no page.";
+  Close();
 }
 
 int WebViewGuest::AskToSignIn(const GURL& url,
@@ -1490,8 +1550,14 @@ int WebViewGuest::AskToSignIn(const GURL& url,
             << " asked to sign in; asking the shell.";
   // Wrapped, as in AskPermission: unanswered cancels. Bound to a weak
   // pointer, so an answer after the guest is gone still runs `answered`.
-  client_->SignInRequested(
-      url, realm, proxy, secure,
+  AskOnceShown(base::BindOnce(
+      [](WebViewGuest* guest, const GURL& url, const std::string& realm,
+         bool proxy, bool secure,
+         mojom::WebViewGuestClient::SignInRequestedCallback answered) {
+        guest->client_->SignInRequested(url, realm, proxy, secure,
+                                        std::move(answered));
+      },
+      base::Unretained(this), url, realm, proxy, secure,
       mojo::WrapCallbackWithDefaultInvokeIfNotRun(
           base::BindOnce(
               [](base::WeakPtr<WebViewGuest> guest, int id,
@@ -1508,7 +1574,7 @@ int WebViewGuest::AskToSignIn(const GURL& url,
                     base::UTF8ToUTF16(username), base::UTF8ToUTF16(password)));
               },
               weak_factory_.GetWeakPtr(), id, std::move(answered)),
-          false, std::string(), std::string()));
+          false, std::string(), std::string())));
   return id;
 }
 
@@ -1517,7 +1583,9 @@ void WebViewGuest::WithdrawSignIn(int id) {
     return;
   }
   open_sign_in_ = 0;
-  client_->SignInWithdrawn();
+  AskOnceShown(base::BindOnce(
+      [](WebViewGuest* guest) { guest->client_->SignInWithdrawn(); },
+      base::Unretained(this)));
 }
 
 int WebViewGuest::AskPrompt(mojom::WebViewPromptPtr prompt,
@@ -1957,6 +2025,7 @@ void WebViewGuest::Replaced(bool unloaded) {
   element_picker_.reset();
   receiver_.reset();
   Unclient();
+  StopWaitingToBeShown();
   find_text_.clear();
   LOG(INFO) << "domicile: browser window " << window_id_
             << "'s page was replaced by one "
@@ -3916,9 +3985,18 @@ void WebViewGuest::OnDownloadCreated(content::DownloadManager* manager,
   if (content::DownloadItemUtils::GetWebContents(item) != guest_contents_) {
     return;
   }
-  DeskDownloads::Get().Add(item, window_id_,
-                           base::BindRepeating(&WebViewGuest::AskToKeep,
-                                               weak_factory_.GetWeakPtr()));
+  // Saving a page before it finished loading leaves its window open, as in
+  // Chrome.
+  base::OnceClosure settled =
+      item->IsSavePackageDownload()
+          ? base::DoNothing()
+          : base::BindOnce(&WebViewGuest::CloseIfNothingLoaded,
+                           weak_factory_.GetWeakPtr());
+  DeskDownloads::Get().Add(
+      item, window_id_,
+      base::BindRepeating(&WebViewGuest::AskToKeep,
+                          weak_factory_.GetWeakPtr()),
+      std::move(settled));
 }
 
 void WebViewGuest::AskToKeep(const download::DownloadItem& item,
@@ -4661,6 +4739,8 @@ void WebViewGuest::HearSizesWith(SizeHearing hearing) {
 
 void WebViewGuest::ReportToApp(base::WeakPtr<AppPage> page) {
   app_page_ = std::move(page);
+  // Its app may keep the window hidden, or show it once it has loaded.
+  StopWaitingToBeShown();
 }
 
 void WebViewGuest::KeepFullFrameRate() {

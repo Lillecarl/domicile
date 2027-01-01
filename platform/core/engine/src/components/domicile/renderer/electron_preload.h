@@ -170,7 +170,8 @@ class ElectronPreload final
   static void InsertCss(const v8::FunctionCallbackInfo<v8::Value>& info);
   static void RemoveInsertedCss(
       const v8::FunctionCallbackInfo<v8::Value>& info);
-  static void DeviceScale(const v8::FunctionCallbackInfo<v8::Value>& info);
+  static void ZoomLevel(const v8::FunctionCallbackInfo<v8::Value>& info);
+  static void SetZoomLevel(const v8::FunctionCallbackInfo<v8::Value>& info);
   static void SetPageScaleLimits(
       const v8::FunctionCallbackInfo<v8::Value>& info);
   static void RunPreloadScripts(

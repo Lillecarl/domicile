@@ -8,6 +8,9 @@
 #   - A print() the browser never ran blames the element or WebViewGuest.
 #   - A print that never reached the page blames AttachPrinting.
 #   - A window.print() that never finished blames Print Preview being on.
+#   - A dialog that never reached the portal blames the portal, and one that
+#     does not name the page fails.
+#   - A print that never finished under a title D-Bus refuses blames the title.
 #   - A crash fails anywhere, the control included.
 #   - In the control, any print the page saw fails.
 #
@@ -52,7 +55,11 @@ judge() { # $1 NEGATIVE, then NAME=value overrides
     SAW_AFTER=1
     SAW_OWN_BEFORE=1
     SAW_OWN_AFTER=1
+    SAW_ODD_AFTER=1
     SAW_ANY=1
+    DIALOGS=3
+    NAMED=2
+    TITLES="Print"
     NEGATIVE="$1"
     shift
     for override in "$@"; do
@@ -84,7 +91,7 @@ blames() { # $1 word, then the args judge takes
 # The control never calls print(), so nothing prints.
 control() {
   verdict 1 SAW_ASKED=0 SAW_PRINTED=0 SAW_BEFORE=0 SAW_AFTER=0 \
-    SAW_OWN_BEFORE=0 SAW_OWN_AFTER=0 SAW_ANY=0 "$@"
+    SAW_OWN_BEFORE=0 SAW_OWN_AFTER=0 SAW_ODD_AFTER=0 SAW_ANY=0 DIALOGS=0 NAMED=0 "$@"
 }
 
 echo "a run that never got as far as measuring anything"
@@ -102,7 +109,7 @@ expect "a crash is the control's failure too" "fail" "$(control SAW_CRASH=1)"
 
 echo
 echo "the positive run — print(), then the page's window.print()"
-expect "two prints that started and finished is the pass" "pass" \
+expect "three prints that started and finished is the pass" "pass" \
   "$(verdict 0)"
 expect "a shell that never asked is a failure" "fail" \
   "$(verdict 0 SAW_ASKED=0)"
@@ -116,6 +123,12 @@ expect "a window.print() that never started is a failure" "fail" \
   "$(verdict 0 SAW_OWN_BEFORE=0)"
 expect "a window.print() that never finished blames Print Preview" "yes" \
   "$(blames "PrintWithTheSystemDialog" 0 SAW_OWN_AFTER=0)"
+expect "a title D-Bus refuses that stops the print blames the title" "yes" \
+  "$(blames "without checking it" 0 SAW_ODD_AFTER=0)"
+expect "a print that never asked the portal blames the portal" "yes" \
+  "$(blames "no print portal" 0 DIALOGS=0 NAMED=0)"
+expect "a dialog that does not name the page says what it was sent" "yes" \
+  "$(blames "these titles: Print" 0 NAMED=1)"
 
 echo
 echo "the control run — no print()"

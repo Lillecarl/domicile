@@ -406,6 +406,7 @@
         "scripts/guard-webview-device-request.js": 1,
         "scripts/guard-webview-dialog.js": 1,
         "scripts/guard-webview-discard.js": 3,
+        "scripts/guard-webview-empty-window.js": 1,
         "scripts/guard-webview-escape.js": 1,
         "scripts/guard-webview-external-app.js": 1,
         "scripts/guard-webview-file-chooser.js": 1,

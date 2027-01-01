@@ -71,6 +71,9 @@ CONTENT_EXPORT void SetDomicileDeskScreenInfos(
 // instead of its client area; `std::nullopt` clears them. The page is larger
 // than the window and offset so the window shows its own display's part.
 // Chrome's browser view layout reads this.
+//
+// Also set on the root window of every display that shows the page, in that
+// display's DIPs, for a cast of the display to draw the pointer by.
 CONTENT_EXPORT void SetDomicileDeskPageBounds(gfx::NativeWindow window,
                                               std::optional<gfx::Rect> bounds);
 CONTENT_EXPORT std::optional<gfx::Rect> GetDomicileDeskPageBounds(

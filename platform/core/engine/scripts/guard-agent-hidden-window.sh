@@ -20,6 +20,11 @@
 #               picture is taken the window is listed as uncaptured and hidden
 #               again
 #   let go      once the agent's keyboard leaves (`blur`), the page is hidden
+#   asleep      the engine asks for no screen saver hold for the agent's
+#               keyboard, which would keep a locked desk lit: not before the
+#               screenshot, whose capture asks for one, nor for the keyboard's
+#               second stay after it. dbus-monitor hears each ask, as the
+#               engine first looks for org.gnome.SessionManager
 #
 # Control: NEGATIVE=1 moves the agent's keyboard off the page before the
 # shell hides it. The page must go hidden, so the positive run's shown page is
@@ -61,6 +66,8 @@ PROFILE="${PROFILE:-/tmp/domicile-agent-hidden-window$WHICH-profile}"
 ENGINE_LOG="${ENGINE_LOG:-/tmp/domicile-agent-hidden-window$WHICH-engine.log}"
 SOCKET_LOG="${SOCKET_LOG:-/tmp/domicile-agent-hidden-window$WHICH-socket.log}"
 HTTP_LOG="${HTTP_LOG:-/tmp/domicile-agent-hidden-window$WHICH-http.log}"
+BUS="${BUS:-/tmp/domicile-agent-hidden-window$WHICH-bus}"
+BUS_LOG="${BUS_LOG:-/tmp/domicile-agent-hidden-window$WHICH-bus.log}"
 FOR_SECONDS="${FOR_SECONDS:-90}"
 WIDTH="${WIDTH:-1024}"
 HEIGHT="${HEIGHT:-768}"
@@ -85,7 +92,7 @@ cleanup() {
     kill "${STARTED[@]}" 2>/dev/null
   fi
   remove_profile "$PROFILE"
-  rm -f "$COMMAND" "$CONTROL" "$DRIVE"
+  rm -f "$COMMAND" "$CONTROL" "$DRIVE" "$BUS" "$BUS.conf"
 }
 trap cleanup EXIT
 
@@ -97,10 +104,16 @@ command -v python3 >/dev/null || {
   skip "guard-agent-hidden-window: no python3, and the page and the compositor are both stood in by one"
   exit 77
 }
+for tool in dbus-daemon dbus-monitor; do
+  command -v "$tool" >/dev/null || {
+    skip "guard-agent-hidden-window: no $tool here; run inside nix develop .#full"
+    exit 77
+  }
+done
 
 fresh_broker
 rm -rf "$PROFILE"; mkdir -p "$PROFILE"
-rm -f "$ENGINE_LOG" "$SOCKET_LOG" "$HTTP_LOG" "$COMMAND"
+rm -f "$ENGINE_LOG" "$SOCKET_LOG" "$HTTP_LOG" "$COMMAND" "$BUS" "$BUS_LOG"
 
 # Waits up to `$1` quarter-seconds for `$2` to appear in `$3`.
 wait_for_line() { # $1 tries, $2 pattern, $3 file
@@ -133,6 +146,38 @@ agent() { # $1 input, $2 barred
   said_to "$DRIVE" "{\"seat\":\"$SEAT\",\"input\":$1,\"barred\":${2:-[]}}"
 }
 
+# How often the engine has asked for a screen saver hold.
+holds_asked() {
+  grep -cF 'string "org.gnome.SessionManager"' "$BUS_LOG"
+}
+
+# A session bus of its own, with no <servicedir>, and who listens on it.
+cat >"$BUS.conf" <<EOF
+<busconfig>
+  <type>session</type>
+  <listen>unix:path=$BUS</listen>
+  <auth>EXTERNAL</auth>
+  <policy context="default">
+    <allow send_destination="*" eavesdrop="true"/>
+    <allow eavesdrop="true"/>
+    <allow own="*"/>
+  </policy>
+</busconfig>
+EOF
+export DBUS_SESSION_BUS_ADDRESS="unix:path=$BUS"
+dbus-daemon --config-file="$BUS.conf" --nofork --nopidfile >/dev/null 2>&1 &
+STARTED+=($!)
+for _ in $(seq 1 40); do
+  [ -S "$BUS" ] && break
+  sleep 0.25
+done
+dbus-monitor --session "type='method_call',member='NameHasOwner'" >"$BUS_LOG" 2>&1 &
+STARTED+=($!)
+# It says so once the bus made it a monitor.
+wait_for_line 40 "member=NameLost" "$BUS_LOG" || {
+  annotate_from "guard-agent-hidden-window: nothing could listen on its session bus" "$BUS_LOG"
+  exit 1
+}
 
 # 1. The browser window's page; `crux` cannot reach external hosts.
 python3 "$SCRIPTS/guard-agent-input-keeps-focus-page.py" --port 0 \
@@ -218,6 +263,7 @@ since_the_hide() { # $1 pattern
 
 # Set by the positive run only; the control reads them as not done.
 TYPED_A="" TYPED_B="" SHOT="" HIDDEN_WHILE_HELD=""
+HOLDS_TYPING=0 HOLDS_SHOT=0 HOLDS_AGAIN=0
 if [ "$NEGATIVE" != "1" ]; then
   # 7. The agent types, and reads the page as an image.
   TYPED_A="$(agent "{\"kind\":\"key\",\"keycode\":$DESK_A,\"pressed\":true}")"
@@ -225,6 +271,7 @@ if [ "$NEGATIVE" != "1" ]; then
   TYPED_B="$(agent "{\"kind\":\"key\",\"keycode\":$DESK_B,\"pressed\":true}")"
   agent "{\"kind\":\"key\",\"keycode\":$DESK_B,\"pressed\":false}" >/dev/null
   wait_for_line 40 "GUARD guest-input value=ab" "$ENGINE_LOG"
+  HOLDS_TYPING=$(holds_asked)
   SHOT="$(devtools "$WINDOW" Page.captureScreenshot '{"format":"png"}')"
   HIDDEN_WHILE_HELD=$(since_the_hide "guest-visibility state=hidden")
 
@@ -260,11 +307,21 @@ if [ "$NEGATIVE" != "1" ]; then
 fi
 SAW_UNCAPTURED=$(saw "GUARD captured hidden id=$WINDOW")
 
+# 9. The agent's keyboard comes back, to a page that was captured.
+if [ "$NEGATIVE" != "1" ]; then
+  HOLDS_SHOT=$(holds_asked)
+  agent "{\"kind\":\"focus\",\"window\":\"$WINDOW\"}" >/dev/null
+  # An ask the engine must not make: long enough for one to be heard.
+  sleep 1
+  HOLDS_AGAIN=$(holds_asked)
+fi
+
 echo "opened: $OPENED, window $WINDOW"
 echo "pressed: $PRESSED"
 echo "typed: $TYPED_A $TYPED_B"
 echo "screenshot: ${SHOT:0:200}"
 echo "shell=$SAW_SHELL page=$SAW_PAGE hide=$SAW_HIDE press=$SAW_PRESS typed=$SAW_TYPED hidden-while-held=$HIDDEN_WHILE_HELD screenshot=$SHOT_OK captured=$SAW_CAPTURED uncaptured=$SAW_UNCAPTURED hidden-at-end=$SAW_LET_GO"
+echo "screen saver holds asked for: typing=$HOLDS_TYPING screenshot=$HOLDS_SHOT keyboard-back=$HOLDS_AGAIN"
 grep -F "guest-visibility" "$ENGINE_LOG" | tail -4
 
 FAILURE=""
@@ -295,8 +352,14 @@ elif [ "$SAW_UNCAPTURED" != "1" ]; then
   FAILURE="the hidden window stayed listed as captured after the agent's screenshot answered, so its shell draws it for nobody"
 elif [ "$SAW_LET_GO" != "1" ]; then
   FAILURE="the hidden window's page stayed shown after the agent's keyboard left it: it runs as shown for nobody"
+elif [ "$HOLDS_TYPING" != "0" ]; then
+  FAILURE="THE AGENT'S KEYBOARD KEEPS THE SCREENS ON: the engine asked for a screen saver hold as it went to the page, so a locked desk stays lit while an agent is in one (IncrementCapturerCount's stay_awake)"
+elif [ "$HOLDS_SHOT" = "0" ]; then
+  FAILURE="the engine asked for no screen saver hold for a capture either, so nothing about them was measured"
+elif [ "$HOLDS_AGAIN" != "$HOLDS_SHOT" ]; then
+  FAILURE="the agent's keyboard keeps the screens on in a page that was captured before: content asked again for the capture's hold"
 else
-  PASSED="an agent's hidden window ran as shown while its keyboard was in it: the keys reached the page, a screenshot answered a PNG of it, and the page hid once the keyboard left"
+  PASSED="an agent's hidden window ran as shown while its keyboard was in it: the keys reached the page, a screenshot answered a PNG of it, and the page hid once the keyboard left, all without keeping the screens on for the keyboard"
 fi
 
 if [ -n "$PASSED" ]; then

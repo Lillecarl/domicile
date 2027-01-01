@@ -16,9 +16,9 @@
 # (domicile::PrintWithTheSystemDialog). A unit test cannot check this: happy-dom
 # has no guest and no renderer to print.
 #
-# The engine runs on a session bus nothing listens on, so no portal answers and
-# the dialog fails at once. A dialog on the machine's own bus could wait for a
-# person forever.
+# The engine runs on a private session bus whose print portal is the page's own
+# server: it writes down the title each dialog is given, then closes it. A
+# dialog on the machine's own bus could wait for a person forever.
 #
 # Assertions, in order; each is meaningful only if the previous one holds:
 #
@@ -31,6 +31,10 @@
 #   the page finished printing       the dialog was answered
 #   the page printed itself          window.print() started
 #   that print finished too          it went to the dialog, not to a preview
+#   a title D-Bus refuses prints     the engine does not crash on one
+#   the portal was asked each time   the dialogs were the desktop's own
+#   two dialogs name the page        the engine sends the page's title, and not
+#                                    the word "Print"
 #
 # NEGATIVE=1 is the control: the shell never calls `print()`. The page must see
 # no print, or the run's prints could come from something other than
@@ -61,10 +65,12 @@ NEGATIVE="${NEGATIVE:-0}"
 OUT="${OUT:-out/Domicile}"
 BROKER="${BROKER:-/tmp/domicile-webview-print-broker}"
 PROFILE="${PROFILE:-/tmp/domicile-webview-print-profile}"
+BUS="${BUS:-/tmp/domicile-webview-print-bus}"
+BUS_CONFIG="${BUS_CONFIG:-/tmp/domicile-webview-print-bus.conf}"
 WIDTH="${WIDTH:-1024}"
 HEIGHT="${HEIGHT:-768}"
 
-# Time for the shell to load and its guest to attach, navigate and print twice.
+# Time for the shell to load and its guest to attach, navigate and print three times.
 FOR_SECONDS="${FOR_SECONDS:-90}"
 
 # How long the control waits for a print it should never see, after the page
@@ -87,6 +93,7 @@ cleanup() {
     kill "${STARTED[@]}" 2>/dev/null
   fi
   remove_profile "$PROFILE"
+  rm -f "$BUS" "$BUS_CONFIG"
 }
 trap cleanup EXIT
 
@@ -96,6 +103,10 @@ trap cleanup EXIT
 }
 command -v python3 >/dev/null || {
   skip "guard-webview-print: no python3, and the page in the window is served by one"
+  exit 77
+}
+command -v dbus-daemon >/dev/null || {
+  skip "guard-webview-print: no dbus-daemon here; run inside nix develop .#full"
   exit 77
 }
 
@@ -110,12 +121,39 @@ wait_for_line() { # $1 tries, $2 pattern, $3 file
   return 1
 }
 
-# 1. The page: one local server, because `crux` cannot reach arbitrary hosts.
+# 1. The session bus. No <servicedir>: a portal installed on the host must not
+#    be started in the stand-in's place.
+cat >"$BUS_CONFIG" <<EOF
+<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
+<busconfig>
+  <type>session</type>
+  <listen>unix:path=$BUS</listen>
+  <auth>EXTERNAL</auth>
+  <policy context="default">
+    <allow send_destination="*"/>
+    <allow own="*"/>
+    <allow receive_sender="*"/>
+  </policy>
+</busconfig>
+EOF
+rm -f "$BUS"
+dbus-daemon --config-file="$BUS_CONFIG" --nofork --nopidfile >/dev/null 2>&1 &
+STARTED+=($!)
+for _ in $(seq 1 40); do
+  [ -S "$BUS" ] && break
+  sleep 0.25
+done
+export DBUS_SESSION_BUS_ADDRESS="unix:path=$BUS"
+
+# 2. The page and the portal: one local server, because `crux` cannot reach
+#    arbitrary hosts.
 rm -f "$HTTP_LOG"
 python3 "$SCRIPTS/guard-webview-print-server.py" --port 0 \
   >"$HTTP_LOG" 2>&1 &
 STARTED+=($!)
-wait_for_line 240 "serving" "$HTTP_LOG" || {
+{ wait_for_line 240 "serving" "$HTTP_LOG" &&
+  wait_for_line 40 "took org.freedesktop.portal.Desktop" "$HTTP_LOG"; } || {
   annotate_from "guard-webview-print: its page server never came up" "$HTTP_LOG"
   echo "the server said:" >&2
   tail -20 "$HTTP_LOG" >&2
@@ -128,12 +166,10 @@ PORT="$(served_port "$HTTP_LOG")" || {
 SITE="http://127.0.0.1:$PORT"
 echo "serving a page to print at $SITE/page"
 
-# 2. The engine, on a domicile:// document, because the browser binds
-#    BrowserWindows and WebViewGuestHost for that origin only. Its session bus
-#    is a socket nothing listens on: see the header.
+# 3. The engine, on a domicile:// document, because the browser binds
+#    BrowserWindows and WebViewGuestHost for that origin only.
 rm -f "$ENGINE_LOG"
-DBUS_SESSION_BUS_ADDRESS="unix:path=$PROFILE/no-bus" \
-  "$CHROMIUM/$OUT/chrome" \
+"$CHROMIUM/$OUT/chrome" \
   --ozone-platform=headless \
   --disable-gpu \
   --app="domicile://shell/?print=$PRINT&src=$SITE/page" \
@@ -154,15 +190,15 @@ wait_for_line "$TRIES" "GUARD shell-loaded" "$ENGINE_LOG" || {
   exit 1
 }
 
-# 3. The page, then both prints, or in the control a wait for a print that must
+# 4. The page, then its prints, or in the control a wait for a print that must
 #    not come.
 wait_for_line "$TRIES" "GUARD page-loaded" "$ENGINE_LOG" ||
   echo "nothing ever loaded in the window" >&2
 if [ "$NEGATIVE" = "1" ]; then
   sleep "$SETTLE_SECONDS"
 else
-  wait_for_line "$TRIES" "GUARD page-afterprint 2" "$ENGINE_LOG" ||
-    echo "the page never finished its second print" >&2
+  wait_for_line "$TRIES" "GUARD page-afterprint 3" "$ENGINE_LOG" ||
+    echo "the page never finished its third print" >&2
 fi
 
 saw() { # $1 pattern
@@ -178,12 +214,18 @@ SAW_BEFORE=$(saw "GUARD page-beforeprint 1")
 SAW_AFTER=$(saw "GUARD page-afterprint 1")
 SAW_OWN_BEFORE=$(saw "GUARD page-beforeprint 2")
 SAW_OWN_AFTER=$(saw "GUARD page-afterprint 2")
+SAW_ODD_AFTER=$(saw "GUARD page-afterprint 3")
 SAW_ANY=$(saw "GUARD page-beforeprint")
+# The titles the portal was sent, and how many were the page's.
+TITLES="$(sed -n 's/^PRINT //p' "$HTTP_LOG")"
+DIALOGS=$(grep -c "^PRINT " "$HTTP_LOG")
+NAMED=$(grep -cx "PRINT a page to print" "$HTTP_LOG")
 
 echo
 echo "shell=$SAW_SHELL page=$SAW_PAGE crash=$SAW_CRASH"
 echo "print(): asked=$SAW_ASKED printed=$SAW_PRINTED before=$SAW_BEFORE after=$SAW_AFTER"
-echo "window.print(): before=$SAW_OWN_BEFORE after=$SAW_OWN_AFTER any=$SAW_ANY"
+echo "window.print(): before=$SAW_OWN_BEFORE after=$SAW_OWN_AFTER odd=$SAW_ODD_AFTER any=$SAW_ANY"
+echo "dialogs=$DIALOGS named=$NAMED"
 echo
 
 # The verdict: names the component to blame. Checks run in dependency order.
@@ -199,7 +241,8 @@ elif [ "$SAW_PAGE" != "1" ]; then
 is the guest: it was not made, attached or navigated"
 elif [ "$SAW_CRASH" = "1" ]; then
   FAILURE="a process dumped a signal. A print on a guest crashes when it \
-reaches Print Preview, which has no tab to show in"
+reaches Print Preview, which has no tab to show in, or when \
+PrintDialogLinuxPortal sends a title D-Bus refuses"
 elif [ "$NEGATIVE" = "1" ]; then
   if [ "$SAW_ANY" = "1" ]; then
     FAILURE="the control's shell never called print() and the page printed \
@@ -226,9 +269,18 @@ elif [ "$SAW_OWN_AFTER" != "1" ]; then
   FAILURE="the page's own window.print() never finished. Print Preview is on, \
 so the page asked for a preview the engine cannot show: \
 PrintWithTheSystemDialog did not turn it off"
+elif [ "$SAW_ODD_AFTER" != "1" ]; then
+  FAILURE="the page never finished printing with a title D-Bus refuses. \
+PrintDialogLinuxPortal sends the title without checking it"
+elif [ "$DIALOGS" != "3" ]; then
+  FAILURE="the portal was asked for $DIALOGS dialogs and not 3. The engine \
+found no print portal, or printed some other way"
+elif [ "$NAMED" != "2" ]; then
+  FAILURE="a dialog did not name the page. The engine sent these titles: \
+$TITLES. PrintDialogLinuxPortal asks the PrintingContext for the page's title"
 else
   PASSED="print() and the page's window.print() both went through the system \
-dialog"
+dialog, which named the page"
 fi
 
 if [ -n "$PASSED" ]; then

@@ -800,7 +800,7 @@ class AgentSeatsInPages : public ui::EventObserver {
               << ", whose page is drawn as shown while it is";
       seat.shown = page->IncrementCapturerCount(
           /*capture_size=*/gfx::Size(), /*stay_hidden=*/false,
-          /*stay_awake=*/true, /*is_activity=*/false);
+          /*stay_awake=*/false, /*is_activity=*/false);
     }
     seat.typing = page->GetWeakPtr();
     seat.typing_window = std::move(window);

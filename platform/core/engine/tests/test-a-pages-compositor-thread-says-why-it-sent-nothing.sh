@@ -3,7 +3,7 @@
 #
 # See patch 0248. After 0245 showed a page's main thread committing its new
 # surface while no frame at that size went out, LayerTreeHostImpl must log at
-# ERROR what its thread did in the 2 s since the target surface arrived.
+# ERROR what its thread did in the 10 s since the target surface arrived.
 #
 # Reads the series rather than a build, so it runs on every push.
 set -u
@@ -37,6 +37,7 @@ want "$impl" '++domicile_begin_frames_;'
 want "$impl" '++domicile_skipped_for_target_;'
 want "$impl" '++domicile_frames_sent_;'
 want "$impl" '--domicile_unacked_;'
+want "$impl" 'FROM_HERE, base::Seconds(10),'
 want "$impl" '<< " thread has sent no frame at its new surface "'
 want "$impl" 'domicile_target_timer_.Stop();'
 

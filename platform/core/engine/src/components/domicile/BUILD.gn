@@ -37,6 +37,9 @@ source_set("browser") {
     ":display_capture_target",
     # Public for the same reason: //content fits a page's popup on its monitor.
     ":desk_geometry",
+    # Public for the same reason: //content draws the pointer into a cast it
+    # captures from a monitor's window.
+    ":cast_pointer",
     # Public for the same reason: //content binds a page to the broker only if
     # it is the shell.
     ":shell_origin",
@@ -2513,6 +2516,24 @@ source_set("desk_pointer") {
   ]
 }
 
+# The pointer in a cast that viz captures from one monitor's window. Its own
+# target for :pointer_warp's reason: where it goes is here with its tests, and
+# //content's capture draws it.
+source_set("cast_pointer") {
+  sources = [
+    "browser/cast_pointer.cc",
+    "browser/cast_pointer.h",
+  ]
+
+  public_deps = [
+    ":desk_pointer",
+    "//base",
+    "//skia",
+    "//ui/base/cursor/domicile:desk_cursor_image",
+    "//ui/gfx/geometry",
+  ]
+}
+
 # Whether the pointer is drawn for the display its window is on. Its own
 # target for :pointer_warp's reason: the decision is here with its tests, and
 # aura's cursor client reaches it from //chrome/browser/domicile.
@@ -2695,6 +2716,7 @@ source_set("unit_tests") {
     "browser/browser_pages_unittest.cc",
     "browser/browser_window_capture_target_unittest.cc",
     "browser/browser_window_listing_unittest.cc",
+    "browser/cast_pointer_unittest.cc",
     "browser/color_scheme_unittest.cc",
     "browser/command_protocol_unittest.cc",
     "browser/command_server_unittest.cc",
@@ -2852,6 +2874,7 @@ source_set("unit_tests") {
     ":browser_profiles",
     ":browser_window_capture_target",
     ":browser_window_listing",
+    ":cast_pointer",
     ":color_scheme",
     ":command_protocol",
     ":command_server",

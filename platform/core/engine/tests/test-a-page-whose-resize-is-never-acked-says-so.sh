@@ -32,7 +32,7 @@ want() {
   fails=$((fails + 1))
 }
 
-want "$host" 'constexpr base::TimeDelta kDomicileAckWait = base::Seconds(2);'
+want "$host" 'constexpr base::TimeDelta kDomicileAckWait = base::Seconds(10);'
 want "$host" '++domicile_updates_held_;'
 want "$host" 'domicile_ack_timer_.Start('
 want "$host" '<< " has not acked its resize to "'

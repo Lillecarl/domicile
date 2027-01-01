@@ -37,9 +37,10 @@ logind owns DRM master. The engine makes no master ioctls.
   frame, so `PageFlipWatchdog` stays disarmed. Then `DrmVtSwitcher`'s
   relinquish records it for every card (`DrmWrapper::AssumeMaster(false)`).
 - **Switching back.** logind sets master on the same file, sends
-  `ResumeDevice`, then answers `Active`. `DrmVtSwitcher` reads `Active` with a
-  round trip to logind, so master is set before the GPU process is told to
-  draw (`AssumeMaster(true)`).
+  `ResumeDevice`. It signals `Active` before any of that, so `DrmVtSwitcher`
+  asks for `Active` once the signal comes: logind answers after the card is
+  back, and only then is the GPU process told to draw (`AssumeMaster(true)`).
+  A modeset before then is refused, and nothing asks for another.
 - **Relight after a take.** Master does not restore the mode. The kernel
   restores its own framebuffer when the last master leaves, so the GPU
   process's state is stale. `StepVtSwitch` answers a successful take with
@@ -51,7 +52,8 @@ logind owns DRM master. The engine makes no master ioctls.
 
 `platform/core/engine/tests/test-the-card-comes-from-logind.sh` checks the series for each of
 these; `HardwareDisplayControllerTest.AFlipAfterLogindTookMasterIsSkipped`
-covers the skipped flip.
+covers the skipped flip. The VM test
+`the-desktop-comes-back-from-a-console` switches away and back.
 
 ## Console switching
 

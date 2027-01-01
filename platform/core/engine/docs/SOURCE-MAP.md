@@ -15,6 +15,7 @@ under `src/`. Design: [ENGINE-FORK.md](/docs/architecture/ENGINE-FORK.md).
 | `components/viz/service/display/domicile/hidden_from_captures.{h,cc}` | leaves what the shell marked with `RestrictionTarget.fromElement`, such as a recording's toolbar, out of every display capture; `SurfaceAggregator` calls it, and the shell's restriction targets all get the id in `hidden_from_captures_id.h` |
 | `components/domicile/browser/display_capture_target.{h,cc}` | which browser window's root frame sink shows a display |
 | `components/domicile/browser/browser_window_capture_target.{h,cc}` | a browser window's own frame sink and size, for capturing it alone; //chrome sets the finder |
+| `components/domicile/browser/cast_pointer.{h,cc}`, `content/browser/domicile/domicile_cast_pointer.{h,cc}` | the desk's pointer in a cast that viz captures from one monitor's window |
 | `components/domicile/browser/external_surface_provider.{h,cc}` | the renderer-facing wrapper over the broker; refuses a parent frame sink outside the calling renderer |
 | `components/domicile/browser/shell_origin.{h,cc}` | whether an origin is the shell's; only the shell's frames are bound to the provider |
 | `content/browser/domicile/domicile_frame_sink_broker.{h,cc}` | the browser's single broker, the socket a producer connects to, and the frame binder that refuses every frame but the shell |

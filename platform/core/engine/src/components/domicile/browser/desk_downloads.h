@@ -50,9 +50,13 @@ class DeskDownloads final : public download::DownloadItem::Observer {
   //
   // Chrome holds an insecure download at its end until the user keeps it.
   // `ask_to_keep` runs once for one, as soon as it has a place to go.
+  //
+  // `settled` runs once `item` has nothing left to ask: it has a place to go
+  // and is not held as insecure, or it ended.
   void Add(download::DownloadItem* item,
            const std::string& window,
-           AskToKeep ask_to_keep);
+           AskToKeep ask_to_keep,
+           base::OnceClosure settled);
 
   // The listed downloads, oldest first. See IsListed in download_list.h.
   std::vector<mojom::DownloadPtr> List() const;
@@ -71,6 +75,8 @@ class DeskDownloads final : public download::DownloadItem::Observer {
     std::string window;
     // Null once it ran.
     AskToKeep ask_to_keep;
+    // Null once it ran.
+    base::OnceClosure settled;
     // Its file, once it finished.
     std::unique_ptr<DownloadFileWatch> file;
   };
@@ -81,6 +87,9 @@ class DeskDownloads final : public download::DownloadItem::Observer {
 
   // Asks whether to keep `item`, if it is insecure and was not asked about.
   void AskIfInsecure(download::DownloadItem* item);
+
+  // Runs the entry's `settled` once `item` has nothing left to ask.
+  void SettleIfAnswered(download::DownloadItem* item);
 
   // Finishes insecure download `id` or cancels it, as the user said.
   void Keep(const std::string& id, bool keep);

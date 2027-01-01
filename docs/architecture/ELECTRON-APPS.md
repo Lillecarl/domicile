@@ -526,14 +526,16 @@ The host carries out the webContents members that act on the page with
 
 ### Preload and IPC
 
+- **Zoom:** as in Electron, `webFrame.setZoomLevel` zooms its own page until
+  another replaces it, and `webContents.setZoomLevel` the site. VS Code zooms
+  with the first, before its page draws. `webContents.getZoomLevel` answers
+  only what the app set with `webContents`.
 - **Preload:** the engine runs the window's preload in an isolated world
   before the page's own scripts, with a sandboxed Electron page's `electron`
   module bound in: `contextBridge`, `ipcRenderer`, `webFrame` (the main
   frame, its own `top`, with `frameToken`, `insertCSS`, `insertText`,
   `executeJavaScript` and `executeJavaScriptInIsolatedWorld`, the
-  zoom and pinch zoom's limits; a zoom the app sets is kept, not applied,
-  as the shell zooms pages, which VS Code's preload does before anything
-  else), `crashReporter`, `webUtils.getPathForFile` (patch 0398), and
+  zoom and pinch zoom's limits), `crashReporter`, `webUtils.getPathForFile` (patch 0398), and
   `nativeImage`, whose calls say they don't work yet. Its `process` has
   `isMainFrame`, `contextId`, `getCPUUsage`, `getHeapStatistics`, and
   `versions.electron` and `resourcesPath` from the app's `hello`; the rest of

@@ -46,7 +46,7 @@ Details live in separate docs:
 | The card comes from logind, and a console switch does not crash the GPU process | Unverified. `HardwareDisplayControllerTest.AFlipAfterLogindTookMasterIsSkipped` |
 | Input keeps reading while logind answers | Unverified. Patch `0132` |
 | `Ctrl+Alt+F<n>` reaches `Seat.SwitchTo` | Not run on hardware |
-| Display drop and retake on a console switch | Reasoned from source. `DrmVtSwitcherTest` |
+| Display drop and retake on a console switch | VM test (`the-desktop-comes-back-from-a-console`). `DrmVtSwitcherTest` |
 | The screens relight after suspend | Reasoned from source. `DrmSleepTest`, `DrmModesetTest` |
 | A light cursor on a dark theme | Unit tests (`CursorColorSchemeTest`). Patch `0061` |
 | Fast scrolls go further than slow ones | Unit tests (`ScrollAcceleratorTest`). Patch `0049` |

@@ -853,10 +853,15 @@ class DeskWindows final : public base::SupportsUserData::Data,
     CHECK(shell);
     // Taken now, so an unshown window content drops leaves a gap. Ids are
     // still never reused.
-    return WebViewGuest::MakeOpenedWindow(
+    std::unique_ptr<content::WebContents> page = WebViewGuest::MakeOpenedWindow(
         *shell, base::NumberToString(next_id_++), params,
         base::BindRepeating(electron ? &AttachElectronTabHelpers
                                      : &AttachTabHelpers));
+    // As in WebViewGuest::ReportToApp, which comes once its app allows it.
+    if (electron) {
+      WebViewGuest::FromWebContents(page.get())->StopWaitingToBeShown();
+    }
+    return page;
   }
 
   // Lists a window MakeOpened made, at the `size` its page asked for.
@@ -879,10 +884,13 @@ class DeskWindows final : public base::SupportsUserData::Data,
       LOG(WARNING) << "domicile: no shell to show an extension's sign-in.";
       return nullptr;
     }
-    return WebViewGuest::MakeOpenedWindow(
+    std::unique_ptr<content::WebContents> page = WebViewGuest::MakeOpenedWindow(
         *shell, base::NumberToString(next_id_++),
         content::WebContents::CreateParams(&context),
         base::BindRepeating(&AttachHeldPageHelpers));
+    // It shows only once it has loaded, which a question could hold up.
+    WebViewGuest::FromWebContents(page.get())->StopWaitingToBeShown();
+    return page;
   }
   void ShowSignIn(std::unique_ptr<content::WebContents> page,
                   const GURL& url,

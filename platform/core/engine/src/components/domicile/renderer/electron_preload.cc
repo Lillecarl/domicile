@@ -512,8 +512,6 @@ constexpr char kBootstrap[] = R"JS(
   // Electron's webFrame for this frame, the window's main frame: the only
   // frame a preload runs in on Domicile, so it is its own top.
   const inserted = new Map();
-  // The zoom factor the app set with webFrame, if it set one.
-  let keptZoom;
   const webFrame = {
     routingId: facts.routingId,
     frameToken: facts.frameToken,
@@ -537,28 +535,25 @@ constexpr char kBootstrap[] = R"JS(
       inserted.delete(String(key));
       native.removeInsertedCSS(String(key), user);
     },
-    // The page's zoom, which Chromium folds into its devicePixelRatio over
-    // the screen's own scale, or the one the app last set: the shell zooms
-    // pages, so the app's zoom is kept, not applied, as its webContents'
-    // is in electron-host.
+    // The page's zoom, whether the app or the shell set it.
     getZoomFactor() {
-      return keptZoom ?? globalThis.devicePixelRatio / native.deviceScale();
+      // Chromium's zoom levels: each one is 1.2 times the last.
+      return Math.pow(1.2, native.zoomLevel());
     },
     setZoomFactor(factor) {
       if (typeof factor !== 'number' || !(factor > 0)) {
         throw new TypeError('webFrame.setZoomFactor takes a number above 0');
       }
-      keptZoom = factor;
+      native.setZoomLevel(Math.log(factor) / Math.log(1.2));
     },
     setZoomLevel(level) {
       if (typeof level !== 'number' || !Number.isFinite(level)) {
         throw new TypeError('webFrame.setZoomLevel takes a finite number');
       }
-      keptZoom = Math.pow(1.2, level);
+      native.setZoomLevel(level);
     },
     getZoomLevel() {
-      // Chromium's zoom levels: each one is 1.2 times the last.
-      return Math.log(webFrame.getZoomFactor()) / Math.log(1.2);
+      return native.zoomLevel();
     },
     findFrameByRoutingId(id) {
       return id === webFrame.routingId ? webFrame : null;
@@ -1483,7 +1478,8 @@ bool ElectronPreload::Run(ToRun to_run) {
   add("ready", &ElectronPreload::Ready);
   add("insertCSS", &ElectronPreload::InsertCss);
   add("removeInsertedCSS", &ElectronPreload::RemoveInsertedCss);
-  add("deviceScale", &ElectronPreload::DeviceScale);
+  add("zoomLevel", &ElectronPreload::ZoomLevel);
+  add("setZoomLevel", &ElectronPreload::SetZoomLevel);
   add("setPageScaleLimits", &ElectronPreload::SetPageScaleLimits);
   add("executeJavaScript", &ElectronPreload::RunPreloadScripts);
   add("getPathForFile", &ElectronPreload::GetPathForFile);
@@ -1813,7 +1809,7 @@ void ElectronPreload::RemoveInsertedCss(
 }
 
 // static
-void ElectronPreload::DeviceScale(
+void ElectronPreload::ZoomLevel(
     const v8::FunctionCallbackInfo<v8::Value>& info) {
   v8::Isolate* isolate = info.GetIsolate();
   ElectronPreload* self = Of(isolate);
@@ -1824,8 +1820,28 @@ void ElectronPreload::DeviceScale(
         isolate, "this window's page is gone, so it has no zoom")));
     return;
   }
-  info.GetReturnValue().Set(
-      v8::Number::New(isolate, widget->GetOriginalDeviceScaleFactor()));
+  info.GetReturnValue().Set(v8::Number::New(isolate, widget->GetZoomLevel()));
+}
+
+// static
+void ElectronPreload::SetZoomLevel(
+    const v8::FunctionCallbackInfo<v8::Value>& info) {
+  v8::Isolate* isolate = info.GetIsolate();
+  ElectronPreload* self = Of(isolate);
+  double level = 0;
+  // The bootstrap passes a number.
+  CHECK(gin::ConvertFromV8(isolate, info[0], &level));
+  blink::WebFrameWidget* widget =
+      self ? self->render_frame()->GetWebFrame()->FrameWidget() : nullptr;
+  if (widget == nullptr || !self->host_.is_bound()) {
+    isolate->ThrowException(v8::Exception::Error(gin::StringToV8(
+        isolate, "this window's page is gone, so it has no zoom")));
+    return;
+  }
+  // As Electron: here first, so the page is zoomed before it draws and
+  // getZoomLevel says so, and in the browser, which else sets it back.
+  widget->SetZoomLevel(level);
+  self->host_->SetZoomLevel(widget->GetZoomLevel());
 }
 
 // static

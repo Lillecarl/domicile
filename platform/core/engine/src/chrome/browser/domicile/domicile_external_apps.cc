@@ -9,6 +9,7 @@
 #include "base/functional/bind.h"
 #include "base/logging.h"
 #include "base/memory/weak_ptr.h"
+#include "base/task/sequenced_task_runner.h"
 #include "base/types/optional_util.h"
 #include "chrome/browser/external_protocol/external_protocol_handler.h"
 #include "chrome/browser/profiles/profile.h"
@@ -25,6 +26,18 @@ namespace {
 constexpr char kNotRememberable[] =
     "domicile: a <webview> asked to remember a link for a site that may not "
     "be remembered.";
+
+// Closes the window of a page opened only for a link to an application, which
+// has nothing to show. On a later task, as Chrome closes such a tab: the
+// navigation that brought the link may be on the stack.
+void CloseIfOpenedForTheLink(content::WebContents* contents) {
+  WebViewGuest* guest = WebViewGuest::FromWebContents(contents);
+  if (guest) {
+    base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
+        FROM_HERE, base::BindOnce(&WebViewGuest::CloseIfNothingLoaded,
+                                  guest->GetWeakPtr()));
+  }
+}
 
 // Runs as the shell's answer arrives, so a bad one is reported against the
 // message that carried it.
@@ -44,7 +57,11 @@ void Answered(const GURL& url,
             << ": link was answered: " << (open ? "open" : "not opened")
             << (open && remember ? ", remembered." : ".");
   // The page closed while the shell asked.
-  if (!open || !contents) {
+  if (!contents) {
+    return;
+  }
+  if (!open) {
+    CloseIfOpenedForTheLink(contents.get());
     return;
   }
   if (remember) {
@@ -81,6 +98,7 @@ void AskTheShell(const GURL& url,
 
 void UseTheShellForExternalApps() {
   ExternalProtocolHandler::SetDialogOverride(&AskTheShell);
+  ExternalProtocolHandler::SetLaunched(&CloseIfOpenedForTheLink);
 }
 
 }  // namespace domicile

@@ -30,7 +30,7 @@
 #                webUtils and crashReporter, process.isMainFrame, the
 #                hello's Electron and resources in process,
 #                process.argv has the window's additionalArguments,
-#                webFrame keeps the zoom the app sets, and
+#                webFrame zooms the page as the app asks, and
 #                process is an EventEmitter that says loaded,
 #                document-start and document-end; require gives events,
 #                timers and url, Buffer and setImmediate are there,
@@ -456,7 +456,7 @@ print("measured: %d %d %d %d %d %d %d %d %d %d %d %d %d %d" % (
         "pathless": True, "ran": "objectundefined",
         "mainFrame": True, "resources": "/opt/guard/resources",
         "routingId": True, "token": True,
-        "top": True, "webUtils": "function", "zoom": 1, "zoomKept": True,
+        "top": True, "webUtils": "function", "zoom": 1, "zoomRead": True, "zooms": True,
         "heard": ["loaded", "document-start", "document-end"],
         "styled": True, "unstyled": True, "uncarried": "refused"}],
     bytes_sent is not None and
@@ -549,7 +549,8 @@ when the app gave one"
 "1 1 1 1 1 1 1 1 0 "*)
   FAILURE="the preload's electron module is not shaped as Electron's: \
 webFrame (its frameToken, top, insertCSS and removeInsertedCSS, \
-getZoomFactor, and setZoomLevel and setZoomFactor keeping the app's zoom), \
+getZoomFactor, and setZoomLevel and setZoomFactor zooming the page: \
+ElectronPreload::SetZoomLevel, ElectronFrameHost SetZoomLevel), \
 webUtils, crashReporter or process.isMainFrame in the \
 bootstrap in electron_preload.cc, process.versions.electron or \
 process.resourcesPath without the hello's (ElectronHello, ElectronPage, \

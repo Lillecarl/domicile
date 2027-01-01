@@ -13,6 +13,7 @@
 #include "base/no_destructor.h"
 #include "base/notreached.h"
 #include "base/task/bind_post_task.h"
+#include "base/task/sequenced_task_runner.h"
 #include "components/domicile/browser/download_list.h"
 #include "mojo/public/cpp/bindings/callback_helpers.h"
 #include "url/gurl.h"
@@ -79,10 +80,12 @@ void DeskDownloads::Drop(Predicate drop) {
 
 void DeskDownloads::Add(download::DownloadItem* item,
                         const std::string& window,
-                        AskToKeep ask_to_keep) {
+                        AskToKeep ask_to_keep,
+                        base::OnceClosure settled) {
   entries_.push_back({.item = item,
                       .window = window,
-                      .ask_to_keep = std::move(ask_to_keep)});
+                      .ask_to_keep = std::move(ask_to_keep),
+                      .settled = std::move(settled)});
   observations_.AddObservation(item);
   // Logged for guard-webview-download.sh.
   LOG(INFO) << "domicile: the desk listed a download from browser window \""
@@ -136,6 +139,8 @@ void DeskDownloads::RemoveObserver(Observer* observer) {
 }
 
 void DeskDownloads::OnDownloadUpdated(download::DownloadItem* item) {
+  // First, because a canceled download's entry goes below.
+  SettleIfAnswered(item);
   switch (item->GetState()) {
     case download::DownloadItem::IN_PROGRESS:
       AskIfInsecure(item);
@@ -174,6 +179,21 @@ void DeskDownloads::AskIfInsecure(download::DownloadItem* item) {
                          item->GetGuid())),
       false);
   std::exchange(entry->ask_to_keep, {}).Run(*item, std::move(keep));
+}
+
+void DeskDownloads::SettleIfAnswered(download::DownloadItem* item) {
+  if (InProgress(*item) &&
+      (item->GetTargetFilePath().empty() || item->IsInsecure())) {
+    return;
+  }
+  auto entry = std::ranges::find_if(
+      entries_, [item](const Entry& entry) { return entry.item == item; });
+  if (!entry->settled.is_null()) {
+    // On a later task: this runs while the item tells its observers, and the
+    // closure may close the page that started it.
+    base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
+        FROM_HERE, std::move(entry->settled));
+  }
 }
 
 void DeskDownloads::Keep(const std::string& id, bool keep) {

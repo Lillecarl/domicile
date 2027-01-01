@@ -3,7 +3,9 @@
 
 #include "ui/ozone/platform/drm/domicile/drm_vt_switcher.h"
 
+#include <algorithm>
 #include <utility>
+#include <vector>
 
 #include "base/functional/bind.h"
 #include "base/functional/callback_helpers.h"
@@ -81,16 +83,18 @@ std::optional<dbus::ObjectPath> SeatOfSession(dbus::MessageReader* reader) {
                                  : std::optional<dbus::ObjectPath>(path);
 }
 
-std::optional<bool> ActiveInChange(dbus::Signal* signal) {
+ActiveChange ActiveInChange(dbus::Signal* signal) {
   dbus::MessageReader reader(signal);
   std::string interface;
   dbus::MessageReader changed(nullptr);
-  if (!reader.PopString(&interface) || !reader.PopArray(&changed)) {
+  std::vector<std::string> invalidated;
+  if (!reader.PopString(&interface) || !reader.PopArray(&changed) ||
+      !reader.PopArrayOfStrings(&invalidated)) {
     LOG(FATAL) << "logind sent a " << kPropertiesChanged
                << " with no properties in it";
   }
   if (interface != kSessionInterface) {
-    return std::nullopt;
+    return ActiveChange::kNone;
   }
   while (changed.HasMoreData()) {
     dbus::MessageReader entry(nullptr);
@@ -107,9 +111,10 @@ std::optional<bool> ActiveInChange(dbus::Signal* signal) {
       LOG(FATAL) << "logind sent " << kActive << " with something that is "
                                                  "not a boolean";
     }
-    return active;
+    return active ? ActiveChange::kAsk : ActiveChange::kLeft;
   }
-  return std::nullopt;
+  return std::ranges::contains(invalidated, kActive) ? ActiveChange::kAsk
+                                                     : ActiveChange::kNone;
 }
 
 VtStep StepVtSwitch(VtState state, VtEvent event, bool succeeded) {
@@ -426,16 +431,18 @@ void DrmVtSwitcher::OnSubscribed(const std::string& interface,
 }
 
 void DrmVtSwitcher::OnPropertiesChanged(dbus::Signal* signal) {
-  // The signal's own value, because `Active` may have changed again by the time
-  // this thread handles it: a switch away and back would read as no switch.
-  const std::optional<bool> active = ActiveInChange(signal);
-  if (active.has_value()) {
-    ActiveIs(*active);
-    return;
+  switch (ActiveInChange(signal)) {
+    case ActiveChange::kNone:
+      return;
+    case ActiveChange::kLeft:
+      // Without asking: the session may be back by the time logind answers,
+      // and a switch away and back would read as no switch.
+      ActiveIs(false);
+      return;
+    case ActiveChange::kAsk:
+      ReadActive();
+      return;
   }
-  // logind may name `Active` in the invalidated list instead. Irrelevant
-  // changes cost a round trip and change no state.
-  ReadActive();
 }
 
 void DrmVtSwitcher::ReadActive() {

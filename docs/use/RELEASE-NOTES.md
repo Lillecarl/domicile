@@ -229,6 +229,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - Quitting an app, or logging out, closes its windows first, so it saves your work or asks about it.
 - Editors that ask before they close, such as draw.io, get their answer, so closing one no longer loses your work.
 - Electron apps that request a page with `agent: false`, as some do to see whether their own server has started, no longer fail.
+- Ctrl+= and Ctrl+- zoom VS Code and VSCodium. They did nothing.
 - Apps that load their own files with a request, such as one to `app://`, get them, instead of an error.
 - More apps open, such as VSCodium, Signal, Joplin, Teams for Linux, Zulip, Wire, Session, WebCord, Headlamp, WebTorrent and r2modman.
 - Signal, Joplin, Ente, Legcord and other popular apps open on their first run, without a restart of the desktop.
@@ -347,6 +348,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - Every email, phone or Zoom link you click opens its app. After the first, the rest did nothing until you clicked something of the desktop's.
 - Extensions that block pop-ups or group tabs by where they came from hear which page opened a window.
 - A link to a file on a site that opens in another browser profile no longer blanks the page you were on. The page loads again once the download starts.
+- A download, or a link for another app, that opens in a new window asks where to save or whether to open it, and leaves no empty window behind. From a fast site it was lost.
 - A site whose best icon is missing or broken shows its next best one instead of none.
 - A web call shows the right zoom for a browser window you share zoomed.
 - After the desktop recovers from a crash, sites know their old notifications are gone.
@@ -488,6 +490,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - Meta+two-finger scroll zooms the screen smoothly, instead of springing back as you go.
 - Scrolling in apps such as Brave and Firefox follows your fingers with less delay.
 - An agent already using your desktop can't do anything on it while it's locked. It could still list your windows, change the theme and open pages. [Agents](AGENTS.md)
+- The screens of a locked desktop go dark while an agent is still in a page.
 - An agent you shared some windows with can ask for Full control. The desktop asks you again, and refusing keeps the windows you shared. It was told you had already let it in.
 - An agent's click outside its last screenshot is refused, instead of landing where its pointer already was.
 - `domicile agent` on a locked desktop says it's locked, instead of that the desktop isn't answering.

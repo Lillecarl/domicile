@@ -1,0 +1,175 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 31 Dec 2026 00:00:00 +0000
+Subject: [PATCH] domicile: a monitor change's pause is no stall
+
+Undocking lyra logged ten errors. While a monitor is lit or unplugged the
+kernel holds the display's frame, so viz sends no begin frame and no page
+draws, there for some 4 s. Patches 0241, 0245, 0248 and 0255 call a page
+stuck after 2 or 3 s. Every page drew again by itself.
+
+- Each waits 10 s. A page that is stuck stays stuck, so it is still
+  logged.
+- Going over the tile memory limit was logged with every frame, naming
+  nothing. It is logged once per 10 s, with the process, the memory in use
+  and the limits.
+
+Log only.
+
+Verified: not built. This repository cannot build Chromium; the engine
+job builds it on `crux`.
+---
+ cc/tiles/tile_manager.cc                           | 23 ++++++++++++++++++++--
+ cc/tiles/tile_manager.h                            |  2 ++
+ cc/trees/layer_tree_host.cc                        | 13 ++++++++++--
+ cc/trees/layer_tree_host_impl.cc                   |  5 +++--
+ .../frame_sinks/compositor_frame_sink_support.cc   |  3 ++-
+ .../renderer_host/render_widget_host_impl.cc       |  5 +++--
+ 6 files changed, 42 insertions(+), 9 deletions(-)
+
+diff --git a/cc/tiles/tile_manager.cc b/cc/tiles/tile_manager.cc
+index a7730ba..064350d 100644
+--- a/cc/tiles/tile_manager.cc
++++ b/cc/tiles/tile_manager.cc
+@@ -21,6 +21,7 @@
+ #include "base/metrics/histogram_macros.h"
+ #include "base/notreached.h"
+ #include "base/numerics/safe_conversions.h"
++#include "base/process/process_handle.h"
+ #include "base/strings/stringprintf.h"
+ #include "base/synchronization/waitable_event.h"
+ #include "base/task/sequenced_task_runner.h"
+@@ -59,6 +60,10 @@ perfetto::NamedTrack GetTracingTrack(const TileManager* tile_manager) {
+   return perfetto::NamedTrack::FromPointer("cc::TileManager", tile_manager);
+ }
+ 
++// DOMICILE: the least time between two lines from one TileManager saying its
++// tiles are over their memory limit.
++constexpr base::TimeDelta kDomicileOutOfMemoryLogEvery = base::Seconds(10);
++
+ // Flag to indicate whether we should try and detect that
+ // a tile is of solid color.
+ const bool kUseColorEstimator = true;
+@@ -915,8 +920,22 @@ TileManager::PrioritizedWorkToSchedule TileManager::AssignGpuMemoryToTiles() {
+     // done.
+     if (!memory_usage_is_within_limit) {
+       if (tile_is_needed_now) {
+-        LOG(ERROR) << "WARNING: tile memory limits exceeded, some content may "
+-                      "not draw";
++        // DOMICILE: once per kDomicileOutOfMemoryLogEvery. A page over its
++        // limit comes here with every frame, and one line says it all.
++        const base::TimeTicks now = base::TimeTicks::Now();
++        if (domicile_out_of_memory_logged_.is_null() ||
++            now - domicile_out_of_memory_logged_ >=
++                kDomicileOutOfMemoryLogEvery) {
++          domicile_out_of_memory_logged_ = now;
++          LOG(ERROR) << "domicile: tile memory limits exceeded in process "
++                     << base::GetCurrentProcId()
++                     << ", some content may not draw: "
++                     << memory_usage.memory_bytes() << " bytes in use, limit "
++                     << global_state_.hard_memory_limit_in_bytes
++                     << " bytes and " << global_state_.num_resources_limit
++                     << " tiles, next tile "
++                     << tile->desired_texture_size().ToString();
++        }
+ 
+         had_enough_memory_to_schedule_tiles_needed_now = false;
+       }
+diff --git a/cc/tiles/tile_manager.h b/cc/tiles/tile_manager.h
+index 112a5d4..20be3f7 100644
+--- a/cc/tiles/tile_manager.h
++++ b/cc/tiles/tile_manager.h
+@@ -402,6 +402,8 @@ class CC_EXPORT TileManager : CheckerImageTrackerClient,
+ 
+   bool did_check_for_completed_tasks_since_last_schedule_tasks_;
+   bool did_oom_on_last_assign_;
++  // DOMICILE: when this last logged that it ran out of tile memory.
++  base::TimeTicks domicile_out_of_memory_logged_;
+ 
+   ImageController image_controller_;
+   DecodedImageTracker decoded_image_tracker_;
+diff --git a/cc/trees/layer_tree_host.cc b/cc/trees/layer_tree_host.cc
+index a625c1b..a2b5083 100644
+--- a/cc/trees/layer_tree_host.cc
++++ b/cc/trees/layer_tree_host.cc
+@@ -992,6 +992,15 @@ void LayerTreeHost::ApplyPageScaleDeltaFromImplSide(float page_scale_delta) {
+   SetPageScaleFromImplSide(page_scale);
+ }
+ 
++namespace {
++
++// DOMICILE: how long a page may show nothing at a new surface before it is an
++// error. Lighting or unplugging a monitor holds every frame for some 4 s, and
++// the pages draw again by themselves; a stuck one never does.
++constexpr base::TimeDelta kDomicileTargetWait = base::Seconds(10);
++
++}  // namespace
++
+ void LayerTreeHost::SetVisible(bool visible) {
+   DCHECK(IsMainThread());
+   if (visible_ == visible)
+@@ -1006,7 +1015,7 @@ void LayerTreeHost::SetVisible(bool visible) {
+           base::WrapRefCounted(task_runner_provider_->MainThreadTaskRunner()));
+     }
+     domicile_target_timer_.Start(
+-        FROM_HERE, base::Seconds(2),
++        FROM_HERE, kDomicileTargetWait,
+         base::BindOnce(&LayerTreeHost::DomicileReportTargetWait,
+                        base::Unretained(this)));
+   }
+@@ -1031,7 +1040,7 @@ void LayerTreeHost::DomicileWatchTarget(const viz::LocalSurfaceId& target) {
+         base::WrapRefCounted(task_runner_provider_->MainThreadTaskRunner()));
+   }
+   domicile_target_timer_.Start(
+-      FROM_HERE, base::Seconds(2),
++      FROM_HERE, kDomicileTargetWait,
+       base::BindOnce(&LayerTreeHost::DomicileReportTargetWait,
+                      base::Unretained(this)));
+ }
+diff --git a/cc/trees/layer_tree_host_impl.cc b/cc/trees/layer_tree_host_impl.cc
+index 31e1e59..aae431e 100644
+--- a/cc/trees/layer_tree_host_impl.cc
++++ b/cc/trees/layer_tree_host_impl.cc
+@@ -2103,9 +2103,10 @@ void LayerTreeHostImpl::DomicileWatchTarget() {
+     domicile_target_timer_.SetTaskRunner(
+         base::WrapRefCounted(GetTaskRunner()));
+   }
+-  // Safe: the timer is a member, so it never runs after this is gone.
++  // Safe: the timer is a member, so it never runs after this is gone. As long
++  // as LayerTreeHost's kDomicileTargetWait, for the same reason.
+   domicile_target_timer_.Start(
+-      FROM_HERE, base::Seconds(2),
++      FROM_HERE, base::Seconds(10),
+       base::BindOnce(&LayerTreeHostImpl::DomicileReportTargetWait,
+                      base::Unretained(this)));
+ }
+diff --git a/components/viz/service/frame_sinks/compositor_frame_sink_support.cc b/components/viz/service/frame_sinks/compositor_frame_sink_support.cc
+index e1dabb6..b09e730 100644
+--- a/components/viz/service/frame_sinks/compositor_frame_sink_support.cc
++++ b/components/viz/service/frame_sinks/compositor_frame_sink_support.cc
+@@ -87,7 +87,8 @@ BASE_FEATURE(kCleanupOrphanedReservedResourceIds,
+ // straight after its own decision.
+ const char* g_domicile_last_send_decision = "none";
+ 
+-constexpr base::TimeDelta kDomicileStarvedAfter = base::Seconds(3);
++// Domicile: how long after a report the next check is.
++constexpr base::TimeDelta kDomicileStarvedAfter = base::Seconds(10);
+ 
+ bool RecordShouldSendBeginFrame(const char* reason, bool should_send) {
+   TRACE_EVENT2("viz", "SendBeginFrameDecision", "reason", reason, "should_send",
+diff --git a/content/browser/renderer_host/render_widget_host_impl.cc b/content/browser/renderer_host/render_widget_host_impl.cc
+index 9af0195..7e14ee6 100644
+--- a/content/browser/renderer_host/render_widget_host_impl.cc
++++ b/content/browser/renderer_host/render_widget_host_impl.cc
+@@ -543,8 +543,9 @@ gfx::ImageSkia ClampDragImage(const SkBitmap& bitmap,
+ }
+ 
+ // Domicile: how long a resize may go unacked before the widget says so.
+-// A page acks with its next frame, so a wait this long is stuck.
+-constexpr base::TimeDelta kDomicileAckWait = base::Seconds(2);
++// A page acks with its next frame, and lighting or unplugging a monitor holds
++// frames for some 4 s, so a wait this long is stuck.
++constexpr base::TimeDelta kDomicileAckWait = base::Seconds(10);
+ 
+ }  // namespace
+ 

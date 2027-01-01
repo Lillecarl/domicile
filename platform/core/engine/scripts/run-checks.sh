@@ -77,6 +77,7 @@ TOGETHER=(
   guard-webview-hidden-theme
   guard-webview-survives-load-shell
   guard-webview-new-window
+  guard-webview-empty-window
   guard-webview-file-access
   guard-webview-upload
   guard-webview-download

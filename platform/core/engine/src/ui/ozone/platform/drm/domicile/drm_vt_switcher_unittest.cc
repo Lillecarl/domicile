@@ -6,6 +6,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include "dbus/message.h"
 #include "dbus/object_path.h"
@@ -69,10 +70,12 @@ std::unique_ptr<dbus::Response> SeatAnswer(const std::string& id,
 }
 
 // Builds logind's `PropertiesChanged` for `interface`, whose `property` became
-// `value`.
-std::unique_ptr<dbus::Signal> SessionChanged(const std::string& interface,
-                                             const std::string& property,
-                                             bool value) {
+// `value`, and whose `invalidated` properties changed without saying to what.
+std::unique_ptr<dbus::Signal> SessionChanged(
+    const std::string& interface,
+    const std::string& property,
+    bool value,
+    const std::vector<std::string>& invalidated = {}) {
   auto signal = std::make_unique<dbus::Signal>(
       "org.freedesktop.DBus.Properties", "PropertiesChanged");
   dbus::MessageWriter writer(signal.get());
@@ -85,7 +88,7 @@ std::unique_ptr<dbus::Signal> SessionChanged(const std::string& interface,
   entry.AppendVariantOfBool(value);
   changed.CloseContainer(&entry);
   writer.CloseContainer(&changed);
-  writer.AppendArrayOfStrings({});
+  writer.AppendArrayOfStrings(invalidated);
   return signal;
 }
 
@@ -339,7 +342,8 @@ TEST(DrmVtSwitcherTest, ANewGpuProcessInFrontWithoutTheDisplayTakesIt) {
   EXPECT_EQ(step.state, VtState::kForeground);
 }
 
-// A `PropertiesChanged` without `Active` rereads it, so repeats must be no-ops.
+// Asking about `Active` can hear the same answer again, so repeats must be
+// no-ops.
 TEST(DrmVtSwitcherTest, BeingToldTheSameThingTwiceAsksForNothing) {
   const VtStep again = StepVtSwitch(VtState::kRelinquishing,
                                     VtEvent::kSessionDeactivated, false);
@@ -412,23 +416,37 @@ TEST(DrmVtSwitcherTest, NoPathLeavesTheDisplayHeldInTheBackground) {
 
 // A switch away and back that this process handles late is still two changes,
 // so the signal's own value counts, not what `Active` is by then.
-TEST(DrmVtSwitcherTest, TheChangeCarriesActive) {
-  for (const bool active : {false, true}) {
-    const std::unique_ptr<dbus::Signal> changed =
-        SessionChanged("org.freedesktop.login1.Session", "Active", active);
-    EXPECT_EQ(ActiveInChange(changed.get()), active);
-  }
+TEST(DrmVtSwitcherTest, ASessionThatLeftIsBelievedAtOnce) {
+  EXPECT_EQ(ActiveInChange(SessionChanged("org.freedesktop.login1.Session",
+                                          "Active", false)
+                               .get()),
+            ActiveChange::kLeft);
 }
 
-// These are read from logind instead.
-TEST(DrmVtSwitcherTest, AChangeOfAnythingElseCarriesNoActive) {
-  const std::unique_ptr<dbus::Signal> idle =
-      SessionChanged("org.freedesktop.login1.Session", "IdleHint", true);
-  EXPECT_EQ(ActiveInChange(idle.get()), std::nullopt);
+// logind says the session is back before it hands the cards back, and a modeset
+// without DRM master is refused for good.
+TEST(DrmVtSwitcherTest, ASessionThatCameBackIsAskedAbout) {
+  EXPECT_EQ(ActiveInChange(SessionChanged("org.freedesktop.login1.Session",
+                                          "Active", true)
+                               .get()),
+            ActiveChange::kAsk);
+  EXPECT_EQ(ActiveInChange(SessionChanged("org.freedesktop.login1.Session",
+                                          "IdleHint", true, {"Active"})
+                               .get()),
+            ActiveChange::kAsk);
+}
 
-  const std::unique_ptr<dbus::Signal> elsewhere =
-      SessionChanged("org.freedesktop.login1.Seat", "Active", true);
-  EXPECT_EQ(ActiveInChange(elsewhere.get()), std::nullopt);
+// Asking on any change could hear that the session is active while the cards
+// are still away.
+TEST(DrmVtSwitcherTest, AChangeOfAnythingElseSaysNothingOfTheSession) {
+  EXPECT_EQ(ActiveInChange(SessionChanged("org.freedesktop.login1.Session",
+                                          "IdleHint", true)
+                               .get()),
+            ActiveChange::kNone);
+  EXPECT_EQ(ActiveInChange(SessionChanged("org.freedesktop.login1.Seat",
+                                          "Active", true)
+                               .get()),
+            ActiveChange::kNone);
 }
 
 // The seat comes from the session, not `seat/self` (which logind rejects on a

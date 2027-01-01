@@ -13,7 +13,7 @@ base::TimeTicks StarvedAt(base::TimeTicks wanted_since,
   return source_since.is_null()
              ? wanted_since + base::Seconds(30)
              : std::max({wanted_since, source_since, last_sent}) +
-                   base::Seconds(3);
+                   base::Seconds(10);
 }
 
 }  // namespace viz::domicile

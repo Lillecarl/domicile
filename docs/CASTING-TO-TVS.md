@@ -124,6 +124,9 @@ bar item ──casting(host).start(target, Extend | Pick)──▶ backend (engi
   waits up to 10 seconds for them. It never falls back to the portal: no
   claim waits there, so the shell would refuse the request and the cast
   would end.
+- That capture draws the desk's own pointer (`domicile::CastPointer`, patch
+  `0582`). Chromium's draws the one its captured window hears, and only the
+  desk's host window hears the mouse.
 - Mirroring asks the portal twice per cast: the second request comes about
   half a second after the first is answered, and a refusal ends the cast. An
   extending cast through a backend with no `appId` answers one more request

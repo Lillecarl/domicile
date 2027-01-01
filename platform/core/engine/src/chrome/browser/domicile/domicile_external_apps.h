@@ -20,6 +20,8 @@ namespace domicile {
 // - Open launches the scheme's default application, as Chrome's dialog does.
 // - Remember is Chrome's "Always allow", stored in the profile the same way.
 // - A page outside any guest opens nothing.
+// - A window opened only for the link closes once it is answered, as Chrome's
+//   tab does. Patch 0444 says when a remembered link opened.
 //
 // Called once from StartDesk, before any guest exists.
 void UseTheShellForExternalApps();

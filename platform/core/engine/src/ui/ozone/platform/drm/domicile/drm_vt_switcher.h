@@ -46,9 +46,19 @@ std::optional<uint32_t> VtForChord(const KeyEvent& event);
 // it is rejected here rather than failing later in `SwitchTo`.
 std::optional<dbus::ObjectPath> SeatOfSession(dbus::MessageReader* reader);
 
-// Returns the session's `Active` from a `PropertiesChanged` signal, or nothing
-// when the signal does not carry its value.
-std::optional<bool> ActiveInChange(dbus::Signal* signal);
+// What a `PropertiesChanged` signal says of the session's `Active`.
+enum class ActiveChange {
+  // Nothing: another property changed.
+  kNone,
+  // The session left the front.
+  kLeft,
+  // The session may have come to the front. logind sends `Active` before it
+  // sets DRM master on the cards, so ask it for `Active`: it answers once the
+  // cards are back.
+  kAsk,
+};
+
+ActiveChange ActiveInChange(dbus::Signal* signal);
 
 // An input to the switch state machine.
 enum class VtEvent {
@@ -193,8 +203,7 @@ class DrmVtSwitcher : public PlatformEventObserver, public GpuThreadObserver {
   void OnSeatFound(dbus::Response* response);
   // Asks logind to switch to `console`.
   void SwitchTo(uint32_t console);
-  // Takes `Active` from the signal, or reads it when the signal does not carry
-  // it.
+  // Follows the session's `Active`; see `ActiveChange`.
   void OnPropertiesChanged(dbus::Signal* signal);
   void OnSubscribed(const std::string& interface,
                     const std::string& signal,

@@ -42,7 +42,7 @@ esac
 SUITES=(
   DrmScreenTest:49
   DrmModesetTest:41
-  DrmVtSwitcherTest:26
+  DrmVtSwitcherTest:27
   DrmSleepTest:2
   DrmFullscreenTest:4
   DrmInputDevicesTest:27

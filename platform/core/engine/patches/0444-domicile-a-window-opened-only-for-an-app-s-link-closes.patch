@@ -1,0 +1,76 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 27 Dec 2026 00:00:00 +0000
+Subject: [PATCH] domicile: a window opened only for an app's link closes
+
+A link such as zoommtg: opened in a new tab leaves an empty tab once its
+application starts, and Chrome closes it. It looks for the tab in its own
+browser windows, which hold no <webview> guest, so on the desk the empty
+window stayed.
+
+`ExternalProtocolHandler::SetLaunched` runs a function after each launch,
+whether the link was asked about or remembered. //chrome/browser/domicile
+closes the window there (domicile_external_apps.h).
+
+Verified: not built; the engine job builds it on `crux`, where
+guard-webview-empty-window.sh fails without it.
+---
+ .../browser/external_protocol/external_protocol_handler.cc  | 13 +++++++++++++
+ .../browser/external_protocol/external_protocol_handler.h   |  6 ++++++
+ 2 files changed, 19 insertions(+)
+
+diff --git a/chrome/browser/external_protocol/external_protocol_handler.cc b/chrome/browser/external_protocol/external_protocol_handler.cc
+index d1ec008..74a666c 100644
+--- a/chrome/browser/external_protocol/external_protocol_handler.cc
++++ b/chrome/browser/external_protocol/external_protocol_handler.cc
+@@ -75,6 +75,9 @@ ExternalProtocolHandler::Delegate* g_external_protocol_handler_delegate =
+ // DOMICILE: see ExternalProtocolHandler::SetDialogOverride.
+ ExternalProtocolHandler::DialogOverride g_dialog_override = nullptr;
+ 
++// DOMICILE: see ExternalProtocolHandler::SetLaunched.
++ExternalProtocolHandler::Launched g_launched = nullptr;
++
+ // Prefix for schemes that apps declare must not be launched by web content.
+ // See crbug.com/539667062.
+ constexpr std::string_view kLocalOnlySchemePrefix = "local+";
+@@ -241,6 +244,11 @@ void LaunchUrlWithoutSecurityCheckWithDelegate(
+                                   web_contents->GetWeakPtr()));
+   }
+ #endif
++
++  // DOMICILE: see ExternalProtocolHandler::SetLaunched.
++  if (g_launched) {
++    g_launched(web_contents);
++  }
+ }
+ 
+ #if !BUILDFLAG(IS_ANDROID)
+@@ -474,6 +482,11 @@ void ExternalProtocolHandler::SetDialogOverride(DialogOverride ask) {
+   g_dialog_override = ask;
+ }
+ 
++// static
++void ExternalProtocolHandler::SetLaunched(Launched launched) {
++  g_launched = launched;
++}
++
+ bool ExternalProtocolHandler::MayRememberAllowDecisionsForThisOrigin(
+     const url::Origin* initiating_origin) {
+   return initiating_origin &&
+diff --git a/chrome/browser/external_protocol/external_protocol_handler.h b/chrome/browser/external_protocol/external_protocol_handler.h
+index 92e588b..75f6c8f 100644
+--- a/chrome/browser/external_protocol/external_protocol_handler.h
++++ b/chrome/browser/external_protocol/external_protocol_handler.h
+@@ -111,6 +111,12 @@ class ExternalProtocolHandler {
+                content::WeakDocumentPtr initiator_document);
+   static void SetDialogOverride(DialogOverride ask);
+ 
++  // DOMICILE: runs after a link's application is launched, asked about or not.
++  // Chrome closes a tab opened only for the link, but finds no tab for a
++  // <webview> guest. Set once, with SetDialogOverride.
++  using Launched = void (*)(content::WebContents* web_contents);
++  static void SetLaunched(Launched launched);
++
+   // True if |initiating_origin| is not nullptr and is considered
+   // potentially trustworthy.
+   static bool MayRememberAllowDecisionsForThisOrigin(

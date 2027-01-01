@@ -1,0 +1,217 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 31 Dec 2026 00:00:00 +0000
+Subject: [PATCH] domicile: a cast of a monitor draws the desk's pointer
+
+Extend to a Google Cast TV showed no pointer on the TV. The browser
+captures the TV's window itself, and MouseCursorOverlayController draws the
+pointer from the mouse events the captured window hears. On the desk every
+event goes to the host monitor's window, so the TV's hears none.
+
+- For a window that shows the desk page, the controller now draws the
+  pointer the compositor's own casts draw: DeskPointer's place and
+  DeskCursorImageSource's image (domicile::CastPointer).
+- It stays while the pointer is still. Chromium's goes after two seconds.
+- Moves still count as the user being active, which lowers a TV's delay.
+
+Verified: type-checked with Chromium's clang; CastPointerTest and
+CastPointerChangesTest (domicile_unittests) pass. Not tried on a TV.
+---
+ content/browser/BUILD.gn                      |  2 +
+ .../mouse_cursor_overlay_controller.cc        | 50 +++++++++++++++++++
+ .../capture/mouse_cursor_overlay_controller.h | 20 ++++++++
+ .../mouse_cursor_overlay_controller_aura.cc   | 17 +++++++
+ 4 files changed, 89 insertions(+)
+
+diff --git a/content/browser/BUILD.gn b/content/browser/BUILD.gn
+index aae2b47..2f8e54d 100644
+--- a/content/browser/BUILD.gn
++++ b/content/browser/BUILD.gn
+@@ -979,6 +979,8 @@ source_set("browser") {
+     "dom_storage/session_storage_namespace_handle_impl.h",
+     "domicile/domicile_agent_input.cc",
+     "domicile/domicile_agent_input.h",
++    "domicile/domicile_cast_pointer.cc",
++    "domicile/domicile_cast_pointer.h",
+     "domicile/domicile_clipboard.cc",
+     "domicile/domicile_clipboard.h",
+     "domicile/domicile_code_cache.cc",
+diff --git a/content/browser/media/capture/mouse_cursor_overlay_controller.cc b/content/browser/media/capture/mouse_cursor_overlay_controller.cc
+index 44ffc20..f48b74d 100644
+--- a/content/browser/media/capture/mouse_cursor_overlay_controller.cc
++++ b/content/browser/media/capture/mouse_cursor_overlay_controller.cc
+@@ -14,6 +14,7 @@
+ #include "base/task/sequenced_task_runner.h"
+ #include "base/time/default_tick_clock.h"
+ #include "base/time/time.h"
++#include "components/domicile/browser/cast_pointer.h"
+ #include "third_party/blink/public/common/features_generated.h"
+ 
+ namespace content {
+@@ -34,6 +35,12 @@ void MouseCursorOverlayController::Start(
+   overlay_task_runner_ = std::move(task_runner);
+   should_send_mouse_events_ =
+       base::FeatureList::IsEnabled(blink::features::kCapturedMouseEvents);
++
++  // DOMICILE: the pointer may already be on the monitor, and still.
++  domicile_sent_image_ = ui::DeskCursorImage();
++  if (domicile_pointer_) {
++    DrawDomicilePointer();
++  }
+ }
+ 
+ void MouseCursorOverlayController::Stop() {
+@@ -163,6 +170,14 @@ void MouseCursorOverlayController::UpdateOverlay(const gfx::PointF& location) {
+   }
+   CHECK(overlay_);
+ 
++  // DOMICILE: a monitor's pointer stays while it is still. Chromium's goes
++  // after two seconds, which suits a shared window but not a TV that extends
++  // the desk.
++  if (domicile_pointer_) {
++    DrawDomicilePointer();
++    return;
++  }
++
+   // Breaking out of the following do-block indicates one or more prerequisites
+   // are not met and the cursor should be(come) hidden.
+   do {
+@@ -221,6 +236,41 @@ void MouseCursorOverlayController::UpdateOverlay(const gfx::PointF& location) {
+   }
+ }
+ 
++void MouseCursorOverlayController::OnDomicilePointerChanged() {
++  DCHECK_CALLED_ON_VALID_SEQUENCE(ui_sequence_checker_);
++
++  // Tells the capture that the user is active, as mouse events do: mirroring
++  // lowers a TV's delay for it.
++  if (const std::optional<gfx::PointF> at = domicile_pointer_->At()) {
++    OnMouseMoved(*at);
++  }
++  DrawDomicilePointer();
++}
++
++void MouseCursorOverlayController::DrawDomicilePointer() {
++  DCHECK_CALLED_ON_VALID_SEQUENCE(ui_sequence_checker_);
++
++  if (!overlay_task_runner_) {
++    return;
++  }
++  const gfx::RectF bounds = domicile_pointer_->Bounds();
++  ui::DeskCursorImage image = domicile_pointer_->Image();
++  // base::Unretained(overlay_.get()) is safe because DeleteSoon() is used to
++  // queue a task to free overlay_ and no more tasks can be queued after that.
++  if (!image.hidden() && image != domicile_sent_image_) {
++    overlay_task_runner_->PostTask(
++        FROM_HERE, base::BindOnce(&Overlay::SetImageAndBounds,
++                                  base::Unretained(overlay_.get()),
++                                  domicile::CastPointerBitmap(image), bounds));
++    domicile_sent_image_ = std::move(image);
++  } else if (bounds != bounds_) {
++    overlay_task_runner_->PostTask(
++        FROM_HERE, base::BindOnce(&Overlay::SetBounds,
++                                  base::Unretained(overlay_.get()), bounds));
++  }
++  bounds_ = bounds;
++}
++
+ void MouseCursorOverlayController::SetTickClockForTesting(
+     const base::TickClock* tick_clock) {
+   DCHECK_CALLED_ON_VALID_SEQUENCE(ui_sequence_checker_);
+diff --git a/content/browser/media/capture/mouse_cursor_overlay_controller.h b/content/browser/media/capture/mouse_cursor_overlay_controller.h
+index 6c8b63a..562ee51 100644
+--- a/content/browser/media/capture/mouse_cursor_overlay_controller.h
++++ b/content/browser/media/capture/mouse_cursor_overlay_controller.h
+@@ -17,6 +17,7 @@
+ #include "services/viz/privileged/mojom/compositing/frame_sink_video_capture.mojom.h"
+ #include "third_party/skia/include/core/SkBitmap.h"
+ #include "ui/base/cursor/cursor.h"
++#include "ui/base/cursor/domicile/desk_cursor_image.h"
+ #include "ui/gfx/geometry/point_f.h"
+ #include "ui/gfx/geometry/rect_f.h"
+ #include "ui/gfx/geometry/size.h"
+@@ -26,6 +27,10 @@ namespace base {
+ class TickClock;
+ }  // namespace base
+ 
++namespace domicile {
++class CastPointer;
++}  // namespace domicile
++
+ namespace content {
+ 
+ class WebContents;
+@@ -131,6 +136,13 @@ class CONTENT_EXPORT MouseCursorOverlayController {
+   // current mouse cursor location.
+   void UpdateOverlay(const gfx::PointF& location);
+ 
++  // DOMICILE: the desk's pointer moved or looks different.
++  void OnDomicilePointerChanged();
++
++  // DOMICILE: draws `domicile_pointer_` into the overlay, or hides the overlay
++  // while the pointer is off the captured monitor.
++  void DrawDomicilePointer();
++
+   // Returns the current mouse cursor. The default "arrow pointer" cursor will
+   // be returned in lieu of a null cursor.
+   gfx::NativeCursor GetCurrentCursorOrDefault() const;
+@@ -160,6 +172,14 @@ class CONTENT_EXPORT MouseCursorOverlayController {
+   // Platform-specific mouse event observer. Updated by SetTargetView().
+   std::unique_ptr<Observer> observer_;
+ 
++  // DOMICILE: the pointer to draw while the target is a monitor's window on the
++  // desk, which hears no mouse events of its own. Null for any other target,
++  // whose pointer `observer_` hears. Set by SetTargetView().
++  std::unique_ptr<domicile::CastPointer> domicile_pointer_;
++
++  // DOMICILE: the image `overlay_` was last sent, hidden if none.
++  ui::DeskCursorImage domicile_sent_image_;
++
+   // Updated in the mouse event handlers and used to decide whether the user is
+   // interacting with the view and whether to update the overlay.
+   gfx::PointF mouse_move_start_location_;
+diff --git a/content/browser/media/capture/mouse_cursor_overlay_controller_aura.cc b/content/browser/media/capture/mouse_cursor_overlay_controller_aura.cc
+index 7870b21..8ba89db 100644
+--- a/content/browser/media/capture/mouse_cursor_overlay_controller_aura.cc
++++ b/content/browser/media/capture/mouse_cursor_overlay_controller_aura.cc
+@@ -4,7 +4,10 @@
+ 
+ #include <optional>
+ 
++#include "base/functional/bind.h"
+ #include "base/memory/raw_ptr.h"
++#include "components/domicile/browser/cast_pointer.h"
++#include "content/browser/domicile/domicile_cast_pointer.h"
+ #include "content/browser/media/capture/mouse_cursor_overlay_controller.h"
+ #include "content/public/browser/web_contents.h"
+ #include "third_party/skia/include/core/SkBitmap.h"
+@@ -188,12 +191,26 @@ void MouseCursorOverlayController::SetTargetView(
+     content::WebContents* target_web_contents) {
+   DCHECK_CALLED_ON_VALID_SEQUENCE(ui_sequence_checker_);
+ 
++  // DOMICILE: first, since the observer hides the overlay as it goes.
++  domicile_pointer_.reset();
++  domicile_sent_image_ = ui::DeskCursorImage();
+   observer_.reset();
+   if (window) {
+     observer_ = std::make_unique<Observer>(
+         this, window,
+         target_web_contents ? target_web_contents->GetWeakPtr()
+                             : base::WeakPtr<WebContents>());
++    // DOMICILE: only the desk's host window hears the mouse, so a cast of any
++    // other monitor would show no pointer. See
++    // components/domicile/browser/cast_pointer.h. base::Unretained(this) is
++    // safe because this owns `domicile_pointer_`.
++    domicile_pointer_ = DomicileCastPointerOn(
++        window, base::BindRepeating(
++                    &MouseCursorOverlayController::OnDomicilePointerChanged,
++                    base::Unretained(this)));
++    if (domicile_pointer_) {
++      DrawDomicilePointer();
++    }
+   }
+ }
+ 
+-- 
+2.43.0
+

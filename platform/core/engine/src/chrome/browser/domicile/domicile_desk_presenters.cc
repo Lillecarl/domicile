@@ -101,6 +101,8 @@ void DeskPresenters::Present(content::WebContents* page,
     presenter.page = wanted.page;
     aura::WindowTreeHost* host = presenter.widget->GetNativeWindow()->GetHost();
     host->SetBoundsInPixels(wanted.pixels);
+    // For a cast of this display, which draws the pointer by it.
+    content::SetDomicileDeskPageBounds(host->window(), wanted.page);
     if (wanted.refresh_hz > 0) {
       // A display no CRTC drives, such as a cast's virtual monitor, sends no
       // presentation feedback, so viz paces its window at its 60 Hz default,

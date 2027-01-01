@@ -1,0 +1,122 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Connor Prussin <connor@prussin.net>
+Date: Thu, 31 Dec 2026 16:00:00 -0800
+Subject: [PATCH] domicile: the print dialog names the page
+
+The print portal's dialog was given the title "Print" for every page. The
+printing context now asks its delegate for the title of the page printed, and
+the dialog is given that. A page with no title still says "Print", and so does
+one whose title D-Bus refuses, which would otherwise crash the browser.
+---
+ chrome/browser/printing/printer_query.cc                | 6 ++++++
+ components/printing/common/print_dialog_linux_portal.cc | 8 +++++++-
+ printing/printing_context.cc                            | 4 ++++
+ printing/printing_context.h                             | 4 ++++
+ printing/printing_context_linux.cc                      | 4 ++++
+ printing/printing_context_linux.h                       | 3 +++
+ 6 files changed, 28 insertions(+), 1 deletion(-)
+
+diff --git a/chrome/browser/printing/printer_query.cc b/chrome/browser/printing/printer_query.cc
+index 363d212..2c157f0 100644
+--- a/chrome/browser/printing/printer_query.cc
++++ b/chrome/browser/printing/printer_query.cc
+@@ -63,6 +63,7 @@ class PrintingContextDelegate : public PrintingContext::Delegate {
+ 
+   gfx::NativeView GetParentView() override;
+   std::string GetAppLocale() override;
++  std::u16string GetDocumentTitle() override;
+ 
+   // Not exposed to PrintingContext::Delegate because of dependency issues.
+   content::WebContents* GetWebContents();
+@@ -92,6 +93,11 @@ std::string PrintingContextDelegate::GetAppLocale() {
+   return g_browser_process->GetApplicationLocale();
+ }
+ 
++std::u16string PrintingContextDelegate::GetDocumentTitle() {
++  content::WebContents* wc = GetWebContents();
++  return wc ? wc->GetTitle() : std::u16string();
++}
++
+ CreatePrinterQueryCallback* g_create_printer_query_for_testing = nullptr;
+ 
+ }  // namespace
+diff --git a/components/printing/common/print_dialog_linux_portal.cc b/components/printing/common/print_dialog_linux_portal.cc
+index 16b0186..f7bfd33 100644
+--- a/components/printing/common/print_dialog_linux_portal.cc
++++ b/components/printing/common/print_dialog_linux_portal.cc
+@@ -787,7 +787,13 @@ void PrintDialogLinuxPortal::OnWindowHandleExported(bool has_selection,
+     page_setup_dict = ConvertPageSetupToDictionary(*settings_);
+   }
+ 
+-  std::string title = l10n_util::GetStringUTF8(IDS_PRINT_DIALOG_TITLE);
++  // Domicile's engine fork: the page's own title, so the dialog says what it
++  // prints. dbus::MessageWriter crashes on a string with a noncharacter, which
++  // any page can put in its title.
++  std::string title = base::UTF16ToUTF8(context_->GetDocumentTitle());
++  if (title.empty() || !base::IsStringUTF8(title)) {
++    title = l10n_util::GetStringUTF8(IDS_PRINT_DIALOG_TITLE);
++  }
+ 
+   // PreparePrint(parent_window, title, settings, page_setup, options)
+   request_ = std::make_unique<dbus_xdg::Request>(
+diff --git a/printing/printing_context.cc b/printing/printing_context.cc
+index 4b004cf..ec8ed00 100644
+--- a/printing/printing_context.cc
++++ b/printing/printing_context.cc
+@@ -31,6 +31,10 @@ PrintingContextFactoryForTest* g_printing_context_factory_for_test = nullptr;
+ 
+ }  // namespace
+ 
++std::u16string PrintingContext::Delegate::GetDocumentTitle() {
++  return std::u16string();
++}
++
+ PrintingContext::PrintingContext(Delegate* delegate,
+                                  OutOfProcessBehavior out_of_process_behavior)
+     : settings_(std::make_unique<PrintSettings>()),
+diff --git a/printing/printing_context.h b/printing/printing_context.h
+index 9371b96..2cc0d88 100644
+--- a/printing/printing_context.h
++++ b/printing/printing_context.h
+@@ -45,6 +45,10 @@ class COMPONENT_EXPORT(PRINTING) PrintingContext {
+ 
+     // Returns application locale.
+     virtual std::string GetAppLocale() = 0;
++
++    // Domicile's engine fork: the title of the page printed, for the system's
++    // dialog to name. Empty for none.
++    virtual std::u16string GetDocumentTitle();
+   };
+ 
+   struct PrinterSettings {
+diff --git a/printing/printing_context_linux.cc b/printing/printing_context_linux.cc
+index 5c555d8..a79f1ef 100644
+--- a/printing/printing_context_linux.cc
++++ b/printing/printing_context_linux.cc
+@@ -119,6 +119,10 @@ void PrintingContextLinux::InitWithSettings(
+   settings_ = std::move(settings);
+ }
+ 
++std::u16string PrintingContextLinux::GetDocumentTitle() const {
++  return delegate_->GetDocumentTitle();
++}
++
+ mojom::ResultCode PrintingContextLinux::NewDocument(
+     const std::u16string& document_name) {
+   DCHECK(!in_print_job_);
+diff --git a/printing/printing_context_linux.h b/printing/printing_context_linux.h
+index bca9e38..5e0a2e0 100644
+--- a/printing/printing_context_linux.h
++++ b/printing/printing_context_linux.h
+@@ -46,6 +46,9 @@ class COMPONENT_EXPORT(PRINTING) PrintingContextLinux : public PrintingContext {
+   // Initializes with predefined settings.
+   void InitWithSettings(std::unique_ptr<PrintSettings> settings);
+ 
++  // Domicile's engine fork: see Delegate::GetDocumentTitle.
++  std::u16string GetDocumentTitle() const;
++
+   // PrintingContext implementation.
+   void AskUserForSettings(int max_pages,
+                           bool has_selection,
+-- 
+2.43.0

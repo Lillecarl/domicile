@@ -525,6 +525,8 @@ class ShellWindows : public display::DisplayObserver {
     // it drawn for a display that is gone.
     FitCursorToDisplayOf(window->GetRootWindow());
     const gfx::Rect page = PageBoundsOn(*on_host, desk->geometry.box);
+    // For a cast of the host's own display, which draws the pointer by it.
+    content::SetDomicileDeskPageBounds(window->GetRootWindow(), page);
     if (content::GetDomicileDeskPageBounds(window) != page) {
       content::SetDomicileDeskPageBounds(window, page);
       views::Widget* widget = views::Widget::GetWidgetForNativeWindow(window);

@@ -79,7 +79,8 @@ let
         cp dictionaries/*.bdic "$stage/dictionaries/"
         cp -r ../../out/Release/siso_metrics.json $out/ 2>/dev/null || true
       )
-      tar -C $TMPDIR/stage --zstd -cf $out/engine.tar.zst engine
+      tar -C $TMPDIR/stage --sort=name --mtime=@1 --owner=0 --group=0 --numeric-owner \
+        --zstd -cf $out/engine.tar.zst engine
       runHook postInstall
     '';
     dontFixup = true;

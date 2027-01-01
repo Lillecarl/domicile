@@ -4,6 +4,14 @@ What's new for shells and apps built on Domicile, in each release. What's new
 in the manganese desktop is in
 [manganese's release notes](use/RELEASE-NOTES.md).
 
+## 1.5.0
+
+_Unreleased_
+
+### Also new
+
+- `domicile.displays.asleep()` says whether the screens sleep after `displays.sleep()`, at once and on each change, so a shell that locks some time after the screen goes dark knows when it lights up again. [Idle and lock](SHELL-IDLE-AND-LOCK.md)
+
 ## 1.4.0
 
 _January 2, 2027_

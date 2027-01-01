@@ -159,16 +159,42 @@ describe(FillLogin, () => {
     },
   );
 
-  it("asks on a page of its own while the last one's is left", () => {
+  it("asks on a page of its own while the one just filled is left", async () => {
     const { turnTo } = show(Asking.Quiet(ASKED, MANAGER));
-    const last = document.querySelector("webview") ?? undefined;
+    const { answers, asked, view } = await loaded();
+    await waitFor(() => {
+      expect(asked).toHaveLength(1);
+    });
+    await answers({ password: "pw" });
+    turnTo(undefined);
 
     turnTo(Asking.Panel(ASKED));
 
     const pages = [...document.querySelectorAll("webview")];
     expect(pages).toHaveLength(2);
-    expect(pages[0]).toBe(last);
+    expect(pages[0]).toBe(view);
     expect(screen.getByRole("dialog")).toContainElement(pages[1] ?? null);
+  });
+
+  // Bitwarden forgets which field has the keyboard, in every tab, as a page
+  // goes, and its menu then has no logins to show.
+  it.each([
+    [
+      "the unseen page as it turns to the panel",
+      [Asking.Quiet(ASKED, MANAGER)],
+    ],
+    ["a panel's page called off", [Asking.Panel(ASKED), undefined]],
+  ])("removes %s, which filled nothing", (_, before) => {
+    const { turnTo } = show(undefined);
+    for (const asking of before) {
+      turnTo(asking);
+    }
+
+    turnTo(Asking.Panel({ ...ASKED }));
+
+    const pages = [...document.querySelectorAll("webview")];
+    expect(pages).toHaveLength(1);
+    expect(screen.getByRole("dialog")).toContainElement(pages[0] ?? null);
   });
 
   describe("unseen", () => {

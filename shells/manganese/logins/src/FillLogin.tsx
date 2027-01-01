@@ -25,6 +25,10 @@ type Props = {
  * How long a page stays after its ask is over, in milliseconds. A manager says
  * nothing as it finishes: Bitwarden tells itself 250 ms after it fills, and
  * opens its menu on no page if the one it filled goes first.
+ *
+ * A page that filled nothing goes sooner, as the next one asks: as a page goes,
+ * Bitwarden forgets which field has the keyboard in every other one, and has no
+ * logins to offer there.
  */
 const SETTLE_MS = 1000;
 
@@ -33,13 +37,14 @@ const SETTLE_MS = 1000;
  * can fill one match alone, else in a panel.
  */
 export const FillLogin = ({ asking, ...props }: Props) => {
-  const { leave, pages } = usePages(asking);
+  const { fill, leave, pages } = usePages(asking);
   return pages.map(({ asked, id }) => (
     <AskPage
       asked={asked}
       id={id}
       key={id}
       live={asked === asking}
+      onFilled={fill}
       onSettled={leave}
       {...props}
     />
@@ -47,9 +52,12 @@ export const FillLogin = ({ asking, ...props }: Props) => {
 };
 
 /** A page a login is or was asked on. */
-type Page = { asked: Asking; id: number };
+type Page = { asked: Asking; filled: boolean; id: number };
 
-/** The page of each ask: the one on, and those before until told to `leave`. */
+/**
+ * The page of each ask: the one on, and those before until told to `leave`. Of
+ * those, only ones told to `fill` stay once another asks.
+ */
 const usePages = (asking: Asking | undefined) => {
   const [seen, setSeen] = useState<Asking | undefined>();
   const [next, setNext] = useState(0);
@@ -58,13 +66,21 @@ const usePages = (asking: Asking | undefined) => {
     setSeen(asking);
     if (asking !== undefined) {
       setNext(next + 1);
-      setPages([...pages, { asked: asking, id: next }]);
+      setPages([
+        ...pages.filter((page) => page.filled),
+        { asked: asking, filled: false, id: next },
+      ]);
     }
   }
+  const fill = useCallback((id: number) => {
+    setPages((all) =>
+      all.map((page) => (page.id === id ? { ...page, filled: true } : page)),
+    );
+  }, []);
   const leave = useCallback((id: number) => {
     setPages((all) => all.filter((page) => page.id !== id));
   }, []);
-  return { leave, pages };
+  return { fill, leave, pages };
 };
 
 type AskPageProps = Omit<Props, "asking"> & {
@@ -72,6 +88,8 @@ type AskPageProps = Omit<Props, "asking"> & {
   id: number;
   /** Whether it is still asked, rather than left for the manager to finish. */
   live: boolean;
+  /** A login was filled on it. */
+  onFilled: (id: number) => void;
   onSettled: (id: number) => void;
 };
 
@@ -81,6 +99,7 @@ const AskPage = ({
   id,
   live,
   onCancel,
+  onFilled,
   onLeftToUser,
   onLogin,
   onSettled,
@@ -100,6 +119,14 @@ const AskPage = ({
     }
   }, [id, live, onSettled]);
 
+  const filled = useCallback(
+    (login: WebViewLogin) => {
+      onFilled(id);
+      onLogin(login);
+    },
+    [id, onFilled, onLogin],
+  );
+
   switch (asked.stage) {
     case AskStage.Quiet:
       return (
@@ -110,7 +137,7 @@ const AskPage = ({
           manager={asked.manager}
           name={asked.app.name}
           onLeftToUser={onLeftToUser}
-          onLogin={onLogin}
+          onLogin={filled}
           profile={profile}
         />
       );
@@ -122,7 +149,7 @@ const AskPage = ({
           live={live}
           login={asked.login}
           onCancel={onCancel}
-          onLogin={onLogin}
+          onLogin={filled}
           profile={profile}
           screen={screen}
         />

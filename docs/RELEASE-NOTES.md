@@ -4,6 +4,14 @@ What's new for shells and apps built on Domicile, in each release. What's new
 in the manganese desktop is in
 [manganese's release notes](use/RELEASE-NOTES.md).
 
+## 1.5.0
+
+_Unreleased_
+
+### Also new
+
+- A shell can record the screen without the desktop's sound: answer its own recording's picker with `silent`. A microphone picked with it is still recorded. [Recording](PORTALS.md)
+
 ## 1.4.0
 
 _January 2, 2027_

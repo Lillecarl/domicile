@@ -4,6 +4,14 @@ What's new for shells and apps built on Domicile, in each release. What's new
 in the manganese desktop is in
 [manganese's release notes](use/RELEASE-NOTES.md).
 
+## 1.5.0
+
+_Unreleased_
+
+### Fixes
+
+- A desktop removes its `domicile-<pid>` directory from `$XDG_RUNTIME_DIR` when it ends, so restarts of a kiosk that never logs out no longer pile up there.
+
 ## 1.4.0
 
 _January 2, 2027_

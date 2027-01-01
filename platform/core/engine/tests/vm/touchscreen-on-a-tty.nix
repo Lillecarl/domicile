@@ -3,7 +3,8 @@
 # native window under the finger gets it as `wl_touch`. In Manganese,
 # which binds swipes in from the side edges: a finger along the edge
 # is replayed to the window, and one in from the left edge is the
-# shell's and goes back to the workspace before. See
+# shell's and goes back to the workspace before. A finger drags a tiled and a
+# floating window by the lower half of its bar, a tab and a border. See
 # docs/architecture/GESTURES.md#touchscreen.
 #
 # Runs the pinned engine, as `tty-on-a-card-with-no-3d.nix` does.

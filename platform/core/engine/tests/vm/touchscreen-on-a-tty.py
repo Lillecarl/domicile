@@ -1,4 +1,5 @@
 import datetime as dt
+import json
 
 WAIT = dt.timedelta(seconds=300)
 CLIENT = (
@@ -131,12 +132,92 @@ def a_finger_in_from_the_edge_is_the_shells():
     assert downs() == before, "the window had the shell's finger"
 
 
+def desk(command):
+    """What `domicile` prints for `command`, as alice on the desk."""
+    return machine.succeed(
+        "su alice -c 'env $(tr \"\\0\" \"\\n\" "
+        "</proc/$(pgrep -u alice -o -f bin/domicile-compositor)/environ "
+        "| grep -E \"^(DOMICILE_|XDG_|DBUS_|PATH=|WAYLAND_)\") "
+        f"domicile {command}'")
+
+
+def workspace():
+    """Workspace 3, as the shell lays it out."""
+    tree = json.loads(desk("send-shell get-tree"))
+    return next(at for at in tree["workspaces"] if at["name"] == "3")
+
+
+def side_by_side():
+    """Each tiled slot's first window and its share of the width, left to
+    right."""
+    root = workspace()["tiling"]["root"]
+    return [
+        (slot["children"][0]["id"], share)
+        for slot, share in zip(root["children"], root["fractions"])
+    ]
+
+
+def float_at():
+    """The floating window's top-left corner."""
+    [window] = workspace()["floats"]
+    return window["x"], window["y"]
+
+
+def two_browser_windows_side_by_side():
+    """Two browser windows on workspace 3, each half its width."""
+    desk("send-shell workspace 3")
+    for port in (1, 2):
+        desk(f"open https://localhost:{port}/")
+        retry(lambda _: desk("list-windows").count("localhost") == port, timeout=WAIT)
+    desk("send-shell split h")
+    retry(lambda _: [share for _, share in side_by_side()] == [0.5, 0.5],
+          timeout=dt.timedelta(seconds=30))
+
+
+def a_finger_drags(what, command, moved):
+    """Says `command` until `moved`: while the windows ease into place, a
+    finger misses what it is put on. Each is given time to move it, as a
+    second drag can undo one the desktop is still at."""
+    def dragged(_):
+        touch(command)
+        for _ in range(5):
+            if moved():
+                return True
+            machine.sleep(1)
+        return False
+
+    try:
+        retry(dragged, timeout=dt.timedelta(seconds=60))
+    except Exception:
+        raise AssertionError(f"a finger did not drag {what}: {workspace()}")
+
+
+def a_finger_drags_windows():
+    # The bars are 30 pixels high, over the address bars, and these fingers
+    # land 23 down, as near to one of those as to the bar's middle.
+    two_browser_windows_side_by_side()
+    a_finger_drags("the border between two windows", "drag 640 400 -200 0",
+                   lambda: side_by_side()[0][1] < 0.49)
+    left, right = (window for window, _ in side_by_side())
+    a_finger_drags("a tiled window by its bar", "drag 340 66 500 500",
+                   lambda: [window for window, _ in side_by_side()] == [right, left])
+    desk("send-shell floating toggle")
+    retry(lambda _: len(workspace()["floats"]) == 1, timeout=dt.timedelta(seconds=30))
+    at = float_at()
+    a_finger_drags("a floating window by its bar", "drag 600 71 40 30",
+                   lambda: float_at() != at)
+    x, y = float_at()
+    a_finger_drags("a floating window by its tab", f"drag {int(x) + 100} {int(y) + 18} 30 40",
+                   lambda: float_at() != (x, y))
+
+
 machine.wait_for_unit("multi-user.target")
 try:
     a_window_is_up()
     a_finger_reaches_the_window_as_touch()
     a_finger_along_the_edge_is_the_windows()
     a_finger_in_from_the_edge_is_the_shells()
+    a_finger_drags_windows()
 except Exception:
     machine.execute("systemctl stop getty@tty1.service; pkill -u alice; sleep 3")
     # The runner keeps only the tail of this output, so the

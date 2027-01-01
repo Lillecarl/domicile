@@ -9,6 +9,9 @@ from evdev import AbsInfo, UInput, ecodes as e
 
 # The display, 1280 by 800, in 4096 units a side.
 WIDTH, HEIGHT, RANGE = 1280, 800, 4095
+# As wide as a fingertip, in pixels. A point is never moved to the nearest
+# thing to press in the finger's area, as a real touch is.
+FINGER = 50
 screen = UInput(
     {
         e.EV_KEY: [e.BTN_TOUCH],
@@ -17,6 +20,7 @@ screen = UInput(
             (e.ABS_Y, AbsInfo(0, 0, RANGE, 0, 0, 0)),
             (e.ABS_MT_SLOT, AbsInfo(0, 0, 9, 0, 0, 0)),
             (e.ABS_MT_TRACKING_ID, AbsInfo(0, 0, 65535, 0, 0, 0)),
+            (e.ABS_MT_TOUCH_MAJOR, AbsInfo(0, 0, RANGE, 0, 0, 0)),
             (e.ABS_MT_POSITION_X, AbsInfo(0, 0, RANGE, 0, 0, 0)),
             (e.ABS_MT_POSITION_Y, AbsInfo(0, 0, RANGE, 0, 0, 0)),
         ],
@@ -49,6 +53,7 @@ def drag(x, y, dx, dy, steps):
     send([
         (e.EV_ABS, e.ABS_MT_SLOT, 0),
         (e.EV_ABS, e.ABS_MT_TRACKING_ID, tracking),
+        (e.EV_ABS, e.ABS_MT_TOUCH_MAJOR, round(FINGER * RANGE / WIDTH)),
         (e.EV_KEY, e.BTN_TOUCH, 1),
         *frame(x, y),
     ], *path[:1])

@@ -118,7 +118,13 @@ export const clickThroughStyles = css({ pointerEvents: "none" });
  * For what a press drags. Without it, the browser takes a finger's drag as a
  * scroll and cancels the press after a few pixels, even with nothing to scroll.
  */
-export const dragHandleStyles = css({ touchAction: "none" });
+export const dragHandleStyles = css({
+  // Blink sends a touch to the nearest element in the finger's area that reacts
+  // to a press, such as the address bar under a title bar. A style for
+  // `:active` makes the handle one, so it has the touches on it.
+  _active: { touchAction: "none" },
+  touchAction: "none",
+});
 
 /**
  * Inline style setting part of a window's `transform-origin` to the center of

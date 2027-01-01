@@ -80,6 +80,15 @@ body {
 
 .map {
   position: absolute;
+  transform-origin: 0 0;
+}
+
+/* A transition rather than a new size on every frame: the engine draws each
+   page anew for each of those, and holds them while this runs. */
+.map[data-gliding="true"],
+.map[data-gliding="true"] :is(.far, .place, .sign) {
+  transition: 150ms cubic-bezier(0.2, 0.6, 0.3, 1);
+  transition-property: transform, opacity;
 }
 
 /* On its own layer, so a drag moves it without drawing the land again. Its
@@ -88,11 +97,8 @@ body {
    the desk's memory holds. */
 .ground {
   position: absolute;
-  will-change: transform;
-}
-
-.scaled {
   transform-origin: 0 0;
+  will-change: transform;
 }
 
 .map[data-flying="true"] {
@@ -122,7 +128,9 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .map[data-flying="true"] {
+  .map[data-flying="true"],
+  .map[data-gliding="true"],
+  .map[data-gliding="true"] :is(.far, .place, .sign) {
     transition: none;
   }
 
@@ -191,9 +199,22 @@ body {
   stroke-width: 0.9;
 }
 
-/* The squares in view are over it. */
-.map[data-far="false"][data-flying="false"] .rough {
+/* Under the squares only for a flight, over land they are not drawn for. */
+.map[data-flying="false"] .ground > .rough {
   display: none;
+}
+
+/* On its own layer, so it fades over the squares without being drawn again. */
+.far {
+  inset: 0;
+  position: absolute;
+  will-change: opacity;
+}
+
+@starting-style {
+  .far {
+    opacity: 0;
+  }
 }
 
 /* Seen from far away, so its lines are wider. */
@@ -223,7 +244,7 @@ body {
   font-weight: 700;
 }
 
-[data-far="true"] .squares text {
+.far .squares text {
   font-size: 110px;
   transform: translate(20px, 80px);
 }

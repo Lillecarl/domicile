@@ -7,14 +7,22 @@ import { COLUMNS, ROWS, SHEET, SQUARE, squareNamed } from "./sheet";
 import type { Terrain } from "./terrain";
 import { terrainOf } from "./terrain";
 
-/** The whole sheet's land, for a small map as well as from far above. */
+/**
+ * The whole sheet's land, for a small map as well as from far above. In
+ * squares, as each tile of the screen draws all of any path that crosses it.
+ */
 export const RoughLand = memo(() => (
   <svg
     aria-hidden="true"
     className="land rough"
     viewBox={`0 0 ${SHEET.width} ${SHEET.height}`}
   >
-    <Layers land={rough()} />
+    {NAMES.map((name) => {
+      const box = squareNamed(name);
+      return box === undefined ? undefined : (
+        <Layers key={name} land={rough(name, box)} />
+      );
+    })}
   </svg>
 ));
 RoughLand.displayName = "RoughLand";
@@ -85,6 +93,10 @@ const Layers = ({ land }: { land: Terrain }) => (
   </>
 );
 
+const NAMES = COLUMNS.flatMap((letter) =>
+  ROWS.map((number) => `${letter}${number}`),
+);
+
 const DETAIL = 20;
 const ROUGH = 100;
 
@@ -97,6 +109,29 @@ const once = (name: string, box: Box, step: number): Terrain => {
   return land;
 };
 
+/** Long enough between squares that the desk never stops for them. */
+const READY_MS = 100;
+
+/**
+ * Works out each square once, one at a time, so zooming out to them never
+ * waits. The function it returns stops it.
+ */
+export const readyLand = (): (() => void) => {
+  const left = [...NAMES];
+  const timer = setInterval(() => {
+    const name = left.pop();
+    const box = name === undefined ? undefined : squareNamed(name);
+    if (name === undefined || box === undefined) {
+      clearInterval(timer);
+    } else {
+      detailed(name, box);
+    }
+  }, READY_MS);
+  return () => {
+    clearInterval(timer);
+  };
+};
+
 const detailed = (name: string, box: Box) => once(name, box, DETAIL);
 
-const rough = () => once("sheet", { ...SHEET, x: 0, y: 0 }, ROUGH);
+const rough = (name: string, box: Box) => once(`far ${name}`, box, ROUGH);

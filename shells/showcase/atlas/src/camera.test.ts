@@ -2,14 +2,17 @@ import { describe, expect, it } from "bun:test";
 
 import {
   clamped,
+  drawnFor,
   filling,
   layOf,
   onMap,
   panned,
+  roughAt,
   showing,
   shownIn,
+  sweptTo,
   wholeOf,
-  zoomed,
+  zoomedTo,
 } from "./camera";
 import { SHEET } from "./sheet";
 
@@ -39,7 +42,7 @@ describe("wholeOf", () => {
 describe("onMap", () => {
   it("undoes how the map is laid", () => {
     const camera = { ...CAMERA, zoom: 0.5 };
-    const lay = layOf(camera, VIEW);
+    const lay = layOf(camera, VIEW, false);
     const at = onMap(camera, VIEW, { x: 200, y: 300 });
     expect(lay.x + at.x * lay.zoom).toBeCloseTo(200);
     expect(lay.y + at.y * lay.zoom).toBeCloseTo(300);
@@ -56,10 +59,10 @@ describe("panned", () => {
   });
 });
 
-describe("zoomed", () => {
+describe("zoomedTo", () => {
   it("keeps what is under the pointer there", () => {
     const pointer = { x: 1200, y: 200 };
-    const nearer = zoomed(CAMERA, VIEW, pointer, 0.6);
+    const nearer = zoomedTo(CAMERA, VIEW, pointer, 0.6);
     const before = onMap(CAMERA, VIEW, pointer);
     const after = onMap(nearer, VIEW, pointer);
     expect(after.x).toBeCloseTo(before.x);
@@ -95,7 +98,44 @@ describe("filling", () => {
   it("lays a window over a whole screen", () => {
     const screen = { height: 900, width: 1440, x: 1440, y: 0 };
     const box = { ...screen, x: 5000, y: 2000 };
-    const lay = layOf(filling(VIEW, screen, box), VIEW);
+    const lay = layOf(filling(VIEW, screen, box), VIEW, false);
     expect([lay.x + box.x, lay.y + box.y]).toEqual([screen.x, screen.y]);
+  });
+});
+
+describe("layOf", () => {
+  it("is in whole pixels, except on the way between zooms", () => {
+    const camera = { x: 4000.3, y: 3000.3, zoom: 0.77 };
+    const still = layOf(camera, VIEW, false);
+    expect(Number.isInteger(still.x) && Number.isInteger(still.y)).toBe(true);
+    expect(layOf(camera, VIEW, true).x).toBeCloseTo(720 - 4000.3 * 0.77);
+  });
+});
+
+describe("sweptTo", () => {
+  it("keeps the furthest and the nearest", () => {
+    const at = (zoom: number) => ({ ...CAMERA, zoom });
+    expect(sweptTo([at(1)], at(0.5))).toEqual([at(0.5), at(1)]);
+    expect(sweptTo([at(0.5), at(1)], at(0.7))).toEqual([at(0.5), at(1)]);
+    expect(sweptTo([at(0.5), at(1)], at(2))).toEqual([at(0.5), at(2)]);
+  });
+});
+
+describe("drawnFor", () => {
+  it("draws the land again at rest, and on the way only when far off", () => {
+    expect(drawnFor(1, 0.7, true)).toBe(1);
+    expect(drawnFor(1, 0.7, false)).toBe(0.7);
+    expect(drawnFor(1, 0.45, true)).toBe(0.45);
+    expect(drawnFor(0.5, 1.1, true)).toBe(1.1);
+  });
+});
+
+describe("roughAt", () => {
+  it("fades the rough land in from readable to far", () => {
+    expect(roughAt(1)).toBe(0);
+    expect(roughAt(0.5)).toBe(0);
+    expect(roughAt(0.45)).toBeCloseTo(0.5);
+    expect(roughAt(0.4)).toBe(1);
+    expect(roughAt(0.1)).toBe(1);
   });
 });

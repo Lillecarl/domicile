@@ -38,22 +38,24 @@ import { BAND, Band } from "./Band";
 import type { Camera } from "./camera";
 import {
   clamped,
+  drawnFor,
   filling,
   layOf,
   onMap,
   panned,
   READABLE,
+  ROUGH_ONLY,
+  roughAt,
   showing,
   shownIn,
   wholeOf,
-  zoomed,
 } from "./camera";
 import type { Command } from "./command";
 import { ATLAS_KEYS, CommandKind, commandOf, HELP } from "./command";
 import { GoBox } from "./GoBox";
 import type { KeptSheet } from "./kept-sheet";
 import { keptCamera, keptSheet } from "./kept-sheet";
-import { RoughLand, SquareLand, SquareLines } from "./Land";
+import { RoughLand, readyLand, SquareLand, SquareLines } from "./Land";
 import { Locator } from "./Locator";
 import { LockScreen } from "./LockScreen";
 import { NoticeCard } from "./NoticeCard";
@@ -63,6 +65,7 @@ import type { Point } from "./sheet";
 import { centerOf, SHEET, squareAt, squareNamed, squaresOver } from "./sheet";
 import { Trailhead } from "./Trailhead";
 import { trailBetween } from "./trail";
+import { useGlide } from "./useGlide";
 import { WindowSpot } from "./WindowSpot";
 import { PlaceName, StickyNote } from "./Written";
 import type { Spots } from "./windows";
@@ -254,7 +257,17 @@ const MappedDesk = ({
       : box;
   };
 
-  const { flight, fly, stay } = useFlight(camera, setCamera);
+  const glide = useGlide(camera, setCamera, view);
+  const { flight, ...flights } = useFlight(camera, setCamera);
+  const fly = (to: Camera) => {
+    glide.stop();
+    flights.fly(to);
+  };
+  const stay = () => {
+    glide.stop();
+    flights.stay();
+  };
+  useEffect(readyLand, []);
   const across = flight !== undefined && flight.zoom === camera.zoom;
   const lookAt = (id: string) => {
     const box = boxOf(id);
@@ -425,13 +438,13 @@ const MappedDesk = ({
         break;
       }
       case CommandKind.Zoom: {
-        // Not a flight: its cut would blank the map at every step.
-        stay();
-        setCamera(zoomed(camera, view, centerOf(view), command.by));
+        flights.stay();
+        glide.zoomBy(centerOf(view), command.by);
         break;
       }
       case CommandKind.ActualSize: {
-        fly({ ...camera, zoom: 1 });
+        flights.stay();
+        glide.zoomTo(centerOf(view), 1);
         break;
       }
       case CommandKind.Note: {
@@ -549,17 +562,16 @@ const MappedDesk = ({
     const wheel = (event: WheelEvent) => {
       if (!isWindow(event.target)) {
         event.preventDefault();
-        stay();
-        setCamera((was) =>
-          event.ctrlKey
-            ? zoomed(
-                was,
-                view,
-                { x: event.clientX, y: event.clientY },
-                Math.exp(-Math.max(-60, Math.min(60, event.deltaY)) * 0.006),
-              )
-            : panned(was, view, event.deltaX, event.deltaY),
-        );
+        if (event.ctrlKey) {
+          flights.stay();
+          glide.zoomBy(
+            { x: event.clientX, y: event.clientY },
+            Math.exp(-Math.max(-60, Math.min(60, event.deltaY)) * 0.006),
+          );
+        } else {
+          stay();
+          setCamera((was) => panned(was, view, event.deltaX, event.deltaY));
+        }
       }
     };
     const element = map.current;
@@ -570,7 +582,12 @@ const MappedDesk = ({
     };
   });
 
-  const lay = layOf(camera, view);
+  const lay = layOf(camera, view, glide.gliding);
+  const [lastDrawn, setDrawn] = useState(camera.zoom);
+  const drawnAt = drawnFor(lastDrawn, camera.zoom, glide.gliding);
+  if (drawnAt !== lastDrawn) {
+    setDrawn(drawnAt);
+  }
   const drawn = recent.toReversed();
   const live = new Map(
     windows.flatMap(({ id }): [string, Box][] => {
@@ -578,7 +595,10 @@ const MappedDesk = ({
       return box === undefined ? [] : [[id, box]];
     }),
   );
-  const everywhere = shownIn(camera, view, around(screens));
+  // All of it a glide passes over is there until it is over.
+  const everywhere = [camera, ...glide.swept].map((each) =>
+    shownIn(each, view, around(screens)),
+  );
   const covered = activeId !== undefined && fullscreens.has(activeId);
   const place = sheet.places
     .filter(({ name, x, y }) => name !== "" && apart({ x, y }, camera) < NEAR)
@@ -604,6 +624,7 @@ const MappedDesk = ({
           className="map"
           data-far={far}
           data-flying={across}
+          data-gliding={glide.gliding}
           onContextMenu={(event) => {
             if (!isWindow(event.target)) {
               event.preventDefault();
@@ -622,20 +643,23 @@ const MappedDesk = ({
             }
           }}
           ref={map}
-          style={{ transform: `translate(${lay.x}px, ${lay.y}px)` }}
+          style={{
+            transform: `translate(${lay.x}px, ${lay.y}px) scale(${lay.zoom})`,
+          }}
         >
           <div
             className="ground"
             style={{
-              height: SHEET.height * lay.zoom,
-              width: SHEET.width * lay.zoom,
+              height: SHEET.height * drawnAt,
+              transform: `scale(${1 / drawnAt})`,
+              width: SHEET.width * drawnAt,
             }}
           >
             <RoughLand />
             {[
               ...new Set(
-                [camera, ...(across ? [flight] : [])]
-                  .filter(({ zoom }) => zoom >= READABLE)
+                [camera, ...glide.swept, ...(across ? [flight] : [])]
+                  .filter(({ zoom }) => zoom > ROUGH_ONLY)
                   .flatMap((each) =>
                     squaresOver(shownIn(each, view, around(screens))),
                   ),
@@ -644,13 +668,20 @@ const MappedDesk = ({
               <SquareLand key={name} name={name} />
             ))}
             <SquareLines />
+            {[camera, ...glide.swept].every(
+              ({ zoom }) => roughAt(zoom) === 0,
+            ) ? undefined : (
+              <div className="far" style={{ opacity: roughAt(camera.zoom) }}>
+                <RoughLand />
+                <SquareLines />
+              </div>
+            )}
           </div>
           <div
             className="scaled"
             style={
               {
                 "--sign-size": Math.max(1, 0.62 / camera.zoom),
-                transform: `scale(${lay.zoom})`,
               } as CSSProperties
             }
           >
@@ -714,7 +745,11 @@ const MappedDesk = ({
                   far={far}
                   fullscreen={fullscreens.has(id)}
                   key={id}
-                  lay={`${lay.x} ${lay.y} ${lay.zoom} ${flight === undefined}`}
+                  lay={
+                    glide.gliding
+                      ? "gliding"
+                      : `${lay.x} ${lay.y} ${lay.zoom} ${flight === undefined}`
+                  }
                   onClose={() => {
                     close(id);
                   }}
@@ -736,7 +771,10 @@ const MappedDesk = ({
                   resizing={resizing === id}
                   ringing={ringing === id}
                   screen={first.name}
-                  seen={flight !== undefined || shareIn(everywhere, box) > 0}
+                  seen={
+                    flight !== undefined ||
+                    everywhere.some((area) => shareIn(area, box) > 0)
+                  }
                   window={window}
                   z={drawn.indexOf(id) + 1}
                 />

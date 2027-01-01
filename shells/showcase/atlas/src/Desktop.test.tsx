@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, jest } from "bun:test";
+import { readFileSync } from "node:fs";
 import { Ok } from "@cprussin/option-result";
 import { FakeDesktop } from "@domicile-desktop/sdk/fake-desktop";
 import { FakeDomicile } from "@domicile-desktop/sdk-react/fake-domicile";
@@ -9,9 +10,14 @@ import { Desktop } from "./Desktop";
 
 beforeEach(() => {
   localStorage.clear();
+  jest.useFakeTimers();
   // happy-dom lays nothing out, so nothing is anywhere.
   document.elementsFromPoint = () => [];
   document.documentElement.setPointerCapture = () => undefined;
+});
+
+afterEach(() => {
+  jest.useRealTimers();
 });
 
 const desk = () => {
@@ -68,13 +74,22 @@ const lay = (): string =>
   document.querySelector<HTMLElement>(".map")?.style.transform ?? "";
 
 /** How large the map is drawn. */
-const scale = (): string =>
-  document.querySelector<HTMLElement>(".scaled")?.style.transform ?? "";
+const scale = (): number => Number.parseFloat(lay().split("scale(")[1] ?? "");
+
+const isGliding = (): boolean =>
+  mapOf().getAttribute("data-gliding") === "true";
 
 /** How large the land is drawn. */
 const landSize = (): string => {
   const land = document.querySelector<HTMLElement>(".ground");
   return `${land?.style.width} ${land?.style.height}`;
+};
+
+/** Waits for a zoom to be over and the land to be drawn for it. */
+const settle = () => {
+  act(() => {
+    jest.advanceTimersByTime(400);
+  });
 };
 
 /** Turns the wheel over the bare map by `deltaY` with Ctrl held. */
@@ -117,6 +132,12 @@ const mapOf = (): Element => {
     return map;
   }
 };
+
+/** Each rule of Atlas's stylesheet, as happy-dom applies none of it. */
+const stylesheet = (): readonly string[] =>
+  readFileSync(new URL("atlas.css", import.meta.url), "utf8")
+    .split("}")
+    .map((rule) => rule.replaceAll(/\/\*[\s\S]*?\*\//g, "").trim());
 
 describe("Desktop", () => {
   it("greets the user on an empty map", () => {
@@ -185,7 +206,7 @@ describe("Desktop", () => {
     desk();
     drag(mapOf(), 50, 30);
     expect(landSize()).toBe("12800px 6000px");
-    expect(lay()).toMatch(/^translate\(-?\d+px, -?\d+px\)$/);
+    expect(lay()).toMatch(/^translate\(-?\d+px, -?\d+px\) scale\(1\)$/);
   });
 
   // The engine draws a layer of its own at full size, however small a
@@ -196,21 +217,58 @@ describe("Desktop", () => {
     wheelZoom(60);
     wheelZoom(60);
     wheelZoom(60);
+    settle();
     const zoom = Math.exp(-3 * 60 * 0.006);
-    const [width = 0, height = 0] = landSize()
-      .split(" ")
-      .map(Number.parseFloat);
+    const [width, height] = landSize().split(" ").map(Number.parseFloat);
     expect(width).toBeCloseTo(12_800 * zoom, 3);
     expect(height).toBeCloseTo(6000 * zoom, 3);
     expect(document.querySelector(".scaled .land")).toBeNull();
   });
 
-  // The fade of a cut blanks the map, over and over while the key is held.
-  it("zooms by a key without a cut", () => {
+  // Each step drew all the land again, and a key's was a quarter at once. The
+  // stylesheet goes there, moving the land already drawn.
+  it("glides to a key's zoom, and draws the land again once there", () => {
+    const { press } = desk();
+    const size = landSize();
+    press("Meta+minus");
+    expect(isGliding()).toBe(true);
+    expect(scale()).toBe(0.8);
+    expect(landSize()).toBe(size);
+    // The fade of a cut would blank the map.
+    expect(document.querySelector("[data-cut]")).toBeNull();
+    settle();
+    expect(isGliding()).toBe(false);
+    expect(landSize()).toBe("10240px 4800px");
+  });
+
+  // The engine draws every page again at each new size of its window, and only
+  // a transition holds them: without one, zooming over six pages kept the
+  // graphics chip too busy for the desktop's own frames.
+  it("has the stylesheet move the map on the way, and not the script", () => {
+    const gliding = stylesheet().find((rule) =>
+      rule.startsWith('.map[data-gliding="true"]'),
+    );
+    expect(gliding).toMatch(/transition: \d+ms/);
+    expect(gliding).toMatch(/transition-property: transform/);
+  });
+
+  it("tells an app where it is once per zoom, not at each step", () => {
+    const { called, open, press } = desk();
+    open("one");
+    settle();
+    const before = called("windows.setBounds").length;
+    for (let step = 0; step < 4; step++) {
+      press("Meta+minus");
+    }
+    settle();
+    expect(called("windows.setBounds").length - before).toBe(2);
+  });
+
+  it("adds up keys pressed before the last one's zoom is done", () => {
     const { press } = desk();
     press("Meta+minus");
-    expect(scale()).not.toBe("scale(1)");
-    expect(document.querySelector("[data-cut]")).toBeNull();
+    press("Meta+minus");
+    expect(scale()).toBeCloseTo(0.64);
   });
 
   it("goes to the next window that way", () => {
@@ -230,7 +288,7 @@ describe("Desktop", () => {
     expect(screen.getByText("The whole map")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Go to one" }));
     expect(spot("one").dataset.active).toBe("true");
-    expect(scale()).toBe("scale(1)");
+    expect(scale()).toBe(1);
   });
 
   it("goes to a square by its name", () => {

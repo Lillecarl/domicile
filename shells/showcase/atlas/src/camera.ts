@@ -14,6 +14,13 @@ export const LARGEST = 2;
 /** Below this, windows are for finding, not for using. */
 export const READABLE = 0.5;
 
+/** At and below this, only the rough land is drawn. */
+export const ROUGH_ONLY = 0.4;
+
+/** How much of the rough land shows over the squares, from none to all at 1. */
+export const roughAt = (zoom: number): number =>
+  Math.max(0, Math.min(1, (READABLE - zoom) / (READABLE - ROUGH_ONLY)));
+
 /** Kept clear around what the camera goes to. */
 const MARGIN = 40;
 
@@ -36,12 +43,21 @@ export const wholeOf = (view: Box): Camera => ({
   ),
 });
 
-/** How the map is laid on the page: its corner, in whole pixels. */
-export const layOf = (camera: Camera, view: Box): Point & { zoom: number } => {
+/**
+ * How the map is laid on the page: its corner, in whole pixels unless it is
+ * `gliding`, when those would shake it.
+ */
+export const layOf = (
+  camera: Camera,
+  view: Box,
+  gliding: boolean,
+): Point & { zoom: number } => {
   const middle = centerOf(view);
+  const x = middle.x - camera.x * camera.zoom;
+  const y = middle.y - camera.y * camera.zoom;
   return {
-    x: Math.round(middle.x - camera.x * camera.zoom),
-    y: Math.round(middle.y - camera.y * camera.zoom),
+    x: gliding ? x : Math.round(x),
+    y: gliding ? y : Math.round(y),
     zoom: camera.zoom,
   };
 };
@@ -78,14 +94,14 @@ export const panned = (
     view,
   );
 
-/** `camera` `by` times nearer, keeping what is at `point` of the page there. */
-export const zoomed = (
+/** `camera` at `zoom`, keeping what is at `point` of the page there. */
+export const zoomedTo = (
   camera: Camera,
   view: Box,
   point: Point,
-  by: number,
+  to: number,
 ): Camera => {
-  const { zoom } = clamped({ ...camera, zoom: camera.zoom * by }, view);
+  const { zoom } = clamped({ ...camera, zoom: to }, view);
   const held = onMap(camera, view, point);
   const middle = centerOf(view);
   return clamped(
@@ -97,6 +113,29 @@ export const zoomed = (
     view,
   );
 };
+
+/** The furthest and the nearest of the looks `swept` and `to`. */
+export const sweptTo = (
+  swept: readonly Camera[],
+  to: Camera,
+): readonly Camera[] => {
+  const all = [...swept, to].toSorted((a, b) => a.zoom - b.zoom);
+  return [...all.slice(0, 1), ...all.slice(-1)];
+};
+
+/** The land is drawn again once it is shown this many times larger or smaller. */
+const STRETCH = 2;
+
+/**
+ * The zoom the land is drawn at while shown at `zoom`, last drawn at `drawn`.
+ * Drawing it at every step of a glide is too slow, so it is stretched.
+ */
+export const drawnFor = (
+  drawn: number,
+  zoom: number,
+  gliding: boolean,
+): number =>
+  gliding && zoom < drawn * STRETCH && zoom > drawn / STRETCH ? drawn : zoom;
 
 /** The nearest look at `camera` that has all of the window at `box` in it. */
 export const showing = (camera: Camera, view: Box, box: Box): Camera => {

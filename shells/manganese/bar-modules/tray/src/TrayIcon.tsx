@@ -11,6 +11,9 @@ import { useItemMenu } from "./useItemMenu";
 /** The middle button, as `MouseEvent.button` numbers it. */
 const MIDDLE_BUTTON = 1;
 
+/** The secondary button, numbered the same way. */
+const SECONDARY_BUTTON = 2;
+
 type Props = {
   /** Where clicks are sent. */
   domicile: Domicile;
@@ -30,6 +33,9 @@ type Props = {
  * icon, or sends `ContextMenu` for an application without one; so does primary
  * for an item that is only a menu (`ItemIsMenu`). The page's context menu is
  * suppressed so it does not cover the application's.
+ *
+ * A press that goes to the application leaves the keyboard with its window: one
+ * that hides its window on a click asks first whether it has the keyboard.
  *
  * An icon without an image shows the first letter of its title, so it can still
  * be clicked.
@@ -61,6 +67,11 @@ export const TrayIcon = ({ domicile, icons, item, watch }: Props) => {
           event.preventDefault();
           showMenu(event.currentTarget);
         }}
+        onMouseDown={(event) => {
+          if (!itemIsMenu && event.button !== SECONDARY_BUTTON) {
+            letGoOnceFocused(event.currentTarget);
+          }
+        }}
         size="sm"
         variant="ghost"
       >
@@ -79,6 +90,17 @@ export const TrayIcon = ({ domicile, icons, item, watch }: Props) => {
       {menu.opened}
     </>
   );
+};
+
+/**
+ * Takes the focus off `button` once its press has put it there, while the
+ * mouse button is still down. The window with the keyboard takes it back (see
+ * `useReclaimFocus`).
+ */
+const letGoOnceFocused = (button: HTMLElement) => {
+  setTimeout(() => {
+    button.blur();
+  }, 0);
 };
 
 // Same size as extension icons, so both read as one row.

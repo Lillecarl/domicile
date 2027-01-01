@@ -198,6 +198,37 @@ describe("TrayIcon", () => {
     });
   });
 
+  describe("the keyboard", () => {
+    it("goes back to the window while the button is still down", async () => {
+      renderIcon(network);
+      const button = screen.getByRole("button", { name: network.title });
+      // As in the engine, the press itself focuses the button.
+      const focused = new Promise((resolve) => {
+        button.addEventListener("focus", resolve);
+      });
+
+      await userEvent.pointer({ keys: "[MouseLeft>]", target: button });
+      await focused;
+
+      await waitFor(() => {
+        expect(document.body).toHaveFocus();
+      });
+    });
+
+    it("stays with the button of an item that is only a menu", async () => {
+      renderIcon({ ...network, itemIsMenu: true });
+      const button = screen.getByRole("button", { name: network.title });
+
+      await userEvent.pointer({ keys: "[MouseLeft>]", target: button });
+      // After any timer the press set.
+      await new Promise((resolve) => {
+        setTimeout(resolve, 0);
+      });
+
+      expect(button).toHaveFocus();
+    });
+  });
+
   describe("clicking", () => {
     it("activates an icon on the primary button", async () => {
       const click = iconOf(network);

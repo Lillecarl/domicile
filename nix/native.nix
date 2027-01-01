@@ -190,6 +190,7 @@ let
         !(builtins.elem (baseNameOf path) [
           ".git"
           ".jj"
+          ".turbo"
           "node_modules"
           "result"
           "target"

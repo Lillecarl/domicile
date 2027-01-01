@@ -18,10 +18,8 @@
   `splitConfigure`
   : nixpkgs' configurePhase cut at `gn gen`
 
-  It lives outside `platform/core/engine`: `engine.nix` takes that whole
-  directory as its series (`series = ../.`), so a file added there changes
-  the engine's hash. The bindings it shares with `engine.nix` are copies;
-  `layerCheck` fails if the two disagree.
+  The bindings it shares with `engine.nix` are copies; `layerCheck` fails if
+  the two disagree.
 */
 {
   pkgs ? import (import ../platform/core/engine/nix/nixpkgs.nix) {
@@ -32,8 +30,7 @@
 let
   inherit (pkgs) lib;
   engineNix = ../platform/core/engine/nix;
-  # The same store path as `engine.nix`'s `../.`: same directory, same name.
-  series = ../platform/core/engine;
+  series = "${import (engineNix + "/series.nix") { inherit lib; }}";
   inherit (import (engineNix + "/engine.nix") { inherit pkgs; }) engine;
 
   # From here to `nodeSrc`: copies of `engine.nix`'s bindings.
@@ -187,7 +184,9 @@ let
     '') (ordered "${series}/node/patches/${name}");
   layerSeries = name: path: ''
     targets ${
-      lib.escapeShellArgs (map (p: "${series}/node/patches/${name}/${p}") (ordered "${series}/node/patches/${name}"))
+      lib.escapeShellArgs (
+        map (p: "${series}/node/patches/${name}/${p}") (ordered "${series}/node/patches/${name}")
+      )
     } | fromBase ${path}/
     mkdir -p "$o/${path}"
     chmod -R u+w "$o/${path}"

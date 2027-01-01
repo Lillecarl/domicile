@@ -23,7 +23,7 @@
 }:
 let
   inherit (pkgs) lib;
-  series = ../.;
+  series = "${import ./series.nix { inherit lib; }}";
   info = lib.importJSON ./chromium-info.json;
   nodeLock = lib.importJSON ./node-info.json;
   # nixpkgs' recipe from nixpkgs.nix, vendored: a version-keyed table in it

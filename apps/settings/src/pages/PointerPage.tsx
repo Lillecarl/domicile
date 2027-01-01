@@ -231,10 +231,14 @@ export const PointerPage = ({
             aria-label="Pointer size"
             disabled={disabled}
             onValueChange={(chosen) => {
-              set(
-                ["theme", "cursor_size"],
-                chosen === "" ? undefined : Number(chosen),
-              );
+              // Base UI passes null when the list drops the config's own
+              // size, which nobody chose.
+              if (chosen !== null) {
+                set(
+                  ["theme", "cursor_size"],
+                  chosen === "" ? undefined : Number(chosen),
+                );
+              }
             }}
             options={sizesWith(size)}
             size="sm"

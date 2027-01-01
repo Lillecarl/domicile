@@ -1442,13 +1442,17 @@ describe(App, () => {
         }
       });
 
-      it("shows a pointer size of the config's own", async () => {
-        await renderApp("Touchpad & mouse", {
+      it("shows a pointer size of the config's own, and changes it", async () => {
+        const { host, user } = await renderApp("Touchpad & mouse", {
           config: { theme: { cursor_size: 30 } },
         });
         expect(
           screen.getByRole("combobox", { name: "Pointer size" }),
         ).toHaveTextContent("30 pixels");
+        await choose(user, "Pointer size", "Large");
+        await waitFor(() => {
+          expect(written(host.writes).theme).toEqual({ cursor_size: 36 });
+        });
       });
     });
 

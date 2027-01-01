@@ -1,11 +1,13 @@
 {
   "dependencies": {
+    "@domicile-desktop/manganese-address": "workspace:*",
     "@domicile-desktop/manganese-bar": "workspace:*",
     "@domicile-desktop/manganese-bar-module-agents": "workspace:*",
     "@domicile-desktop/manganese-bar-module-battery": "workspace:*",
     "@domicile-desktop/manganese-bar-module-downloads": "workspace:*",
     "@domicile-desktop/manganese-bar-module-notifications": "workspace:*",
     "@domicile-desktop/manganese-bar-module-tray": "workspace:*",
+    "@domicile-desktop/manganese-browser": "workspace:*",
     "@domicile-desktop/manganese-notifications": "workspace:*",
     "@domicile-desktop/manganese-portal-dialog-agent": "workspace:*",
     "@domicile-desktop/manganese-quick-settings": "workspace:*",
@@ -17,7 +19,7 @@
     "react": "catalog:",
     "react-dom": "catalog:"
   },
-  "description": "Opens each bar popover crowded with rows on a small screen, in Chromium through Playwright, and fails on any that runs off the screen.",
+  "description": "Opens each bar popover crowded with rows on a small screen, in Chromium through Playwright, and fails on any that runs off the screen. Also checks that small windows' address bars show their site.",
   "devDependencies": {
     "@cprussin/tsconfig": "catalog:",
     "@domicile-desktop/test-harness-stories": "workspace:*",

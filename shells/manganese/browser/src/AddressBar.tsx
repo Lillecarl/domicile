@@ -309,7 +309,9 @@ export const AddressBar = ({
           </span>
         )
       ) : (
-        <ProfileMenu {...profile} url={address} />
+        <span className={spareStyles}>
+          <ProfileMenu {...profile} url={address} />
+        </span>
       )}
       <Autocomplete
         {...selectOnFirstClick}
@@ -343,17 +345,23 @@ export const AddressBar = ({
         prefixButtons={
           <>
             <ConnectionIndicator security={security} url={address} />
-            <SitePermissions
-              asker={permissionAsker}
-              cramped={cramped}
-              devices={mediaDevices}
-              inSight={inSight}
-              onSet={onSetSitePermission}
-              permissions={sitePermissions}
-              request={permissionRequest}
-              requestRef={permissionRequestRef}
-              url={address}
-            />
+            <span
+              className={spareStyles}
+              // What the page asks for is asked beside the button.
+              data-needed={permissionRequest === undefined ? undefined : ""}
+            >
+              <SitePermissions
+                asker={permissionAsker}
+                cramped={cramped}
+                devices={mediaDevices}
+                inSight={inSight}
+                onSet={onSetSitePermission}
+                permissions={sitePermissions}
+                request={permissionRequest}
+                requestRef={permissionRequestRef}
+                url={address}
+              />
+            </span>
           </>
         }
         ref={ref}
@@ -390,14 +398,16 @@ export const AddressBar = ({
                     site={privacy.site}
                   />
                 )}
-                <SiteShield
-                  onOpenSettings={onOpenPrivacySettings}
-                  onReload={onReload}
-                  onSet={onSetAdBlocking}
-                  onSetProtection={onSetPrivacyProtection}
-                  onShowHidden={onShowHidden}
-                  privacy={privacy}
-                />
+                <span className={spareStyles}>
+                  <SiteShield
+                    onOpenSettings={onOpenPrivacySettings}
+                    onReload={onReload}
+                    onSet={onSetAdBlocking}
+                    onSetProtection={onSetPrivacyProtection}
+                    onShowHidden={onShowHidden}
+                    privacy={privacy}
+                  />
+                </span>
               </>
             )}
           </>
@@ -540,6 +550,9 @@ const NARROW = "@container (max-width: 30rem)";
 /** Too narrow for the history controls as well. */
 const VERY_NARROW = "@container (max-width: 20rem)";
 
+/** Too narrow for anything but the site and what warns about it. */
+const SITE_ONLY = "@container (max-width: 16rem)";
+
 // The open tab's surface, so the bar reads as chrome, not page, and joins the
 // tab above. A private window's bar is tinted its own color, so it is
 // never mistaken for an ordinary one.
@@ -579,6 +592,12 @@ const privateStyles = hstack({
   fontWeight: "semibold",
   gap: 1,
   paddingInline: 2.5,
+});
+
+// A control the bar leaves out to show the page's site.
+const spareStyles = css({
+  "&:not([data-needed])": { [SITE_ONLY]: { display: "none" } },
+  display: "contents",
 });
 
 // Tighter than the bar's gap, so the three buttons read as one group.

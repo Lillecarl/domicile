@@ -2365,6 +2365,18 @@ describe("audit gates", () => {
       expect(text).not.toContain("gnome rest: run 2");
     });
 
+    test("holds no wait against a window whose ticks read below its run time", () => {
+      // Past the tick gate (17% usual) but under run time: no burst the
+      // ticks alone saw, whatever the wait.
+      const under = reasons([at(51), at(51), at(85, intervals(95, 30))]);
+      expect(under).not.toContain("the rest of crux");
+      expect(under).not.toContain("crux's ticks read");
+      // A little above run time, the wait is held again.
+      expect(reasons([at(51), at(51), at(95, intervals(95, 30))])).toContain(
+        "crux's ticks read",
+      );
+    });
+
     test("refuses a tick burst mostly outside user mode", () => {
       const kernelBurst = intervals(70).map((i) => ({
         ...i,

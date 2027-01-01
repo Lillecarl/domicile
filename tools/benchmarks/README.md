@@ -1559,11 +1559,12 @@ whole night by /proc/stat's ticks. On the 12-30 runs the ticks showed 0.6
 of a core busy in user mode in 6 of 21 windows while the run time, and the
 desktop's own CPU, stayed as in every other window. A burst only the ticks
 see used no CPU but may still have held the VM off its CPUs, so a window
-past the tick gate is refused where the runner waited for a CPU (its
-cgroup's CPU pressure) more than half again, plus 1 s, its desktop and
-workload's median over windows within the tick gate (the workload's, for a
-desktop with none), or where the ticks' excess wasn't mostly user mode
-outside every service (kernel work, which run time can show late). Each stretch also records where crux's
+past the tick gate whose ticks read more than its run time is refused
+where the runner waited for a CPU (its cgroup's CPU pressure) more than
+half again, plus 1 s, its desktop and workload's median over windows
+within the tick gate (the workload's, for a desktop with none), or where
+the ticks' excess wasn't mostly user mode outside every service (kernel
+work, which run time can show late). Each stretch also records where crux's
 CPU outside every service went (`otherLoad.*.kernel`: the root cgroup's
 own CPU, about the kernel threads' and interrupts', as the runner's sandbox can't see other
 processes; the CPU's system, irq and softirq time; each softirq's count;

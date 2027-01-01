@@ -2204,7 +2204,7 @@ const restOfHost = (rows: readonly Row[]): string[] => {
           "",
           [
             "What else crux did over each window, as measured beside each desktop: its CPU outside this runner's service (the kernel's own threads, including those that write the VM's disk; the GPU sampler; crux's always-on services, such as its home automation), and the card's use by anything but the runners, on its shader cores and on its video engines. crux's camera recorder, its busiest service and the usual user of those video engines, is stopped for the night, as are its file sync (Syncthing) and photo library (Immich); a stretch where any of them ran isn't published, so the card's other use should read about 0.",
-            `Its CPU (${exact ? "by the scheduler's exact run time, with interrupts" : "by /proc/stat's ticks"}) is held to ${String(REST_OF_HOST_EXTRA * 100)}% of a core plus ${String(REST_OF_HOST_SECONDS)} s past its median over the night's windows, over each window, or the night isn't published: kernel threads work in no service, so a backup's \`zfs send\` shows only here. Not over the launches or the whole run, where they mostly write the desktop's own disk.${exact ? ` A window whose CPU by /proc/stat's ticks went past the same allowance over the night's median by ticks (capped at ${String(REST_OF_HOST_CEILING * 100)}% of a core) is held too: the ticks' excess must be mostly user mode outside every service, and this runner's wait for a CPU within ${String(OWN_WAIT_FACTOR)} times its desktop and workload's median over windows within the tick gate, plus ${String(OWN_WAIT_SECONDS)} s.` : ""}`,
+            `Its CPU (${exact ? "by the scheduler's exact run time, with interrupts" : "by /proc/stat's ticks"}) is held to ${String(REST_OF_HOST_EXTRA * 100)}% of a core plus ${String(REST_OF_HOST_SECONDS)} s past its median over the night's windows, over each window, or the night isn't published: kernel threads work in no service, so a backup's \`zfs send\` shows only here. Not over the launches or the whole run, where they mostly write the desktop's own disk.${exact ? ` A window whose CPU by /proc/stat's ticks went past the same allowance over the night's median by ticks (capped at ${String(REST_OF_HOST_CEILING * 100)}% of a core), and above its run time, is held too: the ticks' excess must be mostly user mode outside every service, and this runner's wait for a CPU within ${String(OWN_WAIT_FACTOR)} times its desktop and workload's median over windows within the tick gate, plus ${String(OWN_WAIT_SECONDS)} s.` : ""}`,
             `Held to ${String(OTHER_CPU * 100)}% of a core plus ${String(OTHER_CPU_SECONDS)} s over any stretch, or the night isn't published: each other runner (held for the night, and on the card not at all); the Nix daemon, every other service but the always-on ones (crux's timers' jobs among them) and those that came and went, together.`,
             `Also held: sessions on crux to ${String(USER_CPU * 100)}% of a core plus ${String(USER_CPU_SECONDS)} s; the always-on services to ${String(ALWAYS_ON_EXTRA * 100)}% of a core past their median over the night, and the rest of the card to ${String(OTHERS_GPU_EXTRA)} points past its; each median capped at ${String((exact ? REST_OF_HOST_CEILING_EXACT : REST_OF_HOST_CEILING) * 100)}% of a core for the rest of crux, ${String(ALWAYS_ON_CEILING * 100)}% for the always-on services and ${String(OTHERS_GPU_CEILING)}% busy for the rest of the card; and no pool scrubbed, resilvered or trimmed.`,
             "Medians, and each desktop's lowest and highest run: a desktop measured beside more of the rest than another shows here.",
@@ -3085,12 +3085,12 @@ const restOfHostBurst = (
       `run ${String(run.run)}, ${stretch}: the rest of crux (its kernel threads, the GPU sampler and every service outside this runner) used ${rest.toFixed(2)} s of CPU${night.exact ? " by the scheduler's clock" : ""} in ${load.seconds.toFixed(1)} s, ${against(usual * 100, ceiling * 100, "% of a core", "the night's windows")}${kernelSplit(load)}`,
     ];
   }
-  // A burst only the ticks see used no CPU, but whatever woke with the tick
-  // may still have held the VM off its CPUs: past the tick gate, the VM's
-  // own wait for a CPU must stay near its usual over the night's windows
-  // within the tick gate, and the ticks' excess must be in user mode, as
-  // the 12-30 bursts were (a kernel thread in the root cgroup, which run
-  // time can show late, would read as system time).
+  // A burst only the ticks see (ticks above run time) used no CPU, but
+  // whatever woke with the tick may still have held the VM off its CPUs: past
+  // the tick gate, the VM's own wait for a CPU must stay near its usual over
+  // the night's windows within the tick gate, and the ticks' excess must be
+  // in user mode, as the 12-30 bursts were (a kernel thread in the root
+  // cgroup, which run time can show late, would read as system time).
   const usualTicks = night.restTicks;
   if (
     !night.exact ||
@@ -3101,6 +3101,13 @@ const restOfHostBurst = (
   }
   const ticks = restCpu(load, false);
   const excess = ticks - rest;
+  // Ticks no higher than run time saw no burst run time missed: the window
+  // passed the gate above on its own (quiet windows read about 10 points
+  // lower by the tick, so a busy but fair one can pass that gate by run
+  // time and still cross the ticks').
+  if (excess <= 0) {
+    return [];
+  }
   const rootUser = (load.cruxIntervals ?? []).reduce(
     (sum, i) => sum + i.rootOnly.user,
     0,

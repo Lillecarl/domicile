@@ -129,36 +129,41 @@ const keyStyles = css({
   paddingInline: 1.5,
 });
 const tipStyles = css({
+  // The pointer, up at the workspaces.
   "&::before": {
     backgroundColor: "accent",
     blockSize: 3,
     content: '""',
     inlineSize: 3,
-    insetInlineStart: -1,
+    insetInlineStart: 15,
     position: "absolute",
-    top: 2,
+    top: -1,
     transform: "rotate(45deg)",
   },
   alignItems: "center",
   backgroundColor: "accent",
   borderRadius: "full",
+  boxShadow: "lg",
   color: "background",
   display: "flex",
   fontSize: "sm",
   fontWeight: "semibold",
   gap: 3,
-  // In the bar, after its workspaces: over a window it would hide the hook.
-  insetInlineStart: 57,
+  // Hung from the bar, under its workspaces: in the bar it ran into the clock
+  // on most screens. It covers the window's tabs, never the hook.
+  insetInlineStart: 22,
+  lineHeight: "none",
+  paddingBlock: 1,
   paddingInlineEnd: 1,
   paddingInlineStart: 4,
   position: "fixed",
-  top: 1,
+  top: 9,
   whiteSpace: "nowrap",
   zIndex: 55,
 });
 const tipButtonStyles = css(buttonStyles, {
   backgroundColor: "background",
   color: "foreground",
-  minBlockSize: 5,
+  minBlockSize: 7,
   paddingInline: 3,
 });

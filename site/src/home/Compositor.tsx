@@ -30,7 +30,7 @@ export const Compositor = ({ where }: Props) => (
             Chromium.
           </strong>{" "}
           One engine draws your desktop and your websites, and runs your
-          Electron apps too.
+          Electron apps too. One is the least Chromiums you&apos;ll ever run.
         </p>
         <div className={actionsStyles}>
           <LinkButton href="/docs/install" size="lg">

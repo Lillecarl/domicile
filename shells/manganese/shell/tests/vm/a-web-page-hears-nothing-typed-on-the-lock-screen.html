@@ -1,0 +1,14 @@
+<!doctype html>
+<title>keys</title>
+<body style="margin: 0; height: 100vh">
+  <input id="field" />
+  <script>
+    // Keeps every key it gets in `heard`, and takes the focus back whenever it
+    // loses it.
+    window.heard = [];
+    const field = document.getElementById("field");
+    addEventListener("keydown", (event) => window.heard.push(event.key), true);
+    addEventListener("blur", () => field.focus());
+    setInterval(() => field.focus(), 50);
+  </script>
+</body>

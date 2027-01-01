@@ -217,6 +217,25 @@ test("asks to retest a check whose code changed, until it's logged again", async
   ).toBeDefined();
 });
 
+test("finished stables count, and picking a filter shows their checks", async () => {
+  const finished = (n: number, name: string) => ({
+    ...issue(
+      n,
+      `<!-- verify: stable sha=${String(n)} -->\n${addEntry(`- [ ] **${name}.** x`, `**${name}.** x`, { ...ENTRY, hardware: "desk", version: "stable 1" }) ?? ""}`,
+    ),
+    state: "closed",
+  });
+  const empty = issue(3, "<!-- verify: next after=2 -->");
+  draw([empty, finished(2, "Zoom"), finished(1, "Paste")]);
+  await screen.findByText(/on lyra/);
+  expect(screen.getByRole("button", { name: "All 2" })).toBeDefined();
+  // With nothing left to test, the newest finished stable shows its log.
+  expect(check("Zoom").getByRole("row", { name: /desk/ })).toBeDefined();
+  expect(screen.queryByRole("listitem", { name: "Paste" })).toBeNull();
+  await userEvent.click(screen.getByRole("button", { name: "Passed 2" }));
+  expect(check("Paste").getByRole("row", { name: /desk/ })).toBeDefined();
+});
+
 test("only the maintainer logs results", async () => {
   draw([STABLE], null);
   await screen.findByRole("button", { name: "Needs retest 0" });

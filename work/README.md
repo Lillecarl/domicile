@@ -30,6 +30,8 @@ labeled `verify stable`), read live from GitHub.
 - The page picks lyra and the newest stable; the login and time fill themselves in.
 - Hardware is the list in issue #4755. Add to it on the page; change or remove
   one in the issue.
+- A finished stable folds shut under **All**, unless it's the first one listed.
+  The filters count its checks and show them.
 - **Skip** sets aside an untested check that needs hardware or an account the
   maintainer lacks. It ticks the box, so the stable can finish:
   `- **Skipped** · 2026-12-27 19:52 UTC · cprussin · optional note`. A result

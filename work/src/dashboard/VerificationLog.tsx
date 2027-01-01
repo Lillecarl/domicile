@@ -130,10 +130,11 @@ export const VerificationLog = ({
       </div>
       {lists
         .filter((l) => l.checks.some((c) => shows(filter, c)))
-        .map((l) => (
+        .map((l, i) => (
           <ListCard
             canLog={canLog}
-            folded={!l.open && filter !== "retest"}
+            // The first list always shows its checks, finished or not.
+            folded={!l.open && filter === "all" && i > 0}
             key={l.n}
             list={l}
             onEdit={onEdit}
@@ -242,15 +243,9 @@ const shows = (filter: Filter, check: Dated) => {
   }
 };
 
-/** Finished lists count only toward retests: their checks are out of the way otherwise. */
-const countOf = (
-  filter: Filter,
-  lists: readonly { checks: Dated[]; open: boolean }[],
-) =>
-  lists
-    .filter(({ open }) => open || filter === "retest")
-    .flatMap(({ checks }) => checks)
-    .filter((check) => shows(filter, check)).length;
+const countOf = (filter: Filter, lists: readonly { checks: Dated[] }[]) =>
+  lists.flatMap(({ checks }) => checks).filter((check) => shows(filter, check))
+    .length;
 
 const FILTER_OF: Record<Status, Filter> = {
   agent: "passed",

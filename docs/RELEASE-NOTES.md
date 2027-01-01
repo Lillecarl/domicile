@@ -4,6 +4,14 @@ What's new for shells and apps built on Domicile, in each release. What's new
 in the manganese desktop is in
 [manganese's release notes](use/RELEASE-NOTES.md).
 
+## 1.5.0
+
+_Unreleased_
+
+### Also new
+
+- A machine's owner can let the lock screen make more D-Bus calls and hear more D-Bus signals, each allowed by a polkit rule that only root can write. Nothing changes without one. Rules for a phone's calls, call sound, sensors and ringing come with Domicile, off by default. [Polkit rules](LOCK.md#polkit-rules)
+
 ## 1.4.0
 
 _January 2, 2027_

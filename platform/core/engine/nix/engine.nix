@@ -105,6 +105,9 @@ let
     # A non-official build links with Chromium's prebuilt mold from CIPD,
     # which no Nix build has; nixpkgs' lld links instead.
     use_mold = false
+    # siso runs the steps of a pool on top of its -local_jobs, up to twice the
+    # processes that the build may have. Depth 0 is no pool.
+    action_pool_depth = 0
   '';
 
   engine = chromium.browser.overrideAttrs (old: {

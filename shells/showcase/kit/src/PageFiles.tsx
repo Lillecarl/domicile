@@ -6,23 +6,28 @@ import { desktopFolders } from "@domicile-desktop/sdk-component-library/folders"
 import { useDomicile } from "@domicile-desktop/sdk-react/domicile-provider";
 import { useMemo } from "react";
 
+import { DialogScreens } from "./DialogScreens";
+
 type Props = {
-  view: HTMLWebViewElement | null;
+  /** Holds the window's page and the views over it. `null` before it mounts. */
+  pages: HTMLElement | null;
   /** The display to open it on. */
   screen: string | undefined;
 };
 
 /** Drawn with the portal dialogs' stylesheet, which the shell loads. */
-export const PageFiles = ({ screen, view }: Props) => {
+export const PageFiles = ({ pages, screen }: Props) => {
   const { files } = useDomicile();
   const folders = useMemo(() => desktopFolders(files), [files]);
-  const request = useFileRequest(view, folders);
+  const request = useFileRequest(pages, folders);
   return request === undefined ? undefined : (
-    <ModalFilePicker
-      key={request.serial}
-      presence={{ onOpenChangeComplete: () => undefined, open: true }}
-      request={request}
-      screen={screen}
-    />
+    <DialogScreens>
+      <ModalFilePicker
+        key={request.serial}
+        presence={{ onOpenChangeComplete: () => undefined, open: true }}
+        request={request}
+        screen={screen}
+      />
+    </DialogScreens>
   );
 };

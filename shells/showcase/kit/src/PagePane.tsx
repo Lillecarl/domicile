@@ -49,6 +49,8 @@ export const PagePane = ({
 }: Props) => {
   // `null` is React's value for a ref with no element.
   const [view, setView] = useState<HTMLWebViewElement | null>(null);
+  // The page and the views its app lays over it, whose file requests bubble.
+  const [pages, setPages] = useState<HTMLDivElement | null>(null);
   const active = useDesk().active?.id === window.id;
   const page = usePageState(view);
   const problem = usePageProblem(view);
@@ -81,7 +83,7 @@ export const PagePane = ({
           {toolbar(page)}
         </div>
       )}
-      <div {...mark} data-page="">
+      <div {...mark} data-page="" ref={setPages}>
         <PageView
           onView={setView}
           resizing={resizing}
@@ -116,7 +118,7 @@ export const PagePane = ({
             question={question}
           />
         )}
-        <PageFiles screen={screen} view={view} />
+        <PageFiles pages={pages} screen={screen} />
       </div>
     </>
   );

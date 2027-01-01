@@ -3,6 +3,7 @@ import { FakeDesktop } from "@domicile-desktop/sdk/fake-desktop";
 import {
   WEBVIEW_CONTEXT_MENU_EVENT,
   WEBVIEW_DIALOG_EVENT,
+  WEBVIEW_FILE_CHOOSER_EVENT,
   WEBVIEW_GUEST_KEYDOWN_EVENT,
   WEBVIEW_PAGE_CHANGE_EVENT,
   WEBVIEW_PERMISSION_REQUEST_EVENT,
@@ -14,8 +15,11 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 
 import { AddressForm } from "./AddressForm";
 import { DeskProvider, useDeskState } from "./desk";
+import { fakeScreen } from "./fake-screen";
 import { WindowKind } from "./open-window";
 import { PagePane } from "./PagePane";
+
+const SCREEN = fakeScreen();
 
 const reported: unknown[] = [];
 
@@ -30,7 +34,7 @@ const Shell = () => {
             reported.push(fullscreen);
           }}
           resizing={false}
-          screen={undefined}
+          screen={SCREEN.name}
           seen
           toolbar={(page) => <AddressForm page={page} />}
           window={window}
@@ -43,7 +47,7 @@ const Shell = () => {
 
 const page = (fields: Parameters<FakeDesktop["openBrowser"]>[1] = {}) => {
   const fake = new FakeDesktop();
-  fake.set({ browser: { windows: [] } });
+  fake.set({ browser: { windows: [] }, displays: { list: [SCREEN] } });
   render(
     <FakeDomicile fake={fake}>
       <Shell />
@@ -199,6 +203,31 @@ describe("PagePane", () => {
     expect(screen.getByRole("dialog")).toHaveTextContent("Hello");
   });
 
+  it("picks the file its page asks for", async () => {
+    const { view } = page();
+    await picksFile(view);
+  });
+
+  it("picks the file a view its app lays over the page asks for", async () => {
+    const { fake } = page();
+    const [app] = fake.domicile.browser.windows ?? [];
+    if (app === undefined) {
+      throw new Error("no browser window opened");
+    }
+    act(() => {
+      fake.set({
+        browser: {
+          views: [{ ...app, id: "9", isHidden: false, parent: app.id }],
+        },
+      });
+    });
+    const over = document.querySelector('webview[window="9"]');
+    if (over === null) {
+      throw new Error("the view is not drawn");
+    }
+    await picksFile(over);
+  });
+
   it("opens a private page's link in its private profile", () => {
     const { fake, view } = page({ isPrivate: true, profile: "secret" });
     rightClickLink(view);
@@ -256,6 +285,32 @@ describe("PagePane", () => {
     expect(screen.getByLabelText("Password")).toHaveProperty("value", "");
   });
 });
+
+/** Asks for a file from `view`, as the engine does, and cancels the picker. */
+const picksFile = async (view: Element): Promise<void> => {
+  const canceled = Promise.withResolvers<void>();
+  const asked = Object.assign(
+    new Event(WEBVIEW_FILE_CHOOSER_EVENT, { bubbles: true, cancelable: true }),
+    {
+      accept: [],
+      cancel: () => {
+        canceled.resolve();
+      },
+      choose: () => undefined,
+      currentFolder: "",
+      home: "/home/ada",
+      mode: "open",
+      suggestedName: "",
+    },
+  );
+  act(() => {
+    view.dispatchEvent(asked);
+  });
+  // The engine cancels a request nothing claims.
+  expect(asked.defaultPrevented).toBe(true);
+  fireEvent.click(await screen.findByRole("button", { name: "Cancel" }));
+  await canceled.promise;
+};
 
 const OPEN_LINK = /open link/i;
 

@@ -3,6 +3,14 @@
 What's new in manganese, the desktop, in each release. What's new for people
 building shells is in [Domicile's release notes](../RELEASE-NOTES.md).
 
+## 1.5.0
+
+_Unreleased_
+
+### Settings
+
+- Settings can change a pointer size that is set in the config and isn't in its own list.
+
 ## 1.4.0
 
 _January 2, 2027_

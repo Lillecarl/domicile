@@ -768,6 +768,11 @@ export type ThemeConfig = {
   monospace_font_name?: string | null;
   /** Asks clients to keep animation to a minimum. */
   reduced_motion?: boolean;
+  /**
+   * How large clients draw text, in percent of its own size. Unset leaves
+   * clients their own. Below 50 and above 300 are refused.
+   */
+  text_scale_percent?: number | null;
 };
 
 /** Settings applied to every touchpad on a tty, including newly attached ones. */

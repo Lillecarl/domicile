@@ -805,6 +805,13 @@ in {
             example = "Iosevka 12";
           };
 
+          theme.text_scale_percent = lib.mkOption {
+            description = "How large applications draw text, in percent of its own size, through the settings portal. `null`, the default, leaves each application its own.";
+            type = lib.types.nullOr (lib.types.ints.between 50 300);
+            default = null;
+            example = 125;
+          };
+
           theme.force_dark = lib.mkOption {
             description = ''
               Host names of sites the browser draws dark while `theme.mode` is

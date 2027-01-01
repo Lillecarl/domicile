@@ -593,6 +593,13 @@ export const themeConfigSchema = z.strictObject({
     .nullish()
     .transform((value) => value ?? undefined),
   reduced_motion: z.boolean().prefault(false),
+  text_scale_percent: z
+    .number()
+    .int()
+    .min(50)
+    .max(300)
+    .nullish()
+    .transform((value) => value ?? undefined),
 });
 
 /** The full compositor configuration. */
@@ -750,5 +757,6 @@ export const configSchema = z.strictObject({
     mode: "dark",
     monospace_font_name: null,
     reduced_motion: false,
+    text_scale_percent: null,
   }),
 });

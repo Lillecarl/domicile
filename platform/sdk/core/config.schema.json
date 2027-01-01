@@ -1090,6 +1090,14 @@
           "default": false,
           "description": "Asks clients to keep animation to a minimum.",
           "type": "boolean"
+        },
+        "text_scale_percent": {
+          "default": null,
+          "description": "How large clients draw text, in percent of its own size. Unset leaves\nclients their own. Below 50 and above 300 are refused.",
+          "format": "uint16",
+          "maximum": 300,
+          "minimum": 50,
+          "type": ["integer", "null"]
         }
       },
       "type": "object"
@@ -1404,7 +1412,8 @@
         "icon_theme": null,
         "mode": "dark",
         "monospace_font_name": null,
-        "reduced_motion": false
+        "reduced_motion": false,
+        "text_scale_percent": null
       }
     }
   },

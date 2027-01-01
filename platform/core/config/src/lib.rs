@@ -786,6 +786,10 @@ pub struct ThemeConfig {
     /// The fixed-width font as a Pango description, such as `Iosevka 12`.
     /// Unset leaves clients their own.
     pub monospace_font_name: Option<String>,
+    /// How large clients draw text, in percent of its own size. Unset leaves
+    /// clients their own. Below 50 and above 300 are refused.
+    #[schemars(range(min = 50, max = 300))]
+    pub text_scale_percent: Option<u16>,
     /// Host names of sites the browser draws dark while the theme is dark,
     /// for sites with no dark theme of their own. A host covers its
     /// subdomains.
@@ -815,6 +819,14 @@ impl ThemeConfig {
         {
             return Err(ConfigError::Validation(format!(
                 "theme.force_dark {site:?} is not a host name, such as \"mail.google.com\""
+            )));
+        }
+        if let Some(percent) = self
+            .text_scale_percent
+            .filter(|percent| !(50..=300).contains(percent))
+        {
+            return Err(ConfigError::Validation(format!(
+                "theme.text_scale_percent {percent} is not between 50 and 300"
             )));
         }
         match (not_a_directory, self.cursor_size) {

@@ -172,7 +172,7 @@ An edit applies to the running desktop, and windows stay open:
 | `theme.accent_color`, `contrast`, `reduced_motion` | Shell and windows that read the settings portal follow |
 | `theme.cursor_theme`, `cursor_size` | The pointer on a tty is redrawn; windows that read the settings portal follow |
 | `theme.cursor_hide_after_ms`, `cursor_hide_when_typing` | The pointer is shown, and hides by the new settings |
-| `theme.font_name`, `monospace_font_name` | Windows that read the settings portal follow |
+| `theme.font_name`, `monospace_font_name`, `text_scale_percent` | Windows that read the settings portal follow |
 | `theme.force_dark` | Those sites are drawn dark from their next load |
 | `theme.icon_theme` | Shell and windows that read the settings portal follow; tray icons redrawn and later notifications drawn in it; manganese on the next menu or launcher opening, and title bars when a new app id appears |
 | `spellcheck` | Text fields check spelling in the new languages, or stop |
@@ -501,6 +501,7 @@ Applications read the rest through the settings portal
 | `theme.cursor_size` | logical pixels, at least `1` | unset: each application's own |
 | `theme.font_name` | a Pango font description, such as `"Inter 11"` | unset: each application's own |
 | `theme.monospace_font_name` | a Pango font description, such as `"Iosevka 12"` | unset: each application's own |
+| `theme.text_scale_percent` | percent, `50` to `300`, such as `125` | unset: each application's own |
 
 `icon_theme`:
 
@@ -514,14 +515,16 @@ Applications read the rest through the settings portal
 - Portal dialogs draw applications in it: `describeApps` reads it each time
   a dialog's applications change.
 
-`cursor_theme`, `cursor_size`, `font_name`, `monospace_font_name`:
+`cursor_theme`, `cursor_size`, `font_name`, `monospace_font_name`,
+`text_scale_percent`:
 
 - A per-mode `cursor_theme` switches with `mode`, including on the shell's
   toggle.
 - Served as `org.gnome.desktop.interface`'s `cursor-theme`, `cursor-size`,
-  `font-name` and `monospace-font-name`. Unset leaves each to the next portal
-  backend; a reload that unsets one signals the toolkit default: `default`,
-  `24`, `Sans 10`, `Monospace 10`.
+  `font-name`, `monospace-font-name` and `text-scaling-factor`, a factor: `125`
+  is `1.25`. Unset leaves each to the next portal backend; a reload that unsets
+  one signals the toolkit default: `default`, `24`, `Sans 10`, `Monospace 10`,
+  `1.0`.
 
 The engine draws every pointer on a tty, including a window's, from
 `cursor_theme` at `cursor_size`:

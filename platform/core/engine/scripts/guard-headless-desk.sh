@@ -15,7 +15,8 @@
 # Then the probe drives the desk as the compositor does an EIS client's input
 # (`domicile_input_inject`): a click on the right display must turn it
 # CLICKED, and the A key the left one TYPED, so the shell takes the desk's
-# input.
+# input. The right display refreshes faster, so its window holds the page, and
+# the click counts only if the engine has the pointer where the page does.
 #
 # Then it turns every display off and on again, as a shut lid does: waking must
 # turn the left display SLEPT, and the B key then WOKE, so the woken shell
@@ -51,9 +52,13 @@ WORK="$(mktemp -d /tmp/domicile-headless-desk.XXXXXX)"
 BROKER="$WORK/broker"
 ENGINE_LOG="$WORK/engine.log"
 PROBE_LOG="$WORK/probe.log"
+CONTROL="$WORK/control"
+SOCKET_LOG="$WORK/socket.log"
 
 ENGINE=""
+SOCKET=""
 cleanup() {
+  [ -n "$SOCKET" ] && kill "$SOCKET" 2>/dev/null
   # Wait for the engine, which writes its profile until it exits.
   [ -n "$ENGINE" ] && kill "$ENGINE" 2>/dev/null && wait "$ENGINE" 2>/dev/null
   rm -rf "$WORK"
@@ -67,6 +72,11 @@ for binary in chrome domicile_desk_probe; do
   }
 done
 
+command -v python3 >/dev/null || {
+  annotate "guard-headless-desk: no python3, which stands in for the compositor's control socket"
+  exit 1
+}
+
 if [ "$NEGATIVE" = "1" ]; then
   PAINTED="left=$RIGHT&right=$LEFT"
 else
@@ -74,7 +84,21 @@ else
 fi
 PAINTED="$PAINTED&clicked=$CLICKED&typed=$TYPED&slept=$SLEPT&woke=$WOKE"
 
-rm -f "$ENGINE_LOG" "$PROBE_LOG"
+rm -f "$ENGINE_LOG" "$PROBE_LOG" "$SOCKET_LOG"
+# The compositor's end of the control socket, without which the page cannot ask
+# the engine where the pointer is.
+python3 "$SCRIPTS/guard-agent-seat-in-pages-compositor.py" \
+  --socket "$CONTROL" --drive "$WORK/drive" >"$SOCKET_LOG" 2>&1 &
+SOCKET=$!
+for _ in $(seq 1 240); do
+  [ -S "$CONTROL" ] && break
+  sleep 0.5
+done
+[ -S "$CONTROL" ] || {
+  annotate_from "guard-headless-desk: the compositor stand-in never listened on $CONTROL" "$SOCKET_LOG"
+  exit 1
+}
+
 "$CHROMIUM/$OUT/chrome" \
   --ozone-platform=headless \
   --domicile-headless-desk \
@@ -84,6 +108,7 @@ rm -f "$ENGINE_LOG" "$PROBE_LOG"
   --app="domicile://shell/?$PAINTED&split=640" \
   --domicile-shell-root="$SCRIPTS" \
   --domicile-shell-module="guard-split-color.js" \
+  --domicile-control-socket="$CONTROL" \
   --no-sandbox --password-store=basic --no-first-run --disable-component-update \
   --user-data-dir="$WORK/profile" \
   --enable-logging=stderr --log-level=0 \
@@ -114,7 +139,7 @@ MEASURED="$NEGATIVE $?"
 case "$MEASURED" in
 "0 0")
   cat "$PROBE_LOG"
-  echo "PASS: each virtual display of a headless desk shows its own part of the shell, and the shell takes the desk's input, also after every display was off"
+  echo "PASS: each virtual display of a headless desk shows its own part of the shell, and the shell takes the desk's input with the pointer where the engine has it, also after every display was off"
   exit 0
   ;;
 "1 1")
@@ -123,7 +148,7 @@ case "$MEASURED" in
   exit 0
   ;;
 "0 1")
-  FAILURE="a display shows the wrong color: the desk is not laid out across them, the shell did not take a click or a key, or after every display was off it never slept or took no key (see which in the probe's log)"
+  FAILURE="a display shows the wrong color: the desk is not laid out across them, the shell did not take a click or a key, the engine has the pointer elsewhere than the page, or after every display was off it never slept or took no key (see which in the probe's log)"
   ;;
 "1 0")
   FAILURE="the control passed with the colors swapped, so the probe reads something other than the page"
@@ -137,6 +162,7 @@ case "$MEASURED" in
 esac
 
 annotate_from "guard-headless-desk: $FAILURE" "$ENGINE_LOG"
+grep "guard-split-color" "$ENGINE_LOG" >&2
 # The probe's log goes last, since a failed check's report keeps only its
 # last lines.
 tail -30 "$ENGINE_LOG" >&2

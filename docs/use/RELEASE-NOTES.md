@@ -442,6 +442,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - Casting to a TV from Intel Haswell graphics, such as a Surface Pro 3, shows video instead of a blank screen.
 - A Miracast cast waits for the TV you picked when another device connects first, instead of failing.
 - Sharing an app's window or a monitor in a browser call no longer adds a "Screen cast sound" microphone, which the call could switch to and mute you.
+- With several monitors, a recording or screen share draws the pointer where it is, instead of a monitor's width to the right.
 - Starting a new share no longer hangs every dialog.
 - Sharing a window or a screen that's playing sound starts on Ubuntu 24.04, and so does recording one, instead of hanging.
 - Sharing or recording part of a window keeps showing the part you picked when the window moves to a monitor with another scale.

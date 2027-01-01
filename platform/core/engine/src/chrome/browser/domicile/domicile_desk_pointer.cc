@@ -33,7 +33,10 @@ std::optional<gfx::PointF> ShellPointOf(const ui::LocatedEvent& event) {
       view->GetRootWindow() != target->GetRootWindow()) {
     return std::nullopt;
   }
-  const gfx::Rect page = view->GetBoundsInRootWindow();
+  // An observer's events are in screen coordinates
+  // (ui/events/event_observer.h), which are the root window's own only for one
+  // at the screen's origin.
+  const gfx::Rect page = view->GetBoundsInScreen();
   return event.root_location_f() - page.OffsetFromOrigin();
 }
 

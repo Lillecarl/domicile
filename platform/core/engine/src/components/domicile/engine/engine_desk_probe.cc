@@ -6,7 +6,8 @@
 // `--left` for its first 640 pixels and `--right` past them.
 //
 // The left display is 640x480 at 0,0 and the right one 320x240 at 640,0, so
-// each capture's center shows one side of the page.
+// each capture's center shows one side of the page. The right one refreshes
+// faster, so its window holds the page, away from the screen's origin.
 //
 // With `--clicked` and `--typed`, it then drives the desk as an EIS client
 // would through the compositor: a click on the right display must turn it
@@ -81,6 +82,7 @@ struct Wanted {
   int32_t x;
   int32_t width;
   int32_t height;
+  int32_t refresh_mhz = 60000;
   uint32_t color = 0;
 };
 
@@ -314,7 +316,7 @@ Verdict Probe(Seen* seen, base::TimeTicks deadline) {
     virtuals.push_back({.id = wanted.id,
                         .width = wanted.width,
                         .height = wanted.height,
-                        .refresh_mhz = 60000,
+                        .refresh_mhz = wanted.refresh_mhz,
                         .name = wanted.name.c_str()});
   }
   domicile_virtual_displays_configure(seen->engine, virtuals.data(),
@@ -358,7 +360,7 @@ Verdict ClickAt(Seen* seen,
   const DomicileVirtualDisplay display = {.id = desk.id,
                                           .width = desk.width,
                                           .height = desk.height,
-                                          .refresh_mhz = 60000,
+                                          .refresh_mhz = desk.refresh_mhz,
                                           .name = desk.name.c_str()};
   const DomicileDisplayLayout layout = {
       .id = desk.id,
@@ -427,7 +429,8 @@ int main(int argc, char** argv) {
        .connector = "virtual-2",
        .x = 640,
        .width = 320,
-       .height = 240},
+       .height = 240,
+       .refresh_mhz = 120000},
   };
   const std::string socket = command_line.GetSwitchValueASCII(kSocketSwitch);
   int seconds = kDefaultSeconds;

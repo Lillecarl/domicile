@@ -4,8 +4,10 @@
 //
 // With `?clicked=` and `?typed=`, a press past the split turns that side
 // `clicked`, and the A key turns the first side `typed`, so a capture shows
-// that the desk's input reached the page. The key is matched by its code: the
-// guard runs with no compositor, so no keymap.
+// that the desk's input reached the page. The press counts only where the
+// engine says the pointer is (`pointerPosition`), which is where a screen cast
+// draws it. The key is matched by its code: the guard runs with no compositor,
+// so no keymap.
 //
 // With `?slept=` and `?woke=` too, the page turns the first side `slept` when
 // it is shown after being hidden, and the B key turns it `woke`, so a capture
@@ -14,7 +16,7 @@
 // Everything is inside `HostShell`, which the document Domicile writes calls once
 // the module has loaded.
 
-export const HostShell = () => {
+export const HostShell = (_root, desktop) => {
   const query = new URLSearchParams(location.search);
   let left = query.get("left");
   let right = query.get("right");
@@ -37,8 +39,16 @@ export const HostShell = () => {
     if (clicked !== null) {
       addEventListener("pointerdown", (event) => {
         if (event.clientX >= Number(split)) {
-          right = clicked;
-          paint();
+          desktop.pointerPosition().then((at) => {
+            if (at?.x === event.clientX && at.y === event.clientY) {
+              right = clicked;
+              paint();
+            } else {
+              console.error(
+                `guard-split-color: pressed at ${event.clientX},${event.clientY}, but the engine has the pointer at ${at?.x},${at?.y}`,
+              );
+            }
+          }, console.error);
         }
       });
     }

@@ -14,9 +14,9 @@ class LocatedEvent;
 
 namespace domicile {
 
-// Where `event` is in the shell page's CSS pixels. `std::nullopt` while
-// there is no shell to be over, or for an event on another root window than
-// the shell's.
+// Where `event`, as a ui::EventObserver gets it, is in the shell page's CSS
+// pixels. `std::nullopt` while there is no shell to be over, or for an event
+// on another root window than the shell's.
 std::optional<gfx::PointF> ShellPointOf(const ui::LocatedEvent& event);
 
 // Reports every pointer move the browser process dispatches to

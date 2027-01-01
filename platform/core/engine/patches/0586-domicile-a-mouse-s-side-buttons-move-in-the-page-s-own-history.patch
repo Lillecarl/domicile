@@ -1,0 +1,56 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: domicile CI <ci@domicile.invalid>
+Date: Fri, 1 Jan 2027 00:00:00 +0000
+Subject: [PATCH] domicile: a mouse's side buttons move in the page's own
+ history
+
+A mouse's back and forward buttons did nothing in a browser window.
+WebContentsImpl::HandleMouseEvent hears a release that the page left
+alone, and steps through the history of the outermost page. For a
+<webview>'s page that is the shell's page. It has no history, so nothing
+moved; a shell with a history of its own would have gone back.
+
+The step is now in the history of the page that the shell holds: the one
+under the outermost page, on the way to the page that heard the release.
+A page that another page holds, such as a PDF's viewer, moves the page
+around it, as upstream. A page with nothing around it is its own, and
+behaves as upstream. A page that calls preventDefault() on the release
+still keeps it.
+---
+ content/browser/web_contents/web_contents_impl.cc | 17 ++++++++++++-----
+ 1 file changed, 12 insertions(+), 5 deletions(-)
+
+diff --git a/content/browser/web_contents/web_contents_impl.cc b/content/browser/web_contents/web_contents_impl.cc
+--- a/content/browser/web_contents/web_contents_impl.cc
++++ b/content/browser/web_contents/web_contents_impl.cc
+@@ -5173,15 +5173,22 @@
+   // Handle mouse button back/forward in the browser process after the render
+   // process is done with the event. This ensures all renderer-initiated history
+   // navigations can be treated consistently.
++  //
++  // domicile: in the history of the page the shell holds. Upstream takes the
++  // outermost page's, which is the shell's own here.
+   if (event.GetType() == blink::WebInputEvent::Type::kMouseUp) {
+-    WebContentsImpl* outermost = GetOutermostWebContents();
++    WebContentsImpl* page = this;
++    while (page->GetOuterWebContents() &&
++           page->GetOuterWebContents()->GetOuterWebContents()) {
++      page = page->GetOuterWebContents();
++    }
+     if (event.button == blink::WebPointerProperties::Button::kBack &&
+-        outermost->GetController().CanGoBack()) {
+-      outermost->GetController().GoBack();
++        page->GetController().CanGoBack()) {
++      page->GetController().GoBack();
+       return true;
+     } else if (event.button == blink::WebPointerProperties::Button::kForward &&
+-               outermost->GetController().CanGoForward()) {
+-      outermost->GetController().GoForward();
++               page->GetController().CanGoForward()) {
++      page->GetController().GoForward();
+       return true;
+     }
+   }
+-- 
+2.53.0
+

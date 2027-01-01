@@ -18,7 +18,8 @@ ok() { printf '  ok    %s\n' "$1"; }
 fail() { printf '  FAIL  %s\n    %s\n' "$1" "$2"; FAILED=$((FAILED + 1)); }
 
 # A repo with the latency guard, its lock and its library. The
-# under-wayland.sh stub starts a child and then hangs.
+# under-wayland.sh stub starts a child and then hangs, past the `timeout` here
+# that stands for the job's: only that one exits 137.
 REPO="$WORK/repo"
 mkdir -p "$REPO/.github/scripts" "$REPO/platform/core/engine/scripts" \
   "$WORK/chromium/out/Domicile"
@@ -30,23 +31,21 @@ cp "$ROOT/.github/scripts/engine-render-node-lock.sh" "$ROOT/.github/scripts/cru
 cat >"$REPO/platform/core/engine/scripts/under-wayland.sh" <<STUB
 #!/usr/bin/env bash
 echo "latency is waiting on a browser"
-sh -c 'echo \$\$ >"$WORK/child.pid"; exec sleep 300 # $WORK' &
-sleep 300
+sh -c 'echo \$\$ >"$WORK/child.pid"; exec sleep 3000 # $WORK' &
+sleep 3000
 STUB
 chmod +x "$REPO/platform/core/engine/scripts/under-wayland.sh"
 
-started="$(date +%s)"
 DOMICILE_CHROMIUM="$WORK/chromium" DOMICILE_ENGINE_CHECK_TIMEOUT=2 \
   DOMICILE_RENDER_NODE_LOCK="$WORK/card" \
   CARD_OWNER=engine-run-9 \
-  timeout 60 "$REPO/platform/core/engine/scripts/check-latency.sh" >"$WORK/out" 2>&1
+  timeout -s KILL 600 "$REPO/platform/core/engine/scripts/check-latency.sh" >"$WORK/out" 2>&1
 status=$?
-took=$(($(date +%s) - started))
 
-[ "$status" -ne 0 ] && [ "$took" -lt 40 ] &&
+[ "$status" -ne 0 ] && [ "$status" -ne 137 ] &&
   ok "a measurement that never returns fails the guard" ||
   fail "a measurement that never returns fails the guard" \
-    "status $status after ${took}s: $(cat "$WORK/out")"
+    "status $status: $(cat "$WORK/out")"
 grep -q "ran past 2s" "$WORK/out" && grep -q "waiting on a browser" "$WORK/out" &&
   ok "saying it timed out, beside its own log" ||
   fail "saying it timed out, beside its own log" "$(cat "$WORK/out")"

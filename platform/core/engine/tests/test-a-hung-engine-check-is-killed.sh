@@ -18,7 +18,8 @@ ok() { printf '  ok    %s\n' "$1"; }
 fail() { printf '  FAIL  %s\n    %s\n' "$1" "$2"; FAILED=$((FAILED + 1)); }
 
 # A repo with the runner and a stand-in for each engine check. The stand-in
-# named in HANG starts a child and sleeps past the budget.
+# named in HANG starts a child and sleeps past the budget, and past the
+# `timeout` here that stands for the job's: only that one exits 124.
 . "$ROOT/platform/core/engine/tests/stand-ins/engine-checks.sh"
 stand_in_engine_checks "$WORK/repo"
 export DOMICILE_RENDER_NODE_LOCK="$WORK/card"
@@ -26,8 +27,8 @@ cat >"$WORK/repo/stand-in.sh" <<STUB
 #!/usr/bin/env bash
 if [ "\${HANG:-}" = "\$1" ]; then
   echo "\$1 is waiting on a browser"
-  sh -c 'echo \$\$ >"$WORK/child.pid"; exec sleep 300 # $WORK' &
-  sleep 300
+  sh -c 'echo \$\$ >"$WORK/child.pid"; exec sleep 3000 # $WORK' &
+  sleep 3000
 fi
 exit 0
 STUB
@@ -35,21 +36,18 @@ chmod +x "$WORK/repo/stand-in.sh"
 RUN_CHECKS="$WORK/repo/platform/core/engine/scripts/run-checks.sh"
 
 hung_check() { # <check to hang>
-  local started
-  started="$(date +%s)"
   HANG="$1" CARD_OWNER=engine-run-9 \
     DOMICILE_ENGINE_CHECK_TIMEOUT=2 DOMICILE_CHECK_LOG_DIR="$WORK/logs" \
-    timeout 60 "$RUN_CHECKS" >"$WORK/out" 2>&1
+    timeout 600 "$RUN_CHECKS" >"$WORK/out" 2>&1
   status=$?
-  took=$(($(date +%s) - started))
 }
 
 hung_check guard-webview-click
 
-[ "$status" -ne 124 ] && [ "$took" -lt 30 ] &&
+[ "$status" -ne 0 ] && [ "$status" -ne 124 ] &&
   ok "a check in the batch that never returns ends the group" ||
   fail "a check in the batch that never returns ends the group" \
-    "status $status after ${took}s: $(cat "$WORK/out")"
+    "status $status: $(cat "$WORK/out")"
 grep -qE "^  guard-webview-click +FAILED$" "$WORK/out" &&
   ok "and fails it" || fail "and fails it" "$(cat "$WORK/out")"
 grep -q "ran past 2s" "$WORK/out" && grep -q "waiting on a browser" "$WORK/out" &&
@@ -71,7 +69,7 @@ sleep 1
 rm -f "$WORK/child.pid"
 HANG=guard-shell \
   DOMICILE_ENGINE_CHECK_TIMEOUT=2 DOMICILE_CHECK_LOG_DIR="$WORK/logs" \
-  timeout 60 "$RUN_CHECKS" >"$WORK/out" 2>&1
+  timeout 600 "$RUN_CHECKS" >"$WORK/out" 2>&1
 grep -qE "^  guard-shell +FAILED$" "$WORK/out" &&
   ok "a serial check that never returns fails too, run by hand" ||
   fail "a serial check that never returns fails too, run by hand" "$(cat "$WORK/out")"

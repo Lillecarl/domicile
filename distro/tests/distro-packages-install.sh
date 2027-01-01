@@ -35,17 +35,17 @@ PACKAGES="$(cd "$PACKAGES" && pwd)"
 [ -n "$REPO" ] || REPO="$(mktemp -d)"
 REPO="$(cd "$REPO" && pwd)"
 
-# Each distribution's image, its package, and how it installs a local package
-# (`$1`) without recommended ones.
+# Each distribution's image on Docker Hub, its package, and how it installs a
+# local package (`$1`) without recommended ones.
 image_of() {
   case "$1" in
-    (debian) echo debian:trixie ;;
-    (debian-12) echo debian:bookworm ;;
-    (ubuntu) echo ubuntu:24.04 ;;
-    (ubuntu-22.04) echo ubuntu:22.04 ;;
-    (fedora) echo fedora:44 ;;
+    (debian) echo library/debian:trixie ;;
+    (debian-12) echo library/debian:bookworm ;;
+    (ubuntu) echo library/ubuntu:24.04 ;;
+    (ubuntu-22.04) echo library/ubuntu:22.04 ;;
+    (fedora) echo library/fedora:44 ;;
     (opensuse) echo opensuse/tumbleweed:latest ;;
-    (arch) echo archlinux:latest ;;
+    (arch) echo library/archlinux:latest ;;
     (*) return 1 ;;
   esac
 }
@@ -58,6 +58,8 @@ package_of() {
     (arch) echo '*.pkg.tar.zst' ;;
   esac
 }
+# shellcheck source=distro/tests/lib/pull-image.sh
+. "$ROOT/distro/tests/lib/pull-image.sh"
 # shellcheck source=distro/tests/lib/opensuse-refresh.sh
 . "$ROOT/distro/tests/lib/opensuse-refresh.sh"
 # How dnf reads Fedora's mirrors, any of which can send damaged metadata or
@@ -141,13 +143,18 @@ for distro in ${DOMICILE_DISTROS:-debian debian-12 ubuntu ubuntu-22.04 fedora op
     package="/packages/$1"
   fi
   echo "== $distro ($image): $package =="
+  pull_image "$image" || {
+    echo "FAIL: $distro: no registry sent $image, so nothing was installed"
+    FAILED=$((FAILED + 1))
+    continue
+  }
   # One `sh -c`, so the install and the checks share the container.
   if timeout -k 30 1800 docker run --rm \
       -v "$PACKAGES:/packages:ro" \
       -v "$REPO:/repo:ro" \
       -v "$INSTALLED:/distro-installed.sh:ro" \
       -v "$RECOMMENDED:/recommended-exist.sh:ro" \
-      "$image" sh -c "$install && sh /distro-installed.sh && sh /recommended-exist.sh" \
+      "$IMAGE" sh -c "$install && sh /distro-installed.sh && sh /recommended-exist.sh" \
       sh "$package" 2>&1 | sed "s/^PASS: /PASS: $distro: /"; then
     echo "$distro: ok"
   # `timeout`'s status, or that of the kill it falls back to.

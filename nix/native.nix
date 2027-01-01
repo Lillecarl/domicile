@@ -49,6 +49,9 @@ let
   );
   prepParts = import ./engine-prepared.nix { pkgs = enginePkgs; };
 
+  # From the flake's nixpkgs: siso needs a newer Go than the engine's has.
+  siso = import ../platform/core/engine/nix/siso.nix { inherit pkgs; };
+
   # The recipe's buildPath with the files a release tarball holds, as one
   # directory in a tarball, which `distro/nix/engine.nix` unpacks.
   engineFromSources = built.overrideAttrs (old: {
@@ -215,6 +218,7 @@ in
 {
   inherit
     pkgs
+    siso
     engineBuild
     engine
     binaries

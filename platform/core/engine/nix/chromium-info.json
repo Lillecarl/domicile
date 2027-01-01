@@ -832,7 +832,13 @@
       "rev": "3592282f644d1cad80a621d2789de2b6cf6ce16a",
       "version": "0-unstable-2026-12-16"
     },
-    "npmHash": "sha256-P7EOD/Tsur9/R6/lYSMxPjzwWaje10VepIZUUQo3dU0="
+    "npmHash": "sha256-P7EOD/Tsur9/R6/lYSMxPjzwWaje10VepIZUUQo3dU0=",
+    "siso": {
+      "hash": "sha256-g71Yi5RhN/G1+h8aE+EBbyIePOzfIGcqfxtyZosCZ78=",
+      "rev": "6d0fd8fbce946f044965a12fee63060cc927afe7",
+      "vendorHash": "sha256-tYw0sL7TJ1qoOLsbC+oudLa22tmBPZxhmX3ZQPV7pFU=",
+      "version": "0-unstable-2026-12-15"
+    }
   },
   "tarball": {
     "hash": "sha256-HP52UzTRWpwObuSIPLeNz6BGT7ltj6r02JXlWLCfT2k=",

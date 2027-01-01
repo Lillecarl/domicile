@@ -86,14 +86,35 @@ async def gn_lock(rev: str, deps_file: str) -> dict[str, str]:
     if found is None:
         raise RuntimeError("DEPS names no gn_version")
     gn_rev = found.group(1)
-    rc, out, err = await run(
-        "curl", "-sf", f"https://gn.googlesource.com/gn/+/{gn_rev}?format=JSON"
-    )
-    if rc != 0:
-        raise RuntimeError(f"gn commit lookup failed:\n{err}")
-    when = json.loads(out.split("\n", 1)[1])["committer"]["time"]
-    date = datetime.strptime(when, "%a %b %d %H:%M:%S %Y %z").date().isoformat()
+    date = await commit_date(f"https://gn.googlesource.com/gn/+/{gn_rev}")
     return {"version": f"0-unstable-{date}", "rev": gn_rev, "hash": FAKE}
+
+
+async def siso_lock(deps_file: str, old: dict[str, str] | None) -> dict[str, str]:
+    """The old entry while DEPS names its revision. Else no hash stays: an old one would take the old source in silence."""
+    found = re.search(r"'siso_version': 'git_revision:([0-9a-f]+)'", deps_file)
+    if found is None:
+        raise RuntimeError("DEPS names no siso_version")
+    rev = found.group(1)
+    if old and old["rev"] == rev:
+        return old
+    date = await commit_date(f"https://chromium.googlesource.com/build/+/{rev}")
+    return {
+        "version": f"0-unstable-{date}",
+        "rev": rev,
+        "hash": FAKE,
+        "vendorHash": FAKE,
+    }
+
+
+async def commit_date(url: str) -> str:
+    rc, out, err = await run("curl", "-sf", f"{url}?format=JSON")
+    if rc != 0:
+        raise RuntimeError(f"commit lookup failed: {url}\n{err}")
+    when = json.loads(out.split("\n", 1)[1])["committer"]["time"]
+    # The zone follows, and is not there for UTC.
+    day = " ".join(when.split()[:5])
+    return datetime.strptime(day, "%a %b %d %H:%M:%S %Y").date().isoformat()
 
 
 async def release_tarball(version: str) -> dict[str, str] | None:
@@ -149,6 +170,7 @@ async def main() -> int:
             "depot_tools": DEPOT_TOOLS,
             "gn": await gn_lock(rev, deps_file),
             "npmHash": FAKE,
+            "siso": await siso_lock(deps_file, old["deps"].get("siso")),
         },
     }
     tarball = await release_tarball(lock["version"])
@@ -211,6 +233,19 @@ async def main() -> int:
     async with anyio.create_task_group() as tg:
         for fod in fods:
             tg.start_soon(one, fod)
+
+    # siso's modules are listed in its source, so that hash comes first.
+    siso = f"(import {ENGINE.parents[2] / 'nix/native.nix'} {{ system = builtins.currentSystem; }}).siso"
+    for key, attribute in (("hash", "src"), ("vendorHash", "goModules")):
+        if failures or lock["deps"]["siso"][key] != FAKE:
+            continue
+        try:
+            lock["deps"]["siso"][key] = await prefetch(
+                Fod(f"siso {attribute}", f"{siso}.{attribute}")
+            )
+            await write()
+        except RuntimeError as error:
+            failures.append(str(error))
 
     # npm's lock lives in src, so its hash comes last.
     if not failures:

@@ -211,6 +211,12 @@
         "why": "Loads the system's libEGL.so.1 by its fixed name to import client dmabufs, so EGL isn't a build dependency."
       }
     },
+    "network": {
+      "files": {
+        "src/app_sockets.rs": 1
+      },
+      "why": "Opens a kernel netlink socket (NETLINK_SOCK_DIAG) that asks which of this machine's local (Unix) sockets are connected to each other, to tell that a program an agent started asked a running app for its new window. It reaches no address, on this machine or off it, and reads nothing sent over those sockets."
+    },
     "programs": {
       "{}": {
         "files": {

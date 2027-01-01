@@ -2,10 +2,11 @@
 //! it points at or focused, never moving the user's pointer or keyboard, and
 //! never into an app the user is in. See `src/agent_seats.rs`.
 
+mod raw;
 mod running;
 
 use std::io::{BufRead, BufReader, Write};
-use std::os::unix::net::UnixStream;
+use std::os::unix::net::{UnixListener, UnixStream};
 
 use domicile_protocol::{
     touch::Touch, AgentPageInput, AgentReach, ChromeMessage, EmulatedInput, HostMessage,
@@ -13,6 +14,7 @@ use domicile_protocol::{
     SystemRequest, TextField,
 };
 
+use crate::raw::Raw;
 use crate::running::agents::{an_agent_let_in, an_agent_let_reach, let_in};
 use crate::running::{Client, Compositor, THE_PASSPHRASE};
 
@@ -1982,16 +1984,15 @@ fn a_closed_window_leaves_the_agents_seats() {
 /// <session>` does, under a shell so the window is the started program's
 /// child's, and returns why it was refused.
 fn the_agent_starts(compositor: &Compositor, session: u32, title: &str) -> Option<String> {
+    let client = format!("{} --title {title}", env!("CARGO_BIN_EXE_test-client"));
+    the_agent_runs(compositor, session, &client)
+}
+
+/// Runs the shell command `line` for the agent, as [`the_agent_starts`] does.
+fn the_agent_runs(compositor: &Compositor, session: u32, line: &str) -> Option<String> {
     let mut asking = UnixStream::connect(compositor.socket()).expect("the chrome socket is up");
     let said = serde_json::to_string(&ChromeMessage::Exec {
-        command: vec![
-            "sh".to_string(),
-            "-c".to_string(),
-            format!(
-                "{} --title {title}; true",
-                env!("CARGO_BIN_EXE_test-client")
-            ),
-        ],
+        command: vec!["sh".to_string(), "-c".to_string(), format!("{line}; true")],
         agent: Some(session),
     })
     .unwrap();
@@ -2036,6 +2037,76 @@ fn a_window_an_agent_starts_is_held_by_it_from_the_start() {
     );
 
     assert_eq!(as_the_agent(&compositor, session, tap("a")), None);
+}
+
+/// An app that was already running, such as an Emacs daemon, opens the window
+/// an agent's program asked it for: the agent's, though the user types in
+/// another window of that app. Its next window is the user's.
+#[test]
+fn a_running_app_opens_an_agents_programs_window_held_by_the_agent() {
+    let compositor = Compositor::started_with(ONE_DISPLAY);
+    let mut chrome = compositor.chrome();
+    let appeared = |chrome: &mut test_chrome::Chrome| {
+        let heard = chrome
+            .wait_for(|message| matches!(message, HostMessage::AppAppeared { .. }))
+            .expect("the app's window is announced");
+        match heard {
+            HostMessage::AppAppeared { app_id, .. } => app_id,
+            _ => unreachable!("the wait matched on this variant"),
+        }
+    };
+    let mut app = Raw::connected(&compositor);
+    let _first = app.drawn_window((100, 100));
+    app.roundtrip();
+    let users = appeared(&mut chrome);
+    chrome
+        .say(&ChromeMessage::FocusApp { app_id: users })
+        .expect("the chrome can move the keyboard");
+    compositor.wait_for_log("keyboard focus -> client");
+    let (_held, session) = an_agent_let_in(&compositor, &mut chrome);
+
+    // The app's own socket, which the agent's program asks on. The test client
+    // dials the socket it is told is its display, and waits for an answer.
+    let directory = tempfile::tempdir().expect("a directory for the app's socket");
+    let socket = directory.path().join("app.sock");
+    let listening = UnixListener::bind(&socket).expect("the app listens");
+    let asks = format!(
+        "WAYLAND_DISPLAY={} {}",
+        socket.display(),
+        env!("CARGO_BIN_EXE_test-client")
+    );
+    assert_eq!(the_agent_runs(&compositor, session, &asks), None);
+    let (_asked, _) = listening.accept().expect("the agent's program asks");
+
+    let _second = app.drawn_window((100, 100));
+    app.roundtrip();
+    let held = chrome
+        .wait_for(|message| match message {
+            HostMessage::AppAppeared { .. } => true,
+            HostMessage::Seats { seats } => seats.iter().any(|seat| !seat.holds.is_empty()),
+            _ => false,
+        })
+        .expect("the agent's window is announced");
+    let HostMessage::Seats { seats } = held else {
+        panic!("the shell heard of the agent's window before it was held: {held:?}")
+    };
+    assert_eq!(seats[0].holds, [appeared(&mut chrome)]);
+    // The user types in the app, so its one keyboard stays theirs.
+    assert_eq!(seats[0].focused, None);
+
+    let _third = app.drawn_window((100, 100));
+    app.roundtrip();
+    let next = chrome
+        .wait_for(|message| match message {
+            HostMessage::AppAppeared { .. } => true,
+            HostMessage::Seats { seats } => seats.iter().any(|seat| seat.holds.len() > 1),
+            _ => false,
+        })
+        .expect("the user's window is announced");
+    assert!(
+        matches!(next, HostMessage::AppAppeared { .. }),
+        "the user's next window went to the agent: {next:?}"
+    );
 }
 
 /// A window an agent started takes its keyboard out of the browser's pages,

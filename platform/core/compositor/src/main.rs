@@ -74,6 +74,7 @@ mod agent_seats;
 mod anchors;
 mod app_logins;
 mod app_scope;
+mod app_sockets;
 mod bell;
 mod blanking;
 mod buffer_transform;

@@ -70,6 +70,7 @@ const MODULES: [(Subsystem, &[&str]); 13] = [
             "activation",
             "anchors",
             "app_scope",
+            "app_sockets",
             "spawning",
             "launches",
             "peer_process",

@@ -62,12 +62,13 @@ use smithay::wayland::selection::data_device::clear_data_device_selection;
 use smithay::wayland::selection::primary_selection::clear_primary_selection;
 use smithay::wayland::selection::share_selection_devices;
 use smithay::wayland::shell::xdg::PopupSurface;
-use tracing::debug;
+use tracing::{debug, warn};
 
 use domicile_protocol::{
     AgentPageInput, AgentSeat as SeatSummary, HostMessage, PointerAxisSource, WindowAsk,
 };
 
+use crate::app_sockets;
 use crate::configured_displays::Answer;
 use crate::seat::x_keycode;
 use crate::surface_commit::window_geometry;
@@ -141,6 +142,9 @@ pub struct AgentSeats {
     /// The agent session each program an agent started is for, by its pid.
     /// Its windows, and its children's, start held by that agent.
     started: HashMap<u32, u32>,
+    /// The programs of an agent's that a running app opened a window for, each
+    /// with its session. An app's later windows are not for them.
+    answered: HashMap<u32, u32>,
     /// The agent session each question to the browser is for, by serial.
     asked: HashMap<u64, u32>,
     /// The serial of the next question to the browser. See
@@ -277,6 +281,29 @@ impl AgentSeats {
             at = parent_of(at)?;
         }
         None
+    }
+
+    /// The agent session whose program asked the running app `pid` for the
+    /// window it now opens, as `emacsclient` asks an Emacs daemon. Each
+    /// program gets one: it may stay connected for as long as its window is
+    /// open, while the user opens more of the app's.
+    fn asked_for(&mut self, pid: u32) -> std::io::Result<Option<u32>> {
+        // Most windows open with no agent's program running.
+        if self.started.is_empty() {
+            return Ok(None);
+        }
+        let running = app_sockets::processes()?;
+        self.answered.retain(|program, _| running.contains(program));
+        let programs = running.into_iter().filter(|program| {
+            !self.answered.contains_key(program) && self.started_for(*program).is_some()
+        });
+        let Some(program) = app_sockets::asking(pid, programs)? else {
+            return Ok(None);
+        };
+        let session = self.started_for(program);
+        self.answered
+            .extend(session.map(|session| (program, session)));
+        Ok(session)
     }
 
     /// Serials for questions to the browser. They start from the clock, so
@@ -553,6 +580,9 @@ impl DomicileCompositor {
         self.agent_seats.gone.insert(session);
         self.agent_seats
             .started
+            .retain(|_, started_for| *started_for != session);
+        self.agent_seats
+            .answered
             .retain(|_, started_for| *started_for != session);
         self.agent_seats
             .turned_away
@@ -1534,11 +1564,23 @@ impl DomicileCompositor {
     /// a program an agent started is that agent's: its keyboard goes in, and
     /// the chromes hear it held before they hear of the window, so the shell
     /// leaves the user's keyboard where it is.
+    ///
+    /// So is a window an app that was already running opens for such a
+    /// program. The user may be typing in that app, whose one keyboard then
+    /// stays theirs: the agent holds the window without it.
     pub fn agents_window_appeared(&mut self, app_id: &str, surface: &WlSurface) {
         let Ok(pid) = u32::try_from(crate::clients::owner_of(surface).pid) else {
             return;
         };
-        let Some(session) = self.agent_seats.started_for(pid) else {
+        let started = self.agent_seats.started_for(pid);
+        let asked = match started {
+            Some(_) => None,
+            None => self.agent_seats.asked_for(pid).unwrap_or_else(|why| {
+                warn!(pid, %why, "cannot tell whether an agent asked for this app's window");
+                None
+            }),
+        };
+        let Some(session) = started.or(asked) else {
             return;
         };
         if let Err(why) = self.agent_seat(session) {
@@ -1549,10 +1591,19 @@ impl DomicileCompositor {
             return;
         }
         if let Err(why) = self.someone_else_holds(session, surface, true) {
+            if asked.is_none() {
+                debug!(
+                    session,
+                    app_id, why, "a window an agent started is the user's"
+                );
+                return;
+            }
             debug!(
                 session,
-                app_id, why, "a window an agent started is the user's"
+                app_id, why, "a window an agent asked for is held without its keyboard"
             );
+            self.agent_seats.used(session, app_id.to_string());
+            self.tell_the_chromes_the_seats(false);
             return;
         }
         debug!(session, app_id, "a window an agent started is held by it");

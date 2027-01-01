@@ -167,6 +167,12 @@ it does to a client. It asks the browser instead:
   in a group of its own beside the user's, so it shows, and still focuses one
   that opens on an empty workspace, where the user's keyboard has nowhere
   else to be.
+- A window an app that was already running opens for such a program, as an
+  Emacs daemon does for `emacsclient`, is the agent's too. The compositor
+  finds the program by its connection to the app's Unix socket
+  (`app_sockets.rs`), and gives each program one window. If the user is typing
+  in that app, the agent holds the window without its keyboard. An app asked
+  over D-Bus is not found this way.
 - A URL an agent opens gets a new browser window. The engine lists it with
   `agent` set, so the shell opens it unfocused, and answers its id; `domicile`
   then puts the seat's keyboard in it, as `focus_window` does.

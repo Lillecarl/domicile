@@ -683,6 +683,10 @@ the agent's own seat, with the agent's keyboard in them. It gets no activation
 token, so it never takes the user's focus. A shell leaves a new window whose
 `heldBy` is set unfocused.
 
+A window an app that was already running opens for such a program, as an Emacs
+daemon does for `emacsclient`, is the agent's too. While the user types in that
+app, the agent's keyboard stays out of it.
+
 ```
 domicile exec kitty --hold btop
 ```

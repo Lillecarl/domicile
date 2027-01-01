@@ -4,6 +4,14 @@ What's new for shells and apps built on Domicile, in each release. What's new
 in the manganese desktop is in
 [manganese's release notes](use/RELEASE-NOTES.md).
 
+## 1.5.0
+
+_Unreleased_
+
+### Fixes
+
+- Holding a finger on an image that can be dragged starts the drag. It ended the browser process, and the session with it.
+
 ## 1.4.0
 
 _January 2, 2027_

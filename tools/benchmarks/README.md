@@ -790,6 +790,8 @@ still differs, and which way it leans:
   (`--enable-logging=stderr --log-level=2`), its compositor errors only, and
   its Electron hosts warnings and errors (debug lines left out off the
   journal); stock Chromium, Slack and VSCodium log at their own defaults.
+  Since engine s89c22018fcd0, Domicile's engine writes upstream's "tile
+  memory limits exceeded" error once per 10 seconds, not every frame.
   Elsewhere each app writes to its own file under /tmp; on Domicile both
   Electron hosts, and the apps' own output, go through the launcher into
   the desktop's log, as the compositor starts them, and nothing goes to
@@ -809,7 +811,11 @@ still differs, and which way it leans:
   restarts a part (the engine's patches 0237, 0248, 0255, logged at the
   error level the engine runs at; patch 0314's lines are warnings, which
   it doesn't log; "starting the ... again"), as start-hyprland does when
-  it restarts a Hyprland that crashed. To notice a part that hangs rather
+  it restarts a Hyprland that crashed. Since engine s89c22018fcd0 a page
+  must go without a frame for 10 seconds before the engine's stall lines
+  come (2 to 3 before), so a shorter stall goes unlogged and no longer
+  holds publishing: stall counts before and after that engine don't
+  compare. The drawing check above still holds. To notice a part that hangs rather
   than crashes, Domicile's launcher asks the engine and the compositor a
   question every 10 seconds (every 5 while one owes an answer), through
   the window too: a little work no other desktop does at rest (against

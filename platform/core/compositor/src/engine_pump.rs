@@ -16,7 +16,7 @@ use smithay::wayland::{
 };
 use tracing::{debug, error, warn};
 
-use crate::configure_answers::{ConfigureAnswers, Resize, Resized};
+use crate::configure_answers::Resize;
 use crate::dmabuf_descriptor::descriptor_from;
 use crate::engine::Clipboard;
 use crate::engine_buffers::Returned;
@@ -27,6 +27,7 @@ use crate::idle::arrives_lit;
 use crate::selections::Holder;
 use crate::surface_commit::{committed_buffer, CommittedBuffer};
 use crate::which_engine::another_engine;
+use crate::windows::LaidOut;
 use crate::{engine, thread_priority};
 use crate::{CalloopData, DomicileCompositor};
 
@@ -233,36 +234,16 @@ impl DomicileCompositor {
                         crate::scale::zoomed(scale.unwrap_or(self.device_pixel_ratio), zoom),
                     );
                     tracing::debug!(%app_id, width, height, ?number, "engine configure -> client");
-                    self.tile_unless_a_shell_says(&app_id);
-                    match number {
-                        Some(number) => {
-                            let resize = Resize {
-                                number,
-                                device_size,
-                                size: (width, height),
-                            };
-                            let resized = self
-                                .configure_answers
-                                .entry(app_id.clone())
-                                .or_insert_with(ConfigureAnswers::new)
-                                .resize(resize, Instant::now());
-                            match resized {
-                                Resized::Send(resize) => {
-                                    self.send_resize(&app_id, &toplevel, resize)
-                                }
-                                Resized::Waits(until) => self.resize_when_overdue(app_id, until),
-                                Resized::Coalesced => {}
-                            }
-                        }
-                        // Sends only if the size differs from the last
-                        // acknowledged configure.
-                        None => {
-                            toplevel.with_pending_state(|state| {
-                                state.size = Some((width as i32, height as i32).into());
-                            });
-                            toplevel.send_pending_configure();
-                        }
-                    }
+                    let size = (width, height);
+                    let laid_out = match number {
+                        Some(number) => LaidOut::Numbered(Resize {
+                            number,
+                            device_size,
+                            size,
+                        }),
+                        None => LaidOut::Unnumbered(size),
+                    };
+                    self.lay_out(&app_id, &toplevel, laid_out);
                 }
                 // Handled by the session, with the lingering surfaces.
                 engine::Event::Released { .. }

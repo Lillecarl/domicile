@@ -637,7 +637,7 @@ impl DomicileCompositor {
     /// Tell the pages listening what a client asked of its window, and answer
     /// with a configure of the states it has.
     ///
-    /// The shell decides and sets states with `set_window_states`. xdg-shell
+    /// The shell decides and sets states with `SetWindowStates`. xdg-shell
     /// requires the configure even when nothing changed. Before the first
     /// configure, that configure is the answer.
     ///

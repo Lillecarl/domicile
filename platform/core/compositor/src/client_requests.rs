@@ -30,7 +30,6 @@ use crate::spawning::spawn_client;
 use crate::surface_commit::window_geometry;
 use crate::tray::TokenHanded;
 use crate::virtual_monitors::Resized;
-use crate::windows::StatesFrom;
 use crate::DomicileCompositor;
 
 /// A chrome request that must run on the Wayland thread, where the seat and
@@ -176,7 +175,7 @@ pub enum ClientRequest {
         bounds: domicile_scene::Bounds,
     },
     /// The page replaced the states it set on window `app_id`. See
-    /// [`set_window_states`].
+    /// [`DomicileCompositor::take_the_shells_states`].
     SetWindowStates {
         app_id: String,
         states: Vec<WindowState>,
@@ -963,8 +962,7 @@ impl DomicileCompositor {
             },
             ClientRequest::SetWindowStates { app_id, states } => match self.toplevel_for(&app_id) {
                 Some(toplevel) => {
-                    self.states.insert(app_id, StatesFrom::Shell);
-                    set_window_states(&toplevel, &states);
+                    self.take_the_shells_states(&app_id, &toplevel, &states);
                 }
                 // The window closed while the message was in flight; the
                 // connection checked the id.
@@ -1127,11 +1125,11 @@ impl DomicileCompositor {
     }
 }
 
-/// Replace the states a shell sets on `toplevel` with `states`, and configure
-/// it if they changed.
+/// Replace the states a shell sets on `toplevel` with `states`, for its next
+/// configure.
 ///
 /// `activated` and `suspended` are the compositor's and are kept.
-pub fn set_window_states(toplevel: &ToplevelSurface, states: &[WindowState]) {
+pub fn mark_window_states(toplevel: &ToplevelSurface, states: &[WindowState]) {
     let maximized_for_tiled = toplevel.version() < TILED_SINCE
         && !states.contains(&WindowState::Fullscreen)
         && states.iter().copied().any(is_tiled);
@@ -1148,10 +1146,6 @@ pub fn set_window_states(toplevel: &ToplevelSurface, states: &[WindowState]) {
             pending.states.set(xdg_toplevel::State::Maximized);
         }
     });
-    // Before the first configure, that configure carries them.
-    if toplevel.is_initial_configure_sent() {
-        toplevel.send_pending_configure();
-    }
 }
 
 /// Every `xdg_toplevel` state a shell sets.

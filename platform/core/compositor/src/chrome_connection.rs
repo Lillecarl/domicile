@@ -81,7 +81,7 @@ fn write_responses(
     let mut writer = writer.lock().unwrap();
     for message in responses {
         let message = freshened(hub, message);
-        crate::protocol_trace::trace("the shell that asked", &message);
+        crate::protocol_trace::trace("host -> the shell that asked", &message);
         if writer.write_all(to_line(&message).as_bytes()).is_err() {
             return false;
         }
@@ -345,7 +345,7 @@ fn read_chrome_messages(
             move |message| {
                 // A failed write means the page is gone; this connection's
                 // reader then ends and drops `system`.
-                crate::protocol_trace::trace("the shell that asked", &message);
+                crate::protocol_trace::trace("host -> the shell that asked", &message);
                 let mut writer = writer.lock().unwrap();
                 let _ = writer.write_all(to_line(&message).as_bytes());
                 let _ = writer.flush();
@@ -511,16 +511,9 @@ fn read_chrome_messages(
     for line in reader.lines() {
         let Ok(line) = line else { break };
         let said = parse_chrome(line.trim());
-        // Log every frame verbatim, except `unlock`, which carries the
-        // passphrase. That one is logged parsed, and its `Debug` redacts the
-        // passphrase (`domicile_protocol::Passphrase`).
-        //
-        // A frame that fails to parse is still logged verbatim. A passphrase
-        // only reaches that path if `unlock` itself is misspelled or malformed.
-        if matches!(said, Ok(ChromeMessage::Unlock { .. })) {
-            tracing::trace!("chrome -> host chrome_msg=an unlock, whose passphrase is not printed");
-        } else {
-            tracing::trace!(chrome_msg = %line.trim(), "chrome -> host");
+        // One that does not parse is reported below.
+        if let Ok(message) = &said {
+            crate::protocol_trace::trace("chrome -> host", message);
         }
         if app {
             if !write_responses(hub, writer, answer_an_app(hub, &system, line.trim(), said)) {
@@ -1121,8 +1114,7 @@ fn read_chrome_messages(
             Err(err) => {
                 // Log the error, which names the field, but not the frame. The
                 // frame may hold keycodes or argv, and drifting
-                // `pointer_motion` would log 60 lines a second. The frame is
-                // already logged at trace above.
+                // `pointer_motion` would log 60 lines a second.
                 error!(%err, "{}", grepped::UNPARSEABLE);
                 system
                     .refuse_unreadable(line.trim(), &err)

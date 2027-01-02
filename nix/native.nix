@@ -182,13 +182,18 @@ let
     buildInputs = old.buildInputs ++ [ pkgs.libpulseaudio pkgs.flac ];
     # `domicile --version` reads it, in the release tarball's format
     # (.github/scripts/engine-release-package.sh). Written here, not in
-    # engineBuild, so a change to it rebuilds no engine. The series identity
-    # is the engine build's store hash; a Nix build has no clock to record.
+    # engineBuild, so a change to it rebuilds no engine. A Nix build has no
+    # clock to record. Two values have to stay out, for this package is 1 GB:
+    # - the commit, which makes a new package for each commit that leaves the
+    #   engine as it is. `bin/domicile` records its own.
+    # - the engine build's whole store hash, which Nix takes for a reference, so
+    #   each machine with the engine gets its 300 MB archive too. `--version`
+    #   prints twelve characters.
     postInstall = (old.postInstall or "") + ''
       cat > "$out/PROVENANCE" <<'PROV'
       domicile engine, built by Nix (nix/native.nix)
-      series identity: ${builtins.substring 0 32 (baseNameOf (toString engineBuild))}
-      domicile commit: ${rev}
+      series identity: ${builtins.substring 0 12 (baseNameOf (toString engineBuild))}
+      domicile commit: unrecorded
       chromium pin:    ${chromiumPin}
       built:           in the Nix sandbox
       build:           nix (nixpkgs' Chromium recipe with the domicile patches)

@@ -169,6 +169,9 @@ source_set("domicile") {
     "//chrome/browser/web_applications",
     # Ad and tracker blocking, with Brave's filter engine.
     "//components/domicile:app_roots",
+    # Joins the accessibility bus when a screen reader starts.
+    "//components/domicile:accessibility_status",
+    "//ui/accessibility",
     # Finds a browser window's page for a capture of it alone.
     "//components/domicile:browser_window_capture_target",
     # Lists each browser window for capture tools.

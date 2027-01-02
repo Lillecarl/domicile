@@ -835,6 +835,22 @@ source_set("portal_file_chooser") {
   ]
 }
 
+# Hears AT-SPI say that accessibility is on, for a screen reader that starts
+# after the desktop.
+source_set("accessibility_status") {
+  sources = [
+    "browser/accessibility_status.cc",
+    "browser/accessibility_status.h",
+  ]
+
+  public_deps = [
+    "//base",
+    "//dbus",
+  ]
+
+  deps = [ "//components/dbus" ]
+}
+
 # Asks rtkit to raise the engine's threads when the limits refuse.
 source_set("rtkit") {
   sources = [
@@ -2802,6 +2818,7 @@ source_set("unit_tests") {
     "browser/portal_request_unittest.cc",
     "browser/private_pages_unittest.cc",
     "browser/render_process_unittest.cc",
+    "browser/accessibility_status_unittest.cc",
     "browser/rtkit_unittest.cc",
     "browser/portal_picker_unittest.cc",
     "browser/portal_file_chooser_unittest.cc",
@@ -2867,6 +2884,7 @@ source_set("unit_tests") {
 
   deps = [
     "//components/domicile/ad_blocking:unit_tests",
+    ":accessibility_status",
     ":app_channel",
     ":app_roots",
     ":browser",

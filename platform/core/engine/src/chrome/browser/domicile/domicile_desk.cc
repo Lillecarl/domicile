@@ -3,6 +3,7 @@
 
 #include "chrome/browser/domicile/domicile_desk.h"
 
+#include <memory>
 #include <optional>
 
 #include "base/check.h"
@@ -29,9 +30,14 @@
 #include "chrome/browser/extensions/domicile_desk_hooks.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/common/extensions/api/tabs.h"
+#include "components/domicile/browser/accessibility_status.h"
 #include "components/domicile/browser/session_bus_hold.h"
 #include "components/domicile/browser/web_view_guest.h"
+#include "content/public/browser/browser_accessibility_state.h"
+#include "content/public/browser/scoped_accessibility_mode.h"
 #include "content/public/browser/web_contents.h"
+#include "ui/accessibility/ax_mode.h"
+#include "ui/accessibility/platform/ax_platform_node_auralinux.h"
 
 namespace domicile {
 namespace {
@@ -104,6 +110,32 @@ class DeskHooks final : public extensions::domicile_desk::Desk {
   }
 };
 
+// Joins the accessibility bus, unless the engine is on it already or the
+// environment turns accessibility off. ATK keeps the application it first asks
+// for, so before there is one this does nothing: making it joins the bus too.
+void JoinAccessibilityBus() {
+  if (ui::AXPlatformNodeAuraLinux::application() != nullptr) {
+    ui::AXPlatformNodeAuraLinux::StaticInitialize();
+  }
+}
+
+// Builds the pages' accessibility trees while Orca runs. Chromium alone waits
+// until a client asks about an element, and Orca asks only about the window it
+// takes for the active one: with an app's window there, it never heard that the
+// focus moved to the shell.
+void ReadPagesForOrca(bool running) {
+  static base::NoDestructor<std::unique_ptr<content::ScopedAccessibilityMode>>
+      mode;
+  if (!running) {
+    mode->reset();
+  } else if (!*mode) {
+    *mode = content::BrowserAccessibilityState::GetInstance()
+                ->CreateScopedModeForProcess(ui::kAXModeComplete |
+                                             ui::AXMode::kScreenReader |
+                                             ui::AXMode::kFromPlatform);
+  }
+}
+
 }  // namespace
 
 void StartDesk(Profile* profile) {
@@ -116,6 +148,9 @@ void StartDesk(Profile* profile) {
     // Before a key reads GNOME's settings: the desktop outlives its session
     // bus.
     KeepSessionBus();
+    // A screen reader that starts after the desktop.
+    WatchAccessibilityStatus(base::BindRepeating(&JoinAccessibilityBus));
+    WatchOrca(base::BindRepeating(&ReadPagesForOrca));
     // Browser windows: tabs opened by guests and shown by <webview window>.
     StartBrowserWindows();
     // Browser profiles, which the compositor names on the control channel.

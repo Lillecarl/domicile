@@ -4,6 +4,14 @@ What's new for shells and apps built on Domicile, in each release. What's new
 in the manganese desktop is in
 [manganese's release notes](use/RELEASE-NOTES.md).
 
+## 1.5.0
+
+_Unreleased_
+
+### Logs
+
+- `domicile set-log-level trace shell` no longer writes down which keys were pressed, searches or copied text. It names each message by its type and ids.
+
 ## 1.4.0
 
 _January 2, 2027_

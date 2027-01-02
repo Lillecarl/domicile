@@ -25,6 +25,21 @@ pkgs.rustPlatform.buildRustPackage {
   # `domicile-app-host`; nixpkgs has their crates link both, not build them.
   buildInputs = with pkgs; [ libxkbcommon wayland libGL libgbm pipewire gst_all_1.gstreamer aws-lc sqlite ];
 
+  # `Cargo.toml` gives each crate one codegen unit, so one core. The
+  # compositor's 110,000 lines then compile for as long as all other crates
+  # together, and no number of cores helps: 332 s on 16 cores, and 201 s with
+  # these two in 4 units. A change of the compositor alone: 174 s and 64 s. The
+  # program grows by 7%. More units, or more crates with 4, gain nothing.
+  preBuild = ''
+    mkdir -p .cargo
+    cat > .cargo/config.toml <<'CARGO'
+    [profile.release.package.domicile-compositor]
+    codegen-units = 4
+    [profile.release.package.domicile-launch]
+    codegen-units = 4
+    CARGO
+  '';
+
   buildPhase = ''
     runHook preBuild
     bash distro/binaries.sh "$out/bin"

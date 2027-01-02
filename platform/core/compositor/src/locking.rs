@@ -194,6 +194,7 @@ impl DomicileCompositor {
     fn tell_the_chromes_whether_the_desk_is_locked(&self) {
         self.hub
             .broadcast(crate::lock::announced(self.the_desk_is_locked()));
+        self.screen_reader_keys.lock(self.the_desk_is_locked());
         self.tell_the_portal_about_the_screensaver();
     }
 

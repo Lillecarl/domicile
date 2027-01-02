@@ -274,11 +274,16 @@ ControlChannel::ControlChannel(
       base::BindPostTaskToCurrentDefault(base::BindRepeating(
           &ControlChannel::SendKeyForInputMethod,
           weak_factory_.GetWeakPtr())));
+  // Keys go down on the UI thread, likewise.
+  screen_reader_ = ui::ScreenReaderKeys::Get().AddChannel(
+      base::BindPostTaskToCurrentDefault(base::BindRepeating(
+          &ControlChannel::SendScreenReaderKey, weak_factory_.GetWeakPtr())));
   give_up_at_ = base::TimeTicks::Now() + kReachFor;
   Connect();
 }
 
 ControlChannel::~ControlChannel() {
+  ui::ScreenReaderKeys::Get().RemoveChannel(screen_reader_);
   ui::DeskInputMethod::Get().RemoveChannel(input_method_);
   ui::DeskCursorImageSource::Get().RemoveListener(cursor_);
   DeskPointer::Get().RemoveListener(pointer_);
@@ -352,6 +357,8 @@ void ControlChannel::OnHungUp() {
   // The input method went with the compositor. A key held for it is never
   // passed back, so the window's next key is no longer held behind it.
   ui::DeskInputMethod::Get().SetComposing(false);
+  // So did the screen reader's way to hear a key.
+  ui::ScreenReaderKeys::Get().SetGrabs(ui::ScreenReaderGrabs());
   if (writing_) {
     RequeueTheLineInFlight();
   }
@@ -509,6 +516,7 @@ bool ForThisProcess(const wire::HostLine& line) {
          std::holds_alternative<wire::HostLineForceDark>(line) ||
          std::holds_alternative<wire::HostLineSpellcheck>(line) ||
          std::holds_alternative<wire::HostLineInputMethod>(line) ||
+         std::holds_alternative<wire::HostLineScreenReaderGrabs>(line) ||
          std::holds_alternative<wire::HostLineAgentInput>(line) ||
          std::holds_alternative<wire::HostLineComposition>(line) ||
          std::holds_alternative<wire::HostLineKeyPassed>(line) ||
@@ -1211,6 +1219,17 @@ void ControlChannel::SendKeyForInputMethod(uint32_t evdev_code, bool pressed) {
   }
 }
 
+void ControlChannel::SendScreenReaderKey(const ui::ScreenReaderKey& key) {
+  if (connected_) {
+    SendMessage(wire::WriteLine(wire::ChromeLineScreenReaderKey{
+        .key = wire::ScreenReaderKey{.keycode = key.keycode,
+                                     .keysym = key.keysym,
+                                     .released = key.released,
+                                     .state = key.state,
+                                     .unichar = key.unichar}}));
+  }
+}
+
 void ControlChannel::ReadLoop() {
   int result;
   do {
@@ -1343,6 +1362,20 @@ void ControlChannel::Handle(wire::HostLineSpellcheck line) {
 template <>
 void ControlChannel::Handle(wire::HostLineInputMethod line) {
   ui::DeskInputMethod::Get().SetComposing(line.composing);
+}
+
+// A SCREEN READER'S, for this process like `keymap`: no page learns that there
+// is one. See ui/events/domicile/screen_reader_keys.h.
+template <>
+void ControlChannel::Handle(wire::HostLineScreenReaderGrabs line) {
+  ui::ScreenReaderGrabs grabs;
+  grabs.watched = line.watched;
+  grabs.grabbed = line.grabbed;
+  grabs.modifiers = std::move(line.modifiers);
+  for (const auto& [keysym, state] : line.keystrokes) {
+    grabs.keystrokes.emplace_back(keysym, state);
+  }
+  ui::ScreenReaderKeys::Get().SetGrabs(std::move(grabs));
 }
 
 // AN AGENT SEAT'S, for this process like `keymap`: the compositor hands the

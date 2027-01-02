@@ -10,6 +10,18 @@
       "pattern": "^#[0-9a-fA-F]{6}$",
       "type": "string"
     },
+    "AccessibilityConfig": {
+      "additionalProperties": false,
+      "description": "What a screen reader, such as Orca, may do. See\n`docs/SHELL-CONFIG.md#accessibility`.",
+      "properties": {
+        "screen_reader_keys": {
+          "default": false,
+          "description": "Whether a screen reader hears every key and takes those of its own\ncommands, such as Insert+T. It hears passwords too, though nothing\nwhile the desktop is locked, and so could another program that poses as\nthe reader while none runs. Off by default. A reader asks as it starts,\nso start it again after turning this on.",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
     "AdBlocking": {
       "description": "How a profile's pages block ads and trackers. See\n[`Protections::block_ads_and_trackers`].",
       "oneOf": [
@@ -1194,6 +1206,12 @@
       "default": null,
       "description": "Where editors find this file's JSON Schema. Domicile ignores it.",
       "type": ["string", "null"]
+    },
+    "accessibility": {
+      "$ref": "#/$defs/AccessibilityConfig",
+      "default": {
+        "screen_reader_keys": false
+      }
     },
     "agents": {
       "$ref": "#/$defs/AgentsConfig",

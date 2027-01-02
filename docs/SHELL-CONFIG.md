@@ -180,6 +180,7 @@ An edit applies to the running desktop, and windows stay open:
 | `electron.apps` | Starting a newly listed app runs it on the engine; apps already running stay as they are |
 | `extensions` | Extensions installed or removed ([EXTENSIONS.md](/docs/architecture/EXTENSIONS.md)) |
 | `browser` | Profiles, sites, protections and block lists updated ([BROWSER-PROFILES.md](/docs/architecture/BROWSER-PROFILES.md)) |
+| `accessibility.screen_reader_keys` | A screen reader that starts from then on hears keys; off, none does |
 | `agents.web` | Agents on the web connect, or are cut off ([AGENTS.md](AGENTS.md#agents-on-the-web)) |
 | `shell_options` | The shell reads its new options |
 | `lockdown` | Applications told through the Lockdown portal |
@@ -402,6 +403,25 @@ display the pointer is on.
   so on only with `edid=off` on the `virtio-gpu` device; otherwise they have
   an EDID description.
 - Details: [DISPLAYS.md](DISPLAYS.md#tablets-and-touchscreens).
+
+## Accessibility
+
+```json
+{ "accessibility": { "screen_reader_keys": true } }
+```
+
+`accessibility.screen_reader_keys` lets a screen reader such as Orca hear every
+key and take those of its own commands, such as Insert+T. Without it the reader
+speaks, and its commands do nothing. Defaults to `false`, because what hears
+every key hears passwords too, and another program can pose as the reader while
+none runs.
+
+- Start the reader again after turning it on: it asks for keys as it starts.
+- A reader hears and takes nothing while the desktop is locked.
+- A key the reader uses with its commands, such as Caps Lock, does what it
+  always does when pressed twice in a row.
+- It works for a desktop on a console, not for one in another desktop's window,
+  where the host's own reader has the keys.
 
 ## Agents
 

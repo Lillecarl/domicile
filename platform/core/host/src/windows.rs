@@ -748,6 +748,7 @@ impl Windows {
             | ChromeMessage::PersonInAgentsWindow { .. }
             | ChromeMessage::TextInput { .. }
             | ChromeMessage::KeyForInputMethod { .. }
+            | ChromeMessage::ScreenReaderKey { .. }
             | ChromeMessage::SyncFrames
             | ChromeMessage::SystemRequest { .. }
             | ChromeMessage::AnswerPortalRequest { .. } => {

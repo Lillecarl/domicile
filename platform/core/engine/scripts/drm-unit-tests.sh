@@ -42,7 +42,7 @@ esac
 SUITES=(
   DrmScreenTest:49
   DrmModesetTest:41
-  DrmVtSwitcherTest:27
+  DrmVtSwitcherTest:28
   DrmSleepTest:2
   DrmFullscreenTest:4
   DrmInputDevicesTest:27
@@ -76,6 +76,7 @@ SUITES=(
   EvdevWarpTest:2
   EvdevCapsLockTest:2
   EvdevNumLockTest:1
+  ScreenReaderKeysTest:14
   WheelTicksTest:3
   AbsoluteMouseDeviceTest:2
   AbsoluteMouseConverterTest:8

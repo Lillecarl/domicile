@@ -29,6 +29,7 @@
 //! | `extensions.*` | sent to every chrome, whose browser installs them (`hand_over_the_extensions`) |
 //! | `browser.*` | sent to every chrome, whose browser takes up the profiles (`hand_over_the_browser_profiles`) |
 //! | `lock.*` | the verifier replaced; the desktop stays as locked as it was (`rekey_the_lock`, `Lock::rekeyed`) |
+//! | `accessibility.screen_reader_keys` | the interface a screen reader asks for keys on comes up or goes away (`ScreenReaderKeys::set`) |
 //! | `agents.debugging` | lets scripts in or stops those in (`Door::allow_debugging`) |
 //! | `agents.web` | runs or stops `domicile mcp --relay` (`WebAgents::set`) |
 //! | `lockdown.*` | sent to the Lockdown portal, which signals the change (`Portals::lock_down`) |
@@ -55,8 +56,8 @@
 //! restated and an unchanged one is not.
 
 use domicile_config::{
-    AgentsConfig, BrowserConfig, Config, ExtensionsConfig, IdleConfig, KeyRepeat, KeyboardConfig,
-    LockConfig, LockdownConfig, Omit, SpellcheckConfig, ThemeConfig,
+    AccessibilityConfig, AgentsConfig, BrowserConfig, Config, ExtensionsConfig, IdleConfig,
+    KeyRepeat, KeyboardConfig, LockConfig, LockdownConfig, Omit, SpellcheckConfig, ThemeConfig,
 };
 use domicile_portal_settings::ThemeOverrides;
 use domicile_protocol::Theme;
@@ -101,6 +102,8 @@ pub struct Restatement {
     pub extensions: Option<ExtensionsConfig>,
     /// The browser profiles, or `None` if unchanged.
     pub browser: Option<BrowserConfig>,
+    /// What a screen reader may do, or `None` if unchanged.
+    pub accessibility: Option<AccessibilityConfig>,
     /// Agents that drive the desktop, or `None` if unchanged.
     pub agents: Option<AgentsConfig>,
     /// What applications are asked not to do, or `None` if unchanged.
@@ -147,6 +150,8 @@ impl Restatement {
             electron_apps: (was.electron != now.electron).then(|| now.electron.apps.clone()),
             extensions: (was.extensions != now.extensions).then(|| now.extensions.clone()),
             browser: (was.browser != now.browser).then(|| now.browser.clone()),
+            accessibility: (was.accessibility != now.accessibility)
+                .then(|| now.accessibility.clone()),
             agents: (was.agents != now.agents).then(|| now.agents.clone()),
             lockdown: (was.lockdown != now.lockdown).then(|| now.lockdown.clone()),
             lock: (was.lock != now.lock).then(|| now.lock.clone()),
@@ -400,6 +405,20 @@ mod tests {
                 .disable_camera,
             "the switches handed back are the new ones, not the ones being replaced"
         );
+    }
+
+    #[test]
+    fn a_screen_readers_keys_turned_on_are_restated() {
+        let was = parsed(A_DVORAK_DESK);
+        let now = parsed(r#"{ "accessibility": { "screen_reader_keys": true } }"#);
+
+        assert!(
+            Restatement::between(&was, &now)
+                .accessibility
+                .expect("the switch moved")
+                .screen_reader_keys
+        );
+        assert_eq!(Restatement::between(&now, &now).accessibility, None);
     }
 
     #[test]

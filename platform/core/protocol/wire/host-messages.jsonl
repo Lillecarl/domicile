@@ -50,6 +50,7 @@
 {"type":"force_dark","sites":["mail.google.com"]}
 {"type":"spellcheck","enabled":true,"languages":["en-US","de-DE"]}
 {"type":"input_method","composing":true}
+{"type":"screen_reader_grabs","watched":true,"grabbed":false,"modifiers":[65379],"keystrokes":[[65451,16]]}
 {"type":"composition","serial":1794500000000001,"preedit":{"text":"ni","cursor_begin":2,"cursor_end":2},"commit":"x","delete":[1,0]}
 {"type":"key_passed","serial":1794500000000002,"keycode":31,"pressed":true}
 {"type":"focus_changed","app_id":"app-2"}

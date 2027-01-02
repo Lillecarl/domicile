@@ -2992,6 +2992,23 @@
           ]
         },
         {
+          "description": "A key a screen reader hears, which asked for it in\n[`HostMessage::ScreenReaderGrabs`]. From the browser process, which\nreads the keyboard; never a page's. See `docs/SHELL-CONFIG.md`.",
+          "type": "object",
+          "properties": {
+            "key": {
+              "$ref": "#/$defs/ScreenReaderKey"
+            },
+            "type": {
+              "type": "string",
+              "const": "screen_reader_key"
+            }
+          },
+          "required": [
+            "type",
+            "key"
+          ]
+        },
+        {
           "description": "The page renders `<app frame>`, so the compositor may sync frames\n([`HostMessage::PopupPlaced`]'s `frames`) until the next `Hello`.\n\nWithout it, a page that sets `frame` some other way, such as always 0,\nwould show a synced window's old frame. See\n`docs/architecture/WINDOW-COMPOSITING.md#synced-frames`.",
           "type": "object",
           "properties": {
@@ -5300,6 +5317,54 @@
           "required": [
             "type",
             "composing"
+          ]
+        },
+        {
+          "description": "The keys a screen reader hears and takes: every one it hears is sent\nback as [`ChromeMessage::ScreenReaderKey`], and one it takes reaches no\nwindow and no shortcut. Read by the browser process and never forwarded\nto the page. Sent on every change, and empty while there is no reader,\nthe config's `accessibility.screen_reader_keys` is off, or the desk is\nlocked.",
+          "type": "object",
+          "properties": {
+            "grabbed": {
+              "description": "Takes every key.",
+              "type": "boolean"
+            },
+            "keystrokes": {
+              "description": "An XKB keysym, and the exact XKB modifier mask it is taken with.",
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "uint32",
+                  "minimum": 0
+                },
+                "maxItems": 2,
+                "minItems": 2
+              }
+            },
+            "modifiers": {
+              "description": "XKB keysyms. Each is taken, and so is every key pressed while one\nis held.",
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "uint32",
+                "minimum": 0
+              }
+            },
+            "type": {
+              "type": "string",
+              "const": "screen_reader_grabs"
+            },
+            "watched": {
+              "description": "Hears every key.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "type",
+            "watched",
+            "grabbed",
+            "modifiers",
+            "keystrokes"
           ]
         },
         {
@@ -8260,6 +8325,47 @@
         "sources",
         "region",
         "browser_windows"
+      ]
+    },
+    "ScreenReaderKey": {
+      "description": "A key as a screen reader hears it: the arguments of\n`org.freedesktop.a11y.KeyboardMonitor`'s `KeyEvent`.",
+      "type": "object",
+      "properties": {
+        "keycode": {
+          "description": "An XKB keycode: the evdev code plus 8.",
+          "type": "integer",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0
+        },
+        "keysym": {
+          "description": "An XKB keysym.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "released": {
+          "type": "boolean"
+        },
+        "state": {
+          "description": "The XKB modifier mask before this key changed it.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "unichar": {
+          "description": "The character it types, or 0.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "released",
+        "state",
+        "keysym",
+        "unichar",
+        "keycode"
       ]
     },
     "ScriptedRecording": {

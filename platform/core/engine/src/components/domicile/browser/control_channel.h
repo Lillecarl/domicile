@@ -38,6 +38,7 @@
 #include "ui/base/cursor/domicile/desk_cursor_image.h"
 #include "ui/base/cursor/domicile/desk_cursor_theme.h"
 #include "ui/base/ime/domicile/desk_input_method.h"
+#include "ui/events/domicile/screen_reader_keys.h"
 #include "ui/gfx/geometry/rect_f.h"
 
 namespace domicile {
@@ -349,6 +350,10 @@ class ControlChannel : public mojom::ControlChannel {
   // compositor is connected: with none there is no input method either.
   void SendTextField(const ui::DeskTextField& field);
   void SendKeyForInputMethod(uint32_t evdev_code, bool pressed);
+  // A key a screen reader hears; see ui::ScreenReaderKeys, which picked this
+  // channel. Dropped while no compositor is connected: the next one's reader
+  // never asked for it.
+  void SendScreenReaderKey(const ui::ScreenReaderKey& key);
 
   void ReadLoop();
   void OnRead(int result);
@@ -405,6 +410,8 @@ class ControlChannel : public mojom::ControlChannel {
   ui::DeskCursorImageSource::ListenerId cursor_;
   // And with the process's ui::DeskInputMethod.
   ui::DeskInputMethod::ChannelId input_method_;
+  // And with the process's ui::ScreenReaderKeys.
+  ui::ScreenReaderKeys::ChannelId screen_reader_;
 
   std::unique_ptr<net::UnixDomainClientSocket> socket_;
   bool connected_ = false;

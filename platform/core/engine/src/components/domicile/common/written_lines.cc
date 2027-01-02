@@ -113,6 +113,9 @@ base::DictValue FieldsOf(const TextField& value);
 base::Value ValueOf(const TextField& value);
 base::DictValue FieldsOf(const ChromeLineTextInput& value);
 base::DictValue FieldsOf(const ChromeLineKeyForInputMethod& value);
+base::DictValue FieldsOf(const ScreenReaderKey& value);
+base::Value ValueOf(const ScreenReaderKey& value);
+base::DictValue FieldsOf(const ChromeLineScreenReaderKey& value);
 base::DictValue FieldsOf(const HostLineAppClosed& value);
 
 template <typename T>
@@ -261,6 +264,26 @@ base::DictValue FieldsOf(const ChromeLineKeyForInputMethod& value) {
   return dict;
 }
 
+base::DictValue FieldsOf(const ScreenReaderKey& value) {
+  base::DictValue dict;
+  dict.Set("keycode", ValueOf(value.keycode));
+  dict.Set("keysym", ValueOf(value.keysym));
+  dict.Set("released", ValueOf(value.released));
+  dict.Set("state", ValueOf(value.state));
+  dict.Set("unichar", ValueOf(value.unichar));
+  return dict;
+}
+
+base::Value ValueOf(const ScreenReaderKey& value) {
+  return base::Value(FieldsOf(value));
+}
+
+base::DictValue FieldsOf(const ChromeLineScreenReaderKey& value) {
+  base::DictValue dict;
+  dict.Set("key", ValueOf(value.key));
+  return dict;
+}
+
 base::DictValue FieldsOf(const HostLineAppClosed& value) {
   base::DictValue dict;
   dict.Set("app_id", ValueOf(value.app_id));
@@ -320,6 +343,12 @@ base::DictValue WriteLine(const ChromeLineTextInput& line) {
 base::DictValue WriteLine(const ChromeLineKeyForInputMethod& line) {
   base::DictValue dict = FieldsOf(line);
   dict.Set("type", "key_for_input_method");
+  return dict;
+}
+
+base::DictValue WriteLine(const ChromeLineScreenReaderKey& line) {
+  base::DictValue dict = FieldsOf(line);
+  dict.Set("type", "screen_reader_key");
   return dict;
 }
 

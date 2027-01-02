@@ -2702,6 +2702,9 @@ source_set("control_channel") {
     # The pointer theme the `appearance` message carries, in the shape the
     # DRM platform's cursor factory reads.
     "//ui/base/cursor/domicile:desk_cursor_theme",
+
+    # The keys a screen reader hears, whose grabs arrive on this channel.
+    "//ui/events/domicile:screen_reader_keys",
   ]
 
   deps = [ ":written_lines" ]

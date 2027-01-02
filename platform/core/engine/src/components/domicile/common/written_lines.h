@@ -186,6 +186,33 @@ struct ChromeLineKeyForInputMethod {
                          const ChromeLineKeyForInputMethod&) = default;
 };
 
+// A key as a screen reader hears it: the arguments of
+// `org.freedesktop.a11y.KeyboardMonitor`'s `KeyEvent`.
+struct ScreenReaderKey {
+  // An XKB keycode: the evdev code plus 8.
+  uint16_t keycode = 0;
+  // An XKB keysym.
+  uint32_t keysym = 0;
+  bool released = false;
+  // The XKB modifier mask before this key changed it.
+  uint32_t state = 0;
+  // The character it types, or 0.
+  uint32_t unichar = 0;
+
+  friend bool operator==(const ScreenReaderKey&,
+                         const ScreenReaderKey&) = default;
+};
+
+// A key a screen reader hears, which asked for it in
+// [`HostMessage::ScreenReaderGrabs`]. From the browser process, which
+// reads the keyboard; never a page's. See `docs/SHELL-CONFIG.md`.
+struct ChromeLineScreenReaderKey {
+  ScreenReaderKey key;
+
+  friend bool operator==(const ChromeLineScreenReaderKey&,
+                         const ChromeLineScreenReaderKey&) = default;
+};
+
 // Each line as its reader reads it, tag and all.
 base::DictValue WriteLine(const ChromeLineHello& line);
 base::DictValue WriteLine(const ChromeLineAppHello& line);
@@ -196,6 +223,7 @@ base::DictValue WriteLine(const ChromeLinePersonInAgentsWindow& line);
 base::DictValue WriteLine(const ChromeLineAnswerAgent& line);
 base::DictValue WriteLine(const ChromeLineTextInput& line);
 base::DictValue WriteLine(const ChromeLineKeyForInputMethod& line);
+base::DictValue WriteLine(const ChromeLineScreenReaderKey& line);
 base::DictValue WriteLine(const HostLineAppClosed& line);
 
 }  // namespace domicile::wire

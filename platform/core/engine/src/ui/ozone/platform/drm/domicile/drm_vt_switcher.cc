@@ -15,6 +15,7 @@
 #include "base/task/task_traits.h"
 #include "base/task/thread_pool.h"
 #include "dbus/object_path.h"
+#include "ui/events/domicile/screen_reader_keys.h"
 #include "ui/events/event_constants.h"
 #include "ui/events/keycodes/keyboard_codes_posix.h"
 #include "ui/events/types/event_type.h"
@@ -245,7 +246,9 @@ DrmConsoleChordSink::~DrmConsoleChordSink() {
 }
 
 bool DrmConsoleChordSink::CanDispatchEvent(const PlatformEvent& event) {
-  return event->IsKeyEvent() && VtForChord(*event->AsKeyEvent()).has_value();
+  return event->IsKeyEvent() &&
+         (VtForChord(*event->AsKeyEvent()).has_value() ||
+          ScreenReaderKeys::IsTaken(*event->AsKeyEvent()));
 }
 
 uint32_t DrmConsoleChordSink::DispatchEvent(const PlatformEvent&) {

@@ -1515,6 +1515,21 @@ fn under_home(path: PathBuf, home: Option<&Path>) -> Result<PathBuf, ConfigError
     }
 }
 
+/// What a screen reader, such as Orca, may do. See
+/// `docs/SHELL-CONFIG.md#accessibility`.
+// `PartialEq` lets a reload detect a change; see the compositor's
+// `Restatement`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct AccessibilityConfig {
+    /// Whether a screen reader hears every key and takes those of its own
+    /// commands, such as Insert+T. It hears passwords too, though nothing
+    /// while the desktop is locked, and so could another program that poses as
+    /// the reader while none runs. Off by default. A reader asks as it starts,
+    /// so start it again after turning this on.
+    pub screen_reader_keys: bool,
+}
+
 /// Agents that drive the desktop, such as Claude Code. See
 /// `docs/AGENTS.md`.
 // `PartialEq` lets a reload detect a change; see the compositor's
@@ -1636,6 +1651,7 @@ impl SpellcheckConfig {
 #[derive(Debug, Clone, Default, Deserialize, Serialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct Config {
+    pub accessibility: AccessibilityConfig,
     pub agents: AgentsConfig,
     pub browser: BrowserConfig,
     pub electron: ElectronConfig,

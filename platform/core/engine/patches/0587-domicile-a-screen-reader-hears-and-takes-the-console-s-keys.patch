@@ -1,0 +1,153 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: domicile CI <ci@domicile.invalid>
+Date: Sat, 2 Jan 2027 00:00:00 +0000
+Subject: [PATCH] domicile: a screen reader hears and takes the console's keys
+
+Orca got no key on a console, so none of its commands worked: it asks the
+compositor for keys over org.freedesktop.a11y.Manager, and nothing served it.
+
+KeyboardEvdev now asks ScreenReaderKeys (ui/events/domicile) whose key each one
+is, before the key changes a modifier or a lock. That is the first place that
+knows the key's keysym, and Caps Lock is turned on right after it, so a later
+place could not keep a reader's Caps Lock off. A taken key is still dispatched,
+marked, for the idle clock and the console switch. DrmConsoleChordSink keeps it
+from every window.
+
+ScreenReaderKeysTest and DrmVtSwitcherTest in ozone_unittests.
+---
+ ui/events/ozone/evdev/BUILD.gn          |  1 +
+ ui/events/ozone/evdev/keyboard_evdev.cc | 55 +++++++++++++++++++++++--
+ ui/ozone/platform/drm/BUILD.gn          |  5 +++
+ 3 files changed, 59 insertions(+), 2 deletions(-)
+
+diff --git a/ui/events/ozone/evdev/BUILD.gn b/ui/events/ozone/evdev/BUILD.gn
+--- a/ui/events/ozone/evdev/BUILD.gn
++++ b/ui/events/ozone/evdev/BUILD.gn
+@@ -158,6 +158,7 @@
+     "//ui/events:dom_keycode_converter",
+     "//ui/events:events_base",
+     "//ui/events/devices",
++    "//ui/events/domicile:screen_reader_keys",
+     "//ui/events/ozone",
+     "//ui/events/ozone/layout",
+     "//ui/events/platform",
+diff --git a/ui/events/ozone/evdev/keyboard_evdev.cc b/ui/events/ozone/evdev/keyboard_evdev.cc
+--- a/ui/events/ozone/evdev/keyboard_evdev.cc
++++ b/ui/events/ozone/evdev/keyboard_evdev.cc
+@@ -9,6 +9,7 @@
+ #include "base/memory/weak_ptr.h"
+ #include "base/task/single_thread_task_runner.h"
+ #include "build/build_config.h"
++#include "ui/events/domicile/screen_reader_keys.h"
+ #include "ui/events/event.h"
+ #include "ui/events/event_constants.h"
+ #include "ui/events/event_modifiers.h"
+@@ -44,6 +45,41 @@
+   return std::nullopt;
+ }
+ 
++// Whose key this is, the desk's or a screen reader's. Asked before the key
++// changes a modifier.
++ScreenReaderKeys::Fate FateOf(const KeyboardLayoutEngine& layout,
++                              unsigned int key,
++                              bool down,
++                              bool repeat,
++                              DomCode dom_code,
++                              DomKey dom_key,
++                              int modifier_flags,
++                              base::TimeTicks timestamp) {
++  ScreenReaderKeys& reader = ScreenReaderKeys::Get();
++  if (repeat) {
++    return reader.Repeat(key);
++  }
++  if (!down) {
++    return reader.Release(key, modifier_flags);
++  }
++  if (!reader.Listening()) {
++    return ScreenReaderKeys::Fate::kPass;
++  }
++  const std::optional<uint32_t> keysym =
++      layout.LookupKeysym(dom_code, modifier_flags);
++  if (!keysym) {
++    return ScreenReaderKeys::Fate::kPass;
++  }
++  return reader.Press(
++      {.evdev_code = key,
++       .keysym = *keysym,
++       .unichar = dom_key.IsCharacter()
++                      ? static_cast<uint32_t>(dom_key.ToCharacter())
++                      : 0,
++       .flags = modifier_flags,
++       .at = timestamp});
++}
++
+ }  // namespace
+ 
+ KeyboardEvdev::KeyboardEvdev(
+@@ -206,6 +242,7 @@
+   DomCode dom_code = KeycodeConverter::EvdevCodeToDomCode(key);
+   DomKey dom_key;
+   KeyboardCode key_code;
++  auto fate = ScreenReaderKeys::Fate::kPass;
+ 
+   if (auto button_key_code = RemapButtonsToKeyboardCodes(key);
+       button_key_code.has_value()) {
+@@ -221,8 +258,14 @@
+                                          &key_code)) {
+       return;
+     }
+-    if (!repeat) {
+-      int flag = ModifierDomKeyToEventFlag(dom_key);
++    fate = FateOf(*keyboard_layout_engine_, key, down, repeat, dom_code,
++                  dom_key, modifier_flags, timestamp);
++    const int flag = ModifierDomKeyToEventFlag(dom_key);
++    // A screen reader's key turns no lock on or off. One it takes beside its
++    // own modifier, such as Shift, is still held for the keys after it.
++    const bool is_lock = flag == EF_CAPS_LOCK_ON || dom_key == DomKey::NUM_LOCK;
++    if (!repeat && (fate == ScreenReaderKeys::Fate::kPass ||
++                    (fate == ScreenReaderKeys::Fate::kTaken && !is_lock))) {
+       UpdateModifier(flag, down);
+ #if !BUILDFLAG(IS_CHROMEOS)
+       // On ChromeOS a rewriter turns it on and off.
+@@ -245,6 +288,9 @@
+       dom_key, timestamp);
+   event.set_scan_code(scan_code);
+   event.set_source_device_id(device_id);
++  if (fate != ScreenReaderKeys::Fate::kPass) {
++    ScreenReaderKeys::MarkTaken(event);
++  }
+   callback_.Run(&event);
+ }
+ 
+diff --git a/ui/ozone/platform/drm/BUILD.gn b/ui/ozone/platform/drm/BUILD.gn
+--- a/ui/ozone/platform/drm/BUILD.gn
++++ b/ui/ozone/platform/drm/BUILD.gn
+@@ -229,6 +229,7 @@
+     "//ui/events",
+     "//ui/events:dom_keycode_converter",
+     "//ui/events/devices",
++    "//ui/events/domicile:screen_reader_keys",
+     "//ui/events/ozone",
+     "//ui/events/ozone/evdev",
+     "//ui/events/ozone/layout",
+@@ -346,6 +347,7 @@
+     # console is the one platform whose touchpad goes through libinput.
+     "//ui/events/ozone/evdev/domicile/absolute_mouse_event_converter_evdev_unittest.cc",
+     "//ui/events/ozone/evdev/domicile/active_scroll_axes_unittest.cc",
++    "//ui/events/domicile/screen_reader_keys_unittest.cc",
+     "//ui/events/ozone/evdev/domicile/caps_lock_unittest.cc",
+     "//ui/events/ozone/evdev/domicile/fling_tracker_unittest.cc",
+     "//ui/events/ozone/evdev/domicile/in_time_order_unittest.cc",
+@@ -415,6 +417,9 @@
+     "//ui/events",
+     "//ui/events:dom_keycode_converter",
+ 
++    # `ScreenReaderKeysTest` types on a keyboard with a reader listening.
++    "//ui/events/domicile:screen_reader_keys",
++
+     # `DrmInputControllerTest` builds the evdev input controller this
+     # platform's evdev thread reports to, and the stub layout its keyboard
+     # needs, so it names both directly.
+-- 
+2.53.0
+

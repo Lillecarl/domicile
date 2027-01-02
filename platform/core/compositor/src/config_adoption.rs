@@ -278,6 +278,10 @@ impl DomicileCompositor {
                 told.expect("a host that has just been told how to check spelling has it to state"),
             );
         }
+        if let Some(accessibility) = &restated.accessibility {
+            self.screen_reader_keys
+                .set(accessibility.screen_reader_keys);
+        }
         if let Some(agents) = &restated.agents {
             self.web_agents.set(agents.web);
             self.hub.portals.agents().allow_debugging(agents.debugging);

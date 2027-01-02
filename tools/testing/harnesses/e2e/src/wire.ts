@@ -733,6 +733,18 @@ export const textFieldSchema = z.object({
     .transform((value) => value ?? undefined),
 });
 
+/**
+ * A key as a screen reader hears it: the arguments of
+ * `org.freedesktop.a11y.KeyboardMonitor`'s `KeyEvent`.
+ */
+export const screenReaderKeySchema = z.object({
+  keycode: z.number().int().min(0).max(65_535),
+  keysym: z.number().int().min(0).max(4_294_967_295),
+  released: z.boolean(),
+  state: z.number().int().min(0).max(4_294_967_295),
+  unichar: z.number().int().min(0).max(4_294_967_295),
+});
+
 /** Which StatusNotifierItem action a tray click requests. */
 export const trayActionSchema = z.enum(["primary", "secondary", "context"]);
 
@@ -1777,6 +1789,10 @@ export const chromeMessageSchema = z.union([
     keycode: z.number().int().min(0).max(4_294_967_295),
     pressed: z.boolean(),
     type: z.literal("key_for_input_method"),
+  }),
+  z.object({
+    key: screenReaderKeySchema,
+    type: z.literal("screen_reader_key"),
   }),
   z.object({
     type: z.literal("sync_frames"),
@@ -3286,6 +3302,15 @@ export const hostMessageSchema = z.union([
   z.object({
     composing: z.boolean(),
     type: z.literal("input_method"),
+  }),
+  z.object({
+    grabbed: z.boolean(),
+    keystrokes: z.array(
+      z.array(z.number().int().min(0).max(4_294_967_295)).min(2).max(2),
+    ),
+    modifiers: z.array(z.number().int().min(0).max(4_294_967_295)),
+    type: z.literal("screen_reader_grabs"),
+    watched: z.boolean(),
   }),
   z.object({
     commit: z

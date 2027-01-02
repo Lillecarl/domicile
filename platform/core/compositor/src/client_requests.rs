@@ -153,6 +153,10 @@ pub enum ClientRequest {
         keycode: u32,
         pressed: bool,
     },
+    /// A key a screen reader hears. See [`crate::screen_reader_keys`].
+    ScreenReaderKey {
+        key: domicile_protocol::ScreenReaderKey,
+    },
     KeyboardFocus {
         app_id: Option<String>,
     },
@@ -744,6 +748,7 @@ impl DomicileCompositor {
                 self.key_for_the_input_method(keycode, pressed);
                 self.tell_the_chromes_the_modifiers();
             }
+            ClientRequest::ScreenReaderKey { key } => self.screen_reader_keys.heard(key),
             ClientRequest::KeyboardFocus { app_id } => {
                 // A menu over the target window keeps the keyboard. Focus
                 // anywhere else dismisses it, like a click elsewhere.
@@ -911,6 +916,7 @@ impl DomicileCompositor {
                 self.release_captured_input();
                 self.hub.portals.let_go_of_held_shortcuts();
                 self.tell_the_browser_if_composing();
+                self.screen_reader_keys.tell_the_browser();
                 // The new page has reported no boxes, so it has hidden
                 // nothing. One that never reports them would otherwise leave
                 // windows suspended for good.

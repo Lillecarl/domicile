@@ -1,0 +1,20 @@
+# Copyright 2026 Connor Prussin
+# SPDX-License-Identifier: MIT
+
+# The keys a screen reader hears and takes, between the control channel and the
+# console's keyboard. A component, so the browser and the Ozone library share
+# one instance in a component build, as //ui/base/ime/domicile's do. See
+# screen_reader_keys.h.
+component("screen_reader_keys") {
+  sources = [
+    "screen_reader_keys.cc",
+    "screen_reader_keys.h",
+  ]
+
+  defines = [ "IS_SCREEN_READER_KEYS_IMPL" ]
+
+  public_deps = [
+    "//base",
+    "//ui/events",
+  ]
+}

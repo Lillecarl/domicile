@@ -125,6 +125,7 @@ bool ReadFields(const base::DictValue& dict, HostLineBrowserProfiles& out, Path&
 bool ReadFields(const base::DictValue& dict, HostLineForceDark& out, Path& at);
 bool ReadFields(const base::DictValue& dict, HostLineSpellcheck& out, Path& at);
 bool ReadFields(const base::DictValue& dict, HostLineInputMethod& out, Path& at);
+bool ReadFields(const base::DictValue& dict, HostLineScreenReaderGrabs& out, Path& at);
 bool ReadFields(const base::DictValue& dict, AgentPageInputPointer& out, Path& at);
 bool ReadFields(const base::DictValue& dict, AgentPageInputButton& out, Path& at);
 bool ReadFields(const base::DictValue& dict, AgentPageInputScroll& out, Path& at);
@@ -549,6 +550,13 @@ bool ReadFields(const base::DictValue& dict, HostLineSpellcheck& out, Path& at) 
 
 bool ReadFields(const base::DictValue& dict, HostLineInputMethod& out, Path& at) {
   return Required(dict, "composing", out.composing, at);
+}
+
+bool ReadFields(const base::DictValue& dict, HostLineScreenReaderGrabs& out, Path& at) {
+  return Required(dict, "grabbed", out.grabbed, at) &&
+         Required(dict, "keystrokes", out.keystrokes, at) &&
+         Required(dict, "modifiers", out.modifiers, at) &&
+         Required(dict, "watched", out.watched, at);
 }
 
 bool ReadFields(const base::DictValue& dict, AgentPageInputPointer& out, Path& at) {
@@ -1374,6 +1382,9 @@ bool ReadFields(const base::DictValue& dict, HostLine& out, Path& at) {
   if (*tag == "input_method") {
     return ReadFields(dict, out.emplace<HostLineInputMethod>(), at);
   }
+  if (*tag == "screen_reader_grabs") {
+    return ReadFields(dict, out.emplace<HostLineScreenReaderGrabs>(), at);
+  }
   if (*tag == "agent_input") {
     return ReadFields(dict, out.emplace<HostLineAgentInput>(), at);
   }
@@ -1673,6 +1684,7 @@ bool ReadsHostLine(std::string_view type) {
          type == "force_dark" ||
          type == "spellcheck" ||
          type == "input_method" ||
+         type == "screen_reader_grabs" ||
          type == "agent_input" ||
          type == "composition" ||
          type == "key_passed" ||

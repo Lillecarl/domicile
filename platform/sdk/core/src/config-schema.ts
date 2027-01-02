@@ -16,6 +16,14 @@ export const accentColorSchema = z
   .regex(new RegExp("^#[0-9a-fA-F]{6}$"));
 
 /**
+ * What a screen reader, such as Orca, may do. See
+ * `docs/SHELL-CONFIG.md#accessibility`.
+ */
+export const accessibilityConfigSchema = z.strictObject({
+  screen_reader_keys: z.boolean().prefault(false),
+});
+
+/**
  * How a profile's pages block ads and trackers. See
  * [`Protections::block_ads_and_trackers`].
  */
@@ -601,6 +609,9 @@ export const configSchema = z.strictObject({
     .string()
     .nullish()
     .transform((value) => value ?? undefined),
+  accessibility: accessibilityConfigSchema.prefault({
+    screen_reader_keys: false,
+  }),
   agents: agentsConfigSchema.prefault({ debugging: false, web: false }),
   browser: browserConfigSchema.prefault({
     block_in_electron_apps: false,

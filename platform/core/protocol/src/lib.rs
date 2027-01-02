@@ -191,6 +191,21 @@ pub struct PointerOverWindow {
     pub at: (f64, f64),
 }
 
+/// A key as a screen reader hears it: the arguments of
+/// `org.freedesktop.a11y.KeyboardMonitor`'s `KeyEvent`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ScreenReaderKey {
+    pub released: bool,
+    /// The XKB modifier mask before this key changed it.
+    pub state: u32,
+    /// An XKB keysym.
+    pub keysym: u32,
+    /// The character it types, or 0.
+    pub unichar: u32,
+    /// An XKB keycode: the evdev code plus 8.
+    pub keycode: u16,
+}
+
 /// The browser's focused text field, in [`ChromeMessage::TextInput`].
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct TextField {
@@ -794,6 +809,11 @@ pub enum ChromeMessage {
     /// evdev code.
     KeyForInputMethod { keycode: u32, pressed: bool },
 
+    /// A key a screen reader hears, which asked for it in
+    /// [`HostMessage::ScreenReaderGrabs`]. From the browser process, which
+    /// reads the keyboard; never a page's. See `docs/SHELL-CONFIG.md`.
+    ScreenReaderKey { key: ScreenReaderKey },
+
     /// The page renders `<app frame>`, so the compositor may sync frames
     /// ([`HostMessage::PopupPlaced`]'s `frames`) until the next `Hello`.
     ///
@@ -1265,6 +1285,24 @@ pub enum HostMessage {
     /// Read by the browser process and never forwarded to the page. Sent on
     /// every change. See `docs/architecture/TEXT-INPUT.md`.
     InputMethod { composing: bool },
+
+    /// The keys a screen reader hears and takes: every one it hears is sent
+    /// back as [`ChromeMessage::ScreenReaderKey`], and one it takes reaches no
+    /// window and no shortcut. Read by the browser process and never forwarded
+    /// to the page. Sent on every change, and empty while there is no reader,
+    /// the config's `accessibility.screen_reader_keys` is off, or the desk is
+    /// locked.
+    ScreenReaderGrabs {
+        /// Hears every key.
+        watched: bool,
+        /// Takes every key.
+        grabbed: bool,
+        /// XKB keysyms. Each is taken, and so is every key pressed while one
+        /// is held.
+        modifiers: Vec<u32>,
+        /// An XKB keysym, and the exact XKB modifier mask it is taken with.
+        keystrokes: Vec<[u32; 2]>,
+    },
 
     /// What the input method did to the browser's focused field, applied
     /// together: delete around the cursor, then commit, then show the preedit

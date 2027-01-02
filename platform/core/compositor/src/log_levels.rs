@@ -26,6 +26,7 @@ const MODULES: [(Subsystem, &[&str]); 13] = [
             "emulated_input",
             "pointer_constraints",
             "relative_pointer",
+            "screen_reader_keys",
             "shortcuts_inhibit",
             "text_input",
             "screen_keyboard",

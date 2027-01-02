@@ -49,6 +49,9 @@ pkgs.stdenv.mkDerivation {
       DOMICILE_WORKSPACE_MODULES=${workspace.shellModules} \
       distro/stage.sh ${binaries}/bin ${engine} ${pkgs.bun}/bin/bun "$PWD" ${rev} "$TMPDIR/stage"
     mv "$TMPDIR/stage$out" "$out"
+    # Its own store path, as the engine is: 103 MB that each new Domicile would
+    # write and send again.
+    ln -sf ${pkgs.bun}/bin/bun "$out/libexec/domicile/bun"
     # What `domicile trace` records the engine with. A distribution package
     # leaves it to the user to install.
     ln -s ${pkgs.perfetto} "$out/libexec/domicile/perfetto"
